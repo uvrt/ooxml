@@ -271,35 +271,12 @@ impl PageContext<'_> {
         out
     }
 
-    /// A floating table as text wraps beside it on its page (`table_wrap`): its part there
-    /// as the scan placed it (`top.top`, `top.pitch` its height) -- its outer grid lines and
-    /// its edges past them, from its top to below its bottom border -- widened by
-    /// `topFromText` and `bottomFromText` and, across, by `leftFromText` and
-    /// `rightFromText`, each at least 10 twips; text goes beside it on both sides.
+    /// A floating table as text wraps beside it on its page: its part there as the scan
+    /// placed it (`top.top`, `top.pitch` its height), the box [`crate::wrap::table_wrap`]
+    /// makes of it.
     fn table_wrap(&self, t: &crate::flow::TableItem, top: &Top) -> Option<Wrap> {
         let floating = t.flow.floating()?;
-        let (y, height) = (top.top, top.pitch);
-        let f = &floating.position;
-        let least = crate::table::MIN_FROM_TEXT;
-        let zero = Q::from_integer(0);
-        Some(Wrap {
-            top: (y - Px::twips(f.top)).value(),
-            bottom: (y + height + Px::twips(f.bottom)).value(),
-            left: floating.first - floating.edges.0 * twip_px(),
-            right: floating.last + floating.edges.1 * twip_px(),
-            dist_left: Q::from_integer(i128::from(f.left.max(least))) * twip_px(),
-            dist_right: Q::from_integer(i128::from(f.right.max(least))) * twip_px(),
-            side: "bothSides".to_owned(),
-            y: y.value(),
-            polygon: None,
-            dist_top: zero,
-            dist_bottom: zero,
-            half_up: true,
-            text_shift: None,
-            drop_cap: None,
-            table: Some(top.item),
-            drawing: None,
-        })
+        Some(crate::wrap::table_wrap(floating, (top.top, top.pitch), Some(top.item)))
     }
 
     /// A drop cap's frame as text wraps beside it: from its paragraph's top down its

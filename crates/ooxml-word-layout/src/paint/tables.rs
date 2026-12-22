@@ -12,7 +12,7 @@ use super::Rule;
 use crate::naming::ItemName;
 use crate::px::Px;
 use crate::table::PlacedRow;
-use crate::tables::{CellFlow, Content, MeasuredTable};
+use crate::tables::{CellFlow, MeasuredTable};
 use ooxml_base::Q;
 use ooxml_word_model::resolve::{edge_winner, ResolvedCell};
 use ooxml_word_model::value::Border;
@@ -403,8 +403,8 @@ pub(super) fn nested_tables<'t>(
             let space = cell.span_height.unwrap_or(row.height) - cell.margin_top - cell.margin_bottom;
             offset = cell.align_offset(space);
         }
-        cell.walk(&start, &end, content_top + cell.margin_top + offset, |w| {
-            if let Content::Table(nested) = &w.entry.content {
+        cell.walk_aligned((&start, &end), (content_top + cell.margin_top, offset), |w| {
+            if let Some(nested) = w.entry.nested() {
                 out.push((&**nested, nested.part_rows(w.top, w.from, w.to).rows));
             }
         });

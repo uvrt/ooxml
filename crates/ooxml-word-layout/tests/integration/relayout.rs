@@ -4,7 +4,8 @@
 //! `PAGEREF`, `SEQ` and `REF` fields with their bookmarks, tables (rows split across
 //! pages, header rows, rows that may not split or keep with the next, cells merged across
 //! and down, fixed and autofit widths, a field in a cell, a floating drawing in a cell --
-//! its text beside or below it, the cell aligned or not), footnote and endnote
+//! its text beside or below it, the cell aligned or not --, or a floating table nested in one),
+//! footnote and endnote
 //! references, floating drawings text wraps beside or top and bottom of, a header of
 //! changing height, drop caps, and sections with a line between their columns, unequal
 //! columns, line numbers or footnotes beneath the text -- edited one block at a time (text, a keep, a cell's text, a header
@@ -21,6 +22,7 @@ use ooxml_word_layout::flow::FlowItem;
 use ooxml_word_layout::incremental::same_item;
 use ooxml_word_layout::paint::svg::{page_svg, NoDrawings, NoPictures, SvgContext};
 use ooxml_word_layout::paint::{paint_page, DocumentNames, GlyphSize, PaintContext};
+use ooxml_word_layout::table::laid_again;
 use ooxml_word_layout::{DocumentLayout, WordLayout};
 use ooxml_word_model::Model;
 use support::{anchor, engine, field, model, notes_part, open, open_with, para, run, sect, Part};
@@ -62,6 +64,9 @@ struct Tbl {
     /// A floating drawing in a row's first cell: the row, its wrap and its offset across
     /// (twips), and whether the cell is aligned to its middle.
     cell_drawing: Option<(usize, &'static str, i64, bool)>,
+    /// A floating table nested in a row's last cell: the row, its rows, and how far below
+    /// the cell's paragraph and right of its text area it is positioned (twips).
+    nested: Option<(usize, u64, u64, u64)>,
 }
 
 fn tbl(rng: &mut Rng) -> Tbl {
@@ -90,8 +95,20 @@ fn tbl(rng: &mut Rng) -> Tbl {
                 ["wrapSquare", "wrapTopAndBottom", "wrapNone", "wrapTight"][usize::try_from(rng.below(4)).unwrap()];
             (pick(rng), wrap, i64::try_from(rng.below(600)).unwrap(), rng.chance(30))
         }),
+        nested: rng
+            .chance(25)
+            .then(|| (pick(rng), 1 + rng.below(9), rng.below(500), rng.below(300))),
         rows,
     }
+}
+
+/// A floating table of `rows` rows of a word, `y` below the text and `x` across.
+fn nested_xml(rows: u64, y: u64, x: u64) -> String {
+    let row = format!("<w:tr><w:tc>{}</w:tc></w:tr>", para("", &run("n")));
+    format!(
+        r#"<w:tbl><w:tblPr><w:tblpPr w:leftFromText="60" w:rightFromText="60" w:vertAnchor="text" w:tblpX="{x}" w:tblpY="{y}"/><w:tblW w:w="0" w:type="auto"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="300"/></w:tblGrid>{}</w:tbl>"#,
+        row.repeat(usize::try_from(rows).unwrap())
+    )
 }
 
 fn tbl_xml(t: &Tbl, k: usize, field: Option<&str>) -> String {
@@ -157,7 +174,14 @@ fn tbl_xml(t: &Tbl, k: usize, field: Option<&str>) -> String {
                     content.push_str(&field_xml(instruction));
                 }
             }
-            out.push_str(&format!("<w:tc><w:tcPr>{tcpr}</w:tcPr>{}</w:tc>", para(ppr, &content)));
+            let nested = match t.nested {
+                Some((row, rows, y, x)) if row == r && c + span == t.columns => nested_xml(rows, y, x),
+                _ => String::new(),
+            };
+            out.push_str(&format!(
+                "<w:tc><w:tcPr>{tcpr}</w:tcPr>{nested}{}</w:tc>",
+                para(ppr, &content)
+            ));
             c += span;
         }
         out.push_str("</w:tr>");
@@ -442,6 +466,10 @@ fn edit(rng: &mut Rng, specs: &mut Vec<Spec>, extra: &mut Extra) {
         10 if rng.chance(30) => specs[k].drop_cap = !specs[k].drop_cap,
         0 => specs[k].words = 1 + rng.below(80),
         5 => match &mut specs[k].table {
+            Some(Tbl {
+                nested: Some((_, rows, _, _)),
+                ..
+            }) if rng.chance(50) => *rows = 1 + rng.below(12),
             Some(t) => {
                 let r = usize::try_from(rng.below(u64::try_from(t.rows.len()).unwrap())).unwrap();
                 let c = usize::try_from(rng.below(u64::try_from(t.columns).unwrap())).unwrap();
@@ -473,6 +501,8 @@ struct Seen {
     bands: usize,
     wraps: usize,
     endnotes: usize,
+    /// Parts of rows that go on after a floating table nested in a cell was split.
+    floats: usize,
 }
 
 /// The flow made again is the flow made from scratch: item by item alike, at the same
@@ -673,6 +703,11 @@ fn check_edits(seed: u64, versions: usize, edits: usize) -> Seen {
         seen.bands += pages.iter().filter(|p| !p.bands.is_empty()).count();
         seen.wraps += pages.iter().filter(|p| !p.wraps.is_empty()).count();
         seen.endnotes += relaid.roles.iter().filter(|r| r.is_some()).count();
+        seen.floats += pages
+            .iter()
+            .flat_map(|p| &p.rows)
+            .filter(|r| laid_again(&r.row.start))
+            .count();
         previous = relaid;
     }
     seen
@@ -687,10 +722,11 @@ fn relayout_equals_full_layout() {
         seen.bands += found.bands;
         seen.wraps += found.wraps;
         seen.endnotes += found.endnotes;
+        seen.floats += found.floats;
     }
     assert!(
-        seen.notes > 0 && seen.bands > 0 && seen.wraps > 0 && seen.endnotes > 0,
-        "the documents exercise notes and drawings: {seen:?}"
+        seen.notes > 0 && seen.bands > 0 && seen.wraps > 0 && seen.endnotes > 0 && seen.floats > 0,
+        "the documents exercise notes, drawings and nested floating tables: {seen:?}"
     );
 }
 

@@ -11,7 +11,7 @@
 //! Must not: measure, or decide where the page ends around the table (the paginator's
 //! keeps do).
 
-use super::cells::{row_height, CellFlow, Content, RowFlow};
+use super::cells::{row_height, CellFlow, RowFlow};
 use super::measured::MeasuredTable;
 use crate::px::Px;
 use crate::table::{Carried, CellAt, NestedAt, PlacedRow, RowPart, TablePage, TableRequest};
@@ -238,24 +238,62 @@ impl<'t> Placer<'t> {
 }
 
 /// Per cell, where its part on the page ends from `starts` ([`split_count`]), and where
-/// the first line that does not fit is a nested table, inside it ([`nested_end`]).
+/// the first line that does not fit is a nested table, inside it ([`nested_end`]); the
+/// starts where a floating table moves the row whole ([`held_whole`]).
 fn split_ends(row: &RowFlow, starts: &[CellAt], room: Px, mode15: bool, nothing_yet: bool) -> Vec<CellAt> {
     row.cells
         .iter()
         .zip(starts)
         .map(|(cell, start)| {
             if cell.merging() {
-                return start.clone();
+                return Some(start.clone());
             }
             let count = split_count(cell, start, room, mode15, nothing_yet);
             let at = start.index() + count;
-            match nested_end(cell, start, at, room, mode15) {
+            let inside = nested_end(cell, start, at, room, mode15);
+            if !mode15 && !nothing_yet && held_whole(cell, start, (at, inside.as_ref()), room) {
+                return None;
+            }
+            Some(match inside {
                 Some(end) => end,
                 None if count == 0 => start.clone(),
-                None => CellAt::at(at),
-            }
+                None => cell.goes_on(start, at, None),
+            })
         })
-        .collect()
+        .collect::<Option<Vec<CellAt>>>()
+        .unwrap_or_else(|| starts.to_vec())
+}
+
+/// Whether, below mode 15, the row moves whole for the floating table at a cell's stacked
+/// line `at`, which does not fit in `room` and would end at `inside` (Word, measured:
+/// `nested-float-word.json`): what fits of it has no room for its `bottomFromText`
+/// (`foot_bottom_distance`, `foot_bottom_over`), or the text after it starts above it, and none of it fits or it
+/// is positioned against the margin or the page (`foot_none_y`, `foot_margin`).
+fn held_whole(cell: &CellFlow, start: &CellAt, (at, inside): (usize, Option<&CellAt>), room: Px) -> bool {
+    let Some(float) = cell.floating_at(at) else {
+        return false;
+    };
+    let whole = CellAt::at(at + 1);
+    let fits = |end: &CellAt| cell.margins() + cell.part_room(start, end) <= room;
+    if let Some(end) = inside.or(Some(&whole).filter(|end| fits(end))) {
+        if cell.margins() + cell.part_height(start, end) > room {
+            return true;
+        }
+    }
+    let against_text = float
+        .table
+        .floating
+        .as_ref()
+        .is_none_or(|f| f.position.vertical == "text");
+    let (mut top, mut above) = (Px::ZERO, None);
+    cell.walk(start, &CellAt::at(cell.stack.len()), Px::ZERO, |w| {
+        if w.k == at {
+            top = w.top;
+        } else if w.k > at && above.is_none() && w.entry.floats().is_none() {
+            above = Some(w.bottom() <= top && cell.margins() + w.bottom() <= room);
+        }
+    });
+    above == Some(true) && (inside.is_none() || !against_text)
 }
 
 /// Where a cell's part from `start` ends inside the nested table at its stacked line `at`,
@@ -265,26 +303,19 @@ fn split_ends(row: &RowFlow, starts: &[CellAt], room: Px, mode15: bool, nothing_
 /// repeated (Word, measured: `nested-split-word.json`, in every mode). `None` where no row
 /// of it fits, or the line is not a nested table.
 fn nested_end(cell: &CellFlow, start: &CellAt, at: usize, room: Px, mode15: bool) -> Option<CellAt> {
-    let line = cell.stack.get(at)?;
-    let Content::Table(nested) = &cell.entries.get(line.entry)?.content else {
-        return None;
-    };
-    let from = if at == start.index() {
-        start.inner.as_deref()
-    } else {
-        None
-    };
-    let above = if from.is_some() {
-        Px::ZERO
-    } else {
-        cell.line_above(at, start.index())
-    };
-    let used = cell.part_height(start, &CellAt::at(at));
+    let nested = cell.entries.get(cell.stack.get(at)?.entry)?.nested()?;
+    let from = if at == start.index() { start.nested() } else { None };
+    let mut top = Px::ZERO;
+    cell.walk(start, &CellAt::at(at + 1), Px::ZERO, |w| {
+        if w.k == at {
+            top = w.top;
+        }
+    });
     let laid = place_table(
         nested,
         &TableRequest {
             y: Px::ZERO,
-            bottom: room - cell.margins() - used - above,
+            bottom: room - cell.margins() - top,
             row: from.map_or(0, |f| f.row),
             part: from.map_or_else(Vec::new, |f| f.part.clone()),
             first_on_page: false,
@@ -294,10 +325,7 @@ fn nested_end(cell: &CellFlow, start: &CellAt, at: usize, room: Px, mode15: bool
         },
     );
     let (row, part) = laid.next.clone().filter(|_| laid.any_body())?;
-    Some(CellAt {
-        line: u32::try_from(at).ok()?,
-        inner: Some(Box::new(NestedAt { row, part })),
-    })
+    Some(cell.goes_on(start, at, Some(NestedAt { row, part })))
 }
 
 /// How many of a cell's stacked lines from `start` fit whole in `room`, its margins
@@ -309,9 +337,14 @@ fn split_count(cell: &CellFlow, from: &CellAt, room: Px, mode15: bool, nothing_y
     let widow_control = mode15;
     let start = from.index();
     let mut count = 0;
-    while start + count < cell.stack.len()
-        && cell.margins() + cell.part_height(from, &CellAt::at(start + count + 1)) <= room
-    {
+    let height = |to: &CellAt| {
+        if mode15 {
+            cell.part_room(from, to)
+        } else {
+            cell.part_height(from, to)
+        }
+    };
+    while start + count < cell.stack.len() && cell.margins() + height(&CellAt::at(start + count + 1)) <= room {
         count += 1;
     }
     let mut count = i64::try_from(count).unwrap_or(0);
@@ -379,6 +412,15 @@ impl RowAt<'_> {
             split: false,
             overflowed: false,
         }
+    }
+
+    /// Whether only what floating tables in its cells keep below is past `room`
+    /// ([`CellFlow::part_room`]).
+    fn fits_but_distance(&self, room: Px) -> bool {
+        let parts = || self.current.cells.iter().zip(self.starts.iter().zip(&self.ends));
+        let fits =
+            |(c, (s, e)): (&CellFlow, (&CellAt, &CellAt))| c.merging() || c.margins() + c.part_room(s, e) <= room;
+        self.height == part_height(self.current, &self.starts, &self.ends) && parts().all(fits)
     }
 }
 
@@ -465,7 +507,8 @@ impl<'t> Placer<'t> {
     /// page) placed past the foot.
     fn place_row(&mut self, at: &RowAt<'_>) -> Option<TablePage> {
         let (table, request) = (self.table, self.request);
-        if self.y + at.current.top_border + at.height + at.edge <= request.bottom {
+        let room = request.bottom - at.edge - self.y - at.current.top_border;
+        if at.height <= room || (request.mode15 && at.fits_but_distance(room)) {
             self.push(at.whole(), false);
             self.end_merges(&at.active, at.row);
             return None;

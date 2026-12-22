@@ -11,20 +11,24 @@ use crate::px::Px;
 use ooxml_word_model::resolve::ResolvedRow;
 use ooxml_word_model::value::Value;
 
-/// A row's flow from its measured cells (its edges and height are settled after).
-pub(super) fn row_flow(row: &ResolvedRow, cells: Vec<CellFlow>) -> RowFlow {
-    let stated = match row.properties.get("trHeight") {
+/// A row's `w:trHeight`.
+pub(super) fn stated_height(row: &ResolvedRow) -> RowHeight {
+    match row.properties.get("trHeight") {
         Some(Value::Height(value, rule)) => RowHeight {
             value: *value,
             exact: &**rule == "exact",
         },
         _ => RowHeight { value: 0, exact: false },
-    };
+    }
+}
+
+/// A row's flow from its measured cells (its edges and height are settled after).
+pub(super) fn row_flow(row: &ResolvedRow, cells: Vec<CellFlow>) -> RowFlow {
     RowFlow {
         cells,
         top_border: Px::ZERO,
         height: Px::ZERO,
-        stated,
+        stated: stated_height(row),
         cant_split: flag(&row.properties, "cantSplit"),
         header: flag(&row.properties, "tblHeader"),
     }

@@ -8,14 +8,14 @@
 //! Must not: place rows on pages (`super::place`), lay a cell out around its drawings
 //! (`super::anchors` does, called from here), or lay out notes.
 
-use super::anchors::{wrap_cell, CellEdges, CellJob, CellPage};
+use super::anchors::{wrap_cell, CellEdges, CellJob, CellPage, Rest};
 use super::cell_rules as anchors;
-use super::cells::{cell_stack, Align, CellBlock, CellDrawings, CellFlow, Content, Merge};
+use super::cells::{cell_stack, Align, CellBlock, CellDrawings, CellFlow, Content, Merge, NestedFloat, RowHeight};
 use super::content::{cell_extent, column_minimums, paragraph_minimum};
 use super::floating::{floats, Floating, Standing, UNBORDERED_EDGE};
-use super::grid::{cell_box, cell_width, grid_lines, left_offset, line_at, right_offset, CellBox, TableSpec};
+use super::grid::{cell_box, cell_width, grid_lines, outer_part, CellBox, TableSpec};
 use super::measured::{Approximated, MeasuredTable};
-use super::rows::{edge_width, row_flow, settle_rows};
+use super::rows::{edge_width, row_flow, settle_rows, stated_height};
 use super::widths::{autofit_room, autofit_unmodelled, Extents};
 use crate::floating::anchors_of;
 use crate::flow::{is_empty, paragraph_borders};
@@ -25,7 +25,7 @@ use crate::paragraph::{measure_paragraph, MeasureContext, MeasuredParagraph, Par
 use crate::px::Px;
 use crate::rebreak::ParaSource;
 use crate::table::FloatingTable;
-use crate::table::{TableContext, Unsupported};
+use crate::table::{laid_again, CellAt, TableContext, Unsupported};
 use crate::vertical::autospaced;
 use ooxml_base::Q;
 use ooxml_word_model::ids::Sub;
@@ -62,8 +62,10 @@ pub struct TableInput<'a> {
     pub previous_style: Option<Text>,
     /// Its paragraphs' list labels from its first, in document order.
     pub labels: &'a [Option<String>],
-    /// Nested in a cell.
-    pub nested: bool,
+    /// The edges of the cell it is nested in, where it is.
+    pub cell: Option<CellEdges>,
+    /// The part of a row its cells are laid out again for ([`crate::table::laid_again`]).
+    pub again: Option<(usize, &'a [CellAt])>,
 }
 
 fn unsupported(why: &str) -> Unsupported {
@@ -143,7 +145,7 @@ pub fn lay_table(
 ) -> Result<MeasuredTable, Unsupported> {
     let resolved = cx.model.resolve_table(cx.document, input.table);
     let mode15 = crate::input::rules(cx.document).mode15();
-    let spec = TableSpec::new(resolved, input.nested, mode15)?;
+    let spec = TableSpec::new(resolved, input.cell.is_some(), mode15)?;
     let default_style = default_style(cx.document);
     let mut laying = Laying {
         spec,
@@ -157,7 +159,8 @@ pub fn lay_table(
         autofit: false,
     };
     laying.standing()?;
-    let lines = laying.widths()?;
+    let mut lines = laying.widths()?;
+    laying.across_cell(&mut lines);
     laying.measure(lines)
 }
 
@@ -171,14 +174,24 @@ impl Laying<'_, '_, '_, '_> {
     }
 
     /// Whether it floats: a floating table is laid out in its frame as a table with its
-    /// indent, or its alignment, is in the column (`floating_of`); one nested in a cell is
-    /// not measured; one positioned as no measurement covers is laid out in the flow with
-    /// `carry_on`.
+    /// indent, or its alignment, is in the column (`floating_of`); one nested in a cell in
+    /// the cell's text area, and moved where it goes across after
+    /// ([`Laying::across_cell`]); one positioned as no measurement covers is laid out in
+    /// the flow with `carry_on`.
     fn standing(&mut self) -> Result<(), Unsupported> {
-        match floats(&self.input.table.properties, &self.spec.properties, self.spec.mode15) {
+        let nested = self.input.cell.is_some();
+        match floats(
+            &self.input.table.properties,
+            &self.spec.properties,
+            (self.spec.mode15, nested),
+        ) {
             Ok(Standing::InFlow) => Ok(()),
-            Ok(Standing::Floating(_)) if self.input.nested => {
-                Err(unsupported("a floating table nested in a cell (not measured)"))
+            Ok(Standing::Floating(floating)) if self.input.cell.is_some() => {
+                let props = &mut self.spec.properties;
+                props.remove("tblInd");
+                props.remove("jc");
+                self.floating = Some(floating);
+                Ok(())
             }
             Ok(Standing::Floating(floating)) => {
                 if floating.page {
@@ -207,6 +220,42 @@ impl Laying<'_, '_, '_, '_> {
                 Ok(())
             }
             Err(why) => Err(why),
+        }
+    }
+
+    /// The grid `lines` of a floating table nested in a cell moved where it goes across
+    /// (Word, measured: `nested-float-word.json`): `tblpX` from the cell's text area, or
+    /// with `horzAnchor="page"` from the inside of the cell's left border; or aligned
+    /// between those edges; held inside the cell's borders.
+    fn across_cell(&self, lines: &mut [Q]) {
+        let (Some(cell), Some(floating)) = (self.input.cell, &self.floating) else {
+            return;
+        };
+        let (Some(first), Some(last)) = (lines.first().copied(), lines.last().copied()) else {
+            return;
+        };
+        let (start, end) = self.spec.outer_cells();
+        let outer = |border: Option<&ooxml_word_model::value::Border>| int(outer_part(border));
+        let outer_left = start.map_or(Q::default(), |c| outer(c.left_edge.0.as_ref()));
+        let outer_right = end.map_or(Q::default(), |c| outer(c.right_edge.0.as_ref()));
+        let (left, right) = if floating.page {
+            (cell.box_left, cell.box_right)
+        } else {
+            (cell.text_left, cell.text_right)
+        };
+        let width = last - first;
+        let x = match floating.x_spec.as_deref() {
+            Some("center") => (left + right - width - outer_left - outer_right) / int(2) + outer_left,
+            Some("right") => right - width,
+            Some(_) => left + outer_left,
+            None => left + int(floating.x - i64::from(floating.x > 0)) + outer_left,
+        };
+        let x = x
+            .min(cell.box_right - outer_right - width)
+            .max(cell.box_left + outer_left);
+        let moved = x - self.frame.page_left - first;
+        for line in lines {
+            *line += moved;
         }
     }
 
@@ -364,6 +413,7 @@ impl Laying<'_, '_, '_, '_> {
             grid: lines,
             page_left: self.frame.page_left,
             mode15: self.spec.mode15,
+            again: self.input.again.is_some(),
             header_rows,
             keeps,
             merges,
@@ -391,54 +441,41 @@ impl Laying<'_, '_, '_, '_> {
     ) -> Result<CellFlow, Unsupported> {
         let frame = self.frame;
         let cell_box = cell_box(&self.spec, frame.page_left, lines, cell);
-        let document = self.cx.document;
-        let resolved: Vec<Option<Arc<Props>>> = items
-            .iter()
-            .map(|(_, b)| match b {
-                Block::Paragraph(p) => Some(self.cx.model.resolve_paragraph_props(document, p)),
-                Block::Table(_) => None,
-            })
-            .collect();
         let align = match cell.properties.get("vAlign").and_then(Value::str) {
             Some("center") => Align::Center,
             Some("bottom") => Align::Bottom,
             _ => Align::Top,
         };
-        let mut placed: Vec<CellBlock> = Vec::with_capacity(items.len());
-        let mut sources: Vec<Option<ParaSource>> = Vec::with_capacity(items.len());
-        for (k, (offset, block)) in items.iter().enumerate() {
-            let (entry, source) = match block {
-                Block::Table(nested) => {
-                    let previous = k
-                        .checked_sub(1)
-                        .and_then(|j| items.get(j))
-                        .and_then(|(_, b)| match b {
-                            Block::Paragraph(p) => Some(effective_style(document, p)),
-                            Block::Table(_) => None,
-                        })
-                        .flatten();
-                    (self.nested_entry(nested, cell, lines, *offset, previous)?, None)
-                }
-                Block::Paragraph(p) => {
-                    let near = |j: Option<usize>| j.and_then(|j| resolved.get(j)).cloned().flatten();
-                    let neighbours = (near(k.checked_sub(1)), near(Some(k + 1)));
-                    let job = CellParagraph {
-                        paragraph: p,
-                        offset: *offset,
-                        cell_box: &cell_box,
-                        edges: (k == 0, k + 1 == items.len()),
-                    };
-                    let (entry, source) =
-                        self.paragraph_entry(&job, (neighbours.0.as_deref(), neighbours.1.as_deref()))?;
-                    (entry, Some(source))
-                }
-            };
-            placed.push(entry);
-            sources.push(source);
-        }
-        self.hide_blocks(cell, items, &mut placed);
+        let (mut placed, sources) = self.blocks(cell, (lines, &cell_box), items)?;
         let mut loose = Vec::new();
-        let reach = self.around_drawings(cell, (lines, &cell_box), (&mut placed, &sources), &mut loose, align)?;
+        let again = self
+            .input
+            .again
+            .filter(|(row, _)| *row == cell.row)
+            .and_then(|(_, part)| part.get(cell.index))
+            .filter(|at| laid_again(std::slice::from_ref(at)));
+        let fresh = again.map(|_| placed.clone());
+        let reach = self.around_drawings(
+            cell,
+            (lines, &cell_box),
+            (&mut placed, &sources),
+            &mut loose,
+            align,
+            None,
+        )?;
+        self.name_unlike(cell, items, &placed);
+        if let (Some(at), Some(fresh)) = (again, fresh) {
+            let blocks = AgainCell {
+                cell,
+                lines,
+                cell_box: &cell_box,
+                items,
+                fresh: &fresh,
+                sources: &sources,
+                align,
+            };
+            self.lay_again(&blocks, at, &mut placed)?;
+        }
         let previous_style = self.input.previous_style.as_ref();
         let (stack, after) = cell_stack(&placed, previous_style, self.default_style.as_ref());
         let mut content = stack.iter().map(|l| l.height()).sum::<Px>() + after;
@@ -472,6 +509,51 @@ impl Laying<'_, '_, '_, '_> {
         })
     }
 
+    /// A cell's blocks measured, nothing around them, and what its paragraphs' lines are
+    /// broken from.
+    fn blocks(
+        &mut self,
+        cell: &ResolvedCell,
+        (lines, cell_box): (&[Q], &CellBox),
+        items: &[(usize, Block)],
+    ) -> Result<(Vec<CellBlock>, Vec<Option<ParaSource>>), Unsupported> {
+        let document = self.cx.document;
+        let resolved: Vec<Option<Arc<Props>>> = items
+            .iter()
+            .map(|(_, b)| match b {
+                Block::Paragraph(p) => Some(self.cx.model.resolve_paragraph_props(document, p)),
+                Block::Table(_) => None,
+            })
+            .collect();
+        let mut placed: Vec<CellBlock> = Vec::with_capacity(items.len());
+        let mut sources: Vec<Option<ParaSource>> = Vec::with_capacity(items.len());
+        for (k, (offset, block)) in items.iter().enumerate() {
+            let (entry, source) = match block {
+                Block::Table(nested) => {
+                    let previous = style_before(document, items, k);
+                    (self.nested_entry(nested, (cell, lines), *offset, previous, None)?, None)
+                }
+                Block::Paragraph(p) => {
+                    let near = |j: Option<usize>| j.and_then(|j| resolved.get(j)).cloned().flatten();
+                    let neighbours = (near(k.checked_sub(1)), near(Some(k + 1)));
+                    let job = CellParagraph {
+                        paragraph: p,
+                        offset: *offset,
+                        cell_box,
+                        edges: (k == 0, k + 1 == items.len()),
+                    };
+                    let (entry, source) =
+                        self.paragraph_entry(&job, (neighbours.0.as_deref(), neighbours.1.as_deref()))?;
+                    (entry, Some(source))
+                }
+            };
+            placed.push(entry);
+            sources.push(source);
+        }
+        self.hide_blocks(cell, items, &mut placed);
+        Ok((placed, sources))
+    }
+
     /// A cell laid out around the drawings anchored in it (`wrap_cell`): how far down the
     /// lowest one text wraps around reaches, and in a cell aligned vertically, where those
     /// it does not wrap around are (`loose`).
@@ -482,8 +564,12 @@ impl Laying<'_, '_, '_, '_> {
         (placed, sources): (&mut [CellBlock], &[Option<ParaSource>]),
         loose: &mut Vec<(Px, Px)>,
         align: Align,
+        rest: Option<Rest>,
     ) -> Result<Option<Px>, Unsupported> {
-        if placed.iter().all(|e| e.drawings.anchors.is_empty()) {
+        if placed
+            .iter()
+            .all(|e| e.drawings.anchors.is_empty() && e.floats().is_none())
+        {
             return Ok(None);
         }
         let job = CellJob {
@@ -498,8 +584,123 @@ impl Laying<'_, '_, '_, '_> {
             styles: (self.input.previous_style.as_ref(), self.default_style.as_ref()),
             sources,
             mode15: self.spec.mode15,
+            exact: self.exact_height(cell),
+            rest,
         };
         wrap_cell(&job, placed, (align != Align::Top).then_some(loose))
+    }
+
+    /// Name each floating table nested in a cell that is not placed as Word would, or may not.
+    fn name_unlike(&mut self, cell: &ResolvedCell, items: &[(usize, Block)], placed: &[CellBlock]) {
+        let drawing = placed.iter().any(|e| !e.drawings.positioned.is_empty());
+        for (k, ((_, block), entry)) in items.iter().zip(placed).enumerate() {
+            let (Block::Table(table), Some(float)) = (block, entry.floats()) else {
+                continue;
+            };
+            let against = float.table.floating.as_ref().map(|f| f.position.vertical.as_str());
+            let why = if float.overlaps {
+                "a floating table over another floating table or drawing of its cell is drawn where it is positioned: \
+                 Word moves it beside the other"
+            } else if drawing && !self.spec.mode15 {
+                "a floating table in a cell with a drawing text wraps around, below compatibility mode 15: Word may \
+                 place the two, and the text beside them, differently"
+            } else if cell.merge.is_some() {
+                "a floating table in a cell merged down may be placed differently where a page ends in it: Word \
+                 splits it there, the layout moves it whole"
+            } else if k > 0 && against != Some("text") && float.offset <= Px::twips(1) {
+                "a floating table positioned against the margin or the page, over or touching the text before it in \
+                 its cell, may be placed differently: Word may put that text beside it, or move it to the next page"
+            } else {
+                continue;
+            };
+            self.approximate("table", why.into(), table_item(table));
+        }
+    }
+
+    /// The height stated of `cell`'s row.
+    fn row_height(&self, cell: &ResolvedCell) -> RowHeight {
+        let mut rows = self.spec.resolved.rows.iter();
+        rows.find(|r| r.index == cell.row)
+            .map_or(RowHeight { value: 0, exact: false }, stated_height)
+    }
+
+    /// The height of `cell`'s row, where it is stated exact and the cell is in no merge down.
+    fn exact_height(&self, cell: &ResolvedCell) -> Option<Px> {
+        let stated = self.row_height(cell);
+        (stated.exact && stated.value != 0 && cell.merge.is_none()).then(|| Px::twips(stated.value))
+    }
+
+    /// A cell's blocks `placed` laid out again for its part that starts at `at`
+    /// ([`crate::table::origins`]): from the floating table a page before split on, around
+    /// its rest; and a table nested at `at` for the part of its own row.
+    fn lay_again(&mut self, cx: &AgainCell<'_>, at: &CellAt, placed: &mut [CellBlock]) -> Result<(), Unsupported> {
+        if let Some(from) = at.again() {
+            self.lay_again(cx, from, placed)?;
+            self.lay_rest(cx, from, placed)?;
+        }
+        let Some(within) = at.nested().filter(|n| laid_again(&n.part)) else {
+            return Ok(());
+        };
+        let Some(k) = self.block_at(placed, at) else {
+            return Ok(());
+        };
+        if let (Some((offset, Block::Table(table))), Some(slot)) = (cx.items.get(k), placed.get_mut(k)) {
+            let previous = style_before(self.cx.document, cx.items, k);
+            let part = Some((within.row, within.part.as_slice()));
+            let entry = self.nested_entry(table, (cx.cell, cx.lines), *offset, previous, part)?;
+            match (&mut slot.content, entry.nested()) {
+                (Content::Floating(float), Some(table)) => {
+                    *float = Arc::new(NestedFloat {
+                        table: Arc::clone(table),
+                        ..(**float).clone()
+                    });
+                }
+                _ => *slot = entry,
+            }
+        }
+        Ok(())
+    }
+
+    /// The block of a cell's `placed` the stacked line of `at` is of.
+    fn block_at(&self, placed: &[CellBlock], at: &CellAt) -> Option<usize> {
+        let (stack, _) = cell_stack(placed, self.input.previous_style.as_ref(), self.default_style.as_ref());
+        stack.get(at.index()).map(|line| line.entry)
+    }
+
+    /// The blocks from the floating table at `from`, which a page before split or left to
+    /// go on whole, as they are without what is around them, around its rest at the cell's
+    /// top.
+    fn lay_rest(&mut self, cx: &AgainCell<'_>, from: &CellAt, placed: &mut [CellBlock]) -> Result<(), Unsupported> {
+        let Some(k) = self.block_at(placed, from) else {
+            return Ok(());
+        };
+        let Some(table) = placed.get(k).and_then(CellBlock::floats).map(|f| Arc::clone(&f.table)) else {
+            return Ok(());
+        };
+        let split = from.nested().map(|at| table.part_height(Some(at), None));
+        for (slot, fresh) in placed.iter_mut().zip(cx.fresh).skip(k) {
+            slot.clone_from(fresh);
+        }
+        if let Some(Content::Floating(float)) = placed.get_mut(k).map(|e| &mut e.content) {
+            *float = Arc::new(NestedFloat {
+                table,
+                ..(**float).clone()
+            });
+        }
+        let rest = Rest {
+            from: from.index(),
+            split,
+        };
+        let across = (cx.lines, cx.cell_box);
+        self.around_drawings(
+            cx.cell,
+            across,
+            (placed, cx.sources),
+            &mut Vec::new(),
+            cx.align,
+            Some(rest),
+        )?;
+        Ok(())
     }
 
     /// A cell's blocks `placed` (of `items`) that take no room: paragraphs that vanish
@@ -519,38 +720,49 @@ impl Laying<'_, '_, '_, '_> {
     }
 
     /// A table nested in `cell`: one line as tall as the table, laid out in the cell's
-    /// text area as a mode-15 table is in its column (`nested_entry`).
+    /// text area as a mode-15 table is in its column (`nested_entry`); a floating one takes
+    /// no room, and is positioned with the cell's drawings ([`Laying::around_drawings`]).
     fn nested_entry(
         &mut self,
         table: &Table,
-        cell: &ResolvedCell,
-        lines: &[Q],
+        (cell, lines): (&ResolvedCell, &[Q]),
         offset: usize,
         previous_style: Option<Text>,
+        again: Option<(usize, &[CellAt])>,
     ) -> Result<CellBlock, Unsupported> {
-        let page_left = self.frame.page_left;
-        let text_left = page_left + line_at(lines, cell.column) + int(left_offset(cell));
-        let text_right = page_left + line_at(lines, cell.column + cell.span) - int(right_offset(cell));
+        let edges = CellEdges::of(cell, self.frame.page_left, lines);
         let count = table_paragraphs(table);
         let labels = self.input.labels.get(offset..offset + count).unwrap_or_default();
         let input = TableInput {
             table,
             frame: Frame {
-                page_left: text_left,
-                column_width: text_right - text_left,
+                page_left: edges.text_left,
+                column_width: edges.text_right - edges.text_left,
                 ..self.frame
             },
             previous_style,
             labels,
-            nested: true,
+            cell: Some(edges),
+            again,
         };
         let flow = lay_table(self.cx, &input, self.carry_on)?;
         self.approximated.extend(flow.approximated.iter().cloned());
         let height = flow.whole_height();
+        let (content, pitch) = if flow.floating.is_some() {
+            let float = NestedFloat {
+                table: Arc::new(flow),
+                offset: Px::ZERO,
+                height,
+                overlaps: false,
+            };
+            (Content::Floating(Arc::new(float)), Px::ZERO)
+        } else {
+            (Content::Table(Arc::new(flow)), height)
+        };
         Ok(CellBlock {
             block: offset,
-            content: Content::Table(Arc::new(flow)),
-            pitches: vec![height.into()],
+            content,
+            pitches: vec![pitch.into()],
             before: 0,
             after: 0,
             top_border: Px::ZERO,
@@ -698,6 +910,26 @@ impl Laying<'_, '_, '_, '_> {
     }
 }
 
+/// The style that applies to the paragraph before a cell's block `k`, where one is.
+fn style_before(document: &WordDocument, items: &[(usize, Block)], k: usize) -> Option<Text> {
+    match items.get(k.checked_sub(1)?)? {
+        (_, Block::Paragraph(p)) => effective_style(document, p),
+        (_, Block::Table(_)) => None,
+    }
+}
+
+/// A cell whose blocks are laid out again for a later page's part of it.
+struct AgainCell<'a> {
+    cell: &'a ResolvedCell,
+    lines: &'a [Q],
+    cell_box: &'a CellBox,
+    items: &'a [(usize, Block)],
+    /// Its blocks as measured, nothing around them.
+    fresh: &'a [CellBlock],
+    sources: &'a [Option<ParaSource>],
+    align: Align,
+}
+
 /// One paragraph of a cell to measure.
 struct CellParagraph<'a> {
     paragraph: &'a Paragraph,
@@ -748,7 +980,7 @@ fn hide_marks(cell: &ResolvedCell, items: &[(usize, Block)], placed: &mut [CellB
     if let (true, Some(last)) = (after_table, placed.last_mut()) {
         let empty = match &last.content {
             Content::Paragraph(m) => m.measured.pieces.is_empty(),
-            Content::Table(_) => false,
+            Content::Table(_) | Content::Floating(_) => false,
         };
         if empty {
             last.hidden = true;
@@ -768,14 +1000,12 @@ fn measures_of(table: &MeasuredTable) -> Vec<Option<Arc<MeasuredParagraph>>> {
         }
     }
     for entry in table.rows.iter().flat_map(|r| &r.cells).flat_map(|c| &c.entries) {
-        match &entry.content {
-            Content::Paragraph(m) => put(&mut out, entry.block, m),
-            Content::Table(nested) => {
-                for (k, m) in nested.measures.iter().enumerate() {
-                    if let Some(m) = m {
-                        put(&mut out, entry.block + k, m);
-                    }
-                }
+        if let Content::Paragraph(m) = &entry.content {
+            put(&mut out, entry.block, m);
+        }
+        for (k, m) in entry.nested().iter().flat_map(|t| t.measures.iter().enumerate()) {
+            if let Some(m) = m {
+                put(&mut out, entry.block + k, m);
             }
         }
     }

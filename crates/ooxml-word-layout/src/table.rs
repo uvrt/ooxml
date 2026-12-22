@@ -29,8 +29,20 @@ use std::sync::Arc;
 pub struct CellAt {
     /// The stacked line.
     pub line: u32,
+    /// Where it is more than the line: inside a nested table, or in a layout of the cell
+    /// after a floating table in it was split.
+    pub inner: Option<Box<CellInner>>,
+}
+
+/// What a cell's place says beyond its line ([`CellAt::inner`]).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub struct CellInner {
     /// Where in the nested table that line is, where it is split there.
-    pub inner: Option<Box<NestedAt>>,
+    pub nested: Option<NestedAt>,
+    /// The layout of the cell its line is counted in, where it is not the whole cell's: the
+    /// one laid out again from this place, a floating table the page before split or left
+    /// to go on whole, its rest at the cell's top and the lines after it beside it.
+    pub again: Option<CellAt>,
 }
 
 impl CellAt {
@@ -40,6 +52,25 @@ impl CellAt {
             line: u32::try_from(line).unwrap_or(u32::MAX),
             inner: None,
         }
+    }
+
+    /// Stacked line `line` of the layout `again`, inside its nested table at `nested`.
+    pub fn within(line: usize, nested: Option<NestedAt>, again: Option<CellAt>) -> CellAt {
+        let inner = (nested.is_some() || again.is_some()).then(|| Box::new(CellInner { nested, again }));
+        CellAt {
+            inner,
+            ..CellAt::at(line)
+        }
+    }
+
+    /// Where in the nested table its line is, where it is split there.
+    pub fn nested(&self) -> Option<&NestedAt> {
+        self.inner.as_ref()?.nested.as_ref()
+    }
+
+    /// The place the cell is laid out again from for its line, where it is.
+    pub fn again(&self) -> Option<&CellAt> {
+        self.inner.as_ref()?.again.as_ref()
     }
 
     /// Its stacked line, as an index.
@@ -59,6 +90,27 @@ pub struct NestedAt {
 
 /// A split row's part: each cell's place ([`CellAt`]); empty for a row not split.
 pub type RowPart = Vec<CellAt>;
+
+/// Whether `part` is counted in a layout of its cells, or of tables nested in them, made
+/// again after a floating table in one was split ([`CellInner::again`]).
+pub fn laid_again(part: &[CellAt]) -> bool {
+    part.iter()
+        .any(|at| at.again().is_some() || at.nested().is_some_and(|n| laid_again(&n.part)))
+}
+
+/// What the layout `part` is counted in is made from: each cell's place without where in
+/// that layout the part starts, so a row's later pages share the layout. `None` where it is
+/// the table's own ([`laid_again`]).
+pub fn origins(part: &[CellAt]) -> Option<RowPart> {
+    let origin = |at: &CellAt| {
+        let again = at.again().cloned();
+        match at.nested().and_then(|n| Some((n.row, origins(&n.part)?))) {
+            Some((row, part)) => CellAt::within(at.index(), Some(NestedAt { row, part }), again),
+            None => CellAt::within(0, None, again),
+        }
+    };
+    laid_again(part).then(|| part.iter().map(origin).collect())
+}
 
 /// Where one page's part of a table is placed from, and against what.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -247,6 +299,23 @@ pub struct Floating {
 }
 
 impl Floating {
+    /// Its top where it is nested in a cell, px from below the row's top border: against the
+    /// text `y` below `paragraph_top`, the top of the paragraph after it (below mode 15 taken
+    /// in whole twips, the nearest, as a drawing's is); against the margin or the page `y`
+    /// below the cell's text area's top, `cell_top`; `tblpYSpec` is not followed (Word,
+    /// measured: `nested-float-word.json`).
+    pub fn top_in_cell(&self, cell_top: Px, paragraph_top: Px, mode15: bool) -> Px {
+        let from = if self.vertical != "text" {
+            cell_top
+        } else if mode15 {
+            paragraph_top
+        } else {
+            let twip = Q::new(300, 1440);
+            Px::from((paragraph_top.value() / twip + Q::new(1, 2)).floor() * twip)
+        };
+        from + Px::twips(if self.y_spec.is_some() { 0 } else { self.y })
+    }
+
     /// Its top, exact px from the page's (`floating_top`): `paragraph_top` is the top of
     /// the paragraph after it, `height` the table's, borders included. Against the margin
     /// or the page it ends no lower than the page's bottom edge.
@@ -331,7 +400,9 @@ pub trait TableFlow: Debug + Send + Sync {
 
 /// A table laid out again in another room than its column: beside drawings, or in a
 /// column right of its section's first (`TableItem.room`). Rooms are equal by where they
-/// are: the table in a room is a function of the table and the room.
+/// are: the table in a room is a function of the table and the room, and one laid out again
+/// after a floating table in a cell was split, of the part its first row goes on from
+/// ([`PlacedRow::start`]) too.
 #[derive(Debug, Clone)]
 pub struct TableRoom {
     /// The room's left edge, twips right of the column's.
@@ -353,8 +424,9 @@ impl Eq for TableRoom {}
 /// Lays a flow's tables out again in other rooms while its pages are laid out.
 pub trait TableRooms {
     /// Flow item `item`'s table laid out in a column `left` twips right of its own and
-    /// `width` twips wide; `None` where it cannot be.
-    fn room(&self, item: usize, left: i64, width: i64) -> Option<TableRoom>;
+    /// `width` twips wide, a row's cells laid out again for the part `again` of it
+    /// ([`laid_again`]) where given; `None` where it cannot be.
+    fn room(&self, item: usize, left: i64, width: i64, again: Option<&(usize, RowPart)>) -> Option<TableRoom>;
 }
 
 /// What laying a table out reads and keeps: the document and its model, the faces, the
@@ -391,6 +463,18 @@ pub struct TableJob<'a> {
 pub trait TableLayout: Send + Sync {
     /// The table measured for the page stack.
     fn flow_table(&self, cx: &mut TableContext<'_, '_>, job: &TableJob<'_>) -> Result<Arc<dyn TableFlow>, Unsupported>;
+
+    /// The table measured with a row's cells laid out again for a part of it
+    /// ([`laid_again`]).
+    fn flow_again(
+        &self,
+        cx: &mut TableContext<'_, '_>,
+        job: &TableJob<'_>,
+        again: &(usize, RowPart),
+    ) -> Result<Arc<dyn TableFlow>, Unsupported> {
+        let _ = again;
+        self.flow_table(cx, job)
+    }
 }
 
 /// No table layout: every table is refused.
@@ -413,10 +497,7 @@ mod tests {
 
     #[test]
     fn a_cell_place_orders_as_the_cell_goes_on() {
-        let inside = |row| CellAt {
-            line: 2,
-            inner: Some(Box::new(NestedAt { row, part: Vec::new() })),
-        };
+        let inside = |row| CellAt::within(2, Some(NestedAt { row, part: Vec::new() }), None);
         let places = [CellAt::at(1), CellAt::at(2), inside(0), inside(3), CellAt::at(3)];
         assert!(places.windows(2).all(|w| w[0] < w[1]), "{places:?}");
         assert_eq!(inside(3).index(), 2);

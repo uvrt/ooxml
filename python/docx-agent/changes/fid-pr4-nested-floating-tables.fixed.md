@@ -1,0 +1,1 @@
+- A document with a floating table nested in a table's cell renders all its pages: the table is placed, wrapped and split across pages as Word does it. Before, the render stopped at that table.

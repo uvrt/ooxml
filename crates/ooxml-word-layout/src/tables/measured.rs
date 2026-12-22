@@ -66,6 +66,9 @@ pub struct MeasuredTable {
     pub page_left: Q,
     /// The document is in compatibility mode 15 or later.
     pub mode15: bool,
+    /// Whether a row's cells were laid out again for a page's part of it
+    /// ([`crate::table::laid_again`]).
+    pub again: bool,
     /// How many rows at its top repeat as headers.
     pub header_rows: usize,
     /// Per row, whether it keeps with the next.
@@ -132,12 +135,13 @@ impl MeasuredTable {
     /// The paragraph a row's `keepNext` is read from keeps with the next: its first cell's
     /// first block, or a nested table's first row's.
     pub fn leads_kept(row: &RowFlow) -> bool {
-        let Some(lead) = row.cells.first().and_then(|c| c.entries.first()) else {
+        let blocks = row.cells.first().map(|c| c.entries.as_slice()).unwrap_or_default();
+        let Some(lead) = blocks.iter().find(|e| e.floats().is_none()) else {
             return false;
         };
         match &lead.content {
-            Content::Paragraph(_) => lead.keep_next,
             Content::Table(nested) => nested.rows.first().is_some_and(MeasuredTable::leads_kept),
+            Content::Paragraph(_) | Content::Floating(_) => lead.keep_next,
         }
     }
 
@@ -155,14 +159,14 @@ impl MeasuredTable {
                 let space = cell.span_height.unwrap_or(row.height) - cell.margin_top - cell.margin_bottom;
                 offset = cell.align_offset(space);
             }
-            let line_y = content_top + cell.margin_top + offset;
-            cell.walk(&start, &end, line_y, |w| match &w.entry.content {
-                Content::Table(nested) => {
+            let line_y = content_top + cell.margin_top;
+            cell.walk_aligned((&start, &end), (line_y, offset), |w| match w.entry.nested() {
+                Some(nested) => {
                     for piece in &nested.part_rows(w.top, w.from, w.to).rows {
                         nested.draw(piece, base + w.entry.block, out);
                     }
                 }
-                Content::Paragraph(_) => out.push(CellLine {
+                None => out.push(CellLine {
                     block: base + w.entry.block,
                     line: w.line.number,
                     top: w.top,
