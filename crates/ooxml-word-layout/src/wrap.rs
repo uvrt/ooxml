@@ -10,6 +10,7 @@
 //! on (the paginator does).
 
 use crate::px::Px;
+use crate::table::{FloatingTable, MIN_FROM_TEXT};
 use ooxml_base::Q;
 use ooxml_text::{break_line, Geometry, Line, Piece, PieceKind, Units};
 
@@ -66,6 +67,34 @@ pub struct Wrap {
     /// A drawing's: which it is, and its left edge as positioned (px) -- where it is
     /// drawn (`Wrap.key`, `Wrap.x`).
     pub drawing: Option<(crate::paginate::DrawingKey, Q)>,
+}
+
+/// A floating table as text goes beside it (`table_wrap`): its outer grid lines and its edges
+/// past them, from its top `y` down its `height`, widened by `topFromText` and
+/// `bottomFromText` and, across, by `leftFromText` and `rightFromText`, each at least 10
+/// twips; text goes beside it on both sides. `item`: its flow item, where it is the body's
+/// (none: one nested in a cell).
+pub fn table_wrap(floating: &FloatingTable, (y, height): (Px, Px), item: Option<usize>) -> Wrap {
+    let f = &floating.position;
+    let zero = Q::from_integer(0);
+    Wrap {
+        top: (y - Px::twips(f.top)).value(),
+        bottom: (y + height + Px::twips(f.bottom)).value(),
+        left: floating.first - floating.edges.0 * twip_px(),
+        right: floating.last + floating.edges.1 * twip_px(),
+        dist_left: Q::from_integer(i128::from(f.left.max(MIN_FROM_TEXT))) * twip_px(),
+        dist_right: Q::from_integer(i128::from(f.right.max(MIN_FROM_TEXT))) * twip_px(),
+        side: "bothSides".to_owned(),
+        y: y.value(),
+        polygon: None,
+        dist_top: zero,
+        dist_bottom: zero,
+        half_up: true,
+        text_shift: None,
+        drop_cap: None,
+        table: item,
+        drawing: None,
+    }
 }
 
 /// The least and greatest x of the region `points` encloses between heights `y0` and

@@ -30,7 +30,11 @@ fn unsupported(why: &str) -> Unsupported {
 /// How a table whose declared properties are `declared` and resolved ones `properties`
 /// stands (`floating_of`); `Unsupported` where its position was not measured. Below mode
 /// 15 a table against the margin or the page at `tblpY` 0 goes where `text` would put it.
-pub fn floats(declared: &Props, properties: &Props, mode15: bool) -> Result<Standing, Unsupported> {
+///
+/// One `nested` in a cell goes against the text whatever `tblpYSpec` says, and floats at 0, 0
+/// with a `horzAnchor` (Word, measured: `nested-float-word.json`, `text_bottom`,
+/// `margin_zero`).
+pub fn floats(declared: &Props, properties: &Props, (mode15, nested): (bool, bool)) -> Result<Standing, Unsupported> {
     let Some(Value::Attrs(attrs)) = properties.get("tblpPr") else {
         return Ok(Standing::InFlow);
     };
@@ -59,17 +63,18 @@ pub fn floats(declared: &Props, properties: &Props, mode15: bool) -> Result<Stan
         return Err(unsupported("a floating table positioned against a frame not measured"));
     }
     if x == 0 && y == 0 && x_spec.is_none() && y_spec.is_none() && vertical != "text" {
-        if horizontal.is_some() {
-            return Err(unsupported("a floating table at 0, 0 with a horzAnchor (not measured)"));
+        match horizontal {
+            None => return Ok(Standing::InFlow),
+            Some(_) if nested => {}
+            Some(_) => return Err(unsupported("a floating table at 0, 0 with a horzAnchor (not measured)")),
         }
-        return Ok(Standing::InFlow);
     }
     if !matches!(x_spec, None | Some("left" | "center" | "right"))
         || !matches!(y_spec, None | Some("top" | "center" | "bottom"))
     {
         return Err(unsupported("a floating table aligned inside or outside (not measured)"));
     }
-    if y_spec.is_some() && vertical == "text" {
+    if y_spec.is_some() && vertical == "text" && !nested {
         return Err(unsupported("a floating table aligned against the text (not measured)"));
     }
     if declared.contains_key("jc") || declared.contains_key("tblInd") {

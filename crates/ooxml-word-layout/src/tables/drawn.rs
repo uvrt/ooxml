@@ -93,10 +93,11 @@ pub(super) fn extras_of(table: &MeasuredTable) -> Vec<(usize, Vec<LineExtra>)> {
             Content::Paragraph(_) if entry.drawings.extra.iter().any(LineExtra::wrapped) => {
                 out.push((entry.block, entry.drawings.extra.clone()));
             }
-            Content::Table(nested) => {
-                out.extend(nested.extras.iter().map(|(b, e)| (entry.block + b, e.clone())));
-            }
             Content::Paragraph(_) => {}
+            Content::Table(_) | Content::Floating(_) => {
+                let nested = entry.nested().map(|t| t.extras.as_slice()).unwrap_or_default();
+                out.extend(nested.iter().map(|(b, e)| (entry.block + b, e.clone())));
+            }
         }
     }
     out.sort_by_key(|(b, _)| *b);

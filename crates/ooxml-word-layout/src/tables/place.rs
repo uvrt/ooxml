@@ -11,7 +11,7 @@
 //! Must not: measure, or decide where the page ends around the table (the paginator's
 //! keeps do).
 
-use super::cells::{row_height, CellFlow, Content, RowFlow};
+use super::cells::{row_height, CellFlow, RowFlow};
 use super::measured::MeasuredTable;
 use crate::px::Px;
 use crate::table::{Carried, CellAt, NestedAt, PlacedRow, RowPart, TablePage, TableRequest};
@@ -252,7 +252,7 @@ fn split_ends(row: &RowFlow, starts: &[CellAt], room: Px, mode15: bool, nothing_
             match nested_end(cell, start, at, room, mode15) {
                 Some(end) => end,
                 None if count == 0 => start.clone(),
-                None => CellAt::at(at),
+                None => cell.goes_on(start, at, None),
             }
         })
         .collect()
@@ -265,26 +265,19 @@ fn split_ends(row: &RowFlow, starts: &[CellAt], room: Px, mode15: bool, nothing_
 /// repeated (Word, measured: `nested-split-word.json`, in every mode). `None` where no row
 /// of it fits, or the line is not a nested table.
 fn nested_end(cell: &CellFlow, start: &CellAt, at: usize, room: Px, mode15: bool) -> Option<CellAt> {
-    let line = cell.stack.get(at)?;
-    let Content::Table(nested) = &cell.entries.get(line.entry)?.content else {
-        return None;
-    };
-    let from = if at == start.index() {
-        start.inner.as_deref()
-    } else {
-        None
-    };
-    let above = if from.is_some() {
-        Px::ZERO
-    } else {
-        cell.line_above(at, start.index())
-    };
-    let used = cell.part_height(start, &CellAt::at(at));
+    let nested = cell.entries.get(cell.stack.get(at)?.entry)?.nested()?;
+    let from = if at == start.index() { start.nested() } else { None };
+    let mut top = Px::ZERO;
+    cell.walk(start, &CellAt::at(at + 1), Px::ZERO, |w| {
+        if w.k == at {
+            top = w.top;
+        }
+    });
     let laid = place_table(
         nested,
         &TableRequest {
             y: Px::ZERO,
-            bottom: room - cell.margins() - used - above,
+            bottom: room - cell.margins() - top,
             row: from.map_or(0, |f| f.row),
             part: from.map_or_else(Vec::new, |f| f.part.clone()),
             first_on_page: false,
@@ -294,10 +287,7 @@ fn nested_end(cell: &CellFlow, start: &CellAt, at: usize, room: Px, mode15: bool
         },
     );
     let (row, part) = laid.next.clone().filter(|_| laid.any_body())?;
-    Some(CellAt {
-        line: u32::try_from(at).ok()?,
-        inner: Some(Box::new(NestedAt { row, part })),
-    })
+    Some(cell.goes_on(start, at, Some(NestedAt { row, part })))
 }
 
 /// How many of a cell's stacked lines from `start` fit whole in `room`, its margins

@@ -15,9 +15,13 @@ use std::sync::Arc;
 /// Within this, in points, a mark is where Word drew it (the probes' `SAME_TOP`).
 const SAME_TOP: f64 = 0.6;
 
-/// Each mark's places in drawing order: `(page, top)`, the top in points below the first
-/// filler's on the first page.
-type Marks = BTreeMap<String, Vec<(usize, f64)>>;
+/// Within this, in points, a mark starts where Word drew it across: Word's is its ink's
+/// left edge, the layout's its pen, a letter's bearing apart.
+const SAME_LEFT: f64 = 1.5;
+
+/// Each mark's places in drawing order: `(page, top, left)`, the top in points below the
+/// first filler's on the first page, the left from the page's.
+type Marks = BTreeMap<String, Vec<(usize, f64, f64)>>;
 
 /// Word's marks of a recorded case.
 fn word_marks(recorded: &Value) -> Marks {
@@ -29,11 +33,12 @@ fn word_marks(recorded: &Value) -> Marks {
     for mark in marks {
         let name = mark[0].as_str().unwrap_or_default().to_owned();
         let page = mark[1].as_u64().unwrap_or_default() as usize;
+        let left = mark[2].as_f64().unwrap_or_default();
         let top = mark[3].as_f64().unwrap_or_default();
         if name == "F01" && origin.is_none() {
             origin = Some(top);
         }
-        out.entry(name).or_default().push((page, top));
+        out.entry(name).or_default().push((page, top, left));
     }
     relative(out, origin)
 }
@@ -41,7 +46,7 @@ fn word_marks(recorded: &Value) -> Marks {
 fn relative(mut marks: Marks, origin: Option<f64>) -> Marks {
     let origin = origin.unwrap_or_else(|| panic!("no first filler drawn"));
     for places in marks.values_mut() {
-        for (_, top) in places.iter_mut() {
+        for (_, top, _) in places.iter_mut() {
             *top -= origin;
         }
     }
@@ -84,15 +89,17 @@ fn laid_marks(pages: &[Arc<PagePaint>]) -> Marks {
             let mut ys = Vec::new();
             for span in &line.spans {
                 chars.extend(span.chars.iter().copied());
-                ys.extend(span.chars.iter().map(|_| span.y));
+                ys.extend(span.pens().map(|x| (span.y, x)));
             }
-            for (k, y) in ys.iter().enumerate() {
+            for (k, (y, x)) in ys.iter().enumerate() {
                 if let Some(name) = mark_at(&chars, k) {
                     let top = *y as f64 * 72.0 / 300.0;
                     if name == "F01" && origin.is_none() {
                         origin = Some(top);
                     }
-                    out.entry(name).or_default().push((page, top));
+                    let left = x.value();
+                    let left = *left.numer() as f64 / *left.denom() as f64 * 72.0 / 300.0;
+                    out.entry(name).or_default().push((page, top, left));
                 }
             }
         }
@@ -100,8 +107,8 @@ fn laid_marks(pages: &[Arc<PagePaint>]) -> Marks {
     relative(out, origin)
 }
 
-/// What of `laid` disagrees with `word`.
-fn disagreements(word: &Marks, laid: &Marks) -> Vec<String> {
+/// What of `laid` disagrees with `word`; `across`: where a mark starts across too.
+fn disagreements(word: &Marks, laid: &Marks, across: bool) -> Vec<String> {
     let mut out = Vec::new();
     for (name, places) in word {
         let ours = laid.get(name).map(Vec::as_slice).unwrap_or_default();
@@ -113,13 +120,15 @@ fn disagreements(word: &Marks, laid: &Marks) -> Vec<String> {
             ));
             continue;
         }
-        for ((wp, wt), (op, ot)) in places.iter().zip(ours) {
+        for ((wp, wt, wl), (op, ot, ol)) in places.iter().zip(ours) {
             if wp != op || (wt - ot).abs() > SAME_TOP {
                 out.push(format!(
                     "{name}: Word p{} {wt:.1} pt, the layout p{} {ot:.1} pt",
                     wp + 1,
                     op + 1
                 ));
+            } else if across && (wl - ol).abs() > SAME_LEFT {
+                out.push(format!("{name}: Word {wl:.1} pt from the left, the layout {ol:.1} pt"));
             }
         }
     }
@@ -151,6 +160,15 @@ pub struct Held {
 /// must have been drawn by Word as in mode 15. `known`: the cases the layout does not lay
 /// out as Word, with why; strictly, one that agrees is a problem too.
 pub fn hold(observations: &str, probe: &str, known: &[(&str, &str)]) -> Held {
+    held(observations, probe, known, false)
+}
+
+/// [`hold`], each mark held to where Word starts it across too (to [`SAME_LEFT`]).
+pub fn hold_across(observations: &str, probe: &str, known: &[(&str, &str)]) -> Held {
+    held(observations, probe, known, true)
+}
+
+fn held(observations: &str, probe: &str, known: &[(&str, &str)], across: bool) -> Held {
     let observed = observations_at(observations);
     let cases = observed["cases"]
         .as_object()
@@ -163,7 +181,7 @@ pub fn hold(observations: &str, probe: &str, known: &[(&str, &str)]) -> Held {
         let Some(data) = frozen(probe, case, mode) else {
             // Frozen once: Word drew it as in mode 15.
             let first = word_marks(&cases[&format!("{case}-15")]);
-            let differ = disagreements(&first, &word);
+            let differ = disagreements(&first, &word, false);
             if !differ.is_empty() {
                 problems.push(format!(
                     "{key}: not frozen, yet Word drew it otherwise than in mode 15: {differ:?}"
@@ -171,7 +189,7 @@ pub fn hold(observations: &str, probe: &str, known: &[(&str, &str)]) -> Held {
             }
             continue;
         };
-        let differ = disagreements(&word, &laid_marks(&lay_out(key, data).pages));
+        let differ = disagreements(&word, &laid_marks(&lay_out(key, data).pages), across);
         if let Some((_, why)) = known.iter().find(|(name, _)| *name == case) {
             if differ.is_empty() {
                 problems.push(format!("{key}: a known difference ({why}) laid out as Word"));

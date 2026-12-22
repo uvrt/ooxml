@@ -48,7 +48,7 @@ use crate::naming::paragraph_item;
 use crate::paginate::LaidPage;
 use crate::paragraph::MeasuredParagraph;
 use crate::px::{CompactPx, Px};
-use crate::table::PlacedRow;
+use crate::table::{PlacedRow, TableFlow};
 use ooxml_word_model::ids::Sub;
 use ooxml_word_model::model::{Block, Paragraph};
 use ooxml_word_model::value::Text;
@@ -420,7 +420,11 @@ fn paragraph_of(set: &LineSet<'_>, line: &DrawnLine) -> Option<(Arc<Paragraph>, 
             let Some(FlowItem::Table(t)) = set.items.get(item) else {
                 return None;
             };
-            Some((Arc::clone(set.paragraphs.get(line.block?)?), t.flow.paragraph(block)?))
+            let measured = match laid_again(set, item, line) {
+                Some(table) => table.paragraph(block)?,
+                None => t.flow.paragraph(block)?,
+            };
+            Some((Arc::clone(set.paragraphs.get(line.block?)?), measured))
         }
         LineSource::DropCap { item } => {
             let drop = set.items.get(item)?.para()?.drop_cap.clone()?;
@@ -547,6 +551,21 @@ fn cell_table<'s>(set: &LineSet<'s>, item: usize) -> Option<&'s crate::tables::M
     }
 }
 
+/// Flow item `item`'s table as laid out again for the part of a row the page `line` is on
+/// goes on with, after a floating table in a cell of it was split.
+fn laid_again<'s>(set: &LineSet<'s>, item: usize, line: &DrawnLine) -> Option<&'s crate::tables::MeasuredTable> {
+    let rows = set.laid?.rows.iter();
+    rows.filter(|r| r.item == item && r.column == line.column)
+        .find_map(|r| {
+            r.room
+                .as_ref()?
+                .flow
+                .as_any()
+                .downcast_ref::<crate::tables::MeasuredTable>()
+        })
+        .filter(|table| table.again)
+}
+
 /// The cell lines of a set's tables holding floating drawings, by flow item.
 fn anchored_lines<'s>(set: &LineSet<'s>) -> Vec<(usize, crate::tables::AnchoredLine<'s>)> {
     let mut out = Vec::new();
@@ -586,7 +605,8 @@ fn paint_set(
         let extra = match (set.broken, line.source) {
             (Some(broken), LineSource::Flow { item }) => broken.get(&item).and_then(|r| r.extra.get(line.number)),
             (_, LineSource::Cell { item, block }) => {
-                cell_table(set, item).and_then(|t| t.line_extra(block, line.number))
+                let table = laid_again(set, item, line).or_else(|| cell_table(set, item));
+                table.and_then(|t| t.line_extra(block, line.number))
             }
             _ => None,
         };

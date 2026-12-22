@@ -26,6 +26,32 @@ pub enum Content {
     Paragraph(Arc<MeasuredParagraph>),
     /// A table nested in the cell.
     Table(Arc<MeasuredTable>),
+    /// A floating table nested in the cell: it takes no room in the stack, where its line
+    /// stands before the paragraph it is positioned against.
+    Floating(Arc<NestedFloat>),
+}
+
+/// A floating table nested in a cell, where the cell's layout put it.
+#[derive(Debug, Clone)]
+pub struct NestedFloat {
+    /// The table, laid out where it is across.
+    pub table: Arc<MeasuredTable>,
+    /// Its top below where the line before it in the cell's stack ends.
+    pub offset: Px,
+    /// Its height, its borders' included.
+    pub height: Px,
+    /// Whether another floating table or a drawing text wraps around is in its place: Word
+    /// moves it beside that, the layout does not.
+    pub overlaps: bool,
+}
+
+impl NestedFloat {
+    /// How far below its foot its row reaches: its `bottomFromText` (Word, measured:
+    /// `nested-float-word.json`, `bottom_distance`).
+    pub fn below(&self) -> Px {
+        let floating = self.table.floating.as_ref();
+        floating.map_or(Px::ZERO, |f| Px::twips(f.position.bottom))
+    }
 }
 
 /// Where a drawing text wraps around in a cell is (`CellParagraph.positioned`).
@@ -126,7 +152,24 @@ impl CellBlock {
     pub fn undrawn(&self, line: usize) -> bool {
         match &self.content {
             Content::Paragraph(p) => p.undrawn.contains(&line),
-            Content::Table(_) => true,
+            Content::Table(_) | Content::Floating(_) => true,
+        }
+    }
+
+    /// The floating table it is, where it is one.
+    pub fn floats(&self) -> Option<&NestedFloat> {
+        match &self.content {
+            Content::Floating(float) => Some(float),
+            _ => None,
+        }
+    }
+
+    /// The table nested in the cell it is, in the flow or floating.
+    pub fn nested(&self) -> Option<&Arc<MeasuredTable>> {
+        match &self.content {
+            Content::Paragraph(_) => None,
+            Content::Table(nested) => Some(nested),
+            Content::Floating(float) => Some(&float.table),
         }
     }
 }
@@ -147,7 +190,7 @@ pub struct StackedLine {
 }
 
 /// The lengths of a [`StackedLine`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct StackedRoom {
     /// The room above it that is its own: its paragraph's gap and top border, on its
     /// first line.
@@ -213,17 +256,30 @@ impl StackedLine {
 /// The blocks of a cell stacked as the body stacks paragraphs, and the space after the
 /// last (`cell_stack`): the first paragraph loses its space before where it is contextual
 /// and of the style of the paragraph before the table, the last its space after where it
-/// is contextual and of the default style.
+/// is contextual and of the default style. A floating table's line takes no room, and the
+/// paragraphs around it stack as if it were not there.
 pub fn cell_stack(
     entries: &[CellBlock],
     previous_style: Option<&Text>,
     default_style: Option<&Text>,
 ) -> (Vec<StackedLine>, Px) {
-    let shown: Vec<(usize, &CellBlock)> = entries.iter().enumerate().filter(|(_, e)| !e.hidden).collect();
+    let shown: Vec<(usize, &CellBlock)> = entries
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| !e.hidden && e.floats().is_none())
+        .collect();
+    let mut floats = (0..entries.len())
+        .filter(|k| entries.get(*k).is_some_and(|e| e.floats().is_some()))
+        .peekable();
     // A cell's stack is kept with its measure: no room beyond its lines.
     let mut out = Vec::with_capacity(shown.iter().map(|(_, e)| e.pitches.len()).sum());
     let mut previous: Option<&CellBlock> = None;
     for (index, (entry, paragraph)) in shown.iter().enumerate() {
+        let mut floated = false;
+        while let Some(k) = floats.next_if(|k| k < entry) {
+            out.push(StackedLine::new(k, 0, StackedRoom::default()));
+            floated = true;
+        }
         let (gap, boxed) = match previous {
             None => {
                 let kept = match vanished_at(entries, entry.checked_sub(1)) {
@@ -253,7 +309,14 @@ pub fn cell_stack(
                 } else {
                     before.after
                 };
-                paragraph_gap(previous_after, own_before)
+                if floated {
+                    // A floating table between them: the two do not collapse, as in the body
+                    // (Word, measured: `nested-float-word.json`, `spacing`, `foot_spacing`).
+                    let own = Px::twips(own_before);
+                    (Px::twips(previous_after) + own, own)
+                } else {
+                    paragraph_gap(previous_after, own_before)
+                }
             }
         };
         let following = vanished_at(entries, Some(entry + 1)).or_else(|| shown.get(index + 1).map(|(_, f)| *f));
@@ -281,6 +344,7 @@ pub fn cell_stack(
         }
         previous = Some(paragraph);
     }
+    out.extend(floats.map(|k| StackedLine::new(k, 0, StackedRoom::default())));
     let after = match previous {
         Some(p) if !(p.contextual && p.effective_style.as_ref() == default_style) => Px::twips(p.after),
         _ => Px::ZERO,
@@ -411,7 +475,10 @@ impl CellFlow {
         let Some(line) = self.stack.get(k) else {
             return Px::ZERO;
         };
-        if k != start || start == 0 || line.number != 0 {
+        // A floating table the slice opens with takes no room: the line after it opens the
+        // slice too.
+        let opens = k == start || (start < k && (start..k).all(|j| self.floating_at(j).is_some()));
+        if !opens || start == 0 || line.number != 0 {
             return line.above();
         }
         let drop = self
@@ -423,6 +490,11 @@ impl CellFlow {
         line.box_before() + drop
     }
 
+    /// The floating table that is its stacked line `k`, where it is one.
+    pub fn floating_at(&self, k: usize) -> Option<&NestedFloat> {
+        self.entries.get(self.stack.get(k)?.entry)?.floats()
+    }
+
     /// The height of its stacked lines `start` to `end`, and the space after the last
     /// block where the slice ends the cell (`slice_height`); a slice from `start > 0`
     /// opens a page's part of the cell ([`CellFlow::line_above`]).
@@ -432,14 +504,32 @@ impl CellFlow {
 
     /// Whether `at` is past its last stacked line.
     pub fn ends(&self, at: &CellAt) -> bool {
-        at.inner.is_none() && at.index() >= self.stack.len()
+        at.nested().is_none() && at.index() >= self.stack.len()
+    }
+
+    /// Where the page after one whose part of it began at `start` goes on, at stacked line
+    /// `line` (inside its nested table at `nested`). At a floating table it is laid out again
+    /// from there ([`crate::table::CellInner::again`]): the table's rest at its top, the
+    /// lines after it beside the rest (Word, measured: `nested-float-word.json`).
+    pub fn goes_on(&self, start: &CellAt, line: usize, nested: Option<NestedAt>) -> CellAt {
+        let before = start.again();
+        if self.floating_at(line).is_none() || (line == 0 && nested.is_none()) {
+            return CellAt::within(line, nested, before.cloned());
+        }
+        // The same table split again: laid out as if it were split there first.
+        let same = before.filter(|b| b.index() == line);
+        let counted = same.map_or(before, CellAt::again).cloned();
+        let from = CellAt::within(line, nested.clone(), counted);
+        CellAt::within(line, nested, Some(from))
     }
 
     /// Its part from `from` to `to` (each a stacked line, or a place inside a nested
     /// table's), each line handed to `visit` with where it is, the part's top at `y`;
     /// where the part's last line ends. A nested table the part opens inside goes on at
     /// the part's top, with no room above it; one it opens or closes inside is as tall
-    /// as its part (Word, measured: `nested-split-word.json`).
+    /// as its part (Word, measured: `nested-split-word.json`). A floating table is handed
+    /// where it is positioned, and the lines go on as if it were not there; one the part
+    /// opens inside goes on at the part's top (`nested-float-word.json`).
     pub fn walk<'c, 'p>(
         &'c self,
         from: &'p CellAt,
@@ -450,7 +540,7 @@ impl CellFlow {
         let first = from.index();
         let end = to
             .index()
-            .saturating_add(usize::from(to.inner.is_some()))
+            .saturating_add(usize::from(to.nested().is_some()))
             .min(self.stack.len());
         let mut line_y = y;
         for k in first..end {
@@ -460,8 +550,30 @@ impl CellFlow {
             ) else {
                 continue;
             };
-            let opened = if k == first { from.inner.as_deref() } else { None };
-            let closed = if k == to.index() { to.inner.as_deref() } else { None };
+            let opened = if k == first { from.nested() } else { None };
+            let closed = if k == to.index() { to.nested() } else { None };
+            if let Some(float) = entry.floats() {
+                let split = opened.is_some() || closed.is_some();
+                visit(Walked {
+                    k,
+                    line,
+                    entry,
+                    before: line_y,
+                    top: if opened.is_some() {
+                        line_y
+                    } else {
+                        line_y + float.offset
+                    },
+                    pitch: if split {
+                        float.table.part_height(opened, closed)
+                    } else {
+                        float.height
+                    },
+                    from: opened,
+                    to: closed,
+                });
+                continue;
+            }
             let above = if opened.is_some() {
                 Px::ZERO
             } else {
@@ -488,14 +600,40 @@ impl CellFlow {
     }
 
     /// The height of its part from `from` to `to` ([`CellFlow::walk`]), and the space after
-    /// the last block where the part ends the cell.
+    /// the last block where the part ends the cell; down to the foot of a floating table in it
+    /// and what it keeps below ([`NestedFloat::below`]).
     pub fn part_height(&self, from: &CellAt, to: &CellAt) -> Px {
-        let lines = self.walk(from, to, Px::ZERO, |_| {});
-        if self.ends(to) {
-            lines + self.after
-        } else {
-            lines
-        }
+        let mut foot = None;
+        let lines = self.walk(from, to, Px::ZERO, |w| {
+            if let Some(float) = w.entry.floats() {
+                let below = if w.to.is_none() { float.below() } else { Px::ZERO };
+                foot = foot.max(Some(w.top + w.pitch + below));
+            }
+        });
+        let end = if self.ends(to) { lines + self.after } else { lines };
+        foot.map_or(end, |foot| end.max(foot))
+    }
+
+    /// [`CellFlow::walk`] of a cell whose lines go `offset` down under its `w:vAlign`
+    /// ([`CellFlow::align_offset`]), its top at `y`: a floating table in it stays where it is
+    /// without it (Word, measured: `nested-float-word.json`, `valign_center`).
+    pub fn walk_aligned<'c, 'p>(
+        &'c self,
+        (from, to): (&'p CellAt, &'p CellAt),
+        (y, offset): (Px, Px),
+        mut visit: impl FnMut(Walked<'c, 'p>),
+    ) {
+        self.walk(from, to, y + offset, |w| {
+            let floats = w.entry.floats().is_some();
+            visit(if floats {
+                Walked {
+                    top: w.top - offset,
+                    ..w
+                }
+            } else {
+                w
+            });
+        });
     }
 
     /// How many of its stacked lines from `start` end at or above `limit` when the first

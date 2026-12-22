@@ -330,3 +330,21 @@ fn a_first_page_reads_no_group_past_the_page_and_a_chunk() {
     let _ = page(&docx, None, View::Final, first.1.unwrap(), limit);
     assert!(PROJECTED.with(std::cell::Cell::get) <= last + 1 + 2 * super::CHUNK + 8);
 }
+
+#[test]
+fn a_floating_table_nested_in_a_cell_reads_as_one_in_the_flow() {
+    let read = |position: &str| {
+        let p = |text: &str| format!("<w:p><w:r><w:t>{text}</w:t></w:r></w:p>");
+        let table = |tblpr: &str, inside: &str| {
+            format!(
+                r#"<w:tbl><w:tblPr>{tblpr}</w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc>{inside}</w:tc></w:tr></w:tbl>"#
+            )
+        };
+        let cell = format!("{}{}{}", p("Before"), table(position, &p("Nested")), p("After"));
+        let docx = open(&package(&format!("{}{}", table("", &cell), p("Last")), 0));
+        to_markdown(&docx, None, View::Final, Stories::Body).unwrap()
+    };
+    let floating = read(r#"<w:tblpPr w:vertAnchor="text" w:tblpX="100" w:tblpY="-900"/>"#);
+    assert!(floating.contains("Nested"), "{floating}");
+    assert_eq!(floating, read(""));
+}

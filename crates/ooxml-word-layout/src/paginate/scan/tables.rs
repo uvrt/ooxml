@@ -159,7 +159,9 @@ impl PageContext<'_> {
             split_kept: false,
             stop: None,
         };
-        let laid = t.flow.place(&request).map_err(|why| Stopped {
+        let room = self.again(t, index, &request);
+        let flow = room.as_ref().map_or(&t.flow, |r| &r.flow);
+        let laid = flow.place(&request).map_err(|why| Stopped {
             item: index,
             line: at.line,
             reason: why.0,
@@ -177,7 +179,7 @@ impl PageContext<'_> {
                 item: index,
                 column: None,
                 row: row.clone(),
-                room: None,
+                room: room.clone(),
             });
         }
         stack
@@ -216,14 +218,21 @@ impl PageContext<'_> {
             // In a column right of the first: the table laid out in that column.
             Some(f) => Some(crate::paginate::beside::Beside {
                 row: 0,
-                room: self.room(index, f.offset, f.width),
+                room: self.room(index, (f.offset, f.width), &request),
                 drop: None,
             }),
             // Beside the drawings text wraps around on this page.
             None if line == 0 && request.part.is_empty() && !stack.wraps.is_empty() => self
                 .table_beside(t, index, stack.y, stack.wraps, stack.first_on_page)
                 .map_err(stopped)?,
-            None => None,
+            // After a floating table in one of its cells was split.
+            None => self
+                .again(t, index, &request)
+                .map(|room| crate::paginate::beside::Beside {
+                    row: 0,
+                    room: Some(room),
+                    drop: None,
+                }),
         };
         let noted = frame.is_none_or(|f| !f.multi);
         let mut placed;

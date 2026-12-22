@@ -6,12 +6,14 @@
 //! lines laid out around the drawings text wraps around in it -- beside them (`wrapSquare`,
 //! `wrapTight`, `wrapThrough`) or below them (`wrapTopAndBottom`), in the cell's text area as
 //! their column -- each drawing positioned from the cell laid out without it, held inside
-//! the cell, and the row reaching down to its foot ([`wrap_cell`]).
+//! the cell, and the row reaching down to its foot ([`wrap_cell`]); and the floating tables
+//! nested in the cell, positioned and gone around the same way (`nested_float_probe.py`),
+//! and the lines after one a page split laid out again beside its rest ([`Rest`]).
 //!
 //! Must not: measure a paragraph (`super::build` does), place rows on pages, or draw.
 
 use super::cell_rules::{in_cell, CELL_WRAPS};
-use super::cells::{cell_stack, CellBlock, Content, Positioned};
+use super::cells::{cell_stack, CellBlock, Content, NestedFloat, Positioned};
 use super::grid::{inner_part, left_offset, line_at, right_offset, twips_px, CellBox};
 use crate::faces::Faces;
 use crate::floating::{emu_twips, horizontal, vertical, AnchorRef, Frames};
@@ -19,7 +21,7 @@ use crate::paginate::{clear_of_bands, Band, DrawingKey};
 use crate::px::Px;
 use crate::rebreak::{Breaker, LineExtra, Lines, ParaSource, Rebroken};
 use crate::table::Unsupported;
-use crate::wrap::{break_across, segments, Column, Wrap};
+use crate::wrap::{break_across, segments, table_wrap, Column, Wrap};
 use ooxml_base::{Locale, Q};
 use ooxml_text::Line;
 use ooxml_word_model::model::Anchor;
@@ -131,6 +133,22 @@ pub struct CellJob<'a> {
     pub sources: &'a [Option<ParaSource>],
     /// Compatibility mode 15 or later.
     pub mode15: bool,
+    /// How tall its row is, where that is stated exact.
+    pub exact: Option<Px>,
+    /// The part of the cell laid out, where it is not the whole: a later page's, from a
+    /// floating table on.
+    pub rest: Option<Rest>,
+}
+
+/// The part of a cell a later page goes on with from one of its floating tables: from the
+/// table's stacked line, its top at the cell's; the table's own rest as tall as `split`
+/// where a page before holds part of it, else the whole of it.
+#[derive(Debug, Clone, Copy)]
+pub struct Rest {
+    /// The floating table's stacked line.
+    pub from: usize,
+    /// How tall what is left of it is, where a page before holds part of it.
+    pub split: Option<Px>,
 }
 
 /// A stacked line of a cell as its drawings are positioned against it, px from below the
@@ -144,17 +162,28 @@ struct StackTop {
 }
 
 /// Each stacked line's top, pitch and paragraph top, as the cell places them
-/// (`_stack_tops`), by `(entry, line)`.
+/// (`_stack_tops`), by `(entry, line)`; from the part laid out's first line. A floating
+/// table's: where the line before it ends.
 fn stack_tops(job: &CellJob<'_>, entries: &[CellBlock]) -> Vec<StackTop> {
     let (stack, _) = cell_stack(entries, job.styles.0, job.styles.1);
+    let from = job.rest.map_or(0, |r| r.from);
     let margin_top = Px::twips(job.cell.margins[0]);
     let mut out = Vec::new();
     let (mut line_y, mut paragraph_top) = (margin_top, margin_top);
     let mut before: Option<&CellBlock> = None;
-    for placed in &stack {
+    for placed in stack.iter().skip(from) {
         let Some(entry) = entries.get(placed.entry) else {
             continue;
         };
+        if entry.floats().is_some() {
+            out.push(StackTop {
+                at: (placed.entry, placed.number),
+                top: line_y,
+                pitch: Px::ZERO,
+                paragraph_top: line_y,
+            });
+            continue;
+        }
         if placed.number == 0 {
             paragraph_top = match before {
                 Some(b) => {
@@ -164,7 +193,13 @@ fn stack_tops(job: &CellJob<'_>, entries: &[CellBlock]) -> Vec<StackTop> {
                 None => line_y,
             };
         }
-        let top = line_y + placed.above();
+        let above = if from > 0 && before.is_none() {
+            // The first of a later page's part (`CellFlow::line_above`).
+            placed.box_before() + entry.drawings.drop(placed.number)
+        } else {
+            placed.above()
+        };
+        let top = line_y + above;
         out.push(StackTop {
             at: (placed.entry, placed.number),
             top,
@@ -244,8 +279,9 @@ pub fn wrap_cell(
 ) -> Result<Option<Px>, Unsupported> {
     let tops = stack_tops(job, entries);
     let px = twip_px();
+    let first = job.rest.and(tops.first()).map_or(0, |t| t.at.0);
     let mut anchored: Vec<(usize, AnchorRef)> = Vec::new();
-    for (k, entry) in entries.iter().enumerate().filter(|(_, e)| !e.hidden) {
+    for (k, entry) in entries.iter().enumerate().skip(first).filter(|(_, e)| !e.hidden) {
         for a in &entry.drawings.anchors {
             if entry.drawings.approximated((a.run, a.index)).is_none() {
                 anchored.push((k, a.clone()));
@@ -266,14 +302,81 @@ pub fn wrap_cell(
         }
     }
     let wrapping: Vec<&(usize, AnchorRef)> = anchored.iter().filter(|(_, a)| wraps_in_cell(&a.anchor)).collect();
-    if wrapping.is_empty() {
+    let floating = tops
+        .iter()
+        .any(|t| entries.get(t.at.0).is_some_and(|e| e.floats().is_some()));
+    if wrapping.is_empty() && !floating {
         return Ok(None);
     }
-    let around = position(job, entries, &tops, &wrapping);
+    let mut around = position(job, entries, &tops, &wrapping);
+    let floats = position_floats(job, entries, &tops, &mut around);
     for k in 0..entries.len() {
         lay_around(job, entries, k, &around)?;
     }
+    if !floats.is_empty() {
+        let tops = stack_tops(job, entries);
+        for (k, y, overlaps) in floats {
+            let Some(below) = top_of(&tops, (k, 0)) else { continue };
+            if let Some(CellBlock { content, .. }) = entries.get_mut(k) {
+                if let Content::Floating(float) = content {
+                    *float = Arc::new(NestedFloat {
+                        offset: y - below.top,
+                        overlaps,
+                        ..(**float).clone()
+                    });
+                }
+            }
+        }
+    }
     Ok(Some(around.foot))
+}
+
+/// Each floating table of the cell positioned (its entry, its top, px from below the row's
+/// top border, and whether something lines keep off is in its place already), and what lines keep off it (Word, measured: `nested-float-word.json`):
+/// against the text it is `tblpY` below the top of the paragraph after it, as the cell is
+/// laid out without it; against the margin or the page, below the top of the cell's text
+/// area; never above that.
+fn position_floats(
+    job: &CellJob<'_>,
+    entries: &[CellBlock],
+    tops: &[StackTop],
+    around: &mut Around,
+) -> Vec<(usize, Px, bool)> {
+    let mut out = Vec::new();
+    let margin_top = Px::twips(job.cell.margins[0]);
+    for (at, own) in tops.iter().enumerate() {
+        let k = own.at.0;
+        let Some(float) = entries.get(k).and_then(CellBlock::floats) else {
+            continue;
+        };
+        let Some(floating) = float.table.floating.as_ref() else {
+            continue;
+        };
+        let split = job.rest.filter(|_| at == 0).and_then(|r| r.split);
+        let y = if split.is_some() {
+            margin_top
+        } else {
+            let after = tops
+                .iter()
+                .skip(at)
+                .find(|t| entries.get(t.at.0).is_some_and(|e| e.floats().is_none()));
+            let paragraph = after.map_or(own.paragraph_top, |t| t.paragraph_top);
+            let stated = floating.position.top_in_cell(margin_top, paragraph, job.mode15);
+            // In a row of an exact height, moved up to end in it (measured: `exact`).
+            let lowest = job.exact.map(|row| row - Px::twips(job.cell.margins[2]) - float.height);
+            lowest.map_or(stated, |y| stated.min(y)).max(margin_top)
+        };
+        let height = split.unwrap_or(float.height);
+        around.foot = around.foot.max(y + height + float.below());
+        let wrap = table_wrap(floating, (y, height), None);
+        let overlaps = around
+            .wraps
+            .iter()
+            .any(|w| w.left < wrap.right && wrap.left < w.right && w.top < wrap.bottom && wrap.top < w.bottom);
+        around.wraps.push(wrap);
+        out.push((k, y, overlaps));
+    }
+    out
 }
 
 /// Each drawing text wraps around positioned in the cell (`wrap_cell`'s first part): held

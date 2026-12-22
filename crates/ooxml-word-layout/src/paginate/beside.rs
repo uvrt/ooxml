@@ -11,7 +11,7 @@ use super::floats::wrap_column;
 use super::PageContext;
 use crate::flow::TableItem;
 use crate::px::Px;
-use crate::table::{TablePage, TableRequest, TableRoom, Unsupported};
+use crate::table::{laid_again, origins, TablePage, TableRequest, TableRoom, Unsupported};
 use crate::wrap::{free_spans, Wrap, MIN_SEGMENT_TWIPS};
 use ooxml_base::Q;
 
@@ -52,9 +52,21 @@ fn far(y: Px, row: usize, first_on_page: bool, mode15: bool) -> TableRequest {
 }
 
 impl PageContext<'_> {
-    /// The table laid out in a column `left` twips right of its own and `width` wide.
-    pub(super) fn room(&self, index: usize, left: i64, width: i64) -> Option<TableRoom> {
-        self.rooms?.room(index, left, width)
+    /// The table laid out in a column `left` twips right of its own and `width` wide, for
+    /// `request`'s part of it.
+    pub(super) fn room(&self, index: usize, (left, width): (i64, i64), request: &TableRequest) -> Option<TableRoom> {
+        let again = origins(&request.part).map(|part| (request.row, part));
+        self.rooms?.room(index, left, width, again.as_ref())
+    }
+
+    /// The table laid out again in its own column for `request`'s part of it, where that
+    /// part goes on after a floating table in a cell of it was split ([`laid_again`]).
+    pub(super) fn again(&self, t: &TableItem, index: usize, request: &TableRequest) -> Option<TableRoom> {
+        if !laid_again(&request.part) {
+            return None;
+        }
+        let width = self.sections.get(t.section)?.column_width(0);
+        self.room(index, (0, width), request)
     }
 
     /// Where a table that starts at `y` goes beside `wraps` (`table_beside`), or `None`
@@ -116,7 +128,11 @@ impl PageContext<'_> {
                 let (Ok(l), Ok(w)) = (i64::try_from(left.to_integer()), i64::try_from(width.to_integer())) else {
                     continue;
                 };
-                if let Some(room) = self.room(index, l, w).filter(|r| r.flow.fits(width)) {
+                if let Some(room) = self
+                    .rooms
+                    .and_then(|r| r.room(index, l, w, None))
+                    .filter(|r| r.flow.fits(width))
+                {
                     return Ok(Some(Beside {
                         row,
                         room: Some(room),
