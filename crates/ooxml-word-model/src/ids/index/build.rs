@@ -6,10 +6,11 @@
 //!
 //! Must not: name blocks (the index does, on demand) or read outside the part's tree.
 
-use super::segment::Body;
+use super::occurrences::Occurrences;
+use super::segment::{Block, Body, Walk};
 use super::{Count, PartIds, Seg, LABEL_AFTER, LABEL_BEFORE};
 use crate::ids::W;
-use ooxml_derive::{MonoidTree, PersistentMap};
+use ooxml_derive::MonoidTree;
 use ooxml_xml::{Children, Element, Node};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -43,6 +44,7 @@ impl PartIds {
             Some(k) => Body::outer(root, Some(k)),
             None => (Body::default(), Body::default()),
         };
+        let mut walk = Walk::default();
         let segments: MonoidTree<Seg> = container_children(root, at)
             .map(|children| {
                 children
@@ -50,12 +52,13 @@ impl PartIds {
                     .zip(1u64..)
                     .map(|(node, k)| Seg {
                         label: k * GAP,
-                        body: Arc::new(Body::of(node)),
+                        body: Arc::new(Body::of(node, &mut walk)),
                     })
                     .collect()
             })
             .unwrap_or_default();
-        let mut out = PartIds {
+        let occurrences = counted(&before, &segments, &after);
+        PartIds {
             story: Arc::from(story),
             container: at
                 .and_then(|k| u32::try_from(k).ok())
@@ -64,11 +67,8 @@ impl PartIds {
             before: Arc::new(before),
             after: Arc::new(after),
             segments,
-            occurrences: PersistentMap::new(),
-            repeated: 0,
-        };
-        out.count_all();
-        out
+            occurrences,
+        }
     }
 
     /// The index of `new_root`, a later version of the part `self` indexes (whose root was
@@ -104,30 +104,6 @@ impl PartIds {
         out
     }
 
-    /// Every paraId occurrence counted again, from the segments (a new index, or after a
-    /// relabelling).
-    fn count_all(&mut self) {
-        let mut lists: HashMap<Arc<str>, Vec<u64>> = HashMap::new();
-        let mut add = |body: &Body, label: u64| {
-            for upper in body.blocks.iter().filter_map(|b| b.upper.as_ref()) {
-                lists.entry(Arc::clone(upper)).or_default().push(label);
-            }
-        };
-        add(&self.before, LABEL_BEFORE);
-        for seg in self.segments.iter() {
-            add(&seg.body, seg.label);
-        }
-        add(&self.after, LABEL_AFTER);
-        let mut occurrences = PersistentMap::new();
-        let mut repeated = 0;
-        for (upper, labels) in lists {
-            repeated += usize::from(labels.len() > 1);
-            occurrences.insert(upper, Arc::<[u64]>::from(labels));
-        }
-        self.occurrences = occurrences;
-        self.repeated = repeated;
-    }
-
     /// Container children `start..old_end` replaced by `fresh`.
     fn replace(&mut self, start: usize, old_end: usize, fresh: &[Node]) {
         let removed: Vec<Seg> = (start..old_end).filter_map(|k| self.segments.get(k).cloned()).collect();
@@ -136,11 +112,12 @@ impl PartIds {
             .iter()
             .filter_map(|s| s.body.node.as_ref().map(|n| (node_key(n), &s.body)))
             .collect();
+        let mut walk = Walk::default();
         let bodies: Vec<Arc<Body>> = fresh
             .iter()
             .map(|node| match reusable.get(&node_key(node)).filter(|b| b.is_of(node)) {
                 Some(body) => Arc::clone(body),
-                None => Arc::new(Body::of(node)),
+                None => Arc::new(Body::of(node, &mut walk)),
             })
             .collect();
         let low = start
@@ -206,43 +183,36 @@ impl PartIds {
                 body: Arc::clone(&seg.body),
             })
             .collect();
+        self.occurrences = counted(&self.before, &segments, &self.after);
         self.segments = segments;
-        self.count_all();
     }
 
     /// Take a segment's paraIds out of the occurrences.
     fn forget(&mut self, seg: &Seg) {
-        for upper in seg.body.blocks.iter().filter_map(|b| b.upper.as_ref()) {
-            let Some(list) = self.occurrences.get(upper).cloned() else {
-                continue;
-            };
-            let mut list = list.to_vec();
-            if let Some(at) = list.iter().position(|l| *l == seg.label) {
-                list.remove(at);
-            }
-            if list.len() == 1 {
-                self.repeated = self.repeated.saturating_sub(1);
-            }
-            if list.is_empty() {
-                self.occurrences.remove(upper);
-            } else {
-                self.occurrences.insert(Arc::clone(upper), list.into());
-            }
+        for id in seg.body.blocks.iter().filter_map(Block::compared) {
+            self.occurrences.remove(id, seg.label);
         }
     }
 
     /// Put a segment's paraIds in the occurrences, in label order.
     fn remember(&mut self, seg: &Seg) {
-        for upper in seg.body.blocks.iter().filter_map(|b| b.upper.as_ref()) {
-            let mut list = self.occurrences.get(upper).map(|l| l.to_vec()).unwrap_or_default();
-            let at = list.partition_point(|l| *l <= seg.label);
-            list.insert(at, seg.label);
-            if list.len() == 2 {
-                self.repeated += 1;
-            }
-            self.occurrences.insert(Arc::clone(upper), list.into());
+        for id in seg.body.blocks.iter().filter_map(Block::compared) {
+            self.occurrences.insert(id, seg.label);
         }
     }
+}
+
+/// Every paraId's occurrences in the part whose blocks are `before`'s, `segments`' and
+/// `after`'s.
+fn counted(before: &Body, segments: &MonoidTree<Seg>, after: &Body) -> Occurrences {
+    let blocks = segments.iter().map(|seg| seg.body.blocks.len()).sum::<usize>();
+    let inner = segments.iter().map(|seg| (&*seg.body, seg.label));
+    Occurrences::of(
+        before.blocks.len() + blocks + after.blocks.len(),
+        std::iter::once((before, LABEL_BEFORE))
+            .chain(inner)
+            .chain(std::iter::once((after, LABEL_AFTER))),
+    )
 }
 
 /// A node's allocation, as a number.

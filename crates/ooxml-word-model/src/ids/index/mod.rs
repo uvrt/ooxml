@@ -22,13 +22,14 @@
 mod build;
 mod delta;
 mod keys;
+mod occurrences;
 mod query;
 mod segment;
 
-use crate::ids::valid_long_hex;
-use ooxml_derive::{Measured, Monoid, MonoidTree, PersistentMap};
+use occurrences::Occurrences;
+use ooxml_derive::{Measured, Monoid, MonoidTree};
 use ooxml_xml::Element;
-use segment::{Block, Body, Kind};
+use segment::{Block, Body, Compared, Kind};
 use std::sync::Arc;
 
 /// A place in a part: the child indexes from the root (every node counted, as cursors do).
@@ -177,11 +178,9 @@ pub struct PartIds {
     after: Arc<Body>,
     /// One segment per container child.
     segments: MonoidTree<Seg>,
-    /// Each paraId's occurrences by value ([`segment::compared`]), by label, in document
+    /// Each paraId's occurrences by value ([`Compared`]), by label, in document
     /// order.
-    occurrences: PersistentMap<Arc<str>, Arc<[u64]>>,
-    /// How many paraIds occur more than once.
-    repeated: usize,
+    occurrences: Occurrences,
 }
 
 /// Where a segment is: its blocks, the place its `rel`s are below, its label, and the
@@ -235,7 +234,10 @@ impl PartIds {
     /// Whether every paragraph and row has a valid paraId of its own (nothing to stamp).
     #[must_use]
     pub fn fully_stamped(&self) -> bool {
-        self.repeated == 0 && self.total().unstamped == 0 && self.before.unstamped == 0 && self.after.unstamped == 0
+        self.occurrences.repeated() == 0
+            && self.total().unstamped == 0
+            && self.before.unstamped == 0
+            && self.after.unstamped == 0
     }
 
     fn outer_before(&self) -> Located<'_> {
@@ -308,23 +310,18 @@ impl PartIds {
 
     /// How many times `block`'s paraId (in any case) was written before it.
     fn repeat_of(&self, at: &Located<'_>, k: usize, block: &Block) -> usize {
-        let Some(upper) = block.upper.as_ref().filter(|_| self.repeated > 0) else {
+        if self.occurrences.repeated() == 0 {
+            return 0;
+        }
+        let Some(id) = block.compared() else {
             return 0;
         };
-        let Some(list) = self.occurrences.get(upper) else {
-            return 0;
-        };
+        let list = self.occurrences.get(&id);
         if list.len() < 2 {
             return 0;
         }
         let earlier = list.partition_point(|l| *l < at.label);
-        let here = at
-            .body
-            .blocks
-            .iter()
-            .take(k)
-            .filter(|b| b.upper.as_ref() == Some(upper))
-            .count();
+        let here = at.body.blocks.iter().take(k).filter(|b| b.is_named(&id)).count();
         earlier + here
     }
 
@@ -334,11 +331,10 @@ impl PartIds {
         path.into()
     }
 
-    /// The own rows (not a nested table's) of the table at place `k` of `at`'s blocks, with
-    /// their places there: among the blocks below it, which follow it (the blocks are in
+    /// The own rows (not a nested table's) of the table at place `k` of a segment's `blocks`,
+    /// with their places there: among the blocks below it, which follow it (the blocks are in
     /// document order).
-    fn own_rows<'b>(at: &Located<'b>, k: usize) -> impl Iterator<Item = (usize, &'b Block)> + use<'b> {
-        let blocks: &'b [Block] = &at.body.blocks;
+    fn own_rows(blocks: &[Block], k: usize) -> impl Iterator<Item = (usize, &Block)> {
         let table = blocks.get(k);
         let owner = u32::try_from(k).ok();
         blocks
@@ -354,11 +350,11 @@ impl PartIds {
         let block = at.body.blocks.get(k).filter(|b| b.kind == Kind::P)?;
         let index = at.paragraphs + block.ordinal as usize;
         let repeat = self.repeat_of(at, k, block);
-        let raw = block.raw.as_deref();
+        let raw = block.raw();
         let state = match raw {
             None => IdState::Missing,
             Some(_) if repeat > 0 => IdState::Repeat,
-            Some(raw) if valid_long_hex(raw) => IdState::Ok,
+            Some(_) if block.valid() => IdState::Ok,
             Some(_) => IdState::Invalid,
         };
         let id = format!("{}p:{}", self.prefix(), raw.unwrap_or_default());
@@ -366,7 +362,7 @@ impl PartIds {
             element: Arc::clone(&block.element),
             path: Self::path_of(at, block),
             id,
-            raw: block.raw.as_deref().map(str::to_owned),
+            raw: raw.map(str::to_owned),
             state,
             index,
         })
@@ -377,8 +373,8 @@ impl PartIds {
     fn table_head_in(&self, at: &Located<'_>, k: usize) -> Option<TableHead> {
         let block = at.body.blocks.get(k).filter(|b| b.kind == Kind::Tbl)?;
         let number = at.tables + block.ordinal as usize;
-        let id = match Self::own_rows(at, k).next() {
-            Some((_, row)) => format!("{}t:{}", self.prefix(), row.raw.as_deref().unwrap_or_default()),
+        let id = match Self::own_rows(&at.body.blocks, k).next() {
+            Some((_, row)) => format!("{}t:{}", self.prefix(), row.raw().unwrap_or_default()),
             None => format!("t@{}/{number}", self.story),
         };
         Some(TableHead {
@@ -391,7 +387,7 @@ impl PartIds {
     /// Whether the row at place `r` of `at`'s blocks has a paraId of its own: valid and the
     /// first of its value.
     fn row_stamped(&self, at: &Located<'_>, (r, row): (usize, &Block)) -> bool {
-        row.raw.as_deref().is_some_and(valid_long_hex) && self.repeat_of(at, r, row) == 0
+        row.valid() && self.repeat_of(at, r, row) == 0
     }
 
     /// The places of the rows without a paraId of their own, table by table in document
@@ -401,7 +397,7 @@ impl PartIds {
         let mut out = Vec::new();
         for at in self.located() {
             for table in at.body.tables.iter() {
-                for found in Self::own_rows(&at, *table as usize) {
+                for found in Self::own_rows(&at.body.blocks, *table as usize) {
                     if !self.row_stamped(&at, found) {
                         out.push(Self::path_of(&at, found.1));
                     }
@@ -415,9 +411,9 @@ impl PartIds {
     fn table_in(&self, at: &Located<'_>, k: usize) -> Option<TableId> {
         let TableHead { element, path, id } = self.table_head_in(at, k)?;
         let prefix = self.prefix();
-        let rows = Self::own_rows(at, k)
+        let rows = Self::own_rows(&at.body.blocks, k)
             .map(|(_, row)| {
-                let named = format!("{prefix}tr:{}", row.raw.as_deref().unwrap_or_default());
+                let named = format!("{prefix}tr:{}", row.raw().unwrap_or_default());
                 (Self::path_of(at, row), named)
             })
             .collect();
@@ -531,16 +527,12 @@ impl PartIds {
     /// The first occurrence of the paraId `raw`'s value, when it is a block of `kind`
     /// written `raw`.
     fn by_raw(&self, raw: &str, kind: Kind) -> Option<(Located<'_>, usize)> {
-        let upper = segment::compared(raw);
-        let label = *self.occurrences.get(upper.as_str())?.first()?;
+        let id = Compared::of(raw);
+        let label = *self.occurrences.get(&id).first()?;
         let at = self.labelled(label)?;
-        let k = at
-            .body
-            .blocks
-            .iter()
-            .position(|b| b.upper.as_deref() == Some(upper.as_str()))?;
+        let k = at.body.blocks.iter().position(|b| b.is_named(&id))?;
         let block = at.body.blocks.get(k)?;
-        (block.kind == kind && block.raw.as_deref() == Some(raw)).then_some((at, k))
+        (block.kind == kind && block.raw() == Some(raw)).then_some((at, k))
     }
 
     /// The entry of the paragraph or table at `path`.
@@ -737,7 +729,7 @@ impl<'a> Tables<'a> {
                     ordinal: at.tables + block.ordinal as usize,
                     element: &block.element,
                     path: PartIds::path_of(&at, block),
-                    rows: PartIds::own_rows(&at, k)
+                    rows: PartIds::own_rows(&at.body.blocks, k)
                         .map(|(_, row)| PartIds::path_of(&at, row))
                         .collect(),
                 })
