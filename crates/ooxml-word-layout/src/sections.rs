@@ -125,17 +125,7 @@ impl SectionGeometry {
     /// its header and footer reach from their edge distances (`paginate._geometry`): the
     /// margins, pushed in where a story reaches past them; a negative margin is kept.
     pub fn edges(&self, header: Px, footer: Px) -> (Px, Px) {
-        let m = &self.props.margins;
-        let height = self.props.page_size.height;
-        let mut top = Px::twips(m.top.abs());
-        if m.top >= 0 && !header.is_zero() {
-            top = top.max(Px::twips(m.header) + header);
-        }
-        let mut bottom = Px::twips(height - m.bottom.abs());
-        if m.bottom >= 0 && !footer.is_zero() {
-            bottom = bottom.min(Px::twips(height - m.footer) - footer);
-        }
-        (top, bottom)
+        edges(&self.props, header, footer)
     }
 
     /// The text area's left edge, px from the page's left (the left margin and gutter).
@@ -143,6 +133,21 @@ impl SectionGeometry {
         let m = &self.props.margins;
         Px::twips(m.left + m.gutter)
     }
+}
+
+/// [`SectionGeometry::edges`] of a section of `props`.
+pub fn edges(props: &SectionProps, header: Px, footer: Px) -> (Px, Px) {
+    let m = &props.margins;
+    let height = props.page_size.height;
+    let mut top = Px::twips(m.top.abs());
+    if m.top >= 0 && !header.is_zero() {
+        top = top.max(Px::twips(m.header) + header);
+    }
+    let mut bottom = Px::twips(height - m.bottom.abs());
+    if m.bottom >= 0 && !footer.is_zero() {
+        bottom = bottom.min(Px::twips(height - m.footer) - footer);
+    }
+    (top, bottom)
 }
 
 /// A document's sections.

@@ -2,11 +2,12 @@
 //! the story the page's kind shows, its page-number fields holding the page's values and
 //! its `STYLEREF`s the page's texts, laid out as a document of its own and stacked from
 //! where Word puts it -- a header's first line's box from `w:pgMar/@w:header` below the
-//! page's top, a footer's last from `@w:footer` above its foot.
+//! page's top, a footer's last from `@w:footer` above its foot -- and each of its frames where
+//! [`crate::story_layout`] has it on the page, a story page of its own.
 //!
 //! Must not: lay out the body, or compute what a `STYLEREF` shows (the layout has, per page).
 
-use super::walk::{walk, WalkFrom, Walked};
+use super::walk::Walked;
 use super::PageFrame;
 use crate::engine::DocumentLayout;
 use crate::fields::{field_text, page_counts};
@@ -14,7 +15,8 @@ use crate::flow::{Flow, FlowState};
 use crate::page_stories::story_on_page;
 use crate::paginate::PageInfo;
 use crate::px::Px;
-use crate::stories::{stack_height, story_flow, story_references, StoryContext};
+use crate::stories::{story_references, StoryContext};
+use crate::story_layout::{Story, StoryPlace};
 use ooxml_word_model::model::{Block, Paragraph, Run, Table};
 use ooxml_word_model::value::Text;
 use ooxml_word_model::Model;
@@ -54,6 +56,8 @@ pub struct StoryPage {
     /// Its paragraphs broken again where they were placed (a note area's in a column of
     /// another width), by flow item.
     pub broken: crate::paginate::LineStore,
+    /// How wide its text is laid out, where it is not the page's text column (a frame's).
+    pub width: Option<Px>,
 }
 
 /// What a page's stories need beyond the layout: the story context and its flow state.
@@ -109,13 +113,19 @@ fn with_fields(blocks: &[Block], text: &dyn Fn(&Run) -> Option<String>) -> Vec<B
     blocks.iter().map(|b| block(b, text)).collect()
 }
 
+/// A header's or footer's frame that reaches the body's text on this page alone (its fields
+/// make it larger here than where the layout looked).
+const REACHES_BODY: &str = "text around a header's or footer's frame that reaches the body on this page";
+
 /// The header and footer page `page` (0-based, blank pages counted; `info`) shows, laid
-/// out and stacked in `frame`.
+/// out and stacked in `frame`, their frames each on its own after them; what of them is not
+/// drawn as Word draws it goes to `unpainted`.
 pub fn page_stories(
     job: &mut StoryJob<'_, '_>,
     layout: &DocumentLayout,
     frame: &PageFrame,
     (page, info): (usize, &PageInfo),
+    unpainted: &mut Vec<String>,
 ) -> Vec<StoryPage> {
     let document = job.cx.document;
     if info.blank {
@@ -136,7 +146,6 @@ pub fn page_stories(
         }
         field_text(&field.instruction, &field.keyword, info.number, counts, format).ok()
     };
-    let mode15 = crate::input::rules(document).mode15();
     let mut out = Vec::new();
     for (kind, refs) in [("header", headers), ("footer", footers)] {
         let Some(id) = refs.get(info.story.name()) else {
@@ -147,33 +156,29 @@ pub fn page_stories(
         };
         let blocks = story_on_page(blocks, layout.story_texts(job.cx.locale), page, id);
         let blocks: Arc<[Block]> = with_fields(&blocks, &text).into();
-        let flow = story_flow(job.cx, job.model, job.state, &blocks, props);
-        let height = stack_height(&flow.items, mode15);
-        let m = &props.margins;
-        let top = if kind == "header" {
-            Px::twips(m.header)
-        } else {
-            Px::twips(props.page_size.height - m.footer) - height
+        let frames = layout.stories.frames(info.section, id);
+        let story = Story::new(job.cx, job.model, job.state, (&blocks, frames), props);
+        let place = StoryPlace {
+            props,
+            header: kind == "header",
+            odd: page % 2 == 0,
+            left: frame.left,
         };
-        let walked = walk(
-            &flow.items,
-            &WalkFrom {
-                top,
-                left: frame.left,
-                mode15,
-                bottom: None,
-            },
-        );
+        let (texts, reaches) = story.place(job.cx, &place, (frame.top, frame.bottom));
+        if reaches {
+            unpainted.push(REACHES_BODY.to_owned());
+        }
         let part = document.story_parts.get(id).cloned().unwrap_or_else(|| id.clone());
-        out.push(StoryPage {
+        out.extend(texts.into_iter().map(|text| StoryPage {
             kind,
-            part,
-            blocks,
-            flow,
-            walked,
+            part: part.clone(),
+            blocks: text.blocks,
+            flow: text.flow,
+            walked: text.walked,
             clip: None,
-            broken: crate::paginate::LineStore::new(),
-        });
+            broken: text.broken,
+            width: text.width,
+        }));
     }
     out
 }

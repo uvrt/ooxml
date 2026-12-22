@@ -463,16 +463,17 @@ impl Breaker<'_> {
         let mut found_line: (Line, LineExtra) = (plain, LineExtra::default());
         for _ in 0..64 {
             let height = self.height(source, pieces, &plain, first)?;
-            let text = y + (height.pitch() - height.multiple_extra()).value();
-            let (segs, by) = segments(beside.wraps, (y, y + reach(&height), Some(text)), &beside.column);
+            let top = y + beside.above;
+            let text = top + (height.pitch() - height.multiple_extra()).value();
+            let (segs, by) = segments(beside.wraps, (y, top + reach(&height), Some(text)), &beside.column);
             let Some(segs) = segs else { break };
             if let Some((line, parts)) = break_across(pieces, start, &segs, &source.geometry, first) {
                 found_line = wrapped(line, parts);
                 let again = self.height(source, pieces, &line, first);
                 if let Some(again) = again.filter(|a| a.pitch() != height.pitch()) {
                     // The line's own height, not the whole column's, says what it is beside.
-                    let text = y + (again.pitch() - again.multiple_extra()).value();
-                    let (others, _) = segments(beside.wraps, (y, y + reach(&again), Some(text)), &beside.column);
+                    let text = top + (again.pitch() - again.multiple_extra()).value();
+                    let (others, _) = segments(beside.wraps, (y, top + reach(&again), Some(text)), &beside.column);
                     match others {
                         None => found_line = (plain, LineExtra::default()),
                         Some(others) if others != segs => {
@@ -507,6 +508,9 @@ pub struct Beside<'w> {
     pub last: bool,
     /// Its paragraph's space after, px.
     pub after: Q,
+    /// What of the space over it goes beside the drawings with it, px (its top is this far
+    /// below where it is broken).
+    pub above: Q,
     /// The drawings text wraps beside on its page.
     pub wraps: &'w [Wrap],
     /// The text column.
