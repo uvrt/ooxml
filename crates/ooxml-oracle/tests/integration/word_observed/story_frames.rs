@@ -41,7 +41,7 @@ fn lines(paint: &ooxml_word_layout::paint::PagePaint) -> BTreeMap<i64, Line> {
     rows.retain(|_, row| !row.is_empty());
     rows.into_iter()
         .map(|(baseline, mut row)| {
-            row.sort_by(|a, b| a.0.total_cmp(&b.0));
+            row.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
             let text = row.iter().map(|(_, c)| c).collect();
             (baseline, (row[0].0, row[row.len() - 1].0, text))
         })
