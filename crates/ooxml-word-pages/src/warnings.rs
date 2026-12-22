@@ -734,7 +734,7 @@ impl PageWalk {
             let Block::Table(table) = block else { continue };
             let resolved = model.resolve_table(document, table);
             if matches!(
-                floats(&table.properties, &resolved.properties, layout.mode15),
+                floats(&table.properties, &resolved.properties, (layout.mode15, false)),
                 Ok(Standing::InFlow)
             ) {
                 continue;
