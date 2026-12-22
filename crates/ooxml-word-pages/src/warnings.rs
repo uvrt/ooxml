@@ -25,15 +25,17 @@ use ooxml_word_layout::flow::{body_paragraphs, FlowItem};
 use ooxml_word_layout::naming::{paragraph_path, table_path};
 use ooxml_word_layout::stories::story_references;
 use ooxml_word_layout::tables::MeasuredTable;
+use ooxml_word_layout::tables::{floats, Standing};
 use ooxml_word_layout::DocumentLayout;
 use ooxml_word_model::ids::{StoryIx, Sub};
 use ooxml_word_model::model::{Block, InlineObject, Paragraph};
-use ooxml_word_model::value::Value;
+use ooxml_word_model::value::{Text, Value};
 use ooxml_word_model::{Model, WordDocument};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::said::At;
 pub use crate::said::{Approximation, DrawnPlaceholder, LayoutWarning, Said};
+use crate::support::framed_path;
 
 /// The fields Word computes again when it exports (`RECOMPUTED_BY_WORD`).
 const RECOMPUTED_BY_WORD: &[&str] = &["DATE", "TIME", "REF", "PAGEREF", "SEQ", "IF"];
@@ -109,6 +111,7 @@ pub fn said(
     document_notes(document, &mut out);
     let mut pages = PageWalk {
         tables: HashSet::new(),
+        stories: HashSet::new(),
         paragraphs: std::sync::Arc::clone(layout.body_paragraphs()),
         drawn: false,
         counts: HashMap::new(),
@@ -142,7 +145,7 @@ pub fn said(
             std::mem::swap(&mut pages.tables, tables);
         };
         walk.page(layout, (page, everywhere), &mut body, &mut out);
-        pages.stories(layout, (page, locale), &mut out);
+        pages.stories(model, layout, (page, locale), &mut out);
         shared_page_notes(layout, page, &mut out);
     }
     walk.finish(memo);
@@ -416,6 +419,8 @@ fn column_carry_on(
 /// already.
 struct PageWalk {
     tables: HashSet<usize>,
+    /// The stories said of already, by section.
+    stories: HashSet<(usize, Text)>,
     paragraphs: std::sync::Arc<[std::sync::Arc<Paragraph>]>,
     /// The page holds a drawing a painter draws.
     drawn: bool,
@@ -642,7 +647,13 @@ impl PageWalk {
     }
 
     /// Page `page`'s header's and footer's fields that cannot be computed (`_draw_story`).
-    fn stories(&mut self, layout: &DocumentLayout, (page, locale): (usize, &Locale), out: &mut Said) {
+    fn stories(
+        &mut self,
+        model: &mut Model,
+        layout: &DocumentLayout,
+        (page, locale): (usize, &Locale),
+        out: &mut Said,
+    ) {
         let Some(info) = layout.pagination.info.get(page) else {
             return;
         };
@@ -693,6 +704,53 @@ impl PageWalk {
                     }
                 }
             }
+            self.story_frames(model, layout, (info.section, id), out);
+        }
+    }
+
+    /// What of story `id` is laid out in the flow, not where it is positioned, once a
+    /// section it is shown in: a frame only a style states, where it is not laid out as one
+    /// (a stated one is refused), and floating tables.
+    fn story_frames(
+        &mut self,
+        model: &mut Model,
+        layout: &DocumentLayout,
+        (section, id): (usize, &Text),
+        out: &mut Said,
+    ) {
+        if !self.stories.insert((section, id.clone())) {
+            return;
+        }
+        let document = &layout.document;
+        if let Some(limit) = layout.stories.frame_limits.get(&(section, id.clone())) {
+            let path = framed_path(document, id, limit.block);
+            let message = format!(
+                "a frame (w:framePr) its style gives a paragraph of a header or footer is laid out as a paragraph \
+                 where it stands, not positioned by its frame: {}",
+                limit.why
+            );
+            out.approximate("frame", &message, None, Some(At::path(&path)));
+        }
+        for block in document.stories.get(id).into_iter().flat_map(|blocks| blocks.iter()) {
+            let Block::Table(table) = block else { continue };
+            let resolved = model.resolve_table(document, table);
+            if matches!(
+                floats(&table.properties, &resolved.properties, layout.mode15),
+                Ok(Standing::InFlow)
+            ) {
+                continue;
+            }
+            let path = table_path(&document.names, table);
+            out.approximate(
+                "table",
+                "a floating table (w:tblpPr) in a header or footer is laid out where it stands in the text, not where \
+                 it is positioned",
+                None,
+                Some(At {
+                    path: &path,
+                    key: table.key,
+                }),
+            );
         }
     }
 }

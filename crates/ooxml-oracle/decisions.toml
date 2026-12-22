@@ -367,6 +367,10 @@ id = "stamp-prefix-fixed-2026-12-04"
 reason = "stamps use the fixed pa prefix where 0.1's lxml numbered them (ns0, ns1, ...); a prefix means nothing to a reader; main's ruling"
 
 [[decision]]
+id = "story-frames-2026-12-22"
+reason = "a frame (w:framePr, no drop cap) in a header or footer is laid out and drawn where Word puts it, with the story's own text beside or below it in compatibility mode 15 and no height of its own, read from the paragraph's resolved properties (word/observations/story-frames-word.json, modes 15, 14 and none stated), where 0.1 refused every version whose header or footer paragraph states one; still refused: a stated frame that reaches the body's text, one an inside or outside alignment gives another height on every other page, a table that would go beside one, a floating drawing in one; such a frame only a style states stays an ordinary paragraph and is named as approximated, as is a floating table in a header or footer; lane fid-pr1"
+
+[[decision]]
 id = "structured-problems-2026-11-25"
 reason = "one problems shape across the tools; the user's decision"
 

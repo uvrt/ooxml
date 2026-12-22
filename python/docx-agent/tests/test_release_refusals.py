@@ -86,8 +86,8 @@ def _note_shape() -> bytes:
         "<w:t>note</w:t>", f"<w:t>note</w:t></w:r><w:r>{SHAPE}")})
 
 
-#: A frame (``w:framePr``, not a drop cap) as a header's paragraph declares it.
-FRAME = ("<w:framePr w:w='2000' w:h='400' w:hAnchor='page' w:vAnchor='page' w:x='500' w:y='500'/>")
+#: A frame (``w:framePr``, not a drop cap) a header's paragraph declares, down where the body's text is.
+FRAME = ("<w:framePr w:w='2000' w:h='400' w:hAnchor='page' w:vAnchor='page' w:x='2000' w:y='2000'/>")
 #: A drop cap in a table cell, which the layout lays out only among the body's top-level paragraphs.
 DROP_CAP_IN_A_CELL = ("<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w='4000'/></w:tblGrid><w:tr><w:tc><w:p><w:pPr>"
                       "<w:framePr w:dropCap='drop' w:lines='3' w:wrap='around' w:vAnchor='text' w:hAnchor='text'/>"
