@@ -228,6 +228,15 @@ OBSERVATIONS: dict[str, dict] = {
                     "crates/ooxml-word-layout/src/tables/build.rs",
                     "crates/ooxml-oracle/tests/integration/word_observed/float_split.rs"],
     },
+    "nested-float-word.json": {
+        "probe": "crates/ooxml-oracle/word/probes/nested_float_probe.py",
+        "readers": ["crates/ooxml-word-layout/src/table.rs",
+                    "crates/ooxml-word-layout/src/tables/anchors.rs",
+                    "crates/ooxml-word-layout/src/tables/build.rs",
+                    "crates/ooxml-word-layout/src/tables/cells.rs",
+                    "crates/ooxml-word-layout/src/tables/floating.rs",
+                    "crates/ooxml-oracle/tests/integration/word_observed/nested_float.rs"],
+    },
     "nested-split-word.json": {
         "probe": "crates/ooxml-oracle/word/probes/nested_split_probe.py",
         "readers": ["crates/ooxml-word-layout/src/tables/place.rs",

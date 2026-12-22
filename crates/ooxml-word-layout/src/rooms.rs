@@ -3,8 +3,9 @@
 //! and `reflow`): beside a drawing text wraps around, or in a column right of their
 //! section's first. Each table is laid out as the flow laid it out (the table layout, the
 //! paragraph before it, its cells' labels), in a section of one column whose left margin
-//! is moved to the room's left edge and whose width is the room's; each room once per
-//! pass.
+//! is moved to the room's left edge and whose width is the room's -- or, for the part of a
+//! row that goes on after a floating table in a cell was split, with that row's cells laid
+//! out again for the part; each once per pass.
 //!
 //! Must not: decide which room a table goes into (the paginator does), or keep anything
 //! beyond one pass.
@@ -12,7 +13,7 @@
 use crate::faces::Faces;
 use crate::flow::FlowItem;
 use crate::sections::{SectionGeometry, Sections};
-use crate::table::{TableContext, TableJob, TableLayout, TableRoom, TableRooms};
+use crate::table::{RowPart, TableContext, TableJob, TableLayout, TableRoom, TableRooms};
 use ooxml_base::Locale;
 use ooxml_text::Measurer;
 use ooxml_word_model::model::Block;
@@ -42,11 +43,15 @@ pub struct RoomSource<'a> {
     pub decimal: char,
 }
 
+/// A room by what it is: the table's flow item, its left edge and width, and the part of a
+/// row its cells are laid out again for.
+type RoomKey = (usize, i64, i64, Option<(usize, RowPart)>);
+
 /// A flow's tables laid out in other rooms, through the engine's model and measures.
 pub struct Rooms<'a> {
     source: RoomSource<'a>,
     work: RefCell<(&'a mut Model, &'a mut Measurer)>,
-    found: RefCell<HashMap<(usize, i64, i64), Option<TableRoom>>>,
+    found: RefCell<HashMap<RoomKey, Option<TableRoom>>>,
 }
 
 impl<'a> Rooms<'a> {
@@ -59,7 +64,7 @@ impl<'a> Rooms<'a> {
         }
     }
 
-    fn lay_out(&self, item: usize, left: i64, width: i64) -> Option<TableRoom> {
+    fn lay_out(&self, &(item, left, width, ref again): &RoomKey) -> Option<TableRoom> {
         let src = &self.source;
         let Some(FlowItem::Table(t)) = src.items.get(item) else {
             return None;
@@ -102,18 +107,23 @@ impl<'a> Rooms<'a> {
             previous: previous.as_deref(),
             labels: &labels,
         };
-        let flow = src.tables.flow_table(&mut cx, &job).ok()?;
+        let flow = match again {
+            Some(again) => src.tables.flow_again(&mut cx, &job, again),
+            None => src.tables.flow_table(&mut cx, &job),
+        }
+        .ok()?;
         Some(TableRoom { left, width, flow })
     }
 }
 
 impl TableRooms for Rooms<'_> {
-    fn room(&self, item: usize, left: i64, width: i64) -> Option<TableRoom> {
-        if let Some(found) = self.found.borrow().get(&(item, left, width)) {
+    fn room(&self, item: usize, left: i64, width: i64, again: Option<&(usize, RowPart)>) -> Option<TableRoom> {
+        let key = (item, left, width, again.cloned());
+        if let Some(found) = self.found.borrow().get(&key) {
             return found.clone();
         }
-        let found = self.lay_out(item, left, width);
-        self.found.borrow_mut().insert((item, left, width), found.clone());
+        let found = self.lay_out(&key);
+        self.found.borrow_mut().insert(key, found.clone());
         found
     }
 }

@@ -2,7 +2,9 @@
 //! seven lines; a 1080-twip column holds one 8-letter word a line): a row as tall as its
 //! tallest cell, a row split across pages under its repeated header, a row that may not
 //! split moved whole, a cell merged down making its last row taller, a nested table one
-//! line as tall as itself, and the lines placed rows draw.
+//! line as tall as itself, and the lines placed rows draw; floating tables nested in a cell:
+//! their row down to their foot, held in the cell, split at the page's foot, taller than a
+//! page, and two levels deep.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use crate::support;
@@ -215,4 +217,156 @@ fn a_row_reaching_past_its_grid_within_63_columns_is_laid_out_as_before() {
     let wide = text_cell(r#"<w:gridSpan w:val="2"/>"#, 1);
     let layout = lay_out(&table(2, &[row("", &[wide, text_cell("", 1)])]));
     assert!(layout.pagination.stopped.is_none(), "{:?}", layout.pagination.stopped);
+}
+
+/// A floating table of `rows` one-word rows, `width` twips wide, positioned by `at`, `inside`
+/// before its first word.
+fn floating(rows: usize, width: i64, at: &str, inside: &str) -> String {
+    let one = |k: usize| {
+        let inside = if k == 0 { inside } else { "" };
+        row("", &[cell("", &format!("{inside}{}", para("", &run("n"))))])
+    };
+    let rows: String = (0..rows).map(one).collect();
+    table(1, &[rows])
+        .replace("1080", &width.to_string())
+        .replace("<w:tblPr>", &format!("<w:tblPr><w:tblpPr {at}/>"))
+}
+
+const AT_TEXT: &str = r#"w:vertAnchor="text" w:tblpX="1" w:tblpY="0""#;
+
+/// The table of an outer cell holding `float` and then `n` words, a word cell beside it.
+fn around(float: &str, trpr: &str, n: usize) -> String {
+    around_text(float, trpr, &words(n))
+}
+
+fn around_text(float: &str, trpr: &str, text: &str) -> String {
+    let inner = format!("{float}{}", para("", &run(text)));
+    table(2, &[row(trpr, &[cell("", &inner), text_cell("", 1)])])
+}
+
+/// Each page's lines drawn of the table's blocks from 0 to `blocks`: `(block, line)`.
+fn drawn(layout: &DocumentLayout, blocks: usize) -> Vec<Vec<(usize, usize)>> {
+    let FlowItem::Table(t) = &layout.flow.items[0] else {
+        panic!("not a table");
+    };
+    layout
+        .pagination
+        .pages
+        .iter()
+        .map(|p| {
+            let rows = p.rows.iter();
+            rows.flat_map(|r| {
+                let flow = r.room.as_ref().map_or(&t.flow, |room| &room.flow);
+                flow.lines(&r.row)
+            })
+            .filter(|l| l.block < blocks)
+            .map(|l| (l.block, l.line))
+            .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn a_floating_table_in_a_cell_is_laid_out_and_its_row_reaches_its_foot() {
+    let layout = lay_out(&around(&floating(3, 300, AT_TEXT, ""), "", 1));
+    assert!(layout.pagination.stopped.is_none(), "{:?}", layout.pagination.stopped);
+    let t = measured(&layout, 0);
+    assert!(t.approximated.is_empty(), "{:?}", t.approximated);
+    // Its word does not fit beside it, and goes below it.
+    assert_eq!(t.rows[0].height, lines(4));
+    let float = t.rows[0].cells[0].entries[0].floats().unwrap();
+    assert_eq!((float.offset, float.height), (Px::ZERO, lines(3)));
+}
+
+#[test]
+fn a_floating_table_ends_in_a_row_of_an_exact_height_where_it_fits() {
+    let down = r#"w:vertAnchor="text" w:tblpX="1" w:tblpY="1000""#;
+    let exact = r#"<w:trHeight w:val="1200" w:hRule="exact"/>"#;
+    let offset = |rows| {
+        let layout = lay_out(&around(&floating(rows, 300, down, ""), exact, 1));
+        let t = measured(&layout, 0);
+        t.rows[0].cells[0].entries[0].floats().unwrap().offset
+    };
+    assert_eq!(offset(1), Px::twips(1200) - lines(1));
+    assert_eq!(offset(9), Px::ZERO, "never above the cell's top");
+}
+
+#[test]
+fn a_floating_table_splits_at_the_page_s_foot_and_the_text_goes_on_beside_its_rest() {
+    // A word a line beside it, two a line below it.
+    let body = around_text(&floating(9, 300, AT_TEXT, ""), "", "abc abc abc abc abc");
+    let layout = lay_out(&body);
+    assert!(layout.pagination.stopped.is_none(), "{:?}", layout.pagination.stopped);
+    let pages = drawn(&layout, 10);
+    let rows = |from: usize, to: usize| (from..to).map(|b| (b, 0)).collect::<Vec<_>>();
+    assert_eq!(pages.len(), 2, "{pages:?}");
+    assert_eq!(pages[0], rows(0, 7));
+    assert_eq!(pages[1], [rows(7, 9), vec![(9, 0), (9, 1), (9, 2), (9, 3)]].concat());
+}
+
+/// The pages a row goes on over after its floating table was split share one layout of the
+/// table: it is laid out again once per split, not once per page.
+#[test]
+fn a_row_s_pages_after_a_split_share_one_layout() {
+    let layout = lay_out(&around(&floating(9, 300, AT_TEXT, ""), "", 60));
+    let rows = layout.pagination.pages.iter().skip(1).flat_map(|p| &p.rows);
+    let rooms: Vec<_> = rows.map(|r| &r.room.as_ref().unwrap().flow).collect();
+    assert!(rooms.len() > 5, "{}", rooms.len());
+    assert!(rooms.iter().all(|r| std::sync::Arc::ptr_eq(r, rooms[0])));
+}
+
+#[test]
+fn a_floating_table_taller_than_pages_ends() {
+    for (rows, trpr) in [(40, ""), (40, "<w:cantSplit/>")] {
+        let layout = lay_out(&around(&floating(rows, 300, AT_TEXT, ""), trpr, 3));
+        assert!(layout.pagination.stopped.is_none(), "{:?}", layout.pagination.stopped);
+        let mut seen: Vec<(usize, usize)> = drawn(&layout, rows + 1).concat();
+        let all = seen.len();
+        seen.sort_unstable();
+        seen.dedup();
+        assert_eq!((seen.len(), all), (rows + 3, rows + 3), "each line once: {trpr}");
+    }
+    // A row of it taller than a page: split inside the row.
+    let tall = floating(1, 540, AT_TEXT, &para("", &run(&words(20))));
+    let layout = lay_out(&around(&tall, "", 1));
+    assert!(layout.pagination.stopped.is_none(), "{:?}", layout.pagination.stopped);
+    assert!(layout.pagination.pages.len() >= 3);
+}
+
+#[test]
+fn a_floating_table_two_levels_deep_splits_and_ends() {
+    let deep = floating(20, 300, AT_TEXT, "");
+    let nested = floating(2, 800, AT_TEXT, &deep);
+    let in_flow = table(1, &[row("", &[cell("", &format!("{deep}{}", para("", &run("n"))))])]);
+    for inner in [nested, in_flow] {
+        let layout = lay_out(&around(&inner, "", 2));
+        assert!(layout.pagination.stopped.is_none(), "{:?}", layout.pagination.stopped);
+        let mut seen: Vec<(usize, usize)> = drawn(&layout, 100).concat();
+        let all = seen.len();
+        seen.sort_unstable();
+        seen.dedup();
+        assert_eq!(seen.len(), all, "each line once");
+        assert!((0..20).all(|b| seen.contains(&(b, 0))), "{seen:?}");
+        assert!(layout.pagination.pages.len() >= 3);
+    }
+}
+
+/// The page's facts name the table's blocks in the document's order, floating or not.
+#[test]
+fn a_floating_table_in_a_cell_keeps_the_reading_order() {
+    let blocks = |at: &str| {
+        let before = para("", &run("b"));
+        let inner = format!("{before}{}", floating(2, 300, at, ""));
+        let body = around(&inner, "", 1);
+        let body = if at.is_empty() {
+            body.replace("<w:tblpPr />", "")
+        } else {
+            body
+        };
+        let layout = lay_out(&body);
+        let lines = drawn(&layout, 10).concat();
+        lines.into_iter().map(|(block, _)| block).collect::<Vec<_>>()
+    };
+    assert_eq!(blocks(AT_TEXT), vec![0, 1, 2, 3, 4]);
+    assert_eq!(blocks(AT_TEXT), blocks(""));
 }
