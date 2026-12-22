@@ -160,7 +160,8 @@ const PARAGRAPHS: u32 = 300;
 /// Each step's most allocations and bytes on the small report: about 1.25 times the higher of
 /// what was measured on macOS and on the Linux runner (2026-12-20, debug builds), rounded up.
 const MOST: [(&str, usize, usize); 6] = [
-    // measured 7,499 allocations, 768,529 bytes (macOS); 11,174 and 1,296,861 (Linux), 2026-12-22
+    // measured 7,499 allocations, 768,529 bytes (2026-12-22); 11,180 and 1,297,645 with the
+    // parser's `share-all`, which other crates' tests turn on in CI's build
     ("open", 14_000, 1_630_000),
     // measured 3,592 and 74,303
     ("describe", 4_500, 93_000),
