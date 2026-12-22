@@ -175,6 +175,10 @@ id = "follow-restack-reported-2026-12-09"
 reason = "ppt_follow_sample: a restack that writes a copy is reported, the fewest shapes it moves each with what \"order\" (0.1 wrote it unreported); main's ruling on T5e-3b"
 
 [[decision]]
+id = "formulas-calculated-2026-12-22"
+reason = "formulas may be calculated (crates/ooxml-formula) where Excel was measured (excel/observations/formulas-excel.json, probes/formulas_probe.py), else the reply says what is not calculated and why; 0.1 served saved values only (xlsx-agent ROADMAP decision 3, architecture ruling 17); the user's ruling 2026-12-22"
+
+[[decision]]
 id = "from-file-faces-2026-12-17"
 reason = "Lato and Open Sans are laid out from the font bundle's own files, all four cuts (every character a cut maps at its hmtx advance, hhea line metrics, each cut's GPOS kern feature kept per glyph, no legacy kern table, so PowerPoint and Word still lay them out unkerned), instead of from compiled-in tables of the Regular and Bold over a sample of characters; the bundle's copy wins over an application folder's or the host's (the folder clause that measured a bundled family from a folder's copy is gone); upright and bold advances equal the old tables' on every character they held and the GPOS pairs every Lato pair they held; user rulings 2026-12-17, lane p5-f5h"
 
