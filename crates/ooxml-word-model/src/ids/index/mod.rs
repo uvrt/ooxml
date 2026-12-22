@@ -22,10 +22,12 @@
 mod build;
 mod delta;
 mod keys;
+mod lacking;
 mod occurrences;
 mod query;
 mod segment;
 
+pub use lacking::{Lacking, Places};
 use occurrences::Occurrences;
 use ooxml_derive::{Measured, Monoid, MonoidTree};
 use ooxml_xml::Element;
@@ -382,29 +384,6 @@ impl PartIds {
             path: Self::path_of(at, block),
             id,
         })
-    }
-
-    /// Whether the row at place `r` of `at`'s blocks has a paraId of its own: valid and the
-    /// first of its value.
-    fn row_stamped(&self, at: &Located<'_>, (r, row): (usize, &Block)) -> bool {
-        row.valid() && self.repeat_of(at, r, row) == 0
-    }
-
-    /// The places of the rows without a paraId of their own, table by table in document
-    /// order (each table's own rows in order): what stamping gives one.
-    #[must_use]
-    pub fn unstamped_rows(&self) -> Vec<Path> {
-        let mut out = Vec::new();
-        for at in self.located() {
-            for table in at.body.tables.iter() {
-                for found in Self::own_rows(&at.body.blocks, *table as usize) {
-                    if !self.row_stamped(&at, found) {
-                        out.push(Self::path_of(&at, found.1));
-                    }
-                }
-            }
-        }
-        out
     }
 
     /// The table at place `k` of `at`'s blocks.

@@ -16,6 +16,7 @@ mod marks;
 mod model;
 mod origins;
 mod relationships;
+mod stamped_ids;
 mod stamped_open;
 mod story_paths;
 mod stream;

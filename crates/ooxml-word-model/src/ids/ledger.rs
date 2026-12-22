@@ -79,6 +79,12 @@ impl IdPool {
         self.values.extend(values);
     }
 
+    /// Every value, and where each seed's generation got to, taken out of the pool.
+    #[must_use]
+    pub fn into_parts(self) -> (HashSet<u32>, BTreeMap<String, usize>) {
+        (self.values, self.cursors)
+    }
+
     /// Where each seed's generation got to.
     #[must_use]
     pub fn cursors(&self) -> &BTreeMap<String, usize> {
@@ -127,6 +133,15 @@ impl IdPool {
     /// seed's sequence the pool lacks, never 0, upper-case eight-digit hex as Word writes
     /// them; the pool gains them (docx-agent's `generate`).
     pub fn generate(&mut self, seed: &str, count: usize) -> Vec<String> {
+        self.draw(seed, count)
+            .into_iter()
+            .map(|value| format!("{value:08X}"))
+            .collect()
+    }
+
+    /// [`IdPool::generate`], as values.
+    pub fn draw(&mut self, seed: &str, count: usize) -> Vec<u32> {
+        self.values.reserve(count);
         let mut k = match self.cursors.get(seed) {
             Some(k) => *k,
             None => self.after_last(seed),
@@ -146,7 +161,7 @@ impl IdPool {
             if value == 0 || !self.values.insert(value) {
                 continue;
             }
-            out.push(format!("{value:08X}"));
+            out.push(value);
         }
         self.sequences.insert(seed.to_owned(), sequence);
         self.cursors.insert(seed.to_owned(), k);
@@ -279,12 +294,18 @@ pub enum HeldId {
 #[must_use]
 pub fn held_id(e: &Element) -> Option<HeldId> {
     if e.name().is(Some(WP), "docPr") {
-        e.attribute(None, "id").and_then(digits).map(HeldId::Drawing)
+        drawing_number(e).map(HeldId::Drawing)
     } else if e.name().is(Some(W), "p") || e.name().is(Some(W), "tr") {
         e.attribute(Some(W14), "paraId").and_then(hex_value).map(HeldId::Block)
     } else {
         None
     }
+}
+
+/// The drawing number `e` itself holds, if it is a drawing's properties with one.
+fn drawing_number(e: &Element) -> Option<u64> {
+    let properties = e.name().is(Some(WP), "docPr").then_some(e)?;
+    properties.attribute(None, "id").and_then(digits)
 }
 
 /// Every paragraph's and row's paraId (as a value) and every drawing number in `roots`.
@@ -309,7 +330,13 @@ pub fn block_and_drawing_ids(roots: &[&Element]) -> (HashSet<u32>, HashSet<u64>)
 /// Every drawing number (`wp:docPr/@id`) written in `roots`.
 #[must_use]
 pub fn drawing_numbers(roots: &[&Element]) -> HashSet<u64> {
-    block_and_drawing_ids(roots).1
+    let mut drawings = HashSet::new();
+    for root in roots {
+        visit(root, &mut |e| {
+            drawings.extend(drawing_number(e));
+        });
+    }
+    drawings
 }
 
 /// A number written in ASCII digits only (Python's `isdigit` then `int`, for what Word writes).

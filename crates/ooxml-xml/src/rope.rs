@@ -293,7 +293,9 @@ impl Children {
 
     /// The children as a vector.
     pub fn to_vec(&self) -> Vec<Node> {
-        self.iter().cloned().collect()
+        let mut nodes = Vec::with_capacity(self.len());
+        nodes.extend(self.iter().cloned());
+        nodes
     }
 
     /// New children: these with `range` replaced by `with`; the chunks outside the edit are

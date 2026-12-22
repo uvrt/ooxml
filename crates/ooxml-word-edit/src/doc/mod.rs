@@ -186,7 +186,7 @@ impl WordDoc {
         let (package, pool) = WordPackage::open(package);
         let docx = Arc::new(Docx::open(&package, Arc::clone(&budget))?);
         let strict = ooxml_word_model::parts::strict(&package)?;
-        Ok(WordDoc::of_docx(package, docx, budget, (&pool, strict), earlier))
+        Ok(WordDoc::of_docx(package, docx, budget, (pool, strict), earlier))
     }
 
     /// The document whose first version is `package`, opened again with the id state saved
@@ -219,7 +219,7 @@ impl WordDoc {
         let earlier = EarlierIds::of_state(&loaded);
         let strict = ooxml_word_model::parts::strict(&package)?;
         Ok((
-            WordDoc::of_docx(package, docx, budget, (&pool, strict), &earlier),
+            WordDoc::of_docx(package, docx, budget, (pool, strict), &earlier),
             loaded,
         ))
     }
@@ -231,12 +231,13 @@ impl WordDoc {
         package: WordPackage,
         docx: Arc<Docx>,
         budget: Arc<dyn CacheBudget>,
-        (pool, strict): (&IdPool, bool),
+        (pool, strict): (IdPool, bool),
         earlier: &EarlierIds,
     ) -> WordDoc {
         let roots: Vec<&ooxml_xml::Element> = docx.parts.iter().map(|p| &**p.root()).collect();
-        let ids = Ids::opened(pool.values().clone(), drawing_numbers(&roots))
-            .with_cursors(pool.cursors())
+        let (values, cursors) = pool.into_parts();
+        let ids = Ids::opened(values, drawing_numbers(&roots))
+            .with_cursors(&cursors)
             .with_earlier(earlier);
         WordDoc {
             package,
