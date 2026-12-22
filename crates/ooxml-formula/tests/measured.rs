@@ -5,6 +5,8 @@
 //! The rule for numbers: to the bit, but the cases that reach a maths library
 //! ([`LIBRARY`]: `^` with an exponent neither whole nor a half), at 15 significant digits.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+
 mod common;
 
 use common::{at, number, Sheets};
@@ -46,6 +48,24 @@ fn digits(value: f64) -> String {
     format!("{value:.14e}")
 }
 
+/// How many cells of a column compare as `SUMPRODUCT(--(D!K$1:K$95<D!K1))` counts them, each
+/// asked by a formula of its own (`SUMPRODUCT` itself comes later), and how many are not
+/// calculated; `None` for another formula.
+fn compared(sheets: &mut Sheets, formula: &str) -> Option<(u32, u32)> {
+    let inside = formula.strip_prefix("SUMPRODUCT(--(")?.strip_suffix("))")?;
+    let (range, one) = inside.split_once(['<', '='])?;
+    let (first, last) = range.strip_prefix("D!")?.split_once("$1:")?;
+    let last: u32 = last.strip_prefix(first)?.strip_prefix('$')?.parse().ok()?;
+    let (mut count, mut not) = (0, 0);
+    for row in 1..=last {
+        match sheets.of(&format!("D!{first}{row}{}{one}", &inside[range.len()..=range.len()])) {
+            Value::Bool(b) => count += u32::from(b),
+            _ => not += 1,
+        }
+    }
+    Some((count, not))
+}
+
 #[test]
 fn every_measured_case_is_excels_or_listed_as_not_calculated() {
     let path = concat!(
@@ -54,10 +74,19 @@ fn every_measured_case_is_excels_or_listed_as_not_calculated() {
     );
     let measured: Json = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let (mut wrong, mut not, mut unknown, mut equal) = (Vec::new(), BTreeMap::new(), BTreeMap::new(), 0);
+    let mut columns = [0, 0];
     for (group, cases) in measured["groups"].as_object().unwrap() {
         let mut sheets = sheets(&measured["cells"]);
         for (row, case) in (1..).zip(cases.as_array().unwrap()) {
             let [formula, kind, expected] = [0, 1, 2].map(|i| case[i].as_str().unwrap());
+            if let Some((count, not)) = compared(&mut sheets, formula) {
+                let excel: u32 = expected.parse().unwrap();
+                assert!(
+                    (count..=count + not).contains(&excel),
+                    "{group} {row}: {formula}: {count}, {not} not"
+                );
+                columns[usize::from(not > 0)] += 1;
+            }
             sheets.formula(at(1, row, 1), formula);
             let value = sheets.value(at(1, row, 1));
             let right = match (&value, kind) {
@@ -98,8 +127,8 @@ fn every_measured_case_is_excels_or_listed_as_not_calculated() {
         .map(|(name, n)| format!("{name} {n}"))
         .collect::<Vec<_>>();
     let found = format!(
-        "{equal} equal\n{}\nfunctions: {}\n",
-        listed.join("\n"),
+        "{equal} equal, and counts of a column compared cell by cell: {} equal, {} agree in the cells calculated\n{}\nfunctions: {}\n",
+        columns[0], columns[1], listed.join("\n"),
         unknown.join(", ")
     );
     let expected = include_str!("data/not-calculated.txt");

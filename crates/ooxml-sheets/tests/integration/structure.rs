@@ -21,8 +21,8 @@
 //! the moved cells' values too; the facts listed in [`KNOWN`] differ by a decision.
 
 use ooxml_fonts::testing::repo_office_tables;
-use ooxml_opc::Limits;
 use ooxml_formula::{normalise, shift};
+use ooxml_opc::Limits;
 use ooxml_sheets::restructure::{restructure, Line, Lines};
 use ooxml_sheets::{Cell, Workbook};
 use ooxml_xml::Element;

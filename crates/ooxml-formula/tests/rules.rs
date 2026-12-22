@@ -1,6 +1,8 @@
 //! The calculator's own rules over made-up sheets: what "not calculated" does, circles,
 //! limits, long chains, and the same results whatever is asked first.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+
 mod common;
 
 use common::{at, number, Never, Sheets, SETUP};
@@ -221,13 +223,15 @@ impl Made {
 /// Every formula whose cells are all known calculated from their values alone, over and over:
 /// the naive way. What is left refers to itself somewhere, taken or not.
 fn naive(sheets: &Sheets, texts: &[(Cell, String)]) -> Vec<(Cell, Value)> {
-    let mut known = Sheets::default();
-    known.cells = sheets
+    let given = sheets
         .cells
         .iter()
         .filter(|(_, c)| matches!(c, Content::Value(_)))
-        .map(|(a, c)| (*a, c.clone()))
-        .collect();
+        .map(|(a, c)| (*a, c.clone()));
+    let mut known = Sheets {
+        cells: given.collect(),
+        ..Sheets::default()
+    };
     let mut left: Vec<_> = texts.to_vec();
     let mut done = Vec::new();
     loop {

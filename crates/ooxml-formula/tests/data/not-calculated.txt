@@ -1,4 +1,4 @@
-901 equal
+901 equal, and counts of a column compared cell by cell: 118 equal, 374 agree in the cells calculated
 Reference foobar: foobar
 Unmeasured negative_base: (-8)^(1/3) | (-27)^(1/3) | (-8)^0.2 | (-2)^(2/3) | (-32)^0.2 | (-2)^1.5 | (-8)^(-1/3) | (-8)^(1/3)
 Unmeasured text_length: COUNTA(D!U5&"x") | D!U5&"x"=""
