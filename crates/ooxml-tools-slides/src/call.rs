@@ -18,9 +18,9 @@ use ooxml_numfmt::Locale;
 use ooxml_slides::Deck;
 use ooxml_slides_layout::fields::Clock;
 use ooxml_tools::problems::Problem;
-use ooxml_tools::sources::{SourceMerge, SourceRefused, SourceRows, Sources, Unmerged};
+use ooxml_tools::sources::{no_rows, SourceMerge, SourceRefused, SourceRows, Sources, Unmerged, WritesValues};
 use ooxml_tools::written::Written;
-use ooxml_tools::{FormatTypes, ToolError};
+use ooxml_tools::{FormatTypes, GivenCall, ToolError};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 use std::fmt;
@@ -28,7 +28,7 @@ use std::sync::Arc;
 
 /// The tools a deck is served by, besides the session's history (`undo`): what a
 /// not-supported refusal names as the way out.
-pub const SERVED: [&str; 33] = [
+pub const SERVED: [&str; 34] = [
     "open_document",
     "new_document",
     "close_document",
@@ -47,6 +47,7 @@ pub const SERVED: [&str; 33] = [
     "ppt_set_text",
     "ppt_format_text",
     "ppt_add_shape",
+    "ppt_tiles",
     "ppt_add_connector",
     "ppt_set_shape",
     "ppt_arrange",
@@ -233,9 +234,9 @@ pub trait CheckMemo: Sync {
 pub struct DeckSources<'a> {
     /// The rows of each source resolved, and the host's refusals.
     pub rows: &'a Sources,
-    /// How a run of the sources' addresses is written (each by its document's format);
-    /// `None`: as they are.
-    pub merge: Option<&'a (dyn SourceMerge + Sync)>,
+    /// How a run of the sources' addresses is written (each by its document's format), and
+    /// one of their values as a reference writes it; `None`: as they are, none written.
+    pub merge: Option<&'a (dyn WritesValues + Sync)>,
     /// The locale the call reads under (the call's, else the session's); `None`: en-US.
     pub locale: Option<&'a Locale>,
 }
@@ -246,7 +247,7 @@ static NO_SOURCES: Sources = Sources {
     refused: Vec::new(),
 };
 
-impl DeckSources<'_> {
+impl<'a> DeckSources<'a> {
     /// No sources.
     pub const NONE: DeckSources<'static> = DeckSources {
         rows: &NO_SOURCES,
@@ -256,20 +257,34 @@ impl DeckSources<'_> {
 
     /// The rows the host resolved `given` to (the call's `from` as it gives it).
     #[must_use]
-    pub fn named(&self, given: &str) -> Option<&SourceRows> {
+    pub fn named(&self, given: &str) -> Option<&'a SourceRows> {
         self.rows.rows.iter().find(|r| r.given == given)
     }
 
     /// The host's refusal of `given` (the call's `from`), where it refused it.
     #[must_use]
-    pub fn refused(&self, given: &str) -> Option<&SourceRefused> {
+    pub fn refused(&self, given: &str) -> Option<&'a SourceRefused> {
         self.rows.refused.iter().find(|r| r.field.is_none() && r.given == given)
+    }
+
+    /// The rows the host resolved `given` (the call's `from`) to.
+    ///
+    /// # Errors
+    /// The host's refusal of it, in its words; none for it, as an unknown source.
+    pub fn resolved(&self, given: &str, retry: &dyn GivenCall) -> Result<&'a SourceRows, ToolError> {
+        match self.refused(given) {
+            Some(refused) => Err(refused.refusal(retry)),
+            None => self.named(given).ok_or_else(|| no_rows(given, "from", retry)),
+        }
     }
 
     /// How a run of the sources' addresses is written.
     #[must_use]
     pub fn merge(&self) -> &(dyn SourceMerge + Sync) {
-        self.merge.unwrap_or(&Unmerged)
+        match self.merge {
+            Some(merge) => merge,
+            None => &Unmerged,
+        }
     }
 }
 

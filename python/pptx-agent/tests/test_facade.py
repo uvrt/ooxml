@@ -62,13 +62,25 @@ def _name(definition: dict) -> str:
     return definition.get("name") or definition.get("function", {}).get("name", "")
 
 
-def _kept(value: Any) -> Any:
-    """``value`` without the changed tools' definitions, at any depth (a provider's namespace
-    holds its group's tools)."""
+def _groups(value: Any, tools: set[str]) -> set[str]:
+    """The namespaces in ``value`` holding one of ``tools``."""
     if isinstance(value, list):
-        return [_kept(v) for v in value if not (isinstance(v, dict) and _name(v) in CHANGED)]
+        return set().union(*(_groups(v, tools) for v in value))
     if isinstance(value, dict):
-        return {k: _kept(v) for k, v in value.items()}
+        own = {value["name"]} if value.get("type") == "namespace" and any(
+            _name(t) in tools for t in value.get("tools", [])) else set()
+        return own.union(*(_groups(v, tools) for v in value.values() if isinstance(v, list)))
+    return set()
+
+
+def _kept(value: Any, groups: set[str]) -> Any:
+    """``value`` without the changed tools' definitions, at any depth (a provider's namespace
+    holds its group's tools), and without the description of ``groups``' namespaces."""
+    if isinstance(value, list):
+        return [_kept(v, groups) for v in value if not (isinstance(v, dict) and _name(v) in CHANGED)]
+    if isinstance(value, dict):
+        holds = value.get("type") == "namespace" and value.get("name") in groups
+        return {k: _kept(v, groups) for k, v in value.items() if not (holds and k == "description")}
     return value
 
 
@@ -96,10 +108,13 @@ def _sent_and_frozen(toolbox, name: str) -> tuple[list, list]:
 @pytest.mark.parametrize("name", sorted(SENT))
 def test_the_definitions_are_pptx_agent_0_1s_byte_for_byte(toolbox, name):
     sent, frozen = _sent_and_frozen(toolbox, name)
-    # every tool still sent, in its place; the changed ones held by the committed specs
-    assert [_name(d) for d in _named(sent)] == [_name(d) for d in _named(frozen)]
-    assert (json.dumps(_kept(sent), indent=1, ensure_ascii=False)
-            == json.dumps(_kept(frozen), indent=1, ensure_ascii=False))
+    # every tool of 0.1 still sent, in its order; the changed and added ones held by the specs,
+    # with the description of a group given a tool 0.1 did not have (it names its tools)
+    groups = _groups(sent, {t for t in CHANGED if not _named(frozen, t)})
+    assert ([_name(d) for d in _named(_kept(sent, groups))]
+            == [_name(d) for d in _named(_kept(frozen, groups))])
+    assert (json.dumps(_kept(sent, groups), indent=1, ensure_ascii=False)
+            == json.dumps(_kept(frozen, groups), indent=1, ensure_ascii=False))
 
 
 @pytest.mark.parametrize("tool", sorted(CHANGED))
@@ -166,7 +181,7 @@ def _call(tool: Any, doc: str) -> dict[str, Any]:
 #: The tools a deck is served by.
 SERVED = {"open_document", "new_document", "close_document", "read_blob", "undo", "batch", "read_batch", "describe", "ppt_read_slides",
           "find_text", "replace_text", "render", "check", "save_document", "set_properties", "ppt_design_facts", "ppt_compare_slides", "ppt_set_text", "ppt_format_text", "ppt_add_shape",
-          "ppt_add_connector", "ppt_set_shape", "ppt_arrange", "ppt_add_picture", "ppt_add_table",
+          "ppt_tiles", "ppt_add_connector", "ppt_set_shape", "ppt_arrange", "ppt_add_picture", "ppt_add_table",
           "ppt_edit_table", "edit_chart", "edit_smartart", "ppt_add_slide", "ppt_draft_slides", "ppt_manage_slides",
           "ppt_set_theme", "ppt_edit_master", "ppt_comments", "style_by_value"}
 
@@ -189,7 +204,7 @@ def test_every_deck_tool_is_refused_not_supported_changing_nothing(toolbox, name
     assert "is not supported yet" in result.error.message
     assert result.error.valid_options == ["open_document", "new_document", "close_document", "read_blob", "undo", "find_text",
                                            "replace_text", "render", "check", "save_document", "set_properties", "describe", "ppt_read_slides", "ppt_design_facts", "ppt_compare_slides",
-                                           "ppt_set_text", "ppt_format_text", "ppt_add_shape",
+                                           "ppt_set_text", "ppt_format_text", "ppt_add_shape", "ppt_tiles",
                                            "ppt_add_connector", "ppt_set_shape", "ppt_arrange",
                                            "ppt_add_picture", "ppt_add_table", "ppt_edit_table",
                                            "edit_chart", "edit_smartart", "ppt_add_slide",

@@ -392,3 +392,45 @@ fn a_decks_chart_from_a_workbook_places_its_saved_values() {
     let said = placed["warnings"].to_string();
     assert!(said.contains(HALF_SAID), "{said}");
 }
+
+/// A tile of a workbook's row takes what the workbook gives the model: a term redacted as the
+/// application writes it, a hidden column as no column, in the shapes, the reply and a refusal.
+#[test]
+fn a_tile_never_holds_what_the_application_hides_of_a_workbook() {
+    let s = session("");
+    let declared = ooxml_tools_sheets::config::SessionConfig {
+        tables: Some(
+            ooxml_tools_sheets::config::declarations(&json!([{"redact": ["North"], "with": "[redacted]"},
+                {"name": "regions", "sheets": "Data", "fields": [{"column": "B", "hidden": true}]}]))
+            .unwrap(),
+        ),
+        policies: Vec::new(),
+    };
+    s.session().format_settings().set(DocKind::Xlsx, Arc::new(declared));
+    s.open(Arc::from(workbook("")), DocKind::Xlsx, "hidden.xlsx").unwrap();
+    let tiles = |text: &str| {
+        call(
+            &s,
+            "ppt_tiles",
+            json!({"doc": "d1", "slide": "s:256", "from": "d3/t:regions", "text": text, "group_by": "Region",
+                "grid": {"columns": 2, "gap": 5, "box": {"x": 40, "y": 100, "w": 400, "h": 200}}}),
+        )
+    };
+    let made = tiles("{Region}: {Revenue:0.0}");
+    assert_eq!(made["ok"], json!(true), "{made:#}");
+    assert_eq!(made["data"]["groups"][0]["group"], json!("[redacted]"), "{made:#}");
+    let hidden = tiles("{Units}");
+    assert_eq!(hidden["error"]["code"], json!("not_found"), "{hidden:#}");
+    let saved = s.save(&ooxml_session::DocId::parse("d1").unwrap()).unwrap();
+    let package = ooxml_opc::Package::open(Arc::from(saved.data.as_slice()), &ooxml_opc::Limits::default()).unwrap();
+    let mut texts = format!("{made}{hidden}");
+    for name in package
+        .part_names()
+        .iter()
+        .filter(|n| n.contains("slides/") || n.contains("tags/"))
+    {
+        texts.push_str(&String::from_utf8_lossy(&package.read(name).unwrap().unwrap()));
+    }
+    assert!(texts.contains("[redacted]: ") && texts.contains("1260.0"), "{texts}");
+    assert!(!texts.contains("North") && !texts.contains("120\""), "{texts}");
+}

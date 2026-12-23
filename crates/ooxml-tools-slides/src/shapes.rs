@@ -1,6 +1,6 @@
 //! Owns: the shape tools pptx-agent 0.1 offers for decks (phase 4, T3): `ppt_add_shape`
 //! ([`add_shape`]), `ppt_add_connector` ([`add_connector`]), `ppt_set_shape`
-//! ([`set_shape`]), `ppt_arrange` ([`arrange`]), `ppt_add_picture` ([`add_picture`]), and what they share -- a box's points as EMU ([`emu`]), a fill and an
+//! ([`set_shape`]), `ppt_arrange` ([`arrange`]), `ppt_add_picture` ([`add_picture`]), `ppt_tiles` ([`tiles`], new), and what they share -- a box's points as EMU ([`emu`]), a fill and an
 //! outline argument read as `ooxml_drawingml::shape_props` writes them ([`fill_of`],
 //! [`outline_of`]), a new or changed shape's `spPr` rewritten in an edit
 //! ([`change_properties`]) or the shape itself ([`change_shape`]), where a shape is on its
@@ -20,6 +20,7 @@ pub(crate) mod glued;
 pub(crate) mod moving;
 pub(crate) mod picture_fill;
 pub mod set_shape;
+pub mod tiles;
 
 use crate::args::{Arrowhead, Dash, Line};
 use crate::edit::Working;
@@ -36,6 +37,7 @@ pub use add_picture::add_picture;
 pub use add_shape::{add_shape, measure};
 pub use arrange::arrange;
 pub use set_shape::set_shape;
+pub use tiles::{preview as preview_tiles, tiles};
 
 /// EMU per point.
 const EMU_PER_POINT: f64 = 12_700.0;

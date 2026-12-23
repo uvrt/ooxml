@@ -12,7 +12,7 @@ mod boxes;
 pub(crate) mod delete;
 mod duplicate;
 mod grouping;
-mod layout;
+pub(crate) mod layout;
 mod line_up;
 mod order;
 

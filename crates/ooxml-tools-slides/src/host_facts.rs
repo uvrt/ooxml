@@ -75,7 +75,7 @@ fn measuring(arguments: &Map<String, Value>) -> bool {
     arguments.get("measure").is_some_and(truthy)
 }
 
-/// `style_by_value`'s calls that only read: a `preview`.
+/// `style_by_value`'s and `ppt_tiles`' calls that only read: a `preview`.
 fn previewing(arguments: &Map<String, Value>) -> bool {
     arguments.get("preview").is_some_and(truthy)
 }
@@ -183,6 +183,7 @@ pub fn host_facts() -> Vec<(String, HostFacts)> {
                 ..HostFacts::default()
             },
         ),
+        ("ppt_tiles".to_owned(), reads(previewing)),
         ("style_by_value".to_owned(), reads(previewing)),
     ]
 }

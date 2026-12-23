@@ -55,13 +55,13 @@ fn every_own_tool_is_its_golden_export() {
         "differ (written to {}): {differ:?}",
         env!("CARGO_TARGET_TMPDIR")
     );
-    assert_eq!(seen, 19);
+    assert_eq!(seen, 20);
 }
 
 #[test]
 fn every_tool_pptx_agent_offers_for_decks_is_registered() {
     let names: Vec<String> = specs().into_iter().map(|s| s.name).collect();
-    assert_eq!(names.len(), 29);
+    assert_eq!(names.len(), 30);
     for shared in [
         "describe",
         "find_text",

@@ -97,6 +97,14 @@ impl TableMeasurer {
         }
     }
 
+    /// Whether `family` is measured by a table of its own (or its substitution row's), not by
+    /// what a missing family is measured as.
+    #[must_use]
+    pub fn measures(&self, family: &str) -> bool {
+        self.table(family).is_some()
+            || (matches!(self.missing_face, MissingFace::StandIn(_)) && self.office.own_face(family).is_some())
+    }
+
     fn metrics(&self, family: Option<&str>) -> Option<&OfficeFace> {
         let family = family?;
         self.table(family).or_else(|| match self.missing_face {

@@ -10,7 +10,7 @@
 mod add_table;
 mod continued;
 mod edit_table;
-mod from;
+pub(crate) mod from;
 mod measure;
 
 pub use add_table::add_table;

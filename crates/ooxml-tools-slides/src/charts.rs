@@ -38,7 +38,7 @@ use ooxml_slides::new_shapes::{chart_frame, default_name, with_shape_added, NewS
 use ooxml_slides::provenance::tags::{stored, PROVENANCE_TAG};
 use ooxml_slides::reshape;
 use ooxml_slides::{LedgerKey, ShapeIndex};
-use ooxml_tools::sources::{no_rows, SourceMerge, SourceRows};
+use ooxml_tools::sources::{SourceMerge, SourceRows};
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_tools_chart::{
     graphic_refusal, ChartWords, EditChart, FinishGraphic, Found, Graphic, GraphicHost, GraphicWriter, Inserted,
@@ -200,11 +200,7 @@ impl GraphicWriter for DeckCharts<'_, '_> {
     }
 
     fn rows(&self, given: &str, retry: &TryCall) -> Result<&SourceRows, ToolError> {
-        let sources = &self.call.sources;
-        if let Some(refused) = sources.refused(given) {
-            return Err(refused.refusal(retry));
-        }
-        sources.named(given).ok_or_else(|| no_rows(given, "from", retry))
+        self.call.sources.resolved(given, retry)
     }
 
     fn words(&self) -> ChartWords {
