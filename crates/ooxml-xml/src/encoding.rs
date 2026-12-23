@@ -129,13 +129,25 @@ fn declared_encoding(bytes: &[u8]) -> Option<&str> {
 }
 
 /// Whether `prefix`, the first bytes of a part (all of it when `whole`), is enough to tell
-/// how the part is read: four bytes for a byte-order mark, and a declaration's end.
-pub(crate) fn form_known(prefix: &[u8], whole: bool) -> bool {
-    whole
-        || match prefix.strip_prefix(b"<?xml") {
-            Some(decl) => decl.windows(2).any(|w| w == b"?>"),
-            None => prefix.len() >= 5,
-        }
+/// how the part is read: four bytes for a byte-order mark, and a declaration's end. Its
+/// first `searched` bytes were asked about before and did not tell (0: none were): a
+/// declaration's end is looked for from the last of them on.
+pub(crate) fn form_known(prefix: &[u8], searched: usize, whole: bool) -> bool {
+    const DECLARATION: &[u8] = b"<?xml";
+    if whole || !prefix.starts_with(DECLARATION) {
+        return whole || prefix.len() >= DECLARATION.len();
+    }
+    let from = searched.saturating_sub(1).max(DECLARATION.len());
+    let unread = prefix.get(from..).unwrap_or_default();
+    #[cfg(test)]
+    SEARCHED.with(|n| n.set(n.get() + unread.len()));
+    unread.windows(2).any(|w| w == b"?>")
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Bytes [`form_known`] searched for a declaration's end (tests: each once or twice).
+    pub(crate) static SEARCHED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// The kinds of fault in the order decoding a whole part meets them: every byte of a US-ASCII

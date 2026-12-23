@@ -3,7 +3,7 @@
     python3 tools/fuzz_seeds.py DIR
 
 DIR/package (each document under python/ with a FUZZ_SEED_SUFFIXES suffix, for zip_read and
-opc_open), DIR/xml (each XML part of them, for xml_roundtrip, xml_scan, xml_scan_stream,
+opc_open), DIR/xml (each XML part of them and XML_SEEDS, for xml_roundtrip, xml_scan, xml_scan_stream,
 chart_layout, drawing_render, vml_paint and sheet_rows), DIR/metafile (the metafiles in ooxml-oracle's recorded case bundle, for
 metafile_draw), DIR/font (the .ttf and .otf faces under python/, for glyph_ink), DIR/eot (each
 embedded-font part of them, for eot_decode), DIR/mtx (the MicroType Express payload of each
@@ -33,6 +33,9 @@ FUZZ_SEED_SUFFIXES = (".docx", ".docm", ".dotx", ".dotm", ".pptx", ".pptm", ".po
 FUZZ_XML_SUFFIXES = (".xml", ".rels", ".vml")
 FUZZ_FONT_SUFFIXES = (".ttf", ".otf")
 FUZZ_MAX_LEN = 1 << 20
+#: Made-up XML: a declaration of 4 KB, its last two bytes xml_scan_stream's one-byte pieces
+#: and one-byte window.
+XML_SEEDS = (b"<?xml version='1.0'" + b" " * 4096 + b"?><a/>\0\0",)
 FORMULA_CASES = ROOT / "crates" / "ooxml-oracle" / "excel" / "observations" / "formulas-excel.json"
 # prepare_plan's inputs: width, height, tile, overlap, max_tiles (u32 little-endian each).
 PLAN_SEEDS = tuple(
@@ -122,6 +125,8 @@ def fuzz_seeds(out: Path) -> dict[str, int]:
             continue  # a deliberately damaged document: a package seed only
     for data in metafile_cases():
         keep("metafile", data)
+    for data in XML_SEEDS:
+        keep("xml", data)
     for data in DATA_SEEDS:
         keep("data", data)
     for data in PLAN_SEEDS:

@@ -6,6 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use super::{scan, scan_read_with, scan_stream_with, Scan, Token};
+use crate::encoding::SEARCHED;
 use crate::XmlError;
 use ooxml_base::XmlLimits;
 use std::io::{self, Read};
@@ -451,4 +452,58 @@ fn markup_past_the_ceiling_is_refused() {
         streamed(comment.as_bytes(), &limits, 4, 4096).0,
         whole(comment.as_bytes(), &limits)
     );
+}
+
+/// A part whose declaration is `len` bytes long, blanks before its end.
+fn declared(len: usize) -> String {
+    let (start, end) = ("<?xml version='1.0'", "?>");
+    format!("{start}{}{end}<a/>", " ".repeat(len - start.len() - end.len()))
+}
+
+#[test]
+fn a_declaration_is_searched_once_however_it_is_read() {
+    let limits = XmlLimits::default();
+    for len in [4096, 8192] {
+        let input = declared(len);
+        let expected = whole(input.as_bytes(), &limits);
+        assert!(expected.is_ok());
+        for piece in [1, 2, 16] {
+            SEARCHED.set(0);
+            assert_eq!(streamed(input.as_bytes(), &limits, piece, 256).0, expected);
+            let searched = SEARCHED.get();
+            // each byte once, and the last of each read again (it may begin the `?>`)
+            assert!(
+                searched <= len + len / piece + piece,
+                "{searched} bytes searched for a declaration of {len} read by {piece}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_declaration_past_the_ceiling_is_refused_where_it_was() {
+    let limits = XmlLimits {
+        max_text_len: 20,
+        max_attribute_len: 20,
+        ..XmlLimits::default()
+    };
+    let limit = 80;
+    for piece in [1, 2, 3, 7, 16] {
+        // what was read when the ceiling was passed: refused unless the end is in it
+        let passed = (limit / piece + 1) * piece;
+        for len in limit - 1..=passed + 1 {
+            let input = declared(len);
+            let expected = if len <= passed {
+                whole(input.as_bytes(), &limits)
+            } else {
+                Err(XmlError::Limit {
+                    what: "markup length in a streamed part",
+                    limit,
+                })
+            };
+            assert_eq!(expected.is_ok(), len <= passed);
+            let got = streamed(input.as_bytes(), &limits, piece, piece).0;
+            assert_eq!(got, expected, "a declaration of {len} read by {piece}");
+        }
+    }
 }
