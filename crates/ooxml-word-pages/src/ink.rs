@@ -85,7 +85,8 @@ impl<'a> Under<'a> {
 }
 
 /// The kinds of rule that are shading behind text, topmost first, and what each is called.
-const SHADING: [(&str, &str); 2] = [
+const SHADING: [(&str, &str); 3] = [
+    ("cell-paragraph-shading", "paragraph shading"),
     ("paragraph-shading", "paragraph shading"),
     ("cell-shading", "cell shading"),
 ];

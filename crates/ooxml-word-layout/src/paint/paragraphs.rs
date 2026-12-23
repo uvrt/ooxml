@@ -1,4 +1,5 @@
-//! Owns: a body paragraph's borders and shading on a page, on whole device pixels
+//! Owns: a paragraph's borders and shading on a page, the body's and a table cell's alike
+//! ([`ParagraphPart`]: what each says of its own), on whole device pixels
 //! (docx2svg's `_paragraph_rules` and `paragraph_rects`, measured there): side borders
 //! `w:space` and 6 px outside the text edges, top and bottom borders `w:space` beyond the
 //! first and last lines' text rows, a `w:between` border where the paragraph shares its box
@@ -8,7 +9,7 @@
 
 use super::spans::{colour, shading};
 use super::Rule;
-use crate::borders::{border_of, drawn};
+use crate::borders::{border_box, border_of, box_neighbours, drawn};
 use crate::naming::ItemName;
 use crate::px::Px;
 use ooxml_base::Q;
@@ -17,9 +18,31 @@ use ooxml_word_model::value::{Border, Props, Value};
 /// How far outside the text a border box is drawn beyond its `w:space`, device px.
 const OUTSET: i64 = 6;
 
-/// A paragraph's part on a page: its text edges, its first and last lines' text rows,
-/// where it starts below its space before and where the next one's space starts, and
-/// which of its edges are on this page and drawn.
+/// A paragraph's lines in one place -- a text column of a page, a cell's part of one --
+/// and what is beside them there: what its borders and shading are drawn from.
+pub(super) struct ParagraphPart {
+    /// It, among its set's paragraphs.
+    pub(super) block: usize,
+    /// The paragraph before it and the one after it, where a paragraph is.
+    pub(super) beside: [Option<usize>; 2],
+    /// The edges its text is laid out between, its indents not taken off.
+    pub(super) column: (Px, Px),
+    /// Its first line's text row's top and its last's bottom.
+    pub(super) band: (i64, i64),
+    /// Its lines' boxes' top and bottom: from below the space after of the one above to below
+    /// its own.
+    pub(super) room: (Px, Px),
+    /// Its first line is here.
+    pub(super) starts: bool,
+    /// Its last line is here.
+    pub(super) ends: bool,
+}
+
+/// A paragraph's part on a page: its text edges, its first and last lines' text rows, its
+/// lines' boxes' extent, and which of its edges are on this page and drawn, or inside the box
+/// it shares with the paragraph above or below: there the box goes on over the space between
+/// them, each paragraph's own ([`ParagraphPart::room`]; Word, measured:
+/// `cell-boxes-word.json`, `equal_spaced`, `gaps`, `body_gaps`).
 pub(super) struct ParagraphBox<'a> {
     pub(super) pp: &'a Props,
     /// What names the paragraph.
@@ -27,11 +50,23 @@ pub(super) struct ParagraphBox<'a> {
     pub(super) left: Px,
     pub(super) right: Px,
     pub(super) band: (i64, i64),
-    pub(super) y_gap: Px,
-    pub(super) y_after: Px,
+    pub(super) room: (Px, Px),
     pub(super) top_side: bool,
-    pub(super) between_above: bool,
+    pub(super) shared_above: bool,
+    pub(super) shared_below: bool,
     pub(super) bottom_side: bool,
+}
+
+/// Whether `pp` is in one box with the paragraphs beside it: their borders and indents are the
+/// same, or none has borders, their indents are the same and all are shaded.
+pub(super) fn shares(pp: &Props, beside: [Option<&Props>; 2]) -> (bool, bool) {
+    let shaded = |q: &Props| shading(q.get("shd")).is_some();
+    let [previous, following] = beside;
+    if shaded(pp) && box_neighbours(pp, Some(pp), None) == (false, false) {
+        let same = |q: Option<&Props>| q.is_some_and(|q| shaded(q) && border_box(q) == border_box(pp));
+        return (same(previous), same(following));
+    }
+    box_neighbours(pp, previous, following)
 }
 
 /// A border line's drawn width: `w:sz` eighths of a point, truncated to whole px.
@@ -48,11 +83,18 @@ fn side(pp: &Props, name: &str) -> Option<Border> {
     border_of(pp, name).filter(|b| drawn(Some(b))).cloned()
 }
 
-/// `left` and `right` of the paragraph's text: its column's edges less its indents.
+/// `left` and `right` of the paragraph's text: its column's edges less its indents, a hanging
+/// first line's start the left one (Word, measured: `cell-boxes-word.json`, `body_hanging`).
 pub(super) fn text_edges(pp: &Props, column: (Px, Px)) -> (Px, Px) {
     let int = |k: &str| pp.get(k).and_then(Value::int).unwrap_or(0);
+    // Right to left it hangs on the other side: not measured, left as it was.
+    let hanging = if pp.get("bidi").is_some_and(Value::truthy) {
+        0
+    } else {
+        int("ind.hanging").max(0)
+    };
     (
-        column.0 + Px::twips(int("ind.left")),
+        column.0 + Px::twips(int("ind.left") - hanging),
         column.1 - Px::twips(int("ind.right")),
     )
 }
@@ -106,18 +148,22 @@ pub(super) fn paragraph_rects(p: &ParagraphBox<'_>) -> (Vec<Rule>, Option<Rule>)
             out.push(line("border-top", b, &p.name, span, inner - width_px(b)));
             box_top = inner;
         }
-        (_, Some(b)) if p.between_above && !(p.top_side && top.is_some()) => {
-            let start = p.y_gap.round_half_up();
-            out.push(line("border-between", b, &p.name, span, start));
-            box_top = start + width_px(b);
+        (_, between) if p.shared_above => {
+            box_top = p.room.0.round_half_up();
+            if let Some(b) = between {
+                let inside = (inner_left.unwrap_or(outer_left), inner_right.unwrap_or(outer_right));
+                out.push(line("border-between", b, &p.name, inside, box_top));
+                box_top += width_px(b);
+            }
         }
         _ => {}
     }
-    let mut outer_top = box_top;
+    let outer_top = match &top {
+        Some(b) if p.top_side => box_top - width_px(b),
+        _ if p.shared_above => p.room.0.round_half_up(),
+        _ => box_top,
+    };
     let mut outer_bottom = box_bottom;
-    if let (true, Some(b)) = (p.top_side, &top) {
-        outer_top = box_top - width_px(b);
-    }
     match &bottom {
         Some(b) if p.bottom_side => {
             let inner = p.band.1 + space_px(Some(b));
@@ -125,8 +171,8 @@ pub(super) fn paragraph_rects(p: &ParagraphBox<'_>) -> (Vec<Rule>, Option<Rule>)
             box_bottom = inner;
             outer_bottom = inner + width_px(b);
         }
-        _ if !p.bottom_side && any => {
-            box_bottom = p.y_after.round_half_up();
+        _ if p.shared_below || (!p.bottom_side && any) => {
+            box_bottom = p.room.1.round_half_up();
             outer_bottom = box_bottom;
         }
         _ => {}

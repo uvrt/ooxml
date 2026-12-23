@@ -161,7 +161,8 @@ impl TextEffects {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rule {
     /// What it is: `underline`, `strike`, `highlight`, `shading`, `paragraph-border`,
-    /// `paragraph-shading`, `table-border`, `cell-shading`, `separator`.
+    /// `paragraph-shading`, `table-border`, `cell-shading`, `separator`; of a paragraph in a
+    /// table's cell, `cell-paragraph-border` and `cell-paragraph-shading`.
     pub kind: &'static str,
     /// What it is drawn for: a block, a table's cell, a section's columns; a path for what
     /// no story's index holds.
@@ -439,19 +440,11 @@ struct PaintOut<'o> {
     lines: &'o mut Vec<PaintedLine>,
 }
 
-/// A paragraph's borders and shading on the page, after its last line there
+/// What of a flow's paragraph is on the page, once its last line there is painted
 /// (`_paragraph_rules`), in each text column it has lines in its own; line `last` of the
 /// set is its last there.
-fn paragraph_rules(
-    set: &LineSet<'_>,
-    model: &mut Model,
-    document: &WordDocument,
-    (last, item, width): (usize, usize, Px),
-    out: &mut spans::PageOut,
-) {
-    let Some(p) = set.items.get(item).and_then(FlowItem::para) else {
-        return;
-    };
+fn paragraph_part(set: &LineSet<'_>, (last, item, width): (usize, usize, Px)) -> Option<paragraphs::ParagraphPart> {
+    let p = set.items.get(item).and_then(FlowItem::para)?;
     let lines = set.lines.get(..=last).unwrap_or_default();
     let column = lines.last().and_then(|l| l.column);
     let mine: Vec<&DrawnLine> = lines
@@ -459,44 +452,61 @@ fn paragraph_rules(
         .rev()
         .take_while(|l| l.source == LineSource::Flow { item } && l.column == column)
         .collect();
-    let (Some(first), Some(end)) = (mine.last(), mine.first()) else {
-        return;
-    };
-    let mut resolve = |k: Option<usize>| match k.and_then(|k| set.blocks.get(k)) {
-        Some(Block::Paragraph(q)) => Some(model.resolve_paragraph(document, q).paragraph),
+    let (first, end) = (mine.last()?, mine.first()?);
+    let beside = |body: Option<usize>, block: Option<usize>| match set.blocks.get(body?) {
+        Some(Block::Paragraph(_)) => block,
         _ => None,
     };
-    let Some(pp) = resolve(Some(p.body)) else { return };
-    let previous = resolve(p.body.checked_sub(1));
-    let following = resolve(Some(p.body + 1));
-    let (before_same, after_same) = crate::borders::box_neighbours(&pp, previous.as_deref(), following.as_deref());
-    let starts_here = first.number == 0;
     // Its lines as they were placed: broken again beside a drawing or in another column, it
     // ends at another number than the flow's.
     let count = set
         .broken
         .and_then(|broken| broken.get(&item))
         .map_or_else(|| p.count(), |again| again.measured.heights.len());
-    let ends_here = end.number + 1 == count;
-    let (left, right) = paragraphs::text_edges(&pp, (first.left, first.left + width));
-    let paragraph = set.paragraphs.get(p.block);
-    let bx = paragraphs::ParagraphBox {
+    let ends = end.number + 1 == count;
+    Some(paragraphs::ParagraphPart {
+        block: p.block,
+        beside: [
+            beside(p.body.checked_sub(1), p.block.checked_sub(1)),
+            beside(Some(p.body + 1), Some(p.block + 1)),
+        ],
+        column: (first.left, first.left + width),
+        band: (first.band.0, end.band.1),
+        room: (first.room.0, end.room.1),
+        starts: first.number == 0,
+        ends,
+    })
+}
+
+/// The borders and the shading of a paragraph of `set`, its lines being `part`: one box
+/// with the paragraphs beside it where theirs are the same.
+fn part_rules(
+    set: &LineSet<'_>,
+    (model, document): (&mut Model, &WordDocument),
+    part: &paragraphs::ParagraphPart,
+) -> (Vec<Rule>, Option<Rule>) {
+    let Some(paragraph) = set.paragraphs.get(part.block) else {
+        return (Vec::new(), None);
+    };
+    let mut resolve = |q: &Paragraph| model.resolve_paragraph(document, q).paragraph;
+    let pp = resolve(paragraph);
+    let [previous, following] = part
+        .beside
+        .map(|k| k.and_then(|k| set.paragraphs.get(k)).map(|q| resolve(q)));
+    let (before_same, after_same) = paragraphs::shares(&pp, [previous.as_deref(), following.as_deref()]);
+    let (left, right) = paragraphs::text_edges(&pp, part.column);
+    paragraphs::paragraph_rects(&paragraphs::ParagraphBox {
         pp: &pp,
-        name: paragraph.map_or(ItemName::Path(Text::default()), |q| paragraph_item(q, Sub::Whole)),
+        name: paragraph_item(paragraph, Sub::Whole),
         left,
         right,
-        band: (first.band.0, end.band.1),
-        y_gap: first.top - p.top_border,
-        y_after: end.top + end.pitch + if ends_here { p.border } else { Px::ZERO },
-        top_side: starts_here && !before_same,
-        between_above: starts_here && before_same,
-        bottom_side: ends_here && !after_same,
-    };
-    let (borders, shaded) = paragraphs::paragraph_rects(&bx);
-    if let Some(s) = shaded {
-        out.rules.insert(0, s);
-    }
-    out.rules.extend(borders);
+        band: part.band,
+        room: part.room,
+        top_side: part.starts && !before_same,
+        shared_above: part.starts && before_same,
+        shared_below: part.ends && after_same,
+        bottom_side: part.ends && !after_same,
+    })
 }
 
 /// A set's tables' borders and shading, row by row (a row's nested tables' first): each
@@ -505,7 +515,9 @@ fn paragraph_rules(
 ///
 /// They lie as Word paints them (`word/observations/paint-order-word.json`): a table over
 /// all of the table it is nested in, borders and shading, and cut off at its cell's edges.
-fn table_rules(set: &LineSet<'_>, out: &mut spans::PageOut) {
+///
+/// A cell's paragraphs' borders and shading lie over their table's, under those nested in it.
+fn table_rules(set: &LineSet<'_>, (model, document): (&mut Model, &WordDocument), out: &mut spans::PageOut) {
     let mut levels: Vec<tables::TableRules> = Vec::new();
     let mut k = 0;
     while let Some(&(item, _, room)) = set.rows.get(k) {
@@ -523,25 +535,41 @@ fn table_rules(set: &LineSet<'_>, out: &mut spans::PageOut) {
             out.unpainted.push("a table of another layout".into());
             continue;
         };
-        tables::add_levels(&mut levels, rows_rules(table, &run));
+        let base = set.items.get(item).map_or(0, FlowItem::block);
+        let mut boxes = |part: &paragraphs::ParagraphPart| part_rules(set, (&mut *model, document), part);
+        tables::add_levels(&mut levels, rows_rules((table, base), &run, &mut boxes));
     }
     for level in levels {
         out.rules.extend(level.borders);
         out.rules.extend(level.shading.into_iter().rev());
+        out.rules.extend(level.boxes);
     }
 }
 
-/// The rules of a table's rows on a page, in order, by nesting depth: its own first, then
+/// The rules of a table's rows on a page, in order, by nesting depth: its own first, with
+/// its cells' paragraphs' (`boxes` draws them, its first paragraph the set's `base`), then
 /// those of the tables nested in its cells, as far as they are inside them.
-fn rows_rules(table: &crate::tables::MeasuredTable, rows: &[&PlacedRow]) -> Vec<tables::TableRules> {
+fn rows_rules(
+    (table, base): (&crate::tables::MeasuredTable, usize),
+    rows: &[&PlacedRow],
+    boxes: &mut dyn FnMut(&paragraphs::ParagraphPart) -> (Vec<Rule>, Option<Rule>),
+) -> Vec<tables::TableRules> {
     let mut own = tables::TableRules::default();
     let mut levels = Vec::new();
     for (k, piece) in rows.iter().enumerate() {
-        for (nested, placed, inside) in tables::nested_tables(table, piece) {
-            let refs: Vec<&PlacedRow> = placed.iter().collect();
-            let mut drawn = rows_rules(nested, &refs);
-            drawn.iter_mut().for_each(|level| level.cut(&inside));
-            tables::add_levels(&mut levels, drawn);
+        for cell in tables::cell_parts((table, base), piece) {
+            for part in &cell.paragraphs {
+                let (borders, shaded) = boxes(part);
+                let drawn = shaded.into_iter().chain(borders);
+                own.boxes
+                    .extend(drawn.filter_map(|r| cell.inside.of(tables::in_cell(r))));
+            }
+            for (nested, base, placed) in cell.nested {
+                let refs: Vec<&PlacedRow> = placed.iter().collect();
+                let mut drawn = rows_rules((nested, base), &refs, boxes);
+                drawn.iter_mut().for_each(|level| level.cut(&cell.inside));
+                tables::add_levels(&mut levels, drawn);
+            }
         }
         let bottom = piece.top + piece.top_border + piece.height;
         let parted = rows.get(k + 1).is_some_and(|next| next.top != bottom);
@@ -646,18 +674,17 @@ fn paint_set(
                 .lines
                 .get(k + 1)
                 .is_some_and(|n| n.source == line.source && n.column == line.column);
-            if !next_same {
-                paragraph_rules(
-                    set,
-                    model,
-                    document,
-                    (k, item, set.width.unwrap_or_else(|| width(line.column))),
-                    to.out,
-                );
+            let width = || set.width.unwrap_or_else(|| width(line.column));
+            if let Some(part) = (!next_same).then(|| paragraph_part(set, (k, item, width()))).flatten() {
+                let (borders, shaded) = part_rules(set, (&mut *model, document), &part);
+                if let Some(s) = shaded {
+                    to.out.rules.insert(0, s);
+                }
+                to.out.rules.extend(borders);
             }
         }
     }
-    table_rules(set, to.out);
+    table_rules(set, (model, document), to.out);
     if let Some((_, part)) = &set.story {
         // A header's or footer's picture is related from the story's own part.
         for picture in to.out.pictures.get_mut(pictures_from..).unwrap_or_default() {

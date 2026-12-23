@@ -76,6 +76,9 @@ pub struct DrawnLine {
     pub top: Px,
     /// Its pitch.
     pub pitch: Px,
+    /// Where its line box starts and ends: its pitch with what of its paragraph's spacing and
+    /// borders is in it ([`super::linebox::LineBox`]).
+    pub room: (Px, Px),
     /// The device-pixel row of its baseline.
     pub baseline: i64,
     /// The rows its text fills.
@@ -266,6 +269,7 @@ fn flow_line(layout: &DocumentLayout, laid: &LaidPage, placed: &PlacedLine, fram
         number: placed.line,
         top: placed.top,
         pitch: placed.pitch,
+        room: b.room(placed.top - b.space_before),
         baseline: baseline_in_box(placed.top - b.space_before, &b),
         band: text_band(placed.top - b.space_before, &b),
         column: placed.column,
@@ -300,6 +304,7 @@ fn drop_cap_lines(layout: &DocumentLayout, placed: &PlacedLine, frame: &PageFram
             number,
             top: y,
             pitch: height.pitch(),
+            room: b.room(y),
             baseline: (y + height.pitch()).round_half_up() - below.round_half_up(),
             band: text_band(y, &b),
             column: placed.column,
@@ -344,6 +349,7 @@ fn opening_line(layout: &DocumentLayout, laid: &LaidPage, frame: &PageFrame) -> 
         number: 0,
         top: opening.top,
         pitch: opening.pitch,
+        room: b.room(opening.top),
         baseline: baseline_in_box(opening.top, &b),
         band: text_band(opening.top, &b),
         column: None,
@@ -421,6 +427,7 @@ pub(crate) fn row_lines(
             number: line.line,
             top: line.top,
             pitch: line.pitch,
+            room: b.room(line.top - b.space_before),
             baseline: baseline_in_box(line.top - b.space_before, &b),
             band: text_band(line.top - b.space_before, &b),
             column,
