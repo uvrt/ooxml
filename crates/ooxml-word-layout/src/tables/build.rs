@@ -413,7 +413,6 @@ impl Laying<'_, '_, '_, '_> {
             grid: lines,
             page_left: self.frame.page_left,
             mode15: self.spec.mode15,
-            again: self.input.again.is_some(),
             header_rows,
             keeps,
             merges,

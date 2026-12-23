@@ -66,9 +66,6 @@ pub struct MeasuredTable {
     pub page_left: Q,
     /// The document is in compatibility mode 15 or later.
     pub mode15: bool,
-    /// Whether a row's cells were laid out again for a page's part of it
-    /// ([`crate::table::laid_again`]).
-    pub again: bool,
     /// How many rows at its top repeat as headers.
     pub header_rows: usize,
     /// Per row, whether it keeps with the next.

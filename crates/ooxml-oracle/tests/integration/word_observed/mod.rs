@@ -32,6 +32,7 @@ mod nested_float;
 mod nested_split;
 mod notes;
 mod pagination;
+mod room_table;
 mod row_split;
 mod strict;
 mod tab_stops;

@@ -208,6 +208,11 @@ OBSERVATIONS: dict[str, dict] = {
         "readers": ["crates/ooxml-word-layout/src/paginate/scan/mod.rs",
                     "crates/ooxml-oracle/tests/integration/word_observed/wrap_band.rs"],
     },
+    "room-table-word.json": {
+        "probe": "crates/ooxml-oracle/word/probes/room_table_probe.py",
+        "readers": ["crates/ooxml-word-layout/src/paint/mod.rs",
+                    "crates/ooxml-oracle/tests/integration/word_observed/room_table.rs"],
+    },
     "row-split-word.json": {
         "probe": "crates/ooxml-oracle/word/probes/row_split_probe.py",
         "readers": ["crates/ooxml-word-layout/src/tables/place.rs",

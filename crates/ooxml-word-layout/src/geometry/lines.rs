@@ -31,6 +31,9 @@ pub enum LineSource {
         item: usize,
         /// The paragraph, from the table's first.
         block: usize,
+        /// The placed row that draws it, among its page's (or story's) rows: the layout its
+        /// paragraph is read from is that row's ([`crate::paginate::PlacedTableRow::flow`]).
+        row: u32,
     },
     /// A line of the drop cap that drops into flow item `item`.
     DropCap {
@@ -182,7 +185,7 @@ pub(crate) fn body_lines_of(layout: &DocumentLayout, laid: &LaidPage, height: i6
         }
     }
     let height = Px::int(height);
-    for placed in &laid.rows {
+    for (row, placed) in laid.rows.iter().enumerate() {
         let Some(FlowItem::Table(t)) = layout.flow.items.get(placed.item) else {
             continue;
         };
@@ -194,6 +197,7 @@ pub(crate) fn body_lines_of(layout: &DocumentLayout, laid: &LaidPage, height: i6
                     source: LineSource::Cell {
                         item: placed.item,
                         block: line.block,
+                        row: row_place(row),
                     },
                     block: Some(t.block + line.block),
                     body: Some(t.body),
@@ -353,20 +357,26 @@ fn opening_line(layout: &DocumentLayout, laid: &LaidPage, frame: &PageFrame) -> 
 fn table_lines(layout: &DocumentLayout, laid: &LaidPage, frame: &PageFrame) -> Vec<(usize, DrawnLine)> {
     let height = Px::int(frame.height_px);
     let mut out = Vec::new();
-    for placed in &laid.rows {
+    for (row, placed) in laid.rows.iter().enumerate() {
         let Some(FlowItem::Table(t)) = layout.flow.items.get(placed.item) else {
             continue;
         };
         let lines = row_lines(
             t,
             placed.flow(t).as_ref(),
-            (placed.item, &placed.row),
+            (placed.item, row, &placed.row),
             placed.column,
             height,
         );
         out.extend(lines.into_iter().map(|l| (placed.item, l)));
     }
     out
+}
+
+/// A placed row's place among its page's rows, as [`LineSource::Cell`] holds it (small: one
+/// is kept per drawn line).
+fn row_place(row: usize) -> u32 {
+    u32::try_from(row).unwrap_or(u32::MAX)
 }
 
 /// The height of a table's cell line, where it is drawn: a line not drawn, or starting at
@@ -383,13 +393,14 @@ fn row_line_height(
         .and_then(|m| m.heights.get(line.line).cloned())
 }
 
-/// The lines a placed row of table item `item` draws, on whole device px, as `flow` (the
+/// The lines placed row `row` (its place `at` among its page's or story's rows) of table
+/// item `item` draws, on whole device px, as `flow` (the
 /// item's table, or the table laid out in the row's room) placed it; a line that starts
 /// below `height` (the page's edge) is not drawn (`_table_drawn`).
 pub(crate) fn row_lines(
     t: &crate::flow::TableItem,
     flow: &dyn crate::table::TableFlow,
-    (item, row): (usize, &crate::table::PlacedRow),
+    (item, at, row): (usize, usize, &crate::table::PlacedRow),
     column: Option<usize>,
     height: Px,
 ) -> Vec<DrawnLine> {
@@ -403,6 +414,7 @@ pub(crate) fn row_lines(
             source: LineSource::Cell {
                 item,
                 block: line.block,
+                row: row_place(at),
             },
             block: Some(t.block + line.block),
             body: Some(t.body),

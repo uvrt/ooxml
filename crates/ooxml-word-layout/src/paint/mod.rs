@@ -416,14 +416,8 @@ fn paragraph_of(set: &LineSet<'_>, line: &DrawnLine) -> Option<(Arc<Paragraph>, 
             };
             Some((Arc::clone(set.paragraphs.get(line.block?)?), measured))
         }
-        LineSource::Cell { item, block } => {
-            let Some(FlowItem::Table(t)) = set.items.get(item) else {
-                return None;
-            };
-            let measured = match laid_again(set, item, line) {
-                Some(table) => table.paragraph(block)?,
-                None => t.flow.paragraph(block)?,
-            };
+        LineSource::Cell { block, row, .. } => {
+            let measured = row_table(set, row)?.paragraph(block)?;
             Some((Arc::clone(set.paragraphs.get(line.block?)?), measured))
         }
         LineSource::DropCap { item } => {
@@ -504,6 +498,7 @@ fn table_rules(set: &LineSet<'_>, out: &mut spans::PageOut) {
     let mut rules = tables::TableRules::default();
     let mut k = 0;
     while let Some(&(item, _, room)) = set.rows.get(k) {
+        let table = u32::try_from(k).ok().and_then(|k| row_table(set, k));
         let run: Vec<&PlacedRow> = set
             .rows
             .get(k..)
@@ -513,11 +508,7 @@ fn table_rules(set: &LineSet<'_>, out: &mut spans::PageOut) {
             .map(|(_, r, _)| *r)
             .collect();
         k += run.len();
-        let Some(FlowItem::Table(t)) = set.items.get(item) else {
-            continue;
-        };
-        let flow = room.map_or(&t.flow, |r| &r.flow);
-        let Some(table) = flow.as_any().downcast_ref::<crate::tables::MeasuredTable>() else {
+        let Some(table) = table else {
             out.unpainted.push("a table of another layout".into());
             continue;
         };
@@ -543,39 +534,25 @@ fn rows_rules(table: &crate::tables::MeasuredTable, rows: &[&PlacedRow], out: &m
     }
 }
 
-/// The table laid out for flow item `item` of a set (the table's own layout, not a room's).
-fn cell_table<'s>(set: &LineSet<'s>, item: usize) -> Option<&'s crate::tables::MeasuredTable> {
-    match set.items.get(item) {
-        Some(FlowItem::Table(t)) => t.flow.as_any().downcast_ref::<crate::tables::MeasuredTable>(),
-        _ => None,
-    }
+/// The table as row `row` of a set's was laid out: in its room, where it was laid out in
+/// one, else the table's own. What a drawn cell line's paragraph, segments and drawings are
+/// read from.
+fn row_table<'s>(set: &LineSet<'s>, row: u32) -> Option<&'s crate::tables::MeasuredTable> {
+    let &(item, _, room) = set.rows.get(usize::try_from(row).ok()?)?;
+    let flow = match (room, set.items.get(item)?) {
+        (Some(room), _) => &room.flow,
+        (None, FlowItem::Table(t)) => &t.flow,
+        (None, _) => return None,
+    };
+    flow.as_any().downcast_ref()
 }
 
-/// Flow item `item`'s table as laid out again for the part of a row the page `line` is on
-/// goes on with, after a floating table in a cell of it was split.
-fn laid_again<'s>(set: &LineSet<'s>, item: usize, line: &DrawnLine) -> Option<&'s crate::tables::MeasuredTable> {
-    let rows = set.laid?.rows.iter();
-    rows.filter(|r| r.item == item && r.column == line.column)
-        .find_map(|r| {
-            r.room
-                .as_ref()?
-                .flow
-                .as_any()
-                .downcast_ref::<crate::tables::MeasuredTable>()
-        })
-        .filter(|table| table.again)
-}
-
-/// The cell lines of a set's tables holding floating drawings, by flow item.
-fn anchored_lines<'s>(set: &LineSet<'s>) -> Vec<(usize, crate::tables::AnchoredLine<'s>)> {
+/// The cell lines of a set's tables holding floating drawings, by row.
+fn anchored_lines<'s>(set: &LineSet<'s>) -> Vec<(u32, crate::tables::AnchoredLine<'s>)> {
     let mut out = Vec::new();
-    for (item, row, room) in &set.rows {
-        let table = match room {
-            Some(room) => room.flow.as_any().downcast_ref::<crate::tables::MeasuredTable>(),
-            None => cell_table(set, *item),
-        };
-        if let Some(table) = table {
-            out.extend(table.anchored_lines(row, 0).into_iter().map(|a| (*item, a)));
+    for (k, (_, row, _)) in (0_u32..).zip(&set.rows) {
+        if let Some(table) = row_table(set, k) {
+            out.extend(table.anchored_lines(row, 0).into_iter().map(|a| (k, a)));
         }
     }
     out
@@ -604,9 +581,8 @@ fn paint_set(
         let resolved = model.resolve_paragraph(document, &paragraph);
         let extra = match (set.broken, line.source) {
             (Some(broken), LineSource::Flow { item }) => broken.get(&item).and_then(|r| r.extra.get(line.number)),
-            (_, LineSource::Cell { item, block }) => {
-                let table = laid_again(set, item, line).or_else(|| cell_table(set, item));
-                table.and_then(|t| t.line_extra(block, line.number))
+            (_, LineSource::Cell { block, row, .. }) => {
+                row_table(set, row).and_then(|t| t.line_extra(block, line.number))
             }
             _ => None,
         };
@@ -628,10 +604,10 @@ fn paint_set(
         if let (LineSource::Flow { item }, Some(frame)) = (line.source, set.frame) {
             floats(set, (frame, item), (&paragraph, &resolved, &measured), line, to.out);
         }
-        if let (LineSource::Cell { item, block }, Some(frame)) = (line.source, set.frame) {
+        if let (LineSource::Cell { block, row, .. }, Some(frame)) = (line.source, set.frame) {
             let found = anchored
                 .iter()
-                .find(|(i, a)| *i == item && a.block == block && a.line == line.number && a.top == line.top);
+                .find(|(r, a)| *r == row && a.block == block && a.line == line.number && a.top == line.top);
             if let Some((_, anchored)) = found {
                 let job = cell_floats::CellFloatJob {
                     layout: set.layout,
