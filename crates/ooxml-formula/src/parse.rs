@@ -8,7 +8,7 @@
 //!
 //! Must not: read a cell, or give a formula's text in a message.
 
-use crate::functions::{self, Function, Kind};
+use crate::functions::{self, Function, In, Kind};
 use crate::grid::{column_of, number_of, MAX_COLUMN, MAX_ROW};
 use crate::lexer::{spans, Span, TokenKind};
 use crate::number;
@@ -134,6 +134,9 @@ pub(crate) enum Node {
         operator: Operator,
         last: bool,
     },
+    /// The next node is done for each element of the `count` operands before it, where one is
+    /// of more than one cell. Only inside an argument calculated as an array.
+    Map(u8),
     /// A function over the `count` operands before it.
     Call {
         function: &'static Function,
@@ -327,12 +330,37 @@ fn dollar(text: &[char]) -> (bool, &[char]) {
 /// Why a text is not a formula.
 type Broken = &'static str;
 
+/// How what is being read is calculated.
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    /// Of a range, one cell where a value is needed.
+    Plain,
+    /// Operators for each element, value functions as in `Plain`: what a function over many
+    /// values (`MAX`) is given inside `Arrays`.
+    Operators,
+    /// Operators and functions for each element: an argument of `SUMPRODUCT`.
+    Arrays,
+}
+
+impl Mode {
+    /// That of an argument, inside a function read in this one.
+    fn within(self, argument: In) -> Mode {
+        match argument {
+            In::Array => Mode::Arrays,
+            In::Whole if self != Mode::Plain => Mode::Operators,
+            In::Each | In::Made if self == Mode::Arrays => Mode::Arrays,
+            _ => Mode::Plain,
+        }
+    }
+}
+
 struct Parser<'t> {
     chars: &'t [char],
     spans: &'t [Span],
     next: usize,
     at: Cell,
     depth: usize,
+    mode: Mode,
     out: Formula,
 }
 
@@ -361,6 +389,7 @@ impl<'t> Parser<'t> {
             next: 0,
             at,
             depth: 0,
+            mode: Mode::Plain,
             out,
         }
     }
@@ -421,6 +450,14 @@ impl<'t> Parser<'t> {
         self.out.nodes.push(node);
     }
 
+    /// An operation over the `count` operands before it.
+    fn operation(&mut self, count: u8, node: Node) {
+        if self.mode != Mode::Plain {
+            self.push(Node::Map(count));
+        }
+        self.push(node);
+    }
+
     fn here(&self) -> u32 {
         u32::try_from(self.out.nodes.len()).unwrap_or(u32::MAX)
     }
@@ -459,7 +496,7 @@ impl<'t> Parser<'t> {
             };
             self.next += tokens;
             self.expression(binds + 1)?;
-            self.push(Node::Two { operator, last: false });
+            self.operation(2, Node::Two { operator, last: false });
         }
     }
 
@@ -483,14 +520,14 @@ impl<'t> Parser<'t> {
             self.unsupported(from, "implicit_intersection_operator");
         }
         for sign in signs.into_iter().rev() {
-            self.push(Node::One(sign));
+            self.operation(1, Node::One(sign));
         }
         loop {
             self.spaces();
             if !self.take('%') {
                 return Ok(());
             }
-            self.push(Node::One(Operator::Percent));
+            self.operation(1, Node::One(Operator::Percent));
         }
     }
 
@@ -604,7 +641,7 @@ impl<'t> Parser<'t> {
             self.unsupported(from, "union");
         }
         // an operation in parentheses is not the formula's last; a reference stays one
-        if let Some(Node::Two { .. }) = self.out.nodes.last() {
+        if let Some(Node::Two { .. }) = self.out.nodes.last().filter(|_| self.mode == Mode::Plain) {
             self.push(Node::One(Operator::Same));
         }
         self.depth -= 1;
@@ -632,7 +669,8 @@ impl<'t> Parser<'t> {
         self.spaces();
         self.next += 1; // its parenthesis: the lexer saw it
         let from = self.out.nodes.len();
-        let function = functions::find(name);
+        let mode = self.mode;
+        let function = functions::find(name, mode != Mode::Plain);
         let chooses = function.is_some_and(|f| matches!(f.kind, Kind::Choose(_)));
         let head = self.here();
         if chooses {
@@ -642,6 +680,8 @@ impl<'t> Parser<'t> {
         self.spaces();
         let mut more = !self.take(')');
         while more {
+            let index = u8::try_from(starts.len()).unwrap_or(u8::MAX);
+            self.mode = function.map_or(mode, |f| mode.within((f.within)(index)));
             starts.push(self.here());
             self.spaces();
             if matches!(self.mark(), Some(',' | ')')) {
@@ -650,10 +690,7 @@ impl<'t> Parser<'t> {
                 self.expression(1)?;
             }
             if chooses {
-                self.push(Node::Chosen {
-                    head,
-                    index: u8::try_from(starts.len() - 1).unwrap_or(u8::MAX),
-                });
+                self.push(Node::Chosen { head, index });
             }
             more = self.take(',');
             if !more && !self.take(')') {
@@ -661,6 +698,7 @@ impl<'t> Parser<'t> {
             }
         }
         self.depth -= 1;
+        self.mode = mode;
         let Some(function) = function else {
             self.out.nodes.truncate(from);
             let node = self.not(Reason::UnknownFunction, name);
@@ -679,6 +717,14 @@ impl<'t> Parser<'t> {
                 *place = Node::Choose { function, count, first };
             }
         } else {
+            let mapped = (0..count).any(|index| match (function.within)(index) {
+                In::Each | In::Made => mode == Mode::Arrays,
+                In::Range => mode != Mode::Plain,
+                In::Whole | In::Array | In::Plain => false,
+            });
+            if mapped {
+                self.push(Node::Map(count));
+            }
             self.push(Node::Call { function, count });
         }
         Ok(())

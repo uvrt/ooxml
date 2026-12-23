@@ -1,11 +1,12 @@
 //! Owns: what reading a range once finds ([`Column`]), kept with the results, so that the
 //! many formulas that look into one range do not each read all of it: that its cells are
-//! calculated, which lines hold a value ([`Want::Keys`]), or how each kind of value is
-//! ordered ([`Want::Order`]). A range that goes on further down (`A$1:A9` after `A$1:A8`)
+//! calculated, which lines hold a value ([`Want::Keys`]), how each kind of value is ordered
+//! ([`Want::Order`]), or every value ([`Want::Values`]). A range that goes on further down (`A$1:A9` after `A$1:A8`)
 //! reads the cells it adds.
 //!
 //! Must not: say what a formula finds beyond what [`Key`] takes for the same value.
 
+use crate::arrays::Elements;
 use crate::number::rounded;
 use crate::text::{self, Reading};
 use crate::value::{Area, Cell, ExcelError, Value};
@@ -20,6 +21,7 @@ pub(crate) enum Want {
     Cells,
     Keys,
     Order,
+    Values,
 }
 
 /// What a criterion takes for one value: numbers with the same 15 digits and text that reads
@@ -81,6 +83,8 @@ pub(crate) struct Column {
     unsure: Option<u32>,
     strange: Option<u32>,
     ordered: [Ordered; 3],
+    /// Every element row by row to the last stored one, of a range of any width.
+    pub(crate) values: Elements,
     texts: usize,
 }
 
@@ -91,6 +95,12 @@ pub(crate) fn line(area: &Area, at: Cell) -> u32 {
     } else {
         at.column - area.first.column
     }
+}
+
+/// A cell's place in a range, row by row.
+pub(crate) fn element(area: &Area, at: Cell) -> usize {
+    let width = (area.last.column - area.first.column) as usize + 1;
+    (at.row - area.first.row) as usize * width + (at.column - area.first.column) as usize
 }
 
 /// The cell at a [`line`] of one row or column.
@@ -137,6 +147,13 @@ impl Column {
         match want {
             Want::Cells => {}
             Want::Keys => self.put_key(line(area, at), value, point),
+            Want::Values => {
+                self.values.fill(element(area, at));
+                self.values.push(value.clone());
+                if let Value::Text(t) = value {
+                    self.texts += t.len() + 16;
+                }
+            }
             Want::Order => {
                 let Some(ordered) = kind(value).and_then(|kind| self.ordered.get_mut(kind)) else {
                     return;
@@ -220,7 +237,12 @@ impl Column {
     /// The bytes it takes.
     pub(crate) fn bytes(&self) -> usize {
         let lines = self.ordered.iter().map(|o| o.lines.capacity() * 4).sum::<usize>();
-        size_of::<Column>() + self.keys.capacity() * (size_of::<(Key, Lines)>() + 1) + self.more + lines + self.texts
+        size_of::<Column>()
+            + self.keys.capacity() * (size_of::<(Key, Lines)>() + 1)
+            + self.more
+            + lines
+            + self.texts
+            + self.values.bytes()
     }
 }
 
