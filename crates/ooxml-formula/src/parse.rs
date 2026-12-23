@@ -1,0 +1,647 @@
+//! Owns: a formula's text read into a [`Formula`] -- a tree kept as one flat array, operands
+//! before their operation, references relative to the cell the formula is in -- with Excel's
+//! precedence (unary minus before `^`, `^` from the left), and each different relative
+//! formula read once ([`Formulas`]).
+//!
+//! What it does not have (an array, a union, a spill...) is a node of its own, so a formula
+//! that does not reach it still has a value.
+//!
+//! Must not: read a cell, or give a formula's text in a message.
+
+use crate::functions::{self, Function, Kind};
+use crate::grid::{column_number, number as row_number, MAX_COLUMN, MAX_ROW};
+use crate::lexer::{spans, Span, TokenKind};
+use crate::number;
+use crate::value::{Area, Cell, ExcelError, Reason};
+use foldhash::fast::RandomState;
+use std::collections::HashMap;
+use std::sync::Arc;
+
+/// The most characters of a formula read (Excel's own limit).
+pub const MAX_LENGTH: usize = 8192;
+/// How deep parentheses and functions may nest (Excel's limit for functions is 64).
+pub const MAX_DEPTH: usize = 128;
+
+/// A row or column of a reference: `$` keeps it, else it is an offset from the formula's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct Axis {
+    value: i32,
+    fixed: bool,
+}
+
+impl Axis {
+    fn new(at: u32, fixed: bool, origin: u32) -> Axis {
+        let value = i32::try_from(if fixed {
+            i64::from(at)
+        } else {
+            i64::from(at) - i64::from(origin)
+        });
+        Axis {
+            value: value.unwrap_or(0),
+            fixed,
+        }
+    }
+
+    /// The row or column for a formula at `origin`; `None` off the grid.
+    fn on(self, origin: u32, last: u32) -> Option<u32> {
+        let at = if self.fixed {
+            Some(self.value.unsigned_abs())
+        } else {
+            origin.checked_add_signed(self.value)
+        };
+        at.filter(|at| (1..=last).contains(at))
+    }
+}
+
+/// A corner of a reference.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct Corner {
+    row: Axis,
+    column: Axis,
+}
+
+impl Corner {
+    /// The cell on `sheet` for a formula at `origin`; `None` off the grid.
+    pub(crate) fn on(self, sheet: u32, origin: Cell) -> Option<Cell> {
+        let row = self.row.on(origin.row, MAX_ROW)?;
+        let column = self.column.on(origin.column, MAX_COLUMN)?;
+        Some(Cell { sheet, row, column })
+    }
+}
+
+/// The rectangle between two corners given in any order.
+pub(crate) fn area(a: Cell, b: Cell) -> Area {
+    let corner = |row, column| Cell {
+        sheet: a.sheet,
+        row,
+        column,
+    };
+    Area {
+        first: corner(a.row.min(b.row), a.column.min(b.column)),
+        last: corner(a.row.max(b.row), a.column.max(b.column)),
+    }
+}
+
+/// An operation on one or two values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Operator {
+    Same,
+    Negate,
+    Percent,
+    Add,
+    Subtract,
+    Multiply,
+    Divide,
+    Power,
+    Join,
+    Equal,
+    NotEqual,
+    Less,
+    LessEqual,
+    Greater,
+    GreaterEqual,
+}
+
+/// One step of a formula; `u32` fields index the formula's side tables.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Node {
+    Number(f64),
+    Text(u32),
+    Bool(bool),
+    Error(ExcelError),
+    /// An argument left out.
+    Missing,
+    /// A cell, on the sheet `sheet` names (this one for `None`).
+    Cell {
+        sheet: Option<u32>,
+        at: Corner,
+    },
+    Area {
+        sheet: Option<u32>,
+        first: Corner,
+        last: Corner,
+    },
+    /// A defined name or a structured reference.
+    Named(u32),
+    One(Operator),
+    /// `last`: the formula's last operation, outside parentheses (the near-zero rule).
+    Two {
+        operator: Operator,
+        last: bool,
+    },
+    /// A function over the `count` operands before it.
+    Call {
+        function: &'static Function,
+        count: u8,
+    },
+    /// A function that picks which arguments to read; `blocks` of them start at `first` in
+    /// the formula's block table, whose next entry is where it ends.
+    Choose {
+        function: &'static Function,
+        count: u8,
+        first: u32,
+    },
+    /// The end of argument `index` of the [`Node::Choose`] at `head`.
+    Chosen {
+        head: u32,
+        index: u8,
+    },
+    /// What cannot be calculated.
+    Not {
+        reason: Reason,
+        name: u32,
+    },
+}
+
+/// A formula read, relative to its cell: cells holding the same relative formula share one.
+#[derive(Debug, Default)]
+pub struct Formula {
+    pub(crate) nodes: Vec<Node>,
+    pub(crate) texts: Vec<Arc<str>>,
+    pub(crate) blocks: Vec<u32>,
+}
+
+impl Formula {
+    pub(crate) fn text(&self, index: u32) -> Arc<str> {
+        self.texts.get(index as usize).cloned().unwrap_or_else(|| "".into())
+    }
+
+    /// The bytes it takes, its texts included.
+    #[must_use]
+    pub fn bytes(&self) -> usize {
+        size_of::<Formula>()
+            + self.nodes.capacity() * size_of::<Node>()
+            + self.blocks.capacity() * 4
+            + self
+                .texts
+                .iter()
+                .map(|t| size_of::<Arc<str>>() + 16 + t.len())
+                .sum::<usize>()
+    }
+
+    fn not(reason: Reason, name: &str) -> Formula {
+        Formula {
+            nodes: vec![Node::Not { reason, name: 0 }],
+            texts: vec![name.into()],
+            blocks: Vec::new(),
+        }
+    }
+}
+
+/// The formulas read so far, each different relative one once.
+#[derive(Debug, Default)]
+pub struct Formulas {
+    known: HashMap<Box<[u8]>, Arc<Formula>, RandomState>,
+    // kept between calls for their room
+    chars: Vec<char>,
+    spans: Vec<Span>,
+    key: Vec<u8>,
+}
+
+impl Formulas {
+    /// `text` (as a cell stores it, with or without its `=`) in the cell `at`. A text that
+    /// does not read is a formula too: one not calculated, with why.
+    pub fn read(&mut self, text: &str, at: Cell) -> Arc<Formula> {
+        self.chars.clear();
+        self.chars
+            .extend(text.strip_prefix('=').unwrap_or(text).chars().take(MAX_LENGTH + 1));
+        if self.chars.len() > MAX_LENGTH {
+            return Arc::new(Formula::not(Reason::Unreadable, "formula_length"));
+        }
+        if spans(&self.chars, &mut self.spans).is_err() {
+            return Arc::new(Formula::not(Reason::Unreadable, "formula"));
+        }
+        self.key.clear();
+        for span in &self.spans {
+            let body = self.chars.get(span.body..span.to).unwrap_or_default();
+            let corners = (span.kind == TokenKind::Ref).then(|| corners(body, at)).flatten();
+            let plain = if corners.is_some() {
+                span.from..span.body
+            } else {
+                span.from..span.to
+            };
+            for c in self.chars.get(plain).unwrap_or_default() {
+                self.key.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
+            }
+            if let Some((first, last)) = corners {
+                self.key.push(0xFF); // no UTF-8 text holds it
+                for axis in [Some(first), last]
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|c| [c.row, c.column])
+                {
+                    self.key.push(u8::from(axis.fixed));
+                    self.key.extend_from_slice(&axis.value.to_le_bytes());
+                }
+                self.key.push(0xFF);
+            }
+        }
+        if let Some(known) = self.known.get(self.key.as_slice()) {
+            return Arc::clone(known);
+        }
+        let formula = Arc::new(Parser::new(&self.chars, &self.spans, at).formula());
+        self.known.insert(self.key.as_slice().into(), Arc::clone(&formula));
+        formula
+    }
+
+    /// How many different formulas were read.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.known.len()
+    }
+
+    /// Whether none was.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.known.is_empty()
+    }
+}
+
+/// A reference's corners (`$D$10:D14`, `A:C`, `3:5`; one for a cell) for a formula at `at`.
+fn corners(body: &[char], at: Cell) -> Option<(Corner, Option<Corner>)> {
+    let mut sides = body.split(|c| *c == ':');
+    let (first, second) = (side(sides.next()?)?, sides.next().map(side));
+    let corner = |(column, row): Side, whole: u32| {
+        // a whole column's rows and a whole row's columns are the grid's, whatever the cell
+        let (column, column_fixed) = column.unwrap_or((whole.min(MAX_COLUMN), true));
+        let (row, row_fixed) = row.unwrap_or((whole, true));
+        Corner {
+            row: Axis::new(row, row_fixed, at.row),
+            column: Axis::new(column, column_fixed, at.column),
+        }
+    };
+    Some(match second {
+        Some(second) => (corner(first, 1), Some(corner(second?, MAX_ROW))),
+        None => (corner(first, 1), None),
+    })
+}
+
+/// A column and a row as written, each with whether `$` keeps it.
+type Side = (Option<(u32, bool)>, Option<(u32, bool)>);
+
+fn side(text: &[char]) -> Option<Side> {
+    let text: String = text.iter().collect();
+    let dollar = |t: &str| t.starts_with('$');
+    let bare = text.trim_start_matches('$');
+    let (letters, rest) = bare.split_at(bare.bytes().take_while(u8::is_ascii_alphabetic).count());
+    let digits = rest.trim_start_matches('$');
+    let column = (!letters.is_empty()).then(|| (column_number(letters), dollar(&text)));
+    let row_fixed = if letters.is_empty() {
+        dollar(&text)
+    } else {
+        dollar(rest)
+    };
+    let row = match digits {
+        "" => None,
+        digits => Some((u32::try_from(row_number(digits)).ok()?, row_fixed)),
+    };
+    (column.is_some() || row.is_some()).then_some((column, row))
+}
+
+/// Why a text is not a formula.
+type Broken = &'static str;
+
+struct Parser<'t> {
+    chars: &'t [char],
+    spans: &'t [Span],
+    next: usize,
+    at: Cell,
+    depth: usize,
+    out: Formula,
+}
+
+/// What an operator's text is, and how tightly it binds (`^` tightest).
+const OPERATORS: [(&str, Operator, u8); 12] = [
+    ("<=", Operator::LessEqual, 1),
+    (">=", Operator::GreaterEqual, 1),
+    ("<>", Operator::NotEqual, 1),
+    ("=", Operator::Equal, 1),
+    ("<", Operator::Less, 1),
+    (">", Operator::Greater, 1),
+    ("&", Operator::Join, 2),
+    ("+", Operator::Add, 3),
+    ("-", Operator::Subtract, 3),
+    ("*", Operator::Multiply, 4),
+    ("/", Operator::Divide, 4),
+    ("^", Operator::Power, 5),
+];
+
+impl<'t> Parser<'t> {
+    fn new(chars: &'t [char], spans: &'t [Span], at: Cell) -> Parser<'t> {
+        let out = Formula::default();
+        Parser {
+            chars,
+            spans,
+            next: 0,
+            at,
+            depth: 0,
+            out,
+        }
+    }
+
+    fn formula(mut self) -> Formula {
+        let read = self.expression(1).and_then(|()| {
+            self.spaces();
+            if self.next == self.spans.len() {
+                Ok(())
+            } else {
+                Err("formula")
+            }
+        });
+        if let Err(name) = read {
+            return Formula::not(Reason::Unreadable, name);
+        }
+        // parentheses leave a `Same` behind, so the last node is an outer operation
+        if let Some(Node::Two { last, .. }) = self.out.nodes.last_mut() {
+            *last = true;
+        }
+        self.out.nodes.shrink_to_fit();
+        self.out
+    }
+
+    fn piece(&self, span: &Span) -> &'t [char] {
+        self.chars.get(span.from..span.to).unwrap_or_default()
+    }
+
+    /// The next token's one character, where it is other text.
+    fn mark(&self) -> Option<char> {
+        let span = self.spans.get(self.next).filter(|s| s.kind == TokenKind::Other)?;
+        match self.piece(span) {
+            [one] => Some(*one),
+            _ => None,
+        }
+    }
+
+    fn take(&mut self, mark: char) -> bool {
+        let found = self.mark() == Some(mark);
+        self.next += usize::from(found);
+        found
+    }
+
+    fn spaces(&mut self) -> bool {
+        let from = self.next;
+        while self.mark().is_some_and(|c| " \t\r\n\u{a0}".contains(c)) {
+            self.next += 1;
+        }
+        self.next > from
+    }
+
+    fn keep(&mut self, text: &str) -> u32 {
+        self.out.texts.push(text.into());
+        u32::try_from(self.out.texts.len() - 1).unwrap_or(u32::MAX)
+    }
+
+    fn push(&mut self, node: Node) {
+        self.out.nodes.push(node);
+    }
+
+    fn here(&self) -> u32 {
+        u32::try_from(self.out.nodes.len()).unwrap_or(u32::MAX)
+    }
+
+    /// The operand written since `from` is a part this crate does not have.
+    fn unsupported(&mut self, from: usize, feature: &str) {
+        self.out.nodes.truncate(from);
+        let node = self.not(Reason::Unsupported, feature);
+        self.push(node);
+    }
+
+    fn not(&mut self, reason: Reason, name: &str) -> Node {
+        Node::Not {
+            reason,
+            name: self.keep(name),
+        }
+    }
+
+    fn operator(&mut self) -> Option<(Operator, u8, usize)> {
+        let first = self.mark()?;
+        let pair = match self.chars.get(self.spans.get(self.next)?.to) {
+            Some(second) => String::from_iter([first, *second]),
+            None => first.into(),
+        };
+        let found = OPERATORS.iter().find(|(text, _, _)| pair.starts_with(text))?;
+        Some((found.1, found.2, found.0.len()))
+    }
+
+    /// Operands joined by operators binding at least as tightly as `least`, from the left.
+    fn expression(&mut self, least: u8) -> Result<(), Broken> {
+        self.unary()?;
+        loop {
+            self.spaces();
+            let Some((operator, binds, tokens)) = self.operator().filter(|(_, b, _)| *b >= least) else {
+                return Ok(());
+            };
+            self.next += tokens;
+            self.expression(binds + 1)?;
+            self.push(Node::Two { operator, last: false });
+        }
+    }
+
+    /// Signs, an operand and percent signs.
+    fn unary(&mut self) -> Result<(), Broken> {
+        let mut signs = Vec::new();
+        let mut implicit = false;
+        let from = self.out.nodes.len();
+        loop {
+            self.spaces();
+            match self.mark() {
+                Some('-') => signs.push(Operator::Negate),
+                Some('+') => signs.push(Operator::Same),
+                Some('@') => implicit = true,
+                _ => break,
+            }
+            self.next += 1;
+        }
+        self.reference()?;
+        if implicit {
+            self.unsupported(from, "implicit_intersection_operator");
+        }
+        for sign in signs.into_iter().rev() {
+            self.push(Node::One(sign));
+        }
+        loop {
+            self.spaces();
+            if !self.take('%') {
+                return Ok(());
+            }
+            self.push(Node::One(Operator::Percent));
+        }
+    }
+
+    /// An operand and the reference operators after it, none of which this crate has.
+    fn reference(&mut self) -> Result<(), Broken> {
+        let from = self.out.nodes.len();
+        self.operand()?;
+        loop {
+            let (back, spaced) = (self.next, self.spaces());
+            let feature = match self.spans.get(self.next) {
+                Some(_) if self.take('#') => {
+                    self.unsupported(from, "spill");
+                    continue;
+                }
+                Some(_) if self.take(':') => "range_operator",
+                Some(span) if spaced && (span.kind != TokenKind::Other || self.mark() == Some('(')) => "intersection",
+                _ => {
+                    self.next = back;
+                    return Ok(());
+                }
+            };
+            self.spaces();
+            self.operand()?;
+            self.unsupported(from, feature);
+        }
+    }
+
+    fn operand(&mut self) -> Result<(), Broken> {
+        let span = *self.spans.get(self.next).ok_or("formula")?;
+        let piece = self.piece(&span);
+        let text = || piece.iter().collect::<String>();
+        self.next += 1;
+        let node = match span.kind {
+            TokenKind::Number => Node::Number(number::read(&text()).ok_or("number")?),
+            TokenKind::String => {
+                let inner = piece.get(1..piece.len().saturating_sub(1)).unwrap_or_default();
+                let inner = inner.iter().collect::<String>().replace("\"\"", "\"");
+                Node::Text(self.keep(&inner))
+            }
+            TokenKind::Error => match ExcelError::from_code(&text()) {
+                Some(error) => Node::Error(error),
+                None => self.not(Reason::Unsupported, &text()),
+            },
+            TokenKind::Name | TokenKind::Structured => match crate::text::logical(&text()) {
+                Some(logical) => Node::Bool(logical),
+                None => Node::Named(self.keep(&text())),
+            },
+            TokenKind::Ref => self.cells(&span)?,
+            TokenKind::Function => return self.function(&text()),
+            TokenKind::Other => match piece {
+                ['('] => return self.parenthesis(),
+                ['{'] => return self.array(),
+                // another workbook's name (`[1]!Rate`)
+                ['[', ..] => {
+                    self.next += 1;
+                    self.not(Reason::Unsupported, "external_name")
+                }
+                _ => return Err("formula"),
+            },
+        };
+        self.push(node);
+        Ok(())
+    }
+
+    fn cells(&mut self, span: &Span) -> Result<Node, Broken> {
+        let body = self.chars.get(span.body..span.to).unwrap_or_default();
+        let (first, last) = corners(body, self.at).ok_or("formula")?;
+        let sheet = (span.body > span.from).then(|| {
+            let prefix = self.chars.get(span.from..span.body - 1).unwrap_or_default();
+            self.keep(&prefix.iter().collect::<String>())
+        });
+        Ok(match last {
+            Some(last) => Node::Area { sheet, first, last },
+            None => Node::Cell { sheet, at: first },
+        })
+    }
+
+    fn deeper(&mut self) -> Result<(), Broken> {
+        self.depth += 1;
+        if self.depth > MAX_DEPTH {
+            Err("depth")
+        } else {
+            Ok(())
+        }
+    }
+
+    /// What `(` opened: an operand, or a union of them.
+    fn parenthesis(&mut self) -> Result<(), Broken> {
+        self.deeper()?;
+        let from = self.out.nodes.len();
+        self.expression(1)?;
+        let mut union = false;
+        while self.take(',') {
+            self.expression(1)?;
+            union = true;
+        }
+        if union {
+            self.unsupported(from, "union");
+        }
+        // an operation in parentheses is not the formula's last; a reference stays one
+        if let Some(Node::Two { .. }) = self.out.nodes.last() {
+            self.push(Node::One(Operator::Same));
+        }
+        self.depth -= 1;
+        if self.take(')') {
+            Ok(())
+        } else {
+            Err("formula")
+        }
+    }
+
+    /// An array constant, to its `}`.
+    fn array(&mut self) -> Result<(), Broken> {
+        while !self.take('}') {
+            if self.next >= self.spans.len() {
+                return Err("formula");
+            }
+            self.next += 1;
+        }
+        self.unsupported(self.out.nodes.len(), "array");
+        Ok(())
+    }
+
+    fn function(&mut self, name: &str) -> Result<(), Broken> {
+        self.deeper()?;
+        self.spaces();
+        self.next += 1; // its parenthesis: the lexer saw it
+        let from = self.out.nodes.len();
+        let function = functions::find(name);
+        let chooses = function.is_some_and(|f| matches!(f.kind, Kind::Choose(_)));
+        let head = self.here();
+        if chooses {
+            self.push(Node::Missing); // its place
+        }
+        let mut starts = Vec::new();
+        self.spaces();
+        let mut more = !self.take(')');
+        while more {
+            starts.push(self.here());
+            self.spaces();
+            if matches!(self.mark(), Some(',' | ')')) {
+                self.push(Node::Missing);
+            } else {
+                self.expression(1)?;
+            }
+            if chooses {
+                self.push(Node::Chosen {
+                    head,
+                    index: u8::try_from(starts.len() - 1).unwrap_or(u8::MAX),
+                });
+            }
+            more = self.take(',');
+            if !more && !self.take(')') {
+                return Err("formula");
+            }
+        }
+        self.depth -= 1;
+        let Some(function) = function else {
+            self.out.nodes.truncate(from);
+            let node = self.not(Reason::UnknownFunction, name);
+            self.push(node);
+            return Ok(());
+        };
+        let count = u8::try_from(starts.len())
+            .ok()
+            .filter(|n| (function.least..=function.most).contains(n));
+        let count = count.ok_or("arguments")?;
+        if chooses {
+            let first = u32::try_from(self.out.blocks.len()).unwrap_or(u32::MAX);
+            self.out.blocks.extend(starts);
+            self.out.blocks.push(self.here());
+            if let Some(place) = self.out.nodes.get_mut(from) {
+                *place = Node::Choose { function, count, first };
+            }
+        } else {
+            self.push(Node::Call { function, count });
+        }
+        Ok(())
+    }
+}

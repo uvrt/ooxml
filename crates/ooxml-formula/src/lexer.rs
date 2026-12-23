@@ -4,17 +4,12 @@
 //! structured references, error literals, numbers, function names and defined names
 //! ([`tokens`]). Joining every token's text gives the text back.
 //!
-//! Two formulas compared, and a formula moved, are [`same`]'s.
+//! Two formulas compared, and a formula moved, are [`crate::same`]'s; [`spans`] is the same
+//! reading without a string per token, for the parser.
 //!
 //! Must not: evaluate anything, or give a formula's text in a message.
 
-mod same;
-pub mod sheets;
-
-pub use same::{normalise, shift, ShiftError};
-
-use crate::address::names::column_number;
-use crate::address::{MAX_COLUMN, MAX_ROW};
+use crate::grid::{column_number, number, MAX_COLUMN, MAX_ROW};
 
 /// What a token is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -106,16 +101,40 @@ const ERRORS: [&str; 16] = [
 /// [`Unclosed`] for an unclosed string, quote or bracket.
 pub fn tokens(text: &str) -> Result<Vec<Token>, Unclosed> {
     let chars: Vec<char> = text.chars().collect();
-    Lexer {
-        text: &chars,
-        out: Vec::new(),
-    }
-    .lex()
+    let mut found = Vec::new();
+    spans(&chars, &mut found)?;
+    let piece = |from: usize, to: usize| chars.get(from..to).unwrap_or_default().iter().collect();
+    Ok(found
+        .iter()
+        .map(|span| Token {
+            kind: span.kind,
+            text: piece(span.from, span.to),
+            sheet: piece(span.from, span.body),
+            book: span.book,
+        })
+        .collect())
+}
+
+/// A token by its place in the text.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Span {
+    pub(crate) kind: TokenKind,
+    pub(crate) from: usize,
+    /// Where a reference's cells start, after its sheet prefix (`from` for none).
+    pub(crate) body: usize,
+    pub(crate) to: usize,
+    pub(crate) book: bool,
+}
+
+/// `text`'s tokens, written into `out`.
+pub(crate) fn spans(text: &[char], out: &mut Vec<Span>) -> Result<(), Unclosed> {
+    out.clear();
+    Lexer { text, out }.lex()
 }
 
 struct Lexer<'t> {
     text: &'t [char],
-    out: Vec<Token>,
+    out: &'t mut Vec<Span>,
 }
 
 impl Lexer<'_> {
@@ -136,16 +155,16 @@ impl Lexer<'_> {
     }
 
     fn push(&mut self, kind: TokenKind, from: usize, to: usize) {
-        let text = self.slice(from, to);
-        self.out.push(Token {
+        self.out.push(Span {
             kind,
-            text,
-            sheet: String::new(),
+            from,
+            body: from,
+            to: to.min(self.len()),
             book: false,
         });
     }
 
-    fn lex(mut self) -> Result<Vec<Token>, Unclosed> {
+    fn lex(mut self) -> Result<(), Unclosed> {
         let n = self.len();
         let mut i = 0;
         while let Some(char) = self.at(i) {
@@ -186,7 +205,7 @@ impl Lexer<'_> {
             };
             debug_assert!(i <= n);
         }
-        Ok(self.out)
+        Ok(())
     }
 
     /// An error literal at `i`, or `#` as other text (a spill reference's).
@@ -362,7 +381,7 @@ impl Lexer<'_> {
         if digits == 0 {
             return None;
         }
-        let row = crate::address::names::number(&self.slice(j, j + digits));
+        let row = number(&self.slice(j, j + digits));
         Some((j + digits, column, row))
     }
 
@@ -393,7 +412,7 @@ impl Lexer<'_> {
     fn row(&self, i: usize) -> Option<(usize, u64)> {
         let j = i + usize::from(self.at(i) == Some('$'));
         let digits = self.digits(j, 7);
-        (digits > 0).then(|| (j + digits, crate::address::names::number(&self.slice(j, j + digits))))
+        (digits > 0).then(|| (j + digits, number(&self.slice(j, j + digits))))
     }
 
     /// Whether a reference may end at `j`: no letter, digit, `_`, `.`, `\`, `?`, `(`, `[` or
@@ -461,10 +480,11 @@ impl Lexer<'_> {
             return body;
         }
         let book = book || self.at(start) == Some('[') || self.at(start + 1) == Some('[');
-        self.out.push(Token {
+        self.out.push(Span {
             kind: TokenKind::Ref,
-            text: self.slice(start, end),
-            sheet: self.slice(start, body),
+            from: start,
+            body,
+            to: end,
             book,
         });
         end

@@ -1146,7 +1146,7 @@ impl Pass<'_> {
     }
 
     /// The text a shared group's other cell `member` holds: its group's first cell's text,
-    /// moved from that cell to `member`'s ([`crate::formula::shift`]). `None` where `member`
+    /// moved from that cell to `member`'s ([`ooxml_formula::shift`]). `None` where `member`
     /// is no such cell, the pass has not passed the group's first cell, the text is withheld
     /// (it holds a term the workbook redacts), or a reference would leave the grid.
     fn member_text(&self, member: &TypedCell) -> Option<String> {
@@ -1159,7 +1159,7 @@ impl Pass<'_> {
         let first = area_of(from.rsplit_once('!').map_or(from, |(_, cell)| cell))?.first;
         let rows = i64::from(member.cell.row) - i64::from(first.row);
         let columns = i64::from(member.cell.column) - i64::from(first.column);
-        crate::formula::shift(&text, rows, columns).ok()
+        ooxml_formula::shift(&text, rows, columns).ok()
     }
 }
 

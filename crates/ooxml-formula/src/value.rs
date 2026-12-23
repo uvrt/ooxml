@@ -1,0 +1,162 @@
+//! Owns: what a calculation takes and gives: a cell's place, a value, why one is not
+//! calculated, and the port to the host's cells ([`Cells`]).
+//!
+//! Must not: calculate anything.
+
+use crate::evaluate::Content;
+use std::sync::Arc;
+
+/// A cell of one of the host's sheets, rows and columns from 1; ordered by sheet, row and
+/// column.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Cell {
+    /// The host's number for the sheet.
+    pub sheet: u32,
+    /// The row.
+    pub row: u32,
+    /// The column.
+    pub column: u32,
+}
+
+/// A rectangle of cells on one sheet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Area {
+    /// The top left cell.
+    pub first: Cell,
+    /// The bottom right cell.
+    pub last: Cell,
+}
+
+/// Excel's error values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(missing_docs)] // each is its code
+pub enum ExcelError {
+    Null,
+    DivideByZero,
+    Value,
+    Reference,
+    Name,
+    Number,
+    NotAvailable,
+}
+
+impl ExcelError {
+    const CODES: [(ExcelError, &'static str); 7] = [
+        (ExcelError::Null, "#NULL!"),
+        (ExcelError::DivideByZero, "#DIV/0!"),
+        (ExcelError::Value, "#VALUE!"),
+        (ExcelError::Reference, "#REF!"),
+        (ExcelError::Name, "#NAME?"),
+        (ExcelError::Number, "#NUM!"),
+        (ExcelError::NotAvailable, "#N/A"),
+    ];
+
+    /// As a cell shows it (`#DIV/0!`).
+    #[must_use]
+    pub fn code(self) -> &'static str {
+        ExcelError::CODES
+            .iter()
+            .find(|(e, _)| *e == self)
+            .map_or("", |(_, code)| code)
+    }
+
+    /// The error a code names, case aside; `None` for one these functions were not measured
+    /// with (`#SPILL!`).
+    #[must_use]
+    pub fn from_code(code: &str) -> Option<ExcelError> {
+        let found = ExcelError::CODES.iter().find(|(_, c)| c.eq_ignore_ascii_case(code));
+        found.map(|(error, _)| *error)
+    }
+}
+
+/// Why a value is not calculated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reason {
+    /// A function this crate does not have; the name is the function's, as written.
+    UnknownFunction,
+    /// A part of the formula language it does not have (`array`, `union`, `spill`...).
+    Unsupported,
+    /// An input Excel was not measured with (`text_number`, `text_order`...).
+    Unmeasured,
+    /// A sheet, name or table the host does not resolve; the name is the reference's.
+    Reference,
+    /// A formula that does not read as one, or is past a limit (`formula_length`, `depth`).
+    Unreadable,
+    /// The cell depends on itself.
+    Circular,
+    /// The host does not give the cell's value.
+    Withheld,
+}
+
+/// The first cause of a value that is not calculated: the same whichever cell is asked for
+/// first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotCalculated {
+    /// Why.
+    pub reason: Reason,
+    /// The function, feature, input or reference, at most [`NotCalculated::MAX_NAME`]
+    /// characters.
+    pub name: String,
+    /// The cell it arose in; of a circle, its first cell in the grid's order.
+    pub at: Cell,
+}
+
+impl NotCalculated {
+    /// The most characters of a name kept.
+    pub const MAX_NAME: usize = 64;
+
+    /// A cause, its name cut to [`NotCalculated::MAX_NAME`] characters.
+    #[must_use]
+    pub fn new(reason: Reason, name: &str, at: Cell) -> NotCalculated {
+        let name = name.chars().take(NotCalculated::MAX_NAME).collect();
+        NotCalculated { reason, name, at }
+    }
+}
+
+/// A cell's value.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Value {
+    /// An empty cell, or an argument left out.
+    Blank,
+    /// A number (a date is its serial).
+    Number(f64),
+    /// A logical value.
+    Bool(bool),
+    /// Text.
+    Text(Arc<str>),
+    /// One of Excel's errors.
+    Error(ExcelError),
+    /// No value, and why.
+    NotCalculated(Arc<NotCalculated>),
+}
+
+/// A host's cells, as they are for one calculation: the same question has the same answer
+/// throughout it.
+pub trait Cells {
+    /// What `at` holds ([`Value::Blank`] where nothing is stored).
+    fn cell(&self, at: Cell) -> Content;
+
+    /// The first stored cell of `area` after `after` (from its start for `None`), row by row
+    /// (measured: of a range's errors, the first row's wins).
+    fn next(&self, area: &Area, after: Option<Cell>) -> Option<(Cell, Content)>;
+
+    /// The sheet a reference's prefix names, as written without its `!` (`Stock`,
+    /// `'Q3 sales'`, `[1]Prices`).
+    ///
+    /// # Errors
+    /// Why the host does not give it, usually [`Reason::Reference`].
+    fn sheet(&self, prefix: &str) -> Result<u32, Reason>;
+
+    /// The cells a defined name or a structured reference stands for in a formula at `at`.
+    ///
+    /// # Errors
+    /// Why the host does not give them, usually [`Reason::Reference`].
+    fn named(&self, text: &str, at: Cell) -> Result<Area, Reason>;
+}
+
+/// What stops an operation: one of Excel's errors, or an input not measured.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Fault {
+    Error(ExcelError),
+    Unmeasured(&'static str),
+}
