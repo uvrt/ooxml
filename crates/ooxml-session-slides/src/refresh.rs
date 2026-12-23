@@ -62,7 +62,7 @@ pub(crate) fn refreshed(
 ) -> Result<(FormatRefreshed, Option<Moved>), SessionError> {
     let cleaned = incoming(Arc::clone(&asked.file), &asked.limits)?;
     let store = stored.store();
-    let failed = |error| store_error::<DeckDoc>(error, Meanwhile::History);
+    let failed = |error| stored.refused(error);
     let (base, on, history_from) = based_on(stored, &asked.base)?;
     let planned = Arrival::plan_from(&on, cleaned.package.clone(), cleaned.raw.clone());
     if planned.is_empty() {

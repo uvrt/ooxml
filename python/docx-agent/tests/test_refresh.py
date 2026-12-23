@@ -137,6 +137,16 @@ def test_an_undo_entangled_with_their_change_is_refused_naming_it(opened):
     assert dict(word_docs.paragraphs(session, doc))[ids[3]] == "Theirs over it."
 
 
+def test_a_named_callers_undo_by_the_sessions_own_call_says_entangled(opened):
+    box, session, doc, ids = opened
+    assert _set(box, session, doc, ids[3], "Ann's.", "ann").ok
+    assert _set(box, session, doc, ids[3], "Bo's.", "bo").ok
+    with pytest.raises(ToolError) as refused:
+        session.view(context={"agent": "ann"}).undo(doc)
+    assert refused.value.code == "entangled" and "Change it back with an edit" in str(refused.value)
+    assert dict(word_docs.paragraphs(session, doc))[ids[3]] == "Bo's."
+
+
 def test_an_undo_apart_from_their_change_is_taken(opened):
     box, session, doc, ids = opened
     assert _set(box, session, doc, ids[4], "Mine, apart.").ok
