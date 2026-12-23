@@ -10,6 +10,7 @@ mod append;
 mod book;
 
 mod calculated;
+mod carried;
 mod common;
 mod damaged;
 mod datasets;

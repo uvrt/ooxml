@@ -27,7 +27,7 @@ pub use serial::{day_serial, is_real_day, serial_day, serial_text};
 pub use stored::{stored_sheet, Stored, StoredCell, StoredSheet, StoredValue};
 pub use stream::{read_area_rows, SheetPiece, SheetReader, TypedRow};
 pub use structure::{ConditionalFormat, RuleNode, SheetStructure};
-pub(crate) use whole::{part_facts, sheet_facts, sheet_facts_of_rows};
+pub(crate) use whole::{before_the_sheet, part_facts, sheet_facts, sheet_facts_of_rows};
 
 use crate::address::names::{cell_parts, column_number, number};
 use crate::address::{MAX_COLUMN, MAX_ROW};
