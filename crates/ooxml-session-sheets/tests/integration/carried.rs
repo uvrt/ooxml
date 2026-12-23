@@ -136,7 +136,7 @@ fn any_edits_read_as_the_workbook_saved_and_opened_afresh() {
             .unwrap();
         let d = id.to_string();
         let (mut state, mut done) = (seed.wrapping_mul(0x9E37_79B9_7F4A_7C15), 0);
-        let (mut log, mut rows) = (Vec::new(), 0);
+        let (mut log, mut rows, mut of_trees) = (Vec::new(), 0, 0);
         for step in 0..60 {
             let mut below = |n: u64| {
                 state ^= state << 13;
@@ -197,11 +197,17 @@ fn any_edits_read_as_the_workbook_saved_and_opened_afresh() {
             let fresh = s.open(Arc::from(&*saved), DocKind::Xlsx, "made-up.xlsx").unwrap();
             let (kept, again) = (all(&s, &d), all(&s, &fresh.to_string()));
             assert_eq!(kept, again, "seed {seed}: {log:#?}");
-            rows += held(&s, &id).1.kept;
+            let (part, now) = held(&s, &id);
+            rows += now.kept;
+            of_trees += if part == "tree" { now.kept } else { 0 };
             s.close(&fresh).unwrap();
         }
         assert!(done > 35, "{done} of 60 edits made: {log:#?}");
         assert!(rows > 20, "{rows} rows taken from the version before");
+        assert!(
+            of_trees > 10,
+            "{of_trees} of them where the first sheet is held as a tree"
+        );
     }
 }
 
@@ -230,7 +236,7 @@ fn long() -> Vec<(String, String)> {
         };
         write!(
             data,
-            r#"<row r="{row}"><c r="A{row}"><v>{row}</v></c><c r="B{row}">{shared}</c><c r="C{row}"><f>SUM(A$1:B{row})</f></c><c r="D{row}" t="s"><v>0</v></c></row>"#
+            r#"<row r="{row}"><c r="A{row}"><v>{row}</v></c><c r="B{row}">{shared}</c><c r="C{row}"><f>SUM(A{row}:B{row})</f></c><c r="D{row}" t="s"><v>0</v></c></row>"#
         )
         .unwrap();
     }
@@ -247,6 +253,8 @@ rows 399 xlsx_set_cells {"cells": [{"address": "S!C5", "formula": "=A5+1"}], "re
 rows 399 xlsx_set_cells {"cells": [{"address": "S!B5", "number": 1}], "replace_formulas": true}
 tree 0 xlsx_set_cells {"cells": [{"address": "S!B1", "number": 1}], "replace_formulas": true}
 rows 400 xlsx_set_cells {"cells": [{"address": "S!A900", "number": 1}]}
+rows 398 xlsx_write_table {"at": "S!H3", "rows": [[{"number": 1}, {"text": "a"}], [{"number": 2}, {"text": "b"}]]}
+tree 397 xlsx_write_table {"at": "S!H3", "headers": ["Key", "Text"], "rows": [[{"number": 1}, {"text": "a"}], [{"number": 2}, {"text": "b"}]], "table": true, "name": "Items"}
 tree 399 xlsx_format {"target": ["S!A5"], "number_format": "0.00%"}
 tree 314 xlsx_format {"target": ["S!A5:C90"], "bold": true}
 tree 400 xlsx_format {"target": ["S!B:B"], "width": 20}
