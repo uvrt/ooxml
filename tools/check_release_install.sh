@@ -404,7 +404,7 @@ PY
 from ooxml_edit.tools import Toolbox
 from xlsx_agent.convert import open_xlsx
 from xlsx_agent.tools import FORMAT, GROUPS, NEW_DOCUMENT, TOOLS
-entries, filled = 3, 2_000
+entries, filled = 3, 1_500  # within the cells one call writes by default
 rows = [[{"text": f"Made-up pump {n}"}, {"text": "Closed"}, {"number": n}] for n in range(1, entries + 1)]
 rows += [[{"text": "-"}, {"text": "Open"}, {"number": 0}]] * filled
 with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0) as box:
