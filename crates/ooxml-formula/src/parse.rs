@@ -45,14 +45,14 @@ impl Axis {
         }
     }
 
-    /// The row or column for a formula at `origin`; `None` off the grid.
-    fn on(self, origin: u32, last: u32) -> Option<u32> {
-        let at = if self.fixed {
-            Some(self.value.unsigned_abs())
-        } else {
-            origin.checked_add_signed(self.value)
-        };
-        at.filter(|at| (1..=last).contains(at))
+    /// The row or column for a formula at `origin`. Past the last one it is the first again,
+    /// as Excel reads the member of a shared formula that far down or right.
+    fn on(self, origin: u32, last: u32) -> u32 {
+        if self.fixed {
+            return self.value.unsigned_abs();
+        }
+        let at = (i64::from(origin) - 1 + i64::from(self.value)).rem_euclid(i64::from(last));
+        u32::try_from(at).unwrap_or_default() + 1
     }
 }
 
@@ -64,11 +64,13 @@ pub(crate) struct Corner {
 }
 
 impl Corner {
-    /// The cell on `sheet` for a formula at `origin`; `None` off the grid.
-    pub(crate) fn on(self, sheet: u32, origin: Cell) -> Option<Cell> {
-        let row = self.row.on(origin.row, MAX_ROW)?;
-        let column = self.column.on(origin.column, MAX_COLUMN)?;
-        Some(Cell { sheet, row, column })
+    /// The cell on `sheet` for a formula at `origin`.
+    pub(crate) fn on(self, sheet: u32, origin: Cell) -> Cell {
+        Cell {
+            sheet,
+            row: self.row.on(origin.row, MAX_ROW),
+            column: self.column.on(origin.column, MAX_COLUMN),
+        }
     }
 }
 

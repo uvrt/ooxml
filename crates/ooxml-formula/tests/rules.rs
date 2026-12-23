@@ -136,6 +136,31 @@ fn a_circle_has_one_first_cause_whichever_cell_is_asked() {
 }
 
 #[test]
+fn a_shared_formula_past_the_edge_goes_on_at_the_other_side() {
+    let mut sheets = Sheets::default();
+    for (row, column, n) in [(1, 1, 5.0), (2, 1, 6.0), (1, 2, 1.0), (1, 4, 7.0)] {
+        sheets.put(at(1, row, column), number(n));
+    }
+    // the formula, its first cell, another it is shared with, and Excel's value there
+    for (text, first, member, value) in [
+        ("A1048576+1", (1, 6), (2, 6), 6.0),
+        ("A1048576+1", (1, 6), (3, 6), 7.0),
+        ("XFD1+1", (5, 3), (5, 4), 6.0),
+        ("SUM(XFC1:XFD1)", (6, 3), (6, 4), 13.0),
+        ("SUM(A1048575:A1048576)", (8, 4), (9, 4), 11.0),
+        ("SUM(XFD:XFD)", (10, 3), (10, 4), 11.0),
+    ] {
+        let (first, member) = (at(1, first.0, first.1), at(1, member.0, member.1));
+        sheets.formula(first, text);
+        let shared = sheets.cells[&first].clone();
+        sheets.put(member, shared);
+        assert_eq!(alone(&sheets, member).0, Value::Number(value), "{text}");
+        sheets.cells.remove(&first);
+        sheets.cells.remove(&member);
+    }
+}
+
+#[test]
 fn long_chains_and_wide_sums_use_no_thread_stack() {
     const LENGTH: u32 = 100_000;
     let mut sheets = Sheets::default();

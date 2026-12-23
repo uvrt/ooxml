@@ -376,10 +376,8 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
                 }
             }
         };
-        match (first.on(sheet, frame.at), last.unwrap_or(first).on(sheet, frame.at)) {
-            (Some(first), Some(last)) => self.place(area(first, last), frame),
-            _ => Ok(self.give(Value::Error(ExcelError::Reference))),
-        }
+        let last = last.unwrap_or(first).on(sheet, frame.at);
+        self.place(area(first.on(sheet, frame.at), last), frame)
     }
 
     /// An area as an operand; a single cell with its value.
