@@ -46,7 +46,7 @@ fn wanted(reader: &mut dyn Reader, operand: &Operand) -> Result<Value, Halt> {
     }
 }
 
-fn argument(arguments: &[Operand], index: usize) -> &Operand {
+pub(crate) fn argument(arguments: &[Operand], index: usize) -> &Operand {
     arguments.get(index).unwrap_or(&Operand::Missing)
 }
 

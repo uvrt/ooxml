@@ -57,6 +57,8 @@ pub struct Setup {
     /// Whether numbers are written as en-US writes them (`.` before decimals): in another
     /// region a number with decimals joined to text is not calculated.
     pub en_us: bool,
+    /// Whether the workbook counts its dates from 1904 (`date1904`).
+    pub from_1904: bool,
 }
 
 /// Why a calculation stopped without a value.
@@ -120,6 +122,9 @@ impl From<Fault> for Halt {
 
 /// What a function that takes references reads the cells with.
 pub(crate) trait Reader {
+    /// The formula's own cell.
+    fn at(&self) -> Cell;
+
     fn setup(&self) -> Setup;
 
     /// An operand's value; of a range, the cell in the formula's row or column.
@@ -656,6 +661,10 @@ struct Reading<'r, 'c, C: Cells + ?Sized> {
 }
 
 impl<C: Cells + ?Sized> Reader for Reading<'_, '_, C> {
+    fn at(&self) -> Cell {
+        self.frame.at
+    }
+
     fn setup(&self) -> Setup {
         self.run.setup
     }

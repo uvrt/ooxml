@@ -58,6 +58,11 @@ fn not_calculated_wins_over_errors_and_is_never_swallowed() {
         "VLOOKUP(1,D!A1:B3,2,FALSE)",
         "INDEX(D!A1:A3,1)",
         "SUM(INDEX(D!A1:B3,0,1))",
+        "YEAR(D!A1)",
+        "DATE(\"x\",1,D!A1)",
+        "EDATE(TRUE,D!A1)",
+        "EOMONTH(D!A1:A3,1)",
+        "ROW(INDEX(D!B1:B9,D!A1))",
     ] {
         let row = if text == "D!A1:A3" { 1 } else { 100 };
         sheets.formula(at(1, row, 1), text);
@@ -658,7 +663,14 @@ fn a_function_calculates_the_cells_it_reaches_and_no_circle_beside_them() {
     sheets.formula(at(1, 3, 2), "A4+10");
     assert_eq!(sheets.of("SUMIF(A1:A3,\">6\",B1)"), Value::Number(23.0));
     assert_eq!(sheets.of("INDEX(A1:A100,2)"), Value::Number(6.0)); // holds its own cell
-    for text in ["COUNTIF(A1:A100,6)", "MATCH(6,A1:A100,0)", "MATCH(6,A1:A100)"] {
+    assert_eq!(sheets.of("ROW(A100)+ROWS(A1:A100)+COLUMN()"), Value::Number(201.0));
+    for text in [
+        "COUNTIF(A1:A100,6)",
+        "MATCH(6,A1:A100,0)",
+        "MATCH(6,A1:A100)",
+        "EDATE(A1:A100,1)",
+        "DATE(\"x\",1,A100)",
+    ] {
         assert_eq!(cause(&sheets.of(text)), (Reason::Circular, "", at(1, 100, 1)), "{text}");
     }
 }
@@ -739,7 +751,7 @@ impl Made {
         }
         let (a, b) = (self.formula(depth - 1), self.formula(depth - 1));
         let (area, like) = (self.area(), self.area());
-        match self.below(20) {
+        match self.below(24) {
             0 => format!("IF({a},{b},{})", self.formula(depth - 1)),
             1 => format!("IFERROR({a},{b})"),
             2 => format!("SUM({a},{b})"),
@@ -759,6 +771,10 @@ impl Made {
             16 => format!("INDEX({area},{a},{})", self.below(3)),
             17 => format!("_xlfn.IFNA({a},ISNUMBER({b}))"),
             18 => format!("ROUNDUP({a},1)*MOD({b},3)"),
+            19 => format!("DATE({a},{b},{})", self.below(40)),
+            20 => format!("EDATE({a},{b})+DAY({a})"),
+            21 => format!("EOMONTH({a},{})-YEAR({b})*MONTH({a})", self.below(9)),
+            22 => format!("ROW({area})*COLUMNS({like})+COLUMN()+ROWS({a})"),
             _ => format!("SUM(INDEX({area},{},1),{b})", self.below(3)),
         }
     }
