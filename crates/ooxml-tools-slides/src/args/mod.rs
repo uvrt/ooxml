@@ -22,6 +22,7 @@ mod read_slides;
 mod set_shape;
 mod set_text;
 mod set_theme;
+mod tiles;
 
 pub use add_connector::{AddConnector, AddConnectorItem, AddConnectorKind};
 pub use add_picture::{AddPicture, AddPictureAnchor, AddPictureKeep};
@@ -48,3 +49,4 @@ pub use read_slides::{ReadSlides, ReadSlidesDetail};
 pub use set_shape::{SetShape, SetShapeGradient, SetShapeItem, SetShapeStops};
 pub use set_text::{SetText, SetTextItem};
 pub use set_theme::{SetTheme, SetThemeColors, SetThemeFonts, SetThemeSlot};
+pub use tiles::{Tiles, TilesGrid};

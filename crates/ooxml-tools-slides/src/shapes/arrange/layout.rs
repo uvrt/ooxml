@@ -49,6 +49,19 @@ impl Cells {
     }
 }
 
+/// One of `count` equal cells' size in `whole` EMU, `gaps` of it between them (also
+/// `ppt_tiles`' grid's); 0 or less where they leave no room.
+#[allow(clippy::cast_precision_loss, reason = "EMU and counts are far below 2^52")]
+pub(crate) fn share(whole: i64, gaps: i64, count: i64) -> f64 {
+    (whole - gaps) as f64 / count as f64
+}
+
+/// Where the cell `index` (from 0) of a grid starts, cells of `size` and `gap` between them.
+#[allow(clippy::cast_precision_loss, reason = "EMU and counts are far below 2^52")]
+pub(crate) fn start(origin: i64, index: i64, size: f64, gap: i64) -> f64 {
+    origin as f64 + index as f64 * (size + gap as f64)
+}
+
 /// grid or flow: the targets laid out in `args.box_` or the content area (0.1's `_grid`).
 ///
 /// # Errors
@@ -127,11 +140,7 @@ fn grid(
     }
     let (x0, y0, w0, h0) = cells.area;
     let (gx, gy) = cells.gutter;
-    #[allow(clippy::cast_precision_loss, reason = "EMU and counts are far below 2^52")]
-    let (width, height) = (
-        (w0 - gx * (columns - 1)) as f64 / columns as f64,
-        (h0 - gy * (rows - 1)) as f64 / rows as f64,
-    );
+    let (width, height) = (share(w0, gx * (columns - 1), columns), share(h0, gy * (rows - 1), rows));
     #[allow(clippy::cast_precision_loss, reason = "EMU are far below 2^52")]
     if width <= 0.0 {
         return Err(cells.refused(format!(
@@ -156,11 +165,7 @@ fn grid(
     for (index, shape) in shapes.iter().enumerate() {
         let index = i64::try_from(index).unwrap_or(i64::MAX);
         let (row, column) = (index / columns, index % columns);
-        #[allow(clippy::cast_precision_loss, reason = "EMU and counts are far below 2^52")]
-        let (x, y) = (
-            x0 as f64 + column as f64 * (width + gx as f64),
-            y0 as f64 + row as f64 * (height + gy as f64),
-        );
+        let (x, y) = (start(x0, column, width, gx), start(y0, row, height, gy));
         if is_picture(working, shape)? {
             let (_, _, w, h) = mover.drawn(working, shape)?;
             #[allow(clippy::cast_precision_loss, reason = "EMU are far below 2^52")]

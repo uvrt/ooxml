@@ -1,0 +1,1 @@
+One shape per row of a dataset, in a grid (heatmap, cards), its text from the row's columns, each value keeping its source: colour them with style_by_value. A percent column shows 50%, where a table shows 0.5. Returns ids in row order and what does not fit. One undo step.

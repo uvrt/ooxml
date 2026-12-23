@@ -32,7 +32,7 @@ ooxml-edit's Responses round-trip test). Chat Completions has not been run live.
 | `core` (always loaded) | `open_document`, `new_document`, `save_document`, `undo`, `find_text`, `replace_text`, `render`, `check`, `describe`, `ppt_read_slides`, `ppt_set_text`, `ppt_set_shape`, `batch`, `read_batch` |
 | `shared_misc` | `close_document`, `read_blob`, `set_properties`, `edit_chart`, `edit_smartart`, `style_by_value` |
 | `ppt_text` | `ppt_format_text`: runs, paragraphs, frames, table cells, a whole table or a row or column |
-| `ppt_graphics` | `ppt_add_shape`, `ppt_add_connector`, `ppt_arrange`, `ppt_design_facts` |
+| `ppt_graphics` | `ppt_add_shape`, `ppt_tiles`, `ppt_add_connector`, `ppt_arrange`, `ppt_design_facts` |
 | `ppt_objects` | `ppt_add_picture`, `ppt_add_table`, `ppt_edit_table`; `ppt_find_asset` with an asset catalogue configured |
 | `ppt_review` | `ppt_comments` |
 | `ppt_slides` | `ppt_add_slide`, `ppt_draft_slides`, `ppt_manage_slides`, `ppt_set_theme`, `ppt_edit_master`, `ppt_compare_slides`, `ppt_follow_sample` |
@@ -200,6 +200,23 @@ call changed, `{"doc": "d1", "part": "ppt/slides/slide1.xml"}` each, by name -- 
 client uploads after the call and checks an incoming change against; `[]` for a read, a
 save, an error. `docProps/app.xml` is the save's: brought up to date when the slides' counts
 or titles changed, left as read when they did not. A save copies every entry whose bytes did not change as it read it, byte for byte -- its local header, data, data descriptor if it has one, and central directory record -- so a deck, workbook or document saved without an edit is the bytes it was opened from, and each saved entry keeps its MS-FSSHTTPD chunk signature; entries keep their order, and a part written anew has no data descriptor and no ZIP64 record where no size needs one.
+
+### A shape per row: `ppt_tiles`
+
+A heatmap or a set of cards in one call: `from` is a dataset (or some of its rows) or a table
+of another open document, `text` a pattern over its columns (`"{name}\n{score}"`), `grid` the
+columns, gap and box (default: the layout's content area). Values are written by the
+references' rule, so a percent column's 0.5 is `50%`, where a table of the same rows shows
+`0.5` (General); `{share:0.0}` gives a format of its own. Each value keeps its source, so
+`style_by_value` with the target `{{d:x/*/score}}` colours the tiles and `check` holds them
+to it. `like` names a shape whose geometry, colours and text format each tile takes, line by
+line; `group_by` starts a new line of the grid per value. At most 200 rows; all the tiles are
+one undo step; `preview` adds nothing.
+
+```json
+{"doc": "d1", "slide": "s:256", "from": "d:areas", "text": "{name}\n{score}",
+ "grid": {"columns": 9, "gap": 4}, "group_by": "region"}
+```
 
 ### Tables from data
 

@@ -24,6 +24,9 @@ pub struct ValueAt<'a> {
     pub field: &'a str,
 }
 
+/// A value's text, and the record a shape or a paragraph keeps of it.
+pub type ValueWritten = (String, Map<String, Value>);
+
 /// Values written as a reference writes them, whatever the source's format: the session's.
 pub trait WritesValues: SourceMerge {
     /// The value's text and the record a document keeps of it, which names it by its row's
@@ -38,5 +41,5 @@ pub trait WritesValues: SourceMerge {
         value: ValueAt<'_>,
         locale: &Locale,
         retry: &dyn GivenCall,
-    ) -> Result<Option<(String, Map<String, Value>)>, ToolError>;
+    ) -> Result<Option<ValueWritten>, ToolError>;
 }

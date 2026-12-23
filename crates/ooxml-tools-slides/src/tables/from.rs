@@ -12,12 +12,12 @@
 
 use super::{MAX_COLUMNS, MAX_ROWS};
 use crate::call::DeckCall;
-use ooxml_tools::sources::{first_rows, no_rows, placed};
+use ooxml_tools::sources::{first_rows, placed};
 use ooxml_tools::{Failure, Refusal, ToolError, TryCall, WayOut};
 use serde_json::{Map, Value};
 
 /// The call made again as it is: the way out of a refusal whose fix is in the call itself.
-pub(super) fn again(call: &DeckCall<'_>) -> TryCall {
+pub(crate) fn again(call: &DeckCall<'_>) -> TryCall {
     TryCall {
         tool: call.tool.to_owned(),
         arguments: call.arguments.clone(),
@@ -71,12 +71,7 @@ pub(super) fn block(
     top: usize,
 ) -> Result<Block, ToolError> {
     let retry = again(call);
-    if let Some(refused) = call.sources.refused(given) {
-        return Err(refused.refusal(&retry));
-    }
-    let Some(rows) = call.sources.named(given) else {
-        return Err(no_rows(given, "from", &retry));
-    };
+    let rows = call.sources.resolved(given, &retry)?;
     let locale = call.sources.locale.cloned().unwrap_or_default();
     let placed = placed(rows, from_columns, header, date_format, &locale, &retry)?;
     let said = placed.provenance(top, call.sources.merge());
@@ -106,9 +101,7 @@ pub(super) fn page_from(
     rows: std::ops::Range<usize>,
 ) -> Result<PageFrom, ToolError> {
     let retry = again(call);
-    let Some(source) = call.sources.named(given) else {
-        return Err(no_rows(given, "from", &retry));
-    };
+    let source = call.sources.resolved(given, &retry)?;
     let locale = call.sources.locale.cloned().unwrap_or_default();
     let placed = placed(source, from_columns, header, date_format, &locale, &retry)?;
     let order: Vec<usize> = rows.collect();
