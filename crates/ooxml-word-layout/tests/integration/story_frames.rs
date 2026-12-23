@@ -4,9 +4,11 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing, clippy::panic)]
 
 use super::relayout::verify;
-use super::support::{anchor, engine, model, open_with, para, run, Part, Versions, W};
+use super::support::{anchor, engine, field, model, open_with, para, run, Mono, Part, Versions, W};
 use ooxml_word_layout::facts::story_line_facts;
+use ooxml_word_layout::geometry::LineSource;
 use ooxml_word_layout::geometry::stories::{PageParts, StoryPage};
+use ooxml_word_layout::paint::{paint_page, DocumentNames, GlyphSize, PaintContext};
 use ooxml_word_layout::px::Px;
 use ooxml_word_layout::story_layout::FrameLimit;
 use ooxml_word_layout::DocumentLayout;
@@ -223,6 +225,60 @@ fn a_frame_only_a_style_states_is_laid_out_as_a_paragraph_where_it_has_a_limit()
         panic!("{} stories", parts.stories.len());
     };
     assert_eq!((own.width, own.flow.items.len()), (None, 2));
+}
+
+/// A table in a header beside or below a frame, its lines read from the row that draws
+/// them: `PAGE` in its second row says each page's own number.
+#[test]
+fn a_page_field_in_a_table_by_a_frame_says_its_page() {
+    let row = |content: &str| format!("<w:tr><w:tc><w:tcPr/>{}</w:tc></w:tr>", para("", content));
+    let table = |width: i64| {
+        format!(
+            r#"<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="{width}"/></w:tblGrid>{}{}</w:tbl>"#,
+            row(&run("first")),
+            row(&field("PAGE", "9"))
+        )
+    };
+    let framed_at_right = framed(FRAME, "abcd");
+    for (width, below) in [(4000, false), (9000, true)] {
+        let header = format!("{framed_at_right}{}{}", table(width), para("", &run("last")));
+        let mut model: Versions = model();
+        let document = open_with(&mut model, &body(200), Some(&settings(15)), &parts(&header));
+        let mut engine = engine();
+        let layout = engine.lay_out(&mut model, &document);
+        assert!(layout.stories.frame_limits.is_empty());
+        assert!(layout.page_count() > 2);
+        for page in 0..layout.page_count() {
+            let stories = engine.page_parts(&mut model, &layout, page);
+            let own = stories.stories.iter().find(|s| s.width.is_none()).unwrap();
+            let frame = stories.stories.iter().find(|s| s.width.is_some()).unwrap();
+            let rows: Vec<_> = own
+                .walked
+                .lines
+                .iter()
+                .filter_map(|l| match l.source {
+                    LineSource::Cell { row, .. } => Some(own.walked.rows[row as usize].1.row),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(rows, [0, 1]);
+            let moved = own.walked.rows[0].1.top > frame.walked.lines[0].top;
+            assert_eq!(moved, below, "{width} twips wide");
+            let cx = PaintContext {
+                faces: &Mono,
+                names: &DocumentNames,
+                glyph_size: GlyphSize::Device,
+            };
+            let paint = paint_page(&layout, &mut model, page, &stories, &cx).unwrap();
+            let texts: Vec<String> = paint
+                .lines
+                .iter()
+                .filter(|l| l.story.is_some())
+                .map(|l| l.spans.iter().flat_map(|s| &s.chars).collect())
+                .collect();
+            assert!(texts.contains(&(page + 1).to_string()), "page {page}: {texts:?}");
+        }
+    }
 }
 
 #[test]

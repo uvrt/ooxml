@@ -13,8 +13,13 @@ use crate::warnings::Said;
 use ooxml_word_layout::flow::FlowItem;
 use ooxml_word_layout::paginate::LaidPage;
 use ooxml_word_layout::DocumentLayout;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
+
+/// What has been said of each table the pages walked so far hold: the messages of its
+/// layouts' approximations, each with what it is about. A table's later pages may place it
+/// in a room of its own, whose layout approximates other things.
+pub(crate) type TablesSaid = HashMap<usize, Arc<BTreeSet<(String, String)>>>;
 
 /// One page as said: what it was said of, and what it said.
 struct Kept {
@@ -22,11 +27,11 @@ struct Kept {
     items: Vec<FlowItem>,
     /// A story's drawing may be on any page (the walk's input).
     everywhere: bool,
-    /// For each table on the page, whether it was said of on a page before.
-    prior: Vec<bool>,
+    /// For each table on the page, what was said of it on the pages before.
+    prior: Vec<Option<Arc<BTreeSet<(String, String)>>>>,
     said: Said,
-    /// The tables first said of on this page.
-    tables: Vec<usize>,
+    /// What has been said of each of them after it.
+    after: Vec<Option<Arc<BTreeSet<(String, String)>>>>,
 }
 
 /// What each page of the version laid out last said, by its laid page.
@@ -51,7 +56,7 @@ impl PageMemo {
         Walk {
             old: std::mem::take(&mut self.pages),
             new: HashMap::new(),
-            tables: HashSet::new(),
+            tables: TablesSaid::new(),
             stats: (0, 0),
         }
     }
@@ -66,12 +71,12 @@ impl PageMemo {
 pub(crate) struct Walk {
     old: HashMap<usize, Kept>,
     new: HashMap<usize, Kept>,
-    tables: HashSet<usize>,
+    tables: TablesSaid,
     stats: (u64, u64),
 }
 
 /// What a page's body and drawings say, given the tables said of so far.
-pub(crate) type PageBody<'b> = dyn FnMut(&mut Said, &mut HashSet<usize>) + 'b;
+pub(crate) type PageBody<'b> = dyn FnMut(&mut Said, &mut TablesSaid) + 'b;
 
 impl Walk {
     /// Say page `page` into `out`: as the last version's same page said, where it is the
@@ -98,26 +103,22 @@ impl Walk {
             .copied()
             .filter(|i| matches!(layout.flow.items.get(*i), Some(FlowItem::Table(_))))
             .collect();
-        let prior: Vec<bool> = tables_on.iter().map(|t| self.tables.contains(t)).collect();
+        let prior: Vec<_> = tables_on.iter().map(|t| self.tables.get(t).cloned()).collect();
         let key = Arc::as_ptr(laid) as usize;
         let found = self.old.remove(&key).filter(|k| {
             Arc::ptr_eq(&k.page, laid) && k.everywhere == everywhere && k.prior == prior && same_items(&k.items, &items)
         });
         if let Some(kept) = found {
             out.extend(&kept.said);
-            self.tables.extend(kept.tables.iter().copied());
+            let after = tables_on.iter().zip(&kept.after);
+            self.tables.extend(after.filter_map(|(t, said)| Some((*t, said.clone()?))));
             self.stats.0 += 1;
             self.new.insert(key, kept);
             return;
         }
         let mut local = Said::default();
         body(&mut local, &mut self.tables);
-        let tables = tables_on
-            .iter()
-            .zip(&prior)
-            .filter(|(t, before)| !**before && self.tables.contains(*t))
-            .map(|(t, _)| *t)
-            .collect();
+        let after = tables_on.iter().map(|t| self.tables.get(t).cloned()).collect();
         out.extend(&local);
         self.stats.1 += 1;
         self.new.insert(
@@ -128,7 +129,7 @@ impl Walk {
                 everywhere,
                 prior,
                 said: local,
-                tables,
+                after,
             },
         );
     }
