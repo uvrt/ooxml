@@ -5,6 +5,18 @@ docx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail of every phase.
 
+## 0.4.6 -- v2026.12.23
+
+### Changed
+
+- Opening a report allocates about a quarter of what it did (139 MB against 591 MB for a made-up report of 50,000 paragraphs) and keeps less than half as much. The problems a report opened with, and its paragraphs' texts, are read by the first call that needs them, not at open. Ids, replies, renders and saves are unchanged. Efficiency E11.
+
+### Fixed
+
+- A document whose header or footer holds a frame (`w:framePr`, often around the page number) is laid out and rendered, with the frame where Word puts it. Before, such a document was refused. Some frames are still refused, with the paragraph and the reason named: one that reaches the body's text, one that an inside or outside alignment gives another height on every other page, one with a table that would go beside it, and one with a floating drawing in it.
+
+- A document with a floating table nested in a table's cell renders all its pages: the table is placed, wrapped and split across pages as Word does it. Before, the render stopped at that table.
+
 ## 0.4.5 -- v2026.12.20.3
 
 ### Added

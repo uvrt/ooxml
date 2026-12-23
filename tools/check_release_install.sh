@@ -55,6 +55,8 @@
 # Efficiency E3 part 2 and E10 (v2026.12.21), on tools/budgets.py's made-up inputs: xlsx-agent
 # opens a 1,000,000-cell workbook, writes two cells, reads a range back and writes again;
 # pptx-agent opens a 200-slide deck, reads it whole and renders two slides, each step timed.
+# v2026.12.23: pptx-agent takes in another editor's new shape on a slide two edits wrote whole, and
+# the undo that would drop it is refused.
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
 mode=page
@@ -862,6 +864,39 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
     came = session.refresh(doc, session.save(doc).data, base=base, editor="Made-up Editor")
     assert came["changed"] is False and came["blocks"] == [] and came["parts"] == [], came
 print("  refresh ok: a deck saved and refreshed unedited gives no change and blocks []")
+# another editor's new shape on a slide two of our edits wrote whole (formatting it the way it is
+# formatted already) stays: the undo that would drop it is refused, a named agent's as entangled
+# and one that names no caller too (v2026.12.23)
+with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
+    def call(session, tool, **arguments):
+        done = box.dispatch(session, tool, arguments)
+        assert done.ok, done.to_json()
+        return done
+    session, other = box.session(), box.session()
+    writer = session.view(context={"agent": "writer"})
+    doc = call(session, "new_document", kind="pptx", name="shared.pptx").doc
+    slide = call(session, "ppt_add_slide", doc=doc, layout="Title Only").created[0]
+    place = {"preset": "rect", "box": {"x": 40, "y": 300, "w": 240, "h": 60}}
+    ours = call(session, "ppt_add_shape", doc=doc, slide=slide, items=[{**place, "text": "Made-up plan"}]).created[0]
+    for _ in range(2):
+        call(writer, "ppt_format_text", doc=doc, items=[{"target": ours, "bold": True, "size": 20}])
+    base, sent = session.changes(doc, pages=False)["token"], session.save(doc).data
+    theirs = other.open(sent, "theirs.pptx")
+    call(other, "ppt_add_shape", doc=theirs, slide=slide,
+         items=[{**place, "box": {**place["box"], "y": 400}, "text": "Their made-up shape"}])
+    came = session.refresh(doc, other.save(theirs).data, base=base, editor="Made-up Editor")
+    assert came["changed"] and came["handed_back"] == [], came
+    undone, unnamed = [box.dispatch(by, "undo", {"doc": doc}) for by in (writer, session)]
+    read = str(call(session, "ppt_read_slides", doc=doc, detail="geometry").to_json())
+    assert "Their made-up shape" in read and "Made-up plan" in read, (undone.to_json(), unnamed.to_json(), read)
+    assert not undone.ok and undone.error.code == "entangled", undone.to_json()
+    assert not unnamed.ok, unnamed.to_json()
+    again = box.session()
+    reread = str(call(again, "ppt_read_slides", detail="geometry",
+                      doc=again.open(session.save(doc).data, "again.pptx")).to_json())
+    assert "Their made-up shape" in reread, reread
+print("  co-authoring ok: their new shape on a slide we wrote whole stays, the undo that would drop it is refused:",
+      f"{undone.error.code}: {undone.error.message}; with no caller named: {unnamed.error.code}")
 # a symbol run written as Insert Symbol writes it, read back, and not missing (round 66);
 # a background applied to all (phase 5, C1)
 with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
