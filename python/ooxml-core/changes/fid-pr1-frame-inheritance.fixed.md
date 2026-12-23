@@ -1,0 +1,1 @@
+Word layout: a paragraph's or style's frame (`w:framePr`, drop caps too) takes each attribute it does not state from the style it is based on, as Word has it, where it replaced that style's frame whole. What tools read and write of a paragraph is unchanged.

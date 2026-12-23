@@ -38,6 +38,7 @@ pub use cells::{
     StackedRoom,
 };
 pub use drawn::AnchoredLine;
+pub use floating::{floats, Standing};
 pub use grid::{inner_part, line_at as grid_line, outer_part, twips_px as grid_twips_px, CellBox};
 pub use measured::{Approximated, MeasuredTable};
 pub use place::place_table;

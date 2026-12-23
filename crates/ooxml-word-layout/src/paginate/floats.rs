@@ -123,7 +123,7 @@ pub(super) struct Floats<'f> {
 /// The text column of a section's page as `crate::wrap` measures from it; one of several
 /// `offset` twips from the text area's left and `width` wide, its start rounded as the
 /// layout rounds a column's (`wrap_column`).
-pub(super) fn wrap_column(section: &SectionGeometry, mode15: bool, column: Option<(i64, i64)>) -> Column {
+pub(crate) fn wrap_column(section: &SectionGeometry, mode15: bool, column: Option<(i64, i64)>) -> Column {
     let m = &section.props.margins;
     let (offset, width) = column.unwrap_or((0, section.column_width(0)));
     let total = m.left + m.gutter + offset;

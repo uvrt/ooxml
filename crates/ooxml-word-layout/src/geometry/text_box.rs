@@ -395,6 +395,7 @@ pub fn lay_out_text_box(story: &mut StoryJob<'_, '_>, job: &TextBoxJob<'_>, fram
         walked,
         clip: None,
         broken: crate::paginate::LineStore::new(),
+        width: None,
     });
     out.said = said;
     out

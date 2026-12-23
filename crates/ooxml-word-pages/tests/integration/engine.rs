@@ -483,6 +483,59 @@ fn a_floating_table_is_laid_out_in_rust() {
     assert!(laid.is_ok(), "{:?}", laid.err());
 }
 
+/// A page of body text whose header is `header`, its styles `Low` (a frame in the body's
+/// text) and `High` (one in the header).
+fn headed(header: &str) -> Vec<u8> {
+    let style = |id: &str, y: i64| {
+        format!(
+            r#"<w:style w:type="paragraph" w:styleId="{id}"><w:name w:val="{id}"/><w:pPr><w:framePr w:wrap="around" w:vAnchor="page" w:hAnchor="margin" w:xAlign="right" w:y="{y}"/></w:pPr></w:style>"#
+        )
+    };
+    let body = format!(
+        r#"{}<w:sectPr xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:headerReference w:type="default" r:id="rIdH"/></w:sectPr>"#,
+        paragraphs(60, None)
+    );
+    package_parts(&body, Some(&(style("Low", 2000) + &style("High", 700))), Some(header))
+}
+
+fn said_of(header: &str) -> Vec<(String, Option<usize>)> {
+    let version = engine().lay_out_bytes(Arc::from(headed(header))).unwrap().unwrap();
+    let said = version.said();
+    said.approximations.iter().map(|a| (a.code.clone(), a.page)).collect()
+}
+
+#[test]
+fn a_header_frame_that_reaches_the_body_falls_back_and_one_of_a_style_is_said() {
+    let framed = |ppr: &str| format!("<w:p><w:pPr>{ppr}</w:pPr><w:r><w:t>7</w:t></w:r></w:p><w:p/>");
+    let stated = r#"<w:framePr w:wrap="around" w:vAnchor="page" w:hAnchor="margin" w:xAlign="right" w:y="2000"/>"#;
+    let fallback = engine()
+        .lay_out_bytes(Arc::from(headed(&framed(stated))))
+        .unwrap()
+        .unwrap_err();
+    assert_eq!(fallback.reason, support::FRAME);
+    let detail = fallback.to_string();
+    assert!(
+        detail.contains("w:p[1]: it reaches the body's text"),
+        "names the paragraph and why: {detail}"
+    );
+    // As before for one only a style states: an ordinary paragraph, now said once.
+    let low = said_of(&framed(r#"<w:pStyle w:val="Low"/>"#));
+    assert_eq!(low, [("layout-approximate:frame".to_owned(), None)]);
+    assert_eq!(said_of(&framed(r#"<w:pStyle w:val="High"/>"#)), []);
+}
+
+#[test]
+fn a_floating_table_in_a_header_is_said_once() {
+    let table = |position: &str| {
+        format!(
+            r#"<w:tbl><w:tblPr>{position}</w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>"#
+        )
+    };
+    let floating = table(r#"<w:tblpPr w:vertAnchor="page" w:horzAnchor="page" w:tblpX="2000" w:tblpY="900"/>"#);
+    assert_eq!(said_of(&floating), [("layout-approximate:table".to_owned(), None)]);
+    assert_eq!(said_of(&table("")), []);
+}
+
 #[test]
 fn a_drop_cap_in_a_cell_falls_back_with_its_reason() {
     let body = format!(
