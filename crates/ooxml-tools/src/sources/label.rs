@@ -65,6 +65,13 @@ fn number_text(value: f64, locale: &Locale) -> String {
     }
 }
 
+/// Whether two numbers are the same to the 15 significant digits Excel shows and [`label`]
+/// writes: a value calculated here may differ from Excel's saved one in its last bits.
+#[must_use]
+pub fn same_number(a: f64, b: f64) -> bool {
+    a == b || ooxml_base::pyfmt::general(a, 15) == ooxml_base::pyfmt::general(b, 15)
+}
+
 /// The value when it is a date, for a date pattern (`date_value`): a date or a datetime's
 /// day, or the ISO 8601 text of a `date` or `datetime` column's value.
 #[must_use]

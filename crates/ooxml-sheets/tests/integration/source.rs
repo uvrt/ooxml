@@ -416,7 +416,7 @@ fn a_redacted_workbook_gives_its_texts_sheet_names_and_formats_redacted() {
 #[test]
 fn a_table_named_by_a_redacted_term_is_no_table_and_a_formula_holding_one_is_withheld() {
     use ooxml_sheets::cells::read_cells;
-    let book = redacted(&["Sales", "B2*"]);
+    let book = redacted(&["Sales", "B2,"]);
     let error = read_source(&book, &table("t:Sales"), &ReadSettings::default(), None).unwrap_err();
     assert!(matches!(error.kind, SourceErrorKind::NotFound { .. }), "{error:?}");
     assert!(error.message.ends_with("there are []"), "{}", error.message);

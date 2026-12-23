@@ -147,7 +147,7 @@ fn every_tool_gives_the_value_a_read_gives() {
 
     let described = data(&s, "describe", json!({"doc": d}));
     let region = &described["regions"][0];
-    assert_eq!(region["sample"][0][2]["v"], json!(50), "{described}");
+    assert_eq!(region["sample"][0][2], json!(50), "{described}");
     assert_eq!(region["not_calculated"], why);
 
     let schema =
@@ -224,7 +224,7 @@ fn a_calculated_key_names_the_same_row_everywhere() {
 /// A session with the table `lines` of `fields` declared over the sheet `S`.
 fn declared(fields: &Value) -> Session {
     let s = session();
-    let tables = declarations(&json!({"name": "lines", "sheets": "S", "header_row": 1, "fields": fields}));
+    let tables = declarations(&json!({"name": "lines", "sheets": "S", "header_row": 1, "key": fields[0]["id"], "fields": fields}));
     let config = SessionConfig {
         tables: Some(tables.unwrap()),
         policies: Vec::new(),
@@ -250,6 +250,42 @@ fn a_trace_follows_calculated_keys_and_shows_calculated_values() {
         "{traced}"
     );
     assert_eq!(traced["not_calculated"][0]["old_values"], json!(1), "{traced}");
+}
+
+/// `describe` calculates columns up to its limit, whatever was read before it; a column past
+/// it, or partly not calculated, is described with its old values and said.
+#[test]
+fn describe_says_the_columns_past_its_limit_and_those_partly_calculated() {
+    const ROWS: usize = 100_001;
+    let row = ["=1+1|7", "=1+2|7"];
+    let mut rows: Vec<&[&str]> = vec![&["First", "Second"]];
+    rows.extend(std::iter::repeat_n(&row[..], ROWS));
+    let s = session();
+    let stale = r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#;
+    let d = opened(&s, &[("S", sheet(&rows))], stale);
+    let described = data(&s, "describe", json!({"doc": d}));
+    let region = &described["regions"][0];
+    assert_eq!(
+        (&region["columns"][0]["max"], &region["columns"][1]["max"]),
+        (&json!(2), &json!(7)),
+        "{described}"
+    );
+    assert_eq!(
+        region["not_calculated"],
+        json!([{"reason": "limit", "at": "S!B2", "count": ROWS, "old_values": ROWS}]),
+        "{described}"
+    );
+    data(&s, "xlsx_read", json!({"doc": d, "target": "S!B2:B50"}));
+    assert_eq!(data(&s, "describe", json!({"doc": d})), described);
+    // under its limit but with a formula that is not calculated, at every size of the answer
+    let part = sheet(&[&["Name", "Qty"], &["a", "=1+1|7"], &["b", "=NOPE()|7"]]);
+    let d = opened(&s, &[("S", part)], stale);
+    let described = data(&s, "describe", json!({"doc": d}));
+    let why = json!([{"reason": "unknown_function", "name": "NOPE", "at": "S!B3", "count": 1, "old_values": 1}]);
+    assert_eq!(described["regions"][0]["not_calculated"], why, "{described}");
+    let small = data(&s, "describe", json!({"doc": d, "max_tokens": 60}));
+    let said = small["regions"][0].get("not_calculated").is_some() || small["cut"]["not_calculated"] == json!(1);
+    assert!(said, "{small}");
 }
 
 #[test]

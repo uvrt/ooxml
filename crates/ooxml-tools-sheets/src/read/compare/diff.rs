@@ -558,19 +558,16 @@ fn same_value(a: &Value, b: &Value, rounded: bool) -> bool {
     match (a, b) {
         (Value::Number(x), Value::Number(y)) => match (x.as_i64(), y.as_i64()) {
             (Some(x), Some(y)) => x == y,
-            _ if rounded => x.as_f64().map(digits) == y.as_f64().map(digits),
-            _ => x.as_f64() == y.as_f64(),
+            _ => match (x.as_f64(), y.as_f64()) {
+                (Some(x), Some(y)) if rounded => ooxml_tools::sources::same_number(x, y),
+                (x, y) => x == y,
+            },
         },
         (Value::Array(x), Value::Array(y)) => {
             x.len() == y.len() && x.iter().zip(y).all(|(x, y)| same_value(x, y, rounded))
         }
         _ => a == b,
     }
-}
-
-/// `x` at the 15 significant digits Excel shows.
-fn digits(x: f64) -> String {
-    format!("{:.14e}", x + 0.0)
 }
 
 fn cache_of(cell: &Map<String, Value>) -> &str {

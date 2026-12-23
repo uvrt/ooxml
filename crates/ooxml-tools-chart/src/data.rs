@@ -546,11 +546,14 @@ impl Edit<'_> {
     }
 }
 
-/// `_same_number`: two blanks, equal texts, or equal numbers.
+/// Two blanks, or numbers the same to 15 significant digits: a chart filled again from a
+/// workbook does not change where a value calculated anew differs in its last bits only.
 fn same(a: Option<&Point>, b: Option<f64>) -> bool {
     match (a, b) {
         (None, None) => true,
-        (Some(point), Some(number)) => point.number().is_some_and(|n| n == number),
+        (Some(point), Some(number)) => point
+            .number()
+            .is_some_and(|n| ooxml_tools::sources::same_number(n, number)),
         _ => false,
     }
 }

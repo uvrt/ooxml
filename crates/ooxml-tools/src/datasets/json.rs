@@ -207,6 +207,18 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn a_dataset_kept_by_an_older_version_reads_and_writes_as_it_did() {
+        // as written before the status `calculated` was counted: the same bytes come back
+        let kept = r#"{"columns":["Revenue"],"rows":[[12.5]],"sources":[["Data!C2"]],"keys":0,"types":["number"],"cache":{"cached_unverified":2,"invalidated":1,"external":1},"formats":null,"markdown":null}"#;
+        let dataset = Dataset::from_json(&serde_json::from_str(kept).unwrap()).unwrap();
+        assert_eq!(Value::Object(dataset.to_json()).to_string(), kept);
+        assert_eq!(dataset.cache().unwrap().count("calculated"), 0);
+        let calculated = kept.replace(r#""invalidated":1"#, r#""calculated":3,"invalidated":1"#);
+        let dataset = Dataset::from_json(&serde_json::from_str(&calculated).unwrap()).unwrap();
+        assert_eq!(Value::Object(dataset.to_json()).to_string(), calculated);
+    }
+
+    #[test]
     fn a_dataset_reads_back_as_it_was_written() {
         let given = json!({
             "columns": ["topic", "n"], "rows": [["door", 2], ["roof", {"date": [2026, 1, 5]}]],

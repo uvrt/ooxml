@@ -77,15 +77,21 @@ const CALC_FEATURES: &str = r#"<extLst><ext uri="{B58B0392-4F1F-4190-BB64-5DF357
 /// Item, Qty, and Total a formula (`Qty*4`) with its saved value; `last` is the last
 /// Total's saved value (`""`: none).
 fn workbook(last: &str) -> Vec<u8> {
+    workbook_of(&["B2*4", "B3*4", "B4*4"], &["<v>12</v>", "<v>20</v>", last])
+}
+
+/// [`workbook`] with the Totals' formulas and what is saved of each.
+fn workbook_of(formulas: &[&str; 3], saved: &[&str; 3]) -> Vec<u8> {
+    let ([a, b, c], [x, y, z]) = (formulas, saved);
     let book = format!(
         r#"<workbook {NS}>{CURRENT}<sheets><sheet name="Book" sheetId="1" r:id="rId1"/></sheets><calcPr calcId="191029"/>{CALC_FEATURES}</workbook>"#
     );
     let sheet = format!(
         r#"<worksheet {NS}><sheetData>
 <row r="1"><c r="A1" t="inlineStr"><is><t>Item</t></is></c><c r="B1" t="inlineStr"><is><t>Qty</t></is></c><c r="C1" t="inlineStr"><is><t>Total</t></is></c></row>
-<row r="2"><c r="A2" t="inlineStr"><is><t>Pens</t></is></c><c r="B2"><v>3</v></c><c r="C2"><f>B2*4</f><v>12</v></c></row>
-<row r="3"><c r="A3" t="inlineStr"><is><t>Pads</t></is></c><c r="B3"><v>5</v></c><c r="C3"><f>B3*4</f><v>20</v></c></row>
-<row r="4"><c r="A4" t="inlineStr"><is><t>Tape</t></is></c><c r="B4"><v>2</v></c><c r="C4"><f>B4*4</f>{last}</c></row>
+<row r="2"><c r="A2" t="inlineStr"><is><t>Pens</t></is></c><c r="B2"><v>3</v></c><c r="C2"><f>{a}</f>{x}</c></row>
+<row r="3"><c r="A3" t="inlineStr"><is><t>Pads</t></is></c><c r="B3"><v>5</v></c><c r="C3"><f>{b}</f>{y}</c></row>
+<row r="4"><c r="A4" t="inlineStr"><is><t>Tape</t></is></c><c r="B4"><v>2</v></c><c r="C4"><f>{c}</f>{z}</c></row>
 </sheetData><tableParts count="1"><tablePart r:id="rId1"/></tableParts></worksheet>"#
     );
     let parts = [
@@ -176,10 +182,10 @@ fn said(reply: &Value) -> Vec<String> {
 }
 
 #[test]
-fn a_workbook_the_tools_wrote_and_saved_feeds_a_word_table_its_saved_values_said_once() {
+fn a_workbook_the_tools_wrote_and_saved_feeds_a_word_table_its_calculated_values() {
     // the tools write the workbook (a new quantity), save it and open it again: every
     // formula value is now invalidated (Excel recalculates when it opens the file), and a read
-    // gives the calculated one; the insert places the saved ones still
+    // gives the calculated one, as the insert places it
     let writer = host_session();
     let d = writer
         .open(Arc::from(workbook("<v>8</v>")), DocKind::Xlsx, "orders.xlsx")
@@ -204,32 +210,36 @@ fn a_workbook_the_tools_wrote_and_saved_feeds_a_word_table_its_saved_values_said
 
     let reply = insert(&s);
     assert_eq!(reply["ok"], json!(true), "{reply:#}");
-    assert_eq!(
-        said(&reply),
-        [
-            "t:Orders: 3 formula cells served unverified saved values (3 invalidated): Book!C2 invalidated, \
-          Book!C3 invalidated, Book!C4 invalidated; xlsx_read t:Orders shows each cell's cache"
-        ],
-        "{reply:#}"
-    );
-    // the saved values, as saved (12, never recalculated to 16), and nothing else in the table
+    assert!(said(&reply).is_empty(), "{reply:#}");
     let text = table_text(&s, &reply);
     assert!(
-        text.contains("| Pens | 4 | 12 |\n| Pads | 5 | 20 |\n| Tape | 2 | 8 |\n"),
+        text.contains("| Pens | 4 | 16 |\n| Pads | 5 | 20 |\n| Tape | 2 | 8 |\n"),
         "{text}"
     );
 }
 
+/// A formula with no saved value is calculated; one that cannot be is placed as before, the
+/// warning saying why.
 #[test]
-fn a_formula_with_no_saved_value_is_placed_blank_and_named() {
+fn a_formula_with_no_saved_value_is_calculated_else_placed_blank_and_named() {
     let s = session(workbook(""));
+    let reply = insert(&s);
+    assert_eq!(reply["ok"], json!(true), "{reply:#}");
+    assert!(said(&reply).is_empty(), "{reply:#}");
+    let text = table_text(&s, &reply);
+    assert!(text.contains("| Tape | 2 | 8 |\n"), "{text}");
+
+    let s = session(workbook_of(
+        &["B2*4", "B3*4", "NOPE(B4)"],
+        &["<v>12</v>", "<v>20</v>", ""],
+    ));
     let reply = insert(&s);
     assert_eq!(reply["ok"], json!(true), "{reply:#}");
     assert_eq!(
         said(&reply),
         [
             "t:Orders: 1 formula cell served unverified saved values (1 absent, placed blank): Book!C4 absent; \
-          xlsx_read t:Orders shows each cell's cache"
+          xlsx_read t:Orders shows each cell's cache; not calculated: unknown_function NOPE at Book!C4 (1 cell)"
         ],
         "{reply:#}"
     );
@@ -238,6 +248,43 @@ fn a_formula_with_no_saved_value_is_placed_blank_and_named() {
         text.contains("| Pens | 3 | 12 |\n| Pads | 5 | 20 |\n| Tape | 2 |  |\n"),
         "{text}"
     );
+}
+
+/// A table placed with saved values and synced after an edit shows the values that are
+/// others, and none that differs from the saved one in its last bits only.
+#[test]
+fn a_sync_after_an_edit_shows_changed_values_and_no_last_bits() {
+    let s = session(workbook_of(
+        &["B2*0.1", "B3*4", "B4*4"],
+        &["<v>0.3</v>", "<v>20</v>", "<v>8</v>"],
+    ));
+    let reply = insert(&s);
+    let table = reply["data"]["id"].clone();
+    let sync = || {
+        let arguments = json!({"doc": "d1", "target": table, "action": "sync", "from": "t:Orders"});
+        let reply = call(&s, "word_edit_table", arguments);
+        assert_eq!(reply["ok"], json!(true), "{reply:#}");
+        reply["version"].clone()
+    };
+    let set = |address: &str, number: i64| {
+        let cells = json!([{"address": address, "number": number}]);
+        let wrote = call(&s, "xlsx_set_cells", json!({"doc": "d2", "cells": cells}));
+        assert_eq!(wrote["ok"], json!(true), "{wrote:#}");
+    };
+    // 3 * 0.1 is calculated as 0.30000000000000004, saved as 0.3
+    set("Book!B2", 7);
+    set("Book!B2", 3);
+    let read = call(&s, "xlsx_read", json!({"doc": "d2", "target": "Book!C2"}));
+    let cell = &read["data"]["rows"][0][0];
+    assert_eq!(
+        (&cell["v"], &cell["cache"]),
+        (&json!(0.300_000_000_000_000_04), &json!("calculated"))
+    );
+    assert_eq!(sync(), reply["version"]);
+    set("Book!B3", 6);
+    assert_ne!(sync(), reply["version"]);
+    let text = table_text(&s, &reply);
+    assert!(text.contains("| Pens | 3 | 0.3 |\n| Pads | 6 | 24 |\n"), "{text}");
 }
 
 #[test]
