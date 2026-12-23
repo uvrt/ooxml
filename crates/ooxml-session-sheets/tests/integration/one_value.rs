@@ -200,7 +200,10 @@ fn a_calculated_key_names_the_same_row_everywhere() {
         &["=\"k-\"&amp;3|old", "3"],
     ]);
     let d = opened(&s, &[("S", rows)], r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#);
-    assert_eq!(values(&read(&s, &d, "t:S!A1/k-2", json!({}))), json!([["k-2", 1]]));
+    assert_eq!(
+        values(&read(&s, &d, "t:S!A1/k-2", json!({}))),
+        json!([["k-2", 1]])
+    );
     let derived = data(
         &s,
         "xlsx_derive",
@@ -253,6 +256,71 @@ fn a_trace_follows_the_keys_calculated_values_name_and_shows_them() {
         "{traced}"
     );
     assert_eq!(traced["not_calculated"][0]["old_values"], json!(1), "{traced}");
+}
+
+/// A key two rows have after an edit, by their calculated values, is a double key in every
+/// tool, never the first row's; and the saved key that no row has any more names none.
+#[test]
+fn a_key_calculated_for_two_rows_is_a_double_key() {
+    let fields = json!([{"column": "A", "id": "key"}, {"column": "B", "id": "no"}, {"column": "C", "id": "qty"}]);
+    let s = declared(&fields);
+    let keyed = |first: &str, second: &str| {
+        let (first, second) = (format!("=\"k-\"&amp;B2|{first}"), format!("=\"k-\"&amp;B3|{second}"));
+        sheet(&[&["Key", "No", "Qty"], &[&first, "1", "10"], &[&second, "2", "20"]])
+    };
+    let calc = r#"<calcPr calcId="191029"/>"#;
+    let d = opened(&s, &[("S", keyed("k-1", "k-2"))], calc);
+    let before = opened(&s, &[("S", keyed("k-1", "k-2"))], calc);
+    let cells = json!([{"address": "S!B3", "number": 1}]);
+    data(&s, "xlsx_set_cells", json!({"doc": d, "cells": cells}));
+
+    let code = |tool: &str, arguments: Value| {
+        let out = reply(&s, tool, arguments);
+        assert_eq!(out["ok"], json!(false), "{tool}: {out}");
+        (out["error"]["code"].clone(), out["error"]["details"]["code"].clone())
+    };
+    let double = (json!("ambiguous"), json!("duplicate_key"));
+    for column in ["", "/qty"] {
+        let target = format!("t:lines/k-1{column}");
+        assert_eq!(code("xlsx_read", json!({"doc": d, "target": target})), double);
+    }
+    assert_eq!(
+        code("xlsx_read", json!({"doc": d, "target": "t:lines/k-2"})).0,
+        json!("not_found")
+    );
+    let traced = reply(&s, "xlsx_trace", json!({"doc": d, "rows": ["t:lines/k-1"]}));
+    assert_eq!(traced["ok"], json!(false), "{traced}");
+    let checked = data(
+        &s,
+        "xlsx_validate_data",
+        json!({"doc": d, "schema": {"tables": [{"table": "t:lines", "key": ["key"], "columns": []}]}}),
+    );
+    assert!(checked.to_string().contains("duplicate_key"), "{checked}");
+    let compared = data(&s, "xlsx_compare", json!({"a": before, "b": d, "tables": ["t:lines"]}));
+    assert_eq!(compared["totals"]["duplicate_key"], json!(1), "{compared}");
+    let id = DocId::parse(&d).unwrap();
+    let (doc, at) = (s.format_doc(&id).unwrap(), s.snapshot(&id).unwrap());
+    let refused = doc.source(at.any(), "t:lines/k-1", &ooxml_base::NeverCancel).unwrap();
+    assert_eq!(
+        refused.unwrap_err().to_json()["details"]["code"],
+        json!("duplicate_key")
+    );
+
+    // the reverse, in a table not declared (a double saved key refuses the declaration)
+    let s = session();
+    let d = opened(&s, &[("S", keyed("k-1", "k-1"))], calc);
+    let by_key = |target: &str| json!({"doc": d, "target": target, "key": "Key"});
+    let first = reply(&s, "xlsx_read", by_key("t:S!A1/k-1"));
+    assert_eq!(first["error"]["details"]["code"], json!("duplicate_key"), "{first}");
+    data(
+        &s,
+        "xlsx_set_cells",
+        json!({"doc": d, "cells": [{"address": "S!B3", "number": 2}, {"address": "S!B2", "number": 3}]}),
+    );
+    assert_eq!(
+        values(&data(&s, "xlsx_read", by_key("t:S!A1/k-2"))),
+        json!([["k-2", 2, 20]])
+    );
 }
 
 /// `describe` calculates columns up to its limit, whatever was read before it; a column past
