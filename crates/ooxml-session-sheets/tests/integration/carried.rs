@@ -78,7 +78,9 @@ fn a_sheet_kept_tells_nothing_of_the_version_before_whatever_changed() {
     let first = Package::open(Arc::from(zipped(base())), &ooxml_opc::Limits::default()).unwrap();
     for change in CHANGES.lines().skip(1) {
         let fields: Vec<&str> = change.split('|').map(str::trim).collect();
-        let [what, part, from, to] = fields[..] else { panic!("{change}") };
+        let [what, part, from, to] = fields[..] else {
+            panic!("{change}")
+        };
         let mut made = base();
         let changed = made.iter_mut().find(|(name, _)| name == part).unwrap();
         assert!(changed.1.contains(from), "{what}");
@@ -148,12 +150,24 @@ fn any_edits_read_as_the_workbook_saved_and_opened_afresh() {
             let (tool, mut arguments) = match below(16) {
                 0..=2 => write(json!({"address": at, "number": below(100)})),
                 3 => write(json!({"address": at, "text": format!("t{}", below(5))})),
-                4 | 5 => write(json!({"address": at, "formula": format!("={other}!A{row}+1")})),
+                4 => {
+                    let over = [
+                        "COUNTIF(#A1:C6,\">3\")",
+                        "SUMIF(#A1:A6,\">3\",#B1:B6)",
+                        "VLOOKUP(A1,#A1:C6,2,FALSE)",
+                    ];
+                    let formula = over[usize::try_from(below(3)).unwrap()].replace('#', &format!("{other}!"));
+                    write(json!({"address": at, "formula": format!("={formula}")}))
+                }
+                5 => write(json!({"address": at, "formula": format!("={other}!A{row}+1")})),
                 6 => write(json!({"address": at, "formula": format!("=SUM({other}!A1:B3)&A{row}")})),
                 7 => write(json!({"address": at, "blank": true})),
                 8 | 9 => {
                     let action = ["insert", "delete"][usize::try_from(below(2)).unwrap()];
-                    ("xlsx_rows_columns", json!({"action": action, "sheet": on, "lines": row.to_string()}))
+                    (
+                        "xlsx_rows_columns",
+                        json!({"action": action, "sheet": on, "lines": row.to_string()}),
+                    )
                 }
                 10 => ("xlsx_format", json!({"target": [at], "number_format": "0.00%"})),
                 11 => {
