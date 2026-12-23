@@ -311,16 +311,34 @@ fn as_a(s: &Session, name: &str, arguments: Value) {
     ok(&Value::Object(s.call(name, arguments, &a).to_json()));
 }
 
+/// The deck, 1100 shapes on its first slide: a change of their order is more than is told shape
+/// by shape, so the slide is written whole.
+fn crowded() -> Vec<u8> {
+    let package = ooxml_opc::Package::open(Arc::from(DECK), &ooxml_opc::Limits::default()).unwrap();
+    let xml = String::from_utf8(package.read(SLIDE).unwrap().unwrap().to_vec()).unwrap();
+    let mut shapes = String::new();
+    for id in 1000..2100 {
+        shapes.push_str(&format!(
+            r#"<p:sp><p:nvSpPr><p:cNvPr id="{id}" name="Dot"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/></p:sp>"#
+        ));
+    }
+    let xml = xml.replace("</p:spTree>", &format!("{shapes}</p:spTree>"));
+    let tree = ooxml_xml::parse(xml.as_bytes(), &ooxml_xml::Limits::default()).unwrap();
+    package.with_tree(SLIDE, tree).unwrap().save().unwrap()
+}
+
 /// A session whose latest step, `agent-a`'s, wrote the first slide whole, then their shape on
 /// that slide come in; the session's token for the version before that step, and its file.
 fn written_whole_then_theirs() -> (Session, DocId, String, Vec<u8>) {
     let s = session();
-    let d = open(&s, DECK);
-    let items = json!([{"target": "256.2", "bold": true, "size": 20}]);
-    let format = || as_a(&s, "ppt_format_text", json!({"doc": d.to_string(), "items": items}));
-    format();
+    let d = open(&s, &crowded());
+    let order = |action: &str| {
+        let arguments = json!({"doc": d.to_string(), "targets": ["256.1"], "action": action});
+        as_a(&s, "ppt_arrange", arguments);
+    };
+    order("front");
     let (before, file) = (token(&s, &d), s.save(&d).unwrap());
-    format();
+    order("back");
     let base = token(&s, &d);
     let theirs = theirs(&s.save(&d).unwrap(), |o, doc| add_text(o, doc, 256, "their shape"));
     let done = refresh(&s, &d, &base, theirs).unwrap();
@@ -333,7 +351,7 @@ fn a_refused_undo_with_no_caller_says_entangled_and_what_to_do() {
     let (s, d, ..) = written_whole_then_theirs();
     assert_eq!(
         entangled(&s, &d, || call(&s, "undo", json!({"doc": d.to_string()}))),
-        "this session's latest change to d1 (ppt_format_text, version 2) is not the latest: refresh by editor=Ada \
+        "this session's latest change to d1 (ppt_arrange, version 2) is not the latest: refresh by editor=Ada \
          changed d1 after it (version 3), and undoing it would take back what came after. Change it back with an \
          edit, or ask whoever made the later change to undo it first"
     );
