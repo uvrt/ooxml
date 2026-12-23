@@ -262,6 +262,14 @@ class Converter:
         marker, a code fence), else in the cell; the request's ``context`` is ``"cell"``.
         ``None`` or empty: no pointer, the cell as without it.  A marker's offset stays its
         own.  A reading whose table cells hold no marker is unchanged."""
+        return self._chunks(chunk_chars, picture_text, embedded_text, ahead, max_held_bytes, before_chars,
+                            cell_descriptions)
+
+    def _chunks(self, chunk_chars: int, picture_text: Describer | None, embedded_text: Describer | None,
+                ahead: int, max_held_bytes: int, before_chars: int | None, cell_descriptions: str,
+                **own: Any) -> Iterator[str]:
+        """:meth:`markdown`'s chunks, its options checked; ``own``: options of the format's
+        own, which its subclass's ``markdown`` has checked, given to the core as they are."""
         if not isinstance(chunk_chars, int) or isinstance(chunk_chars, bool) or chunk_chars < 1:
             raise ValueError(f"chunk_chars must be an int of at least 1, not {chunk_chars!r}")
         if before_chars is not None and (not isinstance(before_chars, int) or isinstance(before_chars, bool)
@@ -272,7 +280,7 @@ class Converter:
             raise ValueError(f"cell_descriptions must be one of {', '.join(map(repr, CELL_DESCRIPTIONS))}, "
                              f"not {cell_descriptions!r}")
         if picture_text is None and embedded_text is None:
-            return self._open().markdown(chunk_chars)
+            return self._open().markdown(chunk_chars, **own)
         for name, given in (("picture_text", picture_text), ("embedded_text", embedded_text)):
             if given is not None and not (callable(given) or isinstance(given, Mapping)):
                 raise TypeError(f"{name} must be a mapping of ordinals to text or a callable "
@@ -282,7 +290,7 @@ class Converter:
                 raise ValueError(f"{name} must be an int of at least {1 if name == 'ahead' else 0}, "
                                  f"not {value!r}")
         chunks = self._open().markdown(chunk_chars, picture_text is not None, embedded_text is not None,
-                                       ahead, max_held_bytes, before_chars, cell_descriptions)
+                                       ahead, max_held_bytes, before_chars, cell_descriptions, **own)
         return _described(chunks, picture_text, embedded_text, self._typed)
 
     def write_markdown(self, sink: IO[Any], chunk_chars: int = 65536, *,
@@ -293,11 +301,16 @@ class Converter:
         binary one (``io.RawIOBase``, ``io.BufferedIOBase``).  Returns the characters
         written.  ``picture_text``, ``embedded_text``, ``ahead``, ``max_held_bytes``,
         ``before_chars`` and ``cell_descriptions`` as :meth:`markdown`'s."""
+        return self._written(sink, self.markdown(
+            chunk_chars, picture_text=picture_text, embedded_text=embedded_text, ahead=ahead,
+            max_held_bytes=max_held_bytes, before_chars=before_chars, cell_descriptions=cell_descriptions))
+
+    @staticmethod
+    def _written(sink: IO[Any], chunks: Iterator[str]) -> int:
+        """``chunks`` written to ``sink``, a text or a binary one; the characters written."""
         binary = isinstance(sink, (io.RawIOBase, io.BufferedIOBase))
         written = 0
-        for chunk in self.markdown(chunk_chars, picture_text=picture_text, embedded_text=embedded_text,
-                                   ahead=ahead, max_held_bytes=max_held_bytes, before_chars=before_chars,
-                                   cell_descriptions=cell_descriptions):
+        for chunk in chunks:
             sink.write(chunk.encode("utf-8") if binary else chunk)
             written += len(chunk)
         return written

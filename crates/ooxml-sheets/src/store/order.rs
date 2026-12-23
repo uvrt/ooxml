@@ -82,7 +82,7 @@ impl SheetStore {
     pub(crate) fn first_numbered(&self, number: u32) -> usize {
         let within = self.order.lock().unwrap_or_else(PoisonError::into_inner).next;
         let read = self.state();
-        fn checked(b: &super::RowBlock, within: usize) -> Option<&[super::RowEntry]> {
+        fn checked(b: &super::Placed, within: usize) -> Option<&[super::RowEntry]> {
             b.entries().get(..within.saturating_sub(b.first).min(b.rows()))
         }
         let blocks = read
