@@ -873,6 +873,8 @@ fn elements_count_and_stop_from_the_first_whatever_goes_through_them() {
         assert!(run(2_000_000, u32::MAX).is_ok(), "{text}");
         assert_eq!(run(30_000, u32::MAX), Err(Stopped::Limit), "{text}");
         assert_eq!(run(2_000_000, 12), Err(Stopped::Cancelled), "{text}");
+        let mut whole = Calculation::new(&sheets, &Never, SETUP);
+        assert!(whole.value(at(1, 1, 1)).is_ok() && whole.spent() > 30_000, "{text}");
     }
     // what costs only the cells stored, and what no limit lets begin
     sheets.formula(at(1, 1, 1), "SUMPRODUCT((D!A:A=1)*D!A:A)");
