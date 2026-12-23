@@ -4,7 +4,8 @@
 //!
 //! Must not: know a cell, or calculate.
 
-use crate::value::Value;
+use crate::columns::{Column, Want};
+use crate::value::{Cell, Value};
 use foldhash::fast::RandomState;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -32,6 +33,9 @@ pub struct Results {
     pages: HashMap<u64, Box<Page>, RandomState>,
     /// What the values hold beside their pages.
     beside: usize,
+    /// The ranges read, by first cell, last column and what for; and their bytes.
+    columns: HashMap<(Cell, u32, Want), Arc<Column>, RandomState>,
+    ranges: usize,
 }
 
 fn place(number: u64) -> (u64, usize) {
@@ -45,7 +49,33 @@ impl Results {
     /// The bytes it takes.
     #[must_use]
     pub fn bytes(&self) -> usize {
-        self.pages.capacity() * (size_of::<(u64, Box<Page>)>() + 1) + self.pages.len() * size_of::<Page>() + self.beside
+        self.pages.capacity() * (size_of::<(u64, Box<Page>)>() + 1)
+            + self.pages.len() * size_of::<Page>()
+            + self.beside
+            + self.ranges
+    }
+
+    /// A range taken out, to read on; new where it was not kept.
+    pub(crate) fn take_column(&mut self, name: (Cell, u32, Want)) -> Arc<Column> {
+        let Some(column) = self.columns.remove(&name) else {
+            return Arc::default();
+        };
+        self.ranges = self.ranges.saturating_sub(column.bytes());
+        column
+    }
+
+    /// A range kept, alone where all would take more than `most` bytes.
+    pub(crate) fn keep_column(&mut self, name: (Cell, u32, Want), column: &Arc<Column>, most: usize) {
+        if self.ranges + column.bytes() > most {
+            self.drop_columns();
+        }
+        self.ranges += column.bytes();
+        self.columns.insert(name, Arc::clone(column));
+    }
+
+    pub(crate) fn drop_columns(&mut self) {
+        self.columns = HashMap::default();
+        self.ranges = 0;
     }
 
     pub(crate) fn get(&self, number: u64) -> &Slot {

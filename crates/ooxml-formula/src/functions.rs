@@ -4,10 +4,10 @@
 //! Must not: read a cell itself, or say what is not calculated beyond an unmeasured input:
 //! an argument that is not calculated never reaches a function (`evaluate`).
 
-use crate::evaluate::Operand;
-use crate::number::{compare, kept, round, settled};
-use crate::text;
-use crate::value::{ExcelError, Fault, Value};
+use crate::evaluate::{Halt, Operand, Reader};
+use crate::number::{self, compare, counting, directed, kept, round, settled};
+use crate::value::{Area, ExcelError, Fault, Value};
+use crate::{criteria, lookup, text};
 use std::cmp::Ordering;
 
 /// A function's row.
@@ -27,6 +27,8 @@ pub(crate) enum Kind {
     Over(fn(&Each<'_>) -> Outcome),
     /// One value for each argument, a range's cell in the formula's row or column.
     Of(fn(&[Operand]) -> Outcome),
+    /// Its arguments as they are, references unread: it reads what it needs.
+    Read(Read),
     /// One argument at a time, the function picking the next: the others are never read.
     Choose(Chooser),
 }
@@ -53,6 +55,7 @@ pub(crate) enum Choice {
 }
 
 pub(crate) type Outcome = Result<Value, Fault>;
+pub(crate) type Read = fn(&mut dyn Reader, &[Operand]) -> Result<Operand, Halt>;
 /// Is given each value in order, and whether it is an argument's own (not a cell's).
 pub(crate) type Visit<'v> = dyn FnMut(&Value, bool) -> Result<(), Fault> + 'v;
 /// Visits every value of a function's arguments.
@@ -67,8 +70,25 @@ const fn row(name: &'static str, least: u8, most: u8, kind: Kind) -> Function {
     }
 }
 
-/// The functions, by name.
-static TABLE: [Function; 12] = [
+const fn numeric(name: &'static str, least: u8, most: u8, run: fn(&[Operand]) -> Outcome) -> Function {
+    row(name, least, most, Kind::Of(run))
+}
+
+const fn read(name: &'static str, least: u8, most: u8, run: Read) -> Function {
+    row(name, least, most, Kind::Read(run))
+}
+
+const fn says(name: &'static str, run: fn(&[Operand]) -> Outcome) -> Function {
+    row(name, 1, 1, Kind::Of(run))
+}
+
+const fn choose(name: &'static str, least: u8, most: u8, values: u8, next: Next) -> Function {
+    row(name, least, most, Kind::Choose(Chooser { values, next }))
+}
+
+/// The functions, by name. `IFNA` alone is `#NAME?` in a file.
+static TABLE: [Function; 39] = [
+    numeric("ABS", 1, 1, |v| Ok(Value::Number(number(value(v, 0))?.abs()))),
     row(
         "AND",
         1,
@@ -76,47 +96,79 @@ static TABLE: [Function; 12] = [
         Kind::Over(|each| logicals(each, true, |all, one| all && one)),
     ),
     row("AVERAGE", 1, 255, Kind::Over(average)),
+    read("AVERAGEIF", 2, 3, |r, a| criteria::average_if(r, a)),
+    read("AVERAGEIFS", 3, 255, |r, a| criteria::average_ifs(r, a)),
     row("COUNT", 1, 255, Kind::Over(count)),
     row("COUNTA", 1, 255, Kind::Over(count_filled)),
-    row(
-        "IF",
-        2,
-        3,
-        Kind::Choose(Chooser {
-            values: 1,
-            next: choose_if,
-        }),
-    ),
-    row(
-        "IFERROR",
-        2,
-        2,
-        Kind::Choose(Chooser {
-            values: 2,
-            next: choose_iferror,
-        }),
-    ),
+    read("COUNTBLANK", 1, 1, |r, a| criteria::count_blank(r, a)),
+    read("COUNTIF", 2, 2, |r, a| criteria::count_ifs(r, a)),
+    read("COUNTIFS", 2, 254, |r, a| criteria::count_ifs(r, a)),
+    row("FALSE", 0, 0, Kind::Of(|_| Ok(Value::Bool(false)))),
+    read("HLOOKUP", 3, 4, |r, a| lookup::table(r, a, true)),
+    choose("IF", 2, 3, 1, choose_if),
+    choose("IFERROR", 2, 2, 2, choose_iferror),
+    choose("_xlfn.IFNA", 2, 2, 2, choose_ifna),
+    read("INDEX", 2, 4, |r, a| lookup::index(r, a)),
+    numeric("INT", 1, 1, |v| Ok(Value::Number(number::floor(number(value(v, 0))?)))),
+    says("ISBLANK", |v| Ok(Value::Bool(*value(v, 0) == Value::Blank))),
+    says("ISERROR", |v| Ok(Value::Bool(matches!(value(v, 0), Value::Error(_))))),
+    says("ISNA", |v| {
+        Ok(Value::Bool(*value(v, 0) == Value::Error(ExcelError::NotAvailable)))
+    }),
+    says("ISNUMBER", |v| Ok(Value::Bool(matches!(value(v, 0), Value::Number(_))))),
+    says("ISTEXT", |v| Ok(Value::Bool(matches!(value(v, 0), Value::Text(_))))),
+    read("MATCH", 2, 3, |r, a| lookup::matched(r, a)),
     row("MAX", 1, 255, Kind::Over(|each| extreme(each, Ordering::Greater))),
     row("MIN", 1, 255, Kind::Over(|each| extreme(each, Ordering::Less))),
-    row("NOT", 1, 1, Kind::Of(|v| Ok(Value::Bool(!truth(value(v, 0))?)))),
+    numeric("MOD", 2, 2, |v| {
+        let modulo = number::modulo(number(value(v, 0))?, number(value(v, 1))?);
+        Ok(Value::Number(modulo?))
+    }),
+    row("NA", 0, 0, Kind::Of(|_| Err(Fault::Error(ExcelError::NotAvailable)))),
+    says("NOT", |v| Ok(Value::Bool(!truth(value(v, 0))?))),
     row(
         "OR",
         1,
         255,
         Kind::Over(|each| logicals(each, false, |any, one| any || one)),
     ),
-    row(
-        "ROUND",
-        2,
-        2,
-        Kind::Of(|v| Ok(Value::Number(kept(round(number(value(v, 0))?, number(value(v, 1))?))?))),
-    ),
+    row("PRODUCT", 1, 255, Kind::Over(product)),
+    numeric("ROUND", 2, 2, |v| {
+        let (n, places) = (number(value(v, 0))?, number(value(v, 1))?);
+        Ok(Value::Number(kept(round(n, counting(places)?))?))
+    }),
+    numeric("ROUNDDOWN", 2, 2, |v| cut(v, false)),
+    numeric("ROUNDUP", 2, 2, |v| cut(v, true)),
     row("SUM", 1, 255, Kind::Over(|each| Ok(Value::Number(sum(each)?.0)))),
+    read("SUMIF", 2, 3, |r, a| criteria::sum_if(r, a)),
+    read("SUMIFS", 3, 255, |r, a| criteria::sum_ifs(r, a)),
+    row("TRUE", 0, 0, Kind::Of(|_| Ok(Value::Bool(true)))),
+    numeric("TRUNC", 1, 2, |v| cut(v, false)),
+    read("VLOOKUP", 3, 4, |r, a| lookup::table(r, a, false)),
 ];
 
 /// The function `name` names, case aside.
 pub(crate) fn find(name: &str) -> Option<&'static Function> {
     TABLE.iter().find(|f| f.name.eq_ignore_ascii_case(name))
+}
+
+/// The range an argument is, an error where it is one; `None` for another value.
+pub(crate) fn area(operand: &Operand) -> Result<Option<Area>, Fault> {
+    match (operand, operand.value()) {
+        (Operand::Area(area), _) => Ok(Some(*area)),
+        (_, Value::Error(e)) => Err(Fault::Error(*e)),
+        _ => Ok(None),
+    }
+}
+
+/// The range an argument has to be: Excel takes no formula with another value there.
+pub(crate) fn range(operand: &Operand) -> Result<Area, Fault> {
+    area(operand)?.ok_or(Fault::Unmeasured("argument"))
+}
+
+fn cut(values: &[Operand], up: bool) -> Outcome {
+    let (n, places) = (number(value(values, 0))?, number(value(values, 1))?);
+    Ok(Value::Number(kept(directed(n, places, up))?))
 }
 
 fn value(values: &[Operand], index: usize) -> &Value {
@@ -135,7 +187,7 @@ pub(crate) fn number(value: &Value) -> Result<f64, Fault> {
 }
 
 /// A value where a condition is wanted; text only as `TRUE` or `FALSE`.
-fn truth(value: &Value) -> Result<bool, Fault> {
+pub(crate) fn truth(value: &Value) -> Result<bool, Fault> {
     match value {
         Value::Bool(b) => Ok(*b),
         Value::Text(t) => text::logical(t).ok_or(Fault::Error(ExcelError::Value)),
@@ -184,6 +236,18 @@ fn average(each: &Each<'_>) -> Outcome {
         (_, 0.0) => Err(Fault::Error(ExcelError::DivideByZero)),
         (total, count) => Ok(Value::Number(kept(total / count)?)),
     }
+}
+
+/// From the left; an argument left out is passed over, and nothing left is 0.
+fn product(each: &Each<'_>) -> Outcome {
+    let mut result = None;
+    without_errors(each, &mut |value, own| {
+        if matches!(value, Value::Number(_)) || (own && *value != Value::Blank) {
+            result = Some(number::flushed(result.unwrap_or(1.0) * number(value)?));
+        }
+        Ok(())
+    })?;
+    Ok(Value::Number(kept(result.unwrap_or(0.0))?))
 }
 
 fn extreme(each: &Each<'_>, wanted: Ordering) -> Outcome {
@@ -260,6 +324,14 @@ fn choose_iferror(read: Option<(u8, &Value)>, _: u8) -> Result<Choice, Fault> {
     Ok(match read {
         None => Choice::Argument(0),
         Some((0, Value::Error(_))) => Choice::Argument(1),
+        Some(_) => Choice::Keep,
+    })
+}
+
+fn choose_ifna(read: Option<(u8, &Value)>, _: u8) -> Result<Choice, Fault> {
+    Ok(match read {
+        None => Choice::Argument(0),
+        Some((0, Value::Error(ExcelError::NotAvailable))) => Choice::Argument(1),
         Some(_) => Choice::Keep,
     })
 }

@@ -26,12 +26,13 @@ const LIBRARY: [&str; 9] = [
     "1.1^(1+1E-15)",
 ];
 
-fn sheets(cells: &Json) -> Sheets {
+fn sheets(measured: &Json) -> Sheets {
     let mut sheets = Sheets::default();
-    for (name, value) in cells.as_object().unwrap() {
+    let on = |sheet, key: &str| measured[key].as_object().unwrap().iter().map(move |c| (sheet, c));
+    for (sheet, (name, value)) in on(2, "cells").chain(on(3, "more")) {
         let digits = name.find(|c: char| c.is_ascii_digit()).unwrap();
         let column = ooxml_formula::grid::column_number(&name[..digits]);
-        let cell = at(2, name[digits..].parse().unwrap(), column);
+        let cell = at(sheet, name[digits..].parse().unwrap(), column);
         match value {
             Json::Bool(b) => sheets.put(cell, Content::Value(Value::Bool(*b))),
             Json::Number(n) => sheets.put(cell, number(n.as_f64().unwrap())),
@@ -76,8 +77,12 @@ fn every_measured_case_is_excels_or_listed_as_not_calculated() {
     let (mut wrong, mut not, mut unknown, mut equal) = (Vec::new(), BTreeMap::new(), BTreeMap::new(), 0);
     let mut columns = [0, 0];
     for (group, cases) in measured["groups"].as_object().unwrap() {
-        let mut sheets = sheets(&measured["cells"]);
-        for (row, case) in (1..).zip(cases.as_array().unwrap()) {
+        let mut sheets = sheets(&measured);
+        let cases = cases.as_array().unwrap();
+        for (row, case) in (1..).zip(cases) {
+            sheets.formula(at(1, row, 1), case[0].as_str().unwrap());
+        }
+        for (row, case) in (1..).zip(cases) {
             let [formula, kind, expected] = [0, 1, 2].map(|i| case[i].as_str().unwrap());
             if let Some((count, not)) = compared(&mut sheets, formula) {
                 let excel: u32 = expected.parse().unwrap();
@@ -87,7 +92,7 @@ fn every_measured_case_is_excels_or_listed_as_not_calculated() {
                 );
                 columns[usize::from(not > 0)] += 1;
             }
-            sheets.formula(at(1, row, 1), formula);
+            sheets.formula(at(1, row, 1), formula); // `compared` may have used its cell
             let value = sheets.value(at(1, row, 1));
             let right = match (&value, kind) {
                 (Value::NotCalculated(cause), _) => {
