@@ -3,7 +3,8 @@
 //! by sheet in the workbook's order ([`find`]).
 //!
 //! What is searched: text cells (shared, inline and formula strings, as the reader types
-//! them; no number, date, boolean or error), Excel tables' and declared tables' names, an
+//! them; no number, date, boolean or error; a formula's text as every read gives it, calculated
+//! where it has no saved value a read keeps, [`ByPlace`]), Excel tables' and declared tables' names, an
 //! Excel table's column names (its header cells not again as cells), comments, and defined
 //! names (those that are not a range last, when no `within` narrows the search). Never a
 //! cell, comment or name a declared table withholds, nor a table a declared one replaces.
@@ -14,11 +15,13 @@
 //!
 //! Must not: page, or give a match's text anywhere but its context.
 
+use super::super::calculate::{ByPlace, BATCH, WHOLE_WORKBOOK};
 use crate::call::BookCall;
 use ooxml_sheets::address::{format_cell, Column, RangeAddress};
-use ooxml_sheets::book::{DefinedName, SheetEntry};
+use ooxml_sheets::book::{Cache, DefinedName, SheetEntry};
+use ooxml_sheets::calculated::Serving;
 use ooxml_sheets::cells::{read_cells_hiding, CellData, Hiding, TypedCell, ValueType};
-use ooxml_sheets::source::{Region, RegionKind, SourceError};
+use ooxml_sheets::source::{Region, RegionKind, SourceError, Uncalculated};
 use ooxml_sheets::{Area, Cell};
 use serde_json::{Map, Value};
 
@@ -109,7 +112,8 @@ struct Hit {
 }
 
 /// Every match in `call`'s workbook, in order: on each sheet `within` names (each with the
-/// cells it narrows to; `None`: every sheet, whole), then the names that are on no sheet.
+/// cells it narrows to; `None`: every sheet, whole), then the names that are on no sheet; and
+/// why formula cells searched are not calculated.
 ///
 /// # Errors
 /// A part that cannot be read; a search the pattern gives up on.
@@ -117,19 +121,21 @@ pub(super) fn find(
     call: &BookCall<'_>,
     occurrences: &Occurrences<'_>,
     within: Option<&[(&SheetEntry, Option<Area>)]>,
-) -> Result<Vec<Found>, Failure> {
+) -> Result<(Vec<Found>, Uncalculated), Failure> {
     let names = call.regions.names(call.book).map_err(Failure::sheets)?;
     let mut out = Vec::new();
+    let room = if within.is_none() { WHOLE_WORKBOOK } else { usize::MAX };
+    let calculated = &mut ByPlace::new(call, room);
     for sheet in call.book.sheets() {
         if call.regions.sheet_withheld(&sheet.name) || sheet.part.is_none() || !sheet.holds_cells() {
             continue;
         }
         match within {
-            None => on_sheet(call, sheet, occurrences, None, &names, &mut out)?,
+            None => on_sheet(call, sheet, occurrences, None, &names, (calculated, &mut out))?,
             Some(limits) => {
                 for (found, area) in limits {
                     if std::ptr::eq(*found, sheet) {
-                        on_sheet(call, sheet, occurrences, *area, &names, &mut out)?;
+                        on_sheet(call, sheet, occurrences, *area, &names, (calculated, &mut out))?;
                     }
                 }
             }
@@ -143,7 +149,7 @@ pub(super) fn find(
             }
         }
     }
-    Ok(out)
+    Ok((out, std::mem::take(&mut calculated.why)))
 }
 
 /// Why a search stopped: a part not read, or the pattern.
@@ -229,7 +235,7 @@ fn on_sheet(
     occurrences: &Occurrences<'_>,
     area: Option<Area>,
     names: &[DefinedName],
-    out: &mut Vec<Found>,
+    (calculated, out): (&mut ByPlace<'_>, &mut Vec<Found>),
 ) -> Result<(), Failure> {
     let hidden_sheet = !sheet.visible();
     let withheld = if sheet.name.is_empty() {
@@ -247,7 +253,7 @@ fn on_sheet(
     comments_at(call, &on, occurrences, &mut extras)?;
     // stable: at one place and order, in the order added
     extras.sort_by_key(|e| (e.at.row, e.at.column, e.order));
-    let (cells, ordered, hiding) = cells_of(call, &on, &headers, occurrences)?;
+    let (cells, ordered, hiding) = cells_of(call, &on, &headers, occurrences, calculated)?;
     let settle = |extra: Extra| -> Vec<Found> {
         let hidden = extra.fixed.is_none() && (hidden_sheet || hiding.hides(extra.at));
         extra
@@ -355,8 +361,10 @@ fn cells_of(
     on: &Place<'_>,
     headers: &[Area],
     occurrences: &Occurrences<'_>,
+    calculated: &mut ByPlace<'_>,
 ) -> Result<Cells, Failure> {
-    let mut cells: Vec<(Cell, Vec<Found>)> = Vec::new();
+    let mut cells: Vec<(usize, Cell, Vec<Found>)> = Vec::new();
+    let (mut order, mut asking) = (0, Vec::new());
     let mut last: Option<Cell> = None;
     let mut ordered = true;
     let mut failed: Option<Failure> = None;
@@ -366,24 +374,32 @@ fn cells_of(
             ordered = false;
         }
         last = Some(at);
-        if on.area.is_some_and(|a| !inside(at, a)) || cell.t != ValueType::Text {
+        let cache = Serving::wants(&cell)
+            .then(|| cell.formula.as_ref().map(|f| f.cache))
+            .flatten();
+        if on.area.is_some_and(|a| !inside(at, a)) || (cell.t != ValueType::Text && cache.is_none()) {
             return true;
         }
-        let CellData::Text(text) = cell.v else { return true };
         if headers.iter().any(|h| inside(at, *h)) || on.withholds(at) {
             return true;
         }
-        let hit = Hit {
-            address: Some(cell.address),
-            text,
-            cell: None,
-            range: None,
-            name: None,
-        };
-        match made("cell", &hit, occurrences, cell.hidden) {
+        order += 1;
+        let hidden = cell.hidden;
+        let found = in_cell(cell, occurrences, hidden);
+        if let Some(cache) = cache {
+            asking.push(Asking {
+                order,
+                at,
+                hidden,
+                cache,
+                old: found,
+            });
+            return true;
+        }
+        match found {
             Ok(found) => {
                 if !found.is_empty() {
-                    cells.push((at, found));
+                    cells.push((order, at, found));
                 }
                 true
             }
@@ -394,10 +410,58 @@ fn cells_of(
         }
     })
     .map_err(Failure::sheets)?;
-    match failed {
-        Some(error) => Err(error),
-        None => Ok((cells, ordered, hiding)),
+    if let Some(error) = failed {
+        return Err(error);
     }
+    let (written, mut asking) = (on.sheet.written(), asking.into_iter());
+    loop {
+        let batch: Vec<Asking> = asking.by_ref().take(BATCH).collect();
+        if batch.is_empty() {
+            break;
+        }
+        let bare = batch.iter().map(|a| TypedCell::formula_at(&written, a.at, a.cache));
+        let mut given: Vec<TypedCell> = bare.collect();
+        calculated.serve(call, &mut given)?;
+        for (asked, cell) in batch.into_iter().zip(given) {
+            let found = if Serving::wants(&cell) {
+                asked.old?
+            } else {
+                in_cell(cell, occurrences, asked.hidden)?
+            };
+            if !found.is_empty() {
+                cells.push((asked.order, asked.at, found));
+            }
+        }
+    }
+    cells.sort_by_key(|(order, ..)| *order);
+    let cells = cells.into_iter().map(|(_, at, found)| (at, found)).collect();
+    Ok((cells, ordered, hiding))
+}
+
+/// A formula cell searched once it is calculated.
+struct Asking {
+    /// Its place among the cells searched.
+    order: usize,
+    at: Cell,
+    hidden: bool,
+    cache: Cache,
+    /// The matches in its old text: its own where it is not calculated.
+    old: Result<Vec<Found>, Failure>,
+}
+
+/// The matches in a cell's text; none in another value.
+fn in_cell(cell: TypedCell, occurrences: &Occurrences<'_>, hidden: bool) -> Result<Vec<Found>, Failure> {
+    let (ValueType::Text, CellData::Text(text)) = (cell.t, cell.v) else {
+        return Ok(Vec::new());
+    };
+    let hit = Hit {
+        address: Some(cell.address),
+        text,
+        cell: None,
+        range: None,
+        name: None,
+    };
+    made("cell", &hit, occurrences, hidden)
 }
 
 /// The tables' and regions' names and the Excel tables' headers on `sheet` (in `area`) as

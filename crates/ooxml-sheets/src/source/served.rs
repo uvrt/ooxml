@@ -133,7 +133,14 @@ impl Uncalculated {
         self.more + self.entries.iter().map(|e| e.count).sum::<usize>()
     }
 
-    fn count(&mut self, entry: Uncalculable) {
+    /// How many of them are given with an old saved value.
+    #[must_use]
+    pub fn old(&self) -> usize {
+        self.entries.iter().map(|e| e.old).sum()
+    }
+
+    /// One more.
+    pub fn count(&mut self, entry: Uncalculable) {
         let same = |e: &&mut Uncalculable| e.reason == entry.reason && e.name == entry.name;
         if let Some(known) = self.entries.iter_mut().find(same) {
             (known.count, known.old) = (known.count + entry.count, known.old + entry.old);

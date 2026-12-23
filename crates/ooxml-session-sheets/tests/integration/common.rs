@@ -63,12 +63,17 @@ pub fn session() -> Session {
 
 /// A session of workbooks opened by `format`.
 pub fn session_of(format: SheetsFormat) -> Session {
+    session_stopped_by(format, Arc::new(Never))
+}
+
+/// [`session_of`] whose calls `cancel` ends.
+pub fn session_stopped_by(format: SheetsFormat, cancel: Arc<dyn Cancel>) -> Session {
     let context = Context {
         fonts: Arc::new(NoFonts),
         parts: Arc::new(NoParts),
         clock: Arc::new(Still),
         budget: Arc::new(Unlimited),
-        cancel: Arc::new(Never),
+        cancel,
         limits: Limits::default(),
         locale: Locale::default(),
     };

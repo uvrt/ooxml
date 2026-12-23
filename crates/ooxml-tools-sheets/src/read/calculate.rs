@@ -1,7 +1,7 @@
 //! Owns: what a reply says of the formula cells its answer rests on that are not calculated
 //! ([`Causes`]: `not_calculated`), once for each reason, within a quarter of its characters;
-//! and the calculation of the cells a call asks for ([`served`], [`Calculating`]), by
-//! `ooxml_sheets`' one rule ([`Serving`]).
+//! and the calculation of the cells a call asks for ([`served`], [`Calculating`], [`ByPlace`]),
+//! by `ooxml_sheets`' one rule ([`Serving`]).
 //!
 //! Must not: decide which value a cell has, or say anything of a cell the page leaves out.
 
@@ -9,6 +9,7 @@ use super::page::ReadValue;
 use super::read_error;
 use super::size::size;
 use crate::call::BookCall;
+use ooxml_sheets::book::Cache;
 use ooxml_sheets::calculated::{Serving, Unserved};
 use ooxml_sheets::cells::TypedCell;
 use ooxml_sheets::source::{Served, SourceError, TableCells, Uncalculable, Uncalculated};
@@ -17,6 +18,14 @@ use serde_json::{Map, Value};
 
 /// The most entries `not_calculated` lists.
 const LISTED: usize = 10;
+/// The most cells a call calculates that reads a whole workbook: those past it are given as saved,
+/// by its `limit`. What asks for it is counted, in the order read, not what is left to calculate,
+/// so that no answer depends on what was read before.
+pub(super) const WHOLE_WORKBOOK: usize = 200_000;
+/// The cells [`ByPlace`] is given at once.
+pub(super) const BATCH: usize = 4_096;
+/// The characters [`list_said`] takes a quarter of.
+const LIST_CHARS: usize = 2_000;
 /// The room `cut.not_calculated` takes.
 const CUT_ROOM: isize = 28;
 
@@ -51,10 +60,56 @@ pub(super) fn said(data: &mut Map<String, Value>, why: &Uncalculated, chars: usi
     }
 }
 
+/// `data`, a validation list or a write checked against one, given `not_calculated`: why the
+/// list's values are not.
+pub(crate) fn list_said(data: &mut Map<String, Value>, why: &Uncalculated) {
+    let more = say(data, why, LIST_CHARS);
+    if more > 0 {
+        data.insert("more_not_calculated".into(), Value::from(more));
+    }
+}
+
 /// `cut` given the cells not calculated that `not_calculated` says nothing of.
 pub(super) fn cut(cut: &mut Map<String, Value>, more: usize) {
     if more > 0 {
         cut.insert("not_calculated".into(), Value::from(more));
+    }
+}
+
+/// The calculation of cells known by their place alone ([`TypedCell::formula_at`]), of one
+/// workbook, `room` of them at most.
+pub(super) struct ByPlace<'c> {
+    calculating: Calculating<'c>,
+    room: usize,
+    /// Why the others are not calculated.
+    pub(super) why: Uncalculated,
+}
+
+impl<'c> ByPlace<'c> {
+    pub(super) fn new(call: &BookCall<'c>, room: usize) -> Self {
+        ByPlace {
+            calculating: Calculating::new(call),
+            room,
+            why: Uncalculated::default(),
+        }
+    }
+
+    /// `cells`, each asking for it ([`Serving::wants`]) and shown to the model, given their
+    /// calculated values; one that still asks has none.
+    ///
+    /// # Errors
+    /// As [`served`].
+    pub(super) fn serve(&mut self, call: &BookCall<'_>, cells: &mut [TypedCell]) -> Result<(), ToolError> {
+        let fits = cells.len().min(self.room);
+        self.room -= fits;
+        let mut why = self.calculating.serve(call, cells.iter_mut().take(fits))?;
+        why.extend((fits..cells.len()).map(|at| (at, Unserved::Limit)));
+        for (at, why) in why {
+            let Some(cell) = cells.get(at) else { continue };
+            let old = cell.formula.as_ref().is_some_and(|f| f.cache != Cache::Absent);
+            self.why.count(Uncalculable::of(&why, &cell.address, old));
+        }
+        Ok(())
     }
 }
 

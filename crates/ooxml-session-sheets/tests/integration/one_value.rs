@@ -3,13 +3,17 @@
 //! the rows another document takes and what an edit expects, all as `xlsx_read` gives it; and
 //! none of them tells anything of a cell hidden from the model. Every name and figure is made up.
 
-use crate::common::{call_as, opened, read, session, sheet, values};
+use crate::common::{call_as, opened, read, session, session_stopped_by, sheet, values};
+use ooxml_base::Cancel;
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_session::{CallContext, CancelToken, DocId, DocKind, Session};
+use ooxml_session_sheets::SheetsFormat;
 use ooxml_tools::datasets::{Dataset, DatasetAccess, Definition, NamedDataset};
 use ooxml_tools::{Refusal, ToolError, WayOut};
 use ooxml_tools_sheets::config::{declarations, SessionConfig};
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// The datasets a session keeps, by id.
@@ -434,10 +438,26 @@ fn no_tool_tells_anything_of_a_hidden_cell() {
             &["l-3", "4", "=IFERROR(D2,1)|1", "2"],
             &["l-4", "5", "=B5*2|1", hidden],
         ]);
-        let d = opened(&s, &[("S", rows)], r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#);
+        let d = opened(&s, &[("S", rows.clone())], r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#);
         let on = "t:lines";
         let schema = json!({"tables": [{"table": on, "columns": [{"name": "rests", "type": "number"}, {"name": "secret"}]}]});
+        // lists beside the table: of the hidden cells, and of cells that rest on them
+        let listed = lists(&["S!$D$2:$D$5", "S!$C$2:$C$5"]);
+        let l = opened(&s, &[("S", rows.clone() + &listed)], r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#);
+        // the same workbook with another quantity: what differs, of the shown cells alone
+        let other = opened(&s, &[("S", rows.replace("<v>5</v>", "<v>6</v>"))], r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#);
         let calls = [
+            ("xlsx_compare", json!({"a": d, "b": d, "tables": [on], "cells": true})),
+            ("xlsx_compare", json!({"a": d, "b": other, "cells": true, "formula_text": true})),
+            ("find_text", json!({"doc": d, "text": "6"})),
+            ("find_text", json!({"doc": d, "text": "text"})),
+            ("find_text", json!({"doc": d, "text": "[a-z]+", "regex": true})),
+            ("find_text", json!({"doc": d, "text": "text", "range": "S!C2:D5"})),
+            ("xlsx_read", json!({"doc": l, "target": "S!A1:C5", "cells_only": true, "validations": true, "formulas": true})),
+            ("xlsx_profile", json!({"doc": l, "target": on})),
+            ("xlsx_validate_data", json!({"doc": l, "schema": {"tables": [{"table": on, "columns": [
+                {"name": "code", "validation_list": true}, {"name": "qty", "validation_list": true}]}]}})),
+            ("xlsx_set_cells", json!({"doc": l, "cells": [{"address": "S!A2", "text": "6"}, {"address": "S!B2", "number": 6}]})),
             ("xlsx_read", json!({"doc": d, "target": "S!A1:D5", "cells_only": true})),
             ("xlsx_query", json!({"doc": d, "table": on, "sort": [{"column": "rests"}]})),
             ("xlsx_query", json!({"doc": d, "table": on, "where": [{"column": "rests", "op": "gte", "value": "6"}]})),
@@ -462,13 +482,331 @@ fn no_tool_tells_anything_of_a_hidden_cell() {
             assert_eq!(one, two, "{kind}");
         }
     }
-    assert!(told[0][2].contains("\"reason\":\"withheld\""), "{}", told[0][2]);
+    let withheld = told[0].iter().filter(|t| t.contains("\"reason\":\"withheld\"")).count();
+    assert!(withheld >= 12, "{:#?}", told[0]);
+    // a write against a list of hidden cells, and one of cells that rest on them
+    let written = told[0].iter().find(|t| t.contains("unchecked")).unwrap();
+    assert!(written.contains("S!C") && !written.contains("S!D"), "{written}");
+}
+
+/// Validation lists over the columns A, B, ... of `S`, rows 2 to 5, each of a range.
+fn lists(ranges: &[&str]) -> String {
+    let rule = |(column, range): (char, &&str)| {
+        format!(
+            r#"<dataValidation type="list" sqref="{column}2:{column}5"><formula1>{range}</formula1></dataValidation>"#
+        )
+    };
+    let rules: String = ('A'..).zip(ranges).map(rule).collect();
+    format!("<dataValidations>{rules}</dataValidations>")
+}
+
+const STALE: &str = r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#;
+
+/// Two workbooks compared cell by cell.
+fn by_cell(s: &Session, a: &str, b: &str) -> Value {
+    data(s, "xlsx_compare", json!({"a": a, "b": b, "cells": true, "tables": []}))["cells"].clone()
+}
+
+#[test]
+fn a_cell_comparison_takes_each_sides_value_as_a_read_gives_it() {
+    let s = session();
+    let calc = r#"<calcPr calcId="191029"/>"#;
+    let rows = |by: &str| {
+        sheet(&[
+            &["3", &format!("=A1*{by}|30"), "=1/3|0.3333333333333333", "{2}=A1+1|4"],
+            &["=A1&gt;2|x", "=\"n\"&amp;A1|n3", "=NOPE(A1)|5", "=NOPE(A1)"],
+        ])
+    };
+    let (a, b) = (
+        opened(&s, &[("S", rows("10"))], calc),
+        opened(&s, &[("S", rows("10"))], calc),
+    );
+    // what has no value on a side is not compared, the same workbook or not
+    let same = by_cell(&s, &a, &b);
+    let none = json!([{"reason": "unknown_function", "name": "NOPE", "at": "S!D2", "count": 1}]);
+    assert_eq!(
+        (&same["counts"], &same["not_compared"]),
+        (&json!({}), &json!(1)),
+        "{same}"
+    );
+    assert_eq!(same["not_calculated"], json!({"a": none, "b": none}), "{same}");
+    assert_eq!(same.get("old_values"), None, "{same}");
+
+    let set = |doc: &str, number: u32| {
+        data(
+            &s,
+            "xlsx_set_cells",
+            json!({"doc": doc, "cells": [{"address": "S!A1", "number": number}]}),
+        );
+    };
+    set(&b, 4);
+    let moved = by_cell(&s, &a, &b);
+    assert_eq!(moved["cells"]["value_changed"], json!({"S": ["A1"]}), "{moved}");
+    // C1 rests on nothing changed; A2 was saved as a text; C2's old value is compared
+    assert_eq!(
+        moved["cells"]["cache_changed"],
+        json!({"S": ["B1", "D1", "A2:B2"]}),
+        "{moved}"
+    );
+    assert_eq!(
+        (&moved["old_values"], &moved["not_compared"]),
+        (&json!(1), &json!(1)),
+        "{moved}"
+    );
+    // put back: one side calculated, the other as saved, and nothing differs
+    set(&b, 3);
+    let back = by_cell(&s, &a, &b);
+    assert_eq!(back["cells"]["cache_changed"], json!({"S": ["A2"]}), "{back}");
+    let reply = reply(&s, "xlsx_compare", json!({"a": a, "b": b, "cells": true, "tables": []}));
+    assert!(
+        reply["summary"]
+            .as_str()
+            .unwrap()
+            .contains("1 cells not compared (no value)"),
+        "{reply}"
+    );
+    // another formula says nothing of its value
+    let c = opened(&s, &[("S", rows("11"))], STALE);
+    let other = by_cell(&s, &a, &c);
+    assert_eq!(other["cells"]["formula_changed"], json!({"S": ["B1"]}), "{other}");
+}
+
+#[test]
+fn a_text_is_found_where_a_read_shows_it() {
+    let s = session();
+    let d = edited(&s);
+    let find = |text: &str, more: Value| {
+        let mut arguments = json!({"doc": d, "text": text});
+        arguments
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        let out = reply(&s, "find_text", arguments);
+        assert_eq!(out["ok"], json!(true), "{out}");
+        let at = |m: &Value| m["address"].as_str().unwrap().to_owned();
+        let found: Vec<String> = out["data"]["matches"].as_array().unwrap().iter().map(at).collect();
+        (found, out)
+    };
+    let (found, out) = find("n5", json!({}));
+    assert_eq!(found, ["S!D2"], "{out}");
+    let why = json!([{"reason": "unknown_function", "name": "NOPE", "at": "S!E2", "count": 3, "old_values": 2}]);
+    assert_eq!(out["data"]["not_calculated"], why);
+    // the old text (`1`) of a calculated cell is found no more; no match is not said as certain
+    let (found, out) = find("n0", json!({}));
+    assert!(found.is_empty(), "{out}");
+    let said = "0 matches; 3 formula cell(s) not calculated, searched by an old text or not at all";
+    assert_eq!(out["summary"], json!(said));
+    // in the order of the cells, the calculated with the others; the same page by page
+    let all = ["S!A2", "S!D2", "S!A3", "S!D3", "S!A4", "S!D4", "S!A5", "S!D5"];
+    let (found, out) = find("^[cn]", json!({"regex": true, "range": "S!A2:D5"}));
+    assert_eq!(found, all);
+    assert_eq!(out["data"].get("not_calculated"), None, "{out}");
+    let (mut paged, mut cursor) = (Vec::new(), Value::Null);
+    let few = CallContext {
+        limits: ooxml_tools::Limits {
+            list_items: 3,
+            ..ooxml_tools::Limits::DEFAULT
+        },
+        ..CallContext::default()
+    };
+    loop {
+        let mut arguments = json!({"doc": d, "text": "^[cn]", "regex": true, "range": "S!A2:D5"});
+        if !cursor.is_null() {
+            arguments["cursor"] = cursor;
+        }
+        let out = call_as(&s, "find_text", arguments, &few);
+        paged.extend(
+            out["data"]["matches"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|m| m["address"].clone()),
+        );
+        cursor = out["next_cursor"].clone();
+        if cursor.is_null() {
+            break;
+        }
+    }
+    assert_eq!(json!(paged), json!(all));
+    // one not calculated is found by its old text
+    let old = sheet(&[&["Name"], &["=NOPE()|an old name"], &["=\"new\"|an old name"]]);
+    let d = opened(&s, &[("S", old)], STALE);
+    let out = data(&s, "find_text", json!({"doc": d, "text": "old"}));
+    assert_eq!(
+        (out["matches"].as_array().unwrap().len(), &out["matches"][0]["address"]),
+        (1, &json!("S!A2"))
+    );
+}
+
+/// A cell comparison and a search of a whole workbook calculate up to one limit, counted on what
+/// asks for it: what was read before changes no answer.
+#[test]
+fn a_whole_workbook_is_calculated_up_to_a_limit_whatever_was_read_before() {
+    const PAST: usize = 1_000;
+    let rows = vec![&["=\"a\"&amp;1|old", "=1+1|7"][..]; 100_000 + PAST / 2];
+    let s = session();
+    let one = opened(&s, &[("S", sheet(&rows))], STALE);
+    let two = opened(&s, &[("S", sheet(&rows))], r#"<calcPr calcId="191029"/>"#);
+    let limit = json!([{"reason": "limit", "at": "S!A100001", "count": PAST, "old_values": PAST}]);
+    let search = || data(&s, "find_text", json!({"doc": one, "text": "old"}));
+    let compare = || by_cell(&s, &two, &one);
+    let (found, compared) = (search(), compare());
+    assert_eq!(
+        (&found["kinds"]["cell"], &found["not_calculated"]),
+        (&json!(PAST / 2), &limit),
+        "{found}"
+    );
+    assert_eq!(compared["counts"]["cache_changed"], json!(200_000), "{compared}");
+    assert_eq!(
+        (&compared["old_values"], &compared["not_calculated"]["b"]),
+        (&json!(PAST), &limit)
+    );
+    // a range is calculated whole, and changes neither
+    let whole = data(&s, "find_text", json!({"doc": one, "text": "old", "range": "S!"}));
+    assert_eq!(
+        (whole["matches"].as_array().unwrap().len(), whole.get("not_calculated")),
+        (0, None)
+    );
+    assert_eq!((search(), compare()), (found, compared));
+}
+
+#[test]
+fn a_lists_values_are_those_a_read_gives() {
+    let s = session();
+    let rows = |odd: &str| {
+        sheet(&[
+            &["Code", "Size", "Codes", "Sizes"],
+            &["n1", "4", "=\"n\"&amp;1|old", "=2*2|9"],
+            &["old", "9", "=\"n\"&amp;2|old", odd],
+        ])
+    };
+    let on = lists(&["S!$C$2:$C$3", "S!$D$2:$D$3"]);
+    let read = |odd: &str| {
+        let d = opened(&s, &[("S", rows(odd) + &on)], STALE);
+        let schema = json!({"tables": [{"table": TABLE, "columns": [
+            {"name": "Code", "validation_list": true}, {"name": "Size", "validation_list": true}]}]});
+        let profile = data(&s, "xlsx_profile", json!({"doc": d, "target": TABLE}));
+        let checked = data(&s, "xlsx_validate_data", json!({"doc": d, "schema": schema}));
+        let rules = data(
+            &s,
+            "xlsx_read",
+            json!({"doc": d, "target": "S!A1:D3", "validations": true}),
+        );
+        let cells = json!([{"address": "S!A2", "text": "n2"}, {"address": "S!A3", "text": "old"},
+            {"address": "S!B2", "number": 4}, {"address": "S!B3", "number": 9}]);
+        let written = data(&s, "xlsx_set_cells", json!({"doc": d, "cells": cells}));
+        let allowed = |k: usize| profile["columns"][k]["validation"][0].clone();
+        ([allowed(0), allowed(1)], checked, rules["validations"].clone(), written)
+    };
+    let ([codes, sizes], checked, rules, written) = read("=3*3|1");
+    assert_eq!(
+        (&codes["values"], &sizes["values"]),
+        (&json!(["n1", "n2"]), &json!([4, 9]))
+    );
+    assert_eq!(checked["counts"], json!({"not_in_list": 1}), "{checked}");
+    assert_eq!(
+        (&rules[0]["count"], rules[1].get("not_calculated")),
+        (&json!(2), None),
+        "{rules}"
+    );
+    assert_eq!(
+        (&written["invalid"], written.get("unchecked")),
+        (&json!(["S!A3"]), None),
+        "{written}"
+    );
+
+    // an old value is used and said; a write is not refused by it
+    let why = |old: bool| {
+        let mut one = json!({"reason": "unknown_function", "name": "NOPE", "at": "S!D3", "count": 1});
+        if old {
+            one["old_values"] = json!(1);
+        }
+        json!([one])
+    };
+    let ([_, sizes], checked, rules, written) = read("=NOPE()|1");
+    assert_eq!(
+        (&sizes["values"], &sizes["not_calculated"]),
+        (&json!([4, 1]), &why(true))
+    );
+    assert_eq!(checked["counts"], json!({"not_in_list": 2}), "{checked}");
+    assert_eq!(
+        (&checked["not_calculated"], &rules[1]["not_calculated"]),
+        (&why(true), &why(true))
+    );
+    assert_eq!(
+        (&written["invalid"], &written["unchecked"]),
+        (&json!(["S!A3"]), &json!(["S!B3"]))
+    );
+    assert_eq!(written["not_calculated"], why(true), "{written}");
+    // one with no value: what the list allows is not known
+    let ([_, sizes], checked, rules, written) = read("=NOPE()");
+    assert_eq!((&sizes["values"], &sizes["not_calculated"]), (&json!([4]), &why(false)));
+    assert_eq!(
+        checked["counts"],
+        json!({"not_in_list": 1, "no_validation_list": 1}),
+        "{checked}"
+    );
+    assert_eq!(
+        (&rules[1]["count"], &written["unchecked"]),
+        (&json!(1), &json!(["S!B3"]))
+    );
+}
+
+/// Ends a call at one of its looks at its cancellation.
+#[derive(Default)]
+struct AtLook(AtomicUsize);
+
+impl Cancel for AtLook {
+    fn is_cancelled(&self) -> bool {
+        // 0: never; 1: from here on
+        let left = self.0.load(Ordering::SeqCst);
+        if left > 1 {
+            self.0.store(left - 1, Ordering::SeqCst);
+        }
+        left == 1
+    }
+}
+
+/// A write stopped anywhere, in the check of its value against a list too, writes nothing.
+#[test]
+fn a_write_stopped_while_a_list_is_calculated_leaves_the_workbook_as_it_was() {
+    let stops = |rules: &str| {
+        let at = Arc::new(AtLook::default());
+        let s = session_stopped_by(
+            SheetsFormat::new(repo_office_tables()),
+            Arc::clone(&at) as Arc<dyn Cancel>,
+        );
+        for look in 1.. {
+            // each time a workbook nothing is calculated of yet
+            let d = opened(&s, &[("S", stock() + rules)], STALE);
+            let shown = || data(&s, "xlsx_read", json!({"doc": d, "target": "S!A1:B5"}));
+            let before = shown();
+            at.0.store(look, Ordering::SeqCst);
+            let out = reply(
+                &s,
+                "xlsx_set_cells",
+                json!({"doc": d, "cells": [{"address": "S!A2", "text": "x"}]}),
+            );
+            at.0.store(0, Ordering::SeqCst);
+            if out["ok"] == json!(true) {
+                assert_ne!(shown(), before);
+                return look;
+            }
+            assert_eq!(out["error"]["code"], json!("timeout"), "{out}");
+            assert_eq!(shown(), before, "stopped at look {look}");
+            assert_eq!(reply(&s, "undo", json!({"doc": d}))["ok"], json!(false));
+        }
+        unreachable!()
+    };
+    let (none, listed) = (stops(""), stops(&lists(&["S!$D$2:$D$5"])));
+    assert!(listed > none, "{listed} looks with a list, {none} without");
 }
 
 #[test]
 fn a_cancelled_call_of_every_tool_ends_in_its_error() {
     let s = session();
     let d = edited(&s);
+    let listed = opened(&s, &[("S", stock() + &lists(&["S!$D$2:$D$5"]))], STALE);
     let token = CancelToken::new();
     token.cancel();
     let context = CallContext {
@@ -485,6 +823,16 @@ fn a_cancelled_call_of_every_tool_ends_in_its_error() {
         ("xlsx_profile", json!({"doc": d, "target": TABLE})),
         ("xlsx_trace", json!({"doc": d, "rows": [TABLE]})),
         ("describe", json!({"doc": d})),
+        ("find_text", json!({"doc": d, "text": "n"})),
+        ("xlsx_compare", json!({"a": d, "b": d, "tables": [], "cells": true})),
+        (
+            "xlsx_read",
+            json!({"doc": listed, "target": "S!A1", "validations": true}),
+        ),
+        (
+            "xlsx_set_cells",
+            json!({"doc": listed, "cells": [{"address": "S!A2", "text": "n5"}]}),
+        ),
         (
             "xlsx_compare",
             json!({"a": d, "b": d, "tables": [TABLE], "key": "Code"}),

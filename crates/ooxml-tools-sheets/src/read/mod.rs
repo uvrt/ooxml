@@ -59,6 +59,7 @@ mod trace;
 mod validate;
 mod withheld;
 
+pub(crate) use calculate::list_said;
 pub(crate) use catalogue::describe as describe_workbook;
 pub(crate) use compare::xlsx_compare;
 pub(crate) use dataset::read_dataset;
