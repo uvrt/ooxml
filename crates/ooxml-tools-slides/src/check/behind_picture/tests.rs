@@ -598,7 +598,7 @@ fn text_not_measured_is_counted_apart_and_is_no_issue() {
 }
 
 #[test]
-fn a_picture_is_read_once_a_call_only_where_text_lies_over_it_and_not_once_stopped() {
+fn a_picture_is_read_once_a_call_not_under_a_fill_and_not_once_stopped() {
     let picture = png(64, 64, |_, _| grey(250));
     let photo = pic("", (0, 0, 640, 720), "", STRETCH);
     let over = photo.clone()
@@ -616,4 +616,74 @@ fn a_picture_is_read_once_a_call_only_where_text_lies_over_it_and_not_once_stopp
     let stopped = checked_with(&deck_of("", &over, &picture), Some(&counted), &Asked(true));
     assert_eq!(counted.0.load(Ordering::Relaxed), 1);
     assert_eq!(stopped["code"], "timeout", "{stopped}");
+}
+
+/// A picture is decoded only where a text's lines lie over it, not where the text's box alone
+/// does, nor where its frame leaves room beside it.
+#[test]
+fn a_picture_beside_the_text_is_not_read() {
+    let light = png(64, 64, |_, _| grey(250));
+    let line = |colour: &str| text(4, (20, 20, 1200, 40), colour, "", "One line");
+    let reads = |deck: &Deck| {
+        let counted = Counted(AtomicUsize::new(0));
+        let found = checked_with(deck, Some(&counted), &NEVER);
+        (counted.0.load(Ordering::Relaxed), found)
+    };
+    // its lines end left of it: the box's centre, at 620, is over it
+    let beside = pic("", (500, 0, 700, 720), "", STRETCH);
+    let below = pic("", (0, 200, 1280, 500), "", STRETCH);
+    let tiled = pic(
+        "",
+        (500, 0, 700, 720),
+        "",
+        r#"<a:tile tx="0" ty="0" sx="100000" sy="100000" flip="none" algn="tl"/>"#,
+    );
+    let right_half = r#"<a:stretch><a:fillRect l="50000"/></a:stretch>"#;
+    let half = pic("", (0, 0, 1280, 720), "", right_half);
+    for (name, photo) in [
+        ("beside", &beside),
+        ("below", &below),
+        ("tiled", &tiled),
+        ("half", &half),
+    ] {
+        assert_eq!(
+            reads(&deck_of("", &(photo.clone() + &line("000000")), &light)).0,
+            0,
+            "{name}"
+        );
+        // one that cannot be decoded leaves the text measured on what is behind it
+        let (_, found) = reads(&deck_of("", &(photo.clone() + &line("EEEEEE")), b"no picture"));
+        assert_eq!(found["data"].get("contrast_unknown"), None, "{name}: {found}");
+        assert!(found["data"]["contrast"][0]["ratio"].is_number(), "{name}: {found}");
+    }
+    // one under the text and another beside it, each a part of its own: the first is read
+    let other = beside.replace(r#"id="3""#, r#"id="5""#).replace("rId9", "rId10");
+    let under = pic("", (0, 0, 400, 720), "", STRETCH);
+    let deck = deck_of("", &(under + &other + &line("000000")), &light);
+    let rels = "ppt/slides/_rels/slide1.xml.rels";
+    let package = deck.package().clone();
+    let stated = String::from_utf8(package.read(rels).unwrap().unwrap().to_vec()).unwrap();
+    let both = stated.replace(
+        "</Relationships>",
+        r#"<Relationship Id="rId10" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/other.png"/></Relationships>"#,
+    );
+    let package = package
+        .with_bytes(rels, Arc::from(both.into_bytes()))
+        .with_bytes("ppt/media/other.png", Arc::from(png(32, 32, |_, _| grey(9))));
+    let deck = Deck::read(package).unwrap();
+    assert_eq!(reads(&deck).0, 1);
+    // the text carried on over the second: both
+    let long = Deck::read(
+        deck.package().clone().with_bytes(
+            "ppt/slides/slide1.xml",
+            Arc::from(
+                String::from_utf8(deck.package().read("ppt/slides/slide1.xml").unwrap().unwrap().to_vec())
+                    .unwrap()
+                    .replace("One line", LONG)
+                    .into_bytes(),
+            ),
+        ),
+    )
+    .unwrap();
+    assert_eq!(reads(&long).0, 2);
 }

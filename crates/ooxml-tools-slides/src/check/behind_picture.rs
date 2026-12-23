@@ -154,13 +154,29 @@ impl Placed {
                 along((b * h - oy - tile.ty) / th, tile.flip.contains('y')),
             ));
         }
+        self.stretched((a, b))
+    }
+
+    /// Where the point of the frame lies in the picture stretched over it, by its stretch and
+    /// its crop; `None` beside either.
+    fn stretched(&self, (a, b): Point) -> Option<Point> {
         let [left, top, right, bottom] = self.stretch;
         let (u, v) = ((a - left) / (1.0 - left - right), (b - top) / (1.0 - top - bottom));
         if !((0.0..1.0).contains(&u) && (0.0..1.0).contains(&v)) {
             return None;
         }
         let [left, top, right, bottom] = self.crop;
-        Some((left + u * (1.0 - left - right), top + v * (1.0 - top - bottom)))
+        let at = (left + u * (1.0 - left - right), top + v * (1.0 - top - bottom));
+        ((0.0..1.0).contains(&at.0) && (0.0..1.0).contains(&at.1)).then_some(at)
+    }
+
+    /// Whether a point of `cell` lies over the picture, told without reading it: a tiled one
+    /// covers its frame.
+    fn lies_under(&self, cell: Rect) -> bool {
+        points(cell).any(|point| {
+            let within = self.frame.within(point);
+            within.is_some_and(|at| self.tile.is_some() || self.stretched(at).is_some())
+        })
     }
 }
 
@@ -226,8 +242,11 @@ impl<'c> Samples<'c> {
         read
     }
 
-    /// What `placed` shows of each of `cells`.
+    /// What `placed` shows of each of `cells`; a picture beside them all is not read.
     pub fn seen(&self, placed: &Placed, cells: &[Rect]) -> Seen {
+        if !cells.iter().any(|cell| placed.lies_under(*cell)) {
+            return Seen::Nothing;
+        }
         let effects = placed.effects.as_ref().map(blip_effects);
         // told before the picture is read: an effect no mean colour shows
         if effects.as_ref().is_some_and(|e| toned(e, [0.0; 3]).is_none()) {
@@ -262,15 +281,18 @@ impl<'c> Samples<'c> {
     }
 }
 
+/// The points looked at in `cell`.
+fn points((left, top, right, bottom): Rect) -> impl Iterator<Item = Point> {
+    #[allow(clippy::cast_precision_loss, reason = "a few points a cell")]
+    let along = |k: usize, from: f64, to: f64| from + (to - from) * (k as f64 + 0.5) / POINTS as f64;
+    (0..POINTS * POINTS).map(move |k| (along(k % POINTS, left, right), along(k / POINTS, top, bottom)))
+}
+
 /// The mean of `colour` (straight, 0-1, with its opacity; `None` see-through) over `cell`, at
 /// `opacity`.
 fn mean(cell: Rect, opacity: f64, colour: impl Fn(Point) -> Option<[f64; 4]>) -> Candidate {
-    let (left, top, right, bottom) = cell;
-    #[allow(clippy::cast_precision_loss, reason = "a few points a cell")]
-    let along = |k: usize, from: f64, to: f64| from + (to - from) * (k as f64 + 0.5) / POINTS as f64;
     let (mut sums, mut hidden) = ([0.0; 3], 0.0);
-    for k in 0..POINTS * POINTS {
-        let point = (along(k % POINTS, left, right), along(k / POINTS, top, bottom));
+    for point in points(cell) {
         if let Some([r, g, b, a]) = colour(point) {
             for (sum, value) in sums.iter_mut().zip([r, g, b]) {
                 *sum += value * a;
