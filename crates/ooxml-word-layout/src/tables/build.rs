@@ -45,6 +45,8 @@ pub struct Frame {
     pub page_left: Q,
     /// The column's width.
     pub column_width: Q,
+    /// The width its columns are sized for ([`crate::table::RoomAt::sized`]).
+    pub sized: Q,
     /// The page's width (a floating table positioned against the page is laid out across
     /// it).
     pub page_width: Q,
@@ -198,6 +200,7 @@ impl Laying<'_, '_, '_, '_> {
                     self.frame = Frame {
                         page_left: Q::from_integer(0),
                         column_width: self.frame.page_width,
+                        sized: self.frame.page_width,
                         ..self.frame
                     };
                 }
@@ -334,7 +337,7 @@ impl Laying<'_, '_, '_, '_> {
                 }
             }
         }
-        let checked = grid_lines(&self.spec, frame.column_width).and_then(|lines| {
+        let checked = grid_lines(&self.spec, frame.column_width, frame.sized).and_then(|lines| {
             match autofit_unmodelled(&self.spec).filter(|_| self.autofit && self.spec.extents.is_none()) {
                 Some(why) => Err(unsupported(why)),
                 None => Ok(lines),
@@ -345,11 +348,11 @@ impl Laying<'_, '_, '_, '_> {
             Err(why) => {
                 self.fall_back(why)?;
                 self.autofit = false;
-                grid_lines(&self.spec, frame.column_width)?
+                grid_lines(&self.spec, frame.column_width, frame.sized)?
             }
         };
         let widened = self.spec.resolved.grid.len() > self.input.table.grid.len()
-            && int(self.spec.resolved.grid.iter().sum()) > autofit_room(&self.spec, frame.column_width);
+            && int(self.spec.resolved.grid.iter().sum()) > autofit_room(&self.spec, frame.sized);
         if self.autofit && self.spec.extents.is_some() && widened {
             self.approximate(
                 "table",
@@ -422,6 +425,7 @@ impl Laying<'_, '_, '_, '_> {
             extras: Vec::new(),
             floating: None,
             fit_right: Q::default(),
+            in_percent: self.spec.in_percent(),
         };
         table.fit_right = fit_right(&table, &resolved);
         if let Some(position) = self.floating.take() {
@@ -737,6 +741,7 @@ impl Laying<'_, '_, '_, '_> {
             frame: Frame {
                 page_left: edges.text_left,
                 column_width: edges.text_right - edges.text_left,
+                sized: edges.text_right - edges.text_left,
                 ..self.frame
             },
             previous_style,

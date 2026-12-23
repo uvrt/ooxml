@@ -57,6 +57,9 @@ KINDS = {
     "full_pct": (FULL, FIXED, '<w:tcW w:w="2500" w:type="pct"/>'),
     "full_auto": (FULL, "", None),
     "auto": ('<w:tblW w:w="0" w:type="auto"/>', "", ""),
+    "half": ('<w:tblW w:w="2500" w:type="pct"/>', FIXED, None),
+    "fits": ('<w:tblW w:w="2750" w:type="pct"/>', FIXED, None),
+    "over": ('<w:tblW w:w="2850" w:type="pct"/>', FIXED, None),
     "fixed": ('<w:tblW w:w="0" w:type="auto"/>', FIXED, None),
 }
 
@@ -72,10 +75,10 @@ def row(first: int, count: int, trpr: str = "") -> Row:
 
 
 def beside(rows: list, *, at: float = 0, size: tuple = (200, 200), fillers: int = 2, kind: str = "full",
-           widths: tuple = (4513, 4513)) -> tuple:
-    """``rows`` after a filler anchoring a drawing of ``size``, ``at`` pt from the column; the
-    table's widths stated as ``kind`` (:data:`KINDS`)."""
-    anchor = Para("F90 anchor", lead=drawing(*size, at, 0)).xml()
+           down: float = 0, widths: tuple = (4513, 4513)) -> tuple:
+    """``rows`` after a filler anchoring a drawing of ``size``, ``at`` pt from the column and
+    ``down`` pt below the filler's top; the table's widths stated as ``kind`` (:data:`KINDS`)."""
+    anchor = Para("F90 anchor", lead=drawing(*size, at, down)).xml()
     return Case(fillers, rows, tblpr=KINDS[kind][1], widths=widths, before=[anchor]), "", kind
 
 
@@ -92,6 +95,21 @@ CASES: dict[str, tuple] = {
     "beside_auto": beside([row(1, 24), row(49, 6)], kind="auto"),
     "beside_fixed_split": beside([row(1, 30), row(61, 6)], kind="fixed", widths=(2300, 2300), size=(200, 120),
                                  fillers=27),
+    "beside_auto_right": beside([row(1, 24), row(49, 6)], kind="auto", at=251),
+    "beside_auto_short": beside([row(1, 2), row(5, 2)], kind="auto"),
+    "beside_auto_short_right": beside([row(1, 2), row(5, 2)], kind="auto", at=251),
+    "beside_half": beside([row(1, 12), row(25, 6)], kind="half", widths=(2256, 2256)),
+    "beside_half_right": beside([row(1, 12), row(25, 6)], kind="half", widths=(2256, 2256), at=251),
+    "beside_fits": beside([row(1, 12), row(25, 6)], kind="fits", widths=(2482, 2482)),
+    "beside_over": beside([row(1, 12), row(25, 6)], kind="over", widths=(2572, 2572)),
+    "beside_auto_split": beside([row(1, 30), row(61, 6)], kind="auto", size=(200, 120), fillers=27),
+    "beside_auto_split_right": beside([row(1, 30), row(61, 6)], kind="auto", size=(200, 120), fillers=27, at=251),
+    "beside_half_split": beside([row(1, 30), row(61, 6)], kind="half", widths=(2256, 2256), size=(200, 120),
+                                fillers=27),
+    "beside_fixed_rows": beside([row(1 + 12 * k, 6) for k in range(6)], kind="fixed", widths=(2300, 2300),
+                                size=(200, 120), fillers=27),
+    "beside_starts_low": beside([row(1 + 12 * k, 6) for k in range(6)], kind="auto", size=(200, 100), fillers=2,
+                                down=50),
     "columns": columns([row(1, 12), row(25, 12), row(49, 12)], 26),
     "columns_header": columns([row(1, 2, HEADER), row(5, 12), row(29, 12), row(53, 12)], 24),
     "columns_auto": columns([row(1, 12), row(25, 12), row(49, 12)], 26, kind="auto"),
@@ -99,6 +117,11 @@ CASES: dict[str, tuple] = {
     "columns_split": columns([row(1, 36)], 26, kind="auto"),
     "columns_widening": columns([row(1, 12), row(25, 12), row(49, 12)], 26, cols=WIDENING),
     "columns_widening_auto": columns([row(1, 12), row(25, 12), row(49, 12)], 26, cols=WIDENING, kind="auto"),
+    "second_full": columns([row(1, 12), row(25, 30), row(85, 6)], 41),
+    "second_auto": columns([row(1, 12), row(25, 30), row(85, 6)], 41, kind="auto"),
+    "second_fixed": columns([row(1, 12), row(25, 30), row(85, 6)], 41, kind="fixed"),
+    "second_widening_auto": columns([row(1, 12), row(25, 30), row(85, 6)], 41, cols=WIDENING, kind="auto"),
+    "columns_auto_split": columns([row(1, 36), row(73, 6)], 26, kind="auto"),
     "nested": beside([Row([Outer([words(1, 6), Inner([Row([Cell([words(7, 9)])]), Row([Cell([words(16, 9)])])],
                                                     widths=(3800,)), words(25, 6)]), Cell([words(31, 24)])])]),
     "cell_drawing": beside([Row([Cell([words(1, 18, lead=drawing(40, 45, 0, 0))]), Cell([words(19, 18)])]),

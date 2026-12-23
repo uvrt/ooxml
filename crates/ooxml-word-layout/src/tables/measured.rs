@@ -88,6 +88,8 @@ pub struct MeasuredTable {
     /// (`table_fits`: its last grid line with its right border's outer part in mode 15,
     /// less its last cell's right offset below).
     pub fit_right: Q,
+    /// Its width is stated in percent of its column's.
+    pub in_percent: bool,
 }
 
 impl MeasuredTable {
@@ -239,6 +241,10 @@ impl TableFlow for MeasuredTable {
 
     fn fits(&self, width: Q) -> bool {
         self.fit_right <= width
+    }
+
+    fn in_percent(&self) -> bool {
+        self.in_percent
     }
 
     fn rows(&self) -> usize {

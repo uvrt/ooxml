@@ -17,6 +17,7 @@ use crate::flow::{FlowItem, ParaItem, TableItem};
 use crate::notes::NoteLines;
 use crate::px::Px;
 use crate::rebreak::Lines;
+use crate::table::RoomAt;
 use crate::vertical::{keeps_space_before_at_page_top, page_top_gap, paragraph_gap};
 
 mod tables;
@@ -56,6 +57,10 @@ pub(crate) struct Frame {
     pub notes: Vec<PlacedNote>,
     /// The lines of notes the column (or page) before could not hold, at its foot first.
     pub carried: NoteRest,
+    /// The room the table it starts in was placed in before it, and the one the table it
+    /// ends in was placed in.
+    pub room_before: Option<RoomAt>,
+    pub room_after: Option<RoomAt>,
 }
 
 impl Frame {
@@ -82,6 +87,8 @@ impl Frame {
             pooled: false,
             notes: Vec::new(),
             carried: std::sync::Arc::from(Vec::new()),
+            room_before: None,
+            room_after: None,
         }
     }
 }
@@ -167,11 +174,12 @@ impl PageContext<'_> {
         &self,
         start: &Position,
         story: PageStory,
-        carry: &NoteRest,
+        (carry, room): super::Carry<'_>,
         page_index: usize,
     ) -> Result<LaidPage, (LaidPage, Stopped)> {
         let laid = |floats: Floats<'_>, tops: &mut Tops| {
             let mut page = LaidPage::empty(start, std::sync::Arc::clone(carry));
+            page.room_before = room;
             let scanned = self.scan(start, story, None, &mut page, floats, tops);
             match scanned {
                 Ok(end) => {
@@ -212,6 +220,7 @@ impl PageContext<'_> {
             let (stacked, reach) = self.stacked_bands(page_index, bands, |fixed| {
                 let mut found = Tops::default();
                 let mut scratch = LaidPage::empty(start, std::sync::Arc::clone(carry));
+                scratch.room_before = room;
                 let floats = Floats {
                     bands: fixed,
                     wraps: &[],
@@ -370,7 +379,7 @@ impl PageContext<'_> {
             }
         };
         let end = self.floating_with_next(end, start);
-        finish(stack, &end, frame, top);
+        finish(stack, &end, start, frame, top);
         Ok(end)
     }
 
@@ -735,9 +744,25 @@ fn with_floats(mut page: LaidPage, bands: Vec<Band>, wraps: Vec<crate::wrap::Wra
     page
 }
 
+/// The room the table a page (or a column `offset` twips right of the first) ends in goes
+/// on in: its last row's there, `before` where the page holds none of it; `None` where the
+/// page ends in no table, or in one laid out in its own column.
+fn room_after(rows: &[PlacedTableRow], end: &Position, before: Option<RoomAt>, offset: i64) -> Option<RoomAt> {
+    if end.line == 0 && end.part.is_empty() {
+        return None;
+    }
+    match rows.iter().rev().find(|r| r.item == end.item && !r.row.header) {
+        Some(last) => last.room.as_ref().map(|room| RoomAt {
+            left: room.at.left - offset,
+            ..room.at
+        }),
+        None => before,
+    }
+}
+
 /// A scan's end: what the page holds ends where the next starts (lines and rows the keeps
 /// sent on are dropped), and the column (or page) records where its stack ends.
-fn finish(stack: Stack<'_>, end: &ScanEnd, frame: Option<&mut Frame>, top: Px) {
+fn finish(stack: Stack<'_>, end: &ScanEnd, start: &Position, frame: Option<&mut Frame>, top: Px) {
     // What the page holds ends where the next starts.
     let lines_from = stack.lines_from;
     let kept: Vec<PlacedLine> = stack
@@ -761,6 +786,11 @@ fn finish(stack: Stack<'_>, end: &ScanEnd, frame: Option<&mut Frame>, top: Px) {
             r.row.header || at < end.end
         })
         .collect();
+    let (before, offset) = match frame.as_deref() {
+        Some(f) => (f.room_before, f.offset),
+        None => (stack.out.room_before, 0),
+    };
+    let room_after = room_after(&rows, &end.end, before.filter(|_| start.item == end.end.item), offset);
     stack.out.rows.extend(rows);
     let notes = stack.foot.kept(&end.end);
     let stack_end = |top: Px| {
@@ -773,6 +803,7 @@ fn finish(stack: Stack<'_>, end: &ScanEnd, frame: Option<&mut Frame>, top: Px) {
     };
     if let Some(f) = frame {
         f.notes = notes;
+        f.room_after = room_after;
         if f.first_top.is_none() {
             f.first_top = stack.first_top;
         }
@@ -787,5 +818,6 @@ fn finish(stack: Stack<'_>, end: &ScanEnd, frame: Option<&mut Frame>, top: Px) {
             .last()
             .map_or_else(|| std::sync::Arc::from(Vec::new()), |n| n.rest().into());
         stack.out.notes = notes;
+        stack.out.room_after = room_after;
     }
 }

@@ -71,6 +71,7 @@ impl WordTables {
             frame: Frame {
                 page_left: Q::from_integer(i128::from(margins.left + margins.gutter)),
                 column_width: Q::from_integer(i128::from(job.section.column_width(0))),
+                sized: Q::from_integer(i128::from(job.sized.unwrap_or_else(|| job.section.column_width(0)))),
                 page_width: Q::from_integer(i128::from(job.section.props.page_size.width)),
                 page: CellPage {
                     width: job.section.props.page_size.width,
