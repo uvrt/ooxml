@@ -30,6 +30,9 @@ pub(super) const MAX_GROUPS: usize = 10_000;
 const MAX_RUNS: usize = 1_000_000;
 /// The most numbers (medians) and keys (distinct counts) held, over every value.
 const MAX_KEPT: usize = 1_000_000;
+/// The issue of a dataset's text that is one number or another, or none, by a locale that is
+/// not known ([`ooxml_sheets::cells::reads_by_locale`]): never coerced.
+pub(super) const LOCALE_NUMBER: &str = "locale_number_text";
 const MS_PER_DAY: i64 = 86_400_000;
 
 /// One cell as a pass reads it: what a read gives of it (`a`, `v`, `t`, `issue`, `serial`,
@@ -41,6 +44,19 @@ pub(super) struct Read {
     pub(super) row: u32,
     pub(super) cleaned: bool,
     pub(super) unmatched: bool,
+    /// Under whose settings its text is read as a number.
+    pub(super) number: Numeral,
+}
+
+/// Under whose settings a text value is read as a number, and the number it reads as.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Numeral {
+    /// Those the pass reads by: a workbook's cell.
+    Pass,
+    /// Its dataset's own, whatever workbook the call names.
+    Own(Option<f64>),
+    /// Its dataset's, which are not known: a number no locale reads as another.
+    Unknown(Option<f64>),
 }
 
 impl Read {
@@ -179,6 +195,7 @@ pub(super) fn type_pass(
                     let issue: Option<&'static str> = match value.issue() {
                         Some("number_as_text") => Some("number_as_text"),
                         Some("date_as_text") => Some("date_as_text"),
+                        Some(LOCALE_NUMBER) => Some(LOCALE_NUMBER),
                         Some(_) => None,
                         None => local
                             .zip(value.v().as_str())
@@ -517,7 +534,11 @@ fn usable(value: &Read, t: &str, date1904: bool, coercing: &Coercing<'_>) -> Opt
         }
         let text = value.v().as_str()?;
         return match (t, value.issue()) {
-            ("number", Some("number_as_text")) => text_number(text, coercing.numbers).map(Used::Number),
+            ("number", Some("number_as_text")) => match value.number {
+                Numeral::Pass => text_number(text, coercing.numbers),
+                Numeral::Own(x) | Numeral::Unknown(x) => x,
+            }
+            .map(Used::Number),
             ("date" | "datetime", Some("date_as_text")) => text_date(text, &coercing.dates)
                 .and_then(|shown| iso_key(&shown, t, date1904))
                 .map(Used::Moment),

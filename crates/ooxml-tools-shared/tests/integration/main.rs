@@ -6,8 +6,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use ooxml_tools::ToolArgs;
-use ooxml_tools_shared::{EditSmartArt, SetProperties, StyleByValue};
-use serde_json::Value;
+use ooxml_tools_shared::{Check, EditSmartArt, SetProperties, StyleByValue};
+use serde_json::{json, Value};
 
 fn golden(name: &str) -> String {
     let path = format!("{}/tests/golden/{name}.json", env!("CARGO_MANIFEST_DIR"));
@@ -62,4 +62,30 @@ fn set_properties_is_unchanged_for_documents_and_decks() {
             "pivots"
         ]
     );
+}
+
+/// `check` is one tool for decks and Word documents: an argument given as a value of
+/// `include` is told apart from a value there is none of (round 74).
+#[test]
+fn an_argument_given_as_a_value_of_include_is_named_with_its_example() {
+    let spec = Check::spec();
+    let said = |value: &str| {
+        let refused = spec
+            .accept(json!({"doc": "d1", "include": ["validate", value]}))
+            .unwrap_err();
+        assert!(refused.way_out().unwrap().valid_options().contains(&json!("validate")));
+        refused.message().to_owned()
+    };
+    assert_eq!(
+        said("contrast"),
+        "include[1] is 'contrast'; not one of the allowed values; contrast is an argument of its own, not a value of include: give contrast, for example 4.5"
+    );
+    assert!(said("spacing").ends_with("give spacing, for example 8"));
+    // no example where the schema shows none; the field itself and other text as before
+    assert!(said("min_size").ends_with("give min_size"));
+    assert_eq!(
+        said("include"),
+        "include[1] is 'include'; not one of the allowed values"
+    );
+    assert!(said("validat").ends_with("did you mean 'validate'?"));
 }

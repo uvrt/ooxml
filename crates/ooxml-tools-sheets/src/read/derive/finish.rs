@@ -17,7 +17,7 @@ use super::stages::Staged;
 use crate::args::DeriveSort;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_sheets::book::FormatKind;
-use ooxml_sheets::cells::serial_text;
+use ooxml_sheets::cells::{serial_text, ReadSettings};
 use ooxml_sheets::exact::{round_half_away, Ratio};
 use ooxml_sheets::source::Uncalculated;
 use ooxml_tools::datasets::{Cache, CACHE_EXTERNAL, CACHE_STATUSES};
@@ -61,6 +61,8 @@ pub(super) struct Unlisted {
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Derived {
     pub(super) address: String,
+    /// How its text reads as numbers, where that is known.
+    pub(super) settings: Option<ReadSettings>,
     pub(super) columns: Vec<String>,
     pub(super) key_columns: usize,
     pub(super) types: Vec<&'static str>,
@@ -179,6 +181,7 @@ pub(super) fn finish(
     };
     Ok(Derived {
         address: sourcing.address(),
+        settings: None,
         columns,
         key_columns,
         types,
