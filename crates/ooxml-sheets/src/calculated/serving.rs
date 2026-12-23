@@ -7,9 +7,10 @@
 //! a cell hidden from the model.
 
 use super::{CalculateError, Calculated, Cause, Limits, Reading, Room, Value, Values};
-use crate::book::{BuiltinFormats, Cache, Styles};
+use crate::book::{BuiltinFormats, Cache, NumberFormat, Styles};
 use crate::cells::{calculated, CellData, ReadSettings, TypedCell};
 use crate::Area;
+use std::collections::HashMap;
 
 /// Why a cell is not given a calculated value.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -25,6 +26,8 @@ pub struct Serving<'a> {
     reading: Reading<'a>,
     settings: &'a ReadSettings,
     styles: Option<Styles>,
+    /// The formats of the styles met: one is worked out once a read, not once a cell.
+    formats: HashMap<i64, NumberFormat>,
     /// The sheet looked up last, as an address writes it.
     sheet: Option<Sheet>,
 }
@@ -49,6 +52,7 @@ impl<'a> Serving<'a> {
             },
             settings,
             styles: None,
+            formats: HashMap::new(),
             sheet: None,
         }
     }
@@ -121,6 +125,7 @@ impl<'a> Serving<'a> {
             Cache::Stale(why) => Some(why),
             _ => None,
         };
+        let formats = &mut self.formats;
         let served = cells.iter_mut().zip(found).map(|((_, cell), found)| {
             let Some(Calculated {
                 value,
@@ -134,7 +139,8 @@ impl<'a> Serving<'a> {
                 Err(cause) => Some(Unserved::Cause(cause)),
                 Ok(value) => {
                     let on = rests_on.filter(|_| unverified);
-                    calculated(cell, data(value), &styles.format(style), workbook.date1904(), on);
+                    let format = formats.entry(style).or_insert_with(|| styles.format(style));
+                    calculated(cell, data(value), format, workbook.date1904(), on);
                     None
                 }
             }
