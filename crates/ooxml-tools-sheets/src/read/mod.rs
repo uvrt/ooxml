@@ -228,9 +228,7 @@ fn read(call: &BookCall<'_>, args: &XlsxRead, found: &Found<'_>, held: Option<&H
         data.insert(UNMATCHED.into(), counted(&filled.unmatched));
         notes.push(unmatched_warning(filled.unmatched.len(), first, None));
     }
-    if let Some(causes) = &filled.not_calculated {
-        data.insert("not_calculated".into(), causes.clone());
-    }
+    data.extend(filled.not_calculated.clone().map(|c| ("not_calculated".to_owned(), c)));
     data.extend(found.extras(call, &covered(found, &areas, filled.shown.len()), merges)?);
     let shape = (total, width, names_cut);
     let (cut, next_cursor) = cut_of(found, &filled, stop, shape, &arguments);

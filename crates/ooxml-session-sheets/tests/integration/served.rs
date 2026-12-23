@@ -13,7 +13,14 @@ const FULL: &str = r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#;
 #[test]
 fn a_calculated_value_is_typed_and_shown_as_a_saved_one() {
     let s = session();
-    let made = ["=A1/2", "{1}=B1/4", "{2}=C1+1", "=D1&\" on *time*\"", "=A1>1", "=A1/0"];
+    let made = [
+        "=A1/2",
+        "{1}=B1/4",
+        "{2}=C1+1",
+        "=D1&amp;\" on *time*\"",
+        "=A1>1",
+        "=A1/0",
+    ];
     let made = [&made[..], &["{4}=C1*0+1.5", "{2}=0-5", "=A1/8"]].concat();
     let rows = sheet(&[&["84", "0.5", "46027.25", "12:00"], &made]);
     let d = opened(&s, &[("Stock", rows)], "");
@@ -118,9 +125,9 @@ fn declared(fields: &Value) -> Session {
 fn lines(gap: &str) -> String {
     let rows = sheet(&[
         &["Code", "Qty", "Double", "Label"],
-        &["L-1", "2", "=B2*2", "=\"no: \"&A2"],
+        &["L-1", "2", "=B2*2", "=\"no: \"&amp;A2"],
         &["L-2", "3", "=B3*2", gap],
-        &["L-3", "4", "=NOPE()", "=\"no: \"&A4"],
+        &["L-3", "4", "=NOPE()", "=\"no: \"&amp;A4"],
     ]);
     rows
 }
@@ -130,7 +137,7 @@ fn every_form_of_a_read_gives_it_and_a_columns_rules_clean_it() {
     let plain = json!([{"column": "A", "id": "code"}, {"column": "B", "id": "qty"}, {"column": "C", "id": "double"},
         {"column": "D", "id": "label", "clean": {"strip": "^no: "}}]);
     let s = declared(&plain);
-    let d = opened(&s, &[("Lines", lines("=\"no: \"&A3"))], "");
+    let d = opened(&s, &[("Lines", lines("=\"no: \"&amp;A3"))], "");
     for (target, more, expected) in [
         ("Lines!C2", json!({"cells_only": true}), json!([[4]])),
         (

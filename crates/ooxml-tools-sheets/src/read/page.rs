@@ -509,14 +509,13 @@ impl<'g> Filler<'g> {
     /// whole for the next page.
     pub(crate) fn push(&mut self, values: &[ReadValue]) -> bool {
         let big = |n: usize| isize::try_from(n).unwrap_or(isize::MAX);
-        let (giving, cap) = (self.giving, self.cap);
+        let (giving, cap, budget) = (self.giving, self.cap, self.budget);
         let begins = if self.index == 0 { self.start } else { At::row(self.row) };
         let mut row = RowGiven {
             used: 2,
             ..RowGiven::default()
         };
         let mut stop = None;
-        let budget = self.budget;
         // what the row says of its cells not calculated takes its room first
         let causes = self.causes.with(values.iter().skip(begins.column));
         let extra = causes.as_ref().map_or(0, |c| c.size() - self.causes.size());
@@ -574,12 +573,8 @@ impl<'g> Filler<'g> {
             }
         }
         if let Some(all) = causes {
-            // a row split: only the cells given
             let given = values.iter().skip(begins.column).take(row.cells.len());
-            self.causes = match &stop {
-                Some(_) => self.causes.with(given).unwrap_or_else(|| Causes::within(budget)),
-                None => all,
-            };
+            self.causes = stop.map_or(all, |_| self.split_causes(given));
         }
         let page = &mut self.page;
         self.used += row.used + extra;
@@ -596,6 +591,11 @@ impl<'g> Filler<'g> {
         self.row += 1;
         self.index += 1;
         page.stop.is_none()
+    }
+
+    /// The causes with those of a split row's cells `given` alone.
+    fn split_causes<'v>(&self, given: impl Iterator<Item = &'v ReadValue>) -> Causes {
+        self.causes.with(given).unwrap_or_else(|| self.causes.clone())
     }
 
     /// The page as filled.

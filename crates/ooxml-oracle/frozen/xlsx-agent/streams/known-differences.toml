@@ -276,3 +276,75 @@ at = 2
 tool = "xlsx_write_table"
 fields = ["result.error.details.given", "result.error.details.limit", "result.error.details.setting"]
 cause = "Round 63 R3.9: xlsx_write_table's refusal of more than 5,000 cells names the cells given, the limit and the setting that raises it (max_cells_per_write), which 0.1's refusal did not carry"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_a_table_reads_typed_with_addresses_and_its_columns#1"
+at = 3
+tool = "xlsx_read"
+fields = ["result.data.rows[3][2].cache", "result.data.rows[3][2].issue", "result.data.rows[3][2].t", "result.data.rows[3][2].v"]
+cause = "the calculator (fx-f2b), no saved value: xlsx_read gives a formula's calculated value (=C2*2 with C2 12.5: 25) with cache calculated, where 0.1 gave a blank with the issue no_cached_value"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_every_address_form_reads[column]#1"
+at = 3
+tool = "xlsx_read"
+fields = ["result.data.rows[3][0].cache", "result.data.rows[3][0].issue", "result.data.rows[3][0].t", "result.data.rows[3][0].v"]
+cause = "the calculator (fx-f2b), no saved value: xlsx_read gives a formula's calculated value (=C2*2 with C2 12.5: 25) with cache calculated, where 0.1 gave a blank with the issue no_cached_value"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_a_range_is_clipped_to_the_used_range_and_says_so#1"
+at = 3
+tool = "xlsx_read"
+fields = ["result.data.rows[4][2].cache", "result.data.rows[4][2].issue", "result.data.rows[4][2].t", "result.data.rows[4][2].v"]
+cause = "the calculator (fx-f2b), no saved value: xlsx_read gives a formula's calculated value (=C2*2 with C2 12.5: 25) with cache calculated, where 0.1 gave a blank with the issue no_cached_value"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_a_range_is_clipped_to_the_used_range_and_says_so#1"
+at = 4
+tool = "xlsx_read"
+fields = ["result.data.rows[4][0].cache", "result.data.rows[4][0].issue", "result.data.rows[4][0].t", "result.data.rows[4][0].v"]
+cause = "the calculator (fx-f2b), no saved value: xlsx_read gives a formula's calculated value (=C2*2 with C2 12.5: 25) with cache calculated, where 0.1 gave a blank with the issue no_cached_value"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_a_range_is_clipped_to_the_used_range_and_says_so#1"
+at = 5
+tool = "xlsx_read"
+fields = ["result.data.rows[4][2].cache", "result.data.rows[4][2].issue", "result.data.rows[4][2].t", "result.data.rows[4][2].v"]
+cause = "the calculator (fx-f2b), no saved value: xlsx_read gives a formula's calculated value (=C2*2 with C2 12.5: 25) with cache calculated, where 0.1 gave a blank with the issue no_cached_value"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_a_page_is_limited_and_the_cursor_gives_the_next#1"
+at = 4
+tool = "xlsx_read"
+fields = ["result.data.rows[0][2].cache", "result.data.rows[0][2].issue", "result.data.rows[0][2].t", "result.data.rows[0][2].v"]
+cause = "the calculator (fx-f2b), no saved value: xlsx_read gives a formula's calculated value (=C2*2 with C2 12.5: 25) with cache calculated, where 0.1 gave a blank with the issue no_cached_value"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_set_cells"
+case = "test_set_cells::test_xlsx_set_cells_writes_typed_cells_in_one_step#1"
+at = 4
+tool = "xlsx_read"
+fields = ["result.data.rows[0][8].cache", "result.data.rows[0][8].issue", "result.data.rows[0][8].t", "result.data.rows[0][8].v"]
+cause = "the calculator (fx-f2b), no saved value: xlsx_read gives a formula's calculated value (=D15*2 with D15 3: 6) with cache calculated, where 0.1 gave a blank with the issue no_cached_value"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_set_cells"
+case = "test_set_cells::test_xlsx_set_cells_writes_typed_cells_in_one_step#1"
+at = 5
+tool = "xlsx_read"
+fields = ["result.data.rows[0][0].cache"]
+cause = "the calculator (fx-f2b), saved value an edit left stale: xlsx_read gives the calculated value (=SUM(Stock!F10:F14): 42+100+72+85.5+0, still 299.5) with cache calculated, where 0.1 gave the saved one with invalidated"

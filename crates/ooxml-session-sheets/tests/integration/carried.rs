@@ -19,7 +19,7 @@ fn base() -> Vec<(String, String)> {
     let shared = r#"<row r="4"><c r="A4"><f t="shared" ref="A4:B4" si="0">B!A1+COLUMN(A1)</f></c><c r="B4"><f t="shared" si="0"/></c></row><row r="9"><c r="F9" t="s"><v>0</v></c><c r="G9" t="s"><v>2</v></c></row></sheetData>"#;
     let a = sheet(&[
         &["$0", "=B!A1*2", "=LEN(A1)", "{2}=B!A1", "=Rate+1"],
-        &["=SUM(B!A1:A2)", "=G9&\"x\"", "=B!B1", "=C!A1"],
+        &["=SUM(B!A1:A2)", "=G9&amp;\"x\"", "=B!B1", "=C!A1"],
     ]);
     let a = a.replace("</sheetData>", shared);
     let sheets = [

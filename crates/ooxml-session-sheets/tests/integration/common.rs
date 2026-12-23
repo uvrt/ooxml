@@ -200,7 +200,7 @@ pub fn zipped(parts: Vec<(String, String)>) -> Vec<u8> {
     writer.finish(b"").unwrap()
 }
 
-/// Rows of cells: `5` a number, `$1` a shared string, `=A1` a formula, `=A1|5` with its saved value, `` none, any
+/// Rows of cells, as XML writes them: `5` a number, `$1` a shared string, `=A1` a formula, `=A1|5` with its saved value, `` none, any
 /// other a text; `{2}` before one is its style.
 pub fn sheet(rows: &[&[&str]]) -> String {
     let mut out = String::from("<sheetData>");
@@ -211,10 +211,9 @@ pub fn sheet(rows: &[&[&str]]) -> String {
                 Some(rest) => (&rest[..1], &rest[2..]),
                 None => ("0", *cell),
             };
-            let text = |t: &str| t.replace('&', "&amp;").replace('<', "&lt;");
             match cell.strip_prefix('=').map(|f| f.split_once('|').unwrap_or((f, ""))) {
-                Some((f, "")) => write!(out, r#"<c r="{c}{r}" s="{style}"><f>{}</f></c>"#, text(f)),
-                Some((f, v)) => write!(out, r#"<c r="{c}{r}" s="{style}"><f>{}</f><v>{v}</v></c>"#, text(f)),
+                Some((f, "")) => write!(out, r#"<c r="{c}{r}" s="{style}"><f>{}</f></c>"#, f),
+                Some((f, v)) => write!(out, r#"<c r="{c}{r}" s="{style}"><f>{}</f><v>{v}</v></c>"#, f),
                 None if cell.is_empty() => Ok(()),
                 None if cell.starts_with('$') => {
                     write!(out, r#"<c r="{c}{r}" s="{style}" t="s"><v>{}</v></c>"#, &cell[1..])
@@ -223,7 +222,7 @@ pub fn sheet(rows: &[&[&str]]) -> String {
                 None => write!(
                     out,
                     r#"<c r="{c}{r}" s="{style}" t="inlineStr"><is><t>{}</t></is></c>"#,
-                    text(cell)
+                    cell
                 ),
             }
             .unwrap();
