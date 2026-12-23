@@ -118,21 +118,36 @@ fn moved(out: &mut Positions, by: Units) {
     }
 }
 
+/// Where `line`'s last drawn piece ends once placed at `out`; `None` where it draws none.
+fn drawn_end(items: &[Piece], line: &Line, out: &Positions) -> Option<(usize, Units)> {
+    let last = last_drawn(items, line)?;
+    let (pen, piece) = (out.at.get(&last)?, items.get(last)?);
+    let width = match piece.kind {
+        PieceKind::SoftHyphen => piece.hyphen(),
+        PieceKind::Tab => Units::ZERO,
+        _ => piece.width(),
+    };
+    Some((last, *pen + width))
+}
+
+/// Where a paragraph's first line ends set from the left, layout units from the column's
+/// left edge: its last drawn piece's right edge, or its start where it draws nothing.
+pub(crate) fn natural_end(items: &[Piece], line: &Line, geometry: &Geometry) -> Units {
+    let setting = Setting {
+        alignment: None,
+        first_line: true,
+        last_line: true,
+    };
+    let out = placed(items, line, geometry, &setting);
+    drawn_end(items, line, &out).map_or(geometry.first_start, |(_, end)| end)
+}
+
 /// Each piece's pen x on `line`, from the column's left edge, layout units.
 pub fn line_positions(items: &[Piece], line: &Line, geometry: &Geometry, setting: &Setting<'_>) -> Positions {
     let mut out = placed(items, line, geometry, setting);
-    let Some(last) = last_drawn(items, line) else {
+    let Some((last, text_end)) = drawn_end(items, line, &out) else {
         return out;
     };
-    let (Some(&pen), Some(piece)) = (out.at.get(&last), items.get(last)) else {
-        return out;
-    };
-    let text_end = pen
-        + match piece.kind {
-            PieceKind::SoftHyphen => piece.hyphen(),
-            PieceKind::Tab => Units::ZERO,
-            _ => piece.width(),
-        };
     let slack = geometry.right - text_end;
     let positive = slack > Units::ZERO;
     let alignment = setting.alignment.unwrap_or("left");

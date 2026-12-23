@@ -15,7 +15,8 @@ use crate::flow::FlowState;
 use crate::notes::NoteRole;
 use crate::paginate::PageStories;
 use crate::px::Px;
-use crate::stories::{story_height, story_references, StoryContext, StoryHeights};
+use crate::stories::{story_key, story_references, StoryContext, StoryHeights, StoryKey};
+use crate::story_layout::{Story, StoryPlace};
 use ooxml_word_model::model::Block;
 use ooxml_word_model::value::Text;
 use ooxml_word_model::Model;
@@ -23,8 +24,8 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 /// A story laid out with its `STYLEREF` texts: its relationship id, the page's size and
-/// margins, and the texts.
-type HeightKey = (Text, i64, i64, [i64; 7], Vec<StoryText>);
+/// margins, whether with its frames, and the texts.
+type HeightKey = (StoryKey, bool, Vec<StoryText>);
 
 /// The stories' heights per text, kept across a version's passes.
 #[derive(Debug, Default)]
@@ -153,18 +154,19 @@ pub fn page_stories(
                 continue;
             };
             let substituted = story_on_page(blocks, &texts, page, id);
-            let m = &props.margins;
-            let key = (
-                id.clone(),
-                props.page_size.width,
-                props.page_size.height,
-                [m.top, m.right, m.bottom, m.left, m.header, m.footer, m.gutter],
-                given.clone(),
-            );
+            let frames = layout.stories.frames(info.section, id);
+            let key = (story_key(id, props), frames, given.clone());
             let height = match memo.heights.get(&key) {
                 Some(h) => *h,
                 None => {
-                    let h = story_height(job.cx, model, state, &substituted, props);
+                    let place = StoryPlace {
+                        props,
+                        header: slot == 0,
+                        odd: true,
+                        left: Px::ZERO,
+                    };
+                    let story = Story::new(job.cx, model, state, (&substituted, frames), props);
+                    let h = story.height(job.cx, model, &place);
                     memo.heights.insert(key, h);
                     h
                 }

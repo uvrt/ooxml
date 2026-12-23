@@ -86,8 +86,8 @@ def _note_shape() -> bytes:
         "<w:t>note</w:t>", f"<w:t>note</w:t></w:r><w:r>{SHAPE}")})
 
 
-#: A frame (``w:framePr``, not a drop cap) as a header's paragraph declares it.
-FRAME = ("<w:framePr w:w='2000' w:h='400' w:hAnchor='page' w:vAnchor='page' w:x='500' w:y='500'/>")
+#: A frame (``w:framePr``, not a drop cap) a header's paragraph declares, down where the body's text is.
+FRAME = ("<w:framePr w:w='2000' w:h='400' w:hAnchor='page' w:vAnchor='page' w:x='2000' w:y='2000'/>")
 #: A drop cap in a table cell, which the layout lays out only among the body's top-level paragraphs.
 DROP_CAP_IN_A_CELL = ("<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w='4000'/></w:tblGrid><w:tr><w:tc><w:p><w:pPr>"
                       "<w:framePr w:dropCap='drop' w:lines='3' w:wrap='around' w:vAnchor='text' w:hAnchor='text'/>"
@@ -106,6 +106,19 @@ def _header_frame() -> bytes:
     return word_docs.replaced(data, {header: lambda xml: re.sub(
         r"<w:p( [^>]*)?>(<w:pPr>)?", lambda m: f"<w:p{m.group(1) or ''}><w:pPr>{FRAME}" + ("" if m.group(2) else "</w:pPr>"),
         xml, count=1)})
+
+
+def test_a_framed_header_paragraph_reads_as_one_without_its_frame(box):
+    """How the pages place a frame does not change what is read: ``word_read``'s Markdown and markup."""
+    framed = _header_frame()
+    with zipfile.ZipFile(io.BytesIO(framed)) as archive:
+        header = next(name for name in archive.namelist() if name.startswith("word/header"))
+    plain = word_docs.replaced(framed, {header: lambda xml: xml.replace(FRAME, "")})
+    assert framed != plain
+    read = [[Doc(box, data, markdown=None).ok("word_read", stories="all", **view).data for view in ({}, {"view": "markup"})]
+            for data in (framed, plain)]
+    assert "Head" in read[0][0]
+    assert read[0] == read[1]
 
 
 def _boxed_shape() -> bytes:

@@ -54,5 +54,6 @@ pub fn page_opening(job: &mut StoryJob<'_, '_>, layout: &DocumentLayout, geometr
         },
         clip: None,
         broken: crate::paginate::LineStore::new(),
+        width: None,
     })
 }
