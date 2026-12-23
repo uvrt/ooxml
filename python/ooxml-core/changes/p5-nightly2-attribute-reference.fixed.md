@@ -1,1 +1,0 @@
-- A part refused for a reference without its `;` in an attribute value (`x="&amp"`) is refused with the same error, at the same offset, whether it is read whole or as a stream: the `;` is looked for in the value only, not in the text after it. What is read and what is refused is unchanged.

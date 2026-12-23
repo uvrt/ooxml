@@ -248,8 +248,9 @@ impl<'a> Stream<'a> {
         let step = step.max(1);
         let mut raw = vec![0; step.min(READ)];
         let mut prefix = Vec::new();
+        let mut searched = 0;
         let mut eof = false;
-        while !form_known(&prefix, eof) {
+        while !form_known(&prefix, searched, eof) {
             if prefix.len() > ceiling {
                 // a declaration without its end: markup past the ceiling
                 return Err(XmlError::Limit {
@@ -257,6 +258,7 @@ impl<'a> Stream<'a> {
                     limit: ceiling,
                 });
             }
+            searched = prefix.len();
             let n = read_some(&mut *source, &mut raw)?;
             match raw.get(..n) {
                 Some(read) if n > 0 => prefix.extend_from_slice(read),

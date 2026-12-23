@@ -3,6 +3,35 @@
 ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python module
 `ooxml_core`. Its version is the `crates/python` crate's.
 
+## 0.13.14 -- v2026.12.23
+
+### Added
+
+Word layout: frames (`w:framePr`, not drop caps) in headers and footers are laid out and drawn where Word puts them -- by their anchors, alignment and position, as wide as their text or as stated, their borders in, with no height of their own in the header or footer; in compatibility mode 15 the header's or footer's own text goes beside or below them. A frame a paragraph takes from its style counts, one it resets whole does not. Documents whose page numbers stand in such a frame, which were refused before, are laid out and rendered. Still refused, with the paragraph and the reason named: a frame that reaches the body's text, one an inside or outside alignment gives another height on every other page, a table that would go beside a frame, and a frame with a floating drawing in it; where only the style states the frame, the document is laid out as before, with the frame as an ordinary paragraph, and the layout warnings (`layout-approximate:frame`) now name it.
+
+### Changed
+
+- Opening a Word report allocates much less and keeps less memory.
+  - The problems a document opened with, and its paragraphs' texts, are read by the first call that needs them (`describe`, `check`, a find, an edit), not at open. That first call reads them outside the commit, so other writers do not wait for it.
+  - The ids given to blocks without one at open are found and set in one walk of each part. They are the same ids as before.
+  - The block index, the lookups' facts and the validation's facts hold less per paragraph.
+  - A part given ids at open no longer keeps a second tree of its saved form.
+  - Answers, ids, renders and saves are unchanged. Efficiency E11.
+
+Word layout: a floating table in a header or footer, laid out where it stands in the text and not where it is positioned, is no longer silent: the layout warnings and approximations name it (`layout-approximate:table`).
+
+### Fixed
+
+Word layout: a paragraph's or style's frame (`w:framePr`, drop caps too) takes each attribute it does not state from the style it is based on, as Word has it, where it replaced that style's frame whole. What tools read and write of a paragraph is unchanged.
+
+- A Word document with a floating table nested in a table's cell is laid out and drawn; before, its layout stopped there. The table goes where Word puts it, held inside the cell, the cell's text beside or below it, and the row reaches down to its foot. At the foot of a page it splits between its rows, or inside a tall one, and the text after it goes on beside its rest. Two that overlap in one cell are drawn where each is positioned, with a warning: Word moves the second beside the first.
+
+- A part refused for a reference without its `;` in an attribute value (`x="&amp"`) is refused with the same error, at the same offset, whether it is read whole or as a stream: the `;` is looked for in the value only, not in the text after it. What is read and what is refused is unchanged.
+
+- PowerPoint: what another editor changed on a slide no longer disappears when one of your edits or undos writes that same slide whole (formatting a shape the way it is formatted already does). Such an edit, made while their version comes in, is now made again on the slide with their change. Undoing one after their version came in is now refused; before, both put the slide back as it was without theirs, and said nothing.
+
+Opening a streamed XML part whose declaration is very long takes time in proportion to the declaration's length, not to its square.
+
 ## 0.13.13 -- v2026.12.21
 
 ### Changed

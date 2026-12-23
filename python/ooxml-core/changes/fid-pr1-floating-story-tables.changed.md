@@ -1,1 +1,0 @@
-Word layout: a floating table in a header or footer, laid out where it stands in the text and not where it is positioned, is no longer silent: the layout warnings and approximations name it (`layout-approximate:table`).

@@ -1,6 +1,0 @@
-- Opening a Word report allocates much less and keeps less memory.
-  - The problems a document opened with, and its paragraphs' texts, are read by the first call that needs them (`describe`, `check`, a find, an edit), not at open. That first call reads them outside the commit, so other writers do not wait for it.
-  - The ids given to blocks without one at open are found and set in one walk of each part. They are the same ids as before.
-  - The block index, the lookups' facts and the validation's facts hold less per paragraph.
-  - A part given ids at open no longer keeps a second tree of its saved form.
-  - Answers, ids, renders and saves are unchanged. Efficiency E11.
