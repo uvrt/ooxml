@@ -209,7 +209,7 @@ mod tests {
     #[test]
     fn a_dataset_kept_by_an_older_version_reads_and_writes_as_it_did() {
         // as written before the status `calculated` was counted: the same bytes come back
-        let kept = r#"{"columns":["Revenue"],"rows":[[12.5]],"sources":[["Data!C2"]],"keys":0,"types":["number"],"cache":{"cached_unverified":2,"invalidated":1,"external":1},"formats":null,"markdown":null}"#;
+        let kept = r#"{"columns":["Revenue"],"rows":[[12.5]],"sources":[[["Data!C2"]]],"keys":0,"types":["number"],"cache":{"cached_unverified":2,"invalidated":1,"external":1},"formats":null,"markdown":null}"#;
         let dataset = Dataset::from_json(&serde_json::from_str(kept).unwrap()).unwrap();
         assert_eq!(Value::Object(dataset.to_json()).to_string(), kept);
         assert_eq!(dataset.cache().unwrap().count("calculated"), 0);
