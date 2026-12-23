@@ -123,13 +123,12 @@ fn declared(fields: &Value) -> Session {
 /// Lines with a code, a quantity, a formula of it and a text formula; `gap` in the hidden or
 /// shown last column of the second.
 fn lines(gap: &str) -> String {
-    let rows = sheet(&[
+    sheet(&[
         &["Code", "Qty", "Double", "Label"],
         &["L-1", "2", "=B2*2", "=\"no: \"&amp;A2"],
         &["L-2", "3", "=B3*2", gap],
         &["L-3", "4", "=NOPE()", "=\"no: \"&amp;A4"],
-    ]);
-    rows
+    ])
 }
 
 #[test]

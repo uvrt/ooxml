@@ -188,7 +188,7 @@ pub fn zipped(parts: Vec<(String, String)>) -> Vec<u8> {
     let mut writer = Writer::new();
     for (name, data) in parts {
         let entry = NewEntry {
-            name: name.into(),
+            name,
             method: Method::Deflated,
             dos_time: 0,
             dos_date: 0x21,
