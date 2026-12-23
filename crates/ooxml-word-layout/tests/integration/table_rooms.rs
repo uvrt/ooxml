@@ -10,7 +10,9 @@ use crate::support::{anchor, engine, field, model, open, para, run, sect};
 use ooxml_word_layout::fields::{field_values, page_fields};
 use ooxml_word_layout::flow::FlowItem;
 use ooxml_word_layout::DocumentLayout;
+use ooxml_word_model::model::Block;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 const MODE15: &str = r#"<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat>"#;
 
@@ -74,7 +76,7 @@ fn drawn_once(layout: &DocumentLayout, at: &str) {
     let FlowItem::Table(t) = &layout.flow.items[rows[0].item] else {
         panic!("a row of no table");
     };
-    let own = |flow: &std::sync::Arc<dyn ooxml_word_layout::table::TableFlow>| {
+    let own = |flow: &Arc<dyn ooxml_word_layout::table::TableFlow>| {
         (0..2).map(|b| flow.paragraph(b).unwrap().measured.lines.len()).collect::<Vec<_>>()
     };
     let first = own(rows[0].flow(t));
@@ -112,14 +114,15 @@ fn a_row_split_across_columns_and_pages_draws_each_line_once() {
     }
 }
 
-/// `before` one-line paragraphs, one anchoring a drawing at the column's left, and a table
-/// that fits in the room right of it.
+/// `before` one-line paragraphs, one anchoring a drawing at the column's left, one more
+/// beside it, and a table that fits in the room right of it.
 fn beside(before: usize, widths: &str, content: &str) -> String {
     let fill: String = (0..before).map(|_| para("", &run("f"))).collect();
     let anchored = para("", &format!("{}{}", anchor("wrapSquare", 0, 0, 1500, 900), run("a")));
     let page = sect("nextPage", 1).replace(r#"<w:pgSz w:w="2880""#, r#"<w:pgSz w:w="4320""#);
     format!(
-        "{fill}{anchored}{}{}{page}",
+        "{fill}{anchored}{}{}{}{page}",
+        para("", &run("b")),
         table(widths, 900, content),
         para("", &run("e"))
     )
@@ -197,38 +200,65 @@ fn a_page_field_in_a_room_says_the_page_it_is_drawn_on() {
     assert!(moved > 0, "some field's page is not the one the table's own layout gives");
 }
 
+/// `body` with its table the one of the version before, as an edit elsewhere shares it.
+fn shared_tables(before: &[Block], body: &[Block]) -> Arc<[Block]> {
+    let table = before.iter().find(|b| matches!(b, Block::Table(_)));
+    let kept = |b: &Block| match (b, table) {
+        (Block::Table(_), Some(table)) => table.clone(),
+        _ => b.clone(),
+    };
+    body.iter().map(kept).collect()
+}
+
 /// Paragraphs added and removed above a table that goes beside a drawing on some pages and
-/// not on others: each version laid out again is that version laid out whole.
+/// not on others, and the drawing made narrower, moved away and put back, where the page
+/// after starts at the same line of the table in another room: each version laid out again
+/// is that version laid out whole.
 #[test]
 fn an_edit_above_moves_a_table_into_and_out_of_a_room() {
     for settings in [None, Some(MODE15)] {
         for widths in [WIDTHS[0], WIDTHS[2]] {
-            let body = |before: usize| {
+            let body = |(before, drawing): (usize, i64)| {
                 let tail: String = (0..12).map(|k| para("", &run(&format!("t{k}")))).collect();
                 let one = beside(before, widths, &para("", &run(&words(40))));
-                one.replacen(&para("", &run("e")), &tail, 1)
+                let one = one.replacen(&para("", &run("e")), &tail, 1);
+                one.replacen(
+                    &anchor("wrapSquare", 0, 0, 1500, 900),
+                    &anchor("wrapSquare", 0, 0, drawing, 900),
+                    1,
+                )
             };
-            let mut kept_model = model();
-            let mut kept = engine();
-            let d = open(&mut kept_model, &body(1), settings);
-            let mut previous = kept.lay_out(&mut kept_model, &d);
             let mut rooms = std::collections::BTreeSet::new();
-            for before in [2, 5, 1, 6, 2] {
-                let text = body(before);
-                let d = open(&mut kept_model, &text, settings);
-                let relaid = kept.relayout(&mut kept_model, &d, &previous);
-                verify(
-                    &format!("{settings:?} {widths} after {before}"),
-                    (&mut kept, &mut kept_model),
-                    (&relaid, &previous),
-                    (&text, settings, &[]),
-                );
-                let pages = &relaid.pagination.pages;
-                rooms.insert(pages.iter().filter(|p| p.room_before.is_some()).count());
-                previous = relaid;
+            for shared in [false, true] {
+                let mut kept_model = model();
+                let mut kept = engine();
+                let d = open(&mut kept_model, &body((1, 1500)), settings);
+                let mut previous = kept.lay_out(&mut kept_model, &d);
+                for version in [(2, 1500), (2, 1200), (5, 1200), (5, 1500), (1, 1500), (1, 3000), (1, 1500)] {
+                    let at = format!("{settings:?} {widths} after {version:?}");
+                    let text = body(version);
+                    let mut d = open(&mut kept_model, &text, settings);
+                    if shared {
+                        d.body = shared_tables(&previous.document.body, &d.body);
+                    }
+                    let relaid = kept.relayout(&mut kept_model, &d, &previous);
+                    if shared {
+                        // The pages alone: its table's names are the version before's.
+                        let mut fresh = model();
+                        let d = open(&mut fresh, &text, settings);
+                        let whole = engine().lay_out(&mut fresh, &d);
+                        assert!(relaid.pagination == whole.pagination, "{at}: {:?}", relaid.relaid);
+                    } else {
+                        let of = (&relaid, &previous);
+                        verify(&at, (&mut kept, &mut kept_model), of, (&text, settings, &[]));
+                    }
+                    let pages = &relaid.pagination.pages;
+                    rooms.extend(pages.iter().map(|p| p.room_before.map(|r| r.left)));
+                    previous = relaid;
+                }
             }
             if widths == WIDTHS[2] {
-                assert!(rooms.len() > 1, "the table goes into a room and out of it: {rooms:?}");
+                assert!(rooms.len() > 2, "the table goes on in rooms and out of them: {rooms:?}");
             }
         }
     }
