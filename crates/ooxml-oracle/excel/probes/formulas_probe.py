@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """What Excel calculates for made-up formulas (lane fx-f1): each group a workbook of its own,
-sheet ``R`` holding case n's formula in A<n> and sheet ``D`` the made-up cells (`CELLS`),
+sheet ``R`` holding case n's formula in A<n> and sheets ``D`` and ``E`` the made-up cells (`COLUMNS`, `MORE`),
 calculated on open and read from the file Excel saved, so numbers keep their 17 digits.
 
     caffeinate -d -i -u python crates/ooxml-oracle/excel/probes/formulas_probe.py [group ...]
@@ -716,6 +716,1256 @@ GROUPS: dict[str, list[str]] = {
 }
 
 
+#: Sheet E: the cells of the groups about criteria, lookups, information and dates.  Column B
+#: counts in powers of two, so ``SUMIF(E!A1:A50,criterion,E!B1:B50)`` tells which rows matched.
+MORE: dict[str, list] = {
+    "A": [1, "1", True, "TRUE", "1.0", " 1", "01", "1e0", "100%", "x", "X", None, '=""', "#N/A", "#DIV/0!",
+          '="#N/A"', 0, "0", False, "FALSE", 46027, "1/5/2026", "2026-01-05", 1.5, "1.5", "1,5", "x*", "x?", "x~", "xy",
+          "*", '="=x"', ">1", " ", "x ", -1, "-1", "<>", '="="', "é", "É", "e", "a-1", "y1", "1y", "-", "$1", "(1)",
+          "+1", "1:00"],
+    "B": [2 ** n for n in range(50)],
+    "C": [0.3, up(0.3, 1), up(0.3, 2), up(0.3, 5), up(0.3, 9), up(0.3, 18), up(0.3, 30), up(0.3, -1), up(0.3, -2),
+          up(0.3, -9), up(0.3, -30), 123456789012345680, 123456789012345690, 123456789012345000, "123456789012345678",
+          "123456789012345679", "123456789012345000"],
+    "D": [0.1, 0.2, -0.3, 1e16, 1, -1e16, "5", True, None, "#N/A", "x", 7],
+    "E": ["a", "a", "a", "b", "b", "b", "c", "c", "c", "d", "e", "f"],
+    # Sorted, with equals; sorted down; unsorted, all different and with equals.
+    "F": [10, 20, 20, 30, 40, 40, 50], "G": [50, 40, 40, 30, 20, 20, 10],
+    "H": [7, 3, 11, 1, 9, 5, 13, 2, 8, 4, 12, 6, 10], "I": [3, 5, 5, 1, 5, 7, 5, 5, 2, 5, 9, 5, 5],
+    # Mixed kinds among sorted numbers, blanks at the end and between, sorted text.
+    "J": ["n", 10, "k", 20, None, 30, "#N/A", 40, True, 50, "z", None, None], "K": [10, None, None, 20, None, None, None, 30],
+    "L": ["apple", "Banana", "cherry", "date", "fig"], "M": [1, 2, "a", "b", False, True, "#N/A"],
+    "N": ["a*b", "a?b", "ab", "a~b", "axb", "AxB", "a~", "~", "", "a", "aab"],
+    "O": ["y" * 255, "y" * 256, "y" * 255 + "z"], "P": ["10", "20", "30"],
+    "Q": ["code", "k1", "k2", "k1", 5, "5", None, "k3", "K2"], "R": ["value", 1, "two", True, "#DIV/0!", None, 7, '=""', 9],
+    "U": [1.7e308, 1.7e308],
+    "S": ["third", "7", 3.5, None, 1, 2, 3, 4, 5],
+    # Numbers a rounding function may take for the whole one beside them.
+    "T": [up(3.0, k) for k in (-1, -2, -4, -8, -9, -10, -12, -16, -24, 1, 2, 4, 8, 12, 24)]
+    + [up(-3.0, k) for k in (-1, -4, -12, -24, 1, 4, 12, 24)] + [up(2.5, -1), up(2.5, 1), up(2.5, -24), up(2.5, 24)],
+}
+#: Sheet E's rows 30 to 33: tables read across.
+ACROSS = {30: [10, 20, 20, 30, 40], 31: ["a", "b", "c", "d", "e"], 32: [1, None, "#N/A", "7", True],
+          33: ["x", "y", "X", "z", 5]}
+for _row, _values in ACROSS.items():
+    for _column, _value in zip(("V", "W", "X", "Y", "Z"), _values):
+        MORE.setdefault(_column, [None] * 33)[_row - 1] = _value
+
+CRITERIA = _lines(r"""
+    1
+    "1"
+    "=1"
+    "<>1"
+    ">0"
+    ">=1"
+    "<1"
+    "<=1"
+    ">1"
+    "=0"
+    0
+    "<>0"
+    "<=0"
+    ">=0"
+    TRUE
+    "TRUE"
+    "=TRUE"
+    "=true"
+    "<>TRUE"
+    ">TRUE"
+    ">=TRUE"
+    "<TRUE"
+    ">FALSE"
+    "<=FALSE"
+    FALSE
+    "x"
+    "=x"
+    "X"
+    "<>x"
+    "x*"
+    "<>x*"
+    "x?"
+    "x~*"
+    "x~?"
+    "x~~"
+    "x~"
+    "~x"
+    "~"
+    "*"
+    "=*"
+    "?"
+    "?*"
+    "~*"
+    "**"
+    "<>*"
+    "*1"
+    "1*"
+    "*x*"
+    "<>?"
+    ""
+    "="
+    "<>"
+    " "
+    "= "
+    E!A12
+    E!A13
+    E!A12&""
+    ">x"
+    "<x"
+    ">=x"
+    "<=x"
+    ">x*"
+    "<=x?"
+    "#N/A"
+    "=#N/A"
+    "<>#N/A"
+    "#n/a"
+    "#DIV/0!"
+    ">#N/A"
+    NA()
+    E!A15
+    "1.5"
+    1.5
+    "=1.5"
+    ">1.5"
+    "1,5"
+    "1/5/2026"
+    "<1/5/2026"
+    ">=1/5/2026"
+    46027
+    "2026-01-05"
+    "1:00"
+    " 1"
+    "= 1"
+    "> 1"
+    "1 "
+    "+1"
+    "-1"
+    "<-0.5"
+    "<>-1"
+    "(1)"
+    "$1"
+    "01"
+    "100%"
+    ">50%"
+    "1e0"
+    "1E+0"
+    "==x"
+    "==1"
+    "=="
+    "=>1"
+    ">>1"
+    "><"
+    "=<>"
+    "<>="
+    "<><>"
+    ">"
+    "<"
+    ">="
+    "<="
+    "é"
+    "É"
+    "e"
+    "a-1"
+    ">a"
+    "<a"
+    "1y"
+    "-"
+    "=-"
+    "<>-"
+    ">-"
+    "x "
+    "TRUE*"
+    "*RUE"
+    "T"
+    "0*"
+    "=0*"
+    1/0
+    1=1
+    -1
+    "x"&"*"
+""")
+
+GROUPS.update({
+    "criteria": [f"SUMIF(E!A1:A50,{c},E!B1:B50)" for c in CRITERIA],
+    "criteria-numbers": [f"SUMIF(E!C1:C17,{c},E!B1:B17)" for c in _lines("""
+        0.3
+        "0.3"
+        "=0.3"
+        "<>0.3"
+        ">0.3"
+        ">=0.3"
+        "<0.3"
+        "<=0.3"
+        E!C2
+        E!C3
+        E!C5
+        E!C7
+        0.1+0.2
+        "="&0.1+0.2
+        123456789012345678
+        "123456789012345678"
+        "123456789012345000"
+        "123456789012345679"
+        "*78"
+        ">123456789012345000"
+        E!C15""")],
+    "criteria-sums": _lines("""
+        SUMIF(E!E1:E12,"a",E!D1:D12)*1E+20
+        SUMIF(E!E1:E12,"a",E!D1:D12)
+        SUMIF(E!E1:E12,"b",E!D1:D12)
+        SUMIFS(E!D1:D12,E!E1:E12,"a")*1E+20
+        AVERAGEIF(E!E1:E12,"a",E!D1:D12)*1E+20
+        AVERAGEIFS(E!D1:D12,E!E1:E12,"a")*1E+20
+        SUMIF(E!E1:E12,"c",E!D1:D12)
+        AVERAGEIF(E!E1:E12,"c",E!D1:D12)
+        AVERAGEIFS(E!D1:D12,E!E1:E12,"c")
+        SUMIFS(E!D1:D12,E!E1:E12,"c")
+        SUMIF(E!E1:E12,"d",E!D1:D12)
+        SUMIF(E!E1:E12,"<>d",E!D1:D12)
+        SUMIF(E!E1:E12,"f",E!D1:D12)
+        AVERAGEIF(E!E1:E12,"d",E!D1:D12)
+        SUMIF(E!E1:E12,"zz",E!D1:D12)
+        SUMIFS(E!D1:D12,E!E1:E12,"zz")
+        AVERAGEIFS(E!D1:D12,E!E1:E12,"zz")
+        AVERAGEIF(E!E1:E12,"e",E!D1:D12)
+        SUMIF(E!D1:D12,">0")
+        SUMIF(E!D1:D12,"x")
+        SUMIF(E!D1:D12,"5")
+        SUMIF(E!D1:D12,TRUE)
+        SUMIF(E!D1:D12,"#N/A")
+        AVERAGEIF(E!D1:D12,">0")
+        AVERAGEIF(E!D1:D12,"5")
+        SUMIF(E!E1:E12,"b",E!B1)
+        SUMIF(E!E1:E12,"b",E!B1:B2)
+        SUMIF(E!E1:E12,"b",E!B3:B99)
+        SUMIF(E!E1:E12,"b",E!A20:C20)
+        SUMIF(E!E:E,"b",E!B:B)
+        SUMIF(E!E:E,"b",E!B2)
+        SUMIF(E!E4:E6,"b",E!B:B)
+        SUMIF(D!C1:D3,">2",D!C4:D6)
+        SUMIF(D!C1:D3,">2",D!C4)
+        SUMIF(D!C1:D3,">2",D!C4:C9)
+        SUMIF(E!V30:Z30,">15",E!V31:Z31)
+        SUMIF(E!V31:Z31,"c",E!V30:Z30)
+        SUMIF(E!V31:Z31,"c",E!B1:B5)
+        SUMIF(E!E1:E12,"b",E!XFD1048575)
+        SUMIF(E!E1:E12,"b",E!A1048570)
+        AVERAGEIF(E!E1:E12,"b",E!B1)
+        AVERAGEIF(E!E1:E12,"b",E!B3:B99)
+        COUNTIF(E!E:E,"a")
+        COUNTIF(E!E:E,"")
+        COUNTIF(E!E1:E20,"")
+        COUNTIF(E!E1:E20,"=")
+        COUNTIF(E!E1:E20,"<>")
+        COUNTIF(E!E1:E20,"<>a")
+        COUNTIF(E!E:E,"<>a")
+        COUNTIF(E!1:3,"x")
+        COUNTIF(D!U1:V2,"<>1")
+        SUMIF(D!U1:V2,"<>1")
+        SUMIF(D!U1:V2,"#N/A")
+        COUNTIF(E!O1:O3,E!O1)
+        COUNTIF(E!O1:O3,E!O2)
+        COUNTIF(E!O1:O3,"="&E!O1)
+        COUNTIF(E!O1:O3,E!O1&"*")
+        SUMIFS(E!B1:B3,E!O1:O3,E!O2)
+        COUNTIF(D!U5,D!U5)
+        COUNTIF(E!A1,1)
+        COUNTIF(E!A12,"")
+        COUNTIF(IF(TRUE,E!E1:E12),"a")
+        COUNTIF(INDEX(E!D1:E12,0,2),"a")
+        COUNTIF(E!E1:E12,)
+        COUNTIF(#REF!,1)
+        COUNTIF(#REF!,1/0)
+        SUMIF(E!E1:E12,"b",#REF!)
+        SUMIFS(#REF!,E!E1:E12,"b")
+        SUMIFS(E!B1:B12,#REF!,"b")
+        SUMIFS(E!B1:B12,E!E1:E12,#REF!)"""),
+    "criteria-many": _lines("""
+        COUNTIFS(E!E1:E12,"a")
+        COUNTIFS(E!E1:E12,"a",E!D1:D12,">0")
+        COUNTIFS(E!E1:E12,"a",E!D1:D11,">0")
+        COUNTIFS(E!E1:E12,"a",E!V30:Z30,">0")
+        COUNTIFS(E!E1:E3,"a",E!D4:D6,">0")
+        COUNTIFS(E!E1:E12,"a",E!E1:E12,"b")
+        COUNTIFS(E!E:E,"a",E!D:D,">0")
+        COUNTIFS(E!E1:E20,"",E!D1:D20,"")
+        COUNTIFS(E!E1:E20,"=",E!D1:D20,"<>")
+        COUNTIFS(E!E:E,"",E!D:D,"")
+        COUNTIFS(E!E1:E12,NA(),E!D1:D12,">0")
+        COUNTIFS(E!E1:E12,"d",E!D1:D12,NA())
+        SUMIFS(E!B1:B12,E!E1:E12,"a",E!D1:D12,">0")
+        SUMIFS(E!B1:B12,E!E1:E12,"<>a",E!D1:D12,"<>")
+        SUMIFS(E!B1:B12,E!E1:E12,"?",E!D1:D12,1)
+        SUMIFS(E!B1:B11,E!E1:E12,"a")
+        SUMIFS(E!B1,E!E1:E12,"a")
+        SUMIFS(E!D1:D12,E!E1:E12,"d")
+        SUMIFS(E!D1:D12,E!E1:E12,"d",E!E1:E12,"a")
+        SUMIFS(E!B1:B12,E!E1:E12,E!A12)
+        SUMIFS(E!B1:B50,E!A1:A50,E!A12)
+        SUMIFS(E!B1:B50,E!A1:A50,"")
+        SUMIFS(E!B1:B50,E!A1:A50,"<>")
+        SUMIFS(E!B1:B50,E!A1:A50,"1",E!A1:A50,"<>x")
+        SUMIFS(E!B1:B50,E!A1:A50,"*1*")
+        AVERAGEIFS(E!B1:B12,E!E1:E12,"a",E!D1:D12,">0")
+        AVERAGEIFS(E!B1:B11,E!E1:E12,"a")
+        AVERAGEIFS(E!D1:D12,E!E1:E12,"d")
+        AVERAGEIFS(E!D:D,E!E:E,"b")
+        SUMIFS(D!C1:D3,D!C4:D6,">5")
+        SUMIFS(D!C1:D3,D!C4:C9,">5")
+        SUMIFS(E!V30:Z30,E!V31:Z31,"<>c")
+        SUMIFS(E!V32:Z32,E!V31:Z31,"<>c")"""),
+    "match": [f"MATCH({x},E!{c}1:{c}{n},{k})" for c, n, k, probes in (
+        ("F", 7, 1, (5, 10, 20, 25, 40, 45, 50, 60)), ("G", 7, -1, (5, 10, 20, 25, 40, 45, 50, 60)),
+        ("F", 7, 0, (20, 25, 40)), ("H", 13, 1, [n / 2 for n in range(1, 28)]), ("H", 13, -1, range(0, 15)),
+        ("H", 12, 1, range(0, 15)), ("H", 7, 1, range(0, 15)),
+        ("I", 13, 1, range(0, 11)), ("I", 12, 1, range(0, 11)), ("I", 8, 1, range(0, 11)), ("I", 13, -1, range(0, 11)),
+        ("G", 7, 1, (5, 10, 20, 25, 40, 45, 50, 60)), ("F", 7, -1, (5, 10, 20, 25, 40, 45, 50, 60)))
+        for x in probes],
+    "match-kinds": [f"MATCH({x},E!{r},{k})" for r, k, probes in (
+        ("J1:J13", 1, (5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, '"a"', '"k"', '"m"', '"n"', '"zz"', "TRUE", "FALSE")),
+        ("J1:J13", -1, (5, 10, 20, 60, '"a"', '"n"', '"zz"', "TRUE", "FALSE")),
+        ("J1:J13", 0, (10, 40, '"z"', "TRUE", "NA()")),
+        ("J:J", 1, (15, 25, 35, 50, 60, '"zz"', "TRUE")),
+        ("K1:K8", 1, (5, 10, 15, 20, 25, 30, 35, '"a"')), ("K1:K20", 1, (5, 15, 25, 35)), ("K:K", 1, (5, 15, 25, 35)),
+        ("K1:K8", -1, (5, 15, 30)), ("K1:K8", 0, ("E!K2", '""', 0)),
+        ("L1:L5", 1, ('"a"', '"apple"', '"BANANA"', '"c"', '"cz"', '"zz"', '""', '"b*"', 5, "TRUE")),
+        ("L1:L5", 0, ('"banana"', '"?a*"', '"*e"', '"f~ig"', '"*"', '"date "')), ("L1:L5", -1, ('"b"', '"zz"')),
+        ("L:L", 1, ('"c"', '"zz"')),
+        ("M1:M7", 1, (0, 1, 1.5, 2, 3, '"a"', '"az"', '"c"', "FALSE", "TRUE")), ("M1:M7", 0, ("TRUE", '"TRUE"', "NA()")),
+        ("N1:N11", 0, ('"a*b"', '"a~*b"', '"a?b"', '"a~?b"', '"a~~b"', '"a~b"', '"a~"', '"~"', '"~~"', '"?"', '"a?"',
+                       '"*"', '"*b"', '"a**b"', '"a?*"', '"b*"', '"<>a"', '"=a"', '""')),
+        ("P1:P3", 0, (10, '"10"')), ("P1:P3", 1, (15, '"15"')),
+        ("O1:O3", 0, ("E!O1", "E!O2", 'E!O1&"*"', 'E!O1&"?"')),
+        ("C1:C17", 0, (0.3, "E!C2", "E!C3", "E!C4", "E!C5", "E!C6", "E!C7", "E!C9", "0.1+0.2", "123456789012345680",
+                       '"123456789012345679"')),
+        ("C1:C17", 1, (0.3, "E!C2", "0.2")),
+        ("A1:A50", 0, ("1", '"1"', '"1.0"', "TRUE", '"true"', '"X"', "0", "E!A12", "E!A13", '"#N/A"', "NA()", "E!A14",
+                       "1.5", '"1.5"', "46027", '"1/5/2026"', '" "', '"é"', '"É"', '"e"', '"x~"', '"x~~"', '"~*"', '">1"',
+                       '"a-1"', '"-"', "FALSE", '"*1"', '"1*"')))
+        for x in probes],
+    "match-arguments": _lines("""
+        MATCH(20,E!F1:F7)
+        MATCH(20,E!F1:F7,)
+        MATCH(20,E!F1:F7,TRUE)
+        MATCH(20,E!F1:F7,FALSE)
+        MATCH(20,E!F1:F7,2)
+        MATCH(20,E!F1:F7,0.5)
+        MATCH(20,E!F1:F7,-0.5)
+        MATCH(25,E!F1:F7,0.5)
+        MATCH(25,E!F1:F7,-0.5)
+        MATCH(20,E!G1:G7,-5)
+        MATCH(20,E!F1:F7,"0")
+        MATCH(20,E!F1:F7,"x")
+        MATCH(20,E!F1:F7,E!A12)
+        MATCH(20,E!F1:F7,NA())
+        MATCH(NA(),E!F1:F7,1/0)
+        MATCH(,E!F1:F7,0)
+        MATCH(E!A12,E!A1:A50,0)
+        MATCH(E!A12,E!F1:F7,1)
+        MATCH(20,E!V30:Z30,0)
+        MATCH(25,E!V30:Z30,1)
+        MATCH(20,E!V30:Z31,0)
+        MATCH("c",E!V31:Z31,0)
+        MATCH(1,E!A1,0)
+        MATCH(2,E!A1,1)
+        MATCH(1,E!A1,1)
+        MATCH(1,1,0)
+        MATCH(E!F1:F7,E!F1:F7,0)
+        MATCH(E!F1:F20,E!F1:F7,0)
+        MATCH(20,IF(TRUE,E!F1:F7),0)
+        MATCH(20,INDEX(E!E1:F7,0,2),0)
+        MATCH(20,#REF!,0)
+        MATCH(NA(),#REF!,0)
+        MATCH(0.1+0.2,E!C1:C1,0)
+        MATCH(0.3,E!C2:C2,0)
+        MATCH(E!C6,E!C1:C1,0)
+        MATCH(E!C6,E!C1:C1,1)
+        MATCH(E!C10,E!C1:C1,1)
+        MATCH(E!C11,E!C1:C1,1)
+        MATCH(20,E!F:F,0)
+        MATCH(45,E!F:F,1)
+        MATCH(45,E!F1:F9,1)
+        MATCH(5,E!E:E,0)"""),
+    "vlookup": _lines("""
+        VLOOKUP("k1",E!Q1:S9,2,FALSE)
+        VLOOKUP("K1",E!Q1:S9,2,FALSE)
+        VLOOKUP("k2",E!Q1:S9,2,FALSE)
+        VLOOKUP("k2",E!Q1:S9,3,FALSE)
+        VLOOKUP("k3",E!Q1:S9,2,FALSE)
+        VLOOKUP("k3",E!Q1:S9,2,FALSE)=""
+        VLOOKUP(5,E!Q1:S9,2,FALSE)
+        VLOOKUP("5",E!Q1:S9,2,FALSE)
+        VLOOKUP("5",E!Q1:S9,2,FALSE)&"x"
+        ISBLANK(VLOOKUP("5",E!Q1:S9,2,FALSE))
+        VLOOKUP("5",E!Q1:S9,3,FALSE)
+        VLOOKUP("k1",E!Q1:S9,3,FALSE)
+        SUM(VLOOKUP("k1",E!Q1:S9,3,FALSE))
+        SUM(VLOOKUP("k2",E!Q1:S9,2,FALSE))
+        COUNTA(VLOOKUP("5",E!Q1:S9,2,FALSE))
+        COUNT(VLOOKUP("k1",E!Q1:S9,3,FALSE))
+        AND(VLOOKUP("k2",E!Q1:S9,2,FALSE),TRUE)
+        ISTEXT(VLOOKUP("k1",E!Q1:S9,3,FALSE))
+        VLOOKUP("k*",E!Q1:S9,2,FALSE)
+        VLOOKUP("*3",E!Q1:S9,3,0)
+        VLOOKUP("?1",E!Q1:S9,3,0)
+        VLOOKUP("k~*",E!Q1:S9,2,FALSE)
+        VLOOKUP("none",E!Q1:S9,2,FALSE)
+        VLOOKUP("none",E!Q1:S9,9,FALSE)
+        VLOOKUP("k1",E!Q1:S9,4,FALSE)
+        VLOOKUP("k1",E!Q1:S9,0,FALSE)
+        VLOOKUP("k1",E!Q1:S9,-1,FALSE)
+        VLOOKUP("none",E!Q1:S9,0,FALSE)
+        VLOOKUP("k1",E!Q1:S9,2.9,FALSE)
+        VLOOKUP("k1",E!Q1:S9,0.9,FALSE)
+        VLOOKUP("k1",E!Q1:S9,"2",FALSE)
+        VLOOKUP("k1",E!Q1:S9,"x",FALSE)
+        VLOOKUP("k1",E!Q1:S9,TRUE,FALSE)
+        VLOOKUP("k1",E!Q1:S9,,FALSE)
+        VLOOKUP("k1",E!Q1:S9,E!A12,FALSE)
+        VLOOKUP("k1",E!Q1:S9,NA(),FALSE)
+        VLOOKUP("k1",E!Q1:S9,2,)
+        VLOOKUP("k1",E!Q1:S9,2,E!A12)
+        VLOOKUP("k1",E!Q1:S9,2,"FALSE")
+        VLOOKUP("k1",E!Q1:S9,2,"x")
+        VLOOKUP("k1",E!Q1:S9,2,1/0)
+        VLOOKUP(NA(),E!Q1:S9,2,1/0)
+        VLOOKUP(NA(),E!Q1:S9,1/0,0)
+        VLOOKUP(NA(),E!Q1:S9,2,0)
+        VLOOKUP(E!A12,E!Q1:S9,2,0)
+        VLOOKUP(E!A12,E!A1:B50,2,0)
+        VLOOKUP("",E!Q1:S9,2,0)
+        VLOOKUP(25,E!F1:G7,2)
+        VLOOKUP(25,E!F1:G7,2,TRUE)
+        VLOOKUP(20,E!F1:G7,2,1)
+        VLOOKUP(5,E!F1:G7,2)
+        VLOOKUP(99,E!F:G,2)
+        VLOOKUP(99,E!F1:G20,2)
+        VLOOKUP(20,E!F:G,2,0)
+        VLOOKUP("bb",E!L1:M5,2)
+        VLOOKUP(7.5,E!H1:I13,2)
+        VLOOKUP(20,E!F1:F7,1,0)
+        VLOOKUP(10,E!F1,1,0)
+        VLOOKUP(E!F1:F7,E!F1:G7,2,0)
+        VLOOKUP(E!F1:F99,E!F1:G7,2,0)
+        VLOOKUP("k1",#REF!,2,0)
+        VLOOKUP("k1",IF(TRUE,E!Q1:S9),2,0)
+        VLOOKUP(TRUE,E!A1:B50,2,0)
+        VLOOKUP("TRUE",E!A1:B50,2,0)
+        VLOOKUP(E!C2,E!C1:D17,2,0)
+        VLOOKUP(0.1+0.2,E!C1:D1,2,0)
+        VLOOKUP(E!O1,E!O1:P3,2,0)
+        VLOOKUP(E!O2,E!O1:P3,2,0)
+        HLOOKUP(20,E!V30:Z33,2,FALSE)
+        HLOOKUP(25,E!V30:Z33,2)
+        HLOOKUP(25,E!V30:Z33,2,TRUE)
+        HLOOKUP(40,E!V30:Z33,3,0)
+        HLOOKUP(30,E!V30:Z33,3,0)
+        HLOOKUP(20,E!V30:Z33,3,0)
+        HLOOKUP(10,E!V30:Z33,5,0)
+        HLOOKUP(10,E!V30:Z33,0,0)
+        HLOOKUP(11,E!V30:Z33,0,0)
+        HLOOKUP(5,E!V30:Z33,2)
+        HLOOKUP("X",E!V33:Z33,1,0)
+        HLOOKUP("x*",E!V33:Z33,1,0)
+        HLOOKUP(NA(),E!V30:Z33,2,0)
+        HLOOKUP(20,E!30:33,2,0)
+        ISNA(VLOOKUP("none",E!Q1:S9,2,FALSE))
+        IFERROR(VLOOKUP("none",E!Q1:S9,2,FALSE),"-")"""),
+    "index": _lines("""
+        INDEX(D!C1:D6,3,2)
+        INDEX(D!C1:D6,3)
+        INDEX(D!C1:C6,3)
+        INDEX(D!C1:C6,3,1)
+        INDEX(D!C1:C6,3,2)
+        INDEX(D!C1:C6,1,3)
+        INDEX(E!V30:Z30,3)
+        INDEX(E!V30:Z30,1,3)
+        INDEX(E!V30:Z30,3,1)
+        INDEX(E!V30:Z30,6)
+        INDEX(E!V30:Z30,0)
+        INDEX(E!V30:Z30,0,3)
+        INDEX(D!C1:C6,7)
+        INDEX(D!C1:C6,-1)
+        INDEX(D!C1:C6,2.9)
+        INDEX(D!C1:C6,0.9)
+        INDEX(D!C1:C6,-0.5)
+        INDEX(D!C1:C6,"2")
+        INDEX(D!C1:C6,"x")
+        INDEX(D!C1:C6,TRUE)
+        INDEX(D!C1:C6,NA())
+        INDEX(D!C1:C6,)
+        INDEX(D!C1:C6,,1)
+        INDEX(D!C1:D6,,2)
+        INDEX(D!C1:D6,2,)
+        INDEX(D!C1:D6,0,0)
+        INDEX(D!C1:D6,D!A2,1)
+        INDEX(D!C1:D6,2,0)
+        SUM(INDEX(D!C1:D6,0,1))
+        SUM(INDEX(D!C1:D6,2,0))
+        SUM(INDEX(D!C1:D6,0,0))
+        SUM(INDEX(D!C1:D6,,2))
+        SUM(INDEX(D!C1:C6,0))
+        SUM(INDEX(E!V30:Z30,0))
+        SUM(INDEX(D!C1:D6,0,3))
+        SUM(INDEX(D!A1:A6,4))
+        COUNTA(INDEX(D!A1:A6,2))
+        COUNTA(INDEX(D!A1:B6,0,2))
+        ISBLANK(INDEX(D!A1:A6,2))
+        INDEX(D!A1:A6,2)&"x"
+        INDEX(D!A1:A6,2)=""
+        INDEX(D!A1:A7,7)
+        INDEX(D!A1:A7,7)=1
+        ISNA(INDEX(D!A1:A7,7))
+        ISREF(INDEX(D!C1:C6,2))
+        ROW(INDEX(D!C1:D6,4,2))
+        COLUMN(INDEX(D!C1:D6,4,2))
+        ROWS(INDEX(D!C1:D6,0,2))
+        INDEX(D!C1:D6,2,1,1)
+        INDEX(D!C1:D6,2,1,2)
+        INDEX(D!C1:D6,2,1,0)
+        INDEX(D!C:D,3,2)
+        INDEX(D!C:C,1048576)
+        INDEX(D!C:C,1048577)
+        INDEX(D!1:3,2,4)
+        INDEX(D!C1,1)
+        INDEX(D!C1,1,1)
+        INDEX(D!C1,2)
+        INDEX(D!C1,0)
+        INDEX(5,1)
+        INDEX(5,2)
+        INDEX(NA(),1)
+        INDEX(#REF!,1)
+        INDEX(#REF!,1/0)
+        INDEX(IF(TRUE,D!C1:C6),2)
+        INDEX(D!C1:D6,1/0,NA())
+        INDEX(D!C1:D6,NA(),1/0)
+        INDEX(D!C1:D6,9,NA())
+        INDEX(D!C1:C6,MATCH(2,D!D1:D6,0))
+        INDEX(D!C1:D6,MATCH(4,D!D1:D6,0),MATCH(1,D!C1:D1,0))
+        INDEX(D!C1:C6,MATCH("zz",D!E1:E6,0))
+        INDEX(D!C1:C6,D!D1:D6)
+        INDEX(D!C1:D6,1,D!C1:C6)
+        COUNTIF(INDEX(D!C1:D6,0,2),">2")
+        IF(TRUE,INDEX(D!C1:C6,2))
+        SUM(IF(TRUE,INDEX(D!A1:A6,4)))
+        -INDEX(D!C1:C6,2)
+        INDEX(E!A1:A50,2)
+        INDEX(INDEX(D!C1:D6,0,2),3)
+        IFERROR(INDEX(D!A1:A7,7),"e")"""),
+    "information": [f"{f}({x})" for f in ("ISNUMBER", "ISTEXT", "ISBLANK", "ISERROR", "ISNA")
+                    for x in ("D!A1", "D!A2", "D!A3", "D!A4", "D!A6", "D!A7", "1/0", "NA()", '""', "5", "TRUE", "D!C1:C6",
+                              "D!C1:C60", "#REF!", "IF(TRUE,D!A2)", "IFERROR(D!A2,1)", "D!A1+1", '"1"+0', "D!I16", "D!A2&D!A2")]
+    + _lines("""
+        COUNTBLANK(D!A1:A14)
+        COUNTBLANK(D!A2)
+        COUNTBLANK(D!A3)
+        COUNTBLANK(D!A1)
+        COUNTBLANK(D!A7)
+        COUNTBLANK(D!A1:F6)
+        COUNTBLANK(D!A:A)
+        COUNTBLANK(D!7:7)
+        COUNTBLANK(D!ZZ1:ZZ9)
+        COUNTBLANK(E!A34)
+        COUNTBLANK(IF(TRUE,D!A1:A3))
+        COUNTBLANK(INDEX(D!A1:B6,0,1))
+        COUNTBLANK(#REF!)
+        NA()
+        NA()+1/0
+        _xlfn.IFNA(NA(),"e")
+        _xlfn.IFNA(1/0,"e")
+        _xlfn.IFNA(D!A7,"e")
+        _xlfn.IFNA(D!A2,"e")
+        _xlfn.IFNA(D!A2,"e")&"x"
+        _xlfn.IFNA(5,1/0)
+        _xlfn.IFNA(NA(),NA())
+        _xlfn.IFNA(NA(),)
+        _xlfn.IFNA(,1)
+        _xlfn.IFNA(D!C1:C6,1)
+        _xlfn.IFNA(D!C1:C60,1)
+        SUM(_xlfn.IFNA(D!A4,1))
+        SUM(_xlfn.IFNA(D!C1:C6,1))
+        _xlfn.IFNA(VLOOKUP("zz",D!E1:F6,2,0),"none")
+        IFNA(NA(),1)
+        TRUE()
+        FALSE()
+        TRUE()+1
+        IF(TRUE(),1,2)
+        AND(TRUE(),FALSE())
+        ISNA(D!C1:C6)
+        IF(ISERROR(1/0),"y","n")
+        IF(ISNUMBER(MATCH(30,D!C1:C6,0)),"y","n")"""),
+    "places": _lines("""
+        ROW()
+        COLUMN()
+        ROW(D!C5)
+        ROW(D!C5:D9)
+        ROW(C5:C9)
+        SUM(ROW(D!C5:C9))
+        ROW(D!C:C)
+        ROW(D!5:9)
+        COLUMN(D!C5:E9)
+        SUM(COLUMN(D!C5:E9))
+        COLUMN(D!C:C)
+        COLUMN(D!5:9)
+        ROWS(D!C5:D9)
+        COLUMNS(D!C5:D9)
+        ROWS(D!C5)
+        COLUMNS(D!C5)
+        ROWS(D!C:D)
+        COLUMNS(D!C:D)
+        COLUMNS(D!5:9)
+        ROWS(D!5:9)
+        ROWS(5)
+        COLUMNS("x")
+        ROWS(D!A7)
+        ROW(D!A7)
+        ROWS(#REF!)
+        ROW(#REF!)
+        ROWS(NA())
+        COLUMNS(1/0)
+        ROW(IF(TRUE,D!C5))
+        ROWS(IF(TRUE,D!C5:C9))
+        COLUMN(INDEX(D!C1:F9,1,3))
+        ROW()-ROW(D!C5)
+        ROW()*2&"x"
+        SUM(ROW(),1)
+        COUNT(ROW())
+        ROW(D!C5)+ROW(D!C6)
+        INDEX(D!C1:C6,ROW(D!A2))
+        IF(ROW()>5,1,2)
+        MAX(ROW(D!C5:C9),1)
+        ROUND(ROW(D!C5:C9),0)
+        ROW(D!C39:C45)
+        SUM(ROW(D!C39:C45))
+        COLUMNS(D!$A1:D1)
+        ROWS(D!A$1:A5)"""),
+    "round-directed": [f"{f}(E!T{n}{a})" for f, a in (("INT", ""), ("TRUNC", ""), ("ROUNDUP", ",0"), ("ROUNDDOWN", ",0"))
+                       for n in range(1, 28)],
+    "round-directed2": [f"{f}(D!I{n},{k})" for f in ("ROUNDUP", "ROUNDDOWN", "TRUNC")
+                        for n, k in [(1, 2), (2, 2), (4, 2), (5, 2), (6, 2), (7, 2), (12, 3), (12, 4), (12, -3), (13, 0), (15, 0),
+                                     (17, 0), (17, -307), (17, -308)]] + _lines("""
+        ROUNDUP(1.1,1)
+        ROUNDUP(1.15*100,0)
+        ROUNDUP(4.35*100,0)
+        ROUNDDOWN(4.35*100,0)
+        ROUNDDOWN(0.29*100,0)
+        ROUNDUP(0.1+0.2,1)
+        ROUNDDOWN(0.3-0.1,1)
+        ROUNDUP(0,0)
+        ROUNDUP(0.0001,0)
+        ROUNDUP(-0.0001,0)
+        ROUNDUP(1E-300,0)
+        ROUNDUP(1E-300,2)
+        ROUNDUP(5,-1)
+        ROUNDUP(5,-2)
+        ROUNDUP(0,-2)
+        ROUNDUP(-5,-1)
+        ROUNDDOWN(5,-1)
+        ROUNDDOWN(-155,-1)
+        ROUNDUP(3.14159,2.9)
+        ROUNDDOWN(3.14159,-0.9)
+        ROUNDUP(3.14159,400)
+        ROUNDUP(3.14159,-400)
+        ROUNDDOWN(3.14159,400)
+        ROUNDUP(1/3,15)
+        ROUNDUP(1/3,16)
+        ROUNDUP(2/3,14)
+        ROUNDDOWN(2/3,14)
+        ROUNDDOWN(2/3,15)
+        ROUNDDOWN(2/3,16)
+        ROUNDUP(123456789.123456789,6)
+        ROUNDUP(123456789.123456789,7)
+        ROUNDUP(1E+15+0.3,0)
+        ROUNDUP(1E+20,0)
+        ROUNDUP("5",0)
+        ROUNDUP("x",0)
+        ROUNDUP(TRUE,0)
+        ROUNDUP(D!A2,0)
+        ROUNDUP(1.5,)
+        ROUNDUP(NA(),1/0)
+        ROUNDUP(D!C1:C60,0)
+        TRUNC(1.9)
+        TRUNC(-1.9)
+        TRUNC(1.99,1)
+        TRUNC(-1.99,1)
+        TRUNC(199,-1)
+        TRUNC(1.9,)
+        TRUNC(4.35*100)
+        TRUNC(0.29*100)
+        TRUNC(1.999,"1")
+        TRUNC("x")
+        TRUNC(1E+300)
+        TRUNC(1E-300)
+        INT(1E+300)
+        INT(1E-300)
+        INT(-1E-300)
+        INT(-1E-17)
+        INT(0.99999999999999999)
+        INT(1-1E-15)
+        INT(1-1E-16)
+        INT(-0.5)
+        INT("5")
+        INT("x")
+        INT(TRUE)
+        INT(D!A2)
+        INT(NA())
+        INT(46027.75)
+        INT(123456789012345.67)
+        INT(D!J15)
+        INT(9007199254740991)
+        ABS(-5)
+        ABS(5)
+        ABS(0)
+        ABS("-5")
+        ABS("x")
+        ABS(TRUE)
+        ABS(D!A2)
+        ABS(NA())
+        ABS(D!C1:C60)
+        (ABS(0.1+0.2-0.3))*1E+20
+        ABS(0.1+0.2-0.3)*1E+20"""),
+    "modulo": [f"MOD({a},{b})" for a, b in (
+        (5, 3), (-5, 3), (5, -3), (-5, -3), (0, 5), (5, 0), (0, 0), (6, 3), (-6, 3), (0.3, 0.1), (0.6, 0.2), (1, 0.1),
+        (0.9, 0.3), (-0.3, 0.1), (1.1, 1), (10.5, 0.5), (5.5, 2.2), (4.4, 1.1), (1, 3.3), (7, 0.7), (46027.75, 1), (100, 0.01),
+        ("1E+12", 1), ("1E+12", 7), ("1.1E+12", 1), ("1.2E+12", 1), ("1099511627775", 1), ("1099511627776", 1),
+        ("1125900000000", 1), ("1125899906842", 1), ("1125899906843", 1), ("1125899906842623", 1), ("1125899906842624", 1),
+        ("2251799813685248", 2), ("2251799813685247", 2), ("1E+13", 1), ("1E+13", 10), ("1E+14", 100), ("1E+15", 1000), ("1E+15", 100),
+        ("1E+15", 1), ("5E+15", 5), ("6E+15", 5), ("9007199254740991", 8), ("9007199254740991", 9), ("1E+300", "1E+299"),
+        ("1E+300", "1E+280"), ("1E-300", 1), ("-1E-300", 1), ("-1E-17", 1), (3, "1E+300"), (-3, "1E+300"), ("1E-10", "1E-20"),
+        ("1E-10", "1E-23"), (1, "1E-300"), ('"7"', 4), ('"x"', 4), (7, '"x"'), ("TRUE", 2), ("D!A2", 3), (3, "D!A2"),
+        ("NA()", "1/0"), (7, ""), ("", 7), ("D!C1:C60", 7), ("E!T1", 1), ("E!T2", 1), ("E!T9", 1), ("E!T10", 1), ("E!T15", 1),
+        ("E!T1", 3), ("E!T9", 3), ("E!T10", 3), ("E!T16", 3), ("E!T20", 3), (0.7, 0.1), (0.8, 0.1), (12.3, 0.1), (8.4, 1.2),
+        (2.4, 0.8), ("1/3", "1/6"), (1.15, 0.05), (-1.15, 0.05), (1000.1, 0.1), (99.99, 0.01), (123456.789, 0.001))]
+    + ["(MOD(0.3,0.1)-0.1)*1E+20", "MOD(-0.1,3)", "MOD(-1E-16,3)", "(MOD(-1E-16,3)-3)*1E+20"],
+    "product": _lines("""
+        PRODUCT(2,3,4)
+        PRODUCT(D!C1:C6)
+        PRODUCT(D!A2,3)
+        PRODUCT(D!A2)
+        PRODUCT(D!A5,3)
+        PRODUCT("5",3)
+        PRODUCT("x",3)
+        PRODUCT(TRUE,3)
+        PRODUCT(D!A6,3)
+        PRODUCT(,3)
+        PRODUCT(,)
+        PRODUCT(D!A1:A6)
+        PRODUCT(D!A1:A7)
+        PRODUCT(D!A7,1/0)
+        PRODUCT(D!U1:V2,1)
+        PRODUCT(D!B:B)
+        PRODUCT(0.1,3)
+        PRODUCT(1.1,1.1,1.1)
+        PRODUCT(1E+200,1E+200,0)
+        PRODUCT(1E+200,1E+200,1E-200)
+        PRODUCT(1E-200,1E-200,1E+300)
+        PRODUCT(1E-200,1E-200)
+        PRODUCT(1/3,3,1/7)
+        PRODUCT(-1,0)
+        PRODUCT(D!H1:H3)
+        PRODUCT(D!H1:H16)
+        PRODUCT(1.05,1.07,1.0525,0.9)
+        PRODUCT(E!T1:T5)"""),
+})
+
+DATES = _lines("""
+    DATE(2026,1,5)
+    DATE(2026,2,29)
+    DATE(2024,2,29)
+    DATE(2026,0,1)
+    DATE(2026,-1,1)
+    DATE(2026,14,31)
+    DATE(2026,1,0)
+    DATE(2026,1,400)
+    DATE(2026,1,-400)
+    DATE(1900,1,1)
+    DATE(1900,2,28)
+    DATE(1900,2,29)
+    DATE(1900,2,30)
+    DATE(1900,3,0)
+    DATE(1900,3,1)
+    DATE(1900,3,-1)
+    DATE(1900,1,60)
+    DATE(1900,1,61)
+    DATE(1900,1,0)
+    DATE(1900,1,-1)
+    DATE(1900,0,1)
+    DATE(1901,-9,1)
+    DATE(1901,-10,29)
+    DATE(1901,-10,30)
+    DATE(1901,1,-305)
+    DATE(1901,1,-306)
+    DATE(1901,1,-307)
+    DATE(1903,12,31)
+    DATE(1904,1,0)
+    DATE(1904,1,1)
+    DATE(1904,1,2)
+    DATE(1904,2,29)
+    DATE(1905,1,-366)
+    DATE(0,1,1)
+    DATE(4,1,1)
+    DATE(3,12,31)
+    DATE(26,1,5)
+    DATE(1899,12,31)
+    DATE(1900,1,1.9)
+    DATE(2026.9,1.9,5.9)
+    DATE(2026,-0.5,1)
+    DATE(2026,1,-0.5)
+    DATE(-1,1,1)
+    DATE(-0.5,1,1)
+    DATE(9999,12,31)
+    DATE(9999,12,32)
+    DATE(9999,13,1)
+    DATE(10000,1,1)
+    DATE(10000,-1,1)
+    DATE(9999,1,40000)
+    DATE(2026,32767,1)
+    DATE(2026,32768,1)
+    DATE(2026,1,32767)
+    DATE(2026,1,32768)
+    DATE(2026,100000,1)
+    DATE(2026,1,1000000)
+    DATE(2026,1,-32768)
+    DATE(2026,-1000,1)
+    DATE("2026","1","5")
+    DATE("x",1,1)
+    DATE(2026,TRUE,1)
+    DATE(2026,D!A2,1)
+    DATE(2026,,1)
+    DATE(,,)
+    DATE(NA(),1/0,1)
+    DATE(2026,1,D!C1:C60)
+    DATE(2026,2,1)-1
+    DATE(2100,2,29)
+    DATE(2000,2,29)
+    YEAR(46027)
+    YEAR(46027.99)
+    YEAR(0)
+    YEAR(0.5)
+    YEAR(1)
+    YEAR(60)
+    YEAR(366)
+    YEAR(367)
+    YEAR(-1)
+    YEAR(-0.5)
+    YEAR(2958465)
+    YEAR(2958465.9)
+    YEAR(2958466)
+    YEAR(2957003)
+    YEAR(2957004)
+    YEAR(1E+10)
+    YEAR("46027")
+    YEAR("x")
+    YEAR(TRUE)
+    YEAR(D!A2)
+    YEAR("")
+    YEAR(NA())
+    YEAR(D!C1:C60)
+    MONTH(0)
+    MONTH(1)
+    MONTH(31)
+    MONTH(32)
+    MONTH(59)
+    MONTH(60)
+    MONTH(61)
+    MONTH(46027)
+    MONTH(46053.99999)
+    MONTH(46053.9999999999)
+    MONTH(-1)
+    MONTH(D!A2)
+    DAY(0)
+    DAY(0.5)
+    DAY(1)
+    DAY(31)
+    DAY(32)
+    DAY(59)
+    DAY(60)
+    DAY(61)
+    DAY(62)
+    DAY(366)
+    DAY(367)
+    DAY(1461)
+    DAY(1462)
+    DAY(46027)
+    DAY(46027.9999999)
+    DAY(46027.99999999999)
+    DAY(36585)
+    DAY(36586)
+    DAY(73109)
+    DAY(-1)
+    DAY(TRUE)
+    EOMONTH(46027,0)
+    EOMONTH(46027,1)
+    EOMONTH(46027,-1)
+    EOMONTH(46027,12)
+    EOMONTH(46027.9,1.9)
+    EOMONTH(46027,-1.9)
+    EOMONTH(46027,"1")
+    EOMONTH("46027",1)
+    EOMONTH("x",1)
+    EOMONTH(46027,"x")
+    EOMONTH(TRUE,1)
+    EOMONTH(46027,TRUE)
+    EOMONTH(D!A6,1)
+    EOMONTH(D!A2,1)
+    EOMONTH(46027,D!A2)
+    EOMONTH(46027,)
+    EOMONTH(,1)
+    EOMONTH(0,0)
+    EOMONTH(0,1)
+    EOMONTH(0,2)
+    EOMONTH(1,0)
+    EOMONTH(1,-1)
+    EOMONTH(1,1)
+    EOMONTH(59,0)
+    EOMONTH(60,0)
+    EOMONTH(60,-1)
+    EOMONTH(61,-1)
+    EOMONTH(61,0)
+    EOMONTH(32,0)
+    EOMONTH(-1,0)
+    EOMONTH(-0.5,0)
+    EOMONTH(46027,-1500)
+    EOMONTH(46027,-1512)
+    EOMONTH(46027,-1513)
+    EOMONTH(46027,-1514)
+    EOMONTH(46027,95687)
+    EOMONTH(46027,95688)
+    EOMONTH(2958465,0)
+    EOMONTH(2958465,1)
+    EOMONTH(2958466,0)
+    EOMONTH(2958466,-1)
+    EOMONTH(NA(),1/0)
+    EOMONTH(46027,NA())
+    EOMONTH("x",NA())
+    EOMONTH(E!A21,0)
+    EOMONTH(D!C1,0)
+    EOMONTH(D!C1:C6,0)
+    EOMONTH(D!C1:C500,0)
+    EOMONTH(46027,D!C1:C6)
+    EOMONTH(D!A3,1)
+    EOMONTH(DATE(2026,1,31),1)+1
+    EOMONTH(46027,1E+10)
+    EDATE(46027,1)
+    EDATE(46053,1)
+    EDATE(46053,-2)
+    EDATE(46053,1.9)
+    EDATE(46053.9,1)
+    EDATE(46027,0)
+    EDATE(46081,12)
+    EDATE(45351,12)
+    EDATE(45351,48)
+    EDATE(0,0)
+    EDATE(0,1)
+    EDATE(0,2)
+    EDATE(1,0)
+    EDATE(1,1)
+    EDATE(31,1)
+    EDATE(59,0)
+    EDATE(59,1)
+    EDATE(60,0)
+    EDATE(60,1)
+    EDATE(60,12)
+    EDATE(61,-1)
+    EDATE(88,-1)
+    EDATE(89,-1)
+    EDATE(90,-1)
+    EDATE(91,-1)
+    EDATE(32,-1)
+    EDATE(32,-2)
+    EDATE(1,-1)
+    EDATE(-1,1)
+    EDATE(TRUE,1)
+    EDATE("x",1)
+    EDATE("46027","1")
+    EDATE(D!A2,1)
+    EDATE(D!A6,1)
+    EDATE(NA(),1/0)
+    EDATE(2958465,0)
+    EDATE(2958465,1)
+    EDATE(D!C1:C6,1)
+    EDATE(46027,-1513)
+    YEAR(DATE(2026,3,31))&"-"&MONTH(DATE(2026,3,31))
+    DATE(YEAR(46053),MONTH(46053)+1,0)
+    DATE(YEAR(60),MONTH(60)+1,DAY(60))""")
+GROUPS.update({"dates": DATES, "from-1904-dates": DATES})
+GROUPS.update({
+    "criteria-tilde": [f"SUMIF(E!N1:N11,{c},E!B1:B11)" for c in _lines("""
+        "a*b"
+        "a~*b"
+        "a?b"
+        "a~?b"
+        "a~~b"
+        "a~b"
+        "a~"
+        "~"
+        "~~"
+        "a?"
+        "a??"
+        "*b"
+        "a**b"
+        "a?*"
+        "a~b*"
+        "a~~*"
+        "a~~b*"
+        "~a*"
+        "*~"
+        "*~~"
+        "?~~"
+        "?~"
+        "~~*"
+        "a~*"
+        "<>a~~b"
+        "<>a~b"
+        "<>a~~*"
+        ">a~~"
+        "=~"
+        "=~~" """)] + [f"MATCH({c},E!N1:N11,0)" for c in _lines("""
+        "a~~*"
+        "a~b*"
+        "~a*"
+        "*~"
+        "*~~"
+        "?~~"
+        "?~"
+        "~~*"
+        "a~*"
+        "?????"
+        "*a*a*b*" """)] + [f"SUMIF(E!A1:A50,{c},E!B1:B50)" for c in _lines("""
+        "= x"
+        " x"
+        " TRUE"
+        "TRUE "
+        "= TRUE"
+        "#N/A "
+        " #N/A"
+        "<> 1"
+        "<>1/5/2026"
+        "<>1.5"
+        "<>01"
+        "<>FALSE"
+        "=<1"
+        "< x"
+        "1 0"
+        "5a"
+        "x1"
+        "#REF!"
+        "#SPILL!"
+        "#x"
+        "*e0"
+        "*\u00e9*"
+        "\u00c9*"
+        "x*~?"
+        "*0*0*"
+        "1.*"
+        "*/*/*" """)],
+    "criteria-order": _lines("""
+        SUMIF(D!U3:V4,"<>x")
+        SUMIF(D!U3:V4,"<>x")*1E+20
+        SUMIFS(D!U3:V4,D!U3:V4,"<>x")
+        SUMIF(D!U1:V4,"<>1")
+        SUMIF(E!A17:A24,"<>x",E!U1:U8)
+        SUMIF(E!U1:U2,">0")
+        SUMIFS(E!U1:U2,E!U1:U2,">0")
+        AVERAGEIF(E!U1:U2,">0")
+        AVERAGEIFS(E!U1:U2,E!U1:U2,">0")
+        SUMIFS(E!D1:D12,E!E1:E12,"<>zz")
+        SUMIF(E!D1:D9,"<>x")
+        SUMIF(E!E1:E3,"a",E!D1:D3)
+        SUMIF(E!F1:F7,20)
+        SUMIF(E!P1:P3,"10")
+        COUNTIF(E!P1:P3,">5")
+        COUNTIF(E!M1:M7,">a")
+        COUNTIF(E!M1:M7,">=FALSE")
+        COUNTIFS(E!E1:E12,E!O2)
+        COUNTIFS(E!E1:E12,E!O2,E!E1:E11,1)
+        COUNTIFS(E!E1:E11,1,E!E1:E12,E!O2)
+        SUMIF(#REF!,"a",E!B1:B12)
+        SUMIF(#REF!,E!O2)
+        AVERAGEIF(#REF!,"a")
+        COUNTIF(IF(TRUE,NA()),1)
+        SUMIFS(IF(TRUE,NA()),E!E1:E12,"a")
+        COUNTIF(D!C1:C6,D!C1:C60)
+        COUNTIF(E!A1:A50,IF(TRUE,E!A12))
+        COUNTIF(E!A1:A50,IFERROR(E!A12,1))
+        COUNTIF(E!A1:A50,INDEX(E!A1:A50,12))
+        COUNTIF(E!A1:A50,VLOOKUP("5",E!Q1:S9,2,0))"""),
+    "text-words": [f'"{t}"+0' for t in (
+        "A12", "FY2024", "Q1 2025", "12 kg", "Item 5", "5th", "1d2", "2D", "Week 12", "5 m", "5 p", "5 am", "5:30 p", "May 5",
+        "Mayo 5", "Marx 5", "5 June", "June", "Junes 5", "EUR 5", "5 EUR", "USD5", "kr 5", "R5", "10-20", "31-60", "0-30", "2025-01",
+        "2025-13", "Jan-25", "Jan 2025", "Mon 5", "Monday 5 January 2026", "Jan. 5, 2026", "5T", "x5", "1st", "T1", "1.2.3", "A-1",
+        "3 of 5", "5 days", "Sept 5", "Sep 5", "Dec", "Decem 5", "Mar 32", "5e", "e5", "1e5e", "#5", "5#", "No. 5", "~5", "5?", "5*",
+        "A 5:30", "am 5", "5 a.m.", "1:2:3:4", "5,", ",5", "2025 Q1", "12/2025", "Section 1.2", "1 - 2", "Phase 2 May")],
+    "match-trailing": [f"MATCH({x},E!{r},1)" for r in ("H1:H13", "H1:H14", "H1:H20", "H1:H40", "H:H", "I1:I20", "I:I")
+                       for x in (2, 5, 7, 8, 9.5, 11, 12, 13)] + [f"MATCH({x},E!{r},-1)" for r in ("H1:H20", "H:H", "G:G")
+                       for x in (0, 1, 7, 10, 20)],
+    "match-near": [f"MATCH(E!C{n},E!{r},{k})" for r, k in (("C1:C1", 1), ("C1:C1", -1), ("C1:C11", -1), ("C8:C8", 1))
+                   for n in range(1, 12)] + _lines("""
+        VLOOKUP("none",E!Q1:S9,"x",0)
+        VLOOKUP("none",E!Q1:S9,NA(),0)
+        VLOOKUP("none",E!Q1:S9,2,"x")
+        VLOOKUP("none",E!Q1:S9,2,1/0)
+        VLOOKUP("k1",E!Q1:S9,NA(),1/0)
+        VLOOKUP("k1",E!Q1:S9,9,1/0)
+        VLOOKUP("k1",E!Q1:S9,"x",1/0)
+        VLOOKUP("k1",IF(TRUE,NA()),2,0)
+        VLOOKUP(1/0,IF(TRUE,NA()),2,0)
+        VLOOKUP("k1",#REF!,1/0,0)
+        VLOOKUP("k1",#REF!,"x",0)
+        VLOOKUP("k1",5,1,0)
+        VLOOKUP(5,5,1,0)
+        VLOOKUP(E!O2,#REF!,1,0)
+        VLOOKUP(E!O2,E!F1:F7,1)
+        VLOOKUP(E!O1,E!L1:L5,1)
+        VLOOKUP("k1",E!Q1:S9,2,5)
+        VLOOKUP("k1",E!Q1:S9,1E+10,0)
+        VLOOKUP("k1",E!Q1:S9,-1E+10,0)
+        MATCH("zz",E!F1:F7,"x")
+        MATCH(20,E!F1:F7,1/0)
+        MATCH(20,IF(TRUE,NA()),0)
+        MATCH(20,IF(TRUE,NA()),"x")
+        MATCH(20,#REF!,"x")
+        MATCH(20,#REF!,1/0)
+        MATCH(20,E!V30:Z31,"x")
+        MATCH(NA(),E!V30:Z31,0)
+        MATCH(E!O2,E!F1:F7,1)
+        MATCH(E!O2,E!F1:F7,0)
+        MATCH(E!O2,E!V30:Z31,0)
+        MATCH(5,5,0)
+        INDEX(D!C1:D6,-1,9)
+        INDEX(D!C1:D6,9,-1)
+        INDEX(D!C1:D6,-1)
+        INDEX(D!C1:D6,0)
+        SUM(INDEX(D!C1:D6,0))
+        INDEX(D!C1:D6,1,1,"x")
+        INDEX(D!C1:D6,1,1,NA())
+        INDEX(D!C1:D6,9,9,9)
+        INDEX(IF(TRUE,NA()),1/0)
+        INDEX(5,0)
+        INDEX(5,1,1)
+        INDEX(D!A2,1)
+        INDEX(D!C1:C6,1E+10)
+        INDEX(D!C1:C6,"2.5")
+        SUM(INDEX(D!A1:A7,2,1),INDEX(D!A1:A7,4,1))"""),
+    "round-directed3": [f"{f}({x},{k})" for x in ("1.005", "-2.345", "1234.5678", "99999.994", "0.07", "12345.678", "8.885", "0.123456789",
+                                                  "7654321.98765", "1/7", "-200/3", "1E+15/7")
+                        for k in (0, 1, 2, 3, 5, 8, -2) for f in ("ROUNDUP", "ROUNDDOWN")]
+    + [f"{f}({x})" for f in ("INT", "TRUNC") for x in ("1E+16", "1E+17", "1E+20", "1E+22", "1.5E+25", "1.23456789012345E+25", "1E+100",
+                                                      "D!H4", "2^60", "1E+16/3", "-1E+16/3", "-1E+100")],
+    "modulo2": _lines("""
+        MOD(-1.12E+12,1)
+        MOD(-1.2E+12,1)
+        MOD(1.2E+12,-1)
+        MOD(1.12E+12,-1)
+        MOD(1125899999999,1)
+        MOD(1125899950000,1)
+        MOD(1125899906844,1)
+        MOD(1125899907000,1)
+        MOD(2251799999999,2)
+        MOD(2251800000000,2)
+        MOD(112589999999,0.1)
+        MOD(112590000000,0.1)
+        MOD(1E+13,9)
+        MOD(-1,3)
+        MOD(46027.5,7)
+        MOD(-7.5,-2)
+        MOD(7.5,-2)"""),
+})
+MORE_DATES = [f"DATE(2026,{m},1)" for m in (12000, 20000, 30000, 31000, 31255, 31256, 31257, 32000, 32766, -1512, -1513, -24000, -24312,
+                                            -32767, -32768, -32769, -100000)]
+MORE_DATES += [f"DATE({y},{m},1)" for y, m in ((1900, 32767), (1900, 32768), (1950, 32167), (1950, 32168), (0, 32767), (9999, 12),
+                                              (10000, 0), (10001, -20), (12000, -24012), (32767, 1), (1899, 13), (1900, 13), (5000, 100))]
+MORE_DATES += [f"DATE(2026,1,{d})" for d in (32766, -32767, -32769, -100000, -46022, -46023)]
+MORE_DATES += [f"{f}(46053.{x})" for f in ("DAY", "MONTH", "YEAR", "INT")
+               for x in ("99998", "999985", "99999", "999991", "999993", "999994", "9999942", "9999943", "999995", "999997", "999999")]
+MORE_DATES += [f"DAY({x})" for x in ("0.9999999", "59.9999999", "60.9999999", "2958465.99999", "2958465.999999", "-0.0000001",
+                                     "1E+10", "46387.9999999")] + ["YEAR(46387.9999999)", "YEAR(2958465.999999)"]
+MORE_DATES += [f"{f}({x},{y})" for f in ("EOMONTH", "EDATE") for x, y in (
+    ("46053.9999999", 0), ("46053.9999999", 1), (46027, -0.5), (46027, 0.5), (0, -1), (31, 0), (366, -10), (46027, '""'),
+    ('""', 0), ('"5%"', 0), ('"-1"', 0), (-1, "NA()"), ("NA()", '"x"'), ("#REF!", 0), ("D!A2", "D!A2"), ("IF(TRUE,D!A2)", 0),
+    ("IFERROR(D!A2,1)", 0), ("INDEX(D!A1:A6,2)", 0), ("INDEX(D!C1:C6,2)", 0), ("TRUE()", 0), ("D!C1:C1", 0), ("D!A2+0", 0),
+    ("VLOOKUP(5,D!A1:C2,3,0)", 0), (46027, "ROW(D!A2:A3)"), (46027, 32767), (46027, 40000), (46027, -40000), (46027, 100000),
+    (0, 97199), (0, 97200), (59, 12), (60, 48), (61, -12), (1462, 0), (1462, -1), (1461, 1), (36585, 1200))]
+GROUPS.update({"dates2": MORE_DATES, "from-1904-dates2": MORE_DATES})
+PLAIN = [c for c in CRITERIA if any(d.isdigit() for d in c) and "E!" not in c and "/" not in c.replace("1/0", "")]
+GROUPS.update({
+    "criteria-plain": [f"SUMIF(E!A1:A21,{c},E!B1:B21)" for c in PLAIN if ":" not in c]
+    + ["SUMIF(E!A1:A21,E!A12,E!B1:B21)", "COUNTIF(E!A1:A21,1)", "COUNTIFS(E!A1:A21,1,E!B1:B21,\">4\")", "COUNTIF(E!A1:A21,\"<>1\")",
+       "COUNTIFS(E!A1:A21,\"<>1\",E!B1:B21,\"<>4\")", "COUNTIFS(E!A1:A30,\"<>x\",E!C1:C30,\"\")", "COUNTIFS(E!A1:A21,\"<>1\",E!C1:C21,\"\")"],
+    "near-whole": _lines("""
+        INDEX(D!C1:C6,E!T1)
+        INDEX(D!C1:C6,E!T9)
+        INDEX(D!C1:C6,2.99999999999)
+        SUM(INDEX(D!C1:C6,-0.5))
+        SUM(INDEX(D!C1:C6,-0.99999999999))
+        VLOOKUP("k1",E!Q1:S9,E!T1,0)
+        VLOOKUP("k1",E!Q1:S9,E!T9,0)
+        ROUND(1.23456,E!T1)
+        ROUNDUP(1.23456,E!T1)
+        ROUNDUP(1.23456,E!T9)
+        TRUNC(1.23456,E!T1)
+        DATE(2026,E!T1,1)
+        DATE(2026,E!T9,1)
+        DATE(2026,1,E!T1)
+        DATE(2026,1,E!T9)
+        DATE(2026+(E!T1-3),1,1)
+        EOMONTH(46027,E!T1)
+        EOMONTH(46027,E!T9)
+        EDATE(46027,E!T1)
+        EDATE(E!T1,0)
+        EDATE(E!T9,0)
+        EOMONTH(31.9999999999999,0)
+        MATCH(20,E!F1:F7,-1E-17)
+        MATCH(20,E!F1:F7,1E-17)
+        VLOOKUP(25,E!F1:G7,2,1E-17)
+        VLOOKUP("k1",E!Q1:S9,-32768,0)
+        VLOOKUP("k1",E!Q1:S9,-32769,0)
+        VLOOKUP("k1",E!Q1:S9,-2147483649,0)
+        VLOOKUP("k1",E!Q1:S9,2147483648,0)
+        INDEX(D!C1:C6,-1E+10)
+        INDEX(D!C1:C6,-40000)
+        MOD(1125899999999.5,1)
+        MOD(1125900000000.5,1)
+        MOD(-1125900000000,1)
+        MOD(-1125899999999,1)
+        ROUNDUP(1.7E+300,-300)
+        ROUNDUP(-1.7E+20,-20)
+        ROUNDDOWN(1.7E+300,-300)
+        ROUNDUP(1.234E-10,12)
+        ROUNDUP(1.234E+15,-13)
+        ROUNDUP(9.95,1)
+        ROUNDUP(99.99,1)
+        ROUNDUP(0.95,1)
+        ROUNDUP(0.0123,3)
+        "2026-01-05T10:00"+0
+        "2026-01-05T10:00:00Z"+0
+        "10:00Z"+0
+        "5E"+0
+        "5 E 3"+0
+        "5 e3"+0"""),
+    #: Tables that hold the cell itself: read across, since every case is in column A.
+    "circles2": _lines("""
+        1
+        HLOOKUP(1,A1:A4,4,FALSE)
+        INDEX(A1:A4,MATCH(1,A1:A2,0))
+        7
+        HLOOKUP(1,A1:A9,4,FALSE)
+        SUMIF(D!C1:C6,20,A1:A4)
+        MATCH(7,A1:A4,0)
+        ROWS(A8:A9)"""),
+})
+#: Cells that read themselves: a book of its own, last, since Excel may ask about it.
+GROUPS["circles"] = _lines("""
+    ROW(A1)
+    ROWS(A1:A9)
+    INDEX(A1:A5,2)
+    IF(FALSE,A4,1)
+    INDEX(C1:C9,1)
+    COLUMN(A6)
+    7
+    COUNTIF(A1:A3,99)""")
+
+
 #: The planning lane's cases (fx-f0), a group a kind, most of them of functions later PRs add.
 PLANNED: dict[str, str] = {
     "coercion": (
@@ -802,12 +2052,16 @@ PLANNED: dict[str, str] = {
 GROUPS.update({f"planned-{name}": text.split("|") for name, text in PLANNED.items()})
 
 
-def book(formulas: list[str]) -> bytes:
+def _rows(columns: dict[str, list]) -> str:
+    order = sorted(columns, key=lambda c: (len(c), c))
+    return "".join(
+        f'<row r="{n + 1}">' + "".join(_cell(f"{c}{n + 1}", columns[c][n]) for c in order if n < len(columns[c]))
+        + "</row>" for n in range(max(map(len, columns.values()))))
+
+
+def book(formulas: list[str], from_1904: bool = False) -> bytes:
     results = "".join(f'<row r="{n}"><c r="A{n}"><f>{escape(f)}</f></c></row>' for n, f in enumerate(formulas, 1))
-    order = sorted(COLUMNS, key=lambda c: (len(c), c))
-    rows = "".join(
-        f'<row r="{n + 1}">' + "".join(_cell(f"{c}{n + 1}", COLUMNS[c][n]) for c in order if n < len(COLUMNS[c]))
-        + "</row>" for n in range(max(map(len, COLUMNS.values()))))
+    sheets = {1: results, 2: _rows(COLUMNS), 3: _rows(MORE)}
     kind = "application/vnd.openxmlformats-officedocument.spreadsheetml"
     parts = {
         "[Content_Types].xml": f'{HEAD}<Types xmlns="{PACKAGE}/content-types"><Default Extension="rels" '
@@ -815,17 +2069,18 @@ def book(formulas: list[str]) -> bytes:
         f'<Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" '
         f'ContentType="{kind}.sheet.main+xml"/>'
         + "".join(f'<Override PartName="/xl/worksheets/sheet{n}.xml" ContentType="{kind}.worksheet+xml"/>'
-                  for n in (1, 2)) + "</Types>",
+                  for n in sheets) + "</Types>",
         "_rels/.rels": f'{HEAD}<Relationships xmlns="{PACKAGE}/relationships"><Relationship Id="rId1" '
         f'Type="{OFFICE}/officeDocument" Target="xl/workbook.xml"/></Relationships>',
-        "xl/workbook.xml": f'{HEAD}<workbook xmlns="{MAIN}" xmlns:r="{OFFICE}"><sheets>'
-        '<sheet name="R" sheetId="1" r:id="rId1"/><sheet name="D" sheetId="2" r:id="rId2"/></sheets>'
+        "xl/workbook.xml": f'{HEAD}<workbook xmlns="{MAIN}" xmlns:r="{OFFICE}">{"<workbookPr date1904=\'1\'/>" * from_1904}<sheets>'
+        '<sheet name="R" sheetId="1" r:id="rId1"/><sheet name="D" sheetId="2" r:id="rId2"/>'
+        '<sheet name="E" sheetId="3" r:id="rId3"/></sheets>'
         '<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>',
         "xl/_rels/workbook.xml.rels": f'{HEAD}<Relationships xmlns="{PACKAGE}/relationships">'
         + "".join(f'<Relationship Id="rId{n}" Type="{OFFICE}/worksheet" Target="worksheets/sheet{n}.xml"/>'
-                  for n in (1, 2)) + "</Relationships>",
-        "xl/worksheets/sheet1.xml": f'{HEAD}<worksheet xmlns="{MAIN}"><sheetData>{results}</sheetData></worksheet>',
-        "xl/worksheets/sheet2.xml": f'{HEAD}<worksheet xmlns="{MAIN}"><sheetData>{rows}</sheetData></worksheet>',
+                  for n in sheets) + "</Relationships>",
+        **{f"xl/worksheets/sheet{n}.xml": f'{HEAD}<worksheet xmlns="{MAIN}"><sheetData>{rows}</sheetData></worksheet>'
+           for n, rows in sheets.items()},
     }
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -867,17 +2122,18 @@ def main(names: list[str]) -> int:
     failed = 0
     with oracle.session() as excel:
         for name in names or [n for n in GROUPS if n not in groups]:
-            outcome = excel.resave(book(GROUPS[name]), name=f"formulas-{name}")
+            outcome = excel.resave(book(GROUPS[name], name.startswith("from-1904")), name=f"formulas-{name}")
             print(name, outcome.outcome, outcome.detail, flush=True)
             if not outcome.ok:
                 failed = 1
                 break
             groups[name] = saved(outcome.saved, GROUPS[name])
-    cells = {f"{c}{n}": v for c, column in COLUMNS.items() for n, v in enumerate(column, 1) if v is not None}
-    about = ("What Excel for Mac calculates for made-up formulas (en_US): sheet D's cells, and each group's cases "
+    cells, more = ({f"{c}{n}": v for c, column in columns.items() for n, v in enumerate(column, 1) if v is not None}
+                   for columns in (COLUMNS, MORE))
+    about = ("What Excel for Mac calculates for made-up formulas (en_US): sheet D's and E's cells, and each group's cases "
              "[formula, type, value] as saved, case n in A<n> of a sheet of its own. Regenerate with python "
              "crates/ooxml-oracle/excel/probes/formulas_probe.py.")
-    known = {"_about": about, "excel": oracle_version(), "cells": cells,
+    known = {"_about": about, "excel": oracle_version(), "cells": cells, "more": more,
              "groups": {n: groups[n] for n in [*GROUPS, *groups] if n in groups}}
     text = json.dumps(known, ensure_ascii=False, indent=1)
     text = re.sub(r"\[\n\s+(\"(?:[^\"\\]|\\.)*\"),\n\s+(\"(?:[^\"\\]|\\.)*\"),\n\s+(\"(?:[^\"\\]|\\.)*\")\n\s+\]",

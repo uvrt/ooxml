@@ -42,7 +42,7 @@ impl Cells for Column {
     }
 
     fn sheet(&self, prefix: &str) -> Result<u32, Reason> {
-        if prefix == "D" { Ok(1) } else { Err(Reason::Reference) }
+        if prefix == "D" || prefix == "E" { Ok(1) } else { Err(Reason::Reference) }
     }
 
     fn named(&self, text: &str, at: Cell) -> Result<Area, Reason> {
