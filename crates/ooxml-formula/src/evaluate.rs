@@ -8,9 +8,10 @@
 //!
 //! Must not: keep a value of a run that was stopped, or recurse.
 
-use crate::functions::{self, number, Choice, Function, Kind, Outcome};
+use crate::columns::{Column, Want};
+use crate::functions::{self, number, Choice, Function, Kind, Outcome, Read};
 use crate::number::{self as numbers, kept, power, settled};
-use crate::parse::{area, Formula, Node, Operator};
+use crate::parse::{area, Corner, Formula, Node, Operator};
 use crate::results::{Results, Slot};
 use crate::value::{Area, Cell, Cells, ExcelError, Fault, NotCalculated, Reason, Value};
 use ooxml_base::Cancel;
@@ -66,8 +67,11 @@ pub enum Stopped {
 #[derive(Debug)]
 pub(crate) enum Operand {
     Value(Value),
+    /// An argument left out: a blank of its own.
+    Missing,
     /// A cell's value: what a function makes of one differs from an argument's own.
     Cell(Value),
+    /// A reference, a single cell too: read only where its value is needed.
     Area(Area),
 }
 
@@ -75,7 +79,7 @@ impl Operand {
     pub(crate) fn value(&self) -> &Value {
         match self {
             Operand::Value(v) | Operand::Cell(v) => v,
-            Operand::Area(_) => &Value::Blank,
+            Operand::Missing | Operand::Area(_) => &Value::Blank,
         }
     }
 }
@@ -95,8 +99,40 @@ struct Frame {
     seen: Option<Cell>,
 }
 
+/// What ends a function before its result.
+pub(crate) enum Halt {
+    Fault(Fault),
+    /// A formula to calculate first: the function is then run again from its start.
+    Step(Step),
+    Stopped(Stopped),
+}
+
+impl From<Fault> for Halt {
+    fn from(fault: Fault) -> Halt {
+        Halt::Fault(fault)
+    }
+}
+
+/// What a function that takes references reads the cells with.
+pub(crate) trait Reader {
+    fn setup(&self) -> Setup;
+
+    /// An operand's value; of a range, the cell in the formula's row or column.
+    fn value(&mut self, operand: &Operand) -> Result<Value, Halt>;
+
+    /// The first stored cell of `area` after `after`.
+    fn next(&mut self, area: &Area, after: Option<Cell>) -> Result<Option<(Cell, Value)>, Halt>;
+
+    /// What reading `area` whole finds; for more than [`Want::Cells`], one row or column.
+    fn column(&mut self, area: &Area, want: Want) -> Result<Arc<Column>, Halt>;
+
+    fn cell(&mut self, at: Cell) -> Result<Value, Halt> {
+        self.value(&Operand::Area(Area { first: at, last: at }))
+    }
+}
+
 /// How a formula goes on.
-enum Step {
+pub(crate) enum Step {
     Next,
     /// It needs this formula's value first, then takes the same step again.
     Needs(Cell, u64),
@@ -181,6 +217,9 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
         for frame in frames {
             self.results.set(frame.number, Slot::Empty, false); // stopped: left open
         }
+        if result.is_err() {
+            self.results.drop_columns(); // one may be read in part
+        }
         self.stack.clear();
         result
     }
@@ -228,7 +267,10 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
     fn open(&mut self, at: Cell, number: u64) -> Result<Frame, Stopped> {
         self.count()?;
         if self.results.bytes() > self.setup.bytes {
-            return Err(Stopped::Limit);
+            self.results.drop_columns(); // made again when needed
+            if self.results.bytes() > self.setup.bytes {
+                return Err(Stopped::Limit);
+            }
         }
         self.results.set(number, Slot::Open, false);
         Ok(Frame {
@@ -285,7 +327,9 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
         let Some(node) = frame.formula.nodes.get(frame.next).copied() else {
             let step = self.settle(1, frame)?;
             return Ok(match (step, self.stack.pop()) {
-                (Step::Next, Some(Operand::Value(Value::Blank)) | None) => Step::Done(Value::Number(0.0)),
+                (Step::Next, Some(Operand::Value(Value::Blank) | Operand::Missing) | None) => {
+                    Step::Done(Value::Number(0.0))
+                }
                 (Step::Next, Some(operand)) => Step::Done(operand.value().clone()),
                 (step, operand) => {
                     self.stack.extend(operand); // the same step again
@@ -298,14 +342,14 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
             Node::Text(index) => self.give(Value::Text(frame.formula.text(index))),
             Node::Bool(b) => self.give(Value::Bool(b)),
             Node::Error(e) => self.give(Value::Error(e)),
-            Node::Missing => self.give(Value::Blank),
+            Node::Missing => self.push(Operand::Missing),
             Node::Not { reason, name } => Step::Done(not(reason, &frame.formula.text(name), frame.at)),
-            Node::Cell { sheet, at } => self.reference(frame, sheet, at, None)?,
-            Node::Area { sheet, first, last } => self.reference(frame, sheet, first, Some(last))?,
+            Node::Cell { sheet, at } => self.reference(frame, sheet, at, at),
+            Node::Area { sheet, first, last } => self.reference(frame, sheet, first, last),
             Node::Named(name) => {
                 let name = frame.formula.text(name);
                 match self.cells.named(&name, frame.at) {
-                    Ok(area) => self.place(area, frame)?,
+                    Ok(area) => self.push(Operand::Area(area)),
                     Err(reason) => Step::Done(not(reason, &name, frame.at)),
                 }
             }
@@ -353,9 +397,13 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
         Ok(step)
     }
 
-    fn give(&mut self, value: Value) -> Step {
-        self.stack.push(Operand::Value(value));
+    fn push(&mut self, operand: Operand) -> Step {
+        self.stack.push(operand);
         Step::Next
+    }
+
+    fn give(&mut self, value: Value) -> Step {
+        self.push(Operand::Value(value))
     }
 
     /// The value `back` places under the top of the stack.
@@ -373,42 +421,19 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
         }
     }
 
-    fn reference(
-        &mut self,
-        frame: &mut Frame,
-        sheet: Option<u32>,
-        first: crate::parse::Corner,
-        last: Option<crate::parse::Corner>,
-    ) -> Result<Step, Stopped> {
+    fn reference(&mut self, frame: &Frame, sheet: Option<u32>, first: Corner, last: Corner) -> Step {
         let sheet = match sheet {
             None => frame.at.sheet,
             Some(prefix) => {
                 let prefix = frame.formula.text(prefix);
                 match self.cells.sheet(&prefix) {
                     Ok(sheet) => sheet,
-                    Err(reason) => return Ok(Step::Done(not(reason, &prefix, frame.at))),
+                    Err(reason) => return Step::Done(not(reason, &prefix, frame.at)),
                 }
             }
         };
-        let last = last.unwrap_or(first).on(sheet, frame.at);
-        self.place(area(first.on(sheet, frame.at), last), frame)
-    }
-
-    /// An area as an operand; a single cell with its value.
-    fn place(&mut self, area: Area, frame: &mut Frame) -> Result<Step, Stopped> {
-        if area.first != area.last {
-            self.stack.push(Operand::Area(area));
-            return Ok(Step::Next);
-        }
-        self.count()?;
-        let content = self.cells.cell(area.first);
-        Ok(match self.look(area.first, content, frame.at, &mut frame.unverified) {
-            Ok(value) => {
-                self.stack.push(Operand::Cell(value));
-                Step::Next
-            }
-            Err(step) => step,
-        })
+        let area = area(first.on(sheet, frame.at), last.on(sheet, frame.at));
+        self.push(Operand::Area(area))
     }
 
     /// The top `count` operands made values: of a range, the cell in the formula's row or
@@ -420,7 +445,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
                 break;
             };
             let value = match operand {
-                Operand::Value(_) => continue,
+                Operand::Value(_) | Operand::Missing => continue,
                 Operand::Cell(value) => std::mem::replace(value, Value::Blank),
                 Operand::Area(area) => match crossing(area, frame.at) {
                     None => Value::Error(ExcelError::Value),
@@ -443,7 +468,8 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
     fn call(&mut self, frame: &mut Frame, function: &Function, count: usize) -> Result<Step, Stopped> {
         let wait = match function.kind {
             Kind::Over(_) => self.calculate_ranges(frame, count)?,
-            _ => self.settle(count, frame)?,
+            Kind::Read(run) => return self.run_reader(frame, run, count),
+            Kind::Of(_) | Kind::Choose(_) => self.settle(count, frame)?,
         };
         if !matches!(wait, Step::Next) {
             return Ok(wait);
@@ -456,7 +482,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
             Kind::Over(run) => run(&|visit| {
                 for argument in arguments {
                     match argument {
-                        Operand::Value(value) => visit(value, true)?,
+                        Operand::Value(_) | Operand::Missing => visit(argument.value(), true)?,
                         Operand::Cell(value) => visit(value, false)?,
                         Operand::Area(area) => {
                             let mut seen = None;
@@ -472,18 +498,80 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
                 Ok(())
             }),
             Kind::Of(run) => run(arguments),
-            Kind::Choose(_) => Ok(Value::Blank), // a node of its own
+            Kind::Choose(_) | Kind::Read(_) => Ok(Value::Blank), // not run here
         };
         Ok(self.finish(count, result, frame.at))
     }
 
+    /// A function that reads for itself: run again from its start once a formula it needs is
+    /// calculated.
+    fn run_reader(&mut self, frame: &mut Frame, run: Read, count: usize) -> Result<Step, Stopped> {
+        let arguments = self.stack.split_off(self.stack.len().saturating_sub(count));
+        let result = run(&mut Reading { run: self, frame }, &arguments);
+        Ok(match result {
+            Ok(operand) => self.push(operand),
+            Err(Halt::Fault(fault)) => self.finish(0, Err(fault), frame.at),
+            Err(Halt::Stopped(stopped)) => return Err(stopped),
+            Err(Halt::Step(step)) => {
+                self.stack.extend(arguments);
+                step
+            }
+        })
+    }
+
+    /// Reads on in `area` to its end, or to its first cell that is not calculated.
+    fn read_on(&mut self, area: &Area, want: Want, column: &mut Column, frame: &mut Frame) -> Result<(), Halt> {
+        if column.whole.is_some_and(|whole| whole >= area.last) {
+            return Ok(());
+        }
+        // the host says of a range's start alone that it may not be read
+        let start = self.cells.next(area, None);
+        if let Some((cell, content @ (Content::Withheld | Content::Value(Value::NotCalculated(_))))) = start {
+            self.count().map_err(Halt::Stopped)?;
+            self.look(cell, content, frame.at, &mut false).map_err(Halt::Step)?;
+        }
+        if column.covers(area.last) {
+            return Ok(()); // a cell of it is not calculated
+        }
+        while let Some((cell, content)) = self.cells.next(area, column.seen) {
+            self.count().map_err(Halt::Stopped)?;
+            let withheld = matches!(content, Content::Withheld);
+            let mut unverified = false;
+            match self.look(cell, content, frame.at, &mut unverified) {
+                Ok(value) => column.put(area, cell, &value, unverified, want, self.setup.en_us),
+                // named for its reader where it is withheld: not the same for the next one
+                Err(Step::Done(value)) if !withheld => {
+                    column.not = Some((cell, value));
+                    return Ok(());
+                }
+                Err(step) => return Err(Halt::Step(step)),
+            }
+        }
+        column.whole = Some(area.last);
+        Ok(())
+    }
+
     /// Every formula in the ranges of a function's arguments calculated, from where the frame
-    /// was left; the first cell not calculated is the result.
+    /// was left; the first cell not calculated is the result. A single cell is its value.
     fn calculate_ranges(&mut self, frame: &mut Frame, count: usize) -> Result<Step, Stopped> {
         let from = self.stack.len().saturating_sub(count);
         while frame.argument < count {
             if let Some(Operand::Area(area)) = self.stack.get(from + frame.argument) {
                 let area = *area;
+                if area.first == area.last {
+                    self.count()?;
+                    let content = self.cells.cell(area.first);
+                    match self.look(area.first, content, frame.at, &mut frame.unverified) {
+                        Ok(value) => {
+                            if let Some(operand) = self.stack.get_mut(from + frame.argument) {
+                                *operand = Operand::Cell(value);
+                            }
+                        }
+                        Err(step) => return Ok(step),
+                    }
+                    frame.argument += 1;
+                    continue;
+                }
                 while let Some((cell, content)) = self.cells.next(&area, frame.seen) {
                     self.count()?;
                     match self.look(cell, content, frame.at, &mut frame.unverified) {
@@ -538,6 +626,59 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
     }
 }
 
+/// The [`Reader`] of one formula.
+struct Reading<'r, 'c, C: Cells + ?Sized> {
+    run: &'r mut Calculation<'c, C>,
+    frame: &'r mut Frame,
+}
+
+impl<C: Cells + ?Sized> Reader for Reading<'_, '_, C> {
+    fn setup(&self) -> Setup {
+        self.run.setup
+    }
+
+    fn value(&mut self, operand: &Operand) -> Result<Value, Halt> {
+        let Operand::Area(area) = operand else {
+            return Ok(operand.value().clone());
+        };
+        let Some(cell) = crossing(area, self.frame.at) else {
+            return Ok(Value::Error(ExcelError::Value));
+        };
+        self.run.count().map_err(Halt::Stopped)?;
+        let content = self.run.cells.cell(cell);
+        let value = self.run.look(cell, content, self.frame.at, &mut self.frame.unverified);
+        value.map_err(Halt::Step)
+    }
+
+    fn next(&mut self, area: &Area, after: Option<Cell>) -> Result<Option<(Cell, Value)>, Halt> {
+        let Some((cell, content)) = self.run.cells.next(area, after) else {
+            return Ok(None);
+        };
+        self.run.count().map_err(Halt::Stopped)?;
+        let value = self.run.look(cell, content, self.frame.at, &mut self.frame.unverified);
+        value.map(|value| Some((cell, value))).map_err(Halt::Step)
+    }
+
+    fn column(&mut self, area: &Area, want: Want) -> Result<Arc<Column>, Halt> {
+        let name = (area.first, area.last.column, want);
+        let mut kept = self.run.results.take_column(name);
+        if Arc::get_mut(&mut kept).is_none() && !kept.covers(area.last) {
+            kept = Arc::default(); // this function holds it, for a shorter range
+        }
+        let read = match Arc::get_mut(&mut kept) {
+            Some(column) => self.run.read_on(area, want, column, self.frame),
+            None => Ok(()), // read whole
+        };
+        self.run.results.keep_column(name, &kept, self.run.setup.bytes / 4);
+        read?;
+        if let Some((_, value)) = kept.not.as_ref().filter(|(at, _)| *at <= area.last) {
+            return Err(Halt::Step(Step::Done(value.clone())));
+        }
+        self.frame.unverified |= kept.unverified(area.last);
+        Ok(kept)
+    }
+}
+
 /// A value, or the end of the formula that needs it where it is not calculated.
 fn calculated(value: Value) -> Result<Value, Step> {
     if matches!(value, Value::NotCalculated(_)) {
@@ -551,10 +692,13 @@ fn not(reason: Reason, name: &str, at: Cell) -> Value {
     Value::NotCalculated(Arc::new(NotCalculated::new(reason, name, at)))
 }
 
-/// The cell of a one-column or one-row range in the row or column of `at`.
+/// The cell of a one-column or one-row range in the row or column of `at`; a single cell
+/// wherever it is.
 fn crossing(area: &Area, at: Cell) -> Option<Cell> {
     let (first, last) = (area.first, area.last);
-    if first.column == last.column {
+    if first == last {
+        Some(first)
+    } else if first.column == last.column {
         (first.row..=last.row)
             .contains(&at.row)
             .then_some(Cell { row: at.row, ..first })

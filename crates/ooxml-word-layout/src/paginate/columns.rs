@@ -17,6 +17,7 @@ use super::{note_rest, LaidPage, NoteRest, PageContext, Position, Stopped, Why};
 use crate::flow::{FlowItem, ParaItem};
 use crate::px::Px;
 use crate::sections::StoryKind;
+use crate::table::RoomAt;
 use ooxml_base::Q;
 
 /// Where a page starts: its first line, the story kind it shows, the lines of notes the
@@ -25,6 +26,8 @@ struct PageStart<'s> {
     start: &'s Position,
     story: PageStory,
     carry: &'s NoteRest,
+    /// The room of the table it starts in.
+    room: Option<RoomAt>,
 }
 
 /// A page's regions as laid out: the page, its columns, the lines they placed, and where
@@ -60,6 +63,8 @@ struct RegionStart<'s> {
     page_top: bool,
     /// The lines of notes the page before could not hold (the page's first region only).
     carry: NoteRest,
+    /// The room of the table it starts in (the page's first region only).
+    room: Option<RoomAt>,
     /// What its lines keep off.
     floats: Floats<'s>,
 }
@@ -97,10 +102,15 @@ impl PageContext<'_> {
         &self,
         start: &Position,
         story: PageStory,
-        carry: &NoteRest,
+        (carry, room_before): super::Carry<'_>,
         page_index: usize,
     ) -> Result<LaidPage, (LaidPage, Stopped)> {
-        let page = PageStart { start, story, carry };
+        let page = PageStart {
+            start,
+            story,
+            carry,
+            room: room_before,
+        };
         let (first, room) = self.lay_noted(&page);
         let mut bands = self.page_bands(&first.tops, page_index);
         let mut stacked_reach = start.clone();
@@ -275,6 +285,7 @@ impl PageContext<'_> {
             stopped: None,
         };
         let page = &mut out.page;
+        page.room_before = at.room;
         let first_section = self.items.get(start.item).map_or(0, FlowItem::section);
         let (top, bottom) = self.edges(first_section, story);
         let bottom = bottom - note_room;
@@ -307,6 +318,7 @@ impl PageContext<'_> {
                 } else {
                     std::sync::Arc::from(Vec::new())
                 },
+                room: at.room.filter(|_| out.frames.is_empty()),
                 floats,
             };
             let region = self.region(&from, bottom);
@@ -331,6 +343,7 @@ impl PageContext<'_> {
             out.frames.extend(region.frames);
             if last.why != Why::Region {
                 page.end = last.end.clone();
+                page.room_after = last.room_after;
                 page.reach = page.reach.clone().max(last.end.clone());
                 page.forced = matches!(last.why, Why::Page | Why::Column);
                 page_notes(page, &out.frames);
@@ -405,6 +418,7 @@ impl PageContext<'_> {
             section: 0,
             page_top: true,
             carry: std::sync::Arc::from(Vec::new()),
+            room: None,
             floats: Floats::default(),
         };
         let holds = |height: Px| -> Option<Region> {
@@ -463,6 +477,10 @@ impl PageContext<'_> {
                 Some(before) if multi && !frame.pooled => note_rest(&before.notes),
                 Some(_) => std::sync::Arc::from(Vec::new()),
                 None => std::sync::Arc::clone(&from.carry),
+            };
+            frame.room_before = match region.frames.last() {
+                Some(before) => before.room_after,
+                None => from.room,
             };
             frame.first_on_page = if column == 0 { from.first_on_page } else { true };
             frame.previous = if column == 0 { from.previous } else { None };

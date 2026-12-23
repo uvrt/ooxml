@@ -29,7 +29,7 @@ pub struct Area {
 }
 
 /// Excel's error values.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[allow(missing_docs)] // each is its code
 pub enum ExcelError {
     Null,

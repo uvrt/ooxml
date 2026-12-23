@@ -536,6 +536,40 @@ fn a_floating_table_in_a_header_is_said_once() {
     assert_eq!(said_of(&table("")), []);
 }
 
+/// A table in percent in the first of two text columns, as wide as the narrower one: two
+/// floating tables in its cell, clear of each other where the words above the first take
+/// three lines, over each other where they take eight. What is said is what the layout
+/// placed there has, not the table's own in the first column's width.
+#[test]
+fn a_table_s_approximations_are_those_of_the_layout_placed() {
+    let float = |position: &str, rows: usize| {
+        let row = r#"<w:tr><w:tc><w:p><w:r><w:t>n</w:t></w:r></w:p></w:tc></w:tr>"#;
+        format!(
+            r#"<w:tbl><w:tblPr><w:tblpPr {position}/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="500"/></w:tblGrid>{}</w:tbl>"#,
+            row.repeat(rows)
+        )
+    };
+    let words = format!("<w:p><w:r><w:t>{}</w:t></w:r></w:p>", "words ".repeat(24));
+    let one = "<w:p><w:r><w:t>n</w:t></w:r></w:p>";
+    let table = format!(
+        r#"<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc>{words}{}{one}{}{one}</w:tc></w:tr></w:tbl>{one}"#,
+        float(r#"w:vertAnchor="text" w:tblpX="1" w:tblpY="0""#, 4),
+        float(r#"w:vertAnchor="margin" w:tblpX="1" w:tblpY="2600""#, 1)
+    );
+    let said = |second: u32| {
+        let body = format!(
+            r#"{table}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/><w:cols w:num="2" w:equalWidth="0"><w:col w:w="6600" w:space="426"/><w:col w:w="{second}"/></w:cols></w:sectPr>"#
+        );
+        let version = engine().lay_out_bytes(Arc::from(package(&body))).unwrap().unwrap();
+        let said = version.said();
+        let over = said.approximations.iter();
+        let over = over.filter(|a| a.message.contains("over another floating table"));
+        over.map(|a| a.page).collect::<Vec<_>>()
+    };
+    assert_eq!(said(6600), [], "two wide columns");
+    assert_eq!(said(2000), [Some(1)], "the second narrow");
+}
+
 #[test]
 fn a_drop_cap_in_a_cell_falls_back_with_its_reason() {
     let body = format!(

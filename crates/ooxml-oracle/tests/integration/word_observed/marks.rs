@@ -151,6 +151,8 @@ pub struct Held {
     /// How many frozen documents were laid out and held to Word (known differences not
     /// counted).
     pub laid: usize,
+    /// Each known difference as it is today: the case, how many marks differ and the first.
+    pub differ: Vec<String>,
     /// Each disagreement, and each known difference that now agrees.
     pub problems: Vec<String>,
 }
@@ -174,6 +176,7 @@ fn held(observations: &str, probe: &str, known: &[(&str, &str)], across: bool) -
         .as_object()
         .unwrap_or_else(|| panic!("no cases recorded"));
     let mut problems = Vec::new();
+    let mut today = Vec::new();
     let mut laid = 0;
     for (key, recorded) in cases {
         let (case, mode) = key.rsplit_once('-').unwrap_or_else(|| panic!("{key}: no mode"));
@@ -194,6 +197,8 @@ fn held(observations: &str, probe: &str, known: &[(&str, &str)], across: bool) -
             if differ.is_empty() {
                 problems.push(format!("{key}: a known difference ({why}) laid out as Word"));
             }
+            let first = differ.first().map_or("", String::as_str);
+            today.push(format!("{key}: {} marks, {first}", differ.len()));
             continue;
         }
         laid += 1;
@@ -204,6 +209,7 @@ fn held(observations: &str, probe: &str, known: &[(&str, &str)], across: bool) -
     Held {
         cases: cases.len(),
         laid,
+        differ: today,
         problems,
     }
 }

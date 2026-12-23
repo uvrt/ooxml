@@ -3,7 +3,8 @@
 //! and `reflow`): beside a drawing text wraps around, or in a column right of their
 //! section's first. Each table is laid out as the flow laid it out (the table layout, the
 //! paragraph before it, its cells' labels), in a section of one column whose left margin
-//! is moved to the room's left edge and whose width is the room's -- or, for the part of a
+//! is moved to the room's left edge and whose width is the room's, its columns sized for the
+//! width the room says -- or, for the part of a
 //! row that goes on after a floating table in a cell was split, with that row's cells laid
 //! out again for the part; each once per pass.
 //!
@@ -13,7 +14,7 @@
 use crate::faces::Faces;
 use crate::flow::FlowItem;
 use crate::sections::{SectionGeometry, Sections};
-use crate::table::{RowPart, TableContext, TableJob, TableLayout, TableRoom, TableRooms};
+use crate::table::{RoomAt, RowPart, TableContext, TableJob, TableLayout, TableRoom, TableRooms};
 use ooxml_base::Locale;
 use ooxml_text::Measurer;
 use ooxml_word_model::model::Block;
@@ -43,9 +44,9 @@ pub struct RoomSource<'a> {
     pub decimal: char,
 }
 
-/// A room by what it is: the table's flow item, its left edge and width, and the part of a
-/// row its cells are laid out again for.
-type RoomKey = (usize, i64, i64, Option<(usize, RowPart)>);
+/// A room by what it is: the table's flow item, where it is, and the part of a row its
+/// cells are laid out again for.
+type RoomKey = (usize, RoomAt, Option<(usize, RowPart)>);
 
 /// A flow's tables laid out in other rooms, through the engine's model and measures.
 pub struct Rooms<'a> {
@@ -64,7 +65,7 @@ impl<'a> Rooms<'a> {
         }
     }
 
-    fn lay_out(&self, &(item, left, width, ref again): &RoomKey) -> Option<TableRoom> {
+    fn lay_out(&self, &(item, at, ref again): &RoomKey) -> Option<TableRoom> {
         let src = &self.source;
         let Some(FlowItem::Table(t)) = src.items.get(item) else {
             return None;
@@ -78,8 +79,8 @@ impl<'a> Rooms<'a> {
         };
         let section = src.sections.get(t.section)?;
         let mut props = (*section.props).clone();
-        let new_left = props.margins.left + left;
-        props.margins.right = props.page_size.width - new_left - props.margins.gutter - width;
+        let new_left = props.margins.left + at.left;
+        props.margins.right = props.page_size.width - new_left - props.margins.gutter - at.width;
         props.margins.left = new_left;
         props.column_count = 1;
         props.columns = Arc::from(Vec::new());
@@ -104,6 +105,7 @@ impl<'a> Rooms<'a> {
         let job = TableJob {
             table,
             section: &geometry,
+            sized: Some(at.sized),
             previous: previous.as_deref(),
             labels: &labels,
         };
@@ -112,13 +114,13 @@ impl<'a> Rooms<'a> {
             None => src.tables.flow_table(&mut cx, &job),
         }
         .ok()?;
-        Some(TableRoom { left, width, flow })
+        Some(TableRoom { at, flow })
     }
 }
 
 impl TableRooms for Rooms<'_> {
-    fn room(&self, item: usize, left: i64, width: i64, again: Option<&(usize, RowPart)>) -> Option<TableRoom> {
-        let key = (item, left, width, again.cloned());
+    fn room(&self, item: usize, at: RoomAt, again: Option<&(usize, RowPart)>) -> Option<TableRoom> {
+        let key = (item, at, again.cloned());
         if let Some(found) = self.found.borrow().get(&key) {
             return found.clone();
         }
