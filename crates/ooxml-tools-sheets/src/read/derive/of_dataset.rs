@@ -137,7 +137,7 @@ pub(crate) fn derive_dataset(
         (derived, Arc::new(made))
     } else {
         let (plan, derived) = derive(&rows, (&given, &order), &reading, |_| {
-            super::sources::Sourcing::Dataset(&table)
+            Ok(super::sources::Sourcing::Dataset(&table))
         })
         .map_err(|e| e.tool_error(asked))?;
         let made = kept((&table, asked), &plan, &derived, &named.entry.dataset)?;
@@ -192,7 +192,9 @@ fn dataset_staged(
     join_table(call, &join.from_)
         .and_then(|other| {
             let right = Side::Table { cells: &other, call };
-            derive_staged(args, (left, Some(&right)), (given, order), reading, Some(call))
+            let mut made = derive_staged(args, (left, Some(&right)), (given, order), reading, Some(call))?;
+            made.0.uncalculated.add(other.uncalculated());
+            Ok(made)
         })
         .map_err(|e| e.tool_error(asked))
 }

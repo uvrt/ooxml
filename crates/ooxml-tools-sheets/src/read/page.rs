@@ -16,7 +16,7 @@ use ooxml_sheets::book::Cache;
 use ooxml_sheets::calculated::Unserved;
 use ooxml_sheets::cells::{looks_like_date, looks_like_number, CellData, ReadSettings, TypedCell, ValueType};
 use ooxml_sheets::clean::{Cleaned, UNMATCHED};
-use ooxml_sheets::source::CleanedValue;
+use ooxml_sheets::source::{CleanedValue, Uncalculated};
 use ooxml_sheets::{Area, Cell};
 use serde_json::{Map, Value};
 
@@ -502,6 +502,12 @@ impl<'g> Filler<'g> {
             cap,
             causes: Causes::within(budget),
         }
+    }
+
+    /// Why cells beside the page's own that the answer rests on are not calculated: said first.
+    pub(crate) fn rest_on(&mut self, why: &Uncalculated) {
+        self.causes.rest_on(why);
+        self.used += self.causes.size();
     }
 
     /// The next row's cells given, as far as the budget goes; whether the page takes more

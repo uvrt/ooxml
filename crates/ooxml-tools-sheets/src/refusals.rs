@@ -61,6 +61,10 @@ pub fn source_error_or(error: SourceError, none: impl Fn() -> WayOut) -> ToolErr
             }
         }
         SourceErrorKind::NoCells => ToolError::refusal(Refusal::Refused, error.message.clone(), way_out()),
+        SourceErrorKind::Stopped => ToolError::failure(
+            Failure::Timeout,
+            format!("reading the workbook's rows {}", error.message),
+        ),
         SourceErrorKind::Unreadable => ToolError::internal(error.message.clone(), WHERE),
     }
 }

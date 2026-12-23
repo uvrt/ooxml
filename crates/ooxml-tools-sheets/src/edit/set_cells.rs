@@ -33,6 +33,7 @@ use super::{edit_error, read_again, write_error, BookEdit, Head, Prepared, Refus
 use crate::args::{CellItem, SetCellsExpect, XlsxSetCells};
 use crate::call::BookCall;
 use crate::markdown::cell_runs;
+use crate::refusals::source_error;
 use notes::NoteItem;
 use ooxml_base::pystr::py_space;
 use ooxml_formula::{shift, tokens, TokenKind};
@@ -41,7 +42,8 @@ use ooxml_sheets::address::{format_cell, parse_address, quote_sheet, Address, Ki
 use ooxml_sheets::book::{
     decode_xstring, encode_xstring, needs_xstring, BuiltinFormats, NumberFormat, SheetEntry, Styles,
 };
-use ooxml_sheets::cells::{day_serial, is_real_day};
+use ooxml_sheets::calculated::Serving;
+use ooxml_sheets::cells::{day_serial, is_real_day, read_area, CellData, ValueType};
 use ooxml_sheets::config::WritePolicy;
 use ooxml_sheets::write::RichRun;
 use ooxml_sheets::write::{CellContent, CellWrite, NumberFormatRef, RowCell, MAX_TEXT};
@@ -841,7 +843,7 @@ impl Writes<'_> {
             else {
                 continue;
             };
-            if !expected(&content, entry.expect, (&place, head.book.date1904()), refusals) {
+            if !expected((head, sheet), &content, (entry.expect, &place), refusals)? {
                 continue;
             }
             let formula = matches!(value, Given::Formula(_) | Given::ColumnFormula(_));
@@ -1709,22 +1711,31 @@ fn guards(facts: &Facts, content: &CellContent, write: &mut Planned, refusals: &
     true
 }
 
-/// Whether `content` holds what was expected, where anything was; refused, the refusal and
-/// what the cell holds noted, otherwise.
+/// Whether the cell at `place` of `sheet`, holding `content`, holds what was expected, where
+/// anything was (a formula, the value a read gives it); refused, the refusal and what the cell
+/// holds noted, otherwise.
+///
+/// # Errors
+/// As [`calculated`].
 fn expected(
+    (head, sheet): (&Head<'_>, &SheetEntry),
     content: &CellContent,
-    expect: Option<&Expect>,
-    (place, date1904): (&Place<'_>, bool),
+    (expect, place): (Option<&Expect>, &Place<'_>),
     refusals: &mut Refusals,
-) -> bool {
-    if expect.is_none_or(|e| meets(content, e, date1904)) {
-        return true;
+) -> Result<bool, ToolError> {
+    let Some(expect) = expect else { return Ok(true) };
+    let given = match (&content.formula, &expect.shown) {
+        (Some(_), Some(_)) => calculated(head, (sheet, place.cell), content)?,
+        _ => None,
+    };
+    if meets(given.as_ref().unwrap_or(content), expect, head.book.date1904()) {
+        return Ok(true);
     }
     let held = content.held();
     let label = place.label();
     refusals.add("not_expected", &label, Some(format!("it holds {}", article(held))));
     refusals.hold(&label, held);
-    false
+    Ok(false)
 }
 
 /// Whether `content` holds what was expected (0.1's `_meets` with `_Shown`).
@@ -1751,6 +1762,43 @@ fn meets(content: &CellContent, expect: &Expect, date1904: bool) -> bool {
         }
         _ => false,
     }
+}
+
+/// The formula cell `cell` of `sheet` as a read gives it, where it gives another value than the
+/// one saved: `content` with its calculated value.
+///
+/// # Errors
+/// The call was cancelled, or the sheet cannot be read.
+fn calculated(
+    head: &Head<'_>,
+    (sheet, cell): (&SheetEntry, Cell),
+    content: &CellContent,
+) -> Result<Option<CellContent>, ToolError> {
+    let area = Area {
+        first: cell,
+        last: cell,
+    };
+    let read = read_area(head.book, sheet, area, head.settings).map_err(sheets_error)?;
+    let mut found = read.filled().into_iter().flatten().filter(Serving::wants);
+    let Some(mut found) = found.next() else { return Ok(None) };
+    let unserved = head.tables().serving().serve([&mut found]);
+    if !unserved.map_err(|e| source_error(e.into()))?.is_empty() || Serving::wants(&found) {
+        return Ok(None);
+    }
+    let (kind, value) = match (found.serial, found.v) {
+        (Some(serial), _) => ("number", Some(Held::Number(serial))),
+        (_, CellData::Integer(n)) => ("number", n.to_string().parse().ok().map(Held::Number)),
+        (_, CellData::Float(n)) => ("number", Some(Held::Number(n))),
+        (_, CellData::Bool(b)) => ("bool", Some(Held::Bool(b))),
+        (_, CellData::Text(text)) if found.t == ValueType::Error => ("error", Some(Held::Text(text))),
+        (_, CellData::Text(text)) => ("text", Some(Held::Text(text))),
+        (_, CellData::Blank) => ("blank", None),
+    };
+    Ok(Some(CellContent {
+        kind,
+        value,
+        ..content.clone()
+    }))
 }
 
 /// The serial of `YYYY-MM-DD` in the workbook's date system.

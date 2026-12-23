@@ -1,20 +1,18 @@
-//! Owns: a read's formula cells given their calculated values ([`Calculating`]): only those
-//! with no saved value Excel would keep, and never a cell hidden from the model; and what a
-//! page says of the ones not calculated ([`Causes`]: `not_calculated`), once for each reason.
+//! Owns: what a reply says of the formula cells its answer rests on that are not calculated
+//! ([`Causes`]: `not_calculated`), once for each reason, within a quarter of its characters;
+//! and the calculation of the cells a call asks for ([`served`], [`Calculating`]), by
+//! `ooxml_sheets`' one rule ([`Serving`]).
 //!
-//! Must not: calculate where nothing asks for it, or say anything of a cell the page leaves
-//! out.
+//! Must not: decide which value a cell has, or say anything of a cell the page leaves out.
 
 use super::page::ReadValue;
 use super::read_error;
 use super::size::size;
 use crate::call::BookCall;
-use ooxml_base::Cancel;
-use ooxml_sheets::calculated::{CalculateError, Limits, Reading, Serving, Unserved};
+use ooxml_sheets::calculated::{Serving, Unserved};
 use ooxml_sheets::cells::TypedCell;
-use ooxml_sheets::source::{SourceError, TableCells};
-use ooxml_sheets::Area;
-use ooxml_tools::{Failure, ToolError};
+use ooxml_sheets::source::{Served, SourceError, TableCells, Uncalculable, Uncalculated};
+use ooxml_tools::ToolError;
 use serde_json::{Map, Value};
 
 /// The most entries `not_calculated` lists.
@@ -22,78 +20,70 @@ const LISTED: usize = 10;
 /// The room `cut.not_calculated` takes.
 const CUT_ROOM: isize = 28;
 
-/// One read's calculation, as its rows ask for it.
-pub(super) struct Calculating<'c> {
-    serving: Serving<'c>,
-    /// The areas hidden from the model, by the sheet as an address writes it.
-    hidden: Vec<(String, Vec<Area>)>,
-    /// The sheet looked up last, as an address writes it, and its place.
-    sheet: (String, usize),
+/// Every cell of `cells`' columns `offsets` read from here on with its calculated value, where
+/// it has no saved one a read keeps.
+///
+/// # Errors
+/// The call was cancelled, or the workbook cannot be read.
+pub(super) fn served(
+    call: &BookCall<'_>,
+    cells: &mut TableCells<'_>,
+    offsets: impl IntoIterator<Item = usize>,
+) -> Result<(), ToolError> {
+    cells.serve_columns(offsets).map_err(|e| read_error(call, e))
 }
 
+/// `data` given `not_calculated`, what `why` says, for a reply of `chars` characters; the cells
+/// it says nothing of are for its `cut` ([`cut`]).
+pub(super) fn say(data: &mut Map<String, Value>, why: &Uncalculated, chars: usize) -> usize {
+    let causes = Causes::of(why, isize::try_from(chars).unwrap_or(isize::MAX));
+    let (listed, more) = causes.given();
+    data.extend(listed.map(|l| ("not_calculated".to_owned(), l)));
+    more
+}
+
+/// [`say`], in a reply that cuts nothing else.
+pub(super) fn said(data: &mut Map<String, Value>, why: &Uncalculated, chars: usize) {
+    let mut left = Map::new();
+    cut(&mut left, say(data, why, chars));
+    if !left.is_empty() {
+        data.insert("cut".into(), Value::Object(left));
+    }
+}
+
+/// `cut` given the cells not calculated that `not_calculated` says nothing of.
+pub(super) fn cut(cut: &mut Map<String, Value>, more: usize) {
+    if more > 0 {
+        cut.insert("not_calculated".into(), Value::from(more));
+    }
+}
+
+/// One read's calculation, as its rows ask for it.
+pub(super) struct Calculating<'c>(Serving<'c>);
+
 impl<'c> Calculating<'c> {
-    pub(super) fn new(call: &BookCall<'c>, hidden: Vec<(String, Vec<Area>)>, cancel: &'c dyn Cancel) -> Self {
-        let reading = Reading {
-            workbook: call.book,
-            regions: call.regions,
-            cache: call.sources,
-            versions: call.versions,
-            point: true, // the settings' ([`Serving::new`])
-            cancel,
-            limits: Limits::default(),
-        };
-        Calculating {
-            serving: Serving::new(reading, call.settings),
-            hidden,
-            sheet: (String::new(), usize::MAX),
-        }
+    pub(super) fn new(call: &BookCall<'c>) -> Self {
+        Calculating(call.tables().serving())
     }
 
     /// The cells of `row` that ask for it given their calculated values; for each not
     /// calculated, its place in `row` and why.
     ///
     /// # Errors
-    /// The call was cancelled, or the workbook cannot be read.
+    /// As [`served`].
     pub(super) fn serve<'t>(
         &mut self,
         call: &BookCall<'_>,
         row: impl Iterator<Item = &'t mut TypedCell>,
     ) -> Result<Vec<(usize, Unserved)>, ToolError> {
-        let (mut places, mut asked) = (Vec::new(), Vec::new());
-        for (place, cell) in row.enumerate().filter(|(_, cell)| Serving::wants(cell)) {
-            let sheet = cell.address.rsplit_once('!').map_or("", |(sheet, _)| sheet);
-            let hidden = |(s, areas): &(String, Vec<Area>)| s == sheet && areas.iter().any(|a| a.contains(cell.cell));
-            if self.hidden.iter().any(hidden) {
-                continue;
-            }
-            if self.sheet.1 == usize::MAX || self.sheet.0 != sheet {
-                let Some(at) = call.book.sheets().iter().position(|s| s.written() == sheet) else {
-                    continue;
-                };
-                self.sheet = (sheet.to_owned(), at);
-            }
-            places.push(place);
-            asked.push((self.sheet.1, cell));
-        }
-        if asked.is_empty() {
-            return Ok(Vec::new());
-        }
-        let found = self.serving.serve(&mut asked).map_err(|error| match error {
-            CalculateError::Stopped(_) => ToolError::failure(
-                Failure::Timeout,
-                "xlsx_read stopped before it finished (the call was cancelled or ran past its deadline)",
-            ),
-            CalculateError::Sheets(error) => read_error(call, SourceError::from(error)),
-        })?;
-        let unserved = places.into_iter().zip(found);
-        Ok(unserved.filter_map(|(place, why)| Some((place, why?))).collect())
+        self.0.serve(row).map_err(|e| read_error(call, SourceError::from(e)))
     }
 
     /// The cells of a table's row `position` (its columns `offsets`) that ask for it, each
-    /// with its calculated value; and why the others have none, by offset.
+    /// with its calculated value; and why the others have none.
     ///
     /// # Errors
-    /// As [`Calculating::serve`].
+    /// As [`served`].
     pub(super) fn table_row(
         &mut self,
         call: &BookCall<'_>,
@@ -101,52 +91,16 @@ impl<'c> Calculating<'c> {
         position: usize,
         offsets: impl Iterator<Item = usize>,
     ) -> Result<Served, ToolError> {
-        let mut own: Vec<(usize, TypedCell)> = offsets
-            .filter_map(|offset| Some((offset, asking(cells, position, offset)?)))
-            .collect();
-        let why = self.serve(call, own.iter_mut().map(|(_, cell)| cell))?;
-        let why: Vec<_> = why
-            .into_iter()
-            .filter_map(|(k, why)| Some((own.get(k)?.0, why)))
-            .collect();
-        own.retain(|(offset, _)| why.iter().all(|(o, _)| o != offset));
-        for (offset, cell) in &mut own {
-            // a merged area's other cell: its first's value at its own place
-            if let Some(copy) = cells.cell(position, *offset).filter(|c| c.formula.is_none()) {
-                (cell.cell, cell.hidden, cell.formula) = (copy.cell, copy.hidden, None);
-                cell.address.clone_from(&copy.address);
-            }
-        }
-        Ok(Served { cells: own, why })
+        let served = cells.served_row(&mut self.0, position, offsets);
+        served.map_err(|e| read_error(call, e))
     }
-}
-
-/// A table row's cells calculated, and why others were not, each by its column's offset.
-#[derive(Default)]
-pub(super) struct Served {
-    pub(super) cells: Vec<(usize, TypedCell)>,
-    pub(super) why: Vec<(usize, Unserved)>,
-}
-
-/// The cell at `position` and `offset` where it asks for its calculated value; for one a
-/// merged area's first cell gives its value, that first cell.
-fn asking(cells: &TableCells<'_>, position: usize, offset: usize) -> Option<TypedCell> {
-    let cell = cells.cell(position, offset)?;
-    if cell.formula.is_some() || cells.region.fills.is_empty() {
-        return Serving::wants(cell).then(|| cell.clone());
-    }
-    let fill = cells.region.fills.iter().find(|area| area.contains(cell.cell))?;
-    let up = usize::try_from(cell.cell.row - fill.first.row).ok()?;
-    let first = cells.cell(position.checked_sub(up)?, offset)?;
-    let filled = (&first.v, first.t, first.issue) == (&cell.v, cell.t, cell.issue);
-    (filled && Serving::wants(first)).then(|| first.clone())
 }
 
 /// Why the cells a page gives are not calculated: an entry for each reason and name, with the
 /// first cell it arose in and how many cells of the page it leaves so.
 #[derive(Clone)]
 pub(super) struct Causes {
-    entries: Vec<Entry>,
+    entries: Vec<Uncalculable>,
     /// The cells no entry says it of.
     more: usize,
     /// The characters the entries take, and the most they may.
@@ -154,52 +108,26 @@ pub(super) struct Causes {
     most: isize,
 }
 
-#[derive(Clone)]
-struct Entry {
-    reason: &'static str,
-    name: String,
-    at: String,
-    count: usize,
-    /// How many of them are given with an old saved value.
-    old: usize,
+/// `entry` as a reply gives it.
+fn entry_json(entry: &Uncalculable) -> Value {
+    let mut out = Map::new();
+    out.insert("reason".into(), Value::from(entry.reason));
+    if !entry.name.is_empty() {
+        out.insert("name".into(), Value::from(entry.name.as_str()));
+    }
+    out.insert("at".into(), Value::from(entry.at.as_str()));
+    out.insert("count".into(), Value::from(entry.count));
+    if entry.old > 0 {
+        out.insert("old_values".into(), Value::from(entry.old));
+    }
+    Value::Object(out)
 }
 
-impl Entry {
-    fn of(value: &ReadValue, why: &Unserved) -> Entry {
-        let old = usize::from(value.json.get("v").is_some_and(|v| !v.is_null()));
-        let (reason, name, at) = match why {
-            Unserved::Cause(cause) => (cause.reason.as_str(), cause.name.clone(), cause.at.clone()),
-            Unserved::Limit => ("limit", String::new(), value.a().to_owned()),
-        };
-        Entry {
-            reason,
-            name,
-            at,
-            count: 1,
-            old,
-        }
-    }
-
-    fn given(&self) -> Value {
-        let mut out = Map::new();
-        out.insert("reason".into(), Value::from(self.reason));
-        if !self.name.is_empty() {
-            out.insert("name".into(), Value::from(self.name.as_str()));
-        }
-        out.insert("at".into(), Value::from(self.at.as_str()));
-        out.insert("count".into(), Value::from(self.count));
-        if self.old > 0 {
-            out.insert("old_values".into(), Value::from(self.old));
-        }
-        Value::Object(out)
-    }
-
-    /// The characters it takes, whatever it counts.
-    fn room(&self) -> isize {
-        let mut most = self.clone();
-        (most.count, most.old) = (9_999_999, 9_999_999);
-        isize::try_from(size(&most.given()) + 1).unwrap_or(isize::MAX)
-    }
+/// The characters `entry` takes, whatever it counts.
+fn room(entry: &Uncalculable) -> isize {
+    let mut most = entry.clone();
+    (most.count, most.old) = (9_999_999, 9_999_999);
+    isize::try_from(size(&entry_json(&most)) + 1).unwrap_or(isize::MAX)
 }
 
 impl Causes {
@@ -210,6 +138,21 @@ impl Causes {
             more: 0,
             size: 0,
             most: budget / 4,
+        }
+    }
+
+    /// Those of `why`, for a page of `budget` characters.
+    pub(super) fn of(why: &Uncalculated, budget: isize) -> Causes {
+        let mut out = Causes::within(budget);
+        out.rest_on(why);
+        out
+    }
+
+    /// Those of `why` too: what the whole answer rests on, beside the cells a page gives.
+    pub(super) fn rest_on(&mut self, why: &Uncalculated) {
+        self.more += why.more;
+        for entry in &why.entries {
+            self.add(entry.clone());
         }
     }
 
@@ -224,34 +167,35 @@ impl Causes {
         let mut out: Option<Causes> = None;
         for value in row {
             let Some(why) = &value.why else { continue };
-            out.get_or_insert_with(|| self.clone()).add(value, why);
+            let old = value.json.get("v").is_some_and(|v| !v.is_null());
+            let entry = Uncalculable::of(why, value.a(), old);
+            out.get_or_insert_with(|| self.clone()).add(entry);
         }
         out
     }
 
-    fn add(&mut self, value: &ReadValue, why: &Unserved) {
-        let entry = Entry::of(value, why);
-        let same = |e: &&mut Entry| e.reason == entry.reason && e.name == entry.name;
+    fn add(&mut self, entry: Uncalculable) {
+        let same = |e: &&mut Uncalculable| e.reason == entry.reason && e.name == entry.name;
         if let Some(known) = self.entries.iter_mut().find(same) {
-            known.count += 1;
+            known.count += entry.count;
             known.old += entry.old;
             return;
         }
         if self.size == 0 {
             self.size = isize::try_from(size(&Value::from("not_calculated"))).unwrap_or(isize::MAX) + 4 + CUT_ROOM;
         }
-        let room = entry.room();
+        let room = room(&entry);
         if self.entries.len() < LISTED && self.size.saturating_add(room) <= self.most {
             self.size += room;
             self.entries.push(entry);
         } else {
-            self.more += 1;
+            self.more += entry.count;
         }
     }
 
     /// `not_calculated` (`None`: nothing to say), and the cells it says nothing of.
     pub(super) fn given(&self) -> (Option<Value>, usize) {
-        let listed = (!self.entries.is_empty()).then(|| self.entries.iter().map(Entry::given).collect());
+        let listed = (!self.entries.is_empty()).then(|| self.entries.iter().map(entry_json).collect());
         (listed, self.more)
     }
 }

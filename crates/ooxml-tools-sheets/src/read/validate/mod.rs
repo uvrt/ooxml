@@ -16,6 +16,7 @@ mod schema;
 #[cfg(test)]
 mod tests;
 
+use super::calculate::{self, served};
 use super::dataset::start_at;
 use super::found::{pass_value, pass_window};
 use super::kept::Kept;
@@ -85,11 +86,13 @@ fn page(call: &BookCall<'_>, report: &Report, ident: &str, (start, total): (usiz
     if !report.cache.is_empty() {
         data.insert("cache".into(), counted(&report.cache));
     }
+    let not_said = calculate::say(&mut data, &report.uncalculated, chars);
     data.insert("problems".into(), Value::Array(Vec::new()));
     let mut room = data.clone();
     room.insert(
         "cut".into(),
-        serde_json::json!({"problems": 1_000_000_000_u64, "chars": true, "tables": 100_000, "cells_not_listed": 1_000_000_000_u64}),
+        serde_json::json!({"problems": 1_000_000_000_u64, "chars": true, "tables": 100_000, "cells_not_listed": 1_000_000_000_u64,
+                           "not_calculated": 1_000_000_000_u64}),
     );
     let big = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
     let budget = big(chars)
@@ -128,6 +131,7 @@ fn page(call: &BookCall<'_>, report: &Report, ident: &str, (start, total): (usiz
     if report.cut > 0 {
         cut.insert("cells_not_listed".into(), Value::from(report.cut));
     }
+    calculate::cut(&mut cut, not_said);
     if !cut.is_empty() {
         data.insert("cut".into(), Value::Object(cut));
     }
@@ -377,7 +381,9 @@ fn pass(
     (index, label): (usize, &str),
     out: &mut Problems,
 ) -> Result<(), ToolError> {
-    let cells = read_region(call.book, region, (call.settings, call.sources)).map_err(|e| read_error(call, e))?;
+    let mut cells = read_region(call.tables(), region).map_err(|e| read_error(call, e))?;
+    served(call, &mut cells, checks.iter().map(|c| c.offset))?;
+    out.uncalculated.add(cells.uncalculated());
     let left = checks.iter().map(|c| c.offset).min().unwrap_or(0);
     let right = checks.iter().map(|c| c.offset).max().unwrap_or(0);
     let window = pass_window(&cells, data, (left, right));

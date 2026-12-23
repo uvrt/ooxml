@@ -26,7 +26,7 @@ use crate::call::BookCall;
 use crate::dataset::DatasetTable;
 use ooxml_base::pyfmt::repr_float;
 use ooxml_sheets::address::{Column, Row};
-use ooxml_sheets::source::{merge_sources, TableCells};
+use ooxml_sheets::source::{merge_sources, TableCells, Uncalculated};
 use ooxml_tools::datasets::Cache;
 use ooxml_tools::ToolError;
 use serde_json::Value;
@@ -124,7 +124,7 @@ impl RowsTable {
         let region = &cells.region;
         let width = region.columns.len();
         let count = region.rows();
-        let keyed = keyed(cells);
+        let keyed = keyed(call, cells)?;
         let mut rows = Vec::with_capacity(count);
         let mut sources = Vec::with_capacity(count);
         for position in 1..=count {
@@ -349,6 +349,7 @@ pub(super) fn filtered<C: Columns>(
         source_key: None,
         cache: Cache::new(&state.cache).ok().flatten(),
         date1904: plan.date1904,
+        uncalculated: Uncalculated::default(),
         staged: Staged {
             filled_from,
             ..Staged::default()
