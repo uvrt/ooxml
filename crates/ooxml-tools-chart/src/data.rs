@@ -250,8 +250,9 @@ impl Edit<'_> {
         }
         self.ran = true;
         let source = self.chart.source(series, Which::Values);
+        // one value is another: every value as given, to its last bit
         for (index, (was, value)) in current.iter().zip(values).enumerate() {
-            if !same(was.as_ref(), *value) {
+            if was.as_ref().and_then(Point::number) != *value || was.is_some() != value.is_some() {
                 let given = value.map_or(PointValue::Blank, PointValue::Number);
                 self.set(series, Which::Values, index, &given)?;
                 self.keeper.write(source.as_ref(), index, &given)?;

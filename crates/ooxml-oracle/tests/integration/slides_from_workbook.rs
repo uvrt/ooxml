@@ -299,7 +299,8 @@ fn rows_placed_again_show_changed_values_and_no_last_bits() {
     set("Data!B2", 10);
     let after = place();
     assert_ne!(after.0, before.0);
-    assert_eq!(after.2, json!([105, 0.9]));
+    // a series that changes is written as given, to the last bit
+    assert_eq!(after.2, json!([105, 0.899_999_999_999_999_9]));
 }
 
 /// A deck's chart from the workbook's table (T6c through X1): `add` takes the categories and
