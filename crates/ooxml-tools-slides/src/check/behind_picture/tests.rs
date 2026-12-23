@@ -374,7 +374,7 @@ fn text_reads_on_a_flat_picture_and_is_listed_over_a_dark_part_of_one() {
     let gradient = over(&png(640, 360, |x, _| grey((250 - x * 240 / 640) as u8)), "000000");
     let (below, all) = sampled(&gradient[0]);
     assert!(0 < below && below < all, "{gradient}");
-    assert_eq!(gradient[0]["over"], format!("{}.3", 256));
+    assert_eq!(gradient[0]["over"], "256.3");
     // half dark
     let half = over(&png(640, 360, |x, _| grey(if x < 320 { 250 } else { 10 })), "000000");
     let (below, all) = sampled(&half[0]);
@@ -386,6 +386,36 @@ fn text_reads_on_a_flat_picture_and_is_listed_over_a_dark_part_of_one() {
     let white = over(&busy, "FFFFFF");
     let (below, all) = sampled(&white[0]);
     assert_eq!(below, all, "{white}");
+}
+
+/// A text block over the whole slide is cut in 18 cells, however long: a small dark area within
+/// one of them does not list it (one in ten is left out), one that spans two cells does. A
+/// line has six cells, of which none is left out: a sixth of it unreadable is listed.
+#[test]
+fn a_small_dark_area_lists_a_line_over_it_but_not_a_whole_block() {
+    let block = |dark: std::ops::Range<u32>, colour: &str| {
+        let picture = png(640, 360, |x, y| {
+            let busy = dark.contains(&x) && (105..185).contains(&y);
+            grey(if busy {
+                ((x * 7919 + y * 104_729) % 40) as u8
+            } else {
+                245
+            })
+        });
+        let words = vec![LONG; 26].join(" ");
+        let shapes = pic("", (0, 0, 1280, 720), "", STRETCH) + &text(4, (0, 0, 1280, 720), colour, "", &words);
+        checked(&deck_of("", &shapes, &picture))["data"]["contrast"].clone()
+    };
+    // the picture is drawn at twice its size: a cell of the block is some 106 by 97
+    // pixels of it, its 26 lines a little shorter than the slide
+    assert_eq!(block(225..305, "000000"), json!([]));
+    let two = block(225..410, "000000");
+    assert_eq!(sampled(&two[0]), (2, 18), "{two}");
+    let white = block(225..305, "FFFFFF");
+    assert_eq!(sampled(&white[0]), (17, 18), "{white}");
+    let line = png(640, 360, |x, _| grey(if (225..305).contains(&x) { 20 } else { 245 }));
+    let line = over(&line, "000000");
+    assert_eq!(sampled(&line[0]), (1, 6), "{line}");
 }
 
 #[test]

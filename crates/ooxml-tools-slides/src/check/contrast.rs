@@ -17,7 +17,9 @@
 //!   what is beneath it (all of it, where the cell is beside the picture or over see-through
 //!   pixels), and the text held to the worst cell once one in ten is left out: a speck does
 //!   not count, a dark half does, which the box's mean would hide. A picture is weighed where
-//!   any cell lies over it, a fill where it holds the centre of the shape's box;
+//!   any cell lies over it, a fill where it holds the centre of the shape's box. So does
+//!   what cannot be told: text partly over a chart, a table or such a picture whose centre
+//!   lies elsewhere is held to the rest alone, and may pass;
 //! - WCAG 2's ratio ([`ooxml_colour::wcag::ratio`]), held to the threshold, two thirds of it
 //!   for large text (18 pt, or 14 pt bold, at the stored autofit scale).
 //!
