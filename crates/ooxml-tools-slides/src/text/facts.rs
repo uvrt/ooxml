@@ -164,15 +164,16 @@ impl Spot {
 
 /// The whole text of each shape of `written` (by its local id in `part`) was written anew:
 /// its facts kept (each with its offset in that text), and nothing of the record it had,
-/// though a value of it may read as before; written only where that is another record.
+/// though a value of it may read as before; written only where that is another record: the
+/// shapes it wrote.
 ///
 /// # Errors
 /// As [`Spot::written`].
-pub(crate) fn replace_each(
+pub(crate) fn replace_each<'s>(
     working: &mut Working,
     part: &str,
-    written: &[(&str, Vec<(usize, &Written)>)],
-) -> Result<(), ToolError> {
+    written: &[(&'s str, Vec<(usize, &Written)>)],
+) -> Result<Vec<&'s str>, ToolError> {
     let internal = |e: ooxml_slides::SlidesError| ToolError::internal(e.to_string(), WHERE);
     let tree = working.tree(part)?;
     let root = tree.root();
@@ -180,7 +181,7 @@ pub(crate) fn replace_each(
     let package = working.package_now()?;
     let kept = held(&package, part, FACTS_TAG).map_err(internal)?;
     working.depends_on(&rels_for(part));
-    let mut other: Vec<(&str, Option<String>)> = Vec::new();
+    let mut other: Vec<(&'s str, Option<String>)> = Vec::new();
     for (local, placed) in written {
         working.reads_shape(part, local);
         let shape = index.find(local).and_then(|f| shape_at(root, &f.path));
@@ -197,12 +198,13 @@ pub(crate) fn replace_each(
         }
     }
     if other.is_empty() {
-        return Ok(());
+        return Ok(Vec::new());
     }
     working.mutating_each(part, other.iter().map(|(local, _)| *local))?;
     let values: Vec<(&str, Option<&str>)> = other.iter().map(|(local, text)| (*local, text.as_deref())).collect();
     let stored = stored_each(&working.package_now()?, part, FACTS_TAG, &values).map_err(internal)?;
-    working.adopt_stored(&stored)
+    working.adopt_stored(&stored)?;
+    Ok(other.into_iter().map(|(local, _)| local).collect())
 }
 
 /// The facts of `placed` as a record holds them, each with its place in `text`.

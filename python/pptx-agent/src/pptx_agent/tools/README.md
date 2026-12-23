@@ -227,6 +227,8 @@ dataset. As many targets as rows, each shape once; tables, pictures, groups, con
 date, footer and slide-number placeholders are refused. `not_fitting` lists shapes the text is
 too tall for; `autofit` those PowerPoint fits when it next edits them (it shrinks the text, or
 grows the shape). An animation by paragraph stays as it is, also for paragraphs that are gone.
+`changed` lists the shapes whose text or kept sources changed; where none did, the summary says
+so and there is no undo step.
 
 ```json
 {"doc": "d1", "targets": ["256.4", "256.5"], "from": "d:areas/#1:#2", "text": "{name}\n{score}"}

@@ -60,16 +60,14 @@ pub(super) fn filled(edit: &TilesEdit<'_>, working: &mut Working, addresses: &[S
         working.reads_design(&found.part);
         targets.push(found);
     }
-    let mut changed = Vec::new();
-    for ((found, address), text) in targets.iter().zip(addresses).zip(&edit.texts) {
+    let mut texts_changed = Vec::new();
+    for (found, text) in targets.iter().zip(&edit.texts) {
         let written = working.change_shape(&found.part, &found.local, |shape| {
             let new = with_text(shape, &text.text);
             let differs = new != *shape;
             Some((new, differs))
         })?;
-        if written == Some(true) {
-            changed.push(address.as_str());
-        }
+        texts_changed.push(written == Some(true));
     }
     let shapes: Vec<Shape> = targets
         .iter()
@@ -81,7 +79,13 @@ pub(super) fn filled(edit: &TilesEdit<'_>, working: &mut Working, addresses: &[S
         .collect();
     let (fits, mut warnings) = edit.fits(working, &shapes)?;
     refuse_unfit(edit, working, &targets, &shapes, &fits)?;
-    edit.keep_values(working, &shapes)?;
+    let values_changed = edit.keep_values(working, &shapes)?;
+    let changed: Vec<&str> = addresses
+        .iter()
+        .zip(texts_changed.iter().zip(&values_changed))
+        .filter(|(_, (text, values))| **text || **values)
+        .map(|(address, _)| address.as_str())
+        .collect();
     if let Some((at, held)) = fewest {
         let like = addresses.get(at).map(String::as_str).unwrap_or_default();
         warnings.extend(edit.more_lines(like, held));
@@ -95,9 +99,11 @@ pub(super) fn filled(edit: &TilesEdit<'_>, working: &mut Working, addresses: &[S
                 .to_owned(),
         );
     }
+    // (a row to a shape)
     Ok(json!({
-        "said": format!("{} shape(s) with {} row(s)", shapes.len(), edit.texts.len()),
-        "changed": addresses,
+        "said": format!("{0} shape(s) with {0} row(s)", changed.len()),
+        "kept": shapes.len() - changed.len(),
+        "changed": changed,
         "data": data,
         "warnings": warnings,
     }))

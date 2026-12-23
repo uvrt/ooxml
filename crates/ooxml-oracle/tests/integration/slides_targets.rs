@@ -172,17 +172,35 @@ fn a_shape_filled_again_keeps_only_the_new_rows_values() {
         "ppt_set_text",
         json!({"doc": "d1", "items": [{"target": "256.100", "text": "1 {{d:areas/#3/name}}"}]}),
     );
-    assert_eq!(fill(&s, targets(), "{score}", "d:areas/#1:#2")["ok"], json!(true));
+    let first = fill(&s, targets(), "{score}", "d:areas/#1:#2");
+    assert_eq!(first["changed"], targets(), "{first:#}");
+    assert_eq!(first["summary"], json!("Filled 2 shape(s) with 2 row(s)"));
     let kept = records(&s);
     assert!(kept.contains("d:areas/#1/score") && !kept.contains("#3/name"), "{kept}");
     // the same rows again: nothing written, no step
     let now = part(&s, "");
     let same = fill(&s, targets(), "{score}", "d:areas/#1:#2");
     assert_eq!((&same["ok"], part(&s, "")), (&json!(true), now), "{same:#}");
+    assert_eq!(same["changed"], json!([]), "{same:#}");
+    assert_eq!(same["version"], first["version"], "{same:#}");
+    let nothing = "Nothing changed: 2 shape(s) already have what was given; no undo step was made";
+    assert_eq!(same["summary"], json!(nothing));
+    let preview = |from: &str| {
+        let arguments = json!({"doc": "d1", "targets": targets(), "text": "{score}", "from": from, "preview": true});
+        ok(&s, "ppt_tiles", arguments)["summary"].clone()
+    };
+    let would = "Nothing would change: 2 shape(s) already have what was given";
+    assert_eq!(preview("d:areas/#1:#2"), json!(would));
+    // in a batch, whose reply speaks of the step
+    let op = json!({"tool": "ppt_tiles", "arguments": {"doc": "d1", "targets": targets(), "text": "{score}", "from": "d:areas/#1:#2"}});
+    let batched = ok(&s, "batch", json!({"ops": [op]})).to_string();
+    assert!(batched.contains("already have what was given\""), "{batched}");
     // rows 6 and 7 read the same (1 and 2) and are other values: the records change
     let step = scale(json!(["{{d:areas/*/score}}"]));
     ok(&s, "style_by_value", json!({"doc": "d1", "scale": step}));
-    assert_eq!(fill(&s, targets(), "{score}", "d:areas/#6:#7")["ok"], json!(true));
+    assert_eq!(preview("d:areas/#6:#7"), json!("Would fill 2 shape(s) with 2 row(s)"));
+    let other = fill(&s, targets(), "{score}", "d:areas/#6:#7");
+    assert_eq!(other["changed"], targets(), "{other:#}");
     let kept = records(&s);
     assert!(kept.contains("#6/score") && kept.contains("#7/score"), "{kept}");
     assert!(!kept.contains("#1/score") && !kept.contains("#2/score"), "{kept}");
@@ -208,6 +226,16 @@ fn a_shape_filled_again_keeps_only_the_new_rows_values() {
     assert_eq!(fill(&s, targets(), "{name}", "d:areas/#1:#2")["ok"], json!(true));
     let kept = records(&s);
     assert!(!kept.contains("\"labels\"") && kept.contains("#1/name"), "{kept}");
+    // one as it is, one other text
+    ok(
+        &s,
+        "ppt_set_text",
+        json!({"doc": "d1", "items": [{"target": "256.101", "text": "other"}]}),
+    );
+    let mixed = fill(&s, targets(), "{name}", "d:areas/#1:#2");
+    assert_eq!(mixed["changed"], json!(["256.101"]), "{mixed:#}");
+    let one = "Filled 1 shape(s) with 1 row(s); 1 already had what was given";
+    assert_eq!(mixed["summary"], json!(one));
     // a row with no value leaves no record
     assert_eq!(
         fill(&s, json!(["256.100"]), "{score}", "d:areas/#5")["data"]["blank"][0]["row"],

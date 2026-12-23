@@ -31,7 +31,7 @@ use ooxml_tools::sources::{first_rows, SourceRows, ValueAt};
 use ooxml_tools::written::Written;
 use ooxml_tools::{Done, Failure, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use serde_json::{Map, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use template::{Template, TileText};
 
@@ -47,7 +47,7 @@ const GROUPS_LISTED: usize = 50;
 pub fn tiles(args: &Tiles, call: &DeckCall<'_>) -> ToolResult {
     let made = || -> Result<Done, ToolError> {
         let out = call.editor()?.run(&TilesEdit::of(args, call)?)?.out;
-        Ok(reply(&out, true))
+        Ok(reply(&out, true, call.batch))
     };
     made().map_or_else(ToolResult::failed, ToolResult::done)
 }
@@ -60,11 +60,13 @@ pub fn preview(args: &Tiles, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done
     let package = call.deck.package().clone();
     let mut working = Working::new(call.deck.clone(), SeenIds::opened(package), Arc::clone(call.office));
     let out = TilesEdit::of(args, call)?.prepare(&mut working)?;
-    Ok(reply(&out, false))
+    Ok(reply(&out, false, call.batch))
 }
 
-/// The reply of what the edit returned.
-fn reply(out: &Value, made: bool) -> Done {
+/// The reply of what the edit returned (`made`: written, else a preview). Where every target
+/// (`kept`) already had its row's text and values it says so, and that there is no undo step: an
+/// undo after it would take back an earlier one. A batch says that of its ops together.
+fn reply(out: &Value, made: bool, batch: bool) -> Done {
     let strings = |key: &str| -> Vec<String> {
         let found = out.get(key).and_then(Value::as_array);
         found
@@ -81,7 +83,18 @@ fn reply(out: &Value, made: bool) -> Done {
         (false, true) => "Filled",
         (false, false) => "Would fill",
     };
-    let mut done = Done::new(format!("{verb} {said}"));
+    let kept = out.get("kept").and_then(Value::as_u64).unwrap_or(0);
+    let summary = if kept == 0 {
+        format!("{verb} {said}")
+    } else if !strings("changed").is_empty() {
+        format!("{verb} {said}; {kept} already had what was given")
+    } else if made {
+        let step = if batch { "" } else { "; no undo step was made" };
+        format!("Nothing changed: {kept} shape(s) already have what was given{step}")
+    } else {
+        format!("Nothing would change: {kept} shape(s) already have what was given")
+    };
+    let mut done = Done::new(summary);
     if made {
         done.created = strings("created");
         done.changed = strings("changed");
@@ -332,11 +345,12 @@ impl TilesEdit<'_> {
         Ok((fits, warnings.collect()))
     }
 
-    /// Each shape's values kept on it with where they came from, in place of any it had.
+    /// Each shape's values kept on it with where they came from, in place of any it had:
+    /// for each shape, whether that changed what it keeps.
     ///
     /// # Errors
     /// As [`replace_each`].
-    fn keep_values(&self, working: &mut Working, shapes: &[Shape]) -> Result<(), ToolError> {
+    fn keep_values(&self, working: &mut Working, shapes: &[Shape]) -> Result<Vec<bool>, ToolError> {
         let mut parts: Vec<(&str, Vec<_>)> = Vec::new();
         for (shape, text) in shapes.iter().zip(&self.texts) {
             let values: Vec<(usize, &Written)> = text.values.iter().map(|(at, value)| (*at, value)).collect();
@@ -346,10 +360,13 @@ impl TilesEdit<'_> {
                 None => parts.push((&shape.part, vec![written])),
             }
         }
+        let mut changed: HashSet<(&str, &str)> = HashSet::new();
         for (part, written) in &parts {
-            replace_each(working, part, written)?;
+            let wrote = replace_each(working, part, written)?;
+            changed.extend(wrote.into_iter().map(|local| (*part, local)));
         }
-        Ok(())
+        let wrote = |shape: &Shape| changed.contains(&(shape.part.as_str(), shape.local.as_str()));
+        Ok(shapes.iter().map(wrote).collect())
     }
 
     /// The warning where the text has more lines than `like` has paragraphs (`held`) to take
