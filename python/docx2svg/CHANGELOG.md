@@ -5,6 +5,12 @@ docx2svg has not been released to PyPI. Each version that reaches `main` is tagg
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) records every measurement in detail.
 
+## 0.16.3 -- v2026.12.23
+
+### Fixed
+
+- More documents are drawn whole, from ooxml-core's layout: one whose header or footer holds a frame (`w:framePr`, often around the page number), and one with a floating table nested in a table's cell. Before, both were refused. Some frames are still refused, with the paragraph and the reason named: one that reaches the body's text, one that an inside or outside alignment gives another height on every other page, one with a table that would go beside it, and one with a floating drawing in it. A frame, drop caps too, now takes each attribute it does not state from the style it is based on, so such a paragraph can move.
+
 ## 0.16.2 -- v2026.12.18
 
 ### Changed

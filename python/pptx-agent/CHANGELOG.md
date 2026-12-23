@@ -5,6 +5,12 @@ pptx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail.
 
+## 0.2.11 -- v2026.12.23
+
+### Fixed
+
+- What another editor changed on a slide, such as a shape they added, no longer disappears when one of your edits or undos writes that same slide whole, as an edit that leaves a slide's formatting as it is does. Such an edit, still under way when `session.refresh` brings their version in, is now made again on the slide with their change. `undo` of one after their version came in is now refused; before, it put the slide back without their change and said nothing. The fix is in ooxml-core, which this version requires.
+
 ## 0.2.10 -- v2026.12.21
 
 ### Changed

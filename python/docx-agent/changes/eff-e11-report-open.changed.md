@@ -1,1 +1,0 @@
-- Opening a report allocates about a quarter of what it did (139 MB against 591 MB for a made-up report of 50,000 paragraphs) and keeps less than half as much. The problems a report opened with, and its paragraphs' texts, are read by the first call that needs them, not at open. Ids, replies, renders and saves are unchanged. Efficiency E11.
