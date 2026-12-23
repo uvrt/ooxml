@@ -199,6 +199,16 @@ pub struct DeckChecking<'a> {
     /// The deck's text bodies laid out, kept across its versions by its session; `None`:
     /// each laid out every time (a call made outside a session).
     pub layouts: Option<&'a ooxml_slides_layout::laid::LayoutMemo>,
+    /// The deck's pictures decoded small, kept across its versions by its session, for the
+    /// contrast of text over them; `None`: each decoded once a call (a call made outside a
+    /// session).
+    pub pictures: Option<&'a dyn SmallPictures>,
+}
+
+/// Pictures decoded small ([`ooxml_raster::small`]), kept by their content.
+pub trait SmallPictures: Sync {
+    /// `data` decoded small, as kept or decoded now; `None` where it cannot be.
+    fn small(&self, data: &[u8]) -> Option<Arc<ooxml_raster::SmallPicture>>;
 }
 
 /// No minimum text size.
@@ -212,6 +222,7 @@ impl DeckChecking<'_> {
         folders: None,
         faces: None,
         layouts: None,
+        pictures: None,
     };
 }
 

@@ -5,12 +5,16 @@
 //! premultiplies a decoded picture (tiny-skia's `premultiply_u8`), and the result is handed to
 //! resvg as it is ([`usvg::DecodedImage`]).
 //!
+//! A picture small enough to look at ([`small`]): its colours by place, for a caller that weighs
+//! what lies over it without drawing it.
+//!
 //! And the box averages themselves ([`Blocks`]), for a caller that streams rows of its own
 //! (`ooxml-prepare`'s overviews and scaled tiles).
 //!
 //! Must not: decode a picture within its budget (resvg does, as always), or hold more than a
 //! row of its source beside the reduced pixels (a JPEG: jpeg-decoder's scaled planes).
 
+use crate::budget::{Format, Header, BUDGETS};
 use resvg::tiny_skia::ColorU8;
 use std::io::Cursor;
 use usvg::DecodedImage;
@@ -214,6 +218,83 @@ pub(crate) fn jpeg(data: &[u8], k: u8, most_bytes: usize) -> Option<DecodedImage
     blocks.finish()
 }
 
+/// The longest side of a [`small`] picture, pixels.
+pub const SMALL_SIDE: u32 = 512;
+
+/// The bytes a [`small`] JPEG's decode may hold: a progressive one's coefficients, or its scaled
+/// planes (64 MiB: a progressive 4:2:0 picture of 22 Mpx).
+const SMALL_DECODE_BYTES: u64 = 64 * 1024 * 1024;
+
+/// A picture decoded at a small size: its colours by place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SmallPicture {
+    width: usize,
+    height: usize,
+    /// Premultiplied RGBA.
+    pixels: Vec<u8>,
+}
+
+impl SmallPicture {
+    /// The bytes it holds.
+    #[must_use]
+    pub fn bytes(&self) -> usize {
+        self.pixels.len()
+    }
+
+    /// The premultiplied pixel at `(u, v)`, fractions of its width and height; `None` outside it.
+    #[must_use]
+    pub fn at(&self, u: f64, v: f64) -> Option<[u8; 4]> {
+        if !((0.0..1.0).contains(&u) && (0.0..1.0).contains(&v)) {
+            return None;
+        }
+        #[allow(
+            clippy::cast_precision_loss,
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "fractions of a side of at most 512 pixels"
+        )]
+        let along = |f: f64, side: usize| ((f * side as f64) as usize).min(side - 1);
+        let at = along(v, self.height) * self.width + along(u, self.width);
+        self.pixels.as_chunks::<4>().0.get(at).copied()
+    }
+}
+
+/// `data`, a PNG or JPEG, decoded with its long side at most [`SMALL_SIDE`], never holding its
+/// whole pixels; `None` where its header says it is another format, interlaced, empty or over a
+/// drawing's budget for one picture ([`BUDGETS`]), where its decode would hold more than
+/// 64 MiB, or where it does not decode. Nothing is decoded, nor memory taken, before the header
+/// is judged; a progressive JPEG whose bytes cannot hold a bit for each block its header
+/// declares is refused there too.
+#[must_use]
+pub fn small(data: &[u8]) -> Option<SmallPicture> {
+    let header = Header::read(data)?;
+    let longest = header.width.max(header.height);
+    if header.width == 0 || header.height == 0 || longest > BUDGETS.side || header.pixels() > BUDGETS.picture_pixels {
+        return None;
+    }
+    let mut halvings = 0u8;
+    while longest.div_ceil(1 << halvings) > SMALL_SIDE {
+        halvings += 1;
+    }
+    let decoded = match header.format {
+        Format::Png { interlaced: false } => png(data, halvings)?,
+        Format::Jpeg { coefficients, .. } => {
+            // a block is 128 bytes of coefficients, and its DC scan holds at least a bit of it
+            let blocks = coefficients.unwrap_or(0) / 128;
+            if coefficients.is_some_and(|c| c > SMALL_DECODE_BYTES) || blocks / 8 > data.len() as u64 {
+                return None;
+            }
+            jpeg(data, halvings, usize::try_from(SMALL_DECODE_BYTES).ok()?)?
+        }
+        _ => return None,
+    };
+    Some(SmallPicture {
+        width: decoded.width() as usize,
+        height: decoded.height() as usize,
+        pixels: decoded.data().to_vec(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -322,6 +403,62 @@ mod tests {
             let got = &reduced.data()[at..at + 4];
             let want: Vec<u8> = want.iter().map(|s| ((s + count / 2) / count) as u8).collect();
             assert_eq!(got, &want[..], "block {ox}, {oy}");
+        }
+    }
+
+    /// A picture is made small by whole halvings to 512 pixels a side at most, each of its
+    /// pixels where it was.
+    #[test]
+    fn a_small_picture_keeps_its_colours_in_their_places() {
+        let (w, h) = (1200u32, 90u32);
+        let halves: Vec<u8> = (0..w * h).map(|k| if k % w < w / 2 { 240 } else { 16 }).collect();
+        let picture = small(&encoded(w, h, png::ColorType::Grayscale, &halves)).unwrap_or_else(|| panic!("small"));
+        assert_eq!((picture.width, picture.height), (300, 23));
+        assert_eq!(picture.bytes(), 300 * 23 * 4);
+        assert_eq!(picture.at(0.1, 0.5), Some([240, 240, 240, 255]));
+        assert_eq!(picture.at(0.9, 0.999), Some([16, 16, 16, 255]));
+        assert_eq!((picture.at(1.0, 0.5), picture.at(0.5, -0.01)), (None, None));
+        // a JPEG, by its scaled IDCT: blue ink beside white
+        let jpeg = small(include_bytes!("../tests/data/cmyk-blue-white.jpg")).unwrap_or_else(|| panic!("small"));
+        assert!(jpeg.at(0.9, 0.5).is_some_and(|p| p.iter().all(|v| *v > 250)));
+        assert!(jpeg.at(0.2, 0.5).is_some_and(|p| p[0] < 40));
+    }
+
+    /// A header that lies, or a picture past the limits, is refused before anything is decoded.
+    #[test]
+    fn a_picture_past_the_limits_or_with_a_lying_header_is_not_made_small() {
+        let good = encoded(8, 8, png::ColorType::Grayscale, &[128; 64]);
+        assert!(small(&good).is_some());
+        let sized = |width: u32, height: u32| {
+            let mut data = good.clone();
+            data[16..20].copy_from_slice(&width.to_be_bytes());
+            data[20..24].copy_from_slice(&height.to_be_bytes());
+            data
+        };
+        // over 64 Mpx, a side over 65,535, no pixels, and a size its body does not have
+        for (width, height) in [(8193, 8193), (70_000, 8), (0, 8), (8, 0), (8000, 8000)] {
+            assert!(small(&sized(width, height)).is_none(), "{width} x {height}");
+        }
+        assert!(small(&good[..40]).is_none());
+        // a progressive JPEG header of 5,000 x 5,000 (SOF2, three components) and no scans: its
+        // blocks need more bytes than there are
+        let mut jpeg = vec![0xff, 0xd8, 0xff, 0xc2, 0, 17, 8, 0x13, 0x88, 0x13, 0x88, 3];
+        jpeg.extend([1, 0x11, 0, 2, 0x11, 1, 3, 0x11, 1, 0xff, 0xd9]);
+        assert!(matches!(
+            Header::read(&jpeg),
+            Some(Header {
+                format: Format::Jpeg {
+                    coefficients: Some(c),
+                    ..
+                },
+                ..
+            }) if c > SMALL_DECODE_BYTES
+        ));
+        assert!(small(&jpeg).is_none());
+        jpeg[7..11].copy_from_slice(&[0x07, 0xd0, 0x07, 0xd0]);
+        assert!(small(&jpeg).is_none());
+        for data in [&b"GIF89a\x08\0\x08\0"[..], b"<svg/>", b"", b"\xff\xd8"] {
+            assert!(small(data).is_none());
         }
     }
 

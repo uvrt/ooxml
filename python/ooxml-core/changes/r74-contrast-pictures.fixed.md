@@ -1,0 +1,1 @@
+- A deck's `check` and `render` measure the contrast of text over PNG and JPEG pictures, and count text whose background cannot be told apart from text below the ratio (`contrast_unknown`).

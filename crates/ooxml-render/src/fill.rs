@@ -476,7 +476,9 @@ pub fn tile_pattern(
     )
 }
 
-fn tile_origin(align: &str, bounds: Option<Box4>, width: f64, height: f64) -> (f64, f64) {
+/// Where the first tile's top-left corner sits in the box `bounds`, for a tile `width` by
+/// `height` aligned as `align` (`a:tile/@algn`), before its offset.
+pub fn tile_origin(align: &str, bounds: Option<Box4>, width: f64, height: f64) -> (f64, f64) {
     let Some((left, top, bw, bh)) = bounds else {
         return (0.0, 0.0);
     };
