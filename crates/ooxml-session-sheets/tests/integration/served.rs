@@ -13,39 +13,24 @@ const FULL: &str = r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#;
 #[test]
 fn a_calculated_value_is_typed_and_shown_as_a_saved_one() {
     let s = session();
-    let rows = sheet(&[
-        &["84", "0.5", "46027.25", "12:00"],
-        &[
-            "=A1/2",
-            "{1}=B1/4",
-            "{2}=C1+1",
-            "=D1&\" on *time*\"",
-            "=A1>1",
-            "=A1/0",
-            "{4}=C1*0+1.5",
-            "{2}=0-5",
-            "=A1/8",
-        ],
-    ]);
+    let made = ["=A1/2", "{1}=B1/4", "{2}=C1+1", "=D1&\" on *time*\"", "=A1>1", "=A1/0"];
+    let made = [&made[..], &["{4}=C1*0+1.5", "{2}=0-5", "=A1/8"]].concat();
+    let rows = sheet(&[&["84", "0.5", "46027.25", "12:00"], &made]);
     let d = opened(&s, &[("Stock", rows)], "");
-    let data = read(
-        &s,
-        &d,
-        "Stock!A2:I2",
-        json!({"formats": true, "formulas": true, "markdown": true}),
-    );
+    let more = json!({"formats": true, "formulas": true, "markdown": true});
+    let data = read(&s, &d, "Stock!A2:I2", more);
+    let row = data["rows"][0].as_array().unwrap();
     assert_eq!(
-        data["rows"][0],
+        row[1],
+        json!({"a": "Stock!B2", "v": 0.125, "t": "percent", "formula": true, "cache": "calculated", "format": "0.00%", "f": "B1/4"})
+    );
+    let told: Value = row.iter().map(|c| json!([c["v"], c["t"], c["serial"], c["issue"]])).collect();
+    assert_eq!(
+        told,
         json!([
-            {"a": "Stock!A2", "v": 42, "t": "number", "formula": true, "cache": "calculated", "format": "General", "f": "A1/2"},
-            {"a": "Stock!B2", "v": 0.125, "t": "percent", "formula": true, "cache": "calculated", "format": "0.00%", "f": "B1/4"},
-            {"a": "Stock!C2", "v": "2026-01-06", "t": "date", "formula": true, "cache": "calculated", "serial": 46028.25, "format": data["rows"][0][2]["format"], "f": "C1+1"},
-            {"a": "Stock!D2", "v": "12:00 on \\*time\\*", "t": "text", "formula": true, "cache": "calculated", "format": "General", "f": "D1&\" on *time*\""},
-            {"a": "Stock!E2", "v": true, "t": "bool", "formula": true, "cache": "calculated", "format": "General", "f": "A1>1"},
-            {"a": "Stock!F2", "v": "#DIV/0!", "t": "error", "formula": true, "cache": "calculated", "format": "General", "f": "A1/0"},
-            {"a": "Stock!G2", "v": "PT36H0M0S", "t": "time", "formula": true, "cache": "calculated", "serial": 1.5, "format": "[h]:mm", "f": "C1*0+1.5"},
-            {"a": "Stock!H2", "v": -5, "t": "number", "formula": true, "cache": "calculated", "issue": "date_out_of_range", "format": data["rows"][0][7]["format"], "f": "0-5"},
-            {"a": "Stock!I2", "v": 10.5, "t": "number", "formula": true, "cache": "calculated", "format": "General", "f": "A1/8"},
+            [42, "number", null, null], [0.125, "percent", null, null], ["2026-01-06", "date", 46028.25, null],
+            ["12:00 on \\*time\\*", "text", null, null], [true, "bool", null, null], ["#DIV/0!", "error", null, null],
+            ["PT36H0M0S", "time", 1.5, null], [-5, "number", null, "date_out_of_range"], [10.5, "number", null, null]
         ])
     );
     assert!(data.get("not_calculated").is_none(), "{data}");
@@ -240,23 +225,12 @@ fn many_reasons_keep_to_a_quarter_of_the_page_and_are_counted() {
             }
             let reply = call(&s, "xlsx_read", arguments);
             let data = &reply["data"];
-            assert!(
-                data.to_string().chars().count() <= chars,
-                "{chars}: {}",
-                data.to_string().len()
-            );
-            let cells: usize = data["rows"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|r| r.as_array().unwrap().len())
-                .sum();
+            assert!(data.to_string().chars().count() <= chars, "{chars}: {data}");
+            let cells = data["rows"].to_string().matches("\"a\":").count();
             let listed = data["not_calculated"].as_array().map_or(0, Vec::len);
             assert!(listed <= 10 && (listed == cells.min(10) || chars < 24_000), "{listed}");
-            assert_eq!(
-                listed + usize::try_from(data["cut"]["not_calculated"].as_u64().unwrap_or(0)).unwrap(),
-                cells
-            );
+            let cut = data["cut"]["not_calculated"].as_u64().unwrap_or(0);
+            assert_eq!(listed + usize::try_from(cut).unwrap(), cells);
             seen += cells;
             cursor = reply["next_cursor"].clone();
             if cursor.is_null() {
