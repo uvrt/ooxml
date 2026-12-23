@@ -101,7 +101,7 @@ formula or merged cell, a table's header, a column the application withholds fro
 model -- comes before anything changes, each by code and address in the error's
 `details`; at most 5,000 cells a call, one undo step. Afterwards every formula value the
 workbook gives reads `cache: invalidated` (Excel recalculates when it opens the file;
-nothing here does), and a dataset derived from those values is stale; a deck or document
+`xlsx_read` calculates those it can, the other tools give the saved ones), and a dataset derived from those values is stale; a deck or document
 table placed from them takes the saved values, with the counts in its `from` and one warning
 naming the first cells.
 

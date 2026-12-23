@@ -45,7 +45,7 @@ use crate::items::{is_main, item_text as edit_item_text};
 use crate::read::strings::{read_item_texts, read_items};
 use crate::store::SheetStore;
 use crate::{SheetsError, Worksheet};
-use ooxml_opc::{Limits, Package};
+use ooxml_opc::{Limits, Package, PartIdentity};
 use ooxml_xml::{Element, Tree};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -58,6 +58,18 @@ type Once<T> = OnceLock<Result<T, SheetsError>>;
 
 /// A sheet part's store, once built (`None`: no such part).
 type StoreSlot = Once<Option<Arc<SheetStore>>>;
+
+/// The sheets a version of a workbook has read, for the next version, whose unchanged sheets
+/// are then not read again ([`Workbook::with_read`]).
+#[derive(Debug, Clone, Default)]
+pub struct ReadSheets(HashMap<String, (PartIdentity, Arc<StoreSlot>)>);
+
+impl ReadSheets {
+    /// Without the sheet of `part`, which changes.
+    pub fn forget(&mut self, part: &str) {
+        self.0.remove(part);
+    }
+}
 
 /// What the sheets' stores hold now ([`Workbook::held_cells`]), in bytes, and how many cells
 /// they have decoded.
@@ -219,6 +231,31 @@ impl Workbook {
             redaction: Some(redaction),
             ..self
         }
+    }
+
+    /// The sheets read so far.
+    #[must_use]
+    pub fn read_sheets(&self) -> ReadSheets {
+        let held = self.stores.lock().unwrap_or_else(PoisonError::into_inner);
+        let named = held.iter().filter(|(_, slot)| slot.get().is_some());
+        let known = named.filter_map(|(part, slot)| {
+            let content = self.package.part(part)?.identity();
+            Some((part.clone(), (content, Arc::clone(slot))))
+        });
+        ReadSheets(known.collect())
+    }
+
+    /// This workbook with the sheets another version `read`, as far as it holds the same: set
+    /// as it opens, before anything else is read.
+    #[must_use]
+    pub fn with_read(self, read: &ReadSheets) -> Workbook {
+        let same = read.0.iter().filter(|(part, (content, _))| {
+            let own = self.package.part(part);
+            own.is_some_and(|own| own.identity() == *content)
+        });
+        let stores = same.map(|(part, (_, slot))| (part.clone(), Arc::clone(slot)));
+        let stores = Mutex::new(stores.collect());
+        Workbook { stores, ..self }
     }
 
     /// The terms redacted from every text it gives, if any.
@@ -416,6 +453,11 @@ impl Workbook {
                 .collect();
             Ok(Arc::new(SharedStrings::from_items(items)))
         })
+    }
+
+    /// The shared strings, where they were read.
+    pub(crate) fn strings_read(&self) -> Option<Arc<SharedStrings>> {
+        self.strings.get()?.as_ref().ok().cloned()
     }
 
     /// The shared strings as stored, before any redaction (which could make two texts one):

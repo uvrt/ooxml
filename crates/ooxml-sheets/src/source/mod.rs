@@ -48,7 +48,7 @@ mod table;
 mod validations;
 
 pub use allowed::AllowedList;
-pub use carried::CarriedFacts;
+pub use carried::{CarriedFacts, ReadFacts};
 pub use detect::{Block, KEY_VALUE_COLUMNS};
 pub use error::{SourceError, SourceErrorKind};
 pub use keys::{is_dotted_key, key_text, KeyIndex};
@@ -241,7 +241,9 @@ pub struct SourceCache {
     /// rules, protection: no cell), found once a version or carried to it, each charged to
     /// `ooxml_base::held::SHEET_FACTS` while kept. Bounded by the sheets' own sections, never
     /// by their cells.
-    sheets: Mutex<HashMap<String, KeptFacts>>,
+    sheets: Mutex<HashMap<String, Arc<KeptFacts>>>,
+    /// The facts of the version before, until this one's shared strings are read.
+    before: Mutex<ReadFacts>,
     /// Each region detected, or why not, by its sheet's part and header cell.
     detected: Mutex<HashMap<(String, Cell), Detected>>,
     /// Whether each formula judged reaches a cell hidden from the model.
@@ -403,6 +405,11 @@ impl SourceCache {
         if let Some(found) = self.facts_kept(sheet) {
             return Ok(found);
         }
+        // the errors of what a pass reads before the sheet are given all the same
+        self.settle(workbook, &*crate::cells::before_the_sheet(workbook, settings)?);
+        if let Some(found) = self.facts_kept(sheet) {
+            return Ok(found);
+        }
         Ok(self.keep_facts(sheet, crate::cells::sheet_facts(workbook, sheet, settings)?))
     }
 
@@ -453,7 +460,7 @@ impl SourceCache {
         self.sheets
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(facts_key(sheet), KeptFacts::new(Arc::clone(&facts)));
+            .insert(facts_key(sheet), Arc::new(KeptFacts::new(Arc::clone(&facts))));
         facts
     }
 

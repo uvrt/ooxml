@@ -19,6 +19,7 @@ use ooxml_session::{
     SessionError, StoreClock, Stored, StoredDoc,
 };
 use ooxml_sheets::book::{refused_words, Refusal as FileRefusal};
+use ooxml_sheets::calculated::Versions;
 use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::declare::{declare_tables, DeclareError};
 use ooxml_sheets::policy::{Allowed, PolicyError};
@@ -182,6 +183,7 @@ impl Format for SheetsFormat {
             baseline,
             checker,
             stored: Stored::new(Store::new(book, env.store, clock)),
+            versions: Versions::within(Arc::clone(&env.context.budget)),
             settings,
             policies,
             office: Arc::clone(&self.office),
@@ -240,6 +242,8 @@ pub struct SheetsDoc {
     checker: Checker,
     /// Its versions and history.
     stored: Stored<Book>,
+    /// What its versions keep of their formulas' calculations, within the session's budget.
+    versions: Versions,
     /// How its cells are read for a source (the format's reader settings, en-US as 0.1
     /// read them).
     settings: ReadSettings,
@@ -363,6 +367,7 @@ impl FormatDoc for SheetsDoc {
         let call = SheetsCall {
             book,
             read,
+            versions: &self.versions,
             editor: Some(&editor),
             settings: &self.settings,
             limits: &run.context.limits,

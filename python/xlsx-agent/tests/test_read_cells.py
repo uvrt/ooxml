@@ -97,3 +97,18 @@ def test_read_rows_refusals_and_read_cells_capped():
             read_cells(session, "d1", "Sheet1!A1:D25")
         assert refused.value.code == "limit"
         assert refused.value.details["setting"] == "max_read_cells"
+
+
+def test_xlsx_read_calculates_what_an_edit_left_without_a_value():
+    with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0) as box:
+        session = _book(box)
+        wrote = box.dispatch(session, "xlsx_set_cells", {"doc": "d1", "cells": [
+            {"address": "Sheet1!E2", "formula": "=NOPE(B2)"}]})
+        assert wrote.ok, wrote.error
+        read = box.dispatch(session, "xlsx_read", {"doc": "d1", "target": "Sheet1!D2:E2", "cells_only": True})
+        assert read.data["rows"][0][0] == {"a": "Sheet1!D2", "v": 6, "t": "number", "formula": True,
+                                           "cache": "calculated"}
+        assert read.data["not_calculated"] == [
+            {"reason": "unknown_function", "name": "NOPE", "at": "Sheet1!E2", "count": 1}]
+        page = next(read_rows(session, "d1", "Sheet1!D2:D2"))
+        assert page.rows == [[None]]  # the saved values only

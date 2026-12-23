@@ -68,6 +68,9 @@ pub enum Cache {
     Absent,
     /// The saved value may be stale (0.1's `invalidated`), and why.
     Stale(StaleReason),
+    /// The value is calculated here ([`crate::calculated::Serving`]), not saved; where it rests
+    /// on a saved one Excel would not vouch for, why that one may be stale.
+    Calculated(Option<StaleReason>),
 }
 
 impl Cache {
@@ -90,6 +93,7 @@ impl Cache {
             Cache::Saved => "cached_unverified",
             Cache::Absent => "absent",
             Cache::Stale(_) => "invalidated",
+            Cache::Calculated(_) => "calculated",
         }
     }
 

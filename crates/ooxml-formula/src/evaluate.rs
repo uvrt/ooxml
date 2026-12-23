@@ -214,6 +214,12 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
         self.results.bytes()
     }
 
+    /// How many cells it read and formulas it calculated ([`Setup::cells`]).
+    #[must_use]
+    pub fn spent(&self) -> u64 {
+        self.read
+    }
+
     /// What it found.
     #[must_use]
     pub fn into_results(self) -> Results {

@@ -72,7 +72,7 @@ pub(crate) fn part_facts(
 }
 
 /// What a typing pass reads before the sheet, refused as it refuses it: the shared strings.
-fn before_the_sheet(
+pub(crate) fn before_the_sheet(
     workbook: &Workbook,
     settings: &ReadSettings,
 ) -> Result<std::sync::Arc<crate::book::SharedStrings>, SheetsError> {

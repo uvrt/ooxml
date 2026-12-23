@@ -8,6 +8,7 @@
 //! Must not: change the workbook.
 
 use ooxml_fonts::OfficeTables;
+use ooxml_sheets::calculated::Versions;
 use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::config::WritePolicy;
 use ooxml_sheets::source::{Regions, SourceCache};
@@ -39,6 +40,8 @@ pub struct BookCall<'a> {
     pub regions: &'a Regions,
     /// What reading that version keeps (each table's cells, each sheet's facts).
     pub sources: &'a SourceCache,
+    /// What the workbook's versions keep of their formulas' calculations.
+    pub versions: &'a Versions,
     /// How its cells are read (the format's reader settings).
     pub settings: &'a ReadSettings,
     /// The host's limits on the reply.
