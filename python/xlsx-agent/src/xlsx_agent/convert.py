@@ -18,8 +18,9 @@ Each sheet in the workbook's order is a label line (``Sheet: Sales (A1:F2000)``,
 `` (hidden)`` for a hidden or very hidden sheet), then its cells as a GFM table (the first
 row showing a value is its header; values as their number formats show them in en-US), then
 the pictures (``![alt](xl/media/image1.png "Picture 2")``) and charts its drawings show, in
-anchor order.  docs/convert.md says more, and lists where a reading a window at a time
-differs from one of the whole sheet.
+anchor order.  ``markdown(repeated_rows="once")`` writes a run of identical rows once, with a
+row that says which rows it stands for.  docs/convert.md says more, and lists where a reading
+a window at a time differs from one of the whole sheet.
 
 The reading is ooxml-edit's (:class:`ooxml_edit.convert.Converter`, every format's
 converter, with its ``picture_text`` and ``prepare``); the picture records are ooxml-edit's
@@ -38,6 +39,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
+from typing import IO, Any
 
 import ooxml_edit.convert
 from ooxml_edit.convert import LIMIT_SETTINGS, Describer, Embedded, Media, PartReader, limits_of
@@ -69,10 +71,15 @@ __all__ = [
     "Picture",
     "Prepared",
     "PreparedTiles",
+    "REPEATED_ROWS",
     "Source",
     "Tile",
     "open_xlsx",
 ]
+
+
+#: How a run of identical rows is written (``repeated_rows``).
+REPEATED_ROWS = ("all", "once")
 
 
 @dataclass(frozen=True)
@@ -93,6 +100,38 @@ class Converter(ooxml_edit.convert.Converter):
 
     opener = "open_xlsx"
     picture_type = Picture
+
+    def markdown(self, chunk_chars: int = 65536, *, picture_text: Describer | None = None,
+                 embedded_text: Describer | None = None, ahead: int = 64,
+                 max_held_bytes: int = 8 << 20, before_chars: int | None = None,
+                 cell_descriptions: str = "inline", repeated_rows: str = "all") -> Iterator[str]:
+        """The sheets as Markdown in chunks, as :meth:`ooxml_edit.convert.Converter.markdown`,
+        whose options these are, but for one of a workbook's own.
+
+        ``repeated_rows`` (one of :data:`REPEATED_ROWS`): how rows that show the same as the
+        row before them are written, as where formulas or default values are filled down past
+        a register's last entry.  ``"all"`` (the default): each in full.  ``"once"``: from 3
+        repeats on, a run of them is its first row, then one row whose first cell says which
+        of the sheet's rows it stands for, the others empty:
+        ``| (rows 303–10301: the same as row 302) |  |  |``.  A run holds only rows whose
+        numbers follow each other by one: a row that shows nothing, a gap, or a row out of
+        order ends it.  ``counters()["rows_repeated"]`` counts the rows the notes stand for."""
+        if repeated_rows not in REPEATED_ROWS:
+            raise ValueError(f"repeated_rows must be one of {', '.join(map(repr, REPEATED_ROWS))}, "
+                             f"not {repeated_rows!r}")
+        return self._chunks(chunk_chars, picture_text, embedded_text, ahead, max_held_bytes, before_chars,
+                            cell_descriptions, repeated_rows=repeated_rows)
+
+    def write_markdown(self, sink: IO[Any], chunk_chars: int = 65536, *,
+                       picture_text: Describer | None = None, embedded_text: Describer | None = None,
+                       ahead: int = 64, max_held_bytes: int = 8 << 20, before_chars: int | None = None,
+                       cell_descriptions: str = "inline", repeated_rows: str = "all") -> int:
+        """The Markdown written to ``sink`` (text, or UTF-8 to a binary one) a chunk at a time;
+        returns the characters written.  The options as :meth:`markdown`'s."""
+        return self._written(sink, self.markdown(
+            chunk_chars, picture_text=picture_text, embedded_text=embedded_text, ahead=ahead,
+            max_held_bytes=max_held_bytes, before_chars=before_chars, cell_descriptions=cell_descriptions,
+            repeated_rows=repeated_rows))
 
 
 @contextmanager

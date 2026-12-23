@@ -1,6 +1,6 @@
 //! The workbook stream on made-up workbooks, made here: chunks and whole reading agree; values
 //! shown as the readers show them; the header row; merged areas; hidden sheets labelled; a
-//! wider window starting a new table; pictures and charts listed with their records; the
+//! wider window starting a new table; runs of identical rows written once; pictures and charts listed with their records; the
 //! descriptions answered in order and out of order; the package's refusals.
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::expect_used)]
@@ -155,12 +155,17 @@ fn whole(stream: &XlsxStream) -> (String, Pass) {
 
 /// The text read through windows of `rows` rows.
 fn windowed(stream: &XlsxStream, rows: usize) -> String {
-    let mut sheets = stream.windows_of(rows);
+    windowed_as(stream, rows, RepeatedRows::All).0
+}
+
+/// As [`windowed`], runs of identical rows written as `repeated` says; what it met.
+fn windowed_as(stream: &XlsxStream, rows: usize, repeated: RepeatedRows) -> (String, Pass) {
+    let mut sheets = stream.windows_of(rows, repeated);
     let mut out = String::new();
     while let Some(text) = sheets.next_text().unwrap() {
         out.push_str(&text);
     }
-    out
+    (out, sheets.pass())
 }
 
 /// An absolute linked picture, a chart anchored at E10, and a grouped picture at B3.
@@ -324,9 +329,8 @@ fn a_window_wider_than_the_table_starts_a_new_one() {
     let narrow = "Sheet: Grow\n\n| h1 | h2 |\n| --- | --- |\n| a | b |\n\n\
                   | h1 | h2 |  |  |\n| --- | --- | --- | --- |\n| c | d |  | e |\n";
     assert_eq!(windowed(&stream, 2), narrow);
-    let mut sheets = stream.windows_of(2);
-    while sheets.next_text().unwrap().is_some() {}
-    assert_eq!(sheets.pass().counters.tables_widened, 1);
+    let (_, pass) = windowed_as(&stream, 2, RepeatedRows::All);
+    assert_eq!(pass.counters.tables_widened, 1);
     // one window holds them all: one table
     assert_eq!(
         whole(&stream).0,
@@ -420,8 +424,8 @@ fn descriptions_come_after_their_markers_in_any_order() {
         requests: 2,
         held_bytes: 1 << 20,
     };
-    let (text, asked, pass) = read_described(stream.described(64, asks, ahead), true);
-    let (other, _, out_of_order) = read_described(stream.described(5, asks, ahead), false);
+    let (text, asked, pass) = read_described(stream.described(64, asks, ahead, RepeatedRows::All), true);
+    let (other, _, out_of_order) = read_described(stream.described(5, asks, ahead, RepeatedRows::All), false);
     assert_eq!(text, other);
     assert_eq!(pass.pictures, out_of_order.pictures);
     assert_eq!(asked.len(), 4);
@@ -432,7 +436,7 @@ fn descriptions_come_after_their_markers_in_any_order() {
         let rest: String = chars[picture.offset.unwrap()..].iter().collect();
         assert!(rest.starts_with("![") && rest.contains(&format!("Description of picture {}", picture.ordinal)));
     }
-    let (plain, asked, _) = read_described(stream.described(64, Asks::default(), ahead), true);
+    let (plain, asked, _) = read_described(stream.described(64, Asks::default(), ahead, RepeatedRows::All), true);
     assert_eq!((plain, asked.len()), (whole(&stream).0, 0));
 }
 
@@ -557,6 +561,192 @@ fn a_withheld_formula_text_is_not_shown() {
     assert_eq!(pass.counters.formulas_unsaved, 4);
 }
 
+/// `rows` (`sheetData`'s children) as a sheet of the made-up book, read with runs written
+/// once: the same through windows of 1, 2, 3 and [`WINDOW_ROWS`] rows and in chunks of any
+/// size, its rows and the rows its notes stand for as many as the full reading's.
+fn once(rows: String) -> (String, Counters) {
+    let spec = Spec {
+        name: "Log",
+        dimension: Some("B1:D9".into()),
+        rows,
+        ..Spec::default()
+    };
+    let stream = stream(book(&[spec], &[]));
+    let (text, pass) = windowed_as(&stream, WINDOW_ROWS, RepeatedRows::Once);
+    let full = whole(&stream).1.counters;
+    for window in [1, 2, 3] {
+        let (windowed, pass) = windowed_as(&stream, window, RepeatedRows::Once);
+        assert_eq!(windowed, text, "windows of {window}");
+        assert_eq!(pass.counters.rows + pass.counters.rows_repeated, full.rows);
+    }
+    for size in [1, 7, 1 << 20] {
+        let mut chunks = stream.described(size, Asks::default(), Ahead::default(), RepeatedRows::Once);
+        assert_eq!(chunks.by_ref().map(Result::unwrap).collect::<String>(), text);
+        assert_eq!(chunks.pass().counters, pass.counters);
+    }
+    assert_eq!(pass.counters.rows + pass.counters.rows_repeated, full.rows);
+    assert_eq!(full.rows_repeated, 0);
+    (text, pass.counters)
+}
+
+/// Rows `numbers`, each showing `a` in B and 0 in D.
+fn same(numbers: impl IntoIterator<Item = u32>) -> String {
+    numbers.into_iter().map(|n| row(n, &["", "a", "", "=0"])).collect()
+}
+
+const HEAD: &str = "Sheet: Log (B1:D9)\n\n| Item |  | Count |\n| --- | --- | --- |\n";
+const SAME: &str = "| a |  | 0 |\n";
+
+#[test]
+fn a_run_of_identical_rows_is_written_once() {
+    let head = row(1, &["", "Item", "", "Count"]);
+    let (text, counters) = once([head.clone(), same(2..=9), row(10, &["", "b"])].concat());
+    let note = "| (rows 3\u{2013}9: the same as row 2) |  |  |\n";
+    assert_eq!(text, [HEAD, SAME, note, "| b |  |  |\n"].concat());
+    assert_eq!((counters.rows, counters.rows_repeated), (3, 7));
+    // up to the sheet's end; three repeats are the fewest a note stands for
+    let (text, _) = once([head.clone(), same(2..=5)].concat());
+    assert_eq!(
+        text,
+        [HEAD, SAME, "| (rows 3\u{2013}5: the same as row 2) |  |  |\n"].concat()
+    );
+    let (text, counters) = once([head, same(2..=4)].concat());
+    assert_eq!(text, [HEAD, SAME, SAME, SAME].concat());
+    assert_eq!((counters.rows, counters.rows_repeated), (4, 0));
+    // the header's own row starts a run too
+    assert_eq!(
+        once(same(3..=8)).0,
+        [
+            "Sheet: Log (B1:D9)\n\n",
+            SAME,
+            "| --- | --- | --- |\n| (rows 4\u{2013}8: the same as row 3) |  |  |\n"
+        ]
+        .concat()
+    );
+}
+
+#[test]
+fn a_run_holds_only_rows_that_follow_each_other() {
+    let head = row(1, &["", "Item", "", "Count"]);
+    // row 6 shows nothing (left out), then row 6 is not stored at all, then stored too late
+    let blank = r#"<row r="6"><c r="B6" s="4"/></row>"#;
+    let (first, second) = (
+        "| (rows 3\u{2013}5: the same as row 2) |  |  |\n",
+        "| (rows 8\u{2013}10: the same as row 7) |  |  |\n",
+    );
+    let split = [HEAD, SAME, first, SAME, second].concat();
+    for between in [blank, ""] {
+        assert_eq!(
+            once([&head, &same(2..=5), between, &same(7..=10)].concat()).0,
+            split,
+            "{between:?}"
+        );
+    }
+    let (text, _) = once([head.clone(), same(2..=5), same(7..=10), same([6])].concat());
+    assert_eq!(text, [&split, SAME].concat());
+    // the same value in another column, or shown another way, is another row
+    let (text, counters) = once([head, same(2..=3), row(4, &["", "a", "=0"]), same(5..=6)].concat());
+    assert_eq!(text, [HEAD, SAME, SAME, "| a | 0 |  |\n", SAME, SAME].concat());
+    assert_eq!(counters.rows_repeated, 0);
+}
+
+#[test]
+fn a_run_ends_where_a_wider_window_starts_a_table() {
+    let wide = |n| row(n, &["a", "", "x"]);
+    let narrow: String = (2..=9).map(|n| row(n, &["a"])).collect();
+    let spec = Spec {
+        name: "Grow",
+        rows: [row(1, &["h"]), narrow, wide(10), row(11, &["a"])].concat(),
+        ..Spec::default()
+    };
+    let stream = stream(book(&[spec], &[]));
+    let (text, pass) = windowed_as(&stream, 3, RepeatedRows::Once);
+    // the window of rows 7 to 9 repeats; the one of rows 10 and 11 is wider
+    assert_eq!(
+        text,
+        "Sheet: Grow\n\n| h |\n| --- |\n| a |\n| (rows 3\u{2013}9: the same as row 2) |\n\n\
+         | h |  |  |\n| --- | --- | --- |\n| a |  | x |\n| a |  |  |\n"
+    );
+    let full = windowed_as(&stream, 3, RepeatedRows::All).1.counters;
+    assert_eq!((full.tables_widened, pass.counters.tables_widened), (1, 1));
+    assert_eq!(pass.counters.rows + pass.counters.rows_repeated, full.rows);
+}
+
+#[test]
+fn formulas_with_no_saved_value_repeat_only_where_their_text_does() {
+    let filled = |text: &dyn Fn(u32) -> String| -> String {
+        (2..=6)
+            .map(|n| format!(r#"<row r="{n}"><c r="B{n}"><f>{}</f></c></row>"#, text(n)))
+            .collect()
+    };
+    let head = row(1, &["", "Item", "", "Count"]);
+    let (text, counters) = once([head.clone(), filled(&|n| format!("B{}+1", n - 1))].concat());
+    assert!(text.ends_with("| `=B4+1` |  |  |\n| `=B5+1` |  |  |\n"), "{text}");
+    assert_eq!(
+        (counters.rows, counters.rows_repeated, counters.formulas_unsaved),
+        (6, 0, 5)
+    );
+    let (text, counters) = once([head, filled(&|_| "$B$1".to_owned())].concat());
+    assert!(
+        text.ends_with("| `=$B$1` |  |  |\n| (rows 3\u{2013}6: the same as row 2) |  |  |\n"),
+        "{text}"
+    );
+    assert_eq!(
+        (counters.rows, counters.rows_repeated, counters.formulas_unsaved),
+        (2, 4, 5)
+    );
+}
+
+#[test]
+fn pictures_after_a_run_are_placed_in_the_shorter_text() {
+    let spec = |name| Spec {
+        name,
+        rows: same(1..=9),
+        drawing: Some(drawing()),
+        ..Spec::default()
+    };
+    let stream = stream(book(&[spec("One"), spec("Two")], &[]));
+    let asks = Asks {
+        pictures: true,
+        embedded: false,
+    };
+    let (plain, pass) = windowed_as(&stream, 4, RepeatedRows::Once);
+    assert_eq!(
+        plain
+            .matches("(rows 2\u{2013}9: the same as row 1) |  |  |\n\n![")
+            .count(),
+        2
+    );
+    let at = |text: &str, pass: &Pass| {
+        for picture in &pass.pictures {
+            let rest: String = text.chars().skip(picture.offset.unwrap()).collect();
+            assert!(
+                rest.starts_with(&format!("![A made-up \\[logo\\]]({}", picture.target)),
+                "{rest}"
+            );
+        }
+    };
+    at(&plain, &pass);
+    let (text, _, described) = read_described(stream.described(9, asks, Ahead::default(), RepeatedRows::Once), true);
+    at(&text, &described);
+    let mut chunks = stream
+        .described(9, asks, Ahead::default(), RepeatedRows::Once)
+        .with_before(40);
+    let mut asked = 0;
+    while let Some(piece) = chunks.next_piece() {
+        if let Piece::Request(r, before) = piece.unwrap() {
+            let before = before.unwrap();
+            let offset = pass.pictures[r.ordinal - 1].offset.unwrap();
+            assert_eq!(before.plain_offset, offset);
+            let shown: String = plain.chars().take(offset).skip(offset - 40).collect();
+            assert_eq!(before.text, shown);
+            chunks.supply(r.kind, r.ordinal, None).unwrap();
+            asked += 1;
+        }
+    }
+    assert_eq!(asked, 4);
+}
+
 #[test]
 fn the_package_refusals_and_limits() {
     let compound = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1].repeat(64);
@@ -592,7 +782,8 @@ fn the_package_refusals_and_limits() {
 }
 
 /// The numbers: with `XLSX_STREAM_READ=<path>`, streams the workbook from the file to
-/// nothing, printing the time to the first chunk and the counters. Run in release under
+/// nothing, printing the time to the first chunk and the counters (`XLSX_STREAM_ONCE` set:
+/// runs of identical rows written once). Run in release under
 /// `/usr/bin/time -l`, one process per reading.
 #[test]
 #[ignore = "a measurement: run by hand"]
@@ -603,7 +794,11 @@ fn measure() {
     let started = std::time::Instant::now();
     let file = std::fs::File::open(path).unwrap();
     let stream = XlsxStream::open(StreamedPackage::open(file, &Limits::default()).unwrap()).unwrap();
-    let mut chunks = stream.markdown(64 << 10);
+    let repeated = match std::env::var_os("XLSX_STREAM_ONCE") {
+        Some(_) => RepeatedRows::Once,
+        None => RepeatedRows::All,
+    };
+    let mut chunks = stream.described(64 << 10, Asks::default(), Ahead::default(), repeated);
     let first = chunks.next().unwrap().unwrap();
     eprintln!("first chunk {:?} ({} chars)", started.elapsed(), first.chars().count());
     let mut chars = first.chars().count();
