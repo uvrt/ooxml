@@ -483,6 +483,51 @@ fn see_through_pixels_show_what_is_beneath_the_picture_not_white() {
     assert_eq!(found["data"]["contrast"][0]["behind"], "#8D94A0", "{found}");
 }
 
+/// The case reported: a slide with no picture of its own, its text over a near-white picture of
+/// its layout, or its master. Black text on it is no issue; white text is, over that picture.
+#[test]
+fn text_over_a_picture_of_its_layout_or_master_is_held_to_it() {
+    const IMAGE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
+    for (part, layer) in [("slideLayouts/slideLayout1", "L"), ("slideMasters/slideMaster1", "M")] {
+        let (folder, name) = part.split_once('/').unwrap();
+        let (xml, rels) = (format!("ppt/{part}.xml"), format!("ppt/{folder}/_rels/{name}.xml.rels"));
+        let light = png(64, 64, |_, _| grey(248));
+        let on = |colour: &str| {
+            let line = text(4, (60, 300, 1160, 60), colour, "", LONG);
+            let package = deck_of("", &line, &light).package().clone();
+            let of = |name: &str| String::from_utf8(package.read(name).unwrap().unwrap().to_vec()).unwrap();
+            let photo = pic("", (0, 0, 1280, 720), "", STRETCH)
+                .replace(r#"id="3""#, r#"id="903""#)
+                .replace("rId9", "rId903")
+                .replace("<p:pic>", &format!("<p:pic {NS}>"));
+            let drawn = of(&xml).replacen("</p:spTree>", &format!("{photo}</p:spTree>"), 1);
+            let related = of(&rels).replacen(
+                "</Relationships>",
+                &format!(r#"<Relationship Id="rId903" Type="{IMAGE}" Target="../media/made.png"/></Relationships>"#),
+                1,
+            );
+            assert!(drawn.contains("903") && !of(&rels).contains("rId903"), "{part}");
+            let package = package
+                .with_bytes(&xml, Arc::from(drawn.into_bytes()))
+                .with_bytes(&rels, Arc::from(related.into_bytes()));
+            checked(&Deck::read(package).unwrap())
+        };
+        let black = on("000000");
+        assert!(
+            black["summary"]
+                .as_str()
+                .unwrap()
+                .ends_with(", 0 text(s) below 4.5:1 contrast"),
+            "{part}: {black}"
+        );
+        let white = on("FFFFFF");
+        let entry = &white["data"]["contrast"][0];
+        assert_eq!(entry["behind"], "#F8F8F8", "{part}: {white}");
+        let over = entry["over"].as_str().unwrap();
+        assert!(over.starts_with(layer) && over.ends_with(".903"), "{part}: {white}");
+    }
+}
+
 #[test]
 fn text_not_measured_is_counted_apart_and_is_no_issue() {
     let shapes = |count: u32| {
