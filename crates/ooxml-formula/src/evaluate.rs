@@ -36,6 +36,9 @@ pub enum Content {
     /// Nothing the host tells: the formula that reads it is not calculated
     /// ([`Reason::Withheld`]), and is the cell named for it.
     Withheld,
+    /// The host was cancelled while it read the cell: the calculation stops there
+    /// ([`Stopped::Cancelled`]).
+    Stopped,
 }
 
 /// How a calculation runs.
@@ -100,6 +103,8 @@ enum Step {
     /// It needs a cell that needs it.
     Circle(Cell),
     Done(Value),
+    /// The host stopped ([`Content::Stopped`]).
+    Stopped,
 }
 
 /// The cells of one version calculated on demand, each result kept.
@@ -150,7 +155,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
         match self.cells.cell(at) {
             Content::Unverified(_) => true,
             Content::Formula(number) => self.results.unverified(number),
-            Content::Value(_) | Content::Withheld => false,
+            Content::Value(_) | Content::Withheld | Content::Stopped => false,
         }
     }
 
@@ -162,6 +167,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
         let number = match self.look(at, self.cells.cell(at), at, &mut false) {
             Err(Step::Needs(_, number)) => number,
             Ok(value) | Err(Step::Done(value)) => return Ok(value),
+            Err(Step::Stopped) => return Err(Stopped::Cancelled),
             Err(Step::Next | Step::Circle(_)) => return Ok(Value::Blank), // nothing is open yet
         };
         let mut frames = Vec::new();
@@ -181,6 +187,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
                     frames.push(std::mem::replace(&mut frame, above));
                     Step::Next
                 }),
+                Ok(Step::Stopped) => Err(Stopped::Cancelled),
                 step => step,
             };
             let value = match step {
@@ -188,7 +195,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
                     frames.push(frame);
                     return Err(stopped);
                 }
-                Ok(Step::Next | Step::Needs(..)) => continue,
+                Ok(Step::Next | Step::Needs(..) | Step::Stopped) => continue,
                 Ok(Step::Circle(cell)) => {
                     // the circle is the formulas from the one that opened `cell` to this one
                     let open = std::iter::once(&frame).chain(frames.iter().rev()).map(|f| f.at);
@@ -259,6 +266,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
                 Slot::Empty => return Err(Step::Needs(at, number)),
             },
             Content::Withheld => return Err(Step::Done(not(Reason::Withheld, "", reader))),
+            Content::Stopped => return Err(Step::Stopped),
         };
         match value {
             Value::Number(n) => Ok(Value::Number(numbers::flushed(n))),

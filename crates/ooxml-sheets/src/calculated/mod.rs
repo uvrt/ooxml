@@ -33,7 +33,7 @@ use ooxml_base::pystr::py_space;
 use ooxml_base::Cancel;
 use ooxml_formula::{tokens, Calculation, Cells, Content, Formula, Formulas, NotCalculated, Results, Setup, TokenKind};
 pub use ooxml_formula::{ExcelError, Reason, Stopped, Value};
-use std::cell::{OnceCell, RefCell};
+use std::cell::{self, OnceCell, RefCell};
 use std::collections::HashSet;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -104,7 +104,7 @@ pub enum CalculateError {
     /// It was cancelled, or went past its [`Limits`]; what it finished is kept.
     #[error("the calculation was stopped")]
     Stopped(Stopped),
-    /// The workbook's names, tables or shared strings cannot be read.
+    /// The workbook's names or shared strings cannot be read.
     #[error(transparent)]
     Sheets(#[from] SheetsError),
 }
@@ -133,7 +133,8 @@ struct Turn<'v> {
 
 impl Drop for Turn<'_> {
     fn drop(&mut self) {
-        *self.values.lock() = self.held.take().map_or(State::Unmade, State::Kept);
+        let held = self.held.take().filter(|_| !std::thread::panicking());
+        *self.values.lock() = held.map_or(State::Unmade, State::Kept);
         self.values.ended.notify_all();
     }
 }
@@ -203,12 +204,13 @@ impl Values {
                 value = run.value(at);
             }
             match value {
+                Ok(Value::NotCalculated(cause)) => out.push(Calculated {
+                    value: Err(port.told(&cause)),
+                    unverified: false,
+                }),
                 Ok(value) => out.push(Calculated {
+                    value: Ok(value),
                     unverified: run.unverified(at),
-                    value: match value {
-                        Value::NotCalculated(cause) => Err(port.told(&cause)),
-                        value => Ok(value),
-                    },
                 }),
                 Err(why) => {
                     stopped = Some(why);
@@ -227,6 +229,8 @@ impl Values {
 struct Held {
     results: Results,
     formulas: RefCell<Formulas>,
+    /// The bytes of the shared groups' formulas, which the grids hold.
+    shared: cell::Cell<usize>,
     /// Each sheet's cells, once one is read; `None` inside: it cannot be read.
     grids: Vec<OnceCell<Option<Grid>>>,
     names: Names,
@@ -241,17 +245,25 @@ struct Held {
 }
 
 impl Held {
-    fn new(reading: &Reading<'_>) -> Result<Held, SheetsError> {
+    fn new(reading: &Reading<'_>) -> Result<Held, CalculateError> {
         let workbook = reading.workbook;
         let mut redacted = HashSet::new();
         if let Some(redaction) = workbook.redaction() {
             let strings = workbook.strings_as_stored()?;
-            redacted.extend((0..strings.len()).filter(|i| strings.get(*i).is_some_and(|t| redaction.holds(t))));
+            for index in 0..strings.len() {
+                if index.is_multiple_of(1024) && reading.cancel.is_cancelled() {
+                    return Err(CalculateError::Stopped(Stopped::Cancelled));
+                }
+                if strings.get(index).is_some_and(|text| redaction.holds(text)) {
+                    redacted.insert(index);
+                }
+            }
         }
         let sheets = workbook.sheets();
         Ok(Held {
             results: Results::default(),
             formulas: RefCell::default(),
+            shared: cell::Cell::new(0),
             grids: sheets.iter().map(|_| OnceCell::new()).collect(),
             names: Names::of(workbook)?,
             strings: workbook.strings()?,
@@ -263,8 +275,9 @@ impl Held {
     }
 
     fn bytes(&self) -> usize {
-        let grids = self.grids.iter().filter_map(|g| g.get()?.as_ref()).map(Grid::bytes);
-        self.results.bytes() + self.formulas.borrow().bytes() + grids.sum::<usize>()
+        let grids = self.grids.iter().filter_map(|g| g.get()?.as_ref()).map(|g| g.bytes);
+        let formulas = self.formulas.borrow().bytes() + self.shared.get();
+        self.results.bytes() + formulas + self.names.bytes() + self.redacted.capacity() * 9 + grids.sum::<usize>()
     }
 }
 
@@ -302,42 +315,55 @@ struct Port<'a> {
 }
 
 impl Port<'_> {
-    fn grid(&self, sheet: u32) -> Option<&Grid> {
-        let workbook = self.reading.workbook;
-        let grid = self.held.grids.get(sheet as usize)?.get_or_init(|| {
-            let part = workbook.sheets().get(sheet as usize)?.part.as_deref()?;
-            Grid::new(&workbook.store(part).ok()??).ok()
-        });
-        grid.as_ref()
+    /// The sheet `at` is on; else what stands for its cells.
+    fn grid(&self, at: ooxml_formula::Cell) -> Result<&Grid, Content> {
+        let unreadable = || refused(Reason::Unreadable, "sheet", at);
+        let kept = self.held.grids.get(at.sheet as usize).ok_or_else(unreadable)?;
+        if kept.get().is_none() {
+            let workbook = self.reading.workbook;
+            let part = workbook.sheets().get(at.sheet as usize).and_then(|s| s.part.as_deref());
+            let store = part.and_then(|part| workbook.store(part).ok()?);
+            let grid = match store.map(|store| Grid::new(&store, self.reading.cancel)) {
+                Some(Err(CalculateError::Stopped(_))) => return Err(Content::Stopped),
+                read => read.and_then(Result::ok),
+            };
+            let _ = kept.set(grid); // empty until now
+        }
+        kept.get().and_then(Option::as_ref).ok_or_else(unreadable)
     }
 
-    /// The first cell of `area` the calculation may not read as stored, and what it is
-    /// instead: any where a hidden cell is met; a cell of a block whose values are not kept.
-    fn barred(&self, area: &ooxml_formula::Area) -> Option<(ooxml_formula::Cell, Content)> {
+    /// The sheet of `area`, or the first cell of it the calculation may not read as stored and
+    /// what it is instead: any where a hidden cell is met; a cell of a block whose values are
+    /// not kept.
+    fn open(&self, area: &ooxml_formula::Area) -> Result<&Grid, (ooxml_formula::Cell, Content)> {
         let (first, last) = (plain(area.first), plain(area.last));
         let cells = Area { first, last };
         let hidden = self.held.hidden.get(area.first.sheet as usize);
         if hidden.is_some_and(|hidden| hidden.iter().any(|h| meet(cells, *h))) {
-            return Some((area.first, Content::Withheld));
+            return Err((area.first, Content::Withheld));
         }
-        let Some(grid) = self.grid(area.first.sheet) else {
-            return Some((area.first, refused(Reason::Unreadable, "sheet", area.first)));
-        };
+        let grid = self.grid(area.first).map_err(|barred| (area.first, barred))?;
         let kept = self.held.cache.is_input();
-        let block = grid.blocks.iter().find(|b| !(kept && b.saved) && meet(cells, b.area))?;
+        let Some(block) = grid.blocks.meeting(cells).find(|b| !(kept && b.saved)) else {
+            return Ok(grid);
+        };
         let at = Cell {
             row: first.row.max(block.area.first.row),
             column: first.column.max(block.area.first.column),
         };
         let at = on(area.first.sheet, at);
-        Some((at, refused(Reason::Unsupported, block.kind, at)))
+        Err((at, refused(Reason::Unsupported, block.kind, at)))
     }
 
     /// What a stored cell holds.
     fn content(&self, grid: &Grid, found: &Found<'_>, at: ooxml_formula::Cell) -> Content {
         let value = self.value(found.cell, at);
         let Some(formula) = found.cell.formula() else {
-            let filled = || grid.blocks.iter().any(|b| b.area.contains(found.at));
+            let cell = Area {
+                first: found.at,
+                last: found.at,
+            };
+            let filled = || grid.blocks.meeting(cell).next().is_some();
             return match value {
                 Some(Content::Value(value)) if self.held.cache != Cache::Saved && filled() => {
                     Content::Unverified(value)
@@ -414,7 +440,11 @@ impl Port<'_> {
         let formula = found.cell.formula()?;
         if formula.kind() == FormulaKind::Shared {
             if let Some(master) = grid.master(formula.group()?, found.place) {
-                let read = || self.parse(grid.text_of(master), on(at.sheet, master.at));
+                let read = || {
+                    let formula = self.parse(grid.text_of(master), on(at.sheet, master.at));
+                    self.held.shared.set(self.held.shared.get() + formula.bytes());
+                    formula
+                };
                 return Some(Arc::clone(master.formula.get_or_init(read)));
             }
         }
@@ -463,7 +493,7 @@ impl Port<'_> {
             return false;
         }
         let text = || {
-            let grid = self.grid(at.sheet)?;
+            let grid = self.grid(at).ok()?;
             let found = grid.at(plain(at))?;
             let formula = found.cell.formula()?;
             let group = formula.group().filter(|_| formula.kind() == FormulaKind::Shared);
@@ -485,17 +515,17 @@ impl Port<'_> {
 
 impl Cells for Port<'_> {
     fn cell(&self, at: ooxml_formula::Cell) -> Content {
-        if let Some((_, barred)) = self.barred(&ooxml_formula::Area { first: at, last: at }) {
-            return barred;
+        match self.open(&ooxml_formula::Area { first: at, last: at }) {
+            Err((_, barred)) => barred,
+            Ok(grid) => match grid.at(plain(at)) {
+                Some(found) => self.content(grid, &found, at),
+                None => Content::Value(Value::Blank),
+            },
         }
-        let found = self.grid(at.sheet).and_then(|grid| Some((grid, grid.at(plain(at))?)));
-        found.map_or(Content::Value(Value::Blank), |(grid, found)| {
-            self.content(grid, &found, at)
-        })
     }
 
     fn formula(&self, at: ooxml_formula::Cell) -> Arc<Formula> {
-        let read = self.grid(at.sheet).and_then(|grid| self.read(grid, at));
+        let read = self.grid(at).ok().and_then(|grid| self.read(grid, at));
         read.unwrap_or_else(|| Arc::new(Formula::not(Reason::Unreadable, "formula")))
     }
 
@@ -504,19 +534,19 @@ impl Cells for Port<'_> {
         area: &ooxml_formula::Area,
         after: Option<ooxml_formula::Cell>,
     ) -> Option<(ooxml_formula::Cell, Content)> {
-        let sheet = area.first.sheet;
-        if after.is_none() {
-            if let Some(barred) = self.barred(area) {
-                return Some(barred);
-            }
-        }
+        let grid = match after {
+            None => match self.open(area) {
+                Ok(grid) => grid,
+                Err(barred) => return Some(barred),
+            },
+            Some(_) => self.grid(area.first).ok()?,
+        };
         let cells = Area {
             first: plain(area.first),
             last: plain(area.last),
         };
-        let grid = self.grid(sheet)?;
         let found = grid.next(cells, after.map(plain))?;
-        let at = on(sheet, found.at);
+        let at = on(area.first.sheet, found.at);
         Some((at, self.content(grid, &found, at)))
     }
 
@@ -525,7 +555,7 @@ impl Cells for Port<'_> {
     }
 
     fn named(&self, text: &str, at: ooxml_formula::Cell) -> Result<ooxml_formula::Area, Reason> {
-        self.held.names.area(self.reading.workbook, text, at)
+        self.held.names.area(self.reading.workbook, text, at.sheet)
     }
 
     fn withholds(&self, text: &str) -> bool {

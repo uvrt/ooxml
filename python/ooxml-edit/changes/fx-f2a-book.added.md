@@ -1,0 +1,1 @@
+- `memory_held()` has a new account, `calculated_values`: what workbooks keep of the values calculated for their formulas. It stays 0 for now, because no tool calculates formulas yet.
