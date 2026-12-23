@@ -39,7 +39,7 @@ const HANDLE: &str = "the handle Word's screen shows at the table's corner";
 /// Beside a drawing Word makes the box as narrow as its lines.
 const BESIDE: &str = "Word's paragraph box is as narrow as its lines beside a drawing";
 
-/// What the layout does not paint as Word, in both modes: the case, how many areas show
+/// What the layout does not paint as Word, in both modes or the one named: the case, how many areas show
 /// another colour, and why.
 const KNOWN: &[(&str, usize, &str)] = &[
     ("beside_drawing", 3, BESIDE),
@@ -56,12 +56,36 @@ const KNOWN: &[(&str, usize, &str)] = &[
     ("into_next_cell", 3, CROSSINGS),
     ("one_shaded", 3, CROSSINGS),
     ("row_shading", 3, CROSSINGS),
+    ("shaded_past_cell", 2, CROSSINGS),
     ("table_shading", 3, CROSSINGS),
     ("three_deep_grid", 3, CROSSINGS),
 ];
 
 /// As [`KNOWN`], of `cell-boxes-word.json`.
-const KNOWN_IN_CELLS: &[(&str, usize, &str)] = &[];
+const KNOWN_IN_CELLS: &[(&str, usize, &str)] = &[
+    ("beside_float-14", 24, BESIDE),
+    ("beside_float-15", 22, BESIDE),
+    (
+        "double",
+        32,
+        "a paragraph's double border is drawn as one line, in the body too",
+    ),
+    ("merged_split", 2, MERGED),
+    ("merged_split@2", 5, MERGED),
+    ("nested_cut", 1, HANDLE),
+    (
+        "split_spaced-15",
+        11,
+        "at a page's end mode 15 keeps the space after in the row",
+    ),
+    (
+        "text_box",
+        59,
+        "a table in a text box is laid out from the page's left edge",
+    ),
+];
+/// The cell's own shading, with or without paragraphs' boxes.
+const MERGED: &str = "a cell merged down over two pages is shaded past the first's table and not on the second";
 
 /// How far a letter's edge on Word's screen may be from the layout's, points.
 const LETTERS: f64 = 1.0;
@@ -127,6 +151,12 @@ fn held(observations: &str, probe_name: &str, known: &[(&str, usize, &str)]) {
     let raster = PageRaster::new(&DiskFonts, None, (&[], &[faces]), None);
     let mut problems = Vec::new();
     for (key, recorded) in cases {
+        let case = key.replacen("-14", "", 1).replacen("-15", "", 1);
+        let named = |name: &str| name == case || name == key;
+        let known = known
+            .iter()
+            .find(|(name, ..)| named(name))
+            .map_or(0, |(_, areas, _)| *areas);
         let (key, page) = key.split_once('@').map_or((key.as_str(), 0), |(key, _)| (key, 1));
         let mut engine = engine();
         let version = match engine.lay_out_bytes(Arc::from(probe(probe_name, key))) {
@@ -146,11 +176,6 @@ fn held(observations: &str, probe_name: &str, known: &[(&str, usize, &str)]) {
             .unwrap_or_else(|e| panic!("{key}: {e}"));
         let slack = if key.starts_with("content_") { LETTERS } else { 0.0 };
         let found = differing(recorded, &drawn, &observed["palette"], slack);
-        let case = key.rsplit_once('-').map_or("", |(case, _)| case);
-        let known = known
-            .iter()
-            .find(|(name, ..)| *name == case)
-            .map_or(0, |(_, areas, _)| *areas);
         if found.len() != known {
             problems.push(format!(
                 "{key} page {}: {} areas, {known} known: {}",

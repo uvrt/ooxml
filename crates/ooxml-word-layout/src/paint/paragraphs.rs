@@ -15,6 +15,9 @@ use crate::px::Px;
 use ooxml_base::Q;
 use ooxml_word_model::value::{Border, Props, Value};
 
+/// A paragraph's border lines, and its shading, which goes under them.
+pub(super) type BoxRules = (Vec<Rule>, Option<Rule>);
+
 /// How far outside the text a border box is drawn beyond its `w:space`, device px.
 const OUTSET: i64 = 6;
 
@@ -112,9 +115,8 @@ fn line(kind: &'static str, b: &Border, name: &ItemName, x: (i64, i64), y: i64) 
     }
 }
 
-/// The paragraph's border lines and shading: `(borders, shading)` -- the shading goes under
-/// the page's other rules.
-pub(super) fn paragraph_rects(p: &ParagraphBox<'_>) -> (Vec<Rule>, Option<Rule>) {
+/// The paragraph's border lines and shading: the shading goes under the page's other rules.
+pub(super) fn paragraph_rects(p: &ParagraphBox<'_>) -> BoxRules {
     let (top, left, bottom, right, between) = (
         side(p.pp, "top"),
         side(p.pp, "left"),

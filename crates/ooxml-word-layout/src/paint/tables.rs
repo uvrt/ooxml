@@ -509,14 +509,14 @@ fn cell_column(table: &MeasuredTable, cell: &CellFlow) -> (Px, Px) {
     (cell.cell_box.text_left, Px::from(twip_px(edges.text_right)))
 }
 
-/// A paragraph's line `w` of `cell`, where it is drawn, added to `parts`: to its paragraph's,
+/// A paragraph's line `w` of `cell`, one that draws nothing too, added to `parts`: to its paragraph's,
 /// where that is the last.
 fn add_line(parts: &mut Vec<ParagraphPart>, cell: &CellFlow, (base, column): (usize, (Px, Px)), w: &Walked<'_, '_>) {
     let (entry, number) = (w.entry, w.line.number);
     let Content::Paragraph(measured) = &entry.content else {
         return;
     };
-    let Some(height) = measured.heights.get(number).filter(|_| !entry.undrawn(number)) else {
+    let Some(height) = measured.heights.get(number) else {
         return;
     };
     let line = LineBox::new(height.clone(), w.line.box_before(), w.line.box_after());

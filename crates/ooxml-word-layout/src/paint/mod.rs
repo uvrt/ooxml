@@ -484,7 +484,7 @@ fn part_rules(
     set: &LineSet<'_>,
     (model, document): (&mut Model, &WordDocument),
     part: &paragraphs::ParagraphPart,
-) -> (Vec<Rule>, Option<Rule>) {
+) -> paragraphs::BoxRules {
     let Some(paragraph) = set.paragraphs.get(part.block) else {
         return (Vec::new(), None);
     };
@@ -552,7 +552,7 @@ fn table_rules(set: &LineSet<'_>, (model, document): (&mut Model, &WordDocument)
 fn rows_rules(
     (table, base): (&crate::tables::MeasuredTable, usize),
     rows: &[&PlacedRow],
-    boxes: &mut dyn FnMut(&paragraphs::ParagraphPart) -> (Vec<Rule>, Option<Rule>),
+    boxes: &mut dyn FnMut(&paragraphs::ParagraphPart) -> paragraphs::BoxRules,
 ) -> Vec<tables::TableRules> {
     let mut own = tables::TableRules::default();
     let mut levels = Vec::new();
