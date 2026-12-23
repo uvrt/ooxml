@@ -104,6 +104,21 @@ impl<'s> RowView<'s> {
         let block = self.block;
         (self.cells.0..self.cells.1).map(move |at| block.cell(at))
     }
+
+    /// Its first cell of `column` or a later one, by its place in its block; its cells' columns
+    /// ascend.
+    pub(crate) fn at_or_after(&self, column: u32) -> Option<CellRef<'s>> {
+        let (mut from, mut to) = self.cells;
+        while from < to {
+            let middle = from + (to - from) / 2;
+            if self.block.cell(middle).column() < column {
+                from = middle + 1;
+            } else {
+                to = middle;
+            }
+        }
+        (from < self.cells.1).then(|| self.block.cell(from))
+    }
 }
 
 /// What a read of the part meets, in the order of the file.
@@ -329,6 +344,11 @@ impl Decoded {
     /// The sheet's part.
     pub(crate) fn part(&self) -> &str {
         &self.store.part
+    }
+
+    /// Its blocks of rows, in the order of the file.
+    pub(crate) fn blocks(&self) -> &[Arc<RowBlock>] {
+        &self.blocks
     }
 
     /// The row at `index`, in the order of the file.

@@ -1,0 +1,252 @@
+{
+ "_about": "What Excel for Mac calculates in made-up workbooks (en_US): each book's parts as given, and each formula cell's [type, value] as saved. Regenerate with python crates/ooxml-oracle/excel/probes/calculated_probe.py.",
+ "excel": "16.106",
+ "books": {
+  "names": {
+   "parts": {
+    "[Content_Types].xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/worksheets/sheet2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/worksheets/sheet3.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/></Types>",
+    "_rels/.rels": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>",
+    "xl/_rels/workbook.xml.rels": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet2.xml\"/><Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet3.xml\"/></Relationships>",
+    "xl/workbook.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"R\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"Stock\" sheetId=\"2\" r:id=\"rId2\"/><sheet name=\"Other\" sheetId=\"3\" r:id=\"rId3\"/></sheets><definedNames><definedName name=\"Rate\">Stock!$E$1</definedName><definedName name=\"Rate\" localSheetId=\"1\">Other!$A$1</definedName><definedName name=\"Quantities\">Stock!$B$2:$B$5</definedName><definedName name=\"Column\">Stock!$B:$B</definedName><definedName name=\"Row\">Stock!$1:$1</definedName><definedName name=\"Tax\">0.21</definedName><definedName name=\"Turnover\">SUM(Stock!$B$2:$B$4)</definedName><definedName name=\"Beside\">Stock!B1</definedName><definedName name=\"Two\">Stock!$B$2,Stock!$B$3</definedName><definedName name=\"Gone\">#REF!</definedName><definedName name=\"Cell\">Stock!$A$2</definedName><definedName name=\"Local\" localSheetId=\"1\">Stock!$C$2</definedName></definedNames><calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/></workbook>",
+    "xl/worksheets/sheet1.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheetData><row r=\"1\"><c r=\"A1\"><f>Rate*100</f></c></row><row r=\"2\"><c r=\"A2\"><f>rate+Stock!Rate</f></c></row><row r=\"3\"><c r=\"A3\"><f>SUM(Quantities)</f></c></row><row r=\"4\"><c r=\"A4\"><f>Quantities</f></c></row><row r=\"5\"><c r=\"A5\"><f>Quantities*2</f></c></row><row r=\"6\"><c r=\"A6\"><f>SUM(Column)</f></c></row><row r=\"7\"><c r=\"A7\"><f>COUNTA(Row)</f></c></row><row r=\"8\"><c r=\"A8\"><f>Tax*100</f></c></row><row r=\"9\"><c r=\"A9\"><f>Turnover</f></c></row><row r=\"10\"><c r=\"A10\"><f>Beside</f></c></row><row r=\"11\"><c r=\"A11\"><f>Stock!Quantities</f></c></row><row r=\"12\"><c r=\"A12\"><f>SUM(Two)</f></c></row><row r=\"13\"><c r=\"A13\"><f>Gone</f></c></row><row r=\"14\"><c r=\"A14\"><f>Cell&amp;\"!\"</f></c></row><row r=\"15\"><c r=\"A15\"><f>SUM(Stock!Local)</f></c></row></sheetData></worksheet>",
+    "xl/worksheets/sheet2.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Item</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Qty</t></is></c><c r=\"C1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Price</t></is></c><c r=\"E1\"><v>0.5</v></c><c r=\"F1\"><f>Rate*2</f></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Lamp</t></is></c><c r=\"B2\"><v>3</v></c><c r=\"C2\"><v>12.5</v></c><c r=\"F2\"><f>Local</f></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Rug</t></is></c><c r=\"B3\"><v>5</v></c><c r=\"C3\"><v>80</v></c></row><row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Vase</t></is></c><c r=\"B4\"><v>0</v></c><c r=\"C4\"><v>7.25</v></c></row><row r=\"5\"><c r=\"A5\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Mat</t></is></c><c r=\"C5\"><v>4</v></c></row></sheetData></worksheet>",
+    "xl/worksheets/sheet3.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheetData><row r=\"1\"><c r=\"A1\"><v>0.25</v></c></row><row r=\"2\"><c r=\"A2\"><f>Rate</f></c></row></sheetData></worksheet>"
+   },
+   "values": {
+    "R": {
+     "A1": ["n", "50"],
+     "A2": ["n", "0.75"],
+     "A3": ["n", "8"],
+     "A4": ["n", "0"],
+     "A5": ["n", "0"],
+     "A6": ["n", "8"],
+     "A7": ["n", "5"],
+     "A8": ["n", "21"],
+     "A9": ["n", "8"],
+     "A10": ["n", "0"],
+     "A11": ["e", "#VALUE!"],
+     "A12": ["n", "8"],
+     "A13": ["e", "#REF!"],
+     "A14": ["str", "Lamp!"],
+     "A15": ["n", "12.5"]
+    },
+    "Stock": {
+     "F1": ["n", "0.5"],
+     "F2": ["n", "12.5"]
+    },
+    "Other": {
+     "A2": ["n", "0.5"]
+    }
+   }
+  },
+  "off-grid": {
+   "parts": {
+    "[Content_Types].xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/></Types>",
+    "_rels/.rels": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>",
+    "xl/_rels/workbook.xml.rels": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>",
+    "xl/workbook.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"R\" sheetId=\"1\" r:id=\"rId1\"/></sheets><calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/></workbook>",
+    "xl/worksheets/sheet1.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheetData><row r=\"1\"><c r=\"A1\"><v>5</v></c><c r=\"B1\"><f t=\"shared\" ref=\"B1:B3\" si=\"0\">A1048576+1</f></c><c r=\"D1\"><v>7</v></c></row><row r=\"2\"><c r=\"A2\"><v>6</v></c><c r=\"B2\"><f t=\"shared\" si=\"0\"/></c></row><row r=\"3\"><c r=\"B3\"><f t=\"shared\" si=\"0\"/></c></row><row r=\"5\"><c r=\"C5\"><f t=\"shared\" ref=\"C5:E5\" si=\"1\">XFD1+1</f></c><c r=\"D5\"><f t=\"shared\" si=\"1\"/></c><c r=\"E5\"><f t=\"shared\" si=\"1\"/></c></row><row r=\"6\"><c r=\"C6\"><f t=\"shared\" ref=\"C6:D6\" si=\"2\">SUM(XFC1:XFD1)</f></c><c r=\"D6\"><f t=\"shared\" si=\"2\"/></c></row><row r=\"8\"><c r=\"D8\"><f t=\"shared\" ref=\"D8:D9\" si=\"3\">SUM(A1048575:A1048576)</f></c></row><row r=\"9\"><c r=\"D9\"><f t=\"shared\" si=\"3\"/></c></row><row r=\"10\"><c r=\"C10\"><f t=\"shared\" ref=\"C10:D10\" si=\"4\">SUM(XFD:XFD)</f></c><c r=\"D10\"><f t=\"shared\" si=\"4\"/></c></row></sheetData></worksheet>"
+   },
+   "values": {
+    "R": {
+     "B1": ["n", "1"],
+     "B2": ["n", "6"],
+     "B3": ["n", "7"],
+     "C5": ["n", "1"],
+     "D5": ["n", "6"],
+     "E5": ["n", "2"],
+     "C6": ["n", "0"],
+     "D6": ["n", "13"],
+     "D8": ["n", "0"],
+     "D9": ["n", "11"],
+     "C10": ["n", "0"],
+     "D10": ["n", "11"]
+    }
+   }
+  },
+  "from-1904": {
+   "parts": {
+    "[Content_Types].xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/></Types>",
+    "_rels/.rels": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>",
+    "xl/_rels/workbook.xml.rels": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>",
+    "xl/workbook.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><workbookPr date1904=\"1\"/><sheets><sheet name=\"R\" sheetId=\"1\" r:id=\"rId1\"/></sheets><calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/></workbook>",
+    "xl/worksheets/sheet1.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheetData><row r=\"1\"><c r=\"A1\"><v>44564</v></c><c r=\"B1\"><f>A1+1</f></c></row><row r=\"2\"><c r=\"A2\"><v>0.5</v></c><c r=\"B2\"><f>A1+A2</f></c></row><row r=\"3\"><c r=\"A3\"><v>-3</v></c><c r=\"B3\"><f>A3+1</f></c></row><row r=\"4\"><c r=\"A4\"><v>0</v></c><c r=\"B4\"><f>A1&amp;\"\"</f></c></row><row r=\"5\"><c r=\"B5\"><f>A1&gt;A2</f></c></row><row r=\"6\"><c r=\"B6\"><f>MAX(A1:A4)</f></c></row><row r=\"7\"><c r=\"B7\"><f>ROUND(A1+A2,0)</f></c></row><row r=\"8\"><c r=\"B8\"><f>A1-A1-1</f></c></row><row r=\"9\"><c r=\"B9\"><f>AVERAGE(A1:A2)</f></c></row><row r=\"10\"><c r=\"B10\"><f>IF(A4,1,2)</f></c></row><row r=\"11\"><c r=\"B11\"><f>(A3&amp;\"\")+0</f></c></row><row r=\"12\"><c r=\"B12\"><f>SUM(A1:A4)-A1</f></c></row></sheetData></worksheet>"
+   },
+   "values": {
+    "R": {
+     "B1": ["n", "44565"],
+     "B2": ["n", "44564.5"],
+     "B3": ["n", "-2"],
+     "B4": ["str", "44564"],
+     "B5": ["b", "1"],
+     "B6": ["n", "44564"],
+     "B7": ["n", "44565"],
+     "B8": ["n", "-1"],
+     "B9": ["n", "22282.25"],
+     "B10": ["n", "2"],
+     "B11": ["n", "-3"],
+     "B12": ["n", "-2.5"]
+    }
+   }
+  },
+  "sheets": {
+   "parts": {
+    "[Content_Types].xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/worksheets/sheet2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/worksheets/sheet3.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/worksheets/sheet4.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/></Types>",
+    "_rels/.rels": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>",
+    "xl/_rels/workbook.xml.rels": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet2.xml\"/><Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet3.xml\"/><Relationship Id=\"rId4\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet4.xml\"/></Relationships>",
+    "xl/workbook.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"R\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"Stock\" sheetId=\"2\" r:id=\"rId2\"/><sheet name=\"Q3 'new' x\" sheetId=\"3\" r:id=\"rId3\"/><sheet name=\"Total\" sheetId=\"4\" r:id=\"rId4\"/></sheets><calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/></workbook>",
+    "xl/worksheets/sheet1.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheetData><row r=\"1\"><c r=\"A1\"><f>Stock!B2*Stock!C2</f></c></row><row r=\"2\"><c r=\"A2\"><f>stock!b2+STOCK!$B$3</f></c></row><row r=\"3\"><c r=\"A3\"><f>'Q3 ''new'' x'!A1&amp;\"/\"&amp;'Q3 ''new'' x'!A2</f></c></row><row r=\"4\"><c r=\"A4\"><f>SUM(Stock!B:B)</f></c></row><row r=\"5\"><c r=\"A5\"><f>SUM(Stock!2:3)</f></c></row><row r=\"6\"><c r=\"A6\"><f>COUNT(Stock!A1:Z99)</f></c></row><row r=\"7\"><c r=\"A7\"><f>COUNTA(Stock!A1:C5)</f></c></row><row r=\"8\"><c r=\"A8\"><f>Stock!B5</f></c></row><row r=\"9\"><c r=\"A9\"><f>Stock!B5&amp;\"x\"</f></c></row><row r=\"10\"><c r=\"A10\"><f>IF(Stock!B5=\"\",\"empty\",\"full\")</f></c></row><row r=\"11\"><c r=\"A11\"><f>Stock!Z99+1</f></c></row><row r=\"12\"><c r=\"A12\"><f>AVERAGE(Stock!$B$2:B5)</f></c></row><row r=\"13\"><c r=\"A13\"><f>Stock!B1:B12</f></c></row><row r=\"14\"><c r=\"A14\"><f>MAX(Stock!C5:B2)</f></c></row><row r=\"15\"><c r=\"A15\"><f>Total!A1</f></c></row></sheetData></worksheet>",
+    "xl/worksheets/sheet2.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Item</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Qty</t></is></c><c r=\"C1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Price</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Lamp</t></is></c><c r=\"B2\"><v>3</v></c><c r=\"C2\"><v>12.5</v></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Rug</t></is></c><c r=\"B3\"><v>5</v></c><c r=\"C3\"><v>80</v></c></row><row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Vase</t></is></c><c r=\"B4\"><v>0</v></c><c r=\"C4\"><v>7.25</v></c></row><row r=\"5\"><c r=\"A5\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Mat</t></is></c><c r=\"C5\"><v>4</v></c></row></sheetData></worksheet>",
+    "xl/worksheets/sheet3.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">x</t></is></c></row><row r=\"2\"><c r=\"A2\"><v>7</v></c></row></sheetData></worksheet>",
+    "xl/worksheets/sheet4.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheetData><row r=\"1\"><c r=\"A1\"><f>R!A1+R!A2</f></c></row><row r=\"2\"><c r=\"A2\"><f>SUM(R!A1:A2,A1)</f></c></row></sheetData></worksheet>"
+   },
+   "values": {
+    "R": {
+     "A1": ["n", "37.5"],
+     "A2": ["n", "8"],
+     "A3": ["str", "x/7"],
+     "A4": ["n", "8"],
+     "A5": ["n", "100.5"],
+     "A6": ["n", "7"],
+     "A7": ["n", "14"],
+     "A8": ["n", "0"],
+     "A9": ["str", "x"],
+     "A10": ["str", "empty"],
+     "A11": ["n", "1"],
+     "A12": ["n", "2.6666666666666665"],
+     "A13": ["e", "#VALUE!"],
+     "A14": ["n", "80"],
+     "A15": ["n", "45.5"]
+    },
+    "Total": {
+     "A1": ["n", "45.5"],
+     "A2": ["n", "91"]
+    }
+   }
+  },
+  "shared": {
+   "parts": {
+    "[Content_Types].xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/worksheets/sheet2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/></Types>",
+    "_rels/.rels": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>",
+    "xl/_rels/workbook.xml.rels": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet2.xml\"/></Relationships>",
+    "xl/workbook.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"R\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"Stock\" sheetId=\"2\" r:id=\"rId2\"/></sheets><calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/></workbook>",
+    "xl/worksheets/sheet1.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheetData><row r=\"1\"><c r=\"A1\"><v>1.5</v></c><c r=\"B1\"><v>1</v></c><c r=\"C1\"><f t=\"shared\" ref=\"C1:C6\" si=\"0\">A1*$B$1+B2</f></c><c r=\"D1\"><f t=\"shared\" ref=\"D1:F2\" si=\"1\">$A1+B$1&amp;\"-\"&amp;SUM($B$1:B1)</f></c><c r=\"E1\"><f t=\"shared\" si=\"1\"/></c><c r=\"F1\"><f t=\"shared\" si=\"1\"/></c></row><row r=\"2\"><c r=\"A2\"><v>3.0</v></c><c r=\"B2\"><v>4</v></c><c r=\"C2\"><f t=\"shared\" si=\"0\"/></c><c r=\"D2\"><f t=\"shared\" si=\"1\"/></c><c r=\"E2\"><f t=\"shared\" si=\"1\"/></c><c r=\"F2\"><f t=\"shared\" si=\"1\"/></c></row><row r=\"3\"><c r=\"A3\"><v>4.5</v></c><c r=\"B3\"><v>9</v></c><c r=\"C3\"><f t=\"shared\" si=\"0\"/></c></row><row r=\"4\"><c r=\"A4\"><v>6.0</v></c><c r=\"B4\"><v>16</v></c><c r=\"C4\"><f t=\"shared\" si=\"0\"/></c><c r=\"G4\"><f t=\"shared\" ref=\"G4:G6\" si=\"2\">IF(G3&gt;0,G3+1,A4)</f></c></row><row r=\"5\"><c r=\"A5\"><v>7.5</v></c><c r=\"B5\"><v>25</v></c><c r=\"C5\"><f t=\"shared\" si=\"0\"/></c><c r=\"G5\"><f t=\"shared\" si=\"2\"/></c></row><row r=\"6\"><c r=\"A6\"><v>9.0</v></c><c r=\"B6\"><v>36</v></c><c r=\"C6\"><f t=\"shared\" si=\"0\"/></c><c r=\"G6\"><f t=\"shared\" si=\"2\"/></c></row></sheetData></worksheet>",
+    "xl/worksheets/sheet2.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Item</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Qty</t></is></c><c r=\"C1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Price</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Lamp</t></is></c><c r=\"B2\"><v>3</v></c><c r=\"C2\"><v>12.5</v></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Rug</t></is></c><c r=\"B3\"><v>5</v></c><c r=\"C3\"><v>80</v></c></row><row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Vase</t></is></c><c r=\"B4\"><v>0</v></c><c r=\"C4\"><v>7.25</v></c></row><row r=\"5\"><c r=\"A5\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Mat</t></is></c><c r=\"C5\"><v>4</v></c></row></sheetData></worksheet>"
+   },
+   "values": {
+    "R": {
+     "C1": ["n", "5.5"],
+     "D1": ["str", "2.5-1"],
+     "E1": ["str", "7-6.5"],
+     "F1": ["e", "#VALUE!"],
+     "C2": ["n", "12"],
+     "D2": ["str", "4-5"],
+     "E2": ["str", "8.5-22.5"],
+     "F2": ["e", "#VALUE!"],
+     "C3": ["n", "20.5"],
+     "C4": ["n", "31"],
+     "G4": ["n", "6"],
+     "C5": ["n", "43.5"],
+     "G5": ["n", "7"],
+     "C6": ["n", "9"],
+     "G6": ["n", "8"]
+    }
+   }
+  },
+  "deleted": {
+   "parts": {
+    "[Content_Types].xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/worksheets/sheet2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/></Types>",
+    "_rels/.rels": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>",
+    "xl/_rels/workbook.xml.rels": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet2.xml\"/></Relationships>",
+    "xl/workbook.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"R\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"Stock\" sheetId=\"2\" r:id=\"rId2\"/></sheets><calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/></workbook>",
+    "xl/worksheets/sheet1.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheetData><row r=\"1\"><c r=\"A1\"><f>Stock!#REF!+1</f></c></row></sheetData></worksheet>",
+    "xl/worksheets/sheet2.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Item</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Qty</t></is></c><c r=\"C1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Price</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Lamp</t></is></c><c r=\"B2\"><v>3</v></c><c r=\"C2\"><v>12.5</v></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Rug</t></is></c><c r=\"B3\"><v>5</v></c><c r=\"C3\"><v>80</v></c></row><row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Vase</t></is></c><c r=\"B4\"><v>0</v></c><c r=\"C4\"><v>7.25</v></c></row><row r=\"5\"><c r=\"A5\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Mat</t></is></c><c r=\"C5\"><v>4</v></c></row></sheetData></worksheet>"
+   },
+   "values": {
+    "R": {
+     "A1": ["e", "#REF!"]
+    }
+   }
+  },
+  "tables": {
+   "parts": {
+    "[Content_Types].xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/worksheets/sheet2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/tables/table1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml\"/></Types>",
+    "_rels/.rels": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>",
+    "xl/_rels/workbook.xml.rels": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet2.xml\"/></Relationships>",
+    "xl/workbook.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"T\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"R\" sheetId=\"2\" r:id=\"rId2\"/></sheets><calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/></workbook>",
+    "xl/worksheets/sheet1.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Item</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Qty</t></is></c><c r=\"C1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Unit #'x]</t></is></c><c r=\"D1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Total</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Lamp</t></is></c><c r=\"B2\"><v>3</v></c><c r=\"C2\"><v>12.5</v></c><c r=\"D2\"><f>Sales[[#This Row],[Qty]]*Sales[[#This Row],[Unit '#''x']]]</f></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Rug</t></is></c><c r=\"B3\"><v>5</v></c><c r=\"C3\"><v>80</v></c><c r=\"D3\"><f>Sales[[#This Row],[Qty]]*Sales[[#This Row],[Unit '#''x']]]</f></c><c r=\"F3\"><f>Sales[[#This Row],[Qty]]</f></c></row><row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Vase</t></is></c><c r=\"B4\"><v>1</v></c><c r=\"C4\"><v>7.25</v></c><c r=\"D4\"><f>Sales[[#This Row],[Qty]]*Sales[[#This Row],[Unit '#''x']]]</f></c><c r=\"F4\"><f>Sales[Qty]</f></c></row><row r=\"5\"><c r=\"A5\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Sum</t></is></c><c r=\"D5\"><f>SUM(D2:D4)</f></c></row><row r=\"7\"><c r=\"F7\"><f>Sales[[#This Row],[Qty]]</f></c></row></sheetData><tableParts count=\"1\"><tablePart r:id=\"rId1\"/></tableParts></worksheet>",
+    "xl/worksheets/_rels/sheet1.xml.rels": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/table\" Target=\"../tables/table1.xml\"/></Relationships>",
+    "xl/worksheets/sheet2.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheetData><row r=\"1\"><c r=\"A1\"><f>SUM(Sales[Qty])</f></c></row><row r=\"2\"><c r=\"A2\"><f>SUM(Sales[qty])</f></c></row><row r=\"3\"><c r=\"A3\"><f>COUNTA(Sales)</f></c></row><row r=\"4\"><c r=\"A4\"><f>COUNTA(Sales[#Data])</f></c></row><row r=\"5\"><c r=\"A5\"><f>COUNTA(Sales[#All])</f></c></row><row r=\"6\"><c r=\"A6\"><f>COUNTA(Sales[#Headers])</f></c></row><row r=\"7\"><c r=\"A7\"><f>Sales[[#Headers],[Total]]</f></c></row><row r=\"8\"><c r=\"A8\"><f>Sales[[#Totals],[Total]]</f></c></row><row r=\"9\"><c r=\"A9\"><f>SUM(Sales[[Qty]:[Total]])</f></c></row><row r=\"10\"><c r=\"A10\"><f>SUM(Sales[[#All],[Qty]])</f></c></row><row r=\"11\"><c r=\"A11\"><f>SUM(Sales[[#Data],[#Totals],[Total]])</f></c></row><row r=\"12\"><c r=\"A12\"><f>COUNTA(Sales[[#Headers],[#Data],[Item]:[Qty]])</f></c></row><row r=\"13\"><c r=\"A13\"><f>SUM(Sales[Unit '#''x']])</f></c></row><row r=\"14\"><c r=\"A14\"><f>SUM(sales[#Totals])</f></c></row><row r=\"15\"><c r=\"A15\"><f>Sales[Qty]</f></c></row></sheetData></worksheet>",
+    "xl/tables/table1.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><table xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" id=\"1\" name=\"Sales\" displayName=\"Sales\" ref=\"A1:D5\" totalsRowCount=\"1\"><tableColumns count=\"4\"><tableColumn id=\"1\" name=\"Item\"/><tableColumn id=\"2\" name=\"Qty\"/><tableColumn id=\"3\" name=\"Unit #'x]\"/><tableColumn id=\"4\" name=\"Total\" totalsRowFunction=\"custom\"><totalsRowFormula>SUM(D2:D4)</totalsRowFormula></tableColumn></tableColumns></table>"
+   },
+   "values": {
+    "T": {
+     "D2": ["n", "37.5"],
+     "D3": ["n", "400"],
+     "F3": ["n", "5"],
+     "D4": ["n", "7.25"],
+     "F4": ["n", "1"],
+     "D5": ["n", "444.75"],
+     "F7": ["e", "#VALUE!"]
+    },
+    "R": {
+     "A1": ["n", "9"],
+     "A2": ["n", "9"],
+     "A3": ["n", "1"],
+     "A4": ["n", "12"],
+     "A5": ["n", "18"],
+     "A6": ["n", "4"],
+     "A7": ["str", "Total"],
+     "A8": ["n", "444.75"],
+     "A9": ["n", "553.5"],
+     "A10": ["n", "9"],
+     "A11": ["n", "889.5"],
+     "A12": ["n", "8"],
+     "A13": ["n", "99.75"],
+     "A14": ["n", "444.75"],
+     "A15": ["e", "#VALUE!"]
+    }
+   }
+  },
+  "tables-empty": {
+   "parts": {
+    "[Content_Types].xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/worksheets/sheet2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/tables/table1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml\"/></Types>",
+    "_rels/.rels": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>",
+    "xl/_rels/workbook.xml.rels": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet2.xml\"/></Relationships>",
+    "xl/workbook.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"T\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"R\" sheetId=\"2\" r:id=\"rId2\"/></sheets><calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/></workbook>",
+    "xl/worksheets/sheet1.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Item</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Qty</t></is></c><c r=\"C1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Unit #'x]</t></is></c><c r=\"D1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Total</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Lamp</t></is></c><c r=\"B2\"><v>3</v></c><c r=\"C2\"><v>12.5</v></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Rug</t></is></c><c r=\"B3\"><v>5</v></c><c r=\"C3\"><v>80</v></c></row><row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Vase</t></is></c><c r=\"B4\"><v>1</v></c><c r=\"C4\"><v>7.25</v></c></row><row r=\"5\"><c r=\"A5\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Sum</t></is></c><c r=\"D5\"><f>SUM(D2:D4)</f></c></row></sheetData><tableParts count=\"1\"><tablePart r:id=\"rId1\"/></tableParts></worksheet>",
+    "xl/worksheets/_rels/sheet1.xml.rels": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/table\" Target=\"../tables/table1.xml\"/></Relationships>",
+    "xl/worksheets/sheet2.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheetData><row r=\"1\"><c r=\"A1\"><f>COUNTA(Sales[])</f></c></row></sheetData></worksheet>",
+    "xl/tables/table1.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><table xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" id=\"1\" name=\"Sales\" displayName=\"Sales\" ref=\"A1:D5\" totalsRowCount=\"1\"><tableColumns count=\"4\"><tableColumn id=\"1\" name=\"Item\"/><tableColumn id=\"2\" name=\"Qty\"/><tableColumn id=\"3\" name=\"Unit #'x]\"/><tableColumn id=\"4\" name=\"Total\" totalsRowFunction=\"custom\"><totalsRowFormula>SUM(D2:D4)</totalsRowFormula></tableColumn></tableColumns></table>"
+   },
+   "values": {
+    "T": {
+     "D5": ["n", "0"]
+    },
+    "R": {
+     "A1": ["n", "9"]
+    }
+   }
+  },
+  "tables-reversed": {
+   "parts": {
+    "[Content_Types].xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/worksheets/sheet2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/tables/table1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml\"/></Types>",
+    "_rels/.rels": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>",
+    "xl/_rels/workbook.xml.rels": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet2.xml\"/></Relationships>",
+    "xl/workbook.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"T\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"R\" sheetId=\"2\" r:id=\"rId2\"/></sheets><calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/></workbook>",
+    "xl/worksheets/sheet1.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheetData><row r=\"1\"><c r=\"A1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Item</t></is></c><c r=\"B1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Qty</t></is></c><c r=\"C1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Unit #'x]</t></is></c><c r=\"D1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Total</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Lamp</t></is></c><c r=\"B2\"><v>3</v></c><c r=\"C2\"><v>12.5</v></c></row><row r=\"3\"><c r=\"A3\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Rug</t></is></c><c r=\"B3\"><v>5</v></c><c r=\"C3\"><v>80</v></c></row><row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Vase</t></is></c><c r=\"B4\"><v>1</v></c><c r=\"C4\"><v>7.25</v></c></row><row r=\"5\"><c r=\"A5\" t=\"inlineStr\"><is><t xml:space=\"preserve\">Sum</t></is></c><c r=\"D5\"><f>SUM(D2:D4)</f></c></row></sheetData><tableParts count=\"1\"><tablePart r:id=\"rId1\"/></tableParts></worksheet>",
+    "xl/worksheets/_rels/sheet1.xml.rels": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/table\" Target=\"../tables/table1.xml\"/></Relationships>",
+    "xl/worksheets/sheet2.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheetData><row r=\"1\"><c r=\"A1\"><f>SUM(Sales[[Total]:[Qty]])</f></c></row></sheetData></worksheet>",
+    "xl/tables/table1.xml": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><table xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" id=\"1\" name=\"Sales\" displayName=\"Sales\" ref=\"A1:D5\" totalsRowCount=\"1\"><tableColumns count=\"4\"><tableColumn id=\"1\" name=\"Item\"/><tableColumn id=\"2\" name=\"Qty\"/><tableColumn id=\"3\" name=\"Unit #'x]\"/><tableColumn id=\"4\" name=\"Total\" totalsRowFunction=\"custom\"><totalsRowFormula>SUM(D2:D4)</totalsRowFormula></tableColumn></tableColumns></table>"
+   },
+   "values": {
+    "T": {
+     "D5": ["n", "0"]
+    },
+    "R": {
+     "A1": ["n", "108.75"]
+    }
+   }
+  }
+ }
+}

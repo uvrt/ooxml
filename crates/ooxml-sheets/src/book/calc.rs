@@ -71,6 +71,18 @@ pub enum Cache {
 }
 
 impl Cache {
+    /// Whether a calculation takes a formula's saved value as it is, not calculating it: one
+    /// Excel keeps on open (in manual calculation too), and one another application saved,
+    /// which every read serves (the user, 2026-12-22). Any edit asks for a full calculation
+    /// (`fullCalcOnLoad`), so no value saved before one is taken after it.
+    #[must_use]
+    pub fn is_input(self) -> bool {
+        matches!(
+            self,
+            Cache::Saved | Cache::Stale(StaleReason::ManualCalculation | StaleReason::RecalculatedOnOpen)
+        )
+    }
+
     /// The status as xlsx-agent 0.1 names it.
     #[must_use]
     pub fn as_str(self) -> &'static str {
@@ -106,6 +118,8 @@ pub struct Calculation {
     pub file_version: bool,
     /// The workbook has the `calcFeatures` extension ([`CALC_FEATURES_URI`]).
     pub calc_features: bool,
+    /// Numbers are calculated as their formats show them (`fullPrecision` is off).
+    pub as_displayed: bool,
 }
 
 /// An `xsd:boolean` as 0.1 reads one on: `1` or `true`, space around it aside.
@@ -139,6 +153,9 @@ impl Calculation {
             calc_id: node.attribute(None, "calcId").map(str::to_owned),
             file_version,
             calc_features,
+            as_displayed: node
+                .attribute(None, "fullPrecision")
+                .is_some_and(|v| matches!(v.trim_matches(py_space), "0" | "false")),
         }
     }
 
