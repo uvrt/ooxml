@@ -35,7 +35,7 @@ pub use build::{effective_style, table_paragraphs, Frame};
 pub use cell_rules::in_cell;
 pub use cells::{
     Align, CellBlock, CellDrawings, CellFlow, Content, Merge, NestedFloat, Positioned, RowFlow, RowHeight, StackedLine,
-    StackedRoom,
+    StackedRoom, Walked,
 };
 pub use drawn::AnchoredLine;
 pub use floating::{floats, Standing};

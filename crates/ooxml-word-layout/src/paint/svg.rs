@@ -363,7 +363,7 @@ pub(super) fn rect(rule: &Rule, ink: Ink<'_>) -> Element {
 pub(super) fn under_rank(kind: &str) -> Option<u8> {
     match kind {
         // In the order made: a table's before those nested in it (`super::table_rules`).
-        "table-border" | "cell-shading" => Some(0),
+        "table-border" | "cell-shading" | "cell-paragraph-shading" | "cell-paragraph-border" => Some(0),
         "paragraph-shading" => Some(1),
         "shading" | "highlight" => Some(2),
         _ => None,

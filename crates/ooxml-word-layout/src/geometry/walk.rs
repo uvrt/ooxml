@@ -264,6 +264,7 @@ fn walk_paragraph(
                 number,
                 top: y,
                 pitch: height.pitch(),
+                room: b.room(y - b.space_before),
                 baseline: baseline_in_box(y - b.space_before, &b),
                 band: text_band(y - b.space_before, &b),
                 column: None,

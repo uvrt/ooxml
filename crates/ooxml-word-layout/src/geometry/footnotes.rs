@@ -436,6 +436,7 @@ fn area_line(
         number: placed.line,
         top: line_top,
         pitch: placed.pitch,
+        room: b.room(line_top - b.space_before),
         baseline: baseline_in_box(line_top - b.space_before, &b),
         band: text_band(line_top - b.space_before, &b),
         column: placed.column,
