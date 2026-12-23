@@ -20,7 +20,8 @@ The converter is the same as docx-agent's `open_docx` and pptx-agent's `open_ppt
 ooxml-edit's `ooxml_edit.convert.Converter`), in shape and in meaning:
 
 - the same sources;
-- the same `markdown()`, `write_markdown()`, `open_part()`, `part_names()` and `counters()`;
+- the same `markdown()`, `write_markdown()` (with one option more, `repeated_rows`, below),
+  `open_part()`, `part_names()` and `counters()`;
 - the same descriptions (`picture_text`, `ahead`, `max_held_bytes`, `before_chars`, `cell_descriptions`);
 - the same `prepare()`;
 - the same limits and refusals.
@@ -84,6 +85,45 @@ Sheet: Sales (A1:F3) (hidden)
 A sheet shows no embedded object: `embedded()` is always empty, and `embedded_text` is never
 asked for. `Embedded` is exported as ooxml-edit's, for the same names as the other formats.
 
+### Runs of identical rows
+
+Registers often have formulas or default values filled down far past the last entry. Each such
+row shows a value, so each is written, and thousands of them can say the same. With
+`repeated_rows="once"`, `markdown()` and `write_markdown()` write such a run once:
+
+```python
+with open_xlsx("register.xlsx") as book:
+    text = "".join(book.markdown(repeated_rows="once"))
+```
+
+```markdown
+| Item | Status | Days open |
+| --- | --- | --- |
+| Pump 7 | Closed | 12 |
+|  | Open | 0 |
+| (rows 4–10301: the same as row 3) |  |  |
+```
+
+- **The note** is a table row whose first cell is `(rows A–B: the same as row N)`, with an en
+  dash, and whose other cells are empty. N is the row written just above it, and A to B are
+  the rows after it that are left out. All are the sheet's own row numbers.
+- **Identical** means the same text in the same columns, as written. A number format can
+  show two different values the same way; such rows are identical here.
+- **At least 3 repeats** after the first row make a note. Fewer are written in full.
+- **What ends a run:** a row that shows something else, a row that shows nothing (it is left
+  out, as always), a gap in the row numbers, a row stored out of order, a wider window's new
+  table (below) and the end of the sheet. What a note says is therefore true of every row it
+  names.
+- **The header row counts as a row:** equal rows right after it are a run of the header's row.
+- **Formulas with no saved value** show their formula's text, which usually moves with the row
+  (`=A5+1`, `=A6+1`). Such rows are not identical and are written in full. Rows whose text
+  does not move (`=$A$1`) are identical.
+
+The default, `repeated_rows="all"`, writes every row in full. Any other value is a
+`ValueError`. The option is the workbook's own: `open_docx` and `open_pptx` do not take it.
+`pictures()` gives the offsets in the text last read to its end, so read the Markdown with the
+option first.
+
 ### Known differences from a reading of the whole sheet
 
 The sheet is read a window of rows at a time, so the reading cannot look ahead:
@@ -91,7 +131,8 @@ The sheet is read a window of rows at a time, so the reading cannot look ahead:
 - **The header row** is the first row that shows a value, whatever it holds. A formula with
   no saved value counts as one: a row of only such formulas, once left out, can now be the
   header, and is written as a row where it once was not.
-- **Rows that show nothing are left out**, so row numbers are not kept.
+- **Rows that show nothing are left out**, so row numbers are not kept (only the notes of
+  `repeated_rows="once"` name them).
 - **A wider window starts a new table.** A later window that fills a column outside the
   table ends it; a new table starts with the columns of both, its header the sheet's header
   row again (empty above the new columns). `counters()["tables_widened"]` counts them.
@@ -105,8 +146,11 @@ The sheet is read a window of rows at a time, so the reading cannot look ahead:
 
 - `sheets`: the sheets written;
 - `rows`: the rows written, a table's header row once per table;
+- `rows_repeated`: the rows the notes of `repeated_rows="once"` stand for (0 with `"all"`).
+  A note is not a row: `rows + rows_repeated` is the `rows` of `"all"`;
 - `tables_widened`: the tables a wider window started (above);
-- `formulas_unsaved`: the formula cells with no saved value, written as their formula;
+- `formulas_unsaved`: the formula cells with no saved value, written as their formula (those
+  of the rows a note stands for too);
 - `largest_piece`: the largest piece of Markdown written at once (a window's rows), in bytes;
 - `outstanding_peak` and `held_peak`: the most description requests outstanding at once, and
   the most Markdown held behind one, in bytes (0 without descriptions).
