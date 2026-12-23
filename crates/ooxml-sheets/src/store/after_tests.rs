@@ -255,23 +255,24 @@ fn with_rows(tree: &Tree, change: impl FnOnce(&mut Vec<Node>)) -> Tree {
     tree.with_root(Arc::new(root.with_children(children)))
 }
 
+/// Written as no writer of ours writes: what the tree keeps of it is what the scan reads
+const ODD: [&str; 5] = [
+    "<c><v>1<!-- a -->2</v></c>",
+    "<c><v>1<![CDATA[2]]>3</v><f>A1&lt;&#x41;<![CDATA[&]]></f></c>",
+    "<c t='str'><v>a\r\nb&#13;</v></c>\n <!-- between --> <?pi x?>",
+    "<c t='inlineStr'><is><t xml:space='preserve'> x <?pi y?>z</t></is></c>",
+    "<x:c><x:v>4</x:v></x:c><c r='&#66;7'><v/><v>&#x32;</v></c>",
+];
+
 #[test]
 fn a_sheet_held_as_a_tree_keeps_the_rows_it_shares_with_the_version_before() {
     let limits = Limits::default();
-    // written as no writer of ours writes: what the tree keeps of it is what the scan reads
-    let odd = [
-        "<c><v>1<!-- a -->2</v></c>",
-        "<c><v>1<![CDATA[2]]>3</v><f>A1&lt;&#x41;<![CDATA[&]]></f></c>",
-        "<c t='str'><v>a\r\nb&#13;</v></c>\n <!-- between --> <?pi x?>",
-        "<c t='inlineStr'><is><t xml:space='preserve'> x <?pi y?>z</t></is></c>",
-        "<x:c><x:v>4</x:v></x:c><c r='&#66;7'><v/><v>&#x32;</v></c>",
-    ];
     let mut dice = Dice(21);
     let mut xml = String::from(HEAD);
     for n in 1..=900 {
         let row = row(&mut dice, n * 3);
         let row = String::from_utf8(row.bytes().unwrap().into_owned()).unwrap();
-        xml += &row.replace("</row>", &(odd[dice.below(5)].to_owned() + "</row>\n"));
+        xml += &row.replace("</row>", &(ODD[dice.below(5)].to_owned() + "</row>\n"));
     }
     xml += TAIL;
     let bytes: Arc<[u8]> = xml.into_bytes().into();
@@ -322,6 +323,18 @@ fn a_sheet_held_as_a_tree_keeps_the_rows_it_shares_with_the_version_before() {
         assert_eq!(told(&made), told(&whole), "step {step}");
         (store, was) = (made, now);
     }
+}
+
+#[test]
+fn a_tree_whose_rows_may_be_numbered_otherwise_is_read_whole() {
+    let limits = Limits::default();
+    let xml = (1..=900).fold(String::from(HEAD), |xml, n| {
+        xml + &format!(r#"<row r="{}"><c><v>1</v></c></row>"#, n * 3)
+    });
+    let bytes: Arc<[u8]> = (xml + TAIL).into_bytes().into();
+    let was = tree(&bytes);
+    let store = Arc::new(SheetStore::build("sheet.xml", std::io::Cursor::new(bytes), &limits));
+    store.decoded().unwrap();
     // rows not numbered by their own `r`, or something else among them
     let part = |tree: &Tree| PartVersion::Tree(tree.clone());
     let odd_one = |xml: &str| {

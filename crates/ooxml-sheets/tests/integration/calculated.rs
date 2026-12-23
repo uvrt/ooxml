@@ -593,23 +593,27 @@ fn a_limit_or_a_cancel_tells_no_hidden_blank_cell_from_a_filled_one() {
             "E4:=VLOOKUP(\"Lamp\",A1:B9,2,FALSE)",
             "D5:=SUMIF(A1:A9,\"Lamp\",B1)",
             "E5:=ISBLANK(INDEX(A1:B9,2,2))",
-            "F7:=SUM(C6:C9)+COUNTBLANK(A6:B6)",
+            "F9:=SUM(C8:C10)+COUNTBLANK(A8:B8)",
+            "C6:=SUMPRODUCT((A1:A9=\"Lamp\")*B1:B9)",
+            "D6:=SUMPRODUCT(Vault!A1:B9,Vault!A1:B9)",
+            "E6:=MATCH(40,INDEX(B1:B9*1,0),0)",
+            "D7:=ROWS(B1:B9*1)",
         ])
     };
     // the row before the last: of a hidden cell alone, of none, or not there
-    let last = |sheet: String, row: &str| sheet.replace("<row r=\"7\"", &format!("{row}<row r=\"7\""));
-    let filled = r#"<row r="6"><c r="B6"><v>3</v></c></row>"#;
+    let last = |sheet: String, row: &str| sheet.replace("<row r=\"9\"", &format!("{row}<row r=\"9\""));
+    let filled = r#"<row r="8"><c r="B8"><v>3</v></c></row>"#;
     let hidden = [
         (last(sheet("B2=:40"), filled), rows(&["A1=:77", "B1:=S!A1"])),
-        (last(sheet("B2:=A2"), r#"<row r="6"/>"#), rows(&["A1:=B1", "B1=x"])),
+        (last(sheet("B2:=A2"), r#"<row r="8"/>"#), rows(&["A1:=B1", "B1=x"])),
         (sheet("B2="), "<sheetData/>".to_owned()),
         (
-            last(sheet("B2="), r#"<row r="6"/>"#),
+            last(sheet("B2="), r#"<row r="8"/>"#),
             r#"<sheetData><row r="1"/><row r="5"/></sheetData>"#.to_owned(),
         ),
     ];
     for cell in [
-        "C1", "D1", "E1", "B2", "C2", "D2", "E2", "D3", "E3", "D4", "E4", "D5", "E5", "F7",
+        "C1", "D1", "E1", "B2", "C2", "D2", "E2", "D3", "E3", "D4", "E4", "D5", "E5", "C6", "D6", "E6", "D7", "F9",
     ] {
         // the outcome under each limit: the least that is enough is the count of cells read
         let least = |outcome: &dyn Fn(u64, usize) -> bool| (0..50).find(|n| outcome(*n, usize::try_from(*n).unwrap()));

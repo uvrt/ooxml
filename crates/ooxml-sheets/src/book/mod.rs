@@ -59,15 +59,18 @@ type Once<T> = OnceLock<Result<T, SheetsError>>;
 /// A sheet part's store, once built (`None`: no such part).
 type StoreSlot = Once<Option<Arc<SheetStore>>>;
 
+/// A sheet part's store, and what the part was then.
+type Before = (PartIdentity, Arc<StoreSlot>);
+
 /// The sheets read by a version of a workbook, or by one before it where it read them not: for
 /// the next version, which reads an unchanged sheet not again, and of one changed the rows
 /// changed ([`Workbook::with_read`]). One store of a sheet at most, let go of once the version
 /// has its own.
 #[derive(Debug, Clone, Default)]
-pub struct ReadSheets(Arc<Mutex<HashMap<String, (PartIdentity, Arc<StoreSlot>)>>>);
+pub struct ReadSheets(Arc<Mutex<HashMap<String, Before>>>);
 
 impl ReadSheets {
-    fn held(&self) -> MutexGuard<'_, HashMap<String, (PartIdentity, Arc<StoreSlot>)>> {
+    fn held(&self) -> MutexGuard<'_, HashMap<String, Before>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -375,7 +378,7 @@ impl Workbook {
 
     /// The store of the sheet `part` made from the one of a version `before`, with what the part
     /// was then; `None` where the part is to be read whole.
-    fn carried(&self, part: &str, (was, slot): &(PartIdentity, Arc<StoreSlot>)) -> Option<SheetStore> {
+    fn carried(&self, part: &str, (was, slot): &Before) -> Option<SheetStore> {
         let before = slot.get()?.as_ref().ok()?.as_ref()?;
         SheetStore::after(before, was.content(), self.package.part(part)?, &self.xml_limits)
     }

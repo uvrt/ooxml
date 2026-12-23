@@ -77,9 +77,15 @@ impl Results {
         self.columns.insert(name, Arc::clone(column));
     }
 
+    pub(crate) fn holds(&self, name: (Cell, u32, Want), column: &Arc<Column>) -> bool {
+        self.columns.get(&name).is_some_and(|kept| Arc::ptr_eq(kept, column))
+    }
+
+    /// Every range but the ones a function is looking at, whose bytes still count.
     pub(crate) fn drop_columns(&mut self) {
-        self.columns = HashMap::default();
-        self.ranges = 0;
+        self.columns.retain(|_, column| Arc::strong_count(column) > 1);
+        self.columns.shrink_to_fit();
+        self.ranges = self.columns.values().map(|column| column.bytes()).sum();
     }
 
     pub(crate) fn get(&self, number: u64) -> &Slot {

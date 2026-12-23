@@ -52,6 +52,23 @@ impl ExcelError {
         (ExcelError::NotAvailable, "#N/A"),
     ];
 
+    /// Its place among them, to hold it by.
+    pub(crate) fn place(self) -> u64 {
+        ExcelError::CODES
+            .iter()
+            .zip(0..)
+            .find(|((e, _), _)| *e == self)
+            .map_or(0, |(_, place)| place)
+    }
+
+    /// The error of a [`ExcelError::place`].
+    pub(crate) fn at_place(place: u64) -> ExcelError {
+        let found = usize::try_from(place)
+            .ok()
+            .and_then(|place| ExcelError::CODES.get(place));
+        found.map_or(ExcelError::Value, |(error, _)| *error)
+    }
+
     /// As a cell shows it (`#DIV/0!`).
     #[must_use]
     pub fn code(self) -> &'static str {
