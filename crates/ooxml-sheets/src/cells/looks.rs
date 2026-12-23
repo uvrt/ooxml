@@ -1,7 +1,8 @@
 //! Owns: what text looks like, as xlsx-agent 0.1 flags it -- a number written out with the
 //! locale's separators ([`looks_like_number`]), a real calendar date ([`looks_like_date`]) --
 //! what such text reads as when a caller opts in to reading it ([`text_number`],
-//! [`text_date`]), and whether a formula calls a volatile function ([`is_volatile`]).
+//! [`text_date`]), whether that depends on a locale not known ([`reads_by_locale`]), and
+//! whether a formula calls a volatile function ([`is_volatile`]).
 //!
 //! Digits are Python's `\d` in a `str` pattern: any script's decimal digits.
 //!
@@ -13,7 +14,7 @@ use ooxml_base::pystr::{decimal_value, is_decimal};
 use ooxml_numfmt::Locale;
 
 /// How a reader reads text as numbers and dates (0.1's locale and reader settings).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReadSettings {
     /// The separators, the date order and the language of the built-in formats.
     pub locale: Locale,
@@ -143,6 +144,24 @@ pub fn text_number(text: &str, settings: &ReadSettings) -> Option<f64> {
         plain.parse::<f64>().ok()?
     };
     x.is_finite().then_some(x)
+}
+
+/// Whether `text` is another number, or a number at all, only with a decimal comma: what the
+/// default settings (a decimal point) must not read where the locale is not known. `1,234`
+/// and `1.234` are one thousand or one and a bit, `1,5` a number or not; `12`, `1.5` and
+/// `1,234.5` are one number at most.
+#[must_use]
+pub fn reads_by_locale(text: &str) -> bool {
+    let point = ReadSettings::default();
+    let comma = ReadSettings {
+        locale: Locale {
+            decimal_separator: ',',
+            thousands_separator: '.',
+            ..ooxml_numfmt::EN_US
+        },
+        ..ReadSettings::default()
+    };
+    text_number(text, &comma).is_some_and(|x| text_number(text, &point) != Some(x))
 }
 
 /// A decimal's hundredth, read exactly and rounded once: its exponent made two less.
@@ -399,6 +418,12 @@ mod tests {
             ..ReadSettings::default()
         };
         assert_eq!(text_number("1.234,5", &de), Some(1234.5));
+        for by_locale in ["1,5", "1,234", "1.234", "0.125", "1.234,5"] {
+            assert!(reads_by_locale(by_locale), "{by_locale}");
+        }
+        for one in ["12", "007", "1.5", "1,234.5", "1e5", "12%", "2024-01", "abc"] {
+            assert!(!reads_by_locale(one), "{one}");
+        }
         assert!(looks_like_date("2026-01-05", &en) && looks_like_date("2026-01-05 10:30:00.5", &en));
         assert!(!looks_like_date("2026-02-30", &en) && !looks_like_date("05/01/2026", &en));
         assert!(

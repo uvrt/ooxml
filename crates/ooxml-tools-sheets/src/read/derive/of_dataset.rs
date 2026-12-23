@@ -3,9 +3,10 @@
 //! values before rounding, each typed as a dataset's values are (a column's label first, ISO
 //! text flagged `date_as_text`) -- by position; its values' sources the cells the dataset's
 //! came from, merged; its formula caches counted with those read; the result kept as a
-//! dataset that inherits the source's document, version and fate. No workbook is read: a
-//! dataset's text is never a number stored as text, and only ISO text is a date stored as
-//! text.
+//! dataset that inherits the source's document, version and fate. No workbook is read:
+//! text that reads as a number is a number stored as text, as a table's is, under the
+//! settings of the workbook it came from; where those are not known, only text no locale
+//! reads as another number ([`measured`]). Only ISO text is a date stored as text.
 //!
 //! Must not: read a workbook, or change the dataset derived from.
 
@@ -14,7 +15,7 @@ use super::super::query::listed;
 use super::finish::Derived;
 use super::finish::Order;
 use super::join::Side;
-use super::pass::{Read, Rows};
+use super::pass::{Numeral, Read, Rows, LOCALE_NUMBER};
 use super::plan::Arguments;
 use super::plan::{Columns, Plan};
 use super::rows::{filtered, to_filter, Kept, RowsTable};
@@ -25,7 +26,7 @@ use crate::args::XlsxDerive;
 use crate::call::{Asked, BookCall};
 use crate::dataset::DatasetTable;
 use ooxml_sheets::address::Kind;
-use ooxml_sheets::cells::ReadSettings;
+use ooxml_sheets::cells::{looks_like_number, reads_by_locale, text_number, ReadSettings};
 use ooxml_tools::datasets::{Dataset, DatasetAccess, DefinedFrom, Definition};
 use ooxml_tools::{Done, Refusal, ToolError, TryCall, WayOut};
 use serde_json::Value;
@@ -61,18 +62,35 @@ impl Rows for DatasetRows<'_, '_> {
 }
 
 /// The value of `table` at row `position` (from 1) and column `offset` as a derive reads it:
-/// measured (a derive's before rounding), with its issue, its row its position.
+/// measured (a derive's before rounding), with its issue, its row its position. Its text is a
+/// number stored as text by the tables' rule under the dataset's own settings, whatever
+/// workbook the call names; with none known, `locale_number_text` where the locale decides.
 pub(super) fn measured(table: &DatasetTable<'_>, position: usize, offset: usize) -> Read {
     let value = table.measured(position, offset);
     let mut json = value.json();
     if let Some(issue) = value.issue {
         json.insert("issue".into(), Value::from(issue));
     }
+    let mut number = Numeral::Pass;
+    if let ("text", Value::String(text)) = (value.t, &value.v) {
+        let default = ReadSettings::default();
+        let settings = table.settings();
+        let by_locale = settings.is_none() && reads_by_locale(text);
+        let read = settings.unwrap_or(&default);
+        let x = (!by_locale).then(|| text_number(text, read)).flatten();
+        number = settings.map_or(Numeral::Unknown(x), |_| Numeral::Own(x));
+        if by_locale {
+            json.insert("issue".into(), Value::from(LOCALE_NUMBER));
+        } else if looks_like_number(text, read) {
+            json.insert("issue".into(), Value::from("number_as_text"));
+        }
+    }
     Read {
         json,
         row: u32::try_from(position).unwrap_or(u32::MAX),
         cleaned: false,
         unmatched: false,
+        number,
     }
 }
 
@@ -108,6 +126,7 @@ pub(crate) fn derive_dataset(
     let where_ = listed(asked, "where");
     let (given, order) = arguments(args, &where_);
     let reading = Reading {
+        text: table.settings().cloned(),
         date1904: table.date1904(),
         dataset: Some(table.derived()),
         settings: Cow::Owned(ReadSettings::default()),

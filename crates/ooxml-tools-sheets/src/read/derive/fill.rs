@@ -7,8 +7,8 @@
 //!   `from` cell that is blank, an error or a formula without a cached value fills nothing:
 //!   the cell is counted `unfilled` by that reason.
 //! - **coerce** (`number`, `date`): a value of that type is taken as it is; text the reader
-//!   flags as a number or date stored as text as that number or date (a dataset's text, no
-//!   workbook read, as a number when it reads as one); any other value fills nothing
+//!   flags as a number or date stored as text as that number or date (a dataset's text whose
+//!   locale is not known, no workbook read, as en-US reads it); any other value fills nothing
 //!   (`wrong_type`). Without `coerce` a value is filled as it is.
 //! - **Several fills** apply in order, each to the rows as the ones before left them; a fill
 //!   from a filled cell carries its sources and its mark.
@@ -18,7 +18,7 @@
 //! Must not: overwrite a value; name a cell's value in an error.
 
 use super::join::Joined;
-use super::pass::{counted, Read};
+use super::pass::{counted, Numeral, Read};
 use super::plan::{DeriveError, Stop};
 use super::rows::RowsTable;
 use crate::args::{DeriveFill, DeriveFillCoerce};
@@ -205,8 +205,16 @@ fn taken(
     if let (Some(text), "text") = (value.v().as_str(), t) {
         let default = ReadSettings::default();
         match coerce {
-            Some(DeriveFillCoerce::Number) if value.issue() == Some("number_as_text") || settings.is_none() => {
-                if let Some(number) = text_number(text, settings.unwrap_or(&default)) {
+            Some(DeriveFillCoerce::Number) => {
+                let number = match value.number {
+                    Numeral::Own(x) => x,
+                    Numeral::Unknown(_) if settings.is_none() => text_number(text, &default),
+                    Numeral::Pass if value.issue() == Some("number_as_text") => {
+                        text_number(text, settings.unwrap_or(&default))
+                    }
+                    Numeral::Pass | Numeral::Unknown(_) => None,
+                };
+                if let Some(number) = number {
                     return Ok((Value::from(number), "number".to_owned()));
                 }
             }
@@ -244,6 +252,7 @@ fn filled_value(given: &Read, cell: &Read, (v, t): (Value, String), position: u3
         row: position,
         cleaned: given.cleaned,
         unmatched: given.unmatched && same,
+        number: given.number,
     }
 }
 
@@ -343,7 +352,7 @@ mod tests {
     // Tests may unwrap and index (docs/architecture/README.md, section 2.5).
     #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
-    use super::{taken, Read};
+    use super::{taken, Numeral, Read};
     use crate::args::DeriveFillCoerce;
     use serde_json::{json, Value};
 
@@ -357,6 +366,7 @@ mod tests {
             row: 1,
             cleaned: false,
             unmatched: false,
+            number: Numeral::Pass,
         }
     }
 
@@ -372,11 +382,22 @@ mod tests {
         assert_eq!(taken(&read("error", json!("#N/A"), None), None, None), Err("error"));
         assert_eq!(taken(&read("text", json!("x"), None), None, None).unwrap().1, "text");
         assert_eq!(taken(&read("bool", json!(true), None), number, None), Err("wrong_type"));
-        // a dataset's text (no workbook) is read as a number when it reads as one
+        // a dataset's text whose locale is not known is read as en-US reads it, with no workbook
+        let of = |text: &str, number| Read {
+            number,
+            ..read("text", json!(text), None)
+        };
+        for (text, x) in [("3", 3.0), ("2.333", 2.333), ("1,234", 1234.0)] {
+            let value = of(text, Numeral::Unknown(None));
+            assert_eq!(taken(&value, number, None).unwrap().0, json!(x), "{text}");
+        }
         assert_eq!(
-            taken(&read("text", json!("3"), None), number, None).unwrap().1,
-            "number"
+            taken(&of("1,5", Numeral::Unknown(None)), number, None),
+            Err("wrong_type")
         );
+        // one whose locale is known, as that reads it
+        let own = of("1,5", Numeral::Own(Some(1.5)));
+        assert_eq!(taken(&own, number, None).unwrap().0, json!(1.5));
         let settings = ooxml_sheets::cells::ReadSettings::default();
         assert_eq!(
             taken(&read("text", json!("3"), None), number, Some(&settings)),

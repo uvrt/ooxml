@@ -184,9 +184,15 @@ fn refusals_say_what_0_1_said_with_the_call_made_again() {
     assert_eq!(error["field"], json!("items[0].wrap"));
     let error = refused(given("256.2/p3"));
     assert_eq!(error["code"], json!("not_found"));
-    assert_eq!(error["message"], json!("'256.2/p3': 256.2 has 1 paragraphs; no p3"));
+    assert_eq!(
+        error["message"],
+        json!("'256.2/p3': 256.2 has 1 paragraph, p0; no p3 (paragraphs count from p0)")
+    );
     let error = refused(given("256.2/p0/r1"));
-    assert_eq!(error["message"], json!("'256.2/p0/r1': 256.2/p0 has 1 runs; no r1"));
+    assert_eq!(
+        error["message"],
+        json!("'256.2/p0/r1': 256.2/p0 has 1 run, r0; no r1 (runs count from r0)")
+    );
     // a colour that is not one: 0.1's `invalid_arguments`, the one parser's words
     let error = refused({
         let mut g = given("256.2");
@@ -332,7 +338,7 @@ fn a_table_target_not_there_or_a_wrap_is_refused_in_0_1_s_words() {
     let error = table_formatted(&[given("257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,9")]).unwrap_err();
     assert_eq!(error["message"], json!("'257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,9': 257.c8060F849-39B1-F422-EA22-77B9CEA0B107: no cell (0,9)"));
     let error = table_formatted(&[given("257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,0/p2")]).unwrap_err();
-    assert_eq!(error["message"], json!("'257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,0/p2': 257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,0 has 1 paragraphs; no p2"));
+    assert_eq!(error["message"], json!("'257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,0/p2': 257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell0,0 has 1 paragraph, p0; no p2 (paragraphs count from p0)"));
     let mut wrap = given("257.c8060F849-39B1-F422-EA22-77B9CEA0B107");
     wrap.wrap = Some(false);
     let error = table_formatted(&[wrap]).unwrap_err();

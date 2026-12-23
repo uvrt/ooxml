@@ -1,0 +1,1 @@
+- A dataset's numbers stored as text are read by `xlsx_derive`'s `coerce` in its workbook's number format, as its table's are; a paragraph or run that is not there is refused with those that are, counted from p0 and r0; an argument given as a value of another is named as one of its own (`contrast` in `check`'s `include`).

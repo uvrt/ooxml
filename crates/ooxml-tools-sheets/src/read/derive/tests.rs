@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 use super::finish::{Derived, Order};
-use super::pass::{Read, Rows};
+use super::pass::{Numeral, Read, Rows};
 use super::plan::{Arguments, Columns, MeasureArgs, Stop};
 use super::sources::Sourcing;
 use super::{derive, Reading};
@@ -55,6 +55,7 @@ impl Rows for Made {
             row,
             cleaned: false,
             unmatched: false,
+            number: Numeral::Pass,
         })
     }
 }
@@ -169,6 +170,7 @@ fn run(rows: &Made, c: &Call<'_>) -> Result<Derived, Stop> {
         round: c.round,
     };
     let reading = Reading {
+        text: None,
         date1904: false,
         dataset: None,
         settings: Cow::Owned(ReadSettings::default()),
@@ -444,6 +446,7 @@ fn kept(made: &Made, c: &Call<'_>) -> Result<Derived, Stop> {
         round: c.round,
     };
     let reading = Reading {
+        text: None,
         date1904: false,
         dataset: None,
         settings: Cow::Owned(ReadSettings::default()),
