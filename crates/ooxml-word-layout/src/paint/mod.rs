@@ -440,7 +440,8 @@ struct PaintOut<'o> {
 }
 
 /// A paragraph's borders and shading on the page, after its last line there
-/// (`_paragraph_rules`); line `last` of the set is its last there.
+/// (`_paragraph_rules`), in each text column it has lines in its own; line `last` of the
+/// set is its last there.
 fn paragraph_rules(
     set: &LineSet<'_>,
     model: &mut Model,
@@ -451,13 +452,12 @@ fn paragraph_rules(
     let Some(p) = set.items.get(item).and_then(FlowItem::para) else {
         return;
     };
-    let mine: Vec<&DrawnLine> = set
-        .lines
-        .get(..=last)
-        .unwrap_or_default()
+    let lines = set.lines.get(..=last).unwrap_or_default();
+    let column = lines.last().and_then(|l| l.column);
+    let mine: Vec<&DrawnLine> = lines
         .iter()
         .rev()
-        .take_while(|l| l.source == LineSource::Flow { item })
+        .take_while(|l| l.source == LineSource::Flow { item } && l.column == column)
         .collect();
     let (Some(first), Some(end)) = (mine.last(), mine.first()) else {
         return;
@@ -471,7 +471,13 @@ fn paragraph_rules(
     let following = resolve(Some(p.body + 1));
     let (before_same, after_same) = crate::borders::box_neighbours(&pp, previous.as_deref(), following.as_deref());
     let starts_here = first.number == 0;
-    let ends_here = end.number + 1 == p.count();
+    // Its lines as they were placed: broken again beside a drawing or in another column, it
+    // ends at another number than the flow's.
+    let count = set
+        .broken
+        .and_then(|broken| broken.get(&item))
+        .map_or_else(|| p.count(), |again| again.measured.heights.len());
+    let ends_here = end.number + 1 == count;
     let (left, right) = paragraphs::text_edges(&pp, (first.left, first.left + width));
     let paragraph = set.paragraphs.get(p.block);
     let bx = paragraphs::ParagraphBox {
@@ -496,8 +502,11 @@ fn paragraph_rules(
 /// A set's tables' borders and shading, row by row (a row's nested tables' first): each
 /// run of rows as the table was laid out for them -- in their room, where they were laid
 /// out in one (beside drawings, in a column right of the first), else the table's own.
+///
+/// They lie as Word paints them (`word/observations/paint-order-word.json`): a table over
+/// all of the table it is nested in, borders and shading, and cut off at its cell's edges.
 fn table_rules(set: &LineSet<'_>, out: &mut spans::PageOut) {
-    let mut rules = tables::TableRules::default();
+    let mut levels: Vec<tables::TableRules> = Vec::new();
     let mut k = 0;
     while let Some(&(item, _, room)) = set.rows.get(k) {
         let table = u32::try_from(k).ok().and_then(|k| row_table(set, k));
@@ -514,26 +523,33 @@ fn table_rules(set: &LineSet<'_>, out: &mut spans::PageOut) {
             out.unpainted.push("a table of another layout".into());
             continue;
         };
-        rows_rules(table, &run, &mut rules);
+        tables::add_levels(&mut levels, rows_rules(table, &run));
     }
-    for s in rules.shading {
-        out.rules.insert(0, s);
+    for level in levels {
+        out.rules.extend(level.borders);
+        out.rules.extend(level.shading.into_iter().rev());
     }
-    out.rules.extend(rules.borders);
 }
 
-/// A table's rows on a page, in order, each after its nested tables' (`_table_drawn`).
-fn rows_rules(table: &crate::tables::MeasuredTable, rows: &[&PlacedRow], out: &mut tables::TableRules) {
+/// The rules of a table's rows on a page, in order, by nesting depth: its own first, then
+/// those of the tables nested in its cells, as far as they are inside them.
+fn rows_rules(table: &crate::tables::MeasuredTable, rows: &[&PlacedRow]) -> Vec<tables::TableRules> {
+    let mut own = tables::TableRules::default();
+    let mut levels = Vec::new();
     for (k, piece) in rows.iter().enumerate() {
-        for (nested, placed) in tables::nested_tables(table, piece) {
+        for (nested, placed, inside) in tables::nested_tables(table, piece) {
             let refs: Vec<&PlacedRow> = placed.iter().collect();
-            rows_rules(nested, &refs, out);
+            let mut drawn = rows_rules(nested, &refs);
+            drawn.iter_mut().for_each(|level| level.cut(&inside));
+            tables::add_levels(&mut levels, drawn);
         }
         let bottom = piece.top + piece.top_border + piece.height;
         let parted = rows.get(k + 1).is_some_and(|next| next.top != bottom);
         let last = k + 1 == rows.len() || parted || piece.row + 1 == table.rows.len();
-        tables::row_rules(table, piece, bottom, last, out);
+        tables::row_rules(table, piece, bottom, last, &mut own);
     }
+    levels.insert(0, own);
+    levels
 }
 
 /// The table as row `row` of a set's was laid out: in its room, where it was laid out in
@@ -629,7 +645,7 @@ fn paint_set(
             let next_same = set
                 .lines
                 .get(k + 1)
-                .is_some_and(|n| n.source == LineSource::Flow { item });
+                .is_some_and(|n| n.source == line.source && n.column == line.column);
             if !next_same {
                 paragraph_rules(
                     set,

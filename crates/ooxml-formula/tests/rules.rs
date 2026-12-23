@@ -8,6 +8,7 @@ mod common;
 use common::{at, number, Never, Sheets, SETUP};
 use ooxml_formula::{tokens, Calculation, Cell, Content, Formulas, Reason, Results, Setup, Stopped, TokenKind, Value};
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
 
 fn cause(value: &Value) -> (Reason, &str, Cell) {
     match value {
@@ -708,6 +709,26 @@ fn texts_asked_one_by_one_count_toward_the_cap() {
         results = run.into_results();
     }
     assert!(results.bytes() > 200 * 200, "{}", results.bytes());
+}
+
+#[test]
+fn long_formulas_are_let_go_by_their_bytes_and_read_again_the_same() {
+    // few of them, each of many bytes: 16 MiB are kept, and the one that goes past it
+    let (mut formulas, most) = (Formulas::default(), 16 << 20);
+    let text = |n: u32| format!("{n}{}", "+(1.5*2)".repeat(900));
+    let first = formulas.read(&text(0), at(1, 1, 1));
+    let one = formulas.bytes();
+    let (mut let_go, mut before) = (0, one);
+    for n in 1..=u32::try_from(3 * most / one).unwrap() {
+        formulas.read(&text(n), at(1, 1, 1));
+        assert!(formulas.bytes() < most + 2 * one, "{} bytes", formulas.bytes());
+        let_go += u32::from(formulas.bytes() < before);
+        before = formulas.bytes();
+    }
+    assert!(let_go >= 2 && formulas.len() < 65_536, "let go {let_go} times");
+    let again = formulas.read(&text(0), at(1, 1, 1));
+    assert!(!Arc::ptr_eq(&first, &again), "let go of");
+    assert_eq!(format!("{first:?}"), format!("{again:?}"));
 }
 
 #[test]

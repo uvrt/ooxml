@@ -1,9 +1,9 @@
 //! Owns: a table row's borders and shading on a page as filled rectangles, as Word's PDF
 //! draws them (docx2svg's `_row_borders`, measured there): the vertical edges centred on
 //! their grid lines rounded against the text column's edge, the edge above the row as a
-//! band of the winning borders, the edge below the last row on the page drawn up from the
-//! band's bottom, each cell's shading between its grid lines less the inner half of its
-//! borders; and the rows of tables nested in its cells, drawn first.
+//! band of the winning borders, the edge below the last row on the page down from the row's
+//! bottom, each cell's shading between its grid lines less the inner half of its borders;
+//! and the rows of tables nested in its cells, as far as they are inside them.
 //!
 //! Must not: place rows (the table layout has), or draw a cell's text.
 
@@ -18,12 +18,57 @@ use ooxml_word_model::resolve::{edge_winner, ResolvedCell};
 use ooxml_word_model::value::Border;
 use std::collections::HashSet;
 
-/// What a table's rows add to a page: its borders (in order) and its shading (in order;
-/// each goes in front of the page's rules, as docx2svg inserts it).
+/// What the rows of the tables at one nesting depth add to a page: their borders (in
+/// order) and their shading (in order; written over the borders, the last first).
 #[derive(Debug, Default)]
 pub(super) struct TableRules {
     pub(super) borders: Vec<Rule>,
     pub(super) shading: Vec<Rule>,
+}
+
+impl TableRules {
+    /// Keep what is inside `cell`.
+    pub(super) fn cut(&mut self, cell: &CellInside) {
+        self.borders.retain_mut(|rule| cell.cut(rule));
+        self.shading.retain_mut(|rule| cell.cut(rule));
+    }
+}
+
+/// `more`'s rules added to `levels`, each to its nesting depth's.
+pub(super) fn add_levels(levels: &mut Vec<TableRules>, more: Vec<TableRules>) {
+    for (depth, rules) in more.into_iter().enumerate() {
+        match levels.get_mut(depth) {
+            Some(level) => {
+                level.borders.extend(rules.borders);
+                level.shading.extend(rules.shading);
+            }
+            None => levels.push(rules),
+        }
+    }
+}
+
+/// The inside of a cell, which Word cuts a table nested in it off at (measured:
+/// `paint-order-word.json`, `into_plain_cell`, `past_table`, `exact_row`): between its side
+/// borders, and in a row of an exact height its top and bottom. At the sides that is Word's
+/// screen; its PDF runs on over an unshaded neighbour or past the table's end.
+pub(super) struct CellInside {
+    across: (Px, Px),
+    down: Option<(Px, Px)>,
+}
+
+impl CellInside {
+    /// `rule` as far as it is inside; `false` where none of it is.
+    fn cut(&self, rule: &mut Rule) -> bool {
+        let part = |(at, size): (Px, Px), (from, to): (Px, Px)| {
+            let start = at.max(from);
+            (start, (at + size).min(to) - start)
+        };
+        (rule.x, rule.width) = part((rule.x, rule.width), self.across);
+        if let Some(down) = self.down {
+            (rule.y, rule.height) = part((rule.y, rule.height), down);
+        }
+        rule.width > Px::ZERO && rule.height > Px::ZERO
+    }
 }
 
 fn twip_px(t: Q) -> Q {
@@ -176,19 +221,14 @@ fn horizontal_edge(
     across: &Across<'_>,
     cells: &[&ResolvedCell],
     winners: &[Option<Border>],
-    (y0, y1, from_bottom): (i64, i64, bool),
+    (y0, y1): (i64, i64),
 ) {
     for (cell, winner) in cells.iter().zip(winners) {
         let Some(w) = winner.as_ref().filter(|w| drawn(Some(w))) else {
             continue;
         };
         let x = across.line_extent(cell);
-        let y = if from_bottom {
-            (y1 - total_px(Some(w)), y1)
-        } else {
-            (y0, y0 + total_px(Some(w)))
-        };
-        band(out, &across.of(cell), w, x, y, false);
+        band(out, &across.of(cell), w, x, (y0, y0 + total_px(Some(w))), false);
     }
     for (k, cell) in cells.iter().enumerate() {
         for (b, index) in vertical_edges(across, cell, k + 1 == cells.len()) {
@@ -251,11 +291,7 @@ pub(super) fn row_rules(table: &MeasuredTable, piece: &PlacedRow, bottom: Px, la
     };
     let cells: Vec<&ResolvedCell> = row.cells.iter().map(|c| &*c.resolved).collect();
     let tops: Vec<Option<Border>> = row.cells.iter().map(|c| edge_above(c, &above, &carried)).collect();
-    let top = (
-        row_top.round_half_up(),
-        (row_top + row.top_border).round_half_up(),
-        false,
-    );
+    let top = (row_top.round_half_up(), (row_top + row.top_border).round_half_up());
     horizontal_edge(&mut out.borders, &across, &cells, &tops, top);
     past_ends(&mut out.borders, &across, &cells, &above, row_top.round_half_up());
     let y0 = content_top.round_half_up();
@@ -297,13 +333,7 @@ pub(super) fn row_rules(table: &MeasuredTable, piece: &PlacedRow, bottom: Px, la
         }
     }
     if let Some((band_top, band_bottom)) = bottom_band {
-        horizontal_edge(
-            &mut out.borders,
-            &across,
-            &cells,
-            &winners,
-            (band_top, band_bottom, true),
-        );
+        horizontal_edge(&mut out.borders, &across, &cells, &winners, (band_top, band_bottom));
     }
 }
 
@@ -339,7 +369,9 @@ fn past_ends(out: &mut Vec<Rule>, across: &Across<'_>, cells: &[&ResolvedCell], 
     }
 }
 
-/// A cell's shading, and the row of it under a line drawn short of its exact width.
+/// A cell's shading, and the row of it under a line drawn short of its exact width; below a
+/// border thinner than its row's thickest, or none, it starts at its own (Word, measured:
+/// `paint-order-word.json`, `uneven_top`, `cell_borders`).
 fn cell_shading(
     out: &mut TableRules,
     across: &Across<'_>,
@@ -371,6 +403,13 @@ fn cell_shading(
         style: None,
     };
     out.shading.push(rule((x0, x1), (y0, span_bottom)));
+    let own = Px::twips(ooxml_word_model::resolve::border_twips(winner));
+    if own < content_top - row_top && !piece.continued && !piece.header {
+        let under = (row_top + own).round_half_up();
+        if under < y0 {
+            out.shading.push(rule((x0, x1), (under, y0)));
+        }
+    }
     if let Some(w) = winner.filter(|w| drawn(Some(w))) {
         let exact = Px::twips(ooxml_word_model::resolve::border_twips(Some(w))).round_half_up();
         let rest = exact - total_px(Some(w));
@@ -383,16 +422,19 @@ fn cell_shading(
 }
 
 /// A placed row's tables nested in its cells, each with its rows placed where the row's
-/// lines put them: its part on the page, where the row's part opens or closes inside it.
+/// lines put them: its part on the page, where the row's part opens or closes inside it;
+/// and the inside of its cell.
 pub(super) fn nested_tables<'t>(
     table: &'t MeasuredTable,
     piece: &PlacedRow,
-) -> Vec<(&'t MeasuredTable, Vec<PlacedRow>)> {
+) -> Vec<(&'t MeasuredTable, Vec<PlacedRow>, CellInside)> {
     let Some(row) = table.rows.get(piece.row) else {
         return Vec::new();
     };
     let content_top = piece.top + piece.top_border;
     let whole = !piece.continued && !piece.split;
+    let across = Across { table };
+    let exact = row.stated.exact && row.stated.value != 0;
     let mut out = Vec::new();
     for (cell, start, end, is_carried) in table.piece_cells(piece) {
         if cell.merged() {
@@ -405,7 +447,18 @@ pub(super) fn nested_tables<'t>(
         }
         cell.walk_aligned((&start, &end), (content_top + cell.margin_top, offset), |w| {
             if let Some(nested) = w.entry.nested() {
-                out.push((&**nested, nested.part_rows(w.top, w.from, w.to).rows));
+                let c = &cell.resolved;
+                let inside = CellInside {
+                    across: (
+                        Px::int(across.shading_edge(c.column, c.left_edge.0.as_ref(), 1)),
+                        Px::int(across.shading_edge(across.right_index(c), c.right_edge.0.as_ref(), -1)),
+                    ),
+                    down: (exact && cell.span_height.is_none()).then(|| {
+                        let edge = |y: Px| Px::int(y.round_half_up());
+                        (edge(content_top), edge(content_top + piece.height))
+                    }),
+                };
+                out.push((&**nested, nested.part_rows(w.top, w.from, w.to).rows, inside));
             }
         });
     }

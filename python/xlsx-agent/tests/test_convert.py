@@ -206,12 +206,61 @@ def test_a_formula_with_no_saved_value_shows_its_formula():
         assert b.counters() is None, "no reading has ended"
         text = "".join(b.markdown())
         counters = b.counters()
-    assert set(counters) == {"sheets", "rows", "tables_widened", "formulas_unsaved", "largest_piece",
+    assert set(counters) == {"sheets", "rows", "rows_repeated", "tables_widened", "formulas_unsaved", "largest_piece",
                              "outstanding_peak", "held_peak"}
     assert text == ('Sheet: Gen\n\n| `="Item"` | `=UPPER("total")` |\n| --- | --- |\n| plain | `=1+1` |\n'
                     '| pipe | `=IF(A3="a\\|b",1,2)` |\n| shared | `=B2*$B$2` |\n|  | `=B3*$B$2` |\n| saved | 6 |\n'), \
         "a code span, the header row too; a shared formula moved to its cell; a saved value as before"
     assert counters["formulas_unsaved"] == 6
+
+
+def register(entries: int, filled: int, columns: int, formulas: int) -> bytes:
+    """A made-up register: a header, ``entries`` rows of ``columns`` cells, then the last
+    ``formulas`` columns filled down ``filled`` rows further, with the same saved values."""
+    first = columns - formulas + 1
+    out = [rows([[f"Field {k}" for k in range(1, columns + 1)]])]
+    for n in range(2, entries + filled + 2):
+        cells = [cell(f"{letters(k)}{n}", f"e{n}-{k}") for k in range(1, first)] if n <= entries + 1 else []
+        cells += [f'<c r="{letters(k)}{n}"><f>IF(A{n}="",0,LEN(A{n}))</f><v>{0 if n > entries + 1 else n}</v></c>'
+                  for k in range(first, columns + 1)]
+        out.append(f'<row r="{n}">{"".join(cells)}</row>')
+    return book([("Register", None, "".join(out), DRAWING)], [])
+
+
+def test_a_run_of_identical_rows_is_written_once():
+    source = register(20, 3000, 6, 2)
+    with open_xlsx(source) as b:
+        full, all_ = "".join(b.markdown()), b.counters()
+        assert "".join(b.markdown(repeated_rows="all")) == full
+        text, counters = "".join(b.markdown(100, repeated_rows="once")), b.counters()
+        assert all(text[p.offset:].startswith("![") for p in b.pictures())
+        written = io.BytesIO()
+        assert b.write_markdown(written, repeated_rows="once") == len(text)
+        seen: list[tuple[int, str]] = []
+        b.write_markdown(io.StringIO(), repeated_rows="once", before_chars=20,
+                         picture_text=lambda _, request: seen.append((request.plain_offset, request.before)))
+        assert seen == [(p.offset, text[p.offset - 20:p.offset]) for p in b.pictures()]
+    assert written.getvalue().decode() == text
+    same = "|  |  |  |  | 0 | 0 |\n"
+    head, tail = full.split(same, 1)
+    assert text == head + same + "| (rows 23–3021: the same as row 22) |  |  |  |  |  |\n" + tail.replace(same, "")
+    assert (counters["rows"], counters["rows_repeated"], all_["rows_repeated"]) == (22, 2999, 0)
+    assert counters["rows"] + counters["rows_repeated"] == all_["rows"]
+
+
+def test_repeated_rows_is_all_or_once_and_a_workbooks_own():
+    with open_xlsx(BOOK) as b:
+        for given in ("twice", "", None, True):
+            with pytest.raises(ValueError, match="repeated_rows must be one of 'all', 'once', not"):
+                b.markdown(repeated_rows=given)
+            with pytest.raises(ValueError, match="repeated_rows must be one of 'all', 'once', not"):
+                b.write_markdown(io.StringIO(), repeated_rows=given)
+        with pytest.raises(ValueError, match="chunk_chars must be"):
+            b.markdown(0, repeated_rows="once")
+    with pytest.raises(TypeError, match="repeated_rows"):
+        ooxml_edit.convert.Converter(None).markdown(repeated_rows="once")
+    with pytest.raises(ValueError, match='repeated_rows is one of "all", "once", not "twice"'):
+        PackageStream.from_bytes(BOOK, "xlsx").markdown(10, repeated_rows="twice")
 
 
 def test_every_kind_of_source_reads_the_same(tmp_path, text):

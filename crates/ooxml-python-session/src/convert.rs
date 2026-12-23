@@ -37,7 +37,7 @@ use ooxml_fonts::OfficeTables;
 use ooxml_opc::{Media, Relationship, StreamError, StreamedPackage};
 use ooxml_prepare::Options;
 use ooxml_tools_sheets::stream as sheets;
-use ooxml_tools_sheets::stream::{XlsxStream, XlsxStreamError};
+use ooxml_tools_sheets::stream::{RepeatedRows, XlsxStream, XlsxStreamError};
 use ooxml_tools_slides::read::stream as deck;
 use ooxml_tools_slides::read::stream::{PptxStream, PptxStreamError};
 use ooxml_word_model::markdown::stream as word;
@@ -349,7 +349,8 @@ impl Reader {
     /// The Markdown in chunks, asking for the descriptions `asks` names; with `before`, each
     /// request carrying that many characters before its marker; a Word table cell's
     /// description written as `cells` says (a deck's table cells and a workbook's cells
-    /// never hold a picture: nothing changes there).
+    /// never hold a picture: nothing changes there); a workbook's runs of identical rows as
+    /// `repeated` says (the other kinds have none).
     fn described(
         &self,
         chunk_chars: usize,
@@ -357,6 +358,7 @@ impl Reader {
         ahead: Ahead,
         before: Option<usize>,
         cells: CellDescriptions,
+        repeated: RepeatedRows,
     ) -> Result<Reading, ReadError> {
         Ok(match (self, before) {
             (Reader::Word(w), before) => {
@@ -373,10 +375,13 @@ impl Reader {
                 Reading::Deck(Box::new(d.described(chunk_chars, asks, ahead).with_before(chars)))
             }
             (Reader::Deck(d), None) => Reading::Deck(Box::new(d.described(chunk_chars, asks, ahead))),
-            (Reader::Sheets(s), Some(chars)) => {
-                Reading::Sheets(Box::new(s.described(chunk_chars, asks, ahead).with_before(chars)))
+            (Reader::Sheets(s), before) => {
+                let chunks = s.described(chunk_chars, asks, ahead, repeated);
+                Reading::Sheets(Box::new(match before {
+                    Some(chars) => chunks.with_before(chars),
+                    None => chunks,
+                }))
             }
-            (Reader::Sheets(s), None) => Reading::Sheets(Box::new(s.described(chunk_chars, asks, ahead))),
         })
     }
 
@@ -589,6 +594,7 @@ impl Pass {
                 let c = pass.counters;
                 d.set_item("sheets", c.sheets)?;
                 d.set_item("rows", c.rows)?;
+                d.set_item("rows_repeated", c.rows_repeated)?;
                 d.set_item("tables_widened", c.tables_widened)?;
                 d.set_item("formulas_unsaved", c.formulas_unsaved)?;
                 d.set_item("largest_piece", c.largest_piece)?;
@@ -880,8 +886,10 @@ impl PyPackageStream {
     /// `before_chars` (at most 65,536), each carrying its record as read so far and the
     /// last `before_chars` characters of the Markdown before its marker, written without
     /// descriptions; `cell_descriptions` (`inline`, `after_table`, `auto`) says where the
-    /// description of a marker in a Word table cell is written.
-    #[pyo3(signature = (chunk_chars, pictures=false, embedded=false, ahead=64, max_held_bytes=8 << 20, before_chars=None, cell_descriptions="inline"))]
+    /// description of a marker in a Word table cell is written; `repeated_rows` (`all`,
+    /// `once`) how a workbook's runs of identical rows are written (`once` for kind `xlsx`
+    /// only).
+    #[pyo3(signature = (chunk_chars, pictures=false, embedded=false, ahead=64, max_held_bytes=8 << 20, before_chars=None, cell_descriptions="inline", repeated_rows="all"))]
     #[allow(clippy::too_many_arguments)]
     fn markdown(
         &self,
@@ -893,6 +901,7 @@ impl PyPackageStream {
         max_held_bytes: usize,
         before_chars: Option<usize>,
         cell_descriptions: &str,
+        repeated_rows: &str,
     ) -> PyResult<PyMarkdownChunks> {
         if ahead < 1 {
             return Err(PyValueError::new_err(format!("ahead must be at least 1, not {ahead}")));
@@ -908,13 +917,29 @@ impl PyPackageStream {
                 CellDescriptions::NAMES.map(|n| format!("{n:?}")).join(", ")
             )));
         };
+        let Some(repeated) = RepeatedRows::named(repeated_rows) else {
+            return Err(PyValueError::new_err(format!(
+                "repeated_rows is one of {}, not {repeated_rows:?}",
+                RepeatedRows::NAMES.map(|n| format!("{n:?}")).join(", ")
+            )));
+        };
+        let kind = self.stream.kind();
+        if repeated == RepeatedRows::Once && kind != Kind::Sheets {
+            return Err(PyValueError::new_err(format!(
+                "repeated_rows=\"once\" is for kind \"xlsx\" only; read a {:?} package without it",
+                kind.name()
+            )));
+        }
         let asks = Asks { pictures, embedded };
         let ahead = Ahead {
             requests: ahead,
             held_bytes: max_held_bytes,
         };
         let chunks = py
-            .detach(|| self.stream.described(chunk_chars, asks, ahead, before_chars, cells))
+            .detach(|| {
+                self.stream
+                    .described(chunk_chars, asks, ahead, before_chars, cells, repeated)
+            })
             .map_err(|e| e.to_py(py))?;
         Ok(PyMarkdownChunks {
             chunks: Mutex::new(Some(chunks)),

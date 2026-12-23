@@ -17,6 +17,8 @@
 //! `dimension`'s, else those the first window of rows fills. Then the pictures (a marker with
 //! the picture's name as title) and charts (the outline's `[chart: …]` line) its drawings
 //! show, in anchor order. Sheets are apart by a blank line, and so are the blocks of one.
+//! Asked for ([`RepeatedRows::Once`]), a run of identical rows is its first row and one row
+//! that says which rows it stands for (`repeats`).
 //!
 //! **Known differences** from a reading of the whole sheet:
 //! - a later window of rows that fills a column outside the table's ends it; a new table
@@ -35,6 +37,7 @@
 //! window's rows after its text is written.
 
 mod drawing;
+mod repeats;
 
 use drawing::{drawing, objects, What};
 use ooxml_base::supply::{Ahead, Asks, Described, Piece, SupplyError};
@@ -48,6 +51,9 @@ use ooxml_sheets::{column_letters, SheetsError, Workbook};
 use std::collections::HashMap;
 use std::io::Write;
 use std::sync::{Arc, LazyLock};
+
+pub use repeats::RepeatedRows;
+use repeats::Run;
 
 /// The rows a window holds: the most of a sheet held at once.
 pub const WINDOW_ROWS: usize = 1024;
@@ -148,6 +154,9 @@ pub struct Counters {
     pub sheets: usize,
     /// The rows written (header rows included, once per table).
     pub rows: usize,
+    /// The rows a note stands for ([`RepeatedRows::Once`]), not among `rows`: together the
+    /// two are the `rows` of [`RepeatedRows::All`]. A note is in neither.
+    pub rows_repeated: usize,
     /// The tables a later window's wider columns started.
     pub tables_widened: usize,
     /// The formula cells with no saved value, written as their formula's text.
@@ -249,7 +258,7 @@ impl XlsxStream {
     /// The chunks hold nothing of the stream: they can outlive it and move to another thread.
     #[must_use]
     pub fn markdown(&self, chunk_chars: usize) -> Chunks {
-        self.described(chunk_chars, Asks::default(), Ahead::default())
+        self.described(chunk_chars, Asks::default(), Ahead::default(), RepeatedRows::All)
     }
 
     /// As [`XlsxStream::markdown`], asking for the descriptions of the pictures where `asks`
@@ -257,9 +266,14 @@ impl XlsxStream {
     /// read ([`Chunks::next_piece`]), answered in any order ([`Chunks::supply`]) while the
     /// reading reads on within `ahead`. With nothing asked, no request comes and the text is
     /// [`XlsxStream::markdown`]'s. A sheet shows no embedded object: none is asked for.
+    /// `repeated` says how a run of identical rows is written.
     #[must_use]
-    pub fn described(&self, chunk_chars: usize, asks: Asks, ahead: Ahead) -> Chunks {
-        Chunks(Supplied::new(self.sheets(asks, WINDOW_ROWS), chunk_chars, ahead))
+    pub fn described(&self, chunk_chars: usize, asks: Asks, ahead: Ahead, repeated: RepeatedRows) -> Chunks {
+        Chunks(Supplied::new(
+            self.sheets(asks, WINDOW_ROWS, repeated),
+            chunk_chars,
+            ahead,
+        ))
     }
 
     /// The sheets as Markdown written to `sink`, a window at a time; what the reading met.
@@ -267,7 +281,7 @@ impl XlsxStream {
     /// # Errors
     /// As [`Chunks`], and `sink`'s ([`XlsxStreamError::Package`] [`StreamError::Io`]).
     pub fn write_markdown(&self, sink: &mut dyn Write) -> Result<Pass, XlsxStreamError> {
-        let mut sheets = self.sheets(Asks::default(), WINDOW_ROWS);
+        let mut sheets = self.sheets(Asks::default(), WINDOW_ROWS, RepeatedRows::All);
         while let Some(text) = sheets.next_text()? {
             sink.write_all(text.as_bytes())
                 .map_err(|e| StreamError::Io(e.to_string()))?;
@@ -275,10 +289,11 @@ impl XlsxStream {
         Ok(sheets.pass())
     }
 
-    fn sheets(&self, asks: Asks, window: usize) -> Sheets {
+    fn sheets(&self, asks: Asks, window: usize, repeated: RepeatedRows) -> Sheets {
         Sheets {
             workbook: Arc::clone(&self.workbook),
             window,
+            repeated,
             next: 0,
             sheet: None,
             asks,
@@ -290,8 +305,8 @@ impl XlsxStream {
     }
 
     #[cfg(test)]
-    fn windows_of(&self, window: usize) -> Sheets {
-        self.sheets(Asks::default(), window)
+    fn windows_of(&self, window: usize, repeated: RepeatedRows) -> Sheets {
+        self.sheets(Asks::default(), window, repeated)
     }
 }
 
@@ -314,6 +329,10 @@ struct Table {
     columns: Option<(u32, u32)>,
     /// The header row's cells as written (Markdown), by column, in column order.
     header: Vec<(u32, String)>,
+    /// How a run of identical rows is written.
+    repeated: RepeatedRows,
+    /// The run the last row written started, where runs are written once.
+    run: Option<Run>,
     /// Each number format read once.
     formats: HashMap<Option<Arc<str>>, CellFormat>,
     /// The formula cells with no saved value written since the count was last taken.
@@ -351,49 +370,75 @@ impl Table {
     }
 
     /// The window's rows written to `out` as table rows (a header and table opened where
-    /// none is, a new one where the window fills a column outside the open one's); the
-    /// rows written, and whether a new table was started for wider columns.
+    /// none is, a new one where the window fills a column outside the open one's), counted
+    /// in `counters`.
     fn write(
         &mut self,
         rows: &[TypedRow],
         date1904: bool,
         reader: &SheetReader<'_>,
         out: &mut String,
-    ) -> (usize, bool) {
-        let shown: Vec<Vec<(u32, String)>> = rows
+        counters: &mut Counters,
+    ) {
+        let shown: Vec<(u32, Vec<(u32, String)>)> = rows
             .iter()
-            .map(|r| self.shown(r, date1904, reader))
-            .filter(|r| !r.is_empty())
+            .map(|r| (r.number, self.shown(r, date1904, reader)))
+            .filter(|(_, cells)| !cells.is_empty())
             .collect();
-        let Some(extent) = extent(shown.iter().flatten().map(|(c, _)| *c)) else {
-            return (0, false);
+        let Some(extent) = extent(shown.iter().flat_map(|(_, cells)| cells).map(|(c, _)| *c)) else {
+            return;
         };
-        let mut written = 0;
-        let mut widened = false;
         let mut rows = shown.into_iter();
         match self.columns {
             None => {
-                let Some(header) = rows.next() else { return (0, false) };
+                let Some((number, header)) = rows.next() else { return };
                 let columns = self.given.unwrap_or(extent);
                 let columns = (columns.0.min(extent.0), columns.1.max(extent.1));
                 self.header = header;
                 self.open(columns, out);
-                written += 1;
+                counters.rows += 1;
+                if self.repeated == RepeatedRows::Once {
+                    self.run = Some(Run::new(number, self.header.clone()));
+                }
             }
             Some(open) if extent.0 < open.0 || extent.1 > open.1 => {
+                self.end_run(out, counters);
                 out.push('\n');
                 self.open((open.0.min(extent.0), open.1.max(extent.1)), out);
-                written += 1;
-                widened = true;
+                counters.rows += 1;
+                counters.tables_widened += 1;
             }
             Some(_) => {}
         }
         let columns = self.columns.unwrap_or(extent);
-        for row in rows {
-            line(columns, &row, out);
-            written += 1;
+        for (number, cells) in rows {
+            if self.run.as_mut().is_some_and(|run| run.takes(number, &cells)) {
+                continue;
+            }
+            self.end_run(out, counters);
+            line(columns, &cells, out);
+            counters.rows += 1;
+            if self.repeated == RepeatedRows::Once {
+                self.run = Some(Run::new(number, cells));
+            }
         }
-        (written, widened)
+    }
+
+    /// The open run ended, if there is one: its repeats written to `out` as their note, or
+    /// in full where they are too few for one.
+    fn end_run(&mut self, out: &mut String, counters: &mut Counters) {
+        let (Some(run), Some(columns)) = (self.run.take(), self.columns) else {
+            return;
+        };
+        if let Some(note) = run.note() {
+            line(columns, &[(columns.0, note)], out);
+            counters.rows_repeated += run.repeats();
+        } else {
+            for _ in 0..run.repeats() {
+                line(columns, &run.cells, out);
+            }
+            counters.rows += run.repeats();
+        }
     }
 
     /// A table over `columns` opened: its header row and delimiter row written.
@@ -472,6 +517,7 @@ fn cell_markdown(text: &str) -> String {
 struct Sheets {
     workbook: Arc<Workbook>,
     window: usize,
+    repeated: RepeatedRows,
     /// The next sheet's place in the list.
     next: usize,
     sheet: Option<Sheet>,
@@ -512,7 +558,10 @@ impl Sheets {
                     reader,
                     dimension: None,
                     labelled: false,
-                    table: Table::default(),
+                    table: Table {
+                        repeated: self.repeated,
+                        ..Table::default()
+                    },
                 });
             }
             let mut text = String::new();
@@ -563,7 +612,10 @@ impl Sheets {
                 .next_piece()
                 .map_err(|e| XlsxStreamError::of_sheet(&sheet.entry.name, e))?;
             match piece {
-                None => return Ok(true),
+                None => {
+                    sheet.table.end_run(out, &mut self.counters);
+                    return Ok(true);
+                }
                 Some(SheetPiece::Element(element)) => {
                     if ooxml_xml::view::local(&element) == "dimension" {
                         let reference = element.attribute(None, "ref").unwrap_or_default().trim().to_owned();
@@ -576,7 +628,9 @@ impl Sheets {
                 Some(SheetPiece::Rows(rows)) => {
                     let mut table = String::new();
                     let opened = sheet.table.columns.is_some();
-                    let (written, widened) = sheet.table.write(&rows, date1904, reader, &mut table);
+                    sheet
+                        .table
+                        .write(&rows, date1904, reader, &mut table, &mut self.counters);
                     self.counters.formulas_unsaved += std::mem::take(&mut sheet.table.unsaved);
                     if table.is_empty() {
                         continue;
@@ -586,8 +640,6 @@ impl Sheets {
                         out.push('\n');
                     }
                     out.push_str(&table);
-                    self.counters.rows += written;
-                    self.counters.tables_widened += usize::from(widened);
                     return Ok(false);
                 }
             }

@@ -427,9 +427,11 @@ impl Port<'_> {
         let grid = self.grid(area.first).map_err(|barred| (area.first, barred))?;
         // a block over a hidden cell is never as saved: that would tell whether the cell is
         let over = |area: Area| hidden.is_some_and(|hidden| hidden.iter().any(|h| meet(area, *h)));
-        let kept = |block: &Block| self.held.cache.is_input() && block.saved && !over(block.area);
-        let Some(block) = grid.index.blocks.meeting(cells).find(|b| !kept(b)) else {
-            return Ok(grid);
+        let kept = |block: &Block| self.held.cache.is_input() && !over(block.area);
+        let block = match grid.barred(cells, kept, self.reading.cancel) {
+            Ok(None) => return Ok(grid),
+            Ok(Some(block)) => block,
+            Err(_) => return Err((area.first, Content::Stopped)),
         };
         let at = Cell {
             row: first.row.max(block.area.first.row),
@@ -630,7 +632,10 @@ impl Cells for Port<'_> {
             first: plain(area.first),
             last: plain(area.last),
         };
-        let found = grid.next(cells, after.map(plain))?;
+        let Ok(found) = grid.next(cells, after.map(plain), self.reading.cancel) else {
+            return Some((area.first, Content::Stopped));
+        };
+        let found = found?;
         let at = on(area.first.sheet, found.at);
         Some((at, self.content(grid, &found, at)))
     }
