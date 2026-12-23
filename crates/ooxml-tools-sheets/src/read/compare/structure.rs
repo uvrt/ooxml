@@ -11,10 +11,10 @@
 use super::super::read_error;
 use crate::call::BookCall;
 use ooxml_base::pystr::casefold;
+use ooxml_formula::normalise;
 use ooxml_sheets::address::quote_sheet;
 use ooxml_sheets::cells::{area_of, ConditionalFormat, RuleNode, SheetStructure, Validation};
 use ooxml_sheets::column_letters;
-use ooxml_sheets::formula::normalise;
 use ooxml_sheets::source::SourceError;
 use ooxml_sheets::{Area, Cell};
 use ooxml_tools::ToolError;

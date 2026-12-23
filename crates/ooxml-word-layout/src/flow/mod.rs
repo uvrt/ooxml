@@ -346,7 +346,8 @@ mod source;
 pub use again::OldFlow;
 pub use cache::MeasureCache;
 use cache::{Kept, KeptTable};
-pub use drop::DropCap;
+
+pub use drop::{is_drop_cap, DropCap};
 use notes::ParaNotes;
 pub use notes::{CellNotes, NoteForms};
 
@@ -419,6 +420,14 @@ impl<'a, 'm> FlowMaker<'a, 'm> {
     #[must_use]
     pub fn carry_on(mut self) -> FlowMaker<'a, 'm> {
         self.carry_on = true;
+        self
+    }
+
+    /// Each paragraph keeps what its lines are broken from, so that they can be broken again
+    /// beside what the flow itself does not hold (a header's or footer's frames).
+    #[must_use]
+    pub fn breaks_again(mut self) -> FlowMaker<'a, 'm> {
+        self.wraps = true;
         self
     }
 

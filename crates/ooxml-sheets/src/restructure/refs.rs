@@ -14,9 +14,9 @@
 
 use super::lines::Lines;
 use crate::book::fold_name;
-use crate::formula::sheets::read_prefix;
-use crate::formula::{tokens, TokenKind, Unclosed};
+use crate::formula::read_prefix;
 use ooxml_base::pystr::casefold;
+use ooxml_formula::{tokens, TokenKind, Unclosed};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// What `#REF!` is written as.

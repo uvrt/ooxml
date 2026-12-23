@@ -24,7 +24,7 @@ mod line_numbers;
 pub mod names;
 mod page_stories;
 mod paragraphs;
-mod positions;
+pub(crate) mod positions;
 mod separators;
 mod spans;
 pub mod svg;
@@ -339,6 +339,8 @@ struct LineSet<'a> {
     frame: Option<&'a crate::geometry::PageFrame>,
     /// The right edge a note separator's line is cut at.
     clip: Option<Px>,
+    /// How wide its text is laid out, where it is not a text column of the page (a frame's).
+    width: Option<Px>,
     /// What a text box draws its automatic text in, where no shading decides.
     automatic: Option<&'a str>,
     /// The page (0-based).
@@ -629,7 +631,13 @@ fn paint_set(
                 .get(k + 1)
                 .is_some_and(|n| n.source == LineSource::Flow { item });
             if !next_same {
-                paragraph_rules(set, model, document, (k, item, width(line.column)), to.out);
+                paragraph_rules(
+                    set,
+                    model,
+                    document,
+                    (k, item, set.width.unwrap_or_else(|| width(line.column))),
+                    to.out,
+                );
             }
         }
     }
@@ -682,6 +690,7 @@ fn body_set<'a>(
         story: None,
         frame: Some(frame),
         clip: None,
+        width: None,
         automatic: None,
         page: geometry.page,
         paragraph_tops: &[],
@@ -709,6 +718,7 @@ fn story_set<'a>(
         story: header_or_footer.then(|| (story.kind, story.part.clone())),
         frame: header_or_footer.then_some(frame),
         clip: story.clip,
+        width: story.width,
         automatic: None,
         page,
         paragraph_tops: &story.walked.paragraph_tops,

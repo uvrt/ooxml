@@ -14,7 +14,7 @@ use super::delete::{drop_unused_caches, pivot_tables, referents, referred, table
 use super::sites::{rewritten, sites, Site, SiteKind};
 use super::{guard, opened, place_of, places_of, unchanged, Managed, Referent, Refused, SheetChange, SheetError, NS_R};
 use crate::address::quote_sheet;
-use crate::formula::sheets::drop_tables;
+use crate::formula::drop_tables;
 use crate::items::local;
 use crate::policy::Allowed;
 use crate::write::after_cells_removed;

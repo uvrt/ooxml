@@ -666,6 +666,7 @@ impl PageContext<'_> {
             number,
             last: number + 1 == current.count(),
             after: Px::twips(p.after).value(),
+            above: Px::ZERO.value(),
             wraps: stack.wraps,
             column: super::floats::wrap_column(section, self.mode15, column),
         };

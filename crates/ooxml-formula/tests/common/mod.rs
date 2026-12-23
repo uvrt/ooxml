@@ -1,0 +1,105 @@
+//! Made-up sheets in memory: the `Cells` port the tests, the bench and the examples share.
+#![allow(dead_code)] // each test program uses its part
+
+use ooxml_formula::{Area, Calculation, Cell, Cells, Content, ExcelError, Formulas, Reason, Setup, Value};
+use std::collections::BTreeMap;
+
+/// Sheets 1 (`R`) and 2 (`D`), and one name (`Rates`, over `D!C1:C6`).
+#[derive(Default)]
+pub struct Sheets {
+    pub cells: BTreeMap<Cell, Content>,
+    pub formulas: Formulas,
+}
+
+pub const SETUP: Setup = Setup {
+    cells: 50_000_000,
+    en_us: true,
+};
+
+pub struct Never;
+impl ooxml_base::Cancel for Never {
+    fn is_cancelled(&self) -> bool {
+        false
+    }
+}
+
+pub fn at(sheet: u32, row: u32, column: u32) -> Cell {
+    Cell { sheet, row, column }
+}
+
+pub fn number(n: f64) -> Content {
+    Content::Value(Value::Number(n))
+}
+
+impl Sheets {
+    pub fn put(&mut self, at: Cell, content: Content) {
+        self.cells.insert(at, content);
+    }
+
+    pub fn formula(&mut self, at: Cell, text: &str) {
+        let formula = self.formulas.read(text, at);
+        self.put(at, Content::Formula(formula));
+    }
+
+    pub fn text(&mut self, at: Cell, text: &str) {
+        self.put(at, Content::Value(Value::Text(text.into())));
+    }
+
+    pub fn error(&mut self, at: Cell, code: &str) {
+        self.put(at, Content::Value(Value::Error(ExcelError::from_code(code).unwrap())));
+    }
+
+    pub fn value(&self, at: Cell) -> Value {
+        Calculation::new(self, &Never, SETUP).value(at).unwrap()
+    }
+
+    /// A formula's value in `R!A100`.
+    pub fn of(&mut self, text: &str) -> Value {
+        self.formula(at(1, 100, 1), text);
+        self.value(at(1, 100, 1))
+    }
+}
+
+impl Cells for Sheets {
+    fn cell(&self, at: Cell) -> Content {
+        self.cells.get(&at).cloned().unwrap_or(Content::Value(Value::Blank))
+    }
+
+    fn next(&self, area: &Area, after: Option<Cell>) -> Option<(Cell, Content)> {
+        let (first, last) = (area.first, area.last);
+        let mut from = match after {
+            None => first,
+            Some(cell) if cell.column < last.column => at(cell.sheet, cell.row, cell.column + 1),
+            Some(cell) => at(cell.sheet, cell.row + 1, first.column),
+        };
+        while from <= last {
+            let (cell, content) = self.cells.range(from..=last).next()?;
+            if cell.column < first.column {
+                from = at(cell.sheet, cell.row, first.column);
+            } else if cell.column > last.column {
+                from = at(cell.sheet, cell.row + 1, first.column);
+            } else {
+                return Some((*cell, content.clone()));
+            }
+        }
+        None
+    }
+
+    fn sheet(&self, prefix: &str) -> Result<u32, Reason> {
+        match prefix {
+            "R" => Ok(1),
+            "D" => Ok(2),
+            _ => Err(Reason::Reference),
+        }
+    }
+
+    fn named(&self, text: &str, _: Cell) -> Result<Area, Reason> {
+        match text {
+            "Rates" => Ok(Area {
+                first: at(2, 1, 3),
+                last: at(2, 6, 3),
+            }),
+            _ => Err(Reason::Reference),
+        }
+    }
+}

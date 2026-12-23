@@ -11,12 +11,16 @@
 //! estimated stand-in for it; a story holding one is reported in
 //! [`StoryTable::unsupported`], since Word lays its text out beside the drawing.
 //!
+//! A story with frames (`w:framePr`) is laid out by [`crate::story_layout`]; one it cannot
+//! lay out with them is laid out without and listed in [`StoryTable::frame_limits`].
+//!
 //! Must not: draw a story.
 
 use crate::flow::{FlowContext, FlowItem, FlowMaker, FlowState, Labels, ParaItem};
 use crate::paragraph::MeasuredParagraph;
 use crate::px::Px;
 use crate::sections::{Sections, StoryKind};
+use crate::story_layout::{FrameLimit, Story, StoryPlace, StoryText};
 use crate::vertical::{keeps_space_before_at_page_top, page_top_gap, paragraph_gap};
 use crate::{faces::Faces, table::TableLayout};
 use ooxml_base::Locale;
@@ -49,6 +53,17 @@ pub struct StoryTable {
     by_section: Vec<BTreeMap<StoryKind, (Px, Px)>>,
     /// The stories holding what this layout does not lay out in one, by relationship id.
     pub unsupported: Vec<String>,
+    /// The stories laid out as if they had no frames, by section and relationship id, and
+    /// why.
+    pub frame_limits: BTreeMap<(usize, Text), FrameLimit>,
+}
+
+impl StoryTable {
+    /// Whether story `id` is laid out with its frames in `section`.
+    pub fn frames(&self, section: usize, id: &Text) -> bool {
+        // Most documents have none: no key is made for them.
+        self.frame_limits.is_empty() || !self.frame_limits.contains_key(&(section, id.clone()))
+    }
 }
 
 impl StoryHeights for StoryTable {
@@ -204,59 +219,74 @@ pub fn stack_height(items: &[FlowItem], mode15: bool) -> Px {
     y
 }
 
-type HeightKey = (Text, i64, i64, [i64; 7]);
+/// What a story's layout depends on beyond its blocks: the page's size and margins.
+pub(crate) type StoryKey = (Text, i64, i64, [i64; 7]);
 
-/// How far a header or footer reaches from its edge distance: its blocks laid out as the
-/// body of one section of one column with the page's size and margins, stacked
-/// (`story_height`).
-pub fn story_height(
-    cx: &StoryContext<'_>,
-    model: &mut Model,
-    state: &mut FlowState,
-    blocks: &[Block],
-    props: &SectionProps,
-) -> Px {
-    let flow = story_flow(cx, model, state, blocks, props);
+/// The [`StoryKey`] of story `id` in a section of `props`.
+pub(crate) fn story_key(id: &Text, props: &SectionProps) -> StoryKey {
     let m = &props.margins;
-    let width = props.page_size.width - m.left - m.right - m.gutter;
-    let items: Vec<FlowItem> = flow
-        .items
-        .into_iter()
-        .map(|item| match (&item, &item.para().and_then(|p| blocks.get(p.body))) {
-            (FlowItem::Para(p), Some(Block::Paragraph(paragraph))) if wraps_text(paragraph) => {
-                FlowItem::Para(Arc::new(stand_in(cx.document, model, paragraph, p, width)))
-            }
-            _ => item,
-        })
-        .collect();
-    stack_height(&items, crate::input::rules(cx.document).mode15())
+    (
+        id.clone(),
+        props.page_size.width,
+        props.page_size.height,
+        [m.top, m.right, m.bottom, m.left, m.header, m.footer, m.gutter],
+    )
 }
 
-/// A header's or footer's flow: its blocks laid out as the body of one section of one
-/// column with the page's size and margins (`story_height`'s).
-pub fn story_flow(
+/// How far a story without frames reaches from its edge distance: its blocks laid out as
+/// the body of one section of one column with the page's size and margins, stacked
+/// (`story_height`).
+pub(crate) fn stacked_height(cx: &StoryContext<'_>, model: &mut Model, story: &StoryText, props: &SectionProps) -> Px {
+    let m = &props.margins;
+    let width = props.page_size.width - m.left - m.right - m.gutter;
+    let mode15 = crate::input::rules(cx.document).mode15();
+    let paragraph = |item: &FlowItem| match story.blocks.get(item.body()) {
+        Some(Block::Paragraph(p)) if wraps_text(p) => Some(Arc::clone(p)),
+        _ => None,
+    };
+    if !story.flow.items.iter().any(|item| paragraph(item).is_some()) {
+        return stack_height(&story.flow.items, mode15);
+    }
+    let items: Vec<FlowItem> = story
+        .flow
+        .items
+        .iter()
+        .map(|item| match (item, paragraph(item)) {
+            (FlowItem::Para(p), Some(paragraph)) => {
+                FlowItem::Para(Arc::new(stand_in(cx.document, model, &paragraph, p, width)))
+            }
+            _ => item.clone(),
+        })
+        .collect();
+    stack_height(&items, mode15)
+}
+
+/// The flow of `blocks` of a header or footer, their paragraphs' list labels `labels`: laid
+/// out as the body of one section of one column with the page's size and margins
+/// (`story_height`'s); `again` where its lines may be broken again.
+pub(crate) fn flow_of(
     cx: &StoryContext<'_>,
-    model: &mut Model,
-    state: &mut FlowState,
-    blocks: &[Block],
+    (model, state): (&mut Model, &mut FlowState),
+    (blocks, labels): (&[Block], &[Option<String>]),
     props: &SectionProps,
+    again: bool,
 ) -> crate::flow::Flow {
     let document = cx.document;
     let paragraphs = blocks.iter().filter(|b| matches!(b, Block::Paragraph(_))).count();
     let sections = Sections::new(&[story_section(props, paragraphs)], false);
-    let labels = story_labels(model, document, blocks);
     let fcx = FlowContext {
         document,
         blocks,
         sections: &sections,
-        labels: Labels::Given(&labels),
+        labels: Labels::Given(labels),
         faces: cx.faces,
         locale: cx.locale,
         decimal: cx.decimal,
         tables: cx.tables,
         roles: &[],
     };
-    FlowMaker::new(&fcx, model, state).build()
+    let maker = FlowMaker::new(&fcx, model, state);
+    if again { maker.breaks_again() } else { maker }.build()
 }
 
 /// Whether a story paragraph holds a floating drawing text wraps around: docx2svg lays
@@ -312,39 +342,62 @@ impl StoryTable {
     pub fn compute(cx: &StoryContext<'_>, model: &mut Model, state: &mut FlowState) -> StoryTable {
         let document = cx.document;
         let mut table = StoryTable::default();
-        let mut memo: HashMap<HeightKey, Px> = HashMap::new();
+        let mut memo: HashMap<StoryKey, (Px, Option<Arc<Story>>)> = HashMap::new();
         for (index, (headers, footers)) in story_references(&document.sections).into_iter().enumerate() {
             let Some(section) = document.sections.get(index) else {
                 continue;
             };
             let props = &section.properties;
-            let mut height = |references: &BTreeMap<Text, Text>, kind: StoryKind| -> Px {
+            let place = |header| StoryPlace {
+                props,
+                header,
+                odd: true,
+                left: Px::ZERO,
+            };
+            // Its height, and the story itself where it has frames.
+            let mut laid = |references: &BTreeMap<Text, Text>, kind: StoryKind, header: bool| {
+                let nothing = (Px::ZERO, None);
                 let Some(id) = references.get(kind.name()) else {
-                    return Px::ZERO;
+                    return nothing;
                 };
                 let Some(blocks) = document.stories.get(id).filter(|b| !b.is_empty()) else {
-                    return Px::ZERO;
+                    return nothing;
                 };
-                let m = &props.margins;
-                let key = (
-                    id.clone(),
-                    props.page_size.width,
-                    props.page_size.height,
-                    [m.top, m.right, m.bottom, m.left, m.header, m.footer, m.gutter],
-                );
+                let key = story_key(id, props);
                 if let Some(found) = memo.get(&key) {
-                    return *found;
+                    return found.clone();
                 }
                 if let Some(why) = unsupported_in(blocks) {
                     table.unsupported.push(format!("{id}: {why}"));
                 }
-                let found = story_height(cx, model, state, blocks, props);
-                memo.insert(key, found);
+                let story = Story::new(cx, model, state, (blocks, true), props);
+                let height = story.height(cx, model, &place(header));
+                let found = (height, story.framed().then(|| Arc::new(story)));
+                memo.insert(key, found.clone());
                 found
             };
-            let mut kinds = BTreeMap::new();
+            let mut stories = Vec::new();
             for kind in StoryKind::ALL {
-                kinds.insert(kind, (height(&headers, kind), height(&footers, kind)));
+                stories.push((kind, laid(&headers, kind, true), laid(&footers, kind, false)));
+            }
+            let mut kinds = BTreeMap::new();
+            for (kind, header, footer) in stories {
+                let mut heights = (header.0, footer.0);
+                let body = place(true).body(heights);
+                for (story, references, is_header) in [(header.1, &headers, true), (footer.1, &footers, false)] {
+                    let limit = story.and_then(|s| s.limit(cx, &place(is_header), body));
+                    let (Some(limit), Some(id)) = (limit, references.get(kind.name())) else {
+                        continue;
+                    };
+                    let Some(blocks) = document.stories.get(id) else {
+                        continue;
+                    };
+                    let plain = Story::new(cx, model, state, (blocks, false), props);
+                    let height = plain.height(cx, model, &place(is_header));
+                    *if is_header { &mut heights.0 } else { &mut heights.1 } = height;
+                    table.frame_limits.insert((index, id.clone()), limit);
+                }
+                kinds.insert(kind, heights);
             }
             table.by_section.push(kinds);
         }

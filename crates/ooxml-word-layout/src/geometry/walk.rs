@@ -10,11 +10,13 @@
 
 use super::linebox::{baseline_in_box, text_band, LineBox};
 use super::lines::{DrawnLine, LineSource};
-use crate::flow::FlowItem;
+use crate::flow::{FlowItem, ParaItem, TableItem};
 use crate::paginate::table_gap;
 use crate::px::Px;
+use crate::rebreak::{Lines, Rebroken};
 use crate::table::{PlacedRow, TableRequest};
 use crate::vertical::{keeps_space_before_at_page_top, page_top_gap, paragraph_gap};
+use std::sync::Arc;
 
 /// What walking a flow drew: its lines (cells' included) and its tables' rows, by item.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -60,6 +62,27 @@ pub struct WalkFrom {
     pub bottom: Option<Px>,
 }
 
+/// What a flow's lines are laid beside or below while it is walked: a header's or footer's
+/// frames.
+pub(crate) trait Obstacles {
+    /// The walk comes to item `index`, a paragraph's or table's top at `top`.
+    fn reach(&mut self, index: usize, top: Px);
+
+    /// Line `number` of paragraph `p` (item `index`), its lines as they stand `lines`,
+    /// would go at `y` with `above` over it: where it goes, and the lines where they are
+    /// broken again.
+    fn line(
+        &mut self,
+        paragraph: (usize, &ParaItem),
+        lines: &Lines<'_>,
+        number: usize,
+        at: (Px, Px),
+    ) -> (Px, Option<Arc<Rebroken>>);
+
+    /// Where a table goes that would be from `y` down to `end`.
+    fn table(&mut self, t: &TableItem, span: (Px, Px)) -> Px;
+}
+
 /// The gap above a paragraph's first line and what of it is in its box (`_walk`).
 fn gap_above(item: &crate::flow::ParaItem, previous: Option<&FlowItem>, first: bool, mode15: bool) -> (Px, Px) {
     if first {
@@ -95,9 +118,23 @@ pub fn walk(items: &[FlowItem], from: &WalkFrom) -> Walked {
     walk_between(items, from, (0, 0), (items.len(), 0))
 }
 
+/// Walk `items` whole from `from.top`, its lines kept off `around`.
+pub(crate) fn walk_around(items: &[FlowItem], from: &WalkFrom, around: &mut dyn Obstacles) -> Walked {
+    walked(items, from, ((0, 0), (items.len(), 0)), Some(around))
+}
+
 /// Walk `items` from line `start.1` of item `start.0` up to (not including) line `end.1`
 /// of item `end.0`, from `from.top` (`_walk` between two positions).
 pub fn walk_between(items: &[FlowItem], from: &WalkFrom, start: (usize, usize), end: (usize, usize)) -> Walked {
+    walked(items, from, (start, end), None)
+}
+
+fn walked<'o>(
+    items: &[FlowItem],
+    from: &WalkFrom,
+    (start, end): ((usize, usize), (usize, usize)),
+    mut around: Option<&mut (dyn Obstacles + 'o)>,
+) -> Walked {
     let mut out = Walked::default();
     let mut y = from.top;
     let mut previous: Option<&FlowItem> = None;
@@ -113,7 +150,7 @@ pub fn walk_between(items: &[FlowItem], from: &WalkFrom, start: (usize, usize), 
                 if !first {
                     y += table_gap(previous, t);
                 }
-                let request = TableRequest {
+                let mut request = TableRequest {
                     y,
                     bottom: y + Px::int(10_000_000),
                     row: 0,
@@ -123,6 +160,12 @@ pub fn walk_between(items: &[FlowItem], from: &WalkFrom, start: (usize, usize), 
                     split_kept: false,
                     stop: None,
                 };
+                if let Some(around) = around.as_deref_mut() {
+                    around.reach(index, y);
+                    let Ok(laid) = t.flow.place(&request) else { break };
+                    request.y = around.table(t, (y, laid.end));
+                    request.bottom = request.y + Px::int(10_000_000);
+                }
                 let Ok(laid) = t.flow.place(&request) else { break };
                 y = laid.end;
                 for (k, row) in laid.rows.iter().enumerate() {
@@ -147,6 +190,7 @@ pub fn walk_between(items: &[FlowItem], from: &WalkFrom, start: (usize, usize), 
             from,
             (from_line, end),
             (y, previous, &mut first),
+            around.as_deref_mut(),
         );
         previous = Some(item);
     }
@@ -161,20 +205,40 @@ fn walk_paragraph(
     from: &WalkFrom,
     (from_line, end): (usize, (usize, usize)),
     (mut y, previous, first): (Px, Option<&FlowItem>, &mut bool),
+    mut around: Option<&mut (dyn Obstacles + '_)>,
 ) -> Px {
-    let count = p.measured.heights.len();
+    let mut lines = Lines::Flow(p);
     let mut space_before = Px::ZERO;
-    for (number, height) in p.measured.heights.iter().enumerate().skip(from_line) {
+    let mut number = from_line;
+    while number < lines.count() {
         if (index, number) >= end {
             return y;
         }
+        let mut above = Px::ZERO;
         if number == 0 {
-            out.paragraph_tops.push((index, paragraph_top(p, previous, *first, y)));
+            let top = paragraph_top(p, previous, *first, y);
+            out.paragraph_tops.push((index, top));
             let (gap, boxed) = gap_above(p, previous, *first, from.mode15);
-            y += gap + p.top_border;
+            // The space after the paragraph before stays where it is where the line moves.
+            above = gap.min(boxed) + p.top_border;
+            y += gap - gap.min(boxed);
             space_before = boxed + p.top_border;
+            if let Some(around) = around.as_deref_mut() {
+                around.reach(index, top);
+            }
         }
-        let last = number + 1 == count;
+        if let Some(around) = around.as_deref_mut() {
+            let (at, again) = around.line((index, p), &lines, number, (y, above));
+            y = at;
+            if let Some(again) = again {
+                lines = Lines::Again(again);
+            }
+        }
+        y += above;
+        let Some(height) = lines.heights().get(number) else {
+            break;
+        };
+        let last = number + 1 == lines.count();
         let mut space_after = Px::ZERO;
         if last {
             let same_next = items
@@ -192,7 +256,7 @@ fn walk_paragraph(
             if number == 0 { space_before } else { Px::ZERO },
             space_after,
         );
-        if p.draws(number) {
+        if p.placeholder.is_none() && !lines.measured().undrawn.contains(&number) {
             out.lines.push(DrawnLine {
                 source: LineSource::Flow { item: index },
                 block: Some(p.block),
@@ -209,8 +273,9 @@ fn walk_paragraph(
         }
         y += height.pitch();
         *first = false;
+        number += 1;
     }
-    if (index, count) <= end {
+    if (index, lines.count()) <= end {
         y += p.border;
     }
     y

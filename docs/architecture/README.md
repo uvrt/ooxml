@@ -46,7 +46,7 @@ in the same PR. Don't add status lines: say what shipped in a changelog fragment
 **Non-goals**
 - New Office features during the port; a behaviour change needs its own approved item.
 - An MCP server, or Python escape hatches for running code.
-- A formula evaluator for Excel (there is none today).
+- A formula calculator that guesses: a formula is calculated where Excel was measured, or says why it is not (`ooxml-formula`; the user, 2026-12-22, lifting "no formula evaluator").
 - PyPI.
 - Depending on free-threaded Python for speed: everything heavy runs outside the interpreter lock on either build. Free-threaded 3.15t stays a supported target (Decisions, 2).
 
@@ -183,6 +183,7 @@ L4  ooxml-tools (contract: specs, strict-schema derive, validation, results, ref
 L3  ooxml-word  ooxml-word-layout   ooxml-slides  ooxml-slides-layout  ooxml-slides-render   ooxml-sheets
 L2  ooxml-drawingml  ooxml-chart  ooxml-metafile  ooxml-scene  ooxml-render (SVG writer)  ooxml-raster (PNG via resvg)
     ooxml-prepare (a picture part's overview and tiles for a vision model)
+    ooxml-formula (Excel formulas read and calculated, over a port of cells)
 L1  ooxml-opc  ooxml-schema (generated shared views: rels, mc, a:, c:)  ooxml-text  ooxml-fonts
     ooxml-colour (theme, transforms)  ooxml-numfmt (formats, dates, locales)  ooxml-markdown  ooxml-provenance (records' text)
 L0  ooxml-base (units, exact arithmetic, ids, digests, errors, Context ports)  ooxml-xml (lossless tree)
@@ -248,6 +249,10 @@ What each crate owns, the outline of its API, and what it must not do:
 - **`ooxml-prepare`** (round 71; over `ooxml-raster` and `ooxml-metafile`, layer 2)
   - Owns: a picture part prepared for a vision model from its reader -- an overview (exact box means), tiles at source resolution (or halved within `max_tiles`) with a detail measure, its SHA-256; a PNG read and written row by row.
   - Must not: hold a streamed picture's pixels whole, cut anything silently (notes and `skipped` say what was not made), or keep anything after a call.
+- **`ooxml-formula`** (layer 2; over `ooxml-base` alone)
+  - Owns: a formula's tokens and the forms comparisons use (`normalise`, `shift`); its tree relative to the cell, one for every cell that holds the same relative formula; Excel's values, coercion, order and arithmetic, each measured (`crates/ooxml-oracle/excel/observations/formulas-excel.json`); one table of functions, a row each; a cell calculated on demand on a stack of its own, within a limit and a cancellation.
+  - The rule: a formula gives Excel's value (its errors are values) or "not calculated" with the reason, the name and the first cell that caused it. It never guesses, and nothing hides "not calculated": not `IFERROR`, not an error beside it. Only the branch `IF` or `IFERROR` takes counts.
+  - Must not: open a workbook, know a tool or a clock, or let a result hang on the platform's maths library, on a map's order, or on which cell is asked first. Sheets, names and structured references are the host's, through its port (`Cells`).
 - **`ooxml-word`**
   - Owns: generated `w:` views; the styles cascade; numbering and labels; fields; sections; one address resolver; the id ledger; the tracked-change policy; validation rules; Markdown in and out; the edit commands.
   - Must not: lay out pages.
@@ -260,8 +265,8 @@ What each crate owns, the outline of its API, and what it must not do:
   - Owns: a resolved slide lowered to drawable elements, painted by `ooxml-render` under PowerPoint's rules and written as one SVG document per slide (marked for an editor where asked, and by part -- each member's markup and resources -- for a cache); pictures, picture fills and object previews loaded from the package (a metafile drawn by `ooxml-metafile`, else its bitmap preview); the faces a render measures and draws with; a slide's PNG drawn by `ooxml-raster` with the ooxml-fonts bundle's faces, through its way-in passes (`SlideRaster`).
   - Must not: resolve inheritance, lay text out or paint (the crates below do), or rasterise but through `ooxml-raster`.
 - **`ooxml-sheets`**
-  - Owns: the workbook model, a streaming pull reader, shared strings and styles, one A1 and formula tokenizer, regions, derive and query.
-  - Must not: evaluate formulas.
+  - Owns: the workbook model, a streaming pull reader, shared strings and styles, A1 addresses and names, regions, derive and query.
+  - Must not: calculate a formula itself (`ooxml-formula` does).
 - **`ooxml-tools`**
   - Owns: `ToolSpec`, `#[derive(ToolArgs)]` generating the strict-subset schema, intent rules, validation, `ToolResult` and `ToolError`, budgets and truncation, batch and read_batch, roles.
   - Must not: know about providers.
@@ -750,7 +755,7 @@ All are under 0.1 % of the edit budgets.
 - **DTDs:** never expanded. A document type with an external id stays opaque, and so do the entity references in text that it allows (as lxml keeps them). An internal DTD subset, and an entity reference in an attribute value, are refused: lxml writes them back in forms of libxml2's own that the core does not reproduce, and OOXML parts have none. External references are never fetched.
 - **Images:** dimensions and decoded size are checked before decoding.
 - **Metafiles:** record caps and bounds checks.
-- **Formulas:** length and token caps.
+- **Formulas:** 8,192 characters (Excel's own), 128 levels deep, a cap on the cells one calculation reads; past them "not calculated" with the reason.
 - **Calls:** a deadline and cancellation per call.
 
 **Fuzz targets** (cargo-fuzz) run nightly, and for 4 minutes per target on PRs that touch one. Corpora are seeded from the fixtures, and every crash becomes a test. The targets:
@@ -761,7 +766,7 @@ All are under 0.1 % of the edit budgets.
 - Markdown;
 - the metafile players;
 - numfmt;
-- the formula tokenizer;
+- formulas, read and calculated on a tiny sheet (`formula_calc`);
 - sfnt;
 - the tool argument validator.
 
@@ -1126,7 +1131,8 @@ The user's answers to §14's questions (2026-11-16):
     their hashes). Saves compare whole parts, and four differ from 0.1's harmlessly: a stamp's prefix, fixed `pa`
     where 0.1's lxml numbered them (`stamp-prefix-fixed-2026-12-04`), and PNG fallbacks rasterised from SVG,
     pixel-equal to 0.1's with other encoder bytes (`png-encoder-bytes-equal-pixels-2026-12-05`).
-17. **A workbook source serves saved values, never recalculated (2026-12-12).** Measured through the Excel oracle
+17. **A workbook source serves saved values (2026-12-12);** calculating them is allowed since 2026-12-22
+    (`formulas-calculated-2026-12-22`, the user), and a source does not do it yet. Measured through the Excel oracle
     (`crates/ooxml-oracle/excel/observations/saved-values-excel.json`), Excel keeps a formula's saved value on open
     unless the workbook asks for a full calculation, calculates manually, or was not last saved by a current Excel
     (it then recalculates on open: `StaleReason::RecalculatedOnOpen`). A source reading formula values Excel would

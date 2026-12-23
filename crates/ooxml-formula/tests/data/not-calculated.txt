@@ -1,0 +1,10 @@
+901 equal, and counts of a column compared cell by cell: 118 equal, 374 agree in the cells calculated
+Reference foobar: foobar
+Unmeasured negative_base: (-8)^(1/3) | (-27)^(1/3) | (-8)^0.2 | (-2)^(2/3) | (-32)^0.2 | (-2)^1.5 | (-8)^(-1/3) | (-8)^(1/3)
+Unmeasured text_length: COUNTA(D!U5&"x") | D!U5&"x"=""
+Unmeasured text_number: COUNT("1/5/2026","") | ROUND("2.5",0) | "5-"+0 | "--5"+0 | "%5"+0 | "5%%"+0 | "1.5"+0 | ".5"+0 | "5."+0 | "e5"+0 | "5a"+0 | "0x10"+0 | "1 000"+0 | "1/5/2026"+0 | D!A11+0 | "1,234"+0 | "$5"+0 | "(5)"+0 | "1 1/2"+0 | "12:30"+0 | "Jan 5, 2026"+0 | "5-Jan"+0
+Unmeasured text_order: "a"<"_" | "-"<"a" | "a-b"<"aa" | "ab"<"a-c" | "é"<"f"
+Unsupported intersection: SUM(D!C1:C3 D!C2:C5)
+Unsupported range_operator: SUM(D!C1:INDEX(D!C1:C6,3))
+Unsupported union: SUM((D!C1,D!C3))
+functions: AGGREGATE 1, AVERAGEIF 1, CEILING 2, CHAR 1, CHOOSE 2, CODE 1, COLUMN 1, CONCATENATE 1, COS 1, COUNTBLANK 1, COUNTIF 24, COUNTIFS 1, DATE 9, DATEDIF 2, DATEVALUE 3, DAY 2, DOLLAR 1, EDATE 1, EOMONTH 1, ERROR.TYPE 1, EXACT 2, EXP 4, FIND 2, FIXED 1, FLOOR 2, FOOBAR 1, HLOOKUP 1, HOUR 1, INDEX 5, INDIRECT 2, INT 4, ISBLANK 2, ISERR 1, ISERROR 1, ISLOGICAL 1, ISNUMBER 1, ISOWEEKNUM 1, ISTEXT 1, LARGE 1, LEFT 4, LEN 2, LN 4, LOG10 1, LOOKUP 2, MATCH 16, MEDIAN 2, MID 2, MOD 5, MONTH 1, N 2, NA 1, NETWORKDAYS 1, OFFSET 2, PI 2, PRODUCT 2, PROPER 1, RANK 1, REPT 1, ROUNDUP 2, ROW 1, ROWS 1, SEARCH 3, SECOND 1, SIN 2, SMALL 1, SQRT 3, STDEV 1, SUBSTITUTE 2, SUBTOTAL 1, SUMIF 3, SUMIFS 2, SUMPRODUCT 496, T 1, TAN 1, TEXT 11, TIME 2, TRIM 1, TRUNC 1, TYPE 1, UPPER 1, VALUE 4, VLOOKUP 6, WEEKDAY 4, WEEKNUM 2, YEAR 2, YEARFRAC 2, _xlfn.CONCAT 1, _xlfn.IFNA 1, _xlfn.IFS 1, _xlfn.ISOWEEKNUM 1, _xlfn.MAXIFS 1, _xlfn.SWITCH 1, _xlfn.TEXTJOIN 2, _xlfn.XLOOKUP 5

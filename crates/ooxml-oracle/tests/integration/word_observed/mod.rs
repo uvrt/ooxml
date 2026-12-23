@@ -34,6 +34,7 @@ mod notes;
 mod pagination;
 mod room_table;
 mod row_split;
+mod story_frames;
 mod strict;
 mod tab_stops;
 mod tables;

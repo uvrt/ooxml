@@ -106,8 +106,8 @@ fn lower_separator(walked: &mut Walked, separators: usize, before: i64) {
 }
 
 /// `props` as one text column `width` twips wide (`column_section`): what a footnote in
-/// one of its columns is broken in, its right margin moved in.
-fn column_props(props: &SectionProps, width: i64) -> SectionProps {
+/// one of its columns, or a header's frame, is broken in, its right margin moved in.
+pub(crate) fn column_props(props: &SectionProps, width: i64) -> SectionProps {
     let mut one = props.clone();
     let m = &props.margins;
     one.margins.right = props.page_size.width - m.left - m.gutter - width;
@@ -225,6 +225,7 @@ fn note_stack(job: &mut StoryJob<'_, '_>, mode15: bool, stack: &Stack<'_>) -> Re
         walked,
         clip: stack.clip,
         broken: crate::paginate::LineStore::new(),
+        width: None,
     }))
 }
 
@@ -397,6 +398,7 @@ fn note_area(
         walked,
         clip: None,
         broken: area.broken.clone(),
+        width: None,
     });
     Ok(out)
 }

@@ -18,10 +18,10 @@
 //!
 //! Must not: evaluate a formula, or give a formula's text in a message.
 
-use super::{tokens, Token, TokenKind};
 use crate::address::needs_quotes;
 use crate::book::fold_name;
 use ooxml_base::pystr::casefold;
+use ooxml_formula::{tokens, Token, TokenKind};
 use std::collections::BTreeSet;
 
 /// A reference's sheet prefix, read: its first and last sheet (`last` `None` for one sheet)

@@ -42,9 +42,10 @@ These are settled and are not reopened anywhere below.
    ooxml-edit's `Toolbox` session. `d:<id>` is one more address, usable by pptx-agent's and
    docx-agent's table and chart tools through the existing ref mechanism. It needs an
    ooxml-edit change (O2, O3 below), which is a dependency milestone.
-3. **Formulas: cached values only.** A formula's value is the one Excel cached. A formula
-   without a cached value is reported, never guessed. No recalculation is in scope; it may
-   be revisited on demand.
+3. **Formulas: calculated or reported, never guessed.** Lifted by the user on 2026-12-22;
+   until then only the values Excel cached were served, and the tools still do so. The
+   calculator (`crates/ooxml-formula`) gives the value Excel was measured to give, or says
+   which function or input it does not calculate; the tools take it up in a later step.
 4. **Locale is a caller setting** (default: `.` as the decimal separator). A number format
    with an explicit locale tag, such as `[$-409]`, is honoured for that format.
    *Shared locale (between R9 and R10, branch `locale-shared`):* the locale is the shared
@@ -81,7 +82,7 @@ These are settled and are not reopened anywhere below.
 
 **Non-goals**
 
-- **Recalculation** (decision 3). No formula evaluator, small or external.
+- ~~**Recalculation**~~ -- lifted by the user (2026-12-22, decision 3).
 - **Running macros.** A `.xlsm`'s VBA project is kept byte for byte and never read or run.
 - **Following links.** External workbook links, DDE links, web queries and data
   connections are reported, never opened or refreshed.
@@ -1474,8 +1475,7 @@ table column's cells, "Insert Cut Cells" before another column's) on
 
 1. ~~**Inserting and deleting rows and columns.**~~ Built in round 44 (RC), every
    dependent measured from Excel; what is not measured yet is refused, listed in RC.
-2. **Recalculation** (decision 3). What would trigger revisiting it: agents meeting
-   `no_cached_value` often enough in practice. Record the counts when they come.
+2. ~~**Recalculation**~~ Decided by the user on 2026-12-22 (decision 3).
 3. **Display strings before 0.3.** Whether an agent needs "as Excel shows it" for some
    formats sooner; if so, which formats, measured from Excel first.
 4. **Datasets after their source changes.** Stale marking is decided; whether

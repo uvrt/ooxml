@@ -175,6 +175,10 @@ id = "follow-restack-reported-2026-12-09"
 reason = "ppt_follow_sample: a restack that writes a copy is reported, the fewest shapes it moves each with what \"order\" (0.1 wrote it unreported); main's ruling on T5e-3b"
 
 [[decision]]
+id = "formulas-calculated-2026-12-22"
+reason = "formulas may be calculated (crates/ooxml-formula) where Excel was measured (excel/observations/formulas-excel.json, probes/formulas_probe.py), else the reply says what is not calculated and why; 0.1 served saved values only (xlsx-agent ROADMAP decision 3, architecture ruling 17); the user's ruling 2026-12-22"
+
+[[decision]]
 id = "from-file-faces-2026-12-17"
 reason = "Lato and Open Sans are laid out from the font bundle's own files, all four cuts (every character a cut maps at its hmtx advance, hhea line metrics, each cut's GPOS kern feature kept per glyph, no legacy kern table, so PowerPoint and Word still lay them out unkerned), instead of from compiled-in tables of the Regular and Bold over a sample of characters; the bundle's copy wins over an application folder's or the host's (the folder clause that measured a bundled family from a folder's copy is gone); upright and bold advances equal the old tables' on every character they held and the GPOS pairs every Lato pair they held; user rulings 2026-12-17, lane p5-f5h"
 
@@ -365,6 +369,10 @@ reason = "every block is stamped with an id when a document opens (phase3-stamp-
 [[decision]]
 id = "stamp-prefix-fixed-2026-12-04"
 reason = "stamps use the fixed pa prefix where 0.1's lxml numbered them (ns0, ns1, ...); a prefix means nothing to a reader; main's ruling"
+
+[[decision]]
+id = "story-frames-2026-12-22"
+reason = "a frame (w:framePr, no drop cap) in a header or footer is laid out and drawn where Word puts it, with the story's own text beside or below it in compatibility mode 15 and no height of its own, read from the paragraph's resolved properties, where w:framePr's attributes are inherited one by one along the style chain and by the paragraph, so that only a w:framePr stating them all resets its style's (0.1 replaced the element whole; drop caps too) (word/observations/story-frames-word.json, modes 15, 14 and none stated), where 0.1 refused every version whose header or footer paragraph states one; still refused: a stated frame that reaches the body's text, one an inside or outside alignment gives another height on every other page, a table that would go beside one, a floating drawing in one; such a frame only a style states stays an ordinary paragraph and is named as approximated, as is a floating table in a header or footer; lane fid-pr1"
 
 [[decision]]
 id = "structured-problems-2026-11-25"

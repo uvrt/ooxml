@@ -11,7 +11,8 @@ compressed one, for mtx_decode), DIR/markdown (the Markdown under python/, for
 markdown_parse), DIR/data (DATA_SEEDS: made-up exports, for data_import), DIR/picture (each
 media part of them, for png_rows), DIR/jpeg (each JPEG of them and ooxml-prepare's test JPEGs,
 progressive ones included, after JPEG_LEAD, for jpeg_stream), DIR/tiff (ooxml-prepare's test
-TIFFs and any TIFF media part, for tiff_prepare) and DIR/plan (PLAN_SEEDS, for prepare_plan and jpeg_encode), every distinct
+TIFFs and any TIFF media part, for tiff_prepare), DIR/plan (PLAN_SEEDS, for prepare_plan and jpeg_encode)
+and DIR/formula (the formulas Excel was measured with, for formula_calc), every distinct
 file once, none over 1 MiB.  Prints the count per kind as JSON.
 
 Standard library only, Python 3.10+.
@@ -32,6 +33,7 @@ FUZZ_SEED_SUFFIXES = (".docx", ".docm", ".dotx", ".dotm", ".pptx", ".pptm", ".po
 FUZZ_XML_SUFFIXES = (".xml", ".rels", ".vml")
 FUZZ_FONT_SUFFIXES = (".ttf", ".otf")
 FUZZ_MAX_LEN = 1 << 20
+FORMULA_CASES = ROOT / "crates" / "ooxml-oracle" / "excel" / "observations" / "formulas-excel.json"
 # prepare_plan's inputs: width, height, tile, overlap, max_tiles (u32 little-endian each).
 PLAN_SEEDS = tuple(
     b"".join(v.to_bytes(4, "little") for v in seed)
@@ -72,7 +74,7 @@ def fuzz_seeds(out: Path) -> dict[str, int]:
     import hashlib
     import zipfile
 
-    counts = {"package": 0, "xml": 0, "metafile": 0, "font": 0, "eot": 0, "mtx": 0, "markdown": 0, "data": 0, "picture": 0, "jpeg": 0, "tiff": 0, "plan": 0}
+    counts = {"package": 0, "xml": 0, "metafile": 0, "font": 0, "eot": 0, "mtx": 0, "markdown": 0, "data": 0, "picture": 0, "jpeg": 0, "tiff": 0, "plan": 0, "formula": 0}
     seen: set[str] = set()
 
     def keep(kind: str, data: bytes) -> None:
@@ -124,6 +126,9 @@ def fuzz_seeds(out: Path) -> dict[str, int]:
         keep("data", data)
     for data in PLAN_SEEDS:
         keep("plan", data)
+    for cases in json.loads(FORMULA_CASES.read_text(encoding="utf-8"))["groups"].values():
+        for i in range(0, len(cases), 8):  # a line a cell
+            keep("formula", "\n".join(case[0] for case in cases[i:i + 8]).encode())
     for path in sorted((ROOT / "crates" / "ooxml-prepare" / "tests" / "data").glob("**/*.jpg")):
         keep("jpeg", JPEG_LEAD + path.read_bytes())
     for path in sorted((ROOT / "crates" / "ooxml-prepare" / "tests" / "data" / "tiff").glob("*.tif")):

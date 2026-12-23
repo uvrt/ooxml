@@ -5,9 +5,8 @@
 //!
 //! Must not: evaluate anything, or give a formula's text in a message.
 
-use super::{tokens, Token, TokenKind};
-use crate::address::names::column_number;
-use crate::address::{column_letters, MAX_COLUMN, MAX_ROW};
+use crate::grid::{column_number, push_column_letters, MAX_COLUMN, MAX_ROW};
+use crate::lexer::{tokens, Token, TokenKind};
 
 /// A reference that cannot be moved: off the grid, or not read as one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -137,10 +136,11 @@ fn moved_column(anchor: &str, letters: &str, columns: i64) -> Result<String, Shi
     if !(1..=i64::from(MAX_COLUMN)).contains(&index) {
         return Err(ShiftError);
     }
-    u32::try_from(index)
-        .ok()
-        .and_then(|i| column_letters(i).ok())
-        .ok_or(ShiftError)
+    let mut letters = String::with_capacity(3);
+    match u32::try_from(index) {
+        Ok(index) if push_column_letters(&mut letters, index) => Ok(letters),
+        _ => Err(ShiftError),
+    }
 }
 
 fn moved_row(anchor: &str, digits: &str, rows: i64) -> Result<String, ShiftError> {
