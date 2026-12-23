@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import sys
 import zipfile
 from pathlib import Path
@@ -47,6 +48,19 @@ FIXED = '<w:tblLayout w:type="fixed"/>'
 COLUMNS = ('<w:cols w:num="2" w:equalWidth="0"><w:col w:w="5200" w:space="426"/><w:col w:w="3400"/></w:cols>')
 
 
+#: The second wider.
+WIDENING = ('<w:cols w:num="2" w:equalWidth="0"><w:col w:w="3400" w:space="426"/><w:col w:w="5200"/></w:cols>')
+#: How a table's widths are stated: its ``w:tblW``, its layout, its cells' ``w:tcW`` (``None``: as
+#: the case's widths, in twips; empty: none).
+KINDS = {
+    "full": (FULL, FIXED, None),
+    "full_pct": (FULL, FIXED, '<w:tcW w:w="2500" w:type="pct"/>'),
+    "full_auto": (FULL, "", None),
+    "auto": ('<w:tblW w:w="0" w:type="auto"/>', "", ""),
+    "fixed": ('<w:tblW w:w="0" w:type="auto"/>', FIXED, None),
+}
+
+
 def words(first: int, count: int, lead: str = "") -> Para:
     """One paragraph of ``count`` words from ``W<first>``."""
     return Para(" ".join(f"W{k:02d} text" for k in range(first, first + count)), lead=lead)
@@ -57,22 +71,34 @@ def row(first: int, count: int, trpr: str = "") -> Row:
     return Row([Cell([words(first, count)]), Cell([words(first + count, count)])], trpr)
 
 
-def beside(rows: list, *, at: float = 0, size: tuple = (200, 200), fillers: int = 2, **kw) -> tuple:
-    """``rows`` after a filler anchoring a drawing of ``size``, ``at`` pt from the column."""
+def beside(rows: list, *, at: float = 0, size: tuple = (200, 200), fillers: int = 2, kind: str = "full",
+           widths: tuple = (4513, 4513)) -> tuple:
+    """``rows`` after a filler anchoring a drawing of ``size``, ``at`` pt from the column; the
+    table's widths stated as ``kind`` (:data:`KINDS`)."""
     anchor = Para("F90 anchor", lead=drawing(*size, at, 0)).xml()
-    return Case(fillers, rows, tblpr=FIXED, widths=(4513, 4513), before=[anchor], **kw), ""
+    return Case(fillers, rows, tblpr=KINDS[kind][1], widths=widths, before=[anchor]), "", kind
 
 
-def columns(rows: list, fillers: int) -> tuple:
-    return Case(fillers, rows, tblpr=FIXED, widths=(2600, 2600)), COLUMNS
+def columns(rows: list, fillers: int, *, cols: str = COLUMNS, kind: str = "full") -> tuple:
+    return Case(fillers, rows, tblpr=KINDS[kind][1], widths=(2600, 2600)), cols, kind
 
 
 CASES: dict[str, tuple] = {
     "beside": beside([row(1, 24), row(49, 6)]),
     "beside_right": beside([row(1, 24), row(49, 6)], at=251),
     "beside_then_column": beside([row(1, 12), row(25, 12), row(49, 12), row(73, 12)], size=(200, 260), fillers=24),
+    "beside_pct": beside([row(1, 24), row(49, 6)], kind="full_pct"),
+    "beside_full_auto": beside([row(1, 24), row(49, 6)], kind="full_auto"),
+    "beside_auto": beside([row(1, 24), row(49, 6)], kind="auto"),
+    "beside_fixed_split": beside([row(1, 30), row(61, 6)], kind="fixed", widths=(2300, 2300), size=(200, 120),
+                                 fillers=27),
     "columns": columns([row(1, 12), row(25, 12), row(49, 12)], 26),
     "columns_header": columns([row(1, 2, HEADER), row(5, 12), row(29, 12), row(53, 12)], 24),
+    "columns_auto": columns([row(1, 12), row(25, 12), row(49, 12)], 26, kind="auto"),
+    "columns_fixed": columns([row(1, 12), row(25, 12), row(49, 12)], 28, kind="fixed"),
+    "columns_split": columns([row(1, 36)], 26, kind="auto"),
+    "columns_widening": columns([row(1, 12), row(25, 12), row(49, 12)], 26, cols=WIDENING),
+    "columns_widening_auto": columns([row(1, 12), row(25, 12), row(49, 12)], 26, cols=WIDENING, kind="auto"),
     "nested": beside([Row([Outer([words(1, 6), Inner([Row([Cell([words(7, 9)])]), Row([Cell([words(16, 9)])])],
                                                     widths=(3800,)), words(25, 6)]), Cell([words(31, 24)])])]),
     "cell_drawing": beside([Row([Cell([words(1, 18, lead=drawing(40, 45, 0, 0))]), Cell([words(19, 18)])]),
@@ -81,15 +107,18 @@ CASES: dict[str, tuple] = {
 
 
 def document(name: str, mode: str) -> bytes:
-    """A case's document: :func:`rs.package`'s, its tables as wide as their room and its
-    section's columns the case's."""
-    case, cols = CASES[name]
+    """A case's document: :func:`rs.package`'s, its tables' widths stated as the
+    case's kind and its section's columns the case's."""
+    case, cols, kind = CASES[name]
+    width, _, cell = KINDS[kind]
     out = io.BytesIO()
     with zipfile.ZipFile(io.BytesIO(rs.package(case, mode))) as source, zipfile.ZipFile(out, "w") as archive:
         for part in source.infolist():
             data = source.read(part)
             if part.filename == "word/document.xml":
-                text = data.decode().replace('<w:tblW w:w="0" w:type="auto"/>', FULL)
+                text = data.decode().replace('<w:tblW w:w="0" w:type="auto"/>', width)
+                if cell is not None:
+                    text = re.sub(r"<w:tcW [^>]*/>", cell, text)
                 data = text.replace("</w:sectPr>", f"{cols}</w:sectPr>").encode()
             archive.writestr(part, data)
     return out.getvalue()
