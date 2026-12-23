@@ -198,6 +198,7 @@ impl Formula {
 #[derive(Debug, Default)]
 pub struct Formulas {
     known: HashMap<Box<[u8]>, Arc<Formula>, RandomState>,
+    bytes: usize,
     // kept between calls for their room
     chars: Vec<char>,
     spans: Vec<Span>,
@@ -251,9 +252,17 @@ impl Formulas {
         let formula = Arc::new(Parser::new(&self.chars, &self.spans, at).formula());
         if self.known.len() >= MAX_KNOWN {
             self.known.clear();
+            self.bytes = 0;
         }
+        self.bytes += self.key.len() + formula.bytes();
         self.known.insert(self.key.as_slice().into(), Arc::clone(&formula));
         formula
+    }
+
+    /// The bytes of the formulas it knows.
+    #[must_use]
+    pub fn bytes(&self) -> usize {
+        self.bytes
     }
 
     /// How many different formulas it knows.

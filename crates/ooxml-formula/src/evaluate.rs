@@ -131,6 +131,12 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
         Calculation { results, ..self }
     }
 
+    /// The bytes of what it found.
+    #[must_use]
+    pub fn bytes(&self) -> usize {
+        self.results.bytes()
+    }
+
     /// What it found.
     #[must_use]
     pub fn into_results(self) -> Results {
@@ -138,7 +144,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
     }
 
     /// Whether the value of `at` is, or rests on, one the host does not vouch for
-    /// ([`Content::Unverified`]); `at` calculated before.
+    /// ([`Content::Unverified`]); `at` calculated before. Never so for a value not calculated.
     #[must_use]
     pub fn unverified(&self, at: Cell) -> bool {
         match self.cells.cell(at) {
@@ -193,12 +199,16 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
                 Ok(Step::Done(value)) => value,
             };
             self.stack.truncate(frame.base);
-            let result = frames.is_empty().then(|| value.clone());
-            self.results.set(frame.number, Slot::Done(value), frame.unverified);
-            match (frames.pop(), result) {
-                (Some(below), _) => frame = below,
-                (None, result) => return Ok(result.unwrap_or(Value::Blank)),
-            }
+            // around a circle it would depend on the cell asked for
+            let unverified = frame.unverified && !matches!(value, Value::NotCalculated(_));
+            self.results.set(frame.number, Slot::Done(value), unverified);
+            let Some(below) = frames.pop() else {
+                return Ok(match self.results.get(frame.number) {
+                    Slot::Done(value) => value.clone(),
+                    Slot::Empty | Slot::Open => Value::Blank, // set just above
+                });
+            };
+            frame = below;
         }
     }
 

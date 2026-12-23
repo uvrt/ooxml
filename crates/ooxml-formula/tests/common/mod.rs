@@ -11,6 +11,8 @@ pub struct Sheets {
     pub cells: BTreeMap<Cell, Content>,
     pub formulas: Formulas,
     pub read: Vec<Arc<Formula>>,
+    /// The text no value may hold; empty for none.
+    pub secret: &'static str,
 }
 
 pub const SETUP: Setup = Setup {
@@ -106,11 +108,15 @@ impl Cells for Sheets {
 
     fn named(&self, text: &str, _: Cell) -> Result<Area, Reason> {
         match text {
-            "Rates" => Ok(Area {
+            "Rates" | "D!Rates" => Ok(Area {
                 first: at(2, 1, 3),
                 last: at(2, 6, 3),
             }),
             _ => Err(Reason::Reference),
         }
+    }
+
+    fn withholds(&self, text: &str) -> bool {
+        !self.secret.is_empty() && text.contains(self.secret)
     }
 }
