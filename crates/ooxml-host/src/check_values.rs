@@ -523,9 +523,10 @@ impl HostSession {
                 None => takers.push((prefix.clone(), 1)),
             }
         }
+        let cancel = &*self.session.context().cancel;
         for (doc, read, _) in listed {
             for address in read.doc.value_sources(&read.at).unwrap_or_default() {
-                let found = match read.doc.source(&read.at, &address) {
+                let found = match read.doc.source(&read.at, &address, cancel) {
                     Some(found) => found,
                     None => {
                         let kind = DocId::parse(doc).and_then(|id| self.session.kind_of(&id).ok());
@@ -540,6 +541,8 @@ impl HostSession {
                     // a source its format does not serve yet: the check waits for it, never
                     // answered without it
                     Err(error) if error.not_supported_form().is_some() => return Err(error),
+                    // a call stopped is not a table that cannot be read: nothing is kept of it
+                    Err(error) if cancel.is_cancelled() => return Err(error),
                     Err(error) => {
                         unread.push(format!("{doc}/{address} was not read ({})", error.message()));
                         continue;

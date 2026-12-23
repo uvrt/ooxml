@@ -168,7 +168,9 @@ fn every_tool_gives_the_value_a_read_gives() {
 fn taken(s: &Session, d: &str, address: &str) -> Dataset {
     let d = DocId::parse(d).unwrap();
     let (doc, at) = (s.format_doc(&d).unwrap(), s.snapshot(&d).unwrap());
-    doc.source(at.any(), address).unwrap().unwrap()
+    doc.source(at.any(), address, &ooxml_base::NeverCancel)
+        .unwrap()
+        .unwrap()
 }
 
 #[test]
@@ -224,7 +226,9 @@ fn a_calculated_key_names_the_same_row_everywhere() {
 /// A session with the table `lines` of `fields` declared over the sheet `S`.
 fn declared(fields: &Value) -> Session {
     let s = session();
-    let tables = declarations(&json!({"name": "lines", "sheets": "S", "header_row": 1, "key": fields[0]["id"], "fields": fields}));
+    let tables = declarations(
+        &json!({"name": "lines", "sheets": "S", "header_row": 1, "key": fields[0]["id"], "fields": fields}),
+    );
     let config = SessionConfig {
         tables: Some(tables.unwrap()),
         policies: Vec::new(),
@@ -428,5 +432,15 @@ fn a_cancelled_call_of_every_tool_ends_in_its_error() {
             (&json!(false), &json!("timeout")),
             "{tool}: {out}"
         );
+    } // the rows a Word table, a deck's table or a chart takes
+    let d = DocId::parse(&d).unwrap();
+    let (doc, at) = (s.format_doc(&d).unwrap(), s.snapshot(&d).unwrap());
+    let stopped = CancelToken::new();
+    stopped.cancel();
+    for taken in [
+        doc.source(at.any(), TABLE, &stopped),
+        doc.source_within(at.any(), TABLE, 1_000, &stopped),
+    ] {
+        assert_eq!(taken.unwrap().unwrap_err().to_json()["code"], json!("timeout"));
     }
 }

@@ -1075,7 +1075,12 @@ impl FormatDoc for WaitingBook {
         self.0.stored()
     }
 
-    fn source(&self, _at: &AnyVersion, address: &str) -> Option<Result<ooxml_tools::datasets::Dataset, ToolError>> {
+    fn source(
+        &self,
+        _at: &AnyVersion,
+        address: &str,
+        _: &dyn ooxml_base::Cancel,
+    ) -> Option<Result<ooxml_tools::datasets::Dataset, ToolError>> {
         Some(Err(ToolError::not_supported(
             &format!("{address} from a workbook"),
             WayOut::one(Value::from("open_document")),

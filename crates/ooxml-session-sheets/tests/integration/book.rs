@@ -196,7 +196,10 @@ fn a_source_in_a_workbook_is_served_where_excel_keeps_its_values_and_an_unknown_
             other => panic!("{other:?}"),
         };
         let read = ooxml_sheets::source::read_source(&book, &parsed, &Default::default(), None).unwrap();
-        let dataset = doc.source(at.any(), &address).unwrap().unwrap();
+        let dataset = doc
+            .source(at.any(), &address, &ooxml_base::NeverCancel)
+            .unwrap()
+            .unwrap();
         assert_eq!(dataset.columns(), read.columns.as_slice());
         assert_eq!(dataset.rows().len(), read.rows.len());
         let said = dataset
@@ -212,7 +215,11 @@ fn a_source_in_a_workbook_is_served_where_excel_keeps_its_values_and_an_unknown_
         );
     }
     // a table it does not have: not_found, naming those it has, as 0.1 said it
-    let error = doc.source(at.any(), "t:Nope/#1").unwrap().unwrap_err().to_json();
+    let error = doc
+        .source(at.any(), "t:Nope/#1", &ooxml_base::NeverCancel)
+        .unwrap()
+        .unwrap_err()
+        .to_json();
     assert_eq!(error["code"], "not_found", "{error}");
     let message = error["message"].as_str().unwrap();
     assert!(
@@ -335,7 +342,10 @@ fn a_redacted_workbook_gives_every_text_redacted_and_lists_no_table_named_by_a_t
     assert_eq!(sources, vec!["t:ClientTable".to_owned()]);
     // a table's column names, values and their addresses, redacted as 0.1 gave them
     let expected = frozen_client_table();
-    let dataset = doc.source(at.any(), "t:ClientTable").unwrap().unwrap();
+    let dataset = doc
+        .source(at.any(), "t:ClientTable", &ooxml_base::NeverCancel)
+        .unwrap()
+        .unwrap();
     assert_eq!(json!(dataset.columns()), expected["columns"]);
     let rows: Vec<Value> = expected["rows"]
         .as_array()
