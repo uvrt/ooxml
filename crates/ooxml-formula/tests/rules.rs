@@ -63,6 +63,13 @@ fn not_calculated_wins_over_errors_and_is_never_swallowed() {
         "EDATE(TRUE,D!A1)",
         "EOMONTH(D!A1:A3,1)",
         "ROW(INDEX(D!B1:B9,D!A1))",
+        "SUMPRODUCT(D!A1:A3)",
+        "SUMPRODUCT(1/0,D!A1:A3)",
+        "SUMPRODUCT(D!A2:A3,D!A1:A3)",
+        "SUMPRODUCT(D!A2:A3*D!A1)",
+        "SUMPRODUCT(--ISERROR(D!A1:A3))",
+        "ROWS(D!A1:A3*1)",
+        "MAX(INDEX(D!A1:A3*1,2))",
     ] {
         let row = if text == "D!A1:A3" { 1 } else { 100 };
         sheets.formula(at(1, row, 1), text);
@@ -284,6 +291,10 @@ fn what_is_withheld_is_told_of_the_formula_that_reads_it() {
         "COUNTIF(D!A1:A9,1)",
         "MATCH(1,D!A1:A12,0)",
         "INDEX(D!A1:B2,1,1)",
+        "SUMPRODUCT(D!A1:A9)",
+        "SUMPRODUCT((D!A1:A9=1)*1)",
+        "SUMPRODUCT(--(D!A1=D!B1:B2))",
+        "COLUMNS(D!A1:B2*1)",
     ];
     for (row, text) in (1..).zip(readers) {
         sheets.formula(at(1, row, 1), text);
@@ -324,6 +335,10 @@ fn a_value_says_that_it_rests_on_an_unverified_one() {
         ("MATCH(2,D!A1:A9)", true),
         ("INDEX(D!A1:A9,2)", false),
         ("INDEX(D!A1:A9,1)", true),
+        ("SUMPRODUCT(D!A1:A9)", true),
+        ("SUMPRODUCT(1*(D!A2:A9=D!A1))", true),
+        ("SUMPRODUCT(1*(D!A2:A9=1))", false),
+        ("INDEX(D!A1:A9*1,1)", true),
     ] {
         sheets.formula(at(1, 1, 1), text);
         sheets.formula(at(1, 1, 2), "A1");
@@ -357,11 +372,16 @@ fn a_cap_or_a_stop_never_gives_another_value() {
             at(1, row, 4),
             &format!("MATCH(A{row},A$1:A{row})+COUNTIF(A$1:A{row},A{row})"),
         );
+        let lookup = format!("ROWS(B$1:B9*1)+MATCH(A{row},INDEX(A$1:A{row}*1,0),0)");
+        sheets.formula(
+            at(1, row, 5),
+            &format!("SUMPRODUCT((A$1:A{row}<9)*1,A$1:A{row})+{lookup}"),
+        );
     }
     let asked: Vec<Cell> = (2..=1200)
         .rev()
         .step_by(23)
-        .flat_map(|r| (1..=4).map(move |c| at(1, r, c)))
+        .flat_map(|r| (1..=5).map(move |c| at(1, r, c)))
         .collect();
     let alone: Vec<_> = asked.iter().map(|cell| alone(&sheets, *cell)).collect();
     let mut whole = Calculation::new(&sheets, &Never, SETUP);
@@ -751,7 +771,7 @@ impl Made {
         }
         let (a, b) = (self.formula(depth - 1), self.formula(depth - 1));
         let (area, like) = (self.area(), self.area());
-        match self.below(24) {
+        match self.below(30) {
             0 => format!("IF({a},{b},{})", self.formula(depth - 1)),
             1 => format!("IFERROR({a},{b})"),
             2 => format!("SUM({a},{b})"),
@@ -775,8 +795,110 @@ impl Made {
             20 => format!("EDATE({a},{b})+DAY({a})"),
             21 => format!("EOMONTH({a},{})-YEAR({b})*MONTH({a})", self.below(9)),
             22 => format!("ROW({area})*COLUMNS({like})+COLUMN()+ROWS({a})"),
+            23 => format!("SUMPRODUCT({a},{b})"),
+            24 => format!("SUMPRODUCT(({area}={a})*({like}<>{b}))"),
+            25 => format!("SUMPRODUCT(--ISNUMBER({area}),{like},COUNTIF({like},{area}))"),
+            26 => format!("SUMPRODUCT(MAX(({a})*{area}),VLOOKUP({b},{like},ROW(A1:A2),0))"),
+            27 => format!("MATCH({a},INDEX({area}&{b},0),{})", self.below(2)),
+            28 => format!("SUMPRODUCT(IFERROR({a},{area}),ABS(INDEX(({b})*{like},1)))"),
             _ => format!("SUM(INDEX({area},{},1),{b})", self.below(3)),
         }
+    }
+}
+
+/// A calculation's setup with these limits.
+fn within(cells: u64, bytes: usize) -> Setup {
+    Setup { cells, bytes, ..SETUP }
+}
+
+#[test]
+fn arrays_left_open_count_toward_the_cap_and_are_let_go() {
+    // each formula holds 40 kB while the one in the row above is calculated
+    let mut sheets = Sheets::default();
+    sheets.put(at(1, 1, 1), number(1.0));
+    sheets.put(at(2, 5000, 1), number(1.0));
+    for row in 2..=600 {
+        sheets.formula(
+            at(1, row, 1),
+            &format!("SUMPRODUCT((D!A$1:A$5000=1)*1,D!A$1:A$5000+A{}*0)", row - 1),
+        );
+    }
+    let cap = 1_000_000;
+    let mut deep = Calculation::new(&sheets, &Never, within(u64::MAX, cap));
+    assert_eq!(deep.value(at(1, 600, 1)), Err(Stopped::Limit));
+    // nothing of it stays: one by one there is room for each, in what is left of that run too
+    for row in 2..=600 {
+        assert_eq!(deep.value(at(1, row, 1)), Ok(Value::Number(1.0)), "{row}");
+    }
+    assert!(deep.bytes() < cap);
+    let mut whole = Calculation::new(&sheets, &Never, SETUP);
+    assert_eq!(whole.value(at(1, 600, 1)), Ok(Value::Number(1.0)));
+}
+
+#[test]
+fn an_array_stopped_for_a_formula_goes_on_where_it_was() {
+    // at each of 300 elements the function finds a cell not calculated: begun again each time
+    // that would be 45,000 elements
+    let mut sheets = Sheets::default();
+    sheets.put(at(2, 1, 1), number(1.0));
+    for column in 1..=300 {
+        if column > 1 {
+            sheets.formula(at(2, 1, column), "$A1*1");
+        }
+        sheets.put(at(2, 3, column), number(f64::from(column)));
+    }
+    sheets.formula(at(1, 1, 1), "SUMPRODUCT(VLOOKUP(1,D!A1:KN2,D!A3:KN3,0))");
+    let mut run = Calculation::new(&sheets, &Never, within(3000, usize::MAX));
+    assert_eq!(run.value(at(1, 1, 1)), Ok(Value::Number(300.0)));
+}
+
+#[test]
+fn elements_count_and_stop_from_the_first_whatever_goes_through_them() {
+    let mut sheets = Sheets::default();
+    sheets.put(at(2, 3, 1), number(1.0));
+    for text in [
+        "SUMPRODUCT((D!A:A=\"\")*0.1)",
+        "SUMPRODUCT(SUM((D!A:A=\"\")*0.1))",
+        "SUMPRODUCT(ROW(D!A:A))",
+        "SUMPRODUCT(D!A1:XFD9*1,D!A1:XFD9*1)",
+        "ROWS(ROW(D!A:A)*1)",
+        "SUM(INDEX((D!A:A=\"\")*1,0))",
+        "MATCH(-1,INDEX(ROW(D!A:A)*1,0),0)",
+    ] {
+        sheets.formula(at(1, 1, 1), text);
+        let run = |cells, looks| {
+            let cancel = After(AtomicU32::new(looks));
+            Calculation::new(&sheets, &cancel, within(cells, usize::MAX)).value(at(1, 1, 1))
+        };
+        assert!(run(2_000_000, u32::MAX).is_ok(), "{text}");
+        assert_eq!(run(30_000, u32::MAX), Err(Stopped::Limit), "{text}");
+        assert_eq!(run(2_000_000, 12), Err(Stopped::Cancelled), "{text}");
+        let mut whole = Calculation::new(&sheets, &Never, SETUP);
+        assert!(whole.value(at(1, 1, 1)).is_ok() && whole.spent() > 30_000, "{text}");
+    }
+    // what costs only the cells stored, and what no limit lets begin
+    sheets.formula(at(1, 1, 1), "SUMPRODUCT((D!A:A=1)*D!A:A)");
+    let mut run = Calculation::new(&sheets, &Never, within(50, 10_000));
+    assert_eq!(run.value(at(1, 1, 1)), Ok(Value::Number(1.0)));
+    sheets.formula(at(1, 1, 1), "SUMPRODUCT(D!A1:XFD1048576*D!A1:A1048576)");
+    sheets.put(at(2, 1_048_576, 16_384), number(1.0));
+    let mut run = Calculation::new(&sheets, &Never, within(u64::MAX, 100_000_000));
+    assert_eq!(run.value(at(1, 1, 1)), Err(Stopped::Limit));
+}
+
+#[test]
+fn a_range_many_arrays_are_made_of_is_read_once() {
+    let mut sheets = Sheets::default();
+    for row in 1..=1000 {
+        sheets.put(at(2, row, 1), number(f64::from(row % 7)));
+        sheets.formula(at(1, row, 1), &format!("SUMPRODUCT(--(D!A$1:A{row}=3))"));
+    }
+    // half of 1000 x 1000 elements, gone through by three operations, for an error and for
+    // the sum; eight to a cell
+    let mut run = Calculation::new(&sheets, &Never, within(330_000, usize::MAX));
+    for row in 1..=1000 {
+        let count = f64::from((row + 4) / 7);
+        assert_eq!(run.value(at(1, row, 1)), Ok(Value::Number(count)), "{row}");
     }
 }
 

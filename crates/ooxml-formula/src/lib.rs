@@ -14,6 +14,7 @@
 //! function whose last bit differs by platform (`clippy.toml` lists them).
 #![forbid(unsafe_code)]
 
+mod arrays;
 mod columns;
 mod criteria;
 mod dates;
