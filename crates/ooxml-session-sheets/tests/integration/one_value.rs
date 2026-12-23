@@ -3,13 +3,17 @@
 //! the rows another document takes and what an edit expects, all as `xlsx_read` gives it; and
 //! none of them tells anything of a cell hidden from the model. Every name and figure is made up.
 
-use crate::common::{call_as, opened, read, session, sheet, values};
+use crate::common::{call_as, opened, read, session, session_stopped_by, sheet, values};
+use ooxml_base::Cancel;
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_session::{CallContext, CancelToken, DocId, DocKind, Session};
+use ooxml_session_sheets::SheetsFormat;
 use ooxml_tools::datasets::{Dataset, DatasetAccess, Definition, NamedDataset};
 use ooxml_tools::{Refusal, ToolError, WayOut};
 use ooxml_tools_sheets::config::{declarations, SessionConfig};
 use serde_json::{json, Value};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// The datasets a session keeps, by id.
@@ -480,6 +484,9 @@ fn no_tool_tells_anything_of_a_hidden_cell() {
     }
     let withheld = told[0].iter().filter(|t| t.contains("\"reason\":\"withheld\"")).count();
     assert!(withheld >= 12, "{:#?}", told[0]);
+    // a write against a list of hidden cells, and one of cells that rest on them
+    let written = told[0].iter().find(|t| t.contains("unchecked")).unwrap();
+    assert!(written.contains("S!C") && !written.contains("S!D"), "{written}");
 }
 
 /// Validation lists over the columns A, B, ... of `S`, rows 2 to 5, each of a range.
@@ -743,6 +750,56 @@ fn a_lists_values_are_those_a_read_gives() {
         (&rules[1]["count"], &written["unchecked"]),
         (&json!(1), &json!(["S!B3"]))
     );
+}
+
+/// Ends a call at one of its looks at its cancellation.
+#[derive(Default)]
+struct AtLook(AtomicUsize);
+
+impl Cancel for AtLook {
+    fn is_cancelled(&self) -> bool {
+        // 0: never; 1: from here on
+        let left = self.0.load(Ordering::SeqCst);
+        if left > 1 {
+            self.0.store(left - 1, Ordering::SeqCst);
+        }
+        left == 1
+    }
+}
+
+/// A write stopped anywhere, in the check of its value against a list too, writes nothing.
+#[test]
+fn a_write_stopped_while_a_list_is_calculated_leaves_the_workbook_as_it_was() {
+    let stops = |rules: &str| {
+        let at = Arc::new(AtLook::default());
+        let s = session_stopped_by(
+            SheetsFormat::new(repo_office_tables()),
+            Arc::clone(&at) as Arc<dyn Cancel>,
+        );
+        for look in 1.. {
+            // each time a workbook nothing is calculated of yet
+            let d = opened(&s, &[("S", stock() + rules)], STALE);
+            let shown = || data(&s, "xlsx_read", json!({"doc": d, "target": "S!A1:B5"}));
+            let before = shown();
+            at.0.store(look, Ordering::SeqCst);
+            let out = reply(
+                &s,
+                "xlsx_set_cells",
+                json!({"doc": d, "cells": [{"address": "S!A2", "text": "x"}]}),
+            );
+            at.0.store(0, Ordering::SeqCst);
+            if out["ok"] == json!(true) {
+                assert_ne!(shown(), before);
+                return look;
+            }
+            assert_eq!(out["error"]["code"], json!("timeout"), "{out}");
+            assert_eq!(shown(), before, "stopped at look {look}");
+            assert_eq!(reply(&s, "undo", json!({"doc": d}))["ok"], json!(false));
+        }
+        unreachable!()
+    };
+    let (none, listed) = (stops(""), stops(&lists(&["S!$D$2:$D$5"])));
+    assert!(listed > none, "{listed} looks with a list, {none} without");
 }
 
 #[test]
