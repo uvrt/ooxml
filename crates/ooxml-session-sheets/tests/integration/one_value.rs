@@ -200,10 +200,7 @@ fn a_calculated_key_names_the_same_row_everywhere() {
         &["=\"k-\"&amp;3|old", "3"],
     ]);
     let d = opened(&s, &[("S", rows)], r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#);
-    assert_eq!(
-        values(&read(&s, &d, "t:S!A1/k-2", json!({}))),
-        json!([["k-2", 1]])
-    );
+    assert_eq!(values(&read(&s, &d, "t:S!A1/k-2", json!({}))), json!([["k-2", 1]]));
     let derived = data(
         &s,
         "xlsx_derive",
