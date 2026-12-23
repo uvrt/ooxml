@@ -6,15 +6,22 @@
 //! looked at. So whether a cell is calculated, and the first cause where it is not, are the
 //! same whichever cell is asked for first and however many threads calculate.
 //!
+//! An argument calculated as an array goes through the same nodes: before an operation the
+//! parser puts a [`Node::Map`], which does it for each element where an operand is of more
+//! than one cell.
+//!
 //! Must not: keep a value of a run that was stopped, or recurse.
 
-use crate::columns::{Column, Want};
-use crate::functions::{self, number, Choice, Function, Kind, Outcome, Read};
+use crate::arrays::{self, Array, Charge, Size, View, A_CELL};
+use crate::columns::{element, Column, Want};
+use crate::functions::{self, number, Choice, Function, In, Kind, Outcome, Read};
 use crate::number::{self as numbers, kept, power, settled};
 use crate::parse::{area, Corner, Formula, Node, Operator};
 use crate::results::{Results, Slot};
+use crate::text;
 use crate::value::{Area, Cell, Cells, ExcelError, Fault, NotCalculated, Reason, Value};
 use ooxml_base::Cancel;
+use std::rc::Rc;
 use std::sync::Arc;
 
 /// The most characters (UTF-16 units) of a cell's text; what Excel makes of more was not
@@ -22,6 +29,9 @@ use std::sync::Arc;
 const MAX_TEXT: usize = 32_767;
 /// How many cells are read between two looks at the cancellation.
 const CANCEL_EVERY: u64 = 1024;
+/// How many characters of text a function that reads for itself goes through for what counts
+/// as one more cell read.
+const TEXT_A_CELL: usize = 64;
 
 /// What a host's cell holds.
 #[derive(Debug, Clone)]
@@ -45,13 +55,16 @@ pub enum Content {
 /// How a calculation runs.
 #[derive(Debug, Clone, Copy)]
 pub struct Setup {
-    /// The most cells read and formulas calculated, a cell counted each time it is read.
+    /// The most cells read and formulas calculated, a cell counted each time it is read, and
+    /// a long text that is looked into as more than one.
     pub cells: u64,
     /// The most bytes of results kept ([`Results::bytes`]).
     pub bytes: usize,
     /// Whether numbers are written as en-US writes them (`.` before decimals): in another
     /// region a number with decimals joined to text is not calculated.
     pub en_us: bool,
+    /// Whether the workbook counts its dates from 1904 (`date1904`).
+    pub from_1904: bool,
 }
 
 /// Why a calculation stopped without a value.
@@ -64,7 +77,7 @@ pub enum Stopped {
 }
 
 /// An operand on the stack.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) enum Operand {
     Value(Value),
     /// An argument left out: a blank of its own.
@@ -73,13 +86,15 @@ pub(crate) enum Operand {
     Cell(Value),
     /// A reference, a single cell too: read only where its value is needed.
     Area(Area),
+    /// Many values; where one is needed, the first.
+    Array(Rc<Array>),
 }
 
 impl Operand {
     pub(crate) fn value(&self) -> &Value {
         match self {
             Operand::Value(v) | Operand::Cell(v) => v,
-            Operand::Missing | Operand::Area(_) => &Value::Blank,
+            Operand::Missing | Operand::Area(_) | Operand::Array(_) => &Value::Blank,
         }
     }
 }
@@ -115,6 +130,9 @@ impl From<Fault> for Halt {
 
 /// What a function that takes references reads the cells with.
 pub(crate) trait Reader {
+    /// The formula's own cell.
+    fn at(&self) -> Cell;
+
     fn setup(&self) -> Setup;
 
     /// An operand's value; of a range, the cell in the formula's row or column.
@@ -125,6 +143,21 @@ pub(crate) trait Reader {
 
     /// What reading `area` whole finds; for more than [`Want::Cells`], one row or column.
     fn column(&mut self, area: &Area, want: Want) -> Result<Arc<Column>, Halt>;
+
+    /// An operand by row and column, its range calculated before ([`arrays::views`]).
+    fn view<'a>(&mut self, operand: &'a Operand) -> Result<View<'a>, Halt>;
+
+    /// An array to fill, once there is room for it.
+    fn array(&mut self, size: Size, held: u32) -> Result<Array, Halt>;
+
+    /// Whether so many bytes more may be held.
+    fn room(&mut self, bytes: usize) -> Result<(), Halt>;
+
+    /// Elements gone through, [`A_CELL`] as the one cell they take the time of.
+    fn elements(&mut self, count: usize) -> Result<(), Halt>;
+
+    /// [`crate::text::like`], its steps counted.
+    fn like(&mut self, pattern: &str, text: &str) -> Result<bool, Halt>;
 
     fn cell(&mut self, at: Cell) -> Result<Value, Halt> {
         self.value(&Operand::Area(Area { first: at, last: at }))
@@ -150,6 +183,8 @@ pub struct Calculation<'c, C: Cells + ?Sized> {
     setup: Setup,
     results: Results,
     stack: Vec<Operand>,
+    /// The bytes of the arrays on the stack, those of formulas left open too.
+    arrays: Rc<std::cell::Cell<usize>>,
     read: u64,
 }
 
@@ -162,6 +197,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
             setup,
             results: Results::default(),
             stack: Vec::new(),
+            arrays: Rc::default(),
             read: 0,
         }
     }
@@ -176,6 +212,12 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
     #[must_use]
     pub fn bytes(&self) -> usize {
         self.results.bytes()
+    }
+
+    /// How many cells it read and formulas it calculated ([`Setup::cells`]).
+    #[must_use]
+    pub fn spent(&self) -> u64 {
+        self.read
     }
 
     /// What it found.
@@ -260,12 +302,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
 
     fn open(&mut self, at: Cell, number: u64) -> Result<Frame, Stopped> {
         self.count()?;
-        if self.results.bytes() > self.setup.bytes {
-            self.results.drop_columns(); // made again when needed
-            if self.results.bytes() > self.setup.bytes {
-                return Err(Stopped::Limit);
-            }
-        }
+        self.room(0)?;
         self.results.set(number, Slot::Open, false);
         Ok(Frame {
             at,
@@ -279,12 +316,45 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
         })
     }
 
+    fn room(&mut self, more: usize) -> Result<(), Stopped> {
+        let over = |results: &Results| results.bytes() + self.arrays.get() + more > self.setup.bytes;
+        if over(&self.results) {
+            self.results.drop_columns(); // made again when needed
+            if over(&self.results) {
+                return Err(Stopped::Limit);
+            }
+        }
+        Ok(())
+    }
+
     fn count(&mut self) -> Result<(), Stopped> {
-        self.read += 1;
+        self.count_as(1)
+    }
+
+    /// A text gone through, or part of it, so many times: as the cells it takes the time of.
+    fn count_text(&mut self, characters: usize) -> Result<(), Halt> {
+        let cells = u64::try_from(characters / TEXT_A_CELL).unwrap_or(u64::MAX);
+        self.count_as(cells).map_err(Halt::Stopped)
+    }
+
+    fn count_elements(&mut self, count: usize) -> Result<(), Stopped> {
+        self.count_as(u64::try_from(count.div_ceil(A_CELL)).unwrap_or(u64::MAX))
+    }
+
+    fn count_value(&mut self, value: &Value) -> Result<(), Halt> {
+        match value {
+            Value::Text(t) => self.count_text(t.len()),
+            _ => Ok(()),
+        }
+    }
+
+    fn count_as(&mut self, cells: u64) -> Result<(), Stopped> {
+        let looks = self.read / CANCEL_EVERY;
+        self.read = self.read.saturating_add(cells);
         if self.read > self.setup.cells {
             return Err(Stopped::Limit);
         }
-        if self.read.is_multiple_of(CANCEL_EVERY) && self.cancel.is_cancelled() {
+        if self.read / CANCEL_EVERY > looks && self.cancel.is_cancelled() {
             return Err(Stopped::Cancelled);
         }
         Ok(())
@@ -354,6 +424,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
                 }
                 wait => wait,
             },
+            Node::Map(count) => return self.map(frame, usize::from(count)),
             Node::Two { operator, last } => match self.settle(2, frame)? {
                 Step::Next => {
                     let result = two(operator, last, self.top(1), self.top(0), self.setup.en_us);
@@ -441,6 +512,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
             let value = match operand {
                 Operand::Value(_) | Operand::Missing => continue,
                 Operand::Cell(value) => std::mem::replace(value, Value::Blank),
+                Operand::Array(array) => View::Array(array).get(0, 0),
                 Operand::Area(area) => match crossing(area, frame.at) {
                     None => Value::Error(ExcelError::Value),
                     Some(cell) => {
@@ -468,16 +540,28 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
         if !matches!(wait, Step::Next) {
             return Ok(wait);
         }
-        let arguments = self
-            .stack
-            .get(self.stack.len().saturating_sub(count)..)
-            .unwrap_or_default();
+        let from = self.stack.len().saturating_sub(count);
+        for index in from..self.stack.len() {
+            if let Some(Operand::Array(array)) = self.stack.get(index) {
+                let elements = array.size().elements();
+                self.count_elements(elements)?;
+            }
+        }
+        let cancelled = std::cell::Cell::new(false);
+        let arguments = self.stack.get(from..).unwrap_or_default();
         let result = match function.kind {
             Kind::Over(run) => run(&|visit| {
                 for argument in arguments {
                     match argument {
                         Operand::Value(_) | Operand::Missing => visit(argument.value(), true)?,
                         Operand::Cell(value) => visit(value, false)?,
+                        Operand::Array(array) => array.visit(&mut |value, done| {
+                            if done % (CANCEL_EVERY * 8) == 0 && self.cancel.is_cancelled() {
+                                cancelled.set(true);
+                                return Err(Fault::Unmeasured("")); // told below
+                            }
+                            visit(value, false)
+                        })?,
                         Operand::Area(area) => {
                             let mut seen = None;
                             while let Some((cell, content)) = self.cells.next(area, seen) {
@@ -494,6 +578,9 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
             Kind::Of(run) => run(arguments),
             Kind::Choose(_) | Kind::Read(_) => Ok(Value::Blank), // not run here
         };
+        if cancelled.get() {
+            return Err(Stopped::Cancelled);
+        }
         Ok(self.finish(count, result, frame.at))
     }
 
@@ -502,15 +589,85 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
     fn run_reader(&mut self, frame: &mut Frame, run: Read, count: usize) -> Result<Step, Stopped> {
         let arguments = self.stack.split_off(self.stack.len().saturating_sub(count));
         let result = run(&mut Reading { run: self, frame }, &arguments);
+        self.given(result, arguments, None, frame)
+    }
+
+    /// What a function that reads for itself gave, or how it goes on: its arguments, and what
+    /// it made of them so far, are then on the stack again.
+    fn given(
+        &mut self,
+        result: Result<Operand, Halt>,
+        arguments: Vec<Operand>,
+        made: Option<Array>,
+        frame: &Frame,
+    ) -> Result<Step, Stopped> {
         Ok(match result {
             Ok(operand) => self.push(operand),
             Err(Halt::Fault(fault)) => self.finish(0, Err(fault), frame.at),
             Err(Halt::Stopped(stopped)) => return Err(stopped),
             Err(Halt::Step(step)) => {
                 self.stack.extend(arguments);
+                self.stack.extend(made.map(|made| Operand::Array(Rc::new(made))));
                 step
             }
         })
+    }
+
+    /// The operation after a [`Node::Map`]: done here for each element, where an operand it is
+    /// done so for is of more than one cell; else it is the next step.
+    fn map(&mut self, frame: &mut Frame, count: usize) -> Result<Step, Stopped> {
+        let unfinished = |operand: &mut Operand| matches!(operand, Operand::Array(array) if !array.whole());
+        let made = self.stack.pop_if(unfinished);
+        let mut made = made.and_then(|operand| match operand {
+            Operand::Array(array) => Rc::into_inner(array),
+            _ => None,
+        });
+        let node = frame.formula.nodes.get(frame.next + 1).copied();
+        let within = match node {
+            Some(Node::Call { function, .. }) => function.within,
+            _ => |_| In::Each,
+        };
+        let from = self.stack.len().saturating_sub(count);
+        let mut operands = (0..=u8::MAX).zip(self.stack.iter().skip(from));
+        if !operands.any(|(index, operand)| arrays::by_element(within(index), operand)) {
+            frame.next += 1;
+            return Ok(Step::Next);
+        }
+        let operands = self.stack.split_off(from);
+        let en_us = self.setup.en_us;
+        let reading = &mut Reading { run: self, frame };
+        let value = |outcome: Outcome| Ok(Operand::Value(outcome?));
+        let done = match node {
+            Some(Node::One(operator)) => arrays::each(reading, &operands, within, true, &mut made, |_, v| match v {
+                [a] => value(one(operator, a.value())),
+                _ => value(Ok(Value::Blank)),
+            }),
+            Some(Node::Two { operator, last }) => {
+                arrays::each(reading, &operands, within, true, &mut made, |_, v| match v {
+                    [a, b] => value(two(operator, last, a.value(), b.value(), en_us)),
+                    _ => value(Ok(Value::Blank)),
+                })
+            }
+            Some(Node::Call { function, .. }) => match function.kind {
+                Kind::Of(run) => arrays::each(reading, &operands, within, false, &mut made, |_, v| value(run(v))),
+                Kind::Read(run) => arrays::each(reading, &operands, within, false, &mut made, run),
+                Kind::Over(_) | Kind::Choose(_) => Err(Fault::Unmeasured("array_argument").into()),
+            },
+            _ => Err(Fault::Unmeasured("array_argument").into()),
+        };
+        let result = match (done, made.take()) {
+            (Ok(()), Some(array)) => Ok(Operand::Array(Rc::new(array))),
+            (Ok(()), None) => Ok(Operand::Missing),
+            (Err(halt), left) => {
+                made = left;
+                Err(halt)
+            }
+        };
+        let step = self.given(result, operands, made, frame)?;
+        if matches!(step, Step::Next) {
+            frame.next += 2;
+        }
+        Ok(step)
     }
 
     /// Reads on in `area` to its end, or to its first cell that is not calculated.
@@ -529,10 +686,22 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
         }
         while let Some((cell, content)) = self.cells.next(area, column.seen) {
             self.count().map_err(Halt::Stopped)?;
+            if want == Want::Values {
+                let more = column.values.short_of(element(area, cell) + 1);
+                if more > 0 {
+                    self.count_elements(more).map_err(Halt::Stopped)?;
+                    self.room(column.bytes() + more * size_of::<u64>())
+                        .map_err(Halt::Stopped)?;
+                    column.values.reserve(more);
+                }
+            }
             let withheld = matches!(content, Content::Withheld);
             let mut unverified = false;
             match self.look(cell, content, frame.at, &mut unverified) {
-                Ok(value) => column.put(area, cell, &value, unverified, want, self.setup.en_us),
+                Ok(value) => {
+                    self.count_value(&value)?;
+                    column.put(area, cell, &value, unverified, want, self.setup.en_us);
+                }
                 // named for its reader where it is withheld: not the same for the next one
                 Err(Step::Done(value)) if !withheld => {
                     column.not = Some((cell, value));
@@ -627,13 +796,19 @@ struct Reading<'r, 'c, C: Cells + ?Sized> {
 }
 
 impl<C: Cells + ?Sized> Reader for Reading<'_, '_, C> {
+    fn at(&self) -> Cell {
+        self.frame.at
+    }
+
     fn setup(&self) -> Setup {
         self.run.setup
     }
 
     fn value(&mut self, operand: &Operand) -> Result<Value, Halt> {
-        let Operand::Area(area) = operand else {
-            return Ok(operand.value().clone());
+        let area = match operand {
+            Operand::Area(area) => area,
+            Operand::Array(array) => return Ok(View::Array(array).get(0, 0)),
+            operand => return Ok(operand.value().clone()),
         };
         let Some(cell) = crossing(area, self.frame.at) else {
             return Ok(Value::Error(ExcelError::Value));
@@ -641,7 +816,9 @@ impl<C: Cells + ?Sized> Reader for Reading<'_, '_, C> {
         self.run.count().map_err(Halt::Stopped)?;
         let content = self.run.cells.cell(cell);
         let value = self.run.look(cell, content, self.frame.at, &mut self.frame.unverified);
-        value.map_err(Halt::Step)
+        let value = value.map_err(Halt::Step)?;
+        self.run.count_value(&value)?;
+        Ok(value)
     }
 
     fn next(&mut self, area: &Area, after: Option<Cell>) -> Result<Option<(Cell, Value)>, Halt> {
@@ -650,20 +827,67 @@ impl<C: Cells + ?Sized> Reader for Reading<'_, '_, C> {
         };
         self.run.count().map_err(Halt::Stopped)?;
         let value = self.run.look(cell, content, self.frame.at, &mut self.frame.unverified);
-        value.map(|value| Some((cell, value))).map_err(Halt::Step)
+        let value = value.map_err(Halt::Step)?;
+        self.run.count_value(&value)?;
+        Ok(Some((cell, value)))
+    }
+
+    fn view<'a>(&mut self, operand: &'a Operand) -> Result<View<'a>, Halt> {
+        let area = match operand {
+            Operand::Array(array) => return Ok(View::Array(array)),
+            Operand::Area(area) if area.first != area.last => area,
+            operand => return Ok(View::One(self.value(operand)?)),
+        };
+        let column = self.column(area, Want::Values)?;
+        // another range of this function may have taken its place among the results
+        let name = (area.first, area.last.column, Want::Values);
+        let bytes = column.bytes();
+        let charge = (!self.run.results.holds(name, &column)).then(|| Charge::new(&self.run.arrays, bytes));
+        self.room(0)?;
+        Ok(View::Range {
+            size: Size::of(operand).unwrap_or(Size::ONE),
+            column,
+            _charge: charge,
+        })
+    }
+
+    fn array(&mut self, size: Size, held: u32) -> Result<Array, Halt> {
+        let bytes = Array::room(size, held);
+        self.room(bytes)?;
+        Ok(Array::new(size, held, Charge::new(&self.run.arrays, bytes)))
+    }
+
+    fn room(&mut self, bytes: usize) -> Result<(), Halt> {
+        self.run.room(bytes).map_err(Halt::Stopped)
+    }
+
+    fn elements(&mut self, count: usize) -> Result<(), Halt> {
+        self.run.count_elements(count).map_err(Halt::Stopped)
+    }
+
+    fn like(&mut self, pattern: &str, text: &str) -> Result<bool, Halt> {
+        let mut steps = 0;
+        let like = text::like(pattern, text, &mut steps);
+        self.run.count_text(steps)?;
+        Ok(like?)
     }
 
     fn column(&mut self, area: &Area, want: Want) -> Result<Arc<Column>, Halt> {
         let name = (area.first, area.last.column, want);
         let mut kept = self.run.results.take_column(name);
+        let mut looked_at = None;
         if Arc::get_mut(&mut kept).is_none() && !kept.covers(area.last) {
-            kept = Arc::default(); // this function holds it, for a shorter range
+            // this function holds it, for a shorter range: it stays, and this one is not kept
+            looked_at = Some(std::mem::take(&mut kept));
         }
         let read = match Arc::get_mut(&mut kept) {
             Some(column) => self.run.read_on(area, want, column, self.frame),
             None => Ok(()), // read whole
         };
-        self.run.results.keep_column(name, &kept, self.run.setup.bytes / 4);
+        let most = self.run.setup.bytes / 4;
+        self.run
+            .results
+            .keep_column(name, looked_at.as_ref().unwrap_or(&kept), most);
         read?;
         if let Some((_, value)) = kept.not.as_ref().filter(|(at, _)| *at <= area.last) {
             return Err(Halt::Step(Step::Done(value.clone())));

@@ -61,7 +61,7 @@ fuzz_target!(|data: &[u8]| {
         }
     }
     let sheet = Column(lines.iter().enumerate().map(|(row, line)| formulas.read(line, at(row))).collect());
-    let setup = Setup { cells: 100_000, bytes: usize::MAX, en_us: data.len() % 5 != 0 };
+    let setup = Setup { cells: 100_000, bytes: 1 << 26, en_us: data.len() % 5 != 0, from_1904: data.len() % 7 == 0 };
     let all = |rows: &mut dyn Iterator<Item = usize>| -> Option<Vec<(usize, Value)>> {
         let mut calculation = Calculation::new(&sheet, &Never, setup);
         let mut values = rows.map(|row| Some((row, calculation.value(at(row)).ok()?))).collect::<Option<Vec<_>>>()?;

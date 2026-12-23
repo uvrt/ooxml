@@ -1,19 +1,18 @@
 //! Owns: what reading a range once finds ([`Column`]), kept with the results, so that the
 //! many formulas that look into one range do not each read all of it: that its cells are
-//! calculated, which lines hold a value ([`Want::Keys`]), or how each kind of value is
-//! ordered ([`Want::Order`]). A range that goes on further down (`A$1:A9` after `A$1:A8`)
+//! calculated, which lines hold a value ([`Want::Keys`]), how each kind of value is ordered
+//! ([`Want::Order`]), or every value ([`Want::Values`]). A range that goes on further down (`A$1:A9` after `A$1:A8`)
 //! reads the cells it adds.
 //!
 //! Must not: say what a formula finds beyond what [`Key`] takes for the same value.
 
+use crate::arrays::Elements;
 use crate::number::rounded;
 use crate::text::{self, Reading};
 use crate::value::{Area, Cell, ExcelError, Value};
 use foldhash::fast::RandomState;
-use std::collections::HashMap;
+use std::collections::hash_map::{Entry, HashMap};
 use std::sync::Arc;
-
-const NONE: u32 = u32::MAX;
 
 /// What a range is read for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -22,6 +21,7 @@ pub(crate) enum Want {
     Cells,
     Keys,
     Order,
+    Values,
 }
 
 /// What a criterion takes for one value: numbers with the same 15 digits and text that reads
@@ -50,12 +50,11 @@ impl Key {
     }
 }
 
-/// The lines that hold a key, the first of them; each names the next.
-#[derive(Debug, Clone, Copy)]
-struct Chain {
-    first: usize,
-    last: usize,
-    count: u32,
+/// The lines that hold a key, in the range's order: a key held once takes no memory of its own.
+#[derive(Debug)]
+struct Lines {
+    first: u32,
+    more: Vec<u32>,
 }
 
 /// The lines of one kind of value (numbers, text, logical values), in the range's order.
@@ -76,13 +75,16 @@ pub(crate) struct Column {
     /// The first cell that is not calculated.
     pub(crate) not: Option<(Cell, Value)>,
     unverified: Option<Cell>,
-    chains: HashMap<Key, Chain, RandomState>,
-    lines: Vec<(u32, u32)>,
+    keys: HashMap<Key, Lines, RandomState>,
+    /// The bytes of every [`Lines::more`].
+    more: usize,
     /// The first line of a text that may be a number, and of one with characters whose case
     /// or likeness was not measured.
     unsure: Option<u32>,
     strange: Option<u32>,
     ordered: [Ordered; 3],
+    /// Every element row by row to the last stored one, of a range of any width.
+    pub(crate) values: Elements,
     texts: usize,
 }
 
@@ -93,6 +95,12 @@ pub(crate) fn line(area: &Area, at: Cell) -> u32 {
     } else {
         at.column - area.first.column
     }
+}
+
+/// A cell's place in a range, row by row.
+pub(crate) fn element(area: &Area, at: Cell) -> usize {
+    let width = (area.last.column - area.first.column) as usize + 1;
+    (at.row - area.first.row) as usize * width + (at.column - area.first.column) as usize
 }
 
 /// The cell at a [`line`] of one row or column.
@@ -139,6 +147,13 @@ impl Column {
         match want {
             Want::Cells => {}
             Want::Keys => self.put_key(line(area, at), value, point),
+            Want::Values => {
+                self.values.fill(element(area, at));
+                self.values.push(value.clone());
+                if let Value::Text(t) = value {
+                    self.texts += t.len() + 16;
+                }
+            }
             Want::Order => {
                 let Some(ordered) = kind(value).and_then(|kind| self.ordered.get_mut(kind)) else {
                     return;
@@ -168,18 +183,18 @@ impl Column {
             }
             self.texts += folded.len() + 16;
         }
-        let place = self.lines.len();
-        self.lines.push((line, NONE));
-        let fresh = Chain {
-            first: place,
-            last: place,
-            count: 0,
-        };
-        let chain = self.chains.entry(key).or_insert(fresh);
-        if let Some(before) = self.lines.get_mut(chain.last).filter(|_| chain.count > 0) {
-            before.1 = u32::try_from(place).unwrap_or(NONE);
+        match self.keys.entry(key) {
+            Entry::Vacant(place) => {
+                let more = Vec::new();
+                place.insert(Lines { first: line, more });
+            }
+            Entry::Occupied(place) => {
+                let more = &mut place.into_mut().more;
+                let before = more.capacity();
+                more.push(line);
+                self.more += (more.capacity() - before) * size_of::<u32>();
+            }
         }
-        (chain.last, chain.count) = (place, chain.count + 1);
     }
 
     /// Whether the lines of `key` up to `last` are all a criterion finds there: `false` where
@@ -195,21 +210,18 @@ impl Column {
 
     /// The lines that hold `key`, up to `last`.
     pub(crate) fn lines<'c>(&'c self, key: &Key, last: u32) -> impl Iterator<Item = u32> + 'c {
-        let mut next = self.chains.get(key).map(|chain| chain.first);
-        std::iter::from_fn(move || {
-            let (line, after) = *self.lines.get(next?)?;
-            next = (after != NONE).then_some(after as usize);
-            (line <= last).then_some(line)
-        })
+        let lines = self.keys.get(key).into_iter();
+        let lines = lines.flat_map(|lines| std::iter::once(lines.first).chain(lines.more.iter().copied()));
+        lines.take_while(move |line| *line <= last)
     }
 
-    /// How many lines hold `key`, up to `last`.
+    /// How many lines hold `key`, up to `last`: found by halves, however many there are.
     pub(crate) fn count(&self, key: &Key, last: u32) -> u32 {
-        let Some(chain) = self.chains.get(key) else { return 0 };
-        match self.lines.get(chain.last) {
-            Some((line, _)) if *line <= last => chain.count,
-            _ => u32::try_from(self.lines(key, last).count()).unwrap_or(NONE),
-        }
+        let Some(lines) = self.keys.get(key).filter(|lines| lines.first <= last) else {
+            return 0;
+        };
+        let more = lines.more.partition_point(|line| *line <= last);
+        1 + u32::try_from(more).unwrap_or(u32::MAX - 1)
     }
 
     /// The lines of a kind of value up to `last`, and whether they are in order.
@@ -226,10 +238,11 @@ impl Column {
     pub(crate) fn bytes(&self) -> usize {
         let lines = self.ordered.iter().map(|o| o.lines.capacity() * 4).sum::<usize>();
         size_of::<Column>()
-            + self.chains.capacity() * (size_of::<(Key, Chain)>() + 1)
-            + self.lines.capacity() * 8
+            + self.keys.capacity() * (size_of::<(Key, Lines)>() + 1)
+            + self.more
             + lines
             + self.texts
+            + self.values.bytes()
     }
 }
 

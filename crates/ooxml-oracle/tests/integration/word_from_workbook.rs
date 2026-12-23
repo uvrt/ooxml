@@ -178,7 +178,8 @@ fn said(reply: &Value) -> Vec<String> {
 #[test]
 fn a_workbook_the_tools_wrote_and_saved_feeds_a_word_table_its_saved_values_said_once() {
     // the tools write the workbook (a new quantity), save it and open it again: every
-    // formula value now reads invalidated (Excel recalculates when it opens the file)
+    // formula value is now invalidated (Excel recalculates when it opens the file), and a read
+    // gives the calculated one; the insert places the saved ones still
     let writer = host_session();
     let d = writer
         .open(Arc::from(workbook("<v>8</v>")), DocKind::Xlsx, "orders.xlsx")
@@ -199,7 +200,7 @@ fn a_workbook_the_tools_wrote_and_saved_feeds_a_word_table_its_saved_values_said
         .iter()
         .map(|r| &r[0]["cache"])
         .collect();
-    assert_eq!(marks, [&json!("invalidated"); 3], "{read:#}");
+    assert_eq!(marks, [&json!("calculated"); 3], "{read:#}");
 
     let reply = insert(&s);
     assert_eq!(reply["ok"], json!(true), "{reply:#}");

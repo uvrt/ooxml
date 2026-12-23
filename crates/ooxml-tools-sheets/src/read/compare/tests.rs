@@ -104,6 +104,7 @@ fn with_call<T>(
         book: a,
         regions: &regions_a,
         sources: &sources_a,
+        versions: &ooxml_sheets::calculated::Versions::default(),
         settings: &settings,
         limits,
         noted: &noted,

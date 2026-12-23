@@ -31,6 +31,19 @@ pub struct CleanedValue<'a> {
     pub unmeasured: bool,
 }
 
+impl CleanedCell {
+    /// It as a read gives it.
+    #[must_use]
+    pub fn given(&self) -> CleanedValue<'_> {
+        CleanedValue {
+            value: self.value.as_ref(),
+            changed: self.changed,
+            unmatched: self.unmatched,
+            unmeasured: self.unmeasured,
+        }
+    }
+}
+
 /// Each data row's key in a table's key column (0.1's `KeyIndex`), as [`TableCells::row_keys`]
 /// gives it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -73,18 +86,20 @@ impl TableCells<'_> {
     /// made it a list.
     #[must_use]
     pub fn cleaned(&self, position: usize, offset: usize) -> Option<CleanedValue<'_>> {
-        let CleanedCell {
-            value,
-            changed,
-            unmatched,
-            unmeasured,
-        } = self.cells.as_ref()?.grid.cleaned(position, offset)?;
-        Some(CleanedValue {
-            value: value.as_ref(),
-            changed: *changed,
-            unmatched: *unmatched,
-            unmeasured: *unmeasured,
-        })
+        Some(self.cells.as_ref()?.grid.cleaned(position, offset)?.given())
+    }
+
+    /// What the rules of the column at `offset` make of `cell`, one of its cells given another
+    /// value (a calculated one), when they change it or make it a list.
+    #[must_use]
+    pub fn clean_as(
+        &self,
+        offset: usize,
+        cell: &TypedCell,
+        workbook: &Workbook,
+        settings: &ReadSettings,
+    ) -> Option<CleanedCell> {
+        self.cells.as_ref()?.grid.clean_as(offset, cell, (workbook, settings))
     }
 
     /// Where the value at `position` and `offset` lies: its own sheet, as an address writes

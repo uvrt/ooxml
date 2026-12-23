@@ -14,10 +14,12 @@ use crate::store::{CellRef, Decoded, FormulaKind, FormulaRef, Item, Kind, RowBlo
 use crate::{Area, Cell};
 use ooxml_base::Cancel;
 use ooxml_formula::{Formula, Stopped};
-use std::cell::OnceCell;
 use std::collections::HashMap;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
 
+/// The most bytes of shared formulas a sheet keeps read; past it they are read again.
+const MAX_SHARED: usize = 16 << 20;
 /// How many rows are read between two looks at the cancellation.
 const CANCEL_EVERY: usize = 256;
 
@@ -35,7 +37,7 @@ pub(super) struct Master {
     place: (usize, u32),
     pub(super) at: Cell,
     /// The group's formula, once read.
-    pub(super) formula: OnceCell<Arc<Formula>>,
+    formula: OnceLock<Arc<Formula>>,
 }
 
 /// Cells an array formula or a data table fills.
@@ -91,6 +93,12 @@ fn around(a: Area, b: Area) -> Area {
 
 pub(super) struct Grid {
     cells: Decoded,
+    pub(super) index: Arc<Index>,
+}
+
+/// What a [`Grid`] finds its cells by: no cell itself, so what keeps it keeps no sheet.
+#[derive(Default)]
+pub(super) struct Index {
     /// How many formulas the blocks before each hold.
     before: Vec<u32>,
     /// Every cell's row, column and place, for a sheet whose rows or cells are out of order.
@@ -100,7 +108,9 @@ pub(super) struct Grid {
     /// Whether Excel calculates it by Lotus 1-2-3's rules.
     pub(super) transition: bool,
     /// The bytes it takes beside the store's, the masters' formulas aside.
-    pub(super) bytes: usize,
+    own: usize,
+    /// The bytes of the masters' formulas.
+    shared: AtomicUsize,
 }
 
 /// What an array formula or a data table is called as a reason; `None` for another formula.
@@ -152,21 +162,17 @@ impl Grid {
             Item::Other(_) => true,
         })?;
         look(true)?; // before what is left is read in one go
-        let mut grid = Grid {
-            cells: store.decoded()?,
-            before: Vec::new(),
-            order: None,
-            masters: HashMap::new(),
-            blocks: Blocks::default(),
+        let cells = store.decoded()?;
+        let mut index = Index {
             transition: store.others().iter().any(|(_, element)| {
                 is_main(element, "sheetPr") && crate::book::on(element.attribute(None, "transitionEvaluation"))
             }),
-            bytes: 0,
+            ..Index::default()
         };
         let (mut ordered, mut last, mut formulas, mut blocks) = (true, (0, 0), 0, Vec::new());
-        for (n, block) in grid.cells.blocks().iter().enumerate() {
+        for (n, block) in cells.blocks().iter().enumerate() {
             look(true)?;
-            grid.before.push(formulas);
+            index.before.push(formulas);
             formulas += u32::try_from(block.formulas()).unwrap_or(u32::MAX);
             for view in (0..block.rows()).filter_map(|k| block.row(k)) {
                 let number = view.entry.number();
@@ -189,30 +195,46 @@ impl Grid {
                     } else if let (FormulaKind::Shared, Some(_), Some(group)) =
                         (formula.kind(), formula.text(), formula.group())
                     {
-                        grid.masters.entry(group.into()).or_default().push(Master {
+                        index.masters.entry(group.into()).or_default().push(Master {
                             place: found.place,
                             at: found.at,
-                            formula: OnceCell::new(),
+                            formula: OnceLock::new(),
                         });
                     }
                 }
             }
         }
         if !ordered {
-            let mut order: Vec<_> = every(grid.cells.blocks()).map(|f| (f.at, f.place)).collect();
+            let mut order: Vec<_> = every(cells.blocks()).map(|f| (f.at, f.place)).collect();
             order.sort_by_key(|(at, place)| (at.row, at.column, std::cmp::Reverse(*place)));
             order.dedup_by_key(|(at, _)| *at);
-            grid.order = Some(order);
+            index.order = Some(order);
         }
         // blocks apart hold no more cells than the sheet: past that they overlap, and are not saved
-        let mut left = blocks.len() + grid.cells.blocks().iter().map(|b| b.cells()).sum::<usize>();
+        let mut left = blocks.len() + cells.blocks().iter().map(|b| b.cells()).sum::<usize>();
+        let unfilled = Grid {
+            cells,
+            index: Arc::new(index),
+        };
         for block in &mut blocks {
             look(true)?;
-            block.saved = grid.filled(block.area, &mut left);
+            block.saved = unfilled.filled(block.area, &mut left);
         }
-        grid.blocks = Blocks::new(blocks);
-        grid.bytes = grid.taken();
-        Ok(grid)
+        let Grid { cells, index } = unfilled;
+        // it is this one's alone
+        let mut index = Arc::into_inner(index).unwrap_or_default();
+        index.blocks = Blocks::new(blocks);
+        index.own = index.taken();
+        Ok(Grid {
+            cells,
+            index: Arc::new(index),
+        })
+    }
+
+    /// The cells of `store`, read to its end before, found by their `index`.
+    pub(super) fn with(store: &Arc<SheetStore>, index: Arc<Index>) -> Result<Grid, CalculateError> {
+        let cells = store.decoded()?;
+        Ok(Grid { cells, index })
     }
 
     /// Whether every cell of `area` is stored with a value; it looks at `left` cells at most.
@@ -228,19 +250,10 @@ impl Grid {
         })
     }
 
-    fn taken(&self) -> usize {
-        let order = self.order.as_ref().map_or(0, Vec::capacity);
-        let masters = self.masters.values().map(|m| 64 + m.capacity() * size_of::<Master>());
-        self.before.capacity() * 4
-            + order * size_of::<(Cell, (usize, u32))>()
-            + self.blocks.all.capacity() * size_of::<Block>()
-            + masters.sum::<usize>()
-    }
-
     /// The first stored cell at `from` or after it, row by row.
     pub(super) fn at_or_after(&self, from: Cell) -> Option<Found<'_>> {
         let blocks = self.cells.blocks();
-        if let Some(order) = &self.order {
+        if let Some(order) = &self.index.order {
             let next = order.partition_point(|(at, _)| (at.row, at.column) < (from.row, from.column));
             let (at, place) = *order.get(next)?;
             let cell = blocks.get(place.0)?.cell(place.1);
@@ -292,13 +305,13 @@ impl Grid {
 
     /// The number of the formula of `found` among the sheet's.
     pub(super) fn number(&self, found: &Found<'_>) -> Option<u32> {
-        Some(self.before.get(found.place.0)? + found.cell.formula_at()?)
+        Some(self.index.before.get(found.place.0)? + found.cell.formula_at()?)
     }
 
     /// The first cell of the shared group whose text the formula at `place` holds: the last one
     /// before it in the file, as every read finds it.
     pub(super) fn master(&self, group: &str, place: (usize, u32)) -> Option<&Master> {
-        let masters = self.masters.get(group)?;
+        let masters = self.index.masters.get(group)?;
         let next = masters.partition_point(|m| m.place <= place);
         masters.get(next.checked_sub(1)?)
     }
@@ -308,5 +321,33 @@ impl Grid {
         let block = self.cells.blocks().get(master.place.0);
         let formula = block.and_then(|b| b.cell(master.place.1).formula());
         formula.and_then(|f| f.text()).unwrap_or_default()
+    }
+}
+
+impl Index {
+    /// The bytes it takes.
+    pub(super) fn bytes(&self) -> usize {
+        self.own + self.shared.load(Ordering::Relaxed)
+    }
+
+    /// The formula of a shared group, read by `read` unless it is kept.
+    pub(super) fn formula_of(&self, master: &Master, read: impl FnOnce() -> Arc<Formula>) -> Arc<Formula> {
+        if let Some(known) = master.formula.get() {
+            return Arc::clone(known);
+        }
+        let formula = read();
+        if self.shared.load(Ordering::Relaxed) < MAX_SHARED && master.formula.set(Arc::clone(&formula)).is_ok() {
+            self.shared.fetch_add(formula.bytes(), Ordering::Relaxed);
+        }
+        formula
+    }
+
+    fn taken(&self) -> usize {
+        let order = self.order.as_ref().map_or(0, Vec::capacity);
+        let masters = self.masters.values().map(|m| 64 + m.capacity() * size_of::<Master>());
+        self.before.capacity() * 4
+            + order * size_of::<(Cell, (usize, u32))>()
+            + self.blocks.all.capacity() * size_of::<Block>()
+            + masters.sum::<usize>()
     }
 }

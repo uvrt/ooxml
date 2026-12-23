@@ -4,10 +4,11 @@
 //! Must not: read a cell itself, or say what is not calculated beyond an unmeasured input:
 //! an argument that is not calculated never reaches a function (`evaluate`).
 
+use crate::arrays::{self, Size};
 use crate::evaluate::{Halt, Operand, Reader};
 use crate::number::{self, compare, counting, directed, kept, round, settled};
 use crate::value::{Area, ExcelError, Fault, Value};
-use crate::{criteria, lookup, text};
+use crate::{criteria, dates, lookup, text};
 use std::cmp::Ordering;
 
 /// A function's row.
@@ -18,6 +19,32 @@ pub(crate) struct Function {
     pub(crate) least: u8,
     pub(crate) most: u8,
     pub(crate) kind: Kind,
+    /// What an argument, by its place, is where arrays are calculated.
+    pub(crate) within: fn(u8) -> In,
+}
+
+/// What a function's argument is where arrays are calculated: inside an argument of
+/// `SUMPRODUCT`. Measured, function by function.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum In {
+    /// An array, the function done for each element of it.
+    Each,
+    /// An array, given whole.
+    Whole,
+    /// So in any formula.
+    Array,
+    /// Calculated as in any other formula: operators in it take one cell of a range.
+    Plain,
+    /// The same, but the function is done for each cell of a range itself.
+    Range,
+    /// The function is done for each element of an array, but not of a range.
+    Made,
+}
+
+impl Function {
+    const fn within(self, within: fn(u8) -> In) -> Function {
+        Function { within, ..self }
+    }
 }
 
 /// What a function is given.
@@ -67,11 +94,12 @@ const fn row(name: &'static str, least: u8, most: u8, kind: Kind) -> Function {
         least,
         most,
         kind,
+        within: |_| In::Whole,
     }
 }
 
 const fn numeric(name: &'static str, least: u8, most: u8, run: fn(&[Operand]) -> Outcome) -> Function {
-    row(name, least, most, Kind::Of(run))
+    row(name, least, most, Kind::Of(run)).within(|_| In::Each)
 }
 
 const fn read(name: &'static str, least: u8, most: u8, run: Read) -> Function {
@@ -79,15 +107,15 @@ const fn read(name: &'static str, least: u8, most: u8, run: Read) -> Function {
 }
 
 const fn says(name: &'static str, run: fn(&[Operand]) -> Outcome) -> Function {
-    row(name, 1, 1, Kind::Of(run))
+    row(name, 1, 1, Kind::Of(run)).within(|_| In::Each)
 }
 
 const fn choose(name: &'static str, least: u8, most: u8, values: u8, next: Next) -> Function {
-    row(name, least, most, Kind::Choose(Chooser { values, next }))
+    row(name, least, most, Kind::Choose(Chooser { values, next })).within(|_| In::Plain)
 }
 
 /// The functions, by name. `IFNA` alone is `#NAME?` in a file.
-static TABLE: [Function; 39] = [
+static TABLE: [Function; 50] = [
     numeric("ABS", 1, 1, |v| Ok(Value::Number(number(value(v, 0))?.abs()))),
     row(
         "AND",
@@ -96,19 +124,25 @@ static TABLE: [Function; 39] = [
         Kind::Over(|each| logicals(each, true, |all, one| all && one)),
     ),
     row("AVERAGE", 1, 255, Kind::Over(average)),
-    read("AVERAGEIF", 2, 3, |r, a| criteria::average_if(r, a)),
-    read("AVERAGEIFS", 3, 255, |r, a| criteria::average_ifs(r, a)),
+    read("AVERAGEIF", 2, 3, |r, a| criteria::average_if(r, a)).within(odd),
+    read("AVERAGEIFS", 3, 255, |r, a| criteria::average_ifs(r, a)).within(even),
+    read("COLUMN", 0, 1, |r, a| place(r, a, |area| area.first.column)),
+    read("COLUMNS", 1, 1, |_, a| extent(a, |size| size.columns)).within(|_| In::Array),
     row("COUNT", 1, 255, Kind::Over(count)),
     row("COUNTA", 1, 255, Kind::Over(count_filled)),
     read("COUNTBLANK", 1, 1, |r, a| criteria::count_blank(r, a)),
-    read("COUNTIF", 2, 2, |r, a| criteria::count_ifs(r, a)),
-    read("COUNTIFS", 2, 254, |r, a| criteria::count_ifs(r, a)),
+    read("COUNTIF", 2, 2, |r, a| criteria::count_ifs(r, a)).within(odd),
+    read("COUNTIFS", 2, 254, |r, a| criteria::count_ifs(r, a)).within(odd),
+    read("DATE", 3, 3, |r, a| dates::date(r, a)).within(|_| In::Each),
+    read("DAY", 1, 1, |r, a| dates::part(r, a, |date| date.day)).within(|_| In::Each),
+    read("EDATE", 2, 2, |r, a| dates::months_on(r, a, false)).within(|_| In::Made),
+    read("EOMONTH", 2, 2, |r, a| dates::months_on(r, a, true)).within(|_| In::Made),
     row("FALSE", 0, 0, Kind::Of(|_| Ok(Value::Bool(false)))),
-    read("HLOOKUP", 3, 4, |r, a| lookup::table(r, a, true)),
+    read("HLOOKUP", 3, 4, |r, a| lookup::table(r, a, true)).within(table),
     choose("IF", 2, 3, 1, choose_if),
     choose("IFERROR", 2, 2, 2, choose_iferror),
     choose("_xlfn.IFNA", 2, 2, 2, choose_ifna),
-    read("INDEX", 2, 4, |r, a| lookup::index(r, a)),
+    read("INDEX", 2, 4, |r, a| lookup::index(r, a)).within(|place| if place == 0 { In::Array } else { In::Plain }),
     numeric("INT", 1, 1, |v| Ok(Value::Number(number::floor(number(value(v, 0))?)))),
     says("ISBLANK", |v| Ok(Value::Bool(*value(v, 0) == Value::Blank))),
     says("ISERROR", |v| Ok(Value::Bool(matches!(value(v, 0), Value::Error(_))))),
@@ -117,13 +151,14 @@ static TABLE: [Function; 39] = [
     }),
     says("ISNUMBER", |v| Ok(Value::Bool(matches!(value(v, 0), Value::Number(_))))),
     says("ISTEXT", |v| Ok(Value::Bool(matches!(value(v, 0), Value::Text(_))))),
-    read("MATCH", 2, 3, |r, a| lookup::matched(r, a)),
+    read("MATCH", 2, 3, |r, a| lookup::matched(r, a)).within(|place| if place == 1 { In::Whole } else { In::Each }),
     row("MAX", 1, 255, Kind::Over(|each| extreme(each, Ordering::Greater))),
     row("MIN", 1, 255, Kind::Over(|each| extreme(each, Ordering::Less))),
     numeric("MOD", 2, 2, |v| {
         let modulo = number::modulo(number(value(v, 0))?, number(value(v, 1))?);
         Ok(Value::Number(modulo?))
     }),
+    read("MONTH", 1, 1, |r, a| dates::part(r, a, |date| date.month)).within(|_| In::Each),
     row("NA", 0, 0, Kind::Of(|_| Err(Fault::Error(ExcelError::NotAvailable)))),
     says("NOT", |v| Ok(Value::Bool(!truth(value(v, 0))?))),
     row(
@@ -139,17 +174,57 @@ static TABLE: [Function; 39] = [
     }),
     numeric("ROUNDDOWN", 2, 2, |v| cut(v, false)),
     numeric("ROUNDUP", 2, 2, |v| cut(v, true)),
+    read("ROW", 0, 1, |r, a| place(r, a, |area| area.first.row)),
+    read("ROWS", 1, 1, |_, a| extent(a, |size| size.rows)).within(|_| In::Array),
     row("SUM", 1, 255, Kind::Over(|each| Ok(Value::Number(sum(each)?.0)))),
-    read("SUMIF", 2, 3, |r, a| criteria::sum_if(r, a)),
-    read("SUMIFS", 3, 255, |r, a| criteria::sum_ifs(r, a)),
+    read("SUMIF", 2, 3, |r, a| criteria::sum_if(r, a)).within(odd),
+    read("SUMIFS", 3, 255, |r, a| criteria::sum_ifs(r, a)).within(even),
+    read("SUMPRODUCT", 1, 255, |r, a| sum_product(r, a)).within(|_| In::Array),
     row("TRUE", 0, 0, Kind::Of(|_| Ok(Value::Bool(true)))),
     numeric("TRUNC", 1, 2, |v| cut(v, false)),
-    read("VLOOKUP", 3, 4, |r, a| lookup::table(r, a, false)),
+    read("VLOOKUP", 3, 4, |r, a| lookup::table(r, a, false)).within(table),
+    read("YEAR", 1, 1, |r, a| dates::part(r, a, |date| date.year)).within(|_| In::Each),
 ];
 
-/// The function `name` names, case aside.
-pub(crate) fn find(name: &str) -> Option<&'static Function> {
-    TABLE.iter().find(|f| f.name.eq_ignore_ascii_case(name))
+/// Where arrays are calculated, the functions that are then others: `ROW` and `COLUMN` of a
+/// range are all its rows or columns, and `IFERROR` gives a range whole, which any other
+/// formula takes one cell of.
+static IN_ARRAYS: [Function; 4] = [
+    read("COLUMN", 0, 1, |r, a| places(r, a, true)),
+    choose("IFERROR", 2, 2, 1, choose_iferror),
+    choose("_xlfn.IFNA", 2, 2, 1, choose_ifna),
+    read("ROW", 0, 1, |r, a| places(r, a, false)),
+];
+
+fn odd(place: u8) -> In {
+    if place % 2 == 1 {
+        In::Each
+    } else {
+        In::Whole
+    }
+}
+
+fn even(place: u8) -> In {
+    if place == 0 {
+        In::Whole
+    } else {
+        odd(place - 1)
+    }
+}
+
+/// `VLOOKUP` and `HLOOKUP`.
+fn table(place: u8) -> In {
+    if place == 2 {
+        In::Range
+    } else {
+        In::Plain
+    }
+}
+
+/// The function `name` names, case aside; `arrays`: where arrays are calculated.
+pub(crate) fn find(name: &str, arrays: bool) -> Option<&'static Function> {
+    let there = if arrays { IN_ARRAYS.as_slice() } else { &[] };
+    there.iter().chain(&TABLE).find(|f| f.name.eq_ignore_ascii_case(name))
 }
 
 /// The range an argument is, an error where it is one; `None` for another value.
@@ -164,6 +239,97 @@ pub(crate) fn area(operand: &Operand) -> Result<Option<Area>, Fault> {
 /// The range an argument has to be: Excel takes no formula with another value there.
 pub(crate) fn range(operand: &Operand) -> Result<Area, Fault> {
     area(operand)?.ok_or(Fault::Unmeasured("argument"))
+}
+
+/// `ROW` and `COLUMN`: of a range the first one's.
+fn place(reader: &mut dyn Reader, arguments: &[Operand], of: fn(Area) -> u32) -> Result<Operand, Halt> {
+    let area = placed(reader, arguments)?;
+    Ok(Operand::Value(Value::Number(f64::from(of(area)))))
+}
+
+/// The range `ROW` and `COLUMN` are asked about.
+fn placed(reader: &mut dyn Reader, arguments: &[Operand]) -> Result<Area, Fault> {
+    let at = reader.at();
+    arguments.first().map_or(Ok(Area { first: at, last: at }), range)
+}
+
+/// `ROW` and `COLUMN` (`across`) of each row or column.
+fn places(reader: &mut dyn Reader, arguments: &[Operand], across: bool) -> Result<Operand, Halt> {
+    let area = placed(reader, arguments)?;
+    let (from, to, size): (_, _, fn(u32) -> Size) = if across {
+        (area.first.column, area.last.column, |columns| Size { rows: 1, columns })
+    } else {
+        (area.first.row, area.last.row, |rows| Size { rows, columns: 1 })
+    };
+    let size = size(to - from + 1);
+    let mut array = reader.array(size, size.rows)?;
+    for place in from..=to {
+        if (place - from) % 8 == 0 {
+            reader.elements(8)?;
+        }
+        array.push(Value::Number(f64::from(place)));
+    }
+    Ok(Operand::Array(array.into()))
+}
+
+/// `ROWS` and `COLUMNS`; 1 for a value.
+fn extent(arguments: &[Operand], of: fn(Size) -> u32) -> Result<Operand, Halt> {
+    let operand = arguments.first().unwrap_or(&Operand::Missing);
+    let size = Size::of(operand).map_or_else(|| area(operand).map(|_| Size::ONE), Ok)?;
+    Ok(Operand::Value(Value::Number(f64::from(of(size)))))
+}
+
+/// `SUMPRODUCT`: arguments of one size, multiplied and added in order, every row of a whole
+/// column too. What is no number is 0, a computed logical value too. The first argument with
+/// an error, or that is one blank or left out, says the result; only then their sizes do.
+fn sum_product(reader: &mut dyn Reader, arguments: &[Operand]) -> Result<Operand, Halt> {
+    const VALUE: Halt = Halt::Fault(Fault::Error(ExcelError::Value));
+    let views = arrays::views(reader, arguments.iter())?;
+    for view in &views {
+        reader.elements(view.held() as usize * view.size().columns as usize)?;
+        if matches!(view, arrays::View::One(Value::Blank)) {
+            return Err(VALUE);
+        }
+        if let Some(error) = view.error() {
+            return Err(Fault::Error(error).into());
+        }
+    }
+    let size = views.first().map_or(Size::ONE, arrays::View::size);
+    if views.iter().any(|view| view.size() != size) {
+        return Err(VALUE);
+    }
+    let held = views.iter().map(arrays::View::held).max().unwrap_or(1).min(size.rows);
+    let mut total = 0.0;
+    let mut last = vec![0.0; size.columns as usize];
+    let mut done = 0;
+    let mut count = |reader: &mut dyn Reader, each: usize| {
+        done += 1;
+        if done % 64 == 1 {
+            reader.elements(64 * each)?;
+        }
+        Ok::<_, Halt>(())
+    };
+    for row in 0..held {
+        for (column, last) in (0..).zip(&mut last) {
+            count(reader, views.len())?;
+            let mut product = None;
+            for view in &views {
+                let factor = view.factor(row, column);
+                product = Some(product.map_or(Ok(factor), |product: f64| kept(product * factor))?);
+            }
+            *last = product.unwrap_or(0.0);
+            total += *last;
+        }
+    }
+    if last.iter().any(|product| *product != 0.0) {
+        for _ in held..size.rows {
+            for product in &last {
+                count(reader, 1)?;
+                total += product;
+            }
+        }
+    }
+    Ok(Operand::Value(Value::Number(kept(total)?)))
 }
 
 fn cut(values: &[Operand], up: bool) -> Outcome {

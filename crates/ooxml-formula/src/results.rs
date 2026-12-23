@@ -27,13 +27,17 @@ struct Page {
     unverified: [u64; PAGE / 64],
 }
 
-/// Values calculated, kept between the calculations of one version of a host's cells.
+/// Values calculated, kept between the calculations of one version of a host's cells. They
+/// belong to that version whole, sheet by sheet too: a value, and what is kept of a range
+/// read, may rest on any other sheet, so none of it may be carried to another version, not
+/// even for a sheet that is the same in both.
 #[derive(Debug, Default)]
 pub struct Results {
     pages: HashMap<u64, Box<Page>, RandomState>,
     /// What the values hold beside their pages.
     beside: usize,
-    /// The ranges read, by first cell, last column and what for; and their bytes.
+    /// The ranges read, by first cell, last column and what for; and their bytes. Of this
+    /// version alone: their cells may be formulas that refer to other sheets.
     columns: HashMap<(Cell, u32, Want), Arc<Column>, RandomState>,
     ranges: usize,
 }
@@ -73,9 +77,15 @@ impl Results {
         self.columns.insert(name, Arc::clone(column));
     }
 
+    pub(crate) fn holds(&self, name: (Cell, u32, Want), column: &Arc<Column>) -> bool {
+        self.columns.get(&name).is_some_and(|kept| Arc::ptr_eq(kept, column))
+    }
+
+    /// Every range but the ones a function is looking at, whose bytes still count.
     pub(crate) fn drop_columns(&mut self) {
-        self.columns = HashMap::default();
-        self.ranges = 0;
+        self.columns.retain(|_, column| Arc::strong_count(column) > 1);
+        self.columns.shrink_to_fit();
+        self.ranges = self.columns.values().map(|column| column.bytes()).sum();
     }
 
     pub(crate) fn get(&self, number: u64) -> &Slot {

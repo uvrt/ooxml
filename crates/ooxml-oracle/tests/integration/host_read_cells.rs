@@ -243,10 +243,31 @@ fn joined_pages(s: &HostSession, d: &str, target: &str, options: &Map<String, Va
             panic!("{reply}")
         };
         pages += 1;
-        let page_rows = match data.remove("rows") {
+        let mut page_rows = match data.remove("rows") {
             Some(Value::Array(r)) => r,
             _ => Vec::new(),
         };
+        // a page calculates what no value was saved for; the bulk read gives what was saved
+        data.remove("not_calculated");
+        let cells = page_rows.iter_mut().filter_map(Value::as_array_mut).flatten();
+        for cell in cells.filter(|c| c["cache"] == "calculated") {
+            let Value::Object(given) = cell.take() else {
+                unreachable!()
+            };
+            let mut saved = Map::new();
+            for (field, value) in given {
+                match &*field {
+                    "v" => saved.insert(field, Value::Null),
+                    "t" => saved.insert(field, json!("blank")),
+                    "cache" => {
+                        saved.insert(field, json!("absent"));
+                        saved.insert("issue".into(), json!("no_cached_value"))
+                    }
+                    _ => saved.insert(field, value),
+                };
+            }
+            *cell = Value::Object(saved);
+        }
         let cut = data.remove("cut");
         let now_open = cut
             .as_ref()
