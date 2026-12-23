@@ -144,6 +144,7 @@ fn asking(cells: &TableCells<'_>, position: usize, offset: usize) -> Option<Type
 
 /// Why the cells a page gives are not calculated: an entry for each reason and name, with the
 /// first cell it arose in and how many cells of the page it leaves so.
+#[derive(Clone)]
 pub(super) struct Causes {
     entries: Vec<Entry>,
     /// The cells no entry says it of.
@@ -153,6 +154,7 @@ pub(super) struct Causes {
     most: isize,
 }
 
+#[derive(Clone)]
 struct Entry {
     reason: &'static str,
     name: String,
@@ -194,13 +196,8 @@ impl Entry {
 
     /// The characters it takes, whatever it counts.
     fn room(&self) -> isize {
-        let most = Entry {
-            reason: self.reason,
-            name: self.name.clone(),
-            at: self.at.clone(),
-            count: 9_999_999,
-            old: 9_999_999,
-        };
+        let mut most = self.clone();
+        (most.count, most.old) = (9_999_999, 9_999_999);
         isize::try_from(size(&most.given()) + 1).unwrap_or(isize::MAX)
     }
 }
@@ -227,31 +224,15 @@ impl Causes {
         let mut out: Option<Causes> = None;
         for value in row {
             let Some(why) = &value.why else { continue };
-            out.get_or_insert_with(|| self.copy()).add(value, why);
+            out.get_or_insert_with(|| self.clone()).add(value, why);
         }
         out
     }
 
-    fn copy(&self) -> Causes {
-        let entries = self.entries.iter().map(|e| Entry {
-            reason: e.reason,
-            name: e.name.clone(),
-            at: e.at.clone(),
-            ..*e
-        });
-        Causes {
-            entries: entries.collect(),
-            ..*self
-        }
-    }
-
     fn add(&mut self, value: &ReadValue, why: &Unserved) {
         let entry = Entry::of(value, why);
-        let known = self
-            .entries
-            .iter_mut()
-            .find(|e| e.reason == entry.reason && e.name == entry.name);
-        if let Some(known) = known {
+        let same = |e: &&mut Entry| e.reason == entry.reason && e.name == entry.name;
+        if let Some(known) = self.entries.iter_mut().find(same) {
             known.count += 1;
             known.old += entry.old;
             return;

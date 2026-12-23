@@ -24,15 +24,31 @@ fn a_calculated_value_is_typed_and_shown_as_a_saved_one() {
         row[1],
         json!({"a": "Stock!B2", "v": 0.125, "t": "percent", "formula": true, "cache": "calculated", "format": "0.00%", "f": "B1/4"})
     );
-    let told: Value = row.iter().map(|c| json!([c["v"], c["t"], c["serial"], c["issue"]])).collect();
+    let fields = ["v", "t", "serial", "issue", "format", "f"];
+    let told: Value = row.iter().map(|c| fields.map(|f| c[f].clone()).to_vec()).collect();
     assert_eq!(
         told,
         json!([
-            [42, "number", null, null], [0.125, "percent", null, null], ["2026-01-06", "date", 46028.25, null],
-            ["12:00 on \\*time\\*", "text", null, null], [true, "bool", null, null], ["#DIV/0!", "error", null, null],
-            ["PT36H0M0S", "time", 1.5, null], [-5, "number", null, "date_out_of_range"], [10.5, "number", null, null]
+            [42, "number", null, null, "General", "A1/2"],
+            [0.125, "percent", null, null, "0.00%", "B1/4"],
+            ["2026-01-06", "date", 46028.25, null, "m/d/yy", "C1+1"],
+            [
+                "12:00 on \\*time\\*",
+                "text",
+                null,
+                null,
+                "General",
+                "D1&\" on *time*\""
+            ],
+            [true, "bool", null, null, "General", "A1>1"],
+            ["#DIV/0!", "error", null, null, "General", "A1/0"],
+            ["PT36H0M0S", "time", 1.5, null, "[h]:mm", "C1*0+1.5"],
+            [-5, "number", null, "date_out_of_range", "m/d/yy", "0-5"],
+            [10.5, "number", null, null, "General", "A1/8"]
         ])
     );
+    let calculated = |c: &Value| (&c["formula"], &c["cache"]) == (&json!(true), &json!("calculated"));
+    assert!(row.iter().all(calculated), "{row:?}");
     assert!(data.get("not_calculated").is_none(), "{data}");
 }
 
