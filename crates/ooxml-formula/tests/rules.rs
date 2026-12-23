@@ -6,11 +6,8 @@
 mod common;
 
 use common::{at, number, Never, Sheets, SETUP};
-use ooxml_formula::{
-    tokens, Area, Calculation, Cell, Content, Formula, Formulas, Reason, Results, Setup, Stopped, TokenKind, Value,
-};
+use ooxml_formula::{tokens, Calculation, Cell, Content, Formulas, Reason, Results, Setup, Stopped, TokenKind, Value};
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::Arc;
 
 fn cause(value: &Value) -> (Reason, &str, Cell) {
     match value {
@@ -204,46 +201,6 @@ fn a_stopped_calculation_keeps_nothing_half_done() {
     );
 }
 
-/// Cells whose host stops as it reads `at`, until it is let go on.
-struct Stopping {
-    sheets: Sheets,
-    at: Cell,
-    stops: std::cell::Cell<bool>,
-}
-
-impl Stopping {
-    fn or(&self, at: Cell, content: Content) -> Content {
-        if self.stops.get() && at == self.at {
-            Content::Stopped
-        } else {
-            content
-        }
-    }
-}
-
-impl ooxml_formula::Cells for Stopping {
-    fn cell(&self, at: Cell) -> Content {
-        self.or(at, ooxml_formula::Cells::cell(&self.sheets, at))
-    }
-
-    fn formula(&self, at: Cell) -> Arc<Formula> {
-        ooxml_formula::Cells::formula(&self.sheets, at)
-    }
-
-    fn next(&self, area: &Area, after: Option<Cell>) -> Option<(Cell, Content)> {
-        let (at, content) = ooxml_formula::Cells::next(&self.sheets, area, after)?;
-        Some((at, self.or(at, content)))
-    }
-
-    fn sheet(&self, prefix: &str) -> Result<u32, Reason> {
-        ooxml_formula::Cells::sheet(&self.sheets, prefix)
-    }
-
-    fn named(&self, text: &str, at: Cell) -> Result<Area, Reason> {
-        ooxml_formula::Cells::named(&self.sheets, text, at)
-    }
-}
-
 #[test]
 fn a_host_that_stops_ends_the_calculation_and_the_same_cell_asked_again_has_its_value() {
     let mut sheets = Sheets::default();
@@ -264,22 +221,18 @@ fn a_host_that_stops_ends_the_calculation_and_the_same_cell_asked_again_has_its_
     let mut asked: Vec<Cell> = (1..=5).flat_map(|r| [at(1, r, 2), at(1, r, 1)]).collect();
     asked.extend([at(1, 1, 3), at(2, 1, 1)]);
     let whole: Vec<_> = asked.iter().map(|cell| alone(&sheets, *cell).0).collect();
-    let host = Stopping {
-        sheets,
-        at: at(2, 1, 1),
-        stops: true.into(),
-    };
-    let mut calculation = Calculation::new(&host, &Never, SETUP);
-    for (cell, value) in asked.iter().zip(&whole) {
-        host.stops.set(true);
-        let mut fresh = Calculation::new(&host, &Never, SETUP);
-        assert_eq!(fresh.value(*cell), Err(Stopped::Cancelled), "{cell:?}");
+    for cell in &asked {
+        sheets.stops = Some(at(2, 1, 1));
+        let mut stopped = Calculation::new(&sheets, &Never, SETUP);
+        assert_eq!(stopped.value(*cell), Err(Stopped::Cancelled), "{cell:?}");
+        assert_eq!(stopped.value(*cell), Err(Stopped::Cancelled), "{cell:?}");
         // what it kept, gone on with: no cell left open, none with a value made without the cell
-        let mut again = Calculation::new(&host, &Never, SETUP).with(fresh.into_results());
-        assert_eq!(again.value(*cell), Err(Stopped::Cancelled), "{cell:?}");
-        host.stops.set(false);
-        assert_eq!(again.value(*cell).as_ref(), Ok(value), "{cell:?}");
-        assert_eq!(calculation.value(*cell).as_ref(), Ok(value), "{cell:?}");
+        let kept = stopped.into_results();
+        sheets.stops = None;
+        let mut again = Calculation::new(&sheets, &Never, SETUP).with(kept);
+        for (cell, value) in asked.iter().zip(&whole) {
+            assert_eq!(again.value(*cell).as_ref(), Ok(value), "{cell:?}");
+        }
     }
 }
 

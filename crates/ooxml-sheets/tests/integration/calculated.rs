@@ -25,7 +25,8 @@ const OFFICE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/rela
 const KEPT: &str = r#"<calcPr calcId="191029"/><extLst><ext uri="{B58B0392-4F1F-4190-BB64-5DF3571DCE5F}" xmlns:x="http://schemas.microsoft.com/office/spreadsheetml/2018/calcfeatures"><x:calcFeatures/></ext></extLst>"#;
 const FULL: &str = r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#;
 
-fn open<'p>(parts: impl IntoIterator<Item = (&'p str, &'p str)>) -> Workbook {
+/// A workbook of these parts.
+pub(crate) fn open<'p>(parts: impl IntoIterator<Item = (&'p str, &'p str)>) -> Workbook {
     let mut writer = Writer::new();
     for (name, data) in parts {
         let entry = NewEntry {
