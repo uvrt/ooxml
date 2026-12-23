@@ -593,15 +593,23 @@ fn a_limit_or_a_cancel_tells_no_hidden_blank_cell_from_a_filled_one() {
             "E4:=VLOOKUP(\"Lamp\",A1:B9,2,FALSE)",
             "D5:=SUMIF(A1:A9,\"Lamp\",B1)",
             "E5:=ISBLANK(INDEX(A1:B9,2,2))",
+            "F7:=SUM(C6:C9)+COUNTBLANK(A6:B6)",
         ])
     };
+    // the row before the last: of a hidden cell alone, of none, or not there
+    let last = |sheet: String, row: &str| sheet.replace("<row r=\"7\"", &format!("{row}<row r=\"7\""));
+    let filled = r#"<row r="6"><c r="B6"><v>3</v></c></row>"#;
     let hidden = [
-        (sheet("B2=:40"), rows(&["A1=:77", "B1:=S!A1"])),
-        (sheet("B2:=A2"), rows(&["A1:=B1", "B1=x"])),
+        (last(sheet("B2=:40"), filled), rows(&["A1=:77", "B1:=S!A1"])),
+        (last(sheet("B2:=A2"), r#"<row r="6"/>"#), rows(&["A1:=B1", "B1=x"])),
         (sheet("B2="), "<sheetData/>".to_owned()),
+        (
+            last(sheet("B2="), r#"<row r="6"/>"#),
+            r#"<sheetData><row r="1"/><row r="5"/></sheetData>"#.to_owned(),
+        ),
     ];
     for cell in [
-        "C1", "D1", "E1", "B2", "C2", "D2", "E2", "D3", "E3", "D4", "E4", "D5", "E5",
+        "C1", "D1", "E1", "B2", "C2", "D2", "E2", "D3", "E3", "D4", "E4", "D5", "E5", "F7",
     ] {
         // the outcome under each limit: the least that is enough is the count of cells read
         let least = |outcome: &dyn Fn(u64, usize) -> bool| (0..50).find(|n| outcome(*n, usize::try_from(*n).unwrap()));
@@ -623,7 +631,42 @@ fn a_limit_or_a_cancel_tells_no_hidden_blank_cell_from_a_filled_one() {
         });
         assert!(counts[0].0.is_some_and(|n| n > 0 || cell == "B2"), "{cell} {counts:?}");
         assert!(counts[0].1.is_some(), "{cell} {counts:?}");
-        assert_eq!([counts[1], counts[2]], [counts[0]; 2], "{cell}");
+        assert_eq!(counts, [counts[0]; 4], "{cell}");
+    }
+}
+
+#[test]
+fn a_range_over_what_is_not_there_costs_no_walk_over_what_is_beside_it() {
+    // each formula's range is longer than the last's and empty: over filled rows, over rows of
+    // no cell, and over filled rows with one row out of order
+    let count = 10_000;
+    let formula = |row: u32| match row % 3 {
+        0 => format!("SUM(Z$1:Z{row})"),
+        1 => format!("COUNTIF(Y$1:AB{row},1)"),
+        _ => format!("Z{row}+COUNTA(XFD$1:XFD{row})"),
+    };
+    for kind in ["filled", "empty", "tangled"] {
+        let mut data = String::from("<sheetData>");
+        if kind == "tangled" {
+            write!(data, r#"<row r="{}"/>"#, 2 * count + 1).unwrap();
+        }
+        for row in 1..=count {
+            match kind {
+                "empty" => write!(data, r#"<row r="{row}"/>"#),
+                _ => write!(data, r#"<row r="{row}"><c r="A{row}"><v>{row}</v></c></row>"#),
+            }
+            .unwrap();
+        }
+        for row in count + 1..=2 * count {
+            let formula = formula(row);
+            write!(data, r#"<row r="{row}"><c r="B{row}"><f>{formula}</f></c></row>"#).unwrap();
+        }
+        let version = Version::of(book(&[("S", &(data + "</sheetData>"))], "", ""));
+        let asked: Vec<_> = (count + 1..=2 * count)
+            .map(|row| (0, Cell { row, column: 2 }))
+            .collect();
+        let found = version.read(&asked);
+        assert!(found.iter().all(|c| c.value == Ok(Value::Number(0.0))), "{kind}");
     }
 }
 

@@ -25,6 +25,7 @@
 
 pub(crate) mod alone;
 mod block;
+mod columns;
 pub(crate) mod facts;
 mod index;
 mod masters;
@@ -36,8 +37,11 @@ mod quick_tests;
 pub(crate) mod rows;
 
 pub(crate) use block::{
-    CellRef, EditRef, FormulaKind, FormulaRef, InlineRun, Kind, RowBlock, RUN_BOLD, RUN_ITALIC, RUN_STRIKE,
+    narrow, CellRef, EditRef, FormulaKind, FormulaRef, InlineRun, Kind, RowBlock, RUN_BOLD, RUN_ITALIC, RUN_STRIKE,
 };
+#[cfg(test)]
+pub(crate) use columns::LOOKS;
+pub(crate) use columns::{Columns, CELLS};
 pub(crate) use index::RowEntry;
 
 use crate::{Cell, SheetsError};

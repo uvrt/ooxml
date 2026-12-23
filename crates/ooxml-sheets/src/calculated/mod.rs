@@ -629,7 +629,10 @@ impl Cells for Port<'_> {
             first: plain(area.first),
             last: plain(area.last),
         };
-        let found = grid.next(cells, after.map(plain))?;
+        let Ok(found) = grid.next(cells, after.map(plain), self.reading.cancel) else {
+            return Some((area.first, Content::Stopped));
+        };
+        let found = found?;
         let at = on(area.first.sheet, found.at);
         Some((at, self.content(grid, &found, at)))
     }

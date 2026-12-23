@@ -1,5 +1,5 @@
 //! Owns: one sheet's cells as a calculation reads them ([`Grid`]): the cell at a place, or the
-//! first stored after it, by binary search in the store's rows (a sheet out of order through
+//! next of an area, by binary search in the store's rows and by the columns they hold (a sheet out of order through
 //! an index of its own, the later of two cells at one place kept, as every read keeps it); each
 //! formula's number; where each shared formula's text is, read once for its whole group; and
 //! the blocks array formulas and data tables fill ([`Blocks`]).
@@ -10,7 +10,9 @@ use super::CalculateError;
 use crate::cells::area_of;
 use crate::items::is_main;
 use crate::source::meet;
-use crate::store::{CellRef, Decoded, FormulaKind, FormulaRef, Item, Kind, RowBlock, RowEntry, SheetStore};
+use crate::store::{
+    narrow, CellRef, Columns, Decoded, FormulaKind, FormulaRef, Item, Kind, RowBlock, RowEntry, SheetStore, CELLS,
+};
 use crate::{Area, Cell};
 use ooxml_base::Cancel;
 use ooxml_formula::{Formula, Stopped};
@@ -103,6 +105,8 @@ pub(super) struct Index {
     before: Vec<u32>,
     /// Every cell's row, column and place, for a sheet whose rows or cells are out of order.
     order: Option<Vec<(Cell, (usize, u32))>>,
+    /// Which columns each block's cells are in ([`Grid::columns`]), once a search went past one.
+    columns: OnceLock<Columns>,
     masters: HashMap<Box<str>, Vec<Master>>,
     pub(super) blocks: Blocks,
     /// Whether Excel calculates it by Lotus 1-2-3's rules.
@@ -250,57 +254,96 @@ impl Grid {
         })
     }
 
-    /// The first stored cell at `from` or after it, row by row.
-    pub(super) fn at_or_after(&self, from: Cell) -> Option<Found<'_>> {
+    /// The cell stored at `at`.
+    pub(super) fn at(&self, at: Cell) -> Option<Found<'_>> {
         let blocks = self.cells.blocks();
         if let Some(order) = &self.index.order {
-            let next = order.partition_point(|(at, _)| (at.row, at.column) < (from.row, from.column));
-            let (at, place) = *order.get(next)?;
+            let found = order.binary_search_by_key(&(at.row, at.column), |(at, _)| (at.row, at.column));
+            let (at, place) = *order.get(found.ok()?)?;
             let cell = blocks.get(place.0)?.cell(place.1);
             return Some(Found { at, place, cell });
         }
-        let first = blocks.partition_point(|b| b.entries().last().is_some_and(|e| e.number() < from.row));
-        for (n, block) in blocks.iter().enumerate().skip(first) {
-            let row = block.entries().partition_point(|e| e.number() < from.row);
-            for view in (row..block.rows()).filter_map(|k| block.row(k)) {
-                let row = view.entry.number();
-                let column = if row == from.row { from.column } else { 1 };
-                if let Some(cell) = view.at_or_after(column) {
-                    return Some(Found::of(n, view.entry, cell));
+        let n = self.block_from(at.row);
+        let block = blocks.get(n)?;
+        let row = block.row(block.entries().binary_search_by_key(&at.row, RowEntry::number).ok()?)?;
+        let found = Found::of(n, row.entry, row.at_or_after(at.column)?);
+        (found.at == at).then_some(found)
+    }
+
+    /// The first block whose last row is `row` or after it, in a sheet in order.
+    fn block_from(&self, row: u32) -> usize {
+        let before = |b: &Arc<RowBlock>| b.entries().last().is_some_and(|e| e.number() < row);
+        self.cells.blocks().partition_point(before)
+    }
+
+    /// The first stored cell of `area` after `after`, row by row. However many cells beside
+    /// `area` lie between, few are looked at: they are not counted, as that would tell a hidden
+    /// one stored from one blank.
+    ///
+    /// # Errors
+    /// A stop, while the sheet's columns are read, once.
+    pub(super) fn next(
+        &self,
+        area: Area,
+        after: Option<Cell>,
+        cancel: &dyn Cancel,
+    ) -> Result<Option<Found<'_>>, Stopped> {
+        let (first, last) = (area.first, area.last);
+        let from = after.map_or((first.row, first.column), |c| (c.row, c.column + 1));
+        let columns = (first.column, last.column);
+        let blocks = self.cells.blocks();
+        let place = if let Some(order) = &self.index.order {
+            let next = order.partition_point(|(at, _)| (at.row, at.column) < from);
+            let is_in = |(at, _): &&(Cell, _)| (first.column..=last.column).contains(&at.column);
+            let set = next / CELLS + 1;
+            let near = order.get(next..order.len().min(set * CELLS)).unwrap_or_default();
+            match near.iter().find(is_in) {
+                Some((_, place)) => Some(*place),
+                None => {
+                    let set = self.columns(cancel)?.next(set, narrow(columns));
+                    let cells = set.and_then(|set| order.get(set * CELLS..));
+                    cells
+                        .and_then(|cells| cells.iter().find(is_in))
+                        .map(|(_, place)| *place)
                 }
             }
-        }
-        None
-    }
-
-    /// The cell stored at `at`.
-    pub(super) fn at(&self, at: Cell) -> Option<Found<'_>> {
-        self.at_or_after(at).filter(|found| found.at == at)
-    }
-
-    /// The first stored cell of `area` after `after`, row by row.
-    pub(super) fn next(&self, area: Area, after: Option<Cell>) -> Option<Found<'_>> {
-        let (first, last) = (area.first, area.last);
-        let mut from = after.map_or(first, |c| Cell {
-            row: c.row,
-            column: c.column + 1,
+        } else {
+            let n = self.block_from(from.0);
+            let Some(block) = blocks.get(n) else { return Ok(None) };
+            match block.next_in(block.first_from(from.0, from.1), columns) {
+                Some(at) => Some((n, at)),
+                None if block.entries().last().is_some_and(|e| e.number() >= last.row) => None,
+                None => {
+                    let n = self.columns(cancel)?.next(n + 1, narrow(columns));
+                    n.and_then(|n| Some((n, blocks.get(n)?.next_in(0, columns)?)))
+                }
+            }
+        };
+        let found = place.and_then(|(n, at)| {
+            let block = blocks.get(n)?;
+            Some(Found::of(n, block.row_of(at)?, block.cell(at)))
         });
-        loop {
-            let found = self.at_or_after(from).filter(|f| f.at.row <= last.row)?;
-            from = if found.at.column < first.column {
-                Cell {
-                    row: found.at.row,
-                    column: first.column,
-                }
-            } else if found.at.column > last.column {
-                Cell {
-                    row: found.at.row + 1,
-                    column: first.column,
-                }
-            } else {
-                return Some(found);
-            };
+        Ok(found.filter(|f| f.at.row <= last.row))
+    }
+
+    /// Which columns each block's cells are in; for a sheet out of order each [`CELLS`] cells'.
+    fn columns(&self, cancel: &dyn Cancel) -> Result<&Columns, Stopped> {
+        if let Some(known) = self.index.columns.get() {
+            return Ok(known);
         }
+        let made = match &self.index.order {
+            Some(order) => Columns::of_cells(&mut order.iter().map(|(at, _)| at.column)),
+            None => {
+                for block in self.cells.blocks() {
+                    if cancel.is_cancelled() {
+                        return Err(Stopped::Cancelled);
+                    }
+                    block.columns();
+                }
+                Columns::of(self.cells.blocks().iter().map(|b| b.columns().all().iter().copied()))
+            }
+        };
+        Ok(self.index.columns.get_or_init(|| made))
     }
 
     /// The number of the formula of `found` among the sheet's.
@@ -327,7 +370,7 @@ impl Grid {
 impl Index {
     /// The bytes it takes.
     pub(super) fn bytes(&self) -> usize {
-        self.own + self.shared.load(Ordering::Relaxed)
+        self.own + self.shared.load(Ordering::Relaxed) + self.columns.get().map_or(0, Columns::bytes)
     }
 
     /// The formula of a shared group, read by `read` unless it is kept.
@@ -349,5 +392,131 @@ impl Index {
             + order * size_of::<(Cell, (usize, u32))>()
             + self.blocks.all.capacity() * size_of::<Block>()
             + masters.sum::<usize>()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ooxml_xml::Limits;
+    use std::collections::BTreeSet;
+    use std::fmt::Write as _;
+
+    struct Told(bool);
+    impl Cancel for Told {
+        fn is_cancelled(&self) -> bool {
+            self.0
+        }
+    }
+
+    fn area((top, left): (u32, u32), (bottom, right): (u32, u32)) -> Area {
+        let cell = |row, column| Cell { row, column };
+        Area {
+            first: cell(top, left),
+            last: cell(bottom, right),
+        }
+    }
+
+    /// A sheet of `rows`, each its number and its cells' columns.
+    fn grid(rows: &[(u32, Vec<u32>)]) -> Grid {
+        let mut xml =
+            String::from(r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>"#);
+        for (row, columns) in rows {
+            write!(xml, r#"<row r="{row}">"#).unwrap();
+            for column in columns {
+                let name = crate::address::column_letters(*column).unwrap();
+                write!(xml, r#"<c r="{name}{row}"><v>1</v></c>"#).unwrap();
+            }
+            xml.push_str("</row>");
+        }
+        xml.push_str("</sheetData></worksheet>");
+        let source = std::io::Cursor::new(xml.into_bytes());
+        let store = Arc::new(SheetStore::build("sheet.xml", source, &Limits::default()));
+        Grid::new(&store, &Told(false)).unwrap()
+    }
+
+    #[test]
+    fn the_next_cell_of_an_area_is_the_one_a_look_at_every_cell_finds() {
+        let mut state = 11_u64;
+        let mut below = |n: u32| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            u32::try_from(state >> 33).unwrap() % n
+        };
+        for case in 0..12 {
+            // a table, cells far apart, and rows of no cell, over several blocks
+            let mut rows: Vec<(u32, Vec<u32>)> = (0..2_600)
+                .map(|n| {
+                    let columns: BTreeSet<u32> = match (case % 3, below(400)) {
+                        (_, 0) => (0..3).map(|_| 1 + below(60)).collect(),
+                        (0, _) => (1..=6).collect(),
+                        (1, 1..=9) => [20 + below(3)].into(),
+                        _ => BTreeSet::new(),
+                    };
+                    (n * 2 + 1, columns.into_iter().collect())
+                })
+                .collect();
+            let tangled = case >= 6;
+            if tangled {
+                rows.swap(700, 1_900);
+            }
+            let grid = grid(&rows);
+            assert_eq!(grid.index.order.is_some(), tangled);
+            let cells = rows
+                .iter()
+                .flat_map(|(row, columns)| columns.iter().map(|c| (*row, *c)));
+            let all: BTreeSet<(u32, u32)> = cells.collect();
+            for _ in 0..60 {
+                let (top, left) = (1 + below(5_300), 1 + below(60));
+                let area = area((top, left), (top + below(5_300), left + below(4)));
+                let mut looked = all.range((top, 0)..=(area.last.row, u32::MAX));
+                let expected: Vec<_> = looked
+                    .by_ref()
+                    .filter(|(_, c)| (left..=area.last.column).contains(c))
+                    .map(|(row, column)| (*row, *column))
+                    .collect();
+                let (mut found, mut after) = (Vec::new(), None);
+                while let Some(next) = grid.next(area, after, &Told(false)).unwrap() {
+                    found.push((next.at.row, next.at.column));
+                    after = Some(next.at);
+                }
+                assert_eq!(found, expected, "case {case}: {area:?}");
+                let at = Cell { row: top, column: left };
+                assert_eq!(grid.at(at).is_some(), all.contains(&(top, left)));
+            }
+        }
+    }
+
+    #[test]
+    fn a_search_looks_at_few_sets_however_far_the_next_cell_is() {
+        use crate::store::LOOKS;
+        let filled = |row| (row, vec![1, 2]);
+        for tangled in [false, true] {
+            let mut rows: Vec<_> = (1..=60_000).map(filled).collect();
+            rows[1] = (2, vec![26]); // two in column Z, all the sheet between them
+            rows[59_998] = (59_999, vec![26]);
+            if tangled {
+                rows.swap(5, 9);
+            }
+            let grid = grid(&rows);
+            for (from, to) in [(1, 60_000), (3, 60_000), (3, 59_998), (60_000, 60_000)] {
+                LOOKS.set(0);
+                let found = grid.next(area((from, 26), (to, 27)), None, &Told(false)).unwrap();
+                let expected = [2, 59_999].into_iter().find(|row| (from..=to).contains(row));
+                assert_eq!(found.map(|f| f.at.row), expected);
+                assert!(LOOKS.get() <= 200, "{} sets looked at", LOOKS.get());
+            }
+        }
+    }
+
+    #[test]
+    fn a_search_past_a_block_is_stopped_by_a_cancel_and_goes_on_after_it() {
+        let grid = grid(&(1..=3_000).map(|row| (row, vec![1])).collect::<Vec<_>>());
+        let beside = area((1, 26), (3_000, 26));
+        let stopped = grid.next(beside, None, &Told(true)).err();
+        assert_eq!(stopped, Some(Stopped::Cancelled));
+        assert!(grid.next(beside, None, &Told(false)).unwrap().is_none());
+        assert!(grid.next(beside, None, &Told(true)).unwrap().is_none(), "known by now");
     }
 }

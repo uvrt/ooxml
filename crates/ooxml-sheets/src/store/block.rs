@@ -7,6 +7,7 @@
 //!
 //! Must not: type a value (that is `cells`' and the chart reader's).
 
+use super::columns::{Columns, Run, CELLS};
 use super::RowView;
 use crate::address::names::{cell_parts, column_number, number};
 use crate::address::{MAX_COLUMN, MAX_ROW};
@@ -16,6 +17,7 @@ use crate::store::RowEntry;
 use crate::SML_NS;
 use ooxml_base::pystr::py_int;
 use ooxml_xml::{Scan, Tag, Token, XmlError};
+use std::sync::OnceLock;
 
 /// A cell's kind, from its `t` (no `t`, an empty one or one 0.1 does not name: a number).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -197,6 +199,8 @@ pub(crate) struct RowBlock {
     formula_text: String,
     /// The cells holding more than the compact form, in order.
     extras: Vec<(u32, Extra)>,
+    /// Which columns its cells are in, once a search asked.
+    columns: OnceLock<Columns>,
 }
 
 impl RowBlock {
@@ -239,6 +243,45 @@ impl RowBlock {
         self.cells.len()
     }
 
+    /// Its first cell at `row` and `column` or after them, by its place (how many cells it holds
+    /// where there is none), its rows and each one's cells in order.
+    pub(crate) fn first_from(&self, row: u32, column: u32) -> u32 {
+        let k = self.entries.partition_point(|e| e.number() < row);
+        let cut = |k: usize| self.cuts.get(k).copied().unwrap_or(0);
+        let (first, end) = (cut(k), cut((k + 1).min(self.rows())));
+        let within = self.entries.get(k).is_some_and(|e| e.number() == row);
+        let cells = self.cells.get(first as usize..end as usize).filter(|_| within);
+        let before = cells.map_or(0, |cells| cells.partition_point(|c| c.column < column));
+        first + u32::try_from(before).unwrap_or(0)
+    }
+
+    /// The row the cell at `at` is in.
+    pub(crate) fn row_of(&self, at: u32) -> Option<&RowEntry> {
+        let next = self.cuts.partition_point(|cut| *cut <= at);
+        self.entries.get(next.checked_sub(1)?)
+    }
+
+    /// Its first cell at `from` or after it in one of `columns`.
+    pub(crate) fn next_in(&self, from: u32, columns: (u32, u32)) -> Option<u32> {
+        let is_in = |cell: &RawCell| (columns.0..=columns.1).contains(&cell.column);
+        let within = |from: usize, to: usize| {
+            let cells = self.cells.get(from..to.min(self.cells.len()))?;
+            cells.iter().position(is_in).map(|at| from + at)
+        };
+        let (from, set) = (from as usize, from as usize / CELLS + 1);
+        let found = within(from, set * CELLS).or_else(|| {
+            let set = self.columns().next(set, narrow(columns))?;
+            within(set * CELLS, (set + 1) * CELLS)
+        });
+        u32::try_from(found?).ok()
+    }
+
+    /// Which columns its cells are in.
+    pub(crate) fn columns(&self) -> &Columns {
+        self.columns
+            .get_or_init(|| Columns::of_cells(&mut self.cells.iter().map(|c| c.column)))
+    }
+
     /// How many formulas it holds ([`CellRef::formula_at`]).
     pub(crate) fn formulas(&self) -> usize {
         self.formulas.len()
@@ -253,7 +296,14 @@ impl RowBlock {
             + self.formulas.capacity() * std::mem::size_of::<RawFormula>()
             + self.formula_text.capacity()
             + self.extras.capacity() * std::mem::size_of::<(u32, Extra)>()
+            + self.columns.get().map_or(0, Columns::bytes)
     }
+}
+
+/// Columns of the grid as [`Columns`] takes them.
+pub(crate) fn narrow((first, last): (u32, u32)) -> Run {
+    let column = |c: u32| u16::try_from(c).unwrap_or(u16::MAX);
+    (column(first), column(last))
 }
 
 /// How ooxml-edit finds a cell's column: the one after the one before, the column its `r`
@@ -462,6 +512,7 @@ impl RowBlock {
             formulas: Vec::with_capacity(scaled(like.formulas.len())),
             formula_text: String::with_capacity(scaled(like.formula_text.len())),
             extras: Vec::new(),
+            columns: OnceLock::new(),
         }
     }
 
