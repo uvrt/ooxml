@@ -232,7 +232,7 @@ fn half_calculated() -> HostSession {
 }
 
 const HALF_SAID: &str = "t:Sales: 1 formula cell served unverified saved values (1 invalidated): Data!C3 invalidated; \
-    xlsx_read t:Sales shows each cell's cache; not calculated: unknown_function NOPE at Data!C3 (1 cell)";
+    not calculated: unknown_function NOPE at Data!C3; xlsx_read t:Sales shows each cell's cache";
 
 #[test]
 fn a_workbook_excel_would_recalculate_is_placed_calculated_and_what_is_not_is_said_once() {
@@ -296,7 +296,7 @@ fn rows_placed_again_show_changed_values_and_no_last_bits() {
     set("Data!B3", 16);
     set("Data!B3", 15);
     let read = call(&s, "xlsx_read", json!({"doc": "d2", "target": "Data!C3"}));
-    let cell = &read["data"]["rows"][0][0];
+    let cell = &read["data"]["rows"][0][2];
     assert_eq!(cell["cache"], json!("calculated"), "{read:#}");
     assert_ne!(cell["v"], json!(0.9), "{read:#}");
     assert_eq!(place(), before);

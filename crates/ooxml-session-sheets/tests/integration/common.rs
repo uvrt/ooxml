@@ -213,6 +213,9 @@ pub fn sheet(rows: &[&[&str]]) -> String {
             };
             match cell.strip_prefix('=').map(|f| f.split_once('|').unwrap_or((f, ""))) {
                 Some((f, "")) => write!(out, r#"<c r="{c}{r}" s="{style}"><f>{f}</f></c>"#),
+                Some((f, v)) if v.parse::<f64>().is_err() => {
+                    write!(out, r#"<c r="{c}{r}" s="{style}" t="str"><f>{f}</f><v>{v}</v></c>"#)
+                }
                 Some((f, v)) => write!(out, r#"<c r="{c}{r}" s="{style}"><f>{f}</f><v>{v}</v></c>"#),
                 None if cell.is_empty() => Ok(()),
                 None if cell.starts_with('$') => {

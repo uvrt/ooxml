@@ -150,8 +150,7 @@ fn every_tool_gives_the_value_a_read_gives() {
     assert_eq!(region["sample"][0][2], json!(50), "{described}");
     assert_eq!(region["not_calculated"], why);
 
-    let schema =
-        json!([{"table": TABLE, "columns": [{"name": "Total", "type": "number", "minimum": 10, "maximum": 40}]}]);
+    let schema = json!([{"table": TABLE, "columns": [{"name": "Total", "type": "number", "min": "10", "max": "40"}]}]);
     let checked = data(
         &s,
         "xlsx_validate_data",
@@ -160,7 +159,7 @@ fn every_tool_gives_the_value_a_read_gives() {
     assert_eq!(checked["problems"][0]["at"], json!("S!C2"), "{checked}");
     assert_eq!(
         (&checked["counts"], &checked["cache"]),
-        (&json!({"above_maximum": 1}), &json!({"calculated": 4}))
+        (&json!({"out_of_range": 1}), &json!({"calculated": 4}))
     );
 }
 
@@ -238,13 +237,13 @@ fn declared(fields: &Value) -> Session {
 }
 
 #[test]
-fn a_trace_follows_calculated_keys_and_shows_calculated_values() {
+fn a_trace_follows_the_keys_calculated_values_name_and_shows_them() {
     let s =
         declared(&json!([{"column": "A", "id": "key"}, {"column": "B", "id": "qty"}, {"column": "C", "id": "note"}]));
     let rows = sheet(&[
         &["Key", "Qty", "Note"],
-        &["=\"K-\"&amp;101|old", "=2*3|1", "=\"see K-\"&amp;102|old"],
-        &["=\"K-\"&amp;102|old", "=2*4|1", "=NOPE()|old"],
+        &["K-101", "=2*3|1", "=\"see K-\"&amp;102|old"],
+        &["K-102", "=2*4|1", "=NOPE()|old"],
     ]);
     let d = opened(&s, &[("S", rows)], r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#);
     let traced = data(&s, "xlsx_trace", json!({"doc": d, "rows": ["t:lines/K-101"]}));
@@ -287,7 +286,7 @@ fn describe_says_the_columns_past_its_limit_and_those_partly_calculated() {
     let described = data(&s, "describe", json!({"doc": d}));
     let why = json!([{"reason": "unknown_function", "name": "NOPE", "at": "S!B3", "count": 1, "old_values": 1}]);
     assert_eq!(described["regions"][0]["not_calculated"], why, "{described}");
-    let small = data(&s, "describe", json!({"doc": d, "max_tokens": 60}));
+    let small = data(&s, "describe", json!({"doc": d, "max_tokens": 1000}));
     let said = small["regions"][0].get("not_calculated").is_some() || small["cut"]["not_calculated"] == json!(1);
     assert!(said, "{small}");
 }

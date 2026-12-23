@@ -239,7 +239,7 @@ fn a_formula_with_no_saved_value_is_calculated_else_placed_blank_and_named() {
         said(&reply),
         [
             "t:Orders: 1 formula cell served unverified saved values (1 absent, placed blank): Book!C4 absent; \
-          xlsx_read t:Orders shows each cell's cache; not calculated: unknown_function NOPE at Book!C4 (1 cell)"
+          not calculated: unknown_function NOPE at Book!C4; xlsx_read t:Orders shows each cell's cache"
         ],
         "{reply:#}"
     );
@@ -275,7 +275,7 @@ fn a_sync_after_an_edit_shows_changed_values_and_no_last_bits() {
     set("Book!B2", 7);
     set("Book!B2", 3);
     let read = call(&s, "xlsx_read", json!({"doc": "d2", "target": "Book!C2"}));
-    let cell = &read["data"]["rows"][0][0];
+    let cell = &read["data"]["rows"][0][2];
     assert_eq!(
         (&cell["v"], &cell["cache"]),
         (&json!(0.300_000_000_000_000_04), &json!("calculated"))
