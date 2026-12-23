@@ -5,10 +5,10 @@
 //!
 //! Must not: type a cell, or read the part further than asked.
 
-use super::{FormulaKind, Item, RowBlock, SheetStore};
+use super::{FormulaKind, Item, Placed, SheetStore};
 use crate::SheetsError;
 use std::collections::HashMap;
-use std::sync::{Arc, PoisonError};
+use std::sync::PoisonError;
 
 /// The shared formula groups' first cells of the rows before `next`: by group, each cell's
 /// row place and its place in its block, in the order of the file.
@@ -57,14 +57,14 @@ impl SheetStore {
     /// The last first cell of `group` in the rows before `before` (indexed first with
     /// [`Self::index_masters`]): its row's block and its row's place in it, and its place in
     /// the block.
-    pub(crate) fn master_before(&self, group: &str, before: usize) -> Option<(Arc<RowBlock>, usize, u32)> {
+    pub(crate) fn master_before(&self, group: &str, before: usize) -> Option<(Placed, usize, u32)> {
         let (row, at) = {
             let masters = self.masters.lock().unwrap_or_else(PoisonError::into_inner);
             let cells = masters.by_group.get(group)?;
             let end = cells.partition_point(|(row, _)| *row < before);
             *cells.get(end.checked_sub(1)?)?
         };
-        let block = Arc::clone(self.state().block_of(row)?);
+        let block = self.state().block_of(row)?.clone();
         let k = row - block.first;
         Some((block, k, at))
     }

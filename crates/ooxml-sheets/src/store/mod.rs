@@ -23,6 +23,7 @@
 //!
 //! Must not: type a value, hold the part's tree, or read a row twice.
 
+mod after;
 pub(crate) mod alone;
 mod block;
 mod columns;
@@ -35,6 +36,7 @@ pub(crate) mod quick;
 #[cfg(test)]
 mod quick_tests;
 pub(crate) mod rows;
+mod traits;
 
 pub(crate) use block::{
     narrow, CellRef, EditRef, FormulaKind, FormulaRef, InlineRun, Kind, RowBlock, RUN_BOLD, RUN_ITALIC, RUN_STRIKE,
@@ -42,7 +44,7 @@ pub(crate) use block::{
 #[cfg(test)]
 pub(crate) use columns::LOOKS;
 pub(crate) use columns::{Columns, CELLS};
-pub(crate) use index::RowEntry;
+pub(crate) use index::{Placed, RowEntry};
 
 use crate::{Cell, SheetsError};
 use index::{Cursor, EditNumber, Read, Step};
@@ -63,6 +65,8 @@ pub(crate) struct SheetStore {
     cursor: Mutex<Cursor>,
     /// What has been read: taken by readers for a moment, to clone a block out.
     read: RwLock<Read>,
+    /// How many of its rows were taken from the version before, not read ([`Self::after`]).
+    kept: usize,
     /// ooxml-edit's rows by number: the first of each number.
     edit_rows: OnceLock<Result<HashMap<i64, u32>, SheetsError>>,
     /// Where each cell is on the grid, as 0.1 places it, for a sheet whose rows and cells
@@ -145,6 +149,7 @@ impl SheetStore {
             limits: *limits,
             cursor: Mutex::new(Cursor::new(Box::new(source))),
             read: RwLock::new(Read::default()),
+            kept: 0,
             edit_rows: OnceLock::new(),
             positions: OnceLock::new(),
             order: Mutex::new(order::Order::default()),
@@ -165,10 +170,12 @@ impl SheetStore {
         });
         crate::book::HeldCells {
             text,
-            index: read.blocks.capacity() * std::mem::size_of::<Arc<RowBlock>>()
+            index: read.blocks.capacity() * std::mem::size_of::<Placed>()
                 + read.bad_numbers.iter().map(|(_, t)| 24 + t.len()).sum::<usize>(),
             decoded: bytes,
             cells,
+            kept: self.kept,
+            older: 0,
         }
     }
 
@@ -186,13 +193,19 @@ impl SheetStore {
             let mut read = self.read.write().unwrap_or_else(PoisonError::into_inner);
             match step {
                 Step::Block(block) => {
+                    let (first, block) = (read.rows, Arc::new(block));
                     read.rows += block.rows();
-                    read.blocks.push(Arc::new(block));
+                    read.blocks.push(Placed { first, block });
                 }
                 Step::Other(before, element) => read.others.push((before, element)),
-                Step::Data => read.has_data = true,
+                Step::Data(scope) => {
+                    let others = read.others.len();
+                    if read.data.is_none() {
+                        (read.data, read.scope) = (Some(others), scope);
+                    }
+                }
                 Step::BadNumber(at, text) => read.bad_numbers.push((at, text)),
-                Step::End(end) => read.end = Some(end),
+                Step::End(end) => read.end = Some(end.map(|nodes| read.nodes = nodes)),
             }
         });
     }
@@ -202,12 +215,12 @@ impl SheetStore {
     ///
     /// # Errors
     /// The part's XML error, met before the row.
-    fn block_at(&self, index: usize) -> Result<Option<Arc<RowBlock>>, SheetsError> {
+    fn block_at(&self, index: usize) -> Result<Option<Placed>, SheetsError> {
         loop {
             {
                 let read = self.state();
                 if let Some(block) = read.block_of(index) {
-                    return Ok(Some(Arc::clone(block)));
+                    return Ok(Some(block.clone()));
                 }
                 if let Some(end) = &read.end {
                     return end.clone().map(|()| None);
@@ -284,6 +297,17 @@ impl SheetStore {
         self.state().others.clone()
     }
 
+    /// What it holds, where the part was read to its end and without a fault.
+    fn held_whole(self: &Arc<Self>) -> Option<Decoded> {
+        let whole = matches!(self.state().end, Some(Ok(())));
+        whole.then(|| self.decoded().ok()).flatten()
+    }
+
+    /// Whether the part was read to its end.
+    pub(crate) fn ended(&self) -> bool {
+        self.state().end.is_some()
+    }
+
     /// The part read to its end, for readers that read the cells by their place.
     ///
     /// # Errors
@@ -298,7 +322,7 @@ impl SheetStore {
             store: Arc::clone(self),
             blocks: read.blocks.clone(),
             rows: read.rows,
-            has_data: read.has_data,
+            has_data: read.data.is_some(),
         })
     }
 
@@ -334,7 +358,7 @@ impl SheetStore {
 /// ooxml-edit finds them.
 pub(crate) struct Decoded {
     store: Arc<SheetStore>,
-    blocks: Vec<Arc<RowBlock>>,
+    blocks: Vec<Placed>,
     rows: usize,
     has_data: bool,
 }
@@ -351,7 +375,7 @@ impl Decoded {
     }
 
     /// Its blocks of rows, in the order of the file.
-    pub(crate) fn blocks(&self) -> &[Arc<RowBlock>] {
+    pub(crate) fn blocks(&self) -> &[Placed] {
         &self.blocks
     }
 
@@ -360,6 +384,19 @@ impl Decoded {
         let at = self.blocks.partition_point(|b| b.first <= index).checked_sub(1)?;
         let block = self.blocks.get(at)?;
         block.row(index - block.first)
+    }
+
+    /// Each block that holds some of the rows at `rows`, with which of its own they are; `None`
+    /// where the part has not that many.
+    fn each(&self, rows: std::ops::Range<usize>, put: &mut dyn FnMut(&Placed, std::ops::Range<usize>)) -> Option<()> {
+        let mut next = rows.start;
+        let from = self.blocks.partition_point(|b| b.first + b.rows() <= next);
+        for block in self.blocks.get(from..)?.iter().take_while(|b| b.first < rows.end) {
+            let end = rows.end.min(block.first + block.rows());
+            put(block, next - block.first..end - block.first);
+            next = end;
+        }
+        (next >= rows.end).then_some(())
     }
 
     /// Every row, in the order of the file.
