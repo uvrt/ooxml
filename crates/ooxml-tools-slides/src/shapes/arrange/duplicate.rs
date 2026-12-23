@@ -13,24 +13,51 @@ use crate::edit::Working;
 use crate::shapes::fit::inherited_frame;
 use crate::shapes::moving::{offset_by, placement};
 use crate::text::Found;
+use ooxml_drawingml::shape_props::Transform;
 use ooxml_slides::copies::{renumbered, shape_count, with_relationships_carried};
 use ooxml_slides::new_shapes::with_shape_beside;
 use ooxml_slides::SlidesError;
+use ooxml_slides_layout::resolve::geometry::Placement;
 use ooxml_tools::ToolError;
 use std::sync::Arc;
 
 /// Where its internal errors say they came from.
 const WHERE: &str = "tools-slides:duplicate";
 
-/// A copy of `shape` beside it, offset by `dx`, `dy` EMU in its parent's space: the copy.
+/// A shape to copy, and where it is: the same for each of its copies.
+pub(super) struct Original<'a> {
+    shape: &'a Found,
+    /// Its place and the frame it takes where it states none; `None` where it has no frame.
+    placed: Option<(Placement, Transform)>,
+}
+
+impl<'a> Original<'a> {
+    /// `shape` stamped (its first mutation), and placed.
+    ///
+    /// # Errors
+    /// As [`Working::tree`] and [`Working::deck_now`].
+    pub(super) fn of(working: &mut Working, shape: &'a Found) -> Result<Self, ToolError> {
+        working.mutating(&shape.part, &shape.local)?;
+        let deck = working.deck_now()?;
+        let placed = placement(&deck, working.office(), shape).filter(|p| p.frame.is_some());
+        let inherited = || inherited_frame(working.deck(), working.office(), &shape.part, &shape.local);
+        Ok(Original {
+            shape,
+            placed: placed.map(|placed| (placed, inherited())),
+        })
+    }
+}
+
+/// A copy of `original` beside it, offset by `dx`, `dy` EMU in its parent's space: the copy.
 ///
 /// # Errors
 /// A shape using a relationship a copy cannot carry (`invalid_arguments`); as
 /// [`Working::tree`].
-pub(super) fn duplicate(working: &mut Working, shape: &Found, (dx, dy): (i64, i64)) -> Result<Found, ToolError> {
-    working.mutating(&shape.part, &shape.local)?;
+pub(super) fn duplicate(working: &mut Working, original: &Original<'_>, by: (i64, i64)) -> Result<Found, ToolError> {
+    let shape = original.shape;
     let tree = working.tree(&shape.part)?;
-    let element = ooxml_slides::ShapeIndex::of_part(tree.root())
+    let element = working
+        .index(&tree)
         .find(&shape.local)
         .and_then(|e| ooxml_slides::reshape::shape_at(tree.root(), &e.path))
         .cloned()
@@ -64,12 +91,8 @@ pub(super) fn duplicate(working: &mut Working, shape: &Found, (dx, dy): (i64, i6
         sheet: shape.sheet.clone(),
         local: first.to_string(),
     };
-    if dx != 0 || dy != 0 {
-        let deck = working.deck_now()?;
-        if let Some(placed) = placement(&deck, working.office(), &copied).filter(|p| p.frame.is_some()) {
-            let inherited = inherited_frame(working.deck(), working.office(), &shape.part, &shape.local);
-            offset_by(working, &copied, &placed, (dx, dy), &inherited)?;
-        }
+    if let Some((placed, inherited)) = original.placed.as_ref().filter(|_| by != (0, 0)) {
+        offset_by(working, &copied, placed, by, inherited)?;
     }
     Ok(copied)
 }

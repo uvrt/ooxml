@@ -177,7 +177,7 @@ pub(crate) fn element_now(
     found: &crate::text::Found,
 ) -> Result<Option<ooxml_xml::Element>, ToolError> {
     let tree = working.tree(&found.part)?;
-    let index = ooxml_slides::ShapeIndex::of_part(tree.root());
+    let index = working.index(&tree);
     let path = index.find(&found.local).map(|indexed| &indexed.path);
     Ok(path
         .and_then(|path| ooxml_slides::reshape::shape_at(tree.root(), path))

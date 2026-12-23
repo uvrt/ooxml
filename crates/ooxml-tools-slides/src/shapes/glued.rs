@@ -13,8 +13,10 @@ use super::frames::{to_container, to_slide, transform_of};
 use crate::edit::Working;
 use crate::text::Found;
 use ooxml_drawingml::connectors::{bent_frame, endpoints, route, straight_frame, End, Frame, Kind};
+use ooxml_drawingml::read::tree::Compatibility;
 use ooxml_drawingml::transform::{refit_group, set_connector_frame};
 use ooxml_fonts::OfficeTables;
+use ooxml_slides::ids::tree_members;
 use ooxml_slides::reshape::{shape_at, with_shape};
 use ooxml_slides::{Deck, ShapeIndex, Sheet};
 use ooxml_slides_layout::SheetContext;
@@ -78,6 +80,27 @@ pub(crate) fn refit_groups(working: &mut Working, part: &str, path: &[usize]) ->
     Ok(())
 }
 
+/// Each connector of the sheet `root` with its index path, in document order.
+fn connectors(root: &Element) -> Vec<(Vec<usize>, Element)> {
+    fn within(container: &Element, reading: &Compatibility, above: &[usize], out: &mut Vec<(Vec<usize>, Element)>) {
+        for member in tree_members(container, reading) {
+            let path = || [above, &[member.index]].concat();
+            match local(member.element) {
+                "cxnSp" => out.push((path(), member.element.clone())),
+                "grpSp" => within(member.element, &member.reading, &path(), out),
+                _ => {}
+            }
+        }
+    }
+    let mut out = Vec::new();
+    let common = child(root, "cSld");
+    if let Some(tree) = common.and_then(|c| child(c, "spTree")) {
+        let reading = Compatibility::powerpoint().along([Some(root), common].into_iter().flatten());
+        within(tree, &reading, &[], &mut out);
+    }
+    out
+}
+
 /// Every connector of `part` glued to the shape at `path`, or to anything in it, routed again
 /// on the deck as the edit has left it; the groups a rerouted connector is in fitted again.
 ///
@@ -89,27 +112,18 @@ pub(crate) fn reroute(working: &mut Working, part: &str, sheet: &Sheet, path: &[
         return Ok(());
     };
     let raw_ids = raw_ids_within(shape);
-    let index = ShapeIndex::of_part(tree.root());
-    let connectors: Vec<_> = index
-        .shapes()
-        .iter()
-        .filter(|entry| entry.path != path)
-        .filter_map(|entry| {
-            Some((
-                entry,
-                shape_at(tree.root(), &entry.path).filter(|e| local(e) == "cxnSp")?,
-            ))
-        })
-        .collect();
+    let index = working.index(&tree);
+    let mut connectors = connectors(tree.root());
+    connectors.retain(|(at, _)| at != path && index.local_at(at).is_some());
     // which are glued to it: read from each connector, and from the members (a new one)
     working.reads_members(part);
-    for (entry, _) in &connectors {
-        working.reads_shape(part, &entry.local);
+    for local in connectors.iter().filter_map(|(at, _)| index.local_at(at)) {
+        working.reads_shape(part, local);
     }
     let glued: Vec<Vec<usize>> = connectors
         .iter()
         .filter(|(_, c)| ends(c).iter().flatten().any(|(raw, _)| raw_ids.contains(raw)))
-        .map(|(entry, _)| entry.path.clone())
+        .map(|(at, _)| at.clone())
         .collect();
     if glued.is_empty() {
         return Ok(());

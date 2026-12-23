@@ -206,12 +206,17 @@ struct Answer {
 /// # Errors
 /// As [`copies`] and [`duplicate::duplicate`]; a `ref` for the copies of several targets.
 fn copied(working: &mut Working, args: &Arrange, shapes: &[Found]) -> Result<Vec<String>, ToolError> {
+    let count = copies(args)?;
+    let mut originals = Vec::new();
+    for shape in shapes {
+        originals.push(duplicate::Original::of(working, shape)?);
+    }
     let mut created = Vec::new();
-    for copy in 1..=copies(args)? {
+    for copy in 1..=count {
         #[allow(clippy::cast_precision_loss, reason = "at most 200 copies")]
         let by = |d: Option<f64>| emu(d.unwrap_or(0.0) * copy as f64);
-        for shape in shapes {
-            let made = duplicate::duplicate(working, shape, (by(args.dx), by(args.dy)))?;
+        for original in &originals {
+            let made = duplicate::duplicate(working, original, (by(args.dx), by(args.dy)))?;
             created.push(address(&made));
         }
     }

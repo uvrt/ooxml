@@ -521,7 +521,7 @@ fn many_shapes_timed() {
             &s,
             5,
             "ppt_arrange",
-            &|n| json!({"doc": "d1", "targets": &ids[..count.min(72)], "action": "move", "dx": [1, -1][n % 2]}),
+            &|n| json!({"doc": "d1", "targets": &ids[..count.min(72)], "action": "move", "dx": ([1, -1][n % 2])}),
         );
         let first = [ids[0].clone()];
         let copies = timed(
