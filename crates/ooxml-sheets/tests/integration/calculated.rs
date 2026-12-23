@@ -571,6 +571,12 @@ fn a_limit_or_a_cancel_tells_no_hidden_blank_cell_from_a_filled_one() {
             "C2:=B2",
             "D2:=SUM(A2:C2)",
             "E2:=IF(B2=\"\",1,2)",
+            "D3:=COUNTIF(Vault!A1:B9,77)",
+            "E3:=COUNTBLANK(B1:B9)",
+            "D4:=MATCH(40,B1:B9,0)",
+            "E4:=VLOOKUP(\"Lamp\",A1:B9,2,FALSE)",
+            "D5:=SUMIF(A1:A9,\"Lamp\",B1)",
+            "E5:=ISBLANK(INDEX(A1:B9,2,2))",
         ])
     };
     let hidden = [
@@ -578,7 +584,9 @@ fn a_limit_or_a_cancel_tells_no_hidden_blank_cell_from_a_filled_one() {
         (sheet("B2:=A2"), rows(&["A1:=B1", "B1=x"])),
         (sheet("B2="), "<sheetData/>".to_owned()),
     ];
-    for cell in ["C1", "D1", "E1", "B2", "C2", "D2", "E2"] {
+    for cell in [
+        "C1", "D1", "E1", "B2", "C2", "D2", "E2", "D3", "E3", "D4", "E4", "D5", "E5",
+    ] {
         // the outcome under each limit: the least that is enough is the count of cells read
         let least = |outcome: &dyn Fn(u64, usize) -> bool| (0..50).find(|n| outcome(*n, usize::try_from(*n).unwrap()));
         let counts = hidden.each_ref().map(|(sheet, vault)| {

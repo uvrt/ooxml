@@ -211,6 +211,9 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
         for frame in frames {
             self.results.set(frame.number, Slot::Empty, false); // stopped: left open
         }
+        if result.is_err() {
+            self.results.drop_columns(); // one may be read in part
+        }
         self.stack.clear();
         result
     }
@@ -512,7 +515,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
 
     /// Reads on in `area` to its end, or to its first cell that is not calculated.
     fn read_on(&mut self, area: &Area, want: Want, column: &mut Column, frame: &mut Frame) -> Result<(), Halt> {
-        if column.covers(area.last) {
+        if column.whole.is_some_and(|whole| whole >= area.last) {
             return Ok(());
         }
         // the host says of a range's start alone that it may not be read
@@ -520,6 +523,9 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
         if let Some((cell, content @ (Content::Withheld | Content::Value(Value::NotCalculated(_))))) = start {
             self.count().map_err(Halt::Stopped)?;
             self.look(cell, content, frame.at, &mut false).map_err(Halt::Step)?;
+        }
+        if column.covers(area.last) {
+            return Ok(()); // a cell of it is not calculated
         }
         while let Some((cell, content)) = self.cells.next(area, column.seen) {
             self.count().map_err(Halt::Stopped)?;

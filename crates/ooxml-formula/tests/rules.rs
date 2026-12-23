@@ -47,6 +47,17 @@ fn not_calculated_wins_over_errors_and_is_never_swallowed() {
         "-D!A1%",
         "D!A1&\"x\"",
         "D!A1=D!A1",
+        "ISERROR(D!A1)",
+        "_xlfn.IFNA(D!A1,0)",
+        "COUNTIF(D!A1:A3,1)",
+        "COUNTBLANK(D!A1:A3)",
+        "SUMIF(D!A2:A3,1,D!A1:A2)",
+        "AVERAGEIFS(D!B1:B3,D!B1:B3,1,D!A1:A3,1)",
+        "MATCH(1,D!A1:A3,0)",
+        "MATCH(1,D!A2:A3,D!A1)",
+        "VLOOKUP(1,D!A1:B3,2,FALSE)",
+        "INDEX(D!A1:A3,1)",
+        "SUM(INDEX(D!A1:B3,0,1))",
     ] {
         let row = if text == "D!A1:A3" { 1 } else { 100 };
         sheets.formula(at(1, row, 1), text);
@@ -59,6 +70,7 @@ fn not_calculated_wins_over_errors_and_is_never_swallowed() {
     // a branch not taken does not matter
     assert_eq!(sheets.of("IF(FALSE,D!A1,3)"), Value::Number(3.0));
     assert_eq!(sheets.of("IFERROR(4,D!A1)"), Value::Number(4.0));
+    assert_eq!(sheets.of("INDEX(D!A1:A3,2)"), Value::Number(1.0));
     assert_eq!(sheets.of("IF(TRUE,5,{1,2})+IF(FALSE,NOSUCH(1),1)"), Value::Number(6.0));
 }
 
@@ -212,13 +224,18 @@ fn a_host_that_stops_ends_the_calculation_and_the_same_cell_asked_again_has_its_
         "IFERROR(D!A1,0)",
         "IF(D!A1,1,2)",
         "D!A1:A9",
+        "COUNTIF(D!A1:A3,2)",
+        "VLOOKUP(2,D!A1:A3,1)",
     ];
     for (row, text) in (1..).zip(readers) {
         sheets.formula(at(1, row, 1), text);
         sheets.formula(at(1, row, 2), &format!("7+SUM(A{row}:A{row},1)"));
     }
-    sheets.formula(at(1, 1, 3), "SUM(A1:B6)");
-    let mut asked: Vec<Cell> = (1..=5).flat_map(|r| [at(1, r, 2), at(1, r, 1)]).collect();
+    sheets.formula(at(1, 1, 3), "SUM(A1:B8)");
+    let mut asked: Vec<Cell> = (1..=8)
+        .filter(|r| *r != 6)
+        .flat_map(|r| [at(1, r, 2), at(1, r, 1)])
+        .collect();
     asked.extend([at(1, 1, 3), at(2, 1, 1)]);
     let whole: Vec<_> = asked.iter().map(|cell| alone(&sheets, *cell).0).collect();
     for cell in &asked {
@@ -258,6 +275,10 @@ fn what_is_withheld_is_told_of_the_formula_that_reads_it() {
         "IF(D!A1,1,2)",
         "IFERROR(D!A1,0)",
         "D!B1&\"yr\"",
+        "COUNTIF(D!A1:A9,1)", // the range is kept, each reader named for itself
+        "COUNTIF(D!A1:A9,1)",
+        "MATCH(1,D!A1:A12,0)",
+        "INDEX(D!A1:B2,1,1)",
     ];
     for (row, text) in (1..).zip(readers) {
         sheets.formula(at(1, row, 1), text);
@@ -268,6 +289,15 @@ fn what_is_withheld_is_told_of_the_formula_that_reads_it() {
             assert_eq!(cause(&found.0), (Reason::Withheld, "", at(1, row, 1)), "{text}");
         }
     }
+    // hidden further down than a range is kept, past a cell that is not calculated
+    sheets.hidden = Some(at(2, 9, 4));
+    sheets.formula(at(2, 2, 4), "NOSUCH()");
+    sheets.formula(at(3, 1, 1), "COUNTIF(D!D1:D5,1)");
+    sheets.formula(at(3, 2, 1), "COUNTIF(D!D1:D9,1)");
+    let mut run = Calculation::new(&sheets, &Never, SETUP);
+    let causes = [1, 2].map(|row| run.value(at(3, row, 1)).unwrap());
+    assert_eq!(cause(&causes[0]).0, Reason::UnknownFunction);
+    assert_eq!(cause(&causes[1]), (Reason::Withheld, "", at(3, 2, 1)));
     // read by no branch taken; a cell asked for itself
     assert_eq!(sheets.of("IF(TRUE,D!B1,D!A1)"), Value::Text("Zeph".into()));
     assert_eq!(cause(&sheets.value(at(2, 1, 1))), (Reason::Withheld, "", at(2, 1, 1)));
@@ -284,6 +314,11 @@ fn a_value_says_that_it_rests_on_an_unverified_one() {
         ("IF(D!A1,1,2)", true),
         ("D!A1+NOSUCH()", false), // not calculated
         ("1", false),
+        ("COUNTIF(D!A1:A9,3)", true),
+        ("COUNTIF(D!A2:A9,3)", false),
+        ("MATCH(2,D!A1:A9)", true),
+        ("INDEX(D!A1:A9,2)", false),
+        ("INDEX(D!A1:A9,1)", true),
     ] {
         sheets.formula(at(1, 1, 1), text);
         sheets.formula(at(1, 1, 2), "A1");
@@ -313,11 +348,15 @@ fn a_cap_or_a_stop_never_gives_another_value() {
         sheets.formula(at(1, row, 1), &format!("A{}+1", row - 1));
         sheets.formula(at(1, row, 2), &format!("\"a longer text \"&A{row}"));
         sheets.formula(at(1, row, 3), &format!("SUM(A{row},NOSUCH{row}())"));
+        sheets.formula(
+            at(1, row, 4),
+            &format!("MATCH(A{row},A$1:A{row})+COUNTIF(A$1:A{row},A{row})"),
+        );
     }
     let asked: Vec<Cell> = (2..=1200)
         .rev()
         .step_by(23)
-        .flat_map(|r| (1..=3).map(move |c| at(1, r, c)))
+        .flat_map(|r| (1..=4).map(move |c| at(1, r, c)))
         .collect();
     let alone: Vec<_> = asked.iter().map(|cell| alone(&sheets, *cell)).collect();
     let mut whole = Calculation::new(&sheets, &Never, SETUP);
@@ -372,6 +411,202 @@ fn a_cap_or_a_stop_never_gives_another_value() {
         }
     }
     assert!(stops[0] > 100 && stops[1] > 20 && values > 500, "{stops:?} {values}");
+}
+
+/// What a lookup or count over `D!A1:A{rows}` comes to from the cells one by one, each a
+/// range of its own; the cause of a cell that is not calculated first.
+fn by_cell(sheets: &mut Sheets, kind: usize, wanted: &str, rows: u32) -> Value {
+    let calculated = sheets.of(&format!("COUNTA(D!A1:A{rows})"));
+    if matches!(calculated, Value::NotCalculated(_)) {
+        return calculated;
+    }
+    if kind == 3 {
+        let Value::Number(wanted) = sheets.of(wanted) else {
+            panic!("a number")
+        };
+        let numbers = (1..=rows).filter_map(|row| match sheets.value(at(2, row, 1)) {
+            Value::Number(n) => Some((row, n)),
+            _ => None,
+        });
+        let numbers: Vec<_> = numbers.collect();
+        if numbers.len() < rows as usize && !numbers.is_sorted_by(|a, b| a.1 <= b.1) {
+            return sheets.of("\"1.5x\"+0"); // not calculated
+        }
+        let (mut from, mut to) = (0, numbers.len());
+        while from < to {
+            let middle = (from + to - 1) / 2;
+            if numbers[middle].1 == wanted {
+                let same = numbers[middle..].iter().take_while(|n| n.1 == wanted).count();
+                from = middle + same;
+                break;
+            }
+            if numbers[middle].1 < wanted {
+                from = middle + 1;
+            } else {
+                to = middle;
+            }
+        }
+        let found = from.checked_sub(1).map(|i| f64::from(numbers[i].0));
+        return found.map_or_else(|| sheets.of("NA()"), Value::Number);
+    }
+    let mut sum = 0.0;
+    for row in 1..=rows {
+        let one = sheets.of(&match kind {
+            0 => format!("COUNTIF(D!A{row}:A{row},{wanted})"),
+            1 => format!("SUMIFS(D!B{row}:B{row},D!A{row}:A{row},{wanted})"),
+            _ => format!("_xlfn.IFNA(MATCH({wanted},D!A{row}:A{row},0)*{row},0)"),
+        });
+        match one {
+            Value::Number(n) if kind == 2 && n > 0.0 => return Value::Number(n),
+            Value::Number(n) => sum += n,
+            other => return other,
+        }
+    }
+    if kind == 2 {
+        return sheets.of("NA()");
+    }
+    Value::Number(sum)
+}
+
+#[test]
+fn a_range_kept_gives_what_its_cells_one_by_one_do() {
+    let wanted = [
+        "2", "\"2\"", "\"b\"", "\"B*\"", "\"?\"", "\">1\"", "\"<>2\"", "TRUE", "\"\"", "\"#N/A\"", "\"1.5x\"",
+    ];
+    let (mut values, mut not) = (0, 0);
+    for seed in 0..60 {
+        let mut made = Made(seed);
+        let mut sheets = Sheets::default();
+        for row in 1..=12 {
+            let cell = at(2, row, 1);
+            match made.below(if seed % 2 == 0 { 13 } else { 7 }) {
+                0..=2 => sheets.put(cell, number(made.below(4) as f64)),
+                3 => sheets.formula(cell, &format!("{}+0", made.below(4))),
+                4 => sheets.text(cell, ["b", "B", "bb", ""][made.below(4)]),
+                5 => {}
+                6 if row > 8 => sheets.formula(cell, "NOSUCH()"),
+                7 => sheets.text(cell, ["2", "1.5x", "x"][made.below(3)]),
+                8 => sheets.error(cell, "#N/A"),
+                9 => sheets.put(cell, Content::Value(Value::Bool(made.below(2) == 0))),
+                10 => sheets.put(cell, Content::Unverified(Value::Number(2.0))),
+                _ => sheets.put(cell, number(f64::from(row))),
+            }
+            sheets.put(at(2, row, 2), number(f64::from(row) / 8.0));
+        }
+        let here = at(1, 100, 1);
+        let mut cases = Vec::new();
+        for rows in [7, 3, 12] {
+            for kind in 0..4 {
+                for wanted in &wanted[..if kind == 3 { 1 } else { wanted.len() }] {
+                    let expected = by_cell(&mut sheets, kind, wanted, rows);
+                    let text = match kind {
+                        0 => format!("COUNTIF(D!A$1:A${rows},{wanted})"),
+                        1 => format!("SUMIFS(D!B$1:B${rows},D!A$1:A${rows},{wanted})"),
+                        2 => format!("MATCH({wanted},D!A$1:A${rows},0)"),
+                        _ => format!("MATCH({wanted},D!A$1:A${rows},1)"),
+                    };
+                    cases.push((text, expected));
+                }
+            }
+        }
+        for (row, (text, _)) in (1..).zip(&cases) {
+            sheets.formula(at(3, row, 1), text);
+        }
+        for bytes in [usize::MAX, 14_000] {
+            let new = || Calculation::new(&sheets, &Never, Setup { bytes, ..SETUP });
+            let mut run = new();
+            for (row, (text, expected)) in (1..).zip(&cases) {
+                let found = run.value(at(3, row, 1)).unwrap_or_else(|_| {
+                    run = new(); // no room beside what is kept, as the host begins again
+                    run.value(at(3, row, 1)).unwrap()
+                });
+                match (&found, expected) {
+                    // a doubt of its own is told of the formula it is in
+                    (Value::NotCalculated(a), Value::NotCalculated(b)) if b.at == here => {
+                        assert_eq!((a.reason, a.at), (b.reason, at(3, row, 1)), "seed {seed}: {text}");
+                    }
+                    _ => assert_eq!(&found, expected, "seed {seed}: {text}"),
+                }
+                values += usize::from(!matches!(found, Value::NotCalculated(_)));
+                not += usize::from(matches!(found, Value::NotCalculated(_)));
+            }
+        }
+    }
+    assert!(values > 3000 && not > 500, "{values} {not}");
+}
+
+#[test]
+fn a_range_many_formulas_look_into_is_read_once_and_on_from_there() {
+    const ROWS: u32 = 3000;
+    let mut sheets = Sheets::default();
+    for row in 1..=ROWS {
+        sheets.put(at(2, row, 1), number(f64::from(row * 7 % ROWS)));
+        sheets.formula(at(2, row, 2), &format!("A{row}*2"));
+        sheets.text(at(2, row, 3), &format!("Item {}", row % 100));
+        for (column, text) in (1..).zip([
+            format!("VLOOKUP(D!A{row},D!A$1:B${ROWS},2,FALSE)"),
+            format!("COUNTIF(D!C$1:C${ROWS},D!C{row})"),
+            format!("COUNTIF(D!C$1:C{row},D!C{row})"), // ever longer
+            format!("SUMIFS(D!B$1:B${ROWS},D!A$1:A${ROWS},D!A{row},D!C$1:C${ROWS},\"item*\")"),
+            format!("INDEX(D!B:B,MATCH(D!B{row},D!B:B,0))"),
+        ]) {
+            sheets.formula(at(1, row, column), &text);
+        }
+    }
+    let expected = |row: u32| {
+        // 7 and 3000 have no common factor: every number is there once
+        let double = f64::from(row * 7 % ROWS) * 2.0;
+        [double, 30.0, f64::from(row.div_ceil(100)), double, double]
+    };
+    let cells = 60 * u64::from(ROWS);
+    for down in [true, false] {
+        let mut run = Calculation::new(&sheets, &Never, Setup { cells, ..SETUP });
+        for step in 1..=ROWS {
+            let row = if down { step } else { ROWS + 1 - step };
+            for (column, value) in (1..).zip(expected(row)) {
+                assert_eq!(
+                    run.value(at(1, row, column)),
+                    Ok(Value::Number(value)),
+                    "{row} {column}"
+                );
+            }
+        }
+    }
+    // it counts among the results' bytes; with no room for it only the time is another
+    sheets.formula(at(3, 1, 1), &format!("COUNTA(D!B1:B{ROWS})"));
+    sheets.formula(at(3, 1, 2), &format!("COUNTIF(D!B1:B{ROWS},2)"));
+    let bytes = [1, 2].map(|column| {
+        let mut run = Calculation::new(&sheets, &Never, SETUP);
+        run.value(at(3, 1, column)).unwrap();
+        run.into_results().bytes()
+    });
+    assert!(bytes[1] > bytes[0] + 8 * ROWS as usize, "{bytes:?}");
+    let bytes = 2 * bytes[0] + 40_000;
+    let mut run = Calculation::new(&sheets, &Never, Setup { bytes, ..SETUP });
+    for row in (1..=ROWS).step_by(200) {
+        for (column, value) in (1..).zip(expected(row)) {
+            assert_eq!(
+                run.value(at(1, row, column)),
+                Ok(Value::Number(value)),
+                "{row} {column}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_function_calculates_the_cells_it_reaches_and_no_circle_beside_them() {
+    let mut sheets = Sheets::default();
+    for (row, text) in (1..).zip(["2+1", "A1*2", "A2*2", "A3+1"]) {
+        sheets.formula(at(1, row, 1), text);
+    }
+    // the cells added are as many as those tested: B1:B3 from B1
+    sheets.formula(at(1, 3, 2), "A4+10");
+    assert_eq!(sheets.of("SUMIF(A1:A3,\">6\",B1)"), Value::Number(23.0));
+    assert_eq!(sheets.of("INDEX(A1:A100,2)"), Value::Number(6.0)); // holds its own cell
+    for text in ["COUNTIF(A1:A100,6)", "MATCH(6,A1:A100,0)", "MATCH(6,A1:A100)"] {
+        assert_eq!(cause(&sheets.of(text)), (Reason::Circular, "", at(1, 100, 1)), "{text}");
+    }
 }
 
 #[test]
@@ -431,6 +666,13 @@ impl Made {
         format!("{}{}", ["A", "B", "$C", "D"][self.below(4)], self.below(6) + 1)
     }
 
+    fn area(&mut self) -> String {
+        const COLUMNS: [&str; 4] = ["A", "B", "$C", "D"];
+        let (from, rows) = (self.below(4), self.below(4) + 1);
+        let to = if self.below(3) == 0 { 3 } else { from };
+        format!("{}1:{}{rows}", COLUMNS[from], COLUMNS[to])
+    }
+
     fn formula(&mut self, depth: usize) -> String {
         if depth == 0 || self.below(4) == 0 {
             return match self.below(9) {
@@ -442,7 +684,8 @@ impl Made {
             };
         }
         let (a, b) = (self.formula(depth - 1), self.formula(depth - 1));
-        match self.below(9) {
+        let (area, like) = (self.area(), self.area());
+        match self.below(20) {
             0 => format!("IF({a},{b},{})", self.formula(depth - 1)),
             1 => format!("IFERROR({a},{b})"),
             2 => format!("SUM({a},{b})"),
@@ -451,7 +694,18 @@ impl Made {
             5 => format!("({a})&({b})"),
             6 => format!("({a})<=({b})"),
             7 => format!("({a})/({b})"),
-            _ => format!("({a})-({b})"),
+            8 => format!("({a})-({b})"),
+            9 => format!("COUNTIF({area},{a})"),
+            10 => format!("COUNTIFS({area},{a},{like},\"<>x\")"),
+            11 => format!("SUMIFS({area},{like},{a},{like},\"<>\")"),
+            12 => format!("AVERAGEIF({area},{a})"),
+            13 => format!("SUMIF({area},\">0\")+COUNTBLANK({area})"),
+            14 => format!("MATCH({a},{area},{})", self.below(2)),
+            15 => format!("VLOOKUP({a},{area},{},{})", self.below(3) + 1, self.below(2)),
+            16 => format!("INDEX({area},{a},{})", self.below(3)),
+            17 => format!("_xlfn.IFNA({a},ISNUMBER({b}))"),
+            18 => format!("ROUNDUP({a},1)*MOD({b},3)"),
+            _ => format!("SUM(INDEX({area},{},1),{b})", self.below(3)),
         }
     }
 }
@@ -505,7 +759,7 @@ fn naive(sheets: &Sheets, texts: &[(Cell, String)]) -> Vec<(Cell, Value)> {
 #[test]
 fn on_demand_is_the_naive_full_calculation_in_any_order_and_thread() {
     let (mut compared, mut not) = (0, 0);
-    for seed in 0..400 {
+    for seed in 0..600 {
         let mut made = Made(seed);
         let mut sheets = Sheets {
             secret: "x12",

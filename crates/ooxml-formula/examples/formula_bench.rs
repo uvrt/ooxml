@@ -8,7 +8,8 @@ use std::time::Instant;
 
 const COLUMNS: u32 = 7;
 
-/// Two columns of numbers, then five of formulas over them.
+/// Two columns of numbers, then five of formulas over them; on sheet 2 every number is there
+/// once, going up.
 struct Grid(Vec<Option<Arc<Formula>>>);
 
 struct Never;
@@ -24,6 +25,7 @@ impl Cells for Grid {
             Some(Some(_)) if at.column <= COLUMNS => {
                 Content::Formula(u64::from((at.row - 1) * (COLUMNS - 2) + at.column - 3))
             }
+            Some(None) if at.sheet == 2 => Content::Value(Value::Number(f64::from(at.row))),
             Some(None) => Content::Value(Value::Number(f64::from(at.row % 97 + at.column) / 4.0)),
             _ => Content::Value(Value::Blank),
         }
@@ -119,7 +121,53 @@ fn main() {
         "bytes a result: {:.1}; not numbers: {errors}",
         calculation.into_results().bytes() as f64 / f64::from(count)
     );
+    lookups();
     powers();
+}
+
+/// A formula in each of 50,000 rows that looks into all of them.
+fn lookups() {
+    const ROWS: u32 = 50_000;
+    for text in [
+        "VLOOKUP(A#,A$1:B$50000,2,FALSE)",
+        "VLOOKUP(A#,A$1:B$50000,2)",
+        "INDEX(B:B,MATCH(A#,A:A,0))",
+        "COUNTIF(A$1:A$50000,A#)",
+        "COUNTIF(A$1:A#,A#)",
+        "SUMIF(A$1:A$50000,A#,B$1:B$50000)",
+        "SUMIFS(B$1:B$50000,A$1:A$50000,A#,B$1:B$50000,\">9\")",
+    ] {
+        let mut formulas = Formulas::default();
+        let mut cells = vec![None; (ROWS * COLUMNS) as usize];
+        for (row, line) in (1..).zip(cells.chunks_mut(COLUMNS as usize)) {
+            let at = Cell {
+                sheet: 2,
+                row,
+                column: COLUMNS,
+            };
+            if let Some(cell) = line.last_mut() {
+                *cell = Some(formulas.read(&text.replace('#', &row.to_string()), at));
+            }
+        }
+        let grid = Grid(cells);
+        let setup = Setup {
+            cells: u64::MAX,
+            bytes: 100_000_000,
+            en_us: true,
+        };
+        let mut calculation = Calculation::new(&grid, &Never, setup);
+        let start = Instant::now();
+        for row in 1..=ROWS {
+            let _ = std::hint::black_box(calculation.value(Cell {
+                sheet: 2,
+                row,
+                column: COLUMNS,
+            }));
+        }
+        let elapsed = start.elapsed().as_secs_f64() * 1e3;
+        let bytes = calculation.into_results().bytes() / 1024;
+        println!("{ROWS} of {text}: {elapsed:.0} ms, {bytes} KiB");
+    }
 }
 
 type Power = fn(f64, f64) -> f64;
@@ -132,7 +180,7 @@ fn powers() {
         let at = Cell {
             sheet: 1,
             row: 1,
-            column: 3,
+            column: COLUMNS,
         };
         let grid = Grid(vec![None, None, Some(formulas.read(&format!("A1^{exponent}"), at))]);
         let start = Instant::now();

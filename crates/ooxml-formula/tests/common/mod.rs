@@ -15,6 +15,8 @@ pub struct Sheets {
     pub secret: &'static str,
     /// The cell whose reading stops the calculation.
     pub stops: Option<Cell>,
+    /// A cell hidden from the reader: a range that holds it says so at its start.
+    pub hidden: Option<Cell>,
 }
 
 pub const SETUP: Setup = Setup {
@@ -85,6 +87,10 @@ impl Cells for Sheets {
 
     fn next(&self, area: &Area, after: Option<Cell>) -> Option<(Cell, Content)> {
         let (first, last) = (area.first, area.last);
+        let inside = |c: Cell| (first..=last).contains(&c) && (first.column..=last.column).contains(&c.column);
+        if after.is_none() && self.hidden.is_some_and(inside) {
+            return Some((first, Content::Withheld));
+        }
         let mut from = match after {
             None => first,
             Some(cell) if cell.column < last.column => at(cell.sheet, cell.row, cell.column + 1),
