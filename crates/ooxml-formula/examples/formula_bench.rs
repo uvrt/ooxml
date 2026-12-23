@@ -21,10 +21,17 @@ impl ooxml_base::Cancel for Never {
 impl Cells for Grid {
     fn cell(&self, at: Cell) -> Content {
         match self.0.get(((at.row - 1) * COLUMNS + at.column - 1) as usize) {
-            Some(Some(formula)) if at.column <= COLUMNS => Content::Formula(Arc::clone(formula)),
+            Some(Some(_)) if at.column <= COLUMNS => {
+                Content::Formula(u64::from((at.row - 1) * (COLUMNS - 2) + at.column - 3))
+            }
             Some(None) => Content::Value(Value::Number(f64::from(at.row % 97 + at.column) / 4.0)),
             _ => Content::Value(Value::Blank),
         }
+    }
+
+    fn formula(&self, at: Cell) -> Arc<Formula> {
+        let formula = self.0.get(((at.row - 1) * COLUMNS + at.column - 1) as usize);
+        formula.cloned().flatten().unwrap_or_default()
     }
 
     fn next(&self, area: &Area, after: Option<Cell>) -> Option<(Cell, Content)> {
@@ -93,6 +100,7 @@ fn main() {
         &Never,
         Setup {
             cells: u64::MAX,
+            bytes: usize::MAX,
             en_us: true,
         },
     );
@@ -108,8 +116,8 @@ fn main() {
     }
     each("calculated", count, start);
     println!(
-        "bytes a result, before the map's spare room: {}; not numbers: {errors}",
-        size_of::<(Cell, Option<Value>)>()
+        "bytes a result: {:.1}; not numbers: {errors}",
+        calculation.into_results().bytes() as f64 / f64::from(count)
     );
     powers();
 }
@@ -129,7 +137,11 @@ fn powers() {
         let grid = Grid(vec![None, None, Some(formulas.read(&format!("A1^{exponent}"), at))]);
         let start = Instant::now();
         for _ in 0..TIMES {
-            let setup = Setup { cells: 9, en_us: true };
+            let setup = Setup {
+                cells: 9,
+                bytes: usize::MAX,
+                en_us: true,
+            };
             let _ = std::hint::black_box(Calculation::new(&grid, &Never, setup).value(at));
         }
         each(&format!("a whole calculation of A1^{exponent}"), TIMES, start);

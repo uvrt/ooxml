@@ -9,7 +9,7 @@
 //!
 //! Must not: evaluate anything, or give a formula's text in a message.
 
-use crate::grid::{column_number, number, MAX_COLUMN, MAX_ROW};
+use crate::grid::{column_of, number_of, MAX_COLUMN, MAX_ROW};
 
 /// What a token is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -152,6 +152,10 @@ impl Lexer<'_> {
             .unwrap_or_default()
             .iter()
             .collect()
+    }
+
+    fn piece(&self, from: usize, to: usize) -> impl Iterator<Item = char> + '_ {
+        self.text.get(from..to).unwrap_or_default().iter().copied()
     }
 
     fn push(&mut self, kind: TokenKind, from: usize, to: usize) {
@@ -372,7 +376,7 @@ impl Lexer<'_> {
         if letters == 0 {
             return None;
         }
-        let column = column_number(&self.slice(j, j + letters));
+        let column = column_of(self.piece(j, j + letters));
         j += letters;
         if self.at(j) == Some('$') {
             j += 1;
@@ -381,7 +385,7 @@ impl Lexer<'_> {
         if digits == 0 {
             return None;
         }
-        let row = number(&self.slice(j, j + digits));
+        let row = number_of(self.piece(j, j + digits));
         Some((j + digits, column, row))
     }
 
@@ -405,14 +409,14 @@ impl Lexer<'_> {
     fn column(&self, i: usize) -> Option<(usize, u32)> {
         let j = i + usize::from(self.at(i) == Some('$'));
         let letters = self.letters(j);
-        (letters > 0).then(|| (j + letters, column_number(&self.slice(j, j + letters))))
+        (letters > 0).then(|| (j + letters, column_of(self.piece(j, j + letters))))
     }
 
     /// `\$?([0-9]{1,7})` at `i` (`_ROW`): its end and its row.
     fn row(&self, i: usize) -> Option<(usize, u64)> {
         let j = i + usize::from(self.at(i) == Some('$'));
         let digits = self.digits(j, 7);
-        (digits > 0).then(|| (j + digits, number(&self.slice(j, j + digits))))
+        (digits > 0).then(|| (j + digits, number_of(self.piece(j, j + digits))))
     }
 
     /// Whether a reference may end at `j`: no letter, digit, `_`, `.`, `\`, `?`, `(`, `[` or

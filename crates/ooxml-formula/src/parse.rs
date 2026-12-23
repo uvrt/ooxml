@@ -9,7 +9,7 @@
 //! Must not: read a cell, or give a formula's text in a message.
 
 use crate::functions::{self, Function, Kind};
-use crate::grid::{column_number, number as row_number, MAX_COLUMN, MAX_ROW};
+use crate::grid::{column_of, number_of, MAX_COLUMN, MAX_ROW};
 use crate::lexer::{spans, Span, TokenKind};
 use crate::number;
 use crate::value::{Area, Cell, ExcelError, Reason};
@@ -21,6 +21,9 @@ use std::sync::Arc;
 pub const MAX_LENGTH: usize = 8192;
 /// How deep parentheses and functions may nest (Excel's limit for functions is 64).
 pub const MAX_DEPTH: usize = 128;
+/// The most different formulas [`Formulas`] knows at once; past it, it starts again (a
+/// formula read a second time is only read again).
+const MAX_KNOWN: usize = 65_536;
 
 /// A row or column of a reference: `$` keeps it, else it is an offset from the formula's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -42,14 +45,14 @@ impl Axis {
         }
     }
 
-    /// The row or column for a formula at `origin`; `None` off the grid.
-    fn on(self, origin: u32, last: u32) -> Option<u32> {
-        let at = if self.fixed {
-            Some(self.value.unsigned_abs())
-        } else {
-            origin.checked_add_signed(self.value)
-        };
-        at.filter(|at| (1..=last).contains(at))
+    /// The row or column for a formula at `origin`. Past the last one it is the first again,
+    /// as Excel reads the member of a shared formula that far down or right.
+    fn on(self, origin: u32, last: u32) -> u32 {
+        if self.fixed {
+            return self.value.unsigned_abs();
+        }
+        let at = (i64::from(origin) - 1 + i64::from(self.value)).rem_euclid(i64::from(last));
+        u32::try_from(at).unwrap_or_default() + 1
     }
 }
 
@@ -61,11 +64,13 @@ pub(crate) struct Corner {
 }
 
 impl Corner {
-    /// The cell on `sheet` for a formula at `origin`; `None` off the grid.
-    pub(crate) fn on(self, sheet: u32, origin: Cell) -> Option<Cell> {
-        let row = self.row.on(origin.row, MAX_ROW)?;
-        let column = self.column.on(origin.column, MAX_COLUMN)?;
-        Some(Cell { sheet, row, column })
+    /// The cell on `sheet` for a formula at `origin`.
+    pub(crate) fn on(self, sheet: u32, origin: Cell) -> Cell {
+        Cell {
+            sheet,
+            row: self.row.on(origin.row, MAX_ROW),
+            column: self.column.on(origin.column, MAX_COLUMN),
+        }
     }
 }
 
@@ -179,7 +184,10 @@ impl Formula {
                 .sum::<usize>()
     }
 
-    fn not(reason: Reason, name: &str) -> Formula {
+    /// A formula that is not calculated, for this reason: what a host gives for one it knows
+    /// it cannot have calculated (an array formula).
+    #[must_use]
+    pub fn not(reason: Reason, name: &str) -> Formula {
         Formula {
             nodes: vec![Node::Not { reason, name: 0 }],
             texts: vec![name.into()],
@@ -192,6 +200,7 @@ impl Formula {
 #[derive(Debug, Default)]
 pub struct Formulas {
     known: HashMap<Box<[u8]>, Arc<Formula>, RandomState>,
+    bytes: usize,
     // kept between calls for their room
     chars: Vec<char>,
     spans: Vec<Span>,
@@ -221,7 +230,10 @@ impl Formulas {
                 span.from..span.to
             };
             for c in self.chars.get(plain).unwrap_or_default() {
-                self.key.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
+                match u8::try_from(*c) {
+                    Ok(byte) if byte.is_ascii() => self.key.push(byte),
+                    _ => self.key.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes()),
+                }
             }
             if let Some((first, last)) = corners {
                 self.key.push(0xFF); // no UTF-8 text holds it
@@ -240,11 +252,22 @@ impl Formulas {
             return Arc::clone(known);
         }
         let formula = Arc::new(Parser::new(&self.chars, &self.spans, at).formula());
+        if self.known.len() >= MAX_KNOWN {
+            self.known.clear();
+            self.bytes = 0;
+        }
+        self.bytes += self.key.len() + formula.bytes();
         self.known.insert(self.key.as_slice().into(), Arc::clone(&formula));
         formula
     }
 
-    /// How many different formulas were read.
+    /// The bytes of the formulas it knows.
+    #[must_use]
+    pub fn bytes(&self) -> usize {
+        self.bytes
+    }
+
+    /// How many different formulas it knows.
     #[must_use]
     pub fn len(&self) -> usize {
         self.known.len()
@@ -280,22 +303,25 @@ fn corners(body: &[char], at: Cell) -> Option<(Corner, Option<Corner>)> {
 type Side = (Option<(u32, bool)>, Option<(u32, bool)>);
 
 fn side(text: &[char]) -> Option<Side> {
-    let text: String = text.iter().collect();
-    let dollar = |t: &str| t.starts_with('$');
-    let bare = text.trim_start_matches('$');
-    let (letters, rest) = bare.split_at(bare.bytes().take_while(u8::is_ascii_alphabetic).count());
-    let digits = rest.trim_start_matches('$');
-    let column = (!letters.is_empty()).then(|| (column_number(letters), dollar(&text)));
-    let row_fixed = if letters.is_empty() {
-        dollar(&text)
+    let (first, rest) = dollar(text);
+    let letters = rest.iter().take_while(|c| c.is_ascii_alphabetic()).count();
+    let (name, rest) = rest.split_at_checked(letters)?;
+    let (second, digits) = dollar(rest);
+    let column = (letters > 0).then(|| (column_of(name.iter().copied()), first));
+    let row = if digits.is_empty() {
+        None
     } else {
-        dollar(rest)
-    };
-    let row = match digits {
-        "" => None,
-        digits => Some((u32::try_from(row_number(digits)).ok()?, row_fixed)),
+        let row = u32::try_from(number_of(digits.iter().copied())).ok()?;
+        Some((row, if letters > 0 { second } else { first }))
     };
     (column.is_some() || row.is_some()).then_some((column, row))
+}
+
+fn dollar(text: &[char]) -> (bool, &[char]) {
+    match text {
+        ['$', rest @ ..] => (true, rest),
+        _ => (false, text),
+    }
 }
 
 /// Why a text is not a formula.
@@ -521,6 +547,19 @@ impl<'t> Parser<'t> {
                 ['[', ..] => {
                     self.next += 1;
                     self.not(Reason::Unsupported, "external_name")
+                }
+                // a sheet's own name (`Stock!Rate`), or what a deleted sheet left
+                [_, .., '!'] => {
+                    let after = *self.spans.get(self.next).ok_or("formula")?;
+                    self.next += 1;
+                    match after.kind {
+                        TokenKind::Name => {
+                            let name = text() + &self.piece(&after).iter().collect::<String>();
+                            Node::Named(self.keep(&name))
+                        }
+                        TokenKind::Error => Node::Error(ExcelError::Reference),
+                        _ => return Err("formula"),
+                    }
                 }
                 _ => return Err("formula"),
             },

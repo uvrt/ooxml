@@ -11,10 +11,9 @@
 use crate::functions::{self, number, Choice, Function, Kind, Outcome};
 use crate::number::{self as numbers, kept, power, settled};
 use crate::parse::{area, Formula, Node, Operator};
+use crate::results::{Results, Slot};
 use crate::value::{Area, Cell, Cells, ExcelError, Fault, NotCalculated, Reason, Value};
-use foldhash::fast::RandomState;
 use ooxml_base::Cancel;
-use std::collections::HashMap;
 use std::sync::Arc;
 
 /// The most characters (UTF-16 units) of a cell's text; what Excel makes of more was not
@@ -26,10 +25,17 @@ const CANCEL_EVERY: u64 = 1024;
 /// What a host's cell holds.
 #[derive(Debug, Clone)]
 pub enum Content {
-    /// A value, one it does not give included ([`Reason::Withheld`]).
+    /// A value.
     Value(Value),
-    /// A formula.
-    Formula(Arc<Formula>),
+    /// A formula's value as saved, which may not be the one Excel would calculate: what rests
+    /// on it says so ([`Calculation::unverified`]).
+    Unverified(Value),
+    /// A formula ([`Cells::formula`]), and the host's number for it: one a cell, and close
+    /// together for cells close together.
+    Formula(u64),
+    /// Nothing the host tells: the formula that reads it is not calculated
+    /// ([`Reason::Withheld`]), and is the cell named for it.
+    Withheld,
 }
 
 /// How a calculation runs.
@@ -37,6 +43,8 @@ pub enum Content {
 pub struct Setup {
     /// The most cells read and formulas calculated, a cell counted each time it is read.
     pub cells: u64,
+    /// The most bytes of results kept ([`Results::bytes`]).
+    pub bytes: usize,
     /// Whether numbers are written as en-US writes them (`.` before decimals): in another
     /// region a number with decimals joined to text is not calculated.
     pub en_us: bool,
@@ -47,7 +55,7 @@ pub struct Setup {
 pub enum Stopped {
     /// The caller cancelled it.
     Cancelled,
-    /// It would pass [`Setup::cells`].
+    /// It would pass [`Setup::cells`] or [`Setup::bytes`].
     Limit,
 }
 
@@ -69,15 +77,13 @@ impl Operand {
     }
 }
 
-enum Slot {
-    Open,
-    Done(Value),
-}
-
 /// A formula being calculated.
 struct Frame {
     at: Cell,
+    number: u64,
     formula: Arc<Formula>,
+    /// Whether a value it read rests on one the host does not vouch for.
+    unverified: bool,
     next: usize,
     /// Its first operand on the stack.
     base: usize,
@@ -90,7 +96,7 @@ struct Frame {
 enum Step {
     Next,
     /// It needs this formula's value first, then takes the same step again.
-    Needs(Cell, Arc<Formula>),
+    Needs(Cell, u64),
     /// It needs a cell that needs it.
     Circle(Cell),
     Done(Value),
@@ -101,7 +107,7 @@ pub struct Calculation<'c, C: Cells + ?Sized> {
     cells: &'c C,
     cancel: &'c dyn Cancel,
     setup: Setup,
-    results: HashMap<Cell, Slot, RandomState>,
+    results: Results,
     stack: Vec<Operand>,
     read: u64,
 }
@@ -113,9 +119,38 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
             cells,
             cancel,
             setup,
-            results: HashMap::default(),
+            results: Results::default(),
             stack: Vec::new(),
             read: 0,
+        }
+    }
+
+    /// This calculation with what an earlier one over the same cells found.
+    #[must_use]
+    pub fn with(self, results: Results) -> Calculation<'c, C> {
+        Calculation { results, ..self }
+    }
+
+    /// The bytes of what it found.
+    #[must_use]
+    pub fn bytes(&self) -> usize {
+        self.results.bytes()
+    }
+
+    /// What it found.
+    #[must_use]
+    pub fn into_results(self) -> Results {
+        self.results
+    }
+
+    /// Whether the value of `at` is, or rests on, one the host does not vouch for
+    /// ([`Content::Unverified`]); `at` calculated before. Never so for a value not calculated.
+    #[must_use]
+    pub fn unverified(&self, at: Cell) -> bool {
+        match self.cells.cell(at) {
+            Content::Unverified(_) => true,
+            Content::Formula(number) => self.results.unverified(number),
+            Content::Value(_) | Content::Withheld => false,
         }
     }
 
@@ -124,58 +159,70 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
     /// # Errors
     /// [`Stopped`]; the values finished before it stay, nothing half done does.
     pub fn value(&mut self, at: Cell) -> Result<Value, Stopped> {
-        let formula = match self.look(at, self.cells.cell(at)) {
-            Err(Step::Needs(_, formula)) => formula,
+        let number = match self.look(at, self.cells.cell(at), at, &mut false) {
+            Err(Step::Needs(_, number)) => number,
             Ok(value) | Err(Step::Done(value)) => return Ok(value),
             Err(Step::Next | Step::Circle(_)) => return Ok(Value::Blank), // nothing is open yet
         };
         let mut frames = Vec::new();
-        let result = self.run(at, formula, &mut frames);
-        if result.is_err() {
-            self.results.retain(|_, slot| matches!(slot, Slot::Done(_)));
+        let result = self.run(at, number, &mut frames);
+        for frame in frames {
+            self.results.set(frame.number, Slot::Empty, false); // stopped: left open
         }
         self.stack.clear();
         result
     }
 
-    fn run(&mut self, at: Cell, formula: Arc<Formula>, frames: &mut Vec<Frame>) -> Result<Value, Stopped> {
-        let mut frame = self.open(at, formula)?;
+    fn run(&mut self, at: Cell, number: u64, frames: &mut Vec<Frame>) -> Result<Value, Stopped> {
+        let mut frame = self.open(at, number)?;
         loop {
-            let value = match self.advance(&mut frame)? {
-                Step::Next => continue,
-                Step::Needs(at, formula) => {
-                    let above = self.open(at, formula)?;
+            let step = match self.advance(&mut frame) {
+                Ok(Step::Needs(at, number)) => self.open(at, number).map(|above| {
                     frames.push(std::mem::replace(&mut frame, above));
-                    continue;
+                    Step::Next
+                }),
+                step => step,
+            };
+            let value = match step {
+                Err(stopped) => {
+                    frames.push(frame);
+                    return Err(stopped);
                 }
-                Step::Circle(cell) => {
+                Ok(Step::Next | Step::Needs(..)) => continue,
+                Ok(Step::Circle(cell)) => {
                     // the circle is the formulas from the one that opened `cell` to this one
                     let open = std::iter::once(&frame).chain(frames.iter().rev()).map(|f| f.at);
                     let first = open.take_while(|at| *at != cell).fold(cell, Cell::min);
                     not(Reason::Circular, "", first)
                 }
-                Step::Done(value) => value,
+                Ok(Step::Done(Value::Text(text))) if self.cells.withholds(&text) => not(Reason::Withheld, "", frame.at),
+                Ok(Step::Done(value)) => value,
             };
             self.stack.truncate(frame.base);
-            match frames.pop() {
-                Some(below) => {
-                    self.results.insert(frame.at, Slot::Done(value));
-                    frame = below;
-                }
-                None => {
-                    self.results.insert(frame.at, Slot::Done(value.clone()));
-                    return Ok(value);
-                }
-            }
+            // around a circle it would depend on the cell asked for
+            let unverified = frame.unverified && !matches!(value, Value::NotCalculated(_));
+            self.results.set(frame.number, Slot::Done(value), unverified);
+            let Some(below) = frames.pop() else {
+                return Ok(match self.results.get(frame.number) {
+                    Slot::Done(value) => value.clone(),
+                    Slot::Empty | Slot::Open => Value::Blank, // set just above
+                });
+            };
+            frame = below;
         }
     }
 
-    fn open(&mut self, at: Cell, formula: Arc<Formula>) -> Result<Frame, Stopped> {
+    fn open(&mut self, at: Cell, number: u64) -> Result<Frame, Stopped> {
         self.count()?;
-        self.results.insert(at, Slot::Open);
+        if self.results.bytes() > self.setup.bytes {
+            return Err(Stopped::Limit);
+        }
+        self.results.set(number, Slot::Open, false);
         Ok(Frame {
             at,
-            formula,
+            number,
+            formula: self.cells.formula(at),
+            unverified: false,
             next: 0,
             base: self.stack.len(),
             argument: 0,
@@ -194,16 +241,28 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
         Ok(())
     }
 
-    /// What a cell's content comes to: its value, or the step to take without one.
-    fn look(&self, at: Cell, content: Content) -> Result<Value, Step> {
-        match content {
-            Content::Value(Value::Number(n)) => Ok(Value::Number(numbers::flushed(n))),
-            Content::Value(value) => calculated(value),
-            Content::Formula(formula) => match self.results.get(&at) {
-                Some(Slot::Done(value)) => calculated(value.clone()),
-                Some(Slot::Open) => Err(Step::Circle(at)),
-                None => Err(Step::Needs(at, formula)),
+    /// What the content of the cell `at` comes to for the formula in `reader`: its value, or
+    /// the step to take without one; `unverified` set where it rests on such a value.
+    fn look(&self, at: Cell, content: Content, reader: Cell, unverified: &mut bool) -> Result<Value, Step> {
+        let value = match content {
+            Content::Value(value) => value,
+            Content::Unverified(value) => {
+                *unverified = true;
+                value
+            }
+            Content::Formula(number) => match self.results.get(number) {
+                Slot::Done(value) => {
+                    *unverified |= self.results.unverified(number);
+                    return calculated(value.clone());
+                }
+                Slot::Open => return Err(Step::Circle(at)),
+                Slot::Empty => return Err(Step::Needs(at, number)),
             },
+            Content::Withheld => return Err(Step::Done(not(Reason::Withheld, "", reader))),
+        };
+        match value {
+            Value::Number(n) => Ok(Value::Number(numbers::flushed(n))),
+            value => calculated(value),
         }
     }
 
@@ -232,7 +291,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
             Node::Named(name) => {
                 let name = frame.formula.text(name);
                 match self.cells.named(&name, frame.at) {
-                    Ok(area) => self.place(area)?,
+                    Ok(area) => self.place(area, frame)?,
                     Err(reason) => Step::Done(not(reason, &name, frame.at)),
                 }
             }
@@ -302,7 +361,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
 
     fn reference(
         &mut self,
-        frame: &Frame,
+        frame: &mut Frame,
         sheet: Option<u32>,
         first: crate::parse::Corner,
         last: Option<crate::parse::Corner>,
@@ -317,20 +376,19 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
                 }
             }
         };
-        match (first.on(sheet, frame.at), last.unwrap_or(first).on(sheet, frame.at)) {
-            (Some(first), Some(last)) => self.place(area(first, last)),
-            _ => Ok(self.give(Value::Error(ExcelError::Reference))),
-        }
+        let last = last.unwrap_or(first).on(sheet, frame.at);
+        self.place(area(first.on(sheet, frame.at), last), frame)
     }
 
     /// An area as an operand; a single cell with its value.
-    fn place(&mut self, area: Area) -> Result<Step, Stopped> {
+    fn place(&mut self, area: Area, frame: &mut Frame) -> Result<Step, Stopped> {
         if area.first != area.last {
             self.stack.push(Operand::Area(area));
             return Ok(Step::Next);
         }
         self.count()?;
-        Ok(match self.look(area.first, self.cells.cell(area.first)) {
+        let content = self.cells.cell(area.first);
+        Ok(match self.look(area.first, content, frame.at, &mut frame.unverified) {
             Ok(value) => {
                 self.stack.push(Operand::Cell(value));
                 Step::Next
@@ -341,7 +399,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
 
     /// The top `count` operands made values: of a range, the cell in the formula's row or
     /// column (a formula that is no array formula: `#VALUE!` where there is none).
-    fn settle(&mut self, count: usize, frame: &Frame) -> Result<Step, Stopped> {
+    fn settle(&mut self, count: usize, frame: &mut Frame) -> Result<Step, Stopped> {
         let from = self.stack.len().saturating_sub(count);
         for index in from..self.stack.len() {
             let Some(operand) = self.stack.get_mut(index) else {
@@ -354,7 +412,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
                     None => Value::Error(ExcelError::Value),
                     Some(cell) => {
                         self.count()?;
-                        match self.look(cell, self.cells.cell(cell)) {
+                        match self.look(cell, self.cells.cell(cell), frame.at, &mut frame.unverified) {
                             Ok(value) => value,
                             Err(step) => return Ok(step),
                         }
@@ -389,7 +447,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
                         Operand::Area(area) => {
                             let mut seen = None;
                             while let Some((cell, content)) = self.cells.next(area, seen) {
-                                if let Ok(value) = self.look(cell, content) {
+                                if let Ok(value) = self.look(cell, content, frame.at, &mut false) {
                                     visit(&value, false)?;
                                 }
                                 seen = Some(cell);
@@ -414,7 +472,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
                 let area = *area;
                 while let Some((cell, content)) = self.cells.next(&area, frame.seen) {
                     self.count()?;
-                    match self.look(cell, content) {
+                    match self.look(cell, content, frame.at, &mut frame.unverified) {
                         Ok(_) => frame.seen = Some(cell),
                         Err(step) => return Ok(step),
                     }

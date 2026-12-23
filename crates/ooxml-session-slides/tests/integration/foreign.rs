@@ -253,6 +253,32 @@ fn an_undo_of_ours_that_theirs_merged_over_is_refused() {
     assert_eq!(saved(&s, &d).slides().len(), 3);
 }
 
+/// A step of ours that wrote a slide whole (formatting a shape the way it is formatted
+/// already), then a shape they added to that slide: taking our step back would put the slide
+/// back without their shape, so it is refused and their shape stands.
+#[test]
+fn an_undo_of_a_slide_written_whole_never_takes_their_shape() {
+    let s = session();
+    let d = open(&s, DECK);
+    let format = || {
+        ok(&call(
+            &s,
+            "ppt_format_text",
+            json!({"doc": d.to_string(), "items": [{"target": "256.2", "bold": true, "size": 20}]}),
+        ));
+    };
+    format();
+    format();
+    let base = token(&s, &d);
+    let bytes = s.save(&d).unwrap();
+    let file = theirs(&bytes, |o, doc| add_text(o, doc, 256, "their shape"));
+    let done = refresh(&s, &d, &base, file).unwrap();
+    assert!(done.handed_back.is_empty(), "{:?}", done.handed_back);
+    let undone = s.undo(&d, 1, &CallContext::default());
+    assert!(part_text(&saved(&s, &d), SLIDE).contains("their shape"), "{undone:?}");
+    assert!(undone.is_err(), "{undone:?}");
+}
+
 #[test]
 fn the_feed_shows_their_version() {
     let s = session();
