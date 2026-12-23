@@ -12,16 +12,28 @@ pub const MAX_COLUMN: u32 = 16_384;
 /// it is compared with).
 #[must_use]
 pub fn number(digits: &str) -> u64 {
-    digits.bytes().fold(0u64, |value, b| {
-        value.saturating_mul(10).saturating_add(u64::from(b.wrapping_sub(b'0')))
-    })
+    number_of(digits.chars())
 }
 
 /// One to three ASCII letters' column number, past [`MAX_COLUMN`] too (`XFE` is 16385).
 #[must_use]
 pub fn column_number(letters: &str) -> u32 {
-    letters.bytes().fold(0u32, |value, b| {
-        value * 26 + u32::from(b.to_ascii_uppercase() - b'A' + 1)
+    column_of(letters.chars())
+}
+
+/// [`number`] of characters.
+pub(crate) fn number_of(digits: impl Iterator<Item = char>) -> u64 {
+    digits.fold(0u64, |value, c| {
+        value
+            .saturating_mul(10)
+            .saturating_add(u64::from(c.to_digit(10).unwrap_or(0)))
+    })
+}
+
+/// [`column_number`] of characters.
+pub(crate) fn column_of(letters: impl Iterator<Item = char>) -> u32 {
+    letters.fold(0u32, |value, c| {
+        value * 26 + (u32::from(c.to_ascii_uppercase()) - u32::from('A') + 1)
     })
 }
 

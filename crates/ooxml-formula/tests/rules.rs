@@ -78,6 +78,8 @@ fn what_is_not_supported_is_named() {
         ("[1]Prices!A1", Reason::Reference, "[1]Prices"),
         ("'Q3 sales'!A1", Reason::Reference, "'Q3 sales'"),
         ("Markup*2", Reason::Reference, "Markup"),
+        ("Stock!Markup*2", Reason::Reference, "Stock!Markup"),
+        ("Stock!(1)", Reason::Unreadable, "formula"),
         ("Sales[Price]", Reason::Reference, "Sales[Price]"),
         ("_xlfn.Xlookup(1,2,3)", Reason::UnknownFunction, "_xlfn.Xlookup"),
         ("\"1.5\"+0", Reason::Unmeasured, "text_number"),

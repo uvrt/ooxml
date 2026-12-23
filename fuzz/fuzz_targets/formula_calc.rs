@@ -20,11 +20,15 @@ impl ooxml_base::Cancel for Never {
 impl Cells for Column {
     fn cell(&self, at: Cell) -> Content {
         match (at.column, self.0.get(at.row as usize - 1)) {
-            (1, Some(formula)) => Content::Formula(Arc::clone(formula)),
+            (1, Some(_)) => Content::Formula(u64::from(at.row)),
             (2, _) if at.row < 9 => Content::Value(Value::Number(f64::from(at.row) / 8.0)),
             (3, _) if at.row < 9 => Content::Value(Value::Text("12".into())),
             _ => Content::Value(Value::Blank),
         }
+    }
+
+    fn formula(&self, at: Cell) -> Arc<Formula> {
+        Arc::clone(&self.0[at.row as usize - 1])
     }
 
     fn next(&self, area: &Area, after: Option<Cell>) -> Option<(Cell, Content)> {
@@ -57,7 +61,7 @@ fuzz_target!(|data: &[u8]| {
         }
     }
     let sheet = Column(lines.iter().enumerate().map(|(row, line)| formulas.read(line, at(row))).collect());
-    let setup = Setup { cells: 100_000, en_us: data.len() % 5 != 0 };
+    let setup = Setup { cells: 100_000, bytes: usize::MAX, en_us: data.len() % 5 != 0 };
     let all = |rows: &mut dyn Iterator<Item = usize>| -> Option<Vec<(usize, Value)>> {
         let mut calculation = Calculation::new(&sheet, &Never, setup);
         let mut values = rows.map(|row| Some((row, calculation.value(at(row)).ok()?))).collect::<Option<Vec<_>>>()?;
