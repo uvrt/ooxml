@@ -33,6 +33,7 @@ use super::{edit_error, read_again, write_error, BookEdit, Head, Prepared, Refus
 use crate::args::{CellItem, SetCellsExpect, XlsxSetCells};
 use crate::call::BookCall;
 use crate::markdown::cell_runs;
+use crate::read::list_said;
 use crate::refusals::source_error;
 use notes::NoteItem;
 use ooxml_base::pystr::py_space;
@@ -45,6 +46,7 @@ use ooxml_sheets::book::{
 use ooxml_sheets::calculated::Serving;
 use ooxml_sheets::cells::{day_serial, is_real_day, read_area, CellData, ValueType};
 use ooxml_sheets::config::WritePolicy;
+use ooxml_sheets::source::{SourceErrorKind, Uncalculated, ValidationRule};
 use ooxml_sheets::write::RichRun;
 use ooxml_sheets::write::{CellContent, CellWrite, NumberFormatRef, RowCell, MAX_TEXT};
 use ooxml_sheets::{Area, Cell, SheetsError, Value as Held, WorkbookWriter};
@@ -564,7 +566,7 @@ impl Writes<'_> {
             }
             None => (None, None),
         };
-        let (invalid, unchecked) = validated(head, &planned);
+        let (invalid, unchecked, why) = validated(head, &planned)?;
         let calculation = calculation(head, changed);
         let listed = |wanted: &dyn Fn(&Planned) -> bool| -> Vec<usize> {
             planned
@@ -583,7 +585,7 @@ impl Writes<'_> {
         let time_format = listed(
             &|w| matches!(w.format, Some(NumberFormatRef::Id(id)) if [DATE_TIME, TIME_MINUTES, TIME_SECONDS].contains(&id)),
         );
-        let out = self.reply(
+        let mut out = self.reply(
             &planned,
             changed,
             &released,
@@ -597,6 +599,9 @@ impl Writes<'_> {
             ],
             calculation,
         );
+        if let Some(out) = out.as_object_mut() {
+            list_said(out, &why);
+        }
         // each sheet's part once (a block's cells share theirs), not a copy a cell
         let mut parts: Vec<&Arc<str>> = Vec::new();
         for write in &planned {
@@ -1855,14 +1860,17 @@ fn translate(text: &str, rows: i64, columns: i64) -> Result<String, SheetsError>
 }
 
 /// The cells written whose data validation does not allow the value, and those whose rule
-/// cannot be checked without evaluating it, each by its place in `planned` (0.1's
-/// `_checked`; advisory: a rule that cannot be read leaves every cell unchecked). Each
-/// sheet's rules are read once; the cells of a sheet with none are passed over.
-fn validated(head: &Head<'_>, planned: &[Planned]) -> (Vec<usize>, Vec<usize>) {
+/// cannot be checked without evaluating it or whose list has values not calculated, each by its
+/// place in `planned` (0.1's `_checked`; advisory: a rule that cannot be read leaves every cell
+/// unchecked), and why those lists' values are not. Each sheet's rules, and their lists, are read
+/// once; the cells of a sheet with none are passed over.
+fn validated(head: &Head<'_>, planned: &[Planned]) -> Result<(Vec<usize>, Vec<usize>, Uncalculated), ToolError> {
     let mut rules: Vec<(&Arc<str>, Vec<_>)> = Vec::new();
     // the sheet of the cell before, and its place in `rules`: a block's cells share theirs
     let mut last: Option<(&Arc<str>, usize)> = None;
     let (mut invalid, mut unchecked) = (Vec::new(), Vec::new());
+    // why the lists' values are not calculated, and the lists it says it of
+    let (mut why, mut lists) = (Uncalculated::default(), Vec::new());
     let mut memo = Bounds::new();
     for (n, write) in planned.iter().enumerate() {
         let at = match last {
@@ -1871,19 +1879,10 @@ fn validated(head: &Head<'_>, planned: &[Planned]) -> (Vec<usize>, Vec<usize>) {
                 let at = match rules.iter().position(|(part, _)| part.as_ref() == write.part.as_ref()) {
                     Some(at) => at,
                     None => {
-                        let sheet = head
-                            .book
-                            .sheets()
-                            .iter()
-                            .find(|s| s.part.as_deref() == Some(&*write.part));
-                        let found = match sheet {
-                            Some(sheet) => head.regions.validations(head.book, head.sources, head.settings, sheet),
-                            None => Ok(Vec::new()),
+                        let Some(found) = sheet_rules(head, &write.part)? else {
+                            return Ok((Vec::new(), (0..planned.len()).collect(), Uncalculated::default()));
                         };
-                        match found {
-                            Ok(found) => rules.push((&write.part, found)),
-                            Err(_) => return (Vec::new(), (0..planned.len()).collect()),
-                        }
+                        rules.push((&write.part, found));
                         rules.len() - 1
                     }
                 };
@@ -1925,10 +1924,29 @@ fn validated(head: &Head<'_>, planned: &[Planned]) -> (Vec<usize>, Vec<usize>) {
         ) {
             Some(Found::Invalid) => invalid.push(n),
             Some(Found::Unchecked) => unchecked.push(n),
+            Some(Found::NotCalculated(list)) => {
+                unchecked.push(n);
+                if !lists.contains(&std::ptr::from_ref(list)) {
+                    lists.push(std::ptr::from_ref(list));
+                    why.add(list);
+                }
+            }
             None => {}
         }
     }
-    (invalid, unchecked)
+    Ok((invalid, unchecked, why))
+}
+
+/// The rules of the sheet `part`; `None` where they cannot be read.
+fn sheet_rules(head: &Head<'_>, part: &str) -> Result<Option<Vec<ValidationRule>>, ToolError> {
+    let Some(sheet) = head.book.sheets().iter().find(|s| s.part.as_deref() == Some(part)) else {
+        return Ok(Some(Vec::new()));
+    };
+    match head.tables().validations(sheet) {
+        Ok(found) => Ok(Some(found)),
+        Err(stopped) if stopped.kind == SourceErrorKind::Stopped => Err(source_error(stopped)),
+        Err(_) => Ok(None),
+    }
 }
 
 /// Rich text's runs as ST_Xstrings (0.1's `stored` of `RichText`): where an escape-like text

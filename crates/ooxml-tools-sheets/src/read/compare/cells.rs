@@ -3,8 +3,9 @@
 //! (by id, else by name), each cell that differs, by kind ([`KINDS`]): a formula changed --
 //! compared as normalised, a shared member as its expanded text --, become a value, a value
 //! become a formula, a formula removed or added, a value changed, a cached value changed
-//! under the same formula. A cell hidden from the model is not compared. With `formula_text`,
-//! each side's formula, unless a redaction matches it or it reaches a hidden cell
+//! under the same formula: each side's as every read gives it, calculated where it has no saved
+//! one a read keeps ([`ByPlace`]), and not compared where a side has none. A cell hidden from
+//! the model is not compared. With `formula_text`, each side's formula, unless a redaction matches it or it reaches a hidden cell
 //! (`withheld`). Against `a`'s write policies, the changes they do not allow ([`CellsDiff`]'s
 //! `outside`). Structural changes are listed apart ([`super::structure`]). Listed bounded
 //! ([`CellsDiff::json`]): counts, each kind's cells as capped ranges, the first structural
@@ -12,6 +13,7 @@
 //!
 //! Must not: change a workbook; give a formula's text but on a change, when asked.
 
+use super::super::calculate::{ByPlace, BATCH, WHOLE_WORKBOOK};
 use super::super::read_error;
 use super::structure::{names, sheet_structure, structure_counts, withheld, StructureChange};
 use crate::call::BookCall;
@@ -21,9 +23,11 @@ use ooxml_base::pystr::casefold;
 use ooxml_formula::{normalise, shift};
 use ooxml_sheets::address::format_cell;
 use ooxml_sheets::address::format_sheet;
-use ooxml_sheets::cells::{stored_sheet, Stored, StoredCell};
+use ooxml_sheets::book::{decode_xstring, Cache};
+use ooxml_sheets::calculated::Serving;
+use ooxml_sheets::cells::{stored_sheet, Stored, StoredCell, StoredSheet, StoredValue, TypedCell};
 use ooxml_sheets::policy::{Allowed, PolicyError};
-use ooxml_sheets::source::SourceError;
+use ooxml_sheets::source::{SourceError, Uncalculated};
 use ooxml_sheets::Cell;
 use ooxml_tools::ToolError;
 use serde_json::{Map, Value};
@@ -80,6 +84,12 @@ pub(super) struct CellsDiff {
     /// The structural changes: names, then each sheet's merges, validations and conditional
     /// formats.
     pub(super) structure: Vec<StructureChange>,
+    /// The cells of one formula not compared, a side without a value; and those compared by an
+    /// old one.
+    pub(super) not_compared: usize,
+    pub(super) old_values: usize,
+    /// Why cells of one formula are not calculated, `a`'s and `b`'s.
+    pub(super) uncalculated: (Uncalculated, Uncalculated),
 }
 
 impl CellsDiff {
@@ -99,10 +109,15 @@ impl CellsDiff {
 
     /// Counts, each kind's cells as capped ranges, and what is outside the policy (0.1's
     /// `CellsDiff.as_dict`): addresses and kinds only.
-    pub(super) fn json(&self) -> Value {
+    pub(super) fn json(&self) -> Map<String, Value> {
         let mut out = Map::new();
         out.insert("sheets".into(), Value::from(self.sheets.len()));
         out.insert("counts".into(), counts_json(&self.counts(self.edits.iter())));
+        for (name, n) in [("not_compared", self.not_compared), ("old_values", self.old_values)] {
+            if n > 0 {
+                out.insert(name.into(), Value::from(n));
+            }
+        }
         by_kind(self, &self.edits.iter().collect::<Vec<_>>(), &mut out);
         if !self.structure.is_empty() {
             let mut shown = Map::new();
@@ -135,7 +150,7 @@ impl CellsDiff {
             }
             out.insert("outside".into(), Value::Object(shown));
         }
-        Value::Object(out)
+        out
     }
 
     /// How many changes are outside the policy, the sheets' and the structure's with them.
@@ -212,7 +227,11 @@ pub(super) fn compare_cells(
         sheets_outside: 0,
         formula_text,
         structure: Vec::new(),
+        not_compared: 0,
+        old_values: 0,
+        uncalculated: Default::default(),
     };
+    let mut calculated = [a, b].map(|call| ByPlace::new(call, WHOLE_WORKBOOK));
     let mut parts: HashMap<String, String> = HashMap::new();
     for sheet in b.book.sheets().iter().filter(|s| holds_cells(b, s)) {
         let Some(other) = earlier.get(&ident(sheet)) else {
@@ -221,8 +240,9 @@ pub(super) fn compare_cells(
         let name = format_sheet(Some(&sheet.name), sheet.id.and_then(|i| u32::try_from(i).ok())).unwrap_or_default();
         diff.sheets.push(name.clone());
         parts.insert(name.clone(), other.part.clone().unwrap_or_default());
-        compare_sheet((a, other), (b, sheet), &name, &mut diff)?;
+        compare_sheet((a, other), (b, sheet), &name, &mut calculated, &mut diff)?;
     }
+    diff.uncalculated = calculated.map(|c| c.why).into();
     let mut structure = names(a, b, formula_text)?;
     structure.append(&mut diff.structure);
     diff.structure = structure;
@@ -274,30 +294,60 @@ fn is_outside(edit: &CellEdit, allowed: &Allowed, part: &str) -> bool {
 type Side<'s, 'c> = (&'s BookCall<'c>, &'s ooxml_sheets::book::SheetEntry);
 
 /// One sheet's cells compared, each change added to `diff` (0.1's `integrity._sheet`).
-fn compare_sheet(old: Side<'_, '_>, new: Side<'_, '_>, name: &str, diff: &mut CellsDiff) -> Result<(), ToolError> {
+fn compare_sheet(
+    old: Side<'_, '_>,
+    new: Side<'_, '_>,
+    name: &str,
+    [calculated_a, calculated_b]: &mut [ByPlace<'_>; 2],
+    diff: &mut CellsDiff,
+) -> Result<(), ToolError> {
     let read = |(call, sheet): Side<'_, '_>| {
         stored_sheet(call.book, sheet).map_err(|e| read_error(call, SourceError::from(e)))
     };
-    let (sheet_a, sheet_b) = (read(old)?, read(new)?);
+    let (mut sheet_a, mut sheet_b) = (read(old)?, read(new)?);
     diff.structure.extend(sheet_structure(
         (old.0, &old.1.name, &sheet_a.structure),
         (new.0, &new.1.name, &sheet_b.structure),
         name,
         diff.formula_text,
     ));
-    let (cells_a, cells_b) = (&sheet_a.cells, &sheet_b.cells);
     let hidden: Vec<_> = [old, new]
         .iter()
         .flat_map(|(call, sheet)| call.regions.withheld(&sheet.name))
         .collect();
-    let places: BTreeSet<&(u32, u32)> = cells_a.keys().chain(cells_b.keys()).collect();
-    for &(row, column) in places {
-        let cell = Cell { row, column };
-        if hidden.iter().any(|area| area.contains(cell)) {
-            continue;
+    let shown = |(row, column): &(u32, u32)| {
+        let (row, column) = (*row, *column);
+        !hidden.iter().any(|area| area.contains(Cell { row, column }))
+    };
+    let places: BTreeSet<(u32, u32)> = sheet_a.cells.keys().chain(sheet_b.cells.keys()).copied().collect();
+    let any = sheet_a.asks || sheet_b.asks;
+    let mut asking = Vec::new();
+    for place in places.iter().filter(|place| any && shown(place)) {
+        let (one, two) = (sheet_a.cells.get(place), sheet_b.cells.get(place));
+        if [one, two].into_iter().flatten().any(asks) && one_formula(one, two) {
+            asking.push(*place);
         }
-        let (one, two) = (cells_a.get(&(row, column)), cells_b.get(&(row, column)));
-        let Some(kind) = kind(one, two) else { continue };
+    }
+    for places in asking.chunks(BATCH) {
+        give(old, &mut sheet_a, places, calculated_a)?;
+        give(new, &mut sheet_b, places, calculated_b)?;
+    }
+    for (row, column) in places.into_iter().filter(shown) {
+        let cell = Cell { row, column };
+        let (one, two) = (sheet_a.cells.get(&(row, column)), sheet_b.cells.get(&(row, column)));
+        let kind = match kind(one, two) {
+            Compared::Same => continue,
+            Compared::NoValue => {
+                diff.not_compared += 1;
+                continue;
+            }
+            Compared::Old(kind) => {
+                diff.old_values += 1;
+                kind
+            }
+            Compared::Changed(kind) => Some(kind),
+        };
+        let Some(kind) = kind else { continue };
         let mut edit = CellEdit {
             sheet: name.to_owned(),
             row,
@@ -321,32 +371,114 @@ fn compare_sheet(old: Side<'_, '_>, new: Side<'_, '_>, name: &str, diff: &mut Ce
     Ok(())
 }
 
-/// How a cell changed, if it did (0.1's `integrity._kind`).
-fn kind(one: Option<&StoredCell>, two: Option<&StoredCell>) -> Option<&'static str> {
-    let (fa, fb) = (
+/// Whether a formula's value is to be calculated.
+fn asks(cell: &StoredCell) -> bool {
+    cell.cache.is_some_and(Serving::calculates)
+}
+
+/// The cells at `places` of a sheet that ask for it given their calculated values.
+fn give(
+    (call, sheet): Side<'_, '_>,
+    stored: &mut StoredSheet,
+    places: &[(u32, u32)],
+    calculated: &mut ByPlace<'_>,
+) -> Result<(), ToolError> {
+    let name = sheet.written();
+    let bare = |(row, column): &(u32, u32)| {
+        let cache = stored.cells.get(&(*row, *column)).filter(|c| asks(c))?.cache?;
+        let cell = Cell {
+            row: *row,
+            column: *column,
+        };
+        Some(TypedCell::formula_at(&name, cell, cache))
+    };
+    let mut cells: Vec<TypedCell> = places.iter().filter_map(bare).collect();
+    calculated.serve(call, &mut cells)?;
+    for cell in cells.iter().filter(|c| !Serving::wants(c)) {
+        if let Some(slot) = stored.cells.get_mut(&(cell.cell.row, cell.cell.column)) {
+            slot.value = StoredValue::of(cell);
+            slot.cache = cell.formula.as_ref().map(|f| f.cache);
+        }
+    }
+    Ok(())
+}
+
+/// What comparing a cell's two sides gives.
+#[derive(Debug, PartialEq)]
+enum Compared {
+    Same,
+    /// How it changed.
+    Changed(&'static str),
+    /// One formula, by a value that may be old: whether that changed.
+    Old(Option<&'static str>),
+    /// One formula, a side without a value.
+    NoValue,
+}
+
+/// How a cell changed, if it did (0.1's `integrity._kind`): only under one formula is its value
+/// looked at.
+fn kind(one: Option<&StoredCell>, two: Option<&StoredCell>) -> Compared {
+    let formula = |c: Option<&StoredCell>| c.is_some_and(|c| c.formula.is_some());
+    let value = |c: Option<&StoredCell>| c.is_some_and(|c| c.value.is_some());
+    Compared::Changed(match (formula(one), formula(two)) {
+        (true, true) if one_formula(one, two) => return cached(one, two),
+        (true, true) => "formula_changed",
+        (true, false) if value(two) => "formula_to_literal",
+        (true, false) => "formula_removed",
+        (false, true) if value(one) => "literal_to_formula",
+        (false, true) => "formula_added",
+        (false, false) if one.map(|c| &c.value) == two.map(|c| &c.value) => return Compared::Same,
+        (false, false) => "value_changed",
+    })
+}
+
+/// Whether both sides hold one formula.
+fn one_formula(one: Option<&StoredCell>, two: Option<&StoredCell>) -> bool {
+    match (
         one.and_then(|c| c.formula.as_ref()),
         two.and_then(|c| c.formula.as_ref()),
-    );
-    let (va, vb) = (one.and_then(|c| c.value.as_ref()), two.and_then(|c| c.value.as_ref()));
-    match (fa, fb) {
-        (Some(fa), Some(fb)) => {
-            if fa != fb && compared(fa) != compared(fb) {
-                Some("formula_changed")
-            } else {
-                (va != vb).then_some("cache_changed")
-            }
+    ) {
+        (Some(one), Some(two)) => one == two || compared(one) == compared(two),
+        _ => false,
+    }
+}
+
+/// The values of one formula on two sides compared.
+fn cached(one: Option<&StoredCell>, two: Option<&StoredCell>) -> Compared {
+    let (Some(one), Some(two)) = (one, two) else {
+        return Compared::Same;
+    };
+    let status = |c: &StoredCell| c.cache.map_or("", Cache::as_read);
+    let any = |wanted: &str| status(one) == wanted || status(two) == wanted;
+    let changed = (!same_value(one, two)).then_some("cache_changed");
+    match changed {
+        _ if any("absent") => Compared::NoValue,
+        _ if any("invalidated") => Compared::Old(changed),
+        Some(changed) => Compared::Changed(changed),
+        None => Compared::Same,
+    }
+}
+
+/// Whether two values are the same: as stored, or, where one was calculated here, numbers by
+/// their 15 significant digits, those Excel shows, and the others however a file writes them.
+fn same_value(one: &StoredCell, two: &StoredCell) -> bool {
+    let calculated = |c: &StoredCell| matches!(c.cache, Some(Cache::Calculated(_)));
+    if !calculated(one) && !calculated(two) {
+        return one.value == two.value;
+    }
+    let text = |c: &StoredCell, text: &str| {
+        if calculated(c) {
+            text.to_owned()
+        } else {
+            decode_xstring(text)
         }
-        (Some(_), None) => Some(if vb.is_some() {
-            "formula_to_literal"
-        } else {
-            "formula_removed"
-        }),
-        (None, Some(_)) => Some(if va.is_some() {
-            "literal_to_formula"
-        } else {
-            "formula_added"
-        }),
-        (None, None) => (va != vb).then_some("value_changed"),
+    };
+    let truth = |text: &str| matches!(text, "1" | "true");
+    match (&one.value, &two.value) {
+        (Some(StoredValue::Number(a)), Some(StoredValue::Number(b))) => ooxml_tools::sources::same_number(*a, *b),
+        (Some(StoredValue::Text(a)), Some(StoredValue::Text(b))) => text(one, a) == text(two, b),
+        (Some(StoredValue::Bool(a)), Some(StoredValue::Bool(b))) => truth(a) == truth(b),
+        (a, b) => a == b,
     }
 }
 
@@ -393,11 +525,15 @@ fn text_of(formula: &Stored) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{kind, Stored, StoredCell};
+    use super::{kind, Compared, Stored, StoredCell};
+    use ooxml_sheets::book::Cache;
     use ooxml_sheets::cells::StoredValue;
 
     fn cell(formula: Option<Stored>, value: Option<f64>) -> StoredCell {
         StoredCell {
+            cache: formula
+                .as_ref()
+                .map(|_| if value.is_some() { Cache::Saved } else { Cache::Absent }),
             formula,
             value: value.map(StoredValue::Number),
         }
@@ -410,7 +546,7 @@ mod tests {
             cell(normal("SUM(A1:A5)"), Some(1.0)),
             cell(normal(" sum( a1:a5 )"), Some(1.0)),
         );
-        assert_eq!(kind(Some(&same.0), Some(&same.1)), None);
+        assert_eq!(kind(Some(&same.0), Some(&same.1)), Compared::Same);
         let member = Some(Stored::Member {
             text: "A1*2".into(),
             rows: 2,
@@ -421,26 +557,35 @@ mod tests {
                 Some(&cell(member.clone(), Some(1.0))),
                 Some(&cell(normal("a3*2"), Some(2.0)))
             ),
-            Some("cache_changed")
+            Compared::Changed("cache_changed")
         );
         assert_eq!(
             kind(Some(&cell(member, None)), Some(&cell(normal("A4*2"), None))),
-            Some("formula_changed")
+            Compared::Changed("formula_changed")
         );
         assert_eq!(
             kind(Some(&cell(normal("A1"), Some(1.0))), Some(&cell(None, Some(1.0)))),
-            Some("formula_to_literal")
+            Compared::Changed("formula_to_literal")
         );
-        assert_eq!(kind(Some(&cell(normal("A1"), None)), None), Some("formula_removed"));
-        assert_eq!(kind(None, Some(&cell(normal("A1"), None))), Some("formula_added"));
+        assert_eq!(
+            kind(Some(&cell(normal("A1"), None)), None),
+            Compared::Changed("formula_removed")
+        );
+        assert_eq!(
+            kind(None, Some(&cell(normal("A1"), None))),
+            Compared::Changed("formula_added")
+        );
         assert_eq!(
             kind(Some(&cell(None, Some(1.0))), Some(&cell(normal("A1"), None))),
-            Some("literal_to_formula")
+            Compared::Changed("literal_to_formula")
         );
-        assert_eq!(kind(Some(&cell(None, Some(1.0))), None), Some("value_changed"));
+        assert_eq!(
+            kind(Some(&cell(None, Some(1.0))), None),
+            Compared::Changed("value_changed")
+        );
         assert_eq!(
             kind(Some(&cell(None, Some(f64::NAN))), Some(&cell(None, Some(f64::NAN)))),
-            Some("value_changed")
+            Compared::Changed("value_changed")
         );
     }
 }

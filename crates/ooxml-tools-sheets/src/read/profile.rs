@@ -304,8 +304,8 @@ fn column_stats(
         tail.insert("derived_from".into(), Value::from(from));
     }
     let allowed = call
-        .regions
-        .column_lists(call.book, call.sources, call.settings, (region, offset))
+        .tables()
+        .column_lists(region, offset)
         .map_err(|e| read_error(call, e))?;
     Ok(tally.stats(
         head,
@@ -334,6 +334,7 @@ fn list_json(list: &AllowedList) -> Value {
     if list.cut {
         out.insert("cut".into(), Value::Bool(true));
     }
+    calculate::list_said(&mut out, &list.uncalculated);
     Value::Object(out)
 }
 

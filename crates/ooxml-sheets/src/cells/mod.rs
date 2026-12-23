@@ -218,6 +218,26 @@ pub struct TypedCell {
 }
 
 impl TypedCell {
+    /// The formula cell at `cell` of `sheet` (as an address writes it) by its place alone, its
+    /// value and text not read: what [`Serving`](crate::calculated::Serving) is asked with where
+    /// `cache` is all that is kept of a cell.
+    #[must_use]
+    pub fn formula_at(sheet: &str, cell: Cell, cache: Cache) -> TypedCell {
+        let formula = Formula {
+            text: None,
+            shared_from: None,
+            array: None,
+            volatile: false,
+            external: false,
+            cache,
+            withheld: None,
+        };
+        TypedCell {
+            formula: Some(formula),
+            ..blank(sheet, cell, false)
+        }
+    }
+
     /// Its value as a number format shows it (`ooxml_numfmt::cell_text`, [`CellFormat`]): a
     /// date's or time's stored number, an error's code, text, a boolean or a number; `None`
     /// for a blank.

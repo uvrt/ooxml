@@ -9,6 +9,7 @@
 //!
 //! Must not: cut anything (the catalogue's levels do).
 
+use super::super::calculate::WHOLE_WORKBOOK;
 use super::super::page::ReadValue;
 use super::super::profile::profile;
 use super::super::read_error;
@@ -33,10 +34,6 @@ use std::collections::{BTreeMap, HashSet};
 pub(super) const SAMPLE_ROWS: usize = 2;
 /// The most fields a key-value region shows (the rest counted).
 pub(super) const FIELDS_SHOWN: usize = 25;
-/// The most cells a catalogue calculates: a column with more left is described as saved, by its
-/// `limit`. What asks for it is counted, not what is left to calculate, so that no answer
-/// depends on what was read before.
-const CALCULATED: usize = 200_000;
 /// The sheet types that hold cells.
 const CELL_SHEETS: [&str; 2] = ["worksheet", "macrosheet"];
 /// The most runs of hidden rows, and of hidden columns, a sheet lists (more are counted).
@@ -142,7 +139,8 @@ pub(super) fn gather(call: &BookCall<'_>) -> Result<Gathered, ToolError> {
         }
     }
     let names = names(call, &mut found_regions)?;
-    let mut calculated = CALCULATED;
+    // a column with more than are left is described as saved
+    let mut calculated = WHOLE_WORKBOOK;
     let found = found_regions
         .into_iter()
         .map(|region| found(call, region, &mut calculated))

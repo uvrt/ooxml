@@ -2,4 +2,4 @@
 - `xlsx_set_cells`: `expect_value` on a formula cell is met by the value `xlsx_read` gives.
 - `xlsx_compare`: a formula with no value on one side is counted in `not_compared` and no longer reported as added or removed; `old_values` counts the cells compared by an old saved value; two numbers of which one is calculated are the same when their 15 significant digits are.
 - `describe` calculates at most 200,000 cells: columns past it are described as saved, with the reason `limit`. It no longer says `cache: invalidated` of the whole workbook after an edit.
-- `xlsx_compare` with `cells`, `xlsx_find_text`, a validation list's allowed values, `read_rows` and `read_cells` still give saved values.
+- `read_rows` and `read_cells` still give saved values.

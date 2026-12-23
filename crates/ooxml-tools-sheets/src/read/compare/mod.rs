@@ -184,10 +184,7 @@ fn page(
     };
     data.insert("tables".into(), shown.into_iter().map(Value::Object).collect());
     data.insert("totals".into(), counts(&totals));
-    if let Some(cells) = diff.cells.as_ref().filter(|_| start == 0) {
-        data.insert("cells".into(), cells.json());
-    }
-    let not_said = uncalculated(&mut data, diff, chars);
+    let not_said = uncalculated(&mut data, diff, start == 0, chars);
     data.insert("differences".into(), Value::Array(Vec::new()));
     let mut room = data.clone();
     room.insert(
@@ -252,19 +249,30 @@ fn page(
     done
 }
 
-/// `data` given `not_calculated`, each workbook's by `a` and `b`, for a reply of `chars`
-/// characters; how many cells it does not say it of.
-fn uncalculated(data: &mut Map<String, Value>, diff: &Diff, chars: usize) -> usize {
-    let (mut both, mut not_said) = (Map::new(), 0);
-    let mut sides = [("a", Uncalculated::default()), ("b", Uncalculated::default())];
-    let [(_, a), (_, b)] = &mut sides;
+/// `data` given the cell compare on the `first` page and why cells are not calculated, those of
+/// the cell compare in it (a table's may be the same); how many cells it does not say it of.
+fn uncalculated(data: &mut Map<String, Value>, diff: &Diff, first: bool, chars: usize) -> usize {
+    let mut not_said = 0;
+    if let Some(cells) = diff.cells.as_ref().filter(|_| first) {
+        let mut shown = cells.json();
+        not_said += by_side(&mut shown, (&cells.uncalculated.0, &cells.uncalculated.1), chars / 2);
+        data.insert("cells".into(), Value::Object(shown));
+    }
+    let (mut a, mut b) = (Uncalculated::default(), Uncalculated::default());
     for table in &diff.tables {
         a.add(&table.uncalculated.0);
         b.add(&table.uncalculated.1);
     }
-    for (side, all) in sides {
+    not_said + by_side(data, (&a, &b), chars)
+}
+
+/// `data` given `not_calculated`, each workbook's by `a` and `b`, for a reply of `chars`
+/// characters; how many cells it does not say it of.
+fn by_side(data: &mut Map<String, Value>, (a, b): (&Uncalculated, &Uncalculated), chars: usize) -> usize {
+    let (mut both, mut not_said) = (Map::new(), 0);
+    for (side, all) in [("a", a), ("b", b)] {
         let mut said = Map::new();
-        not_said += calculate::say(&mut said, &all, chars / 2);
+        not_said += calculate::say(&mut said, all, chars / 2);
         both.extend(said.remove("not_calculated").map(|listed| (side.to_owned(), listed)));
     }
     if !both.is_empty() {
@@ -378,7 +386,9 @@ fn summary(
             text += &format!(" ({outside} outside the write policy)");
         }
     }
-    let not_compared: usize = diff.tables.iter().map(|t| t.not_compared).sum();
+    let in_tables: usize = diff.tables.iter().map(|t| t.not_compared).sum();
+    // a cell may be in both
+    let not_compared = in_tables.max(diff.cells.as_ref().map_or(0, |c| c.not_compared));
     if not_compared > 0 {
         text += &format!("; {not_compared} cells not compared (no value)");
     }

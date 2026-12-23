@@ -29,7 +29,7 @@ use check::Check;
 use ooxml_base::pystr::casefold;
 use ooxml_base::Cancel;
 use ooxml_sheets::address::{format_range, nearest, quote_sheet, SheetRef, Span};
-use ooxml_sheets::source::{read_region, Region, RegionSpec, SourceErrorKind};
+use ooxml_sheets::source::{read_region, Region, RegionSpec, SourceErrorKind, Uncalculated};
 use ooxml_tools::{Done, Refusal, ToolError, WayOut};
 use report::{At, CheckedTable, Problems, Report};
 use schema::{BadSchema, ColumnSpec, Place, TableSpec};
@@ -338,7 +338,7 @@ fn check_table(
         let name = column_name(offset);
         let mut list = None;
         if column.validation_list {
-            match allowed_values(call, region, offset)? {
+            match allowed_values(call, region, offset, &mut out.uncalculated)? {
                 Ok(values) => list = Some(values),
                 Err(reason) => out.add_at(
                     (table, (0, offset)),
@@ -482,13 +482,14 @@ fn allowed_values(
     call: &BookCall<'_>,
     region: &Region,
     offset: usize,
+    uncalculated: &mut Uncalculated,
 ) -> Result<Result<Vec<Value>, String>, ToolError> {
     if region.data().is_none() {
         return Ok(Err("no_rows".to_owned()));
     }
     let lists = call
-        .regions
-        .column_lists(call.book, call.sources, call.settings, (region, offset))
+        .tables()
+        .column_lists(region, offset)
         .map_err(|e| read_error(call, e))?;
     if lists.is_empty() {
         return Ok(Err("no_list".to_owned()));
@@ -500,6 +501,10 @@ fn allowed_values(
         };
         if found.cut {
             return Ok(Err(format!("over_{}_values", ooxml_sheets::source::ALLOWED_CAP)));
+        }
+        uncalculated.add(&found.uncalculated);
+        if found.uncalculated.cells() > found.uncalculated.old() {
+            return Ok(Err("not_calculated".to_owned())); // a value it allows is not known
         }
         for value in found_values {
             let value = super::page::data(value);

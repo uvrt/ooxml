@@ -83,8 +83,13 @@ impl<'a> Serving<'a> {
     /// Whether `cell` holds a formula and neither a saved value a read keeps nor a calculated one.
     #[must_use]
     pub fn wants(cell: &TypedCell) -> bool {
-        let given = |cache: Cache| cache.is_input() || matches!(cache, Cache::Calculated(_));
-        cell.formula.as_ref().is_some_and(|f| !given(f.cache))
+        cell.formula.as_ref().is_some_and(|f| Self::calculates(f.cache))
+    }
+
+    /// Whether a formula whose value is worth `cache` is calculated.
+    #[must_use]
+    pub fn calculates(cache: Cache) -> bool {
+        !cache.is_input() && !matches!(cache, Cache::Calculated(_))
     }
 
     /// Those of `cells` that ask for it ([`Serving::wants`]) and are not hidden from the model
