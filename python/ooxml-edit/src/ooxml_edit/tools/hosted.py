@@ -1137,7 +1137,8 @@ class HostedSession(Session):
         host tells those callers.  Raises the host's refusal (a ``ToolError``:
         ``invalid_arguments`` for neither ``base`` nor ``base_data``, ``not_found`` for a
         ``base`` this session does not hold with no ``base_data``, each naming both ways;
-        ``not_supported`` for a format that takes none)."""
+        ``not_supported`` for a format that takes none; ``entangled`` where a step of this
+        session's cannot be taken back first, nothing changed)."""
         with _viewing():
             text = self.rust.refresh(
                 self._named(doc_id),
