@@ -57,6 +57,8 @@
 # pptx-agent opens a 200-slide deck, reads it whole and renders two slides, each step timed.
 # v2026.12.23: pptx-agent takes in another editor's new shape on a slide two edits wrote whole, and
 # the undo that would drop it is refused.
+# v2026.12.23.1: xlsx-agent's open_xlsx writes a run of a made-up register's identical rows once
+# (repeated_rows="once"), with the rows it stands for; the default writes each.
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
 mode=page
@@ -395,6 +397,41 @@ assert all(isinstance(v, int) for v in counted.values()), counted
 print("  formats ok: 0.6045196759 in `# ??/??` shows 26/43, 0.5 in `?/10` shows 5/10;",
       "`#,##0.00;(#,##0.00)` written and read back as given; open_xlsx counters() None before the",
       f"reading, {len(counted)} after")
+PY
+    "$work/$agent/bin/python" - <<'PY'
+# xlsx-agent: a made-up register whose defaults are filled down past its last entry, as Markdown:
+# its identical rows written once with repeated_rows="once", each with the default (round 73)
+from ooxml_edit.tools import Toolbox
+from xlsx_agent.convert import open_xlsx
+from xlsx_agent.tools import FORMAT, GROUPS, NEW_DOCUMENT, TOOLS
+entries, filled = 3, 2_000
+rows = [[{"text": f"Made-up pump {n}"}, {"text": "Closed"}, {"number": n}] for n in range(1, entries + 1)]
+rows += [[{"text": "-"}, {"text": "Open"}, {"number": 0}]] * filled
+with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0) as box:
+    session = box.session()
+    assert box.dispatch(session, "new_document", {"kind": "xlsx", "name": "made-up-register.xlsx"}).ok
+    wrote = box.dispatch(session, "xlsx_write_table", {"doc": "d1", "at": "Sheet1!A1",
+                                                       "headers": ["Item", "Status", "Days open"], "rows": rows})
+    assert wrote.ok, str(wrote.to_json())[:500]
+    saved = session.save("d1").data
+with open_xlsx(saved) as book:
+    full = "".join(book.markdown())
+    every = book.counters()
+    once = "".join(book.markdown(repeated_rows="once"))
+    counted = book.counters()
+    try:
+        book.markdown(repeated_rows="twice")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("repeated_rows='twice' was taken")
+first = entries + 2  # the sheet's row of the first filled one: a header and the entries before it
+note = f"| (rows {first + 1}\N{EN DASH}{first + filled - 1}: the same as row {first}) |  |  |"
+assert note in once and once.count("| Open |") == 1, once[-400:]
+assert full.count("| Open |") == filled and "the same as row" not in full, full[-400:]
+assert every["rows_repeated"] == 0 and counted["rows_repeated"] == filled - 1, (every, counted)
+assert counted["rows"] + counted["rows_repeated"] == every["rows"], (every, counted)
+print(f"  repeated rows ok: {filled:,} identical rows are {len(full):,} characters, written once {len(once):,}")
 PY
     "$work/$agent/bin/python" - <<'PY'
 # xlsx-agent[arrow]: a made-up 200,000-cell sheet read with read_rows in its three forms, a page
