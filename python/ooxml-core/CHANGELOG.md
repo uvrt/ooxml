@@ -3,6 +3,14 @@
 ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python module
 `ooxml_core`. Its version is the `crates/python` crate's.
 
+## 0.13.15 -- v2026.12.23.1
+
+### Added
+
+`PackageStream.markdown` takes `repeated_rows` (`"all"`, the default, or `"once"`, for kind
+`xlsx` only): a workbook's run of identical rows written once, with a row that says which rows it
+stands for. A workbook's `counters()` has `rows_repeated`.
+
 ## 0.13.14 -- v2026.12.23
 
 ### Added
