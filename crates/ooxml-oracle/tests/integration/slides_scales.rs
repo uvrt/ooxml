@@ -124,3 +124,53 @@ fn values_are_styled_and_checked_by_a_scale_as_0_1_does() {
         }
     }
 }
+
+/// A value beside other text in its shape (`Alpha`, then its rating) is read as its own text;
+/// a label would replace the rest, and two values of one shape have no one step.
+#[test]
+fn a_value_that_is_part_of_a_text_is_styled_by_its_own() {
+    let s = host();
+    let item = |target: &str, text: &str| json!({"target": target, "text": text});
+    let text = "{{d:scores/Alpha/check}}\n{{d:scores/Alpha/rating}} of 5";
+    let written = call(
+        &s,
+        "ppt_set_text",
+        json!({"doc": "d1", "items": [item("256.2", text), item("256.3", "{{d:scores/Beta/rating}}")]}),
+    );
+    assert_eq!(written["ok"], json!(true), "{written:#}");
+    let scale = |targets: Value| {
+        json!({"targets": targets, "steps": [{"fill": "F8696B", "min": 0, "label": "Low"},
+            {"fill": "63BE7B", "min": 3, "label": "High"}]})
+    };
+    let run = |tool: &str, scale: Value| {
+        let reply = call(&s, tool, json!({"doc": "d1", "scale": scale}));
+        assert_eq!(reply["ok"], json!(true), "{reply:#}");
+        reply
+    };
+    let rating = json!(["{{d:scores/*/rating}}"]);
+    let mut labels = scale(rating.clone());
+    labels["show"] = json!("label");
+    labels["targets"] = json!(["{{d:scores/Alpha/rating}}"]);
+    let why = |reply: &Value| reply["data"]["targets"][0]["skipped"].as_str().unwrap().to_owned();
+    let skipped = why(&run("style_by_value", labels));
+    assert!(skipped.contains("a label would replace all of its text"), "{skipped}");
+    let both = json!(["{{d:scores/Alpha/rating}}", "{{d:scores/Alpha/check}}"]);
+    let two = run("style_by_value", scale(both));
+    assert!(why(&two).contains("256.2 holds 2 values the targets name"), "{two:#}");
+    assert_eq!(two["changed"], json!([]));
+    let styled = run("style_by_value", scale(rating.clone()));
+    assert_eq!(
+        (
+            &styled["data"]["targets"][0]["value"],
+            &styled["data"]["targets"][0]["step"]
+        ),
+        (&json!("3.5"), &json!(2))
+    );
+    assert_eq!(
+        styled["changed"],
+        json!(["256.2", "256.3", "257.2/cell3,1"]),
+        "{styled:#}"
+    );
+    let checked = run("check", scale(rating));
+    assert_eq!(checked["data"]["scale"]["right"], json!(3), "{checked:#}");
+}

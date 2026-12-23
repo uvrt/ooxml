@@ -6,7 +6,10 @@
 //! table's column (`256.7/col1`, from 0: its body cells, the first row left out where the
 //! table's Header Row is on, a cell hidden by a merge left out); the values written by
 //! reference (`{{d:scores/*/score}}`: each value a text tool wrote from a matching reference
-//! and still where it was written, and each label written for one). A slide's footer, date
+//! and still where it was written, and each label written for one). Where such a value is only
+//! part of its shape's or cell's text (a tile's name and its score), its own text is the
+//! value; a scale of labels skips it, as its label would replace the whole text, and any scale
+//! skips a text its targets name two values of. A slide's footer, date
 //! and number, a shape of another kind and a shape or cell without text are values skipped,
 //! with why.
 //!
@@ -61,10 +64,12 @@ const STYLES: &str = "none: a deck has no character styles; fill and text colour
 /// A scale's steps' colours as a read needs them: each `(fill, text)`, `RRGGBB`.
 pub type StepColours = [(String, String)];
 
-/// A value read, and the slide it is on (the sheet, for a layout's shape).
+/// A value read, and the slide it is on (the sheet, for a layout's shape); the reference of
+/// one that is only part of its text.
 struct Read {
     value: ScaleValue,
     sheet: Option<String>,
+    part: Option<String>,
 }
 
 fn skipped(target: &str, given: Option<&str>, why: String) -> Read {
@@ -77,6 +82,7 @@ fn skipped(target: &str, given: Option<&str>, why: String) -> Read {
             ..ScaleValue::default()
         },
         sheet: None,
+        part: None,
     }
 }
 
@@ -94,6 +100,7 @@ pub fn scale_values(
     targets: &[String],
     steps: &StepColours,
     scope: &Map<String, Value>,
+    labels: bool,
 ) -> Result<Vec<ScaleValue>, ToolError> {
     let wanted: Option<BTreeSet<String>> = match scope.get("slides").filter(|v| !v.is_null()) {
         Some(_) => Some(
@@ -108,6 +115,7 @@ pub fn scale_values(
         }
     };
     let mut out = Vec::new();
+    let mut parts: Vec<Part> = Vec::new();
     for target in targets {
         let found = read_target(deck, steps, target)
             .unwrap_or_else(|error| vec![skipped(target, None, error.message().to_owned())]);
@@ -116,11 +124,51 @@ pub fn scale_values(
                 .as_ref()
                 .is_some_and(|w| read.value.skip.is_none() && !read.sheet.as_ref().is_some_and(|s| w.contains(s)));
             if !elsewhere {
+                parts.extend(read.part.map(|source| Part { at: out.len(), source }));
                 out.push(read.value);
             }
         }
     }
+    settle_parts(&mut out, &parts, labels);
     Ok(out)
+}
+
+/// A value that is only part of its shape's or cell's text: its place in the values read, and
+/// the reference it was written from.
+struct Part {
+    at: usize,
+    source: String,
+}
+
+/// Why no `parts` value is styled where that would be wrong: a scale of `labels` would write
+/// the label over the text beside it; two values of one text have no one step.
+fn settle_parts(values: &mut [ScaleValue], parts: &[Part], labels: bool) {
+    let target = |part: &Part| values.get(part.at).map(|v| v.target.clone());
+    let targets: Vec<Option<String>> = parts.iter().map(target).collect();
+    for (part, own) in parts.iter().zip(&targets) {
+        let mut sources: Vec<&str> = Vec::new();
+        for (other, _) in parts.iter().zip(&targets).filter(|(_, t)| *t == own) {
+            if !sources.contains(&other.source.as_str()) {
+                sources.push(&other.source);
+            }
+        }
+        let Some(value) = values.get_mut(part.at) else {
+            continue;
+        };
+        if sources.len() > 1 {
+            value.skip = Some(format!(
+                "{} holds {} values the targets name ({}): name one of them, as {{{{d:x/*/column}}}}",
+                value.target,
+                sources.len(),
+                sources.join(", ")
+            ));
+        } else if labels {
+            value.skip = Some(format!(
+                "{} holds more than its value: a label would replace all of its text; leave show out",
+                value.target
+            ));
+        }
+    }
 }
 
 fn read_target(deck: &Deck, steps: &StepColours, target: &str) -> Result<Vec<Read>, ToolError> {
@@ -268,7 +316,7 @@ fn labels_still(element: &Element, record: Option<&Map<String, Value>>) -> Vec<V
 
 fn read_referenced(deck: &Deck, steps: &StepColours, target: &str, wanted: &str) -> Result<Vec<Read>, ToolError> {
     let mut out = Vec::new();
-    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut seen: BTreeSet<(String, Option<String>)> = BTreeSet::new();
     for entry in deck.slides() {
         let sheet = Sheet::of(deck, &entry.part).map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
         for shape in sheet.shapes() {
@@ -295,18 +343,21 @@ fn read_referenced(deck: &Deck, steps: &StepColours, target: &str, wanted: &str)
                     continue;
                 }
                 let cell = cell_of(&fact);
-                let address = location(&found, cell);
-                if seen.insert(address) {
-                    let source = is_written.then_some(source);
-                    out.push(read_value(
-                        deck,
-                        steps,
-                        &found,
-                        shape.element,
-                        cell,
-                        Some(target),
-                        source,
-                    ));
+                let written = is_written.then_some(source);
+                let mut read = read_value(deck, steps, &found, shape.element, cell, Some(target), written);
+                // a value beside other text: its own text (one that is all the text is the
+                // text itself, each shape or cell once)
+                let own = fact
+                    .get("text")
+                    .and_then(Value::as_str)
+                    .map(|t| t.trim_matches(py_space));
+                if let Some(own) = own.filter(|own| is_written && read.value.skip.is_none() && *own != read.value.text)
+                {
+                    read.value.text = own.to_owned();
+                    read.part = Some(source.to_owned());
+                }
+                if seen.insert((location(&found, cell), read.part.clone())) {
+                    out.push(read);
                 }
             }
         }
@@ -441,6 +492,7 @@ fn read_value(
             source: source.map(str::to_owned),
         },
         sheet: Some(found.sheet.to_string()),
+        part: None,
     }
 }
 

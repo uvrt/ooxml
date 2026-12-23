@@ -824,12 +824,12 @@ impl FormatDoc for SlidesDoc {
         };
         let steps: Vec<(String, String)> = scale.steps.iter().map(|s| (s.fill.clone(), s.text.clone())).collect();
         Some(
-            ooxml_tools_slides::scales::scale_values(&deck, &scale.targets, &steps, read.scope).map(|values| {
-                ooxml_session::ReadValues {
+            ooxml_tools_slides::scales::scale_values(&deck, &scale.targets, &steps, read.scope, scale.labels).map(
+                |values| ooxml_session::ReadValues {
                     values,
                     warnings: Vec::new(),
-                }
-            }),
+                },
+            ),
         )
     }
 
