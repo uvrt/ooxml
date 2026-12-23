@@ -1097,6 +1097,10 @@ fn outcome(index: usize, tool: &str, done: &Done) -> Map<String, Value> {
     if !done.created.is_empty() {
         entry.insert("created".into(), Value::from(done.created.clone()));
     }
+    if !done.unchanged.is_empty() {
+        let groups = done.unchanged.iter().map(ooxml_tools::unchanged::Unchanged::to_json);
+        entry.insert("unchanged".into(), Value::Array(groups.collect()));
+    }
     let data = done.data.as_ref().map(ooxml_tools::Data::to_value);
     let empty = match data.as_deref() {
         None | Some(Value::Null) => true,
@@ -1238,7 +1242,10 @@ fn answer(
     let mut data = Map::new();
     let summary = if errors.is_empty() {
         data.insert("ops".into(), listed);
-        format!("{lead}{}", summaries(&done_ops))
+        // (its ops found everything so already: an undo now would take back an earlier step)
+        let stepless = attempt.op_made.is_empty() && done_ops.iter().any(|o| o.contains_key("unchanged"));
+        let none = if stepless { ". No undo step was made" } else { "" };
+        format!("{lead}{}{none}", summaries(&done_ops))
     } else {
         let stopped = attempt.stopped.map(|(first, _)| first);
         let failures: Vec<(usize, ToolError)> = errors

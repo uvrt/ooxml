@@ -15,12 +15,13 @@
 use super::frames::{slide_bounds, transform_of};
 use super::moving;
 use super::picture_fill::picture_filled;
-use super::{emu, fill_of, outline_of, says_nothing, shape_at};
+use super::{emu, fill_of, nothing_changed, outline_of, says_nothing, shape_at, with_kept};
 use crate::args::{SetShape, SetShapeGradient, SetShapeItem};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
 use crate::read::sheet::{box_pt, pt};
 use crate::shapes::fit::inherited_frame;
+use crate::targets::{named, ItemOf, Named};
 use crate::text::spec::{colour_refusal, deck_colour};
 use crate::text::{links, Found};
 use ooxml_drawingml::shape_props::{
@@ -29,13 +30,14 @@ use ooxml_drawingml::shape_props::{
 use ooxml_drawingml::table_grid::Axis;
 use ooxml_drawingml::transform::{ensure_frame, rotation_of, set_flip, set_rotation};
 use ooxml_slides::reshape::shape_at as element_at;
+use ooxml_tools::unchanged::Judged;
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_tools_pictures::{image_blob, PictureInputs};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, local};
 use ooxml_xml::{Element, Name};
 use serde_json::{json, Map, Value};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 mod background;
 mod recolour;
@@ -59,8 +61,15 @@ pub fn set_shape(args: &SetShape, call: &DeckCall<'_>) -> ToolResult {
         Ok(images) => images,
         Err(error) => return ToolResult::failed(error),
     };
+    let mut notes = Vec::new();
+    let targets = match targets_of(&args.items, call.tool, call.arguments, &mut notes) {
+        Ok(targets) => targets,
+        Err(error) => return ToolResult::failed(error),
+    };
     let edit = SetShapeEdit {
         items: &args.items,
+        targets: &targets,
+        judged: Mutex::default(),
         pictures: call.pictures,
         images: &images,
         tool: call.tool,
@@ -78,9 +87,14 @@ pub fn set_shape(args: &SetShape, call: &DeckCall<'_>) -> ToolResult {
             .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
             .unwrap_or_default()
     };
-    let changed = strings("changed");
+    let judged = edit.judged.into_inner().unwrap_or_else(PoisonError::into_inner);
+    let (changed, kept) = judged.split();
     let backgrounds = changed.iter().filter(|c| c.ends_with(" background")).count();
-    let summary = if backgrounds == 0 {
+    // (a call of no items, as before, changed none of none)
+    let unchanged = changed.is_empty() && !args.items.is_empty();
+    let summary = if unchanged {
+        nothing_changed(kept.len(), "shape", call.batch)
+    } else if backgrounds == 0 {
         format!("Changed {} shape(s)", changed.len())
     } else {
         format!(
@@ -88,11 +102,69 @@ pub fn set_shape(args: &SetShape, call: &DeckCall<'_>) -> ToolResult {
             changed.len() - backgrounds
         )
     };
-    let mut done = Done::new(summary);
+    let mut done = Done::new(if unchanged {
+        summary
+    } else {
+        with_kept(summary, kept.len())
+    });
     done.changed = changed;
-    done.warnings = strings("warnings");
-    done.data = Some(json!({ "boxes": edited.out.get("boxes").cloned().unwrap_or(Value::Null) }).into());
-    ToolResult::done(done)
+    done.checked = kept;
+    done.unchanged = judged.unchanged();
+    done.warnings = notes;
+    done.warnings.extend(strings("warnings"));
+    let mut data = Map::new();
+    data.insert("boxes".into(), edited.out.get("boxes").cloned().unwrap_or(Value::Null));
+    // (an old call's items, one a shape, are answered as before)
+    let left_out = edited.out.get("left_out").and_then(Value::as_u64).unwrap_or(0);
+    if left_out > 0 && args.items.iter().any(|item| item.targets.is_some()) {
+        data.insert("boxes_left_out".into(), Value::from(left_out));
+    }
+    done.data = Some(Value::Object(data).into());
+    let mut result = ToolResult::done(done);
+    result.app.unchanged = unchanged;
+    result
+}
+
+/// The shapes each item names ([`named`]), those that cannot take the same value refused.
+///
+/// # Errors
+/// As [`named`]; a `name`, or `x` and `y` together, for several shapes.
+fn targets_of(
+    items: &[SetShapeItem],
+    tool: &str,
+    arguments: &Map<String, Value>,
+    notes: &mut Vec<String>,
+) -> Result<Vec<Vec<Named>>, ToolError> {
+    let mut out = Vec::new();
+    for (index, item) in items.iter().enumerate() {
+        let of = ItemOf { tool, arguments, index };
+        let targets = named(of, item.target.as_deref(), item.targets.as_deref(), notes)?;
+        if targets.len() > 1 {
+            let (what, drop, field): (_, &[&str], _) = if item.x.is_some() && item.y.is_some() {
+                (
+                    "x and y would put these shapes in one place, one over another; ppt_arrange moves (move, by dx and \
+                     dy) or lays out (grid) several, and x or y alone lines them up",
+                    &["x", "y"],
+                    "x",
+                )
+            } else if item.name.is_some() {
+                ("a name is one shape's: give each its own item", &["name"], "name")
+            } else {
+                out.push(targets);
+                continue;
+            };
+            let way_out = of.again(|item| {
+                for name in drop {
+                    item.remove(*name);
+                }
+            });
+            return Err(
+                ToolError::refusal(Refusal::InvalidArguments, what, way_out).at(format!("items[{index}].{field}"))
+            );
+        }
+        out.push(targets);
+    }
+    Ok(out)
 }
 
 /// Each item's picture fill (round 63): the image of the blob its `fill` names where that is
@@ -125,6 +197,10 @@ fn fill_images(items: &[SetShapeItem], call: &DeckCall<'_>) -> Result<Vec<Option
 /// The edit: each item's changes, in order.
 struct SetShapeEdit<'a> {
     items: &'a [SetShapeItem],
+    /// The shapes each item names.
+    targets: &'a [Vec<Named>],
+    /// What each property did on the version the edit was last prepared on.
+    judged: Mutex<Judged>,
     /// What an SVG picture's fallback is drawn with when it is recoloured.
     pictures: PictureInputs<'a>,
     /// Each item's picture fill, where its `fill` names an image blob.
@@ -144,49 +220,17 @@ impl DeckEdit for SetShapeEdit<'_> {
     }
 
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
-        let mut changed = Vec::new();
+        let mut judged = Judged::default();
         let mut warnings = Vec::new();
-        let mut shapes = Vec::new();
-        for (index, item) in self.items.iter().enumerate() {
+        let mut shapes: Vec<String> = Vec::new();
+        for (index, (item, targets)) in self.items.iter().zip(self.targets).enumerate() {
             let field = format!("items[{index}]");
-            if let Some(sheets) = background::sheet_targets(working.deck(), &item.target, &format!("{field}.target"))? {
-                let all = sheets.first().is_some_and(|sheet| sheet.scope.of_all());
-                let mut any = false;
-                for sheet in sheets {
-                    let label = format!("{} background", sheet.label);
-                    let picture = self.images.get(index).is_some_and(Option::is_some);
-                    let background = background::BackgroundItem {
-                        item,
-                        index,
-                        sheet,
-                        picture,
-                        tool: self.tool,
-                        arguments: self.arguments,
-                    };
-                    if background.apply(working, &mut warnings)? {
-                        changed.push(label);
-                        any = true;
-                    }
+            for target in targets {
+                let applied = self.apply(working, (index, item), &target.address, (&mut judged, &mut warnings));
+                if let Some(shape) = applied.map_err(|error| target.at(error, &field))? {
+                    shapes.push(shape);
                 }
-                if all && !any {
-                    warnings.push("every background is that already (all): nothing changed".to_owned());
-                }
-                continue;
             }
-            let found = shape_at(working.deck(), &item.target, &format!("{field}.target"))?;
-            working.reads_shape(&found.part, &found.local);
-            working.reads_design(&found.part);
-            Item {
-                item,
-                field: &field,
-                address: format!("{}.{}", found.sheet, found.local),
-                found: &found,
-                pictures: &self.pictures,
-                image: self.images.get(index).and_then(Option::as_ref),
-            }
-            .apply(working, &mut warnings)?;
-            changed.push(format!("{}.{}", found.sheet, found.local));
-            shapes.push(format!("{}.{}", found.sheet, found.local));
         }
         let deck = working.deck_now()?;
         let mut boxes = Map::new();
@@ -197,7 +241,67 @@ impl DeckEdit for SetShapeEdit<'_> {
                 .and_then(slide_bounds);
             boxes.insert(address.clone(), box_pt(bounds));
         }
-        Ok(json!({ "changed": changed, "warnings": warnings, "boxes": boxes }))
+        // (worked out again where another commit came first: the last one's stands)
+        let changed = judged.split().0;
+        *self.judged.lock().unwrap_or_else(PoisonError::into_inner) = judged;
+        let left_out = shapes.len().saturating_sub(BOXES);
+        Ok(json!({ "changed": changed, "warnings": warnings, "boxes": boxes, "left_out": left_out }))
+    }
+}
+
+impl SetShapeEdit<'_> {
+    /// The item `index` applied to the shape or the sheets `target` names: the shape's
+    /// address, `None` where it is a sheet (its background).
+    fn apply(
+        &self,
+        working: &mut Working,
+        (index, item): (usize, &SetShapeItem),
+        target: &str,
+        (judged, warnings): (&mut Judged, &mut Vec<String>),
+    ) -> Result<Option<String>, ToolError> {
+        let field = format!("items[{index}]");
+        if let Some(sheets) = background::sheet_targets(working.deck(), target, &format!("{field}.target"))? {
+            let all = sheets.first().is_some_and(|sheet| sheet.scope.of_all());
+            let mut any = false;
+            for sheet in sheets {
+                let label = format!("{} background", sheet.label);
+                let picture = self.images.get(index).is_some_and(Option::is_some);
+                let background = background::BackgroundItem {
+                    item,
+                    index,
+                    sheet,
+                    picture,
+                    tool: self.tool,
+                    arguments: self.arguments,
+                };
+                let changed = background.apply(working, warnings)?;
+                any |= changed;
+                // (a sheet of all that is so already is said once, below)
+                if changed || !all {
+                    let property = if item.gradient.is_some() { "gradient" } else { "fill" };
+                    judged.note(&label, property, changed);
+                }
+            }
+            if all && !any {
+                warnings.push("every background is that already (all): nothing changed".to_owned());
+            }
+            return Ok(None);
+        }
+        let found = shape_at(working.deck(), target, &format!("{field}.target"))?;
+        working.reads_shape(&found.part, &found.local);
+        working.reads_design(&found.part);
+        let address = format!("{}.{}", found.sheet, found.local);
+        judged.target(&address);
+        Item {
+            item,
+            field: &field,
+            address: address.clone(),
+            found: &found,
+            pictures: &self.pictures,
+            image: self.images.get(index).and_then(Option::as_ref),
+        }
+        .apply(working, judged, warnings)?;
+        Ok(Some(address))
     }
 }
 
@@ -222,10 +326,10 @@ struct Followed {
 
 impl Item<'_> {
     /// The item's changes in 0.1's order, then what follows them.
-    fn apply(&self, working: &mut Working, warnings: &mut Vec<String>) -> Result<(), ToolError> {
+    fn apply(&self, working: &mut Working, judged: &mut Judged, warnings: &mut Vec<String>) -> Result<(), ToolError> {
         let kind = self.kind(working)?;
-        let followed = self.geometry(working, kind, warnings)?;
-        self.look(working, kind)?;
+        let followed = self.geometry(working, kind, (judged, warnings))?;
+        self.look(working, kind, judged)?;
         if followed.reroute {
             moving::followed(working, self.found, false)?;
         }
@@ -233,18 +337,33 @@ impl Item<'_> {
     }
 
     /// The item's frame, turn, flips, preset and adjustments, in 0.1's order: what follows.
-    fn geometry(&self, working: &mut Working, kind: &str, warnings: &mut Vec<String>) -> Result<Followed, ToolError> {
+    fn geometry(
+        &self,
+        working: &mut Working,
+        kind: &str,
+        (judged, warnings): (&mut Judged, &mut Vec<String>),
+    ) -> Result<Followed, ToolError> {
         let item = self.item;
         let mut followed = Followed::default();
         let inherited = inherited_frame(working.deck(), working.office(), &self.found.part, &self.found.local);
         if item.x.is_some() || item.y.is_some() {
-            self.moved(working, &inherited)?;
+            let (x, y) = self.moved(working, &inherited)?;
+            for (name, given, moved) in [("x", item.x, x), ("y", item.y, y)] {
+                if given.is_some() {
+                    judged.note(&self.address, name, moved);
+                }
+            }
         }
         if let Some(w) = item.w {
-            moving::sized(working, self.found, Axis::Columns, emu(w), &inherited)?;
+            self.judged(working, judged, "w", |working| {
+                moving::sized(working, self.found, Axis::Columns, emu(w), &inherited)
+            })?;
         }
         if let Some(h) = item.h {
-            if let Some((before, after)) = moving::sized(working, self.found, Axis::Rows, emu(h), &inherited)? {
+            let rows = self.judged(working, judged, "h", |working| {
+                moving::sized(working, self.found, Axis::Rows, emu(h), &inherited)
+            })?;
+            if let Some((before, after)) = rows {
                 warnings.push(format!(
                     "{} is a table: h rescaled its rows in proportion, the header row {} -> {} pt; a row stays at \
                      least its text's height, and ppt_edit_table set_heights sets rows",
@@ -256,17 +375,20 @@ impl Item<'_> {
         }
         if let Some(degrees) = item.rotation {
             let rot = rotation_of(degrees);
-            self.change(working, |shape, a| {
-                let transform = transform_of(shape, a)?;
-                set_rotation(transform, rot);
-                // departure: a transform that exists says where the shape is (as a flip's)
-                ensure_frame(transform, a, &inherited);
-                Some(())
+            self.judged(working, judged, "rotation", |working| {
+                self.change(working, |shape, a| {
+                    let transform = transform_of(shape, a)?;
+                    set_rotation(transform, rot);
+                    // departure: a transform that exists says where the shape is (as a flip's)
+                    ensure_frame(transform, a, &inherited);
+                    Some(())
+                })
             })?;
             followed.reroute = true;
         }
-        for (horizontal, wanted) in [(true, item.flip_h), (false, item.flip_v)] {
+        for (name, horizontal, wanted) in [("flip_h", true, item.flip_h), ("flip_v", false, item.flip_v)] {
             let Some(on) = wanted else { continue };
+            judged.note(&self.address, name, self.flipped(working, horizontal)? != on);
             if self.flipped(working, horizontal)? != on {
                 self.change(working, |shape, a| {
                     set_flip(transform_of(shape, a)?, a, horizontal, on, &inherited);
@@ -276,16 +398,18 @@ impl Item<'_> {
             }
         }
         if let Some(preset) = &item.preset {
-            followed.reroute |= self.preset(working, preset, kind)?;
+            followed.reroute |= self.judged(working, judged, "preset", |working| self.preset(working, preset, kind))?;
         }
         if let Some(adjustments) = &item.adjustments {
-            followed.reroute |= self.adjusted(working, adjustments)?;
+            followed.reroute |= self.judged(working, judged, "adjustments", |working| {
+                self.adjusted(working, adjustments)
+            })?;
         }
         Ok(followed)
     }
 
-    /// The item's fill or gradient, outline and name, in 0.1's order.
-    fn look(&self, working: &mut Working, kind: &str) -> Result<(), ToolError> {
+    /// The item's fill or gradient and outline, in 0.1's order, then [`Self::described`].
+    fn look(&self, working: &mut Working, kind: &str, judged: &mut Judged) -> Result<(), ToolError> {
         let item = self.item;
         if item.fill.is_some() && item.gradient.is_some() {
             return Err(ToolError::refusal(
@@ -296,7 +420,9 @@ impl Item<'_> {
             .at(format!("{}.gradient", self.field)));
         }
         if let Some(image) = self.image {
-            picture_filled(working, self.found, kind, image, &format!("{}.fill", self.field))?;
+            self.judged(working, judged, "fill", |working| {
+                picture_filled(working, self.found, kind, image, &format!("{}.fill", self.field))
+            })?;
         }
         let graphic = self.graphic(working)?;
         if let Some(fill) = item
@@ -309,13 +435,18 @@ impl Item<'_> {
             } else {
                 fill_of(fill)?
             };
-            self.filled(working, kind, &fill)?;
+            self.judged(working, judged, "fill", |working| self.filled(working, kind, &fill))?;
         }
         if let Some(gradient) = &item.gradient {
             let gradient = gradient_of(gradient)?;
-            self.filled(working, kind, &Fill::Gradient(gradient))?;
+            self.judged(working, judged, "gradient", |working| {
+                self.filled(working, kind, &Fill::Gradient(gradient))
+            })?;
         }
         if graphic.any() {
+            // (drawn again whatever the colours were: told as a change)
+            let property = if graphic.fill.is_some() { "fill" } else { "line" };
+            judged.note(&self.address, property, true);
             recolour::recoloured(working, self.found, self.field, &graphic, self.pictures)?;
         }
         // (an SVG picture's border takes a line of only a dash or arrowheads, as before)
@@ -330,33 +461,48 @@ impl Item<'_> {
                 .at(format!("{}.line", self.field)));
             }
             let outline = outline_of(line)?;
-            self.change(working, |shape, a| {
-                set_outline(shape.child("spPr")?, a, &outline);
-                Some(())
-            })?;
-        }
-        if let Some(name) = &item.name {
-            self.change(working, |shape, _| {
-                let nv = shape.child(nv_tag(shape.local()))?;
-                nv.child("cNvPr")?.set_attr("name", name);
-                Some(())
-            })?;
-        }
-        for (field, value) in [("descr", &item.alt_text), ("title", &item.alt_title)] {
-            if let Some(value) = value {
-                self.change(working, |shape, _| {
-                    let info = shape.child(nv_tag(shape.local()))?.child("cNvPr")?;
-                    if value.is_empty() {
-                        info.remove_attr(field);
-                    } else {
-                        info.set_attr(field, value);
-                    }
+            self.judged(working, judged, "line", |working| {
+                self.change(working, |shape, a| {
+                    set_outline(shape.child("spPr")?, a, &outline);
                     Some(())
+                })
+            })?;
+        }
+        self.described(working, judged)
+    }
+
+    /// The item's name, alternative text and link, in 0.1's order.
+    fn described(&self, working: &mut Working, judged: &mut Judged) -> Result<(), ToolError> {
+        let item = self.item;
+        if let Some(name) = &item.name {
+            self.judged(working, judged, "name", |working| {
+                self.change(working, |shape, _| {
+                    let nv = shape.child(nv_tag(shape.local()))?;
+                    nv.child("cNvPr")?.set_attr("name", name);
+                    Some(())
+                })
+            })?;
+        }
+        for (name, field, value) in [
+            ("alt_text", "descr", &item.alt_text),
+            ("alt_title", "title", &item.alt_title),
+        ] {
+            if let Some(value) = value {
+                self.judged(working, judged, name, |working| {
+                    self.change(working, |shape, _| {
+                        let info = shape.child(nv_tag(shape.local()))?.child("cNvPr")?;
+                        if value.is_empty() {
+                            info.remove_attr(field);
+                        } else {
+                            info.set_attr(field, value);
+                        }
+                        Some(())
+                    })
                 })?;
             }
         }
         if let Some(link) = &item.link {
-            self.linked(working, link.trim())?;
+            self.judged(working, judged, "link", |working| self.linked(working, link.trim()))?;
         }
         Ok(())
     }
@@ -395,12 +541,24 @@ impl Item<'_> {
         Ok(())
     }
 
+    /// `property` written by `write`, `judged` told whether it changed the shape
+    /// ([`super::judge`]).
+    fn judged<T>(
+        &self,
+        working: &mut Working,
+        judged: &mut Judged,
+        property: &'static str,
+        write: impl FnOnce(&mut Working) -> Result<T, ToolError>,
+    ) -> Result<T, ToolError> {
+        super::judge(working, self.found, (judged, &self.address, property), write)
+    }
+
     /// Moved to the item's `x` and `y` on the slide (0.1's `move_by` in the slide's space):
-    /// whether it moved.
+    /// whether it moved across, and down.
     ///
     /// # Errors
     /// A shape with no frame known (`refused`, at `x`).
-    fn moved(&self, working: &mut Working, inherited: &Transform) -> Result<bool, ToolError> {
+    fn moved(&self, working: &mut Working, inherited: &Transform) -> Result<(bool, bool), ToolError> {
         let deck = working.deck_now()?;
         let placement = moving::placement(&deck, working.office(), self.found);
         let Some(((left, top, _, _), placement)) = placement.as_ref().and_then(|p| Some((slide_bounds(p)?, p))) else {
@@ -413,11 +571,10 @@ impl Item<'_> {
         };
         let dx = self.item.x.map_or(0, |x| emu(x) - left);
         let dy = self.item.y.map_or(0, |y| emu(y) - top);
-        if dx == 0 && dy == 0 {
-            return Ok(false);
+        if dx != 0 || dy != 0 {
+            moving::move_by(working, self.found, placement, (dx, dy), inherited)?;
         }
-        moving::move_by(working, self.found, placement, (dx, dy), inherited)?;
-        Ok(true)
+        Ok((dx != 0, dy != 0))
     }
 
     /// The preset geometry `name` given to the shape (0.1's `preset` setter): whether it

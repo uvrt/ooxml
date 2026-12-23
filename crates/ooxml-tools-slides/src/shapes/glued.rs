@@ -209,7 +209,7 @@ fn routed(
 
 /// The path of the one shape of the part whose `cNvPr@id` is `raw` (0.1's
 /// `_element_by_raw_id`); `None` where there is none, or more than one.
-fn unique_with_id(root: &Element, index: &ShapeIndex, raw: &str) -> Option<Vec<usize>> {
+pub(crate) fn unique_with_id(root: &Element, index: &ShapeIndex, raw: &str) -> Option<Vec<usize>> {
     let mut found = index.shapes().iter().filter(|e| e.cnv_id.as_deref() == Some(raw));
     let first = found.next()?;
     if found.next().is_some() || count_ids(root, raw) != 1 {

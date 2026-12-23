@@ -23,6 +23,8 @@ use super::{notes_made, resolve, resolve_shape_of, steps, waiting_form, Found};
 use crate::args::{Align, Anchor, Autofit, Bullet, FormatText, FormatTextItem};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
+use crate::shapes::{element_now, nothing_changed, with_kept};
+use crate::targets::{named, ItemOf, Named};
 use ooxml_base::pyfmt::{fixed6_trimmed, repr_str};
 use ooxml_colour::spec::ColourSpec;
 use ooxml_drawingml::text_format::{
@@ -31,17 +33,21 @@ use ooxml_drawingml::text_format::{
     run_places, shape_body, AutofitMode, BulletFormat, FrameFormat, ParagraphFormat, RunFormat, SymbolFace,
 };
 use ooxml_slides::new_parts::notes::notes_part;
-use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
+use ooxml_tools::unchanged::Judged;
+use ooxml_tools::{Done, Refusal, ToolError, ToolResult, WayOut};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{child, local};
 use ooxml_xml::Element;
 use serde_json::{json, Map, Value};
+use std::sync::{Mutex, PoisonError};
 
 /// EMU per point.
 const EMU_PER_POINT: f64 = 12_700.0;
 /// One item as it is written.
 struct Item<'a> {
     field: String,
+    /// The target, as the item names it.
+    target: Named,
     /// The shape's address, without its steps.
     shape: String,
     /// The table's cells formatted, where the target names a table (empty: the shape's body),
@@ -64,28 +70,66 @@ pub fn format_text(args: &FormatText, call: &DeckCall<'_>) -> ToolResult {
     if args.items.is_empty() {
         return ToolResult::nothing_given("formatted", "items");
     }
-    let mut items = Vec::new();
-    for (index, given) in args.items.iter().enumerate() {
-        match item(call, given, index) {
-            Ok(item) => items.push(item),
-            Err(error) => return ToolResult::failed(error),
-        }
-    }
+    let mut notes = Vec::new();
+    let items = match items_of(args, call, &mut notes) {
+        Ok(items) => items,
+        Err(error) => return ToolResult::failed(error),
+    };
     let editor = match call.editor() {
         Ok(editor) => editor,
         Err(error) => return ToolResult::failed(error),
     };
-    let edited = match editor.run(&FormatTextEdit {
+    let edit = FormatTextEdit {
         items: &items,
+        judged: Mutex::default(),
         language: call.language,
-    }) {
+    };
+    let edited = match editor.run(&edit) {
         Ok(edited) => edited,
         Err(error) => return ToolResult::failed(error),
     };
-    let mut done = Done::new(format!("Formatted {} target(s)", items.len()));
-    done.changed = args.items.iter().map(|i| i.target.clone()).collect();
-    done.warnings = serde_json::from_value(edited.out).unwrap_or_default();
-    ToolResult::done(done)
+    let judged = edit.judged.into_inner().unwrap_or_else(PoisonError::into_inner);
+    let (changed, kept) = judged.split();
+    // (a call of no items, as before, formatted none of none)
+    let unchanged = changed.is_empty() && !args.items.is_empty();
+    let mut done = Done::new(if unchanged {
+        nothing_changed(kept.len(), "target", call.batch)
+    } else {
+        with_kept(format!("Formatted {} target(s)", changed.len()), kept.len())
+    });
+    done.changed = changed;
+    done.checked = kept;
+    done.unchanged = judged.unchanged();
+    done.warnings = notes;
+    let said: Vec<String> = serde_json::from_value(edited.out).unwrap_or_default();
+    done.warnings.extend(said);
+    let mut result = ToolResult::done(done);
+    result.app.unchanged = unchanged;
+    result
+}
+
+/// Each item for each target it names ([`named`]), checked and resolved.
+///
+/// # Errors
+/// As [`named`] and [`item`], at the argument naming the target at fault.
+fn items_of<'a>(
+    args: &'a FormatText,
+    call: &DeckCall<'_>,
+    notes: &mut Vec<String>,
+) -> Result<Vec<Item<'a>>, ToolError> {
+    let mut items = Vec::new();
+    for (index, given) in args.items.iter().enumerate() {
+        let of = ItemOf {
+            tool: "ppt_format_text",
+            arguments: call.arguments,
+            index,
+        };
+        for target in named(of, given.target.as_deref(), given.targets.as_deref(), notes)? {
+            let read = item(call, given, index, &target);
+            items.push(read.map_err(|error| target.at(error, &format!("items[{index}]")))?);
+        }
+    }
+    Ok(items)
 }
 
 /// The refusal of a form of `ppt_format_text` not ported yet.
@@ -96,49 +140,30 @@ fn waiting(form: &str) -> ToolError {
 /// The call made again with `fix` applied to item `index`'s arguments: a refusal's way out
 /// where 0.1 offered no options (tool design rule 2).
 fn again(call: &DeckCall<'_>, index: usize, fix: impl FnOnce(&mut Map<String, Value>)) -> WayOut {
-    let mut arguments = call.arguments.clone();
-    if let Some(Value::Object(item)) = arguments
-        .get_mut("items")
-        .and_then(Value::as_array_mut)
-        .and_then(|items| items.get_mut(index))
-    {
-        fix(item);
-    }
-    WayOut::call(TryCall {
-        tool: "ppt_format_text".to_owned(),
-        arguments,
-        fill: Vec::new(),
-    })
+    let of = ItemOf {
+        tool: "ppt_format_text",
+        arguments: call.arguments,
+        index,
+    };
+    of.again(fix)
 }
 
 /// An item checked and its target resolved, in 0.1's order (`_text_targets`, `_format`).
-fn item<'a>(call: &DeckCall<'_>, given: &'a FormatTextItem, index: usize) -> Result<Item<'a>, ToolError> {
+fn item<'a>(
+    call: &DeckCall<'_>,
+    given: &'a FormatTextItem,
+    index: usize,
+    named: &Named,
+) -> Result<Item<'a>, ToolError> {
     let field = format!("items[{index}]");
-    let target = given.target.clone();
+    let target = named.address.clone();
     if let Some((head, line)) = table_line(&target) {
-        let found = resolve_shape_of(call.deck, head, &target, &field)?;
-        if let Some(table) = found.element(call.deck).as_deref().and_then(table_of) {
-            let cells = line_cells(table, head, line).map_err(|message| {
-                ToolError::refusal(Refusal::NotFound, message, shapes_there(call, &found)).at(format!("{field}.target"))
-            })?;
-            return checked(call, given, index, head, (cells, Some(line.to_owned())), Scope::Body);
-        }
-        let message =
-            format!("{head} is not a table: /row and /col name a table's row or column; a cell is <table>/cell1,2");
-        let shape = head.to_owned();
-        return Err(ToolError::refusal(
-            Refusal::InvalidArguments,
-            message,
-            again(call, index, |item| {
-                item.insert("target".into(), Value::from(shape));
-            }),
-        )
-        .at(format!("{field}.target")));
+        return line_item(call, given, (index, named), (head, line));
     }
     let (head, steps) = target.split_once('/').map_or((target.as_str(), ""), |(h, s)| (h, s));
     if let Some(notes) = steps::notes_steps(call, &target, &field) {
         let (slide, scope) = notes?;
-        return notes_item(call, given, index, slide, scope);
+        return notes_item(call, given, (index, named), slide, scope);
     }
     let found = resolve_shape_of(call.deck, head, &target, &field)?;
     let shape = found.element(call.deck);
@@ -172,7 +197,7 @@ fn item<'a>(call: &DeckCall<'_>, given: &'a FormatTextItem, index: usize) -> Res
         };
         let scope = scope(call, &found, &target, rest, body.as_deref(), one, &field)?;
         let lines = first.is_empty().then(String::new);
-        return checked(call, given, index, head, (cells, lines), scope);
+        return checked(call, given, (index, named), head, (cells, lines), scope);
     }
     if steps
         .split('/')
@@ -191,7 +216,43 @@ fn item<'a>(call: &DeckCall<'_>, given: &'a FormatTextItem, index: usize) -> Res
         )
         .at(format!("{field}.target")));
     }
-    checked(call, given, index, head, (Vec::new(), None), scope)
+    checked(call, given, (index, named), head, (Vec::new(), None), scope)
+}
+
+/// An item naming a table's row or column (`head`'s `line`): its cells.
+fn line_item<'a>(
+    call: &DeckCall<'_>,
+    given: &'a FormatTextItem,
+    (index, named): (usize, &Named),
+    (head, line): (&str, &str),
+) -> Result<Item<'a>, ToolError> {
+    let field = format!("items[{index}]");
+    let target = named.address.as_str();
+    let found = resolve_shape_of(call.deck, head, target, &field)?;
+    if let Some(table) = found.element(call.deck).as_deref().and_then(table_of) {
+        let cells = line_cells(table, head, line).map_err(|message| {
+            ToolError::refusal(Refusal::NotFound, message, shapes_there(call, &found)).at(format!("{field}.target"))
+        })?;
+        return checked(
+            call,
+            given,
+            (index, named),
+            head,
+            (cells, Some(line.to_owned())),
+            Scope::Body,
+        );
+    }
+    let message =
+        format!("{head} is not a table: /row and /col name a table's row or column; a cell is <table>/cell1,2");
+    let shape = head.to_owned();
+    Err(ToolError::refusal(
+        Refusal::InvalidArguments,
+        message,
+        again(call, index, |item| {
+            named.put(item, &shape);
+        }),
+    )
+    .at(format!("{field}.target")))
 }
 
 /// The shapes on `found`'s sheet, as a `not_found` lists them.
@@ -206,7 +267,7 @@ fn shapes_there(call: &DeckCall<'_>, found: &Found) -> WayOut {
 fn checked<'a>(
     call: &DeckCall<'_>,
     given: &'a FormatTextItem,
-    index: usize,
+    (index, named): (usize, &Named),
     head: &str,
     (cells, lines): (Vec<(usize, usize)>, Option<String>),
     scope: Scope,
@@ -249,6 +310,7 @@ fn checked<'a>(
     }
     Ok(Item {
         field,
+        target: named.clone(),
         shape: head.to_owned(),
         cells,
         lines,
@@ -264,7 +326,7 @@ fn checked<'a>(
 fn notes_item<'a>(
     call: &DeckCall<'_>,
     given: &'a FormatTextItem,
-    index: usize,
+    (index, named): (usize, &Named),
     slide: u32,
     scope: Scope,
 ) -> Result<Item<'a>, ToolError> {
@@ -294,6 +356,7 @@ fn notes_item<'a>(
     }
     Ok(Item {
         field,
+        target: named.clone(),
         shape: slide.to_string(),
         cells: Vec::new(),
         lines: None,
@@ -409,6 +472,8 @@ fn scope(
 /// The edit: each item's formatting written into its shape.
 struct FormatTextEdit<'a> {
     items: &'a [Item<'a>],
+    /// What each property did on the version the edit was last prepared on.
+    judged: Mutex<Judged>,
     /// The language new text takes where the deck states none (a notes page made).
     language: &'a str,
 }
@@ -430,7 +495,9 @@ impl DeckEdit for FormatTextEdit<'_> {
 
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let mut notes = Vec::new();
+        let mut judged = Judged::default();
         for item in self.items {
+            judged.target(&item.target.address);
             if let Some(slide) = item.notes {
                 // notes are made only by what writes the frame (0.1's `_text_body(True)`)
                 let part = match notes_part(working.deck_now()?.package(), &slide_part(working, slide)?) {
@@ -438,18 +505,23 @@ impl DeckEdit for FormatTextEdit<'_> {
                     None if !frame_format(item.given).is_empty() => notes_made(working, slide, self.language)?,
                     None => continue,
                 };
-                format_item(working, Place::Notes(&part), item, &mut notes)?;
+                format_each(working, Place::Notes(&part), item, (&mut judged, &mut notes))?;
                 continue;
             }
-            let found = resolve(working.deck(), &item.shape, &item.field)?;
+            let found = resolve(working.deck(), &item.shape, &item.field)
+                .map_err(|error| item.target.at(error, &item.field))?;
             working.reads_shape(&found.part, &found.local);
-            let cells = item.cells_on(working, &found)?;
+            let cells = item
+                .cells_on(working, &found)
+                .map_err(|error| item.target.at(error, &item.field))?;
             let place = Place::Shape {
                 found: &found,
                 cells: &cells,
             };
-            format_item(working, place, item, &mut notes)?;
+            format_each(working, place, item, (&mut judged, &mut notes))?;
         }
+        // (worked out again where another commit came first: the last one's stands)
+        *self.judged.lock().unwrap_or_else(PoisonError::into_inner) = judged;
         Ok(Value::from(notes))
     }
 }
@@ -539,17 +611,74 @@ pub(crate) fn frame_format(given: &FormatTextItem) -> FrameFormat {
     }
 }
 
-/// One item's formatting on its shape, cells or notes, in 0.1's order (`_format`): the runs,
+/// The properties `given` gives, each on its own in the order they are written ([`format_item`]):
+/// its name in a reply, and an item of it alone. `autofit` and the scale it stores are one.
+fn each_property(given: &FormatTextItem) -> Vec<(&'static str, FormatTextItem)> {
+    let mut out = Vec::new();
+    macro_rules! each {
+        ($($name:literal: $($field:ident)+;)*) => {$(
+            if $(given.$field.is_some())||+ {
+                out.push(($name, FormatTextItem { $($field: given.$field.clone(),)+ ..FormatTextItem::default() }));
+            }
+        )*};
+    }
+    each! {
+        "bold": bold; "italic": italic; "underline": underline; "strike": strike; "size": size; "font": font;
+        "color": color; "hyperlink": hyperlink; "align": align; "level": level; "space_before": space_before;
+        "space_after": space_after; "line_spacing": line_spacing; "bullet": bullet; "symbol_font": symbol_font;
+        "insets": insets; "anchor": anchor; "wrap": wrap;
+    }
+    if given.autofit.is_some() || given.font_scale.is_some() {
+        let name = if given.autofit.is_some() {
+            "autofit"
+        } else {
+            "font_scale"
+        };
+        let one = FormatTextItem {
+            autofit: given.autofit,
+            font_scale: given.font_scale,
+            ..FormatTextItem::default()
+        };
+        out.push((name, one));
+    }
+    out
+}
+
+/// The item's properties written one after another, `judged` told of each whether it changed
+/// the text it is written on: the shape, or the notes page.
+fn format_each(
+    working: &mut Working,
+    place: Place<'_>,
+    item: &Item<'_>,
+    (judged, notes): (&mut Judged, &mut Vec<String>),
+) -> Result<(), ToolError> {
+    let now = |working: &mut Working| -> Result<Option<Element>, ToolError> {
+        match place {
+            Place::Shape { found, .. } => element_now(working, found),
+            Place::Notes(part) => Ok(Some(Element::clone(working.tree(part)?.root()))),
+        }
+    };
+    let mut before = now(working)?;
+    for (name, one) in each_property(item.given) {
+        format_item(working, place, item, &one, notes)?;
+        let after = now(working)?;
+        judged.note(&item.target.address, name, after != before);
+        before = after;
+    }
+    Ok(())
+}
+
+/// What `given` (of `item`) formats on its shape, cells or notes, in 0.1's order (`_format`): the runs,
 /// the sizes removed, the paragraphs (a character bullet last, hung by the size and indent
 /// its paragraph then has), the frame.
 fn format_item(
     working: &mut Working,
     place: Place<'_>,
     item: &Item<'_>,
+    given: &FormatTextItem,
     notes: &mut Vec<String>,
 ) -> Result<(), ToolError> {
-    let given = item.given;
-    let mut runs = run_format(given, item.colour.as_ref());
+    let mut runs = run_format(given, item.colour.as_ref().filter(|_| given.color.is_some()));
     // a link: its relationship from the text's part first (empty: the runs' taken off)
     let mut added = None;
     match given.hyperlink.as_deref() {

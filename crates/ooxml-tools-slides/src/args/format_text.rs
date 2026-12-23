@@ -1,5 +1,6 @@
 //! Owns: `ppt_format_text`'s definition (pptx-agent 0.1.27's, with `font: "theme"`: decision
-//! typed-face-fact-2026-12-15; `symbol_font`: latin-symbols-2026-12-16).
+//! typed-face-fact-2026-12-15; `symbol_font`: latin-symbols-2026-12-16;
+//! `targets`: one-change-many-shapes-2026-12-23).
 //!
 //! Must not: hold a handler.
 
@@ -8,11 +9,14 @@ use ooxml_tools::ToolArgs;
 
 /// Part of `ppt_format_text`'s arguments.
 #[allow(missing_docs)]
-#[derive(ToolArgs, Debug, Clone, PartialEq)]
+#[derive(ToolArgs, Debug, Clone, Default, PartialEq)]
 pub struct FormatTextItem {
     /// Shape, table (all cells; /row0, /col1), cell, notes, paragraph (/p1), run (/p1/r0) or $ref.
     #[arg(refs)]
-    pub target: String,
+    pub target: Option<String>,
+    /// Instead of target: several, each formatted so.
+    #[arg(refs)]
+    pub targets: Option<Vec<String>>,
     pub bold: Option<bool>,
     pub italic: Option<bool>,
     pub underline: Option<bool>,

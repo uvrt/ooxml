@@ -156,6 +156,13 @@
        "description": "Shape, e.g. 256.5 or $ref. A slide (256), layout (L2), master (M0) or all (Apply to All; graphics kept) sets its background: fill or gradient only.",
        "type": "string"
       },
+      "targets": {
+       "description": "Instead of target: several, each given this change.",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
       "w": {
        "type": "number"
       },
@@ -166,9 +173,6 @@
        "type": "number"
       }
      },
-     "required": [
-      "target"
-     ],
      "type": "object"
     },
     "type": "array"

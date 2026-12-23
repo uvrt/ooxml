@@ -259,6 +259,7 @@ impl Command<DeckDoc> for Commit<'_> {
         for (part, content) in writes.parts {
             if let Content::Tree(tree) = &content {
                 if let Some(patches) = sheet_patches(&on, &part, tree) {
+                    // (none: the sheet as it was, which is no change and makes no version)
                     for (patch, keys) in patches {
                         tx.write(DeckChange::Patched {
                             part: part.clone(),
@@ -267,6 +268,16 @@ impl Command<DeckDoc> for Commit<'_> {
                             restores: None,
                         })?;
                     }
+                    continue;
+                }
+                // (shared nodes are told alike by their pointers: only what the edit made
+                // anew is compared)
+                if on
+                    .tree(&part)
+                    .ok()
+                    .flatten()
+                    .is_some_and(|old| old.root() == tree.root())
+                {
                     continue;
                 }
             }
@@ -344,13 +355,14 @@ fn read_keys(tx: &mut Txn<'_, DeckDoc>, on: &Package, reads: &Reads) {
 
 /// `tree`, `part` as an edit wrote it, as patches keyed by shape against the part as `on`
 /// has it ([`sheet_patch::patched`]); `None` where it is written whole (a new part, not a
-/// sheet's, a change not of members, or no change).
+/// sheet's, or a change not of members), empty where the edit left it as it was.
 fn sheet_patches(on: &Package, part: &str, tree: &Tree) -> Option<Vec<sheet_patch::Keyed>> {
     let old = on.tree(part).ok().flatten()?;
     if !sheet_patch::is_sheet(old.root()) {
         return None;
     }
-    sheet_patch::patched(part, &old, tree).filter(|patches| !patches.is_empty())
+    // (nothing to patch in a sheet that is not as it was: written whole)
+    sheet_patch::patched(part, &old, tree).filter(|patches| !patches.is_empty() || old.root() == tree.root())
 }
 
 #[cfg(test)]
