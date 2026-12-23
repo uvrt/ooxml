@@ -429,7 +429,10 @@ fn a_table_named_by_a_redacted_term_is_no_table_and_a_formula_holding_one_is_wit
     })
     .unwrap();
     assert_eq!(formulas[0], ("Data!C2".to_owned(), None, true));
-    assert_eq!(formulas[1], ("Data!C3".to_owned(), Some("PRODUCT(B3,10.5)".to_owned()), false));
+    assert_eq!(
+        formulas[1],
+        ("Data!C3".to_owned(), Some("PRODUCT(B3,10.5)".to_owned()), false)
+    );
 }
 
 #[test]
