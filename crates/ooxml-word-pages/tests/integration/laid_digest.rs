@@ -19,6 +19,7 @@
 use ooxml_derive::CacheBudget;
 use ooxml_fonts::testing::repo_office_tables;
 use ooxml_fonts::{Folder, Location, WordFontOptions};
+use ooxml_word_layout::geometry::LineSource;
 use ooxml_word_layout::paint::drawings::{DrawingSlot, SlotPaths};
 use ooxml_word_layout::paint::names::PageNames;
 use ooxml_word_layout::paint::text_box::TextBoxPaint;
@@ -351,6 +352,15 @@ fn text_box(out: &mut String, n: &PageNames<'_>, t: &TextBoxPaint) {
 }
 
 /// Page `k`'s record: its frame and every box, then its SVG.
+/// Where a line comes from, by the fields the golden was recorded with: a cell line's
+/// placed row, named later, is left out.
+fn source(s: LineSource) -> String {
+    match s {
+        LineSource::Cell { item, block, row: _ } => format!("Cell {{ item: {item}, block: {block} }}"),
+        s => format!("{s:?}"),
+    }
+}
+
 fn page(out: &mut String, k: usize, (paint, names): (&PagePaint, &VersionNames), svg: &str) {
     let n = &PageNames::of_page(names, paint);
     let g = &paint.geometry;
@@ -359,8 +369,18 @@ fn page(out: &mut String, k: usize, (paint, names): (&PagePaint, &VersionNames),
         .iter()
         .map(|l| {
             format!(
-                "{:?}|{:?}|{:?}|{}|{:?}|{:?}|{}|{:?}|{:?}|{:?}|{}",
-                l.source, l.block, l.body, l.number, l.top, l.pitch, l.baseline, l.band, l.column, l.left, l.white_text
+                "{}|{:?}|{:?}|{}|{:?}|{:?}|{}|{:?}|{:?}|{:?}|{}",
+                source(l.source),
+                l.block,
+                l.body,
+                l.number,
+                l.top,
+                l.pitch,
+                l.baseline,
+                l.band,
+                l.column,
+                l.left,
+                l.white_text
             )
         })
         .collect();
