@@ -219,6 +219,11 @@ OBSERVATIONS: dict[str, dict] = {
         "readers": ["crates/ooxml-word-layout/src/paginate/beside.rs",
                     "crates/ooxml-oracle/tests/integration/word_observed/room_table.rs"],
     },
+    "paint-order-word.json": {
+        "probe": "crates/ooxml-oracle/word/probes/paint_order_probe.py",
+        "readers": ["crates/ooxml-word-layout/src/paint/mod.rs",
+                    "crates/ooxml-oracle/tests/integration/word_observed/paint_order.rs"],
+    },
     "row-split-word.json": {
         "probe": "crates/ooxml-oracle/word/probes/row_split_probe.py",
         "readers": ["crates/ooxml-word-layout/src/tables/place.rs",

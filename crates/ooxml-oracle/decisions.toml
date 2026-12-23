@@ -423,6 +423,10 @@ id = "word-nested-floating-table-2026-12-22"
 reason = "a floating table nested in a table's cell is laid out and drawn as Word does: positioned in its cell and held inside it, the cell's text beside or below it, the row down to its foot, split at the page's foot with the text after it beside its rest (word/observations/nested-float-word.json, probes/nested_float_probe.py); the layout before stopped the document at it; named approximations: two that overlap, one in a cell merged down at a page end, one touching the text before it against the margin, one with a drawing in its cell below mode 15; lane fid-pr4, main's ruling, measured"
 
 [[decision]]
+id = "word-paint-order-2026-12-23"
+reason = "a table nested in a cell is painted over all of the table around it, borders and shading, and its borders and shading are cut off at its cell's sides and at the bottom of a row of exact height (at the sides Word's screen only, the user's reference: Word's PDF, and 0.1, run on over an unshaded neighbour or past the table's end, cases into_plain_cell, past_table, flush, flush_bordered, content_past_cell); a cell is shaded from its own top border, the borders below a table's last row start at the row's bottom, and a paragraph's box is closed where its lines end as placed, one box in each text column (word/observations/paint-order-word.json, probes/paint_order_probe.py, Word's screen, modes 15 and 14), where 0.1 drew every table border under every cell's shading; lane fid-borders, measured"
+
+[[decision]]
 id = "word-read-total-last-page-2026-12-19"
 reason = "word_read reads only the page asked for, so a page with a next_cursor says no total; the last page says it, its end offset (the Markdown's length in characters); page text and next_cursor are as before (the user's ruling, option b, efficiency step E6, lane eff-e6); 0.1 said the length on every page"
 
