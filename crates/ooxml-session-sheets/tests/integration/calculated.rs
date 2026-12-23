@@ -6,7 +6,7 @@
 use crate::common::{call, session, Never};
 use ooxml_session::{DocId, DocKind, Session};
 use ooxml_session_sheets::Book;
-use ooxml_sheets::calculated::{CalculateError, Limits, Reading, Stopped, Value, Values};
+use ooxml_sheets::calculated::{CalculateError, Limits, Reading, Stopped, Value, Values, Versions};
 use ooxml_sheets::Cell;
 use ooxml_zip::{Method, NewEntry, Writer};
 use serde_json::json;
@@ -74,6 +74,7 @@ fn values(s: &Session, id: &DocId, cells: u64) -> Result<Vec<(f64, bool)>, Calcu
         workbook: read.workbook(),
         regions: read.regions(),
         cache: read.sources(),
+        versions: &Versions::default(),
         point: true,
         cancel: &Never,
         limits: Limits {

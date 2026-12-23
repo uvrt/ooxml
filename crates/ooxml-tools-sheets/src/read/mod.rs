@@ -26,6 +26,11 @@
 //! areas over the rows given, beside the array blocks; with `validations`, the first page
 //! gives the data-validation rules over the whole target ([`rules`]).
 //!
+//! A formula cell with no saved value Excel would keep is given its calculated value (`cache`:
+//! `calculated`; `inputs` where it rests on a saved value Excel would not vouch for); one not
+//! calculated is given as saved, and `not_calculated` says why once for each reason
+//! ([`calculate`]).
+//!
 //! A dataset (`d:`) is read as a table is, no workbook needed ([`dataset`]).
 //!
 //! A workbook is checked against a schema by [`validate`].
@@ -34,6 +39,7 @@
 
 mod annotate;
 mod beyond;
+mod calculate;
 pub(crate) mod catalogue;
 mod compare;
 mod dataset;
@@ -93,7 +99,7 @@ pub(super) const MIN_CHARS: usize = 1000;
 /// # Errors
 /// What the address names that cannot be read (as 0.1 refused it), a cursor no page of this
 /// target gave, and the forms not ported yet (not supported).
-pub(crate) fn xlsx_read(args: &XlsxRead, call: &BookCall<'_>, _: &dyn Cancel) -> Result<Done, ToolError> {
+pub(crate) fn xlsx_read(args: &XlsxRead, call: &BookCall<'_>, cancel: &dyn Cancel) -> Result<Done, ToolError> {
     if args.target.starts_with(ooxml_sheets::address::DATASET_PREFIX) {
         let access = call.datasets.ok_or_else(|| no_datasets(call.tool))?;
         return read_dataset(args, call.asked(), access);
@@ -117,7 +123,7 @@ pub(crate) fn xlsx_read(args: &XlsxRead, call: &BookCall<'_>, _: &dyn Cancel) ->
         Some(held) if !cells_only => Address::Table(held.rows.clone()),
         _ => address,
     };
-    let found = Found::of(call, &address, args)?;
+    let found = Found::of(call, &address, args)?.calculating(call, cancel);
     read(call, args, &found, held.as_ref())
 }
 
@@ -222,6 +228,9 @@ fn read(call: &BookCall<'_>, args: &XlsxRead, found: &Found<'_>, held: Option<&H
         data.insert(UNMATCHED.into(), counted(&filled.unmatched));
         notes.push(unmatched_warning(filled.unmatched.len(), first, None));
     }
+    if let Some(causes) = &filled.not_calculated {
+        data.insert("not_calculated".into(), causes.clone());
+    }
     data.extend(found.extras(call, &covered(found, &areas, filled.shown.len()), merges)?);
     let shape = (total, width, names_cut);
     let (cut, next_cursor) = cut_of(found, &filled, stop, shape, &arguments);
@@ -303,6 +312,9 @@ fn cut_of(
     let next_cursor = stop.map(|at| cursor_at(&found.token, at));
     if !filled.cut_text.is_empty() {
         cut.insert("text".into(), text_cut(&filled.cut_text, &filled.shown, arguments));
+    }
+    if filled.not_said > 0 {
+        cut.insert("not_calculated".into(), Value::from(filled.not_said));
     }
     if names_cut > 0 {
         cut.insert("column_names".into(), Value::from(names_cut));

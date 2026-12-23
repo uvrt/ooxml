@@ -19,6 +19,8 @@
 
 mod grid;
 mod names;
+mod serving;
+mod versions;
 
 use crate::address::format_cell;
 use crate::book::{decode_xstring, Cache, SharedStrings};
@@ -26,17 +28,19 @@ use crate::cells::{number_of, shared_index, CellData};
 use crate::source::{meet, Regions, SourceCache};
 use crate::store::{CellRef, FormulaKind, Kind};
 use crate::{Area, Cell, SheetsError, Workbook};
-use grid::{filling, Found, Grid};
+use grid::{filling, Block, Found, Grid};
 use names::Names;
-use ooxml_base::held::{Charge, CALCULATED_VALUES};
 use ooxml_base::pystr::py_space;
 use ooxml_base::Cancel;
 use ooxml_formula::{tokens, Calculation, Cells, Content, Formula, Formulas, NotCalculated, Results, Setup, TokenKind};
 pub use ooxml_formula::{ExcelError, Reason, Stopped, Value};
-use std::cell::{self, OnceCell, RefCell};
-use std::collections::HashSet;
+pub use serving::{Serving, Unserved};
+use std::cell::{OnceCell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
+use versions::Room;
+pub use versions::Versions;
 
 /// How often a caller waiting for another's calculation looks at its own cancellation.
 const LOOK_EVERY: Duration = Duration::from_millis(20);
@@ -55,7 +59,7 @@ impl Default for Limits {
     fn default() -> Self {
         Limits {
             cells: 50_000_000,
-            bytes: 128 << 20,
+            bytes: 96 << 20,
         }
     }
 }
@@ -69,6 +73,8 @@ pub struct Reading<'a> {
     pub regions: &'a Regions,
     /// What reading the version keeps.
     pub cache: &'a SourceCache,
+    /// What the workbook's versions keep of their calculations together.
+    pub versions: &'a Versions,
     /// Whether the host's locale writes numbers with `.` before the decimals.
     pub point: bool,
     /// The caller's cancellation.
@@ -96,6 +102,8 @@ pub struct Calculated {
     pub value: Result<Value, Cause>,
     /// It is, or rests on, a saved value Excel would not vouch for.
     pub unverified: bool,
+    /// The style of its cell.
+    pub style: i64,
 }
 
 /// Why a read gave nothing.
@@ -176,13 +184,38 @@ impl Values {
     ///
     /// # Errors
     /// [`CalculateError`]; never for a cell's own sake, whose [`Calculated::value`] says why.
-    pub fn read(&self, reading: &Reading<'_>, cells: &[(usize, Cell)]) -> Result<Vec<Calculated>, CalculateError> {
+    pub fn read(
+        self: &Arc<Self>,
+        reading: &Reading<'_>,
+        cells: &[(usize, Cell)],
+    ) -> Result<Vec<Calculated>, CalculateError> {
+        let (found, _) = self.read_each(reading, cells)?;
+        let limit = CalculateError::Stopped(Stopped::Limit);
+        found.into_iter().collect::<Option<_>>().ok_or(limit)
+    }
+
+    /// The values of `cells`, `None` for one past the read's [`Limits`]; and how many cells
+    /// were read for them.
+    ///
+    /// # Errors
+    /// [`CalculateError`]; never [`Stopped::Limit`].
+    pub fn read_each(self: &Arc<Self>, reading: &Reading<'_>, cells: &[(usize, Cell)]) -> Result<Each, CalculateError> {
+        let read = self.run(reading, cells);
+        reading.versions.keep(self);
+        read
+    }
+
+    fn run(&self, reading: &Reading<'_>, cells: &[(usize, Cell)]) -> Result<Each, CalculateError> {
         let mut turn = self.turn(reading.cancel).map_err(CalculateError::Stopped)?;
         let held = match &mut turn.held {
             Some(held) => held,
             unmade => unmade.insert(Box::new(Held::new(reading)?)),
         };
-        let setup = Setup {
+        if held.point != reading.point {
+            // what numbers read as text depends on it
+            (held.point, held.results) = (reading.point, Results::default());
+        }
+        let mut setup = Setup {
             cells: reading.limits.cells,
             bytes: reading.limits.bytes,
             en_us: reading.point,
@@ -190,47 +223,85 @@ impl Values {
         let results = std::mem::take(&mut held.results);
         let mut full = results.bytes() > 0;
         let port = Port { reading, held };
-        let calculation = |results| Calculation::new(&port, reading.cancel, setup).with(results);
-        let mut run = calculation(results);
+        let calculation = |results, setup| Calculation::new(&port, reading.cancel, setup).with(results);
+        let mut run = calculation(results, setup);
         let mut out = Vec::with_capacity(cells.len());
-        let mut stopped = None;
+        let (mut stopped, mut spent) = (None, 0);
         for (sheet, cell) in cells {
             let at = on(u32::try_from(*sheet).unwrap_or(u32::MAX), *cell);
             let mut value = run.value(at);
             if value == Err(Stopped::Limit) && full && run.bytes() > setup.bytes {
                 // what earlier reads kept fills it: once, start again without them
                 full = false;
-                run = calculation(Results::default());
+                spent += run.spent();
+                setup.cells = setup.cells.saturating_sub(run.spent());
+                run = calculation(Results::default(), setup);
                 value = run.value(at);
             }
-            match value {
-                Ok(Value::NotCalculated(cause)) => out.push(Calculated {
-                    value: Err(port.told(&cause)),
-                    unverified: false,
-                }),
-                Ok(value) => out.push(Calculated {
-                    value: Ok(value),
-                    unverified: run.unverified(at),
-                }),
+            let (value, unverified) = match value {
+                Ok(Value::NotCalculated(cause)) => (Err(port.told(&cause)), false),
+                Ok(value) => (Ok(value), run.unverified(at)),
+                Err(Stopped::Limit) => {
+                    out.push(None); // those after it may be finished before
+                    continue;
+                }
                 Err(why) => {
                     stopped = Some(why);
                     break;
                 }
-            }
+            };
+            let style = port.found(at, |found| found.cell.style());
+            out.push(Some(Calculated {
+                value,
+                unverified,
+                style: style.unwrap_or_default(),
+            }));
         }
+        spent += run.spent();
         let results = run.into_results();
         held.results = results;
-        held.charge.set(held.bytes());
-        stopped.map_or(Ok(out), |why| Err(CalculateError::Stopped(why)))
+        stopped.map_or(Ok((out, spent)), |why| Err(CalculateError::Stopped(why)))
+    }
+
+    /// The bytes it keeps; none while a caller calculates.
+    fn bytes(&self) -> usize {
+        match &*self.lock() {
+            State::Kept(held) => held.bytes(),
+            State::Unmade | State::Busy => 0,
+        }
+    }
+
+    /// Room for what it keeps taken from the session's budget: false where it has none.
+    fn reserve(&self, versions: &Versions) -> bool {
+        match &mut *self.lock() {
+            State::Kept(held) => {
+                let bytes = held.bytes();
+                held.room.get_or_insert_with(|| versions.room()).take(bytes)
+            }
+            State::Unmade | State::Busy => true,
+        }
+    }
+
+    /// Lets go of all it keeps, unless a caller calculates.
+    fn let_go(&self) {
+        let mut state = self.lock();
+        if let State::Kept(_) = &*state {
+            let kept = std::mem::take(&mut *state);
+            drop(state);
+            drop(kept);
+        }
     }
 }
+
+/// The values a read gives, `None` for one past its limits, and the cells read for them.
+type Each = (Vec<Option<Calculated>>, u64);
 
 /// What is kept between reads.
 struct Held {
     results: Results,
+    /// The decimal sign the results were made with ([`Reading::point`]).
+    point: bool,
     formulas: RefCell<Formulas>,
-    /// The bytes of the shared groups' formulas, which the grids hold.
-    shared: cell::Cell<usize>,
     /// Each sheet's cells, once one is read; `None` inside: it cannot be read.
     grids: Vec<OnceCell<Option<Grid>>>,
     names: Names,
@@ -241,7 +312,10 @@ struct Held {
     hidden: Vec<Vec<Area>>,
     /// What its formulas' saved values are worth.
     cache: Cache,
-    charge: Charge,
+    /// Whether the text of the formula in each cell a cause named is withheld.
+    judged: RefCell<HashMap<ooxml_formula::Cell, bool>>,
+    /// What it takes of the session's budget, once it was asked for.
+    room: Option<Room>,
 }
 
 impl Held {
@@ -262,22 +336,23 @@ impl Held {
         let sheets = workbook.sheets();
         Ok(Held {
             results: Results::default(),
+            point: reading.point,
             formulas: RefCell::default(),
-            shared: cell::Cell::new(0),
             grids: sheets.iter().map(|_| OnceCell::new()).collect(),
             names: Names::of(workbook)?,
             strings: workbook.strings()?,
             redacted,
             hidden: sheets.iter().map(|s| reading.regions.withheld(&s.name)).collect(),
             cache: workbook.calculation().cache(),
-            charge: Charge::new(&CALCULATED_VALUES, 0),
+            judged: RefCell::default(),
+            room: None,
         })
     }
 
     fn bytes(&self) -> usize {
-        let grids = self.grids.iter().filter_map(|g| g.get()?.as_ref()).map(|g| g.bytes);
-        let formulas = self.formulas.borrow().bytes() + self.shared.get();
-        self.results.bytes() + formulas + self.names.bytes() + self.redacted.capacity() * 9 + grids.sum::<usize>()
+        let judged = self.judged.borrow().capacity() * size_of::<(ooxml_formula::Cell, bool)>();
+        let formulas = self.formulas.borrow().bytes() + judged;
+        self.results.bytes() + formulas + self.names.bytes() + self.redacted.capacity() * 9
     }
 }
 
@@ -323,13 +398,18 @@ impl Port<'_> {
             let workbook = self.reading.workbook;
             let part = workbook.sheets().get(at.sheet as usize).and_then(|s| s.part.as_deref());
             let store = part.and_then(|part| workbook.store(part).ok()?);
-            let grid = match store.map(|store| Grid::new(&store, self.reading.cancel)) {
+            let grid = match store.map(|store| self.reading.versions.grid(&store, self.reading.cancel)) {
                 Some(Err(CalculateError::Stopped(_))) => return Err(Content::Stopped),
                 read => read.and_then(Result::ok),
             };
             let _ = kept.set(grid); // empty until now
         }
         kept.get().and_then(Option::as_ref).ok_or_else(unreadable)
+    }
+
+    /// What `read` makes of the cell stored at `at`.
+    fn found<T>(&self, at: ooxml_formula::Cell, read: impl FnOnce(&Found<'_>) -> T) -> Option<T> {
+        Some(read(&self.grid(at).ok()?.at(plain(at))?))
     }
 
     /// The sheet of `area`, or the first cell of it the calculation may not read as stored and
@@ -343,8 +423,10 @@ impl Port<'_> {
             return Err((area.first, Content::Withheld));
         }
         let grid = self.grid(area.first).map_err(|barred| (area.first, barred))?;
-        let kept = self.held.cache.is_input();
-        let Some(block) = grid.blocks.meeting(cells).find(|b| !(kept && b.saved)) else {
+        // a block over a hidden cell is never as saved: that would tell whether the cell is
+        let over = |area: Area| hidden.is_some_and(|hidden| hidden.iter().any(|h| meet(area, *h)));
+        let kept = |block: &Block| self.held.cache.is_input() && block.saved && !over(block.area);
+        let Some(block) = grid.index.blocks.meeting(cells).find(|b| !kept(b)) else {
             return Ok(grid);
         };
         let at = Cell {
@@ -363,7 +445,7 @@ impl Port<'_> {
                 first: found.at,
                 last: found.at,
             };
-            let filled = || grid.blocks.meeting(cell).next().is_some();
+            let filled = || grid.index.blocks.meeting(cell).next().is_some();
             return match value {
                 Some(Content::Value(value)) if self.held.cache != Cache::Saved && filled() => {
                     Content::Unverified(value)
@@ -433,19 +515,15 @@ impl Port<'_> {
         if self.reading.workbook.calculation().as_displayed {
             return Some(Arc::new(Formula::not(Reason::Unsupported, "precision_as_displayed")));
         }
-        if grid.transition {
+        if grid.index.transition {
             return Some(Arc::new(Formula::not(Reason::Unsupported, "transition_evaluation")));
         }
         let found = grid.at(plain(at))?;
         let formula = found.cell.formula()?;
         if formula.kind() == FormulaKind::Shared {
             if let Some(master) = grid.master(formula.group()?, found.place) {
-                let read = || {
-                    let formula = self.parse(grid.text_of(master), on(at.sheet, master.at));
-                    self.held.shared.set(self.held.shared.get() + formula.bytes());
-                    formula
-                };
-                return Some(Arc::clone(master.formula.get_or_init(read)));
+                let read = || self.parse(grid.text_of(master), on(at.sheet, master.at));
+                return Some(grid.index.formula_of(master, read));
             }
         }
         Some(self.parse(formula.text()?, at))
@@ -492,6 +570,9 @@ impl Port<'_> {
         if workbook.redaction().is_none() && !regions.withholds() {
             return false;
         }
+        if let Some(judged) = self.held.judged.borrow().get(&at) {
+            return *judged;
+        }
         let text = || {
             let grid = self.grid(at).ok()?;
             let found = grid.at(plain(at))?;
@@ -505,11 +586,13 @@ impl Port<'_> {
             ooxml_formula::shift(&decode_xstring(grid.text_of(master)), rows, columns).ok()
         };
         let sheet = workbook.sheets().get(at.sheet as usize).map_or("", |s| s.name.as_str());
-        text().is_none_or(|text| {
+        let withheld = text().is_none_or(|text| {
             self.withholds(&text)
                 || regions.formula_withheld(workbook, cache, &text, sheet, plain(at), None)
                 || regions.names_withheld_sheet(workbook, &text, Some(sheet))
-        })
+        });
+        self.held.judged.borrow_mut().insert(at, withheld);
+        withheld
     }
 }
 

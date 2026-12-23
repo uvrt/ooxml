@@ -7,6 +7,7 @@
 use crate::book::Book;
 use ooxml_fonts::OfficeTables;
 use ooxml_session::AnyVersion;
+use ooxml_sheets::calculated::Versions;
 use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::clean::{unmatched_warning, UNMATCHED};
 use ooxml_tools::rows::{Counted, RowsAsk, RowsPage, RowsReader};
@@ -69,6 +70,7 @@ impl SheetsRows {
             book: read.workbook(),
             regions: read.regions(),
             sources: read.sources(),
+            versions: &Versions::default(), // it gives saved values only
             settings: &self.settings,
             limits: &self.ask.limits,
             noted: book.noted(),

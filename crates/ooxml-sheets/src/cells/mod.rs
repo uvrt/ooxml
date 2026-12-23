@@ -32,7 +32,7 @@ pub(crate) use whole::{part_facts, sheet_facts, sheet_facts_of_rows};
 use crate::address::names::{cell_parts, column_number, number};
 use crate::address::{MAX_COLUMN, MAX_ROW};
 use crate::book::{
-    decode_xstring, on, BuiltinFormats, Cache, FormatKind, NumberFormat, SharedStrings, SheetEntry, Styles,
+    decode_xstring, on, BuiltinFormats, Cache, FormatKind, NumberFormat, SharedStrings, SheetEntry, StaleReason, Styles,
 };
 use crate::items::{is_main, local};
 use crate::protection::Allowance;
@@ -1042,33 +1042,9 @@ impl Pass<'_> {
             cell.issue = Some(Issue::BadValue);
             return;
         };
-        let serial = match &value {
-            CellData::Integer(n) => *n as f64,
-            CellData::Float(f) => *f,
-            _ => 0.0,
-        };
-        (cell.v, cell.t) = (value, ValueType::Number);
         let format = &self.format(style).0;
         let (kind, elapsed) = (format.kind, format.elapsed);
-        match kind {
-            FormatKind::General | FormatKind::Number | FormatKind::Text => {}
-            FormatKind::Percent => cell.t = ValueType::Percent,
-            FormatKind::Date | FormatKind::Time | FormatKind::DateTime => {
-                match serial_text(serial, kind, self.date1904, elapsed) {
-                    None => cell.issue = Some(Issue::DateOutOfRange),
-                    Some(iso) => {
-                        cell.t = match kind {
-                            FormatKind::Date => ValueType::Date,
-                            FormatKind::Time => ValueType::Time,
-                            _ => ValueType::DateTime,
-                        };
-                        (cell.v, cell.serial) = (CellData::Text(iso), Some(serial));
-                    }
-                }
-            }
-            FormatKind::Ambiguous => cell.issue = Some(Issue::AmbiguousFormat),
-            FormatKind::Unknown => cell.issue = Some(Issue::UnknownFormat),
-        }
+        numbered(cell, value, (kind, elapsed), self.date1904);
     }
 
     /// A formula cell's formula, from its last `f`.
@@ -1160,6 +1136,64 @@ impl Pass<'_> {
         let rows = i64::from(member.cell.row) - i64::from(first.row);
         let columns = i64::from(member.cell.column) - i64::from(first.column);
         ooxml_formula::shift(&text, rows, columns).ok()
+    }
+}
+
+/// `cell` given the number `value`, typed as its format's kind says (and whether it shows
+/// elapsed time).
+#[allow(clippy::cast_precision_loss)]
+fn numbered(cell: &mut TypedCell, value: CellData, (kind, elapsed): (FormatKind, bool), date1904: bool) {
+    let serial = match &value {
+        CellData::Integer(n) => *n as f64,
+        CellData::Float(f) => *f,
+        _ => 0.0,
+    };
+    (cell.v, cell.t) = (value, ValueType::Number);
+    match kind {
+        FormatKind::General | FormatKind::Number | FormatKind::Text => {}
+        FormatKind::Percent => cell.t = ValueType::Percent,
+        FormatKind::Date | FormatKind::Time | FormatKind::DateTime => {
+            match serial_text(serial, kind, date1904, elapsed) {
+                None => cell.issue = Some(Issue::DateOutOfRange),
+                Some(iso) => {
+                    cell.t = match kind {
+                        FormatKind::Date => ValueType::Date,
+                        FormatKind::Time => ValueType::Time,
+                        _ => ValueType::DateTime,
+                    };
+                    (cell.v, cell.serial) = (CellData::Text(iso), Some(serial));
+                }
+            }
+        }
+        FormatKind::Ambiguous => cell.issue = Some(Issue::AmbiguousFormat),
+        FormatKind::Unknown => cell.issue = Some(Issue::UnknownFormat),
+    }
+}
+
+/// `cell` (a formula's) given `value` (`Err`: an error's code), calculated for it, in place of
+/// the one saved, typed as a saved one of its `format` is; `on`: why a saved value it rests on
+/// may be stale.
+pub(crate) fn calculated(
+    cell: &mut TypedCell,
+    value: Result<CellData, &str>,
+    format: &NumberFormat,
+    date1904: bool,
+    on: Option<StaleReason>,
+) {
+    (cell.v, cell.t, cell.issue) = (CellData::Blank, ValueType::Blank, None);
+    (cell.at_limit, cell.serial, cell.rich) = (false, None, None);
+    if let Some(formula) = &mut cell.formula {
+        formula.cache = Cache::Calculated(on);
+    }
+    match value {
+        Err(code) => (cell.v, cell.t) = (CellData::Text(code.to_owned()), ValueType::Error),
+        Ok(CellData::Blank) => {}
+        Ok(CellData::Bool(b)) => (cell.v, cell.t) = (CellData::Bool(b), ValueType::Bool),
+        Ok(CellData::Text(text)) => {
+            cell.at_limit = text.chars().count() >= TEXT_LIMIT;
+            (cell.v, cell.t) = (CellData::Text(text), ValueType::Text);
+        }
+        Ok(number) => numbered(cell, number, (format.kind, format.elapsed), date1904),
     }
 }
 

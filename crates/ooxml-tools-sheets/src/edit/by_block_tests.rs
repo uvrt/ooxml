@@ -176,6 +176,7 @@ fn called(doc: &Doc, tool: &str, arguments: &Value, by_block: bool) -> (Value, O
         book: &book,
         regions: &regions,
         sources: &sources,
+        versions: &ooxml_sheets::calculated::Versions::default(),
         settings: &settings,
         limits: &doc.limits,
         noted: &Noted::default(),

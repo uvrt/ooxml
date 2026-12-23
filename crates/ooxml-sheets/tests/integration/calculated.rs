@@ -3,11 +3,13 @@
 //! what is told of a cell withheld, and the same answer in any order, on any thread, after any
 //! stop.
 
-use ooxml_base::Cancel;
+use ooxml_base::{CacheBudget, Cancel};
 use ooxml_opc::Limits as PackageLimits;
 use ooxml_sheets::book::Cache;
-use ooxml_sheets::calculated::{CalculateError, Calculated, Limits, Reading, Reason, Stopped, Value, Values};
-use ooxml_sheets::cells::ReadSettings;
+use ooxml_sheets::calculated::{
+    CalculateError, Calculated, Limits, Reading, Reason, Serving, Stopped, Unserved, Value, Values, Versions,
+};
+use ooxml_sheets::cells::{read_cells, CellData, Issue, ReadSettings};
 use ooxml_sheets::config::{FieldSpec, HiddenSheets, TableSpec, TableType};
 use ooxml_sheets::declare::declare_tables;
 use ooxml_sheets::redact::{Redaction, Rule};
@@ -123,6 +125,7 @@ struct Version {
     book: Workbook,
     regions: Regions,
     cache: SourceCache,
+    versions: Versions,
 }
 
 impl Version {
@@ -132,6 +135,7 @@ impl Version {
             book,
             regions,
             cache: SourceCache::default(),
+            versions: Versions::default(),
         }
     }
 
@@ -140,6 +144,7 @@ impl Version {
             workbook: &self.book,
             regions: &self.regions,
             cache: &self.cache,
+            versions: &self.versions,
             point: true,
             cancel,
             limits,
@@ -502,6 +507,7 @@ fn withholding(book: Workbook, hidden: &str, column: bool) -> Version {
         book,
         regions,
         cache: SourceCache::default(),
+        versions: Versions::default(),
     }
 }
 
@@ -616,6 +622,7 @@ fn a_redacted_term_is_told_by_no_value_and_no_name() {
         "H1:=OTHER(1)",
         "I1:=LEN&amp;1",
         "J1:=COUNTA(A1:B1)",
+        "K1:=IF(A1=\"Project Her\"&amp;\"on\",1,0)",
     ]);
     let redaction = Redaction::new(vec![Rule::new(&["Heron".to_owned()], "[x]", false).unwrap()]);
     let book = book(&[("S", &cells)], "", FULL).with_redaction(Some(Arc::new(redaction)));
@@ -629,6 +636,7 @@ fn a_redacted_term_is_told_by_no_value_and_no_name() {
         ("G1", "unknown_function \"\" S!G1"),
         ("H1", "unknown_function \"OTHER\" S!H1"),
         ("J1", "withheld \"\" S!J1"),
+        ("K1", "withheld \"\" S!K1"), // the term guessed in pieces is not told right or wrong
     ] {
         assert_eq!(version.at(cell), expected, "{cell}");
     }
@@ -636,4 +644,134 @@ fn a_redacted_term_is_told_by_no_value_and_no_name() {
         .value
         .as_ref()
         .is_err_and(|c| c.reason == Reason::Withheld));
+}
+
+#[test]
+fn two_threads_with_other_decimal_signs_each_read_their_own_answer() {
+    let cells = rows(&["A1=:1.5", "B1:=A1&amp;\"x\"", "C1:=B1&amp;\"y\""]);
+    let version = Version::of(book(&[("S", &cells)], "", FULL));
+    let asked = ["C1", "B1"].map(|c| (0, Cell::parse(c).unwrap()));
+    let read = |point| {
+        let reading = Reading {
+            point,
+            ..version.reading(&Never, Limits::default())
+        };
+        Values::of(&version.cache)
+            .read(&reading, &asked)
+            .unwrap()
+            .iter()
+            .map(shown)
+            .collect::<Vec<_>>()
+    };
+    let (with_point, with_comma) = (read(true), read(false));
+    assert_eq!(with_point, ["\"1.5xy\"", "\"1.5x\""]);
+    assert!(with_comma.iter().all(|v| v.ends_with("S!B1")), "{with_comma:?}");
+    std::thread::scope(|scope| {
+        for point in [true, false, true, false] {
+            let (read, expected) = (&read, if point { &with_point } else { &with_comma });
+            scope.spawn(move || (0..200).for_each(|_| assert_eq!(&read(point), expected)));
+        }
+    });
+}
+
+/// A session's budget of so many bytes, and those taken.
+struct Budget(usize, AtomicUsize);
+impl CacheBudget for Budget {
+    fn reserve(&self, bytes: usize) -> bool {
+        let more = |used: usize| used.checked_add(bytes).filter(|n| *n <= self.0);
+        self.1.try_update(Ordering::Relaxed, Ordering::Relaxed, more).is_ok()
+    }
+    fn release(&self, bytes: usize) {
+        self.1.fetch_sub(bytes, Ordering::Relaxed);
+    }
+    fn used(&self) -> usize {
+        self.1.load(Ordering::Relaxed)
+    }
+}
+
+#[test]
+fn what_there_is_no_room_for_is_let_go_the_oldest_first_and_made_again_the_same() {
+    let cells: Vec<String> = (1..=2_000).map(|r| format!("A{r}:=ROW()*{r}")).collect();
+    let cells = rows(&cells.iter().map(String::as_str).collect::<Vec<_>>());
+    let asked: Vec<_> = (1..=2_000).map(|row| (0, Cell { row, column: 1 })).collect();
+    let made = |version: &Version, versions: &Versions, cells| {
+        let limits = Limits {
+            cells,
+            ..Limits::default()
+        };
+        let reading = Reading {
+            versions,
+            ..version.reading(&Never, limits)
+        };
+        Values::of(&version.cache).read(&reading, &asked)
+    };
+    let version = || Version::of(book(&[("S", &cells)], "", FULL));
+    let kept = |v: &Version, versions: &Versions| made(v, versions, 0).is_ok();
+    let one = Arc::new(Budget(usize::MAX, AtomicUsize::new(0)));
+    let first = version();
+    let expected = made(&first, &Versions::within(one.clone()), 1 << 20).unwrap();
+    let bytes = one.used();
+    assert!(bytes > 16_000, "{bytes}");
+    drop(first);
+    assert_eq!(one.used(), 0, "given back");
+
+    // room for two of three, by the session's budget or by the workbook's own limit
+    let budget = Arc::new(Budget(bytes * 5 / 2, AtomicUsize::new(0)));
+    for versions in [
+        Versions::within(budget.clone()),
+        Versions::default().at_most(bytes * 5 / 2),
+    ] {
+        let all = [version(), version(), version()];
+        for v in &all {
+            assert_eq!(made(v, &versions, 1 << 20).unwrap(), expected);
+        }
+        assert_eq!([&all[1], &all[2]].map(|v| kept(v, &versions)), [true, true]);
+        assert!(!kept(&all[0], &versions), "the oldest is let go");
+        assert_eq!(made(&all[0], &versions, 1 << 20).unwrap(), expected, "made again");
+    }
+    assert_eq!(budget.used(), 0);
+    // room for none: every read its own
+    let versions = Versions::within(Arc::new(Budget(100, AtomicUsize::new(0))));
+    let v = version();
+    assert_eq!(made(&v, &versions, 1 << 20).unwrap(), expected);
+    assert!(!kept(&v, &versions));
+}
+
+#[test]
+fn a_read_past_its_limit_serves_those_it_finished() {
+    let version = Version::of(book(
+        &[(
+            "S",
+            &rows(&[
+                "A1=:2",
+                "B1:=A1+1",
+                "C1:=SUM(A2:A9)",
+                "A2=:1",
+                "A3=:1",
+                "A4=:1",
+                "A5=:1",
+            ]),
+        )],
+        "",
+        FULL,
+    ));
+    let settings = ReadSettings::default();
+    let limits = Limits {
+        cells: 3,
+        ..Limits::default()
+    };
+    let mut serving = Serving::new(version.reading(&Never, limits), &settings);
+    let mut cells = Vec::new();
+    let mut keep = |cell| {
+        cells.push(cell);
+        true
+    };
+    read_cells(&version.book, &version.book.sheets()[0], &settings, &mut keep).unwrap();
+    let mut asked: Vec<_> = cells.iter_mut().filter(|c| Serving::wants(c)).map(|c| (0, c)).collect();
+    let found = serving.serve(&mut asked).unwrap();
+    assert_eq!(found, [None, Some(Unserved::Limit)]);
+    assert_eq!(
+        (cells[2].issue, &cells[1].v),
+        (Some(Issue::NoCachedValue), &CellData::Integer(3))
+    );
 }
