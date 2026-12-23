@@ -43,12 +43,12 @@ REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
 
 def box(line: str | None = "red", fill: str | None = "yellow", *, rows: int = 1, ind: str = 'w:left="200" w:right="200"',
         before: int = 0, after: int = 0, between: str = "", size: int = 24, space: int = 2, kind: str = "single",
-        sides: str = "top left bottom right", ex: str = "") -> str:
+        sides: str = "top left bottom right") -> str:
     """A paragraph of ``rows`` lines of 10 pt, the first with a letter in its fill."""
     edges = (lines(line, size, kind, sides, space) if line else "") + (
         lines(between, 16, sides="between", space=3) if between else "")
     ppr = (f'<w:pBdr>{edges}</w:pBdr>' if edges else "") + shd(fill) + (
-        f'<w:spacing w:before="{before}" w:after="{after}" w:line="200" w:lineRule="exact"/><w:ind {ind}/>{ex}')
+        f'<w:spacing w:before="{before}" w:after="{after}" w:line="200" w:lineRule="exact"/><w:ind {ind}/>')
     text = "<w:t>o</w:t>" + "<w:br/>" * (rows - 1)
     return (f'<w:p><w:pPr>{ppr}</w:pPr><w:r><w:rPr><w:color w:val="{FILLS[fill] if fill else "FFFFFF"}"/></w:rPr>'
             f"{text}</w:r></w:p>")
@@ -199,15 +199,6 @@ def on_screen(capture: Path, page: int) -> list:
     return paint.bands(rows, left, top, scale)
 
 
-def in_pdf(pdf: Path, page: int) -> list:
-    import pypdfium2
-
-    document_ = pypdfium2.PdfDocument(str(pdf))
-    rows = paint.pixel_rows(document_[page].render(scale=4).to_pil())
-    document_.close()
-    return paint.bands(rows, 0, 0, 4)
-
-
 def main() -> int:
     args = sys.argv[1:]
     if "--freeze" in args:
@@ -235,7 +226,7 @@ def main() -> int:
                     continue
                 for page in range(2 if name in TWO_PAGES else 1):
                     key = f"{name}-{mode}" + ("@2" if page else "")
-                    printed = in_pdf(pdf.path, page)
+                    printed = paint.in_pdf(pdf.path, page)
                     screen = printed if name in ("header", "footer") else on_screen(shown.path, page)
                     observed["cases"][key] = {"screen": screen, **paint.differing(screen, printed)}
                     print(key, len(screen), "bands", observed["cases"][key]["pdf_differs"], shown.path, flush=True)

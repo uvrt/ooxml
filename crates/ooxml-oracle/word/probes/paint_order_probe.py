@@ -304,11 +304,11 @@ def on_screen(capture: Path) -> list:
     return bands(rows, *page_on_screen(rows))
 
 
-def in_pdf(pdf: Path) -> list:
+def in_pdf(pdf: Path, page: int = 0) -> list:
     import pypdfium2
 
     document_ = pypdfium2.PdfDocument(str(pdf))
-    rows = pixel_rows(document_[0].render(scale=4).to_pil())
+    rows = pixel_rows(document_[page].render(scale=4).to_pil())
     document_.close()
     return bands(rows, 0, 0, 4)
 
