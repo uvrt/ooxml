@@ -6,7 +6,7 @@
 mod common;
 
 use common::{at, number, Never, Sheets, SETUP};
-use ooxml_formula::{tokens, Calculation, Cell, Content, Reason, Setup, Stopped, TokenKind, Value};
+use ooxml_formula::{tokens, Calculation, Cell, Content, Formulas, Reason, Results, Setup, Stopped, TokenKind, Value};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 fn cause(value: &Value) -> (Reason, &str, Cell) {
@@ -78,6 +78,8 @@ fn what_is_not_supported_is_named() {
         ("[1]Prices!A1", Reason::Reference, "[1]Prices"),
         ("'Q3 sales'!A1", Reason::Reference, "'Q3 sales'"),
         ("Markup*2", Reason::Reference, "Markup"),
+        ("Stock!Markup*2", Reason::Reference, "Stock!Markup"),
+        ("Stock!(1)", Reason::Unreadable, "formula"),
         ("Sales[Price]", Reason::Reference, "Sales[Price]"),
         ("_xlfn.Xlookup(1,2,3)", Reason::UnknownFunction, "_xlfn.Xlookup"),
         ("\"1.5\"+0", Reason::Unmeasured, "text_number"),
@@ -91,6 +93,7 @@ fn what_is_not_supported_is_named() {
         assert_eq!(cause(&sheets.of(text)), (reason, name, here), "{text}");
     }
     assert_eq!(sheets.of("SUM(Rates)"), Value::Number(0.0));
+    assert_eq!(sheets.of("COUNT(D!Rates)"), Value::Number(0.0));
     let long = "F".repeat(300);
     assert_eq!(cause(&sheets.of(&format!("{long}(1)"))).1.len(), 64);
     let nested = |depth| format!("{}1{}", "(".repeat(depth), ")".repeat(depth));
@@ -133,6 +136,31 @@ fn a_circle_has_one_first_cause_whichever_cell_is_asked() {
 }
 
 #[test]
+fn a_shared_formula_past_the_edge_goes_on_at_the_other_side() {
+    let mut sheets = Sheets::default();
+    for (row, column, n) in [(1, 1, 5.0), (2, 1, 6.0), (1, 2, 1.0), (1, 4, 7.0)] {
+        sheets.put(at(1, row, column), number(n));
+    }
+    // the formula, its first cell, another it is shared with, and Excel's value there
+    for (text, first, member, value) in [
+        ("A1048576+1", (1, 6), (2, 6), 6.0),
+        ("A1048576+1", (1, 6), (3, 6), 7.0),
+        ("XFD1+1", (5, 3), (5, 4), 6.0),
+        ("SUM(XFC1:XFD1)", (6, 3), (6, 4), 13.0),
+        ("SUM(A1048575:A1048576)", (8, 4), (9, 4), 11.0),
+        ("SUM(XFD:XFD)", (10, 3), (10, 4), 11.0),
+    ] {
+        let (first, member) = (at(1, first.0, first.1), at(1, member.0, member.1));
+        sheets.formula(first, text);
+        let shared = sheets.cells[&first].clone();
+        sheets.put(member, shared);
+        assert_eq!(alone(&sheets, member).0, Value::Number(value), "{text}");
+        sheets.cells.remove(&first);
+        sheets.cells.remove(&member);
+    }
+}
+
+#[test]
 fn long_chains_and_wide_sums_use_no_thread_stack() {
     const LENGTH: u32 = 100_000;
     let mut sheets = Sheets::default();
@@ -156,12 +184,6 @@ fn long_chains_and_wide_sums_use_no_thread_stack() {
 
 #[test]
 fn a_stopped_calculation_keeps_nothing_half_done() {
-    struct After(AtomicU32);
-    impl ooxml_base::Cancel for After {
-        fn is_cancelled(&self) -> bool {
-            self.0.fetch_add(1, Ordering::Relaxed) >= 2
-        }
-    }
     let mut sheets = Sheets::default();
     for row in 1..=5000 {
         sheets.formula(at(1, row, 1), &format!("A{}+1", row + 1));
@@ -169,7 +191,7 @@ fn a_stopped_calculation_keeps_nothing_half_done() {
     let limit = Setup { cells: 100, ..SETUP };
     let mut short = Calculation::new(&sheets, &Never, limit);
     assert_eq!(short.value(at(1, 1, 1)), Err(Stopped::Limit));
-    let cancel = After(AtomicU32::new(0));
+    let cancel = After(AtomicU32::new(2));
     let mut calculation = Calculation::new(&sheets, &cancel, SETUP);
     assert_eq!(calculation.value(at(1, 1, 1)), Err(Stopped::Cancelled));
     assert_eq!(
@@ -177,6 +199,185 @@ fn a_stopped_calculation_keeps_nothing_half_done() {
         Ok(Value::Number(11.0)),
         "no cell was left open"
     );
+}
+
+/// A cell's value asked for alone, and whether it rests on an unverified one.
+fn alone(sheets: &Sheets, cell: Cell) -> (Value, bool) {
+    let mut calculation = Calculation::new(sheets, &Never, SETUP);
+    let value = calculation.value(cell).unwrap();
+    (value, calculation.unverified(cell))
+}
+
+#[test]
+fn what_is_withheld_is_told_of_the_formula_that_reads_it() {
+    let mut sheets = Sheets {
+        secret: "Zephyr",
+        ..Sheets::default()
+    };
+    sheets.put(at(2, 1, 1), Content::Withheld);
+    sheets.text(at(2, 1, 2), "Zeph");
+    let readers = [
+        "D!A1:A3", // in row 1: D!A1
+        "D!A1+1",
+        "SUM(D!A1:B9)",
+        "IF(D!A1,1,2)",
+        "IFERROR(D!A1,0)",
+        "D!B1&\"yr\"",
+    ];
+    for (row, text) in (1..).zip(readers) {
+        sheets.formula(at(1, row, 1), text);
+        sheets.formula(at(1, row, 2), &format!("A{row}&\"\""));
+        sheets.formula(at(1, row, 3), &format!("IFERROR(SUM(B{row}:B{row},1/0),0)"));
+        for column in [3, 1, 2] {
+            let found = alone(&sheets, at(1, row, column));
+            assert_eq!(cause(&found.0), (Reason::Withheld, "", at(1, row, 1)), "{text}");
+        }
+    }
+    // read by no branch taken; a cell asked for itself
+    assert_eq!(sheets.of("IF(TRUE,D!B1,D!A1)"), Value::Text("Zeph".into()));
+    assert_eq!(cause(&sheets.value(at(2, 1, 1))), (Reason::Withheld, "", at(2, 1, 1)));
+}
+
+#[test]
+fn a_value_says_that_it_rests_on_an_unverified_one() {
+    let mut sheets = Sheets::default();
+    sheets.put(at(2, 1, 1), Content::Unverified(Value::Number(2.0)));
+    for (text, rests) in [
+        ("D!A1", true),
+        ("SUM(D!A:A)", true),
+        ("IF(FALSE,D!A1,1)", false),
+        ("IF(D!A1,1,2)", true),
+        ("D!A1+NOSUCH()", false), // not calculated
+        ("1", false),
+    ] {
+        sheets.formula(at(1, 1, 1), text);
+        sheets.formula(at(1, 1, 2), "A1");
+        sheets.formula(at(1, 1, 3), "SUM(B1:B2)");
+        for column in 1..=3 {
+            assert_eq!(alone(&sheets, at(1, 1, column)).1, rests, "{text}, column {column}");
+        }
+    }
+    assert!(alone(&sheets, at(2, 1, 1)).1);
+}
+
+/// Cancelled at the look after the first few.
+struct After(AtomicU32);
+impl ooxml_base::Cancel for After {
+    fn is_cancelled(&self) -> bool {
+        self.0
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1))
+            .is_err()
+    }
+}
+
+#[test]
+fn a_cap_or_a_stop_never_gives_another_value() {
+    let mut sheets = Sheets::default();
+    sheets.put(at(1, 1, 1), Content::Unverified(Value::Number(1.0)));
+    for row in 2..=1200 {
+        sheets.formula(at(1, row, 1), &format!("A{}+1", row - 1));
+        sheets.formula(at(1, row, 2), &format!("\"a longer text \"&A{row}"));
+        sheets.formula(at(1, row, 3), &format!("SUM(A{row},NOSUCH{row}())"));
+    }
+    let asked: Vec<Cell> = (2..=1200)
+        .rev()
+        .step_by(23)
+        .flat_map(|r| (1..=3).map(move |c| at(1, r, c)))
+        .collect();
+    let alone: Vec<_> = asked.iter().map(|cell| alone(&sheets, *cell)).collect();
+    let mut whole = Calculation::new(&sheets, &Never, SETUP);
+    for (cell, value) in asked.iter().zip(&alone) {
+        assert_eq!(whole.value(*cell).as_ref(), Ok(&value.0));
+    }
+    let results = whole.into_results();
+    let full = results.bytes();
+
+    // taken out and put back: all there, nothing read or calculated again
+    let nothing = Setup {
+        cells: 0,
+        bytes: 0,
+        ..SETUP
+    };
+    let mut again = Calculation::new(&sheets, &Never, nothing).with(results);
+    for (cell, value) in asked.iter().zip(&alone) {
+        let found = again.value(*cell).unwrap();
+        assert_eq!((&found, again.unverified(*cell)), (&value.0, value.1));
+    }
+
+    let (mut stops, mut values) = ([0; 2], 0);
+    for part in 0..=20 {
+        let bytes = full / 20 * part;
+        let cells = 400 * part as u64;
+        for (setup, looks) in [
+            (Setup { bytes, ..SETUP }, u32::MAX),
+            (Setup { cells, ..SETUP }, u32::MAX),
+            (SETUP, u32::try_from(part).unwrap()),
+        ] {
+            let mut results = Results::default();
+            for (cell, value) in asked.iter().zip(&alone) {
+                let cancel = After(AtomicU32::new(looks));
+                let mut run = Calculation::new(&sheets, &cancel, setup).with(results);
+                match run.value(*cell) {
+                    Ok(found) => {
+                        assert_eq!((&found, run.unverified(*cell)), (&value.0, value.1), "{cell:?}");
+                        values += 1;
+                        results = run.into_results();
+                    }
+                    Err(stopped) => {
+                        stops[usize::from(stopped == Stopped::Cancelled)] += 1;
+                        // let go, or kept with what was finished
+                        results = if part % 2 == 0 {
+                            Results::default()
+                        } else {
+                            run.into_results()
+                        };
+                    }
+                }
+            }
+        }
+    }
+    assert!(stops[0] > 100 && stops[1] > 20 && values > 500, "{stops:?} {values}");
+}
+
+#[test]
+fn texts_asked_one_by_one_count_toward_the_cap() {
+    let mut sheets = Sheets::default();
+    let mut results = Results::default();
+    for row in 1..=200 {
+        sheets.formula(at(1, row, 1), &format!("\"{}\"&{row}", "x".repeat(200)));
+    }
+    for row in 1..=200 {
+        let mut run = Calculation::new(&sheets, &Never, SETUP).with(results);
+        run.value(at(1, row, 1)).unwrap();
+        results = run.into_results();
+    }
+    assert!(results.bytes() > 200 * 200, "{}", results.bytes());
+}
+
+#[test]
+fn more_formulas_than_are_known_are_read_again_the_same() {
+    let mut formulas = Formulas::default();
+    let mut sheets = Sheets::default();
+    let mut most = 0;
+    for row in 1..=70_000 {
+        // every one different, and the first again after the known ones were let go
+        let text = format!("{row}+1");
+        sheets.read.push(formulas.read(&text, at(1, row, 1)));
+        sheets.read.push(formulas.read("1+1", at(1, row, 2)));
+        most = most.max(formulas.len());
+        for column in 1..=2 {
+            sheets.put(at(1, row, column), Content::Formula(u64::from(2 * row + column - 3)));
+        }
+    }
+    assert!(
+        most <= 65_536 && formulas.len() < 65_536 && formulas.bytes() > 0,
+        "{most}"
+    );
+    let mut run = Calculation::new(&sheets, &Never, SETUP);
+    for row in 1..=70_000 {
+        assert_eq!(run.value(at(1, row, 1)), Ok(Value::Number(f64::from(row) + 1.0)));
+        assert_eq!(run.value(at(1, row, 2)), Ok(Value::Number(2.0)));
+    }
 }
 
 /// Numbers made from a seed: the same on every run.
@@ -226,10 +427,11 @@ fn naive(sheets: &Sheets, texts: &[(Cell, String)]) -> Vec<(Cell, Value)> {
     let given = sheets
         .cells
         .iter()
-        .filter(|(_, c)| matches!(c, Content::Value(_)))
+        .filter(|(_, c)| !matches!(c, Content::Formula(_)))
         .map(|(a, c)| (*a, c.clone()));
     let mut known = Sheets {
         cells: given.collect(),
+        secret: sheets.secret,
         ..Sheets::default()
     };
     let mut left: Vec<_> = texts.to_vec();
@@ -270,16 +472,21 @@ fn on_demand_is_the_naive_full_calculation_in_any_order_and_thread() {
     let (mut compared, mut not) = (0, 0);
     for seed in 0..400 {
         let mut made = Made(seed);
-        let mut sheets = Sheets::default();
+        let mut sheets = Sheets {
+            secret: "x12",
+            ..Sheets::default()
+        };
         let mut texts = Vec::new();
         for row in 1..=6 {
             for column in 1..=4 {
                 let cell = at(1, row, column);
-                match made.below(8) {
+                match made.below(9) {
                     0 => {}
                     1 => sheets.put(cell, number(made.below(9) as f64 / 4.0)),
                     2 => sheets.text(cell, ["12", "x", "TRUE", "1.5"][made.below(4)]),
                     3 => sheets.error(cell, "#N/A"),
+                    4 if made.below(4) == 0 => sheets.put(cell, Content::Withheld),
+                    4 => sheets.put(cell, Content::Unverified(Value::Number(2.0))),
                     _ => {
                         let text = made.formula(2);
                         sheets.formula(cell, &text);
@@ -289,17 +496,15 @@ fn on_demand_is_the_naive_full_calculation_in_any_order_and_thread() {
             }
         }
         let all: Vec<Cell> = texts.iter().map(|(cell, _)| *cell).collect();
-        let alone: Vec<Value> = all.iter().map(|cell| sheets.value(*cell)).collect();
+        let alone: Vec<(Value, bool)> = all.iter().map(|cell| alone(&sheets, *cell)).collect();
         let run = |order: Vec<usize>| {
             let mut calculation = Calculation::new(&sheets, &Never, SETUP);
             for i in order {
-                assert_eq!(
-                    calculation.value(all[i]).unwrap(),
-                    alone[i],
-                    "seed {seed}: {:?} {texts:?}",
-                    all[i]
-                );
-                assert_eq!(calculation.value(all[i]).unwrap(), alone[i], "asked again");
+                for asked in ["first", "again"] {
+                    let value = calculation.value(all[i]).unwrap();
+                    let found = (value, calculation.unverified(all[i]));
+                    assert_eq!(found, alone[i], "seed {seed}, {asked}: {:?} {texts:?}", all[i]);
+                }
             }
         };
         std::thread::scope(|scope| {

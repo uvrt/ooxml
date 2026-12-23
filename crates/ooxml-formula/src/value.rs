@@ -4,6 +4,7 @@
 //! Must not: calculate anything.
 
 use crate::evaluate::Content;
+use crate::parse::Formula;
 use std::sync::Arc;
 
 /// A cell of one of the host's sheets, rows and columns from 1; ordered by sheet, row and
@@ -88,6 +89,22 @@ pub enum Reason {
     Withheld,
 }
 
+impl Reason {
+    /// The reason as a reply names it.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Reason::UnknownFunction => "unknown_function",
+            Reason::Unsupported => "unsupported",
+            Reason::Unmeasured => "unmeasured",
+            Reason::Reference => "reference",
+            Reason::Unreadable => "unreadable",
+            Reason::Circular => "circular",
+            Reason::Withheld => "withheld",
+        }
+    }
+}
+
 /// The first cause of a value that is not calculated: the same whichever cell is asked for
 /// first.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -136,6 +153,10 @@ pub trait Cells {
     /// What `at` holds ([`Value::Blank`] where nothing is stored).
     fn cell(&self, at: Cell) -> Content;
 
+    /// The formula of the cell `at`, which [`Cells::cell`] said holds one: asked for once, when
+    /// it is calculated.
+    fn formula(&self, at: Cell) -> Arc<Formula>;
+
     /// The first stored cell of `area` after `after` (from its start for `None`), row by row
     /// (measured: of a range's errors, the first row's wins).
     fn next(&self, area: &Area, after: Option<Cell>) -> Option<(Cell, Content)>;
@@ -152,6 +173,11 @@ pub trait Cells {
     /// # Errors
     /// Why the host does not give them, usually [`Reason::Reference`].
     fn named(&self, text: &str, at: Cell) -> Result<Area, Reason>;
+
+    /// Whether a formula's text result is one the host does not tell ([`Reason::Withheld`]).
+    fn withholds(&self, _text: &str) -> bool {
+        false
+    }
 }
 
 /// What stops an operation: one of Excel's errors, or an input not measured.

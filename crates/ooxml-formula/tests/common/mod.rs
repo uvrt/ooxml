@@ -1,18 +1,23 @@
 //! Made-up sheets in memory: the `Cells` port the tests, the bench and the examples share.
 #![allow(dead_code)] // each test program uses its part
 
-use ooxml_formula::{Area, Calculation, Cell, Cells, Content, ExcelError, Formulas, Reason, Setup, Value};
+use ooxml_formula::{Area, Calculation, Cell, Cells, Content, ExcelError, Formula, Formulas, Reason, Setup, Value};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 /// Sheets 1 (`R`) and 2 (`D`), and one name (`Rates`, over `D!C1:C6`).
 #[derive(Default)]
 pub struct Sheets {
     pub cells: BTreeMap<Cell, Content>,
     pub formulas: Formulas,
+    pub read: Vec<Arc<Formula>>,
+    /// The text no value may hold; empty for none.
+    pub secret: &'static str,
 }
 
 pub const SETUP: Setup = Setup {
     cells: 50_000_000,
+    bytes: usize::MAX,
     en_us: true,
 };
 
@@ -38,7 +43,8 @@ impl Sheets {
 
     pub fn formula(&mut self, at: Cell, text: &str) {
         let formula = self.formulas.read(text, at);
-        self.put(at, Content::Formula(formula));
+        self.read.push(formula);
+        self.put(at, Content::Formula(self.read.len() as u64 - 1));
     }
 
     pub fn text(&mut self, at: Cell, text: &str) {
@@ -63,6 +69,13 @@ impl Sheets {
 impl Cells for Sheets {
     fn cell(&self, at: Cell) -> Content {
         self.cells.get(&at).cloned().unwrap_or(Content::Value(Value::Blank))
+    }
+
+    fn formula(&self, at: Cell) -> Arc<Formula> {
+        match self.cells.get(&at) {
+            Some(Content::Formula(number)) => Arc::clone(&self.read[usize::try_from(*number).unwrap()]),
+            _ => unreachable!("asked for a cell without a formula"),
+        }
     }
 
     fn next(&self, area: &Area, after: Option<Cell>) -> Option<(Cell, Content)> {
@@ -95,11 +108,15 @@ impl Cells for Sheets {
 
     fn named(&self, text: &str, _: Cell) -> Result<Area, Reason> {
         match text {
-            "Rates" => Ok(Area {
+            "Rates" | "D!Rates" => Ok(Area {
                 first: at(2, 1, 3),
                 last: at(2, 6, 3),
             }),
             _ => Err(Reason::Reference),
         }
+    }
+
+    fn withholds(&self, text: &str) -> bool {
+        !self.secret.is_empty() && text.contains(self.secret)
     }
 }
