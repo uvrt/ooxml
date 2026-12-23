@@ -16,7 +16,7 @@
 //! Must not: name a cell's value in an error.
 
 use super::super::query::Count;
-use super::pass::{counted, Read};
+use super::pass::{counted, Numeral, Read};
 use super::plan::{DeriveError, Stop};
 use super::rows::{item_text, RowsTable, MAX_HELD};
 use ooxml_base::pystr::py_space;
@@ -140,6 +140,7 @@ fn part_value(cell: &Read, part: &str, position: u32) -> Read {
         row: position,
         cleaned: cell.cleaned,
         unmatched: false,
+        number: Numeral::Pass,
     }
 }
 

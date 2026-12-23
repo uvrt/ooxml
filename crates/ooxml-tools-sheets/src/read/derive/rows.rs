@@ -18,7 +18,7 @@ use super::super::found::table_value;
 use super::super::query::{Count, PLAIN};
 use super::finish::{notes, sorted, Built, Derived, Order};
 use super::of_dataset::measured;
-use super::pass::{counted, group_part, type_pass, typed_key, Coercing, Pass, Read, Rows, SortKey, State};
+use super::pass::{counted, group_part, type_pass, typed_key, Coercing, Numeral, Pass, Read, Rows, SortKey, State};
 use super::plan::{fold, Arguments, Columns, DeriveError, Plan, Stop};
 use super::stages::Staged;
 use super::{keyed, Reading};
@@ -137,6 +137,7 @@ impl RowsTable {
                     row: u32::try_from(position).unwrap_or(u32::MAX),
                     cleaned: value.cleaned,
                     unmatched: value.unmatched,
+                    number: Numeral::Pass,
                 };
                 held.push(match &keyed {
                     Some(keyed) => {
@@ -323,6 +324,7 @@ pub(super) fn filtered<C: Columns>(
     let filled_from = marked(table, &built);
     Ok(Derived {
         address: table.address.clone(),
+        settings: reading.text.clone(),
         columns: table.columns.clone(),
         key_columns: table.keys,
         types: (0..width).map(|o| plan.type_of(o)).collect(),

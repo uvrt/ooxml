@@ -1,7 +1,7 @@
 //! Owns: the steps after a text holder's address -- a paragraph (`/pN`) and a run in it
 //! (`/pN/rM`) -- read as 0.1's `_step` reads them ([`scope`]), on a shape, a table's cell or a
 //! slide's speaker notes (`256/notes/p0`, [`notes_steps`]): `not_found` for a paragraph or run
-//! that is not there, or a step it does not know, in 0.1's words.
+//! that is not there (saying which are, counted from 0), or a step it does not know.
 //!
 //! Must not: write anything, or know what a tool does with the scope.
 
@@ -54,10 +54,7 @@ pub(crate) fn scope(holder: &Holder<'_>, target: &str, steps: &str, field: &str)
         .map(|b| b.child_elements().filter(|e| local(e) == "p").collect())
         .unwrap_or_default();
     let Some(paragraph) = paragraphs.get(p) else {
-        return Err(not_found(format!(
-            "{address} has {} paragraphs; no p{p}",
-            paragraphs.len()
-        )));
+        return Err(not_found(there(address, "paragraph", paragraphs.len(), p)));
     };
     let Some(second) = parts.next() else {
         return Ok(Scope::Paragraph(p));
@@ -70,12 +67,25 @@ pub(crate) fn scope(holder: &Holder<'_>, target: &str, steps: &str, field: &str)
         .filter(|e| matches!(local(e), "r" | "fld"))
         .count();
     if r >= runs {
-        return Err(not_found(format!("{address}/p{p} has {runs} runs; no r{r}")));
+        return Err(not_found(there(&format!("{address}/p{p}"), "run", runs, r)));
     }
     match parts.next() {
         Some(step) => Err(unknown(step)),
         None => Ok(Scope::Run { paragraph: p, run: r }),
     }
+}
+
+/// What `place` has of `kind` (`paragraph`, `run`), when it has no number `asked`: how many
+/// and which, counted from 0.
+fn there(place: &str, kind: &str, count: usize, asked: usize) -> String {
+    let letter = kind.get(..1).unwrap_or_default();
+    let last = count.saturating_sub(1);
+    let has = match count {
+        0 => return format!("{place} has no {kind}s, so no {letter}{asked}"),
+        1 => format!("1 {kind}, {letter}0"),
+        _ => format!("{count} {kind}s, {letter}0 to {letter}{last}"),
+    };
+    format!("{place} has {has}; no {letter}{asked} ({kind}s count from {letter}0)")
 }
 
 /// A step 0.1's `_step` does not know, refused in its words: `not_found` listing `options`
@@ -131,4 +141,22 @@ fn notes_body(call: &DeckCall<'_>, slide_part: &str) -> Option<Arc<Element>> {
     let path = notes::body_path(tree.root())?;
     let shape = shape_at(tree.root(), &path)?;
     child(shape, "txBody").map(|b| Arc::new(b.clone()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::there;
+
+    #[test]
+    fn what_is_there_is_named_and_counted_from_0() {
+        assert_eq!(
+            there("256.2", "paragraph", 1, 1),
+            "256.2 has 1 paragraph, p0; no p1 (paragraphs count from p0)"
+        );
+        assert_eq!(
+            there("256.2", "paragraph", 3, 3),
+            "256.2 has 3 paragraphs, p0 to p2; no p3 (paragraphs count from p0)"
+        );
+        assert_eq!(there("256.2/p0", "run", 0, 0), "256.2/p0 has no runs, so no r0");
+    }
 }

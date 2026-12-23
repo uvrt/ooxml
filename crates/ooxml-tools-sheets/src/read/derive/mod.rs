@@ -60,7 +60,7 @@ use ooxml_sheets::source::{cut_sources, read_table, Region, TableCells, LIST_JOI
 use ooxml_tools::datasets::{Dataset, DatasetAccess, DatasetError, DefinedFrom, Definition, Markdown};
 use ooxml_tools::sources::Cell as DataCell;
 use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, TryCall, WayOut};
-use pass::{second_pass, type_pass, Coercing, Read, Rows};
+use pass::{second_pass, type_pass, Coercing, Numeral, Read, Rows};
 use plan::{Arguments, Columns, DeriveError, MeasureArgs, Plan, Stop};
 use rows::{filtered, to_filter, Kept, Over, RowsTable};
 use serde_json::{json, Map, Value};
@@ -106,6 +106,7 @@ impl Rows for TableRows<'_, '_> {
             row,
             cleaned: value.cleaned,
             unmatched: value.unmatched,
+            number: Numeral::Pass,
         })
     }
 }
@@ -202,7 +203,9 @@ fn derive_staged(
     call: Option<&BookCall<'_>>,
 ) -> Result<Made, Stop> {
     let (table, staged) = stages::staged(args, left, right, call.map(|c| c.settings))?;
+    let same = |s: &&ReadSettings| right.is_none_or(|r| r.settings() == Some(*s));
     let reading = Reading {
+        text: left.settings().filter(same).cloned(),
         date1904: table.date1904,
         dataset: Some(true),
         ..reading
@@ -278,6 +281,7 @@ pub(crate) fn xlsx_derive(args: &XlsxDerive, call: &BookCall<'_>, _: &dyn Cancel
     let where_ = listed(asked, "where");
     let (given, order) = arguments(args, &where_);
     let reading = Reading {
+        text: Some(call.settings.clone()),
         date1904: call.book.date1904(),
         dataset: None,
         settings: Cow::Borrowed(call.settings),
@@ -396,6 +400,8 @@ fn arguments<'a>(args: &'a XlsxDerive, where_: &'a [Map<String, Value>]) -> (Arg
 /// text cell in the locale's day order is a date, where the workbook was opened not to read
 /// such dates.
 struct Reading<'s> {
+    /// How the rows' text reads as numbers, for the dataset kept (`None`: not known).
+    text: Option<ReadSettings>,
     date1904: bool,
     dataset: Option<bool>,
     settings: Cow<'s, ReadSettings>,
@@ -422,7 +428,8 @@ fn derive<'r, R: Rows + Columns>(
     let state = second_pass(&plan, rows, &coercing)?;
     let sourcing = sourcing(state.used > 0);
     let derived = finish(&plan, &state, &sourcing, order)?;
-    Ok((plan, derived))
+    let settings = reading.text.clone();
+    Ok((plan, Derived { settings, ..derived }))
 }
 
 /// The reading under which a text cell in the locale's day order is a date, when the
@@ -541,6 +548,7 @@ fn dataset(
         .collect();
     let detail = DerivedDetail {
         date1904: derived.date1904,
+        settings: derived.settings.clone(),
         unrounded: derived
             .unrounded
             .iter()

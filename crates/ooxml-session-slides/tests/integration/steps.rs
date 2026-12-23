@@ -20,6 +20,25 @@ const PLAN: &[u8] = include_bytes!(
 );
 const NOTED: &[u8] = include_bytes!("../../../ooxml-slides/tests/fixtures/notes-by-pptx-agent-0.1.pptx");
 const TABLE: &[u8] = include_bytes!("../../../ooxml-oracle/frozen/pptx2svg/decks/vrt/table test.pptx");
+/// 0.1's words for a paragraph that is not there, and today's: which are, counted from p0
+/// (round 74).
+const REWORDED: [(&str, &str); 6] = [
+    ("has 0 paragraphs; no p0", "has no paragraphs, so no p0"),
+    (
+        "1 paragraphs; no p9",
+        "1 paragraph, p0; no p9 (paragraphs count from p0)",
+    ),
+    (
+        "1 paragraphs; no p7",
+        "1 paragraph, p0; no p7 (paragraphs count from p0)",
+    ),
+    (
+        "1 paragraphs; no p5",
+        "1 paragraph, p0; no p5 (paragraphs count from p0)",
+    ),
+    ("1 runs; no r3", "1 run, r0; no r3 (runs count from r0)"),
+    ("1 runs; no r4", "1 run, r0; no r4 (runs count from r0)"),
+];
 const RECORDED: &str = include_str!("notes-steps-0.1.json");
 
 /// The notes placeholder's `p:txBody` in the saved deck.
@@ -35,7 +54,11 @@ fn notes_body(saved: &[u8]) -> String {
 
 #[test]
 fn paragraphs_and_runs_as_targets_are_as_0_1_has_them() {
-    let cases: Vec<Value> = serde_json::from_str(RECORDED).unwrap();
+    let recorded = REWORDED.iter().fold(RECORDED.to_owned(), |all, (said, now)| {
+        assert!(all.contains(said), "{said}");
+        all.replace(said, now)
+    });
+    let cases: Vec<Value> = serde_json::from_str(&recorded).unwrap();
     assert_eq!(cases.len(), 39);
     for case in &cases {
         let name = case["case"].as_str().unwrap();
