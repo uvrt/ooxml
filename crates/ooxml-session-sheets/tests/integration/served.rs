@@ -168,13 +168,6 @@ fn every_form_of_a_read_gives_it_and_a_columns_rules_clean_it() {
         data["not_calculated"],
         json!([{"reason": "unknown_function", "name": "NOPE", "at": "Lines!C4", "count": 1}])
     );
-    // the other tools give saved values only
-    let found = call(
-        &s,
-        "xlsx_query",
-        json!({"doc": d, "source": "t:lines", "columns": ["double"]}),
-    );
-    assert!(!found.to_string().contains("calculated"), "{found}");
 }
 
 #[test]
@@ -228,6 +221,51 @@ fn nothing_is_said_of_a_hidden_cell_not_even_whether_it_is_saved() {
             {"reason": "withheld", "at": "Lines!G6", "count": 2},
         ])
     );
+}
+
+#[test]
+fn a_term_only_a_formula_joins_is_told_by_no_value() {
+    let s = session();
+    let config = SessionConfig {
+        tables: Some(declarations(&json!([{"redact": ["Acme", "re:9{3}"], "with": "[x]"}])).unwrap()),
+        policies: Vec::new(),
+    };
+    s.format_settings().set(DocKind::Xlsx, Arc::new(config));
+    // a comparison of two pieces shown tells nothing they do not; one that names the term does.
+    // A number is as a saved one of its value is, whatever pattern its digits match
+    let rows = sheet(&[
+        &["Ac", "me", "99", "999"],
+        &[
+            "=A1&amp;B1",
+            "=C1&amp;9",
+            "=IF(A2=\"x\",1,0)",
+            "=IF(A1&amp;B1=\"x\",1,0)",
+            "=IF(A1&amp;B1=\"Acme\",1,0)",
+            "=\"no \"&amp;A1",
+        ],
+        &["=C1*10+9", "=999|999", "{3}=C1*10+9", "{3}999"],
+    ]);
+    let d = opened(&s, &[("S", rows)], "");
+    let data = read(&s, &d, "S!A2:F2", json!({}));
+    assert_eq!(values(&data), json!([[null, null, null, 0, null, "no Ac"]]), "{data}");
+    let why = &data["not_calculated"];
+    assert_eq!(
+        (&why[0]["reason"], &why[0]["count"]),
+        (&json!("withheld"), &json!(4)),
+        "{data}"
+    );
+    let data = read(&s, &d, "S!A3:D3", json!({}));
+    let shown = |c: usize| {
+        let cell = &data["rows"][0][c];
+        (
+            cell["v"].clone(),
+            cell["t"].clone(),
+            cell["text"].clone(),
+            cell["shown"].clone(),
+        )
+    };
+    assert_eq!(shown(0), shown(1), "{data}");
+    assert_eq!(shown(2), shown(3), "{data}");
 }
 
 #[test]

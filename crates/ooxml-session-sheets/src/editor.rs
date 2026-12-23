@@ -8,9 +8,11 @@
 //! Must not: work an edit out, or outlive the call.
 
 use crate::book::Book;
+use ooxml_base::Cancel;
 use ooxml_fonts::OfficeTables;
 use ooxml_session::edit_seam::{commit_call, CallCommit, CommitRefused};
 use ooxml_session::PartChange;
+use ooxml_sheets::calculated::Versions;
 use ooxml_sheets::cells::ReadSettings;
 use ooxml_store::{Command, Txn};
 use ooxml_tools::ToolError;
@@ -25,6 +27,8 @@ pub(crate) struct CallEditor<'a> {
     pub(crate) commit: CallCommit<'a, Book>,
     pub(crate) settings: &'a ReadSettings,
     pub(crate) office: &'a OfficeTables,
+    pub(crate) versions: &'a Versions,
+    pub(crate) cancel: &'a dyn Cancel,
 }
 
 impl BookEditor for CallEditor<'_> {
@@ -33,6 +37,8 @@ impl BookEditor for CallEditor<'_> {
             edit,
             settings: self.settings,
             office: self.office,
+            versions: self.versions,
+            cancel: self.cancel,
         };
         let (out, changed) = commit_call(self.commit, &command)?;
         Ok(Edited { out, changed })
@@ -44,6 +50,8 @@ struct Commit<'e> {
     edit: &'e dyn BookEdit,
     settings: &'e ReadSettings,
     office: &'e OfficeTables,
+    versions: &'e Versions,
+    cancel: &'e dyn Cancel,
 }
 
 impl Command<Book> for Commit<'_> {
@@ -67,6 +75,8 @@ impl Command<Book> for Commit<'_> {
             package: book.package(),
             version: tx.base().number(),
             office: self.office,
+            versions: self.versions,
+            cancel: self.cancel,
         };
         let prepared = self.edit.prepare(&head).map_err(CommitRefused::Tool)?;
         for part in prepared.reads {

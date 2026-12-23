@@ -65,6 +65,7 @@ impl FormatCall for SheetsCall<'_> {
             regions: self.read.regions(),
             sources: self.read.sources(),
             versions: self.versions,
+            cancel: self.cancel,
             settings: self.settings,
             limits: self.limits,
             noted: self.book.noted(),

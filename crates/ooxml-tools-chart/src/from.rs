@@ -2,8 +2,7 @@
 //! `tools/shared.py` takes them for every format (`_chart_rows`, `_from_rows`, `_set_blanks`):
 //! `from` (`add`, `set_values`, `add_series`) read through the rows the host resolved
 //! ([`GraphicWriter::rows`]: a dataset `d:`, a run of its rows, another open document's
-//! table `t:`, a workbook's saved values among them, refused by the host where Excel would
-//! recalculate them), its `columns` picked by name and its values made the literal
+//! table `t:`, its formulas' values as the workbook's own reads give them), its `columns` picked by name and its values made the literal
 //! categories, series and values the action takes -- category labels as a cell's text, dates
 //! in `date_format` as dates (`DateCategory`), series values numbers (a blank a blank point,
 //! text never converted), the rows matched to an existing chart's categories by label
