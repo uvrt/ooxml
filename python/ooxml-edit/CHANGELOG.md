@@ -4,6 +4,13 @@ Versions are those in `pyproject.toml`; none is published to PyPI yet. Each vers
 reaches `main` is tagged `v<version>` on the commit that brought it, from 0.62.0; the
 earlier ones were never tagged.
 
+## 0.131.6 -- v2026.12.23.1
+
+### Changed
+
+`ooxml_edit.convert.Converter`: a format's converter can give its `markdown()` options of its own
+(xlsx-agent's `repeated_rows`). Nothing changes for its callers.
+
 ## 0.131.5 -- v2026.12.20.3
 
 ### Added
