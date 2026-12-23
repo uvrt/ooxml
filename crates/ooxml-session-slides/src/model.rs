@@ -511,7 +511,6 @@ impl DocModel for DeckDoc {
     }
 
     fn rebase(change: &DeckChange, past: &DeckChange, first: First) -> Result<DeckChange, DeckError> {
-        let conflict = || DeckError::Patch(PatchError::Conflict(Vec::new()));
         match (patches_of(change), patches_of(past)) {
             (Some((part, patches)), Some((other, earlier))) if normalize(part) == normalize(other) => {
                 // at one insertion point, the change published first keeps its place first
@@ -520,15 +519,16 @@ impl DocModel for DeckDoc {
             }
             _ => {}
         }
-        match (change, past) {
-            // a patch never moves past its part changed whole, nor that past a patch of it
-            (DeckChange::Patched { part, .. }, other) | (other, DeckChange::Patched { part, .. })
-                if whole_parts(other).iter().any(|p| p == part) =>
-            {
-                Err(conflict())
-            }
-            _ => Ok(change.clone()),
+        // a part changed by patches (a writer's, or another editor's landing by shape) never
+        // moves past the same part changed whole, nor that past it: the whole one holds the
+        // part without the patches
+        let meets = |patched: &DeckChange, other: &DeckChange| {
+            patches_of(patched).is_some_and(|(part, _)| whole_parts(other).contains(&normalize(part)))
+        };
+        if meets(change, past) || meets(past, change) {
+            return Err(DeckError::Patch(PatchError::Conflict(Vec::new())));
         }
+        Ok(change.clone())
     }
 
     fn merged(change: &DeckChange, into: &mut KeySet<DeckKey>) {
