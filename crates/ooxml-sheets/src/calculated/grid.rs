@@ -11,7 +11,7 @@ use crate::cells::area_of;
 use crate::items::is_main;
 use crate::source::meet;
 use crate::store::{
-    narrow, CellRef, Columns, Decoded, FormulaKind, FormulaRef, Item, Kind, RowBlock, RowEntry, SheetStore, CELLS,
+    narrow, CellRef, Columns, Decoded, FormulaKind, FormulaRef, Item, Kind, Placed, RowEntry, SheetStore, CELLS,
 };
 use crate::{Area, Cell};
 use ooxml_base::Cancel;
@@ -46,8 +46,6 @@ pub(super) struct Master {
 pub(super) struct Block {
     pub(super) area: Area,
     pub(super) kind: &'static str,
-    /// Whether each of its cells has a saved value.
-    pub(super) saved: bool,
 }
 
 /// A sheet's blocks of more than one cell, in the order of the file, in runs with the area
@@ -57,6 +55,8 @@ pub(super) struct Blocks {
     all: Vec<Block>,
     run: usize,
     around: Vec<Area>,
+    /// Whether each of a block's cells has a saved value ([`Grid::saved`]).
+    saved: OnceLock<Box<[bool]>>,
 }
 
 impl Blocks {
@@ -69,14 +69,17 @@ impl Blocks {
             around: around.collect(),
             run,
             all,
+            saved: OnceLock::new(),
         }
     }
 
-    /// Those that meet `area`, in the order of the file.
-    pub(super) fn meeting(&self, area: Area) -> impl Iterator<Item = &Block> {
-        let runs = self.all.chunks(self.run.max(1)).zip(&self.around);
-        let near = runs.filter(move |(_, around)| meet(area, **around));
-        near.flat_map(|(run, _)| run).filter(move |b| meet(area, b.area))
+    /// Those that meet `area`, each with its place, in the order of the file.
+    pub(super) fn meeting(&self, area: Area) -> impl Iterator<Item = (usize, &Block)> {
+        let size = self.run.max(1);
+        let runs = self.all.chunks(size).zip(&self.around).enumerate();
+        let near = runs.filter(move |(_, (_, around))| meet(area, **around));
+        let each = near.flat_map(move |(n, (run, _))| (n * size..).zip(run));
+        each.filter(move |(_, b)| meet(area, b.area))
     }
 }
 
@@ -140,7 +143,7 @@ impl<'g> Found<'g> {
 }
 
 /// Every cell on the grid of `blocks`, in the order of the file.
-fn every(blocks: &[Arc<RowBlock>]) -> impl Iterator<Item = Found<'_>> {
+fn every(blocks: &[Placed]) -> impl Iterator<Item = Found<'_>> {
     blocks.iter().enumerate().flat_map(|(n, block)| {
         let rows = (0..block.rows()).filter_map(move |k| block.row(k));
         rows.flat_map(move |view| {
@@ -161,10 +164,12 @@ impl Grid {
             false => Ok(()),
         };
         look(true)?;
-        store.items_from(0, false, &mut |item| match item {
-            Item::Row(row) => look(row.index.is_multiple_of(CANCEL_EVERY)).is_ok(),
-            Item::Other(_) => true,
-        })?;
+        if !store.ended() {
+            store.items_from(0, false, &mut |item| match item {
+                Item::Row(row) => look(row.index.is_multiple_of(CANCEL_EVERY)).is_ok(),
+                Item::Other(_) => true,
+            })?;
+        }
         look(true)?; // before what is left is read in one go
         let cells = store.decoded()?;
         let mut index = Index {
@@ -173,38 +178,30 @@ impl Grid {
             }),
             ..Index::default()
         };
-        let (mut ordered, mut last, mut formulas, mut blocks) = (true, (0, 0), 0, Vec::new());
+        let (mut ordered, mut last, mut formulas, mut blocks) = (true, 0, 0, Vec::new());
         for (n, block) in cells.blocks().iter().enumerate() {
             look(true)?;
             index.before.push(formulas);
             formulas += u32::try_from(block.formulas()).unwrap_or(u32::MAX);
-            for view in (0..block.rows()).filter_map(|k| block.row(k)) {
-                let number = view.entry.number();
-                ordered &= last.0 < number;
-                last = (number, 0);
-                for cell in view.cells() {
-                    let found = Found::of(n, view.entry, cell);
-                    ordered &= !cell.off_grid() && found.at.row == number && last.1 < found.at.column;
-                    last.1 = found.at.column;
-                    let Some(formula) = cell.formula().filter(|_| !cell.off_grid()) else {
-                        continue;
-                    };
-                    if let Some(kind) = filling(&formula) {
-                        let area = formula.reference().and_then(area_of);
-                        blocks.extend(area.filter(|a| a.first != a.last).map(|area| Block {
-                            area,
-                            kind,
-                            saved: false,
-                        }));
-                    } else if let (FormulaKind::Shared, Some(_), Some(group)) =
-                        (formula.kind(), formula.text(), formula.group())
-                    {
-                        index.masters.entry(group.into()).or_default().push(Master {
-                            place: found.place,
-                            at: found.at,
-                            formula: OnceLock::new(),
-                        });
-                    }
+            let traits = block.traits();
+            let number = |entry: Option<&RowEntry>| entry.map_or(last, RowEntry::number);
+            ordered &= traits.ordered && last < number(block.entries().first());
+            last = number(block.entries().last());
+            for at in &traits.filling {
+                let formula = block.cell(*at).formula();
+                let filled = formula.and_then(|f| Some((filling(&f)?, f.reference().and_then(area_of)?)));
+                let filled = filled.filter(|(_, area)| area.first != area.last);
+                blocks.extend(filled.map(|(kind, area)| Block { area, kind }));
+            }
+            for at in &traits.masters {
+                let (cell, row) = (block.cell(*at), block.row_of(*at));
+                if let (Some(row), Some(group)) = (row, cell.formula().and_then(|f| f.group())) {
+                    let Found { at, place, .. } = Found::of(n, row, cell);
+                    index.masters.entry(group.into()).or_default().push(Master {
+                        place,
+                        at,
+                        formula: OnceLock::new(),
+                    });
                 }
             }
         }
@@ -214,25 +211,50 @@ impl Grid {
             order.dedup_by_key(|(at, _)| *at);
             index.order = Some(order);
         }
-        // blocks apart hold no more cells than the sheet: past that they overlap, and are not saved
-        let mut left = blocks.len() + cells.blocks().iter().map(|b| b.cells()).sum::<usize>();
-        let unfilled = Grid {
-            cells,
-            index: Arc::new(index),
-        };
-        for block in &mut blocks {
-            look(true)?;
-            block.saved = unfilled.filled(block.area, &mut left);
-        }
-        let Grid { cells, index } = unfilled;
-        // it is this one's alone
-        let mut index = Arc::into_inner(index).unwrap_or_default();
         index.blocks = Blocks::new(blocks);
         index.own = index.taken();
         Ok(Grid {
             cells,
             index: Arc::new(index),
         })
+    }
+
+    /// The first block that meets `area`, in the order of the file, but those `kept` says yes to
+    /// whose cells each have a saved value. Whether they have is a fact of the sheet's cells,
+    /// found once for all its blocks, by the first read that takes saved values.
+    ///
+    /// # Errors
+    /// A stop, while it is found.
+    pub(super) fn barred(
+        &self,
+        area: Area,
+        kept: impl Fn(&Block) -> bool,
+        cancel: &dyn Cancel,
+    ) -> Result<Option<&Block>, Stopped> {
+        for (n, block) in self.index.blocks.meeting(area) {
+            if !kept(block) || !self.saved(cancel)?.get(n).is_some_and(|saved| *saved) {
+                return Ok(Some(block));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Whether each cell of each block has a saved value, by the block's place.
+    fn saved(&self, cancel: &dyn Cancel) -> Result<&[bool], Stopped> {
+        let blocks = &self.index.blocks;
+        if let Some(known) = blocks.saved.get() {
+            return Ok(known);
+        }
+        // blocks apart hold no more cells than the sheet: past that they overlap, and are not saved
+        let mut left = blocks.all.len() + self.cells.blocks().iter().map(|b| b.cells()).sum::<usize>();
+        let mut saved = Vec::with_capacity(blocks.all.len());
+        for block in &blocks.all {
+            if cancel.is_cancelled() {
+                return Err(Stopped::Cancelled);
+            }
+            saved.push(self.filled(block.area, &mut left));
+        }
+        Ok(blocks.saved.get_or_init(|| saved.into()))
     }
 
     /// The cells of `store`, read to its end before, found by their `index`.
@@ -272,7 +294,7 @@ impl Grid {
 
     /// The first block whose last row is `row` or after it, in a sheet in order.
     fn block_from(&self, row: u32) -> usize {
-        let before = |b: &Arc<RowBlock>| b.entries().last().is_some_and(|e| e.number() < row);
+        let before = |b: &Placed| b.entries().last().is_some_and(|e| e.number() < row);
         self.cells.blocks().partition_point(before)
     }
 
@@ -390,7 +412,7 @@ impl Index {
         let masters = self.masters.values().map(|m| 64 + m.capacity() * size_of::<Master>());
         self.before.capacity() * 4
             + order * size_of::<(Cell, (usize, u32))>()
-            + self.blocks.all.capacity() * size_of::<Block>()
+            + self.blocks.all.capacity() * (size_of::<Block>() + 1)
             + masters.sum::<usize>()
     }
 }
