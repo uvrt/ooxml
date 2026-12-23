@@ -18,11 +18,13 @@ mod label;
 mod pattern;
 mod placed;
 mod qualify;
+mod writes;
 
 pub use label::{date_value, label, moment_key, what};
 pub use pattern::{date_pattern, pattern_problem, DatePattern, TOKENS, TOKENS_TEXT};
 pub use placed::{first_rows, placed, thousands, Placed};
 pub use qualify::{doc_order, is_handle, qualified, qualify, Prefixes};
+pub use writes::{ValueAt, WritesValues};
 
 use crate::{ErrorCode, GivenCall, Refusal, ToolError, WayOut};
 use ooxml_base::pyfmt::repr_str;

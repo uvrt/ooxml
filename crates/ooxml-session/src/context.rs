@@ -99,8 +99,9 @@ pub struct CallContext {
     pub host: Option<Arc<dyn FormatHost>>,
     /// How the sources the host resolved for the call write a run of their addresses: each by
     /// the format of the document it is in (`merge_sources`), for a reply or a record saying
-    /// where values came from; `None`: as they are.
-    pub sources_merge: Option<Arc<dyn ooxml_tools::sources::SourceMerge + Send + Sync>>,
+    /// where values came from, and one of their values as a reference to it writes it;
+    /// `None`: as they are, none written.
+    pub sources_merge: Option<Arc<dyn ooxml_tools::sources::WritesValues + Send + Sync>>,
     /// The call's typed field, taken by the host apart from its arguments
     /// ([`ooxml_tools::typed`]): the one carrier of it from the acceptance to the tool, which
     /// reads it through its arguments' `from_taken`; `None`: the call has none.

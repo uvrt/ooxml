@@ -21,6 +21,7 @@
 mod address;
 mod expand;
 mod value;
+mod writes;
 
 pub use address::{
     bad_format, date_suffix, format_error, is_date_pattern, qualified, quote, segments, split, strip_format, Segment,
@@ -438,7 +439,7 @@ pub fn record(
     address: &str,
     text: &str,
     format: Option<&str>,
-    sources: &dyn FactSources,
+    sources: &dyn SourceMerge,
 ) -> Map<String, Value> {
     let given = strip_format(address);
     let mut out = Map::new();
