@@ -427,6 +427,10 @@ id = "word-read-total-last-page-2026-12-19"
 reason = "word_read reads only the page asked for, so a page with a next_cursor says no total; the last page says it, its end offset (the Markdown's length in characters); page text and next_cursor are as before (the user's ruling, option b, efficiency step E6, lane eff-e6); 0.1 said the length on every page"
 
 [[decision]]
+id = "word-table-rooms-2026-12-23"
+reason = "a table keeps the widths it starts with where it goes on: in a later text column of another width, and at its place beside a drawing on the next page; one in percent has the narrowest column's width in every column; beside a drawing it is sized for its column, so one too wide for the room goes below the drawing (below compatibility mode 15 a table not in percent is sized for the room), and every drawn cell line, its fields' pages and its warnings are read from the layout its row was placed in (word/observations/room-table-word.json, probes/room_table_probe.py, modes 15 and 14), where 0.1 laid a table out again for each column and room and drew lines broken for another width; lane fid-paint, main's ruling, measured"
+
+[[decision]]
 id = "wordartvert-stacked-2026-12-02"
 reason = "a wordArtVert body's characters stand upright, stacked (observations/text-wordartvert.json); lane ph4-r1, main's ruling"
 

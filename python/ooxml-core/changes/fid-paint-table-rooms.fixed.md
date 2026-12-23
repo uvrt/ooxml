@@ -1,0 +1,3 @@
+- Word layout: a table that goes on in another room than it started in is laid out and drawn as Word does it. It keeps the widths it started with in a later text column and on the next page beside a drawing's room; one in percent has the narrowest column's width in every column; one too wide for the room beside a drawing goes below it.
+  - Before, each column and room laid the table out again, so a row split between two of them could repeat or lose lines, and the page drew lines broken for the table's first width, over each other.
+  - A `PAGE` field in such a table says the page it is drawn on, and the warnings name what the layout actually placed approximates, also on the page where a table goes on.

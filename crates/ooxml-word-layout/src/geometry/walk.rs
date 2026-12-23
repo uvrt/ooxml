@@ -33,6 +33,21 @@ pub struct Walked {
     pub paragraph_tops: Vec<(usize, Px)>,
 }
 
+impl Walked {
+    /// `next`, walked from where this ends, after it: its lines with their rows' places here.
+    pub(crate) fn append(&mut self, next: Walked) {
+        let before = u32::try_from(self.rows.len()).unwrap_or(u32::MAX);
+        self.lines.extend(next.lines.into_iter().map(|mut line| {
+            if let LineSource::Cell { row, .. } = &mut line.source {
+                *row = row.saturating_add(before);
+            }
+            line
+        }));
+        self.rows.extend(next.rows);
+        self.end = next.end;
+    }
+}
+
 /// How a flow is walked: from `top`, its text starting at `left`.
 #[derive(Debug, Clone, Copy)]
 pub struct WalkFrom {
@@ -153,11 +168,11 @@ fn walked<'o>(
                 }
                 let Ok(laid) = t.flow.place(&request) else { break };
                 y = laid.end;
-                for row in &laid.rows {
+                for (k, row) in laid.rows.iter().enumerate() {
                     out.lines.extend(super::lines::row_lines(
                         t,
                         t.flow.as_ref(),
-                        (index, row),
+                        (index, out.rows.len() + k, row),
                         None,
                         Px::int(i64::MAX / 4),
                     ));
