@@ -203,7 +203,10 @@ fn joins(old: &Pagination, change: Change, delta: isize, placed: Placed, state: 
     let old_position = shift(&state.position, -delta);
     let q = old.pages.binary_search_by(|page| page.start.cmp(&old_position)).ok()?;
     let page = old.pages.get(q)?;
-    if page.carried != state.carry || page.room_before != state.room || shifted(&page.lines_before, delta) != state.lines {
+    if page.carried != state.carry
+        || page.room_before != state.room
+        || shifted(&page.lines_before, delta) != state.lines
+    {
         // The page's foot opens with other lines of a note, its table goes on in another
         // room, or its paragraphs are broken otherwise.
         return None;

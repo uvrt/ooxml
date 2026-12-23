@@ -77,7 +77,9 @@ fn drawn_once(layout: &DocumentLayout, at: &str) {
         panic!("a row of no table");
     };
     let own = |flow: &Arc<dyn ooxml_word_layout::table::TableFlow>| {
-        (0..2).map(|b| flow.paragraph(b).unwrap().measured.lines.len()).collect::<Vec<_>>()
+        (0..2)
+            .map(|b| flow.paragraph(b).unwrap().measured.lines.len())
+            .collect::<Vec<_>>()
     };
     let first = own(rows[0].flow(t));
     for row in &rows {
@@ -107,7 +109,10 @@ fn a_row_split_across_columns_and_pages_draws_each_line_once() {
                     let mut m = model();
                     let d = open(&mut m, &body, settings);
                     let layout = engine().lay_out(&mut m, &d);
-                    drawn_once(&layout, &format!("{settings:?} {widths} {first}/{second} after {before}"));
+                    drawn_once(
+                        &layout,
+                        &format!("{settings:?} {widths} {first}/{second} after {before}"),
+                    );
                 }
             }
         }
@@ -182,7 +187,11 @@ fn a_page_field_in_a_room_says_the_page_it_is_drawn_on() {
                     lines.iter().any(|l| table.block + l.block == *block)
                 })
             });
-            assert_eq!(*value, (drawn.unwrap() + 1).to_string(), "after {before}, block {block}");
+            assert_eq!(
+                *value,
+                (drawn.unwrap() + 1).to_string(),
+                "after {before}, block {block}"
+            );
             // The page a reading of the table's own layout gives.
             let own = layout.pagination.pages.iter().position(|p| {
                 p.rows.iter().any(|r| {
@@ -197,7 +206,10 @@ fn a_page_field_in_a_room_says_the_page_it_is_drawn_on() {
             moved += usize::from(own != drawn);
         }
     }
-    assert!(moved > 0, "some field's page is not the one the table's own layout gives");
+    assert!(
+        moved > 0,
+        "some field's page is not the one the table's own layout gives"
+    );
 }
 
 /// `body` with its table the one of the version before, as an edit elsewhere shares it.
@@ -234,7 +246,15 @@ fn an_edit_above_moves_a_table_into_and_out_of_a_room() {
                 let mut kept = engine();
                 let d = open(&mut kept_model, &body((1, 1500)), settings);
                 let mut previous = kept.lay_out(&mut kept_model, &d);
-                for version in [(2, 1500), (2, 1200), (5, 1200), (5, 1500), (1, 1500), (1, 3000), (1, 1500)] {
+                for version in [
+                    (2, 1500),
+                    (2, 1200),
+                    (5, 1200),
+                    (5, 1500),
+                    (1, 1500),
+                    (1, 3000),
+                    (1, 1500),
+                ] {
                     let at = format!("{settings:?} {widths} after {version:?}");
                     let text = body(version);
                     let mut d = open(&mut kept_model, &text, settings);

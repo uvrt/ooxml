@@ -161,7 +161,11 @@ fn placed_layouts<'l>(
     begins: bool,
 ) -> Vec<&'l MeasuredTable> {
     let mut found: Vec<&std::sync::Arc<dyn ooxml_word_layout::table::TableFlow>> = Vec::new();
-    for row in laid.rows.iter().filter(|r| r.item == item && (begins || r.room.is_some())) {
+    for row in laid
+        .rows
+        .iter()
+        .filter(|r| r.item == item && (begins || r.room.is_some()))
+    {
         let flow = row.flow(t);
         if !found.iter().any(|f| std::sync::Arc::ptr_eq(f, flow)) {
             found.push(flow);

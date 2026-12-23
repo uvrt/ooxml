@@ -337,12 +337,13 @@ impl Laying<'_, '_, '_, '_> {
                 }
             }
         }
-        let checked = grid_lines(&self.spec, frame.column_width, frame.sized).and_then(|lines| {
-            match autofit_unmodelled(&self.spec).filter(|_| self.autofit && self.spec.extents.is_none()) {
-                Some(why) => Err(unsupported(why)),
-                None => Ok(lines),
-            }
-        });
+        let checked =
+            grid_lines(&self.spec, frame.column_width, frame.sized).and_then(|lines| {
+                match autofit_unmodelled(&self.spec).filter(|_| self.autofit && self.spec.extents.is_none()) {
+                    Some(why) => Err(unsupported(why)),
+                    None => Ok(lines),
+                }
+            });
         let lines = match checked {
             Ok(lines) => lines,
             Err(why) => {

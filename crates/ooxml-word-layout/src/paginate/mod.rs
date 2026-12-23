@@ -472,6 +472,20 @@ pub struct Resume {
     pub room: Option<crate::table::RoomAt>,
 }
 
+impl Resume {
+    /// The flow's start.
+    fn start() -> Resume {
+        Resume {
+            position: Position::default(),
+            page: 0,
+            number: 0,
+            carry: Arc::from(Vec::new()),
+            lines: LineStore::new(),
+            room: None,
+        }
+    }
+}
+
 /// Lays pages out from a start until the end, a stop, or until a caller says the rest is
 /// known.
 pub struct Paginator<'a> {
@@ -497,14 +511,7 @@ impl<'a> Paginator<'a> {
             mut carry,
             lines,
             mut room,
-        } = resume.unwrap_or(Resume {
-            position: Position::default(),
-            page: 0,
-            number: 0,
-            carry: Arc::from(Vec::new()),
-            lines: LineStore::new(),
-            room: None,
-        });
+        } = resume.unwrap_or_else(Resume::start);
         cx.lines.replace(lines);
         let mut first = true;
         // Where told to stop: pages the layout's caller drops, no state to go on from.

@@ -16,10 +16,13 @@ use ooxml_word_layout::DocumentLayout;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
-/// What has been said of each table the pages walked so far hold: the messages of its
-/// layouts' approximations, each with what it is about. A table's later pages may place it
-/// in a room of its own, whose layout approximates other things.
-pub(crate) type TablesSaid = HashMap<usize, Arc<BTreeSet<(String, String)>>>;
+/// What has been said of each table the pages walked so far hold: its layouts'
+/// approximations. A table's later pages may place it in a room of its own, whose layout
+/// approximates other things.
+pub(crate) type TablesSaid = HashMap<usize, TableSaid>;
+
+/// What has been said of one table: `(what it is about, message)`.
+type TableSaid = Arc<BTreeSet<(String, String)>>;
 
 /// One page as said: what it was said of, and what it said.
 struct Kept {
@@ -28,10 +31,10 @@ struct Kept {
     /// A story's drawing may be on any page (the walk's input).
     everywhere: bool,
     /// For each table on the page, what was said of it on the pages before.
-    prior: Vec<Option<Arc<BTreeSet<(String, String)>>>>,
+    prior: Vec<Option<TableSaid>>,
     said: Said,
     /// What has been said of each of them after it.
-    after: Vec<Option<Arc<BTreeSet<(String, String)>>>>,
+    after: Vec<Option<TableSaid>>,
 }
 
 /// What each page of the version laid out last said, by its laid page.
@@ -111,7 +114,8 @@ impl Walk {
         if let Some(kept) = found {
             out.extend(&kept.said);
             let after = tables_on.iter().zip(&kept.after);
-            self.tables.extend(after.filter_map(|(t, said)| Some((*t, said.clone()?))));
+            self.tables
+                .extend(after.filter_map(|(t, said)| Some((*t, said.clone()?))));
             self.stats.0 += 1;
             self.new.insert(key, kept);
             return;

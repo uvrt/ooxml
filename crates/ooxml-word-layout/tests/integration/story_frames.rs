@@ -6,8 +6,8 @@
 use super::relayout::verify;
 use super::support::{anchor, engine, field, model, open_with, para, run, Mono, Part, Versions, W};
 use ooxml_word_layout::facts::story_line_facts;
-use ooxml_word_layout::geometry::LineSource;
 use ooxml_word_layout::geometry::stories::{PageParts, StoryPage};
+use ooxml_word_layout::geometry::LineSource;
 use ooxml_word_layout::paint::{paint_page, DocumentNames, GlyphSize, PaintContext};
 use ooxml_word_layout::px::Px;
 use ooxml_word_layout::story_layout::FrameLimit;

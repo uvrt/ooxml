@@ -50,6 +50,9 @@ COLUMNS = ('<w:cols w:num="2" w:equalWidth="0"><w:col w:w="5200" w:space="426"/>
 
 #: The second wider.
 WIDENING = ('<w:cols w:num="2" w:equalWidth="0"><w:col w:w="3400" w:space="426"/><w:col w:w="5200"/></w:cols>')
+#: Three, the narrowest between the others.
+THREE = ('<w:cols w:num="3" w:equalWidth="0"><w:col w:w="3000" w:space="426"/><w:col w:w="2200" w:space="426"/>'
+         '<w:col w:w="2974"/></w:cols>')
 #: How a table's widths are stated: its ``w:tblW``, its layout, its cells' ``w:tcW`` (``None``: as
 #: the case's widths, in twips; empty: none).
 KINDS = {
@@ -82,8 +85,9 @@ def beside(rows: list, *, at: float = 0, size: tuple = (200, 200), fillers: int 
     return Case(fillers, rows, tblpr=KINDS[kind][1], widths=widths, before=[anchor]), "", kind
 
 
-def columns(rows: list, fillers: int, *, cols: str = COLUMNS, kind: str = "full") -> tuple:
-    return Case(fillers, rows, tblpr=KINDS[kind][1], widths=(2600, 2600)), cols, kind
+def columns(rows: list, fillers: int, *, cols: str = COLUMNS, kind: str = "full",
+            width: int = 2600) -> tuple:
+    return Case(fillers, rows, tblpr=KINDS[kind][1], widths=(width, width)), cols, kind
 
 
 CASES: dict[str, tuple] = {
@@ -122,6 +126,14 @@ CASES: dict[str, tuple] = {
     "second_fixed": columns([row(1, 12), row(25, 30), row(85, 6)], 41, kind="fixed"),
     "second_widening_auto": columns([row(1, 12), row(25, 30), row(85, 6)], 41, cols=WIDENING, kind="auto"),
     "columns_auto_split": columns([row(1, 36), row(73, 6)], 26, kind="auto"),
+    "three_first": columns([row(1, 12), row(25, 6)], 3, cols=THREE, width=1300),
+    "three_two": columns([row(1, 12), row(25, 12), row(49, 12)], 26, cols=THREE, width=1300),
+    "three_through": columns([row(1 + 24 * k, 12) for k in range(4)], 26, cols=THREE, width=1300),
+    "three_last": columns([row(1, 12), row(25, 6)], 75, cols=THREE, width=1300),
+    "three_auto": columns([row(1 + 24 * k, 12) for k in range(4)], 26, cols=THREE, kind="auto"),
+    "three_fixed": columns([row(1 + 24 * k, 12) for k in range(4)], 26, cols=THREE, kind="fixed", width=1300),
+    "wide_first": columns([row(1, 12), row(25, 6)], 3),
+    "wide_first_pct": columns([row(1, 12), row(25, 6)], 3, kind="full_pct"),
     "nested": beside([Row([Outer([words(1, 6), Inner([Row([Cell([words(7, 9)])]), Row([Cell([words(16, 9)])])],
                                                     widths=(3800,)), words(25, 6)]), Cell([words(31, 24)])])]),
     "cell_drawing": beside([Row([Cell([words(1, 18, lead=drawing(40, 45, 0, 0))]), Cell([words(19, 18)])]),
