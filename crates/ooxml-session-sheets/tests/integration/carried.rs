@@ -55,65 +55,30 @@ fn told(book: &Book, versions: &Versions) -> String {
     out
 }
 
+/// What changes, in which part, from what and to what: every input of a sheet outside its part.
+const CHANGES: &str = r#"
+a cell another sheet reads | xl/worksheets/sheet2.xml | <v>5</v> | <v>50</v>
+a string | xl/sharedStrings.xml | alpha | al
+a string emptied | xl/sharedStrings.xml | <t>alpha</t> | <t></t>
+a string gone | xl/sharedStrings.xml | <si><t>alpha</t></si><si><t>beta</t></si> |
+a string added | xl/sharedStrings.xml | </sst> | <si><t>new</t></si></sst>
+a number format | xl/styles.xml | <xf numFmtId="14"/> | <xf numFmtId="10"/>
+a name | xl/workbook.xml | B!$A$1< | B!$A$2<
+a sheet renamed | xl/workbook.xml | name="B" | name="Q"
+two names changed over | xl/workbook.xml | B" sheetId="2" r:id="rId2"/><sheet name="C" | C" sheetId="2" r:id="rId2"/><sheet name="B"
+two sheets moved | xl/workbook.xml | B" sheetId="2" r:id="rId2"/><sheet name="C" sheetId="3" r:id="rId3" | C" sheetId="3" r:id="rId3"/><sheet name="B" sheetId="2" r:id="rId2"
+a sheet put first | xl/workbook.xml | <sheets> | <sheets><sheet name="New" sheetId="9" r:id="rId3"/>
+a sheet deleted | xl/workbook.xml | <sheet name="B" sheetId="2" r:id="rId2"/> |
+a sheet hidden | xl/workbook.xml | name="B" | name="B" state="hidden"
+the date system | xl/workbook.xml | <sheets> | <workbookPr date1904="1"/><sheets>
+the calculation | xl/workbook.xml | </workbook> | <calcPr calcMode="manual" fullCalcOnLoad="1"/></workbook>"#;
+
 #[test]
 fn a_sheet_kept_tells_nothing_of_the_version_before_whatever_changed() {
-    let book = "xl/workbook.xml";
-    let strings = "xl/sharedStrings.xml";
-    let sheet = |n: u32, name: &str| format!(r#"<sheet name="{name}" sheetId="{n}" r:id="rId{n}"/>"#);
-    let (two, three) = (sheet(2, "B"), sheet(3, "C"));
     let first = Package::open(Arc::from(zipped(base())), &ooxml_opc::Limits::default()).unwrap();
-    for (what, part, from, to) in [
-        (
-            "a cell another sheet reads",
-            "xl/worksheets/sheet2.xml",
-            "<v>5</v>",
-            "<v>50</v>",
-        ),
-        ("a string", strings, "alpha", "al"),
-        ("a string emptied", strings, "<t>alpha</t>", "<t></t>"),
-        (
-            "a string gone",
-            strings,
-            "<si><t>alpha</t></si><si><t>beta</t></si>",
-            "",
-        ),
-        ("a string added", strings, "</sst>", "<si><t>new</t></si></sst>"),
-        (
-            "a number format",
-            "xl/styles.xml",
-            r#"<xf numFmtId="14"/>"#,
-            r#"<xf numFmtId="10"/>"#,
-        ),
-        ("a name", book, "B!$A$1<", "B!$A$2<"),
-        ("a sheet renamed", book, r#"name="B""#, r#"name="Q""#),
-        (
-            "two sheets' names changed over",
-            book,
-            &format!("{two}{three}"),
-            &(sheet(2, "C") + &sheet(3, "B")),
-        ),
-        ("sheets moved", book, &format!("{two}{three}"), &format!("{three}{two}")),
-        (
-            "a sheet put first",
-            book,
-            "<sheets>",
-            &format!("<sheets>{}", sheet(2, "New").replace("rId2", "rId3")),
-        ),
-        ("a sheet deleted", book, &two, ""),
-        ("a sheet hidden", book, r#"name="B""#, r#"name="B" state="hidden""#),
-        (
-            "the date system",
-            book,
-            "<sheets>",
-            r#"<workbookPr date1904="1"/><sheets>"#,
-        ),
-        (
-            "the calculation",
-            book,
-            "</workbook>",
-            r#"<calcPr calcMode="manual" fullCalcOnLoad="1"/></workbook>"#,
-        ),
-    ] {
+    for change in CHANGES.lines().skip(1) {
+        let fields: Vec<&str> = change.split('|').map(str::trim).collect();
+        let [what, part, from, to] = fields[..] else { panic!("{change}") };
         let mut made = base();
         let changed = made.iter_mut().find(|(name, _)| name == part).unwrap();
         assert!(changed.1.contains(from), "{what}");
@@ -127,13 +92,9 @@ fn a_sheet_kept_tells_nothing_of_the_version_before_whatever_changed() {
             part: part.to_owned(),
             content: PartContent::Bytes(from.read(part).unwrap().unwrap()),
         };
-        for (step, package, expected) in [
-            ("changed", &after, &fresh),
-            ("back", &first, &before),
-            ("again", &after, &fresh),
-        ] {
+        for (package, expected) in [(&after, &fresh), (&first, &before), (&after, &fresh)] {
             kept.apply(&to(package)).unwrap();
-            assert_eq!(&told(&kept, &versions), expected, "{what} {step}");
+            assert_eq!(&told(&kept, &versions), expected, "{what}");
         }
         // over a version nobody read
         kept.apply(&to(&first)).unwrap();
@@ -175,19 +136,12 @@ fn any_edits_read_as_the_workbook_saved_and_opened_afresh() {
                 (state >> 20) % n
             };
             let sheets = call(&s, "describe", json!({"doc": d}))["data"]["sheets"].clone();
-            let sheets: Vec<&str> = sheets
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|s| s["name"].as_str().unwrap())
-                .collect();
+            let names = sheets.as_array().unwrap().iter();
+            let sheets: Vec<&str> = names.map(|s| s["name"].as_str().unwrap()).collect();
             let any = |n: u64| sheets[usize::try_from(n).unwrap() % sheets.len()];
             let (on, other) = (any(below(9)), any(below(9)));
-            let at = format!(
-                "{on}!{}{}",
-                ["A", "B", "C", "D"][usize::try_from(below(4)).unwrap()],
-                1 + below(6)
-            );
+            let column = &"ABCD"[usize::try_from(below(4)).unwrap()..][..1];
+            let at = format!("{on}!{column}{}", 1 + below(6));
             let row = 1 + below(5);
             let write = |cell: Value| ("xlsx_set_cells", json!({"cells": [cell], "replace_formulas": true}));
             let manage = |more: Value| ("xlsx_manage_sheets", more);
@@ -197,19 +151,15 @@ fn any_edits_read_as_the_workbook_saved_and_opened_afresh() {
                 4 | 5 => write(json!({"address": at, "formula": format!("={other}!A{row}+1")})),
                 6 => write(json!({"address": at, "formula": format!("=SUM({other}!A1:B3)&A{row}")})),
                 7 => write(json!({"address": at, "blank": true})),
-                8 => (
-                    "xlsx_rows_columns",
-                    json!({"action": "insert", "sheet": on, "lines": row.to_string()}),
-                ),
-                9 => (
-                    "xlsx_rows_columns",
-                    json!({"action": "delete", "sheet": on, "lines": row.to_string()}),
-                ),
+                8 | 9 => {
+                    let action = ["insert", "delete"][usize::try_from(below(2)).unwrap()];
+                    ("xlsx_rows_columns", json!({"action": action, "sheet": on, "lines": row.to_string()}))
+                }
                 10 => ("xlsx_format", json!({"target": [at], "number_format": "0.00%"})),
-                11 => (
-                    "xlsx_format",
-                    json!({"target": [format!("{on}!{row}:{row}")], "hidden": below(2) == 0}),
-                ),
+                11 => {
+                    let rows = format!("{on}!{row}:{row}");
+                    ("xlsx_format", json!({"target": [rows], "hidden": below(2) == 0}))
+                }
                 12 => manage(json!({"action": "rename", "sheet": on, "name": format!("Tab{step}")})),
                 13 if sheets.len() > 2 => manage(json!({"action": "delete", "sheet": on, "force": true})),
                 13 => manage(json!({"action": "add", "name": format!("New{step}"), "position": 1})),
