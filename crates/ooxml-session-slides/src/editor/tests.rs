@@ -486,3 +486,74 @@ fn a_renumbering_beside_a_new_slide_number_is_prepared_again() {
         .unwrap();
     assert_eq!(edited.out.as_array().map(Vec::len), Some(1), "{}", edited.out);
 }
+
+struct Unlimited;
+impl ooxml_base::CacheBudget for Unlimited {
+    fn reserve(&self, _: usize) -> bool {
+        true
+    }
+    fn release(&self, _: usize) {}
+    fn used(&self) -> usize {
+        0
+    }
+}
+
+/// The made-up edit that changes nothing: the title written as it is (as formatting it the
+/// way it is formatted already does), read by shape.
+struct SameAgain;
+
+impl DeckEdit for SameAgain {
+    fn reads_shapes_only(&self) -> bool {
+        true
+    }
+
+    fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
+        working.reads_shape(SLIDE, TITLE);
+        let tree = working.tree(SLIDE)?;
+        working.put(SLIDE, tree);
+        Ok(Value::Null)
+    }
+}
+
+/// A slide written whole, prepared before another editor's version of that slide comes in
+/// by shape, is prepared again: committed as it was, it would put the slide back without the
+/// shape they added (writers' seed 337: a shape of theirs gone, no step having removed it).
+#[test]
+fn a_slide_written_whole_beside_their_shapes_is_prepared_again() {
+    let stored = stored();
+    let (models, caller) = (models(), Caller::named("w"));
+    let same = prepared(&stored, &models, &SameAgain);
+    // their version, made from the same head: a shape added
+    let their = stored_from(stored.head().doc().package().clone());
+    let slide = |stored: &Stored<DeckDoc>| {
+        let bytes = stored.head().doc().package().read(SLIDE).unwrap().unwrap();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    };
+    let added =
+        r#"<p:sp><p:nvSpPr><p:cNvPr id="9" name="Theirs"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/></p:sp></p:spTree>"#;
+    let xml = slide(&their).replace("</p:spTree>", added);
+    let tree = ooxml_xml::parse(xml.as_bytes(), &ooxml_xml::Limits::default()).unwrap();
+    let file = their
+        .head()
+        .doc()
+        .package()
+        .with_tree(SLIDE, tree)
+        .unwrap()
+        .save()
+        .unwrap();
+    let asked = ooxml_session::RefreshAsk {
+        kind: ooxml_session::DocKind::Pptx,
+        editor: "Ada",
+        base: ooxml_session::AskedBase::Version(stored.head().seq().0),
+        file: Arc::from(file),
+        limits: ooxml_base::Limits::default(),
+        budget: Arc::new(Unlimited),
+    };
+    let (done, _) = crate::refresh::refreshed(&stored, &asked).unwrap();
+    assert!(done.blocks.contains(&"256.9".to_owned()), "by shape: {:?}", done.blocks);
+    assert!(stored.store().commit(&caller, same).is_none(), "prepared again");
+    // and again, on the slide with their shape: it stays
+    let made = Mutex::new(None);
+    editor(&stored, &models, &caller, &made, None).run(&SameAgain).unwrap();
+    assert!(slide(&stored).contains(r#"name="Theirs""#));
+}
