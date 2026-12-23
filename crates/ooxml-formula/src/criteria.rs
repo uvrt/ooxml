@@ -125,7 +125,7 @@ impl Criterion {
         }
     }
 
-    fn met(&self, cell: &Value) -> Result<bool, Fault> {
+    fn met(&self, reader: &mut dyn Reader, cell: &Value) -> Result<bool, Halt> {
         let is = self.is;
         let unlike = is == Is::Not; // a value of another kind
         Ok(match (&self.wanted, cell) {
@@ -134,20 +134,20 @@ impl Criterion {
                 let blank = *cell == Value::Blank || (*or_empty && matches!(cell, Value::Text(t) if t.is_empty()));
                 blank != unlike
             }
-            (Wanted::Like(pattern), Value::Text(t)) => text::like(pattern, t)? != unlike,
+            (Wanted::Like(pattern), Value::Text(t)) => reader.like(pattern, t)? != unlike,
             (Wanted::Value(Value::Number(n)), Value::Number(cell)) => is.takes(compare(*cell, *n)),
             (Wanted::Value(Value::Number(n)), Value::Text(t)) if is == Is::Equal => {
                 match text::reading(t, self.point) {
                     Reading::Number(cell) => compare(cell, *n).is_eq(),
                     Reading::Words => false,
-                    Reading::Unsure => return Err(Fault::Unmeasured("text_number")),
+                    Reading::Unsure => return Err(Fault::Unmeasured("text_number").into()),
                 }
             }
             (Wanted::Value(Value::Bool(b)), Value::Bool(cell)) => is.takes(cell.cmp(b)),
             (Wanted::Value(Value::Error(e)), Value::Error(cell)) => match is {
                 Is::Equal => cell == e,
                 Is::Not => cell != e,
-                _ => return Err(Fault::Unmeasured("error_order")),
+                _ => return Err(Fault::Unmeasured("error_order").into()),
             },
             (Wanted::Value(Value::Text(wanted)), cell) => self.text_met(wanted, cell)?,
             _ => unlike,
@@ -219,7 +219,11 @@ impl Conditions {
     /// before `count` conditions.
     fn met(&self, reader: &mut dyn Reader, of: &Area, at: Cell, known: usize, count: usize) -> Result<bool, Halt> {
         for (index, (area, criterion)) in self.0.iter().enumerate().take(count) {
-            if index != known && !criterion.met(&reader.cell(beside(area, of, at))?)? {
+            if index == known {
+                continue;
+            }
+            let cell = reader.cell(beside(area, of, at))?;
+            if !criterion.met(reader, &cell)? {
                 return Ok(false);
             }
         }
@@ -305,7 +309,7 @@ impl Conditions {
         // by a blank, less each stored one that fails (once, at the first it fails)
         let mut sized = None;
         for (index, (_, criterion)) in self.0.iter().enumerate() {
-            if !criterion.met(&Value::Blank)? {
+            if !criterion.met(reader, &Value::Blank)? {
                 sized = Some(index);
                 break;
             }
@@ -319,7 +323,7 @@ impl Conditions {
             let mut after = None;
             while let Some((at, value)) = reader.next(area, after)? {
                 after = Some(at);
-                let met = criterion.met(&value)?;
+                let met = criterion.met(reader, &value)?;
                 if met == sized.is_some() && self.met(reader, area, at, index, before)? {
                     count += 1.0;
                 }

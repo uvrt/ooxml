@@ -865,8 +865,8 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
     assert came["changed"] is False and came["blocks"] == [] and came["parts"] == [], came
 print("  refresh ok: a deck saved and refreshed unedited gives no change and blocks []")
 # another editor's new shape on a slide two of our edits wrote whole (formatting it the way it is
-# formatted already) stays: the undo that would drop it is refused, a named agent's as entangled
-# and one that names no caller too (v2026.12.23)
+# formatted already) stays: the undo that would drop it is refused as
+# entangled, a named agent's and one that names no caller (v2026.12.23)
 with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
     def call(session, tool, **arguments):
         done = box.dispatch(session, tool, arguments)
@@ -890,7 +890,7 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
     read = str(call(session, "ppt_read_slides", doc=doc, detail="geometry").to_json())
     assert "Their made-up shape" in read and "Made-up plan" in read, (undone.to_json(), unnamed.to_json(), read)
     assert not undone.ok and undone.error.code == "entangled", undone.to_json()
-    assert not unnamed.ok, unnamed.to_json()
+    assert not unnamed.ok and unnamed.error.code == "entangled", unnamed.to_json()
     again = box.session()
     reread = str(call(again, "ppt_read_slides", detail="geometry",
                       doc=again.open(session.save(doc).data, "again.pptx")).to_json())

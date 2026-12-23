@@ -805,7 +805,8 @@ impl PyHostSession {
     /// # Errors
     /// `KeyError` for a document not open; `ViewRefused` for a refusal (`invalid_arguments`
     /// for neither base given, `not_found` for a token this session does not hold with no
-    /// `base_data`, `not_supported` for a format that takes none).
+    /// `base_data`, `not_supported` for a format that takes none, `entangled` where a step of
+    /// this session's cannot be taken back first).
     #[pyo3(signature = (doc, data, *, base = None, base_data = None, editor))]
     fn refresh(
         &self,

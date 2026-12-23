@@ -9,8 +9,8 @@
 
 mod common;
 
-use common::{at, number, Sheets};
-use ooxml_formula::{Content, Reason, Value};
+use common::{at, number, Never, Sheets, SETUP};
+use ooxml_formula::{Calculation, Content, Reason, Setup, Value};
 use serde_json::Value as Json;
 use std::collections::BTreeMap;
 
@@ -93,7 +93,11 @@ fn every_measured_case_is_excels_or_listed_as_not_calculated() {
                 columns[usize::from(not > 0)] += 1;
             }
             sheets.formula(at(1, row, 1), formula); // `compared` may have used its cell
-            let value = sheets.value(at(1, row, 1));
+            let setup = Setup {
+                from_1904: group.starts_with("from-1904"),
+                ..SETUP
+            };
+            let value = Calculation::new(&sheets, &Never, setup).value(at(1, row, 1)).unwrap();
             let right = match (&value, kind) {
                 (Value::NotCalculated(cause), _) => {
                     if cause.reason == Reason::UnknownFunction {
