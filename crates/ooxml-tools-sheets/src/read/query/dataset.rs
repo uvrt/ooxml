@@ -142,13 +142,8 @@ pub(crate) fn query_dataset(args: &XlsxQuery, asked: Asked<'_>, access: &dyn Dat
         return Ok(done);
     }
     let values = |page: &[usize]| Ok(page_values(&table, page, &offsets, None));
-    paged(
-        asked,
-        args,
-        &values,
-        (&query, &found, &NOTHING),
-        (data, names_cut, warnings),
-    )
+    let from = (&query, &found, &NOTHING);
+    paged(asked, args, &values, from, (data, names_cut, warnings))
 }
 
 /// The columns named, as the dataset spells them, each once in the order first named; every

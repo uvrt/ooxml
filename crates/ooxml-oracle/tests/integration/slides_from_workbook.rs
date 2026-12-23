@@ -228,11 +228,7 @@ const RECALCULATED: &str = r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#;
 
 /// The Revenue of West is one this library cannot calculate.
 fn half_calculated() -> HostSession {
-    session_of(workbook_of(
-        RECALCULATED,
-        ["B2*10.5", "NOPE(B3)"],
-        ["1", "157.5"],
-    ))
+    session_of(workbook_of(RECALCULATED, ["B2*10.5", "NOPE(B3)"], ["1", "157.5"]))
 }
 
 const HALF_SAID: &str = "t:Sales: 1 formula cell served unverified saved values (1 invalidated): Data!C3 invalidated; \
@@ -280,8 +276,16 @@ fn rows_placed_again_show_changed_values_and_no_last_bits() {
             json!({"doc": "d1", "target": chart, "action": "set_values", "series": "Revenue",
                    "from": "t:Sales", "columns": ["Region", "Revenue"]}),
         );
-        assert_eq!((&rows["ok"], &points["ok"]), (&json!(true), &json!(true)), "{rows:#} {points:#}");
-        (rows["version"].clone(), points["version"].clone(), points["data"]["series"][0]["values"].clone())
+        assert_eq!(
+            (&rows["ok"], &points["ok"]),
+            (&json!(true), &json!(true)),
+            "{rows:#} {points:#}"
+        );
+        (
+            rows["version"].clone(),
+            points["version"].clone(),
+            points["data"]["series"][0]["values"].clone(),
+        )
     };
     let set = |address: &str, number: i64| {
         let cells = json!([{"address": address, "number": number}]);
