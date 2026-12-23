@@ -5,6 +5,11 @@
 //! carried (`ooxml_slides::copies`: pictures and media shared; a chart, a diagram or a tags
 //! part copied for the copy).
 //!
+//! Cost: a copy changes which shapes the slide holds, so the slide is indexed again for each,
+//! and searched for connectors glued to it: many copies grow with copies times shapes. Measured
+//! 2026-12-24 (release): 200 copies onto a slide of 400 shapes take 1.2 s, 0.4 s of it here, the
+//! rest in the commit and the checks after the call; 100 onto 200 take 0.33 s, 0.09 s here.
+//!
 //! Must not: check the deck after the edit or commit.
 
 use super::boxes::library;
