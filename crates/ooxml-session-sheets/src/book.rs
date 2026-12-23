@@ -26,7 +26,7 @@ pub struct Book {
     /// The regions of the version this one was changed from (or this one's, once read):
     /// what this version's are renewed from.
     regions_from: Arc<Regions>,
-    /// The sheets the version this one was changed from had read, without those changed.
+    /// The sheets the version this one was changed from had read, or one before it.
     sheets_from: ReadSheets,
     /// What reading this version's sources keeps, which begins with what the version before had
     /// found of the sheets that are the same.
@@ -181,16 +181,18 @@ impl DocModel for Book {
             .map_err(|ooxml_session::ModelError::Package(e)| e)?;
         // read again on first use, once for the version a commit makes (its prepare reads
         // it: Book::read), not once per part
-        if let Some(Ok(read)) = self.read.get() {
-            self.regions_from = Arc::clone(&read.regions);
-            self.sheets_from = read.book.read_sheets();
-        }
+        self.sheets_from = match self.read.get() {
+            Some(Ok(read)) => {
+                self.regions_from = Arc::clone(&read.regions);
+                read.book.read_sheets()
+            }
+            _ => self.sheets_from.for_another(),
+        };
         let facts = match self.read.get() {
             Some(Ok(read)) => read.sources.read_facts(&read.book),
             _ => self.sources.given(),
         };
         self.sources = Arc::new(SourceCache::keeping(facts)); // another version's from here
-        self.sheets_from.forget(&change.part());
         self.read = OnceLock::new();
         Ok(())
     }
