@@ -9,18 +9,21 @@
 //! A declared table's cleaned values come with 0.1's `{"cleaned": ...}` detail and its
 //! `CleanedWarning`s, which the call's reply carries after the tool's own warnings.
 //!
-//! Saved values Excel would not keep are served as `xlsx_read` serves them, a missing one
-//! blank, and said once in the reply's warnings ([`unverified_warning`]: how many by
-//! cache, the first cells, where to see each one's); nothing is marked in the document
-//! (`stale-saved-values-served-2026-12-12`, the user's ruling).
+//! A formula cell without a saved value Excel would keep has its calculated value, as in
+//! `xlsx_read`, and nothing is said of it (the user's ruling); one not calculated has its
+//! saved value, a missing one blank, said once in the reply's warnings
+//! ([`unverified_warning`]: how many by cache, the first cells, why, where to see each one's);
+//! nothing is marked in the document (`stale-saved-values-served-2026-12-12`).
 //!
-//! Must not: recalculate a formula.
+//! Must not: decide which value a formula cell has.
 
 use crate::book::Book;
+use ooxml_base::Cancel;
 use ooxml_sheets::address::{parse_address, Address};
+use ooxml_sheets::calculated::Versions;
 use ooxml_sheets::cells::{CellData, ReadSettings};
 use ooxml_sheets::clean::UNMATCHED;
-use ooxml_sheets::source::{read_cached, Counted, SourceRows, Unverified};
+use ooxml_sheets::source::{read_cached, Counted, SourceRows, TableReading, Uncalculable, Unverified};
 use ooxml_tools::datasets::{Cache, Dataset};
 use ooxml_tools::sources::Cell;
 use ooxml_tools::{Refusal, ToolError, WayOut};
@@ -30,17 +33,21 @@ use std::sync::Arc;
 
 /// Where a source's internal errors say they came from.
 const WHERE: &str = "session-sheets source";
+/// The most reasons the warning lists.
+const REASONS: usize = 3;
 
 /// The rows `address` names in `book`, read with `settings`, at most `max_cells` values
-/// where given; saved values Excel would not keep served and said ([`unverified_warning`]).
+/// where given, a formula's value calculated where Excel would not keep the saved one (what the
+/// version keeps of it in `versions`), until `cancel` ends it; the others said
+/// ([`unverified_warning`]).
 ///
 /// # Errors
 /// The refusal, as a tool error.
 pub(crate) fn dataset(
     book: &Book,
     address: &str,
-    settings: &ReadSettings,
     max_cells: Option<usize>,
+    (settings, versions, cancel): (&ReadSettings, &Versions, &dyn Cancel),
 ) -> Result<Dataset, ToolError> {
     let table = match parse_address(address) {
         Ok(Address::Table(table)) => table,
@@ -62,15 +69,13 @@ pub(crate) fn dataset(
     let read = book
         .read()
         .map_err(|e| ToolError::internal(e.to_string(), "session-sheets:source"))?;
-    let rows = read_cached(
-        read.workbook(),
-        read.regions(),
-        &table,
-        settings,
-        max_cells,
-        read.sources(),
-    )
-    .map_err(source_error)?;
+    let on = TableReading::new(
+        (read.workbook(), read.regions()),
+        (settings, read.sources()),
+        versions,
+        cancel,
+    );
+    let rows = read_cached(on, &table, max_cells).map_err(source_error)?;
     to_dataset(rows)
 }
 
@@ -157,17 +162,39 @@ fn unverified_warning(address: &str, unverified: &Unverified) -> String {
     } else {
         String::new()
     };
+    let why: Vec<String> = unverified.why.entries.iter().take(REASONS).map(reason).collect();
+    let why = if why.is_empty() {
+        String::new()
+    } else {
+        format!("; not calculated: {}", why.join(", "))
+    };
     let noun = if unverified.count == 1 {
         "formula cell"
     } else {
         "formula cells"
     };
     format!(
-        "{address}: {} {noun} served unverified saved values ({}): {}{more}; xlsx_read {address} shows each cell's cache",
+        "{address}: {} {noun} served unverified saved values ({}): {}{more}{why}; xlsx_read {address} shows each cell's cache",
         unverified.count,
         states.join(", "),
         cells.join(", ")
     )
+}
+
+/// Why cells are not calculated, as the warning says it: the reason, the name it is about, the
+/// first cell it arose in and, for more than one, how many cells.
+fn reason(why: &Uncalculable) -> String {
+    let name = if why.name.is_empty() {
+        String::new()
+    } else {
+        format!(" {}", why.name)
+    };
+    let count = if why.count > 1 {
+        format!(" ({} cells)", why.count)
+    } else {
+        String::new()
+    };
+    format!("{}{name} at {}{count}", why.reason, why.at)
 }
 
 /// The warning class 0.1's dispatcher named a cleaned table's warnings by.
@@ -233,6 +260,7 @@ mod tests {
             states: vec![(recalculated, 1)],
             cells: vec![("Data!C2".into(), recalculated)],
             count: 1,
+            ..Unverified::default()
         };
         assert_eq!(
             unverified_warning("t:Sales[Revenue]", &one),

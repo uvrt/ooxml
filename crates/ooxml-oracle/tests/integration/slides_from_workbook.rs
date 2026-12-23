@@ -2,8 +2,8 @@
 //! `ppt_add_table` and `ppt_edit_table`'s `set_cells` with `from` naming the workbook's table
 //! place its saved values as the shared rule writes a value (as a Word table from it does),
 //! the reply saying where they came from (the workbook's cells, its caches); and a workbook
-//! whose saved values Excel would recalculate on open is placed all the same, the reply
-//! warning once with the cells (`stale-saved-values-served-2026-12-12`).
+//! whose saved values Excel would recalculate on open is placed with calculated values, the
+//! reply warning once with the cells that are not and why (`formulas-calculated-2026-12-22`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
@@ -77,14 +77,19 @@ const CALC_FEATURES: &str = r#"<extLst><ext uri="{B58B0392-4F1F-4190-BB64-5DF357
 /// and Revenue a formula with its saved value shown as `#,##0.00`; `calc` its calculation
 /// properties.
 fn workbook(calc: &str) -> Vec<u8> {
+    workbook_of(calc, ["B2*10.5", "B3*10.5"], ["1260", "157.5"])
+}
+
+/// [`workbook`] with the Revenues' formulas and their saved values.
+fn workbook_of(calc: &str, [a, b]: [&str; 2], [x, y]: [&str; 2]) -> Vec<u8> {
     let book = format!(
         r#"<workbook {NS}>{CURRENT}<sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets>{calc}{CALC_FEATURES}</workbook>"#
     );
     let sheet = format!(
         r#"<worksheet {NS}><sheetData>
 <row r="1"><c r="A1" t="inlineStr"><is><t>Region</t></is></c><c r="B1" t="inlineStr"><is><t>Units</t></is></c><c r="C1" t="inlineStr"><is><t>Revenue</t></is></c></row>
-<row r="2"><c r="A2" t="inlineStr"><is><t>North</t></is></c><c r="B2"><v>120</v></c><c r="C2" s="1"><f>B2*10.5</f><v>1260</v></c></row>
-<row r="3"><c r="A3" t="inlineStr"><is><t>West</t></is></c><c r="B3"><v>15</v></c><c r="C3" s="1"><f>B3*10.5</f><v>157.5</v></c></row>
+<row r="2"><c r="A2" t="inlineStr"><is><t>North</t></is></c><c r="B2"><v>120</v></c><c r="C2" s="1"><f>{a}</f><v>{x}</v></c></row>
+<row r="3"><c r="A3" t="inlineStr"><is><t>West</t></is></c><c r="B3"><v>15</v></c><c r="C3" s="1"><f>{b}</f><v>{y}</v></c></row>
 </sheetData><tableParts count="1"><tablePart r:id="rId1"/></tableParts></worksheet>"#
     );
     let parts = [
@@ -115,6 +120,11 @@ fn workbook(calc: &str) -> Vec<u8> {
 /// A host of decks and workbooks, the deck `d1` and the workbook `sales.xlsx` (`d2`, its
 /// calculation properties `calc`) open in it.
 fn session(calc: &str) -> HostSession {
+    session_of(workbook(calc))
+}
+
+/// [`session`] with the workbook `book`.
+fn session_of(book: Vec<u8>) -> HostSession {
     let host = Arc::new(
         HostBuilder::new(HostSettings::default())
             .deck(SlidesFormat::new(repo_office_tables()))
@@ -132,7 +142,7 @@ fn session(calc: &str) -> HostSession {
     };
     let s = host.session(SessionConfig::default(), context);
     s.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();
-    s.open(Arc::from(workbook(calc)), DocKind::Xlsx, "sales.xlsx").unwrap();
+    s.open(Arc::from(book), DocKind::Xlsx, "sales.xlsx").unwrap();
     s
 }
 
@@ -213,28 +223,95 @@ fn a_decks_from_naming_one_value_is_refused_as_rows() {
     assert_eq!(chart["version"], json!(0), "{chart:#}");
 }
 
+/// The calculation properties of a workbook whose saved values Excel would recalculate.
+const RECALCULATED: &str = r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#;
+
+/// The Revenue of West is one this library cannot calculate.
+fn half_calculated() -> HostSession {
+    session_of(workbook_of(RECALCULATED, ["B2*10.5", "NOPE(B3)"], ["1", "157.5"]))
+}
+
+const HALF_SAID: &str = "t:Sales: 1 formula cell served unverified saved values (1 invalidated): Data!C3 invalidated; \
+    not calculated: unknown_function NOPE at Data!C3; xlsx_read t:Sales shows each cell's cache";
+
 #[test]
-fn a_workbook_excel_would_recalculate_is_placed_and_said_once() {
-    let s = session(r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#);
-    let reply = add(&s);
+fn a_workbook_excel_would_recalculate_is_placed_calculated_and_what_is_not_is_said_once() {
+    let reply = add(&half_calculated());
     assert_eq!(reply["ok"], json!(true), "{reply:#}");
-    assert_eq!(reply["data"]["cells"][2], json!(["West", "15", "157.5"]), "{reply:#}");
-    assert_eq!(reply["data"]["from"]["cache"], json!({"invalidated": 2}), "{reply:#}");
     assert_eq!(
-        reply["warnings"],
-        json!([
-            "t:Sales: 2 formula cells served unverified saved values (2 invalidated): Data!C2 invalidated, \
-                Data!C3 invalidated; xlsx_read t:Sales shows each cell's cache"
-        ]),
+        (&reply["data"]["cells"][1], &reply["data"]["cells"][2]),
+        (&json!(["North", "120", "1260"]), &json!(["West", "15", "157.5"])),
         "{reply:#}"
     );
+    assert_eq!(
+        reply["data"]["from"]["cache"],
+        json!({"calculated": 1, "invalidated": 1}),
+        "{reply:#}"
+    );
+    assert_eq!(reply["warnings"], json!([HALF_SAID]), "{reply:#}");
+}
+
+/// Rows placed again after an edit change a table and a chart where a value is another one,
+/// and show the same where it differs from the saved one in its last bits only (the record of
+/// where they came from names the version read).
+#[test]
+fn rows_placed_again_show_changed_values_and_no_last_bits() {
+    let s = session_of(workbook_of(
+        r#"<calcPr calcId="191029"/>"#,
+        ["B2*10.5", "B3/50*3"],
+        ["1260", "0.9"],
+    ));
+    let table = add(&s)["data"]["address"].clone();
+    let chart = json!({"doc": "d1", "target": "s:256", "action": "add", "chart_type": "column",
+        "box": {"x": 40, "y": 100, "w": 400, "h": 250}, "from": "t:Sales", "columns": ["Region", "Revenue"]});
+    let chart = call(&s, "edit_chart", chart)["data"]["address"].clone();
+    let place = || {
+        let rows = call(
+            &s,
+            "ppt_edit_table",
+            json!({"doc": "d1", "target": table, "action": "set_cells", "from": "t:Sales"}),
+        );
+        let points = call(
+            &s,
+            "edit_chart",
+            json!({"doc": "d1", "target": chart, "action": "set_values", "series": "Revenue",
+                   "from": "t:Sales", "columns": ["Region", "Revenue"]}),
+        );
+        assert_eq!(
+            (&rows["ok"], &points["ok"]),
+            (&json!(true), &json!(true)),
+            "{rows:#} {points:#}"
+        );
+        (
+            rows["data"]["cells"].clone(),
+            points["data"]["series"][0]["values"].clone(),
+        )
+    };
+    let set = |address: &str, number: i64| {
+        let cells = json!([{"address": address, "number": number}]);
+        let wrote = call(&s, "xlsx_set_cells", json!({"doc": "d2", "cells": cells}));
+        assert_eq!(wrote["ok"], json!(true), "{wrote:#}");
+    };
+    let before = place();
+    set("Data!B3", 16);
+    set("Data!B3", 15);
+    let read = call(&s, "xlsx_read", json!({"doc": "d2", "target": "Data!C3"}));
+    let cell = &read["data"]["rows"][0][2];
+    assert_eq!(cell["cache"], json!("calculated"), "{read:#}");
+    assert_ne!(cell["v"], json!(0.9), "{read:#}");
+    assert_eq!(place(), before);
+    set("Data!B2", 10);
+    let after = place();
+    assert_ne!(after.0, before.0);
+    // a series that changes is written as given, to the last bit
+    assert_eq!(after.1, json!([105, 0.899_999_999_999_999_9]));
 }
 
 /// A deck's chart from the workbook's table (T6c through X1): `add` takes the categories and
 /// a series from its saved values, the reply and a later read saying where they came from;
 /// `set_values` from the same rows matches them to the chart's categories by label; and a
-/// workbook Excel would recalculate gives its saved values, said once, as 0.1 placed them
-/// (`stale-saved-values-served-2026-12-12`).
+/// workbook Excel would recalculate gives calculated values, and a saved one said once where
+/// it cannot be calculated.
 #[test]
 fn a_decks_chart_from_a_workbook_places_its_saved_values() {
     let s = session(r#"<calcPr calcId="191029"/>"#);
@@ -298,7 +375,7 @@ fn a_decks_chart_from_a_workbook_places_its_saved_values() {
         "{same:#}"
     );
 
-    let stale = session(r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#);
+    let stale = half_calculated();
     let placed = call(
         &stale,
         "edit_chart",
@@ -313,8 +390,5 @@ fn a_decks_chart_from_a_workbook_places_its_saved_values() {
         "{placed:#}"
     );
     let said = placed["warnings"].to_string();
-    assert!(
-        said.contains("2 formula cells served unverified saved values (2 invalidated)"),
-        "{said}"
-    );
+    assert!(said.contains(HALF_SAID), "{said}");
 }

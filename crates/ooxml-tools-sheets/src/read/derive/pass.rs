@@ -753,6 +753,7 @@ impl<'p> Pass<'p> {
             if let Some(status) = value.json.get("cache").and_then(Value::as_str) {
                 let status: &'static str = match status {
                     "cached_unverified" => "cached_unverified",
+                    "calculated" => "calculated",
                     "invalidated" => "invalidated",
                     _ => "absent",
                 };

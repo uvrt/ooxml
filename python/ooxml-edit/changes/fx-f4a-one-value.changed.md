@@ -1,0 +1,1 @@
+- A dataset's `cache` counts a fourth status, `calculated`: formula cells whose value was calculated here. A dataset without such cells is written as before; one with them is refused by an older version when it is loaded (`keep_datasets` refuses the whole list), so do not hand it to a server that still runs one.

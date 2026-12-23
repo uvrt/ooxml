@@ -174,9 +174,11 @@ fn run(rows: &Made, c: &Call<'_>) -> Result<Derived, Stop> {
         settings: Cow::Owned(ReadSettings::default()),
         local: None,
     };
-    derive(rows, (&given, &order), &reading, |_| Sourcing::Table {
-        region: &rows.region,
-        keyed: None,
+    derive(rows, (&given, &order), &reading, |_| {
+        Ok(Sourcing::Table {
+            region: &rows.region,
+            keyed: None,
+        })
     })
     .map(|(_, d)| d)
 }

@@ -291,7 +291,7 @@ fn within_table<'w>(
         let sheet = call.regions.cell_sheet(call.book, &sheet_ref(&region)).map_err(read)?;
         return Ok(vec![(sheet, Some(region.area))]);
     }
-    let cells = read_table(call.book, call.regions, table, None, (call.settings, call.sources)).map_err(read)?;
+    let cells = read_table(call.tables(), table, None).map_err(read)?;
     let region = &cells.region;
     let area = selected_area(
         call,

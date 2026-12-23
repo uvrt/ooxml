@@ -80,9 +80,9 @@ use found::Found;
 use ooxml_base::Cancel;
 use ooxml_sheets::address::{parse_address, Address, InvalidAddress, Row, Selection, Span, TableAddress};
 use ooxml_sheets::clean::{unmatched_warning, UNMATCHED};
-use ooxml_sheets::source::read_table;
+use ooxml_sheets::source::{read_table, SourceErrorKind};
 use ooxml_sheets::{Area, Cell};
-use ooxml_tools::{Done, Refusal, ToolError, TryCall, WayOut};
+use ooxml_tools::{Done, Failure, Refusal, ToolError, TryCall, WayOut};
 use page::{counted, cut_room, text_cut, Filler, Giving, Shown, MARGIN};
 use serde_json::{Map, Value};
 use size::{cursor_at, parse_cursor_at, size, At, BadCursor};
@@ -99,7 +99,7 @@ pub(super) const MIN_CHARS: usize = 1000;
 /// # Errors
 /// What the address names that cannot be read (as 0.1 refused it), a cursor no page of this
 /// target gave, and the forms not ported yet (not supported).
-pub(crate) fn xlsx_read(args: &XlsxRead, call: &BookCall<'_>, cancel: &dyn Cancel) -> Result<Done, ToolError> {
+pub(crate) fn xlsx_read(args: &XlsxRead, call: &BookCall<'_>, _: &dyn Cancel) -> Result<Done, ToolError> {
     if args.target.starts_with(ooxml_sheets::address::DATASET_PREFIX) {
         let access = call.datasets.ok_or_else(|| no_datasets(call.tool))?;
         return read_dataset(args, call.asked(), access);
@@ -123,7 +123,7 @@ pub(crate) fn xlsx_read(args: &XlsxRead, call: &BookCall<'_>, cancel: &dyn Cance
         Some(held) if !cells_only => Address::Table(held.rows.clone()),
         _ => address,
     };
-    let found = Found::of(call, &address, args)?.calculating(call, cancel);
+    let found = Found::of(call, &address, args)?.calculating(call);
     read(call, args, &found, held.as_ref())
 }
 
@@ -152,9 +152,9 @@ pub(super) fn held(call: &BookCall<'_>, address: &Address) -> Option<(String, Ta
     let whole = TableAddress::parse(&region.whole_text()).ok()?;
     let at = |n: usize| u32::try_from(n).ok();
     let row = if first == last {
-        let key = read_table(call.book, call.regions, &whole, None, (call.settings, call.sources))
+        let key = read_table(call.tables(), &whole, None)
             .ok()
-            .and_then(|table| table.unique_key(first));
+            .and_then(|table| table.unique_key(first).ok().flatten());
         match key {
             Some(key) => Row::Key(key),
             None => Row::Position(at(first)?),
@@ -662,6 +662,9 @@ fn big(n: usize) -> isize {
 /// A refused read, as a tool error: 0.1's; where 0.1 offered no options, the way out is
 /// `describe` of the workbook (rule 2).
 pub(crate) fn read_error(call: &BookCall<'_>, error: ooxml_sheets::source::SourceError) -> ToolError {
+    if error.kind == SourceErrorKind::Stopped {
+        return ToolError::failure(Failure::Timeout, format!("{} {}", call.tool, error.message));
+    }
     source_error_or(error, || describe(call))
 }
 

@@ -40,7 +40,7 @@ pub const TYPE_LABELS: [&str; 8] = ["number", "percent", "date", "time", "dateti
 
 /// A formula's cached value, as a producer reads it: as last saved, invalidated since, or
 /// none at all.
-pub const CACHE_STATUSES: [&str; 3] = ["cached_unverified", "invalidated", "absent"];
+pub const CACHE_STATUSES: [&str; 4] = ["cached_unverified", "calculated", "invalidated", "absent"];
 
 /// What [`Cache`] counts beside the statuses: formulas that refer to another file.
 pub const CACHE_EXTERNAL: &str = "external";

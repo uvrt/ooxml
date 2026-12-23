@@ -6,7 +6,7 @@
 //!
 //! Must not: page or shape a result.
 
-use super::calculate::{Calculating, Served};
+use super::calculate::Calculating;
 use super::page::{ReadValue, Shown};
 use super::withheld::judged;
 use super::{describe, read_error};
@@ -14,13 +14,12 @@ use crate::args::XlsxRead;
 use crate::call::BookCall;
 use crate::markdown::cell_markdown;
 use ooxml_base::pyfmt::repr_str;
-use ooxml_base::Cancel;
 use ooxml_sheets::address::{
     format_range, quote_sheet, Address, Column, RangeAddress, Row, Selection, Span, TableAddress,
 };
 use ooxml_sheets::book::SheetEntry;
 use ooxml_sheets::cells::{read_area, read_area_rows, SharedGroups, TypedCell, ValueType};
-use ooxml_sheets::source::{read_table, Region, SourceError, SourceErrorKind, TableCells};
+use ooxml_sheets::source::{read_table, Region, Served, SourceError, SourceErrorKind, TableCells};
 use ooxml_sheets::{Area, Cell};
 use ooxml_tools::{Refusal, ToolError, TryCall, WayOut};
 use serde_json::{Map, Value};
@@ -78,9 +77,8 @@ impl<'c> Found<'c> {
     }
 
     /// These cells, their formulas calculated where they have no saved value Excel would keep.
-    pub(super) fn calculating(mut self, call: &BookCall<'c>, cancel: &'c dyn Cancel) -> Found<'c> {
-        let hidden = self.withheld(call);
-        self.calculating = Some(RefCell::new(Calculating::new(call, hidden, cancel)));
+    pub(super) fn calculating(mut self, call: &BookCall<'c>) -> Found<'c> {
+        self.calculating = Some(RefCell::new(Calculating::new(call)));
         self
     }
 
@@ -170,14 +168,7 @@ impl<'c> Found<'c> {
         };
         let (address, wanted) = unpicked(&address, columns.as_deref())?;
         let by_key = matches!(address.selection().row(), Some(Row::Key(_) | Row::Keys(_)));
-        let cells = read_table(
-            call.book,
-            call.regions,
-            &address,
-            key.as_deref(),
-            (call.settings, call.sources),
-        )
-        .map_err(|e| {
+        let cells = read_table(call.tables(), &address, key.as_deref()).map_err(|e| {
             if by_key && missed(&e) {
                 elsewhere(call, &address, e)
             } else {
@@ -606,12 +597,12 @@ pub(super) fn table_value(
         .unwrap_or_else(|| (String::new(), Cell { row: 1, column: 1 }));
     Ok(match cells.cell(position, offset) {
         Some(cell) => ReadValue::of(
-            cell,
+            &cell,
             (place.0, cell.cell),
             shown.formats,
             cells.cleaned(position, offset),
             call.settings,
-            markdown_of(call, cell, shown)?,
+            markdown_of(call, &cell, shown)?,
         ),
         None => ReadValue::blank(place),
     })
@@ -619,16 +610,16 @@ pub(super) fn table_value(
 
 /// [`table_value`] with its calculated value, where `served` has one, a column's rules applied
 /// to it.
-fn served_value(
+pub(super) fn served_value(
     cells: &TableCells<'_>,
     (position, offset): (usize, usize),
     served: &Served,
     shown: Shown,
     call: &BookCall<'_>,
 ) -> Result<ReadValue, ToolError> {
-    let Some((_, cell)) = served.cells.iter().find(|(o, _)| *o == offset) else {
+    let Some((_, cell)) = served.cells.iter().find(|((_, o), _)| *o == offset) else {
         let mut value = table_value(cells, position, offset, shown, call)?;
-        let why = served.why.iter().find(|(o, _)| *o == offset);
+        let why = served.why.iter().find(|((_, o), _)| *o == offset);
         value.why = why
             .filter(|_| value.json.contains_key("formula"))
             .map(|(_, w)| w.clone());
@@ -637,7 +628,7 @@ fn served_value(
     let sheet = cells
         .place(position, offset)
         .map_or_else(String::new, |(sheet, _)| sheet);
-    let cleaned = cells.clean_as(offset, cell, call.book, call.settings);
+    let cleaned = cells.clean_as(offset, cell);
     let markdown = markdown_of(call, cell, shown)?;
     let cleaned = cleaned.as_ref().map(|c| c.given());
     let place = (sheet, cell.cell);
@@ -666,7 +657,15 @@ pub(super) fn pass_value(
             let place = cells
                 .place(position, offset)
                 .map_or_else(|| (String::new(), cell.cell), |(sheet, _)| (sheet, cell.cell));
-            ReadValue::of(cell, place, false, cells.cleaned(position, offset), call.settings, None).confined(window)
+            ReadValue::of(
+                &cell,
+                place,
+                false,
+                cells.cleaned(position, offset),
+                call.settings,
+                None,
+            )
+            .confined(window)
         }
         None => ReadValue::blank(
             cells
@@ -796,7 +795,10 @@ fn elsewhere(call: &BookCall<'_>, address: &TableAddress, error: SourceError) ->
     let Ok(table) = whole_table(call, address) else {
         return read_error(call, error);
     };
-    let holding = holders(call, &table, address);
+    let holding = match holders(call, &table, address) {
+        Ok(holding) => holding,
+        Err(stopped) => return stopped,
+    };
     if holding.is_empty() {
         return read_error(call, error);
     }
@@ -831,23 +833,18 @@ fn elsewhere(call: &BookCall<'_>, address: &TableAddress, error: SourceError) ->
 
 /// The table `address` names, whole: every data row read (its key columns found over them).
 fn whole_table<'c>(call: &BookCall<'c>, address: &TableAddress) -> Result<TableCells<'c>, SourceError> {
-    read_table(
-        call.book,
-        call.regions,
-        &address.whole(),
-        None,
-        (call.settings, call.sources),
-    )
+    read_table(call.tables(), &address.whole(), None)
 }
 
 /// The columns that can be `address`'s key and hold every key it names (0.1's `_holders`):
 /// the table's key column alone when it has one, else each column that can be its key.
-fn holders(call: &BookCall<'_>, table: &TableCells<'_>, address: &TableAddress) -> Vec<String> {
-    table
-        .key_columns()
-        .into_iter()
-        .filter(|column| finds(call, address, column))
-        .collect()
+///
+/// # Errors
+/// The call was cancelled, or the workbook cannot be read.
+fn holders(call: &BookCall<'_>, table: &TableCells<'_>, address: &TableAddress) -> Result<Vec<String>, ToolError> {
+    let columns = table.key_columns().map_err(|e| read_error(call, e))?;
+    let held = columns.into_iter().filter(|column| finds(call, address, column));
+    Ok(held.collect())
 }
 
 /// `key` as the column holding the key of `address`'s row (or rows) by key; or, where it
@@ -877,7 +874,7 @@ fn keyed(
             .and_then(|s| TableAddress::new(address.base().clone(), s));
         if row.is_none() {
             if let Ok(as_row) = as_row {
-                if let [only] = holders(call, &table, &as_row).as_slice() {
+                if let [only] = holders(call, &table, &as_row)?.as_slice() {
                     notes.push(format!(
                         "key read as the key of the row to read: key is the column holding it, and the row goes in target ({whole}/<key>)"
                     ));
@@ -885,7 +882,7 @@ fn keyed(
                 }
             }
         }
-        let mut options = table.key_candidates();
+        let mut options = table.key_candidates().map_err(|e| read_error(call, e))?;
         if options.is_empty() {
             options.clone_from(&table.region.columns);
         }
@@ -909,7 +906,7 @@ fn keyed(
     if finds(call, address, &named) {
         return Ok((address.clone(), Some(named), columns));
     }
-    let holding = holders(call, &table, address);
+    let holding = holders(call, &table, address)?;
     let [only] = holding.as_slice() else {
         // used as given: the lookup says what is wrong
         return Ok((address.clone(), Some(named), columns));
@@ -941,13 +938,7 @@ fn also(address: &TableAddress, columns: Option<Vec<String>>, name: String) -> O
 /// Whether every key `address` names is in column `key` (a column where one is twice holds
 /// it too, and is refused as that).
 fn finds(call: &BookCall<'_>, address: &TableAddress, key: &str) -> bool {
-    match read_table(
-        call.book,
-        call.regions,
-        address,
-        Some(key),
-        (call.settings, call.sources),
-    ) {
+    match read_table(call.tables(), address, Some(key)) {
         Ok(_) => true,
         Err(error) => match error.kind {
             SourceErrorKind::NotFound { .. } => false,

@@ -26,6 +26,7 @@ mod tests;
 
 pub(crate) use engine::RecordedDetail;
 
+use super::calculate::{self, served};
 use super::found::table_value;
 use super::query::PLAIN;
 use super::{address_error, read_error};
@@ -35,7 +36,7 @@ use engine::{check_column, earlier_rows, record_values, shared_way, Item, Record
 use ooxml_base::pystr::casefold;
 use ooxml_base::Cancel;
 use ooxml_sheets::address::{parse_address, Address, Column, Row, Selection, TableAddress};
-use ooxml_sheets::source::{read_cached, read_table, SourceError, TableCells};
+use ooxml_sheets::source::{read_cached, read_table, SourceError, TableCells, Uncalculated};
 use ooxml_tools::datasets::{DefinedFrom, Definition, DATASET_PREFIX};
 use ooxml_tools::{Done, Refusal, ToolError, TryCall, WayOut};
 use serde_json::{json, Map, Value};
@@ -82,8 +83,9 @@ pub(crate) fn xlsx_record_values(
             "table: {target} read as the whole table {whole}; key and source name its columns"
         ));
     }
-    let cells = read_table(call.book, call.regions, &whole, None, (call.settings, call.sources))
-        .map_err(|e| read_error(call, e))?;
+    let mut cells = read_table(call.tables(), &whole, None).map_err(|e| read_error(call, e))?;
+    let columns = [&args.key, &args.source].map(|name| cells.region.column_index(name).ok());
+    served(call, &mut cells, columns.into_iter().flatten())?;
     let region = cells.region.as_ref();
     let name_of = |name: &str| -> Result<String, ToolError> {
         let offset = region.column_index(name).map_err(|e| read_error(call, e))?;
@@ -124,6 +126,8 @@ pub(crate) fn xlsx_record_values(
         key: &key_name,
         source: &source_name,
         column: &args.column,
+        uncalculated: cells.uncalculated(),
+        chars: call.limits.result_chars,
     };
     let state = match (earlier.is_some(), known.is_some()) {
         (true, _) => Kept::Added,
@@ -149,8 +153,7 @@ fn table_of<'c>(
         let selection = Selection::new(None, Some(Column::Name(name.to_owned())))
             .and_then(|s| TableAddress::new(whole.base().clone(), s))
             .map_err(|e| ToolError::internal(e.0, "tools-sheets record"))?;
-        read_cached(call.book, call.regions, &selection, call.settings, None, call.sources)
-            .map_err(|e: SourceError| read_error(call, e))
+        read_cached(call.tables(), &selection, None).map_err(|e: SourceError| read_error(call, e))
     };
     let cache = cache_of(call, cells, [&key_name, &source_name])?;
     Ok(Table {
@@ -190,6 +193,7 @@ fn cache_of(
             };
             add(match status {
                 "cached_unverified" => "cached_unverified",
+                "calculated" => "calculated",
                 "invalidated" => "invalidated",
                 _ => "absent",
             });
@@ -210,6 +214,9 @@ struct Said<'a> {
     key: &'a str,
     source: &'a str,
     column: &'a str,
+    /// Why key and source cells are not calculated, and the most characters of the reply.
+    uncalculated: &'a Uncalculated,
+    chars: usize,
 }
 
 /// Whether the dataset was new, replaced one, or was added to.
@@ -264,6 +271,7 @@ fn reply(said: &Said<'_>, name: &str, recorded: &engine::Recorded, state: Kept, 
     if !refused_items.is_empty() {
         refused(&mut data, &mut warnings, refused_items, said.source);
     }
+    calculate::said(&mut data, said.uncalculated, said.chars);
     data.insert("read".into(), json!({"target": said.address, "sources": true}));
     let mut summary = format!("Recorded {} value(s) as {name} from {from}", recorded.recorded());
     if !refused_items.is_empty() {

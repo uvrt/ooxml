@@ -1,12 +1,16 @@
 //! Owns: a read's formula cells given their calculated values ([`Serving`]) where they have no
 //! saved value Excel would keep, typed as a saved value is; and why the others have none
-//! ([`Unserved`]).
+//! ([`Unserved`]). Every reader of a formula cell's value goes through it, so that one version
+//! gives one value.
 //!
-//! Must not: change a cell that keeps its saved value, or calculate for one.
+//! Must not: change a cell that keeps its saved value, or calculate for one; or say anything of
+//! a cell hidden from the model.
 
-use super::{CalculateError, Calculated, Cause, Limits, Reading, Value, Values};
-use crate::book::{BuiltinFormats, Cache, Styles};
+use super::{CalculateError, Calculated, Cause, Limits, Reading, Room, Value, Values};
+use crate::book::{BuiltinFormats, Cache, NumberFormat, Styles};
 use crate::cells::{calculated, CellData, ReadSettings, TypedCell};
+use crate::Area;
+use std::collections::HashMap;
 
 /// Why a cell is not given a calculated value.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,6 +26,19 @@ pub struct Serving<'a> {
     reading: Reading<'a>,
     settings: &'a ReadSettings,
     styles: Option<Styles>,
+    /// The formats of the styles met: one is worked out once a read, not once a cell.
+    formats: HashMap<i64, NumberFormat>,
+    /// The sheet looked up last, as an address writes it.
+    sheet: Option<Sheet>,
+}
+
+/// A sheet a read's cells lie on.
+struct Sheet {
+    written: String,
+    /// Its place in the workbook; `None`: it has no such sheet.
+    at: Option<usize>,
+    /// Its cells hidden from the model.
+    hidden: Vec<Area>,
 }
 
 impl<'a> Serving<'a> {
@@ -35,21 +52,67 @@ impl<'a> Serving<'a> {
             },
             settings,
             styles: None,
+            formats: HashMap::new(),
+            sheet: None,
         }
     }
 
-    /// Whether `cell` holds a formula and no saved value a read keeps.
-    #[must_use]
-    pub fn wants(cell: &TypedCell) -> bool {
-        cell.formula.as_ref().is_some_and(|f| !f.cache.is_input())
+    /// Where `cell` lies in the workbook; `None` for one hidden from the model.
+    fn place(&mut self, cell: &TypedCell) -> Option<usize> {
+        let written = cell.address.rsplit_once('!').map_or("", |(sheet, _)| sheet);
+        if self.sheet.as_ref().is_none_or(|s| s.written != written) {
+            let mut sheets = self.reading.workbook.sheets().iter().enumerate();
+            let found = sheets.find(|(_, s)| s.written() == written);
+            self.sheet = Some(Sheet {
+                written: written.to_owned(),
+                at: found.map(|(at, _)| at),
+                hidden: found.map_or_else(Vec::new, |(_, s)| self.reading.regions.withheld(&s.name)),
+            });
+        }
+        let sheet = self.sheet.as_ref()?;
+        sheet.at.filter(|_| !sheet.hidden.iter().any(|a| a.contains(cell.cell)))
     }
 
-    /// Each of `cells` (ones [`Serving::wants`] says yes to, with their sheet's place in the
-    /// workbook) given its calculated value; `Some` for one that is not, left as it was.
+    /// Bytes a call holds of what it was served, taken from the session's budget until dropped.
+    pub(crate) fn taken(&self, bytes: usize) -> Taken {
+        let mut room = self.reading.versions.room();
+        room.take(bytes);
+        Taken(room)
+    }
+
+    /// Whether `cell` holds a formula and neither a saved value a read keeps nor a calculated one.
+    #[must_use]
+    pub fn wants(cell: &TypedCell) -> bool {
+        let given = |cache: Cache| cache.is_input() || matches!(cache, Cache::Calculated(_));
+        cell.formula.as_ref().is_some_and(|f| !given(f.cache))
+    }
+
+    /// Those of `cells` that ask for it ([`Serving::wants`]) and are not hidden from the model
+    /// given their calculated values; for each asking one left as it was, its place in `cells`
+    /// and why.
     ///
     /// # Errors
     /// [`CalculateError`]: the read was cancelled, or a part cannot be read.
-    pub fn serve(&mut self, cells: &mut [(usize, &mut TypedCell)]) -> Result<Vec<Option<Unserved>>, CalculateError> {
+    pub fn serve<'t>(
+        &mut self,
+        cells: impl IntoIterator<Item = &'t mut TypedCell>,
+    ) -> Result<Vec<(usize, Unserved)>, CalculateError> {
+        let (mut places, mut asked) = (Vec::new(), Vec::new());
+        for (place, cell) in cells.into_iter().enumerate().filter(|(_, cell)| Self::wants(cell)) {
+            if let Some(sheet) = self.place(cell) {
+                places.push(place);
+                asked.push((sheet, cell));
+            }
+        }
+        if asked.is_empty() {
+            return Ok(Vec::new());
+        }
+        let why = places.into_iter().zip(self.each(&mut asked)?);
+        Ok(why.filter_map(|(place, why)| Some((place, why?))).collect())
+    }
+
+    /// Each of `cells`, with its sheet's place, given its value; `Some` for one that has none.
+    fn each(&mut self, cells: &mut [(usize, &mut TypedCell)]) -> Result<Vec<Option<Unserved>>, CalculateError> {
         let Reading { workbook, cache, .. } = self.reading;
         let styles = match &mut self.styles {
             Some(styles) => styles,
@@ -62,6 +125,7 @@ impl<'a> Serving<'a> {
             Cache::Stale(why) => Some(why),
             _ => None,
         };
+        let formats = &mut self.formats;
         let served = cells.iter_mut().zip(found).map(|((_, cell), found)| {
             let Some(Calculated {
                 value,
@@ -75,7 +139,8 @@ impl<'a> Serving<'a> {
                 Err(cause) => Some(Unserved::Cause(cause)),
                 Ok(value) => {
                     let on = rests_on.filter(|_| unverified);
-                    calculated(cell, data(value), &styles.format(style), workbook.date1904(), on);
+                    let format = formats.entry(style).or_insert_with(|| styles.format(style));
+                    calculated(cell, data(value), format, workbook.date1904(), on);
                     None
                 }
             }
@@ -97,6 +162,9 @@ fn data(value: Value) -> Result<CellData, &'static str> {
         Value::Blank | Value::NotCalculated(_) => CellData::Blank,
     })
 }
+
+/// Bytes taken of the session's budget, given back as it drops.
+pub(crate) struct Taken(#[allow(dead_code)] Room);
 
 impl std::fmt::Debug for Serving<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

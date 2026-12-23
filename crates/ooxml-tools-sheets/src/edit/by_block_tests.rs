@@ -12,7 +12,9 @@ use super::{BookEdit, BookEditor, Edited, Head};
 use crate::args::{XlsxSetCells, XlsxWriteTable};
 use crate::call::{BookCall, Noted};
 use crate::config::{declarations, policy, Declared};
+use ooxml_base::NeverCancel;
 use ooxml_opc::Package;
+use ooxml_sheets::calculated::Versions;
 use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::config::WritePolicy;
 use ooxml_sheets::declare::declare_tables;
@@ -129,6 +131,8 @@ impl BookEditor for Direct<'_> {
     fn run(&self, edit: &dyn BookEdit) -> Result<Edited, ooxml_tools::ToolError> {
         let sources = SourceCache::default();
         let head = Head {
+            versions: &Versions::default(),
+            cancel: &NeverCancel,
             book: self.book,
             regions: self.regions,
             settings: self.settings,
@@ -177,6 +181,7 @@ fn called(doc: &Doc, tool: &str, arguments: &Value, by_block: bool) -> (Value, O
         regions: &regions,
         sources: &sources,
         versions: &ooxml_sheets::calculated::Versions::default(),
+        cancel: &ooxml_base::NeverCancel,
         settings: &settings,
         limits: &doc.limits,
         noted: &Noted::default(),

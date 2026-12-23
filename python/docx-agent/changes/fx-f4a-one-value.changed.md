@@ -1,0 +1,1 @@
+- A table or chart filled from a workbook takes a formula's calculated value where the workbook has no saved value Excel would keep, without a warning. One that is not calculated is placed with its saved value, or blank, as before; the warning now also says why.

@@ -83,6 +83,7 @@ fn check(book: &Arc<Workbook>, arguments: Value, limits: &Limits) -> Result<Done
         regions: &regions,
         sources: &sources,
         versions: &ooxml_sheets::calculated::Versions::default(),
+        cancel: &ooxml_base::NeverCancel,
         settings: &settings,
         limits,
         noted: &crate::Noted::default(),

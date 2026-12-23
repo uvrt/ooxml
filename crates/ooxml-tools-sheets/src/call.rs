@@ -7,11 +7,12 @@
 //!
 //! Must not: change the workbook.
 
+use ooxml_base::Cancel;
 use ooxml_fonts::OfficeTables;
 use ooxml_sheets::calculated::Versions;
 use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::config::WritePolicy;
-use ooxml_sheets::source::{Regions, SourceCache};
+use ooxml_sheets::source::{Regions, SourceCache, TableReading};
 use ooxml_sheets::Workbook;
 use ooxml_tools::datasets::DatasetAccess;
 use ooxml_tools::{FormatTypes, Limits};
@@ -42,6 +43,8 @@ pub struct BookCall<'a> {
     pub sources: &'a SourceCache,
     /// What the workbook's versions keep of their formulas' calculations.
     pub versions: &'a Versions,
+    /// The call's cancellation.
+    pub cancel: &'a dyn Cancel,
     /// How its cells are read (the format's reader settings).
     pub settings: &'a ReadSettings,
     /// The host's limits on the reply.
@@ -104,6 +107,18 @@ pub struct OtherBook<'a> {
 }
 
 impl<'a> BookCall<'a> {
+    /// The workbook's tables as the call reads them: formula values Excel would not keep are
+    /// calculated.
+    #[must_use]
+    pub fn tables(&self) -> TableReading<'a> {
+        TableReading::new(
+            (self.book, self.regions),
+            (self.settings, self.sources),
+            self.versions,
+            self.cancel,
+        )
+    }
+
     /// The document the call names `doc`, as a call on it: another workbook it names, read
     /// with this call's settings, tool and arguments (no write policy, no datasets); `Err`
     /// with the kind of a document that is no workbook; the call itself for any other name

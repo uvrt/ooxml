@@ -105,6 +105,7 @@ fn with_call<T>(
         regions: &regions_a,
         sources: &sources_a,
         versions: &ooxml_sheets::calculated::Versions::default(),
+        cancel: &ooxml_base::NeverCancel,
         settings: &settings,
         limits,
         noted: &noted,

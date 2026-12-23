@@ -100,10 +100,12 @@ Every refusal -- a value refused, a formula cell without `replace_formulas`, an 
 formula or merged cell, a table's header, a column the application withholds from the
 model -- comes before anything changes, each by code and address in the error's
 `details`; at most 5,000 cells a call, one undo step. Afterwards every formula value the
-workbook gives reads `cache: invalidated` (Excel recalculates when it opens the file;
-`xlsx_read` calculates those it can, the other tools give the saved ones), and a dataset derived from those values is stale; a deck or document
-table placed from them takes the saved values, with the counts in its `from` and one warning
-naming the first cells.
+workbook gives is calculated where it can be (`cache: calculated`; Excel recalculates when it
+opens the file), the same in every tool and in a deck's or document's table or chart. One not
+calculated has its saved value (`cache: invalidated`), with the reason in `not_calculated`: a
+dataset derived from such values is stale, and a table placed from them says so in one warning
+with the first cells and the reasons. Of the reads, `xlsx_compare` with `cells`,
+`xlsx_find_text` and a list's allowed values still read the saved values.
 
 **Writing a block or a table** (`xlsx_write_table`, round 44, E4). `at` a first cell
 with its sheet (`Stock!B2`): `headers` in that row and `rows` below, each row's cells as

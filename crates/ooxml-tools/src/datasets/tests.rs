@@ -92,7 +92,7 @@ fn a_dataset_counts_the_formula_caches_its_values_came_from() {
     assert_eq!(data.row_slice(1, None).unwrap().cache(), data.cache());
     assert_eq!(
         Cache::new(&[("fresh", 1)]).unwrap_err().0,
-        "a dataset's cache counts cached_unverified, invalidated, absent, external; not 'fresh'"
+        "a dataset's cache counts cached_unverified, calculated, invalidated, absent, external; not 'fresh'"
     );
     assert_eq!(
         Cache::new(&[("absent", -1)]).unwrap_err().0,

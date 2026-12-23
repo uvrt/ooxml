@@ -71,6 +71,7 @@ impl SheetsRows {
             regions: read.regions(),
             sources: read.sources(),
             versions: &Versions::default(), // it gives saved values only
+            cancel: &ooxml_base::NeverCancel,
             settings: &self.settings,
             limits: &self.ask.limits,
             noted: book.noted(),

@@ -41,6 +41,7 @@ mod stages;
 #[cfg(test)]
 mod tests;
 
+use super::calculate::{self, served};
 use super::dataset::{page_values, plain, Named, SOURCES_SHOWN};
 use super::page::{fill, stopped, text_cut, MARGIN};
 use super::query::{listed, Count};
@@ -53,16 +54,16 @@ use finish::{finish, Derived, Order, Pivoted};
 use join::{JoinedColumns, Side};
 use of_dataset::derive_dataset;
 use ooxml_base::Cancel;
-use ooxml_sheets::address::{parse_address, Address, Kind, DATASET_PREFIX};
+use ooxml_sheets::address::{parse_address, Address, Kind, TableAddress, DATASET_PREFIX};
 use ooxml_sheets::cells::{ReadSettings, ValueType};
 use ooxml_sheets::clean::{unmatched_warning, UNMATCHED};
-use ooxml_sheets::source::{cut_sources, read_table, Region, TableCells, LIST_JOIN};
+use ooxml_sheets::source::{cut_sources, read_table, Region, SourceErrorKind, TableCells, LIST_JOIN};
 use ooxml_tools::datasets::{Dataset, DatasetAccess, DatasetError, DefinedFrom, Definition, Markdown};
 use ooxml_tools::sources::Cell as DataCell;
 use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, TryCall, WayOut};
 use pass::{second_pass, type_pass, Coercing, Read, Rows};
 use plan::{Arguments, Columns, DeriveError, MeasureArgs, Plan, Stop};
-use rows::{filtered, to_filter, Kept, Over, RowsTable};
+use rows::{filtered, to_filter, Kept, Over, RowsTable, MAX_HELD};
 use serde_json::{json, Map, Value};
 use sources::{source_names, Keyed, Sourcing};
 use std::borrow::Cow;
@@ -178,10 +179,43 @@ fn join_table<'c>(call: &BookCall<'c>, from: &str) -> Result<TableCells<'c>, Sto
             .into())
         }
     };
-    Ok(
-        read_table(call.book, call.regions, &address, None, (call.settings, call.sources))
-            .map_err(|e| read_error(call, e))?,
-    )
+    let mut cells = read_table(call.tables(), &address, None).map_err(|e| read_error(call, e))?;
+    every_column(call, &mut cells)?;
+    Ok(cells)
+}
+
+/// Every column of `cells` read calculated, where so many values are held at all: past
+/// [`MAX_HELD`] the derive is refused.
+fn every_column(call: &BookCall<'_>, cells: &mut TableCells<'_>) -> Result<(), ToolError> {
+    let width = cells.region.columns.len();
+    if cells.region.rows().saturating_mul(width) > MAX_HELD {
+        return Ok(());
+    }
+    served(call, cells, 0..width)
+}
+
+/// The table at `address` read for a derive of its rows, the columns it reads calculated.
+fn read_for<'c>(
+    args: &XlsxDerive,
+    call: &BookCall<'c>,
+    address: &TableAddress,
+    where_: &[Map<String, Value>],
+) -> Result<TableCells<'c>, ToolError> {
+    let mut cells = read_table(call.tables(), address, None).map_err(|e| read_error(call, e))?;
+    if stages::wanted(args) || alone(args) {
+        every_column(call, &mut cells)?;
+        return Ok(cells);
+    }
+    let rows = TableRows {
+        cells: &cells,
+        call,
+        top: 0,
+    };
+    // what the plan refuses, the derive refuses, no cell read
+    if let Ok(plan) = Plan::new(&rows, &arguments(args, where_).0, (call.book.date1904(), None)) {
+        served(call, &mut cells, plan.read())?;
+    }
+    Ok(cells)
 }
 
 /// A derive's result, the number formats of its columns, and its values' Markdown.
@@ -213,7 +247,7 @@ fn derive_staged(
             columns: &columns,
             table: &table,
         };
-        let (plan, derived) = derive(&over, (given, order), &reading, |_| Sourcing::Rows(&table))?;
+        let (plan, derived) = derive(&over, (given, order), &reading, |_| Ok(Sourcing::Rows(&table)))?;
         let formats = formats(&plan, &derived, |offset| table.formats.get(offset).cloned().flatten());
         (derived, formats)
     } else {
@@ -267,15 +301,14 @@ pub(crate) fn xlsx_derive(args: &XlsxDerive, call: &BookCall<'_>, _: &dyn Cancel
         }
     };
     let access = call.datasets.ok_or_else(|| super::no_datasets(call.tool))?;
-    let cells = read_table(call.book, call.regions, &address, None, (call.settings, call.sources))
-        .map_err(|e| read_error(call, e))?;
+    let where_ = listed(asked, "where");
+    let cells = read_for(args, call, &address, &where_)?;
     let region: &Region = &cells.region;
     let rows = TableRows {
         cells: &cells,
         call,
         top: region.data().map_or(0, |d| d.first.row),
     };
-    let where_ = listed(asked, "where");
     let (given, order) = arguments(args, &where_);
     let reading = Reading {
         date1904: call.book.date1904(),
@@ -284,7 +317,7 @@ pub(crate) fn xlsx_derive(args: &XlsxDerive, call: &BookCall<'_>, _: &dyn Cancel
         local: local_reading(call.settings),
     };
     let mut also = Vec::new();
-    let (derived, formats, markdown) = if stages::wanted(args) {
+    let (mut derived, formats, markdown) = if stages::wanted(args) {
         let left = Side::Table { cells: &cells, call };
         if let Some(named) = &right {
             also.push(DefinedFrom::Dataset(named.entry.address()));
@@ -298,15 +331,16 @@ pub(crate) fn xlsx_derive(args: &XlsxDerive, call: &BookCall<'_>, _: &dyn Cancel
         let markdown = fields::from_rows(&derived, &cells, call.book);
         (derived, Some(kept.formats), markdown)
     } else {
-        let (plan, derived) = derive(&rows, (&given, &order), &reading, |used| Sourcing::Table {
-            region,
-            keyed: if used { keyed(&cells) } else { None },
+        let (plan, derived) = derive(&rows, (&given, &order), &reading, |used| {
+            let keyed = if used { keyed(call, &cells)? } else { None };
+            Ok(Sourcing::Table { region, keyed })
         })
         .map_err(|e| e.tool_error(asked))?;
         let formats = formats(&plan, &derived, |offset| column_format(&cells, offset));
         let markdown = fields::from_table(&derived, &cells, rows.top, call.book);
         (derived, formats, markdown)
     };
+    derived.uncalculated.add(cells.uncalculated());
     let dataset = dataset(&derived, formats, markdown).map_err(|e| unmade(asked, e))?;
     let dataset = Arc::new(dataset);
     let definition = Definition {
@@ -345,7 +379,9 @@ fn table_staged(
     };
     let other = join_table(call, &join.from_)?;
     let right = Side::Table { cells: &other, call };
-    derive_staged(args, (left, Some(&right)), (given, order), reading, Some(call))
+    let mut made = derive_staged(args, (left, Some(&right)), (given, order), reading, Some(call))?;
+    made.0.uncalculated.add(other.uncalculated());
+    Ok(made)
 }
 
 /// `xlsx_derive` with no workbook named: of a dataset (`from: "d:..."`), which needs none.
@@ -413,14 +449,14 @@ fn derive<'r, R: Rows + Columns>(
     rows: &R,
     (given, order): (&Arguments<'_>, &Order<'_>),
     reading: &Reading<'_>,
-    sourcing: impl FnOnce(bool) -> Sourcing<'r>,
+    sourcing: impl FnOnce(bool) -> Result<Sourcing<'r>, ToolError>,
 ) -> Result<(Plan, Derived), Stop> {
     let mut plan = Plan::new(rows, given, (reading.date1904, reading.dataset))?;
     let coercing = Coercing::new(&given.coerce, &reading.settings);
     let (types, issues) = type_pass(rows, &plan.typed, reading.local.as_ref(), &coercing)?;
     plan.check_types(rows.names(), types, &issues)?;
     let state = second_pass(&plan, rows, &coercing)?;
-    let sourcing = sourcing(state.used > 0);
+    let sourcing = sourcing(state.used > 0)?;
     let derived = finish(&plan, &state, &sourcing, order)?;
     Ok((plan, derived))
 }
@@ -438,15 +474,24 @@ fn local_reading(settings: &ReadSettings) -> Option<ReadSettings> {
 
 /// The table's key column, when its every data row has a key no other row shares: what its
 /// sources are written by (0.1's `_keyed`).
-fn keyed(cells: &TableCells<'_>) -> Option<Keyed> {
-    let data = cells.region.data()?;
-    let found = cells.row_keys(None).ok()?;
-    found.unique.then(|| Keyed {
+///
+/// # Errors
+/// The call was cancelled.
+fn keyed(call: &BookCall<'_>, cells: &TableCells<'_>) -> Result<Option<Keyed>, ToolError> {
+    let Some(data) = cells.region.data() else {
+        return Ok(None);
+    };
+    let found = match cells.row_keys(None) {
+        Ok(found) => found,
+        Err(e) if e.kind == SourceErrorKind::Stopped => return Err(read_error(call, e)),
+        Err(_) => return Ok(None),
+    };
+    Ok(found.unique.then(|| Keyed {
         keys: found.keys,
         first_row: data.first.row,
         names: source_names(&cells.region),
         column: found.column,
-    })
+    }))
 }
 
 /// The number format each output column whose values come straight from a column's cells
@@ -731,8 +776,9 @@ fn result(asked: Asked<'_>, name: &str, derived: &Derived, table: &DatasetTable<
     let (mut data, warnings) = about(name, derived);
     let total = derived.rows.len();
     let chars = asked.limits.result_chars;
-    // what is about the dataset, not its rows, may take half the page at most
     let mut cut = Map::new();
+    calculate::cut(&mut cut, calculate::say(&mut data, &derived.uncalculated, chars));
+    // what is about the dataset, not its rows, may take half the page at most
     for key in ["pivot_unlisted", "pivot_columns", "types", "columns"] {
         if size(&Value::Object(data.clone())) <= chars / 2 {
             break;
