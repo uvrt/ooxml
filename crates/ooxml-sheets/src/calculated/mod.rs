@@ -186,6 +186,7 @@ impl Values {
             cells: reading.limits.cells,
             bytes: reading.limits.bytes,
             en_us: reading.point,
+            from_1904: reading.workbook.date1904(),
         };
         let results = std::mem::take(&mut held.results);
         let mut full = results.bytes() > 0;

@@ -46,7 +46,7 @@ fn wanted(reader: &mut dyn Reader, operand: &Operand) -> Result<Value, Halt> {
     }
 }
 
-fn argument(arguments: &[Operand], index: usize) -> &Operand {
+pub(crate) fn argument(arguments: &[Operand], index: usize) -> &Operand {
     arguments.get(index).unwrap_or(&Operand::Missing)
 }
 
@@ -245,7 +245,7 @@ fn like(reader: &mut dyn Reader, pattern: &str, area: &Area) -> Result<Option<u3
     reader.column(area, Want::Cells)?;
     let mut after = None;
     while let Some((at, value)) = reader.next(area, after)? {
-        if matches!(&value, Value::Text(t) if text::like(pattern, t)?) {
+        if matches!(&value, Value::Text(t) if reader.like(pattern, t)?) {
             return Ok(Some(line(area, at)));
         }
         after = Some(at);

@@ -13,6 +13,7 @@ use crate::functions::{self, number, Choice, Function, Kind, Outcome, Read};
 use crate::number::{self as numbers, kept, power, settled};
 use crate::parse::{area, Corner, Formula, Node, Operator};
 use crate::results::{Results, Slot};
+use crate::text;
 use crate::value::{Area, Cell, Cells, ExcelError, Fault, NotCalculated, Reason, Value};
 use ooxml_base::Cancel;
 use std::sync::Arc;
@@ -22,6 +23,9 @@ use std::sync::Arc;
 const MAX_TEXT: usize = 32_767;
 /// How many cells are read between two looks at the cancellation.
 const CANCEL_EVERY: u64 = 1024;
+/// How many characters of text a function that reads for itself goes through for what counts
+/// as one more cell read.
+const TEXT_A_CELL: usize = 64;
 
 /// What a host's cell holds.
 #[derive(Debug, Clone)]
@@ -45,13 +49,16 @@ pub enum Content {
 /// How a calculation runs.
 #[derive(Debug, Clone, Copy)]
 pub struct Setup {
-    /// The most cells read and formulas calculated, a cell counted each time it is read.
+    /// The most cells read and formulas calculated, a cell counted each time it is read, and
+    /// a long text that is looked into as more than one.
     pub cells: u64,
     /// The most bytes of results kept ([`Results::bytes`]).
     pub bytes: usize,
     /// Whether numbers are written as en-US writes them (`.` before decimals): in another
     /// region a number with decimals joined to text is not calculated.
     pub en_us: bool,
+    /// Whether the workbook counts its dates from 1904 (`date1904`).
+    pub from_1904: bool,
 }
 
 /// Why a calculation stopped without a value.
@@ -115,6 +122,9 @@ impl From<Fault> for Halt {
 
 /// What a function that takes references reads the cells with.
 pub(crate) trait Reader {
+    /// The formula's own cell.
+    fn at(&self) -> Cell;
+
     fn setup(&self) -> Setup;
 
     /// An operand's value; of a range, the cell in the formula's row or column.
@@ -125,6 +135,9 @@ pub(crate) trait Reader {
 
     /// What reading `area` whole finds; for more than [`Want::Cells`], one row or column.
     fn column(&mut self, area: &Area, want: Want) -> Result<Arc<Column>, Halt>;
+
+    /// [`crate::text::like`], its steps counted.
+    fn like(&mut self, pattern: &str, text: &str) -> Result<bool, Halt>;
 
     fn cell(&mut self, at: Cell) -> Result<Value, Halt> {
         self.value(&Operand::Area(Area { first: at, last: at }))
@@ -280,11 +293,29 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
     }
 
     fn count(&mut self) -> Result<(), Stopped> {
-        self.read += 1;
+        self.count_as(1)
+    }
+
+    /// A text gone through, or part of it, so many times: as the cells it takes the time of.
+    fn count_text(&mut self, characters: usize) -> Result<(), Halt> {
+        let cells = u64::try_from(characters / TEXT_A_CELL).unwrap_or(u64::MAX);
+        self.count_as(cells).map_err(Halt::Stopped)
+    }
+
+    fn count_value(&mut self, value: &Value) -> Result<(), Halt> {
+        match value {
+            Value::Text(t) => self.count_text(t.len()),
+            _ => Ok(()),
+        }
+    }
+
+    fn count_as(&mut self, cells: u64) -> Result<(), Stopped> {
+        let looks = self.read / CANCEL_EVERY;
+        self.read = self.read.saturating_add(cells);
         if self.read > self.setup.cells {
             return Err(Stopped::Limit);
         }
-        if self.read.is_multiple_of(CANCEL_EVERY) && self.cancel.is_cancelled() {
+        if self.read / CANCEL_EVERY > looks && self.cancel.is_cancelled() {
             return Err(Stopped::Cancelled);
         }
         Ok(())
@@ -532,7 +563,10 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
             let withheld = matches!(content, Content::Withheld);
             let mut unverified = false;
             match self.look(cell, content, frame.at, &mut unverified) {
-                Ok(value) => column.put(area, cell, &value, unverified, want, self.setup.en_us),
+                Ok(value) => {
+                    self.count_value(&value)?;
+                    column.put(area, cell, &value, unverified, want, self.setup.en_us);
+                }
                 // named for its reader where it is withheld: not the same for the next one
                 Err(Step::Done(value)) if !withheld => {
                     column.not = Some((cell, value));
@@ -627,6 +661,10 @@ struct Reading<'r, 'c, C: Cells + ?Sized> {
 }
 
 impl<C: Cells + ?Sized> Reader for Reading<'_, '_, C> {
+    fn at(&self) -> Cell {
+        self.frame.at
+    }
+
     fn setup(&self) -> Setup {
         self.run.setup
     }
@@ -641,7 +679,9 @@ impl<C: Cells + ?Sized> Reader for Reading<'_, '_, C> {
         self.run.count().map_err(Halt::Stopped)?;
         let content = self.run.cells.cell(cell);
         let value = self.run.look(cell, content, self.frame.at, &mut self.frame.unverified);
-        value.map_err(Halt::Step)
+        let value = value.map_err(Halt::Step)?;
+        self.run.count_value(&value)?;
+        Ok(value)
     }
 
     fn next(&mut self, area: &Area, after: Option<Cell>) -> Result<Option<(Cell, Value)>, Halt> {
@@ -650,7 +690,16 @@ impl<C: Cells + ?Sized> Reader for Reading<'_, '_, C> {
         };
         self.run.count().map_err(Halt::Stopped)?;
         let value = self.run.look(cell, content, self.frame.at, &mut self.frame.unverified);
-        value.map(|value| Some((cell, value))).map_err(Halt::Step)
+        let value = value.map_err(Halt::Step)?;
+        self.run.count_value(&value)?;
+        Ok(Some((cell, value)))
+    }
+
+    fn like(&mut self, pattern: &str, text: &str) -> Result<bool, Halt> {
+        let mut steps = 0;
+        let like = text::like(pattern, text, &mut steps);
+        self.run.count_text(steps)?;
+        Ok(like?)
     }
 
     fn column(&mut self, area: &Area, want: Want) -> Result<Arc<Column>, Halt> {

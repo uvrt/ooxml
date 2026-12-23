@@ -16,6 +16,7 @@
 
 mod columns;
 mod criteria;
+mod dates;
 mod evaluate;
 mod functions;
 pub mod grid;

@@ -147,8 +147,9 @@ pub(crate) fn same(a: &Value, b: &Value) -> Result<bool, Fault> {
 }
 
 /// Whether a text is like a pattern, case aside: `*` any characters, `?` one, `~` the next
-/// one as it is.
-pub(crate) fn like(pattern: &str, text: &str) -> Result<bool, Fault> {
+/// one as it is. `steps` grows by the characters compared: up to one of the pattern's for
+/// each of the text's, where the pattern begins again at each.
+pub(crate) fn like(pattern: &str, text: &str, steps: &mut usize) -> Result<bool, Fault> {
     if !pattern.contains('~') && pattern.eq_ignore_ascii_case(text) {
         return Ok(true);
     }
@@ -157,14 +158,15 @@ pub(crate) fn like(pattern: &str, text: &str) -> Result<bool, Fault> {
         One,
         Is(char),
     }
+    let lower = |c: char| c.to_lowercase().next().unwrap_or(c);
     let mut pieces = Vec::new();
     let mut chars = pattern.chars();
     while let Some(c) = chars.next() {
         pieces.extend(match c {
             '*' => Some(Piece::Any),
             '?' => Some(Piece::One),
-            '~' => chars.next().map(Piece::Is),
-            c => Some(Piece::Is(c)),
+            '~' => chars.next().map(|c| Piece::Is(lower(c))),
+            c => Some(Piece::Is(lower(c))),
         });
     }
     if pieces.iter().all(|p| matches!(p, Piece::Any)) && !pieces.is_empty() {
@@ -174,10 +176,10 @@ pub(crate) fn like(pattern: &str, text: &str) -> Result<bool, Fault> {
     if [pattern, text].iter().any(|t| strange(t) || t.contains('ß')) {
         return Err(Fault::Unmeasured("text_compare"));
     }
-    let lower = |c: char| c.to_lowercase().next().unwrap_or(c);
     let text: Vec<char> = text.chars().map(lower).collect();
     let (mut at, mut next, mut back) = (0, 0, None);
     while let Some(c) = text.get(at) {
+        *steps += 1;
         match pieces.get(next) {
             Some(Piece::Any) => {
                 back = Some((next, at));
@@ -185,7 +187,7 @@ pub(crate) fn like(pattern: &str, text: &str) -> Result<bool, Fault> {
                 continue;
             }
             Some(Piece::One) => {}
-            Some(Piece::Is(p)) if lower(*p) == *c => {}
+            Some(Piece::Is(p)) if p == c => {}
             _ => match &mut back {
                 Some((any, from)) => {
                     // the last `*` takes one more

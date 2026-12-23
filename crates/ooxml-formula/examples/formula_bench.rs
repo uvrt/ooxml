@@ -104,6 +104,7 @@ fn main() {
             cells: u64::MAX,
             bytes: usize::MAX,
             en_us: true,
+            from_1904: false,
         },
     );
     let start = Instant::now();
@@ -134,6 +135,7 @@ fn lookups() {
         "INDEX(B:B,MATCH(A#,A:A,0))",
         "COUNTIF(A$1:A$50000,A#)",
         "COUNTIF(A$1:A#,A#)",
+        "EOMONTH(A#,ROWS(A$1:A#))",
         "SUMIF(A$1:A$50000,A#,B$1:B$50000)",
         "SUMIFS(B$1:B$50000,A$1:A$50000,A#,B$1:B$50000,\">9\")",
     ] {
@@ -154,6 +156,7 @@ fn lookups() {
             cells: u64::MAX,
             bytes: 100_000_000,
             en_us: true,
+            from_1904: false,
         };
         let mut calculation = Calculation::new(&grid, &Never, setup);
         let start = Instant::now();
@@ -189,6 +192,7 @@ fn powers() {
                 cells: 9,
                 bytes: usize::MAX,
                 en_us: true,
+                from_1904: false,
             };
             let _ = std::hint::black_box(Calculation::new(&grid, &Never, setup).value(at));
         }

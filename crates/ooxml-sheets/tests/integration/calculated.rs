@@ -250,6 +250,16 @@ fn a_saved_value_is_an_input_where_excel_or_every_read_keeps_it() {
 }
 
 #[test]
+fn dates_count_from_the_year_the_workbook_says() {
+    let cells = rows(&["A1:=DATE(2026,1,5)", "B1:=YEAR(0)"]);
+    for (from, expected) in [("0", ["46027", "1900"]), ("1", ["44565", "1904"])] {
+        let calc = format!(r#"<workbookPr date1904="{from}"/>{FULL}"#);
+        let version = Version::of(book(&[("S", &cells)], "", &calc));
+        assert_eq!(["A1", "B1"].map(|c| version.at(c)), expected);
+    }
+}
+
+#[test]
 fn what_is_not_measured_or_not_one_area_is_not_calculated() {
     let main = rows(&[
         "A1=:2",

@@ -58,6 +58,11 @@ fn not_calculated_wins_over_errors_and_is_never_swallowed() {
         "VLOOKUP(1,D!A1:B3,2,FALSE)",
         "INDEX(D!A1:A3,1)",
         "SUM(INDEX(D!A1:B3,0,1))",
+        "YEAR(D!A1)",
+        "DATE(\"x\",1,D!A1)",
+        "EDATE(TRUE,D!A1)",
+        "EOMONTH(D!A1:A3,1)",
+        "ROW(INDEX(D!B1:B9,D!A1))",
     ] {
         let row = if text == "D!A1:A3" { 1 } else { 100 };
         sheets.formula(at(1, row, 1), text);
@@ -595,6 +600,60 @@ fn a_range_many_formulas_look_into_is_read_once_and_on_from_there() {
 }
 
 #[test]
+fn a_count_in_a_part_of_a_range_read_whole_costs_no_walk_through_it() {
+    const ROWS: u32 = 60_000;
+    let mut sheets = Sheets::default();
+    for row in 1..=ROWS {
+        sheets.put(at(1, row, 1), number(7.0));
+        sheets.formula(at(1, row, 2), &format!("COUNTIF(A$1:A{row},A{row})"));
+    }
+    sheets.formula(at(1, 1, 3), &format!("COUNTIF(A$1:A${ROWS},7)"));
+    let start = std::time::Instant::now();
+    let mut run = Calculation::new(&sheets, &Never, SETUP);
+    assert_eq!(run.value(at(1, 1, 3)), Ok(Value::Number(f64::from(ROWS))));
+    for row in 1..=ROWS {
+        assert_eq!(run.value(at(1, row, 2)), Ok(Value::Number(f64::from(row))));
+    }
+    // ROWS * ROWS / 2 steps took 219 s where this takes less than 1
+    let took = start.elapsed();
+    assert!(took.as_secs() < 30, "{took:?}");
+}
+
+/// Cancelled a while after it began, however few cells it read.
+struct Late(std::time::Instant);
+impl ooxml_base::Cancel for Late {
+    fn is_cancelled(&self) -> bool {
+        self.0.elapsed().as_millis() > 50
+    }
+}
+
+#[test]
+fn a_long_text_and_a_pattern_count_and_stop_as_the_cells_they_take_the_time_of() {
+    let mut sheets = Sheets::default();
+    for row in 1..=2000 {
+        sheets.text(at(2, row, 1), &"a".repeat(32_767));
+    }
+    // each `a` of the text begins the pattern again, and only its end is another
+    let pattern = format!("\"*{}b?\"", "a".repeat(250));
+    for text in [
+        format!("COUNTIF(D!A1:A2000,{pattern})"),
+        format!("MATCH({pattern},D!A1:A2000,0)"),
+    ] {
+        sheets.formula(at(1, 1, 1), &text);
+        let few = Setup {
+            cells: 3_000_000,
+            ..SETUP
+        };
+        let start = std::time::Instant::now();
+        let stopped = Calculation::new(&sheets, &Never, few).value(at(1, 1, 1));
+        assert_eq!(stopped, Err(Stopped::Limit), "{text}");
+        let stopped = Calculation::new(&sheets, &Late(start), SETUP).value(at(1, 1, 1));
+        assert_eq!(stopped, Err(Stopped::Cancelled), "{text}");
+        assert!(start.elapsed().as_secs() < 30, "{:?}", start.elapsed());
+    }
+}
+
+#[test]
 fn a_function_calculates_the_cells_it_reaches_and_no_circle_beside_them() {
     let mut sheets = Sheets::default();
     for (row, text) in (1..).zip(["2+1", "A1*2", "A2*2", "A3+1"]) {
@@ -604,7 +663,14 @@ fn a_function_calculates_the_cells_it_reaches_and_no_circle_beside_them() {
     sheets.formula(at(1, 3, 2), "A4+10");
     assert_eq!(sheets.of("SUMIF(A1:A3,\">6\",B1)"), Value::Number(23.0));
     assert_eq!(sheets.of("INDEX(A1:A100,2)"), Value::Number(6.0)); // holds its own cell
-    for text in ["COUNTIF(A1:A100,6)", "MATCH(6,A1:A100,0)", "MATCH(6,A1:A100)"] {
+    assert_eq!(sheets.of("ROW(A100)+ROWS(A1:A100)+COLUMN()"), Value::Number(201.0));
+    for text in [
+        "COUNTIF(A1:A100,6)",
+        "MATCH(6,A1:A100,0)",
+        "MATCH(6,A1:A100)",
+        "EDATE(A1:A100,1)",
+        "DATE(\"x\",1,A100)",
+    ] {
         assert_eq!(cause(&sheets.of(text)), (Reason::Circular, "", at(1, 100, 1)), "{text}");
     }
 }
@@ -685,7 +751,7 @@ impl Made {
         }
         let (a, b) = (self.formula(depth - 1), self.formula(depth - 1));
         let (area, like) = (self.area(), self.area());
-        match self.below(20) {
+        match self.below(24) {
             0 => format!("IF({a},{b},{})", self.formula(depth - 1)),
             1 => format!("IFERROR({a},{b})"),
             2 => format!("SUM({a},{b})"),
@@ -705,6 +771,10 @@ impl Made {
             16 => format!("INDEX({area},{a},{})", self.below(3)),
             17 => format!("_xlfn.IFNA({a},ISNUMBER({b}))"),
             18 => format!("ROUNDUP({a},1)*MOD({b},3)"),
+            19 => format!("DATE({a},{b},{})", self.below(40)),
+            20 => format!("EDATE({a},{b})+DAY({a})"),
+            21 => format!("EOMONTH({a},{})-YEAR({b})*MONTH({a})", self.below(9)),
+            22 => format!("ROW({area})*COLUMNS({like})+COLUMN()+ROWS({a})"),
             _ => format!("SUM(INDEX({area},{},1),{b})", self.below(3)),
         }
     }

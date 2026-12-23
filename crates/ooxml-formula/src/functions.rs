@@ -7,7 +7,7 @@
 use crate::evaluate::{Halt, Operand, Reader};
 use crate::number::{self, compare, counting, directed, kept, round, settled};
 use crate::value::{Area, ExcelError, Fault, Value};
-use crate::{criteria, lookup, text};
+use crate::{criteria, dates, lookup, text};
 use std::cmp::Ordering;
 
 /// A function's row.
@@ -87,7 +87,7 @@ const fn choose(name: &'static str, least: u8, most: u8, values: u8, next: Next)
 }
 
 /// The functions, by name. `IFNA` alone is `#NAME?` in a file.
-static TABLE: [Function; 39] = [
+static TABLE: [Function; 49] = [
     numeric("ABS", 1, 1, |v| Ok(Value::Number(number(value(v, 0))?.abs()))),
     row(
         "AND",
@@ -98,11 +98,19 @@ static TABLE: [Function; 39] = [
     row("AVERAGE", 1, 255, Kind::Over(average)),
     read("AVERAGEIF", 2, 3, |r, a| criteria::average_if(r, a)),
     read("AVERAGEIFS", 3, 255, |r, a| criteria::average_ifs(r, a)),
+    read("COLUMN", 0, 1, |r, a| place(r, a, |area| area.first.column)),
+    read("COLUMNS", 1, 1, |_, a| {
+        extent(a, |area| area.last.column - area.first.column)
+    }),
     row("COUNT", 1, 255, Kind::Over(count)),
     row("COUNTA", 1, 255, Kind::Over(count_filled)),
     read("COUNTBLANK", 1, 1, |r, a| criteria::count_blank(r, a)),
     read("COUNTIF", 2, 2, |r, a| criteria::count_ifs(r, a)),
     read("COUNTIFS", 2, 254, |r, a| criteria::count_ifs(r, a)),
+    read("DATE", 3, 3, |r, a| dates::date(r, a)),
+    read("DAY", 1, 1, |r, a| dates::part(r, a, |date| date.day)),
+    read("EDATE", 2, 2, |r, a| dates::months_on(r, a, false)),
+    read("EOMONTH", 2, 2, |r, a| dates::months_on(r, a, true)),
     row("FALSE", 0, 0, Kind::Of(|_| Ok(Value::Bool(false)))),
     read("HLOOKUP", 3, 4, |r, a| lookup::table(r, a, true)),
     choose("IF", 2, 3, 1, choose_if),
@@ -124,6 +132,7 @@ static TABLE: [Function; 39] = [
         let modulo = number::modulo(number(value(v, 0))?, number(value(v, 1))?);
         Ok(Value::Number(modulo?))
     }),
+    read("MONTH", 1, 1, |r, a| dates::part(r, a, |date| date.month)),
     row("NA", 0, 0, Kind::Of(|_| Err(Fault::Error(ExcelError::NotAvailable)))),
     says("NOT", |v| Ok(Value::Bool(!truth(value(v, 0))?))),
     row(
@@ -139,12 +148,15 @@ static TABLE: [Function; 39] = [
     }),
     numeric("ROUNDDOWN", 2, 2, |v| cut(v, false)),
     numeric("ROUNDUP", 2, 2, |v| cut(v, true)),
+    read("ROW", 0, 1, |r, a| place(r, a, |area| area.first.row)),
+    read("ROWS", 1, 1, |_, a| extent(a, |area| area.last.row - area.first.row)),
     row("SUM", 1, 255, Kind::Over(|each| Ok(Value::Number(sum(each)?.0)))),
     read("SUMIF", 2, 3, |r, a| criteria::sum_if(r, a)),
     read("SUMIFS", 3, 255, |r, a| criteria::sum_ifs(r, a)),
     row("TRUE", 0, 0, Kind::Of(|_| Ok(Value::Bool(true)))),
     numeric("TRUNC", 1, 2, |v| cut(v, false)),
     read("VLOOKUP", 3, 4, |r, a| lookup::table(r, a, false)),
+    read("YEAR", 1, 1, |r, a| dates::part(r, a, |date| date.year)),
 ];
 
 /// The function `name` names, case aside.
@@ -164,6 +176,24 @@ pub(crate) fn area(operand: &Operand) -> Result<Option<Area>, Fault> {
 /// The range an argument has to be: Excel takes no formula with another value there.
 pub(crate) fn range(operand: &Operand) -> Result<Area, Fault> {
     area(operand)?.ok_or(Fault::Unmeasured("argument"))
+}
+
+/// `ROW` and `COLUMN`: of a range the first one's.
+fn place(reader: &mut dyn Reader, arguments: &[Operand], of: fn(Area) -> u32) -> Result<Operand, Halt> {
+    let area = match arguments.first() {
+        Some(operand) => range(operand)?,
+        None => Area {
+            first: reader.at(),
+            last: reader.at(),
+        },
+    };
+    Ok(Operand::Value(Value::Number(f64::from(of(area)))))
+}
+
+/// `ROWS` and `COLUMNS`; 1 for a value.
+fn extent(arguments: &[Operand], of: fn(Area) -> u32) -> Result<Operand, Halt> {
+    let area = area(arguments.first().unwrap_or(&Operand::Missing))?;
+    Ok(Operand::Value(Value::Number(f64::from(area.map_or(0, of)) + 1.0)))
 }
 
 fn cut(values: &[Operand], up: bool) -> Outcome {
