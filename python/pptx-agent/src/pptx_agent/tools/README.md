@@ -218,6 +218,20 @@ one undo step; `preview` adds nothing.
  "grid": {"columns": 9, "gap": 4}, "group_by": "region"}
 ```
 
+With `targets` in place of `slide`, `grid`, `like` and `group_by` it fills shapes the deck has,
+row k into target k: text boxes, shapes and text placeholders, inside a group or on several
+slides. Each keeps its place, size, turn, look, name, alt text, link, animation and text frame,
+and line k of the text the format of its own paragraph k. Its old text goes, with the links on
+it and every source kept of its values, so the same shapes can be filled again from another
+dataset. As many targets as rows, each shape once; tables, pictures, groups, connectors, and
+date, footer and slide-number placeholders are refused. `not_fitting` lists shapes the text is
+too tall for; `autofit` those PowerPoint fits when it next edits them (it shrinks the text, or
+grows the shape). An animation by paragraph stays as it is, also for paragraphs that are gone.
+
+```json
+{"doc": "d1", "targets": ["256.4", "256.5"], "from": "d:areas/#1:#2", "text": "{name}\n{score}"}
+```
+
 ### Tables from data
 
 `ppt_add_table` and `ppt_edit_table`'s `set_cells` take a table's text from a source, as

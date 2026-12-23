@@ -15,14 +15,14 @@ use ooxml_tools::sources::Cell;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-const DECK: &[u8] = include_bytes!("../data/scales-values.pptx");
-const TWO_MASTERS: &[u8] =
+pub const DECK: &[u8] = include_bytes!("../data/scales-values.pptx");
+pub const TWO_MASTERS: &[u8] =
     include_bytes!("../../../ooxml-tools-slides/src/shapes/set_shape/background-two-masters.pptx");
 
 /// A deck with the dataset `d:areas` of `count` rows: a name, its region (three North, one
 /// South, repeated), a score 1-5 (row 5's blank), a share of a percent column, and columns and
 /// values with braces, bars, colons and new lines.
-fn host(deck: &[u8], count: usize) -> HostSession {
+pub fn host(deck: &[u8], count: usize) -> HostSession {
     let s = session(deck);
     let text = |t: &str| Cell::Text(t.to_owned());
     let rows = (0..count).map(|n| {
@@ -45,14 +45,14 @@ fn host(deck: &[u8], count: usize) -> HostSession {
     s
 }
 
-fn ok(s: &HostSession, name: &str, arguments: Value) -> Value {
+pub fn ok(s: &HostSession, name: &str, arguments: Value) -> Value {
     let reply = call(s, name, arguments);
     assert_eq!(reply["ok"], json!(true), "{name}: {reply:#}");
     reply
 }
 
 /// `ppt_tiles` on slide 258 over nine columns, `more` over those arguments.
-fn tiles(s: &HostSession, text: &str, more: Value) -> Value {
+pub fn tiles(s: &HostSession, text: &str, more: Value) -> Value {
     let mut arguments = json!({"doc": "d1", "slide": "s:258", "from": "d:areas", "text": text,
         "grid": {"columns": 9, "gap": 4, "box": {"x": 40, "y": 100, "w": 640, "h": 380}}});
     for (key, value) in more.as_object().unwrap() {
@@ -62,7 +62,7 @@ fn tiles(s: &HostSession, text: &str, more: Value) -> Value {
 }
 
 /// The deck's parts whose names hold `name`, as text, one after another.
-fn part(s: &HostSession, name: &str) -> String {
+pub fn part(s: &HostSession, name: &str) -> String {
     let saved = s.save(&DocId::parse("d1").unwrap()).unwrap();
     let package = Package::open(Arc::from(saved.data.as_slice()), &Limits::default()).unwrap();
     let names = package.part_names();
@@ -83,7 +83,7 @@ fn shape(s: &HostSession, address: &Value) -> String {
 }
 
 /// A shape's paragraphs, `|` for a line break.
-fn said(xml: &str) -> Vec<String> {
+pub fn said(xml: &str) -> Vec<String> {
     let xml = xml
         .replace("</a:br>", "<a:t>|</a:t>")
         .replace("<a:br/>", "<a:t>|</a:t>");
@@ -96,7 +96,7 @@ fn said(xml: &str) -> Vec<String> {
     xml.split("<a:p>").skip(1).map(text).collect()
 }
 
-fn scale(targets: Value) -> Value {
+pub fn scale(targets: Value) -> Value {
     let step = |value: i64, fill: &str| json!({"value": value, "fill": fill, "label": format!("L{value}")});
     json!({"targets": targets, "steps": [step(1, "F8696B"), step(2, "FFEB84"), step(3, "63BE7B"),
         step(4, "3366CC"), step(5, "112233")]})

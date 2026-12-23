@@ -2,7 +2,9 @@
 //! `ppt_add_shape` makes one, or a copy of the shape `like` names -- its geometry, fill,
 //! outline, effects and text frame, line k of the text in its paragraph k's format (the
 //! paragraph's and its first run's; later lines in its last paragraph's) -- never its id,
-//! alt text, link, kept values, turn or autofit: a tile's size is its cell's.
+//! alt text, link, kept values, turn or autofit: a tile's size is its cell's; and a shape
+//! there already given a row's text by the same rule, in its own paragraphs' format
+//! ([`filled`]).
 //!
 //! Must not: place a tile or write a value's record.
 
@@ -13,7 +15,7 @@ use crate::read::compact::kind_word;
 use crate::shapes::glued::drawingml_like;
 use crate::text::resolve_at;
 use ooxml_drawingml::shape_props::Transform;
-use ooxml_drawingml::text_edit::paragraph_like;
+use ooxml_drawingml::text_edit::{blank_like, paragraph_like};
 use ooxml_drawingml::text_format::shape_body;
 use ooxml_drawingml::transform::{of_properties, set_extent, set_offset};
 use ooxml_slides::copies::{renumbered, with_relationships_from, Origin};
@@ -165,14 +167,43 @@ impl Pattern {
             set_offset(transform, &a, Some(frame.x), Some(frame.y), frame);
             set_extent(transform, &a, Some(frame.cx), Some(frame.cy), frame);
         }
-        if let Some(body) = shape_body(&mut tile, true) {
-            for (at, line) in text.split('\n').enumerate() {
-                if let Some(like) = self.lines.get(at).or(self.lines.last()) {
-                    body.push(Owned::open(&paragraph_like(like, line)));
-                }
-            }
-        }
+        write_lines(&mut tile, &self.lines, text);
         tile.close()
+    }
+}
+
+/// `shape` with its text `text`, line k in its own paragraph k's format, as a tile takes its
+/// pattern's: its place, look, text frame and all else its own as they are.
+pub(super) fn filled(shape: &Element, text: &str) -> Element {
+    let mut lines = paragraphs(shape);
+    if lines.is_empty() {
+        lines.push(Owned::like(&drawingml_like(shape), "p").close());
+    }
+    let mut filled = Owned::open(&without_paragraphs(shape));
+    write_lines(&mut filled, &lines, text);
+    filled.close()
+}
+
+/// How many paragraphs `shape`'s text has: the lines with a format of their own.
+pub(super) fn lines_of(shape: &Element) -> usize {
+    paragraphs(shape).len().max(1)
+}
+
+/// `text` as `shape`'s paragraphs (it has none): line k like `lines`' k-th, later ones like
+/// its last; one with no text keeps its format for the next text put there.
+fn write_lines(shape: &mut Owned, lines: &[Element], text: &str) {
+    let Some(body) = shape_body(shape, true) else {
+        return;
+    };
+    for (at, line) in text.split('\n').enumerate() {
+        if let Some(like) = lines.get(at).or(lines.last()) {
+            let made = if line.is_empty() {
+                blank_like(like)
+            } else {
+                paragraph_like(like, line)
+            };
+            body.push(Owned::open(&made));
+        }
     }
 }
 

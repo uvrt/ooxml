@@ -11,7 +11,7 @@ by the Rust core; a tool runs there once it is served for decks.
 | Decks | `open_document`, `close_document`, `read_blob` | a deck (`.pptx`, `.potx`, `.pptm`, `.potm`) opened from a blob, with its slides, title and size; closed; a text blob read a page at a time |
 | History | `undo` | the session's steps of the deck |
 | Saving | the application's `session.save(doc)` | every part as the file stored it, byte for byte |
-| Shapes from data | `ppt_tiles` | a shape per row of a dataset in a grid, at most 200 |
+| Shapes from data | `ppt_tiles` | a shape per row of a dataset, new in a grid or existing (`targets`: text boxes, shapes, text placeholders, in groups and on several slides too), at most 200 |
 | Asset catalogue | `ppt_find_asset` | with `deck_format(assets=...)`: ids, names and keywords for words |
 
 ## Refused, with nothing changed

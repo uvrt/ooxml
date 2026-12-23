@@ -2,7 +2,8 @@
 //! 0.1's text tools keep them (`tools/textfacts.py`): where a target's text is ([`Spot`]: a
 //! shape's, or a table cell's, whose frame keeps the facts), where each value is in the text
 //! an item writes ([`placed`], [`replaced_at`]), the shape's facts after the write
-//! ([`Spot::written`]: `ooxml_slides::provenance::facts_written`, in the call's step), and a
+//! ([`Spot::written`]: `ooxml_slides::provenance::facts_written`, in the call's step; after its
+//! whole text was written anew, [`replace_each`]), and a
 //! table's source record after cells were written without a source ([`forget_cells`], 0.1's
 //! `tables.forget_cells`). Speaker notes take the values but keep no facts.
 //!
@@ -16,7 +17,7 @@ use crate::edit::Working;
 use ooxml_drawingml::read::text::paragraph_text;
 use ooxml_opc::name::rels_for;
 use ooxml_provenance::facts::place;
-use ooxml_slides::provenance::tags::{stored, tags_part, value, FACTS_TAG, PROVENANCE_TAG};
+use ooxml_slides::provenance::tags::{held, stored, stored_each, tags_part, value, FACTS_TAG, PROVENANCE_TAG};
 use ooxml_slides::provenance::{after_cells, facts_written, Cell};
 use ooxml_slides::reshape::shape_at;
 use ooxml_slides::ShapeIndex;
@@ -121,16 +122,7 @@ impl Spot {
         let (Some(before), Some(after)) = (before, self.text(working)?) else {
             return Ok(());
         };
-        let new: Vec<Value> = placed
-            .iter()
-            .map(|(at, fact)| {
-                let (p, at) = place(&after, *at);
-                let mut record = fact.record.clone();
-                record.insert("p".into(), Value::from(p));
-                record.insert("at".into(), Value::from(at));
-                Value::Object(record)
-            })
-            .collect();
+        let new = facts_at(&after, placed);
         let kept = self.record(working, FACTS_TAG)?;
         if let Some(record) = facts_written(kept.as_ref(), self.cell, before, &after, &new) {
             self.store(working, FACTS_TAG, record.as_ref())?;
@@ -168,6 +160,61 @@ impl Spot {
             .map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
         working.adopt_stored(&stored)
     }
+}
+
+/// The whole text of each shape of `written` (by its local id in `part`) was written anew:
+/// its facts kept (each with its offset in that text), and nothing of the record it had,
+/// though a value of it may read as before; written only where that is another record.
+///
+/// # Errors
+/// As [`Spot::written`].
+pub(crate) fn replace_each(
+    working: &mut Working,
+    part: &str,
+    written: &[(&str, Vec<(usize, &Written)>)],
+) -> Result<(), ToolError> {
+    let internal = |e: ooxml_slides::SlidesError| ToolError::internal(e.to_string(), WHERE);
+    let tree = working.tree(part)?;
+    let root = tree.root();
+    let index = ShapeIndex::of_part(root);
+    let package = working.package_now()?;
+    let kept = held(&package, part, FACTS_TAG).map_err(internal)?;
+    working.depends_on(&rels_for(part));
+    let mut other: Vec<(&str, Option<String>)> = Vec::new();
+    for (local, placed) in written {
+        working.reads_shape(part, local);
+        let shape = index.find(local).and_then(|f| shape_at(root, &f.path));
+        let Some(after) = shape.and_then(|s| text_in(s, None)) else {
+            continue;
+        };
+        let (tags, had) = kept.get(*local).map_or((None, None), |(t, v)| (Some(t), v.as_deref()));
+        if let Some(tags) = tags {
+            working.depends_on(tags);
+        }
+        let record = facts_written(None, None, "", &after, &facts_at(&after, placed)).flatten();
+        if record != had.and_then(ooxml_provenance::record) {
+            other.push((*local, record.map(|r| ooxml_provenance::dumps(&Value::Object(r)))));
+        }
+    }
+    if other.is_empty() {
+        return Ok(());
+    }
+    working.mutating_each(part, other.iter().map(|(local, _)| *local))?;
+    let values: Vec<(&str, Option<&str>)> = other.iter().map(|(local, text)| (*local, text.as_deref())).collect();
+    let stored = stored_each(&working.package_now()?, part, FACTS_TAG, &values).map_err(internal)?;
+    working.adopt_stored(&stored)
+}
+
+/// The facts of `placed` as a record holds them, each with its place in `text`.
+fn facts_at(text: &str, placed: &[(usize, &Written)]) -> Vec<Value> {
+    let fact = |(at, fact): &(usize, &Written)| {
+        let (p, at) = place(text, *at);
+        let mut record = fact.record.clone();
+        record.insert("p".into(), Value::from(p));
+        record.insert("at".into(), Value::from(at));
+        Value::Object(record)
+    };
+    placed.iter().map(fact).collect()
 }
 
 /// The values written into an item's text (`field`: `items[0]`), each with its offset in the

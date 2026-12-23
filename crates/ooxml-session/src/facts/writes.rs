@@ -10,8 +10,8 @@ use super::value::value_text;
 use crate::sources::FormatMerge;
 use ooxml_numfmt::Locale;
 use ooxml_tools::sources::{SourceRows, ValueAt, WritesValues};
-use ooxml_tools::{GivenCall, Refusal, ToolError};
-use serde_json::{Map, Value};
+use ooxml_tools::{GivenCall, Refusal, ToolError, WayOut};
+use serde_json::{json, Map, Value};
 
 impl WritesValues for FormatMerge {
     fn written(
@@ -34,10 +34,15 @@ impl WritesValues for FormatMerge {
         let how = (rows.type_of(column), format);
         let text = value_text(cell, locale, how, &rows.where_is(row, column), field, retry)?;
         let address = address_of(rows, row, column).ok_or_else(|| {
+            let whole = split_whole(&rows.address).0;
             ToolError::refusal(
                 Refusal::InvalidArguments,
-                format!("{} names its rows by key: name them by position, #1:#9", rows.address),
-                retry.way_out(),
+                format!(
+                    "{} names several rows by key: name them by position, {whole}/#1:#9, one key alone, or {whole} for \
+                     all",
+                    rows.address
+                ),
+                WayOut::one(json!({ "from": whole })),
             )
             .at("from")
         })?;
