@@ -338,7 +338,9 @@ impl<D: DocModel, H: Holds<D>> Stored<D, H> {
         match outcome {
             Ok(outcome) => Ok(Some((outcome, Some(step)))),
             Err(StoreError::Entangled { overlap, .. }) => Err(scope.entangled(&step, &overlap, false, undone)),
-            Err(error) => Err(crate::store_error::<D>(error, Meanwhile::History)),
+            // (taken back or brought back by another call meanwhile: look again)
+            Err(StoreError::UnknownStep { .. }) => self.scoped(scope, direction),
+            Err(error) => Err(self.refused(error)),
         }
     }
 
