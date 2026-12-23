@@ -8,7 +8,9 @@
 
 mod append;
 mod book;
+
 mod calculated;
+mod carried;
 mod common;
 mod damaged;
 mod datasets;
@@ -23,6 +25,7 @@ mod past_values;
 mod r63;
 mod reads;
 mod rows_columns;
+mod served;
 mod sheet_marks;
 mod sheet_ops;
 mod writers;

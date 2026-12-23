@@ -24,6 +24,8 @@ pub const MAX_DEPTH: usize = 128;
 /// The most different formulas [`Formulas`] knows at once; past it, it starts again (a
 /// formula read a second time is only read again).
 const MAX_KNOWN: usize = 65_536;
+/// The most bytes of formulas it knows at once, the same way.
+const MAX_KNOWN_BYTES: usize = 16 << 20;
 
 /// A row or column of a reference: `$` keeps it, else it is an offset from the formula's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -252,7 +254,7 @@ impl Formulas {
             return Arc::clone(known);
         }
         let formula = Arc::new(Parser::new(&self.chars, &self.spans, at).formula());
-        if self.known.len() >= MAX_KNOWN {
+        if self.known.len() >= MAX_KNOWN || self.bytes >= MAX_KNOWN_BYTES {
             self.known.clear();
             self.bytes = 0;
         }

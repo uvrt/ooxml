@@ -8,6 +8,7 @@
 
 use ooxml_opc::{OpcError, Package};
 use ooxml_session::{PackageDoc, PartChange};
+use ooxml_sheets::book::ReadSheets;
 use ooxml_sheets::redact::Redaction;
 use ooxml_sheets::source::{Regions, SourceCache};
 use ooxml_sheets::{SheetsError, Workbook};
@@ -25,6 +26,11 @@ pub struct Book {
     /// The regions of the version this one was changed from (or this one's, once read):
     /// what this version's are renewed from.
     regions_from: Arc<Regions>,
+    /// The sheets the version this one was changed from had read, without those changed.
+    sheets_from: ReadSheets,
+    /// What reading this version's sources keeps, which begins with what the version before had
+    /// found of the sheets that are the same.
+    sources: Arc<SourceCache>,
     /// What is read from the package, once per version, on first use ([`Book::read`]): a
     /// commit reads its version as it prepares it, so a package that is no workbook refuses
     /// the commit.
@@ -92,6 +98,8 @@ impl Book {
             doc: PackageDoc::new(package),
             redaction,
             regions_from: Arc::clone(&regions),
+            sheets_from: ReadSheets::default(),
+            sources: Arc::default(),
             read: OnceLock::from(Ok(Read {
                 book,
                 regions,
@@ -124,13 +132,15 @@ impl Book {
         self.read
             .get_or_init(|| {
                 let book = Arc::new(
-                    Workbook::from_package(self.doc.package().clone())?.with_redaction(self.redaction.clone()),
+                    Workbook::from_package(self.doc.package().clone())?
+                        .with_redaction(self.redaction.clone())
+                        .with_read(&self.sheets_from),
                 );
                 let regions = Arc::new(self.regions_from.renewed(&book)?);
                 Ok(Read {
                     book,
                     regions,
-                    sources: Arc::default(),
+                    sources: Arc::clone(&self.sources),
                 })
             })
             .as_ref()
@@ -173,7 +183,14 @@ impl DocModel for Book {
         // it: Book::read), not once per part
         if let Some(Ok(read)) = self.read.get() {
             self.regions_from = Arc::clone(&read.regions);
+            self.sheets_from = read.book.read_sheets();
         }
+        let facts = match self.read.get() {
+            Some(Ok(read)) => read.sources.read_facts(&read.book),
+            _ => self.sources.given(),
+        };
+        self.sources = Arc::new(SourceCache::keeping(facts)); // another version's from here
+        self.sheets_from.forget(&change.part());
         self.read = OnceLock::new();
         Ok(())
     }

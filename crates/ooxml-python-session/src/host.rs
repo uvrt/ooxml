@@ -173,7 +173,8 @@ fn deck_font_cache() -> &'static Arc<DeckFontCache> {
 /// decks draw with, decks' embedded faces kept, and what sessions' documents keep against
 /// their budgets (`session_caches`, `session_memos`), workbooks' whole-sheet facts
 /// (`sheet_facts`), the index and marks of sheets held as their rows (`sheet_rows`), and the
-/// values calculated for their formulas (`calculated_values`).
+/// values calculated for their formulas (`calculated_values`, which `session_caches` counts
+/// too: they are taken from the session's budget).
 /// Counts of what is alive, not of the process's memory: what the allocator keeps after a
 /// cache lets go is not counted.
 #[pyfunction]

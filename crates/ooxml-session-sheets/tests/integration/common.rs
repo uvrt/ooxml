@@ -1,14 +1,20 @@
 //! What the test modules share: a session of workbooks with no fonts, stored parts, budget limit
-//! or cancelling; a call's reply as JSON; the smallest arguments a tool's schema takes.
+//! or cancelling; a call's reply as JSON; a made-up workbook's parts; the smallest arguments a tool's schema takes.
 
 use ooxml_base::context::{FaceData, FaceRequest, Timestamp};
 use ooxml_base::{BaseError, CacheBudget, Cancel, Clock, Context, FontSource, Limits, Locale, PartStore};
 use ooxml_fonts::testing::repo_office_tables;
-use ooxml_session::{CallContext, Format, Session, SessionConfig};
+use ooxml_session::{CallContext, DocKind, Format, Session, SessionConfig};
 use ooxml_session_sheets::SheetsFormat;
+use ooxml_zip::{Method, NewEntry, Writer};
 use serde_json::{json, Value};
+use std::fmt::Write as _;
 use std::sync::Arc;
 use std::time::Duration;
+
+const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+const OFFICE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const PACKAGE: &str = "http://schemas.openxmlformats.org/package/2006";
 
 pub struct NoFonts;
 impl FontSource for NoFonts {
@@ -117,4 +123,139 @@ fn value_of(schema: &Value) -> Value {
         Some("boolean") => json!(false),
         _ => json!("s:256"),
     }
+}
+
+/// The parts of a workbook of `sheets` (a name, and what its root holds) with `calc`; styles 1
+/// to 4 are `0.00%`, a date, `0.00" EUR"` and `[h]:mm`; its shared strings `alpha`, `beta`.
+pub fn parts(sheets: &[(&str, String)], calc: &str) -> Vec<(String, String)> {
+    let kind = "application/vnd.openxmlformats-officedocument.spreadsheetml";
+    let (mut types, mut listed, mut rels) = (String::new(), String::new(), String::new());
+    for (n, (name, _)) in (1..).zip(sheets) {
+        write!(
+            types,
+            r#"<Override PartName="/xl/worksheets/sheet{n}.xml" ContentType="{kind}.worksheet+xml"/>"#
+        )
+        .unwrap();
+        write!(listed, r#"<sheet name="{name}" sheetId="{n}" r:id="rId{n}"/>"#).unwrap();
+        write!(
+            rels,
+            r#"<Relationship Id="rId{n}" Type="{OFFICE}/worksheet" Target="worksheets/sheet{n}.xml"/>"#
+        )
+        .unwrap();
+    }
+    let mut parts = vec![
+        (
+            "[Content_Types].xml".to_owned(),
+            format!(
+                r#"<Types xmlns="{PACKAGE}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/xl/workbook.xml" ContentType="{kind}.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="{kind}.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="{kind}.sharedStrings+xml"/>{types}</Types>"#
+            ),
+        ),
+        (
+            "_rels/.rels".to_owned(),
+            format!(
+                r#"<Relationships xmlns="{PACKAGE}/relationships"><Relationship Id="rId1" Type="{OFFICE}/officeDocument" Target="xl/workbook.xml"/></Relationships>"#
+            ),
+        ),
+        (
+            "xl/workbook.xml".to_owned(),
+            format!(r#"<workbook xmlns="{MAIN}" xmlns:r="{OFFICE}"><sheets>{listed}</sheets>{calc}</workbook>"#),
+        ),
+        (
+            "xl/_rels/workbook.xml.rels".to_owned(),
+            format!(
+                r#"<Relationships xmlns="{PACKAGE}/relationships">{rels}<Relationship Id="rId99" Type="{OFFICE}/styles" Target="styles.xml"/><Relationship Id="rId98" Type="{OFFICE}/sharedStrings" Target="sharedStrings.xml"/></Relationships>"#
+            ),
+        ),
+        (
+            "xl/styles.xml".to_owned(),
+            format!(
+                r#"<styleSheet xmlns="{MAIN}"><numFmts count="2"><numFmt numFmtId="170" formatCode="0.00&quot; EUR&quot;"/><numFmt numFmtId="171" formatCode="[h]:mm"/></numFmts><cellXfs count="5"><xf numFmtId="0"/><xf numFmtId="10"/><xf numFmtId="14"/><xf numFmtId="170"/><xf numFmtId="171"/></cellXfs></styleSheet>"#
+            ),
+        ),
+    ];
+    for (n, (_, inside)) in (1..).zip(sheets) {
+        parts.push((
+            format!("xl/worksheets/sheet{n}.xml"),
+            format!(r#"<worksheet xmlns="{MAIN}">{inside}</worksheet>"#),
+        ));
+    }
+    let strings = format!(r#"<sst xmlns="{MAIN}"><si><t>alpha</t></si><si><t>beta</t></si></sst>"#);
+    parts.push(("xl/sharedStrings.xml".to_owned(), strings));
+    parts
+}
+
+pub fn zipped(parts: Vec<(String, String)>) -> Vec<u8> {
+    let mut writer = Writer::new();
+    for (name, data) in parts {
+        let entry = NewEntry {
+            name,
+            method: Method::Deflated,
+            dos_time: 0,
+            dos_date: 0x21,
+            external_attr: 0,
+            create_system: 0,
+        };
+        writer.add(&entry, data.as_bytes()).unwrap();
+    }
+    writer.finish(b"").unwrap()
+}
+
+/// Rows of cells, as XML writes them: `5` a number, `$1` a shared string, `=A1` a formula,
+/// `=A1|5` with its saved value, `` none, any other a text; `{2}` before one is its style.
+pub fn sheet(rows: &[&[&str]]) -> String {
+    let mut out = String::from("<sheetData>");
+    for (r, cells) in (1..).zip(rows) {
+        write!(out, r#"<row r="{r}">"#).unwrap();
+        for (c, cell) in ('A'..).zip(*cells) {
+            let (style, cell) = match cell.strip_prefix('{') {
+                Some(rest) => (&rest[..1], &rest[2..]),
+                None => ("0", *cell),
+            };
+            match cell.strip_prefix('=').map(|f| f.split_once('|').unwrap_or((f, ""))) {
+                Some((f, "")) => write!(out, r#"<c r="{c}{r}" s="{style}"><f>{f}</f></c>"#),
+                Some((f, v)) => write!(out, r#"<c r="{c}{r}" s="{style}"><f>{f}</f><v>{v}</v></c>"#),
+                None if cell.is_empty() => Ok(()),
+                None if cell.starts_with('$') => {
+                    write!(out, r#"<c r="{c}{r}" s="{style}" t="s"><v>{}</v></c>"#, &cell[1..])
+                }
+                None if cell.parse::<f64>().is_ok() => write!(out, r#"<c r="{c}{r}" s="{style}"><v>{cell}</v></c>"#),
+                None => write!(
+                    out,
+                    r#"<c r="{c}{r}" s="{style}" t="inlineStr"><is><t>{cell}</t></is></c>"#
+                ),
+            }
+            .unwrap();
+        }
+        out.push_str("</row>");
+    }
+    out + "</sheetData>"
+}
+
+pub fn opened(s: &Session, sheets: &[(&str, String)], calc: &str) -> String {
+    let bytes = Arc::from(zipped(parts(sheets, calc)));
+    s.open(bytes, DocKind::Xlsx, "made-up.xlsx").unwrap().to_string()
+}
+
+/// The data of a read of `target` with `more` arguments.
+pub fn read(s: &Session, doc: &str, target: &str, more: Value) -> Value {
+    let mut arguments = json!({"doc": doc, "target": target});
+    arguments
+        .as_object_mut()
+        .unwrap()
+        .extend(more.as_object().unwrap().clone());
+    let reply = call(s, "xlsx_read", arguments);
+    assert_eq!(reply["ok"], json!(true), "{reply}");
+    reply["data"].clone()
+}
+
+/// Each cell's `v`, row by row.
+pub fn values(data: &Value) -> Value {
+    let row = |row: &Value| {
+        row.as_array()
+            .unwrap()
+            .iter()
+            .map(|c| c["v"].clone())
+            .collect::<Value>()
+    };
+    data["rows"].as_array().unwrap().iter().map(row).collect()
 }
