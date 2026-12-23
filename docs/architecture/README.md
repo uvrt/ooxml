@@ -266,6 +266,7 @@ What each crate owns, the outline of its API, and what it must not do:
   - Must not: resolve inheritance, lay text out or paint (the crates below do), or rasterise but through `ooxml-raster`.
 - **`ooxml-sheets`**
   - Owns: the workbook model, a streaming pull reader, shared strings and styles, A1 addresses and names, regions, derive and query.
+  - Over `ooxml-formula`: the values of a version's formulas (`calculated`), its port to the cells: which saved values are an input, what is told of a cell withheld from the model, the results kept per version. One calculation of a version runs at a time, outside every lock.
   - Must not: calculate a formula itself (`ooxml-formula` does).
 - **`ooxml-tools`**
   - Owns: `ToolSpec`, `#[derive(ToolArgs)]` generating the strict-subset schema, intent rules, validation, `ToolResult` and `ToolError`, budgets and truncation, batch and read_batch, roles.

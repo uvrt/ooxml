@@ -1258,12 +1258,12 @@ fn shared_text<'s>(v_text: Option<&str>, strings: &'s SharedStrings) -> Option<(
 }
 
 /// The shared string's index a shared-string cell's `v` names, as 0.1 reads it.
-fn shared_index(v_text: Option<&str>) -> Option<usize> {
+pub(crate) fn shared_index(v_text: Option<&str>) -> Option<usize> {
     v_text.and_then(py_int).and_then(|i| usize::try_from(i).ok())
 }
 
 /// A number cell's `v` (not empty) as a number, as 0.1 reads it: `None` when it is none.
-fn number_of(text: &str) -> Option<CellData> {
+pub(crate) fn number_of(text: &str) -> Option<CellData> {
     let text = text.trim_matches(py_space);
     if !text.is_ascii() {
         None

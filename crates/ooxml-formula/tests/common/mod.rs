@@ -13,6 +13,8 @@ pub struct Sheets {
     pub read: Vec<Arc<Formula>>,
     /// The text no value may hold; empty for none.
     pub secret: &'static str,
+    /// The cell whose reading stops the calculation.
+    pub stops: Option<Cell>,
 }
 
 pub const SETUP: Setup = Setup {
@@ -68,6 +70,9 @@ impl Sheets {
 
 impl Cells for Sheets {
     fn cell(&self, at: Cell) -> Content {
+        if self.stops == Some(at) {
+            return Content::Stopped;
+        }
         self.cells.get(&at).cloned().unwrap_or(Content::Value(Value::Blank))
     }
 
@@ -86,13 +91,13 @@ impl Cells for Sheets {
             Some(cell) => at(cell.sheet, cell.row + 1, first.column),
         };
         while from <= last {
-            let (cell, content) = self.cells.range(from..=last).next()?;
+            let (cell, _) = self.cells.range(from..=last).next()?;
             if cell.column < first.column {
                 from = at(cell.sheet, cell.row, first.column);
             } else if cell.column > last.column {
                 from = at(cell.sheet, cell.row + 1, first.column);
             } else {
-                return Some((*cell, content.clone()));
+                return Some((*cell, Cells::cell(self, *cell)));
             }
         }
         None

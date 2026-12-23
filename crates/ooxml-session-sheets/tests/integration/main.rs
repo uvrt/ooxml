@@ -8,6 +8,7 @@
 
 mod append;
 mod book;
+mod calculated;
 mod common;
 mod damaged;
 mod datasets;

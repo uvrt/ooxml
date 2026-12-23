@@ -4,13 +4,12 @@
 //! with the cells (`stale-saved-values-served-2026-12-12`); a workbook last saved by a
 //! current Excel has none.
 
-use ooxml_opc::Limits;
+use crate::calculated::open;
 use ooxml_sheets::address::{parse_address, Address, TableAddress};
 use ooxml_sheets::book::{Cache, StaleReason};
 use ooxml_sheets::cells::{CellData, ReadSettings};
 use ooxml_sheets::source::{read_source, SourceError, SourceErrorKind, SourceRows, Unverified};
 use ooxml_sheets::Workbook;
-use ooxml_zip::{Method, NewEntry, Writer};
 use std::sync::Arc;
 
 const NS: &str = r#"xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships""#;
@@ -47,19 +46,7 @@ fn workbook(version: &str, calc: &str, last: &str) -> Workbook {
         ("xl/worksheets/_rels/sheet1.xml.rels", SHEET_RELS.to_owned()),
         ("xl/tables/table1.xml", TABLE.to_owned()),
     ];
-    let mut w = Writer::new();
-    for (name, data) in parts {
-        let entry = NewEntry {
-            name: name.into(),
-            method: Method::Deflated,
-            dos_time: 0,
-            dos_date: 0x21,
-            external_attr: 0,
-            create_system: 0,
-        };
-        w.add(&entry, data.as_bytes()).unwrap();
-    }
-    Workbook::open(Arc::from(w.finish(b"").unwrap()), &Limits::default()).unwrap()
+    open(parts.iter().map(|(name, data)| (*name, data.as_str())))
 }
 
 const SAVED: &str = "<v>157.5</v>";

@@ -239,6 +239,11 @@ impl RowBlock {
         self.cells.len()
     }
 
+    /// How many formulas it holds ([`CellRef::formula_at`]).
+    pub(crate) fn formulas(&self) -> usize {
+        self.formulas.len()
+    }
+
     /// The bytes it holds: its cells, texts, formulas and extras.
     pub(crate) fn bytes(&self) -> usize {
         self.cells.capacity() * std::mem::size_of::<RawCell>()
@@ -345,6 +350,12 @@ impl<'b> CellRef<'b> {
             texts: &self.block.formula_text,
             raw: *raw,
         })
+    }
+
+    /// Its formula's place among its block's.
+    pub(crate) fn formula_at(&self) -> Option<u32> {
+        let at = self.raw().formula;
+        (at != u32::MAX).then_some(at)
     }
 
     /// Whether ooxml-edit does not see it (it is not a transitional `c`).
