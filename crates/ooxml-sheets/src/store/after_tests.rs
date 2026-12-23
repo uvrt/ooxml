@@ -239,6 +239,35 @@ fn a_part_past_the_node_limit_is_refused_as_a_whole_read_refuses_it() {
     assert!(made > 0 && refused == 3);
 }
 
+#[test]
+fn a_row_written_past_another_limit_is_refused_as_a_whole_read_refuses_it() {
+    let (mut dice, wide) = (Dice(3), Limits::default());
+    let was = made(&mut dice, 300);
+    let long = "x".repeat(500);
+    let deep = format!("{}{long}{}", "<is>".repeat(30), "</is>".repeat(30));
+    let row = format!(r#"<row r="9"><c s="{long}">{deep}</c></row>"#);
+    let row = Piece::whole(row.into_bytes(), 9, None);
+    let now = was.spliced(HEAD.into(), vec![(5..6, vec![row])], TAIL.into());
+    let (mut fine, mut refused) = (0, 0);
+    for (max, set) in [
+        (500, (|l, max| l.max_text_len = max) as fn(&mut Limits, usize)),
+        (500, |l, max| l.max_attribute_len = max),
+        (34, |l, max| l.max_depth = max),
+    ] {
+        for max in [max - 1, max] {
+            let mut limits = wide;
+            set(&mut limits, max);
+            let before = read(&was, &limits);
+            let part = |of: &Pieces| PartVersion::Pieces(of.clone());
+            let own = SheetStore::after(&before, &part(&was), &part(&now), &limits);
+            let own = own.map_or_else(|| read(&now, &limits), Arc::new).decoded().err();
+            assert_eq!(own, read(&now, &limits).decoded().err(), "{max}");
+            *if own.is_some() { &mut refused } else { &mut fine } += 1;
+        }
+    }
+    assert_eq!((fine, refused), (3, 3));
+}
+
 /// `xml` as its tree.
 fn tree(xml: &[u8]) -> Tree {
     ooxml_xml::parse(xml, &Limits::default()).unwrap()
@@ -365,4 +394,25 @@ fn a_tree_whose_rows_may_be_numbered_otherwise_is_read_whole() {
             "{xml}, before"
         );
     }
+}
+
+#[test]
+fn a_row_written_leaves_every_other_block_shared() {
+    let (mut dice, limits) = (Dice(9), Limits::default());
+    let was = made(&mut dice, 9_000);
+    let bytes = std::io::Cursor::new(was.to_vec().unwrap());
+    let store = Arc::new(SheetStore::build("sheet.xml", bytes, &limits));
+    for at in 0..was.count() {
+        store.rows_from(at, &mut |_| false).unwrap();
+    }
+    let (at, piece) = was.first_from(4_000).unwrap();
+    let new = row(&mut dice, piece.key());
+    let now = was.spliced(HEAD.into(), vec![(at..at + 1, vec![new])], TAIL.into());
+    let made = SheetStore::after(&store, &PartVersion::Pieces(was), &PartVersion::Pieces(now), &limits).unwrap();
+    let (made, before) = (Arc::new(made).decoded().unwrap(), store.decoded().unwrap());
+    let shared = |b: &&Placed| before.blocks.iter().any(|old| Arc::ptr_eq(&old.block, &b.block));
+    let count = made.blocks.iter().filter(shared).count();
+    // (some are of few rows, where a read that went on by steps left them)
+    assert!(before.blocks.iter().any(|b| b.rows() < MIN_BLOCK_ROWS) && before.blocks.len() >= 6);
+    assert!(count + 2 >= before.blocks.len(), "{count} of {}", before.blocks.len());
 }

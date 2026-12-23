@@ -42,13 +42,17 @@ impl Blocks {
         self.done.push(Placed { first, block });
     }
 
-    /// The rows `rows` of `block` put after the others: shared where they are all of it, and not
-    /// few.
+    /// The rows `rows` of `block`, of the version before, put after the others: shared where
+    /// they are all of it.
     fn put(&mut self, block: &Placed, rows: Range<usize>) {
-        if rows == (0..block.rows()) && rows.len() >= MIN_BLOCK_ROWS {
+        if rows == (0..block.rows()) {
             self.close();
             return self.push(Arc::clone(&block.block));
         }
+        self.copy(block, rows);
+    }
+
+    fn copy(&mut self, block: &Placed, rows: Range<usize>) {
         for k in rows {
             self.open.copy_row(block, k);
             if self.open.rows() >= 2 * MAX_BLOCK_ROWS {
@@ -112,15 +116,25 @@ impl Part {
             let at = old.first_from(number);
             (old.row(at)?.entry.number() == number).then_some(at)
         };
-        let rows = now.since(was).into_iter().map(|stretch| match stretch {
-            Stretch::New(pieces) => Some(Rows::New(pieces)),
-            Stretch::Same { first, last, count } => {
-                let rows = place(first)?..place(last)? + 1;
-                (rows.len() == count).then_some(Rows::Same(rows))
+        let mut rows: Vec<Rows> = Vec::new();
+        for stretch in now.since(was) {
+            match (stretch, rows.last_mut()) {
+                (Stretch::New(pieces), _) => rows.push(Rows::New(pieces)),
+                (Stretch::Same { first, last, count }, before) => {
+                    let same = place(first)?..place(last)? + 1;
+                    if same.len() != count {
+                        return None;
+                    }
+                    // one with those just before it: a block is shared where all of it is the same
+                    match before {
+                        Some(Rows::Same(rows)) if rows.end == same.start => rows.end = same.end,
+                        _ => rows.push(Rows::Same(same)),
+                    }
+                }
             }
-        });
+        }
         Some(Part {
-            rows: rows.collect::<Option<_>>()?,
+            rows,
             head: now.head().to_vec(),
             tail: now.tail().to_vec(),
         })
@@ -235,7 +249,7 @@ impl SheetStore {
                     if !(next..).zip(&pieces).all(own) {
                         return None;
                     }
-                    new.each(next..next + pieces.len(), &mut |block, rows| blocks.put(block, rows))?;
+                    new.each(next..next + pieces.len(), &mut |block, rows| blocks.copy(block, rows))?;
                     next += pieces.len();
                 }
                 Rows::Same(rows) => {
