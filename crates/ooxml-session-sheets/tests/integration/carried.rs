@@ -3,9 +3,10 @@
 //! workbook. Every name and figure is made up.
 
 use crate::common::{call, parts, read, session, sheet, zipped, Never};
-use ooxml_opc::Package;
-use ooxml_session::{DocKind, PartChange, PartContent, Session};
+use ooxml_opc::{Package, PartVersion};
+use ooxml_session::{DocId, DocKind, PartChange, PartContent, Session};
 use ooxml_session_sheets::Book;
+use ooxml_sheets::book::HeldCells;
 use ooxml_sheets::calculated::{Limits, Reading, Values, Versions};
 use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::Cell;
@@ -135,7 +136,7 @@ fn any_edits_read_as_the_workbook_saved_and_opened_afresh() {
             .unwrap();
         let d = id.to_string();
         let (mut state, mut done) = (seed.wrapping_mul(0x9E37_79B9_7F4A_7C15), 0);
-        let mut log = Vec::new();
+        let (mut log, mut rows) = (Vec::new(), 0);
         for step in 0..60 {
             let mut below = |n: u64| {
                 state ^= state << 13;
@@ -196,8 +197,169 @@ fn any_edits_read_as_the_workbook_saved_and_opened_afresh() {
             let fresh = s.open(Arc::from(&*saved), DocKind::Xlsx, "made-up.xlsx").unwrap();
             let (kept, again) = (all(&s, &d), all(&s, &fresh.to_string()));
             assert_eq!(kept, again, "seed {seed}: {log:#?}");
+            rows += held(&s, &id).1.kept;
             s.close(&fresh).unwrap();
         }
         assert!(done > 35, "{done} of 60 edits made: {log:#?}");
+        assert!(rows > 20, "{rows} rows taken from the version before");
+    }
+}
+
+/// How sheet 1 of the head is held, and what its workbook holds of the sheets read.
+fn held(s: &Session, id: &DocId) -> (&'static str, HeldCells) {
+    let opened = s.snapshot(id).unwrap();
+    let snapshot = opened.any().snapshot::<Book>().unwrap();
+    let book = snapshot.doc();
+    let part = match book.package().part("xl/worksheets/sheet1.xml") {
+        Some(PartVersion::Raw(_)) => "stored",
+        Some(PartVersion::Pieces(_)) => "rows",
+        Some(PartVersion::Tree(_) | PartVersion::Unwritten(_)) => "tree",
+        Some(PartVersion::Bytes(_)) | None => "other",
+    };
+    (part, book.read().unwrap().workbook().held_cells())
+}
+
+/// `S`, of 400 rows: a number, a formula of a shared group, one of its own, a text; and `T`,
+/// which reads it.
+fn long() -> Vec<(String, String)> {
+    let mut data = String::from("<sheetData>");
+    for row in 1..=400 {
+        let shared = match row {
+            1 => r#"<f t="shared" ref="B1:B400" si="0">A1*2</f>"#,
+            _ => r#"<f t="shared" si="0"/>"#,
+        };
+        write!(
+            data,
+            r#"<row r="{row}"><c r="A{row}"><v>{row}</v></c><c r="B{row}">{shared}</c><c r="C{row}"><f>SUM(A$1:B{row})</f></c><c r="D{row}" t="s"><v>0</v></c></row>"#
+        )
+        .unwrap();
+    }
+    parts(&[("S", data + "</sheetData>"), ("T", sheet(&[&["=S!C400"]]))], "")
+}
+
+/// An edit of `S` a line: how the sheet is held after it, how many of its rows are taken from
+/// the version before, and the call. 0: every row was written.
+const EDITS: &str = r#"
+rows 399 xlsx_set_cells {"cells": [{"address": "S!A5", "number": 9}]}
+rows 399 xlsx_set_cells {"cells": [{"address": "S!D5", "text": "a string not there before"}]}
+rows 399 xlsx_set_cells {"cells": [{"address": "S!D5", "blank": true}]}
+rows 399 xlsx_set_cells {"cells": [{"address": "S!C5", "formula": "=A5+1"}], "replace_formulas": true}
+rows 399 xlsx_set_cells {"cells": [{"address": "S!B5", "number": 1}], "replace_formulas": true}
+tree 0 xlsx_set_cells {"cells": [{"address": "S!B1", "number": 1}], "replace_formulas": true}
+rows 400 xlsx_set_cells {"cells": [{"address": "S!A900", "number": 1}]}
+tree 399 xlsx_format {"target": ["S!A5"], "number_format": "0.00%"}
+tree 314 xlsx_format {"target": ["S!A5:C90"], "bold": true}
+tree 400 xlsx_format {"target": ["S!B:B"], "width": 20}
+tree 0 xlsx_format {"target": ["S!B:B"], "bold": true}
+tree 399 xlsx_format {"target": ["S!5:5"], "hidden": true}
+tree 0 xlsx_rows_columns {"action": "insert", "sheet": "S", "lines": "390"}
+tree 0 xlsx_rows_columns {"action": "delete", "sheet": "S", "lines": "390"}
+tree 0 xlsx_rows_columns {"action": "insert", "sheet": "S", "lines": "B"}"#;
+
+#[test]
+fn an_edit_leaves_the_rows_it_did_not_write_as_they_were_read() {
+    for edit in EDITS.lines().skip(1) {
+        let fields: Vec<&str> = edit.splitn(4, ' ').collect();
+        let s = session();
+        let id = s.open(Arc::from(zipped(long())), DocKind::Xlsx, "m.xlsx").unwrap();
+        let d = id.to_string();
+        let cells = |d: &str| {
+            let more = || json!({"formulas": true, "formats": true});
+            [
+                read(&s, d, "S!A1:E9", more()),
+                read(&s, d, "S!A386:E402", more()),
+                read(&s, d, "T!A1", more()),
+            ]
+        };
+        let first = cells(&d);
+        let make = |tool: &str, arguments: &str| {
+            let mut arguments: Value = serde_json::from_str(arguments).unwrap();
+            arguments["doc"] = json!(d);
+            let out = call(&s, tool, arguments);
+            assert_eq!(out["ok"], json!(true), "{edit}: {out}");
+        };
+        let afresh = || {
+            let saved = Arc::from(&*s.save(&id).unwrap());
+            let fresh = s.open(saved, DocKind::Xlsx, "m.xlsx").unwrap();
+            cells(&fresh.to_string())
+        };
+        make(fields[2], fields[3]);
+        assert_eq!(cells(&d), afresh(), "{edit}");
+        let (part, now) = held(&s, &id);
+        assert_eq!((part, now.kept.to_string().as_str()), (fields[0], fields[1]), "{edit}");
+        assert_eq!(now.older, 0, "{edit}: the version before's let go of");
+        // and an edit after it, of whatever the first left
+        make("xlsx_set_cells", r#"{"cells": [{"address": "S!A7", "number": 5}]}"#);
+        assert_eq!(cells(&d), afresh(), "{edit}, and one more");
+        assert!(held(&s, &id).1.kept >= 398, "{edit}, and one more");
+        make("undo", "{}");
+        make("undo", "{}");
+        assert_eq!(cells(&d), first, "{edit}, undone");
+    }
+}
+
+#[test]
+fn edits_nobody_reads_hold_one_store_of_the_sheet_before_them() {
+    let s = session();
+    let id = s.open(Arc::from(zipped(long())), DocKind::Xlsx, "m.xlsx").unwrap();
+    let d = id.to_string();
+    read(&s, &d, "S!C400", json!({}));
+    for n in 1..=12 {
+        let cells = json!([{"address": format!("S!A{n}"), "number": 1000}]);
+        assert_eq!(
+            call(&s, "xlsx_set_cells", json!({"doc": d, "cells": cells}))["ok"],
+            json!(true)
+        );
+        let (_, now) = held(&s, &id);
+        assert_eq!((now.older, now.cells), (1, 0), "after {n} edits");
+    }
+    // the rows of all twelve are read, no other
+    read(&s, &d, "S!C400", json!({}));
+    let (_, now) = held(&s, &id);
+    assert_eq!((now.older, now.kept), (0, 388));
+}
+
+#[test]
+fn saved_values_count_after_an_edit_as_in_the_workbook_opened_afresh() {
+    // values no formula gives, in an array block and beside it: what is read tells whether the
+    // saved ones count
+    let block = r#"<sheetData><row r="1"><c r="A1"><v>2</v></c><c r="B1"><f t="array" ref="B1:B3">A1:A3*2</f><v>70</v></c><c r="C1"><f>B1+B3</f><v>71</v></c></row><row r="2"><c r="A2"><v>3</v></c><c r="B2"><v>72</v></c></row><row r="3"><c r="A3"><v>4</v></c><c r="B3"><v>73</v></c></row><row r="4"><c r="A4"><f>SUM(B1:B3)</f><v>74</v></c></row></sheetData>"#;
+    let without = block.replace("<v>72</v>", "");
+    for calc in [
+        "",
+        r#"<calcPr calcMode="manual"/>"#,
+        r#"<calcPr fullCalcOnLoad="1"/>"#,
+        r#"<calcPr calcMode="manual" fullCalcOnLoad="1"/>"#,
+    ] {
+        for block in [block, &without] {
+            let sheets = [("S", block.to_owned()), ("T", sheet(&[&["=S!B3+S!C1"]]))];
+            let s = session();
+            let id = s
+                .open(Arc::from(zipped(parts(&sheets, calc))), DocKind::Xlsx, "m.xlsx")
+                .unwrap();
+            let d = id.to_string();
+            let first = all(&s, &d);
+            for (tool, arguments) in [
+                ("xlsx_set_cells", json!({"cells": [{"address": "S!A9", "number": 1}]})),
+                ("undo", json!({})),
+                ("xlsx_set_cells", json!({"cells": [{"address": "S!A2", "number": 8}]})),
+                ("xlsx_set_cells", json!({"cells": [{"address": "T!B1", "number": 8}]})),
+                ("undo", json!({})),
+                ("undo", json!({})),
+            ] {
+                let mut arguments = arguments;
+                arguments["doc"] = json!(d);
+                assert_eq!(
+                    call(&s, tool, arguments.clone())["ok"],
+                    json!(true),
+                    "{calc} {arguments}"
+                );
+                let fresh = s
+                    .open(Arc::from(&*s.save(&id).unwrap()), DocKind::Xlsx, "m.xlsx")
+                    .unwrap();
+                assert_eq!(all(&s, &d), all(&s, &fresh.to_string()), "{calc} {tool} {arguments}");
+            }
+            assert_eq!(all(&s, &d), first, "{calc}: every edit undone");
+        }
     }
 }
