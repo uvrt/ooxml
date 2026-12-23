@@ -590,3 +590,20 @@ fn an_undo_of_a_slide_written_whole_never_takes_their_shape() {
     assert!(stored.store().undo_step(step, &KeySet::new()).is_err());
     assert!(slide_text(&stored).contains(r#"name="Theirs""#));
 }
+
+/// An edit that wrote the slide as it was, prepared before a shape they added comes in, and
+/// one run after it: neither makes a version, and their shape stands.
+#[test]
+fn an_equal_write_beside_their_shape_makes_no_version_and_keeps_it() {
+    let stored = stored();
+    let (models, caller, made) = (models(), Caller::named("w"), Mutex::new(None));
+    let same = prepared(&stored, &models, &SameAgain { hidden: false });
+    their_shape(&stored);
+    let theirs = stored.head().seq();
+    let _ = stored.store().commit(&caller, same);
+    editor(&stored, &models, &caller, &made, None)
+        .run(&SameAgain { hidden: false })
+        .unwrap();
+    assert_eq!(stored.head().seq(), theirs);
+    assert!(slide_text(&stored).contains(r#"name="Theirs""#));
+}

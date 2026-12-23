@@ -471,60 +471,65 @@ fn every_kind_of_shape_moves_by_the_distance() {
     assert_eq!(ok(&s, "ppt_arrange", two)["changed"], json!([ids[0], "L1.2"]));
 }
 
-/// The times of the largest calls and of one edit on a slide of many shapes (release mode, by
-/// hand): `cargo test --release -p ooxml-oracle --test integration many_shapes_timed -- --ignored --nocapture`.
+/// The times of the largest calls and of one edit beside many shapes, `count` boxes that do not
+/// overlap (release mode, by hand):
+/// `cargo test --release -p ooxml-oracle --test integration many_shapes_timed -- --ignored --nocapture`.
 #[test]
 #[ignore = "a measurement: run by hand"]
 fn many_shapes_timed() {
-    let timed = |s: &HostSession, name: &str, arguments: Value| {
-        let start = Instant::now();
-        let reply = ok(s, name, arguments);
-        (start.elapsed().as_secs_f64() * 1e3, reply)
-    };
-    for count in [50, 100, 200] {
-        let s = session(DECK);
-        let one = boxes(&s, 1);
-        let (copies, made) = timed(
-            &s,
-            "ppt_arrange",
-            json!({"doc": "d1", "targets": one, "action": "duplicate", "count": count, "dx": 1}),
-        );
-        let ids = strings(&made["created"]);
-        let (moved, _) = timed(
-            &s,
-            "ppt_arrange",
-            json!({"doc": "d1", "targets": ids, "action": "move", "dy": 20}),
-        );
-        let (some, _) = timed(
-            &s,
-            "ppt_arrange",
-            json!({"doc": "d1", "targets": &ids[..ids.len().min(72)], "action": "move", "dy": 2}),
-        );
-        let (filled, _) = timed(
-            &s,
-            "ppt_set_shape",
-            json!({"doc": "d1", "items": [{"targets": ids, "fill": "accent2"}]}),
-        );
-        let (same, _) = timed(
-            &s,
-            "ppt_set_shape",
-            json!({"doc": "d1", "items": [{"targets": ids, "fill": "accent2"}]}),
-        );
-        let mut single: Vec<f64> = (0..21)
+    // the median of `times` calls, in ms: each different, so each changes something
+    let timed = |s: &HostSession, times: usize, name: &str, arguments: &dyn Fn(usize) -> Value| {
+        let mut took: Vec<f64> = (0..times)
             .map(|n| {
-                timed(
-                    &s,
-                    "ppt_set_shape",
-                    json!({"doc": "d1", "items": [{"target": ids[7], "x": n + 1}]}),
-                )
-                .0
+                let arguments = arguments(n);
+                let start = Instant::now();
+                ok(s, name, arguments);
+                start.elapsed().as_secs_f64() * 1e3
             })
             .collect();
-        single.sort_by(f64::total_cmp);
-        println!(
-            "{count}: copies {copies:.0} ms, move all {moved:.0}, move up to 72 {some:.0}, fill all {filled:.0}, \
-             again {same:.0}, one shape's x (median) {:.2}",
-            single[10]
+        took.sort_by(f64::total_cmp);
+        took[times / 2]
+    };
+    let fill = |n: usize| ["accent1", "accent2"][n % 2];
+    for count in [50, 100, 200] {
+        let s = session(DECK);
+        let ids = boxes(&s, count);
+        let one = timed(
+            &s,
+            9,
+            "ppt_set_shape",
+            &|n| json!({"doc": "d1", "items": [{"target": ids[7], "w": 40 + n}]}),
         );
+        let items = timed(&s, 5, "ppt_set_shape", &|n| {
+            let items: Vec<Value> = ids.iter().map(|id| json!({"target": id, "fill": fill(n)})).collect();
+            json!({"doc": "d1", "items": items})
+        });
+        println!("{count} shapes: one edit {one:.1} ms, an item a shape {items:.1}");
+        let many = timed(
+            &s,
+            5,
+            "ppt_set_shape",
+            &|n| json!({"doc": "d1", "items": [{"targets": ids, "fill": fill(n + 1)}]}),
+        );
+        let same = timed(
+            &s,
+            5,
+            "ppt_set_shape",
+            &|_| json!({"doc": "d1", "items": [{"targets": ids, "fill": fill(1)}]}),
+        );
+        let moved = timed(
+            &s,
+            5,
+            "ppt_arrange",
+            &|n| json!({"doc": "d1", "targets": &ids[..count.min(72)], "action": "move", "dx": [1, -1][n % 2]}),
+        );
+        let first = [ids[0].clone()];
+        let copies = timed(
+            &s,
+            3,
+            "ppt_arrange",
+            &|n| json!({"doc": "d1", "targets": first, "action": "duplicate", "count": count, "dx": 2, "dy": n}),
+        );
+        println!("  targets {many:.1}, again {same:.1}, move of up to 72 {moved:.1}, {count} copies {copies:.1}");
     }
 }
