@@ -252,7 +252,8 @@ fn a_workbook_excel_would_recalculate_is_placed_calculated_and_what_is_not_is_sa
 }
 
 /// Rows placed again after an edit change a table and a chart where a value is another one,
-/// and change nothing where it differs from the saved one in its last bits only.
+/// and show the same where it differs from the saved one in its last bits only (the record of
+/// where they came from names the version read).
 #[test]
 fn rows_placed_again_show_changed_values_and_no_last_bits() {
     let s = session_of(workbook_of(
@@ -282,8 +283,7 @@ fn rows_placed_again_show_changed_values_and_no_last_bits() {
             "{rows:#} {points:#}"
         );
         (
-            rows["version"].clone(),
-            points["version"].clone(),
+            rows["data"]["cells"].clone(),
             points["data"]["series"][0]["values"].clone(),
         )
     };
@@ -304,7 +304,7 @@ fn rows_placed_again_show_changed_values_and_no_last_bits() {
     let after = place();
     assert_ne!(after.0, before.0);
     // a series that changes is written as given, to the last bit
-    assert_eq!(after.2, json!([105, 0.899_999_999_999_999_9]));
+    assert_eq!(after.1, json!([105, 0.899_999_999_999_999_9]));
 }
 
 /// A deck's chart from the workbook's table (T6c through X1): `add` takes the categories and

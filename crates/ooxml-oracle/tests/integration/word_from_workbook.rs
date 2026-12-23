@@ -261,10 +261,10 @@ fn a_sync_after_an_edit_shows_changed_values_and_no_last_bits() {
     let reply = insert(&s);
     let table = reply["data"]["id"].clone();
     let sync = || {
-        let arguments = json!({"doc": "d1", "target": table, "action": "sync", "from": "t:Orders"});
+        let arguments = json!({"doc": "d1", "table": table, "action": "sync", "from": "t:Orders"});
         let reply = call(&s, "word_edit_table", arguments);
         assert_eq!(reply["ok"], json!(true), "{reply:#}");
-        reply["version"].clone()
+        reply["data"]["changed"]["count"].clone()
     };
     let set = |address: &str, number: i64| {
         let cells = json!([{"address": address, "number": number}]);
@@ -280,9 +280,9 @@ fn a_sync_after_an_edit_shows_changed_values_and_no_last_bits() {
         (&cell["v"], &cell["cache"]),
         (&json!(0.300_000_000_000_000_04), &json!("calculated"))
     );
-    assert_eq!(sync(), reply["version"]);
+    assert_eq!(sync(), json!(0));
     set("Book!B3", 6);
-    assert_ne!(sync(), reply["version"]);
+    assert_eq!(sync(), json!(1));
     let text = table_text(&s, &reply);
     assert!(text.contains("| Pens | 3 | 0.3 |\n| Pads | 6 | 24 |\n"), "{text}");
 }
