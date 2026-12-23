@@ -76,6 +76,7 @@ the calculation | xl/workbook.xml | </workbook> | <calcPr calcMode="manual" full
 #[test]
 fn a_sheet_kept_tells_nothing_of_the_version_before_whatever_changed() {
     let first = Package::open(Arc::from(zipped(base())), &ooxml_opc::Limits::default()).unwrap();
+    let mut unseen = Vec::new();
     for change in CHANGES.lines().skip(1) {
         let fields: Vec<&str> = change.split('|').map(str::trim).collect();
         let [what, part, from, to] = fields[..] else {
@@ -90,7 +91,9 @@ fn a_sheet_kept_tells_nothing_of_the_version_before_whatever_changed() {
 
         let (mut kept, versions) = (Book::new(first.clone(), None).unwrap(), Versions::default());
         let before = told(&kept, &versions);
-        assert_ne!(before, fresh, "{what}");
+        if before == fresh {
+            unseen.push(what);
+        }
         let to = |from: &Package| PartChange::Put {
             part: part.to_owned(),
             content: PartContent::Bytes(from.read(part).unwrap().unwrap()),
@@ -104,6 +107,8 @@ fn a_sheet_kept_tells_nothing_of_the_version_before_whatever_changed() {
         kept.apply(&to(&after)).unwrap();
         assert_eq!(told(&kept, &versions), fresh, "{what}, a version unread");
     }
+    // these a reader takes from the workbook, which every version reads itself
+    assert_eq!(unseen, ["a number format", "a sheet hidden", "the calculation"]);
 }
 
 /// Every sheet's cells and what `describe` says, of the workbook `d` in `s`.
