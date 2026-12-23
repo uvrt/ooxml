@@ -65,6 +65,8 @@ const KNOWN: &[(&str, usize, &str)] = &[
 const KNOWN_IN_CELLS: &[(&str, usize, &str)] = &[
     ("beside_float-14", 24, BESIDE),
     ("beside_float-15", 22, BESIDE),
+    ("body_blank", 7, BLANK),
+    ("body_blank@2", 3, BLANK),
     (
         "double",
         32,
@@ -84,6 +86,8 @@ const KNOWN_IN_CELLS: &[(&str, usize, &str)] = &[
         "a table in a text box is laid out from the page's left edge",
     ),
 ];
+/// In a cell they are counted.
+const BLANK: &str = "a body paragraph's box leaves out its blank lines at the start and at a page's end";
 /// The cell's own shading, with or without paragraphs' boxes.
 const MERGED: &str = "a cell merged down over two pages is shaded past the first's table and not on the second";
 

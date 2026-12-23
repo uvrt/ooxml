@@ -136,11 +136,12 @@ CASES: dict[str, str] = {
     "body_hanging": box(ind='w:left="800" w:right="200" w:hanging="400"') + END
     + box(ind='w:left="400" w:right="200" w:firstLine="300"') + END,
     "body_page_end": box(rows=11, after=300) + box(rows=4) + END,
+    "body_blank": box(rows=3).replace("<w:t>o</w:t><w:br/><w:br/>", "<w:br/><w:br/><w:t>o</w:t>") + END + box(rows=12) + END,
     "body_list": (box(ind="") + box(None, ind="")).replace(
         "<w:pPr>", '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>') + END,
 }
 #: The cases over two pages.
-TWO_PAGES = ("split", "split_spaced", "merged_split", "body_page_end")
+TWO_PAGES = ("split", "split_spaced", "merged_split", "body_page_end", "body_blank")
 #: A list's one level, its number in the hanging part, in its fill.
 LIST = ('<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText '
         'w:val="%1"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="800" w:hanging="400"/></w:pPr>'
