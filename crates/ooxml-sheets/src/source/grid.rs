@@ -3,7 +3,8 @@
 //! declared table over several sheets ([`Span`]) run by run, its hidden columns left out
 //! and a field derived from another reading that column's cells again; and each declared
 //! column's rules applied to its data cells ([`crate::clean`], 0.1's `Span.read` with
-//! `clean_value`).
+//! `clean_value`). Formula values are the saved ones: a reader sees them through
+//! [`super::served`].
 //!
 //! Must not: change a cell, or clean a header or a key (the declaration refuses a key's
 //! rules).
@@ -37,6 +38,8 @@ pub(super) struct Grid {
     cleaned: HashMap<(usize, usize), CleanedCell>,
     /// Each column's rules, by its offset.
     rules: Vec<Option<Rules>>,
+    /// Whether each column has a formula cell with no saved value a read keeps.
+    pub(super) asks: Vec<bool>,
     /// The shared formula groups the pass over its rows passed.
     groups: SharedGroups,
 }
@@ -48,6 +51,7 @@ impl Grid {
             rows: Vec::new(),
             cleaned: HashMap::new(),
             rules: Vec::new(),
+            asks: Vec::new(),
             groups: SharedGroups::new(),
         }
     }
@@ -73,6 +77,7 @@ impl Grid {
         };
         fill(&mut rows, &region.fills, data);
         let mut grid = Grid {
+            asks: super::served::asking(&rows, width),
             rows,
             cleaned: HashMap::new(),
             rules: Vec::new(),

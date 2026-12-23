@@ -92,6 +92,16 @@ pub trait Cancel: Send + Sync {
     }
 }
 
+/// A read nothing cancels.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NeverCancel;
+
+impl Cancel for NeverCancel {
+    fn is_cancelled(&self) -> bool {
+        false
+    }
+}
+
 /// What a session or document gives the core: its ports and its configuration values.
 /// Cheap to clone (the ports are shared).
 #[derive(Clone)]

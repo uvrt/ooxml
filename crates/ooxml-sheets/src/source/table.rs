@@ -2,18 +2,23 @@
 //! xlsx-agent 0.1's `xlsx_read` of a `t:` address -- the table, what the address selects
 //! (one value too), and each selected cell typed, cleaned where a declared column's rules
 //! changed it -- read through the version's [`SourceCache`], so a page after a page reads
-//! nothing again.
+//! nothing again. A formula cell is as saved until [`TableCells::serve`] is asked for it; a key
+//! is always the value a read gives.
 //!
 //! Must not: shape a result, or refuse what a source refuses beyond the address (one value is
 //! a read).
 
 use super::grid::CleanedCell;
+use super::served::Overlay;
 use super::span::written;
-use super::{Region, RegionCells, Regions, Selected, SourceCache, SourceError};
+use super::{
+    KeyIndex, Region, RegionCells, Selected, Served, SourceError, SourceErrorKind, TableReading, Uncalculated,
+};
 use crate::address::{format_cell, TableAddress};
-use crate::cells::{ReadSettings, TypedCell};
+use crate::calculated::Serving;
+use crate::cells::TypedCell;
 use crate::clean::Cleaned;
-use crate::{Area, Cell, Workbook};
+use crate::{Area, Cell};
 use std::borrow::Cow;
 use std::sync::Arc;
 
@@ -63,6 +68,8 @@ pub struct TableCells<'r> {
     /// What the address selects in it.
     pub selected: Selected,
     cells: Option<Arc<RegionCells>>,
+    on: TableReading<'r>,
+    served: Overlay,
 }
 
 impl std::fmt::Debug for TableCells<'_> {
@@ -75,31 +82,104 @@ impl std::fmt::Debug for TableCells<'_> {
 }
 
 impl TableCells<'_> {
+    /// The formula cells of the columns `offsets` in the data rows `positions` (from 1) that
+    /// have no saved value a read keeps given their calculated ones, for every read of these
+    /// cells from here on; the others stay as saved, and [`TableCells::uncalculated`] says why.
+    ///
+    /// # Errors
+    /// The call was cancelled; the workbook's parts unreadable.
+    pub fn serve(
+        &mut self,
+        offsets: impl IntoIterator<Item = usize>,
+        positions: impl Iterator<Item = usize> + Clone,
+    ) -> Result<(), SourceError> {
+        self.serve_within(offsets, positions, &mut { usize::MAX })
+    }
+
+    /// [`TableCells::serve`] for `room` cells at most, taken from it: a column that asks for
+    /// more than are left is left as saved, by its limit.
+    ///
+    /// # Errors
+    /// As [`TableCells::serve`].
+    pub fn serve_within(
+        &mut self,
+        offsets: impl IntoIterator<Item = usize>,
+        positions: impl Iterator<Item = usize> + Clone,
+        room: &mut usize,
+    ) -> Result<(), SourceError> {
+        let Some(cells) = &self.cells else { return Ok(()) };
+        let offsets = offsets.into_iter();
+        self.served
+            .serve((&self.region, cells), &self.on, offsets, positions, room)
+    }
+
+    /// Every cell of the columns `offsets` [`served`](TableCells::serve).
+    ///
+    /// # Errors
+    /// As [`TableCells::serve`].
+    pub fn serve_columns(&mut self, offsets: impl IntoIterator<Item = usize>) -> Result<(), SourceError> {
+        let rows = self.region.rows();
+        self.serve(offsets, 1..=rows)
+    }
+
+    /// Why cells asked for are not calculated.
+    #[must_use]
+    pub fn uncalculated(&self) -> &Uncalculated {
+        &self.served.why
+    }
+
+    /// [`TableCells::uncalculated`], none left: those of what is served next are apart.
+    pub fn take_uncalculated(&mut self) -> Uncalculated {
+        std::mem::take(&mut self.served.why)
+    }
+
+    /// The cells of the data row `position` and the columns `offsets` that ask for it with their
+    /// calculated values, `serving` going on; nothing kept for another read.
+    ///
+    /// # Errors
+    /// As [`TableCells::serve`].
+    pub fn served_row(
+        &self,
+        serving: &mut Serving<'_>,
+        position: usize,
+        offsets: impl Iterator<Item = usize>,
+    ) -> Result<Served, SourceError> {
+        let Some(cells) = &self.cells else {
+            return Ok(Served::default());
+        };
+        let places: Vec<_> = offsets.filter(|o| cells.grid.asks(*o)).map(|o| (position, o)).collect();
+        cells.served(&self.region, serving, &places)
+    }
+
     /// The cell at data row `position` (from 1) and column `offset` (from 0), when its
     /// sheet stores one.
     #[must_use]
-    pub fn cell(&self, position: usize, offset: usize) -> Option<&TypedCell> {
-        self.cells.as_ref()?.grid.cell(position, offset)
+    pub fn cell(&self, position: usize, offset: usize) -> Option<Cow<'_, TypedCell>> {
+        let cell = self.cells.as_ref()?.grid.cell(position, offset)?;
+        Some(match self.served.over((position, offset), cell) {
+            Some(given) => Cow::Owned(given),
+            None => Cow::Borrowed(cell),
+        })
     }
 
     /// What the rules made of the value at `position` and `offset`, when they changed it or
     /// made it a list.
     #[must_use]
     pub fn cleaned(&self, position: usize, offset: usize) -> Option<CleanedValue<'_>> {
-        Some(self.cells.as_ref()?.grid.cleaned(position, offset)?.given())
+        let place = (position, offset);
+        let cleaned = match self.served.cleaned(place) {
+            Some(cleaned) => cleaned,
+            None => self.cells.as_ref()?.grid.cleaned(position, offset),
+        };
+        Some(cleaned?.given())
     }
 
     /// What the rules of the column at `offset` make of `cell`, one of its cells given another
     /// value (a calculated one), when they change it or make it a list.
     #[must_use]
-    pub fn clean_as(
-        &self,
-        offset: usize,
-        cell: &TypedCell,
-        workbook: &Workbook,
-        settings: &ReadSettings,
-    ) -> Option<CleanedCell> {
-        self.cells.as_ref()?.grid.clean_as(offset, cell, (workbook, settings))
+    pub fn clean_as(&self, offset: usize, cell: &TypedCell) -> Option<CleanedCell> {
+        let on = (self.on.reading.workbook, self.on.settings);
+        self.cells.as_ref()?.grid.clean_as(offset, cell, on)
     }
 
     /// Where the value at `position` and `offset` lies: its own sheet, as an address writes
@@ -125,34 +205,58 @@ impl TableCells<'_> {
     /// The table's key columns as 0.1 named the ones a row by key may be looked up in
     /// (`key_column`, else `key_columns`): its declared key alone, else the only column that
     /// can be one, else every column that can be (every data cell a key, no two the same).
-    #[must_use]
-    pub fn key_columns(&self) -> Vec<String> {
+    ///
+    /// # Errors
+    /// As [`TableCells::serve`].
+    pub fn key_columns(&self) -> Result<Vec<String>, SourceError> {
         match &self.region.key {
-            Some(key) => vec![key.clone()],
+            Some(key) => Ok(vec![key.clone()]),
             None => self.key_candidates(),
         }
     }
 
     /// The columns that can be the table's key, in its order: every data cell a key, no two
-    /// the same (0.1's `key_columns`); none without data rows read.
-    #[must_use]
-    pub fn key_candidates(&self) -> Vec<String> {
-        let Some(cells) = &self.cells else { return Vec::new() };
-        super::key_candidates(&self.region, &cells.grid)
-            .into_iter()
-            .filter_map(|i| self.region.columns.get(i).cloned())
-            .collect()
+    /// the same (0.1's `key_columns`); none without data rows read, and none left as saved by
+    /// [`TableCells::serve_within`]'s limit.
+    ///
+    /// # Errors
+    /// As [`TableCells::serve`].
+    pub fn key_candidates(&self) -> Result<Vec<String>, SourceError> {
+        let Some(cells) = &self.cells else {
+            return Ok(Vec::new());
+        };
+        let found = cells
+            .key_candidates(&self.region, &self.on, |offset| self.served.past(offset))?
+            .into_iter();
+        Ok(found.filter_map(|i| self.region.columns.get(i).cloned()).collect())
     }
 
     /// The key of data row `position` (from 1) in the table's key column (declared, or the
     /// only one), when every row's key is unique (0.1's `key_index(...).unique`).
-    #[must_use]
-    pub fn unique_key(&self, position: usize) -> Option<String> {
-        let index = self.cells.as_ref()?.key(&self.region).ok()?;
-        if !index.unique() {
-            return None;
+    ///
+    /// # Errors
+    /// The call was cancelled.
+    pub fn unique_key(&self, position: usize) -> Result<Option<String>, SourceError> {
+        let Some(cells) = &self.cells else { return Ok(None) };
+        let index = match cells.key(&self.region, &self.on) {
+            Ok(index) if index.unique() => index,
+            Err(e) if e.kind == SourceErrorKind::Stopped => return Err(e),
+            _ => return Ok(None),
+        };
+        Ok(position
+            .checked_sub(1)
+            .and_then(|p| index.keys.get(p).cloned().flatten()))
+    }
+
+    /// The table's key column where it names every row once and rows are read.
+    pub(super) fn unique_index(&self) -> Result<Option<Arc<KeyIndex>>, SourceError> {
+        let Some(cells) = self.cells.as_ref().filter(|_| !self.selected.positions.is_empty()) else {
+            return Ok(None);
+        };
+        match cells.key(&self.region, &self.on) {
+            Err(error) if error.kind == SourceErrorKind::Stopped => Err(error),
+            found => Ok(found.ok().filter(|k| k.unique())),
         }
-        index.keys.get(position.checked_sub(1)?).cloned().flatten()
     }
 
     /// Each data row's key in the column called `column`, else in the table's key column
@@ -171,9 +275,9 @@ impl TableCells<'_> {
                 let mut keyed = self.region.as_ref().clone();
                 let offset = self.region.column_index(name)?;
                 keyed.key = self.region.columns.get(offset).cloned();
-                cells.key(&keyed)?
+                cells.key(&keyed, &self.on)?
             }
-            None => cells.key(&self.region)?,
+            None => cells.key(&self.region, &self.on)?,
         };
         Ok(RowKeys {
             column: index.column.clone(),
@@ -198,21 +302,17 @@ impl TableCells<'_> {
 }
 
 /// Every data row of `region` (one found already: a table, name, declared table or
-/// detected region), its cells read with `settings` (kept in `cache`, this version's), as
-/// [`read_table`] reads the whole of it.
+/// detected region), its cells kept in the version's cache, as [`read_table`] reads the whole
+/// of it.
 ///
 /// # Errors
 /// The workbook's parts unreadable.
-pub fn read_region<'r>(
-    workbook: &Workbook,
-    region: &'r Region,
-    (settings, cache): (&ReadSettings, &SourceCache),
-) -> Result<TableCells<'r>, SourceError> {
+pub fn read_region<'r>(on: TableReading<'r>, region: &'r Region) -> Result<TableCells<'r>, SourceError> {
     let positions: Vec<usize> = (1..=region.rows()).collect();
     let cells = if positions.is_empty() {
         None
     } else {
-        Some(cache.cells(workbook, region, settings)?)
+        Some(on.reading.cache.cells(on.reading.workbook, region, on.settings)?)
     };
     Ok(TableCells {
         region: Cow::Borrowed(region),
@@ -223,25 +323,26 @@ pub fn read_region<'r>(
             positions,
         },
         cells,
+        on,
+        served: Overlay::default(),
     })
 }
 
-/// The table `address` names among `regions` (this version of `workbook`'s), what it
-/// selects -- a whole table, a column, rows by position, range or key, or one value -- and
-/// its data cells read with `settings` (kept in `cache`, this version's). `key` names the
-/// key column a row by key is looked up in, in place of the table's own.
+/// The table `address` names in the version `on` reads, what it selects -- a whole table, a
+/// column, rows by position, range or key, or one value -- and its data cells, kept in the
+/// version's cache. `key` names the key column a row by key is looked up in, in place of the
+/// table's own.
 ///
 /// # Errors
-/// What [`Regions::find`] and resolving the address refuse; a `key` the table has no
-/// column for; the workbook's parts unreadable.
+/// What [`Regions::find`](super::Regions::find) and resolving the address refuse; a `key` the
+/// table has no column for; the call cancelled; the workbook's parts unreadable.
 pub fn read_table<'r>(
-    workbook: &Workbook,
-    regions: &'r Regions,
+    on: TableReading<'r>,
     address: &TableAddress,
     key: Option<&str>,
-    (settings, cache): (&ReadSettings, &SourceCache),
 ) -> Result<TableCells<'r>, SourceError> {
-    let mut region = regions.find(workbook, address, cache, settings)?;
+    let (workbook, cache, settings) = (on.reading.workbook, on.reading.cache, on.settings);
+    let mut region = on.reading.regions.find(workbook, address, cache, settings)?;
     if let Some(key) = key {
         let index = region.column_index(key)?;
         let name = region.columns.get(index).cloned();
@@ -258,7 +359,7 @@ pub fn read_table<'r>(
                     found
                 }
             };
-            cells.key(r)
+            cells.key(r, &on)
         };
         region.resolve(address, &mut keys)?
     };
@@ -271,5 +372,7 @@ pub fn read_table<'r>(
         region,
         selected,
         cells,
+        on,
+        served: Overlay::default(),
     })
 }

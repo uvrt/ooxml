@@ -789,9 +789,9 @@ fn a_read_past_its_limit_serves_those_it_finished() {
         true
     };
     read_cells(&version.book, &version.book.sheets()[0], &settings, &mut keep).unwrap();
-    let mut asked: Vec<_> = cells.iter_mut().filter(|c| Serving::wants(c)).map(|c| (0, c)).collect();
-    let found = serving.serve(&mut asked).unwrap();
-    assert_eq!(found, [None, Some(Unserved::Limit)]);
+    let mut asked: Vec<_> = cells.iter_mut().filter(|c| Serving::wants(c)).collect();
+    let found = serving.serve(asked.iter_mut().map(|c| &mut **c)).unwrap();
+    assert_eq!(found, [(1, Unserved::Limit)]);
     assert_eq!(
         (cells[2].issue, &cells[1].v),
         (Some(Issue::NoCachedValue), &CellData::Integer(3))

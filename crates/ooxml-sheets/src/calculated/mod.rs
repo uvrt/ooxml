@@ -34,6 +34,7 @@ use ooxml_base::pystr::py_space;
 use ooxml_base::Cancel;
 use ooxml_formula::{tokens, Calculation, Cells, Content, Formula, Formulas, NotCalculated, Results, Setup, TokenKind};
 pub use ooxml_formula::{ExcelError, Reason, Stopped, Value};
+pub(crate) use serving::Taken;
 pub use serving::{Serving, Unserved};
 use std::cell::{OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
