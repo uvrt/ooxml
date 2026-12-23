@@ -22,6 +22,7 @@ mod floats;
 mod keeps;
 mod notes;
 mod scan;
+pub(crate) use floats::wrap_column;
 pub(crate) use scan::table_gap;
 
 use crate::flow::{FlowItem, ParaItem};

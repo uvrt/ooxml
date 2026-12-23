@@ -38,8 +38,10 @@ pub const STYLEREF: &str = "STYLEREF field";
 pub const LAYOUT_STOPPED: &str = "layout stopped";
 /// A header or footer it cannot measure.
 pub const STORY_UNSUPPORTED: &str = "header or footer not measured";
-/// A frame other than a drop cap (`w:framePr`) in a header, a footer or a note (one in the
-/// body or a cell is laid out as a paragraph where it stands, as docx2svg lays it out).
+/// A frame other than a drop cap (`w:framePr`) a paragraph of a note states, or one of a
+/// header or footer that is not laid out ([`ooxml_word_layout::story_layout::FrameLimit`]:
+/// it reaches the body's text, say). One in the body or a cell is laid out as a paragraph
+/// where it stands, as docx2svg lays it out.
 pub const FRAME: &str = "frame";
 /// A drop cap anywhere but among the body's top-level paragraphs.
 pub const DROP_CAP: &str = "drop cap";
@@ -109,11 +111,22 @@ pub fn stopped(layout: &DocumentLayout) -> Option<Fallback> {
     if let Some(stop) = &layout.pagination.stopped {
         return Some(fallback(LAYOUT_STOPPED, &stop.reason));
     }
-    layout
-        .stories
-        .unsupported
-        .first()
-        .map(|why| fallback(STORY_UNSUPPORTED, why))
+    if let Some(why) = layout.stories.unsupported.first() {
+        return Some(fallback(STORY_UNSUPPORTED, why));
+    }
+    // One only its styles state is laid out as a paragraph and warned of (`crate::warnings`).
+    let limits = layout.stories.frame_limits.iter();
+    let ((_, id), limit) = limits.into_iter().find(|(_, limit)| limit.declared)?;
+    let at = framed_path(&layout.document, id, limit.block);
+    Some(fallback(FRAME, &format!("{at}: {}", limit.why)))
+}
+
+/// The path of story `id`'s paragraph at its top-level block `block`.
+pub(crate) fn framed_path(document: &WordDocument, id: &str, block: usize) -> String {
+    match document.stories.get(id).and_then(|blocks| blocks.get(block)) {
+        Some(Block::Paragraph(p)) => paragraph_path(&document.names, p),
+        _ => id.to_owned(),
+    }
 }
 
 /// Whether a paragraph is framed (`w:framePr` declared): `Some(true)` as a drop cap.
@@ -168,7 +181,7 @@ impl Scan<'_> {
                 self.found = Some(fallback(DROP_CAP, &paragraph_path(self.names, paragraph)));
                 return;
             }
-            Some(false) if matches!(story, Story::HeaderFooter | Story::Note) => {
+            Some(false) if story == Story::Note => {
                 self.found = Some(fallback(FRAME, &paragraph_path(self.names, paragraph)));
                 return;
             }

@@ -8,4 +8,5 @@ mod facts_after;
 mod paginate;
 mod relayout;
 mod relayout_windows;
+mod story_frames;
 mod tables;

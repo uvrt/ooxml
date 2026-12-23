@@ -73,6 +73,7 @@ pub fn paint_text_box(
         story: drawn_in.cloned(),
         frame: None,
         clip: None,
+        width: None,
         automatic: story.colour.as_deref(),
         page,
         paragraph_tops: &laid.walked.paragraph_tops,

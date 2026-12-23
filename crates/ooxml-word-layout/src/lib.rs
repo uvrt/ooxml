@@ -56,6 +56,8 @@ pub mod rooms;
 pub mod sections;
 pub mod stop;
 pub mod stories;
+pub mod story_frames;
+pub mod story_layout;
 pub mod table;
 pub mod tables;
 pub mod vertical;

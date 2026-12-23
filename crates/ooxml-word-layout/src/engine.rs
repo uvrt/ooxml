@@ -445,7 +445,8 @@ impl WordLayout {
             model,
             state: &mut self.stories,
         };
-        out.stories = crate::geometry::stories::page_stories(&mut job, layout, &geometry.frame, (page, info));
+        out.stories =
+            crate::geometry::stories::page_stories(&mut job, layout, &geometry.frame, (page, info), &mut out.unpainted);
         out.opening = crate::geometry::page_opening(&mut job, layout, &geometry);
         let before = page.checked_sub(1).and_then(|p| layout.laid_page(p));
         let found = match (layout.laid_page(page), before) {
