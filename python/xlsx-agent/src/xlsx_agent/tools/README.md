@@ -385,7 +385,16 @@ over an Excel table replaces it: `describe` lists `t:checks` alone, and the Exce
 and not listed. `t:run/author/value`
 reads a key-value table. A workbook the declarations do not fit is refused at
 `open_document` (`refused`, with the declaration's `code` and `path` in `details`); one
-marked `optional` is skipped where its sheets are not there. Every rule is in
+marked `optional` is skipped where its sheets are not there.
+
+A key column may hold formulas. Its keys are checked as the workbook opens (a blank, `no_key`; two
+rows with one key, `duplicate_key`) by the values a read gives: the calculated ones where Excel
+would not keep the saved ones, and the refusal says so where they differ from those in the file.
+A key that is not known then is neither: one not calculated, one calculated from a saved value that
+may be out of date, and one that rests on `TODAY` or `NOW`, with or without a `time_zone`, since
+another day may give others. The table is declared, and `session.opening_warnings(doc)` and the
+`warnings` of `open_document` say how many keys were not checked, why, and the first cells. Every
+rule is in
 `xlsx_agent.declare` and docs/api-tour.md, "Declaring tables".
 
 A field may also clean its column's text -- `"clean": {"strip": "^Lead:[^;]*;\\s*",

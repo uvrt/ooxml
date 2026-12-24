@@ -10,7 +10,9 @@
 
 use crate::book::{Book, Read};
 use crate::call::SheetsCall;
-use ooxml_base::LocalMoment;
+use crate::source::reason;
+use ooxml_base::pyfmt::repr_str;
+use ooxml_base::{BaseError, Cancel, LocalMoment};
 use ooxml_fonts::OfficeTables;
 use ooxml_opc::Package;
 use ooxml_session::edit_seam::{CallCommit, Made};
@@ -22,9 +24,9 @@ use ooxml_session::{
 use ooxml_sheets::book::{refused_words, Refusal as FileRefusal};
 use ooxml_sheets::calculated::Versions;
 use ooxml_sheets::cells::ReadSettings;
-use ooxml_sheets::declare::{declare_tables, DeclareError};
+use ooxml_sheets::declare::{declare_tables, DeclareError, DeclaredTables, UncheckedKeys};
 use ooxml_sheets::policy::{Allowed, PolicyError};
-use ooxml_sheets::source::Regions;
+use ooxml_sheets::source::Counted;
 use ooxml_sheets::structure::Checker;
 use ooxml_sheets::Workbook;
 use ooxml_store::Store;
@@ -156,11 +158,13 @@ impl Format for SheetsFormat {
             locale: env.locale.cloned().unwrap_or_else(|| ReadSettings::default().locale),
             now: None, // each call has its own
         };
-        let book = if declared.is_empty() {
-            book
+        let versions = Arc::new(Versions::within(Arc::clone(&env.context.budget)));
+        let (book, warnings) = if declared.is_empty() {
+            (book, Vec::new())
         } else {
-            let regions = declare(&book, declared, &settings)?;
-            book.with_regions(regions).map_err(SessionError::format)?
+            let made = declare(&book, declared, &settings, (&versions, &*env.context.cancel))?;
+            let book = book.with_regions(made.regions).map_err(SessionError::format)?;
+            (book, made.unchecked.iter().map(unchecked_warning).collect())
         };
         // The write policies are checked against the workbook as it joins the session (0.1's
         // `check_policy`): a sheet, table or column it does not have refuses the open.
@@ -185,7 +189,8 @@ impl Format for SheetsFormat {
             baseline,
             checker,
             stored: Stored::new(Store::new(book, env.store, clock)),
-            versions: Arc::new(Versions::within(Arc::clone(&env.context.budget))),
+            versions,
+            warnings,
             settings,
             policies,
             office: Arc::clone(&self.office),
@@ -246,6 +251,8 @@ pub struct SheetsDoc {
     stored: Stored<Book>,
     /// What its versions keep of their formulas' calculations, within the session's budget.
     versions: Arc<Versions>,
+    /// What its opening noticed ([`FormatDoc::opening_warnings`]).
+    warnings: Vec<String>,
     /// How its cells are read for a source (the format's reader settings, en-US as 0.1
     /// read them).
     settings: ReadSettings,
@@ -442,6 +449,11 @@ impl FormatDoc for SheetsDoc {
         self.baseline.clone()
     }
 
+    /// The declared tables whose keys were not all checked, a warning each.
+    fn opening_warnings(&self) -> Vec<String> {
+        self.warnings.clone()
+    }
+
     /// The structure issues of the version `at` against those the workbook opened with
     /// ([`crate::validation`]); a part that cannot be read is a new problem naming it
     /// ([`crate::validation::unreadable`]), never a check skipped. `None` only for a version
@@ -503,12 +515,18 @@ impl FormatDoc for SheetsDoc {
 }
 
 /// The application's `declared` tables and withheld sheets declared on `book` as it opens,
-/// its cells read with `settings` (its texts redacted as it opened).
+/// its cells read with `settings` (its texts redacted as it opened), its key cells calculated
+/// within `versions`, kept for the version's next read, until `cancel`.
 ///
 /// # Errors
 /// A declaration that does not fit the workbook, refused with 0.1's code, path, words and
 /// options.
-fn declare(book: &Book, declared: &[Declared], settings: &ReadSettings) -> Result<Regions, SessionError> {
+fn declare(
+    book: &Book,
+    declared: &[Declared],
+    settings: &ReadSettings,
+    (versions, cancel): (&Versions, &dyn Cancel),
+) -> Result<DeclaredTables, SessionError> {
     let tables: Vec<TableSpec> = declared
         .iter()
         .filter_map(|d| match d {
@@ -523,14 +541,48 @@ fn declare(book: &Book, declared: &[Declared], settings: &ReadSettings) -> Resul
             _ => None,
         })
         .collect();
-    declare_tables(
-        book.read().map_err(SessionError::format)?.workbook(),
-        &tables,
-        &hidden,
-        settings,
-    )
-    .map_err(|error| match error {
+    let read = book.read().map_err(SessionError::format)?;
+    let on = (settings, read.sources());
+    declare_tables(read.workbook(), &tables, &hidden, on, versions, cancel).map_err(|error| match error {
         DeclareError::Refused(refused) => SessionError::Refused(config_refused(&refused)),
         DeclareError::Unreadable(message) => SessionError::Refused(ToolError::internal(message, WHERE)),
+        DeclareError::Cancelled => SessionError::Base(BaseError::Cancelled),
     })
+}
+
+/// The reasons a warning lists before counting the rest.
+const REASONS: usize = 3;
+
+/// What an application is told of a declared table whose keys were not all checked: how many,
+/// why, and the first cells; never a cell's content.
+fn unchecked_warning(keys: &UncheckedKeys) -> String {
+    let more = |n: usize| if n > 0 { format!(" and {n} more") } else { String::new() };
+    let cells = |of: &Counted| format!("{}{}", of.cells.join(", "), more(of.count - of.cells.len()));
+    let mut why = Vec::new();
+    let entries = keys.why.entries.iter().take(REASONS);
+    let listed: Vec<String> = entries.clone().map(reason).collect();
+    if !listed.is_empty() {
+        let rest = keys.why.cells() - entries.map(|e| e.count).sum::<usize>();
+        why.push(format!("not calculated: {}{}", listed.join(", "), more(rest)));
+    }
+    if keys.clock.count > 0 {
+        why.push(format!(
+            "resting on TODAY or NOW, so another day may give others: {}",
+            cells(&keys.clock)
+        ));
+    }
+    if keys.unverified.count > 0 {
+        why.push(format!(
+            "calculated from saved values that may be out of date: {}",
+            cells(&keys.unverified)
+        ));
+    }
+    format!(
+        "{TABLE_PREFIX}{}: {} of {} keys in column {} were not checked for blanks and doubles: {}",
+        keys.table,
+        keys.count(),
+        keys.rows,
+        repr_str(&keys.column),
+        why.join("; ")
+    )
 }

@@ -17,16 +17,20 @@
 mod build;
 mod cells;
 mod columns;
+mod keys;
 pub(crate) use columns::header_names;
+pub use keys::UncheckedKeys;
 
 use crate::book::SheetEntry;
+use crate::calculated::Versions;
 use crate::cells::ReadSettings;
 use crate::config::{ConfigError, HiddenSheets, TableSpec};
-use crate::source::{covered, meet, named, Region, Regions};
+use crate::source::{covered, meet, named, Region, Regions, SourceCache, TableReading};
 use crate::{column_letters, Area, Cell, SheetsError, Workbook};
 use build::Built;
 use cells::{globbed, Reader};
 use ooxml_base::pystr::casefold;
+use ooxml_base::Cancel;
 use std::collections::{BTreeSet, HashMap};
 
 /// Why tables could not be declared on a workbook.
@@ -38,6 +42,18 @@ pub enum DeclareError {
     /// The workbook's parts could not be read.
     #[error("{0}")]
     Unreadable(String),
+    /// It was cancelled.
+    #[error("the workbook's opening was cancelled")]
+    Cancelled,
+}
+
+/// The tables declared on a workbook.
+#[derive(Debug, Clone)]
+pub struct DeclaredTables {
+    /// The workbook's regions, the tables among them.
+    pub regions: Regions,
+    /// The tables with keys that could not be checked, each once.
+    pub unchecked: Vec<UncheckedKeys>,
 }
 
 impl From<SheetsError> for DeclareError {
@@ -64,18 +80,22 @@ pub(crate) fn refused(code: &str, path: &str, message: impl AsRef<str>, valid_op
 /// The regions of `workbook` with `tables` declared on it and the sheets `hidden` names
 /// withheld from the model, its cells read with `settings`: every declaration checked
 /// against the workbook before any is kept. An optional table whose sheets are not there
-/// is left out.
+/// is left out. Key cells that ask for it are calculated last, once every hidden cell is
+/// known, what that keeps going to `cache` (this version's) within `versions`; `cancel` ends
+/// it. `settings` gives no moment, so that a key resting on the clock is not judged by one.
 ///
 /// # Errors
 /// [`DeclareError::Refused`] with 0.1's code, path, words and options for the first
 /// declaration that does not fit; [`DeclareError::Unreadable`] for a part that cannot be
-/// read.
+/// read; [`DeclareError::Cancelled`].
 pub fn declare_tables(
     workbook: &Workbook,
     tables: &[TableSpec],
     hidden: &[HiddenSheets],
-    settings: &ReadSettings,
-) -> Result<Regions, DeclareError> {
+    (settings, cache): (&ReadSettings, &SourceCache),
+    versions: &Versions,
+    cancel: &dyn Cancel,
+) -> Result<DeclaredTables, DeclareError> {
     let tables = tables
         .iter()
         .map(|spec| redacted_spec(workbook, spec))
@@ -88,6 +108,8 @@ pub fn declare_tables(
     let regions = Regions::of(workbook)?.declaring(Vec::new(), withheld.clone());
     let mut reader = Reader::new(workbook, settings);
     let mut built: Vec<Option<Region>> = Vec::new();
+    // the tables whose keys are calculated: each one's place among the declared, and its path
+    let mut waiting: Vec<(usize, &str)> = Vec::new();
     for spec in tables {
         let after = below(&built);
         let made = Built {
@@ -97,11 +119,32 @@ pub fn declare_tables(
             after: &after,
         }
         .build(&mut reader)?;
+        if let Some(region) = &made {
+            if keys::check(region, &spec.path, (&mut reader, workbook), None)?.is_none() {
+                waiting.push((built.iter().flatten().count(), &spec.path));
+            }
+        }
         built.push(made);
     }
     let built = bounded(built);
     check_withheld(tables, &built)?;
-    Ok(regions.declaring(built.into_iter().flatten().collect(), withheld))
+    let regions = regions.declaring(built.into_iter().flatten().collect(), withheld);
+    let waiting: Vec<(&Region, &str)> = waiting
+        .into_iter()
+        .filter_map(|(place, path)| Some((regions.declared().get(place)?, path)))
+        .collect();
+    let mut columns = Vec::new();
+    for (region, _) in &waiting {
+        columns.extend(keys::columns_of(region)?);
+    }
+    reader.keep_only(&columns);
+    let mut unchecked = Vec::new();
+    for (region, path) in waiting {
+        let on = TableReading::new((workbook, &regions), (settings, cache), versions, cancel);
+        unchecked.extend(keys::check(region, path, (&mut reader, workbook), Some(on.serving()))?);
+    }
+    unchecked.retain(|keys: &UncheckedKeys| keys.count() > 0);
+    Ok(DeclaredTables { regions, unchecked })
 }
 
 /// `spec` with the texts it finds the workbook's by -- headers, the key, a header's `match`,

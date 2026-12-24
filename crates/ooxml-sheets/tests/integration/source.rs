@@ -10,6 +10,8 @@ use ooxml_sheets::address::{parse_address, Address, TableAddress};
 use ooxml_sheets::book::{Cache, StaleReason};
 use ooxml_sheets::calculated::Versions;
 use ooxml_sheets::cells::{CellData, ReadSettings};
+use ooxml_sheets::config::TableSpec;
+use ooxml_sheets::declare::{declare_tables, DeclareError};
 use ooxml_sheets::source::{
     read_cached, read_source, Regions, SourceCache, SourceError, SourceErrorKind, SourceRows, TableReading,
     Uncalculable, Uncalculated, Unverified,
@@ -306,12 +308,10 @@ fn regions_spec(key: Option<&str>) -> ooxml_sheets::config::TableSpec {
 /// cell by key; a key two rows share is refused at the declaration, naming the cells.
 #[test]
 fn a_declared_table_replaces_the_excel_table_it_covers_and_is_served_without_its_hidden_column() {
-    use ooxml_sheets::declare::{declare_tables, DeclareError};
-
     let book = workbook(CURRENT, "", "<v>1260</v>");
     let spec = regions_spec;
     let settings = ReadSettings::default();
-    let regions = declare_tables(&book, &[spec(Some("Region"))], &[], &settings).unwrap();
+    let regions = declare(&book, spec(Some("Region")), &settings).unwrap();
     let declared = &regions.declared()[0];
     assert_eq!(declared.columns, ["Region", "Revenue"]);
     assert_eq!(declared.key.as_deref(), Some("Region"));
@@ -335,7 +335,7 @@ fn a_declared_table_replaces_the_excel_table_it_covers_and_is_served_without_its
     assert_eq!(served.sources[0], ["t:regions/North/Region", "t:regions/North/Revenue"]);
     assert!(served.cleaned.is_none() && served.warnings.is_empty());
 
-    let Err(DeclareError::Refused(shared)) = declare_tables(&book, &[spec(Some("Revenue"))], &[], &settings) else {
+    let Err(DeclareError::Refused(shared)) = declare(&book, spec(Some("Revenue")), &settings) else {
         panic!("a key two rows share is refused");
     };
     assert_eq!(shared.code, "duplicate_key");
@@ -346,8 +346,6 @@ fn a_declared_table_replaces_the_excel_table_it_covers_and_is_served_without_its
 /// and said in the warnings, by key.
 #[test]
 fn a_declared_tables_derived_field_is_served_cleaned_and_counted() {
-    use ooxml_sheets::declare::declare_tables;
-
     let book = workbook(CURRENT, "", "<v>1260</v>");
     let settings = ReadSettings::default();
     let initial = ooxml_sheets::config::FieldSpec {
@@ -369,7 +367,7 @@ fn a_declared_tables_derived_field_is_served_cleaned_and_counted() {
     };
     let mut derived = regions_spec(Some("Region"));
     derived.fields.push(initial);
-    let regions_derived = declare_tables(&book, &[derived], &[], &settings).unwrap();
+    let regions_derived = declare(&book, derived, &settings).unwrap();
     let served = served_rows(&book, &regions_derived, "t:regions");
     assert_eq!(served.columns, ["Region", "initial", "Revenue"]);
     let initials: Vec<&CellData> = served.rows.iter().map(|r| &r[1].v).collect();
@@ -561,4 +559,13 @@ fn a_kept_value_is_shared_across_threads() {
     assert_eq!(all.len(), 4);
     let kept = cache.kept(|| Ok::<_, ()>(0_u64)).unwrap_or_else(|()| panic!("kept"));
     assert!(all.iter().all(|a| Arc::ptr_eq(a, &kept)));
+}
+
+/// `table` declared on `book`, whose every key is known.
+fn declare(book: &Workbook, table: TableSpec, settings: &ReadSettings) -> Result<Regions, DeclareError> {
+    let (cache, versions) = (SourceCache::default(), Versions::default());
+    let never = ooxml_base::NeverCancel;
+    let made = declare_tables(book, &[table], &[], (settings, &cache), &versions, &never)?;
+    assert_eq!(made.unchecked, []);
+    Ok(made.regions)
 }

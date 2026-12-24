@@ -267,6 +267,7 @@ fn open_document_opens_a_blob_with_its_formats_summary() {
     assert_eq!(reply["summary"], "Opened deck.pptx as d1 (pptx)", "{reply}");
     assert_eq!(reply["created"], json!(["d1"]));
     assert_eq!(reply["doc"], "d1");
+    assert_eq!(reply["warnings"], json!(["odd, and opened"]));
     assert_eq!(
         reply["data"],
         json!({"doc": "d1", "kind": "pptx", "name": "deck.pptx", "source": "b1", "version": 0,

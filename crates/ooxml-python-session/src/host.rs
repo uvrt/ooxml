@@ -699,6 +699,16 @@ impl PyHostSession {
         Ok(compact(&Value::Array(listed)))
     }
 
+    /// What the opening of `doc` noticed and accepted, a sentence each.
+    ///
+    /// # Errors
+    /// `KeyError` for a document not open.
+    fn opening_warnings(&self, doc: &str) -> PyResult<Vec<String>> {
+        let id = self.doc(doc)?;
+        let found = self.inner.session().format_doc(&id).map_err(|e| to_py(&e))?;
+        Ok(found.opening_warnings())
+    }
+
     /// `doc` at its head version (an `ooxml_core.Version`, held while Python holds it).
     ///
     /// # Errors

@@ -78,6 +78,12 @@ the slides changed since the base again as hidden, marked copies at the end of t
 and turns it off. The tools never see the copies. pptx-agent's
 [docs/redline.md](../../pptx-agent/docs/redline.md) has the rules.
 
+`session.opening_warnings(doc)` gives what the opening of a document of any format noticed and
+accepted, a sentence each; empty where there was nothing. `session.open` returns only the id, so
+read it after opening; `open_document`'s reply has the same in `warnings`. It does not change
+while the document is open, and is `not_found` once it is closed. Today only workbooks have any:
+declared tables with keys that could not be checked (xlsx-agent's tools README).
+
 Calls on one document run one at a time in the order the model emitted them; calls on
 different documents run concurrently. A mutating call is one undo step, and a failed one
 changes nothing. A deck call whose targets already had every value given is no step either: `changed`

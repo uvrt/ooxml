@@ -1,6 +1,7 @@
 //! Owns: one declared table checked against the workbook ([`Built::build`], 0.1's `build`):
 //! its sheets, its columns, its header row on each sheet (given, or found by its text), its
-//! data rows, and its capacity; its columns and key are [`super::columns`]'.
+//! data rows, and its capacity; its columns are [`super::columns`]', its keys
+//! [`super::keys`]'.
 //!
 //! Must not: keep the table (the caller keeps every table once all are checked).
 

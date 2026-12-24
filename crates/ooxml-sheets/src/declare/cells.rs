@@ -100,6 +100,19 @@ impl<'a> Reader<'a> {
         }
         Ok(self.read.get(&sheet.name).map_or(&self.empty, |s| s))
     }
+
+    /// Lets go of every cell read but those of `columns`, each on a sheet by name.
+    pub(crate) fn keep_only(&mut self, columns: &[(String, u32)]) {
+        self.read.retain(|name, cells| {
+            let kept: Vec<u32> = columns.iter().filter(|(s, _)| s == name).map(|(_, c)| *c).collect();
+            cells.rows.retain(|_, row| {
+                row.retain(|cell| kept.contains(&cell.cell.column));
+                row.shrink_to_fit();
+                !row.is_empty()
+            });
+            !kept.is_empty()
+        });
+    }
 }
 
 /// Whether `name` matches the glob `pattern` as Python's `fnmatch.fnmatchcase` matches it:

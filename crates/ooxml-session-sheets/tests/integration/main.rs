@@ -16,6 +16,7 @@ mod common;
 mod damaged;
 mod dataset_numbers;
 mod datasets;
+mod declared_keys;
 mod describe;
 mod edits;
 mod filters;

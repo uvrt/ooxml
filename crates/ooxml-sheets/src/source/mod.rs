@@ -142,7 +142,7 @@ pub struct Counted {
 }
 
 impl Counted {
-    fn add(&mut self, address: &str) {
+    pub(crate) fn add(&mut self, address: &str) {
         self.count += 1;
         if self.cells.len() < FIRST_CELLS {
             self.cells.push(address.to_owned());
