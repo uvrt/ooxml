@@ -318,7 +318,8 @@ drops the facts it touches and moves the rest. `\{{` writes a reference literall
 A slide made from another (`ppt_manage_slides` duplicate or import) keeps what it was made
 with in a slide tag, `UVRT_SAMPLE`, by shape id, for up to 3 samples and 32 KB: the colours
 (each shape's fill, outline and text, each table cell's) and the numbers its shapes are drawn
-by (box, turn, flips, preset with its adjustments or a freeform's digest). Never a text. The numbers are those of the sample's shapes,
+by (box, turn, flips, preset with its adjustments or a freeform's digest, line width and ends,
+crop, a table's columns and rows). Never a text. The numbers are those of the sample's shapes,
 in the file already: a bar's width tells no more there than on the slide. Past 32 KB the older
 samples go first, then the numbers. That is how `ppt_follow_sample` tells a colour, size or
 place the copy set itself from one the sample's revision changed; following renews it.

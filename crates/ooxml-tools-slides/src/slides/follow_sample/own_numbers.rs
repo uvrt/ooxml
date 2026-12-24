@@ -5,6 +5,7 @@
 //!
 //! Must not: decide whose a copy ends with ([`super::boxes`]).
 
+use super::table::row_map;
 use ooxml_slides::sample_boxes::Placed;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -68,6 +69,7 @@ pub(super) fn near(name: &str, a: &str, b: &str) -> bool {
         // (a hundredth of a degree)
         "rot" => 600,
         _ if name.starts_with("a:") => 2,
+        _ if is_numbered(name, 'c') || is_numbered(name, 'r') => TENTH,
         _ => return a == b,
     };
     let within = |a: &str, b: &str, by: i64| {
@@ -84,6 +86,12 @@ pub(super) fn near(name: &str, a: &str, b: &str) -> bool {
     }
 }
 
+/// Whether `name` is a column's (`c`) or a row's (`r`).
+fn is_numbered(name: &str, of: char) -> bool {
+    let number = name.strip_prefix(of).unwrap_or_default();
+    !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit())
+}
+
 /// `placed`'s start and size on an axis, where it states both.
 pub(super) fn axis(placed: &Placed, (start, size): (&str, &str)) -> Option<(i64, i64)> {
     Some((placed.get(start).parse().ok()?, placed.get(size).parse().ok()?))
@@ -98,10 +106,16 @@ pub(super) fn geometry(placed: &Placed) -> BTreeSet<&str> {
     placed.names().filter(|n| *n == "g" || n.starts_with("a:")).collect()
 }
 
-/// The numbers the copy's `now` has of its own, unlike what its sample's `was` when recorded.
-pub(super) fn own_names(now: &Placed, was: &Placed) -> Vec<String> {
+/// How many columns (`c`) or rows (`r`) are stated.
+pub(super) fn count(placed: &Placed, of: char) -> usize {
+    placed.names().filter(|n| is_numbered(n, of)).count()
+}
+
+/// The numbers the copy's `now` has of its own, unlike what its sample's `was` when recorded;
+/// `rows` maps a table's rows to the sample's.
+pub(super) fn own_names(now: &Placed, was: &Placed, rows: (bool, bool)) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    let mut alone: BTreeSet<&str> = BTreeSet::from(["g"]);
+    let mut alone: BTreeSet<&str> = BTreeSet::from(["g", "lw", "lh", "lt", "crop"]);
     if has_box(now) && has_box(was) {
         alone.extend(["rot", "fh", "fv"]);
         for (start, size) in [("x", "w"), ("y", "h")] {
@@ -127,5 +141,16 @@ pub(super) fn own_names(now: &Placed, was: &Placed) -> Vec<String> {
     }
     let unlike = |n: &&str| !near(n, now.get(n), was.get(n));
     out.extend(alone.into_iter().filter(unlike).map(str::to_owned));
+    if count(now, 'c') == count(was, 'c') {
+        let columns = (0..count(now, 'c')).map(|n| format!("c{n}"));
+        out.extend(columns.filter(|n| unlike(&n.as_str())));
+        let from = row_map(count(was, 'r'), count(now, 'r'), rows.0, rows.1);
+        for (n, source) in from.into_iter().enumerate() {
+            let source = format!("r{source}");
+            if !near(&source, now.get(&format!("r{n}")), was.get(&source)) {
+                out.push(source);
+            }
+        }
+    }
     out
 }

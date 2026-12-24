@@ -1,6 +1,6 @@
 //! `ppt_follow_sample` and the boxes a copy set itself, through a host (made-up data, main's
-//! ruling `follow-own-boxes-2026-12-24`): a value drawn as a bar, a column, a gauge or a line
-//! keeps its size on each copy while what the sample's revision moved
+//! ruling `follow-own-boxes-2026-12-24`): a value drawn as a bar, a column, a gauge, a line, a
+//! crop or a table's rows keeps its size on each copy while what the sample's revision moved
 //! follows; what is kept of a number the sample changed, or that nothing records, is said once
 //! per shape of the sample, and `take` gives the copies the sample's.
 
@@ -251,7 +251,7 @@ fn a_box_rounded_by_less_than_a_tenth_of_a_point_is_not_the_copy_s_own() {
 }
 
 #[test]
-fn a_gauge_keeps_its_angle_a_line_its_flip_a_turned_shape_its_angle() {
+fn a_gauge_keeps_its_angle_a_line_its_ends_a_turned_shape_its_angle() {
     let gauge = json!({"preset": "other", "preset_name": "blockArc", "fill": "#223344",
         "box": {"x": 100, "y": 100, "w": 100, "h": 100}});
     let line = json!({"preset": "line", "box": {"x": 300, "y": 100, "w": 100, "h": 50}});
@@ -262,7 +262,11 @@ fn a_gauge_keeps_its_angle_a_line_its_flip_a_turned_shape_its_angle() {
         set(&s, &on(slide, &ids[0]), change);
     };
     adjusted(259, "adj2", 90_000);
-    set(&s, &on(259, &ids[1]), json!({"flip_v": true, "h": 20}));
+    set(
+        &s,
+        &on(259, &ids[1]),
+        json!({"flip_v": true, "h": 20, "line": {"end": "triangle"}}),
+    );
     set(&s, &on(259, &ids[2]), json!({"rotation": 30}));
     // the sample: a thinner ring, all three moved, a thicker line
     adjusted(SAMPLE, "adj3", 12_000);
@@ -279,6 +283,7 @@ fn a_gauge_keeps_its_angle_a_line_its_flip_a_turned_shape_its_angle() {
         drawn.contains("flipV=\"1\"") && drawn.contains("w=\"50800\""),
         "{drawn}"
     );
+    assert!(drawn.contains("tailEnd type=\"triangle\""), "{drawn}");
     assert_eq!(box_of(&s, 259, &ids[0])[1], 140.0);
     assert!(xml(&s, 259, &ids[2]).contains("rot=\"1800000\""));
     assert_eq!(box_of(&s, 259, &ids[2]), [500.0, 140.0, 80.0, 6.0]);
@@ -318,6 +323,49 @@ fn a_group_s_bars_keep_their_widths_and_the_group_fits_and_follows() {
     follow(&s, json!({"take": [on(SAMPLE, &group)]}));
     assert_eq!(box_of(&s, 259, &ids[0])[2], 120.0);
     assert_eq!(box_of(&s, 259, &group), box_of(&s, SAMPLE, &group));
+}
+
+#[test]
+fn a_table_keeps_its_own_columns_and_rows_and_takes_the_others() {
+    let s = session(DECK);
+    let made = ok(
+        &s,
+        "ppt_add_table",
+        json!({"slide": "s:258", "rows": 3, "columns": 3, "box": {"x": 40, "y": 280, "w": 300, "h": 90}}),
+    );
+    let table = local_ids(&made)[0].clone();
+    duplicate(&s, 2);
+    let sized = |slide: u32, action: &str, axis: &str, at: usize, size: f64| {
+        ok(
+            &s,
+            "ppt_edit_table",
+            json!({"target": on(slide, &table), "action": action, axis: [at], "sizes": [size]}),
+        );
+    };
+    sized(259, "set_widths", "columns", 1, 40.0);
+    sized(259, "set_heights", "rows", 2, 50.0);
+    sized(SAMPLE, "set_widths", "columns", 0, 120.0);
+    sized(SAMPLE, "set_heights", "rows", 0, 44.0);
+    shifted(&s, &[on(SAMPLE, &table)], 0.0, 10.0);
+    let named = json!({"copies": ["s:259", "s:260"]});
+    let reply = follow(&s, named.clone());
+    let xml = xml(&s, 259, &table);
+    let all = |tag: &str, name: &str| -> Vec<f64> {
+        let tag_open = format!("<{tag} ");
+        let found = xml.match_indices(tag_open.as_str());
+        found.map(|(at, _)| points(&xml[at..], tag, name)).collect()
+    };
+    let (columns, rows) = (all("a:gridCol", "w"), all("a:tr", "h"));
+    assert_eq!((columns[0], columns[1]), (120.0, 40.0), "{reply:#}");
+    assert_eq!((rows[0], rows[2]), (44.0, 50.0));
+    // the frame is its columns' and rows'
+    let [_, y, w, h] = box_of(&s, 259, &table);
+    assert_eq!(y, 290.0);
+    assert!((w - columns.iter().sum::<f64>()).abs() < 0.01 && (h - rows.iter().sum::<f64>()).abs() < 0.01);
+    assert_eq!(kept(&reply).len(), 0, "{reply:#}");
+    sized(SAMPLE, "set_widths", "columns", 1, 90.0);
+    let reply = follow(&s, named);
+    assert_eq!(kept(&reply)[0]["sample"], json!({"column 1": 90}), "{reply:#}");
 }
 
 #[test]

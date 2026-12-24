@@ -86,6 +86,7 @@ pub(super) fn varied(record: &Record, root: &Element, look: &Look, out: &mut Var
                 }
             }
         };
+        let mut flags = (false, false);
         match (base, now) {
             (Painted::Shape(_), Painted::Shape(_)) => {
                 for place in [Place::Fill, Place::Line, Place::Text] {
@@ -93,7 +94,7 @@ pub(super) fn varied(record: &Record, root: &Element, look: &Look, out: &mut Var
                 }
             }
             (Painted::Table(was), Painted::Table(rows)) => {
-                let flags = header_and_total(
+                flags = header_and_total(
                     index
                         .shapes()
                         .iter()
@@ -111,7 +112,7 @@ pub(super) fn varied(record: &Record, root: &Element, look: &Look, out: &mut Var
             _ => {}
         }
         if let (Some(was), Some(now)) = (record.placed(id, mine), look.placed(mine)) {
-            for name in own_names(now, was) {
+            for name in own_names(now, was, flags) {
                 own.entry((id.to_owned(), name)).or_default().insert(slide);
             }
         }

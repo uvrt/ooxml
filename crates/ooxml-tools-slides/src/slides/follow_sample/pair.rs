@@ -18,7 +18,7 @@
 
 use super::boxes::{Said, Settled, Weighed};
 use super::bring::{Sides, Unbrought};
-use super::colours::{Compared, Kept, Place, Varied};
+use super::colours::{header_and_total, Compared, Kept, Place, Varied};
 use super::kept::KeptBox;
 use super::own_numbers::Own;
 use super::table::{follow_table, frame_box};
@@ -88,6 +88,8 @@ pub(super) struct Pair<'a, 's> {
     compared: Option<Compared<'a>>,
     /// The numbers it is drawn by: the sample's, the copy's, and the sample's as recorded.
     placed: Option<(Placed, Placed, Option<&'a Placed>)>,
+    /// Whether the sample's table has a header row and a total row.
+    pub rows: (bool, bool),
     /// Whether it, or a member of it, keeps a number unlike the sample's.
     pub keeps: bool,
     /// What the colours came to.
@@ -147,6 +149,7 @@ impl<'a, 's> Pair<'a, 's> {
             known,
             compared: None,
             placed: None,
+            rows: (false, false),
             keeps: false,
             colours: Colouring::default(),
         }
@@ -166,6 +169,7 @@ impl<'a, 's> Pair<'a, 's> {
         });
         let base = self.known.record.and_then(|r| r.placed(&theirs, &mine));
         self.placed = Some((Placed::of(sample), Placed::of(copy), base));
+        self.rows = header_and_total(Some(sample));
         self.colours.pairs.push((theirs, mine));
     }
 
@@ -345,9 +349,13 @@ pub(super) fn follow_pair(
             }
         }
         "graphicFrame" => {
+            let was = target.read_child("xfrm");
             frame_box(pair, sample, target)?;
             if kind_of(sample) == "table" {
                 follow_table(pair, sample, target)?;
+                if pair.keeps {
+                    pair.box_changed(was.as_deref(), target.read_child("xfrm").as_deref());
+                }
             }
         }
         "grpSp" => group(pair, sample, target)?,
@@ -431,11 +439,13 @@ fn group(pair: &mut Pair<'_, '_>, sample: &Element, target: &mut Owned) -> Resul
 /// A picture: its crop (`p:blipFill`) the sample's where it shows the sample's own image.
 fn picture(pair: &mut Pair<'_, '_>, sample: &Element, target: &mut Owned) -> Result<(), Unbrought> {
     let own = pair.sides.copy_image(&target.clone().close());
-    if own.is_some()
-        && own == pair.sides.sample_image(sample)
-        && replace(pair.sides, target, "blipFill", child(sample, "blipFill"), PICTURE)?
-    {
-        pair.changed("picture crop");
+    if own.is_some() && own == pair.sides.sample_image(sample) {
+        let mine = target.read_child("blipFill");
+        let settled = pair.settle(|w| w.crop(), |said| said);
+        let theirs = child(sample, "blipFill").map(|t| settled.cropped(t, mine.as_deref()));
+        if replace(pair.sides, target, "blipFill", theirs.as_ref(), PICTURE)? {
+            pair.changed("picture crop");
+        }
     }
     Ok(())
 }

@@ -13,7 +13,7 @@
 //!
 //! Must not: read a deck, change XML ([`super::put_in`]), or word the reply ([`super::kept`]).
 
-use super::own_numbers::{axis, geometry, has_box, near, Edge, Own, BOX, EDGES};
+use super::own_numbers::{axis, count, geometry, has_box, near, Edge, Own, BOX, EDGES};
 use super::whose::{decide, Case, Choice, Recorded, Why};
 use ooxml_slides::sample_boxes::Placed;
 use std::collections::{BTreeMap, BTreeSet};
@@ -31,7 +31,7 @@ pub(super) struct Said {
 /// What a copy's shape is drawn by when it has followed.
 #[derive(Debug, Default)]
 pub(super) struct Settled {
-    /// The values unlike the sample's, by name;
+    /// The values unlike the sample's, by name (a row's and column's by the copy's place);
     /// empty: the copy states none.
     pub kept: BTreeMap<String, String>,
     pub said: Vec<Said>,
@@ -77,9 +77,9 @@ impl Weighed<'_> {
         (whose.choice == Choice::Keep, whose.why)
     }
 
-    /// The one value `name` weighed.
-    fn one(&self, name: &str, out: &mut Settled) {
-        let (sample, copy) = (self.sample.get(name), self.copy.get(name));
+    /// The one value `name` weighed (the copy's under `mine`).
+    fn one(&self, name: &str, mine: &str, out: &mut Settled) {
+        let (sample, copy) = (self.sample.get(name), self.copy.get(mine));
         let base = self.base.map_or("", |b| b.get(name));
         // (not stated, these are 0, off or the preset's default: values too)
         let whole = matches!(name, "rot" | "fh" | "fv") || name.starts_with("a:");
@@ -88,9 +88,9 @@ impl Weighed<'_> {
         let (keeps, why) = self.keeps(name, alike, stated, &mut out.lost);
         // (alike but for a rounding: the copy's, so it does not read as changed)
         if keeps || (alike[0] && sample != copy) {
-            out.kept.insert(name.to_owned(), copy.to_owned());
+            out.kept.insert(mine.to_owned(), copy.to_owned());
         }
-        out.said.extend(why.map(|why| self.said(name, why)));
+        out.said.extend(why.map(|why| self.said(name, mine, why)));
     }
 
     /// The values under `names` weighed as one, held under `name`: whether the copy keeps
@@ -105,7 +105,7 @@ impl Weighed<'_> {
         let (keeps, why) = self.keeps(name, alike, stated, &mut out.lost);
         if let Some(why) = why {
             let unlike = said.iter().filter(|n| !near(n, self.sample.get(n), self.copy.get(n)));
-            out.said.extend(unlike.map(|n| self.said(n, why)));
+            out.said.extend(unlike.map(|n| self.said(n, n, why)));
         }
         for name in names.iter().filter(|_| keeps) {
             out.kept.insert((*name).to_owned(), self.copy.get(name).to_owned());
@@ -113,19 +113,22 @@ impl Weighed<'_> {
         keeps
     }
 
-    fn said(&self, name: &str, why: Why) -> Said {
+    fn said(&self, name: &str, mine: &str, why: Why) -> Said {
         Said {
             name: name.to_owned(),
-            own: self.copy.get(name).to_owned(),
+            own: self.copy.get(mine).to_owned(),
             sample: self.sample.get(name).to_owned(),
             why,
         }
     }
 
-    /// Whose numbers the copy ends with: its box, turn and flips, and preset.
+    /// Whose numbers the copy ends with: its box, turn and flips, preset and outline.
     pub(super) fn settle(&self) -> Settled {
         let mut out = self.place(false);
         self.shape(&mut out);
+        for name in ["lw", "lh", "lt"] {
+            self.one(name, name, &mut out);
+        }
         out
     }
 
@@ -137,7 +140,7 @@ impl Weighed<'_> {
             for names in [("x", "w", "fh"), ("y", "h", "fv")] {
                 self.axis(names, table, &mut out);
             }
-            self.one("rot", &mut out);
+            self.one("rot", "rot", &mut out);
         } else {
             out.whole_box = self.whole("box", &BOX, &BOX[..4], has_box(self.copy), &mut out);
         }
@@ -151,7 +154,7 @@ impl Weighed<'_> {
         let g = self.copy.get("g");
         if self.sample.get("g") == g && self.base.is_none_or(|b| b.get("g") == g) {
             for name in names {
-                self.one(name, out);
+                self.one(name, name, out);
             }
             return;
         }
@@ -168,8 +171,8 @@ impl Weighed<'_> {
         let one_way = others.all(|p| p.get(flip) == self.copy.get(flip));
         let (Some(theirs), Some(mine)) = (axis(self.sample, names), axis(self.copy, names)) else {
             // a group's offset and scale
-            self.one(start, out);
-            self.one(flip, out);
+            self.one(start, start, out);
+            self.one(flip, flip, out);
             return;
         };
         let base = self.base.and_then(|b| axis(b, names));
@@ -214,7 +217,33 @@ impl Weighed<'_> {
                 out.kept.insert(name.to_owned(), new.to_string());
             }
         }
-        out.said.extend(why_edge.map(|why| self.said(start, why)));
-        out.said.extend(why_size.map(|why| self.said(size, why)));
+        out.said.extend(why_edge.map(|why| self.said(start, start, why)));
+        out.said.extend(why_size.map(|why| self.said(size, size, why)));
+    }
+
+    /// The crop.
+    pub(super) fn crop(&self) -> Settled {
+        let mut out = Settled::default();
+        self.one("crop", "crop", &mut out);
+        out
+    }
+
+    /// The table's columns (as many as the sample's), and its rows, each by the sample's it
+    /// takes its design from.
+    pub(super) fn table(&self, from: &[usize]) -> Settled {
+        let mut out = Settled::default();
+        // (a record of another grid tells nothing)
+        let base = self
+            .base
+            .filter(|b| ['c', 'r'].iter().all(|of| count(b, *of) == count(self.sample, *of)));
+        let grid = Weighed { base, ..*self };
+        for n in 0..count(self.sample, 'c') {
+            let name = format!("c{n}");
+            grid.one(&name, &name, &mut out);
+        }
+        for (n, source) in from.iter().enumerate() {
+            grid.one(&format!("r{source}"), &format!("r{n}"), &mut out);
+        }
+        out
     }
 }

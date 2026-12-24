@@ -1,10 +1,10 @@
 //! Owns: the sample's piece of XML with the numbers a copy keeps ([`Settled`]) put in: a
-//! transform, a shape's or group's properties.
+//! transform, a shape's or group's properties, a picture's fill.
 //!
 //! Must not: decide which are kept ([`super::boxes`]).
 
 use super::boxes::Settled;
-use ooxml_schema::orders::local::SHAPE_PROPERTIES;
+use ooxml_schema::orders::local::{BLIP_FILL, LINE, SHAPE_PROPERTIES};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, local};
 use ooxml_xml::Element;
@@ -121,6 +121,28 @@ impl Settled {
                     }
                 }
             }
+        }
+        if ["lw", "lh", "lt"].iter().any(|n| self.kept.contains_key(*n)) {
+            let own = child(mine, "ln");
+            let line = owned.child_or_insert("ln", Some(SHAPE_PROPERTIES), || Owned::named(Some("a"), "ln", Some(A)));
+            if let Some(width) = self.kept.get("lw") {
+                set(line, "w", width);
+            }
+            for (name, tag) in [("lh", "headEnd"), ("lt", "tailEnd")] {
+                if self.kept.contains_key(name) {
+                    swapped(line, &[tag], own.and_then(|l| child(l, tag)), LINE);
+                }
+            }
+        }
+        owned.close()
+    }
+
+    /// The sample's picture fill `theirs` with the copy's own crop.
+    pub(super) fn cropped(&self, theirs: &Element, mine: Option<&Element>) -> Element {
+        let mut owned = Owned::open(theirs);
+        if self.keeps() {
+            let own = mine.and_then(|m| child(m, "srcRect"));
+            swapped(&mut owned, &["srcRect"], own, BLIP_FILL);
         }
         owned.close()
     }

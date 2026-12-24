@@ -51,13 +51,19 @@ fn shown(name: &str, value: &str) -> (String, Value) {
         "fv" => ("flip_v".to_owned(), json!(value == "1")),
         "g" if value.starts_with('~') => ("preset".to_owned(), json!("freeform")),
         "g" => ("preset".to_owned(), text(value)),
-        _ => match name.strip_prefix("a:") {
-            Some(guide) if value.is_empty() => (guide.to_owned(), json!("default")),
-            Some(guide) => {
+        "lw" => ("line width".to_owned(), points(value)),
+        "lh" => ("line start".to_owned(), text(value.trim())),
+        "lt" => ("line end".to_owned(), text(value.trim())),
+        "crop" => (name.to_owned(), text(value)),
+        _ => match (name.split_at_checked(1), name.strip_prefix("a:")) {
+            (_, Some(guide)) if value.is_empty() => (guide.to_owned(), json!("default")),
+            (_, Some(guide)) => {
                 let number = value.strip_prefix("val ").and_then(|v| v.parse::<i64>().ok());
                 (guide.to_owned(), number.map_or_else(|| text(value), Value::from))
             }
-            None => (name.to_owned(), text(value)),
+            (Some(("c", n)), _) => (format!("column {n}"), points(value)),
+            (Some(("r", n)), _) => (format!("row {n}"), points(value)),
+            _ => (name.to_owned(), text(value)),
         },
     }
 }

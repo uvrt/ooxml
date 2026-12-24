@@ -1,9 +1,11 @@
 //! Owns: the numbers a shape is drawn by, as a record of its sample keeps them ([`Placed`],
-//! beside [`crate::sample_colours`]'s colours): its box, turn and flips, and its preset with its
-//! adjustments (a freeform as a digest, whole).
+//! beside [`crate::sample_colours`]'s colours): its box, turn and flips, its preset with its
+//! adjustments (a freeform as a digest, whole), its outline's width and ends, a picture's crop,
+//! a table's column widths and row heights.
 //!
 //! **Names**: `x` `y` `w` `h` (EMU), `rot`, `fh` `fv` (`1`), `g` (the preset, or `~` and a
-//! digest), `a:<adjustment>` (its formula, unless its default). What a shape does not state it has no name for. A
+//! digest), `a:<adjustment>` (its formula, unless its default), `lw` `lh` `lt` (the line's width,
+//! head and tail), `crop`, `c<n>` and `r<n>` (EMU, from 0). What a shape does not state it has no name for. A
 //! group's `x` and `y` say how its members' space lies on its own (`offset:scale`, the scale in
 //! millionths), not its box: that is fitted around its members, so a member resized would read
 //! as a group moved.
@@ -12,7 +14,7 @@
 //!
 //! Must not: decide what follows (the tool does).
 
-use crate::sample_colours::digest;
+use crate::sample_colours::{digest, table_in};
 use crate::touched::canonical;
 use ooxml_drawingml::presets::preset as preset_of;
 use ooxml_xml::view::{attr, child, children, local};
@@ -103,6 +105,30 @@ impl Placed {
             } else if let Some(path) = child(properties, "custGeom") {
                 let whole = digest(canonical(path).as_bytes());
                 put("g".into(), Some(format!("~{whole}")));
+            }
+            if let Some(line) = child(properties, "ln") {
+                put("lw".into(), attr(line, "w").map(str::to_owned));
+                for (name, tag) in [("lh", "headEnd"), ("lt", "tailEnd")] {
+                    let end = child(line, tag).map(|e| {
+                        let part = |a| attr(e, a).unwrap_or_default();
+                        [part("type"), part("w"), part("len")].join(" ").trim_end().to_owned()
+                    });
+                    put(name.into(), end);
+                }
+            }
+        }
+        if let Some(crop) = child(shape, "blipFill").and_then(|b| child(b, "srcRect")) {
+            let sides = ["l", "t", "r", "b"].map(|a| attr(crop, a).unwrap_or("0"));
+            let any = sides.iter().any(|s| *s != "0");
+            put("crop".into(), any.then(|| sides.join(" ")));
+        }
+        if let Some(table) = table_in(shape) {
+            let grid = child(table, "tblGrid").into_iter();
+            for (n, column) in grid.flat_map(|g| children(g, "gridCol")).enumerate() {
+                put(format!("c{n}"), attr(column, "w").map(str::to_owned));
+            }
+            for (n, row) in children(table, "tr").enumerate() {
+                put(format!("r{n}"), attr(row, "h").map(str::to_owned));
             }
         }
         out
