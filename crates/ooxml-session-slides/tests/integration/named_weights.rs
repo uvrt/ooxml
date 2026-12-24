@@ -230,8 +230,7 @@ fn check_sees_the_text_that_is_drawn() {
     }
 }
 
-/// Text past the slide's edge out of a box inside it is `off_slide`, said to be the text: the
-/// slide is 720 pt wide, the light text 503 pt in its own cut and 530 pt in the regular.
+/// Text past the edge of the 720 pt wide slide: 503 pt long in its light cut, 530 in the regular.
 #[test]
 fn text_past_the_slides_edge_is_off_slide() {
     let name = "Open Sans Light";
@@ -274,8 +273,7 @@ fn text_past_the_slides_edge_is_off_slide() {
     }
 }
 
-/// Only what is seen counts: blank paragraphs before or after the text, and lines of spaces, pass
-/// the edge unsaid; a drawn bullet and a field's text do not.
+/// Blank paragraphs and lines of spaces pass the edge unsaid; a drawn bullet or a field does not.
 #[test]
 fn blank_lines_past_the_edge_are_not_off_slide() {
     let (s, _) = opened("blank", true);
