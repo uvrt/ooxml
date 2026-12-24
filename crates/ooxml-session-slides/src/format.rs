@@ -678,12 +678,7 @@ impl FormatDoc for SlidesDoc {
             effects: &mut effects,
             typed: run.typed,
         };
-        // a placeholder named on its slide (`s:257/title`) read as its shape's address
-        let arguments = match placeholders_named(&deck, tool, run.arguments) {
-            Ok(arguments) => arguments,
-            Err(error) => return ToolResult::failed(error),
-        };
-        let mut result = tool.run(&arguments, &mut env);
+        let mut result = run_named(&deck, tool, run.arguments, &mut env);
         effects.give_to(&mut result);
         result
     }
@@ -917,6 +912,15 @@ impl FormatDoc for SlidesDoc {
 
     fn as_any(&self) -> &dyn Any {
         self
+    }
+}
+
+/// `tool` run on `deck` with the arguments `given`, a placeholder named on its slide
+/// (`s:257/title`) read as its shape's address.
+fn run_named(deck: &Deck, tool: &dyn Tool, given: &Map<String, Value>, env: &mut CallEnv<'_>) -> ToolResult {
+    match placeholders_named(deck, tool, given) {
+        Ok(arguments) => tool.run(&arguments, env),
+        Err(error) => ToolResult::failed(error),
     }
 }
 
