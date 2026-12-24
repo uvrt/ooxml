@@ -166,7 +166,12 @@ fn called(doc: &Doc, tool: &str, arguments: &Value, by_block: bool) -> (Value, O
         .collect();
     let regions = match tables.is_empty() {
         true => Regions::of(&book).unwrap(),
-        false => declare_tables(&book, &tables, &[], &settings).unwrap(),
+        false => {
+            let (cache, versions) = (SourceCache::default(), Versions::default());
+            let on = (&settings, &cache);
+            let made = declare_tables(&book, &tables, &[], on, &versions, &ooxml_base::NeverCancel);
+            made.unwrap().regions
+        }
     };
     let editor = Direct {
         book: &book,

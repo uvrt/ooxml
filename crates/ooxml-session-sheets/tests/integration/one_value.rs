@@ -819,7 +819,7 @@ fn a_lists_values_are_those_a_read_gives() {
 
 /// Ends a call at one of its looks at its cancellation.
 #[derive(Default)]
-struct AtLook(AtomicUsize);
+pub struct AtLook(pub AtomicUsize);
 
 impl Cancel for AtLook {
     fn is_cancelled(&self) -> bool {

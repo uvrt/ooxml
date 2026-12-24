@@ -185,7 +185,7 @@ fn unverified_warning(address: &str, unverified: &Unverified) -> String {
 
 /// Why cells are not calculated, as the warning says it: the reason, the name it is about, the
 /// first cell it arose in and, for more than one, how many cells.
-fn reason(why: &Uncalculable) -> String {
+pub(crate) fn reason(why: &Uncalculable) -> String {
     let name = if why.name.is_empty() {
         String::new()
     } else {

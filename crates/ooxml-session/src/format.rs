@@ -371,6 +371,13 @@ pub trait FormatDoc: Send + Sync + 'static {
     /// step, step groups.
     fn stored(&self) -> &dyn StoredDoc;
 
+    /// What the document's opening noticed and accepted, for the application (a declared
+    /// table's keys that could not be checked): a sentence each, the same as long as it is
+    /// open; none by default.
+    fn opening_warnings(&self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// The rows `address` names at the version `at`, read for another document's call (a
     /// source, design section 5): `None` where its format takes no such address (by
     /// default: docx takes none; [`no_source`] words the refusal). What reading them

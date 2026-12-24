@@ -519,12 +519,14 @@ pub(crate) fn withholding(book: Workbook, hidden: &str, column: bool) -> Version
         optional: true,
     };
     let tables = if column { vec![table] } else { Vec::new() };
-    let regions = declare_tables(&book, &tables, &[sheets], &ReadSettings::default()).unwrap();
+    let (cache, versions) = (SourceCache::default(), Versions::default());
+    let on = (&ReadSettings::default(), &cache);
+    let made = declare_tables(&book, &tables, &[sheets], on, &versions, &ooxml_base::NeverCancel).unwrap();
     Version {
         book,
-        regions,
-        cache: SourceCache::default(),
-        versions: Versions::default(),
+        regions: made.regions,
+        cache,
+        versions,
     }
 }
 

@@ -14,6 +14,7 @@
 use crate::pipeline::At;
 use crate::session::HostSession;
 use ooxml_base::pyfmt::repr_str;
+use ooxml_base::BaseError;
 use ooxml_session::blobs::{check_package, LimitError};
 use ooxml_session::outputs::Output;
 use ooxml_session::{CallContext, Direction, DocId, DocKind, Format, SessionError};
@@ -151,6 +152,7 @@ impl HostSession {
                     kind.as_str()
                 )),
                 SessionError::Refused(error) => OpenRefused::Tool(error),
+                stopped @ SessionError::Base(BaseError::Cancelled) => OpenRefused::Tool(stopped.to_tool_error()),
                 other => OpenRefused::Unreadable(other.to_string()),
             })?;
         let mut stores = self.stores();

@@ -872,6 +872,15 @@ class HostedSession(Session):
                             f"keep_datasets a DatasetEntry(id, dataset, doc={doc_id!r}) -- the host "
                             "takes its kind, name and version")
 
+    def opening_warnings(self, doc_id: str) -> list[str]:
+        """What opening the document ``doc_id`` noticed and accepted, a sentence each, for any
+        format: empty where there was nothing, and the same as long as it is open, whatever is
+        edited since.  A workbook's names the declared tables with keys that could not be
+        checked, how many and why, never a cell's content.  ``open_document``'s reply has them
+        in its ``warnings`` too.  They go with the document: once it is closed this is
+        ``not_found``, as for any document that is not open."""
+        return list(self.rust.opening_warnings(self._named(doc_id)))
+
     def provenance(self, doc_id: str) -> dict[str, dict[str, Any]]:
         """Where the values placed in ``doc_id`` from sources came
         from, as the host reads the records its head keeps: ``{address: record}``, each
