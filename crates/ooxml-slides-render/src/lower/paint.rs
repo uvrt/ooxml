@@ -1,8 +1,8 @@
 //! Owns: resolution's values made drawable -- a fill, an outline, effects, a frame and a
 //! geometry, as pptx2svg 0.3.10's `resolve/view.py` hands them to the painter (`_resolve_fill`,
 //! `_resolve_outline`, `_resolve_effects`, `_resolve_transform`, `_resolve_geometry`): a
-//! gradient carries its stops, angle, kind and centre and nothing else 0.3.10's model holds no
-//! field for (its path, focus, scaling and turning with the shape).
+//! gradient carries its stops, angle, kind, centre, path and focus, and not what 0.3.10's model
+//! holds no field for (its scaling and turning with the shape).
 //!
 //! A picture's effects, insets and tiling likewise (`_resolve_blip_effects`, `_rect`, `_tile`).
 //!
@@ -40,8 +40,8 @@ pub fn fill(resolved: &Resolved) -> Option<Fill> {
             .to_owned(),
             center_x: g.centre.map(|(x, _)| x),
             center_y: g.centre.map(|(_, y)| y),
-            path: None,
-            focus: None,
+            path: g.path.clone(),
+            focus: g.focus,
             scaled: None,
             rotate_with_shape: None,
         }),

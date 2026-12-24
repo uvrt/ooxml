@@ -8,7 +8,7 @@
 
 use ooxml_fonts::testing::repo_office;
 use ooxml_oracle::slides_model::Known;
-use ooxml_oracle::slides_svg::{compare_tree, Frozen, SvgKnown};
+use ooxml_oracle::slides_svg::{compare_tree, Admission, Frozen, SvgKnown};
 use std::path::Path;
 
 #[test]
@@ -59,6 +59,24 @@ fn every_frozen_slide_paints_as_pptx2svg_painted_it() {
         .take(5)
         .collect();
     assert!(shown.is_empty(), "units that differ from 0.3.10's: {shown:#?}");
+    // each unit a slide entry names differs: none is stale
+    for k in &painting {
+        if let Admission::Slide { slide, units } = &k.admission {
+            let named: usize = painting
+                .iter()
+                .filter(|other| other.decision == k.decision)
+                .filter_map(|other| match &other.admission {
+                    Admission::Slide { units, .. } => Some(units.len()),
+                    _ => None,
+                })
+                .sum();
+            let found = summary.known().get(&k.decision).copied().unwrap_or_default();
+            assert_eq!(
+                found, named,
+                "svg-known.json: {slide} {units:?}: a unit is drawn as 0.3.10 drew it"
+            );
+        }
+    }
 }
 
 /// Marked for an editor (`edit_marks`), every slide that paints byte for byte as 0.3.10 painted

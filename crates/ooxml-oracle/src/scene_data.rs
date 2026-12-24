@@ -552,6 +552,7 @@ pub fn element(v: &J) -> Option<Element> {
             transform: transform(obj(v, "transform")),
             child_transform: transform(obj(v, "child_transform")),
             children: list(v, "children").iter().filter_map(element).collect(),
+            effects: None,
             meta: meta(v),
         })),
         "TableElement" => Element::Table(Box::new(table(v))),

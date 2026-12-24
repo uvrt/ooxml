@@ -80,6 +80,9 @@ pub fn fill_attrs(
         Some(Fill::Gradient(g)) => {
             let id = match (painter.rules.gradients, bounds) {
                 (Gradients::Office, Some(b)) => office_gradient(g, painter, b, frame),
+                (Gradients::BoundingBox, Some(b)) if g.gradient_type == "radial" => {
+                    office_gradient(g, painter, b, frame)
+                }
                 _ => box_gradient(g, painter),
             };
             vec![attr("fill", Value::Url(id))]
@@ -158,10 +161,16 @@ fn channel(hex: &str, i: usize) -> f64 {
     f64::from(v) / 255.0
 }
 
-fn office_stops(stops: &[GradientStop]) -> Vec<(f64, Colour)> {
+/// The stops as Office draws them, with their opacity where `clear` (Word's is not drawn).
+fn office_stops(stops: &[GradientStop], clear: bool) -> Vec<(f64, Colour)> {
+    let alpha = |colour: &Colour| if clear { colour.alpha } else { 1.0 };
+    let with = |hex: &str, alpha: f64| Colour {
+        alpha,
+        ..Colour::opaque(hex)
+    };
     let mut ordered: Vec<(f64, Colour)> = stops
         .iter()
-        .map(|s| (s.position, Colour::opaque(&s.colour.hex)))
+        .map(|s| (s.position, with(&s.colour.hex, alpha(&s.colour))))
         .collect();
     ordered.sort_by(|a, b| a.0.total_cmp(&b.0));
     let [(p0, first), (p1, last)] = ordered.as_slice() else {
@@ -186,13 +195,15 @@ fn office_stops(stops: &[GradientStop]) -> Vec<(f64, Colour)> {
                     format!("{:02x}", crate::units::byte(c * 255.0))
                 })
                 .collect();
-            (t, Colour::opaque(&format!("#{hex}")))
+            // the opacity is not eased (measured in PowerPoint)
+            let opacity = first.alpha + (last.alpha - first.alpha) * t;
+            (t, with(&format!("#{hex}"), opacity))
         })
         .collect()
 }
 
 fn office_gradient(g: &GradientFill, painter: &mut Painter<'_>, bounds: Box4, frame: Option<&ShapeFrame>) -> String {
-    let stops = office_stops(&g.stops);
+    let stops = office_stops(&g.stops, painter.rules.gradients == Gradients::BoundingBox);
     let (x, y, width, height) = bounds;
     let path = (g.gradient_type == "radial").then(|| g.path.clone().unwrap_or_else(|| "circle".into()));
     if path.as_deref() == Some("shape") && frame.is_some_and(|f| !f.rectangular) {
