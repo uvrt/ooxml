@@ -66,6 +66,7 @@ pub use validations::{ListSource, ValidationRule, ALLOWED_CAP};
 use crate::address::{Column, Row, TableAddress};
 use crate::book::Cache;
 use crate::book::SheetEntry;
+use crate::calculated::Seen;
 use crate::cells::{CellData, ReadSettings, SheetFacts, TypedCell, ValueType};
 use crate::clean::{unmatched_warning, Cleaned};
 use crate::store::rows::SheetRows;
@@ -73,6 +74,7 @@ use crate::{Area, Cell, Workbook};
 pub(crate) use external::External;
 use grid::Grid;
 use keys::{as_row, KeyFinder};
+use ooxml_base::Resting;
 use ooxml_numfmt::CellFormat;
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
@@ -302,20 +304,28 @@ type KeyColumns = (Vec<String>, Option<String>);
 /// their columns apart).
 struct RegionCells {
     grid: Grid,
-    keys: Mutex<HashMap<KeyColumns, Result<Arc<KeyIndex>, SourceError>>>,
+    /// Each with what of the clock its keys rest on: another moment may make others.
+    keys: Mutex<HashMap<KeyColumns, (Result<Arc<KeyIndex>, SourceError>, Resting)>>,
 }
 
 impl RegionCells {
     fn key(&self, region: &Region, on: &TableReading<'_>) -> Result<Arc<KeyIndex>, SourceError> {
         let wanted = (region.columns.clone(), region.key.clone());
         let keys = || self.keys.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(found) = keys().get(&wanted) {
-            return found.clone();
-        }
-        // no lock held while key cells are calculated; one stopped is no answer to keep
-        let found = key_index(region, self, on).map(Arc::new);
-        if found.as_ref().err().map(|e| &e.kind) != Some(&SourceErrorKind::Stopped) {
-            keys().insert(wanted, found.clone());
+        let now = on.settings.now;
+        let kept = keys().get(&wanted).filter(|(_, rests)| rests.holds(now)).cloned();
+        let (found, resting) = kept.unwrap_or_else(|| {
+            // no lock held while key cells are calculated; one stopped is no answer to keep
+            let seen = Seen::default();
+            let found = key_index(region, self, &on.noting(&seen)).map(Arc::new);
+            let made = (found, seen.resting(now));
+            if made.0.as_ref().err().map(|e| &e.kind) != Some(&SourceErrorKind::Stopped) {
+                keys().insert(wanted, made.clone());
+            }
+            made
+        });
+        if let Some(seen) = on.reading.seen {
+            seen.add(resting.rests);
         }
         found
     }

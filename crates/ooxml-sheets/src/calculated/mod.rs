@@ -102,7 +102,7 @@ pub struct Reading<'a> {
 pub struct Seen(AtomicU8);
 
 impl Seen {
-    fn add(&self, rests: Rests) {
+    pub(crate) fn add(&self, rests: Rests) {
         self.0.fetch_max(rests as u8, Ordering::Relaxed);
     }
 
