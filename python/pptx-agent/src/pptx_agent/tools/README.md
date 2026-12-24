@@ -270,6 +270,14 @@ cells), each with its place -- `p`, `at`, a table's `cell` -- and `session.prove
 lists them under the shape's address (`facts`) while their text is where they say: an edit
 drops the facts it touches and moves the rest. `\{{` writes a reference literally.
 
+A slide made from another (`ppt_manage_slides` duplicate or import) keeps the colours it was
+made with in a slide tag, `UVRT_SAMPLE`: each shape's fill, outline and text colour and each
+table cell's, by shape id -- no text or value -- for up to 3 samples and 32 KB. That is how
+`ppt_follow_sample` tells a colour the copy set itself from one the sample's revision
+changed; following renews it. A slide without one (made before, or past the limit) keeps its
+own colours, and the reply says so. The tag is no change of the slide in any reply, and a
+redline copy does not carry it.
+
 A slide's number is a reference too: `{{slide:s:262}}` (or `{{slide:$results}}`, a ref to a
 slide) writes the number that slide's slide-number field shows -- its position plus
 `firstSlideNum` minus one, hidden slides counted -- and keeps it as a fact (`source`
