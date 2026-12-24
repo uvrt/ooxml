@@ -37,7 +37,15 @@ use ooxml_tools::{Done, ErrorCode, Refusal, ToolError, ToolResult, TryCall, WayO
 use serde_json::{Map, Value};
 
 /// The written reply's keys an append's reply carries (0.1's `Appended.as_dict`).
-const WRITTEN_KEYS: [&str; 5] = ["written", "changed", "invalid", "unchecked", "calculation"];
+const WRITTEN_KEYS: [&str; 7] = [
+    "written",
+    "changed",
+    "invalid",
+    "unchecked",
+    "not_calculated",
+    "more_not_calculated",
+    "calculation",
+];
 /// Where this module's internal errors say they came from.
 const WHERE: &str = "tools-sheets:append";
 

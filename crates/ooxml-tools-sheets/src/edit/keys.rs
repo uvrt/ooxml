@@ -224,8 +224,7 @@ impl<'h, 'a> Keys<'h, 'a> {
         let Ok(offset) = region.column_index(key) else {
             return Ok(None);
         };
-        let cells = read_region(head.book, region, (head.settings, head.sources))
-            .map_err(|e| ToolError::internal(e.message, WHERE))?;
+        let cells = read_region(head.tables(), region).map_err(|e| ToolError::internal(e.message, WHERE))?;
         let mut out = KeyColumn {
             first: HashMap::new(),
             duplicates: HashSet::new(),
@@ -234,6 +233,7 @@ impl<'h, 'a> Keys<'h, 'a> {
         };
         for position in 1..=region.rows() {
             let cell = cells.cell(position, offset);
+            let cell = cell.as_deref();
             if cell.is_some_and(|c| c.formula.is_some()) {
                 out.formulas += 1;
             }

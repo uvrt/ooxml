@@ -3,7 +3,8 @@
 //! declared table over several sheets ([`Span`]) run by run, its hidden columns left out
 //! and a field derived from another reading that column's cells again; and each declared
 //! column's rules applied to its data cells ([`crate::clean`], 0.1's `Span.read` with
-//! `clean_value`).
+//! `clean_value`). Formula values are the saved ones: a reader sees them through
+//! [`super::served`].
 //!
 //! Must not: change a cell, or clean a header or a key (the declaration refuses a key's
 //! rules).
@@ -22,7 +23,7 @@ use std::collections::HashMap;
 /// and whether it is a number whose shown text is not measured (0.1's
 /// `unmeasured_format`).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct CleanedCell {
+pub struct CleanedCell {
     pub(super) value: Option<Cleaned>,
     pub(super) changed: bool,
     pub(super) unmatched: bool,
@@ -35,6 +36,10 @@ pub(super) struct Grid {
     rows: Vec<Vec<Option<TypedCell>>>,
     /// By position (from 1) and column offset (from 0).
     cleaned: HashMap<(usize, usize), CleanedCell>,
+    /// Each column's rules, by its offset.
+    rules: Vec<Option<Rules>>,
+    /// Whether each column has a formula cell with no saved value a read keeps.
+    pub(super) asks: Vec<bool>,
     /// The shared formula groups the pass over its rows passed.
     groups: SharedGroups,
 }
@@ -45,6 +50,8 @@ impl Grid {
         Grid {
             rows: Vec::new(),
             cleaned: HashMap::new(),
+            rules: Vec::new(),
+            asks: Vec::new(),
             groups: SharedGroups::new(),
         }
     }
@@ -70,8 +77,10 @@ impl Grid {
         };
         fill(&mut rows, &region.fills, data);
         let mut grid = Grid {
+            asks: super::served::asking(&rows, width),
             rows,
             cleaned: HashMap::new(),
+            rules: Vec::new(),
             groups,
         };
         if let Some(span) = &region.span {
@@ -125,8 +134,22 @@ impl Grid {
                     self.cleaned.insert((index + 1, offset), cleaned);
                 }
             }
+            self.rules.resize_with(offset, || None);
+            self.rules.push(Some(rules));
         }
         Ok(())
+    }
+
+    /// What the rules of the column `offset` make of `cell`, one of its cells with another
+    /// value, as [`Grid::cleaned`] gives it.
+    pub(super) fn clean_as(
+        &self,
+        offset: usize,
+        cell: &TypedCell,
+        (workbook, settings): (&Workbook, &ReadSettings),
+    ) -> Option<CleanedCell> {
+        let rules = self.rules.get(offset)?.as_ref()?;
+        clean_cell(rules, cell, (workbook, workbook.date1904()), settings)
     }
 }
 
@@ -282,6 +305,7 @@ fn fill(rows: &mut [Vec<Option<TypedCell>>], fills: &[Area], data: Area) {
                 address: crate::address::format_cell(&sheet, at.row, at.column),
                 hidden: slot.as_ref().is_some_and(|c| c.hidden),
                 formula: None,
+                filled: None, // it has its first's value, whatever that has
                 ..first.clone()
             });
         }

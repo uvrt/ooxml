@@ -88,6 +88,12 @@ pub(crate) struct SheetRows {
 }
 
 impl SheetRows {
+    /// The sheet part they were found in, as an edit would leave it held had it written nothing.
+    pub(crate) fn unwritten(&self) -> Option<PartVersion> {
+        let (head, tail) = self.skeleton.write_around(self.data)?;
+        Some(PartVersion::Pieces(self.children.spliced(head, Vec::new(), tail)))
+    }
+
     /// The sheet `part` of `package` as its rows' bytes, or why it is edited as a tree: the
     /// version's own, or found by one pass over the part -- the plain one where it takes the
     /// part ([`super::quick`]), else the token pass (which then reads the part again).

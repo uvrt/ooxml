@@ -427,6 +427,7 @@ impl Format for ToyFormat {
         if package.has_part("toy/unreadable.xml") {
             return Err(SessionError::PartName("toy/unreadable.xml".into()));
         }
+        env.context.cancel.check()?;
         let clock = Arc::new(StoreClock(Arc::clone(&env.context.clock)));
         let baseline = problems_of(&package);
         Ok(Arc::new(ToyDoc(
@@ -706,6 +707,11 @@ impl FormatDoc for ToyDoc {
 
     fn baseline(&self) -> Vec<Problem> {
         self.1.clone()
+    }
+
+    fn opening_warnings(&self) -> Vec<String> {
+        let odd = self.1.iter().map(|_| "odd, and opened".to_owned());
+        odd.collect()
     }
 
     fn summary(&self, at: &AnyVersion) -> Option<Map<String, Value>> {
@@ -1075,7 +1081,12 @@ impl FormatDoc for WaitingBook {
         self.0.stored()
     }
 
-    fn source(&self, _at: &AnyVersion, address: &str) -> Option<Result<ooxml_tools::datasets::Dataset, ToolError>> {
+    fn source(
+        &self,
+        _at: &AnyVersion,
+        address: &str,
+        _: ooxml_session::SourceRead<'_>,
+    ) -> Option<Result<ooxml_tools::datasets::Dataset, ToolError>> {
         Some(Err(ToolError::not_supported(
             &format!("{address} from a workbook"),
             WayOut::one(Value::from("open_document")),

@@ -58,4 +58,15 @@ mod tests {
             r#"{"v":1,"paragraph":"Größe \"x\"\n\u0001","facts":[{"value":1e-05,"n":2.0,"at":3}]}"#
         );
     }
+    #[test]
+    fn a_record_with_a_cache_status_and_keys_not_known_here_reads_and_writes_as_it_is() {
+        // a version that does not know a status opens a document a later one filled a table of
+        let text = r#"{"v":1,"source":"t:Sales","cache":{"calculated":2,"later":1},"more":{"a":[1]}}"#;
+        let kept = crate::record(text).unwrap();
+        assert_eq!(kept["cache"], json!({"calculated": 2, "later": 1}));
+        assert_eq!(
+            crate::record(&dumps(&serde_json::Value::Object(kept.clone()))),
+            Some(kept)
+        );
+    }
 }

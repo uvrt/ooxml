@@ -7,10 +7,12 @@
 //!
 //! Must not: change the workbook.
 
+use ooxml_base::{Cancel, Resting};
 use ooxml_fonts::OfficeTables;
+use ooxml_sheets::calculated::{Seen, Versions};
 use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::config::WritePolicy;
-use ooxml_sheets::source::{Regions, SourceCache};
+use ooxml_sheets::source::{Regions, SourceCache, TableReading};
 use ooxml_sheets::Workbook;
 use ooxml_tools::datasets::DatasetAccess;
 use ooxml_tools::{FormatTypes, Limits};
@@ -39,7 +41,13 @@ pub struct BookCall<'a> {
     pub regions: &'a Regions,
     /// What reading that version keeps (each table's cells, each sheet's facts).
     pub sources: &'a SourceCache,
-    /// How its cells are read (the format's reader settings).
+    /// What the workbook's versions keep of their formulas' calculations.
+    pub versions: &'a Versions,
+    /// The call's cancellation.
+    pub cancel: &'a dyn Cancel,
+    /// What of the clock the values calculated for the call rest on.
+    pub seen: &'a Seen,
+    /// How its cells are read, and the moment `TODAY` and `NOW` give (the format's reader settings).
     pub settings: &'a ReadSettings,
     /// The host's limits on the reply.
     pub limits: &'a Limits,
@@ -92,6 +100,8 @@ pub struct OtherBook<'a> {
     pub regions: &'a Regions,
     /// What reading that version keeps.
     pub sources: &'a SourceCache,
+    /// What its versions keep of their calculations.
+    pub versions: &'a Versions,
     /// What its session has said once.
     pub noted: &'a Noted,
     /// The number of its state the call reads.
@@ -101,6 +111,24 @@ pub struct OtherBook<'a> {
 }
 
 impl<'a> BookCall<'a> {
+    /// The workbook's tables as the call reads them: formula values Excel would not keep are
+    /// calculated.
+    #[must_use]
+    pub fn tables(&self) -> TableReading<'a> {
+        TableReading::new(
+            (self.book, self.regions),
+            (self.settings, self.sources),
+            self.versions,
+            self.cancel,
+        )
+        .noting(self.seen)
+    }
+
+    /// What of the clock the values calculated for the call so far rest on.
+    pub(crate) fn resting(&self) -> Resting {
+        self.seen.resting(self.settings.now)
+    }
+
     /// The document the call names `doc`, as a call on it: another workbook it names, read
     /// with this call's settings, tool and arguments (no write policy, no datasets); `Err`
     /// with the kind of a document that is no workbook; the call itself for any other name
@@ -117,6 +145,7 @@ impl<'a> BookCall<'a> {
                 book: held.book,
                 regions: held.regions,
                 sources: held.sources,
+                versions: held.versions,
                 noted: held.noted,
                 doc: other.doc,
                 version: held.version,

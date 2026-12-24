@@ -19,6 +19,7 @@ use crate::own::OwnCall;
 use crate::records::{CallRecord, RecordedArguments};
 use crate::session::{CallAs, HostSession};
 use crate::values::{OwnRefs, WithValues};
+use ooxml_base::LocalMoment;
 use ooxml_session::datasets::CallDatasets;
 use ooxml_session::{CallContext, CallRefs, DocId, RefOwner};
 use ooxml_store::Caller;
@@ -82,6 +83,16 @@ pub(crate) struct Going {
     /// The moment the application dates the call's writes by ([`CallAs::date`]); `None`:
     /// the session's clock.
     pub(crate) date: Option<String>,
+    /// Its moment in the application's time zone ([`CallAs::now`]).
+    pub(crate) now: Option<LocalMoment>,
+}
+
+/// The moment a call runs at: the date its writes carry (`None`: the session's clock's), and
+/// what `TODAY` and `NOW` give ([`CallAs::now`]).
+#[derive(Clone, Copy, Default)]
+pub(crate) struct At<'a> {
+    pub(crate) date: Option<&'a str>,
+    pub(crate) now: Option<LocalMoment>,
 }
 
 impl Going {
@@ -98,6 +109,14 @@ impl Going {
             pinned: None,
             lock: ooxml_session::LockSpent::default(),
             date: None,
+            now: None,
+        }
+    }
+
+    pub(crate) fn at(&self) -> At<'_> {
+        At {
+            date: self.date.as_deref(),
+            now: self.now,
         }
     }
 }
@@ -152,6 +171,7 @@ impl HostSession {
         let mut going = Going::new(name);
         // one moment for the whole call (a batch's ops, the edits a field update makes): the
         // application's, else the session's (its fixed time, or its clock's)
+        going.now = how.now;
         going.date = Some(how.date.clone().unwrap_or_else(|| self.session.date()));
         let ran = catch_unwind(AssertUnwindSafe(|| self.go(name, arguments, roles, how, &mut going)));
         let mut result = ran.unwrap_or_else(|panic| {
@@ -219,7 +239,7 @@ impl HostSession {
         // a data tool takes its arguments as meant itself (its one acceptance)
         if named.entry.own == Some(Own::Data) {
             going.notes.extend(named.notes);
-            return self.run_data(named.entry.name(), read.into_value(), going.date.as_deref(), roles);
+            return self.run_data(named.entry.name(), read.into_value(), going.at(), roles);
         }
         // 4.-5. the one acceptance, the call's own role
         let admitted = match read {
@@ -245,7 +265,7 @@ impl HostSession {
         let caller = how.context.as_ref().filter(|c| !c.is_empty());
         match entry.own {
             Some(Own::Undo) => return self.undo(arguments, caller, going),
-            Some(Own::ReadBatch) => return self.read_batch(&arguments, roles, caller),
+            Some(Own::ReadBatch) => return self.read_batch(&arguments, roles, (caller, how.now)),
             Some(Own::Batch) => return self.batch(&arguments, roles, caller, going),
             Some(Own::Seam(own)) => {
                 let call = OwnCall {
@@ -313,11 +333,11 @@ impl HostSession {
             return self.describe_session();
         }
         let mut datasets = CallDatasets::new();
-        let with = match self.with_values(entry, None, arguments, retry, &mut datasets, None) {
+        let with = match self.with_values(entry, None, (arguments, going.now), retry, &mut datasets, None) {
             Ok(with) => with,
             Err(refused) => return ToolResult::failed(refused.error),
         };
-        let mut context = self.context(caller, going.date.as_deref());
+        let mut context = self.context(caller, going.at());
         context.typed.clone_from(&going.typed);
         let arguments = with.hand(&mut context);
         let access = self.hand_datasets(&mut datasets, None, &mut context, retry);
@@ -389,8 +409,8 @@ impl HostSession {
         going.notes.append(&mut notes);
         // 6.-8. its sources, the datasets it names, its references
         let mut datasets = CallDatasets::new();
-        let flags = (served, named_by_format);
-        let (with, served) = match self.values_of(entry, &doc, (arguments, &refs), retry, &mut datasets, flags) {
+        let given = (arguments, &refs, going.now);
+        let (with, served) = match self.values_of(entry, &doc, given, retry, &mut datasets, (served, named_by_format)) {
             Ok(found) => found,
             Err(refused) => return *refused,
         };
@@ -497,14 +517,14 @@ impl HostSession {
         &self,
         entry: &Entry,
         doc: &str,
-        (arguments, refs): (Map<String, Value>, &CallRefs),
+        (arguments, refs, now): (Map<String, Value>, &CallRefs, Option<LocalMoment>),
         retry: &dyn GivenCall,
         datasets: &mut CallDatasets,
         (served, named_by_format): (bool, bool),
     ) -> Result<(WithValues, bool), Box<ToolResult>> {
         let other = |held: &[String]| held.iter().any(|h| h != doc);
         let own = OwnRefs { refs, txn: None };
-        match self.with_values(entry, Some(doc), arguments, retry, datasets, Some(own)) {
+        match self.with_values(entry, Some(doc), (arguments, now), retry, datasets, Some(own)) {
             Ok(found) => {
                 let served = served && !other(&found.held);
                 Ok((found, served))
@@ -542,7 +562,7 @@ impl HostSession {
     /// The context a format's tool runs with: the call's, its typed field handed over, the
     /// documents it reads pinned.
     fn run_context(&self, caller: Option<&Map<String, Value>>, going: &mut Going) -> CallContext {
-        let mut context = self.context(caller, going.date.as_deref());
+        let mut context = self.context(caller, going.at());
         context.typed = going.typed.take();
         self.pin(going, &mut context);
         context
@@ -684,8 +704,8 @@ impl HostSession {
 
     /// The context a call of this session runs with: who calls, the host's limits, the
     /// session's blobs and image budgets as they stand, and the moment its writes are dated
-    /// by (`date`, the application's; `None`: the session's clock).
-    pub(crate) fn context(&self, caller: Option<&Map<String, Value>>, date: Option<&str>) -> CallContext {
+    /// by, and what `TODAY` and `NOW` give in it (`at`).
+    pub(crate) fn context(&self, caller: Option<&Map<String, Value>>, at: At<'_>) -> CallContext {
         let assets = self.assets();
         let stores = self.stores();
         CallContext {
@@ -697,7 +717,8 @@ impl HostSession {
             blobs: Some(Arc::new(BlobList(stores.blobs.blobs().to_vec()))),
             assets,
             kept: Some(Arc::new(stores.blobs.kept().clone())),
-            date: date.map(str::to_owned),
+            date: at.date.map(str::to_owned),
+            now: at.now,
             ..CallContext::default()
         }
     }
@@ -706,7 +727,7 @@ impl HostSession {
     /// with (the live view): no caller, the host's limits on a reply and on laying out.
     #[must_use]
     pub fn application_context(&self) -> CallContext {
-        self.context(None, None)
+        self.context(None, At::default())
     }
 
     /// The checks a changing call's reply carries, its format's of the version it left
@@ -814,7 +835,7 @@ impl HostSession {
             .and_then(Value::as_str)
             .map(|d| vec![d.to_owned()])
             .unwrap_or_default();
-        let context = self.context(caller, going.date.as_deref());
+        let context = self.context(caller, going.at());
         let id = going.docs.first().and_then(|d| DocId::parse(d));
         let before = id.as_ref().and_then(|id| self.session.snapshot(id).ok());
         let undone = !arguments.get("redo").and_then(Value::as_bool).unwrap_or(false);

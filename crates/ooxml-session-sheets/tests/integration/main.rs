@@ -8,10 +8,15 @@
 
 mod append;
 mod book;
+
+mod calculated;
+mod carried;
+mod clock;
 mod common;
 mod damaged;
 mod dataset_numbers;
 mod datasets;
+mod declared_keys;
 mod describe;
 mod edits;
 mod filters;
@@ -19,10 +24,14 @@ mod frozen;
 mod held_writes;
 mod made;
 mod new_book;
+mod one_value;
+mod outdated;
 mod past_values;
 mod r63;
 mod reads;
 mod rows_columns;
+mod served;
 mod sheet_marks;
 mod sheet_ops;
+mod table_ends;
 mod writers;

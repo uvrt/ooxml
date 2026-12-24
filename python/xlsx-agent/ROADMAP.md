@@ -43,9 +43,10 @@ These are settled and are not reopened anywhere below.
    docx-agent's table and chart tools through the existing ref mechanism. It needs an
    ooxml-edit change (O2, O3 below), which is a dependency milestone.
 3. **Formulas: calculated or reported, never guessed.** Lifted by the user on 2026-12-22;
-   until then only the values Excel cached were served, and the tools still do so. The
+   until then only the values Excel cached were served. The
    calculator (`crates/ooxml-formula`) gives the value Excel was measured to give, or says
-   which function or input it does not calculate; the tools take it up in a later step.
+   which function or input it does not calculate. Every tool serves its values, but the cell
+   compare, `xlsx_find_text` and a validation list's values, which still serve the cached ones.
 4. **Locale is a caller setting** (default: `.` as the decimal separator). A number format
    with an explicit locale tag, such as `[$-409]`, is honoured for that format.
    *Shared locale (between R9 and R10, branch `locale-shared`):* the locale is the shared
@@ -227,15 +228,17 @@ en-US, so `local_dates=True` is Excel's reading. A format code's own locale tag
 `{"a": ..., "t": "blank", "formula": true, "cache": "absent", "issue": "no_cached_value"}`
 and is counted in every result that touched it. A workbook that asks for a full
 recalculation on load (`calcPr fullCalcOnLoad="1"`) or was saved with manual calculation
-is flagged once: its cached values may be stale. **Cache status** (E3, the second team's
+is flagged once: its cached values may be stale. A read gives a calculated value in
+place of one absent or invalidated (`cache: calculated`, with `inputs` where it rests on a
+saved value Excel would not keep), or says why not in `not_calculated`. **Cache status** (E3, the second team's
 P0-4): every formula value has `cache` -- `cached_unverified` (as last saved, with no
 known invalidation; never checked to be current), `invalidated` (once any cell of the
-workbook has been written, every formula's, workbook-wide and with no dependency graph;
+workbook has been written, that of every formula not calculated here, where no edit can have
+outdated it: one that an edit did, or may have, is `absent`, its saved value taken out;
 and from the start for a workbook that arrives with `fullCalcOnLoad` or manual
 calculation: reopening is never proof of a recalculation) or `absent` (no cached value) --
 and `external` when it refers to another workbook. Results that aggregate count them
-(`cache`); a dataset or source computed from an invalidated cache is stale. Nothing
-recalculates. Volatile functions (`NOW`, `TODAY`, `RAND`, `OFFSET`,
+(`cache`); a dataset or source computed from an invalidated cache is stale. Volatile functions (`NOW`, `TODAY`, `RAND`, `OFFSET`,
 `INDIRECT`) are flagged per column: the value is as of the last save.
 
 ---

@@ -11,8 +11,10 @@
 //!
 //! Must not: run a tool, or hold the stores' lock while a package is parsed or written.
 
+use crate::pipeline::At;
 use crate::session::HostSession;
 use ooxml_base::pyfmt::repr_str;
+use ooxml_base::BaseError;
 use ooxml_session::blobs::{check_package, LimitError};
 use ooxml_session::outputs::Output;
 use ooxml_session::{CallContext, Direction, DocId, DocKind, Format, SessionError};
@@ -150,6 +152,7 @@ impl HostSession {
                     kind.as_str()
                 )),
                 SessionError::Refused(error) => OpenRefused::Tool(error),
+                stopped @ SessionError::Base(BaseError::Cancelled) => OpenRefused::Tool(stopped.to_tool_error()),
                 other => OpenRefused::Unreadable(other.to_string()),
             })?;
         let mut stores = self.stores();
@@ -272,7 +275,7 @@ impl HostSession {
         scope: Option<&str>,
         caller: Option<&Map<String, Value>>,
     ) -> Result<usize, SessionError> {
-        let context: CallContext = self.context(caller.filter(|c| !c.is_empty()), None);
+        let context: CallContext = self.context(caller.filter(|c| !c.is_empty()), At::default());
         let direction = if redo { Direction::Redo } else { Direction::Undo };
         let done = match scope {
             Some(scope) => self.session.history_in(doc, steps, scope, &context, direction)?,

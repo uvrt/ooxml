@@ -5,12 +5,14 @@
 //! [`PROFILE_TEXT`] characters and each list at [`ALLOWED_SHOWN`] values, what was cut
 //! counted in `cut`.
 //!
-//! The cells are read as `xlsx_read` reads a table's (cleaned by its declared rules), a shared
+//! The cells are read as `xlsx_read` reads a table's (calculated where they have no saved
+//! value it keeps, cleaned by its declared rules), a shared
 //! formula knowing its group only when the group's first cell is in the pass over the
 //! columns profiled (0.1's pass over their data rows alone).
 //!
 //! Must not: give a validation's formula.
 
+use super::calculate;
 use super::found::{pass_value, pass_window};
 use super::page::{data, MARGIN};
 use super::size::{cursor as cursor_of, parse_cursor, size, BadCursor};
@@ -20,7 +22,7 @@ use crate::args::XlsxProfile;
 use crate::call::BookCall;
 use ooxml_base::Cancel;
 use ooxml_sheets::address::{parse_address, Address, Column, Kind};
-use ooxml_sheets::source::{read_table, AllowedList, Region, TableCells};
+use ooxml_sheets::source::{read_table, AllowedList, Region, TableCells, Uncalculated};
 use ooxml_sheets::{Area, Cell};
 use ooxml_tools::{Done, Refusal, ToolError, TryCall, WayOut};
 use serde_json::{Map, Value};
@@ -60,14 +62,7 @@ pub(crate) fn xlsx_profile(args: &XlsxProfile, call: &BookCall<'_>, _: &dyn Canc
             "give a column in the target or columns, not both",
         ));
     }
-    let cells = read_table(
-        call.book,
-        call.regions,
-        &table.whole(),
-        None,
-        (call.settings, call.sources),
-    )
-    .map_err(|e| read_error(call, e))?;
+    let mut cells = read_table(call.tables(), &table.whole(), None).map_err(|e| read_error(call, e))?;
     let region = &cells.region;
     let wanted: Vec<String> = match (column, columns) {
         (Some(column), _) => vec![column],
@@ -78,6 +73,8 @@ pub(crate) fn xlsx_profile(args: &XlsxProfile, call: &BookCall<'_>, _: &dyn Canc
     let text = region.whole_text();
     let start = start(call, args, &text, names.len())?;
     let page: Vec<String> = names.iter().skip(start).take(call.limits.list_items).cloned().collect();
+    let why = calculated(call, &mut cells, &page)?;
+    let region = &cells.region;
     let stats = profile(call, &cells, &page)?;
 
     let mut data = Map::new();
@@ -87,6 +84,7 @@ pub(crate) fn xlsx_profile(args: &XlsxProfile, call: &BookCall<'_>, _: &dyn Canc
     data.insert("columns".into(), Value::Array(Vec::new()));
     let mut room = data.clone();
     room.insert("cut".into(), cut_room());
+    said(call, &mut room, &why);
     let budget = to_i64(call.limits.result_chars)
         - to_i64(MARGIN)
         - to_i64(size(&Value::Object(room)))
@@ -96,6 +94,7 @@ pub(crate) fn xlsx_profile(args: &XlsxProfile, call: &BookCall<'_>, _: &dyn Canc
     data.insert("columns".into(), Value::Array(shown));
     let end = start + given;
     let mut cut = Map::new();
+    calculate::cut(&mut cut, said(call, &mut data, why.get(..given).unwrap_or_default()));
     let mut next_cursor = None;
     if end < names.len() {
         cut.insert("columns".into(), Value::from(names.len() - end));
@@ -117,6 +116,29 @@ pub(crate) fn xlsx_profile(args: &XlsxProfile, call: &BookCall<'_>, _: &dyn Canc
     done.total = Some(u64::try_from(names.len()).unwrap_or(u64::MAX));
     done.next_cursor = next_cursor;
     Ok(done)
+}
+
+/// The columns `page` of `cells` calculated; why cells of each are not, so that a page says it
+/// of the columns it gives.
+fn calculated(
+    call: &BookCall<'_>,
+    cells: &mut TableCells<'_>,
+    page: &[String],
+) -> Result<Vec<Uncalculated>, ToolError> {
+    let region = &cells.region;
+    let offsets: Vec<usize> = page.iter().filter_map(|n| region.column_index(n).ok()).collect();
+    let one = |offset| {
+        calculate::served(call, cells, [offset])?;
+        Ok(cells.take_uncalculated())
+    };
+    offsets.into_iter().map(one).collect()
+}
+
+/// `data` given `not_calculated`, for the columns of `why`; the cells it says nothing of.
+fn said(call: &BookCall<'_>, data: &mut Map<String, Value>, why: &[Uncalculated]) -> usize {
+    let mut all = Uncalculated::default();
+    why.iter().for_each(|w| all.add(w));
+    calculate::say(data, &all, call.limits.result_chars)
 }
 
 /// The profiles that fit in `budget` characters, the first one always (compact when it does
@@ -282,8 +304,8 @@ fn column_stats(
         tail.insert("derived_from".into(), Value::from(from));
     }
     let allowed = call
-        .regions
-        .column_lists(call.book, call.sources, call.settings, (region, offset))
+        .tables()
+        .column_lists(region, offset)
         .map_err(|e| read_error(call, e))?;
     Ok(tally.stats(
         head,
@@ -312,6 +334,7 @@ fn list_json(list: &AllowedList) -> Value {
     if list.cut {
         out.insert("cut".into(), Value::Bool(true));
     }
+    calculate::list_said(&mut out, &list.uncalculated);
     Value::Object(out)
 }
 

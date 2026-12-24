@@ -273,7 +273,15 @@ impl Sess {
                 }
             })
             .collect();
-        FormatSources::new(formats, docs, &*HOST_CALL)
+        FormatSources::new(
+            formats,
+            docs,
+            &*HOST_CALL,
+            ooxml_session::SourceRead {
+                cancel: &ooxml_base::NeverCancel,
+                now: None,
+            },
+        )
     }
 }
 
@@ -417,7 +425,12 @@ impl FormatDoc for ToyDoc {
         &self.stored
     }
 
-    fn source(&self, _at: &AnyVersion, address: &str) -> Option<Result<Dataset, ToolError>> {
+    fn source(
+        &self,
+        _at: &AnyVersion,
+        address: &str,
+        _: ooxml_session::SourceRead<'_>,
+    ) -> Option<Result<Dataset, ToolError>> {
         Some(table(&mut self.grid.as_ref()?.lock().unwrap(), address))
     }
 

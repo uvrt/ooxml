@@ -10,10 +10,12 @@
 
 use crate::admit::Admit;
 use crate::session::{CallAs, HostSession};
+use ooxml_base::Cancel;
 use ooxml_session::DocId;
 use ooxml_tools::rows::{PageRows, RowsAsk, RowsForm, RowsPage, RowsReader};
 use ooxml_tools::{Failure, Refusal, ToolError, WayOut};
 use serde_json::{Map, Value};
+use std::sync::Arc;
 
 /// The tool whose reads these are.
 const TOOL: &str = "xlsx_read";
@@ -69,6 +71,8 @@ impl HostSession {
             limits: self.host.settings.limits,
             doc: doc.to_owned(),
             file: opened.name().to_owned(),
+            cancel: Arc::clone(&self.session.context().cancel),
+            now: how.now,
         };
         let reader = format.rows(opened.any(), ask).unwrap_or_else(|| {
             Err(ToolError::refusal(
@@ -166,6 +170,10 @@ impl RowsReader for Noted {
     fn version(&self) -> u64 {
         self.reader.version()
     }
+
+    fn stopped_by(&mut self, stop: Arc<dyn Cancel>) {
+        self.reader.stopped_by(stop);
+    }
 }
 
 /// A document named that is not open (`not_found`).
@@ -192,6 +200,9 @@ pub struct CellsJoin {
     pages: usize,
     version: Option<u64>,
     warnings: Vec<String>,
+    /// Why formula cells are not calculated, each reason and name once, and the cells no entry
+    /// counts.
+    not_calculated: (Vec<Value>, usize),
 }
 
 impl CellsJoin {
@@ -234,6 +245,11 @@ impl CellsJoin {
             }
         }
         let mut data = page.data.unwrap_or_default();
+        for entry in page.not_calculated {
+            uncalculated(&mut self.not_calculated.0, entry);
+        }
+        self.not_calculated.1 += page.more_not_calculated;
+        data.remove("not_calculated");
         // (as the pages of xlsx_read were joined: their places taken by a swap)
         data.remove("rows");
         data.remove("cut");
@@ -268,7 +284,14 @@ impl CellsJoin {
     /// The answer, without `data.rows`: the head, the pages, the version and the warnings;
     /// `next_cursor` where the read stopped before the target's end.
     #[must_use]
-    pub fn answer(self, next_cursor: Option<String>) -> Value {
+    pub fn answer(mut self, next_cursor: Option<String>) -> Value {
+        let (entries, more) = self.not_calculated;
+        if !entries.is_empty() {
+            self.head.insert("not_calculated".into(), Value::Array(entries));
+        }
+        if more > 0 {
+            self.head.insert("more_not_calculated".into(), Value::from(more));
+        }
         let mut out = Map::new();
         out.insert("data".into(), Value::Object(self.head));
         out.insert("pages".into(), Value::from(self.pages));
@@ -278,5 +301,21 @@ impl CellsJoin {
             out.insert("next_cursor".into(), Value::from(cursor));
         }
         Value::Object(out)
+    }
+}
+
+/// `entry`, a page's of `not_calculated`, counted in `entries`: with the one of its reason and
+/// name, where there is one.
+fn uncalculated(entries: &mut Vec<Value>, entry: Value) {
+    let same = |known: &&mut Value| ["reason", "name"].iter().all(|key| known.get(key) == entry.get(key));
+    let Some(Value::Object(known)) = entries.iter_mut().find(same) else {
+        entries.push(entry);
+        return;
+    };
+    for key in ["count", "old_values"] {
+        if let Some(more) = entry.get(key).and_then(Value::as_u64) {
+            let count = known.get(key).and_then(Value::as_u64).unwrap_or(0);
+            known.insert(key.into(), Value::from(count + more));
+        }
     }
 }

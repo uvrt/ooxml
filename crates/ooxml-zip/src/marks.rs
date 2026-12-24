@@ -84,6 +84,14 @@ impl Mark {
     }
 }
 
+impl EntryMarks {
+    /// Whether they are of `entry` of `archive`.
+    #[must_use]
+    pub fn is_of(&self, archive: &Arc<Archive>, entry: &Entry) -> bool {
+        Arc::ptr_eq(&self.archive, archive) && self.data == entry.data() && self.size == entry.meta().size
+    }
+}
+
 impl Archive {
     /// A reader of `entry`'s bytes (an entry of this archive) that marks them as it reads
     /// ([`EntryMarks`]), with the marks: they can read ranges of the entry once the reader

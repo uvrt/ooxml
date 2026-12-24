@@ -29,10 +29,12 @@ pub use set_cells::xlsx_set_cells;
 pub use write_table::xlsx_write_table;
 
 use crate::refusals::RESAVE;
+use ooxml_base::Cancel;
 use ooxml_fonts::OfficeTables;
 use ooxml_opc::Package;
+use ooxml_sheets::calculated::Versions;
 use ooxml_sheets::cells::ReadSettings;
-use ooxml_sheets::source::{CarriedFacts, Regions, SourceCache};
+use ooxml_sheets::source::{CarriedFacts, Regions, SourceCache, TableReading};
 use ooxml_sheets::{SheetsError, Workbook};
 use ooxml_tools::{Refusal, ToolError, TryCall, WayOut};
 use serde_json::{Map, Value};
@@ -60,6 +62,23 @@ pub struct Head<'a> {
     pub version: u64,
     /// The Office tables its column widths are measured with (the font bundle's).
     pub office: &'a OfficeTables,
+    /// What the workbook's versions keep of their formulas' calculations.
+    pub versions: &'a Versions,
+    /// Whether the call is cancelled.
+    pub cancel: &'a dyn Cancel,
+}
+
+impl<'a> Head<'a> {
+    /// The head read as a read of it is: a formula cell with its calculated value where it has
+    /// no saved one a read keeps.
+    pub(crate) fn tables(&self) -> TableReading<'a> {
+        TableReading::new(
+            (self.book, self.regions),
+            (self.settings, self.sources),
+            self.versions,
+            self.cancel,
+        )
+    }
 }
 
 /// What an edit worked out: its reply's data and, where it changes the workbook, the

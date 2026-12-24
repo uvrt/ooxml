@@ -1,0 +1,1 @@
+- `undo` with `redo` and no caller named, refused because the same text changed since, replies `entangled`, names the paragraph and says what to do next. Before, it replied `internal`. A named caller's undo through the session's own call (`session.view(context=...).undo(doc)`) changes its error code the same way, from `internal` to `entangled`.

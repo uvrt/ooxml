@@ -57,7 +57,7 @@ from .registry import (ACCEPT, ANY_ROLE, CORE, EDIT, RESOLVE, ROLES, Tool, ToolG
 from .results import Image, Result, ToolError
 from .schema import CallError, validate_call
 from .session import (NO_CONTEXT, Clock, DocumentFormat, Output, Session,
-                      SessionView, font_dirs_of, locale_of, narrowed, number_rules)
+                      SessionView, font_dirs_of, locale_of, narrowed, number_rules, time_zone_of)
 from .shared import SPECS as SHARED_SPECS
 from .timing import CallClock
 from .worker import (InProcess, SubprocessPool, ThreadRunner, WorkerPool, default_workers,
@@ -367,7 +367,8 @@ class Toolbox:
                  strict_first: Sequence[str] | None = None,
                  runner: Any = None, font_dirs: Any = None, locale: Any = None,
                  roles: str | Iterable[str] | None = None, prewarm: bool = True,
-                 numbers: Any = None, data_dir: Any = None, redline: str = "off") -> None:
+                 numbers: Any = None, data_dir: Any = None, redline: str = "off",
+                 time_zone: Any = None) -> None:
         """``workers`` worker processes render and lay out (:class:`~.worker.WorkerPool`);
         ``None`` (the default) is what this process may use -- its CPUs and its container's
         CPU quota, at most eight (:func:`~.worker.default_workers`).  One call's views
@@ -434,7 +435,12 @@ class Toolbox:
         ``redline`` -- one of :func:`~.hosted.redline_modes`, ``"off"`` the default -- is how
         a document of a kind that keeps a redline opens unless
         :meth:`~.hosted.HostedSession.open` says otherwise: on, what changed is written as
-        hidden, marked copies as it is saved.  Not a tool argument."""
+        hidden, marked copies as it is saved.  Not a tool argument.
+
+        ``time_zone`` -- the user's, an IANA name (``"Europe/Amsterdam"``) or a ``tzinfo`` -- is
+        the default of the sessions this toolbox makes: ``TODAY()`` and ``NOW()`` are
+        calculated in it (:class:`~.session.Session`).  ``None``, the default: not calculated.
+        Not a tool argument."""
         if redline not in (modes := hosted.redline_modes()):
             raise ArgumentError(f"redline is one of {list(modes)}, not {redline!r}")
         #: How a document opens unless its open says (one of ``hosted.redline_modes()``).
@@ -463,6 +469,8 @@ class Toolbox:
         self.font_dirs: tuple[str, ...] | None = font_dirs_of(font_dirs)
         #: The default :attr:`Session.locale` of the sessions this toolbox makes.
         self.locale: Any = locale_of(locale)
+        #: The default :attr:`Session.time_zone` of the sessions this toolbox makes.
+        self.time_zone: _dt.tzinfo | None = time_zone_of(time_zone)
         #: Whether the application gave :attr:`locale` (the data tools' user locale is only
         #: one it gave; the default never decides).
         self.locale_given = locale is not None
@@ -540,7 +548,7 @@ class Toolbox:
                 on_output: Callable[[Output], None] | None = None,
                 font_dirs: Any = _TOOLBOX_DEFAULT, locale: Any = _TOOLBOX_DEFAULT,
                 roles: Any = _TOOLBOX_DEFAULT, numbers: Any = _TOOLBOX_DEFAULT,
-                tools: Iterable[Any] | None = None) -> Session:
+                tools: Iterable[Any] | None = None, time_zone: Any = _TOOLBOX_DEFAULT) -> Session:
         """A new session.  ``font_dirs`` replaces the toolbox's :attr:`font_dirs` for this
         session (``None``: the renderers' default; ``[]``: no folders of the
         application's, ``OOXML_FONT_DIRS`` not read either); ``locale`` the toolbox's
@@ -550,7 +558,8 @@ class Toolbox:
         time the session's writes are dated by (a ``datetime``: fixed; see :class:`Session`).
         ``tools``: what the application sends the session's model, read as
         :meth:`system_prompt` reads it, so that a refusal on the Rust host names no other
-        tool as its way out; ``None``: every tool of the toolbox."""
+        tool as its way out; ``None``: every tool of the toolbox.  ``time_zone`` replaces the
+        toolbox's :attr:`time_zone` (``None``: none) -- one user's own."""
         if self._hosting is not None:
             sent = None if tools is None else [tool.name for tool in self._sent(tools)]
             given = locale is not _TOOLBOX_DEFAULT and locale is not None
@@ -561,7 +570,8 @@ class Toolbox:
                 font_dirs=self.font_dirs if font_dirs is _TOOLBOX_DEFAULT else font_dirs,
                 locale=self.locale if locale is _TOOLBOX_DEFAULT else locale,
                 roles=self.roles if roles is _TOOLBOX_DEFAULT else roles,
-                numbers=self.numbers if numbers is _TOOLBOX_DEFAULT else numbers, tools=sent)
+                numbers=self.numbers if numbers is _TOOLBOX_DEFAULT else numbers, tools=sent,
+                time_zone=self.time_zone if time_zone is _TOOLBOX_DEFAULT else time_zone)
         if numbers is not _TOOLBOX_DEFAULT and numbers is not None:
             raise ArgumentError("numbers are the rules of check's numbers, which runs on the Rust "
                                 "host: give the toolbox a document format (the agents' FORMAT), "
@@ -571,7 +581,8 @@ class Toolbox:
                        font_dirs=self.font_dirs if font_dirs is _TOOLBOX_DEFAULT else font_dirs,
                        locale=self.locale if locale is _TOOLBOX_DEFAULT else locale,
                        roles=self.roles if roles is _TOOLBOX_DEFAULT else roles,
-                       numbers=self.numbers if numbers is _TOOLBOX_DEFAULT else numbers)
+                       numbers=self.numbers if numbers is _TOOLBOX_DEFAULT else numbers,
+                       time_zone=self.time_zone if time_zone is _TOOLBOX_DEFAULT else time_zone)
 
     def tool_named(self, name: Any, notes: list[str] | None = None, *,
                    aliases: bool = True) -> Any:
@@ -1322,7 +1333,7 @@ def _stale_reason(entry: DatasetEntry) -> str:
     if entry.dataset.invalidated:
         return ("it was computed from formula values whose cache is invalidated "
                 f"({(entry.dataset.cache or {})['invalidated']} cell(s)): they are as last "
-                "saved, and nothing here recalculates; recalculate the source in its "
+                "saved, not calculated here; recalculate the source in its "
                 "application, then derive it again")
     return (f"{entry.doc} was changed after it was derived in the same batch; derive it "
             "again for current values")

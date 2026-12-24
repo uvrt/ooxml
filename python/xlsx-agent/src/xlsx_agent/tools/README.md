@@ -100,10 +100,21 @@ Every refusal -- a value refused, a formula cell without `replace_formulas`, an 
 formula or merged cell, a table's header, a column the application withholds from the
 model -- comes before anything changes, each by code and address in the error's
 `details`; at most 5,000 cells a call, one undo step. Afterwards every formula value the
-workbook gives reads `cache: invalidated` (Excel recalculates when it opens the file;
-nothing here does), and a dataset derived from those values is stale; a deck or document
-table placed from them takes the saved values, with the counts in its `from` and one warning
-naming the first cells.
+workbook gives is calculated where it can be (`cache: calculated`; Excel recalculates when it
+opens the file), the same in every tool and in a deck's or document's table or chart. One not
+calculated keeps its saved value (`cache: invalidated`: not known to be outdated by your
+edits), with the reason in `not_calculated`. Where an edit changed a cell it rests on, however
+far back, or that cannot be ruled out (`INDIRECT`, `OFFSET`, a circle, a sheet or table that
+changed, cells the application withholds), the saved value is taken out: the cell is blank with
+`cache: absent`, `not_calculated` counts it in `outdated`, and Excel calculates it when it opens
+the file. Such a cell counts as a formula without a value: left out of measures, blank to a
+filter, placed blank from a source. The other cells an array formula, a spill or a data table
+fills follow its first cell: their values are taken out with its, blank with `cache: absent` though
+they hold no formula of their own (no `formula`), and counted under its cell. A dataset
+derived from such values is stale, and a table placed from them says so in one warning
+with the first cells and the reasons. `describe`, `xlsx_compare` with `cells` and
+`find_text` without a range calculate at most 200,000 cells of a workbook (reason
+`limit` past them).
 
 **Writing a block or a table** (`xlsx_write_table`, round 44, E4). `at` a first cell
 with its sheet (`Stock!B2`): `headers` in that row and `rows` below, each row's cells as
@@ -322,6 +333,35 @@ go on the format: `xlsx_agent.tools.format(grouping=True, local_dates=False)` in
 8601 only) reads `3/4/2026` in the locale's date order, as Excel does. A format code's own
 locale tag (`[$-409]`) wins for its cells. No tool definition or prompt changes.
 
+**The user's time zone.** `TODAY()` and `NOW()`, and every formula that rests on them, are
+calculated once the application says where the user's day begins, per toolbox or per session,
+with an IANA name or a `datetime.tzinfo`:
+
+```python
+toolbox = Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, time_zone="Europe/Amsterdam")
+other = toolbox.session(time_zone="Asia/Tokyo")       # one user's own
+```
+
+- Without one they are not calculated: the cells keep their saved values, or have none, with the
+  reason `time_zone` in `not_calculated`. The zone is never guessed, the server's never used.
+- Python's `zoneinfo` reads the name. An unknown name is refused at once (`ArgumentError`), and
+  so is any name where the machine has no time zone data (the package `tzdata` brings it).
+- The time is the session's `clock`, read once for each call: one moment for a whole `batch` or
+  `read_batch`, and for every page of one `read_rows`. `NOW()` is cut to a hundredth of a second.
+  A read gone on with a `cursor` is a new call, with its own moment.
+- In a workbook Excel saved last, the cells Excel itself recalculates on opening (it marks them)
+  are calculated where `TODAY` or `NOW` is behind them, and all others keep their saved values.
+  A marked cell that cannot be calculated keeps its old value, with the reason. Not seen, so
+  silently as saved: a marked cell that reaches `TODAY` or `NOW` only through the text of an
+  `INDIRECT` or `OFFSET`, or through a defined name whose formula reads such a cell; the other
+  cells of an array formula that only reads such a cell; and data tables.
+- A workbook that another application saved last, or one set to manual calculation, shows the
+  day of its last save until it is edited, as all its saved values.
+- A dataset, a table or chart placed in a deck or document, and a value written into a text keep
+  the values of when they were made; a new day does not mark them stale. A sync or a fill from an
+  address of the workbook (`from: "t:Due"`) reads it again, with that call's day; one from a
+  dataset (`from: "d:due"`) gives the dataset's values, so derive it again first.
+
 **Declared tables.** The application often knows its workbooks better than any detection:
 which sheets hold one table (the same header on every area's sheet), on which row the
 header is, which column is the key, what a long header means, and which columns the model
@@ -353,7 +393,20 @@ over an Excel table replaces it: `describe` lists `t:checks` alone, and the Exce
 and not listed. `t:run/author/value`
 reads a key-value table. A workbook the declarations do not fit is refused at
 `open_document` (`refused`, with the declaration's `code` and `path` in `details`); one
-marked `optional` is skipped where its sheets are not there. Every rule is in
+marked `optional` is skipped where its sheets are not there.
+
+A table's data rows end at the first row that holds neither a value nor a formula in its columns
+(or at `last_row`): a row of formulas is a row, whatever they give, also `""` or nothing saved yet. A
+total directly under the data is therefore a row too: declare `last_row` to leave it out.
+
+A key column may hold formulas. Its keys are checked as the workbook opens (a blank, `no_key`; two
+rows with one key, `duplicate_key`) by the values a read gives: the calculated ones where Excel
+would not keep the saved ones, and the refusal says so where they differ from those in the file.
+A key that is not known then is neither: one not calculated, one calculated from a saved value that
+may be out of date, and one that rests on `TODAY` or `NOW`, with or without a `time_zone`, since
+another day may give others. The table is declared, and `session.opening_warnings(doc)` and the
+`warnings` of `open_document` say how many keys were not checked, why, and the first cells. Every
+rule is in
 `xlsx_agent.declare` and docs/api-tour.md, "Declaring tables".
 
 A field may also clean its column's text -- `"clean": {"strip": "^Lead:[^;]*;\\s*",
@@ -496,7 +549,9 @@ formulas by their normalised text, so a formula changed or pasted over as its ow
 found even where the cached values agree: `cells` on the first page gives the counts per
 kind (`formula_changed`, `formula_to_literal`, `literal_to_formula`, `formula_removed`,
 `formula_added`, `value_changed`, `cache_changed`), each kind's cells as ranges (50 at
-most) and, when the session has a write policy (`xlsx_agent.tools.policy`), `outside`: the
+most; `cache_changed`: the same formula with another value, as `xlsx_read` gives it; one
+with no value on a side is counted in `not_compared`, one compared by an old value in
+`old_values`, with `not_calculated` for `a` and `b`) and, when the session has a write policy (`xlsx_agent.tools.policy`), `outside`: the
 changes it does not allow. `formula_text: true` pages each changed formula's text as a
 difference (`{"formula": "formula_changed", "at": "Stock!I10", "a": ..., "b": ...}`).
 `cells` also has `structure` (X6), apart from the cells: counts by kind and the first 50
@@ -514,7 +569,8 @@ its first page: `origin` (`standard` or `x14`), `type`, `operator`, `cells`, and
 its `source` and whether it `resolved` (`range`, `count`, or the `reason` it did not:
 `indirect`, `offset`, `unknown_name`...); the formulas only with `formulas`.
 `xlsx_set_cells` names the cells written with a value a resolvable rule does not allow
-(`invalid`, with a warning) and those under a rule it cannot check (`unchecked`).
+(`invalid`, with a warning) and those under a rule it cannot check (`unchecked`; a value not
+in a list that has values not calculated is one, with the reason in `not_calculated`).
 
 ### Workbook tables into slides and documents
 

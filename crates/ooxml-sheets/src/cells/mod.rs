@@ -13,6 +13,7 @@
 
 mod at;
 mod carry;
+mod filled;
 mod looks;
 mod serial;
 mod stored;
@@ -20,7 +21,9 @@ mod stream;
 mod structure;
 mod whole;
 
-pub(crate) use at::CellsAt;
+pub(crate) use at::{holds_something, CellsAt};
+pub(crate) use filled::block_of;
+pub use filled::Filled;
 
 pub use looks::{
     is_volatile, looks_like_date, looks_like_number, reads_by_locale, text_date, text_number, ReadSettings,
@@ -29,12 +32,12 @@ pub use serial::{day_serial, is_real_day, serial_day, serial_text};
 pub use stored::{stored_sheet, Stored, StoredCell, StoredSheet, StoredValue};
 pub use stream::{read_area_rows, SheetPiece, SheetReader, TypedRow};
 pub use structure::{ConditionalFormat, RuleNode, SheetStructure};
-pub(crate) use whole::{part_facts, sheet_facts, sheet_facts_of_rows};
+pub(crate) use whole::{before_the_sheet, part_facts, sheet_facts, sheet_facts_of_rows};
 
 use crate::address::names::{cell_parts, column_number, number};
 use crate::address::{MAX_COLUMN, MAX_ROW};
 use crate::book::{
-    decode_xstring, on, BuiltinFormats, Cache, FormatKind, NumberFormat, SharedStrings, SheetEntry, Styles,
+    decode_xstring, on, BuiltinFormats, Cache, FormatKind, NumberFormat, SharedStrings, SheetEntry, StaleReason, Styles,
 };
 use crate::items::{is_main, local};
 use crate::protection::Allowance;
@@ -214,12 +217,49 @@ pub struct TypedCell {
     pub format: Option<Arc<str>>,
     /// Its formula, for a formula cell.
     pub formula: Option<Formula>,
+    /// What it has of another cell's formula that fills it; not said of a workbook without edits
+    /// since Excel calculated it.
+    pub filled: Option<Filled>,
     /// Where a text's runs are, beside its text: its shared string, or an inline string's
     /// rich runs ([`Workbook::text_runs`] gives them).
     pub rich: Option<TextRuns>,
 }
 
 impl TypedCell {
+    /// The formula cell at `cell` of `sheet` (as an address writes it) by its place alone, its
+    /// value and text not read: what [`Serving`](crate::calculated::Serving) is asked with where
+    /// `cache` is all that is kept of a cell.
+    #[must_use]
+    pub fn formula_at(sheet: &str, cell: Cell, cache: Cache) -> TypedCell {
+        let formula = Formula {
+            text: None,
+            shared_from: None,
+            array: None,
+            volatile: false,
+            external: false,
+            cache,
+            withheld: None,
+        };
+        TypedCell {
+            formula: Some(formula),
+            ..blank(sheet, cell, false)
+        }
+    }
+
+    /// The cell at `cell` that the block starting at `first` fills, as [`TypedCell::formula_at`].
+    #[must_use]
+    pub fn filled_at(sheet: &str, cell: Cell, first: Cell) -> TypedCell {
+        TypedCell {
+            filled: Some(Filled::By(first)),
+            ..blank(sheet, cell, false)
+        }
+    }
+
+    /// Whether a formula gives its value: its own, or one that fills it.
+    pub(crate) fn has_formula(&self) -> bool {
+        self.formula.is_some() || self.filled.is_some()
+    }
+
     /// Its value as a number format shows it (`ooxml_numfmt::cell_text`, [`CellFormat`]): a
     /// date's or time's stored number, an error's code, text, a boolean or a number; `None`
     /// for a blank.
@@ -458,6 +498,8 @@ struct Pass<'w> {
     external: crate::source::External,
     /// The blocks the array formulas read so far fill.
     arrays: Vec<Area>,
+    /// Those and the data tables', where an edit may have outdated what fills them.
+    fills: Option<filled::Fills>,
     /// The workbook's redaction: applied to every text (the shared strings come redacted), a
     /// number format's code and a formula's text.
     redaction: Option<Arc<Redaction>>,
@@ -653,6 +695,7 @@ fn blank(sheet: &str, cell: Cell, hidden: bool) -> TypedCell {
         serial: None,
         format: None,
         formula: None,
+        filled: None,
         rich: None,
     }
 }
@@ -761,12 +804,16 @@ impl<'w> Pass<'w> {
             redaction: workbook.redaction().cloned(),
             external: crate::source::External::of(workbook),
             arrays: Vec::new(),
+            fills: (workbook.calculation().cache() == EDITED).then(filled::Fills::default),
             bounds: None,
             strings_missing: false,
             before: None,
         })
     }
 }
+
+/// What the saved values are worth after any edit.
+const EDITED: Cache = Cache::Stale(StaleReason::FullCalcOnLoad);
 
 impl Pass<'_> {
     /// A row's cells, typed and handed to `visit`, as 0.1 places them; whether to read on.
@@ -806,7 +853,7 @@ impl Pass<'_> {
     }
 
     /// A row's cells inside `area` typed and handed to `place`, the others passed over untyped
-    /// (a shared formula's first cell noted for its group); whether to read on: not past the
+    /// (a shared formula's first cell noted for its group, a block's for its others); whether to read on: not past the
     /// area's last row.
     fn row_within(&mut self, view: RowView<'_>, area: Area, place: &mut dyn FnMut(TypedCell)) -> bool {
         let row = view.entry.number();
@@ -836,11 +883,21 @@ impl Pass<'_> {
         true
     }
 
-    /// A cell passed over: when it is a shared formula's first cell, its group noted.
+    /// The block that `f` fills noted.
+    fn note_block(&mut self, f: &FormulaRef<'_>) {
+        if let (Some(fills), Some(block)) = (&mut self.fills, block_of(f)) {
+            fills.add(block);
+        }
+    }
+
+    /// A cell passed over: when it is a shared formula's first cell, its group noted; a
+    /// block's, the block.
     fn note_shared(&mut self, row: u32, column: u32, node: CellRef<'_>) {
-        let Some(f) = node.formula().filter(|f| f.kind() == FormulaKind::Shared) else {
+        let Some(f) = node.formula() else { return };
+        self.note_block(&f);
+        if f.kind() != FormulaKind::Shared {
             return;
-        };
+        }
         if let (Some(written), Some(group)) = (f.text().filter(|t| !t.is_empty()), f.group()) {
             let first = self.address(row, column);
             self.groups
@@ -951,10 +1008,12 @@ impl Pass<'_> {
             serial: None,
             format: None,
             formula: None,
+            filled: None,
             rich: None,
         };
         let v_text = node.v();
         if let Some(f) = node.formula() {
+            self.note_block(&f);
             self.formula(&mut cell, f);
         }
         let style = node.style();
@@ -999,8 +1058,10 @@ impl Pass<'_> {
             formula.cache = if cell.issue == Some(Issue::NoCachedValue) {
                 Cache::Absent
             } else {
-                self.cache
+                self.cache.of(node.formula().is_some_and(|f| f.marked()))
             };
+        } else if cell.t != ValueType::Blank {
+            cell.filled = self.fills.as_mut().and_then(|fills| fills.of(cell.cell));
         }
         cell
     }
@@ -1044,33 +1105,9 @@ impl Pass<'_> {
             cell.issue = Some(Issue::BadValue);
             return;
         };
-        let serial = match &value {
-            CellData::Integer(n) => *n as f64,
-            CellData::Float(f) => *f,
-            _ => 0.0,
-        };
-        (cell.v, cell.t) = (value, ValueType::Number);
         let format = &self.format(style).0;
         let (kind, elapsed) = (format.kind, format.elapsed);
-        match kind {
-            FormatKind::General | FormatKind::Number | FormatKind::Text => {}
-            FormatKind::Percent => cell.t = ValueType::Percent,
-            FormatKind::Date | FormatKind::Time | FormatKind::DateTime => {
-                match serial_text(serial, kind, self.date1904, elapsed) {
-                    None => cell.issue = Some(Issue::DateOutOfRange),
-                    Some(iso) => {
-                        cell.t = match kind {
-                            FormatKind::Date => ValueType::Date,
-                            FormatKind::Time => ValueType::Time,
-                            _ => ValueType::DateTime,
-                        };
-                        (cell.v, cell.serial) = (CellData::Text(iso), Some(serial));
-                    }
-                }
-            }
-            FormatKind::Ambiguous => cell.issue = Some(Issue::AmbiguousFormat),
-            FormatKind::Unknown => cell.issue = Some(Issue::UnknownFormat),
-        }
+        numbered(cell, value, (kind, elapsed), self.date1904);
     }
 
     /// A formula cell's formula, from its last `f`.
@@ -1162,6 +1199,75 @@ impl Pass<'_> {
         let rows = i64::from(member.cell.row) - i64::from(first.row);
         let columns = i64::from(member.cell.column) - i64::from(first.column);
         ooxml_formula::shift(&text, rows, columns).ok()
+    }
+}
+
+/// `cell` given the number `value`, typed as its format's kind says (and whether it shows
+/// elapsed time).
+#[allow(clippy::cast_precision_loss)]
+fn numbered(cell: &mut TypedCell, value: CellData, (kind, elapsed): (FormatKind, bool), date1904: bool) {
+    let serial = match &value {
+        CellData::Integer(n) => *n as f64,
+        CellData::Float(f) => *f,
+        _ => 0.0,
+    };
+    (cell.v, cell.t) = (value, ValueType::Number);
+    match kind {
+        FormatKind::General | FormatKind::Number | FormatKind::Text => {}
+        FormatKind::Percent => cell.t = ValueType::Percent,
+        FormatKind::Date | FormatKind::Time | FormatKind::DateTime => {
+            match serial_text(serial, kind, date1904, elapsed) {
+                None => cell.issue = Some(Issue::DateOutOfRange),
+                Some(iso) => {
+                    cell.t = match kind {
+                        FormatKind::Date => ValueType::Date,
+                        FormatKind::Time => ValueType::Time,
+                        _ => ValueType::DateTime,
+                    };
+                    (cell.v, cell.serial) = (CellData::Text(iso), Some(serial));
+                }
+            }
+        }
+        FormatKind::Ambiguous => cell.issue = Some(Issue::AmbiguousFormat),
+        FormatKind::Unknown => cell.issue = Some(Issue::UnknownFormat),
+    }
+}
+
+/// `cell` (a formula's, or one a block fills) without its saved value: an edit outdated it.
+pub(crate) fn outdated(cell: &mut TypedCell) {
+    (cell.v, cell.t, cell.issue) = (CellData::Blank, ValueType::Blank, Some(Issue::NoCachedValue));
+    (cell.at_limit, cell.serial, cell.rich) = (false, None, None);
+    if let Some(formula) = &mut cell.formula {
+        formula.cache = Cache::Outdated;
+    } else {
+        cell.filled = Some(Filled::Outdated);
+    }
+}
+
+/// `cell` (a formula's) given `value` (`Err`: an error's code), calculated for it, in place of
+/// the one saved, typed as a saved one of its `format` is; `on`: why a saved value it rests on
+/// may be stale.
+pub(crate) fn calculated(
+    cell: &mut TypedCell,
+    value: Result<CellData, &str>,
+    format: &NumberFormat,
+    date1904: bool,
+    on: Option<StaleReason>,
+) {
+    (cell.v, cell.t, cell.issue) = (CellData::Blank, ValueType::Blank, None);
+    (cell.at_limit, cell.serial, cell.rich) = (false, None, None);
+    if let Some(formula) = &mut cell.formula {
+        formula.cache = Cache::Calculated(on);
+    }
+    match value {
+        Err(code) => (cell.v, cell.t) = (CellData::Text(code.to_owned()), ValueType::Error),
+        Ok(CellData::Blank) => {}
+        Ok(CellData::Bool(b)) => (cell.v, cell.t) = (CellData::Bool(b), ValueType::Bool),
+        Ok(CellData::Text(text)) => {
+            cell.at_limit = text.chars().count() >= TEXT_LIMIT;
+            (cell.v, cell.t) = (CellData::Text(text), ValueType::Text);
+        }
+        Ok(number) => numbered(cell, number, (format.kind, format.elapsed), date1904),
     }
 }
 
@@ -1260,12 +1366,12 @@ fn shared_text<'s>(v_text: Option<&str>, strings: &'s SharedStrings) -> Option<(
 }
 
 /// The shared string's index a shared-string cell's `v` names, as 0.1 reads it.
-fn shared_index(v_text: Option<&str>) -> Option<usize> {
+pub(crate) fn shared_index(v_text: Option<&str>) -> Option<usize> {
     v_text.and_then(py_int).and_then(|i| usize::try_from(i).ok())
 }
 
 /// A number cell's `v` (not empty) as a number, as 0.1 reads it: `None` when it is none.
-fn number_of(text: &str) -> Option<CellData> {
+pub(crate) fn number_of(text: &str) -> Option<CellData> {
     let text = text.trim_matches(py_space);
     if !text.is_ascii() {
         None

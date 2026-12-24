@@ -84,15 +84,13 @@ fn note_blocks(
 
 /// The walks stacked one after the other from `from.top`.
 fn stacked(items: &[FlowItem], walks: &[Walk], from: WalkFrom) -> Walked {
-    let mut out = Walked::default();
-    let mut y = from.top;
+    let mut out = Walked {
+        end: from.top,
+        ..Walked::default()
+    };
     for (start, stop) in walks {
-        let walked = walk_between(items, &WalkFrom { top: y, ..from }, *start, *stop);
-        y = walked.end;
-        out.lines.extend(walked.lines);
-        out.rows.extend(walked.rows);
+        out.append(walk_between(items, &WalkFrom { top: out.end, ..from }, *start, *stop));
     }
-    out.end = y;
     out
 }
 
@@ -438,6 +436,7 @@ fn area_line(
         number: placed.line,
         top: line_top,
         pitch: placed.pitch,
+        room: b.room(line_top - b.space_before),
         baseline: baseline_in_box(line_top - b.space_before, &b),
         band: text_band(line_top - b.space_before, &b),
         column: placed.column,

@@ -248,3 +248,37 @@ fn a_foreign_base_after_a_refresh_by_saved_bytes_takes_nothing_back_past_it() {
     );
     assert!(body(&s, &d).contains("Server words."));
 }
+
+/// A redo with no caller of what they changed since our undo of it: `entangled`, naming the
+/// block and what to do next; nothing changed.
+#[test]
+fn a_refused_redo_with_no_caller_says_entangled_and_what_changed() {
+    let s = session();
+    let d = open(&s, &three());
+    // (a step before it: a refresh's base is one the history still holds)
+    set_text(&s, &d, "33333333", "a step before");
+    let (base, bytes) = (token(&s, &d), s.save(&d).unwrap());
+    set_text(&s, &d, "11111111", "our words");
+    let undo = |redo: bool| {
+        let arguments = json!({"doc": d.to_string(), "redo": redo});
+        call(&s, "undo", arguments, &CallContext::default())
+    };
+    assert_eq!(undo(false)["ok"], json!(true));
+    let file = theirs(&bytes, |o, d| set_text(o, d, "11111111", "their words"));
+    refresh(&s, &d, &RefreshFrom::token(&base), &file).unwrap();
+    let at = || (s.snapshot(&d).unwrap().version(), s.numbers(&d).unwrap(), body(&s, &d));
+    let before = at();
+    let refused = undo(true);
+    assert_eq!(refused["error"]["code"], json!("entangled"), "{refused}");
+    assert_eq!(
+        refused["error"]["message"],
+        json!(
+            "this session's undone change to d1 (version 2) cannot come back: p:11111111 changed since the undo. \
+             Make the change again instead"
+        )
+    );
+    assert!(!refused.to_string().contains("our words"), "{refused}");
+    assert!(at() == before, "nothing changed");
+    assert_eq!(undo(true), refused, "the same answer again");
+    set_text(&s, &d, "11111111", "an edit after it");
+}

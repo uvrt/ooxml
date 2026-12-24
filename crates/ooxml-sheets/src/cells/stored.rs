@@ -10,9 +10,12 @@
 
 use super::area_of;
 use super::structure::SheetStructure;
-use crate::book::{decode_xstring, SharedStrings, SheetEntry};
+use super::EDITED;
+use super::{CellData, TypedCell, ValueType};
+use crate::book::{decode_xstring, Cache, SharedStrings, SheetEntry};
+use crate::calculated::Serving;
 use crate::store::{CellRef, FormulaKind, FormulaRef, Item, Kind};
-use crate::{Area, SheetsError, Workbook};
+use crate::{Area, Cell, SheetsError, Workbook};
 use ooxml_base::pystr::{py_float, py_int, py_space};
 use std::collections::{BTreeMap, HashMap};
 
@@ -71,6 +74,23 @@ pub enum StoredValue {
     Bad(String),
 }
 
+impl StoredValue {
+    /// The value of `cell` as a file stores it, whatever its format; `None` for a blank.
+    #[must_use]
+    pub fn of(cell: &TypedCell) -> Option<StoredValue> {
+        Some(match (&cell.v, cell.serial) {
+            (_, Some(serial)) => StoredValue::Number(serial),
+            (CellData::Blank, _) => return None,
+            #[allow(clippy::cast_precision_loss)] // as a stored number is read
+            (CellData::Integer(n), _) => StoredValue::Number(*n as f64),
+            (CellData::Float(n), _) => StoredValue::Number(*n),
+            (CellData::Bool(b), _) => StoredValue::Bool(u8::from(*b).to_string()),
+            (CellData::Text(code), _) if cell.t == ValueType::Error => StoredValue::Error(code.clone()),
+            (CellData::Text(text), _) => StoredValue::Text(text.clone()),
+        })
+    }
+}
+
 /// A cell that holds a value or a formula: its formula as stored (`None`: no formula) and its
 /// value (a formula's cached one; `None`: none).
 #[derive(Debug, Clone, PartialEq)]
@@ -79,6 +99,11 @@ pub struct StoredCell {
     pub formula: Option<Stored>,
     /// Its value.
     pub value: Option<StoredValue>,
+    /// What a formula's value is worth (`None`: a cell with no formula of its own, unless the
+    /// value of the block that fills it is taken out).
+    pub cache: Option<Cache>,
+    /// The first cell of the block that fills it, where an edit may have outdated its value.
+    pub filled: Option<Cell>,
 }
 
 /// A sheet as stored: every cell that holds a value or a formula, by its row and column, and
@@ -89,6 +114,9 @@ pub struct StoredSheet {
     pub cells: BTreeMap<(u32, u32), StoredCell>,
     /// Its merges, data validations and conditional formats.
     pub structure: SheetStructure,
+    /// Whether a formula among them asks for its calculated value ([`Serving::calculates`]), or
+    /// a block fills some.
+    pub asks: bool,
 }
 
 /// `sheet` as stored (see the module's notes); empty for a sheet without a part.
@@ -104,8 +132,9 @@ pub fn stored_sheet(workbook: &Workbook, sheet: &SheetEntry) -> Result<StoredShe
         return Ok(found);
     };
     let strings = workbook.strings_as_stored()?;
+    let worth = workbook.calculation().cache();
     let mut forms = Forms::default();
-    let (out, structure) = (&mut found.cells, &mut found.structure);
+    let (out, structure, asks) = (&mut found.cells, &mut found.structure, &mut found.asks);
     store.items_from(0, true, &mut |item| {
         let view = match item {
             Item::Row(view) => view,
@@ -122,16 +151,30 @@ pub fn stored_sheet(workbook: &Workbook, sheet: &SheetEntry) -> Result<StoredShe
             let value = value(&node, &strings);
             let Some(f) = node.formula() else {
                 if value.is_some() {
-                    out.insert(at, StoredCell { formula: None, value });
+                    let cell = StoredCell {
+                        formula: None,
+                        value,
+                        cache: None,
+                        filled: None,
+                    };
+                    out.insert(at, cell);
                 }
                 continue;
             };
             let formula = forms.formula(&f, at);
+            let cache = if value.is_some() {
+                worth.of(f.marked())
+            } else {
+                Cache::Absent
+            };
+            *asks |= Serving::calculates(cache);
             out.insert(
                 at,
                 StoredCell {
                     formula: Some(formula),
+                    cache: Some(cache),
                     value,
+                    filled: None,
                 },
             );
         }
@@ -153,6 +196,8 @@ pub fn stored_sheet(workbook: &Workbook, sheet: &SheetEntry) -> Result<StoredShe
         for (at, cell) in inside {
             if (block.first.column..=block.last.column).contains(&at.1) && *at != anchor && cell.formula.is_none() {
                 cell.formula = Some(Stored::Block(reference.clone()));
+                cell.filled = (worth == EDITED).then_some(block.first);
+                found.asks |= cell.filled.is_some();
             }
         }
     }
