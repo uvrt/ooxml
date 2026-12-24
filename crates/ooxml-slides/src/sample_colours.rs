@@ -15,17 +15,26 @@
 //! **The record** holds ids and colours only, never text or a value. It is ours, not content:
 //! [`crate::touched`] passes over it ([`other_tags`]) and a redline copy drops it with every
 //! `UVRT_` tag. At most [`KEPT`] are held (a copy of a copy has its original's too), in at most
-//! [`LIMIT`] characters: past it the oldest go, then the slide keeps none. A record that cannot
-//! be read is none; a shape it does not name, or whose id is not the one recorded, has none.
+//! [`LIMIT`] characters: past it the oldest go, then the slide keeps none. A
+//! record that cannot be read is none; a shape it does not name, or whose id is not the one
+//! recorded, has none.
+//!
+//! **Whose it is**: PowerPoint takes the tag along wherever the slide goes (measured, 16.106),
+//! also into a deck whose slide of the sample's id is another. So the record names the slide it
+//! was written on, by both its ids (PowerPoint gives a slide it pastes or duplicates another
+//! `p14:creationId`, and one without an id none: a copy made here always has one). It is read
+//! on that slide, and on one PowerPoint duplicated from it: where the slide named is in the
+//! deck with the same record. Anywhere else, and where it names no slide (as the first
+//! records did not), it is none.
 //!
 //! Must not: decide what follows (the tool does).
 
 use crate::ids::ShapeIndex;
 use crate::provenance::tags::{slide_stored, slide_value, Stored, REL_TAGS};
 use crate::reshape::shape_at;
-use crate::slide_list::creation_id_of;
+use crate::slide_list::{creation_id_of, with_creation_id_from};
 use crate::touched::canonical;
-use crate::SlidesError;
+use crate::{Deck, SlideEntry, SlidesError};
 use ooxml_base::sha256::sha256;
 use ooxml_opc::Package;
 use ooxml_xml::owned::Owned;
@@ -70,13 +79,11 @@ impl Sample {
         }
     }
 
-    /// Whether `other` is this slide: its id in the same deck or not, and its creation id
-    /// where both have one.
+    /// Whether `other` is this slide: its id in the same deck or not, and its creation id (one
+    /// that only one of them has is another slide's).
     #[must_use]
     pub fn is(&self, other: &Sample) -> bool {
-        self.id == other.id
-            && self.elsewhere == other.elsewhere
-            && (self.creation.is_none() || other.creation.is_none() || self.creation == other.creation)
+        self == other
     }
 }
 
@@ -260,7 +267,9 @@ impl Painted {
 
 /// What a slide's shapes state, by `cNvPr@id` (an id two shapes have left out).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Look(BTreeMap<String, Painted>);
+pub struct Look {
+    colours: BTreeMap<String, Painted>,
+}
 
 impl Look {
     /// The look of the slide `part` of `package`, its root `root`.
@@ -277,13 +286,15 @@ impl Look {
                 .and_modify(|held| *held = None)
                 .or_insert(Some(painted));
         }
-        Look(found.into_iter().filter_map(|(id, p)| Some((id, p?))).collect())
+        Look {
+            colours: found.into_iter().filter_map(|(id, p)| Some((id, p?))).collect(),
+        }
     }
 
     /// What the shape `id` states.
     #[must_use]
     pub fn get(&self, id: &str) -> Option<&Painted> {
-        self.0.get(id)
+        self.colours.get(id)
     }
 }
 
@@ -312,7 +323,7 @@ impl Record {
             let Some(painted) = look.get(theirs) else {
                 continue;
             };
-            record.look.0.insert(theirs.clone(), painted.clone());
+            record.look.colours.insert(theirs.clone(), painted.clone());
             if theirs != mine {
                 record.renamed.insert(theirs.clone(), mine.clone());
             }
@@ -328,7 +339,8 @@ impl Record {
 
     /// The shapes recorded: the sample's id, the copy's, and what the sample's stated.
     pub fn shapes(&self) -> impl Iterator<Item = (&str, &str, &Painted)> {
-        self.look.0.iter().map(|(id, p)| (id.as_str(), self.copy_id(id), p))
+        let shapes = self.look.colours.iter();
+        shapes.map(|(id, p)| (id.as_str(), self.copy_id(id), p))
     }
 
     /// The copy's id of the sample's shape `theirs`.
@@ -338,7 +350,8 @@ impl Record {
 
     /// As kept: the sample, `shapes` by its ids, and the copy's `ids` of them where they differ.
     fn to_json(&self) -> Value {
-        let shapes: Map<String, Value> = self.look.0.iter().map(|(id, p)| (id.clone(), p.to_json())).collect();
+        let shapes = self.look.colours.iter();
+        let shapes: Map<String, Value> = shapes.map(|(id, p)| (id.clone(), p.to_json())).collect();
         let mut out = Map::new();
         out.insert("id".into(), json!(self.sample.id));
         if let Some(creation) = &self.sample.creation {
@@ -364,11 +377,11 @@ impl Record {
                 creation: value.get("creation").and_then(Value::as_str).map(str::to_owned),
                 elsewhere: value.get("elsewhere").and_then(Value::as_bool).unwrap_or(false),
             },
-            look: Look(
-                shapes
+            look: Look {
+                colours: shapes
                     .map(|(id, p)| Some((id.clone(), Painted::parse(p)?)))
                     .collect::<Option<_>>()?,
-            ),
+            },
             renamed: ids
                 .into_iter()
                 .flatten()
@@ -378,37 +391,66 @@ impl Record {
     }
 }
 
-/// The records the slide `part` keeps, the newest first; none where it keeps none that can be
-/// read.
-#[must_use]
-pub fn records(package: &Package, part: &str) -> Vec<Record> {
-    let Some(value) = slide_value(package, part, SAMPLE_TAG)
-        .ok()
-        .flatten()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-        .filter(|v| v.get("v").and_then(Value::as_u64) == Some(VERSION))
-    else {
-        return Vec::new();
-    };
-    let of = value.get("of").and_then(Value::as_array);
-    of.into_iter().flatten().filter_map(Record::parse).collect()
+/// What the slide `part` keeps under the tag, where it can be read.
+fn stored(package: &Package, part: &str) -> Option<Value> {
+    let text = slide_value(package, part, SAMPLE_TAG).ok().flatten()?;
+    let value = serde_json::from_str::<Value>(&text).ok()?;
+    (value.get("v").and_then(Value::as_u64) == Some(VERSION)).then_some(value)
 }
 
-/// `package` with `record` kept on the slide `part` in place of the one it had of that sample,
-/// `others` after it, within [`KEPT`] and [`LIMIT`].
+/// The slide `id` of part `part` as a record names it: its id, and its creation id.
+fn named(package: &Package, id: u32, part: &str) -> Value {
+    let tree = package.tree(part).ok().flatten();
+    json!([id, tree.and_then(|t| creation_id_of(t.root()))])
+}
+
+/// The records the slide `entry` of `deck` keeps, the newest first; none where it keeps none
+/// that can be read, or another slide's (the module's rule). With the part of the slide it was
+/// duplicated from, where that told.
+#[must_use]
+pub fn records<'d>(deck: &'d Deck, entry: &SlideEntry) -> (Vec<Record>, Option<&'d str>) {
+    let package = deck.package();
+    let none = (Vec::new(), None);
+    let Some(value) = stored(package, &entry.part) else {
+        return none;
+    };
+    let on = value.get("on").cloned().unwrap_or_default();
+    let mut told = None;
+    if on != named(package, entry.id, &entry.part) {
+        let id = on.get(0).and_then(Value::as_u64).and_then(|id| u32::try_from(id).ok());
+        let Some(first) = id.filter(|id| *id != entry.id).and_then(|id| deck.slide(id)) else {
+            return none;
+        };
+        if on != named(package, first.id, &first.part) || stored(package, &first.part).as_ref() != Some(&value) {
+            return none;
+        }
+        told = Some(first.part.as_str());
+    }
+    let of = value.get("of").and_then(Value::as_array);
+    (of.into_iter().flatten().filter_map(Record::parse).collect(), told)
+}
+
+/// `package` with `record` kept on the slide `id` (its part `part`) in place of the one it had
+/// of that sample, `others` after it, within [`KEPT`] and [`LIMIT`].
 ///
 /// # Errors
 /// As [`slide_stored`].
-pub fn recorded(package: &Package, part: &str, record: &Record, others: &[Record]) -> Result<Stored, SlidesError> {
+pub fn recorded(
+    package: &Package,
+    (id, part): (u32, &str),
+    record: &Record,
+    others: &[Record],
+) -> Result<Stored, SlidesError> {
     let others = others.iter().filter(|o| !o.sample.is(&record.sample));
     let mut of: Vec<Value> = std::iter::once(record)
         .chain(others)
         .take(KEPT)
         .map(Record::to_json)
         .collect();
+    let on = named(package, id, part);
     let mut value = None;
     while !of.is_empty() {
-        let text = json!({"v": VERSION, "of": of}).to_string();
+        let text = json!({"v": VERSION, "on": on, "of": of}).to_string();
         if text.len() <= LIMIT {
             value = Some(text);
             break;
@@ -418,14 +460,21 @@ pub fn recorded(package: &Package, part: &str, record: &Record, others: &[Record
     slide_stored(package, part, SAMPLE_TAG, value.as_deref())
 }
 
-/// `package` with the slide `copy`, just made whole from the slide `sample` and still looking
-/// as it does, keeping its record; `None` where nothing tells it from any slide of its layout
-/// (placeholders only, no colour stated). A shape of its own that states no colour is recorded as
+/// `package` with the slide `id` (its part `copy`), just made whole from the slide `sample` and
+/// still looking as it does, keeping its record and `others`, those the sample itself has
+/// ([`records`]); a `p14:creationId` given where it has none, as PowerPoint gives a slide it
+/// duplicates. `None` where nothing tells it from any slide of its layout (placeholders only,
+/// no colour stated). A shape of its own that states no colour is recorded as
 /// stating none: else a colour a copy then gives it would read as one nothing records.
 ///
 /// # Errors
 /// A part that is not XML; as [`slide_stored`].
-pub fn copied(package: &Package, copy: &str, sample: Sample) -> Result<Option<Stored>, SlidesError> {
+pub fn copied(
+    package: &Package,
+    (id, copy): (u32, &str),
+    sample: Sample,
+    mut others: Vec<Record>,
+) -> Result<Option<Stored>, SlidesError> {
     let tree = package
         .tree(copy)?
         .ok_or_else(|| SlidesError::Unwritable(format!("{copy} is not XML")))?;
@@ -436,18 +485,25 @@ pub fn copied(package: &Package, copy: &str, sample: Sample) -> Result<Option<St
             .and_then(|s| s.child_elements().find_map(|c| child(c, "nvPr")))
             .is_some_and(|nv| child(nv, "ph").is_some())
     };
-    if !look.0.values().any(Painted::states) && index.shapes().iter().all(|s| placeholder(&s.path)) {
+    let states = look.colours.values().any(Painted::states);
+    if !states && index.shapes().iter().all(|s| placeholder(&s.path)) {
         return Ok(None);
     }
-    let pairs: Vec<(String, String)> = look.0.keys().map(|id| (id.clone(), id.clone())).collect();
-    // (the slide's own records came with it: of its sample, here where they named one here)
-    let mut others = records(package, copy);
+    let pairs: Vec<(String, String)> = look.colours.keys().map(|id| (id.clone(), id.clone())).collect();
+    // (of its sample, here where they named one here)
     if sample.elsewhere {
         for other in &mut others {
             other.sample.elsewhere = true;
         }
     }
-    recorded(package, copy, &Record::new(sample, &look, &pairs), &others).map(Some)
+    let known = creation_id_of(tree.root()).is_some();
+    let package = match known {
+        true => package.clone(),
+        false => with_creation_id_from(package, copy, format!("{copy}:{id}").as_bytes(), true)?,
+    };
+    let mut stored = recorded(&package, (id, copy), &Record::new(sample, &look, &pairs), &others)?;
+    stored.package.get_or_insert(package);
+    Ok(Some(stored))
 }
 
 /// The slide `part`'s own tags but the record, each a name and its value: what another tool

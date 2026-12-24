@@ -298,7 +298,7 @@ fn remembering(package: &Package, sample: &Package, elsewhere: bool) -> Package 
     let mut out = package.clone();
     for slide in Deck::read(package.clone()).unwrap().slides() {
         if elsewhere || slide.id != entry.id {
-            let kept = sample_colours::copied(&out, &slide.part, origin.clone()).unwrap();
+            let kept = sample_colours::copied(&out, (slide.id, &slide.part), origin.clone(), Vec::new()).unwrap();
             out = kept.and_then(|k| k.package).unwrap_or(out);
         }
     }

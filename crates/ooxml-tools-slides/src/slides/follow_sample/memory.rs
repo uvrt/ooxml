@@ -77,14 +77,22 @@ impl Memory {
         }
         working.depends_on(&rels_for(&slide.part));
         let package = working.deck().package().clone();
-        if let Ok(related) = package.relationships(&slide.part) {
-            for tags in related.iter().filter(|r| r.rel_type == REL_TAGS) {
+        let deck = working.deck().clone();
+        let (found, told) = records(&deck, slide);
+        // (what the slide it was duplicated from keeps told whose the record is)
+        if let Some(first) = told {
+            working.depends_on(first);
+            working.depends_on(&rels_for(first));
+        }
+        for part in [Some(slide.part.as_str()), told].into_iter().flatten() {
+            let related = package.relationships(part).ok();
+            for tags in related.iter().flat_map(|r| r.iter()).filter(|r| r.rel_type == REL_TAGS) {
                 if let Some(part) = &tags.target_part {
                     working.depends_on(part);
                 }
             }
         }
-        self.records.insert(slide.id, records(&package, &slide.part));
+        self.records.insert(slide.id, found);
     }
 
     /// The record slide `id` has of the sample.
@@ -125,7 +133,7 @@ impl Memory {
         // (a record over its limit goes, and its tags part with it where nothing else is in it)
         let tree = working.tree(&entry.part)?;
         working.watch(&entry.part, &tree);
-        let stored = recorded(&working.package_now()?, &entry.part, &record, others)
+        let stored = recorded(&working.package_now()?, (entry.id, &entry.part), &record, others)
             .map_err(|e| ToolError::internal(e.to_string(), WHERE))?;
         working.adopt_stored(&stored)
     }

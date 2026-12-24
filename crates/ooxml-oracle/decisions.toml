@@ -371,6 +371,10 @@ id = "slide-base-white-2026-12-09"
 reason = "a slide is drawn over opaque white beneath a background that is not opaque, whatever the theme or colour map (powerpoint/observations/slide-base-powerpoint.json, probes/slide_base_probe.py); 0.3.10's PNG kept the transparency; main's ph4-wf 033 ruling"
 
 [[decision]]
+id = "slide-creation-id-place-2026-12-24"
+reason = "a slide's p14:creationId is read, renewed and added in p:cSld/p:extLst, where PowerPoint 16.106 writes it (measured on its save, Duplicate Slide and paste); 0.1 looked in p:sld/p:extLst, where it is still read, and moves on renewal; a slide duplicated or imported always has one, as PowerPoint's have, since its record of its sample names it (UVRT_SAMPLE, on): a record on a slide it does not name is trusted only for a duplicate in the same deck; round 78, main's ruling 2026-12-24"
+
+[[decision]]
 id = "slide-implicit-background-bg1-2026-12-09"
 reason = "a slide no part of which states a background is filled with the colour map's bg1, black under a dark map (powerpoint/observations/slide-base-powerpoint.json, case dark-map-no-background); 0.3.10 drew white; main's ph4-wf 033 ruling"
 

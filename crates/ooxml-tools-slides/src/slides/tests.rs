@@ -188,7 +188,7 @@ fn slides_are_added_moved_deleted_duplicated_and_found_as_0_1_does() {
         let name = case["case"].as_str().unwrap();
         let start = deck(case["deck"].as_str().unwrap());
         let package = replayed(name, &start, &case);
-        parts_as_0_1_left_them(name, &start, &package, &case["parts"]);
+        parts_as_0_1_left_them(name, &start, &forgetting(&package), &case["parts"]);
     }
 }
 
@@ -236,11 +236,25 @@ fn replayed_with(name: &str, start: &Package, case: &Value, others: crate::call:
     package
 }
 
-/// `package` without its slides' records of a sample's colours.
+/// `package` without its slides' records of a sample, and their `p14:creationId`s as 0.1 has
+/// them: outside `p:cSld`, and none where no slide of the deck has one there (a copy is given
+/// one since, as PowerPoint gives a slide it duplicates).
 pub(crate) fn forgetting(package: &Package) -> Package {
     let deck = Deck::read(package.clone()).unwrap();
+    let text = |p: &Package, part: &str| String::from_utf8(p.read(part).unwrap().unwrap().to_vec()).unwrap();
+    let head = &CREATION[..CREATION.find("<p14:").unwrap()];
+    let outside = |xml: String| xml.split("</p:cSld>").nth(1).is_some_and(|x| x.contains(head));
+    let given = deck.slides().iter().any(|s| outside(text(package, &s.part)));
     deck.slides().iter().fold(package.clone(), |out, slide| {
-        without_prefixed(&out, &slide.part, SAMPLE_TAG).unwrap()
+        let out = without_prefixed(&out, &slide.part, SAMPLE_TAG).unwrap();
+        let xml = text(&out, &slide.part);
+        let end = xml.find("</p:cSld>").unwrap();
+        let Some(at) = xml[..end].find(head) else {
+            return out;
+        };
+        let last = if given { &xml[at..end] } else { "" };
+        let xml = format!("{}{}", &xml[..at], &xml[end..]).replace("</p:sld>", &format!("{last}</p:sld>"));
+        out.with_bytes(&slide.part, Arc::from(xml.into_bytes()))
     })
 }
 
