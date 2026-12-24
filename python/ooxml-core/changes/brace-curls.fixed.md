@@ -1,1 +1,0 @@
-- A brace's curls are of its shorter side, as its specification and PowerPoint have them.

@@ -4,6 +4,19 @@ Versions are those in `pyproject.toml`; none is published to PyPI yet. Each vers
 reaches `main` is tagged `v<version>` on the commit that brought it, from 0.62.0; the
 earlier ones were never tagged.
 
+## 0.131.7 -- v2026.12.24.1
+
+### Added
+
+- A tool's definition can show an argument as required that a call may leave out (`sentRequired`),
+  leave out one that is still read (`notSent`), and take a string for an object's one text
+  argument (`orText`): keywords of the validation schema, which the definition a model is sent
+  does not hold.
+
+### Fixed
+
+- The definition checker takes `ppt_add_shape`'s `path`, SVG path data and no file's path; every other property with a path's name is still refused.
+
 ## 0.131.6 -- v2026.12.23.1
 
 ### Changed
