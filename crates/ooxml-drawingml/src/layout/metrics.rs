@@ -427,7 +427,7 @@ pub fn stored_autofit(body: &TextBody, autofit: Autofit) -> Option<TextBody> {
         for run in &mut paragraph.runs {
             run.properties = sized(&run.properties);
         }
-        paragraph.end_properties = paragraph.end_properties.as_ref().map(&sized);
+        paragraph.end_properties = paragraph.end_properties.as_ref().map(sized);
         if reduction != 0.0 && !matches!(paragraph.properties.line_spacing, Some(Spacing::Points(_))) {
             let percent = match paragraph.properties.line_spacing {
                 Some(Spacing::Percent(v)) => v,
