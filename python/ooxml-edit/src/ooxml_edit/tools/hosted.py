@@ -918,8 +918,8 @@ class HostedSession(Session):
     def save(self, doc_id: str) -> SavedDocument:
         """The open document ``doc_id``'s bytes and the state to open them again with, both
         of one version: store the two together, and reopen with ``open(saved.data,
-        saved.name, doc_id=saved.doc, state=saved.state)``.  A workbook's ``TODAY`` and ``NOW``
-        are saved as of this moment, where the session has a time zone."""
+        saved.name, doc_id=saved.doc, state=saved.state)``.  Formulas that ask for
+        today's date are saved as of this moment, where the session has a time zone."""
         doc, name, kind, version, data, state, redline = self.rust.save(self._named(doc_id),
                                                                         now=call_moment(self))
         return SavedDocument(doc=doc, name=name, kind=kind, version=version, data=bytes(data), state=state,

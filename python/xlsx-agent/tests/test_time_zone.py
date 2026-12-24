@@ -5,6 +5,8 @@ reason, and never a guess.  The clock is always given.  Made-up data."""
 from __future__ import annotations
 
 import datetime as dt
+import io
+import zipfile
 import zoneinfo
 
 import pytest
@@ -77,6 +79,16 @@ def test_without_a_zone_nothing_is_guessed_and_the_reason_says_the_setting(box):
     assert [(w["reason"], w["name"], w["count"]) for w in why] == [("time_zone", "TODAY", 1), ("time_zone", "NOW", 1)]
     page = next(read_rows(session, "d1", "Sheet1!A1:A2"))
     assert page.rows == [[None], [None]] and page.not_calculated[0]["reason"] == "time_zone"
+
+
+def test_the_applications_save_writes_the_day_of_the_zone(box):
+    clock = dt.datetime(2026, 1, 11, 12, tzinfo=UTC)
+    for zone, held in [("Pacific/Kiritimati", b"<v>11</v>"), (None, None)]:
+        session = box.session(clock=clock, time_zone=zone)
+        _book(box, session, DAY)
+        with zipfile.ZipFile(io.BytesIO(session.save("d1").data)) as file:
+            sheet = file.read("xl/worksheets/sheet1.xml")
+        assert (held in sheet) if held else (b"</f><v>" not in sheet), sheet
 
 
 def test_the_zone_is_the_toolboxs_unless_the_session_gives_its_own():
