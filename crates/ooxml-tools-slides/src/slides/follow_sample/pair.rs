@@ -4,7 +4,8 @@
 //! connector; a picture's crop where it shows the sample's own image (`_picture`); a group's
 //! box and its members in turn where they line up; a table ([`super::table`]); a chart's, a
 //! diagram's or another frame's box; a placeholder the copy filled with another kind of
-//! shape, its box only; what changed, and what could not follow and why.
+//! shape, its box only; what changed, and what could not follow and why. A colour the copy keeps
+//! ([`super::colours`]) is left as it is, whatever else of its element follows.
 //!
 //! Departure from 0.1 (main's ruling `follow-frame-box-xfrm-2026-12-09`): a placeholder the
 //! copy filled with a graphic frame compares the sample's box with the frame's own as a
@@ -14,10 +15,12 @@
 //! Must not: read a deck, or decide which shapes are paired.
 
 use super::bring::{Sides, Unbrought};
+use super::colours::{Choice, Compared, Kept, Place, Varied, Why};
 use super::table::{follow_table, frame_box};
 use super::text::follow_body;
 use ooxml_schema::orders::local::{SHAPE, SHAPE_PROPERTIES};
 use ooxml_slides::matching::{kind_of, SlideShape};
+use ooxml_slides::sample_colours::Record;
 use ooxml_xml::owned::Order as Steps;
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, local};
@@ -30,6 +33,9 @@ pub(super) const OWN: &str = "own";
 pub(super) const CHANGED_BY_COPY: &str = "changed_by_copy";
 /// A `not_followed` kind: the copy's structure differs.
 pub(super) const STRUCTURE: &str = "structure";
+
+/// A `not_followed` kind: colours of the copy's kept, unlike the sample's.
+pub(super) const COLOURS: &str = "colours";
 
 /// `p:cxnSp`'s children.
 pub(super) const CONNECTOR: Steps = &[&["nvCxnSpPr"], &["spPr"], &["style"], &["extLst"]];
@@ -45,7 +51,7 @@ pub(super) const GROUP: Steps = &[
 /// `p:graphicFrame`'s children.
 pub(super) const GRAPHIC_FRAME: Steps = &[&["nvGraphicFramePr"], &["xfrm"], &["graphic"], &["extLst"]];
 /// The elements a group holds as its members.
-const MEMBERS: [&str; 5] = ["sp", "pic", "cxnSp", "grpSp", "graphicFrame"];
+pub(super) const MEMBERS: [&str; 5] = ["sp", "pic", "cxnSp", "grpSp", "graphicFrame"];
 
 /// What could not follow: the shape (`None`: the pair's own; else a group member's address
 /// and name), its kind and why.
@@ -63,17 +69,92 @@ pub(super) struct Pair<'a, 's> {
     pub notes: Vec<(Option<&'static str>, String)>,
     /// What could not follow.
     pub not_followed: Vec<NotFollowed>,
+    /// The copy's address of the shape in hand.
+    pub at: String,
+    /// What the copy's record says of the sample, and the colours some copy has of its own.
+    pub known: Known<'a>,
+    /// The colours of the shape in hand, on both sides.
+    compared: Option<Compared<'a>>,
+    /// What the colours came to.
+    pub colours: Colouring,
+}
+
+/// What is known of the sample's colours when the copy was made or last followed.
+#[derive(Clone, Copy)]
+pub(super) struct Known<'a> {
+    pub record: Option<&'a Record>,
+    pub varied: &'a Varied,
+}
+
+/// What following did with a copy's colours.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Colouring {
+    /// The shapes and cells whose colours were kept unlike the sample's, and why.
+    pub(super) kept: Vec<(String, Why)>,
+    /// How many colours the sample changed were taken.
+    pub(super) taken: usize,
+    /// The shapes paired: the sample's id and the copy's.
+    pub(super) pairs: Vec<(String, String)>,
+}
+
+impl Colouring {
+    /// `other`'s taken in.
+    pub(super) fn add(&mut self, other: Colouring) {
+        self.kept.extend(other.kept);
+        self.taken += other.taken;
+        self.pairs.extend(other.pairs);
+    }
 }
 
 impl<'a, 's> Pair<'a, 's> {
-    pub(super) fn new(sides: &'a Sides<'s>, address: &'a dyn Fn(&Element) -> String) -> Self {
+    pub(super) fn new(
+        sides: &'a Sides<'s>,
+        address: &'a dyn Fn(&Element) -> String,
+        known: Known<'a>,
+        at: String,
+    ) -> Self {
         Pair {
             sides,
             address,
             what: Vec::new(),
             notes: Vec::new(),
             not_followed: Vec::new(),
+            at,
+            known,
+            compared: None,
+            colours: Colouring::default(),
         }
+    }
+
+    /// The shape in hand: its colours on both sides compared, its pair noted.
+    fn compare(&mut self, sample: &Element, copy: &Element) {
+        let id = |shape: &Element| cnv_pr(shape).and_then(|p| attr(p, "id")).unwrap_or_default().to_owned();
+        let (theirs, mine) = (id(sample), id(copy));
+        self.compared = Some(Compared {
+            sample: self.sides.sample_painted(sample),
+            copy: self.sides.copy_painted(copy),
+            base: self.known.record.and_then(|r| r.base(&theirs, &mine)),
+            varied: self.known.varied,
+            id: theirs.clone(),
+        });
+        self.colours.pairs.push((theirs, mine));
+    }
+
+    /// Whose colour the copy ends with at the sample's `place` (`mine`: the copy's; `cell` its
+    /// address within the shape), noted.
+    pub(super) fn choose(&mut self, place: Place, mine: Place, cell: &str) -> Choice {
+        let Some(compared) = &self.compared else {
+            return Choice::Follow;
+        };
+        let (choice, why) = compared.choose(place, mine);
+        if let Some(why) = why {
+            let kept = (format!("{}{cell}", self.at), why);
+            if !self.colours.kept.contains(&kept) {
+                self.colours.kept.push(kept);
+            }
+        }
+        self.colours.taken += usize::from(choice == Choice::Take);
+        choice
     }
 
     pub(super) fn changed(&mut self, what: &str) {
@@ -141,6 +222,7 @@ pub(super) fn follow_pair(
     target: &mut Owned,
     mine: &SlideShape,
 ) -> Result<(), Unbrought> {
+    pair.compare(sample, &target.clone().close());
     let (s_tag, c_tag) = (local(sample), target.local().to_owned());
     let filled = theirs.placeholder.is_some() && mine.placeholder.is_some();
     if s_tag != c_tag {
@@ -235,7 +317,8 @@ fn group(pair: &mut Pair<'_, '_>, sample: &Element, target: &mut Owned) -> Resul
     for (s_member, (at, _)) in theirs.into_iter().zip(mine) {
         let Some(member) = target.at(at) else { continue };
         let element = member.clone().close();
-        let mut inner = Pair::new(pair.sides, pair.address);
+        let whom = (pair.address)(&element);
+        let mut inner = Pair::new(pair.sides, pair.address, pair.known, whom.clone());
         let (s_read, c_read) = (
             SlideShape::read(s_member, None, None),
             SlideShape::read(&element, None, None),
@@ -249,7 +332,8 @@ fn group(pair: &mut Pair<'_, '_>, sample: &Element, target: &mut Owned) -> Resul
             }
         }
         pair.notes.extend(inner.notes);
-        let whom = ((pair.address)(&element), c_read.name);
+        pair.colours.add(inner.colours);
+        let whom = (whom, c_read.name);
         pair.not_followed.extend(
             inner
                 .not_followed
@@ -329,10 +413,20 @@ fn shape_properties(
     target: &mut Owned,
     (tag, order): (&str, Steps),
 ) -> Result<(), Unbrought> {
-    let theirs = child(sample, tag);
-    let mine = target.read_child(tag);
+    let own = target.read_child(tag);
     let sides = pair.sides;
-    if sides.same(theirs, mine.as_deref()) {
+    if sides.same(child(sample, tag), own.as_deref()) {
+        return Ok(());
+    }
+    // the colours the copy keeps are left out on both sides, and put back on what it takes
+    let kept = Kept {
+        fill: pair.choose(Place::Fill, Place::Fill, "") == Choice::Keep,
+        line: pair.choose(Place::Line, Place::Line, "") == Choice::Keep,
+    };
+    let theirs = child(sample, tag).map(|t| kept.without(t, own.as_deref()));
+    let mine = own.as_deref().map(|m| kept.without(m, child(sample, tag)));
+    let (theirs, mine) = (theirs.as_ref(), mine.as_ref());
+    if sides.same(theirs, mine) {
         return Ok(());
     }
     let of = |side: Option<&Element>, name: &str| -> Vec<Element> {
@@ -342,7 +436,7 @@ fn shape_properties(
             .map(|c| (**c).clone())
             .collect()
     };
-    let mut names: Vec<String> = [theirs, mine.as_deref()]
+    let mut names: Vec<String> = [theirs, mine]
         .into_iter()
         .flatten()
         .flat_map(|s| s.child_elements().map(|c| local(c).to_owned()))
@@ -351,7 +445,7 @@ fn shape_properties(
     names.dedup();
     let before = pair.what.len();
     for name in &names {
-        let (a, b) = (of(theirs, name), of(mine.as_deref(), name));
+        let (a, b) = (of(theirs, name), of(mine, name));
         if a.len() != b.len() || a.iter().zip(&b).any(|(x, y)| !sides.same(Some(x), Some(y))) {
             pair.changed(part(name));
         }
@@ -368,6 +462,7 @@ fn shape_properties(
             vec![],
         ),
     };
+    let new = kept.put_back(&new, own.as_deref(), SHAPE_PROPERTIES);
     put_in_place(target, tag, new, order);
     Ok(())
 }
@@ -399,7 +494,8 @@ fn text(pair: &mut Pair<'_, '_>, sample: &Element, target: &mut Owned) -> Result
         }
         return Ok(());
     };
-    follow_body(pair, theirs, mine, "")
+    let colour = pair.choose(Place::Text, Place::Text, "");
+    follow_body(pair, theirs, mine, "", colour)
 }
 
 /// Only the box: the sample's `a:xfrm` on the copy's shape properties, or a graphic frame's

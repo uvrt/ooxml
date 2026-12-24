@@ -5,7 +5,9 @@
 //! copies have and the sample lacks removed (or every one, `remove: "all"`), the matched
 //! shapes restacked in the sample's order ([`super::apply`]); the problems following made
 //! checked on each copy before and after ([`super::fit_report`]); what each copy did as 0.1's
-//! `CopyFollow` and the whole as its `Following`, full or brief. One edit: a write commits it
+//! `CopyFollow` and the whole as its `Following`, full or brief; the colours each copy kept
+//! unlike the sample's said in one entry per reason, and what the sample's are now recorded on
+//! the copy ([`super::memory`]). One edit: a write commits it
 //! as one step, a preview runs it and keeps only the ids it drew.
 //!
 //! Departure from 0.1 (main's ruling `follow-restack-reported-2026-12-09`): a restack is
@@ -15,8 +17,10 @@
 
 use super::apply::{apply, Add, Plan};
 use super::bring::{Sides, Unbrought};
+use super::colours::Why;
 use super::fit_report::{new_problems, slide_problems};
-use super::pair::{cnv_pr, follow_pair, Pair, CHANGED_BY_COPY, OWN};
+use super::memory::Memory;
+use super::pair::{cnv_pr, follow_pair, Colouring, Known, Pair, CHANGED_BY_COPY, COLOURS, MEMBERS, OWN};
 use super::restack::moved;
 use super::SameLayout;
 use crate::args::FollowSampleRemove;
@@ -29,13 +33,15 @@ use ooxml_slides::matching::{match_shapes, SlideShape};
 use ooxml_slides::{Deck, ShapeIndex};
 use ooxml_tools::{Refusal, ToolError, WayOut};
 use ooxml_xml::owned::Owned;
-use ooxml_xml::view::attr;
+use ooxml_xml::view::{attr, local};
 use ooxml_xml::Element;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Mutex, PoisonError};
 
 const WHERE: &str = "tools-slides:follow_sample";
+/// How many shapes and cells an entry of kept colours lists.
+const COLOURS_LISTED: usize = 5;
 
 /// What following did, or would do, to one copy (0.1's `CopyFollow`).
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -52,9 +58,44 @@ pub struct CopyFollow {
     pub not_followed: Vec<Value>,
     /// The problems following made.
     pub overflows: Vec<Value>,
+    /// Whose colours it ended with (said in `not_followed` and the reply's warnings).
+    pub colours: Colouring,
+    /// Whether it took colours the sample changed with no other copy's to compare.
+    pub alone: bool,
 }
 
 impl CopyFollow {
+    /// The colours it kept unlike the sample's, an entry per reason.
+    fn say_colours(&mut self, names: &HashMap<String, Option<String>>) {
+        for (why, said) in [
+            (Why::Own, "the sample changed them and copies have their own"),
+            (Why::Unknown, "nothing records what the sample had"),
+        ] {
+            let kept: Vec<&str> = self
+                .colours
+                .kept
+                .iter()
+                .filter(|(_, w)| *w == why)
+                .map(|(at, _)| at.as_str())
+                .collect();
+            let Some(first) = kept.first() else { continue };
+            let mut listed = kept.iter().take(COLOURS_LISTED).copied().collect::<Vec<_>>().join(", ");
+            if kept.len() > COLOURS_LISTED {
+                listed.push_str(&format!(" and {} more", kept.len() - COLOURS_LISTED));
+            }
+            let shape = first.split('/').next().unwrap_or(first);
+            let name = names.get(shape).cloned().flatten();
+            self.not_followed
+                .push(json!({"shape": shape, "name": name, "kind": COLOURS,
+                "why": format!("{said}: colours kept on {} ({listed})", kept.len())}));
+        }
+    }
+
+    /// Whether it kept colours unlike the sample's for `why`.
+    pub(super) fn kept(&self, why: Why) -> bool {
+        self.colours.kept.iter().any(|(_, w)| *w == why)
+    }
+
     /// Whether following changed it.
     #[must_use]
     pub fn is_changed(&self) -> bool {
@@ -158,6 +199,8 @@ impl DeckEdit for Follow<'_> {
             .iter()
             .map(|(entry, _, _)| slide_problems(&deck, entry, self.measuring))
             .collect();
+        let elsewhere = self.other.is_some();
+        let memory = Memory::read(working, (sample_deck, sample, elsewhere), &self.copies)?;
         let mut reports = Vec::new();
         for (index, (entry, shapes, _)) in copies.iter().enumerate() {
             let others: Vec<&HashSet<Telling>> = copies
@@ -183,6 +226,7 @@ impl DeckEdit for Follow<'_> {
                 followed: copies.len(),
                 remove: self.remove,
                 same_layout: layouts.of(entry),
+                known: memory.known(entry.id),
             };
             let address = |e: &Element| copy.member_address(&locals, e);
             let (mut report, plan) = copy.follow(&sides, &address).map_err(|e| self.refused(&e))?;
@@ -191,7 +235,13 @@ impl DeckEdit for Follow<'_> {
                 working.depends_on(read);
             }
             working.adopt(&package)?;
-            report.added = apply(working, entry, plan)?;
+            let added = apply(working, entry, plan)?;
+            report.added = added.said;
+            report.colours.pairs.extend(added.pairs);
+            report.alone = report.colours.taken > 0 && memory.is_alone(entry.id);
+            if report.is_changed() || !report.colours.kept.is_empty() {
+                memory.write(working, entry, &report.colours.pairs)?;
+            }
             reports.push(report);
         }
         let now = working.deck_now()?;
@@ -233,6 +283,15 @@ fn unique_locals(root: &Element) -> HashMap<String, String> {
         .collect()
 }
 
+/// The names of the members of the group `element`, and of theirs, by `address`.
+fn member_names(element: &Element, address: &dyn Fn(&Element) -> String, names: &mut HashMap<String, Option<String>>) {
+    for member in element.child_elements().filter(|c| MEMBERS.contains(&local(c))) {
+        let name = cnv_pr(member).and_then(|p| attr(p, "name")).map(str::to_owned);
+        names.insert(address(member), name);
+        member_names(member, address, names);
+    }
+}
+
 /// One copy being followed.
 struct Copy<'a> {
     id: u32,
@@ -246,6 +305,8 @@ struct Copy<'a> {
     remove: FollowSampleRemove,
     /// Whether it is on the sample's layout.
     same_layout: bool,
+    /// What its record says of the sample's colours.
+    known: Known<'a>,
 }
 
 /// What a group of the matching holds: the sample's shape and the copy's (their places).
@@ -311,6 +372,12 @@ impl Copy<'_> {
         for t in adds {
             plan.adds.push(self.add(sides, t)?);
         }
+        let mut names = HashMap::new();
+        for (shape, element) in self.shapes {
+            names.insert(self.address(self.id, shape), shape.name.clone());
+            member_names(element, address, &mut names);
+        }
+        report.say_colours(&names);
         Ok((report, plan))
     }
 
@@ -324,12 +391,13 @@ impl Copy<'_> {
         report: &mut CopyFollow,
     ) -> Result<Option<(String, Element)>, Unbrought> {
         let (here, name) = (self.address(self.id, shape), shape.name.clone());
-        let mut pair = Pair::new(sides, address);
+        let mut pair = Pair::new(sides, address, self.known, here.clone());
         let mut owned = Owned::open(element);
         follow_pair(&mut pair, sample, sample_shape, &mut owned, shape)?;
         if moves {
             pair.changed("order");
         }
+        report.colours.add(std::mem::take(&mut pair.colours));
         for (whom, kind, why) in &pair.not_followed {
             let (at, called) = whom.clone().unwrap_or_else(|| (here.clone(), name.clone()));
             report
