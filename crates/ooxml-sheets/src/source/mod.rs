@@ -77,6 +77,7 @@ use grid::Grid;
 use keys::{as_row, KeyFinder};
 use ooxml_base::Resting;
 use ooxml_numfmt::CellFormat;
+use ooxml_opc::{Package, PartIdentity};
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -251,11 +252,27 @@ pub struct SourceCache {
     /// Each sheet's rows as a writer holds them, by part, found by a pass over this version
     /// as it was opened (not an edit's pieces, which are the version's own): a writer of the
     /// version opens the sheet from them rather than passing over it again (a call refused
-    /// after the pass, the next call). Charged to `memory_held`'s `sheet_rows` (the index).
-    rows: Mutex<HashMap<String, SheetRows>>,
+    /// after the pass, the next call), and an edited sheet is told from the opened one by them
+    /// ([`crate::calculated::Versions`]). One map for all versions of a workbook. Charged to
+    /// `memory_held`'s `sheet_rows` (the index, most of it shared with the edited sheet's).
+    rows: KeptRows,
     /// The blocks each sheet's array formulas fill, by part, where a pass for its rows read
     /// them or a carry kept them, without its other facts ([`crate::write::WriteFacts`]).
     arrays: Mutex<HashMap<String, Arc<[Area]>>>,
+}
+
+/// Sheets' rows by part, each with what the part held then.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct KeptRows(Arc<Mutex<HashMap<String, (PartIdentity, SheetRows)>>>);
+
+impl KeptRows {
+    /// The rows of the sheet `part` as `package` holds it.
+    pub(crate) fn of(&self, package: &Package, part: &str) -> Option<SheetRows> {
+        let now = package.part(part)?.identity();
+        let held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let (then, rows) = held.get(part)?;
+        (*then == now).then(|| rows.clone())
+    }
 }
 
 /// A sheet's facts as a cache keeps them: charged to `ooxml_base::held::SHEET_FACTS` while
@@ -438,13 +455,16 @@ impl SourceCache {
             return Ok(found);
         }
         let package = workbook.package();
-        let held = sheet.part.as_deref().and_then(|part| match self.rows_kept(part) {
-            Some(rows) => Some(rows),
-            None if matches!(package.part(part), Some(ooxml_opc::PartVersion::Pieces(_))) => {
-                SheetRows::of(package, part).ok()?.ok()
-            }
-            None => None,
-        });
+        let held = sheet
+            .part
+            .as_deref()
+            .and_then(|part| match self.rows.of(package, part) {
+                Some(rows) => Some(rows),
+                None if matches!(package.part(part), Some(ooxml_opc::PartVersion::Pieces(_))) => {
+                    SheetRows::of(package, part).ok()?.ok()
+                }
+                None => None,
+            });
         match held {
             Some(rows) => Ok(Arc::new(SheetFacts::outline(rows.skeleton.root()))),
             None => self.facts(workbook, sheet, settings),
@@ -470,21 +490,16 @@ impl SourceCache {
         facts
     }
 
-    /// The rows of the sheet `part` kept for this version.
-    pub(crate) fn rows_kept(&self, part: &str) -> Option<SheetRows> {
-        self.rows
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(part)
-            .cloned()
+    /// The rows kept of the workbook's sheets.
+    pub(crate) fn rows(&self) -> &KeptRows {
+        &self.rows
     }
 
-    /// `rows`, found of the sheet `part` by a pass over this version as it was opened, kept.
-    pub(crate) fn keep_rows(&self, part: &str, rows: SheetRows) {
-        self.rows
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(part.to_owned(), rows);
+    /// `rows`, found of the sheet `part` by a pass over it as `package` holds it, kept.
+    pub(crate) fn keep_rows(&self, package: &Package, part: &str, rows: SheetRows) {
+        let Some(now) = package.part(part) else { return };
+        let mut held = self.rows.0.lock().unwrap_or_else(PoisonError::into_inner);
+        held.insert(part.to_owned(), (now.identity(), rows));
     }
 
     /// The array blocks of the sheet `part` kept for this version.

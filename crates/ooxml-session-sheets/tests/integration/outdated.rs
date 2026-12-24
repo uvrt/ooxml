@@ -475,3 +475,74 @@ fn a_list_and_a_hidden_first_cell_follow_what_fills_them() {
     let why = json!([{"reason": "unsupported", "at": "S!C2", "count": 1, "outdated": 1}]);
     assert_eq!(told["not_calculated"], why, "the first cell is not named");
 }
+
+/// The opened sheet, read whole before the edits or told from the edited one after them.
+#[test]
+fn what_is_outdated_is_the_same_whether_or_not_the_sheet_was_read_before_its_edits() {
+    let rows: String = (1..=900)
+        .map(|r| {
+            let shared = match r {
+                1 => "<f t=\"shared\" ref=\"C1:C900\" si=\"0\">NOPE(A1)</f>",
+                _ => "<f t=\"shared\" si=\"0\"/>",
+            };
+            format!(r#"<row r="{r}"><c r="A{r}"><v>{r}</v></c><c r="B{r}"><f>NOPE(A{r},D{r})</f><v>{r}</v></c><c r="C{r}">{shared}<v>{r}</v></c><c r="E{r}"><f>NOPE(E$1:E{r},F$1)</f><v>{r}</v></c></row>"#)
+        })
+        .collect();
+    let cells = |cells: Value| ("xlsx_set_cells", json!({"cells": cells, "replace_formulas": true}));
+    let lines = |action: &str, lines: &str| {
+        (
+            "xlsx_rows_columns",
+            json!({"action": action, "sheet": "S", "lines": lines}),
+        )
+    };
+    let edits = [
+        vec![cells(json!([{"address": "S!A7", "formula": "1+1"}]))],
+        vec![cells(
+            json!([{"address": "S!B7", "number": 3}, {"address": "S!A9", "blank": true}]),
+        )],
+        vec![cells(json!([{"address": "S!A950", "number": 3}]))],
+        vec![cells(json!([{"address": "S!C1", "formula": "NOPE(A2)"}]))],
+        vec![
+            cells(json!([{"address": "S!A7", "number": 3}])),
+            cells(json!([{"address": "S!D800", "number": 3}])),
+        ],
+        vec![
+            cells(json!([{"address": "S!A7", "number": 3}])),
+            cells(json!([{"address": "S!A7", "number": 7}])),
+        ],
+        vec![
+            cells(json!([{"address": "T!A1", "number": 3}])),
+            cells(json!([{"address": "S!A7", "number": 3}])),
+        ],
+        vec![lines("insert", "5:6")],
+        vec![lines("delete", "5"), cells(json!([{"address": "S!A7", "number": 3}]))],
+        vec![
+            cells(json!([{"address": "S!A7", "number": 3}])),
+            lines("delete", "880:900"),
+        ],
+    ];
+    for (at, edits) in edits.iter().enumerate() {
+        let told = |before: bool| {
+            let s = session();
+            let sheets = [("S", format!("<sheetData>{rows}</sheetData>")), ("T", sheet(&[&["1"]]))];
+            let d = opened(&s, &sheets, r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#);
+            if before {
+                data(&s, "find_text", json!({"doc": d, "text": "none"}));
+            }
+            for (tool, arguments) in edits {
+                let mut arguments = arguments.clone();
+                arguments["doc"] = json!(d);
+                data(&s, tool, arguments);
+            }
+            let found = data(&s, "find_text", json!({"doc": d, "text": "none"}))["not_calculated"].clone();
+            (
+                read(&s, &d, "S!A1:E30", json!({})),
+                read(&s, &d, "S!A780:E960", json!({})),
+                found,
+            )
+        };
+        let (one, two) = (told(true), told(false));
+        assert_eq!(one, two, "edits {at}");
+        assert_eq!(one.2.to_string().contains("outdated"), at != 5, "edits {at}: {}", one.2);
+    }
+}

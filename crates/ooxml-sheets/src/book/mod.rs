@@ -43,6 +43,7 @@ pub(crate) use calc::on;
 
 use crate::items::{is_main, item_text as edit_item_text};
 use crate::read::strings::{read_item_texts, read_items};
+use crate::store::rows::SheetRows;
 use crate::store::SheetStore;
 use crate::{SheetsError, Worksheet};
 use ooxml_opc::{Limits, Package, PartIdentity};
@@ -377,6 +378,34 @@ impl Workbook {
     /// # Errors
     /// The part's XML error.
     pub(crate) fn store(&self, part: &str) -> Result<Option<Arc<SheetStore>>, SheetsError> {
+        self.store_or(part, || None)
+    }
+
+    /// [`Self::store`] of a sheet that `edited`, a later version, holds with other rows: made
+    /// from its store, where this one is not read yet, only the rows that differ read. `rows`:
+    /// this one's, as the edits began from them.
+    ///
+    /// # Errors
+    /// As [`Self::store`].
+    pub(crate) fn store_before(
+        &self,
+        part: &str,
+        edited: &Workbook,
+        rows: &SheetRows,
+    ) -> Result<Option<Arc<SheetStore>>, SheetsError> {
+        self.store_or(part, || {
+            let known = edited.store(part).ok()??;
+            let (now, own) = (edited.package.part(part)?, rows.unwritten()?);
+            SheetStore::after(&known, now, &own, &self.xml_limits)
+        })
+    }
+
+    /// [`Self::store`], built by `known` where that gives one.
+    fn store_or(
+        &self,
+        part: &str,
+        known: impl FnOnce() -> Option<SheetStore>,
+    ) -> Result<Option<Arc<SheetStore>>, SheetsError> {
         if !self.package.has_part(part) {
             return Ok(None);
         }
@@ -394,7 +423,8 @@ impl Workbook {
         };
         slot.get_or_init(|| {
             let before = self.before.held().remove(part);
-            if let Some(store) = before.and_then(|before| self.carried(part, &before)) {
+            let carried = before.and_then(|before| self.carried(part, &before));
+            if let Some(store) = carried.or_else(known) {
                 return Ok(Some(Arc::new(store)));
             }
             Ok(self

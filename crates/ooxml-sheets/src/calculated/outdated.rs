@@ -176,7 +176,7 @@ impl Since<'_> {
             Ok(grid) => grid,
             Err(_) => return stopped(()),
         };
-        let store = opened.store(part).ok().flatten();
+        let store = versions.opened_store(part, workbook);
         let Some(before) = store.and_then(|store| versions.grid(&store, cancel).ok()) else {
             return stopped(());
         };

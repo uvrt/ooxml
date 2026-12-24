@@ -280,3 +280,5 @@ impl SheetStore {
 #[cfg(test)]
 #[path = "after_tests.rs"]
 mod tests;
+#[cfg(test)]
+pub(super) use tests::told;

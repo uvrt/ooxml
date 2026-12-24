@@ -433,13 +433,13 @@ impl WorkbookWriter {
         else {
             return Ok(None);
         };
-        let rows = match sources.rows_kept(&part) {
+        let rows = match sources.rows().of(&self.package, &part) {
             Some(kept) => Ok(kept),
             None => {
                 let rows = SheetRows::of(&self.package, &part)?;
                 let passed = !matches!(self.package.part(&part), Some(ooxml_opc::PartVersion::Pieces(_)));
                 if let (Ok(found), true) = (&rows, passed) {
-                    sources.keep_rows(&part, found.clone());
+                    sources.keep_rows(&self.package, &part, found.clone());
                 }
                 rows
             }

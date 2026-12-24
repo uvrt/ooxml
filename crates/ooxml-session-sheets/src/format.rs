@@ -183,8 +183,9 @@ impl Format for SheetsFormat {
             )?;
         }
         let clock = Arc::new(StoreClock(Arc::clone(&env.context.clock)));
-        let opened = Arc::clone(book.read().map_err(SessionError::format)?.workbook());
-        versions.opened_as(&opened);
+        let read = book.read().map_err(SessionError::format)?;
+        let opened = Arc::clone(read.workbook());
+        versions.opened_as(&opened, read.sources());
         let checker = Checker::default();
         let baseline = crate::validation::baseline(&checker, &opened).map_err(SessionError::format)?;
         Ok(Arc::new(SheetsDoc {
