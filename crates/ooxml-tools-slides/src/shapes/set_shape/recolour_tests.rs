@@ -47,8 +47,11 @@ fn run_on(arguments: Value, shared: bool) -> Result<(Value, Vec<(String, Content
         let tree = working.tree(SLIDE).unwrap();
         working.put(SLIDE, tree.with_root(Arc::new(one_blip_fill(tree.root()))));
     }
+    let targets = super::super::targets_of(&args.items, "ppt_set_shape", &serde_json::Map::new(), &mut Vec::new())?;
     let edit = SetShapeEdit {
         items: &args.items,
+        targets: &targets,
+        judged: std::sync::Mutex::default(),
         pictures: PictureInputs {
             assets: None,
             kept: None,

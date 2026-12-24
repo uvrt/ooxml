@@ -13,7 +13,7 @@ use super::Found;
 use crate::edit::Working;
 use ooxml_drawingml::text_format::{cell_body, shape_body};
 use ooxml_slides::new_parts::notes;
-use ooxml_slides::reshape::{shape_at, with_shape};
+use ooxml_slides::reshape::shape_at;
 use ooxml_slides::ShapeIndex;
 use ooxml_slides_layout::resolve::{resolve_shape, Kind};
 use ooxml_slides_layout::text::ResolvedBody;
@@ -105,23 +105,21 @@ pub(crate) fn change_holders(
     match place {
         Place::Notes(part) => {
             let tree = working.tree(part)?;
-            if let Some(root) = notes::with_body(tree.root(), |shape| opened(shape, &mut change)) {
+            let root = notes::with_body(tree.root(), |shape| opened(shape, &mut change));
+            if let Some(root) = root.filter(|root| root != &**tree.root()) {
                 working.put(part, tree.with_root(Arc::new(root)));
             }
         }
         Place::Shape { found, cells } => {
-            working.mutating(&found.part, &found.local)?;
-            let tree = working.tree(&found.part)?;
-            let root = with_shape(tree.root(), &found.local, |shape| {
-                if cells.is_empty() {
+            // (a shape left as it was is not written, nor stamped)
+            working.change_shape(&found.part, &found.local, |shape| {
+                let changed = if cells.is_empty() {
                     opened(shape, &mut change)
                 } else {
                     with_cells(shape, cells, |tc, cell| change(tc, Some(cell)))
-                }
-            });
-            if let Some(root) = root {
-                working.put(&found.part, tree.with_root(Arc::new(root)));
-            }
+                };
+                changed.map(|shape| (shape, ()))
+            })?;
         }
     }
     Ok(())

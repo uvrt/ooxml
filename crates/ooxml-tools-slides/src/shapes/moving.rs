@@ -42,7 +42,7 @@ pub(crate) fn placement(deck: &Deck, office: &Arc<OfficeTables>, found: &Found) 
 /// As [`Working::tree`]; a shape the part no longer has, as an internal error.
 pub(crate) fn path_of(working: &mut Working, found: &Found) -> Result<Vec<usize>, ToolError> {
     let tree = working.tree(&found.part)?;
-    let index = ooxml_slides::ShapeIndex::of_part(tree.root());
+    let index = working.index(&tree);
     index
         .find(&found.local)
         .map(|e| e.path.clone())

@@ -32,28 +32,18 @@ fn call<'a>(deck: &'a Deck, arguments: &'a Map<String, Value>) -> DeckCall<'a> {
 
 fn given(target: &str) -> FormatTextItem {
     FormatTextItem {
-        target: target.into(),
-        bold: None,
-        italic: None,
-        underline: None,
-        strike: None,
-        size: None,
-        font: None,
-        symbol_font: None,
-        color: None,
-        hyperlink: None,
-        align: None,
-        level: None,
-        bullet: None,
-        space_before: None,
-        space_after: None,
-        line_spacing: None,
-        autofit: None,
-        font_scale: None,
-        insets: None,
-        anchor: None,
-        wrap: None,
+        target: Some(target.into()),
+        ..FormatTextItem::default()
     }
+}
+
+/// The item `given`, for the target it names.
+fn item<'a>(call: &DeckCall<'_>, given: &'a FormatTextItem, index: usize) -> Result<Item<'a>, ToolError> {
+    let target = Named {
+        address: given.target.clone().unwrap(),
+        place: None,
+    };
+    super::item(call, given, index, &target)
 }
 
 /// The slide as `items` leave it.
@@ -68,6 +58,7 @@ fn formatted(items: &[FormatTextItem]) -> String {
         .collect();
     let mut working = Working::new(deck.clone(), SeenIds::opened(package()), repo_office_tables());
     FormatTextEdit {
+        judged: Mutex::default(),
         items: &checked,
         language: "en-US",
     }
@@ -262,6 +253,7 @@ fn table_formatted(items: &[FormatTextItem]) -> Result<String, Value> {
     }
     let mut working = Working::new(deck.clone(), SeenIds::opened(package), repo_office_tables());
     FormatTextEdit {
+        judged: Mutex::default(),
         items: &checked,
         language: "en-US",
     }
@@ -370,6 +362,7 @@ fn formatted_body(package: &Package, items: &[FormatTextItem], part: &str, marke
         .collect();
     let mut working = Working::new(deck.clone(), SeenIds::opened(package.clone()), repo_office_tables());
     FormatTextEdit {
+        judged: Mutex::default(),
         items: &checked,
         language: "en-US",
     }
@@ -439,6 +432,7 @@ fn notes_are_formatted_as_0_1_formats_them() {
     let checked = vec![item(&call, &bold, 0).unwrap()];
     let mut working = Working::new(deck.clone(), SeenIds::opened(package), repo_office_tables());
     FormatTextEdit {
+        judged: Mutex::default(),
         items: &checked,
         language: "en-US",
     }
@@ -473,6 +467,7 @@ fn a_whole_table_is_found_again_on_the_version_the_edit_runs_on() {
         repo_office_tables(),
     );
     FormatTextEdit {
+        judged: Mutex::default(),
         items: &items,
         language: "en-US",
     }
@@ -496,6 +491,7 @@ fn formatted_with_notes(items: &[FormatTextItem]) -> (String, Value) {
         .collect();
     let mut working = Working::new(deck.clone(), SeenIds::opened(package()), repo_office_tables());
     let notes = FormatTextEdit {
+        judged: Mutex::default(),
         items: &checked,
         language: "en-US",
     }
