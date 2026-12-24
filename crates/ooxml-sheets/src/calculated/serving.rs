@@ -6,8 +6,8 @@
 //! Must not: change a cell that keeps its saved value, or calculate for one; or say anything of
 //! a cell hidden from the model.
 
-use super::{CalculateError, Calculated, Cause, Limits, Past, Reading, Room, Stopped, Value, Values};
-use crate::book::{BuiltinFormats, Cache, NumberFormat, Styles};
+use super::{CalculateError, Calculated, Cause, Limits, Past, Reading, Rests, Room, Stopped, Value, Values};
+use crate::book::{BuiltinFormats, Cache, NumberFormat, StaleReason, Styles};
 use crate::cells::{calculated, CellData, ReadSettings, TypedCell};
 use crate::{Area, Cell};
 use std::collections::HashMap;
@@ -32,6 +32,8 @@ pub struct Serving<'a> {
     sheet: Option<Sheet>,
     /// Whether each cell has a budget of its own ([`Serving::renewing`]).
     renewing: bool,
+    /// [`Reading::live`], once a cell asks for it.
+    live: Option<bool>,
 }
 
 /// A sheet a read's cells lie on.
@@ -50,6 +52,7 @@ impl<'a> Serving<'a> {
         Serving {
             reading: Reading {
                 point: settings.locale.decimal_separator == '.',
+                now: settings.now,
                 ..reading
             },
             settings,
@@ -57,6 +60,7 @@ impl<'a> Serving<'a> {
             formats: HashMap::new(),
             sheet: None,
             renewing: false,
+            live: None,
         }
     }
 
@@ -82,6 +86,21 @@ impl<'a> Serving<'a> {
         }
         let sheet = self.sheet.as_ref()?;
         sheet.at.filter(|_| !sheet.hidden.iter().any(|a| a.contains(cell.cell)))
+    }
+
+    /// Whether `cell` asks for its calculated value; one marked in a workbook where no formula
+    /// can rest on the clock keeps its saved value.
+    fn asks(&mut self, cell: &mut TypedCell) -> bool {
+        match &mut cell.formula {
+            Some(formula) if formula.cache == Cache::Marked => {
+                let live = *self.live.get_or_insert_with(|| self.reading.live());
+                if !live {
+                    formula.cache = Cache::Saved;
+                }
+                live
+            }
+            _ => Self::wants(cell),
+        }
     }
 
     /// Bytes a call holds of what it was served, taken from the session's budget until dropped.
@@ -114,7 +133,10 @@ impl<'a> Serving<'a> {
         cells: impl IntoIterator<Item = &'t mut TypedCell>,
     ) -> Result<Vec<(usize, Unserved)>, CalculateError> {
         let (mut places, mut asked) = (Vec::new(), Vec::new());
-        for (place, cell) in cells.into_iter().enumerate().filter(|(_, cell)| Self::wants(cell)) {
+        for (place, cell) in cells.into_iter().enumerate() {
+            if !self.asks(cell) {
+                continue;
+            }
             if let Some(sheet) = self.place(cell) {
                 places.push(place);
                 asked.push((sheet, cell));
@@ -148,10 +170,25 @@ impl<'a> Serving<'a> {
         };
         let formats = &mut self.formats;
         let served = cells.iter_mut().zip(found).map(|((_, cell), found)| {
+            let marked = cell.formula.as_mut().filter(|f| f.cache == Cache::Marked);
+            let is_marked = marked.is_some();
+            let stays = |c: &Calculated| c.rests == Rests::Neither && c.value.is_ok();
+            let kept = is_marked && found.as_ref().is_ok_and(stays);
+            if let Some(formula) = marked {
+                formula.cache = if kept {
+                    Cache::Saved
+                } else {
+                    Cache::Stale(StaleReason::RestsOnClock)
+                };
+            }
+            if kept {
+                return None;
+            }
             let Ok(Calculated {
                 value,
                 unverified,
                 style,
+                ..
             }) = found
             else {
                 return Some(Unserved::Limit);
@@ -159,6 +196,11 @@ impl<'a> Serving<'a> {
             match value {
                 Err(cause) => Some(Unserved::Cause(cause)),
                 Ok(value) => {
+                    let rests_on = if is_marked {
+                        Some(StaleReason::RecalculatedOnOpen)
+                    } else {
+                        rests_on
+                    };
                     let on = rests_on.filter(|_| unverified);
                     let format = formats.entry(style).or_insert_with(|| styles.format(style));
                     calculated(cell, data(value), format, workbook.date1904(), on);

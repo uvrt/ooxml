@@ -633,7 +633,7 @@ impl<'a> Placing<'a> {
         if formula.written().is_some_and(|t| self.external.holds(t)) {
             self.count("external");
         }
-        if !matches!(formula.cache, Cache::Saved | Cache::Calculated(_)) {
+        if !matches!(formula.cache, Cache::Saved | Cache::Marked | Cache::Calculated(_)) {
             self.unverified.add(&cell.address, formula.cache);
         }
     }

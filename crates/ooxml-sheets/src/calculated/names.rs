@@ -11,7 +11,7 @@ use crate::book::{fold_name, DefinedName};
 use crate::formula::read_prefix;
 use crate::{SheetsError, Workbook};
 use ooxml_base::pystr::casefold;
-use ooxml_formula::{tokens, Area, Reason, TokenKind};
+use ooxml_formula::{tokens, Area, Reached, Reason, TokenKind};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -84,6 +84,25 @@ impl Names {
         found
     }
 
+    /// What `text`, not one area, may rest on: a structured reference on its whole table, a name
+    /// on the clock where its own formula asks for it.
+    pub(super) fn reached(&self, workbook: &Workbook, text: &str, sheet: u32) -> Reached {
+        if let Some((table, _)) = text.split_once('[') {
+            let folded = casefold(table);
+            let tables = workbook.tables().unwrap_or_default();
+            let table = tables.iter().find(|t| casefold(&t.name) == folded);
+            let cells = table.and_then(|t| {
+                let on = place(workbook.sheets().iter().position(|s| s.name == t.sheet)).ok()?;
+                Some(whole(on, t.area?))
+            });
+            return cells.map_or(Reached::Nothing, Reached::Cells);
+        }
+        match self.name(workbook, text, sheet) {
+            Ok(name) if asks_the_clock(&name.formula) => Reached::Clock,
+            _ => Reached::Nothing,
+        }
+    }
+
     /// The defined name `text` names (`Rate`, `Stock!Rate`) on `sheet`: the sheet's own, else
     /// the workbook's (measured with a prefix too).
     fn name(&self, workbook: &Workbook, text: &str, sheet: u32) -> Result<&DefinedName, Reason> {
@@ -99,6 +118,11 @@ impl Names {
         };
         named(own).or_else(|| named(None)).ok_or(Reason::Reference)
     }
+}
+
+/// Whether a formula's text calls `TODAY` or `NOW`, as Excel writes them.
+pub(super) fn asks_the_clock(text: &str) -> bool {
+    crate::book::asks_the_clock(text.as_bytes())
 }
 
 fn place(at: Option<usize>) -> Result<u32, Reason> {

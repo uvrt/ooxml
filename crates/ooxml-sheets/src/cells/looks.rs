@@ -11,6 +11,7 @@
 use super::serial::is_real_day;
 use ooxml_base::pystr::py_space;
 use ooxml_base::pystr::{decimal_value, is_decimal};
+use ooxml_base::LocalMoment;
 use ooxml_numfmt::Locale;
 
 /// How a reader reads text as numbers and dates (0.1's locale and reader settings).
@@ -22,6 +23,8 @@ pub struct ReadSettings {
     pub grouping: bool,
     /// Whether text dates other than ISO 8601 are recognised, in the locale's order.
     pub local_dates: bool,
+    /// The moment `TODAY` and `NOW` give; `None`: they are not calculated.
+    pub now: Option<LocalMoment>,
 }
 
 impl Default for ReadSettings {
@@ -30,6 +33,7 @@ impl Default for ReadSettings {
             locale: ooxml_numfmt::EN_US,
             grouping: true,
             local_dates: false,
+            now: None,
         }
     }
 }

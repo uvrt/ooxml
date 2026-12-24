@@ -7,6 +7,7 @@ mod address;
 mod addresses;
 mod calculated;
 mod cell_formats;
+mod clock;
 mod filter_excel;
 mod regions;
 mod scan_streamed;

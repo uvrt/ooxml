@@ -10,7 +10,7 @@
 use super::grid::{CleanedCell, Grid};
 use super::{key_text, KeyFinder, Region, RegionCells, SourceError};
 use crate::book::Cache;
-use crate::calculated::{Limits, Reading, Serving, Taken, Unserved, Versions};
+use crate::calculated::{Limits, Reading, Seen, Serving, Taken, Unserved, Versions};
 use crate::cells::{CellData, Issue, ReadSettings, TypedCell, ValueType};
 use crate::clean::Cleaned;
 use crate::source::{Regions, SourceCache};
@@ -51,9 +51,18 @@ impl<'a> TableReading<'a> {
                 point: true, // the settings' ([`Serving::new`])
                 cancel,
                 limits: Limits::default(),
+                now: None, // the settings' too
+                seen: None,
             },
             settings,
         }
+    }
+
+    /// These noting in `seen` what the values calculated for them rest on.
+    #[must_use]
+    pub fn noting(mut self, seen: &'a Seen) -> TableReading<'a> {
+        self.reading.seen = Some(seen);
+        self
     }
 
     /// One read's calculation, nothing calculated yet.

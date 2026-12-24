@@ -6,6 +6,11 @@
 //! formula, calculated. [`Calculated::unverified`] says that a value rests on a saved one Excel
 //! would not vouch for ([`Workbook::calculation`]'s cache says which).
 //!
+//! **The clock.** `TODAY` and `NOW` give [`Reading::now`]. Where Excel keeps saved values it still
+//! calculates the formulas it marked; here only those of them whose calculation rests on the
+//! clock change ([`Port::live`]), and the others keep their saved value. Results are kept with
+//! what of the clock they rest on, and only those let go at another moment.
+//!
 //! **What stays untold.** A cell hidden from the model, on a withheld sheet or holding a
 //! redacted term is `withheld`, and so is all that reads it: an area that meets a hidden cell
 //! too, blank or not. The cause names the formula that reads it, never the cell read, and no
@@ -31,13 +36,16 @@ use crate::{Area, Cell, SheetsError, Workbook};
 use grid::{filling, Block, Found, Grid};
 use names::Names;
 use ooxml_base::pystr::py_space;
-use ooxml_base::Cancel;
-use ooxml_formula::{tokens, Calculation, Cells, Content, Formula, Formulas, NotCalculated, Results, Setup, TokenKind};
-pub use ooxml_formula::{ExcelError, Reason, Stopped, Value};
+use ooxml_base::{Cancel, LocalMoment, Resting};
+use ooxml_formula::{
+    tokens, Calculation, Cells, Clock, Content, Formula, Formulas, NotCalculated, Reached, Results, Setup, TokenKind,
+};
+pub use ooxml_formula::{ExcelError, Reason, Rests, Stopped, Value};
 pub(crate) use serving::Taken;
 pub use serving::{Serving, Unserved};
 use std::cell::{OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use versions::Room;
@@ -82,6 +90,48 @@ pub struct Reading<'a> {
     pub cancel: &'a dyn Cancel,
     /// How far it goes.
     pub limits: Limits,
+    /// The moment `TODAY` and `NOW` give; `None`: they are not calculated.
+    pub now: Option<LocalMoment>,
+    /// Where what its values rest on is noted.
+    pub seen: Option<&'a Seen>,
+}
+
+/// What of the clock the values one call calculated rest on: an answer made of them is another
+/// at another moment ([`Resting`]).
+#[derive(Debug, Default)]
+pub struct Seen(AtomicU8);
+
+impl Seen {
+    fn add(&self, rests: Rests) {
+        self.0.fetch_max(rests as u8, Ordering::Relaxed);
+    }
+
+    /// What it all rests on, calculated at `now`.
+    #[must_use]
+    pub fn resting(&self, now: Option<LocalMoment>) -> Resting {
+        let rests = match self.0.load(Ordering::Relaxed) {
+            0 => Rests::Neither,
+            1 => Rests::Day,
+            _ => Rests::Moment,
+        };
+        Resting { rests, now }
+    }
+}
+
+impl Reading<'_> {
+    fn clock(&self) -> Option<Clock> {
+        let (today, now) = self.now?.serial(self.workbook.date1904());
+        Some(Clock { today, now })
+    }
+
+    /// Whether a formula Excel marked may rest on the clock, in a workbook whose other saved
+    /// values stay: any formula asks for it, or cells are hidden from the model, which are not
+    /// to be told apart by this.
+    fn live(&self) -> bool {
+        let Reading { workbook, regions, .. } = self;
+        workbook.calculation().cache() == Cache::Saved
+            && (workbook.redaction().is_some() || regions.withholds() || workbook.asks_the_clock())
+    }
 }
 
 /// Why a cell's value is not calculated, as a reply may tell it.
@@ -103,6 +153,8 @@ pub struct Calculated {
     pub value: Result<Value, Cause>,
     /// It is, or rests on, a saved value Excel would not vouch for.
     pub unverified: bool,
+    /// What of the clock it rests on.
+    pub rests: Rests,
     /// The style of its cell.
     pub style: i64,
 }
@@ -216,7 +268,14 @@ impl Values {
             // what numbers read as text depends on it
             (held.point, held.results) = (reading.point, Results::default());
         }
+        let clock = reading.clock();
+        if held.clock != clock {
+            held.results = std::mem::take(&mut held.results).at(held.clock, clock);
+            held.clock = clock;
+        }
         let mut setup = Setup {
+            clock,
+            keeps: held.live,
             cells: reading.limits.cells,
             bytes: reading.limits.bytes,
             en_us: reading.point,
@@ -244,9 +303,9 @@ impl Values {
                 run = calculation(kept, setup);
                 value = run.value(at);
             }
-            let (value, unverified) = match value {
-                Ok(Value::NotCalculated(cause)) => (Err(port.told(&cause)), false),
-                Ok(value) => (Ok(value), run.unverified(at)),
+            let value = match value {
+                Ok(Value::NotCalculated(cause)) => Err(port.told(&cause)),
+                Ok(value) => Ok(value),
                 Err(Stopped::Limit) => {
                     let room = run.spent() <= setup.cells;
                     out.push(Err(if room { Past::Room } else { Past::Cells })); // those after it may be finished before
@@ -257,10 +316,13 @@ impl Values {
                     break;
                 }
             };
+            let (unverified, rests) = run.rests(at);
+            reading.seen.iter().for_each(|seen| seen.add(rests));
             let style = port.found(at, |found| found.cell.style());
             out.push(Ok(Calculated {
                 value,
                 unverified,
+                rests,
                 style: style.unwrap_or_default(),
             }));
         }
@@ -328,6 +390,10 @@ struct Held {
     hidden: Vec<Vec<Area>>,
     /// What its formulas' saved values are worth.
     cache: Cache,
+    /// [`Reading::live`].
+    live: bool,
+    /// The moment the results were made at.
+    clock: Option<Clock>,
     /// Whether the text of the formula in each cell a cause named is withheld.
     judged: RefCell<HashMap<ooxml_formula::Cell, bool>>,
     /// What it takes of the session's budget, once it was asked for.
@@ -360,6 +426,8 @@ impl Held {
             redacted,
             hidden: sheets.iter().map(|s| reading.regions.withheld(&s.name)).collect(),
             cache: workbook.calculation().cache(),
+            live: reading.live(),
+            clock: reading.clock(),
             judged: RefCell::default(),
             room: None,
         })
@@ -442,6 +510,7 @@ impl Port<'_> {
         // a block over a hidden cell is never as saved: that would tell whether the cell is
         let over = |area: Area| hidden.is_some_and(|hidden| hidden.iter().any(|h| meet(area, *h)));
         let kept = |block: &Block| self.held.cache.is_input() && !over(block.area);
+        let kept = |block: &Block| kept(block) && !(self.held.live && block.clocked);
         let block = match grid.barred(cells, kept, self.reading.cancel) {
             Ok(None) => return Ok(grid),
             Ok(Some(block)) => block,
@@ -452,7 +521,13 @@ impl Port<'_> {
             column: first.column.max(block.area.first.column),
         };
         let at = on(area.first.sheet, at);
-        Err((at, refused(Reason::Unsupported, block.kind, at)))
+        Err((
+            at,
+            match refused(Reason::Unsupported, block.kind, at) {
+                Content::Value(value) if self.held.live && block.clocked => Content::Resting(value),
+                refused => refused,
+            },
+        ))
     }
 
     /// What a stored cell holds.
@@ -471,15 +546,21 @@ impl Port<'_> {
                 value => value.unwrap_or(Content::Value(Value::Blank)),
             };
         };
+        let number = || Some(u64::from(at.sheet) << 32 | u64::from(grid.number(found)?));
         match value {
-            Some(Content::Value(value)) if self.held.cache == Cache::Saved => return Content::Value(value),
+            Some(Content::Value(value)) if self.held.cache == Cache::Saved => {
+                let asked = self.held.live && formula.marked() && formula.kind() != FormulaKind::DataTable;
+                return number()
+                    .filter(|_| asked)
+                    .map_or(Content::Value(value), Content::Formula);
+            }
             Some(Content::Value(value)) if self.held.cache.is_input() => return Content::Unverified(value),
             Some(Content::Withheld) if self.held.cache.is_input() => return Content::Withheld,
             _ => {}
         }
-        match (filling(&formula), grid.number(found)) {
+        match (filling(&formula), number()) {
             (Some(kind), _) => refused(Reason::Unsupported, kind, at),
-            (None, Some(number)) => Content::Formula(u64::from(at.sheet) << 32 | u64::from(number)),
+            (None, Some(number)) => Content::Formula(number),
             (None, None) => refused(Reason::Unreadable, "formula", at),
         }
     }
@@ -544,7 +625,11 @@ impl Port<'_> {
                 return Some(grid.index.formula_of(master, read));
             }
         }
-        Some(self.parse(formula.text()?, at))
+        let read = self.parse(formula.text()?, at);
+        Some(match filling(&formula) {
+            Some(kind) => Arc::new(read.refused(Reason::Unsupported, kind)),
+            None => read,
+        })
     }
 
     fn parse(&self, text: &str, at: ooxml_formula::Cell) -> Arc<Formula> {
@@ -660,6 +745,19 @@ impl Cells for Port<'_> {
 
     fn named(&self, text: &str, at: ooxml_formula::Cell) -> Result<ooxml_formula::Area, Reason> {
         self.held.names.area(self.reading.workbook, text, at.sheet)
+    }
+
+    fn saved(&self, at: ooxml_formula::Cell) -> Option<Value> {
+        let grid = self.grid(at).ok()?;
+        let found = grid.at(plain(at))?;
+        match self.value(found.cell, at)? {
+            Content::Value(value) if found.cell.formula()?.marked() => Some(value),
+            _ => None,
+        }
+    }
+
+    fn reached(&self, text: &str, at: ooxml_formula::Cell) -> Reached {
+        self.held.names.reached(self.reading.workbook, text, at.sheet)
     }
 
     fn withholds(&self, text: &str) -> bool {

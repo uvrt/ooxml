@@ -1019,7 +1019,7 @@ impl Pass<'_> {
             formula.cache = if cell.issue == Some(Issue::NoCachedValue) {
                 Cache::Absent
             } else {
-                self.cache
+                self.cache.of(node.formula().is_some_and(|f| f.marked()))
             };
         }
         cell

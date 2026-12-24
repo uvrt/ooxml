@@ -130,12 +130,40 @@ pub struct Workbook {
     styles: Once<Option<Tree>>,
     names: Once<Arc<[DefinedName]>>,
     tables: Once<Arc<[Table]>>,
+    /// Whether a formula asks for the clock, looked for once ([`Workbook::asks_the_clock`]).
+    clocked: OnceLock<bool>,
     /// Each sheet part's store, built once when first read (`None`: no such part).
     stores: Mutex<HashMap<String, Arc<StoreSlot>>>,
     /// The stores of the versions before, of the sheets it has no store of yet.
     before: ReadSheets,
     /// The terms redacted from every text it gives.
     redaction: Option<Arc<Redaction>>,
+}
+
+/// Whether `text` calls `TODAY` or `NOW`, as Excel writes them.
+pub(crate) fn asks_the_clock(text: &[u8]) -> bool {
+    let mut calls = text.iter().enumerate().filter(|(_, b)| **b == b'(');
+    calls.any(|(at, _)| {
+        text.get(..at)
+            .is_some_and(|t| t.ends_with(b"TODAY") || t.ends_with(b"NOW"))
+    })
+}
+
+fn read_asks_the_clock(mut reader: impl std::io::Read) -> std::io::Result<bool> {
+    const CALL: usize = "TODAY(".len();
+    let mut read = vec![0; 1 << 16];
+    let mut kept = 0;
+    loop {
+        let count = reader.read(read.get_mut(kept..).unwrap_or_default())?;
+        let held = kept + count;
+        if count == 0 || asks_the_clock(read.get(..held).unwrap_or_default()) {
+            return Ok(count > 0);
+        }
+        // a call may go on in what is read next
+        let from = held.saturating_sub(CALL);
+        read.copy_within(from..held, 0);
+        kept = held - from;
+    }
 }
 
 fn once<T: Clone>(cell: &Once<T>, make: impl FnOnce() -> Result<T, SheetsError>) -> Result<T, SheetsError> {
@@ -212,6 +240,7 @@ impl Workbook {
             styles: OnceLock::new(),
             names: OnceLock::new(),
             tables: OnceLock::new(),
+            clocked: OnceLock::new(),
             stores: Mutex::new(HashMap::new()),
             before: ReadSheets::default(),
             redaction: None,
@@ -554,6 +583,21 @@ impl Workbook {
         once(&self.names, || {
             let holder = self.root().child_elements().find(|e| is_main(e, "definedNames"));
             Ok(names::read_names(holder.map(|h| &**h), &self.sheets).into())
+        })
+    }
+
+    /// Whether any formula or defined name calls `TODAY` or `NOW`: the text of the parts, looked
+    /// through once and not read as cells. A comment or a text that holds the call counts too:
+    /// that costs time alone. False for a part that cannot be read.
+    pub(crate) fn asks_the_clock(&self) -> bool {
+        *self.clocked.get_or_init(|| {
+            let names = self.defined_names().unwrap_or_default();
+            let parts = || self.sheets.iter().filter_map(|sheet| sheet.part.as_deref());
+            names.iter().any(|name| asks_the_clock(name.formula.as_bytes()))
+                || parts().any(|part| {
+                    let reader = self.package.reader(part).ok().flatten();
+                    reader.is_some_and(|reader| read_asks_the_clock(reader).unwrap_or(false))
+                })
         })
     }
 

@@ -156,7 +156,11 @@ pub fn stored_sheet(workbook: &Workbook, sheet: &SheetEntry) -> Result<StoredShe
                 continue;
             };
             let formula = forms.formula(&f, at);
-            let cache = if value.is_some() { worth } else { Cache::Absent };
+            let cache = if value.is_some() {
+                worth.of(f.marked())
+            } else {
+                Cache::Absent
+            };
             *asks |= Serving::calculates(cache);
             out.insert(
                 at,
