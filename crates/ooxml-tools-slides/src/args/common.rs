@@ -188,12 +188,21 @@ pub struct TextFrame {
     pub autofit: Option<Autofit>,
 }
 
+#[allow(missing_docs)]
+#[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AdjustmentUnit {
+    Raw,
+    Degrees,
+}
+
 /// One adjustment of a shape's preset geometry.
+#[allow(missing_docs)]
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
 pub struct Adjustment {
-    /// adj, adj1...
+    /// adj, adj1... Arcs, pie, chord: adj1 start, adj2 end.
     pub name: String,
-    /// 1/100000 of the shorter side.
-    #[arg(minimum = -1000000, maximum = 1000000)]
     pub value: f64,
+    /// degrees: an angle, clockwise, 0 right. raw: 1/100000 of a side, mostly the shorter.
+    #[arg(sent_required)]
+    pub unit: Option<AdjustmentUnit>,
 }

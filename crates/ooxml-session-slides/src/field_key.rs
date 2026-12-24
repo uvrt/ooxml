@@ -2,16 +2,18 @@
 //! slides, layouts and masters draw (a layout's or master's placeholders are not drawn on a
 //! slide), by (field type, run language) per part
 //! ([`DeckFields`], carried from version to version with only the changed parts read again),
-//! and what they show at an ask's date and in its language ([`DeckFields::key`]: the
+//! whether a chart is among what the part draws; and what they show at an ask's date and in its language ([`DeckFields::key`]: the
 //! evaluated strings, a run with no stated language evaluated in the ask's), hashed short
 //! for the deck feed's token (`<nonce>-<seq>~<hash>`). Two asks whose dates and languages
-//! show the same strings have one key: a clock that moved without changing what the deck
+//! show the same strings have one key (with a chart, two asks whose locales write numbers and
+//! dates alike; en-US's is the key of a deck without one): a clock that moved without changing what the deck
 //! shows paints nothing again.
 //!
 //! Must not: paint, read a part that did not change, or look at notes (the feed draws none).
 
 use ooxml_drawingml::text::TextBody;
 use ooxml_drawingml::tree::Node;
+use ooxml_numfmt::{Locale, EN_US};
 use ooxml_slides::{Deck, PartKind, SlideEntry};
 use ooxml_slides_layout::fields::{date_format_index, evaluate, Clock, FieldContext};
 use ooxml_slides_render::RenderOptions;
@@ -29,11 +31,18 @@ pub(crate) fn language_of(options: &RenderOptions) -> &str {
     options.language.as_deref().unwrap_or("en-US")
 }
 
-/// The date fields of one version's slides, layouts and masters, by part (a part with none
-/// left out).
+/// What of a part's drawing follows the ask: its date fields, and whether it draws a chart.
+#[derive(Debug, Default)]
+struct Shown {
+    dates: BTreeSet<Field>,
+    chart: bool,
+}
+
+/// What follows the ask in one version's slides, layouts and masters, by part (a part with
+/// nothing of it left out).
 #[derive(Debug, Clone, Default)]
 pub(crate) struct DeckFields {
-    parts: HashMap<String, Arc<BTreeSet<Field>>>,
+    parts: HashMap<String, Arc<Shown>>,
 }
 
 impl DeckFields {
@@ -71,7 +80,7 @@ impl DeckFields {
     }
 
     fn read(&mut self, deck: &Deck, part: &str, kind: PartKind) -> Result<(), ooxml_slides::SlidesError> {
-        let mut found = BTreeSet::new();
+        let mut found = Shown::default();
         // a layout's or master's placeholder is never drawn on a slide
         let template = kind != PartKind::Slide;
         let mut walk = |shapes: &[Node]| {
@@ -85,14 +94,14 @@ impl DeckFields {
             PartKind::Layout => deck.layout(part)?.iter().for_each(|p| walk(&p.sheet.shapes)),
             _ => deck.master(part)?.iter().for_each(|p| walk(&p.sheet.shapes)),
         }
-        if !found.is_empty() {
+        if found.chart || !found.dates.is_empty() {
             self.parts.insert(part.to_owned(), Arc::new(found));
         }
         Ok(())
     }
 
-    /// Whether slide `entry` may show a date field: its part, its layout or its master
-    /// holds one.
+    /// Whether slide `entry` may show a date field or a chart: its part, its layout or its
+    /// master holds one.
     pub(crate) fn shows(&self, entry: &SlideEntry) -> bool {
         [Some(&entry.part), entry.layout.as_ref(), entry.master.as_ref()]
             .into_iter()
@@ -101,22 +110,26 @@ impl DeckFields {
     }
 
     /// The key of a painting under `options`: each date field's text at its date, in its
-    /// run's language (else `options`'), hashed short.
+    /// run's language (else `options`'), and for a chart the locale where it is not en-US,
+    /// hashed short.
     pub(crate) fn key(&self, options: &RenderOptions) -> String {
-        self.key_at(options.now, language_of(options))
+        self.key_at(options.now, language_of(options), &options.numbers)
     }
 
-    fn key_at(&self, now: Clock, language: &str) -> String {
+    fn key_at(&self, now: Clock, language: &str, numbers: &Locale) -> String {
         let at = FieldContext {
             slide_number: None,
             now,
             language: Some(language),
         };
-        let fields: BTreeSet<&Field> = self.parts.values().flat_map(|f| f.iter()).collect();
+        let fields: BTreeSet<&Field> = self.parts.values().flat_map(|f| f.dates.iter()).collect();
         let mut written = String::new();
         for (kind, lang) in fields {
             let text = evaluate(Some(kind), "", lang.as_deref(), &at);
             written.push_str(&format!("{kind}\u{1}{}\u{1}{text}\n", lang.as_deref().unwrap_or("")));
+        }
+        if *numbers != EN_US && self.parts.values().any(|f| f.chart) {
+            written.push_str(&format!("chart\u{1}{numbers:?}\n"));
         }
         ooxml_base::sha1::hex_prefix(written.as_bytes(), HASH_DIGITS)
     }
@@ -131,12 +144,12 @@ fn placeholder(node: &Node) -> bool {
     }
 }
 
-fn node_fields(node: &Node, out: &mut BTreeSet<Field>) {
+fn node_fields(node: &Node, out: &mut Shown) {
     match node {
-        Node::Shape(shape) => body_fields(shape.text.as_ref(), out),
+        Node::Shape(shape) => body_fields(shape.text.as_ref(), &mut out.dates),
         Node::Table(table) => {
             for cell in table.rows.iter().flat_map(|r| &r.cells) {
-                body_fields(cell.text.as_ref(), out);
+                body_fields(cell.text.as_ref(), &mut out.dates);
             }
         }
         Node::Group(group) => {
@@ -144,7 +157,8 @@ fn node_fields(node: &Node, out: &mut BTreeSet<Field>) {
                 node_fields(child, out);
             }
         }
-        Node::Connector(_) | Node::Picture(_) | Node::Frame(_) => {}
+        Node::Frame(frame) => out.chart |= frame.what == "chart",
+        Node::Connector(_) | Node::Picture(_) => {}
     }
 }
 
@@ -162,10 +176,11 @@ mod tests {
     use super::*;
 
     fn fields(found: &[(&str, Option<&str>)]) -> DeckFields {
-        let set: BTreeSet<Field> = found
+        let dates = found
             .iter()
             .map(|(k, l)| ((*k).to_owned(), l.map(str::to_owned)))
             .collect();
+        let set = Shown { dates, chart: false };
         DeckFields {
             parts: HashMap::from([("ppt/slides/slide1.xml".to_owned(), Arc::new(set))]),
         }
@@ -186,15 +201,47 @@ mod tests {
     fn the_key_follows_what_the_fields_show_not_the_clock() {
         let dated = fields(&[("datetime4", None)]);
         // a date-only field: the hour does not show
-        assert_eq!(dated.key_at(at(4, 9), "de-DE"), dated.key_at(at(4, 17), "de-DE"));
-        assert_ne!(dated.key_at(at(4, 9), "de-DE"), dated.key_at(at(5, 9), "de-DE"));
-        assert_ne!(dated.key_at(at(4, 9), "de-DE"), dated.key_at(at(4, 9), "fr-FR"));
+        assert_eq!(
+            dated.key_at(at(4, 9), "de-DE", &EN_US),
+            dated.key_at(at(4, 17), "de-DE", &EN_US)
+        );
+        assert_ne!(
+            dated.key_at(at(4, 9), "de-DE", &EN_US),
+            dated.key_at(at(5, 9), "de-DE", &EN_US)
+        );
+        assert_ne!(
+            dated.key_at(at(4, 9), "de-DE", &EN_US),
+            dated.key_at(at(4, 9), "fr-FR", &EN_US)
+        );
         // a run of its own language does not follow the ask's
         let own = fields(&[("datetime4", Some("de-DE"))]);
-        assert_eq!(own.key_at(at(4, 9), "de-DE"), own.key_at(at(4, 9), "fr-FR"));
+        assert_eq!(
+            own.key_at(at(4, 9), "de-DE", &EN_US),
+            own.key_at(at(4, 9), "fr-FR", &EN_US)
+        );
         // no date field: one key whatever the ask
         let none = DeckFields::default();
-        assert_eq!(none.key_at(at(4, 9), "de-DE"), none.key_at(at(9, 1), "fr-FR"));
-        assert_eq!(none.key_at(at(4, 9), "de-DE").len(), HASH_DIGITS);
+        assert_eq!(
+            none.key_at(at(4, 9), "de-DE", &EN_US),
+            none.key_at(at(9, 1), "fr-FR", &EN_US)
+        );
+        assert_eq!(none.key_at(at(4, 9), "de-DE", &EN_US).len(), HASH_DIGITS);
+    }
+
+    #[test]
+    fn a_charts_key_follows_the_locale() {
+        let dutch = Locale::new(',', '.', "dmy", "nl-NL", ';').unwrap();
+        let key = |chart: bool, numbers: &Locale| {
+            let shown = Shown {
+                chart,
+                ..Shown::default()
+            };
+            let parts = HashMap::from([("ppt/slides/slide1.xml".to_owned(), Arc::new(shown))]);
+            DeckFields { parts }.key_at(at(4, 9), "en-US", numbers)
+        };
+        assert_ne!(key(true, &dutch), key(true, &EN_US));
+        assert_eq!(key(false, &dutch), key(false, &EN_US));
+        // en-US: the key it had before charts were counted
+        assert_eq!(key(true, &EN_US), key(false, &EN_US));
     }
 }

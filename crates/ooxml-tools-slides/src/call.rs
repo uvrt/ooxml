@@ -14,7 +14,7 @@
 use crate::edit::DeckEditor;
 use crate::minimum::TextMinimums;
 use ooxml_fonts::OfficeTables;
-use ooxml_numfmt::Locale;
+use ooxml_numfmt::{Locale, EN_US};
 use ooxml_slides::Deck;
 use ooxml_slides_layout::fields::Clock;
 use ooxml_tools::problems::Problem;
@@ -326,6 +326,12 @@ impl<'a> DeckCall<'a> {
         clock_at(self.date)
     }
 
+    /// The locale a chart's numbers are drawn in: the call's, en-US where none was set.
+    #[must_use]
+    pub fn numbers(&self) -> &'a Locale {
+        self.sources.locale.unwrap_or(&EN_US)
+    }
+
     /// How the call measures the deck's text: at its clock, with the application's font
     /// folders.
     #[must_use]
@@ -334,6 +340,7 @@ impl<'a> DeckCall<'a> {
             clock: self.clock(),
             faces: self.checking.faces,
             layouts: self.checking.layouts,
+            numbers: self.numbers(),
             office: self.office,
         }
     }

@@ -12,6 +12,7 @@ use crate::fonts::SlideFonts;
 use crate::lower::{lower_sheet, Lowered};
 use ooxml_drawingml::drawable::{BlipEffects, Element as DrawableElement, Fill, Meta};
 use ooxml_drawingml::units::emu_to_px;
+use ooxml_numfmt::{Locale, EN_US};
 use ooxml_render::effect::render_blip_effects;
 use ooxml_render::fill::fill_attrs;
 use ooxml_render::{render_element, Painter, POWERPOINT};
@@ -37,6 +38,9 @@ pub struct RenderOptions {
     pub now: Clock,
     /// The caller's language: a date field without a measured one is drawn in it.
     pub language: Option<String>,
+    /// How a chart's numbers and dates are written: the caller's locale's separators, date
+    /// order and month names, en-US unless given.
+    pub numbers: Locale,
     /// Draw a hyperlink as an `a` element around what it covers.
     pub hyperlinks: bool,
     /// Mark the document for an editor (0.3.10's `edit_marks`): each member's resources
@@ -62,6 +66,7 @@ impl RenderOptions {
             height: None,
             now,
             language: None,
+            numbers: EN_US,
             hyperlinks: true,
             edit_marks: false,
             pictures_by_reference: false,
@@ -279,6 +284,7 @@ pub fn render_slide(
     };
     let mut fitting = Fitting::new(deck, entry, options.now, &fonts.measure, office);
     fitting.language = options.language.as_deref();
+    fitting.numbers = &options.numbers;
     let parts = SheetParts::of_slide(entry);
     let lowered = lower_sheet(deck, parts, Sheet::Slide(entry.id), &slide, &fitting)?;
     let mut svg = draw(deck, &lowered, fonts, options, "");

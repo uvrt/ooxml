@@ -6,7 +6,7 @@
 //! shadow and soft edge (`effects`),
 //! its text's sizes and colours and its symbols (`symbols`), its connections, its picture's pixels
 //! and its table's cells; a freeform's outline as the path data `ppt_add_shape` takes
-//! ([`outline`]), in the points of its `box`.
+//! ([`outline`]), in the points of its `box`; a preset's stated adjustments ([`adjusted`]).
 //!
 //! What a shape looks like is the resolver's (`SheetContext`): the kind of fill drawn, the
 //! colour drawn and the colour as stated where the resolver chose it (`FillSource`), the
@@ -24,7 +24,9 @@ use crate::read::sheet::{box_pt, pt, Frame, Member, Shape, Sheet};
 use ooxml_base::pyfmt::{general, round2};
 use ooxml_base::pystr::py_int;
 use ooxml_colour::SourceColour;
+use ooxml_drawingml::adjustments;
 use ooxml_drawingml::freeform::path_data;
+use ooxml_drawingml::guides::DEGREE;
 use ooxml_drawingml::read::colour::colour_node;
 use ooxml_drawingml::read::geometry::geometry_spec;
 use ooxml_drawingml::resolve::Resolved;
@@ -203,6 +205,29 @@ fn outline(shape: &Shape<'_>, bounds: Option<Frame>, drawn: Option<Frame>, data:
     }
 }
 
+/// The adjustments a preset states, as `ppt_add_shape` and `ppt_set_shape` take them: an
+/// angle in degrees with its `unit`, any other raw. Nothing where it states none.
+fn adjusted(shape: &Shape<'_>, data: &mut Map<String, Value>) {
+    let Some(geometry) = child(shape.element, "spPr").and_then(|p| child(p, "prstGeom")) else {
+        return;
+    };
+    let preset = attr(geometry, "prst").unwrap_or_default();
+    let given: Vec<Value> = adjustments::stated(geometry)
+        .into_iter()
+        .map(|(name, value)| {
+            #[allow(clippy::cast_precision_loss, reason = "an angle is far below 2^52")]
+            if adjustments::is_angle_of(preset, &name) {
+                json!({"name": name, "value": value as f64 / DEGREE, "unit": "degrees"})
+            } else {
+                json!({"name": name, "value": value})
+            }
+        })
+        .collect();
+    if !given.is_empty() {
+        data.insert("adjustments".into(), Value::Array(given));
+    }
+}
+
 /// A shape's `p:cNvPr`.
 fn info<'t>(shape: &Shape<'t>) -> Option<&'t Element> {
     elements(shape.element)
@@ -340,6 +365,7 @@ impl At<'_, '_> {
         let kind = shape.kind();
         if kind == "sp" {
             data.insert("preset".into(), shape.preset().map_or(Value::Null, Value::from));
+            adjusted(shape, &mut data);
             outline(shape, bounds, drawn, &mut data);
             Self::filled(shape, resolved, &mut data);
             if let Some((resolution, body)) = resolved.and_then(|r| body_of(r).map(|b| (r, b))) {

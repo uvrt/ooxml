@@ -59,6 +59,7 @@ pub fn render_template(
     };
     let mut fitting = Fitting::template(deck, &resolved, options.now, &fonts.measure, office);
     fitting.language = options.language.as_deref();
+    fitting.numbers = &options.numbers;
     let parts = SheetParts::of_template(&resolved);
     let mut lowered = lower_sheet(deck, parts, template.key.clone(), &resolved.view, &fitting)?;
     let (width, _) = deck.size();

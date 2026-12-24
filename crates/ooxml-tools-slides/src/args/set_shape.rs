@@ -46,7 +46,7 @@ pub struct SetShapeItem {
     pub soft_edge: Option<f64>,
     /// New geometry, e.g. roundRect.
     pub preset: Option<String>,
-    /// Preset adjustments.
+    /// Preset adjustments; one left out stays.
     pub adjustments: Option<Vec<Adjustment>>,
     pub name: Option<String>,
     /// Alt text; "" removes.

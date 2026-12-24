@@ -8,6 +8,9 @@
 //! - colours, fills and lines through the chart's resolution on the slide
 //!   ([`ooxml_slides_layout::chart`]: its `c:clrMapOvr` over the master's map, else the
 //!   slide's colours), a picture fill loaded from the chart's part;
+//! - its numbers and dates in the caller's locale ([`ooxml_slides_layout::Fitting::numbers`]), as PowerPoint
+//!   writes them in the computer's, whatever the chart's `c:lang` or a code's `[$-413]` says of
+//!   the separators (powerpoint/observations/chart-locale-powerpoint.json);
 //! - a rich title's text as a plain text box's, laid out as the slide's text is.
 //!
 //! A chart that does not read, holds no kind the layout draws, or has no area is drawn as
@@ -144,7 +147,7 @@ impl Lowering<'_> {
             style: chart_style(&resolution.scope, &chart, package),
             resolve: &resolution,
             rules: &POWERPOINT,
-            locale: &ooxml_numfmt::Locale::default(),
+            locale: self.fitting.numbers,
             default_title: Some(DEFAULT_TITLE.to_owned()),
             office: Arc::clone(self.fitting.office),
         };
