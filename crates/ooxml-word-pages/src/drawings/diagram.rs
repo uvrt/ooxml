@@ -179,7 +179,7 @@ impl Reading<'_, '_> {
                 let inner = g
                     .child_xfrm
                     .as_ref()
-                    .map_or_else(|| own, |c| Transform::of(c.x, c.y, c.width, c.height));
+                    .map_or(own, |c| Transform::of(c.x, c.y, c.width, c.height));
                 // The group's effects are read (and said) as docx2svg reads them; a group
                 // draws none.
                 let _ = self.job.colours.effects(g.effects.as_ref(), None, self.said);

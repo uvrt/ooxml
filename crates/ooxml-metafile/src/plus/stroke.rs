@@ -347,7 +347,7 @@ fn ends(fig: &Figure) -> Option<(End, End)> {
     let direction = |a: (f64, f64), b: (f64, f64)| {
         let (dx, dy) = (a.0 - b.0, a.1 - b.1);
         let length = hypot(dx, dy);
-        (length != 0.0).then(|| (dx / length, dy / length))
+        (length != 0.0).then_some((dx / length, dy / length))
     };
     let first = *pts.first()?;
     let last = *pts.last()?;
