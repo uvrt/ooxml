@@ -1,1 +1,0 @@
-- `word_find_asset` runs inside `read_batch` and `batch`.

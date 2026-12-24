@@ -4,6 +4,14 @@ Versions are those in `pyproject.toml`; none is published to PyPI yet. Each vers
 reaches `main` is tagged `v<version>` on the commit that brought it, from 0.62.0; the
 earlier ones were never tagged.
 
+## 0.131.8 -- v2026.12.25
+
+### Changed
+
+- A definition that states one of an application's limits (`batch`, `read_batch`, `render`,
+  `xlsx_set_cells`, and the default `limit` of `xlsx_read` and `xlsx_query`) states the toolbox's
+  own `Limits`. With the default limits these definitions are unchanged.
+
 ## 0.131.7 -- v2026.12.24.1
 
 ### Added

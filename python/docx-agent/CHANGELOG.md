@@ -5,6 +5,12 @@ docx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail of every phase.
 
+## 0.4.8 -- v2026.12.25
+
+### Fixed
+
+- `word_find_asset` runs inside `read_batch` and `batch`.
+
 ## 0.4.7 -- v2026.12.24
 
 ### Fixed
