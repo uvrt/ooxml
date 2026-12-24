@@ -52,6 +52,7 @@ pub mod slide_refs;
 pub mod slides;
 pub mod smartart;
 pub mod tables;
+mod targets;
 pub mod text;
 pub mod undo_scope;
 

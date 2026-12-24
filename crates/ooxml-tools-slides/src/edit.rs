@@ -16,6 +16,8 @@ use ooxml_opc::name::{normalize, rels_for};
 use ooxml_opc::release::{extension_of, lasting_extensions, references, release, Released};
 use ooxml_opc::{Package, PartVersion, CONTENT_TYPES_PART};
 use ooxml_slides::provenance::tags::Stored;
+use ooxml_slides::reshape::{element_at, node_path, replaced_at};
+use ooxml_slides::stamp::{identity_kept, stamped_shape};
 use ooxml_slides::{slide_ids_in, Deck, LedgerKey, PartKind, Seen, SeenIds, ShapeIndex};
 use ooxml_tools::ToolError;
 use ooxml_xml::Tree;
@@ -97,6 +99,9 @@ pub struct Working {
     /// edit wrote before it (a slide added: the presentation, its relationships, the content
     /// types) is not read again with every slide's relationships each time.
     last: Mutex<Option<Deck>>,
+    /// The shapes of the tree indexed last, by its root: an edit of many shapes of a slide asks
+    /// for each of them again and again ([`Working::index`]).
+    indexed: Option<(Arc<ooxml_xml::Element>, Arc<ShapeIndex>)>,
 }
 
 /// What an edit read, which its commit depends on.
@@ -194,6 +199,7 @@ impl Working {
             shapes_only: false,
             office,
             last: Mutex::new(None),
+            indexed: None,
         }
     }
 
@@ -477,19 +483,49 @@ impl Working {
     ) -> Result<Option<R>, ToolError> {
         self.reads_shape(part, local);
         let tree = self.tree(part)?;
-        let stamped = ooxml_slides::stamp::stamped(tree.root(), local);
-        let base = stamped.as_ref().unwrap_or_else(|| tree.root());
-        let mut answer = None;
-        let changed = ooxml_slides::reshape::with_shape(base, local, |shape| {
-            let (new, out) = change(shape)?;
-            answer = Some(out);
-            (new != *shape).then_some(new)
-        });
-        if let Some(root) = changed {
-            self.watch(part, &tree);
-            self.put(part, tree.with_root(Arc::new(root)));
+        let index = self.index(&tree);
+        let root = tree.root();
+        let Some(nodes) = index.find(local).and_then(|found| node_path(root, &found.path)) else {
+            return Ok(None);
+        };
+        let Some(shape) = element_at(root, &nodes) else {
+            return Ok(None);
+        };
+        let stamped = stamped_shape(root, shape, local);
+        let base = stamped.as_ref().unwrap_or(shape);
+        let Some((new, out)) = change(base) else {
+            return Ok(None);
+        };
+        if new != *base {
+            self.watched
+                .entry(normalize(part))
+                .or_default()
+                .extend(references(shape));
+            let kept = identity_kept(base, &new);
+            if let Some(root) = replaced_at(root, &nodes, new) {
+                let after = tree.with_root(Arc::new(root));
+                if kept {
+                    debug_assert_eq!(*index, ShapeIndex::of_part(after.root()), "{part} {local}");
+                    self.indexed = Some((Arc::clone(after.root()), index));
+                }
+                self.put(part, after);
+            }
         }
-        Ok(answer)
+        Ok(Some(out))
+    }
+
+    /// The shapes of `tree`, a slide's, layout's or master's as the edit has it: kept for the
+    /// next one that asks, and across [`Working::change_shape`], which leaves the others and
+    /// their ids as they were.
+    pub(crate) fn index(&mut self, tree: &Tree) -> Arc<ShapeIndex> {
+        if let Some((root, index)) = &self.indexed {
+            if Arc::ptr_eq(root, tree.root()) {
+                return Arc::clone(index);
+            }
+        }
+        let index = Arc::new(ShapeIndex::of_part(tree.root()));
+        self.indexed = Some((Arc::clone(tree.root()), Arc::clone(&index)));
+        index
     }
 
     /// The relationships `part` refers to as `tree` (before a change), kept for the edit's
@@ -511,7 +547,7 @@ impl Working {
         let tree = self.tree(part)?;
         // (the ids in use are every shape's)
         self.reads_members(part);
-        let index = ShapeIndex::of_part(tree.root());
+        let index = self.index(&tree);
         self.reads.seen.insert(key.clone());
         let (ids, seen) = self
             .seen

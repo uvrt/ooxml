@@ -80,7 +80,9 @@ and turns it off. The tools never see the copies. pptx-agent's
 
 Calls on one document run one at a time in the order the model emitted them; calls on
 different documents run concurrently. A mutating call is one undo step, and a failed one
-changes nothing.
+changes nothing. A deck call whose targets already had every value given is no step either: `changed`
+is empty, `unchanged` lists the targets by the properties (`[{"set": ["fill"], "targets": [...]}]`),
+and the summary says no undo step was made.
 
 **Reads of the committed version (round 45, R64, 0.97.0).** Where a format copies its
 documents (docx-agent's Word documents), the Rust host keeps the version a changing call

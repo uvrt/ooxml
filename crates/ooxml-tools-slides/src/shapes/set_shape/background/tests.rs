@@ -63,8 +63,11 @@ fn run_on(data: &[u8], items: Value, image: bool) -> Result<(Value, Vec<(String,
         .collect();
     let map: Map<String, Value> = arguments.as_object().unwrap().clone();
     let mut working = Working::new(deck, SeenIds::opened(package), repo_office_tables());
+    let targets = super::super::targets_of(&args.items, "ppt_set_shape", &map, &mut Vec::new()).unwrap();
     let edit = SetShapeEdit {
         items: &args.items,
+        targets: &targets,
+        judged: std::sync::Mutex::default(),
         pictures: ooxml_tools_pictures::PictureInputs {
             assets: None,
             kept: None,
@@ -263,8 +266,11 @@ fn drawn(items: Value) -> Vec<String> {
     let (args, _) = SetShape::accept(arguments.clone(), Some("pptx")).unwrap();
     let map: Map<String, Value> = arguments.as_object().unwrap().clone();
     let mut working = Working::new(deck, SeenIds::opened(package), repo_office_tables());
+    let targets = super::super::targets_of(&args.items, "ppt_set_shape", &map, &mut Vec::new()).unwrap();
     let edit = SetShapeEdit {
         items: &args.items,
+        targets: &targets,
+        judged: std::sync::Mutex::default(),
         pictures: ooxml_tools_pictures::PictureInputs {
             assets: None,
             kept: None,

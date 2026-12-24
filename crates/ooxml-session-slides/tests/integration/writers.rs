@@ -284,21 +284,25 @@ fn table_call(rng: &mut Rng, d: &str, table: &str) -> (&'static str, Value) {
     ("ppt_edit_table", arguments)
 }
 
-/// The shape `target` restacked or lined up on the slide; with `other`, the two grouped; a
-/// `group` ungrouped.
+/// The shape `target` restacked or lined up on the slide; with `other`, the two grouped or moved
+/// together; a `group` ungrouped.
 fn arrange_call(
     rng: &mut Rng,
     d: &str,
     (target, other): (&str, &str),
     group: Option<&String>,
 ) -> (&'static str, Value) {
-    let arguments = match rng.below(7) {
+    let arguments = match rng.below(8) {
         4 => {
             let edge = ["left", "top", "center"][rng.below(3)];
             serde_json::json!({"doc": d, "targets": [target], "action": "align", "edge": edge, "to": "slide"})
         }
         5 if other != target => serde_json::json!({"doc": d, "targets": [target, other], "action": "group"}),
         6 if group.is_some() => serde_json::json!({"doc": d, "targets": [group], "action": "ungroup"}),
+        7 => {
+            let (dx, dy) = (rng.below(3) * 10, rng.below(3) * 10);
+            serde_json::json!({"doc": d, "targets": [target, other], "action": "move", "dx": dx, "dy": dy})
+        }
         pick => {
             let action = ["front", "back", "forward", "backward"][pick % 4];
             serde_json::json!({"doc": d, "targets": [target], "action": action})

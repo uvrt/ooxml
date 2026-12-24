@@ -10,7 +10,7 @@
 
 use crate::ids::{stamp, ShapeIndex, STAMP_URI};
 use crate::reshape::{element_at, node_path, replaced_at};
-use ooxml_xml::view::{child, local};
+use ooxml_xml::view::{attr, child, local};
 use ooxml_xml::{Attribute, Children, Element, NamespaceDecl, Node, QName};
 use std::sync::Arc;
 
@@ -39,13 +39,34 @@ const HOLDERS: [(&str, &str); 5] = [
 #[must_use]
 pub fn stamped(root: &Element, local: &str) -> Option<Element> {
     let index = ShapeIndex::of_part(root);
-    let nodes = properties_nodes(root, &index.find(local)?.path)?;
-    let properties = element_at(root, &nodes)?;
+    let nodes = node_path(root, &index.find(local)?.path)?;
+    let with = stamped_shape(root, element_at(root, &nodes)?, local)?;
+    replaced_at(root, &nodes, with)
+}
+
+/// `shape` of the part `root` stamped with its local id `local`; `None` as [`stamped`].
+#[must_use]
+pub fn stamped_shape(root: &Element, shape: &Element, local: &str) -> Option<Element> {
+    let place = properties_place(shape)?;
+    let properties = element_at(shape, &place)?;
     if stamp(properties).is_some() {
         return None;
     }
-    let with = stamp_on(root, properties, local);
-    replaced_at(root, &nodes, with)
+    replaced_at(shape, &place, stamp_on(root, properties, local))
+}
+
+/// Whether `after`, put in the place of the stamped shape `before`, leaves its part's
+/// [`ShapeIndex`] as it was: one shape still (no group, whose members may differ), of the
+/// same stamp and `p:cNvPr@id`.
+#[must_use]
+pub fn identity_kept(before: &Element, after: &Element) -> bool {
+    let identity = |shape: &Element| {
+        let properties = element_at(shape, &properties_place(shape)?)?;
+        Some((stamp(properties)?.to_owned(), attr(properties, "id").map(str::to_owned)))
+    };
+    local(before) != "grpSp"
+        && local(before) == local(after)
+        && identity(before).is_some_and(|had| identity(after) == Some(had))
 }
 
 /// The `p:cNvPr` of the shape at `path` (the addresses' index path) in `root`'s shape tree.

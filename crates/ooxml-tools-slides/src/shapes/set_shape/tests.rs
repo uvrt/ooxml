@@ -36,8 +36,11 @@ fn run(arguments: Value) -> Result<(Value, Vec<(String, String)>), ToolError> {
     let deck = Deck::read(package.clone()).unwrap();
     let (args, _) = SetShape::accept(arguments, Some("pptx")).unwrap();
     let mut working = Working::new(deck, SeenIds::opened(package), repo_office_tables());
+    let targets = targets_of(&args.items, "ppt_set_shape", &Map::new(), &mut Vec::new())?;
     let edit = SetShapeEdit {
         items: &args.items,
+        targets: &targets,
+        judged: Mutex::default(),
         pictures: ooxml_tools_pictures::PictureInputs {
             assets: None,
             kept: None,
@@ -47,7 +50,13 @@ fn run(arguments: Value) -> Result<(Value, Vec<(String, String)>), ToolError> {
         tool: "ppt_set_shape",
         arguments: &Map::new(),
     };
-    let out = edit.prepare(&mut working)?;
+    let mut out = edit.prepare(&mut working)?;
+    // (0.1 listed a shape it left as it was too)
+    let kept = edit.judged.into_inner().unwrap().split().1;
+    out["changed"]
+        .as_array_mut()
+        .unwrap()
+        .extend(kept.into_iter().map(Value::from));
     let parts = working
         .finish()
         .unwrap()

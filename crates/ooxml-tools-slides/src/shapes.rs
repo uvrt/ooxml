@@ -27,6 +27,7 @@ use crate::edit::Working;
 use crate::text::spec::{colour_refusal, deck_colour};
 use ooxml_drawingml::shape_props::{Fill, Outline, OutlineColour};
 use ooxml_slides::reshape::with_shape;
+use ooxml_tools::unchanged::Judged;
 use ooxml_tools::{ArgEnum, ToolError};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::Name;
@@ -97,6 +98,24 @@ pub(crate) fn shape_at(deck: &ooxml_slides::Deck, address: &str, at: &str) -> Re
     })
 }
 
+/// The summary of a call that found each of its `count` targets as it asked: said plainly, as an
+/// undo after it would take back an earlier step (a batch says so for its ops together).
+pub(crate) fn nothing_changed(count: usize, noun: &str, batch: bool) -> String {
+    let step = if batch { "" } else { "; no undo step was made" };
+    match count {
+        0 => format!("Nothing changed{step}"),
+        count => format!("Nothing changed: {count} {noun}(s) already have what was given{step}"),
+    }
+}
+
+/// `summary`, with how many targets were left as they were.
+pub(crate) fn with_kept(summary: String, kept: usize) -> String {
+    match kept {
+        0 => summary,
+        kept => format!("{summary}; {kept} already had what was given"),
+    }
+}
+
 /// Whether a line argument changes nothing (0.1 skips an empty one: `if item.get("line")`).
 pub(crate) fn says_nothing(line: &Line) -> bool {
     line.color.is_none() && line.width.is_none() && line.dash.is_none() && line.start.is_none() && line.end.is_none()
@@ -147,6 +166,40 @@ pub(crate) fn change_shape<R>(
         let out = change(&mut owned, &a)?;
         Some((owned.close(), out))
     })
+}
+
+/// The shape `found` as the edit has left it; `None` where its part no longer has it.
+///
+/// # Errors
+/// As [`Working::tree`].
+pub(crate) fn element_now(
+    working: &mut Working,
+    found: &crate::text::Found,
+) -> Result<Option<ooxml_xml::Element>, ToolError> {
+    let tree = working.tree(&found.part)?;
+    let index = working.index(&tree);
+    let path = index.find(&found.local).map(|indexed| &indexed.path);
+    Ok(path
+        .and_then(|path| ooxml_slides::reshape::shape_at(tree.root(), path))
+        .cloned())
+}
+
+/// `property` of the shape `found` (`address` in the reply) written by `write`, and `judged`
+/// told whether that changed the shape as it is written: a colour given by another name, or
+/// an inherited value stated on the shape itself, is a change.
+///
+/// # Errors
+/// `write`'s; as [`Working::tree`].
+pub(crate) fn judge<T>(
+    working: &mut Working,
+    found: &crate::text::Found,
+    (judged, address, property): (&mut Judged, &str, &'static str),
+    write: impl FnOnce(&mut Working) -> Result<T, ToolError>,
+) -> Result<T, ToolError> {
+    let before = element_now(working, found)?;
+    let out = write(working)?;
+    judged.note(address, property, element_now(working, found)? != before);
+    Ok(out)
 }
 
 /// A name in DrawingML's namespace as `properties`' children spell it (`a:`), else `a`.

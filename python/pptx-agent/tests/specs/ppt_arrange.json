@@ -1,5 +1,5 @@
 {
- "description": "Change shapes' z-order; group, ungroup, duplicate, delete, align or distribute them (equal gaps); grid them in order, row by row, sized to equal cells (pictures keep aspect), or flow them at their size. Returns new addresses and moved boxes.",
+ "description": "Change shapes' z-order; move, group, ungroup, duplicate, delete, align or distribute them (equal gaps); grid them in order, row by row, sized to equal cells (pictures keep aspect), or flow them at their size. Returns new addresses and moved boxes.",
  "input_schema": {
   "additionalProperties": false,
   "properties": {
@@ -10,6 +10,7 @@
      "back",
      "forward",
      "backward",
+     "move",
      "group",
      "ungroup",
      "duplicate",
@@ -58,16 +59,20 @@
     "description": "grid; flow: at most.",
     "type": "integer"
    },
+   "count": {
+    "description": "duplicate: copies of each, each offset from the last. Default 1.",
+    "type": "integer"
+   },
    "doc": {
     "description": "Document id.",
     "type": "string"
    },
    "dx": {
-    "description": "duplicate: offset. Default 0.",
+    "description": "move, duplicate: offset. Default 0.",
     "type": "number"
    },
    "dy": {
-    "description": "duplicate: offset. Default 0.",
+    "description": "move, duplicate: offset. Default 0.",
     "type": "number"
    },
    "edge": {

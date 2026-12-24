@@ -10,7 +10,8 @@ import os
 from pathlib import Path
 from typing import Any
 
-from ooxml_edit.tools import Toolbox
+from ooxml_edit.tools import Toolbox, strict_problems
+from ooxml_edit.tools.adapters import anthropic_problems, to_anthropic
 
 from pptx_agent.tools import FORMAT, GROUPS, TOOLS
 
@@ -42,3 +43,18 @@ def test_the_definitions_are_the_committed_specs() -> None:
     assert sorted(p.stem for p in SPECS.glob("*.json")) == sorted(found), "UPDATE_SPECS=1 writes them"
     for name, definition in found.items():
         assert (SPECS / f"{name}.json").read_text(encoding="utf-8") == text(definition), name
+
+
+def test_the_tools_with_one_change_for_many_shapes_are_strict_for_every_provider() -> None:
+    # ppt_set_shape has the 24 optional fields Claude's strict mode allows, and none left
+    optional = {"ppt_set_shape": 24, "ppt_format_text": 22, "ppt_arrange": 13}
+    chosen = [tool for tool in TOOLS if tool.name in optional]
+    assert {tool.name: len(tool.optional_parameters()) for tool in chosen} == optional
+    for tool in chosen:
+        (sent,) = to_anthropic([tool], strict_first=(tool.name,))
+        assert sent["strict"] is True, tool.name
+        assert anthropic_problems([sent]) == []
+    with Toolbox(chosen, formats=[FORMAT], groups=GROUPS, workers=0) as toolbox:
+        for provider in ("openai-responses", "openai-chat"):
+            sent = toolbox.definitions(provider)
+            assert strict_problems(sent) == [], provider

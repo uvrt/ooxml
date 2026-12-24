@@ -1,6 +1,6 @@
 //! Owns: `ppt_arrange` (pptx-agent 0.1's): its targets resolved and its options checked
 //! against the action they are for, then the action -- the z-order ([`order`]: front, back,
-//! forward, backward), grouping ([`grouping`]: group, ungroup), duplicating ([`duplicate`]),
+//! forward, backward), moving ([`shift`]), grouping ([`grouping`]: group, ungroup), duplicating ([`duplicate`]),
 //! deleting ([`delete`]), aligning and distributing ([`line_up`]), laying out in a grid or a
 //! flow ([`layout`]), on what the shapes draw ([`boxes`]) -- and its reply: the shapes it
 //! created, removed and changed, a new group's or copy's ref, and what lining up or laying
@@ -15,8 +15,9 @@ mod grouping;
 pub(crate) mod layout;
 mod line_up;
 mod order;
+mod shift;
 
-use super::shape_at;
+use super::{nothing_changed, shape_at, with_kept};
 use crate::args::{Arrange, ArrangeAction};
 use crate::call::DeckCall;
 use crate::checks::Measuring;
@@ -24,8 +25,14 @@ use crate::edit::{DeckEdit, Working};
 use crate::shapes::emu;
 use crate::text::Found;
 use ooxml_slides::{LedgerKey, Sheet};
+use ooxml_tools::unchanged::Judged;
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, WayOut};
 use serde_json::{json, Value};
+use std::sync::{Mutex, PoisonError};
+
+/// The most shapes one duplicate with a `count` makes: what a reply names and a person looks
+/// over.
+const MAX_COPIES: usize = 200;
 
 /// `ppt_arrange`.
 pub fn arrange(args: &Arrange, call: &DeckCall<'_>) -> ToolResult {
@@ -33,10 +40,12 @@ pub fn arrange(args: &Arrange, call: &DeckCall<'_>) -> ToolResult {
         Ok(editor) => editor,
         Err(error) => return ToolResult::failed(error),
     };
-    let edited = match editor.run(&ArrangeEdit {
+    let edit = ArrangeEdit {
         args,
+        judged: Mutex::default(),
         measuring: call.measuring(),
-    }) {
+    };
+    let edited = match editor.run(&edit) {
         Ok(edited) => edited,
         Err(error) => return ToolResult::failed(error),
     };
@@ -52,20 +61,35 @@ pub fn arrange(args: &Arrange, call: &DeckCall<'_>) -> ToolResult {
         || format!("{}: {} shape(s)", name(args.action), args.targets.len()),
         str::to_owned,
     );
-    let mut done = Done::new(summary);
+    let judged = edit.judged.into_inner().unwrap_or_else(PoisonError::into_inner);
+    let (moved, kept) = judged.split();
+    let unchanged = moved.is_empty() && !kept.is_empty();
+    let mut done = Done::new(if unchanged {
+        nothing_changed(kept.len(), "shape", call.batch)
+    } else {
+        with_kept(summary, kept.len())
+    });
     done.created = strings("created");
     done.removed = strings("removed");
     done.changed = strings("changed");
+    done.changed.extend(moved);
+    done.checked = kept;
+    done.unchanged = judged.unchanged();
+    done.warnings = strings("warnings");
     done.data = edited.out.get("data").filter(|d| !d.is_null()).cloned().map(Into::into);
     if let (Some(name), Some(group)) = (args.ref_.as_ref().filter(|r| !r.is_empty()), done.created.first()) {
         done.refs = vec![(name.clone(), group.clone())];
     }
-    ToolResult::done(done)
+    let mut result = ToolResult::done(done);
+    result.app.unchanged = unchanged;
+    result
 }
 
 /// The edit: the targets found, the options checked, the action taken.
 struct ArrangeEdit<'a> {
     args: &'a Arrange,
+    /// What a move did to each shape, on the version the edit was last prepared on.
+    judged: Mutex<Judged>,
     /// How the call measures (a table's rows drawn with their text).
     measuring: Measuring<'a>,
 }
@@ -77,15 +101,16 @@ impl DeckEdit for ArrangeEdit<'_> {
     /// - align: what each draws, the layout, master and theme its frame, its content area and
     ///   a table's text inherit from, and the connectors glued to each moved
     ///   ([`super::glued::reroute`]);
+    /// - move: its frame, and what that follows from, as `ppt_set_shape` reads it;
     /// - group: their frames as they inherit them, a new id from the members, its place
     ///   theirs; ungroup: its members, put in its place.
     ///
     /// Distributing, laying out, duplicating and deleting read the sheet whole.
     fn reads_shapes_only(&self) -> bool {
-        use ArrangeAction::{Align, Back, Backward, Forward, Front, Group, Ungroup};
+        use ArrangeAction::{Align, Back, Backward, Forward, Front, Group, Move, Ungroup};
         matches!(
             self.args.action,
-            Front | Back | Forward | Backward | Align | Group | Ungroup
+            Front | Back | Forward | Backward | Move | Align | Group | Ungroup
         )
     }
 
@@ -101,7 +126,7 @@ impl DeckEdit for ArrangeEdit<'_> {
         for shape in &shapes {
             working.reads_shape(&shape.part, &shape.local);
             match args.action {
-                ArrangeAction::Align | ArrangeAction::Group => working.reads_design(&shape.part),
+                ArrangeAction::Move | ArrangeAction::Align | ArrangeAction::Group => working.reads_design(&shape.part),
                 ArrangeAction::Front | ArrangeAction::Back | ArrangeAction::Forward | ArrangeAction::Backward => {
                     working.reads_members(&shape.part);
                 }
@@ -119,6 +144,7 @@ impl DeckEdit for ArrangeEdit<'_> {
                     ..Answer::default()
                 }
             }
+            ArrangeAction::Move => shift::shift(working, args, &shapes)?,
             ArrangeAction::Group => Answer {
                 created: vec![grouping::group(working, &shapes)?],
                 ..Answer::default()
@@ -131,26 +157,10 @@ impl DeckEdit for ArrangeEdit<'_> {
                 }
                 answer
             }
-            ArrangeAction::Duplicate => {
-                let offset = (emu(args.dx.unwrap_or(0.0)), emu(args.dy.unwrap_or(0.0)));
-                let mut created = Vec::new();
-                for shape in &shapes {
-                    created.push(address(&duplicate::duplicate(working, shape, offset)?));
-                }
-                if args.ref_.as_ref().is_some_and(|r| !r.is_empty()) && created.len() != 1 {
-                    return Err(ToolError::refusal(
-                        Refusal::InvalidArguments,
-                        "a ref names one new shape; duplicate one target to name its copy",
-                        WayOut::names(args.targets.iter().map(|t| format!("targets [{t}]")))
-                            .unwrap_or_else(|| WayOut::one(Value::from("targets"))),
-                    )
-                    .at("ref"));
-                }
-                Answer {
-                    created,
-                    ..Answer::default()
-                }
-            }
+            ArrangeAction::Duplicate => Answer {
+                created: copied(working, args, &shapes)?,
+                ..Answer::default()
+            },
             ArrangeAction::Delete => {
                 let mut answer = Answer::default();
                 for (i, shape) in shapes.iter().enumerate() {
@@ -163,7 +173,9 @@ impl DeckEdit for ArrangeEdit<'_> {
             ArrangeAction::Distribute => line_up::distribute(working, &mover, args, &shapes)?,
             ArrangeAction::Grid | ArrangeAction::Flow => layout::lay_out(working, &mover, args, &shapes)?,
         };
+        *self.judged.lock().unwrap_or_else(PoisonError::into_inner) = answer.judged;
         Ok(json!({
+            "warnings": answer.warnings,
             "created": answer.created,
             "removed": answer.removed,
             "changed": answer.changed,
@@ -182,13 +194,84 @@ struct Answer {
     changed: Vec<String>,
     summary: Option<String>,
     data: Option<Value>,
+    warnings: Vec<String>,
+    /// What a move did to each shape.
+    judged: Judged,
+}
+
+/// The copies of `shapes` a duplicate makes, set by set as the call made that often would (a
+/// card's box and label stay one above the other), copy k at k times the offset: their
+/// addresses.
+///
+/// # Errors
+/// As [`copies`] and [`duplicate::duplicate`]; a `ref` for the copies of several targets.
+fn copied(working: &mut Working, args: &Arrange, shapes: &[Found]) -> Result<Vec<String>, ToolError> {
+    let count = copies(args)?;
+    let mut originals = Vec::new();
+    for shape in shapes {
+        originals.push(duplicate::Original::of(working, shape)?);
+    }
+    let mut created = Vec::new();
+    for copy in 1..=count {
+        #[allow(clippy::cast_precision_loss, reason = "at most 200 copies")]
+        let by = |d: Option<f64>| emu(d.unwrap_or(0.0) * copy as f64);
+        for original in &originals {
+            let made = duplicate::duplicate(working, original, (by(args.dx), by(args.dy)))?;
+            created.push(address(&made));
+        }
+    }
+    if args.ref_.as_ref().is_some_and(|r| !r.is_empty()) && created.len() != 1 {
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            "a ref names one new shape; duplicate one target to name its copy",
+            WayOut::names(args.targets.iter().map(|t| format!("targets [{t}]")))
+                .unwrap_or_else(|| WayOut::one(Value::from("targets"))),
+        )
+        .at("ref"));
+    }
+    Ok(created)
+}
+
+/// How many copies of each target a duplicate makes (`count`, 1 by default).
+///
+/// # Errors
+/// More than [`MAX_COPIES`] shapes in one call, or a `ref` for more than one copy of a target:
+/// `invalid_arguments`.
+fn copies(args: &Arrange) -> Result<usize, ToolError> {
+    let copies = args.count.and_then(|c| usize::try_from(c).ok()).unwrap_or(1).max(1);
+    let targets = args.targets.len();
+    if copies > 1 && copies * targets > MAX_COPIES {
+        let most = (MAX_COPIES / targets).max(1);
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            format!(
+                "{copies} copies of {targets} shape(s) are {}; one call makes at most {MAX_COPIES}: give count {most} \
+                 or fewer, then call again",
+                copies * targets
+            ),
+            WayOut::one(Value::from(most)),
+        )
+        .at("count"));
+    }
+    if copies > 1 && args.ref_.as_ref().is_some_and(|r| !r.is_empty()) {
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            format!(
+                "a ref names one new shape, and count {copies} makes {}: leave ref out, created lists them",
+                copies * targets
+            ),
+            WayOut::names(["count 1", "no ref"]).unwrap_or_else(|| WayOut::one(Value::from("count 1"))),
+        )
+        .at("ref"));
+    }
+    Ok(copies)
 }
 
 /// An option given for another action refused, as 0.1 checks them in turn: `edge is for
 /// align, not delete`.
 fn owners_check(args: &Arrange) -> Result<(), ToolError> {
-    use ArrangeAction::{Align, Distribute, Flow, Grid};
-    let given: [(&str, bool, &[ArrangeAction]); 9] = [
+    use ArrangeAction::{Align, Distribute, Duplicate, Flow, Grid};
+    let given: [(&str, bool, &[ArrangeAction]); 10] = [
         ("edge", args.edge.is_some(), &[Align]),
         ("to", args.to.is_some(), &[Align]),
         ("axis", args.axis.is_some(), &[Distribute]),
@@ -198,6 +281,7 @@ fn owners_check(args: &Arrange) -> Result<(), ToolError> {
         ("columns", args.columns.is_some(), &[Grid, Flow]),
         ("rows", args.rows.is_some(), &[Grid]),
         ("box", args.box_.is_some(), &[Grid, Flow]),
+        ("count", args.count.is_some(), &[Duplicate]),
     ];
     for (field, is_given, owners) in given {
         if is_given && !owners.contains(&args.action) {
@@ -221,6 +305,7 @@ fn name(action: ArrangeAction) -> &'static str {
         ArrangeAction::Back => "back",
         ArrangeAction::Forward => "forward",
         ArrangeAction::Backward => "backward",
+        ArrangeAction::Move => "move",
         ArrangeAction::Group => "group",
         ArrangeAction::Ungroup => "ungroup",
         ArrangeAction::Duplicate => "duplicate",

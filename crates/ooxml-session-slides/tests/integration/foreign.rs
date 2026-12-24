@@ -253,11 +253,10 @@ fn an_undo_of_ours_that_theirs_merged_over_is_refused() {
     assert_eq!(saved(&s, &d).slides().len(), 3);
 }
 
-/// A step of ours that wrote a slide whole (formatting a shape the way it is formatted
-/// already), then a shape they added to that slide: taking our step back would put the slide
-/// back without their shape, so it is refused and their shape stands.
+/// Formatting a shape the way it is formatted already is no step: after a shape they added to
+/// that slide, our undo takes back the format itself, and their shape stands.
 #[test]
-fn an_undo_of_a_slide_written_whole_never_takes_their_shape() {
+fn a_format_set_again_is_no_step_and_undo_keeps_their_shape() {
     let s = session();
     let d = open(&s, DECK);
     let format = || {
@@ -275,8 +274,12 @@ fn an_undo_of_a_slide_written_whole_never_takes_their_shape() {
     let done = refresh(&s, &d, &base, file).unwrap();
     assert!(done.handed_back.is_empty(), "{:?}", done.handed_back);
     let undone = s.undo(&d, 1, &CallContext::default());
-    assert!(part_text(&saved(&s, &d), SLIDE).contains("their shape"), "{undone:?}");
-    assert!(undone.is_err(), "{undone:?}");
+    assert!(undone.is_ok(), "{undone:?}");
+    let slide = part_text(&saved(&s, &d), SLIDE);
+    assert!(
+        slide.contains("their shape") && !slide.contains(r#"sz="2000""#),
+        "{slide}"
+    );
 }
 
 #[test]

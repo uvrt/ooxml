@@ -8,7 +8,7 @@ use super::*;
 use ooxml_opc::{Limits, Package};
 use ooxml_session::{OpRan, Stored, StoredDoc};
 use ooxml_slides::{LedgerKey, PartModels, ShapeIndex};
-use ooxml_store::{Clock, StoreConfig, TxnOwner};
+use ooxml_store::{Clock, KeySet, StoreConfig, TxnOwner};
 use ooxml_tools_slides::Working;
 use serde_json::json;
 
@@ -498,9 +498,11 @@ impl ooxml_base::CacheBudget for Unlimited {
     }
 }
 
-/// The made-up edit that changes nothing: the title written as it is (as formatting it the
-/// way it is formatted already does), read by shape.
-struct SameAgain;
+/// The made-up edit that writes the title as it is, read by shape: nothing changed, or with
+/// the slide hidden too (an attribute of its root, so the slide is written whole).
+struct SameAgain {
+    hidden: bool,
+}
 
 impl DeckEdit for SameAgain {
     fn reads_shapes_only(&self) -> bool {
@@ -510,28 +512,27 @@ impl DeckEdit for SameAgain {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         working.reads_shape(SLIDE, TITLE);
         let tree = working.tree(SLIDE)?;
-        working.put(SLIDE, tree);
+        let mut root = ooxml_xml::owned::Owned::open(tree.root());
+        if self.hidden {
+            root.set_attr("show", "0");
+        }
+        working.put(SLIDE, tree.with_root(Arc::new(root.close())));
         Ok(Value::Null)
     }
 }
 
-/// A slide written whole, prepared before another editor's version of that slide comes in
-/// by shape, is prepared again: committed as it was, it would put the slide back without the
-/// shape they added (writers' seed 337: a shape of theirs gone, no step having removed it).
-#[test]
-fn a_slide_written_whole_beside_their_shapes_is_prepared_again() {
-    let stored = stored();
-    let (models, caller) = (models(), Caller::named("w"));
-    let same = prepared(&stored, &models, &SameAgain);
-    // their version, made from the same head: a shape added
+/// The slide of the newest version, as text.
+fn slide_text(stored: &Stored<DeckDoc>) -> String {
+    let bytes = stored.head().doc().package().read(SLIDE).unwrap().unwrap();
+    String::from_utf8(bytes.to_vec()).unwrap()
+}
+
+/// Another editor's version of the slide, made of the newest one, comes in: a shape added.
+fn their_shape(stored: &Stored<DeckDoc>) {
     let their = stored_from(stored.head().doc().package().clone());
-    let slide = |stored: &Stored<DeckDoc>| {
-        let bytes = stored.head().doc().package().read(SLIDE).unwrap().unwrap();
-        String::from_utf8(bytes.to_vec()).unwrap()
-    };
     let added =
         r#"<p:sp><p:nvSpPr><p:cNvPr id="9" name="Theirs"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/></p:sp></p:spTree>"#;
-    let xml = slide(&their).replace("</p:spTree>", added);
+    let xml = slide_text(&their).replace("</p:spTree>", added);
     let tree = ooxml_xml::parse(xml.as_bytes(), &ooxml_xml::Limits::default()).unwrap();
     let file = their
         .head()
@@ -549,11 +550,60 @@ fn a_slide_written_whole_beside_their_shapes_is_prepared_again() {
         limits: ooxml_base::Limits::default(),
         budget: Arc::new(Unlimited),
     };
-    let (done, _) = crate::refresh::refreshed(&stored, &asked).unwrap();
+    let (done, _) = crate::refresh::refreshed(stored, &asked).unwrap();
     assert!(done.blocks.contains(&"256.9".to_owned()), "by shape: {:?}", done.blocks);
-    assert!(stored.store().commit(&caller, same).is_none(), "prepared again");
+}
+
+/// A slide written whole, prepared before another editor's version of that slide comes in
+/// by shape, is prepared again: committed as it was, it would put the slide back without the
+/// shape they added (writers' seed 337: a shape of theirs gone, no step having removed it).
+#[test]
+fn a_slide_written_whole_beside_their_shapes_is_prepared_again() {
+    let stored = stored();
+    let (models, caller) = (models(), Caller::named("w"));
+    let hides = prepared(&stored, &models, &SameAgain { hidden: true });
+    // (the slide as it was, its nodes made anew: nothing written)
+    let same = prepared(&stored, &models, &SameAgain { hidden: false });
+    assert!(same.is_empty(), "an equal slide is no change");
+    their_shape(&stored);
+    assert!(stored.store().commit(&caller, hides).is_none(), "prepared again");
     // and again, on the slide with their shape: it stays
     let made = Mutex::new(None);
-    editor(&stored, &models, &caller, &made, None).run(&SameAgain).unwrap();
-    assert!(slide(&stored).contains(r#"name="Theirs""#));
+    editor(&stored, &models, &caller, &made, None)
+        .run(&SameAgain { hidden: true })
+        .unwrap();
+    assert!(slide_text(&stored).contains(r#"name="Theirs""#));
+    assert!(slide_text(&stored).contains(r#"show="0""#));
+}
+
+/// A step that wrote a slide whole, then a shape they added to that slide: taking the step
+/// back would put the slide back without their shape, so it is refused and their shape stands.
+#[test]
+fn an_undo_of_a_slide_written_whole_never_takes_their_shape() {
+    let stored = stored();
+    let (models, caller, made) = (models(), Caller::named("w"), Mutex::new(None));
+    editor(&stored, &models, &caller, &made, None)
+        .run(&SameAgain { hidden: true })
+        .unwrap();
+    let step = stored.head().seq();
+    their_shape(&stored);
+    assert!(stored.store().undo_step(step, &KeySet::new()).is_err());
+    assert!(slide_text(&stored).contains(r#"name="Theirs""#));
+}
+
+/// An edit that wrote the slide as it was, prepared before a shape they added comes in, and
+/// one run after it: neither makes a version, and their shape stands.
+#[test]
+fn an_equal_write_beside_their_shape_makes_no_version_and_keeps_it() {
+    let stored = stored();
+    let (models, caller, made) = (models(), Caller::named("w"), Mutex::new(None));
+    let same = prepared(&stored, &models, &SameAgain { hidden: false });
+    their_shape(&stored);
+    let theirs = stored.head().seq();
+    let _ = stored.store().commit(&caller, same);
+    editor(&stored, &models, &caller, &made, None)
+        .run(&SameAgain { hidden: false })
+        .unwrap();
+    assert_eq!(stored.head().seq(), theirs);
+    assert!(slide_text(&stored).contains(r#"name="Theirs""#));
 }
