@@ -916,7 +916,8 @@ PY
     "$work/$agent/bin/python" - <<'PY'
 # pptx-agent (round 74, v2026.12.24), on made-up data: a tile per row of a dataset, coloured by its
 # score beside its label; the same shapes filled again; one change for several shapes; copies by
-# count and a move; what already had its value; black text over a near-white picture of the layout
+# count and a move; what already had its value; black text over a near-white picture of the layout;
+# a copied slide's tiles keep their values' colours when the sample's gain an outline
 import struct, zlib
 from ooxml_edit.tools import Toolbox
 from ooxml_edit.tools.datasets import Dataset, DatasetEntry
@@ -955,6 +956,25 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
     copies = ok("ppt_arrange", doc=doc, targets=[made[0]], action="duplicate", count=5, dx=2, dy=2).created
     moved = ok("ppt_arrange", doc=doc, targets=copies, action="move", dy=-20)
     assert len(copies) == 5 and moved.changed == copies, moved.to_json()
+    # a sample of three values on a scale, a copy with values of its own, then the sample outlined
+    deck = ok("new_document", kind="pptx", name="made-up-follow.pptx").doc
+    sample = ok("ppt_add_slide", doc=deck, layout="Title Only").created[0]
+    tiles = ok("ppt_add_shape", doc=deck, slide=sample, items=[
+        {"preset": "rect", "text": value, "box": {"x": 120 + 70 * n, "y": 300, "w": 60, "h": 40}}
+        for n, value in enumerate(("82", "30", "55"))]).created
+    def on_scale(targets):
+        return {"targets": targets, "steps": [{"min": least, "fill": fill} for least, fill in zip((0, 40, 70), fills)]}
+    ok("style_by_value", doc=deck, scale=on_scale(tiles))
+    copy = ok("ppt_manage_slides", doc=deck, action="duplicate", slide=sample).created[0]
+    own = [f"{copy.split(':')[1]}.{tile.split('.')[1]}" for tile in tiles]
+    ok("ppt_set_text", doc=deck, items=[{"target": t, "text": v} for t, v in zip(own, ("12", "90", "20"))])
+    ok("style_by_value", doc=deck, scale=on_scale(own))
+    ok("ppt_set_shape", doc=deck, items=[{"targets": tiles, "line": {"color": "#112233", "width": 2}}])
+    followed = ok("ppt_follow_sample", doc=deck, sample=sample)
+    assert followed.data["followed"] == 1 and followed.warnings == [], followed.to_json()
+    right = ok("check", doc=deck, scale=on_scale(own)).data["scale"]
+    assert right["right"] == right["checked"] == 3, right
+    assert ok("ppt_follow_sample", doc=deck, sample=sample).data["followed"] == 0
     # text over a picture, on the layout: measured, and no issue
     other = ok("new_document", kind="pptx", name="made-up-picture.pptx").doc
     ok("ppt_add_picture", doc=other, slide="L6", box={"x": 0, "y": 0, "w": 900, "h": 500},
@@ -968,7 +988,8 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
         assert len(found.get("contrast", [])) == listed and "contrast_unknown" not in found, (colour, found)
     assert found["contrast"][0]["sampled"], found
 print(f"  tiles ok: {len(made)} made from rows and coloured by score, the same rows again no change; one change for 17",
-      "shapes, 5 copies in a call, moved; text over a near-white picture measured, light text listed, black not")
+      "shapes, 5 copies in a call, moved; text over a near-white picture measured, light text listed, black not;",
+      "a copy's tiles took the sample's outline and kept their values' colours")
 PY
     "$work/$agent/bin/python" - <<'PY'
 from ooxml_edit.tools import Toolbox

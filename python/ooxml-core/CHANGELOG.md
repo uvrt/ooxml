@@ -18,6 +18,10 @@ ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python mod
 
 ### Fixed
 
+- A deck's `ppt_follow_sample` keeps the colours a copy set itself where the sample's revision
+  did not change the sample's, and says where both changed. A duplicated or imported slide
+  keeps the colours it was made with in a slide tag, `UVRT_SAMPLE`.
+
 - A deck's `check` and `render` measure the contrast of text over PNG and JPEG pictures, and count text whose background cannot be told apart from text below the ratio (`contrast_unknown`).
 
 - A dataset's numbers stored as text are read by `xlsx_derive`'s `coerce` in its workbook's number format, as its table's are; a paragraph or run that is not there is refused with those that are, counted from p0 and r0; an argument given as a value of another is named as one of its own (`contrast` in `check`'s `include`).
