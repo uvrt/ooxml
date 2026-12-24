@@ -158,6 +158,21 @@ pub(crate) fn css_match(faces: &[CssFace], stretch: u16, style: &str, weight: u1
     faces.into_iter().filter(|f| f.css.0 == best).cloned().collect()
 }
 
+/// The CSS weight a drawing asks for a face of class `class` by: the multiple of 100 nearest
+/// to it that `reaches` the face, else the nearest.
+pub(crate) fn reaching_weight(class: u16, reaches: impl Fn(u16) -> bool) -> u16 {
+    let mut candidates: Vec<u16> = (1..10).map(|k| k * 100).collect();
+    candidates.sort_by_key(|w| (w.abs_diff(class), *w));
+    let nearest = candidates.first().copied().unwrap_or(400);
+    candidates.into_iter().find(|w| reaches(*w)).unwrap_or(nearest)
+}
+
+/// The CSS stretch keyword of a `usWidthClass`.
+pub(crate) fn css_stretch(width: u16) -> &'static str {
+    let at = usize::from(width).saturating_sub(1);
+    CSS_STRETCH.get(at).copied().unwrap_or("normal")
+}
+
 /// Every installed face as Word draws with it -- its bundle searched first -- and, read
 /// when first asked for, by the family a rasteriser files it under: what does not depend on
 /// a document, shared by a session's documents.
@@ -305,21 +320,11 @@ impl DrawingFonts {
                 .filter(|o| (o.source.as_str(), o.offset) != (own.source.as_str(), own.offset)),
         );
         let (weight_class, width, style) = own.css;
-        let mut candidates: Vec<u16> = (1..10).map(|k| k * 100).collect();
-        candidates.sort_by_key(|w| (w.abs_diff(weight_class), *w));
-        let weight = candidates
-            .iter()
-            .copied()
-            .find(|w| css_match(&pool, width, style, *w) == [own.clone()])
-            .unwrap_or(candidates.first().copied().unwrap_or(400));
-        let stretch = CSS_STRETCH
-            .get(usize::from(width).saturating_sub(1))
-            .copied()
-            .unwrap_or("normal");
+        let alone = |w| css_match(&pool, width, style, w) == [own.clone()];
         Some(DrawingName {
             family: first,
-            weight,
-            stretch,
+            weight: reaching_weight(weight_class, alone),
+            stretch: css_stretch(width),
             style,
         })
     }

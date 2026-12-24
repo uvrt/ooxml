@@ -297,7 +297,7 @@ fn agent_view(deck: &Deck, entry: &SlideEntry, measuring: &Measuring<'_>) -> Res
         .map_err(|e| e.to_string())?
         .ok_or("its part reads as nothing")?;
     let index = deck.shape_index(&entry.part).map_err(|e| e.to_string())?;
-    let measure = measuring.measure(deck, &slide);
+    let measure = measuring.measure(deck);
     let fitting = measuring.fitting(deck, entry, &measure);
     let fallback = pptx2svg_address(entry.id);
     let address = |layer: Layer, path: &[usize], id: &str| match (layer, index.local_at(path)) {

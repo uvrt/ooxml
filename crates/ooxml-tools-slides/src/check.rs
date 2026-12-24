@@ -25,6 +25,7 @@ use crate::checks::{facts, Wanted};
 use crate::read::read_slides::slide_numbers;
 use ooxml_base::pyfmt::fixed6_trimmed;
 use ooxml_base::Cancel;
+use ooxml_slides_layout::resolve_slide;
 use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, TryCall, WayOut};
 use ooxml_tools_shared::{Check, CheckInclude};
 use serde_json::{Map, Value};
@@ -86,6 +87,11 @@ pub fn check(args: &Check, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result<D
         data.insert("notes".into(), Value::from(notes));
     }
     let mut done = Done::new(summary(&data, &asked));
+    if wanted.contains(&CheckInclude::Fit) {
+        let slides = ids.iter().filter_map(|id| deck.slide(*id));
+        let resolved = slides.filter_map(|entry| resolve_slide(deck, call.office, entry).ok().flatten());
+        done.warnings.extend(crate::render::said_of(call, resolved));
+    }
     done.data = Some(Value::Object(data).into());
     Ok(done)
 }

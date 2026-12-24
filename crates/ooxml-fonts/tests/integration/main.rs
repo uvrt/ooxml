@@ -5,4 +5,5 @@
 mod bundle;
 mod faces;
 mod folders;
+mod resolver;
 mod scan;

@@ -156,7 +156,7 @@ impl Format for SlidesFormat {
             .version_cache_bytes
             .unwrap_or(ooxml_base::VERSION_CACHE_BYTES);
         let decks = Arc::new(DeckReads::new(models, budget));
-        let faces = Arc::new(FaceMemo::default());
+        let faces = Arc::new(FaceMemo::with_folders(self.folders.clone()));
         let feed = DeckFeed::new(
             Arc::clone(&env.context.budget),
             Arc::clone(&decks),
@@ -188,7 +188,6 @@ impl Format for SlidesFormat {
             presentation: deck.presentation().to_owned(),
             min_text_size: self.min_text_size.clone(),
             raster: self.raster.clone(),
-            folders: self.folders.clone(),
             office: Arc::clone(&self.office),
             checks,
             faces,
@@ -255,15 +254,13 @@ pub struct SlidesDoc {
     min_text_size: ooxml_tools_slides::TextMinimums,
     /// The host's raster, as its format was made with: the faces of an SVG's fallback.
     raster: Option<Arc<SlideRaster>>,
-    /// The application's font folders, as its format was made with: what its text is measured
-    /// with ahead of the Office tables.
-    folders: Option<Arc<FolderTables>>,
     /// The Office tables, as its format was made with.
     office: Arc<OfficeTables>,
     /// The facts `check` found of the newest version it was asked of.
     checks: CheckMemos,
     /// Its embedded faces' measure tables, kept across its versions until an edit changes
-    /// the faces it lists or their font parts; its changes feed paints with the same.
+    /// the faces it lists or their font parts, with the application's font folders: what its
+    /// checks, its pictures and its changes feed answer a face name by.
     faces: Arc<FaceMemo>,
     /// What its slides are drawn with: the host's raster with the embedded faces a slide
     /// names, kept for the last faces drawn while the cache budget holds their bytes.
@@ -431,7 +428,6 @@ impl SlidesDoc {
         let clock = clock_at(context.date.as_deref().unwrap_or_default());
         let measuring = ooxml_tools_slides::checks::Measuring {
             clock,
-            folders: self.folders.as_deref(),
             faces: Some(&self.faces),
             layouts: Some(&self.layouts),
             office: &self.office,
@@ -659,7 +655,6 @@ impl FormatDoc for SlidesDoc {
             checking: ooxml_tools_slides::DeckChecking {
                 minimums: &self.min_text_size,
                 memo: Some(&memo),
-                folders: self.folders.as_deref(),
                 faces: Some(&self.faces),
                 layouts: Some(&self.layouts),
                 pictures: Some(&self.small_pictures),

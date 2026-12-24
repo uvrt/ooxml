@@ -30,7 +30,13 @@ fn facts(arguments: Value) -> Value {
 
 #[test]
 fn a_slides_facts_are_0_1s() {
-    let reference: Value = serde_json::from_str(REFERENCE).unwrap();
+    let mut reference: Value = serde_json::from_str(REFERENCE).unwrap();
+    // the date line, Noto Sans JP, is 228.7 pt wide: 0.1 measured the Thin, 222.9 pt, PowerPoint
+    // 231.3 pt (named-weights-drawn-2026-12-24; powerpoint/observations/named-weight-files.json)
+    let regions = &mut reference["data"]["empty"]["regions"];
+    (regions[0]["box"]["x"], regions[0]["box"]["w"]) = (json!(288.66), json!(251.34));
+    (regions[0]["share"], regions[1]["share"]) = (json!(0.279), json!(0.053));
+    regions[1]["box"]["w"] = json!(259.86);
     assert_eq!(facts(json!({"doc": "d1", "slide": "s:256"})), reference);
 }
 

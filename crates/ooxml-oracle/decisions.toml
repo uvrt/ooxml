@@ -251,6 +251,10 @@ id = "missing-face-calibri-2026-12-02"
 reason = "PowerPoint draws a family it does not have in Calibri, under an Aptos theme too (observations/missing-face.json); lane ph4-r1, main's ruling"
 
 [[decision]]
+id = "named-weights-drawn-2026-12-24"
+reason = "slide text in a family name that carries a weight (Open Sans Light, Semibold or SemiBold) is laid out, checked and drawn in one face, which one resolver answers (ooxml_fonts::FaceResolver): the deck's embedded face, the bundle's file or variable instance, the application's folder, the Office tables, the family's regular, Calibri; 0.1 measured such a name in one face and drew it in another. A run set bold in a weight with no bold of its own stays that cut; a family nobody holds is drawn in Calibri's stand-in, as it is measured; of two copies the bundle's draws; render and check say the stand-ins in one line; measured: powerpoint/observations/named-weight-files.json; production round 76"
+
+[[decision]]
 id = "one-change-many-shapes-2026-12-23"
 reason = "ppt_set_shape and ppt_format_text take targets, several shapes given one change, in place of target; ppt_arrange duplicate makes count copies (at most 200 a call) and move shifts shapes by dx, dy; the three say what already had the value given (unchanged), judged on what is written, and a call that changes nothing makes no version and no undo step, where ppt_format_text made one before; ppt_set_shape then has 24 optional fields, the most a strict tool may have on Claude: it has none left, so a new one must replace one; round 74 request 5, lane r74-many"
 
@@ -425,6 +429,10 @@ reason = "a slide's text anchored ctr -- in a shape, a table cell, a group, colu
 [[decision]]
 id = "text-letters-apart-2026-12-24"
 reason = "each text of a slide says style font-variant-ligatures:none, a span of a script whose letters join normal, and the raster (third_party/PATCHES.md) obeys it: PowerPoint draws no ligature in any face (powerpoint/observations/text-ligatures.json), where 0.3.10 drew the faces' own; every slide's SVG gains the style and PNGs change where a face joins letters; the comparisons with 0.3.10 leave the style out (slides_svg::letters_joined); a WordArt text path of a Word page states the property already and is drawn a letter at a time, so its drawing stays; round 76, lane r76-text, main's approval"
+
+[[decision]]
+id = "text-off-slide-2026-12-24"
+reason = "off_slide names a shape whose text runs past the slide's edge out of a box inside it (`text: true`, `past` as far as the text goes), not the box alone: a title that does not wrap ran off the slide and no fact said so; the text is where the layout the picture is drawn from puts its lines, from the first to the last that shows something (blank lines around them are not text), the tolerance the box's; vertical text and columns are judged by their box; production round 76, main's ruling 2026-12-24"
 
 [[decision]]
 id = "tiles-from-rows-2026-12-23"

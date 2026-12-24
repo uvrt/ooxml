@@ -8,25 +8,26 @@
 
 use crate::substitutes::{family_key, generic_family, office_substitutions, substitution_for};
 
-/// Style words an Office family name appends to its typographic family.
-const TYPOGRAPHIC_STYLE_WORDS: [&str; 17] = [
-    "black",
-    "bold",
-    "book",
-    "demibold",
-    "display",
-    "extrabold",
-    "extralight",
-    "hairline",
-    "heavy",
-    "light",
-    "medium",
-    "regular",
-    "semibold",
-    "semilight",
-    "thin",
-    "ultrabold",
-    "ultralight",
+/// Style words an Office family name appends to its typographic family, each with the weight
+/// it names (`None`: none).
+const TYPOGRAPHIC_STYLE_WORDS: [(&str, Option<u16>); 17] = [
+    ("black", Some(900)),
+    ("bold", Some(700)),
+    ("book", None),
+    ("demibold", Some(600)),
+    ("display", None),
+    ("extrabold", Some(800)),
+    ("extralight", Some(200)),
+    ("hairline", Some(100)),
+    ("heavy", Some(900)),
+    ("light", Some(300)),
+    ("medium", Some(500)),
+    ("regular", None),
+    ("semibold", Some(600)),
+    ("semilight", Some(300)),
+    ("thin", Some(100)),
+    ("ultrabold", Some(800)),
+    ("ultralight", Some(200)),
 ];
 
 /// The family mapping a stack substitutes faces with: requested family to drawn family, in
@@ -96,14 +97,47 @@ fn half_width(value: &str) -> String {
         .collect()
 }
 
+/// `family` without the style word it ends in, and the weight the word names.
+fn style_word(family: &str) -> Option<(&str, Option<u16>)> {
+    let (head, tail) = family.rsplit_once(' ')?;
+    let word = TYPOGRAPHIC_STYLE_WORDS
+        .iter()
+        .find(|(w, _)| w.eq_ignore_ascii_case(tail))?;
+    (!head.is_empty()).then_some((head, word.1))
+}
+
 /// The family name a rasteriser indexes `family` under when it differs: one trailing style
 /// word stripped (`Aptos Display` -> `Aptos`).
 pub fn typographic_family(family: &str) -> Option<&str> {
-    let (head, tail) = family.rsplit_once(' ')?;
-    if head.is_empty() || !TYPOGRAPHIC_STYLE_WORDS.contains(&tail.to_lowercase().as_str()) {
-        return None;
-    }
-    Some(head)
+    style_word(family).map(|(head, _)| head)
+}
+
+/// The weight `family`'s last word names (`Calibri Light`: 300).
+pub(crate) fn weight_named(family: &str) -> Option<u16> {
+    style_word(family.trim())?.1
+}
+
+/// The CSS generic family `family`'s stack ends in.
+pub(crate) fn generic(family: &str) -> &'static str {
+    generic_family(family).name()
+}
+
+/// `names` as a `font-family` value ending in the generic family `last`: names with a space
+/// quoted, entities escaped.
+pub(crate) fn quoted(names: &[String], last: &str) -> String {
+    let mut parts: Vec<String> = names
+        .iter()
+        .map(|name| {
+            let escaped = ooxml_xml::escape::attribute(name);
+            if name.contains(' ') {
+                format!("'{escaped}'")
+            } else {
+                escaped.to_string()
+            }
+        })
+        .collect();
+    parts.push(last.to_owned());
+    parts.join(", ")
 }
 
 /// The names of the `font-family` stack for `fonts` (empty names and theme pointers left
@@ -132,8 +166,8 @@ pub fn font_family_names(fonts: &[&str], mapping: &FontMapping) -> Vec<String> {
         }
     }
     if let Some(first) = unique.first() {
-        let generic = generic_family(first).name().to_owned();
-        unique.push(generic);
+        let last = generic(first).to_owned();
+        unique.push(last);
     }
     unique
 }
@@ -142,19 +176,8 @@ pub fn font_family_names(fonts: &[&str], mapping: &FontMapping) -> Vec<String> {
 /// left: names with a space quoted, entities escaped.
 pub fn font_family_value(fonts: &[&str], mapping: &FontMapping) -> Option<String> {
     let names = font_family_names(fonts, mapping);
-    let (generic, named) = names.split_last()?;
-    let mut parts: Vec<String> = named
-        .iter()
-        .map(|name| {
-            if name.contains(' ') {
-                format!("'{}'", ooxml_xml::escape::attribute(name))
-            } else {
-                ooxml_xml::escape::attribute(name)
-            }
-        })
-        .collect();
-    parts.push(generic.clone());
-    Some(parts.join(", "))
+    let (last, named) = names.split_last()?;
+    Some(quoted(named, last))
 }
 
 #[cfg(test)]

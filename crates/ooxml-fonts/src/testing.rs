@@ -1,11 +1,14 @@
 //! Owns: the repository's font bundle opened as [`OfficeTables`], for tests, harnesses and fuzz
 //! targets built from this checkout (feature `testing`): [`repo_office_tables`] (and
 //! [`repo_office`], borrowed for the process), over a plain
-//! file-system store of its own ([`RepoDisk`]: a test adapter of the [`FontStore`] port).
+//! file-system store of its own ([`RepoDisk`]: a test adapter of the [`FontStore`] port); and
+//! made-up cuts of the bundle's faces, for a test's font folder ([`MadeCut`]).
 //!
 //! Must not: be compiled into a release build (only the `testing` feature brings it), or open a
 //! folder other than the repository's bundle.
 
+use crate::names::name_records;
+use crate::relabel::{read_tables, write_sfnt};
 use crate::store::{FileStamp, FontFile, FontStore};
 use crate::tables::OfficeTables;
 use crate::FontError;
@@ -83,4 +86,97 @@ pub fn repo_office() -> &'static Arc<OfficeTables> {
 #[must_use]
 pub fn repo_office_tables() -> Arc<OfficeTables> {
     Arc::clone(repo_office())
+}
+
+/// A made-up cut: one of the bundle's files under other names, at another weight class, its
+/// advances scaled (so that a test can tell which file measured or drew a text).
+#[derive(Debug, Clone, Copy)]
+pub struct MadeCut<'a> {
+    /// The bundle's file it is made from.
+    pub from: &'a str,
+    /// Its typographic family (name ID 16) and subfamily (17); name ID 1 is both.
+    pub names: (&'a str, &'a str),
+    /// Its `OS/2` weight class.
+    pub weight: u16,
+    /// Its advances, in thousandths of the file's.
+    pub advances: u32,
+}
+
+impl MadeCut<'_> {
+    /// The cut's file.
+    ///
+    /// # Panics
+    /// Where the bundle's file cannot be read.
+    #[must_use]
+    #[allow(clippy::unwrap_used, clippy::indexing_slicing)] // a test's file, or no test
+    pub fn file(&self) -> Vec<u8> {
+        let data = std::fs::read(std::path::Path::new(REPO_BUNDLE).join(self.from)).unwrap();
+        let mut tables = read_tables(&data).unwrap();
+        let metrics = tables.iter().find(|(tag, _)| tag == b"hhea").unwrap().1[34..36].to_vec();
+        let metrics = usize::from(u16::from_be_bytes([metrics[0], metrics[1]]));
+        for (tag, bytes) in &mut tables {
+            match &*tag {
+                b"name" => *bytes = self.name_table(bytes),
+                b"OS/2" => bytes[4..6].copy_from_slice(&self.weight.to_be_bytes()),
+                b"hmtx" => {
+                    for at in (0..metrics).map(|i| 4 * i) {
+                        let own = u32::from(u16::from_be_bytes([bytes[at], bytes[at + 1]]));
+                        let scaled = u16::try_from((own * self.advances + 500) / 1000).unwrap();
+                        bytes[at..at + 2].copy_from_slice(&scaled.to_be_bytes());
+                    }
+                }
+                _ => {}
+            }
+        }
+        write_sfnt(tables)
+    }
+
+    /// The names of `old` that are neither the family's nor the cut's, and this cut's.
+    fn name_table(&self, old: &[u8]) -> Vec<u8> {
+        let (family, sub) = self.names;
+        let full = format!("{family} {sub}");
+        let postscript = full
+            .replacen(&format!(" {sub}"), &format!("-{sub}"), 1)
+            .replace(' ', "");
+        let own = [
+            (1, full.as_str()),
+            (2, "Regular"),
+            (4, &full),
+            (6, &postscript),
+            (16, family),
+            (17, sub),
+        ];
+        let mut records: Vec<(u16, String)> = own.into_iter().map(|(id, name)| (id, name.to_owned())).collect();
+        let kept = name_records(old)
+            .into_iter()
+            .filter(|r| r.platform == 3 && r.name_id > 25);
+        records.extend(kept.map(|r| (r.name_id, r.text)));
+        let word = |v: usize| u16::try_from(v).unwrap_or(0).to_be_bytes();
+        let (mut out, mut strings) = (Vec::new(), Vec::new());
+        out.extend([word(0), word(records.len()), word(6 + 12 * records.len())].concat());
+        for (id, text) in records {
+            let bytes: Vec<u8> = text.encode_utf16().flat_map(u16::to_be_bytes).collect();
+            let fields = [3, 1, 0x409, usize::from(id), bytes.len(), strings.len()];
+            out.extend(fields.map(word).concat());
+            strings.extend(bytes);
+        }
+        out.extend(strings);
+        out
+    }
+}
+
+/// A fresh folder holding `files`, for a test's font folder.
+///
+/// # Panics
+/// Where it cannot be written.
+#[must_use]
+#[allow(clippy::unwrap_used)] // a test's folder, or no test
+pub fn font_folder(name: &str, files: &[(&str, Vec<u8>)]) -> String {
+    let folder = std::env::temp_dir().join(format!("ooxml-fonts-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    for (file, bytes) in files {
+        std::fs::write(folder.join(file), bytes).unwrap();
+    }
+    folder.to_string_lossy().into_owned()
 }
