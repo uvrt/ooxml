@@ -27,7 +27,9 @@ use ooxml_session::{
 use ooxml_store::{AttemptState, OpTxn, TxnOwner};
 use ooxml_tools::roles::RoleSet;
 use ooxml_tools::typed::Typed;
-use ooxml_tools::{Done, ErrorCode, Failure, Given, GivenCall, OpEffects, Outcome, ToolError, ToolResult, WayOut};
+use ooxml_tools::{
+    Done, ErrorCode, Failure, Given, GivenCall, OpEffects, Outcome, Refusal, ToolError, ToolResult, WayOut,
+};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -806,7 +808,7 @@ impl Run<'_> {
         if !opened {
             let error = id
                 .and_then(|id| host.session.snapshot(&id).err())
-                .map_or_else(|| not_open(&doc), |e| e.to_tool_error().at("doc"));
+                .map_or_else(|| unnamed(&doc, &retry), |e| e.to_tool_error().at("doc"));
             let mut attempt = self.lock();
             refs_failed(&mut attempt, index, planned);
             fail(&mut attempt, index, planned, Failed { error, own: false });
@@ -1469,6 +1471,20 @@ fn not_run(timeout: Duration, first: usize, total: usize, elapsed: f64) -> (Stri
 /// The refusal of a document that is not open.
 fn not_open(doc: &str) -> ToolError {
     ToolError::failure(Failure::Internal, format!("no open document {doc}")).at("doc")
+}
+
+/// The refusal of an op before the batch's last change that names no open document: where it
+/// names none (`describe` of the session, a dataset read with no workbook), how to ask.
+fn unnamed(doc: &str, retry: &Given) -> ToolError {
+    if !doc.is_empty() {
+        return not_open(doc);
+    }
+    let message = format!(
+        "{} names no document, which an op of a batch does before the batch's last change: give doc, put it after \
+         the last change, or call it alone",
+        retry.tool()
+    );
+    ToolError::refusal(Refusal::InvalidArguments, message, retry.way_out()).at("doc")
 }
 
 /// The refusal of a batch of `count` ops where it may hold `most`, its numbers in details

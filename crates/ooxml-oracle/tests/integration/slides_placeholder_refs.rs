@@ -101,7 +101,11 @@ fn a_new_slides_placeholders_are_filled_in_the_batch_that_makes_it() {
             say("$page/title", "Three regions"),
             say("$page/1", "Left"),
             say("$page/content placeholder 3", "Right"),
-            say("$page.2/p0", "Four regions"),
+            say("$page.2", "Four regions"),
+            op(
+                "ppt_format_text",
+                json!({"items": [{"target": "$page/title/p0", "bold": true}]}),
+            ),
             op(
                 "ppt_set_shape",
                 json!({"items": [{"target": "$page/2", "alt_text": "Right side"}]}),
@@ -111,7 +115,10 @@ fn a_new_slides_placeholders_are_filled_in_the_batch_that_makes_it() {
     assert!(ops.iter().all(|o| o.get("error").is_none()), "{ops:#?}");
     let page = outline(&s);
     let at = |text: &str| page.find(text).unwrap_or_else(|| panic!("{text}: {page}"));
-    assert!(at("# Four regions") < at("Left") && at("Left") < at("Right"), "{page}");
+    assert!(
+        at("# **Four regions**") < at("Left") && at("Left") < at("Right"),
+        "{page}"
+    );
     // one step, and the refs hold after it, alone too
     let alone = call(
         &s,
@@ -283,9 +290,28 @@ fn the_asset_catalogue_is_searched_in_a_read_batch_and_a_batch_as_alone() {
 }
 
 #[test]
+fn a_call_that_names_no_document_is_answered_or_told_how_to_ask() {
+    let s = session();
+    let none = json!({"tool": "describe", "arguments": {}});
+    let read = call(&s, "read_batch", json!({"ops": [none]}));
+    assert!(read["data"]["ops"][0].get("error").is_none(), "{read:#}");
+    let ops = ran(&s, &[none.clone(), say("s:256.2", "Plans"), none]);
+    let error = &ops[0]["error"];
+    assert_eq!(
+        (&error["code"], &error["field"]),
+        (&json!("invalid_arguments"), &json!("arguments.doc")),
+        "{error:#}"
+    );
+    assert!(error["message"].as_str().unwrap().contains("give doc"), "{error:#}");
+    assert!(ops[2].get("error").is_none(), "{ops:#?}");
+}
+
+#[test]
 fn a_search_in_a_read_batch_keeps_to_one_reply() {
     let s = session_limited(2_000);
     let ops = json!([op("ppt_find_asset", json!({"query": "many", "limit": 50}))]);
     let read = call(&s, "read_batch", json!({"ops": ops}));
-    assert!(read["data"]["ops"][0].to_string().chars().count() < 2_500, "{read:#}");
+    let answer = &read["data"]["ops"][0];
+    assert!(answer.get("error").is_none(), "{read:#}");
+    assert!(answer.to_string().chars().count() < 2_500, "{read:#}");
 }

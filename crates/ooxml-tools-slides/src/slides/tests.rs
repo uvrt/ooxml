@@ -224,7 +224,8 @@ fn replayed_with(name: &str, start: &Package, case: &Value, others: crate::call:
             }
             continue;
         }
-        let reply = reply.unwrap_or_else(|e| panic!("{at}: {}", e.message()));
+        let mut reply = reply.unwrap_or_else(|e| panic!("{at}: {}", e.message()));
+        without_repeated_idx(&mut reply["data"], &expected["data"]);
         for key in ["summary", "data", "changed", "created", "removed", "warnings"] {
             assert_eq!(reply[key], expected[key], "{at}: {key}");
         }
@@ -234,6 +235,22 @@ fn replayed_with(name: &str, start: &Package, case: &Value, others: crate::call:
         assert_eq!(reply["renamed"], renamed, "{at}: renamed");
     }
     package
+}
+
+/// `data`'s placeholders without the idx and name 0.1 gave none of: a type that repeats is
+/// told apart by them (decision slide-placeholder-refs-2026-12-24).
+fn without_repeated_idx(data: &mut Value, expected: &Value) {
+    let Some(listed) = data.get_mut("placeholders").and_then(Value::as_array_mut) else {
+        return;
+    };
+    let types: Vec<Option<Value>> = listed.iter().map(|p| p.get("type").cloned()).collect();
+    for (at, item) in listed.iter_mut().enumerate() {
+        let repeats = types[at].is_some() && types.iter().filter(|t| **t == types[at]).count() > 1;
+        if repeats && expected["placeholders"][at].get("idx").is_none() {
+            let item = item.as_object_mut().unwrap();
+            assert!(item.shift_remove("idx").is_some() && item.shift_remove("name").is_some());
+        }
+    }
 }
 
 /// `package` without its slides' records of a sample's colours.
