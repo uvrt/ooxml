@@ -1,0 +1,1 @@
+- The definition checker takes `ppt_add_shape`'s `path`, SVG path data and no file's path; every other property with a path's name is still refused.
