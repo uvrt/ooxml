@@ -29,7 +29,10 @@ fn edited(edits: &[(&str, &str)]) -> Workbook {
 /// How many cells changed, and those `back` holds otherwise than `head`.
 fn read_back(opened: &Workbook, head: &Workbook, back: &Workbook) -> (usize, Vec<String>) {
     let changed = net_change(opened, head, &NeverCancel).unwrap();
-    (changed, other_cells(opened, head, back, &NeverCancel).unwrap())
+    (
+        changed,
+        other_cells((opened, head), &Vec::new(), back, &NeverCancel).unwrap(),
+    )
 }
 
 /// B2's value, B3's format and C4 removed, D4 added as a formula: four cells differ.

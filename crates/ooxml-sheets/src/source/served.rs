@@ -11,7 +11,8 @@ use super::grid::{CleanedCell, Grid};
 use super::{key_text, KeyFinder, Region, RegionCells, SourceError};
 use crate::book::Cache;
 use crate::calculated::{
-    saved_whole, CalculateError, Limits, Reading, SavedValues, Seen, Serving, Taken, Unserved, Versions,
+    given_again, saved_values, CalculateError, GivenValues, Limits, Reading, SavedValues, Seen, Serving, Taken,
+    Unserved, Versions,
 };
 use crate::cells::{CellData, Filled, Issue, ReadSettings, TypedCell, ValueType};
 use crate::clean::Cleaned;
@@ -67,12 +68,22 @@ impl<'a> TableReading<'a> {
         self
     }
 
-    /// The workbook as a save writes it: its formula cells with the values a read gives.
+    /// The workbook as a save writes it: its formula cells with the values a read gives, its
+    /// shared strings as Excel saves them ([`crate::write::compact_on_save`]).
     ///
     /// # Errors
     /// It was cancelled, or a part cannot be read.
     pub fn saved(&self) -> Result<SavedValues, CalculateError> {
-        saved_whole(&self.reading, self.settings)
+        saved_values(&self.reading.whole(self.settings))
+    }
+
+    /// The values the save `saved` of this version gave its cells, of the calculation: what the
+    /// file it made is checked against.
+    ///
+    /// # Errors
+    /// As [`TableReading::saved`].
+    pub fn given(&self, saved: &SavedValues) -> Result<Arc<GivenValues>, CalculateError> {
+        given_again(&self.reading.whole(self.settings), saved)
     }
 
     /// One read's calculation, nothing calculated yet.

@@ -6,7 +6,7 @@
 //!
 //! Must not: type a value (a reader's work), or keep what it read.
 
-use super::Workbook;
+use super::{decode_xstring, Workbook};
 use crate::sheet::{typed, Missing};
 use crate::store::{CellRef, FormulaKind, Item, Kind};
 use crate::{Cell, SheetsError, Value};
@@ -21,6 +21,25 @@ pub struct StoredCell {
     pub formula: Option<StoredFormula>,
     /// Its `s` (0 for none).
     pub style: i64,
+}
+
+impl StoredCell {
+    /// Whether it stores what a save gave it: a text with its escapes read, an empty one or none
+    /// as no value.
+    #[must_use]
+    pub fn stores(&self, given: &crate::calculated::Value) -> bool {
+        use crate::calculated::Value as Given;
+        match (&self.value, given) {
+            (None, Given::Blank | Given::NotCalculated(_)) => true,
+            (None, Given::Text(text)) => text.is_empty(),
+            #[allow(clippy::float_cmp)] // written as the shortest text of the same number
+            (Some(Value::Number(is) | Value::Integer(is)), Given::Number(number)) => is == number,
+            (Some(Value::Text(is)), Given::Text(text)) => decode_xstring(is).as_str() == &**text,
+            (Some(Value::Text(is)), Given::Error(error)) => is == error.code(),
+            (Some(Value::Bool(is)), Given::Bool(value)) => is == value,
+            _ => false,
+        }
+    }
 }
 
 /// A cell's formula as written.
