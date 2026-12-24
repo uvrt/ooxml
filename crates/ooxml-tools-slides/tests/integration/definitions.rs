@@ -58,6 +58,17 @@ fn every_own_tool_is_its_golden_export() {
     assert_eq!(seen, 20);
 }
 
+/// The definitions' own checks hold for `ppt_add_shape`, whose `path` is an outline and no
+/// file's (the one place `ooxml_tools::check::NOT_PATHS` names).
+#[test]
+fn a_shapes_path_is_not_a_files() {
+    let specs = specs();
+    let mut spec = specs.into_iter().find(|s| s.name == "ppt_add_shape").unwrap();
+    assert_eq!(spec.problems(), [""; 0]);
+    spec.name = "ppt_other".to_owned();
+    assert!(spec.problems().iter().any(|p| p.contains("a path parameter")));
+}
+
 #[test]
 fn every_tool_pptx_agent_offers_for_decks_is_registered() {
     let names: Vec<String> = specs().into_iter().map(|s| s.name).collect();

@@ -26,7 +26,7 @@ import copy
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
-from .schema import NAME, SubsetError, canonical, subset_problems, walk_properties
+from .schema import NAME, NOT_PATHS, SubsetError, canonical, subset_problems, walk_properties
 from ..errors import ArgumentError
 
 #: The group whose tools are always loaded, never deferred.
@@ -577,7 +577,8 @@ def definition_problems(tool: Tool) -> list[str]:
         problems.append(f"the name does not match {NAME.pattern}")
     if not tool.description.strip():
         problems.append("no description")
-    problems += subset_problems(tool.schema, allow_bounds=True, allow_free=not tool.strict)
+    problems += subset_problems(tool.schema, allow_bounds=True, allow_free=not tool.strict,
+                                not_paths=NOT_PATHS.get(tool.name, ()))
     for path in tool.refs:
         if not _path_exists(tool.schema, path):
             problems.append(f"refs names {path!r}, which is not a string parameter")

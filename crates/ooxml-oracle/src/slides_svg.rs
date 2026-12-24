@@ -193,7 +193,12 @@ pub enum Admission {
 }
 
 /// The erasers [`SvgKnown`] may name.
-pub const ERASERS: &[&str] = &["east-asian-fallback", "alternate-choice", "glyph-positions"];
+pub const ERASERS: &[&str] = &[
+    "east-asian-fallback",
+    "alternate-choice",
+    "glyph-positions",
+    "custom-path-scale",
+];
 
 /// The restaters [`SvgKnown`] may name.
 pub const RESTATERS: &[&str] = &["unstated-chart-line-width"];
@@ -326,7 +331,7 @@ fn draws(element: &str, scripts: impl Fn(FallbackScript) -> bool) -> bool {
 /// stack names just before the bundle's Japanese face, which the font mapping puts behind
 /// every Japanese face); a stack's generic; a span's position; where a slanted span turns
 /// about; emboldening; a picture's label and payload; a stack's first face; a span's anchor
-/// and spread.
+/// and spread; a path; a path's own scale.
 struct Patterns {
     text: regex::Regex,
     japanese: regex::Regex,
@@ -338,6 +343,8 @@ struct Patterns {
     href: regex::Regex,
     family: regex::Regex,
     flow: regex::Regex,
+    path: regex::Regex,
+    scale: regex::Regex,
 }
 
 fn patterns() -> &'static Patterns {
@@ -355,6 +362,8 @@ fn patterns() -> &'static Patterns {
             href: re(r#"(<image href=)"[^"]*""#),
             family: re(r#"font-family="'?([^"',]+)"#),
             flow: re(r#" (text-anchor|word-spacing|letter-spacing)="[^"]*""#),
+            path: re(r#"<path\b[^>]*>"#),
+            scale: re(r#" transform="scale\(([0-9.]+),? ([0-9.]+)\)""#),
         }
     })
 }
@@ -411,6 +420,10 @@ fn flowed(element: &str) -> String {
 ///   written without its label, its `data-pptx-id` and its picture's payload: which
 ///   `mc:AlternateContent` member is drawn is what the decision changes; the frame, size,
 ///   geometry and the rest stay compared.
+/// - `custom-path-scale`: a custom path's own `scale()` (0.3.10's) multiplied into its
+///   coordinates, and its `fill-rule` (ours) left out, the two
+///   compared within a hundredth of a pixel ([`near`]): its outline's width and what its overlaps are filled with are what the decision
+///   changes; where the path runs, its stated width, colours and dashes stay compared.
 ///
 /// Any other unit as it is.
 #[must_use]
@@ -428,8 +441,44 @@ pub fn erase(name: &str, unit: &str) -> String {
         ),
         "glyph-positions" => each_text(unit, names_a_face_measured_apart, |e| flowed(&unplaced(e))),
         "alternate-choice" => one_picture(unit),
+        "custom-path-scale" => p
+            .path
+            .replace_all(unit, |m: &regex::Captures<'_>| unscaled(&m[0]))
+            .into_owned(),
         _ => unit.to_owned(),
     }
+}
+
+/// A path's markup without its own `scale()` or its `fill-rule`, its absolute lines and curves
+/// written out (the `custom-path-scale` eraser); any other path as it is.
+fn unscaled(path: &str) -> String {
+    const RULE: &str = " fill-rule=\"evenodd\"";
+    let scale = patterns().scale.captures(path);
+    let Some((before, rest)) = path.split_once(" d=\"") else {
+        return path.to_owned();
+    };
+    let Some((data, after)) = rest.split_once('"') else {
+        return path.to_owned();
+    };
+    if (scale.is_none() && !path.contains(RULE)) || data.contains(|c: char| c.is_alphabetic() && !"MLCZ".contains(c)) {
+        return path.to_owned();
+    }
+    let by = |n: usize| {
+        scale
+            .as_ref()
+            .and_then(|s| s.get(n)?.as_str().parse().ok())
+            .unwrap_or(1.0)
+    };
+    let mut factors = [by(1), by(2)].into_iter().cycle();
+    let written: Vec<String> = data
+        .split_whitespace()
+        .map(|token| match token.parse::<f64>() {
+            Ok(value) => (value * factors.next().unwrap_or(1.0)).to_string(),
+            Err(_) => token.to_owned(),
+        })
+        .collect();
+    let path = format!("{before} d=\"{}\"{after}", written.join(" "));
+    patterns().scale.replace(&path, "").replace(RULE, "")
 }
 
 /// `unit` without its label, id and picture payload, where it is one picture (the
@@ -702,12 +751,44 @@ fn parting(python: &str, rust: &str) -> String {
     format!("0.3.10: {}\n    rust:   {}", snip(python), snip(rust))
 }
 
-/// The painting decision whose eraser makes `python` and `rust` equal, where one does.
+/// Whether two units are the same but for numbers a hundredth of a pixel apart: 0.3.10 wrote a
+/// custom path's points to four decimals before their scale, ours are written after it.
+fn near(python: &str, rust: &str) -> bool {
+    let tokens = |unit: &'_ str| -> Vec<String> { unit.split([' ', '"']).map(str::to_owned).collect() };
+    let (python, rust) = (tokens(python), tokens(rust));
+    python.len() == rust.len()
+        && python.iter().zip(&rust).all(|(p, r)| {
+            let apart = || Some((p.parse::<f64>().ok()? - r.parse::<f64>().ok()?).abs());
+            p == r || apart().is_some_and(|d| d <= 0.01)
+        })
+}
+
+/// The painting decision whose eraser makes `python` and `rust` equal, where one does; or the
+/// first of two whose erasers together do (a unit both decisions move).
 fn erased_equal<'k>(painting: &'k [SvgKnown], python: &str, rust: &str) -> Option<&'k SvgKnown> {
-    painting.iter().find(|k| match &k.admission {
-        Admission::Erase(name) => erase(name, python) == erase(name, rust),
-        Admission::Restate(_) | Admission::View { .. } => false,
-    })
+    let erasers: Vec<(&SvgKnown, String, String)> = painting
+        .iter()
+        .filter_map(|k| match &k.admission {
+            Admission::Erase(name) => Some((k, erase(name, python), erase(name, rust))),
+            Admission::Restate(_) | Admission::View { .. } => None,
+        })
+        .collect();
+    let scaled = |k: &SvgKnown| k.admission == Admission::Erase("custom-path-scale".to_owned());
+    let alone = erasers.iter().find(|(k, p, r)| p == r || (scaled(k) && near(p, r)));
+    let both = || {
+        erasers.iter().enumerate().find(|(n, (first, p, r))| {
+            erasers.iter().skip(n + 1).any(|(second, ..)| match &second.admission {
+                Admission::Erase(name) => {
+                    let (p, r) = (erase(name, p), erase(name, r));
+                    p == r || ((scaled(first) || scaled(second)) && near(&p, &r))
+                }
+                Admission::Restate(_) | Admission::View { .. } => false,
+            })
+        })
+    };
+    alone
+        .or_else(|| both().map(|(_, first)| first))
+        .map(|(known, ..)| *known)
 }
 
 /// A template view `view` (`<set>/<deck>/<part>`) as 0.3.10 painted it (`python`) and as Rust

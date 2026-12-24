@@ -14,7 +14,7 @@
 //!
 //! Must not: know any OOXML, parse SVG, or decide anything an element does not say.
 
-use crate::drawnum::{drawing_num, factor, fixed2};
+use crate::drawnum::{drawing_num, fixed2};
 use crate::feed::FeedPicture;
 use ooxml_xml::escape::{attribute, text as escape_text};
 
@@ -164,8 +164,6 @@ pub enum Op {
     Translate(f64, f64, Sep),
     /// `scale(x y)`.
     Scale(f64, f64, Sep),
-    /// `scale(x y)`, its factors written as multipliers (ten significant digits).
-    ScaleFactor(f64, f64, Sep),
     /// `rotate(angle)`.
     Rotate(f64),
     /// `rotate(angle cx cy)`.
@@ -506,7 +504,6 @@ fn op_text(op: &Op) -> String {
     match *op {
         Op::Translate(x, y, sep) => two("translate", x, y, sep),
         Op::Scale(x, y, sep) => two("scale", x, y, sep),
-        Op::ScaleFactor(x, y, sep) => format!("scale({}{}{})", factor(x), sep.text(), factor(y)),
         Op::Rotate(a) => format!("rotate({})", drawing_num(a)),
         Op::RotateAbout(a, x, y, sep) => format!(
             "rotate({}{s}{}{s}{})",

@@ -1,5 +1,6 @@
 //! Owns: `ppt_add_shape`'s definition (pptx-agent 0.1.27's, with a run's `symbol`: decision
-//! symbol-write-2026-12-15).
+//! symbol-write-2026-12-15; a shape of one's own from a `path`, decision
+//! shape-from-path-2026-12-24, for which `preset` and `box` are no longer required).
 //!
 //! Must not: hold a handler.
 
@@ -55,10 +56,12 @@ pub enum AddShapePreset {
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
 pub struct AddShapeItem {
     /// textbox: a plain text box; other: see preset_name.
-    pub preset: AddShapePreset,
-    /// Points. Measuring: w is the width; h, if over 0, is checked.
+    pub preset: Option<AddShapePreset>,
+    /// Instead of preset and box, a shape of your own: SVG path data in slide points, e.g. M 60 200 C 200 200 260 240 400 240 L 400 280 Z. Open (no Z): a line, unfilled unless fill is given. Overlapping parts are holes. With a box, stretched into it.
+    pub path: Option<String>,
+    /// Points; needed with preset. Measuring: w is the width; h, if over 0, is checked.
     #[arg(rename = "box")]
-    pub box_: Bounds,
+    pub box_: Option<Bounds>,
     /// Any preset, when preset is other.
     pub preset_name: Option<String>,
     /// Plain text; \n paragraphs, \v line breaks.
@@ -70,7 +73,7 @@ pub struct AddShapeItem {
     pub frame: Option<TextFrame>,
     /// Set h to what the text needs. Default false.
     pub fit_height: Option<bool>,
-    /// Colour or none. Default the theme's.
+    /// Colour or none. Default the theme's; arcs, brackets, braces: none.
     pub fill: Option<String>,
     pub line: Option<Line>,
     /// Preset adjustments.
