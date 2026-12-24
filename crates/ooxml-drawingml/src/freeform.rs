@@ -406,7 +406,7 @@ impl Freeform {
             return Ok((self.clone(), (1.0, 1.0)));
         }
         let (x0, y0, x1, y1) = self.extent();
-        let ratio = |given: f64, own: f64| (given > 0.0 && own >= NO_SIZE).then(|| given / own);
+        let ratio = |given: f64, own: f64| (given > 0.0 && own >= NO_SIZE).then_some(given / own);
         let (across, down) = (ratio(w, x1 - x0), ratio(h, y1 - y0));
         let scale = (across.or(down).unwrap_or(1.0), down.or(across).unwrap_or(1.0));
         let middle = |at: f64, given: f64, own: f64| if own < NO_SIZE { at + given / 2.0 } else { at };
