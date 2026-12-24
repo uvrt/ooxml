@@ -1079,7 +1079,7 @@ impl FormatDoc for WaitingBook {
         &self,
         _at: &AnyVersion,
         address: &str,
-        _: &dyn ooxml_base::Cancel,
+        _: ooxml_session::SourceRead<'_>,
     ) -> Option<Result<ooxml_tools::datasets::Dataset, ToolError>> {
         Some(Err(ToolError::not_supported(
             &format!("{address} from a workbook"),

@@ -16,8 +16,7 @@
 
 use crate::datasets::{CallDatasets, DatasetStore, Heads};
 use crate::facts::FactSources;
-use crate::{no_source, AnyVersion, DocKind, Format, FormatDoc};
-use ooxml_base::Cancel;
+use crate::{no_source, AnyVersion, DocKind, Format, FormatDoc, SourceRead};
 use ooxml_tools::datasets::{dataset_id, Dataset, DATASET_PREFIX};
 use ooxml_tools::sources::{doc_order, qualified, qualify, Prefixes, SourceMerge, SourceRows};
 use ooxml_tools::{ErrorCode, Failure, GivenCall, Refusal, ToolError, WayOut};
@@ -119,18 +118,18 @@ pub struct FormatSources<'a> {
     formats: Vec<&'a dyn Format>,
     prefixes: Prefixes,
     retry: &'a dyn GivenCall,
-    cancel: &'a dyn Cancel,
+    how: SourceRead<'a>,
 }
 
 impl<'a> FormatSources<'a> {
     /// The sources of `docs`, the formats loaded being `formats`; `retry`: the call as
-    /// given, the way out of [`no_source`]; `cancel`: what stops the call.
+    /// given, the way out of [`no_source`]; `how`: how each is read.
     #[must_use]
     pub fn new(
         formats: Vec<&'a dyn Format>,
         docs: Vec<FormatOpen<'a>>,
         retry: &'a dyn GivenCall,
-        cancel: &'a dyn Cancel,
+        how: SourceRead<'a>,
     ) -> Self {
         let prefixes = Prefixes::new(formats.iter().map(|f| (f.kind().as_str(), f.source_prefixes())));
         Self {
@@ -138,7 +137,7 @@ impl<'a> FormatSources<'a> {
             formats,
             prefixes,
             retry,
-            cancel,
+            how,
         }
     }
 
@@ -172,10 +171,7 @@ impl SourceHost for FormatSources<'_> {
             ));
         };
         let kind = open.format.kind();
-        let found = open
-            .at
-            .as_ref()
-            .and_then(|at| open.doc.source(at, address, self.cancel));
+        let found = open.at.as_ref().and_then(|at| open.doc.source(at, address, self.how));
         found.unwrap_or_else(|| Err(no_source(kind, address, &self.retry)))
     }
 
@@ -187,7 +183,7 @@ impl SourceHost for FormatSources<'_> {
         let found = open
             .at
             .as_ref()
-            .and_then(|at| open.doc.source_within(at, address, max_cells, self.cancel));
+            .and_then(|at| open.doc.source_within(at, address, max_cells, self.how));
         found.unwrap_or_else(|| Err(no_source(kind, address, &self.retry)))
     }
 

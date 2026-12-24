@@ -22,6 +22,7 @@
 use crate::sources::{Cell, SourceRows};
 use crate::{GivenCall, Refusal, ToolError, WayOut};
 use ooxml_base::pyfmt::repr_str;
+use ooxml_base::Resting;
 use serde_json::{Map, Value};
 use std::any::Any;
 use std::collections::BTreeMap;
@@ -344,6 +345,7 @@ pub struct Dataset {
     markdown: Option<Markdown>,
     warnings: Vec<String>,
     provenance: Option<Map<String, Value>>,
+    resting: Resting,
 }
 
 impl fmt::Debug for Dataset {
@@ -417,7 +419,22 @@ impl Dataset {
             markdown: None,
             warnings: Vec::new(),
             provenance: None,
+            resting: Resting::default(),
         })
+    }
+
+    /// Its values resting on `resting` of the clock.
+    #[must_use]
+    pub fn with_resting(mut self, resting: Resting) -> Dataset {
+        self.resting = resting;
+        self
+    }
+
+    /// What of the clock its values rested on as they were read: it keeps them, and what is
+    /// made of the tables it was read from may be another at another moment.
+    #[must_use]
+    pub fn resting(&self) -> Resting {
+        self.resting
     }
 
     /// With each value's sources: a list per row with a list per column.
@@ -749,6 +766,7 @@ impl Dataset {
             markdown: self.markdown.as_ref().and_then(|m| m.slice(first - 1, end)),
             warnings: Vec::new(),
             provenance: self.provenance.clone(),
+            resting: self.resting,
         })
     }
 

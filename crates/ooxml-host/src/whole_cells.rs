@@ -72,6 +72,7 @@ impl HostSession {
             doc: doc.to_owned(),
             file: opened.name().to_owned(),
             cancel: Arc::clone(&self.session.context().cancel),
+            now: how.now,
         };
         let reader = format.rows(opened.any(), ask).unwrap_or_else(|| {
             Err(ToolError::refusal(
