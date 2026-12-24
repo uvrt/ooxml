@@ -195,7 +195,7 @@ fn a_saved_value_stays_unless_the_clock_is_behind_its_formula() {
         "FILTER(NOW(),1)",  // calls it where nothing is calculated
         "A8",               // reads that one
         "IF(D!A1=7,D!A1,TODAY())",
-        "A12+OFFSET(D!A1,0,0)", // a circle
+        "A12+OFFSET(D!A1,0,0)", // a circle, were it calculated
         "A11",
     ];
     let mut sheets = sheet(&formulas);
@@ -228,7 +228,11 @@ fn a_saved_value_stays_unless_the_clock_is_behind_its_formula() {
     assert_eq!(reason(&values[5]), (Reason::UnknownFunction, "OFFSET"));
     assert_eq!(reason(&values[7]), (Reason::UnknownFunction, "FILTER"));
     assert_eq!(reason(&values[8]), (Reason::UnknownFunction, "FILTER"));
-    assert_eq!(reason(&values[11]).0, Reason::Circular);
+    // the reason the ordinary calculation gives, not that of the search for the clock
+    for row in [11, 12] {
+        assert_eq!(reason(&values[row - 1]), (Reason::UnknownFunction, "OFFSET"));
+        assert_eq!(rests[row - 1], Rests::Moment);
+    }
     // one value for each cell, whatever is asked first
     for row in 1..=12 {
         let mut run = Calculation::new(&sheets, &Never, keeping(Some(DAY)));

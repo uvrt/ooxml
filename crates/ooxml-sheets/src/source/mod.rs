@@ -299,13 +299,16 @@ impl std::fmt::Debug for SourceCache {
 /// The columns a key index was found over, and the key declared.
 type KeyColumns = (Vec<String>, Option<String>);
 
+/// A key index found, or why not, with what of the clock its keys rest on: another moment may
+/// make others.
+type KeyFound = (Result<Arc<KeyIndex>, SourceError>, Resting);
+
 /// A table's data cells, read once, and its key column, found once for each set of columns
 /// and declared key read over them (a defined name and a region over the same cells name
 /// their columns apart).
 struct RegionCells {
     grid: Grid,
-    /// Each with what of the clock its keys rest on: another moment may make others.
-    keys: Mutex<HashMap<KeyColumns, (Result<Arc<KeyIndex>, SourceError>, Resting)>>,
+    keys: Mutex<HashMap<KeyColumns, KeyFound>>,
 }
 
 impl RegionCells {

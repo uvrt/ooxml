@@ -159,3 +159,31 @@ def test_a_placed_table_has_the_day_of_its_call_and_a_dataset_the_day_it_was_mad
         done("word_insert_markdown", doc="d2", at="end", markdown="Now {{t:Due/#1/Days}} or {{d:due/#1/Days}} days")
         text = str(done("word_read", doc="d2").data)
         assert "Due in 10 or 10 days" in text and "Now 15 or 10 days" in text, text
+
+
+def test_a_check_of_numbers_compares_with_the_day_of_its_call():
+    docx = pytest.importorskip("docx_agent.tools")
+    clock = Clock(dt.datetime(2026, 1, 11, 12, tzinfo=UTC))
+    with Toolbox([*TOOLS, NEW_DOCUMENT, *docx.TOOLS], formats=[FORMAT, docx.FORMAT],
+                 groups=[*GROUPS, *docx.GROUPS[1:]], workers=0) as box:
+        session = box.session(clock=clock, time_zone=AMSTERDAM, numbers={"whole_numbers": True})
+
+        def done(tool, **arguments):
+            result = box.dispatch(session, tool, arguments)
+            assert result.ok, (tool, result.error)
+            return result
+
+        done("new_document", kind="xlsx", name="due.xlsx")
+        done("new_document", kind="docx")
+        done("xlsx_write_table", doc="d1", at="Sheet1!A1", name="Due", headers=["Bill", "Days"],
+             rows=[[{"text": "b-1"}, {"formula": f"{DAY}+400"}]])
+        done("word_insert_markdown", doc="d2", at="end", markdown="It is due in 415 days")
+
+        def unknown():
+            return done("check", doc="d2", include=["numbers"]).data["numbers"]["unverified"] == 1
+
+        assert unknown() and unknown()
+        clock.at += dt.timedelta(days=5)        # neither document changed: the index was kept
+        assert not unknown()
+        clock.at += dt.timedelta(days=1)
+        assert unknown()

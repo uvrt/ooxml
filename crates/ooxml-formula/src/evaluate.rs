@@ -308,14 +308,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
                     return Err(stopped);
                 }
                 Ok(Step::Next | Step::Needs(..) | Step::Stopped) => continue,
-                Ok(Step::Circle(cell)) => {
-                    // the circle is the formulas from the one that opened `cell` to this one
-                    let open = std::iter::once(&frame).chain(frames.iter().rev()).map(|f| f.at);
-                    let first = open.take_while(|at| *at != cell).fold(cell, Cell::min);
-                    // whether there is one may rest on what a formula of it chose by
-                    frame.on.rests = Rests::Moment;
-                    not(Reason::Circular, "", first)
-                }
+                Ok(Step::Circle(cell)) => self.circle(&mut frame, frames, cell),
                 Ok(Step::Done(Value::Text(text))) if self.cells.withholds(&text) => not(Reason::Withheld, "", frame.at),
                 Ok(Step::Done(value)) => value,
             };
@@ -335,6 +328,36 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
             };
             frame = below;
         }
+    }
+
+    /// What a circle comes to: the formulas from the one that opened `cell` to `frame`. Where one
+    /// of them only looks for what it rests on, it is that one, its cause known, that ends: `frame`
+    /// is it then, and those above it are calculated when asked for. So each has the same cause
+    /// whichever was asked for first.
+    fn circle(&mut self, frame: &mut Frame, frames: &mut Vec<Frame>, cell: Cell) -> Value {
+        let from = match frames.iter().rposition(|f| f.at == cell) {
+            Some(from) if frame.at != cell => from,
+            _ => frames.len(),
+        };
+        if frame.probe.is_none() {
+            let circle = frames.get(from..).unwrap_or_default();
+            let Some(probing) = circle.iter().rposition(|f| f.probe.is_some()) else {
+                let first = circle.iter().map(|f| f.at).fold(frame.at, Cell::min);
+                // whether there is one may rest on what a formula of it chose by
+                frame.on.rests = Rests::Moment;
+                return not(Reason::Circular, "", first);
+            };
+            while frames.len() > from + probing {
+                self.results.set(frame.number, Slot::Empty, On::default());
+                match frames.pop() {
+                    Some(below) => *frame = below,
+                    None => break,
+                }
+            }
+            self.results.drop_columns(); // one may be read in part
+        }
+        frame.on.rests = Rests::Moment;
+        frame.cause.clone().unwrap_or(Value::Blank)
     }
 
     /// The result of `frame`, whose calculation came to `value`: its saved value, where the host
