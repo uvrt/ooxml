@@ -296,7 +296,7 @@ fn check<'s>(
             _ => Err(type_error(Problem::NotObject, "must be an object", schema, at)),
         },
         Kind::Array(node) => array(node, schema, value, at, notes, outer),
-        Kind::String(node) => string(node, schema, value, at, notes),
+        Kind::String(node) => string(node, schema, value, at, notes, outer),
         Kind::Boolean => match value {
             Value::Bool(_) => Ok(Checked::Same),
             _ => Err(type_error(Problem::NotBoolean, "must be true or false", schema, at)),
@@ -432,6 +432,48 @@ fn did_you_mean(value: &str, options: &[&str]) -> String {
         Some(found) if found != value => format!("; did you mean {}?", repr_str(&found)),
         _ => String::new(),
     }
+}
+
+/// What to say of `text`, given as a value of the enum at `at`, when it names another argument
+/// beside that one (`include: ["contrast"]`): to give that argument, with an example where the
+/// schema has one ([`shown_example`]).
+fn own_argument(text: &str, at: ArgPath<'_>, outer: Outer<'_>) -> Option<String> {
+    let (node, up_at) = outer?;
+    let property = node.property(text)?;
+    let given = at.to_string();
+    let field = match given.strip_suffix(']').and_then(|g| g.rsplit_once('[')) {
+        Some((array, _)) => array,
+        None => &given,
+    };
+    let meant = up_at.name(text).to_string();
+    if meant == field {
+        return None;
+    }
+    let example = shown_example(&property.schema).map_or_else(String::new, |e| format!(", for example {e}"));
+    Some(format!(
+        "; {meant} is an argument of its own, not a value of {field}: give {meant}{example}"
+    ))
+}
+
+/// A value the schema itself shows for an argument: `true`, an enum's first, or the number its
+/// description explains (`4.5 is WCAG's`, `8 is usual`) within its bounds; `None` otherwise.
+fn shown_example(schema: &Schema) -> Option<String> {
+    let (node, whole) = match &schema.kind {
+        Kind::Boolean => return Some("true".to_owned()),
+        Kind::String(node) => return node.values.first().map(|v| repr_str(v)),
+        Kind::Integer(node) => (node, true),
+        Kind::Number(node) => (node, false),
+        _ => return None,
+    };
+    let words: Vec<&str> = schema.description.as_deref()?.split_whitespace().collect();
+    words.windows(2).find_map(|pair| {
+        let [number, "is"] = pair else { return None };
+        let x: f64 = number.parse().ok()?;
+        let within = x.is_finite()
+            && node.minimum.is_none_or(|m| x >= m.as_f64())
+            && node.maximum.is_none_or(|m| x <= m.as_f64());
+        (within && (!whole || x.fract() == 0.0)).then(|| (*number).to_owned())
+    })
 }
 
 /// Where an unknown `key` of the object at `where_` belongs when it is a property one
@@ -594,6 +636,7 @@ fn string<'s>(
     value: &Value,
     at: ArgPath<'_>,
     notes: &mut Vec<String>,
+    outer: Outer<'_>,
 ) -> Result<Checked<'s>, Box<CallError>> {
     if let Value::Number(_) = value {
         if let Some(least) = node.or_integer {
@@ -643,7 +686,7 @@ fn string<'s>(
             "{} is {}; not one of the allowed values{}",
             label(at),
             repr_str(&text),
-            did_you_mean(&text, &options)
+            own_argument(&text, at, outer).unwrap_or_else(|| did_you_mean(&text, &options))
         );
         let retry = Retry::Options(node.values.iter().map(|v| Value::from(v.as_str())).collect());
         return Err(refused(Problem::NotInEnum, message, at, retry));

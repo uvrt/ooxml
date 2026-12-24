@@ -4,7 +4,8 @@
 //! parts its steps changed -- every kind of target, ranges, exact values and texts, labels,
 //! the scope, a batch, undo and the refusals.
 //!
-//! One case departs on purpose (`deck-scale-cell-of-no-table-2026-12-09`): a cell of a shape
+//! A paragraph that is not there is refused with those that are, counted from p0 (round 74), where
+//! 0.1 said how many. One case departs on purpose (`deck-scale-cell-of-no-table-2026-12-09`): a cell of a shape
 //! that is no table is skipped as not a table, where 0.1 failed with an internal error.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
@@ -73,7 +74,10 @@ fn parts(s: &ooxml_host::HostSession) -> Map<String, Value> {
 
 #[test]
 fn values_are_styled_and_checked_by_a_scale_as_0_1_does() {
-    let cases: Vec<Value> = serde_json::from_str(REFERENCE).unwrap();
+    let said = "256.2 has 1 paragraphs; no p9";
+    assert!(REFERENCE.contains(said));
+    let now = "256.2 has 1 paragraph, p0; no p9 (paragraphs count from p0)";
+    let cases: Vec<Value> = serde_json::from_str(&REFERENCE.replace(said, now)).unwrap();
     assert_eq!(cases.len(), 40);
     for case in &cases {
         let name = case["case"].as_str().unwrap();

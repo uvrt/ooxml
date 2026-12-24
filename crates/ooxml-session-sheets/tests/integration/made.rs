@@ -64,7 +64,7 @@ fn with_dataset() -> CallContext {
     }
 }
 
-const ORDERS: &[u8] = include_bytes!("../data/append-orders.xlsx");
+pub const ORDERS: &[u8] = include_bytes!("../data/append-orders.xlsx");
 const SHEET: &str = "xl/worksheets/sheet1.xml";
 
 fn opened() -> (Session, DocId) {

@@ -9,6 +9,7 @@
 use super::super::query::filter::{test_of, Given, Test};
 use super::super::query::{Count, QueryError, TYPES};
 use super::bins::{Bins, BinsArgs};
+use super::pass::LOCALE_NUMBER;
 use super::pivot::Pivot;
 use crate::call::Asked;
 use ooxml_base::pyfmt::repr_str;
@@ -495,14 +496,20 @@ impl Plan {
             return (String::new(), None);
         }
         let takes = |issue: &str| {
-            let wants: &[&str] = if issue == "number_as_text" {
+            let wants: &[&str] = if matches!(issue, "number_as_text" | LOCALE_NUMBER) {
                 &["number"]
             } else {
                 &MOMENTS
             };
             types_of(function).iter().any(|t| wants.contains(t))
         };
-        for issue in ["date_as_text", "local_date_text", "number_as_text"] {
+        // with coerce asked, what it does not read says more than what it reads
+        let numbers = if self.coerce.contains(&"number_as_text") {
+            [LOCALE_NUMBER, "number_as_text"]
+        } else {
+            ["number_as_text", LOCALE_NUMBER]
+        };
+        for issue in ["date_as_text", "local_date_text"].into_iter().chain(numbers) {
             let Some((_, cells)) = found.iter().find(|(i, _)| *i == issue) else {
                 continue;
             };
@@ -510,6 +517,13 @@ impl Plan {
                 continue;
             }
             let first = cells.first.first().cloned().unwrap_or_default();
+            if issue == LOCALE_NUMBER {
+                let words = format!(
+                    ". {} of its values may be numbers stored as text ({issue}, first {first}) that read differently by locale (1.234 is 1234 with a decimal comma), and the dataset does not know, or no longer knows once it was saved and loaded, the number format of the workbook they came from, so coerce does not read them: derive the dataset again from the workbook's table (t:), or give the values as numbers",
+                    cells.count
+                );
+                return (words, Some((issue, cells.clone())));
+            }
             let what = if issue == "number_as_text" { "numbers" } else { "dates" };
             let mut words = format!(
                 ". {} of its values are {what} stored as text ({issue}, first {first})",

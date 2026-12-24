@@ -9,7 +9,8 @@
 //! else refused `no_key_column` with the columns that could be the key).
 //!
 //! What a derive keeps beside its dataset and the table reads ([`DerivedDetail`]): whether
-//! its labels are a derive's (the type most values had), dates from 1904, the lists a join
+//! its labels are a derive's (the type most values had), dates from 1904, how its text is
+//! read as numbers, the lists a join
 //! put in a cell, the values a fill gave and the values before rounding.
 //!
 //! Must not: keep datasets, read a workbook, or say whether a dataset is stale (the
@@ -40,6 +41,9 @@ const MS_PER_DAY: u64 = 86_400_000;
 pub(crate) struct DerivedDetail {
     /// Whether the dataset's dates count from 1904.
     pub(crate) date1904: bool,
+    /// How its text reads as numbers: the settings of the workbook it came from (`None`: not
+    /// known, or it came from workbooks read differently).
+    pub(crate) settings: Option<ReadSettings>,
     /// The lists a join put in a cell, by row (from 1) and column (from 0): read as a list,
     /// though the dataset holds their items one per line.
     pub(crate) lists: HashMap<(usize, usize), Vec<Cell>>,
@@ -176,6 +180,11 @@ impl<'d> DatasetTable<'d> {
     /// Whether its dates count from 1904.
     pub(crate) fn date1904(&self) -> bool {
         self.detail.is_some_and(|d| d.date1904)
+    }
+
+    /// How its text reads as numbers, where that is known ([`DerivedDetail::settings`]).
+    pub(crate) fn settings(&self) -> Option<&'d ReadSettings> {
+        self.detail.and_then(|d| d.settings.as_ref())
     }
 
     /// The dataset's address with `row` and `column` selected, as text.

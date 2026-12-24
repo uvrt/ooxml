@@ -27,7 +27,7 @@
 //! Must not: change either side; name a cell's value in an error.
 
 use super::super::dataset::dataset_error;
-use super::pass::{group_part, number_bits, Part, Read};
+use super::pass::{group_part, number_bits, Numeral, Part, Read};
 use super::plan::{Columns, DeriveError, Stop};
 use super::read_error;
 use super::rows::{RowsTable, MAX_HELD};
@@ -37,6 +37,7 @@ use crate::dataset::DatasetTable;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::pystr::casefold;
 use ooxml_sheets::address::nearest;
+use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::source::{SourceError, TableCells};
 use ooxml_tools::ToolError;
 use serde_json::{json, Map, Value};
@@ -100,6 +101,14 @@ impl Side<'_, '_> {
         match self {
             Side::Table { cells, .. } => cells.region.whole_text(),
             Side::Dataset { table, .. } => format!("d:{}", table.id),
+        }
+    }
+
+    /// How its text reads as numbers, where that is known: a table's as its workbook's.
+    pub(super) fn settings(&self) -> Option<&ReadSettings> {
+        match self {
+            Side::Table { call, .. } => Some(call.settings),
+            Side::Dataset { table, .. } => table.settings(),
         }
     }
 
@@ -382,6 +391,7 @@ fn joined_value(cells: &[&Read], lists: bool, position: u32, at: &str) -> Read {
             row: position,
             cleaned: false,
             unmatched: false,
+            number: Numeral::Pass,
         }
     };
     if !lists {
@@ -395,6 +405,7 @@ fn joined_value(cells: &[&Read], lists: bool, position: u32, at: &str) -> Read {
             row: position,
             cleaned: value.cleaned,
             unmatched: value.unmatched,
+            number: value.number,
         };
     }
     let mut items: Vec<Value> = Vec::new();
@@ -420,6 +431,7 @@ fn joined_value(cells: &[&Read], lists: bool, position: u32, at: &str) -> Read {
         row: position,
         cleaned: false,
         unmatched: false,
+        number: Numeral::Pass,
     }
 }
 
@@ -445,6 +457,7 @@ mod tests {
             row: 0,
             cleaned: false,
             unmatched: false,
+            number: super::Numeral::Pass,
         }
     }
 

@@ -22,7 +22,9 @@ mod whole;
 
 pub(crate) use at::CellsAt;
 
-pub use looks::{is_volatile, looks_like_date, looks_like_number, text_date, text_number, ReadSettings};
+pub use looks::{
+    is_volatile, looks_like_date, looks_like_number, reads_by_locale, text_date, text_number, ReadSettings,
+};
 pub use serial::{day_serial, is_real_day, serial_day, serial_text};
 pub use stored::{stored_sheet, Stored, StoredCell, StoredSheet, StoredValue};
 pub use stream::{read_area_rows, SheetPiece, SheetReader, TypedRow};

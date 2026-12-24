@@ -10,6 +10,7 @@ mod append;
 mod book;
 mod common;
 mod damaged;
+mod dataset_numbers;
 mod datasets;
 mod describe;
 mod edits;
