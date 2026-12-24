@@ -762,7 +762,10 @@ A scale is given once by the caller -- `{"name": "Score", "steps": [{"min": 1, "
 a character style per step (`Score 1 Low`) and shades cells, a deck's fills the shape or
 cell and colours its text. `text` `auto` is white or black, whichever has the higher WCAG 2
 contrast ratio with the fill. `check(scale=...)` lists the values styled with the wrong
-step, or none, and the one call that fixes them; nothing is stored in the document.
+step, or none, and the one call that fixes them; nothing is stored in the document. In a deck
+a value written from a dataset may be one line of its shape (`ppt_tiles`: a name, then its
+score): its own text is the value. A shape with two such values the targets name is skipped,
+and so is one under `"show": "label"`, whose label would replace the whole text.
 
 **A step's label in place of its value** (0.87.0, production round 38). With `"show":
 "label"` the scale writes each step's `label` where its value was (every step needs one, no

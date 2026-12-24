@@ -63,7 +63,7 @@ impl WithValues {
         context.values = self.values;
         context.sources_merge = self
             .merge
-            .map(|m| m as Arc<dyn ooxml_tools::sources::SourceMerge + Send + Sync>);
+            .map(|m| m as Arc<dyn ooxml_tools::sources::WritesValues + Send + Sync>);
         self.arguments
     }
 }

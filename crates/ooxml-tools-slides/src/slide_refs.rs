@@ -27,7 +27,7 @@ use crate::text::facts::{text_in, Spot};
 use crate::text::{write_cell_text, write_text, Found};
 
 use ooxml_provenance::facts::{facts_found, offset, place};
-use ooxml_slides::provenance::tags::{stored, value, FACTS_TAG};
+use ooxml_slides::provenance::tags::{held, stored, value, FACTS_TAG};
 use ooxml_slides::provenance::{facts_record, facts_written, listed, Cell};
 use ooxml_slides::reshape::shape_at;
 use ooxml_slides::{Deck, SeenIds, ShapeId, ShapeIndex, Sheet};
@@ -247,14 +247,20 @@ fn kept(deck: &Deck, hosts: &[(Sheet, String)]) -> Vec<Kept> {
             continue;
         };
         let root = tree.root();
-        for indexed in ShapeIndex::of_part(root).shapes() {
-            let Some(shape) = shape_at(root, &indexed.path).filter(|s| has_tags(s)) else {
+        let index = ShapeIndex::of_part(root);
+        let shapes = index.shapes().iter();
+        let tagged: Vec<_> = shapes
+            .filter_map(|s| Some((s, shape_at(root, &s.path).filter(|shape| has_tags(shape))?)))
+            .collect();
+        if tagged.is_empty() {
+            continue;
+        }
+        let held = held(package, part, FACTS_TAG).unwrap_or_default();
+        for (indexed, shape) in tagged {
+            let Some((_, Some(text))) = held.get(&indexed.local) else {
                 continue;
             };
-            let record = value(package, part, &indexed.local, FACTS_TAG)
-                .ok()
-                .flatten()
-                .and_then(|text| ooxml_provenance::record(&text));
+            let record = ooxml_provenance::record(text);
             let facts = listed(record.as_ref(), "facts");
             let mut cells: Vec<Option<Cell>> = Vec::new();
             for fact in &facts {

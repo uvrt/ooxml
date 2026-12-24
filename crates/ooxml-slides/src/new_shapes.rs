@@ -550,9 +550,16 @@ pub fn grid_id(parent: Owned, uri: &str, tag: &str, value: u64) -> Owned {
 /// the tree's `p:extLst` (0.1's `append_in_order`); `None` where it has no shape tree.
 #[must_use]
 pub fn with_shape_added(root: &Element, shape: Element) -> Option<Element> {
+    with_shapes_added(root, vec![shape])
+}
+
+/// `root` with `shapes` last in its shape tree, in their order, as [`with_shape_added`] adds
+/// one; `None` where it has no shape tree.
+#[must_use]
+pub fn with_shapes_added(root: &Element, shapes: Vec<Element>) -> Option<Element> {
     let nodes = child_path(root, &["cSld", "spTree"])?;
     let tree = element_at(root, &nodes)?;
-    replaced_at(root, &nodes, appended(tree, shape))
+    replaced_at(root, &nodes, appended(tree, shapes))
 }
 
 /// `root` with `shape` last in the container (the shape tree, or a group) holding its shape
@@ -568,17 +575,17 @@ pub fn with_shape_beside(root: &Element, local: &str, shape: Element) -> Option<
     }
     let nodes = node_path(root, parent)?;
     let group = element_at(root, &nodes)?;
-    replaced_at(root, &nodes, appended(group, shape))
+    replaced_at(root, &nodes, appended(group, vec![shape]))
 }
 
-/// `container` with `shape` last among its children, before its `p:extLst`.
-fn appended(container: &Element, shape: Element) -> Element {
+/// `container` with `shapes` last among its children, before its `p:extLst`.
+fn appended(container: &Element, shapes: Vec<Element>) -> Element {
     let mut nodes = container.children().to_vec();
     let at = nodes
         .iter()
         .position(|n| n.as_element().is_some_and(|e| local(e) == "extLst"))
         .unwrap_or(nodes.len());
-    nodes.insert(at, Node::Element(Arc::new(shape)));
+    nodes.splice(at..at, shapes.into_iter().map(|shape| Node::Element(Arc::new(shape))));
     container.with_children(Children::from_vec(nodes))
 }
 

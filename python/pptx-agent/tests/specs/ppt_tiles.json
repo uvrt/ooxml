@@ -1,0 +1,102 @@
+{
+ "description": "One shape per row of a dataset: new ones in a grid (heatmap, cards), or existing shapes filled (targets). Text from the row's columns, each value keeping its source: colour them with style_by_value. A percent column shows 50%, where a table shows 0.5. Returns ids in row order and what does not fit. One undo step.",
+ "input_schema": {
+  "additionalProperties": false,
+  "properties": {
+   "doc": {
+    "description": "Document id.",
+    "type": "string"
+   },
+   "from": {
+    "description": "Rows of d:<id> or t:<table>, /#1:#45 for some; one shape each.",
+    "type": "string"
+   },
+   "grid": {
+    "additionalProperties": false,
+    "description": "Equal cells, row by row.",
+    "properties": {
+     "box": {
+      "additionalProperties": false,
+      "description": "Default the content area.",
+      "properties": {
+       "h": {
+        "type": "number"
+       },
+       "w": {
+        "type": "number"
+       },
+       "x": {
+        "type": "number"
+       },
+       "y": {
+        "type": "number"
+       }
+      },
+      "required": [
+       "x",
+       "y",
+       "w",
+       "h"
+      ],
+      "type": "object"
+     },
+     "columns": {
+      "type": "integer"
+     },
+     "gap": {
+      "description": "Between tiles, points.",
+      "type": "number"
+     },
+     "group_gap": {
+      "description": "Between groups. Default gap.",
+      "type": "number"
+     }
+    },
+    "required": [
+     "columns",
+     "gap"
+    ],
+    "type": "object"
+   },
+   "group_by": {
+    "description": "Column; each group starts a new line.",
+    "type": "string"
+   },
+   "key": {
+    "description": "Retry key: a repeat with the same key makes nothing new.",
+    "type": "string"
+   },
+   "like": {
+    "description": "New shapes copy this one: geometry, fill, outline, text format line by line. Default a plain rectangle.",
+    "type": "string"
+   },
+   "preview": {
+    "description": "Report only, write nothing.",
+    "type": "boolean"
+   },
+   "slide": {
+    "description": "Slide for new shapes, s:256 or $ref; with grid.",
+    "type": "string"
+   },
+   "targets": {
+    "description": "Or existing shapes to fill, row k in the k-th; each keeps its own place and format.",
+    "items": {
+     "type": "string"
+    },
+    "type": "array"
+   },
+   "text": {
+    "description": "Each shape's text: {column} or {column:0.0}; \\n paragraphs, \\v line breaks, \\{ a brace.",
+    "type": "string"
+   }
+  },
+  "required": [
+   "doc",
+   "from",
+   "text"
+  ],
+  "type": "object"
+ },
+ "name": "ppt_tiles",
+ "strict": false
+}

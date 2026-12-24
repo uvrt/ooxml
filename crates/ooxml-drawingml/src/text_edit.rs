@@ -44,11 +44,11 @@ fn like(like: &Element, local_name: &str, attributes: Vec<ooxml_xml::Attribute>,
     Element::new(name, Vec::new(), attributes, children)
 }
 
-/// `properties` copied as an `a:rPr` (an `a:endParaRPr` is the same type).
-fn as_run_properties(properties: &Element) -> Element {
+/// `properties` (an `a:rPr` or `a:endParaRPr`, one type) copied under `name`.
+fn renamed(properties: &Element, name: &str) -> Element {
     let name = Arc::new(QName::new(
         properties.name().prefix(),
-        "rPr",
+        name,
         properties.name().namespace(),
     ));
     Element::new(
@@ -57,6 +57,11 @@ fn as_run_properties(properties: &Element) -> Element {
         properties.attributes().to_vec(),
         properties.children().to_vec(),
     )
+}
+
+/// `properties` copied as an `a:rPr` (an `a:endParaRPr` is the same type).
+fn as_run_properties(properties: &Element) -> Element {
+    renamed(properties, "rPr")
 }
 
 /// `make_run`.
@@ -101,6 +106,19 @@ pub fn paragraph_like(template: &Element, value: &str) -> Element {
         children.push(Node::Element(Arc::clone(end)));
     }
     like(template, "p", Vec::new(), children)
+}
+
+/// A new paragraph with no text formatted like `template`: its `a:pPr`, and its last run's
+/// properties on its end, as PowerPoint keeps them of a line emptied, so the line keeps its
+/// height and text put there later its format (`paragraph_like`, 0.1's, leaves them out).
+#[must_use]
+pub fn blank_like(template: &Element) -> Element {
+    let Some(run) = template.child_elements().filter(|e| is_run(e)).last() else {
+        return paragraph_like(template, "");
+    };
+    let properties = a_child(template, "pPr").map(|p| Node::Element(Arc::clone(p)));
+    let end = a_child(run, "rPr").map(|p| Node::Element(Arc::new(renamed(p, "endParaRPr"))));
+    like(template, "p", Vec::new(), properties.into_iter().chain(end).collect())
 }
 
 /// A run, field or break of a paragraph (`_Item`).

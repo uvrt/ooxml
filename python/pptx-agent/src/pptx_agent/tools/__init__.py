@@ -57,7 +57,7 @@ ORDER = (
     "open_document", "close_document", "undo", "read_blob", "new_document", "save_document",
     "find_text", "replace_text", "render", "check", "set_properties", "describe", "ppt_read_slides",
     "ppt_set_text", "ppt_set_shape", "batch", "read_batch", "ppt_format_text", "ppt_add_shape",
-    "ppt_add_connector", "ppt_arrange", "ppt_add_picture", "ppt_add_table", "ppt_edit_table",
+    "ppt_tiles", "ppt_add_connector", "ppt_arrange", "ppt_add_picture", "ppt_add_table", "ppt_edit_table",
     "ppt_add_slide", "ppt_draft_slides", "ppt_manage_slides", "ppt_set_theme", "ppt_edit_master",
     "ppt_follow_sample", "edit_chart", "edit_smartart", "ppt_design_facts", "ppt_compare_slides",
     "ppt_comments", "style_by_value",
@@ -74,6 +74,11 @@ def _measuring(arguments: Any) -> bool:
     return bool(arguments.get("measure"))
 
 
+def _previewing(arguments: Any) -> bool:
+    """``ppt_tiles``' calls that add nothing: ``preview``."""
+    return bool(arguments.get("preview"))
+
+
 def _listing(arguments: Any) -> bool:
     """``ppt_comments``' calls that only read: ``list``."""
     return arguments.get("action") == "list"
@@ -83,6 +88,7 @@ def _listing(arguments: Any) -> bool:
 HOST: dict[str, dict[str, Any]] = {
     "ppt_add_shape": {"reads": _measuring},
     "ppt_add_table": {"reads": _measuring},
+    "ppt_tiles": {"reads": _previewing},
     "ppt_manage_slides": {
         "action_roles": {"find_by_title": REVIEW},
         "action_fields": {"slide": ("duplicate", "move", "delete", "delete_empty_placeholders", "set_layout",

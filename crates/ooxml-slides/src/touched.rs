@@ -151,6 +151,9 @@ struct Touched<'d> {
     /// Target part -> its sources (owner, relationship), after: every relationship of the
     /// package, read where a part asks (a slide's or a template's edit does not).
     sources: OnceCell<HashMap<String, Vec<(String, Relationship)>>>,
+    /// Each sheet's part -> what refers to its relationships, after and before ([`Users`]):
+    /// read once, however many of them changed.
+    users: HashMap<String, [Option<Users>; 2]>,
     slides: BTreeMap<u32, Host>,
     sheets: BTreeMap<String, Host>,
     sheet_order: Vec<String>,
@@ -171,6 +174,7 @@ impl<'d> Touched<'d> {
             after_slides: listed(after),
             templates: OnceCell::new(),
             sources: OnceCell::new(),
+            users: HashMap::new(),
             slides: BTreeMap::new(),
             sheets: BTreeMap::new(),
             sheet_order: Vec::new(),
@@ -409,11 +413,15 @@ impl<'d> Touched<'d> {
             _ => {}
         }
         let key = self.key_of(at);
-        for package in [self.after.package(), self.before.package()] {
+        for (version, package) in [self.after.package(), self.before.package()].into_iter().enumerate() {
             let Some(tree) = package.tree(owner).ok().flatten() else {
                 continue;
             };
-            let mut found = using(tree.root(), rid);
+            let users = self.users.entry(owner.to_owned()).or_default();
+            let mut found = users.get_mut(version).map_or_else(Vec::new, |held| {
+                let users = held.get_or_insert_with(|| users_of(tree.root()));
+                users.get(rid).cloned().unwrap_or_default()
+            });
             if found.is_empty() {
                 // a SmartArt's cached drawing: named by its data model, not by the frame
                 found = drawing_users(package, owner, tree.root(), rid);
@@ -829,9 +837,12 @@ fn rest(root: &Element) -> String {
     out
 }
 
-/// The shapes whose XML refers to relationship `rid` (innermost); `None` for a reference
-/// outside every shape.
-fn using(root: &Element, rid: &str) -> Vec<Option<String>> {
+/// A relationship's id -> the shapes whose XML refers to it (innermost); `None` for a
+/// reference outside every shape.
+type Users = HashMap<String, Vec<Option<String>>>;
+
+/// What refers to each relationship of the sheet `root`.
+fn users_of(root: &Element) -> Users {
     let index = ShapeIndex::of_part(root);
     // by place, never by node identity: the parser shares equal small subtrees
     let by_place: HashMap<Vec<usize>, String> = index
@@ -839,8 +850,8 @@ fn using(root: &Element, rid: &str) -> Vec<Option<String>> {
         .iter()
         .filter_map(|s| node_path(root, &s.path).map(|nodes| (nodes, s.local.clone())))
         .collect();
-    let mut found = Vec::new();
-    walk_using(root, rid, None, &mut Vec::new(), &by_place, &mut found);
+    let mut found = Users::new();
+    walk_users(root, None, &mut Vec::new(), &by_place, &mut found);
     found
 }
 
@@ -869,29 +880,26 @@ fn drawing_users(package: &Package, owner: &str, root: &Element, rid: &str) -> V
         .collect()
 }
 
-fn walk_using(
+fn walk_users(
     element: &Element,
-    rid: &str,
     shape: Option<&String>,
     at: &mut Vec<usize>,
     by_place: &HashMap<Vec<usize>, String>,
-    found: &mut Vec<Option<String>>,
+    found: &mut Users,
 ) {
     let shape = by_place.get(at.as_slice()).or(shape);
-    let refers = element.attributes().iter().any(|a| {
-        &*a.value == rid
-            && (a.name.namespace().is_some_and(|ns| RELATIONSHIPS.contains(&ns)) || a.name.local().ends_with("relId"))
-    });
-    if refers {
-        let it = shape.cloned();
-        if !found.contains(&it) {
-            found.push(it);
+    for a in element.attributes() {
+        if a.name.namespace().is_some_and(|ns| RELATIONSHIPS.contains(&ns)) || a.name.local().ends_with("relId") {
+            let users = found.entry(a.value.to_string()).or_default();
+            if !users.iter().any(|held| held.as_ref() == shape) {
+                users.push(shape.cloned());
+            }
         }
     }
     for (k, node) in element.children().iter().enumerate() {
         if let Some(c) = node.as_element() {
             at.push(k);
-            walk_using(c, rid, shape, at, by_place, found);
+            walk_users(c, shape, at, by_place, found);
             at.pop();
         }
     }

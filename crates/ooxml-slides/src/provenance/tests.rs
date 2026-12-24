@@ -132,3 +132,39 @@ fn cell_facts_move_with_their_cells() {
     assert_eq!(cells_moved(Some(&kept), Moved::RowIn(9), &[]), None);
     assert_eq!(cells_moved(None, Moved::RowIn(0), &[]), None);
 }
+
+#[test]
+fn tags_kept_in_one_go_are_those_kept_one_by_one() {
+    use super::tags::{held, stored, stored_each, tags_part, value, FACTS_TAG};
+    let slide = "ppt/slides/slide2.xml";
+    // a made-up deck: test_golden's pilot-retrospective.pptx
+    let sample: &[u8] = include_bytes!(
+        "../../../ooxml-oracle/frozen/pptx-agent/streams/inputs/ea2c5453e264914b79f4286ed5bd13b1e8426687424b16ff42f75b438b19b03f.pptx"
+    );
+    let deck = ooxml_opc::Package::open(std::sync::Arc::from(sample), &ooxml_opc::Limits::default()).unwrap();
+    let mut one = deck.clone();
+    for (local, text) in [("2", Some("a")), ("3", Some("b")), ("2", None), ("2", Some("c"))] {
+        one = stored(&one, slide, local, FACTS_TAG, text).unwrap().package.unwrap();
+    }
+    let first = stored_each(&deck, slide, FACTS_TAG, &[("2", Some("a")), ("3", Some("b"))]).unwrap();
+    let each = stored_each(
+        &first.package.unwrap(),
+        slide,
+        FACTS_TAG,
+        &[("2", None), ("3", Some("b")), ("2", Some("c"))],
+    )
+    .unwrap();
+    // the tags parts it found, for the edit to depend on
+    assert!(each.read.contains("ppt/tags/tag1.xml") && each.read.contains("ppt/tags/tag2.xml"));
+    let each = each.package.unwrap();
+    assert!(each.same_content_except(&one, |_| false));
+    let all = held(&each, slide, FACTS_TAG).unwrap();
+    assert_eq!(all.len(), 2);
+    for (local, (tags, text)) in all {
+        assert_eq!(tags_part(&each, slide, &local).unwrap(), Some(tags));
+        assert_eq!(value(&each, slide, &local, FACTS_TAG).unwrap(), text);
+    }
+    // the same again changes nothing
+    let again = stored_each(&each, slide, FACTS_TAG, &[("2", Some("c")), ("3", Some("b"))]).unwrap();
+    assert!(again.package.is_none());
+}
