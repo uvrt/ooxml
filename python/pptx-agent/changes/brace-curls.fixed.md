@@ -1,1 +1,0 @@
-- A brace is drawn with PowerPoint's curls, sized by its shorter side; a tall one's were too tall.

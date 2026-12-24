@@ -5,6 +5,61 @@ pptx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail.
 
+## 0.2.13 -- v2026.12.24.1
+
+### Added
+
+- `ppt_add_shape` and `ppt_set_shape` take `shadow` (`color` with its opacity, `blur`, `distance`,
+  `angle`; `none` takes it off, `inherit` gives the theme's back) and `soft_edge` (points);
+  `ppt_set_shape` on pictures, connectors and groups too. Every other effect of a shape stays.
+- `ppt_add_shape` takes `gradient`, as `ppt_set_shape` does, and both a gradient from the middle
+  outwards: `kind` `circle`, `rect` or `shape` beside `linear`.
+- `ppt_read_slides` (`geometry`) gives a shape's `gradient`, `shadow`, `soft_edge`,
+  `other_effects` and `effects_from`, `describe` a background's `background_gradient`, and
+  `ppt_compare_slides` compares `shadow` and `soft_edge`.
+
+- `ppt_add_shape` takes `path` in place of `preset` and `box`: a shape of one's own, as SVG path
+  data in slide points (`M 60 200 C 200 200 260 240 400 240 L 400 280 Z`). It is an editable
+  freeform with the fill, line and text of any other shape; the reply gives its box. A path
+  that stays open is a line, unfilled unless `fill` is given; parts that overlap are holes. A
+  `box` stretches the path into it, with a warning where that is uneven.
+- `ppt_read_slides` `geometry` gives a freeform's outline as `path`, which `ppt_add_shape`
+  takes back; `path_unread` says why where path data cannot say it exactly.
+
+### Changed
+
+- `ppt_set_shape`'s definition shows `targets` (a list; one shape is a list of one) and no longer
+  `target`, which is still read. The fixes `ppt_compare_slides` and `ppt_tiles` give name `targets`.
+
+### Fixed
+
+- A brace is drawn with PowerPoint's curls, sized by its shorter side; a tall one's were too tall.
+
+- Pictures of a deck's charts change: the lines of line, scatter and radar series, and the outlines
+  of areas, pie and doughnut slices and 3-D faces, are as thick as the chart states (1.5 pt for a
+  series that states nothing), as in PowerPoint. They were drawn a third too thick. Axes,
+  gridlines, bars and markers were right and stay.
+- A freeform has its outline at the stated width, also one stretched unevenly, and a hole where
+  two of its parts cover, as in PowerPoint; the outline of one stored in EMU was not visible.
+
+- A shape whose own effect list is empty (`<a:effectLst/>`) no longer shows its theme's shadow:
+  PowerPoint draws none.
+- PowerPoint slides' shadows are blurred as PowerPoint blurs them (measured on screen), a third of
+  the radius where it was half, so they look a little tighter; one whose `rotWithShape` is off
+  keeps the page's direction on a turned or flipped shape.
+- An inner shadow lies on the side its direction points to; it was drawn on the opposite one.
+- A soft edge fades out at the shape's outline; it was still half there.
+- Neither a shadow nor a soft edge touches the text of a filled shape.
+- The shadow of a group and of a picture cut to a shape is drawn; neither was.
+- A level or upright line with a shadow, glow or soft edge is drawn, in Word documents too; the
+  whole line was missing.
+- Gradients from the middle have their own rings: `circle` a true circle through the corners,
+  `rect` and `shape` rectangles; all three were one circle stretched to the box. Two colours mix
+  in linear light, as PowerPoint mixes them.
+
+- An arc, a bracket or a brace that `ppt_add_shape` makes without a `fill` is a line, as
+  PowerPoint inserts it; it took the theme's fill and an arc was drawn as a wedge.
+
 ## 0.2.12 -- v2026.12.24
 
 ### Added
