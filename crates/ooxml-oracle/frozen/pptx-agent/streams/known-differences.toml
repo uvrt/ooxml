@@ -73,6 +73,64 @@ at = 4
 fields = ["result.data.copies[0].not_followed[2].kind", "result.data.copies[0].not_followed[2].name", "result.data.copies[0].not_followed[2].shape", "result.data.copies[0].not_followed[2].why", "result.data.copies[0].shapes[0].what[0]", "result.data.copies[0].shapes[0].what[1]", "result.data.copies[0].shapes[0].what[2]", "result.data.copies[1].not_followed[1].kind", "result.data.copies[1].not_followed[1].name", "result.data.copies[1].not_followed[1].shape", "result.data.copies[1].not_followed[1].why", "result.data.copies[1].shapes[0].what[0]", "result.data.copies[1].shapes[0].what[1]", "result.data.copies[1].shapes[0].what[2]", "result.data.copies[2].not_followed[1].kind", "result.data.copies[2].not_followed[1].name", "result.data.copies[2].not_followed[1].shape", "result.data.copies[2].not_followed[1].why", "result.data.copies[2].shapes[0].what[0]", "result.data.copies[2].shapes[0].what[1]", "result.data.copies[2].shapes[0].what[2]", "result.summary", "result.warnings[1]"]
 cause = "round 74, request 7 (decision follow-own-colours-2026-12-24): no record says what the sample had: the copy's fill, unlike the sample's, stays and is said (not_followed, kind colours; the summary and a warning), and each copy written gets its record, a tags part"
 
+# follow-own-boxes-2026-12-24: nor do they hold one of its numbers: the Band's y and the table's
+# columns stay the copy's and are said (not_followed, kind boxes; kept_boxes); the entries above
+# admit the rest of the same answers.
+
+[[difference]]
+decision = "follow-own-boxes-2026-12-24"
+stream = "tests/test_follow_sample"
+case = "test_follow_sample::test_the_tool_previews_then_follows_and_accepts_the_forms_other_tools_take#1"
+tool = "ppt_follow_sample"
+at = 2
+fields = ["result.data.copies[0].not_followed[1]", "result.data.copies[0].shapes[1].what[0]", "result.data.copies[0].shapes[1].what[1]", "result.data.copies[1].not_followed[1]", "result.data.copies[1].shapes[1].what[0]", "result.data.copies[1].shapes[1].what[1]", "result.data.copies[2].not_followed[1]", "result.data.copies[2].shapes[1].what[0]", "result.data.copies[2].shapes[1].what[1]", "result.data.kept_boxes"]
+cause = "round 78 (decision follow-own-boxes-2026-12-24): no record says what the sample had: the Band's y and the table's column widths, unlike the sample's, stay each copy's and are said once per shape (kept_boxes) and counted per copy (not_followed, kind boxes)"
+
+[[difference]]
+decision = "follow-own-boxes-2026-12-24"
+stream = "tests/test_follow_sample"
+case = "test_follow_sample::test_the_tool_previews_then_follows_and_accepts_the_forms_other_tools_take#1"
+tool = "ppt_follow_sample"
+at = 3
+fields = ["result.data.copies[0].not_followed[1]", "result.data.copies[0].shapes[1].what[0]", "result.data.copies[0].shapes[1].what[1]", "result.data.copies[1].not_followed[1]", "result.data.copies[1].shapes[1].what[0]", "result.data.copies[1].shapes[1].what[1]", "result.data.kept_boxes"]
+cause = "round 78 (decision follow-own-boxes-2026-12-24): no record says what the sample had: the Band's y and the table's column widths, unlike the sample's, stay each copy's and are said once per shape (kept_boxes) and counted per copy (not_followed, kind boxes)"
+
+[[difference]]
+decision = "follow-own-boxes-2026-12-24"
+stream = "tests/test_follow_sample"
+case = "test_follow_sample::test_the_tool_in_a_batch_reports_an_already_following_copy_as_unchanged#1"
+tool = "ppt_follow_sample"
+at = 2
+fields = ["result.data.copies[0].not_followed[1]", "result.data.copies[0].shapes[1].what[0]", "result.data.copies[0].shapes[1].what[1]", "result.data.copies[1].not_followed[1]", "result.data.copies[1].shapes[1].what[0]", "result.data.copies[1].shapes[1].what[1]", "result.data.kept_boxes"]
+cause = "round 78 (decision follow-own-boxes-2026-12-24): no record says what the sample had: the Band's y and the table's column widths, unlike the sample's, stay each copy's and are said once per shape (kept_boxes) and counted per copy (not_followed, kind boxes)"
+
+[[difference]]
+decision = "follow-own-boxes-2026-12-24"
+stream = "tests/test_follow_sample"
+case = "test_follow_sample::test_the_tool_reports_actionable_entries_only_and_counts_the_own_ones#1"
+tool = "ppt_follow_sample"
+at = 2
+fields = ["result.data.copies[0].not_followed[3]", "result.data.copies[1].not_followed[2]", "result.data.copies[1].shapes[1].what[0]", "result.data.copies[1].shapes[1].what[1]", "result.data.copies[2].not_followed[2]", "result.data.copies[2].shapes[1].what[0]", "result.data.copies[2].shapes[1].what[1]", "result.data.kept_boxes"]
+cause = "round 78 (decision follow-own-boxes-2026-12-24): no record says what the sample had: the Band's y and the table's column widths, unlike the sample's, stay each copy's and are said once per shape (kept_boxes) and counted per copy (not_followed, kind boxes)"
+
+[[difference]]
+decision = "follow-own-boxes-2026-12-24"
+stream = "tests/test_follow_sample"
+case = "test_follow_sample::test_the_tool_reports_actionable_entries_only_and_counts_the_own_ones#1"
+tool = "ppt_follow_sample"
+at = 3
+fields = ["result.data.copies[0].not_followed[2]", "result.data.copies[1].not_followed[1]", "result.data.copies[1].shapes[1].what[0]", "result.data.copies[1].shapes[1].what[1]", "result.data.copies[2].not_followed[1]", "result.data.copies[2].shapes[1].what[0]", "result.data.copies[2].shapes[1].what[1]", "result.data.kept_boxes"]
+cause = "round 78 (decision follow-own-boxes-2026-12-24): no record says what the sample had: the Band's y and the table's column widths, unlike the sample's, stay each copy's and are said once per shape (kept_boxes) and counted per copy (not_followed, kind boxes)"
+
+[[difference]]
+decision = "follow-own-boxes-2026-12-24"
+stream = "tests/test_follow_sample"
+case = "test_follow_sample::test_the_tool_reports_actionable_entries_only_and_counts_the_own_ones#1"
+tool = "ppt_follow_sample"
+at = 4
+fields = ["result.data.copies[0].not_followed[3]", "result.data.copies[1].not_followed[2]", "result.data.copies[1].shapes[1].what[0]", "result.data.copies[1].shapes[1].what[1]", "result.data.copies[2].not_followed[2]", "result.data.copies[2].shapes[1].what[0]", "result.data.copies[2].shapes[1].what[1]", "result.data.kept_boxes"]
+cause = "round 78 (decision follow-own-boxes-2026-12-24): no record says what the sample had: the Band's y and the table's column widths, unlike the sample's, stay each copy's and are said once per shape (kept_boxes) and counted per copy (not_followed, kind boxes)"
+
 [[difference]]
 decision = "follow-own-colours-2026-12-24"
 stream = "tests/test_import_slide"

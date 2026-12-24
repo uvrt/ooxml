@@ -1,5 +1,5 @@
 {
- "description": "Make copies of a sample slide follow its revised design: box, shapes added or removed, fill, outline, tables, text formatting; each copy keeps its text, values, pictures and the colours it set itself. Per copy: what changed, what could not follow and why, new overflows. One undo step.",
+ "description": "Make copies of a sample slide follow its revised design: box, shapes added or removed, fill, outline, tables, text formatting; each copy keeps its text, values, pictures and the colours, sizes and places it set itself. Per copy: what changed, what could not follow and why, new overflows. One undo step.",
  "input_schema": {
   "additionalProperties": false,
   "properties": {
@@ -42,6 +42,13 @@
    "sample_doc": {
     "description": "The sample's deck when another, d2.",
     "type": "string"
+   },
+   "take": {
+    "description": "Shapes of the sample, 258.4, whose box and colours every copy takes, its own too.",
+    "items": {
+     "type": "string"
+    },
+    "type": "array"
    }
   },
   "required": [

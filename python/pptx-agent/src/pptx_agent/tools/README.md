@@ -345,13 +345,31 @@ cells), each with its place -- `p`, `at`, a table's `cell` -- and `session.prove
 lists them under the shape's address (`facts`) while their text is where they say: an edit
 drops the facts it touches and moves the rest. `\{{` writes a reference literally.
 
-A slide made from another (`ppt_manage_slides` duplicate or import) keeps the colours it was
-made with in a slide tag, `UVRT_SAMPLE`: each shape's fill, outline and text colour and each
-table cell's, by shape id -- no text or value -- for up to 3 samples and 32 KB. That is how
-`ppt_follow_sample` tells a colour the copy set itself from one the sample's revision
-changed; following renews it. A slide without one (made before, or past the limit) keeps its
-own colours, and the reply says so. The tag is no change of the slide in any reply, and a
-redline copy does not carry it.
+A slide made from another (`ppt_manage_slides` duplicate or import) keeps what it was made
+with in a slide tag, `UVRT_SAMPLE`, by shape id, for up to 3 samples and 32 KB: the colours
+(each shape's fill, outline and text, each table cell's) and the numbers its shapes are drawn
+by (box, turn, flips, preset with its adjustments or a freeform's digest, line width and ends,
+crop, a table's columns and rows). Never a text. The numbers are those of the sample's shapes,
+in the file already: a bar's width tells no more there than on the slide. Past 32 KB the older
+samples go first, then the numbers. That is how `ppt_follow_sample` tells a colour, size or
+place the copy set itself from one the sample's revision changed; following renews it.
+
+- One rule for both: only the copy changed it, the copy keeps its own; only the sample did,
+  the copies follow; both did, or nothing records it, the copies keep theirs and the reply
+  says so (`not_followed` kinds `colours` and `boxes`). Numbers are weighed one by one: a bar
+  with its own width follows the sample's `y`. Under 0.1 pt is rounding, not a change.
+- One copy with an own number keeps that number on every copy, since a value may equal the
+  sample's by chance. `kept_boxes` says it once per shape of the sample, with both numbers and
+  the copies that have their own; `take: ["258.4"]` gives all of them the sample's.
+- The tag also holds the slide's own id and `p14:creationId` (`on`), and a slide made here
+  gets such an id where PowerPoint has it, in `p:cSld`. So PowerPoint's Duplicate Slide keeps
+  following, while a slide pasted into another deck is not taken for a copy of the slide that
+  has the sample's id there: it counts as not recorded.
+- A slide without a record (made by an earlier version, whose record had no `on`, by another
+  program, or past the limit) keeps its own colours, sizes and places the first time, listed,
+  and has a record from then on. A shape the sample really moved is not followed there without `take`.
+
+The tag is no change of the slide in any reply, and a redline copy does not carry it.
 
 A slide's number is a reference too: `{{slide:s:262}}` (or `{{slide:$results}}`, a ref to a
 slide) writes the number that slide's slide-number field shows -- its position plus

@@ -298,7 +298,7 @@ fn remembering(package: &Package, sample: &Package, elsewhere: bool) -> Package 
     let mut out = package.clone();
     for slide in Deck::read(package.clone()).unwrap().slides() {
         if elsewhere || slide.id != entry.id {
-            let kept = sample_colours::copied(&out, &slide.part, origin.clone()).unwrap();
+            let kept = sample_colours::copied(&out, (slide.id, &slide.part), origin.clone(), Vec::new()).unwrap();
             out = kept.and_then(|k| k.package).unwrap_or(out);
         }
     }
@@ -410,6 +410,87 @@ fn a_copy_without_a_record_keeps_its_colours_and_says_so() {
         (case.to_owned(), said)
     });
     assert_eq!(moved, wanted);
+}
+
+/// So are its sizes and places (main's ruling follow-own-boxes-2026-12-24), said once for the
+/// copies: each case that moves by it, with the sample's numbers not followed.
+#[test]
+fn a_copy_without_a_record_keeps_its_boxes_and_says_so() {
+    let mut moved = Vec::new();
+    for case in reference()["follow"].as_array().unwrap() {
+        let (package, other) = decks_of(case);
+        let mut arguments = case["steps"][0]["arguments"].clone();
+        arguments["doc"] = json!("d1");
+        let (result, _, _) = follow_step(&package, &arguments, DeckOthers::new(&other), &limits_of(case));
+        let Outcome::Done(done) = result.outcome else {
+            panic!("refused")
+        };
+        let data = done.data.unwrap().into_value();
+        for entry in data["kept_boxes"].as_array().into_iter().flatten() {
+            assert!(entry["why"].as_str().unwrap().contains("nothing records"), "{entry}");
+            assert!(done.summary.contains("no record"), "{}", done.summary);
+            let said = format!("{} {} {}", case["case"], entry["name"], entry["sample"]);
+            moved.push(said.replace('"', ""));
+        }
+    }
+    // the sample's Band moved, its Marker resized (six decks); a band made lower, a table's
+    // columns, a group and a picture moved; a placeholder's picture has the box it was given
+    let mut wanted = vec![
+        "picture-placeholder Picture Placeholder 2 {x:null,y:null,w:null,h:null}".to_owned(),
+        "overflow Band {h:12}".to_owned(),
+        "tables Band {y:280}".to_owned(),
+        "tables Figures {column 0:200,column 1:100}".to_owned(),
+        "group Pair {x:80}".to_owned(),
+        "picture Photo {x:200}".to_owned(),
+    ];
+    for case in ["run", "levels", "own", "imported", "budget", "adds"] {
+        wanted.extend([format!("{case} Band {{y:280}}"), format!("{case} Marker {{w:80}}")]);
+    }
+    moved.sort();
+    wanted.sort();
+    assert_eq!(moved, wanted);
+}
+
+#[test]
+fn a_picture_keeps_its_own_crop_and_takes_a_changed_one() {
+    let part = |n: u32| format!("ppt/slides/slide{n}.xml");
+    let cropped = |package: &Package, n: u32, left: u32| {
+        let xml = String::from_utf8(package.read(&part(n)).unwrap().unwrap().to_vec()).unwrap();
+        let xml = xml.replace("<a:stretch>", &format!("<a:srcRect l=\"{left}\"/><a:stretch>"));
+        package.with_bytes(&part(n), Arc::from(xml.into_bytes()))
+    };
+    let plain = follow_deck("picture");
+    let package = remembering(&plain, &plain, false);
+    let none = Vec::<(String, Deck)>::new();
+    let crops = |package: &Package| {
+        let arguments = json!({"doc": "d1", "sample": "s:256"});
+        let limits = ooxml_tools::Limits::DEFAULT;
+        let (result, _, parts) = follow_step(package, &arguments, DeckOthers::new(&none), &limits);
+        let Outcome::Done(done) = result.outcome else {
+            panic!("refused")
+        };
+        let written = |n: u32| parts.iter().find(|(p, _)| *p == part(n)).unwrap().1.clone();
+        let text = |n: u32| String::from_utf8(written(n).unwrap()).unwrap();
+        let crop = |n| {
+            text(n)
+                .split("srcRect l=\"")
+                .nth(1)
+                .map(|r| r.split('"').next().unwrap().to_owned())
+        };
+        (crop(2), crop(3), done.data.unwrap().into_value()["kept_boxes"].clone())
+    };
+    // the first copy's own crop stays while the sample's place is followed
+    let own = cropped(&package, 2, 25_000);
+    assert_eq!(crops(&own), (Some("25000".to_owned()), None, Value::Null));
+    // the sample cropped: both take it, but where a copy has its own neither does
+    let both = |n: &str| Some(n.to_owned());
+    assert_eq!(
+        crops(&cropped(&package, 1, 10_000)),
+        (both("10000"), both("10000"), Value::Null)
+    );
+    let (first, second, kept) = crops(&cropped(&own, 1, 10_000));
+    assert_eq!((first, second), (both("25000"), None));
+    assert_eq!(kept[0]["sample"], json!({"crop": "10000 0 0 0"}));
 }
 
 /// 0.1's reply where a ruling departs from it: `follow-restack-reported-2026-12-09` (the

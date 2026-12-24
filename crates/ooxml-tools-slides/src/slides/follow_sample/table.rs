@@ -8,10 +8,12 @@
 //!
 //! Must not: read a deck, or decide which shapes are paired.
 
+use super::boxes::Settled;
 use super::bring::{first, Unbrought};
-use super::colours::{Choice, Kept, Place};
+use super::colours::{Kept, Place};
 use super::pair::{put_in_place, replace, Pair, GRAPHIC_FRAME, STRUCTURE};
 use super::text::follow_body;
+use super::whose::Choice;
 use ooxml_schema::orders::local::{TABLE, TABLE_CELL, TABLE_CELL_PROPERTIES};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, children};
@@ -31,7 +33,9 @@ pub(super) fn frame_box(pair: &mut Pair<'_, '_>, sample: &Element, target: &mut 
     if pair.sides.same(Some(theirs), mine.as_deref()) {
         return Ok(());
     }
-    let mut new = Owned::open(&pair.sides.bring(theirs)?);
+    let table = first(sample, "tbl").is_some();
+    let settled = pair.settle(|w| w.place(table), |said| said);
+    let mut new = Owned::open(&pair.sides.bring(&settled.boxed(theirs))?);
     let closed = target.clone().close();
     if let (Some(s_tbl), Some(c_tbl)) = (first(sample, "tbl"), first(&closed, "tbl")) {
         let rows = children(c_tbl, "tr").count();
@@ -92,13 +96,6 @@ fn merges(row: &Element) -> Vec<[Option<&str>; 4]> {
         .collect()
 }
 
-/// Whether a table option is on.
-fn on(properties: Option<&Element>, name: &str) -> bool {
-    properties
-        .and_then(|p| attr(p, name))
-        .is_some_and(|v| v == "1" || v == "true")
-}
-
 /// The sample's table on the copy's frame `target`.
 ///
 /// # Errors
@@ -107,7 +104,8 @@ pub(super) fn follow_table(pair: &mut Pair<'_, '_>, sample: &Element, target: &m
     let Some(theirs) = first(sample, "tbl") else {
         return Ok(());
     };
-    let Some(mine) = target
+    let frame = target;
+    let Some(mine) = frame
         .child("graphic")
         .and_then(|g| g.child("graphicData"))
         .and_then(|d| d.child("tbl"))
@@ -119,15 +117,43 @@ pub(super) fn follow_table(pair: &mut Pair<'_, '_>, sample: &Element, target: &m
     if replace(sides, mine, "tblPr", properties, TABLE)? {
         pair.changed("table style");
     }
-    if !columns(pair, theirs, mine) {
+    let count = |name: &str| mine.places(name).len();
+    let from = row_map(children(theirs, "tr").count(), count("tr"), pair.rows.0, pair.rows.1);
+    let columns_alike = mine
+        .read_child("tblGrid")
+        .map_or(0, |g| children(&g, "gridCol").count())
+        == child(theirs, "tblGrid").map_or(0, |g| children(g, "gridCol").count());
+    let kept = match columns_alike {
+        true => pair.settle(|w| w.table(&from), |said| said),
+        false => Settled::default(),
+    };
+    if !columns(pair, theirs, mine, &kept) {
         return Ok(());
     }
-    rows(pair, theirs, mine, properties)
+    rows(pair, theirs, mine, &from, &kept)?;
+    // a frame with a column or row of its own is as wide and high as they are together
+    let mine = mine.clone().close();
+    let sum = |holder: Option<&Element>, name: &str, size: &str| -> i64 {
+        let each = holder.into_iter().flat_map(|h| children(h, name));
+        each.filter_map(|e| attr(e, size)?.parse::<i64>().ok()).sum()
+    };
+    let sizes = [
+        ('c', "cx", sum(child(&mine, "tblGrid"), "gridCol", "w")),
+        ('r', "cy", sum(Some(&mine), "tr", "h")),
+    ];
+    if let Some(extent) = frame.child("xfrm").and_then(|x| x.child("ext")) {
+        for (of, name, size) in sizes {
+            if kept.kept.keys().any(|n| n.starts_with(of)) {
+                extent.set_attr(name, &size.to_string());
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The table's columns: their widths the sample's (`column widths`) where it has as many as
 /// the sample's (`true`), else reported.
-fn columns(pair: &mut Pair<'_, '_>, theirs: &Element, mine: &mut Owned) -> bool {
+fn columns(pair: &mut Pair<'_, '_>, theirs: &Element, mine: &mut Owned, kept: &Settled) -> bool {
     let s_cols: Vec<&Element> = child(theirs, "tblGrid")
         .map(|g| children(g, "gridCol").collect())
         .unwrap_or_default();
@@ -145,8 +171,10 @@ fn columns(pair: &mut Pair<'_, '_>, theirs: &Element, mine: &mut Owned) -> bool 
     }
     let mut widths = false;
     if let Some(grid) = mine.child("tblGrid") {
-        for (s_col, at) in s_cols.iter().zip(&c_cols) {
-            let Some(column) = grid.at(*at) else { continue };
+        for (n, (s_col, at)) in s_cols.iter().zip(&c_cols).enumerate() {
+            let Some(column) = grid.at(*at).filter(|_| !kept.kept.contains_key(&format!("c{n}"))) else {
+                continue;
+            };
             if let Some(w) = attr(s_col, "w").filter(|w| column.attr("w") != Some(*w)) {
                 column.set_attr("w", w);
                 widths = true;
@@ -193,7 +221,8 @@ fn rows(
     pair: &mut Pair<'_, '_>,
     theirs: &Element,
     mine: &mut Owned,
-    properties: Option<&Element>,
+    mapping: &[usize],
+    kept: &Settled,
 ) -> Result<(), Unbrought> {
     let sides = pair.sides;
     let s_rows: Vec<&Element> = children(theirs, "tr").collect();
@@ -208,19 +237,14 @@ fn rows(
             ),
         );
     }
-    let mapping = row_map(
-        s_rows.len(),
-        c_rows.len(),
-        on(properties, "firstRow"),
-        on(properties, "lastRow"),
-    );
     let (mut heights, mut cells) = (false, false);
     let mut unmerged = Vec::new();
     for (number, (at, source)) in c_rows.into_iter().zip(mapping).enumerate() {
-        let (Some(s_row), Some(row)) = (s_rows.get(source), mine.at(at)) else {
+        let (Some(s_row), Some(row)) = (s_rows.get(*source), mine.at(at)) else {
             continue;
         };
-        if let Some(h) = attr(s_row, "h").filter(|h| row.attr("h") != Some(*h)) {
+        let own = kept.kept.contains_key(&format!("r{number}"));
+        if let Some(h) = attr(s_row, "h").filter(|h| !own && row.attr("h") != Some(*h)) {
             row.set_attr("h", h);
             heights = true;
         }
@@ -231,7 +255,7 @@ fn rows(
         for (column, (s_cell, at)) in children(s_row, "tc").zip(row.places("tc")).enumerate() {
             let Some(cell) = row.at(at) else { continue };
             let address = format!("/cell{number},{column}");
-            let (from, to) = (Place::CellFill(source, column), Place::CellFill(number, column));
+            let (from, to) = (Place::CellFill(*source, column), Place::CellFill(number, column));
             cells |= if pair.choose(from, to, &address) == Choice::Keep {
                 all_but_fill(pair, cell, child(s_cell, "tcPr"))?
             } else {
@@ -239,7 +263,7 @@ fn rows(
             };
             let before = pair.what.len();
             if let (Some(s_body), Some(body)) = (child(s_cell, "txBody"), cell.child("txBody")) {
-                let (from, to) = (Place::CellText(source, column), Place::CellText(number, column));
+                let (from, to) = (Place::CellText(*source, column), Place::CellText(number, column));
                 let colour = pair.choose(from, to, &address);
                 follow_body(pair, s_body, body, "cell ", colour)?;
             }

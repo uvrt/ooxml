@@ -17,9 +17,9 @@ use crate::SlidesError;
 use ooxml_opc::release::{relationship_sources, release};
 use ooxml_opc::write::{with_copy_sharing, with_relationship, Copied};
 use ooxml_opc::Package;
-use ooxml_schema::orders::local::PRESENTATION;
+use ooxml_schema::orders::local::{COMMON_SLIDE_DATA, PRESENTATION};
 use ooxml_xml::owned::Owned;
-use ooxml_xml::view::{attr, local};
+use ooxml_xml::view::{attr, child, local};
 use ooxml_xml::{Element, Tree};
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -441,16 +441,15 @@ pub(crate) fn with_creation_id_renewed(package: &Package, part: &str, salt: u32)
 }
 
 /// `package` with the slide `part`'s `p14:creationId` the CRC-32 of `seed`, stepped past the
-/// values the deck's slides use; where it carries none, one added when `add` (last in its
-/// `p:extLst`), else the package as it is.
+/// values the deck's slides use; where it carries none, one added when `add` (last in
+/// `p:cSld`'s `p:extLst`), else the package as it is.
 pub(crate) fn with_creation_id_from(
     package: &Package,
     part: &str,
     seed: &[u8],
     add: bool,
 ) -> Result<Package, SlidesError> {
-    let path = creation_id_path(xml(package, part)?.root());
-    if path.is_none() && !add {
+    if !add && creation_id_of(xml(package, part)?.root()).is_none() {
         return Ok(package.clone());
     }
     with_creation_id_among(package, part, seed, add, &mut creation_ids(package)?)
@@ -478,8 +477,7 @@ pub(crate) fn with_creation_id_among(
     used: &mut BTreeSet<String>,
 ) -> Result<Package, SlidesError> {
     let tree = xml(package, part)?;
-    let path = creation_id_path(tree.root());
-    if path.is_none() && !add {
+    if !add && creation_id_of(tree.root()).is_none() {
         return Ok(package.clone());
     }
     collect_creation_ids(tree.root(), used);
@@ -493,55 +491,51 @@ pub(crate) fn with_creation_id_among(
             value = 1;
         }
     }
+    // (one where PowerPoint has it, and none left where it has not: never two that differ)
     let mut root = Owned::open(tree.root());
-    match path {
-        Some(path) => {
-            let mut at = &mut root;
-            for &step in &path {
-                let Some(next) = at.at(step) else {
-                    return Ok(package.clone());
-                };
-                at = next;
-            }
-            at.set_attr("val", &value.to_string());
-        }
-        None => {
-            let id = Owned::named(Some("p14"), "creationId", Some(P14))
-                .declaring("p14", P14)
-                .with_attr("val", &value.to_string());
-            let ext = Owned::named(Some("p"), "ext", Some(P))
-                .with_attr("uri", CREATION_ID_URI)
-                .with(id);
-            let list = root.child_or_insert("extLst", None, || Owned::named(Some("p"), "extLst", Some(P)));
-            list.push(ext);
-        }
+    if let Some(slide) = root.child("cSld") {
+        without_creation_id(slide);
+        let id = Owned::named(Some("p14"), "creationId", Some(P14))
+            .declaring("p14", P14)
+            .with_attr("val", &value.to_string());
+        let ext = Owned::named(Some("p"), "ext", Some(P))
+            .with_attr("uri", CREATION_ID_URI)
+            .with(id);
+        let list = slide.child_or_insert("extLst", Some(COMMON_SLIDE_DATA), || {
+            Owned::named(Some("p"), "extLst", Some(P))
+        });
+        list.push(ext);
+        without_creation_id(&mut root);
     }
     used.insert(value.to_string());
     Ok(package.with_tree(part, tree.with_root(Arc::new(root.close())))?)
 }
 
-/// A slide's `p14:creationId@val` (its root `p:sld`), where it has one.
-pub(crate) fn creation_id_of(root: &Element) -> Option<String> {
-    let path = creation_id_path(root)?;
-    let mut at = root;
-    for place in path {
-        at = at.children().get(place).and_then(|n| n.as_element())?;
+/// `holder` without its `p:extLst/p:ext[creationId]`, nor the list where that was all.
+fn without_creation_id(holder: &mut Owned) {
+    let Some(at) = holder.place("extLst") else { return };
+    let Some(list) = holder.at(at) else { return };
+    for ext in list.places("ext").into_iter().rev() {
+        if list.read(ext).is_some_and(|e| attr(&e, "uri") == Some(CREATION_ID_URI)) {
+            list.remove(ext);
+        }
     }
-    attr(at, "val").map(str::to_owned)
+    if list.elements().is_empty() {
+        holder.remove(at);
+    }
 }
 
-/// The places leading to a slide's `p:extLst/p:ext[creationId]/p14:creationId`.
-fn creation_id_path(root: &Element) -> Option<Vec<usize>> {
-    let (list_at, list) = indexed(root, "extLst").into_iter().next()?;
-    for (ext_at, ext) in indexed(&list, "ext") {
-        if attr(&ext, "uri") != Some(CREATION_ID_URI) {
-            continue;
-        }
-        if let Some((id_at, _)) = indexed(&ext, "creationId").into_iter().next() {
-            return Some(vec![list_at, ext_at, id_at]);
-        }
-    }
-    None
+/// A slide's `p14:creationId@val` (its root `p:sld`), where it has one: in `p:cSld`'s
+/// `p:extLst`, where PowerPoint has it (measured, 16.106), else in the slide's own, where these
+/// tools once wrote it.
+pub(crate) fn creation_id_of(root: &Element) -> Option<String> {
+    let of = |holder: &Element| {
+        let (_, list) = indexed(holder, "extLst").into_iter().next()?;
+        let exts = indexed(&list, "ext").into_iter().map(|(_, ext)| ext);
+        let mut exts = exts.filter(|e| attr(e, "uri") == Some(CREATION_ID_URI));
+        exts.find_map(|e| child(&e, "creationId").and_then(|id| attr(id, "val").map(str::to_owned)))
+    };
+    child(root, "cSld").and_then(of).or_else(|| of(root))
 }
 
 /// `element`'s element children named `name`, with their places among its children.
