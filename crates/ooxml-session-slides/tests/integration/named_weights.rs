@@ -274,6 +274,38 @@ fn text_past_the_slides_edge_is_off_slide() {
     }
 }
 
+/// Only what is seen counts: blank paragraphs before or after the text, and lines of spaces, pass
+/// the edge unsaid; a drawn bullet and a field's text do not.
+#[test]
+fn blank_lines_past_the_edge_are_not_off_slide() {
+    let (s, _) = opened("blank", true);
+    let bullet = r#"<a:pPr marL="180000" indent="-180000"><a:buChar char="-"/></a:pPr>"#;
+    let run = |text: &str| format!(r#"<a:r><a:rPr lang="en-US" sz="1400"/><a:t>{text}</a:t></a:r>"#);
+    let p = |inner: &str| format!("<a:p>{inner}</a:p>");
+    let (word, end) = (p(&run("Ferry")), p(r#"<a:endParaRPr lang="en-US" sz="1400"/>"#));
+    let field = r#"<a:fld id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}" type="slidenum"><a:rPr lang="en-US" sz="1400"/><a:t>1</a:t></a:fld>"#;
+    // each: the paragraphs, the anchor of a box 20 pt high at the foot or the top, and whether reported
+    for (paragraphs, anchor, reported) in [
+        (format!("{word}{}", end.repeat(3)), "t", false),
+        (format!("{}{word}", end.repeat(3)), "b", false),
+        (format!("{word}{end}{}", p(&run("   "))), "t", false),
+        (format!("{word}{end}{}", p(bullet)), "t", false),
+        (format!("{word}{end}{}", p(&format!("{bullet}{}", run(" ")))), "t", true),
+        (format!("{word}{end}{}", p(field)), "t", true),
+        (format!("{word}{end}{word}"), "t", true),
+        (format!("{word}{end}{word}"), "b", true),
+    ] {
+        let y = if anchor == "t" { 380 } else { 5 } * 12700;
+        let shape = format!(
+            r#"<p:sp><p:nvSpPr><p:cNvPr id="2" name="Text"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="254000" y="{y}"/><a:ext cx="2540000" cy="254000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr anchor="{anchor}" lIns="0" tIns="0" rIns="0" bIns="0"/><a:lstStyle/>{paragraphs}</p:txBody></p:sp>"#
+        );
+        let id = s.open(slide(&shape), DocKind::Pptx, "deck.pptx").unwrap();
+        let reply = check(&s, &id.to_string());
+        let found = reply["data"]["off_slide"].as_array().map_or(0, Vec::len);
+        assert_eq!(found, usize::from(reported), "{paragraphs} {reply}");
+    }
+}
+
 /// The live view draws what `render` draws: the folder's cut by its family and weight.
 #[test]
 fn the_live_view_names_the_cut_render_draws() {

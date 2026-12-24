@@ -408,7 +408,7 @@ reason = "a new table takes the deck's tableStyles def, as PowerPoint gives one 
 
 [[decision]]
 id = "text-off-slide-2026-12-24"
-reason = "off_slide names a shape whose text runs past the slide's edge out of a box inside it (`text: true`, `past` as far as the text goes), not the box alone: a title that does not wrap ran off the slide and no fact said so; the text is where the layout the picture is drawn from puts its lines, the tolerance the box's; vertical text and columns are judged by their box; production round 76, main's ruling 2026-12-24"
+reason = "off_slide names a shape whose text runs past the slide's edge out of a box inside it (`text: true`, `past` as far as the text goes), not the box alone: a title that does not wrap ran off the slide and no fact said so; the text is where the layout the picture is drawn from puts its lines, from the first to the last that shows something (blank lines around them are not text), the tolerance the box's; vertical text and columns are judged by their box; production round 76, main's ruling 2026-12-24"
 
 [[decision]]
 id = "tiles-from-rows-2026-12-23"

@@ -2200,3 +2200,59 @@ tool = "check"
 at = 3
 fields = ["result.data.contrast_note"]
 cause = "production round 74, request 6 (decision contrast-over-pictures-2026-12-23): the note no longer speaks of entries behind unknown, which are listed under contrast_unknown with a note of their own; the entries are the same"
+
+# round 76, lane r76-fonts: a face's own advances, its stand-ins in one line, and text past the edge.
+
+[[difference]]
+decision = "named-weights-drawn-2026-12-24"
+stream = "tests/test_font_dirs"
+case = "test_font_dirs::test_the_toolbox_reaches_the_checks_and_the_worker#1"
+tool = "check"
+at = 2
+fields = ["result.warnings", "result.warnings[0]"]
+cause = "round 76: the replay has no folder with the test's face, so it is measured and drawn as Carlito, and check now says that in one line, a face it only measured by its substitute included"
+
+[[difference]]
+decision = "named-weights-drawn-2026-12-24"
+stream = "tests/test_font_dirs"
+case = "test_font_dirs::test_a_subprocess_worker_gets_the_folder_from_its_arguments#1"
+tool = "check"
+at = 2
+fields = ["result.warnings", "result.warnings[0]"]
+cause = "round 76: the replay has no folder with the test's face, so it is measured and drawn as Carlito, and check now says that in one line, a face it only measured by its substitute included"
+
+[[difference]]
+decision = "named-weights-drawn-2026-12-24"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p10]#1"
+tool = "check"
+at = 7
+fields = ["result.data.collisions", "result.data.collisions[0].area", "result.data.collisions[0].detail", "result.data.collisions[0].other", "result.data.collisions[0].shape", "result.data.collisions[1].area", "result.data.collisions[1].detail", "result.data.collisions[1].other", "result.data.collisions[1].shape", "result.data.collisions[2].area", "result.data.collisions[2].detail", "result.data.collisions[2].other", "result.data.collisions[2].shape", "result.data.overflows[2].available", "result.data.overflows[2].fits", "result.data.overflows[2].lines[0]", "result.data.overflows[2].needed", "result.data.overflows[2].overflow", "result.data.overflows[2].shape", "result.data.overflows[3].available", "result.data.overflows[3].fits", "result.data.overflows[3].lines[0]", "result.data.overflows[3].needed", "result.data.overflows[3].overflow", "result.data.overflows[3].shape", "result.data.overflows[4].available", "result.data.overflows[4].fits", "result.data.overflows[4].lines[0]", "result.data.overflows[4].needed", "result.data.overflows[4].overflow", "result.data.overflows[4].shape", "result.data.within_allowance[10].allowance", "result.data.within_allowance[10].over", "result.data.within_allowance[10].shape", "result.data.within_allowance[11].allowance", "result.data.within_allowance[11].over", "result.data.within_allowance[11].shape", "result.data.within_allowance[12].allowance", "result.data.within_allowance[12].over", "result.data.within_allowance[12].shape", "result.data.within_allowance[13].allowance", "result.data.within_allowance[13].over", "result.data.within_allowance[13].shape", "result.data.within_allowance[14].shape", "result.data.within_allowance[15].allowance", "result.data.within_allowance[15].over", "result.data.within_allowance[15].shape", "result.data.within_allowance[16].allowance", "result.data.within_allowance[16].over", "result.data.within_allowance[16].shape", "result.data.within_allowance[17].shape", "result.data.within_allowance[18].shape", "result.data.within_allowance[19].shape", "result.data.within_allowance[20].shape", "result.data.within_allowance[21].shape", "result.data.within_allowance[22].shape", "result.data.within_allowance[23].shape", "result.data.within_allowance[24].shape", "result.data.within_allowance[25].shape", "result.data.within_allowance[26].allowance", "result.data.within_allowance[26].over", "result.data.within_allowance[26].shape", "result.data.within_allowance[27].shape", "result.data.within_allowance[28].allowance", "result.data.within_allowance[28].over", "result.data.within_allowance[28].shape", "result.data.within_allowance[29].allowance", "result.data.within_allowance[29].over", "result.data.within_allowance[29].shape", "result.data.within_allowance[30].allowance", "result.data.within_allowance[30].over", "result.data.within_allowance[30].shape", "result.data.within_allowance[31].allowance", "result.data.within_allowance[31].over", "result.data.within_allowance[31].shape", "result.data.within_allowance[32].allowance", "result.data.within_allowance[32].over", "result.data.within_allowance[32].shape", "result.data.within_allowance[33].allowance", "result.data.within_allowance[33].over", "result.data.within_allowance[33].shape", "result.data.within_allowance[34].shape", "result.data.within_allowance[35].shape", "result.data.within_allowance[36].shape", "result.data.within_allowance[37].shape", "result.data.within_allowance[38].shape", "result.data.within_allowance[39].shape", "result.data.within_allowance[40].allowance", "result.data.within_allowance[40].over", "result.data.within_allowance[40].shape", "result.data.within_allowance[41].allowance", "result.data.within_allowance[41].over", "result.data.within_allowance[41].shape", "result.data.within_allowance[42].shape", "result.data.within_allowance[43].allowance", "result.data.within_allowance[43].over", "result.data.within_allowance[43].shape", "result.data.within_allowance[44].allowance", "result.data.within_allowance[44].over", "result.data.within_allowance[44].shape", "result.data.within_allowance[45].allowance", "result.data.within_allowance[45].over", "result.data.within_allowance[45].shape", "result.data.within_allowance[46].allowance", "result.data.within_allowance[46].over", "result.data.within_allowance[46].shape", "result.data.within_allowance[47].allowance", "result.data.within_allowance[47].over", "result.data.within_allowance[47].shape", "result.data.within_allowance[48].allowance", "result.data.within_allowance[48].over", "result.data.within_allowance[48].shape", "result.data.within_allowance[49].allowance", "result.data.within_allowance[49].over", "result.data.within_allowance[49].shape", "result.data.within_allowance[50].allowance", "result.data.within_allowance[50].over", "result.data.within_allowance[50].shape", "result.data.within_allowance[51].allowance", "result.data.within_allowance[51].over", "result.data.within_allowance[51].shape", "result.data.within_allowance[52].allowance", "result.data.within_allowance[52].over", "result.data.within_allowance[52].shape", "result.data.within_allowance[53].allowance", "result.data.within_allowance[53].over", "result.data.within_allowance[53].shape", "result.data.within_allowance[6].allowance", "result.data.within_allowance[6].over", "result.data.within_allowance[6].shape", "result.data.within_allowance[7].allowance", "result.data.within_allowance[7].over", "result.data.within_allowance[7].shape", "result.data.within_allowance[8].allowance", "result.data.within_allowance[8].over", "result.data.within_allowance[8].shape", "result.data.within_allowance[9].allowance", "result.data.within_allowance[9].over", "result.data.within_allowance[9].shape", "result.summary"]
+cause = "round 76: the deck is set in Noto Sans JP, whose file starts at Thin; its text was measured with the Thin advances and drawn in Regular, and is now measured as drawn (PowerPoint: 231.25 pt for a line now 228.66, before 222.92: observations/named-weight-files.json), so wider lines wrap, overflow and meet"
+
+[[difference]]
+decision = "named-weights-drawn-2026-12-24"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p10]#1"
+tool = "save_document"
+at = 8
+fields = ["result.data.unresolved.collisions[0].area", "result.data.unresolved.collisions[0].detail", "result.data.unresolved.collisions[0].other", "result.data.unresolved.collisions[0].shape", "result.data.unresolved.collisions[1].area", "result.data.unresolved.collisions[1].detail", "result.data.unresolved.collisions[1].other", "result.data.unresolved.collisions[1].shape", "result.data.unresolved.collisions[2].area", "result.data.unresolved.collisions[2].detail", "result.data.unresolved.collisions[2].other", "result.data.unresolved.collisions[2].shape", "result.data.unresolved.overflows[2].available", "result.data.unresolved.overflows[2].fits", "result.data.unresolved.overflows[2].lines[0]", "result.data.unresolved.overflows[2].needed", "result.data.unresolved.overflows[2].overflow", "result.data.unresolved.overflows[2].shape", "result.data.unresolved.overflows[3].available", "result.data.unresolved.overflows[3].fits", "result.data.unresolved.overflows[3].lines[0]", "result.data.unresolved.overflows[3].needed", "result.data.unresolved.overflows[3].overflow", "result.data.unresolved.overflows[3].shape", "result.data.unresolved.overflows[4].available", "result.data.unresolved.overflows[4].fits", "result.data.unresolved.overflows[4].lines[0]", "result.data.unresolved.overflows[4].needed", "result.data.unresolved.overflows[4].overflow", "result.data.unresolved.overflows[4].shape", "result.summary"]
+cause = "round 76: the deck is set in Noto Sans JP, whose file starts at Thin; its text was measured with the Thin advances and drawn in Regular, and is now measured as drawn (PowerPoint: 231.25 pt for a line now 228.66, before 222.92: observations/named-weight-files.json), so wider lines wrap, overflow and meet"
+
+[[difference]]
+decision = "named-weights-drawn-2026-12-24"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p12]#1"
+tool = "check"
+at = 5
+fields = ["result.warnings", "result.warnings[0]"]
+cause = "round 76: check says the faces that are not on the server in one line, as render does"
+
+[[difference]]
+decision = "text-off-slide-2026-12-24"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p3]#1"
+tool = "ppt_manage_slides"
+at = 5
+fields = ["result.checks.off_slide", "result.checks.off_slide[0].past", "result.checks.off_slide[0].shape", "result.checks.off_slide[0].text"]
+cause = "round 76: the added slide's list runs 256 pt below the slide's foot out of a box inside it, which off_slide now says"
