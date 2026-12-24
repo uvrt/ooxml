@@ -39,6 +39,8 @@ fn told(book: &Book, versions: &Versions) -> String {
     for (n, sheet) in read.workbook().sheets().iter().enumerate() {
         let facts = read.sources().facts(read.workbook(), sheet, &ReadSettings::default());
         let reading = Reading {
+            now: None,
+            seen: None,
             workbook: read.workbook(),
             regions: read.regions(),
             cache: read.sources(),

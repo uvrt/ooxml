@@ -20,7 +20,7 @@
 use crate::book::Book;
 use ooxml_base::Cancel;
 use ooxml_sheets::address::{parse_address, Address};
-use ooxml_sheets::calculated::Versions;
+use ooxml_sheets::calculated::{Seen, Versions};
 use ooxml_sheets::cells::{CellData, ReadSettings};
 use ooxml_sheets::clean::UNMATCHED;
 use ooxml_sheets::source::{read_cached, Counted, SourceRows, TableReading, Uncalculable, Unverified};
@@ -69,14 +69,16 @@ pub(crate) fn dataset(
     let read = book
         .read()
         .map_err(|e| ToolError::internal(e.to_string(), "session-sheets:source"))?;
+    let seen = Seen::default();
     let on = TableReading::new(
         (read.workbook(), read.regions()),
         (settings, read.sources()),
         versions,
         cancel,
-    );
+    )
+    .noting(&seen);
     let rows = read_cached(on, &table, max_cells).map_err(source_error)?;
-    to_dataset(rows)
+    Ok(to_dataset(rows)?.with_resting(seen.resting(settings.now)))
 }
 
 /// A value as 0.1's dataset held it: a number as stored, a date or time its ISO text, an

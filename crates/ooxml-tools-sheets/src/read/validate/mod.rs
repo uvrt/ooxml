@@ -59,11 +59,11 @@ pub(crate) fn xlsx_validate_data(
         &mut ident,
     );
     let kept = call.sources.kept(|| Ok::<_, ToolError>(Kept::<Report>::default()))?;
-    let report = match kept.get(&ident) {
+    let report = match kept.get(&ident, call.settings.now) {
         Some(found) => found,
         None => {
             let found = Arc::new(validate(call, args)?);
-            kept.keep(ident.clone(), Arc::clone(&found));
+            kept.keep(ident.clone(), Arc::clone(&found), call.resting());
             found
         }
     };

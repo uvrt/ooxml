@@ -112,7 +112,7 @@ impl FormatDoc for FrozenDoc {
         &self,
         _at: &AnyVersion,
         address: &str,
-        _: &dyn ooxml_base::Cancel,
+        _: ooxml_session::SourceRead<'_>,
     ) -> Option<Result<Dataset, ToolError>> {
         let found = self.answers.iter().find(|(a, _)| a == address).map(|(_, r)| r.clone());
         Some(found.unwrap_or_else(|| {

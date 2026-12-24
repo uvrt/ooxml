@@ -23,6 +23,7 @@ pub(crate) use dataset::query_dataset;
 use super::calculate::{served, Calculating};
 use super::dataset::start_at;
 use super::found::{forms, served_value, table_value};
+use super::kept::Kept;
 use super::page::{counted, cut_room, stopped, text_cut, Filled, Filler, Giving, ReadValue, Shown, MARGIN};
 use super::size::{cursor_at, dumps, size, At};
 use super::{address_error, given, no_datasets, read_error, Annotations, READ_ROWS, TEXT_SHOWN};
@@ -36,8 +37,7 @@ use ooxml_sheets::clean::{unmatched_warning, UNMATCHED};
 use ooxml_sheets::source::{read_table, Region, TableCells, Uncalculated};
 use ooxml_tools::{Done, Refusal, ToolError, TryCall, WayOut};
 use serde_json::{Map, Value};
-use std::collections::VecDeque;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
 /// The types a value has, in the order a tie between them is settled.
 pub(crate) const TYPES: [&str; 10] = [
@@ -216,32 +216,8 @@ impl Rows for TableRows<'_, '_> {
     }
 }
 
-/// The matches of the last [`KEPT`] queries of a workbook version, by query.
-#[derive(Debug, Default)]
-struct Kept(Mutex<VecDeque<(String, Found)>>);
-
 /// A query's matches, and why cells of the columns it filters and sorts by are not calculated.
-type Found = Arc<(Matches, Uncalculated)>;
-
-impl Kept {
-    fn get(&self, key: &str) -> Option<Found> {
-        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let at = kept.iter().position(|(k, _)| k == key)?;
-        let entry = kept.remove(at)?;
-        let found = Arc::clone(&entry.1);
-        kept.push_back(entry);
-        Some(found)
-    }
-
-    fn keep(&self, key: String, found: Found) {
-        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        kept.retain(|(k, _)| *k != key);
-        kept.push_back((key, found));
-        while kept.len() > KEPT {
-            kept.pop_front();
-        }
-    }
-}
+type Found = (Matches, Uncalculated);
 
 /// The call's filters as given, nulls dropped (what a cursor's query is keyed by).
 pub(super) fn listed(call: Asked<'_>, name: &str) -> Vec<Map<String, Value>> {
@@ -376,9 +352,9 @@ fn matched(
     cells: &mut TableCells<'_>,
     [where_, sort]: [&[Map<String, Value>]; 2],
     (key, tested): (&str, &[usize]),
-) -> Result<Found, ToolError> {
-    let kept = call.sources.kept(|| Ok::<_, ToolError>(Kept::default()))?;
-    let known = kept.get(key);
+) -> Result<Arc<Found>, ToolError> {
+    let kept = call.sources.kept(|| Ok::<_, ToolError>(Kept::<Found>::default()))?;
+    let known = kept.get(key, call.settings.now);
     if known.as_ref().is_none_or(|k| k.0.rows.is_empty()) {
         served(call, cells, tested.iter().copied())?;
     }
@@ -388,7 +364,7 @@ fn matched(
     let rows = TableRows { cells, call };
     let found = matches(&rows, &filters(where_), &sorts(sort)).map_err(|e| e.tool_error(call.asked()))?;
     let found = Arc::new((found, cells.uncalculated().clone()));
-    kept.keep(key.to_owned(), Arc::clone(&found));
+    kept.keep(key.to_owned(), Arc::clone(&found), call.resting());
     Ok(found)
 }
 

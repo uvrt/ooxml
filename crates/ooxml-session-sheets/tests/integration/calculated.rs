@@ -71,6 +71,8 @@ fn values(s: &Session, id: &DocId, cells: u64) -> Result<Vec<(f64, bool)>, Calcu
     let opened = s.snapshot(id).unwrap();
     let read = opened.any().snapshot::<Book>().unwrap().doc().read().unwrap();
     let reading = Reading {
+        now: None,
+        seen: None,
         workbook: read.workbook(),
         regions: read.regions(),
         cache: read.sources(),

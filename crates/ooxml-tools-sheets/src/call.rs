@@ -7,9 +7,9 @@
 //!
 //! Must not: change the workbook.
 
-use ooxml_base::Cancel;
+use ooxml_base::{Cancel, Resting};
 use ooxml_fonts::OfficeTables;
-use ooxml_sheets::calculated::Versions;
+use ooxml_sheets::calculated::{Seen, Versions};
 use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::config::WritePolicy;
 use ooxml_sheets::source::{Regions, SourceCache, TableReading};
@@ -45,7 +45,9 @@ pub struct BookCall<'a> {
     pub versions: &'a Versions,
     /// The call's cancellation.
     pub cancel: &'a dyn Cancel,
-    /// How its cells are read (the format's reader settings).
+    /// What of the clock the values calculated for the call rest on.
+    pub seen: &'a Seen,
+    /// How its cells are read, and the moment `TODAY` and `NOW` give (the format's reader settings).
     pub settings: &'a ReadSettings,
     /// The host's limits on the reply.
     pub limits: &'a Limits,
@@ -117,6 +119,12 @@ impl<'a> BookCall<'a> {
             self.versions,
             self.cancel,
         )
+        .noting(self.seen)
+    }
+
+    /// What of the clock the values calculated for the call so far rest on.
+    pub(crate) fn resting(&self) -> Resting {
+        self.seen.resting(self.settings.now)
     }
 
     /// The document the call names `doc`, as a call on it: another workbook it names, read

@@ -10,14 +10,14 @@
 
 use crate::book::{Book, Read};
 use crate::call::SheetsCall;
-use ooxml_base::Cancel;
+use ooxml_base::LocalMoment;
 use ooxml_fonts::OfficeTables;
 use ooxml_opc::Package;
 use ooxml_session::edit_seam::{CallCommit, Made};
 use ooxml_session::problems::{Problem, Validation};
 use ooxml_session::{
     AnyVersion, CallContext, DocKind, Finished, Format, FormatDoc, FormatRun, NewDocument, OpenEnv, Registry,
-    SessionError, StoreClock, Stored, StoredDoc,
+    SessionError, SourceRead, StoreClock, Stored, StoredDoc,
 };
 use ooxml_sheets::book::{refused_words, Refusal as FileRefusal};
 use ooxml_sheets::calculated::Versions;
@@ -154,6 +154,7 @@ impl Format for SheetsFormat {
             grouping: self.config.reader.grouping,
             local_dates: self.config.reader.local_dates,
             locale: env.locale.cloned().unwrap_or_else(|| ReadSettings::default().locale),
+            now: None, // each call has its own
         };
         let book = if declared.is_empty() {
             book
@@ -269,6 +270,14 @@ impl SheetsDoc {
             .ok_or_else(|| SessionError::Format("not a workbook's version".into()))
     }
 
+    /// How a read at `now` reads its cells.
+    fn settings(&self, now: Option<LocalMoment>) -> ReadSettings {
+        ReadSettings {
+            now,
+            ..self.settings.clone()
+        }
+    }
+
     /// `at` as the workbook it is, and what it reads from its package.
     fn read(at: &AnyVersion) -> Result<(&Book, &Read), SessionError> {
         let book = Self::book(at)?;
@@ -285,9 +294,14 @@ impl FormatDoc for SheetsDoc {
     /// cells read once per version, a formula's value calculated where Excel would not keep the
     /// saved one, and one not calculated served as saved and said; a table, declared table, defined name,
     /// scoped name or detected region.
-    fn source(&self, at: &AnyVersion, address: &str, cancel: &dyn Cancel) -> Option<Result<Dataset, ToolError>> {
+    fn source(&self, at: &AnyVersion, address: &str, how: SourceRead<'_>) -> Option<Result<Dataset, ToolError>> {
         Some(match Self::book(at) {
-            Ok(book) => crate::source::dataset(book, address, None, (&self.settings, &self.versions, cancel)),
+            Ok(book) => crate::source::dataset(
+                book,
+                address,
+                None,
+                (&self.settings(how.now), &self.versions, how.cancel),
+            ),
             Err(error) => Err(ToolError::internal(error.to_string(), WHERE)),
         })
     }
@@ -299,12 +313,15 @@ impl FormatDoc for SheetsDoc {
         at: &AnyVersion,
         address: &str,
         max_cells: usize,
-        cancel: &dyn Cancel,
+        how: SourceRead<'_>,
     ) -> Option<Result<Dataset, ToolError>> {
         Some(match Self::book(at) {
-            Ok(book) => {
-                crate::source::dataset(book, address, Some(max_cells), (&self.settings, &self.versions, cancel))
-            }
+            Ok(book) => crate::source::dataset(
+                book,
+                address,
+                Some(max_cells),
+                (&self.settings(how.now), &self.versions, how.cancel),
+            ),
             Err(error) => Err(ToolError::internal(error.to_string(), WHERE)),
         })
     }
@@ -364,6 +381,7 @@ impl FormatDoc for SheetsDoc {
                 }),
             })
             .collect();
+        let settings = self.settings(run.context.now);
         let editor = crate::editor::CallEditor {
             commit: CallCommit {
                 store: self.stored.store(),
@@ -371,7 +389,7 @@ impl FormatDoc for SheetsDoc {
                 txn: run.txn,
                 made: run.made,
             },
-            settings: &self.settings,
+            settings: &settings,
             office: &self.office,
             versions: &self.versions,
             cancel: run.cancel,
@@ -381,7 +399,7 @@ impl FormatDoc for SheetsDoc {
             read,
             versions: &self.versions,
             editor: Some(&editor),
-            settings: &self.settings,
+            settings: &settings,
             limits: &run.context.limits,
             name: run.named,
             version: run.doc.number(),

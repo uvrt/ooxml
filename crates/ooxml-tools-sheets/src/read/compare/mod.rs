@@ -73,7 +73,7 @@ pub(crate) fn xlsx_compare(args: &XlsxCompare, call: &BookCall<'_>, _: &dyn Canc
         &mut ident,
     );
     let kept = call.sources.kept(|| Ok::<_, ToolError>(Kept::<Diff>::default()))?;
-    let found = match kept.get(&ident) {
+    let found = match kept.get(&ident, call.settings.now) {
         Some(found) => found,
         None => {
             let asked_diff = diff::Asked {
@@ -83,7 +83,7 @@ pub(crate) fn xlsx_compare(args: &XlsxCompare, call: &BookCall<'_>, _: &dyn Canc
                 cells: cells.then_some(args.formula_text == Some(true)),
             };
             let found = Arc::new(diff::compare(call, &new, &asked_diff)?);
-            kept.keep(ident.clone(), Arc::clone(&found));
+            kept.keep(ident.clone(), Arc::clone(&found), call.resting());
             found
         }
     };

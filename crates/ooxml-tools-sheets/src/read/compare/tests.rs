@@ -107,6 +107,7 @@ fn with_call<T>(
         versions: &ooxml_sheets::calculated::Versions::default(),
         cancel: &ooxml_base::NeverCancel,
         settings: &settings,
+        seen: &ooxml_sheets::calculated::Seen::default(),
         limits,
         noted: &noted,
         doc: "d1",
