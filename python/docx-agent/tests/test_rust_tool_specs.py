@@ -37,8 +37,10 @@ def export(tool: Tool) -> dict:
     ``scope`` popped from the tool's own schema refused it in every later call of the
     worker)."""
     strings = list
+    # as written: a limit by its place, which the toolbox fills in (round 77)
+    description, schema, kinds = tool.written or (tool.description, tool.schema, tool.kind_descriptions)
     return {
-        "name": tool.name, "description": tool.description, "group": tool.group,
+        "name": tool.name, "description": description, "group": tool.group,
         "mutates": tool.mutates, "strict": tool.strict, "batchable": tool.batchable,
         "read_batchable": tool.read_batchable, "retry_key": tool.retry_key, "role": tool.role,
         "priority": tool.priority, "route": tool.route, "documents": strings(tool.documents),
@@ -50,8 +52,8 @@ def export(tool: Tool) -> dict:
         "kind_neutral": {name: strings(values) for name, values in tool.kind_neutral.items()},
         "kind_values": {name: {value: strings(kinds) for value, kinds in values.items()}
                         for name, values in tool.kind_values.items()},
-        "kind_descriptions": {name: dict(texts) for name, texts in tool.kind_descriptions.items()},
-        "schema": copy.deepcopy(tool.schema), "canonical": tool.canonical,
+        "kind_descriptions": {name: dict(texts) for name, texts in kinds.items()},
+        "schema": copy.deepcopy(schema), "canonical": tool.canonical,
     }
 
 
