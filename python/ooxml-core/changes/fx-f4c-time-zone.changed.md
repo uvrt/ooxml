@@ -1,0 +1,1 @@
+- `HostSession.call`, `read_rows` and `read_cells` take `now`, the moment a workbook's `TODAY()` and `NOW()` give: `(seconds since 1970 UTC, microseconds, the time zone's seconds past UTC)`. Without it they are not calculated (reason `time_zone`).

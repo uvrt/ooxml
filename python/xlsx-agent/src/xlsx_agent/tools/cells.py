@@ -42,7 +42,8 @@ def read_rows(session: Any, doc: str, target: str, *, form: str = "values",
     its rows and columns), read as ``xlsx_read`` reads it, with the same cells withheld from
     the model, the same texts redacted and the same calculated values (``calculated`` counts
     them, ``not_calculated`` says why others have none); no text is cut.  Every page is of the version the
-    read started on, whatever writers commit meanwhile.  Only the page asked for is read and
+    read started on, whatever writers commit meanwhile, and calculated at the moment it started
+    (``TODAY``, ``NOW``: the session's ``time_zone``).  Only the page asked for is read and
     held: memory follows ``page_rows``, not the target.
 
     ``form``: ``"values"`` gives each row as a list of plain values (``None``, ``bool``,
@@ -60,10 +61,11 @@ def read_rows(session: Any, doc: str, target: str, *, form: str = "values",
 
     Raises the read's refusal as a ``ToolError`` (when the read starts, or at the page it
     concerns), ``not_found`` for a document not open."""
-    from ooxml_edit.tools.hosted import read_rows as host_rows
+    from ooxml_edit.tools.hosted import call_moment, read_rows as host_rows
 
     return host_rows(_open(session, doc), doc, target, {"formulas": True} if formulas else None,
-                     form=form, page_rows=page_rows, roles=roles, context=_caller(caller))
+                     form=form, page_rows=page_rows, roles=roles, context=_caller(caller),
+                     now=call_moment(getattr(session, "session", session)))
 
 
 def read_cells(session: Any, doc: str, target: str, *, max_rows: int | None = None,
@@ -80,12 +82,13 @@ def read_cells(session: Any, doc: str, target: str, *, max_rows: int | None = No
     once: :func:`read_rows` reads a page at a time, and ``Limits.max_read_cells`` caps this
     read.  Raises the tool's refusal (a ``ToolError``): ``limit`` past ``max_read_cells``,
     ``not_found`` for a document not open."""
-    from ooxml_edit.tools.hosted import tool_error
+    from ooxml_edit.tools.hosted import call_moment, tool_error
 
     rust = _open(session, doc)
     answer, error = rust.read_cells(
         doc, target, json.dumps(options, default=str), max_rows=max_rows,
-        roles=list(roles) if roles is not None else None, context=_caller(caller))
+        roles=list(roles) if roles is not None else None, context=_caller(caller),
+        now=call_moment(getattr(session, "session", session)))
     if error is not None:
         raise tool_error(error)
     return answer  # type: ignore[no-any-return]

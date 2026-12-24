@@ -325,6 +325,35 @@ go on the format: `xlsx_agent.tools.format(grouping=True, local_dates=False)` in
 8601 only) reads `3/4/2026` in the locale's date order, as Excel does. A format code's own
 locale tag (`[$-409]`) wins for its cells. No tool definition or prompt changes.
 
+**The user's time zone.** `TODAY()` and `NOW()`, and every formula that rests on them, are
+calculated once the application says where the user's day begins, per toolbox or per session,
+with an IANA name or a `datetime.tzinfo`:
+
+```python
+toolbox = Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, time_zone="Europe/Amsterdam")
+other = toolbox.session(time_zone="Asia/Tokyo")       # one user's own
+```
+
+- Without one they are not calculated: the cells keep their saved values, or have none, with the
+  reason `time_zone` in `not_calculated`. The zone is never guessed, the server's never used.
+- Python's `zoneinfo` reads the name. An unknown name is refused at once (`ArgumentError`), and
+  so is any name where the machine has no time zone data (the package `tzdata` brings it).
+- The time is the session's `clock`, read once for each call: one moment for a whole `batch` or
+  `read_batch`, and for every page of one `read_rows`. `NOW()` is cut to a hundredth of a second.
+  A read gone on with a `cursor` is a new call, with its own moment.
+- In a workbook Excel saved last, the cells Excel itself recalculates on opening (it marks them)
+  are calculated where `TODAY` or `NOW` is behind them, and all others keep their saved values.
+  A marked cell that cannot be calculated keeps its old value, with the reason. Not seen, so
+  silently as saved: a marked cell that reaches `TODAY` or `NOW` only through the text of an
+  `INDIRECT` or `OFFSET`, or through a defined name whose formula reads such a cell; the other
+  cells of an array formula that only reads such a cell; and data tables.
+- A workbook that another application saved last, or one set to manual calculation, shows the
+  day of its last save until it is edited, as all its saved values.
+- A dataset, a table or chart placed in a deck or document, and a value written into a text keep
+  the values of when they were made; a new day does not mark them stale. A sync or a fill from an
+  address of the workbook (`from: "t:Due"`) reads it again, with that call's day; one from a
+  dataset (`from: "d:due"`) gives the dataset's values, so derive it again first.
+
 **Declared tables.** The application often knows its workbooks better than any detection:
 which sheets hold one table (the same header on every area's sheet), on which row the
 header is, which column is the key, what a long header means, and which columns the model

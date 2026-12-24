@@ -32,6 +32,9 @@ roles=None, caller=None)` returns an iterator of pages.
 - Only one page is held at a time, so memory follows `page_rows`, not the size of the target.
 - Every page reads the version the read started on, whatever writers commit meanwhile.
 - `page.version` says which version that is.
+- Every page is calculated at the moment the read started, by the session's `clock` in its
+  `time_zone`: `TODAY()` and `NOW()` do not change between two pages. Without a `time_zone` they
+  are not calculated (reason `time_zone`).
 
 A page (`RowsPage`) has these fields:
 

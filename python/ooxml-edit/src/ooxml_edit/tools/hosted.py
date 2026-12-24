@@ -156,19 +156,22 @@ def check_settings(check: str, settings: Mapping[str, Any], **keywords: Any) -> 
 
 def read_rows(rust: Any, doc: str, target: str, options: Mapping[str, Any] | None = None, *,
               form: str, page_rows: int, roles: Sequence[str] | None = None,
-              context: str | None = None) -> Iterator[Any]:
+              context: str | None = None,
+              now: tuple[int, int, int] | None = None) -> Iterator[Any]:
     """The Rust host's (``rust``) paged read of the rows of ``target`` in the document ``doc``
     (``HostSession.read_rows``; a format's that reads rows, refused for any other): its
     ``RowsPage`` objects, a page at a time, every page of the version the read started on.
     ``options`` are the format's read arguments; ``form`` the rows' form; ``page_rows`` the
-    rows a page holds at most.  The read's refusal is raised as a ``ToolError``, when the read
+    rows a page holds at most; ``now`` the read's one moment (:func:`call_moment`).  The
+    read's refusal is raised as a ``ToolError``, when the read
     starts or at the page it concerns; the host's stream is closed when the iterator is."""
     import ooxml_core
 
     try:
         stream = rust.read_rows(doc, target, json.dumps(dict(options)) if options else None,
                                 form=form, page_rows=page_rows,
-                                roles=list(roles) if roles is not None else None, context=context)
+                                roles=list(roles) if roles is not None else None, context=context,
+                                now=now)
     except ooxml_core.RowsRefused as refused:
         raise tool_error(refused.args[1]) from None
     return _RowsPages(stream, ooxml_core.RowsRefused)
@@ -387,6 +390,33 @@ def _call_date(session: "HostedSession") -> str | None:
     return _date(clock())
 
 
+def call_moment(session: "HostedSession") -> tuple[int, int, int] | None:
+    """The moment of a call that ``TODAY`` and ``NOW`` give, as the Rust host takes it:
+    seconds since 1970 UTC, microseconds, and the session's time zone's seconds past UTC then.
+    ``None`` where the application gave no zone."""
+    return _moments(session)[1]
+
+
+def _moments(session: "HostedSession") -> tuple[str | None, tuple[int, int, int] | None]:
+    """What a call's writes are dated by (:func:`_call_date`) and what it calculates with
+    (:func:`call_moment`), from one reading of the session's clock."""
+    zone = session.time_zone
+    if zone is None:
+        return _call_date(session), None
+    # (the default clock is cut to the second)
+    moment = _dt.datetime.now(_dt.timezone.utc) if session.clock is utc_now else session.clock()
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=_dt.timezone.utc)
+    moment = moment.astimezone(_dt.timezone.utc)
+    past = moment - _dt.datetime(1970, 1, 1, tzinfo=_dt.timezone.utc)
+    offset = moment.astimezone(zone).utcoffset()
+    if offset is None:
+        raise ArgumentError(f"time_zone: {zone!r} gives no offset from UTC")
+    date = None if session.fixed_time is not None else _date(moment)
+    return date, (past.days * 86_400 + past.seconds, past.microseconds,
+                  offset.days * 86_400 + offset.seconds)
+
+
 def _date(moment: _dt.datetime) -> str:
     """The moment a call's writes are dated by: UTC, to the second."""
     if moment.tzinfo is not None:
@@ -521,8 +551,9 @@ class Hosting:
         narrowed = list(roles) if tuple(roles) != tuple(base.roles) else None
         given_name = name if isinstance(name, str) else json.dumps(name)
         context = json.dumps(dict(caller), default=str) if caller else None
+        date, now = _moments(base)
         result = HostResult.of(*base.rust.call(given_name, text, roles=narrowed, context=context,
-                                               date=_call_date(base)))
+                                               date=date, now=now))
         if result.ok and result.tool == "describe" and result.doc is not None:
             result.memory = base.memory_now(result.doc)
         if logged:

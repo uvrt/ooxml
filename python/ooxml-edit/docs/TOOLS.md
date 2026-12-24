@@ -1337,6 +1337,13 @@ alias of `Locale` for one release). A new chart's
 language falls back to the locale's (`add_chart(..., locale=call.locale)`) when the
 format names none; with the default the chart is byte-identical to before.
 
+**Time zone.** `Toolbox(..., time_zone="Europe/Amsterdam")` or `toolbox.session(time_zone=...)`
+(an IANA name or a `datetime.tzinfo`; `session.time_zone`) is where a workbook's `TODAY()` and
+`NOW()` take their day and hour from, with the session's `clock` read once for each call. Not
+given, they are not calculated and a reply says so (`time_zone`): the zone is never guessed. Like
+`locale` it is application configuration, in no definition or prompt (xlsx-agent's
+`tools/README.md`, "The user's time zone").
+
 **Asset catalogues.** An application's own pictures -- a brand icon set of a few thousand
 SVGs with a keyword index -- are searched and placed by id, never by path: the catalogue is
 application configuration that a format takes in its settings (`deck_format(assets=...)`),
