@@ -19,6 +19,7 @@ use crate::text::write_notes;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_slides::importing::{layout_by_name, with_import_listed, with_imported, ByName, SlideImport};
 use ooxml_slides::new_parts::default_language;
+use ooxml_slides::sample_colours::Sample;
 use ooxml_slides::{Deck, ShapeIndex, SlideEntry};
 use ooxml_tools::{Done, Refusal, ToolError, WayOut};
 use serde_json::{json, Map, Value};
@@ -279,6 +280,10 @@ impl DeckEdit for ImportEdit<'_> {
         let has_notes = ooxml_slides::new_parts::notes::notes_part(&package, &made.part).is_some();
         working.adopt(&package)?;
         crate::slide_refs::drop_slide_facts(working, &made.part)?;
+        let original = self.source.package().tree(&self.slide.part).map_err(|e| internal(&e))?;
+        if let Some(tree) = original {
+            super::keep_sample(working, &made.part, Sample::of(self.slide.id, tree.root(), true))?;
+        }
         if let Some(notes) = self.notes.filter(|n| !n.is_empty() || has_notes) {
             write_notes(working, id, notes, self.language)?;
         }

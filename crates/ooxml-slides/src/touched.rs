@@ -19,10 +19,14 @@
 //!   relationship, with `affects`.
 //! - Anything else is its part.
 //!
+//! A slide's record of its sample's colours ([`crate::sample_colours`]) is no change: nothing of
+//! it is entered, and a slide's own tags are a change outside its shapes only where another differs.
+//!
 //! Must not: read what an address only read, or judge a change.
 
 use crate::ids::{ShapeIndex, STAMP_URI};
 use crate::reshape::{node_path, shape_at};
+use crate::sample_colours::other_tags;
 use crate::Deck;
 use ooxml_opc::{Package, Relationship};
 use ooxml_xml::view::{attr, local};
@@ -421,6 +425,11 @@ impl<'d> Touched<'d> {
             if found.is_empty() {
                 continue;
             }
+            if name == "tags" {
+                // the slide's own tags: a change only where another tool's differ
+                let same = other_tags(self.before.package(), owner) == other_tags(self.after.package(), owner);
+                found.retain(|local| local.is_some() || !same);
+            }
             let entry = self.host(at);
             for local in found {
                 match local {
@@ -808,7 +817,10 @@ fn rest(root: &Element) -> String {
             "cSld" => {
                 out.push('\0');
                 out.push_str(&attributes(c));
-                for g in c.child_elements() {
+                // (the slide's tags: their part tells what changed, [`Touched::used`])
+                let only_tags =
+                    |g: &Element| local(g) == "custDataLst" && g.child_elements().all(|n| local(n) == "tags");
+                for g in c.child_elements().filter(|g| !only_tags(g)) {
                     out.push('\0');
                     if local(g) == "spTree" {
                         for n in g.child_elements().filter(|n| !SHAPES.contains(&local(n))) {

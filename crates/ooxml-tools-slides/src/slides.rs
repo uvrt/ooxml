@@ -22,6 +22,7 @@ use crate::text::{facts::body_text, write_notes, write_text, Found};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_fonts::OfficeTables;
 use ooxml_slides::new_parts::{default_language, slide as new_slide};
+use ooxml_slides::sample_colours::Sample;
 use ooxml_slides::{comments, reshape, slide_list, Deck, LedgerKey, ShapeIndex, Sheet, SlideEntry};
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_xml::owned::Owned;
@@ -576,6 +577,18 @@ fn gone(working: &Working, id: u32) -> ToolError {
     crate::text::missing_slide(working.deck(), &id.to_string(), &format!("s:{id}"), "slide")
 }
 
+/// The slide part `copy`, just made from the slide `sample`, keeping the sample's colours
+/// (`ooxml_slides::sample_colours`), by which `ppt_follow_sample` tells them from its own.
+pub(super) fn keep_sample(working: &mut Working, copy: &str, sample: Sample) -> Result<(), ToolError> {
+    let tree = working.tree(copy)?;
+    working.watch(copy, &tree);
+    let stored = ooxml_slides::sample_colours::copied(&working.package_now()?, copy, sample);
+    match stored.map_err(|e| ToolError::internal(e.to_string(), WHERE))? {
+        Some(stored) => working.adopt_stored(&stored),
+        None => Ok(()),
+    }
+}
+
 /// A change of the slide list.
 enum Change<'a> {
     Duplicate {
@@ -646,6 +659,10 @@ impl DeckEdit for SlideListEdit<'_> {
                 // empty notes empty the copy's notes page; they make none where it has none (0.1)
                 let has_notes = ooxml_slides::new_parts::notes::notes_part(&package, &copy).is_some();
                 working.adopt(&package)?;
+                let original = package.tree(&part).map_err(|e| internal(&e))?;
+                if let Some(tree) = original {
+                    keep_sample(working, &copy, Sample::of(*source, tree.root(), false))?;
+                }
                 if let Some(notes) = notes.filter(|n| !n.is_empty() || has_notes) {
                     write_notes(working, id, notes, language)?;
                 }

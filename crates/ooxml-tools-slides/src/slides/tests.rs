@@ -5,6 +5,8 @@ use crate::args::{AddSlide, DraftSlides, EditMaster, ManageSlides, SetTheme};
 use crate::call::DeckCall;
 use crate::recorder::Recorder;
 use ooxml_opc::{Limits, Package};
+use ooxml_slides::provenance::tags::without_prefixed;
+use ooxml_slides::sample_colours::SAMPLE_TAG;
 use ooxml_slides::Deck;
 use ooxml_tools::blobs::{Blob, BlobList};
 use ooxml_tools::{Outcome, ToolArgs, ToolError, ToolResult};
@@ -232,6 +234,14 @@ fn replayed_with(name: &str, start: &Package, case: &Value, others: crate::call:
         assert_eq!(reply["renamed"], renamed, "{at}: renamed");
     }
     package
+}
+
+/// `package` without its slides' records of a sample's colours.
+pub(crate) fn forgetting(package: &Package) -> Package {
+    let deck = Deck::read(package.clone()).unwrap();
+    deck.slides().iter().fold(package.clone(), |out, slide| {
+        without_prefixed(&out, &slide.part, SAMPLE_TAG).unwrap()
+    })
 }
 
 /// The parts a case added, removed and changed, as the reference lists them.
@@ -549,7 +559,8 @@ fn a_slide_of_another_deck_is_imported_as_0_1_imports_it() {
         let name = case["case"].as_str().unwrap();
         let start = import_deck(case["target"].as_str().unwrap());
         let package = replayed_with(name, &start, &case, crate::call::DeckOthers::new(&samples));
-        parts_as_0_1_left_them(name, &start, &package, &case["parts"]);
+        // (main's ruling follow-own-colours-2026-12-24: the copy records its sample's colours)
+        parts_as_0_1_left_them(name, &start, &forgetting(&package), &case["parts"]);
     }
     // the source is only read
     assert_eq!(samples[0].1.package().save().unwrap(), source_before);

@@ -142,3 +142,36 @@ fn equal_shapes_are_each_a_user_of_their_relationship() {
     let locals: Vec<Option<String>> = index.shapes().iter().map(|s| Some(s.local.clone())).collect();
     assert_eq!(using(&root, "rId7"), locals);
 }
+
+#[test]
+fn a_slide_s_record_of_its_sample_is_no_change_and_another_s_tag_is() {
+    use crate::provenance::tags::slide_stored;
+    use crate::sample_colours::SAMPLE_TAG;
+    let tagged = |package: &Package, name: &str| {
+        let stored = slide_stored(package, SLIDE, name, Some("x")).unwrap();
+        stored.package.unwrap()
+    };
+    let recorded = tagged(&package(), SAMPLE_TAG);
+    assert!(touched_by(&recorded).is_empty());
+    let both = tagged(&recorded, "THEIRS");
+    let found = touched_by(&both);
+    assert!(
+        matches!(found.as_slice(), [Entry::Sheet { address, whole: true, .. }] if address == "s:256"),
+        "{found:?}"
+    );
+    // the record renewed beside another's tag, and taken off again
+    let decks = [
+        &both,
+        &slide_stored(&both, SLIDE, SAMPLE_TAG, Some("y"))
+            .unwrap()
+            .package
+            .unwrap(),
+    ];
+    let decks = decks.map(|p| Deck::read(p.clone()).unwrap());
+    assert!(touched(&decks[0], &decks[1]).is_empty());
+    let off = slide_stored(&recorded, SLIDE, SAMPLE_TAG, None)
+        .unwrap()
+        .package
+        .unwrap();
+    assert!(touched(&Deck::read(recorded).unwrap(), &Deck::read(off).unwrap()).is_empty());
+}
