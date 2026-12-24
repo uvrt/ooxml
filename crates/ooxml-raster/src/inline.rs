@@ -12,9 +12,12 @@
 
 use ooxml_scene::markup::PICTURE_SCHEME;
 use std::borrow::Cow;
+use std::sync::Arc;
 
 /// The marker a metafile picture's root carries.
 const MARKER: &str = "data-ooxml-metafile";
+/// What [`from_outside`] writes in its place: as long, and no marker.
+const UNMARKED: &str = "data-other-metafile";
 const DATA: &str = "data:image/svg+xml;base64,";
 /// A payload past this many characters is left as it is.
 const LIMIT: usize = 64 * 1024 * 1024;
@@ -230,6 +233,35 @@ impl Metafile {
     }
 }
 
+/// Where `data` holds the marker of a drawing of ours: these very bytes, anywhere.
+fn marker(data: &[u8]) -> Option<usize> {
+    find(data, MARKER.as_bytes())
+}
+
+/// A picture part's bytes as a page may hold them: an SVG without the marker of a drawing of
+/// ours, so that only what this library drew from a metafile is ever written inline, among the
+/// page's own elements; any other picture, and an SVG that carries none, as it is.
+///
+/// Only a drawing's copy is changed, never the part. What is replaced is every place [`marker`]
+/// finds, wherever it stands, and [`marker`] is what decides that a picture is written inline: a
+/// spelling it does not find is not a marker to either.
+#[must_use]
+pub fn from_outside(mime: &str, data: Arc<[u8]>) -> Arc<[u8]> {
+    if !mime.to_ascii_lowercase().contains("svg") || marker(&data).is_none() {
+        return data;
+    }
+    let mut out = data.to_vec();
+    let mut from = 0;
+    while let Some(at) = out.get(from..).and_then(marker) {
+        let end = from + at + MARKER.len();
+        if let Some(marker) = out.get_mut(from + at..end) {
+            marker.copy_from_slice(UNMARKED.as_bytes());
+        }
+        from = end;
+    }
+    Arc::from(out)
+}
+
 /// [`inline_parts`] of a picture's bytes, decided as for those bytes in base64: a
 /// metafile picture's `(viewBox, content)`; `None` for any other picture.
 fn metafile_parts(data: &[u8]) -> Option<(Option<String>, String)> {
@@ -249,7 +281,7 @@ fn parts_of(data: &[u8]) -> Option<(Option<String>, String)> {
     let (root_at, root_end) = root(data)?;
     let root_tag = data.get(root_at..root_end)?;
     let trimmed = trim_end(data);
-    if root_at > 64 || !contains(root_tag, MARKER.as_bytes()) || !trimmed.ends_with(b"</svg>") {
+    if root_at > 64 || marker(root_tag).is_none() || !trimmed.ends_with(b"</svg>") {
         return None;
     }
     let close = trimmed.len() - b"</svg>".len();
@@ -263,7 +295,7 @@ fn parts_of(data: &[u8]) -> Option<(Option<String>, String)> {
 fn drawn_here(data: &[u8]) -> bool {
     match root(data) {
         None => contains(data, b"<svg"),
-        Some((at, end)) => at <= 64 && data.get(at..end).is_some_and(|t| contains(t, MARKER.as_bytes())),
+        Some((at, end)) => at <= 64 && data.get(at..end).is_some_and(|t| marker(t).is_some()),
     }
 }
 
@@ -311,6 +343,54 @@ mod tests {
 
     fn encode(text: &str) -> String {
         ooxml_base::base64::encode(text.as_bytes())
+    }
+
+    /// Only a drawing of ours is written inline: an SVG part from outside is not, however it
+    /// spells the marker, whatever its media type's spelling; other pictures, and an SVG without
+    /// it, are the same bytes, not copied.
+    #[test]
+    fn a_marker_from_outside_is_not_kept() {
+        let end = r#" viewBox="0 0 1 1"><rect/></svg>"#;
+        let mut parts: Vec<Vec<u8>> = [
+            r#"<svg data-ooxml-metafile="gdi""#,
+            "<svg data-ooxml-metafile='gdi'",
+            "<svg\n\tdata-ooxml-metafile = \"gdi\"",
+            r#"<svg DATA-OOXML-METAFILE="gdi""#,
+            r#"<svg xmlns:x="urn:x" x:data-ooxml-metafile="gdi""#,
+            r#"<svg data-ooxml-metafile="gdi" data-ooxml-metafile="gdi""#,
+            r#"<svg id="data-ooxml-metafile""#,
+            r#"<svg id="data-ooxml-data-ooxml-metafilemetafile""#,
+            "\u{feff}<svg data-ooxml-metafile=\"gdi\"",
+            r#"<?xml version="1.0"?><!-- <svg --><svg data-ooxml-metafile="gdi""#,
+            r#"<!-- <svg data-ooxml-metafile> --><svg"#,
+        ]
+        .iter()
+        .map(|start| format!("{start}{end}").into_bytes())
+        .collect();
+        parts.push(br#"<svg><g data-ooxml-metafile="gdi"/></svg>"#.to_vec());
+        let wide = |s: &str| s.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<u8>>();
+        parts.push(wide("\u{feff}<svg data-ooxml-metafile=\"gdi\"></svg>"));
+        // a compressed SVG (its magic): its bytes are not markup to either
+        parts.push(b"\x1f\x8b<svg".to_vec());
+        for part in parts {
+            let part: Arc<[u8]> = Arc::from(part);
+            for mime in ["image/svg+xml", "Image/SVG+XML", "image/svg+xml; charset=utf-8"] {
+                let taken = from_outside(mime, Arc::clone(&part));
+                let shown = String::from_utf8_lossy(&taken);
+                assert!(Metafile::of(&taken).is_none(), "{mime} {shown}");
+                assert_eq!(taken.len(), part.len(), "{shown}");
+                let page = format!(
+                    r#"<svg><image href="{DATA}{}"/></svg>"#,
+                    ooxml_base::base64::encode(&taken)
+                );
+                assert_eq!(inline_metafile_images(&page), page, "{mime} {shown}");
+            }
+        }
+        let marked: Arc<[u8]> = Arc::from(&br#"<svg data-ooxml-metafile="gdi"></svg>"#[..]);
+        assert!(Metafile::of(&marked).is_some());
+        assert!(Arc::ptr_eq(&from_outside("image/png", Arc::clone(&marked)), &marked));
+        let taken = from_outside("image/svg+xml", marked);
+        assert!(Arc::ptr_eq(&from_outside("image/svg+xml", Arc::clone(&taken)), &taken));
     }
 
     #[test]

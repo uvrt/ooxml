@@ -180,7 +180,9 @@ impl PageRaster {
         })
     }
 
-    /// `svg` drawn at `fit` over `background`, as PNG bytes.
+    /// `svg` drawn at `fit` over `background`, as PNG bytes. No file it links to is opened. It is
+    /// trusted as a page of ours: a picture in it that is marked as a metafile's drawing is written
+    /// inline (the pages made here mark none but those: `ooxml_raster::inline::from_outside`).
     ///
     /// # Errors
     /// The SVG cannot be read or drawn at that size.
@@ -295,5 +297,51 @@ mod tests {
         );
         assert_eq!(note.digest, ooxml_raster::picture_digest(&bomb));
         assert_eq!(raster.png(&svg, Fit::Original, None).ok(), Some(drawn.png));
+    }
+
+    /// A page's SVG picture marked as a metafile's drawing links to a file: neither the page's
+    /// PNG nor its outlines open it (a named pipe: its writer waits for a reader).
+    #[cfg(unix)]
+    #[test]
+    fn a_marked_pictures_linked_file_is_not_opened() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        type Drawing = fn(&PageRaster, &str) -> bool;
+        let ways: [(&str, Drawing); 2] = [
+            ("png", |r, svg| r.png(svg, Fit::Original, None).is_ok()),
+            ("outlines", |r, svg| r.outlined(svg, false, None).is_ok()),
+        ];
+        let raster = PageRaster::new(&crate::DiskFonts, None, (&[], &[]), None);
+        let mut opened = Vec::new();
+        for (name, draw) in ways {
+            let pipe = std::env::temp_dir().join(format!("ooxml-page-link-{name}-{}.png", std::process::id()));
+            let made = std::process::Command::new("mkfifo").arg(&pipe).status();
+            assert!(made.is_ok_and(|s| s.success()));
+            let marked = format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" data-ooxml-metafile="gdi" viewBox="0 0 8 8"><image width="8" height="8" href="{}"/><text>A</text></svg>"#,
+                pipe.display()
+            );
+            let page = format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><image width="8" height="8" href="data:image/svg+xml;base64,{}"/></svg>"#,
+                base64(marked.as_bytes())
+            );
+            let read = AtomicBool::new(false);
+            std::thread::scope(|scope| {
+                scope.spawn(|| {
+                    let to = std::fs::OpenOptions::new().write(true).open(&pipe);
+                    read.store(true, Ordering::SeqCst);
+                    drop(to);
+                });
+                let drawn = draw(&raster, &page);
+                if read.load(Ordering::SeqCst) {
+                    opened.push(name);
+                } else {
+                    // let the writer go
+                    let _ = std::fs::read(&pipe);
+                }
+                assert!(drawn, "{name}");
+            });
+            let _ = std::fs::remove_file(&pipe);
+        }
+        assert!(opened.is_empty(), "opened the linked file: {opened:?}");
     }
 }
