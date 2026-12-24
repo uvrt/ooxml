@@ -12,6 +12,7 @@
 //!
 //! Must not: change the deck.
 
+mod behind_picture;
 mod contrast;
 mod empty_paragraphs;
 mod misaligned;
@@ -117,7 +118,9 @@ const IMAGE_CONTRAST: f64 = 4.5;
 /// the check's default facts -- fit (with misaligned), collisions, the validation's new
 /// problems -- and text below [`IMAGE_CONTRAST`], kept in the check memo as that check's; each
 /// fact found (none: `None`), and the summary's clause, `check: overflows 1, contrast 2`, or
-/// `check: no issues` only where the check ran and found none.
+/// `check: no issues` only where the check ran and found none. Text whose contrast could not be
+/// measured is no issue: it is counted after them (`check: no issues found; 1 text(s) over a
+/// picture not measured for contrast`).
 pub(crate) fn image_facts(
     call: &DeckCall<'_>,
     ids: &[u32],
@@ -151,15 +154,24 @@ pub(crate) fn image_facts(
     if facts.is_empty() {
         return (None, "check: no issues".to_owned());
     }
+    let unmeasured = listed(&found, "contrast_unknown");
     let counted: Vec<String> = facts
         .iter()
+        .filter(|(name, _)| *name != "contrast_unknown")
         .filter_map(|(name, value)| Some(format!("{name} {}", value.as_array()?.len())))
         .collect();
-    let said = if counted.is_empty() {
-        "check: notes in data.check".to_owned()
-    } else {
+    let mut said = if !counted.is_empty() {
         format!("check: {}", counted.join(", "))
+    } else if unmeasured > 0 {
+        "check: no issues found".to_owned()
+    } else {
+        "check: notes in data.check".to_owned()
     };
+    if unmeasured > 0 {
+        said.push_str(&format!(
+            "; {unmeasured} text(s) over a picture not measured for contrast"
+        ));
+    }
     (Some(facts), said)
 }
 
@@ -216,7 +228,7 @@ fn measure(
     }
     if let Some(minimum) = asked.minimum {
         stopped(cancel, "check")?;
-        data.extend(contrast::contrast_json(deck, call.office, ids, minimum));
+        data.extend(contrast::contrast_json(call, ids, minimum, cancel)?);
     }
     if has(CheckInclude::Layout) {
         let mut found = Vec::new();
@@ -261,8 +273,18 @@ fn memo_key(ids: &[u32], asked: &Asked<'_>, date: &str) -> String {
     )
 }
 
+/// How many facts `data` lists under `name`, and leaves out.
+fn listed(data: &Map<String, Value>, name: &str) -> usize {
+    data.get(name).and_then(Value::as_array).map_or(0, Vec::len)
+        + data
+            .get(&format!("{name}_left_out"))
+            .and_then(Value::as_u64)
+            .map_or(0, |n| usize::try_from(n).unwrap_or(usize::MAX))
+}
+
 /// The summary: the fit and collision facts counted, the new validation problems, the
-/// spacings and the texts in low contrast found where asked for (listed and left out), and
+/// spacings and the texts in low contrast found where asked for (listed and left out; the texts
+/// whose contrast cannot be measured counted apart), and
 /// how many texts hold empty paragraphs where `layout` was asked for (0.1's).
 fn summary(data: &Map<String, Value>, asked: &Asked<'_>) -> String {
     let count: usize = COUNTED
@@ -276,21 +298,21 @@ fn summary(data: &Map<String, Value>, asked: &Asked<'_>) -> String {
         .and_then(Value::as_array)
         .map_or(0, Vec::len);
     let mut said = format!("{count} fit/collision fact(s), {new} new validation problem(s)");
-    let found = |listed: &str, left_out: &str| {
-        data.get(listed).and_then(Value::as_array).map_or(0, Vec::len)
-            + data.get(left_out).and_then(Value::as_u64).map_or(0, |n| n as usize)
-    };
     if data.contains_key("misaligned") {
-        let n = found("misaligned", "misaligned_left_out");
+        let n = listed(data, "misaligned");
         said.push_str(&format!(", {n} shape(s) nearly aligned"));
     }
     if let Some(below) = asked.below {
-        let n = found("spacing", "spacing_left_out");
+        let n = listed(data, "spacing");
         said.push_str(&format!(", {n} spacing(s) below {} pt", fixed6_trimmed(below)));
     }
     if let Some(minimum) = asked.minimum {
-        let n = found("contrast", "contrast_left_out");
+        let n = listed(data, "contrast");
         said.push_str(&format!(", {n} text(s) below {}:1 contrast", fixed6_trimmed(minimum)));
+        let unmeasured = listed(data, "contrast_unknown");
+        if unmeasured > 0 {
+            said.push_str(&format!(", {unmeasured} over a picture, table or chart (not measured)"));
+        }
     }
     if data.contains_key("non_theme_fonts_note") {
         if let Some(Value::Array(slides)) = data.get("facts") {

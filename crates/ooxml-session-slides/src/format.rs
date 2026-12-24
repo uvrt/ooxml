@@ -17,6 +17,7 @@ use crate::editor::{CallEditor, Made};
 use crate::feed::DeckFeed;
 use crate::model::DeckDoc;
 use crate::redline::Redline;
+use crate::small_pictures::SmallMemo;
 use ooxml_base::pyfmt::round2;
 use ooxml_fonts::{FolderTables, OfficeTables};
 use ooxml_opc::{OpcError, Package};
@@ -193,6 +194,7 @@ impl Format for SlidesFormat {
             faces,
             drawn: DeckRaster::new(Arc::clone(&env.context.budget)),
             layouts: LayoutMemo::new(Arc::new(Budget(Arc::clone(&env.context.budget)))),
+            small_pictures: SmallMemo::new(Arc::new(Budget(Arc::clone(&env.context.budget)))),
             validator: Validator::default(),
             images: SlideImages::new(
                 Some(Arc::clone(&env.context.budget)),
@@ -270,6 +272,9 @@ pub struct SlidesDoc {
     /// frame or what it is measured with: a text edit lays out the shape it wrote again, not
     /// every body on its slide.
     layouts: LayoutMemo,
+    /// Its pictures decoded small, kept across its versions by their content: what the
+    /// contrast of text over them is measured with.
+    small_pictures: SmallMemo,
     /// What its versions' validation found, kept by what each problem was found from, so
     /// that a version is validated again only where its edits wrote.
     validator: Validator,
@@ -657,6 +662,7 @@ impl FormatDoc for SlidesDoc {
                 folders: self.folders.as_deref(),
                 faces: Some(&self.faces),
                 layouts: Some(&self.layouts),
+                pictures: Some(&self.small_pictures),
             },
             opened: opened.as_ref(),
             redline: redlined.as_ref(),

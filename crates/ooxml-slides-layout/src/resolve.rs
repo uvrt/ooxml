@@ -433,6 +433,19 @@ impl<'d> SheetContext<'d> {
         self.own.shapes()
     }
 
+    /// The member at index `path` of the sheet's shape tree as read; `None` where the path leads
+    /// to nothing.
+    #[must_use]
+    pub fn node(&self, path: &[usize]) -> Option<&Node> {
+        let (&first, rest) = path.split_first()?;
+        rest.iter().try_fold(self.own.shapes().get(first)?, |node, &index| {
+            let Node::Group(group) = node else {
+                return None;
+            };
+            group.children.get(index)
+        })
+    }
+
     /// The member at index `path` of the sheet's shape tree resolved, hidden or not, as it
     /// is resolved where it shows; `None` where the path leads to nothing.
     #[must_use]

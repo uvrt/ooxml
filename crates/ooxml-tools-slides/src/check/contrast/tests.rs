@@ -2,84 +2,106 @@
 
 use super::*;
 
-fn white() -> Option<Vec<Candidate>> {
-    Some(vec![("#FFFFFF".into(), 1.0)])
+fn colours(colours: &[(&str, f64)]) -> Beneath {
+    Beneath::Colours(colours.iter().map(|(h, a)| ((*h).to_owned(), *a)).collect())
 }
 
-fn shape(address: &str, colours: &[(&str, f64)]) -> Layered {
+fn white() -> Beneath {
+    colours(&[("#FFFFFF", 1.0)])
+}
+
+fn layered(address: &str, what: Beneath) -> Layered {
     Layered {
         address: address.into(),
         bounds: Some((0.0, 0.0, 100.0, 100.0)),
-        what: Beneath::Shape(Some(colours.iter().map(|(h, a)| ((*h).to_owned(), *a)).collect())),
+        what,
     }
 }
 
+/// What is behind a text, no picture among it.
+fn under(own: &Beneath, centre: Option<(f64, f64)>, beneath: &[Layered], background: &Beneath) -> (Under, String) {
+    let weighed = Weighed {
+        own,
+        centre,
+        beneath,
+        background,
+    };
+    behind(&weighed, &|_| panic!("no picture"))
+}
+
+fn plain(found: &[&str]) -> Under {
+    Under::Colours(found.iter().map(|c| (*c).to_owned()).collect())
+}
+
+const CENTRE: Option<(f64, f64)> = Some((50.0, 50.0));
+
 #[test]
 fn text_with_no_fill_reads_the_topmost_shape_beneath_its_centre_else_the_background() {
-    let beneath = [shape("M1.4", &[("#000000", 1.0)]), shape("L2.5", &[("#336699", 1.0)])];
+    let beneath = [
+        layered("M1.4", colours(&[("#000000", 1.0)])),
+        layered("L2.5", colours(&[("#336699", 1.0)])),
+    ];
+    let none = colours(&[]);
     assert_eq!(
-        behind(Some(Vec::new()), Some((50.0, 50.0)), &beneath, &white()),
-        (Some(vec!["#336699".to_owned()]), "L2.5".to_owned())
+        under(&none, CENTRE, &beneath, &white()),
+        (plain(&["#336699"]), "L2.5".to_owned())
     );
     // its centre off the shapes: the background
     assert_eq!(
-        behind(Some(Vec::new()), Some((150.0, 50.0)), &beneath, &white()),
-        (Some(vec!["#FFFFFF".to_owned()]), "background".to_owned())
+        under(&none, Some((150.0, 50.0)), &beneath, &white()),
+        (plain(&["#FFFFFF"]), "background".to_owned())
     );
 }
 
 #[test]
 fn a_translucent_fill_is_blended_and_a_gradient_counts_each_stop() {
-    let own = Some(vec![("#000000".to_owned(), 0.5)]);
     assert_eq!(
-        behind(own, Some((50.0, 50.0)), &[], &white()),
-        (Some(vec!["#808080".to_owned()]), "fill".to_owned())
+        under(&colours(&[("#000000", 0.5)]), CENTRE, &[], &white()),
+        (plain(&["#808080"]), "fill".to_owned())
     );
-    let gradient = Some(vec![("#FFFFFF".to_owned(), 1.0), ("#202020".to_owned(), 1.0)]);
-    let (colours, over) = behind(gradient, None, &[], &white());
-    assert_eq!(colours.unwrap(), ["#202020", "#FFFFFF"]);
-    assert_eq!(over, "fill");
+    let gradient = colours(&[("#FFFFFF", 1.0), ("#202020", 1.0)]);
+    assert_eq!(
+        under(&gradient, None, &[], &white()),
+        (plain(&["#202020", "#FFFFFF"]), "fill".to_owned())
+    );
 }
 
 #[test]
-fn a_picture_beneath_or_a_picture_fill_is_unknown() {
-    let picture = Layered {
-        address: "256.3".into(),
-        bounds: Some((0.0, 0.0, 100.0, 100.0)),
-        what: Beneath::Opaque,
-    };
+fn a_chart_beneath_the_centre_is_unknown() {
+    let chart = [layered("256.3", Beneath::Opaque)];
+    let none = colours(&[]);
     assert_eq!(
-        behind(Some(Vec::new()), Some((50.0, 50.0)), &[picture], &white()),
-        (None, "256.3".to_owned())
+        under(&none, CENTRE, &chart, &white()),
+        (Under::Unknown, "256.3".to_owned())
+    );
+    // beside the centre it is passed over
+    assert_eq!(
+        under(&none, Some((150.0, 50.0)), &chart, &white()),
+        (plain(&["#FFFFFF"]), "background".to_owned())
     );
     assert_eq!(
-        behind(None, Some((50.0, 50.0)), &[], &white()),
-        (None, "fill".to_owned())
-    );
-    assert_eq!(
-        behind(Some(Vec::new()), None, &[], &None),
-        (None, "background".to_owned())
+        under(&none, None, &[], &Beneath::Opaque),
+        (Under::Unknown, "background".to_owned())
     );
 }
 
 #[test]
 fn a_translucent_background_is_blended_over_the_white_slide_base() {
     // slide-base-powerpoint.json's solid-alpha-50: 336699 at 50 % shows over white
-    let background = Some(vec![("#336699".to_owned(), 0.5)]);
+    let background = colours(&[("#336699", 0.5)]);
+    let none = colours(&[]);
     assert_eq!(
-        behind(Some(Vec::new()), None, &[], &background),
-        (Some(vec!["#99B2CC".to_owned()]), "background".to_owned())
+        under(&none, None, &[], &background),
+        (plain(&["#99B2CC"]), "background".to_owned())
     );
     // a translucent fill over it is blended over both
-    let own = Some(vec![("#000000".to_owned(), 0.5)]);
     assert_eq!(
-        behind(own, None, &[], &background),
-        (Some(vec!["#4C5966".to_owned()]), "fill".to_owned())
+        under(&colours(&[("#000000", 0.5)]), None, &[], &background),
+        (plain(&["#4C5966"]), "fill".to_owned())
     );
     // fully see-through: the white base alone
-    let clear = Some(vec![("#336699".to_owned(), 0.0)]);
     assert_eq!(
-        behind(Some(Vec::new()), None, &[], &clear),
-        (Some(vec!["#FFFFFF".to_owned()]), "background".to_owned())
+        under(&none, None, &[], &colours(&[("#336699", 0.0)])),
+        (plain(&["#FFFFFF"]), "background".to_owned())
     );
 }

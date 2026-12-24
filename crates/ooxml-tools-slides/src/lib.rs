@@ -56,7 +56,8 @@ pub mod text;
 pub mod undo_scope;
 
 pub use call::{
-    clock_at, CheckMemo, DeckCall, DeckChecking, DeckOthers, DeckSources, NoProblems, OpenedProblems, Slides, SERVED,
+    clock_at, CheckMemo, DeckCall, DeckChecking, DeckOthers, DeckSources, NoProblems, OpenedProblems, Slides,
+    SmallPictures, SERVED,
 };
 pub use edit::{DeckEdit, DeckEditor, Edited, Working};
 pub use host_facts::{host_facts, picture_with_assets, FIND_ASSET, TOOL_HINTS};
