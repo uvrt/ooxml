@@ -279,12 +279,15 @@ fn every_tool_leaves_a_value_an_edit_outdated_out() {
     let matches = found["matches"].to_string();
     assert!(matches.contains("S!E3") && !matches.contains("S!E2"), "{found}");
 
-    let compared = data(
-        &s,
-        "xlsx_compare",
-        json!({"a": before, "b": d, "cells": true, "tables": []}),
-    );
-    assert_eq!(compared["cells"]["not_compared"], json!(2), "{compared}");
+    // each of the two by its own edits
+    for (a, b) in [(&before, &d), (&d, &before)] {
+        let compared = data(
+            &s,
+            "xlsx_compare",
+            json!({"a": a, "b": b, "cells": true, "tables": []}),
+        );
+        assert_eq!(compared["cells"]["not_compared"], json!(2), "{compared}");
+    }
 
     // what an edit expects of it is what a read shows
     let expects = |value: &str| {
