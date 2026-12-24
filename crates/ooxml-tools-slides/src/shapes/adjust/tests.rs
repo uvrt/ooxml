@@ -61,9 +61,12 @@ fn call(package: &Package, tool: &str, items: Value) -> Result<(Vec<String>, Vec
     }
 }
 
+/// A call's warnings, and the adjustments its shape states after it.
+type Added = (Vec<String>, Vec<(String, i64)>);
+
 /// One preset with `adjustments` added in a 200 x 100 box: the warnings, and its `a:avLst` as
 /// name and value.
-fn add(preset: &str, adjustments: Value) -> Result<(Vec<String>, Vec<(String, i64)>), ToolError> {
+fn add(preset: &str, adjustments: Value) -> Result<Added, ToolError> {
     let item = json!({"preset": "other", "preset_name": preset, "adjustments": adjustments,
                       "box": {"x": 10, "y": 10, "w": 200, "h": 100}});
     let (warnings, _, after) = call(&deck(), "ppt_add_shape", json!([item]))?;

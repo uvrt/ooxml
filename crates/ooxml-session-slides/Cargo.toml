@@ -22,6 +22,7 @@ ooxml-slides.workspace = true
 ooxml-slides-layout.workspace = true
 ooxml-slides-render.workspace = true
 ooxml-fonts.workspace = true
+ooxml-numfmt.workspace = true
 ooxml-derive.workspace = true
 ooxml-drawingml.workspace = true
 ooxml-session.workspace = true
@@ -39,5 +40,4 @@ stats_alloc.workspace = true
 # every equal subtree shared, so that identity bugs fail on every run (ooxml-xml parse/intern.rs)
 ooxml-xml = { workspace = true, features = ["share-all"] }
 ooxml-fonts = { workspace = true, features = ["testing"] }
-ooxml-numfmt.workspace = true
 tiny-skia.workspace = true

@@ -78,8 +78,9 @@ toolbox = Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, locale=dutch)
 other = toolbox.session(locale=None)                 # en-US
 ```
 
-Every render (in the worker process too) passes it to pptx2svg -- a chart's decimal and
-thousands separators, the language a date field with none is drawn in -- and the deck
+Every drawing (`render`, a template's view, the live view) is in it -- a chart's decimal and
+thousands separators, whatever language the chart or a format code states, as PowerPoint
+follows the computer's; the language a date field with none is drawn in -- and the deck
 edits in it: a new deck's language, the language of new text in a deck that states none,
 a new chart's `c:lang`, a new date field's cached text. Without one it is en-US, never the
 server's own. No tool definition or prompt changes.

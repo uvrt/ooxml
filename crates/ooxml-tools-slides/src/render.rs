@@ -24,6 +24,7 @@ use crate::read::read_slides::{targets, Target};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::Cancel;
 use ooxml_fonts::OfficeTables;
+use ooxml_numfmt::Locale;
 use ooxml_slides::{Deck, Sheet, SlideEntry, Template, EMU_PER_POINT};
 use ooxml_slides_layout::fields::Clock;
 use ooxml_slides_layout::{resolve_slide, resolve_template, ResolvedSlide};
@@ -73,6 +74,8 @@ pub struct SlideAsk<'a> {
     pub clock: Clock,
     /// The call's language: a date field without a measured one is drawn in it.
     pub language: &'a str,
+    /// The call's locale: a chart's numbers and dates are written in it.
+    pub numbers: &'a Locale,
 }
 
 /// What 0.1 says of a layout's or master's image, for the model reading it.
@@ -311,6 +314,7 @@ fn draw(
         width,
         clock: call.clock(),
         language: call.language,
+        numbers: call.numbers(),
     };
     let (drawn, place) = match view {
         View::Slide(number, entry) => (drawing.slide(call.deck, entry, &ask), format!("slide {number}")),

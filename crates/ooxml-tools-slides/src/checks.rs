@@ -18,6 +18,7 @@ use crate::slide_refs::{missing_slides, LISTED_NUMBERS, MISSING_SLIDES_NOTE};
 use ooxml_base::pyfmt::fixed6_trimmed;
 use ooxml_base::pyfmt::round2;
 use ooxml_fonts::{FolderTables, OfficeTables};
+use ooxml_numfmt::{Locale, EN_US};
 use ooxml_render::TableMeasurer;
 use ooxml_slides::{Deck, SlideEntry, EMU_PER_POINT};
 use ooxml_slides_layout::checks::lines::LaidLines;
@@ -152,6 +153,8 @@ pub struct Measuring<'a> {
     /// The deck's text bodies laid out, kept across its versions by its session with its
     /// faces (`None`: each laid out every time, a deck no session holds).
     pub layouts: Option<&'a LayoutMemo>,
+    /// The locale a chart's numbers are drawn in.
+    pub numbers: &'a Locale,
     /// The Office tables (the font bundle's).
     pub office: &'a Arc<OfficeTables>,
 }
@@ -165,6 +168,7 @@ impl<'a> Measuring<'a> {
             folders: None,
             faces: None,
             layouts: None,
+            numbers: &EN_US,
             office,
         }
     }
@@ -200,7 +204,8 @@ impl<'a> Measuring<'a> {
     where
         'a: 'f,
     {
-        let fitting = Fitting::new(deck, entry, self.clock, &measure.measure, self.office);
+        let mut fitting = Fitting::new(deck, entry, self.clock, &measure.measure, self.office);
+        fitting.numbers = self.numbers;
         match (self.layouts, &measure.key) {
             (Some(memo), Some(key)) => fitting.keeping(KeptLayouts { memo, measure: key }),
             _ => fitting,

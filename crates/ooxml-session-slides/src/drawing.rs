@@ -199,11 +199,12 @@ impl DeckDrawing for SlideDrawing<'_> {
     }
 }
 
-/// How a view is drawn for `ask`: its width and language, its pictures by reference.
+/// How a view is drawn for `ask`: its width, language and locale, its pictures by reference.
 fn options(ask: &SlideAsk<'_>) -> RenderOptions {
     RenderOptions {
         width: Some(f64::from(ask.width)),
         language: Some(ask.language.to_owned()),
+        numbers: ask.numbers.clone(),
         pictures_by_reference: true,
         ..RenderOptions::at(ask.clock)
     }

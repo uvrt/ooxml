@@ -422,7 +422,7 @@ fn deck_with_a_date_field() -> Vec<u8> {
 }
 
 /// The text `svg` draws: each `<text>`'s content, in order.
-fn texts(svg: &str) -> Vec<String> {
+pub(crate) fn texts(svg: &str) -> Vec<String> {
     svg.split("<text")
         .skip(1)
         .filter_map(|t| {

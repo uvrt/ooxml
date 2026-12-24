@@ -434,6 +434,7 @@ impl SlidesDoc {
             folders: self.folders.as_deref(),
             faces: Some(&self.faces),
             layouts: Some(&self.layouts),
+            numbers: context.locale.as_ref().unwrap_or(&ooxml_numfmt::EN_US),
             office: &self.office,
         };
         let checked = (&self.validation_of(deck), renumbered);

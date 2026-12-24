@@ -1344,6 +1344,7 @@ dependencies = [
  "ooxml-derive",
  "ooxml-drawingml",
  "ooxml-fonts",
+ "ooxml-numfmt",
  "ooxml-opc",
  "ooxml-render",
  "ooxml-slides",
