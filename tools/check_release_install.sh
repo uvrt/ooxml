@@ -59,6 +59,9 @@
 # the undo that would drop it is refused.
 # v2026.12.23.1: xlsx-agent's open_xlsx writes a run of a made-up register's identical rows once
 # (repeated_rows="once"), with the rows it stands for; the default writes each.
+# v2026.12.24: xlsx-agent averages a dataset's numbers stored as text; pptx-agent makes and fills
+# tiles from a dataset, colours them, changes, copies and moves several shapes in a call, says what
+# did not change, and measures text over a picture.
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
 mode=page
@@ -432,6 +435,29 @@ assert full.count("| Open |") == filled and "the same as row" not in full, full[
 assert every["rows_repeated"] == 0 and counted["rows_repeated"] == filled - 1, (every, counted)
 assert counted["rows"] + counted["rows_repeated"] == every["rows"], (every, counted)
 print(f"  repeated rows ok: {filled:,} identical rows are {len(full):,} characters, written once {len(once):,}")
+PY
+    "$work/$agent/bin/python" - <<'PY'
+# xlsx-agent: numbers stored as text averaged from a dataset as from its table (round 74)
+from ooxml_edit.tools import Toolbox
+from xlsx_agent.tools import FORMAT, GROUPS, NEW_DOCUMENT, TOOLS
+with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0) as box:
+    session = box.session()
+    def ok(tool, **arguments):
+        result = box.dispatch(session, tool, arguments)
+        assert result.ok, (tool, str(result.to_json())[:800])
+        return result
+    ok("new_document", kind="xlsx", name="made-up-levels.xlsx")
+    rows = [[{"text": f"Made-up {n:02d}"}, {"text": str(n % 3 + 1)}] for n in range(1, 46)]
+    ok("xlsx_write_table", doc="d1", at="Sheet1!A1", headers=["item", "level"], rows=rows, table=True, name="Levels")
+    ok("xlsx_derive", doc="d1", id="levels", group_by=["item", "level"], measures=[{"fn": "count", "as": "n"}],
+       **{"from": "t:Levels"})
+    mean = {"doc": "d1", "measures": [{"fn": "mean", "column": "level", "as": "average"}], "coerce": ["number_as_text"]}
+    got = []
+    for id, source in (("a", "t:Levels"), ("b", "d:levels")):
+        ok("xlsx_derive", id=id, **{"from": source}, **mean)
+        got.append(session.dataset(f"d:{id}").dataset.rows)
+    assert got[0] == got[1] and float(got[0][0][0]) == 2.0, got
+print("  numbers stored as text ok: a dataset's column averaged as its table's")
 PY
     "$work/$agent/bin/python" - <<'PY'
 # xlsx-agent[arrow]: a made-up 200,000-cell sheet read with read_rows in its three forms, a page
@@ -887,6 +913,63 @@ PY
   fi
   # pptx-agent: our own save of a deck refreshed unedited is no change (round 65)
   if [ "$agent" = pptx-agent ]; then
+    "$work/$agent/bin/python" - <<'PY'
+# pptx-agent (round 74, v2026.12.24), on made-up data: a tile per row of a dataset, coloured by its
+# score beside its label; the same shapes filled again; one change for several shapes; copies by
+# count and a move; what already had its value; black text over a near-white picture of the layout
+import struct, zlib
+from ooxml_edit.tools import Toolbox
+from ooxml_edit.tools.datasets import Dataset, DatasetEntry
+from pptx_agent.tools import FORMAT, GROUPS, TOOLS
+def chunk(kind, data):
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+light = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 40, 20, 8, 2, 0, 0, 0))
+         + chunk(b"IDAT", zlib.compress((b"\0" + bytes([250]) * 120) * 20)) + chunk(b"IEND", b""))
+with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
+    session = box.session()
+    def ok(tool, **arguments):
+        result = box.dispatch(session, tool, arguments)
+        assert result.ok, (tool, str(result.to_json())[:800])
+        return result
+    rows = tuple((f"Made-up pump {n}", n % 3 + 1) for n in range(45))
+    session.keep_datasets([DatasetEntry("pumps", Dataset(("name", "score"), rows))])
+    doc = ok("new_document", kind="pptx", name="made-up-tiles.pptx").doc
+    slide = ok("ppt_add_slide", doc=doc, layout="Title Only").data["slide"]
+    made = ok("ppt_tiles", doc=doc, slide=slide, **{"from": "d:pumps"}, text="{name}\n{score}",
+              grid={"columns": 9, "gap": 4, "box": {"x": 40, "y": 130, "w": 880, "h": 380}}).created
+    assert len(made) == 45, made
+    fills = ["F4CCCC", "F4B183", "B4D088"]
+    scale = {"targets": ["{{d:pumps/*/score}}"], "steps": [{"value": n + 1, "fill": fills[n]} for n in range(3)]}
+    ok("style_by_value", doc=doc, scale=scale)
+    right = ok("check", doc=doc, scale=scale).data["scale"]
+    assert right["right"] == right["checked"] == 45, right
+    again = {"doc": doc, "targets": made, "from": "d:pumps", "text": "{name}\n{score}"}
+    kept = ok("ppt_tiles", **again)
+    assert kept.changed == [] and kept.summary.startswith("Nothing changed: 45 "), kept.to_json()
+    filled = ok("ppt_tiles", doc=doc, targets=made[:2], **{"from": "d:pumps/#4:#5"}, text="{name}\n{score}")
+    assert filled.changed == made[:2], filled.to_json()
+    many = {"doc": doc, "items": [{"targets": made[:17], "alt_text": "A made-up tile"}]}
+    assert ok("ppt_set_shape", **many).changed == made[:17]
+    same = ok("ppt_set_shape", **many)
+    assert same.changed == [] and same.to_json()["unchanged"] == [{"set": ["alt_text"], "targets": made[:17]}], same.to_json()
+    copies = ok("ppt_arrange", doc=doc, targets=[made[0]], action="duplicate", count=5, dx=2, dy=2).created
+    moved = ok("ppt_arrange", doc=doc, targets=copies, action="move", dy=-20)
+    assert len(copies) == 5 and moved.changed == copies, moved.to_json()
+    # text over a picture, on the layout: measured, and no issue
+    other = ok("new_document", kind="pptx", name="made-up-picture.pptx").doc
+    ok("ppt_add_picture", doc=other, slide="L6", box={"x": 0, "y": 0, "w": 900, "h": 500},
+       image=session.add_blob(light, "light.png", "image/png"))
+    slide = ok("ppt_add_slide", doc=other, layout="Title Only").data["slide"]
+    for colour, listed in (("000000", 0), ("EEEEEE", 1)):
+        shape = ok("ppt_add_shape", doc=other, slide=slide, items=[
+            {"preset": "textbox", "box": {"x": 60, "y": 150, "w": 300, "h": 40}, "text": "Made-up text"}]).created
+        ok("ppt_format_text", doc=other, items=[{"target": shape[0], "color": colour}])
+        found = ok("check", doc=other, contrast=4.5).data
+        assert len(found.get("contrast", [])) == listed and "contrast_unknown" not in found, (colour, found)
+    assert found["contrast"][0]["sampled"], found
+print(f"  tiles ok: {len(made)} made from rows and coloured by score, the same rows again no change; one change for 17",
+      "shapes, 5 copies in a call, moved; text over a near-white picture measured, light text listed, black not")
+PY
     "$work/$agent/bin/python" - <<'PY'
 from ooxml_edit.tools import Toolbox
 from pptx_agent.tools import FORMAT, GROUPS, TOOLS

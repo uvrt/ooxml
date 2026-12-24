@@ -5,6 +5,46 @@ pptx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail.
 
+## 0.2.12 -- v2026.12.24
+
+### Added
+
+- `ppt_set_shape` and `ppt_format_text` take `targets`: one change for several shapes, in place of
+  an item per shape. `name`, and `x` with `y`, stay one shape's. A list in one string
+  (`"256.4,256.5"`) is read as the list, with a note.
+- `ppt_arrange` `duplicate` takes `count`: that many copies of each target, each offset from the
+  one before, at most 200 a call. `move` shifts its targets by `dx`, `dy`: a group once, with
+  its members, and what is glued follows.
+- A reply says what did not change: `unchanged` lists the shapes and properties that already had
+  the value given. `changed` no longer names a shape left as it was.
+
+- `ppt_tiles` makes a shape per row of a dataset or a workbook's table, in a grid: a heatmap or
+  a set of cards in one call and one undo step. Its text is a pattern over the row's columns
+  (`"{name}\n{score}"`), each value keeps its source, so `style_by_value` and `check` colour
+  and check the tiles; `like` takes a shape's format, `group_by` starts a line per group. It
+  returns the shapes' ids in row order and the ones whose text does not fit. With `targets` in
+  place of `slide` and `grid` it fills shapes the deck has, row k into the k-th: each keeps its
+  place, look and text format, and its old text and that text's sources go.
+
+### Fixed
+
+- `ppt_format_text` given the format its text already has made a new version and an undo step.
+  A call that changes nothing now makes neither, and its summary says so.
+
+- A paragraph or run that is not there is refused with those that are: "256.2 has 1 paragraph, p0; no p1 (paragraphs count from p0)".
+- `check` with `include: ["contrast"]` is refused saying that `contrast` is an argument of its own, with an example (4.5), beside the allowed values; so for any argument given as a value of another.
+
+- `check` with `contrast`, and the facts `render` gives, measure text over a picture: a PNG or JPEG placed as a shape, a fill or a background, on the slide, its layout or its master.
+  - The text is held to the picture's colours behind its lines, with the picture's crop, turn, tiling, recolouring and transparency. Such an entry carries `sampled` (`"7 of 18 cells below"`): it is an estimate.
+  - Black text on a near-white picture is no longer listed.
+- Text whose background cannot be told (a chart, a table, an EMF or GIF picture) is no longer among the texts below the ratio. It is listed under `contrast_unknown`, at most 4 a slide, and counted apart: "0 text(s) below 4.5:1 contrast, 1 over a picture, table or chart (not measured)". `render` says "check: no issues found; 1 text(s) over a picture not measured for contrast".
+  - Before, it was in `contrast` with `behind: "unknown"` and took places from measured texts. A program that read those entries now finds them under `contrast_unknown`.
+
+- `style_by_value` and `check` with a target such as `{{d:x/*/score}}` read a value that is only
+  part of its shape's text (a name, then its score) as that value; the whole text was read, and
+  no step matched. A shape holding two values the targets name is skipped with the reason, and
+  so is one under `"show": "label"`, whose label would replace the whole text.
+
 ## 0.2.11 -- v2026.12.23
 
 ### Fixed

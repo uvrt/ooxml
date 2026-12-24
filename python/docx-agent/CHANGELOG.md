@@ -5,6 +5,12 @@ docx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail of every phase.
 
+## 0.4.7 -- v2026.12.24
+
+### Fixed
+
+- `check` with `include: ["contrast"]` is refused saying that `contrast` is an argument of its own, with an example (4.5), beside the allowed values; so for any argument given as a value of another.
+
 ## 0.4.6 -- v2026.12.23
 
 ### Changed
