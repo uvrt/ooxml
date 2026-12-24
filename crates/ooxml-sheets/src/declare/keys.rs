@@ -322,7 +322,8 @@ pub(super) fn check(
                             Known::Not
                         }
                         Some(cache) if cache.is_input() => Known::Saved,
-                        _ => Known::Not, // hidden from the model, which no table's key is
+                        None => Known::Saved, // a block's, and no edit outdated it
+                        _ => Known::Not,      // hidden from the model, which no table's key is
                     }
                 };
                 *key = now.filter(|_| *known != Known::Not);

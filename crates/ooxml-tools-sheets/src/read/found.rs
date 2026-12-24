@@ -617,14 +617,14 @@ pub(super) fn served_value(
     shown: Shown,
     call: &BookCall<'_>,
 ) -> Result<ReadValue, ToolError> {
-    let why = |value: &ReadValue| {
-        let why = served.why.iter().find(|((_, o), _)| *o == offset);
-        why.filter(|_| value.json.contains_key("formula"))
-            .map(|(_, w)| w.clone())
+    let own = served.why.iter().find(|((_, o), _)| *o == offset);
+    let why = |value: &ReadValue, filled: bool| {
+        let own = own.filter(|_| filled || value.json.contains_key("formula"));
+        own.map(|(_, why)| why.clone())
     };
     let Some((_, cell)) = served.cells.iter().find(|((_, o), _)| *o == offset) else {
         let mut value = table_value(cells, position, offset, shown, call)?;
-        value.why = why(&value);
+        value.why = why(&value, false);
         return Ok(value);
     };
     let sheet = cells
@@ -635,7 +635,7 @@ pub(super) fn served_value(
     let cleaned = cleaned.as_ref().map(|c| c.given());
     let place = (sheet, cell.cell);
     let mut value = ReadValue::of(cell, place, shown.formats, cleaned, call.settings, markdown);
-    value.why = why(&value);
+    value.why = why(&value, cell.filled.is_some());
     Ok(value)
 }
 

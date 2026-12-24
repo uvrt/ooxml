@@ -7,6 +7,7 @@
 
 use super::grid::{Grid, Index};
 use super::{CalculateError, Values};
+use crate::source::{KeptRows, SourceCache};
 use crate::store::SheetStore;
 use crate::Workbook;
 use ooxml_base::held::{Charge, CALCULATED_VALUES};
@@ -24,7 +25,7 @@ pub struct Versions {
     /// The versions that keep something, the one read last at the end.
     kept: Mutex<Vec<Weak<Values>>>,
     sheets: Mutex<Sheets>,
-    opened: OnceLock<Arc<Workbook>>,
+    opened: OnceLock<(Arc<Workbook>, KeptRows)>,
 }
 
 /// Each sheet read, as long as a version holds it, and what its cells are found by.
@@ -72,14 +73,26 @@ impl Versions {
     }
 
     /// Says that they are of `workbook` edited since it was opened, once: a saved value that an
-    /// edit may have outdated is told from the others only then.
-    pub fn opened_as(&self, workbook: &Arc<Workbook>) {
-        let _ = self.opened.set(Arc::clone(workbook));
+    /// edit may have outdated is told from the others only then. `sources`: what its first
+    /// version keeps, for the rows its edits begin from.
+    pub fn opened_as(&self, workbook: &Arc<Workbook>, sources: &SourceCache) {
+        let _ = self.opened.set((Arc::clone(workbook), sources.rows().clone()));
     }
 
     /// The workbook as opened, where it was said.
     pub(super) fn opened(&self) -> Option<&Arc<Workbook>> {
-        self.opened.get()
+        self.opened.get().map(|(workbook, _)| workbook)
+    }
+
+    /// The store of the sheet `part` of the workbook as opened, which `edited` holds with other
+    /// rows; `None` where there is none, or it cannot be read.
+    pub(super) fn opened_store(&self, part: &str, edited: &Workbook) -> Option<Arc<SheetStore>> {
+        let (opened, rows) = self.opened.get()?;
+        let store = match rows.of(opened.package(), part) {
+            Some(rows) => opened.store_before(part, edited, &rows),
+            None => opened.store(part),
+        };
+        store.ok().flatten()
     }
 
     pub(super) fn room(&self) -> Room {

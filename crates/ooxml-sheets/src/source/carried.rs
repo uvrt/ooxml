@@ -24,7 +24,7 @@
 //!
 //! Must not: read a row, or keep facts for a package other than the one they were made for.
 
-use super::{AddressFormulas, KeptFacts, SourceCache};
+use super::{AddressFormulas, KeptFacts, KeptRows, SourceCache};
 use crate::book::{SharedStrings as Strings, Workbook};
 use crate::cells::SheetFacts;
 use crate::write::{BookWrites, SharedStrings, SheetLayout};
@@ -53,6 +53,8 @@ pub struct CarriedFacts {
 pub struct ReadFacts {
     sheets: HashMap<String, (PartIdentity, Arc<KeptFacts>)>,
     strings: Option<Arc<Table>>,
+    /// The rows kept of the workbook's sheets, which every version adds to.
+    rows: KeptRows,
 }
 
 /// The shared strings facts were found with, charged with them.
@@ -117,7 +119,8 @@ impl SourceCache {
             })
             .collect();
         let strings = (!sheets.is_empty()).then(|| Arc::new(Table::of(&strings)));
-        ReadFacts { sheets, strings }
+        let rows = self.rows.clone();
+        ReadFacts { sheets, strings, rows }
     }
 
     /// An empty cache but for what another version `read`, kept where it is true of this
@@ -125,6 +128,7 @@ impl SourceCache {
     #[must_use]
     pub fn keeping(read: ReadFacts) -> SourceCache {
         SourceCache {
+            rows: read.rows.clone(),
             before: Mutex::new(read),
             ..SourceCache::default()
         }
@@ -133,7 +137,10 @@ impl SourceCache {
     /// What it was given of another version and has not settled yet.
     #[must_use]
     pub fn given(&self) -> ReadFacts {
-        self.before().clone()
+        ReadFacts {
+            rows: self.rows.clone(),
+            ..self.before().clone()
+        }
     }
 
     fn before(&self) -> MutexGuard<'_, ReadFacts> {

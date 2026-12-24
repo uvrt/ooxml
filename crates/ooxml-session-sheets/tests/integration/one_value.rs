@@ -964,7 +964,7 @@ pub fn reader_at(
 }
 
 /// Its pages.
-fn bulk(s: &Session, d: &str, target: (&str, Value), form: RowsForm, page_rows: usize) -> Vec<RowsPage> {
+pub fn bulk(s: &Session, d: &str, target: (&str, Value), form: RowsForm, page_rows: usize) -> Vec<RowsPage> {
     let mut reader = reader(s, d, target, form, page_rows);
     std::iter::from_fn(|| reader.next_page()).map(Result::unwrap).collect()
 }

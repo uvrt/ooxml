@@ -51,7 +51,7 @@ fn row(dice: &mut Dice, number: i64) -> Piece {
 }
 
 /// All that is read of `store`.
-fn told(store: &Arc<SheetStore>) -> Vec<String> {
+pub(crate) fn told(store: &Arc<SheetStore>) -> Vec<String> {
     let mut out = Vec::new();
     let all = store.items_from(0, true, &mut |item| {
         let row = match item {
@@ -115,6 +115,7 @@ fn a_store_made_from_the_one_before_holds_what_a_whole_read_does() {
     let (mut dice, limits) = (Dice(5), Limits::default());
     let mut now = made(&mut dice, 1_500);
     let mut store = read(&now, &limits);
+    let first = now.clone();
     for step in 0..30 {
         let was = now.clone();
         // rows written, put between two or after all, and taken out, here and there or in a run
@@ -139,12 +140,8 @@ fn a_store_made_from_the_one_before_holds_what_a_whole_read_does() {
             splices.push((was.count()..was.count(), more.collect()));
         }
         now = was.spliced(HEAD.into(), splices, TAIL.into());
-        let made = SheetStore::after(
-            &store,
-            &PartVersion::Pieces(was),
-            &PartVersion::Pieces(now.clone()),
-            &limits,
-        );
+        let part = |pieces: &Pieces| PartVersion::Pieces(pieces.clone());
+        let made = SheetStore::after(&store, &part(&was), &part(&now), &limits);
         let made = Arc::new(made.unwrap_or_else(|| panic!("step {step} read whole")));
         assert!(made.kept > 600, "{} rows kept", made.kept);
         let whole = read(&now, &limits);
@@ -157,6 +154,14 @@ fn a_store_made_from_the_one_before_holds_what_a_whole_read_does() {
             own.blocks.len()
         );
         assert!(made.state().nodes >= whole.state().nodes);
+        // and back: the version before, and the first of all, from this one
+        for before in [&was, &first] {
+            let back = SheetStore::after(&whole, &part(&now), &part(before), &limits);
+            match back.map(Arc::new) {
+                Some(back) => assert_eq!(told(&back), told(&read(before, &limits)), "step {step}"),
+                None => assert!(std::ptr::eq(before, &first) && step > 4, "step {step} read whole"),
+            }
+        }
         store = made;
     }
 }

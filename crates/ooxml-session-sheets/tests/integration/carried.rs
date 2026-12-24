@@ -329,17 +329,18 @@ fn edits_nobody_reads_hold_one_store_of_the_sheet_before_them() {
     assert_eq!((now.older, now.kept), (0, 388));
 }
 
-/// `reply` without the old values of formulas not calculated: opened afresh, a workbook does not
-/// tell which of them an edit outdated.
+/// `reply` without the old values of formulas not calculated, or of `B2` and `B3`, which one
+/// fills: opened afresh, a workbook does not tell which of them an edit outdated.
 fn without_old_values(mut reply: Value) -> Value {
     match &mut reply {
         Value::Array(items) => items.iter_mut().for_each(|v| *v = without_old_values(v.take())),
         Value::Object(fields) => {
             fields.retain(|name, _| name != "old_values" && name != "outdated");
-            if ["invalidated", "absent"]
-                .iter()
-                .any(|c| fields.get("cache") == Some(&json!(c)))
-            {
+            if fields.get("name") == Some(&json!("array_formula")) {
+                fields.remove("count"); // with those it fills, where they are outdated
+            }
+            let is = |name: &str, of: [&str; 2]| of.iter().any(|v| fields.get(name) == Some(&json!(v)));
+            if is("cache", ["invalidated", "absent"]) || is("a", ["S!B2", "S!B3"]) {
                 fields.retain(|name, _| !["v", "t", "cache", "issue"].contains(&name.as_str()));
             }
             fields.values_mut().for_each(|v| *v = without_old_values(v.take()));

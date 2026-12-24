@@ -20,7 +20,7 @@ use crate::call::BookCall;
 use ooxml_sheets::address::{format_cell, Column, RangeAddress};
 use ooxml_sheets::book::{Cache, DefinedName, SheetEntry};
 use ooxml_sheets::calculated::Serving;
-use ooxml_sheets::cells::{read_cells_hiding, CellData, Hiding, TypedCell, ValueType};
+use ooxml_sheets::cells::{read_cells_hiding, CellData, Filled, Hiding, TypedCell, ValueType};
 use ooxml_sheets::source::{Region, RegionKind, SourceError, Uncalculated};
 use ooxml_sheets::{Area, Cell};
 use serde_json::{Map, Value};
@@ -374,10 +374,8 @@ fn cells_of(
             ordered = false;
         }
         last = Some(at);
-        let cache = Serving::wants(&cell)
-            .then(|| cell.formula.as_ref().map(|f| f.cache))
-            .flatten();
-        if on.area.is_some_and(|a| !inside(at, a)) || (cell.t != ValueType::Text && cache.is_none()) {
+        let asks = Serving::wants(&cell).then(|| (cell.formula.as_ref().map(|f| f.cache), cell.filled));
+        if on.area.is_some_and(|a| !inside(at, a)) || (cell.t != ValueType::Text && asks.is_none()) {
             return true;
         }
         if headers.iter().any(|h| inside(at, *h)) || on.withholds(at) {
@@ -386,12 +384,12 @@ fn cells_of(
         order += 1;
         let hidden = cell.hidden;
         let found = in_cell(cell, occurrences, hidden);
-        if let Some(cache) = cache {
+        if let Some(of) = asks {
             asking.push(Asking {
                 order,
                 at,
                 hidden,
-                cache,
+                of,
                 old: found,
             });
             return true;
@@ -419,7 +417,10 @@ fn cells_of(
         if batch.is_empty() {
             break;
         }
-        let bare = batch.iter().map(|a| TypedCell::formula_at(&written, a.at, a.cache));
+        let bare = batch.iter().map(|a| match a.of {
+            (None, Some(Filled::By(first))) => TypedCell::filled_at(&written, a.at, first),
+            (cache, _) => TypedCell::formula_at(&written, a.at, cache.unwrap_or(Cache::Absent)),
+        });
         let mut given: Vec<TypedCell> = bare.collect();
         calculated.serve(call, &mut given)?;
         for (asked, cell) in batch.into_iter().zip(given) {
@@ -438,13 +439,14 @@ fn cells_of(
     Ok((cells, ordered, hiding))
 }
 
-/// A formula cell searched once it is calculated.
+/// A formula cell, or one a block fills, searched once it is known what value it has.
 struct Asking {
     /// Its place among the cells searched.
     order: usize,
     at: Cell,
     hidden: bool,
-    cache: Cache,
+    /// What its formula's value is worth; or the block that fills it.
+    of: (Option<Cache>, Option<Filled>),
     /// The matches in its old text: its own where it is not calculated.
     old: Result<Vec<Found>, Failure>,
 }

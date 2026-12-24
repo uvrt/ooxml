@@ -84,7 +84,8 @@ pub(super) struct Since<'a> {
 }
 
 impl Since<'_> {
-    /// Whether an edit may have outdated the saved value of the formula at `at`.
+    /// Whether an edit may have outdated the saved value of the formula at `at`; of a cell
+    /// without one that a block fills, whose first cell is not to be told of, whether any did.
     ///
     /// # Errors
     /// It was cancelled.
@@ -93,13 +94,14 @@ impl Since<'_> {
             let found = grid.at(plain(at))?;
             super::number(grid, &found, at)
         });
-        let Some(number) = number else { return Ok(true) };
         let cancel = self.port.reading.cancel;
-        let found = if self.none() {
-            Ok(false)
-        } else {
-            let mut kept = self.edited.found.borrow_mut();
-            kept.is(self, (at, number), cancel, &mut { MOST })
+        let found = match number {
+            _ if self.none() => Ok(false),
+            Some(number) => {
+                let mut kept = self.edited.found.borrow_mut();
+                kept.is(self, (at, number), cancel, &mut { MOST })
+            }
+            None => Ok(true),
         };
         // a sheet that was not compared to its end counted as changed
         if cancel.is_cancelled() {
@@ -174,7 +176,7 @@ impl Since<'_> {
             Ok(grid) => grid,
             Err(_) => return stopped(()),
         };
-        let store = opened.store(part).ok().flatten();
+        let store = versions.opened_store(part, workbook);
         let Some(before) = store.and_then(|store| versions.grid(&store, cancel).ok()) else {
             return stopped(());
         };

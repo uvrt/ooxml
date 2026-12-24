@@ -371,9 +371,10 @@ fn compare_sheet(
     Ok(())
 }
 
-/// Whether a formula's value is to be calculated.
+/// Whether a formula's value is to be calculated, or may be gone with that of the block's first
+/// cell.
 fn asks(cell: &StoredCell) -> bool {
-    cell.cache.is_some_and(Serving::calculates)
+    cell.cache.map_or(cell.filled.is_some(), Serving::calculates)
 }
 
 /// The cells at `places` of a sheet that ask for it given their calculated values.
@@ -385,19 +386,22 @@ fn give(
 ) -> Result<(), ToolError> {
     let name = sheet.written();
     let bare = |(row, column): &(u32, u32)| {
-        let cache = stored.cells.get(&(*row, *column)).filter(|c| asks(c))?.cache?;
+        let stored = stored.cells.get(&(*row, *column)).filter(|c| asks(c))?;
         let cell = Cell {
             row: *row,
             column: *column,
         };
-        Some(TypedCell::formula_at(&name, cell, cache))
+        Some(match (stored.cache, stored.filled) {
+            (None, first) => TypedCell::filled_at(&name, cell, first?),
+            (Some(cache), _) => TypedCell::formula_at(&name, cell, cache),
+        })
     };
     let mut cells: Vec<TypedCell> = places.iter().filter_map(bare).collect();
     calculated.serve(call, &mut cells)?;
     for cell in cells.iter().filter(|c| !Serving::wants(c)) {
         if let Some(slot) = stored.cells.get_mut(&(cell.cell.row, cell.cell.column)) {
             slot.value = StoredValue::of(cell);
-            slot.cache = cell.formula.as_ref().map(|f| f.cache);
+            slot.cache = Some(cell.formula.as_ref().map_or(Cache::Outdated, |f| f.cache));
         }
     }
     Ok(())
@@ -535,6 +539,7 @@ mod tests {
                 .as_ref()
                 .map(|_| if value.is_some() { Cache::Saved } else { Cache::Absent }),
             formula,
+            filled: None,
             value: value.map(StoredValue::Number),
         }
     }

@@ -40,7 +40,8 @@ pub(crate) struct CellsAt<'w> {
 }
 
 impl<'w> CellsAt<'w> {
-    pub(super) fn new(cells: Decoded, pass: Pass<'w>, facts: SheetFacts) -> Self {
+    pub(super) fn new(cells: Decoded, mut pass: Pass<'w>, facts: SheetFacts) -> Self {
+        pass.fills = None; // read in any order, and no value of it is given
         CellsAt {
             read: Some((cells, RefCell::new(pass))),
             facts,
