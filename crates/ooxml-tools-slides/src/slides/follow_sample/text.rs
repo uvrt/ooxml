@@ -6,14 +6,18 @@
 //! level the sample lacks left as it is and reported), a run keeping what it states unlike
 //! the formatting most of the copy's text at that level has (a bold word); a run's language
 //! and hyperlinks always the copy's, the sample's hyperlinks never brought (main's ruling
-//! `follow-no-stray-rels-2026-12-09`: 0.1 carried their relationships and left them stray).
+//! `follow-no-stray-rels-2026-12-09`: 0.1 carried their relationships and left them stray). The
+//! text's colour is as chosen for the whole body ([`super::colours`]): each run's own, or, where
+//! the sample changed it, the sample's, also over one the copy states.
 //!
 //! Must not: read a deck, or decide which shapes follow.
 
 use super::bring::{Sides, Unbrought};
 use super::canon::{canon, Canon, Targets};
+use super::colours::Choice;
 use super::pair::{replace, Pair, STRUCTURE};
 use ooxml_schema::orders::local::{PARAGRAPH, RUN_PROPERTIES, TEXT_BODY};
+use ooxml_slides::sample_colours::fill_in;
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{child, children, local};
 use ooxml_xml::{Atom, Attribute, Children, Element, Node, QName};
@@ -27,7 +31,8 @@ const OWN_ATTRIBUTES: [&str; 7] = ["lang", "altLang", "dirty", "err", "smtClean"
 /// A run's children that belong to its text: always the copy's.
 const OWN_CHILDREN: [&str; 2] = ["hlinkClick", "hlinkMouseOver"];
 
-/// The sample's text body `theirs` on the copy's `mine`; `place` says where it is (`cell `).
+/// The sample's text body `theirs` on the copy's `mine`; `place` says where it is (`cell `),
+/// `colour` whose text colour the copy ends with.
 ///
 /// # Errors
 /// [`Unbrought`] where the sample's formatting uses a relationship that cannot be carried.
@@ -36,6 +41,7 @@ pub(super) fn follow_body(
     theirs: &Element,
     mine: &mut Owned,
     place: &str,
+    colour: Choice,
 ) -> Result<(), Unbrought> {
     let sides = pair.sides;
     let before = canon(&mine.clone().close(), &sides.copy());
@@ -80,15 +86,23 @@ pub(super) fn follow_body(
             paragraph_properties(sides, paragraph, child(s_par, "pPr"), None)?;
             for (s_item, item) in items(s_par).iter().zip(item_places(paragraph)) {
                 let own = paragraph.read(item).and_then(|i| child(&i, "rPr").cloned());
-                let new = with_own(sides, child(s_item, "rPr"), own.as_ref(), None)?;
+                let new = with_own(sides, child(s_item, "rPr"), own.as_ref(), None, colour)?;
                 if let Some(item) = paragraph.at(item) {
                     set_run_properties(item, &new);
                 }
             }
-            end_properties(sides, paragraph, child(s_par, "endParaRPr"))?;
+            end_properties(sides, paragraph, child(s_par, "endParaRPr"), colour)?;
         }
     } else {
-        by_level(pair, &sample_paragraphs, &copies, mine, &places, &before, place)?;
+        by_level(
+            pair,
+            &sample_paragraphs,
+            (copies.as_slice(), places.as_slice()),
+            mine,
+            &before,
+            place,
+            colour,
+        )?;
     }
     if rest_changed(&before, &canon(&mine.clone().close(), &sides.copy())) {
         pair.changed(&format!("{place}text format"));
@@ -101,11 +115,11 @@ pub(super) fn follow_body(
 fn by_level(
     pair: &mut Pair<'_, '_>,
     sample_paragraphs: &[&Element],
-    copies: &[&Element],
+    (copies, places): (&[&Element], &[usize]),
     mine: &mut Owned,
-    places: &[usize],
     before: &Canon,
     place: &str,
+    colour: Choice,
 ) -> Result<(), Unbrought> {
     let mut chosen: Vec<(i64, &Element)> = Vec::new();
     for with_items in [true, false] {
@@ -141,14 +155,16 @@ fn by_level(
         let base = usual.iter().find(|(l, _)| *l == level).and_then(|(_, b)| b.as_ref());
         let Some(paragraph) = mine.at(*at) else { continue };
         paragraph_properties(pair.sides, paragraph, child(s_par, "pPr"), Some(level))?;
+        // (a run coloured unlike most of the copy's text keeps that: `base`)
+        let runs = if colour == Choice::Take { Choice::Follow } else { colour };
         for item in item_places(paragraph) {
             let own = paragraph.read(item).and_then(|i| child(&i, "rPr").cloned());
-            let new = with_own(pair.sides, design.as_ref(), own.as_ref(), base)?;
+            let new = with_own(pair.sides, design.as_ref(), own.as_ref(), base, runs)?;
             if let Some(item) = paragraph.at(item) {
                 set_run_properties(item, &new);
             }
         }
-        end_properties(pair.sides, paragraph, end.or(design.as_ref()))?;
+        end_properties(pair.sides, paragraph, end.or(design.as_ref()), colour)?;
     }
     if rest_changed(before, &canon(&mine.clone().close(), &pair.sides.copy())) {
         pair.note(
@@ -252,15 +268,23 @@ fn paragraph_properties(
 }
 
 /// The paragraph's end properties made the sample's `design`, the copy's own kept.
-fn end_properties(sides: &Sides<'_>, paragraph: &mut Owned, design: Option<&Element>) -> Result<(), Unbrought> {
+fn end_properties(
+    sides: &Sides<'_>,
+    paragraph: &mut Owned,
+    design: Option<&Element>,
+    colour: Choice,
+) -> Result<(), Unbrought> {
     let old = paragraph.read_child("endParaRPr");
     let Some(design) = design else {
+        if colour == Choice::Keep && old.as_deref().and_then(fill_in).is_some() {
+            return Ok(());
+        }
         if let Some(at) = paragraph.place("endParaRPr") {
             paragraph.remove(at);
         }
         return Ok(());
     };
-    let new = with_own(sides, Some(design), old.as_deref(), None)?;
+    let new = with_own(sides, Some(design), old.as_deref(), None, colour)?;
     if let Some(at) = paragraph.place("endParaRPr") {
         paragraph.remove(at);
     }
@@ -293,12 +317,14 @@ fn renamed(name: &QName, local: &str) -> Arc<QName> {
 
 /// `design` (a sample's run properties, or none) for a copy's run whose properties are
 /// `own`: the run's language and hyperlinks stay its own, and -- given the copy's `base`,
-/// its most used run properties -- whatever it states unlike that base (a bold word) too.
+/// its most used run properties -- whatever it states unlike that base (a bold word) too; its
+/// colour as `colour` chose.
 fn with_own(
     sides: &Sides<'_>,
     design: Option<&Element>,
     own: Option<&Element>,
     base: Option<&Element>,
+    colour: Choice,
 ) -> Result<Element, Unbrought> {
     let a = "http://schemas.openxmlformats.org/drawingml/2006/main";
     let empty = Element::new(Arc::new(QName::new(Some("a"), "rPr", Some(a))), vec![], vec![], vec![]);
@@ -354,6 +380,19 @@ fn with_own(
         let nothing = Targets::default();
         if canon(mine, &nothing) != canon(usual, &nothing) {
             differences(mine, usual, &mut attributes, &mut body);
+        }
+    }
+    let fill = match colour {
+        Choice::Keep => Some(own.and_then(fill_in)),
+        Choice::Take => Some(fill_in(&design)),
+        Choice::Follow => None,
+    };
+    if let Some(fill) = fill {
+        while let Some(at) = fill_in(&body.clone().close()).and_then(|f| body.place(local(f))) {
+            body.remove(at);
+        }
+        if let Some(fill) = fill {
+            body.insert_ordered(Some(RUN_PROPERTIES), Owned::open(fill));
         }
     }
     let closed = body.close();

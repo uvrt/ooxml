@@ -10,7 +10,7 @@
 //!
 //! Must not: decide what follows (the engine and the pair do), or word the reply.
 
-use super::pair::{cnv_pr, CONNECTOR, GRAPHIC_FRAME, GROUP, PICTURE};
+use super::pair::{cnv_pr, CONNECTOR, GRAPHIC_FRAME, GROUP, MEMBERS, PICTURE};
 use crate::edit::Working;
 use crate::shapes::arrange::delete::let_go;
 use crate::shapes::glued::raw_ids_within;
@@ -63,14 +63,29 @@ pub(super) struct Add {
     pub loose: Option<Option<Frame>>,
 }
 
+/// The shapes a copy got.
+#[derive(Default)]
+pub(super) struct Added {
+    pub said: Vec<Value>,
+    pub pairs: Vec<(String, String)>,
+}
+
+/// The `cNvPr@id` of `shape` and of the shapes in it, in document order.
+fn shape_ids(shape: &Element, out: &mut Vec<String>) {
+    out.push(cnv_pr(shape).and_then(|p| attr(p, "id")).unwrap_or_default().to_owned());
+    for member in shape.child_elements().filter(|c| MEMBERS.contains(&local(c))) {
+        shape_ids(member, out);
+    }
+}
+
 /// The copy `entry` of `working` changed as `plan` says; the shapes added, as 0.1 lists them
-/// (`{shape, name, from}`).
+/// (`{shape, name, from}`), and each shape in them paired: the sample's id and the copy's.
 ///
 /// # Errors
 /// As [`Working::tree`] and [`Working::new_shape_ids`].
-pub(super) fn apply(working: &mut Working, entry: &SlideEntry, plan: Plan) -> Result<Vec<Value>, ToolError> {
+pub(super) fn apply(working: &mut Working, entry: &SlideEntry, plan: Plan) -> Result<Added, ToolError> {
     if plan.is_empty() {
-        return Ok(Vec::new());
+        return Ok(Added::default());
     }
     let (part, key) = (entry.part.as_str(), LedgerKey::Slide(entry.id));
     if !plan.removes.is_empty() {
@@ -92,10 +107,14 @@ pub(super) fn apply(working: &mut Working, entry: &SlideEntry, plan: Plan) -> Re
         root = Arc::new(without(&root, &plan.removes));
     }
     working.put(part, tree.with_root(root));
-    let mut added = Vec::new();
+    let mut added = Added::default();
     for add in plan.adds {
         let ids = working.new_shape_ids(&key, part, shape_count(&add.element))?;
         let mut copy = without_glue(&renumbered(&add.element, &ids));
+        let (mut theirs, mut mine) = (Vec::new(), Vec::new());
+        shape_ids(&add.element, &mut theirs);
+        shape_ids(&copy, &mut mine);
+        added.pairs.extend(theirs.into_iter().zip(mine));
         let name = cnv_pr(&copy).and_then(|p| attr(p, "name")).map(str::to_owned);
         if let Some(frame) = add.loose {
             copy = loose(&copy, frame);
@@ -103,7 +122,7 @@ pub(super) fn apply(working: &mut Working, entry: &SlideEntry, plan: Plan) -> Re
         let tree = working.tree(part)?;
         let root = placed(tree.root(), copy, &add.below);
         working.put(part, tree.with_root(Arc::new(root)));
-        added.push(json!({
+        added.said.push(json!({
             "shape": format!("{}.{}", entry.id, ids.first().copied().unwrap_or_default()),
             "name": name,
             "from": add.from,

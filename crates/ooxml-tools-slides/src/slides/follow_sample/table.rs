@@ -9,12 +9,14 @@
 //! Must not: read a deck, or decide which shapes are paired.
 
 use super::bring::{first, Unbrought};
+use super::colours::{Choice, Kept, Place};
 use super::pair::{put_in_place, replace, Pair, GRAPHIC_FRAME, STRUCTURE};
 use super::text::follow_body;
-use ooxml_schema::orders::local::{TABLE, TABLE_CELL};
+use ooxml_schema::orders::local::{TABLE, TABLE_CELL, TABLE_CELL_PROPERTIES};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, children};
-use ooxml_xml::Element;
+use ooxml_xml::{Element, QName};
+use std::sync::Arc;
 
 /// A graphic frame's box from the sample; a table's height its rows' where they differ in
 /// number from the sample's.
@@ -157,6 +159,33 @@ fn columns(pair: &mut Pair<'_, '_>, theirs: &Element, mine: &mut Owned) -> bool 
     true
 }
 
+/// The cell's properties made the sample's `theirs`, but its fill, which stays its own; whether
+/// that changed anything.
+fn all_but_fill(pair: &Pair<'_, '_>, cell: &mut Owned, theirs: Option<&Element>) -> Result<bool, Unbrought> {
+    let kept = Kept {
+        fill: true,
+        line: false,
+    };
+    let own = cell.read_child("tcPr");
+    // (properties that say nothing else are none)
+    let rest = |side: Option<&Element>| {
+        side.map(|p| kept.without(p, None))
+            .filter(|p| !(p.attributes().is_empty() && p.children().is_empty()))
+    };
+    let (theirs, mine) = (rest(theirs), rest(own.as_deref()));
+    if pair.sides.same(theirs.as_ref(), mine.as_ref()) {
+        return Ok(false);
+    }
+    let name = |like: &Owned| Arc::new(QName::new(Some("a"), "tcPr", like.name().namespace()));
+    let new = match &theirs {
+        Some(theirs) => pair.sides.bring(theirs)?,
+        None => Element::new(name(cell), vec![], vec![], vec![]),
+    };
+    let new = kept.put_back(&new, own.as_deref(), TABLE_CELL_PROPERTIES);
+    put_in_place(cell, "tcPr", new, TABLE_CELL);
+    Ok(true)
+}
+
 /// The table's rows, each taking the design of the sample's row it maps to: its height, its
 /// cells' properties and text formatting (`row heights`, `cells`); rows merging cells unlike
 /// their sample row reported.
@@ -199,14 +228,20 @@ fn rows(
             unmerged.push(number);
             continue;
         }
-        for (s_cell, at) in children(s_row, "tc").zip(row.places("tc")) {
+        for (column, (s_cell, at)) in children(s_row, "tc").zip(row.places("tc")).enumerate() {
             let Some(cell) = row.at(at) else { continue };
-            if replace(sides, cell, "tcPr", child(s_cell, "tcPr"), TABLE_CELL)? {
-                cells = true;
-            }
+            let address = format!("/cell{number},{column}");
+            let (from, to) = (Place::CellFill(source, column), Place::CellFill(number, column));
+            cells |= if pair.choose(from, to, &address) == Choice::Keep {
+                all_but_fill(pair, cell, child(s_cell, "tcPr"))?
+            } else {
+                replace(sides, cell, "tcPr", child(s_cell, "tcPr"), TABLE_CELL)?
+            };
             let before = pair.what.len();
             if let (Some(s_body), Some(body)) = (child(s_cell, "txBody"), cell.child("txBody")) {
-                follow_body(pair, s_body, body, "cell ")?;
+                let (from, to) = (Place::CellText(source, column), Place::CellText(number, column));
+                let colour = pair.choose(from, to, &address);
+                follow_body(pair, s_body, body, "cell ", colour)?;
             }
             if pair.what.len() != before {
                 cells = true;
