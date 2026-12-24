@@ -119,14 +119,13 @@ fn every_slide_painted_alike_is_marked_alike() {
 /// (`frozen/pptx2svg/png/`), its pixels compared decoded (a slide's PNG is compressed
 /// otherwise than 0.3.10's); or, where it halves a picture drawn much smaller than its pixels
 /// as PowerPoint does (decision picture-scaling-2026-12-04), draws as 0.3.10 drew it with its
-/// pictures sampled directly, as 0.3.10 sampled them; or, where it holds letters a face joins,
-/// draws so with nothing said of ligatures (decision text-letters-apart-2026-12-24). An unoptimised build (resvg takes seconds a slide there) draws
+/// pictures sampled directly, as 0.3.10 sampled them. An unoptimised build (resvg takes seconds a slide there) draws
 /// the first three such slides only.
 #[test]
 fn every_slide_painted_alike_draws_alike() {
     let most = if cfg!(debug_assertions) { 3 } else { usize::MAX };
     use ooxml_oracle::pixels::png_pixels;
-    use ooxml_oracle::slides_svg::{deck_svgs, fingerprinted, letters_joined};
+    use ooxml_oracle::slides_svg::{deck_svgs, fingerprinted};
     use ooxml_slides_render::SlideRaster;
 
     let oracle = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -135,7 +134,7 @@ fn every_slide_painted_alike_draws_alike() {
     assert!(raster.fonts().len() >= 26, "the bundle's faces are there");
     let direct = SlideRaster::folders(&[oracle.join("../../python/ooxml-fonts/src/ooxml_fonts/files")], false)
         .sampling(ooxml_raster::PictureScaling::Direct);
-    let (mut alike, mut halved, mut apart, mut differ) = (0, Vec::new(), 0, Vec::new());
+    let (mut alike, mut halved, mut differ) = (0, Vec::new(), Vec::new());
     for set in ["vrt", "corpus"] {
         let mut decks: Vec<_> = std::fs::read_dir(frozen.join("decks").join(set))
             .unwrap()
@@ -151,9 +150,7 @@ fn every_slide_painted_alike_draws_alike() {
             for (n, svg) in deck_svgs(&deck).unwrap().iter().enumerate() {
                 let file = format!("{set}/{stem}/slide-{:02}", n + 1);
                 let frozen_svg = std::fs::read_to_string(frozen.join("svg").join(format!("{file}.svg"))).unwrap();
-                if fingerprinted(svg) != fingerprinted(&frozen_svg)
-                    || alike + halved.len() + apart + differ.len() >= most
-                {
+                if fingerprinted(svg) != fingerprinted(&frozen_svg) || alike + halved.len() + differ.len() >= most {
                     continue;
                 }
                 let by_reference = ooxml_slides_render::RenderOptions {
@@ -189,19 +186,13 @@ fn every_slide_painted_alike_draws_alike() {
                 } else if png_pixels(&direct.png(svg, ooxml_raster::Fit::Original).unwrap()) == png_pixels(&want) {
                     halved.push(file);
                 } else {
-                    let joined = letters_joined(svg);
-                    let png = |r: &SlideRaster| png_pixels(&r.png(&joined, ooxml_raster::Fit::Original).unwrap());
-                    if [&raster, &direct].into_iter().any(|r| png(r) == png_pixels(&want)) {
-                        apart += 1;
-                    } else {
-                        differ.push(file);
-                    }
+                    differ.push(file);
                 }
             }
         }
     }
     eprintln!(
-        "slide png: {alike} alike, {apart} alike but for their letters apart, {} alike but for picture-scaling-2026-12-04 {halved:?}, {} differ",
+        "slide png: {alike} alike, {} alike but for picture-scaling-2026-12-04 {halved:?}, {} differ",
         halved.len(),
         differ.len()
     );
