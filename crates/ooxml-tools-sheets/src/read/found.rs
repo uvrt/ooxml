@@ -77,8 +77,8 @@ impl<'c> Found<'c> {
     }
 
     /// These cells, their formulas calculated where they have no saved value Excel would keep.
-    pub(super) fn calculating(mut self, call: &BookCall<'c>) -> Found<'c> {
-        self.calculating = Some(RefCell::new(Calculating::new(call)));
+    pub(super) fn calculating(mut self, by: Calculating<'c>) -> Found<'c> {
+        self.calculating = Some(RefCell::new(by));
         self
     }
 

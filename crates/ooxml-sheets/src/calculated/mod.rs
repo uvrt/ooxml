@@ -191,11 +191,11 @@ impl Values {
         cells: &[(usize, Cell)],
     ) -> Result<Vec<Calculated>, CalculateError> {
         let (found, _) = self.read_each(reading, cells)?;
-        let limit = CalculateError::Stopped(Stopped::Limit);
-        found.into_iter().collect::<Option<_>>().ok_or(limit)
+        let limit = |_| CalculateError::Stopped(Stopped::Limit);
+        found.into_iter().collect::<Result<_, Past>>().map_err(limit)
     }
 
-    /// The values of `cells`, `None` for one past the read's [`Limits`]; and how many cells
+    /// The values of `cells`, or which of the read's [`Limits`] one is past; and how many cells
     /// were read for them.
     ///
     /// # Errors
@@ -223,7 +223,6 @@ impl Values {
             from_1904: reading.workbook.date1904(),
         };
         let results = std::mem::take(&mut held.results);
-        let mut full = results.bytes() > 0;
         let port = Port { reading, held };
         let calculation = |results, setup| Calculation::new(&port, reading.cancel, setup).with(results);
         let mut run = calculation(results, setup);
@@ -231,20 +230,26 @@ impl Values {
         let (mut stopped, mut spent) = (None, 0);
         for (sheet, cell) in cells {
             let at = on(u32::try_from(*sheet).unwrap_or(u32::MAX), *cell);
+            let mut before = run.bytes();
             let mut value = run.value(at);
-            if value == Err(Stopped::Limit) && full && run.bytes() > setup.bytes {
-                // what earlier reads kept fills it: once, start again without them
-                full = false;
+            // no room: again without what was kept for other cells, then as long as that finishes
+            // more of what it rests on, so that a cell has no value only where none can be had
+            let mut alone = before == 0;
+            while value == Err(Stopped::Limit) && run.spent() <= setup.cells && !(alone && run.bytes() <= before) {
                 spent += run.spent();
                 setup.cells = setup.cells.saturating_sub(run.spent());
-                run = calculation(Results::default(), setup);
+                let kept = run.into_results();
+                let kept = if alone { kept } else { Results::default() };
+                (alone, before) = (true, kept.bytes());
+                run = calculation(kept, setup);
                 value = run.value(at);
             }
             let (value, unverified) = match value {
                 Ok(Value::NotCalculated(cause)) => (Err(port.told(&cause)), false),
                 Ok(value) => (Ok(value), run.unverified(at)),
                 Err(Stopped::Limit) => {
-                    out.push(None); // those after it may be finished before
+                    let room = run.spent() <= setup.cells;
+                    out.push(Err(if room { Past::Room } else { Past::Cells })); // those after it may be finished before
                     continue;
                 }
                 Err(why) => {
@@ -253,7 +258,7 @@ impl Values {
                 }
             };
             let style = port.found(at, |found| found.cell.style());
-            out.push(Some(Calculated {
+            out.push(Ok(Calculated {
                 value,
                 unverified,
                 style: style.unwrap_or_default(),
@@ -295,8 +300,17 @@ impl Values {
     }
 }
 
-/// The values a read gives, `None` for one past its limits, and the cells read for them.
-type Each = (Vec<Option<Calculated>>, u64);
+/// The limit a cell's calculation is past.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Past {
+    /// The read's cells, all it was asked for together.
+    Cells,
+    /// The room for results, for this cell alone.
+    Room,
+}
+
+/// The values a read gives, and the cells read for them.
+type Each = (Vec<Result<Calculated, Past>>, u64);
 
 /// What is kept between reads.
 struct Held {

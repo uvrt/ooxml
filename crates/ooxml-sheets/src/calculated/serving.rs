@@ -6,10 +6,10 @@
 //! Must not: change a cell that keeps its saved value, or calculate for one; or say anything of
 //! a cell hidden from the model.
 
-use super::{CalculateError, Calculated, Cause, Limits, Reading, Room, Value, Values};
+use super::{CalculateError, Calculated, Cause, Limits, Past, Reading, Room, Stopped, Value, Values};
 use crate::book::{BuiltinFormats, Cache, NumberFormat, Styles};
 use crate::cells::{calculated, CellData, ReadSettings, TypedCell};
-use crate::Area;
+use crate::{Area, Cell};
 use std::collections::HashMap;
 
 /// Why a cell is not given a calculated value.
@@ -30,6 +30,8 @@ pub struct Serving<'a> {
     formats: HashMap<i64, NumberFormat>,
     /// The sheet looked up last, as an address writes it.
     sheet: Option<Sheet>,
+    /// Whether each cell has a budget of its own ([`Serving::renewing`]).
+    renewing: bool,
 }
 
 /// A sheet a read's cells lie on.
@@ -54,7 +56,16 @@ impl<'a> Serving<'a> {
             styles: None,
             formats: HashMap::new(),
             sheet: None,
+            renewing: false,
         }
+    }
+
+    /// These with the [`Limits`]' cells for as often as they run out: what a cell is given does
+    /// not depend on the cells asked for with it, or on what was read before. Only what has no
+    /// room alone is [`Unserved::Limit`]; the read's cancellation ends the rest.
+    #[must_use]
+    pub fn renewing(self) -> Serving<'a> {
+        Serving { renewing: true, ..self }
     }
 
     /// Where `cell` lies in the workbook; `None` for one hidden from the model.
@@ -124,15 +135,20 @@ impl<'a> Serving<'a> {
             none => none.insert(workbook.styles(BuiltinFormats::for_locale(&self.settings.locale))?),
         };
         let asked: Vec<_> = cells.iter().map(|(sheet, cell)| (*sheet, cell.cell)).collect();
-        let (found, spent) = Values::of(cache).read_each(&self.reading, &asked)?;
-        self.reading.limits.cells = self.reading.limits.cells.saturating_sub(spent);
+        let found = if self.renewing {
+            each_renewed(&self.reading, &asked)?
+        } else {
+            let (found, spent) = Values::of(cache).read_each(&self.reading, &asked)?;
+            self.reading.limits.cells = self.reading.limits.cells.saturating_sub(spent);
+            found
+        };
         let rests_on = match workbook.calculation().cache() {
             Cache::Stale(why) => Some(why),
             _ => None,
         };
         let formats = &mut self.formats;
         let served = cells.iter_mut().zip(found).map(|((_, cell), found)| {
-            let Some(Calculated {
+            let Ok(Calculated {
                 value,
                 unverified,
                 style,
@@ -152,6 +168,45 @@ impl<'a> Serving<'a> {
         });
         Ok(served.collect())
     }
+}
+
+/// The values of `asked`, column by column, `reading`'s cells for each round of them: between two
+/// rounds another caller has its turn. Where a round finishes none, the first is calculated
+/// whatever it reads.
+fn each_renewed(
+    reading: &Reading<'_>,
+    asked: &[(usize, Cell)],
+) -> Result<Vec<Result<Calculated, Past>>, CalculateError> {
+    let values = Values::of(reading.cache);
+    let mut out: Vec<Result<Calculated, Past>> = asked.iter().map(|_| Err(Past::Cells)).collect();
+    let mut left: Vec<(usize, (usize, Cell))> = asked.iter().copied().enumerate().collect();
+    left.sort_by_key(|(_, (sheet, cell))| (*sheet, cell.column, cell.row));
+    let mut round = *reading;
+    while !left.is_empty() {
+        if reading.cancel.is_cancelled() {
+            return Err(CalculateError::Stopped(Stopped::Cancelled));
+        }
+        let alone = round.limits.cells == u64::MAX;
+        let cells: Vec<_> = left
+            .iter()
+            .map(|(_, cell)| *cell)
+            .take(if alone { 1 } else { left.len() })
+            .collect();
+        let (found, _) = values.read_each(&round, &cells)?;
+        let before = left.len();
+        for ((place, _), value) in left.iter().zip(found) {
+            if let Some(slot) = out.get_mut(*place) {
+                *slot = value;
+            }
+        }
+        left.retain(|(place, _)| matches!(out.get(*place), Some(Err(Past::Cells))));
+        round.limits.cells = if left.len() == before {
+            u64::MAX
+        } else {
+            reading.limits.cells
+        };
+    }
+    Ok(out)
 }
 
 /// A value as a cell saves it: an error's code apart.

@@ -89,3 +89,18 @@ def test_arrow_without_pyarrow_names_the_extra(monkeypatch):
         monkeypatch.setitem(sys.modules, "pyarrow.ipc", None)
         with pytest.raises(ImportError, match=r"xlsx-agent\[arrow\]"):
             read_rows(session, "d1", "Sheet1!A1", form="arrow")
+
+
+def test_a_calculated_value_fixes_a_columns_type_and_one_that_does_not_fit_is_counted():
+    cells = [*_column("A", [{"number": n} for n in range(1, 7)]),
+             *_column("B", [{"formula": '="n"&A5' if n == 5 else f"=A{n}*2"} for n in range(1, 7)]),
+             *_column("C", [{"formula": "=NOPE(1)"} for n in range(1, 7)])]
+    with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0) as box:
+        session = _book(box, cells)
+        pages = list(read_rows(session, "d1", "Sheet1!A1:C6", form="arrow", page_rows=3))
+        assert [str(t) for t in pages[0].rows.schema.types] == ["int64", "int64", "string"]
+        assert pages[0].rows.to_pydict()["B"] == [2, 4, 6]
+        assert pages[1].rows.to_pydict()["B"] == [8, None, 12]
+        assert pages[1].cut["unfit"]["first"] == ["B, row 5"]
+        assert pages[1].calculated["count"] == 3
+        assert pages[1].not_calculated[0]["count"] == 3

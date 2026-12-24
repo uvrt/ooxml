@@ -6,7 +6,9 @@
 //! Must not: know a format, or read a document: a format's reader fills the pages.
 
 use crate::ToolError;
+use ooxml_base::Cancel;
 use serde_json::{Map, Value};
+use std::sync::Arc;
 
 /// What a page's rows are given as.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,7 +21,7 @@ pub enum RowsForm {
 }
 
 /// What an application asks a bulk read for.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct RowsAsk {
     /// The read tool's arguments, admitted (the target, and what else the tool reads).
     pub arguments: Map<String, Value>,
@@ -33,6 +35,8 @@ pub struct RowsAsk {
     pub doc: String,
     /// The document's own name, as it was opened.
     pub file: String,
+    /// The session's cancellation, which ends the read of a page.
+    pub cancel: Arc<dyn Cancel>,
 }
 
 /// One cell's value, typed.
@@ -180,6 +184,14 @@ pub struct RowsPage {
     pub cleaned: Counted,
     /// Of those, the ones holding a declared extract's label but no value.
     pub unmatched: Counted,
+    /// The formula cells given a calculated value, no saved one being one Excel would keep.
+    pub calculated: Counted,
+    /// Why others that have none either are not calculated, an entry for each reason and name as
+    /// the read tool gives it (`{"reason", "name", "at", "count", "old_values"}`): such a cell is
+    /// given its old saved value, or blank.
+    pub not_calculated: Vec<Value>,
+    /// The cells not calculated that no entry counts.
+    pub more_not_calculated: usize,
     /// [`RowsForm::Cells`]: the page's data as the read tool gives it, without its rows
     /// (its target, sheet, range, columns...; the first page's in full).
     pub data: Option<Map<String, Value>>,
@@ -197,4 +209,7 @@ pub trait RowsReader: Send {
 
     /// The version every page reads.
     fn version(&self) -> u64;
+
+    /// `stop` ends the read of a page too, beside the session's own cancellation.
+    fn stopped_by(&mut self, stop: Arc<dyn Cancel>);
 }

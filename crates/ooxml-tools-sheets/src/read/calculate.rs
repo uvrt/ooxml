@@ -121,6 +121,11 @@ impl<'c> Calculating<'c> {
         Calculating(call.tables().serving())
     }
 
+    /// One whose cells do not depend on the page they are on ([`Serving::renewing`]).
+    pub(super) fn renewing(call: &BookCall<'c>) -> Self {
+        Calculating(call.tables().serving().renewing())
+    }
+
     /// The cells of `row` that ask for it given their calculated values; for each not
     /// calculated, its place in `row` and why.
     ///
@@ -176,6 +181,11 @@ fn entry_json(entry: &Uncalculable) -> Value {
         out.insert("old_values".into(), Value::from(entry.old));
     }
     Value::Object(out)
+}
+
+/// Every entry of `why`, as a reply gives it.
+pub(super) fn listed(why: &Uncalculated) -> Vec<Value> {
+    why.entries.iter().map(entry_json).collect()
 }
 
 /// The characters `entry` takes, whatever it counts.

@@ -60,6 +60,7 @@ mod validate;
 mod withheld;
 
 pub(crate) use calculate::list_said;
+use calculate::Calculating;
 pub(crate) use catalogue::describe as describe_workbook;
 pub(crate) use compare::xlsx_compare;
 pub(crate) use dataset::read_dataset;
@@ -124,7 +125,7 @@ pub(crate) fn xlsx_read(args: &XlsxRead, call: &BookCall<'_>, _: &dyn Cancel) ->
         Some(held) if !cells_only => Address::Table(held.rows.clone()),
         _ => address,
     };
-    let found = Found::of(call, &address, args)?.calculating(call);
+    let found = Found::of(call, &address, args)?.calculating(Calculating::new(call));
     read(call, args, &found, held.as_ref())
 }
 

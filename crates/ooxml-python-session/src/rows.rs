@@ -10,13 +10,15 @@
 //! Must not: hold logic beyond conversion, or keep a page once it is handed out.
 
 use crate::rows_arrow::ArrowShape;
+use ooxml_base::Cancel;
+use ooxml_session::CancelToken;
 use ooxml_tools::rows::{Counted, PageRows, RowValue, RowsPage, RowsReader};
 use ooxml_tools::{compact, ToolError};
 use pyo3::exceptions::PyImportError;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDate, PyDateTime, PyDelta, PyDict, PyList, PyTime};
 use serde_json::Value;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 /// A tool's refusal, as `HostSession.read_rows` raises it: a `ValueError` whose `args` are
 /// `(message, error)`, `error` the refusal's JSON text (what `ooxml_edit`'s `tool_error`
@@ -48,6 +50,8 @@ pub(crate) fn pyarrow_ipc(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
 pub struct PyRowsStream {
     held: Mutex<Held>,
     version: u64,
+    /// Ends the page being read, once the stream is closed.
+    closed: Arc<CancelToken>,
 }
 
 /// A stream's reader, and for the form `arrow` its batches' schema once the first page fixed
@@ -67,14 +71,17 @@ enum Read {
 
 impl PyRowsStream {
     /// The pages `reader` reads; with `arrow`, each page's values as one record batch.
-    pub(crate) fn new(reader: Box<dyn RowsReader>, arrow: bool) -> PyRowsStream {
+    pub(crate) fn new(mut reader: Box<dyn RowsReader>, arrow: bool) -> PyRowsStream {
         let version = reader.version();
+        let closed = Arc::new(CancelToken::new());
+        reader.stopped_by(Arc::clone(&closed) as Arc<dyn Cancel>);
         PyRowsStream {
             held: Mutex::new(Held {
                 reader: Some(reader),
                 arrow: arrow.then_some(None),
             }),
             version,
+            closed,
         }
     }
 }
@@ -127,13 +134,15 @@ impl PyRowsStream {
                 let batch = stream.call_method0("read_next_batch")?;
                 page_of(py, page, Some((batch, unfit))).map(Some)
             }
+            Some(Err(_)) if self.closed.is_cancelled() => Ok(None),
             Some(Err(error)) => Err(rows_error(&error)),
         }
     }
 
-    /// Let the read go: no page follows.
-    fn close(&self) {
-        self.held.lock().unwrap_or_else(PoisonError::into_inner).reader = None;
+    /// Let the read go: no page follows, and one being read in another thread ends.
+    fn close(&self, py: Python<'_>) {
+        self.closed.cancel();
+        py.detach(|| self.held.lock().unwrap_or_else(PoisonError::into_inner).reader = None);
     }
 }
 
@@ -159,6 +168,12 @@ pub struct PyRowsPage {
     /// `{"unfit": ...}` (`arrow`: values the column's type, fixed by the first page, cannot hold,
     /// given null, with `way_out`); `None` where it gave everything.
     cut: Option<Py<PyDict>>,
+    /// `{count, first}`: the formula cells given a calculated value; `None` where there are none.
+    calculated: Option<Py<PyDict>>,
+    /// Why others have no calculated value, as `xlsx_read` says it: a list of `{reason, name, at,
+    /// count, old_values}`; `None` where there are none. The cells no entry counts are in
+    /// `cut["not_calculated"]`.
+    not_calculated: Option<Py<PyAny>>,
     /// `cells`: the page's data as `xlsx_read` gives it, its rows' place None; `None` for
     /// `values`.
     data: Option<Py<PyDict>>,
@@ -213,6 +228,17 @@ fn page_of<'py>(py: Python<'py>, page: RowsPage, arrow: Option<(Bound<'py, PyAny
         counted.set_item("way_out", "read_rows(form='values') gives each value as it is")?;
         cut.set_item("unfit", counted)?;
     }
+    if page.more_not_calculated > 0 {
+        let more = PyDict::new(py);
+        more.set_item("count", page.more_not_calculated)?;
+        cut.set_item("not_calculated", more)?;
+    }
+    let calculated = (page.calculated.count > 0)
+        .then(|| counted_of(py, &page.calculated))
+        .transpose()?;
+    let not_calculated = (!page.not_calculated.is_empty())
+        .then(|| json_of(py, &Value::Array(page.not_calculated)))
+        .transpose()?;
     let data = match page.data {
         Some(data) => Some(json_of(py, &Value::Object(data))?.cast_into::<PyDict>()?.unbind()),
         None => None,
@@ -225,6 +251,8 @@ fn page_of<'py>(py: Python<'py>, page: RowsPage, arrow: Option<(Bound<'py, PyAny
         version: page.version,
         warnings: page.warnings,
         cut: (!cut.is_empty()).then(|| cut.unbind()),
+        calculated: calculated.map(Bound::unbind),
+        not_calculated: not_calculated.map(Bound::unbind),
         data,
         next_cursor: page.next_cursor,
     })

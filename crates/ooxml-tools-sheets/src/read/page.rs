@@ -52,6 +52,8 @@ pub(crate) struct ReadValue {
     /// A list given whole, never cut: a dataset's (0.1 held it as a tuple, which its page's
     /// cut, of text and lists, passed by).
     pub(crate) whole: bool,
+    /// Its value is its formula's, calculated here.
+    pub(crate) calculated: bool,
     /// Why its formula has no calculated value, where a read asked for one.
     pub(crate) why: Option<Unserved>,
 }
@@ -160,6 +162,7 @@ impl ReadValue {
             cleaned: changed,
             unmatched,
             whole: false,
+            calculated: formula.is_some_and(|f| matches!(f.cache, Cache::Calculated(_))),
             why: None,
         }
     }
@@ -179,6 +182,7 @@ impl ReadValue {
             cleaned: false,
             unmatched: false,
             whole: false,
+            calculated: false,
             why: None,
         }
     }

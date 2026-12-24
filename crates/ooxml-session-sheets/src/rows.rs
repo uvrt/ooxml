@@ -5,6 +5,7 @@
 //! Must not: change the workbook, or read another version than the one it holds.
 
 use crate::book::Book;
+use ooxml_base::Cancel;
 use ooxml_fonts::OfficeTables;
 use ooxml_session::AnyVersion;
 use ooxml_sheets::calculated::Versions;
@@ -19,6 +20,15 @@ use std::sync::Arc;
 /// Where a bulk read's internal errors say they came from.
 const WHERE: &str = "session-sheets:rows";
 
+/// Any of these ends the read.
+struct Stops(Vec<Arc<dyn Cancel>>);
+
+impl Cancel for Stops {
+    fn is_cancelled(&self) -> bool {
+        self.0.iter().any(|stop| stop.is_cancelled())
+    }
+}
+
 /// A bulk read of one version of a workbook.
 pub(crate) struct SheetsRows {
     at: AnyVersion,
@@ -26,6 +36,10 @@ pub(crate) struct SheetsRows {
     ask: RowsAsk,
     settings: ReadSettings,
     office: Arc<OfficeTables>,
+    /// What the workbook's versions keep of their calculations.
+    versions: Arc<Versions>,
+    /// What ends the read of a page.
+    stops: Stops,
     /// The next page's first row; `None` after the last page.
     next: Option<usize>,
     /// The cells read so far whose value a declared column's rule changed, and of those the
@@ -43,16 +57,19 @@ impl SheetsRows {
         at: AnyVersion,
         ask: RowsAsk,
         settings: ReadSettings,
-        office: Arc<OfficeTables>,
+        (office, versions): (Arc<OfficeTables>, Arc<Versions>),
     ) -> Result<SheetsRows, ToolError> {
         let args = XlsxRead::from_taken(&ask.arguments, None, ArgPath::ROOT)
             .map_err(|e| ToolError::internal(format!("a bulk read's arguments: {e:?}"), WHERE))?;
+        let stops = Stops(vec![Arc::clone(&ask.cancel)]);
         Ok(SheetsRows {
             at,
             args,
             ask,
             settings,
             office,
+            versions,
+            stops,
             next: Some(0),
             cleaned: Counted::default(),
             unmatched: Counted::default(),
@@ -70,8 +87,8 @@ impl SheetsRows {
             book: read.workbook(),
             regions: read.regions(),
             sources: read.sources(),
-            versions: &Versions::default(), // it gives saved values only
-            cancel: &ooxml_base::NeverCancel,
+            versions: &self.versions,
+            cancel: &self.stops,
             settings: &self.settings,
             limits: &self.ask.limits,
             noted: book.noted(),
@@ -127,5 +144,9 @@ impl RowsReader for SheetsRows {
 
     fn version(&self) -> u64 {
         self.at.number()
+    }
+
+    fn stopped_by(&mut self, stop: Arc<dyn Cancel>) {
+        self.stops.0.push(stop);
     }
 }
