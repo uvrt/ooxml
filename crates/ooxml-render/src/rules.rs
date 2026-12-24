@@ -42,13 +42,14 @@ pub enum PatternPhase {
     Page,
 }
 
-/// How a custom path is put on its shape.
+/// What a custom path's parts that lie over one another are filled with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CustomPathStrokes {
-    /// By a `scale()` on the path, which scales its outline too.
-    Scaled,
-    /// The coordinates scaled, the outline at its stated width.
-    Stated,
+pub enum CustomPathOverlaps {
+    /// The fill, unless they run in opposite directions (SVG's `nonzero`).
+    Filled,
+    /// Nothing where two of them cover, whichever way they run (SVG's `evenodd`): PowerPoint's,
+    /// measured (`powerpoint/observations/freeform-paths.json`).
+    Holes,
 }
 
 /// How bold East Asian text in a face with no bold cut is drawn.
@@ -80,8 +81,8 @@ pub struct DrawingRules {
     /// How far inside its text rectangle a shape lays its text, as a fraction of its
     /// outline's width.
     pub text_outline_inset: f64,
-    /// Custom paths.
-    pub custom_path_strokes: CustomPathStrokes,
+    /// Custom paths' overlapping parts.
+    pub custom_path_overlaps: CustomPathOverlaps,
     /// The resolution a run's glyphs are drawn on, dots an inch.
     pub text_size_grid: Option<u32>,
     /// The first baseline.
@@ -235,7 +236,7 @@ pub const POWERPOINT: DrawingRules = DrawingRules {
     pattern_phase: PatternPhase::Shape,
     unstated_pattern_colours: UnstatedPatternColours::BlackOnWhite,
     text_outline_inset: 0.0,
-    custom_path_strokes: CustomPathStrokes::Scaled,
+    custom_path_overlaps: CustomPathOverlaps::Holes,
     text_size_grid: None,
     first_baseline: FirstBaseline::Box,
     autofit: Autofit::Stored,
@@ -310,7 +311,7 @@ pub const WORD: DrawingRules = DrawingRules {
     pattern_phase: PatternPhase::Page,
     unstated_pattern_colours: UnstatedPatternColours::NotStated,
     text_outline_inset: 0.5,
-    custom_path_strokes: CustomPathStrokes::Stated,
+    custom_path_overlaps: CustomPathOverlaps::Filled,
     text_size_grid: Some(300),
     first_baseline: FirstBaseline::Descent,
     autofit: Autofit::Fit,

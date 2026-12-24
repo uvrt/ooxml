@@ -11,7 +11,7 @@ use crate::context::Painter;
 use crate::effect::{render_blip_effects, render_effects};
 use crate::fill::{fill_attrs, markers, outline_attrs, tile_pattern};
 use crate::geometry::{render_geometry, TextGeometry};
-use crate::rules::CustomPathStrokes;
+use crate::rules::CustomPathOverlaps;
 use crate::text::{render_text_body, sp_autofit_height};
 use crate::units::emu_to_px;
 use ooxml_drawingml::drawable::{CellBorders, Connector, Geometry, Image, Outline, Shape, Table, TextBody, Transform};
@@ -53,8 +53,10 @@ fn placed(t: &Transform, filter: Option<Attr>) -> Element {
     g
 }
 
-fn scale_paths(painter: &Painter<'_>) -> bool {
-    painter.rules.custom_path_strokes == CustomPathStrokes::Stated
+/// `attribute` (`fill-rule`, in a clip path `clip-rule`) where a custom path's overlapping
+/// parts are holes.
+fn holes(painter: &Painter<'_>, attribute: &'static str) -> Option<&'static str> {
+    (painter.rules.custom_path_overlaps == CustomPathOverlaps::Holes).then_some(attribute)
 }
 
 /// The shape's geometry as `text_rect` takes it: `None` (the whole box) for a `rect`.
@@ -185,8 +187,10 @@ pub fn render_shape(shape: &Shape, painter: &mut Painter<'_>) -> Element {
         three_d_bounds(w, h, shape.outline.as_ref()),
     );
     let mut g = placed(&transform, filter);
-    // its own group: the geometry may carry a transform of its own (a scaled custom path)
-    let geometry = styled(render_geometry(&shape.geometry, w, h, scale_paths(painter)), styles);
+    let geometry = styled(
+        render_geometry(&shape.geometry, w, h, holes(painter, "fill-rule")),
+        styles,
+    );
     g = g.holding(under_relief(relief, vec![geometry]));
     if shape.text.is_some() {
         let mut text = shape_text(shape, &transform, painter);
@@ -214,7 +218,7 @@ pub fn render_connector(connector: &Connector, painter: &mut Painter<'_>) -> Ele
     styles.extend(markers(connector.outline.as_ref(), painter));
     let mut g = placed(t, filter);
     g.push(styled(
-        render_geometry(&connector.geometry, w, h, scale_paths(painter)),
+        render_geometry(&connector.geometry, w, h, holes(painter, "fill-rule")),
         styles,
     ));
     g
@@ -295,7 +299,7 @@ pub fn render_image(image: &Image, painter: &mut Painter<'_>) -> Element {
         painter.add_def(
             Element::open(Tag::ClipPath)
                 .word("id", &id)
-                .holding(vec![render_geometry(g, w, h, false)]),
+                .holding(vec![render_geometry(g, w, h, holes(painter, "clip-rule"))]),
         );
         clip = Some(Attr {
             name: "clip-path",
@@ -344,7 +348,7 @@ pub fn render_image(image: &Image, painter: &mut Painter<'_>) -> Element {
         }];
         styles.extend(outline_attrs(Some(outline), painter, None, None));
         let geometry = image.geometry.clone().unwrap_or_default();
-        inner.push(styled(render_geometry(&geometry, w, h, scale_paths(painter)), styles));
+        inner.push(styled(render_geometry(&geometry, w, h, None), styles));
     }
     let mut g = placed(t, filter);
     g.attrs.extend(clip);

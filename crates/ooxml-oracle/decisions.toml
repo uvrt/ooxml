@@ -103,6 +103,10 @@ id = "csv-two-digit-year-windows-2026-12-11"
 reason = "import rule (ooxml-data import docs): two-digit years follow POSIX strptime's window (69-99 1900s, 00-68 2000s), reported, a schema may move it; Excel for Mac reads 50-99 as 1900s (excel/observations/csv-open-excel.json, compatibility only); lane ph5-data 4c"
 
 [[decision]]
+id = "custom-path-outline-2026-12-24"
+reason = "a custom path on a slide -- a freeform, and a deck chart's series lines, areas, radar rings, pie and doughnut slices and 3-D faces -- has its coordinates scaled and its outline at the stated width, as PowerPoint draws it (powerpoint/observations/freeform-paths.json, probes/freeform_probe.py), where 0.3.10 scaled the outline with the path: a chart's a third too thick, a path's in EMU to nothing; and where two parts of a path cover, nothing is filled whichever way they run (fill-rule and clip-rule evenodd), where 0.3.10 filled parts running the same way; Word's outlines were at the stated width before, its overlaps are unmeasured; round 75, lane r75-path, main's approval"
+
+[[decision]]
 id = "data-join-groups-2026-12-12"
 reason = "data_join counts parents by their children in one call (production round 64 D2, user's ruling 2026-12-12: the team's first preference): right_where filters the right before joining (where's schema), kind anti gives the left rows without a match, group_by and measures group the joined rows as data_group does; count_distinct is a measure of data_group and data_join; main's approval, lane r64-join"
 
