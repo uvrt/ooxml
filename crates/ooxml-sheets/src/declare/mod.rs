@@ -108,8 +108,8 @@ pub fn declare_tables(
     let regions = Regions::of(workbook)?.declaring(Vec::new(), withheld.clone());
     let mut reader = Reader::new(workbook, settings);
     let mut built: Vec<Option<Region>> = Vec::new();
-    // the tables whose keys are calculated: each one's place among the declared, and its path
-    let mut waiting: Vec<(usize, &str)> = Vec::new();
+    // the tables whose keys are calculated: each one's place among the declared, and what declares it
+    let mut waiting: Vec<(usize, &TableSpec)> = Vec::new();
     for spec in tables {
         let after = below(&built);
         let made = Built {
@@ -120,8 +120,8 @@ pub fn declare_tables(
         }
         .build(&mut reader)?;
         if let Some(region) = &made {
-            if keys::check(region, &spec.path, (&mut reader, workbook), None)?.is_none() {
-                waiting.push((built.iter().flatten().count(), &spec.path));
+            if keys::check(region, spec, (&mut reader, workbook), None)?.is_none() {
+                waiting.push((built.iter().flatten().count(), spec));
             }
         }
         built.push(made);
@@ -129,9 +129,9 @@ pub fn declare_tables(
     let built = bounded(built);
     check_withheld(tables, &built)?;
     let regions = regions.declaring(built.into_iter().flatten().collect(), withheld);
-    let waiting: Vec<(&Region, &str)> = waiting
+    let waiting: Vec<(&Region, &TableSpec)> = waiting
         .into_iter()
-        .filter_map(|(place, path)| Some((regions.declared().get(place)?, path)))
+        .filter_map(|(place, spec)| Some((regions.declared().get(place)?, spec)))
         .collect();
     let mut columns = Vec::new();
     for (region, _) in &waiting {
@@ -139,9 +139,9 @@ pub fn declare_tables(
     }
     reader.keep_only(&columns);
     let mut unchecked = Vec::new();
-    for (region, path) in waiting {
+    for (region, spec) in waiting {
         let on = TableReading::new((workbook, &regions), (settings, cache), versions, cancel);
-        unchecked.extend(keys::check(region, path, (&mut reader, workbook), Some(on.serving()))?);
+        unchecked.extend(keys::check(region, spec, (&mut reader, workbook), Some(on.serving()))?);
     }
     unchecked.retain(|keys: &UncheckedKeys| keys.count() > 0);
     Ok(DeclaredTables { regions, unchecked })

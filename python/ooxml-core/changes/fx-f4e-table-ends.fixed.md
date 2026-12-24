@@ -1,0 +1,1 @@
+- Where the rows of a declared or detected worksheet table end: a row holding only formulas without saved values is one of them (see xlsx-agent).

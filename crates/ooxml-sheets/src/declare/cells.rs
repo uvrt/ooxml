@@ -5,7 +5,7 @@
 //! Must not: keep cells past the declaration (they are dropped with it).
 
 use crate::book::SheetEntry;
-use crate::cells::{read_cells, ReadSettings, TypedCell, ValueType};
+use crate::cells::{holds_something, read_cells, ReadSettings, TypedCell, ValueType};
 use crate::{Area, SheetsError, Workbook};
 use std::collections::{BTreeMap, HashMap};
 
@@ -26,9 +26,9 @@ impl SheetCells {
         cells.get(at)
     }
 
-    /// Whether `row` reads blank from column `left` to `right`.
-    pub(crate) fn row_blank(&self, row: u32, left: u32, right: u32) -> bool {
-        self.in_row(row, left, right).next().is_none()
+    /// Whether no cell of `row` from column `left` to `right` [`holds_something`].
+    pub(crate) fn ends_at(&self, row: u32, left: u32, right: u32) -> bool {
+        self.held(row, left, right).next().is_none()
     }
 
     /// The cells of `row` from column `left` to `right` that do not read blank, in order.
@@ -54,12 +54,6 @@ impl SheetCells {
     }
 }
 
-/// A cell that holds nothing: blank, with no formula (a formula whose value is empty text
-/// holds one).
-fn empty(cell: &TypedCell) -> bool {
-    cell.t == ValueType::Blank && cell.formula.is_none()
-}
-
 /// The sheets read so far, by name.
 pub(crate) struct Reader<'a> {
     workbook: &'a Workbook,
@@ -83,7 +77,7 @@ impl<'a> Reader<'a> {
         if let std::collections::hash_map::Entry::Vacant(slot) = self.read.entry(sheet.name.clone()) {
             let mut rows: BTreeMap<u32, Vec<TypedCell>> = BTreeMap::new();
             let facts = read_cells(self.workbook, sheet, self.settings, &mut |cell| {
-                if !empty(&cell) {
+                if holds_something(cell.t, cell.formula.is_some()) {
                     rows.entry(cell.cell.row).or_default().push(cell);
                 }
                 true
@@ -99,6 +93,11 @@ impl<'a> Reader<'a> {
             });
         }
         Ok(self.read.get(&sheet.name).map_or(&self.empty, |s| s))
+    }
+
+    /// One that has read nothing: for what this one let go ([`Reader::keep_only`]).
+    pub(crate) fn anew(&self) -> Reader<'a> {
+        Reader::new(self.workbook, self.settings)
     }
 
     /// Lets go of every cell read but those of `columns`, each on a sheet by name.
