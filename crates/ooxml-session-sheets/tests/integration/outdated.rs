@@ -281,11 +281,7 @@ fn every_tool_leaves_a_value_an_edit_outdated_out() {
 
     // each of the two by its own edits
     for (a, b) in [(&before, &d), (&d, &before)] {
-        let compared = data(
-            &s,
-            "xlsx_compare",
-            json!({"a": a, "b": b, "cells": true, "tables": []}),
-        );
+        let compared = data(&s, "xlsx_compare", json!({"a": a, "b": b, "cells": true, "tables": []}));
         assert_eq!(compared["cells"]["not_compared"], json!(2), "{compared}");
     }
 

@@ -1,7 +1,7 @@
 //! Owns: a read's formula cells given their calculated values ([`Serving`]) where they have no
 //! saved value Excel would keep, typed as a saved value is; and why the others have none
-//! ([`Unserved`]), their saved value taken out where an edit may have outdated it. Every reader of a formula cell's value goes through it, so that one version
-//! gives one value.
+//! ([`Unserved`]), their saved value taken out where an edit may have outdated it. Every reader of
+//! a formula cell's value goes through it, so that one version gives one value.
 //!
 //! Must not: change a cell that keeps its saved value, or calculate for one; or say anything of
 //! a cell hidden from the model.
