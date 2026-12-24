@@ -294,6 +294,39 @@ fn shape_rings(g: &GradientFill, stops: &[(f64, Colour)], painter: &mut Painter<
     id
 }
 
+/// A side's name, its outline and its gradient's line, from the middle out.
+type RingPiece = (&'static str, [(f64, f64); 4], Box4);
+
+/// The four sides of a gradient of rectangles around the `focus` (left, top, right, bottom).
+/// Opaque, the left and right lie under the others, so that no seam shows; `clear` (see-through)
+/// ones may not lie over each other.
+fn ring_pieces((width, height): (f64, f64), (fl, ft, fr, fb): Box4, clear: bool) -> [RingPiece; 4] {
+    let middle = (fl + fr) / 2.0;
+    let (to_left, to_right) = if clear {
+        ([(fl, ft), (fl, fb)], [(fr, ft), (fr, fb)])
+    } else {
+        ([(middle, 0.0), (middle, height)], [(middle, 0.0), (middle, height)])
+    };
+    [
+        (
+            "l",
+            [(0.0, 0.0), to_left[0], to_left[1], (0.0, height)],
+            (fl, 0.0, 0.0, 0.0),
+        ),
+        (
+            "r",
+            [to_right[0], (width, 0.0), (width, height), to_right[1]],
+            (fr, 0.0, width, 0.0),
+        ),
+        ("t", [(0.0, 0.0), (width, 0.0), (fr, ft), (fl, ft)], (0.0, ft, 0.0, 0.0)),
+        (
+            "b",
+            [(0.0, height), (width, height), (fr, fb), (fl, fb)],
+            (0.0, fb, 0.0, height),
+        ),
+    ]
+}
+
 fn rectangular_gradient(g: &GradientFill, stops: &[(f64, Colour)], painter: &mut Painter<'_>, bounds: Box4) -> String {
     let (x, y, width, height) = bounds;
     let [left, top, right, bottom] = g.focus.unwrap_or([0.5; 4]);
@@ -308,25 +341,8 @@ fn rectangular_gradient(g: &GradientFill, stops: &[(f64, Colour)], painter: &mut
         fb = ft;
     }
     let id = painter.new_id("grad");
-    let middle = (fl + fr) / 2.0;
-    let pieces = [
-        (
-            "l",
-            [(0.0, 0.0), (middle, 0.0), (middle, height), (0.0, height)],
-            (fl, 0.0, 0.0, 0.0),
-        ),
-        (
-            "r",
-            [(middle, 0.0), (width, 0.0), (width, height), (middle, height)],
-            (fr, 0.0, width, 0.0),
-        ),
-        ("t", [(0.0, 0.0), (width, 0.0), (fr, ft), (fl, ft)], (0.0, ft, 0.0, 0.0)),
-        (
-            "b",
-            [(0.0, height), (width, height), (fr, fb), (fl, fb)],
-            (0.0, fb, 0.0, height),
-        ),
-    ];
+    let clear = stops.iter().any(|(_, c)| c.alpha < 1.0);
+    let pieces = ring_pieces((width, height), (fl, ft, fr, fb), clear);
     let mut parts = Vec::new();
     for (name, polygon, (x1, y1, x2, y2)) in pieces {
         if (x1, y1) == (x2, y2) {
@@ -343,11 +359,14 @@ fn rectangular_gradient(g: &GradientFill, stops: &[(f64, Colour)], painter: &mut
                 .num("y2", y2)
                 .holding(stops.iter().map(|(p, c)| stop(*p, c)).collect()),
         );
-        parts.push(
-            Element::empty(Tag::Polygon)
-                .with("points", Value::Points(polygon.to_vec()))
-                .with("fill", Value::Url(gid)),
-        );
+        let mut piece = Element::empty(Tag::Polygon)
+            .with("points", Value::Points(polygon.to_vec()))
+            .with("fill", Value::Url(gid));
+        if clear {
+            // two smoothed edges side by side would let the ground through between them
+            piece = piece.word("shape-rendering", "crispEdges");
+        }
+        parts.push(piece);
     }
     if let Some((_, first)) = stops.first() {
         if fr > fl && fb > ft {
@@ -358,6 +377,9 @@ fn rectangular_gradient(g: &GradientFill, stops: &[(f64, Colour)], painter: &mut
                 .num("height", fb - ft)
                 .word("fill", &first.hex);
             r.attrs.extend(opacity("fill-opacity", first));
+            if clear {
+                r = r.word("shape-rendering", "crispEdges");
+            }
             parts.push(r);
         }
     }

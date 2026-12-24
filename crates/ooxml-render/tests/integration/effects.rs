@@ -10,7 +10,7 @@ use ooxml_fonts::testing::repo_office_tables;
 use ooxml_render::fill::{fill_attrs, ShapeFrame};
 use ooxml_render::measure::TableMeasurer;
 use ooxml_render::{render_element, DrawingRules, Painter, POWERPOINT, WORD};
-use ooxml_scene::markup::{Tag, Value};
+use ooxml_scene::markup::{Child, Tag, Value};
 
 /// EMU a pixel at 96 dpi.
 const PX: f64 = 9525.0;
@@ -237,8 +237,36 @@ fn a_gradient_from_the_middle_has_its_own_rings() {
     assert!(matches!(radius.value, Value::Num(r) if (r - 50.0).abs() < 0.01));
     let text = format!("{first:?}");
     assert!(text.contains("#ba00ba") && text.contains("Num(0.5)"), "{text}");
-    assert!(format!("{:?}", of("rect", true)).contains("Pattern"));
-    assert!(format!("{:?}", of("shape", true)).contains("Pattern"));
+    for path in ["rect", "shape"] {
+        let boxed = of(path, true);
+        assert!(format!("{boxed:?}").contains("Pattern"));
+        // its see-through sides lie next to each other, not over each other
+        let mut covered = 0.0;
+        let sides = boxed
+            .first()
+            .unwrap()
+            .children
+            .iter()
+            .flatten()
+            .filter_map(|c| match c {
+                Child::Element(e) if e.tag == Tag::Polygon => Some(e),
+                _ => None,
+            });
+        for side in sides {
+            let Value::Points(p) = &side.attrs.first().unwrap().value else {
+                panic!("{side:?}")
+            };
+            let next = p.iter().cycle().skip(1);
+            covered += p
+                .iter()
+                .zip(next)
+                .map(|(a, b)| a.0 * b.1 - b.0 * a.1)
+                .sum::<f64>()
+                .abs()
+                / 2.0;
+        }
+        assert!((covered - 60.0 * 80.0).abs() < 0.01, "{covered}");
+    }
     assert_eq!(of("shape", false).first().unwrap().tag, Tag::RadialGradient);
 }
 
