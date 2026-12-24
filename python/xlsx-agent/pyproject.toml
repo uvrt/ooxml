@@ -30,11 +30,11 @@ dependencies = ["ooxml-edit>=0.131.6", "ooxml-core>=0.13.16"]
 [project.optional-dependencies]
 # docx-agent for the tests only: a toolbox of workbooks and Word documents (tests/test_mixed.py).
 test = ["pytest>=7", "docx-agent"]
-# The test requirements plus the linter and type checker, at the versions CI's build job
-# installs (.github/workflows/ci.yml): change both together.
-dev = ["pytest>=7", "docx-agent", "ruff==0.17.2", "mypy==2.4.0"]
+# The test requirements plus the linter and type checker, at the versions CI's build job runs.
+dev = ["pytest>=7", "docx-agent", "ruff==0.17.8", "mypy==2.5.0"]
 # read_rows(form="arrow"): each page a pyarrow RecordBatch (docs/bulk-reads.md).
-arrow = ["pyarrow>=21"]
+# From 23.0.1: older ones have a known vulnerability (PYSEC-2026-113, a use after free).
+arrow = ["pyarrow>=23.0.1"]
 
 [project.urls]
 Repository = "https://github.com/uvrt/xlsx-agent"

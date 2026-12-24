@@ -43,7 +43,8 @@ differences live here and nowhere else:
         modules its leg installs (``gil_imports``) leaves the GIL off.
     python tools/ci.py build-check PACKAGE
         The build job's checks: the version agrees with CHANGELOG.md and the changelog
-        fragments (tools/changelog.py check), ruff, mypy where the package type checks.
+        fragments (tools/changelog.py check), then ruff, and mypy where the package type checks,
+        at the versions its dev extra pins (installed here).
 
 Standard library only, Python 3.10+.
 """
@@ -385,7 +386,8 @@ def crate_folders(manifest: str) -> tuple[str, ...]:
 #:   Python, installed from the commit it names (REFERENCE).
 #: - presets: ooxml-drawingml's preset table against ooxml-common's PRESETS
 #:   (crates/ooxml-drawingml/data/generate.py --check).
-#: - deny: cargo-deny (deny.toml) when a Cargo file or the dependency policy changes.
+#: - deny: advisories.yml (cargo-deny over both locks, pip-audit) when a Cargo file, a
+#:   pyproject.toml, the dependency policy or the check itself changes.
 #: - data: ooxml-data's benchmark on a made-up 1M x 12 store and its import, its limits failing a regression.
 #: - sheets: ooxml-session-sheets' benchmark of repeated table appends (a made-up 100k x 8 in 5,000-cell
 #:   calls: time, CPU per append near 10k and 100k rows, resident memory per row, peak), its limits failing a
@@ -402,7 +404,8 @@ RUST_JOBS: dict[str, dict] = {
     "oracles": {"paths": ("tools/rust_oracles.py",),
                 "manifest": "crates/ooxml-opc/Cargo.toml", "events": PR_EVENTS},
     "presets": {"paths": ("python/ooxml-common/", "crates/ooxml-drawingml/data/"), "events": PR_EVENTS},
-    "deny": {"paths": ("deny.toml", "DEPENDENCIES.md"), "suffixes": ("Cargo.toml", "Cargo.lock"),
+    "deny": {"paths": ("deny.toml", "DEPENDENCIES.md", ".github/workflows/advisories.yml",
+                       "tools/audit_requirements.py"), "suffixes": ("Cargo.toml", "Cargo.lock", "pyproject.toml"),
              "events": PR_EVENTS},
     "data": {"paths": (), "manifest": "crates/ooxml-data/Cargo.toml", "events": PR_EVENTS},
     "sheets": {"paths": (), "manifest": "crates/ooxml-session-sheets/Cargo.toml", "events": PR_EVENTS},
@@ -773,10 +776,19 @@ sys.exit("the GIL is enabled" if sys._is_gil_enabled() else 0)
     return subprocess.run([sys.executable, "-W", "error::RuntimeWarning", "-c", code]).returncode
 
 
+def lint_pins(name: str) -> list[str]:
+    """The linters (ruff, mypy) at the versions the package's dev extra pins."""
+    import tomllib  # Python 3.11+: the build job runs 3.12
+
+    project = tomllib.loads((PY / name / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    return [r for r in project["optional-dependencies"]["dev"] if r.startswith(("ruff==", "mypy=="))]
+
+
 def build_check(name: str) -> None:
     spec = PACKAGES[name]
     cwd = PY / name
     subprocess.run([sys.executable, str(ROOT / "tools" / "changelog.py"), "check", name], check=True)
+    _pip(*lint_pins(name))
     subprocess.run(["ruff", "check", "."], cwd=cwd, check=True)
     if spec["mypy"]:
         siblings = spec.get("mypy_siblings", [])

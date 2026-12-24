@@ -1,0 +1,61 @@
+name: Dependency checks
+
+# What we depend on, checked against today's advisories.  Called by rust.yml (a pull request
+# that changes a dependency file, a push to main, every night, a manual run) and by
+# release.yml (before a release is published), so a new advisory is seen without a push.
+# - `cargo-deny`: Cargo.lock and fuzz/Cargo.lock against RustSec, with licences, duplicate
+#   versions and crate sources (deny.toml);
+# - `pip-audit`: the Python packages' requirements from outside this repository against the
+#   PyPI and OSV advisories (tools/audit_requirements.py): the newest versions, which is what
+#   an install and CI take, and the oldest each package allows an application to keep.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  cargo-deny:
+    name: cargo-deny (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: workspace
+            manifest: Cargo.toml
+            checks: ""
+          # Not its licences: libfuzzer-sys is NCSA, and never ships.
+          - name: fuzz
+            manifest: fuzz/Cargo.toml
+            checks: advisories bans sources
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2.1.5
+        with:
+          manifest-path: ${{ matrix.manifest }}
+          arguments: --all-features --locked --config deny.toml
+          command: check
+          command-arguments: ${{ matrix.checks }}
+
+  pip-audit:
+    name: pip-audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install pip-audit
+        run: python -m pip install --upgrade pip pip-audit
+      - name: The newest versions of every requirement
+        run: |
+          python tools/audit_requirements.py newest | tee newest.txt
+          python -m pip_audit --strict --desc on -r newest.txt
+      - name: The oldest versions a shipped package allows
+        run: |
+          python tools/audit_requirements.py oldest | tee oldest.txt
+          python -m pip_audit --strict --desc on --no-deps -r oldest.txt

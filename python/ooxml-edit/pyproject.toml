@@ -37,7 +37,7 @@ dependencies = ["ooxml-common>=0.48.0", "ooxml-core>=0.13.17"]
 [project.optional-dependencies]
 # ruff and mypy: pinned, as the CI build job installs them, so a new release's rules never turn a
 # pull request red by themselves.
-dev = ["pytest>=7", "ruff==0.17.2", "mypy==2.4.0"]
+dev = ["pytest>=7", "ruff==0.17.8", "mypy==2.5.0"]
 
 [project.urls]
 Repository = "https://github.com/uvrt/ooxml-edit"

@@ -8,7 +8,7 @@ runs:
   steps:
     - name: Restore the open substitute fonts from the cache
       id: substitute-fonts
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/substitute-fonts
         key: substitute-fonts-${{ runner.os }}-fonts-crosextra-carlito-fonts-crosextra-caladea-fonts-liberation-v1
@@ -32,7 +32,7 @@ runs:
           done
     - name: Save the open substitute fonts to the cache
       if: steps.substitute-fonts.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       continue-on-error: true    # another job of the run may have saved the key first
       with:
         path: ~/substitute-fonts

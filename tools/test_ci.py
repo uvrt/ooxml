@@ -274,6 +274,15 @@ class ShardTest(unittest.TestCase):
                 self.assertTrue(set(durations) & set(ci.test_files(name)), name)
 
 
+@unittest.skipIf(sys.version_info < (3, 11), "tomllib")
+class LintPinsTest(unittest.TestCase):
+    def test_one_version_of_each_linter(self) -> None:
+        pins = {name: ci.lint_pins(name) for name in ci.PACKAGES}
+        for name, spec in ci.PACKAGES.items():
+            self.assertEqual({p.split("==")[0] for p in pins[name]}, {"ruff", "mypy"} if spec["mypy"] else {"ruff"}, name)
+        self.assertEqual(len(set().union(*pins.values())), 2, pins)
+
+
 class RustPlanTest(unittest.TestCase):
     def test_rust_prefixes(self) -> None:
         for path in ("clippy.toml", "deny.toml", "DEPENDENCIES.md", "fuzz/fuzz_targets/zip_read.rs",
@@ -373,6 +382,9 @@ class RustPlanTest(unittest.TestCase):
             "python/ooxml-edit/src/ooxml_edit/opc.py": set(),
             "python/ooxml-common/src/ooxml_common/x.py": {"presets"},
             "DEPENDENCIES.md": {"deny"},
+            "python/xlsx-agent/pyproject.toml": {"deny"},
+            "tools/audit_requirements.py": {"deny"},
+            ".github/workflows/advisories.yml": {"deny"},
             "Cargo.lock": set(ci.RUST_JOBS) - NIGHTLY,
             "tools/rust_oracles.py": {"oracles"},
             "tools/gates.py": set(),
