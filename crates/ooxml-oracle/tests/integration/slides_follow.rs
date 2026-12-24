@@ -472,14 +472,24 @@ fn the_record_follows_undo_and_is_no_change_of_its_own() {
     let made = record(&s);
     assert_eq!(made.len(), 1);
     fill(&s, &on(258, &tiles[0]), "#7030A0");
-    // every colour is kept: the follow writes only the records, and changes no slide
+    // every colour is kept: the follow writes only the records, a version that changes no slide
+    let version = |reply: &Value| reply["version"].as_i64().unwrap();
+    let unchanged = |reply: &Value| {
+        assert_eq!(
+            (&reply["changed"], &reply["data"]["followed"]),
+            (&json!([]), &json!(0)),
+            "{reply:#}"
+        );
+        assert_eq!(reply["checks"]["slides"], json!([]), "{reply:#}");
+    };
+    let before = version(&follow(&s, json!({"preview": true})));
     let reply = follow(&s, json!({}));
-    assert_eq!(
-        (&reply["changed"], &reply["data"]["followed"]),
-        (&json!([]), &json!(0)),
-        "{reply:#}"
-    );
-    assert_eq!(reply["checks"]["slides"], json!([]), "{reply:#}");
+    unchanged(&reply);
+    assert_eq!(version(&reply), before + 1, "{reply:#}");
+    // followed again, the records are as they were too: no version, no step to undo
+    let again = follow(&s, json!({}));
+    unchanged(&again);
+    assert_eq!((version(&again), kept(&again).len()), (before + 1, 0), "{again:#}");
     assert_ne!(record(&s), made);
     ok(&s, "undo", json!({}));
     assert_eq!(record(&s), made);
