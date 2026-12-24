@@ -12,7 +12,7 @@ markdown_parse), DIR/data (DATA_SEEDS: made-up exports, for data_import), DIR/pi
 media part of them, for png_rows), DIR/jpeg (each JPEG of them and ooxml-prepare's test JPEGs,
 progressive ones included, after JPEG_LEAD, for jpeg_stream), DIR/tiff (ooxml-prepare's test
 TIFFs and any TIFF media part, for tiff_prepare), DIR/plan (PLAN_SEEDS, for prepare_plan and jpeg_encode)
-and DIR/formula (the formulas Excel was measured with, for formula_calc), every distinct
+DIR/formula (the formulas Excel was measured with, for formula_calc) and DIR/path (PATH_SEEDS, for freeform_path), every distinct
 file once, none over 1 MiB.  Prints the count per kind as JSON.
 
 Standard library only, Python 3.10+.
@@ -45,6 +45,12 @@ PLAN_SEEDS = tuple(
 #: jpeg_stream's leading bytes: the scale (1/1) and a progressive JPEG's pass budget (2^12
 #: bytes, so that a test photo is read in several passes).
 JPEG_LEAD = b"\x00\x0c"
+#: freeform_path's seeds: every command of SVG path data, absolute, relative, repeated and compact.
+PATH_SEEDS = (
+    b"M 60 200 C 200 200 260 240 400 240 L 400 280 Z",
+    b"m10-5.5.5h10v-10q5 5 10 0t10 0s1 1 2 2zl5 5",
+    b"M0 0A12 6 30 1 0 24 0a5 5 0 01-1e1 0M5 5H9V9T8 8",
+)
 METAFILE_CASES = ROOT / "crates" / "ooxml-oracle" / "tests" / "data" / "metafile-cases.gz"
 #: data_import's seeds: made-up exports, each led by the byte that picks its format (its low
 #: two bits: CSV, TSV, JSON, CSV without a header), a Dutch locale (bit 2) and a schema
@@ -77,7 +83,7 @@ def fuzz_seeds(out: Path) -> dict[str, int]:
     import hashlib
     import zipfile
 
-    counts = {"package": 0, "xml": 0, "metafile": 0, "font": 0, "eot": 0, "mtx": 0, "markdown": 0, "data": 0, "picture": 0, "jpeg": 0, "tiff": 0, "plan": 0, "formula": 0}
+    counts = {"package": 0, "xml": 0, "metafile": 0, "font": 0, "eot": 0, "mtx": 0, "markdown": 0, "data": 0, "picture": 0, "jpeg": 0, "tiff": 0, "plan": 0, "formula": 0, "path": 0}
     seen: set[str] = set()
 
     def keep(kind: str, data: bytes) -> None:
@@ -131,6 +137,8 @@ def fuzz_seeds(out: Path) -> dict[str, int]:
         keep("data", data)
     for data in PLAN_SEEDS:
         keep("plan", data)
+    for data in PATH_SEEDS:
+        keep("path", data)
     for cases in json.loads(FORMULA_CASES.read_text(encoding="utf-8"))["groups"].values():
         for i in range(0, len(cases), 8):  # a line a cell
             keep("formula", "\n".join(case[0] for case in cases[i:i + 8]).encode())

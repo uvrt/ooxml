@@ -99,6 +99,9 @@ BOUND_KEYWORDS = frozenset({"minimum", "maximum", "minLength", "maxLength", "max
 #: are blob handles, outputs go to the application.
 PATH_WORDS = frozenset({"path", "paths", "file", "files", "filename", "filepath", "dir",
                         "dirs", "directory", "folder", "filesystem"})
+#: Properties so named that are no file-system path, by tool (``crates/ooxml-tools``'
+#: ``check::NOT_PATHS``): ``ppt_add_shape``'s ``path`` is SVG path data, a shape's outline.
+NOT_PATHS: Mapping[str, tuple[str, ...]] = {"ppt_add_shape": ("$.items[].path",)}
 
 
 class SubsetError(ValueError):
@@ -113,13 +116,14 @@ class SubsetError(ValueError):
 
 
 def subset_problems(schema: Mapping[str, Any], *, allow_bounds: bool = False,
-                    allow_free: bool = False) -> list[str]:
+                    allow_free: bool = False, not_paths: tuple[str, ...] = ()) -> list[str]:
     """Every way ``schema`` leaves the common strict subset; empty when it is inside.
 
     With ``allow_bounds`` the dispatcher's bound keywords are accepted too (a validation
     schema); without, the schema must be exactly what a provider is sent.  With
     ``allow_free`` a free-form object (:func:`is_free`) is accepted: only for a tool that is
-    never sent strict.
+    never sent strict.  ``not_paths`` are the places whose name is a path's but whose value is
+    not (:data:`NOT_PATHS`).
     """
     problems: list[str] = []
     if not isinstance(schema, Mapping):
@@ -131,7 +135,12 @@ def subset_problems(schema: Mapping[str, Any], *, allow_bounds: bool = False,
                 allow_free=allow_free)
     if enum_total[0] > MAX_ENUM_TOTAL:
         problems.append(f"{enum_total[0]} enum values in total; at most {MAX_ENUM_TOTAL}")
-    return problems
+    excepted = {_path_problem(where) for where in not_paths}
+    return [problem for problem in problems if problem not in excepted]
+
+
+def _path_problem(where: str) -> str:
+    return f"{where}: a path parameter; take a blob handle instead"
 
 
 def check_subset(schema: Mapping[str, Any], *, allow_bounds: bool = False,
@@ -254,7 +263,7 @@ def _check_node(node: Any, where: str, depth: int, problems: list[str], enum_tot
             if not NAME.match(name):
                 problems.append(f"{where}.{name}: the name does not match {NAME.pattern}")
             if is_path_name(name):
-                problems.append(f"{where}.{name}: a path parameter; take a blob handle instead")
+                problems.append(_path_problem(f"{where}.{name}"))
             _check_node(child, f"{where}.{name}", depth + 1, problems, enum_total, allow_bounds,
                         allow_free=allow_free)
     elif "properties" in node or "required" in node or "additionalProperties" in node:

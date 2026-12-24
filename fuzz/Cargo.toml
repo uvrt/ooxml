@@ -189,3 +189,10 @@ path = "fuzz_targets/formula_calc.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "freeform_path"
+path = "fuzz_targets/freeform_path.rs"
+test = false
+doc = false
+bench = false

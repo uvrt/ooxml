@@ -11,7 +11,7 @@ use crate::context::Painter;
 use crate::effect::{around, render_blip_effects, render_effects};
 use crate::fill::{fill_attrs, markers, outline_attrs, tile_pattern, ShapeFrame};
 use crate::geometry::{render_geometry, TextGeometry};
-use crate::rules::{CustomPathStrokes, EffectShapes};
+use crate::rules::{CustomPathOverlaps, EffectShapes};
 use crate::text::{render_text_body, sp_autofit_height};
 use crate::units::emu_to_px;
 use ooxml_drawingml::drawable::{
@@ -55,8 +55,10 @@ fn placed(t: &Transform, filter: Option<Attr>) -> Element {
     g
 }
 
-fn scale_paths(painter: &Painter<'_>) -> bool {
-    painter.rules.custom_path_strokes == CustomPathStrokes::Stated
+/// `attribute` (`fill-rule`, in a clip path `clip-rule`) where a custom path's overlapping
+/// parts are holes.
+fn holes(painter: &Painter<'_>, attribute: &'static str) -> Option<&'static str> {
+    (painter.rules.custom_path_overlaps == CustomPathOverlaps::Holes).then_some(attribute)
 }
 
 /// The box `bounds`, in the space of an element placed by `t`, takes in the space it is
@@ -177,6 +179,9 @@ fn drawn_bounds(
     h: f64,
     outline: Option<&Outline>,
 ) -> Option<(f64, f64, f64, f64)> {
+    if let Some(flat) = flat_bounds(w, h, outline) {
+        return Some(flat);
+    }
     if let Some(g) = geometry {
         if !matches!(g, Geometry::Preset { name, .. } if BOXED_PRESETS.contains(&name.as_str())) {
             return None;
@@ -187,6 +192,13 @@ fn drawn_bounds(
         _ => 0.0,
     };
     Some((-reach, -reach, w + reach, h + reach))
+}
+
+/// What a line straight across or down draws within, its arrowheads too: it has no box a
+/// filter's region could be a share of, and with an empty region it is not drawn at all.
+fn flat_bounds(w: f64, h: f64, outline: Option<&Outline>) -> Option<(f64, f64, f64, f64)> {
+    let reach = ARROW_REACH * emu_to_px(outline_width(outline)).max(1.0);
+    (w == 0.0 || h == 0.0).then_some((-reach, -reach, w + reach, h + reach))
 }
 
 fn turned(t: &Transform, painter: &Painter<'_>) -> bool {
@@ -268,7 +280,7 @@ pub fn render_shape(shape: &Shape, painter: &mut Painter<'_>) -> Element {
         && has_text(shape.text.as_ref())
         && !matches!(shape.fill, None | Some(Fill::None));
     let bounds = if (has_text(shape.text.as_ref()) && !apart) || turned(&transform, painter) {
-        None
+        flat_bounds(w, h, shape.outline.as_ref())
     } else {
         drawn_bounds(Some(&shape.geometry), w, h, shape.outline.as_ref())
     };
@@ -278,8 +290,10 @@ pub fn render_shape(shape: &Shape, painter: &mut Painter<'_>) -> Element {
         painter,
         three_d_bounds(w, h, shape.outline.as_ref()),
     );
-    // its own group: the geometry may carry a transform of its own (a scaled custom path)
-    let geometry = styled(render_geometry(&shape.geometry, w, h, scale_paths(painter)), styles);
+    let geometry = styled(
+        render_geometry(&shape.geometry, w, h, holes(painter, "fill-rule")),
+        styles,
+    );
     let drawn = under_relief(relief, vec![geometry]);
     let mut words = Vec::new();
     if shape.text.is_some() {
@@ -298,17 +312,15 @@ pub fn render_connector(connector: &Connector, painter: &mut Painter<'_>) -> Ele
     let t = &connector.transform;
     let (w, h) = (emu_to_px(t.extent_width), emu_to_px(t.extent_height));
     let mut styles = outline_attrs(connector.outline.as_ref(), painter, None, None);
-    // a straight line across or down has no box a filter region could be a share of
-    let reach = ARROW_REACH * emu_to_px(outline_width(connector.outline.as_ref())).max(1.0);
-    let bounds = (w == 0.0 || h == 0.0).then_some((-reach, -reach, w + reach, h + reach));
+    let bounds = flat_bounds(w, h, connector.outline.as_ref());
     let cast = Cast::of(connector.effects.as_ref(), t, painter, bounds);
     styles.push(Attr {
         name: "fill",
         value: Value::Word("none".into()),
     });
     styles.extend(markers(connector.outline.as_ref(), painter));
-    let drawn = styled(render_geometry(&connector.geometry, w, h, scale_paths(painter)), styles);
-    cast.placed(t, vec![drawn], Vec::new(), false)
+    let geometry = render_geometry(&connector.geometry, w, h, holes(painter, "fill-rule"));
+    cast.placed(t, vec![styled(geometry, styles)], Vec::new(), false)
 }
 
 fn is_plain_rect(geometry: &Geometry) -> bool {
@@ -386,7 +398,7 @@ pub fn render_image(image: &Image, painter: &mut Painter<'_>) -> Element {
         painter.add_def(
             Element::open(Tag::ClipPath)
                 .word("id", &id)
-                .holding(vec![render_geometry(g, w, h, false)]),
+                .holding(vec![render_geometry(g, w, h, holes(painter, "clip-rule"))]),
         );
         clip = Some(Attr {
             name: "clip-path",
@@ -435,7 +447,7 @@ pub fn render_image(image: &Image, painter: &mut Painter<'_>) -> Element {
         }];
         styles.extend(outline_attrs(Some(outline), painter, None, None));
         let geometry = image.geometry.clone().unwrap_or_default();
-        inner.push(styled(render_geometry(&geometry, w, h, scale_paths(painter)), styles));
+        inner.push(styled(render_geometry(&geometry, w, h, None), styles));
     }
     let relief = render_bevel(
         image.three_d.as_ref(),

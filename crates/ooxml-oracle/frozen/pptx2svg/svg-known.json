@@ -1,4 +1,8 @@
 [
+ {"decision": "custom-path-outline-2026-12-24",
+  "observation": "crates/ooxml-oracle/powerpoint/observations/freeform-paths.json",
+  "erase": "custom-path-scale",
+  "cause": "a custom path -- a freeform, and a deck chart's series lines, areas, radar rings, pie and doughnut slices and 3-D faces -- has its outline at the stated width, as PowerPoint draws it (a chart line stating 6 pt, and one stating none at 1.5 pt); 0.3.10 put scale(1.3333) on a chart's paths, its outline included, so it was a third too thick. The coordinates are the same."},
  {"decision": "glyph-positions-absent-faces-2026-12-15",
   "observation": "crates/ooxml-fonts/data/faces-office.txt",
   "erase": "glyph-positions",

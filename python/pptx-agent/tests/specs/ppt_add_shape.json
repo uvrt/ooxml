@@ -1,5 +1,5 @@
 {
- "description": "Add autoshapes or text boxes, each with text: plain text, or paragraphs of formatted runs (the text spec) and a frame; give text or paragraphs, not both. Position by box, in points. One shape per row of a dataset: ppt_tiles. measure: true measures text before building and adds nothing: lines, text height and the box_height to use, insets included.",
+ "description": "Add autoshapes, text boxes or shapes of your own (path), each with text: plain text, or paragraphs of formatted runs (the text spec) and a frame; give text or paragraphs, not both. Position by box, in points (a path by its own points). One shape per row of a dataset: ppt_tiles. measure: true measures text before building and adds nothing: lines, text height and the box_height to use, insets included.",
  "input_schema": {
   "additionalProperties": false,
   "properties": {
@@ -36,7 +36,7 @@
       },
       "box": {
        "additionalProperties": false,
-       "description": "Points. Measuring: w is the width; h, if over 0, is checked.",
+       "description": "Points; needed with preset. Measuring: w is the width; h, if over 0, is checked.",
        "properties": {
         "h": {
          "type": "number"
@@ -60,7 +60,7 @@
        "type": "object"
       },
       "fill": {
-       "description": "Colour or none. Default the theme's.",
+       "description": "Colour or none. Default the theme's; arcs, brackets, braces: none.",
        "type": "string"
       },
       "fit_height": {
@@ -307,6 +307,10 @@
        },
        "type": "array"
       },
+      "path": {
+       "description": "Instead of preset and box, a shape of your own: SVG path data in slide points, e.g. M 60 200 C 200 200 260 240 400 240 L 400 280 Z. Open (no Z): a line, unfilled unless fill is given. Overlapping parts are holes. With a box, stretched into it.",
+       "type": "string"
+      },
       "preset": {
        "description": "textbox: a plain text box; other: see preset_name.",
        "enum": [
@@ -384,10 +388,6 @@
        "type": "string"
       }
      },
-     "required": [
-      "preset",
-      "box"
-     ],
      "type": "object"
     },
     "type": "array"

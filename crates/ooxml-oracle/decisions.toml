@@ -23,6 +23,10 @@ id = "bevel-front-2026-12-08"
 reason = "a shape's top bevel seen from the front is lit by its rig and material, fitted to PowerPoint's screen captures (observations/bevel-front.json, probes/bevel_probe.py); 0.3.10 drew it flat; main's R3 brief"
 
 [[decision]]
+id = "brace-curls-2026-12-24"
+reason = "a brace's curls are of its shorter side, as its specification has them and PowerPoint draws them (powerpoint/observations/freeform-paths.json, probes/freeform_probe.py), where 0.3.10 took the height (Word's draw alike, by the specification, unmeasured); round 75, lane r75-path, main's approval"
+
+[[decision]]
 id = "builtin-formats-measured-2026-12-19"
 reason = "built-in number format ids without a code in the file read with Excel's codes for the reader's locale, measured for en-US, nl-BE and fr-BE (excel/observations/builtin-formats-excel-*.json, probes/builtin_formats_probe.py), where 0.1 read ECMA-376's table (id 14 mm-dd-yy); the user's ruling 2026-12-19, round 72 R1a"
 
@@ -101,6 +105,10 @@ reason = "import rule (ooxml-data import docs): one type per column decided on a
 [[decision]]
 id = "csv-two-digit-year-windows-2026-12-11"
 reason = "import rule (ooxml-data import docs): two-digit years follow POSIX strptime's window (69-99 1900s, 00-68 2000s), reported, a schema may move it; Excel for Mac reads 50-99 as 1900s (excel/observations/csv-open-excel.json, compatibility only); lane ph5-data 4c"
+
+[[decision]]
+id = "custom-path-outline-2026-12-24"
+reason = "a custom path on a slide -- a freeform, and a deck chart's series lines, areas, radar rings, pie and doughnut slices and 3-D faces -- has its coordinates scaled and its outline at the stated width, as PowerPoint draws it (powerpoint/observations/freeform-paths.json, probes/freeform_probe.py), where 0.3.10 scaled the outline with the path: a chart's a third too thick, a path's in EMU to nothing; and where two parts of a path cover, nothing is filled whichever way they run (fill-rule and clip-rule evenodd), where 0.3.10 filled parts running the same way; Word's outlines were at the stated width before, its overlaps are unmeasured; round 75, lane r75-path, main's approval"
 
 [[decision]]
 id = "data-join-groups-2026-12-12"
@@ -344,7 +352,11 @@ reason = "xlsx_set_cells' format given without a date is refused with the call t
 
 [[decision]]
 id = "shape-effects-2026-12-24"
-reason = "ppt_add_shape and ppt_set_shape take shadow and soft_edge, ppt_add_shape gradient, both gradients from the middle outwards (kind circle, rect, shape); ppt_set_shape stays at 24 optional fields: its definition shows targets as required and target, still read, not at all; read back by ppt_read_slides geometry, describe and ppt_compare_slides; an empty a:effectLst shows none of the theme's effects; drawn as PowerPoint draws them, measured on screen (powerpoint/observations/shape-effects.json): a shadow's blur is a third of blurRad in standard deviations where it was a half, its direction the page's where rotWithShape is off, a soft edge gone at the outline, half opaque 0.88 of its radius in and whole two radii in (both fitted at four radii and two zooms), an inner shadow on the side its direction points to, neither on a filled shape's text, a group's effects and a level line's drawn, radial gradients in Word's measured geometry and easing where circle, rect and shape were all circles stretched to the box; Word's drawings as before; round 75, lane r75-effects"
+reason = "ppt_add_shape and ppt_set_shape take shadow and soft_edge, ppt_add_shape gradient, both gradients from the middle outwards (kind circle, rect, shape); ppt_set_shape stays at 24 optional fields: its definition shows targets as required and target, still read, not at all; read back by ppt_read_slides geometry, describe and ppt_compare_slides; an empty a:effectLst shows none of the theme's effects; drawn as PowerPoint draws them, measured on screen (powerpoint/observations/shape-effects.json): a shadow's blur is a third of blurRad in standard deviations where it was a half, its direction the page's where rotWithShape is off, a soft edge gone at the outline, half opaque 0.88 of its radius in and whole two radii in (both fitted at four radii and two zooms), an inner shadow on the side its direction points to, neither on a filled shape's text, a group's effects and a level or upright line's drawn (a line with an effect vanished altogether: its filter's region was a share of a box with no height; so in Word files too, the one Word change here: a fix, its shadow's look unmeasured), radial gradients in Word's measured geometry and easing where circle, rect and shape were all circles stretched to the box; Word's drawings as before; round 75, lane r75-effects"
+
+[[decision]]
+id = "shape-from-path-2026-12-24"
+reason = "ppt_add_shape takes path, SVG path data in slide points, written as a custom geometry in its own extent (a box with a size stretches it; preset and box are not needed then), an open one without a fill; ppt_read_slides gives a freeform's outline back as path data in the points of its box; and the eight presets PowerPoint inserts as lines (arc, the brackets and braces, lineInv) take its line style and no fill where none is stated (powerpoint/observations/inserted-shapes.json, probes/freeform_probe.py), where 0.1 gave every preset an area's; production round 75, requests 3 and 4, main's approval"
 
 [[decision]]
 id = "slide-background-all-2026-12-15"

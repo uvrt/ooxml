@@ -2256,5 +2256,5 @@ stream = "tests/test_tools"
 case = "test_tools::test_a_key_one_level_off_says_where_it_belongs#1"
 tool = "ppt_add_shape"
 at = 3
-fields = ["result.error.valid_options[10]", "result.error.valid_options[11]", "result.error.valid_options[12]", "result.error.valid_options[13]", "result.error.valid_options[14]", "result.error.valid_options[15]", "result.error.valid_options[5]", "result.error.valid_options[6]", "result.error.valid_options[7]", "result.error.valid_options[8]", "result.error.valid_options[9]"]
-cause = "round 75 (decision shape-effects-2026-12-24): ppt_add_shape's items take gradient, shadow and soft_edge, so the refusal's list of them is longer; the refusal is the same"
+fields = ["result.error.valid_options[5]", "result.error.valid_options[6]", "result.error.valid_options[7]", "result.error.valid_options[8]", "result.error.valid_options[9]", "result.error.valid_options[10]", "result.error.valid_options[11]", "result.error.valid_options[12]", "result.error.valid_options[13]", "result.error.valid_options[14]", "result.error.valid_options[15]", "result.error.valid_options[16]"]
+cause = "round 75 (decisions shape-effects-2026-12-24 and shape-from-path-2026-12-24, #971): ppt_add_shape's items take gradient, shadow and soft_edge, and may give path, so the refusal's list of its keys has these four more; the message and its field are the same"

@@ -112,17 +112,39 @@ fn a_turned_shapes_shadow_keeps_to_the_page_unless_it_turns_with_it() {
     }
 }
 
-/// A line straight across has no height: a filter region that is a share of its box is empty.
+/// A line straight across has no height: a filter region that is a share of its box is empty and
+/// the line is not drawn at all. So by Word's rules, for a connector and a shape, turned or not.
 #[test]
 fn a_level_lines_shadow_has_a_region_of_its_own() {
-    let line = Element::Connector(Box::new(Connector {
-        transform: at(100.0, 0.0),
-        geometry: preset("line"),
-        outline: Some(Outline::solid(2.0 * PX, Colour::opaque("#4472C4"))),
-        effects: Some(shadow(false)),
-        ..Connector::default()
-    }));
-    assert!(drawn(&line, POWERPOINT).1.contains("userSpaceOnUse"));
+    let outline = Some(Outline::solid(2.0 * PX, Colour::opaque("#4472C4")));
+    for rotation in [0.0, 30.0] {
+        let transform = Transform {
+            rotation,
+            ..at(100.0, 0.0)
+        };
+        let connector = Element::Connector(Box::new(Connector {
+            transform,
+            geometry: preset("line"),
+            outline: outline.clone(),
+            effects: Some(shadow(false)),
+            ..Connector::default()
+        }));
+        let shape = Element::Shape(Box::new(Shape {
+            transform,
+            geometry: preset("line"),
+            outline: outline.clone(),
+            effects: Some(shadow(false)),
+            ..Shape::default()
+        }));
+        for (element, rules) in [
+            (&connector, POWERPOINT),
+            (&connector, WORD),
+            (&shape, POWERPOINT),
+            (&shape, WORD),
+        ] {
+            assert!(drawn(element, rules).1.contains("userSpaceOnUse"), "{element:?}");
+        }
+    }
 }
 
 /// The clip that cuts a picture to a shape is inside its filter, so its shadow is not cut.

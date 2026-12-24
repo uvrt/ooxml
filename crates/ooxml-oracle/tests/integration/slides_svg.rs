@@ -301,6 +301,46 @@ fn the_alternate_choice_eraser_erases_only_which_member() {
     assert!(!same(&text("A"), &text("B")), "a unit with text is not a picture");
 }
 
+/// A deck's chart lines and slices at their stated width, 1.5 pt where none is stated, and not
+/// scaled with the path (`freeform-paths.json`, `chart_line` and `on_screen`): the VRT's line and
+/// radar charts, whose lines state none.
+#[test]
+fn a_charts_lines_are_as_thick_as_stated() {
+    let gallery = include_bytes!("../../frozen/pptx2svg/decks/vrt/chart-gallery.pptx");
+    let package =
+        ooxml_opc::Package::open(std::sync::Arc::from(gallery.as_slice()), &ooxml_opc::Limits::default()).unwrap();
+    let deck = ooxml_slides::Deck::read(package).unwrap();
+    let svgs = ooxml_oracle::slides_svg::deck_svgs(&deck).unwrap();
+    for (slide, lines) in [(3, 3), (10, 2)] {
+        let svg = &svgs[slide - 1];
+        let paths = svg.split("<path ").skip(1).map(|p| p.split('>').next().unwrap());
+        let series: Vec<&str> = paths.filter(|p| p.contains("stroke-width=\"2\"")).collect();
+        assert_eq!(series.len(), lines, "slide {slide}");
+        assert!(
+            series.iter().all(|p| !p.contains("scale(")),
+            "slide {slide}: {series:?}"
+        );
+    }
+}
+
+/// The `custom-path-scale` eraser (custom-path-outline-2026-12-24) erases a path's own scale and
+/// fill rule, and nothing else: not where it runs, nor its stated width, and no path of a preset.
+#[test]
+fn the_custom_path_eraser_erases_only_the_scale() {
+    use ooxml_oracle::slides_svg::erase;
+    let path = |width: &str, data: &str, more: &str| {
+        format!("<g><path fill=\"none\" stroke-width=\"{width}\" d=\"{data}\"{more}></path></g>")
+    };
+    let erased = |p: &str| erase("custom-path-scale", p);
+    let ours = |width: &str, data: &str| erased(&path(width, data, " fill-rule=\"evenodd\""));
+    let theirs = erased(&path("2", "M 0 30 L 60 0", " transform=\"scale(1.5, 2)\""));
+    assert_eq!(theirs, ours("2", "M 0 60 L 90 0"));
+    assert_ne!(theirs, ours("3", "M 0 60 L 90 0"), "another width");
+    assert_ne!(theirs, ours("2", "M 0 60 L 91 0"), "another place");
+    let preset = path("2", "M 0.5 60 L 90 0", "");
+    assert_eq!(erased(&preset), preset);
+}
+
 /// The `glyph-positions` eraser (glyph-positions-absent-faces-2026-12-15) erases where the
 /// glyphs of a text in a face the painter positions stand -- an `x` list or one `x`, the anchor,
 /// the spread -- and nothing else: not its text, size, colour or line advance, and not a text
