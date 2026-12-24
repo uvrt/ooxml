@@ -2314,3 +2314,12 @@ tool = "ppt_manage_slides"
 at = 5
 fields = ["result.checks.off_slide", "result.checks.off_slide[0].past", "result.checks.off_slide[0].shape", "result.checks.off_slide[0].text"]
 cause = "round 76: the added slide's list runs 256 pt below the slide's foot out of a box inside it, which off_slide now says"
+
+[[difference]]
+decision = "slide-placeholder-refs-2026-12-24"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p1]#1"
+tool = "batch"
+at = 4
+fields = ["result.data.ops[4].data.placeholders[1].idx", "result.data.ops[4].data.placeholders[1].name", "result.data.ops[4].data.placeholders[2].idx", "result.data.ops[4].data.placeholders[2].name"]
+cause = "round 77 (lane r77-turns): a new slide's placeholders say their idx and name where the slide has more than one of a type (two bodies here), so that a later op of the batch can name either"

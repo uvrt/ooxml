@@ -9,6 +9,7 @@ the signs of a zip bomb.  Nothing is decompressed to check it.
 from __future__ import annotations
 
 import io
+import re
 import struct
 import zipfile
 from collections.abc import Mapping
@@ -148,6 +149,35 @@ class Limits:
         per :data:`RENDER_ITEMS` begun, so a long task -- or a cold one, decoding a document's
         embedded fonts -- is not killed for its length."""
         return self.render_timeout * max(1, -(-int(count) // RENDER_ITEMS))
+
+    def stated(self) -> dict[str, str]:
+        """The numbers a tool's definition states of these limits, by the place its text
+        holds for each (``{max_batch_ops}``: :func:`in_places`).  A definition states a limit's number in no other way, so it is true of
+        the toolbox it is sent for."""
+        # (a format's render holds to the images alone, or to the pages too: what both allow)
+        numbers = {"images_per_render": min(self.max_images_per_call, self.max_pages_per_render),
+                   "rows_per_page": min(self.max_list_items, MAX_ROWS),
+                   "max_batch_ops": self.max_batch_ops,
+                   "max_cells_per_write": self.max_cells_per_write}
+        return {place: f"{number:,}" for place, number in numbers.items()}
+
+
+#: The most rows one page of a read holds, whatever ``Limits.max_list_items``.
+MAX_ROWS = 500
+
+_PLACE = re.compile(r"\{([a-z_]+)\}")
+
+
+def in_places(value: Any, numbers: Mapping[str, str]) -> Any:
+    """``value`` (a text, or a schema) with each place of ``numbers`` in its texts filled;
+    any other braces are kept."""
+    if isinstance(value, str):
+        return _PLACE.sub(lambda found: numbers.get(found[1], found[0]), value)
+    if isinstance(value, Mapping):
+        return {key: in_places(item, numbers) for key, item in value.items()}
+    if isinstance(value, list):
+        return [in_places(item, numbers) for item in value]
+    return value
 
 
 #: The views one ``render_timeout`` covers.

@@ -26,6 +26,7 @@ import copy
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable, Mapping, Sequence
 
+from .limits import Limits, in_places
 from .schema import NAME, NOT_PATHS, SubsetError, canonical, subset_problems, walk_properties
 from ..errors import ArgumentError
 
@@ -325,11 +326,35 @@ class Tool:
     #: application's own (``tool(...)``), or a tool several libraries share.  Not part of the
     #: definition (:meth:`same_definition`).
     library: str | None = None
+    #: The description, schema and kind descriptions as written, where they hold places for
+    #: an application's limits (``{max_batch_ops}``, :meth:`~.limits.Limits.stated`); the
+    #: tool's own state the default limits' numbers until :meth:`with_limits`.  ``None``: no
+    #: places.  Not part of the definition (:meth:`same_definition`).
+    written: tuple[str, dict[str, Any], Mapping[str, Mapping[str, str]]] | None = None
 
     def __post_init__(self) -> None:
+        if self.written is None:
+            written = (self.description, self.schema, self.kind_descriptions)
+            self._state(written, Limits())
+            if written != (self.description, self.schema, self.kind_descriptions):
+                self.written = written
         problems = definition_problems(self)
         if problems:
             raise SubsetError([f"{self.name}: {problem}" for problem in problems])
+
+    def _state(self, written: tuple[Any, ...], limits: Limits) -> None:
+        numbers = limits.stated()
+        self.description, self.schema, self.kind_descriptions = (
+            in_places(text, numbers) for text in written)
+
+    def with_limits(self, limits: Limits) -> "Tool":
+        """The tool as an application with ``limits`` offers it: itself, or a copy whose
+        texts state those limits."""
+        if self.written is None:
+            return self
+        stated = copy.copy(self)
+        stated._state(self.written, limits)
+        return stated
 
     @property
     def canonical(self) -> dict[str, Any]:

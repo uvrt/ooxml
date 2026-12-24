@@ -112,6 +112,15 @@ impl DeriveError {
         self
     }
 
+    /// The refusal of a sort by no column of the rows, saying what gives a count of them (a
+    /// sort alone was one: decision derive-sort-top-rows-2026-12-24).
+    pub(super) fn counting(mut self) -> DeriveError {
+        self.0
+            .message
+            .push_str("; for a count of the rows give measures [{fn: count}]");
+        self
+    }
+
     pub(super) fn options<S: Into<String>>(mut self, options: impl IntoIterator<Item = S>) -> DeriveError {
         self.0.options = options.into_iter().map(Into::into).collect();
         self

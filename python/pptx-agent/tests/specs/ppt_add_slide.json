@@ -28,7 +28,7 @@
     "type": "string"
    },
    "ref": {
-    "description": "Ref name for the slide.",
+    "description": "Ref name for the slide, e.g. page: later ops of a batch write its placeholders by type, idx or name ($page/title, $page/13).",
     "type": "string"
    },
    "title": {
