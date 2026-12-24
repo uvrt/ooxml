@@ -256,3 +256,74 @@ fn a_hidden_cell_a_kept_formula_refers_to_is_all_it_says() {
         assert_eq!(rests[0], Rests::Neither);
     }
 }
+
+/// Whatever is asked first, and whatever was kept of another moment, a cell of a workbook whose
+/// saved values stay is worth what it is worth alone.
+#[test]
+fn a_kept_value_does_not_depend_on_the_order_or_on_what_was_kept() {
+    const ROWS: u32 = 9;
+    let mut resting = [0; 3];
+    for seed in 0..3_000_u64 {
+        let mut state = seed;
+        let mut below = |n: u32| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            u32::try_from((state >> 33) % u64::from(n)).unwrap()
+        };
+        let (mut sheets, mut texts) = (Sheets::default(), Vec::new());
+        for row in 1..=ROWS {
+            let (a, b) = (below(ROWS) + 1, below(ROWS) + 1);
+            let text = match below(12) {
+                0 => "TODAY()".to_owned(),
+                1 => "NOW()".to_owned(),
+                2 => format!("OFFSET(A{a},0,0)"),
+                3 => format!("SUM(A{}:A{})", a.min(b), a.max(b)),
+                4 => format!("IF(A{a}>5,A{b},TODAY())"),
+                5 => format!("IFERROR(A{a},NOPE(A{b}))"),
+                6 => format!("NOPE(A{a})"),
+                7 => format!("A{a}*2+OFFSET(A{b},0,0)"),
+                8 => "7".to_owned(),
+                _ => format!("A{a}+A{b}"),
+            };
+            sheets.formula(at(1, row, 1), &text);
+            texts.push(text);
+            if below(4) > 0 {
+                sheets.saved.insert(at(1, row, 1), Value::Number(f64::from(row)));
+            }
+        }
+        let setup = |clock| Setup {
+            keeps: true,
+            ..on(clock)
+        };
+        let alone = |clock, row| {
+            let mut run = Calculation::new(&sheets, &Never, setup(clock));
+            let value = run.value(at(1, row, 1)).unwrap();
+            (value, run.rests(at(1, row, 1)))
+        };
+        let expected = [DAY, LATER, NEXT].map(|clock| (1..=ROWS).map(|row| alone(clock, row)).collect::<Vec<_>>());
+        for (_, rests) in &expected[0] {
+            resting[rests.1 as usize] += 1;
+        }
+        for up in [true, false] {
+            let mut kept = (Results::default(), DAY);
+            for (clock, expected_at) in [(DAY, 0), (LATER, 1), (NEXT, 2), (DAY, 0)] {
+                let mut run =
+                    Calculation::new(&sheets, &Never, setup(clock)).with(kept.0.at(Some(kept.1), Some(clock)));
+                for step in 1..=ROWS {
+                    let row = if up { step } else { ROWS + 1 - step };
+                    let value = run.value(at(1, row, 1)).unwrap();
+                    let found = (value, run.rests(at(1, row, 1)));
+                    let alone = &expected[expected_at][row as usize - 1];
+                    assert_eq!(
+                        &found, alone,
+                        "seed {seed} A{row}, up {up}: {texts:?} {:?}",
+                        sheets.saved
+                    );
+                }
+                kept = (run.into_results(), clock);
+            }
+        }
+    }
+    assert!(resting.iter().all(|n| *n > 1_000), "{resting:?}");
+}
