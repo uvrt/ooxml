@@ -181,8 +181,8 @@ fn field_attr(meta: &ParseNestedMeta, out: &mut FieldAttrs) -> syn::Result<()> {
             out.description = Some(text.value());
             return Ok(());
         }
-        "single_as_list" | "map_as_pairs" | "empty_is_absent" | "refs" | "datasets" | "sources" | "rows_or_one"
-        | "facts" => Modifier::Flag(key),
+        "single_as_list" | "map_as_pairs" | "empty_is_absent" | "sent_required" | "not_sent" | "refs" | "datasets"
+        | "sources" | "rows_or_one" | "facts" => Modifier::Flag(key),
         "minimum" | "maximum" => {
             let value: Expr = meta.value()?.parse()?;
             let Some(float) = number_kind(&value) else {
@@ -191,7 +191,9 @@ fn field_attr(meta: &ParseNestedMeta, out: &mut FieldAttrs) -> syn::Result<()> {
             Modifier::Bound(key, value, float)
         }
         "min_length" | "max_length" | "min_items" | "max_items" => Modifier::Count(key, meta.value()?.parse()?),
-        "alias" | "names_as" | "refused_alias" | "items_describe" => Modifier::Str(key, meta.value()?.parse()?),
+        "alias" | "names_as" | "refused_alias" | "items_describe" | "text_as" => {
+            Modifier::Str(key, meta.value()?.parse()?)
+        }
         "format" => Modifier::Format(meta.value()?.parse()?),
         "default" => Modifier::Value(key, meta.value()?.parse()?),
         "value_alias" | "kind_description" => match string_list(meta)?.as_slice() {

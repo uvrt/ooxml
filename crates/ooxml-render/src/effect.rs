@@ -6,8 +6,9 @@
 //! Must not: draw the element the filter goes on.
 
 use crate::context::Painter;
+use crate::rules::EffectShapes;
 use crate::units::emu_to_px_at;
-use ooxml_drawingml::drawable::{BlipEffects, Effects};
+use ooxml_drawingml::drawable::{BlipEffects, Effects, Transform};
 use ooxml_scene::drawing_num as num;
 use ooxml_scene::markup::{Attr, Element, Tag, Value};
 
@@ -43,8 +44,12 @@ fn merge(result: &str, first: &str, second: &str) -> Element {
     ])
 }
 
-fn shadow_offset(blur_radius: f64, distance: f64, direction: f64, dpi: f64) -> (f64, f64, f64) {
-    let std_dev = emu_to_px_at(blur_radius, dpi) / 2.0;
+/// How effects are drawn, and the dpi they are drawn at.
+type Scale = (EffectShapes, f64);
+
+/// A shadow's standard deviation and offset, px.
+fn shadow_offset(blur_radius: f64, distance: f64, direction: f64, (shapes, dpi): Scale) -> (f64, f64, f64) {
+    let std_dev = emu_to_px_at(blur_radius, dpi) / spread(shapes);
     let distance = emu_to_px_at(distance, dpi);
     let radians = direction.to_radians();
     (
@@ -54,7 +59,61 @@ fn shadow_offset(blur_radius: f64, distance: f64, direction: f64, dpi: f64) -> (
     )
 }
 
-fn glow_and_soft_edge(effects: &Effects, primitives: &mut Vec<Element>, dpi: f64) -> &'static str {
+/// How many standard deviations a shadow's blur radius is.
+fn spread(shapes: EffectShapes) -> f64 {
+    match shapes {
+        EffectShapes::HalfRadius => 2.0,
+        EffectShapes::ThirdRadius => 3.0,
+    }
+}
+
+/// The steps of [`soft_edge_table`].
+const SOFT_EDGE_STEPS: u32 = 64;
+
+/// How many radii inside the outline a soft edge is half opaque.
+const SOFT_EDGE_MIDDLE: f64 = 0.88;
+
+/// The share of a normal distribution below `z` (Abramowitz and Stegun 26.2.17, within 1e-7).
+fn normal(z: f64) -> f64 {
+    let t = 1.0 / (1.0 + 0.231_641_9 * z.abs());
+    let sum = [
+        0.319_381_530,
+        -0.356_563_782,
+        1.781_477_937,
+        -1.821_255_978,
+        1.330_274_429,
+    ]
+    .iter()
+    .rev()
+    .fold(0.0, |sum, c| (sum + c) * t);
+    let above = (-z * z / 2.0).exp() / (2.0 * std::f64::consts::PI).sqrt() * sum;
+    if z < 0.0 {
+        above
+    } else {
+        1.0 - above
+    }
+}
+
+/// What a soft edge makes of the shape's alpha blurred by its radius: a point `z` radii inside
+/// the outline, whose blurred alpha is `normal(z)`, is drawn as PowerPoint's outline moved in
+/// by 0.88 of the radius and blurred by a third of it, as fitted at four radii and two zooms
+/// (powerpoint/observations/shape-effects.json, `fits`). (Moving it in by `feMorphology` costs
+/// the square of the radius for every pixel.)
+fn soft_edge_table() -> String {
+    let mut z = -4.0;
+    let values: Vec<String> = (0..=SOFT_EDGE_STEPS)
+        .map(|step| {
+            let alpha = f64::from(step) / f64::from(SOFT_EDGE_STEPS);
+            while z < 4.0 && normal(z) < alpha {
+                z += 0.01;
+            }
+            num(round2(normal(3.0 * (z - SOFT_EDGE_MIDDLE))))
+        })
+        .collect();
+    values.join(" ")
+}
+
+fn glow_and_soft_edge(effects: &Effects, primitives: &mut Vec<Element>, (shapes, dpi): Scale) -> &'static str {
     let mut last = "SourceGraphic";
     if let Some(radius) = effects.soft_edge {
         let r = num(emu_to_px_at(radius, dpi));
@@ -62,11 +121,26 @@ fn glow_and_soft_edge(effects: &Effects, primitives: &mut Vec<Element>, dpi: f64
             Tag::FeGaussianBlur,
             &[("in", "SourceAlpha"), ("stdDeviation", &r), ("result", "softEdgeMask")],
         ));
+        let mask = match shapes {
+            EffectShapes::HalfRadius => "softEdgeMask",
+            EffectShapes::ThirdRadius => {
+                primitives.push(
+                    Element::open(Tag::FeComponentTransfer)
+                        .word("in", "softEdgeMask")
+                        .word("result", "softEdgeInner")
+                        .holding(vec![el(
+                            Tag::FeFuncA,
+                            &[("type", "table"), ("tableValues", &soft_edge_table())],
+                        )]),
+                );
+                "softEdgeInner"
+            }
+        };
         primitives.push(el(
             Tag::FeComposite,
             &[
                 ("in", "SourceGraphic"),
-                ("in2", "softEdgeMask"),
+                ("in2", mask),
                 ("operator", "in"),
                 ("result", "softEdgeResult"),
             ],
@@ -118,13 +192,18 @@ fn glow_and_soft_edge(effects: &Effects, primitives: &mut Vec<Element>, dpi: f64
     last
 }
 
-fn shadows(effects: &Effects, mut last: &'static str, primitives: &mut Vec<Element>, dpi: f64) {
+fn shadows(effects: &Effects, mut last: &'static str, primitives: &mut Vec<Element>, scale: Scale) {
     if let Some(s) = &effects.outer_shadow {
-        let (std_dev, dx, dy) = shadow_offset(s.blur_radius, s.distance, s.direction, dpi);
+        let source = if last == "softEdgeResult" && scale.0 == EffectShapes::ThirdRadius {
+            last // PowerPoint casts the softened shape's shadow
+        } else {
+            "SourceAlpha"
+        };
+        let (std_dev, dx, dy) = shadow_offset(s.blur_radius, s.distance, s.direction, scale);
         primitives.push(el(
             Tag::FeGaussianBlur,
             &[
-                ("in", "SourceAlpha"),
+                ("in", source),
                 ("stdDeviation", &num(std_dev)),
                 ("result", "shadowBlur"),
             ],
@@ -158,12 +237,17 @@ fn shadows(effects: &Effects, mut last: &'static str, primitives: &mut Vec<Eleme
         primitives.push(merge("outerShadowMerge", "shadowFinal", last));
         last = "outerShadowMerge";
     }
-    inner_shadow(effects, last, primitives, dpi);
+    inner_shadow(effects, last, primitives, scale);
 }
 
-fn inner_shadow(effects: &Effects, last: &'static str, primitives: &mut Vec<Element>, dpi: f64) {
+fn inner_shadow(effects: &Effects, last: &'static str, primitives: &mut Vec<Element>, scale: Scale) {
     if let Some(s) = &effects.inner_shadow {
-        let (std_dev, dx, dy) = shadow_offset(s.blur_radius, s.distance, s.direction, dpi);
+        // PowerPoint darkens the edge the direction points to: what is outside moves in from there
+        let from = match scale.0 {
+            EffectShapes::HalfRadius => s.direction,
+            EffectShapes::ThirdRadius => s.direction + 180.0,
+        };
+        let (std_dev, dx, dy) = shadow_offset(s.blur_radius, s.distance, from, scale);
         primitives.push(
             Element::open(Tag::FeComponentTransfer)
                 .word("in", "SourceAlpha")
@@ -229,8 +313,9 @@ pub fn render_effects(
 ) -> Option<Attr> {
     let effects = effects?;
     let mut primitives = Vec::new();
-    let last = glow_and_soft_edge(effects, &mut primitives, painter.dpi);
-    shadows(effects, last, &mut primitives, painter.dpi);
+    let shapes = painter.rules.effects;
+    let last = glow_and_soft_edge(effects, &mut primitives, (shapes, painter.dpi));
+    shadows(effects, last, &mut primitives, (shapes, painter.dpi));
     if primitives.is_empty() {
         return None;
     }
@@ -245,7 +330,7 @@ pub fn render_effects(
                 .word("height", "200%");
         }
         Some(b) => {
-            let (x, y, w, h) = effect_region(effects, b, painter.dpi);
+            let (x, y, w, h) = effect_region(effects, b, (shapes, painter.dpi));
             filter = filter
                 .word("filterUnits", "userSpaceOnUse")
                 .num("x", x)
@@ -261,8 +346,32 @@ pub fn render_effects(
     })
 }
 
-/// The filter region of `effects` over an element drawing within `bounds`, at `dpi`.
-pub fn effect_region(effects: &Effects, bounds: (f64, f64, f64, f64), dpi: f64) -> (f64, f64, f64, f64) {
+/// `effects` as they are drawn around an element placed by `t`, in the space it is placed in: a
+/// shadow that turns with it is turned as it is, one that does not keeps its direction.
+pub fn around(effects: &Effects, t: &Transform) -> Effects {
+    let mut out = effects.clone();
+    if let Some(shadow) = out.outer_shadow.as_mut().filter(|s| s.rotate_with_shape) {
+        shadow.direction = flipped(shadow.direction, t) + t.rotation;
+    }
+    if let Some(shadow) = out.inner_shadow.as_mut() {
+        shadow.direction = flipped(shadow.direction, t) + t.rotation;
+    }
+    out
+}
+
+fn flipped(mut angle: f64, t: &Transform) -> f64 {
+    if t.flip_h {
+        angle = 180.0 - angle;
+    }
+    if t.flip_v {
+        angle = -angle;
+    }
+    angle
+}
+
+/// The filter region of `effects` over an element drawing within `bounds`, as `shapes` draws
+/// them at `dpi`.
+pub fn effect_region(effects: &Effects, bounds: (f64, f64, f64, f64), (shapes, dpi): Scale) -> (f64, f64, f64, f64) {
     let mut side = 0.0_f64;
     for radius in [effects.soft_edge, effects.glow.as_ref().map(|g| g.radius)]
         .into_iter()
@@ -279,7 +388,7 @@ pub fn effect_region(effects: &Effects, bounds: (f64, f64, f64, f64), dpi: f64) 
         .as_ref()
         .map(|s| (s.blur_radius, s.distance, s.direction, true));
     for (blur, distance, direction, is_inner) in [outer, inner].into_iter().flatten() {
-        let (std_dev, dx, dy) = shadow_offset(blur, distance, direction, dpi);
+        let (std_dev, dx, dy) = shadow_offset(blur, distance, direction, (shapes, dpi));
         let mut reach = BLUR_REACH * std_dev;
         if is_inner {
             reach *= INNER_REACH / BLUR_REACH;

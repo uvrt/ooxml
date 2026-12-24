@@ -422,3 +422,54 @@ fn accepted_as_given_or_rebuilt_where_read_as_another() {
         ]
     );
 }
+
+/// A shadow, as an object or as its one word.
+#[derive(ToolArgs, Debug, PartialEq)]
+struct Shade {
+    #[arg(sent_required)]
+    color: Option<String>,
+    #[arg(sent_required, minimum = 0)]
+    blur: Option<f64>,
+}
+
+/// A tool whose definition shows other arguments than it reads.
+#[derive(ToolArgs, Debug, PartialEq)]
+#[tool(name = "toy_shown", description = "Exercise what a definition shows.", mutates)]
+struct Shown {
+    doc: String,
+    #[arg(sent_required, single_as_list)]
+    targets: Option<Vec<String>>,
+    #[arg(not_sent)]
+    target: Option<String>,
+    #[arg(text_as = "color")]
+    shade: Option<Shade>,
+}
+
+/// `sent_required`, `not_sent`, `text_as`: the definition's required list and its keys are not
+/// what a call is held to.
+#[test]
+fn a_definition_may_show_less_and_require_more_than_a_call_needs() {
+    let shown = Shown::spec().canonical_for(None);
+    assert_eq!(shown["required"], json!(["doc", "targets"]));
+    assert_eq!(shown["properties"].get("target"), None);
+    assert_eq!(shown["properties"]["shade"]["required"], json!(["color", "blur"]));
+    assert!(!shown.to_string().contains("sentRequired") && !shown.to_string().contains("orText"));
+    let (old, notes) = Shown::accept(json!({"doc": "d1", "target": "256.3"}), None).unwrap();
+    assert_eq!(
+        (old.target.as_deref(), old.targets, notes.len()),
+        (Some("256.3"), None, 0)
+    );
+    let (word, notes) = Shown::accept(json!({"doc": "d1", "shade": "none"}), None).unwrap();
+    let shade = Shade {
+        color: Some("none".to_owned()),
+        blur: None,
+    };
+    assert_eq!(word.shade, Some(shade));
+    assert_eq!(notes.len(), 1);
+    let refused = Shown::accept(json!({"doc": "d1", "aim": "256.3"}), None).unwrap_err();
+    let refused = refused.to_json().to_string();
+    assert!(
+        refused.contains("targets") && !refused.contains("\"target\""),
+        "{refused}"
+    );
+}

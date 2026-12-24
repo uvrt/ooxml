@@ -99,6 +99,7 @@ impl Lowering<'_> {
             transform: element.transform,
             child_transform: Transform::of(0.0, 0.0, width, height),
             children,
+            effects: None,
             meta: self.meta(element, scope, None),
         })))
     }

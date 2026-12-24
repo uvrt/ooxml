@@ -178,6 +178,46 @@ impl Field {
         self
     }
 
+    /// `sent_required` (an optional field only): the definition sent lists it as required
+    /// ([`crate::schema::Intent::sent_required`]).
+    #[must_use]
+    pub fn sent_required(mut self) -> Self {
+        self.optional_only("sent_required");
+        self.property.intent.sent_required = true;
+        self
+    }
+
+    /// `not_sent` (an optional field only): taken, but not in the definition sent
+    /// ([`crate::schema::Intent::not_sent`]).
+    #[must_use]
+    pub fn not_sent(mut self) -> Self {
+        self.optional_only("not_sent");
+        self.property.intent.not_sent = true;
+        self
+    }
+
+    /// `text_as`: a string is read as this object with only the string field `name`
+    /// ([`crate::schema::ObjectNode::text_as`]).
+    #[must_use]
+    pub fn text_as(mut self, name: &str) -> Self {
+        let text = |node: &crate::schema::ObjectNode| {
+            node.property(name)
+                .is_some_and(|p| matches!(p.schema.kind, Kind::String(_)))
+        };
+        match &mut self.property.schema.kind {
+            Kind::Object(node) if text(node) => node.text_as = Some(name.to_owned()),
+            _ => self.misfit("text_as"),
+        }
+        self
+    }
+
+    fn optional_only(&mut self, attribute: &str) {
+        if self.property.required {
+            self.problems
+                .push(format!("{}: {attribute} on a required field", self.property.name));
+        }
+    }
+
     /// The description of an array's items (an item object that says what it is).
     #[must_use]
     pub fn items_describe(mut self, text: &str) -> Self {

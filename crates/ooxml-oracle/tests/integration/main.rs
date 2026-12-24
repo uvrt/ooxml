@@ -26,6 +26,7 @@ mod slides_agent;
 mod slides_batch_refs;
 mod slides_checked;
 mod slides_diagrams;
+mod slides_effects;
 mod slides_faces;
 mod slides_follow;
 mod slides_from_workbook;

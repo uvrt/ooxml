@@ -1,5 +1,5 @@
 {
- "description": "Change shapes' position, size, rotation, flips, fill, gradient, outline, geometry, name, alt text or click link; only the fields given change. Also a slide's, layout's or master's background. Text and frames: ppt_set_text, ppt_format_text.",
+ "description": "Change shapes' position, size, rotation, flips, fill, gradient, shadow, outline, geometry, name, alt text or click link; only the fields given change. Also a slide's, layout's or master's background. Text and frames: ppt_set_text, ppt_format_text.",
  "input_schema": {
   "additionalProperties": false,
   "properties": {
@@ -56,8 +56,18 @@
        "additionalProperties": false,
        "properties": {
         "angle": {
-         "description": "Degrees. Default 90.",
+         "description": "Degrees, linear only. Default 90.",
          "type": "number"
+        },
+        "kind": {
+         "description": "linear, or from the middle (position 0) outwards in circles, rectangles or the shape's outline.",
+         "enum": [
+          "linear",
+          "circle",
+          "rect",
+          "shape"
+         ],
+         "type": "string"
         },
         "stops": {
          "items": {
@@ -81,7 +91,8 @@
         }
        },
        "required": [
-        "stops"
+        "stops",
+        "kind"
        ],
        "type": "object"
       },
@@ -152,12 +163,41 @@
        "description": "Degrees clockwise.",
        "type": "number"
       },
-      "target": {
-       "description": "Shape, e.g. 256.5 or $ref. A slide (256), layout (L2), master (M0) or all (Apply to All; graphics kept) sets its background: fill or gradient only.",
-       "type": "string"
+      "shadow": {
+       "additionalProperties": false,
+       "description": "Outer shadow of a shape, picture, line or group.",
+       "properties": {
+        "angle": {
+         "description": "Degrees: 0 right, 90 below.",
+         "type": "number"
+        },
+        "blur": {
+         "description": "Points.",
+         "type": "number"
+        },
+        "color": {
+         "description": "With its opacity, e.g. 000000 alpha=40%. none removes the shadow; inherit gives the theme's back.",
+         "type": "string"
+        },
+        "distance": {
+         "description": "Points from the shape.",
+         "type": "number"
+        }
+       },
+       "required": [
+        "color",
+        "blur",
+        "distance",
+        "angle"
+       ],
+       "type": "object"
+      },
+      "soft_edge": {
+       "description": "Edge faded over so many points; 0 removes.",
+       "type": "number"
       },
       "targets": {
-       "description": "Instead of target: several, each given this change.",
+       "description": "Shapes, each given this change, e.g. [\"256.5\"] or [\"$card\", \"256.7\"]. A slide (256), layout (L2), master (M0) or all (Apply to All; graphics kept) sets its background: fill or gradient only.",
        "items": {
         "type": "string"
        },
@@ -173,6 +213,9 @@
        "type": "number"
       }
      },
+     "required": [
+      "targets"
+     ],
      "type": "object"
     },
     "type": "array"

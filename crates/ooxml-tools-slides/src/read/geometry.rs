@@ -2,7 +2,8 @@
 //! `_shape_json`: one per shape of each sheet asked for, a group before its members, with its
 //! place in the stacking order, its frame and what it draws on the slide
 //! (`ooxml_slides_layout::resolve::geometry`; a table's height its rows' as fitted,
-//! `fit_tables`), its fill and outline (the colour as written with the colour it resolves to),
+//! `fit_tables`), its fill and outline (the colour as written with the colour it resolves to), its gradient,
+//! shadow and soft edge (`effects`),
 //! its text's sizes and colours and its symbols (`symbols`), its connections, its picture's pixels
 //! and its table's cells; a freeform's outline as the path data `ppt_add_shape` takes
 //! ([`outline`]), in the points of its `box`.
@@ -16,6 +17,7 @@
 
 use crate::checks::Measuring;
 use crate::read::compact::Listed;
+use crate::read::effects::{drawn_gradient_json, effects_into, gradient_json};
 use crate::read::faces::{asked, faces_json, Drawing};
 use crate::read::outline::{related, ReadError, REL};
 use crate::read::sheet::{box_pt, pt, Frame, Member, Shape, Sheet};
@@ -339,9 +341,7 @@ impl At<'_, '_> {
         if kind == "sp" {
             data.insert("preset".into(), shape.preset().map_or(Value::Null, Value::from));
             outline(shape, bounds, drawn, &mut data);
-            if let Some(fill) = Self::fill(resolved) {
-                data.insert("fill".into(), with_mode(fill, shape));
-            }
+            Self::filled(shape, resolved, &mut data);
             if let Some((resolution, body)) = resolved.and_then(|r| body_of(r).map(|b| (r, b))) {
                 self.text(shape, resolution.layer, body, &mut data);
             }
@@ -351,6 +351,7 @@ impl At<'_, '_> {
                 data.insert("line".into(), line);
             }
         }
+        effects_into(shape, resolved.and_then(|r| r.effects.as_ref()), &mut data);
         match kind {
             "cxnSp" => {
                 for (end, tag) in [("from", "stCxn"), ("to", "endCxn")] {
@@ -419,6 +420,35 @@ impl At<'_, '_> {
             Resolved::Image(_) => "image",
         };
         Some(json!({ "kind": kind }))
+    }
+
+    /// Its fill, and the gradient where it is one.
+    fn filled(shape: &Shape<'_>, resolved: Option<&Resolution>, data: &mut Map<String, Value>) {
+        if let Some(fill) = Self::fill(resolved) {
+            data.insert("fill".into(), with_mode(fill, shape));
+        }
+        if let Some(gradient) = Self::gradient(resolved) {
+            data.insert("gradient".into(), gradient);
+        }
+    }
+
+    /// A gradient it is filled with, as the tools' `gradient` takes one: as the shape or its
+    /// placeholder states it, else (its theme's) as drawn.
+    fn gradient(resolved: Option<&Resolution>) -> Option<Value> {
+        let Kind::Shape(look) = &resolved?.kind else {
+            return None;
+        };
+        if let Some(FillSource::Stated {
+            fill: Fill::Gradient(stated),
+            ..
+        }) = look.fill_source.as_ref()
+        {
+            return Some(gradient_json(stated));
+        }
+        match &look.fill.as_ref()?.fill {
+            Resolved::Gradient(drawn) => Some(drawn_gradient_json(drawn)),
+            _ => None,
+        }
     }
 
     /// A colour as 0.1's `color_json` gives it: as written and as resolved on this sheet.

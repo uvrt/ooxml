@@ -1,5 +1,5 @@
 //! Owns: `ppt_set_shape` (pptx-agent 0.1's): shapes moved, sized, turned, flipped, given a
-//! fill, a gradient, an outline, a preset geometry, adjustments or a name, item by item in
+//! fill, a gradient, an outline, a shadow, a soft edge, a preset geometry, adjustments or a name, item by item in
 //! 0.1's order, then its alt text, alt text title and click hyperlink (round 61); a table's columns or rows rescaled with its frame (a warning where its rows
 //! changed); and, as 0.1 follows each change, the groups around a moved or sized shape
 //! fitted again and every connector glued to it routed again ([`super::glued`]). The reply
@@ -13,19 +13,21 @@
 //! Must not: check the deck after the edit (the format's checks) or commit (its editor does).
 
 use super::frames::{slide_bounds, transform_of};
+use super::look::{effects_of, effects_said, fill_and_gradient, gradient_of, holder_of, looked, Look};
 use super::moving;
 use super::picture_fill::picture_filled;
 use super::{emu, fill_of, nothing_changed, outline_of, says_nothing, shape_at, with_kept};
-use crate::args::{SetShape, SetShapeGradient, SetShapeItem};
+use crate::args::{SetShape, SetShapeItem};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
 use crate::read::sheet::{box_pt, pt};
 use crate::shapes::fit::inherited_frame;
 use crate::targets::{named, ItemOf, Named};
-use crate::text::spec::{colour_refusal, deck_colour};
+use crate::text::spec::deck_colour;
 use crate::text::{links, Found};
+use ooxml_drawingml::shape_effects::EffectsChange;
 use ooxml_drawingml::shape_props::{
-    is_preset, preset_names, set_adjustments, set_fill, set_outline, set_preset, Fill, Gradient, Transform,
+    is_preset, preset_names, set_adjustments, set_fill, set_outline, set_preset, Fill, Transform,
 };
 use ooxml_drawingml::table_grid::Axis;
 use ooxml_drawingml::transform::{ensure_frame, rotation_of, set_flip, set_rotation};
@@ -329,7 +331,7 @@ impl Item<'_> {
     fn apply(&self, working: &mut Working, judged: &mut Judged, warnings: &mut Vec<String>) -> Result<(), ToolError> {
         let kind = self.kind(working)?;
         let followed = self.geometry(working, kind, (judged, warnings))?;
-        self.look(working, kind, judged)?;
+        self.look(working, kind, (judged, warnings))?;
         if followed.reroute {
             moving::followed(working, self.found, false)?;
         }
@@ -409,15 +411,15 @@ impl Item<'_> {
     }
 
     /// The item's fill or gradient and outline, in 0.1's order, then [`Self::described`].
-    fn look(&self, working: &mut Working, kind: &str, judged: &mut Judged) -> Result<(), ToolError> {
+    fn look(
+        &self,
+        working: &mut Working,
+        kind: &str,
+        (judged, warnings): (&mut Judged, &mut Vec<String>),
+    ) -> Result<(), ToolError> {
         let item = self.item;
         if item.fill.is_some() && item.gradient.is_some() {
-            return Err(ToolError::refusal(
-                Refusal::InvalidArguments,
-                "give fill or gradient, not both",
-                WayOut::names(["fill", "gradient"]).unwrap_or_else(|| WayOut::one(Value::from("fill"))),
-            )
-            .at(format!("{}.gradient", self.field)));
+            return Err(fill_and_gradient(self.field));
         }
         if let Some(image) = self.image {
             self.judged(working, judged, "fill", |working| {
@@ -438,7 +440,7 @@ impl Item<'_> {
             self.judged(working, judged, "fill", |working| self.filled(working, kind, &fill))?;
         }
         if let Some(gradient) = &item.gradient {
-            let gradient = gradient_of(gradient)?;
+            let gradient = gradient_of(gradient, warnings)?;
             self.judged(working, judged, "gradient", |working| {
                 self.filled(working, kind, &Fill::Gradient(gradient))
             })?;
@@ -468,7 +470,47 @@ impl Item<'_> {
                 })
             })?;
         }
+        self.effects(working, kind, judged, warnings)?;
         self.described(working, judged)
+    }
+
+    /// The item's shadow and soft edge.
+    ///
+    /// # Errors
+    /// A graphic frame, which has none of its own; as [`looked`].
+    fn effects(
+        &self,
+        working: &mut Working,
+        kind: &str,
+        judged: &mut Judged,
+        warnings: &mut Vec<String>,
+    ) -> Result<(), ToolError> {
+        let shadow = effects_of(self.item.shadow.as_ref(), None).map_err(|e| e.at(format!("{}.shadow", self.field)))?;
+        let soft_edge = effects_of(None, self.item.soft_edge)?;
+        for (property, effects) in [("shadow", shadow), ("soft_edge", soft_edge)] {
+            if effects == EffectsChange::default() {
+                continue;
+            }
+            let at = format!("{}.{property}", self.field);
+            let Some(holder) = holder_of(kind) else {
+                return Err(ToolError::refusal(
+                    Refusal::InvalidArguments,
+                    format!(
+                        "{} is a table, chart or diagram, which takes no {property} here; shapes, pictures, connectors \
+                         and groups do: a shape of its size behind it can carry one",
+                        self.address
+                    ),
+                    WayOut::one(Value::from("ppt_add_shape")),
+                )
+                .at(at));
+            };
+            let look = Look { fill: None, effects };
+            self.judged(working, judged, property, |working| {
+                looked(working, self.found, holder, &look).map_err(|e| e.at(at))
+            })?;
+            effects_said(working, self.found, &self.address, &look.effects, warnings)?;
+        }
+        Ok(())
     }
 
     /// The item's name, alternative text and link, in 0.1's order.
@@ -656,10 +698,9 @@ impl Item<'_> {
     /// # Errors
     /// A graphic frame, which has no fill of its own.
     fn filled(&self, working: &mut Working, kind: &str, fill: &Fill) -> Result<(), ToolError> {
-        let holder = match kind {
-            "grpSp" => "grpSpPr",
-            "sp" | "pic" | "cxnSp" => "spPr",
-            _ if *fill == Fill::Inherit => return Ok(()),
+        let holder = match holder_of(kind) {
+            Some(holder) => holder,
+            None if *fill == Fill::Inherit => return Ok(()),
             _ => {
                 let at = if matches!(fill, Fill::Gradient(_)) {
                     "gradient"
@@ -752,30 +793,6 @@ impl Item<'_> {
     }
 }
 
-/// A gradient argument as `shape_props` writes it (0.1's `set_gradient_fill`): each stop's
-/// position in thousandths of a percent, its angle (90 where not given) within one turn.
-///
-/// # Errors
-/// Fewer than two stops; a colour that is not one.
-fn gradient_of(given: &SetShapeGradient) -> Result<Gradient, ToolError> {
-    if given.stops.len() < 2 {
-        return Err(ToolError::refusal(
-            Refusal::InvalidArguments,
-            "a gradient needs at least two stops",
-            WayOut::one(json!({"stops": [{"position": 0, "color": "accent1"}, {"position": 100, "color": "accent2"}]})),
-        ));
-    }
-    let mut stops = Vec::new();
-    for stop in &given.stops {
-        let colour = deck_colour(&stop.color).map_err(colour_refusal)?;
-        stops.push((super::frames::whole(stop.position / 100.0 * 100_000.0), colour));
-    }
-    Ok(Gradient {
-        stops,
-        angle: rotation_of(given.angle.unwrap_or(90.0)),
-    })
-}
-
 /// Whether `shape` is a picture of an SVG image (a blip with Office's SVG extension).
 fn is_svg_picture(shape: &Element) -> bool {
     fn has_svg(element: &Element) -> bool {
@@ -816,5 +833,7 @@ fn no_geometry(address: &str, kind: &str, field: &str) -> ToolError {
     .at(field)
 }
 
+#[cfg(test)]
+mod effects_tests;
 #[cfg(test)]
 mod tests;

@@ -4,7 +4,7 @@
 //! characters are drawn at, the autofit scale applied), colour and face (the most
 //! characters'), its text's layout (per level: alignment, line spacing, space before and
 //! after, bullet, each the level's first paragraph with text's or `mixed`; the frame's
-//! anchor, insets, autofit and direction), its fill and its outline's colour and width; a
+//! anchor, insets, autofit and direction), its fill, its outline's colour and width, its shadow and soft edge; a
 //! table's rows, columns, cells' insets and borders ([`table_values`]); with what a fix
 //! writes for each.
 //!
@@ -12,13 +12,14 @@
 
 use crate::checks::overrides_of;
 use crate::read::compact::{drawn_runs, Drawn};
+use crate::read::effects::shadow_json;
 use crate::read::geometry::{anchor_name, autofit_name, body_of, colour_text, hex, own_line, stated_text};
 use crate::read::sheet::Shape;
-use ooxml_base::pyfmt::{round, round2};
+use ooxml_base::pyfmt::{general, round, round2};
 use ooxml_colour::SourceColour;
 use ooxml_drawingml::drawable::Bullet;
 use ooxml_drawingml::read::colour::colour_node;
-use ooxml_drawingml::resolve::{Resolved, ResolvedOutline};
+use ooxml_drawingml::resolve::{Resolved, ResolvedEffects, ResolvedOutline};
 use ooxml_drawingml::source::Fill;
 use ooxml_drawingml::text::Spacing;
 use ooxml_slides::compare::{
@@ -111,8 +112,37 @@ pub(crate) fn measure(
                 set(&mut out, "line_width", 0, Measured::of(Measure::Number(width)));
             }
         }
+        if let Some((_, resolved)) = &resolved {
+            let effects = resolved.effects.as_ref();
+            set(&mut out, "shadow", 0, shadow(shape, effects));
+            let radius = effects.and_then(|e| e.soft_edge).unwrap_or(0.0);
+            set(&mut out, "soft_edge", 0, Measured::of(Measure::Number(points(radius))));
+        }
     }
     out
+}
+
+/// The shadow as drawn, `none` or its colour, blur, distance and angle in one text; its fix
+/// the `shadow` that writes it.
+fn shadow(shape: &Shape<'_>, effects: Option<&ResolvedEffects>) -> Measured {
+    let Some(drawn) = effects.and_then(|e| e.outer_shadow.as_ref()) else {
+        return text("none", Some("none"));
+    };
+    let fix = shadow_json(shape, drawn);
+    let said = |name: &str| {
+        fix.get(name)
+            .map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_owned))
+    };
+    let parts: Vec<String> = ["blur", "distance", "angle"]
+        .iter()
+        .filter_map(|name| Some(format!("{name} {}", said(name)?)))
+        .collect();
+    let colour = hex(drawn.colour.rgb);
+    let opacity = general(drawn.colour.alpha * 100.0, 4);
+    Measured {
+        fix: Some(Value::Object(fix.clone())),
+        ..Measured::of(Measure::Text(format!("{colour} {opacity}% {}", parts.join(" "))))
+    }
 }
 
 fn set(shape: &mut Compared, name: &str, level: i64, value: Measured) {

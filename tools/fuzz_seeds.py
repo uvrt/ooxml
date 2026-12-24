@@ -83,7 +83,7 @@ def fuzz_seeds(out: Path) -> dict[str, int]:
     import hashlib
     import zipfile
 
-    counts = {"package": 0, "xml": 0, "metafile": 0, "font": 0, "eot": 0, "mtx": 0, "markdown": 0, "data": 0, "picture": 0, "jpeg": 0, "tiff": 0, "plan": 0, "formula": 0}
+    counts = {"package": 0, "xml": 0, "metafile": 0, "font": 0, "eot": 0, "mtx": 0, "markdown": 0, "data": 0, "picture": 0, "jpeg": 0, "tiff": 0, "plan": 0, "formula": 0, "path": 0}
     seen: set[str] = set()
 
     def keep(kind: str, data: bytes) -> None:

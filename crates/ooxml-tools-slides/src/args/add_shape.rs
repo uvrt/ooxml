@@ -1,10 +1,12 @@
 //! Owns: `ppt_add_shape`'s definition (pptx-agent 0.1.27's, with a run's `symbol`: decision
-//! symbol-write-2026-12-15; a shape of one's own from a `path`, decision
+//! symbol-write-2026-12-15; a gradient, a shadow and a soft edge, decision
+//! shape-effects-2026-12-24; a shape of one's own from a `path`, decision
 //! shape-from-path-2026-12-24, for which `preset` and `box` are no longer required).
 //!
 //! Must not: hold a handler.
 
 use super::common::{Adjustment, Bounds, Line, Paragraph, TextFrame};
+use super::look::{Gradient, Shadow};
 use ooxml_tools::{ArgEnum, ReadsWhen, ToolArgs};
 
 #[allow(missing_docs)]
@@ -75,7 +77,14 @@ pub struct AddShapeItem {
     pub fit_height: Option<bool>,
     /// Colour or none. Default the theme's; arcs, brackets, braces: none.
     pub fill: Option<String>,
+    /// Instead of fill.
+    pub gradient: Option<Gradient>,
     pub line: Option<Line>,
+    #[arg(text_as = "color")]
+    pub shadow: Option<Shadow>,
+    /// Edge faded over so many points.
+    #[arg(minimum = 0, maximum = 1000)]
+    pub soft_edge: Option<f64>,
     /// Preset adjustments.
     pub adjustments: Option<Vec<Adjustment>>,
     /// Measuring: measure as this shape (font, insets, placeholder) instead of preset.
