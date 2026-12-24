@@ -31,7 +31,7 @@ dependencies = ["ooxml-edit>=0.131.7", "ooxml-core>=0.13.17"]
 [project.optional-dependencies]
 # docx-agent: tests/test_mixed.py holds a toolbox of decks and Word documents.  ruff: the
 # linter, which CI's build job runs at the same pin ([tool.ruff] below).
-dev = ["pytest>=7", "docx-agent", "ruff==0.17.2"]
+dev = ["pytest>=7", "docx-agent", "ruff==0.17.8"]
 
 [project.urls]
 Homepage = "https://github.com/uvrt/pptx-agent"

@@ -42,8 +42,8 @@ dev = [
   "fonttools>=4.40",
   # Pinned, and CI's build job installs the same versions: a new release's new findings
   # then arrive as a pull request that bumps these, not as a red main.
-  "ruff==0.17.2",
-  "mypy==2.4.0",
+  "ruff==0.17.8",
+  "mypy==2.5.0",
 ]
 # `ooxml-fonts` is deliberately NOT in `dev`: it is not on PyPI, so naming it there makes
 # `pip install -e '.[dev]'` fail against the index.  Install it from the checkout instead:

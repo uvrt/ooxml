@@ -40,7 +40,8 @@ name: Rust
 #   failing a regression; before it, the stream's differential harness released (every oracle
 #   input, the release-only known differences); nightly and manual runs only, outside
 #   `required (rust)`;
-# - `cargo-deny`: licences, duplicate versions, sources and advisories (deny.toml);
+# - `cargo-deny` (advisories.yml): both Cargo.lock files' advisories, licences, duplicate
+#   versions and sources (deny.toml), and the Python requirements' advisories (pip-audit);
 # - `fuzz`: fuzz/'s twenty-two targets, 4 minutes each.  Not part of `required (rust)`: a find
 #   shows as a failed job with the crashing input uploaded, without blocking a merge.  On a
 #   pull request that changes the targets or their crates, `lint` only builds them.
@@ -81,7 +82,7 @@ jobs:
       sheets: ${{ steps.plan.outputs.rust_sheets }}
       stream: ${{ steps.plan.outputs.rust_stream }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
       - id: plan
@@ -94,13 +95,14 @@ jobs:
     if: needs.plan.outputs.rust == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
+          toolchain: stable
           components: rustfmt, clippy
       # prefix-key: rust-cache keys on the dependencies only, not on Cargo.toml's [profile.dev]; a new
       # prefix when that profile changes, or every run rebuilds the dependencies the cache no longer fits.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: v1-rust
       - name: cargo fmt --check
@@ -159,11 +161,13 @@ jobs:
               cargo test --workspace --exclude ooxml-word-model --exclude ooxml-oracle --exclude ooxml-word-layout \
                 --exclude ooxml-word-edit --exclude ooxml-word-pages
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
       # prefix-key: rust-cache keys on the dependencies only, not on Cargo.toml's [profile.dev]; a new
       # prefix when that profile changes, or every run rebuilds the dependencies the cache no longer fits.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: v1-rust
           key: test-${{ matrix.key }}
@@ -182,9 +186,11 @@ jobs:
     if: needs.plan.outputs.rust == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Build
         run: cargo test --locked --release -p ooxml-oracle --test integration --no-run
       # The test writes its counts to host-replay.json whether it passes or not.
@@ -213,7 +219,7 @@ jobs:
               print(f"- stale: {e}")
           sys.exit(1 if s["different"] or waiting or s.get("stale") else 0)
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: host-replay
@@ -226,10 +232,12 @@ jobs:
     if: needs.plan.outputs.module == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
 
@@ -246,10 +254,12 @@ jobs:
     if: needs.plan.outputs.module == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - name: Install
@@ -259,7 +269,7 @@ jobs:
       # python-tests.yml: from the apt mirror once, then from the Actions cache.
       - name: Restore the open substitute fonts from the cache
         id: substitute-fonts
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/substitute-fonts
           key: substitute-fonts-${{ runner.os }}-fonts-crosextra-carlito-fonts-crosextra-caladea-fonts-liberation-v1
@@ -282,7 +292,7 @@ jobs:
             done
       - name: Save the open substitute fonts to the cache
         if: steps.substitute-fonts.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/substitute-fonts
           key: ${{ steps.substitute-fonts.outputs.cache-primary-key }}
@@ -323,11 +333,13 @@ jobs:
     if: needs.plan.outputs.loom == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
       # Its own target dir: --cfg loom rebuilds every crate, and would otherwise evict the
       # ordinary build from the cache.
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: ". -> target/loom"
           key: loom
@@ -343,9 +355,11 @@ jobs:
     if: needs.plan.outputs.data == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: data-bench
       # The limits are in crates/ooxml-data/tests/bench.rs; the runner's password-less sudo
@@ -361,9 +375,11 @@ jobs:
     if: needs.plan.outputs.sheets == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: sheets-bench
       # The limits are in crates/ooxml-session-sheets/tests/append_bench.rs.
@@ -378,12 +394,14 @@ jobs:
     if: needs.plan.outputs.stream == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: stream-bench
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       # docx-agent with ooxml-core built from this checkout: docx_agent.convert's leg.
@@ -406,10 +424,12 @@ jobs:
     if: needs.plan.outputs.oracles == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       # ooxml-edit 0.1's Python is the reference (tools/rust_oracles.py's docstring), frozen:
@@ -448,8 +468,8 @@ jobs:
     if: needs.plan.outputs.presets == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       # The preset table in ooxml-drawingml equals ooxml-common's PRESETS.
@@ -459,16 +479,10 @@ jobs:
         run: python crates/ooxml-drawingml/data/generate.py --check
 
   cargo-deny:
-    name: cargo-deny
+    name: dependencies
     needs: plan
     if: needs.plan.outputs.deny == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      # cargo-deny 0.20.2; deny.toml holds the policy (DEPENDENCIES.md's licences).
-      - uses: EmbarkStudios/cargo-deny-action@v2.1.1
-        with:
-          command: check
+    uses: ./.github/workflows/advisories.yml
 
   # Not required (the workflow's header).  Built as P0a ran it: stable rustc with
   # cargo-fuzz's coverage instrumentation (no sanitizer), for the runner's target so build
@@ -483,9 +497,11 @@ jobs:
     # never run (tools/test_ci.py holds the list to it).
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: "fuzz -> target"
           key: fuzz
@@ -515,7 +531,7 @@ jobs:
           exit $status
       - name: Upload the crashing inputs
         if: failure() || cancelled()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fuzz-crashes
           path: ${{ runner.temp }}/crashes/
