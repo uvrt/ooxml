@@ -2200,3 +2200,12 @@ tool = "check"
 at = 3
 fields = ["result.data.contrast_note"]
 cause = "production round 74, request 6 (decision contrast-over-pictures-2026-12-23): the note no longer speaks of entries behind unknown, which are listed under contrast_unknown with a note of their own; the entries are the same"
+
+[[difference]]
+decision = "shape-from-path-2026-12-24"
+stream = "tests/test_tools"
+case = "test_tools::test_a_key_one_level_off_says_where_it_belongs#1"
+tool = "ppt_add_shape"
+at = 3
+fields = ["result.error.valid_options[9]", "result.error.valid_options[10]", "result.error.valid_options[11]", "result.error.valid_options[12]", "result.error.valid_options[13]"]
+cause = "round 75 (decision shape-from-path-2026-12-24, #971): an item of ppt_add_shape may give path, so the keys its refusal of a misplaced key lists have path before preset; the message and its field are the same"
