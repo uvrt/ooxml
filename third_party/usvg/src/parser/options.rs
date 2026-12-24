@@ -13,6 +13,9 @@ use crate::{ImageHrefResolver, ImageRendering, ShapeRendering, Size, TextRenderi
 pub struct Options<'a> {
     /// Directory that will be used during relative paths resolving.
     ///
+    /// The library reads no file, so nothing here uses it (patched in for ooxml: see
+    /// third_party/PATCHES.md).
+    ///
     /// Expected to be the same as the directory that contains the SVG file,
     /// but can be set to any.
     ///
@@ -124,16 +127,6 @@ impl Default for Options<'_> {
 }
 
 impl Options<'_> {
-    /// Converts a relative path into absolute relative to the SVG file itself.
-    ///
-    /// If `Options::resources_dir` is not set, returns itself.
-    pub fn get_abs_path(&self, rel_path: &std::path::Path) -> std::path::PathBuf {
-        match self.resources_dir {
-            Some(ref dir) => dir.join(rel_path),
-            None => rel_path.into(),
-        }
-    }
-
     /// Mutably acquires the database.
     ///
     /// This clones the database if it is currently shared.

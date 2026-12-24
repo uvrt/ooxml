@@ -780,6 +780,8 @@ pub struct Group {
     pub child_transform: Transform,
     /// Its children.
     pub children: Vec<Element>,
+    /// Effects of its members together (`a:grpSpPr`'s).
+    pub effects: Option<Effects>,
     /// What addresses it.
     pub meta: Meta,
 }

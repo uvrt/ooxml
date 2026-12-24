@@ -203,6 +203,7 @@ pub fn placeholder(
         },
         child_transform: Transform::of(0.0, 0.0, w, h),
         children,
+        effects: None,
         meta,
     }))
 }

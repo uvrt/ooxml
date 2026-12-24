@@ -433,6 +433,33 @@ mod tests {
         }
     }
 
+    /// An SVG picture marked as a metafile's drawing links to a file: nothing of the file is
+    /// drawn, in a page handed over as SVG and in a slide of a deck.
+    #[test]
+    fn a_marked_pictures_linked_file_is_not_drawn() {
+        let file = std::env::temp_dir().join(format!("ooxml-slide-link-{}.png", std::process::id()));
+        std::fs::write(&file, crate::document::tests::RED).unwrap();
+        let marked = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" data-ooxml-metafile="gdi" width="8" height="8" viewBox="0 0 8 8"><image width="8" height="8" href="{}"/></svg>"#,
+            file.display()
+        );
+        let raster = SlideRaster::folders(&[], false);
+        let first = |held: Held| raster.raster_held(held, Fit::Original).unwrap().premultiplied()[..4].to_vec();
+        let page = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><image width="8" height="8" href="data:image/svg+xml;base64,{}"/></svg>"#,
+            ooxml_base::base64::encode(marked.as_bytes())
+        );
+        let page = first(raster.pictures.hold_written(&page, prepared));
+        let slide = crate::document::tests::slide_over_svg(marked.as_bytes());
+        // the deck's part is not taken for a metafile's drawing, so it is not written inline
+        let mut held = raster.pictures.hold(&slide.svg, &slide.pictures, prepared);
+        held.inline_metafiles();
+        assert!(held.svg.contains("image/svg+xml") && !held.svg.contains("ooxml-slide-link"));
+        let slide = first(raster.pictures.hold(&slide.svg, &slide.pictures, prepared));
+        std::fs::remove_file(&file).unwrap();
+        assert_eq!((page, slide), (vec![255; 4], vec![255; 4]));
+    }
+
     /// A slide drawn at a width is as tall as its document says at that width, rounded: an A4
     /// slide (595 x 842 pt, 1754.2 px tall at 150 dpi) 1240 px wide is 1240 x 1755, as
     /// PowerPoint's page rasterised at 150 dpi is; scaling its 793 x 1123 px own size made it

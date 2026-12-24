@@ -14,7 +14,7 @@
 //! shape inherits from its style.
 
 use crate::presets::{self, preset};
-use crate::text_format::replace_choice;
+use crate::text_format::{colour_element, replace_choice};
 use ooxml_base::pyfmt::{list, repr_str};
 use ooxml_colour::spec::ColourSpec;
 use ooxml_schema::orders::local as schema;
@@ -157,18 +157,44 @@ pub enum Fill {
     None,
     /// One colour (`a:solidFill`).
     Solid(ColourSpec),
-    /// A linear gradient (`a:gradFill`).
+    /// A gradient (`a:gradFill`), linear or from the middle outwards.
     Gradient(Gradient),
 }
 
-/// A linear gradient as 0.1 writes one (`gradient_fill`): its stops, each a position in
-/// thousandths of a percent and a colour, and its angle in 60,000ths of a degree.
+/// The rings of a gradient from the middle outwards (`a:path@path`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rings {
+    /// Circles.
+    Circle,
+    /// Rectangles.
+    Rect,
+    /// The shape's own outline.
+    Shape,
+}
+
+impl Rings {
+    /// The name in the file.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Rings::Circle => "circle",
+            Rings::Rect => "rect",
+            Rings::Shape => "shape",
+        }
+    }
+}
+
+/// A gradient as 0.1 writes one (`gradient_fill`): its stops, each a position in
+/// thousandths of a percent and a colour, and its angle in 60,000ths of a degree; or, new,
+/// its rings around the middle, position 0 the middle.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Gradient {
     /// Each stop: its position (0-100,000) and colour.
     pub stops: Vec<(i64, ColourSpec)>,
-    /// Its angle (`a:lin@ang`), within one turn.
+    /// Its angle (`a:lin@ang`), within one turn, where it is linear.
     pub angle: i64,
+    /// Its rings, where it goes from the middle outwards (`a:path`).
+    pub rings: Option<Rings>,
 }
 
 /// `properties` (a shape's `spPr`) with `fill` in place of whichever fill it had (0.1's
@@ -271,25 +297,32 @@ pub fn set_line(container: &mut Owned, a: &Name, tag: &str, order: ooxml_schema:
     }
 }
 
-/// `a:gradFill` of `gradient` (0.1's `gradient_fill`: turned with the shape, linear, not
-/// scaled).
+/// `a:gradFill` of `gradient` (0.1's `gradient_fill`: turned with the shape; linear, not
+/// scaled, or from the middle outwards).
 fn gradient_fill(a: &Name, gradient: &Gradient) -> Owned {
     let mut stops = Owned::like(a, "gsLst");
     for (position, colour) in &gradient.stops {
         stops.push(
             Owned::like(a, "gs")
                 .with_attr("pos", &position.to_string())
-                .with(crate::text_format::colour_element(a, colour)),
+                .with(colour_element(a, colour)),
         );
     }
+    let shade = match gradient.rings {
+        None => Owned::like(a, "lin")
+            .with_attr("ang", &gradient.angle.to_string())
+            .with_attr("scaled", "0"),
+        Some(rings) => {
+            let middle = ["l", "t", "r", "b"]
+                .into_iter()
+                .fold(Owned::like(a, "fillToRect"), |rect, side| rect.with_attr(side, "50000"));
+            Owned::like(a, "path").with_attr("path", rings.name()).with(middle)
+        }
+    };
     Owned::like(a, "gradFill")
         .with_attr("rotWithShape", "1")
         .with(stops)
-        .with(
-            Owned::like(a, "lin")
-                .with_attr("ang", &gradient.angle.to_string())
-                .with_attr("scaled", "0"),
-        )
+        .with(shade)
 }
 
 /// `properties` (a shape's `spPr`) given the preset geometry `name` in place of its own
@@ -390,7 +423,7 @@ fn literal(formula: &str) -> Option<i64> {
 
 /// `a:solidFill` of `colour`.
 fn solid_fill(a: &Name, colour: &ColourSpec) -> Owned {
-    Owned::like(a, "solidFill").with(crate::text_format::colour_element(a, colour))
+    Owned::like(a, "solidFill").with(colour_element(a, colour))
 }
 
 #[cfg(test)]

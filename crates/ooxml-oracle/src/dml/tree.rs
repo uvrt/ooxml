@@ -226,7 +226,10 @@ fn shape(s: &ooxml_drawingml::tree::Shape) -> J {
         ("geometry", opt(s.geometry.as_ref(), geometry)),
         ("fill", opt(s.fill.as_ref(), fill)),
         ("outline", opt(s.outline.as_ref(), outline)),
-        ("effects", opt(s.effects.as_ref(), effects)),
+        (
+            "effects",
+            opt(s.effects.as_ref().filter(|e| says_something(e)), effects),
+        ),
         ("style", opt(s.style.as_ref(), shape_style)),
         ("text_body", opt(s.text.as_ref(), text_body)),
         ("text_transform", opt(s.text_xfrm.as_ref(), xfrm)),
@@ -243,11 +246,19 @@ fn connector(c: &ooxml_drawingml::tree::Connector) -> J {
         ("transform", opt(c.xfrm.as_ref(), xfrm)),
         ("geometry", opt(c.geometry.as_ref(), geometry)),
         ("outline", opt(c.outline.as_ref(), outline)),
-        ("effects", opt(c.effects.as_ref(), effects)),
+        (
+            "effects",
+            opt(c.effects.as_ref().filter(|e| says_something(e)), effects),
+        ),
         ("style", opt(c.style.as_ref(), shape_style)),
         ("kind", json!("connector")),
     ]);
     class("SourceConnector", f)
+}
+
+/// Whether a list has an effect: the reference's reader has none for an empty one.
+fn says_something(effects: &ooxml_drawingml::source::EffectList) -> bool {
+    *effects != ooxml_drawingml::source::EffectList::default()
 }
 
 fn picture(p: &ooxml_drawingml::tree::Picture) -> J {

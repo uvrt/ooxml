@@ -7,7 +7,9 @@
 //! Must not: follow a relationship (a chart's part, a diagram's drawing) or resolve a
 //! placeholder.
 
-use super::fill::{blip_effects, effects, fill, line, relative_rect, shape_style, svg_blip, three_d, tile};
+use super::fill::{
+    blip_effects, effects, fill, line, relative_rect, shape_style, stated_effects, svg_blip, three_d, tile,
+};
 use super::geometry::{geometry, geometry_spec, group_xfrms, text_rect, xfrm};
 use super::text::text_body;
 use super::{int_of, is_true, non_empty, or, owned, NS_R};
@@ -249,7 +251,7 @@ fn shape(sp: a::Shape<'_>) -> Shape {
         geometry: geometry(properties),
         fill: fill(element),
         outline: line(properties.and_then(a::ShapeProperties::line)),
-        effects: effects(properties.and_then(a::ShapeProperties::effects)),
+        effects: stated_effects(properties.and_then(a::ShapeProperties::effects)),
         three_d: properties.and_then(|p| three_d(p.scene(), p.shape_3d())),
         style: shape_style(sp.style()),
         text: text_body(sp.text().map(a::TextBody::element)),
@@ -269,7 +271,7 @@ fn connector(cxn: a::Connector<'_>) -> Connector {
         xfrm: xfrm(properties.and_then(a::ShapeProperties::xfrm)),
         geometry: geometry(properties),
         outline: line(properties.and_then(a::ShapeProperties::line)),
-        effects: effects(properties.and_then(a::ShapeProperties::effects)),
+        effects: stated_effects(properties.and_then(a::ShapeProperties::effects)),
         style: shape_style(cxn.style()),
     }
 }

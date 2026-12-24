@@ -4,7 +4,7 @@
 //! Owns: the walk over the arguments (unknown names with "did you mean" and "belongs one
 //! level up/down", required ones, types, enums, bounds, formats), the schema-level intent
 //! rules applied on the way (`orSingle`, `orMap`, `orInteger`, `orNumber`, `orNull`,
-//! `valueAliases`, a `null` optional read as absent, `3.0` read as `3`, and the declared
+//! `orText`, `valueAliases`, a `null` optional read as absent, `3.0` read as `3`, and the declared
 //! `empty_is_absent`), the notes they add, and for each problem the way out
 //! ([`CallError::retry`]: the options, or a value that would do at the field).
 //!
@@ -15,7 +15,7 @@ use crate::arg_path::ArgPath;
 use crate::difflib::{close_match, fold};
 use crate::pyfmt::{number, repr_str};
 use crate::schema::{ArrayNode, Bound, Format, Kind, NumberNode, ObjectNode, Schema, StringNode};
-use serde_json::{Map, Value};
+use serde_json::{json, Map, Value};
 use std::borrow::Cow;
 
 /// What is wrong with a call; every refusal site of the tool contract is one of these, so
@@ -320,6 +320,25 @@ fn type_error(problem: Problem, what: &str, schema: &Schema, at: ArgPath<'_>) ->
     CallError::new(problem, format!("{} {what}", label(at)), &where_, retry)
 }
 
+/// An object given as the one word `text` of its argument `name` (`text_as`), told in `notes`.
+fn worded<'s>(
+    node: &'s ObjectNode,
+    name: &str,
+    text: &str,
+    at: ArgPath<'_>,
+    notes: &mut Vec<String>,
+    from: (Outer<'_>, Option<&str>),
+) -> Result<Checked<'s>, Box<CallError>> {
+    let read = json!({ name: text });
+    notes.push(format!(
+        "{at}: {} read as {}",
+        repr_str(text),
+        crate::pyfmt::repr(&read)
+    ));
+    let checked = object(node, &read, at, notes, from)?;
+    Ok(Checked::New(checked.apply(read)))
+}
+
 /// An object checked; `apart`: the property read apart and taken (the arguments' only).
 fn object<'s>(
     node: &'s ObjectNode,
@@ -328,13 +347,17 @@ fn object<'s>(
     notes: &mut Vec<String>,
     (outer, apart): (Outer<'_>, Option<&str>),
 ) -> Result<Checked<'s>, Box<CallError>> {
+    if let (Some(name), Value::String(text)) = (&node.text_as, value) {
+        return worded(node, name, text, at, notes, (outer, apart));
+    }
     let Value::Object(given) = value else {
         let schema = Schema::new(Kind::Object(node.clone()));
         return Err(type_error(Problem::NotObject, "must be an object", &schema, at));
     };
     if let Some(unknown) = given.keys().find(|key| node.property(key).is_none()) {
         let name = at.name(unknown).to_string();
-        let names: Vec<&str> = node.properties().iter().map(|p| p.name.as_str()).collect();
+        let sent = node.properties().iter().filter(|p| !p.intent.not_sent);
+        let names: Vec<&str> = sent.map(|p| p.name.as_str()).collect();
         let refused = node
             .properties()
             .iter()
@@ -810,7 +833,7 @@ pub fn example(schema: &Schema, where_: &str) -> Value {
         Kind::Object(node) => Value::Object(
             node.properties()
                 .iter()
-                .filter(|p| p.required)
+                .filter(|p| p.listed_required())
                 .map(|p| (p.name.clone(), example(&p.schema, &join(where_, &p.name))))
                 .collect(),
         ),

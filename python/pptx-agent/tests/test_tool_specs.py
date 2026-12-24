@@ -58,3 +58,13 @@ def test_the_tools_with_one_change_for_many_shapes_are_strict_for_every_provider
         for provider in ("openai-responses", "openai-chat"):
             sent = toolbox.definitions(provider)
             assert strict_problems(sent) == [], provider
+
+
+def test_what_a_definition_no_longer_shows_is_still_read() -> None:
+    # `target` made room for `shadow` under the 24: not sent, taken as before (round 75)
+    (tool,) = (tool for tool in TOOLS if tool.name == "ppt_set_shape")
+    item = tool.schema["properties"]["items"]["items"]["properties"]
+    sent = tool.canonical["properties"]["items"]["items"]
+    assert set(item) - set(sent["properties"]) == {"target"}
+    assert item["target"]["notSent"] is True
+    assert sent["required"] == ["targets"]

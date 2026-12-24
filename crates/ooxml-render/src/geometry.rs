@@ -12,7 +12,7 @@ use ooxml_drawingml::drawable::{CustomPath, Geometry, TextRect};
 use ooxml_drawingml::guides::{arc_segments, evaluate_guides, resolve_value, Variables};
 use ooxml_drawingml::presets::{preset, Preset};
 use ooxml_drawingml::source::{SpecCommand, SpecPath};
-use ooxml_scene::markup::{Command, Element, Op, Sep, Tag, Value};
+use ooxml_scene::markup::{Command, Element, Tag, Value};
 
 /// The presets PowerPoint's renderer draws by hand (pptx2svg's choice, measured against
 /// PowerPoint); every other known preset is drawn from the specification.
@@ -60,11 +60,12 @@ pub(crate) fn alias(name: &str) -> &str {
     }
 }
 
-/// A geometry over a box of `width` by `height` px as one element.
-pub fn render_geometry(geometry: &Geometry, width: f64, height: f64, scale_paths: bool) -> Element {
+/// A geometry over a box of `width` by `height` px as one element; `holes`: the attribute that
+/// says a custom path's overlapping parts are left out, where they are.
+pub fn render_geometry(geometry: &Geometry, width: f64, height: f64, holes: Option<&'static str>) -> Element {
     match geometry {
         Geometry::Preset { name, adjust } => preset_element(name, width, height, adjust),
-        Geometry::Custom(paths) if !paths.is_empty() => custom(paths, width, height, scale_paths),
+        Geometry::Custom(paths) if !paths.is_empty() => custom(paths, width, height, holes),
         Geometry::Custom(_) => rect(width, height),
     }
 }
@@ -308,7 +309,12 @@ fn callouts_and_braces(name: &str, w: f64, h: f64, adj: &[(String, f64)]) -> Ele
                 c('Z', &[]),
             ])
         }
-        "leftBrace" | "rightBrace" => brace(name == "leftBrace", w, h, a("adj1", 8333.0) * h, a("adj2", 50000.0) * h),
+        "leftBrace" | "rightBrace" => {
+            let mid = a("adj2", 50000.0).clamp(0.0, 1.0) * h;
+            // the curls are of the shorter side, and fit between the ends and the point
+            let r = (a("adj1", 8333.0).max(0.0) * w.min(h)).min(mid.min(h - mid) / 2.0);
+            brace(name == "leftBrace", w, h, r, mid)
+        }
         _ => rect(w, h),
     }
 }
@@ -467,23 +473,22 @@ pub fn spec_commands(
     out
 }
 
-fn custom(paths: &[CustomPath], w: f64, h: f64, scale_paths: bool) -> Element {
+fn custom(paths: &[CustomPath], w: f64, h: f64, holes: Option<&'static str>) -> Element {
     if let [only] = paths {
-        return custom_path(only, w, h, scale_paths);
+        return custom_path(only, w, h, holes);
     }
-    Element::open(Tag::G).holding(paths.iter().map(|p| custom_path(p, w, h, scale_paths)).collect())
+    Element::open(Tag::G).holding(paths.iter().map(|p| custom_path(p, w, h, holes)).collect())
 }
 
-fn custom_path(p: &CustomPath, w: f64, h: f64, scale_paths: bool) -> Element {
+/// A custom path with its coordinates scaled to the box, its outline at its stated width.
+fn custom_path(p: &CustomPath, w: f64, h: f64, holes: Option<&'static str>) -> Element {
     let sx = if p.width > 0.0 { w / p.width } else { 1.0 };
     let sy = if p.height > 0.0 { h / p.height } else { 1.0 };
-    if scale_paths {
-        return path(scaled_path_data(&p.commands, sx, sy));
+    let drawn = path(scaled_path_data(&p.commands, sx, sy));
+    match holes {
+        Some(attribute) => drawn.word(attribute, "evenodd"),
+        None => drawn,
     }
-    Element::empty(Tag::Path).word("d", &p.commands).with(
-        "transform",
-        Value::Transform(vec![Op::ScaleFactor(sx, sy, Sep::CommaSpace)]),
-    )
 }
 
 /// The tokens of SVG path data: command letters and numbers.

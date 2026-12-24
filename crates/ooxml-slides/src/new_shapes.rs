@@ -1,6 +1,7 @@
 //! Owns: the shapes a deck edit adds to a slide, a layout or a master, written as pptx-agent
 //! 0.1 writes them (its `authoring` module, measured in PowerPoint there): an autoshape styled
-//! by the theme as PowerPoint styles a new one ([`autoshape`]), a text box ([`text_box`]), a
+//! by the theme as PowerPoint styles a new one ([`autoshape`]), one of any geometry, styled as an
+//! area or as a line ([`drawn_by`], [`Look`]), a text box ([`text_box`]), a
 //! connector, its ends glued to shapes' sites where they are ([`connector`]), a table in a
 //! graphic frame, its columns and rows sharing the frame evenly ([`table`]), a chart's graphic
 //! frame ([`chart_frame`]), each with its
@@ -20,12 +21,14 @@ use crate::stamp::{STAMP_NAMESPACE, STAMP_PREFIX};
 use ooxml_drawingml::connectors::{Frame, Kind};
 use ooxml_drawingml::shape_props::{preset_geometry, xfrm, Transform};
 use ooxml_xml::owned::Owned;
-use ooxml_xml::view::local;
+use ooxml_xml::view::{attr, child, local};
 use ooxml_xml::{Children, Element, Name, Node, QName};
 use std::sync::Arc;
 
 /// The name PowerPoint gives a shape of a preset its gallery does not offer.
 pub const GENERIC_NAME: &str = "Shape";
+/// The name of a shape made from a path.
+pub const FREEFORM_NAME: &str = "Freeform";
 /// The name PowerPoint gives a text box.
 pub const TEXT_BOX_NAME: &str = "TextBox";
 
@@ -308,13 +311,63 @@ pub fn connector(id: u64, name: &str, frame: &Frame, start: Option<Glued<'_>>, e
 /// in the minor font in `lt1`), its text anchored in the middle and centred.
 #[must_use]
 pub fn autoshape(shape: &NewShape<'_>, preset: &str, adjustments: &[(String, i64)]) -> Element {
+    drawn_shape(shape, preset_geometry(&a_name(), preset, adjustments), &Look::Area)
+}
+
+/// The presets PowerPoint inserts as lines, without a fill (every autoshape it can insert,
+/// inserted and saved: `powerpoint/observations/inserted-shapes.json`).
+pub const LINE_LIKE: [&str; 8] = [
+    "arc",
+    "leftBracket",
+    "rightBracket",
+    "bracketPair",
+    "leftBrace",
+    "rightBrace",
+    "bracePair",
+    "lineInv",
+];
+
+/// How the theme styles a new shape.
+#[derive(Debug, Clone, Copy)]
+pub enum Look<'a> {
+    /// Filled, its text in `lt1` (an autoshape).
+    Area,
+    /// A line without a fill, its text in `tx1`, as PowerPoint styles [`LINE_LIKE`] (measured):
+    /// with the references of the theme's default for lines ([`line_default`]) where it has one.
+    Line(Option<&'a Element>),
+}
+
+/// The style of the theme's own default for new lines (`a:objectDefaults/a:lnDef/a:style`);
+/// `None` where it has none, or one that draws no line.
+#[must_use]
+pub fn line_default(theme: &Element) -> Option<&Element> {
+    let style = ["objectDefaults", "lnDef", "style"]
+        .into_iter()
+        .try_fold(theme, |at, name| child(at, name))?;
+    let line = child(style, "lnRef").and_then(|line| attr(line, "idx"))?;
+    (line != "0").then_some(style)
+}
+
+/// `a:custGeom` or `a:prstGeom` made by `geometry`, which is handed a name in DrawingML's
+/// namespace, as a new shape with an autoshape's text (anchored in the middle and centred).
+#[must_use]
+pub fn drawn_by(shape: &NewShape<'_>, geometry: impl FnOnce(&Name) -> Owned, look: &Look<'_>) -> Element {
+    drawn_shape(shape, geometry(&a_name()), look)
+}
+
+fn drawn_shape(shape: &NewShape<'_>, geometry: Owned, look: &Look<'_>) -> Element {
     let properties = p("spPr")
         .with(xfrm(&a_name(), &a_name(), "xfrm", &shape.frame))
-        .with(preset_geometry(&a_name(), preset, adjustments));
+        .with(geometry);
+    let style = match look {
+        Look::Area => style(Style::SHAPE),
+        Look::Line(None) => style(Style::PLAIN_LINE),
+        Look::Line(Some(given)) => style_references(given),
+    };
     p("sp")
         .with(non_visual(shape, false))
         .with(properties)
-        .with(style(Style::SHAPE))
+        .with(style)
         .with(text_body(
             p("txBody"),
             &[("rtlCol", "0"), ("anchor", "ctr")],
@@ -638,6 +691,13 @@ impl Style {
         effect: "0",
         font: "lt1",
     };
+    /// A line-like shape's in a theme without a default for lines.
+    const PLAIN_LINE: Style = Style {
+        line: ("1", None),
+        fill: "0",
+        effect: "0",
+        font: "tx1",
+    };
     /// A connector's.
     const LINE: Style = Style {
         line: ("2", None),
@@ -645,6 +705,30 @@ impl Style {
         effect: "1",
         font: "tx1",
     };
+}
+
+/// The references of a theme's default style (`a:style`) as a shape's `p:style`; its fill's
+/// index 0, for a line has none.
+fn style_references(given: &Element) -> Owned {
+    fn copied(element: &Element) -> Owned {
+        let mut out = a(local(element));
+        for attribute in element.attributes() {
+            out.set_attr(attribute.name.local(), &attribute.value);
+        }
+        element.child_elements().fold(out, |out, c| out.with(copied(c)))
+    }
+    let mut out = p("style");
+    for tag in ["lnRef", "fillRef", "effectRef", "fontRef"] {
+        let Some(reference) = child(given, tag) else {
+            return style(Style::PLAIN_LINE);
+        };
+        let mut reference = copied(reference);
+        if tag == "fillRef" {
+            reference.set_attr("idx", "0");
+        }
+        out.push(reference);
+    }
+    out
 }
 
 /// A new shape's `p:style` (0.1's `_style`), every reference in `accent1`.

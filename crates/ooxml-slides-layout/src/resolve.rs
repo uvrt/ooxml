@@ -446,6 +446,26 @@ impl<'d> SheetContext<'d> {
         })
     }
 
+    /// What gives the member at `path` its effects while it states no `a:effectLst` of its own:
+    /// its style's `a:effectRef` (a placeholder's along its chain) and the theme's part;
+    /// `None` where it has none, or the reference is to no effects.
+    #[must_use]
+    pub fn effect_reference_of(&self, path: &[usize]) -> Option<(&StyleRef, &str)> {
+        let style = match self.node(path)? {
+            Node::Shape(shape) => {
+                let (_, layout, master) = self.chain(shape.placeholder.as_ref());
+                [Some(shape.as_ref()), as_shape(layout), as_shape(master)]
+                    .into_iter()
+                    .flatten()
+                    .find_map(|s| s.style.as_ref())
+            }
+            Node::Connector(connector) => connector.style.as_ref(),
+            _ => None,
+        };
+        let reference = style?.effect.as_ref().filter(|r| r.idx > 0)?;
+        Some((reference, self.theme.as_ref()?.1.as_str()))
+    }
+
     /// The member at index `path` of the sheet's shape tree resolved, hidden or not, as it
     /// is resolved where it shows; `None` where the path leads to nothing.
     #[must_use]

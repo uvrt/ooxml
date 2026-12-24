@@ -8,7 +8,7 @@ from ooxml_edit.tools import (CallError, SubsetError, Tool, array, boolean, buil
                               canonical, check_subset, integer, number, obj, string, tool,
                               validate_call)
 from ooxml_edit.tools import shared
-from ooxml_edit.tools.schema import is_path_name, subset_problems, walk_properties
+from ooxml_edit.tools.schema import NOT_PATHS, is_path_name, subset_problems, walk_properties
 
 import tools_toys
 
@@ -117,6 +117,13 @@ def test_a_path_parameter_is_refused_when_the_tool_is_made(name):
 @pytest.mark.parametrize("name", ["profile", "filter", "direction", "image", "blob", "pathway"])
 def test_names_that_only_look_like_paths_are_fine(name):
     assert not is_path_name(name)
+
+
+def test_a_shapes_outline_is_the_one_path_that_is_no_files():
+    schema = _schema(items=array(obj({"path": string("Path data.")}, "One."), "Shapes."))
+    assert subset_problems(schema, not_paths=NOT_PATHS["ppt_add_shape"]) == []
+    assert subset_problems(schema) == ["$.items[].path: a path parameter; take a blob handle instead"]
+    assert list(NOT_PATHS) == ["ppt_add_shape"]
 
 
 def test_no_toy_tool_accepts_a_path():

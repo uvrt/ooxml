@@ -169,7 +169,7 @@ fn length(value: Option<&str>) -> Option<f64> {
         "mm" => 25.4,
         _ => return None,
     };
-    (n > 0.0).then(|| n * 96.0 / per_inch)
+    (n > 0.0).then_some(n * 96.0 / per_inch)
 }
 
 /// A `viewBox`'s four numbers, where it states four with a positive width and height.
