@@ -12,7 +12,7 @@ import io
 import re
 import struct
 import zipfile
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -150,21 +150,19 @@ class Limits:
         embedded fonts -- is not killed for its length."""
         return self.render_timeout * max(1, -(-int(count) // RENDER_ITEMS))
 
-    def stated(self, kinds: Iterable[str | None] = ()) -> dict[str, str]:
+    def stated(self) -> dict[str, str]:
         """The numbers a tool's definition states of these limits, by the place its text
-        holds for each (``{max_batch_ops}``: :func:`in_places`), for a tool that serves
-        ``kinds``.  A definition states a limit's number in no other way, so it is true of
+        holds for each (``{max_batch_ops}``: :func:`in_places`).  A definition states a limit's number in no other way, so it is true of
         the toolbox it is sent for."""
-        # (Word's render holds to the images alone; a deck's to the slides too)
-        images = self.max_images_per_call if set(kinds) == {"docx"} \
-            else min(self.max_images_per_call, self.max_pages_per_render)
-        numbers = {"images_per_render": images, "rows_per_page": min(self.max_list_items, MAX_ROWS),
+        # (a format's render holds to the images alone, or to the pages too: what both allow)
+        numbers = {"images_per_render": min(self.max_images_per_call, self.max_pages_per_render),
+                   "rows_per_page": min(self.max_list_items, MAX_ROWS),
                    "max_batch_ops": self.max_batch_ops,
                    "max_cells_per_write": self.max_cells_per_write}
         return {place: f"{number:,}" for place, number in numbers.items()}
 
 
-#: The most rows one page of a workbook's reads holds, whatever ``Limits.max_list_items``.
+#: The most rows one page of a read holds, whatever ``Limits.max_list_items``.
 MAX_ROWS = 500
 
 _PLACE = re.compile(r"\{([a-z_]+)\}")

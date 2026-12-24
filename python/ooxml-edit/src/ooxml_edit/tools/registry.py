@@ -343,7 +343,7 @@ class Tool:
             raise SubsetError([f"{self.name}: {problem}" for problem in problems])
 
     def _state(self, written: tuple[Any, ...], limits: Limits) -> None:
-        numbers = limits.stated(self.served_kinds() or ())
+        numbers = limits.stated()
         self.description, self.schema, self.kind_descriptions = (
             in_places(text, numbers) for text in written)
 

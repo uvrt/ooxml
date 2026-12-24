@@ -57,7 +57,7 @@ def test_the_limits_that_refuse_or_set_a_default_are_the_toolboxs(provider):
             (("xlsx", "xlsx_set_cells"), "At most 6,789.", "At most 5,000."),
             (("xlsx", "xlsx_read"), "Default 47, at most 500.", "Default 50, at most 500."),
             (("xlsx", "xlsx_query"), "Default 47, at most 500.", "Default 50, at most 500."),
-            (("docx", "render"), "at most 9 per call", "at most 4 per call"),
+            (("docx", "render"), "at most 7 per call", "at most 4 per call"),
             (("pptx", "render"), "at most 7 per call", "at most 4 per call"),
             (("xlsx", "batch"), "at most 123;", "at most 200;"),
             (("docx", "read_batch"), "at most 123.", "at most 200.")]:
