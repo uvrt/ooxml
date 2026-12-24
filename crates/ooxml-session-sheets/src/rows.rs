@@ -1,6 +1,7 @@
 //! Owns: a workbook's paged bulk read (round 69, PR3: `read_rows`, [`SheetsRows`]): the
 //! version read held, every page read from it as `xlsx_read` reads its target
-//! ([`ooxml_tools_sheets::rows_page`]), a page at a time, each when it is asked for.
+//! ([`ooxml_tools_sheets::rows_page`]), a page at a time, each when it is asked for, all at the
+//! moment it began.
 //!
 //! Must not: change the workbook, or read another version than the one it holds.
 
@@ -8,7 +9,7 @@ use crate::book::Book;
 use ooxml_base::Cancel;
 use ooxml_fonts::OfficeTables;
 use ooxml_session::AnyVersion;
-use ooxml_sheets::calculated::Versions;
+use ooxml_sheets::calculated::{Seen, Versions};
 use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::clean::{unmatched_warning, UNMATCHED};
 use ooxml_tools::rows::{Counted, RowsAsk, RowsPage, RowsReader};
@@ -65,8 +66,11 @@ impl SheetsRows {
         Ok(SheetsRows {
             at,
             args,
+            settings: ReadSettings {
+                now: ask.now,
+                ..settings
+            },
             ask,
-            settings,
             office,
             versions,
             stops,
@@ -90,6 +94,7 @@ impl SheetsRows {
             versions: &self.versions,
             cancel: &self.stops,
             settings: &self.settings,
+            seen: &Seen::default(),
             limits: &self.ask.limits,
             noted: book.noted(),
             doc: &self.ask.doc,

@@ -123,12 +123,17 @@ impl Slot {
 /// and text (when not empty).
 #[derive(Debug, Clone, Copy)]
 struct RawFormula {
+    /// Its `ca`: Excel calculates it whenever it opens the workbook.
+    marked: bool,
     kind: FormulaKind,
     group: Slot,
     reference: Slot,
     table: Slot,
     text: Slot,
 }
+
+/// The mark takes no room: a million formulas are as large as without it.
+const _: () = assert!(size_of::<RawFormula>() == 36);
 
 /// A cell, untyped: about 20 bytes, its texts in its block.
 #[derive(Debug, Clone, Copy)]
@@ -460,6 +465,11 @@ impl<'b> FormulaRef<'b> {
         self.raw.kind
     }
 
+    /// Whether Excel marked it as one it calculates on open (its `ca`).
+    pub(crate) fn marked(&self) -> bool {
+        self.raw.marked
+    }
+
     /// Its `si`.
     pub(crate) fn group(&self) -> Option<&'b str> {
         self.raw.group.get(self.texts)
@@ -578,6 +588,7 @@ impl RowBlock {
                 raw.formula = small(self.formulas.len());
                 let mut copied = |slot: Slot| Slot::keep(&mut self.formula_text, slot.get(&block.formula_text));
                 self.formulas.push(RawFormula {
+                    marked: formula.marked,
                     kind: formula.kind,
                     group: copied(formula.group),
                     reference: copied(formula.reference),
@@ -707,9 +718,10 @@ impl Text {
     }
 }
 
-/// A cell's `f` as read: its `t`, `si`, `ref`, a data table's attributes and text.
+/// A cell's `f` as read: its `ca`, `t`, `si`, `ref`, a data table's attributes and text.
 #[derive(Default)]
 struct FormulaRead {
+    marked: bool,
     kind: Text,
     group: Text,
     reference: Text,
@@ -723,6 +735,7 @@ impl FormulaRead {
         let kind = FormulaKind::of(self.kind.get());
         let texts = &mut block.formula_text;
         let raw = RawFormula {
+            marked: self.marked,
             kind,
             group: Slot::keep(texts, self.group.get()),
             reference: Slot::keep(texts, self.reference.get()),
@@ -772,6 +785,7 @@ impl CellRead {
                 }
                 Token::Start(tag) if is_tag(&tag, "f") => {
                     let f = &mut self.f;
+                    f.marked = crate::book::on(tag.attribute(None, "ca"));
                     f.kind.put(tag.attribute(None, "t"));
                     f.group.put(tag.attribute(None, "si"));
                     f.reference.put(tag.attribute(None, "ref"));

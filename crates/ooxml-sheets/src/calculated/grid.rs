@@ -6,6 +6,7 @@
 //!
 //! Must not: type a value, or keep a cell the store holds.
 
+use super::names::asks_the_clock;
 use super::CalculateError;
 use crate::cells::area_of;
 use crate::items::is_main;
@@ -46,6 +47,8 @@ pub(super) struct Master {
 pub(super) struct Block {
     pub(super) area: Area,
     pub(super) kind: &'static str,
+    /// Whether Excel calculates it on open and its own text calls `TODAY` or `NOW`.
+    pub(super) clocked: bool,
 }
 
 /// A sheet's blocks of more than one cell, in the order of the file, in runs with the area
@@ -189,9 +192,14 @@ impl Grid {
             last = number(block.entries().last());
             for at in &traits.filling {
                 let formula = block.cell(*at).formula();
-                let filled = formula.and_then(|f| Some((filling(&f)?, f.reference().and_then(area_of)?)));
-                let filled = filled.filter(|(_, area)| area.first != area.last);
-                blocks.extend(filled.map(|(kind, area)| Block { area, kind }));
+                let block = formula.and_then(|f| {
+                    Some(Block {
+                        area: f.reference().and_then(area_of)?,
+                        kind: filling(&f)?,
+                        clocked: f.marked() && f.text().is_some_and(asks_the_clock),
+                    })
+                });
+                blocks.extend(block.filter(|b| b.area.first != b.area.last));
             }
             for at in &traits.masters {
                 let (cell, row) = (block.cell(*at), block.row_of(*at));

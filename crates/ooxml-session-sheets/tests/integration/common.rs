@@ -130,6 +130,9 @@ fn value_of(schema: &Value) -> Value {
     }
 }
 
+/// What a current Excel writes of a workbook whose saved values it keeps.
+pub const KEPT: &str = r#"<fileVersion appName="xl"/><calcPr calcId="191029"/><extLst><ext uri="{B58B0392-4F1F-4190-BB64-5DF3571DCE5F}" xmlns:x="http://schemas.microsoft.com/office/spreadsheetml/2018/calcfeatures"><x:calcFeatures/></ext></extLst>"#;
+
 /// The parts of a workbook of `sheets` (a name, and what its root holds) with `calc`; styles 1
 /// to 4 are `0.00%`, a date, `0.00" EUR"` and `[h]:mm`; its shared strings `alpha`, `beta`.
 pub fn parts(sheets: &[(&str, String)], calc: &str) -> Vec<(String, String)> {
@@ -206,7 +209,7 @@ pub fn zipped(parts: Vec<(String, String)>) -> Vec<u8> {
 }
 
 /// Rows of cells, as XML writes them: `5` a number, `$1` a shared string, `=A1` a formula,
-/// `=A1|5` with its saved value, `` none, any other a text; `{2}` before one is its style.
+/// `=A1|5` with its saved value, `=!A1|5` one Excel marked, `` none, any other a text; `{2}` before one is its style.
 pub fn sheet(rows: &[&[&str]]) -> String {
     let mut out = String::from("<sheetData>");
     for (r, cells) in (1..).zip(rows) {
@@ -216,12 +219,18 @@ pub fn sheet(rows: &[&[&str]]) -> String {
                 Some(rest) => (&rest[..1], &rest[2..]),
                 None => ("0", *cell),
             };
-            match cell.strip_prefix('=').map(|f| f.split_once('|').unwrap_or((f, ""))) {
-                Some((f, "")) => write!(out, r#"<c r="{c}{r}" s="{style}"><f>{f}</f></c>"#),
+            let formula = cell.strip_prefix('=');
+            let marked = formula.and_then(|f| f.strip_prefix('!'));
+            let mark = if marked.is_some() { r#" ca="1""# } else { "" };
+            match marked.or(formula).map(|f| f.split_once('|').unwrap_or((f, ""))) {
+                Some((f, "")) => write!(out, r#"<c r="{c}{r}" s="{style}"><f{mark}>{f}</f></c>"#),
                 Some((f, v)) if v.parse::<f64>().is_err() => {
-                    write!(out, r#"<c r="{c}{r}" s="{style}" t="str"><f>{f}</f><v>{v}</v></c>"#)
+                    write!(
+                        out,
+                        r#"<c r="{c}{r}" s="{style}" t="str"><f{mark}>{f}</f><v>{v}</v></c>"#
+                    )
                 }
-                Some((f, v)) => write!(out, r#"<c r="{c}{r}" s="{style}"><f>{f}</f><v>{v}</v></c>"#),
+                Some((f, v)) => write!(out, r#"<c r="{c}{r}" s="{style}"><f{mark}>{f}</f><v>{v}</v></c>"#),
                 None if cell.is_empty() => Ok(()),
                 None if cell.starts_with('$') => {
                     write!(out, r#"<c r="{c}{r}" s="{style}" t="s"><v>{}</v></c>"#, &cell[1..])

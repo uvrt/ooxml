@@ -6,7 +6,7 @@
 //! Must not: know a format, or read a document: a format's reader fills the pages.
 
 use crate::ToolError;
-use ooxml_base::Cancel;
+use ooxml_base::{Cancel, LocalMoment};
 use serde_json::{Map, Value};
 use std::sync::Arc;
 
@@ -37,6 +37,9 @@ pub struct RowsAsk {
     pub file: String,
     /// The session's cancellation, which ends the read of a page.
     pub cancel: Arc<dyn Cancel>,
+    /// The moment the read began, for every page of it ([`ooxml_base::LocalMoment`]); `None`:
+    /// the application gave no time zone.
+    pub now: Option<LocalMoment>,
 }
 
 /// One cell's value, typed.

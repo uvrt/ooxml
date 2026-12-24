@@ -106,6 +106,8 @@ fn main() {
             bytes: usize::MAX,
             en_us: true,
             from_1904: false,
+            clock: None,
+            keeps: false,
         },
     );
     let start = Instant::now();
@@ -172,6 +174,8 @@ fn arrays() {
                 bytes,
                 en_us: true,
                 from_1904: false,
+                clock: None,
+                keeps: false,
             };
             let (start, mut done) = (Instant::now(), 0);
             let mut calculation = Calculation::new(&grid, &looks, setup);
@@ -220,6 +224,8 @@ fn lookups() {
             bytes: 100_000_000,
             en_us: true,
             from_1904: false,
+            clock: None,
+            keeps: false,
         };
         let mut calculation = Calculation::new(&grid, &Never, setup);
         let start = Instant::now();
@@ -256,6 +262,8 @@ fn powers() {
                 bytes: usize::MAX,
                 en_us: true,
                 from_1904: false,
+                clock: None,
+                keeps: false,
             };
             let _ = std::hint::black_box(Calculation::new(&grid, &Never, setup).value(at));
         }

@@ -197,7 +197,14 @@ fn a_source_in_a_workbook_is_served_where_excel_keeps_its_values_and_an_unknown_
         };
         let read = ooxml_sheets::source::read_source(&book, &parsed, &Default::default(), None).unwrap();
         let dataset = doc
-            .source(at.any(), &address, &ooxml_base::NeverCancel)
+            .source(
+                at.any(),
+                &address,
+                ooxml_session::SourceRead {
+                    cancel: &ooxml_base::NeverCancel,
+                    now: None,
+                },
+            )
             .unwrap()
             .unwrap();
         assert_eq!(dataset.columns(), read.columns.as_slice());
@@ -216,7 +223,14 @@ fn a_source_in_a_workbook_is_served_where_excel_keeps_its_values_and_an_unknown_
     }
     // a table it does not have: not_found, naming those it has, as 0.1 said it
     let error = doc
-        .source(at.any(), "t:Nope/#1", &ooxml_base::NeverCancel)
+        .source(
+            at.any(),
+            "t:Nope/#1",
+            ooxml_session::SourceRead {
+                cancel: &ooxml_base::NeverCancel,
+                now: None,
+            },
+        )
         .unwrap()
         .unwrap_err()
         .to_json();
@@ -343,7 +357,14 @@ fn a_redacted_workbook_gives_every_text_redacted_and_lists_no_table_named_by_a_t
     // a table's column names, values and their addresses, redacted as 0.1 gave them
     let expected = frozen_client_table();
     let dataset = doc
-        .source(at.any(), "t:ClientTable", &ooxml_base::NeverCancel)
+        .source(
+            at.any(),
+            "t:ClientTable",
+            ooxml_session::SourceRead {
+                cancel: &ooxml_base::NeverCancel,
+                now: None,
+            },
+        )
         .unwrap()
         .unwrap();
     assert_eq!(json!(dataset.columns()), expected["columns"]);

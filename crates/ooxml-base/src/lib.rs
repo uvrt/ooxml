@@ -35,7 +35,9 @@ pub mod units;
 pub mod uuid;
 
 pub use compact::{Compact, ExactLength};
-pub use context::{CacheBudget, Cancel, Clock, Context, FontSource, NeverCancel, PartStore};
+pub use context::{
+    CacheBudget, Cancel, Clock, Context, FontSource, LocalMoment, NeverCancel, PartStore, Resting, Rests,
+};
 pub use digest::{Digest, DigestKey, Digester};
 pub use error::BaseError;
 pub use limits::{Limits, MetafileLimits, XmlLimits, ZipLimits, VERSION_CACHE_BYTES};

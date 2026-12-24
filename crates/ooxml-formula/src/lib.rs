@@ -32,7 +32,8 @@ mod value;
 
 pub use evaluate::{Calculation, Content, Setup, Stopped};
 pub use lexer::{tokens, Token, TokenKind, Unclosed};
+pub use ooxml_base::Rests;
 pub use parse::{Formula, Formulas, MAX_DEPTH, MAX_LENGTH};
 pub use results::Results;
 pub use same::{normalise, shift, ShiftError};
-pub use value::{Area, Cell, Cells, ExcelError, NotCalculated, Reason, Value};
+pub use value::{Area, Cell, Cells, Clock, ExcelError, NotCalculated, Reached, Reason, Value};

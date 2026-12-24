@@ -257,7 +257,7 @@ fn find_in(reader: &mut dyn Reader, wanted: &Value, array: &Array, search: Searc
         reader.elements(1)?;
         let value = get(line);
         if value != Value::Blank {
-            column.put(&as_range, at_line(&as_range, line), &value, false, Want::Order, en_us);
+            column.put(&as_range, at_line(&as_range, line), &value, Want::Order, en_us);
         }
     }
     ordered(wanted, &column, lines - 1, search, &mut |line| {

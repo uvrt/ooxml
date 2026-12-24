@@ -10,6 +10,10 @@
 //! parser puts a [`Node::Map`], which does it for each element where an operand is of more
 //! than one cell.
 //!
+//! A formula whose saved value the host keeps unless it rests on the clock
+//! ([`Setup::keeps`]) is calculated to learn that: it is its saved value where it does not.
+//! Where it cannot be calculated, the cells it refers to say it ([`Probe`]).
+//!
 //! Must not: keep a value of a run that was stopped, or recurse.
 
 use crate::arrays::{self, Array, Charge, Size, View, A_CELL};
@@ -19,8 +23,9 @@ use crate::number::{self as numbers, kept, power, settled};
 use crate::parse::{area, Corner, Formula, Node, Operator};
 use crate::results::{Results, Slot};
 use crate::text;
-use crate::value::{Area, Cell, Cells, ExcelError, Fault, NotCalculated, Reason, Value};
+use crate::value::{Area, Cell, Cells, Clock, ExcelError, Fault, NotCalculated, On, Reached, Reason, Value};
 use ooxml_base::Cancel;
+use ooxml_base::Rests;
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -39,8 +44,10 @@ pub enum Content {
     /// A value.
     Value(Value),
     /// A formula's value as saved, which may not be the one Excel would calculate: what rests
-    /// on it says so ([`Calculation::unverified`]).
+    /// on it says so ([`Calculation::rests`]).
     Unverified(Value),
+    /// A value, or why there is none, that rests on the clock.
+    Resting(Value),
     /// A formula ([`Cells::formula`]), and the host's number for it: one a cell, and close
     /// together for cells close together.
     Formula(u64),
@@ -65,6 +72,11 @@ pub struct Setup {
     pub en_us: bool,
     /// Whether the workbook counts its dates from 1904 (`date1904`).
     pub from_1904: bool,
+    /// The moment `TODAY` and `NOW` give; `None`: they are not calculated
+    /// ([`Reason::TimeZone`]).
+    pub clock: Option<Clock>,
+    /// Whether the host keeps saved values unless they rest on the clock ([`Cells::saved`]).
+    pub keeps: bool,
 }
 
 /// Why a calculation stopped without a value.
@@ -104,13 +116,24 @@ struct Frame {
     at: Cell,
     number: u64,
     formula: Arc<Formula>,
-    /// Whether a value it read rests on one the host does not vouch for.
-    unverified: bool,
+    /// What the values it read rest on.
+    on: On,
+    /// What is left to learn that from, once it is known not to be calculated.
+    probe: Option<Box<Probe>>,
+    /// Why it is not.
+    cause: Option<Value>,
     next: usize,
     /// Its first operand on the stack.
     base: usize,
     /// How far a function's ranges are calculated: its argument, and the last cell seen.
     argument: usize,
+    seen: Option<Cell>,
+}
+
+/// The cells a formula that is not calculated refers to, looked at for what they rest on.
+struct Probe {
+    areas: Vec<Area>,
+    area: usize,
     seen: Option<Cell>,
 }
 
@@ -140,6 +163,9 @@ pub(crate) trait Reader {
 
     /// The first stored cell of `area` after `after`.
     fn next(&mut self, area: &Area, after: Option<Cell>) -> Result<Option<(Cell, Value)>, Halt>;
+
+    /// `TODAY` (`time`: `NOW`), noted as what the formula rests on.
+    fn clock(&mut self, time: bool) -> Result<f64, Halt>;
 
     /// What reading `area` whole finds; for more than [`Want::Cells`], one row or column.
     fn column(&mut self, area: &Area, want: Want) -> Result<Arc<Column>, Halt>;
@@ -227,13 +253,18 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
     }
 
     /// Whether the value of `at` is, or rests on, one the host does not vouch for
-    /// ([`Content::Unverified`]); `at` calculated before. Never so for a value not calculated.
+    /// ([`Content::Unverified`]), never so for a value not calculated; and what it rests on of
+    /// the clock. `at` was calculated before.
     #[must_use]
-    pub fn unverified(&self, at: Cell) -> bool {
+    pub fn rests(&self, at: Cell) -> (bool, Rests) {
         match self.cells.cell(at) {
-            Content::Unverified(_) => true,
-            Content::Formula(number) => self.results.unverified(number),
-            Content::Value(_) | Content::Withheld | Content::Stopped => false,
+            Content::Unverified(_) => (true, Rests::Neither),
+            Content::Formula(number) => {
+                let on = self.results.on(number);
+                (on.unverified, on.rests)
+            }
+            Content::Resting(_) => (false, Rests::Moment),
+            Content::Value(_) | Content::Withheld | Content::Stopped => (false, Rests::Neither),
         }
     }
 
@@ -242,7 +273,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
     /// # Errors
     /// [`Stopped`]; the values finished before it stay, nothing half done does.
     pub fn value(&mut self, at: Cell) -> Result<Value, Stopped> {
-        let number = match self.look(at, self.cells.cell(at), at, &mut false) {
+        let number = match self.look(at, self.cells.cell(at), at, &mut On::default()) {
             Err(Step::Needs(_, number)) => number,
             Ok(value) | Err(Step::Done(value)) => return Ok(value),
             Err(Step::Stopped) => return Err(Stopped::Cancelled),
@@ -251,7 +282,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
         let mut frames = Vec::new();
         let result = self.run(at, number, &mut frames);
         for frame in frames {
-            self.results.set(frame.number, Slot::Empty, false); // stopped: left open
+            self.results.set(frame.number, Slot::Empty, On::default()); // stopped: left open
         }
         if result.is_err() {
             self.results.drop_columns(); // one may be read in part
@@ -277,19 +308,18 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
                     return Err(stopped);
                 }
                 Ok(Step::Next | Step::Needs(..) | Step::Stopped) => continue,
-                Ok(Step::Circle(cell)) => {
-                    // the circle is the formulas from the one that opened `cell` to this one
-                    let open = std::iter::once(&frame).chain(frames.iter().rev()).map(|f| f.at);
-                    let first = open.take_while(|at| *at != cell).fold(cell, Cell::min);
-                    not(Reason::Circular, "", first)
-                }
+                Ok(Step::Circle(cell)) => self.circle(&mut frame, frames, cell),
                 Ok(Step::Done(Value::Text(text))) if self.cells.withholds(&text) => not(Reason::Withheld, "", frame.at),
                 Ok(Step::Done(value)) => value,
             };
             self.stack.truncate(frame.base);
+            let value = match self.kept(&mut frame, value) {
+                Some(value) => value,
+                None => continue, // its probe is open now
+            };
             // around a circle it would depend on the cell asked for
-            let unverified = frame.unverified && !matches!(value, Value::NotCalculated(_));
-            self.results.set(frame.number, Slot::Done(value), unverified);
+            frame.on.unverified &= !matches!(value, Value::NotCalculated(_));
+            self.results.set(frame.number, Slot::Done(value), frame.on);
             let Some(below) = frames.pop() else {
                 return Ok(match self.results.get(frame.number) {
                     Slot::Done(value) => value.clone(),
@@ -300,15 +330,147 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
         }
     }
 
+    /// What a circle comes to: the formulas from the one that opened `cell` to `frame`. Where one
+    /// of them only looks for what it rests on, it is that one, its cause known, that ends: `frame`
+    /// is it then, and those above it are calculated when asked for. So each has the same cause
+    /// whichever was asked for first.
+    fn circle(&mut self, frame: &mut Frame, frames: &mut Vec<Frame>, cell: Cell) -> Value {
+        let from = match frames.iter().rposition(|f| f.at == cell) {
+            Some(from) if frame.at != cell => from,
+            _ => frames.len(),
+        };
+        if frame.probe.is_none() {
+            let circle = frames.get(from..).unwrap_or_default();
+            let Some(probing) = circle.iter().rposition(|f| f.probe.is_some()) else {
+                let first = circle.iter().map(|f| f.at).fold(frame.at, Cell::min);
+                // whether there is one may rest on what a formula of it chose by
+                frame.on.rests = Rests::Moment;
+                return not(Reason::Circular, "", first);
+            };
+            while frames.len() > from + probing {
+                self.results.set(frame.number, Slot::Empty, On::default());
+                match frames.pop() {
+                    Some(below) => *frame = below,
+                    None => break,
+                }
+            }
+            self.results.drop_columns(); // one may be read in part
+        }
+        frame.on.rests = Rests::Moment;
+        frame.cause.clone().unwrap_or(Value::Blank)
+    }
+
+    /// The result of `frame`, whose calculation came to `value`: its saved value, where the host
+    /// keeps that and neither the day nor the moment is behind it. `None`: `frame` goes on, to
+    /// learn that from the cells it refers to.
+    fn kept(&self, frame: &mut Frame, value: Value) -> Option<Value> {
+        if !self.setup.keeps || frame.on.rests != Rests::Neither {
+            return Some(value);
+        }
+        let Some(saved) = self.cells.saved(frame.at) else {
+            return Some(value);
+        };
+        let Value::NotCalculated(cause) = &value else {
+            return Some(saved);
+        };
+        // not to be learned: said, whatever it rests on
+        if matches!(cause.reason, Reason::Withheld | Reason::Unreadable) {
+            return Some(value);
+        }
+        if frame.probe.is_none() {
+            let areas = self.areas(frame);
+            let Some(areas) = areas.filter(|_| !frame.formula.clocked) else {
+                frame.on.rests = Rests::Moment;
+                return Some(value);
+            };
+            frame.probe = Some(Box::new(Probe {
+                areas,
+                area: 0,
+                seen: None,
+            }));
+            frame.cause = Some(value);
+            return None;
+        }
+        frame.on.unverified = true;
+        Some(saved)
+    }
+
+    /// The cells the formula of `frame` refers to, read or not; `None`: a name of it asks for
+    /// the clock.
+    fn areas(&self, frame: &Frame) -> Option<Vec<Area>> {
+        let sheet_of = |prefix: Option<u32>| match prefix {
+            None => Some(frame.at.sheet),
+            Some(prefix) => self.cells.sheet(&frame.formula.text(prefix)).ok(),
+        };
+        let nodes = frame.formula.nodes.iter().chain(&frame.formula.lost);
+        let mut areas = Vec::new();
+        for node in nodes {
+            areas.extend(match *node {
+                Node::Cell { sheet, at } => sheet_of(sheet).map(|sheet| {
+                    let cell = at.on(sheet, frame.at);
+                    Area {
+                        first: cell,
+                        last: cell,
+                    }
+                }),
+                Node::Area { sheet, first, last } => {
+                    sheet_of(sheet).map(|sheet| area(first.on(sheet, frame.at), last.on(sheet, frame.at)))
+                }
+                Node::Named(name) => {
+                    let text = frame.formula.text(name);
+                    let reached = || self.cells.reached(&text, frame.at);
+                    match self
+                        .cells
+                        .named(&text, frame.at)
+                        .map_or_else(|_| reached(), Reached::Cells)
+                    {
+                        Reached::Cells(area) => Some(area),
+                        Reached::Nothing => None,
+                        Reached::Clock => return None,
+                    }
+                }
+                _ => None,
+            });
+        }
+        Some(areas)
+    }
+
+    /// A formula that is not calculated goes on through the cells it refers to, until one rests
+    /// on the clock.
+    fn probe(&mut self, frame: &mut Frame, probe: &mut Probe) -> Result<Step, Stopped> {
+        while let Some(area) = probe.areas.get(probe.area) {
+            while let Some((cell, content)) = self.cells.next(area, probe.seen) {
+                self.count()?;
+                match self.look(cell, content, frame.at, &mut frame.on) {
+                    Err(Step::Done(Value::NotCalculated(cause))) if cause.reason == Reason::Withheld => {
+                        return Ok(Step::Done(Value::NotCalculated(cause)));
+                    }
+                    Ok(_) | Err(Step::Done(_)) => probe.seen = Some(cell),
+                    Err(step) => return Ok(step),
+                }
+                if frame.on.rests != Rests::Neither {
+                    break;
+                }
+            }
+            if frame.on.rests != Rests::Neither {
+                break;
+            }
+            (probe.area, probe.seen) = (probe.area + 1, None);
+        }
+        Ok(Step::Done(frame.cause.clone().unwrap_or(Value::Blank)))
+    }
+
     fn open(&mut self, at: Cell, number: u64) -> Result<Frame, Stopped> {
         self.count()?;
         self.room(0)?;
-        self.results.set(number, Slot::Open, false);
+        self.results.set(number, Slot::Open, On::default());
         Ok(Frame {
             at,
             number,
             formula: self.cells.formula(at),
-            unverified: false,
+            on: On::default(),
+            probe: None,
+            cause: None,
             next: 0,
             base: self.stack.len(),
             argument: 0,
@@ -361,17 +523,21 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
     }
 
     /// What the content of the cell `at` comes to for the formula in `reader`: its value, or
-    /// the step to take without one; `unverified` set where it rests on such a value.
-    fn look(&self, at: Cell, content: Content, reader: Cell, unverified: &mut bool) -> Result<Value, Step> {
+    /// the step to take without one; what it rests on added to `on`.
+    fn look(&self, at: Cell, content: Content, reader: Cell, on: &mut On) -> Result<Value, Step> {
         let value = match content {
             Content::Value(value) => value,
             Content::Unverified(value) => {
-                *unverified = true;
+                on.unverified = true;
+                value
+            }
+            Content::Resting(value) => {
+                on.rests = Rests::Moment;
                 value
             }
             Content::Formula(number) => match self.results.get(number) {
                 Slot::Done(value) => {
-                    *unverified |= self.results.unverified(number);
+                    on.add(self.results.on(number));
                     return calculated(value.clone());
                 }
                 Slot::Open => return Err(Step::Circle(at)),
@@ -388,6 +554,11 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
 
     /// The next step of a formula: a node, or its result.
     fn advance(&mut self, frame: &mut Frame) -> Result<Step, Stopped> {
+        if let Some(mut probe) = frame.probe.take() {
+            let step = self.probe(frame, &mut probe);
+            frame.probe = Some(probe);
+            return step;
+        }
         let Some(node) = frame.formula.nodes.get(frame.next).copied() else {
             let step = self.settle(1, frame)?;
             return Ok(match (step, self.stack.pop()) {
@@ -517,7 +688,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
                     None => Value::Error(ExcelError::Value),
                     Some(cell) => {
                         self.count()?;
-                        match self.look(cell, self.cells.cell(cell), frame.at, &mut frame.unverified) {
+                        match self.look(cell, self.cells.cell(cell), frame.at, &mut frame.on) {
                             Ok(value) => value,
                             Err(step) => return Ok(step),
                         }
@@ -565,7 +736,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
                         Operand::Area(area) => {
                             let mut seen = None;
                             while let Some((cell, content)) = self.cells.next(area, seen) {
-                                if let Ok(value) = self.look(cell, content, frame.at, &mut false) {
+                                if let Ok(value) = self.look(cell, content, frame.at, &mut On::default()) {
                                     visit(&value, false)?;
                                 }
                                 seen = Some(cell);
@@ -679,7 +850,8 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
         let start = self.cells.next(area, None);
         if let Some((cell, content @ (Content::Withheld | Content::Value(Value::NotCalculated(_))))) = start {
             self.count().map_err(Halt::Stopped)?;
-            self.look(cell, content, frame.at, &mut false).map_err(Halt::Step)?;
+            self.look(cell, content, frame.at, &mut On::default())
+                .map_err(Halt::Step)?;
         }
         if column.covers(area.last) {
             return Ok(()); // a cell of it is not calculated
@@ -696,11 +868,15 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
                 }
             }
             let withheld = matches!(content, Content::Withheld);
-            let mut unverified = false;
-            match self.look(cell, content, frame.at, &mut unverified) {
+            let mut on = On::default();
+            let looked = self.look(cell, content, frame.at, &mut on);
+            if matches!(looked, Ok(_) | Err(Step::Done(_))) {
+                column.note(cell, on);
+            }
+            match looked {
                 Ok(value) => {
                     self.count_value(&value)?;
-                    column.put(area, cell, &value, unverified, want, self.setup.en_us);
+                    column.put(area, cell, &value, want, self.setup.en_us);
                 }
                 // named for its reader where it is withheld: not the same for the next one
                 Err(Step::Done(value)) if !withheld => {
@@ -724,7 +900,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
                 if area.first == area.last {
                     self.count()?;
                     let content = self.cells.cell(area.first);
-                    match self.look(area.first, content, frame.at, &mut frame.unverified) {
+                    match self.look(area.first, content, frame.at, &mut frame.on) {
                         Ok(value) => {
                             if let Some(operand) = self.stack.get_mut(from + frame.argument) {
                                 *operand = Operand::Cell(value);
@@ -737,7 +913,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
                 }
                 while let Some((cell, content)) = self.cells.next(&area, frame.seen) {
                     self.count()?;
-                    match self.look(cell, content, frame.at, &mut frame.unverified) {
+                    match self.look(cell, content, frame.at, &mut frame.on) {
                         Ok(_) => frame.seen = Some(cell),
                         Err(step) => return Ok(step),
                     }
@@ -815,7 +991,7 @@ impl<C: Cells + ?Sized> Reader for Reading<'_, '_, C> {
         };
         self.run.count().map_err(Halt::Stopped)?;
         let content = self.run.cells.cell(cell);
-        let value = self.run.look(cell, content, self.frame.at, &mut self.frame.unverified);
+        let value = self.run.look(cell, content, self.frame.at, &mut self.frame.on);
         let value = value.map_err(Halt::Step)?;
         self.run.count_value(&value)?;
         Ok(value)
@@ -826,7 +1002,7 @@ impl<C: Cells + ?Sized> Reader for Reading<'_, '_, C> {
             return Ok(None);
         };
         self.run.count().map_err(Halt::Stopped)?;
-        let value = self.run.look(cell, content, self.frame.at, &mut self.frame.unverified);
+        let value = self.run.look(cell, content, self.frame.at, &mut self.frame.on);
         let value = value.map_err(Halt::Step)?;
         self.run.count_value(&value)?;
         Ok(Some((cell, value)))
@@ -872,6 +1048,19 @@ impl<C: Cells + ?Sized> Reader for Reading<'_, '_, C> {
         Ok(like?)
     }
 
+    fn clock(&mut self, time: bool) -> Result<f64, Halt> {
+        let (rests, name) = if time {
+            (Rests::Moment, "NOW")
+        } else {
+            (Rests::Day, "TODAY")
+        };
+        self.frame.on.rests = self.frame.on.rests.max(rests);
+        match self.run.setup.clock {
+            Some(clock) => Ok(if time { clock.now } else { clock.today }),
+            None => Err(Halt::Step(Step::Done(not(Reason::TimeZone, name, self.frame.at)))),
+        }
+    }
+
     fn column(&mut self, area: &Area, want: Want) -> Result<Arc<Column>, Halt> {
         let name = (area.first, area.last.column, want);
         let mut kept = self.run.results.take_column(name);
@@ -888,11 +1077,11 @@ impl<C: Cells + ?Sized> Reader for Reading<'_, '_, C> {
         self.run
             .results
             .keep_column(name, looked_at.as_ref().unwrap_or(&kept), most);
+        self.frame.on.add(kept.on(area.last));
         read?;
         if let Some((_, value)) = kept.not.as_ref().filter(|(at, _)| *at <= area.last) {
             return Err(Halt::Step(Step::Done(value.clone())));
         }
-        self.frame.unverified |= kept.unverified(area.last);
         Ok(kept)
     }
 }

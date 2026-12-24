@@ -17,6 +17,7 @@
 //! a `scale` asked of it, or write a step (the format's `style_by_value` does).
 
 use crate::session::HostSession;
+use ooxml_base::{LocalMoment, Resting};
 use ooxml_numfmt::Locale;
 use ooxml_session::numbers::{self, Index, NumberRules, NumbersEnv, Source, INCLUDE};
 use ooxml_session::scales::{self, ScaleEnv};
@@ -38,6 +39,8 @@ pub struct KeptIndex {
     docs: Vec<Weak<dyn FormatDoc>>,
     index: Arc<Index>,
     unread: Vec<String>,
+    /// What of the clock its values rest on.
+    resting: Resting,
 }
 
 impl KeptIndex {
@@ -197,7 +200,7 @@ impl HostSession {
             None => return Err(self.no_reading(doc, retry)),
         };
         let locale = self.session.config().locale.clone().unwrap_or_default();
-        let data = self.with_facts(retry, |fact| {
+        let data = self.with_facts(retry, context.now, |fact| {
             let env = Env {
                 locale: &locale,
                 doc,
@@ -248,7 +251,7 @@ impl HostSession {
         };
         let preview = arguments.get("preview") == Some(&Value::Bool(true));
         let locale = self.session.config().locale.clone().unwrap_or_default();
-        let mut styled = self.with_facts(retry, |fact| {
+        let mut styled = self.with_facts(retry, context.now, |fact| {
             let env = Env {
                 locale: &locale,
                 doc,
@@ -316,7 +319,7 @@ impl HostSession {
         let narrower: Vec<&str> = SCOPE.to_vec();
         let rules = self.number_rules();
         let locale = self.session.config().locale.clone().unwrap_or_default();
-        let data = self.with_facts(retry, |fact| {
+        let data = self.with_facts(retry, context.now, |fact| {
             let env = Env {
                 locale: &locale,
                 doc,
@@ -456,18 +459,24 @@ impl HostSession {
                 .map(|(doc, read, _)| (doc.clone(), Arc::as_ptr(&read.doc).cast::<()>() as usize, read.at.seq())),
         );
         if let Some(kept) = &self.stores().numbers {
-            if kept.key == key && kept.docs.iter().all(|d| d.upgrade().is_some()) {
+            if kept.key == key && kept.resting.holds(context.now) && kept.docs.iter().all(|d| d.upgrade().is_some()) {
                 return Ok((Arc::clone(&kept.index), kept.unread.clone()));
             }
         }
         let mut unread = Vec::new();
-        let sources = self.sources_of(entries, &listed, &mut unread, retry)?;
+        let sources = self.sources_of(entries, &listed, &mut unread, (retry, context.now))?;
+        let on = sources.iter().map(|source| source.dataset.resting());
+        // a dataset of the session keeps its values: another moment is none for it
+        let resting = on
+            .filter(|on| on.now == context.now)
+            .fold(Resting::default(), Resting::and);
         let index = Arc::new(Index::new(sources));
         self.stores().numbers = Some(KeptIndex {
             key,
             docs: listed.iter().map(|(_, read, _)| Arc::downgrade(&read.doc)).collect(),
             index: Arc::clone(&index),
             unread: unread.clone(),
+            resting,
         });
         Ok((index, unread))
     }
@@ -506,7 +515,7 @@ impl HostSession {
         entries: Vec<(String, Arc<ooxml_tools::datasets::Dataset>)>,
         listed: &[(String, Read, Vec<String>)],
         unread: &mut Vec<String>,
-        retry: &dyn GivenCall,
+        (retry, now): (&dyn GivenCall, Option<LocalMoment>),
     ) -> Result<Vec<Source>, ToolError> {
         let mut out: Vec<Source> = entries
             .into_iter()
@@ -523,10 +532,10 @@ impl HostSession {
                 None => takers.push((prefix.clone(), 1)),
             }
         }
-        let cancel = &*self.session.context().cancel;
+        let how = self.source_read(now);
         for (doc, read, _) in listed {
             for address in read.doc.value_sources(&read.at).unwrap_or_default() {
-                let found = match read.doc.source(&read.at, &address, cancel) {
+                let found = match read.doc.source(&read.at, &address, how) {
                     Some(found) => found,
                     None => {
                         let kind = DocId::parse(doc).and_then(|id| self.session.kind_of(&id).ok());
@@ -542,7 +551,7 @@ impl HostSession {
                     // answered without it
                     Err(error) if error.not_supported_form().is_some() => return Err(error),
                     // a call stopped is not a table that cannot be read: nothing is kept of it
-                    Err(error) if cancel.is_cancelled() => return Err(error),
+                    Err(error) if how.cancel.is_cancelled() => return Err(error),
                     Err(error) => {
                         unread.push(format!("{doc}/{address} was not read ({})", error.message()));
                         continue;

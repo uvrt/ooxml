@@ -14,10 +14,12 @@
 //! an op runs, or run a session tool, `read_batch` or `undo` as an op.
 
 use crate::admit::Admit;
+use crate::pipeline::At;
 use crate::pipeline::{caller_key, Going};
 use crate::read_batch::{passed, seconds};
 use crate::session::HostSession;
 use crate::values::OwnRefs;
+use ooxml_base::LocalMoment;
 use ooxml_session::datasets::CallDatasets;
 use ooxml_session::{
     AnyVersion, BatchHold, BatchOps, BatchRefused, CallCancel, CallContext, CallMade, CallRefs, Deferred, DocId,
@@ -143,6 +145,17 @@ struct Run<'h> {
     batched: Vec<String>,
     /// The moment the application dates the ops' writes by; `None`: the session's clock.
     date: Option<String>,
+    /// The batch's moment in the application's time zone, every op's.
+    now: Option<LocalMoment>,
+}
+
+impl Run<'_> {
+    fn at(&self) -> At<'_> {
+        At {
+            date: self.date.as_deref(),
+            now: self.now,
+        }
+    }
 }
 
 impl HostSession {
@@ -207,6 +220,7 @@ impl HostSession {
             attempt: Mutex::new(Attempt::default()),
             batched: batched.clone(),
             date: going.date.clone(),
+            now: going.now,
         };
         // what the formats hold for the whole run (design §4: Word's tracking mode), in
         // document order, let go once the batch's effects are kept
@@ -244,7 +258,7 @@ impl HostSession {
         (named, holds): (&[String], Vec<BatchHold<'_>>),
         notes: Vec<String>,
     ) -> ToolResult {
-        let context = self.context(run.caller, run.date.as_deref());
+        let context = self.context(run.caller, run.at());
         let kept = self.keep_published(run, attempt, published, &context);
         // its effects kept (a tracking mode it set among them): what it held is let go
         drop(holds);
@@ -364,7 +378,7 @@ impl HostSession {
             .session
             .format_doc(&id)
             .map_err(|e| Stop::Store(e.to_tool_error()))?;
-        let caller = self.context(run.caller, None).caller;
+        let caller = self.context(run.caller, At::default()).caller;
         match format.stored().run_batch(&caller, run) {
             Ok(committed) => {
                 let mut published = BTreeMap::new();
@@ -428,7 +442,7 @@ impl HostSession {
                 return Err(Stop::Refused(index));
             }
         }
-        let caller = self.context(run.caller, None).caller;
+        let caller = self.context(run.caller, At::default()).caller;
         let mut published = BTreeMap::new();
         for (doc, format, before, _) in std::mem::take(&mut held.open) {
             let made = format
@@ -651,6 +665,7 @@ impl HostSession {
             let retry = Arc::new(planned.given_call());
             let mut going = Going::new(&planned.tool);
             going.date.clone_from(&run.date);
+            going.now = run.now;
             going.typed.clone_from(&planned.typed);
             let mut result = self.run_format(entry, planned.arguments.clone(), run.caller, &mut going, &retry);
             // (its images counted as it ran, as the call alone's; the reply shows them)
@@ -846,7 +861,7 @@ impl Run<'_> {
     /// The context an op runs with: the call's, the images the ops before it show counted
     /// against the budgets its tool checks before it draws, and the op's typed field.
     fn op_context(&self, planned: &Planned) -> CallContext {
-        let mut context = self.host.context(self.caller, self.date.as_deref());
+        let mut context = self.host.context(self.caller, self.at());
         context.typed.clone_from(&planned.typed);
         let spent = self.lock().images;
         for budget in &mut context.image_budgets {
@@ -908,7 +923,7 @@ impl Run<'_> {
             txn: txn.filter(|_| self.batched.iter().any(|d| d == doc)),
         };
         let valued = host
-            .with_values(entry, Some(doc), with.arguments, retry, datasets, Some(own))
+            .with_values(entry, Some(doc), (with.arguments, self.now), retry, datasets, Some(own))
             .map_err(|refused| Failed {
                 error: refused.error,
                 own: false,

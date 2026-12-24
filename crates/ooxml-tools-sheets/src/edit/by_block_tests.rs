@@ -182,6 +182,7 @@ fn called(doc: &Doc, tool: &str, arguments: &Value, by_block: bool) -> (Value, O
         sources: &sources,
         versions: &ooxml_sheets::calculated::Versions::default(),
         cancel: &ooxml_base::NeverCancel,
+        seen: &ooxml_sheets::calculated::Seen::default(),
         settings: &settings,
         limits: &doc.limits,
         noted: &Noted::default(),

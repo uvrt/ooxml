@@ -9,8 +9,9 @@
 use crate::arrays::Elements;
 use crate::number::rounded;
 use crate::text::{self, Reading};
-use crate::value::{Area, Cell, ExcelError, Value};
+use crate::value::{Area, Cell, ExcelError, On, Value};
 use foldhash::fast::RandomState;
+use ooxml_base::Rests;
 use std::collections::hash_map::{Entry, HashMap};
 use std::sync::Arc;
 
@@ -74,7 +75,10 @@ pub(crate) struct Column {
     pub(crate) whole: Option<Cell>,
     /// The first cell that is not calculated.
     pub(crate) not: Option<(Cell, Value)>,
+    /// The first cell that rests on a value not vouched for, on the day, on the moment.
     unverified: Option<Cell>,
+    day: Option<Cell>,
+    moment: Option<Cell>,
     keys: HashMap<Key, Lines, RandomState>,
     /// The bytes of every [`Lines::more`].
     more: usize,
@@ -134,16 +138,40 @@ impl Column {
         self.whole.is_some_and(|whole| whole >= last) || self.not.as_ref().is_some_and(|(at, _)| *at <= last)
     }
 
-    pub(crate) fn unverified(&self, last: Cell) -> bool {
-        self.unverified.is_some_and(|at| at <= last)
+    /// What the range that ends at `last` rests on.
+    pub(crate) fn on(&self, last: Cell) -> On {
+        let within = |first: Option<Cell>| first.is_some_and(|at| at <= last);
+        On {
+            unverified: within(self.unverified),
+            rests: match (within(self.moment), within(self.day)) {
+                (true, _) => Rests::Moment,
+                (false, true) => Rests::Day,
+                (false, false) => Rests::Neither,
+            },
+        }
+    }
+
+    /// What any of it rests on of the clock.
+    pub(crate) fn rests(&self) -> Rests {
+        let day = self.day.map_or(Rests::Neither, |_| Rests::Day);
+        self.moment.map_or(day, |_| Rests::Moment)
+    }
+
+    /// The next stored cell, at `at`, rests on `on`.
+    pub(crate) fn note(&mut self, at: Cell, on: On) {
+        let first = match on.rests {
+            Rests::Neither => None,
+            Rests::Day => Some(&mut self.day),
+            Rests::Moment => Some(&mut self.moment),
+        };
+        for first in first.into_iter().chain(on.unverified.then_some(&mut self.unverified)) {
+            first.get_or_insert(at);
+        }
     }
 
     /// The next stored cell of `area`.
-    pub(crate) fn put(&mut self, area: &Area, at: Cell, value: &Value, unverified: bool, want: Want, point: bool) {
+    pub(crate) fn put(&mut self, area: &Area, at: Cell, value: &Value, want: Want, point: bool) {
         self.seen = Some(at);
-        if unverified && self.unverified.is_none() {
-            self.unverified = Some(at);
-        }
         match want {
             Want::Cells => {}
             Want::Keys => self.put_key(line(area, at), value, point),

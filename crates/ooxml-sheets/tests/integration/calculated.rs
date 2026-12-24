@@ -24,8 +24,8 @@ use std::sync::{mpsc, Arc, Mutex};
 const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const OFFICE: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 /// What a current Excel writes, so that it keeps the values it saved.
-const KEPT: &str = r#"<calcPr calcId="191029"/><extLst><ext uri="{B58B0392-4F1F-4190-BB64-5DF3571DCE5F}" xmlns:x="http://schemas.microsoft.com/office/spreadsheetml/2018/calcfeatures"><x:calcFeatures/></ext></extLst>"#;
-const FULL: &str = r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#;
+pub(crate) const KEPT: &str = r#"<calcPr calcId="191029"/><extLst><ext uri="{B58B0392-4F1F-4190-BB64-5DF3571DCE5F}" xmlns:x="http://schemas.microsoft.com/office/spreadsheetml/2018/calcfeatures"><x:calcFeatures/></ext></extLst>"#;
+pub(crate) const FULL: &str = r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#;
 
 /// A workbook of these parts.
 pub(crate) fn open<'p>(parts: impl IntoIterator<Item = (&'p str, &'p str)>) -> Workbook {
@@ -45,7 +45,7 @@ pub(crate) fn open<'p>(parts: impl IntoIterator<Item = (&'p str, &'p str)>) -> W
 }
 
 /// A workbook of `sheets` (a name, and what its root holds), `names` and `calc` in its main part.
-fn book(sheets: &[(&str, &str)], names: &str, calc: &str) -> Workbook {
+pub(crate) fn book(sheets: &[(&str, &str)], names: &str, calc: &str) -> Workbook {
     let (mut listed, mut rels) = (String::new(), String::new());
     let mut parts = Vec::new();
     for (n, (name, inside)) in (1..).zip(sheets) {
@@ -75,8 +75,8 @@ fn book(sheets: &[(&str, &str)], names: &str, calc: &str) -> Workbook {
 }
 
 /// `cells` (`A1=text`, `A1=:3` for a number, `A1:=B1*2` a formula, `A1:=B1*2|5` with its saved
-/// value) as a sheet's rows, each row's cells one after the other.
-fn rows(cells: &[&str]) -> String {
+/// value, `A1:=!B1*2|5` one Excel marked) as a sheet's rows, each row's cells one after the other.
+pub(crate) fn rows(cells: &[&str]) -> String {
     let mut out = String::from("<sheetData>");
     let mut row = "";
     for cell in cells {
@@ -92,9 +92,14 @@ fn rows(cells: &[&str]) -> String {
             .unwrap();
             row = number;
         }
+        let marked = holds.strip_prefix('!').filter(|_| at.ends_with(':'));
+        let mark = if marked.is_some() { r#" ca="1""# } else { "" };
+        let holds = marked.unwrap_or(holds);
         match (at.ends_with(':'), holds.strip_prefix(':'), holds.split_once('|')) {
-            (true, _, Some((text, saved))) => write!(out, r#"<c r="{at_only}"><f>{text}</f><v>{saved}</v></c>"#),
-            (true, _, None) => write!(out, r#"<c r="{at_only}"><f>{holds}</f></c>"#),
+            (true, _, Some((text, saved))) => {
+                write!(out, r#"<c r="{at_only}"><f{mark}>{text}</f><v>{saved}</v></c>"#)
+            }
+            (true, _, None) => write!(out, r#"<c r="{at_only}"><f{mark}>{holds}</f></c>"#),
             (_, Some(n), _) => write!(out, r#"<c r="{at}"><v>{n}</v></c>"#),
             _ => write!(out, r#"<c r="{at}" t="inlineStr"><is><t>{holds}</t></is></c>"#),
         }
@@ -103,7 +108,7 @@ fn rows(cells: &[&str]) -> String {
     out + "</row></sheetData>"
 }
 
-struct Never;
+pub(crate) struct Never;
 impl Cancel for Never {
     fn is_cancelled(&self) -> bool {
         false
@@ -121,15 +126,15 @@ impl Cancel for After {
 }
 
 /// A version: what reading it needs.
-struct Version {
-    book: Workbook,
-    regions: Regions,
-    cache: SourceCache,
-    versions: Versions,
+pub(crate) struct Version {
+    pub(crate) book: Workbook,
+    pub(crate) regions: Regions,
+    pub(crate) cache: SourceCache,
+    pub(crate) versions: Versions,
 }
 
 impl Version {
-    fn of(book: Workbook) -> Version {
+    pub(crate) fn of(book: Workbook) -> Version {
         let regions = Regions::of(&book).unwrap();
         Version {
             book,
@@ -139,8 +144,10 @@ impl Version {
         }
     }
 
-    fn reading<'a>(&'a self, cancel: &'a dyn Cancel, limits: Limits) -> Reading<'a> {
+    pub(crate) fn reading<'a>(&'a self, cancel: &'a dyn Cancel, limits: Limits) -> Reading<'a> {
         Reading {
+            now: None,
+            seen: None,
             workbook: &self.book,
             regions: &self.regions,
             cache: &self.cache,
@@ -478,7 +485,7 @@ fn a_caller_that_waits_is_let_go_by_a_stop_a_panic_or_its_own_cancel() {
 }
 
 /// `books`' version with `hidden` sheets withheld and the column `Cost` of `S!A1:B9` hidden.
-fn withholding(book: Workbook, hidden: &str, column: bool) -> Version {
+pub(crate) fn withholding(book: Workbook, hidden: &str, column: bool) -> Version {
     let field = |header: &str, hidden| FieldSpec {
         path: String::new(),
         header: Some(header.to_owned()),
@@ -718,6 +725,8 @@ fn two_threads_with_other_decimal_signs_each_read_their_own_answer() {
     let asked = ["C1", "B1"].map(|c| (0, Cell::parse(c).unwrap()));
     let read = |point| {
         let reading = Reading {
+            now: None,
+            seen: None,
             point,
             ..version.reading(&Never, Limits::default())
         };
@@ -765,6 +774,8 @@ fn what_there_is_no_room_for_is_let_go_the_oldest_first_and_made_again_the_same(
             ..Limits::default()
         };
         let reading = Reading {
+            now: None,
+            seen: None,
             versions,
             ..version.reading(&Never, limits)
         };

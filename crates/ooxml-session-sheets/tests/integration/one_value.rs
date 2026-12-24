@@ -3,8 +3,8 @@
 //! the rows another document takes and what an edit expects, all as `xlsx_read` gives it; and
 //! none of them tells anything of a cell hidden from the model. Every name and figure is made up.
 
-use crate::common::{call_as, opened, read, session, session_stopped_by, sheet, values};
-use ooxml_base::Cancel;
+use crate::common::{call_as, opened, read, session, session_stopped_by, sheet, values, KEPT};
+use ooxml_base::{Cancel, LocalMoment};
 use ooxml_fonts::testing::repo_office_tables;
 use ooxml_session::{CallContext, CancelToken, DocId, DocKind, Session};
 use ooxml_session_sheets::SheetsFormat;
@@ -46,7 +46,13 @@ impl DatasetAccess for Kept {
 
 /// The reply of `tool`, datasets kept.
 fn reply(s: &Session, tool: &str, arguments: Value) -> Value {
+    reply_at(s, tool, arguments, None)
+}
+
+/// [`reply`] at a moment.
+pub fn reply_at(s: &Session, tool: &str, arguments: Value, now: Option<LocalMoment>) -> Value {
     let context = CallContext {
+        now,
         datasets: Some(Arc::new(Kept::default())),
         ..CallContext::default()
     };
@@ -170,11 +176,23 @@ fn every_tool_gives_the_value_a_read_gives() {
 
 /// The rows another document's call takes.
 fn taken(s: &Session, d: &str, address: &str) -> Dataset {
+    taken_at(s, d, address, None)
+}
+
+/// [`taken`] at a moment.
+pub fn taken_at(s: &Session, d: &str, address: &str, now: Option<LocalMoment>) -> Dataset {
     let d = DocId::parse(d).unwrap();
     let (doc, at) = (s.format_doc(&d).unwrap(), s.snapshot(&d).unwrap());
-    doc.source(at.any(), address, &ooxml_base::NeverCancel)
-        .unwrap()
-        .unwrap()
+    doc.source(
+        at.any(),
+        address,
+        ooxml_session::SourceRead {
+            cancel: &ooxml_base::NeverCancel,
+            now,
+        },
+    )
+    .unwrap()
+    .unwrap()
 }
 
 #[test]
@@ -228,7 +246,7 @@ fn a_calculated_key_names_the_same_row_everywhere() {
 }
 
 /// A session with the table `lines` of `fields` declared over the sheet `S`.
-fn declared(fields: &Value) -> Session {
+pub fn declared(fields: &Value) -> Session {
     let s = session();
     let tables = declarations(
         &json!({"name": "lines", "sheets": "S", "header_row": 1, "key": fields[0]["id"], "fields": fields}),
@@ -302,7 +320,16 @@ fn a_key_calculated_for_two_rows_is_a_double_key() {
     assert_eq!(compared["totals"]["duplicate_key"], json!(1), "{compared}");
     let id = DocId::parse(&d).unwrap();
     let (doc, at) = (s.format_doc(&id).unwrap(), s.snapshot(&id).unwrap());
-    let refused = doc.source(at.any(), "t:lines/k-1", &ooxml_base::NeverCancel).unwrap();
+    let refused = doc
+        .source(
+            at.any(),
+            "t:lines/k-1",
+            ooxml_session::SourceRead {
+                cancel: &ooxml_base::NeverCancel,
+                now: None,
+            },
+        )
+        .unwrap();
     assert_eq!(
         refused.unwrap_err().to_json()["details"]["code"],
         json!("duplicate_key")
@@ -426,27 +453,55 @@ fn a_comparison_takes_calculated_values_and_counts_what_it_cannot_compare() {
 
 #[test]
 fn no_tool_tells_anything_of_a_hidden_cell() {
-    let fields = json!([{"column": "A", "id": "code"}, {"column": "B", "id": "qty"}, {"column": "C", "id": "rests"},
-        {"column": "D", "id": "secret", "hidden": true}]);
     // a hidden formula, number and blank; the formulas saved and unsaved, one not calculated
     let kinds = ["=B2*3", "=B2*3|6", "6", "", "=NOPE(2)", "=NOPE(2)|6", "a text"];
-    let told = kinds.map(|hidden| {
+    nothing_told_of(&kinds, "", STALE, None);
+    // and ones the day or the moment is behind, or Excel marked, where every read calculates
+    // and where Excel saved last (each cell that rests on them marked, as Excel marks it)
+    let clocks = [
+        "=!TODAY()|6",
+        "=!NOW()|6",
+        "=!OFFSET(B2,0,0)|6",
+        "=TODAY()|6",
+        "=!B2+TODAY()",
+        "6",
+        "",
+        "=!FILTER(B2,B2)|6",
+    ];
+    let now = LocalMoment {
+        day: 20_811,
+        hundredths: 0,
+    };
+    for now in [None, Some(now)] {
+        nothing_told_of(&clocks, "", STALE, now);
+        nothing_told_of(&clocks, "!", KEPT, now);
+    }
+}
+
+/// Every tool says the same of each of `kinds` in a hidden column, read at `now`, the formulas
+/// that rest on it written after `mark`, their workbook with `calc`.
+fn nothing_told_of(kinds: &[&str], mark: &str, calc: &str, now: Option<LocalMoment>) {
+    let reply = |s: &Session, tool: &str, arguments: Value| reply_at(s, tool, arguments, now);
+    let rests = |formula: &str| format!("={mark}{formula}");
+    let fields = json!([{"column": "A", "id": "code"}, {"column": "B", "id": "qty"}, {"column": "C", "id": "rests"},
+        {"column": "D", "id": "secret", "hidden": true}]);
+    let told: Vec<Vec<String>> = kinds.iter().map(|hidden| {
         let s = declared(&fields);
         let rows = sheet(&[
             &["Code", "Qty", "Rests", "Secret"],
-            &["l-1", "2", "=D2*2|12", hidden],
-            &["l-2", "3", "=SUM(D2:D3)|1", "1"],
-            &["l-3", "4", "=IFERROR(D2,1)|1", "2"],
-            &["l-4", "5", "=B5*2|1", hidden],
+            &["l-1", "2", &rests("D2*2|12"), hidden],
+            &["l-2", "3", &rests("SUM(D2:D3)|1"), "1"],
+            &["l-3", "4", &rests("IFERROR(D2,1)|1"), "2"],
+            &["l-4", "5", &rests("B5*2|1"), hidden],
         ]);
-        let d = opened(&s, &[("S", rows.clone())], r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#);
+        let d = opened(&s, &[("S", rows.clone())], calc);
         let on = "t:lines";
         let schema = json!({"tables": [{"table": on, "columns": [{"name": "rests", "type": "number"}, {"name": "secret"}]}]});
         // lists beside the table: of the hidden cells, and of cells that rest on them
         let listed = lists(&["S!$D$2:$D$5", "S!$C$2:$C$5"]);
-        let l = opened(&s, &[("S", rows.clone() + &listed)], r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#);
+        let l = opened(&s, &[("S", rows.clone() + &listed)], calc);
         // the same workbook with another quantity: what differs, of the shown cells alone
-        let other = opened(&s, &[("S", rows.replace("<v>5</v>", "<v>6</v>"))], r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#);
+        let other = opened(&s, &[("S", rows.replace("<v>5</v>", "<v>6</v>"))], calc);
         let calls = [
             ("xlsx_compare", json!({"a": d, "b": d, "tables": [on], "cells": true})),
             ("xlsx_compare", json!({"a": d, "b": other, "cells": true, "formula_text": true})),
@@ -473,21 +528,23 @@ fn no_tool_tells_anything_of_a_hidden_cell() {
             ("xlsx_compare", json!({"a": d, "b": d, "tables": [on]})),
             ("xlsx_set_cells", json!({"doc": d, "replace_formulas": true, "cells": [{"address": "S!C2", "number": 1, "expect_value": "12"}]})),
         ];
-        let rows = taken(&s, &d, on);
+        let rows = taken_at(&s, &d, on, now);
         let mut told = vec![format!("{:?} {:?} {:?}", rows.rows(), rows.warnings(), rows.cache())];
         for (target, form) in [(on, RowsForm::Values), (on, RowsForm::Cells), ("S!A1:D5", RowsForm::Values), ("S!A1:D5", RowsForm::Cells)] {
             for size in [1, 10] {
-                let pages = bulk(&s, &d, (target, json!({"cells_only": true})), form, size);
+                let mut reader = reader_at(&s, &d, (target, json!({"cells_only": true})), (form, size), now);
+                let pages: Vec<RowsPage> = std::iter::from_fn(|| reader.next_page()).map(Result::unwrap).collect();
                 assert!(pages.iter().any(|p| p.not_calculated.iter().any(|w| w["reason"] == json!("withheld"))), "{pages:?}");
                 told.push(format!("{pages:?}"));
             }
         }
         told.extend(calls.into_iter().map(|(tool, a)| format!("{tool}: {}", reply(&s, tool, a))));
         told
-    });
+    }).collect();
     for (kind, other) in kinds.iter().zip(&told) {
         for (one, two) in told[0].iter().zip(other) {
-            assert_eq!(one, two, "{kind}");
+            assert_eq!(one, two, "{kind} {calc} {now:?}");
+            assert!(!two.contains("time_zone"), "{kind} {calc}: {two}");
         }
     }
     let withheld = told[0].iter().filter(|t| t.contains("\"reason\":\"withheld\"")).count();
@@ -508,7 +565,7 @@ fn lists(ranges: &[&str]) -> String {
     format!("<dataValidations>{rules}</dataValidations>")
 }
 
-const STALE: &str = r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#;
+pub const STALE: &str = r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#;
 
 /// Two workbooks compared cell by cell.
 fn by_cell(s: &Session, a: &str, b: &str) -> Value {
@@ -857,9 +914,13 @@ fn a_cancelled_call_of_every_tool_ends_in_its_error() {
     let (doc, at) = (s.format_doc(&d).unwrap(), s.snapshot(&d).unwrap());
     let stopped = CancelToken::new();
     stopped.cancel();
+    let stopping = ooxml_session::SourceRead {
+        cancel: &stopped,
+        now: None,
+    };
     for taken in [
-        doc.source(at.any(), TABLE, &stopped),
-        doc.source_within(at.any(), TABLE, 1_000, &stopped),
+        doc.source(at.any(), TABLE, stopping),
+        doc.source_within(at.any(), TABLE, 1_000, stopping),
     ] {
         assert_eq!(taken.unwrap().unwrap_err().to_json()["code"], json!("timeout"));
     }
@@ -873,10 +934,22 @@ fn reader(
     form: RowsForm,
     page_rows: usize,
 ) -> Box<dyn RowsReader> {
+    reader_at(s, d, (target, more), (form, page_rows), None)
+}
+
+/// [`reader`] of a read that starts at a moment.
+pub fn reader_at(
+    s: &Session,
+    d: &str,
+    (target, more): (&str, Value),
+    (form, page_rows): (RowsForm, usize),
+    now: Option<LocalMoment>,
+) -> Box<dyn RowsReader> {
     let mut arguments = json!({"doc": d, "target": target, "text_chars": 32_767});
     let more = more.as_object().unwrap().clone();
     arguments.as_object_mut().unwrap().extend(more);
     let ask = RowsAsk {
+        now,
         arguments: arguments.as_object().unwrap().clone(),
         form,
         page_rows,
@@ -897,7 +970,7 @@ fn bulk(s: &Session, d: &str, target: (&str, Value), form: RowsForm, page_rows: 
 }
 
 /// The values of `pages`, as a read's `v`.
-fn typed(pages: &[RowsPage]) -> Value {
+pub fn typed(pages: &[RowsPage]) -> Value {
     let value = |v: &RowValue| match v {
         RowValue::Blank => Value::Null,
         RowValue::Int(n) => json!(n),

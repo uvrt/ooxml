@@ -7,7 +7,7 @@
 use crate::book::{Book, Read};
 use ooxml_base::Cancel;
 use ooxml_fonts::OfficeTables;
-use ooxml_sheets::calculated::Versions;
+use ooxml_sheets::calculated::{Seen, Versions};
 use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::config::WritePolicy;
 use ooxml_sheets::Workbook;
@@ -67,6 +67,7 @@ impl FormatCall for SheetsCall<'_> {
             versions: self.versions,
             cancel: self.cancel,
             settings: self.settings,
+            seen: &Seen::default(),
             limits: self.limits,
             noted: self.book.noted(),
             doc: self.name,

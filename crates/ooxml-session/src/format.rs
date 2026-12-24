@@ -17,7 +17,7 @@ use crate::context::CallCancel;
 use crate::problems::{Problem, Validation};
 use crate::{CallContext, DocKind, Opened, Registry, SessionError, StoredDoc};
 use ooxml_base::pyfmt::repr_str;
-use ooxml_base::{Cancel, Context};
+use ooxml_base::{Cancel, Context, LocalMoment};
 use ooxml_numfmt::Locale;
 use ooxml_opc::Package;
 use ooxml_store::{DocModel, OpTxn, Snapshot, StoreConfig};
@@ -356,6 +356,15 @@ pub type OwnFact = Result<(String, Map<String, Value>), ToolError>;
 /// `(address, record)`, in the document's order.
 pub type KeptRecords = Vec<(String, Map<String, Value>)>;
 
+/// How a source is read ([`FormatDoc::source`]).
+#[derive(Clone, Copy)]
+pub struct SourceRead<'a> {
+    /// What stops the call.
+    pub cancel: &'a dyn Cancel,
+    /// The call's moment ([`CallContext::now`]).
+    pub now: Option<LocalMoment>,
+}
+
 /// One open document as its format keeps it.
 pub trait FormatDoc: Send + Sync + 'static {
     /// Its versions and history: the head, numbered states, undo and redo, who made each
@@ -365,13 +374,13 @@ pub trait FormatDoc: Send + Sync + 'static {
     /// The rows `address` names at the version `at`, read for another document's call (a
     /// source, design section 5): `None` where its format takes no such address (by
     /// default: docx takes none; [`no_source`] words the refusal). What reading them
-    /// calculates stops where `cancel` says so.
+    /// calculates stops, and takes as now, what `how` says.
     ///
     /// # Errors
     /// The format's refusal of an address of its prefix that names no rows (`not_found`
     /// with the names there are).
-    fn source(&self, at: &AnyVersion, address: &str, cancel: &dyn Cancel) -> Option<Result<Dataset, ToolError>> {
-        let _ = (at, address, cancel);
+    fn source(&self, at: &AnyVersion, address: &str, how: SourceRead<'_>) -> Option<Result<Dataset, ToolError>> {
+        let _ = (at, address, how);
         None
     }
 
@@ -399,10 +408,10 @@ pub trait FormatDoc: Send + Sync + 'static {
         at: &AnyVersion,
         address: &str,
         max_cells: usize,
-        cancel: &dyn Cancel,
+        how: SourceRead<'_>,
     ) -> Option<Result<Dataset, ToolError>> {
         let _ = max_cells;
-        self.source(at, address, cancel)
+        self.source(at, address, how)
     }
 
     /// An application's paged bulk read of its rows at `at` (round 69, PR3: `read_rows`),

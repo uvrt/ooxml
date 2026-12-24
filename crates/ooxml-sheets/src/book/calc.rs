@@ -14,6 +14,8 @@
 //! ([`EXCEL_CALC_ID`]; a later one keeps the values), or lacks the `fileVersion` or the
 //! `calcFeatures` extension it writes; in manual calculation it shows the saved values as
 //! they are, whatever engine saved them; a formula with no saved value it computes.
+//! Where it keeps them it still calculates each formula it marked itself (`ca="1"`: `TODAY`,
+//! `OFFSET` and all that reads such a one; today-excel.json, 2026-12-24).
 //! [`Calculation`] keeps what those facts are read from, and [`Calculation::cache`] is the
 //! rule: a saved value is trusted only where Excel would keep it on open
 //! (`stale-saved-values-served-2026-12-12`: a caller serves the others, said as unverified).
@@ -42,8 +44,10 @@ pub enum StaleReason {
     EditedSinceCalculation,
     /// Excel recalculates the workbook when it opens it: it does not look last saved by a
     /// current Excel (`calcId` below [`EXCEL_CALC_ID`] or missing, no `fileVersion`, or no
-    /// `calcFeatures` extension).
+    /// `calcFeatures` extension); or the formula alone, which Excel marked (`ca`).
     RecalculatedOnOpen,
+    /// The value rests on `TODAY` or `NOW`, and is not calculated.
+    RestsOnClock,
 }
 
 impl StaleReason {
@@ -55,6 +59,7 @@ impl StaleReason {
             StaleReason::ManualCalculation => "manual_calculation",
             StaleReason::EditedSinceCalculation => "edited_since_calculation",
             StaleReason::RecalculatedOnOpen => "recalculated_on_open",
+            StaleReason::RestsOnClock => "rests_on_today_or_now",
         }
     }
 }
@@ -64,6 +69,11 @@ impl StaleReason {
 pub enum Cache {
     /// As last saved, with no known invalidation (0.1's `cached_unverified`).
     Saved,
+    /// As last saved, of a formula Excel marked (`ca`) as one it calculates on open, others
+    /// kept: [`crate::calculated::Serving`] finds whether the day or the moment is behind it.
+    /// If so it is calculated, or [`StaleReason::RestsOnClock`]; else it is [`Cache::Saved`].
+    /// Unasked it reads as that.
+    Marked,
     /// The cell has no saved value (0.1's `absent`).
     Absent,
     /// The saved value may be stale (0.1's `invalidated`), and why.
@@ -86,11 +96,19 @@ impl Cache {
         )
     }
 
+    /// This, of a formula with a saved value, `marked` where Excel calculates it on open.
+    pub(crate) fn of(self, marked: bool) -> Cache {
+        match self {
+            Cache::Saved if marked => Cache::Marked,
+            other => other,
+        }
+    }
+
     /// The status as xlsx-agent 0.1 names it.
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
-            Cache::Saved => "cached_unverified",
+            Cache::Saved | Cache::Marked => "cached_unverified",
             Cache::Absent => "absent",
             Cache::Stale(_) => "invalidated",
             Cache::Calculated(_) => "calculated",

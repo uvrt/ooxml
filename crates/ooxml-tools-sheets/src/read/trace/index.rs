@@ -10,6 +10,7 @@ use super::finder::{findable, Finder};
 use crate::call::BookCall;
 use crate::read::calculate::served;
 use crate::read::found::table_value;
+use crate::read::kept::Kept;
 use crate::read::page::Shown;
 use crate::read::read_error;
 use ooxml_sheets::address::Row;
@@ -57,13 +58,20 @@ pub(super) struct TraceIndex {
 }
 
 impl TraceIndex {
-    /// The index of `call`'s workbook version: built once a version and kept with its
-    /// sources (0.1 kept one per workbook state), so a repeat call reads it as it is.
+    /// The index of `call`'s workbook version: built once a version, and again at a moment it
+    /// does not hold at, and kept with its sources (0.1 kept one per workbook state), so a
+    /// repeat call reads it as it is.
     ///
     /// # Errors
     /// A part that cannot be read.
     pub(super) fn of(call: &BookCall<'_>) -> Result<Arc<TraceIndex>, ToolError> {
-        call.sources.kept(|| TraceIndex::build(call))
+        let kept = call.sources.kept(|| Ok::<_, ToolError>(Kept::default()))?;
+        if let Some(known) = kept.get("", call.settings.now) {
+            return Ok(known);
+        }
+        let made = Arc::new(TraceIndex::build(call)?);
+        kept.keep(String::new(), Arc::clone(&made), call.resting());
+        Ok(made)
     }
 
     /// The index of `call`'s workbook, built now.

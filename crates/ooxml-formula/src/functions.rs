@@ -115,7 +115,7 @@ const fn choose(name: &'static str, least: u8, most: u8, values: u8, next: Next)
 }
 
 /// The functions, by name. `IFNA` alone is `#NAME?` in a file.
-static TABLE: [Function; 50] = [
+static TABLE: [Function; 52] = [
     numeric("ABS", 1, 1, |v| Ok(Value::Number(number(value(v, 0))?.abs()))),
     row(
         "AND",
@@ -161,6 +161,7 @@ static TABLE: [Function; 50] = [
     read("MONTH", 1, 1, |r, a| dates::part(r, a, |date| date.month)).within(|_| In::Each),
     row("NA", 0, 0, Kind::Of(|_| Err(Fault::Error(ExcelError::NotAvailable)))),
     says("NOT", |v| Ok(Value::Bool(!truth(value(v, 0))?))),
+    read("NOW", 0, 0, |r, _| Ok(Operand::Value(Value::Number(r.clock(true)?)))),
     row(
         "OR",
         1,
@@ -180,6 +181,7 @@ static TABLE: [Function; 50] = [
     read("SUMIF", 2, 3, |r, a| criteria::sum_if(r, a)).within(odd),
     read("SUMIFS", 3, 255, |r, a| criteria::sum_ifs(r, a)).within(even),
     read("SUMPRODUCT", 1, 255, |r, a| sum_product(r, a)).within(|_| In::Array),
+    read("TODAY", 0, 0, |r, _| Ok(Operand::Value(Value::Number(r.clock(false)?)))),
     row("TRUE", 0, 0, Kind::Of(|_| Ok(Value::Bool(true)))),
     numeric("TRUNC", 1, 2, |v| cut(v, false)),
     read("VLOOKUP", 3, 4, |r, a| lookup::table(r, a, false)).within(table),
