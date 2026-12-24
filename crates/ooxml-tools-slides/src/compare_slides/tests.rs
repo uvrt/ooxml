@@ -57,9 +57,10 @@ fn every_comparison_is_0_1_s() {
         let none = serde_json::Map::new();
         let measuring = DeckCall::bare(&here, "ppt_compare_slides", &none).measuring();
         let found = comparison(&here, &targets, reference, case["within"].as_f64().unwrap(), measuring).unwrap();
-        if found != case["data"] {
+        let want = &shown_targets(case["data"].clone());
+        if found != *want {
             let mut paths = Vec::new();
-            differences("", &found, &case["data"], &mut paths);
+            differences("", &found, want, &mut paths);
             wrong.push(format!("{at}: {}", paths.join("; ")));
         }
     }
@@ -70,6 +71,31 @@ fn every_comparison_is_0_1_s() {
         cases.len(),
         wrong.join("\n")
     );
+}
+
+/// 0.1's comparison with its `ppt_set_shape` fixes naming their shape in `targets`, the one the
+/// definition shows (decision `shape-effects-2026-12-24`).
+fn shown_targets(mut comparison: Value) -> Value {
+    let list = |of: &mut Value, key: &str| {
+        let found = of.get_mut(key).and_then(Value::as_array_mut);
+        found.map(std::mem::take).unwrap_or_default()
+    };
+    let mut shapes = list(&mut comparison, "shapes");
+    for fix in shapes
+        .iter_mut()
+        .filter_map(|shape| shape.get_mut("differ")?.as_array_mut())
+        .flatten()
+        .filter_map(|differ| differ.get_mut("fix"))
+        .filter(|fix| fix["tool"] == "ppt_set_shape")
+    {
+        for item in fix["items"].as_array_mut().unwrap() {
+            let item = item.as_object_mut().unwrap();
+            let target = item.remove("target").unwrap();
+            item.insert("targets".into(), json!([target]));
+        }
+    }
+    comparison["shapes"] = Value::Array(shapes);
+    comparison
 }
 
 /// Where `got` and `want` differ, as paths with both values (the first few).

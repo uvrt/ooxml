@@ -105,3 +105,32 @@ fn a_translucent_background_is_blended_over_the_white_slide_base() {
         (plain(&["#FFFFFF"]), "background".to_owned())
     );
 }
+
+/// Text on a gradient from the middle outwards is weighed against each stop, as on a linear one.
+#[test]
+fn a_radial_gradient_counts_each_stop() {
+    use ooxml_drawingml::resolve::{Gradient, Stop};
+    use ooxml_drawingml::source::GradientKind;
+    let stop = |position: f64, rgb: [u8; 3]| Stop {
+        position,
+        colour: ooxml_colour::ResolvedColour { rgb, alpha: 1.0 },
+    };
+    let paint = Paint {
+        fill: Resolved::Gradient(Gradient {
+            stops: vec![stop(0.0, [255, 255, 255]), stop(1.0, [32, 32, 32])],
+            kind: GradientKind::Radial,
+            angle: 0.0,
+            centre: Some((0.5, 0.5)),
+            path: Some("circle".into()),
+            focus: Some([0.5; 4]),
+            scaled: None,
+            rotate_with_shape: Some(true),
+        }),
+        part: "ppt/slides/slide1.xml".into(),
+        name: None,
+    };
+    assert_eq!(
+        under(&fill_of(Some(&paint), || None), None, &[], &white()),
+        (plain(&["#202020", "#FFFFFF"]), "fill".to_owned())
+    );
+}

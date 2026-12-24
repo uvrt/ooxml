@@ -44,10 +44,10 @@ fn a_near_miss_is_fixed_toward_the_majority_and_a_far_one_is_listed_apart() {
     assert_eq!(differ[0]["property"], "y");
     assert_eq!(differ[0]["near"][0]["shapes"], json!(["258.2"]));
     assert_eq!(differ[0]["other"][0]["value"], json!(90));
-    assert_eq!(differ[0]["fix"]["items"], json!([{"target": "258.2", "y": 40}]));
+    assert_eq!(differ[0]["fix"]["items"], json!([{"targets": ["258.2"], "y": 40}]));
     assert_eq!(
         differ[1]["fix"]["items"],
-        json!([{"target": "258.2", "fill": "#204080"}])
+        json!([{"targets": ["258.2"], "fill": "#204080"}])
     );
     assert_eq!(data["agree"], json!(0));
 }
@@ -79,7 +79,7 @@ fn against_a_reference_every_shape_that_differs_is_fixed_and_a_name_counts_once(
     assert_eq!(entry["differ"][1]["reference"], "#204080");
     assert_eq!(
         entry["differ"][1]["fix"]["items"],
-        json!([{"target": "257.2", "fill": "#204080"}])
+        json!([{"targets": ["257.2"], "fill": "#204080"}])
     );
     assert_eq!(data["reference"], "d2/s:256");
 }

@@ -9,6 +9,7 @@
 //!
 //! Must not: check the deck after the edit (the format's checks) or commit (its editor does).
 
+use super::look::{effects_of, effects_said, fill_and_gradient, gradient_of, looked, Look};
 use super::{change_properties, emu, fill_of, outline_of, says_nothing};
 use crate::args::{AddShape, AddShapeItem, AddShapePreset};
 use crate::call::DeckCall;
@@ -22,7 +23,7 @@ use crate::text::holder::Place;
 use crate::text::spec::{write_spec, Spec};
 use crate::text::{one_text, write_text, Found};
 use ooxml_base::pyfmt::repr_str;
-use ooxml_drawingml::shape_props::{adjustment_values, is_preset, preset_names, set_fill, set_outline, Transform};
+use ooxml_drawingml::shape_props::{adjustment_values, is_preset, preset_names, set_outline, Fill, Transform};
 use ooxml_slides::new_parts::default_language;
 use ooxml_slides::new_shapes::{autoshape, default_name, shape_name, text_box, Autofit, NewShape, TEXT_BOX_NAME};
 use ooxml_slides::Sheet;
@@ -182,12 +183,8 @@ impl AddShapeEdit<'_> {
         if text.is_some() || paragraphs.is_some() || item.frame.is_some() {
             self.write_new_text(working, &found, item, text, paragraphs.as_deref(), field)?;
         }
-        if let Some(fill) = &item.fill {
-            let fill = fill_of(fill)?;
-            change_properties(working, &host.part, &local, |properties, a| {
-                set_fill(properties, a, &fill)
-            })?;
-        }
+        let look = new_look(item, field, warnings)?;
+        looked(working, &found, "spPr", &look)?;
         if let Some(line) = item.line.as_ref().filter(|l| !says_nothing(l)) {
             let outline = outline_of(line)?;
             change_properties(working, &host.part, &local, |properties, a| {
@@ -195,6 +192,7 @@ impl AddShapeEdit<'_> {
             })?;
         }
         let address = host.address(&local);
+        effects_said(working, &found, &address, &look.effects, warnings)?;
         if item.fit_height != Some(true) {
             return Ok((address, None));
         }
@@ -227,6 +225,23 @@ impl AddShapeEdit<'_> {
         let placed = placed(self.written, field, paragraphs);
         Spot::of(found, None).written(working, Some(""), &placed)
     }
+}
+
+/// How a new item's shape looks: its fill or gradient, its shadow and soft edge.
+///
+/// # Errors
+/// A fill and a gradient together; as [`fill_of`], [`gradient_of`] and [`effects_of`].
+fn new_look(item: &AddShapeItem, field: &str, warnings: &mut Vec<String>) -> Result<Look, ToolError> {
+    let fill = match (&item.fill, &item.gradient) {
+        (Some(_), Some(_)) => return Err(fill_and_gradient(field)),
+        (Some(fill), None) => Some(fill_of(fill)?),
+        (None, Some(gradient)) => Some(Fill::Gradient(gradient_of(gradient, warnings)?)),
+        (None, None) => None,
+    };
+    Ok(Look {
+        fill,
+        effects: effects_of(item.shadow.as_ref(), item.soft_edge)?,
+    })
 }
 
 /// An item's text written into its shape as `ppt_set_text` writes it: plain text, or a text
