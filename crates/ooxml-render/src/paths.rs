@@ -213,7 +213,7 @@ fn as_written(d: &[Command]) -> Vec<(char, Vec<f64>)> {
 
 fn unit(dx: f64, dy: f64) -> Option<(f64, f64)> {
     let length = dx.hypot(dy);
-    (length > 1e-9).then(|| (dx / length, dy / length))
+    (length > 1e-9).then_some((dx / length, dy / length))
 }
 
 /// The last two numbers of a command (its end point), or of the command before.
