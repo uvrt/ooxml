@@ -527,7 +527,7 @@ fn without_creation_id(holder: &mut Owned) {
 
 /// A slide's `p14:creationId@val` (its root `p:sld`), where it has one: in `p:cSld`'s
 /// `p:extLst`, where PowerPoint has it (measured, 16.106), else in the slide's own, where these
-/// tools wrote it before 2026-12-25.
+/// tools once wrote it.
 pub(crate) fn creation_id_of(root: &Element) -> Option<String> {
     let of = |holder: &Element| {
         let (_, list) = indexed(holder, "extLst").into_iter().next()?;

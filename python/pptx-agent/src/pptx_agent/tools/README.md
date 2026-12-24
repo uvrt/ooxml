@@ -336,8 +336,8 @@ place the copy set itself from one the sample's revision changed; following rene
   following, while a slide pasted into another deck is not taken for a copy of the slide that
   has the sample's id there: it counts as not recorded.
 - A slide without a record (made by an earlier version, whose record had no `on`, by another
-  program, or past the limit) keeps its own colours, sizes and places the first time, listed, and has a
-  record from then on. A shape the sample really moved is not followed there without `take`.
+  program, or past the limit) keeps its own colours, sizes and places the first time, listed,
+  and has a record from then on. A shape the sample really moved is not followed there without `take`.
 
 The tag is no change of the slide in any reply, and a redline copy does not carry it.
 

@@ -5,8 +5,8 @@
 //!
 //! **Names**: `x` `y` `w` `h` (EMU), `rot`, `fh` `fv` (`1`), `g` (the preset, or `~` and a
 //! digest), `a:<adjustment>` (its formula, unless its default), `lw` `lh` `lt` (the line's width,
-//! head and tail), `crop`, `c<n>` and `r<n>` (EMU, from 0). What a shape does not state it has no name for. A
-//! group's `x` and `y` say how its members' space lies on its own (`offset:scale`, the scale in
+//! head and tail), `crop`, `c<n>` and `r<n>` (EMU, from 0). What a shape does not state
+//! it has no name for. A group's `x` and `y` say how its members' space lies on its own (`offset:scale`, the scale in
 //! millionths), not its box: that is fitted around its members, so a member resized would read
 //! as a group moved.
 //!
