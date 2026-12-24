@@ -21,6 +21,7 @@ use super::{MIN_CHARS, TEXT_SHOWN};
 use crate::args::XlsxRead;
 use crate::call::BookCall;
 use ooxml_sheets::address::{column_letters, parse_address, Address, DATASET_PREFIX};
+use ooxml_sheets::book::Cache;
 use ooxml_sheets::calculated::Serving;
 use ooxml_sheets::cells::{read_area_rows, CellData, TypedCell};
 use ooxml_sheets::clean::UNMATCHED;
@@ -281,7 +282,11 @@ impl Asking<'_> {
             }
         }
         for ((row, at), cell) in self.cells.drain(..) {
-            if !Serving::wants(&cell) {
+            if cell
+                .formula
+                .as_ref()
+                .is_some_and(|f| matches!(f.cache, Cache::Calculated(_)))
+            {
                 out.calculated.add(&cell.address);
             }
             if let Some(slot) = rows.get_mut(row).and_then(|row| row.get_mut(at)) {

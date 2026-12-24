@@ -60,7 +60,7 @@ pub fn reply_at(s: &Session, tool: &str, arguments: Value, now: Option<LocalMome
 }
 
 /// Its data, done.
-fn data(s: &Session, tool: &str, arguments: Value) -> Value {
+pub fn data(s: &Session, tool: &str, arguments: Value) -> Value {
     let out = reply(s, tool, arguments);
     assert_eq!(out["ok"], json!(true), "{tool}: {out}");
     out["data"].clone()
@@ -175,7 +175,7 @@ fn every_tool_gives_the_value_a_read_gives() {
 }
 
 /// The rows another document's call takes.
-fn taken(s: &Session, d: &str, address: &str) -> Dataset {
+pub fn taken(s: &Session, d: &str, address: &str) -> Dataset {
     taken_at(s, d, address, None)
 }
 
@@ -607,15 +607,15 @@ fn a_cell_comparison_takes_each_sides_value_as_a_read_gives_it() {
     set(&b, 4);
     let moved = by_cell(&s, &a, &b);
     assert_eq!(moved["cells"]["value_changed"], json!({"S": ["A1"]}), "{moved}");
-    // C1 rests on nothing changed; A2 was saved as a text; C2's old value is compared
+    // C1 rests on nothing changed; A2 was saved as a text; C2's saved one is outdated, and not compared
     assert_eq!(
         moved["cells"]["cache_changed"],
         json!({"S": ["B1", "D1", "A2:B2"]}),
         "{moved}"
     );
     assert_eq!(
-        (&moved["old_values"], &moved["not_compared"]),
-        (&json!(1), &json!(1)),
+        (moved.get("old_values"), &moved["not_compared"]),
+        (None, &json!(2)),
         "{moved}"
     );
     // put back: one side calculated, the other as saved, and nothing differs

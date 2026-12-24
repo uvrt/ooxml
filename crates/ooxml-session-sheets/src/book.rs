@@ -9,6 +9,7 @@
 use ooxml_opc::{OpcError, Package};
 use ooxml_session::{PackageDoc, PartChange};
 use ooxml_sheets::book::ReadSheets;
+use ooxml_sheets::calculated::Versions;
 use ooxml_sheets::redact::Redaction;
 use ooxml_sheets::source::{Regions, SourceCache};
 use ooxml_sheets::{SheetsError, Workbook};
@@ -37,6 +38,8 @@ pub struct Book {
     read: OnceLock<Result<Read, SheetsError>>,
     /// What its session has said once: every version's.
     noted: Arc<Noted>,
+    /// What its versions keep of their calculations together, and the one it was opened as.
+    versions: Arc<Versions>,
 }
 
 /// What a version of a workbook reads from its package.
@@ -106,7 +109,20 @@ impl Book {
                 sources: Arc::default(),
             })),
             noted: Arc::default(),
+            versions: Arc::default(),
         })
+    }
+
+    /// This version with `versions` for what its calculations keep.
+    #[must_use]
+    pub fn with_versions(self, versions: Arc<Versions>) -> Book {
+        Book { versions, ..self }
+    }
+
+    /// What its versions keep of their calculations.
+    #[must_use]
+    pub fn versions(&self) -> &Versions {
+        &self.versions
     }
 
     /// This version with `regions` (the application's tables declared on it) in place of

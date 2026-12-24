@@ -100,6 +100,8 @@ pub struct OtherBook<'a> {
     pub regions: &'a Regions,
     /// What reading that version keeps.
     pub sources: &'a SourceCache,
+    /// What its versions keep of their calculations.
+    pub versions: &'a Versions,
     /// What its session has said once.
     pub noted: &'a Noted,
     /// The number of its state the call reads.
@@ -143,6 +145,7 @@ impl<'a> BookCall<'a> {
                 book: held.book,
                 regions: held.regions,
                 sources: held.sources,
+                versions: held.versions,
                 noted: held.noted,
                 doc: other.doc,
                 version: held.version,

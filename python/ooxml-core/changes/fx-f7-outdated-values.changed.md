@@ -1,0 +1,1 @@
+- After an edit, a workbook's formula that is not calculated here has no saved value any more where the edit may have outdated it (`cache: absent`, counted in `not_calculated[].outdated`); the others keep theirs. In the presentation or document that takes such a cell from a workbook it is blank, and the warning says so. More in xlsx-agent's changelog.

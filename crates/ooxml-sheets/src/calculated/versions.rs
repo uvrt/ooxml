@@ -1,16 +1,17 @@
 //! Owns: what the versions of one workbook keep of their calculations together
 //! ([`Versions`]): within a limit and the session's budget, the versions read longest ago let
 //! go first, each whole; and what a sheet's cells are found by ([`Index`]), for every version that
-//! holds the same cells.
+//! holds the same cells. And the workbook as opened, which its edits are told by.
 //!
-//! Must not: keep a version alive, or hold a lock while a sheet is read.
+//! Must not: keep a version alive but the one the workbook was opened with, or hold a lock while a sheet is read.
 
 use super::grid::{Grid, Index};
 use super::{CalculateError, Values};
 use crate::store::SheetStore;
+use crate::Workbook;
 use ooxml_base::held::{Charge, CALCULATED_VALUES};
 use ooxml_base::{CacheBudget, Cancel};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 
 /// The most bytes one workbook's versions keep of their calculations.
 const LIMIT: usize = 128 << 20;
@@ -23,6 +24,7 @@ pub struct Versions {
     /// The versions that keep something, the one read last at the end.
     kept: Mutex<Vec<Weak<Values>>>,
     sheets: Mutex<Sheets>,
+    opened: OnceLock<Arc<Workbook>>,
 }
 
 /// Each sheet read, as long as a version holds it, and what its cells are found by.
@@ -40,6 +42,7 @@ impl Default for Versions {
             limit: LIMIT,
             kept: Mutex::default(),
             sheets: Mutex::default(),
+            opened: OnceLock::new(),
         }
     }
 }
@@ -66,6 +69,17 @@ impl Versions {
     #[must_use]
     pub fn at_most(self, limit: usize) -> Versions {
         Versions { limit, ..self }
+    }
+
+    /// Says that they are of `workbook` edited since it was opened, once: a saved value that an
+    /// edit may have outdated is told from the others only then.
+    pub fn opened_as(&self, workbook: &Arc<Workbook>) {
+        let _ = self.opened.set(Arc::clone(workbook));
+    }
+
+    /// The workbook as opened, where it was said.
+    pub(super) fn opened(&self) -> Option<&Arc<Workbook>> {
+        self.opened.get()
     }
 
     pub(super) fn room(&self) -> Room {

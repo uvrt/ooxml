@@ -150,7 +150,10 @@ impl Format for SheetsFormat {
         let declared = session.and_then(|s| s.tables.as_ref()).unwrap_or(&self.config.tables);
         let redaction =
             redaction(declared).map_err(|e| SessionError::Refused(ToolError::internal(e.message, WHERE)))?;
-        let book = Book::new(package, redaction).map_err(SessionError::format)?;
+        let versions = Arc::new(Versions::within(Arc::clone(&env.context.budget)));
+        let book = Book::new(package, redaction)
+            .map_err(SessionError::format)?
+            .with_versions(Arc::clone(&versions));
         // Read in the session's locale, as 0.1 read a workbook joining a session.
         let settings = ReadSettings {
             grouping: self.config.reader.grouping,
@@ -158,7 +161,6 @@ impl Format for SheetsFormat {
             locale: env.locale.cloned().unwrap_or_else(|| ReadSettings::default().locale),
             now: None, // each call has its own
         };
-        let versions = Arc::new(Versions::within(Arc::clone(&env.context.budget)));
         let (book, warnings) = if declared.is_empty() {
             (book, Vec::new())
         } else {
@@ -182,6 +184,7 @@ impl Format for SheetsFormat {
         }
         let clock = Arc::new(StoreClock(Arc::clone(&env.context.clock)));
         let opened = Arc::clone(book.read().map_err(SessionError::format)?.workbook());
+        versions.opened_as(&opened);
         let checker = Checker::default();
         let baseline = crate::validation::baseline(&checker, &opened).map_err(SessionError::format)?;
         Ok(Arc::new(SheetsDoc {
@@ -382,6 +385,7 @@ impl FormatDoc for SheetsDoc {
                     book: read.workbook(),
                     regions: read.regions(),
                     sources: read.sources(),
+                    versions: other.versions(),
                     noted: other.noted(),
                     version: opened.number(),
                     name: opened.name(),

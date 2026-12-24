@@ -85,7 +85,7 @@ fn with_call<T>(
 ) -> T {
     let (regions_a, sources_a) = (Regions::of(a).unwrap(), SourceCache::default());
     let settings = ReadSettings::default();
-    let noted = Noted::default();
+    let (noted, versions) = (Noted::default(), ooxml_sheets::calculated::Versions::default());
     let b_parts = b.map(|b| (Regions::of(b).unwrap(), SourceCache::default()));
     let others: Vec<OtherDoc<'_>> = vec![OtherDoc {
         doc: "d2",
@@ -94,6 +94,7 @@ fn with_call<T>(
             book,
             regions,
             sources,
+            versions: &versions,
             noted: &noted,
             version: 0,
             name: "b.xlsx",

@@ -1770,7 +1770,7 @@ fn meets(content: &CellContent, expect: &Expect, date1904: bool) -> bool {
 }
 
 /// The formula cell `cell` of `sheet` as a read gives it, where it gives another value than the
-/// one saved: `content` with its calculated value.
+/// one saved: `content` with its calculated value, or none where an edit outdated the saved one.
 ///
 /// # Errors
 /// The call was cancelled, or the sheet cannot be read.
@@ -1787,7 +1787,8 @@ fn calculated(
     let mut found = read.filled().into_iter().flatten().filter(Serving::wants);
     let Some(mut found) = found.next() else { return Ok(None) };
     let unserved = head.tables().serving().serve([&mut found]);
-    if !unserved.map_err(|e| source_error(e.into()))?.is_empty() || Serving::wants(&found) {
+    unserved.map_err(|e| source_error(e.into()))?;
+    if Serving::wants(&found) {
         return Ok(None);
     }
     let (kind, value) = match (found.serial, found.v) {

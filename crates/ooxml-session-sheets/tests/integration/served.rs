@@ -87,11 +87,11 @@ fn a_saved_value_stays_until_an_edit_and_then_only_where_it_cannot_be_calculated
     let edit = json!({"doc": d, "cells": [{"address": "S!A1", "number": 3}]});
     assert_eq!(call(&s, "xlsx_set_cells", edit)["ok"], json!(true));
     let data = read(&s, &d, "S!A1:F1", json!({}));
-    assert_eq!(values(&data), json!([[3, 30, 31, 9, null, 34]]));
+    assert_eq!(values(&data), json!([[3, 30, 31, null, null, 34]]));
     let row = &data["rows"][0];
     assert_eq!(
         row[3],
-        json!({"a": "S!D1", "v": 9, "t": "number", "formula": true, "cache": "invalidated"})
+        json!({"a": "S!D1", "v": null, "t": "blank", "formula": true, "cache": "absent", "issue": "no_cached_value"})
     );
     assert_eq!(
         row[4],
@@ -99,7 +99,7 @@ fn a_saved_value_stays_until_an_edit_and_then_only_where_it_cannot_be_calculated
     );
     assert_eq!(
         data["not_calculated"],
-        json!([{"reason": "unknown_function", "name": "NOPE", "at": "S!D1", "count": 2, "old_values": 1}])
+        json!([{"reason": "unknown_function", "name": "NOPE", "at": "S!D1", "count": 2, "outdated": 1}])
     );
     assert_eq!(call(&s, "undo", json!({"doc": d}))["ok"], json!(true));
     assert_eq!(

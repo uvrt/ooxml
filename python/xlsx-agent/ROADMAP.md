@@ -233,7 +233,8 @@ place of one absent or invalidated (`cache: calculated`, with `inputs` where it 
 saved value Excel would not keep), or says why not in `not_calculated`. **Cache status** (E3, the second team's
 P0-4): every formula value has `cache` -- `cached_unverified` (as last saved, with no
 known invalidation; never checked to be current), `invalidated` (once any cell of the
-workbook has been written, every formula's, workbook-wide and with no dependency graph;
+workbook has been written, that of every formula not calculated here, where no edit can have
+outdated it: one that an edit did, or may have, is `absent`, its saved value taken out;
 and from the start for a workbook that arrives with `fullCalcOnLoad` or manual
 calculation: reopening is never proof of a recalculation) or `absent` (no cached value) --
 and `external` when it refers to another workbook. Results that aggregate count them
