@@ -225,8 +225,8 @@ fn facing_of(facing: Point) -> Direction {
 /// (0.1's `_route_normal`).
 #[allow(clippy::many_single_char_names, clippy::too_many_lines)]
 fn route_normal(x: f64, y: f64, facing: Point, a: Bounds, b: Bounds) -> Vec<Point> {
-    let ahead = (b.0 > a.2).then(|| (a.2 + b.0) / 2.0);
-    let behind = (b.2 < a.0).then(|| (b.2 + a.0) / 2.0);
+    let ahead = (b.0 > a.2).then_some((a.2 + b.0) / 2.0);
+    let behind = (b.2 < a.0).then_some((b.2 + a.0) / 2.0);
     let stub = py_max(a.2, 0.0) + STUB;
     let overlap = a.0 <= b.2 && b.0 <= a.2 && a.1 <= b.3 && b.1 <= a.3;
     let depart = |y2: f64| -> f64 {
