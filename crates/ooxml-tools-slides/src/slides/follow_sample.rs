@@ -14,8 +14,10 @@
 mod apply;
 mod bring;
 mod canon;
+mod colours;
 pub mod engine;
 pub mod fit_report;
+mod memory;
 mod pair;
 pub mod reply;
 mod restack;
@@ -27,7 +29,8 @@ use crate::call::DeckCall;
 use crate::like_shapes::top_shapes;
 use crate::place::slide_at;
 use crate::read::read_slides::number;
-use engine::{following_json, Follow};
+use colours::Why;
+use engine::{following_json, CopyFollow, Follow};
 use ooxml_fonts::OfficeTables;
 use ooxml_slides::copies_of::{find_copies, Candidate, Found, NearWhy, NothingTells};
 use ooxml_slides::{Deck, SlideEntry};
@@ -103,7 +106,36 @@ fn followed(args: &FollowSample, call: &DeckCall<'_>, settled: Settled<'_>) -> R
     done.data = Some(made.data.into());
     done.warnings = settled.warnings;
     done.warnings.extend(made.notes);
+    done.warnings.extend(colour_notes(&copies));
     Ok(done)
+}
+
+/// What the colours kept, or taken by the only copy, ask of the agent: each said once for the
+/// call, whatever the number of copies.
+fn colour_notes(copies: &[CopyFollow]) -> Vec<String> {
+    let mut notes = Vec::new();
+    let fix = "style_by_value sets the colours of values (with the new scale, where that changed), ppt_set_shape, \
+               ppt_format_text and ppt_edit_table others";
+    if copies.iter().any(|c| c.kept(Why::Own)) {
+        notes.push(format!(
+            "colours the sample changed were kept where copies have their own (not_followed, kind colours): {fix}"
+        ));
+    }
+    if copies.iter().any(|c| c.kept(Why::Unknown)) {
+        notes.push(format!(
+            "colours unlike the sample's were kept where nothing records what the sample had when the copy was made \
+             (not_followed, kind colours); the next follow compares with the sample as it is now: {fix}"
+        ));
+    }
+    let alone: Vec<&str> = copies.iter().filter(|c| c.alone).map(|c| c.slide.as_str()).collect();
+    if !alone.is_empty() {
+        notes.push(format!(
+            "{} took colours the sample changed, with no other copy to tell a value's colour from the design's: \
+             check values on a scale",
+            alone.join(", ")
+        ));
+    }
+    notes
 }
 
 /// The sample and the copies the call means, refused as 0.1 refuses them.

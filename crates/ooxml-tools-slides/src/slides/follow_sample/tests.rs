@@ -12,9 +12,11 @@ use crate::args::FollowSample;
 use crate::call::{DeckCall, DeckOthers};
 use crate::checks::Measuring;
 use crate::like_shapes::top_shapes;
+use crate::slides::tests::forgetting;
 use ooxml_fonts::testing::repo_office;
 use ooxml_opc::{Limits, Package};
 use ooxml_slides::matching::{match_shapes, SlideShape};
+use ooxml_slides::sample_colours::{self, Sample as Origin};
 use ooxml_slides::Deck;
 use ooxml_slides_layout::fields::Clock;
 use ooxml_tools::{IntOrStr, Outcome, ToolArgs};
@@ -286,35 +288,59 @@ fn follow_step(
     (result, warnings, parts)
 }
 
+/// `package` with each slide but the case's sample recording that slide as looking as it does
+/// itself: every difference is then the sample's change, as 0.1 took each.
+fn remembering(package: &Package, sample: &Package, elsewhere: bool) -> Package {
+    let sample_deck = Deck::read(sample.clone()).unwrap();
+    let entry = sample_deck.slides().first().unwrap();
+    let root = sample.tree(&entry.part).unwrap().unwrap();
+    let origin = Origin::of(entry.id, root.root(), elsewhere);
+    let mut out = package.clone();
+    for slide in Deck::read(package.clone()).unwrap().slides() {
+        if elsewhere || slide.id != entry.id {
+            let kept = sample_colours::copied(&out, &slide.part, origin.clone()).unwrap();
+            out = kept.and_then(|k| k.package).unwrap_or(out);
+        }
+    }
+    out
+}
+
+/// The case's decks: the copies', and the sample's where it is another.
+fn decks_of(case: &Value) -> (Package, Vec<(String, Deck)>) {
+    let other = case["other"].as_str().map(|o| Deck::read(follow_deck(o)).unwrap());
+    let package = follow_deck(case["case"].as_str().unwrap());
+    (package, other.map(|deck| ("d2".to_owned(), deck)).into_iter().collect())
+}
+
+/// 0.1's budget for the case, under the session's limit as the tool takes it.
+fn limits_of(case: &Value) -> ooxml_tools::Limits {
+    let budget = case["budget"].as_u64().map(|b| usize::try_from(b).unwrap() + 2000);
+    ooxml_tools::Limits {
+        result_chars: budget.unwrap_or(ooxml_tools::Limits::DEFAULT.result_chars),
+        ..ooxml_tools::Limits::DEFAULT
+    }
+}
+
 #[test]
 fn copies_follow_their_sample_as_0_1_makes_them() {
     for case in reference()["follow"].as_array().unwrap() {
         let name = case["case"].as_str().unwrap();
-        let mut package = follow_deck(name);
-        // 0.1's budget for the case, under the session's limit as the tool takes it
-        let limits = ooxml_tools::Limits {
-            result_chars: case["budget"]
-                .as_u64()
-                .map_or(ooxml_tools::Limits::DEFAULT.result_chars, |b| {
-                    usize::try_from(b).unwrap() + 2000
-                }),
-            ..ooxml_tools::Limits::DEFAULT
-        };
-        let other: Vec<(String, Deck)> = case["other"]
-            .as_str()
-            .map(|o| vec![("d2".to_owned(), Deck::read(follow_deck(o)).unwrap())])
-            .unwrap_or_default();
+        let (plain, other) = decks_of(case);
+        let sample = other.first().map_or(&plain, |(_, deck)| deck.package());
+        let mut package = remembering(&plain, sample, !other.is_empty());
         for (index, step) in case["steps"].as_array().unwrap().iter().enumerate() {
             let at = format!("{name} step {index}");
             let mut arguments = step["arguments"].clone();
             arguments["doc"] = json!("d1");
-            let (result, mut warnings, parts) = follow_step(&package, &arguments, DeckOthers::new(&other), &limits);
+            let (result, mut warnings, parts) =
+                follow_step(&package, &arguments, DeckOthers::new(&other), &limits_of(case));
             let want = &departed(name, index, &step["reply"]);
             let done = match result.outcome {
                 Outcome::Done(done) => done,
                 Outcome::Failed(error) => panic!("{at}: {}", error.message()),
             };
-            warnings.extend(result.warnings);
+            // (that a copy has no other to compare with is said since the ruling)
+            warnings.extend(result.warnings.into_iter().filter(|w| !w.contains("no other copy")));
             assert_eq!(done.summary, want["summary"].as_str().unwrap(), "{at}: summary");
             assert_eq!(done.data.as_ref().unwrap(), &want["data"], "{at}: data");
             assert_eq!(
@@ -324,19 +350,66 @@ fn copies_follow_their_sample_as_0_1_makes_them() {
             );
             assert_eq!(json!(warnings), want["warnings"], "{at}: warnings");
             assert_eq!(json!(done.changed), want["changed"], "{at}: changed");
-            let wanted = step["parts"].as_object().unwrap();
-            let written: Vec<&String> = parts.iter().map(|(n, _)| n).collect();
-            assert_eq!(written, wanted.keys().collect::<Vec<_>>(), "{at}: parts");
+            let before = forgetting(&package);
             for (part, bytes) in &parts {
-                let text = bytes.as_ref().map(|b| String::from_utf8(b.clone()).unwrap());
-                assert_eq!(json!(text), wanted[part.as_str()], "{at}: {part}");
                 package = match bytes {
                     Some(bytes) => package.with_bytes(part, Arc::from(bytes.clone())),
                     None => package.without(part).unwrap(),
                 };
             }
+            // the records left out, 0.1's parts, byte for byte
+            let after = forgetting(&package);
+            let text = |package: &Package, part: &str| {
+                let bytes = package.read(part).unwrap();
+                bytes.map(|b| String::from_utf8(b.to_vec()).unwrap())
+            };
+            let mut written = after.changed_parts(&before);
+            written.retain(|part| text(&after, part) != text(&before, part));
+            written.sort();
+            let wanted = step["parts"].as_object().unwrap();
+            assert_eq!(written, wanted.keys().cloned().collect::<Vec<_>>(), "{at}: parts");
+            for part in &written {
+                assert_eq!(json!(text(&after, part)), wanted[part.as_str()], "{at}: {part}");
+            }
         }
     }
+}
+
+/// 0.1's decks as they are record nothing of the sample: a colour the copy states unlike the
+/// sample's is kept and said, whatever else follows (main's ruling
+/// follow-own-colours-2026-12-24). Each case that moves by it, with its first copy's entry.
+#[test]
+fn a_copy_without_a_record_keeps_its_colours_and_says_so() {
+    let mut moved: Vec<(String, String)> = Vec::new();
+    for case in reference()["follow"].as_array().unwrap() {
+        let (package, other) = decks_of(case);
+        let step = &case["steps"][0];
+        let mut arguments = step["arguments"].clone();
+        arguments["doc"] = json!("d1");
+        let (result, _, _) = follow_step(&package, &arguments, DeckOthers::new(&other), &limits_of(case));
+        let Outcome::Done(done) = result.outcome else {
+            panic!("refused")
+        };
+        let data = done.data.unwrap().into_value();
+        let entries = data["copies"][0]["not_followed"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        let kept = entries.iter().find(|e| e["kind"] == json!("colours"));
+        if let Some(entry) = kept {
+            let said = entry["why"].as_str().unwrap().to_owned();
+            moved.push((case["case"].as_str().unwrap().to_owned(), said));
+            assert!(result.warnings.iter().any(|w| w.contains("nothing records")));
+        }
+    }
+    // each its Band's fill, recoloured on the sample
+    let cases = ["run", "levels", "own", "imported", "budget", "adds", "tables"];
+    let wanted = cases.map(|case| {
+        let band = if case == "imported" { "256.4" } else { "257.4" };
+        let said = format!("nothing records what the sample had: colours kept on 1 ({band})");
+        (case.to_owned(), said)
+    });
+    assert_eq!(moved, wanted);
 }
 
 /// 0.1's reply where a ruling departs from it: `follow-restack-reported-2026-12-09` (the
@@ -396,8 +469,8 @@ fn a_sample_hyperlink_leaves_no_stray_relationship() {
     assert!(matches!(result.outcome, Outcome::Done(_)));
     assert!(!parts.is_empty());
     for (part, bytes) in &parts {
-        assert!(!part.ends_with(".rels"), "{part} written");
         let text = String::from_utf8(bytes.clone().unwrap()).unwrap();
+        assert!(!text.contains("example.com"), "{part}: the relationship brought");
         assert!(!text.contains("hlinkClick"), "{part}: the sample's link brought");
     }
 }
