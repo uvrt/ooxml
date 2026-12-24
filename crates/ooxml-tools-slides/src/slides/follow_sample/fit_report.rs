@@ -56,7 +56,7 @@ pub fn slide_problems(deck: &Deck, entry: &SlideEntry, measuring: Measuring<'_>)
                 json!({"shape": id(shape), "kind": "overlap", "with": id(other),
                        "why": "it overlaps another shape after following"}),
             ),
-            Problem::OffSlide { path, past, rows } => (
+            Problem::OffSlide { path, past, rows, .. } => (
                 ("off_slide", id(path), None, rows.map(|_| "rows")),
                 json!({"shape": id(path), "kind": "off_slide", "by": points(*past),
                        "why": "it runs past the slide's edge after following"}),

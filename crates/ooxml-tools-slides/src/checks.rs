@@ -680,9 +680,12 @@ impl Facts {
                     }
                     self.collisions.push(Value::Object(entry));
                 }
-                Problem::OffSlide { path, past, rows } => {
+                Problem::OffSlide { path, past, text, rows } => {
                     entry.insert("shape".into(), id(path));
                     entry.insert("past".into(), pt(*past as f64));
+                    if *text {
+                        entry.insert("text".into(), Value::Bool(true));
+                    }
                     if let Some(rows) = rows {
                         entry.insert("rows_past".into(), Value::from(vec![rows.first, rows.last]));
                         entry.insert("rows_fit".into(), Value::from(rows.fit));

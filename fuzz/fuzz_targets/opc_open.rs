@@ -38,7 +38,11 @@ fuzz_target!(|data: &[u8]| {
         assert_eq!(Some(streamed.content_types()), package.content_types().ok().as_ref());
         assert_eq!(streamed.relationships("").ok(), package.relationships("").ok());
         for name in package.part_names() {
-            assert_eq!(streamed.read(&name).ok().flatten(), package.read(&name).ok().flatten().map(|b| b.to_vec()), "{name}");
+            assert_eq!(
+                streamed.read(&name).ok().flatten(),
+                package.read(&name).ok().flatten().map(|b| b.to_vec()),
+                "{name}"
+            );
         }
     }
     let mut touched = package.clone();

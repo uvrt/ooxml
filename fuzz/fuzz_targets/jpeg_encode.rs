@@ -23,7 +23,10 @@ fuzz_target!(|data: &[u8]| {
     let mut row = vec![0u8; width as usize * 4];
     for y in 0..height as usize {
         for (i, v) in row.iter_mut().enumerate() {
-            *v = pixels.get((y * width as usize * 4 + i) % pixels.len().max(1)).copied().unwrap_or(0);
+            *v = pixels
+                .get((y * width as usize * 4 + i) % pixels.len().max(1))
+                .copied()
+                .unwrap_or(0);
         }
         writer.push(&row).expect("a row of the width");
         assert!(writer.held_bytes() <= most);

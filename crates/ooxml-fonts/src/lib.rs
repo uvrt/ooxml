@@ -75,7 +75,7 @@ pub use fallback::{
 pub use folders::{has_own_table, with_subfolders, CutName, FileCuts, FolderTables};
 pub use lookup::{FaceSource, WORD_LOOKUP};
 pub use machine::{FolderWalks, Machine, Platform, WordPlaces, FONT_DIRS_ENV, WORD_FONTS};
-pub use measured::{face_fs_type, metrics_from_faces, recorded_symbol_metrics};
+pub use measured::{face_fs_type, metrics_from_faces, metrics_from_sources, recorded_symbol_metrics, Source};
 pub use mtx::{decode_mtx, MtxError};
 pub use office::{english_family, table_advance, CharPairs, KernTable, KerningSource, OfficeFace};
 pub use recorded::{recorded_face, RecordedFace};

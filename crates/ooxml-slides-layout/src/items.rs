@@ -67,6 +67,8 @@ pub struct Item {
     /// Its text area (the frame's text rectangle less its insets), for a shape that holds
     /// text.
     pub area: Option<Rect>,
+    /// Where its lines are, for a shape's horizontal text in one column.
+    pub ink: Option<Rect>,
     /// A connector's or line's route.
     pub route: Option<Vec<Point>>,
     /// Whether it is a placeholder (`p:ph`, a graphic frame's included).
@@ -121,17 +123,17 @@ pub(crate) fn items_of(
             ItemKind::Shape => looks(shown),
         };
         let text = holds_text(node);
-        let (mut region, mut area) = (None, None);
+        let (mut region, mut area, mut lines) = (None, None, None);
         if text {
             let laid = (kind == ItemKind::Shape)
                 .then(|| texts.iter().find(|t| t.layer == Layer::Slide && t.path == path))
                 .flatten();
             let rects = laid.and_then(|fit| text_rects(fit, &placement, fitting));
-            let ink = rects.and_then(|(_, ink)| ink);
+            lines = rects.and_then(|(_, ink)| ink);
             region = Some(if opaque || outlined {
                 bounds
             } else {
-                ink.unwrap_or(bounds)
+                lines.unwrap_or(bounds)
             });
             area = Some(rects.map_or(bounds, |(a, _)| a));
         }
@@ -145,6 +147,7 @@ pub(crate) fn items_of(
             text,
             region,
             area,
+            ink: lines,
             route: placement.route(),
             placeholder: match node {
                 Node::Shape(shape) => shape.placeholder.is_some(),

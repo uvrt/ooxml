@@ -261,10 +261,14 @@ enum Reading {
 /// directory's offset there (a collection's members are read in place), and the weight a
 /// variable face is read at (`None`: as its file's default instance has it).
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct Source<'a> {
+pub struct Source<'a> {
+    /// Its `(bold, italic)` slot.
     pub slot: (bool, bool),
+    /// Its file.
     pub data: &'a [u8],
+    /// Its table directory's offset.
     pub at: usize,
+    /// The weight a variable face is read at.
     pub weight: Option<u16>,
 }
 
@@ -293,7 +297,7 @@ pub fn metrics_from_faces(name: &str, faces: &[((bool, bool), &[u8])]) -> Result
 ///
 /// # Errors
 /// [`FontError`] where no slot is given or a face cannot be read.
-pub(crate) fn metrics_from_sources(name: &str, faces: &[Source<'_>]) -> Result<OfficeFace, FontError> {
+pub fn metrics_from_sources(name: &str, faces: &[Source<'_>]) -> Result<OfficeFace, FontError> {
     build(name, faces, Reading::InPlace)
 }
 

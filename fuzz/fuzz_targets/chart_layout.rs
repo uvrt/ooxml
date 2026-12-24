@@ -28,11 +28,17 @@ impl Resolve for Unthemed {
         if matches!(fill, Some(Fill::None)) {
             return None;
         }
-        Some(Outline { fill, ..Outline::solid(outline.width.unwrap_or(9525.0), Colour::opaque("#000000")) })
+        Some(Outline {
+            fill,
+            ..Outline::solid(outline.width.unwrap_or(9525.0), Colour::opaque("#000000"))
+        })
     }
 
     fn text(&self, _rich: Option<&ooxml_drawingml::text::TextBody>, text: &str, size: f64, align: &str) -> TextBody {
-        let mut run = TextRun { text: text.to_owned(), ..TextRun::default() };
+        let mut run = TextRun {
+            text: text.to_owned(),
+            ..TextRun::default()
+        };
         run.properties.font_size = Some(size);
         TextBody {
             paragraphs: vec![Paragraph {
@@ -50,8 +56,12 @@ impl Resolve for Unthemed {
 }
 
 fuzz_target!(|data: &[u8]| {
-    let Ok(tree) = parse(data, &Limits::default()) else { return };
-    let Some(chart) = ooxml_chart::chart_space(tree.root()) else { return };
+    let Ok(tree) = parse(data, &Limits::default()) else {
+        return;
+    };
+    let Some(chart) = ooxml_chart::chart_space(tree.root()) else {
+        return;
+    };
     let plots = drawable_plots(&chart);
     let Some(&plot) = plots.first() else { return };
     let resolve = Unthemed(ColourContext::unthemed());

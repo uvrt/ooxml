@@ -16,3 +16,7 @@
   so lines came out up to 6 % too short.
 - Where `font_dirs` holds another copy of a font the font package has, the package's copy is
   drawn, as it is measured.
+- `off_slide` also names a shape whose text runs past the slide's edge while its box is inside, with
+  `text: true`: a title that does not wrap, or a body whose last lines fall below the slide. The
+  text is what to shorten or shrink; moving the box does not help. Vertical text and text in
+  columns are still judged by their box.

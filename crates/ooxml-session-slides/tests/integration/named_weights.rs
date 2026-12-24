@@ -25,13 +25,17 @@ const CUTS: [(&str, u16, u32); 2] = [("Light", 300, 950), ("SemiBold", 600, 1050
 type Box = (&'static str, bool, [i64; 4]);
 
 fn deck(boxes: &[Box], wrap: &str) -> Arc<[u8]> {
+    aligned(boxes, wrap, "l")
+}
+
+fn aligned(boxes: &[Box], wrap: &str, align: &str) -> Arc<[u8]> {
     let shapes: String = boxes
         .iter()
         .zip(2..)
         .map(|((face, bold, at), id)| {
             let [x, y, w, h] = at.map(|pt| pt * 12700);
             format!(
-                r#"<p:sp><p:nvSpPr><p:cNvPr id="{id}" name="Text {id}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{w}" cy="{h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap="{wrap}" lIns="0" tIns="0" rIns="0" bIns="0"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="1400" b="{}"><a:solidFill><a:srgbClr val="000000"/></a:solidFill><a:latin typeface="{face}"/></a:rPr><a:t>{TEXT}</a:t></a:r></a:p></p:txBody></p:sp>"#,
+                r#"<p:sp><p:nvSpPr><p:cNvPr id="{id}" name="Text {id}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="{x}" y="{y}"/><a:ext cx="{w}" cy="{h}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap="{wrap}" lIns="0" tIns="0" rIns="0" bIns="0"/><a:lstStyle/><a:p><a:pPr algn="{align}"/><a:r><a:rPr lang="en-US" sz="1400" b="{}"><a:solidFill><a:srgbClr val="000000"/></a:solidFill><a:latin typeface="{face}"/></a:rPr><a:t>{TEXT}</a:t></a:r></a:p></p:txBody></p:sp>"#,
                 u8::from(*bold)
             )
         })
@@ -223,6 +227,50 @@ fn check_sees_the_text_that_is_drawn() {
         );
         let reply = check(&s, &beside);
         assert_eq!(count(&reply, "collisions"), usize::from(!held), "{reply}");
+    }
+}
+
+/// Text past the slide's edge out of a box inside it is `off_slide`, said to be the text: the
+/// slide is 720 pt wide, the light text 503 pt in its own cut and 530 pt in the regular.
+#[test]
+fn text_past_the_slides_edge_is_off_slide() {
+    let name = "Open Sans Light";
+    for held in [true, false] {
+        let (s, _) = opened(&format!("edge-{held}"), held);
+        let past = |bytes| {
+            let id = s.open(bytes, DocKind::Pptx, "deck.pptx").unwrap();
+            check(&s, &id.to_string())["data"]["off_slide"].clone()
+        };
+        let one = |at, wrap, align| past(aligned(&[(name, false, at)], wrap, align));
+        let by = |found: &Value| found[0]["past"].as_f64().unwrap().round();
+        // out of its box to the right, to the left, and (centred) past the left edge
+        for (align, x, expected) in [
+            ("l", 300, (83.0, 110.0)),
+            ("r", 100, (103.0, 130.0)),
+            ("ctr", 60, (42.0, 55.0)),
+        ] {
+            let found = one([x, 20, 300, 30], "none", align);
+            assert_eq!(
+                (found[0]["shape"].clone(), found[0]["text"].clone()),
+                (json!("256.2"), json!(true)),
+                "{found}"
+            );
+            assert_eq!(
+                by(&found),
+                if held { expected.0 } else { expected.1 },
+                "{align} {found}"
+            );
+        }
+        // a wrapped text's last line below the foot (405 pt), its box inside
+        let below = one([20, 360, 200, 40], "square", "l");
+        assert_eq!(below[0]["text"], json!(true), "{below}");
+        // inside by 2 pt, and a box itself outside
+        let inside = if held { 214 } else { 188 };
+        assert_eq!(one([inside, 20, 300, 30], "none", "l"), json!([]));
+        assert_eq!(
+            one([-10, 20, 600, 30], "square", "l"),
+            json!([{"shape": "256.2", "past": 10.0}])
+        );
     }
 }
 
