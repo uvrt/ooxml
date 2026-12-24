@@ -1,1 +1,0 @@
-- `check` with `include: ["contrast"]` is refused saying that `contrast` is an argument of its own, with an example (4.5), beside the allowed values; so for any argument given as a value of another.

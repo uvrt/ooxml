@@ -1,5 +1,0 @@
-- `check` with `contrast`, and the facts `render` gives, measure text over a picture: a PNG or JPEG placed as a shape, a fill or a background, on the slide, its layout or its master.
-  - The text is held to the picture's colours behind its lines, with the picture's crop, turn, tiling, recolouring and transparency. Such an entry carries `sampled` (`"7 of 18 cells below"`): it is an estimate.
-  - Black text on a near-white picture is no longer listed.
-- Text whose background cannot be told (a chart, a table, an EMF or GIF picture) is no longer among the texts below the ratio. It is listed under `contrast_unknown`, at most 4 a slide, and counted apart: "0 text(s) below 4.5:1 contrast, 1 over a picture, table or chart (not measured)". `render` says "check: no issues found; 1 text(s) over a picture not measured for contrast".
-  - Before, it was in `contrast` with `behind: "unknown"` and took places from measured texts. A program that read those entries now finds them under `contrast_unknown`.

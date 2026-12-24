@@ -3,6 +3,29 @@
 ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python module
 `ooxml_core`. Its version is the `crates/python` crate's.
 
+## 0.13.16 -- v2026.12.24
+
+### Added
+
+- Decks are served one change for several shapes (`targets` in `ppt_set_shape` and
+  `ppt_format_text`), `count` copies and `move` in `ppt_arrange`. A reply's `unchanged` lists
+  what already had the value given; an edit that changes nothing makes no version.
+
+- Decks are served `ppt_tiles`: a shape per row of a dataset, new in a grid or a shape
+  the deck has (`targets`). A scale reads a value that is only part of its shape's text as
+  that value. An edit of many shapes that keep values' sources answers in a fraction of the
+  time: 200 tiles took seconds.
+
+### Fixed
+
+- A deck's `ppt_follow_sample` keeps the colours a copy set itself where the sample's revision
+  did not change the sample's, and says where both changed. A duplicated or imported slide
+  keeps the colours it was made with in a slide tag, `UVRT_SAMPLE`.
+
+- A deck's `check` and `render` measure the contrast of text over PNG and JPEG pictures, and count text whose background cannot be told apart from text below the ratio (`contrast_unknown`).
+
+- A dataset's numbers stored as text are read by `xlsx_derive`'s `coerce` in its workbook's number format, as its table's are; a paragraph or run that is not there is refused with those that are, counted from p0 and r0; an argument given as a value of another is named as one of its own (`contrast` in `check`'s `include`).
+
 ## 0.13.15 -- v2026.12.23.1
 
 ### Added

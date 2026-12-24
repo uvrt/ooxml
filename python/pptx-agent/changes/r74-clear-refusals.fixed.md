@@ -1,2 +1,0 @@
-- A paragraph or run that is not there is refused with those that are: "256.2 has 1 paragraph, p0; no p1 (paragraphs count from p0)".
-- `check` with `include: ["contrast"]` is refused saying that `contrast` is an argument of its own, with an example (4.5), beside the allowed values; so for any argument given as a value of another.
