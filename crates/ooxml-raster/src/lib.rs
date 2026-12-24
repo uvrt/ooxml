@@ -54,7 +54,7 @@ pub use error::RasterError;
 pub use fonts::{Families, FontLoader, FontSet};
 pub use pictures::{Held, HeldPictures, Prepared, PICTURE_CACHE_BYTES};
 pub use pixel::PixelSizedPictures;
-pub use raster::{rasterise, Fit, PictureScaling, PngEncoding, Raster, RasterOptions, Rgba};
+pub use raster::{rasterise, reading_options, Fit, PictureScaling, PngEncoding, Raster, RasterOptions, Rgba};
 pub use reduce::{small, SmallPicture};
 pub use srgb::SrgbPictures;
 pub use withheld::Withheld;
