@@ -243,31 +243,10 @@ fn joined_pages(s: &HostSession, d: &str, target: &str, options: &Map<String, Va
             panic!("{reply}")
         };
         pages += 1;
-        let mut page_rows = match data.remove("rows") {
+        let page_rows = match data.remove("rows") {
             Some(Value::Array(r)) => r,
             _ => Vec::new(),
         };
-        // a page calculates what no value was saved for; the bulk read gives what was saved
-        data.remove("not_calculated");
-        let cells = page_rows.iter_mut().filter_map(Value::as_array_mut).flatten();
-        for cell in cells.filter(|c| c["cache"] == "calculated") {
-            let Value::Object(given) = cell.take() else {
-                unreachable!()
-            };
-            let mut saved = Map::new();
-            for (field, value) in given {
-                match &*field {
-                    "v" => saved.insert(field, Value::Null),
-                    "t" => saved.insert(field, json!("blank")),
-                    "cache" => {
-                        saved.insert(field, json!("absent"));
-                        saved.insert("issue".into(), json!("no_cached_value"))
-                    }
-                    _ => saved.insert(field, value),
-                };
-            }
-            *cell = Value::Object(saved);
-        }
         let cut = data.remove("cut");
         let now_open = cut
             .as_ref()
@@ -286,6 +265,10 @@ fn joined_pages(s: &HostSession, d: &str, target: &str, options: &Map<String, Va
             None => break reply["version"].clone(),
         }
     };
+    // said once the last page is read: after what a page alone says
+    if let Some(why) = head.shift_remove("not_calculated") {
+        head.insert("not_calculated".into(), why);
+    }
     head.insert(
         "rows".into(),
         Value::Array(rows.into_iter().map(Value::Array).collect()),
@@ -293,8 +276,29 @@ fn joined_pages(s: &HostSession, d: &str, target: &str, options: &Map<String, Va
     json!({"data": head, "pages": pages, "version": version, "warnings": warnings})
 }
 
-/// A later page's merges, arrays and annotated cells gathered into the first page's head.
+/// A later page's merges, arrays and annotated cells gathered into the first page's head, and
+/// its cells not calculated counted with those of the same reason.
 fn gather(head: &mut Map<String, Value>, mut data: Map<String, Value>) {
+    for why in data
+        .remove("not_calculated")
+        .as_ref()
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let list = head.entry("not_calculated").or_insert_with(|| json!([]));
+        let list = list.as_array_mut().unwrap();
+        match list
+            .iter_mut()
+            .find(|w| w["reason"] == why["reason"] && w["name"] == why["name"])
+        {
+            Some(known) => {
+                known["count"] = json!(known["count"].as_u64().unwrap() + why["count"].as_u64().unwrap());
+                assert!(why.get("old_values").is_none(), "{why}");
+            }
+            None => list.push(why.clone()),
+        }
+    }
     for key in ["merges", "arrays", "annotated"] {
         if let Some(Value::Array(more)) = data.remove(key) {
             let list = head.entry(key).or_insert_with(|| json!([]));

@@ -7,6 +7,8 @@ a tool: a model never sees them, and they cost no definition tokens. Both read a
 
 - the same targets: a range, whole columns or rows, a sheet, a table, its rows and columns;
 - the same cells withheld from the model;
+- the same value of a formula cell: the saved one where Excel would keep it, else the
+  calculated one, else the old saved one (or none), with the reason;
 - the same texts redacted;
 - the same roles (`roles=`), and the same refusals, raised as a `ToolError`.
 
@@ -46,6 +48,13 @@ A page (`RowsPage`) has these fields:
   - `formula_withheld`: the formulas whose text was withheld.
 
   Each is `{"count", "first"}`, `first` being the first three addresses.
+- `calculated`: the page's formula cells given a calculated value, as `{"count", "first"}`;
+  `None` where there are none.
+- `not_calculated`: why other formula cells without a saved value Excel would keep are not
+  calculated, as `xlsx_read` says it, or `None`: a list of `{"reason", "name", "at", "count"}`,
+  one for each reason and name, `at` being the first cell it arose in. Such a cell is given its
+  old saved value (`old_values` counts these), or `None` where it has none. Past ten entries, the
+  cells are counted in `cut["not_calculated"]`.
 - `data`: with `form="cells"`, the page's data as `xlsx_read` gives it (target, sheet,
   range, columns, merged areas...); its `rows` entry is `None`.
 - `next_cursor`: `xlsx_read`'s cursor at the next page's first row; `None` on the last page.
@@ -64,7 +73,7 @@ There are three forms:
   A date the 1900 date system has but no calendar does (1900-02-29) stays the text Excel
   shows.
 - `"cells"`: each cell is the dict `xlsx_read` gives (`a`, `v`, `t`, `format`, `f`...).
-  A formula's value is always the saved one here: `xlsx_read` alone calculates.
+  `cache` says of each formula cell whether its value is saved, old or calculated.
 - `"arrow"`: each page's values as one pyarrow `RecordBatch` (see below).
 
 ### `form="arrow"`
@@ -84,6 +93,9 @@ The columns:
 
 - Each column is named after `page.columns`. A repeated name gets `_2`, `_3`, and so on; an
   empty name becomes `column_N`, where N is its position counted from 1.
+- A calculated value counts as any other. A column of formulas without saved values, which was
+  a `string` column of nulls before values were calculated, has the type of its calculated
+  values.
 - The first page fixes the schema, so every page's batch has the same schema. The batches
   make one table.
 - A column's type comes from the first page's values (blanks aside):
@@ -135,7 +147,8 @@ the whole target with `read_rows(form="cells")` and joins the pages into one ans
   `hyperlinks`, `merges`, `columns`, `validations`, `cells_only`...
 - The answer is `{"data", "pages", "version", "warnings"}`, where `data` is the first page's
   with every row. Merged areas, array blocks and the annotated cells past the values are
-  gathered from every page, each once.
+  gathered from every page, each once. `data["not_calculated"]` counts the whole read's cells
+  (`data["more_not_calculated"]`: those past its entries).
 - `max_rows` stops once that many rows are read (in pages of equal size, at most 1,000 rows
   each). The answer's `next_cursor` (`xlsx_read`'s) goes on from there.
 
@@ -164,3 +177,10 @@ byte for byte, except for the following:
 A page is read from the sheet's store. The store keeps the whole sheet's row index and its
 limit on XML nodes (`max_nodes`) per part. The rows themselves are decoded a page at a time,
 and only the page asked for is held.
+
+What is calculated is kept with the workbook, for the next page and the next read, within the
+same limits as `xlsx_read`'s calculations. A cell's value does not depend on the size of the page
+or on what was read before. There is no limit on the time a page takes: a page of formulas that
+each read a large part of the workbook can take long. `pages.close()` on the iterator ends the
+read, from another thread too; so does closing the session. A formula that needs more memory than
+the limit even when calculated alone has the reason `limit`.

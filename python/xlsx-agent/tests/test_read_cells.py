@@ -111,4 +111,47 @@ def test_xlsx_read_calculates_what_an_edit_left_without_a_value():
         assert read.data["not_calculated"] == [
             {"reason": "unknown_function", "name": "NOPE", "at": "Sheet1!E2", "count": 1}]
         page = next(read_rows(session, "d1", "Sheet1!D2:D2"))
-        assert page.rows == [[None]]  # the saved values only
+        assert page.rows == [[6]]
+
+
+def _formulas(box, rows=12):
+    """Codes, amounts, twice each (a text in row 9), and a formula that is not calculated."""
+    session = box.session()
+    assert box.dispatch(session, "new_document", {"kind": "xlsx", "name": "sums.xlsx"}).ok
+    cells = []
+    for r in range(1, rows + 1):
+        cells += [{"address": f"Sheet1!A{r}", "number": r},
+                  {"address": f"Sheet1!B{r}", "formula": '="n"&A9' if r == 9 else f"=A{r}*2"},
+                  {"address": f"Sheet1!C{r}", "formula": "=NOPE(1)"}]
+    wrote = box.dispatch(session, "xlsx_set_cells", {"doc": "d1", "cells": cells})
+    assert wrote.ok, wrote.error
+    return session
+
+
+def test_a_bulk_read_gives_calculated_values_and_says_what_is_not_calculated():
+    why = {"reason": "unknown_function", "name": "NOPE"}
+    with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0) as box:
+        session = _formulas(box)
+        pages = list(read_rows(session, "d1", "Sheet1!A1:C12", page_rows=8))
+        assert [row for p in pages for row in p.rows][7:10] == [[8, 16, None], [9, "n9", None], [10, 20, None]]
+        assert pages[0].calculated == {"count": 8, "first": ["Sheet1!B1", "Sheet1!B2", "Sheet1!B3"]}
+        assert pages[0].not_calculated == [{**why, "at": "Sheet1!C1", "count": 8}]
+        assert pages[1].not_calculated == [{**why, "at": "Sheet1!C9", "count": 4}]
+        assert pages[0].cut is None
+        plain = next(read_rows(session, "d1", "Sheet1!A1:A12"))
+        assert (plain.calculated, plain.not_calculated) == (None, None)
+        answer = read_cells(session, "d1", "Sheet1!A1:C12")
+        assert answer["data"]["rows"][0][1]["cache"] == "calculated"
+        assert answer["data"]["not_calculated"] == [{**why, "at": "Sheet1!C1", "count": 12}]
+        stopped = read_rows(session, "d1", "Sheet1!A1:C12", page_rows=8)
+        next(stopped)
+        stopped.close()
+        assert list(stopped) == []
+
+
+def test_read_cells_counts_a_reason_over_every_page():
+    rows = 1_002  # two pages
+    with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0) as box:
+        answer = read_cells(_formulas(box, rows), "d1", f"Sheet1!A1:C{rows}")
+        assert answer["pages"] == 2
+        assert answer["data"]["not_calculated"][0]["count"] == rows

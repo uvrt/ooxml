@@ -35,11 +35,13 @@ def read_rows(session: Any, doc: str, target: str, *, form: str = "values",
               caller: Mapping[str, Any] | None = None) -> Iterator[Any]:
     """The rows of ``target`` in the workbook ``doc`` of the hosted ``session``, a page of at most
     ``page_rows`` rows at a time: an iterator of ``RowsPage`` (``first_row``, ``columns``,
-    ``rows``, ``formulas``, ``version``, ``warnings``, ``cut``, ``data``, ``next_cursor``).
+    ``rows``, ``formulas``, ``version``, ``warnings``, ``cut``, ``calculated``,
+    ``not_calculated``, ``data``, ``next_cursor``).
 
     ``target`` is what ``xlsx_read`` reads (a range, whole columns or rows, a sheet, a table or
     its rows and columns), read as ``xlsx_read`` reads it, with the same cells withheld from
-    the model and the same texts redacted; no text is cut.  Every page is of the version the
+    the model, the same texts redacted and the same calculated values (``calculated`` counts
+    them, ``not_calculated`` says why others have none); no text is cut.  Every page is of the version the
     read started on, whatever writers commit meanwhile.  Only the page asked for is read and
     held: memory follows ``page_rows``, not the target.
 

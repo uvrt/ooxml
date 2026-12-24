@@ -9,6 +9,7 @@ use ooxml_fonts::testing::repo_office_tables;
 use ooxml_session::{CallContext, CancelToken, DocId, DocKind, Session};
 use ooxml_session_sheets::SheetsFormat;
 use ooxml_tools::datasets::{Dataset, DatasetAccess, Definition, NamedDataset};
+use ooxml_tools::rows::{PageRows, RowValue, RowsAsk, RowsForm, RowsPage, RowsReader};
 use ooxml_tools::{Refusal, ToolError, WayOut};
 use ooxml_tools_sheets::config::{declarations, SessionConfig};
 use serde_json::{json, Value};
@@ -474,6 +475,13 @@ fn no_tool_tells_anything_of_a_hidden_cell() {
         ];
         let rows = taken(&s, &d, on);
         let mut told = vec![format!("{:?} {:?} {:?}", rows.rows(), rows.warnings(), rows.cache())];
+        for (target, form) in [(on, RowsForm::Values), (on, RowsForm::Cells), ("S!A1:D5", RowsForm::Values), ("S!A1:D5", RowsForm::Cells)] {
+            for size in [1, 10] {
+                let pages = bulk(&s, &d, (target, json!({"cells_only": true})), form, size);
+                assert!(pages.iter().any(|p| p.not_calculated.iter().any(|w| w["reason"] == json!("withheld"))), "{pages:?}");
+                told.push(format!("{pages:?}"));
+            }
+        }
         told.extend(calls.into_iter().map(|(tool, a)| format!("{tool}: {}", reply(&s, tool, a))));
         told
     });
@@ -854,5 +862,132 @@ fn a_cancelled_call_of_every_tool_ends_in_its_error() {
         doc.source_within(at.any(), TABLE, 1_000, &stopped),
     ] {
         assert_eq!(taken.unwrap().unwrap_err().to_json()["code"], json!("timeout"));
+    }
+}
+
+/// An application's bulk read of `target` of `d`, with `xlsx_read`'s other arguments.
+fn reader(
+    s: &Session,
+    d: &str,
+    (target, more): (&str, Value),
+    form: RowsForm,
+    page_rows: usize,
+) -> Box<dyn RowsReader> {
+    let mut arguments = json!({"doc": d, "target": target, "text_chars": 32_767});
+    let more = more.as_object().unwrap().clone();
+    arguments.as_object_mut().unwrap().extend(more);
+    let ask = RowsAsk {
+        arguments: arguments.as_object().unwrap().clone(),
+        form,
+        page_rows,
+        limits: ooxml_tools::Limits::default(),
+        doc: d.to_owned(),
+        file: "made-up.xlsx".to_owned(),
+        cancel: Arc::clone(&s.context().cancel),
+    };
+    let id = DocId::parse(d).unwrap();
+    let (doc, at) = (s.format_doc(&id).unwrap(), s.snapshot(&id).unwrap());
+    doc.rows(at.any(), ask).unwrap().unwrap()
+}
+
+/// Its pages.
+fn bulk(s: &Session, d: &str, target: (&str, Value), form: RowsForm, page_rows: usize) -> Vec<RowsPage> {
+    let mut reader = reader(s, d, target, form, page_rows);
+    std::iter::from_fn(|| reader.next_page()).map(Result::unwrap).collect()
+}
+
+/// The values of `pages`, as a read's `v`.
+fn typed(pages: &[RowsPage]) -> Value {
+    let value = |v: &RowValue| match v {
+        RowValue::Blank => Value::Null,
+        RowValue::Int(n) => json!(n),
+        RowValue::Text(t) => json!(t),
+        other => panic!("{other:?}"),
+    };
+    let rows = pages.iter().flat_map(|p| match &p.rows {
+        PageRows::Values(rows) => rows
+            .iter()
+            .map(|r| r.iter().map(value).collect::<Value>())
+            .collect::<Vec<_>>(),
+        PageRows::Cells(rows) => rows.iter().map(|r| json!(r)).collect(),
+    });
+    rows.collect()
+}
+
+#[test]
+fn a_bulk_read_gives_the_values_a_read_gives_on_pages_of_any_size() {
+    let s = session();
+    let d = edited(&s);
+    let versions = [d.clone(), opened(&s, &[("S", stock())], STALE)];
+    for d in &versions {
+        for (target, more) in [
+            (TABLE, json!({})),
+            (TABLE, json!({"columns": ["Odd", "Total"], "formulas": true})),
+            ("S!A1:E5", json!({})),
+            ("S!B2:E5", json!({"cells_only": true, "formulas": true})),
+            ("S!C2", json!({"cells_only": true})),
+        ] {
+            let shown = read(&s, d, target, more.clone());
+            let calculated = shown.to_string().matches("\"cache\":\"calculated\"").count();
+            for size in [1, 3, 100] {
+                let asked = || (target, more.clone());
+                let pages = bulk(&s, d, asked(), RowsForm::Values, size);
+                assert_eq!(typed(&pages), values(&shown), "{target} {more} by {size}");
+                assert_eq!(pages.iter().map(|p| p.calculated.count).sum::<usize>(), calculated);
+                let whole = bulk(&s, d, asked(), RowsForm::Cells, size);
+                assert_eq!(typed(&whole), shown["rows"], "{target} {more} by {size}");
+                for (page, cells) in pages.iter().zip(&whole) {
+                    let said = cells.data.as_ref().unwrap().get("not_calculated").cloned();
+                    assert_eq!(said.unwrap_or(json!([])), json!(page.not_calculated));
+                    assert_eq!(
+                        (&page.calculated, &page.not_calculated),
+                        (&cells.calculated, &cells.not_calculated)
+                    );
+                }
+                if size == 100 {
+                    let why = shown.get("not_calculated").cloned().unwrap_or(json!([]));
+                    assert_eq!(json!(pages[0].not_calculated), why, "{target}");
+                }
+            }
+        }
+    }
+    // what Excel saved and would keep: nothing is calculated, or said of it
+    let kept = opened(&s, &[("S", stock())], r#"<calcPr calcId="191029"/>"#);
+    let pages = bulk(
+        &s,
+        &kept,
+        ("S!C2:D5", json!({"cells_only": true})),
+        RowsForm::Values,
+        10,
+    );
+    assert_eq!(typed(&pages), json!([[7, 1], [8, 1], [9, 1], [1, 1]]));
+    assert_eq!((pages[0].calculated.count, pages[0].not_calculated.len()), (0, 0));
+}
+
+/// Set once by a look, or from outside, a bulk read ends in its error: nothing half read is given.
+#[test]
+fn a_bulk_read_is_stopped_by_its_session_and_by_who_reads_it() {
+    let rows = vec![&["=1+1", "=NOPE()|7"][..]; 10_000];
+    for (target, form) in [("S!A1:B10000", RowsForm::Values), ("S!A1:B10000", RowsForm::Cells)] {
+        let at = Arc::new(AtLook::default());
+        let cancel = Arc::clone(&at) as Arc<dyn Cancel>;
+        let s = session_stopped_by(SheetsFormat::new(repo_office_tables()), cancel);
+        let d = opened(&s, &[("S", sheet(&rows))], STALE);
+        let asked = || (target, json!({"cells_only": true}));
+        at.0.store(2, Ordering::SeqCst);
+        let mut stopped = reader(&s, &d, asked(), form, 5_000);
+        let first = stopped.next_page().unwrap();
+        assert_eq!(first.unwrap_err().to_json()["code"], json!("timeout"));
+        assert!(stopped.next_page().is_none());
+        at.0.store(0, Ordering::SeqCst);
+        let mut closed = reader(&s, &d, asked(), form, 5_000);
+        let stop = Arc::new(CancelToken::new());
+        closed.stopped_by(Arc::clone(&stop) as Arc<dyn Cancel>);
+        assert_eq!(closed.next_page().unwrap().unwrap().calculated.count, 5_000);
+        stop.cancel();
+        assert_eq!(
+            closed.next_page().unwrap().unwrap_err().to_json()["code"],
+            json!("timeout")
+        );
     }
 }

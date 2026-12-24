@@ -184,7 +184,7 @@ impl Format for SheetsFormat {
             baseline,
             checker,
             stored: Stored::new(Store::new(book, env.store, clock)),
-            versions: Versions::within(Arc::clone(&env.context.budget)),
+            versions: Arc::new(Versions::within(Arc::clone(&env.context.budget))),
             settings,
             policies,
             office: Arc::clone(&self.office),
@@ -244,7 +244,7 @@ pub struct SheetsDoc {
     /// Its versions and history.
     stored: Stored<Book>,
     /// What its versions keep of their formulas' calculations, within the session's budget.
-    versions: Versions,
+    versions: Arc<Versions>,
     /// How its cells are read for a source (the format's reader settings, en-US as 0.1
     /// read them).
     settings: ReadSettings,
@@ -312,7 +312,8 @@ impl FormatDoc for SheetsDoc {
     /// A bulk read of the version `at` (round 69, PR3): its pages read as `xlsx_read` reads
     /// the target, a page at a time ([`crate::rows::SheetsRows`]).
     fn rows(&self, at: &AnyVersion, ask: RowsAsk) -> Option<Result<Box<dyn RowsReader>, ToolError>> {
-        let read = crate::rows::SheetsRows::new(at.clone(), ask, self.settings.clone(), Arc::clone(&self.office));
+        let kept = (Arc::clone(&self.office), Arc::clone(&self.versions));
+        let read = crate::rows::SheetsRows::new(at.clone(), ask, self.settings.clone(), kept);
         Some(read.map(|r| Box::new(r) as Box<dyn RowsReader>))
     }
 

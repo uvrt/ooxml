@@ -171,21 +171,27 @@ def read_rows(rust: Any, doc: str, target: str, options: Mapping[str, Any] | Non
                                 roles=list(roles) if roles is not None else None, context=context)
     except ooxml_core.RowsRefused as refused:
         raise tool_error(refused.args[1]) from None
-    return _rows_pages(stream, ooxml_core.RowsRefused)
+    return _RowsPages(stream, ooxml_core.RowsRefused)
 
 
-def _rows_pages(stream: Any, refused: type[Exception]) -> Iterator[Any]:
-    try:
-        while True:
-            try:
-                page = next(stream)
-            except StopIteration:
-                return
-            except refused as error:
-                raise tool_error(error.args[1]) from None
-            yield page
-    finally:
-        stream.close()
+class _RowsPages:
+    """The pages of ``stream`` (``ooxml_core.RowsStream``), its refusals raised as a
+    ``ToolError``; :meth:`close` ends the read, a page being read in another thread too."""
+
+    def __init__(self, stream: Any, refused: type[Exception]) -> None:
+        self._stream, self._refused = stream, refused
+
+    def __iter__(self) -> Iterator[Any]:
+        return self
+
+    def __next__(self) -> Any:
+        try:
+            return next(self._stream)
+        except self._refused as error:
+            raise tool_error(error.args[1]) from None
+
+    def close(self) -> None:
+        self._stream.close()
 
 
 def on_host(call: Any, **arguments: Any) -> Result:

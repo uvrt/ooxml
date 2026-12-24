@@ -840,3 +840,60 @@ fn a_read_past_its_limit_serves_those_it_finished() {
         (Some(Issue::NoCachedValue), &CellData::Integer(3))
     );
 }
+
+/// The values `version` serves `cells` of [`tangled`], renewing `limits`: each as text.
+fn served(version: &Version, limits: Limits, cells: &[(usize, Cell)]) -> Vec<String> {
+    let settings = ReadSettings::default();
+    let mut read = std::collections::HashMap::new();
+    for (place, sheet) in version.book.sheets().iter().enumerate() {
+        let mut keep = |cell: ooxml_sheets::cells::TypedCell| {
+            read.insert((place, cell.cell), cell);
+            true
+        };
+        read_cells(&version.book, sheet, &settings, &mut keep).unwrap();
+    }
+    let mut asked: Vec<_> = cells.iter().map(|at| read[at].clone()).collect();
+    let mut serving = Serving::new(version.reading(&Never, limits), &settings).renewing();
+    let why = serving.serve(&mut asked).unwrap();
+    let mut out: Vec<_> = asked.iter().map(|c| format!("{:?}", c.v)).collect();
+    for (place, why) in why {
+        out[place] = format!("{why:?}");
+    }
+    out
+}
+
+/// Whatever its limits, a renewed read gives a cell what it gives it alone in a version nothing
+/// was read of: read first, last or among others, and after others were kept.
+#[test]
+fn a_renewed_limit_does_not_depend_on_the_other_cells_or_on_what_was_read_before() {
+    let cells: Vec<_> = tangled()
+        .1
+        .into_iter()
+        .filter(|(sheet, c)| *sheet == 0 && c.column > 1 && c.row % 7 == 6)
+        .collect();
+    let few = |cells: u64, bytes| Limits { cells, bytes };
+    let mut limited = Vec::new();
+    for limits in [
+        few(40, 96 << 20),
+        few(5_000, 20_000),
+        few(u64::MAX, 30_000),
+        few(40, 9_000),
+    ] {
+        let together = served(&tangled().0, limits, &cells);
+        let (kept, mut backwards) = (tangled().0, cells.clone());
+        backwards.reverse();
+        let mut found = served(&kept, limits, &backwards);
+        found.reverse();
+        assert_eq!(found, together);
+        assert_eq!(served(&kept, limits, &cells), together, "again");
+        for k in (0..cells.len()).step_by(17).chain([cells.len() - 1]) {
+            let alone = served(&tangled().0, limits, &cells[k..=k]);
+            assert_eq!(alone[0], together[k], "{:?} {limits:?}", cells[k]);
+            assert_eq!(served(&kept, limits, &cells[k..=k])[0], together[k], "{:?}", cells[k]);
+        }
+        limited.push(together.iter().filter(|v| *v == "Limit").count());
+    }
+    // cells alone never limit; room does, for some
+    assert_eq!(limited[0], 0, "{limited:?}");
+    assert!((1..cells.len()).contains(&limited[1]), "{limited:?}");
+}
