@@ -1989,3 +1989,205 @@ tool = "read_batch"
 at = 3
 fields = ["result.data.ops[0].data.masters[0].background"]
 cause = "p5-c1 (decision slide-background-tool-2026-12-15): describe gives each master's, layout's and slide's own background as written (a slide whose layout name is shared, the one it shows); 0.1 gave none"
+
+# follow-own-colours-2026-12-24: the frozen decks' copies hold no record of their sample's colours,
+# so following keeps the Band's fill and says so; a slide duplicated or imported, and a copy
+# followed, has a tags part more (the record), which the application's changed parts list.
+
+[[difference]]
+decision = "follow-own-colours-2026-12-24"
+stream = "tests/test_follow_sample"
+case = "test_follow_sample::test_the_tool_previews_then_follows_and_accepts_the_forms_other_tools_take#1"
+tool = "ppt_follow_sample"
+at = 2
+fields = ["result.data.copies[0].not_followed[0].kind", "result.data.copies[0].not_followed[0].name", "result.data.copies[0].not_followed[0].shape", "result.data.copies[0].not_followed[0].why", "result.data.copies[0].shapes[0].what[0]", "result.data.copies[0].shapes[0].what[1]", "result.data.copies[0].shapes[0].what[2]", "result.data.copies[1].not_followed[0].kind", "result.data.copies[1].not_followed[0].name", "result.data.copies[1].not_followed[0].shape", "result.data.copies[1].not_followed[0].why", "result.data.copies[1].shapes[0].what[0]", "result.data.copies[1].shapes[0].what[1]", "result.data.copies[1].shapes[0].what[2]", "result.data.copies[2].not_followed[0].kind", "result.data.copies[2].not_followed[0].name", "result.data.copies[2].not_followed[0].shape", "result.data.copies[2].not_followed[0].why", "result.data.copies[2].shapes[0].what[0]", "result.data.copies[2].shapes[0].what[1]", "result.data.copies[2].shapes[0].what[2]", "result.summary", "result.warnings[3]"]
+cause = "round 74, request 7 (decision follow-own-colours-2026-12-24): no record says what the sample had: the copy's fill, unlike the sample's, stays and is said (not_followed, kind colours; the summary and a warning), and each copy written gets its record, a tags part"
+
+[[difference]]
+decision = "follow-own-colours-2026-12-24"
+stream = "tests/test_follow_sample"
+case = "test_follow_sample::test_the_tool_previews_then_follows_and_accepts_the_forms_other_tools_take#1"
+tool = "ppt_follow_sample"
+at = 3
+fields = ["result.app.changed_parts[0].part", "result.app.changed_parts[1].part", "result.app.changed_parts[2].doc", "result.app.changed_parts[2].part", "result.app.changed_parts[3].doc", "result.app.changed_parts[3].part", "result.app.changed_parts[4].doc", "result.app.changed_parts[4].part", "result.app.changed_parts[5].doc", "result.app.changed_parts[5].part", "result.app.changed_parts[6].doc", "result.app.changed_parts[6].part", "result.data.copies[0].not_followed[0].kind", "result.data.copies[0].not_followed[0].name", "result.data.copies[0].not_followed[0].shape", "result.data.copies[0].not_followed[0].why", "result.data.copies[0].shapes[0].what[0]", "result.data.copies[0].shapes[0].what[1]", "result.data.copies[0].shapes[0].what[2]", "result.data.copies[1].not_followed[0].kind", "result.data.copies[1].not_followed[0].name", "result.data.copies[1].not_followed[0].shape", "result.data.copies[1].not_followed[0].why", "result.data.copies[1].shapes[0].what[0]", "result.data.copies[1].shapes[0].what[1]", "result.data.copies[1].shapes[0].what[2]", "result.summary", "result.warnings[1]"]
+cause = "round 74, request 7 (decision follow-own-colours-2026-12-24): no record says what the sample had: the copy's fill, unlike the sample's, stays and is said (not_followed, kind colours; the summary and a warning), and each copy written gets its record, a tags part"
+
+[[difference]]
+decision = "follow-own-colours-2026-12-24"
+stream = "tests/test_follow_sample"
+case = "test_follow_sample::test_the_tool_in_a_batch_reports_an_already_following_copy_as_unchanged#1"
+tool = "ppt_follow_sample"
+at = 2
+fields = ["result.app.changed_parts[0].part", "result.app.changed_parts[1].part", "result.app.changed_parts[2].doc", "result.app.changed_parts[2].part", "result.app.changed_parts[3].doc", "result.app.changed_parts[3].part", "result.app.changed_parts[4].doc", "result.app.changed_parts[4].part", "result.app.changed_parts[5].doc", "result.app.changed_parts[5].part", "result.app.changed_parts[6].doc", "result.app.changed_parts[6].part", "result.data.copies[0].not_followed[0].kind", "result.data.copies[0].not_followed[0].name", "result.data.copies[0].not_followed[0].shape", "result.data.copies[0].not_followed[0].why", "result.data.copies[0].shapes[0].what[0]", "result.data.copies[0].shapes[0].what[1]", "result.data.copies[0].shapes[0].what[2]", "result.data.copies[1].not_followed[0].kind", "result.data.copies[1].not_followed[0].name", "result.data.copies[1].not_followed[0].shape", "result.data.copies[1].not_followed[0].why", "result.data.copies[1].shapes[0].what[0]", "result.data.copies[1].shapes[0].what[1]", "result.data.copies[1].shapes[0].what[2]", "result.summary", "result.warnings", "result.warnings[0]"]
+cause = "round 74, request 7 (decision follow-own-colours-2026-12-24): no record says what the sample had: the copy's fill, unlike the sample's, stays and is said (not_followed, kind colours; the summary and a warning), and each copy written gets its record, a tags part"
+
+[[difference]]
+decision = "follow-own-colours-2026-12-24"
+stream = "tests/test_follow_sample"
+case = "test_follow_sample::test_the_tool_reports_actionable_entries_only_and_counts_the_own_ones#1"
+tool = "ppt_follow_sample"
+at = 2
+fields = ["result.data.copies[0].not_followed[2].kind", "result.data.copies[0].not_followed[2].name", "result.data.copies[0].not_followed[2].shape", "result.data.copies[0].not_followed[2].why", "result.data.copies[0].shapes[0].what[0]", "result.data.copies[0].shapes[0].what[1]", "result.data.copies[0].shapes[0].what[2]", "result.data.copies[1].not_followed[1].kind", "result.data.copies[1].not_followed[1].name", "result.data.copies[1].not_followed[1].shape", "result.data.copies[1].not_followed[1].why", "result.data.copies[1].shapes[0].what[0]", "result.data.copies[1].shapes[0].what[1]", "result.data.copies[1].shapes[0].what[2]", "result.data.copies[2].not_followed[1].kind", "result.data.copies[2].not_followed[1].name", "result.data.copies[2].not_followed[1].shape", "result.data.copies[2].not_followed[1].why", "result.data.copies[2].shapes[0].what[0]", "result.data.copies[2].shapes[0].what[1]", "result.data.copies[2].shapes[0].what[2]", "result.summary", "result.warnings", "result.warnings[0]"]
+cause = "round 74, request 7 (decision follow-own-colours-2026-12-24): no record says what the sample had: the copy's fill, unlike the sample's, stays and is said (not_followed, kind colours; the summary and a warning), and each copy written gets its record, a tags part"
+
+[[difference]]
+decision = "follow-own-colours-2026-12-24"
+stream = "tests/test_follow_sample"
+case = "test_follow_sample::test_the_tool_reports_actionable_entries_only_and_counts_the_own_ones#1"
+tool = "ppt_follow_sample"
+at = 3
+fields = ["result.data.copies[0].not_followed[1].kind", "result.data.copies[0].not_followed[1].name", "result.data.copies[0].not_followed[1].shape", "result.data.copies[0].not_followed[1].why", "result.data.copies[0].shapes[0].what[0]", "result.data.copies[0].shapes[0].what[1]", "result.data.copies[0].shapes[0].what[2]", "result.data.copies[1].not_followed[0].kind", "result.data.copies[1].not_followed[0].name", "result.data.copies[1].not_followed[0].shape", "result.data.copies[1].not_followed[0].why", "result.data.copies[1].shapes[0].what[0]", "result.data.copies[1].shapes[0].what[1]", "result.data.copies[1].shapes[0].what[2]", "result.data.copies[2].not_followed[0].kind", "result.data.copies[2].not_followed[0].name", "result.data.copies[2].not_followed[0].shape", "result.data.copies[2].not_followed[0].why", "result.data.copies[2].shapes[0].what[0]", "result.data.copies[2].shapes[0].what[1]", "result.data.copies[2].shapes[0].what[2]", "result.summary", "result.warnings", "result.warnings[0]"]
+cause = "round 74, request 7 (decision follow-own-colours-2026-12-24): no record says what the sample had: the copy's fill, unlike the sample's, stays and is said (not_followed, kind colours; the summary and a warning), and each copy written gets its record, a tags part"
+
+[[difference]]
+decision = "follow-own-colours-2026-12-24"
+stream = "tests/test_follow_sample"
+case = "test_follow_sample::test_the_tool_reports_actionable_entries_only_and_counts_the_own_ones#1"
+tool = "ppt_follow_sample"
+at = 4
+fields = ["result.data.copies[0].not_followed[2].kind", "result.data.copies[0].not_followed[2].name", "result.data.copies[0].not_followed[2].shape", "result.data.copies[0].not_followed[2].why", "result.data.copies[0].shapes[0].what[0]", "result.data.copies[0].shapes[0].what[1]", "result.data.copies[0].shapes[0].what[2]", "result.data.copies[1].not_followed[1].kind", "result.data.copies[1].not_followed[1].name", "result.data.copies[1].not_followed[1].shape", "result.data.copies[1].not_followed[1].why", "result.data.copies[1].shapes[0].what[0]", "result.data.copies[1].shapes[0].what[1]", "result.data.copies[1].shapes[0].what[2]", "result.data.copies[2].not_followed[1].kind", "result.data.copies[2].not_followed[1].name", "result.data.copies[2].not_followed[1].shape", "result.data.copies[2].not_followed[1].why", "result.data.copies[2].shapes[0].what[0]", "result.data.copies[2].shapes[0].what[1]", "result.data.copies[2].shapes[0].what[2]", "result.summary", "result.warnings[1]"]
+cause = "round 74, request 7 (decision follow-own-colours-2026-12-24): no record says what the sample had: the copy's fill, unlike the sample's, stays and is said (not_followed, kind colours; the summary and a warning), and each copy written gets its record, a tags part"
+
+[[difference]]
+decision = "follow-own-colours-2026-12-24"
+stream = "tests/test_import_slide"
+case = "test_import_slide::test_the_tool_imports_and_reports_the_new_ids#1"
+tool = "ppt_manage_slides"
+at = 3
+fields = ["result.app.changed_parts[12].part", "result.app.changed_parts[13].doc", "result.app.changed_parts[13].part"]
+cause = "round 74, request 7 (decision follow-own-colours-2026-12-24): the slide made from another records its sample's colours (the slide tag UVRT_SAMPLE): a tags part, and the slide's relationships to it, among the changed parts"
+
+[[difference]]
+decision = "follow-own-colours-2026-12-24"
+stream = "tests/test_import_slide"
+case = "test_import_slide::test_the_tool_imports_and_reports_the_new_ids#1"
+tool = "undo"
+at = 4
+fields = ["result.app.changed_parts[12].part", "result.app.changed_parts[13].doc", "result.app.changed_parts[13].part"]
+cause = "round 74, request 7 (decision follow-own-colours-2026-12-24): the slide made from another records its sample's colours (the slide tag UVRT_SAMPLE): a tags part, and the slide's relationships to it, among the changed parts"
+
+[[difference]]
+decision = "follow-own-colours-2026-12-24"
+stream = "tests/test_import_slide"
+case = "test_import_slide::test_the_tool_refuses_a_missing_layout_and_a_deck_copied_into_itself#1"
+tool = "ppt_manage_slides"
+at = 4
+fields = ["result.app.changed_parts[18].part", "result.app.changed_parts[19].doc", "result.app.changed_parts[19].part"]
+cause = "round 74, request 7 (decision follow-own-colours-2026-12-24): the slide made from another records its sample's colours (the slide tag UVRT_SAMPLE): a tags part, and the slide's relationships to it, among the changed parts"
+
+[[difference]]
+decision = "follow-own-colours-2026-12-24"
+stream = "tests/test_import_slide"
+case = "test_import_slide::test_the_tool_reads_at_as_to#1"
+tool = "ppt_manage_slides"
+at = 3
+fields = ["result.app.changed_parts[12].part", "result.app.changed_parts[13].doc", "result.app.changed_parts[13].part"]
+cause = "round 74, request 7 (decision follow-own-colours-2026-12-24): the slide made from another records its sample's colours (the slide tag UVRT_SAMPLE): a tags part, and the slide's relationships to it, among the changed parts"
+
+[[difference]]
+decision = "follow-own-colours-2026-12-24"
+stream = "tests/test_import_slide"
+case = "test_import_slide::test_the_tool_s_import_takes_notes_as_duplicate_does_and_undoes_them#1"
+tool = "ppt_manage_slides"
+at = 3
+fields = ["result.app.changed_parts[12].part", "result.app.changed_parts[13].doc", "result.app.changed_parts[13].part"]
+cause = "round 74, request 7 (decision follow-own-colours-2026-12-24): the slide made from another records its sample's colours (the slide tag UVRT_SAMPLE): a tags part, and the slide's relationships to it, among the changed parts"
+
+[[difference]]
+decision = "follow-own-colours-2026-12-24"
+stream = "tests/test_import_slide"
+case = "test_import_slide::test_the_tool_s_import_takes_notes_as_duplicate_does_and_undoes_them#1"
+tool = "ppt_manage_slides"
+at = 4
+fields = ["result.app.changed_parts[10].doc", "result.app.changed_parts[10].part"]
+cause = "round 74, request 7 (decision follow-own-colours-2026-12-24): the slide made from another records its sample's colours (the slide tag UVRT_SAMPLE): a tags part, and the slide's relationships to it, among the changed parts"
+
+[[difference]]
+decision = "follow-own-colours-2026-12-24"
+stream = "tests/test_import_slide"
+case = "test_import_slide::test_the_tool_s_import_takes_notes_as_duplicate_does_and_undoes_them#1"
+tool = "undo"
+at = 5
+fields = ["result.app.changed_parts[19].part", "result.app.changed_parts[20].doc", "result.app.changed_parts[20].part", "result.app.changed_parts[21].doc", "result.app.changed_parts[21].part"]
+cause = "round 74, request 7 (decision follow-own-colours-2026-12-24): the slide made from another records its sample's colours (the slide tag UVRT_SAMPLE): a tags part, and the slide's relationships to it, among the changed parts"
+
+[[difference]]
+decision = "follow-own-colours-2026-12-24"
+stream = "tests/test_import_slide"
+case = "test_import_slide::test_the_tool_s_import_takes_notes_as_duplicate_does_and_undoes_them#1"
+tool = "undo"
+at = 6
+fields = ["result.app.changed_parts[12].part", "result.app.changed_parts[13].doc", "result.app.changed_parts[13].part"]
+cause = "round 74, request 7 (decision follow-own-colours-2026-12-24): the slide made from another records its sample's colours (the slide tag UVRT_SAMPLE): a tags part, and the slide's relationships to it, among the changed parts"
+
+[[difference]]
+decision = "follow-own-colours-2026-12-24"
+stream = "tests/test_slide_numbers"
+case = "test_slide_numbers::test_deleting_a_slide_before_it_and_duplicating_renumber#1"
+tool = "ppt_manage_slides"
+at = 4
+fields = ["result.app.changed_parts[8].doc", "result.app.changed_parts[8].part"]
+cause = "round 74, request 7 (decision follow-own-colours-2026-12-24): the slide made from another records its sample's colours (the slide tag UVRT_SAMPLE): a tags part, and the slide's relationships to it, among the changed parts"
+
+[[difference]]
+decision = "follow-own-colours-2026-12-24"
+stream = "tests/test_table_heights"
+case = "test_table_heights::test_the_reported_run_agrees_and_reports_drift_only_when_there_is_some#1"
+tool = "ppt_manage_slides"
+at = 3
+fields = ["result.app.changed_parts[5].doc", "result.app.changed_parts[5].part"]
+cause = "round 74, request 7 (decision follow-own-colours-2026-12-24): the slide made from another records its sample's colours (the slide tag UVRT_SAMPLE): a tags part, and the slide's relationships to it, among the changed parts"
+
+[[difference]]
+decision = "follow-own-colours-2026-12-24"
+stream = "tests/test_table_heights"
+case = "test_table_heights::test_the_reported_run_agrees_and_reports_drift_only_when_there_is_some#1"
+tool = "ppt_manage_slides"
+at = 5
+fields = ["result.app.changed_parts[5].doc", "result.app.changed_parts[5].part"]
+cause = "round 74, request 7 (decision follow-own-colours-2026-12-24): the slide made from another records its sample's colours (the slide tag UVRT_SAMPLE): a tags part, and the slide's relationships to it, among the changed parts"
+
+[[difference]]
+decision = "follow-own-colours-2026-12-24"
+stream = "tests/test_table_heights"
+case = "test_table_heights::test_the_reported_run_agrees_and_reports_drift_only_when_there_is_some#1"
+tool = "ppt_manage_slides"
+at = 7
+fields = ["result.app.changed_parts[5].doc", "result.app.changed_parts[5].part"]
+cause = "round 74, request 7 (decision follow-own-colours-2026-12-24): the slide made from another records its sample's colours (the slide tag UVRT_SAMPLE): a tags part, and the slide's relationships to it, among the changed parts"
+
+[[difference]]
+decision = "follow-own-colours-2026-12-24"
+stream = "tests/test_table_heights"
+case = "test_table_heights::test_a_tables_box_height_is_not_compared_its_rows_are#1"
+tool = "ppt_manage_slides"
+at = 3
+fields = ["result.app.changed_parts[5].doc", "result.app.changed_parts[5].part"]
+cause = "round 74, request 7 (decision follow-own-colours-2026-12-24): the slide made from another records its sample's colours (the slide tag UVRT_SAMPLE): a tags part, and the slide's relationships to it, among the changed parts"
+
+[[difference]]
+decision = "follow-own-colours-2026-12-24"
+stream = "tests/test_table_heights"
+case = "test_table_heights::test_a_tables_box_height_is_not_compared_its_rows_are#1"
+tool = "ppt_manage_slides"
+at = 5
+fields = ["result.app.changed_parts[5].doc", "result.app.changed_parts[5].part"]
+cause = "round 74, request 7 (decision follow-own-colours-2026-12-24): the slide made from another records its sample's colours (the slide tag UVRT_SAMPLE): a tags part, and the slide's relationships to it, among the changed parts"
+
+[[difference]]
+decision = "follow-own-colours-2026-12-24"
+stream = "tests/test_table_heights"
+case = "test_table_heights::test_header_fill_size_widths_insets_and_borders_are_compared_with_fixes#1"
+tool = "ppt_manage_slides"
+at = 3
+fields = ["result.app.changed_parts[5].doc", "result.app.changed_parts[5].part"]
+cause = "round 74, request 7 (decision follow-own-colours-2026-12-24): the slide made from another records its sample's colours (the slide tag UVRT_SAMPLE): a tags part, and the slide's relationships to it, among the changed parts"
+
+[[difference]]
+decision = "follow-own-colours-2026-12-24"
+stream = "tests/test_table_heights"
+case = "test_table_heights::test_header_fill_size_widths_insets_and_borders_are_compared_with_fixes#1"
+tool = "ppt_manage_slides"
+at = 4
+fields = ["result.app.changed_parts[5].doc", "result.app.changed_parts[5].part"]
+cause = "round 74, request 7 (decision follow-own-colours-2026-12-24): the slide made from another records its sample's colours (the slide tag UVRT_SAMPLE): a tags part, and the slide's relationships to it, among the changed parts"
