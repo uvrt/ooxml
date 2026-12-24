@@ -13,6 +13,7 @@
 
 mod at;
 mod carry;
+mod filled;
 mod looks;
 mod serial;
 mod stored;
@@ -21,6 +22,8 @@ mod structure;
 mod whole;
 
 pub(crate) use at::{holds_something, CellsAt};
+pub(crate) use filled::block_of;
+pub use filled::Filled;
 
 pub use looks::{
     is_volatile, looks_like_date, looks_like_number, reads_by_locale, text_date, text_number, ReadSettings,
@@ -214,6 +217,9 @@ pub struct TypedCell {
     pub format: Option<Arc<str>>,
     /// Its formula, for a formula cell.
     pub formula: Option<Formula>,
+    /// What it has of another cell's formula that fills it; not said of a workbook without edits
+    /// since Excel calculated it.
+    pub filled: Option<Filled>,
     /// Where a text's runs are, beside its text: its shared string, or an inline string's
     /// rich runs ([`Workbook::text_runs`] gives them).
     pub rich: Option<TextRuns>,
@@ -238,6 +244,20 @@ impl TypedCell {
             formula: Some(formula),
             ..blank(sheet, cell, false)
         }
+    }
+
+    /// The cell at `cell` that the block starting at `first` fills, as [`TypedCell::formula_at`].
+    #[must_use]
+    pub fn filled_at(sheet: &str, cell: Cell, first: Cell) -> TypedCell {
+        TypedCell {
+            filled: Some(Filled::By(first)),
+            ..blank(sheet, cell, false)
+        }
+    }
+
+    /// Whether a formula gives its value: its own, or one that fills it.
+    pub(crate) fn has_formula(&self) -> bool {
+        self.formula.is_some() || self.filled.is_some()
     }
 
     /// Its value as a number format shows it (`ooxml_numfmt::cell_text`, [`CellFormat`]): a
@@ -478,6 +498,8 @@ struct Pass<'w> {
     external: crate::source::External,
     /// The blocks the array formulas read so far fill.
     arrays: Vec<Area>,
+    /// Those and the data tables', where an edit may have outdated what fills them.
+    fills: Option<filled::Fills>,
     /// The workbook's redaction: applied to every text (the shared strings come redacted), a
     /// number format's code and a formula's text.
     redaction: Option<Arc<Redaction>>,
@@ -673,6 +695,7 @@ fn blank(sheet: &str, cell: Cell, hidden: bool) -> TypedCell {
         serial: None,
         format: None,
         formula: None,
+        filled: None,
         rich: None,
     }
 }
@@ -781,12 +804,16 @@ impl<'w> Pass<'w> {
             redaction: workbook.redaction().cloned(),
             external: crate::source::External::of(workbook),
             arrays: Vec::new(),
+            fills: (workbook.calculation().cache() == EDITED).then(filled::Fills::default),
             bounds: None,
             strings_missing: false,
             before: None,
         })
     }
 }
+
+/// What the saved values are worth after any edit.
+const EDITED: Cache = Cache::Stale(StaleReason::FullCalcOnLoad);
 
 impl Pass<'_> {
     /// A row's cells, typed and handed to `visit`, as 0.1 places them; whether to read on.
@@ -826,7 +853,7 @@ impl Pass<'_> {
     }
 
     /// A row's cells inside `area` typed and handed to `place`, the others passed over untyped
-    /// (a shared formula's first cell noted for its group); whether to read on: not past the
+    /// (a shared formula's first cell noted for its group, a block's for its others); whether to read on: not past the
     /// area's last row.
     fn row_within(&mut self, view: RowView<'_>, area: Area, place: &mut dyn FnMut(TypedCell)) -> bool {
         let row = view.entry.number();
@@ -856,11 +883,21 @@ impl Pass<'_> {
         true
     }
 
-    /// A cell passed over: when it is a shared formula's first cell, its group noted.
+    /// The block that `f` fills noted.
+    fn note_block(&mut self, f: &FormulaRef<'_>) {
+        if let (Some(fills), Some(block)) = (&mut self.fills, block_of(f)) {
+            fills.add(block);
+        }
+    }
+
+    /// A cell passed over: when it is a shared formula's first cell, its group noted; a
+    /// block's, the block.
     fn note_shared(&mut self, row: u32, column: u32, node: CellRef<'_>) {
-        let Some(f) = node.formula().filter(|f| f.kind() == FormulaKind::Shared) else {
+        let Some(f) = node.formula() else { return };
+        self.note_block(&f);
+        if f.kind() != FormulaKind::Shared {
             return;
-        };
+        }
         if let (Some(written), Some(group)) = (f.text().filter(|t| !t.is_empty()), f.group()) {
             let first = self.address(row, column);
             self.groups
@@ -971,10 +1008,12 @@ impl Pass<'_> {
             serial: None,
             format: None,
             formula: None,
+            filled: None,
             rich: None,
         };
         let v_text = node.v();
         if let Some(f) = node.formula() {
+            self.note_block(&f);
             self.formula(&mut cell, f);
         }
         let style = node.style();
@@ -1021,6 +1060,8 @@ impl Pass<'_> {
             } else {
                 self.cache.of(node.formula().is_some_and(|f| f.marked()))
             };
+        } else if cell.t != ValueType::Blank {
+            cell.filled = self.fills.as_mut().and_then(|fills| fills.of(cell.cell));
         }
         cell
     }
@@ -1192,12 +1233,14 @@ fn numbered(cell: &mut TypedCell, value: CellData, (kind, elapsed): (FormatKind,
     }
 }
 
-/// `cell` (a formula's) without its saved value: an edit outdated it.
+/// `cell` (a formula's, or one a block fills) without its saved value: an edit outdated it.
 pub(crate) fn outdated(cell: &mut TypedCell) {
     (cell.v, cell.t, cell.issue) = (CellData::Blank, ValueType::Blank, Some(Issue::NoCachedValue));
     (cell.at_limit, cell.serial, cell.rich) = (false, None, None);
     if let Some(formula) = &mut cell.formula {
         formula.cache = Cache::Outdated;
+    } else {
+        cell.filled = Some(Filled::Outdated);
     }
 }
 

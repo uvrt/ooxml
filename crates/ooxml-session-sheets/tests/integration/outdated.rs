@@ -2,8 +2,9 @@
 //! and loses it where one may have, in every tool alike. Every name and figure is made up.
 
 use crate::common::{opened, parts, read, session, sheet, values, zipped};
-use crate::one_value::{data, declared, taken};
+use crate::one_value::{bulk, data, declared, taken, typed};
 use ooxml_session::{DocKind, Session};
+use ooxml_tools::rows::RowsForm;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -304,4 +305,173 @@ fn every_tool_leaves_a_value_an_edit_outdated_out() {
           S!C2 (2 cells); xlsx_read t:S!A1[Odd] shows each cell's cache"
         ]
     );
+}
+
+/// Codes and amounts three formulas fill, a spill, an array formula and a data table, each with
+/// its first cell above the others; `D` and `E` rest on nothing that is written.
+fn filled(first: &str) -> String {
+    let mut rows = String::new();
+    for (row, (key, spill, array, table)) in (2..).zip([("k1", 10, 11, 12), ("k2", 20, 21, 22), ("k3", 30, 31, 32)]) {
+        let of = |formula: &str| if row == 2 { formula.to_owned() } else { String::new() };
+        let (b, c, d) = (
+            of(r#"<f t="array" ref="B2:B4">NOPE(G1:G3)</f>"#),
+            of(r#"<f t="array" ref="C2:C4">NOPE(G1)</f>"#),
+            of(r#"<f t="dataTable" ref="D2:D4" dt2D="0" dtr="0" r1="G1"/>"#),
+        );
+        let e = of(r#"<f t="array" ref="E2:E4">NOPE(H1)</f>"#);
+        rows += &format!(
+            r#"<row r="{row}"><c r="A{row}" t="inlineStr"><is><t>{key}</t></is></c><c r="B{row}" cm="1">{b}<v>{spill}</v></c><c r="C{row}">{c}<v>{array}</v></c><c r="D{row}">{d}<v>{table}</v></c><c r="E{row}" t="str">{e}<v>old{row}</v></c></row>"#
+        );
+    }
+    let head: String = ('A'..='E')
+        .zip(["Key", "Spill", "Array", "Table", "Text"])
+        .map(|(c, t)| format!(r#"<c r="{c}1" t="inlineStr"><is><t>{t}</t></is></c>"#))
+        .collect();
+    format!(r#"<sheetData><row r="1">{head}<c r="G1"><v>{first}</v></c><c r="H1"><v>1</v></c></row>{rows}</sheetData>"#)
+}
+
+#[test]
+fn the_cells_a_formula_fills_lose_their_values_with_its_first() {
+    let s = session();
+    let d = opened(&s, &[("S", filled("1"))], CALC);
+    let whole = || values(&read(&s, &d, "S!B2:E4", json!({})));
+    let saved = json!([[10, 11, 12, "old2"], [20, 21, 22, "old3"], [30, 31, 32, "old4"]]);
+    assert_eq!(whole(), saved);
+    let before = read(&s, &d, "S!B3", json!({}))["rows"][0][0].clone();
+    assert_eq!(before.get("formula"), None, "it has none of its own");
+    // nothing they rest on is written; a format says nothing either
+    set(&s, &d, "S!J9", 1);
+    data(
+        &s,
+        "xlsx_format",
+        json!({"doc": d, "target": ["S!B3"], "number_format": "0.0"}),
+    );
+    assert_eq!(whole(), saved);
+    assert_eq!(read(&s, &d, "S!B3:E3", json!({})).get("old_values"), None);
+
+    set(&s, &d, "S!G1", 5);
+    let gone = json!([
+        [null, null, null, "old2"],
+        [null, null, null, "old3"],
+        [null, null, null, "old4"]
+    ]);
+    assert_eq!(whole(), gone);
+    // on a page of its own, below the first cells and beside them
+    let told = read(&s, &d, "S!B3:C4", json!({}));
+    assert_eq!(
+        told["rows"][0][0],
+        json!({"a": "S!B3", "v": null, "t": "blank", "cache": "absent", "issue": "no_cached_value"})
+    );
+    let counts: Vec<_> = told["not_calculated"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| {
+            (
+                w["name"].clone(),
+                w["at"].clone(),
+                w["count"].clone(),
+                w["outdated"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        counts,
+        [(json!("array_formula"), json!("S!B2"), json!(4), json!(4))],
+        "{told}"
+    );
+    let table = read(&s, &d, "S!D4", json!({}));
+    assert_eq!(table["not_calculated"][0]["outdated"], json!(1), "{table}");
+    // the cells alone, without what holds nothing
+    let cells = read(&s, &d, "S!B3:E3", json!({"cells_only": true}));
+    assert_eq!(values(&cells), json!([[null, null, null, "old3"]]), "{cells}");
+    // an application's bulk read, on pages that begin below the first cells
+    for size in [1, 2, 9] {
+        let pages = bulk(&s, &d, ("S!B2:E4", json!({})), RowsForm::Values, size);
+        assert_eq!(typed(&pages), gone, "by {size}");
+        let of = |why: &Vec<_>| {
+            why.iter()
+                .map(|w| json!(w)["outdated"].as_u64().unwrap_or(0))
+                .sum::<u64>()
+        };
+        assert_eq!(pages.iter().map(|p| of(&p.not_calculated)).sum::<u64>(), 9, "by {size}");
+    }
+    // back as it was, and undone
+    set(&s, &d, "S!G1", 1);
+    assert_eq!(whole(), saved);
+    data(&s, "undo", json!({"doc": d}));
+    assert_eq!(whole(), gone);
+}
+
+#[test]
+fn every_tool_leaves_out_what_an_outdated_formula_filled() {
+    let s = session();
+    let d = opened(&s, &[("S", filled("1"))], CALC);
+    let same = opened(&s, &[("S", filled("1"))], CALC);
+    set(&s, &d, "S!G1", 5);
+    let find = |text: &str| data(&s, "find_text", json!({"doc": d, "text": text}));
+    let gone = find("20");
+    assert_eq!(gone["matches"], json!([]), "{gone}");
+    assert!(gone["not_calculated"][0]["outdated"].as_u64() >= Some(3), "{gone}");
+    assert_eq!(find("old3")["matches"][0]["address"], json!("S!E3"), "{}", find("old3"));
+
+    let table = json!({"doc": d, "target": "t:S!A1", "columns": ["Spill"]});
+    let rows = read(&s, &d, "t:S!A1[Spill]", json!({}));
+    assert_eq!(values(&rows), json!([[null], [null], [null]]), "{rows} {table}");
+    let derived = data(
+        &s,
+        "xlsx_derive",
+        json!({"doc": d, "from": "t:S!A1", "id": "sum", "measures": [{"fn": "count", "column": "Table"}]}),
+    );
+    assert_eq!(derived["not_calculated"][0]["outdated"], json!(3), "{derived}");
+    let rows = taken(&s, &d, "t:S!A1[Array]");
+    assert_eq!(format!("{:?}", rows.rows()[1]), "[Blank]");
+    assert!(!rows.warnings().is_empty());
+
+    let compared = data(&s, "xlsx_compare", json!({"a": same, "b": d, "cells": true}));
+    assert_eq!(
+        compared["cells"]["cells"]["value_changed"],
+        json!({"S": ["G1"]}),
+        "{compared}"
+    );
+    assert_eq!(compared["cells"]["not_compared"], json!(9), "{compared}");
+    let counts = &compared["cells"]["not_calculated"];
+    assert_eq!(counts.get("a"), None, "{compared}");
+    assert_eq!(
+        (&counts["b"][0]["outdated"], &counts["b"][1]["outdated"]),
+        (&json!(6), &json!(3)),
+        "{compared}"
+    );
+}
+
+/// A key and a list whose values a formula fills, and one whose first cell is hidden.
+#[test]
+fn a_list_and_a_hidden_first_cell_follow_what_fills_them() {
+    let s = session();
+    let list = r#"<dataValidations><dataValidation type="list" sqref="J2"><formula1>S!$B$2:$B$4</formula1></dataValidation></dataValidations>"#;
+    let d = opened(&s, &[("S", filled("1") + list)], CALC);
+    let outdated = || {
+        let rule = read(&s, &d, "S!J2", json!({"validations": true}))["validations"][0].clone();
+        rule["not_calculated"][0]["outdated"].clone()
+    };
+    set(&s, &d, "S!J9", 1);
+    assert_eq!(outdated(), json!(null));
+    set(&s, &d, "S!G1", 5);
+    assert_eq!(outdated(), json!(3));
+
+    // across: the first cell hidden, the other shown; what is said does not name the first
+    let s = declared(
+        &json!([{"column": "A", "id": "key"}, {"column": "B", "id": "secret", "hidden": true},
+        {"column": "C", "id": "shown"}]),
+    );
+    let rows = r#"<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Key</t></is></c><c r="B1" t="inlineStr"><is><t>Secret</t></is></c><c r="C1" t="inlineStr"><is><t>Shown</t></is></c></row>
+        <row r="2"><c r="A2"><v>7</v></c><c r="B2"><f t="array" ref="B2:C2">NOPE(G1)</f><v>10</v></c><c r="C2"><v>20</v></c></row></sheetData>"#;
+    let d = opened(&s, &[("S", rows.to_owned())], CALC);
+    let shown = || read(&s, &d, "S!C2", json!({"cells_only": true}));
+    assert_eq!(values(&shown()), json!([[20]]));
+    set(&s, &d, "S!E9", 1);
+    let told = shown();
+    assert_eq!(values(&told), json!([[null]]), "any edit: what fills it is not told of");
+    let why = json!([{"reason": "unsupported", "at": "S!C2", "count": 1, "outdated": 1}]);
+    assert_eq!(told["not_calculated"], why, "the first cell is not named");
 }

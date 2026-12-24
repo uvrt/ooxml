@@ -14,7 +14,7 @@ use super::calculate::Causes;
 use super::size::{char_size, map_size, size, At};
 use ooxml_sheets::book::Cache;
 use ooxml_sheets::calculated::Unserved;
-use ooxml_sheets::cells::{looks_like_date, looks_like_number, CellData, ReadSettings, TypedCell, ValueType};
+use ooxml_sheets::cells::{self, looks_like_date, looks_like_number, CellData, ReadSettings, TypedCell, ValueType};
 use ooxml_sheets::clean::{Cleaned, UNMATCHED};
 use ooxml_sheets::source::{CleanedValue, Uncalculated};
 use ooxml_sheets::{Area, Cell};
@@ -122,6 +122,8 @@ impl ReadValue {
             if let Cache::Calculated(Some(why)) = formula.cache {
                 json.insert("inputs".into(), Value::from(Cache::Stale(why).as_read()));
             }
+        } else if cell.filled == Some(cells::Filled::Outdated) {
+            json.insert("cache".into(), Value::from(Cache::Outdated.as_read()));
         }
         if let Some(issue) = issue {
             json.insert("issue".into(), Value::from(issue));

@@ -108,8 +108,9 @@ far back, or that cannot be ruled out (`INDIRECT`, `OFFSET`, a circle, a sheet o
 changed, cells the application withholds), the saved value is taken out: the cell is blank with
 `cache: absent`, `not_calculated` counts it in `outdated`, and Excel calculates it when it opens
 the file. Such a cell counts as a formula without a value: left out of measures, blank to a
-filter, placed blank from a source. Known gap: the other cells an array formula, a spill or a data
-table fills keep their old values in a read, also where its first cell's was taken out. A dataset
+filter, placed blank from a source. The other cells an array formula, a spill or a data table
+fills follow its first cell: their values are taken out with its, blank with `cache: absent` though
+they hold no formula of their own (no `formula`), and counted under its cell. A dataset
 derived from such values is stale, and a table placed from them says so in one warning
 with the first cells and the reasons. `describe`, `xlsx_compare` with `cells` and
 `find_text` without a range calculate at most 200,000 cells of a workbook (reason

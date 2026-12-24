@@ -1,12 +1,15 @@
 //! Owns: where each shared formula group's first cells are ([`SheetStore::index_masters`],
-//! [`SheetStore::master_before`]), so a reader that starts at a later row finds the group
-//! a cell of it names without passing the rows before. Each row is indexed once per store:
+//! [`SheetStore::master_before`]) and which cells array formulas and data tables fill
+//! ([`SheetStore::blocks_into`]), so a reader that starts at a later row finds the group
+//! a cell of it names, or what fills it, without passing the rows before. Each row is indexed once per store:
 //! the index grows as far as readers ask.
 //!
 //! Must not: type a cell, or read the part further than asked.
 
 use super::{FormulaKind, Item, Placed, SheetStore};
-use crate::SheetsError;
+use crate::cells::block_of;
+use crate::source::meet;
+use crate::{Area, SheetsError};
 use std::collections::HashMap;
 use std::sync::PoisonError;
 
@@ -16,6 +19,8 @@ use std::sync::PoisonError;
 pub(super) struct Masters {
     next: usize,
     by_group: HashMap<Box<str>, Vec<(usize, u32)>>,
+    /// The blocks of more than one cell.
+    blocks: Vec<Area>,
 }
 
 impl SheetStore {
@@ -37,9 +42,11 @@ impl SheetStore {
                 return false;
             }
             for node in view.cells().filter(|c| !c.off_grid()) {
-                let Some(f) = node.formula().filter(|f| f.kind() == FormulaKind::Shared) else {
+                let Some(f) = node.formula() else { continue };
+                masters.blocks.extend(block_of(&f));
+                if f.kind() != FormulaKind::Shared {
                     continue;
-                };
+                }
                 if let (Some(_), Some(group)) = (f.text().filter(|t| !t.is_empty()), f.group()) {
                     masters
                         .by_group
@@ -52,6 +59,13 @@ impl SheetStore {
         })?;
         masters.next = upto;
         Ok(())
+    }
+
+    /// The blocks of the rows indexed ([`Self::index_masters`]) that meet `area`.
+    pub(crate) fn blocks_into(&self, area: Area) -> Vec<Area> {
+        let masters = self.masters.lock().unwrap_or_else(PoisonError::into_inner);
+        let blocks = masters.blocks.iter().filter(|block| meet(**block, area));
+        blocks.copied().collect()
     }
 
     /// The last first cell of `group` in the rows before `before` (indexed first with

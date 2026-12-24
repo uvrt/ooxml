@@ -1,14 +1,15 @@
 //! Owns: a read's formula cells given their calculated values ([`Serving`]) where they have no
 //! saved value Excel would keep, typed as a saved value is; and why the others have none
 //! ([`Unserved`]), their saved value taken out where an edit may have outdated it. Every reader of
-//! a formula cell's value goes through it, so that one version gives one value.
+//! a formula cell's value goes through it, so that one version gives one value. The other cells
+//! an array formula, a spill or a data table fills follow its first: their values go with its.
 //!
 //! Must not: change a cell that keeps its saved value, or calculate for one; or say anything of
 //! a cell hidden from the model.
 
 use super::{CalculateError, Calculated, Cause, Limits, Past, Reading, Rests, Room, Stopped, Value, Values};
 use crate::book::{BuiltinFormats, Cache, NumberFormat, StaleReason, Styles};
-use crate::cells::{calculated, outdated, CellData, ReadSettings, TypedCell};
+use crate::cells::{calculated, outdated, CellData, Filled, ReadSettings, TypedCell};
 use crate::{Area, Cell};
 use std::collections::HashMap;
 
@@ -113,10 +114,14 @@ impl<'a> Serving<'a> {
     }
 
     /// Whether `cell` holds a formula that is to be calculated still: neither its saved value
-    /// stays, nor was it calculated or its saved value taken out.
+    /// stays, nor was it calculated or its saved value taken out; or a block fills it, and
+    /// its value was not taken out.
     #[must_use]
     pub fn wants(cell: &TypedCell) -> bool {
-        cell.formula.as_ref().is_some_and(|f| Self::calculates(f.cache))
+        match &cell.formula {
+            Some(formula) => Self::calculates(formula.cache),
+            None => matches!(cell.filled, Some(Filled::By(_))),
+        }
     }
 
     /// Whether a formula whose value is worth `cache` is calculated.
@@ -127,7 +132,8 @@ impl<'a> Serving<'a> {
 
     /// Those of `cells` that ask for it ([`Serving::wants`]) and are not hidden from the model
     /// given their calculated values; for each asking one not calculated, its place in `cells`
-    /// and why. It is left as it was, or [`Cache::Outdated`].
+    /// and why. It is left as it was, or [`Cache::Outdated`]. Of a cell a block fills, only that
+    /// its value was taken out is said.
     ///
     /// # Errors
     /// [`CalculateError`]: the read was cancelled, or a part cannot be read.
@@ -154,12 +160,12 @@ impl<'a> Serving<'a> {
 
     /// Each of `cells`, with its sheet's place, given its value; `Some` for one that has none.
     fn each(&mut self, cells: &mut [(usize, &mut TypedCell)]) -> Result<Vec<Option<Unserved>>, CalculateError> {
+        let asked: Vec<_> = cells.iter().map(|(sheet, cell)| (*sheet, self.asked(cell))).collect();
         let Reading { workbook, cache, .. } = self.reading;
         let styles = match &mut self.styles {
             Some(styles) => styles,
             none => none.insert(workbook.styles(BuiltinFormats::for_locale(&self.settings.locale))?),
         };
-        let asked: Vec<_> = cells.iter().map(|(sheet, cell)| (*sheet, cell.cell)).collect();
         let found = if self.renewing {
             each_renewed(&self.reading, &asked)?
         } else {
@@ -198,6 +204,7 @@ impl<'a> Serving<'a> {
             };
             match value {
                 Err(cause) => Some(Unserved::Cause(cause)),
+                Ok(_) if cell.filled.is_some() => Some(Unserved::Limit), // no block is calculated
                 Ok(value) => {
                     let rests_on = if is_marked {
                         Some(StaleReason::RecalculatedOnOpen)
@@ -212,8 +219,19 @@ impl<'a> Serving<'a> {
             }
         });
         let mut served: Vec<_> = served.collect();
-        self.take_out(cells, &mut served)?;
+        self.take_out(cells, &asked, &mut served)?;
         Ok(served)
+    }
+
+    /// The cell whose value decides `cell`'s: its own, or the first of the block that fills it.
+    /// Where that one is hidden from the model nothing is told of it: `cell` is asked itself,
+    /// which holds no formula.
+    fn asked(&self, cell: &TypedCell) -> Cell {
+        let hidden = self.sheet.as_ref().map_or(&[][..], |sheet| &sheet.hidden);
+        match cell.filled {
+            Some(Filled::By(first)) if !hidden.iter().any(|a| a.contains(first)) => first,
+            _ => cell.cell,
+        }
     }
 
     /// The saved values of those of `cells` that are not `served` taken out where an edit may
@@ -221,20 +239,25 @@ impl<'a> Serving<'a> {
     fn take_out(
         &self,
         cells: &mut [(usize, &mut TypedCell)],
+        asked: &[(usize, Cell)],
         served: &mut [Option<Unserved>],
     ) -> Result<(), CalculateError> {
-        let saved = |cell: &TypedCell| cell.formula.as_ref().is_some_and(|f| f.cache != Cache::Absent);
+        let saved = |cell: &TypedCell| cell.formula.as_ref().is_none_or(|f| f.cache != Cache::Absent);
         let mut left: Vec<_> = cells
             .iter_mut()
+            .zip(asked)
             .zip(served)
-            .filter_map(|((sheet, cell), why)| Some((*sheet, cell, why.as_mut()?)))
-            .filter(|(_, cell, _)| saved(cell))
+            .filter(|(((_, cell), _), why)| why.is_some() && saved(cell))
             .collect();
-        let asked: Vec<_> = left.iter().map(|(sheet, cell, _)| (*sheet, cell.cell)).collect();
+        let asked: Vec<_> = left.iter().map(|((_, asked), _)| **asked).collect();
         let found = Values::of(self.reading.cache).outdated(&self.reading, &asked)?;
-        for ((_, cell, why), _) in left.iter_mut().zip(found).filter(|(_, is)| *is) {
-            outdated(cell);
-            **why = Unserved::Outdated(Box::new(why.clone()));
+        for ((((_, cell), _), why), is) in left.iter_mut().zip(found) {
+            if is {
+                outdated(cell);
+                **why = why.take().map(|why| Unserved::Outdated(Box::new(why)));
+            } else if cell.filled.is_some() {
+                **why = None;
+            }
         }
         Ok(())
     }

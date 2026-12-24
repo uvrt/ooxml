@@ -11,7 +11,7 @@ use super::grid::{CleanedCell, Grid};
 use super::{key_text, KeyFinder, Region, RegionCells, SourceError};
 use crate::book::Cache;
 use crate::calculated::{Limits, Reading, Seen, Serving, Taken, Unserved, Versions};
-use crate::cells::{CellData, Issue, ReadSettings, TypedCell, ValueType};
+use crate::cells::{CellData, Filled, Issue, ReadSettings, TypedCell, ValueType};
 use crate::clean::Cleaned;
 use crate::source::{Regions, SourceCache};
 use crate::Workbook;
@@ -180,6 +180,7 @@ struct Given {
     serial: Option<f64>,
     format: Option<Arc<str>>,
     cache: Option<Cache>,
+    filled: Option<Filled>,
     cleaned: Option<Box<CleanedCell>>,
 }
 
@@ -220,6 +221,7 @@ impl Overlay {
             format: given.format.clone(),
             at_limit: false,
             rich: None,
+            filled: given.filled,
             ..cell.clone()
         };
         if let (Some(formula), Some(cache)) = (&mut out.formula, given.cache) {
@@ -298,6 +300,7 @@ impl Overlay {
                     let cleaned = cells.grid.clean_as(offset, &cell, (on.reading.workbook, on.settings));
                     column.given.push(Given {
                         cache: cell.formula.as_ref().map(|f| f.cache),
+                        filled: cell.filled,
                         cleaned: cleaned.map(Box::new),
                         v: cell.v,
                         t: cell.t,
@@ -314,7 +317,7 @@ impl Overlay {
                         *slot = UNSERVED;
                     }
                     // a merged area's other cells are no formulas: its first is counted
-                    if let Some(cell) = cells.grid.cell(position, offset).filter(|c| c.formula.is_some()) {
+                    if let Some(cell) = cells.grid.cell(position, offset).filter(|c| c.has_formula()) {
                         let old = match cells.grid.cleaned(position, offset) {
                             Some(cleaned) => cleaned.value.is_some(),
                             None => cell.v != CellData::Blank,
@@ -336,7 +339,7 @@ impl RegionCells {
     /// first cell gives its value, that first cell.
     fn asking(&self, region: &Region, (position, offset): Place) -> Option<&TypedCell> {
         let cell = self.grid.cell(position, offset)?;
-        if cell.formula.is_some() || region.fills.is_empty() {
+        if cell.has_formula() || region.fills.is_empty() {
             return Serving::wants(cell).then_some(cell);
         }
         let fill = region.fills.iter().find(|area| area.contains(cell.cell))?;
@@ -373,8 +376,8 @@ impl RegionCells {
                 continue;
             };
             // a merged area's other cell: its first's value at its own place
-            if let Some(copy) = self.grid.cell(place.0, place.1).filter(|c| c.formula.is_none()) {
-                (cell.cell, cell.hidden, cell.formula) = (copy.cell, copy.hidden, None);
+            if let Some(copy) = self.grid.cell(place.0, place.1).filter(|c| !c.has_formula()) {
+                (cell.cell, cell.hidden, cell.formula, cell.filled) = (copy.cell, copy.hidden, None, None);
                 cell.address.clone_from(&copy.address);
             }
             cells.push((place, cell));

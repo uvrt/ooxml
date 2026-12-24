@@ -305,6 +305,7 @@ fn fill(rows: &mut [Vec<Option<TypedCell>>], fills: &[Area], data: Area) {
                 address: crate::address::format_cell(&sheet, at.row, at.column),
                 hidden: slot.as_ref().is_some_and(|c| c.hidden),
                 formula: None,
+                filled: None, // it has its first's value, whatever that has
                 ..first.clone()
             });
         }

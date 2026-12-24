@@ -68,7 +68,7 @@ use crate::address::{Column, Row, TableAddress};
 use crate::book::Cache;
 use crate::book::SheetEntry;
 use crate::calculated::Seen;
-use crate::cells::{CellData, ReadSettings, SheetFacts, TypedCell, ValueType};
+use crate::cells::{CellData, Filled, ReadSettings, SheetFacts, TypedCell, ValueType};
 use crate::clean::{unmatched_warning, Cleaned};
 use crate::store::rows::SheetRows;
 use crate::{Area, Cell, Workbook};
@@ -640,8 +640,12 @@ impl<'a> Placing<'a> {
         }
     }
 
-    /// A formula cell: its cache counted, and a value Excel would not keep noted.
+    /// A formula cell: its cache counted, and a value Excel would not keep noted, as is one
+    /// taken out of a cell that a block fills.
     fn formula(&mut self, cell: &TypedCell) {
+        if cell.filled == Some(Filled::Outdated) {
+            self.unverified.add(&cell.address, Cache::Outdated);
+        }
         let Some(formula) = &cell.formula else { return };
         self.count(formula.cache.as_str());
         if formula.written().is_some_and(|t| self.external.holds(t)) {

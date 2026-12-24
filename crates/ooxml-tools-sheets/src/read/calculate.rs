@@ -76,7 +76,7 @@ pub(super) fn cut(cut: &mut Map<String, Value>, more: usize) {
     }
 }
 
-/// The calculation of cells known by their place alone ([`TypedCell::formula_at`]), of one
+/// The calculation of cells known by their place alone ([`TypedCell::formula_at`], [`TypedCell::filled_at`]), of one
 /// workbook, `room` of them at most.
 pub(super) struct ByPlace<'c> {
     calculating: Calculating<'c>,
@@ -106,7 +106,7 @@ impl<'c> ByPlace<'c> {
         why.extend((fits..cells.len()).map(|at| (at, Unserved::Limit)));
         for (at, why) in why {
             let Some(cell) = cells.get(at) else { continue };
-            let old = cell.formula.as_ref().is_some_and(|f| f.cache != Cache::Absent);
+            let old = cell.formula.as_ref().is_none_or(|f| f.cache != Cache::Absent);
             self.why.count(Uncalculable::of(&why, &cell.address, old));
         }
         Ok(())
