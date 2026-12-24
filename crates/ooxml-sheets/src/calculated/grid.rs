@@ -287,6 +287,28 @@ impl Grid {
         })
     }
 
+    /// Every cell whose value a formula gives, in the order of the file: one that holds a formula,
+    /// and one with a value that a block fills, with the block's first cell. Of two at one place
+    /// the one every read gives.
+    pub(super) fn results(&self) -> impl Iterator<Item = (Found<'_>, Option<Cell>)> {
+        let filled = !self.index.blocks.all.is_empty();
+        let found = every(self.cells.blocks(), move |block| filled || block.formulas() > 0);
+        found.filter_map(move |found| {
+            let shown =
+                || self.index.order.is_none() || self.at(found.at).is_some_and(|shown| shown.place == found.place);
+            if found.cell.formula().is_some() {
+                return shown().then_some((found, None));
+            }
+            let at = Area {
+                first: found.at,
+                last: found.at,
+            };
+            let valued = filled && (found.cell.v().is_some() || found.cell.is().is_some());
+            let (_, block) = valued.then(|| self.index.blocks.meeting(at).next()).flatten()?;
+            shown().then_some((found, Some(block.area.first)))
+        })
+    }
+
     /// The cell stored at `at`.
     pub(super) fn at(&self, at: Cell) -> Option<Found<'_>> {
         let blocks = self.cells.blocks();

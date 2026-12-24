@@ -45,8 +45,9 @@ These are settled and are not reopened anywhere below.
 3. **Formulas: calculated or reported, never guessed.** Lifted by the user on 2026-12-22;
    until then only the values Excel cached were served. The
    calculator (`crates/ooxml-formula`) gives the value Excel was measured to give, or says
-   which function or input it does not calculate. Every tool serves its values, but the cell
-   compare, `xlsx_find_text` and a validation list's values, which still serve the cached ones.
+   which function or input it does not calculate. Every tool serves its values, and a save
+   after an edit writes them beside the formulas; Excel still calculates the whole workbook when
+   it opens the file.
 4. **Locale is a caller setting** (default: `.` as the decimal separator). A number format
    with an explicit locale tag, such as `[$-409]`, is honoured for that format.
    *Shared locale (between R9 and R10, branch `locale-shared`):* the locale is the shared

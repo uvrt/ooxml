@@ -26,6 +26,12 @@ fn edited(edits: &[(&str, &str)]) -> Workbook {
     Workbook::from_package(package).unwrap()
 }
 
+/// How many cells changed, and those `back` holds otherwise than `head`.
+fn read_back(opened: &Workbook, head: &Workbook, back: &Workbook) -> (usize, Vec<String>) {
+    let changed = net_change(opened, head, &NeverCancel).unwrap();
+    (changed, other_cells(opened, head, back, &NeverCancel).unwrap())
+}
+
 /// B2's value, B3's format and C4 removed, D4 added as a formula: four cells differ.
 const CHANGES: [(&str, &str); 4] = [
     (r#"<c r="B2" s="1"><v>1</v></c>"#, r#"<c r="B2" s="1"><v>9</v></c>"#),
@@ -41,12 +47,9 @@ const CHANGES: [(&str, &str); 4] = [
 fn the_net_change_is_every_cell_added_changed_or_removed_and_each_must_read_back() {
     let (opened, head) = (book(), edited(&CHANGES));
     let back = edited(&CHANGES);
-    assert_eq!(
-        net_change(&opened, &head, &back, &NeverCancel).unwrap(),
-        (4, Vec::new())
-    );
+    assert_eq!(read_back(&opened, &head, &back), (4, Vec::new()));
     // a file that kept none of them lists each, in cell order
-    let (verified, wrong) = net_change(&opened, &head, &book(), &NeverCancel).unwrap();
+    let (verified, wrong) = read_back(&opened, &head, &book());
     assert_eq!(
         (verified, wrong),
         (
@@ -61,15 +64,9 @@ fn the_net_change_is_every_cell_added_changed_or_removed_and_each_must_read_back
     );
     // one value not as written
     let off = edited(&[CHANGES[0], CHANGES[1], CHANGES[2], (r#"<v>9</v>"#, r#"<v>8</v>"#)]);
-    assert_eq!(
-        net_change(&opened, &head, &off, &NeverCancel).unwrap(),
-        (4, vec!["Sheet1!B2".to_owned()])
-    );
+    assert_eq!(read_back(&opened, &head, &off), (4, vec!["Sheet1!B2".to_owned()]));
     // nothing changed: nothing to read back
-    assert_eq!(
-        net_change(&opened, &book(), &book(), &NeverCancel).unwrap(),
-        (0, Vec::new())
-    );
+    assert_eq!(read_back(&opened, &book(), &book()), (0, Vec::new()));
 }
 
 #[test]

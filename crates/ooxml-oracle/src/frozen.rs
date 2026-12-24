@@ -127,8 +127,8 @@ impl FormatDoc for FrozenDoc {
         self.value_sources.clone()
     }
 
-    fn save(&self, at: &AnyVersion, checked: bool) -> Result<ooxml_session::FormatSaved, SessionError> {
-        self.inner.save(at, checked)
+    fn save(&self, at: &AnyVersion, how: ooxml_session::SaveHow) -> Result<ooxml_session::FormatSaved, SessionError> {
+        self.inner.save(at, how)
     }
 
     fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult {

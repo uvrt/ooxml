@@ -75,7 +75,7 @@ impl Changed {
 
 /// What a cell without a formula holds.
 #[derive(PartialEq)]
-enum Held<'c> {
+pub(in crate::calculated) enum Held<'c> {
     Blank,
     Number(f64),
     Text(Cow<'c, str>),
@@ -83,7 +83,7 @@ enum Held<'c> {
 }
 
 /// What `found` holds, a formula's saved value aside.
-fn held<'c>(found: &Found<'c>, strings: &'c SharedStrings) -> Held<'c> {
+pub(in crate::calculated) fn held<'c>(found: &Found<'c>, strings: &'c SharedStrings) -> Held<'c> {
     let (kind, v) = (found.cell.kind(), found.cell.v().filter(|v| !v.is_empty()));
     let other = |v| Held::Other(kind, v);
     let text = |text: Option<&str>| text.map_or(Held::Blank, |t| Held::Text(decode_xstring(t).into()));

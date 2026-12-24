@@ -12,13 +12,13 @@ use crate::book::{Book, Read};
 use crate::call::SheetsCall;
 use crate::source::reason;
 use ooxml_base::pyfmt::repr_str;
-use ooxml_base::{BaseError, Cancel, LocalMoment};
+use ooxml_base::{BaseError, Cancel, LocalMoment, NeverCancel};
 use ooxml_fonts::OfficeTables;
 use ooxml_opc::Package;
 use ooxml_session::edit_seam::{CallCommit, Made};
 use ooxml_session::problems::{Problem, Validation};
 use ooxml_session::{
-    AnyVersion, CallContext, DocKind, Finished, Format, FormatDoc, FormatRun, NewDocument, OpenEnv, Registry,
+    AnyVersion, CallContext, DocKind, Finished, Format, FormatDoc, FormatRun, NewDocument, OpenEnv, Registry, SaveHow,
     SessionError, SourceRead, StoreClock, Stored, StoredDoc,
 };
 use ooxml_sheets::book::{refused_words, Refusal as FileRefusal};
@@ -26,7 +26,7 @@ use ooxml_sheets::calculated::Versions;
 use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::declare::{declare_tables, DeclareError, DeclaredTables, UncheckedKeys};
 use ooxml_sheets::policy::{Allowed, PolicyError};
-use ooxml_sheets::source::Counted;
+use ooxml_sheets::source::{Counted, TableReading};
 use ooxml_sheets::structure::Checker;
 use ooxml_sheets::Workbook;
 use ooxml_store::Store;
@@ -360,11 +360,18 @@ impl FormatDoc for SheetsDoc {
         )
     }
 
-    /// The workbook's bytes, its shared strings compacted as Excel saves them where the
-    /// session's edits changed them (decision `sst-compact-on-save-2026-12-05`): no saved
-    /// file carries a text an edit replaced; an untouched workbook saves byte for byte.
-    fn save(&self, at: &AnyVersion, _checked: bool) -> Result<ooxml_session::FormatSaved, SessionError> {
-        let package = at.package();
+    /// The workbook's bytes, its formula cells with the values a read gives where the session's
+    /// edits ask Excel to calculate ([`TableReading::saved`]), its shared strings compacted as
+    /// Excel saves them where those edits changed them (decision
+    /// `sst-compact-on-save-2026-12-05`): no saved file carries a text or a value an edit
+    /// replaced; an untouched workbook saves byte for byte.
+    fn save(&self, at: &AnyVersion, how: SaveHow) -> Result<ooxml_session::FormatSaved, SessionError> {
+        let (_, read) = Self::read(at)?;
+        let settings = self.settings(how.now);
+        let on = (read.workbook().as_ref(), read.regions());
+        let tables = TableReading::new(on, (&settings, read.sources()), &self.versions, &NeverCancel);
+        let valued = tables.saved().map_err(SessionError::format)?.package;
+        let package = valued.as_ref().unwrap_or(at.package());
         match ooxml_sheets::write::compact_on_save(package).map_err(SessionError::format)? {
             Some(compacted) => Ok(ooxml_session::FormatSaved::bytes(compacted.save()?)),
             None => Ok(ooxml_session::FormatSaved::bytes(package.save()?)),

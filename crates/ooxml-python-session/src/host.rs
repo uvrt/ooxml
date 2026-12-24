@@ -861,14 +861,18 @@ impl PyHostSession {
         py.detach(|| session.close(&id)).map_err(|e| to_py(&e))
     }
 
-    /// `doc`'s bytes at its head and the state to open them again with.
+    /// `doc`'s bytes at its head and the state to open them again with. `now`: the moment of the
+    /// save, as [`Self::call`]'s.
     ///
     /// # Errors
     /// `KeyError` for a document not open; the package's error writing a part.
-    fn save(&self, py: Python<'_>, doc: &str) -> PyResult<SavedRow> {
+    #[pyo3(signature = (doc, *, now = None))]
+    fn save(&self, py: Python<'_>, doc: &str, now: Option<ZonedNow>) -> PyResult<SavedRow> {
         let id = self.doc(doc)?;
         let session = &self.inner;
-        let saved = py.detach(|| session.save(&id)).map_err(|e| to_py(&e))?;
+        let saved = py
+            .detach(|| session.save_as_of(&id, now.map(local)))
+            .map_err(|e| to_py(&e))?;
         Ok((
             saved.doc,
             saved.name,

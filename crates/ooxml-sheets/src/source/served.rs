@@ -10,7 +10,9 @@
 use super::grid::{CleanedCell, Grid};
 use super::{key_text, KeyFinder, Region, RegionCells, SourceError};
 use crate::book::Cache;
-use crate::calculated::{Limits, Reading, Seen, Serving, Taken, Unserved, Versions};
+use crate::calculated::{
+    saved_whole, CalculateError, Limits, Reading, SavedValues, Seen, Serving, Taken, Unserved, Versions,
+};
 use crate::cells::{CellData, Filled, Issue, ReadSettings, TypedCell, ValueType};
 use crate::clean::Cleaned;
 use crate::source::{Regions, SourceCache};
@@ -63,6 +65,14 @@ impl<'a> TableReading<'a> {
     pub fn noting(mut self, seen: &'a Seen) -> TableReading<'a> {
         self.reading.seen = Some(seen);
         self
+    }
+
+    /// The workbook as a save writes it: its formula cells with the values a read gives.
+    ///
+    /// # Errors
+    /// It was cancelled, or a part cannot be read.
+    pub fn saved(&self) -> Result<SavedValues, CalculateError> {
+        saved_whole(&self.reading, self.settings)
     }
 
     /// One read's calculation, nothing calculated yet.

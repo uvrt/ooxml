@@ -195,6 +195,10 @@ id = "formulas-calculated-2026-12-22"
 reason = "formulas may be calculated (crates/ooxml-formula) where Excel was measured (excel/observations/formulas-excel.json, probes/formulas_probe.py), else the reply says what is not calculated and why; 0.1 served saved values only (xlsx-agent ROADMAP decision 3, architecture ruling 17); the user's ruling 2026-12-22"
 
 [[decision]]
+id = "formulas-saved-2026-12-24"
+reason = "a save after an edit writes into each formula cell the value a read gives, or none where the edit outdated the one it had and it is not calculated here; the formula and fullCalcOnLoad stay (0.1 left the old saved value, or none); a visible formula over a hidden cell or a redacted term gets none, a hidden formula cell its own; save_document says saved.without_value and saved.not_calculated; an unedited or only formatted workbook keeps every formula cell; the user's ruling, lane fx-f7-save"
+
+[[decision]]
 id = "from-file-faces-2026-12-17"
 reason = "Lato and Open Sans are laid out from the font bundle's own files, all four cuts (every character a cut maps at its hmtx advance, hhea line metrics, each cut's GPOS kern feature kept per glyph, no legacy kern table, so PowerPoint and Word still lay them out unkerned), instead of from compiled-in tables of the Regular and Bold over a sample of characters; the bundle's copy wins over an application folder's or the host's (the folder clause that measured a bundled family from a folder's copy is gone); upright and bold advances equal the old tables' on every character they held and the GPOS pairs every Lato pair they held; user rulings 2026-12-17, lane p5-f5h"
 
