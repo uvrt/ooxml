@@ -1989,3 +1989,12 @@ tool = "read_batch"
 at = 3
 fields = ["result.data.ops[0].data.masters[0].background"]
 cause = "p5-c1 (decision slide-background-tool-2026-12-15): describe gives each master's, layout's and slide's own background as written (a slide whose layout name is shared, the one it shows); 0.1 gave none"
+
+[[difference]]
+decision = "contrast-over-pictures-2026-12-23"
+stream = "tests/test_inherited_color"
+case = "test_inherited_color::test_check_reports_white_on_white_with_its_source#1"
+tool = "check"
+at = 3
+fields = ["result.data.contrast_note"]
+cause = "production round 74, request 6 (decision contrast-over-pictures-2026-12-23): the note no longer speaks of entries behind unknown, which are listed under contrast_unknown with a note of their own; the entries are the same"

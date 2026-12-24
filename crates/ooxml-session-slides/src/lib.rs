@@ -27,6 +27,7 @@ mod new_deck;
 mod redline;
 mod refresh;
 mod sheet_patch;
+mod small_pictures;
 mod undo_scope;
 
 pub use call::SlidesCall;

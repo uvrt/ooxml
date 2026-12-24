@@ -13,7 +13,7 @@
 //!
 //! Must not: measure (the caller's measure, through the fits), resolve, or judge.
 
-use crate::fit::{fit_bodies_and_tables, Fitting, TableFit, TextFit};
+use crate::fit::{fit_bodies_and_tables, fit_slide_bodies, Fitting, TableFit, TextFit};
 use crate::resolve::geometry::{Placement, Point};
 use crate::resolve::{Element, Kind, Layer, ResolvedSlide, SheetContext};
 use ooxml_drawingml::layout::metrics::{default_line_ratio, line_height_px, paragraph_natural_height};
@@ -232,6 +232,20 @@ fn holds_text(node: &Node) -> bool {
         Node::Table(table) => table.rows.iter().flat_map(|r| &r.cells).any(|c| any(c.text.as_ref())),
         _ => false,
     }
+}
+
+/// Where the slide's own shapes' text is, whatever the shapes are drawn with: each shape's
+/// index path and its lines' ink on the slide, for horizontal text in one column.
+#[must_use]
+pub fn text_inks(fitting: &Fitting<'_>, slide: &ResolvedSlide, sheet: &SheetContext<'_>) -> Vec<(Vec<usize>, Rect)> {
+    fit_slide_bodies(fitting, slide)
+        .into_iter()
+        .filter(|fit| fit.layer == Layer::Slide)
+        .filter_map(|fit| {
+            let (_, ink) = text_rects(&fit, &sheet.placement(&fit.path)?, fitting)?;
+            Some((fit.path, ink?))
+        })
+        .collect()
 }
 
 /// A laid-out body's text area and ink on the slide: each as a rectangle in the shape's

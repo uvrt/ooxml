@@ -21,6 +21,9 @@ const REGION_PAD: f64 = 2.0;
 const CLR_CHANGE_SHARPNESS: i32 = 64;
 const LUMA: &str = "0.2126 0.7152 0.0722 0 0  0.2126 0.7152 0.0722 0 0  0.2126 0.7152 0.0722 0 0  0 0 0 1 0";
 
+/// [`LUMA`]'s weights.
+const LUMA_WEIGHTS: [f64; 3] = [0.2126, 0.7152, 0.0722];
+
 fn round2(value: f64) -> f64 {
     format!("{value:.2}").parse().unwrap_or(0.0)
 }
@@ -450,6 +453,37 @@ fn tone_effects(effects: &BlipEffects, out: &mut Vec<Element>) {
             (Tag::FeFuncB, ramp(2)),
         ]));
     }
+}
+
+/// What a picture's colour effects make of the colour `rgb` (0-1, straight), as the filter of
+/// [`render_blip_effects`] draws it: grey scale, luminance and duotone, in its order. For a
+/// caller that looks at a picture's colours without drawing it. The opacity is not the colour's
+/// ([`BlipEffects::alpha`]), and a blur is left out; `None` where the effects key or threshold
+/// each pixel (`a:clrChange`, `a:biLevel`), which a mean colour does not show.
+#[must_use]
+pub fn toned(effects: &BlipEffects, rgb: [f64; 3]) -> Option<[f64; 3]> {
+    if effects.clr_change.is_some() || effects.bi_level.is_some() {
+        return None;
+    }
+    let grey = |[r, g, b]: [f64; 3]| {
+        let [wr, wg, wb] = LUMA_WEIGHTS;
+        r * wr + g * wg + b * wb
+    };
+    let mut out = rgb;
+    if effects.grayscale {
+        out = [grey(out); 3];
+    }
+    if let Some((brightness, contrast)) = effects.lum {
+        out = out.map(|v| (v * (1.0 + contrast) + brightness).clamp(0.0, 1.0));
+    }
+    if let Some((first, second)) = &effects.duotone {
+        let t = grey(out);
+        out = [0, 1, 2].map(|i| {
+            let (a, b) = (unit(&first.hex, i), unit(&second.hex, i));
+            a + (b - a) * t
+        });
+    }
+    Some(out)
 }
 
 /// `filter="url(#...)"` for a picture's colour effects, the filter declared.
