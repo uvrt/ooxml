@@ -16,6 +16,10 @@
 //! too, blank or not. The cause names the formula that reads it, never the cell read, and no
 //! name where that formula's text is itself withheld.
 //!
+//! **An edit.** Excel calculates every formula after one, so none of the saved values is an input
+//! then. Of a formula that is not calculated here either, [`Values::outdated`] tells whether an
+//! edit may have changed what it rests on: its saved value is given only where none did.
+//!
 //! Results are kept in the version's [`SourceCache`]: a new version starts with none, an undo
 //! finds the ones of the version it brings back. One calculation runs at a time; another
 //! caller waits, no lock held, until it ends, stops or panics, or its own is cancelled.
@@ -24,11 +28,12 @@
 
 mod grid;
 mod names;
+mod outdated;
 mod serving;
 mod versions;
 
 use crate::address::format_cell;
-use crate::book::{decode_xstring, Cache, SharedStrings};
+use crate::book::{decode_xstring, Cache, SharedStrings, StaleReason};
 use crate::cells::{number_of, shared_index, CellData};
 use crate::source::{meet, Regions, SourceCache};
 use crate::store::{CellRef, FormulaKind, Kind};
@@ -41,6 +46,7 @@ use ooxml_formula::{
     tokens, Calculation, Cells, Clock, Content, Formula, Formulas, NotCalculated, Reached, Results, Setup, TokenKind,
 };
 pub use ooxml_formula::{ExcelError, Reason, Rests, Stopped, Value};
+use outdated::{Edited, Since};
 pub(crate) use serving::Taken;
 pub use serving::{Serving, Unserved};
 use std::cell::{OnceCell, RefCell};
@@ -332,6 +338,58 @@ impl Values {
         stopped.map_or(Ok((out, spent)), |why| Err(CalculateError::Stopped(why)))
     }
 
+    /// Whether an edit since the workbook was opened may have changed what each formula cell of
+    /// `cells` rests on; not known, and so not said, of a workbook the versions do not have as
+    /// opened.
+    ///
+    /// # Errors
+    /// [`CalculateError`]; never [`Stopped::Limit`].
+    pub fn outdated(
+        self: &Arc<Self>,
+        reading: &Reading<'_>,
+        cells: &[(usize, Cell)],
+    ) -> Result<Vec<bool>, CalculateError> {
+        let Reading { workbook, versions, .. } = *reading;
+        let opened = versions
+            .opened()
+            .filter(|opened| !opened.package().same_parts(workbook.package()));
+        let edited = workbook.calculation().cache() == Cache::Stale(StaleReason::FullCalcOnLoad);
+        let Some(opened) = opened.filter(|_| edited && !cells.is_empty()) else {
+            return Ok(vec![false; cells.len()]);
+        };
+        let out = self.outdated_since(reading, opened, cells);
+        versions.keep(self);
+        out
+    }
+
+    fn outdated_since(
+        &self,
+        reading: &Reading<'_>,
+        opened: &Arc<Workbook>,
+        cells: &[(usize, Cell)],
+    ) -> Result<Vec<bool>, CalculateError> {
+        let mut turn = self.turn(reading.cancel).map_err(CalculateError::Stopped)?;
+        let held = match &mut turn.held {
+            Some(held) => held,
+            unmade => unmade.insert(Box::new(Held::new(reading)?)),
+        };
+        let edited = match held.edited.take() {
+            Some(edited) => edited,
+            None => Box::new(Edited::new(reading.workbook, opened)?),
+        };
+        let since = Since {
+            port: Port { reading, held },
+            edited: &edited,
+        };
+        let each = cells.iter().map(|(sheet, cell)| {
+            let at = on(u32::try_from(*sheet).unwrap_or(u32::MAX), *cell);
+            since.outdated(at).map_err(CalculateError::Stopped)
+        });
+        let out = each.collect();
+        held.edited = Some(edited);
+        out
+    }
+
     /// The bytes it keeps; none while a caller calculates.
     fn bytes(&self) -> usize {
         match &*self.lock() {
@@ -396,6 +454,8 @@ struct Held {
     clock: Option<Clock>,
     /// Whether the text of the formula in each cell a cause named is withheld.
     judged: RefCell<HashMap<ooxml_formula::Cell, bool>>,
+    /// What was edited since the workbook was opened, once a formula asked for it.
+    edited: Option<Box<Edited>>,
     /// What it takes of the session's budget, once it was asked for.
     room: Option<Room>,
 }
@@ -429,6 +489,7 @@ impl Held {
             live: reading.live(),
             clock: reading.clock(),
             judged: RefCell::default(),
+            edited: None,
             room: None,
         })
     }
@@ -436,7 +497,8 @@ impl Held {
     fn bytes(&self) -> usize {
         let judged = self.judged.borrow().capacity() * size_of::<(ooxml_formula::Cell, bool)>();
         let formulas = self.formulas.borrow().bytes() + judged;
-        self.results.bytes() + formulas + self.names.bytes() + self.redacted.capacity() * 9
+        let edited = self.edited.as_ref().map_or(0, |edited| edited.bytes());
+        self.results.bytes() + edited + formulas + self.names.bytes() + self.redacted.capacity() * 9
     }
 }
 
@@ -460,6 +522,11 @@ fn plain(at: ooxml_formula::Cell) -> Cell {
         row: at.row,
         column: at.column,
     }
+}
+
+/// The number of the formula `found` at `at` among the workbook's.
+fn number(grid: &Grid, found: &Found<'_>, at: ooxml_formula::Cell) -> Option<u64> {
+    Some(u64::from(at.sheet) << 32 | u64::from(grid.number(found)?))
 }
 
 /// A cell that has no value to take, and why.
@@ -546,7 +613,7 @@ impl Port<'_> {
                 value => value.unwrap_or(Content::Value(Value::Blank)),
             };
         };
-        let number = || Some(u64::from(at.sheet) << 32 | u64::from(grid.number(found)?));
+        let number = || number(grid, found, at);
         match value {
             Some(Content::Value(value)) if self.held.cache == Cache::Saved => {
                 let asked = self.held.live && formula.marked() && formula.kind() != FormulaKind::DataTable;
@@ -611,12 +678,22 @@ impl Port<'_> {
 
     /// The formula of a cell: a shared group's read where its text is.
     fn read(&self, grid: &Grid, at: ooxml_formula::Cell) -> Option<Arc<Formula>> {
-        if self.reading.workbook.calculation().as_displayed {
-            return Some(Arc::new(Formula::not(Reason::Unsupported, "precision_as_displayed")));
-        }
-        if grid.index.transition {
-            return Some(Arc::new(Formula::not(Reason::Unsupported, "transition_evaluation")));
-        }
+        let read = self.written(grid, at);
+        let rules = if self.reading.workbook.calculation().as_displayed {
+            "precision_as_displayed"
+        } else if grid.index.transition {
+            "transition_evaluation"
+        } else {
+            return read;
+        };
+        Some(Arc::new(match read {
+            Some(read) => read.refused(Reason::Unsupported, rules),
+            None => Formula::not(Reason::Unsupported, rules),
+        }))
+    }
+
+    /// [`Port::read`], whatever rules the workbook calculates by.
+    fn written(&self, grid: &Grid, at: ooxml_formula::Cell) -> Option<Arc<Formula>> {
         let found = grid.at(plain(at))?;
         let formula = found.cell.formula()?;
         if formula.kind() == FormulaKind::Shared {
@@ -679,14 +756,7 @@ impl Port<'_> {
         let text = || {
             let grid = self.grid(at).ok()?;
             let found = grid.at(plain(at))?;
-            let formula = found.cell.formula()?;
-            let group = formula.group().filter(|_| formula.kind() == FormulaKind::Shared);
-            let Some(master) = group.and_then(|g| grid.master(g, found.place)) else {
-                return Some(decode_xstring(formula.text()?));
-            };
-            let rows = i64::from(at.row) - i64::from(master.at.row);
-            let columns = i64::from(at.column) - i64::from(master.at.column);
-            ooxml_formula::shift(&decode_xstring(grid.text_of(master)), rows, columns).ok()
+            grid.formula_text(&found)
         };
         let sheet = workbook.sheets().get(at.sheet as usize).map_or("", |s| s.name.as_str());
         let withheld = text().is_none_or(|text| {

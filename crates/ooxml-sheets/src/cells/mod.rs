@@ -1192,6 +1192,15 @@ fn numbered(cell: &mut TypedCell, value: CellData, (kind, elapsed): (FormatKind,
     }
 }
 
+/// `cell` (a formula's) without its saved value: an edit outdated it.
+pub(crate) fn outdated(cell: &mut TypedCell) {
+    (cell.v, cell.t, cell.issue) = (CellData::Blank, ValueType::Blank, Some(Issue::NoCachedValue));
+    (cell.at_limit, cell.serial, cell.rich) = (false, None, None);
+    if let Some(formula) = &mut cell.formula {
+        formula.cache = Cache::Outdated;
+    }
+}
+
 /// `cell` (a formula's) given `value` (`Err`: an error's code), calculated for it, in place of
 /// the one saved, typed as a saved one of its `format` is; `on`: why a saved value it rests on
 /// may be stale.

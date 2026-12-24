@@ -329,6 +329,26 @@ fn edits_nobody_reads_hold_one_store_of_the_sheet_before_them() {
     assert_eq!((now.older, now.kept), (0, 388));
 }
 
+/// `reply` without the old values of formulas not calculated: opened afresh, a workbook does not
+/// tell which of them an edit outdated.
+fn without_old_values(mut reply: Value) -> Value {
+    match &mut reply {
+        Value::Array(items) => items.iter_mut().for_each(|v| *v = without_old_values(v.take())),
+        Value::Object(fields) => {
+            fields.retain(|name, _| name != "old_values" && name != "outdated");
+            if ["invalidated", "absent"]
+                .iter()
+                .any(|c| fields.get("cache") == Some(&json!(c)))
+            {
+                fields.retain(|name, _| !["v", "t", "cache", "issue"].contains(&name.as_str()));
+            }
+            fields.values_mut().for_each(|v| *v = without_old_values(v.take()));
+        }
+        _ => {}
+    }
+    reply
+}
+
 #[test]
 fn saved_values_count_after_an_edit_as_in_the_workbook_opened_afresh() {
     // values no formula gives, in an array block and beside it: what is read tells whether the
@@ -367,7 +387,8 @@ fn saved_values_count_after_an_edit_as_in_the_workbook_opened_afresh() {
                 let fresh = s
                     .open(Arc::from(&*s.save(&id).unwrap()), DocKind::Xlsx, "m.xlsx")
                     .unwrap();
-                assert_eq!(all(&s, &d), all(&s, &fresh.to_string()), "{calc} {tool} {arguments}");
+                let shown = |d: &str| without_old_values(all(&s, d));
+                assert_eq!(shown(&d), shown(&fresh.to_string()), "{calc} {tool} {arguments}");
             }
             assert_eq!(all(&s, &d), first, "{calc}: every edit undone");
         }

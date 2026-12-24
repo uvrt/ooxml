@@ -78,9 +78,9 @@ type Place = (usize, usize);
 /// Cells of a table calculated, and why others were not, each by its place.
 #[derive(Default)]
 pub struct Served {
-    /// The cells, each with its calculated value.
+    /// The cells, each with its calculated value, or without the one an edit outdated.
     pub cells: Vec<(Place, TypedCell)>,
-    /// Why each other one that asked has none.
+    /// Why each one that asked and is not calculated is not.
     pub why: Vec<(Place, Unserved)>,
 }
 
@@ -107,6 +107,9 @@ pub struct Uncalculable {
     pub count: usize,
     /// How many of them are given with an old saved value.
     pub old: usize,
+    /// How many of them had one that an edit outdated, taken out: Excel calculates them as it
+    /// opens the workbook.
+    pub outdated: usize,
 }
 
 impl Uncalculable {
@@ -116,6 +119,12 @@ impl Uncalculable {
         let (reason, name, at) = match why {
             Unserved::Cause(cause) => (cause.reason.as_str(), cause.name.clone(), cause.at.clone()),
             Unserved::Limit => ("limit", String::new(), address.to_owned()),
+            Unserved::Outdated(why) => {
+                return Uncalculable {
+                    outdated: 1,
+                    ..Uncalculable::of(why, address, false)
+                }
+            }
         };
         Uncalculable {
             reason,
@@ -123,6 +132,7 @@ impl Uncalculable {
             at,
             count: 1,
             old: usize::from(old),
+            outdated: 0,
         }
     }
 }
@@ -153,6 +163,7 @@ impl Uncalculated {
         let same = |e: &&mut Uncalculable| e.reason == entry.reason && e.name == entry.name;
         if let Some(known) = self.entries.iter_mut().find(same) {
             (known.count, known.old) = (known.count + entry.count, known.old + entry.old);
+            known.outdated += entry.outdated;
         } else if self.entries.len() < REASONS {
             self.entries.push(entry);
         } else {
@@ -299,7 +310,7 @@ impl Overlay {
                     }
                 }
                 for ((position, _), why) in served.why {
-                    if let Some(slot) = column.at.get_mut(position - 1) {
+                    if let Some(slot) = column.at.get_mut(position - 1).filter(|slot| **slot == 0) {
                         *slot = UNSERVED;
                     }
                     // a merged area's other cells are no formulas: its first is counted
@@ -351,7 +362,7 @@ impl RegionCells {
         let mut why = Vec::with_capacity(found.len());
         for (k, reason) in found {
             if let Some((place, cell)) = own.get_mut(k) {
-                *cell = None;
+                *cell = cell.take().filter(|c| !Serving::wants(c)); // its saved value stays, or not
                 why.push((*place, reason));
             }
         }

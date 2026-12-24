@@ -78,6 +78,9 @@ pub enum Cache {
     Absent,
     /// The saved value may be stale (0.1's `invalidated`), and why.
     Stale(StaleReason),
+    /// The saved value is of before an edit it may rest on, and is taken out
+    /// ([`crate::calculated::Serving`]): the cell reads as one without a saved value.
+    Outdated,
     /// The value is calculated here ([`crate::calculated::Serving`]), not saved; where it rests
     /// on a saved one Excel would not vouch for, why that one may be stale.
     Calculated(Option<StaleReason>),
@@ -109,7 +112,7 @@ impl Cache {
     pub fn as_str(self) -> &'static str {
         match self {
             Cache::Saved | Cache::Marked => "cached_unverified",
-            Cache::Absent => "absent",
+            Cache::Absent | Cache::Outdated => "absent",
             Cache::Stale(_) => "invalidated",
             Cache::Calculated(_) => "calculated",
         }

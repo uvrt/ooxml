@@ -11,7 +11,7 @@
 //!
 //! A formula cell without a saved value Excel would keep has its calculated value, as in
 //! `xlsx_read`, and nothing is said of it (the user's ruling); one not calculated has its
-//! saved value, a missing one blank, said once in the reply's warnings
+//! saved value, a missing one or one an edit outdated blank, said once in the reply's warnings
 //! ([`unverified_warning`]: how many by cache, the first cells, why, where to see each one's);
 //! nothing is marked in the document (`stale-saved-values-served-2026-12-12`).
 //!
@@ -20,6 +20,7 @@
 use crate::book::Book;
 use ooxml_base::Cancel;
 use ooxml_sheets::address::{parse_address, Address};
+use ooxml_sheets::book::Cache as SavedValue;
 use ooxml_sheets::calculated::{Seen, Versions};
 use ooxml_sheets::cells::{CellData, ReadSettings};
 use ooxml_sheets::clean::UNMATCHED;
@@ -141,15 +142,20 @@ fn to_dataset(rows: SourceRows) -> Result<Dataset, ToolError> {
 fn unverified_warning(address: &str, unverified: &Unverified) -> String {
     let mut states: Vec<(&str, usize)> = Vec::new();
     for (cache, n) in &unverified.states {
-        match states.iter_mut().find(|(s, _)| *s == cache.as_read()) {
+        let state = match cache {
+            SavedValue::Outdated => "outdated",
+            cache => cache.as_read(),
+        };
+        match states.iter_mut().find(|(s, _)| *s == state) {
             Some((_, count)) => *count += n,
-            None => states.push((cache.as_read(), *n)),
+            None => states.push((state, *n)),
         }
     }
     let states: Vec<String> = states
         .iter()
         .map(|(state, n)| match *state {
             "absent" => format!("{n} absent, placed blank"),
+            "outdated" => format!("{n} outdated by an edit, placed blank until Excel calculates it"),
             state => format!("{n} {state}"),
         })
         .collect();

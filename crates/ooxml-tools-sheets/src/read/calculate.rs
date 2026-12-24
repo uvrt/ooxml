@@ -180,6 +180,9 @@ fn entry_json(entry: &Uncalculable) -> Value {
     if entry.old > 0 {
         out.insert("old_values".into(), Value::from(entry.old));
     }
+    if entry.outdated > 0 {
+        out.insert("outdated".into(), Value::from(entry.outdated));
+    }
     Value::Object(out)
 }
 
@@ -191,7 +194,7 @@ pub(super) fn listed(why: &Uncalculated) -> Vec<Value> {
 /// The characters `entry` takes, whatever it counts.
 fn room(entry: &Uncalculable) -> isize {
     let mut most = entry.clone();
-    (most.count, most.old) = (9_999_999, 9_999_999);
+    (most.count, most.old, most.outdated) = (9_999_999, 9_999_999, 9_999_999);
     isize::try_from(size(&entry_json(&most)) + 1).unwrap_or(isize::MAX)
 }
 
@@ -244,6 +247,7 @@ impl Causes {
         if let Some(known) = self.entries.iter_mut().find(same) {
             known.count += entry.count;
             known.old += entry.old;
+            known.outdated += entry.outdated;
             return;
         }
         if self.size == 0 {

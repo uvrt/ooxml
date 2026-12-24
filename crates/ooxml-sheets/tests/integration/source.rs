@@ -147,6 +147,7 @@ fn uncalculable(at: &str, count: usize, old: usize) -> Uncalculable {
         at: at.into(),
         count,
         old,
+        outdated: 0,
     }
 }
 

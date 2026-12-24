@@ -109,6 +109,11 @@ pub(crate) enum Operator {
     GreaterEqual,
 }
 
+/// The functions that rest on cells their arguments do not name.
+const ELSEWHERE: [&str; 2] = ["INDIRECT", "OFFSET"];
+/// The functions that rest on which rows are hidden.
+const SHOWN: [&str; 3] = ["SUBTOTAL", "AGGREGATE", "_xlfn.AGGREGATE"];
+
 /// One step of a formula; `u32` fields index the formula's side tables.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Node {
@@ -179,6 +184,11 @@ pub struct Formula {
     pub(crate) lost: Vec<Node>,
     /// Whether it calls `TODAY` or `NOW`, wherever.
     pub(crate) clocked: bool,
+    /// Whether it may rest on cells that none of its references names (`INDIRECT`, a text that
+    /// does not read).
+    pub(crate) elsewhere: bool,
+    /// Whether it rests on which rows of its references are hidden.
+    pub(crate) shown: bool,
 }
 
 impl Formula {
@@ -196,6 +206,8 @@ impl Formula {
             texts,
             lost: refers.copied().collect(),
             clocked: self.clocked,
+            elsewhere: self.elsewhere,
+            shown: self.shown,
             blocks: Vec::new(),
         }
     }
@@ -224,6 +236,7 @@ impl Formula {
         Formula {
             nodes: vec![Node::Not { reason, name: 0 }],
             texts: vec![name.into()],
+            elsewhere: true,
             ..Formula::default()
         }
     }
@@ -505,6 +518,26 @@ impl<'t> Parser<'t> {
         self.out.lost.extend(lost.filter(Node::is_reference));
     }
 
+    /// Whether the references at two nodes are of as many rows and columns, as far as the text
+    /// says: two columns of tables are taken to be one table's.
+    fn of_one_size(&self, one: u32, two: u32) -> bool {
+        let node = |at: u32| self.out.nodes.get(at as usize).copied();
+        let size = |node| {
+            let (first, last) = match node {
+                Node::Cell { at, .. } => (at, at),
+                Node::Area { first, last, .. } => (first, last),
+                _ => return None,
+            };
+            let area = area(first.on(0, self.at), last.on(0, self.at));
+            Some((area.last.row - area.first.row, area.last.column - area.first.column))
+        };
+        match (node(one), node(two)) {
+            (Some(Node::Named(a)), Some(Node::Named(b))) => [a, b].iter().all(|t| self.out.text(*t).contains('[')),
+            (Some(a), Some(b)) => size(a).is_some_and(|a| size(b) == Some(a)),
+            _ => false,
+        }
+    }
+
     fn not(&mut self, reason: Reason, name: &str) -> Node {
         Node::Not {
             reason,
@@ -585,6 +618,7 @@ impl<'t> Parser<'t> {
                     return Ok(());
                 }
             };
+            self.out.elsewhere |= feature == "range_operator"; // the cells between the two
             self.spaces();
             self.operand()?;
             self.unsupported(from, feature);
@@ -617,7 +651,8 @@ impl<'t> Parser<'t> {
                 ['('] => return self.parenthesis(),
                 ['{'] => return self.array(),
                 // another workbook's name (`[1]!Rate`)
-                ['[', ..] => {
+                ['[', book @ ..] => {
+                    self.out.elsewhere |= book.starts_with(&['0', ']']); // `[0]`: this one's
                     self.next += 1;
                     self.not(Reason::Unsupported, "external_name")
                 }
@@ -737,6 +772,8 @@ impl<'t> Parser<'t> {
         self.depth -= 1;
         self.mode = mode;
         let Some(function) = function else {
+            self.out.elsewhere |= ELSEWHERE.iter().any(|f| f.eq_ignore_ascii_case(name));
+            self.out.shown |= SHOWN.iter().any(|f| f.eq_ignore_ascii_case(name));
             self.lose(from);
             let node = self.not(Reason::UnknownFunction, name);
             self.push(node);
@@ -746,6 +783,9 @@ impl<'t> Parser<'t> {
             .ok()
             .filter(|n| (function.least..=function.most).contains(n));
         let count = count.ok_or("arguments")?;
+        if let ("SUMIF" | "AVERAGEIF", [range, _, sum]) = (function.name, starts.as_slice()) {
+            self.out.elsewhere |= !self.of_one_size(*range, *sum); // as many cells as the first has
+        }
         if chooses {
             let first = u32::try_from(self.out.blocks.len()).unwrap_or(u32::MAX);
             self.out.blocks.extend(starts);

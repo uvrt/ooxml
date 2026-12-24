@@ -6,6 +6,8 @@
 //!
 //! Must not: type a value, or keep a cell the store holds.
 
+pub(super) mod changed;
+
 use super::names::asks_the_clock;
 use super::CalculateError;
 use crate::cells::area_of;
@@ -145,9 +147,10 @@ impl<'g> Found<'g> {
     }
 }
 
-/// Every cell on the grid of `blocks`, in the order of the file.
-fn every(blocks: &[Placed]) -> impl Iterator<Item = Found<'_>> {
-    blocks.iter().enumerate().flat_map(|(n, block)| {
+/// Every cell on the grid of those of `blocks` that `of` says yes to, in the order of the file.
+fn every(blocks: &[Placed], of: impl Fn(&Placed) -> bool) -> impl Iterator<Item = Found<'_>> {
+    let blocks = blocks.iter().enumerate().filter(move |(_, block)| of(block));
+    blocks.flat_map(|(n, block)| {
         let rows = (0..block.rows()).filter_map(move |k| block.row(k));
         rows.flat_map(move |view| {
             let cells = view.cells().filter(|c| !c.off_grid());
@@ -214,7 +217,7 @@ impl Grid {
             }
         }
         if !ordered {
-            let mut order: Vec<_> = every(cells.blocks()).map(|f| (f.at, f.place)).collect();
+            let mut order: Vec<_> = every(cells.blocks(), |_| true).map(|f| (f.at, f.place)).collect();
             order.sort_by_key(|(at, place)| (at.row, at.column, std::cmp::Reverse(*place)));
             order.dedup_by_key(|(at, _)| *at);
             index.order = Some(order);

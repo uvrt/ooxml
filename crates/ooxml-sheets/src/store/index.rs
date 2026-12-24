@@ -98,6 +98,11 @@ impl Placed {
     pub(crate) fn row(&self, k: usize) -> Option<RowView<'_>> {
         self.block.row(self.first, k)
     }
+
+    /// What tells its block from others while a version holds it: the same rows and cells.
+    pub(crate) fn identity(&self) -> *const RowBlock {
+        Arc::as_ptr(&self.block)
+    }
 }
 
 /// What has been read of the part so far: shared with every reader.

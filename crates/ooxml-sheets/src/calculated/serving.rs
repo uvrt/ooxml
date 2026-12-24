@@ -1,6 +1,6 @@
 //! Owns: a read's formula cells given their calculated values ([`Serving`]) where they have no
 //! saved value Excel would keep, typed as a saved value is; and why the others have none
-//! ([`Unserved`]). Every reader of a formula cell's value goes through it, so that one version
+//! ([`Unserved`]), their saved value taken out where an edit may have outdated it. Every reader of a formula cell's value goes through it, so that one version
 //! gives one value.
 //!
 //! Must not: change a cell that keeps its saved value, or calculate for one; or say anything of
@@ -8,7 +8,7 @@
 
 use super::{CalculateError, Calculated, Cause, Limits, Past, Reading, Rests, Room, Stopped, Value, Values};
 use crate::book::{BuiltinFormats, Cache, NumberFormat, StaleReason, Styles};
-use crate::cells::{calculated, CellData, ReadSettings, TypedCell};
+use crate::cells::{calculated, outdated, CellData, ReadSettings, TypedCell};
 use crate::{Area, Cell};
 use std::collections::HashMap;
 
@@ -19,6 +19,8 @@ pub enum Unserved {
     Cause(Cause),
     /// The read's [`Limits`] came first.
     Limit,
+    /// One of these, and an edit may have outdated its saved value: it is taken out.
+    Outdated(Box<Unserved>),
 }
 
 /// One read's formula cells, calculated as they are met, within one read's [`Limits`].
@@ -110,7 +112,8 @@ impl<'a> Serving<'a> {
         Taken(room)
     }
 
-    /// Whether `cell` holds a formula and neither a saved value a read keeps nor a calculated one.
+    /// Whether `cell` holds a formula that is to be calculated still: neither its saved value
+    /// stays, nor was it calculated or its saved value taken out.
     #[must_use]
     pub fn wants(cell: &TypedCell) -> bool {
         cell.formula.as_ref().is_some_and(|f| Self::calculates(f.cache))
@@ -119,12 +122,12 @@ impl<'a> Serving<'a> {
     /// Whether a formula whose value is worth `cache` is calculated.
     #[must_use]
     pub fn calculates(cache: Cache) -> bool {
-        !cache.is_input() && !matches!(cache, Cache::Calculated(_))
+        !cache.is_input() && !matches!(cache, Cache::Calculated(_) | Cache::Outdated)
     }
 
     /// Those of `cells` that ask for it ([`Serving::wants`]) and are not hidden from the model
-    /// given their calculated values; for each asking one left as it was, its place in `cells`
-    /// and why.
+    /// given their calculated values; for each asking one not calculated, its place in `cells`
+    /// and why. It is left as it was, or [`Cache::Outdated`].
     ///
     /// # Errors
     /// [`CalculateError`]: the read was cancelled, or a part cannot be read.
@@ -208,7 +211,32 @@ impl<'a> Serving<'a> {
                 }
             }
         });
-        Ok(served.collect())
+        let mut served: Vec<_> = served.collect();
+        self.take_out(cells, &mut served)?;
+        Ok(served)
+    }
+
+    /// The saved values of those of `cells` that are not `served` taken out where an edit may
+    /// have outdated them.
+    fn take_out(
+        &self,
+        cells: &mut [(usize, &mut TypedCell)],
+        served: &mut [Option<Unserved>],
+    ) -> Result<(), CalculateError> {
+        let saved = |cell: &TypedCell| cell.formula.as_ref().is_some_and(|f| f.cache != Cache::Absent);
+        let mut left: Vec<_> = cells
+            .iter_mut()
+            .zip(served)
+            .filter_map(|((sheet, cell), why)| Some((*sheet, cell, why.as_mut()?)))
+            .filter(|(_, cell, _)| saved(cell))
+            .collect();
+        let asked: Vec<_> = left.iter().map(|(sheet, cell, _)| (*sheet, cell.cell)).collect();
+        let found = Values::of(self.reading.cache).outdated(&self.reading, &asked)?;
+        for ((_, cell, why), _) in left.iter_mut().zip(found).filter(|(_, is)| *is) {
+            outdated(cell);
+            **why = Unserved::Outdated(Box::new(why.clone()));
+        }
+        Ok(())
     }
 }
 

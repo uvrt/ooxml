@@ -74,6 +74,7 @@ fn read(version: &Version, now: Option<LocalMoment>, limits: Limits) -> (BTreeMa
         let why = match why {
             Unserved::Limit => "limit".to_owned(),
             Unserved::Cause(cause) => format!("{} {}", cause.reason.as_str(), cause.name),
+            Unserved::Outdated(why) => panic!("no edit was made: {why:?}"),
         };
         *out.get_mut(address).unwrap() += &format!(": {}", why.trim_end());
     }

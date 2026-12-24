@@ -105,7 +105,7 @@ impl Names {
 
     /// The defined name `text` names (`Rate`, `Stock!Rate`) on `sheet`: the sheet's own, else
     /// the workbook's (measured with a prefix too).
-    fn name(&self, workbook: &Workbook, text: &str, sheet: u32) -> Result<&DefinedName, Reason> {
+    pub(super) fn name(&self, workbook: &Workbook, text: &str, sheet: u32) -> Result<&DefinedName, Reason> {
         let (sheet, name) = match text.rsplit_once('!') {
             Some((prefix, name)) => (self.sheet(workbook, prefix)?, name),
             None => (sheet, text),
