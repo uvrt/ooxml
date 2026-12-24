@@ -111,6 +111,18 @@ impl Since<'_> {
         found
     }
 
+    /// Whether the edits changed anything a formula can read.
+    ///
+    /// # Errors
+    /// It was cancelled.
+    pub(super) fn any(&self) -> Result<bool, Stopped> {
+        let any = !self.none();
+        if self.port.reading.cancel.is_cancelled() {
+            return Err(Stopped::Cancelled);
+        }
+        Ok(any)
+    }
+
     /// Whether the edits changed nothing a formula can read (formats alone).
     fn none(&self) -> bool {
         if let Some(known) = self.edited.none.get() {

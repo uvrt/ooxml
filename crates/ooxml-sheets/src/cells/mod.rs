@@ -297,8 +297,8 @@ pub struct SheetFacts {
     pub used: Option<Area>,
     /// The merged areas, in the file's order.
     pub merges: Vec<Area>,
-    /// The blocks its array formulas (and dynamic arrays' spills) fill, each as its formula's
-    /// `ref` gives it, in reading order.
+    /// The blocks its array formulas (and dynamic arrays' spills) and its data tables fill, each
+    /// as its formula's `ref` gives it, in reading order.
     pub arrays: Vec<Area>,
     /// The `dimension` as written, never trusted.
     pub dimension: Option<String>,
@@ -1154,17 +1154,15 @@ impl Pass<'_> {
             cell.formula = Some(self.withheld(formula));
             return;
         }
-        if f.kind() == FormulaKind::Array {
+        if f.kind().fills() {
             let reference =
                 crate::address::column_letters(cell.cell.column).unwrap_or_default() + &cell.cell.row.to_string();
             let written = f.reference().filter(|r| !r.is_empty()).map_or(reference, str::to_owned);
-            formula.array = Some(match area_of(&written) {
-                Some(block) => {
-                    self.arrays.push(block);
-                    block.reference().unwrap_or(written)
-                }
-                None => written,
-            });
+            let block = area_of(&written);
+            self.arrays.extend(block);
+            if f.kind() == FormulaKind::Array {
+                formula.array = Some(block.and_then(|block| block.reference().ok()).unwrap_or(written));
+            }
         }
         if let Some(written) = text.filter(|t| !t.is_empty()) {
             formula.volatile = is_volatile(written);

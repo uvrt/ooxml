@@ -129,8 +129,53 @@ fn all(s: &Session, d: &str) -> Value {
     json!([described["sheets"], described["regions"], described["names"], cells])
 }
 
+/// An edit by the numbers `below` gives of a workbook with `sheets`, the `step`th: a tool and its
+/// arguments, `doc` aside.
+pub fn any_edit(below: &mut impl FnMut(u64) -> u64, sheets: &[&str], step: u32) -> (&'static str, Value) {
+    let any = |n: u64| sheets[usize::try_from(n).unwrap() % sheets.len()];
+    let (on, other) = (any(below(9)), any(below(9)));
+    let column = &"ABCD"[usize::try_from(below(4)).unwrap()..][..1];
+    let at = format!("{on}!{column}{}", 1 + below(6));
+    let row = 1 + below(5);
+    let write = |cell: Value| ("xlsx_set_cells", json!({"cells": [cell], "replace_formulas": true}));
+    let manage = |more: Value| ("xlsx_manage_sheets", more);
+    match below(16) {
+        0..=2 => write(json!({"address": at, "number": below(100)})),
+        3 => write(json!({"address": at, "text": format!("t{}", below(5))})),
+        4 => {
+            let over = [
+                "COUNTIF(#A1:C6,\">3\")",
+                "SUMIF(#A1:A6,\">3\",#B1:B6)",
+                "VLOOKUP(A1,#A1:C6,2,FALSE)",
+            ];
+            let formula = over[usize::try_from(below(3)).unwrap()].replace('#', &format!("{other}!"));
+            write(json!({"address": at, "formula": format!("={formula}")}))
+        }
+        5 => write(json!({"address": at, "formula": format!("={other}!A{row}+1")})),
+        6 => write(json!({"address": at, "formula": format!("=SUM({other}!A1:B3)&A{row}")})),
+        7 => write(json!({"address": at, "blank": true})),
+        8 | 9 => {
+            let action = ["insert", "delete"][usize::try_from(below(2)).unwrap()];
+            (
+                "xlsx_rows_columns",
+                json!({"action": action, "sheet": on, "lines": row.to_string()}),
+            )
+        }
+        10 => ("xlsx_format", json!({"target": [at], "number_format": "0.00%"})),
+        11 => {
+            let rows = format!("{on}!{row}:{row}");
+            ("xlsx_format", json!({"target": [rows], "hidden": below(2) == 0}))
+        }
+        12 => manage(json!({"action": "rename", "sheet": on, "name": format!("Tab{step}")})),
+        13 if sheets.len() > 2 => manage(json!({"action": "delete", "sheet": on, "force": true})),
+        13 => manage(json!({"action": "add", "name": format!("New{step}"), "position": 1})),
+        14 => ("undo", json!({"redo": below(3) == 0})),
+        _ => ("undo", json!({"scope": on})),
+    }
+}
+
 #[test]
-fn any_edits_read_as_the_workbook_saved_and_opened_afresh() {
+fn any_edits_read_as_the_version_opened_afresh() {
     for seed in 1..=4_u64 {
         let s = session();
         let id = s
@@ -149,54 +194,16 @@ fn any_edits_read_as_the_workbook_saved_and_opened_afresh() {
             let sheets = call(&s, "describe", json!({"doc": d}))["data"]["sheets"].clone();
             let names = sheets.as_array().unwrap().iter();
             let sheets: Vec<&str> = names.map(|s| s["name"].as_str().unwrap()).collect();
-            let any = |n: u64| sheets[usize::try_from(n).unwrap() % sheets.len()];
-            let (on, other) = (any(below(9)), any(below(9)));
-            let column = &"ABCD"[usize::try_from(below(4)).unwrap()..][..1];
-            let at = format!("{on}!{column}{}", 1 + below(6));
-            let row = 1 + below(5);
-            let write = |cell: Value| ("xlsx_set_cells", json!({"cells": [cell], "replace_formulas": true}));
-            let manage = |more: Value| ("xlsx_manage_sheets", more);
-            let (tool, mut arguments) = match below(16) {
-                0..=2 => write(json!({"address": at, "number": below(100)})),
-                3 => write(json!({"address": at, "text": format!("t{}", below(5))})),
-                4 => {
-                    let over = [
-                        "COUNTIF(#A1:C6,\">3\")",
-                        "SUMIF(#A1:A6,\">3\",#B1:B6)",
-                        "VLOOKUP(A1,#A1:C6,2,FALSE)",
-                    ];
-                    let formula = over[usize::try_from(below(3)).unwrap()].replace('#', &format!("{other}!"));
-                    write(json!({"address": at, "formula": format!("={formula}")}))
-                }
-                5 => write(json!({"address": at, "formula": format!("={other}!A{row}+1")})),
-                6 => write(json!({"address": at, "formula": format!("=SUM({other}!A1:B3)&A{row}")})),
-                7 => write(json!({"address": at, "blank": true})),
-                8 | 9 => {
-                    let action = ["insert", "delete"][usize::try_from(below(2)).unwrap()];
-                    (
-                        "xlsx_rows_columns",
-                        json!({"action": action, "sheet": on, "lines": row.to_string()}),
-                    )
-                }
-                10 => ("xlsx_format", json!({"target": [at], "number_format": "0.00%"})),
-                11 => {
-                    let rows = format!("{on}!{row}:{row}");
-                    ("xlsx_format", json!({"target": [rows], "hidden": below(2) == 0}))
-                }
-                12 => manage(json!({"action": "rename", "sheet": on, "name": format!("Tab{step}")})),
-                13 if sheets.len() > 2 => manage(json!({"action": "delete", "sheet": on, "force": true})),
-                13 => manage(json!({"action": "add", "name": format!("New{step}"), "position": 1})),
-                14 => ("undo", json!({"redo": below(3) == 0})),
-                _ => ("undo", json!({"scope": on})),
-            };
+            let (tool, mut arguments) = any_edit(&mut below, &sheets, step);
             arguments["doc"] = json!(d);
             log.push(format!("{tool} {arguments}"));
             done += usize::from(call(&s, tool, arguments)["ok"] == json!(true));
             if below(3) == 0 {
                 continue; // a version nobody reads
             }
-            let saved = s.save(&id).unwrap();
-            let fresh = s.open(Arc::from(&*saved), DocKind::Xlsx, "made-up.xlsx").unwrap();
+            // the version itself: a save gives its formulas their values
+            let version = s.snapshot(&id).unwrap().any().package().save().unwrap();
+            let fresh = s.open(Arc::from(&*version), DocKind::Xlsx, "made-up.xlsx").unwrap();
             let (kept, again) = (all(&s, &d), all(&s, &fresh.to_string()));
             assert_eq!(kept, again, "seed {seed}: {log:#?}");
             let (part, now) = held(&s, &id);

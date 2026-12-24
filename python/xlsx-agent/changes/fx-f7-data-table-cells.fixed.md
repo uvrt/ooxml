@@ -1,0 +1,1 @@
+- `xlsx_set_cells` refuses every cell of a data table (`array_formula`), as Excel does, not only its first: a value written into another one was accepted and then given by no read. `xlsx_format` merges none of them, and a read lists the data table in `arrays`.

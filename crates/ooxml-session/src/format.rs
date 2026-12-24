@@ -365,6 +365,17 @@ pub struct SourceRead<'a> {
     pub now: Option<LocalMoment>,
 }
 
+/// How a document is saved ([`FormatDoc::save`]).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SaveHow {
+    /// The save gate first: the save refused where the format finds problems the document did
+    /// not open with ([`SessionError::NewProblems`]).
+    pub checked: bool,
+    /// The moment of the save in the application's time zone ([`CallContext::now`]), which a
+    /// workbook's `TODAY` and `NOW` give.
+    pub now: Option<LocalMoment>,
+}
+
 /// One open document as its format keeps it.
 pub trait FormatDoc: Send + Sync + 'static {
     /// Its versions and history: the head, numbered states, undo and redo, who made each
@@ -490,13 +501,11 @@ pub trait FormatDoc: Send + Sync + 'static {
         None
     }
 
-    /// Its bytes at the version `at`, untouched entries copied raw; `checked`: the save gate
-    /// first, the save refused where the format finds problems the document did not open
-    /// with ([`SessionError::NewProblems`]).
+    /// Its bytes at the version `at`, untouched entries copied raw ([`SaveHow`]).
     ///
     /// # Errors
     /// The save gate's refusal; the package's error writing a part.
-    fn save(&self, at: &AnyVersion, checked: bool) -> Result<crate::FormatSaved, SessionError>;
+    fn save(&self, at: &AnyVersion, how: SaveHow) -> Result<crate::FormatSaved, SessionError>;
 
     /// The application's ask of its redline ([`crate::RedlineAsk`]): the answer; `None`
     /// where its format keeps none (by default).

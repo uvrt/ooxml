@@ -7,7 +7,8 @@ use ooxml_base::{CacheBudget, Cancel};
 use ooxml_opc::Limits as PackageLimits;
 use ooxml_sheets::book::Cache;
 use ooxml_sheets::calculated::{
-    CalculateError, Calculated, Limits, Reading, Reason, Serving, Stopped, Unserved, Value, Values, Versions,
+    saved_values, CalculateError, Calculated, Limits, Reading, Reason, Serving, Stopped, Unserved, Value, Values,
+    Versions,
 };
 use ooxml_sheets::cells::{read_cells, CellData, Issue, ReadSettings};
 use ooxml_sheets::config::{FieldSpec, HiddenSheets, TableSpec, TableType};
@@ -909,4 +910,52 @@ fn a_renewed_limit_does_not_depend_on_the_other_cells_or_on_what_was_read_before
     // cells alone never limit; room does, for some
     assert_eq!(limited[0], 0, "{limited:?}");
     assert!((1..cells.len()).contains(&limited[1]), "{limited:?}");
+}
+
+/// A save past its limit leaves out the values it did not reach, the outdated ones taken out, and
+/// one cancelled is an error; neither is kept for the next.
+#[test]
+fn a_save_past_its_limit_has_no_old_value_and_a_cancelled_one_is_none() {
+    let cells = |n: u32| {
+        let each: Vec<_> = (1..=200)
+            .flat_map(|r| [format!("A{r}=:{}", r * n), format!("B{r}:=A{r}*2|{}", r * 2)])
+            .collect();
+        rows(&each.iter().map(String::as_str).collect::<Vec<_>>())
+    };
+    let opened = Arc::new(book(&[("S", &cells(1))], "", KEPT));
+    let version = Version::of(book(&[("S", &cells(3))], "", FULL));
+    version.versions.opened_as(&opened, &SourceCache::default());
+    let stored = |package: &ooxml_opc::Package| {
+        let read = Workbook::from_package(package.clone()).unwrap();
+        let cells = read.stored_cells("xl/worksheets/sheet1.xml").unwrap();
+        let of = |cell: &str| cells[&Cell::parse(cell).unwrap()].value.clone();
+        (of("B1"), of("B200"))
+    };
+    for looks in [0, 1, 3] {
+        let stopped = saved_values(&version.reading(&After(AtomicUsize::new(looks)), Limits::default()));
+        assert!(
+            matches!(stopped, Err(CalculateError::Stopped(Stopped::Cancelled))),
+            "{stopped:?}"
+        );
+    }
+    let few = Limits {
+        cells: 100,
+        ..Limits::default()
+    };
+    let part = saved_values(&version.reading(&Never, few)).unwrap();
+    let (first, last) = stored(&part.package.unwrap());
+    assert_eq!((first.is_some(), last), (true, None), "never the 400 it held");
+    assert_eq!((part.why.entries[0].reason, part.why.old()), ("limit", 0));
+    let version = Version::of(book(&[("S", &cells(3))], "", FULL));
+    version.versions.opened_as(&opened, &SourceCache::default());
+    let whole = saved_values(&version.reading(&Never, Limits::default())).unwrap();
+    assert_eq!(whole.why.cells(), 0);
+    let shown = |value: Option<ooxml_sheets::Value>| format!("{:?}", value.unwrap());
+    let (first, last) = stored(whole.package.as_ref().unwrap());
+    assert_eq!(
+        (shown(first), shown(last)),
+        ("Integer(6.0)".into(), "Integer(1200.0)".into())
+    );
+    let again = saved_values(&version.reading(&Never, Limits::default())).unwrap();
+    assert!(again.package.unwrap().same_parts(whole.package.as_ref().unwrap()));
 }

@@ -1,7 +1,7 @@
 //! Workbook edits through a session end to end: `xlsx_set_cells` served, undone and redone,
 //! and undone by sheet (`undo`'s `scope`, the workbook's SheetScopes).
 
-use crate::common::{call, session};
+use crate::common::{call, opened, session};
 use ooxml_session::DocKind;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -559,4 +559,27 @@ fn a_width_on_a_sheet_and_freeze_without_one_are_refused_with_the_way_out() {
     assert_eq!(done["ok"], json!(false), "{done}");
     assert_eq!(done["error"]["code"], json!("invalid_arguments"), "{done}");
     assert_eq!(s.snapshot(&id).unwrap().number(), 0);
+}
+
+/// Excel fills a data table's cells as one, and refuses a write into one of them.
+#[test]
+fn no_cell_of_a_data_table_is_written_by_itself() {
+    let rows = r#"<sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="2"><c r="B2"><f t="dataTable" ref="B2:C3" dt2D="1" dtr="1" r1="A1" r2="A2"/><v>7</v></c><c r="C2"><v>8</v></c></row></sheetData>"#;
+    let s = session();
+    let d = opened(&s, &[("S", rows.to_owned())], r#"<calcPr calcId="191029"/>"#);
+    let write = |at: &str| {
+        let cells = json!([{"address": at, "number": 5}]);
+        call(
+            &s,
+            "xlsx_set_cells",
+            json!({"doc": d, "cells": cells, "replace_formulas": true}),
+        )
+    };
+    for at in ["S!B2", "S!C2", "S!C3"] {
+        assert_eq!(write(at)["error"]["details"]["code"], json!("array_formula"), "{at}");
+    }
+    // the next edit keeps the block's cells
+    for (at, ok) in [("S!A1", true), ("S!C2", false), ("S!D3", true), ("S!B3", false)] {
+        assert_eq!(write(at)["ok"], json!(ok), "{at}");
+    }
 }

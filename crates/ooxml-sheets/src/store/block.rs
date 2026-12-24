@@ -68,6 +68,11 @@ pub(crate) enum FormulaKind {
 }
 
 impl FormulaKind {
+    /// Whether a formula of it fills a block of cells, written as a whole.
+    pub(crate) fn fills(self) -> bool {
+        matches!(self, FormulaKind::Array | FormulaKind::DataTable)
+    }
+
     /// The kind an `f`'s `t` names.
     pub(super) fn of(t: Option<&str>) -> FormulaKind {
         match t {

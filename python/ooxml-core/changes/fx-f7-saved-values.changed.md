@@ -1,0 +1,1 @@
+- A workbook saved after an edit holds its formulas' calculated values, or none where the edit outdated the one it had and it is not calculated here. `Host.save` takes `now`, the moment `TODAY` and `NOW` give. More in xlsx-agent's changelog.

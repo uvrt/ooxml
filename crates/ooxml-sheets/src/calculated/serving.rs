@@ -53,11 +53,7 @@ impl<'a> Serving<'a> {
     #[must_use]
     pub fn new(reading: Reading<'a>, settings: &'a ReadSettings) -> Serving<'a> {
         Serving {
-            reading: Reading {
-                point: settings.locale.decimal_separator == '.',
-                now: settings.now,
-                ..reading
-            },
+            reading: reading.with(settings),
             settings,
             styles: None,
             formats: HashMap::new(),

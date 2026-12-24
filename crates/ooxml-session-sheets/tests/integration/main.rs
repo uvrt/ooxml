@@ -30,6 +30,7 @@ mod past_values;
 mod r63;
 mod reads;
 mod rows_columns;
+mod saved_values;
 mod served;
 mod sheet_marks;
 mod sheet_ops;

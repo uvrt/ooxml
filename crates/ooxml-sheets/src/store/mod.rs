@@ -39,6 +39,7 @@ pub(crate) mod quick;
 mod quick_tests;
 pub(crate) mod rows;
 mod traits;
+pub(crate) mod valued;
 
 pub(crate) use block::{
     narrow, CellRef, EditRef, FormulaKind, FormulaRef, InlineRun, Kind, RowBlock, RUN_BOLD, RUN_ITALIC, RUN_STRIKE,

@@ -21,8 +21,8 @@ provider's messages. What each tool takes and returns: [ROADMAP.md](../../../ROA
 **Status (0.1.0, and E1 and E3 of 0.2).** Read and derive, the edit foundation -- the
 shared `save_document`, `undo` and `batch` serve workbooks (E1) -- and typed cell writes:
 `xlsx_set_cells` in the deferred `xlsx_edit` group (E3). `save_document` hands the
-application the workbook as `xlsx`, `xlsm` or `xltx`, reopened and every written cell read
-back first. The
+application the workbook as `xlsx`, `xlsm` or `xltx`, its formula cells with their
+calculated values, reopened and every written cell read back first. The
 definitions pass Claude's and OpenAI's documented rules offline
 (`ooxml_edit.tools.adapters.anthropic_problems`, `openai_problems`), and on Claude online
 (`tests/test_tools_online.py`, marked `provider`): Claude accepts them as sent, and the
@@ -115,6 +115,29 @@ derived from such values is stale, and a table placed from them says so in one w
 with the first cells and the reasons. `describe`, `xlsx_compare` with `cells` and
 `find_text` without a range calculate at most 200,000 cells of a workbook (reason
 `limit` past them).
+
+**What a save writes for formulas.** After an edit that makes Excel recalculate, every formula cell in
+the saved file (`save_document`'s and `session.save()`'s) holds the value the tools give, so
+programs that do not calculate (a preview, a mail client, openpyxl) show the same numbers:
+
+- calculated: that value, also in place of another one the file held, whichever program put it there;
+- not calculated and outdated by the edit: no value. Such a program shows an empty cell until Excel
+  opens the file and saves it;
+- not calculated and not outdated: the saved value it had. The formula itself never changes, and the
+  file still asks Excel to calculate everything as it opens (`fullCalcOnLoad`);
+- never edited, or only formatted: every formula cell stays as it was, and an unedited workbook is
+  the file you opened, byte for byte.
+
+`save_document` says in `saved.without_value` how many formula cells were left without a value, and
+why in `saved.not_calculated`, as a read does. `TODAY` and `NOW` are saved as of the moment of the
+save, where the session has a time zone.
+
+*Hidden cells.* You own the file, so a formula cell you hide from the model (a hidden column or sheet)
+is saved with its value. A formula the model can see that reads a hidden cell or a redacted
+text, also through other formulas, is different: once an edit outdated it, it is saved **without** a
+value, because the file may be opened for the same model again and would tell it what you hide.
+In a program that does not calculate such a cell is empty, until Excel opens the file and
+saves it. One no edit touched keeps its value.
 
 **Writing a block or a table** (`xlsx_write_table`, round 44, E4). `at` a first cell
 with its sheet (`Stock!B2`): `headers` in that row and `rows` below, each row's cells as

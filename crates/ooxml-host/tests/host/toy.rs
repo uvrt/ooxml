@@ -666,8 +666,8 @@ impl FormatDoc for ToyDoc {
         &self.0
     }
 
-    fn save(&self, at: &AnyVersion, checked: bool) -> Result<ooxml_session::FormatSaved, SessionError> {
-        FormatDoc::save(&self.0, at, checked)
+    fn save(&self, at: &AnyVersion, how: ooxml_session::SaveHow) -> Result<ooxml_session::FormatSaved, SessionError> {
+        FormatDoc::save(&self.0, at, how)
     }
 
     fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult {
@@ -1097,8 +1097,8 @@ impl FormatDoc for WaitingBook {
         Some(vec!["t:Sales".into()])
     }
 
-    fn save(&self, at: &AnyVersion, checked: bool) -> Result<ooxml_session::FormatSaved, SessionError> {
-        self.0.save(at, checked)
+    fn save(&self, at: &AnyVersion, how: ooxml_session::SaveHow) -> Result<ooxml_session::FormatSaved, SessionError> {
+        self.0.save(at, how)
     }
 
     fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult {

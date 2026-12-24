@@ -29,12 +29,13 @@
 mod grid;
 mod names;
 mod outdated;
+mod saving;
 mod serving;
 mod versions;
 
 use crate::address::format_cell;
 use crate::book::{decode_xstring, Cache, SharedStrings, StaleReason};
-use crate::cells::{number_of, shared_index, CellData};
+use crate::cells::{number_of, shared_index, CellData, ReadSettings};
 use crate::source::{meet, Regions, SourceCache};
 use crate::store::{CellRef, FormulaKind, Kind};
 use crate::{Area, Cell, SheetsError, Workbook};
@@ -47,6 +48,8 @@ use ooxml_formula::{
 };
 pub use ooxml_formula::{ExcelError, Reason, Rests, Stopped, Value};
 use outdated::{Edited, Since};
+pub(crate) use saving::saved_whole;
+pub use saving::{saved_values, SavedValues};
 pub(crate) use serving::Taken;
 pub use serving::{Serving, Unserved};
 use std::cell::{OnceCell, RefCell};
@@ -124,7 +127,23 @@ impl Seen {
     }
 }
 
-impl Reading<'_> {
+impl<'a> Reading<'a> {
+    /// This with the decimal sign and the moment of `settings`.
+    fn with(self, settings: &ReadSettings) -> Reading<'a> {
+        Reading {
+            point: settings.locale.decimal_separator == '.',
+            now: settings.now,
+            ..self
+        }
+    }
+
+    /// The workbook as opened, where this version was edited since and Excel calculates it.
+    fn edited_from(&self) -> Option<&'a Arc<Workbook>> {
+        let edited = self.workbook.calculation().cache() == Cache::Stale(StaleReason::FullCalcOnLoad);
+        let opened = self.versions.opened().filter(|_| edited)?;
+        (!opened.package().same_parts(self.workbook.package())).then_some(opened)
+    }
+
     fn clock(&self) -> Option<Clock> {
         let (today, now) = self.now?.serial(self.workbook.date1904());
         Some(Clock { today, now })
@@ -239,6 +258,22 @@ impl Values {
         }
     }
 
+    /// What the save before wrote of this version, where a save of `reading` writes the same.
+    fn kept_saved(&self, reading: &Reading<'_>) -> Option<SavedValues> {
+        let state = self.lock();
+        let State::Kept(held) = &*state else { return None };
+        let (point, (rests, saved, _)) = held.saved.as_ref()?;
+        (*point == reading.point && rests.holds(reading.now)).then(|| saved.clone())
+    }
+
+    /// `saved`, what a save of `reading` wrote, kept with what was calculated for it.
+    fn keep_saved(self: &Arc<Self>, reading: &Reading<'_>, saved: (Resting, SavedValues, usize)) {
+        if let State::Kept(held) = &mut *self.lock() {
+            held.saved = Some((reading.point, saved));
+        }
+        reading.versions.keep(self);
+    }
+
     /// The values of `cells`, each on the sheet at its place in [`Workbook::sheets`].
     ///
     /// # Errors
@@ -349,25 +384,44 @@ impl Values {
         reading: &Reading<'_>,
         cells: &[(usize, Cell)],
     ) -> Result<Vec<bool>, CalculateError> {
-        let Reading { workbook, versions, .. } = *reading;
-        let opened = versions
-            .opened()
-            .filter(|opened| !opened.package().same_parts(workbook.package()));
-        let edited = workbook.calculation().cache() == Cache::Stale(StaleReason::FullCalcOnLoad);
-        let Some(opened) = opened.filter(|_| edited && !cells.is_empty()) else {
+        let Some(opened) = reading.edited_from().filter(|_| !cells.is_empty()) else {
             return Ok(vec![false; cells.len()]);
         };
-        let out = self.outdated_since(reading, opened, cells);
-        versions.keep(self);
+        let out = self.since(reading, opened, |since| {
+            let each = cells.iter().map(|(sheet, cell)| {
+                let at = on(u32::try_from(*sheet).unwrap_or(u32::MAX), *cell);
+                since.outdated(at)
+            });
+            each.collect()
+        });
+        reading.versions.keep(self);
         out
     }
 
-    fn outdated_since(
+    /// Whether the edits since the workbook was opened ask Excel to calculate it: formats alone
+    /// do not, though the workbook asked for it as it was opened.
+    ///
+    /// # Errors
+    /// [`CalculateError`]; never [`Stopped::Limit`].
+    fn asked_for(self: &Arc<Self>, reading: &Reading<'_>) -> Result<bool, CalculateError> {
+        let Some(opened) = reading.edited_from() else {
+            return Ok(false);
+        };
+        if !opened.calculation().full_calc_on_load {
+            return Ok(true);
+        }
+        let out = self.since(reading, opened, |since| since.any());
+        reading.versions.keep(self);
+        out
+    }
+
+    /// What `ask` finds of the edits since the workbook was `opened`.
+    fn since<T>(
         &self,
         reading: &Reading<'_>,
         opened: &Arc<Workbook>,
-        cells: &[(usize, Cell)],
-    ) -> Result<Vec<bool>, CalculateError> {
+        ask: impl FnOnce(&Since<'_>) -> Result<T, Stopped>,
+    ) -> Result<T, CalculateError> {
         let mut turn = self.turn(reading.cancel).map_err(CalculateError::Stopped)?;
         let held = match &mut turn.held {
             Some(held) => held,
@@ -381,11 +435,7 @@ impl Values {
             port: Port { reading, held },
             edited: &edited,
         };
-        let each = cells.iter().map(|(sheet, cell)| {
-            let at = on(u32::try_from(*sheet).unwrap_or(u32::MAX), *cell);
-            since.outdated(at).map_err(CalculateError::Stopped)
-        });
-        let out = each.collect();
+        let out = ask(&since).map_err(CalculateError::Stopped);
         held.edited = Some(edited);
         out
     }
@@ -456,6 +506,9 @@ struct Held {
     judged: RefCell<HashMap<ooxml_formula::Cell, bool>>,
     /// What was edited since the workbook was opened, once a formula asked for it.
     edited: Option<Box<Edited>>,
+    /// What the last save wrote, by [`Reading::point`], with what of the clock it rests on and
+    /// the bytes it takes.
+    saved: Option<(bool, (Resting, SavedValues, usize))>,
     /// What it takes of the session's budget, once it was asked for.
     room: Option<Room>,
 }
@@ -490,6 +543,7 @@ impl Held {
             clock: reading.clock(),
             judged: RefCell::default(),
             edited: None,
+            saved: None,
             room: None,
         })
     }
@@ -498,7 +552,8 @@ impl Held {
         let judged = self.judged.borrow().capacity() * size_of::<(ooxml_formula::Cell, bool)>();
         let formulas = self.formulas.borrow().bytes() + judged;
         let edited = self.edited.as_ref().map_or(0, |edited| edited.bytes());
-        self.results.bytes() + edited + formulas + self.names.bytes() + self.redacted.capacity() * 9
+        let saved = self.saved.as_ref().map_or(0, |(_, (.., bytes))| *bytes);
+        self.results.bytes() + edited + saved + formulas + self.names.bytes() + self.redacted.capacity() * 9
     }
 }
 
