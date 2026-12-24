@@ -1,4 +1,5 @@
-//! Owns: `ppt_arrange`'s definition (pptx-agent 0.1.27's, byte-equal).
+//! Owns: `ppt_arrange`'s definition (pptx-agent 0.1.27's; `move` and `count`: decision
+//! one-change-many-shapes-2026-12-23).
 //!
 //! Must not: hold a handler.
 
@@ -12,6 +13,7 @@ pub enum ArrangeAction {
     Back,
     Forward,
     Backward,
+    Move,
     Group,
     Ungroup,
     Duplicate,
@@ -71,12 +73,15 @@ pub struct Arrange {
     pub targets: Vec<String>,
     /// What to do.
     pub action: ArrangeAction,
-    /// duplicate: offset. Default 0.
+    /// move, duplicate: offset. Default 0.
     #[arg(minimum = -10000, maximum = 10000)]
     pub dx: Option<f64>,
-    /// duplicate: offset. Default 0.
+    /// move, duplicate: offset. Default 0.
     #[arg(minimum = -10000, maximum = 10000)]
     pub dy: Option<f64>,
+    /// duplicate: copies of each, each offset from the last. Default 1.
+    #[arg(minimum = 1, maximum = 200)]
+    pub count: Option<i64>,
     /// group, or duplicate of one shape: ref name for the new shape.
     #[arg(rename = "ref")]
     pub ref_: Option<String>,

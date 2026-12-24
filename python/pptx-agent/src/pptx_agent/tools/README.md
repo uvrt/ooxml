@@ -341,6 +341,24 @@ of its own rows (`first_row` is the table row of the page's first source row):
            {"slide": "s:259", "table": "259.4", "rows": "10-18", "h": 331.2, "from": {...}}]}
 ```
 
+### One change for many shapes
+
+`ppt_set_shape` and `ppt_format_text` take `targets` in place of `target`: the item's change
+for each of them, all or none. `ppt_arrange` makes `count` copies of its targets (at most 200
+a call), copy k offset by k times `dx`, `dy`, and moves shapes with `move`:
+
+```json
+{"items": [{"targets": ["256.3", "256.9", "256.14"], "fill": "F4B183"}]}
+{"action": "duplicate", "targets": ["256.3"], "count": 44}
+{"action": "move", "targets": ["256.3", "256.9"], "dx": 0, "dy": 20}
+```
+
+`changed` lists the shapes the call changed, and `unchanged` what already had the value given,
+grouped by the properties: `[{"set": ["fill"], "targets": ["256.9"]}]` (past 200 shapes in a
+group, `left_out` counts the rest). It is judged on what is written: `accent2` over the same
+colour as RGB is a change, and recolouring an SVG picture always counts as one. A call that
+changes nothing makes no version and no undo step, and its summary says so.
+
 ### Row heights: the box is an upper bound
 
 A row's height is a minimum (PowerPoint draws a row whose text needs more taller), so

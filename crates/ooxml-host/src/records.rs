@@ -139,6 +139,7 @@ impl RetryKeys {
         ));
         done.created.clone_from(&kept.created);
         done.changed.clone_from(&kept.changed);
+        done.unchanged.clone_from(&kept.unchanged);
         done.refs.clone_from(&kept.refs);
         done.data.clone_from(&kept.data);
         Some(ToolResult::done(done))

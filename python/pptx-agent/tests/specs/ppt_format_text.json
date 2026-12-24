@@ -119,6 +119,13 @@
        "description": "Shape, table (all cells; /row0, /col1), cell, notes, paragraph (/p1), run (/p1/r0) or $ref.",
        "type": "string"
       },
+      "targets": {
+       "description": "Instead of target: several, each formatted so.",
+       "items": {
+        "type": "string"
+       },
+       "type": "array"
+      },
       "underline": {
        "type": "boolean"
       },
@@ -126,9 +133,6 @@
        "type": "boolean"
       }
      },
-     "required": [
-      "target"
-     ],
      "type": "object"
     },
     "type": "array"

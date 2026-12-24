@@ -12,6 +12,7 @@
 //! or describe images (their descriptors come from the renderer, as opaque JSON).
 
 use crate::error::{ToolError, TryCall};
+use crate::unchanged::Unchanged;
 use crate::Data;
 use serde_json::{Map, Value};
 use std::fmt::Write as _;
@@ -28,6 +29,9 @@ pub struct Done {
     pub created: Vec<String>,
     /// Ids removed.
     pub removed: Vec<String>,
+    /// What the call was given that its targets already had ([`crate::unchanged`]): those with
+    /// nothing changed are in none of the lists above.
+    pub unchanged: Vec<Unchanged>,
     /// Sheets this call's checks cover though it did not change them (0.1's `call.touch` of
     /// a sheet it looked at and kept): they only widen which sheets the after-call checks
     /// measure, never what the call says it touched or changed, nor its version.
@@ -80,6 +84,7 @@ impl Done {
             changed: Vec::new(),
             created: Vec::new(),
             removed: Vec::new(),
+            unchanged: Vec::new(),
             checked: Vec::new(),
             renamed: Vec::new(),
             refs: Vec::new(),
@@ -296,6 +301,10 @@ impl ToolResult {
         said("created", strings(&done.created), done.created.is_empty());
         said("removed", strings(&done.removed), done.removed.is_empty());
         said("renamed", pairs(&done.renamed), done.renamed.is_empty());
+        if !done.unchanged.is_empty() {
+            let groups = done.unchanged.iter().map(Unchanged::to_json).collect();
+            said("unchanged", Value::Array(groups), false);
+        }
         said("warnings", strings(&self.warnings), self.warnings.is_empty());
         said("checks", Value::Object(done.checks.clone()), done.checks.is_empty());
         out.insert(
@@ -356,7 +365,15 @@ impl ToolResult {
         let mut text = compact(&Value::Object(envelope.clone()));
         if text.chars().count() > limit {
             for key in [
-                "checks", "warnings", "changed", "created", "removed", "renamed", "refs", "datasets",
+                "checks",
+                "warnings",
+                "unchanged",
+                "changed",
+                "created",
+                "removed",
+                "renamed",
+                "refs",
+                "datasets",
             ] {
                 let count = match envelope.get(key) {
                     Some(Value::Array(items)) if !items.is_empty() => items.len(),

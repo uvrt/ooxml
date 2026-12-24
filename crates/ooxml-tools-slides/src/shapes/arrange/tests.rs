@@ -78,6 +78,7 @@ fn run_on(package: Package, arguments: Value) -> Result<(Value, Vec<(String, Opt
     let (args, _) = Arrange::accept(arguments, Some("pptx")).unwrap();
     let mut working = Working::new(opened, SeenIds::opened(package.clone()), repo_office_tables());
     let out = ArrangeEdit {
+        judged: Mutex::default(),
         args: &args,
         measuring: crate::checks::Measuring::at(crate::call::clock_at("2026-10-07"), repo_office()),
     }

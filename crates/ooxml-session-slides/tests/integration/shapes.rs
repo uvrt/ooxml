@@ -208,6 +208,13 @@ fn a_shape_moved_with_a_connector_glued_to_it_reads_the_slide_whole() {
 fn arrange_reads_by_shape() {
     let front = ("ppt_arrange", json!({"targets": ["256.3"], "action": "front"}));
     reads_by_shape(text_of("256.1"), named("256.3"), front);
+    let shifted = ("ppt_arrange", json!({"targets": ["256.3"], "action": "move", "dx": 10}));
+    reads_by_shape(text_of("256.1"), named("256.3"), shifted);
+    let filled = (
+        "ppt_set_shape",
+        json!({"items": [{"targets": ["256.2", "256.3"], "alt_text": "Two of them"}]}),
+    );
+    reads_by_shape(text_of("256.1"), named("256.3"), filled);
     let align = (
         "ppt_arrange",
         json!({"targets": ["256.3"], "action": "align", "edge": "top", "to": "slide"}),
