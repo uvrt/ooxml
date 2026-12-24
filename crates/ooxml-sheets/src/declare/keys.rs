@@ -13,6 +13,7 @@ use super::{refused, DeclareError};
 use crate::book::Cache;
 use crate::calculated::{CalculateError, Reason, Serving, Stopped, Unserved};
 use crate::cells::{CellData, TypedCell};
+use crate::config::TableSpec;
 use crate::source::{key_text, Counted, Region, Uncalculable, Uncalculated};
 use crate::{Area, Cell, Workbook};
 use ooxml_base::pyfmt::repr_str;
@@ -121,20 +122,26 @@ impl<'r> KeyColumn<'r> {
 
     /// `keys`, a row each (`None`: a cell that is no key), `known` as far as they were
     /// calculated: refused where a row known has none, or shares one with another.
-    fn judge(&self, path: &str, keys: &[Option<String>], known: &[Known]) -> Result<(), DeclareError> {
+    fn judge(
+        &self,
+        (spec, reader, workbook): (&TableSpec, &Reader<'_>, &Workbook),
+        keys: &[Option<String>],
+        known: &[Known],
+    ) -> Result<(), DeclareError> {
         let of = |index: usize| known.get(index).copied().unwrap_or(Known::Saved);
         let cells = |rows: &[usize]| rows.iter().take(50).map(|row| self.cell(*row)).collect();
-        let at = format!("{path}.key");
+        let at = format!("{}.key", spec.path);
         let missing: Vec<usize> = (0..keys.len())
             .filter(|i| matches!(keys.get(*i), Some(None)) && of(*i) != Known::Not)
             .collect();
         if let Some(first) = missing.first() {
             let message = format!(
-                "{} rows have no key in column {} (blank, or not text or a whole number), the first at {}{}",
+                "{} rows have no key in column {} (blank, or not text or a whole number), the first at {}{}{}",
                 missing.len(),
                 repr_str(self.name),
                 self.cell(*first),
-                calculated_said(&missing, of)
+                calculated_said(&missing, of),
+                self.formulas_said(spec, (reader.anew(), workbook), &missing)?
             );
             return Err(refused("no_key", &at, message, cells(&missing)));
         }
@@ -155,6 +162,55 @@ impl<'r> KeyColumn<'r> {
             return Err(refused("duplicate_key", &at, message, cells(rows)));
         }
         Ok(())
+    }
+
+    /// What a refusal adds where rows of `missing` hold only formulas in the columns shown (a total
+    /// under the data, rows filled down below it); and where they are the table's last ones, the
+    /// `last_row` that leaves them out.
+    fn formulas_said(
+        &self,
+        spec: &TableSpec,
+        (mut whole, workbook): (Reader<'_>, &Workbook),
+        missing: &[usize],
+    ) -> Result<String, DeclareError> {
+        let area = self.region.area;
+        let columns: Vec<u32> = match &self.region.span {
+            Some(span) => span.columns.clone(),
+            None => (area.first.column..=area.last.column).collect(),
+        };
+        let placed = |(sheet, _, top, bottom): &(&'r str, u32, u32, u32)| {
+            let sheet = *sheet;
+            (*top..=*bottom).map(move |row| (sheet, row))
+        };
+        let rows: Vec<(&str, u32)> = self.runs.iter().flat_map(placed).collect();
+        let mut found = Vec::new();
+        for index in missing {
+            let Some((name, row)) = rows.get(*index) else { continue };
+            let Some(entry) = workbook.sheets().iter().find(|s| s.name == *name) else {
+                continue;
+            };
+            let cells = whole.sheet(entry)?;
+            let mut held = columns.iter().filter_map(|c| cells.cell(*row, *c)).peekable();
+            if held.peek().is_some() && held.all(|c| c.formula.is_some()) {
+                found.push(*index);
+            }
+        }
+        if found.is_empty() {
+            return Ok(String::new());
+        }
+        let last = found.iter().rev().zip((0..rows.len()).rev());
+        let first = last.take_while(|(row, at)| **row == *at).last();
+        let above = first.and_then(|(row, _)| rows.get(row.checked_sub(1)?));
+        let instead = match spec.capacity {
+            Some(_) => " in place of capacity",
+            None => "",
+        };
+        // a header found by its text takes no last_row, and one counts on every sheet of the table
+        let above = above.filter(|_| spec.header_match.is_empty() && self.runs.len() == 1);
+        let way = above.map_or_else(String::new, |(_, row)| {
+            format!("; if the last of them are no data rows, last_row: {row}{instead} leaves them out")
+        });
+        Ok(format!("; {} of these rows hold only formulas{way}", found.len()))
     }
 }
 
@@ -210,7 +266,7 @@ pub(super) fn columns_of(region: &Region) -> Result<Vec<(String, u32)>, DeclareE
 /// known then. Without `serving`, `None` where one asks, and nothing is judged.
 pub(super) fn check(
     region: &Region,
-    path: &str,
+    spec: &TableSpec,
     (reader, workbook): (&mut Reader<'_>, &Workbook),
     mut serving: Option<Serving<'_>>,
 ) -> Result<Option<UncheckedKeys>, DeclareError> {
@@ -273,7 +329,7 @@ pub(super) fn check(
             }
         }
     }
-    column.judge(path, &keys, &known)?;
+    column.judge((spec, reader, workbook), &keys, &known)?;
     Ok(Some(unchecked))
 }
 

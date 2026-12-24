@@ -387,6 +387,10 @@ reads a key-value table. A workbook the declarations do not fit is refused at
 `open_document` (`refused`, with the declaration's `code` and `path` in `details`); one
 marked `optional` is skipped where its sheets are not there.
 
+A table's data rows end at the first row that holds neither a value nor a formula in its columns
+(or at `last_row`): a row of formulas is a row, whatever they give, also `""` or nothing saved yet. A
+total directly under the data is therefore a row too: declare `last_row` to leave it out.
+
 A key column may hold formulas. Its keys are checked as the workbook opens (a blank, `no_key`; two
 rows with one key, `duplicate_key`) by the values a read gives: the calculated ones where Excel
 would not keep the saved ones, and the refusal says so where they differ from those in the file.

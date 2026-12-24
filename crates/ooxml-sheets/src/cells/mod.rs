@@ -20,7 +20,7 @@ mod stream;
 mod structure;
 mod whole;
 
-pub(crate) use at::CellsAt;
+pub(crate) use at::{holds_something, CellsAt};
 
 pub use looks::{
     is_volatile, looks_like_date, looks_like_number, reads_by_locale, text_date, text_number, ReadSettings,
