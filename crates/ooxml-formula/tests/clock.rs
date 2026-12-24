@@ -68,8 +68,7 @@ fn every_measured_formula_of_the_clock_gives_what_excel_saved() {
         let saved = measured["questions"][question]["saved"].as_object().unwrap();
         let inside = |cell: &str, open: &str, close: &str| {
             let xml = saved[cell].as_str().unwrap();
-            let text = xml.split_once(open).unwrap().1.split_once(close).unwrap().0;
-            text.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
+            ooxml_xml::escape::unescape(xml.split_once(open).unwrap().1.split_once(close).unwrap().0)
         };
         let now: f64 = inside(moment, "<v>", "</v>").parse().unwrap();
         let clock = Clock {
