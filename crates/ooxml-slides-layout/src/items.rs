@@ -320,13 +320,8 @@ fn ink(fit: &TextFit, fitting: &Fitting<'_>) -> Option<Rect> {
     }
     let tallest = column_tallest(fit, column, fitting.measure);
     let text = column.text_height;
-    let inner = d.height - d.top - d.bottom;
     let anchor = ooxml_drawingml::layout::justify::vertical_anchor(&body.properties.anchor, POWERPOINT.justify);
-    let top = match anchor {
-        "ctr" => d.top + (inner - text) / 2.0,
-        "b" => d.height - d.bottom - text,
-        _ => d.top,
-    };
+    let top = d.block_top(anchor, text, POWERPOINT.anchor_room);
     let bottom = top + (text - 0.2 * tallest).max(0.0);
     Some((left, top, right, bottom))
 }

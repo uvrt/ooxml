@@ -94,14 +94,23 @@ fn base64_decode(text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// `svg` with every embedded `data:<mime>;base64,` payload written as
+/// `svg` without what each text of a slide says of ligatures, as 0.3.10 wrote it (decision
+/// text-letters-apart-2026-12-24; `tests/integration/anchor_insets.rs` holds what is said).
+#[must_use]
+pub fn letters_joined(svg: &str) -> String {
+    svg.replace(" style=\"font-variant-ligatures:none\"", "")
+        .replace(" style=\"font-variant-ligatures:normal\"", "")
+}
+
+/// `svg` ([`letters_joined`]) with every embedded `data:<mime>;base64,` payload written as
 /// `data:fingerprint;<mime>,<print>`: a PNG's [`crate::pixels::png_fingerprint`], any other
 /// payload the start of its SHA-256 (`frozen_renders.py`'s `fingerprinted`, which writes the
 /// out-of-repository references so).
 #[must_use]
 pub fn fingerprinted(svg: &str) -> String {
+    let svg = letters_joined(svg);
     let mut out = String::with_capacity(svg.len());
-    let mut rest = svg;
+    let mut rest = svg.as_str();
     while let Some(at) = rest.find("data:") {
         let (before, tail) = rest.split_at(at);
         out.push_str(before);

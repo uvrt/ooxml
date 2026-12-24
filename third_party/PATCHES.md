@@ -38,6 +38,20 @@ overwrites the colour.
   the alpha of both blurs equal (box and IIR, several sigmas), colourless images equal pixel for
   pixel, and drop shadows equal under varying flood colours and opacities.
 
+### `font-variant-ligatures` (round 76)
+
+PowerPoint joins no letters, and a slide's text says so in its `style`, which browsers obey.
+Upstream parses the property's name and does nothing with it. Here `none`, `no-common-ligatures`
+and `no-contextual` turn off a font's `liga` and `clig`, and `calt`; `normal` turns nothing off,
+and text without the property is shaped as before. As in browsers it is read from a `style` or a
+style sheet, not from an attribute of its name. Required forms (`rlig`, `ccmp`, the Arabic and
+Indic features) are never turned off; `dlig` and `hlig` are off by default and stay off.
+
+- `usvg/src/tree/text.rs`: `Ligatures`, and `TextSpan::ligatures`.
+- `usvg/src/parser/svgtree/mod.rs`, `parse.rs`: the property is inherited, and no attribute.
+- `usvg/src/parser/text.rs`, `text/layout.rs`: read for each span, and given to the shaper.
+- `usvg/src/writer.rs`: written back with `font-kerning`.
+
 ## Re-applying on an upgrade
 
 1. Copy each new published crate (`~/.cargo/registry/src/*/usvg-<version>/`, `resvg-<version>/`)

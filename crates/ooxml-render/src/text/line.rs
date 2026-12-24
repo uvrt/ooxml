@@ -363,6 +363,7 @@ fn spans(segment: &Segment<'_>, scale: f64, painter: &Painter<'_>, default: f64)
                     styles.remove(at + 1);
                 }
             }
+            styles.extend(super::ligatures::kept(&text, &painter.rules));
             let names: Vec<&str> = chain.iter().flatten().copied().collect();
             Span {
                 family: font_family_value(&names, &painter.font_mapping),

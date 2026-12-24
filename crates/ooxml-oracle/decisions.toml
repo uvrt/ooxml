@@ -415,6 +415,14 @@ id = "table-style-def-2026-12-04"
 reason = "a new table takes the deck's tableStyles def, as PowerPoint gives one (observations/table-insert.json); 0.1 always took Medium Style 2 - Accent 1; used by ooxml-tools-slides add_table since its measurement, registered with its first known difference (T5e-1)"
 
 [[decision]]
+id = "text-anchor-insets-2026-12-24"
+reason = "a slide's text anchored ctr -- in a shape, a table cell, a group, columns, vertical or turned -- is centred between its insets, past them both ways where it is taller, and insets that cross leave t, ctr and b at their middle (powerpoint/observations/text-anchor-insets.json, probes/anchor_insets_probe.py), where 0.3.10 centred it in the whole box; check's text boxes take the same top; Word's SmartArt, unmeasured, stays (rules AnchorRoom::Box); round 76, lane r76-text, main's approval"
+
+[[decision]]
+id = "text-letters-apart-2026-12-24"
+reason = "each text of a slide says style font-variant-ligatures:none, a span of a script whose letters join normal, and the raster (third_party/PATCHES.md) obeys it: PowerPoint draws no ligature in any face (powerpoint/observations/text-ligatures.json), where 0.3.10 drew the faces' own; every slide's SVG gains the style and PNGs change where a face joins letters; the comparisons with 0.3.10 leave the style out (slides_svg::letters_joined); a WordArt text path of a Word page states the property already and is drawn a letter at a time, so its drawing stays; round 76, lane r76-text, main's approval"
+
+[[decision]]
 id = "tiles-from-rows-2026-12-23"
 reason = "ppt_tiles makes a shape per row of a source (a grid of equal shapes, their text a template of its columns, the format of a pattern shape), or fills the shapes named (targets: each keeps all but its text, in its own format, and only the new values' records), and ppt_add_shape names it; values are written by the references' rule, not a table's General; style_by_value and check read a value that is only part of a shape's or cell's text as its own text, and skip a text two of whose values are targeted, and a label scale over one; 0.1 had no such tool and read the whole text; production round 74, main's approval"
 

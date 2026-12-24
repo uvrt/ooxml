@@ -263,6 +263,13 @@ fn collect_text_chunks_impl(
             apply_kerning = false;
         }
 
+        // patched in for ooxml
+        let ligatures = crate::Ligatures::parse(
+            parent
+                .find_attribute::<&str>(AId::FontVariantLigatures)
+                .unwrap_or("normal"),
+        );
+
         let font_optical_sizing = match parent.find_attribute::<&str>(AId::FontOpticalSizing) {
             Some("none") => crate::FontOpticalSizing::None,
             _ => crate::FontOpticalSizing::Auto, // "auto" or missing (browser default)
@@ -289,6 +296,7 @@ fn collect_text_chunks_impl(
             font_size,
             small_caps: parent.find_attribute::<&str>(AId::FontVariant) == Some("small-caps"),
             apply_kerning,
+            ligatures,
             font_optical_sizing,
             decoration: resolve_decoration(parent, state, cache),
             visible: visibility == Visibility::Visible,

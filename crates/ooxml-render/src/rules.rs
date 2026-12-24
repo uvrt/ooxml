@@ -7,8 +7,8 @@
 
 use crate::bevel::Bevels;
 use ooxml_drawingml::layout::{
-    AutoNumbers, Autofit, BlankParagraphs, ColumnFlow, FirstBaseline, FirstLine, Justify, LayoutRules, TabAdvance,
-    WordArtVert,
+    AnchorRoom, AutoNumbers, Autofit, BlankParagraphs, ColumnFlow, FirstBaseline, FirstLine, Justify, LayoutRules,
+    TabAdvance, WordArtVert,
 };
 use ooxml_drawingml::source::UnstatedPatternColours;
 use ooxml_fonts::FallbackOrder;
@@ -122,12 +122,16 @@ pub struct DrawingRules {
     pub hanging_punctuation: bool,
     /// Whether `anchorCtr` centres the text across the box as a block.
     pub anchor_centre: bool,
+    /// The room a body anchored `ctr` is centred in.
+    pub anchor_room: AnchorRoom,
     /// Whether justified paragraphs are spread, and where a justified body stands.
     pub justify: Justify,
     /// How a shape's 3-D is drawn from the front (`None`: drawn flat).
     pub bevels: Option<&'static Bevels>,
     /// Which spans are drawn with each glyph at the layout's advance.
     pub glyph_positions: GlyphPositions,
+    /// Whether text says it takes no ligatures (`text::ligatures`).
+    pub no_ligatures: bool,
 }
 
 /// Which text spans are drawn with each glyph at the advance the layout measured (an `x` for
@@ -221,6 +225,7 @@ impl DrawingRules {
             tabs: self.tabs,
             hanging_punctuation: self.hanging_punctuation,
             anchor_centre: self.anchor_centre,
+            anchor_room: self.anchor_room,
             justify: self.justify,
         }
     }
@@ -287,6 +292,8 @@ pub const POWERPOINT: DrawingRules = DrawingRules {
     // the widest line to the middle of the inset box across the lines (along them for
     // vertical text: the box is turned); a stacked body's columns to its middle top to bottom.
     anchor_centre: true,
+    // Measured (observations/text-anchor-insets.json): `ctr` centres between the insets.
+    anchor_room: AnchorRoom::Insets,
     // Measured (justify-just-2026-12-09, justify-dist-2026-12-09, justify-anchor-2026-12-09;
     // observations/text-justify.json): `just` spreads a line's spaces (else an East Asian
     // line's gaps), `dist` its spaces up to half an em and then every gap, after the line's
@@ -299,6 +306,8 @@ pub const POWERPOINT: DrawingRules = DrawingRules {
     // advances are PowerPoint's measured widths, the tables the layout used): a face the
     // drawing lacks is drawn where PowerPoint draws it, not at its substitute's advances.
     glyph_positions: GlyphPositions::AbsentFaces,
+    // Measured (observations/text-ligatures.json): letters are drawn apart in every face.
+    no_ligatures: true,
 };
 
 /// Word, as docx2svg measured it.
@@ -341,6 +350,8 @@ pub const WORD: DrawingRules = DrawingRules {
     hanging_punctuation: false,
     // Unmeasured in Word: `anchorCtr` read but not honoured, as today (byte-equality).
     anchor_centre: false,
+    // Unmeasured in Word (SmartArt's text is all that reaches this layout): kept as today.
+    anchor_room: AnchorRoom::Box,
     // Word's DrawingML text is kept ragged, as today (byte-equality); Word's body text is
     // justified by ooxml-word-layout.
     justify: Justify::Ragged,
@@ -348,4 +359,6 @@ pub const WORD: DrawingRules = DrawingRules {
     bevels: None,
     // Word's DrawingML text flows as today (byte-equality); the defect is not shown there.
     glyph_positions: GlyphPositions::Never,
+    // Unmeasured for Word's charts and SmartArt: as today.
+    no_ligatures: false,
 };

@@ -913,6 +913,7 @@ fn process_chunk(
             font,
             span.small_caps,
             span.apply_kerning,
+            span.ligatures,
             &span.font.variations,
             span.font_size.get(),
             span.font_optical_sizing,
@@ -1324,6 +1325,7 @@ pub(crate) fn shape_text(
     font: Arc<ResolvedFont>,
     small_caps: bool,
     apply_kerning: bool,
+    ligatures: crate::Ligatures,
     variations: &[crate::FontVariation],
     font_size: f32,
     font_optical_sizing: crate::FontOpticalSizing,
@@ -1335,6 +1337,7 @@ pub(crate) fn shape_text(
         font.clone(),
         small_caps,
         apply_kerning,
+        ligatures,
         variations,
         font_size,
         font_optical_sizing,
@@ -1369,6 +1372,7 @@ pub(crate) fn shape_text(
                 fallback_font.clone(),
                 small_caps,
                 apply_kerning,
+                ligatures,
                 variations,
                 font_size,
                 font_optical_sizing,
@@ -1429,6 +1433,7 @@ fn shape_text_with_font(
     font: Arc<ResolvedFont>,
     small_caps: bool,
     apply_kerning: bool,
+    ligatures: crate::Ligatures,
     variations: &[crate::FontVariation],
     font_size: f32,
     font_optical_sizing: crate::FontOpticalSizing,
@@ -1484,6 +1489,14 @@ fn shape_text_with_font(
         }
         if !apply_kerning {
             features.push(Feature::new(Tag::new(b"kern"), 0, ..));
+        }
+        // patched in for ooxml
+        if !ligatures.common {
+            features.push(Feature::new(Tag::new(b"liga"), 0, ..));
+            features.push(Feature::new(Tag::new(b"clig"), 0, ..));
+        }
+        if !ligatures.contextual {
+            features.push(Feature::new(Tag::new(b"calt"), 0, ..));
         }
 
         let (levels, runs) = bidi_info.visual_runs(paragraph, line);

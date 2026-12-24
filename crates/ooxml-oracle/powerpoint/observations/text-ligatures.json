@@ -1,0 +1,41 @@
+{
+ "_about": "One 32 pt line in faces with ti, tti, fi, fl, ffi or ffl ligatures. 'width': the object model's, points. Looked at magnified, in the PDF and in the window: every Latin letter is drawn apart, in each face; the Arabic lam-alef is one form. Regenerate with crates/ooxml-oracle/powerpoint/probes/anchor_insets_probe.py.",
+ "powerpoint": "16.106",
+ "date": "2026-12-24",
+ "words": "titan tti fine flow office waffle",
+ "faces": {
+  "Calibri": {
+   "width": 384.98
+  },
+  "Candara": {
+   "width": 403.63
+  },
+  "Constantia": {
+   "width": 408.57
+  },
+  "Cambria": {
+   "width": 400.76
+  },
+  "Gabriola": {
+   "width": 284.51
+  },
+  "Corbel": {
+   "width": 387.76
+  },
+  "Arabic": {
+   "width": 73.38
+  }
+ },
+ "pdf_faces": [
+  "ArialMT",
+  "Calibri",
+  "Calibri-Bold",
+  "Cambria",
+  "Candara",
+  "Constantia",
+  "Corbel",
+  "Gabriola",
+  "MS-Gothic",
+  "MS-Mincho"
+ ]
+}
