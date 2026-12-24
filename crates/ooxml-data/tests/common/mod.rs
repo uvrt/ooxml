@@ -121,7 +121,7 @@ pub fn chunk(start: usize, n: usize, rng: &mut Rng) -> Vec<ArrayRef> {
         texts(rows.map(|i| format!("made-up note number {i} about nothing in particular"))),
         Arc::new(Float64Array::from_iter((0..n).map(|_| {
             let r = rng.next();
-            (!r.is_multiple_of(10)).then(|| (r % 1000) as f64 / 1000.0)
+            (!r.is_multiple_of(10)).then_some((r % 1000) as f64 / 1000.0)
         }))),
     ]
 }
