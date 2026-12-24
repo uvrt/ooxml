@@ -40,10 +40,10 @@ pub struct XlsxRead {
     pub columns: Option<Vec<String>>,
     /// A cell or range inside a table: read just those cells, as stored, not its table rows. Default false.
     pub cells_only: Option<bool>,
-    /// Rows per page. Default 50, at most 500.
+    /// Rows per page. Default {rows_per_page}, at most 500.
     #[arg(minimum = 1, maximum = 500)]
     pub limit: Option<i64>,
-    /// Characters per page. Default and at most 24000.
+    /// Characters per page. Leave it out for the largest page.
     #[arg(minimum = 1000)]
     pub max_chars: Option<i64>,
     /// Characters per text. Default 2000.

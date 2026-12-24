@@ -115,8 +115,14 @@ pub struct BatchOp {
     role = "any"
 )]
 pub struct Batch {
-    /// The calls in order, at most 200; later ops may use earlier refs.
-    #[arg(min_items = 1)]
+    /// The calls in order, at most {max_batch_ops}; later ops may use earlier refs.
+    #[arg(
+        min_items = 1,
+        kind_description(
+            "pptx",
+            "The calls in order, at most {max_batch_ops}; later ops may use earlier refs ($page/title: a new slide's title)."
+        )
+    )]
     pub ops: Vec<BatchOp>,
     /// All or none.
     pub atomic: Option<bool>,

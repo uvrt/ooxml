@@ -60,7 +60,7 @@ pub struct XlsxQuery {
     pub where_: Option<Vec<QueryWhere>>,
     /// Sort keys, first decides first. Other types, then blanks, last.
     pub sort: Option<Vec<QuerySort>>,
-    /// Rows per page. Default 50, at most 500.
+    /// Rows per page. Default {rows_per_page}, at most 500.
     #[arg(minimum = 1, maximum = 500)]
     pub limit: Option<i64>,
     /// Characters per text. Default 2000.

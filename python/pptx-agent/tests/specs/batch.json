@@ -8,7 +8,7 @@
     "type": "boolean"
    },
    "ops": {
-    "description": "The calls in order, at most 200; later ops may use earlier refs.",
+    "description": "The calls in order, at most 200; later ops may use earlier refs ($page/title: a new slide's title).",
     "items": {
      "additionalProperties": false,
      "properties": {

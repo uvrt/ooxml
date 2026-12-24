@@ -1484,7 +1484,10 @@ a round is (a user message, a task) only the application knows.
 **Per-call caps the application may raise** (round 63). The model's defaults stay; an
 application that does large work itself raises them for its own session
 (`toolbox.session(limits=Limits(max_cells_per_write=250_000, max_pages_per_render=12))`), and
-a refusal over one names it (`details.setting`, with `limit` and `given`).
+a refusal over one names it (`details.setting`, with `limit` and `given`). A definition that
+states one of these numbers states the toolbox's (`Toolbox(limits=...)`): its text holds a
+named place (`{max_batch_ops}`, `Limits.stated`) that the toolbox fills. A session's own lower
+limit is said by its refusal only.
 
 | Limit | Default | Per format |
 | --- | --- | --- |

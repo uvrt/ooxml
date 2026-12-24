@@ -444,8 +444,9 @@ in an `xlsx_read` of the dataset); `filled` in the result counts per fill the ce
 **A filter** (round 51). `xlsx_derive` with `where` alone -- no `group_by`, `measures`,
 `bins`, `pivot`, `join` or `fill` -- keeps the matching rows as the dataset, every column,
 in the table's order (`sort` and `top` apply; at most 1,000 rows), each value with its own
-cell as source. To count them instead: `measures: [{fn: count}]` (`matched` gives it too).
-Before 0.1.37 it gave one row, the count.
+cell as source. `sort` or `top` without `where` does the same with every row: the five
+largest rows are `sort` and `top: 5`. To count them instead: `measures: [{fn: count}]`
+(`matched` gives it too).
 
 **Datasets (`d:`).** `xlsx_derive` keeps its figures in the session as a dataset,
 `d:<id>`: columns, rows, and beside every value the cells it came from. `xlsx_read` reads

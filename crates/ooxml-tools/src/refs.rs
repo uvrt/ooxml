@@ -38,8 +38,9 @@ pub fn is_ref_name(name: &str) -> bool {
     before_end(name).iter().any(|body| name_body(body))
 }
 
-/// A ref used in an argument: `$name` or `$name/rest` (`REF_USE.match`), the name and the
-/// rest (`""` or from its `/`); `None` for anything else.
+/// A ref used in an argument: `$name` or `$name/rest` (`REF_USE.match`), or `$name.2` (a
+/// shape of a slide's ref; decision slide-placeholder-refs-2026-12-24), the name and the
+/// rest (`""`, or from its `/` or `.`); `None` for anything else, a span (`$a..$b`) too.
 #[must_use]
 pub fn ref_use(value: &str) -> Option<(&str, &str)> {
     let body = value.strip_prefix('$')?;
@@ -61,13 +62,19 @@ pub fn ref_use(value: &str) -> Option<(&str, &str)> {
     let (name, rest) = body.split_at(end);
     match rest {
         "" | "\n" => Some((name, "")),
-        _ if rest.starts_with('/') => {
+        _ if rest.starts_with('/') || shape_rest(rest) => {
             // `.` takes no newline: the rest runs to the end, or to one final newline
             let [_, kept] = before_end(rest);
             (!kept.contains('\n')).then_some((name, kept))
         }
         _ => None,
     }
+}
+
+/// Whether `rest` is a shape's id on a slide's ref: `.` and a digit.
+fn shape_rest(rest: &str) -> bool {
+    rest.strip_prefix('.')
+        .is_some_and(|id| id.starts_with(|c: char| c.is_ascii_digit()))
 }
 
 /// Whether `name` is letters, digits, `_` and `-`, from a letter (`_FOLDABLE`).
@@ -248,12 +255,14 @@ mod tests {
         assert_eq!(ref_use("$first/r0"), Some(("first", "/r0")));
         assert_eq!(ref_use("$x/a\n"), Some(("x", "/a")));
         assert_eq!(ref_use("$x\n"), Some(("x", "")));
+        assert_eq!(ref_use("$page.2/p1"), Some(("page", ".2/p1")));
         for value in [
             "x",
             "$",
             "$A$1",
             "$recNow",
             "$a..$b",
+            "$a.b",
             "$x/a\nb",
             &format!("${}", "a".repeat(33)),
         ] {

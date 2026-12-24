@@ -20,7 +20,7 @@ pub struct XlsxTrace {
     /// How far names are followed. Default 2.
     #[arg(minimum = 0, maximum = 4)]
     pub depth: Option<i64>,
-    /// Characters per reply. Default and at most 24000.
+    /// Characters per reply. Leave it out for the largest reply.
     #[arg(minimum = 1000)]
     pub max_chars: Option<i64>,
 }

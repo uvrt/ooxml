@@ -69,7 +69,7 @@ pub struct SetCellsCells {
 pub struct XlsxSetCells {
     /// Document id.
     pub doc: String,
-    /// At most 5,000.
+    /// At most {max_cells_per_write}.
     #[arg(min_items = 1)]
     pub cells: TypedField<CellsIn>,
     /// Write over cells holding a formula. Default false.

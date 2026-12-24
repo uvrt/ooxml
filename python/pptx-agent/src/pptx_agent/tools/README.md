@@ -136,6 +136,14 @@ slides, design facts, a check -- each answered as alone, within its own size bud
 refused naming the role it needs; a reviewer reports each finding with the call that would
 fix it, for a writer (`roles=["review", "edit"]`, or the default) to apply in one batch.
 
+**A new slide in one batch.** `ppt_add_slide` with `ref: "page"`, and later ops of the batch
+write to it before any reply has given its shape ids: `$page/title`, `$page/2`,
+`$page/Content Placeholder 3`. The word after the slide is read as a placeholder's type, then
+its idx, then its name (`body` and `content` stand for each other where a slide has only one
+kind); `describe` lists each layout's types and idx. One word for several placeholders, or for
+none, is refused with the slide's placeholders and their addresses. `$page.2` is a shape by
+id, `$page/notes` the notes. A picture placed in a placeholder keeps its address.
+
 **Spacing in a review.** A reviewer judging gaps by eye passes the tight ones; `check` with
 `spacing` measures them. `{"doc": "d1", "slides": [1], "spacing": 8}` adds `spacing`, the
 gaps below 8 pt nearest first -- `{"between": ["257.3", "257.4"], "axis": "y", "gap": 4.0}`

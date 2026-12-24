@@ -28,7 +28,7 @@ pub struct ReadOp {
     batchable = false
 )]
 pub struct ReadBatch {
-    /// The reading calls, at most 200.
+    /// The reading calls, at most {max_batch_ops}.
     #[arg(min_items = 1)]
     pub ops: Vec<ReadOp>,
 }

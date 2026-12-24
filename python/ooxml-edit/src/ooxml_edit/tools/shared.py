@@ -415,8 +415,8 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
          kind_descriptions={"stories": _STORY_TEXTS}),
     # S8
     Spec("render",
-         "Render slides or pages to PNG to look at them, at most 4 per call. Images cost "
-         "tokens; the result states how many.",
+         "Render slides or pages to PNG to look at them, at most {images_per_render} per "
+         "call. Images cost tokens; the result states how many.",
          {"doc": _DOC,
           "slides": _slide_addresses("; layouts L2, masters M0"),
           "pages": _pages(""),
@@ -643,11 +643,15 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
          "tools.",
          {"ops": array(obj({"tool": string(),
                             "arguments": free_object("That tool's arguments.")}),
-                       "The calls in order, at most 200; later ops may use earlier refs.",
-                       min_items=1),
+                       "The calls in order, at most {max_batch_ops}; later ops may use "
+                       "earlier refs.", min_items=1),
           "atomic": boolean("All or none.", optional=True)},
          documents=_no_documents, mutates=True, strict=False, batchable=False,
-         composite=True, role=ANY_ROLE),
+         composite=True, role=ANY_ROLE,
+         # Round 77: a new slide's placeholders, before the reply that lists their ids.
+         kind_descriptions={"ops": {
+             "pptx": "The calls in order, at most {max_batch_ops}; later ops may use earlier "
+                     "refs ($page/title: a new slide's title)."}}),
     # round 32, R15: many reads in one turn, for a reader too
     Spec("read_batch",
          "Read many things in one call: reading calls (describe, find, check, query, "
@@ -655,7 +659,7 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
          "more reads. Changes nothing.",
          {"ops": array(obj({"tool": string(),
                             "arguments": free_object("That tool's arguments.")}),
-                       "The reading calls, at most 200.", min_items=1)},
+                       "The reading calls, at most {max_batch_ops}.", min_items=1)},
          documents=_no_documents, strict=False, batchable=False, composite=True),
 ]}
 
