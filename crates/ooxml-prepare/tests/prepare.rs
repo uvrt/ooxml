@@ -341,3 +341,38 @@ fn vectors_are_drawn_at_the_overview_size() {
     let prepared = prepare(&emf[..], &with(options(64, 1536, 0), |o| o.metafile = Some(metafile))).unwrap();
     assert_eq!((prepared.format, prepared.overview.pixels.0), (PictureFormat::Emf, 64));
 }
+
+/// A 4 x 4 px green PNG.
+const GREEN: &str =
+    "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAEUlEQVR4nGNgaGD4j4JJFwAAGmkX8QJJHLYAAAAASUVORK5CYII=";
+
+/// A picture an SVG links to outside itself is not drawn, and a note says so without naming
+/// it; one held in the SVG draws, with no such note.
+#[test]
+fn an_svg_links_to_no_file() {
+    let folder = std::env::temp_dir().join(format!("ooxml-prepare-links-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("made%20up.png");
+    let picture = png_of(4, 4, png::ColorType::Rgba, &[0, 128, 0, 255].repeat(16));
+    std::fs::write(&file, &picture).unwrap();
+    let drawn = |href: &str| {
+        [
+            format!(r#"<image width="8" height="8" href="{href}"/>"#),
+            format!(
+                r#"<filter id="f" x="0" y="0" width="1" height="1"><feImage href="{href}"/></filter><rect width="8" height="8" filter="url(#f)"/>"#
+            ),
+        ]
+        .map(|content| {
+            let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8">{content}</svg>"#);
+            let prepared = prepare(svg.as_bytes(), &options(8, 8, 0)).unwrap();
+            let (.., pixels) = decoded(&prepared.overview.data);
+            assert!(!noted(&prepared, "made"), "{:?}", prepared.notes);
+            (pixels.iter().any(|b| *b != 0), noted(&prepared, "links to"))
+        })
+    };
+    let linked = drawn(&file.display().to_string());
+    let scheme = drawn(&format!("file://{}", file.display()));
+    std::fs::remove_dir_all(&folder).unwrap();
+    assert_eq!((linked, scheme), ([(false, true); 2], [(false, true); 2]));
+    assert_eq!(drawn(&format!("data:image/png;base64,{GREEN}")), [(true, false); 2]);
+}

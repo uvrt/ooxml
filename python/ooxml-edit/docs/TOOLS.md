@@ -626,6 +626,12 @@ one object `{"K7-1": "K7.01"}`, read as `[{"table": "K7-1", "data": "K7.01"}]` i
 has no object of free keys) and a model naturally writes the object; a line in the
 result's warnings says it was read.
 
+*What a definition shows and what a call may hold.* Three more validation keywords keep a strict
+definition within Claude's 24 optional arguments: `sentRequired` shows an argument as required
+that a call may leave out, `notSent` leaves one out of the definition that is still read
+(`ppt_set_shape`'s `target` beside `targets`), and `orText` names the argument a string given
+for an object is read as (`"shadow": "none"` as `{"color": "none"}`), with a line in the warnings.
+
 **Blank points** (round 29). Values given by position take `null` for a blank point too
 (`values`, and `data`'s `values` for `add`; the validation schema's `orNull`, which the
 canonical schema leaves out -- the descriptions say `null` -- and the OpenAI strict form

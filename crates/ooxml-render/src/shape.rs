@@ -8,13 +8,15 @@
 
 use crate::bevel::render_bevel;
 use crate::context::Painter;
-use crate::effect::{render_blip_effects, render_effects};
-use crate::fill::{fill_attrs, markers, outline_attrs, tile_pattern};
+use crate::effect::{around, render_blip_effects, render_effects};
+use crate::fill::{fill_attrs, markers, outline_attrs, tile_pattern, ShapeFrame};
 use crate::geometry::{render_geometry, TextGeometry};
-use crate::rules::CustomPathStrokes;
+use crate::rules::{CustomPathOverlaps, EffectShapes};
 use crate::text::{render_text_body, sp_autofit_height};
 use crate::units::emu_to_px;
-use ooxml_drawingml::drawable::{CellBorders, Connector, Geometry, Image, Outline, Shape, Table, TextBody, Transform};
+use ooxml_drawingml::drawable::{
+    CellBorders, Connector, Effects, Fill, Geometry, Image, Outline, Shape, Table, TextBody, Transform,
+};
 use ooxml_drawingml::layout::table::row_heights;
 use ooxml_drawingml::layout::Autofit;
 use ooxml_scene::markup::{Attr, Element, Op, Sep, Tag, Value};
@@ -53,8 +55,89 @@ fn placed(t: &Transform, filter: Option<Attr>) -> Element {
     g
 }
 
-fn scale_paths(painter: &Painter<'_>) -> bool {
-    painter.rules.custom_path_strokes == CustomPathStrokes::Stated
+/// `attribute` (`fill-rule`, in a clip path `clip-rule`) where a custom path's overlapping
+/// parts are holes.
+fn holes(painter: &Painter<'_>, attribute: &'static str) -> Option<&'static str> {
+    (painter.rules.custom_path_overlaps == CustomPathOverlaps::Holes).then_some(attribute)
+}
+
+/// The box `bounds`, in the space of an element placed by `t`, takes in the space it is
+/// placed in.
+fn placed_bounds(t: &Transform, (x0, y0, x1, y1): (f64, f64, f64, f64)) -> (f64, f64, f64, f64) {
+    let (w, h) = (emu_to_px(t.extent_width), emu_to_px(t.extent_height));
+    let (sin, cos) = t.rotation.to_radians().sin_cos();
+    let middle = (emu_to_px(t.offset_x) + w / 2.0, emu_to_px(t.offset_y) + h / 2.0);
+    let corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].map(|(x, y)| {
+        let dx = if t.flip_h { w / 2.0 - x } else { x - w / 2.0 };
+        let dy = if t.flip_v { h / 2.0 - y } else { y - h / 2.0 };
+        (middle.0 + dx * cos - dy * sin, middle.1 + dx * sin + dy * cos)
+    });
+    corners.iter().fold(
+        (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY),
+        |b, (x, y)| (b.0.min(*x), b.1.min(*y), b.2.max(*x), b.3.max(*y)),
+    )
+}
+
+/// An element's effects: the filter, and whether it goes around the element's placement.
+struct Cast {
+    filter: Option<Attr>,
+    outside: bool,
+}
+
+impl Cast {
+    /// The filter of `effects` for an element placed by `t` that draws within `bounds` in its
+    /// own space. A shadow of a turned or flipped element is cast outside its placement where
+    /// the rules measured its direction: a renderer that offsets a filter's image in the
+    /// page's axes (resvg) and one that turns it with the element (a browser) then agree.
+    fn of(
+        effects: Option<&Effects>,
+        t: &Transform,
+        painter: &mut Painter<'_>,
+        bounds: Option<(f64, f64, f64, f64)>,
+    ) -> Cast {
+        let outside = painter.rules.effects == EffectShapes::ThirdRadius
+            && (t.rotation != 0.0 || t.flip_h || t.flip_v)
+            && effects.is_some_and(|e| e.outer_shadow.is_some() || e.inner_shadow.is_some());
+        let filter = if outside {
+            let bounds = bounds.map(|b| placed_bounds(t, b));
+            render_effects(effects.map(|e| around(e, t)).as_ref(), painter, bounds)
+        } else {
+            render_effects(effects, painter, bounds)
+        };
+        Cast { filter, outside }
+    }
+
+    /// `drawn` and then `words`, placed by `t`, the filter on both, or on `drawn` alone where
+    /// the words are `apart`.
+    fn placed(self, t: &Transform, mut drawn: Vec<Element>, words: Vec<Element>, apart: bool) -> Element {
+        let around = |filter: Attr, held: Element| {
+            let mut g = Element::open(Tag::G);
+            g.attrs.push(filter);
+            g.holding(vec![held])
+        };
+        match self.filter {
+            Some(filter) if self.outside => {
+                let apart = apart && !words.is_empty();
+                if !apart {
+                    drawn.extend(words);
+                    return around(filter, placed(t, None).holding(drawn));
+                }
+                let cast = around(filter, placed(t, None).holding(drawn));
+                Element::open(Tag::G).holding(vec![cast, placed(t, None).holding(words)])
+            }
+            Some(filter) if apart => {
+                let mut inner = Element::open(Tag::G);
+                inner.attrs.push(filter);
+                let mut held = vec![inner.holding(drawn)];
+                held.extend(words);
+                placed(t, None).holding(held)
+            }
+            filter => {
+                drawn.extend(words);
+                placed(t, filter).holding(drawn)
+            }
+        }
+    }
 }
 
 /// The shape's geometry as `text_rect` takes it: `None` (the whole box) for a `rect`.
@@ -69,6 +152,9 @@ pub fn text_geometry(shape: &Shape) -> Option<TextGeometry<'_>> {
 fn outline_width(outline: Option<&Outline>) -> f64 {
     outline.map_or(0.0, |o| o.width)
 }
+
+/// How far an arrowhead reaches from its line, in line widths.
+const ARROW_REACH: f64 = 5.0;
 
 const BOXED_PRESETS: [&str; 12] = [
     "rect",
@@ -93,6 +179,9 @@ fn drawn_bounds(
     h: f64,
     outline: Option<&Outline>,
 ) -> Option<(f64, f64, f64, f64)> {
+    if let Some(flat) = flat_bounds(w, h, outline) {
+        return Some(flat);
+    }
     if let Some(g) = geometry {
         if !matches!(g, Geometry::Preset { name, .. } if BOXED_PRESETS.contains(&name.as_str())) {
             return None;
@@ -103,6 +192,13 @@ fn drawn_bounds(
         _ => 0.0,
     };
     Some((-reach, -reach, w + reach, h + reach))
+}
+
+/// What a line straight across or down draws within, its arrowheads too: it has no box a
+/// filter's region could be a share of, and with an empty region it is not drawn at all.
+fn flat_bounds(w: f64, h: f64, outline: Option<&Outline>) -> Option<(f64, f64, f64, f64)> {
+    let reach = ARROW_REACH * emu_to_px(outline_width(outline)).max(1.0);
+    (w == 0.0 || h == 0.0).then_some((-reach, -reach, w + reach, h + reach))
 }
 
 fn turned(t: &Transform, painter: &Painter<'_>) -> bool {
@@ -171,34 +267,44 @@ pub fn render_shape(shape: &Shape, painter: &mut Painter<'_>) -> Element {
         }
     }
     let (w, h) = (emu_to_px(transform.extent_width), emu_to_px(transform.extent_height));
-    let mut styles = fill_attrs(shape.fill.as_ref(), painter, Some((0.0, 0.0, w, h)), None);
+    let round = matches!(&shape.geometry, Geometry::Preset { name, .. } if name == "ellipse").then(|| ShapeFrame {
+        rectangular: false,
+        ..ShapeFrame::default()
+    });
+    // only a gradient's rings follow the outline: a pattern takes no frame here
+    let frame = round.as_ref().filter(|_| matches!(shape.fill, Some(Fill::Gradient(_))));
+    let mut styles = fill_attrs(shape.fill.as_ref(), painter, Some((0.0, 0.0, w, h)), frame);
     styles.extend(outline_attrs(shape.outline.as_ref(), painter, None, None));
-    let bounds = if has_text(shape.text.as_ref()) || turned(&transform, painter) {
-        None
+    // a filled shape's text casts no shadow and keeps its edge, where that was measured
+    let apart = painter.rules.effects == EffectShapes::ThirdRadius
+        && has_text(shape.text.as_ref())
+        && !matches!(shape.fill, None | Some(Fill::None));
+    let bounds = if (has_text(shape.text.as_ref()) && !apart) || turned(&transform, painter) {
+        flat_bounds(w, h, shape.outline.as_ref())
     } else {
         drawn_bounds(Some(&shape.geometry), w, h, shape.outline.as_ref())
     };
-    let filter = render_effects(shape.effects.as_ref(), painter, bounds);
+    let cast = Cast::of(shape.effects.as_ref(), &transform, painter, bounds);
     let relief = render_bevel(
         shape.three_d.as_ref(),
         painter,
         three_d_bounds(w, h, shape.outline.as_ref()),
     );
-    let mut g = placed(&transform, filter);
-    // its own group: the geometry may carry a transform of its own (a scaled custom path)
-    let geometry = styled(render_geometry(&shape.geometry, w, h, scale_paths(painter)), styles);
-    g = g.holding(under_relief(relief, vec![geometry]));
+    let geometry = styled(
+        render_geometry(&shape.geometry, w, h, holes(painter, "fill-rule")),
+        styles,
+    );
+    let drawn = under_relief(relief, vec![geometry]);
+    let mut words = Vec::new();
     if shape.text.is_some() {
         let mut text = shape_text(shape, &transform, painter);
         if let (false, Some(owner), true) = (text.is_empty(), &shape.meta.element_id, painter.edit_marks) {
             let kind = if owner.contains('/') { "diagram" } else { "shape" };
             text = vec![Element::open(Tag::G).word("data-pptx-text", kind).holding(text)];
         }
-        for t in text {
-            g.push(t);
-        }
+        words = text;
     }
-    g
+    cast.placed(&transform, drawn, words, apart)
 }
 
 /// A connector.
@@ -206,18 +312,15 @@ pub fn render_connector(connector: &Connector, painter: &mut Painter<'_>) -> Ele
     let t = &connector.transform;
     let (w, h) = (emu_to_px(t.extent_width), emu_to_px(t.extent_height));
     let mut styles = outline_attrs(connector.outline.as_ref(), painter, None, None);
-    let filter = render_effects(connector.effects.as_ref(), painter, None);
+    let bounds = flat_bounds(w, h, connector.outline.as_ref());
+    let cast = Cast::of(connector.effects.as_ref(), t, painter, bounds);
     styles.push(Attr {
         name: "fill",
         value: Value::Word("none".into()),
     });
     styles.extend(markers(connector.outline.as_ref(), painter));
-    let mut g = placed(t, filter);
-    g.push(styled(
-        render_geometry(&connector.geometry, w, h, scale_paths(painter)),
-        styles,
-    ));
-    g
+    let geometry = render_geometry(&connector.geometry, w, h, holes(painter, "fill-rule"));
+    cast.placed(t, vec![styled(geometry, styles)], Vec::new(), false)
 }
 
 fn is_plain_rect(geometry: &Geometry) -> bool {
@@ -287,7 +390,7 @@ pub fn render_image(image: &Image, painter: &mut Painter<'_>) -> Element {
     } else {
         image_bounds(image, w, h)
     };
-    let filter = render_effects(image.effects.as_ref(), painter, bounds);
+    let cast = Cast::of(image.effects.as_ref(), t, painter, bounds);
     let blip = render_blip_effects(image.blip_effects.as_ref(), painter);
     let mut clip = None;
     if let Some(g) = image.geometry.as_ref().filter(|g| !is_plain_rect(g)) {
@@ -295,7 +398,7 @@ pub fn render_image(image: &Image, painter: &mut Painter<'_>) -> Element {
         painter.add_def(
             Element::open(Tag::ClipPath)
                 .word("id", &id)
-                .holding(vec![render_geometry(g, w, h, false)]),
+                .holding(vec![render_geometry(g, w, h, holes(painter, "clip-rule"))]),
         );
         clip = Some(Attr {
             name: "clip-path",
@@ -344,16 +447,33 @@ pub fn render_image(image: &Image, painter: &mut Painter<'_>) -> Element {
         }];
         styles.extend(outline_attrs(Some(outline), painter, None, None));
         let geometry = image.geometry.clone().unwrap_or_default();
-        inner.push(styled(render_geometry(&geometry, w, h, scale_paths(painter)), styles));
+        inner.push(styled(render_geometry(&geometry, w, h, None), styles));
     }
-    let mut g = placed(t, filter);
-    g.attrs.extend(clip);
     let relief = render_bevel(
         image.three_d.as_ref(),
         painter,
         three_d_bounds(w, h, image.outline.as_ref()),
     );
-    g.holding(under_relief(relief, inner))
+    cut(cast, t, painter, clip, under_relief(relief, inner))
+}
+
+/// A picture's `drawn` placed by `t`, cut to its shape by `clip`: a clip beside a filter cuts what
+/// the filter drew, so where the rules measured it the clip is inside, and the shadow the cut
+/// picture's.
+fn cut(cast: Cast, t: &Transform, painter: &Painter<'_>, clip: Option<Attr>, drawn: Vec<Element>) -> Element {
+    let inside = painter.rules.effects == EffectShapes::ThirdRadius && cast.filter.is_some();
+    match clip {
+        Some(clip) if inside => {
+            let mut held = Element::open(Tag::G);
+            held.attrs.push(clip);
+            cast.placed(t, vec![held.holding(drawn)], Vec::new(), false)
+        }
+        clip => {
+            let mut g = cast.placed(t, drawn, Vec::new(), false);
+            g.attrs.extend(clip);
+            g
+        }
+    }
 }
 
 /// `children` in a group of their own under a 3-D relief's filter, where there is one.

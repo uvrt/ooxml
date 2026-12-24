@@ -129,4 +129,27 @@ mod tests {
         let png = fallback(&svg, (8, 4), &PictureInputs::default()).unwrap_or_default();
         assert_eq!(ooxml_drawingml::picture_header::image_pixel_size(&png), Some((8, 4)));
     }
+
+    /// A 4 x 4 px green PNG.
+    const GREEN: &str =
+        "iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAEUlEQVR4nGNgaGD4j4JJFwAAGmkX8QJJHLYAAAAASUVORK5CYII=";
+
+    /// A picture the SVG links to outside itself is not in the PNG stored for it.
+    #[test]
+    fn a_linked_file_is_not_in_the_fallback() {
+        let file = std::env::temp_dir().join(format!("ooxml-fallback-link-{}.png", std::process::id()));
+        let written = std::fs::write(&file, ooxml_base::base64::decode(GREEN).unwrap_or_default());
+        assert!(written.is_ok());
+        let drawn = |href: &str| {
+            let svg = format!(
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><image width="8" height="8" href="{href}"/></svg>"#
+            );
+            fallback(&Arc::from(svg.into_bytes()), (8, 8), &PictureInputs::default()).unwrap_or_default()
+        };
+        let (nothing, linked) = (drawn(""), drawn(&file.display().to_string()));
+        let held = drawn(&format!("data:image/png;base64,{GREEN}"));
+        let _ = std::fs::remove_file(&file);
+        assert!(!nothing.is_empty() && held != nothing);
+        assert_eq!(linked, nothing);
+    }
 }

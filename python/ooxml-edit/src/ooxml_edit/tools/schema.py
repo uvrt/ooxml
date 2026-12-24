@@ -84,14 +84,24 @@ SUBSET_KEYWORDS = frozenset({
 #: ``[{first: a, second: b}, ...]`` in its order (round 52): pairs a strict decoder writes as
 #: an array -- the subset has no object of free keys -- and a model naturally writes as one
 #: object.  Never sent; the result's warnings say what was read.
+#: ``orText`` (on an object, the name of a string property of its) lets the dispatcher take a
+#: string in the object's place, read as the object with only that property (round 75):
+#: ``shadow: "none"`` for ``{color: "none"}``.  Never sent.
+#: ``sentRequired`` (``true``, on an optional property) lists the property as required in the
+#: canonical schema only: a model always writes it, a call without it is taken all the same.
+#: ``notSent`` (``true``, on an optional property) leaves the property out of the canonical
+#: schema: a call that gives it is taken as before another property said it (round 75).
 BOUND_KEYWORDS = frozenset({"minimum", "maximum", "minLength", "maxLength", "maxItems",
                             "orInteger", "orNumber", "orBool", "valueAliases", "orNull",
-                            "orSingle", "orMap"})
+                            "orSingle", "orMap", "orText", "sentRequired", "notSent"})
 
 #: Words that make a property name a file-system path.  The tool layer has no paths: inputs
 #: are blob handles, outputs go to the application.
 PATH_WORDS = frozenset({"path", "paths", "file", "files", "filename", "filepath", "dir",
                         "dirs", "directory", "folder", "filesystem"})
+#: Properties so named that are no file-system path, by tool (``crates/ooxml-tools``'
+#: ``check::NOT_PATHS``): ``ppt_add_shape``'s ``path`` is SVG path data, a shape's outline.
+NOT_PATHS: Mapping[str, tuple[str, ...]] = {"ppt_add_shape": ("$.items[].path",)}
 
 
 class SubsetError(ValueError):
@@ -106,13 +116,14 @@ class SubsetError(ValueError):
 
 
 def subset_problems(schema: Mapping[str, Any], *, allow_bounds: bool = False,
-                    allow_free: bool = False) -> list[str]:
+                    allow_free: bool = False, not_paths: tuple[str, ...] = ()) -> list[str]:
     """Every way ``schema`` leaves the common strict subset; empty when it is inside.
 
     With ``allow_bounds`` the dispatcher's bound keywords are accepted too (a validation
     schema); without, the schema must be exactly what a provider is sent.  With
     ``allow_free`` a free-form object (:func:`is_free`) is accepted: only for a tool that is
-    never sent strict.
+    never sent strict.  ``not_paths`` are the places whose name is a path's but whose value is
+    not (:data:`NOT_PATHS`).
     """
     problems: list[str] = []
     if not isinstance(schema, Mapping):
@@ -124,7 +135,12 @@ def subset_problems(schema: Mapping[str, Any], *, allow_bounds: bool = False,
                 allow_free=allow_free)
     if enum_total[0] > MAX_ENUM_TOTAL:
         problems.append(f"{enum_total[0]} enum values in total; at most {MAX_ENUM_TOTAL}")
-    return problems
+    excepted = {_path_problem(where) for where in not_paths}
+    return [problem for problem in problems if problem not in excepted]
+
+
+def _path_problem(where: str) -> str:
+    return f"{where}: a path parameter; take a blob handle instead"
 
 
 def check_subset(schema: Mapping[str, Any], *, allow_bounds: bool = False,
@@ -202,6 +218,12 @@ def _check_node(node: Any, where: str, depth: int, problems: list[str], enum_tot
         problems.append(f"{where}: orNull must be true")
     if "orSingle" in node and (node["orSingle"] is not True or kind != "array"):
         problems.append(f"{where}: orSingle must be true, on an array")
+    for key in ("sentRequired", "notSent"):
+        if key in node and node[key] is not True:
+            problems.append(f"{where}: {key} must be true")
+    if "orText" in node and (kind != "object" or (node.get("properties") or {}).get(
+            node["orText"], {}).get("type") != "string"):
+        problems.append(f"{where}: orText must name a string property, on an object")
     if "orMap" in node and (node["orMap"] is not True or kind != "array"
                             or _pair_names(node.get("items")) is None):
         problems.append(f"{where}: orMap must be true, on an array of objects of two required "
@@ -241,7 +263,7 @@ def _check_node(node: Any, where: str, depth: int, problems: list[str], enum_tot
             if not NAME.match(name):
                 problems.append(f"{where}.{name}: the name does not match {NAME.pattern}")
             if is_path_name(name):
-                problems.append(f"{where}.{name}: a path parameter; take a blob handle instead")
+                problems.append(_path_problem(f"{where}.{name}"))
             _check_node(child, f"{where}.{name}", depth + 1, problems, enum_total, allow_bounds,
                         allow_free=allow_free)
     elif "properties" in node or "required" in node or "additionalProperties" in node:
@@ -268,6 +290,8 @@ def canonical(schema: Mapping[str, Any]) -> dict[str, Any]:
 
     def strip(node: Any) -> Any:
         if isinstance(node, Mapping):
+            if isinstance(node.get("properties"), Mapping):
+                node = _as_listed(node)
             return {key: strip(value) for key, value in node.items()
                     if key not in BOUND_KEYWORDS}
         if isinstance(node, list):
@@ -275,6 +299,15 @@ def canonical(schema: Mapping[str, Any]) -> dict[str, Any]:
         return node
 
     return strip(copy.deepcopy(dict(schema)))
+
+
+def _as_listed(node: Mapping[str, Any]) -> dict[str, Any]:
+    """An object node with ``sentRequired`` and ``notSent`` applied to its properties."""
+    sent = {name: child for name, child in node["properties"].items()
+            if not (isinstance(child, Mapping) and child.get("notSent"))}
+    required = [name for name, child in sent.items() if name in node.get("required", ())
+                or isinstance(child, Mapping) and child.get("sentRequired")]
+    return {**node, "properties": sent, **({"required": required} if required else {})}
 
 
 def required_first(schema: Mapping[str, Any]) -> dict[str, Any]:
@@ -523,6 +556,9 @@ def _validate(node: Mapping[str, Any], value: Any, where: str, notes: list[str],
     if value is None and node.get("orNull"):
         return None
     if kind == "object":
+        if node.get("orText") and isinstance(value, str):
+            notes.append(f"{label}: {value!r} read as {({node['orText']: value})!r}")
+            value = {node["orText"]: value}
         if not isinstance(value, Mapping):
             raise CallError(f"{label} must be an object", where or None)
         if is_free(node):

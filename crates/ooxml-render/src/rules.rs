@@ -18,10 +18,25 @@ use ooxml_text::WordBreaks;
 /// How a gradient is laid over its shape.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Gradients {
-    /// Across the shape's box in box units, stops as stated (PowerPoint's, as pptx2svg draws).
+    /// A linear one across the shape's box in box units, stops as stated (PowerPoint's, as
+    /// pptx2svg draws); one from the middle outwards in Word's geometry, which PowerPoint's
+    /// is (observation `shape-effects-2026-12-24`), its stops' opacity kept.
     BoundingBox,
     /// Word's measured geometry.
     Office,
+}
+
+/// How a shape's shadow and soft edge are drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EffectShapes {
+    /// A shadow's blur of half its radius; a soft edge half gone at the outline; both on the
+    /// shape's text too; a shadow always turning with its shape (as docx2svg draws them:
+    /// unmeasured in Word).
+    HalfRadius,
+    /// PowerPoint's (observation `shape-effects-2026-12-24`): a shadow's blur of a third of
+    /// its radius, its direction kept to the page where `rotWithShape` is off; a soft edge gone
+    /// at the outline and whole two radii in; neither on the text of a filled shape.
+    ThirdRadius,
 }
 
 /// How a preset dash is drawn.
@@ -42,13 +57,14 @@ pub enum PatternPhase {
     Page,
 }
 
-/// How a custom path is put on its shape.
+/// What a custom path's parts that lie over one another are filled with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CustomPathStrokes {
-    /// By a `scale()` on the path, which scales its outline too.
-    Scaled,
-    /// The coordinates scaled, the outline at its stated width.
-    Stated,
+pub enum CustomPathOverlaps {
+    /// The fill, unless they run in opposite directions (SVG's `nonzero`).
+    Filled,
+    /// Nothing where two of them cover, whichever way they run (SVG's `evenodd`): PowerPoint's,
+    /// measured (`powerpoint/observations/freeform-paths.json`).
+    Holes,
 }
 
 /// How bold East Asian text in a face with no bold cut is drawn.
@@ -67,6 +83,8 @@ pub struct DrawingRules {
     pub name: &'static str,
     /// Gradients.
     pub gradients: Gradients,
+    /// Shadows and soft edges.
+    pub effects: EffectShapes,
     /// Dashes.
     pub dashes: Dashes,
     /// Arrowheads as SVG markers (`true`) or Word's drawn heads.
@@ -80,8 +98,8 @@ pub struct DrawingRules {
     /// How far inside its text rectangle a shape lays its text, as a fraction of its
     /// outline's width.
     pub text_outline_inset: f64,
-    /// Custom paths.
-    pub custom_path_strokes: CustomPathStrokes,
+    /// Custom paths' overlapping parts.
+    pub custom_path_overlaps: CustomPathOverlaps,
     /// The resolution a run's glyphs are drawn on, dots an inch.
     pub text_size_grid: Option<u32>,
     /// The first baseline.
@@ -211,13 +229,14 @@ impl DrawingRules {
 pub const POWERPOINT: DrawingRules = DrawingRules {
     name: "powerpoint",
     gradients: Gradients::BoundingBox,
+    effects: EffectShapes::ThirdRadius,
     dashes: Dashes::StrokeWidth,
     arrowhead_markers: true,
     default_join: None,
     pattern_phase: PatternPhase::Shape,
     unstated_pattern_colours: UnstatedPatternColours::BlackOnWhite,
     text_outline_inset: 0.0,
-    custom_path_strokes: CustomPathStrokes::Scaled,
+    custom_path_overlaps: CustomPathOverlaps::Holes,
     text_size_grid: None,
     first_baseline: FirstBaseline::Box,
     autofit: Autofit::Stored,
@@ -285,13 +304,14 @@ pub const POWERPOINT: DrawingRules = DrawingRules {
 pub const WORD: DrawingRules = DrawingRules {
     name: "word",
     gradients: Gradients::Office,
+    effects: EffectShapes::HalfRadius,
     dashes: Dashes::Office,
     arrowhead_markers: false,
     default_join: Some("round"),
     pattern_phase: PatternPhase::Page,
     unstated_pattern_colours: UnstatedPatternColours::NotStated,
     text_outline_inset: 0.5,
-    custom_path_strokes: CustomPathStrokes::Stated,
+    custom_path_overlaps: CustomPathOverlaps::Filled,
     text_size_grid: Some(300),
     first_baseline: FirstBaseline::Descent,
     autofit: Autofit::Fit,

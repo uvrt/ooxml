@@ -873,6 +873,7 @@ dependencies = [
  "ooxml-schema",
  "ooxml-text",
  "ooxml-xml",
+ "svgtypes",
  "thiserror",
 ]
 

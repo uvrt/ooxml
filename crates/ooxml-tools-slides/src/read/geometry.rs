@@ -2,9 +2,11 @@
 //! `_shape_json`: one per shape of each sheet asked for, a group before its members, with its
 //! place in the stacking order, its frame and what it draws on the slide
 //! (`ooxml_slides_layout::resolve::geometry`; a table's height its rows' as fitted,
-//! `fit_tables`), its fill and outline (the colour as written with the colour it resolves to),
+//! `fit_tables`), its fill and outline (the colour as written with the colour it resolves to), its gradient,
+//! shadow and soft edge (`effects`),
 //! its text's sizes and colours and its symbols (`symbols`), its connections, its picture's pixels
-//! and its table's cells.
+//! and its table's cells; a freeform's outline as the path data `ppt_add_shape` takes
+//! ([`outline`]), in the points of its `box`.
 //!
 //! What a shape looks like is the resolver's (`SheetContext`): the kind of fill drawn, the
 //! colour drawn and the colour as stated where the resolver chose it (`FillSource`), the
@@ -15,15 +17,19 @@
 
 use crate::checks::Measuring;
 use crate::read::compact::Listed;
+use crate::read::effects::{drawn_gradient_json, effects_into, gradient_json};
 use crate::read::faces::{asked, faces_json, Drawing};
 use crate::read::outline::{related, ReadError, REL};
 use crate::read::sheet::{box_pt, pt, Frame, Member, Shape, Sheet};
 use ooxml_base::pyfmt::{general, round2};
 use ooxml_base::pystr::py_int;
 use ooxml_colour::SourceColour;
+use ooxml_drawingml::freeform::path_data;
 use ooxml_drawingml::read::colour::colour_node;
+use ooxml_drawingml::read::geometry::geometry_spec;
 use ooxml_drawingml::resolve::Resolved;
 use ooxml_drawingml::source::Fill;
+use ooxml_schema::a::ShapeProperties;
 use ooxml_slides::{Deck, SlidesError};
 use ooxml_slides_layout::text::ResolvedBody;
 use ooxml_slides_layout::{fit_tables, resolve_slide, Element as Resolution, FillSource, Kind, SheetContext};
@@ -143,6 +149,57 @@ pub(crate) fn media_of(deck: &Deck, part: &str, picture: &Element) -> Option<&'s
         Some("video") => Some("video"),
         Some("audio") => Some("audio"),
         _ => None,
+    }
+}
+
+/// The most characters of a freeform's path an entry gives.
+const PATH_BUDGET: usize = 1_000;
+
+/// A freeform's outline: its `path` in the points of its `box`, whole commands up to
+/// [`PATH_BUDGET`] with how many more there are (`path_left_out`); `path_frame` where the shape
+/// is then turned, flipped or scaled by its group; `path_unread`, why, where path data could
+/// not say it exactly. Nothing for a preset.
+fn outline(shape: &Shape<'_>, bounds: Option<Frame>, drawn: Option<Frame>, data: &mut Map<String, Value>) {
+    let properties = child(shape.element, "spPr").filter(|p| child(p, "custGeom").is_some());
+    let geometry = properties.and_then(|p| geometry_spec(ShapeProperties::of(p)));
+    let (Some(geometry), Some((x, y, w, h))) = (geometry, bounds) else {
+        return;
+    };
+    #[allow(clippy::cast_precision_loss, reason = "a deck's EMU are far below 2^52")]
+    let points = |v: i64| v as f64 / ooxml_slides::EMU_PER_POINT;
+    let commands = match path_data(&geometry, (points(x), points(y), points(w), points(h))) {
+        Ok(commands) => commands,
+        Err(why) => {
+            data.insert("path_unread".into(), Value::from(why));
+            return;
+        }
+    };
+    let mut path = String::new();
+    let mut given = 0;
+    for command in &commands {
+        if path.len() + command.len() >= PATH_BUDGET {
+            break;
+        }
+        if given > 0 {
+            path.push(' ');
+        }
+        path.push_str(command);
+        given += 1;
+    }
+    data.insert("path".into(), Value::from(path));
+    if given < commands.len() {
+        data.insert("path_left_out".into(), Value::from(commands.len() - given));
+    }
+    let set = |name: &str| {
+        xfrm_of(shape)
+            .and_then(|x| attr(x, name))
+            .is_some_and(|v| v != "0" && v != "false")
+    };
+    if set("rot") || set("flipH") || set("flipV") || (drawn.is_some() && drawn != bounds) {
+        data.insert(
+            "path_frame".into(),
+            Value::from("box, before rotation, flips and group"),
+        );
     }
 }
 
@@ -283,9 +340,8 @@ impl At<'_, '_> {
         let kind = shape.kind();
         if kind == "sp" {
             data.insert("preset".into(), shape.preset().map_or(Value::Null, Value::from));
-            if let Some(fill) = Self::fill(resolved) {
-                data.insert("fill".into(), with_mode(fill, shape));
-            }
+            outline(shape, bounds, drawn, &mut data);
+            Self::filled(shape, resolved, &mut data);
             if let Some((resolution, body)) = resolved.and_then(|r| body_of(r).map(|b| (r, b))) {
                 self.text(shape, resolution.layer, body, &mut data);
             }
@@ -295,6 +351,7 @@ impl At<'_, '_> {
                 data.insert("line".into(), line);
             }
         }
+        effects_into(shape, resolved.and_then(|r| r.effects.as_ref()), &mut data);
         match kind {
             "cxnSp" => {
                 for (end, tag) in [("from", "stCxn"), ("to", "endCxn")] {
@@ -363,6 +420,35 @@ impl At<'_, '_> {
             Resolved::Image(_) => "image",
         };
         Some(json!({ "kind": kind }))
+    }
+
+    /// Its fill, and the gradient where it is one.
+    fn filled(shape: &Shape<'_>, resolved: Option<&Resolution>, data: &mut Map<String, Value>) {
+        if let Some(fill) = Self::fill(resolved) {
+            data.insert("fill".into(), with_mode(fill, shape));
+        }
+        if let Some(gradient) = Self::gradient(resolved) {
+            data.insert("gradient".into(), gradient);
+        }
+    }
+
+    /// A gradient it is filled with, as the tools' `gradient` takes one: as the shape or its
+    /// placeholder states it, else (its theme's) as drawn.
+    fn gradient(resolved: Option<&Resolution>) -> Option<Value> {
+        let Kind::Shape(look) = &resolved?.kind else {
+            return None;
+        };
+        if let Some(FillSource::Stated {
+            fill: Fill::Gradient(stated),
+            ..
+        }) = look.fill_source.as_ref()
+        {
+            return Some(gradient_json(stated));
+        }
+        match &look.fill.as_ref()?.fill {
+            Resolved::Gradient(drawn) => Some(drawn_gradient_json(drawn)),
+            _ => None,
+        }
     }
 
     /// A colour as 0.1's `color_json` gives it: as written and as resolved on this sheet.

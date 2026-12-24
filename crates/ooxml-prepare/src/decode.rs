@@ -11,8 +11,9 @@ use crate::{
     plain, raster, step_for, wants_tiles, Allowed, Image, Kind, Options, Overview, PictureFormat, PrepareError,
     Prepared, Region, Reopen,
 };
-use ooxml_raster::{rasterise, Fit, FontSet, RasterOptions};
+use ooxml_raster::{rasterise, reading_options, Fit, FontSet, RasterOptions};
 use std::io::Read;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The most bytes of SVG read.
 const SVG_BYTES: u64 = 16 << 20;
@@ -155,6 +156,19 @@ fn encoded(raster: &ooxml_raster::Raster, encoding: Encoding) -> Result<(&'stati
     Ok((out.format(), out.finish()?))
 }
 
+/// An SVG's own size, and whether it links to a picture outside itself (which is not followed).
+fn own_size(svg: &str) -> Result<((f64, f64), bool), usvg::Error> {
+    let linked = AtomicBool::new(false);
+    let mut reading = reading_options();
+    reading.image_href_resolver.resolve_string = Box::new(|href, _| {
+        linked.fetch_or(!href.starts_with('#'), Ordering::Relaxed);
+        None
+    });
+    let size = usvg::Tree::from_str(svg, &reading)?.size();
+    let size = (f64::from(size.width()), f64::from(size.height()));
+    Ok((size, linked.load(Ordering::Relaxed)))
+}
+
 /// An EMF, WMF or SVG drawn with its long side at `max_side`: no tiles.
 pub(crate) fn vector<B: Read>(
     body: B,
@@ -197,8 +211,11 @@ pub(crate) fn vector<B: Read>(
         None => {
             let text = data.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&data);
             let svg = String::from_utf8(text.to_vec()).map_err(|_| draw_error("it is not UTF-8 text".into()))?;
-            let tree = usvg::Tree::from_str(&svg, &usvg::Options::default()).map_err(|e| draw_error(e.to_string()))?;
-            (svg, (f64::from(tree.size().width()), f64::from(tree.size().height())))
+            let (size, linked) = own_size(&svg).map_err(|e| draw_error(e.to_string()))?;
+            if linked {
+                notes.push("a picture this SVG links to is not drawn: only pictures held in the SVG are".to_owned());
+            }
+            (svg, size)
         }
     };
     let fit = if natural.0 >= natural.1 {

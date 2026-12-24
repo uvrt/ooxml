@@ -133,6 +133,7 @@ impl<'d> Pictures<'d> {
             },
             str::to_owned,
         );
+        let data = ooxml_raster::inline::from_outside(&mime, data);
         Some(Media { data, mime })
     }
 
@@ -157,6 +158,34 @@ impl<'d> Pictures<'d> {
             if let Some(media) = owner.as_deref().or(part).and_then(|at| self.media(at, rel)) {
                 *data = media.data;
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+
+    use super::*;
+    use ooxml_opc::{Limits, Package};
+    use ooxml_raster::inline::Metafile;
+
+    /// An SVG part that carries the marker of a drawing of ours is not taken for one, and only the
+    /// copy drawn differs: the part, read and saved, is as it was.
+    #[test]
+    fn an_svg_part_is_not_taken_for_a_metafiles_drawing() {
+        let marked = br#"<svg xmlns="http://www.w3.org/2000/svg" data-ooxml-metafile="gdi"><rect/></svg>"#;
+        assert!(Metafile::of(marked).is_some());
+        let package = crate::document::tests::sample_package("", "", marked);
+        let deck = Deck::read(package).unwrap();
+        let master = "ppt/slideMasters/slideMaster1.xml";
+        let media = Pictures::new(&deck).media(master, "rIdDrawn").unwrap();
+        assert_eq!(media.mime, "image/svg+xml");
+        assert!(Metafile::of(&media.data).is_none());
+        let saved = Package::open(Arc::from(deck.package().save().unwrap()), &Limits::default()).unwrap();
+        for package in [deck.package(), &saved] {
+            let part = package.read("ppt/media/drawn.svg").unwrap().unwrap();
+            assert_eq!(&part[..], &marked[..]);
         }
     }
 }

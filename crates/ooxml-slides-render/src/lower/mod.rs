@@ -296,6 +296,7 @@ impl Lowering<'_> {
                 transform: element.transform,
                 child_transform: *child,
                 children: children.iter().filter_map(|c| self.element(c, scope)).collect(),
+                effects,
                 meta: self.meta(element, scope, None),
             })),
             Kind::Diagram(look) => {
@@ -311,6 +312,7 @@ impl Lowering<'_> {
                     transform: element.transform,
                     child_transform: look.child,
                     children: look.children.iter().filter_map(|c| self.element(c, inside)).collect(),
+                    effects: None,
                     meta: self.meta(element, scope, None),
                 }))
             }

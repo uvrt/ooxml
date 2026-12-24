@@ -271,8 +271,9 @@ fn text_rects(fit: &TextFit, placement: &Placement, fitting: &Fitting<'_>) -> Op
     let area = placement.rect_on_slide(area, scale)?;
     let body = &fit.layout.body;
     let horizontal = body.properties.vert == "horz" && body.properties.columns <= 1;
-    let inks = [false, true].map(|seen| {
-        let (l, t, r, b) = horizontal.then(|| ink(fit, fitting, seen)).flatten()?;
+    let inks = horizontal.then(|| ink(fit, fitting)).flatten().unwrap_or_default();
+    let inks = inks.map(|rect| {
+        let (l, t, r, b) = rect?;
         let rect = (
             ox + px_to_emu(l),
             oy + px_to_emu(t),
@@ -285,25 +286,26 @@ fn text_rects(fit: &TextFit, placement: &Placement, fitting: &Fitting<'_>) -> Op
 }
 
 /// Where a one-column horizontal body's text is in its frame, px: across, its lines from the
-/// leftmost start to the rightmost end; down, its block placed by the anchor (0.1's `ink`). With `seen`, only from the first to the
-/// last line with a visible character or a drawn bullet: blank lines around them are left out.
-fn ink(fit: &TextFit, fitting: &Fitting<'_>, seen: bool) -> Option<Rect> {
+/// leftmost start to the rightmost end; down, its block placed by the anchor (0.1's `ink`).
+/// Then the same of the lines from the first to the last with a visible character or a drawn
+/// bullet: blank lines around them are left out.
+fn ink(fit: &TextFit, fitting: &Fitting<'_>) -> Option<[Option<Rect>; 2]> {
     let column = fit.layout.columns.first()?;
     let body = &fit.layout.body;
     let d = &column.dims;
     let wraps = body.properties.wrap != "none";
     let text_width = d.width - d.left - d.right;
-    let (mut left, mut right) = (f64::INFINITY, f64::NEG_INFINITY);
+    let mut across = [(f64::INFINITY, f64::NEG_INFINITY); 2];
     let (mut above, mut below) = (None, 0.0);
     for line in &column.lines {
         let LineContent::Text { segments, bullet } = &line.content else {
             continue;
         };
-        let blank = |text: &str| if seen { text.trim().is_empty() } else { text.is_empty() };
-        if segments.iter().all(|s| blank(&s.text)) && !(seen && bullet.is_some()) {
+        if segments.iter().all(|s| s.text.is_empty()) {
             continue;
         }
-        if seen {
+        let shows = bullet.is_some() || segments.iter().any(|s| !s.text.trim().is_empty());
+        if shows {
             above.get_or_insert(line.baseline - column.lines.first()?.baseline);
             below = column.lines.last()?.baseline - line.baseline;
         }
@@ -323,8 +325,11 @@ fn ink(fit: &TextFit, fitting: &Fitting<'_>, seen: bool) -> Option<Rect> {
         } else {
             start + width
         };
-        (left, right) = (left.min(start), right.max(end));
+        for (left, right) in across.iter_mut().take(if shows { 2 } else { 1 }) {
+            (*left, *right) = (left.min(start), right.max(end));
+        }
     }
+    let [(left, right), (seen_left, seen_right)] = across;
     if !left.is_finite() {
         return None;
     }
@@ -338,7 +343,8 @@ fn ink(fit: &TextFit, fitting: &Fitting<'_>, seen: bool) -> Option<Rect> {
         _ => d.top,
     };
     let bottom = top + (text - 0.2 * tallest).max(0.0);
-    Some((left, top + above.unwrap_or(0.0), right, bottom - below))
+    let seen = above.map(|above| (seen_left, top + above, seen_right, bottom - below));
+    Some([Some((left, top, right, bottom)), seen])
 }
 
 /// The tallest line of `column`'s paragraphs that hold text, px, `a:lnSpc` applied.

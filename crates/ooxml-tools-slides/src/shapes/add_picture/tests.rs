@@ -277,3 +277,32 @@ fn a_frame_kept_follows_the_image_from_its_anchor() {
     let frame = kept_frame(&bounds, (30.0, 30.0), AddPictureKeep::None, AddPictureAnchor::Center);
     assert_eq!((frame.cx, frame.cy), (285_750, 285_750));
 }
+
+/// The PNG `ppt_add_picture` stores beside an SVG holds nothing of a file the SVG links to.
+#[test]
+fn an_svgs_stored_png_holds_no_linked_file() {
+    let file = std::env::temp_dir().join(format!("ooxml-add-picture-link-{}.png", std::process::id()));
+    let mut picture = tiny_skia::Pixmap::new(4, 4).unwrap();
+    picture.fill(tiny_skia::Color::from_rgba8(0, 128, 0, 255));
+    std::fs::write(&file, picture.encode_png().unwrap()).unwrap();
+    let svg = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><image width="96" height="96" href="{}"/></svg>"#,
+        file.display()
+    );
+    let encoded = ooxml_base::base64::encode(svg.as_bytes());
+    let images = json!({"ICONS": {}, "linking": encoded}).as_object().unwrap().clone();
+    let case = json!({
+        "blobs": [["linking.svg", "image/svg+xml", "linking"]],
+        "arguments": {"doc": "d1", "image": "b1", "slide": "s:256", "box": {"x": 100, "y": 120, "w": 72, "h": 72}},
+    });
+    let (reply, parts) = run(&case, &images);
+    std::fs::remove_file(&file).unwrap();
+    reply.unwrap();
+    let stored: Vec<_> = parts
+        .iter()
+        .filter(|(name, _)| name.ends_with(".png"))
+        .filter_map(|(_, data)| data.as_deref())
+        .collect();
+    assert_eq!(stored.len(), 1);
+    assert!(pixels(stored[0]).2.iter().all(|b| *b == 0), "the linked file is drawn");
+}

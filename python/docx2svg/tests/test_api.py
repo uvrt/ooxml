@@ -190,6 +190,26 @@ def test_an_outlined_page_draws_the_pixels_its_text_draws(laid):
     assert svg_to_png(out.svg, **args) == svg_to_png(svg, **args)
 
 
+def test_an_svg_handed_over_opens_no_linked_file(tmp_path):
+    """A picture the SVG links to outside itself is not drawn, nor one an SVG picture in it links
+    to; a picture held in it is (made-up pictures)."""
+    from base64 import b64encode
+
+    root = '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8" viewBox="0 0 8 8"{}>{}</svg>'
+    image = '<image width="8" height="8" href="{}"/>'
+    picture = docx2svg.svg_to_png(root.format("", '<rect width="8" height="8" fill="green"/>'))
+    file = tmp_path / "made-up.png"
+    file.write_bytes(picture)
+    nothing = docx2svg.svg_to_png(root.format("", ""))
+    linking = root.format(' data-ooxml-metafile="gdi"', image.format(file))
+    nested = "data:image/svg+xml;base64," + b64encode(linking.encode()).decode()
+    held = "data:image/png;base64," + b64encode(picture).decode()
+    assert docx2svg.svg_to_png(root.format("", image.format(held))) == picture != nothing
+    drawn = {href: docx2svg.svg_to_png(root.format("", image.format(href))) != nothing
+             for href in (str(file), f"file://{file}", nested)}
+    assert not any(drawn.values()), drawn
+
+
 def test_the_command_line_writes_one_file_per_page(tmp_path, data, laid):
     source = tmp_path / "sweep.docx"
     source.write_bytes(data)

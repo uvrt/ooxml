@@ -231,6 +231,13 @@ struct Measured {
     typed: Vec<Typed>,
 }
 
+impl Measured {
+    /// The id of the shape at `path`.
+    fn id(&self, path: &[usize]) -> Value {
+        self.ids.get(path).map_or(Value::Null, |id| Value::from(id.as_str()))
+    }
+}
+
 /// What the checks ask of each slide: how the call measures, the application's minimum text
 /// sizes, the addresses the call touched, how many layout facts are still wanted, and
 /// whether text boxes whose boxes overlap are collisions too.
@@ -634,12 +641,7 @@ impl Facts {
         self.glyphs.extend(measured.glyphs.iter().cloned());
         self.latin.extend(measured.latin.iter().cloned());
         self.typed.extend(measured.typed.iter().cloned());
-        let id = |path: &Vec<usize>| {
-            measured
-                .ids
-                .get(path)
-                .map_or(Value::Null, |id| Value::from(id.as_str()))
-        };
+        let id = |path: &[usize]| measured.id(path);
         for table in &measured.slack {
             self.slack.push(row_slack_json(id(&table.path), table));
         }
@@ -695,6 +697,12 @@ impl Facts {
                 }
             }
         }
+        self.add_near(measured);
+    }
+
+    /// The texts of `measured` that almost wrap or almost overflow.
+    fn add_near(&mut self, measured: &Measured) {
+        let id = |path: &[usize]| measured.id(path);
         for (path, fit) in &measured.report.fits {
             if let (true, Some(margin)) = (fit.near_wrap(), fit.margin_to_wrap) {
                 let mut entry = Map::new();

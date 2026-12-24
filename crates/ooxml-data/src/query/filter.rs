@@ -332,7 +332,7 @@ impl Test {
             (_, ty) => Kind::Ints(
                 values
                     .iter()
-                    .map(|v| int_range(op, ty, v).map_err(&bad))
+                    .map(|v| int_range(op, ty, v).map_err(bad))
                     .collect::<Result<_, _>>()?,
             ),
         };

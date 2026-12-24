@@ -3,31 +3,33 @@
 //! its id the lowest free one the ledger gives, its name PowerPoint's, its stamp in place),
 //! then its text written as `ppt_set_text` writes it (plain text, or a text spec and a frame;
 //! the values written by reference kept on it), its fill and its outline; each named by its
-//! `ref`; with `fit_height`, grown or shrunk to the least height its text fits at
-//! ([`super::fit`]). The measuring form ([`measure`]) builds the same shapes on a scratch
-//! edit and says what their text needs.
+//! `ref`; one given a `path` a freeform, in its own place ([`path`]); with `fit_height`, grown
+//! or shrunk to the least height its text fits at ([`super::fit`]). The measuring form
+//! ([`measure`]) builds the same shapes on a scratch edit and says what their text needs.
 //!
 //! Must not: check the deck after the edit (the format's checks) or commit (its editor does).
 
-use super::{change_properties, emu, fill_of, outline_of, says_nothing};
+use super::look::{effects_of, effects_said, fill_and_gradient, gradient_of, looked, Look};
+use super::{change_properties, fill_of, outline_of, says_nothing};
 use crate::args::{AddShape, AddShapeItem, AddShapePreset};
 use crate::call::DeckCall;
 use crate::checks::Measuring;
 use crate::edit::{DeckEdit, Working};
 use crate::place::{host_at, Host};
-use crate::read::sheet::pt;
+use crate::read::sheet::{box_pt, pt};
 use crate::shapes::fit::{converged_height, not_a_slide, Fitted};
 use crate::text::facts::{placed, Spot};
 use crate::text::holder::Place;
 use crate::text::spec::{write_spec, Spec};
 use crate::text::{one_text, write_text, Found};
 use ooxml_base::pyfmt::repr_str;
-use ooxml_drawingml::shape_props::{adjustment_values, is_preset, preset_names, set_fill, set_outline, Transform};
+use ooxml_drawingml::shape_props::{adjustment_values, is_preset, preset_names, set_outline, Fill, Transform};
 use ooxml_slides::new_parts::default_language;
-use ooxml_slides::new_shapes::{autoshape, default_name, shape_name, text_box, Autofit, NewShape, TEXT_BOX_NAME};
+use ooxml_slides::new_shapes::{default_name, NewShape};
 use ooxml_slides::Sheet;
 use ooxml_tools::written::Written;
 use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, ToolResult, WayOut};
+use path::{form_of, Form};
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
@@ -75,11 +77,17 @@ pub fn add_shape(args: &AddShape, call: &DeckCall<'_>) -> ToolResult {
         .collect();
     done.created = created;
     done.warnings = strings("warnings");
-    done.data = edited
-        .out
-        .get("heights")
-        .filter(|h| h.as_object().is_some_and(|h| !h.is_empty()))
-        .map(|h| json!({ "heights": h }).into());
+    let said: Map<String, Value> = ["heights", "boxes"]
+        .into_iter()
+        .filter_map(|key| {
+            let value = edited.out.get(key)?;
+            value
+                .as_object()
+                .is_some_and(|v| !v.is_empty())
+                .then(|| (key.to_owned(), value.clone()))
+        })
+        .collect();
+    done.data = (!said.is_empty()).then(|| Value::Object(said).into());
     ToolResult::done(done)
 }
 
@@ -111,22 +119,36 @@ impl DeckEdit for AddShapeEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let mut created = Vec::new();
         let mut warnings = Vec::new();
-        let mut heights = Map::new();
+        let (mut heights, mut boxes) = (Map::new(), Map::new());
         let host = host_at(working.deck(), self.slide, "slide")?;
         for (index, item) in self.items.iter().enumerate() {
             let field = format!("items[{index}]");
-            let (address, height) = self.add(working, &host, item, &field, &mut warnings)?;
-            if let Some(height) = height {
-                heights.insert(address.clone(), json!({ "h": pt(height) }));
+            let (address, sized) = self.add(working, &host, item, &field, &mut warnings)?;
+            match sized {
+                Some(Sized::Height(height)) => {
+                    heights.insert(address.clone(), json!({ "h": pt(height) }));
+                }
+                Some(Sized::Path(f)) => {
+                    boxes.insert(address.clone(), box_pt(Some((f.x, f.y, f.cx, f.cy))));
+                }
+                None => {}
             }
             created.push(address);
         }
-        Ok(json!({"created": created, "warnings": warnings, "heights": heights}))
+        Ok(json!({"created": created, "warnings": warnings, "heights": heights, "boxes": boxes}))
     }
 }
 
+/// What the reply says of a new shape's size.
+enum Sized {
+    /// The height its text fits at (`fit_height`).
+    Height(i64),
+    /// The box its path takes.
+    Path(Transform),
+}
+
 impl AddShapeEdit<'_> {
-    /// One item made: its address, and with `fit_height` the height its text fits at.
+    /// One item made: its address, and its size where the item did not state it.
     fn add(
         &self,
         working: &mut Working,
@@ -134,7 +156,7 @@ impl AddShapeEdit<'_> {
         item: &AddShapeItem,
         field: &str,
         warnings: &mut Vec<String>,
-    ) -> Result<(String, Option<i64>), ToolError> {
+    ) -> Result<(String, Option<Sized>), ToolError> {
         let (text, paragraphs) = one_text(
             item.text.as_deref(),
             working.office(),
@@ -142,33 +164,25 @@ impl AddShapeEdit<'_> {
             field,
             warnings,
         )?;
-        let preset = preset_of(item)?;
-        let frame = Transform {
-            x: emu(item.box_.x),
-            y: emu(item.box_.y),
-            cx: emu(item.box_.w),
-            cy: emu(item.box_.h),
-            ..Transform::default()
-        };
+        let (form, frame) = form_of(item, field, warnings)?;
         // (an argument refused after this keeps the id drawn, as in pptx-agent 0.1)
         let id = working
             .new_shape_ids(&host.key, &host.part, 1)?
             .first()
             .copied()
             .ok_or_else(|| ToolError::internal("the ledger drew no id", "tools-slides:add_shape"))?;
-        let textbox = item.preset == AddShapePreset::Textbox;
         let name = item
             .name
             .clone()
             .filter(|n| !n.is_empty())
-            .unwrap_or_else(|| default_name(if textbox { TEXT_BOX_NAME } else { shape_name(preset) }, id));
+            .unwrap_or_else(|| default_name(form.name(), id));
         let shape = NewShape {
             id,
             name: &name,
             frame,
             language: self.language,
         };
-        let element = new_element(item, &shape, preset, field)?;
+        let element = form.element(working, host, (item, field), &shape)?;
         let tree = working.tree(&host.part)?;
         let root = ooxml_slides::new_shapes::with_shape_added(tree.root(), element)
             .ok_or_else(|| ToolError::internal(format!("{} has no shape tree", host.part), "tools-slides:add_shape"))?;
@@ -182,12 +196,8 @@ impl AddShapeEdit<'_> {
         if text.is_some() || paragraphs.is_some() || item.frame.is_some() {
             self.write_new_text(working, &found, item, text, paragraphs.as_deref(), field)?;
         }
-        if let Some(fill) = &item.fill {
-            let fill = fill_of(fill)?;
-            change_properties(working, &host.part, &local, |properties, a| {
-                set_fill(properties, a, &fill)
-            })?;
-        }
+        let look = new_look(item, field, warnings)?;
+        looked(working, &found, "spPr", &look)?;
         if let Some(line) = item.line.as_ref().filter(|l| !says_nothing(l)) {
             let outline = outline_of(line)?;
             change_properties(working, &host.part, &local, |properties, a| {
@@ -195,8 +205,10 @@ impl AddShapeEdit<'_> {
             })?;
         }
         let address = host.address(&local);
+        effects_said(working, &found, &address, &look.effects, warnings)?;
+        form.warn_unseen(item, &address, warnings);
         if item.fit_height != Some(true) {
-            return Ok((address, None));
+            return Ok((address, matches!(form, Form::Path(_)).then_some(Sized::Path(frame))));
         }
         if !matches!(host.sheet, Sheet::Slide(_)) {
             return Err(not_a_slide(&host.sheet));
@@ -209,7 +221,7 @@ impl AddShapeEdit<'_> {
             measuring: self.measuring,
         };
         let height = converged_height(working, &shape, frame.cy)?;
-        Ok((address, Some(height)))
+        Ok((address, Some(Sized::Height(height))))
     }
 
     /// A new shape's text written as `ppt_set_text` writes it ([`write_item_text`]), the
@@ -227,6 +239,23 @@ impl AddShapeEdit<'_> {
         let placed = placed(self.written, field, paragraphs);
         Spot::of(found, None).written(working, Some(""), &placed)
     }
+}
+
+/// How a new item's shape looks: its fill or gradient, its shadow and soft edge.
+///
+/// # Errors
+/// A fill and a gradient together; as [`fill_of`], [`gradient_of`] and [`effects_of`].
+fn new_look(item: &AddShapeItem, field: &str, warnings: &mut Vec<String>) -> Result<Look, ToolError> {
+    let fill = match (&item.fill, &item.gradient) {
+        (Some(_), Some(_)) => return Err(fill_and_gradient(field)),
+        (Some(fill), None) => Some(fill_of(fill)?),
+        (None, Some(gradient)) => Some(Fill::Gradient(gradient_of(gradient, warnings)?)),
+        (None, None) => None,
+    };
+    Ok(Look {
+        fill,
+        effects: effects_of(item.shadow.as_ref(), item.soft_edge)?,
+    })
 }
 
 /// An item's text written into its shape as `ppt_set_text` writes it: plain text, or a text
@@ -251,19 +280,14 @@ fn write_item_text(
     write_spec(working, Place::Shape { found, cells: &[] }, &spec)
 }
 
-/// A new item's shape: a text box (which takes no adjustments), or an autoshape of `preset`
-/// with its adjustments.
+/// The adjustments an item's preset is made with; a path's, set aside, are none.
 ///
 /// # Errors
 /// Adjustments on a text box, or one the preset does not have.
-fn new_element(
-    item: &AddShapeItem,
-    shape: &NewShape<'_>,
-    preset: &str,
-    field: &str,
-) -> Result<ooxml_xml::Element, ToolError> {
-    if item.preset == AddShapePreset::Textbox {
-        if item.adjustments.is_some() {
+fn adjusted(form: &Form<'_>, item: &AddShapeItem, field: &str) -> Result<Vec<(String, i64)>, ToolError> {
+    let preset = match form {
+        Form::Preset(preset) => *preset,
+        Form::TextBox if item.adjustments.is_some() => {
             return Err(ToolError::refusal(
                 Refusal::InvalidArguments,
                 "a text box has no adjustments",
@@ -271,22 +295,21 @@ fn new_element(
             )
             .at(format!("{field}.adjustments")));
         }
-        return Ok(text_box(shape, Autofit::None));
-    }
+        Form::TextBox | Form::Path(_) => return Ok(Vec::new()),
+    };
     let given: Vec<(String, i64)> = item
         .adjustments
         .iter()
         .flatten()
         .map(|a| (a.name.clone(), round_half_even(a.value)))
         .collect();
-    let values = adjustment_values(preset, &given).map_err(|e| {
+    adjustment_values(preset, &given).map_err(|e| {
         let names: Vec<String> = ooxml_drawingml::presets::preset(preset)
             .map(|p| p.adjustments.iter().map(|(n, _)| n.clone()).collect())
             .unwrap_or_default();
         let way_out = WayOut::names(names).unwrap_or_else(|| WayOut::one(Value::from("preset_name")));
         ToolError::refusal(Refusal::NotFound, e.0, way_out)
-    })?;
-    Ok(autoshape(shape, preset, &values))
+    })
 }
 
 /// The preset an item names (0.1's `preset_of`): one of the common ones, or with `other` its
@@ -295,11 +318,8 @@ fn new_element(
 /// # Errors
 /// `other` without a preset geometry's name: `invalid_arguments` listing the presets.
 fn preset_of(item: &AddShapeItem) -> Result<&str, ToolError> {
-    if item.preset != AddShapePreset::Other {
-        return Ok(match item.preset {
-            AddShapePreset::Textbox => "rect",
-            preset => preset.as_str(),
-        });
+    if let Some(preset) = item.preset.filter(|p| *p != AddShapePreset::Other) {
+        return Ok(preset.as_str());
     }
     match item.preset_name.as_deref() {
         Some(name) if is_preset(name) => Ok(name),
@@ -323,6 +343,7 @@ fn round_half_even(value: f64) -> i64 {
 }
 
 mod measure;
+mod path;
 
 pub use measure::measure;
 
