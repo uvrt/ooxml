@@ -122,7 +122,7 @@ pub(crate) fn leaves(deck: &Deck, entry: &SlideEntry, measuring: Measuring<'_>) 
     ) else {
         return Ok(Vec::new());
     };
-    let measure = measuring.measure(deck, &slide);
+    let measure = measuring.measure(deck);
     let fitting = measuring.fitting(deck, entry, &measure);
     let items = measured_items(&fitting, &slide, &context);
     let sheet = Sheet::of(deck, &entry.part)?;

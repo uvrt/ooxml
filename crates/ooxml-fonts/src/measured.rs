@@ -19,6 +19,9 @@ use crate::office::{CharPairs, Cut, CutRows, GlyphKerning, KernClasses, OfficeFa
 use crate::recorded::recorded_face;
 use crate::symbols::code_of;
 use crate::FontError;
+use read_fonts::tables::{avar::Avar, fvar::Fvar, hvar::Hvar};
+use read_fonts::types::{F2Dot14, Fixed, GlyphId, Tag};
+use read_fonts::{FontData, FontRead};
 use std::collections::HashMap;
 
 /// The ideograph an East Asian advance is read from (`_CJK_PROBE`).
@@ -92,7 +95,33 @@ struct Read {
     variable: bool,
 }
 
-fn read(data: &[u8], at: usize, reading: Reading) -> Result<Read, FontError> {
+/// A variable face's advances at a weight: its `HVAR` table and the weight's coordinates.
+struct Varied<'a> {
+    hvar: Hvar<'a>,
+    coords: Vec<F2Dot14>,
+}
+
+impl<'a> Varied<'a> {
+    /// `None` for a face that is not variable, has no weight axis or no `HVAR` table: its
+    /// advances are the default instance's.
+    fn at(tables: &HashMap<[u8; 4], &'a [u8]>, weight: u16) -> Option<Varied<'a>> {
+        let fvar = Fvar::read(FontData::new(tables.get(b"fvar")?)).ok()?;
+        let hvar = Hvar::read(FontData::new(tables.get(b"HVAR")?)).ok()?;
+        let avar = tables.get(b"avar").and_then(|t| Avar::read(FontData::new(t)).ok());
+        let mut coords = vec![F2Dot14::default(); fvar.axes().ok()?.len()];
+        let at = [(Tag::new(b"wght"), Fixed::from_i32(i32::from(weight)))];
+        fvar.user_to_normalized(avar.as_ref(), at, &mut coords);
+        Some(Varied { hvar, coords })
+    }
+
+    fn advance(&self, glyph: u32, own: u16) -> u16 {
+        let delta = self.hvar.advance_delta(GlyphId::new(glyph), &self.coords);
+        let moved = f64::from(own) + delta.map_or(0.0, |d| d.to_f64());
+        u16::try_from(round_even(moved)).unwrap_or(own)
+    }
+}
+
+fn read(data: &[u8], at: usize, weight: Option<u16>, reading: Reading) -> Result<Read, FontError> {
     let bad = |m: &str| FontError::malformed("embedded", m);
     let t = tables(data, at)?;
     let (Some(&head), Some(&hhea), Some(&maxp), Some(&hmtx)) =
@@ -129,9 +158,11 @@ fn read(data: &[u8], at: usize, reading: Reading) -> Result<Read, FontError> {
     let mut advances = HashMap::new();
     if h_metrics > 0 && t.contains_key(b"cmap") {
         if let Some(&last) = per_glyph.last() {
+            let varied = weight.and_then(|w| Varied::at(&t, w));
             for (&code, &glyph) in &cmap {
                 if glyph < glyphs {
-                    advances.insert(code, per_glyph.get(glyph as usize).copied().unwrap_or(last));
+                    let own = per_glyph.get(glyph as usize).copied().unwrap_or(last);
+                    advances.insert(code, varied.as_ref().map_or(own, |v| v.advance(glyph, own)));
                 }
             }
         }
@@ -144,7 +175,7 @@ fn read(data: &[u8], at: usize, reading: Reading) -> Result<Read, FontError> {
         advances,
         cmap,
         kern: t.get(b"kern").map(|k| k.to_vec()),
-        gpos: (reading == Reading::Bundle)
+        gpos: (reading == Reading::Bundle || t.contains_key(b"fvar"))
             .then(|| t.get(b"GPOS").map(|g| g.to_vec()))
             .flatten(),
         line_gap,
@@ -157,7 +188,7 @@ fn read(data: &[u8], at: usize, reading: Reading) -> Result<Read, FontError> {
 /// # Errors
 /// [`FontError`] where the face cannot be read.
 pub fn face_fs_type(data: &[u8]) -> Result<u16, FontError> {
-    read(data, 0, Reading::InPlace).map(|r| r.fs_type)
+    read(data, 0, None, Reading::InPlace).map(|r| r.fs_type)
 }
 
 /// Every character the face maps, the mean lower-case advance and the East Asian one.
@@ -218,11 +249,33 @@ fn legacy_pairs(face: &Read) -> HashMap<(char, char), i32> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Reading {
     /// A deck's embedded faces and installed ones read in place, as pptx2svg 0.3.10 read
-    /// them: each cut's legacy `kern` pairs by character, no line gap.
+    /// them: each cut's legacy `kern` pairs by character, no line gap; and a variable face's
+    /// `GPOS` pairs (its default instance's), which PowerPoint kerns it by.
     InPlace,
     /// The font bundle's own files (decision from-file-faces-2026-12-17): each cut's `GPOS`
     /// `kern` feature per glyph, no legacy `kern` table, and the `hhea` line gap.
     Bundle,
+}
+
+/// A face a family's table is built from: its `(bold, italic)` slot, its file, its table
+/// directory's offset there (a collection's members are read in place), and the weight a
+/// variable face is read at (`None`: as its file's default instance has it).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Source<'a> {
+    pub slot: (bool, bool),
+    pub data: &'a [u8],
+    pub at: usize,
+    pub weight: Option<u16>,
+}
+
+fn whole<'a>(faces: &[((bool, bool), &'a [u8])]) -> Vec<Source<'a>> {
+    let source = |&(slot, data)| Source {
+        slot,
+        data,
+        at: 0,
+        weight: None,
+    };
+    faces.iter().map(source).collect()
 }
 
 /// One family's measure table from its faces by `(bold, italic)` slot: the upright table
@@ -233,16 +286,14 @@ enum Reading {
 /// # Errors
 /// [`FontError`] where no slot is given or a face cannot be read.
 pub fn metrics_from_faces(name: &str, faces: &[((bool, bool), &[u8])]) -> Result<OfficeFace, FontError> {
-    let faces: Vec<((bool, bool), &[u8], usize)> = faces.iter().map(|(slot, data)| (*slot, *data, 0)).collect();
-    metrics_from_faces_at(name, &faces)
+    build(name, &whole(faces), Reading::InPlace)
 }
 
-/// [`metrics_from_faces`] of faces each read from its file at its table directory's offset
-/// (`(slot, file, offset)`): a collection's members read in place.
+/// [`metrics_from_faces`] of faces each read where it is ([`Source`]).
 ///
 /// # Errors
 /// [`FontError`] where no slot is given or a face cannot be read.
-pub fn metrics_from_faces_at(name: &str, faces: &[((bool, bool), &[u8], usize)]) -> Result<OfficeFace, FontError> {
+pub(crate) fn metrics_from_sources(name: &str, faces: &[Source<'_>]) -> Result<OfficeFace, FontError> {
     build(name, faces, Reading::InPlace)
 }
 
@@ -254,21 +305,17 @@ pub fn metrics_from_faces_at(name: &str, faces: &[((bool, bool), &[u8], usize)])
 /// # Errors
 /// [`FontError`] where no slot is given or a face cannot be read.
 pub(crate) fn metrics_from_files(name: &str, faces: &[((bool, bool), &[u8])]) -> Result<OfficeFace, FontError> {
-    let faces: Vec<((bool, bool), &[u8], usize)> = faces.iter().map(|(slot, data)| (*slot, *data, 0)).collect();
-    build(name, &faces, Reading::Bundle)
+    build(name, &whole(faces), Reading::Bundle)
 }
 
-type Slot<'a> = &'a ((bool, bool), &'a [u8], usize);
-
-fn build(name: &str, faces: &[((bool, bool), &[u8], usize)], reading: Reading) -> Result<OfficeFace, FontError> {
-    let slot = |order: &[(bool, bool)]| order.iter().find_map(|s| faces.iter().find(|(k, _, _)| k == s));
-    let upright: Slot<'_> = slot(&[(false, false), (false, true), (true, false), (true, true)])
+fn build(name: &str, faces: &[Source<'_>], reading: Reading) -> Result<OfficeFace, FontError> {
+    let slot = |order: &[(bool, bool)]| order.iter().find_map(|s| faces.iter().find(|f| f.slot == *s));
+    let upright = slot(&[(false, false), (false, true), (true, false), (true, true)])
         .ok_or_else(|| FontError::malformed(name, "no face"))?;
-    let bold = slot(&[(true, false), (true, true)]).filter(|(k, _, _)| *k != upright.0);
-    let italic = slot(&[(false, true)]).filter(|(k, _, _)| *k != upright.0);
-    let bold_italic =
-        slot(&[(true, true)]).filter(|(k, _, _)| *k != upright.0 && bold.is_none_or(|(b, _, _)| *b != *k));
-    let face = read(upright.1, upright.2, reading)?;
+    let bold = slot(&[(true, false), (true, true)]).filter(|f| f.slot != upright.slot);
+    let italic = slot(&[(false, true)]).filter(|f| f.slot != upright.slot);
+    let bold_italic = slot(&[(true, true)]).filter(|f| f.slot != upright.slot && bold.is_none_or(|b| b.slot != f.slot));
+    let face = read(upright.data, upright.at, upright.weight, reading)?;
     let mut out = OfficeFace {
         name: name.to_owned(),
         units_per_em: u32::from(face.units_per_em),
@@ -280,8 +327,8 @@ fn build(name: &str, faces: &[((bool, bool), &[u8], usize)], reading: Reading) -
     };
     *out.rows_mut(Cut::Upright) = cut_rows(&face, face.units_per_em, reading);
     for (cut, found) in [(Cut::Bold, bold), (Cut::Italic, italic), (Cut::BoldItalic, bold_italic)] {
-        if let Some((_, bytes, at)) = found {
-            *out.rows_mut(cut) = cut_rows(&read(bytes, *at, reading)?, face.units_per_em, reading);
+        if let Some(f) = found {
+            *out.rows_mut(cut) = cut_rows(&read(f.data, f.at, f.weight, reading)?, face.units_per_em, reading);
         }
     }
     if reading == Reading::InPlace {
@@ -314,26 +361,22 @@ fn cut_rows(face: &Read, units: u16, reading: Reading) -> CutRows {
         cjk_width: width(cjk_width),
         ..CutRows::default()
     };
-    match reading {
-        Reading::InPlace => {
-            let pairs: CharPairs = legacy_pairs(face)
-                .into_iter()
-                .map(|(k, v)| (k, i32::try_from(rescale(i64::from(v))).unwrap_or(0)))
-                .collect();
-            if !pairs.is_empty() {
-                rows.legacy_kerning = Some(KernClasses::Pairs(pairs));
-            }
+    if reading == Reading::InPlace {
+        let pairs: CharPairs = legacy_pairs(face)
+            .into_iter()
+            .map(|(k, v)| (k, i32::try_from(rescale(i64::from(v))).unwrap_or(0)))
+            .collect();
+        if !pairs.is_empty() {
+            rows.legacy_kerning = Some(KernClasses::Pairs(pairs));
         }
-        Reading::Bundle => {
-            if let Some(pairs) = face.gpos.as_deref().and_then(PairKerning::new) {
-                let glyphs = face
-                    .cmap
-                    .iter()
-                    .filter_map(|(&code, &glyph)| Some((char::from_u32(code)?, u16::try_from(glyph).ok()?)))
-                    .collect();
-                rows.kerning = Some(KernClasses::Glyphs(GlyphKerning::new(glyphs, pairs, scale)));
-            }
-        }
+    }
+    if let Some(pairs) = face.gpos.as_deref().and_then(PairKerning::new) {
+        let glyphs = face
+            .cmap
+            .iter()
+            .filter_map(|(&code, &glyph)| Some((char::from_u32(code)?, u16::try_from(glyph).ok()?)))
+            .collect();
+        rows.kerning = Some(KernClasses::Glyphs(GlyphKerning::new(glyphs, pairs, scale)));
     }
     rows
 }

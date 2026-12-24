@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use super::*;
-use crate::faces::deck_measure;
+use crate::faces::{deck_measure, FaceMemo};
 use crate::fields::Clock;
 use crate::resolve::resolve_slide;
 use ooxml_opc::{Limits, Package};
@@ -17,7 +17,10 @@ fn deck() -> Deck {
 
 fn report(deck: &Deck, at: usize) -> (SlideReport, Vec<EmptyPlaceholder>) {
     let entry = &deck.slides()[at];
-    let measure = deck_measure(deck, ooxml_fonts::testing::repo_office(), None);
+    let measure = deck_measure(
+        &FaceMemo::default().resolver(deck, ooxml_fonts::testing::repo_office()),
+        ooxml_fonts::testing::repo_office(),
+    );
     let fitting = Fitting::new(
         deck,
         entry,

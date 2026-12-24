@@ -5,7 +5,7 @@
 //! layout background, an empty placeholder.
 
 use super::*;
-use crate::faces::deck_measure;
+use crate::faces::{deck_measure, FaceMemo};
 use crate::fields::Clock;
 use crate::fit::Fitting;
 use crate::resolve::{Element, Kind, Paint};
@@ -195,7 +195,10 @@ fn an_empty_placeholder_is_kept_and_a_hidden_shape_is_not() {
 fn a_slide_number_field_shows_its_own_text_on_a_template() {
     let deck = deck(&[]);
     let view = view(&deck, Sheet::Layout(7));
-    let measure = deck_measure(&deck, ooxml_fonts::testing::repo_office(), None);
+    let measure = deck_measure(
+        &FaceMemo::default().resolver(&deck, ooxml_fonts::testing::repo_office()),
+        ooxml_fonts::testing::repo_office(),
+    );
     let fitting = Fitting::template(
         &deck,
         &view,

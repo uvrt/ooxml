@@ -320,11 +320,17 @@ fn a_face_is_installed_substituted_or_missing() {
     let drawing = Drawing::of(&deck, raster.fonts(), &measuring);
     assert_eq!(drawing.drawn("Lato"), Drawn::Installed);
     assert_eq!(drawing.drawn("Calibri"), Drawn::Substituted("Carlito".into()));
-    assert_eq!(drawing.drawn("Nosuchface Probe"), Drawn::Missing(Some("Arimo".into())));
+    assert_eq!(
+        drawing.drawn("Nosuchface Probe"),
+        Drawn::Missing(Some("Carlito".into()))
+    );
     let mut missing = Vec::new();
     let slide = ooxml_slides_layout::resolve_slide(&deck, repo_office(), &deck.slides()[0])
         .unwrap()
         .unwrap();
-    crate::read::faces::missing_in(&slide.elements, &drawing, &mut missing);
-    assert_eq!(missing, vec![("Nosuchface Probe".to_owned(), Some("Arimo".to_owned()))]);
+    crate::read::faces::stand_ins_in(&slide.elements, &drawing, &mut missing);
+    assert_eq!(
+        crate::read::faces::stand_ins_said(&missing).unwrap(),
+        "face 'Nosuchface Probe' is not on this server: measured and drawn as Carlito"
+    );
 }

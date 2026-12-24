@@ -1,42 +1,90 @@
-//! Owns: the measure tables a set of font folders gives ([`FolderTables`]): the folders
+//! Owns: the faces a set of font folders gives by name ([`FolderTables`]): the folders
 //! scanned once ([`FontScan`], which Word's catalogue and drawing index share), their faces
-//! indexed as PowerPoint finds them (ooxml-common's `office.index` and `office.find`: a
-//! face's name ID 1 in every language, else its English name ID 16, the first copy of each
-//! style winning), and each family's table built from its faces the first time it is asked
-//! for ([`crate::measured::metrics_from_faces_at`], ooxml-common's `office.metrics_of`) and
-//! kept. And which families an application's own folders measure ([`FolderTables::layout_tables`]:
-//! pptx2svg 0.3.10's `user_layout_metrics`), and the folders under a folder, as a rasteriser
-//! walks them ([`with_subfolders`]).
+//! indexed as PowerPoint finds them -- a face's name ID 1 in every language, else its English
+//! name ID 16, the first copy of each style winning (ooxml-common's `office.index` and
+//! `office.find`), else a name that is one cut's alone (its full or PostScript name, its
+//! family's name with its subfamily's, a variable face's named instance) -- and each name's
+//! cuts ([`FileCuts`]: the table its text is measured with and how a drawing asks for the same
+//! faces) built the first time it is asked for and kept. And the folders under a folder, as a
+//! rasteriser walks them ([`with_subfolders`]).
 //!
-//! Must not: choose between the folders' tables and a document's or the Office tables (the
-//! lookup order is [`crate::lookup`]'s), or read a font file beyond the faces of a family
-//! asked for.
+//! Must not: choose between the folders' faces and a document's or the Office tables (that is
+//! [`crate::resolver`]'s), or read a font file beyond the faces of a name asked for.
 
 use crate::catalogue::{Folder, FontScan, Location};
-use crate::measured::metrics_from_faces_at;
+use crate::drawing::{css_match, css_stretch, reaching_weight, CssFace};
+use crate::measured::{metrics_from_sources, Source};
 use crate::office::OfficeFace;
-use crate::scan::FoundBy;
+use crate::scan::{FaceSummary, FoundBy};
 use crate::store::FontStore;
 use crate::substitutes::{family_key, substitution_for};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-/// One indexed face: its file and what PowerPoint finds it by.
-#[derive(Debug)]
-struct Located {
-    path: String,
-    found: FoundBy,
+/// What of a face's names a name is, first to last as they are searched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum By {
+    /// Its family (name ID 1).
+    Family,
+    /// Its typographic family (name ID 16).
+    Typographic,
+    /// This cut's own (a full name, a named instance).
+    Cut,
 }
 
-/// The measure tables of some font folders, by family, each built when first asked for.
+/// One indexed face: its file, what of its names it is indexed by, and the weight that name
+/// gives a variable face (`None`: the style's, 400 or 700).
+#[derive(Debug, Clone)]
+struct Located {
+    path: Arc<str>,
+    found: Arc<FoundBy>,
+    filed: Arc<FaceSummary>,
+    by: By,
+    at: Option<u16>,
+}
+
+/// How a drawing asks for one cut of a family: its CSS weight and stretch, whether the face
+/// is an italic one, and whether an italic run has to be slanted (the family has none).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CutName {
+    /// The weight, a multiple of 100.
+    pub weight: u16,
+    /// The stretch keyword.
+    pub stretch: &'static str,
+    /// Whether the face is italic.
+    pub italic: bool,
+    /// Whether an italic run in it is an upright face slanted.
+    pub slanted: bool,
+}
+
+/// The faces a name gives: what its text is measured with, and what draws it.
+#[derive(Debug)]
+pub struct FileCuts {
+    /// The measure table.
+    pub table: Arc<OfficeFace>,
+    /// The family a rasteriser files the faces under.
+    pub family: String,
+    /// Each style's cut, by [`style_slot`].
+    pub cuts: [CutName; 4],
+}
+
+/// A `(bold, italic)` style's place in a family's cuts.
+pub(crate) fn style_slot(bold: bool, italic: bool) -> usize {
+    usize::from(bold) * 2 + usize::from(italic)
+}
+
+/// A style's face, and the weight a variable one is read and drawn at.
+type Chosen<'a> = ((bool, bool), &'a Located, Option<u16>);
+
+/// The faces of some font folders by name, each name's read when first asked for.
 pub struct FolderTables {
     store: Arc<dyn FontStore>,
     folders: Vec<Folder>,
     scan: Arc<FontScan>,
     /// Family key -> the faces found by it, in the folders' order.
     index: OnceLock<HashMap<String, Vec<Located>>>,
-    /// Family key -> its table (`None`: no face, or none readable), as built.
-    built: Mutex<HashMap<String, Option<Arc<OfficeFace>>>>,
+    /// Family key -> its cuts (`None`: no face, or none readable), as built.
+    built: Mutex<HashMap<String, Option<Arc<FileCuts>>>>,
 }
 
 impl std::fmt::Debug for FolderTables {
@@ -49,7 +97,7 @@ impl std::fmt::Debug for FolderTables {
 
 impl FolderTables {
     /// The faces of `folders`, in order, read through `store`: each folder's files listed and
-    /// scanned once (a few kilobytes of each), no table built yet.
+    /// scanned once (a few kilobytes of each), no face read yet.
     pub fn new(store: Arc<dyn FontStore>, folders: &[Folder]) -> FolderTables {
         let scan = Arc::new(FontScan::read(store.as_ref(), folders));
         FolderTables {
@@ -89,14 +137,32 @@ impl FolderTables {
             let mut out: HashMap<String, Vec<Located>> = HashMap::new();
             for folder in &self.folders {
                 for (path, face) in self.scan.faces_in(&folder.path) {
-                    let Some(found) = &face.found_by else {
+                    let (Some(found), Some(filed)) = (&face.found_by, &face.summary) else {
                         continue;
                     };
-                    for key in found.families.union(&found.typographic) {
-                        out.entry(key.clone()).or_default().push(Located {
-                            path: path.to_owned(),
-                            found: found.clone(),
+                    let (path, found, filed) = (Arc::from(path), Arc::new(found.clone()), Arc::new(filed.clone()));
+                    let mut add = |key: &str, by: By, at: Option<u16>| {
+                        out.entry(key.to_owned()).or_default().push(Located {
+                            path: Arc::clone(&path),
+                            found: Arc::clone(&found),
+                            filed: Arc::clone(&filed),
+                            by,
+                            at,
                         });
+                    };
+                    // name ID 1 of a variable face with a name ID 16 is its default instance's
+                    let default = found.axis.filter(|_| !found.typographic.is_empty()).map(|a| a.1);
+                    for key in &found.families {
+                        add(key, By::Family, default);
+                    }
+                    for key in &found.typographic {
+                        add(key, By::Typographic, None);
+                    }
+                    for key in &found.full {
+                        add(key, By::Cut, found.axis.map(|a| a.1));
+                    }
+                    for (key, weight) in &found.instances {
+                        add(key, By::Cut, Some(*weight));
                     }
                 }
             }
@@ -104,85 +170,164 @@ impl FolderTables {
         })
     }
 
-    /// The faces of `family` PowerPoint would use from these folders, one per style
-    /// (ooxml-common's `office.find`): those whose name ID 1 is the family, else those
-    /// found by their English name ID 16, nearest the style's weight first (400, or 700 for
-    /// bold); the first of each style winning. Empty for a theme's pointer (`+mn-lt`) or a
-    /// family no face answers to.
-    fn find(&self, family: &str) -> Vec<&Located> {
+    fn by<'a>(&'a self, key: &str, by: By) -> impl Iterator<Item = &'a Located> {
+        let found = self.index().get(key).map_or(&[][..], |f| &f[..]);
+        found.iter().filter(move |f| f.by == by)
+    }
+
+    /// The faces of `family` PowerPoint would use from these folders, one per style: those
+    /// whose name ID 1 is the family, else those found by their English name ID 16, nearest
+    /// the style's weight first (400, or 700 for bold), the first of each style winning; else
+    /// the one cut the name is, with its italic. A variable face gives its bold at 700 where
+    /// no face of the family is bold. Empty for a theme's pointer (`+mn-lt`) or a name no face
+    /// answers to.
+    fn find(&self, family: &str) -> Vec<Chosen<'_>> {
         if family.is_empty() || family.starts_with('+') {
             return Vec::new();
         }
         let key = family_key(family);
-        let Some(found) = self.index().get(&key) else {
-            return Vec::new();
-        };
-        let own: Vec<&Located> = found.iter().filter(|f| f.found.families.contains(&key)).collect();
-        let faces = if own.is_empty() {
-            let mut by_weight: Vec<&Located> = found.iter().collect();
-            by_weight.sort_by_key(|f| (i32::from(f.found.weight) - if f.found.bold { 700 } else { 400 }).abs());
-            by_weight
-        } else {
-            own
-        };
+        let mut faces: Vec<&Located> = self.by(&key, By::Family).collect();
+        if faces.is_empty() {
+            faces = self.by(&key, By::Typographic).collect();
+            faces.sort_by_key(|f| (i32::from(f.found.weight) - if f.found.bold { 700 } else { 400 }).abs());
+        }
+        if faces.is_empty() {
+            let italic = self.by(&format!("{key} italic"), By::Cut).next();
+            let own = self.by(&key, By::Cut).next().map(|f| ((false, false), f, f.at));
+            return own
+                .into_iter()
+                .chain(italic.map(|f| ((false, true), f, f.at)))
+                .collect();
+        }
         let mut seen = HashSet::new();
-        faces
-            .into_iter()
-            .filter(|f| seen.insert((f.found.bold, f.found.italic)))
-            .collect()
+        let mut out: Vec<Chosen<'_>> = Vec::new();
+        for f in faces {
+            let slot = (f.found.bold, f.found.italic);
+            if seen.insert(slot) {
+                let regular = f.found.axis.map(|(least, _, most)| 400.clamp(least, most));
+                out.push((slot, f, f.at.or(regular)));
+            }
+        }
+        let bold: Vec<Chosen<'_>> = out
+            .iter()
+            .filter(|((bold, italic), f, _)| !bold && f.at.is_none() && !seen.contains(&(true, *italic)))
+            .filter_map(|((_, italic), f, at)| {
+                let weight = f.found.axis.map(|(least, _, most)| 700.clamp(least, most))?;
+                (Some(weight) > *at).then_some(((true, *italic), *f, Some(weight)))
+            })
+            .collect();
+        out.extend(bold);
+        out
     }
 
-    /// `family`'s measure table from these folders' faces (ooxml-common's `office.metrics`),
-    /// built the first time any spelling of it is asked for and kept; `None` where no face
-    /// answers to it or its faces cannot be read.
-    pub fn table(&self, family: &str) -> Option<Arc<OfficeFace>> {
+    /// What `family` gives from these folders' faces, read the first time any spelling of it
+    /// is asked for and kept; `None` where no face answers to it or its faces cannot be read.
+    pub fn cuts(&self, family: &str) -> Option<Arc<FileCuts>> {
         let key = family_key(family);
         let built = || self.built.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(found) = built().get(&key) {
             return found.clone();
         }
         let faces = self.find(family);
-        let table = (!faces.is_empty()).then(|| self.build(family, &faces)).flatten();
-        built().entry(key).or_insert(table).clone()
+        let cuts = (!faces.is_empty()).then(|| self.build(family, &faces)).flatten();
+        built().entry(key).or_insert(cuts).clone()
     }
 
-    fn build(&self, family: &str, faces: &[&Located]) -> Option<Arc<OfficeFace>> {
-        let mut files: HashMap<&str, Arc<[u8]>> = HashMap::new();
-        for face in faces {
-            if !files.contains_key(face.path.as_str()) {
+    /// [`FolderTables::cuts`] of a name that is a weight of a variable face, other than its
+    /// regular and its bold.
+    pub(crate) fn weight(&self, name: &str) -> Option<Arc<FileCuts>> {
+        let found = self.find(name);
+        let (_, face, at) = found.iter().find(|(slot, ..)| *slot == (false, false))?;
+        let own = face.found.axis.is_some() && !matches!(at, Some(400 | 700));
+        (own && face.at.is_some()).then(|| self.cuts(name)).flatten()
+    }
+
+    /// [`FolderTables::cuts`] of the family of a variable face whose file is, unvaried, another
+    /// weight than its regular (Raleway's and Noto Sans JP's are Thin).
+    pub(crate) fn unlike_default(&self, family: &str) -> Option<Arc<FileCuts>> {
+        let mut own = self.by(&family_key(family), By::Typographic);
+        let other = own.any(|f| f.found.axis.is_some_and(|(_, default, _)| default != 400));
+        other.then(|| self.cuts(family)).flatten()
+    }
+
+    fn build(&self, family: &str, faces: &[Chosen<'_>]) -> Option<Arc<FileCuts>> {
+        let mut files: BTreeMap<&str, Arc<[u8]>> = BTreeMap::new();
+        for (_, face, _) in faces {
+            if !files.contains_key(&*face.path) {
                 files.insert(&face.path, self.store.read(&face.path).ok()?);
             }
         }
-        let slots: Vec<((bool, bool), &[u8], usize)> = faces
+        let sources: Vec<Source<'_>> = faces
             .iter()
-            .map(|f| {
-                let data = files.get(f.path.as_str()).map_or(&[][..], |d| &d[..]);
-                (
-                    (f.found.bold, f.found.italic),
-                    data,
-                    usize::try_from(f.found.offset).unwrap_or(usize::MAX),
-                )
+            .map(|(slot, f, weight)| Source {
+                slot: *slot,
+                data: files.get(&*f.path).map_or(&[][..], |d| &d[..]),
+                at: f.filed.offset,
+                weight: *weight,
             })
             .collect();
-        metrics_from_faces_at(family, &slots).ok().map(Arc::new)
+        let table = Arc::new(metrics_from_sources(family, &sources).ok()?);
+        let of = |bold: bool, italic: bool| {
+            let order = [(bold, italic), (false, italic), (bold, false), (false, false)];
+            let exact = order.iter().find_map(|s| faces.iter().find(|(slot, ..)| slot == s));
+            exact.or(faces.first())
+        };
+        let name = |bold: bool, italic: bool| {
+            let (_, face, at) = of(bold, italic)?;
+            Some(CutName {
+                weight: at.map_or_else(|| self.asked_for(face), |w| reaching_weight(w, |_| true)),
+                stretch: css_stretch(face.filed.css.1),
+                italic: face.found.italic,
+                slanted: italic && !face.found.italic,
+            })
+        };
+        let cuts = [
+            name(false, false)?,
+            name(false, true)?,
+            name(true, false)?,
+            name(true, true)?,
+        ];
+        let family = of(false, false)?.1.filed.families.first()?.clone();
+        Some(Arc::new(FileCuts { table, family, cuts }))
     }
 
-    /// The tables these folders give `families`, by family key, as an application's own
-    /// folders are measured from (pptx2svg 0.3.10's `user_layout_metrics`): every family a
-    /// face answers to here, except one the Office tables measure as itself
-    /// ([`has_own_table`]). A family the font bundle ships is no exception: the bundle's copy
-    /// wins over a folder's (decision from-file-faces-2026-12-17).
-    pub fn layout_tables<'f>(&self, families: impl IntoIterator<Item = &'f str>) -> BTreeMap<String, Arc<OfficeFace>> {
-        let mut out = BTreeMap::new();
-        for family in families.into_iter().filter(|f| !f.is_empty()) {
-            if has_own_table(family) {
-                continue;
-            }
-            if let Some(table) = self.table(family) {
-                out.insert(family_key(family), table);
-            }
-        }
-        out
+    /// The faces a rasteriser files under `family`, in the folders' order.
+    fn filed<'a>(&'a self, family: &'a str) -> impl Iterator<Item = (&'a str, &'a FoundBy, &'a FaceSummary)> {
+        let faces = self.folders.iter().flat_map(|f| self.scan.faces_in(&f.path));
+        faces.filter_map(move |(path, face)| {
+            let (found, filed) = (face.found_by.as_ref()?, face.summary.as_ref()?);
+            let under = filed.families.iter().any(|f| f.eq_ignore_ascii_case(family));
+            under.then_some((path, found, filed))
+        })
+    }
+
+    /// The weight that finds a static `face` among those filed under its family.
+    fn asked_for(&self, face: &Located) -> u16 {
+        let family = face.filed.families.first().map_or("", String::as_str);
+        let pool: Vec<CssFace> = self
+            .filed(family)
+            .map(|(path, _, filed)| CssFace {
+                source: path.to_owned(),
+                offset: filed.offset,
+                css: filed.css,
+            })
+            .collect();
+        let (class, width, style) = face.filed.css;
+        reaching_weight(class, |w| {
+            let found = css_match(&pool, width, style, w);
+            found
+                .first()
+                .is_some_and(|f| *f.source == *face.path && f.offset == face.filed.offset)
+        })
+    }
+
+    /// The weights of the upright faces a rasteriser files under `family`, each a range (a
+    /// variable face's axis).
+    pub(crate) fn weights(&self, family: &str) -> Vec<(u16, u16)> {
+        self.filed(family)
+            .filter(|(_, found, _)| !found.italic)
+            .map(|(_, found, _)| found.axis.map_or((found.weight, found.weight), |a| (a.0, a.2)))
+            .collect()
     }
 }
 

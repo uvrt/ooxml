@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use super::*;
-use crate::faces::deck_measure;
+use crate::faces::{deck_measure, FaceMemo};
 use crate::fields::Clock;
 use crate::fit::fit_slide;
 use crate::resolve::resolve_slide;
@@ -21,7 +21,10 @@ fn a_line_is_as_wide_as_ooxml_common_measures_it() {
     // ooxml-common 0.38 `measure_shape_text` on the subtitle: 483.43750000000006 px
     let deck = deck();
     let entry = &deck.slides()[0];
-    let measure = deck_measure(&deck, ooxml_fonts::testing::repo_office(), None);
+    let measure = deck_measure(
+        &FaceMemo::default().resolver(&deck, ooxml_fonts::testing::repo_office()),
+        ooxml_fonts::testing::repo_office(),
+    );
     let fitting = Fitting::new(
         &deck,
         entry,
@@ -51,7 +54,10 @@ fn a_line_is_as_wide_as_ooxml_common_measures_it() {
 fn each_shape_is_measured_back_to_front_with_where_its_text_shows() {
     let deck = deck();
     let entry = &deck.slides()[0];
-    let measure = deck_measure(&deck, ooxml_fonts::testing::repo_office(), None);
+    let measure = deck_measure(
+        &FaceMemo::default().resolver(&deck, ooxml_fonts::testing::repo_office()),
+        ooxml_fonts::testing::repo_office(),
+    );
     let fitting = Fitting::new(
         &deck,
         entry,

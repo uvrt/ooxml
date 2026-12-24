@@ -34,6 +34,7 @@ use crate::slides_model::{compare_deck as compare_models, deck_json as model_jso
 use crate::slides_text::{compare_deck as compare_texts, deck_json as text_json, CLOCK};
 use ooxml_fonts::fallback::{fallback_script, FallbackScript};
 use ooxml_fonts::testing::repo_office;
+use ooxml_fonts::FaceResolver;
 use ooxml_slides::Deck;
 use ooxml_slides_layout::{resolve_slide, Element, Kind, Layer};
 use ooxml_slides_render::{render_slide, RenderOptions, SlideFonts};
@@ -41,7 +42,7 @@ use ooxml_xml::{Element as Xml, Node};
 use serde_json::Value as J;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 /// Every slide of `deck` drawn as the frozen reference drew it, in order (an empty string for
 /// a slide whose part reads as nothing).
@@ -380,14 +381,20 @@ fn unplaced(element: &str) -> String {
     p.slant.replace_all(&element, "translate(${1}x,").into_owned()
 }
 
+/// What answers a face name with no deck's faces and no folder's.
+fn faces() -> &'static FaceResolver {
+    static FACES: OnceLock<FaceResolver> = OnceLock::new();
+    FACES.get_or_init(|| FaceResolver::new([].into(), Arc::clone(repo_office()), None))
+}
+
 /// Whether a span of `element` is in a face whose text the painter positions glyph by glyph
-/// where the drawing lacks it (`ooxml_render::text::line::measured_apart`): what the
+/// where the drawing lacks it (`ooxml_fonts::NamedFace::apart`): what the
 /// `glyph-positions` eraser rewrites, in either drawing.
 fn names_a_face_measured_apart(element: &str) -> bool {
     patterns()
         .family
         .captures_iter(element)
-        .any(|c| ooxml_render::text::line::measured_apart(&c[1], repo_office()))
+        .any(|c| faces().face(&c[1]).apart)
 }
 
 /// `element`, its positions erased ([`unplaced`]), without its spans' anchors and spreads (the

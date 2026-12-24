@@ -4,7 +4,7 @@
 //!
 //! Must not: place or number a bullet (the layout, `ooxml_drawingml::layout`, does).
 
-use super::line::{leading, mapped_symbol_face};
+use super::line::{leading, mapped_symbol_face, weight_attr};
 use crate::context::Painter;
 use ooxml_drawingml::drawable::{Bullet, ParagraphProperties, RunProperties};
 use ooxml_drawingml::layout::bullet::bullet_size_pt;
@@ -68,11 +68,18 @@ pub(super) fn bullet_span(
         .flatten()
         .collect(),
     };
-    if let Some(family) = font_family_value(&chain, &painter.font_mapping) {
+    let family = match face {
+        Some(_) => font_family_value(&chain, &painter.font_mapping),
+        None => painter.font_family(&chain),
+    };
+    if let Some(family) = family {
         styles.push(Attr {
             name: "font-family",
             value: Value::Text(family),
         });
+    }
+    if let Some(cut) = painter.cut(chain.first().copied().filter(|_| face.is_none()), false, false) {
+        styles.extend(weight_attr(cut.weight));
     }
     if let Some(c) = &props.bullet_colour {
         styles.push(Attr {

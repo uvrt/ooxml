@@ -163,7 +163,7 @@ impl SlideDrawing<'_> {
         self.fonts.get_or_init(|| {
             let faces = self.faces.kept(deck);
             CallFonts {
-                fonts: SlideFonts::of_tables(faces.tables.clone(), self.office),
+                fonts: SlideFonts::of_faces(&self.faces.resolver(deck, self.office), self.office),
                 faces,
             }
         })

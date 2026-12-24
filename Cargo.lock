@@ -972,6 +972,7 @@ dependencies = [
  "ooxml-fonts",
  "ooxml-numfmt",
  "ooxml-opc",
+ "ooxml-raster",
  "ooxml-session",
  "ooxml-session-sheets",
  "ooxml-session-slides",

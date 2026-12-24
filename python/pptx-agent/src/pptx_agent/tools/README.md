@@ -61,8 +61,10 @@ other = toolbox.session(font_dirs=["/srv/b/fonts"])  # or a session's own
 
 Every render (in the worker process too) and every measurement of text -- `check`'s fit,
 overflow and near-wrap, a table's row heights, the facts each changing call and
-`save_document` return, the design facts -- then finds those faces, searched before the
-system's folders. Without `font_dirs` the environment variable `OOXML_FONT_DIRS` (folders
+`save_document` return, the design facts -- then finds those faces: a family's regular and
+bold, and each weight by its own name (`Open Sans Light`, `Semibold` or `SemiBold`), from a file
+of its own or a variable font. A face the font package has too is read from the package. Where
+neither has a face, `render` and `check` say in one line what stands in for it. Without `font_dirs` the environment variable `OOXML_FONT_DIRS` (folders
 separated by `os.pathsep`) is read where the toolbox runs; `font_dirs=[]` reads neither.
 No tool definition or prompt changes.
 

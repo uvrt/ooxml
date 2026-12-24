@@ -7,7 +7,7 @@
 
 use super::faces::{Disk, FILES};
 use ooxml_base::Style;
-use ooxml_fonts::{has_own_table, with_subfolders, FolderTables};
+use ooxml_fonts::{has_own_table, with_subfolders, FaceResolver, FolderTables};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -43,25 +43,13 @@ fn an_application_folder_is_measured_as_0_1_measured_it() {
         &["Carlito-Regular.ttf", "Carlito-Bold.ttf", "Tinos-Italic.ttf"],
     );
     let tables = FolderTables::application(Arc::new(Disk), &[root.to_string_lossy().into_owned()]);
-    let families = [
-        "Lato",
-        "Cousine",
-        "Raleway",
-        "Arimo",
-        "Carlito",
-        "Tinos",
-        "Calibri",
-        "Missing Face",
-        "+mn-lt",
-    ];
-    // every family here is one the Office tables or the font bundle measure as itself, and
-    // the bundle's copy wins over a folder's (decision from-file-faces-2026-12-17); a missing
-    // face and a theme pointer find nothing
-    assert!(tables.layout_tables(families).is_empty());
+    for nothing in ["Missing Face", "+mn-lt", ""] {
+        assert!(tables.cuts(nothing).is_none(), "{nothing}");
+    }
     // a family's table as the folder's faces give it, as 0.1 built it
     let found: std::collections::BTreeMap<&str, _> = ["carlito", "cousine", "lato", "tinos"]
         .into_iter()
-        .map(|key| (key, tables.table(key).expect("a face in the folder")))
+        .map(|key| (key, Arc::clone(&tables.cuts(key).expect("a face in the folder").table)))
         .collect();
     // (units per em, default width, upright A a W i space, bold A a W i): 0.1's
     let expected: [Expected; 4] = [
@@ -101,17 +89,15 @@ fn an_application_folder_is_measured_as_0_1_measured_it() {
         assert_eq!(advances(true)[..4], bold[..], "{key} bold");
     }
     // built once per family, whatever its spelling
-    assert!(Arc::ptr_eq(&tables.table("LATO").unwrap(), &found["lato"]));
-    // were the folder's Lato a source, the bundle's would still win
+    assert!(Arc::ptr_eq(&tables.cuts("LATO").unwrap().table, &found["lato"]));
+    // the bundle's Lato wins over the folder's (from-file-faces-2026-12-17)
     let office = ooxml_fonts::testing::repo_office_tables();
-    let sources = ooxml_fonts::SourceTables {
-        bundle: office.bundle_faces().clone(),
-        user_folders: std::collections::BTreeMap::from([("lato".to_owned(), Arc::clone(&found["lato"]))]),
-        ..ooxml_fonts::SourceTables::default()
-    };
-    let lato = &ooxml_fonts::layered_tables(&ooxml_fonts::POWERPOINT_LOOKUP, &sources)["lato"];
-    assert!(Arc::ptr_eq(lato, &office.bundle_faces()["lato"]));
-    assert!(lato.has_cut(Style::ITALIC) && !found["lato"].has_cut(Style::ITALIC));
+    let resolver = FaceResolver::new(Default::default(), Arc::clone(&office), Some(Arc::new(tables)));
+    let lato = resolver.face("Lato");
+    assert!(std::ptr::eq(
+        lato.table().unwrap(),
+        office.bundle_faces()["lato"].as_ref()
+    ));
     let _ = std::fs::remove_dir_all(root.parent().unwrap());
 }
 

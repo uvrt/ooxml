@@ -6,9 +6,11 @@
 //! measured tables compiled in ([`crate::office`]).
 //!
 //! Must not: choose between the bundle's faces and a document's or a folder's (the lookup order
-//! is [`crate::lookup`]'s), or read a file other than the bundle's, through its store.
+//! is [`crate::resolver`]'s), or read a file other than the bundle's, through its store.
 
 use crate::bundle::{BundleError, FontBundle};
+use crate::catalogue::{Folder, Location};
+use crate::folders::FolderTables;
 use crate::measured::metrics_from_files;
 use crate::office::{self, OfficeFace};
 use crate::store::FontStore;
@@ -53,6 +55,8 @@ pub struct OfficeTables {
     store: Arc<dyn FontStore>,
     /// The faces read from the bundle's files, by family key, built when first asked for.
     from_file: OnceLock<BTreeMap<String, Arc<OfficeFace>>>,
+    /// The bundle's files by name, scanned when first asked for.
+    files: OnceLock<FolderTables>,
 }
 
 impl std::fmt::Debug for OfficeTables {
@@ -90,7 +94,19 @@ impl OfficeTables {
             bundle,
             store,
             from_file: OnceLock::new(),
+            files: OnceLock::new(),
         }
+    }
+
+    /// The bundle's files by the names they answer to.
+    pub(crate) fn files(&self) -> &FolderTables {
+        self.files.get_or_init(|| {
+            let folder = Folder {
+                location: Location::Folder,
+                path: self.bundle.folder().to_owned(),
+            };
+            FolderTables::new(Arc::clone(&self.store), &[folder])
+        })
     }
 
     /// The bundle.
@@ -105,8 +121,7 @@ impl OfficeTables {
         &self.store
     }
 
-    /// The faces the bundle lays out from its own files, by family key (a lookup's bundle
-    /// source, [`crate::SourceTables::bundle`]); a family whose files cannot be read is left
+    /// The faces the bundle lays out from its own files, by family key; a family whose files cannot be read is left
     /// out (its files were checked when the bundle was opened).
     pub fn bundle_faces(&self) -> &BTreeMap<String, Arc<OfficeFace>> {
         self.from_file

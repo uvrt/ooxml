@@ -243,6 +243,10 @@ id = "missing-face-calibri-2026-12-02"
 reason = "PowerPoint draws a family it does not have in Calibri, under an Aptos theme too (observations/missing-face.json); lane ph4-r1, main's ruling"
 
 [[decision]]
+id = "named-weights-drawn-2026-12-24"
+reason = "slide text in a family name that carries a weight (Open Sans Light, Semibold or SemiBold) is laid out, checked and drawn in one face, which one resolver answers (ooxml_fonts::FaceResolver): the deck's embedded face, the bundle's file or variable instance, the application's folder, the Office tables, the family's regular, Calibri; 0.1 measured such a name in one face and drew it in another. A run set bold in a weight with no bold of its own stays that cut; a family nobody holds is drawn in Calibri's stand-in, as it is measured; of two copies the bundle's draws; render and check say the stand-ins in one line; measured: powerpoint/observations/named-weight-files.json; production round 76"
+
+[[decision]]
 id = "one-change-many-shapes-2026-12-23"
 reason = "ppt_set_shape and ppt_format_text take targets, several shapes given one change, in place of target; ppt_arrange duplicate makes count copies (at most 200 a call) and move shifts shapes by dx, dy; the three say what already had the value given (unchanged), judged on what is written, and a call that changes nothing makes no version and no undo step, where ppt_format_text made one before; ppt_set_shape then has 24 optional fields, the most a strict tool may have on Claude: it has none left, so a new one must replace one; round 74 request 5, lane r74-many"
 

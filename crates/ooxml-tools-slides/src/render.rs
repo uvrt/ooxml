@@ -20,6 +20,7 @@ mod sheet;
 
 use crate::call::{DeckCall, SERVED};
 use crate::checks::smallest_drawn;
+use crate::read::faces::{stand_ins_in, stand_ins_said, Drawing};
 use crate::read::read_slides::{targets, Target};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::Cancel;
@@ -200,7 +201,7 @@ pub fn render(args: &Render, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result
             bytes: drawn.png.to_vec(),
         });
     }
-    done.warnings.extend(missing_faces(call, &views));
+    done.warnings.extend(stand_ins(call, &views));
     let glyphs: Vec<_> = views
         .iter()
         .filter_map(|v| match v {
@@ -220,31 +221,25 @@ pub fn render(args: &Render, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result
     Ok(done)
 }
 
-/// One warning per face the drawn views' text asks for that this server has not (round 63,
-/// R5): `face 'X' is not on this server: drawn as <face>`; none without the raster's faces.
-fn missing_faces(call: &DeckCall<'_>, views: &[View<'_>]) -> Vec<String> {
-    let Some(fonts) = call.pictures.fonts else {
-        return Vec::new();
-    };
+/// What a render says of the faces of `views` this server draws in a stand-in (round 63, R5):
+/// one line, whatever their number; none without the raster's faces.
+fn stand_ins(call: &DeckCall<'_>, views: &[View<'_>]) -> Option<String> {
     let deck = call.deck;
-    let drawing = crate::read::faces::Drawing::of(deck, fonts, &call.measuring());
-    let mut missing = Vec::new();
-    for view in views {
-        let resolved = match view {
-            View::Slide(_, entry) => resolve_slide(deck, call.office, entry).ok().flatten(),
-            View::Template(t) => resolve_template(deck, call.office, t).ok().flatten().map(|r| r.view),
-        };
-        if let Some(resolved) = resolved {
-            crate::read::faces::missing_in(&resolved.elements, &drawing, &mut missing);
-        }
+    let resolved = views.iter().filter_map(|view| match view {
+        View::Slide(_, entry) => resolve_slide(deck, call.office, entry).ok().flatten(),
+        View::Template(t) => resolve_template(deck, call.office, t).ok().flatten().map(|r| r.view),
+    });
+    said_of(call, resolved)
+}
+
+/// The line about the stand-ins of the slides `resolved`.
+pub(crate) fn said_of(call: &DeckCall<'_>, resolved: impl Iterator<Item = ResolvedSlide>) -> Option<String> {
+    let drawing = Drawing::of(call.deck, call.pictures.fonts?, &call.measuring());
+    let mut found = Vec::new();
+    for slide in resolved {
+        stand_ins_in(&slide.elements, &drawing, &mut found);
     }
-    missing
-        .into_iter()
-        .map(|(face, drawn)| match drawn {
-            Some(drawn) => format!("face {} is not on this server: drawn as {drawn}", repr_str(&face)),
-            None => format!("face {} is not on this server: its text is not drawn", repr_str(&face)),
-        })
-        .collect()
+    stand_ins_said(&found)
 }
 
 /// What a render drew, as 0.1's summary says it: `slide(s) 1, 3, L2 (layout), M0 (master)`.

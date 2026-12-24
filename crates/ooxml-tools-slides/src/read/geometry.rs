@@ -195,7 +195,7 @@ fn grids(
     let mut fitted: HashMap<Vec<usize>, f64> = HashMap::new();
     if let Some(entry) = deck.slides().iter().find(|e| e.part == part) {
         if let Some(slide) = resolve_slide(deck, measuring.office, entry)? {
-            let measure = measuring.measure(deck, &slide);
+            let measure = measuring.measure(deck);
             let fitting = measuring.fitting(deck, entry, &measure);
             for table in fit_tables(&fitting, &slide) {
                 fitted.insert(table.path.clone(), table.height());

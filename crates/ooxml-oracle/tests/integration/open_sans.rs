@@ -10,7 +10,7 @@
 use ooxml_drawingml::drawable::{BodyProperties, Paragraph, RunProperties, TextBody, TextRun, Transform};
 use ooxml_drawingml::layout::{lay_out, LineContent};
 use ooxml_fonts::metrics_from_faces;
-use ooxml_fonts::testing::{repo_office, repo_office_tables};
+use ooxml_fonts::testing::repo_office_tables;
 use ooxml_render::measure::TableMeasurer;
 use ooxml_render::{POWERPOINT, WORD};
 use ooxml_text::{DrawingMeasure, Faces, Style};
@@ -159,5 +159,6 @@ fn open_sans_draws_itself_and_its_italic_cuts() {
     let row = ooxml_fonts::substitutes::substitution_for("Open Sans").expect("a row");
     assert_eq!(row.substitute, "Open Sans");
     assert!(row.same_metrics && row.has_italic_cut);
-    assert!(!ooxml_render::text::line::measured_apart("Open Sans", repo_office()));
+    let faces = ooxml_fonts::FaceResolver::new([].into(), repo_office_tables(), None);
+    assert!(!faces.face("Open Sans").apart);
 }
