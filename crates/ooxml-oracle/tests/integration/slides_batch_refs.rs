@@ -55,3 +55,34 @@ fn a_batch_whose_ops_put_a_number_back_lists_none() {
     assert_eq!(reply["ok"], json!(true), "{reply:#}");
     assert!(reply["checks"].get("slide_numbers").is_none(), "{reply:#}");
 }
+
+/// A reference to a shape an op before made, in `target` as calls gave it before `targets` was
+/// the only one shown, and in `targets`, alone or in a list (decision shape-effects-2026-12-24).
+#[test]
+fn a_reference_names_a_shape_in_target_and_in_targets() {
+    for named in [
+        json!({"target": "$box"}),
+        json!({"targets": "$box"}),
+        json!({"targets": ["$box"]}),
+    ] {
+        let s = session();
+        let mut item = named.clone();
+        item["shadow"] = json!({"color": "000000 alpha=18%", "blur": 10});
+        let ops = json!({"ops": [
+            {"tool": "ppt_add_shape", "arguments": {"doc": "d1", "slide": "s:257", "items": [
+                {"preset": "rect", "box": {"x": 40, "y": 40, "w": 90, "h": 60}, "ref": "box"}]}},
+            {"tool": "ppt_set_shape", "arguments": {"doc": "d1", "items": [item]}},
+        ]});
+        let reply = call(&s, "batch", ops);
+        assert_eq!(reply["ok"], json!(true), "{named}: {reply:#}");
+        let made = reply["created"][0].clone();
+        let slide = json!({"doc": "d1", "detail": "geometry", "slides": ["s:257"]});
+        let shapes = call(&s, "ppt_read_slides", slide)["data"].clone();
+        let shape = shapes.as_array().unwrap().iter().find(|e| e["id"] == made).unwrap();
+        assert_eq!(
+            shape["shadow"]["color"],
+            json!("#000000 alpha=18%"),
+            "{named}: {shape:#}"
+        );
+    }
+}

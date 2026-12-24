@@ -405,3 +405,44 @@ fn a_background_takes_a_gradient_from_the_middle_and_no_shadow() {
         error.message()
     );
 }
+
+/// A picture, a line, a group and a shape in one take a shadow, each on its own properties; a
+/// picture takes a soft edge too.
+#[test]
+fn pictures_lines_groups_and_their_members_take_a_shadow() {
+    let frame = r#"<a:off x="0" y="0"/><a:ext cx="914400" cy="914400"/>"#;
+    let shape = |tag: &str, id: u32, kind: &str, middle: &str, geometry: &str| {
+        format!(
+            r#"<p:{tag}><p:nv{kind}Pr><p:cNvPr id="{id}" name="Made {id}"/><p:cNv{kind}Pr/><p:nvPr/></p:nv{kind}Pr>{middle}<p:spPr><a:xfrm>{frame}</a:xfrm><a:prstGeom prst="{geometry}"><a:avLst/></a:prstGeom></p:spPr></p:{tag}>"#
+        )
+    };
+    let member = shape("sp", 94, "Sp", "", "rect");
+    let children = frame.replace("a:off", "a:chOff").replace("a:ext", "a:chExt");
+    let group = format!(
+        r#"<p:grpSp><p:nvGrpSpPr><p:cNvPr id="93" name="Made 93"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm>{frame}{children}</a:xfrm></p:grpSpPr>{member}</p:grpSp>"#
+    );
+    let fill = "<p:blipFill><a:blip/><a:stretch><a:fillRect/></a:stretch></p:blipFill>";
+    let made = shape("pic", 91, "Pic", fill, "rect") + &shape("cxnSp", 92, "CxnSp", "", "line") + &group;
+    let slide = text_of(&styled(), SLIDE).replace("</p:spTree>", &format!("{made}</p:spTree>"));
+    let deck = styled().with_bytes(SLIDE, Arc::from(slide.into_bytes()));
+    let shadow = json!({"color": "000000 alpha=18%", "blur": 10, "distance": 4, "angle": 90});
+    let targets = ["256.91", "256.92", "256.93", "256.94"];
+    let (reply, after) = set(&deck, json!({"targets": targets, "shadow": shadow}));
+    assert_eq!(reply["changed"], json!(targets), "{reply:#}");
+    let written = text_of(&after, SLIDE);
+    assert_eq!(
+        written
+            .matches(r#"<a:srgbClr val="000000"><a:alpha val="18000"/>"#)
+            .count(),
+        4
+    );
+    for address in ["256.91", "256.92", "256.94"] {
+        assert_eq!(
+            read(&after, address)["shadow"]["color"],
+            "#000000 alpha=18%",
+            "{address}"
+        );
+    }
+    let (_, after) = set(&after, json!({"targets": ["256.91"], "soft_edge": 6}));
+    assert_eq!(read(&after, "256.91")["soft_edge"], 6.0);
+}
