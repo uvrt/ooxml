@@ -159,7 +159,7 @@ inputs, plus 63 opt-in PowerPoint oracle tests.
 | Markdown outline: a reading view with slide and shape ids (`to_outline`) | Complete (E6) |
 | Slides drafted from Markdown into the deck's own layouts (`insert_outline`) | Complete (E6) |
 | Speaker notes: read in the outline, written when drafting (the notes master added as PowerPoint adds it) | Complete (E6); no typed edit API |
-| Effects (shadow, glow), text-body properties (autofit, insets, anchor) | **No typed API**; editable as raw XML in the full-state SVG |
+| Effects | A shadow and a soft edge: `ppt_set_shape` and `ppt_add_shape` (round 75), read back by `ppt_read_slides`. Glow, inner shadow, reflection and text-body properties (autofit, insets, anchor): **no typed API**; editable as raw XML in the full-state SVG |
 | Comments: PowerPoint's modern (threaded) comments on a slide or a shape -- read, add, reply, resolve, reopen, edit, delete (`edit/comments.py`, the parts as PowerPoint for Mac reads and writes them back) | Complete (post-T4) |
 | Shape-level click actions, the older (non-threaded) comments; notes text outside drafting | **Not editable** |
 | Slide-level state in the SVG (background, transitions, notes), z-order through the SVG | **Not in the vocabulary** |
@@ -167,6 +167,9 @@ inputs, plus 63 opt-in PowerPoint oracle tests.
 
 ### Known approximations
 
+- A gradient of kind `shape` in a rounded rectangle is drawn with `rect`'s rings; PowerPoint
+  rounds their corners a little (at most 55 of 255 levels off, 4 on average:
+  `powerpoint/observations/shape-effects.json`, `known_difference`).
 - Reaping only considers relationship ids an edit *stopped* referencing (`Slide._settle`).
   Relationships a deck arrives with that nothing references are left alone on purpose, so an
   edit never changes more of the package than it touched; an explicit "clean up" pass would

@@ -938,6 +938,7 @@ dependencies = [
  "ooxml-text",
  "ooxml-xml",
  "serde_json",
+ "svgtypes",
  "thiserror",
 ]
 

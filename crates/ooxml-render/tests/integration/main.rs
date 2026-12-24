@@ -3,6 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 mod bevel;
+mod effects;
 mod glyph_positions;
 mod justify_raster;
 mod missing_face;

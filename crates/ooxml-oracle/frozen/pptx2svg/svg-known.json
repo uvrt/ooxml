@@ -1,4 +1,8 @@
 [
+ {"decision": "custom-path-outline-2026-12-24",
+  "observation": "crates/ooxml-oracle/powerpoint/observations/freeform-paths.json",
+  "erase": "custom-path-scale",
+  "cause": "a custom path -- a freeform, and a deck chart's series lines, areas, radar rings, pie and doughnut slices and 3-D faces -- has its outline at the stated width, as PowerPoint draws it (a chart line stating 6 pt, and one stating none at 1.5 pt); 0.3.10 put scale(1.3333) on a chart's paths, its outline included, so it was a third too thick. The coordinates are the same."},
  {"decision": "glyph-positions-absent-faces-2026-12-15",
   "observation": "crates/ooxml-fonts/data/faces-office.txt",
   "erase": "glyph-positions",
@@ -19,5 +23,7 @@
   "observation": "crates/ooxml-oracle/powerpoint/observations/slide-base-powerpoint.json",
   "view": "vrt/chart-gallery/slideMaster1",
   "units": ["background"],
-  "cause": "a master that states no background: PowerPoint fills it with the colour map's bg1 (black under a dark map, case dark-map-no-background); here bg1 is the theme's lt1, white, written as the resolved colour (#ffffff) where 0.3.10 wrote its implicit white (#FFFFFF)"}
+  "cause": "a master that states no background: PowerPoint fills it with the colour map's bg1 (black under a dark map, case dark-map-no-background); here bg1 is the theme's lt1, white, written as the resolved colour (#ffffff) where 0.3.10 wrote its implicit white (#FFFFFF)"},
+ {"decision": "shape-effects-2026-12-24", "observation": "crates/ooxml-oracle/powerpoint/observations/shape-effects.json", "slide": "vrt/feature-sweep/9", "units": ["slide/3", "slide/5", "slide/7"], "cause": "gradients of path circle, rect and shape (the slide's own caption: all three came out as one radial gradient): PowerPoint draws a circle through the corners and rectangles, two stops eased in linear light; 0.3.10 drew one circle stretched to the box, mixed straight"},
+ {"decision": "shape-effects-2026-12-24", "observation": "crates/ooxml-oracle/powerpoint/observations/shape-effects.json", "slide": "vrt/feature-sweep/12", "units": ["slide/1", "slide/3"], "cause": "an upright shape's shadow blurred by a third of its radius where 0.3.10 took half, and a turned one's, rotWithShape off, kept to the page's direction where 0.3.10 turned it (the slide's own caption)"}
 ]

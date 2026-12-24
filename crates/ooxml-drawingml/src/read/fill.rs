@@ -298,6 +298,12 @@ pub fn effects(list: Option<a::EffectList<'_>>) -> Option<EffectList> {
     (any || parsed.glow.is_some() || parsed.soft_edge.is_some()).then_some(parsed)
 }
 
+/// A shape's own `a:effectLst`, `None` only where it states none: a list with no effect read
+/// here (an empty one above all) still says the shape does not show its style's.
+pub fn stated_effects(list: Option<a::EffectList<'_>>) -> Option<EffectList> {
+    list.map(|list| effects(Some(list)).unwrap_or_default())
+}
+
 /// `a:scene3d` and `a:sp3d`, `None` where neither is stated.
 pub fn three_d(scene: Option<a::Scene3d<'_>>, shape: Option<a::Shape3d<'_>>) -> Option<ThreeD> {
     let scene = scene.map(|s| {

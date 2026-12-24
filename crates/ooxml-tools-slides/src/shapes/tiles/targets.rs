@@ -216,7 +216,7 @@ fn refuse_unfit(
     );
     let mut arguments = Map::new();
     arguments.insert("doc".into(), Value::from(edit.args.doc.as_str()));
-    arguments.insert("items".into(), json!([{ "target": shape.address, "h": needs }]));
+    arguments.insert("items".into(), json!([{ "targets": [shape.address], "h": needs }]));
     let taller = TryCall {
         tool: "ppt_set_shape".to_owned(),
         arguments,

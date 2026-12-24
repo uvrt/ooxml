@@ -204,6 +204,32 @@ client uploads after the call and checks an incoming change against; `[]` for a 
 save, an error. `docProps/app.xml` is the save's: brought up to date when the slides' counts
 or titles changed, left as read when they did not. A save copies every entry whose bytes did not change as it read it, byte for byte -- its local header, data, data descriptor if it has one, and central directory record -- so a deck, workbook or document saved without an edit is the bytes it was opened from, and each saved entry keeps its MS-FSSHTTPD chunk signature; entries keep their order, and a part written anew has no data descriptor and no ZIP64 record where no size needs one.
 
+### A shape of one's own: `path`
+
+`ppt_add_shape` takes `path`, SVG path data in slide points, in place of `preset` and `box`: a
+ribbon that narrows, a flow that splits, the area under a line, a road. PowerPoint has it as an
+editable freeform (Edit Points), and every tool takes it as any other shape; its text's box is
+the freeform's box, not its outline.
+
+```json
+{"doc": "d1", "slide": "s:256", "items": [
+  {"path": "M 60 200 C 200 200 260 240 400 240 L 400 280 C 260 280 200 320 60 320 Z", "fill": "accent2"},
+  {"path": "M 60 400 C 200 280 420 500 600 360", "line": {"color": "#808080", "width": 20}}]}
+```
+
+- Every command is read, absolute or relative (`M L H V C S Q T A Z`); an arc becomes curves.
+- A path no part of which is closed is a line: no fill unless one is given. Parts that overlap
+  are holes, as PowerPoint fills them.
+- The reply's `data.boxes` has the box of each. A `box` with a size stretches the path into it
+  (0 for one side keeps the proportions).
+- At most 10,000 characters, 1,000 steps and coordinates to 10,000; anything wrong is refused
+  whole, with its place.
+- `ppt_read_slides` `geometry` gives a freeform's outline as such a `path` (up to 1,000
+  characters), in the points of its `box`: before the rotation, flips and group `path_frame`
+  names. `path_unread` says why where another program's geometry has no exact path data.
+- Changing the outline of a shape that is there takes a new shape; `ppt_set_shape` moves,
+  stretches, turns and recolours it.
+
 ### A shape per row: `ppt_tiles`
 
 A heatmap or a set of cards in one call: `from` is a dataset (or some of its rows) or a table
@@ -351,8 +377,9 @@ of its own rows (`first_row` is the table row of the page's first source row):
 
 ### One change for many shapes
 
-`ppt_set_shape` and `ppt_format_text` take `targets` in place of `target`: the item's change
-for each of them, all or none. `ppt_arrange` makes `count` copies of its targets (at most 200
+`ppt_set_shape` and `ppt_format_text` take `targets`, a list: the item's change for each of
+them, all or none. (`ppt_set_shape`'s definition shows `targets` alone, one shape a list of
+one; a call with `target` is still read. `ppt_format_text` shows both.) `ppt_arrange` makes `count` copies of its targets (at most 200
 a call), copy k offset by k times `dx`, `dy`, and moves shapes with `move`:
 
 ```json
@@ -366,6 +393,31 @@ grouped by the properties: `[{"set": ["fill"], "targets": ["256.9"]}]` (past 200
 group, `left_out` counts the rest). It is judged on what is written: `accent2` over the same
 colour as RGB is a change, and recolouring an SVG picture always counts as one. A call that
 changes nothing makes no version and no undo step, and its summary says so.
+
+### Shadow, soft edge, gradients from the middle
+
+`ppt_add_shape` and `ppt_set_shape` give a shape a `shadow`, a `soft_edge` (points) and a
+`gradient`; `ppt_set_shape` also a picture, a connector and a group (a picture after
+`ppt_add_picture`):
+
+```json
+{"targets": ["256.3", "256.9"], "shadow": {"color": "000000 alpha=30%", "blur": 12, "distance": 4, "angle": 90}}
+{"targets": ["256.3"], "gradient": {"kind": "circle", "stops": [{"position": 0, "color": "accent1"}, {"position": 100, "color": "accent1 lumMod=50%"}]}}
+{"targets": ["256.3"], "shadow": {"color": "none"}, "soft_edge": 0}
+```
+
+A part of a shadow left out is PowerPoint's first preset's: `000000 alpha=40%`, 4 pt of blur, 3 pt
+away, at 45 degrees. `angle` is to the page: a turned shape's shadow falls where the others' do.
+A colour of `none` takes the shadow off, the theme's too; `inherit` gives the theme's back.
+Every other effect of the shape (glow, reflection, inner shadow) stays. A shape that shows its
+theme's effects states them itself from its first change on, as PowerPoint writes it.
+
+`kind` is `linear` (with `angle`), `circle`, `rect` or `shape`: the last three go from position
+0 in the middle outwards. `ppt_read_slides` (`geometry`) gives `gradient`, `shadow` and
+`soft_edge` in the words the tools take, `effects_from: "theme"` where the shape states none of
+its own, and `other_effects` by name; `describe` gives a background's `background_gradient`.
+`ppt_compare_slides` compares `shadow` and `soft_edge`. A table, chart or diagram has none of its
+own here: put a shape behind it.
 
 ### Row heights: the box is an upper bound
 

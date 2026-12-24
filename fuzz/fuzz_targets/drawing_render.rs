@@ -266,6 +266,7 @@ fn element(b: &mut Bytes<'_>, depth: u8) -> Element {
             transform: transform(b),
             child_transform: transform(b),
             children: (0..b.byte() % 4).map(|_| element(b, depth + 1)).collect(),
+            effects: effects(b),
             ..Group::default()
         })),
         3 => Element::Table(Box::new(Table {
