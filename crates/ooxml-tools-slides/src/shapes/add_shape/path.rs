@@ -181,7 +181,7 @@ impl Form<'_> {
     fn line_like(&self, item: &AddShapeItem) -> bool {
         match self {
             Form::TextBox => false,
-            Form::Preset(preset) => item.fill.is_none() && LINE_LIKE.contains(preset),
+            Form::Preset(preset) => item.fill.is_none() && item.gradient.is_none() && LINE_LIKE.contains(preset),
             Form::Path(path) => !path.closed() && unfilled(item),
         }
     }
@@ -236,7 +236,7 @@ fn none(colour: &str) -> bool {
 }
 
 fn unfilled(item: &AddShapeItem) -> bool {
-    item.fill.as_deref().is_none_or(none)
+    item.gradient.is_none() && item.fill.as_deref().is_none_or(none)
 }
 
 /// The theme the slide, layout or master `part` is drawn with; the edit depends on it.

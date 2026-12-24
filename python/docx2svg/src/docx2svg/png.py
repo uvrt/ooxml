@@ -48,7 +48,12 @@ def svg_to_png(
     leaves out; ``sans_serif_family`` names the face the generic ``sans-serif`` means (the
     placeholders' labels use it).  ``font_dirs`` left out reads ``OOXML_FONT_DIRS``
     (``os.pathsep``-separated); an empty list means none.  ``backend``: ``"auto"`` or
-    ``"resvg"``; another is refused."""
+    ``"resvg"``; another is refused.
+
+    A picture the SVG links to by an address is not drawn: no file is opened, only pictures
+    held in the SVG as ``data:`` URIs are read.  The SVG is otherwise trusted as a page of
+    this package's: a picture in it that is marked as a metafile's drawing is drawn as part of
+    the page, so its text is drawn too."""
     if backend not in BACKENDS:
         raise ValueError(f"backend {backend!r}: SVG is drawn by the Rust core's resvg; give backend='auto' "
                          "(or 'resvg')")

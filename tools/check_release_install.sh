@@ -910,6 +910,22 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
 print(f"  word_read ok: a made-up 50,000-paragraph report opened in {opened:.2f} s; page 1 in {page1:.3f} s,",
       f"no total; {len(texts)} pages, total {page.total:,} on the last page only; the other pages {rest:.2f} s")
 PY
+    "$work/$agent/bin/python" - <<'PY'
+# docx-agent: no file an SVG links to is opened (round 75, #970)
+import tempfile
+from pathlib import Path
+from docx2svg import svg_to_png
+with tempfile.TemporaryDirectory() as folder:
+    size = 'xmlns="http://www.w3.org/2000/svg" width="40" height="40"'
+    red = svg_to_png(f'<svg {size}><rect width="40" height="40" fill="#FF0000"/></svg>')
+    held = Path(folder) / "private.png"
+    held.write_bytes(red)
+    link = f'<svg {size}><image width="40" height="40" href="%s"/></svg>'
+    empty = svg_to_png(f"<svg {size}></svg>")
+    for href in (str(held), held.as_uri()):
+        assert svg_to_png(link % href) == empty, "a file an SVG links to was drawn"
+print("  svg links ok: a file of the machine an SVG links to is not drawn")
+PY
   fi
   # pptx-agent: our own save of a deck refreshed unedited is no change (round 65)
   if [ "$agent" = pptx-agent ]; then
@@ -1240,6 +1256,45 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
 print(f"  big deck ok: a made-up {count}-slide deck ({len(data) / 1e6:.1f} MB) opened in {took['open']:.3f} s, its outline",
       f"read in {len(pages)} page(s) {took['read']:.3f} s; first render {took['first render']:.2f} s (it finds the",
       f"problems the deck opened with), second {took['second render']:.2f} s")
+PY
+    "$work/$agent/bin/python" - "$root" <<'PY'
+# pptx-agent: a designer's shapes (round 75): a shadow, a soft edge, a gradient from the middle, a
+# shape of one's own from a path and an arc without a fill, read back and drawn
+import sys
+from ooxml_edit.tools import Toolbox
+from pptx_agent.tools import FORMAT, GROUPS, TOOLS
+sys.path.insert(0, f"{sys.argv[1]}/tools")
+import budgets
+shadow = {"color": "#000000 alpha=30%", "blur": 12.0, "distance": 4.0, "angle": 90.0}
+stops = [{"position": 0, "color": "#FFFFFF"}, {"position": 100, "color": "#1F4E79"}]
+wave = "M 60 200 C 200 200 260 240 400 240 L 400 280 L 60 280 Z"
+box = {"x": 60, "y": 60, "w": 160, "h": 90}
+items = [{"preset": "roundRect", "box": box, "fill": "#FFFFFF", "shadow": shadow, "soft_edge": 2.0},
+         {"preset": "ellipse", "box": {**box, "x": 260}, "gradient": {"kind": "circle", "stops": stops}},
+         {"path": wave, "fill": "#1F4E79", "shadow": shadow},
+         {"preset": "other", "preset_name": "arc", "box": {**box, "x": 460}}]
+with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as tools:
+    session = tools.session()
+    doc = session.open(budgets.deck(2), "made-up-shapes.pptx")
+    slide = tools.dispatch(session, "describe", {"doc": doc}).data["slides"][0]["id"]
+    def call(name, **arguments):
+        reply = tools.dispatch(session, name, {"doc": doc, **arguments})
+        assert reply.ok, reply.to_json()
+        return reply
+    before = call("render", slides=[slide], width=640).images[0].data
+    made = call("ppt_add_shape", slide=slide, items=items).created
+    read = {e["id"]: e for e in call("ppt_read_slides", slides=[slide], detail="geometry").data}
+    card, sun, freeform, arc = (read[i] for i in made)
+    assert card["shadow"] == shadow and card["soft_edge"] == 2.0, card
+    assert sun["gradient"]["kind"] == "circle", sun
+    assert freeform["path"].startswith("M") and freeform["shadow"] == shadow, freeform
+    assert arc["fill"] == {"kind": "none"}, arc
+    call("ppt_set_shape", items=[{"targets": made[:1], "shadow": "none"}])
+    again = {e["id"]: e for e in call("ppt_read_slides", slides=[slide], detail="geometry").data}
+    assert "shadow" not in again[made[0]], again[made[0]]
+    assert call("render", slides=[slide], width=640).images[0].data != before
+print("  shapes ok: a shadow, a soft edge, a gradient from the middle, a freeform from a path and an arc",
+      "without a fill, read back and drawn")
 PY
   fi
 done

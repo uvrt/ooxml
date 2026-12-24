@@ -33,7 +33,7 @@ pub const NEAR_CHANNEL: i64 = 8;
 pub const REFERENCE: u32 = 0;
 
 /// What is compared, in the order reported.
-pub const PROPERTIES: [&str; 25] = [
+pub const PROPERTIES: [&str; 27] = [
     "x",
     "y",
     "w",
@@ -52,6 +52,8 @@ pub const PROPERTIES: [&str; 25] = [
     "fill",
     "line",
     "line_width",
+    "shadow",
+    "soft_edge",
     "header_h",
     "header_fill",
     "header_size",
@@ -60,13 +62,14 @@ pub const PROPERTIES: [&str; 25] = [
     "insets",
     "borders",
 ];
-const NUMERIC: [&str; 11] = [
+const NUMERIC: [&str; 12] = [
     "x",
     "y",
     "w",
     "h",
     "size",
     "line_width",
+    "soft_edge",
     "header_h",
     "header_size",
     "row_h",
@@ -653,7 +656,13 @@ fn fix_tool(name: &str) -> &'static str {
 /// tool writes it.
 fn fix_items(name: &str, level: i64, shape: &Shape, value: &Measured, want: &Measured) -> Option<Vec<Value>> {
     let target = shape.address.as_str();
-    let one = |key: &str, set: Value| Some(vec![json!({"target": target, key: set})]);
+    let one = |key: &str, set: Value| {
+        Some(vec![if fix_tool(name) == "ppt_set_shape" {
+            json!({"targets": [target], key: set})
+        } else {
+            json!({"target": target, key: set})
+        }])
+    };
     let heights = |rows: Vec<usize>| {
         let size = want.fix.clone().unwrap_or_else(|| want.value.to_json());
         let sizes = vec![size; rows.len()];
@@ -688,6 +697,8 @@ fn fix_items(name: &str, level: i64, shape: &Shape, value: &Measured, want: &Mea
         "x" | "y" | "w" | "h" => one(name, want.value.to_json()),
         "fill" => one("fill", want.fix.clone()?),
         "line" => one("line", json!({"color": want.fix.clone()?})),
+        "shadow" => one("shadow", want.fix.clone()?),
+        "soft_edge" => one("soft_edge", want.value.to_json()),
         "line_width" => one("line", json!({"width": want.value.to_json()})),
         "color" => one("color", want.fix.clone().unwrap_or_else(|| want.value.to_json())),
         "size" => {

@@ -124,9 +124,22 @@ pub(crate) fn named(
     let single = target.filter(|t| list.is_empty() || !t.trim().is_empty());
     if list.is_empty() {
         let Some(address) = single else {
-            let message = "give target, or targets with at least one shape";
-            let way_out = WayOut::names(["target", "targets"]).unwrap_or_else(|| WayOut::one(Value::from("target")));
-            let at = if targets.is_some() { "targets" } else { "target" };
+            // the definition of ppt_set_shape shows targets alone
+            let shown: &[&str] = if of.tool == "ppt_set_shape" {
+                &["targets"]
+            } else {
+                &["target", "targets"]
+            };
+            let message = match shown {
+                ["targets"] => "give targets, a list with at least one shape",
+                _ => "give target, or targets with at least one shape",
+            };
+            let way_out = WayOut::names(shown.iter().copied()).unwrap_or_else(|| WayOut::one(Value::from("targets")));
+            let at = if targets.is_some() || shown.len() == 1 {
+                "targets"
+            } else {
+                "target"
+            };
             return Err(ToolError::refusal(Refusal::InvalidArguments, message, way_out).at(format!("{field}.{at}")));
         };
         let Some(pieces) = listed(address) else {

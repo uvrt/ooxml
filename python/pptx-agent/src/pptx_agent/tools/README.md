@@ -377,8 +377,9 @@ of its own rows (`first_row` is the table row of the page's first source row):
 
 ### One change for many shapes
 
-`ppt_set_shape` and `ppt_format_text` take `targets` in place of `target`: the item's change
-for each of them, all or none. `ppt_arrange` makes `count` copies of its targets (at most 200
+`ppt_set_shape` and `ppt_format_text` take `targets`, a list: the item's change for each of
+them, all or none. (`ppt_set_shape`'s definition shows `targets` alone, one shape a list of
+one; a call with `target` is still read. `ppt_format_text` shows both.) `ppt_arrange` makes `count` copies of its targets (at most 200
 a call), copy k offset by k times `dx`, `dy`, and moves shapes with `move`:
 
 ```json
@@ -392,6 +393,31 @@ grouped by the properties: `[{"set": ["fill"], "targets": ["256.9"]}]` (past 200
 group, `left_out` counts the rest). It is judged on what is written: `accent2` over the same
 colour as RGB is a change, and recolouring an SVG picture always counts as one. A call that
 changes nothing makes no version and no undo step, and its summary says so.
+
+### Shadow, soft edge, gradients from the middle
+
+`ppt_add_shape` and `ppt_set_shape` give a shape a `shadow`, a `soft_edge` (points) and a
+`gradient`; `ppt_set_shape` also a picture, a connector and a group (a picture after
+`ppt_add_picture`):
+
+```json
+{"targets": ["256.3", "256.9"], "shadow": {"color": "000000 alpha=30%", "blur": 12, "distance": 4, "angle": 90}}
+{"targets": ["256.3"], "gradient": {"kind": "circle", "stops": [{"position": 0, "color": "accent1"}, {"position": 100, "color": "accent1 lumMod=50%"}]}}
+{"targets": ["256.3"], "shadow": {"color": "none"}, "soft_edge": 0}
+```
+
+A part of a shadow left out is PowerPoint's first preset's: `000000 alpha=40%`, 4 pt of blur, 3 pt
+away, at 45 degrees. `angle` is to the page: a turned shape's shadow falls where the others' do.
+A colour of `none` takes the shadow off, the theme's too; `inherit` gives the theme's back.
+Every other effect of the shape (glow, reflection, inner shadow) stays. A shape that shows its
+theme's effects states them itself from its first change on, as PowerPoint writes it.
+
+`kind` is `linear` (with `angle`), `circle`, `rect` or `shape`: the last three go from position
+0 in the middle outwards. `ppt_read_slides` (`geometry`) gives `gradient`, `shadow` and
+`soft_edge` in the words the tools take, `effects_from: "theme"` where the shape states none of
+its own, and `other_effects` by name; `describe` gives a background's `background_gradient`.
+`ppt_compare_slides` compares `shadow` and `soft_edge`. A table, chart or diagram has none of its
+own here: put a shape behind it.
 
 ### Row heights: the box is an upper bound
 

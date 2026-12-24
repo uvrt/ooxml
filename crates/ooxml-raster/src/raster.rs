@@ -215,6 +215,21 @@ pub enum PngEncoding {
     Fast,
 }
 
+/// The options every SVG is read with here, but for what a drawing states itself: usvg's own,
+/// and a picture linked outside the document is not followed -- no file is opened, whatever the
+/// link names. A `data:` picture is read as usvg reads it.
+#[must_use]
+pub fn reading_options() -> usvg::Options<'static> {
+    usvg::Options {
+        resources_dir: None,
+        image_href_resolver: usvg::ImageHrefResolver {
+            resolve_data: usvg::ImageHrefResolver::default_data_resolver(),
+            resolve_string: Box::new(|_, _| None),
+        },
+        ..usvg::Options::default()
+    }
+}
+
 fn usvg_options<'a>(
     fonts: &FontSet,
     options: &RasterOptions,
@@ -228,7 +243,6 @@ fn usvg_options<'a>(
         .as_ref()
         .map_or_else(usvg::FontResolver::default, |w| w.resolver(&database));
     Ok(usvg::Options {
-        resources_dir: None,
         dpi: 0.0,
         font_family: fonts.default_family().to_owned(),
         font_size: 16.0,
@@ -241,15 +255,16 @@ fn usvg_options<'a>(
         font_resolver,
         fontdb: database,
         style_sheet: Some(String::new()),
+        ..reading_options()
     })
 }
 
 /// usvg's resolver: a picture `held` names (`ooxml-picture:N`) read as the same bytes in a
-/// `data:` URI are, each raster picture charged to `ledger` first ([`admitted`]).
+/// `data:` URI are, each raster picture charged to `ledger` first ([`admitted`]); any other
+/// link is not followed ([`reading_options`]).
 fn resolver<'a>(held: Option<&'a Held>, ledger: &'a Ledger) -> usvg::ImageHrefResolver<'a> {
     let data = usvg::ImageHrefResolver::default_data_resolver();
     let held_data = usvg::ImageHrefResolver::default_data_resolver();
-    let string = usvg::ImageHrefResolver::default_string_resolver();
     usvg::ImageHrefResolver {
         resolve_data: Box::new(move |mime, bytes, opts| {
             admitted(mime, &bytes, &bytes, 0, None, ledger, || {
@@ -266,7 +281,7 @@ fn resolver<'a>(held: Option<&'a Held>, ledger: &'a Ledger) -> usvg::ImageHrefRe
                 ledger,
                 || held_data(&image.mime, Arc::clone(image.data), opts),
             ),
-            None => string(href, opts),
+            None => None,
         }),
     }
 }

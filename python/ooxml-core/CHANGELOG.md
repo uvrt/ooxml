@@ -3,6 +3,56 @@
 ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python module
 `ooxml_core`. Its version is the `crates/python` crate's.
 
+## 0.13.17 -- v2026.12.24.1
+
+### Added
+
+- A shape's shadow and soft edge written into its properties over its theme's effects, and gradients
+  from the middle outwards (`circle`, `rect`, `shape`), for the PowerPoint tools.
+
+- `ppt_add_shape` makes a freeform from SVG path data (`path`), and `ppt_read_slides` reads one
+  back.
+
+### Fixed
+
+- A brace's curls are of its shorter side, as its specification and PowerPoint have them.
+
+- A deck's custom paths -- freeforms and the lines, areas and slices of its charts -- are drawn with
+  their outline at the stated width, as PowerPoint draws them; a chart's were a third too thick.
+  Overlapping parts of a freeform are holes.
+
+- A shape whose own effect list is empty (`<a:effectLst/>`) no longer shows its theme's shadow:
+  PowerPoint draws none.
+- PowerPoint slides' shadows are blurred as PowerPoint blurs them (measured on screen), a third of
+  the radius where it was half, so they look a little tighter; one whose `rotWithShape` is off
+  keeps the page's direction on a turned or flipped shape.
+- An inner shadow lies on the side its direction points to; it was drawn on the opposite one.
+- A soft edge fades out at the shape's outline; it was still half there.
+- Neither a shadow nor a soft edge touches the text of a filled shape.
+- The shadow of a group and of a picture cut to a shape is drawn; neither was.
+- A level or upright line with a shadow, glow or soft edge is drawn, in Word documents too; the
+  whole line was missing.
+- Gradients from the middle have their own rings: `circle` a true circle through the corners,
+  `rect` and `shape` rectangles; all three were one circle stretched to the box. Two colours mix
+  in linear light, as PowerPoint mixes them.
+
+- The presets PowerPoint inserts as lines (arc, brackets, braces) are made without a fill where
+  none is given.
+
+- **Security: a picture an SVG links to is never opened as a file.** Drawing an SVG opened an image
+  file of the machine that the SVG linked to, and drew it into the result. It could happen with an
+  SVG from outside: placed as a picture, where its PNG copy is stored (`ppt_add_picture`,
+  `ppt_set_shape`, `word_drawings`, pictures in Markdown), prepared for a model, drawn by
+  docx2svg's `svg_to_png` and `outline_svg`, or held in a presentation or document whose slides or
+  pages are drawn. Now no link is followed: only pictures held in the SVG are drawn, as before.
+  A picture prepared from such an SVG has a note that a linked picture is not drawn.
+- An SVG picture in a presentation or document is always drawn as a picture of its own. One that
+  carried the mark of this library's own metafile drawings was drawn as part of the page. The
+  picture in the file is not changed.
+
+- Built with serde 1.0.230 and pin-project-lite 0.2.19, in place of versions their authors have
+  withdrawn, and with Rust 1.101.
+
 ## 0.13.16 -- v2026.12.24
 
 ### Added

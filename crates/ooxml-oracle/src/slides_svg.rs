@@ -199,6 +199,14 @@ pub enum Admission {
         /// The units' keys.
         units: Vec<String>,
     },
+    /// A slide's units (`"slide"`, `"units"`): the slide `<set>/<deck>/<number>` and the keys of
+    /// the units in it drawn otherwise under the decision, where no rule says it in fewer words.
+    Slide {
+        /// `<set>/<deck>/<number>`.
+        slide: String,
+        /// The units' keys.
+        units: Vec<String>,
+    },
 }
 
 /// The erasers [`SvgKnown`] may name.
@@ -214,7 +222,8 @@ pub const RESTATERS: &[&str] = &["unstated-chart-line-width"];
 
 impl SvgKnown {
     /// The entries of an `svg-known.json`: each names an eraser (`"erase"`), a restater
-    /// (`"restate"`) or a template view and its units (`"view"`, `"units"`).
+    /// (`"restate"`), or a template view or a slide and its units (`"view"` or `"slide"`,
+    /// `"units"`).
     ///
     /// # Errors
     /// Text that is not such a list, or an entry naming none or more than one, an eraser or
@@ -229,6 +238,13 @@ impl SvgKnown {
                     .as_array()
                     .map(|a| a.iter().filter_map(J::as_str).map(str::to_owned).collect())
                     .unwrap_or_default();
+                if let (Ok(slide), false) = (field("slide"), units.is_empty()) {
+                    return Ok(SvgKnown {
+                        decision: field("decision")?,
+                        observation: field("observation")?,
+                        admission: Admission::Slide { slide, units },
+                    });
+                }
                 let admission = match (field("erase"), field("restate"), field("view")) {
                     (Ok(name), Err(_), Err(_)) if ERASERS.contains(&name.as_str()) => Admission::Erase(name),
                     (Err(_), Ok(name), Err(_)) if RESTATERS.contains(&name.as_str()) => Admission::Restate(name),
@@ -779,7 +795,7 @@ fn erased_equal<'k>(painting: &'k [SvgKnown], python: &str, rust: &str) -> Optio
         .iter()
         .filter_map(|k| match &k.admission {
             Admission::Erase(name) => Some((k, erase(name, python), erase(name, rust))),
-            Admission::Restate(_) | Admission::View { .. } => None,
+            Admission::Restate(_) | Admission::View { .. } | Admission::Slide { .. } => None,
         })
         .collect();
     let scaled = |k: &SvgKnown| k.admission == Admission::Erase("custom-path-scale".to_owned());
@@ -791,7 +807,7 @@ fn erased_equal<'k>(painting: &'k [SvgKnown], python: &str, rust: &str) -> Optio
                     let (p, r) = (erase(name, p), erase(name, r));
                     p == r || ((scaled(first) || scaled(second)) && near(&p, &r))
                 }
-                Admission::Restate(_) | Admission::View { .. } => false,
+                Admission::Restate(_) | Admission::View { .. } | Admission::Slide { .. } => false,
             })
         })
     };
@@ -1190,12 +1206,24 @@ pub fn compare_tree(
         let file = format!("{name}.json");
         let model = models.and_then(|f| read_json(&f.folder.join(&file)));
         let text = texts.and_then(|f| read_json(&f.folder.join(&file)));
-        let known = known_at(
+        let mut known = known_at(
             &deck,
             model.as_ref().zip(models.map(|f| f.known)),
             text.as_ref().zip(texts.map(|f| f.known)),
             local.map(|l| (l, name.as_str())),
         );
+        for entry in painting {
+            let Admission::Slide { slide, units } = &entry.admission else {
+                continue;
+            };
+            let number = slide
+                .strip_prefix(&name)
+                .and_then(|n| n.strip_prefix('/')?.parse().ok());
+            for unit in number.iter().flat_map(|_| units) {
+                let at = (number.unwrap_or(0), unit.clone());
+                known.entry(at).or_default().insert(entry.decision.clone());
+            }
+        }
         let restated = restated(&deck, painting);
         summary
             .decks

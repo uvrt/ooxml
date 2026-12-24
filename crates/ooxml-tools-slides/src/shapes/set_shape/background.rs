@@ -11,10 +11,10 @@
 //!
 //! Must not: write the background element (`ooxml-slides` does) or parse a colour twice.
 
-use super::gradient_of;
 use crate::args::SetShapeItem;
 use crate::edit::Working;
 use crate::shapes::fill_of;
+use crate::shapes::look::gradient_of;
 use ooxml_drawingml::shape_props::Fill;
 use ooxml_slides::background_change::{with_background, NewBackground, Written};
 use ooxml_slides::{Deck, PartKind, Sheet};
@@ -158,6 +158,8 @@ fn other_fields(item: &SetShapeItem) -> Vec<&'static str> {
         ("flip_h", item.flip_h.is_some()),
         ("flip_v", item.flip_v.is_some()),
         ("line", item.line.is_some()),
+        ("shadow", item.shadow.is_some()),
+        ("soft_edge", item.soft_edge.is_some()),
         ("preset", item.preset.is_some()),
         ("adjustments", item.adjustments.is_some()),
         ("name", item.name.is_some()),
@@ -223,7 +225,7 @@ impl BackgroundItem<'_> {
             }
             (Some(fill), None) if fill.trim().eq_ignore_ascii_case("inherit") => NewBackground::Follow,
             (Some(fill), None) => NewBackground::Fill(fill_of(fill).map_err(|e| e.at(format!("{field}.fill")))?),
-            (None, Some(gradient)) => NewBackground::Fill(Fill::Gradient(gradient_of(gradient)?)),
+            (None, Some(gradient)) => NewBackground::Fill(Fill::Gradient(gradient_of(gradient, warnings)?)),
             (None, None) => {
                 return Err(ToolError::refusal(
                     Refusal::InvalidArguments,

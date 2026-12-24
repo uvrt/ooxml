@@ -127,6 +127,14 @@ pub struct Property {
     pub intent: Intent,
 }
 
+impl Property {
+    /// Whether the definition sent lists it as required.
+    #[must_use]
+    pub fn listed_required(&self) -> bool {
+        self.required || self.intent.sent_required
+    }
+}
+
 /// An argument name read as a property only while another argument of the same object has
 /// the value `value` (today's alias function that reads an argument, `_slide_on_add`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -161,6 +169,13 @@ pub struct Intent {
     /// For a required property: the safe value a call that leaves it out is read as, with
     /// a note. It stays required in the schema, so a strict decoder sends it.
     pub default: Option<Value>,
+    /// `sentRequired`: an optional property the definition sent lists as required, so a model
+    /// always writes it (and a strict decoder's limit on optional ones is not spent on it); a
+    /// call that leaves it out is taken as it is, without a note.
+    pub sent_required: bool,
+    /// `notSent`: a property the definition sent leaves out; a call that gives it is taken as
+    /// before (what another property says now).
+    pub not_sent: bool,
     /// An empty value (`""`, `[]`, `{}`, `false`; not `0`) is read as not given, with a note.
     pub empty_is_absent: bool,
     /// The document kinds the property applies to; empty: every kind.
@@ -198,6 +213,9 @@ pub struct Holds {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ObjectNode {
     properties: Vec<Property>,
+    /// `orText`: a string is taken in the object's place, read as the object with only this
+    /// (string) property, with a note (`shadow: "none"` as `{color: "none"}`). Never sent.
+    pub text_as: Option<String>,
 }
 
 impl ObjectNode {
@@ -206,9 +224,13 @@ impl ObjectNode {
     /// before a required one is lost once a strict decoder writes the required one).
     #[must_use]
     pub fn new(properties: Vec<Property>) -> Self {
-        let (mut required, optional): (Vec<Property>, Vec<Property>) = properties.into_iter().partition(|p| p.required);
+        let (mut required, optional): (Vec<Property>, Vec<Property>) =
+            properties.into_iter().partition(Property::listed_required);
         required.extend(optional);
-        Self { properties: required }
+        Self {
+            properties: required,
+            text_as: None,
+        }
     }
 
     /// The properties, in schema order.
@@ -406,15 +428,22 @@ fn array_keys(node: &ArrayNode, bounds: bool, out: &mut Map<String, Value>) {
 }
 
 fn object_keys(node: &ObjectNode, bounds: bool, out: &mut Map<String, Value>) {
-    let properties = node
-        .properties
-        .iter()
-        .map(|p| (p.name.clone(), p.schema.to_json(bounds)));
+    let sent = || node.properties.iter().filter(|p| bounds || !p.intent.not_sent);
+    let properties = sent().map(|p| {
+        let mut schema = p.schema.to_json(bounds);
+        if let (true, Value::Object(keys)) = (bounds, &mut schema) {
+            put(
+                keys,
+                "sentRequired",
+                p.intent.sent_required.then_some(Value::Bool(true)),
+            );
+            put(keys, "notSent", p.intent.not_sent.then_some(Value::Bool(true)));
+        }
+        (p.name.clone(), schema)
+    });
     out.insert("properties".into(), Value::Object(properties.collect()));
-    let required: Vec<Value> = node
-        .properties
-        .iter()
-        .filter(|p| p.required)
+    let required: Vec<Value> = sent()
+        .filter(|p| if bounds { p.required } else { p.listed_required() })
         .map(|p| Value::from(p.name.as_str()))
         .collect();
     if !required.is_empty() {
@@ -422,4 +451,7 @@ fn object_keys(node: &ObjectNode, bounds: bool, out: &mut Map<String, Value>) {
         out.insert("required".into(), Value::Array(required));
     }
     out.insert("additionalProperties".into(), Value::Bool(false));
+    if bounds {
+        put(out, "orText", node.text_as.as_deref().map(Value::from));
+    }
 }

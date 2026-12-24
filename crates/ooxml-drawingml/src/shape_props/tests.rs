@@ -135,6 +135,7 @@ fn a_gradient_is_written_as_0_1_writes_one() {
     let gradient = Gradient {
         stops: vec![(0, colour("#112233")), (100_000, colour("accent2"))],
         angle: 2_730_000,
+        rings: None,
     };
     set_fill(&mut own, &a(), &Fill::Gradient(gradient));
     let own = written(own);

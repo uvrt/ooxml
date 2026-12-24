@@ -161,7 +161,8 @@ impl Pictures for PackagePictures {
         let read = || self.package.read(&target).ok().flatten();
         let mime = self.package.content_types().ok()?.of(&target)?.to_owned();
         if !matches!(mime.as_str(), "image/x-emf" | "image/emf" | "image/x-wmf" | "image/wmf") {
-            return Some((mime, read()?));
+            let data = ooxml_raster::inline::from_outside(&mime, read()?);
+            return Some((mime, data));
         }
         let svg = match (&self.drawn, self.package.part(&target)) {
             (Some(memo), Some(part)) => memo.drawn(&part.identity(), read, &self.office)?.0,
@@ -194,6 +195,9 @@ mod tests {
             .collect()
     }
 
+    /// An SVG part that carries the marker of a drawing of ours.
+    const MARKED: &[u8] = br#"<svg xmlns="http://www.w3.org/2000/svg" data-ooxml-metafile="gdi"><rect/></svg>"#;
+
     struct Unlimited;
 
     impl CacheBudget for Unlimited {
@@ -207,9 +211,9 @@ mod tests {
     }
 
     fn package() -> Package {
-        let types = r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="emf" ContentType="image/x-emf"/><Default Extension="png" ContentType="image/png"/></Types>"#;
+        let types = r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="emf" ContentType="image/x-emf"/><Default Extension="png" ContentType="image/png"/><Default Extension="svg" ContentType="image/svg+xml"/></Types>"#;
         let root = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
-        let rels = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="urn:image" Target="media/a.emf"/><Relationship Id="rId2" Type="urn:image" Target="media/b.png"/><Relationship Id="rId3" Type="urn:image" Target="media/c.emf"/></Relationships>"#;
+        let rels = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="urn:image" Target="media/a.emf"/><Relationship Id="rId2" Type="urn:image" Target="media/b.png"/><Relationship Id="rId3" Type="urn:image" Target="media/c.emf"/><Relationship Id="rId4" Type="urn:image" Target="media/d.svg"/></Relationships>"#;
         let doc = r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body/></w:document>"#;
         let emf = hex(EMF);
         let mut w = Writer::new();
@@ -221,6 +225,7 @@ mod tests {
             ("word/media/a.emf", emf.as_slice()),
             ("word/media/b.png", b"\x89PNG\r\n".as_slice()),
             ("word/media/c.emf", b"not a metafile".as_slice()),
+            ("word/media/d.svg", MARKED),
         ] {
             let entry = NewEntry {
                 name: name.into(),
@@ -234,6 +239,27 @@ mod tests {
         }
         let bytes = w.finish(b"").unwrap();
         Package::open(Arc::from(bytes), &ooxml_base::Limits::default()).unwrap()
+    }
+
+    /// A metafile's picture is the metafile's drawing, byte for byte, and is still taken for one (so
+    /// it is written inline and its pixels are what they were); an SVG part that says it is one is
+    /// not, and only the copy drawn differs: the part, read and saved, is as it was.
+    #[test]
+    fn only_a_metafiles_drawing_is_taken_for_one() {
+        use ooxml_raster::inline::Metafile;
+        let package = package();
+        let pictures = PackagePictures::new(&package, repo_office_tables()).unwrap();
+        let (_, drawn) = pictures.picture("rId1", None).unwrap();
+        assert_eq!(Some(&drawn), draw(&hex(EMF), &repo_office_tables()).as_ref());
+        assert!(Metafile::of(&drawn).is_some());
+        assert!(Metafile::of(MARKED).is_some());
+        let (mime, taken) = pictures.picture("rId4", None).unwrap();
+        assert_eq!(mime, "image/svg+xml");
+        assert!(Metafile::of(&taken).is_none());
+        let saved = Package::open(Arc::from(package.save().unwrap()), &ooxml_base::Limits::default()).unwrap();
+        for kept in [&package, pictures.package(), &saved] {
+            assert_eq!(kept.read("word/media/d.svg").unwrap().as_deref(), Some(MARKED));
+        }
     }
 
     #[test]

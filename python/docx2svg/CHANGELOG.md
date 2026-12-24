@@ -5,6 +5,14 @@ docx2svg has not been released to PyPI. Each version that reaches `main` is tagg
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) records every measurement in detail.
 
+## 0.16.4 -- v2026.12.24.1
+
+### Fixed
+
+- **Security: `svg_to_png` and `outline_svg` open no file a picture in the SVG links to**, nor does
+  drawing a document's pages. Such an image file of the machine was opened, and drawn into the PNG.
+  Only pictures held in the SVG are drawn, as before.
+
 ## 0.16.3 -- v2026.12.23
 
 ### Fixed

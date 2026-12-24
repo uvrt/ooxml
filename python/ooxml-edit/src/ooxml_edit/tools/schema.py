@@ -84,9 +84,16 @@ SUBSET_KEYWORDS = frozenset({
 #: ``[{first: a, second: b}, ...]`` in its order (round 52): pairs a strict decoder writes as
 #: an array -- the subset has no object of free keys -- and a model naturally writes as one
 #: object.  Never sent; the result's warnings say what was read.
+#: ``orText`` (on an object, the name of a string property of its) lets the dispatcher take a
+#: string in the object's place, read as the object with only that property (round 75):
+#: ``shadow: "none"`` for ``{color: "none"}``.  Never sent.
+#: ``sentRequired`` (``true``, on an optional property) lists the property as required in the
+#: canonical schema only: a model always writes it, a call without it is taken all the same.
+#: ``notSent`` (``true``, on an optional property) leaves the property out of the canonical
+#: schema: a call that gives it is taken as before another property said it (round 75).
 BOUND_KEYWORDS = frozenset({"minimum", "maximum", "minLength", "maxLength", "maxItems",
                             "orInteger", "orNumber", "orBool", "valueAliases", "orNull",
-                            "orSingle", "orMap"})
+                            "orSingle", "orMap", "orText", "sentRequired", "notSent"})
 
 #: Words that make a property name a file-system path.  The tool layer has no paths: inputs
 #: are blob handles, outputs go to the application.
@@ -211,6 +218,12 @@ def _check_node(node: Any, where: str, depth: int, problems: list[str], enum_tot
         problems.append(f"{where}: orNull must be true")
     if "orSingle" in node and (node["orSingle"] is not True or kind != "array"):
         problems.append(f"{where}: orSingle must be true, on an array")
+    for key in ("sentRequired", "notSent"):
+        if key in node and node[key] is not True:
+            problems.append(f"{where}: {key} must be true")
+    if "orText" in node and (kind != "object" or (node.get("properties") or {}).get(
+            node["orText"], {}).get("type") != "string"):
+        problems.append(f"{where}: orText must name a string property, on an object")
     if "orMap" in node and (node["orMap"] is not True or kind != "array"
                             or _pair_names(node.get("items")) is None):
         problems.append(f"{where}: orMap must be true, on an array of objects of two required "
@@ -277,6 +290,8 @@ def canonical(schema: Mapping[str, Any]) -> dict[str, Any]:
 
     def strip(node: Any) -> Any:
         if isinstance(node, Mapping):
+            if isinstance(node.get("properties"), Mapping):
+                node = _as_listed(node)
             return {key: strip(value) for key, value in node.items()
                     if key not in BOUND_KEYWORDS}
         if isinstance(node, list):
@@ -284,6 +299,15 @@ def canonical(schema: Mapping[str, Any]) -> dict[str, Any]:
         return node
 
     return strip(copy.deepcopy(dict(schema)))
+
+
+def _as_listed(node: Mapping[str, Any]) -> dict[str, Any]:
+    """An object node with ``sentRequired`` and ``notSent`` applied to its properties."""
+    sent = {name: child for name, child in node["properties"].items()
+            if not (isinstance(child, Mapping) and child.get("notSent"))}
+    required = [name for name, child in sent.items() if name in node.get("required", ())
+                or isinstance(child, Mapping) and child.get("sentRequired")]
+    return {**node, "properties": sent, **({"required": required} if required else {})}
 
 
 def required_first(schema: Mapping[str, Any]) -> dict[str, Any]:
@@ -532,6 +556,9 @@ def _validate(node: Mapping[str, Any], value: Any, where: str, notes: list[str],
     if value is None and node.get("orNull"):
         return None
     if kind == "object":
+        if node.get("orText") and isinstance(value, str):
+            notes.append(f"{label}: {value!r} read as {({node['orText']: value})!r}")
+            value = {node["orText"]: value}
         if not isinstance(value, Mapping):
             raise CallError(f"{label} must be an object", where or None)
         if is_free(node):

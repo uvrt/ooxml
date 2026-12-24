@@ -65,7 +65,7 @@ fn neither_or_two_that_disagree_are_refused() {
     let refused = read(json!({"fill": "accent1"})).unwrap_err();
     assert_eq!(
         (&refused["code"], &refused["field"]),
-        (&json!("invalid_arguments"), &json!("items[0].target"))
+        (&json!("invalid_arguments"), &json!("items[0].targets"))
     );
     let refused = read(json!({"targets": []})).unwrap_err();
     assert_eq!(

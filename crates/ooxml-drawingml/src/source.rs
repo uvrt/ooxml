@@ -293,7 +293,7 @@ pub struct Glow {
     pub colour: SourceColour,
 }
 
-/// `a:effectLst` (at least one effect).
+/// `a:effectLst` (without an effect: a shape's own that takes its style's off).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct EffectList {
     /// `a:outerShdw`.

@@ -8,6 +8,7 @@
 //! Must not: decide how a shape, picture or table is drawn (`shape` does).
 
 use crate::context::Painter;
+use crate::effect::{around, render_effects};
 use crate::shape::{render_connector, render_image, render_shape, render_table};
 use crate::units::emu_to_px;
 use ooxml_drawingml::drawable::{Element as Drawable, Group, Meta, Transform};
@@ -128,12 +129,31 @@ pub fn group_scale(t: &Transform, child: &Transform) -> (f64, f64) {
     )
 }
 
-/// A group: its children's space mapped onto its box.
+/// A group, its effects those of its members drawn as one picture.
 pub fn render_group(group: &Group, painter: &mut Painter<'_>) -> Element {
+    let out = members(group, painter);
+    let Some(effects) = &group.effects else { return out };
+    let t = &group.transform;
+    let (x, y) = (emu_to_px(t.offset_x), emu_to_px(t.offset_y));
+    let (w, h) = (emu_to_px(t.extent_width), emu_to_px(t.extent_height));
+    let still = t.rotation == 0.0 && !painter.turned;
+    let filter = render_effects(
+        Some(&around(effects, t)),
+        painter,
+        still.then_some((x, y, x + w, y + h)),
+    );
+    let Some(filter) = filter else { return out };
+    let mut g = Element::open(Tag::G);
+    g.attrs.push(filter);
+    g.holding(vec![out])
+}
+
+/// A group's members: its children's space mapped onto its box.
+fn members(group: &Group, painter: &mut Painter<'_>) -> Element {
     let t = &group.transform;
     if t.rotation != 0.0 && !painter.turned {
         painter.turned = true;
-        let out = render_group(group, painter);
+        let out = members(group, painter);
         painter.turned = false;
         return out;
     }

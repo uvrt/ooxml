@@ -12,6 +12,8 @@
 use crate::call::DeckCall;
 use crate::read::sheet::{address, box_pt, master_frame, placeholders, pt, Frame, Placeholder, Shape, Sheet};
 use ooxml_base::Cancel;
+use ooxml_drawingml::read::fill::fill as read_fill;
+use ooxml_drawingml::source::Fill;
 use ooxml_slides::{Deck, SlideEntry, SlidesError, Template};
 use ooxml_tools::{Done, ToolError};
 use ooxml_tools_shared::Describe;
@@ -129,6 +131,9 @@ fn layouts(
         if let Some(background) = &own {
             item.insert("background".into(), Value::from(background.clone()));
         }
+        if let Some(gradient) = sheet.root().and_then(background_gradient) {
+            item.insert("background_gradient".into(), gradient);
+        }
         let background = own.or_else(|| {
             masters
                 .iter()
@@ -230,6 +235,9 @@ fn slides(deck: &Deck, layouts: &[LayoutFacts]) -> Result<Vec<Value>, SlidesErro
         if let Some(background) = background {
             item.insert("background".into(), Value::from(background));
         }
+        if let Some(gradient) = sheet.root().and_then(background_gradient) {
+            item.insert("background_gradient".into(), gradient);
+        }
         out.push(Value::Object(item));
     }
     Ok(out)
@@ -266,6 +274,9 @@ fn master(key: &str, name: &str, sheet: &Sheet) -> Value {
     if let Some(background) = sheet.root().and_then(stated_background) {
         item.insert("background".into(), Value::from(background));
     }
+    if let Some(gradient) = sheet.root().and_then(background_gradient) {
+        item.insert("background_gradient".into(), gradient);
+    }
     Value::Object(item)
 }
 
@@ -289,6 +300,15 @@ pub(crate) fn stated_background(root: &ooxml_xml::Element) -> Option<String> {
         "pattFill" => "pattern".to_owned(),
         other => other.to_owned(),
     })
+}
+
+/// The gradient of the background `root` states, as the tools' `gradient` takes one.
+fn background_gradient(root: &ooxml_xml::Element) -> Option<Value> {
+    let background = ooxml_slides::background_change::background_of(root)?;
+    match read_fill(ooxml_xml::view::child(background, "bgPr"))? {
+        Fill::Gradient(stated) => Some(crate::read::effects::gradient_json(&stated)),
+        _ => None,
+    }
 }
 
 /// `describe`'s `theme`.
