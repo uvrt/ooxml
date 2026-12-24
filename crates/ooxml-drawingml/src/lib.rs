@@ -40,6 +40,7 @@ pub mod connectors;
 pub mod diagram;
 pub mod diagram_edit;
 pub mod drawable;
+pub mod freeform;
 pub mod guides;
 pub mod layout;
 pub mod picture_header;

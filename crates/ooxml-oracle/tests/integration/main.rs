@@ -32,6 +32,7 @@ mod slides_from_workbook;
 mod slides_host;
 mod slides_many;
 mod slides_model;
+mod slides_paths;
 mod slides_scales;
 mod slides_svg;
 mod slides_targets;

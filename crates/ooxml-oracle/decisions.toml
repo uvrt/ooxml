@@ -351,6 +351,10 @@ id = "set-cells-format-way-out-2026-12-06"
 reason = "xlsx_set_cells' format given without a date is refused with the call that gives one (rule 2); main's E5-1b ruling"
 
 [[decision]]
+id = "shape-from-path-2026-12-24"
+reason = "ppt_add_shape takes path, SVG path data in slide points, written as a custom geometry in its own extent (a box with a size stretches it; preset and box are not needed then), an open one without a fill; ppt_read_slides gives a freeform's outline back as path data in the points of its box; and the eight presets PowerPoint inserts as lines (arc, the brackets and braces, lineInv) take its line style and no fill where none is stated (powerpoint/observations/inserted-shapes.json, probes/freeform_probe.py), where 0.1 gave every preset an area's; production round 75, requests 3 and 4, main's approval"
+
+[[decision]]
 id = "slide-background-all-2026-12-15"
 reason = "ppt_set_shape's target all is Format Background's Apply to All as measured (powerpoint/observations/slide-background-apply-all-powerpoint.json, probes/apply_to_all_probe.py): every master takes the fill (none as a:noFill, inherit leaves the masters), every layout's and slide's own background goes; Hide Background Graphics is left as it is; main's p5-c1all ruling"
 

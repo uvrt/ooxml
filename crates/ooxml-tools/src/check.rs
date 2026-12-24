@@ -32,6 +32,11 @@ pub const PATH_WORDS: [&str; 11] = [
     "filesystem",
 ];
 
+/// Properties so named that are no file-system path, by tool and place, with why.
+/// `ppt_add_shape`'s `path` is SVG path data, a shape's outline (decision
+/// shape-from-path-2026-12-24): what SVG, and every model that has read it, calls it.
+pub const NOT_PATHS: [(&str, &str); 1] = [("ppt_add_shape", "$.items[].path")];
+
 /// Whether `name` is lower snake case of at most 64 characters (`^[a-z][a-z0-9_]{0,63}$`).
 #[must_use]
 pub fn is_name(name: &str) -> bool {
@@ -121,7 +126,8 @@ impl ToolSpec {
             if !is_name(&property.name) {
                 out.push(format!("{where_}: the name is not lower snake case"));
             }
-            if property.name.split('_').any(|word| PATH_WORDS.contains(&word)) {
+            let excepted = NOT_PATHS.contains(&(self.name.as_str(), where_.as_str()));
+            if !excepted && property.name.split('_').any(|word| PATH_WORDS.contains(&word)) {
                 out.push(format!("{where_}: a path parameter; take a blob handle instead"));
             }
             if depth == 0

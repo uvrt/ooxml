@@ -8,8 +8,9 @@
 //! Must not: change the deck (the scratch edit is dropped), or lay text out
 //! (ooxml-slides-layout's).
 
-use super::{new_element, preset_of, write_item_text};
-use crate::args::{AddShape, AddShapeItem, AddShapePreset};
+use super::path::{box_of, form_of, sized};
+use super::write_item_text;
+use crate::args::{AddShape, AddShapeItem};
 use crate::call::DeckCall;
 use crate::edit::Working;
 use crate::place::{host_at, Host};
@@ -21,9 +22,7 @@ use ooxml_base::pyfmt::repr_str;
 use ooxml_base::Cancel;
 use ooxml_drawingml::shape_props::Transform;
 use ooxml_slides::new_parts::default_language;
-use ooxml_slides::new_shapes::{
-    copy_as, default_name, shape_name, with_shape_added, with_shape_beside, NewShape, TEXT_BOX_NAME,
-};
+use ooxml_slides::new_shapes::{copy_as, default_name, with_shape_added, with_shape_beside, NewShape};
 use ooxml_slides::{LedgerKey, SeenIds, Sheet};
 use ooxml_slides_layout::checks::WRAP_MARGIN;
 use ooxml_tools::{Done, Refusal, ToolError, WayOut};
@@ -88,7 +87,8 @@ fn measure_item(
         )
         .at(format!("{field}.text")));
     }
-    if item.box_.w <= 0.0 {
+    let (width, height) = measured_box(item, field, warnings)?;
+    if width <= 0.0 {
         return Err(ToolError::refusal(
             Refusal::InvalidArguments,
             "measuring needs a width over 0",
@@ -96,7 +96,7 @@ fn measure_item(
         )
         .at(format!("{field}.box.w")));
     }
-    let width = emu(item.box_.w);
+    let width = emu(width);
     let deck = call.deck;
     let mut working = Working::new(
         deck.clone(),
@@ -140,14 +140,25 @@ fn measure_item(
             out.insert("near_wrap".into(), Value::Bool(true));
         }
     }
-    if item.box_.h > 0.0 {
-        let fits = pt(size).as_f64().is_some_and(|h| h <= item.box_.h);
+    if height > 0.0 {
+        let fits = pt(size).as_f64().is_some_and(|h| h <= height);
         out.insert("fits".into(), Value::Bool(fits));
     }
     Ok(Value::Object(out))
 }
 
-/// A new shape of the item's preset on the host's slide, as wide and as tall as `width`, as
+/// The width and height an item's text is measured in, in points: its box's, or its path's.
+///
+/// # Errors
+/// As [`form_of`].
+fn measured_box(item: &AddShapeItem, field: &str, warnings: &mut Vec<String>) -> Result<(f64, f64), ToolError> {
+    match sized(item, field, warnings)? {
+        Some(size) => Ok(size),
+        None => box_of(item, field).map(|given| (given.w, given.h)),
+    }
+}
+
+/// A new shape of the item's preset, or its path, on the host's slide, as wide and as tall as `width`, as
 /// `ppt_add_shape` makes it (no adjustments, no fill or outline: 0.1 measures in a plain
 /// one).
 ///
@@ -160,7 +171,11 @@ fn preset_shape(
     width: i64,
     language: &str,
 ) -> Result<(Found, Transform), ToolError> {
-    let preset = preset_of(item)?;
+    let plain = AddShapeItem {
+        adjustments: None,
+        ..item.clone()
+    };
+    let (form, _) = form_of(&plain, "items", &mut Vec::new())?;
     if !matches!(host.sheet, Sheet::Slide(_)) {
         let way_out = WayOut::names(working.deck().slides().iter().take(50).map(|s| format!("s:{}", s.id)))
             .unwrap_or_else(|| WayOut::one(Value::from("describe")));
@@ -174,16 +189,11 @@ fn preset_shape(
         ));
     }
     let id = drawn_id(working, &host.key, &host.part)?;
-    let textbox = item.preset == AddShapePreset::Textbox;
-    let name = default_name(if textbox { TEXT_BOX_NAME } else { shape_name(preset) }, id);
+    let name = default_name(form.name(), id);
     let frame = Transform {
         cx: width,
         cy: width,
         ..Transform::default()
-    };
-    let plain = AddShapeItem {
-        adjustments: None,
-        ..item.clone()
     };
     let shape = NewShape {
         id,
@@ -191,7 +201,7 @@ fn preset_shape(
         frame,
         language,
     };
-    let element = new_element(&plain, &shape, preset, "items")?;
+    let element = form.element(working, host, (&plain, "items"), &shape)?;
     let tree = working.tree(&host.part)?;
     let root = with_shape_added(tree.root(), element)
         .ok_or_else(|| ToolError::internal(format!("{} has no shape tree", host.part), WHERE))?;
