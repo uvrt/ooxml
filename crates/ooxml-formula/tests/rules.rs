@@ -270,7 +270,7 @@ fn a_host_that_stops_ends_the_calculation_and_the_same_cell_asked_again_has_its_
 fn alone(sheets: &Sheets, cell: Cell) -> (Value, bool) {
     let mut calculation = Calculation::new(sheets, &Never, SETUP);
     let value = calculation.value(cell).unwrap();
-    (value, calculation.unverified(cell))
+    (value, calculation.rests(cell).0)
 }
 
 #[test]
@@ -401,7 +401,7 @@ fn a_cap_or_a_stop_never_gives_another_value() {
     let mut again = Calculation::new(&sheets, &Never, nothing).with(results);
     for (cell, value) in asked.iter().zip(&alone) {
         let found = again.value(*cell).unwrap();
-        assert_eq!((&found, again.unverified(*cell)), (&value.0, value.1));
+        assert_eq!((&found, again.rests(*cell).0), (&value.0, value.1));
     }
 
     let (mut stops, mut values) = ([0; 2], 0);
@@ -419,7 +419,7 @@ fn a_cap_or_a_stop_never_gives_another_value() {
                 let mut run = Calculation::new(&sheets, &cancel, setup).with(results);
                 match run.value(*cell) {
                     Ok(found) => {
-                        assert_eq!((&found, run.unverified(*cell)), (&value.0, value.1), "{cell:?}");
+                        assert_eq!((&found, run.rests(*cell).0), (&value.0, value.1), "{cell:?}");
                         values += 1;
                         results = run.into_results();
                     }
@@ -1004,7 +1004,7 @@ fn on_demand_is_the_naive_full_calculation_in_any_order_and_thread() {
             for i in order {
                 for asked in ["first", "again"] {
                     let value = calculation.value(all[i]).unwrap();
-                    let found = (value, calculation.unverified(all[i]));
+                    let found = (value, calculation.rests(all[i]).0);
                     assert_eq!(found, alone[i], "seed {seed}, {asked}: {:?} {texts:?}", all[i]);
                 }
             }

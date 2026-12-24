@@ -17,6 +17,10 @@ pub struct Sheets {
     pub stops: Option<Cell>,
     /// A cell hidden from the reader: a range that holds it says so at its start.
     pub hidden: Option<Cell>,
+    /// The saved values kept unless the clock is behind them ([`Setup::keeps`]).
+    pub saved: BTreeMap<Cell, Value>,
+    /// How often a formula was asked for: once for each calculated.
+    pub calculated: std::sync::atomic::AtomicU32,
 }
 
 pub const SETUP: Setup = Setup {
@@ -24,6 +28,8 @@ pub const SETUP: Setup = Setup {
     bytes: usize::MAX,
     en_us: true,
     from_1904: false,
+    clock: None,
+    keeps: false,
 };
 
 pub struct Never;
@@ -80,6 +86,7 @@ impl Cells for Sheets {
     }
 
     fn formula(&self, at: Cell) -> Arc<Formula> {
+        self.calculated.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         match self.cells.get(&at) {
             Some(Content::Formula(number)) => Arc::clone(&self.read[usize::try_from(*number).unwrap()]),
             _ => unreachable!("asked for a cell without a formula"),
@@ -127,6 +134,10 @@ impl Cells for Sheets {
             }),
             _ => Err(Reason::Reference),
         }
+    }
+
+    fn saved(&self, at: Cell) -> Option<Value> {
+        self.saved.get(&at).cloned()
     }
 
     fn withholds(&self, text: &str) -> bool {

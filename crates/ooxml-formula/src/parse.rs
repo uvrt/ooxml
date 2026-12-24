@@ -163,15 +163,43 @@ pub(crate) enum Node {
     },
 }
 
+impl Node {
+    fn is_reference(&self) -> bool {
+        matches!(self, Node::Cell { .. } | Node::Area { .. } | Node::Named(_))
+    }
+}
+
 /// A formula read, relative to its cell: cells holding the same relative formula share one.
 #[derive(Debug, Default)]
 pub struct Formula {
     pub(crate) nodes: Vec<Node>,
     pub(crate) texts: Vec<Arc<str>>,
     pub(crate) blocks: Vec<u32>,
+    /// The references in parts that are not calculated.
+    pub(crate) lost: Vec<Node>,
+    /// Whether it calls `TODAY` or `NOW`, wherever.
+    pub(crate) clocked: bool,
 }
 
 impl Formula {
+    /// This formula not calculated, for `reason` and `name`: what it refers to stays known.
+    #[must_use]
+    pub fn refused(&self, reason: Reason, name: &str) -> Formula {
+        let refers = self.nodes.iter().chain(&self.lost).filter(|n| n.is_reference());
+        let mut texts = self.texts.clone();
+        texts.push(name.into());
+        Formula {
+            nodes: vec![Node::Not {
+                reason,
+                name: u32::try_from(self.texts.len()).unwrap_or(u32::MAX),
+            }],
+            texts,
+            lost: refers.copied().collect(),
+            clocked: self.clocked,
+            blocks: Vec::new(),
+        }
+    }
+
     pub(crate) fn text(&self, index: u32) -> Arc<str> {
         self.texts.get(index as usize).cloned().unwrap_or_else(|| "".into())
     }
@@ -180,7 +208,7 @@ impl Formula {
     #[must_use]
     pub fn bytes(&self) -> usize {
         size_of::<Formula>()
-            + self.nodes.capacity() * size_of::<Node>()
+            + (self.nodes.capacity() + self.lost.capacity()) * size_of::<Node>()
             + self.blocks.capacity() * 4
             + self
                 .texts
@@ -196,7 +224,7 @@ impl Formula {
         Formula {
             nodes: vec![Node::Not { reason, name: 0 }],
             texts: vec![name.into()],
-            blocks: Vec::new(),
+            ..Formula::default()
         }
     }
 }
@@ -466,9 +494,15 @@ impl<'t> Parser<'t> {
 
     /// The operand written since `from` is a part this crate does not have.
     fn unsupported(&mut self, from: usize, feature: &str) {
-        self.out.nodes.truncate(from);
+        self.lose(from);
         let node = self.not(Reason::Unsupported, feature);
         self.push(node);
+    }
+
+    /// The nodes since `from` taken out, their references kept.
+    fn lose(&mut self, from: usize) {
+        let lost = self.out.nodes.drain(from.min(self.out.nodes.len())..);
+        self.out.lost.extend(lost.filter(Node::is_reference));
     }
 
     fn not(&mut self, reason: Reason, name: &str) -> Node {
@@ -673,6 +707,7 @@ impl<'t> Parser<'t> {
         let from = self.out.nodes.len();
         let mode = self.mode;
         let function = functions::find(name, mode != Mode::Plain);
+        self.out.clocked |= function.is_some_and(|f| matches!(f.name, "TODAY" | "NOW"));
         let chooses = function.is_some_and(|f| matches!(f.kind, Kind::Choose(_)));
         let head = self.here();
         if chooses {
@@ -702,7 +737,7 @@ impl<'t> Parser<'t> {
         self.depth -= 1;
         self.mode = mode;
         let Some(function) = function else {
-            self.out.nodes.truncate(from);
+            self.lose(from);
             let node = self.not(Reason::UnknownFunction, name);
             self.push(node);
             return Ok(());

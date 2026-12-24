@@ -5,6 +5,7 @@
 
 use crate::evaluate::Content;
 use crate::parse::Formula;
+use ooxml_base::Rests;
 use std::sync::Arc;
 
 /// A cell of one of the host's sheets, rows and columns from 1; ordered by sheet, row and
@@ -104,6 +105,44 @@ pub enum Reason {
     Circular,
     /// The host does not give the cell's value.
     Withheld,
+    /// It needs the day or the time, and the host gave none ([`crate::Setup::clock`]); the
+    /// name is the function's.
+    TimeZone,
+}
+
+/// What a name that stands for no one area may rest on.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Reached {
+    /// Nothing known.
+    Nothing,
+    /// Cells of an area.
+    Cells(Area),
+    /// The clock: its own formula asks for it.
+    Clock,
+}
+
+/// The moment a calculation takes as now, as the workbook counts days.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Clock {
+    /// `TODAY()`.
+    pub today: f64,
+    /// `NOW()`.
+    pub now: f64,
+}
+
+/// What a result rests on beside the cells it read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct On {
+    /// A value the host does not vouch for ([`Content::Unverified`]).
+    pub(crate) unverified: bool,
+    pub(crate) rests: Rests,
+}
+
+impl On {
+    pub(crate) fn add(&mut self, other: On) {
+        self.unverified |= other.unverified;
+        self.rests = self.rests.max(other.rests);
+    }
 }
 
 impl Reason {
@@ -118,6 +157,7 @@ impl Reason {
             Reason::Unreadable => "unreadable",
             Reason::Circular => "circular",
             Reason::Withheld => "withheld",
+            Reason::TimeZone => "time_zone",
         }
     }
 }
@@ -190,6 +230,17 @@ pub trait Cells {
     /// # Errors
     /// Why the host does not give them, usually [`Reason::Reference`].
     fn named(&self, text: &str, at: Cell) -> Result<Area, Reason>;
+
+    /// The saved value of the formula cell `at`, where the host keeps it unless its calculation
+    /// rests on the clock: asked for only with [`crate::Setup::keeps`].
+    fn saved(&self, _at: Cell) -> Option<Value> {
+        None
+    }
+
+    /// What `text`, which [`Cells::named`] does not give, may rest on.
+    fn reached(&self, _text: &str, _at: Cell) -> Reached {
+        Reached::Nothing
+    }
 
     /// Whether a formula's text result is one the host does not tell ([`Reason::Withheld`]).
     fn withholds(&self, _text: &str) -> bool {
