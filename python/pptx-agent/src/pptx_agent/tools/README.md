@@ -230,6 +230,25 @@ the freeform's box, not its outline.
 - Changing the outline of a shape that is there takes a new shape; `ppt_set_shape` moves,
   stretches, turns and recolours it.
 
+### Angles of arcs, pies and circular arrows
+
+A preset's `adjustments` take a `unit`. In `degrees` an angle goes clockwise from 0 at the right;
+for `arc`, `pie`, `chord` and `blockArc`, `adj1` is the start and `adj2` the end. A quarter circle:
+
+```json
+{"preset": "other", "preset_name": "arc", "box": {"x": 60, "y": 60, "w": 200, "h": 200},
+ "adjustments": [{"name": "adj1", "value": 0, "unit": "degrees"}, {"name": "adj2", "value": 90, "unit": "degrees"}]}
+```
+
+- `raw`, or no `unit`, is the file's own number: 1/100000 of a side (mostly the shorter; a
+  callout's of its width and height), and for an angle 1/60000 of a degree.
+- An adjustment left out keeps the preset's default (an arc's start: 270), which a warning names
+  where another angle is given; in `ppt_set_shape`, the shape's own value.
+- A value the preset does not take at the shape's size is written as given, with a warning that
+  says what PowerPoint draws it as. Degrees round a full circle wrap (-90 is 270); degrees for
+  what is not an angle are refused.
+- `ppt_read_slides` `geometry` gives a preset's stated `adjustments` as the tools take them.
+
 ### A shape per row: `ppt_tiles`
 
 A heatmap or a set of cards in one call: `from` is a dataset (or some of its rows) or a table

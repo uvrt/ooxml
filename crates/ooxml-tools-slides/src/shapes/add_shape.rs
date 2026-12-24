@@ -10,7 +10,7 @@
 //! Must not: check the deck after the edit (the format's checks) or commit (its editor does).
 
 use super::look::{effects_of, effects_said, fill_and_gradient, gradient_of, looked, Look};
-use super::{change_properties, fill_of, outline_of, says_nothing};
+use super::{adjust, change_properties, fill_of, outline_of, says_nothing};
 use crate::args::{AddShape, AddShapeItem, AddShapePreset};
 use crate::call::DeckCall;
 use crate::checks::Measuring;
@@ -165,6 +165,7 @@ impl AddShapeEdit<'_> {
             warnings,
         )?;
         let (form, frame) = form_of(item, field, warnings)?;
+        let adjustments = adjusted(&form, (item, field), &frame, warnings)?;
         // (an argument refused after this keeps the id drawn, as in pptx-agent 0.1)
         let id = working
             .new_shape_ids(&host.key, &host.part, 1)?
@@ -182,7 +183,7 @@ impl AddShapeEdit<'_> {
             frame,
             language: self.language,
         };
-        let element = form.element(working, host, (item, field), &shape)?;
+        let element = form.element(working, host, (item, &adjustments), &shape)?;
         let tree = working.tree(&host.part)?;
         let root = ooxml_slides::new_shapes::with_shape_added(tree.root(), element)
             .ok_or_else(|| ToolError::internal(format!("{} has no shape tree", host.part), "tools-slides:add_shape"))?;
@@ -280,11 +281,17 @@ fn write_item_text(
     write_spec(working, Place::Shape { found, cells: &[] }, &spec)
 }
 
-/// The adjustments an item's preset is made with; a path's, set aside, are none.
+/// The adjustments an item's preset is made with in a `frame` this size ([`adjust::values`]);
+/// a path's, set aside, are none.
 ///
 /// # Errors
-/// Adjustments on a text box, or one the preset does not have.
-fn adjusted(form: &Form<'_>, item: &AddShapeItem, field: &str) -> Result<Vec<(String, i64)>, ToolError> {
+/// Adjustments on a text box, or one the preset does not have or cannot take.
+fn adjusted(
+    form: &Form<'_>,
+    (item, field): (&AddShapeItem, &str),
+    frame: &Transform,
+    warnings: &mut Vec<String>,
+) -> Result<Vec<(String, i64)>, ToolError> {
     let preset = match form {
         Form::Preset(preset) => *preset,
         Form::TextBox if item.adjustments.is_some() => {
@@ -297,19 +304,15 @@ fn adjusted(form: &Form<'_>, item: &AddShapeItem, field: &str) -> Result<Vec<(St
         }
         Form::TextBox | Form::Path(_) => return Ok(Vec::new()),
     };
-    let given: Vec<(String, i64)> = item
-        .adjustments
-        .iter()
-        .flatten()
-        .map(|a| (a.name.clone(), round_half_even(a.value)))
-        .collect();
-    adjustment_values(preset, &given).map_err(|e| {
-        let names: Vec<String> = ooxml_drawingml::presets::preset(preset)
-            .map(|p| p.adjustments.iter().map(|(n, _)| n.clone()).collect())
-            .unwrap_or_default();
-        let way_out = WayOut::names(names).unwrap_or_else(|| WayOut::one(Value::from("preset_name")));
-        ToolError::refusal(Refusal::NotFound, e.0, way_out)
-    })
+    let given = item.adjustments.as_deref().unwrap_or_default();
+    let shape = adjust::Adjusted {
+        preset,
+        size: (frame.cx, frame.cy),
+        stated: &[],
+        field: &format!("{field}.adjustments"),
+    };
+    let values = adjust::values(given, &shape, warnings)?;
+    adjustment_values(preset, &values).map_err(|e| adjust::unknown(preset, e))
 }
 
 /// The preset an item names (0.1's `preset_of`): one of the common ones, or with `other` its
@@ -334,12 +337,6 @@ fn preset_of(item: &AddShapeItem) -> Result<&str, ToolError> {
             .at("preset_name"))
         }
     }
-}
-
-/// Python's `int(round(value))`: half to even.
-#[allow(clippy::cast_possible_truncation)]
-fn round_half_even(value: f64) -> i64 {
-    value.round_ties_even() as i64
 }
 
 mod measure;

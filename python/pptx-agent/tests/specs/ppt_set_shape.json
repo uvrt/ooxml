@@ -13,22 +13,30 @@
      "additionalProperties": false,
      "properties": {
       "adjustments": {
-       "description": "Preset adjustments.",
+       "description": "Preset adjustments; one left out stays.",
        "items": {
         "additionalProperties": false,
         "properties": {
          "name": {
-          "description": "adj, adj1...",
+          "description": "adj, adj1... Arcs, pie, chord: adj1 start, adj2 end.",
+          "type": "string"
+         },
+         "unit": {
+          "description": "degrees: an angle, clockwise, 0 right. raw: 1/100000 of a side, mostly the shorter.",
+          "enum": [
+           "raw",
+           "degrees"
+          ],
           "type": "string"
          },
          "value": {
-          "description": "1/100000 of the shorter side.",
           "type": "number"
          }
         },
         "required": [
          "name",
-         "value"
+         "value",
+         "unit"
         ],
         "type": "object"
        },

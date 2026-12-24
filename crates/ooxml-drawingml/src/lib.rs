@@ -36,6 +36,7 @@
 //! interpreter lock.
 #![forbid(unsafe_code)]
 
+pub mod adjustments;
 pub mod connectors;
 pub mod diagram;
 pub mod diagram_edit;
