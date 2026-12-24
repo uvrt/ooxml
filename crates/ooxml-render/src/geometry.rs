@@ -16,7 +16,7 @@ use ooxml_scene::markup::{Command, Element, Tag, Value};
 
 /// The presets PowerPoint's renderer draws by hand (pptx2svg's choice, measured against
 /// PowerPoint); every other known preset is drawn from the specification.
-const HAND_DRAWN: [&str; 30] = [
+const HAND_DRAWN: [&str; 32] = [
     "rect",
     "ellipse",
     "roundRect",
@@ -47,6 +47,8 @@ const HAND_DRAWN: [&str; 30] = [
     "borderCallout2",
     "round1Rect",
     "round2SameRect",
+    "leftBrace",
+    "rightBrace",
 ];
 
 /// Misspellings real files carry, and the preset they mean.
@@ -244,11 +246,11 @@ fn flow_paths(name: &str, w: f64, h: f64, adj: &[(String, f64)]) -> Element {
             c('L', &[0.0, h / 2.0]),
             c('Z', &[]),
         ]),
-        _ => callouts(name, w, h, adj),
+        _ => callouts_and_braces(name, w, h, adj),
     }
 }
 
-fn callouts(name: &str, w: f64, h: f64, adj: &[(String, f64)]) -> Element {
+fn callouts_and_braces(name: &str, w: f64, h: f64, adj: &[(String, f64)]) -> Element {
     let a = |key: &str, default: f64| adjust_ratio(adj, key, default);
     match name {
         "wedgeEllipseCallout" => {
@@ -307,8 +309,28 @@ fn callouts(name: &str, w: f64, h: f64, adj: &[(String, f64)]) -> Element {
                 c('Z', &[]),
             ])
         }
+        "leftBrace" | "rightBrace" => {
+            let mid = a("adj2", 50000.0).clamp(0.0, 1.0) * h;
+            // the curls are of the shorter side, and fit between the ends and the point
+            let r = (a("adj1", 8333.0).max(0.0) * w.min(h)).min(mid.min(h - mid) / 2.0);
+            brace(name == "leftBrace", w, h, r, mid)
+        }
         _ => rect(w, h),
     }
+}
+
+fn brace(left: bool, w: f64, h: f64, r: f64, mid: f64) -> Element {
+    let half = w / 2.0;
+    let (start, outer, s1, s2) = if left { (w, 0.0, 0.0, 1.0) } else { (0.0, w, 1.0, 0.0) };
+    path(vec![
+        c('M', &[start, 0.0]),
+        arc(half, r, 0.0, s1, half, r),
+        c('L', &[half, mid - r]),
+        arc(half, r, 0.0, s2, outer, mid),
+        arc(half, r, 0.0, s2, half, mid + r),
+        c('L', &[half, h - r]),
+        arc(half, r, 0.0, s1, start, h),
+    ])
 }
 
 fn shade_overlay(fill: &str) -> Option<(&'static str, &'static str)> {

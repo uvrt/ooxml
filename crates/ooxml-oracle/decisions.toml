@@ -24,7 +24,7 @@ reason = "a shape's top bevel seen from the front is lit by its rig and material
 
 [[decision]]
 id = "brace-curls-2026-12-24"
-reason = "a brace is drawn from its specification, its curls of the shorter side, as PowerPoint draws it (powerpoint/observations/freeform-paths.json, probes/freeform_probe.py), where 0.3.10 took the height; round 75, lane r75-path, main's approval"
+reason = "a brace's curls are of its shorter side, as its specification has them and PowerPoint draws them (powerpoint/observations/freeform-paths.json, probes/freeform_probe.py), where 0.3.10 took the height (Word's draw alike, by the specification, unmeasured); round 75, lane r75-path, main's approval"
 
 [[decision]]
 id = "builtin-formats-measured-2026-12-19"

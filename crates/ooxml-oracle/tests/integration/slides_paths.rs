@@ -66,7 +66,9 @@ fn read(s: &HostSession, address: &str) -> Value {
             _ => None,
         }
     }
-    find(&reply["data"], address).unwrap_or_else(|| panic!("{address} is not in {reply:#}"))
+    let found = find(&reply["data"], address);
+    assert!(found.is_some(), "{address} is not in {reply:#}");
+    found.unwrap()
 }
 
 fn warnings(reply: &Value) -> String {

@@ -469,15 +469,11 @@ fn unscaled(path: &str) -> String {
             .and_then(|s| s.get(n)?.as_str().parse().ok())
             .unwrap_or(1.0)
     };
-    let factors: [f64; 2] = [by(1), by(2)];
-    let mut across = 0;
+    let mut factors = [by(1), by(2)].into_iter().cycle();
     let written: Vec<String> = data
         .split_whitespace()
         .map(|token| match token.parse::<f64>() {
-            Ok(value) => {
-                across += 1;
-                (value * factors[(across - 1) % 2]).to_string()
-            }
+            Ok(value) => (value * factors.next().unwrap_or(1.0)).to_string(),
             Err(_) => token.to_owned(),
         })
         .collect();
