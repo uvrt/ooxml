@@ -37,69 +37,34 @@ impl Cells for Column {
         (start.0..=rows)
             .flat_map(|row| (area.first.column..=area.last.column.min(3)).map(move |column| (row, column)))
             .find(|place| *place > start)
-            .map(|(row, column)| Cell {
-                row,
-                column,
-                ..area.first
-            })
+            .map(|(row, column)| Cell { row, column, ..area.first })
             .map(|cell| (cell, self.cell(cell)))
     }
 
     fn sheet(&self, prefix: &str) -> Result<u32, Reason> {
-        if prefix == "D" {
-            Ok(1)
-        } else {
-            Err(Reason::Reference)
-        }
+        if prefix == "D" { Ok(1) } else { Err(Reason::Reference) }
     }
 
     fn named(&self, text: &str, at: Cell) -> Result<Area, Reason> {
-        if text.len() > 3 {
-            Err(Reason::Reference)
-        } else {
-            Ok(Area {
-                first: Cell {
-                    row: 1,
-                    column: 1,
-                    ..at
-                },
-                last: at,
-            })
-        }
+        if text.len() > 3 { Err(Reason::Reference) } else { Ok(Area { first: Cell { row: 1, column: 1, ..at }, last: at }) }
     }
 }
 
 fuzz_target!(|data: &[u8]| {
     let text = String::from_utf8_lossy(data);
     let mut formulas = Formulas::default();
-    let at = |row: usize| Cell {
-        sheet: 1,
-        row: u32::try_from(row).unwrap() + 1,
-        column: 1,
-    };
+    let at = |row: usize| Cell { sheet: 1, row: u32::try_from(row).unwrap() + 1, column: 1 };
     let lines: Vec<&str> = text.split('\n').take(12).collect();
     for line in &lines {
         if let Ok(found) = tokens(line) {
             assert_eq!(found.iter().map(|t| t.text.as_str()).collect::<String>(), *line);
         }
     }
-    let sheet = Column(
-        lines
-            .iter()
-            .enumerate()
-            .map(|(row, line)| formulas.read(line, at(row)))
-            .collect(),
-    );
-    let setup = Setup {
-        cells: 100_000,
-        bytes: usize::MAX,
-        en_us: data.len() % 5 != 0,
-    };
+    let sheet = Column(lines.iter().enumerate().map(|(row, line)| formulas.read(line, at(row))).collect());
+    let setup = Setup { cells: 100_000, bytes: usize::MAX, en_us: data.len() % 5 != 0 };
     let all = |rows: &mut dyn Iterator<Item = usize>| -> Option<Vec<(usize, Value)>> {
         let mut calculation = Calculation::new(&sheet, &Never, setup);
-        let mut values = rows
-            .map(|row| Some((row, calculation.value(at(row)).ok()?)))
-            .collect::<Option<Vec<_>>>()?;
+        let mut values = rows.map(|row| Some((row, calculation.value(at(row)).ok()?))).collect::<Option<Vec<_>>>()?;
         values.sort_by_key(|(row, _)| *row);
         Some(values)
     };

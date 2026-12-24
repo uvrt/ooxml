@@ -131,7 +131,6 @@ fn a_shape_over_a_placeholder_holding_text_and_a_line_through_text_are_reported(
         text: false,
         region: None,
         area: None,
-        ink: None,
         opaque: true,
         ..item(1, 1, (300_000.0, 50_000.0, 500_000.0, 200_000.0))
     };
@@ -140,7 +139,6 @@ fn a_shape_over_a_placeholder_holding_text_and_a_line_through_text_are_reported(
         text: false,
         region: None,
         area: None,
-        ink: None,
         route: Some(vec![(50_000.0, -10_000.0), (50_000.0, 300_000.0)]),
         ..item(2, 2, (50_000.0, -10_000.0, 50_000.0, 300_000.0))
     };

@@ -37,24 +37,14 @@ impl Resolve for Unthemed {
         if matches!(fill, Some(Fill::None)) {
             return None;
         }
-        Some(Outline {
-            fill,
-            ..Outline::solid(outline.width.unwrap_or(9525.0), Colour::opaque("#000000"))
-        })
+        Some(Outline { fill, ..Outline::solid(outline.width.unwrap_or(9525.0), Colour::opaque("#000000")) })
     }
 
     fn text(&self, _rich: Option<&ooxml_drawingml::text::TextBody>, text: &str, size: f64, align: &str) -> TextBody {
-        let mut run = TextRun {
-            text: text.to_owned(),
-            ..TextRun::default()
-        };
+        let mut run = TextRun { text: text.to_owned(), ..TextRun::default() };
         run.properties.font_size = Some(size);
         TextBody {
-            paragraphs: vec![Paragraph {
-                runs: vec![run],
-                properties: ParagraphProperties::aligned(align),
-                end_properties: None,
-            }],
+            paragraphs: vec![Paragraph { runs: vec![run], properties: ParagraphProperties::aligned(align), end_properties: None }],
             properties: chart_text_body(),
         }
     }
@@ -69,27 +59,18 @@ struct Bytes<'a>(&'a [u8]);
 
 impl Bytes<'_> {
     fn byte(&mut self) -> u8 {
-        let Some((first, rest)) = self.0.split_first() else {
-            return 0;
-        };
+        let Some((first, rest)) = self.0.split_first() else { return 0 };
         self.0 = rest;
         *first
     }
 
     fn pick<'s>(&mut self, options: &[&'s str]) -> &'s str {
-        options
-            .get(usize::from(self.byte()) % options.len().max(1))
-            .copied()
-            .unwrap_or("")
+        options.get(usize::from(self.byte()) % options.len().max(1)).copied().unwrap_or("")
     }
 
     /// One of `options`' pictures, as its part holds it.
     fn picture(&mut self, options: &[&[u8]]) -> std::sync::Arc<[u8]> {
-        options
-            .get(usize::from(self.byte()) % options.len().max(1))
-            .copied()
-            .unwrap_or_default()
-            .into()
+        options.get(usize::from(self.byte()) % options.len().max(1)).copied().unwrap_or_default().into()
     }
 
     fn number(&mut self) -> f64 {
@@ -119,27 +100,12 @@ impl Bytes<'_> {
     }
 
     fn colour(&mut self) -> Colour {
-        Colour {
-            hex: format!("#{:02x}{:02x}{:02x}", self.byte(), self.byte(), self.byte()),
-            alpha: f64::from(self.byte()) / 255.0,
-        }
+        Colour { hex: format!("#{:02x}{:02x}{:02x}", self.byte(), self.byte(), self.byte()), alpha: f64::from(self.byte()) / 255.0 }
     }
 }
 
-const PRESETS: [&str; 12] = [
-    "rect",
-    "ellipse",
-    "roundRect",
-    "wedgeEllipseCallout",
-    "leftBrace",
-    "cloud",
-    "arc",
-    "star5",
-    "line",
-    "chartX",
-    "noSuch",
-    "bendUpArrow",
-];
+const PRESETS: [&str; 12] =
+    ["rect", "ellipse", "roundRect", "wedgeEllipseCallout", "leftBrace", "cloud", "arc", "star5", "line", "chartX", "noSuch", "bendUpArrow"];
 const FACES: [&str; 6] = ["Aptos", "Calibri", "MS Gothic", "Arial", "+mn-lt", ""];
 
 fn transform(b: &mut Bytes<'_>) -> Transform {
@@ -160,12 +126,7 @@ fn fill(b: &mut Bytes<'_>) -> Option<Fill> {
         1 => Fill::None,
         2 => Fill::Solid(b.colour()),
         3 => Fill::Gradient(GradientFill {
-            stops: (0..b.byte() % 4)
-                .map(|_| GradientStop {
-                    position: b.number() / 9525.0,
-                    colour: b.colour(),
-                })
-                .collect(),
+            stops: (0..b.byte() % 4).map(|_| GradientStop { position: b.number() / 9525.0, colour: b.colour() }).collect(),
             angle: b.number(),
             gradient_type: b.pick(&["linear", "radial"]).into(),
             center_x: Some(b.number()),
@@ -175,22 +136,11 @@ fn fill(b: &mut Bytes<'_>) -> Option<Fill> {
             scaled: Some(b.byte() % 2 == 0),
             rotate_with_shape: Some(false),
         }),
-        4 => Fill::Pattern {
-            preset: b.pick(&["pct5", "horz", "nope", "trellis"]).into(),
-            foreground: b.colour(),
-            background: b.colour(),
-        },
+        4 => Fill::Pattern { preset: b.pick(&["pct5", "horz", "nope", "trellis"]).into(), foreground: b.colour(), background: b.colour() },
         _ => Fill::Image {
             data: b.picture(&[b"\x89PNG\r\n\x1a\n", b"", b"!!", b"GIF89a\x01\x00\x01\x00\x00\x00\x00,"]),
             mime: "image/png".into(),
-            tile: Some(ImageTile {
-                tx: b.number(),
-                ty: 0.0,
-                sx: b.number(),
-                sy: 0.5,
-                flip: b.pick(&["x", "xy", "none"]).into(),
-                align: b.pick(&["ctr", "br", "tl"]).into(),
-            }),
+            tile: Some(ImageTile { tx: b.number(), ty: 0.0, sx: b.number(), sy: 0.5, flip: b.pick(&["x", "xy", "none"]).into(), align: b.pick(&["ctr", "br", "tl"]).into() }),
             effects: (b.byte() % 2 == 0).then(|| BlipEffects {
                 alpha: Some(f64::from(b.byte()) / 255.0),
                 duotone: (b.byte() % 2 == 0).then(|| (b.colour(), b.colour())),
@@ -206,13 +156,7 @@ fn outline(b: &mut Bytes<'_>) -> Option<Outline> {
         return None;
     }
     let end = |b: &mut Bytes<'_>| {
-        Some(ArrowEnd {
-            kind: b
-                .pick(&["triangle", "stealth", "oval", "arrow", "diamond", "none"])
-                .into(),
-            width: b.pick(&["sm", "med", "lg", "x"]).into(),
-            length: "lg".into(),
-        })
+        Some(ArrowEnd { kind: b.pick(&["triangle", "stealth", "oval", "arrow", "diamond", "none"]).into(), width: b.pick(&["sm", "med", "lg", "x"]).into(), length: "lg".into() })
     };
     Some(Outline {
         width: b.number(),
@@ -248,14 +192,8 @@ fn body(b: &mut Bytes<'_>) -> TextBody {
                 .collect();
             let bullet = match b.byte() % 5 {
                 0 => Some(Bullet::Char(b.text())),
-                1 => Some(Bullet::AutoNumber {
-                    scheme: b.pick(&["romanLcPeriod", "alphaUcParenR", "x"]).into(),
-                    start: i64::from(b.byte()) - 100,
-                }),
-                2 => Some(Bullet::Picture {
-                    data: std::sync::Arc::from(&b"\0"[..]),
-                    mime: "image/png".into(),
-                }),
+                1 => Some(Bullet::AutoNumber { scheme: b.pick(&["romanLcPeriod", "alphaUcParenR", "x"]).into(), start: i64::from(b.byte()) - 100 }),
+                2 => Some(Bullet::Picture { data: std::sync::Arc::from(&b"\0"[..]), mime: "image/png".into() }),
                 3 => Some(Bullet::None),
                 _ => None,
             };
@@ -263,18 +201,11 @@ fn body(b: &mut Bytes<'_>) -> TextBody {
                 runs,
                 properties: ParagraphProperties {
                     alignment: Some(b.pick(&["l", "ctr", "r", "just"]).into()),
-                    line_spacing: Some(if b.byte() % 2 == 0 {
-                        Spacing::Points(b.number())
-                    } else {
-                        Spacing::Percent(b.number())
-                    }),
+                    line_spacing: Some(if b.byte() % 2 == 0 { Spacing::Points(b.number()) } else { Spacing::Percent(b.number()) }),
                     bullet,
                     margin_left: Some(b.number()),
                     indent: Some(b.number()),
-                    tab_stops: vec![TabStop {
-                        position: b.number(),
-                        align: b.pick(&["l", "ctr", "dec"]).into(),
-                    }],
+                    tab_stops: vec![TabStop { position: b.number(), align: b.pick(&["l", "ctr", "dec"]).into() }],
                     ..ParagraphProperties::default()
                 },
                 end_properties: None,
@@ -300,78 +231,32 @@ fn body(b: &mut Bytes<'_>) -> TextBody {
 
 fn effects(b: &mut Bytes<'_>) -> Option<Effects> {
     (b.byte() % 3 == 0).then(|| Effects {
-        outer_shadow: Some(OuterShadow {
-            blur_radius: b.number(),
-            distance: b.number(),
-            direction: b.number(),
-            colour: b.colour(),
-            alignment: "b".into(),
-            rotate_with_shape: true,
-        }),
+        outer_shadow: Some(OuterShadow { blur_radius: b.number(), distance: b.number(), direction: b.number(), colour: b.colour(), alignment: "b".into(), rotate_with_shape: true }),
         inner_shadow: None,
-        glow: Some(Glow {
-            radius: b.number(),
-            colour: b.colour(),
-        }),
+        glow: Some(Glow { radius: b.number(), colour: b.colour() }),
         soft_edge: Some(b.number()),
     })
 }
 
 fn geometry(b: &mut Bytes<'_>) -> Geometry {
     if b.byte() % 4 == 0 {
-        let commands = b
-            .pick(&[
-                "M 0 0 L 10 10 Z",
-                "m1e5 2 c 1 2 3 4 5 6 a 1 1 0 1 1 2 2 h -3 v .5",
-                "",
-                "1 2 L",
-            ])
-            .into();
-        return Geometry::Custom(vec![CustomPath {
-            width: b.number(),
-            height: b.number(),
-            commands,
-        }]);
+        let commands = b.pick(&["M 0 0 L 10 10 Z", "m1e5 2 c 1 2 3 4 5 6 a 1 1 0 1 1 2 2 h -3 v .5", "", "1 2 L"]).into();
+        return Geometry::Custom(vec![CustomPath { width: b.number(), height: b.number(), commands }]);
     }
-    Geometry::Preset {
-        name: b.pick(&PRESETS).into(),
-        adjust: vec![("adj".into(), b.number()), ("adj1".into(), b.number())],
-    }
+    Geometry::Preset { name: b.pick(&PRESETS).into(), adjust: vec![("adj".into(), b.number()), ("adj1".into(), b.number())] }
 }
 
 fn element(b: &mut Bytes<'_>, depth: u8) -> Element {
     match b.byte() % 5 {
-        0 => Element::Connector(Box::new(Connector {
-            transform: transform(b),
-            geometry: geometry(b),
-            outline: outline(b),
-            effects: effects(b),
-            ..Connector::default()
-        })),
+        0 => Element::Connector(Box::new(Connector { transform: transform(b), geometry: geometry(b), outline: outline(b), effects: effects(b), ..Connector::default() })),
         1 => Element::Image(Box::new(Image {
             transform: transform(b),
             data: b.picture(&[b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff\xe0\x00\x10", b"BM", b"x"]),
             mime: "image/png".into(),
             effects: effects(b),
-            blip_effects: Some(BlipEffects {
-                grayscale: true,
-                bi_level: Some(b.number()),
-                lum: Some((b.number(), 0.1)),
-                duotone: Some((b.colour(), b.colour())),
-                clr_change: Some((b.colour(), b.colour())),
-                alpha: Some(0.5),
-                blur: Some((b.number(), true)),
-            }),
-            src_rect: Some(Insets {
-                left: b.number(),
-                top: 0.1,
-                right: 2.0,
-                bottom: -1.0,
-            }),
-            stretch: Some(Insets {
-                left: -0.5,
-                ..Insets::default()
-            }),
+            blip_effects: Some(BlipEffects { grayscale: true, bi_level: Some(b.number()), lum: Some((b.number(), 0.1)), duotone: Some((b.colour(), b.colour())), clr_change: Some((b.colour(), b.colour())), alpha: Some(0.5), blur: Some((b.number(), true)) }),
+            src_rect: Some(Insets { left: b.number(), top: 0.1, right: 2.0, bottom: -1.0 }),
+            stretch: Some(Insets { left: -0.5, ..Insets::default() }),
             tile: None,
             geometry: Some(geometry(b)),
             outline: outline(b),
@@ -389,17 +274,7 @@ fn element(b: &mut Bytes<'_>, depth: u8) -> Element {
                 .map(|_| TableRow {
                     height: b.number(),
                     cells: (0..b.byte() % 3)
-                        .map(|_| TableCell {
-                            text: Some(body(b)),
-                            fill: fill(b),
-                            borders: Some(CellBorders {
-                                top: outline(b),
-                                ..CellBorders::default()
-                            }),
-                            grid_span: i64::from(b.byte()) - 128,
-                            row_span: 3,
-                            ..TableCell::default()
-                        })
+                        .map(|_| TableCell { text: Some(body(b)), fill: fill(b), borders: Some(CellBorders { top: outline(b), ..CellBorders::default() }), grid_span: i64::from(b.byte()) - 128, row_span: 3, ..TableCell::default() })
                         .collect(),
                 })
                 .collect(),
@@ -408,15 +283,7 @@ fn element(b: &mut Bytes<'_>, depth: u8) -> Element {
             effects: effects(b),
             ..Table::default()
         })),
-        _ => Element::Shape(Box::new(Shape {
-            transform: transform(b),
-            geometry: geometry(b),
-            fill: fill(b),
-            outline: outline(b),
-            text: Some(body(b)),
-            effects: effects(b),
-            ..Shape::default()
-        })),
+        _ => Element::Shape(Box::new(Shape { transform: transform(b), geometry: geometry(b), fill: fill(b), outline: outline(b), text: Some(body(b)), effects: effects(b), ..Shape::default() })),
     }
 }
 
@@ -434,12 +301,8 @@ fn paint(elements: &[Element]) {
 }
 
 fn chart(data: &[u8]) -> Vec<Element> {
-    let Ok(tree) = parse(data, &Limits::default()) else {
-        return Vec::new();
-    };
-    let Some(chart) = ooxml_chart::chart_space(tree.root()) else {
-        return Vec::new();
-    };
+    let Ok(tree) = parse(data, &Limits::default()) else { return Vec::new() };
+    let Some(chart) = ooxml_chart::chart_space(tree.root()) else { return Vec::new() };
     let plots = drawable_plots(&chart);
     let Some(&plot) = plots.first() else { return Vec::new() };
     let resolve = Unthemed(ColourContext::unthemed());

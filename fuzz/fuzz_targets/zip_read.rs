@@ -31,8 +31,7 @@ fn drain(mut r: impl Read) -> (Vec<u8>, Option<ZipError>) {
     let read = r.read_to_end(&mut out);
     (
         out,
-        read.err()
-            .and_then(|e| e.into_inner()?.downcast::<ZipError>().ok().map(|e| *e)),
+        read.err().and_then(|e| e.into_inner()?.downcast::<ZipError>().ok().map(|e| *e)),
     )
 }
 

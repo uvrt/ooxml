@@ -6,18 +6,46 @@
  "date": "2026-12-24",
  "size_pt": 14,
  "text": "The harbour committee will review the ferry timetable before the season starts",
- "wrapped": [
-  [
-   "Powered by our proprietary engine, the",
-   "platform delivers processing speeds up to 5x",
-   "faster than traditional tools."
+ "wrapped": {
+  "real-product-page/0": [
+   [
+    "Powered by our proprietary engine, the",
+    195.13
+   ],
+   [
+    "platform delivers processing speeds up to 5x",
+    220.25
+   ],
+   [
+    "faster than traditional tools.",
+    137.26
+   ]
   ],
-  [
-   "Access your workflows from desktop, mobile,",
-   "or tablet—wherever work happens, your",
-   "platform is ready."
+  "real-product-page/1": [
+   [
+    "Access your workflows from desktop, mobile,",
+    223.63
+   ],
+   [
+    "or tablet—wherever work happens, your",
+    199.38
+   ],
+   [
+    "platform is ready.",
+    86.26
+   ]
+  ],
+  "real-financial-report/2": [
+   [
+    "対象期間：2025年10月1日〜2025年12月31日",
+    231.25
+   ],
+   [
+    "発表日：2026年1月30日",
+    122.51
+   ]
   ]
- ],
+ },
  "cases": {
   "Open Sans": 514.38,
   "Open Sans Light": 493.76,
