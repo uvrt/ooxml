@@ -2258,3 +2258,12 @@ tool = "ppt_add_shape"
 at = 3
 fields = ["result.error.valid_options[5]", "result.error.valid_options[6]", "result.error.valid_options[7]", "result.error.valid_options[8]", "result.error.valid_options[9]", "result.error.valid_options[10]", "result.error.valid_options[11]", "result.error.valid_options[12]", "result.error.valid_options[13]", "result.error.valid_options[14]", "result.error.valid_options[15]", "result.error.valid_options[16]"]
 cause = "round 75 (decisions shape-effects-2026-12-24 and shape-from-path-2026-12-24, #971): ppt_add_shape's items take gradient, shadow and soft_edge, and may give path, so the refusal's list of its keys has these four more; the message and its field are the same"
+
+[[difference]]
+decision = "slide-placeholder-refs-2026-12-24"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p1]#1"
+tool = "batch"
+at = 4
+fields = ["result.data.ops[4].data.placeholders[1].idx", "result.data.ops[4].data.placeholders[1].name", "result.data.ops[4].data.placeholders[2].idx", "result.data.ops[4].data.placeholders[2].name"]
+cause = "round 77 (lane r77-turns): a new slide's placeholders say their idx and name where the slide has more than one of a type (two bodies here), so that a later op of the batch can name either"

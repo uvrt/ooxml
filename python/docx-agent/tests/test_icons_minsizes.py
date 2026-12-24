@@ -195,6 +195,13 @@ def test_an_icon_from_the_catalogue_in_a_cell_and_floating(icons):
         assert found.ok and found.data == {"assets": [{"id": "icon/alert-circle", "name": "Alert circle",
                                                        "keywords": ["alert", "warning", "circle"]}]}
         assert found.summary == "1 asset(s): icon/alert-circle"
+        # round 77: the search in a read_batch and before a batch's change, answered as alone
+        search = {"tool": "word_find_asset", "arguments": {"query": "warning"}}
+        read = box.dispatch(session, "read_batch", {"ops": [search]})
+        assert read.ok and read.data["ops"][0]["data"] == found.data, read.to_json()
+        both = box.dispatch(session, "batch", {"ops": [search, {"tool": "word_insert_markdown", "arguments": {
+            "doc": d, "at": "end", "markdown": "After the search."}}]})
+        assert both.ok and both.data["ops"][0]["data"] == found.data, both.to_json()
         result = box.dispatch(session, "word_drawings", {
             "doc": d, "action": "insert_picture", "asset": "icon/alert-circle", "at": f"{table}/c1,0", "size_pt": 12,
             "color": "accent2"})

@@ -990,3 +990,12 @@ decision = "word-read-total-last-page-2026-12-19"
 tool = "word_read"
 fields = ["result.total"]
 cause = "Lane eff-e6 (efficiency step E6, the user's ruling, option b): word_read reads only the page asked for, so a page that has a next_cursor no longer says the Markdown's length; the last page says it (its end offset, the length 0.1 said). Page text and next_cursor are unchanged"
+
+[[difference]]
+decision = "derive-sort-top-rows-2026-12-24"
+stream = "mixed/features/datasets"
+case = "features/datasets::datasets_derived_and_written#1"
+tool = "xlsx_derive"
+at = 5
+fields = ["result.error.message", "result.error.valid_options[0]", "result.error.valid_options[1]", "result.error.valid_options[2]"]
+cause = "Round 77 (lane r77-turns): sort with no group, columns or measures sorts the source's rows, so a column it does not have is refused with the source's columns, and with how to ask for a count of the rows, where the only output column was that count; still bad_sort on sort"
