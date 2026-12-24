@@ -38,6 +38,18 @@ overwrites the colour.
   the alpha of both blurs equal (box and IIR, several sigmas), colourless images equal pixel for
   pixel, and drop shadows equal under varying flood colours and opacities.
 
+### No file opened for a link (round 75)
+
+Upstream's default resolver opens the local file an `<image>` or `feImage` links to. The library
+here reads what it is handed and nothing else: a link outside the document draws nothing.
+
+- `usvg/src/parser/image.rs`: `ImageHrefResolver::default_string_resolver` resolves nothing;
+  `get_image_file_format` and `ImageFormat::SVG`, used by the opening alone, are gone.
+- `usvg/src/parser/options.rs`: `Options::get_abs_path` is gone; `resources_dir` is kept for
+  `main.rs` (not built here) and read by nothing.
+- `crates/ooxml-raster/tests/links.rs` fails where library code of either crate names a way to a
+  file, a process or the network.
+
 ## Re-applying on an upgrade
 
 1. Copy each new published crate (`~/.cargo/registry/src/*/usvg-<version>/`, `resvg-<version>/`)

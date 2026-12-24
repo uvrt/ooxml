@@ -23,8 +23,8 @@ pub type ImageHrefStringResolverFn<'a> =
 /// An `xlink:href` resolver for `<image>` elements.
 ///
 /// This type can be useful if you want to have an alternative `xlink:href` handling
-/// to the default one. For example, you can forbid access to local files (which is allowed by default)
-/// or add support for resolving actual URLs (usvg doesn't do any network requests).
+/// to the default one, which opens no file and does no network request (patched in for ooxml: see
+/// third_party/PATCHES.md).
 pub struct ImageHrefResolver<'a> {
     /// Resolver function that will be used when `xlink:href` contains a
     /// [Data URL](https://developer.mozilla.org/en-US/docs/Web/HTTP/Basics_of_HTTP/Data_URIs).
@@ -75,41 +75,14 @@ impl ImageHrefResolver<'_> {
         )
     }
 
-    /// Creates a default string resolver.
+    /// Creates a default string resolver: it resolves nothing.
     ///
-    /// The default implementation treats an input string as a file path and tries to open.
-    /// If a string is an URL or something else it would be ignored.
-    ///
-    /// Paths have to be absolute or relative to the input SVG file or relative to
-    /// [Options::resources_dir](crate::Options::resources_dir).
+    /// Patched in for ooxml: see third_party/PATCHES.md. Upstream's opens the local file the
+    /// string names; here a link outside the document is never followed.
     pub fn default_string_resolver() -> ImageHrefStringResolverFn<'static> {
-        Box::new(move |href: &str, opts: &Options| {
-            let path = opts.get_abs_path(std::path::Path::new(href));
-
-            if path.exists() {
-                let data = match std::fs::read(&path) {
-                    Ok(data) => data,
-                    Err(_) => {
-                        log::warn!("Failed to load '{}'. Skipped.", href);
-                        return None;
-                    }
-                };
-
-                match get_image_file_format(&path, &data) {
-                    Some(ImageFormat::JPEG) => Some(ImageKind::JPEG(Arc::new(data))),
-                    Some(ImageFormat::PNG) => Some(ImageKind::PNG(Arc::new(data))),
-                    Some(ImageFormat::GIF) => Some(ImageKind::GIF(Arc::new(data))),
-                    Some(ImageFormat::WEBP) => Some(ImageKind::WEBP(Arc::new(data))),
-                    Some(ImageFormat::SVG) => load_sub_svg(&data, opts),
-                    _ => {
-                        log::warn!("'{}' is not a PNG, JPEG, GIF, WebP or SVG(Z) image.", href);
-                        None
-                    }
-                }
-            } else {
-                log::warn!("'{}' is not a path to an image.", href);
-                None
-            }
+        Box::new(|_, _| {
+            log::warn!("An image linked outside the document. Skipped.");
+            None
         })
     }
 }
@@ -126,7 +99,6 @@ enum ImageFormat {
     JPEG,
     GIF,
     WEBP,
-    SVG,
 }
 
 pub(crate) fn convert(
@@ -299,17 +271,6 @@ pub(crate) fn get_href_data(href: &str, state: &converter::State) -> Option<Imag
     } else {
         (state.opt.image_href_resolver.resolve_string)(href, state.opt)
     }
-}
-
-/// Checks that file has a PNG, a GIF, a JPEG or a WebP magic bytes.
-/// Or an SVG(Z) extension.
-fn get_image_file_format(path: &std::path::Path, data: &[u8]) -> Option<ImageFormat> {
-    let ext = path.extension().and_then(|e| e.to_str())?.to_lowercase();
-    if ext == "svg" || ext == "svgz" {
-        return Some(ImageFormat::SVG);
-    }
-
-    get_image_data_format(data)
 }
 
 /// Checks that file has a PNG, a GIF, a JPEG or a WebP magic bytes.

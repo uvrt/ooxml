@@ -486,7 +486,7 @@ pub(crate) mod tests {
 
     const MASTER_RELS: &str = "ppt/slideMasters/_rels/slideMaster1.xml.rels";
     /// A 2 x 2 opaque red PNG, the master's `rIdRed` (`ppt/media/red.png`).
-    const RED: &[u8] = &[
+    pub(crate) const RED: &[u8] = &[
         137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 2, 0, 0, 0, 2, 8, 6, 0, 0, 0, 114, 182,
         13, 36, 0, 0, 0, 17, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 240, 31, 132, 25, 96, 12, 0, 71, 202, 7, 249,
         103, 89, 110, 183, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
@@ -503,6 +503,26 @@ pub(crate) mod tests {
     /// empty) and its colour map `map`, the master holding [`RED`] as `rIdRed` and [`STRIPES`]
     /// as `rIdStripes`.
     pub(crate) fn sample_slide(background: &str, map: &str) -> SlideSvg {
+        sample_slide_holding(background, map, b"")
+    }
+
+    /// The sample deck's slide 1 over the SVG picture `svg`, stretched.
+    pub(crate) fn slide_over_svg(svg: &[u8]) -> SlideSvg {
+        let background = red_background("").replace("rIdRed", "rIdDrawn");
+        sample_slide_holding(&background, LIGHT_MAP, svg)
+    }
+
+    /// [`sample_slide`], the master holding `svg` as `rIdDrawn`.
+    fn sample_slide_holding(background: &str, map: &str, svg: &[u8]) -> SlideSvg {
+        let deck = Deck::read(sample_package(background, map, svg)).unwrap();
+        let fonts = SlideFonts::of_deck(&deck, ooxml_fonts::testing::repo_office());
+        let options = RenderOptions::at(Clock::from_unix(1_769_850_000));
+        let entry = &deck.slides()[0];
+        render_slide(&deck, entry, &fonts, &options).unwrap().unwrap()
+    }
+
+    /// The package [`sample_slide_holding`] draws.
+    pub(crate) fn sample_package(background: &str, map: &str, svg: &[u8]) -> Package {
         let package = Package::open(Arc::from(SAMPLE), &Limits::default()).unwrap();
         let read = |name: &str| String::from_utf8(package.read(name).unwrap().unwrap().to_vec()).unwrap();
         let master = read(MASTER);
@@ -510,18 +530,14 @@ pub(crate) mod tests {
         let master = master.replace(STATED, background).replace(LIGHT_MAP, map);
         let rels = read(MASTER_RELS).replace(
             "</Relationships>",
-            r#"<Relationship Id="rIdRed" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/red.png"/><Relationship Id="rIdStripes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/stripes.png"/></Relationships>"#,
+            r#"<Relationship Id="rIdRed" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/red.png"/><Relationship Id="rIdStripes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/stripes.png"/><Relationship Id="rIdDrawn" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/drawn.svg"/></Relationships>"#,
         );
-        let package = package
+        package
             .with_bytes(MASTER, Arc::from(master.into_bytes()))
             .with_bytes(MASTER_RELS, Arc::from(rels.into_bytes()))
             .with_bytes("ppt/media/red.png", Arc::from(RED))
-            .with_bytes("ppt/media/stripes.png", Arc::from(STRIPES));
-        let deck = Deck::read(package).unwrap();
-        let fonts = SlideFonts::of_deck(&deck, ooxml_fonts::testing::repo_office());
-        let options = RenderOptions::at(Clock::from_unix(1_769_850_000));
-        let entry = &deck.slides()[0];
-        render_slide(&deck, entry, &fonts, &options).unwrap().unwrap()
+            .with_bytes("ppt/media/stripes.png", Arc::from(STRIPES))
+            .with_bytes("ppt/media/drawn.svg", Arc::from(svg))
     }
 
     /// The sample deck's slide 1 drawn on a slide `cx` x `cy` EMU, `width` pixels wide where
