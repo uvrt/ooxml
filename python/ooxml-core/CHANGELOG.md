@@ -50,6 +50,9 @@ ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python mod
   carried the mark of this library's own metafile drawings was drawn as part of the page. The
   picture in the file is not changed.
 
+- Built with serde 1.0.230 and pin-project-lite 0.2.19, in place of versions their authors have
+  withdrawn, and with Rust 1.101.
+
 ## 0.13.16 -- v2026.12.24
 
 ### Added
