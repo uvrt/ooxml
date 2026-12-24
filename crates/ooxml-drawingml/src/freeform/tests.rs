@@ -107,7 +107,7 @@ fn smooth_commands_mirror_only_a_curve_of_their_own_kind() {
 fn arcs_are_curves_on_the_ellipse_at_any_size() {
     // a circle drawn in 0-24, stretched to 480 points
     let icon = Freeform::parse("M 0 12 A 12 12 0 0 1 24 12 A 12 12 0 0 1 0 12 Z").unwrap();
-    let (circle, scale) = icon.fitted((0.0, 0.0, 480.0, 480.0));
+    let (circle, scale) = icon.fitted((0.0, 0.0, 480.0, 480.0)).unwrap();
     assert!((scale.0 - 20.0).abs() < 1e-3 && (scale.1 - 20.0).abs() < 1e-3);
     let points = curve_points(&circle);
     assert!(points.len() > 100);
@@ -200,7 +200,7 @@ fn a_wrong_path_is_refused_whole_with_its_place() {
 fn a_box_stretches_a_path_and_a_side_of_0_follows() {
     let path = Freeform::parse("M 0 0 L 24 0 L 24 12 Z").unwrap();
     let fit = |given| {
-        let (path, scale) = path.fitted(given);
+        let (path, scale) = path.fitted(given).unwrap();
         (path.extent(), scale)
     };
     assert_eq!(fit((100.0, 50.0, 48.0, 48.0)), ((100.0, 50.0, 148.0, 98.0), (2.0, 4.0)));
@@ -209,11 +209,11 @@ fn a_box_stretches_a_path_and_a_side_of_0_follows() {
     // a level line has no height to stretch: the middle of the box
     let line = Freeform::parse("M 0 5 H 10").unwrap();
     assert_eq!(
-        line.fitted((0.0, 0.0, 100.0, 40.0)).0.extent(),
+        line.fitted((0.0, 0.0, 100.0, 40.0)).unwrap().0.extent(),
         (0.0, 20.0, 100.0, 20.0)
     );
     assert_eq!(
-        line.fitted((0.0, 30.0, 100.0, 0.0)).0.extent(),
+        line.fitted((0.0, 30.0, 100.0, 0.0)).unwrap().0.extent(),
         (0.0, 30.0, 100.0, 30.0)
     );
 }

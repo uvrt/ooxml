@@ -397,10 +397,13 @@ impl Freeform {
     /// proportion; without either the path stays where it is drawn. A straight line across or
     /// down has no size the other way: it keeps none, in the middle of the box. With it, how
     /// much it was stretched across and down.
-    #[must_use]
-    pub fn fitted(&self, (x, y, w, h): (f64, f64, f64, f64)) -> (Freeform, (f64, f64)) {
+    ///
+    /// # Errors
+    /// The box stretches it past [`MAX_COORDINATE`], as a side of 0 can for a path almost flat
+    /// the other way.
+    pub fn fitted(&self, (x, y, w, h): (f64, f64, f64, f64)) -> Result<(Freeform, (f64, f64)), PathError> {
         if w <= 0.0 && h <= 0.0 {
-            return (self.clone(), (1.0, 1.0));
+            return Ok((self.clone(), (1.0, 1.0)));
         }
         let (x0, y0, x1, y1) = self.extent();
         let ratio = |given: f64, own: f64| (given > 0.0 && own >= NO_SIZE).then(|| given / own);
@@ -408,7 +411,16 @@ impl Freeform {
         let scale = (across.or(down).unwrap_or(1.0), down.or(across).unwrap_or(1.0));
         let middle = |at: f64, given: f64, own: f64| if own < NO_SIZE { at + given / 2.0 } else { at };
         let to = (middle(x, w, x1 - x0), middle(y, h, y1 - y0));
-        (self.mapped((x0, y0), to, scale), scale)
+        let path = self.mapped((x0, y0), to, scale);
+        if let Some(value) = path.steps.iter().find_map(too_far) {
+            return Err(wrong(format!(
+                "box w {w} h {h} at {x}, {y} makes the path {:.0} x {:.0} points and it reaches {value:.0}: \
+                 coordinates are points within ±{MAX_COORDINATE:.0}; leave box out, or give both w and h",
+                (x1 - x0) * scale.0,
+                (y1 - y0) * scale.1
+            )));
+        }
+        Ok((path, scale))
     }
 
     /// Its place and size in EMU, as a shape's transform.

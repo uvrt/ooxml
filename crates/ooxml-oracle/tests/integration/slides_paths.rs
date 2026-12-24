@@ -179,6 +179,45 @@ fn what_cannot_be_made_is_refused_with_what_to_give() {
     assert!(measured.get("created").is_none_or(|c| c == &json!([])));
 }
 
+/// A path almost flat across, as wide as a box whose `h` follows: a hundred million points
+/// tall, so neither added nor measured; the box the refusal gives works.
+#[test]
+fn a_box_that_stretches_a_path_past_the_limit_is_refused() {
+    let s = session(DECK);
+    let before = part(&s, "slides/slide3");
+    let flat = |place: Value| json!({"path": "M 0 0 L 0.001 100", "box": place, "text": "x"});
+    let huge = json!({"x": 0, "y": 0, "w": 1000, "h": 0});
+    for measure in [false, true] {
+        let call_with = |place: Value| {
+            let items = json!([flat(place)]);
+            call(
+                &s,
+                "ppt_add_shape",
+                json!({"doc": "d1", "slide": "s:258", "measure": measure, "items": items}),
+            )
+        };
+        let reply = call_with(huge.clone());
+        assert_eq!(reply["ok"], json!(false), "{reply:#}");
+        assert_eq!(reply["error"]["field"], json!("items[0].box"), "{reply:#}");
+        let message = reply["error"]["message"].as_str().unwrap();
+        assert!(
+            message.contains("box w 1000 h 0 at 0, 0 makes the path 1000 x 100000000 points"),
+            "{message}"
+        );
+        let own = &reply["error"]["valid_options"][0];
+        assert_eq!(own, &json!({"x": 0.0, "y": 0.0, "w": 0.001, "h": 100.0}), "{reply:#}");
+        assert_eq!(part(&s, "slides/slide3"), before);
+        for works in [own.clone(), json!({"x": 0, "y": 0, "w": 1000, "h": 50})] {
+            let reply = call_with(works);
+            assert_eq!(reply["ok"], json!(true), "{reply:#}");
+        }
+        if !measure {
+            ok(&s, "ppt_undo", json!({}));
+            ok(&s, "ppt_undo", json!({}));
+        }
+    }
+}
+
 /// The style PowerPoint's own insertion writes for each preset it can insert
 /// (`inserted-shapes.json`), in a theme with a default for lines and in one without.
 #[test]

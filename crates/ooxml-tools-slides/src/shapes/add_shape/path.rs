@@ -18,7 +18,7 @@ use ooxml_slides::new_shapes::{
 };
 use ooxml_tools::{Refusal, ToolError, WayOut};
 use ooxml_xml::{Element, Tree};
-use serde_json::Value;
+use serde_json::{json, Value};
 
 /// How unevenly a path may be stretched into a box before that is said.
 const UNEVEN: f64 = 0.01;
@@ -103,6 +103,10 @@ pub(super) fn sized(
 }
 
 /// The path `data` of `item`, in its `box` where that has a size.
+///
+/// # Errors
+/// Path data that cannot be read; `fit_height`; a box that stretches the path past the limit
+/// for coordinates.
 fn from_path(item: &AddShapeItem, data: &str, field: &str, warnings: &mut Vec<String>) -> Result<Freeform, ToolError> {
     let path = Freeform::parse(data).map_err(|error| {
         ToolError::refusal(
@@ -147,7 +151,12 @@ fn from_path(item: &AddShapeItem, data: &str, field: &str, warnings: &mut Vec<St
         }
         return Ok(path);
     }
-    let (fitted, (across, down)) = path.fitted((given.x, given.y, given.w, given.h));
+    let (fitted, (across, down)) = path.fitted((given.x, given.y, given.w, given.h)).map_err(|error| {
+        // the box it is drawn in: the path as it is
+        let (x0, y0, x1, y1) = path.extent();
+        let own = json!({"x": x0, "y": y0, "w": x1 - x0, "h": y1 - y0});
+        ToolError::refusal(Refusal::InvalidArguments, error.message, WayOut::one(own)).at(format!("{field}.box"))
+    })?;
     if (across / down - 1.0).abs() > UNEVEN {
         warnings.push(format!(
             "{field}: the path is stretched unevenly into box, {across:.2} times across and {down:.2} down; w or h 0 \
