@@ -14,10 +14,15 @@
 //! function whose last bit differs by platform (`clippy.toml` lists them).
 #![forbid(unsafe_code)]
 
+mod arrays;
+mod columns;
+mod criteria;
+mod dates;
 mod evaluate;
 mod functions;
 pub mod grid;
 mod lexer;
+mod lookup;
 mod number;
 mod parse;
 mod results;

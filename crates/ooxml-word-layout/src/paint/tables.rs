@@ -1,29 +1,97 @@
 //! Owns: a table row's borders and shading on a page as filled rectangles, as Word's PDF
 //! draws them (docx2svg's `_row_borders`, measured there): the vertical edges centred on
 //! their grid lines rounded against the text column's edge, the edge above the row as a
-//! band of the winning borders, the edge below the last row on the page drawn up from the
-//! band's bottom, each cell's shading between its grid lines less the inner half of its
-//! borders; and the rows of tables nested in its cells, drawn first.
+//! band of the winning borders, the edge below the last row on the page down from the row's
+//! bottom, each cell's shading between its grid lines less the inner half of its borders;
+//! and the rows of tables nested in its cells, as far as they are inside them.
 //!
 //! Must not: place rows (the table layout has), or draw a cell's text.
 
+use super::paragraphs::ParagraphPart;
 use super::spans::{colour, shading};
 use super::Rule;
+use crate::geometry::linebox::{text_band, LineBox};
 use crate::naming::ItemName;
 use crate::px::Px;
 use crate::table::PlacedRow;
-use crate::tables::{CellFlow, MeasuredTable};
+use crate::tables::{CellEdges, CellFlow, Content, MeasuredTable, Walked};
 use ooxml_base::Q;
 use ooxml_word_model::resolve::{edge_winner, ResolvedCell};
 use ooxml_word_model::value::Border;
 use std::collections::HashSet;
 
-/// What a table's rows add to a page: its borders (in order) and its shading (in order;
-/// each goes in front of the page's rules, as docx2svg inserts it).
+/// What the rows of the tables at one nesting depth add to a page: their borders (in
+/// order) and their shading (in order; written over the borders, the last first).
 #[derive(Debug, Default)]
 pub(super) struct TableRules {
     pub(super) borders: Vec<Rule>,
     pub(super) shading: Vec<Rule>,
+    /// Their cells' paragraphs' shading and borders.
+    pub(super) boxes: Vec<Rule>,
+}
+
+impl TableRules {
+    /// Keep what is inside `cell`.
+    pub(super) fn cut(&mut self, cell: &CellInside) {
+        self.borders.retain_mut(|rule| cell.cut(rule));
+        self.shading.retain_mut(|rule| cell.cut(rule));
+        self.boxes.retain_mut(|rule| cell.cut(rule));
+    }
+}
+
+/// `more`'s rules added to `levels`, each to its nesting depth's.
+pub(super) fn add_levels(levels: &mut Vec<TableRules>, more: Vec<TableRules>) {
+    for (depth, rules) in more.into_iter().enumerate() {
+        match levels.get_mut(depth) {
+            Some(level) => {
+                level.borders.extend(rules.borders);
+                level.shading.extend(rules.shading);
+                level.boxes.extend(rules.boxes);
+            }
+            None => levels.push(rules),
+        }
+    }
+}
+
+/// `rule` of a paragraph in a cell: drawn among its table's, under those nested in the cell
+/// (Word, measured: `cell-boxes-word.json`, `beside_float`).
+pub(super) fn in_cell(rule: Rule) -> Rule {
+    let kind = if rule.kind == "paragraph-shading" {
+        "cell-paragraph-shading"
+    } else {
+        "cell-paragraph-border"
+    };
+    Rule { kind, ..rule }
+}
+
+/// The inside of a cell, which Word cuts a table nested in it and its paragraphs' borders and
+/// shading off at (measured: `paint-order-word.json`, `into_plain_cell`, `past_table`,
+/// `exact_row`; `cell-boxes-word.json`): between its side
+/// borders, and in a row of an exact height its top and bottom. At the sides that is Word's
+/// screen; its PDF runs on over an unshaded neighbour or past the table's end.
+pub(super) struct CellInside {
+    across: (Px, Px),
+    down: Option<(Px, Px)>,
+}
+
+impl CellInside {
+    /// What of `rule` is inside.
+    pub(super) fn of(&self, mut rule: Rule) -> Option<Rule> {
+        self.cut(&mut rule).then_some(rule)
+    }
+
+    /// `rule` as far as it is inside; `false` where none of it is.
+    fn cut(&self, rule: &mut Rule) -> bool {
+        let part = |(at, size): (Px, Px), (from, to): (Px, Px)| {
+            let start = at.max(from);
+            (start, (at + size).min(to) - start)
+        };
+        (rule.x, rule.width) = part((rule.x, rule.width), self.across);
+        if let Some(down) = self.down {
+            (rule.y, rule.height) = part((rule.y, rule.height), down);
+        }
+        rule.width > Px::ZERO && rule.height > Px::ZERO
+    }
 }
 
 fn twip_px(t: Q) -> Q {
@@ -176,19 +244,14 @@ fn horizontal_edge(
     across: &Across<'_>,
     cells: &[&ResolvedCell],
     winners: &[Option<Border>],
-    (y0, y1, from_bottom): (i64, i64, bool),
+    (y0, y1): (i64, i64),
 ) {
     for (cell, winner) in cells.iter().zip(winners) {
         let Some(w) = winner.as_ref().filter(|w| drawn(Some(w))) else {
             continue;
         };
         let x = across.line_extent(cell);
-        let y = if from_bottom {
-            (y1 - total_px(Some(w)), y1)
-        } else {
-            (y0, y0 + total_px(Some(w)))
-        };
-        band(out, &across.of(cell), w, x, y, false);
+        band(out, &across.of(cell), w, x, (y0, y0 + total_px(Some(w))), false);
     }
     for (k, cell) in cells.iter().enumerate() {
         for (b, index) in vertical_edges(across, cell, k + 1 == cells.len()) {
@@ -251,11 +314,7 @@ pub(super) fn row_rules(table: &MeasuredTable, piece: &PlacedRow, bottom: Px, la
     };
     let cells: Vec<&ResolvedCell> = row.cells.iter().map(|c| &*c.resolved).collect();
     let tops: Vec<Option<Border>> = row.cells.iter().map(|c| edge_above(c, &above, &carried)).collect();
-    let top = (
-        row_top.round_half_up(),
-        (row_top + row.top_border).round_half_up(),
-        false,
-    );
+    let top = (row_top.round_half_up(), (row_top + row.top_border).round_half_up());
     horizontal_edge(&mut out.borders, &across, &cells, &tops, top);
     past_ends(&mut out.borders, &across, &cells, &above, row_top.round_half_up());
     let y0 = content_top.round_half_up();
@@ -297,13 +356,7 @@ pub(super) fn row_rules(table: &MeasuredTable, piece: &PlacedRow, bottom: Px, la
         }
     }
     if let Some((band_top, band_bottom)) = bottom_band {
-        horizontal_edge(
-            &mut out.borders,
-            &across,
-            &cells,
-            &winners,
-            (band_top, band_bottom, true),
-        );
+        horizontal_edge(&mut out.borders, &across, &cells, &winners, (band_top, band_bottom));
     }
 }
 
@@ -339,7 +392,9 @@ fn past_ends(out: &mut Vec<Rule>, across: &Across<'_>, cells: &[&ResolvedCell], 
     }
 }
 
-/// A cell's shading, and the row of it under a line drawn short of its exact width.
+/// A cell's shading, and the row of it under a line drawn short of its exact width; below a
+/// border thinner than its row's thickest, or none, it starts at its own (Word, measured:
+/// `paint-order-word.json`, `uneven_top`, `cell_borders`).
 fn cell_shading(
     out: &mut TableRules,
     across: &Across<'_>,
@@ -371,6 +426,13 @@ fn cell_shading(
         style: None,
     };
     out.shading.push(rule((x0, x1), (y0, span_bottom)));
+    let own = Px::twips(ooxml_word_model::resolve::border_twips(winner));
+    if own < content_top - row_top && !piece.continued && !piece.header {
+        let under = (row_top + own).round_half_up();
+        if under < y0 {
+            out.shading.push(rule((x0, x1), (under, y0)));
+        }
+    }
     if let Some(w) = winner.filter(|w| drawn(Some(w))) {
         let exact = Px::twips(ooxml_word_model::resolve::border_twips(Some(w))).round_half_up();
         let rest = exact - total_px(Some(w));
@@ -382,17 +444,27 @@ fn cell_shading(
     }
 }
 
-/// A placed row's tables nested in its cells, each with its rows placed where the row's
-/// lines put them: its part on the page, where the row's part opens or closes inside it.
-pub(super) fn nested_tables<'t>(
-    table: &'t MeasuredTable,
-    piece: &PlacedRow,
-) -> Vec<(&'t MeasuredTable, Vec<PlacedRow>)> {
+/// What one cell of a placed row holds on the page.
+pub(super) struct CellPart<'t> {
+    pub(super) inside: CellInside,
+    /// Its paragraphs' lines there.
+    pub(super) paragraphs: Vec<ParagraphPart>,
+    /// The tables nested in it, the first paragraph of each among the set's, and their rows
+    /// placed where the row's lines put them: the part on the page, where the row's part
+    /// opens or closes inside one.
+    pub(super) nested: Vec<(&'t MeasuredTable, usize, Vec<PlacedRow>)>,
+}
+
+/// What placed row `piece`'s cells hold on the page, `base` the table's first paragraph among
+/// the set's.
+pub(super) fn cell_parts<'t>((table, base): (&'t MeasuredTable, usize), piece: &PlacedRow) -> Vec<CellPart<'t>> {
     let Some(row) = table.rows.get(piece.row) else {
         return Vec::new();
     };
     let content_top = piece.top + piece.top_border;
     let whole = !piece.continued && !piece.split;
+    let across = Across { table };
+    let exact = row.stated.exact && row.stated.value != 0;
     let mut out = Vec::new();
     for (cell, start, end, is_carried) in table.piece_cells(piece) {
         if cell.merged() {
@@ -403,11 +475,75 @@ pub(super) fn nested_tables<'t>(
             let space = cell.span_height.unwrap_or(row.height) - cell.margin_top - cell.margin_bottom;
             offset = cell.align_offset(space);
         }
+        let c = &cell.resolved;
+        let mut part = CellPart {
+            inside: CellInside {
+                across: (
+                    Px::int(across.shading_edge(c.column, c.left_edge.0.as_ref(), 1)),
+                    Px::int(across.shading_edge(across.right_index(c), c.right_edge.0.as_ref(), -1)),
+                ),
+                down: (exact && cell.span_height.is_none()).then(|| {
+                    let edge = |y: Px| Px::int(y.round_half_up());
+                    (edge(content_top), edge(content_top + piece.height))
+                }),
+            },
+            paragraphs: Vec::new(),
+            nested: Vec::new(),
+        };
         cell.walk_aligned((&start, &end), (content_top + cell.margin_top, offset), |w| {
             if let Some(nested) = w.entry.nested() {
-                out.push((&**nested, nested.part_rows(w.top, w.from, w.to).rows));
+                let rows = nested.part_rows(w.top, w.from, w.to).rows;
+                part.nested.push((&**nested, base + w.entry.block, rows));
+            } else {
+                add_line(&mut part.paragraphs, cell, (base, cell_column(table, cell)), &w);
             }
         });
+        out.push(part);
     }
     out
+}
+
+/// The edges a cell's text is laid out between.
+fn cell_column(table: &MeasuredTable, cell: &CellFlow) -> (Px, Px) {
+    let edges = CellEdges::of(&cell.resolved, table.page_left, &table.grid);
+    (cell.cell_box.text_left, Px::from(twip_px(edges.text_right)))
+}
+
+/// A paragraph's line `w` of `cell`, one that draws nothing too, added to `parts`: to its paragraph's,
+/// where that is the last.
+fn add_line(parts: &mut Vec<ParagraphPart>, cell: &CellFlow, (base, column): (usize, (Px, Px)), w: &Walked<'_, '_>) {
+    let (entry, number) = (w.entry, w.line.number);
+    let Content::Paragraph(measured) = &entry.content else {
+        return;
+    };
+    let Some(height) = measured.heights.get(number) else {
+        return;
+    };
+    let line = LineBox::new(height.clone(), w.line.box_before(), w.line.box_after());
+    let top = w.top - w.line.box_before();
+    let (band, room) = (text_band(top, &line), line.room(top));
+    let block = base + entry.block;
+    if parts.last().is_none_or(|last| last.block != block) {
+        let paragraph = |k: Option<usize>| match cell.entries.get(k?) {
+            Some(e) if matches!(e.content, Content::Paragraph(_)) => Some(base + e.block),
+            _ => None,
+        };
+        parts.push(ParagraphPart {
+            block,
+            beside: [
+                paragraph(w.line.entry.checked_sub(1)),
+                paragraph(Some(w.line.entry + 1)),
+            ],
+            column,
+            band,
+            room,
+            starts: number == 0,
+            ends: false,
+        });
+    }
+    if let Some(part) = parts.last_mut() {
+        part.band.1 = band.1;
+        part.room.1 = room.1;
+        part.ends = number + 1 == measured.heights.len();
+    }
 }

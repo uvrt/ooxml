@@ -104,6 +104,8 @@ fn with_call<T>(
         book: a,
         regions: &regions_a,
         sources: &sources_a,
+        versions: &ooxml_sheets::calculated::Versions::default(),
+        cancel: &ooxml_base::NeverCancel,
         settings: &settings,
         limits,
         noted: &noted,
@@ -234,7 +236,7 @@ fn cells_are_compared_by_address() {
     assert_eq!(found.sheets, vec!["Stock".to_owned()]);
     assert!(found.structure.is_empty());
     assert_eq!(
-        found.json(),
+        Value::Object(found.json()),
         json!({"sheets": 1, "counts": {"value_changed": 5},
                "cells": {"value_changed": {"Stock": ["C2:C3", "A4:C4"]}}})
     );

@@ -206,6 +206,9 @@ CASES: dict[str, Case] = {
     "foot_bottom_over": case([*a(1), floating(4, at={"bottomFromText": 400}), *a(2, 3)], fillers=28),
     "foot_bottom_fits": case([*a(1), floating(8, at={"bottomFromText": 100}), *a(2, 3)], fillers=28),
     "foot_margin_beside": case([*a(1), floating(8, at={"vertAnchor": "margin", "tblpY": 400}), *a(2, 3)], fillers=28),
+    "foot_two_low": case([*a(1), floating(8), *a(2), floating(2, first=11, at={"tblpY": 3400}), *a(3, 4)], fillers=28),
+    "foot_two_later": case([*a(1), floating(8), *a(2, 3, 4, 5, 6), floating(2, first=11, at={"tblpY": 1700}), *a(7)],
+                           fillers=28),
     "foot_merge": merged([*a(1), floating(8), *a(2, 3)], fillers=28),
 }
 

@@ -1322,7 +1322,7 @@ def _stale_reason(entry: DatasetEntry) -> str:
     if entry.dataset.invalidated:
         return ("it was computed from formula values whose cache is invalidated "
                 f"({(entry.dataset.cache or {})['invalidated']} cell(s)): they are as last "
-                "saved, and nothing here recalculates; recalculate the source in its "
+                "saved, not calculated here; recalculate the source in its "
                 "application, then derive it again")
     return (f"{entry.doc} was changed after it was derived in the same batch; derive it "
             "again for current values")

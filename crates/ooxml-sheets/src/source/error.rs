@@ -21,6 +21,8 @@ pub enum SourceErrorKind {
     NoCells,
     /// The workbook's parts cannot be read (the message says why).
     Unreadable,
+    /// The caller cancelled the read, or it ran past its deadline.
+    Stopped,
 }
 
 /// A refused source: its kind, message, the address it names and what would work.
@@ -86,6 +88,20 @@ impl From<crate::SheetsError> for SourceError {
             message: error.to_string(),
             valid_options: Vec::new(),
             reason: None,
+        }
+    }
+}
+
+impl From<crate::calculated::CalculateError> for SourceError {
+    fn from(error: crate::calculated::CalculateError) -> SourceError {
+        match error {
+            crate::calculated::CalculateError::Sheets(error) => SourceError::from(error),
+            crate::calculated::CalculateError::Stopped(_) => SourceError {
+                kind: SourceErrorKind::Stopped,
+                message: "stopped before it finished (the call was cancelled or ran past its deadline)".to_owned(),
+                valid_options: Vec::new(),
+                reason: None,
+            },
         }
     }
 }

@@ -100,10 +100,13 @@ Every refusal -- a value refused, a formula cell without `replace_formulas`, an 
 formula or merged cell, a table's header, a column the application withholds from the
 model -- comes before anything changes, each by code and address in the error's
 `details`; at most 5,000 cells a call, one undo step. Afterwards every formula value the
-workbook gives reads `cache: invalidated` (Excel recalculates when it opens the file;
-nothing here does), and a dataset derived from those values is stale; a deck or document
-table placed from them takes the saved values, with the counts in its `from` and one warning
-naming the first cells.
+workbook gives is calculated where it can be (`cache: calculated`; Excel recalculates when it
+opens the file), the same in every tool and in a deck's or document's table or chart. One not
+calculated has its saved value (`cache: invalidated`), with the reason in `not_calculated`: a
+dataset derived from such values is stale, and a table placed from them says so in one warning
+with the first cells and the reasons. `describe`, `xlsx_compare` with `cells` and
+`find_text` without a range calculate at most 200,000 cells of a workbook (reason
+`limit` past them).
 
 **Writing a block or a table** (`xlsx_write_table`, round 44, E4). `at` a first cell
 with its sheet (`Stock!B2`): `headers` in that row and `rows` below, each row's cells as
@@ -496,7 +499,9 @@ formulas by their normalised text, so a formula changed or pasted over as its ow
 found even where the cached values agree: `cells` on the first page gives the counts per
 kind (`formula_changed`, `formula_to_literal`, `literal_to_formula`, `formula_removed`,
 `formula_added`, `value_changed`, `cache_changed`), each kind's cells as ranges (50 at
-most) and, when the session has a write policy (`xlsx_agent.tools.policy`), `outside`: the
+most; `cache_changed`: the same formula with another value, as `xlsx_read` gives it; one
+with no value on a side is counted in `not_compared`, one compared by an old value in
+`old_values`, with `not_calculated` for `a` and `b`) and, when the session has a write policy (`xlsx_agent.tools.policy`), `outside`: the
 changes it does not allow. `formula_text: true` pages each changed formula's text as a
 difference (`{"formula": "formula_changed", "at": "Stock!I10", "a": ..., "b": ...}`).
 `cells` also has `structure` (X6), apart from the cells: counts by kind and the first 50
@@ -514,7 +519,8 @@ its first page: `origin` (`standard` or `x14`), `type`, `operator`, `cells`, and
 its `source` and whether it `resolved` (`range`, `count`, or the `reason` it did not:
 `indirect`, `offset`, `unknown_name`...); the formulas only with `formulas`.
 `xlsx_set_cells` names the cells written with a value a resolvable rule does not allow
-(`invalid`, with a warning) and those under a rule it cannot check (`unchecked`).
+(`invalid`, with a warning) and those under a rule it cannot check (`unchecked`; a value not
+in a list that has values not calculated is one, with the reason in `not_calculated`).
 
 ### Workbook tables into slides and documents
 

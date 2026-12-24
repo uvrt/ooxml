@@ -357,8 +357,8 @@ fn stale_reason(source: &Derivation, heads: &dyn Heads) -> String {
     }
     if source.invalidated > 0 {
         return format!(
-            "it was computed from formula values whose cache is invalidated ({} cell(s)): they are as last saved, and \
-             nothing here recalculates; recalculate the source in its application, then derive it again",
+            "it was computed from formula values whose cache is invalidated ({} cell(s)): they are as last saved, not \
+             calculated here; recalculate the source in its application, then derive it again",
             source.invalidated
         );
     }

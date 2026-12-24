@@ -64,6 +64,7 @@ There are three forms:
   A date the 1900 date system has but no calendar does (1900-02-29) stays the text Excel
   shows.
 - `"cells"`: each cell is the dict `xlsx_read` gives (`a`, `v`, `t`, `format`, `f`...).
+  A formula's value is always the saved one here: `xlsx_read` alone calculates.
 - `"arrow"`: each page's values as one pyarrow `RecordBatch` (see below).
 
 ### `form="arrow"`

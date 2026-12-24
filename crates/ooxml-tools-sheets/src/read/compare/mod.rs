@@ -20,6 +20,7 @@ mod structure;
 #[cfg(test)]
 mod tests;
 
+use super::calculate;
 use super::dataset::start_at;
 use super::kept::Kept;
 use super::page::MARGIN;
@@ -30,6 +31,7 @@ use crate::call::BookCall;
 use diff::{Diff, TableDiff};
 use ooxml_base::Cancel;
 use ooxml_sheets::address::{parse_address, Address};
+use ooxml_sheets::source::Uncalculated;
 use ooxml_tools::{Done, Refusal, ToolError, WayOut};
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
@@ -182,15 +184,13 @@ fn page(
     };
     data.insert("tables".into(), shown.into_iter().map(Value::Object).collect());
     data.insert("totals".into(), counts(&totals));
-    if let Some(cells) = diff.cells.as_ref().filter(|_| start == 0) {
-        data.insert("cells".into(), cells.json());
-    }
+    let not_said = uncalculated(&mut data, diff, start == 0, chars);
     data.insert("differences".into(), Value::Array(Vec::new()));
     let mut room = data.clone();
     room.insert(
         "cut".into(),
         json!({"differences": 1_000_000_000_u64, "chars": true, "text": 1_000_000, "tables": 100_000,
-               "summaries": 100_000}),
+               "summaries": 100_000, "not_calculated": 1_000_000_000_u64}),
     );
     let big = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
     let budget = big(chars)
@@ -237,6 +237,7 @@ fn page(
     if unsummed > 0 {
         cut.insert("summaries".into(), Value::from(unsummed));
     }
+    calculate::cut(&mut cut, not_said);
     if !cut.is_empty() {
         data.insert("cut".into(), Value::Object(cut));
     }
@@ -246,6 +247,38 @@ fn page(
     done.total = Some(u64::try_from(total).unwrap_or(u64::MAX));
     done.next_cursor = next_cursor;
     done
+}
+
+/// `data` given the cell compare on the `first` page and why cells are not calculated, those of
+/// the cell compare in it (a table's may be the same); how many cells it does not say it of.
+fn uncalculated(data: &mut Map<String, Value>, diff: &Diff, first: bool, chars: usize) -> usize {
+    let mut not_said = 0;
+    if let Some(cells) = diff.cells.as_ref().filter(|_| first) {
+        let mut shown = cells.json();
+        not_said += by_side(&mut shown, (&cells.uncalculated.0, &cells.uncalculated.1), chars / 2);
+        data.insert("cells".into(), Value::Object(shown));
+    }
+    let (mut a, mut b) = (Uncalculated::default(), Uncalculated::default());
+    for table in &diff.tables {
+        a.add(&table.uncalculated.0);
+        b.add(&table.uncalculated.1);
+    }
+    not_said + by_side(data, (&a, &b), chars)
+}
+
+/// `data` given `not_calculated`, each workbook's by `a` and `b`, for a reply of `chars`
+/// characters; how many cells it does not say it of.
+fn by_side(data: &mut Map<String, Value>, (a, b): (&Uncalculated, &Uncalculated), chars: usize) -> usize {
+    let (mut both, mut not_said) = (Map::new(), 0);
+    for (side, all) in [("a", a), ("b", b)] {
+        let mut said = Map::new();
+        not_said += calculate::say(&mut said, all, chars / 2);
+        both.extend(said.remove("not_calculated").map(|listed| (side.to_owned(), listed)));
+    }
+    if !both.is_empty() {
+        data.insert("not_calculated".into(), Value::Object(both));
+    }
+    not_said
 }
 
 fn counts(counts: &[(&'static str, usize)]) -> Value {
@@ -271,6 +304,11 @@ fn table_json(table: &TableDiff) -> Map<String, Value> {
     out.insert("rows".into(), json!([table.rows.0, table.rows.1]));
     out.insert("paired".into(), Value::from(table.paired));
     out.insert("unchanged".into(), Value::from(table.unchanged));
+    for (name, n) in [("not_compared", table.not_compared), ("old_values", table.old_values)] {
+        if n > 0 {
+            out.insert(name.into(), Value::from(n));
+        }
+    }
     let totals = table.totals();
     if !totals.is_empty() {
         out.insert("totals".into(), counts(&totals));
@@ -348,8 +386,14 @@ fn summary(
             text += &format!(" ({outside} outside the write policy)");
         }
     }
+    let in_tables: usize = diff.tables.iter().map(|t| t.not_compared).sum();
+    // a cell may be in both
+    let not_compared = in_tables.max(diff.cells.as_ref().map_or(0, |c| c.not_compared));
+    if not_compared > 0 {
+        text += &format!("; {not_compared} cells not compared (no value)");
+    }
     if totals.is_empty() {
-        return text + "; no differences";
+        return text + "; no differences" + if not_compared > 0 { " among the others" } else { "" };
     }
     let counted: Vec<String> = totals
         .iter()

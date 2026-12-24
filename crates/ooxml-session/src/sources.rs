@@ -17,6 +17,7 @@
 use crate::datasets::{CallDatasets, DatasetStore, Heads};
 use crate::facts::FactSources;
 use crate::{no_source, AnyVersion, DocKind, Format, FormatDoc};
+use ooxml_base::Cancel;
 use ooxml_tools::datasets::{dataset_id, Dataset, DATASET_PREFIX};
 use ooxml_tools::sources::{doc_order, qualified, qualify, Prefixes, SourceMerge, SourceRows};
 use ooxml_tools::{ErrorCode, Failure, GivenCall, Refusal, ToolError, WayOut};
@@ -118,19 +119,26 @@ pub struct FormatSources<'a> {
     formats: Vec<&'a dyn Format>,
     prefixes: Prefixes,
     retry: &'a dyn GivenCall,
+    cancel: &'a dyn Cancel,
 }
 
 impl<'a> FormatSources<'a> {
     /// The sources of `docs`, the formats loaded being `formats`; `retry`: the call as
-    /// given, the way out of [`no_source`].
+    /// given, the way out of [`no_source`]; `cancel`: what stops the call.
     #[must_use]
-    pub fn new(formats: Vec<&'a dyn Format>, docs: Vec<FormatOpen<'a>>, retry: &'a dyn GivenCall) -> Self {
+    pub fn new(
+        formats: Vec<&'a dyn Format>,
+        docs: Vec<FormatOpen<'a>>,
+        retry: &'a dyn GivenCall,
+        cancel: &'a dyn Cancel,
+    ) -> Self {
         let prefixes = Prefixes::new(formats.iter().map(|f| (f.kind().as_str(), f.source_prefixes())));
         Self {
             docs,
             formats,
             prefixes,
             retry,
+            cancel,
         }
     }
 
@@ -164,7 +172,10 @@ impl SourceHost for FormatSources<'_> {
             ));
         };
         let kind = open.format.kind();
-        let found = open.at.as_ref().and_then(|at| open.doc.source(at, address));
+        let found = open
+            .at
+            .as_ref()
+            .and_then(|at| open.doc.source(at, address, self.cancel));
         found.unwrap_or_else(|| Err(no_source(kind, address, &self.retry)))
     }
 
@@ -176,7 +187,7 @@ impl SourceHost for FormatSources<'_> {
         let found = open
             .at
             .as_ref()
-            .and_then(|at| open.doc.source_within(at, address, max_cells));
+            .and_then(|at| open.doc.source_within(at, address, max_cells, self.cancel));
         found.unwrap_or_else(|| Err(no_source(kind, address, &self.retry)))
     }
 

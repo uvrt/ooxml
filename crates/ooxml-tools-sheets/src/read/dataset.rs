@@ -97,6 +97,7 @@ fn whole_read(asked: Asked<'_>, table: &DatasetTable<'_>) -> WayOut {
 /// A dataset value as a page gives it.
 fn read_value(value: &DatasetValue) -> ReadValue {
     ReadValue {
+        why: None,
         place: (String::new(), Cell { row: 0, column: 0 }),
         json: value.json(),
         formula_text: None,

@@ -17,6 +17,7 @@
 
 use crate::catalogue::Entry;
 use crate::session::HostSession;
+use ooxml_base::Cancel;
 use ooxml_session::datasets::{CallDatasetAccess, CallDatasets, DatasetStore, DocMeta, OpenSource};
 use ooxml_session::facts::{
     expand_arguments, known_prefixes, not_own, one_value, qualify_text, walk_texts, FactEnv, OwnValue,
@@ -127,7 +128,7 @@ impl HostSession {
             });
         }
         let opens = self.opens();
-        let host = sources_of(&self.host.formats, &opens, retry);
+        let host = sources_of(&self.host.formats, &opens, retry, &*self.session.context().cancel);
         // (the session's datasets as they stand: read without the stores' lock held)
         let store: DatasetStore = self.stores().datasets.clone();
         let heads = |d: &str| opens.iter().find(|o| o.handle == d).map(|o| o.at.number());
@@ -209,7 +210,7 @@ impl HostSession {
         read: impl FnOnce(&dyn Fn(&str) -> Result<String, String>) -> R,
     ) -> R {
         let opens = self.opens();
-        let host = sources_of(&self.host.formats, &opens, retry);
+        let host = sources_of(&self.host.formats, &opens, retry, &*self.session.context().cancel);
         let store: DatasetStore = self.stores().datasets.clone();
         let heads = |d: &str| opens.iter().find(|o| o.handle == d).map(|o| o.at.number());
         let held: Vec<String> = opens.iter().map(|o| o.handle.clone()).collect();
@@ -509,7 +510,12 @@ fn held_tables(host: &FormatSources<'_>, store: &DatasetStore, retry: &dyn Given
 }
 
 /// The sources of the open documents `opens`, as `formats` read them.
-fn sources_of<'a>(formats: &'a [Arc<dyn Format>], opens: &'a [Open], retry: &'a dyn GivenCall) -> FormatSources<'a> {
+fn sources_of<'a>(
+    formats: &'a [Arc<dyn Format>],
+    opens: &'a [Open],
+    retry: &'a dyn GivenCall,
+    cancel: &'a dyn Cancel,
+) -> FormatSources<'a> {
     let formats: Vec<&dyn Format> = formats.iter().map(|f| &**f).collect();
     let docs = opens
         .iter()
@@ -521,7 +527,7 @@ fn sources_of<'a>(formats: &'a [Arc<dyn Format>], opens: &'a [Open], retry: &'a 
             at: Some(o.at.clone()),
         })
         .collect();
-    FormatSources::new(formats, docs, retry)
+    FormatSources::new(formats, docs, retry, cancel)
 }
 
 /// The prefixes a call's references may begin with ([`known_prefixes`]) and, of them, those

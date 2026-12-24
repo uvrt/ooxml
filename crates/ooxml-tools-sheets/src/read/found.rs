@@ -6,6 +6,7 @@
 //!
 //! Must not: page or shape a result.
 
+use super::calculate::Calculating;
 use super::page::{ReadValue, Shown};
 use super::withheld::judged;
 use super::{describe, read_error};
@@ -18,11 +19,12 @@ use ooxml_sheets::address::{
 };
 use ooxml_sheets::book::SheetEntry;
 use ooxml_sheets::cells::{read_area, read_area_rows, SharedGroups, TypedCell, ValueType};
-use ooxml_sheets::source::{read_table, Region, SourceError, SourceErrorKind, TableCells};
+use ooxml_sheets::source::{read_table, Region, Served, SourceError, SourceErrorKind, TableCells};
 use ooxml_sheets::{Area, Cell};
 use ooxml_tools::{Refusal, ToolError, TryCall, WayOut};
 use serde_json::{Map, Value};
 use std::borrow::Cow;
+use std::cell::RefCell;
 
 /// A page's cells as read, and the shared formula groups the pass over them passed.
 type Window<'g> = (Vec<Vec<ReadValue>>, Cow<'g, SharedGroups>);
@@ -61,6 +63,8 @@ pub(super) struct Found<'c> {
     pub(super) whole: Option<Area>,
     /// Whether formulas given are judged for reaching a cell hidden from the model.
     judging: bool,
+    /// How its formula cells are calculated; `None`: they are given as saved.
+    calculating: Option<RefCell<Calculating<'c>>>,
     source: Source<'c>,
 }
 
@@ -70,6 +74,12 @@ impl<'c> Found<'c> {
         let mut found = Found::named(call, address, args)?;
         found.judging = args.formulas == Some(true) && call.regions.withholds();
         Ok(found)
+    }
+
+    /// These cells, their formulas calculated where they have no saved value Excel would keep.
+    pub(super) fn calculating(mut self, call: &BookCall<'c>) -> Found<'c> {
+        self.calculating = Some(RefCell::new(Calculating::new(call)));
+        self
     }
 
     /// What `address` names, as cells.
@@ -144,6 +154,7 @@ impl<'c> Found<'c> {
             notes: Vec::new(),
             whole: Some(address.area()),
             judging: false,
+            calculating: None,
             source: Source::Sheet(sheet, sheet.written()),
         })
     }
@@ -157,14 +168,7 @@ impl<'c> Found<'c> {
         };
         let (address, wanted) = unpicked(&address, columns.as_deref())?;
         let by_key = matches!(address.selection().row(), Some(Row::Key(_) | Row::Keys(_)));
-        let cells = read_table(
-            call.book,
-            call.regions,
-            &address,
-            key.as_deref(),
-            (call.settings, call.sources),
-        )
-        .map_err(|e| {
+        let cells = read_table(call.tables(), &address, key.as_deref()).map_err(|e| {
             if by_key && missed(&e) {
                 elsewhere(call, &address, e)
             } else {
@@ -222,6 +226,7 @@ impl<'c> Found<'c> {
             notes,
             whole: None,
             judging: false,
+            calculating: None,
             source: Source::Table(Box::new(cells)),
         })
     }
@@ -326,16 +331,11 @@ impl<'c> Found<'c> {
         };
         let window: Vec<(String, Area)> = self.places(&[page]).into_iter().map(|(_, w, a)| (w, a)).collect();
         let mut failed = None;
-        read_area_rows(call.book, sheet, page, call.settings, &mut |cells, groups| {
-            let row = cells
-                .iter()
-                .map(|cell| {
-                    let place = (own_sheet(&cell.address), cell.cell);
-                    let markdown = markdown_of(call, cell, shown)?;
-                    let value = ReadValue::of(cell, place, shown.formats, None, call.settings, markdown);
-                    Ok(value.confined(&window))
-                })
-                .collect::<Result<Vec<_>, ToolError>>();
+        read_area_rows(call.book, sheet, page, call.settings, &mut |mut cells, groups| {
+            let row = self.sheet_row(call, &mut cells, shown).map(|row| {
+                let confined = row.into_iter().map(|value| value.confined(&window));
+                confined.collect::<Vec<_>>()
+            });
             match row {
                 Ok(mut row) => {
                     if self.judging {
@@ -373,7 +373,33 @@ impl<'c> Found<'c> {
         Ok(rows)
     }
 
-    /// The cells of `page` as the workbook holds them.
+    /// A sheet's `cells`, one row of them, as a read gives them.
+    fn sheet_row(
+        &self,
+        call: &BookCall<'_>,
+        cells: &mut [TypedCell],
+        shown: Shown,
+    ) -> Result<Vec<ReadValue>, ToolError> {
+        let why = match &self.calculating {
+            Some(calculating) => calculating.borrow_mut().serve(call, cells.iter_mut())?,
+            None => Vec::new(),
+        };
+        let mut row = cells
+            .iter()
+            .map(|cell| {
+                let place = (own_sheet(&cell.address), cell.cell);
+                let markdown = markdown_of(call, cell, shown)?;
+                Ok(ReadValue::of(cell, place, shown.formats, None, call.settings, markdown))
+            })
+            .collect::<Result<Vec<_>, ToolError>>()?;
+        for (place, why) in why {
+            if let Some(value) = row.get_mut(place) {
+                value.why = Some(why);
+            }
+        }
+        Ok(row)
+    }
+
     /// The cells of `page` as the workbook holds them, and the shared formula groups the pass
     /// over them passed.
     fn read_window(&self, call: &BookCall<'_>, page: Area, shown: Shown) -> Result<Window<'_>, ToolError> {
@@ -385,15 +411,7 @@ impl<'c> Found<'c> {
                 let rows = read
                     .filled()
                     .into_iter()
-                    .map(|row| {
-                        row.iter()
-                            .map(|cell| {
-                                let place = (own_sheet(&cell.address), cell.cell);
-                                let markdown = markdown_of(call, cell, shown)?;
-                                Ok(ReadValue::of(cell, place, shown.formats, None, call.settings, markdown))
-                            })
-                            .collect::<Result<Vec<_>, ToolError>>()
-                    })
+                    .map(|mut row| self.sheet_row(call, &mut row, shown))
                     .collect::<Result<_, _>>()?;
                 Ok((rows, Cow::Owned(groups)))
             }
@@ -407,10 +425,17 @@ impl<'c> Found<'c> {
                 let rows = (page.first.row..=page.last.row)
                     .map(|row| {
                         let position = as_usize(row - data.first.row) + 1;
-                        (page.first.column..=page.last.column)
-                            .map(|column| {
-                                table_value(cells, position, as_usize(column - data.first.column), shown, call)
-                            })
+                        let offset = |column: u32| as_usize(column - data.first.column);
+                        let columns = page.first.column..=page.last.column;
+                        let served = match &self.calculating {
+                            Some(calculating) => {
+                                let offsets = columns.clone().map(offset);
+                                calculating.borrow_mut().table_row(call, cells, position, offsets)?
+                            }
+                            None => Served::default(),
+                        };
+                        columns
+                            .map(|column| served_value(cells, (position, offset(column)), &served, shown, call))
                             .collect::<Result<Vec<_>, ToolError>>()
                     })
                     .collect::<Result<_, _>>()?;
@@ -572,15 +597,49 @@ pub(super) fn table_value(
         .unwrap_or_else(|| (String::new(), Cell { row: 1, column: 1 }));
     Ok(match cells.cell(position, offset) {
         Some(cell) => ReadValue::of(
-            cell,
+            &cell,
             (place.0, cell.cell),
             shown.formats,
             cells.cleaned(position, offset),
             call.settings,
-            markdown_of(call, cell, shown)?,
+            markdown_of(call, &cell, shown)?,
         ),
         None => ReadValue::blank(place),
     })
+}
+
+/// [`table_value`] with its calculated value, where `served` has one, a column's rules applied
+/// to it.
+pub(super) fn served_value(
+    cells: &TableCells<'_>,
+    (position, offset): (usize, usize),
+    served: &Served,
+    shown: Shown,
+    call: &BookCall<'_>,
+) -> Result<ReadValue, ToolError> {
+    let Some((_, cell)) = served.cells.iter().find(|((_, o), _)| *o == offset) else {
+        let mut value = table_value(cells, position, offset, shown, call)?;
+        let why = served.why.iter().find(|((_, o), _)| *o == offset);
+        value.why = why
+            .filter(|_| value.json.contains_key("formula"))
+            .map(|(_, w)| w.clone());
+        return Ok(value);
+    };
+    let sheet = cells
+        .place(position, offset)
+        .map_or_else(String::new, |(sheet, _)| sheet);
+    let cleaned = cells.clean_as(offset, cell);
+    let markdown = markdown_of(call, cell, shown)?;
+    let cleaned = cleaned.as_ref().map(|c| c.given());
+    let place = (sheet, cell.cell);
+    Ok(ReadValue::of(
+        cell,
+        place,
+        shown.formats,
+        cleaned,
+        call.settings,
+        markdown,
+    ))
 }
 
 /// The value at `position` and `offset` of a pass over some of a table's columns (0.1's
@@ -598,7 +657,15 @@ pub(super) fn pass_value(
             let place = cells
                 .place(position, offset)
                 .map_or_else(|| (String::new(), cell.cell), |(sheet, _)| (sheet, cell.cell));
-            ReadValue::of(cell, place, false, cells.cleaned(position, offset), call.settings, None).confined(window)
+            ReadValue::of(
+                &cell,
+                place,
+                false,
+                cells.cleaned(position, offset),
+                call.settings,
+                None,
+            )
+            .confined(window)
         }
         None => ReadValue::blank(
             cells
@@ -728,7 +795,10 @@ fn elsewhere(call: &BookCall<'_>, address: &TableAddress, error: SourceError) ->
     let Ok(table) = whole_table(call, address) else {
         return read_error(call, error);
     };
-    let holding = holders(call, &table, address);
+    let holding = match holders(call, &table, address) {
+        Ok(holding) => holding,
+        Err(stopped) => return stopped,
+    };
     if holding.is_empty() {
         return read_error(call, error);
     }
@@ -763,23 +833,18 @@ fn elsewhere(call: &BookCall<'_>, address: &TableAddress, error: SourceError) ->
 
 /// The table `address` names, whole: every data row read (its key columns found over them).
 fn whole_table<'c>(call: &BookCall<'c>, address: &TableAddress) -> Result<TableCells<'c>, SourceError> {
-    read_table(
-        call.book,
-        call.regions,
-        &address.whole(),
-        None,
-        (call.settings, call.sources),
-    )
+    read_table(call.tables(), &address.whole(), None)
 }
 
 /// The columns that can be `address`'s key and hold every key it names (0.1's `_holders`):
 /// the table's key column alone when it has one, else each column that can be its key.
-fn holders(call: &BookCall<'_>, table: &TableCells<'_>, address: &TableAddress) -> Vec<String> {
-    table
-        .key_columns()
-        .into_iter()
-        .filter(|column| finds(call, address, column))
-        .collect()
+///
+/// # Errors
+/// The call was cancelled, or the workbook cannot be read.
+fn holders(call: &BookCall<'_>, table: &TableCells<'_>, address: &TableAddress) -> Result<Vec<String>, ToolError> {
+    let columns = table.key_columns().map_err(|e| read_error(call, e))?;
+    let held = columns.into_iter().filter(|column| finds(call, address, column));
+    Ok(held.collect())
 }
 
 /// `key` as the column holding the key of `address`'s row (or rows) by key; or, where it
@@ -809,7 +874,7 @@ fn keyed(
             .and_then(|s| TableAddress::new(address.base().clone(), s));
         if row.is_none() {
             if let Ok(as_row) = as_row {
-                if let [only] = holders(call, &table, &as_row).as_slice() {
+                if let [only] = holders(call, &table, &as_row)?.as_slice() {
                     notes.push(format!(
                         "key read as the key of the row to read: key is the column holding it, and the row goes in target ({whole}/<key>)"
                     ));
@@ -817,7 +882,7 @@ fn keyed(
                 }
             }
         }
-        let mut options = table.key_candidates();
+        let mut options = table.key_candidates().map_err(|e| read_error(call, e))?;
         if options.is_empty() {
             options.clone_from(&table.region.columns);
         }
@@ -841,7 +906,7 @@ fn keyed(
     if finds(call, address, &named) {
         return Ok((address.clone(), Some(named), columns));
     }
-    let holding = holders(call, &table, address);
+    let holding = holders(call, &table, address)?;
     let [only] = holding.as_slice() else {
         // used as given: the lookup says what is wrong
         return Ok((address.clone(), Some(named), columns));
@@ -873,13 +938,7 @@ fn also(address: &TableAddress, columns: Option<Vec<String>>, name: String) -> O
 /// Whether every key `address` names is in column `key` (a column where one is twice holds
 /// it too, and is refused as that).
 fn finds(call: &BookCall<'_>, address: &TableAddress, key: &str) -> bool {
-    match read_table(
-        call.book,
-        call.regions,
-        address,
-        Some(key),
-        (call.settings, call.sources),
-    ) {
+    match read_table(call.tables(), address, Some(key)) {
         Ok(_) => true,
         Err(error) => match error.kind {
             SourceErrorKind::NotFound { .. } => false,

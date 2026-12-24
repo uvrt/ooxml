@@ -18,11 +18,12 @@
 //! Must not: know what the pieces hold, copy a buffer it was handed, or read every piece to
 //! answer by key or extent.
 
-use crate::OpcError;
+use crate::{OpcError, PartVersion};
 use ooxml_base::held::{Account, Charge};
 use ooxml_xml::Tree;
 use ooxml_zip::{EntryMarks, RangeReader};
 use std::borrow::Cow;
+use std::collections::HashSet;
 use std::ops::Range;
 use std::sync::{Arc, OnceLock};
 
@@ -142,6 +143,21 @@ impl Piece {
         self.range.is_empty()
     }
 
+    /// Whether its bytes are held in `buffer`.
+    pub(crate) fn is_in(&self, buffer: &Arc<[u8]>) -> bool {
+        matches!(&self.buffer, Buffer::Held(held) if Arc::ptr_eq(held, buffer))
+    }
+
+    /// Whether it is `other`: the same bytes by identity, keyed the same.
+    pub(crate) fn same(&self, other: &Piece) -> bool {
+        let buffers = match (&self.buffer, &other.buffer) {
+            (Buffer::Held(a), Buffer::Held(b)) => Arc::ptr_eq(a, b),
+            (Buffer::Marked(a), Buffer::Marked(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        };
+        buffers && self.range == other.range && self.key == other.key
+    }
+
     fn offsets(&self) -> Range<u64> {
         self.range.start as u64..self.range.end as u64
     }
@@ -240,6 +256,23 @@ impl Chunk {
             _charge: charge,
         })
     }
+}
+
+/// Keyed pieces next to each other, against the part before ([`Pieces::since`]).
+#[derive(Debug, Clone)]
+pub enum Stretch {
+    /// `count` pieces the part before holds too, `first` and `last` their keys. More of its
+    /// pieces may lie between those two keys, taken out since.
+    Same {
+        /// The first one's key.
+        first: i64,
+        /// The last one's.
+        last: i64,
+        /// How many.
+        count: usize,
+    },
+    /// Pieces it does not hold.
+    New(Vec<Piece>),
 }
 
 /// A part's bytes as a head, pieces and a tail; cheap to clone (see the module).
@@ -484,6 +517,42 @@ impl Pieces {
             .last()
     }
 
+    /// The keyed pieces, in order, as `before` holds them or not, by identity: a chunk shared with
+    /// it is not read.
+    #[must_use]
+    pub fn since(&self, before: &PartVersion) -> Vec<Stretch> {
+        let theirs: HashSet<*const Chunk> = match before {
+            PartVersion::Pieces(before) => before.0.run.chunks.iter().map(Arc::as_ptr).collect(),
+            _ => HashSet::new(),
+        };
+        let mut out = Vec::new();
+        for chunk in &self.0.run.chunks {
+            if theirs.contains(&Arc::as_ptr(chunk)) {
+                out.extend(chunk.keys.map(|(first, last)| Stretch::Same {
+                    first,
+                    last,
+                    count: chunk.keyed,
+                }));
+                continue;
+            }
+            for piece in chunk.pieces.iter().filter(|p| p.key != NO_KEY) {
+                match (before.holds(piece), out.last_mut()) {
+                    (true, Some(Stretch::Same { last, count, .. })) if *last + 1 == piece.key => {
+                        (*last, *count) = (piece.key, *count + 1);
+                    }
+                    (true, _) => out.push(Stretch::Same {
+                        first: piece.key,
+                        last: piece.key,
+                        count: 1,
+                    }),
+                    (false, Some(Stretch::New(pieces))) => pieces.push(piece.clone()),
+                    (false, _) => out.push(Stretch::New(vec![piece.clone()])),
+                }
+            }
+        }
+        out
+    }
+
     /// How many chunks the pieces are held in.
     #[must_use]
     pub fn chunk_count(&self) -> usize {
@@ -493,8 +562,7 @@ impl Pieces {
     /// How many chunks `self` shares with `other` (the same by identity).
     #[must_use]
     pub fn shared_chunks(&self, other: &Pieces) -> usize {
-        let theirs: std::collections::HashSet<usize> =
-            other.0.run.chunks.iter().map(|c| Arc::as_ptr(c) as usize).collect();
+        let theirs: HashSet<usize> = other.0.run.chunks.iter().map(|c| Arc::as_ptr(c) as usize).collect();
         self.0
             .run
             .chunks
@@ -547,6 +615,11 @@ impl Pieces {
     /// Whether the tree was parsed (and is held).
     pub(crate) fn holds_tree(&self) -> bool {
         self.0.tree.get().is_some()
+    }
+
+    /// The tree, where it was parsed.
+    pub(crate) fn known_tree(&self) -> Option<&Tree> {
+        self.0.tree.get()?.as_ref().ok()
     }
 
     /// A reader of the bytes, end to end, none copied but into the caller's buffer.
@@ -656,7 +729,8 @@ impl std::io::Read for PiecesReader {
 
 #[cfg(test)]
 mod tests {
-    use super::{Extent, Piece, Pieces, NO_KEY};
+    use super::{Extent, Piece, Pieces, Stretch, NO_KEY};
+    use crate::PartVersion;
     use std::io::Read;
     use std::sync::Arc;
 
@@ -833,5 +907,51 @@ mod tests {
         assert_eq!(next.to_vec().unwrap().len(), text.len() - (cuts[6] - cuts[5]) + 1);
         drop((all, next));
         assert!(SHEET_ROWS.bytes() <= before + 1_000, "the index given back as it drops");
+    }
+
+    /// What [`Pieces::since`] tells, in short: `=first-last` and `+key`.
+    fn told(now: &Pieces, before: &PartVersion) -> String {
+        let one = |stretch: &Stretch| match stretch {
+            Stretch::Same { first, last, count } => {
+                assert!(*count > 0 && *count <= usize::try_from(last - first).unwrap() + 1);
+                format!("={first}-{last}")
+            }
+            Stretch::New(pieces) => pieces.iter().map(|p| format!("+{}", p.key())).collect(),
+        };
+        now.since(before).iter().map(one).collect::<Vec<_>>().join(" ")
+    }
+
+    #[test]
+    fn since_tells_the_pieces_two_versions_share_and_the_ones_written() {
+        let buffer: Arc<[u8]> = vec![b'x'; 201].into();
+        let piece = |k: usize| Piece::new(Arc::clone(&buffer), k..k + 1, i64::try_from(k).unwrap(), None);
+        let new = |k| Piece::whole(b"new".to_vec(), k, None);
+        let make = |pieces: Vec<Piece>| Pieces::new(b"<".to_vec(), pieces, b">".to_vec());
+        let first = make((1..=200).map(piece).collect());
+        let was = PartVersion::Pieces(first.clone());
+        let covered = |now: &Pieces| -> usize {
+            let count = |s: &Stretch| match s {
+                Stretch::Same { count, .. } => *count,
+                Stretch::New(pieces) => pieces.len(),
+            };
+            now.since(&was).iter().map(count).sum()
+        };
+        // the same, a piece written, one taken out, one put at the end
+        assert_eq!(covered(&first), 200);
+        assert!(!told(&first, &was).contains('+'));
+        let mut pieces: Vec<Piece> = (1..=200).map(piece).collect();
+        pieces[69] = new(70);
+        pieces.remove(100);
+        pieces.push(new(300));
+        let now = make(pieces);
+        let told_now = told(&now, &was);
+        assert_eq!(covered(&now), 200);
+        assert!(told_now.contains("+70") && told_now.ends_with("+300"), "{told_now}");
+        assert_eq!(told_now.matches('+').count(), 2, "{told_now}");
+        // equal bytes elsewhere are not the same piece; nothing is of another part's bytes
+        let copy: Arc<[u8]> = vec![b'x'; 201].into();
+        let other = make(vec![piece(1), Piece::new(copy, 2..3, 2, None)]);
+        assert_eq!(told(&other, &was), "=1-1 +2");
+        assert_eq!(told(&other, &PartVersion::Bytes(vec![b'x'; 200].into())), "+1+2");
     }
 }

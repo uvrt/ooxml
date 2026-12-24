@@ -89,6 +89,8 @@ fn read(book: &Arc<Workbook>, given: &XlsxRead, arguments: Value) -> Result<Done
         book,
         regions: &regions,
         sources: &sources,
+        versions: &ooxml_sheets::calculated::Versions::default(),
+        cancel: &ooxml_base::NeverCancel,
         settings: &settings,
         limits: &Limits::DEFAULT,
         noted: &crate::Noted::default(),

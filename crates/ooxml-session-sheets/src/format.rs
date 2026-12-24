@@ -10,6 +10,7 @@
 
 use crate::book::{Book, Read};
 use crate::call::SheetsCall;
+use ooxml_base::Cancel;
 use ooxml_fonts::OfficeTables;
 use ooxml_opc::Package;
 use ooxml_session::edit_seam::{CallCommit, Made};
@@ -19,6 +20,7 @@ use ooxml_session::{
     SessionError, StoreClock, Stored, StoredDoc,
 };
 use ooxml_sheets::book::{refused_words, Refusal as FileRefusal};
+use ooxml_sheets::calculated::Versions;
 use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::declare::{declare_tables, DeclareError};
 use ooxml_sheets::policy::{Allowed, PolicyError};
@@ -182,6 +184,7 @@ impl Format for SheetsFormat {
             baseline,
             checker,
             stored: Stored::new(Store::new(book, env.store, clock)),
+            versions: Versions::within(Arc::clone(&env.context.budget)),
             settings,
             policies,
             office: Arc::clone(&self.office),
@@ -240,6 +243,8 @@ pub struct SheetsDoc {
     checker: Checker,
     /// Its versions and history.
     stored: Stored<Book>,
+    /// What its versions keep of their formulas' calculations, within the session's budget.
+    versions: Versions,
     /// How its cells are read for a source (the format's reader settings, en-US as 0.1
     /// read them).
     settings: ReadSettings,
@@ -277,21 +282,29 @@ impl FormatDoc for SheetsDoc {
     }
 
     /// The rows a source names in the workbook at `at` ([`crate::source::dataset`]): its
-    /// cells read once per version, saved formula values Excel would not keep served and said
-    /// (`stale-saved-values-served-2026-12-12`); a table, declared table, defined name,
+    /// cells read once per version, a formula's value calculated where Excel would not keep the
+    /// saved one, and one not calculated served as saved and said; a table, declared table, defined name,
     /// scoped name or detected region.
-    fn source(&self, at: &AnyVersion, address: &str) -> Option<Result<Dataset, ToolError>> {
+    fn source(&self, at: &AnyVersion, address: &str, cancel: &dyn Cancel) -> Option<Result<Dataset, ToolError>> {
         Some(match Self::book(at) {
-            Ok(book) => crate::source::dataset(book, address, &self.settings, None),
+            Ok(book) => crate::source::dataset(book, address, None, (&self.settings, &self.versions, cancel)),
             Err(error) => Err(ToolError::internal(error.to_string(), WHERE)),
         })
     }
 
     /// [`Self::source`] refusing more than `max_cells` values as 0.1's region read did
     /// (`too_many_cells`: name a column or a key set).
-    fn source_within(&self, at: &AnyVersion, address: &str, max_cells: usize) -> Option<Result<Dataset, ToolError>> {
+    fn source_within(
+        &self,
+        at: &AnyVersion,
+        address: &str,
+        max_cells: usize,
+        cancel: &dyn Cancel,
+    ) -> Option<Result<Dataset, ToolError>> {
         Some(match Self::book(at) {
-            Ok(book) => crate::source::dataset(book, address, &self.settings, Some(max_cells)),
+            Ok(book) => {
+                crate::source::dataset(book, address, Some(max_cells), (&self.settings, &self.versions, cancel))
+            }
             Err(error) => Err(ToolError::internal(error.to_string(), WHERE)),
         })
     }
@@ -359,10 +372,13 @@ impl FormatDoc for SheetsDoc {
             },
             settings: &self.settings,
             office: &self.office,
+            versions: &self.versions,
+            cancel: run.cancel,
         };
         let call = SheetsCall {
             book,
             read,
+            versions: &self.versions,
             editor: Some(&editor),
             settings: &self.settings,
             limits: &run.context.limits,

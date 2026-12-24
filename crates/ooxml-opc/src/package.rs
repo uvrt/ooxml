@@ -11,7 +11,7 @@
 
 use crate::map::PartMap;
 use crate::name::normalize;
-use crate::pieces::{Pieces, PiecesReader};
+use crate::pieces::{Piece, Pieces, PiecesReader};
 use crate::scope::TreeScope;
 use crate::OpcError;
 use ooxml_base::held::Account;
@@ -81,12 +81,34 @@ impl PartVersion {
         }
     }
 
+    /// The tree it is read as, where that was parsed (nothing is, for this).
+    #[must_use]
+    pub fn known_tree(&self) -> Option<&Tree> {
+        match self {
+            PartVersion::Raw(raw) => raw.tree.get()?.as_ref().ok(),
+            PartVersion::Tree(tree) | PartVersion::Unwritten(Unwritten { tree, .. }) => Some(tree),
+            PartVersion::Pieces(pieces) => pieces.known_tree(),
+            PartVersion::Bytes(_) => None,
+        }
+    }
+
     /// What a save writes of it: itself, or an unwritten part's form as it was.
     #[must_use]
     pub fn saved(&self) -> &PartVersion {
         match self {
             PartVersion::Unwritten(unwritten) => &unwritten.saved,
             other => other,
+        }
+    }
+
+    /// Whether `piece` is bytes of this part: a range of its entry or of its bytes, or its
+    /// piece of that key.
+    pub(crate) fn holds(&self, piece: &Piece) -> bool {
+        match self {
+            PartVersion::Raw(raw) => piece.marked_range().is_some_and(|(marks, _)| raw.source.is_of(marks)),
+            PartVersion::Bytes(bytes) => piece.is_in(bytes),
+            PartVersion::Pieces(pieces) => pieces.first_from(piece.key()).is_some_and(|(_, own)| own.same(piece)),
+            PartVersion::Tree(_) | PartVersion::Unwritten(_) => false,
         }
     }
 
@@ -103,6 +125,14 @@ impl PartVersion {
 /// that share the part.
 #[derive(Debug, Clone)]
 pub struct PartIdentity(PartVersion);
+
+impl PartIdentity {
+    /// The content.
+    #[must_use]
+    pub fn content(&self) -> &PartVersion {
+        &self.0
+    }
+}
 
 impl PartialEq for PartIdentity {
     fn eq(&self, other: &PartIdentity) -> bool {
@@ -173,6 +203,11 @@ impl Source {
 
     fn stream(&self) -> Result<ArchiveEntryReader, OpcError> {
         Ok(self.archive.owned_reader(self.entry()?)?)
+    }
+
+    /// Whether `marks` are of this entry.
+    fn is_of(&self, marks: &EntryMarks) -> bool {
+        self.entry().is_ok_and(|entry| marks.is_of(&self.archive, entry))
     }
 
     fn marked(&self, account: &'static Account) -> Result<(MarkedReader, Arc<EntryMarks>), OpcError> {

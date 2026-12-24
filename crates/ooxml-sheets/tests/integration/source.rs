@@ -4,13 +4,17 @@
 //! with the cells (`stale-saved-values-served-2026-12-12`); a workbook last saved by a
 //! current Excel has none.
 
-use ooxml_opc::Limits;
+use crate::calculated::open;
+use ooxml_base::NeverCancel;
 use ooxml_sheets::address::{parse_address, Address, TableAddress};
 use ooxml_sheets::book::{Cache, StaleReason};
+use ooxml_sheets::calculated::Versions;
 use ooxml_sheets::cells::{CellData, ReadSettings};
-use ooxml_sheets::source::{read_source, SourceError, SourceErrorKind, SourceRows, Unverified};
+use ooxml_sheets::source::{
+    read_cached, read_source, Regions, SourceCache, SourceError, SourceErrorKind, SourceRows, TableReading,
+    Uncalculable, Uncalculated, Unverified,
+};
 use ooxml_sheets::Workbook;
-use ooxml_zip::{Method, NewEntry, Writer};
 use std::sync::Arc;
 
 const NS: &str = r#"xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships""#;
@@ -26,6 +30,15 @@ const CALC_FEATURES: &str = r#"<extLst><ext uri="{B58B0392-4F1F-4190-BB64-5DF357
 /// A workbook with the table `Sales` (`A1:C4`): Region, Units, and Revenue a formula with
 /// its saved value (`last` without one); Units repeat, so Region is the one key column; `version` and `calc` as the workbook part holds them.
 fn workbook(version: &str, calc: &str, last: &str) -> Workbook {
+    formulas(version, calc, last, "PRODUCT")
+}
+
+/// [`workbook`], its formulas of a function not calculated.
+fn uncalculated(version: &str, calc: &str, last: &str) -> Workbook {
+    formulas(version, calc, last, "NOPE")
+}
+
+fn formulas(version: &str, calc: &str, last: &str, function: &str) -> Workbook {
     let book = format!(
         r#"<workbook {NS}>{version}<sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets>{calc}{}</workbook>"#,
         if version.is_empty() { "" } else { CALC_FEATURES }
@@ -33,9 +46,9 @@ fn workbook(version: &str, calc: &str, last: &str) -> Workbook {
     let sheet = format!(
         r#"<worksheet {NS}><sheetData>
 <row r="1"><c r="A1" t="inlineStr"><is><t>Region</t></is></c><c r="B1" t="inlineStr"><is><t>Units</t></is></c><c r="C1" t="inlineStr"><is><t>Revenue</t></is></c></row>
-<row r="2"><c r="A2" t="inlineStr"><is><t>North</t></is></c><c r="B2"><v>120</v></c><c r="C2" s="1"><f>B2*10.5</f><v>1260</v></c></row>
-<row r="3"><c r="A3" t="inlineStr"><is><t>South</t></is></c><c r="B3"><v>120</v></c><c r="C3" s="1"><f>B3*10.5</f><v>1260</v></c></row>
-<row r="4"><c r="A4" t="inlineStr"><is><t>West</t></is></c><c r="B4"><v>15</v></c><c r="C4" s="1"><f>B4*10.5</f>{last}</c></row>
+<row r="2"><c r="A2" t="inlineStr"><is><t>North</t></is></c><c r="B2"><v>120</v></c><c r="C2" s="1"><f>{function}(B2,10.5)</f><v>1260</v></c></row>
+<row r="3"><c r="A3" t="inlineStr"><is><t>South</t></is></c><c r="B3"><v>120</v></c><c r="C3" s="1"><f>{function}(B3,10.5)</f><v>1260</v></c></row>
+<row r="4"><c r="A4" t="inlineStr"><is><t>West</t></is></c><c r="B4"><v>15</v></c><c r="C4" s="1"><f>{function}(B4,10.5)</f>{last}</c></row>
 </sheetData><tableParts count="1"><tablePart r:id="rId1"/></tableParts></worksheet>"#
     );
     let parts = [
@@ -47,19 +60,7 @@ fn workbook(version: &str, calc: &str, last: &str) -> Workbook {
         ("xl/worksheets/_rels/sheet1.xml.rels", SHEET_RELS.to_owned()),
         ("xl/tables/table1.xml", TABLE.to_owned()),
     ];
-    let mut w = Writer::new();
-    for (name, data) in parts {
-        let entry = NewEntry {
-            name: name.into(),
-            method: Method::Deflated,
-            dos_time: 0,
-            dos_date: 0x21,
-            external_attr: 0,
-            create_system: 0,
-        };
-        w.add(&entry, data.as_bytes()).unwrap();
-    }
-    Workbook::open(Arc::from(w.finish(b"").unwrap()), &Limits::default()).unwrap()
+    open(parts.iter().map(|(name, data)| (*name, data.as_str())))
 }
 
 const SAVED: &str = "<v>157.5</v>";
@@ -136,9 +137,28 @@ fn addresses_select_as_0_1_resolves_them() {
     assert_eq!(table.valid_options, ["t:Sales"]);
 }
 
+/// Why `count` cells from `at` are not calculated, `old` of them with a saved value.
+fn uncalculable(at: &str, count: usize, old: usize) -> Uncalculable {
+    Uncalculable {
+        reason: "unknown_function",
+        name: "NOPE".into(),
+        at: at.into(),
+        count,
+        old,
+    }
+}
+
+#[test]
+fn a_value_excel_would_not_keep_is_calculated_and_nothing_said() {
+    let calc = r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#;
+    let rows = read(&workbook(CURRENT, calc, "<v>1</v>"), "t:Sales").unwrap();
+    assert_eq!(rows.rows[2][2].v, CellData::Float(157.5));
+    assert_eq!((rows.cache, rows.unverified), (vec![("calculated", 3)], None));
+}
+
 #[test]
 fn full_calculation_on_load_is_served_and_said() {
-    let (rows, unverified) = unverified(&workbook(
+    let (rows, unverified) = unverified(&uncalculated(
         CURRENT,
         r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#,
         SAVED,
@@ -150,6 +170,10 @@ fn full_calculation_on_load_is_served_and_said() {
             states: vec![(cache, 3)],
             cells: with(&["Data!C2", "Data!C3", "Data!C4"], cache),
             count: 3,
+            why: Uncalculated {
+                entries: vec![uncalculable("Data!C2", 3, 3)],
+                more: 0,
+            },
         }
     );
     // the saved values, as saved
@@ -159,7 +183,7 @@ fn full_calculation_on_load_is_served_and_said() {
 
 #[test]
 fn manual_calculation_is_served_and_said() {
-    let (_, unverified) = unverified(&workbook(
+    let (_, unverified) = unverified(&uncalculated(
         CURRENT,
         r#"<calcPr calcId="191029" calcMode="manual"/>"#,
         SAVED,
@@ -171,8 +195,8 @@ fn manual_calculation_is_served_and_said() {
 fn values_excel_recalculates_on_open_are_served_and_said() {
     // saved by another application (no fileVersion), or by an older Excel's engine
     for book in [
-        workbook("", r#"<calcPr calcId="191029"/>"#, SAVED),
-        workbook(CURRENT, r#"<calcPr calcId="152511"/>"#, SAVED),
+        uncalculated("", r#"<calcPr calcId="191029"/>"#, SAVED),
+        uncalculated(CURRENT, r#"<calcPr calcId="152511"/>"#, SAVED),
     ] {
         let (rows, unverified) = unverified(&book);
         assert_eq!(unverified.states, [(Cache::Stale(StaleReason::RecalculatedOnOpen), 3)]);
@@ -182,13 +206,17 @@ fn values_excel_recalculates_on_open_are_served_and_said() {
 
 #[test]
 fn a_formula_without_a_saved_value_is_placed_blank_and_said() {
-    let (rows, unverified) = unverified(&workbook(CURRENT, r#"<calcPr calcId="191029"/>"#, ""));
+    let (rows, unverified) = unverified(&uncalculated(CURRENT, r#"<calcPr calcId="191029"/>"#, ""));
     assert_eq!(
         unverified,
         Unverified {
             states: vec![(Cache::Absent, 1)],
             cells: with(&["Data!C4"], Cache::Absent),
             count: 1,
+            why: Uncalculated {
+                entries: vec![uncalculable("Data!C4", 1, 0)],
+                more: 0,
+            },
         }
     );
     assert_eq!(rows.rows[2][2].v, CellData::Blank);
@@ -227,6 +255,13 @@ fn sources_merge_as_0_1_merged_them() {
         let given: Vec<String> = given.iter().map(|s| (*s).to_owned()).collect();
         assert_eq!(ooxml_sheets::source::merge_sources(given.clone()), merged, "{given:?}");
     }
+}
+
+/// The rows `address` names in `book` among `regions`.
+fn served_rows(book: &Workbook, regions: &Regions, address: &str) -> SourceRows {
+    let (settings, cache, versions) = (ReadSettings::default(), SourceCache::default(), Versions::default());
+    let on = TableReading::new((book, regions), (&settings, &cache), &versions, &NeverCancel);
+    read_cached(on, &table(address), None).unwrap()
 }
 
 /// A field of `regions` by its header, hidden or not.
@@ -272,7 +307,6 @@ fn regions_spec(key: Option<&str>) -> ooxml_sheets::config::TableSpec {
 #[test]
 fn a_declared_table_replaces_the_excel_table_it_covers_and_is_served_without_its_hidden_column() {
     use ooxml_sheets::declare::{declare_tables, DeclareError};
-    use ooxml_sheets::source::{read_cached, SourceCache};
 
     let book = workbook(CURRENT, "", "<v>1260</v>");
     let spec = regions_spec;
@@ -294,15 +328,7 @@ fn a_declared_table_replaces_the_excel_table_it_covers_and_is_served_without_its
         "t:Sales lies in t:regions, a declared table: address it as t:regions"
     );
     assert_eq!(refused.valid_options, ["t:regions"]);
-    let served = read_cached(
-        &book,
-        &regions,
-        &table("t:regions"),
-        &settings,
-        None,
-        &SourceCache::default(),
-    )
-    .unwrap();
+    let served = served_rows(&book, &regions, "t:regions");
     assert_eq!(served.columns, ["Region", "Revenue"]);
     assert_eq!(served.rows.len(), 3);
     assert!(served.key_first);
@@ -321,7 +347,6 @@ fn a_declared_table_replaces_the_excel_table_it_covers_and_is_served_without_its
 #[test]
 fn a_declared_tables_derived_field_is_served_cleaned_and_counted() {
     use ooxml_sheets::declare::declare_tables;
-    use ooxml_sheets::source::{read_cached, SourceCache};
 
     let book = workbook(CURRENT, "", "<v>1260</v>");
     let settings = ReadSettings::default();
@@ -345,15 +370,7 @@ fn a_declared_tables_derived_field_is_served_cleaned_and_counted() {
     let mut derived = regions_spec(Some("Region"));
     derived.fields.push(initial);
     let regions_derived = declare_tables(&book, &[derived], &[], &settings).unwrap();
-    let served = read_cached(
-        &book,
-        &regions_derived,
-        &table("t:regions"),
-        &settings,
-        None,
-        &SourceCache::default(),
-    )
-    .unwrap();
+    let served = served_rows(&book, &regions_derived, "t:regions");
     assert_eq!(served.columns, ["Region", "initial", "Revenue"]);
     let initials: Vec<&CellData> = served.rows.iter().map(|r| &r[1].v).collect();
     assert_eq!(
@@ -399,7 +416,7 @@ fn a_redacted_workbook_gives_its_texts_sheet_names_and_formats_redacted() {
 #[test]
 fn a_table_named_by_a_redacted_term_is_no_table_and_a_formula_holding_one_is_withheld() {
     use ooxml_sheets::cells::read_cells;
-    let book = redacted(&["Sales", "B2*"]);
+    let book = redacted(&["Sales", "B2,"]);
     let error = read_source(&book, &table("t:Sales"), &ReadSettings::default(), None).unwrap_err();
     assert!(matches!(error.kind, SourceErrorKind::NotFound { .. }), "{error:?}");
     assert!(error.message.ends_with("there are []"), "{}", error.message);
@@ -412,7 +429,10 @@ fn a_table_named_by_a_redacted_term_is_no_table_and_a_formula_holding_one_is_wit
     })
     .unwrap();
     assert_eq!(formulas[0], ("Data!C2".to_owned(), None, true));
-    assert_eq!(formulas[1], ("Data!C3".to_owned(), Some("B3*10.5".to_owned()), false));
+    assert_eq!(
+        formulas[1],
+        ("Data!C3".to_owned(), Some("PRODUCT(B3,10.5)".to_owned()), false)
+    );
 }
 
 #[test]
@@ -496,7 +516,6 @@ fn a_write_policy_lets_its_cells_and_table_columns_be_written_and_refuses_what_i
 /// value without making it again, another type its own, and a failure is not kept.
 #[test]
 fn a_version_keeps_one_of_each_type_made_once() {
-    use ooxml_sheets::source::SourceCache;
     use std::cell::Cell;
 
     #[derive(Debug, PartialEq)]
@@ -529,8 +548,6 @@ fn a_version_keeps_one_of_each_type_made_once() {
 /// Readers on several threads share what one of them made.
 #[test]
 fn a_kept_value_is_shared_across_threads() {
-    use ooxml_sheets::source::SourceCache;
-
     let cache = SourceCache::default();
     let all: Vec<Arc<u64>> = std::thread::scope(|scope| {
         let handles: Vec<_> = (0..4)

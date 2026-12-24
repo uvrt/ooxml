@@ -16,6 +16,7 @@ mod schema;
 #[cfg(test)]
 mod tests;
 
+use super::calculate::{self, served};
 use super::dataset::start_at;
 use super::found::{pass_value, pass_window};
 use super::kept::Kept;
@@ -28,7 +29,7 @@ use check::Check;
 use ooxml_base::pystr::casefold;
 use ooxml_base::Cancel;
 use ooxml_sheets::address::{format_range, nearest, quote_sheet, SheetRef, Span};
-use ooxml_sheets::source::{read_region, Region, RegionSpec, SourceErrorKind};
+use ooxml_sheets::source::{read_region, Region, RegionSpec, SourceErrorKind, Uncalculated};
 use ooxml_tools::{Done, Refusal, ToolError, WayOut};
 use report::{At, CheckedTable, Problems, Report};
 use schema::{BadSchema, ColumnSpec, Place, TableSpec};
@@ -85,11 +86,13 @@ fn page(call: &BookCall<'_>, report: &Report, ident: &str, (start, total): (usiz
     if !report.cache.is_empty() {
         data.insert("cache".into(), counted(&report.cache));
     }
+    let not_said = calculate::say(&mut data, &report.uncalculated, chars);
     data.insert("problems".into(), Value::Array(Vec::new()));
     let mut room = data.clone();
     room.insert(
         "cut".into(),
-        serde_json::json!({"problems": 1_000_000_000_u64, "chars": true, "tables": 100_000, "cells_not_listed": 1_000_000_000_u64}),
+        serde_json::json!({"problems": 1_000_000_000_u64, "chars": true, "tables": 100_000, "cells_not_listed": 1_000_000_000_u64,
+                           "not_calculated": 1_000_000_000_u64}),
     );
     let big = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
     let budget = big(chars)
@@ -128,6 +131,7 @@ fn page(call: &BookCall<'_>, report: &Report, ident: &str, (start, total): (usiz
     if report.cut > 0 {
         cut.insert("cells_not_listed".into(), Value::from(report.cut));
     }
+    calculate::cut(&mut cut, not_said);
     if !cut.is_empty() {
         data.insert("cut".into(), Value::Object(cut));
     }
@@ -334,7 +338,7 @@ fn check_table(
         let name = column_name(offset);
         let mut list = None;
         if column.validation_list {
-            match allowed_values(call, region, offset)? {
+            match allowed_values(call, region, offset, &mut out.uncalculated)? {
                 Ok(values) => list = Some(values),
                 Err(reason) => out.add_at(
                     (table, (0, offset)),
@@ -377,7 +381,9 @@ fn pass(
     (index, label): (usize, &str),
     out: &mut Problems,
 ) -> Result<(), ToolError> {
-    let cells = read_region(call.book, region, (call.settings, call.sources)).map_err(|e| read_error(call, e))?;
+    let mut cells = read_region(call.tables(), region).map_err(|e| read_error(call, e))?;
+    served(call, &mut cells, checks.iter().map(|c| c.offset))?;
+    out.uncalculated.add(cells.uncalculated());
     let left = checks.iter().map(|c| c.offset).min().unwrap_or(0);
     let right = checks.iter().map(|c| c.offset).max().unwrap_or(0);
     let window = pass_window(&cells, data, (left, right));
@@ -476,13 +482,14 @@ fn allowed_values(
     call: &BookCall<'_>,
     region: &Region,
     offset: usize,
+    uncalculated: &mut Uncalculated,
 ) -> Result<Result<Vec<Value>, String>, ToolError> {
     if region.data().is_none() {
         return Ok(Err("no_rows".to_owned()));
     }
     let lists = call
-        .regions
-        .column_lists(call.book, call.sources, call.settings, (region, offset))
+        .tables()
+        .column_lists(region, offset)
         .map_err(|e| read_error(call, e))?;
     if lists.is_empty() {
         return Ok(Err("no_list".to_owned()));
@@ -494,6 +501,10 @@ fn allowed_values(
         };
         if found.cut {
             return Ok(Err(format!("over_{}_values", ooxml_sheets::source::ALLOWED_CAP)));
+        }
+        uncalculated.add(&found.uncalculated);
+        if found.uncalculated.cells() > found.uncalculated.old() {
+            return Ok(Err("not_calculated".to_owned())); // a value it allows is not known
         }
         for value in found_values {
             let value = super::page::data(value);

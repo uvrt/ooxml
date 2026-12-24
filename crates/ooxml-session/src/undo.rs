@@ -317,35 +317,54 @@ impl Asked<'_> {
             SessionError::RedoEntangled { step, parts, shared } => ToolError::failure(
                 Failure::Entangled,
                 format!(
-                    "your undone change to {} (version {step}) cannot come back: {} changed since the undo. Make \
-                     your change again instead",
+                    "{} undone change to {} (version {step}) cannot come back: {} changed since the undo. Make {} \
+                     change again instead",
+                    self.whose(),
                     self.doc,
-                    shared.join(", ")
+                    crate::error::changed_since(shared),
+                    if self.caller.is_some() { "your" } else { "the" },
                 ),
             )
             .with_detail("version", json!(step))
             .with_detail("parts", json!(parts))
             .with_detail("shared", json!(shared)),
-            SessionError::WholeDocument { .. } => {
-                let mut arguments = Map::new();
-                arguments.insert("doc".into(), Value::from(self.doc));
-                arguments.insert("steps".into(), Value::from(self.steps));
-                if self.direction == Direction::Redo {
-                    arguments.insert("redo".into(), Value::Bool(true));
-                }
-                let retry = TryCall {
-                    tool: UNDO.to_owned(),
-                    arguments,
-                    fill: Vec::new(),
-                };
-                // (the undo without it as the way out)
-                error.to_tool_error().with_way_out(WayOut::call(retry))
-            }
+            // (the undo without the scope as the way out)
+            SessionError::WholeDocument { .. } => error.to_tool_error().with_way_out(WayOut::call(self.again(None))),
+            SessionError::GroupOpen => error.to_tool_error().with_way_out(WayOut::call(self.again(self.scope))),
             other => other.to_tool_error(),
         }
     }
 
-    /// The caller's latest change (state `step`) is not the latest: `later` steps came after.
+    /// The same undo or redo, in `scope`.
+    fn again(&self, scope: Option<&str>) -> TryCall {
+        let mut arguments = Map::new();
+        arguments.insert("doc".into(), Value::from(self.doc));
+        arguments.insert("steps".into(), Value::from(self.steps));
+        if self.direction == Direction::Redo {
+            arguments.insert("redo".into(), Value::Bool(true));
+        }
+        if let Some(scope) = scope {
+            arguments.insert("scope".into(), Value::from(scope));
+        }
+        TryCall {
+            tool: UNDO.to_owned(),
+            arguments,
+            fill: Vec::new(),
+        }
+    }
+
+    /// Whose changes the undo takes back: the caller's, or with no caller named any this
+    /// session's callers made.
+    fn whose(&self) -> &'static str {
+        if self.caller.is_some() {
+            "your"
+        } else {
+            "this session's"
+        }
+    }
+
+    /// The latest change (the caller's, or the session's own; state `step`) is not the
+    /// document's latest: `later` steps came after.
     fn entangled(&self, step: u64, later: &[u64], owners: &Owners) -> ToolError {
         let tool = owners
             .of(step)
@@ -361,10 +380,11 @@ impl Asked<'_> {
         } else {
             String::new()
         };
-        let doc = self.doc;
+        let (doc, whose) = (self.doc, self.whose());
+        let it = if self.caller.is_some() { "yours" } else { "it" };
         let message = format!(
-            "your latest change to {doc} ({tool}, version {step}) is not the latest: {who} changed {doc} after it \
-             (version {last}{more}), and undoing yours would take back what came after. Change it back with an \
+            "{whose} latest change to {doc} ({tool}, version {step}) is not the latest: {who} changed {doc} after it \
+             (version {last}{more}), and undoing {it} would take back what came after. Change it back with an \
              edit, or ask whoever made the later change to undo it first"
         );
         let later: Vec<Value> = later

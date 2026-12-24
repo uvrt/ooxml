@@ -172,7 +172,9 @@ fn deck_font_cache() -> &'static Arc<DeckFontCache> {
 /// pictures (as read, prepared and halved), its backdrops, its pictures' passes, the fonts
 /// decks draw with, decks' embedded faces kept, and what sessions' documents keep against
 /// their budgets (`session_caches`, `session_memos`), workbooks' whole-sheet facts
-/// (`sheet_facts`), and the index and marks of sheets held as their rows (`sheet_rows`).
+/// (`sheet_facts`), the index and marks of sheets held as their rows (`sheet_rows`), and the
+/// values calculated for their formulas (`calculated_values`, which `session_caches` counts
+/// too: they are taken from the session's budget).
 /// Counts of what is alive, not of the process's memory: what the allocator keeps after a
 /// cache lets go is not counted.
 #[pyfunction]
@@ -803,7 +805,8 @@ impl PyHostSession {
     /// # Errors
     /// `KeyError` for a document not open; `ViewRefused` for a refusal (`invalid_arguments`
     /// for neither base given, `not_found` for a token this session does not hold with no
-    /// `base_data`, `not_supported` for a format that takes none).
+    /// `base_data`, `not_supported` for a format that takes none, `entangled` where a step of
+    /// this session's cannot be taken back first).
     #[pyo3(signature = (doc, data, *, base = None, base_data = None, editor))]
     fn refresh(
         &self,

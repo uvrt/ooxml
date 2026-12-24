@@ -250,7 +250,7 @@ What each crate owns, the outline of its API, and what it must not do:
   - Owns: a picture part prepared for a vision model from its reader -- an overview (exact box means), tiles at source resolution (or halved within `max_tiles`) with a detail measure, its SHA-256; a PNG read and written row by row.
   - Must not: hold a streamed picture's pixels whole, cut anything silently (notes and `skipped` say what was not made), or keep anything after a call.
 - **`ooxml-formula`** (layer 2; over `ooxml-base` alone)
-  - Owns: a formula's tokens and the forms comparisons use (`normalise`, `shift`); its tree relative to the cell, one for every cell that holds the same relative formula; Excel's values, coercion, order and arithmetic, each measured (`crates/ooxml-oracle/excel/observations/formulas-excel.json`); one table of functions, a row each; a cell calculated on demand on a stack of its own, within a limit and a cancellation.
+  - Owns: a formula's tokens and the forms comparisons use (`normalise`, `shift`); its tree relative to the cell, one for every cell that holds the same relative formula; Excel's values, coercion, order and arithmetic, each measured (`crates/ooxml-oracle/excel/observations/formulas-excel.json`); one table of functions, a row each, with what each argument is where arrays are calculated (inside `SUMPRODUCT`, as each function was measured); a cell calculated on demand on a stack of its own, within a limit and a cancellation.
   - The rule: a formula gives Excel's value (its errors are values) or "not calculated" with the reason, the name and the first cell that caused it. It never guesses, and nothing hides "not calculated": not `IFERROR`, not an error beside it. Only the branch `IF` or `IFERROR` takes counts.
   - Must not: open a workbook, know a tool or a clock, or let a result hang on the platform's maths library, on a map's order, or on which cell is asked first. Sheets, names and structured references are the host's, through its port (`Cells`).
 - **`ooxml-word`**
@@ -266,6 +266,7 @@ What each crate owns, the outline of its API, and what it must not do:
   - Must not: resolve inheritance, lay text out or paint (the crates below do), or rasterise but through `ooxml-raster`.
 - **`ooxml-sheets`**
   - Owns: the workbook model, a streaming pull reader, shared strings and styles, A1 addresses and names, regions, derive and query.
+  - Over `ooxml-formula`: the values of a version's formulas (`calculated`), its port to the cells: which saved values are an input, what is told of a cell withheld from the model, the results kept per version, the versions read longest ago let go first (`Versions`); what a sheet's cells are found by, kept once for every version that holds the same sheet; a read's cells given their values (`Serving`), for every tool that reads a table's (`TableReading`) and every document that takes its rows. One calculation of a version runs at a time, outside every lock.
   - Must not: calculate a formula itself (`ooxml-formula` does).
 - **`ooxml-tools`**
   - Owns: `ToolSpec`, `#[derive(ToolArgs)]` generating the strict-subset schema, intent rules, validation, `ToolResult` and `ToolError`, budgets and truncation, batch and read_batch, roles.
@@ -1131,12 +1132,12 @@ The user's answers to §14's questions (2026-11-16):
     their hashes). Saves compare whole parts, and four differ from 0.1's harmlessly: a stamp's prefix, fixed `pa`
     where 0.1's lxml numbered them (`stamp-prefix-fixed-2026-12-04`), and PNG fallbacks rasterised from SVG,
     pixel-equal to 0.1's with other encoder bytes (`png-encoder-bytes-equal-pixels-2026-12-05`).
-17. **A workbook source serves saved values (2026-12-12);** calculating them is allowed since 2026-12-22
-    (`formulas-calculated-2026-12-22`, the user), and a source does not do it yet. Measured through the Excel oracle
+17. **A workbook source serves what `xlsx_read` serves:** the saved value Excel would keep, else the calculated one
+    without a warning (`formulas-calculated-2026-12-22`, the user), else the saved one, said. Measured through the Excel oracle
     (`crates/ooxml-oracle/excel/observations/saved-values-excel.json`), Excel keeps a formula's saved value on open
     unless the workbook asks for a full calculation, calculates manually, or was not last saved by a current Excel
-    (it then recalculates on open: `StaleReason::RecalculatedOnOpen`). A source reading formula values Excel would
-    not keep is served as `xlsx_read` serves them: the saved value placed, one with no saved value blank, and the
-    reply warns once per source with the count by state as `xlsx_read` marks it, the first 10 cells and the
-    `xlsx_read` that shows each cell's (`stale-saved-values-served-2026-12-12`, the user's ruling, round 63 R1;
+    (it then recalculates on open: `StaleReason::RecalculatedOnOpen`). A value Excel would
+    not keep that is not calculated is placed all the same, one with no saved value blank, and the
+    reply warns once per source with the count by state as `xlsx_read` marks it, the first 10 cells, the reasons and
+    the `xlsx_read` that shows each cell's (`stale-saved-values-served-2026-12-12`, the user's ruling, round 63 R1;
     from 2026-12-02 they were refused, `stale-saved-values-refused-2026-12-02`). Nothing is marked in the document.

@@ -16,6 +16,7 @@ mod finder;
 mod index;
 mod tracer;
 
+use super::calculate;
 use super::dataset::Named;
 use super::size::size;
 use super::{describe, held, no_datasets, read_error, MIN_CHARS};
@@ -69,9 +70,16 @@ pub(crate) fn xlsx_trace(args: &XlsxTrace, call: &BookCall<'_>, _: &dyn Cancel) 
         .filter(|m| *m > 0)
         .unwrap_or(most)
         .min(most);
+    let mut data = Map::new();
+    calculate::said(&mut data, &tracer.index.uncalculated, chars);
+    let said = if data.is_empty() {
+        0
+    } else {
+        size(&Value::Object(data.clone()))
+    };
     let budget = chars
         .max(MIN_CHARS)
-        .saturating_sub(MARGIN + size(&json!({ "next": NEXT })) + 200);
+        .saturating_sub(MARGIN + size(&json!({ "next": NEXT })) + 200 + said);
     let Fitted {
         traced,
         links,
@@ -83,7 +91,6 @@ pub(crate) fn xlsx_trace(args: &XlsxTrace, call: &BookCall<'_>, _: &dyn Cancel) 
         .and_then(|s| wanted.get(s..))
         .map(|rest| rest.iter().map(|w| w.address.clone()).collect())
         .unwrap_or_default();
-    let mut data = Map::new();
     let traced_count = traced.len();
     data.insert("traced".into(), Value::Array(traced));
     data.insert("rows".into(), Value::Object(shown));
@@ -346,8 +353,7 @@ fn table_rows(call: &BookCall<'_>, index: &TraceIndex, given: &str) -> Result<Ve
             ))
         }
     };
-    let cells = read_table(call.book, call.regions, &table, None, (call.settings, call.sources))
-        .map_err(|e| read_error(call, e))?;
+    let cells = read_table(call.tables(), &table, None).map_err(|e| read_error(call, e))?;
     let selected = &cells.selected;
     if matches!(selected.kind, "column" | "value") && selected.column.is_some() && table.selection().row().is_none() {
         return Err(not_rows(

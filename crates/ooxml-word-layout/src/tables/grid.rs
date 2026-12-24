@@ -203,9 +203,9 @@ fn grid_origin(spec: &TableSpec, column_width: Q, width: i64) -> Q {
 }
 
 /// Twips from the text column's left edge to every grid line, left to right
-/// (`grid_lines`).
-pub fn grid_lines(spec: &TableSpec, column_width: Q) -> Result<Vec<Q>, Unsupported> {
-    let widths = table_widths(spec, column_width)?;
+/// (`grid_lines`), its columns sized for `sized` twips.
+pub fn grid_lines(spec: &TableSpec, column_width: Q, sized: Q) -> Result<Vec<Q>, Unsupported> {
+    let widths = table_widths(spec, sized)?;
     let mut x = grid_origin(spec, column_width, widths.iter().sum());
     let mut out = Vec::with_capacity(widths.len() + 1);
     out.push(x);

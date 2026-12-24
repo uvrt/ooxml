@@ -520,7 +520,7 @@ only -- so:
 **Formula caches** (0.53.0). A producer whose values come from formula cells -- a
 workbook's cached results -- counts the caches it read in `Dataset.cache`, by status
 (`CACHE_STATUSES`: `cached_unverified`, as last saved and never checked to be current;
-`invalidated`, an input changed since or the file asks for a recalculation; `absent`, no
+`calculated`, here, for want of a saved one the application would keep; `invalidated`, an input changed since or the file asks for a recalculation; `absent`, no
 cached value) and how many refer to another file (`external`). The `from` of every placed
 value carries the counts, and a `t:` source read from an
 invalidated cache is `stale` too, so the deck and document tools pass both on unchanged.

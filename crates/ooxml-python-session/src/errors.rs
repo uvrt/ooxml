@@ -48,6 +48,7 @@ pub(crate) fn to_py(error: &SessionError) -> PyErr {
         SessionError::Entangled { .. }
         | SessionError::RedoNotNext { .. }
         | SessionError::RedoEntangled { .. }
+        | SessionError::GroupOpen
         | SessionError::WholeDocument { .. }
         | SessionError::ScopeEntangled { .. }
         | SessionError::NewProblems { .. }

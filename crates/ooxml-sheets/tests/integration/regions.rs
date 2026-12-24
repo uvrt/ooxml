@@ -3,11 +3,13 @@
 //! `Regions.find` finds them (a title over a region, a key-value block, a merged header left
 //! unclear, a merged data cell filled), and read through `t:` addresses as tables are.
 
+use ooxml_base::NeverCancel;
 use ooxml_opc::Limits;
 use ooxml_sheets::address::{parse_address, Address, TableAddress};
+use ooxml_sheets::calculated::Versions;
 use ooxml_sheets::cells::{CellData, ReadSettings};
 use ooxml_sheets::source::{
-    read_cached, read_source, Block, Regions, SourceCache, SourceError, SourceErrorKind, SourceRows,
+    read_cached, read_source, Block, Regions, SourceCache, SourceError, SourceErrorKind, SourceRows, TableReading,
 };
 use ooxml_sheets::Workbook;
 use ooxml_zip::{Method, NewEntry, Writer};
@@ -196,8 +198,10 @@ fn a_version_detects_a_region_once() {
     let cache = SourceCache::default();
     let settings = ReadSettings::default();
     let address = table("t:Stock!A3[Qty]");
-    let first = read_cached(&book, &regions, &address, &settings, None, &cache).unwrap();
-    let again = read_cached(&book, &regions, &address, &settings, None, &cache).unwrap();
+    let versions = Versions::default();
+    let on = TableReading::new((&book, &regions), (&settings, &cache), &versions, &NeverCancel);
+    let first = read_cached(on, &address, None).unwrap();
+    let again = read_cached(on, &address, None).unwrap();
     assert_eq!(first, again);
     assert!(format!("{cache:?}").contains("sheets: 1"), "{cache:?}");
 }

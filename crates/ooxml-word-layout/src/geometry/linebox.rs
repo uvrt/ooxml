@@ -44,6 +44,11 @@ impl LineBox {
         self.space_before + self.height.pitch() + self.space_after
     }
 
+    /// Where it starts and ends, starting at `top`.
+    pub fn room(&self, top: Px) -> (Px, Px) {
+        (top, top + self.whole())
+    }
+
     /// Everything in it below the text line (`below_text`).
     pub fn below_text(&self) -> Px {
         self.height.multiple_extra() + self.space_after

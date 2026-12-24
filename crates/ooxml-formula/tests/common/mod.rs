@@ -5,7 +5,7 @@ use ooxml_formula::{Area, Calculation, Cell, Cells, Content, ExcelError, Formula
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-/// Sheets 1 (`R`) and 2 (`D`), and one name (`Rates`, over `D!C1:C6`).
+/// Sheets 1 (`R`), 2 (`D`) and 3 (`E`), and one name (`Rates`, over `D!C1:C6`).
 #[derive(Default)]
 pub struct Sheets {
     pub cells: BTreeMap<Cell, Content>,
@@ -13,12 +13,17 @@ pub struct Sheets {
     pub read: Vec<Arc<Formula>>,
     /// The text no value may hold; empty for none.
     pub secret: &'static str,
+    /// The cell whose reading stops the calculation.
+    pub stops: Option<Cell>,
+    /// A cell hidden from the reader: a range that holds it says so at its start.
+    pub hidden: Option<Cell>,
 }
 
 pub const SETUP: Setup = Setup {
     cells: 50_000_000,
     bytes: usize::MAX,
     en_us: true,
+    from_1904: false,
 };
 
 pub struct Never;
@@ -68,6 +73,9 @@ impl Sheets {
 
 impl Cells for Sheets {
     fn cell(&self, at: Cell) -> Content {
+        if self.stops == Some(at) {
+            return Content::Stopped;
+        }
         self.cells.get(&at).cloned().unwrap_or(Content::Value(Value::Blank))
     }
 
@@ -80,19 +88,23 @@ impl Cells for Sheets {
 
     fn next(&self, area: &Area, after: Option<Cell>) -> Option<(Cell, Content)> {
         let (first, last) = (area.first, area.last);
+        let inside = |c: Cell| (first..=last).contains(&c) && (first.column..=last.column).contains(&c.column);
+        if after.is_none() && self.hidden.is_some_and(inside) {
+            return Some((first, Content::Withheld));
+        }
         let mut from = match after {
             None => first,
             Some(cell) if cell.column < last.column => at(cell.sheet, cell.row, cell.column + 1),
             Some(cell) => at(cell.sheet, cell.row + 1, first.column),
         };
         while from <= last {
-            let (cell, content) = self.cells.range(from..=last).next()?;
+            let (cell, _) = self.cells.range(from..=last).next()?;
             if cell.column < first.column {
                 from = at(cell.sheet, cell.row, first.column);
             } else if cell.column > last.column {
                 from = at(cell.sheet, cell.row + 1, first.column);
             } else {
-                return Some((*cell, content.clone()));
+                return Some((*cell, Cells::cell(self, *cell)));
             }
         }
         None
@@ -102,6 +114,7 @@ impl Cells for Sheets {
         match prefix {
             "R" => Ok(1),
             "D" => Ok(2),
+            "E" => Ok(3),
             _ => Err(Reason::Reference),
         }
     }
