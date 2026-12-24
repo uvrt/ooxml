@@ -1321,7 +1321,7 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as tools:
             {"preset": "other", "preset_name": "arc", "box": {"x": 500, "y": 200, "w": 90, "h": 90}, "adjustments": [
                 {"name": "adj1", "value": 180, "unit": "degrees"}, {"name": "adj2", "value": 270, "unit": "degrees"}]},
             {"preset": "rect", "box": {"x": 60, "y": 300, "w": 400, "h": 40},
-             "paragraphs": [{"runs": [{"text": "Berths", "font": "Open Sans Light"}]}]}]}}]})
+             "paragraphs": [{"runs": [{"text": "Berths", "font": "Open Sans Light"}]}]}]}}])
     slides = [s["id"] for s in call("describe", doc=doc).data["slides"]]
     sample = slides[-1]
     def shapes(slide):
