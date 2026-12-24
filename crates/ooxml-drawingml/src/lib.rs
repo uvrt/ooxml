@@ -48,6 +48,7 @@ mod pyfmt;
 pub mod read;
 pub mod redline;
 pub mod resolve;
+pub mod shape_effects;
 pub mod shape_props;
 pub mod source;
 pub mod svg_picture;
