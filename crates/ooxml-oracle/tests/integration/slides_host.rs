@@ -56,11 +56,12 @@ impl Cancel for Never {
 
 /// A host of decks with `deck` open as `d1` (slides_batch_refs, slides_checked).
 pub fn session(deck: &[u8]) -> HostSession {
-    let host = Arc::new(
-        HostBuilder::new(HostSettings::default())
-            .deck(SlidesFormat::new(repo_office_tables()))
-            .build(),
-    );
+    session_with(deck, SlidesFormat::new(repo_office_tables()))
+}
+
+/// [`session`] with its decks served by `format`.
+pub fn session_with(deck: &[u8], format: SlidesFormat) -> HostSession {
+    let host = Arc::new(HostBuilder::new(HostSettings::default()).deck(format).build());
     let context = Context {
         fonts: Arc::new(NoFonts),
         parts: Arc::new(NoParts),

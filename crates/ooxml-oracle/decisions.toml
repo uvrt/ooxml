@@ -396,7 +396,7 @@ reason = "a new table takes the deck's tableStyles def, as PowerPoint gives one 
 
 [[decision]]
 id = "tiles-from-rows-2026-12-23"
-reason = "ppt_tiles makes a shape per row of a source (a grid of equal shapes, their text a template of its columns, the format of a pattern shape), and ppt_add_shape names it; values are written by the references' rule, not a table's General; style_by_value and check read a value that is only part of a shape's or cell's text as its own text, and skip a text two of whose values are targeted, and a label scale over one; 0.1 had no such tool and read the whole text; production round 74, main's approval"
+reason = "ppt_tiles makes a shape per row of a source (a grid of equal shapes, their text a template of its columns, the format of a pattern shape), or fills the shapes named (targets: each keeps all but its text, in its own format, and only the new values' records), and ppt_add_shape names it; values are written by the references' rule, not a table's General; style_by_value and check read a value that is only part of a shape's or cell's text as its own text, and skip a text two of whose values are targeted, and a label scale over one; 0.1 had no such tool and read the whole text; production round 74, main's approval"
 
 [[decision]]
 id = "touched-per-op-version-2026-12-05"

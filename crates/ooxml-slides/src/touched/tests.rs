@@ -140,5 +140,6 @@ fn equal_shapes_are_each_a_user_of_their_relationship() {
     assert!(Arc::ptr_eq(&members(&root)[2], &members(&root)[3]));
     let index = ShapeIndex::of_part(&root);
     let locals: Vec<Option<String>> = index.shapes().iter().map(|s| Some(s.local.clone())).collect();
-    assert_eq!(using(&root, "rId7"), locals);
+    let users = users_of(&root);
+    assert_eq!((users.len(), users.get("rId7")), (1, Some(&locals)));
 }

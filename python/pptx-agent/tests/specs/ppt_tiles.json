@@ -1,5 +1,5 @@
 {
- "description": "One shape per row of a dataset, in a grid (heatmap, cards), its text from the row's columns, each value keeping its source: colour them with style_by_value. A percent column shows 50%, where a table shows 0.5. Returns ids in row order and what does not fit. One undo step.",
+ "description": "One shape per row of a dataset: new ones in a grid (heatmap, cards), or existing shapes filled (targets). Text from the row's columns, each value keeping its source: colour them with style_by_value. A percent column shows 50%, where a table shows 0.5. Returns ids in row order and what does not fit. One undo step.",
  "input_schema": {
   "additionalProperties": false,
   "properties": {
@@ -67,16 +67,23 @@
     "type": "string"
    },
    "like": {
-    "description": "Shape to copy: geometry, fill, outline, text format line by line. Default a plain rectangle.",
+    "description": "New shapes copy this one: geometry, fill, outline, text format line by line. Default a plain rectangle.",
     "type": "string"
    },
    "preview": {
-    "description": "Report only, add nothing.",
+    "description": "Report only, write nothing.",
     "type": "boolean"
    },
    "slide": {
-    "description": "Slide, s:256 or $ref.",
+    "description": "Slide for new shapes, s:256 or $ref; with grid.",
     "type": "string"
+   },
+   "targets": {
+    "description": "Or existing shapes to fill, row k in the k-th; each keeps its own place and format.",
+    "items": {
+     "type": "string"
+    },
+    "type": "array"
    },
    "text": {
     "description": "Each shape's text: {column} or {column:0.0}; \\n paragraphs, \\v line breaks, \\{ a brace.",
@@ -85,10 +92,8 @@
   },
   "required": [
    "doc",
-   "slide",
    "from",
-   "text",
-   "grid"
+   "text"
   ],
   "type": "object"
  },

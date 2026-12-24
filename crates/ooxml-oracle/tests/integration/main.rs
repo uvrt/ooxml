@@ -32,6 +32,7 @@ mod slides_host;
 mod slides_model;
 mod slides_scales;
 mod slides_svg;
+mod slides_targets;
 mod slides_text;
 mod slides_tiles;
 mod synthetic_bold;

@@ -451,11 +451,29 @@ impl Working {
     /// # Errors
     /// As [`Working::tree`].
     pub fn mutating(&mut self, part: &str, local: &str) -> Result<(), ToolError> {
-        self.reads_shape(part, local);
+        self.mutating_each(part, [local])
+    }
+
+    /// [`Working::mutating`] for each shape of `locals`, its part watched once.
+    ///
+    /// # Errors
+    /// As [`Working::tree`].
+    pub fn mutating_each<'l>(
+        &mut self,
+        part: &str,
+        locals: impl IntoIterator<Item = &'l str>,
+    ) -> Result<(), ToolError> {
         let tree = self.tree(part)?;
         self.watch(part, &tree);
-        if let Some(root) = ooxml_slides::stamp::stamped(tree.root(), local) {
-            self.put(part, tree.with_root(Arc::new(root)));
+        let mut root = Arc::clone(tree.root());
+        for local in locals {
+            self.reads_shape(part, local);
+            if let Some(stamped) = ooxml_slides::stamp::stamped(&root, local) {
+                root = Arc::new(stamped);
+            }
+        }
+        if !Arc::ptr_eq(&root, tree.root()) {
+            self.put(part, tree.with_root(root));
         }
         Ok(())
     }

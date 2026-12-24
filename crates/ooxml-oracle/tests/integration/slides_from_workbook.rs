@@ -434,3 +434,35 @@ fn a_tile_never_holds_what_the_application_hides_of_a_workbook() {
     assert!(texts.contains("[redacted]: ") && texts.contains("1260.0"), "{texts}");
     assert!(!texts.contains("North") && !texts.contains("120\""), "{texts}");
 }
+
+/// Rows named by their keys: one is a tile, or a shape filled, its value kept under its key;
+/// several have no position to be kept by, and the source offered instead makes them all.
+#[test]
+fn a_row_by_its_key_is_a_tile_and_several_are_refused_with_what_would() {
+    let s = session("");
+    let keyed = json!([{"name": "keyed", "sheets": "Data", "key": "Region"}]);
+    let declared = ooxml_tools_sheets::config::SessionConfig {
+        tables: Some(ooxml_tools_sheets::config::declarations(&keyed).unwrap()),
+        policies: Vec::new(),
+    };
+    s.session().format_settings().set(DocKind::Xlsx, Arc::new(declared));
+    s.open(Arc::from(workbook("")), DocKind::Xlsx, "keyed.xlsx").unwrap();
+    let new = |from: &str| {
+        let grid = json!({"columns": 2, "gap": 5, "box": {"x": 40, "y": 100, "w": 400, "h": 200}});
+        let arguments = json!({"doc": "d1", "slide": "s:256", "from": from, "text": "{Region}: {Units}", "grid": grid});
+        call(&s, "ppt_tiles", arguments)
+    };
+    let one = new("d3/t:keyed/West");
+    assert_eq!(one["created"].as_array().map(Vec::len), Some(1), "{one:#}");
+    let fill = |target: &Value| {
+        let arguments = json!({"doc": "d1", "targets": [target], "from": "d3/t:keyed/North", "text": "{Units}"});
+        call(&s, "ppt_tiles", arguments)
+    };
+    let filled = fill(&one["created"][0]);
+    assert_eq!(filled["ok"], json!(true), "{filled:#}");
+    let several = new("d3/t:keyed/{North,West}");
+    let error = &several["error"];
+    assert!(error["message"].as_str().unwrap().contains("by key"), "{several:#}");
+    let offered = new(error["valid_options"][0]["from"].as_str().unwrap());
+    assert_eq!(offered["created"].as_array().map(Vec::len), Some(2), "{offered:#}");
+}
