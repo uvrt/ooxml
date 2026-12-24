@@ -7,8 +7,8 @@
 
 use crate::bevel::Bevels;
 use ooxml_drawingml::layout::{
-    AutoNumbers, Autofit, BlankParagraphs, ColumnFlow, FirstBaseline, FirstLine, Justify, LayoutRules, TabAdvance,
-    WordArtVert,
+    AnchorRoom, AutoNumbers, Autofit, BlankParagraphs, ColumnFlow, FirstBaseline, FirstLine, Justify, LayoutRules,
+    TabAdvance, WordArtVert,
 };
 use ooxml_drawingml::source::UnstatedPatternColours;
 use ooxml_fonts::FallbackOrder;
@@ -118,11 +118,8 @@ pub struct DrawingRules {
     pub word_art_vert: WordArtVert,
     /// How automatic numbers are counted and written.
     pub auto_numbers: AutoNumbers,
-    /// How a family no source has a table for is measured.
-    pub missing_face: MissingFace,
-    /// How a family name that names a cut of its own ("Calibri Light", "Poppins Medium") is
-    /// measured.
-    pub named_cuts: NamedCuts,
+    /// How a face name is answered: what its text is measured with and drawn in.
+    pub face_names: FaceNames,
     /// How much wider bold text is laid out in a face with no bold cut.
     pub bold_without_cut: BoldWithoutCut,
     /// Where a character the run's face lacks is measured from: the application's measured
@@ -139,12 +136,16 @@ pub struct DrawingRules {
     pub hanging_punctuation: bool,
     /// Whether `anchorCtr` centres the text across the box as a block.
     pub anchor_centre: bool,
+    /// The room a body anchored `ctr` is centred in.
+    pub anchor_room: AnchorRoom,
     /// Whether justified paragraphs are spread, and where a justified body stands.
     pub justify: Justify,
     /// How a shape's 3-D is drawn from the front (`None`: drawn flat).
     pub bevels: Option<&'static Bevels>,
     /// Which spans are drawn with each glyph at the layout's advance.
     pub glyph_positions: GlyphPositions,
+    /// Whether text says it takes no ligatures (`text::ligatures`).
+    pub no_ligatures: bool,
 }
 
 /// Which text spans are drawn with each glyph at the advance the layout measured (an `x` for
@@ -161,29 +162,14 @@ pub enum GlyphPositions {
     AbsentFaces,
 }
 
-/// How text in a family no source has a table for (not embedded, not on the host, not in
-/// the Office tables or their substitutions) is measured.
+/// How a face name is answered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MissingFace {
-    /// Each character at a fixed share of the em (ooxml-common's rule).
-    Heuristic,
-    /// The face's own measured table where the Office tables hold one with no substitution
-    /// row (the open faces Office downloads from its cloud catalog, which the application
-    /// has), else this family's table: the face the application draws in its place.
-    StandIn(&'static str),
-}
-
-/// How a family name that names a cut of its own is measured: a GDI family of a weight or
-/// width ("Calibri Light", "Poppins Medium", "Segoe UI Semibold", "Arial Narrow"), as Office's
-/// font catalog names its cuts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NamedCuts {
-    /// As the family it peels to, its weight stripped, through its substitution row
-    /// (ooxml-common's rule).
-    Peeled,
-    /// With the cut's own measured table where the Office tables hold one, ahead of any
-    /// substitution row; a name no cut has (a full name such as "DM Sans Bold") still peels.
-    Own,
+pub enum FaceNames {
+    /// ooxml-common's rule: a weight peels to its family's substitution row, a family with
+    /// none is measured at a fixed share of the em a character, and drawn as its stack falls.
+    Rows,
+    /// PowerPoint's: one answer for the measure and the drawing ([`ooxml_fonts::FaceResolver`]).
+    Resolved,
 }
 
 /// How much wider bold text is laid out in a face with no bold cut (its advances are the
@@ -238,6 +224,7 @@ impl DrawingRules {
             tabs: self.tabs,
             hanging_punctuation: self.hanging_punctuation,
             anchor_centre: self.anchor_centre,
+            anchor_room: self.anchor_room,
             justify: self.justify,
         }
     }
@@ -269,11 +256,10 @@ pub const POWERPOINT: DrawingRules = DrawingRules {
     // (Inter, Inter SemiBold, "Nosuchface Probe") in Calibri, under a Calibri or an Arial theme;
     // a face it downloads from Office's cloud catalog it draws in that face (DM Sans, Poppins in
     // its PDF export), measured with the table probes/cloud_fonts_probe.py's faces give.
-    missing_face: MissingFace::StandIn("Calibri"),
     // Measured (named-weights-2026-12-03; observations/named-weights.json): PowerPoint draws a
     // weight's GDI family in that cut (Calibri Light 317.88 pt, not Calibri's 323.19), and a full
     // name that is no GDI family ("DM Sans Bold") in the family's upright.
-    named_cuts: NamedCuts::Own,
+    face_names: FaceNames::Resolved,
     // Measured (synthetic-bold-2026-12-03; observations/synthetic-bold.json): bold in a Latin
     // face with no bold cut (Calibri Light, Anton, Lobster... at 10 to 44 pt) lays out 1.0013
     // times as wide as upright on the mean (1.000 to 1.0057), not 5 % wider. A Japanese or
@@ -305,6 +291,8 @@ pub const POWERPOINT: DrawingRules = DrawingRules {
     // the widest line to the middle of the inset box across the lines (along them for
     // vertical text: the box is turned); a stacked body's columns to its middle top to bottom.
     anchor_centre: true,
+    // Measured (observations/text-anchor-insets.json): `ctr` centres between the insets.
+    anchor_room: AnchorRoom::Insets,
     // Measured (justify-just-2026-12-09, justify-dist-2026-12-09, justify-anchor-2026-12-09;
     // observations/text-justify.json): `just` spreads a line's spaces (else an East Asian
     // line's gaps), `dist` its spaces up to half an em and then every gap, after the line's
@@ -317,6 +305,8 @@ pub const POWERPOINT: DrawingRules = DrawingRules {
     // advances are PowerPoint's measured widths, the tables the layout used): a face the
     // drawing lacks is drawn where PowerPoint draws it, not at its substitute's advances.
     glyph_positions: GlyphPositions::AbsentFaces,
+    // Measured (observations/text-ligatures.json): letters are drawn apart in every face.
+    no_ligatures: true,
 };
 
 /// Word, as docx2svg measured it.
@@ -342,9 +332,8 @@ pub const WORD: DrawingRules = DrawingRules {
     auto_numbers: AutoNumbers::Legacy,
     // Unmeasured: what Word draws a missing family's text in is not measured here; this keeps
     // ooxml-common's heuristic (an open item for the Word fidelity lane).
-    missing_face: MissingFace::Heuristic,
-    // Unmeasured in Word: a weight's name peels to its family's table, as before.
-    named_cuts: NamedCuts::Peeled,
+    // A weight's name peels to its family's table, as before (unmeasured too).
+    face_names: FaceNames::Rows,
     // Unmeasured in Word: kept as today.
     bold_without_cut: BoldWithoutCut::Legacy,
     // Unmeasured for Word's DrawingML text (text boxes, shapes): kept as today for
@@ -360,6 +349,8 @@ pub const WORD: DrawingRules = DrawingRules {
     hanging_punctuation: false,
     // Unmeasured in Word: `anchorCtr` read but not honoured, as today (byte-equality).
     anchor_centre: false,
+    // Unmeasured in Word (SmartArt's text is all that reaches this layout): kept as today.
+    anchor_room: AnchorRoom::Box,
     // Word's DrawingML text is kept ragged, as today (byte-equality); Word's body text is
     // justified by ooxml-word-layout.
     justify: Justify::Ragged,
@@ -367,4 +358,6 @@ pub const WORD: DrawingRules = DrawingRules {
     bevels: None,
     // Word's DrawingML text flows as today (byte-equality); the defect is not shown there.
     glyph_positions: GlyphPositions::Never,
+    // Unmeasured for Word's charts and SmartArt: as today.
+    no_ligatures: false,
 };

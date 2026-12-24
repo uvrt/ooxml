@@ -323,7 +323,7 @@ impl TilesEdit<'_> {
                             *slot = Some(fit);
                         }
                     }
-                    let measure = self.measuring.measure(&deck, resolved).measure;
+                    let measure = self.measuring.measure(&deck).measure;
                     for element in resolved.elements.iter().filter(|e| paths.contains_key(&e.path)) {
                         for (_, face) in asked(element) {
                             if !measure.measures(&face) && !unknown.contains(&face) {

@@ -275,6 +275,28 @@ impl Default for FontOpticalSizing {
     }
 }
 
+/// Which of the ligatures and forms a font applies by default a text takes
+/// (`font-variant-ligatures`; patched in for ooxml).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Ligatures {
+    /// The `liga` and `clig` features.
+    pub common: bool,
+    /// The `calt` feature.
+    pub contextual: bool,
+}
+
+impl Ligatures {
+    /// Reads a property's value: `none`, `normal`, or keywords, of which those that turn on
+    /// a feature that is off by default (`discretionary-ligatures`) are not supported.
+    pub(crate) fn parse(value: &str) -> Self {
+        let has = |word: &str| value.split_ascii_whitespace().any(|w| w == word);
+        Self {
+            common: !has("none") && !has("no-common-ligatures"),
+            contextual: !has("none") && !has("no-contextual"),
+        }
+    }
+}
+
 /// A text span decoration style.
 ///
 /// In SVG, text decoration and text it's applied to can have different styles.
@@ -338,6 +360,7 @@ pub struct TextSpan {
     pub(crate) font_size: NonZeroPositiveF32,
     pub(crate) small_caps: bool,
     pub(crate) apply_kerning: bool,
+    pub(crate) ligatures: Ligatures,
     pub(crate) font_optical_sizing: FontOpticalSizing,
     pub(crate) decoration: TextDecoration,
     pub(crate) dominant_baseline: DominantBaseline,
@@ -402,6 +425,11 @@ impl TextSpan {
     /// Supports both `kerning` and `font-kerning` properties.
     pub fn apply_kerning(&self) -> bool {
         self.apply_kerning
+    }
+
+    /// The ligatures applied (patched in for ooxml).
+    pub fn ligatures(&self) -> Ligatures {
+        self.ligatures
     }
 
     /// Font optical sizing mode.

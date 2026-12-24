@@ -67,6 +67,8 @@ pub struct Item {
     /// Its text area (the frame's text rectangle less its insets), for a shape that holds
     /// text.
     pub area: Option<Rect>,
+    /// Where its visible lines are, for a shape's horizontal text in one column.
+    pub ink: Option<Rect>,
     /// A connector's or line's route.
     pub route: Option<Vec<Point>>,
     /// Whether it is a placeholder (`p:ph`, a graphic frame's included).
@@ -121,17 +123,18 @@ pub(crate) fn items_of(
             ItemKind::Shape => looks(shown),
         };
         let text = holds_text(node);
-        let (mut region, mut area) = (None, None);
+        let (mut region, mut area, mut seen) = (None, None, None);
         if text {
             let laid = (kind == ItemKind::Shape)
                 .then(|| texts.iter().find(|t| t.layer == Layer::Slide && t.path == path))
                 .flatten();
             let rects = laid.and_then(|fit| text_rects(fit, &placement, fitting));
-            let ink = rects.and_then(|(_, ink)| ink);
+            let lines = rects.and_then(|(_, [lines, _])| lines);
+            seen = rects.and_then(|(_, [_, seen])| seen);
             region = Some(if opaque || outlined {
                 bounds
             } else {
-                ink.unwrap_or(bounds)
+                lines.unwrap_or(bounds)
             });
             area = Some(rects.map_or(bounds, |(a, _)| a));
         }
@@ -145,6 +148,7 @@ pub(crate) fn items_of(
             text,
             region,
             area,
+            ink: seen,
             route: placement.route(),
             placeholder: match node {
                 Node::Shape(shape) => shape.placeholder.is_some(),
@@ -242,15 +246,16 @@ pub fn text_inks(fitting: &Fitting<'_>, slide: &ResolvedSlide, sheet: &SheetCont
         .into_iter()
         .filter(|fit| fit.layer == Layer::Slide)
         .filter_map(|fit| {
-            let (_, ink) = text_rects(&fit, &sheet.placement(&fit.path)?, fitting)?;
-            Some((fit.path, ink?))
+            let (_, [lines, _]) = text_rects(&fit, &sheet.placement(&fit.path)?, fitting)?;
+            Some((fit.path, lines?))
         })
         .collect()
 }
 
-/// A laid-out body's text area and ink on the slide: each as a rectangle in the shape's
-/// frame (at its groups' scale) mapped through its placement.
-fn text_rects(fit: &TextFit, placement: &Placement, fitting: &Fitting<'_>) -> Option<(Rect, Option<Rect>)> {
+/// A laid-out body's text area on the slide, and its ink: of all its lines, and from the first
+/// to the last line that shows something. Each is a rectangle in the shape's frame (at its
+/// groups' scale) mapped through its placement.
+fn text_rects(fit: &TextFit, placement: &Placement, fitting: &Fitting<'_>) -> Option<(Rect, [Option<Rect>; 2])> {
     let own = placement.frame.as_ref()?;
     let ratio = |outer: f64, own: f64| if own == 0.0 || outer == 0.0 { 1.0 } else { outer / own };
     let scale = (ratio(fit.outer.0, own.width), ratio(fit.outer.1, own.height));
@@ -266,36 +271,43 @@ fn text_rects(fit: &TextFit, placement: &Placement, fitting: &Fitting<'_>) -> Op
     let area = placement.rect_on_slide(area, scale)?;
     let body = &fit.layout.body;
     let horizontal = body.properties.vert == "horz" && body.properties.columns <= 1;
-    let ink = horizontal
-        .then(|| ink(fit, fitting))
-        .flatten()
-        .and_then(|(l, t, r, b)| {
-            let rect = (
-                ox + px_to_emu(l),
-                oy + px_to_emu(t),
-                ox + px_to_emu(r),
-                oy + px_to_emu(b),
-            );
-            placement.rect_on_slide(rect, scale)
-        });
-    Some((area, ink))
+    let inks = horizontal.then(|| ink(fit, fitting)).flatten().unwrap_or_default();
+    let inks = inks.map(|rect| {
+        let (l, t, r, b) = rect?;
+        let rect = (
+            ox + px_to_emu(l),
+            oy + px_to_emu(t),
+            ox + px_to_emu(r),
+            oy + px_to_emu(b),
+        );
+        placement.rect_on_slide(rect, scale)
+    });
+    Some((area, inks))
 }
 
 /// Where a one-column horizontal body's text is in its frame, px: across, its lines from the
 /// leftmost start to the rightmost end; down, its block placed by the anchor (0.1's `ink`).
-fn ink(fit: &TextFit, fitting: &Fitting<'_>) -> Option<Rect> {
+/// Then the same of the lines from the first to the last with a visible character or a drawn
+/// bullet: blank lines around them are left out.
+fn ink(fit: &TextFit, fitting: &Fitting<'_>) -> Option<[Option<Rect>; 2]> {
     let column = fit.layout.columns.first()?;
     let body = &fit.layout.body;
     let d = &column.dims;
     let wraps = body.properties.wrap != "none";
     let text_width = d.width - d.left - d.right;
-    let (mut left, mut right) = (f64::INFINITY, f64::NEG_INFINITY);
+    let mut across = [(f64::INFINITY, f64::NEG_INFINITY); 2];
+    let (mut above, mut below) = (None, 0.0);
     for line in &column.lines {
-        let LineContent::Text { segments, .. } = &line.content else {
+        let LineContent::Text { segments, bullet } = &line.content else {
             continue;
         };
         if segments.iter().all(|s| s.text.is_empty()) {
             continue;
+        }
+        let shows = bullet.is_some() || segments.iter().any(|s| !s.text.trim().is_empty());
+        if shows {
+            above.get_or_insert(line.baseline - column.lines.first()?.baseline);
+            below = column.lines.last()?.baseline - line.baseline;
         }
         let margin = body
             .paragraphs
@@ -313,22 +325,21 @@ fn ink(fit: &TextFit, fitting: &Fitting<'_>) -> Option<Rect> {
         } else {
             start + width
         };
-        (left, right) = (left.min(start), right.max(end));
+        for (left, right) in across.iter_mut().take(if shows { 2 } else { 1 }) {
+            (*left, *right) = (left.min(start), right.max(end));
+        }
     }
+    let [(left, right), (seen_left, seen_right)] = across;
     if !left.is_finite() {
         return None;
     }
     let tallest = column_tallest(fit, column, fitting.measure);
     let text = column.text_height;
-    let inner = d.height - d.top - d.bottom;
     let anchor = ooxml_drawingml::layout::justify::vertical_anchor(&body.properties.anchor, POWERPOINT.justify);
-    let top = match anchor {
-        "ctr" => d.top + (inner - text) / 2.0,
-        "b" => d.height - d.bottom - text,
-        _ => d.top,
-    };
+    let top = d.block_top(anchor, text, POWERPOINT.anchor_room);
     let bottom = top + (text - 0.2 * tallest).max(0.0);
-    Some((left, top, right, bottom))
+    let seen = above.map(|above| (seen_left, top + above, seen_right, bottom - below));
+    Some([Some((left, top, right, bottom)), seen])
 }
 
 /// The tallest line of `column`'s paragraphs that hold text, px, `a:lnSpc` applied.

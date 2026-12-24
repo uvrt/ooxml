@@ -1521,8 +1521,20 @@ fn write_span(
         xml.write_svg_attribute(AId::PaintOrder, "stroke fill");
     }
 
-    if !span.apply_kerning {
-        xml.write_attribute("style", "font-kerning:none");
+    // the ligatures: patched in for ooxml
+    let ligatures = match (span.ligatures.common, span.ligatures.contextual) {
+        (true, true) => "",
+        (false, true) => "font-variant-ligatures:no-common-ligatures",
+        (true, false) => "font-variant-ligatures:no-contextual",
+        (false, false) => "font-variant-ligatures:none",
+    };
+    match (span.apply_kerning, ligatures) {
+        (true, "") => {}
+        (true, _) => xml.write_attribute("style", ligatures),
+        (false, "") => xml.write_attribute("style", "font-kerning:none"),
+        (false, _) => {
+            xml.write_attribute_fmt("style", format_args!("font-kerning:none;{ligatures}"))
+        }
     }
 
     if span.dominant_baseline != DominantBaseline::Auto {

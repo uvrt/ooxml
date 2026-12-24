@@ -43,7 +43,7 @@ pub fn measure() -> TableMeasurer {
 /// recorded symbol tables, in PowerPoint's order (the host's faces not in use, no folders
 /// named: `host_fonts=False`).
 pub fn deck_measure(deck: &Deck) -> TableMeasurer {
-    ooxml_slides_layout::faces::deck_measure(deck, repo_office(), None)
+    ooxml_slides_render::SlideFonts::of_deck(deck, repo_office()).measure
 }
 
 fn layer_name(layer: Layer) -> &'static str {

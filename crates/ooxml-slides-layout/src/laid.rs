@@ -2,7 +2,7 @@
 //! deck's, which its session holds): each body's layout by where it is (the sheet, its layer
 //! and its shape's index path), kept with everything the layout is made from -- the body as
 //! the layout reads it (its text, its fields evaluated, its inherited style resolved), its
-//! frame and what it is measured with ([`MeasureKey`]). A body is laid out again only where
+//! frame and what it is measured with ([`FaceResolver`]). A body is laid out again only where
 //! one of these changed: a text edit lays out the shape it wrote, a layout's or a master's
 //! edit every body it changed on the slides that show it, and every other body is read from
 //! the memo, the same layout as laying it out again (the layout is a function of these alone,
@@ -10,11 +10,11 @@
 //!
 //! Must not: lay out (the caller hands the layout in), or keep anything but a body's layout.
 
-use crate::faces::MeasureKey;
 use crate::resolve::Layer;
 use ooxml_derive::{CacheBudget, Memo, Weigh};
 use ooxml_drawingml::drawable::{Paragraph, TextBody, TextRun, Transform};
 use ooxml_drawingml::layout::{LaidLine, TextLayout};
+use ooxml_fonts::FaceResolver;
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// Where a body is laid out: the sheet's own part (a slide's, or a template view's), the layer its shape is on and the shape's
@@ -31,7 +31,7 @@ struct BodyAt {
 struct Laid {
     text: TextBody,
     frame: Transform,
-    measure: Arc<MeasureKey>,
+    measure: Arc<FaceResolver>,
     layout: TextLayout<'static>,
 }
 
@@ -76,7 +76,7 @@ pub struct KeptLayouts<'a> {
     /// The deck's memo.
     pub memo: &'a LayoutMemo,
     /// What the slide's measure is made from.
-    pub measure: &'a Arc<MeasureKey>,
+    pub measure: &'a Arc<FaceResolver>,
 }
 
 impl LayoutMemo {
@@ -94,7 +94,7 @@ impl LayoutMemo {
         (sheet, layer, path): (&str, Layer, &[usize]),
         text: TextBody,
         frame: &Transform,
-        measure: &Arc<MeasureKey>,
+        measure: &Arc<FaceResolver>,
         lay_out: impl FnOnce(&TextBody) -> TextLayout<'static>,
     ) -> TextLayout<'static> {
         let at = BodyAt {
@@ -131,7 +131,7 @@ mod tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
-    use crate::faces::{deck_measure_keyed, FaceMemo};
+    use crate::faces::{deck_measure, FaceMemo};
     use crate::fields::Clock;
     use crate::fit::{fit_slide_bodies, Fitting, TextFit};
     use crate::resolve::resolve_slide;
@@ -155,8 +155,8 @@ mod tests {
         let slide = resolve_slide(&deck, ooxml_fonts::testing::repo_office(), entry)
             .unwrap()
             .unwrap();
-        let (measure, key) = deck_measure_keyed(&deck, faces, ooxml_fonts::testing::repo_office(), None);
-        let key = Arc::new(key);
+        let key = faces.resolver(&deck, ooxml_fonts::testing::repo_office());
+        let measure = deck_measure(&key, ooxml_fonts::testing::repo_office());
         let fitting = Fitting::new(
             &deck,
             entry,
@@ -206,10 +206,8 @@ mod tests {
         );
         let faced = Package::open(Arc::from(std::fs::read(path).unwrap()), &Limits::default()).unwrap();
         let deck = Deck::read(faced).unwrap();
-        let measure =
-            Arc::new(deck_measure_keyed(&deck, &FaceMemo::default(), ooxml_fonts::testing::repo_office(), None).1);
-        let other_measure =
-            Arc::new(deck_measure_keyed(&deck, &FaceMemo::default(), ooxml_fonts::testing::repo_office(), None).1);
+        let measure = FaceMemo::default().resolver(&deck, ooxml_fonts::testing::repo_office());
+        let other_measure = FaceMemo::default().resolver(&deck, ooxml_fonts::testing::repo_office());
         assert_ne!(*measure, *other_measure);
         let memo = memo();
         let calls = Cell::new(0);

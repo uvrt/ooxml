@@ -102,6 +102,16 @@ pub enum TabAdvance {
     Stops,
 }
 
+/// The room a body anchored `ctr` is centred in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnchorRoom {
+    /// The whole box, its insets aside (0.3.10's).
+    Box,
+    /// What the insets leave: PowerPoint's (`powerpoint/observations/text-anchor-insets.json`).
+    /// Insets that cross leave no room, at their middle, for every anchor.
+    Insets,
+}
+
 /// The rules an application lays text out by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LayoutRules {
@@ -127,6 +137,8 @@ pub struct LayoutRules {
     pub hanging_punctuation: bool,
     /// Whether `anchorCtr` centres the text across the box as a block.
     pub anchor_centre: bool,
+    /// The room a body anchored `ctr` is centred in.
+    pub anchor_room: AnchorRoom,
     /// Whether justified paragraphs are spread ([`justify`]).
     pub justify: Justify,
 }
@@ -166,6 +178,26 @@ pub struct Dims {
     pub top: f64,
     /// Bottom inset.
     pub bottom: f64,
+}
+
+impl Dims {
+    /// The top of a block of text `height` px high under `anchor` (`t`, `ctr` or `b`, as
+    /// [`justify::vertical_anchor`] gives it); text taller than its room runs out of it both
+    /// ways where centred.
+    pub fn block_top(&self, anchor: &str, height: f64, room: AnchorRoom) -> f64 {
+        let (mut top, mut end) = (self.top, self.height - self.bottom);
+        if room == AnchorRoom::Insets && top > end {
+            let middle = (top + end) / 2.0;
+            (top, end) = (middle, middle);
+        }
+        match (anchor, room) {
+            ("ctr", AnchorRoom::Insets) => top + (end - top - height) / 2.0,
+            ("ctr", AnchorRoom::Box) => (self.height - height) / 2.0,
+            ("b", AnchorRoom::Insets) => end - height,
+            ("b", AnchorRoom::Box) => self.height - height - self.bottom,
+            _ => top,
+        }
+    }
 }
 
 /// Whether `vert` turns the text a quarter clockwise.
@@ -541,6 +573,7 @@ fn balanced(
         anchor: justify::vertical_anchor(&props.anchor, rules.justify),
         pitch: width + gap,
         count: n,
+        room: rules.anchor_room,
     };
     shares(&whole, available, usize::try_from(count).unwrap_or(1))
         .into_iter()
@@ -588,6 +621,7 @@ struct Placing<'w> {
     /// A column's width and the gap after it, px.
     pitch: f64,
     count: f64,
+    room: AnchorRoom,
 }
 
 impl Placing<'_> {
@@ -636,12 +670,8 @@ impl Placing<'_> {
                 ..p.clone()
             })
             .collect();
-        let ascent = whole.y_start - d.top;
-        let y_start = match self.anchor {
-            "ctr" => (d.height - height) / 2.0 + ascent,
-            "b" => d.height - height - d.bottom + ascent,
-            _ => d.top + ascent,
-        };
+        let ascent = whole.y_start - d.block_top("t", 0.0, self.room);
+        let y_start = d.block_top(self.anchor, height, self.room) + ascent;
         Column {
             dims: Dims {
                 left: d.left + shift,
@@ -716,12 +746,8 @@ fn column(
         previous_after = flow.paragraph(index, paragraph, previous_after, counters);
     }
     let total = estimate_height(paragraphs, default, wraps, text_width, (reduction, scale), wrapping, m);
-    let mut y_start = d.top;
-    match justify::vertical_anchor(&props.anchor, rules.justify) {
-        "ctr" => y_start = (d.height - total) / 2.0,
-        "b" => y_start = d.height - total - d.bottom,
-        _ => {}
-    }
+    let anchor = justify::vertical_anchor(&props.anchor, rules.justify);
+    let mut y_start = d.block_top(anchor, total, rules.anchor_room);
     if let Some(first) = paragraphs.first() {
         let size = paragraph_font_size(first, default) * scale;
         y_start += first_baseline_px(first, size, ascender, reduction, rules.first_baseline, m);
@@ -1161,6 +1187,7 @@ mod column_tests {
         tabs: TabAdvance::Stops,
         hanging_punctuation: true,
         anchor_centre: true,
+        anchor_room: AnchorRoom::Insets,
         justify: Justify::Measured,
     };
 

@@ -3,24 +3,24 @@
 //! text (the ranges the drawing splits a run by, `ooxml_text::script::is_cjk`), their complex
 //! script face where they hold Arabic, Hebrew, Thai or Devanagari, their symbol face (`a:sym`)
 //! where they hold private-use characters, a drawn bullet's face --
-//! and how this server draws each ([`Drawing`]): `installed` where the session's raster (or the
-//! deck's embedded faces) holds the face, `substituted: <face>` where the face's `font-family`
-//! stack (`ooxml_fonts::font_family_names`, the mapping the slide drawing writes it with)
-//! reaches another face first, `missing` where it reaches none but its generic family.
+//! and how this server draws each ([`Drawing`]), by the answer its text is laid out and drawn
+//! with (`ooxml_fonts::FaceResolver`): `installed` where that is the face itself,
+//! `substituted: <face>` where it is another, `missing` where the family is not known. And the
+//! line a render and a check say of the faces drawn in a stand-in ([`stand_ins_said`]).
 //!
-//! Must not: choose a face (the raster's database does), or lay text out.
+//! Must not: choose a face (the resolver does), or lay text out.
 
+use ooxml_base::pyfmt::repr_str;
 use ooxml_drawingml::drawable::{Bullet, RunProperties};
 use ooxml_fonts::fallback::{fallback_script, FallbackScript};
-use ooxml_fonts::substitutes::family_key;
-use ooxml_fonts::{font_family_names, FontMapping};
+use ooxml_fonts::substitutes::generic_family;
+use ooxml_fonts::{FaceResolver, Standing};
 use ooxml_raster::FontSet;
 use ooxml_slides::Deck;
-use ooxml_slides_layout::faces::deck_faces;
 use ooxml_slides_layout::text::ResolvedBody;
 use ooxml_slides_layout::{Element as Resolution, Kind};
 use serde_json::{Map, Value};
-use std::collections::BTreeSet;
+use std::sync::Arc;
 
 use crate::checks::Measuring;
 
@@ -53,7 +53,7 @@ pub(crate) enum Drawn {
     Installed,
     /// In another face its stack names.
     Substituted(String),
-    /// In none its stack names: in its generic family's face (`None`: no face at all).
+    /// In a stand-in's, or its generic family's (`None`: no face at all).
     Missing(Option<String>),
 }
 
@@ -67,46 +67,92 @@ impl Drawn {
     }
 }
 
-/// What a deck's text is drawn with: the session raster's faces and the deck's embedded
-/// families, the font mapping the drawing writes stacks with.
+/// What a deck's text is drawn with: the session raster's faces, and what answers a face name
+/// for its layout and its drawing.
 pub(crate) struct Drawing<'a> {
     fonts: &'a FontSet,
-    embedded: BTreeSet<String>,
-    mapping: FontMapping,
+    faces: Arc<FaceResolver>,
 }
 
 impl<'a> Drawing<'a> {
-    /// `deck` drawn with `fonts` (the session raster's), its embedded faces as `measuring`
-    /// keeps them.
+    /// `deck` drawn with `fonts` (the session raster's), its face names answered as `measuring`
+    /// measures them.
     pub(crate) fn of(deck: &Deck, fonts: &'a FontSet, measuring: &Measuring<'_>) -> Drawing<'a> {
-        let tables = match measuring.faces {
-            Some(memo) => memo.tables(deck),
-            None => deck_faces(deck, None).tables(),
-        };
         Drawing {
             fonts,
-            embedded: tables.keys().cloned().collect(),
-            mapping: FontMapping::office_default(),
+            faces: measuring.resolver(deck),
         }
     }
 
     /// How `face` is drawn.
     pub(crate) fn drawn(&self, face: &str) -> Drawn {
-        if self.embedded.contains(&family_key(face)) {
-            return Drawn::Installed;
-        }
-        let names = font_family_names(&[face], &self.mapping);
-        let Some((generic, named)) = names.split_last() else {
-            return Drawn::Missing(None);
-        };
-        let named: Vec<&str> = named.iter().map(String::as_str).collect();
-        let own = [Some(face), ooxml_fonts::css::typographic_family(face)];
-        match self.fonts.drawn_family(&named) {
-            Some(found) if own.iter().flatten().any(|o| o.eq_ignore_ascii_case(&found)) => Drawn::Installed,
-            Some(found) => Drawn::Substituted(found),
-            None => Drawn::Missing(self.fonts.drawn_family(&[generic.as_str()])),
+        let named = self.faces.face(face);
+        let names: Vec<&str> = named.names.iter().map(String::as_str).collect();
+        let found = self.fonts.drawn_family(&names);
+        match (named.standing, found) {
+            (Standing::Own, _) => Drawn::Installed,
+            (Standing::Missing, found) => Drawn::Missing(found),
+            (_, Some(found)) if found.eq_ignore_ascii_case(face) => Drawn::Installed,
+            (_, Some(found)) => Drawn::Substituted(found),
+            (_, None) => Drawn::Missing(self.fonts.drawn_family(&[generic_family(face).name()])),
         }
     }
+
+    /// What `face` is drawn as where that is a stand-in: not itself, nor the substitute the
+    /// Office table names for it.
+    fn stand_in(&self, face: &str) -> Option<StandIn> {
+        let named = self.faces.face(face);
+        let drawn = match self.drawn(face) {
+            Drawn::Missing(drawn) => drawn,
+            Drawn::Substituted(drawn) if named.standing != Standing::Substitute => Some(drawn),
+            _ => return None,
+        };
+        Some(StandIn {
+            face: face.to_owned(),
+            drawn,
+            measured: named.known(),
+        })
+    }
+}
+
+/// A face this server draws in another.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct StandIn {
+    pub face: String,
+    /// What it is drawn as (`None`: its text is not drawn).
+    pub drawn: Option<String>,
+    /// Whether its own widths are known, so that its text wraps as in PowerPoint.
+    pub measured: bool,
+}
+
+impl StandIn {
+    fn said(&self) -> String {
+        match (&self.drawn, self.measured) {
+            (Some(drawn), true) => format!("drawn as {drawn}"),
+            (Some(drawn), false) => format!("measured and drawn as {drawn}"),
+            (None, _) => "its text is not drawn".to_owned(),
+        }
+    }
+}
+
+/// The stand-ins one line names; it counts the rest.
+const STAND_INS: usize = 4;
+
+/// The one line a render and a check say of the stand-ins `found` (none: nothing).
+pub(crate) fn stand_ins_said(found: &[StandIn]) -> Option<String> {
+    if let [one] = found {
+        return Some(format!(
+            "face {} is not on this server: {}",
+            repr_str(&one.face),
+            one.said()
+        ));
+    }
+    let named = found.iter().take(STAND_INS);
+    let mut said: Vec<String> = named.map(|s| format!("{} ({})", repr_str(&s.face), s.said())).collect();
+    if found.len() > STAND_INS {
+        said.push(format!("{} more", found.len() - STAND_INS));
+    }
+    (!said.is_empty()).then(|| format!("faces not on this server: {}", said.join(", ")))
 }
 
 /// The faces `resolved`'s text asks for, by slot, each once, in slot order then first use.
@@ -196,19 +242,16 @@ fn run_faces(p: &RunProperties, text: &str, out: &mut Vec<(Slot, String)>) {
 }
 
 /// The faces `elements` (a drawn view's, groups and diagrams walked) ask for that this
-/// server draws as missing, each once in order of use, with the face each is drawn as.
-pub(crate) fn missing_in(elements: &[Resolution], drawing: &Drawing<'_>, out: &mut Vec<(String, Option<String>)>) {
+/// server draws in a stand-in, each once in order of use.
+pub(crate) fn stand_ins_in(elements: &[Resolution], drawing: &Drawing<'_>, out: &mut Vec<StandIn>) {
     for element in elements {
         match &element.kind {
-            Kind::Group { children, .. } => missing_in(children, drawing, out),
-            Kind::Diagram(look) => missing_in(&look.children, drawing, out),
+            Kind::Group { children, .. } => stand_ins_in(children, drawing, out),
+            Kind::Diagram(look) => stand_ins_in(&look.children, drawing, out),
             _ => {
                 for (_, face) in asked(element) {
-                    if out.iter().any(|(f, _)| *f == face) {
-                        continue;
-                    }
-                    if let Drawn::Missing(drawn) = drawing.drawn(&face) {
-                        out.push((face, drawn));
+                    if !out.iter().any(|s| s.face == face) {
+                        out.extend(drawing.stand_in(&face));
                     }
                 }
             }

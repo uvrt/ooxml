@@ -297,7 +297,7 @@ impl WordFonts {
                 let at = self.catalogue.lookup(family, bold, italic)?;
                 Some(self.installed(at, Grade::Installed))
             }
-            FaceSource::Embedded(_) => lookup(&self.embedded, family, bold, italic).map(|face| Resolution {
+            FaceSource::Embedded => lookup(&self.embedded, family, bold, italic).map(|face| Resolution {
                 face: Some(LayoutFace::Sfnt(face)),
                 grade: Grade::Embedded,
             }),

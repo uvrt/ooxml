@@ -576,7 +576,7 @@ impl Painter {
             .chain(deck.layouts().map_err(failed)?);
         Ok(Painter {
             options: options.clone(),
-            fonts: SlideFonts::of_tables(faces.tables(deck), office),
+            fonts: SlideFonts::of_faces(&faces.resolver(deck, office), office),
             sheets: templates.map(|t| (t.part, t.key)).collect(),
         })
     }

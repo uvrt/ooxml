@@ -182,7 +182,7 @@ impl<'a> DeckOthers<'a> {
 }
 
 /// What a check reads beside the deck: the application's minimum text sizes, the deck's memo
-/// of the checks made of the version the call reads, and the application's font folders.
+/// of the checks made of the version the call reads, and its faces.
 #[derive(Clone, Copy)]
 pub struct DeckChecking<'a> {
     /// The application's minimum text size by kind of text (`deck_format(min_text_size=...)`):
@@ -191,11 +191,10 @@ pub struct DeckChecking<'a> {
     /// The facts a check found of this version, kept by what it asked; `None`: none kept (a
     /// call made outside a session).
     pub memo: Option<&'a dyn CheckMemo>,
-    /// The application's font folders' tables (`font_dirs`, `OOXML_FONT_DIRS`), which every
-    /// measure of the deck's text reads ahead of the Office tables; `None`: no folder.
-    pub folders: Option<&'a ooxml_fonts::FolderTables>,
-    /// The deck's embedded faces' tables, kept across its versions by its session; `None`:
-    /// decoded for each measure (a call made outside a session).
+    /// The deck's embedded faces' tables, kept across its versions by its session, with the
+    /// application's font folders: what every measure of its text answers a face name by;
+    /// `None`: the deck's faces decoded for each measure, no folder (a call made outside a
+    /// session).
     pub faces: Option<&'a ooxml_slides_layout::faces::FaceMemo>,
     /// The deck's text bodies laid out, kept across its versions by its session; `None`:
     /// each laid out every time (a call made outside a session).
@@ -220,7 +219,6 @@ impl DeckChecking<'_> {
     pub const NONE: DeckChecking<'static> = DeckChecking {
         minimums: &NO_MINIMUMS,
         memo: None,
-        folders: None,
         faces: None,
         layouts: None,
         pictures: None,
@@ -334,7 +332,6 @@ impl<'a> DeckCall<'a> {
     pub fn measuring(&self) -> crate::checks::Measuring<'a> {
         crate::checks::Measuring {
             clock: self.clock(),
-            folders: self.checking.folders,
             faces: self.checking.faces,
             layouts: self.checking.layouts,
             office: self.office,
