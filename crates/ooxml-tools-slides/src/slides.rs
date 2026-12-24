@@ -577,8 +577,9 @@ fn gone(working: &Working, id: u32) -> ToolError {
     crate::text::missing_slide(working.deck(), &id.to_string(), &format!("s:{id}"), "slide")
 }
 
-/// The slide part `copy`, just made from a sample, keeping the sample's colours
-/// (`ooxml_slides::sample_colours`), by which `ppt_follow_sample` tells them from its own.
+/// The slide part `copy`, just made from a sample, keeping the sample's colours and the numbers
+/// it is drawn by (`ooxml_slides::sample_colours`), by which `ppt_follow_sample` tells them from
+/// its own.
 /// The slide `from` of its deck is the sample; `id` is the copy's.
 pub(super) fn keep_sample(
     working: &mut Working,

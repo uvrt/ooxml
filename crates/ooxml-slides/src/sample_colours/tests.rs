@@ -216,6 +216,21 @@ fn a_slide_of_placeholders_that_states_no_colour_keeps_none() {
 }
 
 #[test]
+fn a_record_too_long_for_its_numbers_keeps_the_colours() {
+    let red = solid(r#"<a:srgbClr val="FF0000"/>"#);
+    let boxed =
+        |n: usize| format!(r#"<a:xfrm><a:off x="{n}" y="12345678"/><a:ext cx="1234567" cy="1234567"/></a:xfrm>{red}"#);
+    for (count, numbers) in [(200, true), (700, false)] {
+        let shapes: String = (2..count + 2).map(|n| shape(n, &boxed(n), "")).collect();
+        let package = slide(&shapes);
+        let kept = copied(&package, (id(), SLIDE), sample(), Vec::new()).unwrap().unwrap();
+        let found = read(&kept.package.unwrap());
+        assert_eq!((found.len(), found[0].shapes().count()), (1, count));
+        assert_eq!(found[0].placed("2", "2").is_some(), numbers, "{count}");
+    }
+}
+
+#[test]
 fn a_creation_id_is_where_powerpoint_has_it_and_an_old_one_moves_there() {
     use crate::slide_list::{creation_id_of, with_creation_id_from};
     let ext = |id: u32| {

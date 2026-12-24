@@ -412,6 +412,43 @@ fn a_copy_without_a_record_keeps_its_colours_and_says_so() {
     assert_eq!(moved, wanted);
 }
 
+/// So are its sizes and places (main's ruling follow-own-boxes-2026-12-24), said once for the
+/// copies: each case that moves by it, with the sample's numbers not followed.
+#[test]
+fn a_copy_without_a_record_keeps_its_boxes_and_says_so() {
+    let mut moved = Vec::new();
+    for case in reference()["follow"].as_array().unwrap() {
+        let (package, other) = decks_of(case);
+        let mut arguments = case["steps"][0]["arguments"].clone();
+        arguments["doc"] = json!("d1");
+        let (result, _, _) = follow_step(&package, &arguments, DeckOthers::new(&other), &limits_of(case));
+        let Outcome::Done(done) = result.outcome else {
+            panic!("refused")
+        };
+        let data = done.data.unwrap().into_value();
+        for entry in data["kept_boxes"].as_array().into_iter().flatten() {
+            assert!(entry["why"].as_str().unwrap().contains("nothing records"), "{entry}");
+            assert!(done.summary.contains("no record"), "{}", done.summary);
+            let said = format!("{} {} {}", case["case"], entry["name"], entry["sample"]);
+            moved.push(said.replace('"', ""));
+        }
+    }
+    // the sample's Band moved, its Marker resized (six decks); a band made lower, a group and a picture moved; a placeholder's picture has the box it was given
+    let mut wanted = vec![
+        "picture-placeholder Picture Placeholder 2 {x:null,y:null,w:null,h:null}".to_owned(),
+        "overflow Band {h:12}".to_owned(),
+        "tables Band {y:280}".to_owned(),
+        "group Pair {x:80}".to_owned(),
+        "picture Photo {x:200}".to_owned(),
+    ];
+    for case in ["run", "levels", "own", "imported", "budget", "adds"] {
+        wanted.extend([format!("{case} Band {{y:280}}"), format!("{case} Marker {{w:80}}")]);
+    }
+    moved.sort();
+    wanted.sort();
+    assert_eq!(moved, wanted);
+}
+
 /// 0.1's reply where a ruling departs from it: `follow-restack-reported-2026-12-09` (the
 /// restack 0.1 wrote but did not report is reported: the one shape it moves, `order`).
 fn departed(case: &str, step: usize, reply: &Value) -> Value {

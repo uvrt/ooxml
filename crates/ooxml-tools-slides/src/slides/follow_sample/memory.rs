@@ -1,13 +1,14 @@
 //! Owns: the records of a sample's colours a follow reads and writes
 //! ([`ooxml_slides::sample_colours`]): the one of each copy it follows and, where the sample
 //! changed a colour since, those of every other slide of the deck with a record of the sample
-//! -- a copy not named in the call tells as much as one that is -- and the colours these have
-//! of their own ([`Varied`]); each copy's record made the sample's as it is now. What it read
-//! the edit depends on.
+//! -- a copy not named in the call tells as much as one that is -- and the colours and numbers
+//! these have of their own ([`Varied`], [`Own`]); each copy's record made the sample's as it is
+//! now. What it read the edit depends on.
 //!
 //! Must not: decide whose colour a copy keeps ([`super::colours`]).
 
 use super::colours::{changed, varied, Varied};
+use super::own_numbers::Own;
 use super::pair::Known;
 use crate::edit::Working;
 use ooxml_opc::name::rels_for;
@@ -15,7 +16,7 @@ use ooxml_slides::provenance::tags::REL_TAGS;
 use ooxml_slides::sample_colours::{recorded, records, Look, Record, Sample};
 use ooxml_slides::{Deck, SlideEntry};
 use ooxml_tools::ToolError;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const WHERE: &str = "tools-slides:follow_sample";
 
@@ -26,6 +27,9 @@ pub(super) struct Memory {
     /// The records read, by slide.
     records: BTreeMap<u32, Vec<Record>>,
     varied: Varied,
+    own: Own,
+    /// The sample's shapes whose look every copy takes, by id.
+    take: BTreeSet<String>,
 }
 
 impl Memory {
@@ -38,6 +42,7 @@ impl Memory {
         working: &mut Working,
         (sample_deck, entry, elsewhere): (&Deck, &SlideEntry, bool),
         copies: &[u32],
+        take: BTreeSet<String>,
     ) -> Result<Memory, ToolError> {
         let package = sample_deck.package();
         let tree = package.tree(&entry.part).ok().flatten();
@@ -47,6 +52,8 @@ impl Memory {
             look: Look::of(tree.root(), package, &entry.part),
             records: BTreeMap::new(),
             varied: Varied::new(),
+            own: Own::new(),
+            take,
         };
         let slides: Vec<SlideEntry> = working.deck().slides().to_vec();
         for slide in slides.iter().filter(|s| copies.contains(&s.id)) {
@@ -65,7 +72,8 @@ impl Memory {
             };
             let tree = working.tree(&slide.part)?;
             let look = Look::of(tree.root(), working.deck().package(), &slide.part);
-            varied(&record, tree.root(), &look, &mut memory.varied);
+            let own = (slide.id, &mut memory.own);
+            varied(&record, tree.root(), &look, &mut memory.varied, own);
         }
         Ok(memory)
     }
@@ -105,7 +113,14 @@ impl Memory {
         Known {
             record: self.of(id),
             varied: &self.varied,
+            own: &self.own,
+            take: &self.take,
         }
+    }
+
+    /// The numbers the copies have of their own.
+    pub(super) fn own(&self) -> &Own {
+        &self.own
     }
 
     /// Whether no slide but `id` has a record of the sample (asked where the sample changed a

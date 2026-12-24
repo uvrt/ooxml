@@ -6,7 +6,8 @@
 //! shapes restacked in the sample's order ([`super::apply`]); the problems following made
 //! checked on each copy before and after ([`super::fit_report`]); what each copy did as 0.1's
 //! `CopyFollow` and the whole as its `Following`, full or brief; the colours each copy kept
-//! unlike the sample's said in one entry per reason, and what the sample's are now recorded on
+//! unlike the sample's said in one entry per reason, the numbers once per shape of the sample
+//! ([`super::kept`]), and what the sample's are now recorded on
 //! the copy ([`super::memory`]). One edit: a write commits it
 //! as one step, a preview runs it and keeps only the ids it drew.
 //!
@@ -17,11 +18,13 @@
 
 use super::apply::{apply, Add, Plan};
 use super::bring::{Sides, Unbrought};
-use super::colours::Why;
 use super::fit_report::{new_problems, slide_problems};
+use super::kept::{counted, kept_boxes, KeptBox};
 use super::memory::Memory;
+use super::own_numbers::Own;
 use super::pair::{cnv_pr, follow_pair, Colouring, Known, Pair, CHANGED_BY_COPY, COLOURS, MEMBERS, OWN};
 use super::restack::moved;
+use super::whose::Why;
 use super::SameLayout;
 use crate::args::FollowSampleRemove;
 use crate::checks::Measuring;
@@ -30,6 +33,7 @@ use crate::like_shapes::top_elements;
 use crate::place::slide_again;
 use ooxml_slides::copies_of::{identities, telling, Telling};
 use ooxml_slides::matching::{match_shapes, SlideShape};
+use ooxml_slides::reshape::shape_at;
 use ooxml_slides::{Deck, ShapeIndex};
 use ooxml_tools::{Refusal, ToolError, WayOut};
 use ooxml_xml::owned::Owned;
@@ -89,11 +93,19 @@ impl CopyFollow {
                 .push(json!({"shape": shape, "name": name, "kind": COLOURS,
                 "why": format!("{said}: colours kept on {} ({listed})", kept.len())}));
         }
+        let boxes = &self.colours.boxes;
+        let name = boxes.first().and_then(|k| names.get(&k.at).cloned().flatten());
+        self.not_followed.extend(counted(boxes, name));
     }
 
     /// Whether it kept colours unlike the sample's for `why`.
     pub(super) fn kept(&self, why: Why) -> bool {
         self.colours.kept.iter().any(|(_, w)| *w == why)
+    }
+
+    /// Whether it kept numbers nothing records the sample's of.
+    pub(super) fn is_unrecorded(&self) -> bool {
+        self.colours.boxes.iter().any(|k| k.said.why == Why::Unknown)
     }
 
     /// Whether following changed it.
@@ -134,7 +146,14 @@ impl CopyFollow {
 /// What following did, or would do (0.1's `Following`): the sample's address, the copies'
 /// reports, and -- where the copies were found -- the slides near.
 #[must_use]
-pub fn following_json(sample: &str, copies: &[CopyFollow], preview: bool, near: Option<&Value>, brief: bool) -> Value {
+pub fn following_json(
+    sample: &str,
+    copies: &[CopyFollow],
+    kept: &[Value],
+    preview: bool,
+    near: Option<&Value>,
+    brief: bool,
+) -> Value {
     let followed = copies.iter().filter(|c| c.is_changed()).count();
     let mut data = Map::new();
     data.insert("sample".into(), Value::from(sample));
@@ -145,6 +164,9 @@ pub fn following_json(sample: &str, copies: &[CopyFollow], preview: bool, near: 
         "copies".into(),
         Value::from(copies.iter().map(|c| c.to_json(brief)).collect::<Vec<_>>()),
     );
+    if !kept.is_empty() {
+        data.insert("kept_boxes".into(), Value::from(kept));
+    }
     if let Some(near) = near {
         data.insert(
             "found_by".into(),
@@ -166,12 +188,37 @@ pub(super) struct Follow<'a> {
     pub remove: FollowSampleRemove,
     pub measuring: Measuring<'a>,
     pub reports: Mutex<Vec<CopyFollow>>,
+    /// The sample's shapes whose look every copy takes, by `cNvPr@id`.
+    pub take: BTreeSet<String>,
+    /// The numbers kept, as the reply lists them.
+    pub kept: Mutex<Vec<Value>>,
 }
 
 impl Follow<'_> {
     /// The copies' reports, as the last run left them.
     pub(super) fn reports(&self) -> Vec<CopyFollow> {
         self.reports.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// The numbers the copies kept, as the last run left them ([`super::kept`]).
+    pub(super) fn kept(&self) -> Vec<Value> {
+        self.kept.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// The numbers `reports` kept, the sample `root`'s shapes named.
+    fn listed(&self, reports: &[CopyFollow], own: &Own, root: &Element) -> Vec<Value> {
+        let locals = unique_locals(root);
+        let index = ShapeIndex::of_part(root);
+        let shape = |id: &str| {
+            let local = locals.get(id).map_or(id, String::as_str);
+            let held = index.find(local).and_then(|s| shape_at(root, &s.path)).and_then(cnv_pr);
+            let name = held.and_then(|p| attr(p, "name")).map(str::to_owned);
+            (format!("{}.{local}", self.sample), name)
+        };
+        let copies = reports
+            .iter()
+            .map(|r| -> (&str, &[KeptBox]) { (&r.slide, &r.colours.boxes) });
+        kept_boxes(copies, own, &shape)
     }
 }
 
@@ -200,7 +247,12 @@ impl DeckEdit for Follow<'_> {
             .map(|(entry, _, _)| slide_problems(&deck, entry, self.measuring))
             .collect();
         let elsewhere = self.other.is_some();
-        let memory = Memory::read(working, (sample_deck, sample, elsewhere), &self.copies)?;
+        let memory = Memory::read(
+            working,
+            (sample_deck, sample, elsewhere),
+            &self.copies,
+            self.take.clone(),
+        )?;
         let mut reports = Vec::new();
         for (index, (entry, shapes, _)) in copies.iter().enumerate() {
             let others: Vec<&HashSet<Telling>> = copies
@@ -239,7 +291,8 @@ impl DeckEdit for Follow<'_> {
             report.added = added.said;
             report.colours.pairs.extend(added.pairs);
             report.alone = report.colours.taken > 0 && memory.is_alone(entry.id);
-            if report.is_changed() || !report.colours.kept.is_empty() {
+            let kept = !(report.colours.kept.is_empty() && report.colours.boxes.is_empty());
+            if report.is_changed() || kept {
                 memory.write(working, entry, &report.colours.pairs)?;
             }
             reports.push(report);
@@ -249,6 +302,9 @@ impl DeckEdit for Follow<'_> {
             let entry = now.slide(entry.id).unwrap_or(entry);
             report.overflows = new_problems(old, &slide_problems(&now, entry, self.measuring));
         }
+        let tree = sample_deck.package().tree(&sample.part).map_err(|e| internal(&e))?;
+        let listed = tree.map(|t| self.listed(&reports, memory.own(), t.root()));
+        *self.kept.lock().unwrap_or_else(PoisonError::into_inner) = listed.unwrap_or_default();
         *self.reports.lock().unwrap_or_else(PoisonError::into_inner) = reports;
         Ok(Value::Null)
     }

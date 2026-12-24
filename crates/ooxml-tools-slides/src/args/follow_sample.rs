@@ -1,4 +1,4 @@
-//! Owns: `ppt_follow_sample`'s definition (pptx-agent 0.1.27's, byte-equal).
+//! Owns: `ppt_follow_sample`'s definition (pptx-agent 0.1.27's, with `take` added).
 //!
 //! Must not: hold a handler.
 
@@ -44,6 +44,9 @@ pub struct FollowSample {
     /// Copy shapes the sample lacks: auto (those most copies have) deleted, all, or none.
     #[arg(value_alias("", "auto"))]
     pub remove: Option<FollowSampleRemove>,
+    /// Shapes of the sample, 258.4, whose box and colours every copy takes, its own too.
+    #[arg(refs)]
+    pub take: Option<Vec<String>>,
     /// actionable: not_followed without kind own.
     #[arg(value_alias("", "all"))]
     pub report: Option<FollowSampleReport>,

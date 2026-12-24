@@ -32,8 +32,8 @@
 //! and the records it keeps of
 //! where its values came from, in its shapes' tags parts ([`provenance`]: text facts, a
 //! table's source record), and in a copied slide's the colours its sample had
-//! ([`sample_colours`]); and the hidden redline copies a deck is saved with and opened
-//! without ([`redline`]).
+//! ([`sample_colours`]) and the numbers it was drawn by ([`sample_boxes`]); and the hidden
+//! redline copies a deck is saved with and opened without ([`redline`]).
 //!
 //! Must not: resolve inheritance (`ooxml-slides-layout`), lay out or draw (the render
 //! track) or decide an edit; a read never stamps: reading a deck leaves it byte for byte as it was.
@@ -66,6 +66,7 @@ pub mod properties;
 pub mod provenance;
 pub mod redline;
 pub mod reshape;
+pub mod sample_boxes;
 pub mod sample_colours;
 pub mod saving;
 pub mod slide_list;

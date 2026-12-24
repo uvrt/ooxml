@@ -3,7 +3,8 @@
 //! [`crate::provenance::tags`] keeps a slide's tags): which slide the sample is ([`Sample`]) and
 //! per shape its fill, its outline's colour and its text's, per table cell its fill and its
 //! text's ([`Look`]). `ppt_follow_sample` tells by it a colour the sample changed since from
-//! one the copy gave a value of its own.
+//! one the copy gave a value of its own. Beside them the numbers each shape is drawn by
+//! ([`crate::sample_boxes`]).
 //!
 //! **A colour** is what the shape itself states, as one word: nothing (empty: the style's, the
 //! group's or the table style's shows), `none`, `group`, an RGB colour in upper case, a theme
@@ -15,7 +16,7 @@
 //! **The record** holds ids and colours only, never text or a value. It is ours, not content:
 //! [`crate::touched`] passes over it ([`other_tags`]) and a redline copy drops it with every
 //! `UVRT_` tag. At most [`KEPT`] are held (a copy of a copy has its original's too), in at most
-//! [`LIMIT`] characters: past it the oldest go, then the slide keeps none. A
+//! [`LIMIT`] characters: past it the oldest go, then the numbers, then the slide keeps none. A
 //! record that cannot be read is none; a shape it does not name, or whose id is not the one
 //! recorded, has none.
 //!
@@ -32,6 +33,7 @@
 use crate::ids::ShapeIndex;
 use crate::provenance::tags::{slide_stored, slide_value, Stored, REL_TAGS};
 use crate::reshape::shape_at;
+use crate::sample_boxes::Placed;
 use crate::slide_list::{creation_id_of, with_creation_id_from};
 use crate::touched::canonical;
 use crate::{Deck, SlideEntry, SlidesError};
@@ -122,7 +124,7 @@ fn target(package: &Package, part: &str, id: &str) -> String {
 }
 
 /// Twelve digits of the SHA-256 of `bytes`.
-fn digest(bytes: &[u8]) -> String {
+pub(crate) fn digest(bytes: &[u8]) -> String {
     sha256(bytes).iter().take(6).map(|b| format!("{b:02x}")).collect()
 }
 
@@ -269,32 +271,45 @@ impl Painted {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Look {
     colours: BTreeMap<String, Painted>,
+    /// The numbers they are drawn by; none of a record that left them out.
+    boxes: BTreeMap<String, Placed>,
 }
 
 impl Look {
     /// The look of the slide `part` of `package`, its root `root`.
     #[must_use]
     pub fn of(root: &Element, package: &Package, part: &str) -> Look {
-        let mut found: BTreeMap<String, Option<Painted>> = BTreeMap::new();
+        let mut found: BTreeMap<String, Option<(Painted, Placed)>> = BTreeMap::new();
         for shape in ShapeIndex::of_part(root).shapes() {
             let (Some(id), Some(element)) = (shape.cnv_id.as_deref(), shape_at(root, &shape.path)) else {
                 continue;
             };
-            let painted = Painted::of(element, package, part);
+            let stated = (Painted::of(element, package, part), Placed::of(element));
             found
                 .entry(id.to_owned())
                 .and_modify(|held| *held = None)
-                .or_insert(Some(painted));
+                .or_insert(Some(stated));
         }
-        Look {
-            colours: found.into_iter().filter_map(|(id, p)| Some((id, p?))).collect(),
+        let mut look = Look::default();
+        for (id, stated) in found {
+            if let Some((painted, placed)) = stated {
+                look.boxes.insert(id.clone(), placed);
+                look.colours.insert(id, painted);
+            }
         }
+        look
     }
 
     /// What the shape `id` states.
     #[must_use]
     pub fn get(&self, id: &str) -> Option<&Painted> {
         self.colours.get(id)
+    }
+
+    /// The numbers the shape `id` is drawn by.
+    #[must_use]
+    pub fn placed(&self, id: &str) -> Option<&Placed> {
+        self.boxes.get(id)
     }
 }
 
@@ -324,6 +339,9 @@ impl Record {
                 continue;
             };
             record.look.colours.insert(theirs.clone(), painted.clone());
+            if let Some(placed) = look.placed(theirs) {
+                record.look.boxes.insert(theirs.clone(), placed.clone());
+            }
             if theirs != mine {
                 record.renamed.insert(theirs.clone(), mine.clone());
             }
@@ -337,6 +355,12 @@ impl Record {
         self.look.get(theirs).filter(|_| self.copy_id(theirs) == mine)
     }
 
+    /// The numbers the sample's shape `theirs` was drawn by, as [`Record::base`].
+    #[must_use]
+    pub fn placed(&self, theirs: &str, mine: &str) -> Option<&Placed> {
+        self.look.placed(theirs).filter(|_| self.copy_id(theirs) == mine)
+    }
+
     /// The shapes recorded: the sample's id, the copy's, and what the sample's stated.
     pub fn shapes(&self) -> impl Iterator<Item = (&str, &str, &Painted)> {
         let shapes = self.look.colours.iter();
@@ -348,7 +372,9 @@ impl Record {
         self.renamed.get(theirs).map_or(theirs, String::as_str)
     }
 
-    /// As kept: the sample, `shapes` by its ids, and the copy's `ids` of them where they differ.
+    /// As kept: the sample, `shapes` and their `boxes` (those that state any) by its ids, and
+    /// the copy's `ids` of them where they differ. A reader that knows no `boxes` passes over
+    /// them.
     fn to_json(&self) -> Value {
         let shapes = self.look.colours.iter();
         let shapes: Map<String, Value> = shapes.map(|(id, p)| (id.clone(), p.to_json())).collect();
@@ -361,6 +387,11 @@ impl Record {
             out.insert("elsewhere".into(), json!(true));
         }
         out.insert("shapes".into(), Value::Object(shapes));
+        if !self.look.boxes.is_empty() {
+            let boxes = self.look.boxes.iter();
+            let boxes: Map<String, Value> = boxes.map(|(id, p)| (id.clone(), Value::from(p.kept()))).collect();
+            out.insert("boxes".into(), Value::Object(boxes));
+        }
         if !self.renamed.is_empty() {
             out.insert("ids".into(), json!(self.renamed));
         }
@@ -371,6 +402,7 @@ impl Record {
     fn parse(value: &Value) -> Option<Record> {
         let shapes = value.get("shapes")?.as_object()?.iter();
         let ids = value.get("ids").and_then(Value::as_object);
+        let boxes = value.get("boxes").and_then(Value::as_object);
         Some(Record {
             sample: Sample {
                 id: u32::try_from(value.get("id")?.as_u64()?).ok()?,
@@ -380,6 +412,11 @@ impl Record {
             look: Look {
                 colours: shapes
                     .map(|(id, p)| Some((id.clone(), Painted::parse(p)?)))
+                    .collect::<Option<_>>()?,
+                boxes: boxes
+                    .into_iter()
+                    .flatten()
+                    .map(|(id, p)| Some((id.clone(), Placed::parse(p.as_str()?)?)))
                     .collect::<Option<_>>()?,
             },
             renamed: ids
@@ -455,7 +492,13 @@ pub fn recorded(
             value = Some(text);
             break;
         }
-        of.pop();
+        let last = match of.as_mut_slice() {
+            [only] => only.as_object_mut().and_then(|r| r.remove("boxes")),
+            _ => None,
+        };
+        if last.is_none() {
+            of.pop();
+        }
     }
     slide_stored(package, part, SAMPLE_TAG, value.as_deref())
 }
@@ -464,7 +507,7 @@ pub fn recorded(
 /// still looking as it does, keeping its record and `others`, those the sample itself has
 /// ([`records`]); a `p14:creationId` given where it has none, as PowerPoint gives a slide it
 /// duplicates. `None` where nothing tells it from any slide of its layout (placeholders only,
-/// no colour stated). A shape of its own that states no colour is recorded as
+/// no colour or box stated). A shape of its own that states no colour is recorded as
 /// stating none: else a colour a copy then gives it would read as one nothing records.
 ///
 /// # Errors
@@ -485,7 +528,7 @@ pub fn copied(
             .and_then(|s| s.child_elements().find_map(|c| child(c, "nvPr")))
             .is_some_and(|nv| child(nv, "ph").is_some())
     };
-    let states = look.colours.values().any(Painted::states);
+    let states = look.colours.values().any(Painted::states) || !look.boxes.values().all(Placed::is_empty);
     if !states && index.shapes().iter().all(|s| placeholder(&s.path)) {
         return Ok(None);
     }

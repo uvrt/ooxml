@@ -9,9 +9,10 @@
 //! Must not: read a deck, or decide which shapes are paired.
 
 use super::bring::{first, Unbrought};
-use super::colours::{Choice, Kept, Place};
+use super::colours::{Kept, Place};
 use super::pair::{put_in_place, replace, Pair, GRAPHIC_FRAME, STRUCTURE};
 use super::text::follow_body;
+use super::whose::Choice;
 use ooxml_schema::orders::local::{TABLE, TABLE_CELL, TABLE_CELL_PROPERTIES};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, children};
@@ -31,7 +32,9 @@ pub(super) fn frame_box(pair: &mut Pair<'_, '_>, sample: &Element, target: &mut 
     if pair.sides.same(Some(theirs), mine.as_deref()) {
         return Ok(());
     }
-    let mut new = Owned::open(&pair.sides.bring(theirs)?);
+    let table = first(sample, "tbl").is_some();
+    let settled = pair.settle(|w| w.place(table), |said| said);
+    let mut new = Owned::open(&pair.sides.bring(&settled.boxed(theirs))?);
     let closed = target.clone().close();
     if let (Some(s_tbl), Some(c_tbl)) = (first(sample, "tbl"), first(&closed, "tbl")) {
         let rows = children(c_tbl, "tr").count();

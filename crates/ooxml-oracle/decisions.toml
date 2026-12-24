@@ -183,6 +183,10 @@ id = "follow-no-stray-rels-2026-12-09"
 reason = "ppt_follow_sample: a sample run's hyperlinks are dropped before its formatting is brought, so their relationships are not carried and none is left stray in the copy's rels (0.1 left them); main's ruling on T5e-3b"
 
 [[decision]]
+id = "follow-own-boxes-2026-12-24"
+reason = "ppt_follow_sample keeps a size or place a copy set itself (box, turn, flips, preset and adjustments, freeform; each number for itself) as follow-own-colours-2026-12-24 keeps a colour, and says one the sample changed too, or that nothing records, once per shape (kept_boxes; not_followed, kind boxes; take gives the sample's); 0.1 laid the sample's over every copy's (round 78); main's ruling 2026-12-24"
+
+[[decision]]
 id = "follow-own-colours-2026-12-24"
 reason = "ppt_follow_sample keeps a colour a copy set itself (fill, outline, text, table cell: a value's step on a scale) where the sample's revision did not change the sample's, and where both changed keeps the copy's and says so (not_followed, kind colours); a slide duplicated or imported keeps the colours it was made with in a slide tag (UVRT_SAMPLE), so its package has a tags part more, and a copy without one keeps its colours and is said to; a text colour the sample changed reaches runs that state one (0.1 laid the sample's fill over every copy's and left such runs; round 74, request 7); main's ruling 2026-12-24"
 
