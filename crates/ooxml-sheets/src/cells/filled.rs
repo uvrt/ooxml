@@ -7,7 +7,7 @@
 //!
 //! Must not: say whether a value is old ([`crate::calculated::Serving`] does).
 
-use crate::store::{FormulaKind, FormulaRef};
+use crate::store::FormulaRef;
 use crate::{Area, Cell};
 
 /// What a cell without a formula of its own has of a block that fills it.
@@ -30,7 +30,7 @@ pub(super) struct Fills {
 
 /// The cells `formula` fills, where they are more than its own.
 pub(crate) fn block_of(formula: &FormulaRef<'_>) -> Option<Area> {
-    let fills = matches!(formula.kind(), FormulaKind::Array | FormulaKind::DataTable);
+    let fills = formula.kind().fills();
     let area = formula.reference().filter(|_| fills).and_then(super::area_of)?;
     (area.first != area.last).then_some(area)
 }
