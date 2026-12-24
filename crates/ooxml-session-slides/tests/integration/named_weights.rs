@@ -1,9 +1,9 @@
-//! A weight's own family name (`Open Sans Light`) laid out, checked and drawn in the same face
+//! A weight's own family name (`Open Sans Medium`) laid out, checked and drawn in the same face
 //! (production round 76, decision named-weights-drawn-2026-12-24): with the cuts in the
 //! application's font folder and without, a variable face's instance, a second family, a bold
 //! run in a weight with no bold, and a weight nobody holds. The cuts are made up from the
-//! bundle's faces (`ooxml_fonts::testing::MadeCut`), a light one narrower and a semibold one
-//! wider than their regular.
+//! bundle's faces (`ooxml_fonts::testing::MadeCut`), a medium one narrower and an extra bold
+//! one wider than their regular.
 
 use crate::common::{call, session_of, DECK};
 use ooxml_base::Style;
@@ -18,8 +18,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 const TEXT: &str = "The harbour committee reviews the new ferry timetable before the season opens";
-/// The light cut's and the semibold's advances, in thousandths of the regular's.
-const CUTS: [(&str, u16, u32); 2] = [("Light", 300, 950), ("SemiBold", 600, 1050)];
+/// The cuts the bundle has not, and their advances in thousandths of the regular's: a narrower
+/// one and a wider one.
+const CUTS: [(&str, u16, u32); 2] = [("Medium", 500, 950), ("ExtraBold", 800, 1050)];
 
 /// A text box: its face, bold, and its left, top, width and height in points.
 type Box = (&'static str, bool, [i64; 4]);
@@ -142,15 +143,17 @@ fn check(s: &Session, doc: &str) -> Value {
     reply
 }
 
-const EACH: [(&str, bool); 9] = [
+const EACH: [(&str, bool); 11] = [
     ("Open Sans", false),
+    ("Open Sans Medium", false),
+    ("Open Sans Extrabold", false),
+    ("Open Sans ExtraBold", true),
     ("Open Sans Light", false),
-    ("Open Sans Semibold", false),
     ("Open Sans SemiBold", true),
-    ("Harbour Serif Light", false),
+    ("Harbour Serif Medium", false),
     ("Raleway Light", false),
     ("Lato Light", false),
-    ("Open Sans Medium", true),
+    ("Open Sans Demibold", true),
     ("Nosuchface Light", false),
 ];
 
@@ -159,7 +162,7 @@ fn a_named_weight_is_drawn_as_wide_as_it_is_laid_out() {
     let boxes: Vec<Box> = EACH
         .iter()
         .zip(0..)
-        .map(|((f, b), n)| (*f, *b, [20, 20 + 40 * n, 680, 30]))
+        .map(|((f, b), n)| (*f, *b, [20, 10 + 35 * n, 680, 30]))
         .collect();
     for held in [true, false] {
         let (s, faces) = opened(&format!("wide-{held}"), held);
@@ -177,23 +180,23 @@ fn a_named_weight_is_drawn_as_wide_as_it_is_laid_out() {
             );
         }
         // the cuts are told apart by their widths
-        let (light, regular) = (
-            laid_out(&faces, "Open Sans Light", false),
+        let (medium, regular) = (
+            laid_out(&faces, "Open Sans Medium", false),
             laid_out(&faces, "Open Sans", false),
         );
-        assert_eq!(held, light < regular * 0.96, "{light} {regular}");
-        let bold = laid_out(&faces, "Open Sans SemiBold", true) / laid_out(&faces, "Open Sans SemiBold", false);
-        assert_eq!(held, bold < 1.005, "a semibold is not made heavier: {bold}");
+        assert_eq!(held, medium < regular * 0.96, "{medium} {regular}");
+        let bold = laid_out(&faces, "Open Sans ExtraBold", true) / laid_out(&faces, "Open Sans ExtraBold", false);
+        assert_eq!(held, bold < 1.005, "an extra bold is not made heavier: {bold}");
     }
 }
 
 /// The three facts of where text stands come from the layout the picture is drawn from. The
-/// light text of the first box is one line of 507 pt in its own cut, and two in the regular
+/// text of the first box is one line of 507 pt in its own cut, and two in the regular
 /// (530 pt); not wrapped, it stays on the slide and clear of the box at its right in its own cut
 /// alone.
 #[test]
 fn check_sees_the_text_that_is_drawn() {
-    let name = "Open Sans Light";
+    let name = "Open Sans Medium";
     for held in [true, false] {
         let (s, _) = opened(&format!("check-{held}"), held);
         let open = |boxes: &[Box], wrap| {
@@ -213,7 +216,7 @@ fn check_sees_the_text_that_is_drawn() {
             "{reply}"
         );
         // what the check says of the face: nothing where it is held, else one line
-        let said = json!("face 'Open Sans Light' is not on this server: measured and drawn as Open Sans");
+        let said = json!("face 'Open Sans Medium' is not on this server: measured and drawn as Open Sans");
         let warned = reply["warnings"].as_array().is_some_and(|w| w.contains(&said));
         assert_eq!(warned, !held, "{reply}");
 
@@ -230,10 +233,10 @@ fn check_sees_the_text_that_is_drawn() {
     }
 }
 
-/// Text past the edge of the 720 pt wide slide: 503 pt long in its light cut, 530 in the regular.
+/// Text past the edge of the 720 pt wide slide: 503 pt long in its own cut, 530 in the regular.
 #[test]
 fn text_past_the_slides_edge_is_off_slide() {
-    let name = "Open Sans Light";
+    let name = "Open Sans Medium";
     for held in [true, false] {
         let (s, _) = opened(&format!("edge-{held}"), held);
         let past = |bytes| {
@@ -308,10 +311,10 @@ fn blank_lines_past_the_edge_are_not_off_slide() {
 #[test]
 fn the_live_view_names_the_cut_render_draws() {
     let boxes: [Box; 2] = [
-        ("Open Sans Light", false, [20, 20, 680, 30]),
-        ("Open Sans SemiBold", true, [20, 60, 680, 30]),
+        ("Open Sans Medium", false, [20, 20, 680, 30]),
+        ("Open Sans ExtraBold", true, [20, 60, 680, 30]),
     ];
-    for (held, weights) in [(true, ["300", "600"]), (false, ["", "bold"])] {
+    for (held, weights) in [(true, ["500", "800"]), (false, ["", "bold"])] {
         let (s, _) = opened(&format!("feed-{held}"), held);
         let id = s.open(deck(&boxes, "none"), DocKind::Pptx, "deck.pptx").unwrap();
         let fed = Value::Object(s.feed(&id, None, true, &CallContext::default()).unwrap().changes).to_string();
@@ -319,7 +322,7 @@ fn the_live_view_names_the_cut_render_draws() {
             let attr = format!(r#"font-weight=\"{weight}\""#);
             assert_eq!(fed.contains(&attr), !weight.is_empty(), "{held} {attr}: {fed}");
         }
-        assert!(fed.contains("'Open Sans Light', 'Open Sans', sans-serif"), "{fed}");
+        assert!(fed.contains("'Open Sans Medium', 'Open Sans', sans-serif"), "{fed}");
     }
 }
 

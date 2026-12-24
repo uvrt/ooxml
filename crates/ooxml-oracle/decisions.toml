@@ -267,6 +267,10 @@ id = "open-sans-italic-2026-12-16"
 reason = "the font bundle ships Open Sans 3.003's static Italic and Bold Italic (googlefonts/opensans bd7e3763, OFL 1.1) and italic Open Sans is laid out with their advances and drawn in them, not slanted from the upright cuts; measured: PowerPoint's line breaks of Open Sans's eight boxes in powerpoint/observations/italic-cuts.json with those cuts installed; user decision 2026-12-16, lane p5-f5h"
 
 [[decision]]
+id = "open-sans-weights-2026-12-24"
+reason = "the font bundle ships Open Sans 3.003's static Light, Light Italic, SemiBold and SemiBold Italic (googlefonts/opensans bd7e3763, OFL 1.1), and slide text named Open Sans Light or SemiBold (either spelling) is laid out, checked and drawn in them, not in the family's regular; a static cut of the bundle that names the family it is a weight of (name ID 16) is found by its own names, of whichever family; measured: PowerPoint's line breaks of 32 made-up boxes, 28 the same and four near ties (powerpoint/observations/open-sans-weights.json), and its widths (named-weight-files.json); round 76, lane r76-opensans, user decision 2026-12-24"
+
+[[decision]]
 id = "optimistic-batches-2026-11-25"
 reason = "batches are optimistic; the user's decision"
 

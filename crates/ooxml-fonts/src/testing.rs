@@ -94,7 +94,8 @@ pub fn repo_office_tables() -> Arc<OfficeTables> {
 pub struct MadeCut<'a> {
     /// The bundle's file it is made from.
     pub from: &'a str,
-    /// Its typographic family (name ID 16) and subfamily (17); name ID 1 is both.
+    /// Its typographic family (name ID 16) and subfamily (17); name ID 1 is both, an italic
+    /// cut's ("Light Italic") that of its upright.
     pub names: (&'a str, &'a str),
     /// Its `OS/2` weight class.
     pub weight: u16,
@@ -138,9 +139,13 @@ impl MadeCut<'_> {
         let postscript = full
             .replacen(&format!(" {sub}"), &format!("-{sub}"), 1)
             .replace(' ', "");
+        let (legacy, style) = match full.strip_suffix(" Italic") {
+            Some(upright) => (upright, "Italic"),
+            None => (full.as_str(), "Regular"),
+        };
         let own = [
-            (1, full.as_str()),
-            (2, "Regular"),
+            (1, legacy),
+            (2, style),
             (4, &full),
             (6, &postscript),
             (16, family),

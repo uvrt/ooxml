@@ -57,15 +57,15 @@ fn open_sans(sub: &str, weight: u16, advances: u32) -> MadeCut<'_> {
 fn a_weight_in_a_folder_is_measured_and_drawn_as_itself_in_any_spelling() {
     let r = resolver(
         "weights",
-        &[open_sans("Light", 300, 960), open_sans("SemiBold", 600, 1040)],
+        &[open_sans("Medium", 500, 960), open_sans("ExtraBold", 800, 1040)],
     );
     let regular = width(&r.face("Open Sans"), Style::REGULAR);
     for (name, weight, scale) in [
-        ("Open Sans Light", 300, 0.96),
-        ("open sans light", 300, 0.96),
-        ("OpenSans-Light", 300, 0.96),
-        ("Open Sans SemiBold", 600, 1.04),
-        ("Open Sans Semibold", 600, 1.04),
+        ("Open Sans Medium", 500, 0.96),
+        ("open sans medium", 500, 0.96),
+        ("OpenSans-Medium", 500, 0.96),
+        ("Open Sans ExtraBold", 800, 1.04),
+        ("Open Sans Extrabold", 800, 1.04),
     ] {
         let face = r.face(name);
         assert_eq!(face.standing, Standing::Own, "{name}");
@@ -159,14 +159,58 @@ fn a_variable_faces_named_instances_are_its_weights() {
     );
 }
 
+/// The bundle's static weights (decision open-sans-weights-2026-12-24): each found by its own
+/// name however it is spelt, with its own italic; a bold run stays the weight's own cut. A
+/// folder's other copy of one is not used.
+#[test]
+fn the_bundles_static_weights_are_found_by_their_names() {
+    let r = resolver("bundled", &[open_sans("Light", 300, 1500)]);
+    let regular = width(&r.face("Open Sans"), Style::REGULAR);
+    for (name, weight) in [
+        ("Open Sans Light", 300),
+        ("open sans light", 300),
+        ("OpenSans-Light", 300),
+        ("Open Sans SemiBold", 600),
+        ("Open Sans Semibold", 600),
+    ] {
+        let face = r.face(name);
+        assert_eq!((face.standing, face.apart), (Standing::Own, false), "{name}");
+        assert_eq!(
+            (face.cut(false, false).weight, face.cut(true, false).weight),
+            (weight, weight),
+            "{name}"
+        );
+        assert_eq!(width(&face, Style::REGULAR) < regular, weight < 400, "{name}");
+        assert_eq!(
+            width(&face, Style::BOLD),
+            width(&face, Style::REGULAR),
+            "{name}: bold is the same cut"
+        );
+        if name.starts_with("OpenSans-") {
+            continue; // a PostScript name is one cut's alone
+        }
+        for bold in [false, true] {
+            let italic = face.cut(bold, true);
+            assert_eq!(
+                (italic.weight, italic.italic, italic.slanted),
+                (weight, true, false),
+                "{name}"
+            );
+            assert!(
+                width(&face, Style::new(bold, true)) < width(&face, Style::REGULAR),
+                "{name}: the italic's own widths"
+            );
+        }
+    }
+}
+
 #[test]
 fn a_weight_nothing_holds_is_the_familys_upright_and_an_unknown_face_calibri() {
     let r = bare();
     let calibri = width(&r.face("Calibri"), Style::REGULAR);
     for name in [
-        "Open Sans Light",
-        "Open Sans Semibold",
         "Open Sans Medium",
+        "Open Sans ExtraBold",
         "Open Sans Demibold",
         "Open Sans Bold",
     ] {
@@ -228,7 +272,7 @@ fn the_bundles_copy_wins_over_a_folders_that_differs() {
 /// The names of a folder are read once, with many decks asking at the same time.
 #[test]
 fn a_folders_names_are_read_once_for_every_deck() {
-    let folder = font_folder("shared", &[("light.ttf", open_sans("Light", 300, 960).file())]);
+    let folder = font_folder("shared", &[("light.ttf", open_sans("Medium", 500, 960).file())]);
     let tables = Arc::new(FolderTables::application(
         Arc::new(RepoDisk),
         std::slice::from_ref(&folder),
@@ -236,7 +280,7 @@ fn a_folders_names_are_read_once_for_every_deck() {
     let answers: Vec<_> = std::thread::scope(|s| {
         let ask = || {
             let r = FaceResolver::new(Default::default(), repo_office_tables(), Some(Arc::clone(&tables)));
-            r.face("Open Sans Light")
+            r.face("Open Sans Medium")
         };
         let threads: Vec<_> = (0..8).map(|_| s.spawn(ask)).collect();
         threads.into_iter().map(|t| t.join().unwrap()).collect()

@@ -32,14 +32,14 @@ fn open_sans() -> Faces<'static> {
     }
 }
 
-fn body(text: &str, size: f64, bold: bool, italic: bool) -> TextBody {
+fn body(family: &str, text: &str, size: f64, bold: bool, italic: bool) -> TextBody {
     TextBody {
         paragraphs: vec![Paragraph {
             runs: vec![TextRun {
                 text: text.into(),
                 properties: RunProperties {
                     font_size: Some(size),
-                    font_family: Some("Open Sans".into()),
+                    font_family: Some(family.into()),
                     bold,
                     italic,
                     ..RunProperties::default()
@@ -111,11 +111,76 @@ fn open_sans_breaks_where_powerpoint_breaks_it() {
             .iter()
             .map(|l| l["text"].as_str().expect("line text").trim_end().to_owned())
             .collect();
-        let body = body(text, size, style.starts_with("bold"), style.ends_with("italic"));
+        let body = body(
+            "Open Sans",
+            text,
+            size,
+            style.starts_with("bold"),
+            style.ends_with("italic"),
+        );
         assert_eq!(lines(&body, width), powerpoint, "{case}");
         checked += 1;
     }
     assert_eq!(checked, 24, "every observed upright and bold box");
+}
+
+/// Open Sans Light and SemiBold, the bundle's own cuts, set bold or not, break into PowerPoint's
+/// lines but for four near ties (decision open-sans-weights-2026-12-24, `powerpoint/probes/open_sans_weights_probe.py`),
+/// each line within a point of PowerPoint's width.
+#[test]
+fn open_sans_weights_break_where_powerpoint_breaks_them() {
+    let observed: serde_json::Value =
+        serde_json::from_str(include_str!("../../powerpoint/observations/open-sans-weights.json"))
+            .expect("open-sans-weights.json");
+    let measure = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
+    let (mut checked, mut misses) = (0, Vec::new());
+    for (case, seen) in observed["cases"].as_object().expect("cases") {
+        let family = seen["family"].as_str().expect("family");
+        let text = observed["texts"][seen["text"].as_str().expect("text")]
+            .as_str()
+            .expect("a text");
+        let bold = seen["style"] == "bold";
+        let size = seen["size"].as_f64().expect("size");
+        let powerpoint: Vec<&str> = seen["lines"]
+            .as_array()
+            .expect("lines")
+            .iter()
+            .map(|l| l["text"].as_str().expect("line text").trim_end())
+            .collect();
+        let ours = lines(
+            &body(family, text, size, bold, false),
+            seen["width"].as_f64().expect("width"),
+        );
+        if ours != powerpoint {
+            misses.push(case.clone());
+        }
+        let faces = Faces {
+            latin: Some(family),
+            ..open_sans()
+        };
+        for line in seen["lines"].as_array().expect("lines") {
+            // the line's last blank included
+            let text = line["text"].as_str().expect("line text");
+            let ours = measure.width(text, size, Style::new(bold, false), faces) * 0.75;
+            let theirs = line["width"].as_f64().expect("line width");
+            assert!((ours - theirs).abs() < 1.0, "{case} {text}: {ours:.2} {theirs:.2}");
+        }
+        checked += 1;
+    }
+    assert_eq!(checked, 32, "every box");
+    // Four near ties: by the files' advances the line PowerPoint keeps whole is 0.1 to 0.43 pt
+    // wider than its box ("units; WAVY Kites," is 190.41 pt in 190; PowerPoint's own width for it
+    // is 0.4 pt less), so its last word goes to the next line here. Cause not found.
+    assert_eq!(
+        misses,
+        [
+            "Open Sans Light|prose-bold-24@190",
+            "Open Sans Light|mixed-regular-24@190",
+            "Open Sans SemiBold|mixed-regular-14@190",
+            "Open Sans SemiBold|mixed-bold-14@190"
+        ],
+        "boxes that break otherwise than PowerPoint"
+    );
 }
 
 /// The table is the bundled faces' own: a string's width is the sum of the Regular file's

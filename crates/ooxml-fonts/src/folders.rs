@@ -233,13 +233,17 @@ impl FolderTables {
         built().entry(key).or_insert(cuts).clone()
     }
 
-    /// [`FolderTables::cuts`] of a name that is a weight of a variable face, other than its
-    /// regular and its bold.
+    /// [`FolderTables::cuts`] of a name that is a weight's own, other than the regular's and the
+    /// bold's: a variable face's, or a static cut's (one that also names, as name ID 16, the
+    /// family it is a weight of).
     pub(crate) fn weight(&self, name: &str) -> Option<Arc<FileCuts>> {
         let found = self.find(name);
         let (_, face, at) = found.iter().find(|(slot, ..)| *slot == (false, false))?;
-        let own = face.found.axis.is_some() && !matches!(at, Some(400 | 700));
-        (own && face.at.is_some()).then(|| self.cuts(name)).flatten()
+        let own = match face.found.axis {
+            Some(_) => face.at.is_some() && !matches!(at, Some(400 | 700)),
+            None => face.by != By::Typographic && !face.found.typographic.is_empty(),
+        };
+        own.then(|| self.cuts(name)).flatten()
     }
 
     /// [`FolderTables::cuts`] of the family of a variable face whose file is, unvaried, another
@@ -381,4 +385,57 @@ pub(crate) fn walk(store: &dyn FontStore, root: &str) -> Option<Vec<String>> {
 /// `paths` sorted by path component, as Python sorts paths.
 pub(crate) fn sort_paths(paths: &mut [String]) {
     paths.sort_by(|a, b| a.split('/').cmp(b.split('/')));
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::{Folder, FolderTables, Location};
+    use crate::testing::{font_folder, MadeCut, RepoDisk};
+    use std::sync::Arc;
+
+    /// Of a static family, the names that are a weight's own give that weight, its italic with
+    /// it; the family's name, and one of a file that names no other family, give none.
+    #[test]
+    fn a_static_cut_is_a_weight_where_it_names_the_family_it_is_of() {
+        let made = |from, sub, weight| MadeCut {
+            from,
+            names: ("Harbour Serif", sub),
+            weight,
+            advances: 1000,
+        };
+        let tinos = |cut: &str| std::fs::read(format!("{}/Tinos-{cut}.ttf", crate::testing::REPO_BUNDLE)).unwrap();
+        let folder = font_folder(
+            "static-weights",
+            &[
+                ("light.ttf", made("Tinos-Regular.ttf", "Light", 300).file()),
+                ("light-italic.ttf", made("Tinos-Italic.ttf", "Light Italic", 300).file()),
+                ("regular.ttf", tinos("Regular")),
+                ("bold.ttf", tinos("Bold")),
+            ],
+        );
+        let path = folder.clone();
+        let location = Location::Folder;
+        let tables = FolderTables::new(Arc::new(RepoDisk), &[Folder { location, path }]);
+        for name in ["Harbour Serif Light", "harbour serif LIGHT", "HarbourSerif-Light"] {
+            let found = tables.weight(name).unwrap();
+            assert_eq!(found.cuts.map(|c| c.weight), [300; 4], "{name}");
+        }
+        let light = tables.weight("Harbour Serif Light").unwrap();
+        assert_eq!(light.family, "Harbour Serif");
+        assert_eq!(
+            light.cuts.map(|c| (c.italic, c.slanted)),
+            [(false, false), (true, false)].repeat(2)[..]
+        );
+        for name in [
+            "Harbour Serif",
+            "Harbour Serif Medium",
+            "Tinos",
+            "Tinos Bold",
+            "Tinos Regular",
+        ] {
+            assert!(tables.weight(name).is_none(), "{name}");
+        }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 }
