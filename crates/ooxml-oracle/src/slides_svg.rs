@@ -828,7 +828,10 @@ fn equal_by<'k>(
         let scaled = scaled || *name == "custom-path-scale";
         let equal = match count {
             1 => p == r || (scaled && near(&p, &r)),
-            _ => equal_by(&erasers[n + 1..], count - 1, &p, &r, scaled).is_some(),
+            _ => erasers
+                .get(n + 1..)
+                .and_then(|rest| equal_by(rest, count - 1, &p, &r, scaled))
+                .is_some(),
         };
         equal.then_some(*known)
     })

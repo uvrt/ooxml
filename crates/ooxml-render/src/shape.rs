@@ -558,19 +558,7 @@ pub fn render_image(image: &Image, painter: &mut Painter<'_>) -> Element {
         inner.push(picture(&href, left, top, dw, dh, blip.as_ref()));
     }
     if let Some(outline) = &image.outline {
-        let mut styles = vec![Attr {
-            name: "fill",
-            value: Value::Word("none".into()),
-        }];
-        let shape = image.geometry.clone().unwrap_or_default();
-        let geometry = render_geometry(&shape, w, h, None);
-        styles.extend(line_attrs(
-            cornered(Some(outline), &shape, image.three_d.as_ref(), painter).as_deref(),
-            &geometry,
-            t,
-            painter,
-        ));
-        inner.push(styled(geometry, styles));
+        inner.push(picture_line(image, outline, (w, h), painter));
     }
     let relief = render_bevel(
         image.three_d.as_ref(),
@@ -578,6 +566,19 @@ pub fn render_image(image: &Image, painter: &mut Painter<'_>) -> Element {
         three_d_bounds(w, h, image.outline.as_ref()),
     );
     cut(cast, t, painter, clip, under_relief(relief, inner))
+}
+
+/// A picture's outline, on its shape.
+fn picture_line(image: &Image, outline: &Outline, (w, h): (f64, f64), painter: &mut Painter<'_>) -> Element {
+    let shape = image.geometry.clone().unwrap_or_default();
+    let geometry = render_geometry(&shape, w, h, None);
+    let outline = cornered(Some(outline), &shape, image.three_d.as_ref(), painter);
+    let mut styles = vec![Attr {
+        name: "fill",
+        value: Value::Word("none".into()),
+    }];
+    styles.extend(line_attrs(outline.as_deref(), &geometry, &image.transform, painter));
+    styled(geometry, styles)
 }
 
 /// A picture's `drawn` placed by `t`, cut to its shape by `clip`: a clip beside a filter cuts what
