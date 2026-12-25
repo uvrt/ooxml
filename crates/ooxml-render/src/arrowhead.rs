@@ -291,18 +291,11 @@ pub fn render_arrowheads(outline: Option<&Outline>, ends: &[PathEnd; 2], dpi: f6
 ///   is drawn straight on from there;
 /// - line and heads are one paint: a gradient runs on, a see-through one shows no overlap.
 ///
-/// `Err` gives the geometry and the attributes back where there is no head to draw.
-#[allow(clippy::type_complexity, clippy::result_large_err)]
-pub fn with_heads(
-    geometry: Element,
-    outline: Option<&Outline>,
-    fill: Vec<Attr>,
-    line: Vec<Attr>,
-    dpi: f64,
-) -> Result<Element, (Element, Vec<Attr>, Vec<Attr>)> {
-    let Some(outline) = outline.filter(|o| matches!(o.fill, Some(Fill::Solid(_) | Fill::Gradient(_)))) else {
-        return Err((geometry, fill, line));
-    };
+/// `None` where there is no head to draw.
+pub fn with_heads(geometry: &Element, outline: &Outline, fill: &[Attr], line: &[Attr], dpi: f64) -> Option<Element> {
+    if !matches!(outline.fill, Some(Fill::Solid(_) | Fill::Gradient(_))) {
+        return None;
+    }
     let width = emu_to_px_at(outline.width, dpi);
     let head = Head::of(outline.head_end.as_ref(), width, dpi, LineEnds::Chord);
     let tail = Head::of(outline.tail_end.as_ref(), width, dpi, LineEnds::Chord);
@@ -314,17 +307,15 @@ pub fn with_heads(
                 Child::Text(_) => None,
             })
             .collect(),
-        None => vec![&geometry],
+        None => vec![geometry],
     };
     let open: Vec<Option<Vec<Subpath>>> = parts.iter().map(|p| open_paths(p)).collect();
-    let (Some(first), Some(last)) = (
-        open.iter().position(Option::is_some),
-        open.iter().rposition(Option::is_some),
-    ) else {
-        return Err((geometry, fill, line));
-    };
+    let (first, last) = (
+        open.iter().position(Option::is_some)?,
+        open.iter().rposition(Option::is_some)?,
+    );
     if head.is_none() && tail.is_none() {
-        return Err((geometry, fill, line));
+        return None;
     }
     let paint = Paint {
         value: line
@@ -341,18 +332,18 @@ pub fn with_heads(
         ];
         let Some(paths) = paths.filter(|_| ends.iter().any(Option::is_some)) else {
             let mut held = Element::open(Tag::G);
-            held.attrs.extend(fill.iter().chain(&line).cloned());
+            held.attrs.extend(fill.iter().chain(line).cloned());
             out.push(held.holding(vec![part.clone()]));
             continue;
         };
         if !without(part, "fill") && !fill.iter().any(|a| a.value == Value::Word("none".to_owned())) {
             let mut inside = part.clone();
-            inside.prepend(fill.clone());
+            inside.prepend(fill.to_vec());
             out.push(inside);
         }
-        out.push(headed(&paths, ends, &line, &paint));
+        out.push(headed(&paths, ends, line, &paint));
     }
-    Ok(Element::open(Tag::G).holding(out))
+    Some(Element::open(Tag::G).holding(out))
 }
 
 /// The subpaths of a stroked path that may have heads; `None` for a part that has none.

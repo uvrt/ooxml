@@ -233,20 +233,16 @@ fn headed(outline: Option<&Outline>, painter: &Painter<'_>) -> bool {
 fn drawn_geometry(
     geometry: Element,
     outline: Option<&Outline>,
-    fill: Vec<Attr>,
+    mut fill: Vec<Attr>,
     line: Vec<Attr>,
     painter: &Painter<'_>,
 ) -> Element {
-    let (geometry, mut styles, line) = if headed(outline, painter) {
-        match with_heads(geometry, outline, fill, line, painter.dpi) {
-            Ok(drawn) => return drawn,
-            Err(back) => back,
-        }
-    } else {
-        (geometry, fill, line)
-    };
-    styles.extend(line);
-    styled(geometry, styles)
+    let heads = outline.filter(|_| headed(outline, painter));
+    if let Some(drawn) = heads.and_then(|o| with_heads(&geometry, o, &fill, &line, painter.dpi)) {
+        return drawn;
+    }
+    fill.extend(line);
+    styled(geometry, fill)
 }
 
 /// What a line straight across or down draws within, its arrowheads too: it has no box a
