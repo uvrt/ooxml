@@ -21,6 +21,7 @@ mod links;
 mod markdown;
 mod named_weights;
 mod new_deck;
+mod one_id;
 mod opened_problems;
 mod redline;
 mod resave;

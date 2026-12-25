@@ -2,7 +2,7 @@
 //! name another editor's since their version came in (`ooxml_slides::given`): a changing
 //! call's refused with both named ([`Addressed::of`], where every address a tool declares
 //! passes; [`in_flight`], for their version landing while the call runs; [`in_text`], for a
-//! slide named in a text), a reading call's read as the file has them; and a reply that names
+//! slide named in a text; [`named`], for an undo's scope), a reading call's read as the file has them; and a reply that names
 //! one says whose it is ([`said`]).
 //!
 //! Must not: resolve an address on a deck, or keep one (the deck's ledger does).
@@ -27,21 +27,31 @@ pub(crate) struct Addressed {
 }
 
 impl Addressed {
-    /// The addresses of `tool`'s call `arguments` read against `given`.
+    /// The addresses of `tool`'s call `arguments` read against `given`; the slide an import
+    /// copies against `source`, those given of the deck it is in.
     ///
     /// # Errors
     /// `ambiguous` at the argument where a changing call's address was given for something
     /// else than the file has under it, naming the address of each; `invalid_arguments` for a
     /// `!` on any other address.
-    pub(crate) fn of(given: &Given, tool: &dyn Tool, arguments: &Map<String, Value>) -> Result<Addressed, ToolError> {
+    pub(crate) fn of(
+        given: &Given,
+        source: Option<&Given>,
+        tool: &dyn Tool,
+        arguments: &Map<String, Value>,
+    ) -> Result<Addressed, ToolError> {
         let spec = tool.spec();
         let mut paths = spec.paths(Holding::Refs);
         paths.extend(LAYOUTS.map(str::to_owned));
-        // (an import's slide is one of the deck it is copied from, which it does not change)
+        let mut read = Value::Object(arguments.clone());
         if arguments.get("source_doc").is_some_and(|doc| !doc.is_null()) {
             paths.retain(|path| path != "slide");
+            if let (Some(source), Some(slide)) = (source, read.get_mut("slide")) {
+                if let Some(address) = slide.as_str().map(|text| named(source, text, "slide")).transpose()? {
+                    *slide = Value::from(address);
+                }
+            }
         }
-        let mut read = Value::Object(arguments.clone());
         let mut sent = Vec::new();
         each_declared(&mut read, &paths, &mut |value, field| {
             let Some(text) = value.as_str() else { return Ok(()) };
@@ -55,14 +65,7 @@ impl Addressed {
                 Sent::Doubt(_) if !spec.flags.mutates => {}
                 Sent::Doubt(_) => return refused(given, text, field),
                 // (a layout's name, or any other text with a `!`, is no address: `Given::sent`)
-                Sent::Single(address) => {
-                    return Err(ToolError::refusal(
-                        Refusal::InvalidArguments,
-                        format!("{text}: {address} names one thing here: send it without !"),
-                        WayOut::one(Value::from(address)),
-                    )
-                    .at(field));
-                }
+                Sent::Single(address) => return Err(single(text, address, field)),
             }
             Ok(())
         })?;
@@ -73,6 +76,25 @@ impl Addressed {
             },
             sent,
         })
+    }
+}
+
+/// The refusal of `text`, `address` with a `!` where it names one thing.
+fn single(text: &str, address: String, field: &str) -> ToolError {
+    let message = format!("{text}: {address} names one thing here: send it without !");
+    ToolError::refusal(Refusal::InvalidArguments, message, WayOut::one(Value::from(address))).at(field)
+}
+
+/// The slide `text` names at the argument `field` outside a tool's own addresses (an undo's
+/// scope, the slide an import copies), its `!` taken off.
+///
+/// # Errors
+/// As [`Addressed::of`].
+pub(crate) fn named(given: &Given, text: &str, field: &str) -> Result<String, ToolError> {
+    match given.sent(text) {
+        Sent::Address(address) => Ok(address),
+        Sent::Doubt(_) => refused(given, text, field).map(|()| text.to_owned()),
+        Sent::Single(address) => Err(single(text, address, field)),
     }
 }
 

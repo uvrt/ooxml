@@ -302,29 +302,67 @@ pub(crate) fn member(root: &Element, local: &str) -> Option<Arc<Element>> {
     members.tree.children().get(at).and_then(Node::as_element).cloned()
 }
 
-/// A member of a part's shape tree: its place among the tree's children, its element, and
-/// its durable local id where it has one.
-pub(crate) type Member = (usize, Arc<Element>, Option<String>);
+/// The patches that make `made` of `merged`, the root of the sheet part `part` with shapes
+/// renumbered in place (every node at its place): each member changed replaced, keyed by its
+/// local id before -- as `here`, the version it comes from, had it: two may have shared one in
+/// `merged` -- and after; each other child of the root and of `p:cSld` changed, by the sheet.
+pub(crate) fn renumbered(part: &str, merged: &Element, made: &Element, here: &Element) -> Vec<Keyed> {
+    let (Some(old), Some(new)) = (members(merged), members(made)) else {
+        return Vec::new();
+    };
+    let here = members(here);
+    let local_of = |members: &Members, k: usize| match members.tokens.get(k) {
+        Some(Token::Member(local)) => Some(local.clone()),
+        _ => None,
+    };
+    let before = |element: &Arc<Element>, k: usize| {
+        let was = here.as_ref().and_then(|here| {
+            let mut nodes = here.tree.children().iter();
+            let k = nodes.position(|n| n.as_element().is_some_and(|e| Arc::ptr_eq(e, element)))?;
+            local_of(here, k)
+        });
+        was.or_else(|| local_of(&old, k))
+    };
+    let mut out = Vec::new();
+    for (k, was, is) in replaced(&old.tree, &new.tree) {
+        let locals = [before(was, k), local_of(&new, k)];
+        let mut keys: Vec<DeckKey> = Vec::new();
+        for local in locals.into_iter().flatten() {
+            let part = part.to_owned();
+            keys.push(DeckKey::Shape { part, local });
+        }
+        if keys.is_empty() {
+            keys.push(DeckKey::Sheet(part.to_owned()));
+        }
+        out.push((replacement(&old.path, k, was, is), keys));
+    }
+    let mut outside = |parent: &NodePath, old: &Element, new: &Element| {
+        for (k, was, is) in replaced(old, new).filter(|(_, was, _)| !["cSld", "spTree"].contains(&local(was))) {
+            out.push((replacement(parent, k, was, is), vec![DeckKey::Sheet(part.to_owned())]));
+        }
+    };
+    outside(&NodePath::root(), merged, made);
+    if let (Some((c, old)), Some((_, new))) = (element_child(merged, "cSld"), element_child(made, "cSld")) {
+        outside(&NodePath::root().child(c), old, new);
+    }
+    out
+}
 
-/// The path of `root`'s shape tree and its members ([`Member`]); `None` where the part has
-/// no shape tree.
-pub(crate) fn shape_tree(root: &Element) -> Option<(NodePath, Vec<Member>)> {
-    let members = members(root)?;
-    let listed = members
-        .tokens
-        .iter()
-        .enumerate()
-        .filter_map(|(k, token)| {
-            let local = match token {
-                Token::Member(local) => Some(local.clone()),
-                Token::Placed => None,
-                Token::Other => return None,
-            };
-            let element = members.tree.children().get(k).and_then(Node::as_element)?;
-            Some((k, Arc::clone(element), local))
-        })
-        .collect();
-    Some((members.path, listed))
+/// The child elements of `old` that `new` has another of in its place.
+fn replaced<'a>(
+    old: &'a Element,
+    new: &'a Element,
+) -> impl Iterator<Item = (usize, &'a Arc<Element>, &'a Arc<Element>)> {
+    let pairs = old.children().iter().zip(new.children().iter()).enumerate();
+    pairs
+        .filter_map(|(k, (was, is))| Some((k, was.as_element()?, is.as_element()?)))
+        .filter(|(_, was, is)| !Arc::ptr_eq(was, is))
+}
+
+/// The child `was` of the element at `parent`, at place `k`, replaced by `is`.
+fn replacement(parent: &NodePath, k: usize, was: &Arc<Element>, is: &Arc<Element>) -> Patch {
+    let node = |e: &Arc<Element>| vec![Node::Element(Arc::clone(e))];
+    Patch::splice(parent.clone(), k, node(was), node(is))
 }
 
 /// Whether `root` is a sheet's (it has a shape tree).
