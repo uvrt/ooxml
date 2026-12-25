@@ -174,7 +174,7 @@ fn no_cell_is_placed_that_a_formulas_text_is_not_judged_by() {
                         continue;
                     };
                     let formula = formula.split_once("</f>").unwrap().0;
-                    let formula = formula.replace("&gt;", ">").replace("&lt;", "<").replace("&amp;", "&");
+                    let formula = ooxml_xml::escape::unescape(formula);
                     let place = Cell::parse(cell.split_once('"').unwrap().0).unwrap();
                     let found = &version.read(&[(at, place)])[0];
                     let here = format!("'{}'!{}", sheet.name, cell.split_once('"').unwrap().0);
