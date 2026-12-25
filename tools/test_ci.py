@@ -32,6 +32,8 @@ def _legs(out: dict, os_: str) -> dict[str, list[str]]:
 SMOKE = [name for name, spec in ci.PACKAGES.items() if spec.get("windows_smoke")]
 #: rust.yml's jobs that run on nightly and manual runs only (no pull request, no push to main).
 NIGHTLY = {"fuzz", "stream"}
+#: Those that run on a pull request, nightly and by hand, but on no push to main.
+NO_PUSH = NIGHTLY | {"aarch64"}
 
 
 class PlanTest(unittest.TestCase):
@@ -380,6 +382,7 @@ class RustPlanTest(unittest.TestCase):
             "crates/ooxml-drawingml/data/presets.tsv": {"presets", "sheets"},
             "crates/ooxml-drawingml/src/lib.rs": {"sheets"},
             "crates/ooxml-data/src/store.rs": {"data"},
+            "crates/ooxml-prepare/src/jpegdec.rs": {"aarch64"},
             "crates/ooxml-data/Cargo.toml": {"data", "deny"},
             "crates/ooxml-word-model/src/markdown/stream/mod.rs": set(),
             "python/docx2svg/src/docx2svg/rust.py": set(),
@@ -398,7 +401,7 @@ class RustPlanTest(unittest.TestCase):
             self.assertEqual(self._jobs("pull_request", [path]), jobs, path)
 
     def test_rust_jobs_per_event(self) -> None:
-        self.assertEqual(self._jobs("push"), set(ci.RUST_JOBS) - NIGHTLY)
+        self.assertEqual(self._jobs("push"), set(ci.RUST_JOBS) - NO_PUSH)
         for event in ("schedule", "workflow_dispatch"):
             self.assertEqual(self._jobs(event), set(ci.RUST_JOBS), event)
 

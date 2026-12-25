@@ -390,6 +390,8 @@ def crate_folders(manifest: str) -> tuple[str, ...]:
 #: - stream: the streamed Markdown read's memory and time on a made-up document of 20 and 200 MB
 #:   (ooxml-word-model's stream_bench, Rust and docx_agent.convert), its bounds failing a regression;
 #:   nightly and manual runs only.
+#: - aarch64: the workspace's tests on Linux aarch64: nightly and manual runs, and a pull request
+#:   that changes the crates that decode and draw pictures; no push to main.
 FULL_EVENTS = ("push", "schedule", "workflow_dispatch")
 PR_EVENTS = ("pull_request", *FULL_EVENTS)
 NIGHTLY_EVENTS = ("schedule", "workflow_dispatch")
@@ -405,6 +407,8 @@ RUST_JOBS: dict[str, dict] = {
     "data": {"paths": (), "manifest": "crates/ooxml-data/Cargo.toml", "events": PR_EVENTS},
     "sheets": {"paths": (), "manifest": "crates/ooxml-session-sheets/Cargo.toml", "events": PR_EVENTS},
     "stream": {"paths": (), "manifest": "crates/ooxml-word-model/Cargo.toml", "events": NIGHTLY_EVENTS},
+    "aarch64": {"paths": ("crates/ooxml-raster/", "crates/ooxml-prepare/", "crates/ooxml-render/"),
+                "events": ("pull_request", *NIGHTLY_EVENTS)},
 }
 
 
