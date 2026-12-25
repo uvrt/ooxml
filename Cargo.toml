@@ -170,8 +170,8 @@ zune-jpeg = "0.5.19"
 png = "=0.18.1"
 # The SVG value parser usvg links, for a picture's drawn size read from its `transform`s
 # (ooxml-raster `scaling`), and for the path data a shape is made from (ooxml-drawingml
-# `freeform`: its `PathParser`, the grammar only): no other crate, the same version.
-svgtypes = "=0.16.1"
+# `freeform`: its `PathParser`, the grammar only): no other crate.
+svgtypes = "0.16.2"
 # The header reader usvg links, for a GIF's or WebP's size read before its decode budget is
 # charged (ooxml-raster `budget`): no other crate, the same version.
 imagesize = "=0.15.0"
