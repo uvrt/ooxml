@@ -55,6 +55,7 @@ fn run(items: &[Item], fits: bool) -> (Value, Vec<(String, ooxml_xml::Tree)>) {
 fn made(target: &str, text: &str) -> Item {
     Item {
         field: "items[0]".into(),
+        target: target.into(),
         shape: target.into(),
         cell: None,
         notes: None,
@@ -78,6 +79,7 @@ fn a_cell_is_written_keeping_its_formatting_and_the_table_stamped() {
     let mut working = Working::new(deck, SeenIds::opened(package), repo_office_tables());
     let item = Item {
         field: "items[0]".into(),
+        target: "257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell1,0".into(),
         shape: "257.c8060F849-39B1-F422-EA22-77B9CEA0B107".into(),
         cell: Some((1, 0)),
         notes: None,
@@ -298,6 +300,7 @@ const PLAN_NOTED: &[u8] = include_bytes!("../../../ooxml-slides/tests/fixtures/n
 fn notes_item(text: &str) -> Item {
     Item {
         field: "items[0]".into(),
+        target: "256/notes".into(),
         shape: "256".into(),
         cell: None,
         notes: Some(256),

@@ -548,6 +548,8 @@ impl DeckEdit for StyleEdit<'_> {
             let (head, rest) = write.target.split_once('/').unwrap_or((&write.target, ""));
             let cell = cell_step(rest);
             let found = resolve(working.deck(), head, "target")?;
+            // (the row, or the shape under this id, as this prepare finds it)
+            found.takes_text(working.deck(), &write.target, cell, "target")?;
             if let (Some(label), Some(record)) = (&write.label, &write.record) {
                 labelled(working, &found, cell, label, record)?;
             }
