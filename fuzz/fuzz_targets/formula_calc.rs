@@ -7,7 +7,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use ooxml_formula::{tokens, Area, Calculation, Cell, Cells, Clock, Content, Formula, Formulas, Reason, Setup, Value};
+use ooxml_formula::{tokens, Area, Calculation, Cell, Cells, Clock, Content, ExcelError, Formula, Formulas, Named, Reason, Setup, Value};
 use std::sync::Arc;
 
 struct Column(Vec<Arc<Formula>>);
@@ -51,8 +51,12 @@ impl Cells for Column {
         if prefix == "D" || prefix == "E" { Ok(1) } else { Err(Reason::Reference) }
     }
 
-    fn named(&self, text: &str, at: Cell) -> Result<Area, Reason> {
-        if text.len() > 3 { Err(Reason::Reference) } else { Ok(Area { first: Cell { row: 1, column: 1, ..at }, last: at }) }
+    fn named(&self, text: &str, at: Cell) -> Result<Named, Reason> {
+        match text.len() {
+            0..=2 => Ok(Named::Cells(Area { first: Cell { row: 1, column: 1, ..at }, last: at })),
+            3 => Ok(Named::Error(ExcelError::Value)),
+            _ => Err(Reason::Reference),
+        }
     }
 }
 
