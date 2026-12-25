@@ -8,7 +8,7 @@ version = "0.2.14"
 description = "PowerPoint decks for a model, as tool calls on the Rust core: the deck tools' definitions and format"
 readme = "README.md"
 license = { file = "LICENSE" }
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 authors = [{ name = "Evert Koks" }]
 keywords = ["pptx", "powerpoint", "ooxml", "agent", "llm", "editing"]
 classifiers = [
@@ -16,7 +16,6 @@ classifiers = [
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -46,7 +45,7 @@ packages = ["src/pptx_agent"]
 # mutable or called defaults (B006, B008), return in finally (B012), comparisons that do
 # nothing (B015) and pylint's errors (PLE).  No formatter and no import sorting.
 [tool.ruff]
-target-version = "py310"
+target-version = "py311"
 src = ["src"]
 
 [tool.ruff.lint]

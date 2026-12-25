@@ -724,7 +724,7 @@ All are under 0.1 % of the edit budgets.
 - `.pyi` stubs are generated and checked with mypy.
 
 **Wheels (ADR-017).**
-- One abi3-py310 wheel per platform: manylinux_2_28 x86_64 and aarch64, macOS x86_64 and arm64, Windows x86_64.
+- One abi3-py311 wheel per platform: manylinux_2_28 x86_64 and aarch64, macOS x86_64 and arm64, Windows x86_64.
 - Built with maturin and attached to GitHub Releases.
 - The seven Python packages become pure Python and pin `ooxml-core==` exactly.
 - Plus a `cp315t` wheel per platform, a build of its own because abi3 does not load on 3.15t (Q2: kept).

@@ -28,7 +28,7 @@ def _metadata(name: str, version: str, requires: str | None) -> str:
     return text + "\nA description that says Requires-Python: >=9 in its body.\n"
 
 
-def make_wheel(folder: Path, name: str, version: str, requires: str | None = ">=3.10", tag: str = "py3-none-any") -> Path:
+def make_wheel(folder: Path, name: str, version: str, requires: str | None = ">=3.11", tag: str = "py3-none-any") -> Path:
     stem = f"{re.sub(r'[-_.]+', '_', name).lower()}-{version}"
     path = folder / f"{stem}-{tag}.whl"
     with zipfile.ZipFile(path, "w") as z:
@@ -37,7 +37,7 @@ def make_wheel(folder: Path, name: str, version: str, requires: str | None = ">=
     return path
 
 
-def make_sdist(folder: Path, name: str, version: str, requires: str | None = ">=3.10") -> Path:
+def make_sdist(folder: Path, name: str, version: str, requires: str | None = ">=3.11") -> Path:
     stem = f"{re.sub(r'[-_.]+', '_', name).lower()}-{version}"
     path = folder / f"{stem}.tar.gz"
     data = _metadata(name, version, requires).encode()
@@ -75,7 +75,7 @@ class NamesTest(unittest.TestCase):
         self.assertEqual(si.split_filename("docx_agent-0.1.123-py3-none-any.whl"), ("docx-agent", "0.1.123"))
         self.assertEqual(si.split_filename("docx_agent-0.1.123.tar.gz"), ("docx-agent", "0.1.123"))
         self.assertEqual(
-            si.split_filename("core_x-0.8.0-cp310-abi3-manylinux2014_aarch64.manylinux_2_17_aarch64.whl"),
+            si.split_filename("core_x-0.8.0-cp311-abi3-manylinux_2_28_aarch64.whl"),
             ("core-x", "0.8.0"),
         )
         self.assertEqual(si.split_filename("pkg-1.0-1build-py3-none-any.whl"), ("pkg", "1.0"))
@@ -86,8 +86,8 @@ class NamesTest(unittest.TestCase):
 class DistTest(Folder):
     def test_pages_hashes_and_requires_python(self) -> None:
         dist = self.sub("dist")
-        w = make_wheel(dist, "Some.Pkg", "1.2.0", requires=">=3.10,<4")
-        s = make_sdist(dist, "Some.Pkg", "1.2.0", requires=">=3.10,<4")
+        w = make_wheel(dist, "Some.Pkg", "1.2.0", requires=">=3.11,<4")
+        s = make_sdist(dist, "Some.Pkg", "1.2.0", requires=">=3.11,<4")
         n = make_wheel(dist, "other", "0.1", requires=None)
         (dist / "notes.md").write_text("not a package\n")
         out = self.sub("site")
@@ -101,8 +101,8 @@ class DistTest(Folder):
 
         page = (out / "simple" / "some-pkg" / "index.html").read_text()
         # HTML-escaped specifier, one link per file, hash fragment of the file's bytes.
-        self.assertIn(f'<a href="/dist/{w.name}#sha256={sha(w)}" data-requires-python="&gt;=3.10,&lt;4">{w.name}</a>', page)
-        self.assertIn(f'<a href="/dist/{s.name}#sha256={sha(s)}" data-requires-python="&gt;=3.10,&lt;4">{s.name}</a>', page)
+        self.assertIn(f'<a href="/dist/{w.name}#sha256={sha(w)}" data-requires-python="&gt;=3.11,&lt;4">{w.name}</a>', page)
+        self.assertIn(f'<a href="/dist/{s.name}#sha256={sha(s)}" data-requires-python="&gt;=3.11,&lt;4">{s.name}</a>', page)
         other = (out / "simple" / "other" / "index.html").read_text()
         self.assertIn(f'<a href="/dist/{n.name}#sha256={sha(n)}">{n.name}</a>', other)
         self.assertNotIn("data-requires-python", other)
@@ -112,11 +112,11 @@ class DistTest(Folder):
 
     def test_escaping_of_urls_and_names(self) -> None:
         dist = self.sub("dist")
-        w = make_wheel(dist, "pkg", "1.0", requires='>=3.10"<x>&')
+        w = make_wheel(dist, "pkg", "1.0", requires='>=3.11"<x>&')
         out = self.sub("site")
         si.write_index(si.files_from_dir(dist, "https://h.invalid/a?b=1&c=2/"), out)
         page = (out / "simple" / "pkg" / "index.html").read_text()
-        self.assertIn('data-requires-python="&gt;=3.10&quot;&lt;x&gt;&amp;"', page)
+        self.assertIn('data-requires-python="&gt;=3.11&quot;&lt;x&gt;&amp;"', page)
         self.assertIn(f'href="https://h.invalid/a?b=1&amp;c=2/{w.name}#sha256=', page)
 
 
@@ -213,7 +213,7 @@ class ReleasesTest(Folder):
     def test_local_file_with_other_bytes_is_not_used(self) -> None:
         make_wheel(self.local, "c", "0.1", requires=">=3.99")  # same name, other metadata
         files, _ = self.build(local=self.local)
-        self.assertEqual({f.filename: f.requires_python for f in files}["c-0.1-py3-none-any.whl"], ">=3.10")
+        self.assertEqual({f.filename: f.requires_python for f in files}["c-0.1-py3-none-any.whl"], ">=3.11")
 
     def test_an_unraised_version_keeps_its_first_files(self) -> None:
         """A release carries only the versions it raises (tools/release_notes.py --assets): the
@@ -229,7 +229,7 @@ class ReleasesTest(Folder):
         by = {f.filename: f for f in files}
         self.assertEqual(urls["c-0.1-py3-none-any.whl"], f"{BASE}/v3/c-0.1-py3-none-any.whl")
         self.assertEqual(by["c-0.1-py3-none-any.whl"].sha256, sha(self.r3[1]))
-        self.assertEqual(by["c-0.1-py3-none-any.whl"].requires_python, ">=3.10")
+        self.assertEqual(by["c-0.1-py3-none-any.whl"].requires_python, ">=3.11")
         self.assertEqual(urls["a-1.2.tar.gz"], f"{BASE}/v4/a-1.2.tar.gz")
         # every name listed before points at the same bytes
         self.assertEqual({f for f in files if not f.filename.startswith("a-1.2")}, set(before))

@@ -15,7 +15,7 @@ TIFFs and any TIFF media part, for tiff_prepare), DIR/plan (PLAN_SEEDS, for prep
 DIR/formula (the formulas Excel was measured with, for formula_calc) and DIR/path (PATH_SEEDS, for freeform_path), every distinct
 file once, none over 1 MiB.  Prints the count per kind as JSON.
 
-Standard library only, Python 3.10+.
+Standard library only, Python 3.11+.
 """
 
 from __future__ import annotations

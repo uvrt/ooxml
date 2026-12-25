@@ -25,9 +25,9 @@ pyo3 = { workspace = true, features = ["extension-module"] }
 stats_alloc = { workspace = true, optional = true }
 
 [features]
-# The stable ABI from 3.10: one wheel for every GIL build of CPython 3.10 and later.  Left
+# The stable ABI from 3.11: one wheel for every GIL build of CPython 3.11 and later.  Left
 # off for the free-threaded build, which gets a wheel of its own.
-abi3 = ["pyo3/abi3-py310"]
+abi3 = ["pyo3/abi3-py311"]
 # Counts the module's Rust allocations (`ooxml_core._alloc_stats()`), for the nightly budgets
 # job's allocation rows (tools/budgets.py) alone: no wheel is built with it (rust-wheels.yml
 # checks), and its counters slow every thread, so no time is measured with it.
