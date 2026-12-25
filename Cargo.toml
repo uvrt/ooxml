@@ -190,8 +190,8 @@ tiff = { version = "=0.11.3", default-features = false, features = ["lzw", "defl
 weezl = { version = "0.2", default-features = false, features = ["std"] }
 # CCITT Group 4 and the 1-D codings' run tables (Group 3, Modified Huffman) for a fax TIFF.
 fax = "0.3"
-# a WebP over its decode budget decoded whole to be halved (budget.rs): resvg's own, pinned as it links it
-image-webp = "=0.2.4"
+# a WebP over its decode budget decoded whole to be halved (budget.rs): the one resvg links
+image-webp = "0.2.5"
 # a GIF's first frame decoded whole for its overview and tiles (ooxml-prepare): resvg's own, pinned as it links it
 gif = "=0.14.2"
 # The outline reader usvg links, for a text's glyphs written as paths (ooxml-raster `outlines`):
