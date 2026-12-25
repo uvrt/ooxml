@@ -16,6 +16,7 @@ Pillow decode is saved beside them (<name>.png) and compared within a tolerance.
     ~/Documents/agent-work/venvs/r72-r4b/bin/python -I generate.py   # in this folder
 """
 
+import io
 import os
 import struct
 import zlib
@@ -207,6 +208,9 @@ for bits, compression in ((1, 1), (2, 1), (4, 1), (4, 8)):
     tiff(name, index(n)[..., None], 3, bits, packed=bits_of(bits), rows=6, compression=compression,
          tags={320: (3, [v * 257 for v in palette(n)[0::3] + palette(n)[1::3] + palette(n)[2::3]])})
     check(name, index(n))
+palettes = {320: (3, [v * 257 for v in palette(16)[0::3] + palette(16)[1::3] + palette(16)[2::3]])}
+tiff("palette4_tiled.tif", index(16)[..., None], 3, 4, packed=bits_of(4), tile=16, compression=8, tags=palettes)
+check("palette4_tiled.tif", index(16))
 premultiplied = ramp(4, 8).astype(np.uint32)
 premultiplied[..., :3] = (premultiplied[..., :3] * premultiplied[..., 3:] + 127) // 255
 tiff("rgba8_premultiplied.tif", premultiplied.astype(np.uint8), 2, 8, tags={338: (3, [1])})
@@ -215,6 +219,19 @@ reversed_bits = lambda chunk: bytes(int(f"{b:08b}"[::-1], 2) for b in bits_of(1)
 tiff("bilevel_raw_fill2.tif", (~ink()).astype(np.uint8)[..., None], 1, 1, rows=9, packed=reversed_bits,
      tags={266: (3, [2])})
 check("bilevel_raw_fill2.tif", ~ink())
+# CCITT tiles wider than 16 bits count, the page in their first pixels and white past it: each
+# tile's data is the one strip of a page of its size
+for compression, coding in (("tiff_ccitt", 2), ("group3", 3), ("group4", 4)):
+    page = np.ones((32, 65_552), bool)
+    page[:H, :W] = ~ink()
+    strip = io.BytesIO()
+    Image.fromarray(page).save(strip, "tiff", compression=compression, tiffinfo={278: 32})
+    of = Image.open(strip)
+    at, size = of.tag_v2[273][0], of.tag_v2[279][0]
+    name = f"bilevel_{compression.removeprefix('tiff_')}_wide_tile.tif"
+    tiff(name, page[..., None], of.tag_v2[262], 1, tile=16, compression=coding, raw=[strip.getvalue()[at:at + size]],
+         tags={322: (4, [65_552]), 323: (4, [32])})
+    check(name, ~ink())
 # YCbCr JPEG (4:2:0, as most JPEG TIFFs are): a baseline JPEG as the one strip, no tables
 Image.fromarray(rgb).save("strip.jpg", quality=90, subsampling="4:2:0")
 with open("strip.jpg", "rb") as f:
