@@ -91,8 +91,8 @@ fn what_a_formula_may_rest_on_is_outdated_by_any_edit_and_by_no_format() {
     let cells = sheet(&[
         &["1", "2"],
         &[
-            "=INDIRECT(\"A1\")|10",
-            "=OFFSET(A1,0,1)|20",
+            "=NOPE(INDIRECT(\"A1\"))|10",
+            "=NOPE(OFFSET(A1,0,1))|20",
             "=NOPE(Gone!A1)|30",
             "=NOPE(Rate)|40",
             "=NOPE(Fixed,B1)|50",
@@ -117,7 +117,7 @@ fn a_format_outdates_nothing_but_a_total_of_the_rows_shown() {
     let cells = sheet(&[
         &[
             "1",
-            "=INDIRECT(\"A1\")|10",
+            "=NOPE(INDIRECT(\"A1\"))|10",
             "=SUBTOTAL(109,A1:A2)|20",
             "=NOPE(A1:A2)|30",
         ],

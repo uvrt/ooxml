@@ -186,15 +186,15 @@ fn a_saved_value_stays_unless_the_clock_is_behind_its_formula() {
     let formulas = [
         "TODAY()",
         "A1+1",
-        "OFFSET(D!A1,0,0)", // rests on neither, and is not calculated
-        "A3+1",             // reads only that one
-        "A3+A1",            // rests on both
-        "OFFSET(A1,0,0)",   // refers to a cell that rests on the day
-        "D!A1*2",           // calculated, on neither
-        "FILTER(NOW(),1)",  // calls it where nothing is calculated
-        "A8",               // reads that one
+        "NOPE(D!A1,0,0)",  // rests on neither, and is not calculated
+        "A3+1",            // reads only that one
+        "A3+A1",           // rests on both
+        "NOPE(A1,0,0)",    // refers to a cell that rests on the day
+        "D!A1*2",          // calculated, on neither
+        "FILTER(NOW(),1)", // calls it where nothing is calculated
+        "A8",              // reads that one
         "IF(D!A1=7,D!A1,TODAY())",
-        "A12+OFFSET(D!A1,0,0)", // a circle, were it calculated
+        "A12+NOPE(D!A1,0,0)", // a circle, were it calculated
         "A11",
     ];
     let mut sheets = sheet(&formulas);
@@ -224,12 +224,12 @@ fn a_saved_value_stays_unless_the_clock_is_behind_its_formula() {
     let mut run = Calculation::new(&sheets, &Never, keeping(Some(DAY)));
     run.value(at(1, 5, 1)).unwrap();
     assert_eq!(run.rests(at(1, 5, 1)), (true, Rests::Day));
-    assert_eq!(reason(&values[5]), (Reason::UnknownFunction, "OFFSET"));
+    assert_eq!(reason(&values[5]), (Reason::UnknownFunction, "NOPE"));
     assert_eq!(reason(&values[7]), (Reason::UnknownFunction, "FILTER"));
     assert_eq!(reason(&values[8]), (Reason::UnknownFunction, "FILTER"));
     // the reason the ordinary calculation gives, not that of the search for the clock
     for row in [11, 12] {
-        assert_eq!(reason(&values[row - 1]), (Reason::UnknownFunction, "OFFSET"));
+        assert_eq!(reason(&values[row - 1]), (Reason::UnknownFunction, "NOPE"));
         assert_eq!(rests[row - 1], Rests::Moment);
     }
     // one value for each cell, whatever is asked first
@@ -246,12 +246,12 @@ fn a_saved_value_stays_unless_the_clock_is_behind_its_formula() {
 
 #[test]
 fn a_hidden_cell_a_kept_formula_refers_to_is_all_it_says() {
-    let mut sheets = sheet(&["OFFSET(D!A1,0,0)", "OFFSET(D!A1,0,0)+TODAY()", "D!A1+1"]);
+    let mut sheets = sheet(&["NOPE(D!A1,0,0)", "NOPE(D!A1,0,0)+TODAY()", "D!A1+1"]);
     for row in 1..=3 {
         sheets.saved.insert(at(1, row, 1), Value::Number(1.0));
     }
     sheets.hidden = Some(at(2, 1, 1));
-    for hidden in ["TODAY()", "1", "OFFSET(D!B1,0,0)"] {
+    for hidden in ["TODAY()", "1", "NOPE(D!B1,0,0)"] {
         sheets.formula(at(2, 1, 1), hidden);
         let setup = Setup { keeps: true, ..SETUP };
         let (values, rests, _) = read(&sheets, setup, Results::default(), 3);
@@ -285,7 +285,7 @@ fn a_kept_value_does_not_depend_on_the_order_or_on_what_was_kept() {
                 4 => format!("IF(A{a}>5,A{b},TODAY())"),
                 5 => format!("IFERROR(A{a},NOPE(A{b}))"),
                 6 => format!("NOPE(A{a})"),
-                7 => format!("A{a}*2+OFFSET(A{b},0,0)"),
+                7 => format!("A{a}*2+NOPE(A{b},0,0)"),
                 8 => "7".to_owned(),
                 _ => format!("A{a}+A{b}"),
             };

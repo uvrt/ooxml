@@ -104,8 +104,8 @@ workbook gives is calculated where it can be (`cache: calculated`; Excel recalcu
 opens the file), the same in every tool and in a deck's or document's table or chart. One not
 calculated keeps its saved value (`cache: invalidated`: not known to be outdated by your
 edits), with the reason in `not_calculated`. Where an edit changed a cell it rests on, however
-far back, or that cannot be ruled out (`INDIRECT`, `OFFSET`, a circle, a sheet or table that
-changed, cells the application withholds), the saved value is taken out: the cell is blank with
+far back, or that cannot be ruled out (`INDIRECT`, `OFFSET` or `A1:INDEX(...)` in a formula not
+calculated, a circle, a sheet or table that changed, cells the application withholds), the saved value is taken out: the cell is blank with
 `cache: absent`, `not_calculated` counts it in `outdated`, and Excel calculates it when it opens
 the file. Such a cell counts as a formula without a value: left out of measures, blank to a
 filter, placed blank from a source. The other cells an array formula, a spill or a data table

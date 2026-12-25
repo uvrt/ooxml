@@ -21,6 +21,7 @@ use crate::columns::{element, Column, Want};
 use crate::functions::{self, number, Choice, Function, In, Kind, Outcome, Read};
 use crate::number::{self as numbers, kept, power, settled};
 use crate::parse::{area, Corner, Formula, Node, Operator};
+use crate::refer;
 use crate::results::{Results, Slot};
 use crate::text;
 use crate::value::{Area, Cell, Cells, Clock, ExcelError, Fault, NotCalculated, On, Reached, Reason, Value};
@@ -37,6 +38,8 @@ const CANCEL_EVERY: u64 = 1024;
 /// How many characters of text a function that reads for itself goes through for what counts
 /// as one more cell read.
 const TEXT_A_CELL: usize = 64;
+/// How many defined names, one in the formula of another, are gone into.
+const MOST_NAMES: usize = 16;
 
 /// What a host's cell holds.
 #[derive(Debug, Clone)]
@@ -116,6 +119,9 @@ struct Frame {
     at: Cell,
     number: u64,
     formula: Arc<Formula>,
+    /// Inside the formula of a defined name: those that name it, the cell's own first, each with
+    /// the node after the name.
+    names: Vec<(Arc<Formula>, usize)>,
     /// What the values it read rest on.
     on: On,
     /// What is left to learn that from, once it is known not to be calculated.
@@ -128,6 +134,39 @@ struct Frame {
     /// How far a function's ranges are calculated: its argument, and the last cell seen.
     argument: usize,
     seen: Option<Cell>,
+}
+
+impl Frame {
+    /// The cell's own formula again, and `value` as its result: a cause inside a name's formula is
+    /// told by the name.
+    fn outside(&mut self, value: Value) -> Value {
+        let Some((formula, next)) = self.names.drain(..).next() else {
+            return value;
+        };
+        self.formula = formula;
+        match &value {
+            Value::NotCalculated(cause)
+                if cause.at == self.at && !cause.name.is_empty() && cause.reason != Reason::TimeZone =>
+            {
+                not(cause.reason, &self.name_before(next), self.at)
+            }
+            _ => value,
+        }
+    }
+
+    /// The name the node before `next` is.
+    fn name_before(&self, next: usize) -> Arc<str> {
+        match next.checked_sub(1).and_then(|at| self.formula.nodes.get(at)) {
+            Some(Node::Named(name)) => self.formula.text(*name),
+            _ => "".into(),
+        }
+    }
+
+    /// Whether one cell of `area` may not be taken for it: a name's formula is calculated as an
+    /// array formula, which takes them all.
+    fn takes_all(&self, area: &Area) -> bool {
+        !self.names.is_empty() && area.first != area.last
+    }
 }
 
 /// The cells a formula that is not calculated refers to, looked at for what they rest on.
@@ -184,6 +223,20 @@ pub(crate) trait Reader {
 
     /// [`crate::text::like`], its steps counted.
     fn like(&mut self, pattern: &str, text: &str) -> Result<bool, Halt>;
+
+    /// The sheet a reference's prefix names ([`Cells::sheet`]).
+    fn sheet(&self, prefix: &str) -> Result<u32, Reason>;
+
+    /// The cells of a name a text spells ([`Cells::written`]).
+    fn written(&self, text: &str) -> Result<Option<Area>, Reason>;
+
+    /// Whether the host does not tell a text ([`Cells::withholds`]).
+    fn withholds(&self, text: &str) -> bool;
+
+    /// The end of the formula, not calculated.
+    fn refuse(&self, reason: Reason, name: &str) -> Halt {
+        Halt::Step(Step::Done(not(reason, name, self.at())))
+    }
 
     fn cell(&mut self, at: Cell) -> Result<Value, Halt> {
         self.value(&Operand::Area(Area { first: at, last: at }))
@@ -312,6 +365,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
                 Ok(Step::Done(Value::Text(text))) if self.cells.withholds(&text) => not(Reason::Withheld, "", frame.at),
                 Ok(Step::Done(value)) => value,
             };
+            let value = frame.outside(value);
             self.stack.truncate(frame.base);
             let value = match self.kept(&mut frame, value) {
                 Some(value) => value,
@@ -468,6 +522,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
             at,
             number,
             formula: self.cells.formula(at),
+            names: Vec::new(),
             on: On::default(),
             probe: None,
             cause: None,
@@ -560,17 +615,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
             return step;
         }
         let Some(node) = frame.formula.nodes.get(frame.next).copied() else {
-            let step = self.settle(1, frame)?;
-            return Ok(match (step, self.stack.pop()) {
-                (Step::Next, Some(Operand::Value(Value::Blank) | Operand::Missing) | None) => {
-                    Step::Done(Value::Number(0.0))
-                }
-                (Step::Next, Some(operand)) => Step::Done(operand.value().clone()),
-                (step, operand) => {
-                    self.stack.extend(operand); // the same step again
-                    step
-                }
-            });
+            return self.end(frame);
         };
         let step = match node {
             Node::Number(n) => self.give(Value::Number(n)),
@@ -581,11 +626,15 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
             Node::Not { reason, name } => Step::Done(not(reason, &frame.formula.text(name), frame.at)),
             Node::Cell { sheet, at } => self.reference(frame, sheet, at, at),
             Node::Area { sheet, first, last } => self.reference(frame, sheet, first, last),
-            Node::Named(name) => {
-                let name = frame.formula.text(name);
-                match self.cells.named(&name, frame.at) {
+            Node::Named(name) => return self.named(frame, name),
+            Node::Between => {
+                let result = match (self.stack.pop(), self.stack.pop()) {
+                    (Some(last), Some(first)) => refer::between(&first, &last),
+                    _ => Err(Fault::Unmeasured("argument")),
+                };
+                match result {
                     Ok(area) => self.push(Operand::Area(area)),
-                    Err(reason) => Step::Done(not(reason, &name, frame.at)),
+                    Err(fault) => self.finish(0, Err(fault), frame.at),
                 }
             }
             Node::One(operator) => match self.settle(1, frame)? {
@@ -631,6 +680,52 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
             frame.next += 1;
         }
         Ok(step)
+    }
+
+    /// The end of a formula: of a name's, the one that names it goes on with the reference it
+    /// came to; of the cell's, its value.
+    fn end(&mut self, frame: &mut Frame) -> Result<Step, Stopped> {
+        if let Some((formula, next)) = frame.names.pop() {
+            (frame.formula, frame.next) = (formula, next);
+            return Ok(match self.stack.last() {
+                Some(Operand::Area(_) | Operand::Value(Value::Error(_))) => Step::Next,
+                _ => Step::Done(not(Reason::Reference, &frame.name_before(next), frame.at)),
+            });
+        }
+        let step = self.settle(1, frame)?;
+        Ok(match (step, self.stack.pop()) {
+            (Step::Next, Some(Operand::Value(Value::Blank) | Operand::Missing) | None) => {
+                Step::Done(Value::Number(0.0))
+            }
+            (Step::Next, Some(operand)) => Step::Done(operand.value().clone()),
+            (step, operand) => {
+                self.stack.extend(operand); // the same step again
+                step
+            }
+        })
+    }
+
+    /// What a defined name or a structured reference stands for: cells, or a formula gone into.
+    fn named(&mut self, frame: &mut Frame, name: u32) -> Result<Step, Stopped> {
+        let name = frame.formula.text(name);
+        let reason = match self.cells.named(&name, frame.at) {
+            Ok(area) => {
+                frame.next += 1;
+                return Ok(self.push(Operand::Area(area)));
+            }
+            Err(reason) => reason,
+        };
+        let Some(formula) = self.cells.name_formula(&name, frame.at) else {
+            return Ok(Step::Done(not(reason, &name, frame.at)));
+        };
+        if frame.names.len() == MOST_NAMES {
+            return Ok(Step::Done(not(Reason::Unreadable, "depth", frame.at)));
+        }
+        self.count()?;
+        let named = std::mem::replace(&mut frame.formula, formula);
+        frame.names.push((named, frame.next + 1));
+        frame.next = 0;
+        Ok(Step::Next)
     }
 
     fn push(&mut self, operand: Operand) -> Step {
@@ -683,7 +778,9 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
             let value = match operand {
                 Operand::Value(_) | Operand::Missing => continue,
                 Operand::Cell(value) => std::mem::replace(value, Value::Blank),
-                Operand::Array(array) => View::Array(array).get(0, 0),
+                Operand::Array(array) if frame.names.is_empty() => View::Array(array).get(0, 0),
+                Operand::Array(_) => return Ok(not_one(frame.at)),
+                Operand::Area(area) if frame.takes_all(area) => return Ok(not_one(frame.at)),
                 Operand::Area(area) => match crossing(area, frame.at) {
                     None => Value::Error(ExcelError::Value),
                     Some(cell) => {
@@ -705,7 +802,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
     fn call(&mut self, frame: &mut Frame, function: &Function, count: usize) -> Result<Step, Stopped> {
         let wait = match function.kind {
             Kind::Over(_) => self.calculate_ranges(frame, count)?,
-            Kind::Read(run) => return self.run_reader(frame, run, count),
+            Kind::Read(run) | Kind::Refer(run) => return self.run_reader(frame, run, count),
             Kind::Of(_) | Kind::Choose(_) => self.settle(count, frame)?,
         };
         if !matches!(wait, Step::Next) {
@@ -747,7 +844,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
                 Ok(())
             }),
             Kind::Of(run) => run(arguments),
-            Kind::Choose(_) | Kind::Read(_) => Ok(Value::Blank), // not run here
+            Kind::Choose(_) | Kind::Read(_) | Kind::Refer(_) => Ok(Value::Blank), // not run here
         };
         if cancelled.get() {
             return Err(Stopped::Cancelled);
@@ -822,7 +919,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
             Some(Node::Call { function, .. }) => match function.kind {
                 Kind::Of(run) => arrays::each(reading, &operands, within, false, &mut made, |_, v| value(run(v))),
                 Kind::Read(run) => arrays::each(reading, &operands, within, false, &mut made, run),
-                Kind::Over(_) | Kind::Choose(_) => Err(Fault::Unmeasured("array_argument").into()),
+                Kind::Over(_) | Kind::Choose(_) | Kind::Refer(_) => Err(Fault::Unmeasured("array_argument").into()),
             },
             _ => Err(Fault::Unmeasured("array_argument").into()),
         };
@@ -982,6 +1079,7 @@ impl<C: Cells + ?Sized> Reader for Reading<'_, '_, C> {
 
     fn value(&mut self, operand: &Operand) -> Result<Value, Halt> {
         let area = match operand {
+            Operand::Area(area) if self.frame.takes_all(area) => return Err(Halt::Step(not_one(self.frame.at))),
             Operand::Area(area) => area,
             Operand::Array(array) => return Ok(View::Array(array).get(0, 0)),
             operand => return Ok(operand.value().clone()),
@@ -1006,6 +1104,18 @@ impl<C: Cells + ?Sized> Reader for Reading<'_, '_, C> {
         let value = value.map_err(Halt::Step)?;
         self.run.count_value(&value)?;
         Ok(Some((cell, value)))
+    }
+
+    fn sheet(&self, prefix: &str) -> Result<u32, Reason> {
+        self.run.cells.sheet(prefix)
+    }
+
+    fn written(&self, text: &str) -> Result<Option<Area>, Reason> {
+        self.run.cells.written(text, self.frame.at)
+    }
+
+    fn withholds(&self, text: &str) -> bool {
+        self.run.cells.withholds(text)
     }
 
     fn view<'a>(&mut self, operand: &'a Operand) -> Result<View<'a>, Halt> {
@@ -1097,6 +1207,11 @@ fn calculated(value: Value) -> Result<Value, Step> {
 
 fn not(reason: Reason, name: &str, at: Cell) -> Value {
     Value::NotCalculated(Arc::new(NotCalculated::new(reason, name, at)))
+}
+
+/// The end of a name's formula that needs one value of many ([`Frame::takes_all`]).
+fn not_one(at: Cell) -> Step {
+    Step::Done(not(Reason::Unmeasured, "array_argument", at))
 }
 
 /// The cell of a one-column or one-row range in the row or column of `at`; a single cell

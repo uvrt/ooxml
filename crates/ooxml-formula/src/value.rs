@@ -231,6 +231,21 @@ pub trait Cells {
     /// Why the host does not give them, usually [`Reason::Reference`].
     fn named(&self, text: &str, at: Cell) -> Result<Area, Reason>;
 
+    /// The formula of the defined name `text`, which [`Cells::named`] does not give, where what
+    /// it comes to in a formula at `at` is a reference.
+    fn name_formula(&self, _text: &str, _at: Cell) -> Option<Arc<Formula>> {
+        None
+    }
+
+    /// The cells of the defined name (`Rate`, `Stock!Rate`) a text spells for `INDIRECT` in a
+    /// formula at `at`; `None` where Excel finds no reference by it.
+    ///
+    /// # Errors
+    /// Why the host does not say.
+    fn written(&self, _text: &str, _at: Cell) -> Result<Option<Area>, Reason> {
+        Err(Reason::Reference)
+    }
+
     /// The saved value of the formula cell `at`, where the host keeps it unless its calculation
     /// rests on the clock: asked for only with [`crate::Setup::keeps`].
     fn saved(&self, _at: Cell) -> Option<Value> {

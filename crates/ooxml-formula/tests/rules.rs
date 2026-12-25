@@ -96,7 +96,6 @@ fn what_is_not_supported_is_named() {
         ("SUM((A1,B1))", Reason::Unsupported, "union"),
         ("SUM(A1:B2 B2:C3)", Reason::Unsupported, "intersection"),
         ("A1#", Reason::Unsupported, "spill"),
-        ("SUM(A1:IF(TRUE,B2))", Reason::Unsupported, "range_operator"),
         ("@A1:A3", Reason::Unsupported, "implicit_intersection_operator"),
         ("[1]!Rate", Reason::Unsupported, "external_name"),
         ("#SPILL!", Reason::Unsupported, "#SPILL!"),

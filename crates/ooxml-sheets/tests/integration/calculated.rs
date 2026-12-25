@@ -583,6 +583,56 @@ fn nothing_is_told_of_a_cell_withheld() {
     }
 }
 
+/// A name's formula and a text are a direct reference's equal in what they tell of a sheet
+/// withheld: that it is there, and nothing in it. The cause is the name the cell says.
+#[test]
+fn a_name_or_a_text_tells_of_a_withheld_sheet_what_a_reference_does() {
+    let main = rows(&[
+        "A1:=Vault!A1",
+        "B1:=INDIRECT(\"Vault!A1\")",
+        "C1:=INDIRECT(\"Safe\")",
+        "D1:=SUM(Dyn)",
+        "E1:=IFERROR(INDIRECT(\"Vault!A\"&amp;ROW()),0)",
+        "F1:=Nowhere!A1",
+        "G1:=INDIRECT(\"Nowhere!A1\")",
+        "H1:=ROW(INDIRECT(\"Vault!A1\"))",
+        "I1:=SUM(Odd)",
+        "J1:=SUM(Round)",
+        "K1:=SUM(Local)",
+        "L1=:3",
+        "M1:=SUM(Alias)",
+        "N1:=SUM(Far)",
+    ]);
+    let names = "<definedName name=\"Safe\" hidden=\"1\">Vault!$A$1</definedName>\
+        <definedName name=\"Dyn\">OFFSET(Vault!$A$1,0,0,2)</definedName>\
+        <definedName name=\"Odd\">OFFSET(Vault!$A$1,NOPE(Vault!$A$1),0)</definedName>\
+        <definedName name=\"Round\">OFFSET(Round,0,0)</definedName>\
+        <definedName name=\"One\">S!$L$1</definedName><definedName name=\"One\" localSheetId=\"0\">S!$A$9</definedName>\
+        <definedName name=\"Far\">OFFSET(S!$L$1,NOPE(1),0)</definedName><definedName name=\"Local\">OFFSET(One,0,0)</definedName>\
+        <definedName name=\"Alias\">Beside</definedName><definedName name=\"Beside\">OFFSET(S!$K$1,0,1)</definedName>";
+    for vault in [rows(&["A1=:77", "A2:=S!A1"]), "<sheetData/>".to_owned()] {
+        let made = book(&[("S", &main), ("Vault", &vault)], names, FULL);
+        let version = withholding(made, "Vault", false);
+        for (cell, expected) in [
+            ("A1", "withheld \"\" S!A1"),
+            ("B1", "withheld \"\" S!B1"),
+            ("C1", "withheld \"\" S!C1"),
+            ("D1", "withheld \"\" S!D1"),
+            ("E1", "withheld \"\" S!E1"),
+            ("F1", "reference \"Nowhere\" S!F1"),
+            ("G1", "#REF!"),
+            ("H1", "1"),
+            ("I1", "unknown_function \"\" S!I1"),
+            ("J1", "unreadable \"\" S!J1"),
+            ("K1", "reference \"Local\" S!K1"), // whose `One` it means is not known
+            ("M1", "3"),
+            ("N1", "unknown_function \"Far\" S!N1"),
+        ] {
+            assert_eq!(version.at(cell), expected, "{cell}");
+        }
+    }
+}
+
 #[test]
 fn a_limit_or_a_cancel_tells_no_hidden_blank_cell_from_a_filled_one() {
     let sheet = |cost: &str| {

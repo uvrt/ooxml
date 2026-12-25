@@ -871,6 +871,16 @@ impl Cells for Port<'_> {
         self.held.names.area(self.reading.workbook, text, at.sheet)
     }
 
+    fn name_formula(&self, text: &str, at: ooxml_formula::Cell) -> Option<Arc<Formula>> {
+        let first = Cell { row: 1, column: 1 };
+        let read = |formula: &str| self.parse(formula, on(at.sheet, first));
+        self.held.names.formula(self.reading.workbook, text, at.sheet, read)
+    }
+
+    fn written(&self, text: &str, at: ooxml_formula::Cell) -> Result<Option<ooxml_formula::Area>, Reason> {
+        self.held.names.written(self.reading.workbook, text, at.sheet)
+    }
+
     fn saved(&self, at: ooxml_formula::Cell) -> Option<Value> {
         let grid = self.grid(at).ok()?;
         let found = grid.at(plain(at))?;

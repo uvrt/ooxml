@@ -109,8 +109,6 @@ pub(crate) enum Operator {
     GreaterEqual,
 }
 
-/// The functions that rest on cells their arguments do not name.
-const ELSEWHERE: [&str; 2] = ["INDIRECT", "OFFSET"];
 /// The functions that rest on which rows are hidden.
 const SHOWN: [&str; 3] = ["SUBTOTAL", "AGGREGATE", "_xlfn.AGGREGATE"];
 
@@ -141,6 +139,8 @@ pub(crate) enum Node {
         operator: Operator,
         last: bool,
     },
+    /// The range from the first of the two operands before it to the second (`:`).
+    Between,
     /// The next node is done for each element of the `count` operands before it, where one is
     /// of more than one cell. Only inside an argument calculated as an array.
     Map(u8),
@@ -209,6 +209,21 @@ impl Formula {
             elsewhere: self.elsewhere,
             shown: self.shown,
             blocks: Vec::new(),
+        }
+    }
+
+    /// Whether what it comes to is a reference, as far as its text says.
+    #[must_use]
+    pub fn refers(&self) -> bool {
+        let function = |head: u32| match self.nodes.get(head as usize) {
+            Some(Node::Choose { function, .. }) => function.name,
+            _ => "",
+        };
+        match self.nodes.last() {
+            Some(Node::Call { function, .. }) => matches!(function.kind, Kind::Refer(_)) || function.name == "INDEX",
+            Some(Node::Chosen { head, .. }) => function(*head) == "IF",
+            Some(node) => node.is_reference() || matches!(node, Node::Between),
+            None => false,
         }
     }
 
@@ -600,28 +615,33 @@ impl<'t> Parser<'t> {
         }
     }
 
-    /// An operand and the reference operators after it, none of which this crate has.
+    /// An operand and the reference operators after it, of which this crate has `:`.
     fn reference(&mut self) -> Result<(), Broken> {
         let from = self.out.nodes.len();
         self.operand()?;
         loop {
             let (back, spaced) = (self.next, self.spaces());
+            let ranges = self.mark() == Some(':');
             let feature = match self.spans.get(self.next) {
                 Some(_) if self.take('#') => {
                     self.unsupported(from, "spill");
                     continue;
                 }
-                Some(_) if self.take(':') => "range_operator",
+                Some(_) if self.take(':') => "",
                 Some(span) if spaced && (span.kind != TokenKind::Other || self.mark() == Some('(')) => "intersection",
                 _ => {
                     self.next = back;
                     return Ok(());
                 }
             };
-            self.out.elsewhere |= feature == "range_operator"; // the cells between the two
             self.spaces();
             self.operand()?;
-            self.unsupported(from, feature);
+            if ranges {
+                self.out.elsewhere = true; // the cells between the two
+                self.push(Node::Between);
+            } else {
+                self.unsupported(from, feature);
+            }
         }
     }
 
@@ -743,6 +763,9 @@ impl<'t> Parser<'t> {
         let mode = self.mode;
         let function = functions::find(name, mode != Mode::Plain);
         self.out.clocked |= function.is_some_and(|f| matches!(f.name, "TODAY" | "NOW"));
+        // of references many may come (not calculated): never one cell of a range
+        let refers = function.is_some_and(|f| matches!(f.kind, Kind::Refer(_)));
+        self.out.elsewhere |= refers;
         let chooses = function.is_some_and(|f| matches!(f.kind, Kind::Choose(_)));
         let head = self.here();
         if chooses {
@@ -753,7 +776,10 @@ impl<'t> Parser<'t> {
         let mut more = !self.take(')');
         while more {
             let index = u8::try_from(starts.len()).unwrap_or(u8::MAX);
-            self.mode = function.map_or(mode, |f| mode.within((f.within)(index)));
+            self.mode = function.map_or(mode, |f| match (f.within)(index) {
+                In::Each if refers && mode != Mode::Plain => Mode::Arrays,
+                within => mode.within(within),
+            });
             starts.push(self.here());
             self.spaces();
             if matches!(self.mark(), Some(',' | ')')) {
@@ -772,7 +798,6 @@ impl<'t> Parser<'t> {
         self.depth -= 1;
         self.mode = mode;
         let Some(function) = function else {
-            self.out.elsewhere |= ELSEWHERE.iter().any(|f| f.eq_ignore_ascii_case(name));
             self.out.shown |= SHOWN.iter().any(|f| f.eq_ignore_ascii_case(name));
             self.lose(from);
             let node = self.not(Reason::UnknownFunction, name);
@@ -795,6 +820,7 @@ impl<'t> Parser<'t> {
             }
         } else {
             let mapped = (0..count).any(|index| match (function.within)(index) {
+                In::Each if refers => mode != Mode::Plain,
                 In::Each | In::Made => mode == Mode::Arrays,
                 In::Range => mode != Mode::Plain,
                 In::Whole | In::Array | In::Plain => false,

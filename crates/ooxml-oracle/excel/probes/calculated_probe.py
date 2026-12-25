@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """What Excel calculates in small made-up workbooks where a formula needs the workbook (lane
-fx-f2a): other sheets, defined names, tables, shared formulas, dates from 1904.
+fx-f2a, fx-f8): other sheets, defined names, tables, shared formulas, dates from 1904.
 
     caffeinate -d -i -u python crates/ooxml-oracle/excel/probes/calculated_probe.py [book ...]
 
@@ -113,6 +113,117 @@ BOOKS: dict[str, dict] = {
         **shared(0, "C1:C6", "C1", "A1*$B$1+B2", "C2", "C3", "C4", "C5", "C6"),
         **shared(1, "D1:F2", "D1", "$A1+B$1&\"-\"&SUM($B$1:B1)", "E1", "F1", "D2", "E2", "F2"),
         **shared(2, "G4:G6", "G4", "IF(G3>0,G3+1,A4)", "G5", "G6")}, "Stock": STOCK}},
+    # references a formula works out, and names whose formula does (lane fx-f8)
+    "references": {"sheets": {
+        "R": column("A", """
+            SUM(Dyn)
+            Dyn
+            Dyn*1
+            Dyn
+            ROWS(Dyn)
+            COUNTIF(Dyn,">0")
+            SUMIF(Dyn,">0",Prices)
+            SUMPRODUCT(Dyn*Prices)
+            SUMPRODUCT(Dyn,Prices)
+            VLOOKUP(5,Whole,2,0)
+            MATCH(5,Dyn,0)
+            INDEX(Dyn,2)
+            SUM(OFFSET(Dyn,1,0))
+            SUM(Dyn:Stock!C2)
+            SUM(Prices)
+            SUM(Upto)
+            SUM(ByText)
+            SUM(Nested)
+            Picked
+            Picked&"x"
+            ByRow
+            ByRow
+            OwnText
+            SUM(Moves)
+            Moves
+            SUM(Broken)
+            IFERROR(SUM(Off),"off")
+            SUM(Many)
+            Tax*100
+            tax&Word
+            Yes
+            Total
+            SUM(Twice)
+            Bad
+            INDIRECT("Dyn")
+            SUM(INDIRECT("Dyn"))
+            INDIRECT("Rate")
+            INDIRECT("rate")
+            INDIRECT("Rate ")
+            INDIRECT(" Rate")
+            INDIRECT("Stock!Rate")
+            INDIRECT("Stock!Local")
+            INDIRECT("R!Rate")
+            INDIRECT("'Stock'!Rate")
+            INDIRECT("Local")
+            SUM(INDIRECT("Quantities"))
+            INDIRECT("Tax")
+            INDIRECT("Beside")
+            INDIRECT("Two")
+            INDIRECT("Gone")
+            INDIRECT("Nowhere")
+            INDIRECT("Rate",FALSE)
+            INDIRECT("Stock!Rate",FALSE)
+            INDIRECT("Whole2")
+            SUM(INDIRECT("Rate"):Stock!C5)
+            OFFSET(Rate,1,-3)
+            OFFSET(Quantities,1,0,1,1)
+            INDIRECT("'Q3 ''new'' x'!A2")
+            INDIRECT("'Q3 'new' x'!A2")
+            INDIRECT("Q3 'new' x!A2")
+            INDIRECT("My sheet!A1")
+            INDIRECT("'My sheet'!A1")
+            INDIRECT("'my SHEET'!A1")
+            INDIRECT("2026!A1")
+            INDIRECT("'2026'!A1")
+            INDIRECT("A-b!A1")
+            INDIRECT("'A-b'!A1")
+            INDIRECT("Été!A1")
+            INDIRECT("éTÉ!A1")
+            INDIRECT("AB1!A1")
+            INDIRECT("'AB1'!A1")
+            INDIRECT("R2C2!A1")
+            INDIRECT("x.y!A1")
+            INDIRECT(Stock!A2&"!A1")
+            INDIRECT(Stock!G1)
+            INDIRECT(Stock!G2)
+            SUM(INDIRECT(Stock!G3))
+            SUM(INDIRECT(Stock!G3):Stock!B5)"""),
+        "Stock": {**STOCK, "E1": 0.5, "G1": "Stock!B2", "G2": "B2", "G3": "=\"Stock!B2:B\"&4",
+                  "F1": "=INDIRECT(\"B2\")", "F2": "=INDIRECT(\"Rate\")", "F3": "=INDIRECT(\"R!Rate\")", "F4": "=OwnText",
+                  "F5": "=SUM(Dyn)"},
+        "Other": {"A1": 0.25, "B2": 9}, "Q3 'new' x": {"A1": "x", "A2": 7}, "My sheet": {"A1": 11}, "2026": {"A1": 12},
+        "A-b": {"A1": 13}, "Été": {"A1": 14}, "AB1": {"A1": 15}, "R2C2": {"A1": 16}, "x.y": {"A1": 17}, "Lamp": {"A1": 18}},
+        "names": [("Dyn", None, "OFFSET(Stock!$B$2,0,0,COUNT(Stock!$B:$B),1)"), ("Prices", None, "INDEX(Stock!$B$2:$C$4,0,2)"),
+                  ("Upto", None, "Stock!$B$2:INDEX(Stock!$B:$B,4)"), ("ByText", None, 'INDIRECT("Stock!B2:B4")'),
+                  ("Nested", None, "OFFSET(Dyn,0,1)"), ("Picked", None, "IF(Stock!$B$2>2,Stock!$C$2,Stock!$C$3)"),
+                  ("ByRow", None, "OFFSET(Stock!$A$1,ROW()-20,1)"), ("OwnText", None, 'INDIRECT("B2")'),
+                  ("Moves", None, "OFFSET(Stock!B2,0,1)"), ("Off", None, "OFFSET(Stock!$B$2,-9,0)"),
+                  ("Broken", None, "OFFSET(Stock!$B$2,0,0,Stock!$A$2,1)"), ("Many", None, "OFFSET(Stock!$B$1,{1,2},0)"),
+                  ("Tax", None, "0.21"), ("Word", None, '"x"'), ("Yes", None, "TRUE"), ("Bad", None, "#N/A"),
+                  ("Total", None, "SUM(Stock!$B$2:$B$4)"), ("Twice", None, "Stock!$B$2:$B$4*2"),
+                  ("Whole", None, "OFFSET(Stock!$B$2,0,0,3,2)"), ("Whole2", None, "Stock!$1:$1"),
+                  ("Rate", None, "Stock!$E$1"), ("Rate", "Stock", "Other!$A$1"), ("Quantities", None, "Stock!$B$2:$B$5"),
+                  ("Beside", None, "Stock!B1"), ("Two", None, "Stock!$B$2,Stock!$B$3"), ("Gone", None, "#REF!"),
+                  ("Local", "Stock", "Stock!$C$2")]},
+    "references-tables": {"sheets": {"T": TABLE, "R": column("A", """
+        SUM(INDIRECT("Sales[Qty]"))
+        SUM(INDIRECT("sales[qty]"))
+        SUM(INDIRECT("Sales"))
+        COUNTA(INDIRECT("Sales[#All]"))
+        COUNTA(INDIRECT("Sales[[#Headers],[Qty]]"))
+        COUNTA(INDIRECT("Sales[]"))
+        INDIRECT("Sales[Nope]")
+        SUM(INDIRECT("Sales[Qty] "))
+        SUM(INDIRECT("T!Sales[Qty]"))
+        SUM(INDIRECT("Sales["&T!B1&"]"))
+        SUM(OFFSET(Sales[Qty],1,0))
+        SUM(Sales[Qty]:Sales[Total])""")}, "tables": SALES},
     # each of these alone: Excel may refuse the file
     "deleted": {"sheets": {"R": {"A1": "=Stock!#REF!+1"}, "Stock": STOCK}},
     "tables-empty": {"sheets": {"T": TABLE, "R": {"A1": "=COUNTA(Sales[])"}}, "tables": SALES},

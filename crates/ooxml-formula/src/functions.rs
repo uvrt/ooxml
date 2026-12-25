@@ -8,7 +8,7 @@ use crate::arrays::{self, Size};
 use crate::evaluate::{Halt, Operand, Reader};
 use crate::number::{self, compare, counting, directed, kept, round, settled};
 use crate::value::{Area, ExcelError, Fault, Value};
-use crate::{criteria, dates, lookup, text};
+use crate::{criteria, dates, lookup, refer, text};
 use std::cmp::Ordering;
 
 /// A function's row.
@@ -56,6 +56,8 @@ pub(crate) enum Kind {
     Of(fn(&[Operand]) -> Outcome),
     /// Its arguments as they are, references unread: it reads what it needs.
     Read(Read),
+    /// The same, giving a reference: of an array, many, which are not calculated.
+    Refer(Read),
     /// One argument at a time, the function picking the next: the others are never read.
     Choose(Chooser),
 }
@@ -106,6 +108,10 @@ const fn read(name: &'static str, least: u8, most: u8, run: Read) -> Function {
     row(name, least, most, Kind::Read(run))
 }
 
+const fn refer(name: &'static str, least: u8, most: u8, run: Read) -> Function {
+    row(name, least, most, Kind::Refer(run))
+}
+
 const fn says(name: &'static str, run: fn(&[Operand]) -> Outcome) -> Function {
     row(name, 1, 1, Kind::Of(run)).within(|_| In::Each)
 }
@@ -115,7 +121,7 @@ const fn choose(name: &'static str, least: u8, most: u8, values: u8, next: Next)
 }
 
 /// The functions, by name. `IFNA` alone is `#NAME?` in a file.
-static TABLE: [Function; 52] = [
+static TABLE: [Function; 54] = [
     numeric("ABS", 1, 1, |v| Ok(Value::Number(number(value(v, 0))?.abs()))),
     row(
         "AND",
@@ -143,6 +149,7 @@ static TABLE: [Function; 52] = [
     choose("IFERROR", 2, 2, 2, choose_iferror),
     choose("_xlfn.IFNA", 2, 2, 2, choose_ifna),
     read("INDEX", 2, 4, |r, a| lookup::index(r, a)).within(|place| if place == 0 { In::Array } else { In::Plain }),
+    refer("INDIRECT", 1, 2, |r, a| refer::indirect(r, a)).within(|_| In::Each),
     numeric("INT", 1, 1, |v| Ok(Value::Number(number::floor(number(value(v, 0))?)))),
     says("ISBLANK", |v| Ok(Value::Bool(*value(v, 0) == Value::Blank))),
     says("ISERROR", |v| Ok(Value::Bool(matches!(value(v, 0), Value::Error(_))))),
@@ -162,6 +169,7 @@ static TABLE: [Function; 52] = [
     row("NA", 0, 0, Kind::Of(|_| Err(Fault::Error(ExcelError::NotAvailable)))),
     says("NOT", |v| Ok(Value::Bool(!truth(value(v, 0))?))),
     read("NOW", 0, 0, |r, _| Ok(Operand::Value(Value::Number(r.clock(true)?)))),
+    refer("OFFSET", 3, 5, |r, a| refer::offset(r, a)).within(|place| if place == 0 { In::Whole } else { In::Each }),
     row(
         "OR",
         1,

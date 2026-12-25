@@ -1,4 +1,4 @@
-70 equal
+142 equal
 names R!A8: reference "Tax" 'R'!A8
 names R!A9: reference "Turnover" 'R'!A9
 names R!A10: reference "Beside" 'R'!A10
@@ -30,3 +30,28 @@ tables R!A14: unsupported "sales[#Totals]" 'R'!A14
 tables R!A15: unsupported "Sales[Qty]" 'R'!A15
 tables-empty R!A1: unsupported "Sales[]" 'R'!A1
 tables-reversed R!A1: unsupported "Sales[[Total]:[Qty]]" 'R'!A1
+references R!A14: unsupported "Dyn:Stock" 'R'!A14
+references R!A21: reference "ByRow" 'R'!A21
+references R!A22: reference "ByRow" 'R'!A22
+references R!A24: reference "Moves" 'R'!A24
+references R!A25: reference "Moves" 'R'!A25
+references R!A28: unsupported "Many" 'R'!A28
+references R!A29: reference "Tax" 'R'!A29
+references R!A30: reference "tax" 'R'!A30
+references R!A31: reference "Yes" 'R'!A31
+references R!A32: reference "Total" 'R'!A32
+references R!A33: reference "Twice" 'R'!A33
+references R!A34: reference "Bad" 'R'!A34
+references R!A48: reference "INDIRECT" 'R'!A48
+references-tables R!A1: unsupported "INDIRECT" 'R'!A1
+references-tables R!A2: unsupported "INDIRECT" 'R'!A2
+references-tables R!A3: unsupported "INDIRECT" 'R'!A3
+references-tables R!A4: unsupported "INDIRECT" 'R'!A4
+references-tables R!A5: unsupported "INDIRECT" 'R'!A5
+references-tables R!A6: unsupported "INDIRECT" 'R'!A6
+references-tables R!A7: unsupported "INDIRECT" 'R'!A7
+references-tables R!A8: unsupported "INDIRECT" 'R'!A8
+references-tables R!A9: unsupported "INDIRECT" 'R'!A9
+references-tables R!A10: unsupported "INDIRECT" 'R'!A10
+references-tables R!A11: unsupported "Sales[Qty]" 'R'!A11
+references-tables R!A12: unsupported "Sales[Qty]" 'R'!A12

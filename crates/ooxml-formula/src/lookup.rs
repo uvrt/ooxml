@@ -131,7 +131,7 @@ pub(crate) fn table(reader: &mut dyn Reader, arguments: &[Operand], across: bool
 }
 
 /// A whole number that may be a row or column.
-fn whole(value: f64) -> Option<u32> {
+pub(crate) fn whole(value: f64) -> Option<u32> {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // checked
     (0.0..=f64::from(u32::MAX)).contains(&value).then_some(value as u32)
 }
