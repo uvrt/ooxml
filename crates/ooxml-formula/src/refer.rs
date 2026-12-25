@@ -1,5 +1,5 @@
-//! Owns: what a text stands for as a reference (`INDIRECT`, in both notations; a name in it is
-//! the host's, [`crate::Cells::written`]), and the references a formula makes of others:
+//! Owns: what a text stands for as a reference (`INDIRECT`, in both notations; a name or a table
+//! in it is the host's, [`crate::Cells::written`]), and the references a formula makes of others:
 //! `OFFSET` and `:` between two operands. A reference made here is read as one the formula
 //! names itself: nothing of it is before its value is needed.
 //!
@@ -59,7 +59,7 @@ pub(crate) fn indirect(reader: &mut dyn Reader, arguments: &[Operand]) -> Result
 }
 
 fn refused(reader: &dyn Reader, reason: Reason) -> Halt {
-    reader.refuse(reason, "INDIRECT")
+    reader.refuse(reason, if reason == Reason::Withheld { "" } else { "INDIRECT" })
 }
 
 fn spelled(reader: &dyn Reader, text: &str, a1: bool) -> Result<Area, Halt> {
@@ -69,13 +69,17 @@ fn spelled(reader: &dyn Reader, text: &str, a1: bool) -> Result<Area, Halt> {
         Some(_) => written.trim_start_matches(' '),
         None => written,
     };
-    // another workbook's; a table's columns are not read here yet
+    if prefix.is_some_and(|prefix| prefix.contains('[')) {
+        return Err(refused(reader, Reason::Unsupported)); // another workbook's
+    }
     let table = |part: &str| {
         let word = part.trim_start_matches(' ').split_once('[');
         word.is_some_and(|(word, _)| relative(word, reader.at()).is_none())
     };
-    if prefix.is_some_and(|prefix| prefix.contains('[')) || body.split(':').any(table) {
-        return Err(refused(reader, Reason::Unsupported));
+    if body.split(':').any(table) {
+        // a sheet before it has to be one, whichever (measured)
+        prefix.map(|prefix| sheet(reader, prefix)).transpose()?;
+        return host(reader, body, body.len() < written.len());
     }
     if body.contains("..") {
         return Err(TEXT.into()); // Excel takes it for `:`
@@ -113,14 +117,19 @@ fn spelled(reader: &dyn Reader, text: &str, a1: bool) -> Result<Area, Halt> {
     Ok(parse::area(on(first, 1, 1), on(last, MAX_ROW, MAX_COLUMN)))
 }
 
-/// The sheet's name before the `!`, with its quotes, and the rest.
+/// The sheet's name before the `!`, with its quotes, and the rest: a `!` in a table's column is
+/// none (`Sales[a!b]`).
 fn prefixed(text: &str) -> (Option<&str>, &str) {
     let mut quotes = 0;
+    let word = text.trim_start_matches('[').len() == text.len();
     let end = text.find(|c| {
         quotes += usize::from(c == '\'');
-        c == '!' && (!text.starts_with('\'') || quotes % 2 == 0)
+        matches!(c, '!' | '[') && (c == '!' || word) && (!text.starts_with('\'') || quotes % 2 == 0)
     });
-    match end.and_then(|end| Some((text.get(..end)?, text.get(end + 1..)?))) {
+    match end
+        .filter(|end| text.get(*end..).is_some_and(|rest| rest.starts_with('!')))
+        .and_then(|end| Some((text.get(..end)?, text.get(end + 1..)?)))
+    {
         Some((prefix, body)) => (Some(prefix), body),
         None => (None, text),
     }
@@ -154,6 +163,11 @@ fn name(reader: &dyn Reader, text: &str, body: &str, spaced: bool) -> Result<Are
     if !named {
         return Err(REFERENCE.into());
     }
+    host(reader, text, spaced)
+}
+
+/// The cells of the name or table `text`, which are the host's.
+fn host(reader: &dyn Reader, text: &str, spaced: bool) -> Result<Area, Halt> {
     if spaced {
         return Err(TEXT.into());
     }

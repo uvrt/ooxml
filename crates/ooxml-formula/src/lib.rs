@@ -40,4 +40,4 @@ pub use outdated::{Changes, Outdated, Refers};
 pub use parse::{Formula, Formulas, MAX_DEPTH, MAX_LENGTH};
 pub use results::Results;
 pub use same::{normalise, shift, ShiftError};
-pub use value::{Area, Cell, Cells, Clock, ExcelError, NotCalculated, Reached, Reason, Value};
+pub use value::{Area, Cell, Cells, Clock, ExcelError, Named, NotCalculated, Reached, Reason, Value};

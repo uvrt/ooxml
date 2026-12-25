@@ -1,7 +1,9 @@
 //! Made-up sheets in memory: the `Cells` port the tests, the bench and the examples share.
 #![allow(dead_code)] // each test program uses its part
 
-use ooxml_formula::{Area, Calculation, Cell, Cells, Content, ExcelError, Formula, Formulas, Reason, Setup, Value};
+use ooxml_formula::{
+    Area, Calculation, Cell, Cells, Content, ExcelError, Formula, Formulas, Named, Reason, Setup, Value,
+};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -126,18 +128,26 @@ impl Cells for Sheets {
         }
     }
 
-    fn named(&self, text: &str, _: Cell) -> Result<Area, Reason> {
+    fn named(&self, text: &str, _: Cell) -> Result<Named, Reason> {
         match text {
-            "Rates" | "D!Rates" => Ok(Area {
+            "Rates" | "D!Rates" => Ok(Named::Cells(Area {
                 first: at(2, 1, 3),
                 last: at(2, 6, 3),
-            }),
+            })),
             _ => Err(Reason::Reference),
         }
     }
 
+    /// A table is one it does not know, but for `Sales[a!b]`, which is `Rates`.
     fn written(&self, text: &str, at: Cell) -> Result<Option<Area>, Reason> {
-        Ok(self.named(text, at).ok())
+        let text = if text == "Sales[a!b]" { "Rates" } else { text };
+        if text.contains('[') {
+            return Err(Reason::Unsupported);
+        }
+        Ok(match self.named(text, at) {
+            Ok(Named::Cells(area)) => Some(area),
+            _ => None,
+        })
     }
 
     fn saved(&self, at: Cell) -> Option<Value> {

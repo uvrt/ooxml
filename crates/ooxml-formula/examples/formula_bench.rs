@@ -2,7 +2,7 @@
 //! `cargo run --release -p ooxml-formula --example formula_bench [rows]`. Prints, asserts
 //! nothing: elapsed time on a busy machine only says roughly.
 
-use ooxml_formula::{Area, Calculation, Cell, Cells, Content, Formula, Formulas, Reason, Setup, Value};
+use ooxml_formula::{Area, Calculation, Cell, Cells, Content, Formula, Formulas, Named, Reason, Setup, Value};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -57,7 +57,7 @@ impl Cells for Grid {
         Err(Reason::Reference)
     }
 
-    fn named(&self, _: &str, _: Cell) -> Result<Area, Reason> {
+    fn named(&self, _: &str, _: Cell) -> Result<Named, Reason> {
         Err(Reason::Reference)
     }
 }

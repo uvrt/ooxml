@@ -24,7 +24,7 @@ use crate::parse::{area, Corner, Formula, Node, Operator};
 use crate::refer;
 use crate::results::{Results, Slot};
 use crate::text;
-use crate::value::{Area, Cell, Cells, Clock, ExcelError, Fault, NotCalculated, On, Reached, Reason, Value};
+use crate::value::{Area, Cell, Cells, Clock, ExcelError, Fault, Named, NotCalculated, On, Reached, Reason, Value};
 use ooxml_base::Cancel;
 use ooxml_base::Rests;
 use std::rc::Rc;
@@ -227,7 +227,7 @@ pub(crate) trait Reader {
     /// The sheet a reference's prefix names ([`Cells::sheet`]).
     fn sheet(&self, prefix: &str) -> Result<u32, Reason>;
 
-    /// The cells of a name a text spells ([`Cells::written`]).
+    /// The cells of a name or a table a text spells ([`Cells::written`]).
     fn written(&self, text: &str) -> Result<Option<Area>, Reason>;
 
     /// Whether the host does not tell a text ([`Cells::withholds`]).
@@ -473,11 +473,12 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
                 Node::Named(name) => {
                     let text = frame.formula.text(name);
                     let reached = || self.cells.reached(&text, frame.at);
-                    match self
-                        .cells
-                        .named(&text, frame.at)
-                        .map_or_else(|_| reached(), Reached::Cells)
-                    {
+                    let named = match self.cells.named(&text, frame.at) {
+                        Ok(Named::Cells(area)) => Reached::Cells(area),
+                        Ok(Named::Error(_)) => Reached::Nothing,
+                        Err(_) => reached(),
+                    };
+                    match named {
                         Reached::Cells(area) => Some(area),
                         Reached::Nothing => None,
                         Reached::Clock => return None,
@@ -682,13 +683,17 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
         Ok(step)
     }
 
-    /// The end of a formula: of a name's, the one that names it goes on with the reference it
-    /// came to; of the cell's, its value.
+    /// The end of a formula: of a name's, the one that names it goes on with the reference or
+    /// the constant it came to; of the cell's, its value.
     fn end(&mut self, frame: &mut Frame) -> Result<Step, Stopped> {
         if let Some((formula, next)) = frame.names.pop() {
-            (frame.formula, frame.next) = (formula, next);
+            let of = std::mem::replace(&mut frame.formula, formula);
+            frame.next = next;
+            // of a name that is another name, what that one came to
+            let constant = || of.constant() || matches!(*of.nodes, [Node::Named(_)]);
             return Ok(match self.stack.last() {
                 Some(Operand::Area(_) | Operand::Value(Value::Error(_))) => Step::Next,
+                Some(Operand::Value(_)) if constant() => Step::Next,
                 _ => Step::Done(not(Reason::Reference, &frame.name_before(next), frame.at)),
             });
         }
@@ -705,14 +710,19 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
         })
     }
 
-    /// What a defined name or a structured reference stands for: cells, or a formula gone into.
+    /// What a defined name or a structured reference stands for: cells, an error, or a formula
+    /// gone into.
     fn named(&mut self, frame: &mut Frame, name: u32) -> Result<Step, Stopped> {
         let name = frame.formula.text(name);
         let reason = match self.cells.named(&name, frame.at) {
-            Ok(area) => {
+            Ok(named) => {
                 frame.next += 1;
-                return Ok(self.push(Operand::Area(area)));
+                return Ok(self.push(match named {
+                    Named::Cells(area) => Operand::Area(area),
+                    Named::Error(error) => Operand::Value(Value::Error(error)),
+                }));
             }
+            Err(Reason::Withheld) => return Ok(Step::Done(not(Reason::Withheld, "", frame.at))),
             Err(reason) => reason,
         };
         let Some(formula) = self.cells.name_formula(&name, frame.at) else {
