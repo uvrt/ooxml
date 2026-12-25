@@ -19,7 +19,11 @@ fn index(data: &[u8], at: usize) -> Option<(Vec<&[u8]>, usize)> {
     if count == 0 {
         return Some((Vec::new(), at + 2));
     }
+    // An offset is 1 to 4 bytes (Technical Note 5176, OffSize).
     let size = usize::from(*data.get(at + 2)?);
+    if !(1..=4).contains(&size) {
+        return None;
+    }
     let offsets: Vec<usize> = (0..=count)
         .map(|i| {
             let from = at + 3 + i * size;
@@ -516,5 +520,14 @@ mod tests {
         };
         assert_eq!(ink(48), Some(GlyphInk::Box(InkBox::Float([1.0, 1.0, 24.0, 24.0]))));
         assert_eq!(ink(49), None);
+    }
+
+    #[test]
+    fn an_index_of_offsets_wider_than_the_formats_is_refused() {
+        // The fuzzer's: offsets of 8 bytes and more, summed past the largest number.
+        let mut wide = vec![0, 1, 8];
+        wide.extend([0xFF; 16]);
+        assert!(index(&wide, 0).is_none());
+        assert_eq!(index(&[0, 1, 1, 1, 2, 7], 0), Some((vec![&[7][..]], 6)));
     }
 }
