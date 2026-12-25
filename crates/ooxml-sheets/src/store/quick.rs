@@ -474,8 +474,7 @@ impl Pass<'_> {
     }
 
     /// The rows found and the store of `part`'s cells, with the skeleton from `head` and `tail`
-    /// (`elements_before` of the
-    /// root's elements before `sheetData`).
+    /// (`elements_before` of the root's elements before `sheetData`).
     fn finish(
         self,
         mut head: Vec<u8>,
