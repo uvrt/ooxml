@@ -94,6 +94,8 @@ pub struct OpEffects {
     /// The refs it defined, `(name, address)`, as the tool gave them (the host folds and
     /// keeps them).
     pub refs: Vec<(String, String)>,
+    /// The refs its content offers ([`crate::Done::offered`]).
+    pub offered: Vec<(String, String)>,
     /// The datasets it defined, by address.
     pub datasets: Vec<String>,
     /// The files it gives the application.
@@ -109,6 +111,7 @@ impl OpEffects {
         self.files.append(&mut result.app.files);
         if let crate::Outcome::Done(done) = &mut result.outcome {
             self.refs.append(&mut done.refs);
+            self.offered.append(&mut done.offered);
             self.datasets.append(&mut done.datasets);
             self.images += done.images.len();
         }
@@ -119,6 +122,7 @@ impl OpEffects {
     pub fn give_to(self, result: &mut crate::ToolResult) {
         let OpEffects {
             refs,
+            offered,
             datasets,
             mut files,
             images: _,
@@ -126,6 +130,7 @@ impl OpEffects {
         result.app.files.append(&mut files);
         if let crate::Outcome::Done(done) = &mut result.outcome {
             done.refs.extend(refs);
+            done.offered.extend(offered);
             done.datasets.extend(datasets);
         }
     }

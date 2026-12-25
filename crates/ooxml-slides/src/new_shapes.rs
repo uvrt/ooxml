@@ -651,6 +651,28 @@ pub fn copy_as(shape: &Element, id: u64) -> Option<Element> {
     (crate::copies::shape_count(shape) > 0).then(|| crate::copies::renumbered(shape, &[id]))
 }
 
+/// A group of `members`, made together with it: its frame, and its child space with it, the
+/// box they take (left, top, width, height), so that each is where it says.
+#[must_use]
+pub fn group(id: u64, name: &str, (x, y, cx, cy): (i64, i64, i64, i64), members: Vec<Element>) -> Element {
+    let pair = |tag: &str, (n1, v1): (&str, i64), (n2, v2): (&str, i64)| {
+        a(tag).with_attr(n1, &v1.to_string()).with_attr(n2, &v2.to_string())
+    };
+    let transform = a("xfrm")
+        .with(pair("off", ("x", x), ("y", y)))
+        .with(pair("ext", ("cx", cx), ("cy", cy)))
+        .with(pair("chOff", ("x", x), ("y", y)))
+        .with(pair("chExt", ("cx", cx), ("cy", cy)));
+    let non_visual = p("nvGrpSpPr")
+        .with(stamped(id, name))
+        .with(p("cNvGrpSpPr"))
+        .with(p("nvPr"));
+    let group = p("grpSp").with(non_visual).with(p("grpSpPr").with(transform)).close();
+    let mut nodes = group.children().to_vec();
+    nodes.extend(members.into_iter().map(|m| Node::Element(Arc::new(m))));
+    group.with_children(Children::from_vec(nodes))
+}
+
 /// A new shape's `p:cNvPr`, its id stamped (0.1's `_stamped_cnv_pr`).
 fn stamped(id: u64, name: &str) -> Owned {
     let id = id.to_string();

@@ -1,7 +1,8 @@
 //! Owns: the shape tools pptx-agent 0.1 offers for decks (phase 4, T3): `ppt_add_shape`
 //! ([`add_shape`]), `ppt_add_connector` ([`add_connector`]), `ppt_set_shape`
-//! ([`set_shape`]), `ppt_arrange` ([`arrange`]), `ppt_add_picture` ([`add_picture`]), `ppt_tiles` ([`tiles`], new), and what they share -- a box's points as EMU ([`emu`]), a fill and an
-//! outline argument read as `ooxml_drawingml::shape_props` writes them ([`fill_of`],
+//! ([`set_shape`]), `ppt_arrange` ([`arrange`]), `ppt_add_picture` ([`add_picture`]), `ppt_tiles` ([`tiles`], new),
+//! `ppt_add_svg` ([`add_svg`], new), and what they share -- a box's points as EMU ([`emu`]), a fill
+//! and an outline argument read as `ooxml_drawingml::shape_props` writes them ([`fill_of`],
 //! [`outline_of`]), a new or changed shape's `spPr` rewritten in an edit
 //! ([`change_properties`]) or the shape itself ([`change_shape`]), where a shape is on its
 //! slide (`frames`), a shape moved and sized as 0.1 moves and sizes one (`moving`), and what
@@ -14,6 +15,7 @@
 pub mod add_connector;
 pub mod add_picture;
 pub mod add_shape;
+pub mod add_svg;
 mod adjust;
 pub mod arrange;
 pub(crate) mod fit;
@@ -39,6 +41,7 @@ use std::sync::Arc;
 pub use add_connector::add_connector;
 pub use add_picture::add_picture;
 pub use add_shape::{add_shape, measure};
+pub use add_svg::add_svg;
 pub use arrange::arrange;
 pub use set_shape::set_shape;
 pub use tiles::{preview as preview_tiles, tiles};

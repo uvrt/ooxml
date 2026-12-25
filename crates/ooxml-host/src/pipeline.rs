@@ -616,6 +616,9 @@ impl HostSession {
                     Err(error) => return Err(error),
                 }
             }
+            let (kept, said) = refs.offer(&effects.offered, doc, table, retry);
+            defined.extend(kept);
+            result.warnings.extend(said);
             if !result.is_error() {
                 if let Some(table) = stores.refs.get_mut(doc) {
                     match refs.defined(doc) {
