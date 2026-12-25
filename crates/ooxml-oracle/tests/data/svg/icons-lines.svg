@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">
+<g fill="none" stroke="#7C3AED" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+<g id="clock" transform="translate(140 180)"><circle cx="0" cy="0" r="48"/><path d="M0 -28 V0 L20 12"/></g>
+<g id="tick" transform="translate(400 180)"><circle r="48"/><polyline points="-22,2 -6,18 24,-16"/></g>
+<g id="chart" transform="translate(640 132)"><rect width="96" height="96" rx="12"/><path d="M24 72V48M48 72V24M72 72V56"/></g>
+</g>
+<g font-family="Arial" font-size="18" fill="#1F2937" text-anchor="middle"><text x="140" y="280">On time</text><text x="400" y="280">Approved</text><text x="688" y="280">Measured</text></g>
+</svg>

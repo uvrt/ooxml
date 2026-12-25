@@ -16,6 +16,7 @@
 //! - an SVG picture as Office stores one: the blip's SVG extension, the SVG read as untrusted
 //!   data and its own size, restated in pixels for a rasteriser ([`svg_picture`]), and
 //!   recoloured as PowerPoint's Graphics Fill and Outline recolour it ([`svg_recolour`]);
+//! - an SVG drawing read as the shapes, lines and text it draws ([`svg_design`]);
 //! - a raster picture's pixels and density from its header ([`picture_header`]).
 //!
 //! - a text body laid out in its frame, as data, measured through the text engine's port
@@ -53,6 +54,7 @@ pub mod resolve;
 pub mod shape_effects;
 pub mod shape_props;
 pub mod source;
+pub mod svg_design;
 pub mod svg_picture;
 pub mod svg_recolour;
 pub mod table_grid;

@@ -13,6 +13,7 @@ use crate::image::{cell_rectangles, natural_size_pt, PATTERN_CELL_BITS, PATTERN_
 use crate::rules::{Dashes, Gradients, PatternPhase};
 use crate::units::{emu_to_px_at, px_per_pt};
 use ooxml_drawingml::drawable::{ArrowEnd, BlipEffects, Colour, Fill, GradientFill, GradientStop, ImageTile, Outline};
+use ooxml_drawingml::shape_props::PRESET_DASHES;
 use ooxml_scene::markup::{Attr, Element, Op, Sep, Tag, Value};
 use std::sync::Arc;
 
@@ -578,19 +579,7 @@ fn pattern_fill(
 
 /// A preset dash as multiples of the width.
 fn dash_pattern(name: &str) -> Option<&'static [f64]> {
-    Some(match name {
-        "dash" => &[4.0, 3.0],
-        "dot" => &[1.0, 3.0],
-        "dashDot" => &[4.0, 3.0, 1.0, 3.0],
-        "lgDash" => &[8.0, 3.0],
-        "lgDashDot" => &[8.0, 3.0, 1.0, 3.0],
-        "lgDashDotDot" => &[8.0, 3.0, 1.0, 3.0, 1.0, 3.0],
-        "sysDash" => &[3.0, 1.0],
-        "sysDot" => &[1.0, 1.0],
-        "sysDashDot" => &[3.0, 1.0, 1.0, 1.0],
-        "sysDashDotDot" => &[3.0, 1.0, 1.0, 1.0, 1.0, 1.0],
-        _ => return None,
-    })
+    PRESET_DASHES.iter().find(|(n, _)| *n == name).map(|(_, dash)| *dash)
 }
 
 fn dash_lengths(outline: &Outline, width: f64, dashes: Dashes) -> Option<Vec<f64>> {

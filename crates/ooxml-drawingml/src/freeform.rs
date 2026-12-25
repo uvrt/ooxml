@@ -1,7 +1,7 @@
 //! Owns: a freeform made from path data and read back into it. SVG path data in points
 //! ([`Freeform::parse`]: every command, relative or not, arcs as cubics) as the moves, lines,
 //! curves and closes DrawingML has; the box its curve really takes ([`Freeform::extent`]);
-//! moved and stretched ([`Freeform::mapped`]); written as `a:custGeom` ([`Freeform::geometry`]:
+//! moved and stretched ([`Freeform::mapped`]), or turned and slanted ([`Freeform::transformed`]); written as `a:custGeom` ([`Freeform::geometry`]:
 //! the path in EMU from the box's corner, the text in the whole box, the places a connector
 //! can be glued to as guides that scale with the shape); and a custom geometry as written, as
 //! path data in a box's points ([`path_data`]), refused where that would not be exact.
@@ -327,6 +327,45 @@ impl Freeform {
         Ok(path)
     }
 
+    /// It with every point (control points too) where `map` puts it: a turn, a slant or a
+    /// stretch, under which a curve stays the same curve.
+    ///
+    /// # Errors
+    /// A point past [`MAX_COORDINATE`], or nothing left to draw.
+    pub fn transformed(&self, map: impl Fn(Point) -> Point) -> Result<Freeform, PathError> {
+        let path = self.each(map);
+        if let Some(value) = path.steps.iter().find_map(too_far) {
+            return Err(wrong(format!(
+                "the path reaches {value:.0}: coordinates are points within ±{MAX_COORDINATE:.0}"
+            )));
+        }
+        let (x0, y0, x1, y1) = path.extent();
+        if x1 - x0 < NO_SIZE && y1 - y0 < NO_SIZE {
+            return Err(wrong("the path is too small to see"));
+        }
+        Ok(path)
+    }
+
+    /// Its subpaths, each a path of its own.
+    #[must_use]
+    pub fn subpaths(&self) -> Vec<Freeform> {
+        let mut out: Vec<Freeform> = Vec::new();
+        for step in &self.steps {
+            match out.last_mut() {
+                Some(path) if !matches!(step, Step::Move(_)) => path.steps.push(*step),
+                _ => out.push(Freeform { steps: vec![*step] }),
+            }
+        }
+        out
+    }
+
+    /// `paths` as the subpaths of one.
+    #[must_use]
+    pub fn joined(paths: &[Freeform]) -> Freeform {
+        let steps = paths.iter().flat_map(|p| p.steps.iter().copied()).collect();
+        Freeform { steps }
+    }
+
     /// Its steps, in order.
     #[must_use]
     pub fn steps(&self) -> &[Step] {
@@ -378,7 +417,10 @@ impl Freeform {
     /// It stretched and moved so that what is at `from` is at `to`: `scale` times as large.
     #[must_use]
     pub fn mapped(&self, from: Point, to: Point, scale: (f64, f64)) -> Freeform {
-        let map = |p: Point| (to.0 + (p.0 - from.0) * scale.0, to.1 + (p.1 - from.1) * scale.1);
+        self.each(|p| (to.0 + (p.0 - from.0) * scale.0, to.1 + (p.1 - from.1) * scale.1))
+    }
+
+    fn each(&self, map: impl Fn(Point) -> Point) -> Freeform {
         let steps = self
             .steps
             .iter()

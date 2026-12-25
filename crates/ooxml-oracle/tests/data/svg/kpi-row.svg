@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720">
+<style>.v{font-size:56px;font-weight:700;fill:var(--tx1)}.l{font-size:20px;fill:var(--tx2)}</style>
+<g font-family="+mn-lt, Arial">
+<rect x="80" y="220" width="8" height="130" fill="var(--accent1, #333)"/><text class="v" x="112" y="286">98%</text><text class="l" x="112" y="330">on time</text>
+<rect x="480" y="220" width="8" height="130" fill="var(--accent2, #333)"/><text class="v" x="512" y="286">4.6</text><text class="l" x="512" y="330">out of five</text>
+<rect x="880" y="220" width="8" height="130" fill="var(--accent3, #333)"/><text class="v" x="912" y="286">−12%</text><text class="l" x="912" y="330">waste</text>
+</g>
+</svg>

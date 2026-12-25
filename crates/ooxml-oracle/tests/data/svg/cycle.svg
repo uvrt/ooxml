@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">
+<g transform="translate(480 270)" font-family="Arial" text-anchor="middle">
+<path id="arc-plan" d="M13.95 -199.51 A200 200 0 0 1 199.51 -13.95 L119.71 -8.37 A120 120 0 0 0 8.37 -119.71 Z" fill="#2563EB"/><text x="113.1" y="-106.1" font-size="20" fill="#fff">Plan</text>
+<path id="arc-do" d="M199.51 13.95 A200 200 0 0 1 13.95 199.51 L8.37 119.71 A120 120 0 0 0 119.71 8.37 Z" fill="#16A34A"/><text x="113.1" y="120.1" font-size="20" fill="#fff">Do</text>
+<path id="arc-check" d="M-13.95 199.51 A200 200 0 0 1 -199.51 13.95 L-119.71 8.37 A120 120 0 0 0 -8.37 119.71 Z" fill="#EA580C"/><text x="-113.1" y="120.1" font-size="20" fill="#fff">Check</text>
+<path id="arc-act" d="M-199.51 -13.95 A200 200 0 0 1 -13.95 -199.51 L-8.37 -119.71 A120 120 0 0 0 -119.71 -8.37 Z" fill="#9333EA"/><text x="-113.1" y="-106.1" font-size="20" fill="#fff">Act</text>
+<text y="8" font-size="26" font-weight="700" fill="#1F2937">Every week</text></g>
+</svg>

@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">
+<style>
+  /* made-up palette */
+  :root { --panel: #F3F4F6; --ink: #111827; }
+  .panel { fill: var(--panel); }
+  .title { font: 700 22px Arial, sans-serif; fill: var(--ink); }
+  text { font-family: Arial, sans-serif; font-size: 15px; fill: #4B5563 }
+  g.on .panel { fill: var(--accent1); }
+  g.on text { fill: white }
+</style>
+<g class="off" transform="translate(40 150)">
+  <rect class="panel" width="205" height="220" rx="10"/>
+  <text class="title" x="18" y="44">Plan</text>
+  <text x="18" y="84">Agree on the scope<tspan x="18" dy="20">and the dates</tspan></text>
+</g>
+<g class="on" transform="translate(265 150)">
+  <rect class="panel" width="205" height="220" rx="10"/>
+  <text class="title" x="18" y="44">Build</text>
+  <text x="18" y="84">Two teams, one list<tspan x="18" dy="20">of open points</tspan></text>
+</g>
+<g class="off" transform="translate(490 150)">
+  <rect class="panel" width="205" height="220" rx="10"/>
+  <text class="title" x="18" y="44">Check</text>
+  <text x="18" y="84">Every site signs off<tspan x="18" dy="20">before the switch</tspan></text>
+</g>
+<g class="off" transform="translate(715 150)">
+  <rect class="panel" width="205" height="220" rx="10"/>
+  <text class="title" x="18" y="44">Run</text>
+  <text x="18" y="84">Hand over to the<tspan x="18" dy="20">local crew</tspan></text>
+</g>
+</svg>

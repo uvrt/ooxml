@@ -4,8 +4,9 @@
 //! Must not: hold a tool's logic.
 
 use crate::args::{
-    AddConnector, AddPicture, AddShape, AddSlide, AddTable, Arrange, Comments, CompareSlides, DesignFacts, DraftSlides,
-    EditMaster, EditTable, FollowSample, FormatText, ManageSlides, ReadSlides, SetShape, SetText, SetTheme, Tiles,
+    AddConnector, AddPicture, AddShape, AddSlide, AddSvg, AddTable, Arrange, Comments, CompareSlides, DesignFacts,
+    DraftSlides, EditMaster, EditTable, FollowSample, FormatText, ManageSlides, ReadSlides, SetShape, SetText,
+    SetTheme, Tiles,
 };
 use crate::call::Slides;
 use ooxml_tools::Registrar;
@@ -30,6 +31,7 @@ pub fn register(r: &mut impl Registrar<Slides>) {
     r.edit::<FormatText>(crate::text::format_text::format_text);
     r.reading_edit::<AddShape>(crate::shapes::measure, crate::shapes::add_shape);
     r.reading_edit::<Tiles>(crate::shapes::preview_tiles, crate::shapes::tiles);
+    r.edit::<AddSvg>(crate::shapes::add_svg);
     r.edit::<AddConnector>(crate::shapes::add_connector);
     r.edit::<Arrange>(crate::shapes::arrange);
     r.edit::<AddPicture>(crate::shapes::add_picture);

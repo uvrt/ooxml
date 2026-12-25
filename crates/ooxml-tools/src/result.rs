@@ -40,6 +40,10 @@ pub struct Done {
     pub renamed: Vec<(String, String)>,
     /// Refs this call defined: `(name, address)`.
     pub refs: Vec<(String, String)>,
+    /// Refs the content it was given offers (an SVG's ids), `(name, address)`: the host keeps
+    /// each among [`Done::refs`] but one another caller has, and says which it moved or left
+    /// out, where a ref the call asks for is refused.
+    pub offered: Vec<(String, String)>,
     /// Datasets this call defined.
     pub datasets: Vec<String>,
     /// The checks after a change.
@@ -88,6 +92,7 @@ impl Done {
             checked: Vec::new(),
             renamed: Vec::new(),
             refs: Vec::new(),
+            offered: Vec::new(),
             datasets: Vec::new(),
             checks: Map::new(),
             data: None,
