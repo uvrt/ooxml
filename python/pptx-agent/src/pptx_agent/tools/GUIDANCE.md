@@ -183,6 +183,12 @@ mark, a placeholder's prompt -- lives on the slide master or a layout, not on th
   Bars drawn for values: nothing to do. A shape every copy should have as the sample does:
   follow again with `take: ["258.4"]`); `report: "actionable"` leaves
   the `own` ones out and counts them per copy.
+  A revision may be a slide of its own beside the old one: duplicate the sample (`ppt_manage_slides`),
+  edit the duplicate and follow with it as `sample`. A duplicate knows the slides it came from,
+  so every copy of an earlier version follows, and goes back when an old version is the `sample`.
+  A revision made otherwise (PowerPoint's Duplicate Slide, a rebuilt slide) needs, once,
+  `was: "s:256"`: the slide of the sample's deck the copies were made from. Name a filled copy as
+  `sample` only to pass its values' sizes on too: they count as its revision.
 - **A slide from another open deck is `ppt_manage_slides import`** (`source_doc`, `slide`,
   `to`): it comes with its pictures, charts, SmartArt and notes (`notes` replaces them, as on
   a duplicate), on this deck's layout of the same name (`layout: "source"` copies a missing
