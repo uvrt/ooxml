@@ -1,9 +1,8 @@
 //! Owns: a fill's and an outline's paint as attributes, and the resources they reference
-//! (ooxml-common's `drawingml.fill`): solid colours, gradients (over the box as pptx2svg
-//! draws them, or Word's measured geometry, held to the page through the element's
-//! [`ShapeFrame`]), picture fills and tiles, pattern fills of the measured 8 pt cell
-//! (laid from the page's corner where the rules say so), dashes, and connector arrowheads as
-//! markers -- all at the painter's dpi.
+//! (ooxml-common's `drawingml.fill`): solid colours, gradients (in Office's measured geometry,
+//! held to the page through the element's [`ShapeFrame`]), picture fills and tiles, pattern
+//! fills of the measured 8 pt cell (laid from the page's corner where the rules say so),
+//! dashes, and the arrowheads of Word's charts as markers -- all at the painter's dpi.
 //!
 //! Must not: draw the shape the paint goes on, or resolve a colour.
 
@@ -12,7 +11,9 @@ use crate::effect::{render_blip_effects, render_blip_effects_scaled};
 use crate::image::{cell_rectangles, natural_size_pt, PATTERN_CELL_BITS, PATTERN_CELL_PT};
 use crate::rules::{Dashes, Gradients, PatternPhase};
 use crate::units::{emu_to_px_at, px_per_pt};
-use ooxml_drawingml::drawable::{ArrowEnd, BlipEffects, Colour, Fill, GradientFill, GradientStop, ImageTile, Outline};
+use ooxml_drawingml::drawable::{
+    ArrowEnd, BlipEffects, Colour, Fill, GradientFill, GradientStop, ImageTile, Outline, Transform,
+};
 use ooxml_drawingml::shape_props::PRESET_DASHES;
 use ooxml_scene::markup::{Attr, Element, Op, Sep, Tag, Value};
 use std::sync::Arc;
@@ -36,6 +37,9 @@ pub struct ShapeFrame {
     /// Whether the shape's outline is its box: a `shape` path gradient draws rings of the
     /// outline, rectangles on a rectangle and ellipses on an ellipse (measured).
     pub rectangular: bool,
+    /// Where its axes lie on the page, for the rules that lay a gradient held to the page
+    /// (`rotWithShape="0"`) over the box the turned shape takes there.
+    pub axes: Option<Axes>,
 }
 
 impl Default for ShapeFrame {
@@ -46,7 +50,36 @@ impl Default for ShapeFrame {
             flip_v: false,
             page_transform: None,
             rectangular: true,
+            axes: None,
         }
+    }
+}
+
+/// Where an element's axes lie on its page: a turn and flips, without a move or a scale.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Axes([f64; 4]);
+
+impl Axes {
+    /// As the page's.
+    pub const PAGE: Axes = Axes([1.0, 0.0, 0.0, 1.0]);
+
+    /// Those of an element placed by `t` in one whose axes are these.
+    #[must_use]
+    pub fn placed(self, t: &Transform) -> Axes {
+        let (sin, cos) = t.rotation.to_radians().sin_cos();
+        let (h, v) = (if t.flip_h { -1.0 } else { 1.0 }, if t.flip_v { -1.0 } else { 1.0 });
+        let Axes([a, b, c, d]) = self;
+        let [e, f, g, i] = [cos * h, -sin * v, sin * h, cos * v];
+        Axes([a * e + b * g, a * f + b * i, c * e + d * g, c * f + d * i])
+    }
+
+    /// The upright box on the page of one of `width` by `height`, and what takes a place in it, from
+    /// its middle, into the element's user space, the one's middle at `(cx, cy)`.
+    fn page_box(self, (x, y, width, height): Box4) -> (Box4, [f64; 6]) {
+        let Axes([a, b, c, d]) = self;
+        let (w, h) = (a.abs() * width + b.abs() * height, c.abs() * width + d.abs() * height);
+        let back = [a, b, c, d, x + width / 2.0, y + height / 2.0];
+        ((-w / 2.0, -h / 2.0, w, h), back)
     }
 }
 
@@ -79,12 +112,9 @@ pub fn fill_attrs(
             out
         }
         Some(Fill::Gradient(g)) => {
-            let id = match (painter.rules.gradients, bounds) {
-                (Gradients::Office, Some(b)) => office_gradient(g, painter, b, frame),
-                (Gradients::BoundingBox, Some(b)) if g.gradient_type == "radial" => {
-                    office_gradient(g, painter, b, frame)
-                }
-                _ => box_gradient(g, painter),
+            let id = match bounds {
+                Some(b) => office_gradient(g, painter, b, frame),
+                None => box_gradient(g, painter),
             };
             vec![attr("fill", Value::Url(id))]
         }
@@ -118,6 +148,8 @@ fn stop(position: f64, colour: &Colour) -> Element {
     e
 }
 
+/// A gradient over a box its caller does not know, along the box's diagonal: only the outlines of
+/// Word's charts (unmeasured).
 fn box_gradient(g: &GradientFill, painter: &mut Painter<'_>) -> String {
     let id = painter.new_id("grad");
     let stops: Vec<Element> = g.stops.iter().map(|s| stop(s.position, &s.colour)).collect();
@@ -204,14 +236,27 @@ fn office_stops(stops: &[GradientStop], clear: bool) -> Vec<(f64, Colour)> {
 }
 
 fn office_gradient(g: &GradientFill, painter: &mut Painter<'_>, bounds: Box4, frame: Option<&ShapeFrame>) -> String {
-    let stops = office_stops(&g.stops, painter.rules.gradients == Gradients::BoundingBox);
-    let (x, y, width, height) = bounds;
+    let stops = office_stops(&g.stops, painter.rules.gradients == Gradients::Painted);
     let path = (g.gradient_type == "radial").then(|| g.path.clone().unwrap_or_else(|| "circle".into()));
     if path.as_deref() == Some("shape") && frame.is_some_and(|f| !f.rectangular) {
         return shape_rings(g, &stops, painter);
     }
+    // held to the page: over the box the turned shape takes there, and turned back
+    let held = frame
+        .and_then(|f| f.axes)
+        .filter(|_| g.rotate_with_shape == Some(false) && path.as_deref() != Some("shape"));
+    let (bounds, back) = match held.map(|axes| axes.page_box(bounds)) {
+        Some((page, back)) => (page, Some(back)),
+        None => (bounds, None),
+    };
+    let place = |(x, y): (f64, f64)| match back {
+        // the inverse of a turn and flips is its transpose
+        Some([a, b, c, d, cx, cy]) => (cx + a * x + c * y, cy + b * x + d * y),
+        None => (x, y),
+    };
+    let (x, y, width, height) = bounds;
     if matches!(path.as_deref(), Some("rect" | "shape")) {
-        return rectangular_gradient(g, &stops, painter, bounds);
+        return rectangular_gradient(g, &stops, painter, bounds, back);
     }
     let id = painter.new_id("grad");
     let markup: Vec<Element> = stops.iter().map(|(p, c)| stop(*p, c)).collect();
@@ -223,6 +268,7 @@ fn office_gradient(g: &GradientFill, painter: &mut Painter<'_>, bounds: Box4, fr
         let radius = (width / 2.0)
             .hypot(height / 2.0)
             .max((fx - cx).hypot(fy - cy) * CIRCLE_CLEARANCE);
+        let ((cx, cy), (fx, fy)) = (place((cx, cy)), place((fx, fy)));
         painter.add_def(
             Element::open(Tag::RadialGradient)
                 .word("id", &id)
@@ -236,7 +282,8 @@ fn office_gradient(g: &GradientFill, painter: &mut Painter<'_>, bounds: Box4, fr
         );
         return id;
     }
-    let radians = page_angle(g, frame).to_radians();
+    let angle = if back.is_some() { g.angle } else { page_angle(g, frame) };
+    let radians = angle.to_radians();
     let (dx, dy) = if g.scaled == Some(true) {
         (height * radians.cos(), width * radians.sin())
     } else {
@@ -247,20 +294,22 @@ fn office_gradient(g: &GradientFill, painter: &mut Painter<'_>, bounds: Box4, fr
     let (dx, dy) = (dx / length, dy / length);
     let half = (width * dx.abs() + height * dy.abs()) / 2.0;
     let (cx, cy) = (x + width / 2.0, y + height / 2.0);
+    let (x1, y1) = place((cx - dx * half, cy - dy * half));
+    let (x2, y2) = place((cx + dx * half, cy + dy * half));
     painter.add_def(
         Element::open(Tag::LinearGradient)
             .word("id", &id)
             .word("gradientUnits", "userSpaceOnUse")
-            .num("x1", cx - dx * half)
-            .num("y1", cy - dy * half)
-            .num("x2", cx + dx * half)
-            .num("y2", cy + dy * half)
+            .num("x1", x1)
+            .num("y1", y1)
+            .num("x2", x2)
+            .num("y2", y2)
             .holding(markup),
     );
     id
 }
 
-/// A gradient's angle in the element's user space: its own, or, held to the page
+/// A gradient's angle in the element's user space, as Word has it: its own, or, held to the page
 /// (`rotWithShape="0"`), with the element's rotation undone and then its flips (the element
 /// rotates after flipping, so its inverse flips after unrotating).
 fn page_angle(g: &GradientFill, frame: Option<&ShapeFrame>) -> f64 {
@@ -328,7 +377,14 @@ fn ring_pieces((width, height): (f64, f64), (fl, ft, fr, fb): Box4, clear: bool)
     ]
 }
 
-fn rectangular_gradient(g: &GradientFill, stops: &[(f64, Colour)], painter: &mut Painter<'_>, bounds: Box4) -> String {
+/// `back`: a page box's place in the element's user space, where the gradient is held to the page.
+fn rectangular_gradient(
+    g: &GradientFill,
+    stops: &[(f64, Colour)],
+    painter: &mut Painter<'_>,
+    bounds: Box4,
+    back: Option<[f64; 6]>,
+) -> String {
     let (x, y, width, height) = bounds;
     let [left, top, right, bottom] = g.focus.unwrap_or([0.5; 4]);
     let (mut fl, mut ft) = (width * left, height * top);
@@ -384,16 +440,20 @@ fn rectangular_gradient(g: &GradientFill, stops: &[(f64, Colour)], painter: &mut
             parts.push(r);
         }
     }
-    painter.add_def(
-        Element::open(Tag::Pattern)
-            .word("id", &id)
-            .word("patternUnits", "userSpaceOnUse")
-            .num("x", x)
-            .num("y", y)
-            .num("width", width)
-            .num("height", height)
-            .holding(parts),
-    );
+    let mut pattern = Element::open(Tag::Pattern)
+        .word("id", &id)
+        .word("patternUnits", "userSpaceOnUse")
+        .num("x", x)
+        .num("y", y)
+        .num("width", width)
+        .num("height", height);
+    if let Some([a, b, c, d, cx, cy]) = back {
+        pattern.set(
+            "patternTransform",
+            Value::Transform(vec![Op::Matrix([a, b, c, d, cx, cy])]),
+        );
+    }
+    painter.add_def(pattern.holding(parts));
     id
 }
 
@@ -620,12 +680,12 @@ pub fn outline_attrs(
             out.extend(opacity("stroke-opacity", c));
         }
         Some(Fill::Gradient(g)) => {
-            let id = match (painter.rules.gradients, bounds) {
-                (Gradients::Office, Some(b)) => {
+            let id = match bounds {
+                Some(b) => {
                     let half = width / 2.0;
                     office_gradient(g, painter, (b.0 - half, b.1 - half, b.2 + width, b.3 + width), frame)
                 }
-                _ => box_gradient(g, painter),
+                None => box_gradient(g, painter),
             };
             out.push(attr("stroke", Value::Url(id)));
         }
@@ -662,7 +722,8 @@ const fn arrow_size(size: &str) -> Option<f64> {
     }
 }
 
-/// `marker-start` and `marker-end` for a connector's arrowheads.
+/// `marker-start` and `marker-end` for a connector's arrowheads, of one size whatever the line's
+/// width: only in Word's charts (unmeasured).
 pub fn markers(outline: Option<&Outline>, painter: &mut Painter<'_>) -> Vec<Attr> {
     let Some(outline) = outline else { return Vec::new() };
     if outline.head_end.is_none() && outline.tail_end.is_none() {

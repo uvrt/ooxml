@@ -6,14 +6,16 @@
 //!
 //! Must not: decide what a fill or an effect is (`fill`, `effect` do), or lay text out.
 
+use crate::arrowhead::{head_unit, with_heads};
 use crate::bevel::render_bevel;
 use crate::context::Painter;
+use crate::curves::painted_bounds;
 use crate::effect::{around, render_blip_effects, render_effects};
-use crate::fill::{fill_attrs, markers, outline_attrs, tile_pattern, ShapeFrame};
-use crate::geometry::{render_geometry, TextGeometry};
-use crate::rules::{CustomPathOverlaps, EffectShapes};
+use crate::fill::{fill_attrs, markers, outline_attrs, tile_pattern, Box4, ShapeFrame};
+use crate::geometry::{open_geometry, render_geometry, TextGeometry};
+use crate::rules::{CustomPathOverlaps, EffectShapes, Gradients, LineEnds};
 use crate::text::{render_text_body, sp_autofit_height};
-use crate::units::emu_to_px;
+use crate::units::{emu_to_px, DPI};
 use ooxml_drawingml::drawable::{
     CellBorders, Connector, Effects, Fill, Geometry, Image, Outline, Shape, Table, TextBody, Transform,
 };
@@ -155,6 +157,8 @@ fn outline_width(outline: Option<&Outline>) -> f64 {
 
 /// How far an arrowhead reaches from its line, in line widths.
 const ARROW_REACH: f64 = 5.0;
+/// How far the widest head reaches from its line, in its unit: a `lg` chevron, half its stroke more.
+const HEAD_REACH: f64 = 3.0;
 
 const BOXED_PRESETS: [&str; 12] = [
     "rect",
@@ -194,10 +198,61 @@ fn drawn_bounds(
     Some((-reach, -reach, w + reach, h + reach))
 }
 
+/// The box a gradient of `paint` (`fill` or `stroke`) on `geometry` runs over, where that is what
+/// is painted, and how the element's axes lie on the page. Nothing is worked out for another fill.
+fn painted(
+    fill: Option<&Fill>,
+    geometry: &Element,
+    paint: &str,
+    t: &Transform,
+    painter: &Painter<'_>,
+) -> Option<(Box4, ShapeFrame)> {
+    let over = painter.rules.gradients == Gradients::Painted && matches!(fill, Some(Fill::Gradient(_)));
+    over.then(|| painted_bounds(geometry, paint)).flatten().map(|bounds| {
+        let frame = ShapeFrame {
+            axes: Some(painter.axes.placed(t)),
+            ..ShapeFrame::default()
+        };
+        (bounds, frame)
+    })
+}
+
+/// [`outline_attrs`] of `outline` on `geometry`, on an element placed by `t`.
+fn line_attrs(outline: Option<&Outline>, geometry: &Element, t: &Transform, painter: &mut Painter<'_>) -> Vec<Attr> {
+    let over = painted(outline.and_then(|o| o.fill.as_ref()), geometry, "stroke", t, painter);
+    let (bounds, frame) = over.unzip();
+    outline_attrs(outline, painter, bounds, frame.as_ref())
+}
+
+/// Whether `outline` has arrowheads that are drawn on any open path.
+fn headed(outline: Option<&Outline>, painter: &Painter<'_>) -> bool {
+    painter.rules.line_ends == LineEnds::Chord && outline.is_some_and(|o| o.head_end.is_some() || o.tail_end.is_some())
+}
+
+/// A shape's or a connector's geometry painted with `fill` and `line`, its line with its heads.
+fn drawn_geometry(
+    geometry: Element,
+    outline: Option<&Outline>,
+    mut fill: Vec<Attr>,
+    line: Vec<Attr>,
+    painter: &Painter<'_>,
+) -> Element {
+    let heads = outline.filter(|_| headed(outline, painter));
+    if let Some(drawn) = heads.and_then(|o| with_heads(&geometry, o, &fill, &line, painter.dpi)) {
+        return drawn;
+    }
+    fill.extend(line);
+    styled(geometry, fill)
+}
+
 /// What a line straight across or down draws within, its arrowheads too: it has no box a
 /// filter's region could be a share of, and with an empty region it is not drawn at all.
 fn flat_bounds(w: f64, h: f64, outline: Option<&Outline>) -> Option<(f64, f64, f64, f64)> {
-    let reach = ARROW_REACH * emu_to_px(outline_width(outline)).max(1.0);
+    let width = emu_to_px(outline_width(outline));
+    let mut reach = ARROW_REACH * width.max(1.0);
+    if outline.is_some_and(|o| o.head_end.is_some() || o.tail_end.is_some()) {
+        reach = reach.max(HEAD_REACH * head_unit(width, DPI));
+    }
     (w == 0.0 || h == 0.0).then_some((-reach, -reach, w + reach, h + reach))
 }
 
@@ -245,6 +300,40 @@ fn shape_text(shape: &Shape, transform: &Transform, painter: &mut Painter<'_>) -
         .holding(text)]
 }
 
+/// A geometry over a box of `size`, its open paths apart where its outline has heads for them.
+fn shape_geometry(
+    geometry: &Geometry,
+    (w, h): (f64, f64),
+    outline: Option<&Outline>,
+    painter: &Painter<'_>,
+) -> Element {
+    let holes = holes(painter, "fill-rule");
+    if headed(outline, painter) {
+        open_geometry(geometry, w, h, holes)
+    } else {
+        render_geometry(geometry, w, h, holes)
+    }
+}
+
+/// A shape's fill, over its box of `size`: a gradient over what `geometry` paints.
+fn shape_fill(
+    shape: &Shape,
+    geometry: &Element,
+    t: &Transform,
+    (w, h): (f64, f64),
+    painter: &mut Painter<'_>,
+) -> Vec<Attr> {
+    let fill = shape.fill.as_ref();
+    let (bounds, frame) = painted(fill, geometry, "fill", t, painter).unzip();
+    let round = matches!(&shape.geometry, Geometry::Preset { name, .. } if name == "ellipse");
+    // only a gradient's rings follow the outline: a pattern takes no frame here
+    let frame = matches!(fill, Some(Fill::Gradient(_))).then(|| ShapeFrame {
+        rectangular: !round,
+        ..frame.unwrap_or_default()
+    });
+    fill_attrs(fill, painter, Some(bounds.unwrap_or((0.0, 0.0, w, h))), frame.as_ref())
+}
+
 /// A shape.
 pub fn render_shape(shape: &Shape, painter: &mut Painter<'_>) -> Element {
     let mut transform = shape.transform;
@@ -267,14 +356,9 @@ pub fn render_shape(shape: &Shape, painter: &mut Painter<'_>) -> Element {
         }
     }
     let (w, h) = (emu_to_px(transform.extent_width), emu_to_px(transform.extent_height));
-    let round = matches!(&shape.geometry, Geometry::Preset { name, .. } if name == "ellipse").then(|| ShapeFrame {
-        rectangular: false,
-        ..ShapeFrame::default()
-    });
-    // only a gradient's rings follow the outline: a pattern takes no frame here
-    let frame = round.as_ref().filter(|_| matches!(shape.fill, Some(Fill::Gradient(_))));
-    let mut styles = fill_attrs(shape.fill.as_ref(), painter, Some((0.0, 0.0, w, h)), frame);
-    styles.extend(outline_attrs(shape.outline.as_ref(), painter, None, None));
+    let geometry = shape_geometry(&shape.geometry, (w, h), shape.outline.as_ref(), painter);
+    let fill = shape_fill(shape, &geometry, &transform, (w, h), painter);
+    let line = line_attrs(shape.outline.as_ref(), &geometry, &transform, painter);
     // a filled shape's text casts no shadow and keeps its edge, where that was measured
     let apart = painter.rules.effects == EffectShapes::ThirdRadius
         && has_text(shape.text.as_ref())
@@ -290,10 +374,7 @@ pub fn render_shape(shape: &Shape, painter: &mut Painter<'_>) -> Element {
         painter,
         three_d_bounds(w, h, shape.outline.as_ref()),
     );
-    let geometry = styled(
-        render_geometry(&shape.geometry, w, h, holes(painter, "fill-rule")),
-        styles,
-    );
+    let geometry = drawn_geometry(geometry, shape.outline.as_ref(), fill, line, painter);
     let drawn = under_relief(relief, vec![geometry]);
     let mut words = Vec::new();
     if shape.text.is_some() {
@@ -311,16 +392,24 @@ pub fn render_shape(shape: &Shape, painter: &mut Painter<'_>) -> Element {
 pub fn render_connector(connector: &Connector, painter: &mut Painter<'_>) -> Element {
     let t = &connector.transform;
     let (w, h) = (emu_to_px(t.extent_width), emu_to_px(t.extent_height));
-    let mut styles = outline_attrs(connector.outline.as_ref(), painter, None, None);
+    let geometry = shape_geometry(&connector.geometry, (w, h), connector.outline.as_ref(), painter);
+    let mut line = line_attrs(connector.outline.as_ref(), &geometry, t, painter);
     let bounds = flat_bounds(w, h, connector.outline.as_ref());
     let cast = Cast::of(connector.effects.as_ref(), t, painter, bounds);
-    styles.push(Attr {
+    let none = Attr {
         name: "fill",
         value: Value::Word("none".into()),
-    });
-    styles.extend(markers(connector.outline.as_ref(), painter));
-    let geometry = render_geometry(&connector.geometry, w, h, holes(painter, "fill-rule"));
-    cast.placed(t, vec![styled(geometry, styles)], Vec::new(), false)
+    };
+    let drawn = if headed(connector.outline.as_ref(), painter) {
+        drawn_geometry(geometry, connector.outline.as_ref(), vec![none], line, painter)
+    } else {
+        line.push(none);
+        if painter.rules.line_ends == LineEnds::Tangent {
+            line.extend(markers(connector.outline.as_ref(), painter));
+        }
+        styled(geometry, line)
+    };
+    cast.placed(t, vec![drawn], Vec::new(), false)
 }
 
 fn is_plain_rect(geometry: &Geometry) -> bool {
@@ -445,9 +534,9 @@ pub fn render_image(image: &Image, painter: &mut Painter<'_>) -> Element {
             name: "fill",
             value: Value::Word("none".into()),
         }];
-        styles.extend(outline_attrs(Some(outline), painter, None, None));
-        let geometry = image.geometry.clone().unwrap_or_default();
-        inner.push(styled(render_geometry(&geometry, w, h, None), styles));
+        let geometry = render_geometry(&image.geometry.clone().unwrap_or_default(), w, h, None);
+        styles.extend(line_attrs(Some(outline), &geometry, t, painter));
+        inner.push(styled(geometry, styles));
     }
     let relief = render_bevel(
         image.three_d.as_ref(),
@@ -509,7 +598,8 @@ fn borders(b: &CellBorders, cell: (f64, f64, f64, f64), painter: &mut Painter<'_
             .num("y1", y1)
             .num("x2", x2)
             .num("y2", y2);
-        line.attrs.extend(outline_attrs(Some(outline), painter, None, None));
+        let styles = line_attrs(Some(outline), &line, &Transform::default(), painter);
+        line.attrs.extend(styles);
         out.push(line);
     }
     out

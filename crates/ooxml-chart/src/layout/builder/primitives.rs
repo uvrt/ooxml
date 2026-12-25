@@ -149,6 +149,7 @@ impl<'a> Builder<'a> {
                 width,
                 height,
                 commands,
+                ..CustomPath::default()
             }]),
             fill,
             outline,
@@ -224,6 +225,7 @@ impl<'a> Builder<'a> {
                 width: size,
                 height: size,
                 commands: local,
+                ..CustomPath::default()
             }]),
             fill,
             outline,
