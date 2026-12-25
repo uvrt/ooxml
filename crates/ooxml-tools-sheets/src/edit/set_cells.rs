@@ -39,10 +39,11 @@ use ooxml_formula::{shift, tokens, TokenKind};
 use ooxml_markdown::runs::{plain, Run};
 use ooxml_sheets::address::{format_cell, parse_address, quote_sheet, Address, Kind};
 use ooxml_sheets::book::{
-    decode_xstring, encode_xstring, needs_xstring, BuiltinFormats, NumberFormat, SheetEntry, Styles,
+    decode_xstring, encode_xstring, needs_xstring, BuiltinFormats, NumberFormat, SheetEntry, Styles, Table,
 };
 use ooxml_sheets::cells::{day_serial, is_real_day};
 use ooxml_sheets::config::WritePolicy;
+use ooxml_sheets::formula::typed::{After, Tables};
 use ooxml_sheets::write::RichRun;
 use ooxml_sheets::write::{CellContent, CellWrite, NumberFormatRef, RowCell, MAX_TEXT};
 use ooxml_sheets::{Area, Cell, SheetsError, Value as Held, WorkbookWriter};
@@ -495,6 +496,7 @@ impl BookEdit for SetCells<'_> {
             head,
             writer,
             |writer, refusals| self.targets(head, writer, refusals),
+            None,
             |code, first| self.way_out(code, first),
         )?;
         if self.notes.is_empty() {
@@ -524,11 +526,13 @@ impl Writes<'_> {
     /// The cells `targets` names, checked against `head` and written by `writer` in one step:
     /// the reply's data (0.1's `Written.as_dict`), the package and the facts carried to it;
     /// every refusal met before anything changes, with `way_out` (a strict workbook first).
+    /// `after`: the table the call makes or grows.
     pub(super) fn prepare<'t>(
         &self,
         head: &Head<'_>,
         mut writer: WorkbookWriter,
         targets: impl FnOnce(&mut WorkbookWriter, &mut Refusals) -> Result<Vec<Target<'t>>, ToolError>,
+        after: Option<After<'_>>,
         way_out: impl FnOnce(&str, &str) -> WayOut,
     ) -> Result<Prepared, ToolError> {
         if head.book.strict() {
@@ -544,7 +548,10 @@ impl Writes<'_> {
             ));
         }
         let mut refusals = Refusals::default();
-        let planned = self.plan(head, &mut writer, targets, &mut refusals)?;
+        let targets = targets(&mut writer, &mut refusals)?;
+        let found = tables_for(head, &targets)?;
+        let tables = after.into_iter().fold(Tables::of(&found, head.regions), Tables::with);
+        let planned = self.plan(head, &mut writer, (targets, &tables), &mut refusals)?;
         if let Some(error) = refusals.error(way_out) {
             return Err(error);
         }
@@ -572,11 +579,7 @@ impl Writes<'_> {
                 .map(|(n, _)| n)
                 .collect()
         };
-        let escaped = listed(&|w| match &w.value {
-            Given::Text(t) | Given::Formula(t) | Given::ColumnFormula(t) => needs_xstring(t),
-            Given::Rich(runs) => runs.iter().any(|r| needs_xstring(&r.text)),
-            _ => false,
-        });
+        let escaped = listed(&|w| escapes(&w.value));
         let short_date = listed(&|w| w.format == Some(NumberFormatRef::Id(SHORT_DATE)));
         let time_format = listed(
             &|w| matches!(w.format, Some(NumberFormatRef::Id(id)) if [DATE_TIME, TIME_MINUTES, TIME_SECONDS].contains(&id)),
@@ -780,12 +783,13 @@ impl SetCells<'_> {
 impl Writes<'_> {
     /// Every write checked (0.1's `plan` and `_Check.one`), refusals noted: the cells
     /// `targets` names (by `xlsx_set_cells`: values by key found, new rows given out), each
-    /// in the call's order, a new row's key cell before its other cells.
-    fn plan<'t>(
+    /// in the call's order, a new row's key cell before its other cells. Every address is read
+    /// before, as 0.1's plan reads them before it checks a cell.
+    fn plan(
         &self,
         head: &Head<'_>,
         writer: &mut WorkbookWriter,
-        targets: impl FnOnce(&mut WorkbookWriter, &mut Refusals) -> Result<Vec<Target<'t>>, ToolError>,
+        (targets, tables): (Vec<Target<'_>>, &Tables<'_>),
         refusals: &mut Refusals,
     ) -> Result<Vec<Planned>, ToolError> {
         let by_block = self.by_block;
@@ -796,8 +800,6 @@ impl Writes<'_> {
         let mut guarded = Guards::new(head, self.policies, self.doc)?;
         let mut formats = DateFormats::default();
         let mut reads = Reads::new(by_block);
-        // every address read first, as 0.1's plan reads them before it checks a cell
-        let targets = targets(writer, refusals)?;
         let (named, rows_of) = named_and_rows(&targets, by_block);
         seen.cells.0.reserve(named);
         for entry in targets {
@@ -833,7 +835,8 @@ impl Writes<'_> {
             }
             let at = (&**name, index, cell);
             let content = reads.content(writer, at)?;
-            let Some((value, wrap)) = value_of(&entry.given, &place, refusals) else {
+            let given = value_of(&entry.given, &place, refusals);
+            let Some((value, wrap)) = given.and_then(|given| as_stored(given, &entry, tables, &place, refusals)) else {
                 continue;
             };
             let Some((value, style, format)) =
@@ -1660,6 +1663,49 @@ fn formula_problem(text: &str) -> Option<String> {
         }
     }
     (depth != 0).then(|| "its parentheses do not pair".into())
+}
+
+/// Whether `value` is stored with characters escaped that XML cannot carry.
+fn escapes(value: &Given) -> bool {
+    match value {
+        Given::Text(t) | Given::Formula(t) | Given::ColumnFormula(t) => needs_xstring(t),
+        Given::Rich(runs) => runs.iter().any(|r| needs_xstring(&r.text)),
+        _ => false,
+    }
+}
+
+/// The workbook's Excel tables, where a formula of `targets` may name one.
+fn tables_for(head: &Head<'_>, targets: &[Target<'_>]) -> Result<Arc<[Table]>, ToolError> {
+    let brackets = |t: &Target<'_>| matches!(&*t.given, Given::Formula(text) if text.contains('['));
+    match targets.iter().any(brackets) {
+        true => head.book.tables().map_err(sheets_error),
+        false => Ok(Arc::default()),
+    }
+}
+
+/// `given` with a typed formula's structured references as a file holds them; `None`, the refusal
+/// noted, where they cannot be. The file's own, a table's calculated column, stays as it is.
+fn as_stored(
+    given: (Given, bool),
+    target: &Target<'_>,
+    tables: &Tables<'_>,
+    place: &Place<'_>,
+    refusals: &mut Refusals,
+) -> Option<(Given, bool)> {
+    let text = match &*target.given {
+        Given::Formula(text) if text.contains('[') => text,
+        _ => return Some(given),
+    };
+    let problem = match tables.stored(text, (&target.sheet.name, target.cell)) {
+        Ok(None) => return Some(given),
+        Ok(Some(text)) => match formula_problem(&text) {
+            None => return Some((Given::Formula(text), given.1)),
+            Some(problem) => problem,
+        },
+        Err(problem) => problem,
+    };
+    refusals.add("bad_formula", &place.label(), Some(problem));
+    None
 }
 
 fn count(text: &str, c: char) -> i64 {

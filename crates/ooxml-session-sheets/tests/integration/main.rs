@@ -25,4 +25,5 @@ mod reads;
 mod rows_columns;
 mod sheet_marks;
 mod sheet_ops;
+mod typed_formulas;
 mod writers;

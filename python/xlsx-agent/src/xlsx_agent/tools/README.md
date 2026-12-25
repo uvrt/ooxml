@@ -89,7 +89,9 @@ or the session locale's order with a four-digit year, optionally with a time aft
 cell whose format shows it; a General cell, a new one too, and one of a format Excel
 replaces for a typed value -- percentage, currency, time -- gets Excel's format as in Excel:
 the short date, listed in `short_date`, or `m/d/yyyy h:mm`, `h:mm`, `h:mm:ss`, listed in
-`time_format`; a number format such as `0.00` needs `format`), `formula` (`=D10*2`, the only way to write one), `blank: true`
+`time_format`; a number format such as `0.00` needs `format`), `formula` (`=D10*2`, the only way to
+write one; a table's own row as typed, `=[@Qty]*2`, is stored as Excel stores it,
+`Sales[[#This Row],[Qty]]*2`, and read so), `blank: true`
 (the value goes, the format stays) or `markdown` (rich text: `**bold**`, `*italic*`,
 `~~strike~~`, each line a line of the cell, `-` and `1.` items shown as `•` and numbers;
 `xlsx_agent.markdown`). `xlsx_read`'s `markdown: true` gives text as that Markdown --
