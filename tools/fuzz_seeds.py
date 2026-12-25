@@ -5,7 +5,7 @@
 DIR/package (each document under python/ with a FUZZ_SEED_SUFFIXES suffix, for zip_read and
 opc_open), DIR/xml (each XML part of them and XML_SEEDS, for xml_roundtrip, xml_scan, xml_scan_stream,
 chart_layout, drawing_render, vml_paint and sheet_rows), DIR/metafile (the metafiles in ooxml-oracle's recorded case bundle, for
-metafile_draw), DIR/font (the .ttf and .otf faces under python/, for glyph_ink), DIR/eot (each
+metafile_draw), DIR/font (the .ttf and .otf faces under python/ and font_seeds(), for glyph_ink), DIR/eot (each
 embedded-font part of them, for eot_decode), DIR/mtx (the MicroType Express payload of each
 compressed one, for mtx_decode), DIR/markdown (the Markdown under python/, for
 markdown_parse), DIR/data (DATA_SEEDS: made-up exports, for data_import), DIR/picture (each
@@ -79,6 +79,47 @@ DATA_SEEDS = (
 )
 
 
+def font_seeds() -> list[bytes]:
+    """Small made-up faces of what took memory without bound: pair subtables laid over each
+    other, a CFF subroutine of numbers only, and name records all of one string."""
+
+    def words(*values: int) -> bytes:
+        return b"".join(v.to_bytes(2, "big") for v in values)
+
+    def face(**tables: bytes) -> bytes:
+        # U+0020-U+007F are glyphs 1-96, each 500 of 1000 units wide.
+        tables = {
+            "cmap": words(0, 1, 3, 1, 0, 12) + words(6, 0, 0, 0x20, 96, *range(1, 97)),
+            "head": bytes(18) + words(1000) + bytes(34),
+            "hhea": bytes(34) + words(1),
+            "hmtx": words(500, 0),
+            **tables,
+        }
+        records, body = words(1, 0, len(tables), 0, 0, 0), b""
+        for tag, data in sorted(tables.items()):
+            at = 12 + 16 * len(tables) + len(body)
+            records += tag.encode().ljust(4) + bytes(4) + at.to_bytes(4, "big") + len(data).to_bytes(4, "big")
+            body += data + bytes(-len(data) % 4)
+        return records + body
+
+    def index(*items: bytes) -> bytes:
+        ends = [1]
+        for item in items:
+            ends.append(ends[-1] + len(item))
+        return words(len(items)) + b"\x02" + words(*ends) + b"".join(items)
+
+    # 40 subtables 2 bytes apart, each of 512 ranges in its coverage and its classes.
+    kern = words(1, 0, 0, 10, 24, 1) + b"kern" + words(8, 0, 1, 0, 1, 4, 2, 0, 40)
+    gpos = kern + words(*range(86, 166, 2)) + words(*[512] * 1900)
+    # Each glyph calls global subroutine 0 (-107 with the bias) five times: 200 numbers.
+    lead = b"\x01\x00\x04\x02" + index(b"x")
+    subroutines = words(0) + index(b"\x8b" * 200 + b"\x0b")
+    at = len(lead) + len(index(bytes(4))) + len(subroutines)
+    cff = lead + index(b"\x1c" + words(at) + b"\x11") + subroutines + index(*[b"\x20\x1d" * 5 + b"\x0e"] * 97)
+    names = words(0, 40, 6) + words(3, 1, 0x409, 1, 480, 0) * 40
+    return [face(GPOS=gpos), face(**{"CFF ": cff}), face(name=names)]
+
+
 def fuzz_seeds(out: Path) -> dict[str, int]:
     import hashlib
     import zipfile
@@ -135,6 +176,8 @@ def fuzz_seeds(out: Path) -> dict[str, int]:
         keep("xml", data)
     for data in DATA_SEEDS:
         keep("data", data)
+    for data in font_seeds():
+        keep("font", data)
     for data in PLAN_SEEDS:
         keep("plan", data)
     for data in PATH_SEEDS:

@@ -26,12 +26,20 @@ pub struct NameRecord {
     pub text: String,
 }
 
-/// Every decodable record of a `name` table, in table order.
+/// The most bytes of text one table's records may name, all together. Records may share a
+/// string, so the table's own size is no bound: 65,535 records of one 64 KB string are 4 GB.
+/// This is eight times what the format's 16-bit offsets and lengths can reach, and twenty
+/// times the most any of 2,359 real faces names (53 KB; 1,153 records).
+const MOST_TEXT: usize = 1 << 20;
+
+/// Every decodable record of a `name` table, in table order; none where its records name
+/// more than [`MOST_TEXT`], as for a table that cannot be read.
 pub fn name_records(table: &[u8]) -> Vec<NameRecord> {
     let (Some(count), Some(storage)) = (u16_at(table, 2), u16_at(table, 4)) else {
         return Vec::new();
     };
     let mut out = Vec::new();
+    let mut named = 0;
     for i in 0..usize::from(count) {
         let at = 6 + 12 * i;
         if at + 12 > table.len() {
@@ -41,6 +49,10 @@ pub fn name_records(table: &[u8]) -> Vec<NameRecord> {
         let (platform, encoding, language, name_id, length, offset) =
             (field(0), field(1), field(2), field(3), field(4), field(5));
         let raw = slice(table, usize::from(storage) + usize::from(offset), usize::from(length));
+        named += raw.len();
+        if named > MOST_TEXT {
+            return Vec::new();
+        }
         if let Some(text) = decode_name(platform, encoding, raw) {
             out.push(NameRecord {
                 platform,
@@ -99,5 +111,21 @@ mod tests {
         assert_eq!(decode_name(1, 0, &[0xff]).as_deref(), Some("\u{2c7}"));
         assert_eq!(decode_name(3, 2, &[0x82, 0xa0]), None);
         assert_eq!(MAC_ROMAN_HIGH.chars().count(), 128);
+    }
+
+    /// `count` records of a family name, all the one string of `length` bytes.
+    fn sharing(count: u16, length: u16) -> Vec<u8> {
+        // The storage offset is 16-bit: the string lies over the records.
+        let mut table: Vec<u8> = [0, count, 6].into_iter().flat_map(u16::to_be_bytes).collect();
+        for _ in 0..count {
+            table.extend([1_u16, 0, 0, 1, length, 0].into_iter().flat_map(u16::to_be_bytes));
+        }
+        table
+    }
+
+    #[test]
+    fn records_sharing_a_string_are_read_up_to_the_most_text() {
+        assert_eq!(name_records(&sharing(1024, 1024)).len(), 1024);
+        assert!(name_records(&sharing(1025, 1024)).is_empty());
     }
 }
