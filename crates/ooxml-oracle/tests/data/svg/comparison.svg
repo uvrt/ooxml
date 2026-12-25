@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080">
+<g transform="scale(2)"><rect x="60" y="80" width="390" height="380" fill="#FEF2F2"/><rect x="510" y="80" width="390" height="380" fill="#F0FDF4"/>
+<g transform="translate(480 270) rotate(45)"><rect x="-26" y="-26" width="52" height="52" fill="#0F172A"/></g>
+<text x="480" y="276" font-family="Arial" font-size="18" font-weight="bold" fill="#fff" text-anchor="middle">vs</text>
+<text x="90" y="130" font-family="Arial" font-size="22" font-weight="bold" fill="#B91C1C">Before</text><text x="540" y="130" font-family="Arial" font-size="22" font-weight="bold" fill="#15803D">After</text>
+<text font-family="Arial" font-size="16" fill="#374151"><tspan x="90" y="180">• Forms on paper</tspan><tspan x="90" y="208">• Three phone calls</tspan><tspan x="90" y="236">• Two days of waiting</tspan></text>
+<text font-family="Arial" font-size="16" fill="#374151"><tspan x="540" y="180">• One <tspan font-weight="bold">short</tspan> form</tspan><tspan x="540" y="208">• No calls</tspan><tspan x="540" y="236">• Done the same day</tspan></text></g>
+</svg>

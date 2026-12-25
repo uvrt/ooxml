@@ -455,6 +455,10 @@ id = "structured-problems-2026-11-25"
 reason = "one problems shape across the tools; the user's decision"
 
 [[decision]]
+id = "svg-to-shapes-2026-12-25"
+reason = "ppt_add_svg makes a drawing written as SVG into a slide's own shapes: a rect, circle, line, path or text the preset, line, freeform or text box it is, a g with an id a group, text centred over a shape that shape's text, a hex equal to one theme colour that theme colour; each id names its shape and is a $ref for later ops, an id used twice none, and what is not made is said by element; 0.1 kept an SVG as a picture only, as ppt_add_picture still does; asked by the user 2026-12-24 (round 75)"
+
+[[decision]]
 id = "symbol-font-sym-2026-12-15"
 reason = "a run's private-use characters are drawn in its a:sym face and only there (its own missing glyph where it lacks one; an absent a:sym face a missing box; without a:sym the latin face, no fallback); other characters ignore a:sym (powerpoint/observations/symbol-font.json, probes/symbol_font_probe.py, Mac PowerPoint 16.106; Windows unmeasured); check missing_glyphs and render warnings list a private-use character its face lacks; production round 66 T2, main's r66-sym ruling"
 

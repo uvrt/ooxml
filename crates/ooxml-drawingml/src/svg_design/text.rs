@@ -1,0 +1,316 @@
+//! Owns: a `text` element's lines: its runs with their formats, white space as SVG collapses
+//! it, a `tspan` with a place of its own a line of its own; lines the same way under each other
+//! at one distance one block of text, as a person would type them, the others each their own.
+//!
+//! Must not: measure text (a block says where its first baseline is and how far the next).
+
+use super::geometry::FAR;
+use super::{Around, Item, Made, Reader, Run, Stated, TextBlock};
+use crate::freeform::MAX_COORDINATE;
+use ooxml_xml::Node;
+
+/// How far below a baseline each `dominant-baseline` lies, times the font size.
+const BASELINES: [(&str, f64); 8] = [
+    ("middle", 0.26),
+    ("central", 0.35),
+    ("hanging", 0.76),
+    ("text-before-edge", 0.9),
+    ("text-top", 0.9),
+    ("mathematical", 0.5),
+    ("text-after-edge", -0.22),
+    ("ideographic", -0.22),
+];
+
+/// Generous limits on how one line follows another in a block, times the font size.
+const PITCH: std::ops::Range<f64> = 0.7..3.0;
+
+/// A line of a `text`, in its own units.
+struct Line {
+    x: f64,
+    y: f64,
+    side: i8,
+    size: f64,
+    runs: Vec<Run>,
+}
+
+/// The pen while a `text` is read.
+#[derive(Default)]
+struct Pen {
+    lines: Vec<Line>,
+    x: f64,
+    y: f64,
+    /// Whether the next text goes on in the last line.
+    going: bool,
+}
+
+impl Reader<'_, '_> {
+    /// What the `text` element `at` makes.
+    pub(super) fn text(&mut self, at: usize, own: &Around, label: &str) -> Vec<Item> {
+        let mut pen = Pen::default();
+        self.spans(at, own, label, &mut pen);
+        for line in &mut pen.lines {
+            if let Some(last) = line.runs.last_mut() {
+                last.text.truncate(last.text.trim_end().len());
+            }
+            line.runs.retain(|r| !r.text.is_empty());
+        }
+        pen.lines.retain(|l| !l.runs.is_empty());
+        if pen.lines.is_empty() {
+            return Vec::new();
+        }
+        if self.shadow(at, own, label).is_some() {
+            self.note(label, "text is made without a shadow", true);
+        }
+        let far = |l: &Line| {
+            let at = own.matrix.at((l.x, l.y));
+            !(at.0.abs() <= MAX_COORDINATE && at.1.abs() <= MAX_COORDINATE)
+        };
+        if pen.lines.iter().any(far) {
+            self.note(label, FAR, true);
+            pen.lines.retain(|l| !far(l));
+        }
+        let [a, b, ..] = own.matrix.0;
+        let degrees = b.atan2(a).to_degrees();
+        let turned = own.matrix.turned();
+        if turned.is_none_or(|t| (t.across / t.down - 1.0).abs() > 0.02) {
+            self.note(
+                label,
+                "slanted or stretched text is made upright, at its mean size",
+                false,
+            );
+        }
+        blocks(pen.lines)
+            .into_iter()
+            .filter_map(|lines| {
+                let first = lines.first()?;
+                let second = lines.get(1).map(|l| (l.y - first.y) * own.matrix.scale());
+                Some(Item {
+                    ids: Vec::new(),
+                    label: label.to_owned(),
+                    made: Made::Text(TextBlock {
+                        side: first.side,
+                        at: own.matrix.at((first.x, first.y)),
+                        pitch: second,
+                        degrees: if degrees.abs() < 0.005 { 0.0 } else { degrees },
+                        lines: lines.into_iter().map(|l| l.runs).collect(),
+                    }),
+                })
+            })
+            .collect()
+    }
+
+    /// The text of `at` and of the spans in it, put down by `pen`.
+    fn spans(&mut self, at: usize, own: &Around, label: &str, pen: &mut Pen) {
+        self.seen += 1;
+        if self.limited(0).is_err() {
+            return;
+        }
+        self.unread(at, label);
+        let size = own.font_size();
+        let first = |name: &str, whole: f64| {
+            let value = self.said(at, name)?;
+            own.length(value.split([',', ' ']).next()?, whole)
+        };
+        let (x, y) = (first("x", own.view.0), first("y", own.view.1));
+        let (dx, dy) = (
+            first("dx", own.view.0).unwrap_or(0.0),
+            first("dy", own.view.1).unwrap_or(0.0),
+        );
+        if x.is_some() || y.is_some() || pen.lines.is_empty() || (dy.abs() > 0.7 * size && !pen.going) {
+            pen.x = x.unwrap_or(pen.x) + dx;
+            pen.y = y.unwrap_or(pen.y) + dy;
+            pen.going = false;
+        } else if dx != 0.0 || dy != 0.0 {
+            self.note(label, "a small shift within a line is not made", false);
+        }
+        let Some(node) = self.document.node(at) else { return };
+        let (element, mut children) = (node.element, node.children.clone().into_iter());
+        for child in element.children().iter() {
+            match child {
+                Node::Element(_) => {
+                    let Some(at) = children.next() else { continue };
+                    let tag = self.document.node(at).map_or("", |n| n.tag()).to_owned();
+                    if !matches!(tag.as_str(), "tspan" | "a") {
+                        if !matches!(tag.as_str(), "title" | "desc" | "") {
+                            self.note(label, "text on a path, or an animation in text, is not made", true);
+                        }
+                        continue;
+                    }
+                    if self.said(at, "display") == Some("none") {
+                        continue;
+                    }
+                    let inner = self.within(at, own);
+                    self.spans(at, &inner, label, pen);
+                }
+                _ => {
+                    if let Some(text) = child.as_text() {
+                        self.put(text, own, label, pen);
+                    }
+                }
+            }
+        }
+    }
+
+    /// `text` put down where `pen` is.
+    fn put(&mut self, text: &str, own: &Around, label: &str, pen: &mut Pen) {
+        self.letters += text.len();
+        if self.limited(0).is_err() || matches!(own.get("visibility"), Some("hidden" | "collapse")) {
+            return;
+        }
+        let kept = own.get("space") == Some("preserve") || own.get("white-space").is_some_and(|w| w.starts_with("pre"));
+        let ended = !pen.going
+            || pen
+                .lines
+                .last()
+                .and_then(|l| l.runs.last())
+                .is_none_or(|r| r.text.ends_with(' '));
+        let mut out = String::with_capacity(text.len());
+        for c in text.chars() {
+            let space = matches!(c, ' ' | '\t' | '\n' | '\r');
+            if !space {
+                out.push(c);
+            } else if kept || !(out.ends_with(' ') || (out.is_empty() && ended)) {
+                out.push(' ');
+            }
+        }
+        let text = match own.get("text-transform") {
+            Some("uppercase") => out.to_uppercase(),
+            Some("lowercase") => out.to_lowercase(),
+            Some("capitalize") => capitals(&out),
+            _ => out,
+        };
+        if text.is_empty() {
+            return;
+        }
+        let size = own.font_size();
+        let colour = self.flat("fill", own, label);
+        let Some(colour) = colour else {
+            return self.note(label, "text without a fill does not show", true);
+        };
+        if own.get("stroke").is_some_and(|s| s != "none") {
+            self.note(label, "text is made without its outline", false);
+        }
+        let run = self.run(text, colour, own, label);
+        if !pen.going {
+            let below = own
+                .get("dominant-baseline")
+                .and_then(|b| BASELINES.iter().find(|(name, _)| *name == b))
+                .map_or(0.0, |(_, share)| share * size);
+            pen.lines.push(Line {
+                x: pen.x,
+                y: pen.y + below,
+                side: match own.get("text-anchor") {
+                    Some("middle") => 0,
+                    Some("end") => 1,
+                    _ => -1,
+                },
+                size,
+                runs: Vec::new(),
+            });
+            pen.going = true;
+        }
+        if let Some(line) = pen.lines.last_mut() {
+            line.runs.push(run);
+        }
+    }
+
+    /// `text` in the format `own` gives it.
+    fn run(&mut self, text: String, colour: super::Colour, own: &Around, label: &str) -> Run {
+        let weight = match own.get("font-weight") {
+            None | Some("normal") => 400.0,
+            Some("bold" | "bolder") => 700.0,
+            Some(other) => other.parse().unwrap_or(400.0),
+        };
+        if ![400.0, 600.0, 700.0].contains(&weight) {
+            self.note(
+                label,
+                "a weight is regular below 600, bold from there: name a face for another",
+                false,
+            );
+        }
+        let families = own
+            .get("font-family")
+            .map(svgtypes::parse_font_families)
+            .and_then(Result::ok);
+        let lines = own.get("text-decoration").unwrap_or_default();
+        // (tenths of a point, as a person would type it)
+        let size = (own.font_size() * own.matrix.scale() * 10.0).round() / 10.0;
+        Run {
+            text,
+            families: families
+                .unwrap_or_default()
+                .into_iter()
+                .map(|f| f.to_string().trim_matches('"').to_owned())
+                .collect(),
+            size: size.clamp(1.0, 4000.0),
+            bold: weight >= 600.0,
+            italic: matches!(own.get("font-style"), Some("italic" | "oblique")),
+            underline: lines.contains("underline"),
+            strike: lines.contains("line-through"),
+            colour,
+        }
+    }
+
+    /// What `at` states of text that a text box has not, noted.
+    fn unread(&mut self, at: usize, label: &str) {
+        let several: Stated = |v| v.split([',', ' ']).filter(|p| !p.is_empty()).count() > 1;
+        let spaced: Stated = |v| !matches!(v, "normal" | "0" | "0px" | "0em");
+        let down: Stated = |v| !v.starts_with("horizontal") && !v.starts_with("lr");
+        let one_by_one = "letters placed one by one are one text";
+        let table = [
+            ("x", several, one_by_one),
+            ("dy", several, one_by_one),
+            ("rotate", |_| true, "letters are not turned one by one"),
+            ("letter-spacing", spaced, "letter-spacing is left out"),
+            ("textLength", |_| true, "textLength is not read: text has its own width"),
+            ("writing-mode", down, "text is made across, not down"),
+            (
+                "baseline-shift",
+                |v| v != "baseline",
+                "a small shift within a line is not made",
+            ),
+        ];
+        self.note_stated(at, label, &table, false);
+    }
+}
+
+/// `lines` in blocks: those under each other the same way, at one distance.
+fn blocks(lines: Vec<Line>) -> Vec<Vec<Line>> {
+    let mut out: Vec<Vec<Line>> = Vec::new();
+    for line in lines {
+        if let Some(block) = out.last_mut() {
+            let follows = block.last().is_some_and(|last| {
+                let pitch = line.y - last.y;
+                let before = block
+                    .len()
+                    .checked_sub(2)
+                    .and_then(|n| block.get(n))
+                    .map(|b| last.y - b.y);
+                line.side == last.side
+                    && (line.x - last.x).abs() <= 0.05 * line.size
+                    && PITCH.contains(&(pitch / line.size.max(last.size)))
+                    && before.is_none_or(|b| (pitch - b).abs() <= 0.06 * line.size)
+                    && (line.size / last.size - 1.0).abs() < 0.01
+            });
+            if follows {
+                block.push(line);
+                continue;
+            }
+        }
+        out.push(vec![line]);
+    }
+    out
+}
+
+/// `text` with each word's first letter a capital.
+fn capitals(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if out.chars().next_back().is_none_or(char::is_whitespace) {
+            out.extend(c.to_uppercase());
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}

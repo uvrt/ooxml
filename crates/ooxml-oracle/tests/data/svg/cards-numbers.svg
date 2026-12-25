@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">
+<g font-family="Arial" text-anchor="middle">
+<rect id="tile1" x="60" y="60" width="260" height="190" rx="16" fill="#0EA5E9"/><text x="190" y="155" dominant-baseline="middle" font-size="40" font-weight="bold" fill="#fff">17</text>
+<rect id="tile2" x="350" y="60" width="260" height="190" rx="16" fill="#22C55E"/><text x="480" y="155" dominant-baseline="middle" font-size="40" font-weight="bold" fill="#fff">34</text>
+<rect id="tile3" x="640" y="60" width="260" height="190" rx="16" fill="#F59E0B"/><text x="770" y="155" dominant-baseline="middle" font-size="40" font-weight="bold" fill="#fff">51</text>
+<rect id="tile4" x="60" y="280" width="260" height="190" rx="16" fill="#EF4444"/><text x="190" y="375" dominant-baseline="middle" font-size="40" font-weight="bold" fill="#fff">68</text>
+<rect id="tile5" x="350" y="280" width="260" height="190" rx="16" fill="#8B5CF6"/><text x="480" y="375" dominant-baseline="middle" font-size="40" font-weight="bold" fill="#fff">85</text>
+<rect id="tile6" x="640" y="280" width="260" height="190" rx="16" fill="#14B8A6"/><text x="770" y="375" dominant-baseline="middle" font-size="40" font-weight="bold" fill="#fff">102</text>
+</g>
+</svg>

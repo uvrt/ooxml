@@ -516,7 +516,7 @@ version ──► resolve (styles cascade, numbering, fields threading; memo per
 - **Caches are keyed by content:** measures by (block digest, resolved format, width, fonts epoch, locale), page paint by page digest. There are no pickles.
 - **Exact arithmetic:** layout uses integer rationals and fixed point, as docx2svg does. No floating point enters a pagination decision.
 - **Charts and metafiles** lower to a `Scene`, never to SVG strings. EMF/WMF rendering follows Windows.
-- **resvg, usvg and fontdb** are linked at the version resvg-py ships today, so PNGs stay the same (verified in lane P3d: every resvg-py call of the corpus' pages and decks drawn again pixel for pixel).
+- **resvg, usvg and fontdb** are linked at the version resvg-py ships today, so PNGs stay the same but for JPEG pictures, whose decoder is newer (verified in lane P3d: every resvg-py call of the corpus' pages and decks drawn again pixel for pixel).
 - **SVG is an output in its own right** (the live view shows it, the tools return it): the typed writer stays first-class, byte-identical and fast on its own, `data-*` ids included. PNG is one more step after it, never a replacement, and the SVG is never trimmed for usvg's sake: what usvg needs differently is changed on the way in (decision 11).
 - **Today's `crates/word` engine** (paginate, line breaking and field passes, which matched docx2svg exactly) seeds `ooxml-word-layout`. It is refactored to named types, without tuples, `allow(too_many_arguments)` or JSON input.
 

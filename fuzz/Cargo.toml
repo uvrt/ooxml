@@ -196,3 +196,10 @@ path = "fuzz_targets/freeform_path.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "svg_design"
+path = "fuzz_targets/svg_design.rs"
+test = false
+doc = false
+bench = false
