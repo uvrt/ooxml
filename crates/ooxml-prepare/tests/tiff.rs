@@ -93,7 +93,7 @@ fn expected(name: &str, x: u32, y: u32) -> [u8; 4] {
 }
 
 /// Every fixture read exactly (the JPEG ones are compared with Pillow's decode instead).
-const EXACT: [(&str, &[u8]); 37] = [
+const EXACT: [(&str, &[u8]); 38] = [
     fixture!("rgb8_none"),
     fixture!("rgb8_packbits"),
     fixture!("rgb8_lzw"),
@@ -115,6 +115,7 @@ const EXACT: [(&str, &[u8]); 37] = [
     fixture!("palette2"),
     fixture!("palette4"),
     fixture!("palette4_deflate"),
+    fixture!("palette4_tiled"),
     fixture!("rgba8_lzw"),
     fixture!("greyalpha8_deflate"),
     fixture!("cmyk8_lzw"),
@@ -131,6 +132,13 @@ const EXACT: [(&str, &[u8]); 37] = [
     fixture!("bilevel_group3_fill2"),
     fixture!("bilevel_group4_fill1"),
     fixture!("bilevel_group4_fill2"),
+];
+
+/// CCITT tiles of 65,552 pixels, wider than the page may be.
+const WIDE_TILES: [(&str, &[u8]); 3] = [
+    fixture!("bilevel_ccitt_wide_tile"),
+    fixture!("bilevel_group3_wide_tile"),
+    fixture!("bilevel_group4_wide_tile"),
 ];
 
 const WHITE_IS_ZERO: [(&str, &[u8]); 3] = [
@@ -201,7 +209,7 @@ fn assert_pixels(name: &str, data: &[u8], want: impl Fn(u32, u32) -> [u8; 4], wi
 /// Every compression and layout read gives the generator's pixels, as Pillow reads them.
 #[test]
 fn every_kind_read_gives_its_pixels() {
-    for (name, data) in EXACT {
+    for (name, data) in EXACT.into_iter().chain(WIDE_TILES) {
         assert_pixels(name, data, |x, y| expected(name, x, y), 0);
     }
     // WhiteIsZero (as faxes are): the same picture, its bits inverted, shown the same

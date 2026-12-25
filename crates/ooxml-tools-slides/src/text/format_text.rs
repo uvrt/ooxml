@@ -19,7 +19,7 @@ use super::holder::{cell_text_body, change_bodies, change_holders, hangings, Pla
 use super::links::{part_of, related, unused_dropped};
 use super::spec::{colour_refusal, deck_colour};
 use super::symbol::{alias_of, face_of, unknown_face_note};
-use super::{notes_made, resolve, resolve_shape_of, steps, waiting_form, Found};
+use super::{notes_made, resolve_shape_of, steps, waiting_form, Found};
 use crate::args::{Align, Anchor, Autofit, Bullet, FormatText, FormatTextItem};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
@@ -33,36 +33,42 @@ use ooxml_drawingml::text_format::{
     run_places, shape_body, AutofitMode, BulletFormat, FrameFormat, ParagraphFormat, RunFormat, SymbolFace,
 };
 use ooxml_slides::new_parts::notes::notes_part;
+use ooxml_slides::Deck;
 use ooxml_tools::unchanged::Judged;
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, WayOut};
 use ooxml_xml::owned::Owned;
-use ooxml_xml::view::{child, local};
+use ooxml_xml::view::child;
 use ooxml_xml::Element;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 use std::sync::{Mutex, PoisonError};
 
 /// EMU per point.
 const EMU_PER_POINT: f64 = 12_700.0;
 /// One item as it is written.
 struct Item<'a> {
-    field: String,
-    /// The target, as the item names it.
+    /// Its place in the call's `items`.
+    index: usize,
+    /// The target, as the item names it: what it names is found by each prepare, on the
+    /// version it runs on ([`reached`]).
     target: Named,
-    /// The shape's address, without its steps.
-    shape: String,
-    /// The table's cells formatted, where the target names a table (empty: the shape's body),
-    /// as the call's deck has them.
-    cells: Vec<(usize, usize)>,
-    /// Where the target names every cell of a table (`""`) or one of its rows or columns
-    /// (`row2`, `col1`): which cells those are is found again on the version each prepare
-    /// runs on (another writer may have added or taken out rows or columns since).
-    lines: Option<String>,
     /// The slide whose speaker notes are formatted, where the target names them (`256/notes`).
     notes: Option<u32>,
+    /// What in the notes; a shape's or a table's is found on each version ([`reached`]).
     scope: Scope,
     given: &'a FormatTextItem,
     /// Its colour, read.
     colour: Option<ColourSpec>,
+}
+
+/// What an item's target names on one version of the deck ([`reached`]).
+struct Reached {
+    found: Found,
+    /// The shape's address, without its steps.
+    shape: String,
+    /// The table's cells formatted, where the target names a table (empty: the shape's body).
+    cells: Vec<(usize, usize)>,
+    /// What in the shape's body, or in each cell.
+    scope: Scope,
 }
 
 /// `ppt_format_text`.
@@ -81,6 +87,7 @@ pub fn format_text(args: &FormatText, call: &DeckCall<'_>) -> ToolResult {
     };
     let edit = FormatTextEdit {
         items: &items,
+        arguments: call.arguments,
         judged: Mutex::default(),
         language: call.language,
     };
@@ -155,18 +162,44 @@ fn item<'a>(
     index: usize,
     named: &Named,
 ) -> Result<Item<'a>, ToolError> {
-    let field = format!("items[{index}]");
-    let target = named.address.clone();
-    if let Some((head, line)) = table_line(&target) {
-        return line_item(call, given, (index, named), (head, line));
+    let target = &named.address;
+    if table_line(target).is_none() {
+        if let Some(notes) = steps::notes_steps(call, target, &format!("items[{index}]")) {
+            let (slide, scope) = notes?;
+            return notes_item(call, given, (index, named), slide, scope);
+        }
     }
-    let (head, steps) = target.split_once('/').map_or((target.as_str(), ""), |(h, s)| (h, s));
-    if let Some(notes) = steps::notes_steps(call, &target, &field) {
-        let (slide, scope) = notes?;
-        return notes_item(call, given, (index, named), slide, scope);
+    let of = ItemOf {
+        tool: "ppt_format_text",
+        arguments: call.arguments,
+        index,
+    };
+    let reached = reached(call.deck, of, named)?;
+    checked(call, given, (index, named), reached)
+}
+
+/// What `named` (a shape, a table or part of one, or a step in its text) names on `deck`, in
+/// 0.1's order: as the call reads the deck, and again by each prepare on the version it runs
+/// on, where another writer may have added or taken out rows or columns, or another editor's
+/// version may hold another kind of shape under the id.
+///
+/// # Errors
+/// 0.1's refusals of a target, at the item's.
+fn reached(deck: &Deck, of: ItemOf<'_>, named: &Named) -> Result<Reached, ToolError> {
+    let field = format!("items[{}]", of.index);
+    let target = named.address.as_str();
+    if let Some((head, line)) = table_line(target) {
+        return line_reached(deck, of, named, (head, line));
     }
-    let found = resolve_shape_of(call.deck, head, &target, &field)?;
-    let shape = found.element(call.deck);
+    let (head, steps) = target.split_once('/').map_or((target, ""), |(h, s)| (h, s));
+    let found = resolve_shape_of(deck, head, target, &field)?;
+    let shape = found.element(deck);
+    let at = |cells: Vec<(usize, usize)>, scope: Scope, found: Found| Reached {
+        found,
+        shape: head.to_owned(),
+        cells,
+        scope,
+    };
     if let Some(table) = shape.as_deref().and_then(table_of) {
         let (first, rest) = steps.split_once('/').unwrap_or((steps, ""));
         let cells = if first.is_empty() {
@@ -175,8 +208,8 @@ fn item<'a>(
             if let Some(message) = missing(head, &grid(table), cell) {
                 return Err(ToolError::refusal(
                     Refusal::NotFound,
-                    format!("{}: {message}", repr_str(&target)),
-                    shapes_there(call, &found),
+                    format!("{}: {message}", repr_str(target)),
+                    shapes_there(deck, &found),
                 )
                 .at(format!("{field}.target")));
             }
@@ -185,8 +218,8 @@ fn item<'a>(
             return Err(waiting("on SmartArt nodes"));
         } else {
             return Err(steps::unknown(
-                &super::shape_options(call.deck, &found.part, &found.sheet.to_string()),
-                &target,
+                &super::shape_options(deck, &found.part, &found.sheet.to_string()),
+                target,
                 first,
                 &field,
             ));
@@ -195,9 +228,8 @@ fn item<'a>(
             [cell] => (cell_text_body(table, *cell), Some(*cell)),
             _ => (None, None),
         };
-        let scope = scope(call, &found, &target, rest, body.as_deref(), one, &field)?;
-        let lines = first.is_empty().then(String::new);
-        return checked(call, given, (index, named), head, (cells, lines), scope);
+        let scope = scope(deck, &found, target, rest, body.as_deref(), one, &field)?;
+        return Ok(at(cells, scope, found));
     }
     if steps
         .split('/')
@@ -207,40 +239,25 @@ fn item<'a>(
         return Err(waiting("on a table's cells and SmartArt nodes"));
     }
     let body = shape.as_deref().and_then(|s| child(s, "txBody"));
-    let scope = scope(call, &found, &target, steps, body, None, &field)?;
-    if shape.as_deref().map_or("", local) != "sp" {
-        return Err(ToolError::refusal(
-            Refusal::InvalidArguments,
-            format!("{target} holds no text"),
-            WayOut::one(Value::from("ppt_read_slides")),
-        )
-        .at(format!("{field}.target")));
-    }
-    checked(call, given, (index, named), head, (Vec::new(), None), scope)
+    let scope = scope(deck, &found, target, steps, body, None, &field)?;
+    found.takes_text(deck, target, None, &field)?;
+    Ok(at(Vec::new(), scope, found))
 }
 
-/// An item naming a table's row or column (`head`'s `line`): its cells.
-fn line_item<'a>(
-    call: &DeckCall<'_>,
-    given: &'a FormatTextItem,
-    (index, named): (usize, &Named),
-    (head, line): (&str, &str),
-) -> Result<Item<'a>, ToolError> {
-    let field = format!("items[{index}]");
-    let target = named.address.as_str();
-    let found = resolve_shape_of(call.deck, head, target, &field)?;
-    if let Some(table) = found.element(call.deck).as_deref().and_then(table_of) {
+/// [`reached`] of a table's row or column (`head`'s `line`): its cells.
+fn line_reached(deck: &Deck, of: ItemOf<'_>, named: &Named, (head, line): (&str, &str)) -> Result<Reached, ToolError> {
+    let field = format!("items[{}]", of.index);
+    let found = resolve_shape_of(deck, head, &named.address, &field)?;
+    if let Some(table) = found.element(deck).as_deref().and_then(table_of) {
         let cells = line_cells(table, head, line).map_err(|message| {
-            ToolError::refusal(Refusal::NotFound, message, shapes_there(call, &found)).at(format!("{field}.target"))
+            ToolError::refusal(Refusal::NotFound, message, shapes_there(deck, &found)).at(format!("{field}.target"))
         })?;
-        return checked(
-            call,
-            given,
-            (index, named),
-            head,
-            (cells, Some(line.to_owned())),
-            Scope::Body,
-        );
+        return Ok(Reached {
+            found,
+            shape: head.to_owned(),
+            cells,
+            scope: Scope::Body,
+        });
     }
     let message =
         format!("{head} is not a table: /row and /col name a table's row or column; a cell is <table>/cell1,2");
@@ -248,7 +265,7 @@ fn line_item<'a>(
     Err(ToolError::refusal(
         Refusal::InvalidArguments,
         message,
-        again(call, index, |item| {
+        of.again(|item| {
             named.put(item, &shape);
         }),
     )
@@ -256,21 +273,20 @@ fn line_item<'a>(
 }
 
 /// The shapes on `found`'s sheet, as a `not_found` lists them.
-fn shapes_there(call: &DeckCall<'_>, found: &Found) -> WayOut {
-    WayOut::names(super::shape_options(call.deck, &found.part, &found.sheet.to_string()))
+fn shapes_there(deck: &Deck, found: &Found) -> WayOut {
+    WayOut::names(super::shape_options(deck, &found.part, &found.sheet.to_string()))
         .unwrap_or_else(|| WayOut::one(Value::from("describe")))
 }
 
-/// The item's values checked, once its target is resolved: `cells` the table's cells it
-/// formats (empty: the shape's body) and the lines they are found again by (`Item::lines`),
-/// `scope` what in each.
+/// The item's values checked, once its target is resolved (`reached`, as the call reads the
+/// deck).
 fn checked<'a>(
     call: &DeckCall<'_>,
     given: &'a FormatTextItem,
     (index, named): (usize, &Named),
-    head: &str,
-    (cells, lines): (Vec<(usize, usize)>, Option<String>),
-    scope: Scope,
+    Reached {
+        shape, cells, scope, ..
+    }: Reached,
 ) -> Result<Item<'a>, ToolError> {
     let field = format!("items[{index}]");
     let invalid = |message: String, at: String, way_out: WayOut| {
@@ -302,18 +318,15 @@ fn checked<'a>(
         // 0.1 refuses it at the first cell, without a field
         return Err(ToolError::refusal(
             Refusal::InvalidArguments,
-            format!("{head}/cell{row},{column}: a table cell always wraps"),
+            format!("{shape}/cell{row},{column}: a table cell always wraps"),
             again(call, index, |item| {
                 item.remove("wrap");
             }),
         ));
     }
     Ok(Item {
-        field,
+        index,
         target: named.clone(),
-        shape: head.to_owned(),
-        cells,
-        lines,
         notes: None,
         scope,
         given,
@@ -355,11 +368,8 @@ fn notes_item<'a>(
         return Err(frame_on_text(call, index, key));
     }
     Ok(Item {
-        field,
+        index,
         target: named.clone(),
-        shape: slide.to_string(),
-        cells: Vec::new(),
-        lines: None,
         notes: Some(slide),
         scope,
         given,
@@ -449,7 +459,7 @@ fn table_line(target: &str) -> Option<(&str, &str)> {
 /// The steps after the shape (`p1`, `p1/r0`) as a scope ([`steps::scope`]): `cell` the
 /// table's cell they are in.
 fn scope(
-    call: &DeckCall<'_>,
+    deck: &Deck,
     found: &Found,
     target: &str,
     steps: &str,
@@ -464,7 +474,7 @@ fn scope(
     let holder = steps::Holder {
         address,
         body,
-        options: super::shape_options(call.deck, &found.part, &found.sheet.to_string()),
+        options: super::shape_options(deck, &found.part, &found.sheet.to_string()),
     };
     steps::scope(&holder, target, steps, field)
 }
@@ -472,6 +482,8 @@ fn scope(
 /// The edit: each item's formatting written into its shape.
 struct FormatTextEdit<'a> {
     items: &'a [Item<'a>],
+    /// The call's arguments, for a refusal's way out.
+    arguments: &'a Map<String, Value>,
     /// What each property did on the version the edit was last prepared on.
     judged: Mutex<Judged>,
     /// The language new text takes where the deck states none (a notes page made).
@@ -505,49 +517,33 @@ impl DeckEdit for FormatTextEdit<'_> {
                     None if !frame_format(item.given).is_empty() => notes_made(working, slide, self.language)?,
                     None => continue,
                 };
-                format_each(working, Place::Notes(&part), item, (&mut judged, &mut notes))?;
+                format_each(
+                    working,
+                    (Place::Notes(&part), item.scope),
+                    item,
+                    (&mut judged, &mut notes),
+                )?;
                 continue;
             }
-            let found = resolve(working.deck(), &item.shape, &item.field)
-                .map_err(|error| item.target.at(error, &item.field))?;
+            let of = ItemOf {
+                tool: "ppt_format_text",
+                arguments: self.arguments,
+                index: item.index,
+            };
+            let Reached {
+                found, cells, scope, ..
+            } = reached(working.deck(), of, &item.target)
+                .map_err(|error| item.target.at(error, &format!("items[{}]", item.index)))?;
             working.reads_shape(&found.part, &found.local);
-            let cells = item
-                .cells_on(working, &found)
-                .map_err(|error| item.target.at(error, &item.field))?;
             let place = Place::Shape {
                 found: &found,
                 cells: &cells,
             };
-            format_each(working, place, item, (&mut judged, &mut notes))?;
+            format_each(working, (place, scope), item, (&mut judged, &mut notes))?;
         }
         // (worked out again where another commit came first: the last one's stands)
         *self.judged.lock().unwrap_or_else(PoisonError::into_inner) = judged;
         Ok(Value::from(notes))
-    }
-}
-
-impl Item<'_> {
-    /// The table cells the item formats on the version `working` runs on: those the call
-    /// named, or every cell, a row's or a column's, found again there.
-    ///
-    /// # Errors
-    /// A row or column the table no longer has (`not_found`, at the target, the table's size
-    /// the way out).
-    fn cells_on(&self, working: &Working, found: &Found) -> Result<Vec<(usize, usize)>, ToolError> {
-        let Some(line) = &self.lines else {
-            return Ok(self.cells.clone());
-        };
-        let element = found.element(working.deck());
-        let Some(table) = element.as_deref().and_then(table_of) else {
-            return Ok(self.cells.clone());
-        };
-        if line.is_empty() {
-            return Ok(every_cell(table));
-        }
-        line_cells(table, &self.shape, line).map_err(|message| {
-            let size = json!({"rows": grid(table).len(), "columns": columns(table)});
-            ToolError::refusal(Refusal::NotFound, message, WayOut::one(size)).at(format!("{}.target", self.field))
-        })
     }
 }
 
@@ -648,7 +644,7 @@ fn each_property(given: &FormatTextItem) -> Vec<(&'static str, FormatTextItem)> 
 /// the text it is written on: the shape, or the notes page.
 fn format_each(
     working: &mut Working,
-    place: Place<'_>,
+    (place, scope): (Place<'_>, Scope),
     item: &Item<'_>,
     (judged, notes): (&mut Judged, &mut Vec<String>),
 ) -> Result<(), ToolError> {
@@ -660,7 +656,7 @@ fn format_each(
     };
     let mut before = now(working)?;
     for (name, one) in each_property(item.given) {
-        format_item(working, place, item, &one, notes)?;
+        format_item(working, (place, scope), item, &one, notes)?;
         let after = now(working)?;
         judged.note(&item.target.address, name, after != before);
         before = after;
@@ -668,12 +664,12 @@ fn format_each(
     Ok(())
 }
 
-/// What `given` (of `item`) formats on its shape, cells or notes, in 0.1's order (`_format`): the runs,
+/// What `given` (of `item`) formats in `scope` on its shape, cells or notes, in 0.1's order (`_format`): the runs,
 /// the sizes removed, the paragraphs (a character bullet last, hung by the size and indent
 /// its paragraph then has), the frame.
 fn format_item(
     working: &mut Working,
-    place: Place<'_>,
+    (place, scope): (Place<'_>, Scope),
     item: &Item<'_>,
     given: &FormatTextItem,
     notes: &mut Vec<String>,
@@ -700,7 +696,6 @@ fn format_item(
         paragraphs.bullet = None;
     }
     let paragraph_keys = paragraphs != ParagraphFormat::default();
-    let scope = item.scope;
     if !runs.is_empty() || clear.any() || paragraph_keys {
         change_bodies(working, place, false, |body, _| {
             text_pass(body, scope, &runs, clear, &paragraphs);
@@ -713,7 +708,7 @@ fn format_item(
         char_bullets(working, place, scope)?;
     }
     if let Some(font) = given.symbol_font.as_deref() {
-        let field = format!("{}.symbol_font", item.field);
+        let field = format!("items[{}].symbol_font", item.index);
         notes.extend(unknown_face_note(&field, font));
         let mut symbols = Symbols::default();
         let face = face_of(font);

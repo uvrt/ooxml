@@ -594,6 +594,8 @@ impl<P: Reopen> TiffRows<P> {
                 let cols = self.chunk.0.min(self.size.0 - col * self.chunk.0);
                 let index = (plane as u32 * self.down + b) * self.across + col;
                 *width = cols;
+                // a tile past the page's right edge is stored whole
+                let stored = self.chunk.0;
                 match &self.coding {
                     Coding::Crate => {
                         let Some(decoder) = self.decoders.get_mut(plane) else {
@@ -638,7 +640,7 @@ impl<P: Reopen> TiffRows<P> {
                     }
                     &Coding::Indexed { compression, predictor } => {
                         let raw = self.raw(index as usize)?;
-                        *stride = (cols as usize * usize::from(self.bits)).div_ceil(8);
+                        *stride = (stored as usize * usize::from(self.bits)).div_ceil(8);
                         *data = decompressed(compression, &raw, *stride * rows as usize)?;
                         if predictor {
                             for row in data.chunks_exact_mut((*stride).max(1)) {
@@ -653,12 +655,10 @@ impl<P: Reopen> TiffRows<P> {
                     coding => {
                         let fax = coding.clone();
                         let raw = self.raw(index as usize)?;
-                        *stride = cols.div_ceil(8) as usize;
+                        *stride = stored.div_ceil(8) as usize;
                         data.clear();
                         data.resize(*stride * rows as usize, 0);
-                        let width =
-                            u16::try_from(cols).map_err(|_| refused("its CCITT rows are over 65,535 pixels"))?;
-                        bilevel(&fax, &raw, width, data, *stride)?;
+                        bilevel(&fax, &raw, stored, data, *stride)?;
                     }
                 }
             }
@@ -854,7 +854,7 @@ fn decompressed(compression: u64, raw: &[u8], size: usize) -> Result<Vec<u8>, Pr
 
 /// A CCITT chunk (`coding`) decoded into packed rows of `width` bits (1 = black), `stride`
 /// bytes each; rows the data does not reach stay white.
-fn bilevel(coding: &Coding, data: &[u8], width: u16, out: &mut [u8], stride: usize) -> Result<(), PrepareError> {
+fn bilevel(coding: &Coding, data: &[u8], width: u32, out: &mut [u8], stride: usize) -> Result<(), PrepareError> {
     let corrupt = |kind: &str| decode_error(format!("its CCITT {kind} data is corrupt"));
     let mut changes = Vec::new();
     if *coding == Coding::Group4 {
@@ -885,17 +885,17 @@ fn bilevel(coding: &Coding, data: &[u8], width: u16, out: &mut [u8], stride: usi
             break;
         }
         changes.clear();
-        let (mut a0, mut black) = (0u16, false);
+        let (mut a0, mut black) = (0u32, false);
         while a0 < width {
             let decode = if black {
                 fax::maps::black::decode
             } else {
                 fax::maps::white::decode
             };
-            let mut run = 0u16;
+            let mut run = 0u32;
             loop {
                 let n = decode(&mut bits).ok_or_else(|| corrupt(kind))?;
-                run = run.checked_add(n).ok_or_else(|| corrupt(kind))?;
+                run = run.checked_add(u32::from(n)).ok_or_else(|| corrupt(kind))?;
                 if n < 64 {
                     break;
                 }
@@ -914,10 +914,10 @@ fn bilevel(coding: &Coding, data: &[u8], width: u16, out: &mut [u8], stride: usi
 
 /// The black runs of a row set in `row`: `changes` are where the colour changes, from white,
 /// so each pair is a black run's start and end.
-fn runs(changes: &[u16], width: u16, row: &mut [u8]) {
+fn runs(changes: &[u32], width: u32, row: &mut [u8]) {
     for pair in changes.chunks(2) {
-        let from = usize::from(pair.first().copied().unwrap_or(width).min(width));
-        let to = usize::from(pair.get(1).copied().unwrap_or(width).min(width));
+        let from = pair.first().copied().unwrap_or(width).min(width) as usize;
+        let to = pair.get(1).copied().unwrap_or(width).min(width) as usize;
         for x in from..to {
             if let Some(byte) = row.get_mut(x / 8) {
                 *byte |= 0x80 >> (x % 8);

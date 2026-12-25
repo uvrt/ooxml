@@ -336,3 +336,115 @@ fn a_chart_or_diagram_whose_slide_another_writer_took_out_is_refused_with_nothin
         "edit_smartart",
     );
 }
+
+/// `package` with the shape `local` of the part `part` made of `xml`, as another editor's
+/// version holds another shape under the id (its new shapes take the lowest free ids, whatever
+/// this session made there and had handed back).
+fn with_shape_as(package: &Package, part: &str, local: &str, xml: &str) -> Package {
+    let text = String::from_utf8(package.read(part).unwrap().unwrap().to_vec()).unwrap();
+    let id = text.find(&format!("<p:cNvPr id=\"{local}\"")).unwrap();
+    let start = text[..id].rfind("<p:sp>").unwrap();
+    let end = id + text[id..].find("</p:sp>").unwrap() + "</p:sp>".len();
+    let made = format!("{}{xml}{}", &text[..start], &text[end..]);
+    package.with_bytes(part, Arc::from(made.into_bytes()))
+}
+
+/// A group, `local` its id.
+fn group(local: &str) -> String {
+    format!(
+        r#"<p:grpSp><p:nvGrpSpPr><p:cNvPr id="{local}" name="Theirs"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/></p:grpSp>"#
+    )
+}
+
+/// Text written, or formatted, on what the call read as a shape with text and another
+/// editor's version holds as a group is refused as where the call reads it so: told "changed",
+/// it would have put a text body in a group (in seed 346 of the writers, in the other editor's table),
+/// which the schema does not allow.
+#[test]
+fn text_for_a_shape_that_is_another_kind_of_shape_now_is_refused() {
+    let read = opened(DECK);
+    let part = "ppt/slides/slide2.xml";
+    let now = with_shape_as(&read, part, "2", &group("2"));
+    let item = |more: Value| {
+        let mut item = more;
+        item["target"] = json!("257.2");
+        json!({"doc": "d1", "items": [item]})
+    };
+    let cases = [
+        ("ppt_set_text", item(json!({"text": "Said"}))),
+        (
+            "ppt_set_text",
+            item(json!({"paragraphs": [{"runs": [{"text": "Said"}]}]})),
+        ),
+        ("ppt_format_text", item(json!({"bold": true}))),
+        ("ppt_format_text", item(json!({"anchor": "middle"}))),
+    ];
+    for (tool, arguments) in cases {
+        let there = on_later(&now, &now, tool, &arguments).reply.unwrap_err();
+        let called = on_later(&read, &now, tool, &arguments);
+        refused(&called, "invalid_arguments", "items[0].target", tool);
+        assert_eq!(called.reply.unwrap_err().to_json(), there.to_json(), "{tool}");
+    }
+    // a layout's prompt
+    let layout = layout_key(&read, "Title Only");
+    let of_layout = Deck::read(read.clone())
+        .unwrap()
+        .layouts()
+        .unwrap()
+        .into_iter()
+        .find(|l| l.name == "Title Only")
+        .unwrap()
+        .part;
+    let now = with_shape_as(&read, &of_layout, "2", &group("2"));
+    let set = json!({"doc": "d1", "action": "set_prompt", "target": format!("{layout}.2"), "text": "Say it"});
+    let there = on_later(&now, &now, "ppt_edit_master", &set).reply.unwrap_err();
+    let error = on_later(&read, &now, "ppt_edit_master", &set)
+        .reply
+        .expect_err("set_prompt");
+    assert_eq!(error.to_json(), there.to_json());
+}
+
+/// Text for a table's cell whose row another writer took out is refused, not told "changed"
+/// with nothing written.
+#[test]
+fn text_for_a_cell_of_a_row_taken_out_is_refused() {
+    let read = opened(DECK);
+    let table = json!({"doc": "d1", "slide": "s:257", "rows": 3, "columns": 2,
+                       "box": {"x": 40, "y": 160, "w": 400, "h": 90}});
+    let added = on_later(&read, &read, "ppt_add_table", &table);
+    let address = added.reply.as_ref().unwrap()["created"][0].as_str().unwrap().to_owned();
+    let read = added.after;
+    let part = "ppt/slides/slide2.xml";
+    let text = String::from_utf8(read.read(part).unwrap().unwrap().to_vec()).unwrap();
+    let (start, end) = (
+        text.rfind("<a:tr ").unwrap(),
+        text.rfind("</a:tr>").unwrap() + "</a:tr>".len(),
+    );
+    let now = read.with_bytes(
+        part,
+        Arc::from(format!("{}{}", &text[..start], &text[end..]).into_bytes()),
+    );
+    let target = format!("{address}/cell2,0");
+    let cases = [
+        (
+            "ppt_set_text",
+            json!({"doc": "d1", "items": [{"target": target, "text": "Said"}]}),
+        ),
+        (
+            "ppt_format_text",
+            json!({"doc": "d1", "items": [{"target": target, "anchor": "middle"}]}),
+        ),
+        (
+            "ppt_format_text",
+            json!({"doc": "d1", "items": [{"target": format!("{address}/row2"), "bold": true}]}),
+        ),
+    ];
+    for (tool, arguments) in cases {
+        refused(
+            &on_later(&read, &now, tool, &arguments),
+            "not_found",
+            "items[0].target",
+            tool,
+        );
+    }
+}

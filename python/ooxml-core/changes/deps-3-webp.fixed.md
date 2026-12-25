@@ -1,0 +1,1 @@
+- A lossless WebP 16,384 pixels wide or high, the most the format allows, is read: before, it was refused or drawn blank.
