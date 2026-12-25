@@ -148,7 +148,7 @@ jobs:
           docker run --rm -i -v "$PWD:/io" -w /io -e PIP_ONLY_BINARY=ooxml-core -e PIP_ROOT_USER_ACTION=ignore \
             "quay.io/pypa/manylinux_2_28_${{ matrix.arch }}:latest" bash -euo pipefail <<'SH'
           export PYTHON=/opt/python/cp311-cp311/bin/python
-          ldd --version | head -1
+          getconf GNU_LIBC_VERSION
           "$PYTHON" -c 'import platform, sys; print(sys.version, *platform.libc_ver()); sys.exit(None if sys.version_info[:2] == (3, 11) and platform.libc_ver() == ("glibc", "2.28") else "not Python 3.11 on glibc 2.28")'
           for p in cp311-cp311 cp315-cp315t; do
             "/opt/python/$p/bin/python" -m venv "/tmp/$p"
@@ -166,7 +166,7 @@ jobs:
         run: |
           docker run --rm -i -v "$PWD:/io:ro" -w /io -e PIP_ROOT_USER_ACTION=ignore \
             "quay.io/pypa/manylinux2014_${{ matrix.arch }}:latest" bash -euo pipefail <<'SH'
-          ldd --version | head -1
+          getconf GNU_LIBC_VERSION
           /opt/python/cp311-cp311/bin/python -m venv /tmp/old
           if /tmp/old/bin/python -m pip install --find-links dist ooxml-core > /tmp/log 2>&1; then
             echo "it installed"; exit 1
