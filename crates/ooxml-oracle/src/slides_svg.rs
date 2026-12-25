@@ -212,6 +212,7 @@ pub enum Admission {
 
 /// The erasers [`SvgKnown`] may name.
 pub const ERASERS: &[&str] = &[
+    "bold-line-limit",
     "east-asian-fallback",
     "alternate-choice",
     "glyph-positions",
@@ -357,9 +358,10 @@ fn draws(element: &str, scripts: impl Fn(FallbackScript) -> bool) -> bool {
 /// stack names just before the bundle's Japanese face, which the font mapping puts behind
 /// every Japanese face); a stack's generic; a span's position; where a slanted span turns
 /// about; emboldening; a picture's label and payload; a stack's first face; a span's anchor
-/// and spread; a path; a path's own scale.
+/// and spread; a path; a path's own scale. A span's line with PowerPoint's miter limit.
 struct Patterns {
     text: regex::Regex,
+    bold_line: regex::Regex,
     japanese: regex::Regex,
     generic: regex::Regex,
     x: regex::Regex,
@@ -379,6 +381,7 @@ fn patterns() -> &'static Patterns {
         let re = |p: &str| regex::Regex::new(p).unwrap_or_else(|e| unreachable!("{e}"));
         Patterns {
             text: re(r"(?s)<text\b.*?</text>"),
+            bold_line: re(r#"(<tspan\b[^>]*) stroke-miterlimit="10""#),
             japanese: re(r#"(="|, )[^",]+, 'Noto Sans JP'"#),
             generic: re(r#", (sans-serif|serif)""#),
             x: re(r#"(<tspan|<text) x="[^"]*""#),
@@ -438,6 +441,8 @@ fn flowed(element: &str) -> String {
 }
 
 /// `unit` without the effect of the eraser `name`:
+/// - `bold-line-limit`: the miter limit of 10 on the line round a span's letters left out; the
+///   line, its width and its colour stay compared.
 /// - `east-asian-fallback`: in each `text` element that draws Han, kana or Hangul, the face its
 ///   font stacks name for them written as one name, the stack's generic as one, and the span
 ///   positions and emboldening (a bold cut's `font-weight`, a synthetic `stroke`) left out:
@@ -462,6 +467,7 @@ fn flowed(element: &str) -> String {
 pub fn erase(name: &str, unit: &str) -> String {
     let p = patterns();
     match name {
+        "bold-line-limit" => p.bold_line.replace_all(unit, "$1").into_owned(),
         "east-asian-fallback" => each_text(
             unit,
             |e| draws(e, |s| matches!(s, FallbackScript::Han | FallbackScript::Hangul)),
