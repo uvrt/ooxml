@@ -104,6 +104,9 @@ fn around(a: Area, b: Area) -> Area {
 pub(super) struct Grid {
     cells: Decoded,
     pub(super) index: Arc<Index>,
+    /// Two rows found last, each its number, its block and its place there: a formula reads the
+    /// row after the last one's, and one that stays.
+    near: std::cell::Cell<[(u32, usize, usize); 2]>,
 }
 
 /// What a [`Grid`] finds its cells by: no cell itself, so what keeps it keeps no sheet.
@@ -227,6 +230,7 @@ impl Grid {
         Ok(Grid {
             cells,
             index: Arc::new(index),
+            near: std::cell::Cell::default(),
         })
     }
 
@@ -242,6 +246,9 @@ impl Grid {
         kept: impl Fn(&Block) -> bool,
         cancel: &dyn Cancel,
     ) -> Result<Option<&Block>, Stopped> {
+        if self.index.blocks.all.is_empty() {
+            return Ok(None);
+        }
         for (n, block) in self.index.blocks.meeting(area) {
             if !kept(block) || !self.saved(cancel)?.get(n).is_some_and(|saved| *saved) {
                 return Ok(Some(block));
@@ -271,7 +278,11 @@ impl Grid {
     /// The cells of `store`, read to its end before, found by their `index`.
     pub(super) fn with(store: &Arc<SheetStore>, index: Arc<Index>) -> Result<Grid, CalculateError> {
         let cells = store.decoded()?;
-        Ok(Grid { cells, index })
+        Ok(Grid {
+            cells,
+            index,
+            near: std::cell::Cell::default(),
+        })
     }
 
     /// Whether every cell of `area` is stored with a value; it looks at `left` cells at most.
@@ -318,11 +329,33 @@ impl Grid {
             let cell = blocks.get(place.0)?.cell(place.1);
             return Some(Found { at, place, cell });
         }
-        let n = self.block_from(at.row);
-        let block = blocks.get(n)?;
-        let row = block.row(block.entries().binary_search_by_key(&at.row, RowEntry::number).ok()?)?;
+        let (n, k) = self.row(at.row)?;
+        let row = blocks.get(n)?.row(k)?;
         let found = Found::of(n, row.entry, row.at_or_after(at.column)?);
         (found.at == at).then_some(found)
+    }
+
+    /// The block and the place in it of the row numbered `row`, in a sheet in order.
+    fn row(&self, row: u32) -> Option<(usize, usize)> {
+        let blocks = self.cells.blocks();
+        let number = |n: usize, k: usize| blocks.get(n)?.entries().get(k).map(RowEntry::number);
+        let [one, other] = self.near.get();
+        // the row itself, or the one after it in its block; the one used last is first
+        for (near, rest) in [(one, other), (other, one)] {
+            let (known, n, k) = near;
+            if known == row && row > 0 {
+                return Some((n, k));
+            }
+            if known > 0 && number(n, k + 1) == Some(row) {
+                self.near.set([(row, n, k + 1), rest]);
+                return Some((n, k + 1));
+            }
+        }
+        let n = self.block_from(row);
+        let entries = blocks.get(n)?.entries();
+        let k = entries.binary_search_by_key(&row, RowEntry::number).ok()?;
+        self.near.set([(row, n, k), one]);
+        Some((n, k))
     }
 
     /// The first block whose last row is `row` or after it, in a sheet in order.
@@ -344,6 +377,9 @@ impl Grid {
         cancel: &dyn Cancel,
     ) -> Result<Option<Found<'_>>, Stopped> {
         let (first, last) = (area.first, area.last);
+        if after == Some(last) {
+            return Ok(None);
+        }
         let from = after.map_or((first.row, first.column), |c| (c.row, c.column + 1));
         let columns = (first.column, last.column);
         let blocks = self.cells.blocks();

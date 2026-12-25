@@ -207,7 +207,7 @@ pub(super) enum Step {
 
 /// The most rows a block starting at the row `first` holds (a read that stops ends its block
 /// sooner): few at first, more further on.
-fn block_rows(first: usize) -> usize {
+pub(super) fn block_rows(first: usize) -> usize {
     first.clamp(MIN_BLOCK_ROWS, MAX_BLOCK_ROWS)
 }
 
@@ -382,7 +382,7 @@ pub(super) fn walk_part_seen<'s>(
                 continue;
             }
             Place::Row => {
-                let (entry, bad) = row_entry(&tag, *before);
+                let (entry, bad) = row_entry(!tag.is(Some(SML_NS), "row"), |name| tag.attribute(None, name), *before);
                 *before = entry.number;
                 Met::Row(entry, bad)
             }
@@ -399,10 +399,14 @@ pub(super) fn walk_part_seen<'s>(
     Ok(true)
 }
 
-/// A row's entry, from its start tag, after the row 0.1 numbered `before`; and its `r` when
-/// ooxml-edit cannot number it.
-fn row_entry(tag: &ooxml_xml::Tag<'_>, before: u32) -> (RowEntry, Option<Box<str>>) {
-    let r = tag.attribute(None, "r");
+/// A row's entry, from its start tag's attributes, after the row 0.1 numbered `before`; and its
+/// `r` when ooxml-edit cannot number it. `strict`: it is not a transitional `row`.
+pub(super) fn row_entry<'t>(
+    strict: bool,
+    attribute: impl Fn(&str) -> Option<&'t str>,
+    before: u32,
+) -> (RowEntry, Option<Box<str>>) {
+    let r = attribute("r");
     let number = match r.and_then(py_int) {
         Some(n) if (1..=i64::from(MAX_ROW)).contains(&n) => u32::try_from(n).unwrap_or(before + 1),
         _ => before + 1,
@@ -410,12 +414,11 @@ fn row_entry(tag: &ooxml_xml::Tag<'_>, before: u32) -> (RowEntry, Option<Box<str
     let mut flags = 0u8;
     // decision xlsx-zero-height-row-hidden-2026-12-10: a row of height 0 is hidden, as Excel
     // saves it (excel/observations/merge-excel.json, zero_height_row)
-    let zero = on(tag.attribute(None, "customHeight"))
-        && tag.attribute(None, "ht").and_then(|h| h.trim().parse::<f64>().ok()) == Some(0.0);
-    if on(tag.attribute(None, "hidden")) || zero {
+    let zero = on(attribute("customHeight")) && attribute("ht").and_then(|h| h.trim().parse::<f64>().ok()) == Some(0.0);
+    if on(attribute("hidden")) || zero {
         flags |= HIDDEN;
     }
-    if !tag.is(Some(SML_NS), "row") {
+    if strict {
         flags |= STRICT;
     }
     let (mut given, mut bad) = (0i64, None);

@@ -46,6 +46,61 @@ fn excel_rows_take_the_plain_pass_and_find_what_the_token_pass_finds() {
     assert_eq!(agree(sheet("").as_bytes(), &Limits::default(), 4), Ok(true));
 }
 
+/// The store the plain pass makes of `rows`'s cells: how many cells, or `None`.
+fn filled(rows: &str) -> Option<usize> {
+    let text: std::sync::Arc<[u8]> = sheet(rows).into_bytes().into();
+    assert_eq!(agree(&text, &Limits::default(), 4), Ok(true), "{rows}");
+    let source = Box::new(std::io::Cursor::new(std::sync::Arc::clone(&text)));
+    let backing = super::rows::Backing::Held(text);
+    let (_, store) = super::quick::rows(source, backing, &Limits::default(), Some("sheet")).unwrap();
+    store.map(|store| store.held().cells)
+}
+
+#[test]
+fn the_plain_pass_keeps_the_cells_a_read_finds() {
+    assert_eq!(filled(EXCEL_ROWS), Some(10));
+    assert_eq!(filled(""), Some(0));
+    // written less plainly than Excel does, and still plain
+    let odd = [
+        r#"<row r="02" ht="0" customHeight="1"><c><v/></c><c t="inlineStr"><is/></c><c r="$D$3" s="-1" t="n"/></row>"#,
+        r#"<row r="8" hidden="true"><c r="A8" s="99999999999"><v>1</v><v>a &amp; b</v></c></row>"#,
+        r#"<row r="9"><other><c r="B9"><v>7</v></c></other><c t="inlineStr"><v>1</v><is><t xml:space="preserve"> x </t></is><extLst><ext><v>2</v></ext></extLst></c></row>"#,
+        r#"<row r="10"><c r="B10"><f ca="1" t="dataTable" ref="B10:C11" r1="A1" dt2D="1"/><v>3</v></c><c r="C10"><f>1</f><f t="shared" si="4"/></c></row>"#,
+    ];
+    for row in odd {
+        assert!(filled(row).is_some(), "{row}");
+    }
+    assert_eq!(filled(&odd.concat()), Some(7));
+    // over several blocks, each of other cells than the last
+    let many: String = (1..=3_000)
+        .map(|r| match r % 5 {
+            0 => format!(r#"<row r="{r}"/>"#),
+            1 => format!(
+                r#"<row r="{r}"><c r="A{r}" t="s"><v>{}</v></c><c r="C{r}"><f>A{r}*2</f><v>{r}</v></c></row>"#,
+                r % 3
+            ),
+            _ => format!(r#"<row r="{r}"><c r="B{r}" t="str"><f>"&lt;{r}&gt;"</f><v>&lt;{r}&gt;</v></c></row>"#),
+        })
+        .collect();
+    assert_eq!(filled(&many), Some(3_000));
+}
+
+#[test]
+fn the_plain_pass_keeps_no_cells_it_would_read_another_way() {
+    for cell in [
+        r#"<c r="A1" t="inlineStr"><is><r><t>a</t></r><r><t>b</t></r></is></c>"#,
+        r#"<c r="A1" t="inlineStr"><is><t>a</t><t>b</t></is></c>"#,
+        r#"<c r="A1" t="inlineStr"><is>a</is></c>"#,
+        r#"<c r="A1"><v><b/></v></c>"#,
+        r#"<c r="A1"><f><b/></f></c>"#,
+        r#"<c r="A1" s="&amp;1"/>"#,
+        r#"<c r="A1"><f t="shared" si="&quot;1"/></c>"#,
+    ] {
+        assert_eq!(filled(&format!(r#"<row r="1">{cell}</row>"#)), None, "{cell}");
+    }
+    assert_eq!(filled(r#"<row r="1" ht="&amp;"/>"#), None);
+}
+
 #[test]
 fn our_writers_rows_take_the_plain_pass() {
     let book = crate::NewBook {
@@ -272,6 +327,10 @@ fn a_writer_tells_the_whole_facts_from_the_pass_and_keeps_them() {
     use crate::write::{WorkbookWriter, WriteFacts};
     let rows = EXCEL_ROWS.replace(r#" t="s""#, "")
         + r#"<row r="20"><c r="A20" t="b"><v>true</v></c><c r="F20" t="e"><v>#N/A</v></c></row>"#;
+    let more: String = (21..=2_000)
+        .map(|r| format!(r#"<row r="{r}"><c r="A{r}"/></row>"#))
+        .collect();
+    let rows = rows + &more;
     let (package, part) = stored_book(&sheet(&rows));
     let workbook = crate::Workbook::from_package(package.clone()).unwrap();
     let entry = &workbook.sheets()[0];
@@ -279,10 +338,16 @@ fn a_writer_tells_the_whole_facts_from_the_pass_and_keeps_them() {
     let whole = crate::cells::sheet_facts(&workbook, entry, &settings).unwrap();
     assert!(whole.used.is_some() && !whole.strings_missing);
     let sources = SourceCache::default();
+    let first = workbook.store(&part).unwrap().unwrap();
+    first.items_from(0, false, &mut |_| false).unwrap();
+    assert!(workbook.lacks_store(workbook.package(), &part));
     let mut writer = WorkbookWriter::for_edit(package).unwrap();
     let facts = writer
         .write_facts(&entry.name, &sources, &workbook, entry, &settings)
         .unwrap();
+    // and the cells, for the version a write makes; a store read in part gives way to them
+    assert!(!workbook.lacks_store(workbook.package(), &part));
+    assert_eq!(workbook.held_cells().cells, 12 + 1_980);
     // told from the pass that found the rows, and kept: for the version's reads, and to carry
     // to the version a write makes
     assert_eq!(facts, WriteFacts::of(&whole));

@@ -101,9 +101,24 @@ impl SheetRows {
     /// # Errors
     /// The part unreadable as bytes (a stored entry that does not inflate).
     pub(crate) fn of(package: &Package, part: &str) -> Result<Result<SheetRows, TreeReason>, SheetsError> {
+        Ok(SheetRows::found(package, part, false)?.map(|(rows, _)| rows))
+    }
+
+    /// [`SheetRows::of`], and with `cells` the store of the sheet's cells, where the plain pass
+    /// found the rows and kept them ([`super::filled`]).
+    ///
+    /// # Errors
+    /// As [`SheetRows::of`].
+    pub(crate) fn found(
+        package: &Package,
+        part: &str,
+        cells: bool,
+    ) -> Result<Result<WithCells, TreeReason>, SheetsError> {
         let limits = &package.limits().xml;
         match package.part(part) {
-            Some(PartVersion::Pieces(pieces)) => return Ok(SheetRows::from_pieces(pieces, limits)),
+            Some(PartVersion::Pieces(pieces)) => {
+                return Ok(SheetRows::from_pieces(pieces, limits).map(|rows| (rows, None)))
+            }
             Some(PartVersion::Tree(_) | PartVersion::Unwritten(_)) => return Ok(Err(TreeReason::HeldAsTree)),
             _ if package.holds_tree(part) => return Ok(Err(TreeReason::HeldAsTree)),
             _ => {}
@@ -111,13 +126,13 @@ impl SheetRows {
         let Some((source, backing)) = SheetRows::source(package, part)? else {
             return Ok(Err(TreeReason::Unreadable));
         };
-        if let Some(rows) = super::quick::rows(source, backing, limits) {
+        if let Some(rows) = super::quick::rows(source, backing, limits, cells.then_some(part)) {
             return Ok(Ok(rows));
         }
         let Some((source, backing)) = SheetRows::source(package, part)? else {
             return Ok(Err(TreeReason::Unreadable));
         };
-        Ok(SheetRows::token_pass(part, source, backing, limits))
+        Ok(SheetRows::token_pass(part, source, backing, limits).map(|rows| (rows, None)))
     }
 
     /// The part's bytes to read, and where its rows' bytes are; `None` where it has none.
@@ -185,6 +200,9 @@ pub(super) fn data_place(tree: &Tree) -> Option<usize> {
         .iter()
         .position(|n| n.as_element().is_some_and(|e| is(e, "sheetData")))
 }
+
+/// A sheet's rows, and the store of its cells where the pass that found them made it.
+type WithCells = (SheetRows, Option<super::SheetStore>);
 
 /// The part's bytes, as a pass reads them.
 type Source = Box<dyn std::io::Read + Send>;

@@ -575,6 +575,19 @@ impl RowBlock {
         }
     }
 
+    /// The row `entry` after its last, its cells to come ([`CellRead::commit`]).
+    pub(super) fn start_row(&mut self, entry: RowEntry) {
+        self.cuts.push(u32::try_from(self.cells.len()).unwrap_or(u32::MAX));
+        self.entries.push(entry);
+    }
+
+    /// Whether it holds what `other` does, both filled the same way.
+    pub(super) fn is_as(&self, other: &RowBlock) -> bool {
+        let told = |b: &RowBlock| format!("{:?}{:?}{:?}{:?}", b.entries, b.cells, b.formulas, b.extras);
+        (&self.text, &self.formula_text, &self.cuts) == (&other.text, &other.formula_text, &other.cuts)
+            && told(self) == told(other)
+    }
+
     /// The `k`th row of `block`, made ready to share, copied after its last.
     pub(super) fn copy_row(&mut self, block: &RowBlock, k: usize) {
         let small = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
@@ -655,9 +668,10 @@ fn read_row(
         match next(reader)? {
             Token::End => return Ok(()),
             Token::Start(tag) if is_tag(&tag, "c") => {
-                cell.start(&tag);
+                let given = ["r", "s", "t"].map(|name| tag.attribute(None, name));
+                cell.start(!tag.is(Some(SML_NS), "c"), given);
                 cell.read(reader)?;
-                column = cell.commit(entry, column, block);
+                column = cell.commit(entry.number(), column, block);
             }
             Token::Start(_) => reader.skip()?,
             _ => {}
@@ -753,11 +767,12 @@ impl FormulaRead {
 }
 
 impl CellRead {
-    fn start(&mut self, tag: &Tag<'_>) {
-        self.edit_hidden = !tag.is(Some(SML_NS), "c");
-        self.reference.put(tag.attribute(None, "r"));
-        self.style.put(tag.attribute(None, "s"));
-        self.kind.put(tag.attribute(None, "t"));
+    /// A cell starts, its `r`, `s` and `t` given; `edit_hidden`: it is not a transitional `c`.
+    pub(super) fn start(&mut self, edit_hidden: bool, [reference, style, kind]: [Option<&str>; 3]) {
+        self.edit_hidden = edit_hidden;
+        self.reference.put(reference);
+        self.style.put(style);
+        self.kind.put(kind);
         self.v.put(None);
         self.edit_v.put(None);
         self.edit_v_last = false;
@@ -777,47 +792,18 @@ impl CellRead {
                     let transitional = tag.is(Some(SML_NS), "v");
                     self.scratch.clear();
                     lead(reader, &mut self.scratch)?;
-                    self.v_count += 1;
-                    self.strict_child |= !transitional;
-                    let first = transitional && !self.edit_v.set && !self.edit_v_last;
-                    if self.edit_v_last {
-                        // the `v` read before is ooxml-edit's: keep it before `v` moves on
-                        self.edit_v.put(self.v.get());
-                        self.edit_v_last = false;
-                    }
-                    self.v.take(&mut self.scratch);
-                    self.edit_v_last = first;
+                    self.value(transitional);
                 }
                 Token::Start(tag) if is_tag(&tag, "f") => {
-                    let f = &mut self.f;
-                    f.marked = crate::book::on(tag.attribute(None, "ca"));
-                    f.kind.put(tag.attribute(None, "t"));
-                    f.group.put(tag.attribute(None, "si"));
-                    f.reference.put(tag.attribute(None, "ref"));
-                    if tag.attribute(None, "t") == Some("dataTable") {
-                        let kept: Vec<&str> = TABLE_ATTRIBUTES
-                            .iter()
-                            .map(|name| tag.attribute(None, name).unwrap_or(TABLE_ABSENT))
-                            .collect();
-                        f.table.put(Some(&kept.join(&TABLE_SEPARATOR.to_string())));
-                    } else {
-                        f.table.put(None);
-                    }
-                    f.text.clear();
-                    lead(reader, &mut f.text)?;
-                    self.has_f = true;
+                    self.formula(|name| tag.attribute(None, name));
+                    lead(reader, &mut self.f.text)?;
                 }
                 Token::Start(tag) if is_tag(&tag, "is") => {
                     let transitional = tag.is(Some(SML_NS), "is");
                     self.scratch.clear();
                     self.edit_scratch.clear();
                     self.is_runs = inline_item(reader, &mut self.scratch, &mut self.edit_scratch)?;
-                    self.is_count += 1;
-                    self.strict_child |= !transitional;
-                    if transitional && !self.edit_is.set {
-                        self.edit_is.take(&mut self.edit_scratch);
-                    }
-                    self.is.take(&mut self.scratch);
+                    self.inline(transitional);
                 }
                 Token::Start(_) => reader.skip()?,
                 _ => {}
@@ -825,12 +811,72 @@ impl CellRead {
         }
     }
 
-    /// Keep the cell read in `block`, in the row `entry`, after the column `before` (0.1's);
+    /// The `v` whose text is in the scratch ends.
+    fn value(&mut self, transitional: bool) {
+        self.v_count += 1;
+        self.strict_child |= !transitional;
+        let first = transitional && !self.edit_v.set && !self.edit_v_last;
+        if self.edit_v_last {
+            // the `v` read before is ooxml-edit's: keep it before `v` moves on
+            self.edit_v.put(self.v.get());
+            self.edit_v_last = false;
+        }
+        self.v.take(&mut self.scratch);
+        self.edit_v_last = first;
+    }
+
+    /// An `f` starts, `attribute` its attributes: its text is read next.
+    pub(super) fn formula<'t>(&mut self, attribute: impl Fn(&str) -> Option<&'t str>) {
+        let f = &mut self.f;
+        f.marked = crate::book::on(attribute("ca"));
+        f.kind.put(attribute("t"));
+        f.group.put(attribute("si"));
+        f.reference.put(attribute("ref"));
+        f.table.put(None);
+        if f.kind.get() == Some("dataTable") {
+            let kept = TABLE_ATTRIBUTES.map(|name| attribute(name).unwrap_or(TABLE_ABSENT));
+            f.table.put(Some(&kept.join(&TABLE_SEPARATOR.to_string())));
+        }
+        f.text.clear();
+        self.has_f = true;
+    }
+
+    /// The `is` whose texts are in the scratches ends.
+    fn inline(&mut self, transitional: bool) {
+        self.is_count += 1;
+        self.strict_child |= !transitional;
+        if transitional && !self.edit_is.set {
+            self.edit_is.take(&mut self.edit_scratch);
+        }
+        self.is.take(&mut self.scratch);
+    }
+
+    /// The text of the `f` read now, to fill.
+    pub(super) fn formula_text(&mut self) -> &mut String {
+        &mut self.f.text
+    }
+
+    /// The text of the `v` read now, or of an `is` of one `t`, to fill.
+    pub(super) fn text(&mut self) -> &mut String {
+        &mut self.scratch
+    }
+
+    /// The transitional `v` whose text was filled ends; or (`inline`) the `is`.
+    pub(super) fn filled(&mut self, inline: bool) {
+        if inline {
+            self.edit_scratch.clone_from(&self.scratch);
+            self.inline(true);
+        } else {
+            self.value(true);
+        }
+    }
+
+    /// Keep the cell read in `block`, in the row numbered `row`, after the column `before` (0.1's);
     /// its column (0.1's).
-    fn commit(&mut self, entry: &RowEntry, before: u32, block: &mut RowBlock) -> u32 {
+    pub(super) fn commit(&mut self, row: u32, before: u32, block: &mut RowBlock) -> u32 {
         let at = u32::try_from(block.cells.len()).unwrap_or(u32::MAX);
         let mut extra = Extra::default();
-        let (column, mut flags) = self.place(entry, before, &mut extra);
+        let (column, mut flags) = self.place(row, before, &mut extra);
         if self.edit_hidden {
             flags |= EDIT_HIDDEN;
         }
@@ -882,13 +928,13 @@ impl CellRead {
         column
     }
 
-    /// Where 0.1 places the cell, in the row `entry` after the column `before`: its column,
+    /// Where 0.1 places the cell, in the row numbered `own` after the column `before`: its column,
     /// and its flags so far (no `r`, off the grid); its row and its `r` kept in `extra` when
     /// the compact form does not give them.
-    fn place(&self, entry: &RowEntry, before: u32, extra: &mut Extra) -> (u32, u8) {
+    fn place(&self, own: u32, before: u32, extra: &mut Extra) -> (u32, u8) {
         let mut flags = 0u8;
         let reference = self.reference.get().filter(|r| !r.is_empty());
-        let (row, column, off_grid) = placed(reference, entry, before);
+        let (row, column, off_grid) = placed_in(reference, own, before);
         match reference {
             None => flags |= NO_REF,
             Some(text) if !plain(text) => extra.reference = Some(Box::from(text)),
@@ -897,7 +943,7 @@ impl CellRead {
         if off_grid {
             flags |= OFF_GRID;
         }
-        if row != u64::from(entry.number()) {
+        if row != u64::from(own) {
             extra.row = Some(row);
         }
         (u32::try_from(column).unwrap_or(u32::MAX), flags)

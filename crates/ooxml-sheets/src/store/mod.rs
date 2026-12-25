@@ -30,6 +30,7 @@ mod before_tests;
 mod block;
 mod columns;
 pub(crate) mod facts;
+mod filled;
 mod index;
 mod masters;
 pub(crate) mod notes;
@@ -300,10 +301,30 @@ impl SheetStore {
         self.state().others.clone()
     }
 
+    /// Whether it was read to its end and without a fault: what the next version's is made from.
+    pub(crate) fn whole(&self) -> bool {
+        matches!(self.state().end, Some(Ok(())))
+    }
+
+    /// Whether it holds what `other` does, both read to their end, whatever the blocks.
+    fn is_as(&self, other: &SheetStore) -> bool {
+        let (one, two) = (self.state(), other.state());
+        let rows = |read: &Read| {
+            let mut all = RowBlock::default();
+            for block in &read.blocks {
+                (0..block.rows()).for_each(|k| all.copy_row(block, k));
+            }
+            all
+        };
+        let around = |read: &Read| (read.data, read.nodes, read.rows, read.end.is_some());
+        around(&one) == around(&two)
+            && (&one.others, &one.scope, &one.bad_numbers) == (&two.others, &two.scope, &two.bad_numbers)
+            && rows(&one).is_as(&rows(&two))
+    }
+
     /// What it holds, where the part was read to its end and without a fault.
     fn held_whole(self: &Arc<Self>) -> Option<Decoded> {
-        let whole = matches!(self.state().end, Some(Ok(())));
-        whole.then(|| self.decoded().ok()).flatten()
+        self.whole().then(|| self.decoded().ok()).flatten()
     }
 
     /// Whether the part was read to its end.

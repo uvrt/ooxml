@@ -35,7 +35,7 @@ mod tables;
 mod versions;
 
 use crate::address::format_cell;
-use crate::book::{decode_xstring, Cache, SharedStrings, StaleReason};
+use crate::book::{decode_xstring, read_xstring, Cache, SharedStrings, StaleReason};
 use crate::cells::{number_of, shared_index, CellData, ReadSettings};
 use crate::formula::brackets::Written;
 use crate::source::{meet, Regions, SourceCache};
@@ -701,14 +701,14 @@ impl Port<'_> {
 
     /// What a stored cell holds.
     fn content(&self, grid: &Grid, found: &Found<'_>, at: ooxml_formula::Cell) -> Content {
-        let value = self.value(found.cell, at);
+        let value = || self.value(found.cell, at);
         let Some(formula) = found.cell.formula() else {
             let cell = Area {
                 first: found.at,
                 last: found.at,
             };
             let filled = || grid.index.blocks.meeting(cell).next().is_some();
-            return match value {
+            return match value() {
                 Some(Content::Value(value)) if self.held.cache != Cache::Saved && filled() => {
                     Content::Unverified(value)
                 }
@@ -716,7 +716,9 @@ impl Port<'_> {
             };
         };
         let number = || number(grid, found, at);
-        match value {
+        // a formula's saved value is looked at where it may be taken
+        let taken = self.held.cache == Cache::Saved || self.held.cache.is_input();
+        match taken.then(value).flatten() {
             Some(Content::Value(value)) if self.held.cache == Cache::Saved => {
                 let asked = self.held.live && formula.marked() && formula.kind() != FormulaKind::DataTable;
                 return number()
@@ -819,7 +821,7 @@ impl Port<'_> {
     }
 
     fn parse(&self, text: &str, at: ooxml_formula::Cell) -> Arc<Formula> {
-        let text = decode_xstring(text);
+        let text = read_xstring(text);
         // a string in the formula tells what is redacted as a cell does
         if self.withholds(&text) {
             let strings = tokens(&text).unwrap_or_default();
