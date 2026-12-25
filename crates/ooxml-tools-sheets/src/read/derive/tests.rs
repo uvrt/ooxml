@@ -431,6 +431,11 @@ fn rows_of(made: &Made) -> super::rows::RowsTable {
 
 /// A derive with `where` alone of `made`.
 fn kept(made: &Made, c: &Call<'_>) -> Result<Derived, Stop> {
+    kept_by(made, c, super::rows::Kept::Where)
+}
+
+/// A derive of `made`'s rows, made so by `by`.
+fn kept_by(made: &Made, c: &Call<'_>, by: super::rows::Kept) -> Result<Derived, Stop> {
     let given = Arguments {
         id: "kept",
         where_: &c.where_,
@@ -452,13 +457,65 @@ fn kept(made: &Made, c: &Call<'_>) -> Result<Derived, Stop> {
         settings: Cow::Owned(ReadSettings::default()),
         local: None,
     };
-    super::rows::filtered(
-        made,
-        &rows_of(made),
-        (&given, &order),
-        &reading,
-        super::rows::Kept::Where,
-    )
+    super::rows::filtered(made, &rows_of(made), (&given, &order), &reading, by)
+}
+
+/// What the arguments `json` of a derive make rows of, if anything.
+fn made_by(json: Value) -> Option<super::rows::Kept> {
+    let mut all = json!({"doc": "d1", "from": "t:Sales", "id": "x"});
+    all.as_object_mut().unwrap().extend(json.as_object().cloned().unwrap());
+    let (args, _) = <crate::args::XlsxDerive as ooxml_tools::ToolArgs>::accept(all, Some("xlsx")).unwrap();
+    super::alone(&args)
+}
+
+#[test]
+fn sort_or_top_with_nothing_grouped_or_measured_is_rows_and_else_a_count_stays_one() {
+    use super::rows::Kept;
+    let by = json!([{"column": "Amount", "desc": true}]);
+    assert_eq!(made_by(json!({"sort": by, "top": 3})), Some(Kept::Order));
+    assert_eq!(made_by(json!({"top": 3})), Some(Kept::Order));
+    assert_eq!(made_by(json!({"sort": by})), Some(Kept::Order));
+    let filter = json!([{"column": "Region", "op": "not_blank"}]);
+    assert_eq!(made_by(json!({"where": filter, "top": 3})), Some(Kept::Where));
+    for counted in [
+        json!({}),
+        json!({"sort": []}),
+        json!({"round": 1}),
+        json!({"top": 3, "group_by": ["Region"]}),
+        json!({"top": 3, "measures": [{"fn": "count"}]}),
+    ] {
+        assert_eq!(made_by(counted.clone()), None, "{counted}");
+    }
+}
+
+#[test]
+fn the_top_rows_by_a_column_are_whole_rows_and_a_count_is_said_how() {
+    let rows = sales();
+    let mut c = call(&[], &[]);
+    c.sort = vec![DeriveSort {
+        column: "Amount".into(),
+        desc: Some(true),
+    }];
+    c.top = Some(2);
+    let by = super::rows::Kept::Order;
+    let d = kept_by(&rows, &c, by).unwrap();
+    assert_eq!(d.columns, ["Region", "Amount"]);
+    assert_eq!(
+        d.rows,
+        [vec![json!("East"), json!(4.0)], vec![json!("South"), json!(3.5)]]
+    );
+    assert_eq!(d.sources[0], [vec!["S!A11".to_owned()], vec!["S!B11".to_owned()]]);
+    c.sort[0].column = "count".into();
+    let (code, _, message) = refused(kept_by(&rows, &c, by).unwrap_err());
+    assert_eq!(code, "bad_sort");
+    assert!(
+        message.contains("one of Region, Amount") && message.contains("measures [{fn: count}]"),
+        "{message}"
+    );
+    c.round = Some(1);
+    let (code, _, message) = refused(kept_by(&rows, &c, by).unwrap_err());
+    assert_eq!(code, "bad_round");
+    assert!(message.contains("sort or top"), "{message}");
 }
 
 fn test(column: &str, op: &str, value: Option<&str>) -> Map<String, Value> {

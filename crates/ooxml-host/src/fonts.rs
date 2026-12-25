@@ -28,8 +28,8 @@ pub struct DeckFontDirs {
 /// What a host's decks draw and measure with, read from one [`DeckFontDirs`].
 #[derive(Clone)]
 pub struct DeckFonts {
-    /// What they draw with ([`RasterFonts::folders`]): the application's folders, then the
-    /// bundle's; no system font. Each host draws with its own raster made of them
+    /// What they draw with ([`RasterFonts::folders`]): the bundle's folder, then the
+    /// application's; no system font. Each host draws with its own raster made of them
     /// (`SlideRaster::with_fonts`), its picture caches its own.
     pub raster: Arc<RasterFonts>,
     /// The application's folders' measure tables (`None`: no folder): 0.1 measured with them,
@@ -41,12 +41,10 @@ impl DeckFonts {
     /// The fonts of `dirs`, read from disk: every font file of the folders held in memory.
     #[must_use]
     pub fn read(dirs: &DeckFontDirs) -> DeckFonts {
-        let drawn: Vec<PathBuf> = dirs
-            .own
-            .iter()
-            .cloned()
-            .chain([PathBuf::from(dirs.bundle.folder())])
-            .collect();
+        // of two copies of a face the first draws: the bundle's, as its text is laid out
+        // (from-file-faces-2026-12-17)
+        let bundle = [PathBuf::from(dirs.bundle.folder())];
+        let drawn: Vec<PathBuf> = bundle.into_iter().chain(dirs.own.iter().cloned()).collect();
         let roots: Vec<String> = dirs.own.iter().map(|p| p.to_string_lossy().into_owned()).collect();
         DeckFonts {
             raster: Arc::new(RasterFonts::folders(&drawn, false)),
@@ -163,7 +161,9 @@ impl DeckFontCache {
 #[cfg(test)]
 mod tests {
     use super::{DeckFontCache, DeckFontDirs, DeckFonts};
+    use ooxml_fonts::testing::{font_folder, MadeCut};
     use ooxml_fonts::{bundle_pin, FontBundle};
+    use ooxml_slides_render::SlideRaster;
     use ooxml_word_pages::DiskFonts;
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
@@ -227,6 +227,33 @@ mod tests {
         let counts = cache.counts();
         assert_eq!((counts.hits, counts.misses, counts.entries), (1, 1, 1));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// A folder's other copy of a face the bundle has -- here made half as wide -- draws no
+    /// text, as it measures none.
+    #[test]
+    fn the_bundles_copy_of_a_face_draws_before_a_folders() {
+        let cut = MadeCut {
+            from: "OpenSans-Regular.ttf",
+            names: ("Open Sans", "Regular"),
+            weight: 400,
+            advances: 500,
+        };
+        let theirs = PathBuf::from(font_folder("host-order", &[("OpenSans-Regular.ttf", cut.file())]));
+        let empty = PathBuf::from(font_folder("host-empty", &[]));
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="300" height="40"><text x="5" y="30" font-size="24" font-family="Open Sans">Harbour</text></svg>"#;
+        let drawn = |dirs: &DeckFontDirs| {
+            let fonts = SlideRaster::with_fonts(DeckFonts::read(dirs).raster, 0);
+            let drawn = ooxml_raster::rasterise(svg, fonts.fonts(), &ooxml_raster::RasterOptions::default());
+            drawn.unwrap().premultiplied().to_vec()
+        };
+        let folder_alone = SlideRaster::folders(std::slice::from_ref(&theirs), false);
+        let alone = ooxml_raster::rasterise(svg, folder_alone.fonts(), &ooxml_raster::RasterOptions::default());
+        assert_eq!(drawn(&own(&theirs)), drawn(&own(&empty)));
+        assert!(
+            alone.unwrap().premultiplied() != drawn(&own(&theirs)),
+            "the copies differ"
+        );
     }
 
     #[test]

@@ -4,6 +4,10 @@ Every dependency of the architecture's crates (docs/architecture/README.md, sect
 it is there. New dependencies come from the approved list (section 14, Q7, decided 2026-11-16) or
 are asked for first.
 
+How they stay current: `.github/dependabot.yml` opens the update pull requests every week, and
+`.github/workflows/advisories.yml` checks both Cargo.lock files and the Python requirements against
+the day's advisories (every night, before each release, and when a dependency file changes).
+
 | Dependency | Licence | Used by | Why |
 |---|---|---|---|
 | `thiserror` 2 | MIT or Apache-2.0 | ooxml-base, ooxml-xml, ooxml-zip, ooxml-opc, ooxml-derive, ooxml-store, ooxml-word-model, ooxml-word-layout, ooxml-colour | One typed error enum per crate (section 2.5). Approved (Q7). |
@@ -11,7 +15,7 @@ are asked for first.
 | `flate2` 1, `zlib-rs` backend only (pulls `zlib-rs`, Zlib) | MIT or Apache-2.0 | ooxml-zip | Raw deflate and inflate of ZIP entries, in Rust (no C zlib). Approved (Q7: "flate2 with zlib-rs"). |
 | `miniz_oxide` 0.8.9 (already in `Cargo.lock` through `png`; `#![forbid(unsafe_code)]`; pulls `adler2`, also already there) | MIT, Zlib or Apache-2.0 | ooxml-zip | Inflate with marks (`marks`, round 69): its decompressor's state is a value that can be cloned, so a sheet read once keeps a mark every 512 KiB and a row is read again from the mark before it, without the part's bytes held. `flate2`'s and `zlib-rs`'s safe interfaces cannot resume mid-stream (no `inflatePrime`, no block bit offset). Approved by main for r69-onepass (2026-12-18). |
 | `arc-swap` 1 | MIT or Apache-2.0 | ooxml-store | The published head version: readers load it without a lock and never wait for a writer (section 6). Approved (Q7). |
-| `loom` 0.7 (pulls `generator`, `scoped-tls`, `tracing`, `tracing-subscriber` and their dependencies) | MIT (its dependencies MIT, Apache-2.0 or Unlicense) | ooxml-store, only when built with `RUSTFLAGS="--cfg loom"` | Model-checks every interleaving of the commit path (section 12, acceptance 3 of section 15); no ordinary build compiles it. Its Windows dependencies bring a second `syn` major version into Cargo.lock for that build only. |
+| `loom` 0.7 (pulls `generator`, `scoped-tls`, `tracing`, `tracing-subscriber` and their dependencies) | MIT (its dependencies MIT, Apache-2.0 or Unlicense) | ooxml-store, only when built with `RUSTFLAGS="--cfg loom"` | Model-checks every interleaving of the commit path (section 12, acceptance 3 of section 15); no ordinary build compiles it. Its Windows dependencies bring a second `windows-link` into Cargo.lock for that build only. |
 | `read-fonts` 0.47 (fontations; pulls `font-types`, `bytemuck` with `bytemuck_derive`, `yoke` with `yoke-derive`, `zerofrom` with `zerofrom-derive`, `stable_deref_trait`, `synstructure`) | MIT or Apache-2.0 (`bytemuck`: Zlib, Apache-2.0 or MIT; `yoke`, `zerofrom`: Unicode-3.0) | ooxml-fonts | The one sfnt reader (section 2.2): font collections and table directories, and the bounds-checked big-endian reads every table field is taken with. Approved (Q7, "the fontations crates"). `skrifa` is not taken: no outline or shaping is read yet. |
 | `flate2` (as above) | | ooxml-text | Reading the gzip-compressed English hyphenation word list (`crates/ooxml-text/patterns/en-moby.txt.gz`), compiled in. |
 | `num-rational`, `num-integer`, `num-traits` (as above) | | ooxml-text | Exact widths in 1/4096 pt (`Units`): an advance at a size is a rational wherever the face's units per em does not divide it. |

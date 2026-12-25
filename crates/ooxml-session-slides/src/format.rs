@@ -24,8 +24,8 @@ use ooxml_opc::{OpcError, Package};
 use ooxml_session::assets::AssetSearch;
 use ooxml_session::problems::Problem;
 use ooxml_session::{
-    AnyVersion, CallContext, DocKind, Finished, Format, FormatDoc, FormatRun, LockSpent, NewDocument, OpenEnv,
-    Registry, SessionError, StoreClock, Stored, StoredDoc,
+    each_declared, AnyVersion, CallContext, DocKind, Finished, Format, FormatDoc, FormatRun, LockSpent, NewDocument,
+    OpenEnv, Registry, SessionError, StoreClock, Stored, StoredDoc,
 };
 use ooxml_slides::touched::{Entry, SheetKind};
 use ooxml_slides::validate::Validator;
@@ -36,10 +36,11 @@ use ooxml_slides_render::SlideRaster;
 use ooxml_store::{Caller, OpTxn, Store};
 use ooxml_tools::problems::Validation;
 use ooxml_tools::roles::HostFacts;
-use ooxml_tools::{CallEnv, OpEffects, Tool, ToolError, ToolResult};
+use ooxml_tools::{CallEnv, Holding, OpEffects, Tool, ToolError, ToolResult};
 use ooxml_tools_slides::{clock_at, DeckEdit, DeckEditor, Edited, FIND_ASSET};
 use serde_json::{Map, Value};
 use std::any::Any;
+use std::borrow::Cow;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 
 /// Where a deck's internal errors say they came from.
@@ -156,7 +157,7 @@ impl Format for SlidesFormat {
             .version_cache_bytes
             .unwrap_or(ooxml_base::VERSION_CACHE_BYTES);
         let decks = Arc::new(DeckReads::new(models, budget));
-        let faces = Arc::new(FaceMemo::default());
+        let faces = Arc::new(FaceMemo::with_folders(self.folders.clone()));
         let feed = DeckFeed::new(
             Arc::clone(&env.context.budget),
             Arc::clone(&decks),
@@ -188,7 +189,6 @@ impl Format for SlidesFormat {
             presentation: deck.presentation().to_owned(),
             min_text_size: self.min_text_size.clone(),
             raster: self.raster.clone(),
-            folders: self.folders.clone(),
             office: Arc::clone(&self.office),
             checks,
             faces,
@@ -255,15 +255,13 @@ pub struct SlidesDoc {
     min_text_size: ooxml_tools_slides::TextMinimums,
     /// The host's raster, as its format was made with: the faces of an SVG's fallback.
     raster: Option<Arc<SlideRaster>>,
-    /// The application's font folders, as its format was made with: what its text is measured
-    /// with ahead of the Office tables.
-    folders: Option<Arc<FolderTables>>,
     /// The Office tables, as its format was made with.
     office: Arc<OfficeTables>,
     /// The facts `check` found of the newest version it was asked of.
     checks: CheckMemos,
     /// Its embedded faces' measure tables, kept across its versions until an edit changes
-    /// the faces it lists or their font parts; its changes feed paints with the same.
+    /// the faces it lists or their font parts, with the application's font folders: what its
+    /// checks, its pictures and its changes feed answer a face name by.
     faces: Arc<FaceMemo>,
     /// What its slides are drawn with: the host's raster with the embedded faces a slide
     /// names, kept for the last faces drawn while the cache budget holds their bytes.
@@ -431,9 +429,9 @@ impl SlidesDoc {
         let clock = clock_at(context.date.as_deref().unwrap_or_default());
         let measuring = ooxml_tools_slides::checks::Measuring {
             clock,
-            folders: self.folders.as_deref(),
             faces: Some(&self.faces),
             layouts: Some(&self.layouts),
+            numbers: context.locale.as_ref().unwrap_or(&ooxml_numfmt::EN_US),
             office: &self.office,
         };
         let checked = (&self.validation_of(deck), renumbered);
@@ -659,7 +657,6 @@ impl FormatDoc for SlidesDoc {
             checking: ooxml_tools_slides::DeckChecking {
                 minimums: &self.min_text_size,
                 memo: Some(&memo),
-                folders: self.folders.as_deref(),
                 faces: Some(&self.faces),
                 layouts: Some(&self.layouts),
                 pictures: Some(&self.small_pictures),
@@ -677,7 +674,7 @@ impl FormatDoc for SlidesDoc {
             effects: &mut effects,
             typed: run.typed,
         };
-        let mut result = tool.run(run.arguments, &mut env);
+        let mut result = run_named(&deck, tool, run.arguments, &mut env);
         effects.give_to(&mut result);
         result
     }
@@ -912,6 +909,45 @@ impl FormatDoc for SlidesDoc {
     fn as_any(&self) -> &dyn Any {
         self
     }
+}
+
+/// `tool` run on `deck` with the arguments `given`, a placeholder named on its slide
+/// (`s:257/title`) read as its shape's address.
+fn run_named(deck: &Deck, tool: &dyn Tool, given: &Map<String, Value>, env: &mut CallEnv<'_>) -> ToolResult {
+    match placeholders_named(deck, tool, given) {
+        Ok(arguments) => tool.run(&arguments, env),
+        Err(error) => ToolResult::failed(error),
+    }
+}
+
+/// The arguments `given` of a call of `tool` with each shape or placeholder named on its slide,
+/// where the tool takes an address, as that shape's address on `deck`, the version the call
+/// reads ([`ooxml_tools_slides::placeholders`]).
+fn placeholders_named<'r>(
+    deck: &Deck,
+    tool: &dyn Tool,
+    given: &'r Map<String, Value>,
+) -> Result<Cow<'r, Map<String, Value>>, ToolError> {
+    let mut arguments = Value::Object(given.clone());
+    let mut moved = false;
+    each_declared(
+        &mut arguments,
+        &tool.spec().paths(Holding::Refs),
+        &mut |value, field| {
+            let named = value.as_str().map_or(Ok(None), |text| {
+                ooxml_tools_slides::placeholders::named(deck, text, field)
+            })?;
+            if let Some(address) = named {
+                *value = Value::from(address);
+                moved = true;
+            }
+            Ok(())
+        },
+    )?;
+    Ok(match arguments {
+        Value::Object(arguments) if moved => Cow::Owned(arguments),
+        _ => Cow::Borrowed(given),
+    })
 }
 
 /// The other decks the call `run` names (import's source), read as decks; any other kind of

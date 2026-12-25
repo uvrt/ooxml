@@ -14,7 +14,7 @@
 //! for a handler: the format runs the handler on the version the call reads.
 
 use crate::admit::{Admit, Admitted, Refused};
-use crate::catalogue::{Entry, Own};
+use crate::catalogue::{Entry, Own, Seamed};
 use crate::own::OwnCall;
 use crate::records::{CallRecord, RecordedArguments};
 use crate::session::{CallAs, HostSession};
@@ -267,17 +267,7 @@ impl HostSession {
             Some(Own::Undo) => return self.undo(arguments, caller, going),
             Some(Own::ReadBatch) => return self.read_batch(&arguments, roles, (caller, how.now)),
             Some(Own::Batch) => return self.batch(&arguments, roles, caller, going),
-            Some(Own::Seam(own)) => {
-                let call = OwnCall {
-                    own,
-                    arguments: &arguments,
-                    session: self,
-                    caller,
-                    retry,
-                    date: going.date.as_deref(),
-                };
-                return self.host.own.run(&call);
-            }
+            Some(Own::Seam(own)) => return self.seamed(own, &arguments, caller, going.date.as_deref(), retry),
             Some(Own::Data) => {
                 // run before the acceptance, above: a data tool takes its arguments itself
                 debug_assert!(false, "a data tool reached the host's acceptance");
@@ -361,6 +351,41 @@ impl HostSession {
             }
         }
         result
+    }
+
+    /// A session tool run through the host's seam.
+    pub(crate) fn seamed(
+        &self,
+        own: Seamed,
+        arguments: &Map<String, Value>,
+        caller: Option<&Map<String, Value>>,
+        date: Option<&str>,
+        retry: &Given,
+    ) -> ToolResult {
+        self.host.own.run(&OwnCall {
+            own,
+            arguments,
+            session: self,
+            caller,
+            retry,
+            date,
+        })
+    }
+
+    /// A batch's reading op run as the same call alone is: a format's tool, or a session tool
+    /// a batch takes (a format's search of the asset catalogue), which names no document.
+    pub(crate) fn run_op(
+        &self,
+        entry: &Entry,
+        arguments: Map<String, Value>,
+        caller: Option<&Map<String, Value>>,
+        going: &mut Going,
+        retry: &Arc<Given>,
+    ) -> ToolResult {
+        match entry.own {
+            Some(Own::Seam(own)) => self.seamed(own, &arguments, caller, going.date.as_deref(), retry),
+            _ => self.run_format(entry, arguments, caller, going, retry),
+        }
     }
 
     /// Steps 4 to 11 of a call of a format's tool, its arguments taken as meant.

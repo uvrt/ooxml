@@ -27,6 +27,7 @@ thiserror.workspace = true
 [dev-dependencies]
 ooxml-fonts = { workspace = true, features = ["testing"] }
 ooxml-opc.workspace = true
+ooxml-raster.workspace = true
 ooxml-zip.workspace = true
 
 [lints]

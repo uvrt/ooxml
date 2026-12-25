@@ -15,6 +15,7 @@
 //! `--out DIR` also writes each slide's SVG and PNG, from the first cold pass, to
 //! `DIR/<deck>-<slide>.svg` and `.png`.
 
+use ooxml_fonts::FaceResolver;
 use ooxml_opc::{Limits, Package};
 use ooxml_oracle::pixels::{png_pixels, sha256_hex};
 use ooxml_oracle::slides_text::CLOCK;
@@ -150,7 +151,11 @@ fn bench(
         let package = Package::open(Arc::clone(bytes), &Limits::default()).map_err(|e| e.to_string())?;
         let deck = Deck::read(package).map_err(|e| e.to_string())?;
         let faces = deck_faces(&deck, None);
-        let fonts = SlideFonts::of_tables(faces.tables(), ooxml_fonts::testing::repo_office());
+        let office = ooxml_fonts::testing::repo_office();
+        let fonts = SlideFonts::of_faces(
+            &Arc::new(FaceResolver::new(faces.tables(), office.clone(), None)),
+            office,
+        );
         let faces = KeptFaces::of(&faces);
         let opened = start.elapsed().as_secs_f64() * 1000.0;
         let start = Instant::now();

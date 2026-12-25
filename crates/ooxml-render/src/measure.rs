@@ -1,25 +1,23 @@
 //! Owns: the default text measure text is laid out with ([`TableMeasurer`], adapting the
 //! fonts layer to the text engine's [`DrawingMeasure`] port: ooxml-common's
-//! `text.measure.DefaultTextMeasurer`), which
-//! measures from the tables a document's faces give in the application's lookup order
-//! ([`FaceTables`], `ooxml_fonts::layered_tables`), else the Office tables `ooxml-fonts`
-//! holds (the [`OfficeTables`] it is handed), East Asian characters from the
+//! `text.measure.DefaultTextMeasurer`), which measures each face name with the table a deck's
+//! faces answer it with ([`FaceResolver`]), else the Office tables `ooxml-fonts` holds (the
+//! [`OfficeTables`] it is handed), East Asian characters from the
 //! run's East Asian face, kerned from the table the application's [`KerningSource`] names.
 //!
 //! Must not: read a font file, or break lines (the text layout does).
 
-use ooxml_fonts::substitutes::family_key;
 use ooxml_fonts::symbols::{code_of, symbol_face};
 use ooxml_fonts::{
-    covers, fallback_cluster, script_advance, Fallback, FallbackOrder, FallbackScript, KerningSource, OfficeFace,
-    OfficeTables, ScriptAdvance, Slot,
+    covers, fallback_cluster, script_advance, FaceResolver, Fallback, FallbackOrder, FallbackScript, KerningSource,
+    NamedFace, OfficeFace, OfficeTables, ScriptAdvance, Slot,
 };
 use ooxml_text::script::{clusters, is_cjk, is_private_use};
 use ooxml_text::{DrawingMeasure, Faces, Style};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use crate::rules::{BoldWithoutCut, DrawingRules, MissingFace, NamedCuts};
+use crate::rules::{BoldWithoutCut, DrawingRules, FaceNames};
 use ooxml_drawingml::units::PX_PER_PT;
 /// A face's line box, in ems, whatever the face (`DEFAULT_LINE_HEIGHT_RATIO`).
 pub const DEFAULT_LINE_HEIGHT_RATIO: f64 = 1.2;
@@ -27,23 +25,15 @@ pub const DEFAULT_LINE_HEIGHT_RATIO: f64 = 1.2;
 pub const DEFAULT_ASCENDER_RATIO: f64 = 1.0;
 const NARROW_CHARS: &str = " !,.:;ijl1|'()[]{}";
 
-/// Measure tables by family key, ahead of the Office tables: what a document's faces give
-/// (`ooxml_fonts::layered_tables`).
-pub type FaceTables = Arc<HashMap<String, Arc<OfficeFace>>>;
-
 /// The measure from the Office tables, kerning from the table `kerning` names.
 #[derive(Debug, Clone)]
 pub struct TableMeasurer {
     /// Which kern pairs are charged.
     pub kerning: KerningSource,
-    /// The tables a document's faces give, ahead of the Office tables (`None`: none).
-    pub tables: Option<FaceTables>,
+    /// What answers a face name (`None`: its substitution row's table).
+    pub faces: Option<Arc<FaceResolver>>,
     /// The Office tables, the font bundle's.
     pub office: Arc<OfficeTables>,
-    /// How a family no table is found for is measured.
-    pub missing_face: MissingFace,
-    /// How a family name that names a cut of its own is measured.
-    pub named_cuts: NamedCuts,
     /// How much wider bold text is in a face with no bold cut.
     pub bold_without_cut: BoldWithoutCut,
     /// The application's per-glyph fallback (`None`: a character the face lacks is measured at
@@ -53,88 +43,82 @@ pub struct TableMeasurer {
 
 impl TableMeasurer {
     /// The measure for an application's kern pairs, from the Office tables `office` alone; a
-    /// family with no table measured by [`MissingFace::Heuristic`].
+    /// family with no row measured at a fixed share of the em.
     #[must_use]
     pub fn new(kerning: KerningSource, office: Arc<OfficeTables>) -> Self {
         TableMeasurer {
             kerning,
-            tables: None,
+            faces: None,
             office,
-            missing_face: MissingFace::Heuristic,
-            named_cuts: NamedCuts::Peeled,
             bold_without_cut: BoldWithoutCut::Legacy,
             glyph_fallback: None,
         }
     }
 
-    /// The measure an application's `rules` give: their kern pairs and how they measure a
-    /// family with no table, from the Office tables `office` alone.
+    /// The measure an application's `rules` give: their kern pairs and how they answer a face
+    /// name, from the Office tables `office` alone.
     #[must_use]
     pub fn for_rules(rules: &DrawingRules, office: Arc<OfficeTables>) -> Self {
         TableMeasurer {
             kerning: rules.kerning,
-            tables: None,
+            faces: (rules.face_names == FaceNames::Resolved)
+                .then(|| Arc::new(FaceResolver::new(BTreeMap::new(), Arc::clone(&office), None))),
             office,
-            missing_face: rules.missing_face,
-            named_cuts: rules.named_cuts,
             bold_without_cut: rules.bold_without_cut,
             glyph_fallback: rules.glyph_fallback,
         }
     }
 
-    /// The same measure, a family with no table measured as `missing_face` says.
+    /// The same measure, face names answered by `faces`.
     #[must_use]
-    pub fn with_missing_face(self, missing_face: MissingFace) -> Self {
-        TableMeasurer { missing_face, ..self }
-    }
-
-    /// The same measure, `tables` ahead of the Office tables.
-    #[must_use]
-    pub fn with_tables(self, tables: FaceTables) -> Self {
+    pub fn with_faces(self, faces: Arc<FaceResolver>) -> Self {
         TableMeasurer {
-            tables: Some(tables),
+            faces: Some(faces),
             ..self
         }
     }
 
     /// Whether `family` is measured by a table of its own (or its substitution row's), not by
-    /// what a missing family is measured as.
+    /// a stand-in's.
     #[must_use]
     pub fn measures(&self, family: &str) -> bool {
-        self.table(family).is_some()
-            || (matches!(self.missing_face, MissingFace::StandIn(_)) && self.office.own_face(family).is_some())
+        match &self.faces {
+            Some(faces) => faces.face(family).known(),
+            None => self.office.metrics_for(family).is_some(),
+        }
     }
 
-    fn metrics(&self, family: Option<&str>) -> Option<&OfficeFace> {
+    fn metrics(&self, family: Option<&str>) -> Option<Answer<'_>> {
         let family = family?;
-        self.table(family).or_else(|| match self.missing_face {
-            MissingFace::Heuristic => None,
-            MissingFace::StandIn(stand_in) => self.office.own_face(family).or_else(|| self.table(stand_in)),
-        })
+        match &self.faces {
+            Some(faces) => Some(Answer::Named(faces.face(family))),
+            None => self.office.metrics_for(family).map(Answer::Table),
+        }
     }
+}
 
-    /// `family`'s table: the document's, else the Office tables': the cut it names where the
-    /// rules measure a named cut as its own, else its substitution row's.
-    fn table(&self, family: &str) -> Option<&OfficeFace> {
-        if let Some(found) = self.tables.as_ref().and_then(|t| t.get(&family_key(family))) {
-            return Some(found);
+/// What a face name is measured with.
+#[derive(Clone)]
+enum Answer<'m> {
+    Table(&'m OfficeFace),
+    Named(Arc<NamedFace>),
+}
+
+impl Answer<'_> {
+    fn table(&self) -> Option<&OfficeFace> {
+        match self {
+            Answer::Table(table) => Some(table),
+            Answer::Named(face) => face.table(),
         }
-        if self.named_cuts == NamedCuts::Own {
-            if let Some(cut) = self.office.cut(family) {
-                return Some(cut);
-            }
-        }
-        self.office.metrics_for(family)
     }
 }
 
 /// A run's measured faces: its Latin, East Asian and symbol tables, and whether it names a
 /// symbol face.
-#[derive(Clone, Copy)]
 struct RunTables<'m> {
-    latin: Option<&'m OfficeFace>,
-    east_asian: Option<&'m OfficeFace>,
-    symbol: Option<Option<&'m OfficeFace>>,
+    latin: Option<Answer<'m>>,
+    east_asian: Option<Answer<'m>>,
+    symbol: Option<Option<Answer<'m>>>,
 }
 
 impl TableMeasurer {
@@ -150,14 +134,15 @@ impl TableMeasurer {
     /// face's for a private-use character where the run names one (none where it has no
     /// table: PowerPoint draws it in that face alone, symbol-font-sym-2026-12-15), the East
     /// Asian face's for an East Asian character where the run has one, else the Latin face's.
-    fn table_for<'m>(ch: char, run: RunTables<'m>) -> Option<&'m OfficeFace> {
-        if let Some(symbol) = run.symbol.filter(|_| is_private_use(ch)) {
-            symbol
+    fn table_for<'r>(ch: char, run: &'r RunTables<'_>) -> Option<&'r OfficeFace> {
+        let answer = if let Some(symbol) = run.symbol.as_ref().filter(|_| is_private_use(ch)) {
+            symbol.as_ref()
         } else if is_cjk(ch) && run.east_asian.is_some() {
-            run.east_asian
+            run.east_asian.as_ref()
         } else {
-            run.latin
-        }
+            run.latin.as_ref()
+        };
+        answer.and_then(Answer::table)
     }
 
     /// A cluster's advance (`ooxml_text::script::clusters`: a character, or an emoji
@@ -300,7 +285,7 @@ impl DrawingMeasure for TableMeasurer {
             // without a fallback: character by character, from the tables
             for ch in cluster.chars() {
                 let cjk = is_cjk(ch);
-                let face = Self::table_for(ch, run);
+                let face = Self::table_for(ch, &run);
                 if let (Some(f), Some((prev, prev_face))) = (face, previous) {
                     if same(Some(f), prev_face) {
                         total += self.kern_px(prev, ch, base, f, style);
@@ -353,7 +338,7 @@ impl DrawingMeasure for TableMeasurer {
             return 0.0;
         }
         let run = self.run_tables(faces);
-        let table = |ch: char| Self::table_for(ch, run);
+        let table = |ch: char| Self::table_for(ch, &run);
         let face = table(first);
         match face {
             Some(f) if same(face, table(second)) => self.kern_px(first, second, size_pt * PX_PER_PT, f, style),
@@ -366,7 +351,8 @@ impl DrawingMeasure for TableMeasurer {
     }
 
     fn em_box(&self, faces: Faces<'_>) -> Option<(f64, f64)> {
-        let f = self.metrics(faces.latin).or_else(|| self.metrics(faces.east_asian))?;
+        let answer = self.metrics(faces.latin).or_else(|| self.metrics(faces.east_asian))?;
+        let f = answer.table()?;
         let upm = f64::from(f.units_per_em);
         Some((f64::from(f.ascender) / upm, f64::from(f.descender.unsigned_abs()) / upm))
     }
@@ -379,13 +365,15 @@ impl DrawingMeasure for TableMeasurer {
             }
             _ => None,
         });
-        let f = self.metrics(slot.flatten().or(faces.latin))?;
+        let answer = self.metrics(slot.flatten().or(faces.latin))?;
+        let f = answer.table()?;
         let units = f64::from(f.ascender) + f64::from(f.descender.unsigned_abs()) + f64::from(f.line_gap.unwrap_or(0));
         Some(units / f64::from(f.units_per_em))
     }
 
     fn ascender_ratio(&self, faces: Faces<'_>) -> f64 {
-        match self.metrics(faces.latin).or_else(|| self.metrics(faces.east_asian)) {
+        let answer = self.metrics(faces.latin).or_else(|| self.metrics(faces.east_asian));
+        match answer.as_ref().and_then(Answer::table) {
             None => DEFAULT_ASCENDER_RATIO,
             Some(f) => {
                 let descender = f64::from(f.descender.unsigned_abs()) / f64::from(f.units_per_em);

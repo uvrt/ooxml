@@ -1,11 +1,8 @@
 //! Owns: whose colour a copy keeps when its sample is followed ([`Compared::choose`]): a shape's
 //! fill, its outline's colour and its text's, a table cell's fill and its text's, each compared
-//! whole, as [`ooxml_slides::sample_colours`] reads one. The copy's own stays wherever the
-//! sample's is what the copy's record says it was. Where the sample changed it, the copy takes
-//! it, unless this copy or any other with a record of the sample ([`varied`]) has a colour of
-//! its own there: then the colour shows a value, and each copy keeps its own, said ([`Why`]).
-//! Where no record says what the sample had, a copy that states no colour takes the sample's
-//! and one that states another keeps it, said. And the pieces of XML with a kept colour left
+//! whole, as [`ooxml_slides::sample_colours`] reads one, and decided by the one rule
+//! ([`super::whose`]); which colours the recorded copies have of their own ([`varied`]). And the
+//! pieces of XML with a kept colour left
 //! out, and put back ([`Kept`]).
 //!
 //! Main's ruling `follow-own-colours-2026-12-24`: 0.1 laid every colour of the sample over the
@@ -13,7 +10,9 @@
 //!
 //! Must not: read a deck, or word the reply (the engine does).
 
+use super::own_numbers::{own_names, Own};
 use super::table::row_map;
+use super::whose::{decide, Case, Recorded, Whose};
 use ooxml_slides::sample_colours::{fill_in, table_in, Look, Painted, Record, FILLS};
 use ooxml_slides::ShapeIndex;
 use ooxml_xml::owned::{Order as Steps, Owned};
@@ -30,26 +29,6 @@ pub(super) enum Place {
     /// A table cell's (row and column on the sample).
     CellFill(usize, usize),
     CellText(usize, usize),
-}
-
-/// Whose colour a copy ends with.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Choice {
-    /// Its own.
-    Keep,
-    /// The sample's, which changed since the copy was made.
-    Take,
-    /// What following gives without a colour to protect.
-    Follow,
-}
-
-/// Why a colour unlike the sample's was kept.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) enum Why {
-    /// The sample changed it, and the copies have their own.
-    Own,
-    /// Nothing records what the sample had.
-    Unknown,
 }
 
 /// The colours, by the sample's shape id, that some copy has of its own.
@@ -88,13 +67,15 @@ fn is_own(mine: &[String], base: &[String]) -> bool {
 
 /// Whether the sample now looks unlike `record` says anywhere.
 pub(super) fn changed(record: &Record, sample: &Look) -> bool {
-    record
-        .shapes()
-        .any(|(id, _, was)| sample.get(id).is_some_and(|now| now != was))
+    record.shapes().any(|(id, mine, was)| {
+        sample.get(id).is_some_and(|now| now != was)
+            || (record.placed(id, mine).zip(sample.placed(id))).is_some_and(|(was, now)| now != was)
+    })
 }
 
-/// The colours the slide of root `root` and look `look` has of its own, by its `record`.
-pub(super) fn varied(record: &Record, root: &Element, look: &Look, out: &mut Varied) {
+/// The colours the slide of root `root` and look `look` has of its own, by its `record`, and
+/// (`slide` having them) the numbers.
+pub(super) fn varied(record: &Record, root: &Element, look: &Look, out: &mut Varied, (slide, own): (u32, &mut Own)) {
     let index = ShapeIndex::of_part(root);
     for (id, mine, base) in record.shapes() {
         let Some(now) = look.get(mine) else { continue };
@@ -105,6 +86,7 @@ pub(super) fn varied(record: &Record, root: &Element, look: &Look, out: &mut Var
                 }
             }
         };
+        let mut flags = (false, false);
         match (base, now) {
             (Painted::Shape(_), Painted::Shape(_)) => {
                 for place in [Place::Fill, Place::Line, Place::Text] {
@@ -112,19 +94,14 @@ pub(super) fn varied(record: &Record, root: &Element, look: &Look, out: &mut Var
                 }
             }
             (Painted::Table(was), Painted::Table(rows)) => {
-                let options = index
-                    .shapes()
-                    .iter()
-                    .find(|s| s.cnv_id.as_deref() == Some(mine))
-                    .and_then(|s| ooxml_slides::reshape::shape_at(root, &s.path))
-                    .and_then(table_in)
-                    .and_then(|t| child(t, "tblPr"));
-                let on = |name| {
-                    options
-                        .and_then(|p| attr(p, name))
-                        .is_some_and(|v| v == "1" || v == "true")
-                };
-                let from = row_map(was.len(), rows.len(), on("firstRow"), on("lastRow"));
+                flags = header_and_total(
+                    index
+                        .shapes()
+                        .iter()
+                        .find(|s| s.cnv_id.as_deref() == Some(mine))
+                        .and_then(|s| ooxml_slides::reshape::shape_at(root, &s.path)),
+                );
+                let from = row_map(was.len(), rows.len(), flags.0, flags.1);
                 for (row, source) in rows.iter().zip(from) {
                     for (c, cell) in row.iter().enumerate() {
                         weigh(Place::CellFill(source, c), Some(std::slice::from_ref(&cell.fill)));
@@ -134,7 +111,23 @@ pub(super) fn varied(record: &Record, root: &Element, look: &Look, out: &mut Var
             }
             _ => {}
         }
+        if let (Some(was), Some(now)) = (record.placed(id, mine), look.placed(mine)) {
+            for name in own_names(now, was, flags) {
+                own.entry((id.to_owned(), name)).or_default().insert(slide);
+            }
+        }
     }
+}
+
+/// Whether the table in `frame` has a header row, and a total row.
+pub(super) fn header_and_total(frame: Option<&Element>) -> (bool, bool) {
+    let options = frame.and_then(table_in).and_then(|t| child(t, "tblPr"));
+    let on = |name| {
+        options
+            .and_then(|p| attr(p, name))
+            .is_some_and(|v| v == "1" || v == "true")
+    };
+    (on("firstRow"), on("lastRow"))
 }
 
 /// A sample's shape and its copy's, their colours compared.
@@ -146,31 +139,26 @@ pub(super) struct Compared<'a> {
     /// What the copy's record says the sample's had.
     pub base: Option<&'a Painted>,
     pub varied: &'a Varied,
+    /// Whether the call has every copy take the sample's.
+    pub take: bool,
 }
 
 impl Compared<'_> {
-    /// Whose colour the copy ends with at the sample's `place` (`mine`: the copy's), and why
-    /// where it keeps one unlike the sample's.
-    pub(super) fn choose(&self, place: Place, mine: Place) -> (Choice, Option<Why>) {
-        let (Some(theirs), Some(own)) = (at(&self.sample, place), at(&self.copy, mine)) else {
-            return (Choice::Follow, None);
-        };
-        if theirs == own {
-            return (Choice::Follow, None);
-        }
-        let base = self
-            .base
-            .filter(|b| same_grid(b, &self.sample))
-            .and_then(|b| at(b, place));
-        match base {
-            Some(base) if base == theirs => (Choice::Keep, None),
-            Some(base) if is_own(own, base) || self.varied.contains(&(self.id.clone(), place)) => {
-                (Choice::Keep, Some(Why::Own))
-            }
-            Some(_) => (Choice::Take, None),
-            None if own.iter().all(String::is_empty) => (Choice::Follow, None),
-            None => (Choice::Keep, Some(Why::Unknown)),
-        }
+    /// Whose colour the copy ends with at the sample's `place` (`mine`: the copy's), by the
+    /// one rule ([`decide`]); `None` where a side has no such place.
+    pub(super) fn choose(&self, place: Place, mine: Place) -> Option<Whose> {
+        let (theirs, own) = (at(&self.sample, place)?, at(&self.copy, mine)?);
+        let base = self.base.filter(|b| same_grid(b, &self.sample));
+        Some(decide(&Case {
+            alike: theirs == own,
+            recorded: base.and_then(|b| at(b, place)).map(|base| Recorded {
+                unchanged: base == theirs,
+                own: is_own(own, base),
+                others: self.varied.contains(&(self.id.clone(), place)),
+            }),
+            stated: !own.iter().all(String::is_empty),
+            take: self.take,
+        }))
     }
 }
 

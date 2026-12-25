@@ -6,7 +6,7 @@
 //!
 //! Must not: read path data or write a geometry (`ooxml_drawingml::freeform`).
 
-use super::{adjusted, preset_of};
+use super::preset_of;
 use crate::args::{AddShapeItem, AddShapePreset, Bounds};
 use crate::edit::Working;
 use crate::place::Host;
@@ -189,15 +189,14 @@ impl Form<'_> {
     /// The new shape's element.
     ///
     /// # Errors
-    /// Adjustments on a text box, or one the preset does not have; the theme's part.
+    /// The theme's part.
     pub(super) fn element(
         &self,
         working: &mut Working,
         host: &Host,
-        (item, field): (&AddShapeItem, &str),
+        (item, adjustments): (&AddShapeItem, &[(String, i64)]),
         shape: &NewShape<'_>,
     ) -> Result<Element, ToolError> {
-        let adjustments = adjusted(self, item, field)?;
         let theme = if self.line_like(item) {
             Some(theme_of(working, &host.part)?)
         } else {
@@ -209,7 +208,7 @@ impl Form<'_> {
         };
         Ok(match self {
             Form::TextBox => text_box(shape, Autofit::None),
-            Form::Preset(preset) => drawn_by(shape, |a| preset_geometry(a, preset, &adjustments), &look),
+            Form::Preset(preset) => drawn_by(shape, |a| preset_geometry(a, preset, adjustments), &look),
             Form::Path(path) => drawn_by(shape, |a| path.geometry(a), &look),
         })
     }

@@ -22,7 +22,7 @@
 //! those new; each group's digest then decides what is sent.
 //!
 //! Date fields follow the ask (main's ruling on the CSL3 follow-up): the records are of one
-//! painting (its date and language, the first's); a slide that may show a date field is sent
+//! painting (its date and locale, the first's); a slide that may show a date field or a chart is sent
 //! painted under the ask's field key ([`crate::field_key`]) where that differs, and the token
 //! names the key a caller's drawing was made under (`<nonce>-<seq>~<hash>`). Where the ask's
 //! key differs from the token's, the answer adds those slides' groups that differ from the
@@ -75,7 +75,7 @@ struct DocAt {
 
 /// The slides' records, the version and options they were painted with, each picture's
 /// first seq, the version's date fields, the field key of the painting and the slides that
-/// may show a date field.
+/// may show a date field or a chart.
 struct PagesAt {
     records: PageRecords<u32>,
     state: u64,
@@ -438,7 +438,7 @@ impl<'a> Paintings<'a> {
     /// The slides changed after `since` (every slide where `None`), each painted as the ask
     /// draws it; and where the caller's drawing was made under another field key than the
     /// ask's (`drawn`, its token's; `None`: unknown), the groups of the slides that may show
-    /// a date field that differ from it.
+    /// a date field or a chart that differ from it.
     fn changes(&mut self, since: Option<u64>, drawn: Option<&str>) -> Result<PageChanges, ToolError> {
         let records = &self.at.records;
         let list = since
@@ -482,7 +482,7 @@ impl<'a> Paintings<'a> {
     }
 
     /// Slide `slide` as the ask draws it: under the ask's field key where `dated` (it may
-    /// show a date field) and that is not the records', else as the records' painting.
+    /// show a date field or a chart) and that is not the records', else as the records' painting.
     fn page(&mut self, slide: u32, dated: bool) -> Result<Arc<FeedPage>, ToolError> {
         let under = (dated && self.asked != self.at.home).then(|| self.asked.to_owned());
         let key = (slide, under);
@@ -541,8 +541,8 @@ fn weight_of(published: &Published) -> usize {
 
 /// What the feed paints a slide with for `ask`: its members marked for an editor (their
 /// resources scoped to each, no positions), no hyperlinks, pictures by content address, and
-/// date fields as `render` draws them -- at the call's date (else the session's clock), in the
-/// call's language (else the session's, else `en-US`, as a tool call's). The first ask's are
+/// date fields and charts as `render` draws them -- at the call's date (else the session's
+/// clock), in the call's locale (else the session's, else `en-US`, as a tool call's). The first ask's are
 /// the records' painting, kept for every later one, so a slide painted again is the same; a
 /// later ask's matter where its field key differs.
 fn feed_options(ask: &FeedAsk<'_>) -> RenderOptions {
@@ -551,6 +551,7 @@ fn feed_options(ask: &FeedAsk<'_>) -> RenderOptions {
         edit_marks: true,
         pictures_by_address: true,
         language: Some(ask.locale.map_or("en-US", |l| l.language.as_ref()).to_owned()),
+        numbers: ask.locale.cloned().unwrap_or_default(),
         ..RenderOptions::at(ooxml_tools_slides::clock_at(ask.date))
     }
 }
@@ -576,7 +577,7 @@ impl Painter {
             .chain(deck.layouts().map_err(failed)?);
         Ok(Painter {
             options: options.clone(),
-            fonts: SlideFonts::of_tables(faces.tables(deck), office),
+            fonts: SlideFonts::of_faces(&faces.resolver(deck, office), office),
             sheets: templates.map(|t| (t.part, t.key)).collect(),
         })
     }

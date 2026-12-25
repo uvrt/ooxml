@@ -1,0 +1,488 @@
+{
+ "_about": "Text anchored within insets. 'shapes': 100 x 100 pt, 18 pt Calibri rows; 'text': the object model's text bounds from the shape's top left, points (left, top, width, height), as shown (a turned shape's in the slide's directions). 'group': 50 x 50 pt, tIns 28, 10 pt, drawn at twice its size. 'cells': 120 pt high; 'baseline' from the cell's top, points, from the PDF. Regenerate with crates/ooxml-oracle/powerpoint/probes/anchor_insets_probe.py.",
+ "powerpoint": "16.106",
+ "date": "2026-12-24",
+ "shapes": [
+  {
+   "name": "ctr t56",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"711200\" rIns=\"0\" bIns=\"0\" anchor=\"ctr\"><a:noAutofit/></a:bodyPr>",
+   "rows": 1,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    0.0,
+    67.2,
+    49.06,
+    21.6
+   ]
+  },
+  {
+   "name": "ctr b56",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"0\" rIns=\"0\" bIns=\"711200\" anchor=\"ctr\"><a:noAutofit/></a:bodyPr>",
+   "rows": 1,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    0.0,
+    11.2,
+    49.06,
+    21.6
+   ]
+  },
+  {
+   "name": "ctr",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"0\" rIns=\"0\" bIns=\"0\" anchor=\"ctr\"><a:noAutofit/></a:bodyPr>",
+   "rows": 1,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    0.0,
+    39.2,
+    49.06,
+    21.6
+   ]
+  },
+  {
+   "name": "b t56",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"711200\" rIns=\"0\" bIns=\"0\" anchor=\"b\"><a:noAutofit/></a:bodyPr>",
+   "rows": 1,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    0.0,
+    78.4,
+    49.06,
+    21.6
+   ]
+  },
+  {
+   "name": "b b30",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"0\" rIns=\"0\" bIns=\"381000\" anchor=\"b\"><a:noAutofit/></a:bodyPr>",
+   "rows": 1,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    0.0,
+    48.4,
+    49.06,
+    21.6
+   ]
+  },
+  {
+   "name": "t t56",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"711200\" rIns=\"0\" bIns=\"0\" anchor=\"t\"><a:noAutofit/></a:bodyPr>",
+   "rows": 1,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    0.0,
+    56.0,
+    49.06,
+    21.6
+   ]
+  },
+  {
+   "name": "chevron ctr t56",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"711200\" rIns=\"0\" bIns=\"0\" anchor=\"ctr\"><a:noAutofit/></a:bodyPr>",
+   "rows": 1,
+   "preset": "chevron",
+   "xfrm": "",
+   "text": [
+    0.0,
+    67.2,
+    49.06,
+    21.6
+   ]
+  },
+  {
+   "name": "homePlate ctr t56",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"711200\" rIns=\"0\" bIns=\"0\" anchor=\"ctr\"><a:noAutofit/></a:bodyPr>",
+   "rows": 1,
+   "preset": "homePlate",
+   "xfrm": "",
+   "text": [
+    0.0,
+    67.2,
+    49.06,
+    21.6
+   ]
+  },
+  {
+   "name": "ellipse ctr t30",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"381000\" rIns=\"0\" bIns=\"0\" anchor=\"ctr\"><a:noAutofit/></a:bodyPr>",
+   "rows": 1,
+   "preset": "ellipse",
+   "xfrm": "",
+   "text": [
+    14.64,
+    54.2,
+    49.06,
+    21.6
+   ]
+  },
+  {
+   "name": "anchorCtr ctr t56 l40",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"508000\" tIns=\"711200\" rIns=\"0\" bIns=\"0\" anchor=\"ctr\" anchorCtr=\"1\"><a:noAutofit/></a:bodyPr>",
+   "rows": 1,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    47.53,
+    67.2,
+    49.06,
+    21.6
+   ]
+  },
+  {
+   "name": "spAutoFit ctr t56",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"711200\" rIns=\"0\" bIns=\"0\" anchor=\"ctr\"><a:spAutoFit/></a:bodyPr>",
+   "rows": 1,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    0.0,
+    67.2,
+    49.06,
+    21.6
+   ]
+  },
+  {
+   "name": "ctr t30 b10, 2 rows",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"381000\" rIns=\"0\" bIns=\"127000\" anchor=\"ctr\"><a:noAutofit/></a:bodyPr>",
+   "rows": 2,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    0.0,
+    38.4,
+    49.06,
+    43.2
+   ]
+  },
+  {
+   "name": "2 columns ctr t30",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"381000\" rIns=\"0\" bIns=\"0\" anchor=\"ctr\" numCol=\"2\" spcCol=\"0\"><a:noAutofit/></a:bodyPr>",
+   "rows": 3,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    0.0,
+    32.6,
+    49.06,
+    64.8
+   ]
+  },
+  {
+   "name": "just t56",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"711200\" rIns=\"0\" bIns=\"0\" anchor=\"just\"><a:noAutofit/></a:bodyPr>",
+   "rows": 1,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    0.0,
+    78.4,
+    49.06,
+    21.6
+   ]
+  },
+  {
+   "name": "ctr t56, 3 rows",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"711200\" rIns=\"0\" bIns=\"0\" anchor=\"ctr\"><a:noAutofit/></a:bodyPr>",
+   "rows": 3,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    0.0,
+    45.6,
+    49.06,
+    64.8
+   ]
+  },
+  {
+   "name": "b t56, 3 rows",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"711200\" rIns=\"0\" bIns=\"0\" anchor=\"b\"><a:noAutofit/></a:bodyPr>",
+   "rows": 3,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    0.0,
+    35.2,
+    49.06,
+    64.8
+   ]
+  },
+  {
+   "name": "t t56, 3 rows",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"711200\" rIns=\"0\" bIns=\"0\" anchor=\"t\"><a:noAutofit/></a:bodyPr>",
+   "rows": 3,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    0.0,
+    56.0,
+    49.06,
+    64.8
+   ]
+  },
+  {
+   "name": "ctr b56, 3 rows",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"0\" rIns=\"0\" bIns=\"711200\" anchor=\"ctr\"><a:noAutofit/></a:bodyPr>",
+   "rows": 3,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    0.0,
+    -10.4,
+    49.06,
+    64.8
+   ]
+  },
+  {
+   "name": "ctr t56, 6 rows",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"711200\" rIns=\"0\" bIns=\"0\" anchor=\"ctr\"><a:noAutofit/></a:bodyPr>",
+   "rows": 6,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    0.0,
+    13.2,
+    49.06,
+    129.6
+   ]
+  },
+  {
+   "name": "ctr t70 b50",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"889000\" rIns=\"0\" bIns=\"635000\" anchor=\"ctr\"><a:noAutofit/></a:bodyPr>",
+   "rows": 1,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    0.0,
+    49.2,
+    49.06,
+    21.6
+   ]
+  },
+  {
+   "name": "b t70 b50",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"889000\" rIns=\"0\" bIns=\"635000\" anchor=\"b\"><a:noAutofit/></a:bodyPr>",
+   "rows": 1,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    0.0,
+    38.4,
+    49.06,
+    21.6
+   ]
+  },
+  {
+   "name": "t t70 b50",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"889000\" rIns=\"0\" bIns=\"635000\" anchor=\"t\"><a:noAutofit/></a:bodyPr>",
+   "rows": 1,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    0.0,
+    60.0,
+    49.06,
+    21.6
+   ]
+  },
+  {
+   "name": "ctr t120",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"1524000\" rIns=\"0\" bIns=\"0\" anchor=\"ctr\"><a:noAutofit/></a:bodyPr>",
+   "rows": 1,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    0.0,
+    99.2,
+    49.06,
+    21.6
+   ]
+  },
+  {
+   "name": "b t120",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"1524000\" rIns=\"0\" bIns=\"0\" anchor=\"b\"><a:noAutofit/></a:bodyPr>",
+   "rows": 1,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    0.0,
+    88.4,
+    49.06,
+    21.6
+   ]
+  },
+  {
+   "name": "ctr t30 b90",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"381000\" rIns=\"0\" bIns=\"1143000\" anchor=\"ctr\"><a:noAutofit/></a:bodyPr>",
+   "rows": 1,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    0.0,
+    9.2,
+    49.06,
+    21.6
+   ]
+  },
+  {
+   "name": "ctr b120",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"0\" rIns=\"0\" bIns=\"1524000\" anchor=\"ctr\"><a:noAutofit/></a:bodyPr>",
+   "rows": 1,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    0.0,
+    -20.8,
+    49.06,
+    21.6
+   ]
+  },
+  {
+   "name": "vert ctr l56",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"711200\" tIns=\"0\" rIns=\"0\" bIns=\"0\" anchor=\"ctr\" vert=\"vert\"><a:noAutofit/></a:bodyPr>",
+   "rows": 1,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    67.2,
+    0.0,
+    21.6,
+    49.06
+   ]
+  },
+  {
+   "name": "vert ctr r56",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"0\" rIns=\"711200\" bIns=\"0\" anchor=\"ctr\" vert=\"vert\"><a:noAutofit/></a:bodyPr>",
+   "rows": 1,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    11.2,
+    0.0,
+    21.6,
+    49.06
+   ]
+  },
+  {
+   "name": "vert270 ctr l56",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"711200\" tIns=\"0\" rIns=\"0\" bIns=\"0\" anchor=\"ctr\" vert=\"vert270\"><a:noAutofit/></a:bodyPr>",
+   "rows": 1,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    67.2,
+    50.94,
+    21.6,
+    49.06
+   ]
+  },
+  {
+   "name": "eaVert ctr l56",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"711200\" tIns=\"0\" rIns=\"0\" bIns=\"0\" anchor=\"ctr\" vert=\"eaVert\"><a:noAutofit/></a:bodyPr>",
+   "rows": 1,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    67.2,
+    0.0,
+    21.6,
+    49.06
+   ]
+  },
+  {
+   "name": "vert ctr l56, 3 rows",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"711200\" tIns=\"0\" rIns=\"0\" bIns=\"0\" anchor=\"ctr\" vert=\"vert\"><a:noAutofit/></a:bodyPr>",
+   "rows": 3,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    45.6,
+    0.0,
+    64.8,
+    49.06
+   ]
+  },
+  {
+   "name": "vert b l30",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"381000\" tIns=\"0\" rIns=\"0\" bIns=\"0\" anchor=\"b\" vert=\"vert\"><a:noAutofit/></a:bodyPr>",
+   "rows": 1,
+   "preset": "rect",
+   "xfrm": "",
+   "text": [
+    30.0,
+    0.0,
+    21.6,
+    49.06
+   ]
+  },
+  {
+   "name": "flipV ctr t56",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"711200\" rIns=\"0\" bIns=\"0\" anchor=\"ctr\"><a:noAutofit/></a:bodyPr>",
+   "rows": 1,
+   "preset": "rect",
+   "xfrm": "flipV=\"1\"",
+   "text": [
+    50.94,
+    11.2,
+    49.06,
+    21.6
+   ]
+  },
+  {
+   "name": "rot 90 ctr t56",
+   "body": "<a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"711200\" rIns=\"0\" bIns=\"0\" anchor=\"ctr\"><a:noAutofit/></a:bodyPr>",
+   "rows": 1,
+   "preset": "rect",
+   "xfrm": "rot=\"5400000\"",
+   "text": [
+    11.2,
+    0.0,
+    21.6,
+    49.06
+   ]
+  }
+ ],
+ "group": 58.0,
+ "cells": [
+  {
+   "anchor": "ctr",
+   "top": 56,
+   "bottom": 0,
+   "baseline": 94.08
+  },
+  {
+   "anchor": "ctr",
+   "top": 0,
+   "bottom": 56,
+   "baseline": 38.16
+  },
+  {
+   "anchor": "b",
+   "top": 56,
+   "bottom": 0,
+   "baseline": 115.44
+  },
+  {
+   "anchor": "b",
+   "top": 0,
+   "bottom": 30,
+   "baseline": 85.44
+  },
+  {
+   "anchor": "t",
+   "top": 56,
+   "bottom": 0,
+   "baseline": 72.96
+  },
+  {
+   "anchor": "ctr",
+   "top": 0,
+   "bottom": 0,
+   "baseline": 66.24
+  }
+ ]
+}

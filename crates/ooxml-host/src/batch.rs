@@ -14,6 +14,7 @@
 //! an op runs, or run a session tool, `read_batch` or `undo` as an op.
 
 use crate::admit::Admit;
+use crate::catalogue::{Own, Seamed};
 use crate::pipeline::At;
 use crate::pipeline::{caller_key, Going};
 use crate::read_batch::{passed, seconds};
@@ -28,7 +29,9 @@ use ooxml_session::{
 use ooxml_store::{AttemptState, OpTxn, TxnOwner};
 use ooxml_tools::roles::RoleSet;
 use ooxml_tools::typed::Typed;
-use ooxml_tools::{Done, ErrorCode, Failure, Given, GivenCall, OpEffects, Outcome, ToolError, ToolResult, WayOut};
+use ooxml_tools::{
+    Done, ErrorCode, Failure, Given, GivenCall, OpEffects, Outcome, Refusal, ToolError, ToolResult, WayOut,
+};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -667,7 +670,7 @@ impl HostSession {
             going.date.clone_from(&run.date);
             going.now = run.now;
             going.typed.clone_from(&planned.typed);
-            let mut result = self.run_format(entry, planned.arguments.clone(), run.caller, &mut going, &retry);
+            let mut result = self.run_op(entry, planned.arguments.clone(), run.caller, &mut going, &retry);
             // (its images counted as it ran, as the call alone's; the reply shows them)
             attempt.files.append(&mut result.app.files);
             attempt.warnings.extend(
@@ -810,6 +813,9 @@ impl Run<'_> {
             return OpRan::Failed;
         };
         let retry = Arc::new(planned.given_call());
+        if let Some(Own::Seam(own)) = entry.own {
+            return self.run_seamed(own, index, planned, &retry);
+        }
         let doc = planned.docs.first().cloned().unwrap_or_default();
         let id = DocId::parse(&doc);
         // a document not open, or opened after the batch began
@@ -817,7 +823,7 @@ impl Run<'_> {
         if !opened {
             let error = id
                 .and_then(|id| host.session.snapshot(&id).err())
-                .map_or_else(|| not_open(&doc), |e| e.to_tool_error().at("doc"));
+                .map_or_else(|| unnamed(&doc, &retry), |e| e.to_tool_error().at("doc"));
             let mut attempt = self.lock();
             refs_failed(&mut attempt, index, planned);
             fail(&mut attempt, index, planned, Failed { error, own: false });
@@ -856,6 +862,28 @@ impl Run<'_> {
         attempt.refs = Some(refs);
         attempt.datasets_of = datasets;
         ran
+    }
+
+    /// Op `index`, a session tool a batch takes, run as the same call alone is: it names no
+    /// document, so it is in no transaction and defines no ref.
+    fn run_seamed(&self, own: Seamed, index: usize, planned: &Planned, retry: &Arc<Given>) -> OpRan {
+        let result = self
+            .host
+            .seamed(own, &planned.arguments, self.caller, self.date.as_deref(), retry);
+        let op = OpRun {
+            result,
+            inner: None,
+            folded: Vec::new(),
+        };
+        let mut attempt = self.lock();
+        let mut refs = CallRefs::new(self.owner.clone());
+        match self.keep_op(&mut attempt, index, planned, "", &mut refs, op, &**retry) {
+            Ok(()) => OpRan::Applied,
+            Err(failed) => {
+                fail(&mut attempt, index, planned, failed);
+                OpRan::Failed
+            }
+        }
     }
 
     /// The context an op runs with: the call's, the images the ops before it show counted
@@ -1458,6 +1486,20 @@ fn not_run(timeout: Duration, first: usize, total: usize, elapsed: f64) -> (Stri
 /// The refusal of a document that is not open.
 fn not_open(doc: &str) -> ToolError {
     ToolError::failure(Failure::Internal, format!("no open document {doc}")).at("doc")
+}
+
+/// The refusal of an op before the batch's last change that names no open document: where it
+/// names none (`describe` of the session, a dataset read with no workbook), how to ask.
+fn unnamed(doc: &str, retry: &Given) -> ToolError {
+    if !doc.is_empty() {
+        return not_open(doc);
+    }
+    let message = format!(
+        "{} names no document, which an op of a batch does before the batch's last change: give doc, put it after \
+         the last change, or call it alone",
+        retry.tool()
+    );
+    ToolError::refusal(Refusal::InvalidArguments, message, retry.way_out()).at("doc")
 }
 
 /// The refusal of a batch of `count` ops where it may hold `most`, its numbers in details

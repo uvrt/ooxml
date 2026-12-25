@@ -16,12 +16,12 @@ use ooxml_slides::Deck;
 use serde_json::{json, Value};
 use std::sync::Arc;
 
-const DECK: &[u8] = include_bytes!("../data/scales-values.pptx");
+pub(crate) const DECK: &[u8] = include_bytes!("../data/scales-values.pptx");
 const LOW: &str = "F8696B";
 const MIDDLE: &str = "FFEB84";
 const HIGH: &str = "63BE7B";
 
-fn ok(s: &HostSession, name: &str, mut arguments: Value) -> Value {
+pub(crate) fn ok(s: &HostSession, name: &str, mut arguments: Value) -> Value {
     if arguments.get("doc").is_none() {
         arguments["doc"] = json!("d1");
     }
@@ -31,15 +31,15 @@ fn ok(s: &HostSession, name: &str, mut arguments: Value) -> Value {
 }
 
 /// The shape `local` on `slide`.
-fn on(slide: u32, local: &str) -> String {
+pub(crate) fn on(slide: u32, local: &str) -> String {
     format!("{slide}.{local}")
 }
 
-fn save(s: &HostSession) -> Vec<u8> {
+pub(crate) fn save(s: &HostSession) -> Vec<u8> {
     s.save(&DocId::parse("d1").unwrap()).unwrap().data
 }
 
-fn package(bytes: &[u8]) -> Package {
+pub(crate) fn package(bytes: &[u8]) -> Package {
     Package::open(Arc::from(bytes), &Limits::default()).unwrap()
 }
 
@@ -59,7 +59,7 @@ fn right(s: &HostSession, targets: &[String], text: &str) -> Value {
     checked["data"]["scale"]["right"].clone()
 }
 
-fn follow(s: &HostSession, more: Value) -> Value {
+pub(crate) fn follow(s: &HostSession, more: Value) -> Value {
     let mut arguments = json!({"sample": "s:258"});
     for (key, value) in more.as_object().unwrap() {
         arguments[key] = value.clone();
@@ -83,7 +83,7 @@ fn kept(reply: &Value) -> Vec<(String, String)> {
 }
 
 /// What the shape of `cNvPr` id `local` on slide `id` of the deck `s` holds is as XML.
-fn xml(s: &HostSession, id: u32, local: &str) -> String {
+pub(crate) fn xml(s: &HostSession, id: u32, local: &str) -> String {
     let deck = Deck::read(package(&save(s))).unwrap();
     let part = deck.slide(id).unwrap().part.clone();
     let xml = String::from_utf8(deck.package().read(&part).unwrap().unwrap().to_vec()).unwrap();
@@ -182,7 +182,7 @@ fn a_tile_keeps_its_value_s_colour_when_the_sample_gains_an_outline() {
 }
 
 /// The deck `s` saved and opened again by another host.
-fn reopened(s: &HostSession) -> HostSession {
+pub(crate) fn reopened(s: &HostSession) -> HostSession {
     session(&save(s))
 }
 
@@ -263,7 +263,7 @@ fn the_only_copy_takes_a_changed_colour_and_the_reply_says_so() {
 
 /// The deck of `s` with the record of slide `id` made `record` (`None`: taken off), as an old
 /// deck, PowerPoint's copy or another's hand leaves it.
-fn with_record(s: &HostSession, id: u32, record: Option<&str>) -> HostSession {
+pub(crate) fn with_record(s: &HostSession, id: u32, record: Option<&str>) -> HostSession {
     let package = package(&save(s));
     let part = Deck::read(package.clone()).unwrap().slide(id).unwrap().part.clone();
     let stored = slide_stored(&package, &part, SAMPLE_TAG, record).unwrap();
@@ -467,7 +467,7 @@ fn the_record_follows_undo_and_is_no_change_of_its_own() {
     let (s, _, tiles, copies) = heatmap(&VALUES);
     let record = |s: &HostSession| {
         let deck = Deck::read(package(&save(s))).unwrap();
-        records(deck.package(), &deck.slide(259).unwrap().part)
+        records(&deck, deck.slide(259).unwrap()).0
     };
     let made = record(&s);
     assert_eq!(made.len(), 1);

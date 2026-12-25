@@ -175,7 +175,7 @@ impl HostSession {
         going.notes = admitted.notes;
         going.typed = admitted.typed;
         going.pinned = Some(std::mem::take(pinned));
-        let mut result = self.run_format(entry, admitted.arguments, caller, &mut going, &retry);
+        let mut result = self.run_op(entry, admitted.arguments, caller, &mut going, &retry);
         *pinned = going.pinned.take().unwrap_or_default();
         if result.is_error() {
             // (an op that failed read no version of its document)

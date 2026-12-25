@@ -63,11 +63,12 @@ pub(super) struct RowsTable {
     pub(super) marks: HashMap<(usize, usize), String>,
 }
 
-/// What made a rows table's rows (0.1's wording in `_join`): `where` alone, a join, a split
-/// or a fill.
+/// What made a rows table's rows (0.1's wording in `_join`): `where` alone, `sort` or `top`
+/// without it, a join, a split or a fill.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Kept {
     Where,
+    Order,
     Join,
     Split,
     Fill,
@@ -78,16 +79,17 @@ impl Kept {
     fn what(self) -> &'static str {
         match self {
             Kept::Where => "where",
+            Kept::Order => "sort or top",
             Kept::Join => "a join",
             Kept::Split => "a split",
             Kept::Fill => "a fill",
         }
     }
 
-    /// The other way out of too many rows: a count of them, for `where` alone.
+    /// The other way out of too many rows: a count of them, for `where`, `sort` or `top` alone.
     fn counted(self) -> &'static str {
         match self {
-            Kept::Where => "; or count them: measures [{fn: count}]",
+            Kept::Where | Kept::Order => "; or count them: measures [{fn: count}]",
             Kept::Join | Kept::Split | Kept::Fill => "",
         }
     }
@@ -308,7 +310,13 @@ pub(super) fn filtered<C: Columns>(
     plan.check_types(&table.columns, types, &issues)?;
     let (built, state, hidden) = passed(&plan, &coercing, table);
     let groups = built.len();
-    let mut built = sorted(built, order.sort, &table.columns, (&table.columns, &[]), false)?;
+    let mut built = sorted(built, order.sort, &table.columns, (&table.columns, &[]), false).map_err(|e| {
+        if kept == Kept::Order {
+            e.counting()
+        } else {
+            e
+        }
+    })?;
     if let Some(top) = order.top {
         built.truncate(usize::try_from(top).unwrap_or(0));
     }

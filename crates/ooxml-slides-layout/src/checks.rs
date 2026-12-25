@@ -153,12 +153,14 @@ pub enum Problem {
         /// The area (EMU²) or length (EMU), rounded.
         amount: i64,
     },
-    /// The shape is drawn past the slide's edge.
+    /// The shape, or the text in it, is drawn past the slide's edge.
     OffSlide {
         /// The shape.
         path: Vec<usize>,
-        /// How far, EMU.
+        /// How far, EMU: the shape or its text, whichever goes further.
         past: i64,
+        /// Whether its text alone does, the shape's box being inside.
+        text: bool,
         /// For a table whose rows run past the bottom edge: which.
         rows: Option<RowsPast>,
     },
@@ -345,8 +347,10 @@ pub fn slide_report_with(
         .collect();
     problems.extend(collisions(&items, boxes));
     for item in &items {
-        let (x0, y0, x1, y1) = item.bounds;
-        let past = (-x0).max(-y0).max(x1 - size.0).max(y1 - size.1);
+        let (_, y0, _, y1) = item.bounds;
+        let beyond = |(x0, y0, x1, y1): Rect| (-x0).max(-y0).max(x1 - size.0).max(y1 - size.1);
+        let frame = beyond(item.bounds);
+        let past = item.ink.map_or(frame, |ink| frame.max(beyond(ink)));
         if past <= TOLERANCE {
             continue;
         }
@@ -356,6 +360,7 @@ pub fn slide_report_with(
         problems.push(Problem::OffSlide {
             path: item.path.clone(),
             past: past.round_ties_even() as i64,
+            text: frame <= TOLERANCE,
             rows,
         });
     }

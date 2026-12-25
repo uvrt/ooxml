@@ -81,7 +81,7 @@ pub use redline::{FormatSaved, RedlineAsk, RedlineOpen, RedlineSaved, SaveFacts,
 pub use refresh::{
     AskedBase, FormatRefreshed, HandedBackStep, RefreshAsk, RefreshFrom, Refreshed, RefreshedFrom, TakenBack, REFRESH,
 };
-pub use refs::{CallRefs, RefMap, RefOwner, RefTable, RefsMark, ScopedStep};
+pub use refs::{each_declared, CallRefs, RefMap, RefOwner, RefTable, RefsMark, ScopedStep};
 pub use registry::{KindRegistrar, Registry};
 pub use session::{Opened, Session, SessionConfig, SessionStats};
 pub use stored::{Holds, Moved, StepBy, Stored, StoredDoc, UndoScopes};

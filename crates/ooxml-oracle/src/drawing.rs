@@ -6,6 +6,7 @@
 //! Must not: be used by any library; it is a test instrument.
 
 use crate::pixels::stable;
+use crate::slides_svg::letters_joined;
 use ooxml_base::pyfmt::general;
 use ooxml_drawingml::drawable::Element;
 use ooxml_fonts::testing::repo_office_tables;
@@ -18,7 +19,7 @@ pub fn document(elements: &[Element], width_emu: f64, height_emu: f64, rules: &s
     let mut painter = Painter::new(rules, &measurer, repo_office_tables());
     let body: Vec<String> = elements
         .iter()
-        .map(|e| render_element(e, &mut painter).to_svg())
+        .map(|e| letters_joined(&render_element(e, &mut painter).to_svg()))
         .collect();
     let (width, height) = (width_emu / 914_400.0 * 96.0, height_emu / 914_400.0 * 96.0);
     let (w, h) = (general(width, 6), general(height, 6));

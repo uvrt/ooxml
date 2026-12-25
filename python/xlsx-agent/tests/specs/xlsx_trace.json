@@ -12,7 +12,7 @@
     "type": "string"
    },
    "max_chars": {
-    "description": "Characters per reply. Default and at most 24000.",
+    "description": "Characters per reply. Leave it out for the largest reply.",
     "type": "integer"
    },
    "rows": {

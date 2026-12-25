@@ -5,6 +5,20 @@ reaches `main` is tagged `v<version>`, from 0.1.1, the first tagged. [`ROADMAP.m
 has the detail of every milestone. Why each dependency is needed at its version:
 [Dependencies](#dependencies), at the end.
 
+## 0.2.15 -- v2026.12.25
+
+### Changed
+
+- The `arrow` extra asks for `pyarrow>=23.0.1` (it was `>=21`): older versions have a known
+  vulnerability, a use after free when an Arrow IPC file is read with pre-buffering
+  (PYSEC-2026-113). An application that holds pyarrow at an older version raises it.
+
+- `xlsx_derive` with `sort` or `top`, and nothing grouped or measured, gives the rows, sorted and
+  cut. Before, `top` alone (with or without `round`) and `sort: count` alone gave the count of the
+  rows; for a count give `measures: [{fn: count}]`. `round` is now refused beside them, as beside
+  `where`, and a sort by `count` as by any other column the rows do not have.
+- `xlsx_read` and `xlsx_trace` say to leave `max_chars` out for the largest page, not its number.
+
 ## 0.2.14 -- v2026.12.24
 
 ### Fixed

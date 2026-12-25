@@ -14,6 +14,7 @@
 pub mod add_connector;
 pub mod add_picture;
 pub mod add_shape;
+mod adjust;
 pub mod arrange;
 pub(crate) mod fit;
 pub(crate) mod frames;

@@ -40,8 +40,8 @@ impl DatasetAccess for Kept {
         })
     }
 
-    fn define(&self, _: Definition, _: &str) -> Result<String, ToolError> {
-        unreachable!("a read defines nothing")
+    fn define(&self, made: Definition, _: &str) -> Result<String, ToolError> {
+        Ok(format!("d:{}", made.id))
     }
 }
 
@@ -104,6 +104,31 @@ fn a_dataset_is_queried_with_no_workbook() {
     assert_eq!(reply["data"]["rows"][0][0]["v"], json!("North"));
     let part = answer("xlsx_query", json!({"table": "d:by_region/#1"})).unwrap();
     assert_eq!(part["error"]["code"], json!("invalid_arguments"), "{part}");
+}
+
+#[test]
+fn a_dataset_s_top_rows_by_a_column_are_derived_with_no_workbook() {
+    let derive = |more: Value| {
+        let mut all = json!({"from": "d:by_region", "id": "worst"});
+        all.as_object_mut().unwrap().extend(more.as_object().cloned().unwrap());
+        answer("xlsx_derive", all).unwrap()
+    };
+    let by = |column: &str| json!([{"column": column}]);
+    let reply = derive(json!({"sort": by("total"), "top": 1}));
+    assert_eq!(reply["data"]["rows"].as_array().unwrap().len(), 1, "{reply}");
+    assert_eq!(reply["data"]["rows"][0][0]["v"], json!("South"), "{reply}");
+    let alone = derive(json!({"sort": by("total")}));
+    assert_eq!(alone["data"]["rows"].as_array().unwrap().len(), 2, "{alone}");
+    let unknown = derive(json!({"sort": by("count")}));
+    let error = &unknown["error"];
+    assert_eq!(error["valid_options"], json!(["Region", "total"]), "{unknown}");
+    assert!(
+        error["message"].as_str().unwrap().contains("measures [{fn: count}]"),
+        "{unknown}"
+    );
+    // nothing that asks for rows: the count, as before
+    let count = derive(json!({}));
+    assert_eq!(count["data"]["rows"][0][0]["v"], json!(2), "{count}");
 }
 
 #[test]

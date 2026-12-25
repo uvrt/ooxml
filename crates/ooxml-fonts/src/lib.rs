@@ -6,7 +6,8 @@
 //! the substitution table, PowerPoint's measured tables ([`office`]), each measured face's
 //! cap-height ratio) -- read through the one handle every measure is handed
 //! ([`OfficeTables`], made from the font bundle) -- the `font-family` stack a drawing names a face with
-//! ([`css`]), Word's and PowerPoint's font lookup orders as data ([`lookup`]), Word's substitution grades
+//! ([`css`]), Word's font lookup order as data ([`lookup`]) and PowerPoint's as the one answer to a deck's
+//! face name ([`FaceResolver`]), Word's substitution grades
 //! ([`WordFonts`], [`Grade`]), embedded faces -- Word's obfuscated ones and PowerPoint's EOT
 //! containers ([`eot`], [`mtx`]) -- the measure table built at run time from a face or from
 //! recorded advances ([`measured`]), the tables a set of font folders gives, built per
@@ -48,6 +49,7 @@ mod pack;
 pub mod plan;
 pub mod recorded;
 pub mod relabel;
+pub mod resolver;
 pub mod scan;
 pub mod sfnt;
 pub mod slowfs;
@@ -70,14 +72,15 @@ pub use fallback::{
     covers, fallback_cluster, fallback_script, script_advance, Fallback, FallbackOrder, FallbackScript, Probe,
     ScriptAdvance, Slot,
 };
-pub use folders::{has_own_table, with_subfolders, FolderTables};
-pub use lookup::{layered_tables, EmbeddedWhen, FaceSource, SourceTables, POWERPOINT_LOOKUP, WORD_LOOKUP};
+pub use folders::{has_own_table, with_subfolders, CutName, FileCuts, FolderTables};
+pub use lookup::{FaceSource, WORD_LOOKUP};
 pub use machine::{FolderWalks, Machine, Platform, WordPlaces, FONT_DIRS_ENV, WORD_FONTS};
-pub use measured::{face_fs_type, metrics_from_faces, metrics_from_faces_at, recorded_symbol_metrics};
+pub use measured::{face_fs_type, metrics_from_faces, metrics_from_sources, recorded_symbol_metrics, Source};
 pub use mtx::{decode_mtx, MtxError};
 pub use office::{english_family, table_advance, CharPairs, KernTable, KerningSource, OfficeFace};
 pub use recorded::{recorded_face, RecordedFace};
 pub use relabel::relabel;
+pub use resolver::{FaceResolver, NamedFace, Standing};
 pub use sfnt::{face_offsets, Decorations, Face, FaceMetrics};
 pub use store::{FileStamp, FontFile, FontStore};
 pub use substitutes::{FaceClass, FontTable, FontTableEntry, SubstitutionKind};

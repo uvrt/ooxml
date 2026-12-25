@@ -5,7 +5,9 @@
 //! box and its members in turn where they line up; a table ([`super::table`]); a chart's, a
 //! diagram's or another frame's box; a placeholder the copy filled with another kind of
 //! shape, its box only; what changed, and what could not follow and why. A colour the copy keeps
-//! ([`super::colours`]) is left as it is, whatever else of its element follows.
+//! ([`super::colours`]) is left as it is, whatever else of its element follows, and so is a
+//! number it is drawn by ([`super::boxes`]); a group with a member that keeps one is fitted
+//! around its members.
 //!
 //! Departure from 0.1 (main's ruling `follow-frame-box-xfrm-2026-12-09`): a placeholder the
 //! copy filled with a graphic frame compares the sample's box with the frame's own as a
@@ -14,17 +16,26 @@
 //!
 //! Must not: read a deck, or decide which shapes are paired.
 
+use super::boxes::{Said, Settled, Weighed};
 use super::bring::{Sides, Unbrought};
-use super::colours::{Choice, Compared, Kept, Place, Varied, Why};
+use super::colours::{header_and_total, Compared, Kept, Place, Varied};
+use super::kept::KeptBox;
+use super::own_numbers::Own;
 use super::table::{follow_table, frame_box};
 use super::text::follow_body;
+use super::whose::{Choice, Why};
+use crate::shapes::frames::transform_of;
+use crate::shapes::glued::{drawingml_like, own_box};
+use ooxml_drawingml::transform::refit_group;
 use ooxml_schema::orders::local::{SHAPE, SHAPE_PROPERTIES};
 use ooxml_slides::matching::{kind_of, SlideShape};
+use ooxml_slides::sample_boxes::{transform, Placed};
 use ooxml_slides::sample_colours::Record;
 use ooxml_xml::owned::Order as Steps;
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, local};
 use ooxml_xml::{Element, QName};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// A `not_followed` kind: the copy's own content, kept.
@@ -75,6 +86,12 @@ pub(super) struct Pair<'a, 's> {
     pub known: Known<'a>,
     /// The colours of the shape in hand, on both sides.
     compared: Option<Compared<'a>>,
+    /// The numbers it is drawn by: the sample's, the copy's, and the sample's as recorded.
+    placed: Option<(Placed, Placed, Option<&'a Placed>)>,
+    /// Whether the sample's table has a header row and a total row.
+    pub rows: (bool, bool),
+    /// Whether it, or a member of it, keeps a number unlike the sample's.
+    pub keeps: bool,
     /// What the colours came to.
     pub colours: Colouring,
 }
@@ -84,9 +101,12 @@ pub(super) struct Pair<'a, 's> {
 pub(super) struct Known<'a> {
     pub record: Option<&'a Record>,
     pub varied: &'a Varied,
+    pub own: &'a Own,
+    /// The sample's shapes whose look every copy takes.
+    pub take: &'a BTreeSet<String>,
 }
 
-/// What following did with a copy's colours.
+/// What following did with a copy's colours and the numbers it is drawn by.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Colouring {
     /// The shapes and cells whose colours were kept unlike the sample's, and why.
@@ -95,6 +115,10 @@ pub struct Colouring {
     pub(super) taken: usize,
     /// The shapes paired: the sample's id and the copy's.
     pub(super) pairs: Vec<(String, String)>,
+    /// The numbers kept unlike the sample's.
+    pub(super) boxes: Vec<KeptBox>,
+    /// Whether it lost a look of its own to the sample's (`take`).
+    pub(super) lost: bool,
 }
 
 impl Colouring {
@@ -103,6 +127,8 @@ impl Colouring {
         self.kept.extend(other.kept);
         self.taken += other.taken;
         self.pairs.extend(other.pairs);
+        self.boxes.extend(other.boxes);
+        self.lost |= other.lost;
     }
 }
 
@@ -122,6 +148,9 @@ impl<'a, 's> Pair<'a, 's> {
             at,
             known,
             compared: None,
+            placed: None,
+            rows: (false, false),
+            keeps: false,
             colours: Colouring::default(),
         }
     }
@@ -135,9 +164,52 @@ impl<'a, 's> Pair<'a, 's> {
             copy: self.sides.copy_painted(copy),
             base: self.known.record.and_then(|r| r.base(&theirs, &mine)),
             varied: self.known.varied,
+            take: self.known.take.contains(&theirs),
             id: theirs.clone(),
         });
+        let base = self.known.record.and_then(|r| r.placed(&theirs, &mine));
+        self.placed = Some((Placed::of(sample), Placed::of(copy), base));
+        self.rows = header_and_total(Some(sample));
         self.colours.pairs.push((theirs, mine));
+    }
+
+    /// Whose numbers the copy ends with, by `settle`; those kept noted (`shown`: as they are
+    /// said).
+    pub(super) fn settle(
+        &mut self,
+        settle: impl FnOnce(&Weighed<'_>) -> Settled,
+        shown: impl Fn(Said) -> Said,
+    ) -> Settled {
+        let (Some((sample, copy, base)), Some(compared)) = (&self.placed, &self.compared) else {
+            return Settled::default();
+        };
+        let mut settled = settle(&Weighed {
+            id: &compared.id,
+            sample,
+            copy,
+            base: *base,
+            own: self.known.own,
+            take: compared.take,
+        });
+        let kept = std::mem::take(&mut settled.said).into_iter().map(|said| KeptBox {
+            sample: compared.id.clone(),
+            at: self.at.clone(),
+            said: shown(said),
+        });
+        self.colours.boxes.extend(kept);
+        self.colours.lost |= settled.lost;
+        self.keeps |= settled.keeps();
+        settled
+    }
+
+    /// Whether the box changed from `was` to `now`, said once whatever was said on the way.
+    pub(super) fn box_changed(&mut self, was: Option<&Element>, now: Option<&Element>) {
+        let copy = self.sides.copy();
+        if super::canon::same(was, &copy, now, &copy) {
+            self.what.retain(|w| w != "box");
+        } else if !self.what.iter().any(|w| w == "box") {
+            self.what.insert(0, "box".to_owned());
+        }
     }
 
     /// Whose colour the copy ends with at the sample's `place` (`mine`: the copy's; `cell` its
@@ -146,15 +218,18 @@ impl<'a, 's> Pair<'a, 's> {
         let Some(compared) = &self.compared else {
             return Choice::Follow;
         };
-        let (choice, why) = compared.choose(place, mine);
-        if let Some(why) = why {
+        let Some(whose) = compared.choose(place, mine) else {
+            return Choice::Follow;
+        };
+        if let Some(why) = whose.why {
             let kept = (format!("{}{cell}", self.at), why);
             if !self.colours.kept.contains(&kept) {
                 self.colours.kept.push(kept);
             }
         }
-        self.colours.taken += usize::from(choice == Choice::Take);
-        choice
+        self.colours.taken += usize::from(whose.choice == Choice::Take && !compared.take);
+        self.colours.lost |= whose.lost;
+        whose.choice
     }
 
     pub(super) fn changed(&mut self, what: &str) {
@@ -274,9 +349,13 @@ pub(super) fn follow_pair(
             }
         }
         "graphicFrame" => {
+            let was = target.read_child("xfrm");
             frame_box(pair, sample, target)?;
             if kind_of(sample) == "table" {
                 follow_table(pair, sample, target)?;
+                if pair.keeps {
+                    pair.box_changed(was.as_deref(), target.read_child("xfrm").as_deref());
+                }
             }
         }
         "grpSp" => group(pair, sample, target)?,
@@ -288,6 +367,7 @@ pub(super) fn follow_pair(
 /// A group: its box and the rest of its properties, then its members in turn where they line
 /// up with the sample's, each change named as the members' (`members' fill`).
 fn group(pair: &mut Pair<'_, '_>, sample: &Element, target: &mut Owned) -> Result<(), Unbrought> {
+    let was = target.clone().close();
     shape_properties(pair, sample, target, ("grpSpPr", GROUP))?;
     let theirs: Vec<&Element> = sample
         .child_elements()
@@ -331,6 +411,7 @@ fn group(pair: &mut Pair<'_, '_>, sample: &Element, target: &mut Owned) -> Resul
                 pair.changed(&format!("members' {what}"));
             }
         }
+        pair.keeps |= inner.keeps;
         pair.notes.extend(inner.notes);
         pair.colours.add(inner.colours);
         let whom = (whom, c_read.name);
@@ -341,17 +422,30 @@ fn group(pair: &mut Pair<'_, '_>, sample: &Element, target: &mut Owned) -> Resul
                 .map(|(at, kind, why)| (at.or_else(|| Some(whom.clone())), kind, why)),
         );
     }
+    if pair.keeps {
+        // the sample's box is around the sample's members
+        let now = target.clone().close();
+        let members = now.child_elements().filter(|c| MEMBERS.contains(&local(c)));
+        let boxes: Option<Vec<_>> = members.map(|m| own_box(m)).collect();
+        let a = drawingml_like(&now);
+        if let (Some(boxes), Some(held)) = (boxes, transform_of(target, &a)) {
+            refit_group(held, &a, &boxes);
+        }
+        pair.box_changed(transform(&was), transform(&target.clone().close()));
+    }
     Ok(())
 }
 
 /// A picture: its crop (`p:blipFill`) the sample's where it shows the sample's own image.
 fn picture(pair: &mut Pair<'_, '_>, sample: &Element, target: &mut Owned) -> Result<(), Unbrought> {
     let own = pair.sides.copy_image(&target.clone().close());
-    if own.is_some()
-        && own == pair.sides.sample_image(sample)
-        && replace(pair.sides, target, "blipFill", child(sample, "blipFill"), PICTURE)?
-    {
-        pair.changed("picture crop");
+    if own.is_some() && own == pair.sides.sample_image(sample) {
+        let mine = target.read_child("blipFill");
+        let settled = pair.settle(|w| w.crop(), |said| said);
+        let theirs = child(sample, "blipFill").map(|t| settled.cropped(t, mine.as_deref()));
+        if replace(pair.sides, target, "blipFill", theirs.as_ref(), PICTURE)? {
+            pair.changed("picture crop");
+        }
     }
     Ok(())
 }
@@ -418,13 +512,24 @@ fn shape_properties(
     if sides.same(child(sample, tag), own.as_deref()) {
         return Ok(());
     }
+    // the numbers the copy keeps, put in the sample's
+    let offsets = [
+        transform(sample).cloned(),
+        own.as_deref().and_then(|o| child(o, "xfrm")).cloned(),
+    ];
+    let settled = pair.settle(|w| w.settle(), |said| group_place(said, &offsets));
+    let theirs = match (child(sample, tag), own.as_deref()) {
+        (Some(theirs), Some(own)) => Some(settled.written(theirs, own)),
+        (theirs, _) => theirs.cloned(),
+    };
+    let theirs = theirs.as_ref();
     // the colours the copy keeps are left out on both sides, and put back on what it takes
     let kept = Kept {
         fill: pair.choose(Place::Fill, Place::Fill, "") == Choice::Keep,
         line: pair.choose(Place::Line, Place::Line, "") == Choice::Keep,
     };
-    let theirs = child(sample, tag).map(|t| kept.without(t, own.as_deref()));
-    let mine = own.as_deref().map(|m| kept.without(m, child(sample, tag)));
+    let mine = own.as_deref().map(|m| kept.without(m, theirs));
+    let theirs = theirs.map(|t| kept.without(t, own.as_deref()));
     let (theirs, mine) = (theirs.as_ref(), mine.as_ref());
     if sides.same(theirs, mine) {
         return Ok(());
@@ -467,6 +572,24 @@ fn shape_properties(
     Ok(())
 }
 
+/// A group's place kept, said as where the group is (not how its members' space lies on its
+/// own); `transforms`: the sample's and the copy's.
+fn group_place(said: Said, transforms: &[Option<Element>; 2]) -> Said {
+    if !said.own.contains(':') {
+        return said;
+    }
+    let of = |t: &Option<Element>| {
+        let offset = t.as_ref().and_then(|t| child(t, "off"));
+        offset.and_then(|o| attr(o, &said.name)).unwrap_or_default().to_owned()
+    };
+    let [sample, own] = transforms;
+    Said {
+        sample: of(sample),
+        own: of(own),
+        ..said
+    }
+}
+
 /// `parent`'s child `name` replaced by `new` where it is, else put where `order` wants it.
 pub(super) fn put_in_place(parent: &mut Owned, name: &str, new: Element, order: Steps) {
     match parent.place(name) {
@@ -488,6 +611,12 @@ fn text(pair: &mut Pair<'_, '_>, sample: &Element, target: &mut Owned) -> Result
     };
     let Some(mine) = target.child("txBody") else {
         if !theirs.text_content().trim().is_empty() {
+            // (drawn for a value of its own, it is not given the sample's)
+            if pair.keeps {
+                let why = "the copy has no text here and a size or place of its own: the sample's text not put in";
+                pair.not_followed(OWN, why.to_owned());
+                return Ok(());
+            }
             let new = pair.sides.bring(theirs)?;
             target.insert_ordered(Some(SHAPE), Owned::open(&new));
             pair.changed("text");
@@ -505,7 +634,8 @@ fn box_only(pair: &mut Pair<'_, '_>, sample: &Element, target: &mut Owned) -> Re
     let theirs = child(sample, "spPr").and_then(|s| child(s, "xfrm"));
     if target.local() == "graphicFrame" {
         let Some(theirs) = theirs else { return Ok(()) };
-        let brought = sides.bring(theirs)?;
+        let settled = pair.settle(|w| w.place(false), |said| said);
+        let brought = sides.bring(&settled.boxed(theirs))?;
         let name = Arc::new(QName::new(target.name().prefix(), "xfrm", target.name().namespace()));
         let new = Element::new(
             name,
@@ -524,6 +654,9 @@ fn box_only(pair: &mut Pair<'_, '_>, sample: &Element, target: &mut Owned) -> Re
         pair.changed("box");
         return Ok(());
     }
+    let settled = pair.settle(|w| w.place(false), |said| said);
+    let theirs = theirs.map(|t| settled.boxed(t));
+    let theirs = theirs.as_ref();
     let order = if target.local() == "pic" { PICTURE } else { SHAPE };
     let like = target.name().clone();
     let properties = target.sub(&like, "spPr", Some(order));

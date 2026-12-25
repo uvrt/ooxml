@@ -17,13 +17,14 @@ use crate::read::sheet::Sheet;
 use crate::slide_refs::{missing_slides, LISTED_NUMBERS, MISSING_SLIDES_NOTE};
 use ooxml_base::pyfmt::fixed6_trimmed;
 use ooxml_base::pyfmt::round2;
-use ooxml_fonts::{FolderTables, OfficeTables};
+use ooxml_fonts::{FaceResolver, OfficeTables};
+use ooxml_numfmt::{Locale, EN_US};
 use ooxml_render::TableMeasurer;
 use ooxml_slides::{Deck, SlideEntry, EMU_PER_POINT};
 use ooxml_slides_layout::checks::lines::LaidLines;
 use ooxml_slides_layout::checks::row_slack::RowSlack;
 use ooxml_slides_layout::checks::{empty_placeholders, slide_report_with, Autofit, FitFacts, Problem, SlideReport};
-use ooxml_slides_layout::faces::{deck_measure, deck_measure_kept, deck_measure_keyed, FaceMemo, MeasureKey};
+use ooxml_slides_layout::faces::{deck_measure, FaceMemo};
 use ooxml_slides_layout::fields::Clock;
 use ooxml_slides_layout::laid::{KeptLayouts, LayoutMemo};
 use ooxml_slides_layout::layout_facts::{layout_facts, LayoutFact};
@@ -144,14 +145,14 @@ pub fn fit_json(fit: &FitFacts) -> Value {
 pub struct Measuring<'a> {
     /// The moment a date field shows.
     pub clock: Clock,
-    /// The application's font folders' tables (`None`: no folder).
-    pub folders: Option<&'a FolderTables>,
     /// The deck's embedded faces' tables, kept across its versions (`None`: decoded for
     /// each measure, a deck no session holds).
     pub faces: Option<&'a FaceMemo>,
     /// The deck's text bodies laid out, kept across its versions by its session with its
     /// faces (`None`: each laid out every time, a deck no session holds).
     pub layouts: Option<&'a LayoutMemo>,
+    /// The locale a chart's numbers are drawn in.
+    pub numbers: &'a Locale,
     /// The Office tables (the font bundle's).
     pub office: &'a Arc<OfficeTables>,
 }
@@ -162,34 +163,29 @@ impl<'a> Measuring<'a> {
     pub fn at(clock: Clock, office: &'a Arc<OfficeTables>) -> Measuring<'a> {
         Measuring {
             clock,
-            folders: None,
             faces: None,
             layouts: None,
+            numbers: &EN_US,
             office,
         }
     }
 
-    /// The measure `slide` of `deck` is laid out with (`ooxml_slides_layout::faces::deck_measure`),
-    /// with what it is made from where the deck's bodies are kept.
+    /// What answers `deck`'s face names: the session's, else its own faces with no folder.
     #[must_use]
-    pub fn measure(&self, deck: &Deck, slide: &ResolvedSlide) -> SlideMeasure {
-        let folders = self.folders.map(|folders| (folders, slide));
-        match (self.faces, self.layouts) {
-            (Some(faces), Some(_)) => {
-                let (measure, key) = deck_measure_keyed(deck, faces, self.office, folders);
-                SlideMeasure {
-                    measure,
-                    key: Some(Arc::new(key)),
-                }
-            }
-            (Some(faces), None) => SlideMeasure {
-                measure: deck_measure_kept(deck, faces, self.office, folders),
-                key: None,
-            },
-            (None, _) => SlideMeasure {
-                measure: deck_measure(deck, self.office, folders),
-                key: None,
-            },
+    pub fn resolver(&self, deck: &Deck) -> Arc<FaceResolver> {
+        match self.faces {
+            Some(faces) => faces.resolver(deck, self.office),
+            None => FaceMemo::default().resolver(deck, self.office),
+        }
+    }
+
+    /// The measure `deck`'s slides are laid out with (`ooxml_slides_layout::faces::deck_measure`).
+    #[must_use]
+    pub fn measure(&self, deck: &Deck) -> SlideMeasure {
+        let faces = self.resolver(deck);
+        SlideMeasure {
+            measure: deck_measure(&faces, self.office),
+            faces,
         }
     }
 
@@ -200,21 +196,25 @@ impl<'a> Measuring<'a> {
     where
         'a: 'f,
     {
-        let fitting = Fitting::new(deck, entry, self.clock, &measure.measure, self.office);
-        match (self.layouts, &measure.key) {
-            (Some(memo), Some(key)) => fitting.keeping(KeptLayouts { memo, measure: key }),
+        let mut fitting = Fitting::new(deck, entry, self.clock, &measure.measure, self.office);
+        fitting.numbers = self.numbers;
+        match (self.faces, self.layouts) {
+            (Some(_), Some(memo)) => fitting.keeping(KeptLayouts {
+                memo,
+                measure: &measure.faces,
+            }),
             _ => fitting,
         }
     }
 }
 
-/// The measure a slide's text is laid out with, and what it is made from where the deck's
-/// bodies are kept ([`Measuring::layouts`]).
+/// The measure a slide's text is laid out with, and what answers its face names (what a body
+/// kept is laid out again by: [`Measuring::layouts`]).
 pub struct SlideMeasure {
     /// The measure.
     pub measure: TableMeasurer,
-    /// What it is made from (`None`: the bodies are not kept).
-    pub key: Option<Arc<MeasureKey>>,
+    /// What answers its face names.
+    pub faces: Arc<FaceResolver>,
 }
 
 /// One slide measured: its report, its empty placeholders, its shapes' ids by path, its
@@ -234,6 +234,13 @@ struct Measured {
     latin: Vec<glyphs::LatinSymbols>,
     /// The text in typed faces of the shapes the call touched.
     typed: Vec<Typed>,
+}
+
+impl Measured {
+    /// The id of the shape at `path`.
+    fn id(&self, path: &[usize]) -> Value {
+        self.ids.get(path).map_or(Value::Null, |id| Value::from(id.as_str()))
+    }
 }
 
 /// What the checks ask of each slide: how the call measures, the application's minimum text
@@ -272,7 +279,7 @@ impl Wanted {
 fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measured> {
     let slide = resolve_slide(deck, asked.measuring.office, entry).ok()??;
     let context = SheetContext::new(deck, asked.measuring.office, &entry.part).ok()??;
-    let measure = asked.measuring.measure(deck, &slide);
+    let measure = asked.measuring.measure(deck);
     let fitting = asked.measuring.fitting(deck, entry, &measure);
     let (width, height) = deck.size();
     let mut report = slide_report_with(&fitting, &slide, &context, (width as f64, height as f64), asked.boxes);
@@ -365,7 +372,7 @@ pub(crate) fn measured_slide<T>(
 ) -> Option<T> {
     let slide = resolve_slide(deck, measuring.office, entry).ok()??;
     let context = SheetContext::new(deck, measuring.office, &entry.part).ok()??;
-    let fonts = measuring.measure(deck, &slide);
+    let fonts = measuring.measure(deck);
     let fitting = measuring.fitting(deck, entry, &fonts);
     Some(measure(&fitting, &slide, &context))
 }
@@ -413,7 +420,7 @@ pub fn slide_table_text_heights(
     let Some(slide) = resolve_slide(deck, measuring.office, entry).ok().flatten() else {
         return Vec::new();
     };
-    let fonts = measuring.measure(deck, &slide);
+    let fonts = measuring.measure(deck);
     let fitting = measuring.fitting(deck, entry, &fonts);
     let (_, tables) = ooxml_slides_layout::fit::fit_bodies_and_tables_with_text(&fitting, &slide);
     tables
@@ -453,7 +460,7 @@ fn measured_shape<T>(
         .path;
     let slide = resolve_slide(deck, measuring.office, entry).ok()??;
     let context = SheetContext::new(deck, measuring.office, &entry.part).ok()??;
-    let fonts = measuring.measure(deck, &slide);
+    let fonts = measuring.measure(deck);
     let fitting = measuring.fitting(deck, entry, &fonts);
     measure(&fitting, &slide, &context, &path)
 }
@@ -639,12 +646,7 @@ impl Facts {
         self.glyphs.extend(measured.glyphs.iter().cloned());
         self.latin.extend(measured.latin.iter().cloned());
         self.typed.extend(measured.typed.iter().cloned());
-        let id = |path: &Vec<usize>| {
-            measured
-                .ids
-                .get(path)
-                .map_or(Value::Null, |id| Value::from(id.as_str()))
-        };
+        let id = |path: &[usize]| measured.id(path);
         for table in &measured.slack {
             self.slack.push(row_slack_json(id(&table.path), table));
         }
@@ -685,9 +687,12 @@ impl Facts {
                     }
                     self.collisions.push(Value::Object(entry));
                 }
-                Problem::OffSlide { path, past, rows } => {
+                Problem::OffSlide { path, past, text, rows } => {
                     entry.insert("shape".into(), id(path));
                     entry.insert("past".into(), pt(*past as f64));
+                    if *text {
+                        entry.insert("text".into(), Value::Bool(true));
+                    }
                     if let Some(rows) = rows {
                         entry.insert("rows_past".into(), Value::from(vec![rows.first, rows.last]));
                         entry.insert("rows_fit".into(), Value::from(rows.fit));
@@ -697,6 +702,12 @@ impl Facts {
                 }
             }
         }
+        self.add_near(measured);
+    }
+
+    /// The texts of `measured` that almost wrap or almost overflow.
+    fn add_near(&mut self, measured: &Measured) {
+        let id = |path: &[usize]| measured.id(path);
         for (path, fit) in &measured.report.fits {
             if let (true, Some(margin)) = (fit.near_wrap(), fit.margin_to_wrap) {
                 let mut entry = Map::new();

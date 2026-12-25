@@ -18,7 +18,7 @@ use super::join::Side;
 use super::pass::{Numeral, Read, Rows, LOCALE_NUMBER};
 use super::plan::Arguments;
 use super::plan::{Columns, Plan};
-use super::rows::{filtered, to_filter, Kept, RowsTable};
+use super::rows::{filtered, to_filter, RowsTable};
 use super::{
     arguments, dataset, derive, derive_staged, formats, join_table, local_reading, result, unmade, Made, Reading,
 };
@@ -145,11 +145,10 @@ pub(crate) fn derive_dataset(
         )?;
         let made = dataset(&derived, formats, markdown).map_err(|e| unmade(asked, e))?;
         (derived, Arc::new(made))
-    } else if super::alone(args) {
+    } else if let Some(made) = super::alone(args) {
         to_filter(table.rows(), table.columns().len()).map_err(|e| e.tool_error(asked))?;
         let kept = RowsTable::of_dataset(&table);
-        let derived =
-            filtered(&rows, &kept, (&given, &order), &reading, Kept::Where).map_err(|e| e.tool_error(asked))?;
+        let derived = filtered(&rows, &kept, (&given, &order), &reading, made).map_err(|e| e.tool_error(asked))?;
         // a value's own cell is a dataset's, which names no Markdown (0.1)
         let made =
             dataset(&derived, Some(kept.formats), None).map_err(|e| ToolError::internal(e.0, "tools-sheets derive"))?;

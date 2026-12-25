@@ -10,8 +10,8 @@
 //! paged as a dataset's read is, the rest for `xlsx_read` of the dataset.
 //!
 //! The arguments are [`plan`]'s, the passes [`pass`]'s, the result [`finish`]'s, the
-//! sources [`sources`]'s and a dataset's rows [`of_dataset`]'s. `where` alone keeps the rows
-//! that pass, every column ([`rows`]).
+//! sources [`sources`]'s and a dataset's rows [`of_dataset`]'s. `where`, `sort` and `top`
+//! without groups or measures keep the rows that pass, every column ([`rows`]).
 //!
 //! `join` adds another table's or dataset's columns to each row first ([`join`]), `fill`
 //! then gives blank cells another column's value of the same row ([`fill`]) and `split`
@@ -112,7 +112,8 @@ impl Rows for TableRows<'_, '_> {
     }
 }
 
-/// Whether a derive groups or measures: else its result is rows (`where` alone, or a join).
+/// Whether a derive groups or measures: else its result is rows (`where`, `sort` or `top` alone,
+/// or a join).
 fn grouped(args: &XlsxDerive) -> bool {
     args.group_by.is_some()
         || args.measures.is_some()
@@ -203,7 +204,7 @@ fn read_for<'c>(
     where_: &[Map<String, Value>],
 ) -> Result<TableCells<'c>, ToolError> {
     let mut cells = read_table(call.tables(), address, None).map_err(|e| read_error(call, e))?;
-    if stages::wanted(args) || alone(args) {
+    if stages::wanted(args) || alone(args).is_some() {
         every_column(call, &mut cells)?;
         return Ok(cells);
     }
@@ -263,15 +264,18 @@ fn derive_staged(
     Ok((derived, formats, markdown))
 }
 
-/// Whether a derive is `where` alone, nothing grouped or measured (0.1's `_filter_only`): a
-/// filter, whose result is the rows it keeps ([`rows`]).
-fn alone(args: &XlsxDerive) -> bool {
-    args.where_.as_ref().is_some_and(|w| !w.is_empty())
-        && args.group_by.is_none()
-        && args.measures.is_none()
-        && args.bins.is_none()
-        && args.pivot.is_none()
-        && args.pivot_values.is_none()
+/// What makes a derive with nothing grouped or measured one of rows ([`rows`]): `where`
+/// (0.1's `_filter_only`), or `sort` or `top` without it (decision
+/// derive-sort-top-rows-2026-12-24); `None` where none of them asks for any: a count.
+fn alone(args: &XlsxDerive) -> Option<Kept> {
+    if grouped(args) {
+        return None;
+    }
+    if args.where_.as_ref().is_some_and(|w| !w.is_empty()) {
+        return Some(Kept::Where);
+    }
+    let ordered = args.sort.as_ref().is_some_and(|s| !s.is_empty()) || args.top.is_some();
+    ordered.then_some(Kept::Order)
 }
 
 /// `xlsx_derive`'s handler (see the module's notes).
@@ -327,11 +331,10 @@ pub(crate) fn xlsx_derive(args: &XlsxDerive, call: &BookCall<'_>, _: &dyn Cancel
             also.push(DefinedFrom::Dataset(named.entry.address()));
         }
         table_staged(args, (&left, right.as_ref()), (&given, &order), reading, call).map_err(|e| e.tool_error(asked))?
-    } else if alone(args) {
+    } else if let Some(made) = alone(args) {
         to_filter(region.rows(), region.columns.len()).map_err(|e| e.tool_error(asked))?;
         let kept = RowsTable::of_table(&cells, call)?;
-        let derived =
-            filtered(&rows, &kept, (&given, &order), &reading, Kept::Where).map_err(|e| e.tool_error(asked))?;
+        let derived = filtered(&rows, &kept, (&given, &order), &reading, made).map_err(|e| e.tool_error(asked))?;
         let markdown = fields::from_rows(&derived, &cells, call.book);
         (derived, Some(kept.formats), markdown)
     } else {

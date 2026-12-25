@@ -43,9 +43,9 @@ dev = [
   # and so does CI.
   "pytest-xdist>=3",
   # The linter (CI's build job runs it, at the same pin; [tool.ruff] below).
-  "ruff==0.17.2",
+  "ruff==0.17.8",
   # The type checker (CI's build job runs it, at the same pin; [tool.mypy] below).
-  "mypy==2.4.0",
+  "mypy==2.5.0",
 ]
 
 [project.scripts]

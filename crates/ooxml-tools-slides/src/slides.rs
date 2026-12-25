@@ -373,7 +373,9 @@ fn leveled(working: &mut Working, found: &Found, lines: &[(String, usize)]) -> R
 const DRAWINGML: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
 
 /// The new slide's placeholders as 0.1's reply lists them: id, type (`content` where it
-/// states none), box; and index and name for one the layout added (index above 12).
+/// states none), box; and index and name for one the layout added (index above 12), and for
+/// each of a type that repeats, which its type alone does not name (decision
+/// slide-placeholder-refs-2026-12-24).
 fn placeholders_json(deck: &Deck, office: &Arc<OfficeTables>, entry: &SlideEntry) -> Result<Value, ToolError> {
     let internal = |e: &dyn std::fmt::Display| ToolError::internal(e.to_string(), WHERE);
     let tree = deck
@@ -382,6 +384,7 @@ fn placeholders_json(deck: &Deck, office: &Arc<OfficeTables>, entry: &SlideEntry
         .map_err(|e| internal(&e))?
         .ok_or_else(|| internal(&format!("{} is not XML", entry.part)))?;
     let index = ShapeIndex::of_part(tree.root());
+    let types: Vec<Option<String>> = top_placeholders(&tree).into_iter().map(|(_, kind)| kind).collect();
     let mut out = Vec::new();
     for indexed in index.shapes().iter().filter(|s| s.path.len() == 1) {
         let Some(shape) = reshape::shape_at(tree.root(), &indexed.path) else {
@@ -404,7 +407,8 @@ fn placeholders_json(deck: &Deck, office: &Arc<OfficeTables>, entry: &SlideEntry
         item.insert("type".into(), Value::from(attr(ph, "type").unwrap_or("content")));
         item.insert("box".into(), box_pt(frame));
         let idx = attr(ph, "idx").and_then(|i| i.parse::<i64>().ok()).unwrap_or(0);
-        if idx > LAYOUT_ADDED_IDX {
+        let kind = attr(ph, "type");
+        if idx > LAYOUT_ADDED_IDX || types.iter().filter(|t| t.as_deref() == kind).count() > 1 {
             item.insert("idx".into(), Value::from(idx));
             let name = child(nv, "cNvPr").and_then(|c| attr(c, "name")).unwrap_or_default();
             item.insert("name".into(), Value::from(name));
@@ -577,12 +581,25 @@ fn gone(working: &Working, id: u32) -> ToolError {
     crate::text::missing_slide(working.deck(), &id.to_string(), &format!("s:{id}"), "slide")
 }
 
-/// The slide part `copy`, just made from the slide `sample`, keeping the sample's colours
-/// (`ooxml_slides::sample_colours`), by which `ppt_follow_sample` tells them from its own.
-pub(super) fn keep_sample(working: &mut Working, copy: &str, sample: Sample) -> Result<(), ToolError> {
+/// The slide part `copy`, just made from a sample, keeping the sample's colours and the numbers
+/// it is drawn by (`ooxml_slides::sample_colours`), by which `ppt_follow_sample` tells them from
+/// its own.
+/// The slide `from` of its deck is the sample; `id` is the copy's.
+pub(super) fn keep_sample(
+    working: &mut Working,
+    (id, copy): (u32, &str),
+    from: (&Deck, &SlideEntry),
+    elsewhere: bool,
+) -> Result<(), ToolError> {
+    let original = from.0.package().tree(&from.1.part);
+    let Some(original) = original.map_err(|e| ToolError::internal(e.to_string(), WHERE))? else {
+        return Ok(());
+    };
+    let sample = Sample::of(from.1.id, original.root(), elsewhere);
+    let (others, _) = ooxml_slides::sample_colours::records(from.0, from.1);
     let tree = working.tree(copy)?;
     working.watch(copy, &tree);
-    let stored = ooxml_slides::sample_colours::copied(&working.package_now()?, copy, sample);
+    let stored = ooxml_slides::sample_colours::copied(&working.package_now()?, (id, copy), sample, others);
     match stored.map_err(|e| ToolError::internal(e.to_string(), WHERE))? {
         Some(stored) => working.adopt_stored(&stored),
         None => Ok(()),
@@ -643,6 +660,7 @@ impl DeckEdit for SlideListEdit<'_> {
                     return Err(gone(working, *source));
                 };
                 let part = slides.get(at).map(|s| s.part.clone()).unwrap_or_default();
+                let from = working.deck().clone();
                 let index = place_again(working, *index, "to")?.unwrap_or(at + 1);
                 let package = working.package_now()?;
                 let id = working
@@ -659,9 +677,8 @@ impl DeckEdit for SlideListEdit<'_> {
                 // empty notes empty the copy's notes page; they make none where it has none (0.1)
                 let has_notes = ooxml_slides::new_parts::notes::notes_part(&package, &copy).is_some();
                 working.adopt(&package)?;
-                let original = package.tree(&part).map_err(|e| internal(&e))?;
-                if let Some(tree) = original {
-                    keep_sample(working, &copy, Sample::of(*source, tree.root(), false))?;
+                if let Some(entry) = from.slide(*source) {
+                    keep_sample(working, (id, &copy), (&from, entry), false)?;
                 }
                 if let Some(notes) = notes.filter(|n| !n.is_empty() || has_notes) {
                     write_notes(working, id, notes, language)?;

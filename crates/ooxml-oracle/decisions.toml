@@ -151,6 +151,10 @@ id = "deck-scale-cell-of-no-table-2026-12-09"
 reason = "style_by_value or check's scale naming a cell of a shape that is no table (`256.2/cell0,0`) skips it as not a table, where 0.1 failed with an internal error; lane ph4-t7, T7d"
 
 [[decision]]
+id = "derive-sort-top-rows-2026-12-24"
+reason = "xlsx_derive with sort or top and nothing grouped or measured gives the rows, sorted and cut, as where does (0.1 counted them: one row, the sort by a column refused, top and round without effect); a sort by no column says that a count is measures [{fn: count}], and round is refused as where's is; without where, sort, top, join, split or fill still the count; main's ruling 2026-12-24 (round 77)"
+
+[[decision]]
 id = "describe-catalogue-2026-12-11"
 reason = "describe of a workbook takes max_tokens (1,000 to 60,000), lists the tables (Excel's, then declared) first and never cuts them, and gives each sheet's column widths; xlsx_format's like gives whole columns its column's width; user decision 2026-12-10 (round 61, all team requests #11 and #13), lane r61-describe"
 
@@ -181,6 +185,10 @@ reason = "ppt_follow_sample: a placeholder filled with a graphic frame compares 
 [[decision]]
 id = "follow-no-stray-rels-2026-12-09"
 reason = "ppt_follow_sample: a sample run's hyperlinks are dropped before its formatting is brought, so their relationships are not carried and none is left stray in the copy's rels (0.1 left them); main's ruling on T5e-3b"
+
+[[decision]]
+id = "follow-own-boxes-2026-12-24"
+reason = "ppt_follow_sample keeps a size or place a copy set itself (box, turn, flips, preset and adjustments, freeform, line width and ends, crop, table columns and rows; each number for itself) as follow-own-colours-2026-12-24 keeps a colour, and says one the sample changed too, or that nothing records, once per shape (kept_boxes; not_followed, kind boxes; take gives the sample's); 0.1 laid the sample's over every copy's (round 78); main's ruling 2026-12-24"
 
 [[decision]]
 id = "follow-own-colours-2026-12-24"
@@ -251,8 +259,16 @@ id = "line-default-width-2026-12-02"
 reason = "a line that states no width is 0.75 pt, as PowerPoint draws it (powerpoint/observations/); lane ph4-r1, main's ruling"
 
 [[decision]]
+id = "max-chars-in-words-2026-12-24"
+reason = "xlsx_read's and xlsx_trace's max_chars say to leave it out for the largest page, not its number (0.1: 'Default and at most 24000', untrue of an application with another Limits.max_result_chars); every other limit an application sets stands in the texts as a place its toolbox fills; main's ruling 2026-12-24 (round 77)"
+
+[[decision]]
 id = "missing-face-calibri-2026-12-02"
 reason = "PowerPoint draws a family it does not have in Calibri, under an Aptos theme too (observations/missing-face.json); lane ph4-r1, main's ruling"
+
+[[decision]]
+id = "named-weights-drawn-2026-12-24"
+reason = "slide text in a family name that carries a weight (Open Sans Light, Semibold or SemiBold) is laid out, checked and drawn in one face, which one resolver answers (ooxml_fonts::FaceResolver): the deck's embedded face, the bundle's file or variable instance, the application's folder, the Office tables, the family's regular, Calibri; 0.1 measured such a name in one face and drew it in another. A run set bold in a weight with no bold of its own stays that cut; a family nobody holds is drawn in Calibri's stand-in, as it is measured; of two copies the bundle's draws; render and check say the stand-ins in one line; measured: powerpoint/observations/named-weight-files.json; production round 76"
 
 [[decision]]
 id = "one-change-many-shapes-2026-12-23"
@@ -265,6 +281,10 @@ reason = "the font bundle ships Open Sans 3.003's static Regular and Bold (googl
 [[decision]]
 id = "open-sans-italic-2026-12-16"
 reason = "the font bundle ships Open Sans 3.003's static Italic and Bold Italic (googlefonts/opensans bd7e3763, OFL 1.1) and italic Open Sans is laid out with their advances and drawn in them, not slanted from the upright cuts; measured: PowerPoint's line breaks of Open Sans's eight boxes in powerpoint/observations/italic-cuts.json with those cuts installed; user decision 2026-12-16, lane p5-f5h"
+
+[[decision]]
+id = "open-sans-weights-2026-12-24"
+reason = "the font bundle ships Open Sans 3.003's static Light, Light Italic, SemiBold and SemiBold Italic (googlefonts/opensans bd7e3763, OFL 1.1), and slide text named Open Sans Light or SemiBold (either spelling) is laid out, checked and drawn in them, not in the family's regular; a static cut of the bundle that names the family it is a weight of (name ID 16) is found by its own names, of whichever family; measured: PowerPoint's line breaks of 32 made-up boxes, 28 the same and four near ties (powerpoint/observations/open-sans-weights.json), and its widths (named-weight-files.json); round 76, lane r76-opensans, user decision 2026-12-24"
 
 [[decision]]
 id = "optimistic-batches-2026-11-25"
@@ -355,6 +375,10 @@ id = "set-cells-format-way-out-2026-12-06"
 reason = "xlsx_set_cells' format given without a date is refused with the call that gives one (rule 2); main's E5-1b ruling"
 
 [[decision]]
+id = "shape-angles-2026-12-24"
+reason = "an adjustment of ppt_add_shape and ppt_set_shape takes unit: degrees for an angle, raw (as without it) for the file's own number, now up to a full turn in 60000ths of a degree either way where 1,000,000 was the most and a quarter circle was refused; which adjustments are angles, and the range a preset pins one to, are worked out from its guides (ooxml-drawingml's adjustments); a value outside that range is written with a warning, an angle left at its default is named; ppt_read_slides geometry gives a preset's stated adjustments in the form the tools take; production round 78, main's approval"
+
+[[decision]]
 id = "shape-effects-2026-12-24"
 reason = "ppt_add_shape and ppt_set_shape take shadow and soft_edge, ppt_add_shape gradient, both gradients from the middle outwards (kind circle, rect, shape); ppt_set_shape stays at 24 optional fields: its definition shows targets as required and target, still read, not at all; read back by ppt_read_slides geometry, describe and ppt_compare_slides; an empty a:effectLst shows none of the theme's effects; drawn as PowerPoint draws them, measured on screen (powerpoint/observations/shape-effects.json): a shadow's blur is a third of blurRad in standard deviations where it was a half, its direction the page's where rotWithShape is off, a soft edge gone at the outline, half opaque 0.88 of its radius in and whole two radii in (both fitted at four radii and two zooms), an inner shadow on the side its direction points to, neither on a filled shape's text, a group's effects and a level or upright line's drawn (a line with an effect vanished altogether: its filter's region was a share of a box with no height; so in Word files too, the one Word change here: a fix, its shadow's look unmeasured), radial gradients in Word's measured geometry and easing where circle, rect and shape were all circles stretched to the box; Word's drawings otherwise as before; round 75, lane r75-effects"
 
@@ -375,12 +399,20 @@ id = "slide-base-white-2026-12-09"
 reason = "a slide is drawn over opaque white beneath a background that is not opaque, whatever the theme or colour map (powerpoint/observations/slide-base-powerpoint.json, probes/slide_base_probe.py); 0.3.10's PNG kept the transparency; main's ph4-wf 033 ruling"
 
 [[decision]]
+id = "slide-creation-id-place-2026-12-24"
+reason = "a slide's p14:creationId is read, renewed and added in p:cSld/p:extLst, where PowerPoint 16.106 writes it (measured on its save, Duplicate Slide and paste); 0.1 looked in p:sld/p:extLst, where it is still read, and moves on renewal; a slide duplicated or imported always has one, as PowerPoint's have, since its record of its sample names it (UVRT_SAMPLE, on): a record on a slide it does not name is trusted only for a duplicate in the same deck; round 78, main's ruling 2026-12-24"
+
+[[decision]]
 id = "slide-implicit-background-bg1-2026-12-09"
 reason = "a slide no part of which states a background is filled with the colour map's bg1, black under a dark map (powerpoint/observations/slide-base-powerpoint.json, case dark-map-no-background); 0.3.10 drew white; main's ph4-wf 033 ruling"
 
 [[decision]]
 id = "slide-page-whole-points-2026-12-10"
 reason = "a slide is drawn on its size in whole points, halves up, as PowerPoint's PDF pages it, its members at their own place from the top left (powerpoint/observations/slide-size-powerpoint.json, probes/slide_size_probe.py); 0.3.10 drew the exact size; a slide drawn at a width or height is its page in proportion, rounded (lane ph4-pxsize)"
+
+[[decision]]
+id = "slide-placeholder-refs-2026-12-24"
+reason = "where a deck's tool takes a shape's address, s:257/title names the slide's placeholder by type, then idx, then name, and s:257.2 its shape, so an op can write $page/title or $page.2 of a slide an earlier op made; none or several is not_found with the slide's placeholders; ppt_add_slide's reply gives idx and name also where a type repeats, and ppt_add_slide's and a deck's batch's definitions say the form (0.1 took only a shape's id); main's ruling 2026-12-24 (round 77)"
 
 [[decision]]
 id = "sst-compact-on-save-2026-12-05"
@@ -421,6 +453,18 @@ reason = "ppt_set_text and ppt_add_shape runs and ppt_edit_table set_cells take 
 [[decision]]
 id = "table-style-def-2026-12-04"
 reason = "a new table takes the deck's tableStyles def, as PowerPoint gives one (observations/table-insert.json); 0.1 always took Medium Style 2 - Accent 1; used by ooxml-tools-slides add_table since its measurement, registered with its first known difference (T5e-1)"
+
+[[decision]]
+id = "text-anchor-insets-2026-12-24"
+reason = "a slide's text anchored ctr -- in a shape, a table cell, a group, columns, vertical or turned -- is centred between its insets, past them both ways where it is taller, and insets that cross leave t, ctr and b at their middle (powerpoint/observations/text-anchor-insets.json, probes/anchor_insets_probe.py), where 0.3.10 centred it in the whole box; check's text boxes take the same top; Word's SmartArt, unmeasured, stays (rules AnchorRoom::Box); round 76, lane r76-text, main's approval"
+
+[[decision]]
+id = "text-letters-apart-2026-12-24"
+reason = "each text of a slide says style font-variant-ligatures:none, a span of a script whose letters join normal, and the raster (third_party/PATCHES.md) obeys it: PowerPoint draws no ligature in any face (powerpoint/observations/text-ligatures.json), where 0.3.10 drew the faces' own; every slide's SVG gains the style and PNGs change where a face joins letters; the comparisons with 0.3.10 leave the style out (slides_svg::letters_joined); a WordArt text path of a Word page states the property already and is drawn a letter at a time, so its drawing stays; round 76, lane r76-text, main's approval"
+
+[[decision]]
+id = "text-off-slide-2026-12-24"
+reason = "off_slide names a shape whose text runs past the slide's edge out of a box inside it (`text: true`, `past` as far as the text goes), not the box alone: a title that does not wrap ran off the slide and no fact said so; the text is where the layout the picture is drawn from puts its lines, from the first to the last that shows something (blank lines around them are not text), the tolerance the box's; vertical text and columns are judged by their box; production round 76, main's ruling 2026-12-24"
 
 [[decision]]
 id = "tiles-from-rows-2026-12-23"

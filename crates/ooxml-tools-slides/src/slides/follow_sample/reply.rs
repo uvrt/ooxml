@@ -109,6 +109,38 @@ fn without_own(data: &mut Value) -> usize {
     total
 }
 
+/// `data`'s `kept_boxes` within `room` characters: each number's copies counted, then the
+/// shapes past the room counted under `more`; whether anything was.
+fn fewer_boxes(data: &mut Value, room: usize) -> bool {
+    let Some(kept) = data.get_mut("kept_boxes").filter(|k| python_chars(k) > room) else {
+        return false;
+    };
+    let mut size = 0;
+    let entries = kept.as_array_mut().map(std::mem::take).unwrap_or_default();
+    let (mut held, mut more) = (Vec::new(), 0);
+    for mut entry in entries {
+        for copies in entry
+            .get_mut("copies")
+            .and_then(Value::as_object_mut)
+            .into_iter()
+            .flat_map(|c| c.values_mut())
+        {
+            *copies = Value::from(copies.as_object().map_or(0, serde_json::Map::len));
+        }
+        size += python_chars(&entry) + 2;
+        if size <= room {
+            held.push(entry);
+        } else {
+            more += 1;
+        }
+    }
+    if more > 0 {
+        held.push(serde_json::json!({"more": more}));
+    }
+    *kept = Value::from(held);
+    true
+}
+
 /// `full` within `budget` characters: else `brief` (changed shapes counted), then the `own`
 /// entries counted (where `own`), then copies left out (listed), those needing attention
 /// kept first (0.1's `_fit`); with the notes saying so.
@@ -126,6 +158,13 @@ fn within(full: Value, budget: usize, mut data: Value, own: bool) -> (Value, Vec
         notes.push(
             "not_followed entries of kind own (the copy's own content, kept) are counted per copy under own; \
              name a copy in copies with preview: true to list them"
+                .to_owned(),
+        );
+    }
+    if fewer_boxes(&mut data, budget / 2) {
+        notes.push(
+            "kept_boxes counts the copies of each number to keep the reply small; name a copy in copies with preview: \
+             true to see its own"
                 .to_owned(),
         );
     }

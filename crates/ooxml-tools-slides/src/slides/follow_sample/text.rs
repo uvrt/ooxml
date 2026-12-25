@@ -14,8 +14,8 @@
 
 use super::bring::{Sides, Unbrought};
 use super::canon::{canon, Canon, Targets};
-use super::colours::Choice;
 use super::pair::{replace, Pair, STRUCTURE};
+use super::whose::Choice;
 use ooxml_schema::orders::local::{PARAGRAPH, RUN_PROPERTIES, TEXT_BODY};
 use ooxml_slides::sample_colours::fill_in;
 use ooxml_xml::owned::Owned;

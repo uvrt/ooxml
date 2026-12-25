@@ -1,0 +1,41 @@
+# How the dependencies stay current: one pull request a week per group below, to the newest
+# versions, major ones included, each at least seven days old.  A security fix does not wait
+# for the week or the seven days (Dependabot's security updates, a repository setting).
+# A cargo pull request fails the changelog check (tools/ci.py plan) until its reviewer adds
+# ooxml-core's fragment: that is the review.  Nothing is pinned away: an update that breaks
+# something is fixed.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directories: ["/", "/fuzz"]
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
+    groups:
+      # The crates a drawing's pixels, glyphs or path data come from: their pull request
+      # needs the drawings compared before and after (third_party/PATCHES.md, step 3).
+      drawing:
+        patterns: ["fax", "fontdb", "gif", "harfrust", "image-webp", "imagesize", "jpeg-decoder", "kurbo", "png",
+                   "read-fonts", "skrifa", "svgtypes", "tiff", "tiny-skia*", "weezl", "zune-*"]
+      cargo:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directories: ["/", "/.github/actions/*"]
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: pip
+    directories: ["/python/*"]
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
+    # Our own packages are not on PyPI, where their names could be anyone's.
+    ignore:
+      - dependency-name: "docx-agent"
+      - dependency-name: "docx2svg"
+      - dependency-name: "ooxml-*"
+      - dependency-name: "pptx-agent"
+      - dependency-name: "xlsx-agent"
+    groups:
+      python:
+        patterns: ["*"]

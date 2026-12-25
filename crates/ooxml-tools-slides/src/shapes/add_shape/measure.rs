@@ -201,7 +201,7 @@ fn preset_shape(
         frame,
         language,
     };
-    let element = form.element(working, host, (&plain, "items"), &shape)?;
+    let element = form.element(working, host, (&plain, &[]), &shape)?;
     let tree = working.tree(&host.part)?;
     let root = with_shape_added(tree.root(), element)
         .ok_or_else(|| ToolError::internal(format!("{} has no shape tree", host.part), WHERE))?;

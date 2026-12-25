@@ -12,24 +12,30 @@
 //! Must not: match shapes (`ooxml_slides::matching`) or change the deck but through the edit.
 
 mod apply;
+mod boxes;
 mod bring;
 mod canon;
 mod colours;
 pub mod engine;
 pub mod fit_report;
+mod kept;
 mod memory;
+mod own_numbers;
 mod pair;
+mod put_in;
 pub mod reply;
 mod restack;
 mod table;
 mod text;
+mod whose;
 
 use crate::args::{FollowSample, FollowSampleRemove, FollowSampleReport};
 use crate::call::DeckCall;
 use crate::like_shapes::top_shapes;
 use crate::place::slide_at;
 use crate::read::read_slides::number;
-use colours::Why;
+use crate::text::{resolve_at, shape_options};
+use apply::shape_ids;
 use engine::{following_json, CopyFollow, Follow};
 use ooxml_fonts::OfficeTables;
 use ooxml_slides::copies_of::{find_copies, Candidate, Found, NearWhy, NothingTells};
@@ -37,8 +43,9 @@ use ooxml_slides::{Deck, SlideEntry};
 use ooxml_tools::Done;
 use ooxml_tools::{IntOrStr, Refusal, ToolError, ToolResult, WayOut};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
+use whose::Why;
 
 /// `ppt_follow_sample`.
 #[must_use]
@@ -56,6 +63,8 @@ struct Settled<'d> {
     copies: Vec<u32>,
     found: Option<Found>,
     warnings: Vec<String>,
+    /// The ids of the sample's shapes whose look every copy takes.
+    take: BTreeSet<String>,
 }
 
 /// The copies made to follow the sample (or, previewing, a draft of the deck), and the reply.
@@ -68,6 +77,8 @@ fn followed(args: &FollowSample, call: &DeckCall<'_>, settled: Settled<'_>) -> R
         remove: args.remove.unwrap_or(FollowSampleRemove::Auto),
         measuring: call.measuring(),
         reports: Mutex::new(Vec::new()),
+        take: settled.take,
+        kept: Mutex::new(Vec::new()),
     };
     if preview {
         call.editor()?.preview(&edit)?;
@@ -85,8 +96,9 @@ fn followed(args: &FollowSample, call: &DeckCall<'_>, settled: Settled<'_>) -> R
             .cloned()
             .unwrap_or_else(|| Value::Array(Vec::new()))
     });
-    let full = following_json(&sample, &copies, preview, near.as_ref(), false);
-    let brief = following_json(&sample, &copies, preview, near.as_ref(), true);
+    let kept = edit.kept();
+    let full = following_json(&sample, &copies, &kept, preview, near.as_ref(), false);
+    let brief = following_json(&sample, &copies, &kept, preview, near.as_ref(), true);
     let actionable = args.report == Some(FollowSampleReport::Actionable);
     let made = reply::reply(
         full,
@@ -95,7 +107,15 @@ fn followed(args: &FollowSample, call: &DeckCall<'_>, settled: Settled<'_>) -> R
         actionable,
         preview,
     );
-    let mut done = Done::new(made.summary);
+    let unrecorded = copies.iter().filter(|c| c.is_unrecorded()).count();
+    let mut summary = made.summary;
+    if unrecorded > 0 {
+        summary.push_str(&format!(
+            "; {unrecorded} with no record of the sample's sizes and places: their own kept, so a shape the \
+             sample moved is not followed there without take (kept_boxes)"
+        ));
+    }
+    let mut done = Done::new(summary);
     if !preview {
         done.changed = copies
             .iter()
@@ -107,6 +127,19 @@ fn followed(args: &FollowSample, call: &DeckCall<'_>, settled: Settled<'_>) -> R
     done.warnings = settled.warnings;
     done.warnings.extend(made.notes);
     done.warnings.extend(colour_notes(&copies));
+    let lost: Vec<&str> = copies
+        .iter()
+        .filter(|c| c.colours.lost)
+        .map(|c| c.slide.as_str())
+        .collect();
+    if !lost.is_empty() {
+        done.warnings.push(format!(
+            "take: {} cop{} lost a size, place or colour of their own there: {}",
+            lost.len(),
+            if lost.len() == 1 { "y" } else { "ies" },
+            lost.join(", ")
+        ));
+    }
     Ok(done)
 }
 
@@ -160,6 +193,7 @@ fn settled<'d>(args: &FollowSample, call: &DeckCall<'d>) -> Result<Settled<'d>, 
         here: named.is_none(),
         office: call.office,
     };
+    let take = taken(&sample, args.take.as_deref().unwrap_or_default())?;
     let named = copies(call.deck, args.copies.as_deref(), &sample, &mut warnings)?;
     let (copies, found) = match named {
         Some(named) => (named.iter().map(|entry| entry.id).collect(), None),
@@ -177,7 +211,36 @@ fn settled<'d>(args: &FollowSample, call: &DeckCall<'d>) -> Result<Settled<'d>, 
         copies,
         found,
         warnings,
+        take,
     })
+}
+
+/// The `cNvPr@id`s of the sample's shapes `take` names, a group's members with it.
+///
+/// # Errors
+/// At `take[i]`, an address that names no shape (`not_found`), or one of another slide
+/// (`invalid_arguments`, the sample's shapes listed).
+fn taken(sample: &Sample<'_>, take: &[String]) -> Result<BTreeSet<String>, ToolError> {
+    let mut out = BTreeSet::new();
+    for (index, address) in take.iter().enumerate().filter(|(_, a)| !a.is_empty()) {
+        let at = format!("take[{index}]");
+        let found = resolve_at(sample.deck, address, &at)?;
+        if found.part != sample.entry.part {
+            let options = shape_options(sample.deck, &sample.entry.part, &sample.entry.id.to_string());
+            let way_out = WayOut::names(options).unwrap_or_else(|| WayOut::one(Value::from("describe")));
+            let message = format!(
+                "{address} is not on the sample {}: take names its shapes",
+                sample.address()
+            );
+            return Err(ToolError::refusal(Refusal::InvalidArguments, message, way_out).at(at));
+        }
+        if let Some(shape) = found.element(sample.deck) {
+            let mut ids = Vec::new();
+            shape_ids(&shape, &mut ids);
+            out.extend(ids);
+        }
+    }
+    Ok(out)
 }
 
 /// The sample slide, its deck, and whether that is the copies' deck.
