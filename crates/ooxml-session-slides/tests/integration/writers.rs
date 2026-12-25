@@ -33,7 +33,9 @@
 //! rows and cells changed, and new shapes with a paragraph or fitted to their text. Since
 //! CF-D3 the other editor also comments ([`comment_call`]: a thread on a slide or a shape, or
 //! a reply), and the writers reply as well as comment: both sides' comments merge by comment;
-//! both sides also add and duplicate layouts ([`layout_call`]), which merge by layout. No
+//! both sides also add and duplicate layouts ([`layout_call`]), which merge by layout, and add
+//! shapes to one layout; the other editor makes groups of new shapes ([`grouped`]). Every shape
+//! id is once in its part in every version. No
 //! committed call sent an address given before for something else than their version brought
 //! under it ([`Rule`]).
 
@@ -142,10 +144,34 @@ fn their_file(bytes: &Arc<[u8]>, rng: &mut Rng) -> Arc<[u8]> {
             _ => real_call(&other, &doc, rng, "their writer", n),
         };
         if op.0 != "undo" && run(&other, "their writer", &op).is_some() {
+            if op.0 == "ppt_add_shape" && rng.below(2) == 0 {
+                grouped(&other, &doc, op);
+            }
             break;
         }
     }
     other.save(&doc).unwrap().into()
+}
+
+/// The new shape the call `op` added to a slide of `doc`, and one more such, grouped: new
+/// members in a new group, under ids the writers draw too. (A layout holds no group.)
+fn grouped(session: &Session, doc: &DocId, op: Op) {
+    let slide = op.1["slide"].as_str().unwrap_or_default().to_owned();
+    if !slide.starts_with("s:") || run(session, "their writer", &op).is_none() {
+        return;
+    }
+    let deck = Deck::read(session.snapshot(doc).unwrap().package().clone()).unwrap();
+    let id = slide.trim_start_matches("s:").parse().unwrap();
+    let index = deck.shape_index(&deck.slide(id).unwrap().part).unwrap();
+    let top: Vec<String> = index
+        .shapes()
+        .iter()
+        .filter(|s| s.path.len() == 1)
+        .map(|s| format!("{id}.{}", s.local))
+        .collect();
+    let targets = top.get(top.len().saturating_sub(2)..).unwrap_or_default();
+    let arguments = serde_json::json!({"doc": doc.to_string(), "targets": targets, "action": "group"});
+    run(session, "their writer", &Op("ppt_arrange".into(), arguments));
 }
 
 /// Another editor's call on one shape of a slide (CF-D2: the writers work on the same
@@ -172,7 +198,8 @@ fn shape_call(session: &Session, doc: &DocId, rng: &mut Rng, n: usize) -> Op {
     let text = format!("their writer {n}");
     let pick = rng.below(100);
     if top.is_empty() || pick >= 75 {
-        return new_shape(rng, &d, &format!("s:{}", slide.id), &text);
+        let sheet = sheet_of(rng, slide.id);
+        return new_shape(rng, &d, &sheet, &text);
     }
     let target = &top[rng.below(top.len())];
     let (name, arguments) = match pick {
@@ -233,7 +260,16 @@ fn reply_call(deck: &Deck, rng: &mut Rng, d: &str, author: &str, text: &str) -> 
     ))
 }
 
-/// A new shape on the slide `sid`: a text box of plain text, of a paragraph, or fitted to
+/// Where a new shape goes: the slide `slide`, or one time in eight the first layout, which both
+/// sides so add shapes to.
+fn sheet_of(rng: &mut Rng, slide: u32) -> String {
+    if rng.below(8) == 0 {
+        return "L1".to_owned();
+    }
+    format!("s:{slide}")
+}
+
+/// A new shape on the slide or layout `sid`: a text box of plain text, of a paragraph, or fitted to
 /// its text.
 fn new_shape(rng: &mut Rng, d: &str, sid: &str, text: &str) -> Op {
     let (x, y) = (rng.below(600), rng.below(400));
@@ -244,7 +280,8 @@ fn new_shape(rng: &mut Rng, d: &str, sid: &str, text: &str) -> Op {
             item.as_object_mut().unwrap().remove("text");
             item["paragraphs"] = serde_json::json!([{"runs": [{"text": text, "bold": true}], "bullet": "bullet"}]);
         }
-        _ => item["fit_height"] = Value::Bool(true),
+        // (refused on a layout, once a preview has drawn an id: no commit of the call's)
+        _ => item["fit_height"] = Value::Bool(sid != "L1"),
     }
     Op(
         "ppt_add_shape".into(),
@@ -331,8 +368,10 @@ fn ledger(version: &AnyVersion) -> (BTreeMap<u32, Vec<String>>, Seen) {
     (file_ids(version.package()), seen)
 }
 
-/// Each slide's `sldId` in order, with the shape ids of its part.
+/// Each slide's `sldId` in order, with the shape ids of its part: no id twice, here or in a
+/// layout or master.
 fn file_ids(package: &Package) -> BTreeMap<u32, Vec<String>> {
+    crate::one_id::each_once(package);
     let deck = Deck::read(package.clone()).unwrap();
     deck.slides()
         .iter()
@@ -394,7 +433,8 @@ fn real_call(session: &Session, doc: &DocId, rng: &mut Rng, writer: &str, n: usi
     let sid = format!("s:{}", slide.id);
     let pick = rng.below(100);
     if top.is_empty() || (50..56).contains(&pick) {
-        return new_shape(rng, &d, &sid, &text);
+        let sheet = sheet_of(rng, slide.id);
+        return new_shape(rng, &d, &sheet, &text);
     }
     let (target, _) = &top[rng.below(top.len())];
     let of = |kind: &str| -> Vec<&String> { top.iter().filter(|(_, k)| *k == Some(kind)).map(|(a, _)| a).collect() };

@@ -20,6 +20,7 @@
 //!
 //! Must not: decide what a call may do (the tool does), or stamp, measure or commit.
 
+use crate::copies::{rebuilt, with_attribute};
 use crate::new_parts::{a, A, R};
 use crate::slide_list::{creation_id_of, without_comments};
 use crate::{ShapeIndex, SlideEntry, SlidesError};
@@ -30,7 +31,7 @@ use ooxml_opc::write::{unused_name, with_override, with_relationship};
 use ooxml_opc::Package;
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, elements, local, text};
-use ooxml_xml::{Element, Tree};
+use ooxml_xml::{Children, Element, Node, Tree};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -527,6 +528,54 @@ impl ShapeAnchor {
             creation: creation_id(element),
         })
     }
+}
+
+/// The comments part of the slide `slide_part` in `package` with each thread that `from`
+/// (another editor's version of the deck) has not anchored to the shapes it was on, given the
+/// `cNvPr` ids renumbered on the slide (`ids`: before, and after); with its name. `None` where no
+/// such thread is on one.
+///
+/// # Errors
+/// The package's for a part it cannot read.
+pub fn anchors_following(
+    package: &Package,
+    from: &Package,
+    slide_part: &str,
+    ids: &BTreeMap<String, u64>,
+) -> Result<Option<(String, Tree)>, SlidesError> {
+    let Some(part) = comments_part(package, slide_part)? else {
+        return Ok(None);
+    };
+    let theirs = match comments_part(from, slide_part)? {
+        Some(part) => Some(xml(from, &part)?),
+        None => None,
+    };
+    let theirs: BTreeSet<&str> = theirs
+        .iter()
+        .flat_map(|tree| elements(tree.root()).filter_map(|cm| attr(cm, "id")))
+        .collect();
+    let tree = xml(package, &part)?;
+    let mut changed = false;
+    let mut children = tree.root().children().to_vec();
+    for node in &mut children {
+        let Some(cm) = node.as_element().filter(|e| local(e) == "cm") else {
+            continue;
+        };
+        if attr(cm, "id").is_some_and(|id| theirs.contains(id)) {
+            continue;
+        }
+        let anchored = rebuilt(cm, &mut Vec::new(), &mut |element, _| {
+            let id = MONIKERS
+                .iter()
+                .any(|(_, moniker)| *moniker == local(element))
+                .then(|| ids.get(attr(element, "id")?))??;
+            changed = true;
+            Some(with_attribute(element, "id", &id.to_string()))
+        });
+        *node = Node::Element(Arc::new(anchored));
+    }
+    let root = || tree.root().with_children(Children::from_vec(children));
+    Ok(changed.then(|| (part, tree.with_root(Arc::new(root())))))
 }
 
 /// The `a16:creationId` `element` (itself included) holds: the first.

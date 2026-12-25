@@ -1,7 +1,8 @@
 //! Owns: a deck's undo scopes ([`UndoScopes`]): a slide's parts and its layout's and
 //! master's ([`ooxml_tools_slides::undo_scope::slide_scope`]), every layout and master the
 //! parts every slide shares, a part's key (the part, a shape or anything in it) named by its
-//! part.
+//! part. A scope given for a slide renumbered since is refused, both named
+//! ([`crate::addresses::named`]).
 //!
 //! Must not: take back a step (the session does), or read a slide's content.
 
@@ -17,8 +18,9 @@ pub(crate) struct SlideScopes;
 
 impl UndoScopes<DeckDoc> for SlideScopes {
     fn keys(&self, at: &DeckDoc, scope: &str) -> Result<KeySet<DeckKey>, ToolError> {
+        let scope = crate::addresses::named(at.given(), scope, "scope")?;
         let deck = read(at)?;
-        Ok(KeySet::of(slide_scope(&deck, scope)?.into_iter().flat_map(whole)))
+        Ok(KeySet::of(slide_scope(&deck, &scope)?.into_iter().flat_map(whole)))
     }
 
     fn shared(&self, at: &DeckDoc) -> KeySet<DeckKey> {

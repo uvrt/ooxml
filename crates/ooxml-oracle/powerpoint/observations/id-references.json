@@ -1,0 +1,134 @@
+{
+ "probe": "id-references",
+ "date": "2026-12-25",
+ "locale": "en_US",
+ "powerpoint": "16.106",
+ "given": {
+  "shapes": [
+   [
+    "Tree id",
+    1
+   ],
+   [
+    "Given group",
+    9
+   ],
+   [
+    "In group",
+    5
+   ],
+   [
+    "Twin 1",
+    7
+   ],
+   [
+    "Twin 2",
+    7
+   ],
+   [
+    "To group",
+    10
+   ],
+   [
+    "To twin",
+    11
+   ]
+  ],
+  "glue": {
+   "To group": {
+    "stCxn": [
+     "Tree id"
+    ],
+    "endCxn": [
+     "In group"
+    ]
+   },
+   "To twin": {
+    "stCxn": [
+     "In group"
+    ],
+    "endCxn": [
+     "Twin 1",
+     "Twin 2"
+    ]
+   }
+  },
+  "animated": [
+   [
+    "Tree id"
+   ],
+   [
+    "In group"
+   ]
+  ],
+  "built": [
+   [
+    "Tree id"
+   ],
+   [
+    "In group"
+   ]
+  ]
+ },
+ "outcome": "done",
+ "saved": {
+  "shapes": [
+   [
+    "Tree id",
+    2
+   ],
+   [
+    "Given group",
+    9
+   ],
+   [
+    "In group",
+    5
+   ],
+   [
+    "Twin 1",
+    7
+   ],
+   [
+    "Twin 2",
+    3
+   ],
+   [
+    "To group",
+    10
+   ],
+   [
+    "To twin",
+    11
+   ]
+  ],
+  "glue": {
+   "To group": {
+    "stCxn": [],
+    "endCxn": [
+     "In group"
+    ]
+   },
+   "To twin": {
+    "stCxn": [
+     "In group"
+    ],
+    "endCxn": [
+     "Twin 1"
+    ]
+   }
+  },
+  "animated": [
+   [],
+   [
+    "In group"
+   ]
+  ],
+  "built": [
+   [],
+   [
+    "In group"
+   ]
+  ]
+ }
+}
