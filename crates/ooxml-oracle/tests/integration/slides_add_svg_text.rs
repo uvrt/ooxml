@@ -121,16 +121,15 @@ fn lines_set_by_hand_wrap_too() {
 /// one the shape has no room for stays, and that is said.
 #[test]
 fn a_wrapped_text_goes_into_its_shape() {
-    let text = |y: u32| {
+    let text = |y: f64| {
         format!(
             "<text id='t' x='300' y='{y}' font-size='16' text-anchor='middle' style='inline-size:240px'>{LONG}</text>"
         )
     };
     // (where its first baseline stands for its middle to be at 200)
-    let (_, alone) = made(&text(200));
+    let (_, alone) = made(&text(200.0));
     let own = boxed(&alone, "t");
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let y = (400.0 - own[1] - own[3] / 2.0).round() as u32;
+    let y = (400.0 - own[1] - own[3] / 2.0).round();
     let over = |height: u32| {
         let top = 200 - height / 2;
         let card = format!("<rect id='card' x='100' y='{top}' width='400' height='{height}' fill='#eee'/>");
