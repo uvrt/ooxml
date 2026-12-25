@@ -79,6 +79,10 @@ id = "columns-spacing-2026-12-02"
 reason = "PowerPoint's text columns stand spcCol apart; lane ph4-r1, main's ruling"
 
 [[decision]]
+id = "comment-slide-creation-id-2026-12-25"
+reason = "a new comment thread names its slide by the p14:creationId in p:cSld/p:extLst (slide-creation-id-place-2026-12-24), and a slide's new comments part is named modernComment_<sldId hex>_<that id hex>.xml, as PowerPoint 16.106 writes both (powerpoint/observations/comment-slide-ids.json); 0.1 looked in p:sld/p:extLst and wrote 0 in a deck PowerPoint had saved; a thread that names 0 is shown by PowerPoint, which gives it the id at its save, and found here by its slide; round 78, lane r78-rest, main's approval"
+
+[[decision]]
 id = "contrast-over-pictures-2026-12-23"
 reason = "a deck's check and render facts hold text over a PNG or JPEG picture to the picture's colours behind it (an estimate, `sampled`), and list text whose background cannot be told under contrast_unknown, counted apart; 0.1 listed it in contrast with behind unknown and counted it below the ratio, and its contrast_note said so; production round 74, request 6, main's approval of the plan"
 
