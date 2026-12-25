@@ -594,6 +594,8 @@ impl<P: Reopen> TiffRows<P> {
                 let cols = self.chunk.0.min(self.size.0 - col * self.chunk.0);
                 let index = (plane as u32 * self.down + b) * self.across + col;
                 *width = cols;
+                // a tile past the page's right edge is stored whole
+                let stored = self.chunk.0;
                 match &self.coding {
                     Coding::Crate => {
                         let Some(decoder) = self.decoders.get_mut(plane) else {
@@ -638,7 +640,7 @@ impl<P: Reopen> TiffRows<P> {
                     }
                     &Coding::Indexed { compression, predictor } => {
                         let raw = self.raw(index as usize)?;
-                        *stride = (cols as usize * usize::from(self.bits)).div_ceil(8);
+                        *stride = (stored as usize * usize::from(self.bits)).div_ceil(8);
                         *data = decompressed(compression, &raw, *stride * rows as usize)?;
                         if predictor {
                             for row in data.chunks_exact_mut((*stride).max(1)) {
@@ -653,10 +655,10 @@ impl<P: Reopen> TiffRows<P> {
                     coding => {
                         let fax = coding.clone();
                         let raw = self.raw(index as usize)?;
-                        *stride = cols.div_ceil(8) as usize;
+                        *stride = stored.div_ceil(8) as usize;
                         data.clear();
                         data.resize(*stride * rows as usize, 0);
-                        bilevel(&fax, &raw, cols, data, *stride)?;
+                        bilevel(&fax, &raw, stored, data, *stride)?;
                     }
                 }
             }
