@@ -12,6 +12,13 @@ use crate::store::{CellRef, Decoded, RowView};
 use crate::{Area, Cell};
 use std::cell::RefCell;
 
+/// Whether a cell holds something: a value of type `t`, or a formula, whatever is saved of its
+/// value. The rule of where a table's rows end: at the first row that holds nothing. It reads no
+/// value of a formula, so a table has the same rows before its workbook is calculated and after.
+pub(crate) fn holds_something(t: ValueType, formula: bool) -> bool {
+    formula || t != ValueType::Blank
+}
+
 /// A cell's value and type, read by its place.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct CellValue {
@@ -33,7 +40,8 @@ pub(crate) struct CellsAt<'w> {
 }
 
 impl<'w> CellsAt<'w> {
-    pub(super) fn new(cells: Decoded, pass: Pass<'w>, facts: SheetFacts) -> Self {
+    pub(super) fn new(cells: Decoded, mut pass: Pass<'w>, facts: SheetFacts) -> Self {
+        pass.fills = None; // read in any order, and no value of it is given
         CellsAt {
             read: Some((cells, RefCell::new(pass))),
             facts,
@@ -104,6 +112,15 @@ impl<'w> CellsAt<'w> {
 
     /// Whether every cell of `row` from `left` to `right` holds nothing.
     pub(crate) fn blank_across(&self, row: u32, left: u32, right: u32) -> bool {
+        self.none_across(row, (left, right), |c| c.t != ValueType::Blank)
+    }
+
+    /// Whether no cell of `row` from `left` to `right` [`holds_something`]: a table's rows end.
+    pub(crate) fn ends_at(&self, row: u32, left: u32, right: u32) -> bool {
+        self.none_across(row, (left, right), |c| holds_something(c.t, c.formula))
+    }
+
+    fn none_across(&self, row: u32, (left, right): (u32, u32), is: impl Fn(&CellValue) -> bool) -> bool {
         let mut columns = Vec::new();
         self.cells_at(row, &mut |_, cell| {
             if (left..=right).contains(&cell.column()) {
@@ -111,7 +128,9 @@ impl<'w> CellsAt<'w> {
             }
         });
         columns.dedup();
-        columns.iter().all(|column| self.blank(row, *column))
+        !columns
+            .iter()
+            .any(|column| self.cell(row, *column).is_some_and(|c| is(&c)))
     }
 
     /// The numbers of the rows from `top` to `bottom` that hold a cell, in order.

@@ -318,7 +318,7 @@ impl Lexer<'_> {
     fn starts_token(&self, i: usize) -> bool {
         match i.checked_sub(1).and_then(|b| self.at(b)) {
             None => true,
-            Some(before) => !(before.is_alphanumeric() || "_.\\]?".contains(before)),
+            Some(before) => !(before.is_alphanumeric() || matches!(before, '_' | '.' | '\\' | ']' | '?')),
         }
     }
 
@@ -423,7 +423,7 @@ impl Lexer<'_> {
     /// `$` follows.
     fn boundary(&self, j: usize) -> bool {
         self.at(j)
-            .is_none_or(|c| !(c.is_alphanumeric() || "_.\\?([$".contains(c)))
+            .is_none_or(|c| !(c.is_alphanumeric() || matches!(c, '_' | '.' | '\\' | '?' | '(' | '[' | '$')))
     }
 
     /// The end of a cell, range or whole-column reference at `i` (`_span`), or `None`.
@@ -509,7 +509,7 @@ impl Lexer<'_> {
 
 /// A character a name, a function, a sheet or a reference is spelled with (`_WORD`).
 fn word_char(c: char) -> bool {
-    c.is_ascii_alphanumeric() || "_.\\?$".contains(c) || u32::from(c) >= 0xA1
+    c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '\\' | '?' | '$') || u32::from(c) >= 0xA1
 }
 
 #[cfg(test)]

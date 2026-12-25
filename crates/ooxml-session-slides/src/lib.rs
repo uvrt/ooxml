@@ -13,6 +13,7 @@
 //! implement a tool's logic (`ooxml-tools-slides` does), or depend on `ooxml-host`.
 #![forbid(unsafe_code)]
 
+mod addresses;
 mod arrival;
 mod call;
 mod check_memo;

@@ -10,7 +10,7 @@
 //! anything is decoded); read a kind it does not show as the TIFF says (refused, naming it).
 
 use crate::jpegdec::JpegReader;
-use crate::rows::{demultiplied, to_srgb, within};
+use crate::rows::{demultiplied, to_srgb, within, Reading};
 use crate::{PictureFormat, PrepareError, Reopen};
 use fax::decoder::{DecodeStatus, Group4Decoder};
 use fax::BitReader;
@@ -241,6 +241,8 @@ pub(crate) struct TiffRows<P: Reopen> {
     pub alpha: bool,
     pub palette: bool,
     pub grey: bool,
+    /// What a 0 and a 1 show where a pixel is one bit and [`TiffRows::next`]'s rows are them.
+    pub bilevel: Option<[[u8; 4]; 2]>,
     pub notes: Vec<String>,
 }
 
@@ -467,6 +469,17 @@ fn check_band(
     )))
 }
 
+/// What a reader should know of a page of `bits`-bit samples.
+fn notes(decoder: &mut Decoder<impl Read + Seek>, bits: u64) -> Vec<String> {
+    let notes = [
+        decoder
+            .more_images()
+            .then(|| "this TIFF has more than one page: its first is prepared".to_string()),
+        (bits == 16).then(|| "its 16-bit samples were scaled to 8 bits (v × 255 / 65535)".to_string()),
+    ];
+    notes.into_iter().flatten().collect()
+}
+
 /// A decoder of the part at its first page, its bands within [`BAND_BYTES`].
 fn reader<P: Reopen>(part: &Arc<Mutex<P>>) -> Result<Decoder<Seeker<Shared<P>>>, PrepareError> {
     let seeker = Seeker::new(Shared(Arc::clone(part)))?;
@@ -483,7 +496,7 @@ impl<P: Reopen> TiffRows<P> {
         let part = Arc::new(Mutex::new(part));
         let mut decoder = reader(&part)?;
         let size = decoder.dimensions().map_err(tiff_error)?;
-        within(FORMAT, size.0, size.1, false)?;
+        within(FORMAT, size.0, size.1, Reading::Bits)?;
         let compression = unsigned(&mut decoder, Tag::Compression)?.unwrap_or(1);
         let samples = Samples::read(&mut decoder)?;
         let reversed = unsigned(&mut decoder, Tag::FillOrder)? == Some(2);
@@ -523,17 +536,12 @@ impl<P: Reopen> TiffRows<P> {
         let srgb = matches!(model, Model::Rgb(_) | Model::Palette(_) | Model::Rgba)
             .then(|| profile(&mut decoder))
             .flatten();
-        let notes = [
-            decoder
-                .more_images()
-                .then(|| "this TIFF has more than one page: its first is prepared".to_string()),
-            (bits == 16).then(|| "its 16-bit samples were scaled to 8 bits (v × 255 / 65535)".to_string()),
-        ];
+        let notes = notes(&mut decoder, bits);
         let mut decoders = vec![decoder];
         for _ in 1..planes {
             decoders.push(reader(&part)?);
         }
-        Ok(TiffRows {
+        let mut rows = TiffRows {
             decoders,
             size,
             chunk,
@@ -557,8 +565,27 @@ impl<P: Reopen> TiffRows<P> {
             next_y: 0,
             line: Vec::new(),
             scaled: scaled(bits),
-            notes: notes.into_iter().flatten().collect(),
-        })
+            bilevel: None,
+            notes,
+        };
+        rows.bilevel = rows.two_colours();
+        if rows.bilevel.is_none() {
+            within(FORMAT, size.0, size.1, Reading::Rows)?;
+        }
+        Ok(rows)
+    }
+
+    /// What a 0 and a 1 show, where [`TiffRows::next`]'s rows are one bit a pixel, unbroken.
+    fn two_colours(&mut self) -> Option<[[u8; 4]; 2]> {
+        let unbroken = self.across == 1 || self.chunk.0.is_multiple_of(8);
+        if self.bits != 1 || self.samples != 1 || self.decoders.len() != 1 || !unbroken {
+            return None;
+        }
+        self.line = vec![0, 1];
+        let mut shown = Vec::new();
+        self.convert(&mut shown);
+        to_srgb(self.srgb.as_deref(), &mut shown);
+        shown.as_chunks::<4>().0.first_chunk::<2>().copied()
     }
 
     pub(crate) fn size(&self) -> (u32, u32) {
@@ -594,6 +621,8 @@ impl<P: Reopen> TiffRows<P> {
                 let cols = self.chunk.0.min(self.size.0 - col * self.chunk.0);
                 let index = (plane as u32 * self.down + b) * self.across + col;
                 *width = cols;
+                // a tile past the page's right edge is stored whole
+                let stored = self.chunk.0;
                 match &self.coding {
                     Coding::Crate => {
                         let Some(decoder) = self.decoders.get_mut(plane) else {
@@ -638,7 +667,7 @@ impl<P: Reopen> TiffRows<P> {
                     }
                     &Coding::Indexed { compression, predictor } => {
                         let raw = self.raw(index as usize)?;
-                        *stride = (cols as usize * usize::from(self.bits)).div_ceil(8);
+                        *stride = (stored as usize * usize::from(self.bits)).div_ceil(8);
                         *data = decompressed(compression, &raw, *stride * rows as usize)?;
                         if predictor {
                             for row in data.chunks_exact_mut((*stride).max(1)) {
@@ -653,12 +682,9 @@ impl<P: Reopen> TiffRows<P> {
                     coding => {
                         let fax = coding.clone();
                         let raw = self.raw(index as usize)?;
-                        *stride = cols.div_ceil(8) as usize;
+                        *stride = stored.div_ceil(8) as usize;
                         data.clear();
-                        data.resize(*stride * rows as usize, 0);
-                        let width =
-                            u16::try_from(cols).map_err(|_| refused("its CCITT rows are over 65,535 pixels"))?;
-                        bilevel(&fax, &raw, width, data, *stride)?;
+                        bilevel(&fax, &raw, stored, data, *stride, rows as usize)?;
                     }
                 }
             }
@@ -668,7 +694,18 @@ impl<P: Reopen> TiffRows<P> {
         Ok(())
     }
 
-    /// The next row, straight RGBA, into `out`; `false` after the last.
+    /// The bytes a chunk's row of `width` pixels takes, as decoded.
+    fn row_bytes(&self, width: u32) -> usize {
+        let bits = if self.model == Model::Rgba {
+            32
+        } else {
+            self.samples * usize::from(self.bits)
+        };
+        (width as usize * bits).div_ceil(8)
+    }
+
+    /// The next row as decoded into `out`: its chunks' rows one after another (plane by plane),
+    /// 0 past their data's end; `false` after the last.
     pub(crate) fn next(&mut self, out: &mut Vec<u8>) -> Result<bool, PrepareError> {
         let y = self.next_y;
         if y >= self.size.1 {
@@ -680,41 +717,57 @@ impl<P: Reopen> TiffRows<P> {
         }
         let in_band = (y - b * self.chunk.1) as usize;
         out.clear();
-        if self.model == Model::Rgba {
-            for (data, stride, width) in &self.band {
-                let at = in_band * stride;
-                out.extend_from_slice(data.get(at..at + *width as usize * 4).unwrap_or_default());
-            }
-            out.resize(self.size.0 as usize * 4, 0);
-        } else {
-            self.samples_of(in_band);
-            self.convert(out);
+        for (data, stride, width) in &self.band {
+            let end = out.len() + self.row_bytes(*width);
+            let row = data.get(in_band * stride..).unwrap_or_default();
+            out.extend_from_slice(row.get(..end - out.len()).unwrap_or(row));
+            out.resize(end, 0);
         }
-        to_srgb(self.srgb.as_deref(), out);
         self.next_y += 1;
         Ok(true)
     }
 
-    /// Row `in_band` of the band's samples, interleaved, into `line`.
-    fn samples_of(&mut self, in_band: usize) {
+    /// A row [`TiffRows::next`] gave, as straight RGBA into `out`.
+    pub(crate) fn straight(&mut self, row: &[u8], out: &mut Vec<u8>) {
+        out.clear();
+        if self.model == Model::Rgba {
+            out.extend_from_slice(row);
+        } else {
+            self.samples_of(row);
+            self.convert(out);
+        }
+        to_srgb(self.srgb.as_deref(), out);
+    }
+
+    /// The samples of a row [`TiffRows::next`] gave, interleaved, into `line`.
+    fn samples_of(&mut self, mut rest: &[u8]) {
         let n = if self.planar { self.decoders.len() } else { self.samples };
         self.line.clear();
         self.line.resize(self.size.0 as usize * n, 0);
         let bits = usize::from(self.bits);
         let across = self.across as usize;
-        for (k, (data, stride, width)) in self.band.iter().enumerate() {
+        for (k, (_, _, width)) in self.band.iter().enumerate() {
             let (plane, col) = (k / across, k % across);
-            let row = data.get(in_band * stride..).unwrap_or_default();
+            let (row, after) = rest.split_at_checked(self.row_bytes(*width)).unwrap_or((rest, &[]));
+            rest = after;
             let x0 = col * self.chunk.0 as usize;
             let count = *width as usize * self.samples;
-            if !self.planar && bits >= 8 {
-                // whole bytes, chunky: the row's samples in order
+            if !self.planar {
+                // chunky: the row's samples in order
                 let to = self.line.get_mut(x0 * n..x0 * n + count).unwrap_or_default();
-                if bits == 8 {
-                    to.iter_mut().zip(row).for_each(|(t, &v)| *t = u16::from(v));
-                } else {
-                    let pairs = row.as_chunks::<2>().0;
-                    to.iter_mut().zip(pairs).for_each(|(t, &p)| *t = u16::from_ne_bytes(p));
+                match bits {
+                    8 => to.iter_mut().zip(row).for_each(|(t, &v)| *t = u16::from(v)),
+                    16 => {
+                        let pairs = row.as_chunks::<2>().0;
+                        to.iter_mut().zip(pairs).for_each(|(t, &p)| *t = u16::from_ne_bytes(p));
+                    }
+                    _ => {
+                        for (to, &byte) in to.chunks_mut(8 / bits).zip(row) {
+                            for (i, t) in to.iter_mut().enumerate() {
+                                *t = u16::from(byte >> (8 - bits - i * bits)) & ((1 << bits) - 1);
+                            }
+                        }
+                    }
                 }
                 continue;
             }
@@ -853,16 +906,24 @@ fn decompressed(compression: u64, raw: &[u8], size: usize) -> Result<Vec<u8>, Pr
 }
 
 /// A CCITT chunk (`coding`) decoded into packed rows of `width` bits (1 = black), `stride`
-/// bytes each; rows the data does not reach stay white.
-fn bilevel(coding: &Coding, data: &[u8], width: u16, out: &mut [u8], stride: usize) -> Result<(), PrepareError> {
+/// bytes each, `rows` at most: `out` ends with the data, and the rows past it are white.
+fn bilevel(
+    coding: &Coding,
+    data: &[u8],
+    width: u32,
+    out: &mut Vec<u8>,
+    stride: usize,
+    rows: usize,
+) -> Result<(), PrepareError> {
+    out.reserve_exact(stride * rows); // not touched past the data
     let corrupt = |kind: &str| decode_error(format!("its CCITT {kind} data is corrupt"));
     let mut changes = Vec::new();
     if *coding == Coding::Group4 {
         let mut decoder =
             Group4Decoder::new(data.iter().map(|&b| Ok::<u8, Infallible>(b)), width).unwrap_or_else(|e| match e {});
-        for row in out.chunks_exact_mut(stride.max(1)) {
+        for _ in 0..rows {
             match decoder.advance() {
-                Ok(DecodeStatus::Incomplete) => runs(decoder.transition(), width, row),
+                Ok(DecodeStatus::Incomplete) => runs(decoder.transition(), width, stride, out),
                 Ok(DecodeStatus::End) => break,
                 Err(_) => return Err(corrupt("Group 4")),
             }
@@ -875,7 +936,7 @@ fn bilevel(coding: &Coding, data: &[u8], width: u16, out: &mut [u8], stride: usi
     } else {
         "Group 3"
     };
-    for row in out.chunks_exact_mut(stride.max(1)) {
+    for _ in 0..rows {
         if *coding == Coding::Huffman {
             bits.at = bits.at.next_multiple_of(8);
         } else {
@@ -885,17 +946,17 @@ fn bilevel(coding: &Coding, data: &[u8], width: u16, out: &mut [u8], stride: usi
             break;
         }
         changes.clear();
-        let (mut a0, mut black) = (0u16, false);
+        let (mut a0, mut black) = (0u32, false);
         while a0 < width {
             let decode = if black {
                 fax::maps::black::decode
             } else {
                 fax::maps::white::decode
             };
-            let mut run = 0u16;
+            let mut run = 0u32;
             loop {
                 let n = decode(&mut bits).ok_or_else(|| corrupt(kind))?;
-                run = run.checked_add(n).ok_or_else(|| corrupt(kind))?;
+                run = run.checked_add(u32::from(n)).ok_or_else(|| corrupt(kind))?;
                 if n < 64 {
                     break;
                 }
@@ -907,21 +968,32 @@ fn bilevel(coding: &Coding, data: &[u8], width: u16, out: &mut [u8], stride: usi
             changes.push(a0);
             black = !black;
         }
-        runs(&changes, width, row);
+        runs(&changes, width, stride, out);
     }
     Ok(())
 }
 
-/// The black runs of a row set in `row`: `changes` are where the colour changes, from white,
-/// so each pair is a black run's start and end.
-fn runs(changes: &[u16], width: u16, row: &mut [u8]) {
+/// A row of `stride` bytes added to `out`, its black runs set: `changes` are where the colour
+/// changes, from white, so each pair is a black run's start and end.
+fn runs(changes: &[u32], width: u32, stride: usize, out: &mut Vec<u8>) {
+    let start = out.len();
+    out.resize(start + stride, 0);
+    let row = out.get_mut(start..).unwrap_or_default();
     for pair in changes.chunks(2) {
-        let from = usize::from(pair.first().copied().unwrap_or(width).min(width));
-        let to = usize::from(pair.get(1).copied().unwrap_or(width).min(width));
-        for x in from..to {
-            if let Some(byte) = row.get_mut(x / 8) {
-                *byte |= 0x80 >> (x % 8);
+        let from = pair.first().copied().unwrap_or(width).min(width) as usize;
+        let to = pair.get(1).copied().unwrap_or(width).min(width) as usize;
+        if from >= to {
+            continue;
+        }
+        let (head, tail) = (0xFFu8 >> (from % 8), 0xFFu8 << (7 - (to - 1) % 8));
+        match row.get_mut(from / 8..=(to - 1) / 8) {
+            Some([one]) => *one |= head & tail,
+            Some([first, within @ .., last]) => {
+                *first |= head;
+                within.fill(0xFF);
+                *last |= tail;
             }
+            _ => {}
         }
     }
 }

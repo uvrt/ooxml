@@ -9,7 +9,7 @@
 //! Must not: read a row twice, or past what was asked for (beyond the block it is in).
 
 use super::block::{CellRead, RowBlock};
-use super::{xml_error, MAX_BLOCK_ROWS, MIN_BLOCK_ROWS};
+use super::{xml_error, RowView, MAX_BLOCK_ROWS, MIN_BLOCK_ROWS};
 use crate::address::MAX_ROW;
 use crate::book::on;
 use crate::items::is_tag;
@@ -18,6 +18,7 @@ use crate::SheetsError;
 use crate::SML_NS;
 use ooxml_base::pystr::py_int;
 use ooxml_xml::{scan_stream, Element, Limits, Scan, Token, XmlError};
+use std::cell::RefCell;
 use std::sync::Arc;
 
 /// How ooxml-edit numbers a row.
@@ -75,17 +76,53 @@ impl RowEntry {
     }
 }
 
+/// A block of rows where it is in its part: the same block is in several versions of a sheet,
+/// after more rows or fewer.
+#[derive(Debug, Clone)]
+pub(crate) struct Placed {
+    /// The place of its first row among the part's rows.
+    pub(super) first: usize,
+    pub(super) block: Arc<RowBlock>,
+}
+
+impl std::ops::Deref for Placed {
+    type Target = RowBlock;
+
+    fn deref(&self) -> &RowBlock {
+        &self.block
+    }
+}
+
+impl Placed {
+    /// The block's `k`th row, if it has one.
+    pub(crate) fn row(&self, k: usize) -> Option<RowView<'_>> {
+        self.block.row(self.first, k)
+    }
+
+    /// What tells its block from others while a version holds it: the same rows and cells.
+    pub(crate) fn identity(&self) -> *const RowBlock {
+        Arc::as_ptr(&self.block)
+    }
+}
+
 /// What has been read of the part so far: shared with every reader.
 #[derive(Debug, Default)]
 pub(super) struct Read {
     /// The rows' blocks, in order.
-    pub(super) blocks: Vec<Arc<RowBlock>>,
+    pub(super) blocks: Vec<Placed>,
     /// How many rows the blocks hold.
     pub(super) rows: usize,
     /// The root's children other than `sheetData` read so far, each with how many rows come
     /// before it.
     pub(super) others: Vec<(usize, Arc<Element>)>,
-    pub(super) has_data: bool,
+    /// How many of `others` come before `sheetData`, once it is met.
+    pub(super) data: Option<usize>,
+    /// The start tags of the root and of `sheetData` as read: what the names in the rows' bytes
+    /// mean rests on them.
+    pub(super) scope: String,
+    /// The part's nodes as the limit counts them, once it is read to its end (at most, where
+    /// rows were taken from the version before).
+    pub(super) nodes: usize,
     /// The `r` of each row ooxml-edit cannot number, by the row's place.
     pub(super) bad_numbers: Vec<(usize, Box<str>)>,
     /// How reading ended: `None` while there is more to read.
@@ -103,7 +140,7 @@ impl Read {
     }
 
     /// The block holding the row at `index`.
-    pub(super) fn block_of(&self, index: usize) -> Option<&Arc<RowBlock>> {
+    pub(super) fn block_of(&self, index: usize) -> Option<&Placed> {
         let at = self.blocks.partition_point(|b| b.first <= index).checked_sub(1)?;
         self.blocks.get(at).filter(|b| index < b.first + b.rows())
     }
@@ -120,6 +157,8 @@ pub(super) struct Cursor {
     rows: usize,
     /// The number 0.1 gave the row read last.
     before: u32,
+    /// The start tags of [`Read::scope`], until `sheetData` is met.
+    scope: String,
 }
 
 enum Scanning {
@@ -138,6 +177,7 @@ impl Cursor {
             scan: Scanning::Unread(source),
             rows: 0,
             before: 0,
+            scope: String::new(),
         }
     }
 
@@ -157,12 +197,12 @@ pub(super) enum Step {
     Block(RowBlock),
     /// A child of the root other than `sheetData`, after this many rows.
     Other(usize, Arc<Element>),
-    /// The part has a `sheetData`.
-    Data,
+    /// The part has a `sheetData`: its start tag and the root's ([`Read::scope`]).
+    Data(String),
     /// A row ooxml-edit cannot number: its place and its `r`.
     BadNumber(usize, Box<str>),
-    /// The part ended, or an error was met.
-    End(Result<(), SheetsError>),
+    /// The part ended, how many nodes read; or an error was met.
+    End(Result<usize, SheetsError>),
 }
 
 /// The most rows a block starting at the row `first` holds (a read that stops ends its block
@@ -195,7 +235,7 @@ pub(super) fn extend(part: &str, limits: &Limits, cursor: &mut Cursor, index: us
         publish,
     };
     let end = match reading.on(&mut scan, &mut walk) {
-        Ok(true) => Ok(()),
+        Ok(true) => Ok(scan.reset_nodes()),
         Ok(false) => {
             reading.cursor.scan = Scanning::Reading(scan, walk);
             return;
@@ -217,7 +257,7 @@ impl Reading<'_> {
     /// Read on with `walk`; whether the part ended (else the scan stands just past the last
     /// row read). The rows read before an error are published.
     fn on(&mut self, reader: &mut Scan<'_>, walk: &mut Walk) -> Result<bool, XmlError> {
-        let mut block = RowBlock::new(self.cursor.rows);
+        let mut block = RowBlock::default();
         let read = self.walk(reader, walk, &mut block);
         if block.rows() > 0 {
             (self.publish)(Step::Block(block.finish()));
@@ -229,9 +269,21 @@ impl Reading<'_> {
         let mut cell = CellRead::default();
         let (cursor, wanted, publish) = (&mut *self.cursor, self.wanted, &mut *self.publish);
         let mut before = cursor.before;
-        let ended = walk_part(reader, walk, &mut before, &mut |reader, met| {
+        let mut first = cursor.rows - block.rows();
+        let scope = RefCell::new(std::mem::take(&mut cursor.scope));
+        // (the scope is taken as `sheetData` is met: none of it is kept for a tag after)
+        let mut data = cursor.rows > 0;
+        let mut seen = |token: &Token<'_>, _: usize, _: usize| {
+            let Token::Start(tag) = token else { return };
+            let is_data = is_tag(tag, "sheetData");
+            if !data && (is_data || scope.borrow().is_empty()) {
+                write_start(tag, &mut scope.borrow_mut());
+            }
+            data |= is_data;
+        };
+        let ended = walk_part_seen(reader, walk, &mut before, Some(&mut seen), &mut |reader, met| {
             match met {
-                Met::Data => publish(Step::Data),
+                Met::Data => publish(Step::Data(scope.take())),
                 Met::Other => {
                     let element = reader.element()?;
                     publish(Step::Other(cursor.rows, Arc::new(element)));
@@ -246,8 +298,9 @@ impl Reading<'_> {
                         // the block read so far is published by `on`; the scan is kept
                         return Ok(false);
                     }
-                    if block.rows() >= block_rows(block.first) {
-                        let next = RowBlock::sized(cursor.rows, block_rows(cursor.rows), block);
+                    if block.rows() >= block_rows(first) {
+                        first = cursor.rows;
+                        let next = RowBlock::sized(block_rows(first), block);
                         let full = std::mem::replace(block, next);
                         publish(Step::Block(full.finish()));
                     }
@@ -256,11 +309,25 @@ impl Reading<'_> {
             Ok(true)
         });
         self.cursor.before = before;
+        self.cursor.scope = scope.into_inner();
         ended
     }
 }
 
-/// What a walk of a sheet part meets ([`walk_part`]), for its reader to read.
+/// `tag`'s name, namespaces and attributes put after `out`, each in quotes no other holds.
+fn write_start(tag: &ooxml_xml::Tag<'_>, out: &mut String) {
+    use std::fmt::Write as _;
+    let _ = write!(out, "{:?}", tag.name().qualified());
+    for (prefix, uri) in tag.namespaces() {
+        let _ = write!(out, " {prefix:?}={uri:?}");
+    }
+    for (name, value) in tag.attributes() {
+        let _ = write!(out, " {:?}={value:?}", name.qualified());
+    }
+    out.push('>');
+}
+
+/// What a walk of a sheet part meets ([`walk_part_seen`]), for its reader to read.
 pub(super) enum Met {
     /// `sheetData`'s start: its rows come next.
     Data,
@@ -271,30 +338,17 @@ pub(super) enum Met {
     Row(RowEntry, Option<Box<str>>),
 }
 
-/// Walk a sheet part on from `reader` (`walk`: where the walk is), handing each thing it
-/// meets to `meet`, which reads a [`Met::Other`] or a [`Met::Row`] to its end and says
-/// whether to walk on; `before` is the number 0.1 gave the row met last. Whether the part
-/// ended (else `meet` stopped the walk, the scan standing just past what it read).
-///
-/// # Errors
-/// The part's XML error, or `meet`'s.
-pub(super) fn walk_part<'s>(
-    reader: &mut Scan<'s>,
-    walk: &mut Walk,
-    before: &mut u32,
-    meet: &mut dyn FnMut(&mut Scan<'s>, Met) -> Result<bool, XmlError>,
-) -> Result<bool, XmlError> {
-    walk_part_seen(reader, walk, before, None, meet)
-}
-
 /// A token a walk reads itself, with its text's start and end offsets.
 pub(super) type Seen<'f> = &'f mut dyn FnMut(&Token<'_>, usize, usize);
 
-/// [`walk_part`], each token the walk reads itself (not those `meet` reads) handed to `seen`
-/// first.
+/// Walk a sheet part on from `reader` (`walk`: where the walk is), handing each thing it
+/// meets to `meet`, which reads a [`Met::Other`] or a [`Met::Row`] to its end and says
+/// whether to walk on; `before` is the number 0.1 gave the row met last. Whether the part
+/// ended (else `meet` stopped the walk, the scan standing just past what it read). Each token the
+/// walk reads itself (not those `meet` reads) is handed to `seen` first.
 ///
 /// # Errors
-/// As [`walk_part`].
+/// The part's XML error, or `meet`'s.
 pub(super) fn walk_part_seen<'s>(
     reader: &mut Scan<'s>,
     walk: &mut Walk,

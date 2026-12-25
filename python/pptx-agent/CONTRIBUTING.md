@@ -30,7 +30,7 @@ be wrong.
 
 ## Pull requests
 
-Open pull requests against `main`. CI runs the suite on Linux, Python 3.10 to 3.15.
+Open pull requests against `main`. CI runs the suite on Linux, Python 3.11 to 3.15.
 
 ## Versions
 

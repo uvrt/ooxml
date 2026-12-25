@@ -11,21 +11,23 @@
 
 use crate::map::PartMap;
 use crate::name::normalize;
-use crate::pieces::{Pieces, PiecesReader};
+use crate::pieces::{Piece, Pieces, PiecesReader};
 use crate::scope::TreeScope;
 use crate::OpcError;
 use ooxml_base::held::Account;
 use ooxml_base::Limits;
 use ooxml_xml::{parse, Tree};
 use ooxml_zip::{
-    Archive, ArchiveEntryReader, Entry, EntryMarks, EntryMeta, MarkedReader, Method, NewEntry, ReadAt, Writer,
+    Archive, ArchiveEntryReader, Entry, EntryBody, EntryMarks, EntryMeta, MarkedReader, Method, NewEntry, ReadAt,
+    Writer,
 };
 use std::sync::{Arc, OnceLock};
 
 /// What a part is in one version of a package.
 #[derive(Debug, Clone)]
 pub enum PartVersion {
-    /// As stored in the archive the package was opened from.
+    /// As stored in an archive: the one the package was opened from, or the one of this part
+    /// alone that [`Package::with_written`] made.
     Raw(RawPart),
     /// A tree (touched: written in the write contract's form on save).
     Tree(Tree),
@@ -81,12 +83,34 @@ impl PartVersion {
         }
     }
 
+    /// The tree it is read as, where that was parsed (nothing is, for this).
+    #[must_use]
+    pub fn known_tree(&self) -> Option<&Tree> {
+        match self {
+            PartVersion::Raw(raw) => raw.tree.get()?.as_ref().ok(),
+            PartVersion::Tree(tree) | PartVersion::Unwritten(Unwritten { tree, .. }) => Some(tree),
+            PartVersion::Pieces(pieces) => pieces.known_tree(),
+            PartVersion::Bytes(_) => None,
+        }
+    }
+
     /// What a save writes of it: itself, or an unwritten part's form as it was.
     #[must_use]
     pub fn saved(&self) -> &PartVersion {
         match self {
             PartVersion::Unwritten(unwritten) => &unwritten.saved,
             other => other,
+        }
+    }
+
+    /// Whether `piece` is bytes of this part: a range of its entry or of its bytes, or its
+    /// piece of that key.
+    pub(crate) fn holds(&self, piece: &Piece) -> bool {
+        match self {
+            PartVersion::Raw(raw) => piece.marked_range().is_some_and(|(marks, _)| raw.source.is_of(marks)),
+            PartVersion::Bytes(bytes) => piece.is_in(bytes),
+            PartVersion::Pieces(pieces) => pieces.first_from(piece.key()).is_some_and(|(_, own)| own.same(piece)),
+            PartVersion::Tree(_) | PartVersion::Unwritten(_) => false,
         }
     }
 
@@ -103,6 +127,14 @@ impl PartVersion {
 /// that share the part.
 #[derive(Debug, Clone)]
 pub struct PartIdentity(PartVersion);
+
+impl PartIdentity {
+    /// The content.
+    #[must_use]
+    pub fn content(&self) -> &PartVersion {
+        &self.0
+    }
+}
 
 impl PartialEq for PartIdentity {
     fn eq(&self, other: &PartIdentity) -> bool {
@@ -175,6 +207,11 @@ impl Source {
         Ok(self.archive.owned_reader(self.entry()?)?)
     }
 
+    /// Whether `marks` are of this entry.
+    fn is_of(&self, marks: &EntryMarks) -> bool {
+        self.entry().is_ok_and(|entry| marks.is_of(&self.archive, entry))
+    }
+
     fn marked(&self, account: &'static Account) -> Result<(MarkedReader, Arc<EntryMarks>), OpcError> {
         Ok(self.archive.marked_reader(self.entry()?, account)?)
     }
@@ -203,6 +240,45 @@ impl std::io::Read for PartReader {
             PartSource::Held(r) => r.read(buf),
             PartSource::Written(r) => r.read(buf),
             PartSource::Pieces(r) => r.read(buf),
+        }
+    }
+}
+
+/// A part's new bytes taken in blocks as they are made and compressed at once
+/// ([`Package::part_writer`]): of no package until [`Package::with_written`] is given the whole
+/// of it, so one left halfway changes nothing.
+#[derive(Debug)]
+pub struct PartWriter {
+    entry: NewEntry,
+    body: EntryBody,
+}
+
+impl PartWriter {
+    /// `bytes`, after what came before.
+    ///
+    /// # Errors
+    /// The compressor's.
+    pub fn write(&mut self, bytes: &[u8]) -> Result<(), OpcError> {
+        Ok(self.body.write(bytes)?)
+    }
+}
+
+/// Whether the entries `a` and `b` inflate to the same bytes, neither held whole.
+fn same_inflated(a: &Source, b: &Source) -> Result<bool, OpcError> {
+    use std::io::Read;
+    let (mut a, mut b) = (a.stream()?, b.stream()?);
+    let (mut mine, mut theirs) = (vec![0; 1 << 16], vec![0; 1 << 16]);
+    loop {
+        let Ok(read) = a.read(&mut mine) else { return Ok(false) };
+        let (Some(mine), Some(theirs)) = (mine.get(..read), theirs.get_mut(..read)) else {
+            return Ok(false);
+        };
+        if read == 0 {
+            // both of one size: the caller compared them
+            return Ok(true);
+        }
+        if b.read_exact(theirs).is_err() || mine != theirs {
+            return Ok(false);
         }
     }
 }
@@ -352,6 +428,16 @@ impl Package {
             .differing(&other.slots)
             .iter()
             .all(|(_, mine, theirs)| matches!((mine, theirs), (Some(m), Some(t)) if m.content.same(&t.content)))
+    }
+
+    /// The parts of this package that `other` does not hold by identity ([`PartVersion::same`]),
+    /// no part read: more than [`Package::changed_parts`] tells, never fewer.
+    pub fn changed_from(&self, other: &Package) -> Vec<String> {
+        let differing = self.slots.differing(&other.slots).into_iter();
+        let mine = differing.filter_map(|(name, mine, theirs)| Some((name, mine?, theirs)));
+        mine.filter(|(_, mine, theirs)| !theirs.is_some_and(|theirs| mine.content.same(&theirs.content)))
+            .map(|(name, ..)| name.to_owned())
+            .collect()
     }
 
     /// Whether `other` holds the parts this package holds, each with the same content, the
@@ -815,6 +901,62 @@ impl Package {
     /// archive.
     pub fn with_bytes(&self, name: &str, bytes: Arc<[u8]>) -> Package {
         self.put(name, PartVersion::Bytes(bytes))
+    }
+
+    /// What takes the new bytes of the part `name`, for [`Package::with_written`]: compressed as
+    /// a save writes the part, under the header a save gives it.
+    ///
+    /// # Errors
+    /// The part's entry is written with a method this does not write.
+    pub fn part_writer(&self, name: &str) -> Result<PartWriter, OpcError> {
+        let key = normalize(name);
+        let source = self.slots.get(&key).and_then(|slot| slot.entry.as_ref());
+        let entry = self.new_entry(&key, source)?;
+        let body = EntryBody::new(entry.method)?;
+        Ok(PartWriter { entry, body })
+    }
+
+    /// A version with the part `name` as `written`, all of it given to [`Package::part_writer`]'s:
+    /// held compressed, as the entry a save copies; the entry it was read with where the bytes
+    /// are that one's (as [`Package::save`] writes such a part). A new part goes at the end of
+    /// the archive.
+    ///
+    /// # Errors
+    /// The compressor's, or an entry past the package's limits.
+    pub fn with_written(&self, name: &str, written: PartWriter) -> Result<Package, OpcError> {
+        let mut made = Writer::new();
+        made.add_body(&written.entry, written.body)?;
+        self.with_made(name, made)
+    }
+
+    /// [`Package::with_written`] of `bytes`, all of the part: compressed to the very bytes a save
+    /// of [`Package::with_bytes`] compresses them to.
+    ///
+    /// # Errors
+    /// As [`Package::with_written`].
+    pub fn with_compressed(&self, name: &str, bytes: &[u8]) -> Result<Package, OpcError> {
+        let mut made = Writer::new();
+        made.add(&self.part_writer(name)?.entry, bytes)?;
+        self.with_made(name, made)
+    }
+
+    /// The part `name` as the one entry of `made`.
+    fn with_made(&self, name: &str, made: Writer) -> Result<Package, OpcError> {
+        let archive = Archive::read(made.finish(&[])?.into(), &self.limits.zip)?;
+        let was = self.slots.get(&normalize(name)).and_then(|slot| slot.entry.as_ref());
+        let mut source = Source {
+            archive: Arc::new(archive),
+            index: 0,
+        };
+        if let Some(was) = was {
+            let (read, new) = (was.entry()?.meta(), source.entry()?.meta());
+            let alike = (read.size, read.crc32) == (new.size, new.crc32) && was.archive.header_copyable(was.entry()?);
+            if alike && same_inflated(was, &source)? {
+                source = was.clone();
+            }
+        }
+        let tree = Arc::new(OnceLock::new());
+        Ok(self.put(name, PartVersion::Raw(RawPart { source, tree })))
     }
 
     /// A version with the part `name` as the tree `tree`; a new part goes at the end of

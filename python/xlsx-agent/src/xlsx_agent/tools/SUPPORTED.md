@@ -15,7 +15,7 @@ held by the Rust core; a tool runs there once it is served for workbooks.
 | History | `undo` | the session's steps of the workbook |
 | Properties | `set_properties` | title, author, subject and typed custom properties; PivotTables marked to refresh when Excel opens the file (round 61) |
 | Saving | the application's `session.save(doc)` | every part as the file stored it, byte for byte |
-| Saving | `save_document` | the workbook as xlsx, xlsm or xltx, its shared strings compacted; a VBA project refused for a kind without macros; the file reopened and every cell changed since the open read back |
+| Saving | `save_document` | the workbook as xlsx, xlsm or xltx, after an edit its formula cells with the values a read gives (none where an edit outdated the one it had), its shared strings compacted; a VBA project refused for a kind without macros; the file reopened and every cell changed since the open read back |
 | Configuration | `format(...)`, `declare`, `policy`, `narrow` | checked for their form by the core, in 0.1's codes, paths and words |
 
 ## Refused, with nothing changed

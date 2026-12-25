@@ -250,7 +250,7 @@ What each crate owns, the outline of its API, and what it must not do:
   - Owns: a picture part prepared for a vision model from its reader -- an overview (exact box means), tiles at source resolution (or halved within `max_tiles`) with a detail measure, its SHA-256; a PNG read and written row by row.
   - Must not: hold a streamed picture's pixels whole, cut anything silently (notes and `skipped` say what was not made), or keep anything after a call.
 - **`ooxml-formula`** (layer 2; over `ooxml-base` alone)
-  - Owns: a formula's tokens and the forms comparisons use (`normalise`, `shift`); its tree relative to the cell, one for every cell that holds the same relative formula; Excel's values, coercion, order and arithmetic, each measured (`crates/ooxml-oracle/excel/observations/formulas-excel.json`); one table of functions, a row each; a cell calculated on demand on a stack of its own, within a limit and a cancellation.
+  - Owns: a formula's tokens and the forms comparisons use (`normalise`, `shift`); its tree relative to the cell, one for every cell that holds the same relative formula; Excel's values, coercion, order and arithmetic, each measured (`crates/ooxml-oracle/excel/observations/formulas-excel.json`); one table of functions, a row each, with what each argument is where arrays are calculated (inside `SUMPRODUCT`, as each function was measured); the references a text (`INDIRECT`), `OFFSET` and `:` make, in one module (`refer`); a cell calculated on demand on a stack of its own, within a limit and a cancellation; whether an edit may have changed what a formula rests on, by its references alone (`Outdated`).
   - The rule: a formula gives Excel's value (its errors are values) or "not calculated" with the reason, the name and the first cell that caused it. It never guesses, and nothing hides "not calculated": not `IFERROR`, not an error beside it. Only the branch `IF` or `IFERROR` takes counts.
   - Must not: open a workbook, know a tool or a clock, or let a result hang on the platform's maths library, on a map's order, or on which cell is asked first. Sheets, names and structured references are the host's, through its port (`Cells`).
 - **`ooxml-word`**
@@ -266,6 +266,7 @@ What each crate owns, the outline of its API, and what it must not do:
   - Must not: resolve inheritance, lay text out or paint (the crates below do), or rasterise but through `ooxml-raster`.
 - **`ooxml-sheets`**
   - Owns: the workbook model, a streaming pull reader, shared strings and styles, A1 addresses and names, regions, derive and query.
+  - Over `ooxml-formula`: the values of a version's formulas (`calculated`), its port to the cells: the cells a structured reference names, in one module (`tables`) for the calculation and for what an edit outdated; which saved values are an input, which ones an edit may have outdated (the cells compared with the workbook as opened, whose sheet is made from the edited one's unless it was read, once a formula that is not calculated asks; the cells an array formula, a spill or a data table fills go by its first), what is told of a cell withheld from the model, the results kept per version, the versions read longest ago let go first (`Versions`); what a sheet's cells are found by, kept once for every version that holds the same sheet; a read's cells given their values (`Serving`), for every tool that reads a table's (`TableReading`) and every document that takes its rows; the same values written into the file by a save after an edit (`TableReading::saved`, both saves), a hidden cell's by a calculation of its own that hides nothing, only the rows of a changed value written anew. One calculation of a version runs at a time, outside every lock.
   - Must not: calculate a formula itself (`ooxml-formula` does).
 - **`ooxml-tools`**
   - Owns: `ToolSpec`, `#[derive(ToolArgs)]` generating the strict-subset schema, intent rules, validation, `ToolResult` and `ToolError`, budgets and truncation, batch and read_batch, roles.
@@ -515,7 +516,7 @@ version ──► resolve (styles cascade, numbering, fields threading; memo per
 - **Caches are keyed by content:** measures by (block digest, resolved format, width, fonts epoch, locale), page paint by page digest. There are no pickles.
 - **Exact arithmetic:** layout uses integer rationals and fixed point, as docx2svg does. No floating point enters a pagination decision.
 - **Charts and metafiles** lower to a `Scene`, never to SVG strings. EMF/WMF rendering follows Windows.
-- **resvg, usvg and fontdb** are linked at the version resvg-py ships today, so PNGs stay the same (verified in lane P3d: every resvg-py call of the corpus' pages and decks drawn again pixel for pixel).
+- **resvg, usvg and fontdb** are linked at the version resvg-py ships today, so PNGs stay the same but for JPEG pictures, whose decoder is newer (verified in lane P3d: every resvg-py call of the corpus' pages and decks drawn again pixel for pixel).
 - **SVG is an output in its own right** (the live view shows it, the tools return it): the typed writer stays first-class, byte-identical and fast on its own, `data-*` ids included. PNG is one more step after it, never a replacement, and the SVG is never trimmed for usvg's sake: what usvg needs differently is changed on the way in (decision 11).
 - **Today's `crates/word` engine** (paginate, line breaking and field passes, which matched docx2svg exactly) seeds `ooxml-word-layout`. It is refactored to named types, without tuples, `allow(too_many_arguments)` or JSON input.
 
@@ -716,6 +717,7 @@ All are under 0.1 % of the edit budgets.
 - `Session::refresh(doc, base, file, editor)` (`HostSession::refresh`, `HostedSession.refresh`) replaces the test-only `Session::update`, `PartUpdate` and `Change::Received`: another editor's file, made from the version the feed token `base` names, is one step by a foreign caller (`Caller::foreign`), an ordinary version for the changes feed.
 - The store (`Store::receive`): the steps since `base` that touch what it changed, with every later step entangled with them, are taken back by scoped undos and named (`HandedBack`), then the change is prepared on the head behind the gate. A transaction whose read set another editor's commit changed is refused (`StoreError::ForeignChange`, a tool's `refused` with `details.changed`), never run again over it. Undo never takes back a foreign step; plain undo and redo pass one only where not entangled with it.
 - Word (`Arrival`, `Change::Arrived`): per part, the patches from the base to their part, keyed by the blocks they touch and every block they lie in; the part saves as their raw entry where nothing here changed it (`Package::with_part_as_in`), so nothing travels back; an id they wrote that a draw here gave meanwhile is stamped anew where it lands.
+- Decks (`ooxml_slides::given`): theirs keep their ids, ours are numbered anew, so that every shape id is once in its slide, layout or master, groups included, and what names ours by its id follows (`ooxml_slides::arrived_ids::one_each`). An address given before that names theirs now is kept in the deck's ledger (and in the state saved beside its bytes) with what it was given for goes by; a change sent to it is refused with both, theirs marked `!` (`256.7!`), checked where every declared address passes and again where the edit is prepared. The answer's `renumbered` lists them; the host's refs follow.
 
 **Library API.**
 - `docx_agent.Document`, `pptx_agent` and `xlsx_agent` become handles. Methods that take and return plain values keep their signatures.
@@ -723,7 +725,7 @@ All are under 0.1 % of the edit budgets.
 - `.pyi` stubs are generated and checked with mypy.
 
 **Wheels (ADR-017).**
-- One abi3-py310 wheel per platform: manylinux_2_28 x86_64 and aarch64, macOS x86_64 and arm64, Windows x86_64.
+- One abi3-py311 wheel per platform: manylinux_2_28 x86_64 and aarch64, macOS x86_64 and arm64, Windows x86_64.
 - Built with maturin and attached to GitHub Releases.
 - The seven Python packages become pure Python and pin `ooxml-core==` exactly.
 - Plus a `cp315t` wheel per platform, a build of its own because abi3 does not load on 3.15t (Q2: kept).
@@ -1135,12 +1137,13 @@ The user's answers to §14's questions (2026-11-16):
     their hashes). Saves compare whole parts, and four differ from 0.1's harmlessly: a stamp's prefix, fixed `pa`
     where 0.1's lxml numbered them (`stamp-prefix-fixed-2026-12-04`), and PNG fallbacks rasterised from SVG,
     pixel-equal to 0.1's with other encoder bytes (`png-encoder-bytes-equal-pixels-2026-12-05`).
-17. **A workbook source serves saved values (2026-12-12);** calculating them is allowed since 2026-12-22
-    (`formulas-calculated-2026-12-22`, the user), and a source does not do it yet. Measured through the Excel oracle
+17. **A workbook source serves what `xlsx_read` serves:** the saved value Excel would keep, else the calculated one
+    without a warning (`formulas-calculated-2026-12-22`, the user), else the saved one, said, or none where an edit
+    may have outdated it. Measured through the Excel oracle
     (`crates/ooxml-oracle/excel/observations/saved-values-excel.json`), Excel keeps a formula's saved value on open
     unless the workbook asks for a full calculation, calculates manually, or was not last saved by a current Excel
-    (it then recalculates on open: `StaleReason::RecalculatedOnOpen`). A source reading formula values Excel would
-    not keep is served as `xlsx_read` serves them: the saved value placed, one with no saved value blank, and the
-    reply warns once per source with the count by state as `xlsx_read` marks it, the first 10 cells and the
-    `xlsx_read` that shows each cell's (`stale-saved-values-served-2026-12-12`, the user's ruling, round 63 R1;
+    (it then recalculates on open: `StaleReason::RecalculatedOnOpen`). A value Excel would
+    not keep that is not calculated is placed all the same, one with no saved value blank, and the
+    reply warns once per source with the count by state as `xlsx_read` marks it, the first 10 cells, the reasons and
+    the `xlsx_read` that shows each cell's (`stale-saved-values-served-2026-12-12`, the user's ruling, round 63 R1;
     from 2026-12-02 they were refused, `stale-saved-values-refused-2026-12-02`). Nothing is marked in the document.

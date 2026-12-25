@@ -188,6 +188,8 @@ pub struct Outline {
     pub cap: Option<String>,
     /// `round`, `bevel` or `miter`.
     pub join: Option<String>,
+    /// `a:miter@lim`, in line widths.
+    pub miter_limit: Option<f64>,
     /// The head's arrowhead.
     pub head: Option<LineEnd>,
     /// The tail's arrowhead.

@@ -1,6 +1,7 @@
 //! Owns: whether a value written into a cell meets the data validation that covers it, as
 //! xlsx-agent 0.1.43 checks one without evaluating anything (`validations.check`):
-//! `invalid`, `unchecked` (a rule only a calculation decides) or nothing.
+//! `invalid`, `unchecked` (a rule only a calculation decides, or a list with a value not
+//! calculated) or nothing.
 //!
 //! Must not: refuse a write (the reply warns), or evaluate a formula.
 
@@ -8,7 +9,7 @@ use ooxml_base::pystr::{casefold, py_float, py_space, py_strip};
 use ooxml_formula::{tokens, TokenKind};
 use ooxml_sheets::book::SheetEntry;
 use ooxml_sheets::cells::{read_area, CellData, ReadSettings, ValueType};
-use ooxml_sheets::source::{Regions, ValidationRule};
+use ooxml_sheets::source::{Regions, Uncalculated, ValidationRule};
 use ooxml_sheets::{Area, Cell, Workbook};
 use std::collections::HashMap;
 
@@ -29,9 +30,11 @@ pub(crate) enum Checked<'a> {
 
 /// What the check found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Found {
+pub(crate) enum Found<'r> {
     Invalid,
     Unchecked,
+    /// Not in a list that has values not calculated: unchecked, and why.
+    NotCalculated(&'r Uncalculated),
 }
 
 /// The bounds read, by rule: kept for the call's other cells.
@@ -39,15 +42,15 @@ pub(crate) type Bounds = HashMap<(String, usize), (Option<f64>, Option<f64>)>;
 
 /// Whether `value` written into `cell` meets the first of `rules` (one sheet's) that
 /// covers it; `None` where it does, no rule covers it, or it is a blank.
-pub(crate) fn check(
+pub(crate) fn check<'r>(
     book: &Workbook,
     regions: &Regions,
     settings: &ReadSettings,
-    rules: &[ValidationRule],
+    rules: &'r [ValidationRule],
     cell: Cell,
     value: &Checked<'_>,
     memo: &mut Bounds,
-) -> Option<Found> {
+) -> Option<Found<'r>> {
     let rule = rules.iter().find(|r| r.rule.areas.iter().any(|a| a.contains(cell)))?;
     let kind = rule.rule.kind.as_str();
     if matches!(value, Checked::Blank) || matches!(kind, "none" | "any" | "") {
@@ -61,7 +64,14 @@ pub(crate) fn check(
         if !list.resolved || list.cut {
             return Some(Found::Unchecked);
         }
-        return (!listed(value, &list.values)).then_some(Found::Invalid);
+        if listed(value, &list.values) {
+            return None;
+        }
+        return Some(if list.uncalculated.cells() > 0 {
+            Found::NotCalculated(&list.uncalculated)
+        } else {
+            Found::Invalid
+        });
     }
     if !matches!(kind, "whole" | "decimal" | "date" | "textLength") {
         return Some(Found::Unchecked);

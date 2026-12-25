@@ -22,6 +22,11 @@ impl SharedStrings {
         self.items.get(index).map(String::as_str)
     }
 
+    /// The items' texts, in order.
+    pub(crate) fn items(&self) -> impl Iterator<Item = &str> {
+        self.items.iter().map(String::as_str)
+    }
+
     /// How many items.
     #[must_use]
     pub fn len(&self) -> usize {

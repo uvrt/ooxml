@@ -194,7 +194,7 @@ fn from_cells(
         if cell.t != ValueType::Text || !same || cells.cleaned(position, offset).is_some_and(|c| c.changed) {
             continue;
         }
-        places.push((place, Field::Cell(Box::new(cell.clone()))));
+        places.push((place, Field::Cell(Box::new(cell.into_owned()))));
     }
     made(Fields {
         book: Some(Arc::clone(book)),

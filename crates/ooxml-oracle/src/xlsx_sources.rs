@@ -7,11 +7,13 @@
 //! `xlsx-sources REF.jsonl` writes one JSON line per read; `xlsx-sources --bench FILE ADDRESS`
 //! times opening, reading and querying one source.
 
+use ooxml_base::NeverCancel;
 use ooxml_opc::Limits;
 use ooxml_sheets::address::{parse_address, Address};
+use ooxml_sheets::calculated::Versions;
 use ooxml_sheets::cells::{CellData, ReadSettings, ValueType};
 use ooxml_sheets::source::{
-    read_cached, Block, Counted, Regions, SourceCache, SourceError, SourceErrorKind, SourceRows,
+    read_cached, Block, Counted, Regions, SourceCache, SourceError, SourceErrorKind, SourceRows, TableReading,
 };
 use ooxml_sheets::Workbook;
 use ooxml_tools_sheets::config::{declarations, redaction};
@@ -34,6 +36,7 @@ fn error(e: &SourceError) -> Value {
         SourceErrorKind::Region(code) => ("RegionError", Some(*code), None),
         SourceErrorKind::NoCells => ("NoCells", None, None),
         SourceErrorKind::Unreadable => ("Unreadable", None, None),
+        SourceErrorKind::Stopped => ("Stopped", None, None),
     };
     json!({"error": kind, "code": code, "what": what, "reason": e.reason, "message": e.message,
            "valid_options": e.valid_options.iter().take(50).collect::<Vec<_>>()})
@@ -117,7 +120,9 @@ fn read_in(workbook: &Workbook, regions: &Regions, address: &str, cache: &Source
                           "valid_options": e.valid_options.iter().take(50).collect::<Vec<_>>()})
         }
     };
-    match read_cached(workbook, regions, &table, &ReadSettings::default(), None, cache) {
+    let (settings, versions) = (ReadSettings::default(), Versions::default());
+    let on = TableReading::new((workbook, regions), (&settings, cache), &versions, &NeverCancel);
+    match read_cached(on, &table, None) {
         Ok(found) => rows(&found),
         Err(e) => error(&e),
     }
@@ -214,10 +219,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
                 _ => return Err(format!("{address}: not a t: address")),
             };
             let regions = Regions::of(&workbook).map_err(|e| e.to_string())?;
+            let (settings, versions) = (ReadSettings::default(), Versions::default());
+            let on = TableReading::new((&workbook, &regions), (&settings, &cache), &versions, &NeverCancel);
             let rows_only = best(|| {
-                std::hint::black_box(
-                    read_cached(&workbook, &regions, &table, &ReadSettings::default(), None, &cache).ok(),
-                );
+                std::hint::black_box(read_cached(on, &table, None).ok());
             });
             let size = read(&workbook, address)
                 .get("rows")

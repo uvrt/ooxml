@@ -13,7 +13,7 @@
 use crate::catalogue::{Catalogue, Entry, Own, Seamed};
 use crate::own::{specs, SessionTools};
 use crate::records::{CallRecord, RetryKeys};
-use ooxml_base::Context;
+use ooxml_base::{Context, LocalMoment};
 use ooxml_session::blobs::{BlobLimits, BlobStore, LimitError};
 use ooxml_session::datasets::{DatasetLimits, DatasetStore};
 use ooxml_session::numbers::NumberRules;
@@ -324,6 +324,9 @@ pub struct CallAs {
     /// new document's creation: `2026-11-20T09:30:15Z`), its own clock's as it read it for
     /// the call; `None`: the session's clock.
     pub date: Option<String>,
+    /// The moment of the call in the application's time zone, from the same reading of its
+    /// clock ([`CallContext::now`]).
+    pub now: Option<LocalMoment>,
 }
 
 /// One application session of a host.
@@ -459,12 +462,16 @@ impl HostSession {
     /// session's log as a call of `refresh`.
     ///
     /// The answer: `{version, token, changed, parts, blocks, base, history_from?,
-    /// handed_back: [{step, caller, tool, context, blocks, undo}]}` -- `token` the base of the
-    /// next refresh, `step` and `undo` state numbers; `base` how the version their save was
+    /// renumbered: [{was, now}], handed_back: [{step, caller, tool, context, blocks, undo}]}` --
+    /// `token` the base of the next refresh, `step` and `undo` state numbers; `base` how the version their save was
     /// made from was found (`token`, `saved`: a file this session saved, `kept`: what a
     /// version it keeps holds, `foreign`: a version it never had, merged three ways), and for
     /// `foreign`, `history_from`, the version (the store's seq) whose later steps were weighed:
-    /// none older could be handed back.
+    /// none older could be handed back. `renumbered` lists each address of a deck given before
+    /// that names their shape, slide or layout now, or nothing, with the address of what it was
+    /// given for (`now`; null: gone); one of a slide or a layout stands for every address on
+    /// it. A changing call by such an address is refused, naming both; this document's refs
+    /// follow.
     ///
     /// # Errors
     /// A failure naming the document where none `doc` is open; `invalid_arguments` where
@@ -531,33 +538,14 @@ impl HostSession {
             panic: None,
         });
         let refreshed = refreshed.map_err(|error| error.to_tool_error().at("doc"))?;
-        let handed_back: Vec<Value> = refreshed
-            .handed_back
-            .iter()
-            .map(|h| {
-                serde_json::json!({
-                    "step": h.step,
-                    "caller": h.caller,
-                    "tool": h.tool,
-                    "context": h.context,
-                    "blocks": h.blocks,
-                    "undo": h.undo,
-                })
-            })
-            .collect();
-        let mut answer = serde_json::json!({
-            "version": refreshed.version,
-            "token": refreshed.token,
-            "changed": refreshed.changed,
-            "parts": refreshed.parts,
-            "blocks": refreshed.blocks,
-            "base": refreshed.base.as_str(),
-            "handed_back": handed_back,
-        });
-        if let (Some(from), Value::Object(answer)) = (refreshed.history_from, &mut answer) {
-            answer.insert("history_from".into(), Value::from(from));
+        if let Some(table) = self.stores().refs.get_mut(doc).filter(|_| refreshed.changed) {
+            let moved = |(was, now): &(String, Option<String>)| Some((was.clone(), now.clone()?));
+            table.renumbered(
+                refreshed.renumbered.iter().filter_map(moved).collect(),
+                refreshed.number,
+            );
         }
-        Ok(answer)
+        Ok(refresh_answer(&refreshed))
     }
 
     /// Register an input and return its handle (`b1`).
@@ -622,4 +610,41 @@ impl HostSession {
             )),
         }
     }
+}
+
+/// [`HostSession::refresh`]'s answer of what their version did.
+fn refresh_answer(refreshed: &ooxml_session::Refreshed) -> Value {
+    let renumbered: Vec<Value> = refreshed
+        .renumbered
+        .iter()
+        .map(|(was, now)| serde_json::json!({"was": was, "now": now}))
+        .collect();
+    let handed_back: Vec<Value> = refreshed
+        .handed_back
+        .iter()
+        .map(|h| {
+            serde_json::json!({
+                "step": h.step,
+                "caller": h.caller,
+                "tool": h.tool,
+                "context": h.context,
+                "blocks": h.blocks,
+                "undo": h.undo,
+            })
+        })
+        .collect();
+    let mut answer = serde_json::json!({
+        "version": refreshed.version,
+        "token": refreshed.token,
+        "changed": refreshed.changed,
+        "parts": refreshed.parts,
+        "blocks": refreshed.blocks,
+        "base": refreshed.base.as_str(),
+        "renumbered": renumbered,
+        "handed_back": handed_back,
+    });
+    if let (Some(from), Value::Object(answer)) = (refreshed.history_from, &mut answer) {
+        answer.insert("history_from".into(), Value::from(from));
+    }
+    answer
 }

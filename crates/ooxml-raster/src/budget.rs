@@ -34,7 +34,11 @@ pub struct Budgets {
     /// The pixels a picture over its budget without a streamed reduced decode (an interlaced
     /// PNG, a WebP) is decoded whole at, at most, to be halved; one with more is not drawn.
     pub whole_pixels: u64,
-    /// The bytes a progressive JPEG's coefficients may take (decoded whole, at any size).
+    /// The pixels a picture prepared for a model (ooxml-prepare) is read row by row at, at most;
+    /// a one-bit TIFF, whose rows are reduced on their packed bits, is held by `side` alone.
+    pub read_pixels: u64,
+    /// The bytes a progressive JPEG's coefficients may take (decoded whole, at any size); a
+    /// baseline one in several scans whose coefficients take more is decoded reduced.
     pub coefficient_bytes: u64,
 }
 
@@ -43,12 +47,15 @@ pub struct Budgets {
 /// `crates/ooxml-oracle/powerpoint/observations/picture-budgets.json`, which draws a 1.09 Gpx
 /// PNG and a 72 Mpx WebP but not a side over 65,535 px nor a 72 Mpx GIF): 64 Mpx (256 MiB) a
 /// picture, 128 Mpx (512 MiB) a slide or page and decoded whole to be halved, a side over
-/// 65,535 px not drawn, and a progressive JPEG's coefficients at most 512 MiB.
+/// 65,535 px not drawn, and a progressive JPEG's coefficients at most 512 MiB. Read row by row
+/// at most 1,152 Mpx (2026-12-25): the 1.09 Gpx PNG PowerPoint draws stays within, twice an A0
+/// page at 600 dpi, and a small file claiming the most costs about 15 s of CPU.
 pub const BUDGETS: Budgets = Budgets {
     picture_pixels: 64 * MEBI,
     drawing_pixels: 128 * MEBI,
     side: 65_535,
     whole_pixels: 128 * MEBI,
+    read_pixels: 1152 * MEBI,
     coefficient_bytes: 512 * MEBI,
 };
 
@@ -67,6 +74,9 @@ pub enum Format {
     Jpeg {
         /// Its coefficients' bytes where it is progressive.
         coefficients: Option<u64>,
+        /// The bytes its coefficients take in resvg's decoder where it is not progressive but its
+        /// components come in scans of their own: held whole until the last scan.
+        separate: Option<u64>,
         /// Whether it holds inks (four components: CMYK or YCCK).
         inks: bool,
     },
@@ -163,9 +173,18 @@ fn png_header(data: &[u8]) -> Option<Header> {
 
 /// A JPEG's frame header (SOFn): its size and, where it is progressive (SOF2, SOF6, SOF10,
 /// SOF14), the bytes its coefficients take whole (64 two-byte coefficients a block, each
-/// component's blocks over whole MCUs).
+/// component's blocks over whole MCUs), or the bytes a baseline one's take in resvg's decoder
+/// (four a coefficient) where its first scan does not hold every component.
 fn jpeg_header(data: &[u8]) -> Option<Header> {
+    let mut header = None;
+    let _ = jpeg_segments(data, &mut header);
+    header
+}
+
+/// [`jpeg_header`]'s walk: `header` from the frame, then its `separate` from the first scan.
+fn jpeg_segments(data: &[u8], header: &mut Option<Header>) -> Option<()> {
     let mut at = 2;
+    let mut whole = (0, 0);
     loop {
         // a marker: 0xff, any fill bytes, then its code
         while *data.get(at)? == 0xff && *data.get(at + 1)? == 0xff {
@@ -181,7 +200,18 @@ fn jpeg_header(data: &[u8]) -> Option<Header> {
         }
         let length = usize::from(u16::from_be_bytes([*data.get(at)?, *data.get(at + 1)?]));
         let segment = data.get(at + 2..at + length)?;
-        let frame = matches!(code, 0xc0..=0xcf) && !matches!(code, 0xc4 | 0xc8 | 0xcc);
+        if code == 0xda {
+            let (components, bytes) = whole;
+            if let Some(Header {
+                format: Format::Jpeg { separate, .. },
+                ..
+            }) = header
+            {
+                *separate = (*segment.first()? < components).then_some(bytes);
+            }
+            return Some(());
+        }
+        let frame = header.is_none() && matches!(code, 0xc0..=0xcf) && !matches!(code, 0xc4 | 0xc8 | 0xcc);
         if frame {
             let height = u32::from(u16::from_be_bytes([*segment.get(1)?, *segment.get(2)?]));
             let width = u32::from(u16::from_be_bytes([*segment.get(3)?, *segment.get(4)?]));
@@ -191,12 +221,20 @@ fn jpeg_header(data: &[u8]) -> Option<Header> {
             } else {
                 None
             };
-            let inks = *segment.get(5)? == 4;
-            return Some(Header {
+            let components = *segment.get(5)?;
+            *header = Some(Header {
                 width,
                 height,
-                format: Format::Jpeg { coefficients, inks },
+                format: Format::Jpeg {
+                    coefficients,
+                    separate: None,
+                    inks: components == 4,
+                },
             });
+            if progressive {
+                return Some(());
+            }
+            whole = (components, 2 * coefficient_bytes(segment, width, height)?);
         }
         at += length;
     }
@@ -244,6 +282,9 @@ pub(crate) enum Verdict {
 /// Why a picture is not drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refusal {
+    /// A header without a width or a height (a JPEG may give its height after its data, in a
+    /// DNL marker): what it decodes to is not known before it is decoded.
+    NoSize,
     /// A side over [`Budgets::side`].
     Side,
     /// A progressive JPEG whose coefficients take more than [`Budgets::coefficient_bytes`].
@@ -276,11 +317,24 @@ pub(crate) fn reduced_size(width: u32, height: u32, k: u8) -> (u32, u32) {
     )
 }
 
+/// The bytes the coefficients of `header`'s separate scans take, where over their cap.
+fn separate_over(header: &Header, budgets: &Budgets) -> Option<u64> {
+    match header.format {
+        Format::Jpeg {
+            separate: Some(bytes), ..
+        } if bytes > budgets.coefficient_bytes => Some(bytes),
+        _ => None,
+    }
+}
+
 /// The verdict on a picture of `header` its drawing asks for halved `level` times, drawn after
 /// `used` pixels of the drawing's budget: within the budget per picture it is decoded whole,
 /// else reduced until it fits (streamed, or decoded whole within [`Budgets::whole_pixels`]);
 /// what it is drawn at fits in what is left of the drawing's.
 pub(crate) fn judge(header: &Header, level: u8, used: u64, budgets: &Budgets) -> Verdict {
+    if header.width == 0 || header.height == 0 {
+        return Verdict::Refused(Refusal::NoSize);
+    }
     if header.width > budgets.side || header.height > budgets.side {
         return Verdict::Refused(Refusal::Side);
     }
@@ -293,8 +347,11 @@ pub(crate) fn judge(header: &Header, level: u8, used: u64, budgets: &Budgets) ->
             return Verdict::Refused(Refusal::Coefficients(bytes));
         }
     }
-    // a side within 65,535 px is within the budget after 16 halvings
-    let over = halvings_within(header.width, header.height, budgets.picture_pixels).unwrap_or(MOST_HALVINGS);
+    // a side within 65,535 px is within the budget after 16 halvings; a JPEG whose separate scans
+    // take too much whole is halved once, its reduced decode holding half as much a coefficient
+    let over = halvings_within(header.width, header.height, budgets.picture_pixels)
+        .unwrap_or(MOST_HALVINGS)
+        .max(u8::from(separate_over(header, budgets).is_some()));
     if over > 0 {
         if header.format.whole_to_reduce() && header.pixels() > budgets.whole_pixels {
             return Verdict::Refused(Refusal::OverWhole);
@@ -444,6 +501,12 @@ fn message(header: &Header, outcome: &Outcome, left: u64, took: Duration, budget
     );
     let over = if header.pixels() > budgets.picture_pixels {
         picture
+    } else if let Some(bytes) = separate_over(header, budgets) {
+        format!(
+            "the {} MiB for a JPEG's coefficients: its colours come in separate scans, {} MiB in all",
+            budgets.coefficient_bytes / MEBI,
+            bytes.div_ceil(MEBI)
+        )
     } else {
         drawing
     };
@@ -462,6 +525,7 @@ fn message(header: &Header, outcome: &Outcome, left: u64, took: Duration, budget
         }
         Outcome::Refused(refusal) => {
             let why = match refusal {
+                Refusal::NoSize => "its header gives no width or no height".to_owned(),
                 Refusal::Side => format!("a side is over {} px", grouped(u64::from(budgets.side))),
                 Refusal::Coefficients(bytes) => format!(
                     "it is a progressive JPEG whose coefficients take {} MiB, over {} MiB",
@@ -685,6 +749,50 @@ mod tests {
         );
     }
 
+    /// A baseline JPEG whose colours come in scans of their own is decoded reduced where its
+    /// coefficients, held whole, are over the cap; one scan of them all is read row by row.
+    #[test]
+    fn separate_scans_are_held_to_the_coefficient_cap() {
+        let scan = |components: u8, side: u16| {
+            let mut data = jpeg(0xc0, side, side);
+            data.extend([0xff, 0xda, 0, 6 + 2 * components, components]);
+            data.extend(std::iter::repeat_n(0, usize::from(3 + 2 * components)));
+            Header::read(&data).unwrap_or_else(|| panic!("a header"))
+        };
+        // 4:2:0: 1.5 coefficients a pixel, 4 bytes each
+        let header = scan(1, 8_000);
+        assert!(matches!(
+            header.format,
+            Format::Jpeg {
+                separate: Some(384_000_000),
+                ..
+            }
+        ));
+        assert_eq!(judge(&header, 0, 0, &BUDGETS), Verdict::Whole);
+        let large = Header {
+            format: Format::Jpeg {
+                coefficients: None,
+                separate: Some(BUDGETS.coefficient_bytes + 1),
+                inks: false,
+            },
+            ..header
+        };
+        let reduced = Verdict::Reduced { halvings: 1, first: 1 };
+        assert_eq!(judge(&large, 0, 0, &BUDGETS), reduced);
+        assert_eq!(judge(&large, 1, 0, &BUDGETS), reduced);
+        let outcome = Outcome::Reduced {
+            width: 4_000,
+            height: 4_000,
+        };
+        assert_eq!(
+            message(&large, &outcome, 0, Duration::ZERO, &BUDGETS),
+            "a 8,000 x 8,000 picture (61.0 Mpx) was drawn from 4,000 x 4,000 pixels: it is over the 512 MiB for a \
+             JPEG's coefficients: its colours come in separate scans, 513 MiB in all"
+        );
+        let header = scan(3, 8_000);
+        assert!(matches!(header.format, Format::Jpeg { separate: None, .. }));
+    }
+
     /// Within both budgets a picture is drawn whole; over the picture's it is halved until it
     /// fits (streamed, or decoded whole within the ceiling); over what the drawing has left
     /// likewise; one over the ceiling, or a GIF, over budget is refused.
@@ -738,6 +846,19 @@ mod tests {
         assert_eq!(judge(&gif, 0, 0, &BUDGETS), Verdict::Refused(Refusal::NoReducedDecode));
     }
 
+    /// A JPEG whose header gives no height (a DNL marker may after its data) is not decoded: the
+    /// budget cannot judge what it would hold.
+    #[test]
+    fn a_jpeg_without_a_height_is_refused() {
+        // SOF0: 8 bits, height 0, width 16,384, one component
+        let data = [
+            0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0, 0, 0x40, 0, 1, 1, 0x11, 0, 0xff, 0xd9,
+        ];
+        let header = Header::read(&data).unwrap();
+        assert_eq!((header.width, header.height), (16_384, 0));
+        assert_eq!(judge(&header, 0, 0, &BUDGETS), Verdict::Refused(Refusal::NoSize));
+    }
+
     /// A note says what happened and why, with the budget's figures.
     #[test]
     fn a_note_says_what_was_limited() {
@@ -747,6 +868,7 @@ mod tests {
             height: 8_000,
             format: Format::Jpeg {
                 coefficients: None,
+                separate: None,
                 inks: false,
             },
         };

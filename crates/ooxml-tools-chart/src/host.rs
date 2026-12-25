@@ -180,11 +180,10 @@ pub trait GraphicWriter {
 
     /// The rows the host resolved the call's `from` (`given`, as the call gives it) to,
     /// before the call: a dataset `d:`, a run of its rows, another open document's table
-    /// `t:` -- a workbook's saved values among them.
+    /// `t:`.
     ///
     /// # Errors
-    /// The host's refusal of the source (a workbook whose values Excel would recalculate,
-    /// an unknown dataset), in the format's words, with `retry` as its way out where it
+    /// The host's refusal of the source (an unknown dataset, a table the workbook lacks), in the format's words, with `retry` as its way out where it
     /// offers none; no rows for it.
     fn rows(&self, given: &str, retry: &TryCall) -> Result<&SourceRows, ToolError>;
 

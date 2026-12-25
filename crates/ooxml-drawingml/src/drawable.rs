@@ -155,6 +155,8 @@ pub struct Outline {
     pub line_cap: Option<String>,
     /// The join.
     pub line_join: Option<String>,
+    /// How far a mitred corner may reach, in line widths, where stated.
+    pub miter_limit: Option<f64>,
     /// The head's arrowhead.
     pub head_end: Option<ArrowEnd>,
     /// The tail's arrowhead.
@@ -173,6 +175,7 @@ impl Outline {
             custom_dash: None,
             line_cap: None,
             line_join: None,
+            miter_limit: None,
             head_end: None,
             tail_end: None,
             compound: None,

@@ -10,7 +10,8 @@
 //! The ledger is kept (a step taken back never takes back an id it handed out: the store
 //! carries it into undo's and redo's versions) and merged (two writers adding to one slide's
 //! ids give the serial result in either order). Only published draws are kept: see
-//! [`SeenIds`]. It is not saved: after a reopen only the file's ids count.
+//! [`SeenIds`]. It is not saved: after a reopen only the file's ids count, and the addresses
+//! given that name another editor's (the deck's state holds them, [`DeckDoc::with_given`]).
 //!
 //! Must not: draw an id (the deck's commands do, from [`SeenIds`]) or read a part's content
 //! (beyond the targets of a relationships part a change writes: [`DeckKey::Referenced`]).
@@ -23,6 +24,7 @@ use ooxml_opc::Package;
 use ooxml_opc::Relationships;
 use ooxml_session::{Holds, ModelError, PackageDoc, PartChange, PartContent, UndoScopes};
 use ooxml_slides::comments::merge::{authors_merged, merged, Kind, Renames};
+use ooxml_slides::given::Given;
 use ooxml_slides::{LedgerKey, Seen, SeenIds};
 use ooxml_store::{DocModel, First, KeySet, Store};
 use ooxml_xml::{Limits as XmlLimits, Patch, PatchError, Tree};
@@ -56,7 +58,8 @@ pub enum DeckKey {
     Content(String),
     /// The shape ids seen on a slide or part.
     Seen(LedgerKey),
-    /// The slide ids seen.
+    /// The slide ids seen, the layout and master ids handed out, and the addresses given that
+    /// name another editor's now.
     SlideIds,
     /// A part as a relationship's target: written by every write of a relationships part
     /// that relates to it (theirs, an undo's or another editor's included); read by an edit
@@ -291,6 +294,22 @@ impl DeckDoc {
             app,
             ..DeckDoc::opened(package)
         }
+    }
+
+    /// The deck with the addresses `given` before it was opened that name another editor's.
+    #[must_use]
+    pub fn with_given(mut self, given: Given) -> DeckDoc {
+        self.seen.add(&Seen {
+            given,
+            ..Seen::default()
+        });
+        self
+    }
+
+    /// The addresses given here that name another editor's at this version.
+    #[must_use]
+    pub fn given(&self) -> &Given {
+        &self.seen.added().given
     }
 
     /// The package at this version.
@@ -824,7 +843,7 @@ fn seen_keys(seen: &Seen, into: &mut KeySet<DeckKey>) {
     for key in seen.keys() {
         into.insert(DeckKey::Seen(key.clone()));
     }
-    if !seen.slides.is_empty() {
+    if !seen.slides.is_empty() || !seen.templates.is_empty() || !seen.given.is_empty() {
         into.insert(DeckKey::SlideIds);
     }
 }

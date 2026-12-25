@@ -203,9 +203,12 @@ fn joins(old: &Pagination, change: Change, delta: isize, placed: Placed, state: 
     let old_position = shift(&state.position, -delta);
     let q = old.pages.binary_search_by(|page| page.start.cmp(&old_position)).ok()?;
     let page = old.pages.get(q)?;
-    if page.carried != state.carry || shifted(&page.lines_before, delta) != state.lines {
-        // The page's foot opens with other lines of a note, or its paragraphs are broken
-        // otherwise.
+    if page.carried != state.carry
+        || page.room_before != state.room
+        || shifted(&page.lines_before, delta) != state.lines
+    {
+        // The page's foot opens with other lines of a note, its table goes on in another
+        // room, or its paragraphs are broken otherwise.
         return None;
     }
     let page_shift = i64::try_from(state.page).unwrap_or(0) - i64::try_from(base_of(old, q)).unwrap_or(0);
@@ -341,6 +344,7 @@ pub fn repaginate(
             number: page.number_before + shift.numbers,
             carry: std::sync::Arc::clone(&page.carried),
             lines: shifted(&page.lines_before, shift.items),
+            room: page.room_before,
         });
         let mut joined = None;
         let mut until = |state: &Resume| {

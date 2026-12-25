@@ -24,7 +24,7 @@ What is in git (crates/ooxml-oracle; cases/README.md has the format):
 Paths in cases are portable (:func:`portable`): ``$ROOT`` the repository, ``$HOME`` the home
 folder (the runners' substitute fonts), ``$INPUT`` cases/inputs.
 
-This module is stdlib only (the gates' environment and Python 3.10, where the oracle's tests
+This module is stdlib only (the gates' environment and every Python where the oracle's tests
 run): the harnesses record with it (:class:`Recorder`), golden_gate.py runs the gates with it
 and tools/gates_goldens.py blesses with it.
 """

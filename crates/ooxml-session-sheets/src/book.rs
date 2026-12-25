@@ -8,6 +8,8 @@
 
 use ooxml_opc::{OpcError, Package};
 use ooxml_session::{PackageDoc, PartChange};
+use ooxml_sheets::book::ReadSheets;
+use ooxml_sheets::calculated::Versions;
 use ooxml_sheets::redact::Redaction;
 use ooxml_sheets::source::{Regions, SourceCache};
 use ooxml_sheets::{SheetsError, Workbook};
@@ -25,12 +27,19 @@ pub struct Book {
     /// The regions of the version this one was changed from (or this one's, once read):
     /// what this version's are renewed from.
     regions_from: Arc<Regions>,
+    /// The sheets the version this one was changed from had read, or one before it.
+    sheets_from: ReadSheets,
+    /// What reading this version's sources keeps, which begins with what the version before had
+    /// found of the sheets that are the same.
+    sources: Arc<SourceCache>,
     /// What is read from the package, once per version, on first use ([`Book::read`]): a
     /// commit reads its version as it prepares it, so a package that is no workbook refuses
     /// the commit.
     read: OnceLock<Result<Read, SheetsError>>,
     /// What its session has said once: every version's.
     noted: Arc<Noted>,
+    /// What its versions keep of their calculations together, and the one it was opened as.
+    versions: Arc<Versions>,
 }
 
 /// What a version of a workbook reads from its package.
@@ -92,13 +101,28 @@ impl Book {
             doc: PackageDoc::new(package),
             redaction,
             regions_from: Arc::clone(&regions),
+            sheets_from: ReadSheets::default(),
+            sources: Arc::default(),
             read: OnceLock::from(Ok(Read {
                 book,
                 regions,
                 sources: Arc::default(),
             })),
             noted: Arc::default(),
+            versions: Arc::default(),
         })
+    }
+
+    /// This version with `versions` for what its calculations keep.
+    #[must_use]
+    pub fn with_versions(self, versions: Arc<Versions>) -> Book {
+        Book { versions, ..self }
+    }
+
+    /// What its versions keep of their calculations.
+    #[must_use]
+    pub fn versions(&self) -> &Versions {
+        &self.versions
     }
 
     /// This version with `regions` (the application's tables declared on it) in place of
@@ -124,13 +148,15 @@ impl Book {
         self.read
             .get_or_init(|| {
                 let book = Arc::new(
-                    Workbook::from_package(self.doc.package().clone())?.with_redaction(self.redaction.clone()),
+                    Workbook::from_package(self.doc.package().clone())?
+                        .with_redaction(self.redaction.clone())
+                        .with_read(&self.sheets_from),
                 );
                 let regions = Arc::new(self.regions_from.renewed(&book)?);
                 Ok(Read {
                     book,
                     regions,
-                    sources: Arc::default(),
+                    sources: Arc::clone(&self.sources),
                 })
             })
             .as_ref()
@@ -171,9 +197,18 @@ impl DocModel for Book {
             .map_err(|ooxml_session::ModelError::Package(e)| e)?;
         // read again on first use, once for the version a commit makes (its prepare reads
         // it: Book::read), not once per part
-        if let Some(Ok(read)) = self.read.get() {
-            self.regions_from = Arc::clone(&read.regions);
-        }
+        self.sheets_from = match self.read.get() {
+            Some(Ok(read)) => {
+                self.regions_from = Arc::clone(&read.regions);
+                read.book.read_sheets()
+            }
+            _ => self.sheets_from.for_another(),
+        };
+        let facts = match self.read.get() {
+            Some(Ok(read)) => read.sources.read_facts(&read.book),
+            _ => self.sources.given(),
+        };
+        self.sources = Arc::new(SourceCache::keeping(facts)); // another version's from here
         self.read = OnceLock::new();
         Ok(())
     }

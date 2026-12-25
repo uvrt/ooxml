@@ -18,7 +18,7 @@ use ooxml_opc::merge::{source_of, targeting};
 use ooxml_opc::{Package, PartVersion};
 use ooxml_session::{PartChange, PartContent};
 use ooxml_slides::comments::merge::{authors_merged, Changes, Kind, Renames};
-use ooxml_slides::comments::{is_comment_rel, rewired};
+use ooxml_slides::comments::{anchors_following, is_comment_rel, rewired};
 use ooxml_store::Txn;
 use ooxml_xml::{Element, Node, Patch, Tree};
 use std::collections::{BTreeMap, BTreeSet};
@@ -118,13 +118,35 @@ pub(super) fn landed(
         if !before.has_part(&slide) {
             continue;
         }
-        let after = rewired(&before, &slide, &part).map_err(|e| match e {
-            ooxml_slides::SlidesError::Package(error) => model(error),
-            other => model(ooxml_opc::OpcError::Refused(other.to_string())),
-        })?;
+        let after = rewired(&before, &slide, &part).map_err(refused)?;
         written(tx, &before, &after, &slide)?;
     }
     Ok(())
+}
+
+/// The comments of ours on a shape renumbered (`ids`: by slide, the ids before and after) still
+/// on it on `tx`'s head: those `from`, their version, has not.
+pub(super) fn following(
+    tx: &mut Txn<'_, DeckDoc>,
+    from: &Package,
+    ids: &[(String, BTreeMap<String, u64>)],
+) -> Result<(), Unlanded> {
+    for (slide, ids) in ids {
+        let followed = anchors_following(tx.doc().package(), from, slide, ids).map_err(refused)?;
+        if let Some((part, tree)) = followed {
+            let content = PartContent::Tree(tree);
+            tx.write(DeckChange::Part(PartChange::Put { part, content }))?;
+        }
+    }
+    Ok(())
+}
+
+/// A deck's error as the store's.
+fn refused(error: ooxml_slides::SlidesError) -> ooxml_store::Error<DeckDoc> {
+    match error {
+        ooxml_slides::SlidesError::Package(error) => model(error),
+        other => model(ooxml_opc::OpcError::Refused(other.to_string())),
+    }
 }
 
 /// `parts` taken in on `tx`'s head, the authors first: theirs as it is where the part here

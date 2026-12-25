@@ -14,6 +14,7 @@ use crate::admit::Admit;
 use crate::catalogue::Entry;
 use crate::pipeline::Going;
 use crate::session::HostSession;
+use ooxml_base::LocalMoment;
 use ooxml_session::{DocId, READ_BATCH};
 use ooxml_tools::roles::RoleSet;
 use ooxml_tools::{compact, Done, Failure, Outcome, ToolError, ToolResult};
@@ -24,12 +25,12 @@ use std::time::Duration;
 const MARGIN: usize = 2_000;
 
 impl HostSession {
-    /// `read_batch` with `arguments` taken as meant.
+    /// `read_batch` with `arguments` taken as meant, every op at the moment `now`.
     pub(crate) fn read_batch(
         &self,
         arguments: &Map<String, Value>,
         roles: RoleSet,
-        caller: Option<&Map<String, Value>>,
+        (caller, now): (Option<&Map<String, Value>>, Option<LocalMoment>),
     ) -> ToolResult {
         let ops: Vec<Value> = arguments
             .get("ops")
@@ -67,7 +68,7 @@ impl HostSession {
                 left.push((index, Left::Deadline));
                 continue;
             }
-            let (mut result, tool, paged, _docs) = self.read_op(op, roles, caller, &mut pinned);
+            let (mut result, tool, paged, _docs) = self.read_op(op, roles, (caller, now), &mut pinned);
             let one = answer(index, &tool, &result, op, own, paged);
             let images = match &result.outcome {
                 Outcome::Done(done) => done.images.clone(),
@@ -146,7 +147,7 @@ impl HostSession {
         &self,
         op: &Value,
         roles: RoleSet,
-        caller: Option<&Map<String, Value>>,
+        (caller, now): (Option<&Map<String, Value>>, Option<LocalMoment>),
         pinned: &mut Vec<ooxml_session::Opened>,
     ) -> (ToolResult, String, bool, Vec<String>) {
         let given = op.get("tool").and_then(Value::as_str).unwrap_or("");
@@ -170,6 +171,7 @@ impl HostSession {
         let name = entry.name().to_owned();
         let paged = takes_cursor(entry);
         let mut going = Going::new(&name);
+        going.now = now;
         going.notes = admitted.notes;
         going.typed = admitted.typed;
         going.pinned = Some(std::mem::take(pinned));

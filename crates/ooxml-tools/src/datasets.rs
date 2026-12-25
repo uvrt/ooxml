@@ -22,6 +22,7 @@
 use crate::sources::{Cell, SourceRows};
 use crate::{GivenCall, Refusal, ToolError, WayOut};
 use ooxml_base::pyfmt::repr_str;
+use ooxml_base::Resting;
 use serde_json::{Map, Value};
 use std::any::Any;
 use std::collections::BTreeMap;
@@ -40,7 +41,7 @@ pub const TYPE_LABELS: [&str; 8] = ["number", "percent", "date", "time", "dateti
 
 /// A formula's cached value, as a producer reads it: as last saved, invalidated since, or
 /// none at all.
-pub const CACHE_STATUSES: [&str; 3] = ["cached_unverified", "invalidated", "absent"];
+pub const CACHE_STATUSES: [&str; 4] = ["cached_unverified", "calculated", "invalidated", "absent"];
 
 /// What [`Cache`] counts beside the statuses: formulas that refer to another file.
 pub const CACHE_EXTERNAL: &str = "external";
@@ -344,6 +345,7 @@ pub struct Dataset {
     markdown: Option<Markdown>,
     warnings: Vec<String>,
     provenance: Option<Map<String, Value>>,
+    resting: Resting,
 }
 
 impl fmt::Debug for Dataset {
@@ -417,7 +419,22 @@ impl Dataset {
             markdown: None,
             warnings: Vec::new(),
             provenance: None,
+            resting: Resting::default(),
         })
+    }
+
+    /// Its values resting on `resting` of the clock.
+    #[must_use]
+    pub fn with_resting(mut self, resting: Resting) -> Dataset {
+        self.resting = resting;
+        self
+    }
+
+    /// What of the clock its values rested on as they were read: it keeps them, and what is
+    /// made of the tables it was read from may be another at another moment.
+    #[must_use]
+    pub fn resting(&self) -> Resting {
+        self.resting
     }
 
     /// With each value's sources: a list per row with a list per column.
@@ -749,6 +766,7 @@ impl Dataset {
             markdown: self.markdown.as_ref().and_then(|m| m.slice(first - 1, end)),
             warnings: Vec::new(),
             provenance: self.provenance.clone(),
+            resting: self.resting,
         })
     }
 

@@ -51,13 +51,15 @@ pub enum EffectShapes {
     ThirdRadius,
 }
 
-/// How a preset dash is drawn.
+/// What of a group's children grows with a group scaled alike both ways (one stretched is
+/// always drawn as [`Self::Boxes`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Dashes {
-    /// The preset's dash and gap times the width, the line's cap on every dash.
-    StrokeWidth,
-    /// Word's: a round cap shortens each dash by the width; a square cap draws butt dashes.
-    Office,
+pub enum GroupScale {
+    /// Everything but the text: the group's element is scaled (Word's: unmeasured).
+    Everything,
+    /// Their boxes alone (observation `line-join-2026-12-25`): lines, dashes, arrowheads,
+    /// shadows, soft edges and a pattern's cells keep the size they state.
+    Boxes,
 }
 
 /// Where a pattern fill's cell is anchored.
@@ -97,12 +99,15 @@ pub struct DrawingRules {
     pub gradients: Gradients,
     /// Shadows and soft edges.
     pub effects: EffectShapes,
-    /// Dashes.
-    pub dashes: Dashes,
+    /// What grows with a scaled group.
+    pub group_scale: GroupScale,
     /// Arrowheads.
     pub line_ends: LineEnds,
-    /// The join of an outline that states none.
-    pub default_join: Option<&'static str>,
+    /// How far a mitred corner that states no limit reaches, in line widths, before it is cut
+    /// off; a stated limit is followed too (`None`: neither is, SVG's own 4).
+    pub miter_limit: Option<f64>,
+    /// The preset shapes whose corners are mitred where the line says round, or says nothing.
+    pub mitred_presets: &'static [&'static str],
     /// A pattern's cell registration.
     pub pattern_phase: PatternPhase,
     /// What a pattern fill that states no foreground or background colour is.
@@ -242,14 +247,53 @@ impl DrawingRules {
     }
 }
 
+/// The presets PowerPoint mitres whatever their line states but a bevel.
+const MITRED_PRESETS: &[&str] = &[
+    "bentUpArrow",
+    "chevron",
+    "cube",
+    "downArrow",
+    "ellipseRibbon",
+    "ellipseRibbon2",
+    "leftArrowCallout",
+    "leftRightArrowCallout",
+    "leftUpArrow",
+    "mathEqual",
+    "mathMinus",
+    "mathMultiply",
+    "mathNotEqual",
+    "mathPlus",
+    "moon",
+    "notchedRightArrow",
+    "plus",
+    "quadArrowCallout",
+    "rightArrow",
+    "star10",
+    "star12",
+    "star16",
+    "star24",
+    "star32",
+    "star4",
+    "star5",
+    "star8",
+    "stripedRightArrow",
+    "upArrow",
+    "upDownArrow",
+    "upDownArrowCallout",
+];
+
 /// PowerPoint, as pptx2svg reproduces it.
 pub const POWERPOINT: DrawingRules = DrawingRules {
     name: "powerpoint",
     gradients: Gradients::Painted,
     effects: EffectShapes::ThirdRadius,
-    dashes: Dashes::StrokeWidth,
+    group_scale: GroupScale::Boxes,
     line_ends: LineEnds::Chord,
-    default_join: None,
+    // Measured (line-join-2026-12-25; observations/line-join.json): 7.6 is mitred, 9 is not.
+    miter_limit: Some(8.0),
+    // Measured likewise over all 187 presets: these are drawn alike with a round join, none and a
+    // mitred one (rightArrow is, leftArrow is not); the same outline as a freeform is not one.
+    mitred_presets: MITRED_PRESETS,
     pattern_phase: PatternPhase::Shape,
     unstated_pattern_colours: UnstatedPatternColours::BlackOnWhite,
     text_outline_inset: 0.0,
@@ -326,9 +370,11 @@ pub const WORD: DrawingRules = DrawingRules {
     name: "word",
     gradients: Gradients::Office,
     effects: EffectShapes::HalfRadius,
-    dashes: Dashes::Office,
+    group_scale: GroupScale::Everything,
     line_ends: LineEnds::Tangent,
-    default_join: Some("round"),
+    // Unmeasured in Word: as today.
+    miter_limit: None,
+    mitred_presets: &[],
     pattern_phase: PatternPhase::Page,
     unstated_pattern_colours: UnstatedPatternColours::NotStated,
     text_outline_inset: 0.5,

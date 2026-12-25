@@ -105,6 +105,7 @@ impl Resolve for Golden {
             custom_dash: outline.custom_dash.clone().filter(|d| !d.is_empty()),
             line_cap: outline.cap.clone(),
             line_join: outline.join.clone(),
+            miter_limit: outline.miter_limit,
             head_end: outline.head.as_ref().map(end),
             tail_end: outline.tail.as_ref().map(end),
             compound: outline.compound.clone(),

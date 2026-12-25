@@ -1,14 +1,15 @@
 //! Owns: any drawable element as an element of the display list (ooxml-common's
 //! `drawingml.elements.render_element`): what it is drawn as, what addresses it (alternative
 //! text, `data-pptx-id`, `data-pptx-path`), its hyperlink; and a group's children mapped
-//! from its child space -- a uniform scale kept as a `scale()` (text then laid out at its
-//! authored size), a non-uniform one folded into each child's own box, as PowerPoint draws
-//! a stretched group (no shear).
+//! from its child space -- folded into each child's own box, as PowerPoint draws them (no
+//! shear, no line grown), or, uniform and where the rules say so, kept as a `scale()` (text
+//! then laid out at its authored size).
 //!
 //! Must not: decide how a shape, picture or table is drawn (`shape` does).
 
 use crate::context::Painter;
 use crate::effect::{around, render_effects};
+use crate::rules::GroupScale;
 use crate::shape::{render_connector, render_image, render_shape, render_table};
 use crate::units::emu_to_px;
 use ooxml_drawingml::drawable::{Element as Drawable, Group, Meta, Transform};
@@ -190,7 +191,9 @@ fn members(group: &Group, painter: &mut Painter<'_>) -> Element {
         Op::Translate(-cx, -cy, Sep::CommaSpace),
     ];
     let out = Element::open(Tag::G);
-    if is_uniform(sx, sy) {
+    // a group not scaled at all has nothing to fold
+    let whole = painter.rules.group_scale == GroupScale::Everything || is_uniform(sx, 1.0);
+    if is_uniform(sx, sy) && whole {
         ops.extend(wrapper);
         let children = scaled(&group.children, (sx, sy), painter);
         return out.with("transform", Value::Transform(ops)).holding(children);

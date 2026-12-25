@@ -75,3 +75,20 @@ fn a_fill_reaches_as_far_as_its_moving_ends() {
     let area = filled(cell(2, 1, true), cell(2, 1, true), 3, 0);
     assert_eq!((area.first.row, area.last.row), (2, 5));
 }
+
+#[test]
+fn what_lies_between_two_references_is_anywhere() {
+    for text in [
+        "=SUM(Sales[Qty]:Sales[Total])",
+        "=SUM(A1:INDEX(C1:C3,2))",
+        "=Log!A1:Log!C3",
+    ] {
+        assert!(references(text).contains(&Reference::Anywhere), "{text}");
+    }
+    for text in [
+        "=SUM(A1:C3,Log!D:D)+Jan:Mar!A1",
+        "='Jan:Mar'!A1&\"a:b\"&Sales[x:y]&[1]Log!D2:D9",
+    ] {
+        assert!(!references(text).contains(&Reference::Anywhere), "{text}");
+    }
+}

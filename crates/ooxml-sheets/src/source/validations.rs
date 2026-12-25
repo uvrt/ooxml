@@ -1,6 +1,6 @@
 //! Owns: a sheet's data-validation rules, inspected (xlsx-agent 0.1.43's `validations.py`,
 //! `inspect`): what each rule allows and where a list takes its values from, without
-//! evaluating anything ([`ValidationRule`], [`Regions::validations`]).
+//! evaluating the rule ([`ValidationRule`], [`TableReading::validations`]).
 //!
 //! A rule's type, operator (`between` when the file gives none, for a type that compares),
 //! `allowBlank` and cells; the standard rules first, then the `x14` ones. A list's source is
@@ -10,18 +10,21 @@
 //! reference to a table's column), `indirect`, `offset` or `formula` (never resolved, with
 //! the references and names the formula `uses`), `external` (never followed). A resolved
 //! list counts its values (blanks aside, at most [`ALLOWED_CAP`] read; `cut` past it); a
-//! range over cells hidden from the model, or on a withheld sheet, is not read.
+//! range over cells hidden from the model, or on a withheld sheet, is not read. A formula
+//! among its cells gives the value every read gives ([`Serving`]).
 //!
-//! Must not: evaluate a formula, or give a rule's formulas or values anywhere but a result
+//! Must not: evaluate a rule's formula, or give a rule's formulas or values anywhere but a result
 //! that asked for them.
 
-use super::{Regions, SourceCache, SourceError};
+use super::{Regions, SourceError, TableReading, Uncalculable, Uncalculated};
 use crate::address::{quote_sheet, RangeAddress, SheetRef, Span};
 use crate::book::{DefinedName, SheetEntry};
-use crate::cells::{read_area, CellData, ReadSettings, Validation, ValueType};
+use crate::calculated::Serving;
+use crate::cells::{read_area, CellData, Validation, ValueType};
 use crate::{Area, Cell, Workbook};
 use ooxml_base::pystr::casefold;
 use ooxml_formula::{tokens, Token, TokenKind};
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 /// The types that compare a value with one or two bounds (and so have an operator).
@@ -52,6 +55,8 @@ pub struct ListSource {
     pub uses: Vec<String>,
     /// Its values, for a program only.
     pub values: Vec<CellData>,
+    /// Why formula cells among them are not calculated.
+    pub uncalculated: Uncalculated,
 }
 
 /// One data-validation rule, inspected (see the module's notes).
@@ -71,35 +76,30 @@ pub struct ValidationRule {
     pub list: Option<ListSource>,
 }
 
-impl Regions {
-    /// The data-validation rules of `sheet`, inspected (see the module's notes), its pass's
-    /// and the lists' ranges read through `cache` with `settings`.
+impl TableReading<'_> {
+    /// The data-validation rules of `sheet`, inspected (see the module's notes), each list's
+    /// values read once.
     ///
     /// # Errors
-    /// A sheet's or a part's XML error.
-    pub fn validations(
-        &self,
-        workbook: &Workbook,
-        cache: &SourceCache,
-        settings: &ReadSettings,
-        sheet: &SheetEntry,
-    ) -> Result<Vec<ValidationRule>, SourceError> {
+    /// A sheet's or a part's XML error; the call was cancelled.
+    pub fn validations(&self, sheet: &SheetEntry) -> Result<Vec<ValidationRule>, SourceError> {
+        let (workbook, cache) = (self.reading.workbook, self.reading.cache);
         if sheet.part.is_none() || !matches!(sheet.kind.as_deref(), Some("worksheet" | "macrosheet" | "dialogsheet")) {
             return Ok(Vec::new());
         }
         // the rules sit outside `sheetData`: no cell read for them where the sheet is held as rows
-        let facts = cache.facts_outside(workbook, sheet, settings)?;
+        let facts = cache.facts_outside(workbook, sheet, self.settings)?;
         let ordered = facts
             .validations
             .iter()
             .filter(|r| !r.x14)
             .chain(facts.validations.iter().filter(|r| r.x14));
-        let names = self.names(workbook)?;
+        let names = self.reading.regions.names(workbook)?;
         let inspect = Inspect {
-            regions: self,
+            on: *self,
+            serving: RefCell::new(self.serving()),
+            regions: self.reading.regions,
             workbook,
-            cache,
-            settings,
             names: &names,
         };
         let mut out = Vec::new();
@@ -142,8 +142,9 @@ fn reference(area: Area) -> String {
 struct Inspect<'a> {
     regions: &'a Regions,
     workbook: &'a Workbook,
-    cache: &'a SourceCache,
-    settings: &'a ReadSettings,
+    on: TableReading<'a>,
+    /// The lists' calculation, within one read's limits.
+    serving: RefCell<Serving<'a>>,
     /// The defined names the workbook shows.
     names: &'a [DefinedName],
 }
@@ -269,7 +270,8 @@ impl Inspect<'_> {
     fn values(&self, mut out: ListSource, place: Option<(&SheetEntry, Area)>) -> Result<ListSource, SourceError> {
         out.resolved = true;
         if let Some((sheet, area)) = place {
-            (out.values, out.cut) = list_values(self.workbook, self.cache, self.settings, sheet, area)?;
+            let listed = list_values(&self.on, &mut self.serving.borrow_mut(), sheet, area)?;
+            (out.values, out.cut, out.uncalculated) = (listed.values, listed.cut, listed.uncalculated);
         }
         out.count = Some(out.values.len());
         Ok(out)
@@ -404,37 +406,59 @@ impl Inspect<'_> {
     }
 }
 
+/// What a list's cells give.
+#[derive(Default)]
+pub(super) struct Listed {
+    pub(super) values: Vec<CellData>,
+    /// There were more than [`ALLOWED_CAP`].
+    pub(super) cut: bool,
+    pub(super) uncalculated: Uncalculated,
+}
+
 /// The values of `area` on `sheet`, in reading order, blanks aside: at most
-/// [`ALLOWED_CAP`], and whether there were more (none on a sheet that holds no cells).
+/// [`ALLOWED_CAP`] (none on a sheet that holds no cells), a formula's the one every read gives,
+/// calculated by `serving` no further than the values go.
 ///
 /// # Errors
-/// The sheet's XML error.
+/// The sheet's XML error; the call was cancelled.
 pub(super) fn list_values(
-    workbook: &Workbook,
-    cache: &SourceCache,
-    settings: &ReadSettings,
+    on: &TableReading<'_>,
+    serving: &mut Serving<'_>,
     sheet: &SheetEntry,
     area: Area,
-) -> Result<(Vec<CellData>, bool), SourceError> {
-    let mut values = Vec::new();
+) -> Result<Listed, SourceError> {
+    let (mut out, workbook) = (Listed::default(), on.reading.workbook);
     if !sheet.holds_cells() {
-        return Ok((values, false));
+        return Ok(out);
     }
-    let used = cache.facts(workbook, sheet, settings)?.used;
+    let used = on.reading.cache.facts(workbook, sheet, on.settings)?.used;
     let Some(read) = used.and_then(|u| intersect(area, u)) else {
-        return Ok((values, false));
+        return Ok(out);
     };
-    let cells = read_area(workbook, sheet, read, settings)?;
-    for cell in cells.rows.iter().flatten().flatten() {
-        if cell.t == ValueType::Blank {
-            continue;
+    let cells = read_area(workbook, sheet, read, on.settings)?
+        .rows
+        .into_iter()
+        .flatten()
+        .flatten();
+    let mut cells = cells.filter(|c| c.t != ValueType::Blank || Serving::wants(c));
+    loop {
+        let mut batch: Vec<_> = cells.by_ref().take(ALLOWED_CAP + 1).collect();
+        if batch.is_empty() {
+            return Ok(out);
         }
-        if values.len() >= ALLOWED_CAP {
-            return Ok((values, true));
+        let mut why = serving.serve(&mut batch)?.into_iter().peekable();
+        for (place, cell) in batch.into_iter().enumerate() {
+            let valued = cell.t != ValueType::Blank;
+            if valued && out.values.len() >= ALLOWED_CAP {
+                out.cut = true;
+                return Ok(out);
+            }
+            if let Some((_, why)) = why.next_if(|(at, _)| *at == place) {
+                out.uncalculated.count(Uncalculable::of(&why, &cell.address, valued));
+            }
+            out.values.extend(valued.then_some(cell.v));
         }
-        values.push(cell.v.clone());
     }
-    Ok((values, false))
 }
 
 /// A formula that is not one reference, name, literal or table column: `indirect`,

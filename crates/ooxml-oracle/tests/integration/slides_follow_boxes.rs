@@ -21,7 +21,7 @@ const SAMPLE: u32 = 258;
 
 /// The deck with `items` on the sample (slide 258) and `copies` duplicates of it (slides 259
 /// on); the items' ids.
-fn deck(items: &Value, copies: usize) -> (HostSession, Vec<String>) {
+pub(crate) fn deck(items: &Value, copies: usize) -> (HostSession, Vec<String>) {
     let s = session(DECK);
     let made = ok(&s, "ppt_add_shape", json!({"slide": "s:258", "items": items}));
     let ids = local_ids(&made);
@@ -56,7 +56,7 @@ fn bars() -> Value {
     ])
 }
 
-fn set(s: &HostSession, target: &str, mut change: Value) {
+pub(crate) fn set(s: &HostSession, target: &str, mut change: Value) {
     change["target"] = json!(target);
     ok(s, "ppt_set_shape", json!({"items": [change]}));
 }
@@ -91,7 +91,7 @@ fn points(xml: &str, tag: &str, name: &str) -> f64 {
     value[..value.find('"').unwrap()].parse::<f64>().unwrap() / 12700.0
 }
 
-fn box_of(s: &HostSession, slide: u32, local: &str) -> [f64; 4] {
+pub(crate) fn box_of(s: &HostSession, slide: u32, local: &str) -> [f64; 4] {
     let xml = xml(s, slide, local);
     [("a:off", "x"), ("a:off", "y"), ("a:ext", "cx"), ("a:ext", "cy")].map(|(tag, name)| points(&xml, tag, name))
 }

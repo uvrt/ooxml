@@ -53,6 +53,85 @@ pub struct Timestamp {
     pub nanos: u32,
 }
 
+/// A moment as clocks where the application's users are show it, cut to the hundredth of a
+/// second Excel's `NOW` has (measured; that it cuts and does not round is not).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct LocalMoment {
+    /// The day, from 1970-01-01.
+    pub day: i64,
+    /// Hundredths of a second into it.
+    pub hundredths: u32,
+}
+
+impl LocalMoment {
+    const DAY: i64 = 8_640_000;
+
+    /// `at` where clocks show `offset` seconds more than UTC.
+    #[must_use]
+    pub fn of(at: Timestamp, offset: i64) -> LocalMoment {
+        let hundredths = (at.seconds.saturating_add(offset))
+            .saturating_mul(100)
+            .saturating_add(i64::from(at.nanos / 10_000_000));
+        LocalMoment {
+            day: hundredths.div_euclid(Self::DAY),
+            hundredths: u32::try_from(hundredths.rem_euclid(Self::DAY)).unwrap_or(0),
+        }
+    }
+
+    /// Its day, and it whole, as Excel counts days from 1900, or from 1904 (1,462 fewer).
+    #[must_use]
+    #[allow(clippy::cast_precision_loss)] // days, not near the limit
+    pub fn serial(self, from_1904: bool) -> (f64, f64) {
+        let day = (self.day + if from_1904 { 24_107 } else { 25_569 }) as f64;
+        (day, day + f64::from(self.hundredths) / Self::DAY as f64)
+    }
+}
+
+/// What of the clock a calculated value rests on: at another day, or another moment, it may be
+/// another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub enum Rests {
+    /// Nothing.
+    #[default]
+    Neither,
+    /// The day (`TODAY`).
+    Day,
+    /// The time of day too (`NOW`).
+    Moment,
+}
+
+/// What an answer rests on of the clock, and the moment it was given: it is the same at another
+/// where [`Resting::holds`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Resting {
+    /// What it rests on.
+    pub rests: Rests,
+    /// The moment.
+    pub now: Option<LocalMoment>,
+}
+
+impl Resting {
+    /// Whether the answer is the same at `now`.
+    #[must_use]
+    pub fn holds(self, now: Option<LocalMoment>) -> bool {
+        match self.rests {
+            Rests::Neither => true,
+            Rests::Day => self.now.map(|m| m.day) == now.map(|m| m.day),
+            Rests::Moment => self.now == now,
+        }
+    }
+
+    /// This and `other`, both of one call.
+    #[must_use]
+    pub fn and(self, other: Resting) -> Resting {
+        if other.rests > self.rests {
+            other
+        } else {
+            self
+        }
+    }
+}
+
 /// The clock: wall time for stamps (revision dates), monotonic time for deadlines.
 pub trait Clock: Send + Sync {
     /// The current wall time.
@@ -89,6 +168,16 @@ pub trait Cancel: Send + Sync {
         } else {
             Ok(())
         }
+    }
+}
+
+/// A read nothing cancels.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NeverCancel;
+
+impl Cancel for NeverCancel {
+    fn is_cancelled(&self) -> bool {
+        false
     }
 }
 

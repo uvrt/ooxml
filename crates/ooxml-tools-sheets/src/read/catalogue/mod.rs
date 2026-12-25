@@ -19,6 +19,7 @@ pub(crate) mod properties;
 
 pub(super) use self::gather::name_text;
 use self::gather::{gather, problem, Found, Gathered, Sampled, Widths, SAMPLE_ROWS};
+use super::calculate::{self, Causes};
 use super::size::size;
 use crate::call::BookCall;
 use ooxml_base::pyfmt::{general, round2};
@@ -42,6 +43,8 @@ const ALLOWED_SHOWN: usize = 12;
 const KEYS_SHOWN: usize = 3;
 /// What is kept of the problems, unclear blocks and names when the target is tight.
 const FEW_ITEMS: usize = 5;
+/// The characters of a page a region's `not_calculated` takes a quarter of.
+const UNCALCULATED: isize = 2_000;
 /// What a cut catalogue says to ask for next, by what was cut: the tools that give it.
 const NEXT: [(&str, &str); 2] = [
     ("columns", "xlsx_profile gives a region's every column"),
@@ -280,6 +283,7 @@ fn render(found: &Gathered, level: &Level, max_tokens: usize) -> Map<String, Val
             .collect(),
     );
     let mut cut = Map::new();
+    calculate::cut(&mut cut, not_said(&found.regions, level, regions.len()));
     for (name, items) in [
         ("unclear", &found.unclear),
         ("names", &found.names),
@@ -356,6 +360,20 @@ fn table_filter(found: &Found, out: &mut Map<String, Value>) {
     }
 }
 
+/// Why formula cells of a region are not calculated, and how many it does not say it of.
+fn uncalculated(found: &Found) -> (Option<Value>, usize) {
+    Causes::of(&found.uncalculated, UNCALCULATED).given()
+}
+
+/// The cells not calculated of which nothing is said at `level`, `shown` of the regions given.
+fn not_said(regions: &[Found], level: &Level, shown: usize) -> usize {
+    let of = |(k, found): (usize, &Found)| match uncalculated(found) {
+        (Some(_), more) if level.items.is_none() && k < shown => more,
+        _ => found.uncalculated.cells(),
+    };
+    regions.iter().enumerate().map(of).sum()
+}
+
 /// A region as the catalogue shows it, `shown` of its columns summarised (0.1's `_region`).
 fn region(found: &Found, level: &Level, shown: usize) -> Value {
     let region = &found.region;
@@ -421,6 +439,9 @@ fn region(found: &Found, level: &Level, shown: usize) -> Value {
         more.insert("count".into(), Value::from(rest.len()));
         more.insert("names".into(), Value::Array(names));
         out.insert("more_columns".into(), Value::Object(more));
+    }
+    if let (Some(listed), None) = (uncalculated(found).0, level.items) {
+        out.insert("not_calculated".into(), listed);
     }
     if !found.samples.is_empty() && level.samples > 0 && shown > 0 {
         let rows = found

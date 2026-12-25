@@ -5,9 +5,10 @@
 //! sheets withheld -- or the refusal's code, path, message and options.
 
 use ooxml_opc::Limits;
+use ooxml_sheets::calculated::Versions;
 use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::declare::{declare_tables, DeclareError};
-use ooxml_sheets::source::{Region, Regions};
+use ooxml_sheets::source::{Region, Regions, SourceCache};
 use ooxml_sheets::{Area, Workbook};
 use ooxml_tools_sheets::config::{declarations, Declared};
 use serde_json::{json, Value};
@@ -72,11 +73,14 @@ pub fn declared(workbook: &Workbook, given: &Value) -> Result<Regions, Value> {
             }
         })
         .collect();
-    declare_tables(workbook, &tables, &hidden, &ReadSettings::default()).map_err(|error| match error {
+    let (settings, cache) = (ReadSettings::default(), SourceCache::default());
+    let (versions, never) = (Versions::default(), ooxml_base::NeverCancel);
+    let made = declare_tables(workbook, &tables, &hidden, (&settings, &cache), &versions, &never);
+    made.map(|made| made.regions).map_err(|error| match error {
         DeclareError::Refused(e) => {
             json!({"error": "DeclarationError", "code": e.code, "path": e.path, "message": e.message, "valid_options": e.valid_options.iter().take(50).collect::<Vec<_>>()})
         }
-        DeclareError::Unreadable(message) => json!({"error": "Unreadable", "message": message}),
+        other => json!({"error": "Unreadable", "message": other.to_string()}),
     })
 }
 
