@@ -118,9 +118,9 @@ impl Cells for Sheets {
     }
 
     fn sheet(&self, prefix: &str) -> Result<u32, Reason> {
-        match prefix {
+        match prefix.trim_matches('\'') {
             "R" => Ok(1),
-            "D" => Ok(2),
+            "D" | "d" => Ok(2),
             "E" => Ok(3),
             _ => Err(Reason::Reference),
         }
@@ -134,6 +134,10 @@ impl Cells for Sheets {
             }),
             _ => Err(Reason::Reference),
         }
+    }
+
+    fn written(&self, text: &str, at: Cell) -> Result<Option<Area>, Reason> {
+        Ok(self.named(text, at).ok())
     }
 
     fn saved(&self, at: Cell) -> Option<Value> {

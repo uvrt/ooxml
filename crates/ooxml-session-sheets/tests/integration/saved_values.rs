@@ -157,7 +157,7 @@ fn every_kind_of_value_is_saved_as_the_tools_give_it() {
         <row r="1"><c r="A1"><v>1</v></c><c r="B1" t="str"><f>A1&gt;1</f><v>old</v></c><c r="C1" t="b"><f>1/(A1-2)</f><v>1</v></c><c r="D1"><f>"  "&amp;"a&lt;b"</f><v>5</v></c><c r="E1" t="e"><f>IF(A1=2,"","x")</f><v>#N/A</v></c><c r="F1" t="inlineStr"><f>A1/3</f><is><t>old</t></is></c><c r="G1" t="s"><f>"al"&amp;"pha"</f><v>0</v></c></row>
         <row r="2"><c r="A2"><f t="shared" ref="A2:C2" si="0">A1+$A$1</f><v>2</v></c><c r="B2"><f t="shared" si="0"/></c><c r="C2"><f t="shared" si="0"/><v>9</v></c></row>
         <row r="3"><c r="A3"><f t="array" ref="A3:B3">NOPE(A1)</f><v>3</v></c><c r="B3"><v>4</v></c><c r="C3"><f t="array" ref="C3:D3">NOPE(H9)</f><v>5</v></c><c r="D3"><v>6</v></c></row>
-        <row r="4"><c r="A4"><f t="dataTable" ref="A4:B4" dt2D="0" dtr="1" r1="A1"/><v>7</v></c><c r="B4"><v>8</v></c><c r="C4"><f>INDIRECT("A1")</f><v>1</v></c><c r="D4"><f>D4+A1</f><v>1</v></c></row>
+        <row r="4"><c r="A4"><f t="dataTable" ref="A4:B4" dt2D="0" dtr="1" r1="A1"/><v>7</v></c><c r="B4"><v>8</v></c><c r="C4"><f>NOPE(INDIRECT("A1"))</f><v>1</v></c><c r="D4"><f>D4+A1</f><v>1</v></c><c r="E4"><f>SUM(OFFSET(A1,0,0,2))+INDIRECT("A"&amp;1)</f><v>1</v></c></row>
         </sheetData>"#;
     let s = session();
     let d = opened(&s, &[("S", rows.to_owned())], KEPT);
@@ -168,7 +168,7 @@ fn every_kind_of_value_is_saved_as_the_tools_give_it() {
         now,
         json!({"A1": 2.0, "B1": true, "C1": "#DIV/0!", "D1": "  a<b", "E1": "", "F1": 2.0 / 3.0, "G1": "alpha",
             "A2": 4.0, "B2": 3.0, "C2": "#DIV/0!", "A3": null, "C3": 5.0, "D3": 6.0,
-            "A4": null, "C4": null, "D4": null})
+            "A4": null, "C4": null, "D4": null, "E4": 8.0})
     );
     let written = xml(&file, 1);
     for cell in [
@@ -321,7 +321,7 @@ fn shown(s: &Session, doc: &str, sheets: &[String]) -> Vec<Value> {
 
 #[test]
 fn whatever_the_edits_the_file_holds_what_the_tools_give() {
-    let odd = r#"<row r="7"><c r="A7"><f t="array" ref="A7:B7">NOPE(B1:C1)</f><v>1</v></c><c r="B7"><v>2</v></c><c r="C7"><f>A7+1</f><v>2</v></c><c r="D7"><f>INDIRECT("A1")</f><v>3</v></c></row><row r="8"><c r="A8"><f t="dataTable" ref="A8:B8" dt2D="0" dtr="1" r1="A1"/><v>7</v></c><c r="B8"><v>8</v></c><c r="C8"><f>[1]X!A1*D1</f><v>3</v></c><c r="D8" t="b"><f>A1&gt;3</f><v>0</v></c></row></sheetData>"#;
+    let odd = r#"<row r="7"><c r="A7"><f t="array" ref="A7:B7">NOPE(B1:C1)</f><v>1</v></c><c r="B7"><v>2</v></c><c r="C7"><f>A7+1</f><v>2</v></c><c r="D7"><f>NOPE(INDIRECT("A1"))</f><v>3</v></c></row><row r="8"><c r="A8"><f t="dataTable" ref="A8:B8" dt2D="0" dtr="1" r1="A1"/><v>7</v></c><c r="B8"><v>8</v></c><c r="C8"><f>[1]X!A1*D1</f><v>3</v></c><c r="D8" t="b"><f>A1&gt;3</f><v>0</v></c></row></sheetData>"#;
     let base = [
         (
             "A",

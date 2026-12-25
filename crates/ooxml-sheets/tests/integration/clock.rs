@@ -202,7 +202,7 @@ fn a_marked_cell_says_nothing_new_unless_the_clock_is_behind_it() {
     let version = kept(&[
         "A1:=!TODAY()|1",
         "B1:=!A1+1|2",
-        "C1:=!OFFSET(D1,0,0)|3",
+        "C1:=!NOPE(D1)|3",
         "D1=:7",
         "E1:=!C1+1|4",
         "F1:=!C1+A1|5",

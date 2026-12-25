@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""What Excel calculates for made-up formulas (lanes fx-f1 to fx-f3b): each group a workbook of its own,
+"""What Excel calculates for made-up formulas (lanes fx-f1 to fx-f8): each group a workbook of its own,
 sheet ``R`` holding case n's formula in A<n> and sheets ``D`` and ``E`` the made-up cells (`COLUMNS`, `MORE`),
 calculated on open and read from the file Excel saved, so numbers keep their 17 digits.
 
@@ -1986,6 +1986,441 @@ GROUPS["circle-errors"] = [c.replace("@", str(n)) for n, c in enumerate(_lines("
     SUMIF(D!A1:B1,E!O2,A@:B@)
     SUMIFS(A@:B@,D!A1:B1,E!O2)
     AVERAGEIF(A@:B@,E!O2)"""), 1)]
+#: References a formula works out: INDIRECT's texts (each a string of the formula), OFFSET's numbers, `:` between operands.
+GROUPS["indirect"] = [f'INDIRECT("{text}")' for text in _lines(r"""
+    D!C2
+    d!c2
+    D!$C$2
+    D!C$2
+    'D'!C2
+    'd'!C2
+    D'!C2
+    'D!C2'
+    =D!C2
+    +D!C2
+    (D!C2)
+    D!C2+0
+    D! C2
+    D !C2
+    D!C2:C3
+    D!C2 :C3
+    D!C2: C3
+    D!C2:D!C2
+    D!C2:C2
+    D!C2,D!C3
+    D!C1:C3 D!C2
+    D!C1:INDEX(D!C1:C6,2)
+    INDEX(D!C1:C6,2)
+    D!C
+    D!2
+    D!XFE1
+    D!A1048577
+    D!XFD1048576
+    D!A0
+    D!A01
+    D!A002
+    Z!A1
+    D!
+    !C2
+    D:E!B1
+    [1]D!C2
+    [Book9.xlsx]D!C2
+    '[Book9.xlsx]D'!C2
+    #REF!
+    D!#REF!
+    #N/A
+    12
+    TRUE
+    abc
+    A1#
+    @D!C2
+    D!C2%
+    D!R2C3
+    R2C3
+    D!C2!C2""")] + _lines(r"""
+    INDIRECT("")
+    INDIRECT(" ")
+    INDIRECT(" D!C2")
+    INDIRECT("D!C2 ")
+    INDIRECT("  D!C2  ")
+    INDIRECT("D!"&"C"&2)
+    INDIRECT(12)
+    INDIRECT(TRUE)
+    INDIRECT(D!A2)
+    INDIRECT(D!A3)
+    INDIRECT(D!A4)
+    INDIRECT(D!A7)
+    INDIRECT(1/0)
+    INDIRECT("D!C2",)
+    INDIRECT("D!C2",TRUE)
+    INDIRECT("D!C2",1)
+    INDIRECT("D!C2","TRUE")
+    INDIRECT("D!C2","x")
+    INDIRECT("D!C2",NA())
+    INDIRECT("D!C2",D!A2)
+    INDIRECT("D!C2",FALSE)
+    INDIRECT(,TRUE)
+    INDIRECT("D!C2",5)
+    INDIRECT("D!C2",-0.5)
+    INDIRECT(NA(),1/0)
+    INDIRECT("zz!",1/0)
+    INDIRECT("D!A2")
+    INDIRECT("D!A2")&"x"
+    INDIRECT("D!A7")
+    ISBLANK(INDIRECT("D!A2"))
+    INDIRECT(D!C1:C99&"")
+    INDIRECT("D!C1:C99")
+    INDIRECT("D!C:C")
+    INDIRECT("D!1:1")
+    INDIRECT("D!C1:D99")*1
+    SUM(INDIRECT("D!C1:C3"))
+    SUM(INDIRECT("D!C3:C1"))
+    SUM(INDIRECT("D!D3:C1"))
+    SUM(INDIRECT("D!$C$1:C3"))
+    SUM(INDIRECT("D!C:C"))
+    SUM(INDIRECT("D!C:D"))
+    SUM(INDIRECT("D!D:C"))
+    SUM(INDIRECT("D!$C:C"))
+    SUM(INDIRECT("D!1:1"))
+    COUNT(INDIRECT("D!1:3"))
+    COUNT(INDIRECT("D!3:1"))
+    COUNT(INDIRECT("D!$1:$3"))
+    SUM(INDIRECT("D!C1:C"))
+    SUM(INDIRECT("D!C1:3"))
+    SUM(INDIRECT("D!C1:D!C3"))
+    SUM(INDIRECT("D!C1:C2:C3"))
+    ROW(INDIRECT("D!C5"))
+    ROWS(INDIRECT("D!C5:C9"))
+    ROWS(INDIRECT("D!C:C"))
+    COLUMNS(INDIRECT("D!2:2"))
+    COLUMN(INDIRECT("xfd1"))
+    ROW(INDIRECT("D!zz"))
+    ROW(INDIRECT("a99"))
+    SUMIF(INDIRECT("D!C1:C6"),">20",INDIRECT("D!D1:D6"))
+    SUMIF(INDIRECT("D!C1:C6"),INDIRECT("D!C2"),D!D1:D6)
+    SUMIFS(INDIRECT("D!D1:D6"),INDIRECT("D!C1:C6"),">20")
+    COUNTIFS(INDIRECT("D!C1:C6"),">20",D!D1:D6,"<6")
+    COUNTIF(INDIRECT("D!zz"),1)
+    VLOOKUP(20,INDIRECT("D!C1:D6"),2,0)
+    VLOOKUP(20,INDIRECT("D!zz"),2,0)
+    MATCH(40,INDIRECT("D!C1:C6"),0)
+    INDEX(INDIRECT("D!C1:D6"),2,2)
+    INDEX(INDIRECT("D!C1:C6"),INDIRECT("D!D2"))
+    IF(TRUE,INDIRECT("D!C2"))
+    SUM(IF(TRUE,INDIRECT("D!C1:C3")))
+    IFERROR(INDIRECT("D!zz"),"none")
+    IFERROR(INDIRECT("D!C2"),"none")
+    ISERROR(INDIRECT("Z!A1"))
+    SUMPRODUCT(INDIRECT("D!C1:C6")*INDIRECT("D!D1:D6"))
+    SUMPRODUCT(INDIRECT("D!C1:C6"),D!D1:D6)
+    SUMPRODUCT((INDIRECT("D!C1:C6")>20)*1)
+    SUMPRODUCT(INDIRECT("D!C"&D!D1:D3))
+    SUMPRODUCT(INDIRECT("D!C"&ROW(D!A2)))
+    SUMPRODUCT(SUMIF(INDIRECT("D!C"&D!D1:D3&":C6"),">20"))
+    INDIRECT(INDIRECT("D!E1"))
+    -INDIRECT("D!C2")%""")
+GROUPS["indirect-r1c1"] = [f'INDIRECT("{text}",FALSE)' for text in _lines("""
+    D!R2C3
+    d!r2c3
+    D!R2C3:R2C3
+    D!R[1]C[2]
+    D!R[-1]C3
+    D!R[+1]C3
+    D!R[0]C[0]
+    D!RC
+    D!RC3
+    D!R1C
+    D!R
+    D!C
+    D!R2
+    D!C3
+    D!C[2]
+    D!R[1]
+    D!R[-99]C3
+    D!RC[-1]
+    D!R0C3
+    D!R1048577C1
+    D!R1C16385
+    D!R1048576C16384
+    D!C2
+    D!$C$2
+    D!R 2C3
+    D!R[ 1]C3
+    D!R02C03
+    D!R[1.5]C3
+    D!R2C3:C4
+    R1C1:R1C1
+    Z!R1C1
+    abc
+    D!C3R2
+    D!R[]C3
+    D!R2C[]""")] + _lines("""
+    INDIRECT("",FALSE)
+    INDIRECT("D!R2C3",0)
+    INDIRECT("D!R2C3","FALSE")
+    INDIRECT("D!R2C3",)
+    INDIRECT("D!R2C3",D!A2)
+    SUM(INDIRECT("D!R1C3:R3C3",FALSE))
+    SUM(INDIRECT("D!R3C4:R1C3",FALSE))
+    SUM(INDIRECT("D!R1C3:R[-40]C4",FALSE))
+    SUM(INDIRECT("D!C3",FALSE))
+    SUM(INDIRECT("D!C3:C4",FALSE))
+    SUM(INDIRECT("D!C4:C3",FALSE))
+    COUNT(INDIRECT("D!R1:R3",FALSE))
+    COUNT(INDIRECT("D!R1",FALSE))
+    ROWS(INDIRECT("D!C3",FALSE))
+    COLUMNS(INDIRECT("D!R",FALSE))
+    ROW(INDIRECT("R",FALSE))
+    ROW(INDIRECT("RC",FALSE))
+    ROW(INDIRECT("R[1048576]C",FALSE))
+    ROW(INDIRECT("R[-100]C",FALSE))
+    COLUMN(INDIRECT("RC[-1]",FALSE))
+    COLUMN(INDIRECT("RC[16383]",FALSE))
+    COLUMN(INDIRECT("RC[16384]",FALSE))
+    SUM(INDIRECT("D!R1C3:C3",FALSE))
+    SUM(INDIRECT("D!R1C3 : R3C3",FALSE))""")
+GROUPS["offset"] = _lines("""
+    OFFSET(D!C1,1,0)
+    OFFSET(D!C1,1,0)&"x"
+    OFFSET(D!C1,1,1)
+    OFFSET(D!C2,-1,0)
+    OFFSET(D!C1,-1,0)
+    OFFSET(D!C1,0,-3)
+    OFFSET(D!C1,1048576,0)
+    OFFSET(D!C1,0,16382)
+    OFFSET(D!C1,1048575,0)
+    OFFSET(D!C1,1.9,0)
+    OFFSET(D!C2,-0.5,0)
+    OFFSET(D!C2,-1.5,0)
+    OFFSET(D!C3,-1.5,0)
+    OFFSET(D!C1,0.99999999999999,0)
+    OFFSET(D!C1,0.999999999999999,0)
+    OFFSET(D!C1,"1",0)
+    OFFSET(D!C1,"x",0)
+    OFFSET(D!C1,TRUE,0)
+    OFFSET(D!C1,,)
+    OFFSET(D!C1,,1)
+    OFFSET(D!C1,D!A2,0)
+    OFFSET(D!C1,D!A3,0)
+    OFFSET(D!C1,D!A4,0)
+    OFFSET(D!C1,NA(),1/0)
+    OFFSET(D!C1,1E+10,0)
+    OFFSET(D!C1,-1E+10,0)
+    OFFSET(D!C1:C6,0,0)
+    OFFSET(D!C1:C99,0,0)
+    OFFSET(D!C1:C99,0,1)
+    OFFSET(D!A2,0,0)
+    ISBLANK(OFFSET(D!A2,0,0))
+    ISNUMBER(OFFSET(D!C1,1,0))
+    SUM(OFFSET(D!C1,1,0,2,1))
+    SUM(OFFSET(D!C1,0,0,3))
+    SUM(OFFSET(D!C1,0,0,3,))
+    SUM(OFFSET(D!C1,0,0,,2))
+    SUM(OFFSET(D!C1,0,0,,))
+    SUM(OFFSET(D!C1:C3,1,0))
+    SUM(OFFSET(D!C1:C3,1,0,1))
+    SUM(OFFSET(D!C1:C3,1,0,,2))
+    SUM(OFFSET(D!C1,0,0,0,1))
+    SUM(OFFSET(D!C1,0,0,1,0))
+    SUM(OFFSET(D!C4,0,0,-2,1))
+    SUM(OFFSET(D!C4,0,0,-2,-2))
+    SUM(OFFSET(D!C4:D5,0,0,-2,-1))
+    SUM(OFFSET(D!C4:D5,0,0,-1,-1))
+    SUM(OFFSET(D!C1,0,0,-2,1))
+    SUM(OFFSET(D!C1,0,0,2,-4))
+    SUM(OFFSET(D!C1,0,0,-1,1))
+    SUM(OFFSET(D!C1,0,0,2.9,1))
+    SUM(OFFSET(D!C1,0,0,0.5,1))
+    SUM(OFFSET(D!C1,0,0,-0.5,1))
+    SUM(OFFSET(D!C4,0,0,-1.5,1))
+    SUM(OFFSET(D!C1,0,0,D!A2,1))
+    SUM(OFFSET(D!C1,0,0,D!A3,1))
+    SUM(OFFSET(D!C1,0,0,"2",1))
+    SUM(OFFSET(D!C1,0,0,TRUE,1))
+    SUM(OFFSET(D!C1,0,0,FALSE,1))
+    SUM(OFFSET(D!C1,0,0,NA(),1))
+    SUM(OFFSET(D!C1,0,0,1048576,1))
+    SUM(OFFSET(D!C1,0,0,1048577,1))
+    SUM(OFFSET(D!C2,0,0,1048576,1))
+    SUM(OFFSET(D!C1,0,0,1,16382))
+    SUM(OFFSET(D!C1,0,0,1,16383))
+    SUM(OFFSET(D!C:C,0,1))
+    SUM(OFFSET(D!C:C,1,0))
+    SUM(OFFSET(D!C:C,-1,0))
+    SUM(OFFSET(D!C:C,0,0,3))
+    SUM(OFFSET(D!1:1,1,0))
+    SUM(OFFSET(D!C1,-1,0,0,1))
+    ROW(OFFSET(D!C1,4,0))
+    COLUMN(OFFSET(D!C1,4,1))
+    ROWS(OFFSET(D!C1,0,0,7,2))
+    COLUMNS(OFFSET(D!C1,0,0,7,2))
+    ROWS(OFFSET(D!C:C,0,1))
+    SUMIF(OFFSET(D!C1,0,0,6),">20",OFFSET(D!C1,0,1,6))
+    COUNTIFS(OFFSET(D!C1,0,0,6,1),">20",D!D1:D6,"<6")
+    SUMIFS(OFFSET(D!D1,0,0,6),D!C1:C6,">20")
+    AVERAGE(OFFSET(D!C1,COUNT(D!C:C)-3,0,3))
+    VLOOKUP(20,OFFSET(D!C1,0,0,6,2),2,0)
+    MATCH(40,OFFSET(D!C1,0,0,6,1),0)
+    INDEX(OFFSET(D!C1,0,0,6,2),2,2)
+    OFFSET(INDEX(D!C1:C6,2),1,0)
+    OFFSET(INDIRECT("D!C1"),1,0)
+    OFFSET(INDIRECT("D!zz"),1,0)
+    OFFSET(INDIRECT("D!zz"),NA(),0)
+    OFFSET(OFFSET(D!C1,1,0),1,0)
+    OFFSET(IF(TRUE,D!C1),1,0)
+    OFFSET((D!C1),1,0)
+    OFFSET(D!C1,MATCH(20,D!C1:C6,0)-1,1)
+    IF(TRUE,OFFSET(D!C1,1,0))
+    SUM(IF(TRUE,OFFSET(D!C1,0,0,3)))
+    IFERROR(OFFSET(D!C1,-1,0),"off")
+    OFFSET(D!C1,ROW(D!A1:A3),0)
+    OFFSET(D!C1,D!D1:D99,0)
+    OFFSET(D!C1,D!D1:D2,0)
+    SUM(OFFSET(D!C1,D!D1:D2,0))
+    SUMPRODUCT(OFFSET(D!C1,0,0,6)*D!D1:D6)
+    SUMPRODUCT(OFFSET(D!C1,0,0,6),OFFSET(D!D1,0,0,6))
+    SUMPRODUCT(OFFSET(D!C1,D!D1:D3,0))
+    SUMPRODUCT(OFFSET(D!C1,ROW(D!A2)-1,0))
+    SUMPRODUCT(OFFSET(D!C1,ROW(D!A2)-1,0,3))
+    SUMPRODUCT(OFFSET(D!C1,ROW()*0+1,0,3)*1)
+    SUMPRODUCT(SUMIF(OFFSET(D!C1,D!D1:D3,0),">20"))
+    SUMPRODUCT(OFFSET(D!C1,1,0)*D!D1:D3)
+    _xlfn.SINGLE(OFFSET(D!C1:C6,0,0))""")
+GROUPS["range-operator"] = _lines("""
+    SUM(D!C1:INDEX(D!C1:C6,3))
+    SUM(INDEX(D!C1:C6,3):D!C1)
+    SUM(INDEX(D!C1:C6,2):INDEX(D!C1:C6,4))
+    SUM(INDEX(D!C1:C6,2):INDEX(D!D1:D6,4))
+    SUM(D!C1:OFFSET(D!C1,2,0))
+    SUM(OFFSET(D!C1,2,0):D!C1)
+    SUM(OFFSET(D!C1,2,0):OFFSET(D!C1,4,1))
+    SUM(D!C1:INDIRECT("D!C3"))
+    SUM(INDIRECT("D!C1"):INDIRECT("D!C3"))
+    SUM(INDIRECT("D!C1"):INDIRECT("E!C3"))
+    SUM(D!C1:INDEX(E!C1:C6,3))
+    SUM(D!C1:C2:INDEX(D!C1:C6,3))
+    SUM(D!C1:C2:D4)
+    SUM(D!C3:INDEX(D!C1:D6,1,2))
+    SUM(D!C1:INDEX(D!C1:C6,7))
+    SUM(D!C1:INDEX(D!C1:C6,0))
+    SUM(D!C1:INDIRECT("D!zz"))
+    SUM(INDIRECT("D!zz"):INDEX(D!C1:C6,NA()))
+    D!C1:INDEX(D!C1:C6,1)
+    D!C1:INDEX(D!C1:C99,99)
+    D!C1:INDEX(D!C1:C6,3)*1
+    ROWS(D!C1:INDEX(D!C1:C6,4))
+    COUNTIF(D!C1:INDEX(D!C1:C6,4),20)
+    SUMIF(D!C1:INDEX(D!C1:C6,6),">20",D!D1:INDEX(D!D1:D6,6))
+    VLOOKUP(20,D!C1:INDEX(D!D1:D6,6),2,0)
+    SUMPRODUCT((D!C1:INDEX(D!C1:C6,6))*D!D1:D6)
+    SUMPRODUCT((D!C1:INDEX(D!C1:C6,6)>20)*1)
+    SUM(IF(TRUE,D!C1):D!C3)
+    SUM((D!C1):(D!C3))
+    SUM(D!C1:INDEX(D!C1:C6,2):INDEX(D!C1:C6,4))
+    SUM(D!C:INDEX(D!C1:D6,1,2))
+    MAX(D!C1:INDEX(D!C:C,COUNT(D!C:C)))
+    SUM(-D!C1:INDEX(D!C1:C6,3))
+    SUM(OFFSET(D!C1:INDEX(D!C1:C6,2),1,0))""")
+GROUPS["references-more"] = [f'SUM(INDIRECT("{text}",FALSE))' for text in _lines("""
+    D!R1C3:C4
+    D!R1C3:R3
+    D!C3:R3C3
+    D!R3:R1C3
+    D!C3:R3
+    D!R1:R3C4
+    D! R2C3
+    D!R2C3
+    D!R2 C3
+    D!R2C3:D!R3C3
+    D!R[-1048575]C3
+    D!R[-1048576]C3
+    D!R[1048575]C3
+    D!R2C[-16384]
+    D!R2C3R4
+    D!R2C3:
+    D!:R2C3
+    D!R[2C3
+    'D'!R2C3:R3C[2]""")] + [f'SUM(INDIRECT("{text}"&{more}))' for text, more in (
+    ("D!C2", '""'), ("D!C2", "D!K1"), ("D!C2", "E!T99"), ("D!", 'REPT(" ",300)&"C2"'), ("D!C2", 'REPT(" ",300)'), ("D!C", "2.5"),
+    ("D!C", "1E+20"), ("D!$C$", "2"), ("D!C$1:C$", "3"), ("D!C1:$C", "3"), ("$D!C", "2"), ("D!$$C", "2"), ("D!C$", '""'),
+    ("D!$C:$C", '""'), ("D!C:", '"C3"'), ("D! $C$1 : $C$3", '""'), ("D!  C2", '""'), ("' D'!C", "2"), ("'D '!C", "2"),
+    ("'D'C", "2"), ("''!C", "2"), ("D!C1:XFE", "1"), ("D!C1:C", "1048577"), ("D!00", "2"), ("D!C1..C", "3"))] + _lines("""
+    INDIRECT("D!C2"&REPT(" ",250))
+    INDIRECT("D!C2"&REPT(" ",251))
+    INDIRECT("D!C2"&REPT(" ",252))
+    INDIRECT("D!C2"&REPT(" ",253))
+    INDIRECT("D!C2 ")
+    INDIRECT("D!C2"&IF(TRUE,D!A2))
+    SUM(OFFSET(D!C1,0,0,1,-0.5))
+    SUM(OFFSET(D!C1,0,0,-0.99999999999,1))
+    ROWS(OFFSET(D!C1,0,0,-0.5,1))
+    ROW(OFFSET(D!C5,0,0,-0.5,1))
+    ROW(OFFSET(D!C5,0,0,-1.5,1))
+    ROW(OFFSET(D!C5,0,0,-2.5,1))
+    ROWS(OFFSET(D!C1048576,0,0,-0.5,1))
+    ROWS(OFFSET(D!C1:C3,1048573,0,-0.5,1))
+    ROWS(OFFSET(D!C5,0.9,0,1.99999999999999999,1))
+    ROWS(OFFSET(D!C5,0,0,D!N2+1,1))
+    ROWS(OFFSET(D!C5,0,0,E!T1,1))
+    ROW(OFFSET(D!C1,E!T1,0))
+    ROW(OFFSET(D!C1,E!T9,0))
+    OFFSET(D!C1,1E+300,0)
+    OFFSET(D!C1,2147483647,0)
+    OFFSET(D!C1,2147483648,0)
+    OFFSET(D!C1,4294967297,0)
+    OFFSET(D!C1,-4294967295,0)
+    OFFSET(D!C1,"1/5/2026",0)
+    OFFSET(D!C1,1,0,1/0,NA())
+    OFFSET(D!C1,"x",NA())
+    OFFSET(D!C1,-5,"x")
+    OFFSET(D!C1,-5,0,"x")
+    OFFSET(D!C1,0,0,0,NA())
+    SUMPRODUCT(IF(TRUE,OFFSET(D!C1,ROW(D!A2)-1,0)))
+    SUMPRODUCT(IF(TRUE,INDIRECT("D!C"&ROW(D!A2))))
+    SUMPRODUCT(INDEX(OFFSET(D!C1,0,0,6),2))
+    SUMPRODUCT(INDEX(D!C1:C6,INDIRECT("D!D2")))
+    SUMPRODUCT(D!D1:D3,OFFSET(D!C1,1,0,3))
+    SUMPRODUCT(D!D1:D3,OFFSET(D!C1,D!D1,0,3))
+    SUMPRODUCT(D!D1:D3*OFFSET(D!C1,SUM(D!D1),0,3))
+    SUMPRODUCT(D!D1:D3*OFFSET(D!C1,MATCH(30,D!C1:C6,0)-1,0,3))
+    SUMPRODUCT(D!D1:D3*INDIRECT("D!C"&D!D1&":C3"))
+    SUMPRODUCT(ROUND(OFFSET(D!C1,0,0,3),0))
+    SUMPRODUCT(ROW(OFFSET(D!C1,0,0,3)))
+    SUMPRODUCT(ROW(INDIRECT("1:"&D!D3)))
+    SUMPRODUCT(ROW(INDIRECT("1:"&3)))
+    SUMPRODUCT(--(D!C1:INDEX(D!C1:C6,D!D3)>10))
+    SUMPRODUCT(OFFSET(INDEX(D!C1:C6,D!D2),0,0,2)*1)
+    SUMPRODUCT(OFFSET(INDIRECT("D!C"&ROW(D!A1)),0,0,2)*1)
+    SUMPRODUCT(INDIRECT("D!C"&ROW(D!A1)):D!C3)
+    SUM(OFFSET(D!C1,0,0,3)*1)
+    SUM(ROUND(OFFSET(D!C1,0,0,3),0))
+    COUNTBLANK(OFFSET(D!A1,0,0,6))
+    AVERAGEIF(OFFSET(D!C1,0,0,6),">20")
+    AVERAGEIFS(OFFSET(D!D1,0,0,6),OFFSET(D!C1,0,0,6),">20")
+    HLOOKUP(10,OFFSET(D!C1,0,0,3,2),3,0)
+    AND(OFFSET(D!C1,0,0,2))
+    OR(INDIRECT("D!A2"))
+    MOD(OFFSET(D!C1,1,0),7)
+    EDATE(OFFSET(D!C1,1,0),1)
+    EDATE(INDIRECT("D!C2"),1)
+    ROW(D!C2:INDEX(D!C1:C6,4))
+    ISBLANK(D!A2:INDEX(D!A1:A3,2))
+    SUM(D!C1:IF(FALSE,D!C2,D!C3))
+    SUM(D!C1:INDEX(D!C1:C6,3),D!D1)
+    SUM(D!C1:(INDEX(D!C1:C6,3)))""")
+#: A reference that is, or holds, the formula's own cell and is not read: none is a circle to Excel, each in a book of
+#: its own.  `SUM(A1:INDEX(A2:A3,1))`, which reads its own cell, was not saved (2026-12-25): it is one.
+GROUPS.update({f"own-cell-{n}": [text, "7", "8"] for n, text in enumerate(_lines("""
+    OFFSET(A1,1,0)
+    SUM(OFFSET(A1:A3,1,0,2))
+    SUM(OFFSET(A2,0,0,2))
+    INDIRECT("A2")
+    OFFSET(A2,A3-8,0)
+    OFFSET(INDEX(A1:A3,2),1,0)
+    OFFSET(INDEX(A1:A3,1),1,0)
+    ROW(OFFSET(A1,1,0))
+    ROW(OFFSET(A2,-1,0))
+    ROW(INDIRECT("A1"))"""), 1)})
 #: SUMPRODUCT and what it makes of its arguments; a line with `=` is a whole formula.
 GROUPS.update({name: [c[1:] if c[0] == "=" else f"SUMPRODUCT({c})" for c in _lines(text)] for name, text in {
     "array-kinds": """
