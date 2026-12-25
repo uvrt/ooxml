@@ -1,0 +1,351 @@
+//! Owns: a basic shape or a path of an SVG as a slide has it: the preset it is after its
+//! transforms (a rectangle written as a path is one; what is slanted is a freeform), the ends
+//! of a line; and a path whose parts cover each other cut into the shapes that look the same,
+//! as PowerPoint leaves out what two parts of one freeform cover and SVG (by default) fills it.
+
+use super::affine::{Affine, Turned};
+use super::{Around, Form, Item, Made, Reader, Shape, Stroke};
+use crate::freeform::{Freeform, PathError, Point, Step, MAX_COORDINATE, MAX_STEPS};
+use svgtypes::PointsParser;
+
+/// The box a path takes: left, top, right, bottom.
+type Extent = (f64, f64, f64, f64);
+/// A subpath, twice the area it goes round, and its box.
+type Part = (Freeform, f64, Extent);
+
+/// Why what no slide has room for is not made.
+pub(super) const FAR: &str = "it lies more than 10,000 points out: use a viewBox about as large as the slide";
+/// Why what has no size is not made.
+const FLAT: &str = "draws nothing: it has no size";
+
+/// A basic shape in the element's own units.
+enum Drawn {
+    Rect([f64; 4], (f64, f64)),
+    Oval([f64; 4]),
+    Diamond([f64; 4]),
+    Line(Point, Point),
+    Path(Freeform),
+}
+
+impl Reader<'_, '_> {
+    /// What the basic shape or path `at` makes: nothing where it has no size, or nothing of it
+    /// is painted.
+    pub(super) fn shape(&mut self, at: usize, tag: &str, own: &Around, label: &str) -> Vec<Item> {
+        let placed = self.drawn(at, tag, own).and_then(|drawn| match drawn {
+            Some(drawn) => Ok(Some((self.placed(at, &drawn, own)?, drawn))),
+            None => Ok(None),
+        });
+        let (forms, drawn) = match placed {
+            Ok(Some(placed)) => placed,
+            other => {
+                let why = other.err().map_or(FLAT, |e| wrong(&e));
+                self.note(label, why, true);
+                return Vec::new();
+            }
+        };
+        let shadow = self.shadow(at, own, label);
+        let mut items = Vec::new();
+        for form in forms {
+            let area = !matches!(form, Form::Line(..));
+            let fill = if area {
+                self.fill(&drawn.extent(), &form, own, label)
+            } else {
+                None
+            };
+            let stroke = self.stroke(at, &form, own, label);
+            if fill.is_none() && stroke.is_none() {
+                continue;
+            }
+            let form = match (form, &stroke) {
+                (Form::Line(p, q), Some(stroke)) => reaching(p, q, stroke),
+                (form, _) => form,
+            };
+            // one shadow, from the rearmost part
+            let shadow = shadow.clone().filter(|_| items.is_empty());
+            items.push(Item {
+                ids: Vec::new(),
+                label: label.to_owned(),
+                made: Made::Shape(Box::new(Shape {
+                    form,
+                    fill,
+                    stroke,
+                    shadow,
+                })),
+            });
+        }
+        items
+    }
+
+    /// The basic shape `at` in its own units; `None` where it has no size.
+    fn drawn(&self, at: usize, tag: &str, own: &Around) -> Result<Option<Drawn>, PathError> {
+        let number = |name: &str, whole: f64| self.said(at, name).and_then(|v| own.length(v, whole));
+        let (across, down) = own.view;
+        let (x, y) = (
+            |name| number(name, across).unwrap_or(0.0),
+            |name| number(name, down).unwrap_or(0.0),
+        );
+        let sized = |frame: [f64; 4]| (frame[2] > 0.0 && frame[3] > 0.0).then_some(frame);
+        Ok(match tag {
+            "rect" => {
+                let (rx, ry) = (number("rx", across), number("ry", down));
+                sized([x("x"), y("y"), x("width"), y("height")]).map(|frame| {
+                    let round = (rx.or(ry).unwrap_or(0.0), ry.or(rx).unwrap_or(0.0));
+                    Drawn::Rect(
+                        frame,
+                        (round.0.clamp(0.0, frame[2] / 2.0), round.1.clamp(0.0, frame[3] / 2.0)),
+                    )
+                })
+            }
+            "circle" | "ellipse" => {
+                let (rx, ry) = if tag == "circle" {
+                    let r = self.said(at, "r").and_then(|v| own.along(v)).unwrap_or(0.0);
+                    (r, r)
+                } else {
+                    let (rx, ry) = (number("rx", across), number("ry", down));
+                    (rx.or(ry).unwrap_or(0.0), ry.or(rx).unwrap_or(0.0))
+                };
+                sized([x("cx") - rx, y("cy") - ry, 2.0 * rx, 2.0 * ry]).map(Drawn::Oval)
+            }
+            "line" => {
+                let (from, to) = ((x("x1"), y("y1")), (x("x2"), y("y2")));
+                (from != to).then_some(Drawn::Line(from, to))
+            }
+            "path" => match self.said(at, "d") {
+                Some(data) => Some(recognised(Freeform::parse(data)?)),
+                None => None,
+            },
+            _ => {
+                let points: Vec<Point> = PointsParser::from(self.said(at, "points").unwrap_or_default())
+                    .take(MAX_STEPS + 1)
+                    .collect();
+                if points.len() < 2 {
+                    return Ok(None);
+                }
+                let places: Vec<String> = points.iter().map(|(x, y)| format!("{x} {y}")).collect();
+                let end = if tag == "polygon" { " Z" } else { "" };
+                Some(recognised(Freeform::parse(&format!("M {}{end}", places.join(" L ")))?))
+            }
+        })
+    }
+
+    /// `drawn` where `own` puts it on the slide: one shape, or several that look like it.
+    fn placed(&self, at: usize, drawn: &Drawn, own: &Around) -> Result<Vec<Form>, PathError> {
+        let map = |p: Point| own.matrix.at(p);
+        if let Drawn::Line(from, to) = drawn {
+            // (as a path too, for its limits)
+            drawn.path()?.transformed(map)?;
+            return Ok(vec![Form::Line(map(*from), map(*to))]);
+        }
+        if let Some(form) = own
+            .matrix
+            .turned()
+            .and_then(|turned| drawn.preset(&own.matrix, &turned))
+        {
+            return Ok(vec![form]);
+        }
+        let path = drawn.path()?.transformed(map)?;
+        let filled = own.get("fill") != Some("none") && self.said(at, "fill-rule") != Some("evenodd");
+        if filled && own.get("fill-rule") != Some("evenodd") {
+            return Ok(apart(&path).into_iter().map(Form::Path).collect());
+        }
+        Ok(vec![Form::Path(path)])
+    }
+}
+
+/// The line from `p` to `q` as long as its arrowheads reach.
+fn reaching(p: Point, q: Point, stroke: &Stroke) -> Form {
+    let long = (q.0 - p.0).hypot(q.1 - p.1);
+    let [start, end] = stroke
+        .heads
+        .map(|h| h.map_or(0.0, |h| h.beyond).clamp(-long / 3.0, long) / long);
+    let along =
+        |from: Point, share: f64, way: f64| (from.0 + (q.0 - p.0) * share * way, from.1 + (q.1 - p.1) * share * way);
+    if long <= 0.0 {
+        return Form::Line(p, q);
+    }
+    Form::Line(along(p, start, -1.0), along(q, end, 1.0))
+}
+
+/// Why a path was not made, in the words of a note.
+fn wrong(error: &PathError) -> &'static str {
+    if error.message.contains("more than") || error.message.contains("longer") {
+        "a path of more than 1,000 steps or 10,000 characters is not made: simplify it"
+    } else if error.message.contains("reaches") {
+        FAR
+    } else if error.position.is_some() {
+        "its path data cannot be read"
+    } else {
+        FLAT
+    }
+}
+
+impl Drawn {
+    /// The box it takes in its own units.
+    fn extent(&self) -> [f64; 4] {
+        match self {
+            Drawn::Rect(frame, _) | Drawn::Oval(frame) | Drawn::Diamond(frame) => *frame,
+            Drawn::Line(p, q) => [p.0.min(q.0), p.1.min(q.1), (p.0 - q.0).abs(), (p.1 - q.1).abs()],
+            Drawn::Path(path) => {
+                let (x0, y0, x1, y1) = path.extent();
+                [x0, y0, x1 - x0, y1 - y0]
+            }
+        }
+    }
+
+    /// The preset it is after `matrix`, which turns it as `turned` says; `None` where a preset
+    /// has no such shape.
+    fn preset(&self, matrix: &Affine, turned: &Turned) -> Option<Form> {
+        let quarter = turned.degrees == 90.0;
+        let ([.., w, h], name, round) = match self {
+            Drawn::Rect(frame, (0.0, _) | (_, 0.0)) => (*frame, "rect", None),
+            Drawn::Rect(frame, (rx, ry)) => (*frame, "roundRect", Some((*rx, *ry))),
+            Drawn::Oval(frame) => (*frame, "ellipse", None),
+            Drawn::Diamond(frame) => (*frame, "diamond", None),
+            Drawn::Line(..) | Drawn::Path(_) => return None,
+        };
+        let turn = |(across, down): (f64, f64)| if quarter { (down, across) } else { (across, down) };
+        // its sides on the slide, across and down once a quarter turn is taken up by its frame
+        let (across, down) = (turned.across, turned.down);
+        let (w, h) = turn((w, h));
+        let (w, h) = (w * across, h * down);
+        let corner = match round.map(turn) {
+            None => None,
+            Some((rx, ry)) => {
+                let (rx, ry) = (rx * across, ry * down);
+                if (rx - ry).abs() > 0.02 * rx.max(ry) {
+                    return None;
+                }
+                #[allow(clippy::cast_possible_truncation, reason = "at most half")]
+                let share = (rx.midpoint(ry) / w.min(h) * 100_000.0).round() as i64;
+                Some(share.min(50_000))
+            }
+        };
+        let [ox, oy, ow, oh] = self.extent();
+        let middle = matrix.at((ox + ow / 2.0, oy + oh / 2.0));
+        let far = [w, h, middle.0, middle.1]
+            .iter()
+            .any(|v| !v.is_finite() || v.abs() > MAX_COORDINATE);
+        (!far).then_some(Form::Preset {
+            name,
+            frame: [middle.0 - w / 2.0, middle.1 - h / 2.0, w, h],
+            degrees: if quarter { 0.0 } else { turned.degrees },
+            corner,
+        })
+    }
+
+    /// It as path data draws it.
+    fn path(&self) -> Result<Freeform, PathError> {
+        let ([x, y, w, h], (rx, ry)) = match self {
+            Drawn::Path(path) => return Ok(path.clone()),
+            Drawn::Line(p, q) => return Freeform::parse(&format!("M {} {} L {} {}", p.0, p.1, q.0, q.1)),
+            Drawn::Diamond([x, y, w, h]) => {
+                let (mx, my) = (x + w / 2.0, y + h / 2.0);
+                return Freeform::parse(&format!("M {mx} {y} L {} {my} L {mx} {} L {x} {my} Z", x + w, y + h));
+            }
+            Drawn::Rect(frame, round) => (*frame, *round),
+            Drawn::Oval(frame) => (*frame, (frame[2] / 2.0, frame[3] / 2.0)),
+        };
+        if rx == 0.0 || ry == 0.0 {
+            return Freeform::parse(&format!("M {x} {y} h {w} v {h} h {} Z", -w));
+        }
+        let (a, b) = (w - 2.0 * rx, h - 2.0 * ry);
+        Freeform::parse(&format!(
+            "M {} {y} h {a} a {rx} {ry} 0 0 1 {rx} {ry} v {b} a {rx} {ry} 0 0 1 {} {ry} h {} a {rx} {ry} 0 0 1 {} {} v \
+             {} a {rx} {ry} 0 0 1 {rx} {} Z",
+            x + rx,
+            -rx,
+            -a,
+            -rx,
+            -ry,
+            -b,
+            -ry
+        ))
+    }
+}
+
+/// `path` as the line, rectangle or diamond it draws, else as it is.
+fn recognised(path: Freeform) -> Drawn {
+    if let [Step::Move(from), Step::Line(to)] = *path.steps() {
+        return Drawn::Line(from, to);
+    }
+    let mut corners = Vec::new();
+    for step in path.steps() {
+        match (*step, corners.len()) {
+            (Step::Move(p), 0) | (Step::Line(p), 1..) => corners.push(p),
+            (Step::Close, _) => {}
+            _ => return Drawn::Path(path),
+        }
+    }
+    // (a fifth corner that is the first again is none)
+    if corners.len() == 5 && corners.first() == corners.last() {
+        corners.pop();
+    }
+    let (true, &[p, q, r, s]) = (path.closed(), corners.as_slice()) else {
+        return Drawn::Path(path);
+    };
+    let (x0, y0, x1, y1) = path.extent();
+    let near = |a: f64, b: f64| (a - b).abs() <= 1e-6 * (x1 - x0 + y1 - y0);
+    let frame = [x0, y0, x1 - x0, y1 - y0];
+    let sides =
+        |a: Point, b: Point, c: Point, d: Point| near(a.1, b.1) && near(b.0, c.0) && near(c.1, d.1) && near(d.0, a.0);
+    if sides(p, q, r, s) || sides(q, r, s, p) {
+        return Drawn::Rect(frame, (0.0, 0.0));
+    }
+    let (mx, my) = (x0.midpoint(x1), y0.midpoint(y1));
+    let points =
+        |a: Point, b: Point, c: Point, d: Point| near(a.0, mx) && near(c.0, mx) && near(b.1, my) && near(d.1, my);
+    if points(p, q, r, s) || points(q, r, s, p) {
+        return Drawn::Diamond(frame);
+    }
+    Drawn::Path(path)
+}
+
+/// `path` as the freeforms that look as SVG fills it: one, unless two of its subpaths drawn the
+/// same way round may cover each other; then each of those with the holes in it.
+fn apart(path: &Freeform) -> Vec<Freeform> {
+    let parts: Vec<Part> = path
+        .subpaths()
+        .into_iter()
+        .map(|p| (p.clone(), way_round(&p), p.extent()))
+        .collect();
+    let meet = |a: &Extent, b: &Extent| a.0 < b.2 && b.0 < a.2 && a.1 < b.3 && b.1 < a.3;
+    let covered = parts.iter().enumerate().any(|(n, (_, way, a))| {
+        parts
+            .iter()
+            .skip(n + 1)
+            .any(|(_, other, b)| way * other > 0.0 && meet(a, b))
+    });
+    // the way round of the largest is an area's, the other a hole's
+    let largest = parts
+        .iter()
+        .map(|(_, way, _)| *way)
+        .max_by(|a, b| a.abs().total_cmp(&b.abs()));
+    let (true, Some(largest)) = (covered, largest) else {
+        return vec![path.clone()];
+    };
+    let (areas, holes): (Vec<_>, Vec<_>) = parts.into_iter().partition(|(_, way, _)| way * largest >= 0.0);
+    let mut out: Vec<(Vec<Freeform>, Extent)> = areas.into_iter().map(|(p, _, e)| (vec![p], e)).collect();
+    for (hole, _, e) in holes {
+        let around = |a: &Extent| a.0 <= e.0 && a.1 <= e.1 && a.2 >= e.2 && a.3 >= e.3;
+        if let Some((area, _)) = out.iter_mut().find(|(_, a)| around(a)) {
+            area.push(hole);
+        }
+    }
+    out.iter().map(|(p, _)| Freeform::joined(p)).collect()
+}
+
+/// Twice the area `path` goes round, its curves taken as their control points: positive one
+/// way round, negative the other.
+fn way_round(path: &Freeform) -> f64 {
+    let mut points = Vec::new();
+    for step in path.steps() {
+        match *step {
+            Step::Move(p) | Step::Line(p) => points.push(p),
+            Step::Quad(c, p) => points.extend([c, p]),
+            Step::Cubic(c, d, p) => points.extend([c, d, p]),
+            Step::Close => {}
+        }
+    }
+    let next = points.iter().cycle().skip(1);
+    points.iter().zip(next).map(|(p, q)| p.0 * q.1 - q.0 * p.1).sum()
+}

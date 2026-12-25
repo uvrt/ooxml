@@ -82,6 +82,7 @@ pub(crate) fn outline_of(line: &Line) -> Result<Outline, ToolError> {
         dash: line.dash.map(|d: Dash| d.as_str().to_owned()),
         head: line.start.map(|a: Arrowhead| a.as_str().to_owned()),
         tail: line.end.map(|a: Arrowhead| a.as_str().to_owned()),
+        ..Outline::default()
     })
 }
 

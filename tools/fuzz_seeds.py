@@ -12,7 +12,8 @@ markdown_parse), DIR/data (DATA_SEEDS: made-up exports, for data_import), DIR/pi
 media part of them, for png_rows), DIR/jpeg (each JPEG of them and ooxml-prepare's test JPEGs,
 progressive ones included, after JPEG_LEAD, for jpeg_stream), DIR/tiff (ooxml-prepare's test
 TIFFs and any TIFF media part, for tiff_prepare), DIR/plan (PLAN_SEEDS, for prepare_plan and jpeg_encode)
-DIR/formula (the formulas Excel was measured with, for formula_calc) and DIR/path (PATH_SEEDS, for freeform_path), every distinct
+DIR/formula (the formulas Excel was measured with, for formula_calc) and DIR/path (PATH_SEEDS, for freeform_path)
+and DIR/svg (ooxml-oracle's made-up drawings, for svg_design), every distinct
 file once, none over 1 MiB.  Prints the count per kind as JSON.
 
 Standard library only, Python 3.10+.
@@ -83,7 +84,7 @@ def fuzz_seeds(out: Path) -> dict[str, int]:
     import hashlib
     import zipfile
 
-    counts = {"package": 0, "xml": 0, "metafile": 0, "font": 0, "eot": 0, "mtx": 0, "markdown": 0, "data": 0, "picture": 0, "jpeg": 0, "tiff": 0, "plan": 0, "formula": 0, "path": 0}
+    counts = {"package": 0, "xml": 0, "metafile": 0, "font": 0, "eot": 0, "mtx": 0, "markdown": 0, "data": 0, "picture": 0, "jpeg": 0, "tiff": 0, "plan": 0, "formula": 0, "path": 0, "svg": 0}
     seen: set[str] = set()
 
     def keep(kind: str, data: bytes) -> None:
@@ -146,6 +147,8 @@ def fuzz_seeds(out: Path) -> dict[str, int]:
         keep("jpeg", JPEG_LEAD + path.read_bytes())
     for path in sorted((ROOT / "crates" / "ooxml-prepare" / "tests" / "data" / "tiff").glob("*.tif")):
         keep("tiff", path.read_bytes())
+    for path in sorted((ROOT / "crates" / "ooxml-oracle" / "tests" / "data" / "svg").glob("*.svg")):
+        keep("svg", path.read_bytes())
     return counts
 
 
