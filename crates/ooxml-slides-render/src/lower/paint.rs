@@ -42,8 +42,8 @@ pub fn fill(resolved: &Resolved) -> Option<Fill> {
             center_y: g.centre.map(|(_, y)| y),
             path: g.path.clone(),
             focus: g.focus,
-            scaled: None,
-            rotate_with_shape: None,
+            scaled: g.scaled,
+            rotate_with_shape: g.rotate_with_shape,
         }),
         Resolved::Pattern {
             preset,
@@ -137,6 +137,8 @@ pub fn geometry(geometry: &source::Geometry) -> Geometry {
                     width: p.width,
                     height: p.height,
                     commands: p.commands.clone(),
+                    no_fill: p.no_fill,
+                    no_stroke: p.no_stroke,
                 })
                 .collect(),
         ),
