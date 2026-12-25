@@ -96,11 +96,8 @@ impl Words {
         // from its place on the first baseline to its middle, turned with it
         let (dx, dy) = (left + w / 2.0, h / 2.0 - self.laid.first);
         let (sin, cos) = self.block.degrees.to_radians().sin_cos();
-        let middle = (
-            self.block.at.0 + dx * cos - dy * sin,
-            self.block.at.1 + dx * sin + dy * cos,
-        );
-        [middle.0 - w / 2.0, middle.1 - h / 2.0, w, h]
+        let (x, y) = (self.block.at.0 - w / 2.0, self.block.at.1 - h / 2.0);
+        [x + dx * cos - dy * sin, y + dx * sin + dy * cos, w, h]
     }
 
     /// `shape` with these lines in it.
@@ -243,10 +240,8 @@ pub(super) fn settled(
             texts.insert(id, words.clone());
         });
         moves.retain(|text, shape| {
-            let stays = texts
-                .get(text)
-                .zip(laid.get(shape))
-                .is_some_and(|(before, after)| same(before, after));
+            let both = texts.get(text).zip(laid.get(shape));
+            let stays = both.is_some_and(|(before, after)| same(before, after));
             if !stays {
                 why.push("it does not fit in the shape's text area");
             }
@@ -306,16 +301,14 @@ fn moves(nodes: &[Node], slide: (f64, f64)) -> (HashMap<u64, u64>, Vec<&'static 
             .any(|(_, (other, o))| matches!(other.kind, Kind::Shape(..)) && meet(o, own));
         let turned =
             words.block.degrees != 0.0 || matches!(&look.form, Form::Preset { degrees, .. } if *degrees != 0.0);
-        let company = all
-            .iter()
-            .any(|(other, o)| other.id != node.id && matches!(other.kind, Kind::Text(_)) && meet(o, b));
+        let texts = |n: &Node| n.id != node.id && matches!(n.kind, Kind::Text(_));
+        let company = all.iter().any(|(other, o)| texts(other) && meet(o, b));
         let off = (
             (b[0] + b[2]) / 2.0 - middle.0,
             (b[1] + b[3]) / 2.0 - words.laid.height / 2.0 + words.laid.first - words.block.at.1,
         );
         let leeway = leeway(words);
         let centred = off.0.abs() <= leeway && off.1.abs() <= leeway;
-        let aligned = words.block.side == 0 || words.block.lines.len() == 1;
         let (across, down) = room(look);
         let reason = if turned {
             "it or the shape is turned"
@@ -323,7 +316,7 @@ fn moves(nodes: &[Node], slide: (f64, f64)) -> (HashMap<u64, u64>, Vec<&'static 
             "several texts stand over the shape"
         } else if between {
             "something is drawn between it and the shape"
-        } else if !centred || !aligned {
+        } else if !centred || words.block.side != 0 && words.block.lines.len() > 1 {
             "it is not centred in the shape (text-anchor=\"middle\" at its middle)"
         } else if words.laid.width > across || words.laid.height > down {
             "it does not fit in the shape's text area"
