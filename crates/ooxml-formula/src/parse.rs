@@ -8,6 +8,7 @@
 //!
 //! Must not: read a cell, or give a formula's text in a message.
 
+use crate::alike::{Alike, Row};
 use crate::functions::{self, Function, In, Kind};
 use crate::grid::{column_of, number_of, MAX_COLUMN, MAX_ROW};
 use crate::lexer::{spans, Span, TokenKind};
@@ -285,15 +286,21 @@ pub struct Formulas {
     chars: Vec<char>,
     spans: Vec<Span>,
     key: Vec<u8>,
+    /// The last one read in each column, and the rows of the one being read.
+    pub(crate) alike: Alike,
+    rows: Vec<Row>,
 }
 
 impl Formulas {
     /// `text` (as a cell stores it, with or without its `=`) in the cell `at`. A text that
     /// does not read is a formula too: one not calculated, with why.
     pub fn read(&mut self, text: &str, at: Cell) -> Arc<Formula> {
+        let text = text.strip_prefix('=').unwrap_or(text);
+        if let Some(known) = self.alike.get(text, at) {
+            return known;
+        }
         self.chars.clear();
-        self.chars
-            .extend(text.strip_prefix('=').unwrap_or(text).chars().take(MAX_LENGTH + 1));
+        self.chars.extend(text.chars().take(MAX_LENGTH + 1));
         if self.chars.len() > MAX_LENGTH {
             return Arc::new(Formula::not(Reason::Unreadable, "formula_length"));
         }
@@ -301,6 +308,7 @@ impl Formulas {
             return Arc::new(Formula::not(Reason::Unreadable, "formula"));
         }
         self.key.clear();
+        self.rows.clear();
         for span in &self.spans {
             let body = self.chars.get(span.body..span.to).unwrap_or_default();
             let corners = (span.kind == TokenKind::Ref).then(|| corners(body, at)).flatten();
@@ -316,6 +324,7 @@ impl Formulas {
                 }
             }
             if let Some((first, last)) = corners {
+                relative_rows(body, span.body, [Some(first), last], &mut self.rows);
                 self.key.push(0xFF); // no UTF-8 text holds it
                 for axis in [Some(first), last]
                     .into_iter()
@@ -328,9 +337,14 @@ impl Formulas {
                 self.key.push(0xFF);
             }
         }
-        if let Some(known) = self.known.get(self.key.as_slice()) {
-            return Arc::clone(known);
-        }
+        let formula = self.known.get(self.key.as_slice()).cloned();
+        let formula = formula.unwrap_or_else(|| self.parsed(at));
+        self.alike.keep(text, at, &self.rows, &formula);
+        formula
+    }
+
+    /// The formula in the tokens and the key read last, known from here on.
+    fn parsed(&mut self, at: Cell) -> Arc<Formula> {
         let formula = Arc::new(Parser::new(&self.chars, &self.spans, at).formula());
         if self.known.len() >= MAX_KNOWN || self.bytes >= MAX_KNOWN_BYTES {
             self.known.clear();
@@ -344,7 +358,7 @@ impl Formulas {
     /// The bytes of the formulas it knows.
     #[must_use]
     pub fn bytes(&self) -> usize {
-        self.bytes
+        self.bytes + self.alike.bytes()
     }
 
     /// How many different formulas it knows.
@@ -377,6 +391,24 @@ fn corners(body: &[char], at: Cell) -> Option<(Corner, Option<Corner>)> {
         Some(second) => (corner(first, 1), Some(corner(second?, MAX_ROW))),
         None => (corner(first, 1), None),
     })
+}
+
+/// The digits of the rows without `$` of the reference `body`, at `from` in its formula's
+/// characters, whose corners are `corners`, put after `out`.
+fn relative_rows(body: &[char], from: usize, corners: [Option<Corner>; 2], out: &mut Vec<Row>) {
+    let mut at = from;
+    for (side, corner) in body.split(|c| *c == ':').zip(corners) {
+        let digits = side.iter().rev().take_while(|c| c.is_ascii_digit()).count();
+        let to = at + side.len();
+        if let Some(row) = corner.map(|c| c.row).filter(|row| digits > 0 && !row.fixed) {
+            out.push(Row {
+                from: to - digits,
+                to,
+                offset: row.value,
+            });
+        }
+        at = to + 1;
+    }
 }
 
 /// A column and a row as written, each with whether `$` keeps it.

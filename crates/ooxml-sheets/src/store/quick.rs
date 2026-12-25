@@ -22,11 +22,16 @@
 //! which finds what it finds today, its error or its [`super::rows::TreeReason`] included. It
 //! never reads the part a second way.
 //!
+//! Asked for the cells too, it hands each tag and text it takes to [`super::filled`], which makes
+//! the sheet's store of them: the first edit of a sheet reads it once.
+//!
 //! Must not: return rows the token pass would not return, build the sheet's tree, or hold the
 //! part's text past the row being read (and the text around `sheetData`).
 
+use super::filled::Filled;
 use super::notes::CellNotes;
 use super::rows::{data_place, Backing, SheetRows, TEXT};
+use super::SheetStore;
 use crate::address::MAX_ROW;
 use crate::Cell;
 use ooxml_base::held::SHEET_ROWS;
@@ -47,8 +52,14 @@ pub(crate) const READ: usize = 256 << 10;
 const MOST_HEAD: usize = 16 << 20;
 
 /// The rows of the part read from `source` (its bytes in `backing`), within `limits`, or
-/// `None`: declined (see the module).
-pub(super) fn rows(source: Box<dyn Read + Send>, backing: Backing, limits: &Limits) -> Option<SheetRows> {
+/// `None`: declined (see the module). With `cells`, the part's name, the store of its cells too,
+/// where they are kept ([`super::filled`]).
+pub(super) fn rows(
+    source: Box<dyn Read + Send>,
+    backing: Backing,
+    limits: &Limits,
+    cells: Option<&str>,
+) -> Option<(SheetRows, Option<SheetStore>)> {
     let mut text = Text::new(source, READ);
     let (head, elements_before, mut at) = head(&mut text)?;
     let mut pass = Pass {
@@ -56,6 +67,7 @@ pub(super) fn rows(source: Box<dyn Read + Send>, backing: Backing, limits: &Limi
         backing,
         pieces: Vec::new(),
         notes: CellNotes::default(),
+        filled: cells.map(|_| Filled::new()),
         last_number: 0,
         nodes: 0,
         prefixes: Vec::new(),
@@ -107,7 +119,7 @@ pub(super) fn rows(source: Box<dyn Read + Send>, backing: Backing, limits: &Limi
         }
     };
     let tail = text.rest(end)?;
-    pass.finish(head, &tail, elements_before)
+    pass.finish(head, &tail, elements_before, cells.unwrap_or_default())
 }
 
 /// The part's text read so far that is still needed.
@@ -266,6 +278,8 @@ struct Pass<'l> {
     backing: Backing,
     pieces: Vec<Piece>,
     notes: CellNotes,
+    /// The cells, where they are asked for and kept so far.
+    filled: Option<Filled>,
     last_number: i64,
     /// The nodes met in `sheetData` (each element and text, as the scanner counts them).
     nodes: usize,
@@ -276,6 +290,13 @@ struct Pass<'l> {
 }
 
 impl Pass<'_> {
+    /// What was met, handed to the cells kept: let go of where they are not to be.
+    fn fill(&mut self, met: impl FnOnce(&mut Filled) -> Option<()>) {
+        if self.filled.as_mut().is_some_and(|filled| met(filled).is_none()) {
+            self.filled = None;
+        }
+    }
+
     /// `n` more nodes; `None` past the limit.
     fn count(&mut self, n: usize) -> Option<()> {
         self.nodes += n;
@@ -326,6 +347,7 @@ impl Pass<'_> {
                     if self.notes.taking() {
                         plain_text_into(run, self.notes.value_text());
                     }
+                    self.fill(|filled| filled.text(run));
                     self.count(1)?;
                     (started, texted) = (false, true);
                     at += n;
@@ -401,6 +423,7 @@ impl Pass<'_> {
         self.last_number = number;
         self.prefixes(&first)?;
         self.notes.row(u32::try_from(number).ok()?);
+        self.fill(|filled| filled.row(&first));
         Some((first, number))
     }
 
@@ -412,11 +435,16 @@ impl Pass<'_> {
         } else {
             self.notes.other();
         }
+        self.fill(|filled| {
+            filled.ended(open);
+            Some(())
+        });
     }
 
     /// A child element `tag` starting inside a row, `depth` elements open (the row's own
     /// child at 1), noted as [`CellNotes::token`] notes its start.
     fn child(&mut self, tag: &PlainTag<'_>, depth: usize, row: &mut Row) -> Option<()> {
+        self.fill(|filled| filled.start(tag, depth));
         if depth == 1 {
             row.in_cell = tag.name() == "c";
             if !row.in_cell {
@@ -445,9 +473,15 @@ impl Pass<'_> {
         Some(())
     }
 
-    /// The rows found, with the skeleton from `head` and `tail` (`elements_before` of the
-    /// root's elements before `sheetData`).
-    fn finish(self, mut head: Vec<u8>, tail: &[u8], elements_before: usize) -> Option<SheetRows> {
+    /// The rows found and the store of `part`'s cells, with the skeleton from `head` and `tail`
+    /// (`elements_before` of the root's elements before `sheetData`).
+    fn finish(
+        self,
+        mut head: Vec<u8>,
+        tail: &[u8],
+        elements_before: usize,
+        part: &str,
+    ) -> Option<(SheetRows, Option<SheetStore>)> {
         if !self.backing.ready() {
             return None;
         }
@@ -476,12 +510,15 @@ impl Pass<'_> {
         if !self.prefixes.iter().all(|p| declared(p)) {
             return None;
         }
-        Some(SheetRows {
+        let (nodes, limits) = (self.nodes, self.limits);
+        let store = self.filled.and_then(|filled| filled.store(part, head, nodes, limits));
+        let rows = SheetRows {
             skeleton,
             data,
             children: Pieces::charged(Vec::new(), self.pieces, Vec::new(), &SHEET_ROWS),
             cells: Some(std::sync::Arc::new(self.notes.facts())),
-        })
+        };
+        Some((rows, store))
     }
 }
 
@@ -521,7 +558,8 @@ fn written_plainly(given: Option<&str>) -> Option<Option<&str>> {
 /// `Ok(true)` where the plain pass takes it and finds what the token pass finds, and the facts
 /// told from its notes of the cells ([`super::notes::CellFacts::sheet_facts`], the shared strings holding
 /// `strings` items) are those a whole pass finds ([`crate::cells::part_facts`]) where they
-/// are told; `Ok(false)` where it declines; what differs otherwise (the differential fuzz
+/// are told, and the store it makes of the cells, where it does, is the one a read of the part
+/// makes; `Ok(false)` where it declines; what differs otherwise (the differential fuzz
 /// target and tests).
 ///
 /// # Errors
@@ -530,9 +568,18 @@ pub fn agree(text: &[u8], limits: &Limits, strings: usize) -> Result<bool, Strin
     let bytes: std::sync::Arc<[u8]> = std::sync::Arc::from(text);
     let source =
         |b: &std::sync::Arc<[u8]>| -> Box<dyn Read + Send> { Box::new(std::io::Cursor::new(std::sync::Arc::clone(b))) };
-    let Some(plain) = rows(source(&bytes), Backing::Held(std::sync::Arc::clone(&bytes)), limits) else {
+    let backing = Backing::Held(std::sync::Arc::clone(&bytes));
+    let Some((plain, store)) = rows(source(&bytes), backing, limits, Some("sheet")) else {
         return Ok(false);
     };
+    if let Some(store) = store {
+        let read = std::sync::Arc::new(SheetStore::build("sheet", source(&bytes), limits));
+        read.decoded()
+            .map_err(|e| format!("a store was made of a part no read takes: {e}"))?;
+        if !store.is_as(&read) {
+            return Err(format!("the stores differ: {:?} and {:?}", store.state(), read.state()));
+        }
+    }
     let token = SheetRows::token_pass(
         "sheet",
         source(&bytes),

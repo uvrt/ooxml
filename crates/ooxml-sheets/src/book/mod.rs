@@ -35,6 +35,7 @@ pub use names::{DefinedName, NotARange};
 pub use package::{refusal, refused_words, Refusal};
 pub use sheets::{fold_name, pick_sheet, SheetEntry};
 pub use stored::{StoredCell, StoredFormula};
+pub(crate) use strings::read_xstring;
 pub use strings::{decode_xstring, encode_xstring, needs_xstring, SharedStrings};
 pub use styles::{classify_format, BuiltinFormats, FormatKind, NumberFormat, Styles};
 pub use tables::Table;
@@ -433,6 +434,28 @@ impl Workbook {
                 .map(|source| Arc::new(SheetStore::build(part, source, &self.xml_limits))))
         })
         .clone()
+    }
+
+    /// Whether the sheet `part`, as `package` holds it, is this workbook's and no store of it is
+    /// read to its end, here or in a version before: [`Self::keep_store`] takes one.
+    pub(crate) fn lacks_store(&self, package: &Package, part: &str) -> bool {
+        let (Some(own), Some(theirs)) = (self.package.part(part), package.part(part)) else {
+            return false;
+        };
+        let whole = |slot: &StoreSlot| matches!(slot.get(), Some(Ok(Some(store))) if store.whole());
+        let held = self.stores.lock().unwrap_or_else(PoisonError::into_inner);
+        let before = self.before.held();
+        let slots = held.get(part).into_iter().chain(before.get(part).map(|(_, slot)| slot));
+        own.identity() == theirs.identity()
+            && package.limits().xml == self.xml_limits
+            && !slots.into_iter().any(|slot| whole(slot))
+    }
+
+    /// `store`, made of the sheet `part` by a pass over it whole, in place of one read in part.
+    pub(crate) fn keep_store(&self, part: &str, store: SheetStore) {
+        let mut held = self.stores.lock().unwrap_or_else(PoisonError::into_inner);
+        self.before.held().remove(part);
+        held.insert(part.to_owned(), Arc::new(OnceLock::from(Ok(Some(Arc::new(store))))));
     }
 
     /// The store of the sheet `part` made from the one of a version `before`, with what the part

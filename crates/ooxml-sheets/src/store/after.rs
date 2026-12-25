@@ -259,21 +259,28 @@ impl SheetStore {
             }
         }
         blocks.close();
-        {
-            let mut read = fresh.read.write().unwrap_or_else(PoisonError::into_inner);
-            let around = read.data?;
-            // what comes after the rows comes after all of them
-            read.others
-                .iter_mut()
-                .skip(around)
-                .for_each(|(at, _)| *at = blocks.rows);
-            (read.blocks, read.rows, read.nodes) = (blocks.done, blocks.rows, nodes);
-        }
         drop(new);
         Some(SheetStore {
             kept,
-            ..Arc::into_inner(fresh)?
+            ..SheetStore::around(fresh, (blocks.done, blocks.rows), nodes)?
         })
+    }
+
+    /// `read`, a store read to its end, with the rows in `blocks` (and how many) in place of its
+    /// own, and `nodes` as its count.
+    pub(super) fn around(
+        read: Arc<SheetStore>,
+        (blocks, rows): (Vec<Placed>, usize),
+        nodes: usize,
+    ) -> Option<SheetStore> {
+        {
+            let mut read = read.read.write().unwrap_or_else(PoisonError::into_inner);
+            let before = read.data?;
+            // what comes after the rows comes after all of them
+            read.others.iter_mut().skip(before).for_each(|(at, _)| *at = rows);
+            (read.blocks, read.rows, read.nodes) = (blocks, rows, nodes);
+        }
+        Arc::into_inner(read)
     }
 }
 
