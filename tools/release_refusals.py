@@ -111,6 +111,7 @@ DECK: dict[str, str | None] = {
     "render without a raster": None,  # pptx-agent's host always hands its raster
     "ppt_add_picture asset without the application's catalogue": None,  # `asset` is offered only with one
     "ppt_add_picture without the session's blobs": None,  # the session always holds them
+    "ppt_add_svg image without the session's blobs": None,  # the session always holds them
     "edit_chart*": CHART,
 }
 
