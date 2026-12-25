@@ -50,11 +50,11 @@ fn put_u16(data: &mut [u8], at: usize, value: u16) {
 }
 
 /// A face's tables: each tag and its bytes.
-type Tables = Vec<([u8; 4], Vec<u8>)>;
+pub(crate) type Tables = Vec<([u8; 4], Vec<u8>)>;
 
 /// A face's tables by tag, in its directory's order (a tag listed twice keeps its first
 /// place and its last bytes, as a Python dict does).
-fn read_tables(data: &[u8]) -> Result<Tables, FontError> {
+pub(crate) fn read_tables(data: &[u8]) -> Result<Tables, FontError> {
     let bad = |why: &str| FontError::malformed("embedded face", why);
     let tag = data.get(..4).ok_or_else(|| bad("too short to hold an offset table"))?;
     if data.len() < 12 {
@@ -87,7 +87,7 @@ fn read_tables(data: &[u8]) -> Result<Tables, FontError> {
 /// `tables` as one file: in tag order, each padded to four bytes, with its checksum, and
 /// `head`'s checksum adjustment worked out last, over `head` as it stands (0.3.10's sum, which
 /// does not zero the old adjustment first).
-fn write_sfnt(mut tables: Tables) -> Vec<u8> {
+pub(crate) fn write_sfnt(mut tables: Tables) -> Vec<u8> {
     tables.sort_by_key(|(tag, _)| *tag);
     let count = tables.len();
     let (mut power, mut selector, mut remaining) = (1usize, 0u16, count);

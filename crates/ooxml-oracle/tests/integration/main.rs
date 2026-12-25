@@ -2,6 +2,7 @@
 //! a module here, not in a new file in tests/ (each file there is a program of its own, linked
 //! again after every change; docs/architecture/README.md, section 12).
 
+mod anchor_insets;
 mod builtin_formats;
 mod chart_goldens;
 mod chart_layout;
@@ -29,11 +30,13 @@ mod slides_diagrams;
 mod slides_effects;
 mod slides_faces;
 mod slides_follow;
+mod slides_follow_boxes;
 mod slides_from_workbook;
 mod slides_host;
 mod slides_many;
 mod slides_model;
 mod slides_paths;
+mod slides_placeholder_refs;
 mod slides_scales;
 mod slides_svg;
 mod slides_targets;

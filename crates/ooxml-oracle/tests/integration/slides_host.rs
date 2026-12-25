@@ -61,7 +61,12 @@ pub fn session(deck: &[u8]) -> HostSession {
 
 /// [`session`] with its decks served by `format`.
 pub fn session_with(deck: &[u8], format: SlidesFormat) -> HostSession {
-    let host = Arc::new(HostBuilder::new(HostSettings::default()).deck(format).build());
+    session_of(deck, format, HostSettings::default())
+}
+
+/// [`session_with`] on a host with `settings`.
+pub fn session_of(deck: &[u8], format: SlidesFormat, settings: HostSettings) -> HostSession {
+    let host = Arc::new(HostBuilder::new(settings).deck(format).build());
     let context = Context {
         fonts: Arc::new(NoFonts),
         parts: Arc::new(NoParts),

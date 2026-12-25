@@ -5,6 +5,81 @@ pptx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail.
 
+## 0.2.14 -- v2026.12.25
+
+### Added
+
+- A new slide's placeholders can be addressed in the batch that makes it: `$page/title`,
+  `$page/2` or `$page/Content Placeholder 3` -- read as a type, then an idx, then a name -- and
+  `$page.2` for a shape id. None or several of that word is `not_found`, listing the slide's
+  placeholders. `ppt_add_slide`'s reply gives `idx` and `name` also where a type repeats.
+
+- `ppt_follow_sample` `take`: shapes of the sample (`["258.4"]`) whose box and colours every copy
+  takes, in place of its own; the reply says how many copies lost one of their own.
+
+- `ppt_add_shape` and `ppt_set_shape` take an adjustment's `unit`: `degrees` for the angles of
+  arcs, pies, chords, block arcs and circular arrows, clockwise from 0 at the right; `raw`, or no
+  `unit`, is the file's own number as before. A warning names an angle left at the preset's
+  default, and the value PowerPoint draws where the preset does not take the one given.
+- `ppt_read_slides` `geometry` gives the `adjustments` a preset states, as the tools take them.
+
+### Fixed
+
+- A chart on a slide, a layout or a master writes its numbers and dates in the toolbox's or
+  session's locale (2,3 for a Dutch reader), as PowerPoint writes them in the computer's: in
+  `render`, a template's view and the live view, which keep a drawing for each locale. Text and
+  category names the author typed stay; without a locale nothing changes.
+
+- `ppt_find_asset` runs inside `read_batch` and `batch`.
+
+- `ppt_follow_sample` keeps the sizes and places a copy set itself, as it does its colours: a bar
+  drawn for the copy's own value, a gauge's angle, a line's ends, a turn, a crop, a table's columns
+  and rows. It put the sample's back. Numbers are weighed one by one, so a bar with its own width
+  still follows the sample's move. Where the sample changed the same number the copies keep theirs,
+  said once per shape with both numbers (`kept_boxes`; `not_followed` kind `boxes`).
+
+- Text on a slide has its letters apart, as PowerPoint draws them: `ti`, `fi` and `ffl` were drawn
+  as one glyph in fonts that have one (Calibri's `ti` and `tti`). Each `<text>` of a slide's SVG
+  says so (`style="font-variant-ligatures:none"`), so a browser shows the same. Arabic, Indic, Thai
+  and other scripts whose letters join keep their forms.
+- Text centred in a shape or a table cell is centred between its insets, as in PowerPoint; it stood
+  in the middle of the whole shape. Insets that cross leave the text at their middle, also in what
+  `check` says of it.
+
+- Text in a font whose name carries its weight, such as Open Sans Light or Semibold, is laid out,
+  checked and drawn in the same face.
+  - Before, `check` measured it in one face and `render` drew another: a line that fitted could be
+    drawn too wide, with no fact about it.
+  - A weight's file in `font_dirs` is found by its own name, in either spelling (`Semibold`,
+    `SemiBold`), as is a weight of a variable font. It is drawn in that weight, and in the live
+    view too. Bold on a semibold with no bold of its own stays semibold, as in PowerPoint.
+  - A weight that is nowhere is drawn in the family's regular. A family that is nowhere is now
+    drawn in the face it is measured in (Carlito, for Calibri), not in Arial's.
+  - "Open Sans Bold" given as a font name is drawn regular, unless a file in `font_dirs` carries
+    that name. Use Open Sans with bold.
+- `render` and `check` say in one line which fonts are not on the server and what stands in for
+  each: "face 'Lato Medium' is not on this server: measured and drawn as Lato". `render` gave a
+  line per font, and `check` said nothing.
+- Raleway and Noto Sans JP Regular are measured at their regular weight. They were measured as Thin,
+  so lines came out up to 6 % too short.
+- Where `font_dirs` holds another copy of a font the font package has, the package's copy is
+  drawn, as it is measured.
+- `off_slide` also names a shape whose text runs past the slide's edge while its box is inside, with
+  `text: true`: a title that does not wrap, or a body whose last lines fall below the slide. The
+  text is what to shorten or shrink; moving the box does not help. Vertical text and text in
+  columns are still judged by their box.
+
+- A raw adjustment may be a full turn in 60000ths of a degree (21,600,000): a quarter circle
+  (`arc`, `adj2` 5,400,000) was refused, and an atomic batch lost with it.
+
+- A slide pasted into another deck is no longer taken for a copy of the slide that has the
+  sample's id there: a copy's record names the slide it is on. The records made before do not, so
+  each copy made with 0.2.12 or 0.2.13 keeps its colours, sizes and places the first time it
+  follows, listed, and has a new record from then on.
+- A slide's `p14:creationId` is read and written where PowerPoint has it (in `p:cSld`), so a
+  redline and a copy of a deck saved by PowerPoint use its ids; a slide duplicated or imported
+  always has one.
+
 ## 0.2.13 -- v2026.12.24.1
 
 ### Added

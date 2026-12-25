@@ -20,9 +20,8 @@ use ooxml_drawingml::layout::metrics::{faces, size_or};
 use ooxml_drawingml::layout::{Dy, Spread};
 use ooxml_drawingml::text::TabStop;
 use ooxml_drawingml::units::PX_PER_PT;
-use ooxml_fonts::substitutes::{family_key, substitution_for};
 use ooxml_fonts::symbols::{symbol_face, translate, FALLBACK_FAMILIES};
-use ooxml_fonts::{font_family_value, OfficeTables};
+use ooxml_fonts::{font_family_value, CutName, OfficeTables};
 use ooxml_scene::factor;
 use ooxml_scene::markup::{Attr, Element, Op, Sep, Tag, Value};
 use ooxml_text::script::{clusters, is_cjk, is_private_use};
@@ -216,7 +215,7 @@ fn colour_attrs(out: &mut Vec<Attr>, name: &'static str, opacity: &'static str, 
 fn style_attrs(
     p: &RunProperties,
     scale: f64,
-    chain: &[Option<&str>],
+    (family, cut): (Option<String>, Option<CutName>),
     default: f64,
     east_asian: bool,
     painter: &Painter<'_>,
@@ -231,8 +230,7 @@ fn style_attrs(
         }
         styles.push(num("font-size", drawn * PX_PER_PT));
     }
-    let names: Vec<&str> = chain.iter().flatten().copied().collect();
-    if let Some(family) = font_family_value(&names, &painter.font_mapping) {
+    if let Some(family) = family {
         styles.push(Attr {
             name: "font-family",
             value: Value::Text(family),
@@ -243,10 +241,14 @@ fn style_attrs(
         && painter.rules.synthetic_bold == SyntheticBold::Stroke
         && p.outline.is_none()
         && has_no_bold_cut(p.font_family_ea.as_deref(), &painter.office);
-    if p.bold && !emboldened {
-        styles.push(word("font-weight", "bold"));
+    let weight = cut.map_or(if p.bold { 700 } else { 400 }, |c| c.weight);
+    if !emboldened {
+        styles.extend(weight_attr(weight));
     }
-    if p.italic {
+    if let Some(stretch) = cut.map(|c| c.stretch).filter(|s| *s != "normal") {
+        styles.push(word("font-stretch", stretch));
+    }
+    if p.italic || cut.is_some_and(|c| c.italic) {
         styles.push(word("font-style", "italic"));
     }
     if let Some(c) = &p.colour {
@@ -262,6 +264,15 @@ fn style_attrs(
     }
     decorations(p, &mut styles);
     styles
+}
+
+/// A CSS weight as an attribute; none for the regular.
+pub(super) fn weight_attr(weight: u16) -> Option<Attr> {
+    match weight {
+        400 => None,
+        700 => Some(word("font-weight", "bold")),
+        other => Some(word("font-weight", &other.to_string())),
+    }
 }
 
 fn decorations(p: &RunProperties, styles: &mut Vec<Attr>) {
@@ -317,6 +328,7 @@ fn measured<'a>(segment: &'a Segment<'_>, text: &'a str, painter: &Painter<'_>) 
 fn spans(segment: &Segment<'_>, scale: f64, painter: &Painter<'_>, default: f64) -> Vec<Span> {
     let p = segment.properties;
     let jpan = painter.jpan_fallback_font.as_deref();
+    let stood_for = mapped_symbol_face(p.font_family.as_deref(), painter).is_some();
     let chains: Vec<(Option<Vec<Option<&str>>>, String)> =
         if let Some(face) = mapped_symbol_face(p.font_family.as_deref(), painter) {
             // A symbol face the drawing has no copy of: the characters it stands for, in faces
@@ -351,21 +363,29 @@ fn spans(segment: &Segment<'_>, scale: f64, painter: &Painter<'_>, default: f64)
                 && fonts.is_some()
                 && p.font_family_ea != p.font_family;
             let chain: Vec<Option<&str>> = fonts.unwrap_or_else(|| own.to_vec());
-            let mut styles = style_attrs(p, scale, &chain, default, east_asian, painter);
+            let names: Vec<&str> = chain.iter().flatten().copied().collect();
+            let family = if stood_for {
+                font_family_value(&names, &painter.font_mapping)
+            } else {
+                painter.font_family(&names)
+            };
+            let first = names.iter().copied().find(|n| !n.is_empty() && !n.starts_with('+'));
+            let cut = painter.cut(first.filter(|_| !stood_for), p.bold, p.italic);
+            let mut styles = style_attrs(p, scale, (family.clone(), cut), default, east_asian, painter);
             let drawn = chain
                 .iter()
                 .flatten()
                 .copied()
                 .find(|n| ooxml_fonts::substitutes::substitution_for(n).is_some());
-            let oblique = p.italic && slants_italic(drawn);
+            let oblique = p.italic && (slants_italic(drawn) || cut.is_some_and(|c| c.slanted));
             if oblique {
                 if let Some(at) = styles.iter().skip(1).position(|a| a.name == "font-style") {
                     styles.remove(at + 1);
                 }
             }
-            let names: Vec<&str> = chain.iter().flatten().copied().collect();
+            styles.extend(super::ligatures::kept(&text, &painter.rules));
             Span {
-                family: font_family_value(&names, &painter.font_mapping),
+                family,
                 styles,
                 text,
                 oblique,
@@ -376,30 +396,10 @@ fn spans(segment: &Segment<'_>, scale: f64, painter: &Painter<'_>, default: f64)
         .collect()
 }
 
-/// Whether `family`'s text, where the drawing holds no copy of the face, is drawn in a face
-/// other than the one its advances were measured in: a face measured with a table of its own
-/// (a cut's, its substitution row's, or the very face's), whose substitute is not measured to
-/// the same advances (Calibri, Arial, Lato) and is not the face the table is (an East Asian
-/// face's Latin text measured and drawn in Noto Sans JP). A family measured by a stand-in's
-/// table (Google Sans, in Calibri's) is not: its widths are not its own.
-#[must_use]
-pub fn measured_apart(family: &str, office: &OfficeTables) -> bool {
-    if let Some(row) = substitution_for(family) {
-        if row.same_metrics || family_key(&row.metrics) == family_key(&row.substitute) {
-            return false;
-        }
-    }
-    office
-        .cut(family)
-        .or_else(|| office.metrics_for(family))
-        .or_else(|| office.own_face(family))
-        .is_some()
-}
-
-/// Whether `family`'s text is drawn at the layout's advances: [`measured_apart`], in a face
-/// the drawing holds no copy of.
-fn drawn_elsewhere(family: &str, painter: &Painter<'_>) -> bool {
-    !painter.held_faces.contains(&family_key(family)) && measured_apart(family, &painter.office)
+/// Whether `family`'s text is drawn at the layout's advances: in a face with others than those
+/// it was laid out with ([`ooxml_fonts::NamedFace::apart`]).
+fn drawn_apart(family: &str, painter: &Painter<'_>) -> bool {
+    painter.faces.as_ref().is_some_and(|faces| faces.face(family).apart)
 }
 
 /// Whether `span` of `segment` is drawn at the layout's advances ([`GlyphPositions`]).
@@ -412,7 +412,7 @@ fn positioned(segment: &Segment<'_>, span: &Span, painter: &Painter<'_>) -> bool
         && span.text.chars().all(plain_latin)
         && clusters(&span.text).all(|c| c.chars().nth(1).is_none())
         && mapped_symbol_face(p.font_family.as_deref(), painter).is_none()
-        && p.font_family.as_deref().is_some_and(|f| drawn_elsewhere(f, painter))
+        && p.font_family.as_deref().is_some_and(|f| drawn_apart(f, painter))
 }
 
 /// Each character's offset from the start of `text`, px, as the layout measured the run: the

@@ -422,7 +422,7 @@ fn deck_with_a_date_field() -> Vec<u8> {
 }
 
 /// The text `svg` draws: each `<text>`'s content, in order.
-fn texts(svg: &str) -> Vec<String> {
+pub(crate) fn texts(svg: &str) -> Vec<String> {
     svg.split("<text")
         .skip(1)
         .filter_map(|t| {
@@ -653,4 +653,39 @@ fn an_old_token_without_a_key_gets_the_date_field_slides() {
     assert_eq!(groups_sent(&answer), vec![(256, groups)]);
     assert_eq!(texts(&client.svgs()[0].1), rendered(&s, &d, day, &french()));
     assert!(answer["token"].as_str().unwrap().contains('~'));
+}
+
+/// The live view's page, which is not the slide's own, holds the texts `render` draws, each
+/// saying of ligatures what it says there.
+#[test]
+fn the_feed_draws_text_with_its_letters_apart_as_render_does() {
+    let given = Package::open(Arc::from(DECK), &Limits::default()).unwrap();
+    let part = "ppt/slides/slide1.xml";
+    let slide = String::from_utf8(given.read(part).unwrap().unwrap().to_vec()).unwrap();
+    let made = r#"<p:sp><p:nvSpPr><p:cNvPr id="9" name="Made"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="600000" y="400000"/><a:ext cx="2000000" cy="1270000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr tIns="711200" bIns="0" anchor="ctr"/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="1800"/><a:t>titan office</a:t></a:r></a:p></p:txBody></p:sp></p:spTree>"#;
+    let slide = slide.replacen("</p:spTree>", made, 1);
+    let bytes = given.with_bytes(part, Arc::from(slide.into_bytes())).save().unwrap();
+    let s = session();
+    let d = s.open(Arc::from(bytes.as_slice()), DocKind::Pptx, "made.pptx").unwrap();
+    // each text's own attributes, and its content
+    let said = |svg: &str| -> Vec<String> {
+        svg.split("<text ")
+            .skip(1)
+            .map(|t| t[..t.find("</text>").unwrap()].to_owned())
+            .collect()
+    };
+    let mut client = Client::default();
+    client.apply(&feed(&s, &d, None));
+    let fed = said(&client.svgs()[0].1);
+    let deck = Deck::read(Package::open(Arc::from(bytes.as_slice()), &Limits::default()).unwrap()).unwrap();
+    let options = RenderOptions::at(ooxml_tools_slides::clock_at("1970-01-01"));
+    let fonts = SlideFonts::of_deck(&deck, repo_office());
+    let drawn = render_slide(&deck, &deck.slides()[0], &fonts, &options)
+        .unwrap()
+        .unwrap();
+    assert_eq!(fed, said(&drawn.svg));
+    assert!(
+        fed.iter().all(|t| t.contains("style=\"font-variant-ligatures:none\"")),
+        "{fed:?}"
+    );
 }

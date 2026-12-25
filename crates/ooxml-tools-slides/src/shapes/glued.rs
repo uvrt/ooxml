@@ -275,7 +275,7 @@ pub(crate) fn raw_ids_within(shape: &Element) -> BTreeSet<String> {
 
 /// A member's box in its group's child space, `left, top, right, bottom`, from its own
 /// transform; `None` where it states no offset or extent.
-fn own_box(member: &Element) -> Option<(i64, i64, i64, i64)> {
+pub(crate) fn own_box(member: &Element) -> Option<(i64, i64, i64, i64)> {
     let transform = match local(member) {
         "graphicFrame" => child(member, "xfrm"),
         "grpSp" => child(member, "grpSpPr").and_then(|p| child(p, "xfrm")),

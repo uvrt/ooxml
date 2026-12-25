@@ -6,6 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
 mod base_data;
+mod chart_locale;
 mod charts;
 mod common;
 mod deck;
@@ -17,6 +18,7 @@ mod foreign;
 mod latin_symbols;
 mod links;
 mod markdown;
+mod named_weights;
 mod new_deck;
 mod opened_problems;
 mod redline;

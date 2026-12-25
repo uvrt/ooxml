@@ -61,8 +61,10 @@ other = toolbox.session(font_dirs=["/srv/b/fonts"])  # or a session's own
 
 Every render (in the worker process too) and every measurement of text -- `check`'s fit,
 overflow and near-wrap, a table's row heights, the facts each changing call and
-`save_document` return, the design facts -- then finds those faces, searched before the
-system's folders. Without `font_dirs` the environment variable `OOXML_FONT_DIRS` (folders
+`save_document` return, the design facts -- then finds those faces: a family's regular and
+bold, and each weight by its own name (`Open Sans Light`, `Semibold` or `SemiBold`), from a file
+of its own or a variable font. A face the font package has too is read from the package. Where
+neither has a face, `render` and `check` say in one line what stands in for it. Without `font_dirs` the environment variable `OOXML_FONT_DIRS` (folders
 separated by `os.pathsep`) is read where the toolbox runs; `font_dirs=[]` reads neither.
 No tool definition or prompt changes.
 
@@ -78,8 +80,9 @@ toolbox = Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, locale=dutch)
 other = toolbox.session(locale=None)                 # en-US
 ```
 
-Every render (in the worker process too) passes it to pptx2svg -- a chart's decimal and
-thousands separators, the language a date field with none is drawn in -- and the deck
+Every drawing (`render`, a template's view, the live view) is in it -- a chart's decimal and
+thousands separators, whatever language the chart or a format code states, as PowerPoint
+follows the computer's; the language a date field with none is drawn in -- and the deck
 edits in it: a new deck's language, the language of new text in a deck that states none,
 a new chart's `c:lang`, a new date field's cached text. Without one it is en-US, never the
 server's own. No tool definition or prompt changes.
@@ -135,6 +138,14 @@ only `find_by_title`. `read_batch` (ooxml-edit 0.78.0) reads many things in one 
 slides, design facts, a check -- each answered as alone, within its own size budget. A call outside the session's roles -- in a `batch` too, op by op -- is
 refused naming the role it needs; a reviewer reports each finding with the call that would
 fix it, for a writer (`roles=["review", "edit"]`, or the default) to apply in one batch.
+
+**A new slide in one batch.** `ppt_add_slide` with `ref: "page"`, and later ops of the batch
+write to it before any reply has given its shape ids: `$page/title`, `$page/2`,
+`$page/Content Placeholder 3`. The word after the slide is read as a placeholder's type, then
+its idx, then its name (`body` and `content` stand for each other where a slide has only one
+kind); `describe` lists each layout's types and idx. One word for several placeholders, or for
+none, is refused with the slide's placeholders and their addresses. `$page.2` is a shape by
+id, `$page/notes` the notes. A picture placed in a placeholder keeps its address.
 
 **Spacing in a review.** A reviewer judging gaps by eye passes the tight ones; `check` with
 `spacing` measures them. `{"doc": "d1", "slides": [1], "spacing": 8}` adds `spacing`, the
@@ -230,6 +241,25 @@ the freeform's box, not its outline.
 - Changing the outline of a shape that is there takes a new shape; `ppt_set_shape` moves,
   stretches, turns and recolours it.
 
+### Angles of arcs, pies and circular arrows
+
+A preset's `adjustments` take a `unit`. In `degrees` an angle goes clockwise from 0 at the right;
+for `arc`, `pie`, `chord` and `blockArc`, `adj1` is the start and `adj2` the end. A quarter circle:
+
+```json
+{"preset": "other", "preset_name": "arc", "box": {"x": 60, "y": 60, "w": 200, "h": 200},
+ "adjustments": [{"name": "adj1", "value": 0, "unit": "degrees"}, {"name": "adj2", "value": 90, "unit": "degrees"}]}
+```
+
+- `raw`, or no `unit`, is the file's own number: 1/100000 of a side (mostly the shorter; a
+  callout's of its width and height), and for an angle 1/60000 of a degree.
+- An adjustment left out keeps the preset's default (an arc's start: 270), which a warning names
+  where another angle is given; in `ppt_set_shape`, the shape's own value.
+- A value the preset does not take at the shape's size is written as given, with a warning that
+  says what PowerPoint draws it as. Degrees round a full circle wrap (-90 is 270); degrees for
+  what is not an angle are refused.
+- `ppt_read_slides` `geometry` gives a preset's stated `adjustments` as the tools take them.
+
 ### A shape per row: `ppt_tiles`
 
 A heatmap or a set of cards in one call: `from` is a dataset (or some of its rows) or a table
@@ -315,13 +345,31 @@ cells), each with its place -- `p`, `at`, a table's `cell` -- and `session.prove
 lists them under the shape's address (`facts`) while their text is where they say: an edit
 drops the facts it touches and moves the rest. `\{{` writes a reference literally.
 
-A slide made from another (`ppt_manage_slides` duplicate or import) keeps the colours it was
-made with in a slide tag, `UVRT_SAMPLE`: each shape's fill, outline and text colour and each
-table cell's, by shape id -- no text or value -- for up to 3 samples and 32 KB. That is how
-`ppt_follow_sample` tells a colour the copy set itself from one the sample's revision
-changed; following renews it. A slide without one (made before, or past the limit) keeps its
-own colours, and the reply says so. The tag is no change of the slide in any reply, and a
-redline copy does not carry it.
+A slide made from another (`ppt_manage_slides` duplicate or import) keeps what it was made
+with in a slide tag, `UVRT_SAMPLE`, by shape id, for up to 3 samples and 32 KB: the colours
+(each shape's fill, outline and text, each table cell's) and the numbers its shapes are drawn
+by (box, turn, flips, preset with its adjustments or a freeform's digest, line width and ends,
+crop, a table's columns and rows). Never a text. The numbers are those of the sample's shapes,
+in the file already: a bar's width tells no more there than on the slide. Past 32 KB the older
+samples go first, then the numbers. That is how `ppt_follow_sample` tells a colour, size or
+place the copy set itself from one the sample's revision changed; following renews it.
+
+- One rule for both: only the copy changed it, the copy keeps its own; only the sample did,
+  the copies follow; both did, or nothing records it, the copies keep theirs and the reply
+  says so (`not_followed` kinds `colours` and `boxes`). Numbers are weighed one by one: a bar
+  with its own width follows the sample's `y`. Under 0.1 pt is rounding, not a change.
+- One copy with an own number keeps that number on every copy, since a value may equal the
+  sample's by chance. `kept_boxes` says it once per shape of the sample, with both numbers and
+  the copies that have their own; `take: ["258.4"]` gives all of them the sample's.
+- The tag also holds the slide's own id and `p14:creationId` (`on`), and a slide made here
+  gets such an id where PowerPoint has it, in `p:cSld`. So PowerPoint's Duplicate Slide keeps
+  following, while a slide pasted into another deck is not taken for a copy of the slide that
+  has the sample's id there: it counts as not recorded.
+- A slide without a record (made by an earlier version, whose record had no `on`, by another
+  program, or past the limit) keeps its own colours, sizes and places the first time, listed,
+  and has a record from then on. A shape the sample really moved is not followed there without `take`.
+
+The tag is no change of the slide in any reply, and a redline copy does not carry it.
 
 A slide's number is a reference too: `{{slide:s:262}}` (or `{{slide:$results}}`, a ref to a
 slide) writes the number that slide's slide-number field shows -- its position plus

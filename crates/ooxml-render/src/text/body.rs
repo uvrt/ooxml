@@ -8,6 +8,7 @@
 //! Must not: lay text out, or draw the shape the text belongs to.
 
 use super::bullet::{bullet_span, picture_element};
+use super::ligatures::apart;
 use super::line::{leading, line_highlights, render_line, Highlight, LineContext, Oblique, Segment};
 use crate::context::Painter;
 use crate::geometry::{text_area, TextGeometry};
@@ -144,9 +145,10 @@ fn render_column(layout: &TextLayout<'_>, column: &Column, painter: &Painter<'_>
         .num("y", y_start)
         .word("xml:space", "preserve")
         .holding(spans);
+    let text_el = apart(text_el, &painter.rules);
     let mut out: Vec<Element> = highlights.iter().map(|h| h.element(y_start)).collect();
     out.push(text_el);
-    out.extend(obliques.iter().map(|o| o.element(y_start)));
+    out.extend(obliques.iter().map(|o| apart(o.element(y_start), &painter.rules)));
     out.extend(column.pictures.iter().filter_map(|p| {
         layout
             .paragraph(p.paragraph)
@@ -196,14 +198,17 @@ fn render_stacked(layout: &TextLayout<'_>, stacked: &Stacked, painter: &Painter<
             let mut obliques = Vec::new();
             let spans = render_line(&[segment], None, &context, painter, &mut obliques);
             if !spans.is_empty() {
-                out.push(
-                    Element::open(Tag::Text)
-                        .num("y", glyph.baseline)
-                        .word("xml:space", "preserve")
-                        .holding(spans),
-                );
+                let text = Element::open(Tag::Text)
+                    .num("y", glyph.baseline)
+                    .word("xml:space", "preserve")
+                    .holding(spans);
+                out.push(apart(text, &painter.rules));
             }
-            out.extend(obliques.iter().map(|o| o.element(glyph.baseline)));
+            out.extend(
+                obliques
+                    .iter()
+                    .map(|o| apart(o.element(glyph.baseline), &painter.rules)),
+            );
         }
     }
     let (width, height) = layout.frame;

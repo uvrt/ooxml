@@ -15,6 +15,7 @@ fn leaf(id: &str, order: usize, bounds: Rect) -> Leaf {
             text: false,
             region: None,
             area: None,
+            ink: None,
             route: None,
             placeholder: false,
         },

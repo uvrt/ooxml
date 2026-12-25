@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "xlsx-agent"
-version = "0.2.14"
+version = "0.2.15"
 description = "Excel workbooks for a model, as tool calls on the Rust core: the workbook tools' definitions and format"
 readme = "README.md"
 license = { text = "MIT" }
@@ -25,16 +25,16 @@ classifiers = [
   "Topic :: Text Processing :: Markup :: XML",
 ]
 # ooxml-edit (the tool layer) and ooxml-core (the Rust host), and nothing else at runtime.
-dependencies = ["ooxml-edit>=0.131.6", "ooxml-core>=0.13.16"]
+dependencies = ["ooxml-edit>=0.131.8", "ooxml-core>=0.13.18"]
 
 [project.optional-dependencies]
 # docx-agent for the tests only: a toolbox of workbooks and Word documents (tests/test_mixed.py).
 test = ["pytest>=7", "docx-agent"]
-# The test requirements plus the linter and type checker, at the versions CI's build job
-# installs (.github/workflows/ci.yml): change both together.
-dev = ["pytest>=7", "docx-agent", "ruff==0.17.2", "mypy==2.4.0"]
+# The test requirements plus the linter and type checker, at the versions CI's build job runs.
+dev = ["pytest>=7", "docx-agent", "ruff==0.17.8", "mypy==2.5.0"]
 # read_rows(form="arrow"): each page a pyarrow RecordBatch (docs/bulk-reads.md).
-arrow = ["pyarrow>=21"]
+# From 23.0.1: older ones have a known vulnerability (PYSEC-2026-113, a use after free).
+arrow = ["pyarrow>=23.0.1"]
 
 [project.urls]
 Repository = "https://github.com/uvrt/xlsx-agent"

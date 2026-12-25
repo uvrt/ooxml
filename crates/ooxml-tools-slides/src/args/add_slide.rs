@@ -26,7 +26,7 @@ pub struct AddSlide {
     pub body: Option<String>,
     /// Speaker notes.
     pub notes: Option<String>,
-    /// Ref name for the slide.
+    /// Ref name for the slide, e.g. page: later ops of a batch write its placeholders by type, idx or name ($page/title, $page/13).
     #[arg(rename = "ref")]
     pub ref_: Option<String>,
     /// Retry key: a repeat with the same key makes nothing new.

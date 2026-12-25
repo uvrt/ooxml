@@ -446,8 +446,10 @@ class Toolbox:
         #: How a document opens unless its open says (one of ``hosted.redline_modes()``).
         self.redline = redline
         self.formats: dict[str, DocumentFormat] = {fmt.kind: fmt for fmt in formats}
-        self.tools: dict[str, Tool] = _served(_with_format_tools(merge_tools(tools),
-                                                                 self.formats.values()))
+        self.limits = limits or Limits()
+        served = _served(_with_format_tools(merge_tools(tools), self.formats.values()))
+        self.tools: dict[str, Tool] = {name: item.with_limits(self.limits)
+                                       for name, item in served.items()}
         #: Claude's strict priority: the application's order, else each format's in turn.
         self.strict_first: list[str] = list(dict.fromkeys(
             strict_first if strict_first is not None
@@ -461,7 +463,6 @@ class Toolbox:
         #: each with its way out.
         self.withdrawn: dict[str, str] = {name: instead for fmt in self.formats.values()
                                           for name, instead in fmt.withdrawn.items() if name not in self.tools}
-        self.limits = limits or Limits()
         #: The validate gate's override: the application's to set, never the model's.
         self.allow_new_problems = allow_new_problems
         self.log_arguments = log_arguments

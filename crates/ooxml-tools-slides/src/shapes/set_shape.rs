@@ -16,7 +16,7 @@ use super::frames::{slide_bounds, transform_of};
 use super::look::{effects_of, effects_said, fill_and_gradient, gradient_of, holder_of, looked, Look};
 use super::moving;
 use super::picture_fill::picture_filled;
-use super::{emu, fill_of, nothing_changed, outline_of, says_nothing, shape_at, with_kept};
+use super::{adjust, emu, fill_of, nothing_changed, outline_of, says_nothing, shape_at, with_kept};
 use crate::args::{SetShape, SetShapeItem};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
@@ -25,6 +25,8 @@ use crate::shapes::fit::inherited_frame;
 use crate::targets::{named, ItemOf, Named};
 use crate::text::spec::deck_colour;
 use crate::text::{links, Found};
+use ooxml_base::pystr::py_int;
+use ooxml_drawingml::adjustments;
 use ooxml_drawingml::shape_effects::EffectsChange;
 use ooxml_drawingml::shape_props::{
     is_preset, preset_names, set_adjustments, set_fill, set_outline, set_preset, Fill, Transform,
@@ -404,7 +406,7 @@ impl Item<'_> {
         }
         if let Some(adjustments) = &item.adjustments {
             followed.reroute |= self.judged(working, judged, "adjustments", |working| {
-                self.adjusted(working, adjustments)
+                self.adjusted(working, adjustments, &inherited, warnings)
             })?;
         }
         Ok(followed)
@@ -649,17 +651,20 @@ impl Item<'_> {
     /// they changed.
     ///
     /// # Errors
-    /// A shape without a preset geometry; a name its preset does not have (`not_found`).
-    fn adjusted(&self, working: &mut Working, given: &[crate::args::Adjustment]) -> Result<bool, ToolError> {
+    /// A shape without a preset geometry; a name its preset does not have (`not_found`), or a
+    /// value it cannot take.
+    fn adjusted(
+        &self,
+        working: &mut Working,
+        given: &[crate::args::Adjustment],
+        inherited: &Transform,
+        warnings: &mut Vec<String>,
+    ) -> Result<bool, ToolError> {
         let field = format!("{}.adjustments", self.field);
         let tree = working.tree(&self.found.part)?;
-        let preset = self
-            .element(tree.root())
-            .and_then(|shape| child(shape, "spPr"))
-            .and_then(|p| child(p, "prstGeom"))
-            .and_then(|g| attr(g, "prst"))
-            .map(str::to_owned);
-        let Some(preset) = preset else {
+        let properties = self.element(tree.root()).and_then(|shape| child(shape, "spPr"));
+        let geometry = properties.and_then(|p| child(p, "prstGeom"));
+        let Some((geometry, preset)) = geometry.and_then(|g| Some((g, attr(g, "prst")?))) else {
             return Err(ToolError::refusal(
                 Refusal::InvalidArguments,
                 format!("{} has no preset geometry to adjust", self.address),
@@ -667,14 +672,18 @@ impl Item<'_> {
             )
             .at(field));
         };
-        #[allow(clippy::cast_possible_truncation, reason = "an adjustment is within ±1,000,000")]
-        let values: Vec<(String, i64)> = given
-            .iter()
-            .map(|g| (g.name.clone(), g.value.round_ties_even() as i64))
-            .collect();
+        let extent = properties.and_then(|p| child(p, "xfrm")).and_then(|x| child(x, "ext"));
+        let side = |name: &str| extent.and_then(|e| attr(e, name)).and_then(py_int);
+        let shape = adjust::Adjusted {
+            preset,
+            size: (side("cx").unwrap_or(inherited.cx), side("cy").unwrap_or(inherited.cy)),
+            stated: &adjustments::stated(geometry),
+            field: &field,
+        };
+        let values = adjust::values(given, &shape, warnings)?;
         let mut refused = None;
         let changed = self.change(working, |shape, a| {
-            match set_adjustments(shape.child("spPr")?, a, &preset, &values) {
+            match set_adjustments(shape.child("spPr")?, a, preset, &values) {
                 Ok(changed) => changed.then_some(()),
                 Err(error) => {
                     refused = Some(error);
@@ -682,14 +691,10 @@ impl Item<'_> {
                 }
             }
         })?;
-        if let Some(error) = refused {
-            let names = ooxml_drawingml::presets::preset(&preset)
-                .map(|p| p.adjustments.iter().map(|(n, _)| n.clone()).collect::<Vec<_>>())
-                .unwrap_or_default();
-            let way_out = WayOut::names(names).unwrap_or_else(|| WayOut::one(Value::from("preset")));
-            return Err(ToolError::refusal(Refusal::NotFound, error.0, way_out).at(field));
+        match refused {
+            Some(error) => Err(adjust::unknown(preset, error).at(field)),
+            None => Ok(changed.is_some()),
         }
-        Ok(changed.is_some())
     }
 
     /// `fill` put on the shape's properties (a group's too; 0.1's `_write_fill`). An inherited

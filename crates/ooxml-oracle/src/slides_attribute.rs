@@ -28,7 +28,7 @@ use crate::slides_model::{compare_deck as compare_models, deck_json as model_jso
 use crate::slides_svg::{drawn_keys, fingerprinted, same_unit, units, SvgKnown};
 use crate::slides_text::{compare_deck as compare_texts, deck_json_with, deck_measure, CLOCK};
 use ooxml_fonts::testing::repo_office;
-use ooxml_render::{BoldWithoutCut, MissingFace, NamedCuts, TableMeasurer};
+use ooxml_render::{BoldWithoutCut, TableMeasurer};
 use ooxml_slides::Deck;
 use ooxml_slides_render::{render_slide, RenderOptions, SlideFonts};
 use serde_json::{json, Value as J};
@@ -41,18 +41,16 @@ struct Rule {
     undo: fn(&mut TableMeasurer),
 }
 
-const RULES: [Rule; 4] = [
-    Rule {
-        decision: "missing-face-calibri-2026-12-02",
-        undo: |m| m.missing_face = MissingFace::Heuristic,
-    },
+/// How a face name is answered is one rule: its undoing undoes missing-face-calibri-2026-12-02
+/// with named-weights-2026-12-03.
+const RULES: [Rule; 3] = [
     Rule {
         decision: "R2b glyph-fallback",
         undo: |m| m.glyph_fallback = None,
     },
     Rule {
         decision: "named-weights-2026-12-03",
-        undo: |m| m.named_cuts = NamedCuts::Peeled,
+        undo: |m| m.faces = None,
     },
     Rule {
         decision: "synthetic-bold-2026-12-03",

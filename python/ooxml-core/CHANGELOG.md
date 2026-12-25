@@ -3,6 +3,77 @@
 ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python module
 `ooxml_core`. Its version is the `crates/python` crate's.
 
+## 0.13.18 -- v2026.12.25
+
+### Added
+
+- A deck's tools read a placeholder on its slide where they take a shape's address: `s:257/title`,
+  `s:257/2` (idx) or by name, and `s:257.2` for the shape; so a batch writes `$page/title` of a
+  slide it makes.
+- `xlsx_derive` with `sort` or `top` alone gives the rows; without them it stays a count.
+
+- Preset adjustments in degrees, for the deck tools (`ppt_add_shape`, `ppt_set_shape`), with each
+  preset's angles and ranges worked out from its guides.
+
+### Changed
+
+- The Rust crates ooxml-core is built from are at their newest compatible versions (33 of them:
+  `zlib-rs` 0.6.10, `regex` 1.13.2, `indexmap` 2.15.0, `chrono` 0.4.46 among them). None had a
+  known vulnerability. What is written and drawn is the same.
+
+### Fixed
+
+- A chart on a slide, a layout or a master writes its numbers and dates in the toolbox's or
+  session's locale (2,3 for a Dutch reader), as PowerPoint writes them in the computer's: in
+  `render`, a template's view and the live view, which keep a drawing for each locale. Text and
+  category names the author typed stay; without a locale nothing changes.
+
+- An asset catalogue's search (`ppt_find_asset`, `word_find_asset`) runs inside `read_batch` and
+  `batch`; it failed with `internal`, or as a document not open.
+
+- `ppt_follow_sample` keeps the sizes and places a copy set itself; `ooxml_slides::sample_boxes`:
+  the numbers a shape is drawn by.
+
+- Text on a slide has its letters apart, as PowerPoint draws them: `ti`, `fi` and `ffl` were drawn
+  as one glyph in fonts that have one (Calibri's `ti` and `tti`). Each `<text>` of a slide's SVG
+  says so (`style="font-variant-ligatures:none"`), so a browser shows the same. Arabic, Indic, Thai
+  and other scripts whose letters join keep their forms.
+- Text centred in a shape or a table cell is centred between its insets, as in PowerPoint; it stood
+  in the middle of the whole shape. Insets that cross leave the text at their middle, also in what
+  `check` says of it.
+- A PNG obeys `font-variant-ligatures` where an SVG's style states it, as browsers do: in a picture
+  of a deck or a document, or an SVG the application gives.
+
+- Text in a font whose name carries its weight, such as Open Sans Light or Semibold, is laid out,
+  checked and drawn in the same face.
+  - Before, `check` measured it in one face and `render` drew another: a line that fitted could be
+    drawn too wide, with no fact about it.
+  - A weight's file in `font_dirs` is found by its own name, in either spelling (`Semibold`,
+    `SemiBold`), as is a weight of a variable font. It is drawn in that weight, and in the live
+    view too. Bold on a semibold with no bold of its own stays semibold, as in PowerPoint.
+  - A weight that is nowhere is drawn in the family's regular. A family that is nowhere is now
+    drawn in the face it is measured in (Carlito, for Calibri), not in Arial's.
+  - "Open Sans Bold" given as a font name is drawn regular, unless a file in `font_dirs` carries
+    that name. Use Open Sans with bold.
+- `render` and `check` say in one line which fonts are not on the server and what stands in for
+  each: "face 'Lato Medium' is not on this server: measured and drawn as Lato". `render` gave a
+  line per font, and `check` said nothing.
+- Raleway and Noto Sans JP Regular are measured at their regular weight. They were measured as Thin,
+  so lines came out up to 6 % too short.
+- Where `font_dirs` holds another copy of a font the font package has, the package's copy is
+  drawn, as it is measured.
+- `off_slide` also names a shape whose text runs past the slide's edge while its box is inside, with
+  `text: true`: a title that does not wrap, or a body whose last lines fall below the slide. The
+  text is what to shorten or shrink; moving the box does not help. Vertical text and text in
+  columns are still judged by their box.
+
+- Slide text named Open Sans Light, Open Sans SemiBold or Open Sans Semibold is laid out, checked and
+  drawn in that weight with the font package alone, as wide as in PowerPoint. `check` and `render` no
+  longer say that the font is not on the server.
+
+- A slide pasted into another deck no longer follows the wrong sample; a slide's
+  `p14:creationId` is read and written in `p:cSld`, as PowerPoint has it.
+
 ## 0.13.17 -- v2026.12.24.1
 
 ### Added

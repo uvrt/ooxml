@@ -107,13 +107,13 @@ jobs:
       goldens: ${{ steps.goldens.outputs.goldens }}
     steps:
       # The whole history: modes auto compares the ref with its merge base with main.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref || 'main' }}
           fetch-depth: 0
       # This workflow's own local actions (the commit it runs from), not the checked-out ref's: a
       # ref that has not merged main lacks the newer ones.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: .gates-ci
@@ -149,7 +149,7 @@ jobs:
         run: echo "chain=$(python tools/gates.py cache-key)" >> "$GITHUB_OUTPUT"
       - if: steps.lookup.outputs.lookup == 'true'
         id: store
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/reference
           key: gates-reference-${{ steps.chain.outputs.chain }}-${{ github.run_id }}
@@ -207,18 +207,20 @@ jobs:
     if: needs.plan.outputs.matrix != ''
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.sha }}
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: gates-oracles
       - name: Build
         run: |
           cargo build --locked --release -p ooxml-oracle --bin ooxml-oracle
           mkdir -p oracles && cp target/release/ooxml-oracle oracles/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: oracles
           path: oracles/
@@ -237,12 +239,12 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.sha }}
       # This workflow's own local actions (the commit it runs from), not the checked-out ref's: a
       # ref that has not merged main lacks the newer ones.
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: .gates-ci
@@ -252,11 +254,11 @@ jobs:
       - if: needs.plan.outputs.goldens != 'true'
         uses: ./.gates-ci/.github/actions/gates-reference
       - if: needs.plan.outputs.goldens == 'true'
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - uses: ./.gates-ci/.github/actions/substitute-fonts
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: oracles
           path: ${{ runner.temp }}/oracles
@@ -267,7 +269,7 @@ jobs:
         run: echo "chain=$(python tools/gates.py cache-key)" >> "$GITHUB_OUTPUT"
       - name: Restore docx-agent's kept results
         if: matrix.gate != 'reads' && needs.plan.outputs.goldens != 'true'
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/reference
           key: gates-reference-${{ steps.chain.outputs.chain }}-${{ github.run_id }}
@@ -310,7 +312,7 @@ jobs:
           SHARD: ${{ matrix.shard }}
           LABEL: ${{ matrix.label || matrix.mode }}
         run: echo "name=diff-${{ matrix.gate }}-${LABEL}-${SHARD%/*}" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: ${{ steps.name.outputs.name }}
@@ -321,7 +323,7 @@ jobs:
           retention-days: 14
       # The goldens' records (record true): the cases, the normalised Rust answers (the full
       # outputs the goldens' digests are of) and the documents frozen as inputs.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && inputs.record == 'true'
         with:
           name: record-${{ steps.name.outputs.name }}
@@ -331,7 +333,7 @@ jobs:
             ${{ runner.temp }}/out/*/inputs/*.docx
           if-no-files-found: ignore
           retention-days: 90
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && matrix.gate != 'reads'
         with:
           name: reference-${{ steps.name.outputs.name }}
@@ -346,10 +348,10 @@ jobs:
     if: ${{ !cancelled() && needs.plan.outputs.matrix != '' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.sha }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: diff-*
           path: ${{ runner.temp }}/diffs
@@ -376,14 +378,14 @@ jobs:
     if: ${{ !cancelled() && needs.differential.outputs.chain != '' }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.sha }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: reference-diff-*
           path: ${{ runner.temp }}/new
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/reference
           key: gates-reference-${{ needs.differential.outputs.chain }}-${{ github.run_id }}
@@ -397,7 +399,7 @@ jobs:
           echo "$added; the store: $(du -h "$RUNNER_TEMP/reference" | cut -f1)" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "added=${added%% *}" >> "$GITHUB_OUTPUT"
       - if: steps.merge.outputs.added != '0'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/reference
           key: gates-reference-${{ needs.differential.outputs.chain }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -408,11 +410,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.sha }}
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: gates-seeds
       # The multi-writer runs each lane gates on (ooxml-word-edit's *_writers.rs and the
@@ -459,7 +463,7 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
           exit $status
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: seeds-log
@@ -472,14 +476,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.sha }}
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: gates-bench
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       # docx-agent with ooxml-core (its Rust session: writers_bench.py measures it).
@@ -490,7 +496,7 @@ jobs:
       # once per generator version and kept in the cache.
       - name: Restore the 3k document
         id: long
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/long/long-61.docx
           key: gates-long-61-${{ hashFiles('python/ooxml-core/tests/harness/make_report.py', 'python/ooxml-core/tests/harness/grow_report.py', 'python/docx-agent/pyproject.toml', 'python/docx2svg/pyproject.toml') }}
@@ -502,7 +508,7 @@ jobs:
           echo "made the 3k document in $(( $(date +%s) - start )) s" >> "$GITHUB_STEP_SUMMARY"
       - name: Save the 3k document
         if: steps.long.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/long/long-61.docx
           key: ${{ steps.long.outputs.cache-primary-key }}
@@ -556,7 +562,7 @@ jobs:
             done
           } >> "$GITHUB_STEP_SUMMARY"
           exit $status
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: bench
@@ -581,11 +587,11 @@ jobs:
       matrix:
         package: [pptx-agent, xlsx-agent, pptx2svg]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.sha }}
           fetch-depth: 0
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: .gates-ci
@@ -595,13 +601,15 @@ jobs:
         with:
           reference: phase4
       # pptx-agent and xlsx-agent: the checkout's packages, the Rust core built by maturin.
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
+        with:
+          toolchain: stable
         if: matrix.package != 'pptx2svg'
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: matrix.package != 'pptx2svg'
         with:
           key: gates-frozen
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         if: matrix.package != 'pptx2svg'
         with:
           python-version: "3.12"
@@ -628,7 +636,7 @@ jobs:
           fi
           { echo "### frozen $PACKAGE"; echo; cat "$out/report.txt" | head -200; } >> "$GITHUB_STEP_SUMMARY"
           exit $status
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: frozen-${{ matrix.package }}

@@ -188,7 +188,7 @@ fn slides_are_added_moved_deleted_duplicated_and_found_as_0_1_does() {
         let name = case["case"].as_str().unwrap();
         let start = deck(case["deck"].as_str().unwrap());
         let package = replayed(name, &start, &case);
-        parts_as_0_1_left_them(name, &start, &package, &case["parts"]);
+        parts_as_0_1_left_them(name, &start, &forgetting(&package), &case["parts"]);
     }
 }
 
@@ -224,7 +224,8 @@ fn replayed_with(name: &str, start: &Package, case: &Value, others: crate::call:
             }
             continue;
         }
-        let reply = reply.unwrap_or_else(|e| panic!("{at}: {}", e.message()));
+        let mut reply = reply.unwrap_or_else(|e| panic!("{at}: {}", e.message()));
+        without_repeated_idx(&mut reply["data"], &expected["data"]);
         for key in ["summary", "data", "changed", "created", "removed", "warnings"] {
             assert_eq!(reply[key], expected[key], "{at}: {key}");
         }
@@ -236,11 +237,41 @@ fn replayed_with(name: &str, start: &Package, case: &Value, others: crate::call:
     package
 }
 
-/// `package` without its slides' records of a sample's colours.
+/// `data`'s placeholders without the idx and name 0.1 gave none of: a type that repeats is
+/// told apart by them (decision slide-placeholder-refs-2026-12-24).
+fn without_repeated_idx(data: &mut Value, expected: &Value) {
+    let Some(listed) = data.get_mut("placeholders").and_then(Value::as_array_mut) else {
+        return;
+    };
+    let types: Vec<Option<Value>> = listed.iter().map(|p| p.get("type").cloned()).collect();
+    for (at, item) in listed.iter_mut().enumerate() {
+        let repeats = types[at].is_some() && types.iter().filter(|t| **t == types[at]).count() > 1;
+        if repeats && expected["placeholders"][at].get("idx").is_none() {
+            let item = item.as_object_mut().unwrap();
+            assert!(item.shift_remove("idx").is_some() && item.shift_remove("name").is_some());
+        }
+    }
+}
+
+/// `package` without its slides' records of a sample, and their `p14:creationId`s as 0.1 has
+/// them: outside `p:cSld`, and none where no slide of the deck has one there (a copy is given
+/// one since, as PowerPoint gives a slide it duplicates).
 pub(crate) fn forgetting(package: &Package) -> Package {
     let deck = Deck::read(package.clone()).unwrap();
+    let text = |p: &Package, part: &str| String::from_utf8(p.read(part).unwrap().unwrap().to_vec()).unwrap();
+    let head = &CREATION[..CREATION.find("<p14:").unwrap()];
+    let outside = |xml: String| xml.split("</p:cSld>").nth(1).is_some_and(|x| x.contains(head));
+    let given = deck.slides().iter().any(|s| outside(text(package, &s.part)));
     deck.slides().iter().fold(package.clone(), |out, slide| {
-        without_prefixed(&out, &slide.part, SAMPLE_TAG).unwrap()
+        let out = without_prefixed(&out, &slide.part, SAMPLE_TAG).unwrap();
+        let xml = text(&out, &slide.part);
+        let end = xml.find("</p:cSld>").unwrap();
+        let Some(at) = xml[..end].find(head) else {
+            return out;
+        };
+        let last = if given { &xml[at..end] } else { "" };
+        let xml = format!("{}{}", &xml[..at], &xml[end..]).replace("</p:sld>", &format!("{last}</p:sld>"));
+        out.with_bytes(&slide.part, Arc::from(xml.into_bytes()))
     })
 }
 

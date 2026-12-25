@@ -415,10 +415,7 @@ impl CallRefs {
             *text = resolved;
             Ok(())
         };
-        for path in paths {
-            let parts: Vec<&str> = path.split('.').collect();
-            walk(arguments, &parts, "", &mut resolve)?;
-        }
+        each_declared(arguments, paths, &mut resolve)?;
         Ok(notes)
     }
 
@@ -645,6 +642,23 @@ impl CallRefs {
 /// A way out naming `options`, else the call itself.
 fn way_out(options: Vec<String>, retry: &dyn GivenCall) -> WayOut {
     WayOut::names(options).unwrap_or_else(|| retry.way_out())
+}
+
+/// `change(value, field)` applied in place to each value of `arguments` on the paths a tool
+/// declares (`paths`, `items[].target`), each named by where it is.
+///
+/// # Errors
+/// The first refusal of `change`; `arguments` may then be part changed.
+pub fn each_declared(
+    arguments: &mut Value,
+    paths: &[String],
+    change: &mut dyn FnMut(&mut Value, &str) -> Result<(), ToolError>,
+) -> Result<(), ToolError> {
+    for path in paths {
+        let parts: Vec<&str> = path.split('.').collect();
+        walk(arguments, &parts, "", change)?;
+    }
+    Ok(())
 }
 
 /// `resolve(value, field)` applied in place at the argument path `parts` of `node`

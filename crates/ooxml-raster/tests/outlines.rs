@@ -75,6 +75,7 @@ const CASES: &[&str] = &[
     r#"<text x="10" y="60" font-family="Carlito" font-size="30" rotate="10">Turned</text>"#,
     r#"<style>text { font-size: 30px }</style><text x="10" y="60" font-family="Carlito">Styled</text>"#,
     r##"<text x="10" y="60" font-family="Lato" font-size="40" fill="#08c" stroke="#000" stroke-width="1">Stroked</text>"##,
+    r#"<text x="10" y="60" font-family="Carlito" font-size="40" style="font-variant-ligatures:none">titan office</text>"#,
     r##"<text x="10" y="60" font-family="Lato" font-size="40" fill="#08c" fill-opacity="0.5">See through</text>"##,
 ];
 
@@ -259,4 +260,51 @@ fn a_page_sized_in_points_is_outlined_in_its_user_units() {
         .starts_with(r#"<svg xmlns="http://www.w3.org/2000/svg" width="450pt" height="75pt""#));
     let sized = |s: &str| s.replacen(r#"width="450pt" height="75pt""#, r#"width="600" height="100""#, 1);
     assert_same_pixels(&sized(source), &sized(&out.svg));
+}
+
+/// `font-variant-ligatures` as a `style` says it: letters apart with `none`, joined with
+/// nothing said and with `normal`, an attribute of the name taken no notice of (as in a
+/// browser); a picture written inline takes the page's own value, not the text's beside it.
+#[test]
+fn text_takes_ligatures_as_its_style_says() {
+    let text = |attrs: &str, body: &str| {
+        svg(
+            &format!(r#"<text x="10" y="60" font-family="Carlito" font-size="40" {attrs}>{body}</text>"#),
+            "",
+        )
+    };
+    let none = r#"style="font-variant-ligatures:none""#;
+    let joined = text("", "titan office");
+    let apart = text(none, "titan office");
+    assert!(difference(&joined, &apart).0 > 0);
+    assert_eq!(outlined(&text("", "tti")).glyphs.len(), 1, "one glyph");
+    assert_eq!(outlined(&text(none, "tti")).glyphs.len(), 2, "a t twice and an i");
+    assert_same_pixels(
+        &joined,
+        &text(r#"style="font-variant-ligatures:normal""#, "titan office"),
+    );
+    assert_same_pixels(&joined, &text(r#"font-variant-ligatures="none""#, "titan office"));
+    // a letter at each x, as a WordArt text path of a Word page is written: the same either way
+    let at_each = |attrs: &str| text(attrs, "tti").replace(r#"x="10""#, r#"x="10 30 50""#);
+    assert_same_pixels(&at_each(""), &at_each(none));
+    let kept = r#"<tspan style="font-variant-ligatures:normal">titan office</tspan>"#;
+    assert_same_pixels(&joined, &text(none, kept));
+
+    let metafile = r#"<svg xmlns="http://www.w3.org/2000/svg" data-ooxml-metafile="emf" viewBox="0 0 600 100"><text x="10" y="60" font-family="Carlito" font-size="40">titan office</text></svg>"#;
+    let picture = format!(
+        r#"<image x="0" y="0" width="600" height="100" href="data:image/svg+xml;base64,{}"/>"#,
+        payload(metafile)
+    );
+    let beside = format!(r#"<text x="10" y="95" font-family="Carlito" font-size="8" {none}>titan</text>"#);
+    let page = svg(&format!("{beside}{picture}"), "");
+    let plain = joined.replace("<text x=\"10\" y=\"60\"", &format!("{beside}<text x=\"10\" y=\"60\""));
+    assert_same_pixels(&ooxml_raster::inline::inline_metafile_images(&page), &plain);
+    // a picture that is an SVG of its own says so for itself
+    let own = |text: &str| svg(&picture.replace(&payload(metafile), &payload(text)), "");
+    let stated = metafile.replace("<text ", &format!("<text {none} "));
+    assert!(difference(&own(metafile), &own(&stated)).0 > 0);
+}
+
+fn payload(text: &str) -> String {
+    ooxml_base::base64::encode(text.as_bytes())
 }

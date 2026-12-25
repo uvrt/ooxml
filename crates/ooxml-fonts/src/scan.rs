@@ -16,6 +16,8 @@ use crate::sfnt::{families_of, Tag};
 use crate::store::FontFile;
 use crate::substitutes::family_key;
 use crate::FontError;
+use read_fonts::tables::fvar::Fvar;
+use read_fonts::types::Tag as Tagged;
 use read_fonts::{FontData, FontRead, TableDirectory};
 use std::collections::BTreeSet;
 
@@ -68,6 +70,14 @@ pub struct FoundBy {
     pub weight: u16,
     /// Whether it is a variable face (an `fvar` table).
     pub variable: bool,
+    /// The names that name this cut alone, as family keys: its full and PostScript names (name
+    /// ID 4 and 6), and its family's name with its subfamily's.
+    pub full: BTreeSet<String>,
+    /// A variable face's weight axis: its least, default and greatest weight.
+    pub axis: Option<(u16, u16, u16)>,
+    /// A variable face's named instances, each as a family key ("raleway light") with its
+    /// weight.
+    pub instances: Vec<(String, u16)>,
 }
 
 /// A face as a rasteriser files it, from its header tables: what
@@ -85,7 +95,7 @@ pub struct FaceSummary {
     pub legacy: BTreeSet<String>,
 }
 
-const SCAN_TABLES: [&Tag; 3] = [b"name", b"OS/2", b"head"];
+const SCAN_TABLES: [&Tag; 4] = [b"name", b"OS/2", b"head", b"fvar"];
 
 fn short() -> FontError {
     FontError::Malformed {
@@ -178,7 +188,13 @@ pub fn scan_face(file: &dyn FontFile, number: usize, offset: u64) -> Result<Scan
     });
     let found_by = tables.iter().any(|(t, _, _)| t == b"name").then(|| {
         let variable = tables.iter().any(|(t, _, _)| t == b"fvar");
-        found_by(offset, table(b"head"), table(b"OS/2"), &names, variable)
+        found_by(
+            offset,
+            table(b"head"),
+            table(b"OS/2"),
+            &names,
+            (variable, table(b"fvar")),
+        )
     });
     Ok(ScannedFace {
         number,
@@ -201,7 +217,7 @@ fn found_by(
     head: Option<&[u8]>,
     os2: Option<&[u8]>,
     names: &[NameRecord],
-    variable: bool,
+    (variable, fvar): (bool, Option<&[u8]>),
 ) -> Option<FoundBy> {
     let named = |id: u16| {
         names
@@ -212,10 +228,21 @@ fn found_by(
     if families.is_empty() {
         return None;
     }
-    let typographic = named(16)
+    let typographic: BTreeSet<String> = named(16)
         .filter(|r| english(r))
         .map(|r| family_key(&r.text))
         .filter(|key| !families.contains(key))
+        .collect();
+    // the family's own name in English, else in any language, and this cut's
+    let own = |id: u16| named(id).find(|r| english(r)).or_else(|| named(id).next());
+    let family = own(16).or_else(|| own(1));
+    let joined = |sub: &NameRecord| family.map(|f| family_key(&format!("{} {}", f.text.trim(), sub.text)));
+    let mut full: BTreeSet<String> = named(4).chain(named(6)).map(|r| family_key(&r.text)).collect();
+    full.extend(own(17).or_else(|| own(2)).and_then(joined));
+    let (axis, instances) = fvar.and_then(weights).unwrap_or_default();
+    let instances = instances
+        .into_iter()
+        .filter_map(|(id, weight)| Some((joined(own(id)?)?, weight)))
         .collect();
     let os2 = os2.filter(|t| t.len() >= 64);
     let selection = os2.and_then(|t| u16_at(t, 62)).unwrap_or(0);
@@ -228,7 +255,32 @@ fn found_by(
         italic: selection & 0x01 != 0 || mac_style & 2 != 0,
         weight: os2.and_then(|t| u16_at(t, 4)).unwrap_or(400),
         variable,
+        full,
+        axis,
+        instances,
     })
+}
+
+/// The weight axis of an `fvar` table and its named instances' subfamily name IDs, each with
+/// its weight; `None` where it has no weight axis.
+#[allow(clippy::type_complexity)]
+fn weights(fvar: &[u8]) -> Option<(Option<(u16, u16, u16)>, Vec<(u16, u16)>)> {
+    let fvar = Fvar::read(FontData::new(fvar)).ok()?;
+    let whole = |v: read_fonts::types::Fixed| u16::try_from(v.to_i32()).unwrap_or(0);
+    let axes = fvar.axes().ok()?;
+    let at = axes.iter().position(|a| a.axis_tag() == Tagged::new(b"wght"))?;
+    let axis = axes.get(at)?;
+    let instances = fvar.instances().ok()?;
+    let named = instances.iter().filter_map(Result::ok).filter_map(|i| {
+        let weight = i.coordinates.get(at)?.get();
+        Some((i.subfamily_name_id.to_u16(), whole(weight)))
+    });
+    let range = (
+        whole(axis.min_value()),
+        whole(axis.default_value()),
+        whole(axis.max_value()),
+    );
+    Some((Some(range), named.collect()))
 }
 
 fn named(head: Option<&[u8]>, os2: Option<&[u8]>, names: &[NameRecord]) -> Option<Named> {

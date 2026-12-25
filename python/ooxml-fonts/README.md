@@ -21,7 +21,7 @@ no system font, so the same deck gives the same pixels on every machine.
 | Noto Sans JP | Japanese and Chinese text: MS Gothic, Meiryo, Yu Gothic, MS Mincho, SimSun... (no Hangul) | SIL OFL 1.1 |
 | Lato | itself | SIL OFL 1.1 |
 | Raleway | itself | SIL OFL 1.1 |
-| Open Sans | itself (static Regular, Bold, Italic and Bold Italic) | SIL OFL 1.1 |
+| Open Sans | itself (static Light, Regular, SemiBold and Bold, each with its italic) | SIL OFL 1.1 |
 | Noto Sans Symbols 2 | Wingdings, Webdings, Symbol when absent: their pictures drawn as the Unicode characters they stand for | SIL OFL 1.1 |
 
 An application's own font folders (`font_dirs`, `OOXML_FONT_DIRS`) are read before these.
@@ -49,13 +49,17 @@ The files are redistributed byte-for-byte as published on
 [Google Fonts](https://github.com/google/fonts); none has been subsetted, renamed or
 otherwise modified, so the Reserved Font Name clauses are satisfied. Open Sans is the
 exception to the source, not to the rule: Google Fonts publishes it only as variable files,
-so its four static faces come byte-for-byte from its upstream,
+so its eight static faces come byte-for-byte from its upstream,
 [googlefonts/opensans](https://github.com/googlefonts/opensans) `fonts/ttf/` at commit
 `bd7e37632246` (Version 3.003, the commit Google Fonts pins), SHA-256:
 
 | File | SHA-256 |
 | --- | --- |
+| `OpenSans-Light.ttf` | `3472097ec4d9e57228cbfad3c9911e53923664d3df86568d0b05d674399e034e` |
+| `OpenSans-LightItalic.ttf` | `548dc557bcef26267d16f1afaf0770814a329c9f04a0168d396ca9d1ceafb16f` |
 | `OpenSans-Regular.ttf` | `c53aceea2dcf5b4098099c0c4d0a061d17e178a049317b42a422b1a9f7f8eb59` |
+| `OpenSans-SemiBold.ttf` | `4a413711684a9dd564ef0f1c10cb62b5d9f7eb6df2cff962f5341a6ecd5f64ae` |
+| `OpenSans-SemiBoldItalic.ttf` | `c646a9aefc0e964f66487260639e375685328a6280856faea3e012c43fe9c56d` |
 | `OpenSans-Bold.ttf` | `27da758f4dcac9a65abe914c13b463b42982b9909bc65713424099f4810bd1e6` |
 | `OpenSans-Italic.ttf` | `93bc1bb6abf4e6b7c75d7131714061d5b57cc478abcabe4cb3519bb38fb917aa` |
 | `OpenSans-BoldItalic.ttf` | `d672a770037104b6af45e1336b3d3c1729c8aea940f81e010f5a8a7319c29a21` |

@@ -6,16 +6,14 @@
 //! keyed as the measure looks a family up (`ooxml_fonts::substitutes::family_key`). Every cut
 //! that cannot be used is kept with why ([`Problem`]), for the caller to report.
 //!
-//! The measure a deck's text is laid out with in PowerPoint's order ([`deck_measure`]): its
-//! faces, then the application's font folders' (`font_dirs`, `OOXML_FONT_DIRS`: the tables
-//! [`FolderTables`] gives the families a slide's text names, [`slide_families`]), then the
-//! recorded symbol tables, then the Office tables.
+//! The measure a deck's text is laid out with ([`deck_measure`]) and what answers its face names
+//! ([`FaceMemo::resolver`]): its own faces, the bundle's, the application's font folders'
+//! (`font_dirs`, `OOXML_FONT_DIRS`) and the Office tables, in `ooxml_fonts::FaceResolver`'s order.
 //!
 //! A deck's embedded faces kept across its versions ([`FaceMemo`], [`KeptFaces`]: what they
 //! measure and which families they draw): by the typefaces and cuts the deck lists and each cut's
 //! font part's content ([`PartIdentity`]), so that a version whose edit wrote no font part
-//! decodes none again; and what a measure is made from ([`MeasureKey`]), what a text body
-//! laid out with it is kept by.
+//! decodes none again.
 //!
 //! Must not: measure a line, choose between the deck's face and another (the lookup order is
 //! `ooxml_fonts`'), or write a face anywhere (a drawn cut is relabelled in memory).
@@ -26,8 +24,8 @@ use ooxml_base::{Digest, DigestKey, Digester};
 use ooxml_drawingml::drawable::RunProperties;
 use ooxml_fonts::substitutes::family_key;
 use ooxml_fonts::{
-    decode_eot, embedding_refusal, face_fs_type, layered_tables, metrics_from_faces, relabel, EotError, FolderTables,
-    OfficeFace, OfficeTables, SourceTables, POWERPOINT_LOOKUP,
+    decode_eot, embedding_refusal, face_fs_type, metrics_from_faces, relabel, EotError, FaceResolver, FolderTables,
+    OfficeFace, OfficeTables,
 };
 use ooxml_opc::PartIdentity;
 use ooxml_render::{TableMeasurer, POWERPOINT};
@@ -268,21 +266,49 @@ fn faces_key(deck: &Deck) -> FacesKey {
 /// version that lists other faces, or whose font parts are other contents, replaces them; one
 /// that changed neither (a text edit) reads them without decoding a face. One version's at a
 /// time, so what it holds is bounded by the deck's own font parts, decoded.
+///
+/// And what answers its face names ([`FaceMemo::resolver`]): these faces with the application's
+/// font folders, the one its text is measured, checked and drawn by.
 #[derive(Debug, Default)]
-pub struct FaceMemo(Mutex<Option<(FacesKey, Arc<KeptFaces>)>>);
+pub struct FaceMemo {
+    kept: Mutex<Option<(FacesKey, Arc<KeptFaces>)>>,
+    /// The application's font folders (`font_dirs`, `OOXML_FONT_DIRS`).
+    folders: Option<Arc<FolderTables>>,
+    resolver: Mutex<Option<Arc<FaceResolver>>>,
+}
 
 impl FaceMemo {
+    /// No faces read yet, of a deck measured and drawn with `folders` too (`None`: none).
+    #[must_use]
+    pub fn with_folders(folders: Option<Arc<FolderTables>>) -> FaceMemo {
+        FaceMemo {
+            folders,
+            ..FaceMemo::default()
+        }
+    }
+
+    /// What answers `deck`'s face names: its faces, the font bundle's and the Office tables
+    /// (`office`'s), and the folders'; the same one from version to version while its faces are.
+    pub fn resolver(&self, deck: &Deck, office: &Arc<OfficeTables>) -> Arc<FaceResolver> {
+        let made = FaceResolver::new(self.tables(deck), Arc::clone(office), self.folders.clone());
+        let mut kept = self.resolver.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(kept) = kept.as_ref().filter(|kept| ***kept == made) {
+            return Arc::clone(kept);
+        }
+        Arc::clone(kept.insert(Arc::new(made)))
+    }
+
     /// `deck`'s embedded faces ([`KeptFaces::of`] [`deck_faces`]`(deck, None)`).
     pub fn kept(&self, deck: &Deck) -> Arc<KeptFaces> {
         let key = faces_key(deck);
-        if let Some((kept, faces)) = &*self.0.lock().unwrap_or_else(PoisonError::into_inner) {
+        if let Some((kept, faces)) = &*self.kept.lock().unwrap_or_else(PoisonError::into_inner) {
             if *kept == key {
                 return Arc::clone(faces);
             }
         }
         // decoded outside the lock: another version's measure is not kept waiting
         let faces = Arc::new(KeptFaces::of(&deck_faces(deck, None)));
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some((key, Arc::clone(&faces)));
+        *self.kept.lock().unwrap_or_else(PoisonError::into_inner) = Some((key, Arc::clone(&faces)));
         faces
     }
 
@@ -292,107 +318,10 @@ impl FaceMemo {
     }
 }
 
-/// The measure `deck`'s text is laid out with: its embedded faces, then the bundle's faces
-/// laid out from its files, then the application's font folders' tables of the families
-/// `slide`'s text names (`folders`: the folders and the slide measured; `None`: no folder),
-/// then the recorded symbol tables, in PowerPoint's order (the host's faces not in use), then
-/// the Office tables (`office`'s), a missing family as PowerPoint measures it
-/// (`POWERPOINT.missing_face`).
+/// The measure `deck`'s text is laid out with, its face names answered by `faces`.
 #[must_use]
-pub fn deck_measure(
-    deck: &Deck,
-    office: &Arc<OfficeTables>,
-    folders: Option<(&FolderTables, &ResolvedSlide)>,
-) -> TableMeasurer {
-    measure_with(deck_faces(deck, None).tables(), office, folders)
-}
-
-/// [`deck_measure`] with `deck`'s embedded faces' tables read from `faces`.
-#[must_use]
-pub fn deck_measure_kept(
-    deck: &Deck,
-    faces: &FaceMemo,
-    office: &Arc<OfficeTables>,
-    folders: Option<(&FolderTables, &ResolvedSlide)>,
-) -> TableMeasurer {
-    measure_with(faces.tables(deck), office, folders)
-}
-
-/// [`deck_measure_kept`] with what it is made from ([`MeasureKey`]): what a text body laid
-/// out with it is kept by ([`crate::laid::LayoutMemo`]).
-#[must_use]
-pub fn deck_measure_keyed(
-    deck: &Deck,
-    faces: &FaceMemo,
-    office: &Arc<OfficeTables>,
-    folders: Option<(&FolderTables, &ResolvedSlide)>,
-) -> (TableMeasurer, MeasureKey) {
-    let key = measure_key(faces.tables(deck), office, folders);
-    (measure_of(&key), key)
-}
-
-/// What a measure is made from: the deck's embedded faces' tables and the font folders'
-/// tables of the families the slide names (the recorded symbol tables, the Office tables and
-/// the lookup order are the same for every measure [`deck_measure`] makes). Two measures made
-/// from the same tables measure alike. Tables are compared by identity: a key holds the
-/// tables it names, so a table's address is never another's while the key is kept, and the
-/// tables a session keeps ([`FaceMemo`], [`FolderTables`]) are the same tables from one
-/// version to the next.
-#[derive(Debug, Clone)]
-pub struct MeasureKey {
-    embedded: FaceTables,
-    office: Arc<OfficeTables>,
-    user_folders: FaceTables,
-}
-
-impl PartialEq for MeasureKey {
-    fn eq(&self, other: &MeasureKey) -> bool {
-        same_tables(&self.embedded, &other.embedded)
-            && self.office == other.office
-            && same_tables(&self.user_folders, &other.user_folders)
-    }
-}
-
-fn same_tables(a: &FaceTables, b: &FaceTables) -> bool {
-    a.len() == b.len()
-        && a.iter()
-            .zip(b)
-            .all(|((name_a, a), (name_b, b))| name_a == name_b && Arc::ptr_eq(a, b))
-}
-
-fn measure_with(
-    embedded: FaceTables,
-    office: &Arc<OfficeTables>,
-    folders: Option<(&FolderTables, &ResolvedSlide)>,
-) -> TableMeasurer {
-    measure_of(&measure_key(embedded, office, folders))
-}
-
-fn measure_key(
-    embedded: FaceTables,
-    office: &Arc<OfficeTables>,
-    folders: Option<(&FolderTables, &ResolvedSlide)>,
-) -> MeasureKey {
-    let user_folders = folders.map_or_else(BTreeMap::new, |(tables, slide)| {
-        tables.layout_tables(slide_families(slide).iter().map(String::as_str))
-    });
-    MeasureKey {
-        embedded,
-        office: Arc::clone(office),
-        user_folders,
-    }
-}
-
-fn measure_of(key: &MeasureKey) -> TableMeasurer {
-    let tables = SourceTables {
-        embedded: key.embedded.clone(),
-        bundle: key.office.bundle_faces().clone(),
-        user_folders: key.user_folders.clone(),
-        recorded_symbols: true,
-        ..SourceTables::default()
-    };
-    TableMeasurer::for_rules(&POWERPOINT, Arc::clone(&key.office))
-        .with_tables(Arc::new(layered_tables(&POWERPOINT_LOOKUP, &tables)))
+pub fn deck_measure(faces: &Arc<FaceResolver>, office: &Arc<OfficeTables>) -> TableMeasurer {
+    TableMeasurer::for_rules(&POWERPOINT, Arc::clone(office)).with_faces(Arc::clone(faces))
 }
 
 /// Every family `slide`'s text names once resolved, its theme's pointers expanded: each run's

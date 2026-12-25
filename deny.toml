@@ -1,7 +1,8 @@
-# cargo-deny's checks of the Rust workspace (rust.yml, `cargo-deny`): licences, duplicate
-# versions, crate sources and advisories.  The licences allowed are DEPENDENCIES.md's; a new
-# dependency is asked for there first.  fuzz/ is its own workspace and not checked here
-# (libfuzzer-sys, NCSA, never ships).
+# cargo-deny's checks (.github/workflows/advisories.yml: a pull request that changes a
+# dependency file, every night, and before each release).  The Rust workspace: licences,
+# duplicate versions, crate sources and advisories.  fuzz/ is its own workspace, with its own
+# Cargo.lock: everything but the licences (libfuzzer-sys, NCSA, never ships).  The licences
+# allowed are DEPENDENCIES.md's; a new dependency is asked for there first.
 
 [graph]
 # Every platform's dependencies: Windows' too, which is where loom's duplicates come from.
@@ -35,11 +36,11 @@ multiple-versions = "warn"
 wildcards = "deny"
 # The workspace's own crates name each other by path (none is published).
 allow-wildcard-paths = true
-# ... and loom's are allowed outright: they come only with RUSTFLAGS="--cfg loom" on
-# Windows (DEPENDENCIES.md, loom's row), never in a shipped build.
+# ... and these are allowed outright, neither in a shipped Linux build's code: syn 2 at build
+# time only, windows-link's second version on Windows with RUSTFLAGS="--cfg loom" only.
 skip = [
-    { crate = "syn@2", reason = "loom only: generator's windows-core macros (DEPENDENCIES.md)" },
-    { crate = "windows-link@0.100", reason = "loom only: generator's windows-core (DEPENDENCIES.md)" },
+    { crate = "syn@2", reason = "macros not yet on syn 3: ooxml-tools-derive (ours), zerocopy-derive, windows-implement and windows-interface" },
+    { crate = "windows-link@0.101", reason = "loom only: generator's (DEPENDENCIES.md)" },
 ]
 
 [sources]
@@ -47,6 +48,14 @@ unknown-registry = "deny"
 unknown-git = "deny"
 
 [advisories]
-# Unmaintained and yanked crates are reported, not refused; vulnerabilities fail.
-unmaintained = "workspace"
-yanked = "warn"
+# Every crate in the lock, not only the workspace's direct dependencies: a vulnerability, an
+# unmaintained or unsound crate, and a version withdrawn (yanked) by its author all fail.  What
+# cannot be fixed yet is named here with why, and only for the crate that brings it.
+unmaintained = "all"
+unsound = "all"
+yanked = "deny"
+# An ignored advisory fails again once a compatible version without it is out.
+patched = "deny"
+ignore = [
+    { id = "RUSTSEC-2026-0543", allow = ["arrow-array"], reason = "chrono, unmaintained (no vulnerability): required by arrow-array 60.2.0, the newest; none of our code calls it. Goes when arrow-rs moves to jiff (apache/arrow-rs#9183)" },
+]

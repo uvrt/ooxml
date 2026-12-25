@@ -60,3 +60,42 @@ fn powerpoint_measures_a_named_cut_with_its_own_table() {
     assert_eq!(width(&word, "Calibri Light"), width(&word, "Calibri"));
     assert_ne!(width(&measure, "Calibri Light"), width(&measure, "Calibri"));
 }
+
+/// A weight's name is measured in its own instance of a variable face of the bundle or in the
+/// bundle's static cut (Open Sans Light and SemiBold, open-sans-weights-2026-12-24), and the
+/// family's name in its regular (Raleway's and Noto Sans JP's files are Thin unvaried): each
+/// within 1 % of PowerPoint's width (named-weights-drawn-2026-12-24,
+/// powerpoint/observations/named-weight-files.json). Left out: "Open Sans Bold", a name only a
+/// folder's file gives, and the italic of a cut that has none on the machine measured.
+#[test]
+fn the_bundles_weights_are_as_wide_as_powerpoints() {
+    let observed: serde_json::Value =
+        serde_json::from_str(include_str!("../../powerpoint/observations/named-weight-files.json")).expect("json");
+    let text = observed["text"].as_str().expect("text");
+    let measure = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
+    let mut checked = 0;
+    for (case, width) in observed["cases"].as_object().expect("cases") {
+        let (name, bold) = case.strip_suffix(" b=1").map_or((case.as_str(), false), |n| (n, true));
+        let held = ["Raleway", "Noto", "Open Sans", "OpenSans-"]
+            .iter()
+            .any(|f| name.starts_with(f));
+        if !held || name == "Open Sans Bold" || name.ends_with(" i=1") {
+            continue;
+        }
+        let faces = Faces {
+            latin: Some(name),
+            east_asian: None,
+            complex: None,
+            symbol: None,
+        };
+        let ours = measure.width(text, 14.0, Style::new(bold, false), faces) * 0.75;
+        let powerpoint = width.as_f64().expect("width");
+        println!("{case}: {ours:.2} pt, PowerPoint {powerpoint:.2} pt");
+        assert!(
+            (ours - powerpoint).abs() / powerpoint < 0.01,
+            "{case}: {ours:.2} pt, PowerPoint {powerpoint:.2} pt"
+        );
+        checked += 1;
+    }
+    assert_eq!(checked, 21);
+}

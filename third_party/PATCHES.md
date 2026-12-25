@@ -22,6 +22,20 @@ its pixels instead of as a PNG to decode again.
 - `resvg/src/image.rs`: `render_raster` draws a decoded image's pixels as they are, borrowed
   (`PixmapRef::from_bytes`); every other kind is decoded as before.
 
+### `font-variant-ligatures` (round 76)
+
+PowerPoint joins no letters, and a slide's text says so in its `style`, which browsers obey.
+Upstream parses the property's name and does nothing with it. Here `none`, `no-common-ligatures`
+and `no-contextual` turn off a font's `liga` and `clig`, and `calt`; `normal` turns nothing off,
+and text without the property is shaped as before. As in browsers it is read from a `style` or a
+style sheet, not from an attribute of its name. Required forms (`rlig`, `ccmp`, the Arabic and
+Indic features) are never turned off; `dlig` and `hlig` are off by default and stay off.
+
+- `usvg/src/tree/text.rs`: `Ligatures`, and `TextSpan::ligatures`.
+- `usvg/src/parser/svgtree/mod.rs`, `parse.rs`: the property is inherited, and no attribute.
+- `usvg/src/parser/text.rs`, `text/layout.rs`: read for each span, and given to the shaper.
+- `usvg/src/writer.rs`: written back with `font-kerning`.
+
 ### Alpha-only blurs (Phase 4 R3, fix E)
 
 A blur whose colour channels are all zero (`in="SourceAlpha"`), or whose colour is not read

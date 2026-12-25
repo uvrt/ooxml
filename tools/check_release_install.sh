@@ -1296,5 +1296,53 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as tools:
 print("  shapes ok: a shadow, a soft edge, a gradient from the middle, a freeform from a path and an arc",
       "without a fill, read back and drawn")
 PY
+    "$work/$agent/bin/python" - "$root" <<'PY'
+# pptx-agent: a new slide's placeholders in the batch that makes it, an arc's angle in degrees, a
+# font weight's own name with the font package alone, and a copy that keeps the width it set
+# itself while it follows its sample
+import sys
+from ooxml_edit.tools import Toolbox
+from pptx_agent.tools import FORMAT, GROUPS, TOOLS
+sys.path.insert(0, f"{sys.argv[1]}/tools")
+import budgets
+with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as tools:
+    session = tools.session()
+    doc = session.open(budgets.deck(2), "made-up-follow.pptx")
+    def call(name, **arguments):
+        reply = tools.dispatch(session, name, arguments)
+        assert reply.ok, reply.to_json()
+        return reply
+    layout = next(l["name"] for l in call("describe", doc=doc).data["layouts"] if l["name"] == "Title Only")
+    call("batch", ops=[
+        {"tool": "ppt_add_slide", "arguments": {"doc": doc, "layout": layout, "ref": "page"}},
+        {"tool": "ppt_set_shape", "arguments": {"doc": doc, "items": [{"targets": ["$page/title"], "name": "headline"}]}},
+        {"tool": "ppt_add_shape", "arguments": {"doc": doc, "slide": "$page", "items": [
+            {"preset": "rect", "box": {"x": 60, "y": 200, "w": 400, "h": 40}, "fill": "#1F4E79"},
+            {"preset": "other", "preset_name": "arc", "box": {"x": 500, "y": 200, "w": 90, "h": 90}, "adjustments": [
+                {"name": "adj1", "value": 180, "unit": "degrees"}, {"name": "adj2", "value": 270, "unit": "degrees"}]},
+            {"preset": "rect", "box": {"x": 60, "y": 300, "w": 400, "h": 40},
+             "paragraphs": [{"runs": [{"text": "Berths", "font": "Open Sans Light"}]}]}]}}])
+    slides = [s["id"] for s in call("describe", doc=doc).data["slides"]]
+    sample = slides[-1]
+    def shapes(slide):
+        return {e["id"]: e for e in call("ppt_read_slides", doc=doc, slides=[slide], detail="geometry").data}
+    own = shapes(sample)
+    assert any(e.get("name") == "headline" for e in own.values()), own
+    arc = next(e for e in own.values() if e.get("preset") == "arc")
+    assert [a["value"] for a in arc["adjustments"]] == [180, 270], arc
+    warned = str(call("check", doc=doc).to_json())
+    assert "face 'Open Sans Light' is not" not in warned, warned
+    call("ppt_manage_slides", doc=doc, action="duplicate", slide=sample)
+    copy = next(s["id"] for s in call("describe", doc=doc).data["slides"] if s["id"] not in slides)
+    def bar(slide):
+        return min((e for e in shapes(slide).values() if e.get("preset") == "rect"), key=lambda e: e["box"]["y"])
+    call("ppt_set_shape", doc=doc, items=[{"targets": [bar(copy)["id"]], "w": 150}])
+    call("ppt_set_shape", doc=doc, items=[{"targets": [bar(sample)["id"]], "fill": "#C00000"}])
+    call("ppt_follow_sample", doc=doc, sample=sample, copies=[copy])
+    now = bar(copy)
+    assert now["box"]["w"] == 150 and "C00000" in str(now["fill"]).upper(), now
+print("  follow ok: a new slide's title named in its own batch, an arc in degrees, Open Sans Light from the",
+      "font package, and a copy that follows its sample's colour and keeps its own width")
+PY
   fi
 done

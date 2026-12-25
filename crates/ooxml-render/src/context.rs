@@ -7,11 +7,11 @@
 //! owns its own; nothing here is global).
 
 use crate::measure::TableMeasurer;
-use crate::rules::DrawingRules;
-use ooxml_fonts::{FontMapping, OfficeTables};
+use crate::rules::{DrawingRules, FaceNames};
+use ooxml_fonts::{font_family_value, CutName, FaceResolver, FontMapping, OfficeTables};
 use ooxml_scene::markup::Element;
 use ooxml_text::DrawingMeasure;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// One painting pass.
@@ -28,10 +28,8 @@ pub struct Painter<'m> {
     /// copy of: their text is drawn as the Unicode it stands for, in faces that have it,
     /// at the face's own advances.
     pub mapped_symbol_faces: BTreeSet<String>,
-    /// The families the drawing holds a copy of, by family key
-    /// (`ooxml_fonts::substitutes::family_key`): their text is drawn in its own face, at its
-    /// own advances ([`crate::GlyphPositions`]).
-    pub held_faces: BTreeSet<String>,
+    /// What answers a face name, the measurer's own (`None`: the font mapping).
+    pub faces: Option<Arc<FaceResolver>>,
     /// The drawing rules.
     pub rules: DrawingRules,
     /// Pixels an inch of the user space fills, outlines and effects are drawn in: 96
@@ -54,13 +52,15 @@ pub struct Painter<'m> {
 impl<'m> Painter<'m> {
     /// A pass under `rules`, measuring with `measurer`, the Office tables `office`'s.
     pub fn new(rules: DrawingRules, measurer: &'m dyn DrawingMeasure, office: Arc<OfficeTables>) -> Painter<'m> {
+        let faces = (rules.face_names == FaceNames::Resolved)
+            .then(|| Arc::new(FaceResolver::new(BTreeMap::new(), Arc::clone(&office), None)));
         Painter {
             measurer,
             office,
             font_mapping: FontMapping::office_default(),
             jpan_fallback_font: None,
             mapped_symbol_faces: BTreeSet::new(),
-            held_faces: BTreeSet::new(),
+            faces,
             rules,
             dpi: crate::units::DPI,
             hyperlinks: true,
@@ -71,6 +71,19 @@ impl<'m> Painter<'m> {
             next_id: 0,
             id_scope: String::new(),
         }
+    }
+
+    /// The `font-family` value of the names a text falls back through; `None` where none is left.
+    pub fn font_family(&self, chain: &[&str]) -> Option<String> {
+        match &self.faces {
+            Some(faces) => faces.stack(chain),
+            None => font_family_value(chain, &self.font_mapping),
+        }
+    }
+
+    /// How a style of `family` is asked for, where the face names are answered.
+    pub fn cut(&self, family: Option<&str>, bold: bool, italic: bool) -> Option<CutName> {
+        Some(self.faces.as_ref()?.face(family?).cut(bold, italic))
     }
 
     /// A new id: `{prefix}-{scope}{n}`.

@@ -17,8 +17,9 @@ Cousine          Courier New                                   SIL OFL 1.1
 Noto Sans JP     MS Gothic, Meiryo, Yu Gothic, MS Mincho, ...  SIL OFL 1.1
 Lato             itself                                        SIL OFL 1.1
 Raleway          itself                                        SIL OFL 1.1
-Open Sans        itself (static Regular, Bold, Italic and      SIL OFL 1.1
-                 Bold Italic: googlefonts/opensans 3.003)
+Open Sans        itself (static Light, Regular, SemiBold and   SIL OFL 1.1
+                 Bold, with italics: googlefonts/opensans
+                 3.003)
 Noto Sans        Wingdings, Webdings, Symbol: their pictures,  SIL OFL 1.1
 Symbols 2        drawn as the Unicode characters they stand
                  for, when the face itself is absent
@@ -47,7 +48,7 @@ from pathlib import Path
 
 __all__ = ["FALLBACK_FAMILIES", "FAMILIES", "FILES_DIR", "LICENSE_DIR", "__version__"]
 
-__version__ = "0.1.1"
+__version__ = "0.1.2"
 
 #: The font files' directory: what the rasteriser is handed.
 FILES_DIR = Path(__file__).resolve().parent / "files"

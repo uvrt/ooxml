@@ -271,7 +271,7 @@ impl PyHost {
     /// formats of `asset_kinds` (`None`: every format); pptx-agent's `min_text_size` for decks
     /// (`deck_min_text_size`, JSON text: points, or points by kind of deck text) and the
     /// application's font folders, which a deck's text is measured with and its pictures drawn
-    /// with ahead of the font bundle (`deck_font_dirs`; `None`: none; the bundle is required:
+    /// with after the font bundle (`deck_font_dirs`; `None`: none; the bundle is required:
     /// ooxml-fonts at the version this build is pinned to); xlsx-agent's
     /// `format(...)` settings for workbooks (`workbook`, JSON text: `grouping`, `local_dates`
     /// and `tables`, checked for their form: a refusal's `ValueError` arguments are its

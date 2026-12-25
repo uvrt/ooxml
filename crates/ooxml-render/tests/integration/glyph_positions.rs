@@ -13,11 +13,13 @@ use ooxml_drawingml::drawable::{
 use ooxml_drawingml::layout::{lay_out, Anchor, LineContent};
 use ooxml_drawingml::text::TabStop;
 use ooxml_fonts::testing::repo_office_tables;
+use ooxml_fonts::FaceResolver;
 use ooxml_render::text::body::render_text_body;
 use ooxml_render::{DrawingRules, GlyphPositions, Painter, TableMeasurer, POWERPOINT, WORD};
 use ooxml_scene::markup::write_element;
 use ooxml_text::{DrawingMeasure, Faces};
 use std::path::PathBuf;
+use std::sync::Arc;
 
 const PT: f64 = 12700.0;
 const PX: f64 = 4.0 / 3.0;
@@ -86,11 +88,16 @@ fn frame(width_pt: f64) -> Transform {
     }
 }
 
-/// The body's markup under `rules`, the drawing holding `held` (family keys).
+/// The body's markup under `rules`, the deck embedding `held` (family keys).
 fn svg(text: &TextBody, frame: &Transform, rules: DrawingRules, held: &[&str]) -> String {
     let measure = TableMeasurer::for_rules(&rules, repo_office_tables());
     let mut painter = Painter::new(rules, &measure, repo_office_tables());
-    painter.held_faces = held.iter().map(|h| (*h).to_owned()).collect();
+    if !held.is_empty() {
+        let office = repo_office_tables();
+        let table = &office.bundle_faces()["lato"];
+        let embedded = held.iter().map(|h| ((*h).to_owned(), Arc::clone(table))).collect();
+        painter.faces = Some(Arc::new(FaceResolver::new(embedded, repo_office_tables(), None)));
+    }
     let mut svg = String::from(r#"<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="600">"#);
     for element in render_text_body(text, frame, &mut painter, None, 0.0) {
         write_element(&mut svg, &element);

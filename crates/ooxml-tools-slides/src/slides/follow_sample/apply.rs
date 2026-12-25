@@ -71,7 +71,7 @@ pub(super) struct Added {
 }
 
 /// The `cNvPr@id` of `shape` and of the shapes in it, in document order.
-fn shape_ids(shape: &Element, out: &mut Vec<String>) {
+pub(super) fn shape_ids(shape: &Element, out: &mut Vec<String>) {
     out.push(cnv_pr(shape).and_then(|p| attr(p, "id")).unwrap_or_default().to_owned());
     for member in shape.child_elements().filter(|c| MEMBERS.contains(&local(c))) {
         shape_ids(member, out);

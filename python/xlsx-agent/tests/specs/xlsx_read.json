@@ -51,7 +51,7 @@
     "type": "boolean"
    },
    "max_chars": {
-    "description": "Characters per page. Default and at most 24000.",
+    "description": "Characters per page. Leave it out for the largest page.",
     "type": "integer"
    },
    "merges": {

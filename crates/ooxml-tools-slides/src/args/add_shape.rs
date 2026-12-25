@@ -85,7 +85,7 @@ pub struct AddShapeItem {
     /// Edge faded over so many points.
     #[arg(minimum = 0, maximum = 1000)]
     pub soft_edge: Option<f64>,
-    /// Preset adjustments.
+    /// Preset adjustments; one left out keeps its default.
     pub adjustments: Option<Vec<Adjustment>>,
     /// Measuring: measure as this shape (font, insets, placeholder) instead of preset.
     #[arg(refs)]

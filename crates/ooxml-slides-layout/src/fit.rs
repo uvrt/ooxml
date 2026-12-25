@@ -24,6 +24,7 @@ use ooxml_drawingml::layout::table::{row_heights, row_text_heights};
 use ooxml_drawingml::layout::{lay_out, LineContent, TextLayout};
 use ooxml_drawingml::source::{Geometry, GeometrySpec};
 use ooxml_fonts::OfficeTables;
+use ooxml_numfmt::{Locale, EN_US};
 use ooxml_render::element::{folded, group_scale, is_uniform};
 use ooxml_render::geometry::TextGeometry;
 use ooxml_render::text::text_frame_at;
@@ -58,6 +59,9 @@ pub struct Fitting<'a> {
     pub now: Clock,
     /// The caller's language (a date field without a measured one is drawn in it).
     pub language: Option<&'a str>,
+    /// How a chart's numbers and dates are written (Word's `EngineOptions::numbers`): en-US
+    /// unless the caller says.
+    pub numbers: &'a Locale,
     /// The measure.
     pub measure: &'a dyn DrawingMeasure,
     /// The Office tables a chart's or a metafile's text is measured with (the font bundle's).
@@ -142,6 +146,7 @@ impl<'a> Fitting<'a> {
             slide_number: Some(i64::try_from(position).unwrap_or(0) + deck.properties().first_slide_number),
             now,
             language: None,
+            numbers: &EN_US,
             measure,
             office,
             kept: None,
@@ -172,6 +177,7 @@ impl<'a> Fitting<'a> {
             slide_number: None,
             now,
             language: None,
+            numbers: &EN_US,
             measure,
             office,
             kept: None,

@@ -411,7 +411,7 @@ pub fn set_adjustments(
 }
 
 /// A literal adjustment's value (0.1's `_literal`: `val` and a whole number).
-fn literal(formula: &str) -> Option<i64> {
+pub(crate) fn literal(formula: &str) -> Option<i64> {
     let rest = formula.trim().strip_prefix("val")?;
     if !rest.starts_with(char::is_whitespace) {
         return None;
