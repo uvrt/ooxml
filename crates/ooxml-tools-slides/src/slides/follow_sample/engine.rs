@@ -129,6 +129,12 @@ impl CopyFollow {
         !(self.changed.is_empty() && self.added.is_empty() && self.removed.is_empty())
     }
 
+    /// Whether it keeps colours, numbers or text formats of its own.
+    fn is_keeping(&self) -> bool {
+        let own = &self.colours;
+        !(own.kept.is_empty() && own.boxes.is_empty() && own.texts.is_empty())
+    }
+
     /// As 0.1 lists it; `brief`: the changed, added and removed shapes counted.
     #[must_use]
     pub fn to_json(&self, brief: bool) -> Value {
@@ -249,8 +255,10 @@ impl Follow<'_> {
         }
     }
 
-    /// The numbers `reports` kept, the sample `root`'s shapes named.
-    fn listed(&self, reports: &[CopyFollow], own: &Own, root: &Element) -> Vec<Value> {
+    /// The numbers `reports` kept, the sample `root`'s shapes named; the texts they kept
+    /// addressed there.
+    fn listed(&self, reports: &mut [CopyFollow], own: &Own, root: &Element) -> Vec<Value> {
+        self.address_texts(reports, root);
         let locals = unique_locals(root);
         let index = ShapeIndex::of_part(root);
         let shape = |id: &str| {
@@ -336,9 +344,7 @@ impl DeckEdit for Follow<'_> {
             report.added = added.said;
             report.colours.pairs.extend(added.pairs);
             report.alone = report.colours.taken > 0 && memory.is_alone(entry.id);
-            let colours = &report.colours;
-            let kept = !(colours.kept.is_empty() && colours.boxes.is_empty() && colours.texts.is_empty());
-            if report.is_changed() || kept {
+            if report.is_changed() || report.is_keeping() {
                 memory.write(working, entry, &report.colours.pairs)?;
             }
             reports.push(report);
@@ -349,10 +355,7 @@ impl DeckEdit for Follow<'_> {
             report.overflows = new_problems(old, &slide_problems(&now, entry, self.measuring));
         }
         let tree = sample_deck.package().tree(&sample.part).map_err(|e| internal(&e))?;
-        if let Some(tree) = &tree {
-            self.address_texts(&mut reports, tree.root());
-        }
-        let listed = tree.map(|t| self.listed(&reports, memory.own(), t.root()));
+        let listed = tree.map(|t| self.listed(&mut reports, memory.own(), t.root()));
         *self.kept.lock().unwrap_or_else(PoisonError::into_inner) = listed.unwrap_or_default();
         *self.hints.lock().unwrap_or_else(PoisonError::into_inner) = memory.hints;
         *self.reports.lock().unwrap_or_else(PoisonError::into_inner) = reports;
