@@ -102,6 +102,12 @@ fn bias(count: usize) -> i64 {
     }
 }
 
+/// The most operands a CFF charstring's stack holds (Technical Note 5177, appendix B). A
+/// variable face's `CFF2` table allows 513, but it is not read (only `CFF ` is).
+/// A program that pushes more is refused: numbers are pushed without an operator, so a
+/// subroutine of nothing else, called over and over, would fill the memory.
+const MOST_OPERANDS: usize = 48;
+
 /// A `CFF ` table's charstrings, for their outlines' boxes (name-keyed fonts only).
 pub(crate) struct Cff<'a> {
     charstrings: Vec<&'a [u8]>,
@@ -236,6 +242,9 @@ impl Type2<'_, '_> {
             at += 1;
             if b0 >= 32 || b0 == 28 {
                 let value = number(b0, code, &mut at)?;
+                if self.stack.len() == MOST_OPERANDS {
+                    return Some(Some(false));
+                }
                 self.stack.push(value);
                 continue;
             }
@@ -481,6 +490,7 @@ fn number(b0: u8, code: &[u8], at: &mut usize) -> Option<f64> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::InkBox;
     use super::*;
 
     #[test]
@@ -489,5 +499,22 @@ mod tests {
         assert_eq!(found.get(&17), Some(&vec![0, 1]));
         assert_eq!(found.get(&1206), Some(&vec![256]));
         assert!(dict(&[255]).is_none());
+    }
+
+    #[test]
+    fn a_program_pushing_more_than_the_formats_operands_is_refused() {
+        // `rlineto` of `operands` ones, then `endchar`.
+        let ink = |operands: usize| {
+            let mut program = vec![140; operands];
+            program.extend([5, 14]);
+            let cff = Cff {
+                charstrings: vec![&program],
+                global_subrs: Vec::new(),
+                subrs: Vec::new(),
+            };
+            cff.outline_box(0, 0.0)
+        };
+        assert_eq!(ink(48), Some(GlyphInk::Box(InkBox::Float([1.0, 1.0, 24.0, 24.0]))));
+        assert_eq!(ink(49), None);
     }
 }
