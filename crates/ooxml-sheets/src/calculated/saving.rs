@@ -12,13 +12,15 @@
 
 use super::grid::changed::{held, Held};
 use super::grid::{Found, Grid};
-use super::{CalculateError, Calculated, Limits, Reading, Seen, Unserved, Value, Values, Versions};
+use super::{CalculateError, Calculated, Limits, Reading, Seen, Stopped, Unserved, Value, Values, Versions};
 use crate::address::format_cell;
 use crate::book::SharedStrings;
 use crate::cells::ReadSettings;
 use crate::source::{Regions, SourceCache, Uncalculable, Uncalculated};
-use crate::store::valued::valued;
+use crate::store::quick::READ;
+use crate::store::valued::SheetValues;
 use crate::store::{CellRef, Kind};
+use crate::write::{written_on_save, Saving};
 use crate::{Area, Cell, SheetsError, Workbook};
 use ooxml_opc::Package;
 use std::borrow::Cow;
@@ -32,21 +34,47 @@ const MOST: Limits = Limits {
 };
 /// The cells asked for at once.
 const BATCH: usize = 16_384;
+/// The most values of hidden cells kept to check what was written; past it they are calculated again.
+const MOST_KEPT: usize = 1 << 20;
+
+/// The values the cells of each sheet part are given that hold something else.
+pub type GivenValues = Vec<(String, SheetValues)>;
 
 /// What a save writes.
 #[derive(Debug, Clone, Default)]
 pub struct SavedValues {
-    /// The package with the values; `None` where every cell holds its own already.
+    /// The package with the values, its shared strings as a save writes them; `None` where the
+    /// version is saved as it is.
     pub package: Option<Package>,
     /// Why the formula cells the model may read are not calculated: those counted as `old`
     /// keep a value no edit outdated, the others have none.
     pub why: Uncalculated,
+    again: Again,
 }
 
-/// [`saved_values`] within a save's limits.
-pub(crate) fn saved_whole(reading: &Reading<'_>, settings: &ReadSettings) -> Result<SavedValues, CalculateError> {
-    let limits = MOST;
-    saved_values(&Reading { limits, ..*reading }.with(settings))
+/// How the values a save wrote are known again ([`given_again`]).
+#[derive(Debug, Clone)]
+enum Again {
+    /// Asked of the calculation again.
+    Ask,
+    /// These those of the hidden cells, which a calculation of its own gave; the others asked.
+    Hidden(Arc<GivenValues>),
+    /// These all: the save went past a limit another asking may not.
+    All(Arc<GivenValues>),
+}
+
+impl Default for Again {
+    fn default() -> Again {
+        Again::All(Arc::default())
+    }
+}
+
+impl<'a> Reading<'a> {
+    /// This within a save's limits, with `settings`.
+    pub(crate) fn whole(&self, settings: &ReadSettings) -> Reading<'a> {
+        let limits = MOST;
+        Reading { limits, ..*self }.with(settings)
+    }
 }
 
 /// The version `reading` is of as a save writes it ([`crate::source::TableReading::saved`]).
@@ -60,20 +88,92 @@ pub fn saved_values(reading: &Reading<'_>) -> Result<SavedValues, CalculateError
         ..*reading
     };
     let values = Values::of(reading.cache);
-    if !values.asked_for(&reading)? {
-        return Ok(SavedValues::default());
-    }
-    if let Some(kept) = values.kept_saved(&reading) {
+    let asked = values.asked_for(&reading)?;
+    if let Some(kept) = asked.then(|| values.kept_saved(&reading)).flatten() {
         return Ok(kept);
     }
-    let (out, bytes) = made(reading)?;
-    values.keep_saved(&reading, (seen.resting(reading.now), out.clone(), bytes));
+    let given = if asked { given(reading, None)? } else { Given::default() };
+    let again = match given.hidden {
+        _ if !asked || given.limited => Again::All(Arc::new(given.values.clone())),
+        Some(hidden) if hidden.iter().map(|(_, values)| values.len()).sum::<usize>() > MOST_KEPT => Again::Ask,
+        Some(hidden) => Again::Hidden(Arc::new(hidden)),
+        None => Again::Ask,
+    };
+    let out = SavedValues {
+        package: written(&reading, given.values)?,
+        why: given.why,
+        again,
+    };
+    if asked {
+        let bytes = out.bytes(reading.workbook.package());
+        values.keep_saved(&reading, (seen.resting(reading.now), out.clone(), bytes));
+    }
     Ok(out)
 }
 
-/// What a save writes of the version `reading` is of, and the bytes it takes.
-fn made(reading: Reading<'_>) -> Result<(SavedValues, usize), CalculateError> {
-    let (mut out, mut bytes) = (SavedValues::default(), 0);
+/// The package with `values`, or a stop.
+fn written(reading: &Reading<'_>, values: GivenValues) -> Result<Option<Package>, CalculateError> {
+    let saving = Saving {
+        values,
+        limits: *reading.workbook.xml_limits(),
+        window: READ,
+        cancel: reading.cancel,
+    };
+    let written = written_on_save(reading.workbook.package(), saving);
+    if written.is_err() && reading.cancel.is_cancelled() {
+        return Err(CalculateError::Stopped(Stopped::Cancelled));
+    }
+    Ok(written?)
+}
+
+/// The values `saved`, a save of the version `reading` is of, gave its cells: of the calculation,
+/// not of what was written.
+///
+/// # Errors
+/// As [`saved_values`].
+pub fn given_again(reading: &Reading<'_>, saved: &SavedValues) -> Result<Arc<GivenValues>, CalculateError> {
+    let known = match &saved.again {
+        Again::All(values) => return Ok(Arc::clone(values)),
+        Again::Hidden(values) => Some(&**values),
+        Again::Ask => None,
+    };
+    Ok(Arc::new(given(*reading, known)?.values))
+}
+
+impl SavedValues {
+    /// The bytes it takes beside the version of `package`.
+    fn bytes(&self, package: &Package) -> usize {
+        let list = |values: &GivenValues| -> usize {
+            let sheets = values.iter().map(|(_, values)| values.capacity());
+            sheets.sum::<usize>() * size_of::<(Cell, Value)>()
+        };
+        let values = match &self.again {
+            Again::Ask => 0,
+            Again::Hidden(values) | Again::All(values) => list(values),
+        };
+        let compressed = self.package.as_ref().map_or(0, |written| {
+            let parts = written.changed_from(package).into_iter();
+            let sizes = parts.filter_map(|part| Some(written.stored_entry(&part)?.compressed_size));
+            usize::try_from(sizes.sum::<u64>()).unwrap_or(usize::MAX)
+        });
+        values + compressed
+    }
+}
+
+/// What the formula cells of a version are given.
+#[derive(Default)]
+struct Given {
+    values: GivenValues,
+    /// Those of cells hidden from the model, where any are hidden.
+    hidden: Option<GivenValues>,
+    why: Uncalculated,
+    /// Whether a cell has no value for a limit's sake.
+    limited: bool,
+}
+
+/// What the cells of the version `reading` is of are given; `known`: the hidden ones' values.
+fn given(reading: Reading<'_>, known: Option<&GivenValues>) -> Result<Given, CalculateError> {
+    let mut out = Given::default();
     let workbook = reading.workbook;
     let strings = workbook.strings_as_stored()?;
     let hidden: Vec<Vec<Area>> = workbook
@@ -85,7 +185,10 @@ fn made(reading: Reading<'_>) -> Result<(SavedValues, usize), CalculateError> {
         let _ = workbook.store(part); // read once for both: an error is met below
     }
     let owner = match reading.versions.opened() {
-        Some(opened) if hidden.iter().any(|areas| !areas.is_empty()) => Some(Owner::new(workbook, opened)?),
+        Some(opened) if known.is_none() && hidden.iter().any(|areas| !areas.is_empty()) => {
+            out.hidden = Some(Vec::new());
+            Some(Owner::new(workbook, opened)?)
+        }
         _ => None,
     };
     let mut shown = Pass::new(reading, &strings);
@@ -103,22 +206,28 @@ fn made(reading: Reading<'_>) -> Result<(SavedValues, usize), CalculateError> {
         };
         let is_hidden = |cell: Cell| hidden.iter().any(|area| area.contains(cell));
         shown.sheet(&grid, (at, hidden), |cell| !is_hidden(cell))?;
+        let mut values = std::mem::take(&mut shown.values);
         if let Some(others) = others.as_mut().filter(|_| !hidden.is_empty()) {
             others.sheet(&grid, (at, &[]), is_hidden)?;
-            shown.values.append(&mut others.values);
+            let theirs = std::mem::take(&mut others.values);
+            values.extend(theirs.iter().cloned());
+            if let Some(hidden) = out.hidden.as_mut().filter(|_| !theirs.is_empty()) {
+                hidden.push((part.to_owned(), theirs));
+            }
         }
-        if shown.values.is_empty() {
-            continue;
+        let known = known.into_iter().flatten().filter(|(own, _)| own == part);
+        values.extend(known.flat_map(|(_, values)| values.iter().cloned()));
+        if !values.is_empty() {
+            let place = |(cell, _): &(Cell, Value)| (cell.row, cell.column);
+            if !values.is_sorted_by_key(place) {
+                values.sort_by_key(place);
+            }
+            out.values.push((part.to_owned(), values));
         }
-        shown.values.sort_by_key(|(cell, _)| (cell.row, cell.column));
-        let package = out.package.as_ref().unwrap_or(workbook.package());
-        let (package, size) = valued(package, part, workbook.xml_limits(), &shown.values)?;
-        out.package = Some(package);
-        bytes += size;
-        shown.values.clear();
     }
+    out.limited = shown.limited || others.is_some_and(|others| others.limited);
     out.why = shown.why;
-    Ok((out, bytes))
+    Ok(out)
 }
 
 /// A workbook read as its owner may: nothing withheld, no term redacted; and what it keeps, no
@@ -163,8 +272,9 @@ struct Pass<'a> {
     reading: Reading<'a>,
     strings: &'a SharedStrings,
     /// What the cells of the sheet are given that hold something else.
-    values: Vec<(Cell, Value)>,
+    values: SheetValues,
     why: Uncalculated,
+    limited: bool,
 }
 
 impl<'a> Pass<'a> {
@@ -174,6 +284,7 @@ impl<'a> Pass<'a> {
             strings,
             values: Vec::new(),
             why: Uncalculated::default(),
+            limited: false,
         }
     }
 
@@ -218,6 +329,7 @@ impl<'a> Pass<'a> {
                 Ok(Calculated { value: Err(cause), .. }) => Unserved::Cause(cause),
                 _ => Unserved::Limit,
             };
+            self.limited |= matches!(why, Unserved::Limit);
             left.push((found, *asked, why));
         }
         let saved = left.iter().filter(|(found, ..)| has_value(&found.cell));

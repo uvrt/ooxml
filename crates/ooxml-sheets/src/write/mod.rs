@@ -33,7 +33,7 @@ mod new_book;
 mod new_table;
 mod nodes;
 mod rich;
-mod shared;
+pub(crate) mod shared;
 mod sheet;
 mod strings;
 mod styles;
@@ -102,11 +102,14 @@ use crate::cells::{ReadSettings, SheetFacts};
 use crate::items::descendants;
 use crate::source::{SourceCache, SourceError};
 use crate::store::notes::CellFacts;
+use crate::store::quick::READ;
 use crate::store::rows::SheetRows;
 pub use crate::store::rows::TreeReason;
+use crate::store::valued::{SheetValues, Valued};
 use crate::SheetsError;
 use crate::Workbook;
 use crate::{Area, Cell, Value};
+use ooxml_base::{Cancel, NeverCancel};
 use ooxml_opc::{Limits, Package};
 use ooxml_xml::{Element, Tree};
 use sheet::{Finished, SheetEdit};
@@ -921,7 +924,7 @@ impl WorkbookWriter {
         if let Some(mut strings) = self.strings.take() {
             if self.compact {
                 if strings.changed || any_sheet {
-                    package = self.shared_strings(package, &mut strings)?;
+                    package = self.shared_strings(package, &mut strings, Saving::plain(&NeverCancel))?;
                 }
             } else if strings.changed || string_cells != 0 {
                 let stated = strings.stated_count().unwrap_or(0);
@@ -980,7 +983,15 @@ impl WorkbookWriter {
     /// The items are only recounted, none dropped, where an index could be misread: a cell
     /// whose index is not one item's, a sheet that is not a transitional worksheet in UTF-8,
     /// or cells this does not renumber (macro sheets, shared-workbook revisions).
-    fn shared_strings(&self, package: Package, strings: &mut Strings) -> Result<Package, SheetsError> {
+    ///
+    /// The cells `saving` gives a value hold no shared string any more, and are given it in the same
+    /// pass that renumbers their sheet.
+    fn shared_strings(
+        &self,
+        package: Package,
+        strings: &mut Strings,
+        saving: Saving<'_>,
+    ) -> Result<Package, SheetsError> {
         let rels = package.relationships(&self.main)?;
         let parts: Vec<String> = rels
             .targets_of_type(REL_WORKSHEET)
@@ -991,9 +1002,12 @@ impl WorkbookWriter {
             .iter()
             .any(|kind| rels.targets_of_type(kind).next().is_some());
         let items = strings.len();
-        let scanned = parallel(&parts, |part| match package.read(part)? {
-            Some(bytes) => shared::uses(part, &bytes, items),
-            None => Ok(shared::Uses::default()),
+        let scanned = parallel(&parts, |part| match saving.valued(&package, part) {
+            Some(sheet) => sheet.uses(items),
+            None => match package.read(part)? {
+                Some(bytes) => shared::uses(part, &bytes, items),
+                None => Ok(shared::Uses::default()),
+            },
         })?;
         let cells = scanned.iter().map(|u| u.cells).sum();
         let exact = !other_cells && scanned.iter().all(|u| u.exact);
@@ -1009,28 +1023,80 @@ impl WorkbookWriter {
             None
         };
         strings.recount(cells);
-        let Some(map) = map else {
-            return Ok(package);
-        };
         // the sheets holding an index at or past the first item dropped
-        let first = map.iter().position(Option::is_none).unwrap_or(items);
+        let first = map
+            .as_ref()
+            .map_or(items, |map| map.iter().position(Option::is_none).unwrap_or(items));
+        let moved = |uses: &shared::Uses| uses.highest.is_some_and(|h| h >= first);
         let moved: Vec<String> = parts
             .iter()
             .zip(&scanned)
-            .filter(|(_, uses)| uses.highest.is_some_and(|h| h >= first))
+            .filter(|(part, uses)| moved(uses) && saving.valued(&package, part).is_none())
             .map(|(part, _)| part.clone())
             .collect();
-        let renumbered = parallel(&moved, |part| match package.read(part)? {
-            Some(bytes) => shared::renumbered(part, &bytes, &map),
-            None => Ok(None),
+        let map = map.as_deref();
+        let renumbered = parallel(&moved, |part| match (package.read(part)?, map) {
+            (Some(bytes), Some(map)) => shared::renumbered(part, &bytes, map),
+            _ => Ok(None),
         })?;
-        let mut package = package;
+        let mut package = saving.write(package, map)?;
         for (part, bytes) in moved.iter().zip(renumbered) {
             if let Some(bytes) = bytes {
                 package = package.with_bytes(part, Arc::from(bytes));
             }
         }
         Ok(package)
+    }
+}
+
+/// What a save writes in a version's formula cells: each sheet part's values, in the parts' order.
+pub(crate) struct Saving<'a> {
+    pub(crate) values: Vec<(String, SheetValues)>,
+    pub(crate) limits: ooxml_xml::Limits,
+    /// The bytes of a sheet read at once.
+    pub(crate) window: usize,
+    pub(crate) cancel: &'a dyn Cancel,
+}
+
+impl<'a> Saving<'a> {
+    /// No values.
+    fn plain(cancel: &'a dyn Cancel) -> Saving<'a> {
+        Saving {
+            values: Vec::new(),
+            limits: ooxml_xml::Limits::default(),
+            window: READ,
+            cancel,
+        }
+    }
+
+    pub(crate) fn valued<'s>(&'s self, package: &'s Package, part: &'s str) -> Option<Valued<'s>> {
+        let (_, values) = self.values.iter().find(|(own, _)| own == part)?;
+        Some(Valued {
+            package,
+            part,
+            values,
+            limits: &self.limits,
+            window: self.window,
+            cancel: self.cancel,
+        })
+    }
+
+    /// `package` with the values, and the indices of their sheets as `map` has them. The values are
+    /// let go before the package takes what was written.
+    fn write(self, package: Package, map: Option<&[Option<usize>]>) -> Result<Package, SheetsError> {
+        let parts: Vec<String> = self.values.iter().map(|(part, _)| part.clone()).collect();
+        let written = parallel(&parts, |part| {
+            let sheet = self.valued(&package, part);
+            sheet.map(|sheet| sheet.written(map)).transpose()
+        })?;
+        drop(self);
+        let mut out = package;
+        for (part, written) in parts.iter().zip(written) {
+            if let Some(written) = written {
+                out = out.with_written(part, written)?;
+            }
+        }
+        Ok(out)
     }
 }
 
@@ -1126,17 +1192,31 @@ pub fn after_cells_removed(package: Package) -> Result<Package, SheetsError> {
 /// # Errors
 /// A part's XML error.
 pub fn compact_on_save(package: &Package) -> Result<Option<Package>, SheetsError> {
+    written_on_save(package, Saving::plain(&NeverCancel))
+}
+
+/// [`compact_on_save`], with `saving`'s values: the one place a save's sheets are written.
+///
+/// # Errors
+/// A part's XML error, or a stop.
+pub(crate) fn written_on_save(package: &Package, saving: Saving<'_>) -> Result<Option<Package>, SheetsError> {
     let writer = WorkbookWriter::of(package.clone())?;
-    let Some(mut strings) = writer.strings.clone() else {
-        return Ok(None);
+    let strings = writer.strings.clone();
+    let edited = |s: &Strings| !matches!(package.part(&s.part), None | Some(ooxml_opc::PartVersion::Raw(_)));
+    let Some(mut strings) = strings.filter(edited) else {
+        let values = !saving.values.is_empty();
+        return values.then(|| saving.write(package.clone(), None)).transpose();
     };
-    if matches!(package.part(&strings.part), None | Some(ooxml_opc::PartVersion::Raw(_))) {
-        return Ok(None);
-    }
-    let mut out = writer.shared_strings(package.clone(), &mut strings)?;
+    let mut out = writer.shared_strings(package.clone(), &mut strings, saving)?;
     if strings.changed {
         let root = Arc::clone(strings.root());
         out = with_root(&out, &strings.part, &root)?;
+    }
+    // compressed once, now: the package holds no text of them, and is saved again by a copy
+    for part in out.changed_from(package) {
+        if let (None, Some(bytes)) = (out.stored_entry(&part), out.read_saved(&part)?) {
+            out = out.with_compressed(&part, &bytes)?;
+        }
     }
     Ok((!out.same_parts(package)).then_some(out))
 }

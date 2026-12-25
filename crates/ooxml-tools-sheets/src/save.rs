@@ -23,8 +23,7 @@ use ooxml_opc::write::with_retyped;
 use ooxml_opc::Package;
 use ooxml_sheets::address::{format_cell, quote_sheet};
 use ooxml_sheets::book::StoredCell;
-use ooxml_sheets::calculated::{CalculateError, Stopped};
-use ooxml_sheets::write::compact_on_save;
+use ooxml_sheets::calculated::{CalculateError, GivenValues, SavedValues, Stopped};
 use ooxml_sheets::{Cell, Workbook};
 use ooxml_tools::{Done, File, Refusal, ToolError, TryCall, WayOut};
 use ooxml_tools_shared::SaveDocument;
@@ -73,18 +72,12 @@ pub fn save_document(args: &SaveDocument, call: &BookCall<'_>, cancel: &dyn Canc
             WayOut::call(try_call(args, "xlsm", &renamed(args, "xlsm"))),
         ));
     }
-    let valued = call.tables().saved().map_err(|e| match e {
-        CalculateError::Stopped(Stopped::Cancelled) => stopped(),
-        e => internal(&e),
-    })?;
+    let valued = call.tables().saved().map_err(not_calculated)?;
     let written = valued.package.as_ref().unwrap_or(head.package());
-    let package = compact_on_save(written)
-        .map_err(|e| internal(&e))?
-        .unwrap_or_else(|| written.clone());
-    let package = with_retyped(&package, main, main_type(format)).map_err(|e| internal(&e))?;
+    let package = with_retyped(written, main, main_type(format)).map_err(|e| internal(&e))?;
     let bytes = package.save().map_err(|e| internal(&e))?;
     cancelled(cancel)?;
-    let verified = verify(call, valued.package, &bytes, format)?;
+    let verified = verify(call, &valued, &bytes, format)?;
     let calc = head.calculation();
     let calculation = if calc.full_calc_on_load || calc.manual {
         "invalidated"
@@ -169,10 +162,10 @@ fn has_vba_project(package: &Package, main: &str) -> bool {
         })
 }
 
-/// The saved `bytes` reopened, their kind `format`'s, and every cell the session changed
-/// stored there as it is now, those of `valued` (the version with its formulas' values, where the
-/// save gave any) too: how many the session changed; `readback` otherwise.
-fn verify(call: &BookCall<'_>, valued: Option<Package>, bytes: &[u8], format: &str) -> Result<usize, ToolError> {
+/// The saved `bytes` reopened, their kind `format`'s, and every cell of a sheet the session changed
+/// or `saved` gave a value stored there as it is now, those given one with that value, asked of
+/// the calculation again: how many the session changed; `readback` otherwise.
+fn verify(call: &BookCall<'_>, saved: &SavedValues, bytes: &[u8], format: &str) -> Result<usize, ToolError> {
     let head = call.book;
     let reopened = Package::open(Arc::from(bytes), &Limits::default())
         .map_err(|e| e.to_string())
@@ -190,12 +183,8 @@ fn verify(call: &BookCall<'_>, valued: Option<Package>, bytes: &[u8], format: &s
     }
     let Some(opened) = call.opened else { return Ok(0) };
     let verified = net_change(opened, head, call.cancel)?;
-    let valued = valued
-        .map(Workbook::from_package)
-        .transpose()
-        .map_err(|e| internal(&e))?;
-    let valued = valued.map(|book| book.with_redaction(head.redaction().cloned()));
-    let wrong = other_cells(opened, valued.as_ref().unwrap_or(head), &reopened, call.cancel)?;
+    let given = call.tables().given(saved).map_err(not_calculated)?;
+    let wrong = other_cells((opened, head), &given, &reopened, call.cancel)?;
     if wrong.is_empty() {
         return Ok(verified);
     }
@@ -219,7 +208,7 @@ fn verify(call: &BookCall<'_>, valued: Option<Package>, bytes: &[u8], format: &s
 /// added, changed or removed.
 fn net_change(opened: &Workbook, head: &Workbook, cancel: &dyn Cancel) -> Result<usize, ToolError> {
     let mut changed = 0;
-    for (part, _) in changed_sheets(head, opened) {
+    for (part, _) in changed_sheets(head, opened, |_| false) {
         cancelled(cancel)?;
         let (before, now) = (stored(opened, part)?, stored(head, part)?);
         let gone = before.keys().filter(|cell| !now.contains_key(cell)).count();
@@ -228,38 +217,51 @@ fn net_change(opened: &Workbook, head: &Workbook, cancel: &dyn Cancel) -> Result
     Ok(changed)
 }
 
-/// The cells of the sheets `written` holds otherwise than `opened` that `reopened` does not store
-/// as `written` does: their addresses, in sheet then cell order.
+/// The cells that `reopened` does not store as they are to be saved, their addresses in sheet then
+/// cell order: those of the sheets `head` holds otherwise than `opened`, or with cells `given` a
+/// value, each as `head` stores it but for that value.
 fn other_cells(
-    opened: &Workbook,
-    written: &Workbook,
+    (opened, head): (&Workbook, &Workbook),
+    given: &GivenValues,
     reopened: &Workbook,
     cancel: &dyn Cancel,
 ) -> Result<Vec<String>, ToolError> {
     let mut wrong = Vec::new();
-    for (part, name) in changed_sheets(written, opened) {
+    let none = Vec::new();
+    let values = |part: &str| given.iter().find(|(own, _)| own == part).map_or(&none, |(_, v)| v);
+    for (part, name) in changed_sheets(head, opened, |part| !values(part).is_empty()) {
         cancelled(cancel)?;
-        let (now, back) = (stored(written, part)?, stored(reopened, part)?);
-        if now == back {
-            continue;
+        let (mut now, mut back) = (stored(head, part)?, stored(reopened, part)?);
+        let mut other = BTreeSet::new();
+        for (cell, value) in values(part) {
+            // its formula and its format as they were, its value as given
+            let is = match (now.remove(cell), back.remove(cell)) {
+                (Some(now), Some(back)) => now.formula == back.formula && now.style == back.style && back.stores(value),
+                _ => false,
+            };
+            if !is {
+                other.insert(*cell);
+            }
+        }
+        if now != back {
+            let cells = now.keys().chain(back.keys());
+            other.extend(cells.filter(|c| now.get(c) != back.get(c)));
         }
         let label = quote_sheet(name).unwrap_or_else(|_| name.to_owned());
-        let cells: BTreeSet<_> = now.keys().chain(back.keys()).collect();
-        let other = cells.into_iter().filter(|c| now.get(c) != back.get(c));
-        wrong.extend(other.map(|cell| format_cell(&label, cell.row, cell.column)));
+        wrong.extend(other.into_iter().map(|cell| format_cell(&label, cell.row, cell.column)));
     }
     Ok(wrong)
 }
 
-/// The parts of the sheets of `now` and of `before` that differ between them, each once, with the
-/// sheet's name.
-fn changed_sheets<'b>(now: &'b Workbook, before: &'b Workbook) -> Vec<(&'b str, &'b str)> {
+/// The parts of the sheets of `now` and of `before` that differ between them, and those `also` names,
+/// each once, with the sheet's name.
+fn changed_sheets<'b>(now: &'b Workbook, before: &'b Workbook, also: impl Fn(&str) -> bool) -> Vec<(&'b str, &'b str)> {
     let changed: BTreeSet<String> = now.package().changed_parts(before.package()).into_iter().collect();
     let mut seen = BTreeSet::new();
     let sheets = now.sheets().iter().chain(before.sheets());
     sheets
         .filter_map(|sheet| Some((sheet.part.as_deref()?, sheet.name.as_str())))
-        .filter(|(part, _)| changed.contains(*part) && seen.insert(*part))
+        .filter(|(part, _)| (changed.contains(*part) || also(part)) && seen.insert(*part))
         .collect()
 }
 
@@ -319,6 +321,13 @@ fn renamed(args: &SaveDocument, extension: &str) -> String {
 
 fn cancelled(cancel: &dyn Cancel) -> Result<(), ToolError> {
     cancel.check().map_err(|_| stopped())
+}
+
+fn not_calculated(error: CalculateError) -> ToolError {
+    match error {
+        CalculateError::Stopped(Stopped::Cancelled) => stopped(),
+        error => internal(&error),
+    }
 }
 
 fn stopped() -> ToolError {

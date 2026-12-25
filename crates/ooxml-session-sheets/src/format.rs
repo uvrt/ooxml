@@ -370,12 +370,9 @@ impl FormatDoc for SheetsDoc {
         let settings = self.settings(how.now);
         let on = (read.workbook().as_ref(), read.regions());
         let tables = TableReading::new(on, (&settings, read.sources()), &self.versions, &NeverCancel);
-        let valued = tables.saved().map_err(SessionError::format)?.package;
-        let package = valued.as_ref().unwrap_or(at.package());
-        match ooxml_sheets::write::compact_on_save(package).map_err(SessionError::format)? {
-            Some(compacted) => Ok(ooxml_session::FormatSaved::bytes(compacted.save()?)),
-            None => Ok(ooxml_session::FormatSaved::bytes(package.save()?)),
-        }
+        let written = tables.saved().map_err(SessionError::format)?.package;
+        let package = written.as_ref().unwrap_or(at.package());
+        Ok(ooxml_session::FormatSaved::bytes(package.save()?))
     }
 
     fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult {

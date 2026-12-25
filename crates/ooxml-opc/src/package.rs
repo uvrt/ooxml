@@ -18,14 +18,16 @@ use ooxml_base::held::Account;
 use ooxml_base::Limits;
 use ooxml_xml::{parse, Tree};
 use ooxml_zip::{
-    Archive, ArchiveEntryReader, Entry, EntryMarks, EntryMeta, MarkedReader, Method, NewEntry, ReadAt, Writer,
+    Archive, ArchiveEntryReader, Entry, EntryBody, EntryMarks, EntryMeta, MarkedReader, Method, NewEntry, ReadAt,
+    Writer,
 };
 use std::sync::{Arc, OnceLock};
 
 /// What a part is in one version of a package.
 #[derive(Debug, Clone)]
 pub enum PartVersion {
-    /// As stored in the archive the package was opened from.
+    /// As stored in an archive: the one the package was opened from, or the one of this part
+    /// alone that [`Package::with_written`] made.
     Raw(RawPart),
     /// A tree (touched: written in the write contract's form on save).
     Tree(Tree),
@@ -242,6 +244,45 @@ impl std::io::Read for PartReader {
     }
 }
 
+/// A part's new bytes taken in blocks as they are made and compressed at once
+/// ([`Package::part_writer`]): of no package until [`Package::with_written`] is given the whole
+/// of it, so one left halfway changes nothing.
+#[derive(Debug)]
+pub struct PartWriter {
+    entry: NewEntry,
+    body: EntryBody,
+}
+
+impl PartWriter {
+    /// `bytes`, after what came before.
+    ///
+    /// # Errors
+    /// The compressor's.
+    pub fn write(&mut self, bytes: &[u8]) -> Result<(), OpcError> {
+        Ok(self.body.write(bytes)?)
+    }
+}
+
+/// Whether the entries `a` and `b` inflate to the same bytes, neither held whole.
+fn same_inflated(a: &Source, b: &Source) -> Result<bool, OpcError> {
+    use std::io::Read;
+    let (mut a, mut b) = (a.stream()?, b.stream()?);
+    let (mut mine, mut theirs) = (vec![0; 1 << 16], vec![0; 1 << 16]);
+    loop {
+        let Ok(read) = a.read(&mut mine) else { return Ok(false) };
+        let (Some(mine), Some(theirs)) = (mine.get(..read), theirs.get_mut(..read)) else {
+            return Ok(false);
+        };
+        if read == 0 {
+            // both of one size: the caller compared them
+            return Ok(true);
+        }
+        if b.read_exact(theirs).is_err() || mine != theirs {
+            return Ok(false);
+        }
+    }
+}
+
 /// The bytes a save writes of `content`.
 fn saved_bytes(content: &PartVersion) -> Result<Arc<[u8]>, OpcError> {
     Ok(match content.saved() {
@@ -387,6 +428,16 @@ impl Package {
             .differing(&other.slots)
             .iter()
             .all(|(_, mine, theirs)| matches!((mine, theirs), (Some(m), Some(t)) if m.content.same(&t.content)))
+    }
+
+    /// The parts of this package that `other` does not hold by identity ([`PartVersion::same`]),
+    /// no part read: more than [`Package::changed_parts`] tells, never fewer.
+    pub fn changed_from(&self, other: &Package) -> Vec<String> {
+        let differing = self.slots.differing(&other.slots).into_iter();
+        let mine = differing.filter_map(|(name, mine, theirs)| Some((name, mine?, theirs)));
+        mine.filter(|(_, mine, theirs)| !theirs.is_some_and(|theirs| mine.content.same(&theirs.content)))
+            .map(|(name, ..)| name.to_owned())
+            .collect()
     }
 
     /// Whether `other` holds the parts this package holds, each with the same content, the
@@ -850,6 +901,62 @@ impl Package {
     /// archive.
     pub fn with_bytes(&self, name: &str, bytes: Arc<[u8]>) -> Package {
         self.put(name, PartVersion::Bytes(bytes))
+    }
+
+    /// What takes the new bytes of the part `name`, for [`Package::with_written`]: compressed as
+    /// a save writes the part, under the header a save gives it.
+    ///
+    /// # Errors
+    /// The part's entry is written with a method this does not write.
+    pub fn part_writer(&self, name: &str) -> Result<PartWriter, OpcError> {
+        let key = normalize(name);
+        let source = self.slots.get(&key).and_then(|slot| slot.entry.as_ref());
+        let entry = self.new_entry(&key, source)?;
+        let body = EntryBody::new(entry.method)?;
+        Ok(PartWriter { entry, body })
+    }
+
+    /// A version with the part `name` as `written`, all of it given to [`Package::part_writer`]'s:
+    /// held compressed, as the entry a save copies; the entry it was read with where the bytes
+    /// are that one's (as [`Package::save`] writes such a part). A new part goes at the end of
+    /// the archive.
+    ///
+    /// # Errors
+    /// The compressor's, or an entry past the package's limits.
+    pub fn with_written(&self, name: &str, written: PartWriter) -> Result<Package, OpcError> {
+        let mut made = Writer::new();
+        made.add_body(&written.entry, written.body)?;
+        self.with_made(name, made)
+    }
+
+    /// [`Package::with_written`] of `bytes`, all of the part: compressed to the very bytes a save
+    /// of [`Package::with_bytes`] compresses them to.
+    ///
+    /// # Errors
+    /// As [`Package::with_written`].
+    pub fn with_compressed(&self, name: &str, bytes: &[u8]) -> Result<Package, OpcError> {
+        let mut made = Writer::new();
+        made.add(&self.part_writer(name)?.entry, bytes)?;
+        self.with_made(name, made)
+    }
+
+    /// The part `name` as the one entry of `made`.
+    fn with_made(&self, name: &str, made: Writer) -> Result<Package, OpcError> {
+        let archive = Archive::read(made.finish(&[])?.into(), &self.limits.zip)?;
+        let was = self.slots.get(&normalize(name)).and_then(|slot| slot.entry.as_ref());
+        let mut source = Source {
+            archive: Arc::new(archive),
+            index: 0,
+        };
+        if let Some(was) = was {
+            let (read, new) = (was.entry()?.meta(), source.entry()?.meta());
+            let alike = (read.size, read.crc32) == (new.size, new.crc32) && was.archive.header_copyable(was.entry()?);
+            if alike && same_inflated(was, &source)? {
+                source = was.clone();
+            }
+        }
+        let tree = Arc::new(OnceLock::new());
+        Ok(self.put(name, PartVersion::Raw(RawPart { source, tree })))
     }
 
     /// A version with the part `name` as the tree `tree`; a new part goes at the end of

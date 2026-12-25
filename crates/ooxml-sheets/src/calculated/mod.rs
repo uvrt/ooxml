@@ -48,8 +48,7 @@ use ooxml_formula::{
 };
 pub use ooxml_formula::{ExcelError, Reason, Rests, Stopped, Value};
 use outdated::{Edited, Since};
-pub(crate) use saving::saved_whole;
-pub use saving::{saved_values, SavedValues};
+pub use saving::{given_again, saved_values, GivenValues, SavedValues};
 pub(crate) use serving::Taken;
 pub use serving::{Serving, Unserved};
 use std::cell::{OnceCell, RefCell};
