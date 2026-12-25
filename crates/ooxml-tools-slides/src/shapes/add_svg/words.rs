@@ -48,7 +48,7 @@ impl Laid {
     pub(super) fn of(fit: &TextFit) -> Option<Laid> {
         let column = fit.layout.columns.first()?;
         let first = column.y_start * PIXEL;
-        let top = fit.frame.offset_y / EMU;
+        let top = (fit.frame.offset_y + fit.area_offset.1) / EMU;
         Some(Laid {
             width: column.lines.iter().map(|l| l.width).fold(0.0, f64::max) * PIXEL,
             height: column.text_height * PIXEL,

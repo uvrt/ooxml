@@ -101,6 +101,8 @@ fn known(name: &str) -> f64 {
         "title" => 0.3,
         // its text names no face of this deck: it is in the theme's
         "kpi-row" => 0.015,
+        // the painter's arrowheads (one size, none on a freeform); two lines a point lower in a pill
+        "process-arrows" => 0.015,
         _ => 0.01,
     }
 }
@@ -335,6 +337,26 @@ fn text_goes_into_the_shape_it_stands_in() {
     let s = host();
     let reply = add(&s, &svg(lines), json!({"text": "separate"}));
     assert_eq!(reply["created"].as_array().unwrap().len(), 2);
+}
+
+/// So it does in a shape whose text area begins inside it: round corners, an ellipse, a diamond.
+#[test]
+fn text_goes_into_shapes_with_an_area_of_their_own() {
+    let forms = [
+        "<rect x='60' y='60' width='240' height='90' rx='10'/>",
+        "<rect x='60' y='60' width='240' height='90' rx='45'/>",
+        "<ellipse cx='180' cy='105' rx='120' ry='45'/>",
+        "<circle cx='180' cy='105' r='45'/>",
+        "<polygon points='180,40 320,105 180,170 40,105'/>",
+    ];
+    for form in forms {
+        let (s, reply) = made(&format!(
+            "<g fill='red'>{form}</g><text x='180' y='111' text-anchor='middle'>Made up</text>"
+        ));
+        assert_eq!(reply["created"].as_array().unwrap().len(), 1, "{form}: {reply:#}");
+        assert!(reply["data"].get("text_apart").is_none(), "{form}: {reply:#}");
+        assert_eq!(slide(&s).matches("Made up").count(), 1, "{form}");
+    }
 }
 
 /// A hex that is one theme colour's is that colour; one no slot has stays; text the SVG gives
