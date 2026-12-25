@@ -26,10 +26,10 @@ pub fn faces(p: &RunProperties) -> Faces<'_> {
     }
 }
 
-/// How a run is set at `size` points.
+/// How a run of `size` points is set, superscript and subscript smaller.
 pub fn setting(p: &RunProperties, size: f64) -> Setting<'_> {
     Setting {
-        size,
+        size: p.set_size(size),
         style: p.style(),
         faces: faces(p),
         spacing: p.letter_spacing(),
@@ -78,7 +78,8 @@ pub fn line_font_size<'p>(runs: impl IntoIterator<Item = &'p RunProperties>, def
         .unwrap_or(default)
 }
 
-/// A line is as tall as its tallest run, points.
+/// A line is as tall as its tallest run, points: superscript and subscript at the size they are
+/// set at, their shift not counted (`powerpoint/observations/text-superscript.json`: `alone-30000`).
 pub fn line_natural_height<'p>(
     runs: impl IntoIterator<Item = &'p RunProperties>,
     default: f64,
@@ -87,7 +88,7 @@ pub fn line_natural_height<'p>(
 ) -> f64 {
     let mut tallest = 0.0_f64;
     for p in runs {
-        let size = size_or(p, default) * scale;
+        let size = p.set_size(size_or(p, default) * scale);
         tallest = tallest.max(size * m.line_height_ratio(faces(p)));
     }
     if tallest > 0.0 {
@@ -106,7 +107,7 @@ pub fn line_descent<'p>(
 ) -> f64 {
     let (mut tallest, mut descent) = (0.0, 0.0);
     for p in runs {
-        let size = size_or(p, default) * scale;
+        let size = p.set_size(size_or(p, default) * scale);
         let f = faces(p);
         let height = size * m.line_height_ratio(f);
         if height > tallest {

@@ -14,7 +14,8 @@
 
 use super::metrics::{default_font_size, faces, setting, size_or};
 use super::Dims;
-use crate::drawable::TextBody;
+use crate::drawable::{RunProperties, TextBody};
+use crate::units::PX_PER_PT;
 use ooxml_text::script::{is_cjk, HangingMarks};
 use ooxml_text::{wrap, DrawRun, DrawingMeasure, Faces, Setting, Style};
 
@@ -34,6 +35,9 @@ pub struct StackedGlyph {
     pub cell: f64,
     /// Its size, points.
     pub size: f64,
+    /// How far right of its column's middle it stands, px: superscript, where subscript stands
+    /// left (`powerpoint/observations/text-superscript.json`, `stacked-30000`).
+    pub aside: f64,
 }
 
 /// One stacked line: a column of characters.
@@ -168,6 +172,11 @@ fn place_across(lines: &mut [StackedLine], anchor: &str, room: f64) {
     }
 }
 
+/// How far right of its column's middle a letter of a run of `size` points stands, px.
+fn aside(p: &RunProperties, size: f64) -> f64 {
+    p.raised().map_or(0.0, |share| share * size * PX_PER_PT)
+}
+
 /// `body` stacked in the box `d` (px), its sizes multiplied by `scale`.
 pub fn stack(body: &TextBody, d: Dims, scale: f64, m: &dyn DrawingMeasure) -> Stacked {
     let default = default_font_size(&body.paragraphs);
@@ -206,7 +215,7 @@ pub fn stack(body: &TextBody, d: Dims, scale: f64, m: &dyn DrawingMeasure) -> St
             let mut width: f64 = 0.0;
             let mut glyphs = Vec::with_capacity(placed.len());
             for (run_index, ch) in placed {
-                let Some(run) = runs.get(run_index) else {
+                let (Some(run), Some(source)) = (runs.get(run_index), paragraph.runs.get(run_index)) else {
                     continue;
                 };
                 let (side, ascent) = cell(ch, run.setting.size, run.setting.faces, m);
@@ -216,6 +225,7 @@ pub fn stack(body: &TextBody, d: Dims, scale: f64, m: &dyn DrawingMeasure) -> St
                     baseline: y + ascent,
                     cell: side,
                     size: run.setting.size,
+                    aside: aside(&source.properties, size_or(&source.properties, default) * scale),
                 });
                 y += side;
                 width = width.max(side);

@@ -749,7 +749,18 @@ fn column(
     let anchor = justify::vertical_anchor(&props.anchor, rules.justify);
     let mut y_start = d.block_top(anchor, total, rules.anchor_room);
     if let Some(first) = paragraphs.first() {
-        let size = paragraph_font_size(first, default) * scale;
+        let mut size = paragraph_font_size(first, default) * scale;
+        // a first line of superscript or subscript alone stands as text of its size
+        let line = flow.lines.first().map(|l| &l.content);
+        if let Some(LineContent::Text { segments, .. }) = line {
+            let mut runs = segment_properties(first, segments);
+            if let Some(small) = runs
+                .next()
+                .filter(|p| p.raised().is_some() && runs.all(|p| p.raised().is_some()))
+            {
+                size = small.set_size(size);
+            }
+        }
         y_start += first_baseline_px(first, size, ascender, reduction, rules.first_baseline, m);
     }
     Some(Column {
