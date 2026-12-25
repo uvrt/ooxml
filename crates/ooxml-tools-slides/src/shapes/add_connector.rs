@@ -9,7 +9,7 @@
 
 mod sites;
 
-use super::{change_properties, emu, outline_of, says_nothing, shape_at};
+use super::{change_properties, emu, outline_of, outlined, says_nothing, shape_at};
 use crate::args::{AddConnector, AddConnectorItem, AddConnectorKind, End as EndArg, Side as SideArg};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
@@ -121,7 +121,7 @@ impl AddConnectorEdit<'_> {
         if let Some(line) = item.line.as_ref().filter(|l| !says_nothing(l)) {
             let outline = outline_of(line)?;
             change_properties(working, &host.part, &local, |properties, a| {
-                ooxml_drawingml::shape_props::set_outline(properties, a, &outline);
+                outlined(properties, a, &outline);
             })?;
         }
         Ok(host.address(&local))

@@ -565,6 +565,9 @@ impl At<'_, '_> {
         if let Some(colour) = line.colour {
             out.extend(self.colour_json(colour));
         }
+        if let Some(fade) = line.fade {
+            out.insert("color".into(), Value::from(fade));
+        }
         if let Some(width) = line.width {
             out.insert("width".into(), pt(width));
         }
@@ -783,6 +786,8 @@ pub(crate) struct OwnLine<'t> {
     pub visible: bool,
     /// Its solid fill's colour.
     pub colour: Option<&'t Element>,
+    /// Its gradient's colours in order, as the tools take them: `accent1 > accent2`.
+    pub fade: Option<String>,
     /// Its width, EMU.
     pub width: Option<i64>,
     /// Its dash preset.
@@ -796,9 +801,24 @@ pub(crate) fn own_line<'t>(shape: &Shape<'t>) -> Option<OwnLine<'t>> {
     Some(OwnLine {
         visible: !fill.is_some_and(|f| local(f) == "noFill"),
         colour: fill.filter(|f| local(f) == "solidFill").and_then(first_colour),
+        fade: fill.filter(|f| local(f) == "gradFill").and_then(fade_text),
         width: attr(line, "w").and_then(py_int),
         dash: child(line, "prstDash").and_then(|d| attr(d, "val")),
     })
+}
+
+/// The colours of a gradient fill as the line tools take them, in order, one stated twice at
+/// its end once.
+fn fade_text(gradient: &Element) -> Option<String> {
+    let stops = child(gradient, "gsLst").into_iter().flat_map(|l| children(l, "gs"));
+    let at = |stop: &Element| attr(stop, "pos").and_then(py_int).unwrap_or(0);
+    let mut stops: Vec<(i64, String)> = stops
+        .filter_map(|stop| Some((at(stop), colour_text(first_colour(stop)?))))
+        .collect();
+    stops.sort_by_key(|(at, _)| *at);
+    stops.dedup();
+    let texts: Vec<String> = stops.into_iter().map(|(_, text)| text).collect();
+    (!texts.is_empty()).then(|| texts.join(" > "))
 }
 
 /// The explicit colours of a text body's runs (fields among them) with text, each once.

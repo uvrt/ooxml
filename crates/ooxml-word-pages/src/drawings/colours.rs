@@ -163,6 +163,8 @@ impl WordColours<'_> {
                         center_y: g.centre.map(|c| c.1),
                         path: g.path.clone(),
                         focus: g.focus,
+                        // (Word's is not measured)
+                        reach: None,
                         scaled: g.scaled,
                         rotate_with_shape: g.rotate_with_shape,
                     })

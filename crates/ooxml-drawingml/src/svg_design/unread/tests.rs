@@ -10,8 +10,8 @@ const NAMED: [(&str, &str); 3] = [
     (
         "read",
         "class color cx cy d display dominant-baseline fill fill-opacity fill-rule filter font-family font-size \
-         font-style font-weight height href id line-height marker-end marker-mid marker-start opacity points \
-         preserveAspectRatio r rx ry space stroke stroke-dasharray stroke-linecap stroke-linejoin stroke-opacity \
+         font-style font-weight height href id line-height marker-end marker-mid marker-start opacity pathLength points \
+         preserveAspectRatio r rx ry space stroke stroke-dasharray stroke-dashoffset stroke-linecap stroke-linejoin stroke-opacity \
          stroke-width style text-anchor text-decoration text-transform transform vector-effect viewBox visibility \
          white-space width x x1 x2 y y1 y2",
     ),
@@ -26,8 +26,8 @@ const NAMED: [(&str, &str); 3] = [
         "alignment-baseline animation background backdrop-filter baseline-shift border-radius box-shadow clip \
          clip-path direction dx dy font font-feature-settings font-kerning font-size-adjust font-stretch font-synthesis \
          font-variant font-variation-settings glyph-orientation-vertical inline-size kerning lengthAdjust \
-         letter-spacing mask mix-blend-mode onclick outline paint-order pathLength requiredExtensions rotate scale \
-         shape-inside shape-margin shape-padding shape-subtract stroke-dashoffset stroke-miterlimit systemLanguage \
+         letter-spacing mask mix-blend-mode onclick outline paint-order requiredExtensions rotate scale \
+         shape-inside shape-margin shape-padding shape-subtract stroke-miterlimit systemLanguage \
          text-align text-indent text-overflow text-shadow textLength transform-origin translate unicode-bidi \
          word-spacing writing-mode zoom",
     ),
@@ -79,6 +79,10 @@ fn what_is_read_changes_the_drawing() {
             "stroke-dasharray='9' stroke-linecap='round' stroke-linejoin='round' stroke-opacity='.4' \
                 marker-end='url(#m)' marker-start='url(#m)' vector-effect='non-scaling-stroke'",
         ),
+        (
+            "<line x2='90' stroke='red' stroke-dasharray='9 4' AT/>",
+            "stroke-dashoffset='5' pathLength='30'",
+        ),
         ("<path d='M0 0H50V50H0ZM25 25H75V75H25Z' AT/>", "fill-rule='evenodd'"),
         (
             text,
@@ -127,7 +131,7 @@ fn a_name_nobody_knows_is_said() {
     );
     // a default, a program's own and an editor's own are nothing to say
     assert_eq!(
-        rect("stroke-dashoffset='0' data-a='1' xmlns:e='urn:e' e:label='1'"),
+        rect("stroke-dashoffset='3' data-a='1' xmlns:e='urn:e' e:label='1'"),
         [] as [&str; 0]
     );
     // each once by element, whatever is copied; and what no element drawn says
@@ -135,8 +139,9 @@ fn a_name_nobody_knows_is_said() {
     assert_eq!(said(copied), ["zig is left out"]);
     let styled = "<style>@media print{rect{fill:red}} rect:nth-child(2){fill:red}</style><rect width='9' height='9'/>";
     assert_eq!(said(styled).len(), 2, "{:?}", said(styled));
-    let shade = "<radialGradient id='g' fx='.2'><stop offset='0'/></radialGradient><rect width='9' height='9'/>";
-    assert_eq!(said(shade), ["a radial gradient's focus is its middle"]);
+    let shade =
+        "<radialGradient id='g' fx='.2' fr='.1'><stop offset='0'/></radialGradient><rect width='9' height='9'/>";
+    assert_eq!(said(shade), ["fr is not read: a radial gradient begins at its focus"]);
     // the svg element's own
     let own = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9' style='background:#eee'><rect width='9' height='9'/></svg>";
     let tree = crate::svg_picture::parse_svg(own.as_bytes()).unwrap();

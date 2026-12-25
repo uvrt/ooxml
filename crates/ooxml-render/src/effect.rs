@@ -67,11 +67,14 @@ fn spread(shapes: EffectShapes) -> f64 {
     }
 }
 
-/// The steps of [`soft_edge_table`].
-const SOFT_EDGE_STEPS: u32 = 64;
-
 /// How many radii inside the outline a soft edge is half opaque.
 const SOFT_EDGE_MIDDLE: f64 = 0.88;
+/// In how many steps the outline is moved in as far.
+const SOFT_EDGE_STEPS: u32 = 2;
+/// The blur a step moves the outline by, in shares of the step.
+const SOFT_EDGE_BLUR: f64 = 0.6;
+/// How sharp the outline is after a step.
+const SOFT_EDGE_SHARPNESS: f64 = 24.0;
 
 /// The share of a normal distribution below `z` (Abramowitz and Stegun 26.2.17, within 1e-7).
 fn normal(z: f64) -> f64 {
@@ -94,47 +97,61 @@ fn normal(z: f64) -> f64 {
     }
 }
 
-/// What a soft edge makes of the shape's alpha blurred by its radius: a point `z` radii inside
-/// the outline, whose blurred alpha is `normal(z)`, is drawn as PowerPoint's outline moved in
-/// by 0.88 of the radius and blurred by a third of it, as fitted at four radii and two zooms
-/// (powerpoint/observations/shape-effects.json, `fits`). (Moving it in by `feMorphology` costs
-/// the square of the radius for every pixel.)
-fn soft_edge_table() -> String {
-    let mut z = -4.0;
-    let values: Vec<String> = (0..=SOFT_EDGE_STEPS)
-        .map(|step| {
-            let alpha = f64::from(step) / f64::from(SOFT_EDGE_STEPS);
-            while z < 4.0 && normal(z) < alpha {
-                z += 0.01;
-            }
-            num(round2(normal(3.0 * (z - SOFT_EDGE_MIDDLE))))
-        })
-        .collect();
-    values.join(" ")
+/// The mask of a soft edge of `radius` px as PowerPoint draws it: the outline moved in by 0.88 of
+/// the radius, then blurred by a third of it, as fitted at four radii and two zooms
+/// (powerpoint/observations/shape-effects.json, `fits`). Each step in is a blur cut off where it
+/// lies a step inside a straight edge: moving it by `feMorphology` costs the square of the
+/// radius for every pixel, and one blur as wide as the radius leaves too little of a shape about
+/// as small (powerpoint/observations/svg-paint.json, `soft`). Its result's name.
+fn soft_edge_mask(radius: f64, primitives: &mut Vec<Element>) -> &'static str {
+    let step = SOFT_EDGE_MIDDLE * radius / f64::from(SOFT_EDGE_STEPS);
+    let cut = 0.5 - SOFT_EDGE_SHARPNESS * normal(1.0 / SOFT_EDGE_BLUR);
+    let sharper = |source: &str, cut: f64| {
+        let (slope, intercept) = (num(SOFT_EDGE_SHARPNESS), num(cut));
+        let line = [("type", "linear"), ("slope", &*slope), ("intercept", &*intercept)];
+        Element::open(Tag::FeComponentTransfer)
+            .word("in", source)
+            .word("result", "softEdgeInner")
+            .holding(vec![el(Tag::FeFuncA, &line)])
+    };
+    // (the outline of what is seen through is there too)
+    primitives.push(sharper("SourceAlpha", 0.0));
+    for _ in 0..SOFT_EDGE_STEPS {
+        primitives.push(el(
+            Tag::FeGaussianBlur,
+            &[
+                ("in", "softEdgeInner"),
+                ("stdDeviation", &num(step * SOFT_EDGE_BLUR)),
+                ("result", "softEdgeMask"),
+            ],
+        ));
+        primitives.push(sharper("softEdgeMask", cut));
+    }
+    primitives.push(el(
+        Tag::FeGaussianBlur,
+        &[
+            ("in", "softEdgeInner"),
+            ("stdDeviation", &num(radius / 3.0)),
+            ("result", "softEdgeMask"),
+        ],
+    ));
+    "softEdgeMask"
 }
 
 fn glow_and_soft_edge(effects: &Effects, primitives: &mut Vec<Element>, (shapes, dpi): Scale) -> &'static str {
     let mut last = "SourceGraphic";
     if let Some(radius) = effects.soft_edge {
-        let r = num(emu_to_px_at(radius, dpi));
-        primitives.push(el(
-            Tag::FeGaussianBlur,
-            &[("in", "SourceAlpha"), ("stdDeviation", &r), ("result", "softEdgeMask")],
-        ));
+        let radius = emu_to_px_at(radius, dpi);
         let mask = match shapes {
-            EffectShapes::HalfRadius => "softEdgeMask",
-            EffectShapes::ThirdRadius => {
-                primitives.push(
-                    Element::open(Tag::FeComponentTransfer)
-                        .word("in", "softEdgeMask")
-                        .word("result", "softEdgeInner")
-                        .holding(vec![el(
-                            Tag::FeFuncA,
-                            &[("type", "table"), ("tableValues", &soft_edge_table())],
-                        )]),
-                );
-                "softEdgeInner"
+            EffectShapes::HalfRadius => {
+                let r = num(radius);
+                primitives.push(el(
+                    Tag::FeGaussianBlur,
+                    &[("in", "SourceAlpha"), ("stdDeviation", &r), ("result", "softEdgeMask")],
+                ));
+                "softEdgeMask"
             }
+            EffectShapes::ThirdRadius => soft_edge_mask(radius, primitives),
         };
         primitives.push(el(
             Tag::FeComposite,

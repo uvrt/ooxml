@@ -138,7 +138,7 @@ fn fill_of(
         _ => kind_name(&p.fill).to_owned(),
     });
     let line = own_line(shape).filter(|l| l.visible);
-    let outlined = line.is_some_and(|l| l.width.is_some_and(|w| w != 0) || l.colour.is_some());
+    let outlined = line.is_some_and(|l| l.width.is_some_and(|w| w != 0) || l.colour.is_some() || l.fade.is_some());
     (paint.is_some() || outlined, fill)
 }
 

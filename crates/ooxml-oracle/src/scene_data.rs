@@ -150,6 +150,7 @@ pub fn fill(v: &J) -> Option<Fill> {
             center_y: of(v, "center_y"),
             path: os(v, "path"),
             focus: four(obj(v, "focus")),
+            reach: None,
             scaled: v.get("scaled").and_then(J::as_bool),
             rotate_with_shape: v.get("rotate_with_shape").and_then(J::as_bool),
         }),

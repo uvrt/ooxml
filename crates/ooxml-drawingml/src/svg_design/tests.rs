@@ -25,7 +25,7 @@ pub(super) fn design(inner: &str) -> Design {
     read_in(inner).unwrap()
 }
 
-fn shape(inner: &str) -> Shape {
+pub(super) fn shape(inner: &str) -> Shape {
     match design(inner).items.remove(0).made {
         Made::Shape(shape) => *shape,
         other => panic!("{other:?}"),
@@ -39,6 +39,7 @@ fn preset(inner: &str) -> (&'static str, [f64; 4], f64, Option<i64>) {
             frame,
             degrees,
             corner,
+            ..
         } => (
             name,
             frame.map(|v| (v * 100.0).round() / 100.0),
@@ -187,8 +188,7 @@ fn styles_cascade_and_theme_colours_keep_their_names() {
 #[test]
 fn a_gradient_runs_as_the_svg_draws_it() {
     let gradient = |def: &str, shape_: &str| {
-        let Some(Fill::Gradient { stops, degrees }) =
-            shape(&format!("{def}<g transform='rotate(0)'>{shape_}</g>")).fill
+        let Some(Fill::Gradient { stops, way }) = shape(&format!("{def}<g transform='rotate(0)'>{shape_}</g>")).fill
         else {
             panic!("no gradient")
         };
@@ -196,28 +196,33 @@ fn a_gradient_runs_as_the_svg_draws_it() {
             .iter()
             .map(|(o, c)| ((o * 1000.0).round() / 1000.0, c.rgb))
             .collect();
-        (stops, degrees.map(f64::round))
+        let way = match way {
+            Way::Along(degrees) => Way::Along(degrees.round()),
+            other => other,
+        };
+        (stops, way)
     };
     let stops = "<stop offset='0' stop-color='#000'/><stop offset='1' stop-color='#fff'/>";
     let across = format!("<linearGradient id='g'>{stops}</linearGradient>");
     let paint = "<rect width='100' height='50' fill='url(#g)'/>";
     assert_eq!(
         gradient(&across, paint),
-        (vec![(0.0, [0; 3]), (1.0, [255; 3])], Some(0.0))
+        // (two stops alone PowerPoint mixes in linear light: the last is there twice)
+        (vec![(0.0, [0; 3]), (1.0, [255; 3]), (1.0, [255; 3])], Way::Along(0.0))
     );
     // corner to corner of a wide box: SVG's bands follow the box's other diagonal
     let corner = format!("<linearGradient id='g' x2='1' y2='1'>{stops}</linearGradient>");
-    assert_eq!(gradient(&corner, paint).1, Some(63.0));
+    assert_eq!(gradient(&corner, paint).1, Way::Along(63.0));
     // longer than the shape: only the part the shape shows
     let long =
         format!("<linearGradient id='g' gradientUnits='userSpaceOnUse' x1='0' x2='200'>{stops}</linearGradient>");
-    assert_eq!(gradient(&long, paint).0, vec![(0.0, [0; 3]), (1.0, [128; 3])]);
+    assert_eq!(gradient(&long, paint).0[..2], [(0.0, [0; 3]), (1.0, [128; 3])]);
     // made after another, and circles to the corners
     let after = format!("{across}<radialGradient id='r' xlink:href='#g'/>");
-    let (circles, degrees) = gradient(&after, "<rect width='100' height='100' fill='url(#r)'/>");
+    let (circles, way) = gradient(&after, "<rect width='100' height='100' fill='url(#r)'/>");
     assert_eq!(
-        (circles, degrees),
-        (vec![(0.0, [0; 3]), (0.707, [255; 3]), (1.0, [255; 3])], None)
+        (circles, way),
+        (vec![(0.0, [0; 3]), (0.707, [255; 3]), (1.0, [255; 3])], Way::Circles)
     );
 }
 
@@ -229,11 +234,12 @@ fn outlines_have_dashes_ends_and_arrowheads() {
          marker-start='url(#o)' marker-end='url(#m)'/>"
     ));
     let stroke = line.stroke.unwrap();
-    assert_eq!((stroke.dash, stroke.cap, stroke.join), (Some("dash"), None, "miter"));
+    let dash = |name: &str| Some(Dash::Preset(name.to_owned()));
+    assert_eq!((stroke.dash, stroke.cap, stroke.join), (dash("dash"), None, "miter"));
     assert_eq!(stroke.heads.map(|h| h.unwrap().kind), ["arrow", "triangle"]);
     let dots = "<path d='M0 0H90L50 9' fill='none' stroke='red' stroke-width='3' stroke-dasharray='0 6' stroke-linecap='round'/>";
     let dots = shape(dots).stroke.unwrap();
-    assert_eq!((dots.dash, dots.cap), (Some("sysDot"), Some("rnd")));
+    assert_eq!((dots.dash, dots.cap), (dash("sysDot"), Some("rnd")));
 }
 
 #[test]

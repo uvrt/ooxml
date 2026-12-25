@@ -256,7 +256,8 @@ fn office_gradient(g: &GradientFill, painter: &mut Painter<'_>, bounds: Box4, fr
     };
     let (x, y, width, height) = bounds;
     if matches!(path.as_deref(), Some("rect" | "shape")) {
-        return rectangular_gradient(g, &stops, painter, bounds, back);
+        let reach = g.reach.filter(|_| path.as_deref() == Some("rect"));
+        return rectangular_gradient(g, &stops, painter, (bounds, reached(bounds, reach)), back);
     }
     let id = painter.new_id("grad");
     let markup: Vec<Element> = stops.iter().map(|(p, c)| stop(*p, c)).collect();
@@ -264,9 +265,11 @@ fn office_gradient(g: &GradientFill, painter: &mut Painter<'_>, bounds: Box4, fr
         let [left, top, right, bottom] = g.focus.unwrap_or([0.5; 4]);
         let fx = x + width * (left + (1.0 - right)) / 2.0;
         let fy = y + height * (top + (1.0 - bottom)) / 2.0;
-        let (cx, cy) = (x + width / 2.0, y + height / 2.0);
-        let radius = (width / 2.0)
-            .hypot(height / 2.0)
+        // the outermost circle goes round the box the gradient reaches
+        let (left, top, across, down) = reached(bounds, g.reach);
+        let (cx, cy) = (left + across / 2.0, top + down / 2.0);
+        let radius = (across / 2.0)
+            .hypot(down / 2.0)
             .max((fx - cx).hypot(fy - cy) * CIRCLE_CLEARANCE);
         let ((cx, cy), (fx, fy)) = (place((cx, cy)), place((fx, fy)));
         painter.add_def(
@@ -307,6 +310,20 @@ fn office_gradient(g: &GradientFill, painter: &mut Painter<'_>, bounds: Box4, fr
             .holding(markup),
     );
     id
+}
+
+/// The box a path gradient over `bounds` reaches (`a:tileRect`, measured in PowerPoint:
+/// powerpoint/observations/svg-paint.json); `bounds` where it has no size.
+fn reached(bounds: Box4, reach: Option<[f64; 4]>) -> Box4 {
+    let ((x, y, width, height), Some([left, top, right, bottom])) = (bounds, reach) else {
+        return bounds;
+    };
+    let (across, down) = (width * (1.0 - left - right), height * (1.0 - top - bottom));
+    if across > 0.0 && down > 0.0 {
+        (x + width * left, y + height * top, across, down)
+    } else {
+        bounds
+    }
 }
 
 /// A gradient's angle in the element's user space, as Word has it: its own, or, held to the page
@@ -377,18 +394,21 @@ fn ring_pieces((width, height): (f64, f64), (fl, ft, fr, fb): Box4, clear: bool)
     ]
 }
 
-/// `back`: a page box's place in the element's user space, where the gradient is held to the page.
+/// Its rings end on the box `outer`, its focus is a share of `inner`. `back`: a page box's place
+/// in the element's user space, where the gradient is held to the page.
 fn rectangular_gradient(
     g: &GradientFill,
     stops: &[(f64, Colour)],
     painter: &mut Painter<'_>,
-    bounds: Box4,
+    (inner, outer): (Box4, Box4),
     back: Option<[f64; 6]>,
 ) -> String {
-    let (x, y, width, height) = bounds;
+    let (x, y, width, height) = outer;
     let [left, top, right, bottom] = g.focus.unwrap_or([0.5; 4]);
-    let (mut fl, mut ft) = (width * left, height * top);
-    let (mut fr, mut fb) = (width * (1.0 - right), height * (1.0 - bottom));
+    let across = |share: f64| inner.0 - x + inner.2 * share;
+    let along = |share: f64| inner.1 - y + inner.3 * share;
+    let (mut fl, mut ft) = (across(left), along(top));
+    let (mut fr, mut fb) = (across(1.0 - right), along(1.0 - bottom));
     if fr < fl {
         fl = (fl + fr) / 2.0;
         fr = fl;

@@ -21,13 +21,13 @@ const NAMES: usize = 30;
 const READ: [(&str, &str); 17] = [
     ("", super::INHERITED),
     ("", "id style class transform opacity display filter href"),
-    ("rect", "x y width height rx ry vector-effect"),
-    ("circle", "cx cy r vector-effect"),
-    ("ellipse", "cx cy rx ry vector-effect"),
-    ("line", "x1 y1 x2 y2 vector-effect"),
-    ("polyline", "points vector-effect"),
-    ("polygon", "points vector-effect"),
-    ("path", "d vector-effect"),
+    ("rect", "x y width height rx ry vector-effect pathLength"),
+    ("circle", "cx cy r vector-effect pathLength"),
+    ("ellipse", "cx cy rx ry vector-effect pathLength"),
+    ("line", "x1 y1 x2 y2 vector-effect pathLength"),
+    ("polyline", "points vector-effect pathLength"),
+    ("polygon", "points vector-effect pathLength"),
+    ("path", "d vector-effect pathLength"),
     ("text", "x y dx dy inline-size"),
     ("tspan", "x y dx dy"),
     ("svg", "x y width height viewBox preserveAspectRatio"),
@@ -36,7 +36,10 @@ const READ: [(&str, &str); 17] = [
         "linearGradient",
         "x1 y1 x2 y2 gradientUnits gradientTransform spreadMethod",
     ),
-    ("radialGradient", "cx cy r gradientUnits gradientTransform spreadMethod"),
+    (
+        "radialGradient",
+        "cx cy r fx fy gradientUnits gradientTransform spreadMethod",
+    ),
     ("stop", "offset stop-color stop-opacity"),
     ("marker", "markerWidth markerUnits viewBox refX"),
 ];
@@ -55,7 +58,7 @@ const QUIET_FAMILIES: [&str; 3] = ["aria-", "data-", "-inkscape-"];
 /// What is left out, in words that help: the names, the values that change nothing, the words,
 /// and whether something is missing (else it is there, not exactly). [`Reader::text`] and
 /// [`super::paint`] say some of what is read only in part themselves.
-const LEFT: [(&str, &str, &str, bool); 29] = [
+const LEFT: [(&str, &str, &str, bool); 27] = [
     // (one read is taken apart as the styles are)
     ("font", "", "font is read in a style, with a size and a family", false),
     ("clip-path", "none", "clip-path is not made: the shape is whole", true),
@@ -142,18 +145,6 @@ const LEFT: [(&str, &str, &str, bool); 29] = [
         false,
     ),
     ("text-overflow", "clip", "text is not cut off", false),
-    (
-        "stroke-dashoffset",
-        "0 0px",
-        "stroke-dashoffset is left out: dashes begin with the line",
-        false,
-    ),
-    (
-        "pathLength",
-        "",
-        "pathLength is not read: dashes are in the drawing's units",
-        false,
-    ),
     ("stroke-miterlimit", "4 8 10", "stroke-miterlimit is left out", false),
     (
         "paint-order",
@@ -161,7 +152,12 @@ const LEFT: [(&str, &str, &str, bool); 29] = [
         "paint-order is left out: an outline is over the fill",
         false,
     ),
-    ("fx fy fr", "", "a radial gradient's focus is its middle", false),
+    (
+        "fr",
+        "0 0%",
+        "fr is not read: a radial gradient begins at its focus",
+        false,
+    ),
     (
         "stroke-alignment",
         "center",
