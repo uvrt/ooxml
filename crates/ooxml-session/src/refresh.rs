@@ -141,6 +141,9 @@ pub struct FormatRefreshed {
     pub parts: Vec<String>,
     /// The blocks it changed, by id.
     pub blocks: Vec<String>,
+    /// The addresses given before it that no longer name what they were given for, each with
+    /// that one's address now (`None`: gone).
+    pub renumbered: Vec<(String, Option<String>)>,
     /// The steps taken back first, newest first.
     pub handed_back: Vec<TakenBack>,
     /// For a foreign base ([`AskedBase::Foreign`]): the version whose later steps were
@@ -181,6 +184,10 @@ pub struct Refreshed {
     pub parts: Vec<String>,
     /// The blocks it changed, by id.
     pub blocks: Vec<String>,
+    /// The addresses this session gave that no longer name what they were given for, each with
+    /// that one's address now (`None`: gone); a slide's or a layout's stands for every address
+    /// on it.
+    pub renumbered: Vec<(String, Option<String>)>,
     /// This session's steps taken back first, newest first.
     pub handed_back: Vec<HandedBackStep>,
     /// How the version their save was made from was found.
@@ -290,6 +297,7 @@ impl Session {
             changed: made.changed,
             parts: made.parts,
             blocks: made.blocks,
+            renumbered: made.renumbered,
             handed_back,
             base: found,
             history_from: made.history_from,
