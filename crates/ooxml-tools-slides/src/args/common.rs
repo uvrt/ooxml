@@ -63,7 +63,8 @@ pub enum Arrowhead {
 #[allow(missing_docs)]
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
 pub struct Line {
-    /// none hides it.
+    /// none hides it. Two or more fade along the line (an outline: downwards), e.g. accent1 >
+    /// accent1 alpha=0%.
     pub color: Option<String>,
     #[arg(minimum = 0, maximum = 1000)]
     pub width: Option<f64>,

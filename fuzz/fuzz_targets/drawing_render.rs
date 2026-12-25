@@ -133,6 +133,7 @@ fn fill(b: &mut Bytes<'_>) -> Option<Fill> {
             center_y: None,
             path: Some(b.pick(&["circle", "rect", "shape"]).into()),
             focus: Some([b.number(), 0.2, 0.3, 1.5]),
+            reach: Some([b.number(), -0.5, 0.0, 1.5]),
             scaled: Some(b.byte() % 2 == 0),
             rotate_with_shape: Some(false),
         }),

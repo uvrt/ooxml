@@ -42,6 +42,7 @@ pub fn fill(resolved: &Resolved) -> Option<Fill> {
             center_y: g.centre.map(|(_, y)| y),
             path: g.path.clone(),
             focus: g.focus,
+            reach: g.reach,
             scaled: g.scaled,
             rotate_with_shape: g.rotate_with_shape,
         }),

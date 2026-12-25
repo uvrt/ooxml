@@ -57,6 +57,11 @@ impl Affine {
         a * d - b * c
     }
 
+    /// Whether it turns what goes clockwise the other way round.
+    pub(super) fn mirrors(&self) -> bool {
+        self.determinant() < 0.0
+    }
+
     /// How many times as large a length is, taken over every direction.
     pub(super) fn scale(&self) -> f64 {
         self.determinant().abs().sqrt()

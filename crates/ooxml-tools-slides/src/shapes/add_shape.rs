@@ -10,7 +10,7 @@
 //! Must not: check the deck after the edit (the format's checks) or commit (its editor does).
 
 use super::look::{effects_of, effects_said, fill_and_gradient, gradient_of, looked, Look};
-use super::{adjust, change_properties, fill_of, outline_of, says_nothing};
+use super::{adjust, change_properties, fill_of, outline_of, outlined, says_nothing};
 use crate::args::{AddShape, AddShapeItem, AddShapePreset};
 use crate::call::DeckCall;
 use crate::checks::Measuring;
@@ -23,7 +23,7 @@ use crate::text::holder::Place;
 use crate::text::spec::{write_spec, Spec};
 use crate::text::{one_text, write_text, Found};
 use ooxml_base::pyfmt::repr_str;
-use ooxml_drawingml::shape_props::{adjustment_values, is_preset, preset_names, set_outline, Fill, Transform};
+use ooxml_drawingml::shape_props::{adjustment_values, is_preset, preset_names, Fill, Transform};
 use ooxml_slides::new_parts::default_language;
 use ooxml_slides::new_shapes::{default_name, NewShape};
 use ooxml_slides::Sheet;
@@ -202,7 +202,7 @@ impl AddShapeEdit<'_> {
         if let Some(line) = item.line.as_ref().filter(|l| !says_nothing(l)) {
             let outline = outline_of(line)?;
             change_properties(working, &host.part, &local, |properties, a| {
-                set_outline(properties, a, &outline);
+                outlined(properties, a, &outline);
             })?;
         }
         let address = host.address(&local);

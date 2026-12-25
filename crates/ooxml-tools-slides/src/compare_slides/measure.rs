@@ -105,6 +105,8 @@ pub(crate) fn measure(
                 if let Some(drawn) = drawn {
                     set(&mut out, "line", 0, text(&hex(drawn.rgb), Some(&colour_text(colour))));
                 }
+            } else if let Some(fade) = &line.fade {
+                set(&mut out, "line", 0, text(fade, Some(fade)));
             }
             #[allow(clippy::cast_precision_loss, reason = "a line's EMU are far below 2^52")]
             let width = line.width.filter(|_| line.visible).map(|w| points(w as f64));

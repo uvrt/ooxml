@@ -14,6 +14,7 @@
 //! document, or lay text out.
 
 mod affine;
+mod dash;
 mod geometry;
 mod paint;
 mod style;
@@ -21,6 +22,7 @@ mod text;
 mod unread;
 
 use crate::freeform::{Freeform, Point};
+use crate::shape_props::Dash;
 use crate::svg_picture::{native_size, SvgError};
 use affine::Affine;
 use ooxml_colour::spec::{scheme_colour, DECK_SCHEMES};
@@ -45,7 +47,7 @@ pub const MAX_DEPTH: usize = 32;
 /// What each element has from the one that holds it, where it says nothing itself.
 const INHERITED: &str = "color dominant-baseline fill fill-opacity fill-rule font-family font-size font-style \
                          font-weight letter-spacing line-height marker-end marker-mid marker-start paint-order space stroke \
-                         stroke-dasharray stroke-linecap stroke-linejoin stroke-opacity stroke-width text-anchor \
+                         stroke-dasharray stroke-dashoffset stroke-linecap stroke-linejoin stroke-opacity stroke-width text-anchor \
                          text-decoration text-transform visibility white-space writing-mode";
 
 /// The elements that draw nothing where they stand.
@@ -122,6 +124,8 @@ pub struct Shape {
     pub stroke: Option<Stroke>,
     /// Its shadow.
     pub shadow: Option<Shadow>,
+    /// Over how many points its edge fades, inside its outline.
+    pub soft_edge: Option<f64>,
 }
 
 /// A shape's geometry, in points.
@@ -137,6 +141,8 @@ pub enum Form {
         degrees: f64,
         /// A rounded rectangle's corner, 100,000ths of its shorter side.
         corner: Option<i64>,
+        /// Where an `arc` begins and ends, clockwise from its right, 60,000ths of a degree.
+        sweep: Option<[i64; 2]>,
     },
     /// A freeform.
     Path(Freeform),
@@ -166,21 +172,39 @@ pub enum Fill {
     Gradient {
         /// Each stop: its position (0 to 1) and colour.
         stops: Vec<(f64, Colour)>,
-        /// Its direction in the shape's own frame, degrees clockwise; `None`: circles around the
-        /// shape's middle.
-        degrees: Option<f64>,
+        /// How it runs over the shape.
+        way: Way,
+    },
+}
+
+/// How a gradient runs over a shape, or over what its outline takes.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Way {
+    /// In a direction in the shape's own frame, degrees clockwise.
+    Along(f64),
+    /// Circles around the shape's middle, to its corners.
+    Circles,
+    /// The shape's own outline around its middle.
+    Outlines,
+    /// Circles around a point.
+    Around {
+        /// The point, shares of the shape's box from its left and its top.
+        point: Point,
+        /// The box the outermost circle goes round, as shares of the shape's box inside it
+        /// (left, top, right, bottom); negative ones lie outside.
+        reach: [f64; 4],
     },
 }
 
 /// An outline.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Stroke {
-    /// Its colour.
-    pub colour: Colour,
+    /// Its paint.
+    pub paint: Fill,
     /// Its width, points.
     pub width: f64,
-    /// Its preset dash.
-    pub dash: Option<&'static str>,
+    /// Its dash.
+    pub dash: Option<Dash>,
     /// Its ends, where they are not flat.
     pub cap: Option<&'static str>,
     /// Its corners.
@@ -757,5 +781,7 @@ fn rearmost(items: &mut [Item]) -> Option<&mut Shape> {
     })
 }
 
+#[cfg(test)]
+mod paint_tests;
 #[cfg(test)]
 mod tests;

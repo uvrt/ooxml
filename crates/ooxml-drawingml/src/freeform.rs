@@ -420,6 +420,70 @@ impl Freeform {
         self.each(|p| (to.0 + (p.0 - from.0) * scale.0, to.1 + (p.1 - from.1) * scale.1))
     }
 
+    /// It `by` larger on every side, along itself: each side of its control points moved out by
+    /// as much, sharp corners no further than four times. `None` where it is not one closed
+    /// path, or the points would lie past [`MAX_COORDINATE`].
+    #[must_use]
+    pub fn grown(&self, by: f64) -> Option<Freeform> {
+        let [Step::Move(first), steps @ .., Step::Close] = self.steps.as_slice() else {
+            return None;
+        };
+        let mut points = vec![*first];
+        for step in steps {
+            match *step {
+                Step::Line(p) => points.push(p),
+                Step::Quad(c, p) => points.extend([c, p]),
+                Step::Cubic(c, d, p) => points.extend([c, d, p]),
+                Step::Move(_) | Step::Close => return None,
+            }
+        }
+        let next = |n: usize| points.get(n + 1).or(points.first()).copied();
+        let area: f64 = (0..points.len())
+            .filter_map(|n| {
+                let (p, q) = (points.get(n)?, next(n)?);
+                Some(p.0 * q.1 - q.0 * p.1)
+            })
+            .sum();
+        // (clockwise as a slide shows it: out is to the left of the way)
+        let by = if area > 0.0 { by } else { -by };
+        let out = |p: Point, q: Point| {
+            let (x, y) = (q.0 - p.0, q.1 - p.1);
+            let long = x.hypot(y);
+            (long > 1e-6).then_some((y / long, -x / long))
+        };
+        let count = points.len();
+        let moved = |n: usize| -> Option<Point> {
+            let p = *points.get(n)?;
+            // the sides before and after it, past points in the same place
+            let ring = |step: usize| points.get((n + step) % count).copied();
+            let after = (1..count).find_map(|k| out(p, ring(k)?))?;
+            let before = (1..count).find_map(|k| out(ring(count - k)?, p))?;
+            let (x, y) = (before.0 + after.0, before.1 + after.1);
+            let times = by
+                / (1.0 + before.0 * after.0 + before.1 * after.1)
+                    .max(0.25 * x.hypot(y))
+                    .max(1e-3);
+            Some((p.0 + x * times, p.1 + y * times))
+        };
+        let mut moved = (0..count).map(moved);
+        let mut point = || {
+            moved
+                .next()
+                .flatten()
+                .filter(|p| p.0.abs().max(p.1.abs()) <= MAX_COORDINATE)
+        };
+        let mut grown = vec![Step::Move(point()?)];
+        for step in steps {
+            grown.push(match step {
+                Step::Quad(..) => Step::Quad(point()?, point()?),
+                Step::Cubic(..) => Step::Cubic(point()?, point()?, point()?),
+                _ => Step::Line(point()?),
+            });
+        }
+        grown.push(Step::Close);
+        Some(Freeform { steps: grown })
+    }
+
     fn each(&self, map: impl Fn(Point) -> Point) -> Freeform {
         let steps = self
             .steps

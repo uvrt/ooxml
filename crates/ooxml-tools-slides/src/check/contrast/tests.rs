@@ -123,6 +123,7 @@ fn a_radial_gradient_counts_each_stop() {
             centre: Some((0.5, 0.5)),
             path: Some("circle".into()),
             focus: Some([0.5; 4]),
+            reach: None,
             scaled: None,
             rotate_with_shape: Some(true),
         }),

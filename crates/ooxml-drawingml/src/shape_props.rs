@@ -185,6 +185,14 @@ pub enum Rings {
     Rect,
     /// The shape's own outline.
     Shape,
+    /// Circles around any point, out to a box of any size.
+    Around {
+        /// The point, 100,000ths of the shape's box from its left and its top.
+        point: (i64, i64),
+        /// The box the outermost circle goes round, as insets (left, top, right, bottom) of the
+        /// shape's in 100,000ths (`a:tileRect`): negative ones lie outside it.
+        reach: [i64; 4],
+    },
 }
 
 impl Rings {
@@ -192,7 +200,7 @@ impl Rings {
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
-            Rings::Circle => "circle",
+            Rings::Circle | Rings::Around { .. } => "circle",
             Rings::Rect => "rect",
             Rings::Shape => "shape",
         }
@@ -251,6 +259,34 @@ pub enum OutlineColour {
     Hidden,
     /// One colour (`a:solidFill`).
     Solid(ColourSpec),
+    /// A gradient (`a:gradFill`).
+    Gradient(Gradient),
+}
+
+/// A dash.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Dash {
+    /// A preset (`a:prstDash`).
+    Preset(String),
+    /// Lines, each with the gap after it, times the width (`a:custDash`).
+    Lengths(Vec<(f64, f64)>),
+}
+
+impl Dash {
+    fn element(&self, a: &Name) -> Owned {
+        let lengths = match self {
+            Dash::Preset(name) => return Owned::like(a, "prstDash").with_attr("val", name),
+            Dash::Lengths(lengths) => lengths,
+        };
+        let share = |times: f64| format!("{:.0}", times.max(0.0) * 100_000.0);
+        lengths.iter().fold(Owned::like(a, "custDash"), |dash, (line, gap)| {
+            dash.with(
+                Owned::like(a, "ds")
+                    .with_attr("d", &share(*line))
+                    .with_attr("sp", &share(*gap)),
+            )
+        })
+    }
 }
 
 /// An outline's changes: each `None` leaves it as it is.
@@ -260,8 +296,8 @@ pub struct Outline {
     pub colour: Option<OutlineColour>,
     /// Its width, EMU.
     pub width: Option<i64>,
-    /// Its preset dash (`a:prstDash`).
-    pub dash: Option<String>,
+    /// Its dash.
+    pub dash: Option<Dash>,
     /// How its ends are cut (`a:ln@cap`): `rnd`, `sq` or `flat`.
     pub cap: Option<&'static str>,
     /// How its corners are joined (`a:round`, `a:bevel` or `a:miter`).
@@ -293,18 +329,16 @@ pub fn set_line(container: &mut Owned, a: &Name, tag: &str, order: ooxml_schema:
         Some(OutlineColour::Solid(colour)) => {
             replace_choice(line, &LINE_FILLS, Some(solid_fill(a, colour)), schema::LINE);
         }
+        Some(OutlineColour::Gradient(gradient)) => {
+            replace_choice(line, &LINE_FILLS, Some(gradient_fill(a, gradient)), schema::LINE);
+        }
         None => {}
     }
     if let Some(width) = outline.width {
         line.set_attr("w", &width.to_string());
     }
     if let Some(dash) = &outline.dash {
-        replace_choice(
-            line,
-            &DASHES,
-            Some(Owned::like(a, "prstDash").with_attr("val", dash)),
-            schema::LINE,
-        );
+        replace_choice(line, &DASHES, Some(dash.element(a)), schema::LINE);
     }
     if let Some(cap) = outline.cap {
         line.set_attr("cap", cap);
@@ -348,16 +382,32 @@ fn gradient_fill(a: &Name, gradient: &Gradient) -> Owned {
             .with_attr("ang", &gradient.angle.to_string())
             .with_attr("scaled", "0"),
         Some(rings) => {
-            let middle = ["l", "t", "r", "b"]
-                .into_iter()
-                .fold(Owned::like(a, "fillToRect"), |rect, side| rect.with_attr(side, "50000"));
-            Owned::like(a, "path").with_attr("path", rings.name()).with(middle)
+            let (x, y) = match rings {
+                Rings::Around { point, .. } => point,
+                _ => (50_000, 50_000),
+            };
+            let point = insets(a, "fillToRect", [x, y, 100_000 - x, 100_000 - y]);
+            Owned::like(a, "path").with_attr("path", rings.name()).with(point)
         }
     };
-    Owned::like(a, "gradFill")
+    let fill = Owned::like(a, "gradFill")
         .with_attr("rotWithShape", "1")
         .with(stops)
-        .with(shade)
+        .with(shade);
+    match gradient.rings {
+        Some(Rings::Around { reach, .. }) => fill.with(insets(a, "tileRect", reach)),
+        _ => fill,
+    }
+}
+
+/// `tag`, a box as insets of another: left, top, right, bottom.
+fn insets(a: &Name, tag: &str, sides: [i64; 4]) -> Owned {
+    ["l", "t", "r", "b"]
+        .into_iter()
+        .zip(sides)
+        .fold(Owned::like(a, tag), |rect, (side, v)| {
+            rect.with_attr(side, &v.to_string())
+        })
 }
 
 /// `properties` (a shape's `spPr`) given the preset geometry `name` in place of its own

@@ -69,6 +69,7 @@ impl Resolve for Golden {
                     center_y: g.centre.map(|c| c.1),
                     path: g.path.clone(),
                     focus: g.focus,
+                    reach: g.reach,
                     scaled: g.scaled,
                     rotate_with_shape: g.rotate_with_shape,
                 }))

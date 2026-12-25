@@ -28,6 +28,7 @@ fn gradient(angle: f64, scaled: bool, rotate_with_shape: bool) -> Fill {
         center_y: None,
         path: None,
         focus: None,
+        reach: None,
         scaled: Some(scaled),
         rotate_with_shape: Some(rotate_with_shape),
     })

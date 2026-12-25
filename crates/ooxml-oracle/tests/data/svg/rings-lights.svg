@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">
+  <defs>
+    <radialGradient id="lit" gradientUnits="userSpaceOnUse" cx="200" cy="360" r="290"><stop offset="0" stop-color="#9ED8F0"/><stop offset="0.6" stop-color="#156082"/><stop offset="1" stop-color="#0B2F40"/></radialGradient>
+    <radialGradient id="dome" gradientUnits="userSpaceOnUse" cx="780" cy="560" r="300"><stop offset="0" stop-color="#E97132"/><stop offset="1" stop-color="#FDF0E8"/></radialGradient>
+    <radialGradient id="ball" fx="0.3" fy="0.3"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#196B24"/></radialGradient>
+    <linearGradient id="fade" gradientUnits="userSpaceOnUse" x1="60" y1="0" x2="500" y2="0"><stop offset="0" stop-color="#156082"/><stop offset="1" stop-color="#156082" stop-opacity="0"/></linearGradient>
+    <linearGradient id="rim" x2="0" y2="1"><stop offset="0" stop-color="#E97132"/><stop offset="0.5" stop-color="#F7C948"/><stop offset="1" stop-color="#196B24"/></linearGradient>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="12"/></filter>
+  </defs>
+  <circle id="glow" cx="860" cy="110" r="70" fill="#F7C948" filter="url(#soft)"/>
+  <circle cx="120" cy="120" r="60" fill="none" stroke="#E5E7EB" stroke-width="16"/>
+  <circle id="most" cx="120" cy="120" r="60" fill="none" stroke="#156082" stroke-width="16" stroke-dasharray="271.4 377" transform="rotate(-90 120 120)"/>
+  <circle cx="300" cy="120" r="60" fill="none" stroke="#E5E7EB" stroke-width="16"/>
+  <circle id="part" cx="300" cy="120" r="60" fill="none" stroke="#E97132" stroke-width="16" stroke-linecap="round" stroke-dasharray="150.8 377" stroke-dashoffset="-94.25"/>
+  <circle id="ticks" cx="480" cy="120" r="60" fill="none" stroke="#196B24" stroke-width="10" stroke-dasharray="68 26 19 12.66"/>
+  <ellipse id="frame" cx="660" cy="120" rx="80" ry="50" fill="none" stroke="url(#rim)" stroke-width="12"/>
+  <line id="rule" x1="60" y1="230" x2="500" y2="230" stroke="url(#fade)" stroke-width="6"/>
+  <path id="road" d="M60 270 C200 220 360 320 500 270" fill="none" stroke="#6B7280" stroke-width="4" stroke-dasharray="30 6 12 6" stroke-dashoffset="20"/>
+  <rect id="panel" x="60" y="310" width="440" height="190" fill="url(#lit)"/>
+  <circle id="sphere" cx="560" cy="300" r="45" fill="url(#ball)"/>
+  <rect id="hill" x="620" y="350" width="280" height="150" rx="14" fill="url(#dome)"/>
+</svg>

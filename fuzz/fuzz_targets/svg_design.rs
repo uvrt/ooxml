@@ -5,8 +5,26 @@
 
 use libfuzzer_sys::fuzz_target;
 use ooxml_drawingml::freeform::MAX_COORDINATE;
-use ooxml_drawingml::svg_design::{read, Form, Item, Made, MAX_ELEMENTS};
+use ooxml_drawingml::shape_props::Dash;
+use ooxml_drawingml::svg_design::{read, Fill, Form, Item, Made, Way, MAX_ELEMENTS};
 use ooxml_drawingml::svg_picture::parse_svg;
+
+/// A gradient's stops are in order within it, its angle or its rings' box a number.
+fn painted(fill: &Fill) {
+    let Fill::Gradient { stops, way } = fill else { return };
+    let mut before = 0.0;
+    for (at, _) in stops {
+        assert!(*at >= before && *at <= 1.0, "{stops:?}");
+        before = *at;
+    }
+    match way {
+        Way::Along(degrees) => assert!(degrees.is_finite()),
+        Way::Around { point, reach } => {
+            assert!(point.0.is_finite() && point.1.is_finite() && reach.iter().all(|v| v.is_finite()));
+        }
+        Way::Circles | Way::Outlines => {}
+    }
+}
 
 /// How many things `items` are, each looked at.
 fn held(items: &[Item]) -> usize {
@@ -27,6 +45,13 @@ fn held(items: &[Item]) -> usize {
                 Form::Path(path) => near(path.extent().0),
             }
             assert!(shape.stroke.as_ref().is_none_or(|s| s.width > 0.0 && s.width <= 1_584.0));
+            for fill in shape.fill.iter().chain(shape.stroke.as_ref().map(|s| &s.paint)) {
+                painted(fill);
+            }
+            if let Some(Dash::Lengths(pairs)) = shape.stroke.as_ref().and_then(|s| s.dash.as_ref()) {
+                assert!(!pairs.is_empty() && pairs.iter().all(|(d, g)| *d >= 0.0 && *g >= 0.0 && d + g < 50_000.0));
+            }
+            assert!(shape.soft_edge.is_none_or(|r| r > 0.0 && r <= 3.0 * 1_584.0));
             assert!(shape.shadow.as_ref().is_none_or(|s| s.deviation.is_finite()));
             1
         }

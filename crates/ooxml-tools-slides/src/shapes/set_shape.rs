@@ -16,7 +16,7 @@ use super::frames::{slide_bounds, transform_of};
 use super::look::{effects_of, effects_said, fill_and_gradient, gradient_of, holder_of, looked, Look};
 use super::moving;
 use super::picture_fill::picture_filled;
-use super::{adjust, emu, fill_of, nothing_changed, outline_of, says_nothing, shape_at, with_kept};
+use super::{adjust, emu, fill_of, nothing_changed, outline_of, outlined, says_nothing, shape_at, with_kept};
 use crate::args::{SetShape, SetShapeItem};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
@@ -28,9 +28,7 @@ use crate::text::{links, Found};
 use ooxml_base::pystr::py_int;
 use ooxml_drawingml::adjustments;
 use ooxml_drawingml::shape_effects::EffectsChange;
-use ooxml_drawingml::shape_props::{
-    is_preset, preset_names, set_adjustments, set_fill, set_outline, set_preset, Fill, Transform,
-};
+use ooxml_drawingml::shape_props::{is_preset, preset_names, set_adjustments, set_fill, set_preset, Fill, Transform};
 use ooxml_drawingml::table_grid::Axis;
 use ooxml_drawingml::transform::{ensure_frame, rotation_of, set_flip, set_rotation};
 use ooxml_slides::reshape::shape_at as element_at;
@@ -467,7 +465,7 @@ impl Item<'_> {
             let outline = outline_of(line)?;
             self.judged(working, judged, "line", |working| {
                 self.change(working, |shape, a| {
-                    set_outline(shape.child("spPr")?, a, &outline);
+                    outlined(shape.child("spPr")?, a, &outline);
                     Some(())
                 })
             })?;

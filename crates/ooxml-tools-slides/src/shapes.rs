@@ -30,11 +30,12 @@ pub mod tiles;
 use crate::args::{Arrowhead, Dash, Line};
 use crate::edit::Working;
 use crate::text::spec::{colour_refusal, deck_colour};
-use ooxml_drawingml::shape_props::{Fill, Outline, OutlineColour};
+use ooxml_drawingml::shape_props::{self, set_outline, Fill, Gradient, Outline, OutlineColour};
 use ooxml_slides::reshape::with_shape;
 use ooxml_tools::unchanged::Judged;
-use ooxml_tools::{ArgEnum, ToolError};
+use ooxml_tools::{ArgEnum, Refusal, ToolError, WayOut};
 use ooxml_xml::owned::Owned;
+use ooxml_xml::view::{attr, child};
 use ooxml_xml::Name;
 use std::sync::Arc;
 
@@ -69,7 +70,8 @@ pub(crate) fn fill_of(given: &str) -> Result<Fill, ToolError> {
 }
 
 /// A line argument as the outline it changes (0.1's `apply_line`): `color` `none` hides it,
-/// `width` in points, `start` and `end` the arrowheads where it begins and ends.
+/// several colours (`accent1 > accent2`) a gradient, evenly spread, `width` in points, `start` and
+/// `end` the arrowheads where it begins and ends.
 ///
 /// # Errors
 /// A colour that is not one, as 0.1 refuses it.
@@ -77,16 +79,61 @@ pub(crate) fn outline_of(line: &Line) -> Result<Outline, ToolError> {
     let colour = match line.color.as_deref() {
         None => None,
         Some(given) if given.trim().eq_ignore_ascii_case("none") => Some(OutlineColour::Hidden),
-        Some(given) => Some(OutlineColour::Solid(deck_colour(given).map_err(colour_refusal)?)),
+        Some(given) => {
+            let colours: Result<Vec<_>, _> = given.split('>').map(deck_colour).collect();
+            let mut colours = colours.map_err(|error| {
+                let forms = ["accent1", "tx1 lumMod=75%", "1F4E79", "accent1 > accent1 alpha=0%"];
+                let refused = colour_refusal(error);
+                match WayOut::names(forms) {
+                    Some(way) => ToolError::refusal(Refusal::InvalidArguments, refused.message().to_owned(), way),
+                    None => refused,
+                }
+            })?;
+            let last = i64::try_from(colours.len()).unwrap_or(i64::MAX) - 1;
+            Some(if last < 1 {
+                OutlineColour::Solid(colours.remove(0))
+            } else {
+                OutlineColour::Gradient(Gradient {
+                    stops: (0..).map(|n| n * 100_000 / last).zip(colours).collect(),
+                    // (down; along what has a direction: `outlined`)
+                    angle: 5_400_000,
+                    rings: None,
+                })
+            })
+        }
     };
     Ok(Outline {
         colour,
         width: line.width.map(emu),
-        dash: line.dash.map(|d: Dash| d.as_str().to_owned()),
+        dash: line
+            .dash
+            .map(|d: Dash| shape_props::Dash::Preset(d.as_str().to_owned())),
         head: line.start.map(|a: Arrowhead| a.as_str().to_owned()),
         tail: line.end.map(|a: Arrowhead| a.as_str().to_owned()),
         ..Outline::default()
     })
+}
+
+/// The outline of `properties` (a shape's `spPr`) changed as `outline` says, a gradient on a
+/// line or a connector from its start to its end: PowerPoint turns and flips it with the shape.
+pub(crate) fn outlined(properties: &mut Owned, a: &Name, outline: &Outline) {
+    let preset = properties.read_child("prstGeom");
+    let along = preset.as_ref().and_then(|g| attr(g, "prst")).is_some_and(|name| {
+        let name = name.trim_end_matches(|c: char| c.is_ascii_digit());
+        matches!(name, "line" | "straightConnector" | "bentConnector" | "curvedConnector")
+    });
+    let size = properties.read_child("xfrm").and_then(|x| {
+        let size = child(&x, "ext")?;
+        let side = |name: &str| attr(size, name)?.parse::<f64>().ok();
+        Some((side("cx")?, side("cy")?))
+    });
+    let mut outline = outline.clone();
+    if let (Some(OutlineColour::Gradient(gradient)), true, Some((w, h))) = (&mut outline.colour, along, size) {
+        #[allow(clippy::cast_possible_truncation, reason = "within a quarter turn")]
+        let angle = (h.atan2(w).to_degrees() * 60_000.0).round() as i64;
+        gradient.angle = angle;
+    }
+    set_outline(properties, a, &outline);
 }
 
 /// The shape `address` names (0.1's `shape`): a refusal at the argument `at`, `not_found`

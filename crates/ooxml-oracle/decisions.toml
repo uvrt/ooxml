@@ -443,6 +443,10 @@ id = "structured-problems-2026-11-25"
 reason = "one problems shape across the tools; the user's decision"
 
 [[decision]]
+id = "svg-paint-2026-12-25"
+reason = "ppt_add_svg paints as PowerPoint draws what the SVG says, measured on screen (powerpoint/observations/svg-paint.json): one dash on a circle or ellipse an arc, other dashes a:custDash, a gradient on an outline, a radial gradient's middle, focus and radius by a:fillToRect and a:tileRect, a blur alone a soft edge on a larger shape; line.color of ppt_add_shape, ppt_set_shape and ppt_add_connector takes several colours, 'a > b', a gradient along the line, and reads back so; slides draw a path gradient's a:tileRect, and a soft edge on a small shape by moving its outline in first; production round 79, main's approval"
+
+[[decision]]
 id = "svg-text-wraps-2026-12-25"
 reason = "ppt_add_svg wraps text at its inline-size in a text box as wide, the first baseline where the SVG has it, and gives its lines and box in slide points; an element's title and desc are its alternative text (both given: PowerPoint's title and description), a g with one a group; a family that is the theme's body font is written +mn-lt, one the deck has not keeps its name; and one table says of every attribute and property whether it is read, shows nothing or is left out, one not in it named in the reply; production round 79, main's approval"
 

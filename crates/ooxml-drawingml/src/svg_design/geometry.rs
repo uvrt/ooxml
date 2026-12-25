@@ -4,6 +4,8 @@
 //! as PowerPoint leaves out what two parts of one freeform cover and SVG (by default) fills it.
 
 use super::affine::{Affine, Turned};
+use super::dash::Walk;
+use super::paint::Effect;
 use super::{Alt, Around, Form, Item, Made, Reader, Shape, Stroke};
 use crate::freeform::{Freeform, PathError, Point, Step, MAX_COORDINATE, MAX_STEPS};
 use svgtypes::PointsParser;
@@ -15,6 +17,8 @@ type Part = (Freeform, f64, Extent);
 
 /// Why what no slide has room for is not made.
 pub(super) const FAR: &str = "it lies more than 10,000 points out: use a viewBox about as large as the slide";
+/// Why a blur is not made.
+pub(super) const UNBLURRED: &str = "blur is made on filled shapes only";
 /// Why what has no size is not made.
 const FLAT: &str = "draws nothing: it has no size";
 
@@ -44,12 +48,33 @@ impl Reader<'_, '_> {
                 return Vec::new();
             }
         };
-        let shadow = self.shadow(at, own, label);
+        let filled = !matches!(drawn, Drawn::Line(..)) && own.get("fill") != Some("none");
+        let (shadow, blur) = match self.effect(at, own, label) {
+            Some(Effect::Shadow(shadow)) => (Some(shadow), None),
+            Some(Effect::Blur(deviation)) if filled => {
+                self.note(
+                    label,
+                    "its blur is a soft edge: the shape is larger, its edge fades",
+                    false,
+                );
+                (None, Some(deviation))
+            }
+            Some(Effect::Blur(_)) => {
+                self.note(label, UNBLURRED, true);
+                (None, None)
+            }
+            None => (None, None),
+        };
+        // (a dash is measured along the shape as the SVG draws it)
+        let dashed = own.get("stroke-dasharray").is_some_and(|d| d != "none");
+        let walk = dashed.then(|| drawn.walk()).flatten();
         let mut items = Vec::new();
         for form in forms {
+            let form = blur.map_or(form.clone(), |deviation| blurred(&form, deviation));
             let area = !matches!(form, Form::Line(..));
             let fill = area.then(|| self.fill(&drawn.extent(), &form, own, label)).flatten();
-            let stroke = self.stroke(at, &form, own, label);
+            let outline = (&form, &drawn.extent(), walk.as_ref());
+            let (stroke, arc) = self.stroke(at, outline, own, label);
             if fill.is_none() && stroke.is_none() {
                 continue;
             }
@@ -59,17 +84,29 @@ impl Reader<'_, '_> {
             };
             // one shadow, from the rearmost part
             let shadow = shadow.clone().filter(|_| items.is_empty());
-            items.push(Item {
-                ids: Vec::new(),
-                label: label.to_owned(),
-                alt: Alt::default(),
-                made: Made::Shape(Box::new(Shape {
-                    form,
-                    fill,
-                    stroke,
-                    shadow,
-                })),
-            });
+            let mut push = |form, fill, stroke, shadow| {
+                items.push(Item {
+                    ids: Vec::new(),
+                    label: label.to_owned(),
+                    alt: Alt::default(),
+                    made: Made::Shape(Box::new(Shape {
+                        form,
+                        fill,
+                        stroke,
+                        shadow,
+                        soft_edge: blur.map(|deviation| deviation * SOFT_EDGE),
+                    })),
+                });
+            };
+            match arc {
+                // an arc is no area to fill
+                Some(arc) if fill.is_some() => {
+                    push(form, fill, None, shadow);
+                    push(arc, None, stroke, None);
+                }
+                Some(arc) => push(arc, None, stroke, shadow),
+                None => push(form, fill, stroke, shadow),
+            }
         }
         items
     }
@@ -145,6 +182,56 @@ impl Reader<'_, '_> {
         }
         Ok(vec![Form::Path(path)])
     }
+}
+
+/// How wide a soft edge is that fades as a blur does, times its deviation: PowerPoint blurs the
+/// outline by a third of it (powerpoint/observations/shape-effects.json).
+const SOFT_EDGE: f64 = 3.0;
+
+/// `form` so much larger that it looks as large with a soft edge as blurred by `deviation`:
+/// PowerPoint's soft edge first moves the outline in, by about its width, and more off an ellipse
+/// that is no circle (measured: powerpoint/observations/svg-paint.json).
+fn blurred(form: &Form, deviation: f64) -> Form {
+    let mut form = form.clone();
+    match &mut form {
+        Form::Preset {
+            name,
+            frame: [x, y, w, h],
+            corner,
+            ..
+        } => {
+            let long = *name == "ellipse" && (*w - *h).abs() > 0.1 * w.max(*h);
+            let more = deviation * SOFT_EDGE * if long { 1.0 } else { 0.94 };
+            let shorter = w.min(*h);
+            (*x, *y, *w, *h) = (*x - more, *y - more, *w + 2.0 * more, *h + 2.0 * more);
+            #[allow(
+                clippy::cast_possible_truncation,
+                clippy::cast_precision_loss,
+                reason = "at most half of 100,000"
+            )]
+            if let Some(corner) = corner {
+                let round = *corner as f64 / 100_000.0 * shorter + more;
+                *corner = ((round / w.min(*h) * 100_000.0).round() as i64).min(50_000);
+            }
+        }
+        Form::Path(path) => {
+            let (x0, y0, x1, y1) = path.extent();
+            let more = deviation * SOFT_EDGE * 0.94;
+            if let Some(grown) = path.grown(more) {
+                *path = grown;
+                return form;
+            }
+            let times = |side: f64| if side > 0.0 { (side + 2.0 * more) / side } else { 1.0 };
+            let middle = (x0.midpoint(x1), y0.midpoint(y1));
+            let grown = path.mapped(middle, middle, (times(x1 - x0), times(y1 - y0)));
+            let (x0, y0, x1, y1) = grown.extent();
+            if [x0, y0, x1, y1].iter().all(|v| v.abs() <= MAX_COORDINATE) {
+                *path = grown;
+            }
+        }
+        Form::Line(..) => {}
+    }
+    form
 }
 
 /// The line from `p` to `q` as long as its arrowheads reach.
@@ -225,7 +312,23 @@ impl Drawn {
             frame: [middle.0 - w / 2.0, middle.1 - h / 2.0, w, h],
             degrees: if quarter { 0.0 } else { turned.degrees },
             corner,
+            sweep: None,
         })
+    }
+
+    /// It as it is walked round, from where SVG begins to draw it.
+    fn walk(&self) -> Option<Walk> {
+        let Drawn::Oval([x, y, w, h]) = self else {
+            return Some(Walk::of(&self.path().ok()?, false));
+        };
+        let (rx, ry, right) = (w / 2.0, h / 2.0, x + w);
+        let (across, down) = (x + rx, y + ry);
+        let arc = format!("A {rx} {ry} 0 0 1");
+        let path = format!(
+            "M {right} {down} {arc} {across} {} {arc} {x} {down} {arc} {across} {y} {arc} {right} {down} Z",
+            y + h
+        );
+        Some(Walk::of(&Freeform::parse(&path).ok()?, true))
     }
 
     /// It as path data draws it.

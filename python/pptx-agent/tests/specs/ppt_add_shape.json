@@ -181,7 +181,7 @@
        "additionalProperties": false,
        "properties": {
         "color": {
-         "description": "none hides it.",
+         "description": "none hides it. Two or more fade along the line (an outline: downwards), e.g. accent1 > accent1 alpha=0%.",
          "type": "string"
         },
         "dash": {
