@@ -1298,7 +1298,7 @@ version = "0.1.0"
 dependencies = [
  "foldhash",
  "getrandom",
- "num-bigint 0.4.8",
+ "num-bigint 0.5.1",
  "num-integer",
  "num-traits",
  "ooxml-base",
