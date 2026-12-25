@@ -596,10 +596,13 @@ pub(super) fn keep_sample(
         return Ok(());
     };
     let sample = Sample::of(from.1.id, original.root(), elsewhere);
-    let (others, _) = ooxml_slides::sample_colours::records(from.0, from.1);
+    let known = (
+        ooxml_slides::sample_colours::records(from.0, from.1).0,
+        ooxml_slides::sample_origins::origins(from.0, from.1),
+    );
     let tree = working.tree(copy)?;
     working.watch(copy, &tree);
-    let stored = ooxml_slides::sample_colours::copied(&working.package_now()?, (id, copy), sample, others);
+    let stored = ooxml_slides::sample_colours::copied(&working.package_now()?, (id, copy), sample, known);
     match stored.map_err(|e| ToolError::internal(e.to_string(), WHERE))? {
         Some(stored) => working.adopt_stored(&stored),
         None => Ok(()),
