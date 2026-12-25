@@ -228,6 +228,7 @@ pub fn run_properties(r: Option<a::RunProperties<'_>>) -> Option<RunProperties> 
         underline_style: underline.filter(|u| !matches!(*u, "none" | "sng")).map(str::to_owned),
         strike: r.strike().map(|s| s != "noStrike"),
         baseline: r.baseline().map(|b| b / 1000.0),
+        spacing: r.spacing().map(|s| s / 100.0),
         size: r.size().map(|s| s / 100.0),
         latin: face(r.latin()),
         east_asian: face(r.east_asian()),

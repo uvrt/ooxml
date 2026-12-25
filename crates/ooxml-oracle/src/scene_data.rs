@@ -275,6 +275,7 @@ fn run_properties(v: &J) -> RunProperties {
         strikethrough: b(v, "strikethrough"),
         colour: ocolour(v, "color"),
         baseline: f(v, "baseline", 0.0),
+        spacing: 0.0,
         hyperlink: obj(v, "hyperlink").map(hyperlink),
         outline: obj(v, "outline").map(|o| TextOutline {
             width: f(o, "width", 0.0),

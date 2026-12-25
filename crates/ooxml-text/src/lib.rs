@@ -33,6 +33,7 @@ pub mod input;
 pub mod measure;
 pub mod pieces;
 pub mod script;
+pub mod setting;
 pub mod table;
 pub mod units;
 
@@ -51,5 +52,6 @@ pub use input::{
 pub use measure::{measure, pieces, MeasureKey, Measured, Measurer};
 pub use ooxml_base::Style;
 pub use pieces::{Piece, PieceKind};
+pub use setting::{letters, Setting};
 pub use table::{measure_width, MeasuredFace};
 pub use units::{twips, twips_to_units, Units};

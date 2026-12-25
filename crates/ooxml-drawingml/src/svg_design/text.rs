@@ -274,6 +274,9 @@ impl Reader<'_, '_> {
         let lines = own.get("text-decoration").unwrap_or_default();
         // (tenths of a point, as a person would type it)
         let size = (own.font_size() * own.matrix.scale() * 10.0).round() / 10.0;
+        // (hundredths of a point, as a file has it)
+        let spacing = own.get("letter-spacing").and_then(|v| v.parse::<f64>().ok());
+        let spacing = spacing.map(|v| (v * own.matrix.scale() * 100.0).round() / 100.0);
         Run {
             text,
             families: families
@@ -286,6 +289,7 @@ impl Reader<'_, '_> {
             italic: matches!(own.get("font-style"), Some("italic" | "oblique")),
             underline: lines.contains("underline"),
             strike: lines.contains("line-through"),
+            spacing: spacing.map(|v| v.clamp(-4000.0, 4000.0)),
             colour,
         }
     }

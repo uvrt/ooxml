@@ -58,7 +58,7 @@ const QUIET_FAMILIES: [&str; 3] = ["aria-", "data-", "-inkscape-"];
 /// What is left out, in words that help: the names, the values that change nothing, the words,
 /// and whether something is missing (else it is there, not exactly). [`Reader::text`] and
 /// [`super::paint`] say some of what is read only in part themselves.
-const LEFT: [(&str, &str, &str, bool); 27] = [
+const LEFT: [(&str, &str, &str, bool); 26] = [
     // (one read is taken apart as the styles are)
     ("font", "", "font is read in a style, with a size and a family", false),
     ("clip-path", "none", "clip-path is not made: the shape is whole", true),
@@ -87,12 +87,6 @@ const LEFT: [(&str, &str, &str, bool); 27] = [
         "none",
         super::STILL,
         true,
-    ),
-    (
-        "letter-spacing",
-        "normal 0 0px 0em",
-        "letter-spacing is left out",
-        false,
     ),
     ("word-spacing", "normal 0 0px 0em", "word-spacing is left out", false),
     (
@@ -180,7 +174,8 @@ const LEFT: [(&str, &str, &str, bool); 27] = [
 ];
 
 /// The properties that are one length, or several.
-const LENGTHS: &str = "x y dx dy width height rx ry cx cy r x1 y1 x2 y2 inline-size font-size stroke-width";
+const LENGTHS: &str =
+    "x y dx dy width height rx ry cx cy r x1 y1 x2 y2 inline-size font-size letter-spacing stroke-width";
 
 fn among(names: &str, name: &str) -> bool {
     names.split(' ').any(|n| n == name)
@@ -233,6 +228,7 @@ fn unreadable(name: &str, value: &str) -> bool {
     }
     match name {
         "transform" => TransformListParser::from(value).any(|t| t.is_err()),
+        "letter-spacing" if value == "normal" => false,
         "font-size" if matches!(value, "smaller" | "larger") => false,
         _ if among(LENGTHS, name) => value
             .split([',', ' ', '\n', '\t'])

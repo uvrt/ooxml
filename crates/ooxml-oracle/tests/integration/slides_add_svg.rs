@@ -400,7 +400,7 @@ fn a_dark_deck_keeps_the_drawing_readable() {
 fn the_reply_says_what_the_slide_has_not() {
     let inner = "<rect id='back' width='960' height='540' fill='#fee'/><image id='logo' width='9' height='9'/><rect \
                  x='20' width='50' height='50' clip-path='url(#c)'/><text y='300' font-family='Nosuchface, Arial' \
-                 letter-spacing='2'>Words</text>";
+                 word-spacing='2'>Words</text>";
     let (_, reply) = made(inner);
     assert_eq!(
         reply["data"]["not_made"]["pictures are not made: ppt_add_picture places one"],
@@ -411,7 +411,7 @@ fn the_reply_says_what_the_slide_has_not() {
         json!("rect 2")
     );
     assert_eq!(
-        reply["data"]["approximated"]["letter-spacing is left out"],
+        reply["data"]["approximated"]["word-spacing is left out"],
         json!("text 1")
     );
     assert!(reply["data"]["fonts"]["Nosuchface"].is_string(), "{reply:#}");

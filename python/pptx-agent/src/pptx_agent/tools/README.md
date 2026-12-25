@@ -288,6 +288,8 @@ places an SVG as a picture.
   with a place of their own are line breaks in the same box. `wrapped` gives each one's `lines` and its
   `box` (left, top, width, height) in points of the slide, whatever the `viewBox`: what comes below
   begins at top + height. Over a shape `fits` says whether the shape has room for it.
+- **Letter spacing.** `letter-spacing` is PowerPoint's own character spacing, in points of the slide:
+  px, em of the font size where it is stated, %, or pt. The text's width and line breaks count it.
 - **Rings and dashes.** A circle or ellipse of which `stroke-dasharray` leaves one line (a progress
   ring) is an arc, whose ends can be dragged; other patterns keep their own lengths and offset,
   `pathLength` read. With round ends the dashes begin with the line. A dash 0 long draws nothing and
@@ -304,7 +306,7 @@ places an SVG as a picture.
   by already gives `card 2`, and `$card` is the new shape. A ref another caller has stays theirs.
   The reply says each of these.
 - **What is not made** is in `not_made` and `approximated`, by element: pictures, HTML, clips,
-  masks, patterns, filters other than a drop shadow or a blur, `letter-spacing`, and any attribute or CSS
+  masks, patterns, filters other than a drop shadow or a blur, `word-spacing`, and any attribute or CSS
   property nothing here reads, by its name. Each names its five largest elements and counts the rest.
   Nothing outside the SVG is read.
 - **Limits:** 1 MiB, 2,000 elements (each one a `use` draws counted), 32 deep, 400 shapes,

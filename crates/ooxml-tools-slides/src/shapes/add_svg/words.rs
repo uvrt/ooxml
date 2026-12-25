@@ -127,6 +127,8 @@ impl Words {
                     underline: run.underline.then_some(true),
                     strike: run.strike.then_some(true),
                     size: Some(run.size),
+                    // (none is what the shape's text has anyway)
+                    spacing: run.spacing.filter(|s| *s != 0.0),
                     font: run.families.first().cloned(),
                     colour: Some(super::paint::spec(&run.colour).ok()?),
                     ..RunFormat::default()

@@ -36,6 +36,7 @@ fn a_run_is_formatted_in_its_keys_order_its_rpr_before_its_text() {
         underline: Some(true),
         strike: Some(true),
         size: Some(20.5),
+        spacing: Some(-1.25),
         font: Some("Arial".into()),
         symbol: None,
         colour: None,
@@ -44,7 +45,7 @@ fn a_run_is_formatted_in_its_keys_order_its_rpr_before_its_text() {
     each_run(&mut b, &format);
     assert_eq!(
         written(b),
-        r#"<a:bodyPr/><a:p><a:r><a:rPr b="1" i="0" u="sng" strike="sngStrike" sz="2050"><a:latin typeface="Arial"/></a:rPr><a:t>One</a:t></a:r><a:br/><a:fld id="x" type="slidenum"><a:rPr b="1" i="0" u="sng" strike="sngStrike" sz="2050"><a:latin typeface="Arial"/></a:rPr><a:t>2</a:t></a:fld></a:p>"#
+        r#"<a:bodyPr/><a:p><a:r><a:rPr b="1" i="0" u="sng" strike="sngStrike" sz="2050" spc="-125"><a:latin typeface="Arial"/></a:rPr><a:t>One</a:t></a:r><a:br/><a:fld id="x" type="slidenum"><a:rPr b="1" i="0" u="sng" strike="sngStrike" sz="2050" spc="-125"><a:latin typeface="Arial"/></a:rPr><a:t>2</a:t></a:fld></a:p>"#
     );
 }
 

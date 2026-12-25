@@ -22,9 +22,9 @@ pub use bullet::AutoNumbers;
 use bullet::{bullet_size_pt, bullet_text, is_picture, Counters};
 pub use justify::{Justify, Spread};
 use metrics::{
-    default_ascender_ratio, default_font_size, default_line_ratio, estimate_height, faces, first_baseline_px,
-    line_descent, line_font_size, line_height_px, line_natural_height, line_starts, paragraph_descent,
-    paragraph_font_size, paragraph_natural_height, run_properties, shrink_to_fit, size_or, spacing_px, stored_autofit,
+    default_ascender_ratio, default_font_size, default_line_ratio, estimate_height, first_baseline_px, line_descent,
+    line_font_size, line_height_px, line_natural_height, line_starts, paragraph_descent, paragraph_font_size,
+    paragraph_natural_height, run_properties, setting, shrink_to_fit, size_or, spacing_px, stored_autofit,
     wrap_paragraph, ParagraphTabs, Wrapping,
 };
 use ooxml_text::{DrawSegment, DrawingMeasure, LineWidths, TabStops, WordBreaks};
@@ -317,7 +317,7 @@ pub struct LaidLine {
     /// Its baseline below the column's first, px.
     pub baseline: f64,
     /// Its advance, px, without a bullet or indent: each segment's text measured whole at
-    /// its run's size (the scale applied), boldness and faces, as ooxml-common's
+    /// its run's size (the scale applied), boldness, faces and spacing, as ooxml-common's
     /// `MeasuredLine.width` (kerning within a segment included; the white space wrapping
     /// trims from a line's end left out). 0 for a blank line.
     pub width: f64,
@@ -847,12 +847,12 @@ fn first_line_whitespace(paragraph: &Paragraph) -> Vec<Segment> {
 }
 
 /// A line's advance, px: each segment's text measured whole at its run's size (`size *
-/// scale`, the default where it states none), as ooxml-common's `_segment_width`.
+/// scale`, the default where it states none) with its spacing, as ooxml-common's `_segment_width`.
 fn line_width(paragraph: &Paragraph, segments: &[Segment], sizes: Sizes, m: &dyn DrawingMeasure) -> f64 {
     segments
         .iter()
         .filter_map(|s| Some((s, &paragraph.runs.get(s.run)?.properties)))
-        .map(|(s, p)| m.width(&s.text, size_or(p, sizes.default) * sizes.scale, p.style(), faces(p)))
+        .map(|(s, p)| setting(p, size_or(p, sizes.default) * sizes.scale).width(&s.text, m))
         .sum()
 }
 

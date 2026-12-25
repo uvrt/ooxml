@@ -50,6 +50,8 @@ pub struct RunFormat {
     pub strike: Option<bool>,
     /// The size, points (1 to 4000).
     pub size: Option<f64>,
+    /// What each letter gains (`spc`), points (-4000 to 4000).
+    pub spacing: Option<f64>,
     /// The Latin face (`a:latin@typeface`).
     pub font: Option<String>,
     /// The symbol face (`a:sym`) in place of the run's: the face its private-use characters
@@ -223,6 +225,9 @@ pub fn format_run(run: &mut Owned, format: &RunFormat) {
     }
     if let Some(size) = format.size {
         properties.set_attr("sz", &py_round(size * 100.0).to_string());
+    }
+    if let Some(spacing) = format.spacing {
+        properties.set_attr("spc", &py_round(spacing * 100.0).to_string());
     }
     if let Some(font) = &format.font {
         let like = properties.name().clone();
