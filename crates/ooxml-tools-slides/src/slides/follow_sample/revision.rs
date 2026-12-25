@@ -37,11 +37,13 @@ fn line_of(deck: &Deck, entry: &SlideEntry, sample: &Sample) -> Vec<Sample> {
     std::iter::once(sample.clone()).chain(from).collect()
 }
 
-/// The record whose sample is `line`'s first, else the newest whose sample came from a slide
-/// of `line`, or one of them from it.
+/// The record of the first slide of `line`, a slide and those it came from, the nearest first,
+/// that `records` have one of; else the newest whose sample came from a slide of `line`, a
+/// version later than it or beside it. In that order: a copy made of a filled copy has its
+/// record too, and that is not what the sample had.
 fn related<'r>(records: &'r [Record], line: &[Sample]) -> Option<&'r Record> {
-    let exact = line.first().and_then(|s| records.iter().find(|r| r.sample.is(s)));
-    exact.or_else(|| records.iter().find(|r| is_related(r, line)))
+    let direct = line.iter().find_map(|s| records.iter().find(|r| r.sample.is(s)));
+    direct.or_else(|| records.iter().find(|r| is_related(r, line)))
 }
 
 fn is_related(record: &Record, line: &[Sample]) -> bool {

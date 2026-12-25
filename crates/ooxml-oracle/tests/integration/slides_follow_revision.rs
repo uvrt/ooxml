@@ -376,6 +376,58 @@ fn in_one_deck_the_old_versions_are_left_as_they_are_unless_named() {
     assert_eq!(x_of(&s, number(&second), &ids[0]), 300.0);
 }
 
+/// A copy filled with its own widths, and a copy made of that one, follow the second version of
+/// the slide the first was made from, `doc` the sample's deck.
+fn a_filled_copy_and_its_copy_follow(doc: &str) {
+    let here = doc == "d1";
+    let (s, ids) = decks(&bars(), usize::from(!here));
+    let ids = if here {
+        let ids = local_ids(&ok(&s, "ppt_add_shape", json!({"slide": "s:258", "items": bars()})));
+        duplicate(&s, 1);
+        ids
+    } else {
+        ids
+    };
+    own_widths(&s, 259, &ids, [90.0, 150.0, 194.0]);
+    assert_eq!(duplicated(&s, "d1", "s:259"), "s:260");
+    let second = duplicated(&s, doc, "s:258");
+    for id in &ids[..3] {
+        change(&s, doc, &second, id, json!({"x": 130}));
+    }
+    let reply = follow(&s, doc, &second, json!({}));
+    for slide in [259, 260] {
+        let boxes = [0, 1, 2]
+            .map(|n: usize| box_of(&s, slide, &ids[n]))
+            .map(|b| [b[0], b[2]]);
+        assert_eq!(
+            boxes,
+            [[130.0, 90.0], [130.0, 150.0], [130.0, 194.0]],
+            "s:{slide}: {reply:#}"
+        );
+    }
+    assert_eq!(
+        (&reply["data"]["followed"], kept(&reply).len()),
+        (&json!(2), 0),
+        "{reply:#}"
+    );
+    // (the first version, in their deck, is the only one left out)
+    let warnings = reply["warnings"].as_array().unwrap();
+    assert_eq!(warnings.len(), usize::from(here), "{warnings:?}");
+    assert!(warnings
+        .iter()
+        .all(|w| w.as_str().unwrap().starts_with("s:258 left as it is")));
+}
+
+#[test]
+fn a_filled_copy_and_a_copy_of_it_follow_the_second_version_in_their_deck() {
+    a_filled_copy_and_its_copy_follow("d1");
+}
+
+#[test]
+fn a_filled_copy_and_a_copy_of_it_follow_the_second_version_in_another_deck() {
+    a_filled_copy_and_its_copy_follow("d2");
+}
+
 #[test]
 fn a_copy_of_the_second_version_asked_back_to_the_first_says_how() {
     let (s, ids) = decks(&chip(), 0);
