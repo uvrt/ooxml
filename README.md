@@ -36,7 +36,7 @@ ooxml-core has prebuilt wheels for Linux only, x86_64 and aarch64, on glibc 2.28
 That takes minutes, and when `cargo` is missing the build downloads a Rust toolchain by
 itself.
 
-v2026.12.25.1 is the last release for Python 3.10 and for a glibc from 2.17 to 2.27. On
+v2026.12.25.2 is the last release for Python 3.10 and for a glibc from 2.17 to 2.27. On
 Python 3.10, pip and uv take the newest version that still allows it. On an older glibc the
 build of ooxml-core stops with a message. This installs the newest version that has a wheel
 for that system:

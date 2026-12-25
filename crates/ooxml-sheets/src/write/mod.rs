@@ -393,7 +393,7 @@ impl WorkbookWriter {
         sheet: &SheetEntry,
         settings: &ReadSettings,
     ) -> Result<WriteFacts, SourceError> {
-        let outline = self.open_held(name, sources, sheet)?;
+        let outline = self.open_held(name, sources, workbook, sheet)?;
         if let Some(kept) = sources.facts_kept(sheet) {
             return Ok(WriteFacts::of(&kept));
         }
@@ -420,11 +420,14 @@ impl WorkbookWriter {
     /// The sheet `name` (`sheet` of the version) opened where this writer has not opened it:
     /// from the rows `sources` keeps, else by a pass (its rows then kept there, a part as the
     /// version was opened); where it is held as its rows, its skeleton's root, its array
-    /// blocks where known (the pass's, or kept), and the pass's notes of its cells.
+    /// blocks where known (the pass's, or kept), and the pass's notes of its cells. The cells the
+    /// pass read are `workbook`'s, where it has not read them all: the version the write makes
+    /// takes the rows it does not change from them.
     fn open_held(
         &mut self,
         name: &str,
         sources: &SourceCache,
+        workbook: &Workbook,
         sheet: &SheetEntry,
     ) -> Result<Option<HeldOutline>, SheetsError> {
         if self.sheets.contains_key(name) {
@@ -439,7 +442,11 @@ impl WorkbookWriter {
         let rows = match sources.rows().of(&self.package, &part) {
             Some(kept) => Ok(kept),
             None => {
-                let rows = SheetRows::of(&self.package, &part)?;
+                let found = SheetRows::found(&self.package, &part, workbook.lacks_store(&self.package, &part))?;
+                let rows = found.map(|(rows, store)| {
+                    store.into_iter().for_each(|store| workbook.keep_store(&part, store));
+                    rows
+                });
                 let passed = !matches!(self.package.part(&part), Some(ooxml_opc::PartVersion::Pieces(_)));
                 if let (Ok(found), true) = (&rows, passed) {
                     sources.keep_rows(&self.package, &part, found.clone());

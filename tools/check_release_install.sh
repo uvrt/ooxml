@@ -1378,8 +1378,33 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as tools:
     call("ppt_follow_sample", doc=doc, sample=sample, copies=[copy])
     now = bar(copy)
     assert now["box"]["w"] == 150 and "C00000" in str(now["fill"]).upper(), now
+    # its revision a duplicate of it, a slide of its own; a ring for a quarter, text that wraps, a line
+    # that fades; bold in a weight that has no bold is not drawn as plain
+    revision = call("ppt_manage_slides", doc=doc, action="duplicate", slide=sample).created[0]
+    call("ppt_set_shape", doc=doc, items=[{"targets": [bar(revision)["id"]], "fill": "#00A060",
+                                           "line": {"color": "accent1 > accent1 alpha=0%", "width": 2}}])
+    call("ppt_follow_sample", doc=doc, sample=revision, copies=[copy])
+    now = bar(copy)
+    assert now["box"]["w"] == 150 and "00A060" in str(now["fill"]).upper(), now
+    svg = call("ppt_add_slide", doc=doc, layout=layout).created[0]
+    drawn = call("ppt_add_svg", doc=doc, slide=svg, svg=(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"><circle id="ring" cx="200" cy="300" r="60" '
+        'fill="none" stroke="#1F4E79" stroke-width="14" pathLength="100" stroke-dasharray="25 75"/>'
+        '<text id="body" x="400" y="200" font-size="18" style="inline-size:200px">Berths free after the '
+        'morning ferries have left the harbour</text></svg>')).data
+    assert drawn["wrapped"]["body"]["lines"] > 1 and "not_made" not in drawn, drawn
+    ring = next(e for e in shapes(svg).values() if e.get("name") == "ring")
+    assert ring["preset"] == "arc", ring
+    pictures = []
+    for bold in (False, True):
+        page = call("ppt_add_slide", doc=doc, layout=layout).created[0]
+        call("ppt_add_shape", doc=doc, slide=page, items=[{"preset": "rect", "box": {"x": 60, "y": 200, "w": 600, "h": 90},
+             "paragraphs": [{"runs": [{"text": "Berths", "font": "Open Sans Light", "size": 48, "bold": bold}]}]}])
+        pictures.append(call("render", doc=doc, slides=[page], width=640).images[0].data)
+    assert pictures[0] != pictures[1], "bold Open Sans Light is drawn as plain"
 print("  follow ok: a new slide's title named in its own batch, an arc in degrees, Open Sans Light from the",
-      "font package, and a copy that follows its sample's colour and keeps its own width")
+      "font package, and a copy that follows its sample's colour, and a duplicate's, and keeps its own width;",
+      "a ring as an arc, text that wraps, a fading line and bold Open Sans Light")
 PY
   fi
 done

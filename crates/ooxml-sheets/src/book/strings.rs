@@ -5,6 +5,8 @@
 //!
 //! Must not: hold an item's tree, or read the table again for a lookup.
 
+use std::borrow::Cow;
+
 /// The table's items' texts, in its order.
 #[derive(Debug, Default)]
 pub struct SharedStrings {
@@ -45,8 +47,13 @@ impl SharedStrings {
 /// the lone surrogate).
 #[must_use]
 pub fn decode_xstring(text: &str) -> String {
+    read_xstring(text).into_owned()
+}
+
+/// [`decode_xstring`], a text that holds no escape as it is.
+pub(crate) fn read_xstring(text: &str) -> Cow<'_, str> {
     if !text.contains("_x") {
-        return text.to_owned();
+        return Cow::Borrowed(text);
     }
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -67,7 +74,7 @@ pub fn decode_xstring(text: &str) -> String {
         }
     }
     out.push_str(rest);
-    out
+    Cow::Owned(out)
 }
 
 /// Whether `c` is a character an ST_Xstring writes as an escape: one XML 1.0 cannot carry,
