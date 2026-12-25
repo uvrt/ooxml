@@ -20,6 +20,7 @@ use super::ItemName;
 use super::{DrawingName, Drawn, FaceNames, GlyphSize, PagePaint, PaintedLine, Rule, Span, SpanKind, TextEffects};
 use crate::px::Px;
 use ooxml_base::Q;
+use ooxml_fonts::BOLD_LINE_HUNDREDTHS;
 use ooxml_scene::exact::{Decimal4, Element, Value};
 pub use ooxml_scene::feed::FeedPicture;
 use ooxml_word_model::docx::VersionNames;
@@ -282,6 +283,11 @@ fn text(span: &Span, cx: &SvgContext<'_>, defs: &mut PageDefs, ink: Ink<'_>) -> 
         Some((text, _)) => text.clone(),
         None => span.chars.iter().collect(),
     };
+    let name = match &mapped {
+        Some(_) => None,
+        None => cx.names.drawing_name(&span.face, span.bold, span.italic),
+    };
+    let thickened = name.as_ref().is_some_and(|n| n.thickened);
     let attrs = match &mapped {
         Some((_, families)) => {
             let mut out = vec![("font-family", Value::Text(families.clone()))];
@@ -293,7 +299,7 @@ fn text(span: &Span, cx: &SvgContext<'_>, defs: &mut PageDefs, ink: Ink<'_>) -> 
             }
             out
         }
-        None => font(span, cx.names.drawing_name(&span.face, span.bold, span.italic)),
+        None => font(span, name),
     };
     let mut e = ink
         .path(Element::new("text"), || ink.names.written(&span.name))
@@ -303,10 +309,8 @@ fn text(span: &Span, cx: &SvgContext<'_>, defs: &mut PageDefs, ink: Ink<'_>) -> 
     if let Some((name, value)) = attrs.next() {
         e = e.attr(name, value);
     }
-    e = e.attr(
-        "font-size",
-        Value::Number(number(font_size(span.half_points, cx.glyph_size))),
-    );
+    let size = font_size(span.half_points, cx.glyph_size);
+    e = e.attr("font-size", Value::Number(number(size)));
     for (name, value) in attrs {
         e = e.attr(name, value);
     }
@@ -316,6 +320,7 @@ fn text(span: &Span, cx: &SvgContext<'_>, defs: &mut PageDefs, ink: Ink<'_>) -> 
         .and_then(|effects| effects_paint(span, effects, (cx, ink.dy()), defs))
     {
         Some(paint) => e.attr("fill", Value::Attributes(paint)),
+        None if thickened => bold_line(e.attr("fill", colour(span.color.as_deref())), span, size),
         None => e.attr("fill", colour(span.color.as_deref())),
     };
     if span.kind != SpanKind::Text {
@@ -326,6 +331,17 @@ fn text(span: &Span, cx: &SvgContext<'_>, defs: &mut PageDefs, ink: Ink<'_>) -> 
         e = e.attr("xml:space", Value::Plain("preserve".into()));
     }
     e.content(chars)
+}
+
+/// The line round the letters of bold text in a face that is not bold (measured in Word as in
+/// PowerPoint, decision bold-without-cut-2026-12-25), `size` px large.
+fn bold_line(text: Element, span: &Span, size: Q) -> Element {
+    let (fixed, share) = BOLD_LINE_HUNDREDTHS;
+    let hundredths = |n: u8| Q::new(i128::from(n), 100);
+    let width = Px::points(hundredths(fixed)).value() + size * hundredths(share);
+    text.attr("stroke", colour(span.color.as_deref()))
+        .attr("stroke-width", Value::Number(number(width)))
+        .attr("stroke-miterlimit", Value::Int(10))
 }
 
 /// A span's text effects as paint, the box their gradient spans its text (`_paint`): from

@@ -21,16 +21,15 @@ use ooxml_drawingml::layout::{Dy, Spread};
 use ooxml_drawingml::text::TabStop;
 use ooxml_drawingml::units::PX_PER_PT;
 use ooxml_fonts::symbols::{symbol_face, translate, FALLBACK_FAMILIES};
-use ooxml_fonts::{font_family_value, CutName, OfficeTables};
+use ooxml_fonts::{bold_line_pt, font_family_value, CutName};
 use ooxml_scene::factor;
 use ooxml_scene::markup::{Attr, Element, Op, Sep, Tag, Value};
 use ooxml_text::script::{clusters, is_cjk, is_private_use};
 
 /// The shear PowerPoint gives an italic it has to fake, `dx/dy`.
 const SYNTHETIC_OBLIQUE_SHEAR: f64 = 0.33984;
-/// PowerPoint's synthetic bold line: this many points plus a share of the size.
-const SYNTHETIC_BOLD_STROKE_PT: f64 = 0.12;
-const SYNTHETIC_BOLD_STROKE_RATIO: f64 = 0.02;
+/// The miter limit of the line round letters thickened for bold (PowerPoint's; SVG's own is 4).
+const BOLD_LINE_MITER_LIMIT: f64 = 10.0;
 
 /// A line's advance as an attribute: `0` on the first line, else two decimals.
 pub fn dy_attr(dy: Dy) -> Attr {
@@ -167,12 +166,6 @@ fn split_by_script(text: &str) -> Vec<(String, bool)> {
     parts
 }
 
-fn has_no_bold_cut(family: Option<&str>, office: &OfficeTables) -> bool {
-    family
-        .and_then(|f| office.metrics_for(f))
-        .is_some_and(|m| m.has_bold_widths() && m.bold_is_indistinguishable())
-}
-
 fn slants_italic(family: Option<&str>) -> bool {
     family
         .and_then(ooxml_fonts::substitutes::substitution_for)
@@ -211,13 +204,13 @@ fn colour_attrs(out: &mut Vec<Attr>, name: &'static str, opacity: &'static str, 
 }
 
 /// A run's style attributes: size, faces, weight, slant, colour, decoration, baseline and
-/// outline.
+/// outline; `thickened`: bold drawn as a line round the letters ([`bold_line_pt`]).
 fn style_attrs(
     p: &RunProperties,
     scale: f64,
     (family, cut): (Option<String>, Option<CutName>),
     default: f64,
-    east_asian: bool,
+    thickened: bool,
     painter: &Painter<'_>,
 ) -> Vec<Attr> {
     let mut styles = Vec::new();
@@ -236,15 +229,8 @@ fn style_attrs(
             value: Value::Text(family),
         });
     }
-    let emboldened = p.bold
-        && east_asian
-        && painter.rules.synthetic_bold == SyntheticBold::Stroke
-        && p.outline.is_none()
-        && has_no_bold_cut(p.font_family_ea.as_deref(), &painter.office);
-    let weight = cut.map_or(if p.bold { 700 } else { 400 }, |c| c.weight);
-    if !emboldened {
-        styles.extend(weight_attr(weight));
-    }
+    let weight = cut.map_or(if p.bold && !thickened { 700 } else { 400 }, |c| c.weight);
+    styles.extend(weight_attr(weight));
     if let Some(stretch) = cut.map(|c| c.stretch).filter(|s| *s != "normal") {
         styles.push(word("font-stretch", stretch));
     }
@@ -254,15 +240,21 @@ fn style_attrs(
     if let Some(c) = &p.colour {
         colour_attrs(&mut styles, "fill", "fill-opacity", c);
     }
-    if emboldened {
-        let width_pt = SYNTHETIC_BOLD_STROKE_PT + SYNTHETIC_BOLD_STROKE_RATIO * size * scale;
+    let line = if thickened {
+        bold_line_pt(size * scale) * PX_PER_PT
+    } else {
+        0.0
+    };
+    if thickened && p.outline.is_none() {
         styles.push(word("stroke", p.colour.as_ref().map_or("#000000", |c| c.hex.as_str())));
-        styles.push(num("stroke-width", width_pt * PX_PER_PT));
+        styles.push(num("stroke-width", line));
+        styles.push(num("stroke-miterlimit", BOLD_LINE_MITER_LIMIT));
         if let Some(c) = p.colour.as_ref().filter(|c| c.alpha < 1.0) {
             styles.push(num("stroke-opacity", c.alpha));
         }
     }
-    decorations(p, &mut styles);
+    // letters with no fill keep the outline they state
+    decorations(p, if p.colour.is_some() { line } else { 0.0 }, &mut styles);
     styles
 }
 
@@ -275,7 +267,9 @@ pub(super) fn weight_attr(weight: u16) -> Option<Attr> {
     }
 }
 
-fn decorations(p: &RunProperties, styles: &mut Vec<Attr>) {
+/// The decoration, baseline and outline, the outline `wider` px wider than stated: a thickened
+/// letter's outer edge.
+fn decorations(p: &RunProperties, wider: f64, styles: &mut Vec<Attr>) {
     let mut lines = Vec::new();
     if p.underline {
         lines.push("underline");
@@ -296,7 +290,7 @@ fn decorations(p: &RunProperties, styles: &mut Vec<Attr>) {
     }
     if let Some(o) = &p.outline {
         styles.push(word("stroke", &o.colour.hex));
-        styles.push(num("stroke-width", emu_to_px(o.width)));
+        styles.push(num("stroke-width", emu_to_px(o.width) + wider));
         if o.colour.alpha < 1.0 {
             styles.push(num("stroke-opacity", o.colour.alpha));
         }
@@ -359,9 +353,6 @@ fn spans(segment: &Segment<'_>, scale: f64, painter: &Painter<'_>, default: f64)
     chains
         .into_iter()
         .map(|(fonts, text)| {
-            let east_asian = fonts.as_ref().and_then(|f| f.first().copied().flatten()) == p.font_family_ea.as_deref()
-                && fonts.is_some()
-                && p.font_family_ea != p.font_family;
             let chain: Vec<Option<&str>> = fonts.unwrap_or_else(|| own.to_vec());
             let names: Vec<&str> = chain.iter().flatten().copied().collect();
             let family = if stood_for {
@@ -371,7 +362,11 @@ fn spans(segment: &Segment<'_>, scale: f64, painter: &Painter<'_>, default: f64)
             };
             let first = names.iter().copied().find(|n| !n.is_empty() && !n.starts_with('+'));
             let cut = painter.cut(first.filter(|_| !stood_for), p.bold, p.italic);
-            let mut styles = style_attrs(p, scale, (family.clone(), cut), default, east_asian, painter);
+            // the faces that stand for a symbol face are thickened as the face is
+            let thickened = painter.rules.synthetic_bold == SyntheticBold::Stroke
+                && p.bold
+                && (stood_for || cut.is_some_and(|c| c.thickened));
+            let mut styles = style_attrs(p, scale, (family.clone(), cut), default, thickened, painter);
             let drawn = chain
                 .iter()
                 .flatten()

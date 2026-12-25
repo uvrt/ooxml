@@ -146,8 +146,8 @@ fn document() -> Vec<u8> {
     ))
 }
 
-/// Each painted line's text and pens, page by page, laid out with `faces` in `/fonts`.
-fn laid(faces: &[(&str, Arc<[u8]>)]) -> Vec<Vec<(String, Vec<String>)>> {
+/// An engine whose fonts are `faces`, in `/fonts`.
+fn engine(faces: &[(&str, Arc<[u8]>)]) -> PageEngine {
     let store = Memory(faces.iter().map(|(n, d)| ((*n).to_owned(), Arc::clone(d))).collect());
     let folder = Folder {
         location: Location::Folder,
@@ -168,7 +168,12 @@ fn laid(faces: &[(&str, Arc<[u8]>)]) -> Vec<Vec<(String, Vec<String>)>> {
         held: Arc::new(Unlimited),
         paint: Arc::new(Unlimited),
     };
-    let mut engine = PageEngine::new(setup, EngineOptions::default(), budgets);
+    PageEngine::new(setup, EngineOptions::default(), budgets)
+}
+
+/// Each painted line's text and pens, page by page, laid out with `faces` in `/fonts`.
+fn laid(faces: &[(&str, Arc<[u8]>)]) -> Vec<Vec<(String, Vec<String>)>> {
+    let mut engine = engine(faces);
     let version = engine.lay_out_bytes(Arc::from(document())).unwrap().unwrap();
     (0..version.page_count())
         .map(|i| {
@@ -213,4 +218,23 @@ fn a_bold_cut_named_regular_lays_out_as_the_faces_named_right() {
     assert!(wrapped >= 2, "{:?}", got[0]);
     let bold_only = laid(&[("ProbeSans-Bold.ttf", misnamed)]);
     assert_ne!(bold_only[0], got[0]);
+}
+
+/// Bold text in a family that has no bold: its regular, with the line round its letters Word
+/// draws, 0.12 pt and 2 % of the size (42 px on this page: 0.5 px and 0.84), in their colour; none
+/// where the file's own class is a bold one's (decision bold-without-cut-2026-12-25).
+#[test]
+fn bold_in_a_family_without_one_has_a_line_round_its_letters() {
+    for (weight, lined) in [(400, true), (600, false)] {
+        let face = probe_face("Lato-Regular.ttf", false, weight);
+        let mut engine = engine(&[("ProbeSans-Regular.ttf", face)]);
+        let version = engine.lay_out_bytes(Arc::from(document())).unwrap().unwrap();
+        let svgs: Vec<String> = (0..version.page_count())
+            .map(|i| engine.page_svg(&version, i).unwrap().0)
+            .collect();
+        let line = r##"stroke="#000000" stroke-width="1.34" stroke-miterlimit="10""##;
+        assert!(!svgs[0].contains("stroke"), "{}", svgs[0]);
+        assert_eq!(svgs[1].contains(line), lined, "{}", svgs[1]);
+        assert!(!svgs[1].contains(r#"font-weight="bold""#), "{}", svgs[1]);
+    }
 }
