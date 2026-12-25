@@ -7,12 +7,14 @@
 //! What a file may hold stays as written, so that a formula read and written back is the same;
 //! text in quotes is no reference, an `INDIRECT` text neither.
 //!
-//! What a text between brackets says is [`Brackets`]'s to read. Must not: tell a hidden column
+//! The other names in it, a function's newer than the file format among them, are [`held`]'s; what a
+//! text between brackets says is [`Brackets`]'s to read. Must not: tell a hidden column
 //! from one that is not there, or give a formula's text in a message.
 
 use super::brackets::{lettered, Brackets, Written};
+use super::names::{held, unmeasured};
 use super::{read_prefix, Prefix};
-use crate::book::Table;
+use crate::book::{DefinedName, Table};
 use crate::source::Regions;
 use crate::{Area, Cell};
 use ooxml_base::pyfmt::repr_str;
@@ -28,9 +30,10 @@ const UNREAD: &str =
                       cell in the formula's row, Sales[@[Qty]:[Cost]] for more columns; a ' goes before each of \
                       [ ] # ' in a column's name";
 
-/// The Excel tables a formula may name, as they are once the call's cells are written.
+/// The Excel tables a formula may name, as they are once the call's cells are written, and the
+/// names the workbook defines.
 #[derive(Debug, Default)]
-pub struct Tables<'a>(Vec<Shown<'a>>);
+pub struct Tables<'a>(Vec<Shown<'a>>, &'a [DefinedName]);
 
 /// A table the call makes or grows, as its cells' write leaves it.
 #[derive(Debug, Clone, Copy)]
@@ -78,7 +81,13 @@ impl<'a> Tables<'a> {
                 columns: (area.first.column..).zip(&table.columns).map(named).collect(),
             })
         });
-        Tables(shown.collect())
+        Tables(shown.collect(), &[])
+    }
+
+    /// These with the names the workbook defines.
+    #[must_use]
+    pub fn named(self, names: &'a [DefinedName]) -> Tables<'a> {
+        Tables(self.0, names)
     }
 
     /// These with `after`.
@@ -96,6 +105,12 @@ impl<'a> Tables<'a> {
         self
     }
 
+    /// Whether `text`, a formula as a file holds it, calls a function that Excel may not know.
+    #[must_use]
+    pub fn unmeasured(&self, text: &str) -> bool {
+        unmeasured(text, self.1)
+    }
+
     /// `text`, a formula typed in `cell` of `sheet`, as a file holds it; `None` where that is
     /// `text` itself.
     ///
@@ -105,14 +120,14 @@ impl<'a> Tables<'a> {
         let found = tokens(text).map_err(|error| error.message().to_owned())?;
         let mut out = String::with_capacity(text.len());
         let mut before = "";
-        for (n, token) in found.iter().enumerate() {
+        for (n, (token, held)) in found.iter().zip(held(&found, self.1)).enumerate() {
             // `[Book.xlsx]Sheet1!A1`, `[1]!Sales[Qty]`: another workbook's
             let names_book =
                 token.text.starts_with('[') && found.get(n + 1).is_some_and(|next| next.kind != TokenKind::Other);
             let prefix = before.ends_with('!').then(|| read_prefix(before));
             let in_book = matches!(&prefix, Some(None)) || matches!(&prefix, Some(Some(p)) if p.book);
-            if token.kind != TokenKind::Structured || names_book || in_book {
-                out.push_str(&token.text);
+            if token.kind != TokenKind::Structured || names_book || in_book || held.text.is_some() {
+                out.push_str(held.text.as_deref().unwrap_or(&token.text));
             } else {
                 if let Some(Some(prefix)) = prefix {
                     if !self.on_its_sheet(&prefix, &token.text) {
@@ -123,6 +138,7 @@ impl<'a> Tables<'a> {
                 let new = self.reference(&token.text, (sheet, cell))?;
                 out.push_str(new.as_deref().unwrap_or(&token.text));
             }
+            out.extend(std::iter::repeat_n(')', held.closes));
             before = &token.text;
         }
         Ok((out != text).then_some(out))

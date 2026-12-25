@@ -41,11 +41,12 @@ use ooxml_formula::{shift, tokens, TokenKind};
 use ooxml_markdown::runs::{plain, Run};
 use ooxml_sheets::address::{format_cell, parse_address, quote_sheet, Address, Kind};
 use ooxml_sheets::book::{
-    decode_xstring, encode_xstring, needs_xstring, BuiltinFormats, NumberFormat, SheetEntry, Styles, Table,
+    decode_xstring, encode_xstring, needs_xstring, BuiltinFormats, DefinedName, NumberFormat, SheetEntry, Styles, Table,
 };
 use ooxml_sheets::calculated::Serving;
 use ooxml_sheets::cells::{day_serial, is_real_day, read_area, CellData, ValueType};
 use ooxml_sheets::config::WritePolicy;
+use ooxml_sheets::formula::spills::{shows, Shows};
 use ooxml_sheets::formula::typed::{After, Tables};
 use ooxml_sheets::source::{SourceErrorKind, Uncalculated, ValidationRule};
 use ooxml_sheets::write::RichRun;
@@ -144,6 +145,12 @@ impl Planned {
     fn label(&self) -> String {
         Place::new(&self.shown, self.cell).label()
     }
+
+    /// Whether the cell is given one of Excel's formats with a time of day.
+    fn timed(&self) -> bool {
+        let times = [DATE_TIME, TIME_MINUTES, TIME_SECONDS];
+        matches!(self.format, Some(NumberFormatRef::Id(id)) if times.contains(&id))
+    }
 }
 
 /// A cell being planned, as a refusal names it: its label made only when one does.
@@ -232,6 +239,7 @@ fn run(args: &XlsxSetCells, call: &BookCall<'_>, by_block: bool) -> Result<ToolR
                     .map_or(0, |n| n as usize)
         ));
     }
+    done.warnings.extend(shows_less(&data));
     if edited.changed {
         done.changed.push(call.doc.to_owned());
     }
@@ -553,8 +561,9 @@ impl Writes<'_> {
         }
         let mut refusals = Refusals::default();
         let targets = targets(&mut writer, &mut refusals)?;
-        let found = tables_for(head, &targets)?;
-        let tables = after.into_iter().fold(Tables::of(&found, head.regions), Tables::with);
+        let (found, names) = tables_for(head, &targets)?;
+        let tables = Tables::of(&found, head.regions).named(&names);
+        let tables = after.into_iter().fold(tables, Tables::with);
         let planned = self.plan(head, &mut writer, (targets, &tables), &mut refusals)?;
         if let Some(error) = refusals.error(way_out) {
             return Err(error);
@@ -584,10 +593,10 @@ impl Writes<'_> {
                 .collect()
         };
         let escaped = listed(&|w| escapes(&w.value));
+        let (one, another) = less_shown(&planned);
+        let unknown = listed(&|w| matches!(&w.value, Given::Formula(text) if tables.unmeasured(text)));
         let short_date = listed(&|w| w.format == Some(NumberFormatRef::Id(SHORT_DATE)));
-        let time_format = listed(
-            &|w| matches!(w.format, Some(NumberFormatRef::Id(id)) if [DATE_TIME, TIME_MINUTES, TIME_SECONDS].contains(&id)),
-        );
+        let time_format = listed(&Planned::timed);
         let mut out = self.reply(
             &planned,
             changed,
@@ -599,20 +608,16 @@ impl Writes<'_> {
                 ("escaped", escaped.as_slice()),
                 ("short_date", short_date.as_slice()),
                 ("time_format", time_format.as_slice()),
+                ("one_of_many", one.as_slice()),
+                ("other_value", another.as_slice()),
+                ("unknown_function", unknown.as_slice()),
             ],
             calculation,
         );
         if let Some(out) = out.as_object_mut() {
             list_said(out, &why);
         }
-        // each sheet's part once (a block's cells share theirs), not a copy a cell
-        let mut parts: Vec<&Arc<str>> = Vec::new();
-        for write in &planned {
-            if !parts.last().is_some_and(|p| Arc::ptr_eq(p, &write.part)) {
-                parts.push(&write.part);
-            }
-        }
-        let mut reads: BTreeSet<String> = parts.into_iter().map(|p| p.to_string()).collect();
+        let mut reads = parts_of(&planned);
         reads.insert(head.book.part().to_owned());
         Ok(Prepared {
             out,
@@ -632,6 +637,60 @@ pub(super) fn calculation(head: &Head<'_>, changed: usize) -> &'static str {
     } else {
         "cached_unverified"
     }
+}
+
+/// The parts of the sheets written: each once (a block's cells share theirs), not a copy a cell.
+fn parts_of(planned: &[Planned]) -> BTreeSet<String> {
+    let mut parts: Vec<&Arc<str>> = Vec::new();
+    for write in planned {
+        if !parts.last().is_some_and(|p| Arc::ptr_eq(p, &write.part)) {
+            parts.push(&write.part);
+        }
+    }
+    parts.into_iter().map(|p| p.to_string()).collect()
+}
+
+/// The formulas typed that show one value of many, and those that show another value ([`shows`]),
+/// each by its place in `planned`.
+fn less_shown(planned: &[Planned]) -> (Vec<usize>, Vec<usize>) {
+    let found = planned.iter().enumerate().filter_map(|(n, write)| match &write.value {
+        Given::Formula(text) if text.contains(['(', ':', '[', '{']) => shows(text).map(|less| (n, less)),
+        _ => None,
+    });
+    let (one, another): (Vec<_>, Vec<_>) = found.partition(|(_, less)| *less == Shows::One);
+    let places = |of: Vec<(usize, Shows)>| of.into_iter().map(|(n, _)| n).collect();
+    (places(one), places(another))
+}
+
+/// A warning for each kind of formula in a reply that shows less in Excel than the same text typed
+/// there would ([`shows`]), or may show `#NAME?`.
+pub(super) fn shows_less(data: &Value) -> impl Iterator<Item = String> + '_ {
+    let count = |name: &str| {
+        let shown = data.get(name)?.as_array()?.len();
+        let cut = data.get(format!("{name}_cut")).and_then(Value::as_u64).unwrap_or(0);
+        Some(shown as u64 + cut)
+    };
+    let said = [
+        (
+            "one_of_many",
+            "formula cell(s) have a result that can be of many cells (one_of_many): in this file Excel shows one value \
+             of it in that cell and nothing beside it. Write one formula for each cell, as INDEX(SORT(A2:A9),1), \
+             INDEX(SORT(A2:A9),2), or one that gives a single value",
+        ),
+        (
+            "other_value",
+            "formula cell(s) calculate with whole ranges inside a function (other_value): in this file Excel takes one \
+             cell of each range there, so the value is wrong or an error. Write SUMPRODUCT(A2:A9*B2:B9) for a sum of \
+             products, a function with conditions (SUMIFS, MAXIFS, AVERAGEIFS), or a helper column",
+        ),
+        (
+            "unknown_function",
+            "formula cell(s) call a function that is neither one of Excel's as we measured them nor a name of this \
+             workbook (unknown_function): Excel may show #NAME? there. Check its spelling, or use another function",
+        ),
+    ];
+    said.into_iter()
+        .filter_map(move |(name, text)| count(name).map(|n| format!("{n} {text}")))
 }
 
 /// The planned writes made (shared formula groups whose master is written handed on first, a
@@ -1681,16 +1740,24 @@ fn escapes(value: &Given) -> bool {
     }
 }
 
-/// The workbook's Excel tables, where a formula of `targets` may name one.
-fn tables_for(head: &Head<'_>, targets: &[Target<'_>]) -> Result<Arc<[Table]>, ToolError> {
-    let brackets = |t: &Target<'_>| matches!(&*t.given, Given::Formula(text) if text.contains('['));
-    match targets.iter().any(brackets) {
-        true => head.book.tables().map_err(sheets_error),
-        false => Ok(Arc::default()),
-    }
+/// A workbook's Excel tables, and the names it defines.
+type Defined = (Arc<[Table]>, Arc<[DefinedName]>);
+
+/// The workbook's Excel tables, and its names, where a formula of `targets` may need them.
+fn tables_for(head: &Head<'_>, targets: &[Target<'_>]) -> Result<Defined, ToolError> {
+    let any = |needs: fn(&str) -> bool| {
+        let one = |t: &Target<'_>| matches!(&*t.given, Given::Formula(text) if needs(text));
+        targets.iter().any(one)
+    };
+    let tables = any(|text| text.contains('[')).then(|| head.book.tables());
+    let names = any(|text| text.contains('(')).then(|| head.book.defined_names());
+    Ok((
+        tables.transpose().map_err(sheets_error)?.unwrap_or_default(),
+        names.transpose().map_err(sheets_error)?.unwrap_or_default(),
+    ))
 }
 
-/// `given` with a typed formula's structured references as a file holds them; `None`, the refusal
+/// `given` with a typed formula's structured references and names as a file holds them; `None`, the refusal
 /// noted, where they cannot be. The file's own, a table's calculated column, stays as it is.
 fn as_stored(
     given: (Given, bool),
@@ -1700,7 +1767,7 @@ fn as_stored(
     refusals: &mut Refusals,
 ) -> Option<(Given, bool)> {
     let text = match &*target.given {
-        Given::Formula(text) if text.contains('[') => text,
+        Given::Formula(text) if text.contains(['[', '(', '@', '#']) => text,
         _ => return Some(given),
     };
     let problem = match tables.stored(text, (&target.sheet.name, target.cell)) {
