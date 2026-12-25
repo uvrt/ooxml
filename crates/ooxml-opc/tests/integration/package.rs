@@ -476,3 +476,49 @@ fn the_same_content_is_found_part_by_part_with_the_parts_set_aside() {
         .unwrap();
     assert!(!open(&text.save().unwrap()).same_content_except(&first, none));
 }
+
+/// Each entry of `bytes` as it is written, its compressed size aside.
+fn headers(bytes: &[u8]) -> Vec<ooxml_zip::EntryMeta> {
+    let archive = Archive::read(Arc::from(bytes), &ooxml_zip::Limits::default()).unwrap();
+    let meta = |entry: &ooxml_zip::Entry| ooxml_zip::EntryMeta {
+        compressed_size: 0,
+        ..entry.meta().clone()
+    };
+    archive.entries().iter().map(meta).collect()
+}
+
+/// A part given in blocks saves as the same bytes put in place do: the archive's order, names,
+/// times and flags. The compressed bytes may differ with the blocks; given whole they do not.
+#[test]
+fn a_part_written_in_blocks_saves_as_its_bytes_put_in_place() {
+    let p = open(&made_up());
+    let numbers = (0..90_000_u32).map(|n| format!("<v>{}</v>", n.wrapping_mul(2_654_435_761) % 9_973));
+    let long: String = numbers.collect();
+    for name in ["word/document.xml", "word/media/a.png", "word/new.xml", "word/new.bin"] {
+        for block in [1_000, 300_000] {
+            let mut written = p.part_writer(name).unwrap();
+            for bytes in long.as_bytes().chunks(block) {
+                written.write(bytes).unwrap();
+            }
+            let blocks = p.with_written(name, written).unwrap();
+            let put = p.with_bytes(name, long.as_bytes().into());
+            assert_eq!(blocks.read(name).unwrap(), put.read(name).unwrap());
+            let put = put.save().unwrap();
+            assert_eq!(headers(&blocks.save().unwrap()), headers(&put), "{name} {block}");
+            let whole = p.with_compressed(name, long.as_bytes()).unwrap();
+            assert!(whole.save().unwrap() == put, "{name}");
+        }
+    }
+    // the bytes it was opened with: its entry
+    let mut written = p.part_writer("word/document.xml").unwrap();
+    written.write(DOC.as_bytes()).unwrap();
+    let same = p.with_written("word/document.xml", written).unwrap();
+    assert_eq!(same.save().unwrap(), made_up());
+    // past the package's limits: refused, as such a file would be when it is opened
+    let mut limits = Limits::default();
+    limits.zip.max_entry_size = 1_000;
+    let p = Package::open(made_up().into(), &limits).unwrap();
+    let mut written = p.part_writer("word/document.xml").unwrap();
+    written.write(long.as_bytes()).unwrap();
+    assert!(p.with_written("word/document.xml", written).is_err());
+}

@@ -14,9 +14,16 @@ use crate::dataset::DatasetTable;
 use crate::read::dataset::{dataset_error, page_values, start_at, Named};
 use crate::read::size::size;
 use ooxml_sheets::address::Kind;
+use ooxml_sheets::source::Uncalculated;
 use ooxml_tools::datasets::DatasetAccess;
 use ooxml_tools::{Done, Refusal, ToolError, WayOut};
 use serde_json::{json, Map, Value};
+
+/// Why a dataset's values are not calculated: it holds values, no formulas.
+const NOTHING: Uncalculated = Uncalculated {
+    entries: Vec::new(),
+    more: 0,
+};
 
 /// A dataset's rows, as a query passes over them.
 struct DatasetRows<'t, 'd> {
@@ -135,7 +142,8 @@ pub(crate) fn query_dataset(args: &XlsxQuery, asked: Asked<'_>, access: &dyn Dat
         return Ok(done);
     }
     let values = |page: &[usize]| Ok(page_values(&table, page, &offsets, None));
-    paged(asked, args, &values, (&query, &found), (data, names_cut, warnings))
+    let from = (&query, &found, &NOTHING);
+    paged(asked, args, &values, from, (data, names_cut, warnings))
 }
 
 /// The columns named, as the dataset spells them, each once in the order first named; every

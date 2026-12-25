@@ -140,3 +140,32 @@ fn a_damaged_entry_is_refused_as_a_whole_read_refuses_it_and_gets_no_marks() {
     assert!(a.read_entry(entry).is_err());
     assert!(!marks.ready());
 }
+
+/// An archive of one deflated entry, "ab", whose data is `block`.
+fn archive_of_block(block: &[u8]) -> Arc<Archive> {
+    let mut bytes = archive(block, Method::Stored).bytes().unwrap().to_vec();
+    let central = bytes.windows(4).position(|w| w == b"PK\x01\x02").unwrap();
+    // (the method, the CRC-32 and the size, in the entry's header and in the directory)
+    for (method, crc, size) in [(8, 14, 22), (central + 10, central + 16, central + 24)] {
+        bytes[method] = 8;
+        bytes[crc..crc + 4].copy_from_slice(&0x9e83_486d_u32.to_le_bytes());
+        bytes[size..size + 4].copy_from_slice(&2_u32.to_le_bytes());
+    }
+    Arc::new(Archive::read(Arc::from(bytes), &Limits::default()).unwrap())
+}
+
+#[test]
+fn an_incomplete_code_is_refused_as_a_whole_read_refuses_it() {
+    // a block that writes "ab" and names one distance code it never uses, one bit long (which
+    // the format allows) and two bits long (an incomplete code, which zlib refuses)
+    let block = |last| [5, 192, 1, 9, 0, 0, 0, 128, 160, 173, 213, 255, 15, last, 3];
+    for (last, reads) in [(137, true), (133, false)] {
+        let a = archive_of_block(&block(last));
+        let entry = &a.entries()[0];
+        let mut read = Vec::new();
+        let (mut reader, marks) = a.marked_reader(entry, &SHEET_ROWS).unwrap();
+        let marked = reader.read_to_end(&mut read).map(|_| read).map_err(|e| e.to_string());
+        assert_eq!(marked, a.read_entry(entry).map_err(|e| e.to_string()));
+        assert_eq!((marked.is_ok(), marks.ready()), (reads, reads));
+    }
+}

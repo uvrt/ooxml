@@ -23,7 +23,7 @@ mod stream;
 mod write;
 
 pub use error::ZipError;
-pub use inflate::crc32;
+pub use inflate::{crc32, EntryBody};
 pub use marks::{EntryMarks, MarkedReader, RangeReader, MARK_EVERY};
 pub use ooxml_base::ZipLimits as Limits;
 pub use read::{Archive, Entry, EntryMeta, Method};

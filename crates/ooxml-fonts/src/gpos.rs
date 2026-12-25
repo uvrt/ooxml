@@ -56,12 +56,12 @@ impl ClassDef {
 }
 
 /// A format 2 subtable's classes: the first glyph's, the second's, and their counts.
-type Classes = (ClassDef, ClassDef, u16, u16);
+type Classes = (Arc<ClassDef>, Arc<ClassDef>, u16, u16);
 
 /// One `PairPos` subtable read.
 struct PairPos {
     format: u16,
-    coverage: Coverage,
+    coverage: Arc<Coverage>,
     first_value: u16,
     second_value: u16,
     classes: Option<Classes>,
@@ -74,51 +74,134 @@ pub(crate) struct PairKerning {
     lookups: Vec<Vec<(usize, Arc<PairPos>)>>,
 }
 
-fn coverage(table: &[u8], at: usize) -> Option<Coverage> {
-    let format = u16_at(table, at)?;
-    let count = usize::from(u16_at(table, at + 2)?);
-    if format == 1 {
-        let mut out = HashMap::new();
-        for i in 0..count {
-            out.insert(u16_at(table, at + 4 + 2 * i)?, i);
-        }
-        return Some(Coverage::Glyphs(out));
-    }
-    let mut out = Vec::with_capacity(count);
-    for i in 0..count {
-        let start = u16_at(table, at + 4 + 6 * i)?;
-        let end = u16_at(table, at + 6 + 6 * i)?;
-        let index = usize::from(u16_at(table, at + 8 + 6 * i)?);
-        out.push((start, end, index));
-    }
-    Some(Coverage::Ranges(out))
+/// A `GPOS` table's parts, each read once however many offsets lead to it.
+///
+/// A well-formed table states each part in bytes of its own, so the distinct parts read
+/// come to no more bytes than the table has. More can only be parts laid over each other
+/// (subtables a few bytes apart, each naming tens of thousands of the same ranges), and
+/// such a table is refused before the part that passes its size is read.
+struct Parts<'a> {
+    table: &'a [u8],
+    /// The table's bytes no part read so far has claimed.
+    unclaimed: usize,
+    pairs: HashMap<usize, Arc<PairPos>>,
+    coverages: HashMap<usize, Arc<Coverage>>,
+    class_defs: HashMap<usize, Arc<ClassDef>>,
 }
 
-fn class_def(table: &[u8], at: usize) -> Option<ClassDef> {
-    let format = u16_at(table, at)?;
-    if format == 1 {
-        let mut out = HashMap::new();
-        let first = u16_at(table, at + 2)?;
-        let count = u16_at(table, at + 4)?;
-        for i in 0..count {
-            let class = u16_at(table, at + 6 + 2 * usize::from(i))?;
-            if class != 0 {
-                out.insert(first.wrapping_add(i), class);
+impl<'a> Parts<'a> {
+    fn new(table: &'a [u8]) -> Parts<'a> {
+        Parts {
+            table,
+            unclaimed: table.len(),
+            pairs: HashMap::new(),
+            coverages: HashMap::new(),
+            class_defs: HashMap::new(),
+        }
+    }
+
+    /// Claim a part's bytes: a header of `header` and `count` records of `record`; `None`
+    /// where the table has not that many left.
+    fn claim(&mut self, header: usize, count: usize, record: usize) -> Option<()> {
+        self.unclaimed = self.unclaimed.checked_sub(header + count * record)?;
+        Some(())
+    }
+
+    /// The lookups the feature table at `at` lists.
+    fn feature(&mut self, at: usize) -> Option<Vec<u16>> {
+        let count = usize::from(u16_at(self.table, at + 2)?);
+        self.claim(4, count, 2)?;
+        (0..count).map(|k| u16_at(self.table, at + 4 + 2 * k)).collect()
+    }
+
+    fn coverage(&mut self, at: usize) -> Option<Arc<Coverage>> {
+        if let Some(read) = self.coverages.get(&at) {
+            return Some(Arc::clone(read));
+        }
+        let table = self.table;
+        let format = u16_at(table, at)?;
+        let count = usize::from(u16_at(table, at + 2)?);
+        let read = if format == 1 {
+            self.claim(4, count, 2)?;
+            let glyph = |i: usize| Some((u16_at(table, at + 4 + 2 * i)?, i));
+            Coverage::Glyphs((0..count).map(glyph).collect::<Option<_>>()?)
+        } else {
+            self.claim(4, count, 6)?;
+            let range = |i: usize| {
+                let start = u16_at(table, at + 4 + 6 * i)?;
+                let end = u16_at(table, at + 6 + 6 * i)?;
+                Some((start, end, usize::from(u16_at(table, at + 8 + 6 * i)?)))
+            };
+            Coverage::Ranges((0..count).map(range).collect::<Option<_>>()?)
+        };
+        let read = Arc::new(read);
+        self.coverages.insert(at, Arc::clone(&read));
+        Some(read)
+    }
+
+    fn class_def(&mut self, at: usize) -> Option<Arc<ClassDef>> {
+        if let Some(read) = self.class_defs.get(&at) {
+            return Some(Arc::clone(read));
+        }
+        let table = self.table;
+        let read = if u16_at(table, at)? == 1 {
+            let first = u16_at(table, at + 2)?;
+            let count = u16_at(table, at + 4)?;
+            self.claim(6, usize::from(count), 2)?;
+            let mut out = HashMap::new();
+            for i in 0..count {
+                let class = u16_at(table, at + 6 + 2 * usize::from(i))?;
+                if class != 0 {
+                    out.insert(first.wrapping_add(i), class);
+                }
             }
-        }
-        return Some(ClassDef::Glyphs(out));
+            ClassDef::Glyphs(out)
+        } else {
+            let count = usize::from(u16_at(table, at + 2)?);
+            self.claim(4, count, 6)?;
+            let mut out = Vec::new();
+            for i in 0..count {
+                let start = u16_at(table, at + 4 + 6 * i)?;
+                let end = u16_at(table, at + 6 + 6 * i)?;
+                let class = u16_at(table, at + 8 + 6 * i)?;
+                if class != 0 {
+                    out.push((start, end, class));
+                }
+            }
+            ClassDef::Ranges(out)
+        };
+        let read = Arc::new(read);
+        self.class_defs.insert(at, Arc::clone(&read));
+        Some(read)
     }
-    let count = usize::from(u16_at(table, at + 2)?);
-    let mut out = Vec::with_capacity(count);
-    for i in 0..count {
-        let start = u16_at(table, at + 4 + 6 * i)?;
-        let end = u16_at(table, at + 6 + 6 * i)?;
-        let class = u16_at(table, at + 8 + 6 * i)?;
-        if class != 0 {
-            out.push((start, end, class));
+
+    fn pair_pos(&mut self, at: usize) -> Option<Arc<PairPos>> {
+        if let Some(read) = self.pairs.get(&at) {
+            return Some(Arc::clone(read));
         }
+        let table = self.table;
+        let format = u16_at(table, at)?;
+        // Its fields before the pair sets' offsets (format 1) or the class records.
+        self.claim(if format == 1 { 10 } else { 16 }, 0, 0)?;
+        let coverage = self.coverage(at + usize::from(u16_at(table, at + 2)?))?;
+        let (first_value, second_value) = (u16_at(table, at + 4)?, u16_at(table, at + 6)?);
+        let classes = if format == 1 {
+            None
+        } else {
+            let first = self.class_def(at + usize::from(u16_at(table, at + 8)?))?;
+            let second = self.class_def(at + usize::from(u16_at(table, at + 10)?))?;
+            Some((first, second, u16_at(table, at + 12)?, u16_at(table, at + 14)?))
+        };
+        let read = Arc::new(PairPos {
+            format,
+            coverage,
+            first_value,
+            second_value,
+            classes,
+        });
+        self.pairs.insert(at, Arc::clone(&read));
+        Some(read)
     }
-    Some(ClassDef::Ranges(out))
 }
 
 /// A ValueRecord's size in bytes.
@@ -132,26 +215,6 @@ fn x_advance(table: &[u8], at: usize, format: u16) -> i64 {
         return 0;
     }
     i16_at(table, at + 2 * (format & 3).count_ones() as usize).map_or(0, i64::from)
-}
-
-fn pair_pos(table: &[u8], at: usize) -> Option<PairPos> {
-    let format = u16_at(table, at)?;
-    let covered = coverage(table, at + usize::from(u16_at(table, at + 2)?))?;
-    let (first_value, second_value) = (u16_at(table, at + 4)?, u16_at(table, at + 6)?);
-    let classes = if format == 1 {
-        None
-    } else {
-        let first = class_def(table, at + usize::from(u16_at(table, at + 8)?))?;
-        let second = class_def(table, at + usize::from(u16_at(table, at + 10)?))?;
-        Some((first, second, u16_at(table, at + 12)?, u16_at(table, at + 14)?))
-    };
-    Some(PairPos {
-        format,
-        coverage: covered,
-        first_value,
-        second_value,
-        classes,
-    })
 }
 
 /// Two are the same pairs where their tables are.
@@ -174,9 +237,10 @@ impl PairKerning {
     /// The `kern` feature's pair lookups of `table`; `None` where it has none or cannot be
     /// read.
     pub fn new(table: &[u8]) -> Option<PairKerning> {
-        // A well-formed table states each reference once, in bytes of its own: more
-        // references than the table has pairs of bytes can only be the same bytes read
-        // again and again (records pointing at one list), and such a table is refused.
+        let mut parts = Parts::new(table);
+        // Each reference to a subtable is stated in two bytes: more references than the
+        // table has pairs of bytes can only be the same bytes read again and again
+        // (lookups pointing at one list), and such a table is refused.
         let budget = table.len() / 2;
         let features = usize::from(u16_at(table, 6)?);
         let lookups_at = usize::from(u16_at(table, 8)?);
@@ -189,15 +253,10 @@ impl PairKerning {
             let offset = usize::from(u16_at(table, record + 4)?);
             // Two records of one feature table give the same lookups: read it once.
             if tag == b"kern" && read.insert(offset) {
-                let at = features + offset;
-                let n = usize::from(u16_at(table, at + 2)?);
-                for k in 0..n {
-                    indices.insert(u16_at(table, at + 4 + 2 * k)?);
-                }
+                indices.extend(parts.feature(features + offset)?);
             }
         }
         let lookup_count = u16_at(table, lookups_at)?;
-        let mut parsed: HashMap<usize, Arc<PairPos>> = HashMap::new();
         let mut references = 0_usize;
         let mut lookups = Vec::new();
         for index in indices {
@@ -220,15 +279,7 @@ impl PairKerning {
                     sub += usize::try_from(u32_at(table, sub + 4)?).ok()?;
                 }
                 if sub_kind == 2 {
-                    let pos = match parsed.get(&sub) {
-                        Some(pos) => Arc::clone(pos),
-                        None => {
-                            let pos = Arc::new(pair_pos(table, sub)?);
-                            parsed.insert(sub, Arc::clone(&pos));
-                            pos
-                        }
-                    };
-                    found.push((sub, pos));
+                    found.push((sub, parts.pair_pos(sub)?));
                 }
             }
             if !found.is_empty() {
@@ -346,5 +397,51 @@ mod tests {
         let at = 28 + 4;
         t.splice(at..at + 2, 40_000_u16.to_be_bytes());
         assert!(PairKerning::new(&t).is_none());
+    }
+
+    /// A `GPOS` table: a `kern` feature, one pair lookup of the subtables at `subtables`
+    /// (offsets from the first byte after the lookup), then `rest`.
+    fn table_of(subtables: &[u16], rest: &[u16]) -> Vec<u8> {
+        let mut t = Vec::new();
+        put(&mut t, &[1, 0, 0, 10, 24]);
+        put(&mut t, &[1]);
+        t.extend_from_slice(b"kern");
+        put(&mut t, &[8, 0, 1, 0]);
+        put(&mut t, &[1, 4]);
+        let count = u16::try_from(subtables.len()).unwrap();
+        put(&mut t, &[2, 0, count]);
+        for at in subtables {
+            put(&mut t, &[6 + 2 * count + at]);
+        }
+        put(&mut t, rest);
+        t
+    }
+
+    #[test]
+    fn subtables_laid_over_each_other_are_refused() {
+        // The fuzzer's `glyph_ink` out of memory: 29,978 subtables a few bytes apart, their
+        // coverages and classes 5.8 GB of a 755 KB table. Here every word is 512: at any
+        // of them a subtable whose coverage and classes, 512 bytes on, state 512 ranges.
+        let subtables: Vec<u16> = (0..40).map(|k| 2 * k).collect();
+        assert!(PairKerning::new(&table_of(&subtables, &[512; 4000])).is_none());
+        assert!(PairKerning::new(&table_of(&subtables[..1], &[512; 4000])).is_some());
+    }
+
+    #[test]
+    fn a_coverage_many_subtables_share_is_read_once() {
+        // 40 subtables of 12 bytes, then their one pair set and their one coverage of 100
+        // ranges: 604 bytes, more than the table holds were it counted for each.
+        let mut rest = Vec::new();
+        for k in 0..40_u16 {
+            let to_set = 12 * (40 - k);
+            rest.extend([1, to_set + 6, 4, 0, 1, to_set]);
+        }
+        rest.extend([1, 5, (-50_i16).cast_unsigned(), 2, 100]);
+        for glyph in 0..100 {
+            rest.extend([glyph, glyph, 0]);
+        }
+        let subtables: Vec<u16> = (0..40).map(|k| 12 * k).collect();
+        let kerning = PairKerning::new(&table_of(&subtables, &rest)).expect("a pair lookup");
+        assert_eq!((kerning.pair(99, 5), kerning.pair(100, 5)), (-50, 0));
     }
 }

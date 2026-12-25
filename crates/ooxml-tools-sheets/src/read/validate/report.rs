@@ -8,6 +8,7 @@
 //! Must not: hold a cell's content: problems carry addresses, names, codes, types and counts.
 
 use ooxml_sheets::column_letters;
+use ooxml_sheets::source::Uncalculated;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 
@@ -30,7 +31,7 @@ pub(super) const CODES: [&str; 14] = [
 ];
 
 /// A formula's cache statuses, in the order the report counts them.
-const CACHE_STATUSES: [&str; 3] = ["cached_unverified", "invalidated", "absent"];
+const CACHE_STATUSES: [&str; 4] = ["cached_unverified", "calculated", "invalidated", "absent"];
 
 /// The most problems a report keeps; past it, cells are only counted.
 pub(super) const MAX_PROBLEMS: usize = 10_000;
@@ -208,6 +209,7 @@ pub(super) struct Report {
     pub(super) tables: Vec<CheckedTable>,
     pub(super) cut: usize,
     pub(super) cache: Vec<(&'static str, usize)>,
+    pub(super) uncalculated: Uncalculated,
 }
 
 impl Report {
@@ -252,6 +254,8 @@ pub(super) struct Problems {
     cut: usize,
     runs: usize,
     cache: HashMap<&'static str, usize>,
+    /// Why formula cells checked are not calculated.
+    pub(super) uncalculated: Uncalculated,
 }
 
 fn code_index(code: &str) -> usize {
@@ -395,6 +399,7 @@ impl Problems {
             tables,
             cut: self.cut,
             cache,
+            uncalculated: self.uncalculated,
         }
     }
 }

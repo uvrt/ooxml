@@ -1,5 +1,5 @@
 //! Owns: a sheet part read once from its start to its end by a reader that keeps nothing it
-//! has passed ([`Alone`]): the store's walk of the part ([`super::index::walk_part`]), kept
+//! has passed ([`Alone`]): the store's walk of the part ([`super::index::walk_part_seen`]), kept
 //! between reads so that a reader can stop and go on, its node limit (`max_nodes`) counted
 //! per chunk of [`MAX_BLOCK_ROWS`] rows, as a streamed bulk read counts it per page (round
 //! 69, Q4); and the part's rows decoded by the store's own reader into blocks of a given
@@ -9,11 +9,12 @@
 //! Must not: keep a row it has handed out, or touch the sheet's store.
 
 use super::block::CellRead;
-use super::index::{walk_part_seen, Met, Seen};
+use super::index::{walk_part_seen, Met, Placed, Seen};
 use super::{xml_error, RowBlock, MAX_BLOCK_ROWS};
 use crate::read::sheet::Walk;
 use crate::SheetsError;
 use ooxml_xml::{scan_stream, Element, Limits, Scan, XmlError};
+use std::sync::Arc;
 
 /// A store-less walk of a sheet part: the scan and where its walk of the part is.
 pub(super) struct Alone {
@@ -111,7 +112,7 @@ pub(crate) enum Window {
     Other(Element),
     /// The rows read since the last window (at most the window's size, at least one),
     /// decoded as the store decodes them.
-    Rows(RowBlock),
+    Rows(Placed),
 }
 
 /// A sheet part's rows read in blocks of at most a given number of rows, the root's other
@@ -158,7 +159,8 @@ impl RowWindows {
             return Ok(Some(Window::Other(element)));
         }
         let (rows, cell, index, other) = (self.rows, &mut self.cell, &mut self.index, &mut self.other);
-        let mut block = RowBlock::new(*index);
+        let first = *index;
+        let mut block = RowBlock::default();
         self.alone
             .walk(&mut |reader, met| {
                 match met {
@@ -179,7 +181,10 @@ impl RowWindows {
             })
             .map_err(|e| xml_error(&self.part, e))?;
         if block.rows() > 0 {
-            return Ok(Some(Window::Rows(block.finish())));
+            return Ok(Some(Window::Rows(Placed {
+                first,
+                block: Arc::new(block.finish()),
+            })));
         }
         Ok(self.other.take().map(Window::Other))
     }

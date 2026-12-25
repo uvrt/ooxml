@@ -250,8 +250,9 @@ impl Edit<'_> {
         }
         self.ran = true;
         let source = self.chart.source(series, Which::Values);
+        // one value is another: every value as given, to its last bit
         for (index, (was, value)) in current.iter().zip(values).enumerate() {
-            if !same(was.as_ref(), *value) {
+            if was.as_ref().and_then(Point::number) != *value || was.is_some() != value.is_some() {
                 let given = value.map_or(PointValue::Blank, PointValue::Number);
                 self.set(series, Which::Values, index, &given)?;
                 self.keeper.write(source.as_ref(), index, &given)?;
@@ -546,11 +547,14 @@ impl Edit<'_> {
     }
 }
 
-/// `_same_number`: two blanks, equal texts, or equal numbers.
+/// Two blanks, or numbers the same to 15 significant digits: a chart filled again from a
+/// workbook does not change where a value calculated anew differs in its last bits only.
 fn same(a: Option<&Point>, b: Option<f64>) -> bool {
     match (a, b) {
         (None, None) => true,
-        (Some(point), Some(number)) => point.number().is_some_and(|n| n == number),
+        (Some(point), Some(number)) => point
+            .number()
+            .is_some_and(|n| ooxml_tools::sources::same_number(n, number)),
         _ => false,
     }
 }

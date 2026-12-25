@@ -26,6 +26,11 @@
 //! areas over the rows given, beside the array blocks; with `validations`, the first page
 //! gives the data-validation rules over the whole target ([`rules`]).
 //!
+//! A formula cell with no saved value Excel would keep is given its calculated value (`cache`:
+//! `calculated`; `inputs` where it rests on a saved value Excel would not vouch for); one not
+//! calculated is given as saved, and `not_calculated` says why once for each reason
+//! ([`calculate`]).
+//!
 //! A dataset (`d:`) is read as a table is, no workbook needed ([`dataset`]).
 //!
 //! A workbook is checked against a schema by [`validate`].
@@ -34,6 +39,7 @@
 
 mod annotate;
 mod beyond;
+mod calculate;
 pub(crate) mod catalogue;
 mod compare;
 mod dataset;
@@ -53,6 +59,8 @@ mod trace;
 mod validate;
 mod withheld;
 
+pub(crate) use calculate::list_said;
+use calculate::Calculating;
 pub(crate) use catalogue::describe as describe_workbook;
 pub(crate) use compare::xlsx_compare;
 pub(crate) use dataset::read_dataset;
@@ -74,9 +82,9 @@ use found::Found;
 use ooxml_base::Cancel;
 use ooxml_sheets::address::{parse_address, Address, InvalidAddress, Row, Selection, Span, TableAddress};
 use ooxml_sheets::clean::{unmatched_warning, UNMATCHED};
-use ooxml_sheets::source::read_table;
+use ooxml_sheets::source::{read_table, SourceErrorKind};
 use ooxml_sheets::{Area, Cell};
-use ooxml_tools::{Done, Refusal, ToolError, TryCall, WayOut};
+use ooxml_tools::{Done, Failure, Refusal, ToolError, TryCall, WayOut};
 use page::{counted, cut_room, text_cut, Filler, Giving, Shown, MARGIN};
 use serde_json::{Map, Value};
 use size::{cursor_at, parse_cursor_at, size, At, BadCursor};
@@ -117,7 +125,7 @@ pub(crate) fn xlsx_read(args: &XlsxRead, call: &BookCall<'_>, _: &dyn Cancel) ->
         Some(held) if !cells_only => Address::Table(held.rows.clone()),
         _ => address,
     };
-    let found = Found::of(call, &address, args)?;
+    let found = Found::of(call, &address, args)?.calculating(Calculating::new(call));
     read(call, args, &found, held.as_ref())
 }
 
@@ -146,9 +154,9 @@ pub(super) fn held(call: &BookCall<'_>, address: &Address) -> Option<(String, Ta
     let whole = TableAddress::parse(&region.whole_text()).ok()?;
     let at = |n: usize| u32::try_from(n).ok();
     let row = if first == last {
-        let key = read_table(call.book, call.regions, &whole, None, (call.settings, call.sources))
+        let key = read_table(call.tables(), &whole, None)
             .ok()
-            .and_then(|table| table.unique_key(first));
+            .and_then(|table| table.unique_key(first).ok().flatten());
         match key {
             Some(key) => Row::Key(key),
             None => Row::Position(at(first)?),
@@ -222,6 +230,7 @@ fn read(call: &BookCall<'_>, args: &XlsxRead, found: &Found<'_>, held: Option<&H
         data.insert(UNMATCHED.into(), counted(&filled.unmatched));
         notes.push(unmatched_warning(filled.unmatched.len(), first, None));
     }
+    data.extend(filled.not_calculated.clone().map(|c| ("not_calculated".to_owned(), c)));
     data.extend(found.extras(call, &covered(found, &areas, filled.shown.len()), merges)?);
     let shape = (total, width, names_cut);
     let (cut, next_cursor) = cut_of(found, &filled, stop, shape, &arguments);
@@ -303,6 +312,9 @@ fn cut_of(
     let next_cursor = stop.map(|at| cursor_at(&found.token, at));
     if !filled.cut_text.is_empty() {
         cut.insert("text".into(), text_cut(&filled.cut_text, &filled.shown, arguments));
+    }
+    if filled.not_said > 0 {
+        cut.insert("not_calculated".into(), Value::from(filled.not_said));
     }
     if names_cut > 0 {
         cut.insert("column_names".into(), Value::from(names_cut));
@@ -652,6 +664,9 @@ fn big(n: usize) -> isize {
 /// A refused read, as a tool error: 0.1's; where 0.1 offered no options, the way out is
 /// `describe` of the workbook (rule 2).
 pub(crate) fn read_error(call: &BookCall<'_>, error: ooxml_sheets::source::SourceError) -> ToolError {
+    if error.kind == SourceErrorKind::Stopped {
+        return ToolError::failure(Failure::Timeout, format!("{} {}", call.tool, error.message));
+    }
     source_error_or(error, || describe(call))
 }
 

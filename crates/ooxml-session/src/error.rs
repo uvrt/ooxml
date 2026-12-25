@@ -52,7 +52,10 @@ pub enum SessionError {
     },
     /// A caller's own undo of a change taken out from under later ones cannot be brought
     /// back: what it read or wrote changed since the undo (ooxml-edit's `OwnUndoing.redo`).
-    #[error("the undone change that made state {step} cannot come back: {} changed since the undo", shared.join(", "))]
+    #[error(
+        "the undone change that made state {step} cannot come back: {} changed since the undo",
+        changed_since(shared)
+    )]
     RedoEntangled {
         /// The state number the undone change made.
         step: u64,
@@ -61,6 +64,9 @@ pub enum SessionError {
         /// The parts changed since the undo that are in the way.
         shared: Vec<String>,
     },
+    /// An undo or redo asked for while a batch over several documents holds the document.
+    #[error("a batch over several documents is still running on this document: nothing was undone or redone")]
+    GroupOpen,
     /// Saving was refused: the document has validation problems it did not open with.
     #[error("{} new validation problem(s): {}", new.len(), new.join("; "))]
     NewProblems {
@@ -203,8 +209,42 @@ impl SessionError {
                     .with_detail("parts", serde_json::json!(parts))
                     .with_detail("shared", serde_json::json!(shared))
             }
+            SessionError::GroupOpen => ToolError::refusal(
+                Refusal::Refused,
+                format!("{self}. Call undo again once it is done"),
+                WayOut::one("undo again once the batch is done".into()),
+            ),
+            SessionError::Entangled { step, later } => ToolError::failure(
+                Failure::Entangled,
+                format!(
+                    "{self}, and undoing it would take back what came after. Change it back with an edit, or ask \
+                     whoever made the later change to undo it first"
+                ),
+            )
+            .with_detail("version", serde_json::json!(step))
+            .with_detail("later", later.iter().map(|n| serde_json::json!({"version": n})).collect()),
+            SessionError::RedoNotNext { step } => {
+                ToolError::failure(Failure::Entangled, format!("{self}. Make the change again instead"))
+                    .with_detail("version", serde_json::json!(step))
+            }
+            SessionError::RedoEntangled { step, parts, shared } => {
+                ToolError::failure(Failure::Entangled, format!("{self}. Make the change again instead"))
+                    .with_detail("version", serde_json::json!(step))
+                    .with_detail("parts", serde_json::json!(parts))
+                    .with_detail("shared", serde_json::json!(shared))
+            }
             other => ToolError::internal(other.to_string(), "session"),
         }
+    }
+}
+
+/// What changed since an undo, as its redo's refusal says it (a change no name was found for:
+/// in general words).
+pub(crate) fn changed_since(shared: &[String]) -> String {
+    if shared.is_empty() {
+        "what it changed".to_owned()
+    } else {
+        shared.join(", ")
     }
 }
 
@@ -255,6 +295,7 @@ where
                 .keys()
                 .map_or_else(Vec::new, |keys| keys.iter().filter_map(D::key_name).collect()),
         },
+        StoreError::GroupOpen => SessionError::GroupOpen,
         StoreError::NotKept { seq } => SessionError::RefreshBase(format!(
             "version {seq} is not one this session keeps with every step after it"
         )),

@@ -7,7 +7,7 @@
 
 use crate::document::Document;
 use crate::format::AnyVersion;
-use crate::format::{Format, FormatDoc, OpenEnv};
+use crate::format::{Format, FormatDoc, OpenEnv, SaveHow};
 use crate::{DocId, DocKind, Registry, SessionError};
 use ooxml_base::context::Timestamp;
 use ooxml_base::Context;
@@ -426,22 +426,21 @@ impl Session {
     /// [`SessionError::NotOpen`], or the package's error writing a part.
     pub fn save(&self, id: &DocId) -> Result<Vec<u8>, SessionError> {
         let document = self.document(id)?;
-        Ok(Self::saved_of(&document, &document.head(), false)?.data)
+        Ok(Self::saved_of(&document, &document.head(), SaveHow::default())?.data)
     }
 
-    /// The document's bytes at the version `at`, untouched entries copied raw (`checked`: the
-    /// save gate first, as [`Session::save_checked`]). Remembered by hash, so that a refresh
+    /// The document's bytes at the version `at`, untouched entries copied raw. Remembered by hash, so that a refresh
     /// whose base is this file comes in on `at` ([`Session::refresh`]).
     ///
     /// # Errors
-    /// [`SessionError::NotOpen`]; as [`Session::save_checked`] where `checked`.
-    pub fn save_at(&self, id: &DocId, at: &AnyVersion, checked: bool) -> Result<crate::FormatSaved, SessionError> {
-        Self::saved_of(&*self.document(id)?, at, checked)
+    /// [`SessionError::NotOpen`]; as [`Session::save_checked`] where `how` checks.
+    pub fn save_at(&self, id: &DocId, at: &AnyVersion, how: SaveHow) -> Result<crate::FormatSaved, SessionError> {
+        Self::saved_of(&*self.document(id)?, at, how)
     }
 
     /// `document`'s bytes at `at`, remembered by hash, with what its format says of them.
-    fn saved_of(document: &Document, at: &AnyVersion, checked: bool) -> Result<crate::FormatSaved, SessionError> {
-        let saved = document.doc.save(at, checked)?;
+    fn saved_of(document: &Document, at: &AnyVersion, how: SaveHow) -> Result<crate::FormatSaved, SessionError> {
+        let saved = document.doc.save(at, how)?;
         document.saved.note(&saved.data, at.seq());
         Ok(saved)
     }
@@ -453,7 +452,11 @@ impl Session {
     /// [`SessionError::NewProblems`], with every new problem; as [`Session::save`].
     pub fn save_checked(&self, id: &DocId) -> Result<Vec<u8>, SessionError> {
         let document = self.document(id)?;
-        Ok(Self::saved_of(&document, &document.head(), true)?.data)
+        let checked = SaveHow {
+            checked: true,
+            ..SaveHow::default()
+        };
+        Ok(Self::saved_of(&document, &document.head(), checked)?.data)
     }
 
     /// Close the document: the session lets go of it and its history at once; a snapshot

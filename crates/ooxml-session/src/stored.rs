@@ -281,8 +281,8 @@ impl<D: DocModel, H: Holds<D>> Stored<D, H> {
         while done < steps {
             let outcome = match (direction, caller, &scope) {
                 (_, None, Some(scope)) => self.scoped(scope, direction),
-                (Direction::Undo, None, None) => plain(self.store().undo()),
-                (Direction::Redo, None, None) => plain(self.store().redo()),
+                (Direction::Undo, None, None) => self.plain(self.store().undo()),
+                (Direction::Redo, None, None) => self.plain(self.store().redo()),
                 (Direction::Undo, Some(caller), scope) => self.own_undo(caller, scope.as_ref()),
                 (Direction::Redo, Some(caller), scope) => self.own_redo(caller, scope.as_ref()),
             };
@@ -338,7 +338,9 @@ impl<D: DocModel, H: Holds<D>> Stored<D, H> {
         match outcome {
             Ok(outcome) => Ok(Some((outcome, Some(step)))),
             Err(StoreError::Entangled { overlap, .. }) => Err(scope.entangled(&step, &overlap, false, undone)),
-            Err(error) => Err(crate::store_error::<D>(error, Meanwhile::History)),
+            // (taken back or brought back by another call meanwhile: look again)
+            Err(StoreError::UnknownStep { .. }) => self.scoped(scope, direction),
+            Err(error) => Err(self.refused(error)),
         }
     }
 
@@ -392,51 +394,54 @@ impl<D: DocModel, H: Holds<D>> Stored<D, H> {
                 // undone (it is the newest now), or the step left the history meanwhile
                 // (another editor's version handed it back): look again
                 Err(StoreError::NotNext { .. } | StoreError::UnknownStep { .. }) => {}
-                // a later step is tied to it (one of this session's: another editor's in the
-                // way is refused as their change), the later steps as they are now (one may
-                // have come since they were read)
-                Err(StoreError::Entangled { .. }) => {
-                    let now = store.steps();
-                    let after = now
-                        .iter()
-                        .position(|s| s.step == step.step)
-                        .map_or(now.len(), |at| at + 1);
-                    return Err(SessionError::Entangled {
-                        step: step.number,
-                        later: now.get(after..).unwrap_or_default().iter().map(|s| s.number).collect(),
-                    });
-                }
-                Err(error) => return Err(crate::store_error::<D>(error, Meanwhile::History)),
+                Err(error) => return Err(self.refused(error)),
             }
         }
     }
 
-    /// `undo`'s step, taken out, cannot come back: `overlap` changed since (named by the
-    /// format's scopes, where it has them).
-    fn redo_entangled(&self, undo: &OwnUndo, overlap: &KeySet<D::Key>) -> SessionError {
-        let store = self.store();
-        let writes = store
-            .taken_out()
-            .into_iter()
-            .find(|s| s.step.0 == undo.seq)
-            .map(|s| s.writes)
-            .unwrap_or_default();
-        let names = |keys: &KeySet<D::Key>| {
-            let mut names: Vec<String> = match (self.held.undo_scopes(), keys.keys()) {
-                (Some(scopes), Some(keys)) => keys.iter().filter_map(|key| scopes.name(key)).collect(),
-                _ => Vec::new(),
-            };
-            names.sort();
-            names.dedup();
-            names
+    /// Why the store took no step back, or brought none back, as the session says it: the one
+    /// mapping for undo, redo, a caller's own and what a refresh takes back first (a scope's
+    /// names its scope besides). A step later changes are tied to is
+    /// [`SessionError::Entangled`], naming the later steps as they are now; an undone one that
+    /// cannot come back [`SessionError::RedoEntangled`]; any other refusal [`crate::store_error`]'s.
+    pub fn refused(&self, error: Error<D>) -> SessionError {
+        if let StoreError::Entangled { step, overlap } = &error {
+            let store = self.store();
+            let steps = store.steps();
+            if let Some(at) = steps.iter().position(|s| s.step == *step) {
+                let mut numbers = steps.iter().skip(at).map(|s| s.number);
+                return SessionError::Entangled {
+                    step: numbers.next().unwrap_or_default(),
+                    later: numbers.collect(),
+                };
+            }
+            let undone = store.taken_out().into_iter().chain(store.redoable());
+            if let Some(undone) = undone.into_iter().find(|s| s.step == *step) {
+                return self.redo_entangled(&undone, overlap);
+            }
+        }
+        crate::store_error::<D>(error, Meanwhile::History)
+    }
+
+    /// `undone` cannot come back: `overlap` changed since (named by the format's scopes, or
+    /// where it has none as its keys are named to a caller).
+    fn redo_entangled(&self, undone: &StepInfo<D::Key>, overlap: &KeySet<D::Key>) -> SessionError {
+        let name = |key: &D::Key| match self.held.undo_scopes() {
+            Some(scopes) => scopes.name(key),
+            None => D::key_name(key),
         };
-        let parts = names(&writes);
+        let names = |keys: &KeySet<D::Key>| {
+            let keys = keys.keys().into_iter().flatten();
+            let names: std::collections::BTreeSet<String> = keys.filter_map(name).collect();
+            names.into_iter().collect::<Vec<_>>()
+        };
+        let parts = names(&undone.writes);
         let shared = match overlap {
             KeySet::Everything => parts.clone(),
             keys => names(keys),
         };
         SessionError::RedoEntangled {
-            step: undo.number,
+            step: undone.number,
             parts,
             shared,
         }
@@ -470,9 +475,8 @@ impl<D: DocModel, H: Holds<D>> Stored<D, H> {
                         self.owners.forget(&undo);
                         continue;
                     }
-                    // what it read or wrote changed since: a refusal, as ooxml-edit's
-                    Err(StoreError::Entangled { overlap, .. }) => Err(self.redo_entangled(&undo, &overlap)),
-                    Err(error) => Err(crate::store_error::<D>(error, Meanwhile::History)),
+                    // (entangled where what it read or wrote changed since, as ooxml-edit's)
+                    Err(error) => Err(self.refused(error)),
                 };
             }
             let Some(next) = store.redoable().pop() else {
@@ -490,8 +494,17 @@ impl<D: DocModel, H: Holds<D>> Stored<D, H> {
                 }
                 // another undo or redo came first: look again
                 Err(StoreError::NotNext { .. }) => {}
-                Err(error) => return Err(crate::store_error::<D>(error, Meanwhile::History)),
+                Err(error) => return Err(self.refused(error)),
             }
+        }
+    }
+
+    /// A plain undo's or redo's outcome; `None` when there was none to take.
+    fn plain(&self, outcome: Result<HistoryOutcome<D>, Error<D>>) -> Taken<D> {
+        match outcome {
+            Ok(outcome) => Ok(Some((outcome, None))),
+            Err(StoreError::NothingToUndo | StoreError::NothingToRedo) => Ok(None),
+            Err(error) => Err(self.refused(error)),
         }
     }
 }
@@ -535,15 +548,6 @@ fn prepare_batch<D: DocModel>(tx: &mut Txn<'static, D>, ops: &dyn BatchOps) -> R
 /// What one undo or redo of a run did, with the step it took back where it names one;
 /// `None` when there was none to take.
 type Taken<D> = Result<Option<(HistoryOutcome<D>, Option<StepInfo<<D as DocModel>::Key>>)>, SessionError>;
-
-/// A plain undo's or redo's outcome; `None` when there was none to take.
-fn plain<D: DocModel>(outcome: Result<HistoryOutcome<D>, Error<D>>) -> Taken<D> {
-    match outcome {
-        Ok(outcome) => Ok(Some((outcome, None))),
-        Err(StoreError::NothingToUndo | StoreError::NothingToRedo) => Ok(None),
-        Err(error) => Err(crate::store_error::<D>(error, Meanwhile::History)),
-    }
-}
 
 /// A document's versions and history as the session reads any document's: [`Stored`]
 /// erased.

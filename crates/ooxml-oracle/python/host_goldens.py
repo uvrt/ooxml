@@ -111,6 +111,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import tomllib
 import weakref
 import zipfile
 from collections import Counter
@@ -1393,10 +1394,6 @@ def differences(recorded: list[dict], replayed: list[dict]) -> list[dict]:
 
 
 def _toml(path: Path) -> dict:
-    if sys.version_info >= (3, 11):
-        import tomllib
-    else:                                     # Python 3.10: the backport (docx-agent's dev extra)
-        import tomli as tomllib
     return tomllib.loads(path.read_text(encoding="utf-8"))
 
 

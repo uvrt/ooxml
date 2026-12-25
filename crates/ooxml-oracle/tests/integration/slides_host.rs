@@ -66,11 +66,21 @@ pub fn session_with(deck: &[u8], format: SlidesFormat) -> HostSession {
 
 /// [`session_with`] on a host with `settings`.
 pub fn session_of(deck: &[u8], format: SlidesFormat, settings: HostSettings) -> HostSession {
+    opened(deck, format, settings, Arc::new(Still))
+}
+
+/// [`session`] by `clock`.
+pub fn session_at(deck: &[u8], clock: Arc<dyn Clock>) -> HostSession {
+    let format = SlidesFormat::new(repo_office_tables());
+    opened(deck, format, HostSettings::default(), clock)
+}
+
+fn opened(deck: &[u8], format: SlidesFormat, settings: HostSettings, clock: Arc<dyn Clock>) -> HostSession {
     let host = Arc::new(HostBuilder::new(settings).deck(format).build());
     let context = Context {
         fonts: Arc::new(NoFonts),
         parts: Arc::new(NoParts),
-        clock: Arc::new(Still),
+        clock,
         budget: Arc::new(Unlimited),
         cancel: Arc::new(Never),
         limits: Limits::default(),

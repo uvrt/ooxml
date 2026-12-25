@@ -63,7 +63,7 @@ fn every_fact_is_the_typing_pass_s() {
         })
     );
     let formulas = same(FORMULAS, None).unwrap();
-    assert_eq!(formulas.arrays.len(), 2);
+    assert_eq!(formulas.arrays.len(), 3, "two arrays and a data table");
 }
 
 /// One cell as both readers give it: row, column, off the grid, kind, `v`, `is`, `f`'s kind

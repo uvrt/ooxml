@@ -1,0 +1,5 @@
+- A row that holds only formulas without saved values is a row of its table, as it is once their values are saved; until now it counted as blank. A table's rows end at the first row that holds neither a value nor a formula, so it has the same rows before a save and after. Excel tables are as before.
+  - Declared and detected tables without saved values get longer: a row of formulas in the middle no longer ends them, and rows of formulas at the bottom count, those calculated to `""` too. What was detected below such a row as a region of its own (`t:Sheet1!A4`) is now part of the table above it.
+  - A table declared with `capacity` over such rows opens; it was refused `capacity_not_empty`.
+  - A declared table with a `key` is refused `no_key` where such a row has no key: a total directly under the data, for one. It opened without that row, and was refused already once saved by Excel. The refusal says how many of the rows hold only formulas and, where it can be used, the `last_row` that leaves them out.
+  - `rows_below` is said where only such formulas lie below the end.

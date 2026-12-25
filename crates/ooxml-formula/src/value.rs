@@ -5,6 +5,7 @@
 
 use crate::evaluate::Content;
 use crate::parse::Formula;
+use ooxml_base::Rests;
 use std::sync::Arc;
 
 /// A cell of one of the host's sheets, rows and columns from 1; ordered by sheet, row and
@@ -29,7 +30,7 @@ pub struct Area {
 }
 
 /// Excel's error values.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[allow(missing_docs)] // each is its code
 pub enum ExcelError {
     Null,
@@ -51,6 +52,23 @@ impl ExcelError {
         (ExcelError::Number, "#NUM!"),
         (ExcelError::NotAvailable, "#N/A"),
     ];
+
+    /// Its place among them, to hold it by.
+    pub(crate) fn place(self) -> u64 {
+        ExcelError::CODES
+            .iter()
+            .zip(0..)
+            .find(|((e, _), _)| *e == self)
+            .map_or(0, |(_, place)| place)
+    }
+
+    /// The error of a [`ExcelError::place`].
+    pub(crate) fn at_place(place: u64) -> ExcelError {
+        let found = usize::try_from(place)
+            .ok()
+            .and_then(|place| ExcelError::CODES.get(place));
+        found.map_or(ExcelError::Value, |(error, _)| *error)
+    }
 
     /// As a cell shows it (`#DIV/0!`).
     #[must_use]
@@ -87,6 +105,53 @@ pub enum Reason {
     Circular,
     /// The host does not give the cell's value.
     Withheld,
+    /// It needs the day or the time, and the host gave none ([`crate::Setup::clock`]); the
+    /// name is the function's.
+    TimeZone,
+}
+
+/// What a defined name or a structured reference stands for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Named {
+    /// These cells.
+    Cells(Area),
+    /// An error of Excel's (the formula's own row of a table, outside its rows).
+    Error(ExcelError),
+}
+
+/// What a name that stands for no one area may rest on.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Reached {
+    /// Nothing known.
+    Nothing,
+    /// Cells of an area.
+    Cells(Area),
+    /// The clock: its own formula asks for it.
+    Clock,
+}
+
+/// The moment a calculation takes as now, as the workbook counts days.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Clock {
+    /// `TODAY()`.
+    pub today: f64,
+    /// `NOW()`.
+    pub now: f64,
+}
+
+/// What a result rests on beside the cells it read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct On {
+    /// A value the host does not vouch for ([`Content::Unverified`]).
+    pub(crate) unverified: bool,
+    pub(crate) rests: Rests,
+}
+
+impl On {
+    pub(crate) fn add(&mut self, other: On) {
+        self.unverified |= other.unverified;
+        self.rests = self.rests.max(other.rests);
+    }
 }
 
 impl Reason {
@@ -101,6 +166,7 @@ impl Reason {
             Reason::Unreadable => "unreadable",
             Reason::Circular => "circular",
             Reason::Withheld => "withheld",
+            Reason::TimeZone => "time_zone",
         }
     }
 }
@@ -168,11 +234,38 @@ pub trait Cells {
     /// Why the host does not give it, usually [`Reason::Reference`].
     fn sheet(&self, prefix: &str) -> Result<u32, Reason>;
 
-    /// The cells a defined name or a structured reference stands for in a formula at `at`.
+    /// What a defined name or a structured reference stands for in a formula at `at`.
     ///
     /// # Errors
-    /// Why the host does not give them, usually [`Reason::Reference`].
-    fn named(&self, text: &str, at: Cell) -> Result<Area, Reason>;
+    /// Why the host does not say, usually [`Reason::Reference`].
+    fn named(&self, text: &str, at: Cell) -> Result<Named, Reason>;
+
+    /// The formula of the defined name `text`, which [`Cells::named`] does not give, where what
+    /// it comes to in a formula at `at` is a reference or a constant ([`Formula::constant`]).
+    fn name_formula(&self, _text: &str, _at: Cell) -> Option<Arc<Formula>> {
+        None
+    }
+
+    /// The cells of the defined name (`Rate`, `Stock!Rate`) or the structured reference
+    /// (`Sales[Qty]`, without a sheet) a text spells for `INDIRECT` in a formula at `at`; `None`
+    /// where Excel finds no reference by it.
+    ///
+    /// # Errors
+    /// Why the host does not say.
+    fn written(&self, _text: &str, _at: Cell) -> Result<Option<Area>, Reason> {
+        Err(Reason::Reference)
+    }
+
+    /// The saved value of the formula cell `at`, where the host keeps it unless its calculation
+    /// rests on the clock: asked for only with [`crate::Setup::keeps`].
+    fn saved(&self, _at: Cell) -> Option<Value> {
+        None
+    }
+
+    /// What `text`, which [`Cells::named`] does not give, may rest on.
+    fn reached(&self, _text: &str, _at: Cell) -> Reached {
+        Reached::Nothing
+    }
 
     /// Whether a formula's text result is one the host does not tell ([`Reason::Withheld`]).
     fn withholds(&self, _text: &str) -> bool {

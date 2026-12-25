@@ -43,12 +43,13 @@ pub(crate) use calc::on;
 
 use crate::items::{is_main, item_text as edit_item_text};
 use crate::read::strings::{read_item_texts, read_items};
+use crate::store::rows::SheetRows;
 use crate::store::SheetStore;
 use crate::{SheetsError, Worksheet};
-use ooxml_opc::{Limits, Package};
+use ooxml_opc::{Limits, Package, PartIdentity};
 use ooxml_xml::{Element, Tree};
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 const REL_OFFICE_DOCUMENT: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument";
 const REL_OFFICE_DOCUMENT_STRICT: &str = "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument";
@@ -58,6 +59,28 @@ type Once<T> = OnceLock<Result<T, SheetsError>>;
 
 /// A sheet part's store, once built (`None`: no such part).
 type StoreSlot = Once<Option<Arc<SheetStore>>>;
+
+/// A sheet part's store, and what the part was then.
+type Before = (PartIdentity, Arc<StoreSlot>);
+
+/// The sheets read by a version of a workbook, or by one before it where it read them not: for
+/// the next version, which reads an unchanged sheet not again, and of one changed the rows
+/// changed ([`Workbook::with_read`]). One store of a sheet at most, let go of once the version
+/// has its own.
+#[derive(Debug, Clone, Default)]
+pub struct ReadSheets(Arc<Mutex<HashMap<String, Before>>>);
+
+impl ReadSheets {
+    fn held(&self) -> MutexGuard<'_, HashMap<String, Before>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// These for another version, which lets go of its own.
+    #[must_use]
+    pub fn for_another(&self) -> ReadSheets {
+        ReadSheets(Arc::new(Mutex::new(self.held().clone())))
+    }
+}
 
 /// What the sheets' stores hold now ([`Workbook::held_cells`]), in bytes, and how many cells
 /// they have decoded.
@@ -72,6 +95,10 @@ pub struct HeldCells {
     pub decoded: usize,
     /// The cells decoded so far.
     pub cells: usize,
+    /// The rows taken from the version before, not read again.
+    pub kept: usize,
+    /// How many stores of a version before it holds, of sheets it has not read itself.
+    pub older: usize,
 }
 
 /// The package's main part: the target of its `officeDocument` relationship.
@@ -104,10 +131,40 @@ pub struct Workbook {
     styles: Once<Option<Tree>>,
     names: Once<Arc<[DefinedName]>>,
     tables: Once<Arc<[Table]>>,
+    /// Whether a formula asks for the clock, looked for once ([`Workbook::asks_the_clock`]).
+    clocked: OnceLock<bool>,
     /// Each sheet part's store, built once when first read (`None`: no such part).
     stores: Mutex<HashMap<String, Arc<StoreSlot>>>,
+    /// The stores of the versions before, of the sheets it has no store of yet.
+    before: ReadSheets,
     /// The terms redacted from every text it gives.
     redaction: Option<Arc<Redaction>>,
+}
+
+/// Whether `text` calls `TODAY` or `NOW`, as Excel writes them.
+pub(crate) fn asks_the_clock(text: &[u8]) -> bool {
+    let mut calls = text.iter().enumerate().filter(|(_, b)| **b == b'(');
+    calls.any(|(at, _)| {
+        text.get(..at)
+            .is_some_and(|t| t.ends_with(b"TODAY") || t.ends_with(b"NOW"))
+    })
+}
+
+fn read_asks_the_clock(mut reader: impl std::io::Read) -> std::io::Result<bool> {
+    const CALL: usize = "TODAY(".len();
+    let mut read = vec![0; 1 << 16];
+    let mut kept = 0;
+    loop {
+        let count = reader.read(read.get_mut(kept..).unwrap_or_default())?;
+        let held = kept + count;
+        if count == 0 || asks_the_clock(read.get(..held).unwrap_or_default()) {
+            return Ok(count > 0);
+        }
+        // a call may go on in what is read next
+        let from = held.saturating_sub(CALL);
+        read.copy_within(from..held, 0);
+        kept = held - from;
+    }
 }
 
 fn once<T: Clone>(cell: &Once<T>, make: impl FnOnce() -> Result<T, SheetsError>) -> Result<T, SheetsError> {
@@ -184,7 +241,9 @@ impl Workbook {
             styles: OnceLock::new(),
             names: OnceLock::new(),
             tables: OnceLock::new(),
+            clocked: OnceLock::new(),
             stores: Mutex::new(HashMap::new()),
+            before: ReadSheets::default(),
             redaction: None,
         })
     }
@@ -219,6 +278,29 @@ impl Workbook {
             redaction: Some(redaction),
             ..self
         }
+    }
+
+    /// The sheets read so far, by it or by a version before it.
+    #[must_use]
+    pub fn read_sheets(&self) -> ReadSheets {
+        let known = self.before.for_another();
+        let held = self.stores.lock().unwrap_or_else(PoisonError::into_inner);
+        let named = held.iter().filter(|(_, slot)| slot.get().is_some());
+        let own = named.filter_map(|(part, slot)| {
+            let content = self.package.part(part)?.identity();
+            Some((part.clone(), (content, Arc::clone(slot))))
+        });
+        known.held().extend(own);
+        known
+    }
+
+    /// This workbook with the sheets a version before `read`, for as far as it holds the same:
+    /// set as it opens, before anything else is read. It lets go of each in `read` as it takes it.
+    #[must_use]
+    pub fn with_read(self, read: &ReadSheets) -> Workbook {
+        let before = read.clone();
+        before.held().retain(|part, _| self.package.has_part(part));
+        Workbook { before, ..self }
     }
 
     /// The terms redacted from every text it gives, if any.
@@ -296,14 +378,55 @@ impl Workbook {
     /// # Errors
     /// The part's XML error.
     pub(crate) fn store(&self, part: &str) -> Result<Option<Arc<SheetStore>>, SheetsError> {
+        self.store_or(part, || None)
+    }
+
+    /// [`Self::store`] of a sheet that `edited`, a later version, holds with other rows: made
+    /// from its store, where this one is not read yet, only the rows that differ read. `rows`:
+    /// this one's, as the edits began from them.
+    ///
+    /// # Errors
+    /// As [`Self::store`].
+    pub(crate) fn store_before(
+        &self,
+        part: &str,
+        edited: &Workbook,
+        rows: &SheetRows,
+    ) -> Result<Option<Arc<SheetStore>>, SheetsError> {
+        self.store_or(part, || {
+            let known = edited.store(part).ok()??;
+            let (now, own) = (edited.package.part(part)?, rows.unwritten()?);
+            SheetStore::after(&known, now, &own, &self.xml_limits)
+        })
+    }
+
+    /// [`Self::store`], built by `known` where that gives one.
+    fn store_or(
+        &self,
+        part: &str,
+        known: impl FnOnce() -> Option<SheetStore>,
+    ) -> Result<Option<Arc<SheetStore>>, SheetsError> {
         if !self.package.has_part(part) {
             return Ok(None);
         }
+        let own = self.package.part(part);
+        let same = |content: &PartIdentity| own.is_some_and(|own| own.identity() == *content);
         let slot = {
             let mut held = self.stores.lock().unwrap_or_else(PoisonError::into_inner);
-            Arc::clone(held.entry(part.to_owned()).or_default())
+            let slot = held.entry(part.to_owned()).or_insert_with(|| {
+                let mut before = self.before.held();
+                let known = before.get(part).is_some_and(|(content, _)| same(content));
+                let known = known.then(|| before.remove(part)).flatten();
+                known.map_or_else(Arc::default, |(_, slot)| slot)
+            });
+            Arc::clone(slot)
         };
         slot.get_or_init(|| {
+            let before = self.before.held().remove(part);
+            let carried = before.and_then(|before| self.carried(part, &before));
+            if let Some(store) = carried.or_else(known) {
+                return Ok(Some(Arc::new(store)));
+            }
             Ok(self
                 .package
                 .reader(part)?
@@ -312,18 +435,32 @@ impl Workbook {
         .clone()
     }
 
+    /// The store of the sheet `part` made from the one of a version `before`, with what the part
+    /// was then; `None` where the part is to be read whole.
+    fn carried(&self, part: &str, (was, slot): &Before) -> Option<SheetStore> {
+        let before = slot.get()?.as_ref().ok()?.as_ref()?;
+        SheetStore::after(before, was.content(), self.package.part(part)?, &self.xml_limits)
+    }
+
     /// What the stores of the sheets read so far hold.
     pub fn held_cells(&self) -> HeldCells {
         let held = self.stores.lock().unwrap_or_else(PoisonError::into_inner);
+        let older = self.before.held().len();
+        let none = HeldCells {
+            older,
+            ..HeldCells::default()
+        };
         held.values()
             .filter_map(|slot| slot.get().and_then(|s| s.as_ref().ok()).cloned().flatten())
-            .fold(HeldCells::default(), |sum, store| {
+            .fold(none, |sum, store| {
                 let one = store.held();
                 HeldCells {
                     text: sum.text + one.text,
                     index: sum.index + one.index,
                     decoded: sum.decoded + one.decoded,
                     cells: sum.cells + one.cells,
+                    kept: sum.kept + one.kept,
+                    older: sum.older,
                 }
             })
     }
@@ -418,6 +555,11 @@ impl Workbook {
         })
     }
 
+    /// The shared strings, where they were read.
+    pub(crate) fn strings_read(&self) -> Option<Arc<SharedStrings>> {
+        self.strings.get()?.as_ref().ok().cloned()
+    }
+
     /// The shared strings as stored, before any redaction (which could make two texts one):
     /// what two workbooks compared cell by cell compare. Read again when redacted.
     ///
@@ -471,6 +613,21 @@ impl Workbook {
         once(&self.names, || {
             let holder = self.root().child_elements().find(|e| is_main(e, "definedNames"));
             Ok(names::read_names(holder.map(|h| &**h), &self.sheets).into())
+        })
+    }
+
+    /// Whether any formula or defined name calls `TODAY` or `NOW`: the text of the parts, looked
+    /// through once and not read as cells. A comment or a text that holds the call counts too:
+    /// that costs time alone. False for a part that cannot be read.
+    pub(crate) fn asks_the_clock(&self) -> bool {
+        *self.clocked.get_or_init(|| {
+            let names = self.defined_names().unwrap_or_default();
+            let parts = || self.sheets.iter().filter_map(|sheet| sheet.part.as_deref());
+            names.iter().any(|name| asks_the_clock(name.formula.as_bytes()))
+                || parts().any(|part| {
+                    let reader = self.package.reader(part).ok().flatten();
+                    reader.is_some_and(|reader| read_asks_the_clock(reader).unwrap_or(false))
+                })
         })
     }
 

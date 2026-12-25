@@ -393,9 +393,28 @@ pub trait TableFlow: Debug + Send + Sync {
         let _ = row;
         Vec::new()
     }
+    /// Whether its width is stated in percent of its column's.
+    fn in_percent(&self) -> bool {
+        false
+    }
     /// Whether, laid out in a room `width` twips wide, it keeps within it (`table_fits`):
     /// in mode 15 its right border's outer edge, below mode 15 its last cell's text.
     fn fits(&self, width: Q) -> bool;
+}
+
+/// Where a table laid out in another room than its section's first column is, twips
+/// (measured: `room-table-word.json`): a table keeps the widths it started with, in
+/// another column or on another page, so what its widths are taken from is not always the
+/// room it stands in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct RoomAt {
+    /// The room's left edge, right of the first column's (as the paginator carries it to
+    /// the next page or column: of the column's the table goes on in).
+    pub left: i64,
+    /// Its width: what the table is indented or aligned in.
+    pub width: i64,
+    /// The width its columns are sized for.
+    pub sized: i64,
 }
 
 /// A table laid out again in another room than its column: beside drawings, or in a
@@ -405,17 +424,15 @@ pub trait TableFlow: Debug + Send + Sync {
 /// ([`PlacedRow::start`]) too.
 #[derive(Debug, Clone)]
 pub struct TableRoom {
-    /// The room's left edge, twips right of the column's.
-    pub left: i64,
-    /// Its width, twips.
-    pub width: i64,
+    /// Where it is.
+    pub at: RoomAt,
     /// The table laid out in it.
     pub flow: Arc<dyn TableFlow>,
 }
 
 impl PartialEq for TableRoom {
     fn eq(&self, other: &TableRoom) -> bool {
-        self.left == other.left && self.width == other.width
+        self.at == other.at
     }
 }
 
@@ -423,10 +440,9 @@ impl Eq for TableRoom {}
 
 /// Lays a flow's tables out again in other rooms while its pages are laid out.
 pub trait TableRooms {
-    /// Flow item `item`'s table laid out in a column `left` twips right of its own and
-    /// `width` twips wide, a row's cells laid out again for the part `again` of it
-    /// ([`laid_again`]) where given; `None` where it cannot be.
-    fn room(&self, item: usize, left: i64, width: i64, again: Option<&(usize, RowPart)>) -> Option<TableRoom>;
+    /// Flow item `item`'s table laid out in the room `at`, a row's cells laid out again
+    /// for the part `again` of it ([`laid_again`]) where given; `None` where it cannot be.
+    fn room(&self, item: usize, at: RoomAt, again: Option<&(usize, RowPart)>) -> Option<TableRoom>;
 }
 
 /// What laying a table out reads and keeps: the document and its model, the faces, the
@@ -453,6 +469,8 @@ pub struct TableJob<'a> {
     pub table: &'a Table,
     /// Its section.
     pub section: &'a SectionGeometry,
+    /// The width its columns are sized for, twips, where not its section's column's.
+    pub sized: Option<i64>,
     /// The paragraph before it, if one is.
     pub previous: Option<&'a Paragraph>,
     /// Its paragraphs' list labels, in document order (nested tables' included).

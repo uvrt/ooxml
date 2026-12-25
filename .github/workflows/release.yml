@@ -34,6 +34,7 @@ on:
       - .github/workflows/release.yml
       - tools/release_notes.py
       - tools/check_release_install.sh
+      - tools/check_core_draws.py
       - tools/simple_index.py
       - .github/workflows/rust-wheels.yml
       - .github/workflows/advisories.yml
@@ -108,23 +109,7 @@ jobs:
         run: |
           python -m venv /tmp/verify
           /tmp/verify/bin/python -m pip install --no-index --find-links dist ooxml-core
-          cd /tmp
-          /tmp/verify/bin/python - "$GITHUB_WORKSPACE/python/pptx-agent/tests/fixtures/sample.pptx" <<'PY'
-          import json, sys
-          from importlib.metadata import version
-          from pathlib import Path
-          import ooxml_core, ooxml_fonts
-          assert Path(ooxml_core.FONT_BUNDLE).resolve() == ooxml_fonts.FILES_DIR, "ooxml-core did not find ooxml-fonts"
-          assert not hasattr(ooxml_core, "_alloc_stats"), "a released wheel counts allocations (alloc-count)"
-          session = ooxml_core.Host().session()
-          doc = session.open(Path(sys.argv[1]).read_bytes(), name="sample.pptx")
-          text, files, _ = session.call("render", json.dumps({"doc": doc, "slides": ["1"]}))
-          reply = json.loads(text)
-          assert reply.get("ok", True) and len(files) == 1, reply
-          name, kind, png = files[0]
-          assert png.startswith(b"\x89PNG\r\n\x1a\n"), (name, kind, png[:8])
-          print("ooxml-core", version("ooxml-core"), "drew", name, len(png), "bytes")
-          PY
+          /tmp/verify/bin/python tools/check_core_draws.py
       # assets/: the files of the distributions this release raises, the ones it attaches.
       - name: Release notes, and the release's files
         run: |
@@ -139,10 +124,62 @@ jobs:
             assets/
             notes.md
 
+  # The oldest system the wheels are for, on both architectures: glibc 2.28 (the image the
+  # wheels are built in, which has every Python) with Python 3.11, and with the free-threaded
+  # 3.15.  The image has no Rust, and ooxml-core is taken as a wheel only.
+  check-oldest:
+    name: check the install (glibc 2.28, ${{ matrix.arch }})
+    needs: [python, rust]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, os: ubuntu-latest }
+          - { arch: aarch64, os: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          merge-multiple: true
+          path: dist/
+      - name: The image has glibc 2.28 and Python 3.11, and the packages install and run
+        run: |
+          docker run --rm -i -v "$PWD:/io" -w /io -e PIP_ONLY_BINARY=ooxml-core -e PIP_ROOT_USER_ACTION=ignore \
+            "quay.io/pypa/manylinux_2_28_${{ matrix.arch }}:latest" bash -euo pipefail <<'SH'
+          export PYTHON=/opt/python/cp311-cp311/bin/python
+          getconf GNU_LIBC_VERSION
+          "$PYTHON" -c 'import platform, sys; print(sys.version, *platform.libc_ver()); sys.exit(None if sys.version_info[:2] == (3, 11) and platform.libc_ver() == ("glibc", "2.28") else "not Python 3.11 on glibc 2.28")'
+          for p in cp311-cp311 cp315-cp315t; do
+            "/opt/python/$p/bin/python" -m venv "/tmp/$p"
+            "/tmp/$p/bin/python" -m pip install -q --no-index --find-links dist ooxml-core
+            "/tmp/$p/bin/python" tools/check_core_draws.py
+          done
+          # The image has no fonts, and Word documents are laid out with the system's
+          # (python/docx2svg/README.md).
+          dnf -y -q install google-crosextra-carlito-fonts google-crosextra-caladea-fonts liberation-fonts < /dev/null
+          bash tools/check_release_install.sh dist < /dev/null
+          SH
+      # pip takes the sdist there, whose backend (python/ooxml-core/build_backend.py) stops
+      # before it downloads Rust.
+      - name: On glibc 2.17 the install stops with the reason
+        run: |
+          docker run --rm -i -v "$PWD:/io:ro" -w /io -e PIP_ROOT_USER_ACTION=ignore \
+            "quay.io/pypa/manylinux2014_${{ matrix.arch }}:latest" bash -euo pipefail <<'SH'
+          getconf GNU_LIBC_VERSION
+          /opt/python/cp311-cp311/bin/python -m venv /tmp/old
+          if /tmp/old/bin/python -m pip install --find-links dist ooxml-core > /tmp/log 2>&1; then
+            echo "it installed"; exit 1
+          fi
+          cat /tmp/log
+          grep -q "ooxml-core needs glibc 2.28 or later, and this system has glibc 2.17" /tmp/log
+          if grep -qi puccinialin /tmp/log || [ -e /root/.cache/puccinialin ]; then echo "it fetched Rust"; exit 1; fi
+          SH
+
   release:
     name: release
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [check, index, dependencies]
+    needs: [check, check-oldest, index, dependencies]
     runs-on: ubuntu-latest
     permissions:
       contents: write

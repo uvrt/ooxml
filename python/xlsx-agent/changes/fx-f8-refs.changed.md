@@ -1,0 +1,3 @@
+- `INDIRECT`, `OFFSET` and ranges between two references (`A1:INDEX(B1:B9,3)`) are calculated as Excel does, with every formula that rests on them; so are defined names whose formula gives a reference (`OFFSET(Stock!$B$2,0,0,COUNT(Stock!$B:$B),1)`, the dynamic range) inside other formulas.
+  - `INDIRECT` takes A1 and R1C1 text, other sheets, whole rows and columns, and names of cells. A text that spells no reference is `#REF!`, as in Excel.
+  - Not calculated, with the reason: another workbook's cells, an array of references (`SUMPRODUCT(INDIRECT("A"&ROW(1:3)))`), names of a relative reference. The cause never says the text `INDIRECT` was given.

@@ -362,10 +362,10 @@ pub(super) fn rect(rule: &Rule, ink: Ink<'_>) -> Element {
 /// A rule's place in what is drawn under the text, `None` for one drawn over it.
 pub(super) fn under_rank(kind: &str) -> Option<u8> {
     match kind {
-        "table-border" => Some(0),
-        "cell-shading" => Some(1),
-        "paragraph-shading" => Some(2),
-        "shading" | "highlight" => Some(3),
+        // In the order made: a table's before those nested in it (`super::table_rules`).
+        "table-border" | "cell-shading" | "cell-paragraph-shading" | "cell-paragraph-border" => Some(0),
+        "paragraph-shading" => Some(1),
+        "shading" | "highlight" => Some(2),
         _ => None,
     }
 }

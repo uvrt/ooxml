@@ -25,13 +25,13 @@ use super::own_numbers::Own;
 use super::pair::{cnv_pr, follow_pair, Colouring, Known, Pair, CHANGED_BY_COPY, COLOURS, MEMBERS, OWN};
 use super::restack::moved;
 use super::whose::Why;
-use super::SameLayout;
+use super::{near_all, SameLayout};
 use crate::args::FollowSampleRemove;
 use crate::checks::Measuring;
 use crate::edit::{DeckEdit, Working};
 use crate::like_shapes::top_elements;
 use crate::place::slide_again;
-use ooxml_slides::copies_of::{identities, telling, Telling};
+use ooxml_slides::copies_of::{identities, telling, Found, Telling};
 use ooxml_slides::matching::{match_shapes, SlideShape};
 use ooxml_slides::reshape::shape_at;
 use ooxml_slides::{Deck, ShapeIndex};
@@ -151,7 +151,7 @@ pub fn following_json(
     copies: &[CopyFollow],
     kept: &[Value],
     preview: bool,
-    near: Option<&Value>,
+    found: Option<&Found>,
     brief: bool,
 ) -> Value {
     let followed = copies.iter().filter(|c| c.is_changed()).count();
@@ -167,13 +167,20 @@ pub fn following_json(
     if !kept.is_empty() {
         data.insert("kept_boxes".into(), Value::from(kept));
     }
-    if let Some(near) = near {
+    if let Some(found) = found {
+        let by_record = if found.by_record {
+            ", or the record a copy keeps of its sample"
+        } else {
+            ""
+        };
         data.insert(
             "found_by".into(),
-            Value::from("same layout, at least half of the sample's shapes by id and name"),
+            Value::from(format!(
+                "same layout, at least half of the sample's shapes by id and name{by_record}"
+            )),
         );
-        if near.as_array().is_some_and(|n| !n.is_empty()) {
-            data.insert("near".into(), near.clone());
+        if !found.near.is_empty() {
+            data.insert("near".into(), near_all(found));
         }
     }
     Value::Object(data)

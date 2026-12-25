@@ -12,7 +12,7 @@ use super::{area_of, holds, note_fact, shared_text, BuiltinFormats, ReadSettings
 use crate::book::SheetEntry;
 use crate::store::facts::Fact;
 use crate::store::notes::CellFacts;
-use crate::store::{FormulaKind, Kind};
+use crate::store::Kind;
 use crate::{Area, Cell, SheetsError, Workbook};
 
 /// What a whole pass over `sheet` with `settings` finds of it ([`super::read_cells`]'s facts),
@@ -72,7 +72,7 @@ pub(crate) fn part_facts(
 }
 
 /// What a typing pass reads before the sheet, refused as it refuses it: the shared strings.
-fn before_the_sheet(
+pub(crate) fn before_the_sheet(
     workbook: &Workbook,
     settings: &ReadSettings,
 ) -> Result<std::sync::Arc<crate::book::SharedStrings>, SheetsError> {
@@ -97,7 +97,7 @@ impl Noted {
             Fact::Cell(cell) if cell.off_grid => {}
             Fact::Cell(cell) => {
                 let (row, column) = (cell.row, cell.column);
-                if let Some((FormulaKind::Array, reference)) = cell.formula {
+                if let Some((_, reference)) = cell.formula.filter(|(kind, _)| kind.fills()) {
                     let written = reference.filter(|r| !r.is_empty()).map_or_else(
                         || crate::address::column_letters(column).unwrap_or_default() + &row.to_string(),
                         str::to_owned,

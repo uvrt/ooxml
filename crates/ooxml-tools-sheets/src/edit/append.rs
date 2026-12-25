@@ -38,11 +38,13 @@ use ooxml_tools::{Done, ErrorCode, Refusal, ToolError, ToolResult, TryCall, WayO
 use serde_json::{Map, Value};
 
 /// The written reply's keys an append's reply carries (0.1's `Appended.as_dict`).
-const WRITTEN_KEYS: [&str; 11] = [
+const WRITTEN_KEYS: [&str; 13] = [
     "written",
     "changed",
     "invalid",
     "unchecked",
+    "not_calculated",
+    "more_not_calculated",
     "one_of_many",
     "one_of_many_cut",
     "other_value",

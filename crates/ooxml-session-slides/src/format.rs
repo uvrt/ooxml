@@ -9,6 +9,7 @@
 //! Must not: change a deck but through the store, or keep state a refused call left: a
 //! refused call changes nothing.
 
+use crate::addresses::Addressed;
 use crate::call::SlidesCall;
 use crate::check_memo::CheckMemos;
 use crate::deck_reads::DeckReads;
@@ -25,8 +26,9 @@ use ooxml_session::assets::AssetSearch;
 use ooxml_session::problems::Problem;
 use ooxml_session::{
     each_declared, AnyVersion, CallContext, DocKind, Finished, Format, FormatDoc, FormatRun, LockSpent, NewDocument,
-    OpenEnv, Registry, SessionError, StoreClock, Stored, StoredDoc,
+    OpenEnv, Registry, SessionError, StoreClock, Stored, StoredDoc, WithState,
 };
+use ooxml_slides::given::Given;
 use ooxml_slides::touched::{Entry, SheetKind};
 use ooxml_slides::validate::Validator;
 use ooxml_slides::{is_deck, Deck, PartModels, SlidesError, EMU_PER_POINT};
@@ -40,11 +42,12 @@ use ooxml_tools::{CallEnv, Holding, OpEffects, Tool, ToolError, ToolResult};
 use ooxml_tools_slides::{clock_at, DeckEdit, DeckEditor, Edited, FIND_ASSET};
 use serde_json::{Map, Value};
 use std::any::Any;
-use std::borrow::Cow;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, RwLock};
 
 /// Where a deck's internal errors say they came from.
 const WHERE: &str = "session-slides";
+/// The state's field of the addresses given that name another editor's.
+const GIVEN: &str = "given";
 
 /// PowerPoint decks, as a session holds them.
 #[derive(Debug, Clone)]
@@ -104,36 +107,14 @@ pub(crate) fn asset_search(assets: bool) -> Option<AssetSearch> {
     })
 }
 
-impl Format for SlidesFormat {
-    fn kind(&self) -> DocKind {
-        DocKind::Pptx
-    }
-
-    fn register(&self, tools: &mut Registry) {
-        register(tools, self.assets);
-    }
-
-    fn asset_search(&self) -> Option<AssetSearch> {
-        asset_search(self.assets)
-    }
-
-    fn host_facts(&self) -> Vec<(String, HostFacts)> {
-        ooxml_tools_slides::host_facts()
-    }
-
-    fn tool_hints(&self) -> Vec<(String, String)> {
-        ooxml_tools_slides::TOOL_HINTS
-            .iter()
-            .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
-            .collect()
-    }
-
-    /// A deck keeps a redline: its changed slides' hidden copies, written as it is saved.
-    fn takes_redline(&self) -> bool {
-        true
-    }
-
-    fn open(&self, package: Package, env: &OpenEnv<'_>) -> Result<Arc<dyn FormatDoc>, SessionError> {
+impl SlidesFormat {
+    /// `package` opened, the addresses `given` before naming another editor's.
+    fn open_given(
+        &self,
+        package: Package,
+        given: Given,
+        env: &OpenEnv<'_>,
+    ) -> Result<Arc<dyn FormatDoc>, SessionError> {
         // with a redline, the deck held never has its copies; its app.xml describes the file
         let (package, app, redline) = match env.redline {
             Some(asked) => {
@@ -167,7 +148,7 @@ impl Format for SlidesFormat {
         let deck = decks.read(&package).map_err(SessionError::format)?;
         let clock = Arc::new(StoreClock(Arc::clone(&env.context.clock)));
         let stored = Stored::new(Store::new(
-            DeckDoc::opened_with_app(package.clone(), app),
+            DeckDoc::opened_with_app(package.clone(), app).with_given(given),
             env.store,
             clock,
         ));
@@ -202,6 +183,56 @@ impl Format for SlidesFormat {
             ),
             feed,
         }))
+    }
+}
+
+impl Format for SlidesFormat {
+    fn kind(&self) -> DocKind {
+        DocKind::Pptx
+    }
+
+    fn register(&self, tools: &mut Registry) {
+        register(tools, self.assets);
+    }
+
+    fn asset_search(&self) -> Option<AssetSearch> {
+        asset_search(self.assets)
+    }
+
+    fn host_facts(&self) -> Vec<(String, HostFacts)> {
+        ooxml_tools_slides::host_facts()
+    }
+
+    fn tool_hints(&self) -> Vec<(String, String)> {
+        ooxml_tools_slides::TOOL_HINTS
+            .iter()
+            .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+            .collect()
+    }
+
+    /// A deck keeps a redline: its changed slides' hidden copies, written as it is saved.
+    fn takes_redline(&self) -> bool {
+        true
+    }
+
+    fn open(&self, package: Package, env: &OpenEnv<'_>) -> Result<Arc<dyn FormatDoc>, SessionError> {
+        self.open_given(package, Given::default(), env)
+    }
+
+    /// With the addresses given before it was saved that name another editor's
+    /// ([`SlidesDoc`]'s `state`).
+    fn open_with_state(&self, package: Package, state: &str, env: &OpenEnv<'_>) -> Result<WithState, SessionError> {
+        let given = serde_json::from_str(state)
+            .ok()
+            .and_then(|state: Value| Given::from_json(state.get(GIVEN)?))
+            .ok_or_else(|| SessionError::StateRefused {
+                kind: DocKind::Pptx,
+                reason: Some("the state is not one saved of a deck: open it without".to_owned()),
+            })?;
+        Ok(WithState {
+            doc: self.open_given(package, given, env)?,
+            numbers: None,
+        })
     }
 
     fn detect(&self, bytes: &[u8], name: &str) -> bool {
@@ -342,6 +373,7 @@ impl SlidesDoc {
             decks: &self.decks,
             caller,
             txn: None,
+            sent: &[],
             made: &made,
             office: &self.office,
         };
@@ -536,7 +568,7 @@ impl FormatDoc for SlidesDoc {
     /// The version's package with its redline copies where it has a redline, `app.xml`
     /// brought up to date with the slides it changed since the deck was opened (0.1's
     /// `write_replacements`; [`ooxml_slides::saving::saved_as`]).
-    fn save(&self, at: &AnyVersion, _checked: bool) -> Result<ooxml_session::FormatSaved, SessionError> {
+    fn save(&self, at: &AnyVersion, _how: ooxml_session::SaveHow) -> Result<ooxml_session::FormatSaved, SessionError> {
         let deck = self.deck(at)?;
         let opened = self.decks.read(&app_base(at)).map_err(SessionError::format)?;
         let guard = self.redline.read().unwrap_or_else(PoisonError::into_inner);
@@ -596,9 +628,14 @@ impl FormatDoc for SlidesDoc {
     }
 
     fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult {
-        let deck = match self.deck(run.doc.any()) {
-            Ok(deck) => deck,
-            Err(error) => return ToolResult::failed(ToolError::internal(error.to_string(), WHERE)),
+        let given = given_at(run.doc.any());
+        let read = self
+            .deck(run.doc.any())
+            .map_err(|error| ToolError::internal(error.to_string(), WHERE))
+            .and_then(|deck| Ok((deck, Addressed::of(&given, tool, run.arguments)?)));
+        let (deck, Addressed { arguments, sent }) = match read {
+            Ok(read) => read,
+            Err(error) => return ToolResult::failed(error),
         };
         let memo = self.checks.at(run.doc.any().seq());
         // a save's redline: its bases, held for the call (a refresh or an accept waits)
@@ -614,18 +651,16 @@ impl FormatDoc for SlidesDoc {
             base_of: lookup,
         });
         // read again only for a save: the deck as opened is what app.xml is brought up to date from
-        let opened = match tool.spec().name.as_str() {
-            "save_document" => match self.decks.read(&app_base(run.doc.any())) {
-                Ok(opened) => Some(opened),
-                Err(error) => return ToolResult::failed(ToolError::internal(error.to_string(), WHERE)),
-            },
-            _ => None,
+        let opened = match saving.then(|| self.decks.read(&app_base(run.doc.any()))).transpose() {
+            Ok(opened) => opened,
+            Err(error) => return ToolResult::failed(ToolError::internal(error.to_string(), WHERE)),
         };
         let editor = CallEditor {
             store: self.stored.store(),
             decks: &self.decks,
             caller: &run.context.caller,
             txn: run.txn,
+            sent: &sent,
             made: run.made,
             office: &self.office,
         };
@@ -649,11 +684,7 @@ impl FormatDoc for SlidesDoc {
                 kept: run.context.kept.as_deref(),
                 fonts: self.raster.as_deref().map(SlideRaster::fonts),
             },
-            sources: ooxml_tools_slides::DeckSources {
-                rows: &run.context.values.sources,
-                merge: run.context.sources_merge.as_deref().map(|m| m as _),
-                locale: run.locale,
-            },
+            sources: sources_of(run),
             checking: ooxml_tools_slides::DeckChecking {
                 minimums: &self.min_text_size,
                 memo: Some(&memo),
@@ -674,8 +705,9 @@ impl FormatDoc for SlidesDoc {
             effects: &mut effects,
             typed: run.typed,
         };
-        let mut result = run_named(&deck, tool, run.arguments, &mut env);
+        let mut result = run_named(&deck, tool, arguments, &mut env);
         effects.give_to(&mut result);
+        crate::addresses::said(&given, &mut result);
         result
     }
 
@@ -710,10 +742,12 @@ impl FormatDoc for SlidesDoc {
             return None;
         }
         let current = txn.and_then(|t| t.current::<DeckDoc>()).map(Stored::<DeckDoc>::any);
-        let deck = self
-            .deck(current.as_ref().unwrap_or(at))
-            .map_err(|e| ToolError::internal(e.to_string(), WHERE));
-        Some(deck.and_then(|deck| ooxml_tools_slides::slide_refs::slide_number(&deck, name)))
+        let at = current.as_ref().unwrap_or(at);
+        let deck = self.deck(at).map_err(|e| ToolError::internal(e.to_string(), WHERE));
+        Some(deck.and_then(|deck| {
+            let name = crate::addresses::in_text(&given_at(at), name)?;
+            ooxml_tools_slides::slide_refs::slide_number(&deck, &name)
+        }))
     }
 
     /// The save gate's comparison. A version that cannot be read as a deck is one new
@@ -900,10 +934,13 @@ impl FormatDoc for SlidesDoc {
         crate::new_deck::made_reply(&self.deck(at).ok()?, id)
     }
 
-    /// None: a deck keeps no state beside its bytes. Its seen-id ledger is not saved, so
-    /// after a reopen only the file's ids count (as in pptx-agent 0.1 and PowerPoint).
-    fn state(&self, _at: &AnyVersion) -> Option<String> {
-        None
+    /// The addresses given here that name another editor's since their version came in, which
+    /// the file does not say; none where there are none, as in a deck no version came in to.
+    /// Its seen-id ledger is not saved, so after a reopen only the file's ids count (as in
+    /// pptx-agent 0.1 and PowerPoint).
+    fn state(&self, at: &AnyVersion) -> Option<String> {
+        let given = given_at(at);
+        (!given.is_empty()).then(|| serde_json::json!({ GIVEN: given.to_json() }).to_string())
     }
 
     fn as_any(&self) -> &dyn Any {
@@ -911,43 +948,35 @@ impl FormatDoc for SlidesDoc {
     }
 }
 
-/// `tool` run on `deck` with the arguments `given`, a placeholder named on its slide
-/// (`s:257/title`) read as its shape's address.
-fn run_named(deck: &Deck, tool: &dyn Tool, given: &Map<String, Value>, env: &mut CallEnv<'_>) -> ToolResult {
-    match placeholders_named(deck, tool, given) {
-        Ok(arguments) => tool.run(&arguments, env),
-        Err(error) => ToolResult::failed(error),
+/// `tool` run on `deck` with the arguments `given`, each shape or placeholder named on its
+/// slide (`s:257/title`), where the tool takes an address, read as that shape's address on
+/// `deck`, the version the call reads ([`ooxml_tools_slides::placeholders`]).
+fn run_named(deck: &Deck, tool: &dyn Tool, given: Map<String, Value>, env: &mut CallEnv<'_>) -> ToolResult {
+    let mut arguments = Value::Object(given);
+    let paths = tool.spec().paths(Holding::Refs);
+    let read = each_declared(&mut arguments, &paths, &mut |value, field| {
+        let named = value.as_str().map_or(Ok(None), |text| {
+            ooxml_tools_slides::placeholders::named(deck, text, field)
+        })?;
+        if let Some(address) = named {
+            *value = Value::from(address);
+        }
+        Ok(())
+    });
+    match (read, arguments) {
+        (Ok(()), Value::Object(arguments)) => tool.run(&arguments, env),
+        (Ok(()), _) => ToolResult::failed(ToolError::internal("arguments read to no object", WHERE)),
+        (Err(error), _) => ToolResult::failed(error),
     }
 }
 
-/// The arguments `given` of a call of `tool` with each shape or placeholder named on its slide,
-/// where the tool takes an address, as that shape's address on `deck`, the version the call
-/// reads ([`ooxml_tools_slides::placeholders`]).
-fn placeholders_named<'r>(
-    deck: &Deck,
-    tool: &dyn Tool,
-    given: &'r Map<String, Value>,
-) -> Result<Cow<'r, Map<String, Value>>, ToolError> {
-    let mut arguments = Value::Object(given.clone());
-    let mut moved = false;
-    each_declared(
-        &mut arguments,
-        &tool.spec().paths(Holding::Refs),
-        &mut |value, field| {
-            let named = value.as_str().map_or(Ok(None), |text| {
-                ooxml_tools_slides::placeholders::named(deck, text, field)
-            })?;
-            if let Some(address) = named {
-                *value = Value::from(address);
-                moved = true;
-            }
-            Ok(())
-        },
-    )?;
-    Ok(match arguments {
-        Value::Object(arguments) if moved => Cow::Owned(arguments),
-        _ => Cow::Borrowed(given),
-    })
+/// The rows the call `run` names, as its tools read them.
+fn sources_of<'a>(run: &'a FormatRun<'_>) -> ooxml_tools_slides::DeckSources<'a> {
+    ooxml_tools_slides::DeckSources {
+        rows: &run.context.values.sources,
+        merge: run.context.sources_merge.as_deref().map(|m| m as _),
+        locale: run.locale,
+    }
 }
 
 /// The other decks the call `run` names (import's source), read as decks; any other kind of
@@ -976,6 +1005,12 @@ fn with_redlined<T>(
         bases: &bases,
         base_of: &lookup,
     }))
+}
+
+/// The addresses given that name another editor's at `at`.
+fn given_at(at: &AnyVersion) -> Given {
+    at.snapshot::<DeckDoc>()
+        .map_or_else(Given::default, |version| version.doc().given().clone())
 }
 
 /// The package whose slides `at`'s `app.xml` describes, which a save brings it up to date

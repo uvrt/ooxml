@@ -82,9 +82,12 @@ pub static SHEET_FACTS: Account = Account::new("sheet_facts");
 /// What workbooks' versions hold of the sheets they hold as their rows (`ooxml_opc::Pieces`):
 /// the rows' index, and the marks a row not written is read again from (`ooxml_zip::EntryMarks`).
 pub static SHEET_ROWS: Account = Account::new("sheet_rows");
+/// What workbooks' versions keep of the values calculated for their formulas
+/// (`ooxml_sheets::calculated`).
+pub static CALCULATED_VALUES: Account = Account::new("calculated_values");
 
 /// Every account, in the order [`held`] reports them.
-pub static ACCOUNTS: [&Account; 9] = [
+pub static ACCOUNTS: [&Account; 10] = [
     &DECK_PICTURES,
     &DECK_BACKDROPS,
     &DECK_PICTURE_PASSES,
@@ -94,6 +97,7 @@ pub static ACCOUNTS: [&Account; 9] = [
     &SESSION_MEMOS,
     &SHEET_FACTS,
     &SHEET_ROWS,
+    &CALCULATED_VALUES,
 ];
 
 /// The bytes each account holds now, by its name.

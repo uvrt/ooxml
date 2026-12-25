@@ -32,6 +32,8 @@ mod slides_effects;
 mod slides_faces;
 mod slides_follow;
 mod slides_follow_boxes;
+mod slides_follow_found;
+mod slides_foreign_refs;
 mod slides_from_workbook;
 mod slides_host;
 mod slides_many;

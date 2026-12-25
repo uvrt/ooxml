@@ -279,7 +279,11 @@ impl<'a> Builder<'a> {
                 .filter(|c| !c.is_empty())
                 .or_else(|| source.category_format_code.clone());
             let text = if shows_date(code.as_deref(), value) {
-                match ooxml_numfmt::format_serial(value, code.as_deref(), self.locale, self.chart.date1904) {
+                let written = match self.rules.region_dates {
+                    true => ooxml_numfmt::format_serial_in_region,
+                    false => ooxml_numfmt::format_serial,
+                };
+                match written(value, code.as_deref(), self.locale, self.chart.date1904) {
                     Some(text) => text,
                     None => continue,
                 }
