@@ -1,4 +1,4 @@
-//! Owns: `ppt_add_svg`'s definition (new since 0.1: decision svg-to-shapes-2026-12-25).
+//! Owns: `ppt_add_svg`'s definition (new since 0.1: decisions svg-to-shapes-2026-12-25, svg-text-wraps-2026-12-25).
 //!
 //! Must not: hold a handler.
 

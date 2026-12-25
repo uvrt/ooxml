@@ -47,6 +47,11 @@ impl Node<'_> {
         self.said.get(property).map(|v| v.trim()).filter(|v| !v.is_empty())
     }
 
+    /// The names of all that is said of it.
+    pub(super) fn names(&self) -> impl Iterator<Item = &str> {
+        self.said.keys().map(String::as_str)
+    }
+
     /// The id its `href` names, in this SVG.
     pub(super) fn href(&self) -> Option<&str> {
         self.get("href")?.strip_prefix('#')
@@ -57,6 +62,8 @@ impl Node<'_> {
 pub(super) struct Document<'a> {
     nodes: Vec<Node<'a>>,
     ids: HashMap<&'a str, usize>,
+    /// What of the `style` elements matches nothing here, in words.
+    pub unmatched: Vec<&'static str>,
 }
 
 impl<'a> Document<'a> {
@@ -68,6 +75,7 @@ impl<'a> Document<'a> {
         let mut document = Document {
             nodes: Vec::new(),
             ids: HashMap::new(),
+            unmatched: Vec::new(),
         };
         document.add(root, None, None, most)?;
         document.style()?;
@@ -88,10 +96,13 @@ impl<'a> Document<'a> {
         if let Some(id) = element.attribute(None, "id") {
             self.ids.entry(id).or_insert(at);
         }
-        // (xlink:href as href, which says the same; its own wins)
+        // (xlink:href as href, which says the same; its own wins; an editor's own are not SVG's)
         let mut said: HashMap<String, String> = HashMap::new();
         for attribute in element.attributes() {
             let name = attribute.name.local();
+            if attribute.name.namespace().is_some() && !matches!(name, "href" | "space") {
+                continue;
+            }
             let limited = !matches!(name, "d" | "points" | "style");
             if limited && attribute.value.len() > VALUE_LIMIT {
                 continue;
@@ -116,6 +127,11 @@ impl<'a> Document<'a> {
             }
         }
         Ok(at)
+    }
+
+    /// How many elements it has.
+    pub(super) fn len(&self) -> usize {
+        self.nodes.len()
     }
 
     pub(super) fn node(&self, at: usize) -> Option<&Node<'a>> {
@@ -157,6 +173,7 @@ impl<'a> Document<'a> {
                 "the SVG's styles are longer than {STYLE_LIMIT} bytes"
             )));
         }
+        self.unmatched = unmatched(&sheet);
         let rules = StyleSheet::parse(&sheet).rules;
         if rules.len() > RULES_LIMIT {
             return Err(SvgError(format!("the SVG has more than {RULES_LIMIT} style rules")));
@@ -202,12 +219,26 @@ impl<'a> Document<'a> {
                     ];
                     let parts = parts.map(|(part, v)| (part.to_owned(), v.unwrap_or("normal").to_owned()));
                     node.said.extend(parts);
+                    continue;
                 }
                 node.said.insert(name, value);
             }
         }
         Ok(())
     }
+}
+
+/// What of `sheet` matches nothing here, in words.
+fn unmatched(sheet: &str) -> Vec<&'static str> {
+    let unlike = [":not(", ":is(", ":where(", ":nth-", ":last-", ":only-", "::"];
+    let rules = sheet
+        .contains('@')
+        .then_some("@media, @font-face and other @ rules are not read");
+    let selectors = unlike
+        .iter()
+        .any(|s| sheet.contains(s))
+        .then_some("a selector with :nth-child(), :not() or the like matches nothing: use a class");
+    rules.into_iter().chain(selectors).collect()
 }
 
 /// The custom properties an SVG sets, and how many more `var()` are written in, how deep.

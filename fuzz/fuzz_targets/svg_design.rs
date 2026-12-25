@@ -1,5 +1,6 @@
 //! Any text as a drawing (`ppt_add_svg`): an error that says why, or no more shapes than the
-//! limit, each with a place, an outline and a shadow a slide can have; never a panic.
+//! limit, each with a place, an outline, a shadow and a width to wrap at a slide can have, each
+//! note once for its element; never a panic.
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
@@ -15,6 +16,8 @@ fn held(items: &[Item]) -> usize {
         Made::Text(block) => {
             near(block.at.0);
             near(block.at.1);
+            assert!(block.width.is_none_or(|w| w > 0.0 && w <= MAX_COORDINATE));
+            assert!(block.pitch.is_none_or(f64::is_finite));
             1
         }
         Made::Shape(shape) => {
@@ -34,7 +37,14 @@ fn held(items: &[Item]) -> usize {
 fuzz_target!(|text: &str| {
     let Ok(tree) = parse_svg(text.as_bytes()) else { return };
     match read(tree.root(), (0.0, 0.0, 960.0, 540.0), &|_| Some([1, 2, 3])) {
-        Ok(design) => assert!(held(&design.items) <= MAX_ELEMENTS),
+        Ok(design) => {
+            assert!(held(&design.items) <= MAX_ELEMENTS);
+            let mut notes: Vec<_> = design.notes.iter().map(|n| (&n.label, &n.what)).collect();
+            notes.sort_unstable();
+            notes.dedup();
+            assert_eq!(notes.len(), design.notes.len());
+            assert!(design.notes.iter().all(|n| n.size.is_finite()));
+        }
         Err(error) => assert!(!error.0.is_empty()),
     }
 });

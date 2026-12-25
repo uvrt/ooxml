@@ -807,7 +807,7 @@ fn is_svg_picture(shape: &Element) -> bool {
 }
 
 /// The non-visual properties' tag of a shape element.
-fn nv_tag(kind: &str) -> &'static str {
+pub(super) fn nv_tag(kind: &str) -> &'static str {
     match kind {
         "sp" => "nvSpPr",
         "pic" => "nvPicPr",
