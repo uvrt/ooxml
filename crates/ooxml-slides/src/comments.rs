@@ -8,17 +8,20 @@
 //!
 //! The parts, as 0.1 measured them on PowerPoint for Mac: the authors in `ppt/authors.xml`
 //! (related from the presentation); one comments part per slide,
-//! `ppt/comments/modernComment_<sldId hex>_0.xml`, related from the slide and named again in
-//! the slide's `p:extLst` (a `p:ext` holding `p188:commentRel`, first); a thread `p188:cm`
-//! anchored by `pc:sldMkLst` (its slide) or `ac:deMkLst` (a shape: the moniker of its kind,
-//! its `cNvPr` id and its `a16:creationId`, else the nil GUID); threads in order of
-//! `created`. Ids are uuid5 GUIDs of the content and the call's date, so the same calls give
+//! `ppt/comments/modernComment_<sldId hex>_<creation id hex>.xml`, related from the slide and
+//! named again in the slide's `p:extLst` (a `p:ext` holding `p188:commentRel`, first); a thread
+//! `p188:cm` anchored by `pc:sldMkLst` (its slide, by `sldId` and its `p14:creationId`) or
+//! `ac:deMkLst` (a shape: the moniker of its kind, its `cNvPr` id and its `a16:creationId`,
+//! else the nil GUID); threads in order of `created`. A slide without a creation id is 0, in
+//! the name too; a thread that names 0 on a slide that has one is found by its `sldId`, here
+//! and in PowerPoint, which gives it the id when it saves (observation
+//! comment-slide-ids-2026-12-25). Ids are uuid5 GUIDs of the content and the call's date, so the same calls give
 //! the same bytes; a comment's address is `c:` and its GUID's first eight hex digits.
 //!
 //! Must not: decide what a call may do (the tool does), or stamp, measure or commit.
 
 use crate::new_parts::{a, A, R};
-use crate::slide_list::without_comments;
+use crate::slide_list::{creation_id_of, without_comments};
 use crate::{ShapeIndex, SlideEntry, SlidesError};
 use ooxml_base::uuid::{braced_upper, uuid5};
 use ooxml_opc::name::rels_for;
@@ -53,7 +56,6 @@ const REL_LEGACY: &str = "http://schemas.openxmlformats.org/officeDocument/2006/
 const REL_LEGACY_AUTHORS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/commentAuthors";
 /// The slide's `p:ext` naming its comments part.
 const COMMENT_REL_URI: &str = "{6950BFC3-D8DA-4A85-94F7-54DA5524770B}";
-const SLIDE_CREATION_URI: &str = "{BB962C8B-B14F-4D97-AF65-F5344CB8AC3E}";
 const SHAPE_CREATION_URI: &str = "{FF2B5EF4-FFF2-40B4-BE49-F238E27FC236}";
 const NIL_GUID: &str = "{00000000-0000-0000-0000-000000000000}";
 /// The namespace of the ids made here (0.1's `_IDS`, 6b1f5c1e-3a52-4f0b-9d4e-7a0c2b9e5d11).
@@ -522,22 +524,22 @@ impl ShapeAnchor {
             address: address.to_owned(),
             moniker,
             cnv_id: cnv_id?.to_owned(),
-            creation: creation_id(element, SHAPE_CREATION_URI, "creationId", "id"),
+            creation: creation_id(element),
         })
     }
 }
 
-/// The creation id an extension `uri` below `element` (itself included) holds: the first.
-fn creation_id(element: &Element, uri: &str, tag: &str, attribute: &str) -> Option<String> {
-    if matches!(local(element), "ext") && attr(element, "uri") == Some(uri) {
-        if let Some(value) = first(element, tag)
-            .and_then(|n| attr(n, attribute))
+/// The `a16:creationId` `element` (itself included) holds: the first.
+fn creation_id(element: &Element) -> Option<String> {
+    if matches!(local(element), "ext") && attr(element, "uri") == Some(SHAPE_CREATION_URI) {
+        if let Some(value) = first(element, "creationId")
+            .and_then(|n| attr(n, "id"))
             .filter(|v| !v.is_empty())
         {
             return Some(value.to_owned());
         }
     }
-    elements(element).find_map(|inner| creation_id(inner, uri, tag, attribute))
+    elements(element).find_map(creation_id)
 }
 
 /// `Dana Reviewer` -> `DR`: the first letter of each word, at most three.
@@ -669,13 +671,23 @@ fn declared(prefix: &str, namespace: &str, name: &str) -> Owned {
     Owned::named(Some(prefix), name, Some(namespace)).declaring(prefix, namespace)
 }
 
+/// The number of `slide`'s `p14:creationId`, 0 where it has none.
+fn slide_creation(package: &Package, slide: &SlideEntry) -> Result<u32, SlidesError> {
+    let id = creation_id_of(xml(package, &slide.part)?.root());
+    Ok(id.and_then(|id| id.parse().ok()).unwrap_or(0))
+}
+
 /// `package` with a comments part for `slide` (made, related and named in the slide's
 /// extensions where it has none); its name.
 fn with_comments_part(package: &Package, slide: &SlideEntry) -> Result<(Package, String), SlidesError> {
     if let Some(part) = comments_part(package, &slide.part)? {
         return Ok((package.clone(), part));
     }
-    let name = format!("ppt/comments/modernComment_{:X}_0.xml", slide.id);
+    let name = format!(
+        "ppt/comments/modernComment_{:X}_{:X}.xml",
+        slide.id,
+        slide_creation(package, slide)?
+    );
     let part = if package.has_part(&name) {
         unused_name(package, &format!("ppt/comments/modernComment_{:X}_{{n}}.xml", slide.id))
     } else {
@@ -794,11 +806,7 @@ pub fn with_thread(
         writing.created
     );
     let id = new_id(&package, slides, &seed)?;
-    let slide_tree = xml(&package, &slide.part)?;
-    let cid = elements(slide_tree.root())
-        .find(|e| local(e) == "extLst")
-        .and_then(|list| creation_id(list, SLIDE_CREATION_URI, "creationId", "val"))
-        .unwrap_or_else(|| "0".to_owned());
+    let cid = slide_creation(&package, slide)?.to_string();
     let sld_id = slide.id.to_string();
     let anchor = match shape {
         None => declared("pc", PC, "sldMkLst")
