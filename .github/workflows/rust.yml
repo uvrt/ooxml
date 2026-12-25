@@ -4,6 +4,10 @@ name: Rust
 # - `lint`: cargo fmt --check, cargo clippy -D warnings; `test`: cargo test --workspace in
 #   four shards, running beside each other; each with a build cache; `replay`:
 #   the host replay of every case (release);
+# - `test-aarch64`: `test`'s shards on Linux aarch64, which releases ship a wheel for (NEON code,
+#   the decoders' above all, runs nowhere else): nightly and manual runs, and a pull request that
+#   changes the picture crates or the workspace's Cargo files (tools/ci.py, RUST_JOBS); outside
+#   `required (rust)`;
 # - `differential`: python/ooxml-core/tests -- the module's session API (open, calls,
 #   refusals, limits, threads);
 # - `rust-check`: docx-agent's check-related tests, served by the Rust session;
@@ -81,6 +85,7 @@ jobs:
       data: ${{ steps.plan.outputs.rust_data }}
       sheets: ${{ steps.plan.outputs.rust_sheets }}
       stream: ${{ steps.plan.outputs.rust_stream }}
+      aarch64: ${{ steps.plan.outputs.rust_aarch64 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -131,7 +136,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.rust == 'true'
     runs-on: ubuntu-latest
-    strategy:
+    strategy: &test-shards
       fail-fast: false
       matrix:
         include:
@@ -160,7 +165,7 @@ jobs:
               cargo test -p ooxml-word-model --doc
               cargo test --workspace --exclude ooxml-word-model --exclude ooxml-oracle --exclude ooxml-word-layout \
                 --exclude ooxml-word-edit --exclude ooxml-word-pages
-    steps:
+    steps: &test-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
@@ -171,8 +176,19 @@ jobs:
         with:
           prefix-key: v1-rust
           key: test-${{ matrix.key }}
+          # aarch64 builds without a cache: the repository's caches are at GitHub's 10 GB limit.
+          save-if: ${{ runner.arch != 'ARM64' }}
       - name: cargo test
         run: ${{ matrix.run }}
+
+  # The same shards and steps on aarch64; not part of `required (rust)`.
+  test-aarch64:
+    name: rust (test aarch64, ${{ matrix.name }})
+    needs: plan
+    if: needs.plan.outputs.aarch64 == 'true'
+    runs-on: ubuntu-24.04-arm
+    strategy: *test-shards
+    steps: *test-steps
 
   # The host replay of every case (release, HOST_REPLAY_EVERY=1; lanes ran it locally before
   # 2026-12-01): crates/ooxml-oracle's tests/integration/host_goldens.rs against
@@ -554,7 +570,7 @@ jobs:
   # its signature, a pass notes "passed" on the workflow's open nightly issues.
   nightly-issue:
     name: nightly failure issue
-    needs: [plan, lint, test, replay, differential, rust-check, wheels, loom, data-bench, sheets-bench, stream-bench, oracles, presets, cargo-deny, fuzz, required-rust]
+    needs: [plan, lint, test, test-aarch64, replay, differential, rust-check, wheels, loom, data-bench, sheets-bench, stream-bench, oracles, presets, cargo-deny, fuzz, required-rust]
     if: always() && github.event_name == 'schedule'
     permissions:
       actions: read
