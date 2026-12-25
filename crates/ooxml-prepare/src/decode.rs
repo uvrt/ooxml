@@ -133,8 +133,8 @@ pub(crate) fn jpeg<P: Reopen>(part: P, options: &Options, allowed: &Allowed) -> 
     let choice = allowed.choice(kind, scaled.0.max(scaled.1).div_ceil(step), &mut notes);
     let mut overview = Overview::new(scaled, step, choice)?;
     let mut row = Vec::new();
-    while source.next(&mut row)? {
-        overview.row(row.as_chunks::<4>().0.iter().copied())?;
+    while let Some(times) = source.run()? {
+        overview.rows(source.row(&mut row), times)?;
     }
     let reduction = ((size.0 + scaled.0 / 2) / scaled.0.max(1)).max(1) * step;
     let (overview, encoding) = overview.finish(size, reduction, &mut notes)?;

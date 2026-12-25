@@ -282,6 +282,39 @@ fn tiles_are_crops() {
     }
 }
 
+/// A page of one bit a pixel (reduced on its packed bits) prepares to what the same picture in
+/// a PNG does: overview, tiles and their detail, at source size, halved and reduced.
+#[test]
+fn one_bit_pages_prepare_as_the_same_png() {
+    let bilevel = |name: &str| ["bilevel", "palette1", "grey1"].iter().any(|n| name.starts_with(n));
+    let pages: Vec<_> = EXACT.into_iter().filter(|(name, _)| bilevel(name)).collect();
+    assert!(pages.len() >= 4, "{}", pages.len());
+    for (name, data) in pages {
+        let mut same = Vec::new();
+        let mut encoder = png::Encoder::new(&mut same, W, H);
+        encoder.set_color(png::ColorType::Rgb);
+        let pixels: Vec<u8> = (0..H)
+            .flat_map(|y| (0..W).flat_map(move |x| expected(name, x, y)[..3].to_vec()))
+            .collect();
+        let mut writer = encoder.write_header().unwrap();
+        writer.write_image_data(&pixels).unwrap();
+        writer.finish().unwrap();
+        for (side, tile, most) in [(8, 16, 64), (8, 10, 4), (5, 9, 2), (64, 16, 64)] {
+            let options = Options {
+                max_tiles: most,
+                ..png_options(side, tile)
+            };
+            let (page, png) = (prepare(data, &options).unwrap(), prepare(&same[..], &options).unwrap());
+            assert_eq!(page.overview, png.overview, "{name} {side}");
+            assert_eq!(page.grid, png.grid, "{name} {side}");
+            let tiles = |p: &ooxml_prepare::Prepared, part: &[u8]| -> Vec<_> {
+                p.tiles(part).unwrap().map(Result::unwrap).collect()
+            };
+            assert!(tiles(&page, data) == tiles(&png, &same), "{name} {side}");
+        }
+    }
+}
+
 /// A multi-page TIFF: its first page, noted.
 #[test]
 fn first_page_of_several() {
@@ -488,6 +521,11 @@ fn a_band_over_the_budget_is_refused_before_decoding() {
     );
     let why = refusal(&rgb_head(70_000, 10, 1));
     assert!(why.contains("a side over 65535 pixels"), "{why}");
+    let why = refusal(&rgb_head(40_000, 31_000, 16));
+    assert!(
+        why.contains("40000 x 31000 pixels (1182 Mpx), over the 1152 Mpx a picture is read within"),
+        "{why}"
+    );
 }
 
 /// Flipped bits through each fixture: an error or other pixels, never a panic.
