@@ -21,7 +21,7 @@ use ooxml_drawingml::drawable::{
 };
 use ooxml_drawingml::layout::table::row_heights;
 use ooxml_drawingml::layout::Autofit;
-use ooxml_scene::markup::{Attr, Element, Op, Sep, Tag, Value};
+use ooxml_scene::markup::{Attr, Command, Element, Op, Sep, Tag, Value};
 use std::sync::Arc;
 
 /// Translate, then turn about the centre, then flip: PowerPoint's order.
@@ -242,7 +242,33 @@ fn drawn_geometry(
         return drawn;
     }
     fill.extend(line);
+    let dashed = outline
+        .and_then(|o| o.custom_dash.as_ref())
+        .is_some_and(|d| !d.is_empty());
+    let geometry = if dashed && geometry.tag == Tag::Ellipse {
+        begun_left(&geometry)
+    } else {
+        geometry
+    };
     styled(geometry, fill)
+}
+
+/// `ellipse` as a path from its left clockwise, where its dashes begin as PowerPoint draws it
+/// (powerpoint/observations/svg-paint.json); an SVG's begin at the right.
+fn begun_left(ellipse: &Element) -> Element {
+    let own = |name: &str| match ellipse.attrs.iter().find(|a| a.name == name).map(|a| &a.value) {
+        Some(Value::Num(v)) => *v,
+        _ => 0.0,
+    };
+    let (cx, cy, rx, ry) = (own("cx"), own("cy"), own("rx"), own("ry"));
+    let half = |to: f64| Command::new('A', vec![rx, ry, 0.0, 0.0, 1.0, to, cy]);
+    let path = vec![
+        Command::new('M', vec![cx - rx, cy]),
+        half(cx + rx),
+        half(cx - rx),
+        Command::new('Z', Vec::new()),
+    ];
+    Element::empty(Tag::Path).with("d", Value::Path(path))
 }
 
 /// What a line straight across or down draws within, its arrowheads too: it has no box a

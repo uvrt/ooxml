@@ -175,7 +175,9 @@ fn a_groups_effects_are_those_of_its_members_together() {
     assert!(has_filter(&drawn(&group, POWERPOINT).0));
 }
 
-/// Half the outline's alpha is nothing left, two radii in is whole.
+/// A soft edge first moves the outline in, in two steps of a blur cut off, then blurs it by a third
+/// of its radius: 0.88 of the radius inside, at half (measured), and as strong on a shape about as
+/// small (powerpoint/observations/svg-paint.json).
 #[test]
 fn a_soft_edge_is_gone_at_the_outline() {
     let effects = Effects {
@@ -183,20 +185,18 @@ fn a_soft_edge_is_gone_at_the_outline() {
         ..Effects::default()
     };
     let (_, defs) = drawn(&boxed(at(100.0, 50.0), effects), POWERPOINT);
-    let table = defs
-        .split("tableValues\", value: Word(\"")
-        .nth(1)
-        .unwrap()
-        .split('"')
-        .next()
-        .unwrap();
-    let values: Vec<f64> = table.split(' ').map(|v| v.parse().unwrap()).collect();
-    assert_eq!(values.len(), 65);
-    assert!(values.windows(2).all(|w| w.first() <= w.last()));
-    let at = |share: f64| *values.get((share * 64.0).round() as usize).unwrap();
-    assert!(at(0.5) < 0.01);
-    assert!((at(0.811) - 0.5).abs() < 0.05, "0.88 of the radius in: {}", at(0.811));
-    assert!(at(1.0) > 0.99);
+    let blurs: Vec<f64> = defs
+        .split("\"stdDeviation\", value: Word(\"")
+        .skip(1)
+        .map(|rest| rest.split('"').next().unwrap().parse().unwrap())
+        .collect();
+    // two steps of 4.4, each blurred by 0.6 of it, then a third of the radius
+    let expected = [2.64, 2.64, 10.0 / 3.0];
+    assert!(
+        blurs.len() == 3 && blurs.iter().zip(expected).all(|(a, b)| (a - b).abs() < 0.01),
+        "{blurs:?} {defs}"
+    );
+    assert!(defs.contains("FeFuncA"), "{defs}");
 }
 
 /// The rings and the mix: a true circle to the corner, rectangles, an ellipse's own; two stops
@@ -210,7 +210,7 @@ fn a_gradient_from_the_middle_has_its_own_rings() {
             ..Colour::opaque(hex)
         },
     };
-    let of = |path: &str, rectangular: bool| {
+    let reaching = |path: &str, rectangular: bool, reach: Option<[f64; 4]>| {
         let fill = Fill::Gradient(GradientFill {
             stops: vec![stop(0.0, "#ff0000", 1.0), stop(1.0, "#0000ff", 0.0)],
             angle: 0.0,
@@ -219,6 +219,7 @@ fn a_gradient_from_the_middle_has_its_own_rings() {
             center_y: None,
             path: Some(path.to_owned()),
             focus: Some([0.5; 4]),
+            reach,
             scaled: None,
             rotate_with_shape: None,
         });
@@ -231,12 +232,16 @@ fn a_gradient_from_the_middle_has_its_own_rings() {
         fill_attrs(Some(&fill), &mut painter, Some((0.0, 0.0, 60.0, 80.0)), Some(&frame));
         painter.defs.clone()
     };
+    let of = |path: &str, rectangular: bool| reaching(path, rectangular, None);
     let circle = of("circle", true);
     let first = circle.first().unwrap();
     let radius = first.attrs.iter().find(|a| a.name == "r").unwrap();
     assert!(matches!(radius.value, Value::Num(r) if (r - 50.0).abs() < 0.01));
     let text = format!("{first:?}");
     assert!(text.contains("#ba00ba") && text.contains("Num(0.5)"), "{text}");
+    // out to a box of its own (`a:tileRect`): as large again to the left and above
+    let far = format!("{:?}", reaching("circle", true, Some([-1.0, -1.0, 0.0, 0.0])));
+    assert!(far.contains(r#"name: "r", value: Num(100.0)"#), "{far}");
     for path in ["rect", "shape"] {
         let boxed = of(path, true);
         assert!(format!("{boxed:?}").contains("Pattern"));
@@ -286,4 +291,25 @@ fn an_inner_shadow_darkens_the_side_it_points_to() {
     assert!(defs.contains("\"dx\", value: Word(\"-4\")"), "{defs}");
     let (_, word) = drawn(&boxed(at(100.0, 50.0), effects), WORD);
     assert!(!word.contains("\"dx\", value: Word(\"-4\")"), "{word}");
+}
+
+/// An ellipse's dashes begin at its left as PowerPoint draws it, an SVG ellipse's at its right.
+#[test]
+fn a_dashed_ellipse_begins_at_its_left() {
+    let ring = |custom: Option<Vec<f64>>| {
+        let outline = Outline {
+            custom_dash: custom,
+            ..Outline::solid(2.0 * PX, Colour::opaque("#000000"))
+        };
+        let shape = Shape {
+            transform: Transform::of(0.0, 0.0, 60.0 * PX, 40.0 * PX),
+            geometry: preset("ellipse"),
+            outline: Some(outline),
+            ..Shape::default()
+        };
+        format!("{:?}", drawn(&Element::Shape(Box::new(shape)), POWERPOINT).0)
+    };
+    assert!(ring(None).contains("Ellipse"));
+    let dashed = ring(Some(vec![3.0, 1.0]));
+    assert!(dashed.contains("letter: 'M', groups: [[0.0, 20.0]]"), "{dashed}");
 }

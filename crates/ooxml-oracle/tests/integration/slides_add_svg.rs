@@ -20,7 +20,7 @@ fn host() -> HostSession {
     s
 }
 
-fn add(s: &HostSession, svg: &str, more: Value) -> Value {
+pub fn add(s: &HostSession, svg: &str, more: Value) -> Value {
     let mut arguments = json!({"doc": "d1", "slide": "$s", "svg": svg});
     for (key, value) in more.as_object().unwrap() {
         arguments[key] = value.clone();
@@ -74,7 +74,7 @@ fn apart(a: &tiny_skia::Pixmap, b: &tiny_skia::Pixmap) -> f64 {
 }
 
 /// The slides of `s`'s deck as SVG.
-fn slides(s: &HostSession) -> Vec<String> {
+pub fn slides(s: &HostSession) -> Vec<String> {
     let saved = s.save(&DocId::parse("d1").unwrap()).unwrap().data;
     let deck = ooxml_slides::Deck::read(Package::open(Arc::from(saved), &Limits::default()).unwrap()).unwrap();
     ooxml_oracle::slides_svg::deck_svgs(&deck).unwrap()
@@ -148,12 +148,12 @@ fn each_drawing_looks_the_same_on_its_slide() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-fn svg(inner: &str) -> String {
+pub fn svg(inner: &str) -> String {
     format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 540'>{inner}</svg>")
 }
 
 /// What `inner` makes on the blank slide of a deck of its own: the host and the reply.
-fn made(inner: &str) -> (HostSession, Value) {
+pub fn made(inner: &str) -> (HostSession, Value) {
     let s = host();
     let reply = add(&s, &svg(inner), json!({}));
     assert_eq!(reply["ok"], json!(true), "{reply:#}");
@@ -161,13 +161,13 @@ fn made(inner: &str) -> (HostSession, Value) {
 }
 
 /// The blank slide's part.
-fn slide(s: &HostSession) -> String {
+pub fn slide(s: &HostSession) -> String {
     let own = part(s, "/slides/");
     own.rsplit("<p:sld ").next().unwrap().to_owned()
 }
 
 /// The shape of `xml` named `name`, from its name to the end of it.
-fn named<'x>(xml: &'x str, name: &str) -> &'x str {
+pub fn named<'x>(xml: &'x str, name: &str) -> &'x str {
     let from = xml.find(&format!(" name=\"{name}\"")).unwrap();
     let rest = &xml[from..];
     &rest[..rest.find("</p:sp>").unwrap_or(rest.len())]
@@ -416,6 +416,94 @@ fn the_reply_says_what_the_slide_has_not() {
     );
     assert!(reply["data"]["fonts"]["Nosuchface"].is_string(), "{reply:#}");
     assert!(warned(&reply, "covers the whole slide"), "{reply:#}");
+}
+
+/// Outlines, lights and blurs as PowerPoint draws the SVG's
+/// (powerpoint/observations/svg-paint.json).
+#[test]
+fn rings_dashes_lights_and_blurs_are_the_slides_own() {
+    let (s, reply) = made(
+        "<radialGradient id='g' cx='.25' cy='.25'><stop stop-color='red'/><stop offset='1' stop-color='blue'/>\
+         </radialGradient><linearGradient id='l'><stop stop-color='red'/><stop offset='1' stop-color='red' \
+         stop-opacity='0'/></linearGradient><filter id='f'><feGaussianBlur stdDeviation='4'/></filter>\
+         <circle id='ring' cx='100' cy='100' r='50' fill='none' stroke='red' stroke-width='12' pathLength='100' \
+         stroke-dasharray='25 75' transform='rotate(-90 100 100)'/>\
+         <circle id='none' cx='300' cy='100' r='50' fill='none' stroke='red' pathLength='100' stroke-dasharray='0 100'/>\
+         <line id='rule' x1='20' y1='200' x2='300' y2='200' stroke='url(#l)' stroke-width='2'/>\
+         <path id='road' d='M20 300 H300' stroke='red' stroke-width='2' stroke-dasharray='20 4 2 4'/>\
+         <rect id='lit' x='400' y='300' width='100' height='100' fill='url(#g)'/>\
+         <circle id='glow' cx='600' cy='100' r='30' fill='red' filter='url(#f)'/>",
+    );
+    let xml = slide(&s);
+    let has = |name: &str, what: &str| {
+        let own = named(&xml, name);
+        assert!(own.contains(what), "{name}: {own}");
+    };
+    has(
+        "ring",
+        r#"<a:prstGeom prst="arc"><a:avLst><a:gd name="adj1" fmla="val 16200000"/><a:gd name="adj2" fmla="val 0"/>"#,
+    );
+    has("ring", "<a:noFill/><a:ln");
+    has("rule", r#"<a:ln w="25400"><a:gradFill rotWithShape="1">"#);
+    has("rule", r#"<a:lin ang="0" scaled="0"/>"#);
+    has(
+        "road",
+        r#"<a:custDash><a:ds d="1000000" sp="200000"/><a:ds d="100000" sp="200000"/></a:custDash>"#,
+    );
+    has(
+        "lit",
+        r#"<a:path path="circle"><a:fillToRect l="25000" t="25000" r="75000" b="75000"/></a:path><a:tileRect l="-50000" t="-50000" r="0" b="0"/>"#,
+    );
+    has("glow", r#"<a:softEdge rad="152400"/>"#);
+    assert_eq!(
+        reply["data"]["not_made"]["its dash is 0 long: its outline is not made"],
+        json!("none")
+    );
+}
+
+/// A line's `color` of several colours is a gradient along it, down an outline; it reads back as
+/// it is given, and what is no colour is refused with one that is.
+#[test]
+fn a_line_fades_along_itself() {
+    let s = host();
+    let fade = json!({"color": "accent1 > accent1 alpha=0%", "width": 3});
+    let ends = json!({"kind": "straight", "from": {"x": 300, "y": 200}, "to": {"x": 100, "y": 300}, "line": fade});
+    let reply = call(&s, "ppt_add_connector", {
+        let mut one = json!({"doc": "d1", "slide": "$s"});
+        one["items"] = json!([ends]);
+        one
+    });
+    assert_eq!(reply["ok"], json!(true), "{reply:#}");
+    let xml = slide(&s);
+    let line = xml.rsplit("<p:cxnSp>").next().unwrap();
+    // its own frame is flipped: from its start to its end, 26.565 degrees down
+    assert!(
+        line.contains(r#"flipH="1""#) && line.contains(r#"<a:lin ang="1593903" scaled="0"/>"#),
+        "{line}"
+    );
+    let shape = json!({"doc": "d1", "slide": "$s", "items": [{"preset": "rect", "box": {"x": 9, "y": 9, "w": 90, "h": 50},
+        "line": {"color": "accent1 > accent2 > 1F4E79"}, "ref": "r"}]});
+    let reply = call(&s, "ppt_add_shape", shape);
+    assert_eq!(reply["ok"], json!(true), "{reply:#}");
+    let xml = slide(&s);
+    assert!(
+        xml.contains(r#"<a:gs pos="50000"><a:schemeClr val="accent2"/></a:gs>"#),
+        "{xml}"
+    );
+    assert!(xml.contains(r#"<a:lin ang="5400000" scaled="0"/>"#), "{xml}");
+    let read = call(
+        &s,
+        "ppt_read_slides",
+        json!({"doc": "d1", "slides": ["$s"], "detail": "geometry"}),
+    );
+    assert!(read.to_string().contains("accent1 > accent2 > #1F4E79"), "{read:#}");
+    let guess =
+        json!({"doc": "d1", "items": [{"targets": ["$r"], "line": {"color": "linear-gradient(accent1, accent2)"}}]});
+    let refused = call(&s, "ppt_set_shape", guess);
+    assert!(
+        refused.to_string().contains("accent1 > accent1 alpha=0%"),
+        "{refused:#}"
+    );
 }
 
 /// The view box goes where `box` says; what cannot be drawn is refused with an SVG that can,

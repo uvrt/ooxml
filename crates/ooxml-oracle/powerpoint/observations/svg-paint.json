@@ -1,0 +1,94 @@
+{
+ "_about": "What PowerPoint draws for the outlines, gradients and soft edges ppt_add_svg writes, captured on screen at 200 % beside the same SVG by resvg (decision ``svg-paint-2026-12-25``). Made-up decks, one shape or line a case; Windows is not measured.",
+ "observation": "svg-paint-2026-12-25",
+ "powerpoint": "16.106",
+ "platform": "macOS",
+ "locale": "en_US",
+ "date": "2026-12-25",
+ "dashes": {
+  "arc": "adj1 its start, adj2 its end, clockwise from the right, by the angle seen from the middle (an ellipse's too)",
+  "begins": {
+   "ellipse": "left",
+   "rect": "top left",
+   "line": "start"
+  },
+  "direction": "clockwise",
+  "custDash": "d and sp times the width, in turn; d=0 begins with a gap, sp=0 joins the next; flat and square ends as SVG's",
+  "round_ends": "d >= 1 is drawn d long, its ends in it, sp as stated: SVG adds the ends, so d + 1 and sp - 1 draw its picture; d < 1 is d long with its ends added and sp + 1",
+  "square_ends": "a preset dash has flat ends"
+ },
+ "line_gradients": {
+  "straight": "from its start to its end; a flip of the connector flips it (rotWithShape 1); opacity fades straight",
+  "level_line": "from its start to its length and half its width",
+  "ring_and_arc": "over the box of what is drawn, half the width larger each side",
+  "arrowhead": "at width 5 it runs on for 16 points past the line's end"
+ },
+ "radial": {
+  "circle": "round the corners of the shape's box moved by a:tileRect (negative insets lie outside), around a:fillToRect, whose insets stay the shape's",
+  "rect": "to the sides of that box",
+  "shape": "on an ellipse rings as its outline; a:tileRect changes nothing",
+  "two_stops": "exactly two stops at 0 and 100 mix in linear light, eased; the last stated twice they mix as SVG's",
+  "mean_difference_of_255": 0.1
+ },
+ "soft": {
+  "_about": "A circle or shape blurred by deviation s in SVG beside a soft edge of 3 s on one grown by k times 3 s each side: the mean difference where either has ink (of 255), and PowerPoint's ink as a share of SVG's.",
+  "six_small_shapes": [
+   {
+    "k": 0.88,
+    "form": "ellipse",
+    "off": 13.2,
+    "ink": 0.89
+   },
+   {
+    "k": 0.94,
+    "form": "ellipse",
+    "off": 9.8,
+    "ink": 0.93
+   },
+   {
+    "k": 1.0,
+    "form": "ellipse",
+    "off": 8.5,
+    "ink": 1.03
+   },
+   {
+    "k": 1.06,
+    "form": "ellipse",
+    "off": 12.4,
+    "ink": 1.01
+   },
+   {
+    "k": 0.94,
+    "form": "parallel curve",
+    "off": 6.4,
+    "ink": 0.99
+   }
+  ],
+  "ellipse_140x40_s12": [
+   {
+    "k": 0.94,
+    "form": "ellipse",
+    "off": 26.3,
+    "ink": 0.69
+   },
+   {
+    "k": 1.0,
+    "form": "ellipse",
+    "off": 19.2,
+    "ink": 0.77
+   },
+   {
+    "k": 0.94,
+    "form": "parallel curve",
+    "off": 19.3,
+    "ink": 0.77
+   },
+   {
+    "k": 1.0,
+    "form": "parallel curve",
+    "off": 11.8,
+    "ink": 0.87
+   }
+  ]
+ }
+}

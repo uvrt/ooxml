@@ -21,11 +21,11 @@ fn read_in(inner: &str) -> Result<Design, SvgError> {
     read(parse_svg(svg.as_bytes())?.root(), (0.0, 0.0, 400.0, 200.0), &theme)
 }
 
-fn design(inner: &str) -> Design {
+pub(super) fn design(inner: &str) -> Design {
     read_in(inner).unwrap()
 }
 
-fn shape(inner: &str) -> Shape {
+pub(super) fn shape(inner: &str) -> Shape {
     match design(inner).items.remove(0).made {
         Made::Shape(shape) => *shape,
         other => panic!("{other:?}"),
@@ -39,6 +39,7 @@ fn preset(inner: &str) -> (&'static str, [f64; 4], f64, Option<i64>) {
             frame,
             degrees,
             corner,
+            ..
         } => (
             name,
             frame.map(|v| (v * 100.0).round() / 100.0),
@@ -82,11 +83,11 @@ fn lines(block: &TextBlock) -> Vec<String> {
     block.lines.iter().map(line).collect()
 }
 
-fn notes(inner: &str) -> Vec<(String, &'static str, bool)> {
+pub(super) fn notes(inner: &str) -> Vec<(String, String, bool)> {
     design(inner)
         .notes
         .into_iter()
-        .map(|n| (n.label, n.what, n.missing))
+        .map(|n| (n.label, n.what.into_owned(), n.missing))
         .collect()
 }
 
@@ -187,8 +188,7 @@ fn styles_cascade_and_theme_colours_keep_their_names() {
 #[test]
 fn a_gradient_runs_as_the_svg_draws_it() {
     let gradient = |def: &str, shape_: &str| {
-        let Some(Fill::Gradient { stops, degrees }) =
-            shape(&format!("{def}<g transform='rotate(0)'>{shape_}</g>")).fill
+        let Some(Fill::Gradient { stops, way }) = shape(&format!("{def}<g transform='rotate(0)'>{shape_}</g>")).fill
         else {
             panic!("no gradient")
         };
@@ -196,28 +196,33 @@ fn a_gradient_runs_as_the_svg_draws_it() {
             .iter()
             .map(|(o, c)| ((o * 1000.0).round() / 1000.0, c.rgb))
             .collect();
-        (stops, degrees.map(f64::round))
+        let way = match way {
+            Way::Along(degrees) => Way::Along(degrees.round()),
+            other => other,
+        };
+        (stops, way)
     };
     let stops = "<stop offset='0' stop-color='#000'/><stop offset='1' stop-color='#fff'/>";
     let across = format!("<linearGradient id='g'>{stops}</linearGradient>");
     let paint = "<rect width='100' height='50' fill='url(#g)'/>";
     assert_eq!(
         gradient(&across, paint),
-        (vec![(0.0, [0; 3]), (1.0, [255; 3])], Some(0.0))
+        // (two stops alone PowerPoint mixes in linear light: the last is there twice)
+        (vec![(0.0, [0; 3]), (1.0, [255; 3]), (1.0, [255; 3])], Way::Along(0.0))
     );
     // corner to corner of a wide box: SVG's bands follow the box's other diagonal
     let corner = format!("<linearGradient id='g' x2='1' y2='1'>{stops}</linearGradient>");
-    assert_eq!(gradient(&corner, paint).1, Some(63.0));
+    assert_eq!(gradient(&corner, paint).1, Way::Along(63.0));
     // longer than the shape: only the part the shape shows
     let long =
         format!("<linearGradient id='g' gradientUnits='userSpaceOnUse' x1='0' x2='200'>{stops}</linearGradient>");
-    assert_eq!(gradient(&long, paint).0, vec![(0.0, [0; 3]), (1.0, [128; 3])]);
+    assert_eq!(gradient(&long, paint).0[..2], [(0.0, [0; 3]), (1.0, [128; 3])]);
     // made after another, and circles to the corners
     let after = format!("{across}<radialGradient id='r' xlink:href='#g'/>");
-    let (circles, degrees) = gradient(&after, "<rect width='100' height='100' fill='url(#r)'/>");
+    let (circles, way) = gradient(&after, "<rect width='100' height='100' fill='url(#r)'/>");
     assert_eq!(
-        (circles, degrees),
-        (vec![(0.0, [0; 3]), (0.707, [255; 3]), (1.0, [255; 3])], None)
+        (circles, way),
+        (vec![(0.0, [0; 3]), (0.707, [255; 3]), (1.0, [255; 3])], Way::Circles)
     );
 }
 
@@ -229,11 +234,12 @@ fn outlines_have_dashes_ends_and_arrowheads() {
          marker-start='url(#o)' marker-end='url(#m)'/>"
     ));
     let stroke = line.stroke.unwrap();
-    assert_eq!((stroke.dash, stroke.cap, stroke.join), (Some("dash"), None, "miter"));
+    let dash = |name: &str| Some(Dash::Preset(name.to_owned()));
+    assert_eq!((stroke.dash, stroke.cap, stroke.join), (dash("dash"), None, "miter"));
     assert_eq!(stroke.heads.map(|h| h.unwrap().kind), ["arrow", "triangle"]);
     let dots = "<path d='M0 0H90L50 9' fill='none' stroke='red' stroke-width='3' stroke-dasharray='0 6' stroke-linecap='round'/>";
     let dots = shape(dots).stroke.unwrap();
-    assert_eq!((dots.dash, dots.cap), (Some("sysDot"), Some("rnd")));
+    assert_eq!((dots.dash, dots.cap), (dash("sysDot"), Some("rnd")));
 }
 
 #[test]
@@ -302,6 +308,57 @@ fn text_is_its_lines() {
 }
 
 #[test]
+fn a_width_and_breaks_are_kept_with_the_lines() {
+    let one = |more: &str| {
+        texts(&format!(
+            "<g transform='scale(2)'><text x='10' y='40' {more}</text></g>"
+        ))
+        .remove(0)
+    };
+    let wide = one("font-size='10' style='inline-size:12em;line-height:1.5'>One two");
+    assert_eq!((wide.width, wide.pitch), (Some(240.0), Some(30.0)));
+    assert_eq!(one("inline-size='50%'>One").width, Some(400.0));
+    for none in [
+        "inline-size='0'>One",
+        "inline-size='90' white-space='nowrap'>One",
+        ">One",
+        "line-height='2'>One",
+    ] {
+        assert_eq!((one(none).width, one(none).pitch), (None, None), "{none}");
+    }
+    let broken = texts("<text x='10' y='40' font-size='10' style='white-space:pre-line'>One  two\nthree</text>");
+    assert_eq!(
+        (lines(&broken[0]), broken[0].pitch),
+        (vec!["One two".into(), "three".into()], Some(12.0))
+    );
+    // where it wraps, lines further apart are one text still, in letters of two sizes too
+    let parts = "<text x='10' y='40' font-size='20' inline-size='90'>Head<tspan x='10' dy='30' font-size='12'>and \
+                 body</tspan><tspan x='10' dy='16' font-size='12'>and more</tspan></text>";
+    assert_eq!(texts(parts).len(), 1);
+    assert_eq!(texts(&parts.replace("inline-size='90'", "")).len(), 2);
+}
+
+#[test]
+fn titles_and_descriptions_stay_with_what_they_are_in() {
+    let alt = |inner: &str| {
+        let items = design(inner).items;
+        assert_eq!(items.len(), 1, "{inner}");
+        let Alt { title, desc } = items[0].alt.clone();
+        (title.unwrap_or_default(), desc.unwrap_or_default())
+    };
+    let rect = "<rect width='9' height='9'";
+    let both = format!("{rect}><title> A\n mill </title><desc>By a pond</desc><title>No</title></rect>");
+    assert_eq!(alt(&both), ("A mill".to_owned(), "By a pond".to_owned()));
+    assert_eq!(alt("<text><title>T</title>Words</text>").0, "T");
+    // a group of one is that one, with the words of both
+    assert_eq!(alt(&format!("<g><title>Outer</title>{both}</g>")).0, "Outer; A mill");
+    let several = design(&format!("<g><title>Two</title>{rect}/>{rect}/></g>")).items;
+    assert!(matches!(&several[0].made, Made::Group(m) if m.len() == 2) && several[0].ids.is_empty());
+    let said = notes(&format!("<title>All</title>{rect}/>"));
+    assert_eq!(said[0].1, "the whole drawing has no shape for its title: give a g one");
+}
+
+#[test]
 fn ids_name_what_they_are_given_to() {
     let items = design(
         "<defs><g id='star'><rect id='inner' width='9' height='9'/></g></defs><g id='card'><rect id='back' width='9' \
@@ -323,15 +380,22 @@ fn what_is_not_made_is_said_by_element() {
         said[0],
         (
             "logo".to_owned(),
-            "pictures are not made: ppt_add_picture places one",
+            "pictures are not made: ppt_add_picture places one".to_owned(),
             true
         )
     );
     assert_eq!(
         said[1],
-        ("r".to_owned(), "clip-path is not made: the shape is whole", true)
+        (
+            "r".to_owned(),
+            "clip-path is not made: the shape is whole".to_owned(),
+            true
+        )
     );
-    assert_eq!(said[2], ("rect 2".to_owned(), "draws nothing: it has no size", true));
+    assert_eq!(
+        said[2],
+        ("rect 2".to_owned(), "draws nothing: it has no size".to_owned(), true)
+    );
     assert_eq!(notes("<rect width='9' height='9'/><g display='none'><image/></g>"), []);
 }
 
@@ -459,6 +523,11 @@ fn a_hostile_drawing_takes_no_time() {
             "<use href='#a'/>".repeat(900)
         ),
         format!("<path d='{}'/>", "M0 0h1v1z".repeat(300)),
+        format!(
+            "<defs><rect id='a' {}/></defs>{}",
+            (0..5_000).map(|i| format!("n{i}='1' ")).collect::<String>(),
+            "<use href='#a'/>".repeat(1_900)
+        ),
     ];
     for inner in hostile {
         let begun = std::time::Instant::now();
@@ -475,5 +544,6 @@ fn nothing_outside_the_svg_is_read() {
          <rect width='9' height='9'/><use href='https://example.com/a.svg#b'/><image href='file:///etc/hosts' width='1' height='1'/>",
     );
     assert_eq!(made.items.len(), 1);
-    assert_eq!(made.notes.len(), 2);
+    // the use, the picture and the @ rules
+    assert_eq!(made.notes.len(), 3);
 }

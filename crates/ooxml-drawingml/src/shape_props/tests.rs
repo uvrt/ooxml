@@ -96,7 +96,7 @@ fn fill_and_outline_go_where_the_schema_wants_them() {
     let outline = Outline {
         colour: Some(OutlineColour::Solid(parse("FF0000", DECK_SCHEMES).unwrap())),
         width: Some(31_750),
-        dash: Some("dash".into()),
+        dash: Some(Dash::Preset("dash".into())),
         cap: Some("rnd"),
         join: Some("miter"),
         head: Some("oval".into()),

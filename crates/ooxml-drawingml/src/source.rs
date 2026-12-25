@@ -62,6 +62,9 @@ pub struct GradientFill {
     pub path: Option<String>,
     /// `a:fillToRect` as 0-1 insets `(l, t, r, b)`.
     pub focus: Option<[f64; 4]>,
+    /// `a:tileRect` of a path gradient as 0-1 insets, where it is not the shape's own box: its
+    /// rings end on this box, its focus stays the shape's.
+    pub reach: Option<[f64; 4]>,
     /// `a:lin@scaled`.
     pub scaled: Option<bool>,
     /// `a:gradFill@rotWithShape`.

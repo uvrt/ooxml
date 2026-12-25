@@ -47,6 +47,8 @@ pub struct Gradient {
     pub path: Option<String>,
     /// `a:fillToRect` as 0-1 insets.
     pub focus: Option<[f64; 4]>,
+    /// `a:tileRect` of a path gradient, where it is not the shape's own box.
+    pub reach: Option<[f64; 4]>,
     /// `a:lin@scaled`.
     pub scaled: Option<bool>,
     /// `rotWithShape`.
@@ -193,6 +195,7 @@ pub fn fill(
                     centre: g.centre,
                     path: g.path.clone(),
                     focus: g.focus,
+                    reach: g.reach,
                     scaled: g.scaled,
                     rotate_with_shape: g.rotate_with_shape,
                 })

@@ -1,6 +1,6 @@
 //! Owns: the colours and fonts a drawing has on this slide -- a hex that is one theme colour's
-//! exactly, as the slide shows it, that theme colour; a family the deck has not, the next one,
-//! else the theme's -- and a shape's element: its geometry, fill, outline and shadow, each
+//! exactly, as the slide shows it, that theme colour; the theme's font by its name the theme's,
+//! so that it follows the theme; a family the deck has not, the next one, else by its name -- and a shape's element: its geometry, fill, outline and shadow, each
 //! stated, so that nothing of the theme's style for new shapes shows through.
 
 use super::super::emu;
@@ -14,7 +14,7 @@ use ooxml_drawingml::shape_effects::{set_effects, EffectsChange, Shadow, ShadowC
 use ooxml_drawingml::shape_props::{
     preset_geometry, set_fill, set_outline, Fill, Gradient, Outline, OutlineColour, Rings, Transform,
 };
-use ooxml_drawingml::svg_design::{self, Colour, Form, Run, Shape, Stroke};
+use ooxml_drawingml::svg_design::{self, Colour, Form, Run, Shape, Stroke, Way};
 use ooxml_fonts::FaceResolver;
 use ooxml_schema::orders::local::SHAPE_PROPERTIES;
 use ooxml_slides::new_shapes::{connector, drawn_by, Look, NewShape};
@@ -104,15 +104,14 @@ impl<'d> Palette<'d> {
             match &mut node.kind {
                 Kind::Group(members) => self.dress(members, light, under),
                 Kind::Shape(shape, _) => {
-                    match &mut shape.fill {
-                        Some(svg_design::Fill::Solid(colour)) => self.themed(colour),
-                        Some(svg_design::Fill::Gradient { stops, .. }) => {
-                            stops.iter_mut().for_each(|(_, c)| self.themed(c));
+                    let line = shape.stroke.as_mut().map(|stroke| &mut stroke.paint);
+                    for paint in shape.fill.iter_mut().chain(line) {
+                        match paint {
+                            svg_design::Fill::Solid(colour) => self.themed(colour),
+                            svg_design::Fill::Gradient { stops, .. } => {
+                                stops.iter_mut().for_each(|(_, c)| self.themed(c));
+                            }
                         }
-                        None => {}
-                    }
-                    if let Some(stroke) = &mut shape.stroke {
-                        self.themed(&mut stroke.colour);
                     }
                     if shape.fill.is_some() {
                         under.extend(taken);
@@ -136,8 +135,10 @@ impl<'d> Palette<'d> {
         }
     }
 
-    /// The face of `run`: the first of its families the deck has; `None` for the theme's body
-    /// font, which text is in that names none.
+    /// The face of `run`: the first of its families the deck has, the theme's as the theme's
+    /// (`+mn-lt`: a text box may be in another by default), else the first it names, which
+    /// another machine may have; `None` for what the deck's text boxes are in, as text is that
+    /// names none.
     fn face(&mut self, run: &Run) -> Option<String> {
         let fonts = self.context.fonts();
         let is = |face: Option<&String>, name: &str| face.is_some_and(|f| f.eq_ignore_ascii_case(name));
@@ -145,6 +146,7 @@ impl<'d> Palette<'d> {
         let mut found = None;
         for name in &run.families {
             if is(fonts.and_then(|f| f.minor.latin.as_ref()), name) || name == "+mn-lt" {
+                found = Some("+mn-lt".to_owned());
                 break;
             }
             if is(fonts.and_then(|f| f.major.latin.as_ref()), name) || name == "+mj-lt" {
@@ -156,14 +158,21 @@ impl<'d> Palette<'d> {
             {
                 break;
             }
-            if !matches!(name.as_str(), "serif" | "monospace" | "cursive" | "fantasy") && self.faces.face(name).known()
-            {
+            if !generic(name) && self.faces.face(name).known() {
                 found = Some(name.clone());
                 break;
             }
             missed.push(name.clone());
         }
-        let used = found.clone().unwrap_or_else(|| "the theme's body font".to_owned());
+        let kept = missed.iter().find(|name| found.is_none() && !generic(name)).cloned();
+        let used = match (&found, &kept) {
+            (Some(face), _) if face == "+mn-lt" => "the theme's body font".to_owned(),
+            (Some(face), _) if face == "+mj-lt" => "the theme's heading font".to_owned(),
+            (Some(face), _) => face.clone(),
+            (None, Some(name)) => format!("{name} by name, drawn here in another font"),
+            (None, None) => "the text boxes' own font".to_owned(),
+        };
+        let found = found.or(kept);
         for name in missed {
             if !self.missing.iter().any(|(m, _)| *m == name) {
                 self.missing.push((name, used.clone()));
@@ -177,6 +186,11 @@ impl<'d> Palette<'d> {
         let said = |(name, used): &(String, String)| (name.clone(), Value::from(used.as_str()));
         self.missing.iter().map(said).collect()
     }
+}
+
+/// Whether `family` is a kind of font, not one, that no theme font stands for.
+fn generic(family: &str) -> bool {
+    matches!(family, "serif" | "monospace" | "cursive" | "fantasy")
 }
 
 /// `colour` as DrawingML takes it.
@@ -199,14 +213,28 @@ fn filled(fill: Option<&svg_design::Fill>) -> Result<Fill, ToolError> {
     Ok(match fill {
         None => Fill::None,
         Some(svg_design::Fill::Solid(colour)) => Fill::Solid(spec(colour)?),
-        Some(svg_design::Fill::Gradient { stops, degrees }) => Fill::Gradient(Gradient {
-            stops: stops
-                .iter()
-                .map(|(o, c)| Ok((whole(o * 100_000.0), spec(c)?)))
-                .collect::<Result<_, ToolError>>()?,
-            angle: whole(degrees.unwrap_or(0.0) * DEGREE) % 21_600_000,
-            rings: degrees.is_none().then_some(Rings::Circle),
-        }),
+        Some(svg_design::Fill::Gradient { stops, way }) => {
+            let share = |v: f64| whole(v * 100_000.0);
+            Fill::Gradient(Gradient {
+                stops: stops
+                    .iter()
+                    .map(|(o, c)| Ok((share(*o), spec(c)?)))
+                    .collect::<Result<_, ToolError>>()?,
+                angle: match way {
+                    Way::Along(degrees) => whole(degrees * DEGREE) % 21_600_000,
+                    _ => 0,
+                },
+                rings: match way {
+                    Way::Along(_) => None,
+                    Way::Circles => Some(Rings::Circle),
+                    Way::Outlines => Some(Rings::Shape),
+                    Way::Around { point, reach } => Some(Rings::Around {
+                        point: (share(point.0), share(point.1)),
+                        reach: reach.map(share),
+                    }),
+                },
+            })
+        }
     })
 }
 
@@ -219,9 +247,13 @@ fn outlined(stroke: Option<&Stroke>) -> Result<Outline, ToolError> {
     };
     let [head, tail] = stroke.heads.map(|h| h.map(|h| h.kind.to_owned()));
     Ok(Outline {
-        colour: Some(OutlineColour::Solid(spec(&stroke.colour)?)),
+        colour: Some(match filled(Some(&stroke.paint))? {
+            Fill::Solid(colour) => OutlineColour::Solid(colour),
+            Fill::Gradient(gradient) => OutlineColour::Gradient(gradient),
+            _ => OutlineColour::Hidden,
+        }),
         width: Some(emu(stroke.width).max(1)),
-        dash: stroke.dash.map(str::to_owned),
+        dash: stroke.dash.clone(),
         cap: stroke.cap,
         join: Some(stroke.join),
         head,
@@ -265,10 +297,14 @@ pub(super) fn element(node: &Node, shape: &Shape, language: &str) -> Result<Elem
             frame,
             degrees,
             corner,
+            sweep,
         } => {
             let frame = framed(*frame, *degrees);
-            let adjustments: Vec<(String, i64)> = corner.iter().map(|c| ("adj".to_owned(), *c)).collect();
-            drawn_by(&new(frame), |a| preset_geometry(a, name, &adjustments), &Look::Area)
+            let ends = ["adj1", "adj2"].into_iter().zip(sweep.iter().flatten());
+            let named = corner.iter().map(|c| ("adj", c)).chain(ends);
+            let adjustments: Vec<(String, i64)> = named.map(|(name, v)| (name.to_owned(), *v)).collect();
+            let look = if sweep.is_some() { Look::Line(None) } else { Look::Area };
+            drawn_by(&new(frame), |a| preset_geometry(a, name, &adjustments), &look)
         }
     };
     let line = matches!(shape.form, Form::Line(..));
@@ -282,17 +318,20 @@ pub(super) fn element(node: &Node, shape: &Shape, language: &str) -> Result<Elem
         set_fill(properties, &a, &fill);
     }
     set_outline(properties, &a, &outline);
-    if let Some(shadow) = &shape.shadow {
-        let (dx, dy) = shadow.offset;
-        let change = EffectsChange {
-            shadow: Some(ShadowChange::Set(Shadow {
+    if shape.shadow.is_some() || shape.soft_edge.is_some() {
+        let shadow = shape.shadow.as_ref().map(|shadow| {
+            let (dx, dy) = shadow.offset;
+            Ok::<_, ToolError>(ShadowChange::Set(Shadow {
                 colour: spec(&shadow.colour)?,
                 // (a slide's blur radius is three deviations)
                 blur: emu(shadow.deviation * 3.0),
                 distance: emu(dx.hypot(dy)),
                 direction: whole(dy.atan2(dx).to_degrees().rem_euclid(360.0) * DEGREE) % 21_600_000,
-            })),
-            soft_edge: None,
+            }))
+        });
+        let change = EffectsChange {
+            shadow: shadow.transpose()?,
+            soft_edge: shape.soft_edge.map(emu),
         };
         // (a new shape has no effect graph)
         let _ = set_effects(properties, &a, &change, None);

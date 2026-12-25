@@ -266,7 +266,7 @@ A model writes SVG well, so a first design can be one call: the drawing becomes 
 shapes, to be edited like any other. A `rect` is a rectangle (rounded with `rx`), a `circle` an
 ellipse, a `line` a line with its arrowheads, a `path` a freeform (or the rectangle, diamond or
 line it draws), `text` text, a `g` with an id a group. Fills, gradients, outlines, dashes,
-opacity, drop shadows, transforms, `use` and CSS in `<style>` are read. `ppt_add_picture` still
+opacity, drop shadows, blurs, transforms, `use` and CSS in `<style>` are read. `ppt_add_picture` still
 places an SVG as a picture.
 
 ```json
@@ -279,14 +279,34 @@ places an SVG as a picture.
   when the shape gets wider. `text_apart` counts text left as a text box over a shape, by reason
   (several texts over it, not centred, turned, does not fit); `text: separate` moves none.
 - **Theme.** `var(--accent1)` or `accent1` is the theme's colour, and so is a hex that is exactly
-  one theme colour of the slide. Text with no `fill` takes the slide's text colour. A family the
-  deck has not is the next one named, else the theme's; `fonts` says which.
+  one theme colour of the slide. Text with no `fill` takes the slide's text colour. The theme's
+  fonts by their names are the theme's, and follow it. A family the deck has not is the next one
+  named, else kept by name for a machine that has it; `fonts` says which. Text that names none is
+  in the text boxes' own font.
+- **Text that wraps.** `style="inline-size:300px"` on a `text` wraps it at that width, from `x`, around
+  it or up to it as `text-anchor` says, the first baseline at `y`, lines `line-height` apart. `tspan`s
+  with a place of their own are line breaks in the same box. `wrapped` gives each one's `lines` and its
+  `box` (left, top, width, height) in points of the slide, whatever the `viewBox`: what comes below
+  begins at top + height. Over a shape `fits` says whether the shape has room for it.
+- **Rings and dashes.** A circle or ellipse of which `stroke-dasharray` leaves one line (a progress
+  ring) is an arc, whose ends can be dragged; other patterns keep their own lengths and offset,
+  `pathLength` read. With round ends the dashes begin with the line. A dash 0 long draws nothing and
+  is in `not_made`.
+- **Gradients.** On fills and outlines, a circle's middle, focus and radius where the SVG has them.
+  An elliptical one is an ellipse's own rings, on another shape circles (`approximated`). Along an
+  outline with an arrowhead it runs on past the head.
+- **Blur.** `feGaussianBlur` alone, or `blur()`, on a filled shape is a soft edge three deviations
+  wide on a shape as much larger; on text, lines and groups it is not made.
+- **Alternative text.** An element's `title` or `desc` is its alternative text; with both, the `desc`
+  is, and the `title` its title. A `g` with one is a group, with an id or without.
 - **Ids.** Each id names its shape and is a ref: `$card` in later calls, and in later ops of the
   same batch (`boxA` is `$box_a`). An id used twice has no ref; one a shape of the slide is named
   by already gives `card 2`, and `$card` is the new shape. A ref another caller has stays theirs.
   The reply says each of these.
 - **What is not made** is in `not_made` and `approximated`, by element: pictures, HTML, clips,
-  masks, patterns, filters other than a drop shadow. Nothing outside the SVG is read.
+  masks, patterns, filters other than a drop shadow or a blur, `letter-spacing`, and any attribute or CSS
+  property nothing here reads, by its name. Each names its five largest elements and counts the rest.
+  Nothing outside the SVG is read.
 - **Limits:** 1 MiB, 2,000 elements (each one a `use` draws counted), 32 deep, 400 shapes,
   100,000 bytes of text, 500 style rules. Past one the call is refused and changes nothing.
 
@@ -513,7 +533,9 @@ Every other effect of the shape (glow, reflection, inner shadow) stays. A shape 
 theme's effects states them itself from its first change on, as PowerPoint writes it.
 
 `kind` is `linear` (with `angle`), `circle`, `rect` or `shape`: the last three go from position
-0 in the middle outwards. `ppt_read_slides` (`geometry`) gives `gradient`, `shadow` and
+0 in the middle outwards. A line fades with several colours in its `color`, evenly spread
+(`accent1 > accent1 alpha=0%`): from its start to its end, an outline downwards.
+`ppt_read_slides` (`geometry`) gives `gradient`, `shadow` and
 `soft_edge` in the words the tools take, `effects_from: "theme"` where the shape states none of
 its own, and `other_effects` by name; `describe` gives a background's `background_gradient`.
 `ppt_compare_slides` compares `shadow` and `soft_edge`. A table, chart or diagram has none of its

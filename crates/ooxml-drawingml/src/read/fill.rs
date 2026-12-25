@@ -11,7 +11,7 @@ use crate::source::{
     PatternFill, Scene, Shadow, Shape3d, ShapeStyle, StyleRef, ThreeD, Tile,
 };
 use ooxml_schema::a;
-use ooxml_xml::view::{attr_ns, elements};
+use ooxml_xml::view::{attr_ns, child, elements};
 use ooxml_xml::Element;
 
 const DASH_STYLES: [&str; 11] = [
@@ -108,6 +108,7 @@ fn gradient(grad: a::GradFill<'_>) -> Option<GradientFill> {
             )),
             path: Some(or_str(path.path(), "circle")),
             focus: Some([l, t, r, b].map(|v| v / 100_000.0)),
+            reach: reach(grad),
             scaled: None,
             rotate_with_shape,
         });
@@ -120,9 +121,17 @@ fn gradient(grad: a::GradFill<'_>) -> Option<GradientFill> {
         centre: None,
         path: None,
         focus: None,
+        reach: None,
         scaled: optional_bool(linear.and_then(a::LinearShade::scaled)),
         rotate_with_shape,
     })
+}
+
+/// A path gradient's `a:tileRect`, where it is not the shape's box.
+fn reach(grad: a::GradFill<'_>) -> Option<[f64; 4]> {
+    let tile = child(grad.element(), "tileRect")?;
+    let sides = ["l", "t", "r", "b"].map(|k| or(num(Some(tile), k), 0.0) / 100_000.0);
+    (sides != [0.0; 4]).then_some(sides)
 }
 
 /// `asvg:svgBlip@r:embed` among a blip's extensions: the picture's vector original.
@@ -191,8 +200,9 @@ pub fn line(ln: Option<a::Ln<'_>>) -> Option<Outline> {
         .flat_map(a::CustomDash::segments)
         .flat_map(|s| {
             [
-                or(s.dash(), 100_000.0) / 100_000.0,
-                or(s.space(), 100_000.0) / 100_000.0,
+                // (one 0 long is none: the line begins with a gap, or two dashes are one)
+                s.dash().unwrap_or(100_000.0) / 100_000.0,
+                s.space().unwrap_or(100_000.0) / 100_000.0,
             ]
         })
         .collect();
