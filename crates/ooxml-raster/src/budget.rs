@@ -34,6 +34,9 @@ pub struct Budgets {
     /// The pixels a picture over its budget without a streamed reduced decode (an interlaced
     /// PNG, a WebP) is decoded whole at, at most, to be halved; one with more is not drawn.
     pub whole_pixels: u64,
+    /// The pixels a picture prepared for a model (ooxml-prepare) is read row by row at, at most;
+    /// a one-bit TIFF, whose rows are reduced on their packed bits, is held by `side` alone.
+    pub read_pixels: u64,
     /// The bytes a progressive JPEG's coefficients may take (decoded whole, at any size); a
     /// baseline one in several scans whose coefficients take more is decoded reduced.
     pub coefficient_bytes: u64,
@@ -44,12 +47,15 @@ pub struct Budgets {
 /// `crates/ooxml-oracle/powerpoint/observations/picture-budgets.json`, which draws a 1.09 Gpx
 /// PNG and a 72 Mpx WebP but not a side over 65,535 px nor a 72 Mpx GIF): 64 Mpx (256 MiB) a
 /// picture, 128 Mpx (512 MiB) a slide or page and decoded whole to be halved, a side over
-/// 65,535 px not drawn, and a progressive JPEG's coefficients at most 512 MiB.
+/// 65,535 px not drawn, and a progressive JPEG's coefficients at most 512 MiB. Read row by row
+/// at most 1,152 Mpx (2026-12-25): the 1.09 Gpx PNG PowerPoint draws stays within, twice an A0
+/// page at 600 dpi, and a small file claiming the most costs about 15 s of CPU.
 pub const BUDGETS: Budgets = Budgets {
     picture_pixels: 64 * MEBI,
     drawing_pixels: 128 * MEBI,
     side: 65_535,
     whole_pixels: 128 * MEBI,
+    read_pixels: 1152 * MEBI,
     coefficient_bytes: 512 * MEBI,
 };
 

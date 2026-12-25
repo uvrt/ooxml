@@ -7,6 +7,7 @@
 //! of rows).
 
 use crate::plan::Region;
+use ooxml_raster::reduce::Row;
 
 /// The block side.
 const BLOCK: usize = 8;
@@ -45,25 +46,54 @@ impl Detail {
         }
     }
 
-    /// One row of premultiplied pixels.
-    pub(crate) fn row(&mut self, pixels: impl Iterator<Item = [u8; 4]>) {
-        // each block's range in turn, BLOCK pixels each (no division per pixel)
-        let mut blocks = self.least.iter_mut().zip(self.most.iter_mut());
-        let (mut block, mut taken) = (blocks.next(), 0);
-        for pixel in pixels.take(self.width) {
-            if taken == BLOCK {
-                (block, taken) = (blocks.next(), 0);
+    /// `row` as `times` equal rows (its pixels read at most three times, whatever `times` is).
+    pub(crate) fn rows(&mut self, row: Row<'_>, mut times: usize) {
+        while times > 0 {
+            let whole = if self.rows == 0 { times / BLOCK } else { 0 };
+            let taken = times.min(BLOCK - self.rows);
+            self.ranges(row);
+            self.rows += taken;
+            times -= taken * whole.max(1);
+            if self.rows == BLOCK {
+                self.band();
+                // the whole bands after it are equal
+                let last = self.busy.len() - self.least.len();
+                for _ in 1..whole {
+                    self.busy.extend_from_within(last..last + self.least.len());
+                }
             }
-            if let Some((least, most)) = block.as_mut() {
-                let luma = luma_over_white(pixel);
-                **least = (**least).min(luma);
-                **most = (**most).max(luma);
-            }
-            taken += 1;
         }
-        self.rows += 1;
-        if self.rows == BLOCK {
-            self.band();
+    }
+
+    /// Each block's range widened by `row`'s pixels in it.
+    fn ranges(&mut self, row: Row<'_>) {
+        let blocks = self.least.iter_mut().zip(self.most.iter_mut());
+        let widen = |(least, most): (&mut u8, &mut u8), luma: u8| {
+            *least = (*least).min(luma);
+            *most = (*most).max(luma);
+        };
+        match row {
+            Row::Pixels(pixels) => {
+                let pixels = pixels.get(..self.width).unwrap_or(pixels);
+                for ((least, most), pixels) in blocks.zip(pixels.chunks(BLOCK)) {
+                    for pixel in pixels {
+                        widen((least, most), luma_over_white(*pixel));
+                    }
+                }
+            }
+            Row::Bits { packed, colours } => {
+                let [zero, one] = colours.map(luma_over_white);
+                for (i, (least, most)) in blocks.enumerate() {
+                    let there = !(0xFFu32 >> (self.width - i * BLOCK).min(BLOCK)) as u8;
+                    let bits = packed.get(i).copied().unwrap_or(0) & there;
+                    if bits != 0 {
+                        widen((least, most), one);
+                    }
+                    if bits != there {
+                        widen((least, most), zero);
+                    }
+                }
+            }
         }
     }
 
@@ -127,9 +157,39 @@ mod tests {
     fn map(width: u32, height: u32, pixel: impl Fn(u32, u32) -> [u8; 4]) -> DetailMap {
         let mut detail = Detail::new(width);
         for y in 0..height {
-            detail.row((0..width).map(|x| pixel(x, y)));
+            let row: Vec<_> = (0..width).map(|x| pixel(x, y)).collect();
+            detail.rows(Row::Pixels(&row), 1);
         }
         detail.finish()
+    }
+
+    /// Runs of equal rows and rows of bits mark the blocks that single rows of pixels do.
+    #[test]
+    fn runs_and_bits_are_the_single_rows() {
+        let colours = [[250, 250, 250, 255], [10, 0, 60, 255]];
+        for width in [1usize, 8, 13, 41] {
+            let (mut single, mut runs, mut bits) = (
+                Detail::new(width as u32),
+                Detail::new(width as u32),
+                Detail::new(width as u32),
+            );
+            for (i, times) in [3usize, 1, 30, 4, 9, 8, 16, 2].into_iter().enumerate() {
+                // the bits past the width are set: they are no pixels
+                let packed: Vec<u8> = (0..width.div_ceil(8))
+                    .map(|b| if i % 3 == 0 { 0xFF } else { (b * 89 + i * 37) as u8 })
+                    .collect();
+                let row: Vec<_> = (0..width)
+                    .map(|x| colours[usize::from(packed[x / 8] >> (7 - x % 8) & 1)])
+                    .collect();
+                (0..times).for_each(|_| single.rows(Row::Pixels(&row), 1));
+                runs.rows(Row::Pixels(&row), times);
+                let packed = &packed;
+                bits.rows(Row::Bits { packed, colours }, times);
+            }
+            let want = single.finish().busy;
+            assert_eq!(runs.finish().busy, want, "{width}");
+            assert_eq!(bits.finish().busy, want, "{width}");
+        }
     }
 
     /// Reference values: flat is 0, a 1-pixel checker is 1, left half checker is 1/2, a

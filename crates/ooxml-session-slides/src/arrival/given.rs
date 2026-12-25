@@ -23,6 +23,19 @@ pub(super) struct Landed {
     pub(super) moved: BTreeMap<String, String>,
     /// Each shape of ours given another address: its part, and its local id before and after.
     pub(super) shapes: Vec<(String, String, String)>,
+    /// The parts with a shape of ours renumbered, each with those ids (`cNvPr@id`) before and after.
+    pub(super) ids: Vec<(String, BTreeMap<String, u64>)>,
+}
+
+impl Landed {
+    /// The shapes of ours renumbered in `part` (none: `None`).
+    pub(super) fn met(&mut self, part: &str, met: Option<super::Met>) {
+        if let Some(super::Met { shapes, ids }) = met {
+            let shapes = shapes.into_iter().map(|(was, now)| (part.to_owned(), was, now));
+            self.shapes.extend(shapes);
+            self.ids.push((part.to_owned(), ids));
+        }
+    }
 }
 
 /// A sheet of a deck.

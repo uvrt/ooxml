@@ -21,23 +21,23 @@ use std::time::Duration;
 
 const SLIDE: &str = "ppt/slides/slide1.xml";
 
-fn open(s: &Session, bytes: &[u8]) -> DocId {
+pub(crate) fn open(s: &Session, bytes: &[u8]) -> DocId {
     s.open(Arc::from(bytes), DocKind::Pptx, "deck.pptx").unwrap()
 }
 
-fn token(s: &Session, d: &DocId) -> String {
+pub(crate) fn token(s: &Session, d: &DocId) -> String {
     format!("{}-{}", s.nonce(), s.snapshot(d).unwrap().version())
 }
 
 /// Their file: `edit` run in a session of their own on `bytes`, saved.
-fn theirs(bytes: &[u8], edit: impl Fn(&Session, &str)) -> Vec<u8> {
+pub(crate) fn theirs(bytes: &[u8], edit: impl Fn(&Session, &str)) -> Vec<u8> {
     let other = session();
     let d = open(&other, bytes);
     edit(&other, &d.to_string());
     other.save(&d).unwrap()
 }
 
-fn refresh(s: &Session, d: &DocId, (base, bytes): (&str, &[u8]), file: Vec<u8>) -> Refreshed {
+pub(crate) fn refresh(s: &Session, d: &DocId, (base, bytes): (&str, &[u8]), file: Vec<u8>) -> Refreshed {
     let from = RefreshFrom {
         token: Some(base),
         data: Some(Arc::from(bytes)),
@@ -47,7 +47,7 @@ fn refresh(s: &Session, d: &DocId, (base, bytes): (&str, &[u8]), file: Vec<u8>) 
 }
 
 /// What `reply` says it created first.
-fn created(reply: &Value) -> String {
+pub(crate) fn created(reply: &Value) -> String {
     assert_eq!(reply["ok"], json!(true), "{reply}");
     reply["created"][0].as_str().unwrap().to_owned()
 }
@@ -63,7 +63,7 @@ enum Kind {
 
 const KINDS: [Kind; 5] = [Kind::Text, Kind::Table, Kind::Picture, Kind::Connector, Kind::Group];
 
-fn named(s: &Session, d: &str, target: &str, name: &str) -> Value {
+pub(crate) fn named(s: &Session, d: &str, target: &str, name: &str) -> Value {
     call(
         s,
         "ppt_set_shape",
@@ -71,7 +71,7 @@ fn named(s: &Session, d: &str, target: &str, name: &str) -> Value {
     )
 }
 
-fn text_box(s: &Session, d: &str, slide: &str, text: &str) -> Value {
+pub(crate) fn text_box(s: &Session, d: &str, slide: &str, text: &str) -> Value {
     call(
         s,
         "ppt_add_shape",
@@ -115,7 +115,7 @@ fn add(s: &Session, d: &str, kind: Kind, who: &str) -> String {
     address
 }
 
-fn part(s: &Session, d: &DocId, part: &str) -> String {
+pub(crate) fn part(s: &Session, d: &DocId, part: &str) -> String {
     let package = s.snapshot(d).unwrap().package().clone();
     String::from_utf8(package.read(part).unwrap().unwrap().to_vec()).unwrap()
 }
@@ -164,7 +164,7 @@ fn written_by(by: By, file: Vec<u8>) -> Vec<u8> {
 }
 
 /// A deck open in `s`, its version's token and its bytes.
-fn opened(s: &Session) -> (DocId, String, Vec<u8>) {
+pub(crate) fn opened(s: &Session) -> (DocId, String, Vec<u8>) {
     let d = open(s, DECK);
     let (base, bytes) = (token(s, &d), s.save(&d).unwrap());
     (d, base, bytes)
@@ -211,7 +211,7 @@ fn after_the_refresh(by: By) {
 
 /// The addresses the refusal `reply` of a call by `address` names, theirs last.
 #[track_caller]
-fn refused(reply: &Value, address: &str) -> Vec<String> {
+pub(crate) fn refused(reply: &Value, address: &str) -> Vec<String> {
     let error = &reply["error"];
     assert_eq!(error["code"], json!("ambiguous"), "{address}: {reply}");
     let message = error["message"].as_str().unwrap();
@@ -433,7 +433,7 @@ fn slide(s: &Session, doc: &str) -> String {
     created(&call(s, "ppt_add_slide", layout))
 }
 
-fn renumbered(done: &Refreshed) -> Vec<(&str, Option<&str>)> {
+pub(crate) fn renumbered(done: &Refreshed) -> Vec<(&str, Option<&str>)> {
     done.renumbered
         .iter()
         .map(|(was, now)| (was.as_str(), now.as_deref()))

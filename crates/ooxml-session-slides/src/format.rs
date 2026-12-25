@@ -388,6 +388,14 @@ impl SlidesDoc {
         Ok(edited)
     }
 
+    /// The deck `run`'s call reads, and its arguments with their addresses read against `given`.
+    fn addressed(&self, given: &Given, tool: &dyn Tool, run: &FormatRun<'_>) -> Result<(Deck, Addressed), ToolError> {
+        let deck = self.deck(run.doc.any());
+        let deck = deck.map_err(|error| ToolError::internal(error.to_string(), WHERE))?;
+        let read = Addressed::of(given, source_given(run).as_ref(), tool, run.arguments)?;
+        Ok((deck, read))
+    }
+
     /// What draws the slides of a call `run`, where the host has a raster.
     fn drawing<'a>(&'a self, run: &'a FormatRun<'_>) -> Option<SlideDrawing<'a>> {
         self.raster.as_ref().map(|raster| SlideDrawing {
@@ -629,11 +637,7 @@ impl FormatDoc for SlidesDoc {
 
     fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult {
         let given = given_at(run.doc.any());
-        let read = self
-            .deck(run.doc.any())
-            .map_err(|error| ToolError::internal(error.to_string(), WHERE))
-            .and_then(|deck| Ok((deck, Addressed::of(&given, tool, run.arguments)?)));
-        let (deck, Addressed { arguments, sent }) = match read {
+        let (deck, Addressed { arguments, sent }) = match self.addressed(&given, tool, run) {
             Ok(read) => read,
             Err(error) => return ToolResult::failed(error),
         };
@@ -1005,6 +1009,13 @@ fn with_redlined<T>(
         bases: &bases,
         base_of: &lookup,
     }))
+}
+
+/// The addresses given of the deck the call `run` copies a slide from, where it names one.
+fn source_given(run: &FormatRun<'_>) -> Option<Given> {
+    let name = run.arguments.get("source_doc")?.as_str()?;
+    let (_, opened) = run.others.iter().find(|(other, _)| other == name)?;
+    Some(given_at(opened.any()))
 }
 
 /// The addresses given that name another editor's at `at`.

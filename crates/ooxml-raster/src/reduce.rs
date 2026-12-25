@@ -19,6 +19,70 @@ use resvg::tiny_skia::ColorU8;
 use std::io::Cursor;
 use usvg::DecodedImage;
 
+/// A picture's row, as it is reduced.
+#[derive(Debug, Clone, Copy)]
+pub enum Row<'a> {
+    /// Premultiplied RGBA pixels.
+    Pixels(&'a [[u8; 4]]),
+    /// One bit a pixel, the first highest; bits past the end are 0.
+    Bits {
+        /// The bits.
+        packed: &'a [u8],
+        /// What a 0 and a 1 show, premultiplied RGBA.
+        colours: [[u8; 4]; 2],
+    },
+}
+
+impl Row<'_> {
+    /// The sums of each `step` pixels of the first `width` into `out`: channel by channel, or,
+    /// for bits, how many are 1.
+    fn sums(&self, width: usize, step: usize, out: &mut Vec<u32>) {
+        out.clear();
+        match self {
+            Row::Pixels(pixels) => {
+                for block in pixels.get(..width).unwrap_or(pixels).chunks(step) {
+                    let mut sums = [0; 4];
+                    for pixel in block {
+                        for (sum, value) in sums.iter_mut().zip(pixel) {
+                            *sum += u32::from(*value);
+                        }
+                    }
+                    out.extend(sums);
+                }
+            }
+            Row::Bits { packed, .. } if step.is_multiple_of(8) => {
+                // whole bytes a block, but for the last block's end
+                let ones = |bytes: &[u8]| bytes.iter().map(|b| b.count_ones()).sum::<u32>();
+                let (whole, rest) = packed.split_at_checked(width / 8).unwrap_or((packed, &[]));
+                out.extend(whole.chunks(step / 8).map(ones));
+                if !width.is_multiple_of(8) {
+                    let last = rest.first().map_or(0, |b| (b & !(0xFF >> (width % 8))).count_ones());
+                    out.resize(width.div_ceil(step), 0);
+                    if let Some(sum) = out.last_mut() {
+                        *sum += last;
+                    }
+                }
+            }
+            Row::Bits { packed, .. } => {
+                out.extend((0..width).step_by(step).map(|x| ones(packed, x, (x + step).min(width))));
+            }
+        }
+    }
+}
+
+/// The ones among the bits `from..to` of `packed`.
+fn ones(packed: &[u8], from: usize, to: usize) -> u32 {
+    let (first, last) = (from / 8, to / 8);
+    let byte = |i: usize| packed.get(i).copied().unwrap_or(0);
+    let (head, tail) = (0xFFu8 >> (from % 8), !(0xFFu8 >> (to % 8)));
+    if first == last {
+        return (byte(first) & head & tail).count_ones();
+    }
+    (byte(first) & head).count_ones()
+        + (first + 1..last).map(|i| byte(i).count_ones()).sum::<u32>()
+        + (byte(last) & tail).count_ones()
+}
+
 /// Rows of premultiplied RGBA pixels averaged over `step` x `step` blocks as they arrive (a
 /// last block over the pixels there are), each averaged row handed back as soon as it is
 /// complete: exact box means, nothing held but one row of sums and one averaged row.
@@ -30,6 +94,10 @@ pub struct Blocks {
     sums: Vec<u32>,
     rows: usize,
     line: Vec<u8>,
+    /// A row's own sums ([`Blocks::rows`]).
+    across: Vec<u32>,
+    /// The two colours where the rows are bits: `sums` then counts each block's ones.
+    colours: Option<[[u8; 4]; 2]>,
 }
 
 impl Blocks {
@@ -45,6 +113,8 @@ impl Blocks {
             sums: vec![0; out_width * 4],
             rows: 0,
             line: Vec::with_capacity(out_width * 4),
+            across: Vec::new(),
+            colours: None,
         }
     }
 
@@ -78,6 +148,44 @@ impl Blocks {
         }
     }
 
+    /// `row` as `times` equal rows: each averaged row they complete goes to `each`, with how many
+    /// equal ones follow each other. The row's pixels are read once, whatever `times` is. A
+    /// picture's rows are all pixels or all bits of the same two colours.
+    ///
+    /// # Errors
+    /// `each`'s.
+    pub fn rows<E>(
+        &mut self,
+        row: Row<'_>,
+        mut times: usize,
+        mut each: impl FnMut(&[u8], usize) -> Result<(), E>,
+    ) -> Result<(), E> {
+        let mut across = std::mem::take(&mut self.across);
+        row.sums(self.width, self.step, &mut across);
+        self.colours = match row {
+            Row::Bits { colours, .. } => Some(colours),
+            Row::Pixels(_) => None,
+        };
+        while times > 0 {
+            // the first rows end a block begun before; the whole blocks after them are equal
+            let whole = if self.rows == 0 { (times / self.step).max(1) } else { 1 };
+            let taken = times.min(self.step - self.rows);
+            let weight = u32::try_from(taken).unwrap_or(u32::MAX);
+            for (sum, value) in self.sums.iter_mut().zip(&across) {
+                *sum += value * weight;
+            }
+            self.rows += taken;
+            times -= taken * whole;
+            if self.rows == self.step {
+                if let Some(line) = self.flush() {
+                    each(line, whole)?;
+                }
+            }
+        }
+        self.across = across;
+        Ok(())
+    }
+
     /// The blocks summed so far averaged (a last, shorter band of rows); `None` where no row
     /// is summed.
     pub fn flush(&mut self) -> Option<&[u8]> {
@@ -85,6 +193,11 @@ impl Blocks {
             return None;
         }
         self.line.clear();
+        if let Some(colours) = self.colours {
+            self.mixed(colours);
+            self.rows = 0;
+            return Some(&self.line);
+        }
         for (column, sums) in self.sums.as_chunks_mut::<4>().0.iter_mut().enumerate() {
             let across = self.step.min(self.width - column * self.step);
             let count = u32::try_from(across * self.rows).unwrap_or(u32::MAX);
@@ -96,6 +209,35 @@ impl Blocks {
         }
         self.rows = 0;
         Some(&self.line)
+    }
+
+    /// The blocks' ones averaged as the two `colours` into `line`.
+    fn mixed(&mut self, colours: [[u8; 4]; 2]) {
+        let mean = |ones: u32, count: usize| -> [u8; 4] {
+            let (ones, count) = (u64::from(ones), count as u64);
+            let mut mean = colours[1];
+            for (one, zero) in mean.iter_mut().zip(colours[0]) {
+                let sum = count.saturating_sub(ones) * u64::from(zero) + ones * u64::from(*one);
+                *one = u8::try_from((sum + count / 2) / count).unwrap_or(u8::MAX);
+            }
+            mean
+        };
+        // a block's few possible means made once, where there are fewer than blocks
+        let count = self.step * self.rows;
+        let means: Vec<[u8; 4]> = if count < self.out_width {
+            (0..=count)
+                .map(|ones| mean(u32::try_from(ones).unwrap_or(u32::MAX), count))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        for (column, sum) in self.sums.iter_mut().take(self.out_width).enumerate() {
+            let across = self.step.min(self.width - column * self.step);
+            let known = means.get(*sum as usize).filter(|_| across == self.step);
+            self.line
+                .extend(known.copied().unwrap_or_else(|| mean(*sum, across * self.rows)));
+            *sum = 0;
+        }
     }
 }
 
@@ -299,6 +441,55 @@ pub fn small(data: &[u8]) -> Option<SmallPicture> {
 mod tests {
     use super::*;
     use resvg::tiny_skia::Pixmap;
+
+    /// Runs of equal rows, as pixels and as bits, average to what the rows one by one do.
+    #[test]
+    fn runs_and_bits_average_as_single_rows() {
+        let colours = [[255, 250, 3, 255], [10, 0, 60, 255]];
+        for (width, step) in [
+            (1, 1),
+            (37, 1),
+            (37, 2),
+            (100, 3),
+            (100, 8),
+            (99, 16),
+            (1003, 24),
+            (40, 64),
+        ] {
+            let mut by_row = Blocks::new(width, step);
+            let (mut runs, mut bits) = (by_row.clone(), by_row.clone());
+            let (mut want, mut got, mut packed_got) = (Vec::new(), Vec::new(), Vec::new());
+            for (i, times) in [5usize, 1, 1, 70, 3, 16, 128, 2].into_iter().enumerate() {
+                // the bits past the width are set: they are no pixels
+                let mut packed: Vec<u8> = (0..width.div_ceil(8)).map(|b| (b * b * 89 + i * 37) as u8).collect();
+                if let Some(last) = packed.last_mut().filter(|_| width % 8 != 0) {
+                    *last |= 0xFF >> (width % 8);
+                }
+                let row: Vec<_> = (0..width)
+                    .map(|x| colours[usize::from(packed[x / 8] >> (7 - x % 8) & 1)])
+                    .collect();
+                for _ in 0..times {
+                    want.extend(by_row.row(row.iter().copied()).unwrap_or_default());
+                }
+                let keep = |to: &mut Vec<u8>, line: &[u8], times| {
+                    (0..times).for_each(|_| to.extend(line));
+                    Ok::<(), ()>(())
+                };
+                runs.rows(Row::Pixels(&row), times, |line, n| keep(&mut got, line, n))
+                    .unwrap();
+                let packed = &packed;
+                bits.rows(Row::Bits { packed, colours }, times, |line, n| {
+                    keep(&mut packed_got, line, n)
+                })
+                .unwrap();
+            }
+            want.extend(by_row.flush().unwrap_or_default());
+            got.extend(runs.flush().unwrap_or_default());
+            packed_got.extend(bits.flush().unwrap_or_default());
+            assert!(got == want, "runs, {width} by {step}");
+            assert!(packed_got == want, "bits, {width} by {step}");
+        }
+    }
 
     /// The probe's eight ink patches (powerpoint/probes/cmyk_pictures.py) as Adobe CMYK, YCCK and
     /// CMYK without Adobe's marker, decoded whole: each patch as Office reads it (inverted
