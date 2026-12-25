@@ -21,7 +21,7 @@ fn read_in(inner: &str) -> Result<Design, SvgError> {
     read(parse_svg(svg.as_bytes())?.root(), (0.0, 0.0, 400.0, 200.0), &theme)
 }
 
-fn design(inner: &str) -> Design {
+pub(super) fn design(inner: &str) -> Design {
     read_in(inner).unwrap()
 }
 
@@ -82,11 +82,11 @@ fn lines(block: &TextBlock) -> Vec<String> {
     block.lines.iter().map(line).collect()
 }
 
-fn notes(inner: &str) -> Vec<(String, &'static str, bool)> {
+pub(super) fn notes(inner: &str) -> Vec<(String, String, bool)> {
     design(inner)
         .notes
         .into_iter()
-        .map(|n| (n.label, n.what, n.missing))
+        .map(|n| (n.label, n.what.into_owned(), n.missing))
         .collect()
 }
 
@@ -302,6 +302,57 @@ fn text_is_its_lines() {
 }
 
 #[test]
+fn a_width_and_breaks_are_kept_with_the_lines() {
+    let one = |more: &str| {
+        texts(&format!(
+            "<g transform='scale(2)'><text x='10' y='40' {more}</text></g>"
+        ))
+        .remove(0)
+    };
+    let wide = one("font-size='10' style='inline-size:12em;line-height:1.5'>One two");
+    assert_eq!((wide.width, wide.pitch), (Some(240.0), Some(30.0)));
+    assert_eq!(one("inline-size='50%'>One").width, Some(400.0));
+    for none in [
+        "inline-size='0'>One",
+        "inline-size='90' white-space='nowrap'>One",
+        ">One",
+        "line-height='2'>One",
+    ] {
+        assert_eq!((one(none).width, one(none).pitch), (None, None), "{none}");
+    }
+    let broken = texts("<text x='10' y='40' font-size='10' style='white-space:pre-line'>One  two\nthree</text>");
+    assert_eq!(
+        (lines(&broken[0]), broken[0].pitch),
+        (vec!["One two".into(), "three".into()], Some(12.0))
+    );
+    // where it wraps, lines further apart are one text still, in letters of two sizes too
+    let parts = "<text x='10' y='40' font-size='20' inline-size='90'>Head<tspan x='10' dy='30' font-size='12'>and \
+                 body</tspan><tspan x='10' dy='16' font-size='12'>and more</tspan></text>";
+    assert_eq!(texts(parts).len(), 1);
+    assert_eq!(texts(&parts.replace("inline-size='90'", "")).len(), 2);
+}
+
+#[test]
+fn titles_and_descriptions_stay_with_what_they_are_in() {
+    let alt = |inner: &str| {
+        let items = design(inner).items;
+        assert_eq!(items.len(), 1, "{inner}");
+        let Alt { title, desc } = items[0].alt.clone();
+        (title.unwrap_or_default(), desc.unwrap_or_default())
+    };
+    let rect = "<rect width='9' height='9'";
+    let both = format!("{rect}><title> A\n mill </title><desc>By a pond</desc><title>No</title></rect>");
+    assert_eq!(alt(&both), ("A mill".to_owned(), "By a pond".to_owned()));
+    assert_eq!(alt("<text><title>T</title>Words</text>").0, "T");
+    // a group of one is that one, with the words of both
+    assert_eq!(alt(&format!("<g><title>Outer</title>{both}</g>")).0, "Outer; A mill");
+    let several = design(&format!("<g><title>Two</title>{rect}/>{rect}/></g>")).items;
+    assert!(matches!(&several[0].made, Made::Group(m) if m.len() == 2) && several[0].ids.is_empty());
+    let said = notes(&format!("<title>All</title>{rect}/>"));
+    assert_eq!(said[0].1, "the whole drawing has no shape for its title: give a g one");
+}
+
+#[test]
 fn ids_name_what_they_are_given_to() {
     let items = design(
         "<defs><g id='star'><rect id='inner' width='9' height='9'/></g></defs><g id='card'><rect id='back' width='9' \
@@ -323,15 +374,22 @@ fn what_is_not_made_is_said_by_element() {
         said[0],
         (
             "logo".to_owned(),
-            "pictures are not made: ppt_add_picture places one",
+            "pictures are not made: ppt_add_picture places one".to_owned(),
             true
         )
     );
     assert_eq!(
         said[1],
-        ("r".to_owned(), "clip-path is not made: the shape is whole", true)
+        (
+            "r".to_owned(),
+            "clip-path is not made: the shape is whole".to_owned(),
+            true
+        )
     );
-    assert_eq!(said[2], ("rect 2".to_owned(), "draws nothing: it has no size", true));
+    assert_eq!(
+        said[2],
+        ("rect 2".to_owned(), "draws nothing: it has no size".to_owned(), true)
+    );
     assert_eq!(notes("<rect width='9' height='9'/><g display='none'><image/></g>"), []);
 }
 
@@ -459,6 +517,11 @@ fn a_hostile_drawing_takes_no_time() {
             "<use href='#a'/>".repeat(900)
         ),
         format!("<path d='{}'/>", "M0 0h1v1z".repeat(300)),
+        format!(
+            "<defs><rect id='a' {}/></defs>{}",
+            (0..5_000).map(|i| format!("n{i}='1' ")).collect::<String>(),
+            "<use href='#a'/>".repeat(1_900)
+        ),
     ];
     for inner in hostile {
         let begun = std::time::Instant::now();
@@ -475,5 +538,6 @@ fn nothing_outside_the_svg_is_read() {
          <rect width='9' height='9'/><use href='https://example.com/a.svg#b'/><image href='file:///etc/hosts' width='1' height='1'/>",
     );
     assert_eq!(made.items.len(), 1);
-    assert_eq!(made.notes.len(), 2);
+    // the use, the picture and the @ rules
+    assert_eq!(made.notes.len(), 3);
 }

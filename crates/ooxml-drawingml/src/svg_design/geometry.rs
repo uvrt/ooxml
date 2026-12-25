@@ -4,7 +4,7 @@
 //! as PowerPoint leaves out what two parts of one freeform cover and SVG (by default) fills it.
 
 use super::affine::{Affine, Turned};
-use super::{Around, Form, Item, Made, Reader, Shape, Stroke};
+use super::{Alt, Around, Form, Item, Made, Reader, Shape, Stroke};
 use crate::freeform::{Freeform, PathError, Point, Step, MAX_COORDINATE, MAX_STEPS};
 use svgtypes::PointsParser;
 
@@ -62,6 +62,7 @@ impl Reader<'_, '_> {
             items.push(Item {
                 ids: Vec::new(),
                 label: label.to_owned(),
+                alt: Alt::default(),
                 made: Made::Shape(Box::new(Shape {
                     form,
                     fill,
