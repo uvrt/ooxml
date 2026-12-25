@@ -48,6 +48,7 @@ fn set(
 ) -> (Package, Vec<String>) {
     let item = Item {
         field: "items[0]".into(),
+        target: shape.into(),
         shape: shape.into(),
         cell,
         notes: None,
