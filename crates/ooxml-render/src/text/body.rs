@@ -174,9 +174,11 @@ fn render_stacked(layout: &TextLayout<'_>, stacked: &Stacked, painter: &Painter<
             let Some(run) = paragraph.runs.get(glyph.run) else {
                 continue;
             };
-            // the size the layout stacked it at, its scale applied
+            // the size the layout stacked it at, its scale applied; stacked letters gain no
+            // spacing
             let properties = RunProperties {
                 font_size: Some(glyph.size),
+                spacing: 0.0,
                 ..run.properties.clone()
             };
             let context = LineContext {

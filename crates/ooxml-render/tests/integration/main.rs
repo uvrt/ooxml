@@ -7,6 +7,7 @@ mod bold_line;
 mod effects;
 mod glyph_positions;
 mod justify_raster;
+mod letter_spacing;
 mod line_gradient;
 mod line_join;
 mod missing_face;

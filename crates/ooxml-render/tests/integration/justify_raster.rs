@@ -81,6 +81,19 @@ fn glyphs(
     rules: DrawingRules,
     db: &usvg::fontdb::Database,
 ) -> (Vec<(f64, String)>, Vec<f64>) {
+    let options = usvg::Options {
+        fontdb: std::sync::Arc::new(db.clone()),
+        font_family: "Carlito".into(),
+        ..usvg::Options::default()
+    };
+    let tree = usvg::Tree::from_str(&svg(text, frame, rules), &options).expect("the drawing parses");
+    let (mut out, mut decorations) = (Vec::new(), Vec::new());
+    collect(tree.root(), &mut out, &mut decorations);
+    (out, decorations)
+}
+
+/// The body's markup under `rules`.
+fn svg(text: &TextBody, frame: &Transform, rules: DrawingRules) -> String {
     let measure = TableMeasurer::for_rules(&rules, repo_office_tables());
     let mut painter = Painter::new(rules, &measure, repo_office_tables());
     let mut svg = String::from(r#"<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="600">"#);
@@ -88,15 +101,7 @@ fn glyphs(
         write_element(&mut svg, &element);
     }
     svg.push_str("</svg>");
-    let options = usvg::Options {
-        fontdb: std::sync::Arc::new(db.clone()),
-        font_family: "Carlito".into(),
-        ..usvg::Options::default()
-    };
-    let tree = usvg::Tree::from_str(&svg, &options).expect("the drawing parses");
-    let (mut out, mut decorations) = (Vec::new(), Vec::new());
-    collect(tree.root(), &mut out, &mut decorations);
-    (out, decorations)
+    svg
 }
 
 fn collect(group: &usvg::Group, out: &mut Vec<(f64, String)>, decorations: &mut Vec<f64>) {
@@ -249,14 +254,35 @@ fn a_highlighted_run_keeps_its_glyphs_in_place() {
 }
 
 /// just-underline (text-justify.json): an underline ends with the stretched line's last glyph,
-/// not the letter gap after it.
+/// not the letter gap after it: the last letter is a span of its own, without the gap, as the
+/// line is drawn on under a letter's spacing (text-spacing.json).
 #[test]
 fn an_underline_ends_at_the_last_glyph() {
     let text = body("dist", vec![run("Word", false, true)]);
     let (worst, decorations) = misses(&text, 300.0);
     assert!(worst < 0.01, "{worst}");
+    let markup = svg(&text, &frame(300.0), POWERPOINT);
+    let last = &markup[markup.rfind("<tspan").expect("a span")..];
+    assert!(
+        last.contains(">d</tspan>") && !last.contains("letter-spacing"),
+        "{last}"
+    );
+    assert_eq!(markup.matches("letter-spacing").count(), 1, "{markup}");
+    // a letter's marks stay on it; joined letters are not cut apart
+    let marked = svg(
+        &body("dist", vec![run("Worde\u{301}", false, true)]),
+        &frame(300.0),
+        POWERPOINT,
+    );
+    assert!(marked.contains(">e\u{301}</tspan>"), "{marked}");
+    let joined = svg(
+        &body("dist", vec![run("مرحبا", false, true)]),
+        &frame(300.0),
+        POWERPOINT,
+    );
+    assert!(joined.contains(">مرحبا</tspan>"), "{joined}");
     // the box is 400 px wide: the line ends there
     let end = decorations.iter().copied().fold(0.0, f64::max);
-    assert_eq!(decorations.len(), 1);
+    assert_eq!(decorations.len(), 2);
     assert!((end - 400.0).abs() < 0.5, "{end}");
 }

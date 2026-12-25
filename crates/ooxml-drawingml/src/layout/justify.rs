@@ -18,13 +18,15 @@
 //! - `dist`: every line, the last and a paragraph of one word included. Each space takes up
 //!   to half an em less its own advance; what is left is shared equally by every gap between
 //!   the line's characters, spaces counted;
+//! - the letters' own spacing (`spc`) is the line's, its last letter's too: what is stretched is
+//!   what that leaves (`text-spacing.json`: `prose-just@200`, `prose-dist@200`);
 //! - a line is never squeezed: one that already reaches the edge stays as it is;
 //! - `bodyPr@anchor` `just` and `dist` stand at the bottom, as `b`.
 //!
 //! Thai under `dist` and `thaiDist`, and `rtl` paragraphs, were measured and are not followed
 //! (text-justify.json: `dist-thai`, `thaiDist-thai`, `just-rtl`).
 
-use super::metrics::{faces, size_or};
+use super::metrics::{setting, size_or};
 use crate::drawable::Paragraph;
 use ooxml_text::script::is_cjk;
 use ooxml_text::{DrawSegment, DrawingMeasure, TabStops};
@@ -142,12 +144,7 @@ pub fn spread(
     }
     let width = |run: usize, text: &str| -> f64 {
         paragraph.runs.get(run).map_or(0.0, |r| {
-            m.width(
-                text,
-                size_or(&r.properties, sizing.default) * sizing.scale,
-                r.properties.style(),
-                faces(&r.properties),
-            )
+            setting(&r.properties, size_or(&r.properties, sizing.default) * sizing.scale).width(text, m)
         })
     };
     // The line's end, and its text after its last tab (by segment).

@@ -149,6 +149,7 @@ fn run_format(run: &Run) -> Result<RunFormat, SpecError> {
         underline: run.underline,
         strike: None,
         size: run.size,
+        spacing: None,
         font: run.font.clone(),
         symbol: run
             .symbol

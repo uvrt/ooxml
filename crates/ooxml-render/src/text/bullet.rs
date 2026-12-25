@@ -4,7 +4,7 @@
 //!
 //! Must not: place or number a bullet (the layout, `ooxml_drawingml::layout`, does).
 
-use super::line::{leading, mapped_symbol_face, weight_attr};
+use super::line::{leading, letter_spacing, mapped_symbol_face, weight_attr};
 use crate::context::Painter;
 use ooxml_drawingml::drawable::{Bullet, ParagraphProperties, RunProperties};
 use ooxml_drawingml::layout::bullet::bullet_size_pt;
@@ -97,6 +97,11 @@ pub(super) fn bullet_span(
             name: "fill",
             value: Value::Word(c.hex.clone()),
         });
+    }
+    // a number of more than one character takes the first run's spacing (text-spacing.json,
+    // bullet-short@600)
+    if text.chars().nth(1).is_some() {
+        styles.extend(letter_spacing(first.letter_spacing()));
     }
     let mut span = Element::open(Tag::Tspan);
     span.attrs = leading(x, Some(dy), "start");

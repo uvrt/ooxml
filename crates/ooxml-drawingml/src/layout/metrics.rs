@@ -11,7 +11,7 @@ use crate::drawable::{Paragraph, RunProperties, TextBody};
 use crate::text::Spacing;
 use crate::units::{emu_to_px, PX_PER_PT};
 use ooxml_text::script::HangingMarks;
-use ooxml_text::{wrap_lines, DrawRun, DrawSegment, DrawingMeasure, Faces, LineWidths, TabStops};
+use ooxml_text::{wrap_lines, DrawRun, DrawSegment, DrawingMeasure, Faces, LineWidths, Setting, TabStops};
 
 /// A body's size where no run states one, points.
 pub const DEFAULT_FONT_SIZE_PT: f64 = 18.0;
@@ -23,6 +23,16 @@ pub fn faces(p: &RunProperties) -> Faces<'_> {
         east_asian: p.font_family_ea.as_deref(),
         complex: p.font_family_cs.as_deref(),
         symbol: p.font_family_sym.as_deref(),
+    }
+}
+
+/// How a run is set at `size` points.
+pub fn setting(p: &RunProperties, size: f64) -> Setting<'_> {
+    Setting {
+        size,
+        style: p.style(),
+        faces: faces(p),
+        spacing: p.letter_spacing(),
     }
 }
 
@@ -332,12 +342,13 @@ pub fn wrap_paragraph(
         .iter()
         .map(|r| DrawRun {
             text: &r.text,
-            size: match r.properties.font_size {
-                Some(s) if s != 0.0 => s * scale,
-                _ => scaled_default,
-            },
-            style: r.properties.style(),
-            faces: faces(&r.properties),
+            setting: setting(
+                &r.properties,
+                match r.properties.font_size {
+                    Some(s) if s != 0.0 => s * scale,
+                    _ => scaled_default,
+                },
+            ),
             hanging: if hangs {
                 HangingMarks::of_language(r.properties.lang.as_deref(), r.properties.alt_lang.as_deref())
             } else {

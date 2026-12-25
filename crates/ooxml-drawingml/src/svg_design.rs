@@ -270,6 +270,8 @@ pub struct Run {
     pub underline: bool,
     /// Whether it is struck through.
     pub strike: bool,
+    /// What each letter gains, points; `None` where nothing says it.
+    pub spacing: Option<f64>,
     /// Its colour.
     pub colour: Colour,
 }
@@ -334,6 +336,19 @@ impl Around {
             LengthUnit::Percent => whole / 100.0,
         };
         Some(number * of).filter(|v| v.is_finite())
+    }
+
+    /// `letter-spacing` said as `value`: what is inherited is the length it comes to here, in
+    /// this element's units and font size.
+    fn spaced(&mut self, value: &str) {
+        let length = match value.trim() {
+            "normal" | "initial" => Some(0.0),
+            other => self.length(other, self.font_size()),
+        };
+        match length {
+            Some(length) => self.said.insert("letter-spacing", length.to_string()),
+            None => self.said.remove("letter-spacing"),
+        };
     }
 
     /// The length `text` is of what lies neither across nor down.
@@ -532,6 +547,8 @@ impl<'a> Reader<'a, '_> {
                 own.said.insert(name, value.to_owned());
                 if name == "font-size" {
                     own.sized(around, value);
+                } else if name == "letter-spacing" {
+                    own.spaced(value);
                 }
             }
         }

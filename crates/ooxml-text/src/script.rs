@@ -81,6 +81,38 @@ pub fn is_private_use(ch: char) -> bool {
     ('\u{E000}'..='\u{F8FF}').contains(&ch)
 }
 
+/// Whether `ch` is drawn on the letter before it: a combining mark, a Thai or Lao vowel or tone
+/// above or below, an Indic sign, a variation selector or a zero width (non-)joiner.
+#[must_use]
+pub fn takes_no_space(ch: char) -> bool {
+    let c = u32::from(ch);
+    matches!(c,
+        0x0300..=0x036F | 0x0483..=0x0489 | 0x0591..=0x05BD | 0x05BF | 0x05C1 | 0x05C2 | 0x05C4 | 0x05C5 | 0x05C7
+        | 0x0610..=0x061A | 0x064B..=0x065F | 0x0670 | 0x06D6..=0x06DC | 0x06DF..=0x06E4 | 0x06E7 | 0x06E8
+        | 0x06EA..=0x06ED | 0x0E31 | 0x0E34..=0x0E3A | 0x0E47..=0x0E4E | 0x0EB1 | 0x0EB4..=0x0EBC | 0x0EC8..=0x0ECE
+        | 0x1AB0..=0x1AFF | 0x1DC0..=0x1DFF | 0x200C | 0x200D | 0x20D0..=0x20FF | 0x302A..=0x302F | 0x3099 | 0x309A
+        | 0xFE00..=0xFE0F | 0xFE20..=0xFE2F)
+        || (0x0900..=0x0D7F).contains(&c)
+            && matches!(c % 0x80, 0x00..=0x03 | 0x3A..=0x3C | 0x3E..=0x4F | 0x51..=0x57 | 0x62 | 0x63)
+}
+
+/// Whether `ch` joins the letter after it to the one before (an Indic virama).
+#[must_use]
+pub fn joins_next(ch: char) -> bool {
+    let c = u32::from(ch);
+    (0x0900..=0x0D7F).contains(&c) && c % 0x80 == 0x4D
+}
+
+/// Whether a letter of `ch`'s script joins its neighbours, and so is drawn without letter
+/// spacing (resvg's rule, CSS Text's cursive tracking): Arabic and its kin, Mongolian, Devanagari,
+/// Bengali and Gurmukhi.
+#[must_use]
+pub fn kept_joined(ch: char) -> bool {
+    matches!(u32::from(ch),
+        0x0600..=0x074F | 0x0750..=0x077F | 0x07C0..=0x07FF | 0x0840..=0x085F | 0x0860..=0x08FF
+        | 0x0900..=0x0A7F | 0x1800..=0x18AF | 0xA840..=0xA87F | 0xA8E0..=0xA8FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFE)
+}
+
 /// Whether kinsoku lets a line end between text ending in `last` and text starting with
 /// `first`.
 pub fn kinsoku_allows(last: Option<char>, first: Option<char>) -> bool {

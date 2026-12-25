@@ -252,6 +252,8 @@ fn template_faces(defaults: &[Default<'_>]) -> TemplateFaces {
 pub struct RunSources {
     /// The size.
     pub size: Option<Source>,
+    /// The character spacing.
+    pub spacing: Option<Source>,
     /// The Latin face.
     pub latin: Option<Source>,
     /// The East Asian face.
@@ -554,6 +556,7 @@ fn run(
         }
         under!(
             size,
+            spacing,
             latin,
             east_asian,
             complex_script,
@@ -598,6 +601,7 @@ fn run(
         strikethrough: m.strike.unwrap_or(false),
         colour: colour(at, m.colour.as_ref()),
         baseline: m.baseline.unwrap_or(0.0),
+        spacing: m.spacing.unwrap_or(0.0),
         hyperlink: m.hyperlink.as_deref().and_then(|rel| {
             Some(Hyperlink {
                 url: (at.link)(rel)?,
