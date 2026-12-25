@@ -211,7 +211,7 @@ impl Transform {
 }
 
 /// One path of a custom geometry: its own coordinate space and its commands.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct CustomPath {
     /// The path space's width.
     pub width: f64,
@@ -219,6 +219,10 @@ pub struct CustomPath {
     pub height: f64,
     /// SVG-like commands (`M x y L x y C ... Z`).
     pub commands: String,
+    /// Whether it says it is not filled (`@fill="none"`).
+    pub no_fill: bool,
+    /// Whether it says it is not stroked (`@stroke="0"`).
+    pub no_stroke: bool,
 }
 
 /// A shape's outline (a `rect` preset by default, as an unknown one draws).

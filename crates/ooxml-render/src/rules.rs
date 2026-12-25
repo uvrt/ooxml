@@ -18,12 +18,24 @@ use ooxml_text::WordBreaks;
 /// How a gradient is laid over its shape.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Gradients {
-    /// A linear one across the shape's box in box units, stops as stated (PowerPoint's, as
-    /// pptx2svg draws); one from the middle outwards in Word's geometry, which PowerPoint's
-    /// is (observation `shape-effects-2026-12-24`), its stops' opacity kept.
-    BoundingBox,
-    /// Word's measured geometry.
+    /// PowerPoint's (observations `shape-effects-2026-12-24` and `line-gradient-2026-12-25`): Word's
+    /// geometry and stops, their opacity kept, over the box around the paths that are painted;
+    /// one held to the page over the upright box the turned shape takes there.
+    Painted,
+    /// Word's measured geometry, over the shape's own box.
     Office,
+}
+
+/// Where a line's arrowheads point, and which open paths have them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LineEnds {
+    /// Along the path's end tangent, on a path of one open piece (Word's, as docx2svg measured it;
+    /// its page painter draws them). A connector of its charts keeps markers of one size, which is
+    /// unmeasured.
+    Tangent,
+    /// Along the chord from where the path comes within the head's reach of its tip, on every open
+    /// path of a shape or a connector (PowerPoint's, observation `line-gradient-2026-12-25`).
+    Chord,
 }
 
 /// How a shape's shadow and soft edge are drawn.
@@ -87,8 +99,8 @@ pub struct DrawingRules {
     pub effects: EffectShapes,
     /// Dashes.
     pub dashes: Dashes,
-    /// Arrowheads as SVG markers (`true`) or Word's drawn heads.
-    pub arrowhead_markers: bool,
+    /// Arrowheads.
+    pub line_ends: LineEnds,
     /// The join of an outline that states none.
     pub default_join: Option<&'static str>,
     /// A pattern's cell registration.
@@ -233,10 +245,10 @@ impl DrawingRules {
 /// PowerPoint, as pptx2svg reproduces it.
 pub const POWERPOINT: DrawingRules = DrawingRules {
     name: "powerpoint",
-    gradients: Gradients::BoundingBox,
+    gradients: Gradients::Painted,
     effects: EffectShapes::ThirdRadius,
     dashes: Dashes::StrokeWidth,
-    arrowhead_markers: true,
+    line_ends: LineEnds::Chord,
     default_join: None,
     pattern_phase: PatternPhase::Shape,
     unstated_pattern_colours: UnstatedPatternColours::BlackOnWhite,
@@ -315,7 +327,7 @@ pub const WORD: DrawingRules = DrawingRules {
     gradients: Gradients::Office,
     effects: EffectShapes::HalfRadius,
     dashes: Dashes::Office,
-    arrowhead_markers: false,
+    line_ends: LineEnds::Tangent,
     default_join: Some("round"),
     pattern_phase: PatternPhase::Page,
     unstated_pattern_colours: UnstatedPatternColours::NotStated,
