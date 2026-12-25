@@ -5,6 +5,20 @@ reaches `main` is tagged `v<version>`, from 0.1.1, the first tagged. [`ROADMAP.m
 has the detail of every milestone. Why each dependency is needed at its version:
 [Dependencies](#dependencies), at the end.
 
+## 0.2.16 -- v2026.12.25.1
+
+### Fixed
+
+- A formula written with a table's own row as a person types it (`=[@Qty]*2`, `=Sales[@[Unit price]]`, `=SUM(Sales[@[Qty]:[Cost]])`) is stored as Excel stores it, `Sales[[#This Row],[Qty]]*2`. Until now `xlsx_set_cells` and `xlsx_write_table` stored the text as given: Excel then showed `#REF!`, and with a name in its own brackets (`[@[Qty]]`) Excel did not open the workbook in our measurements.
+  - A reference without a table's name (`[@Qty]`, `[Qty]`) gets the name of the table around its cell, also in a table the same call makes or grows. Text in quotes stays as it is, for `INDIRECT("Sales[@Qty]")` too.
+  - Refused as `bad_formula`, with what to write instead: such a reference outside a table, a table or column that is not there, and a spelling Excel does not take. A column you hide from the model and one that does not exist are refused in the same words.
+  - Workbooks written before are not repaired: write such a formula again with `replace_formulas`.
+
+- A formula with a function newer than the file format (`=XLOOKUP(...)`, `CONCAT`, `TEXTJOIN`, `IFS`, `MAXIFS`, `STDEV.S`, `LET`, `FILTER` and 150 more) is stored as Excel stores it, `_xlfn.XLOOKUP(...)`. Until now `xlsx_set_cells` and `xlsx_write_table` stored the text as given: Excel then showed `#NAME?`, asked to repair a workbook with `SORT`, `FILTER` or `E9#`, and gave a wrong number for `=COUNTA(UNIQUE(...))`. The spelling of each of Excel for Mac's functions is measured.
+  - The names `LET` and `LAMBDA` give (`_xlpm.x`), `@` and `#` are stored as Excel stores them too. A text that has the prefix already, a formula already in the workbook that a tool moves or fills down, and a `LAMBDA` name of the workbook's own stay as they are.
+  - New warnings, for a formula that is written but does not show in one cell what it would typed in Excel: `one_of_many` (`=SORT(A2:A9)` shows one value and fills no other cell), `other_value` (`=SUM(A2:A9*B2:B9)` is wrong or an error; use `SUMPRODUCT`) and `unknown_function` (neither a function we measured nor a name of the workbook).
+  - Workbooks written before are not repaired: write such a formula again with `replace_formulas`.
+
 ## 0.2.15 -- v2026.12.25
 
 ### Changed

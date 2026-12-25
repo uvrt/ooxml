@@ -67,7 +67,7 @@ ROOT = Path(__file__).resolve().parent.parent
 REPO = "uvrt/ooxml"
 INDEX = "https://uvrt.github.io/ooxml/simple/"  # GitHub Pages, tools/simple_index.py
 #: The last release for a system older than the packages support now (README.md, Installing).
-LAST_FOR_OLDER = "v2026.12.25"
+LAST_FOR_OLDER = "v2026.12.25.1"
 #: release.yml's tags: `v<YYYY>.<MM>.<DD>`, `.<N>` for a second release the same day.
 TAG_PATTERN = re.compile(r"v\d{4}\.\d\d\.\d\d(\.\d+)?")
 #: Each package's committed tool definitions, one ``<tool>.json`` each: the Word tools' Rust

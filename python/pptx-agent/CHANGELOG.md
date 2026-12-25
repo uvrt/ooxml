@@ -5,6 +5,33 @@ pptx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail.
 
+## 0.2.15 -- v2026.12.25.1
+
+### Added
+
+- `ppt_add_svg` makes a drawing written as SVG into the slide's own editable shapes, in one call
+  and one undo step: rectangles, ellipses, lines, freeforms, groups and text, with gradients,
+  dashes, arrowheads and drop shadows. Text centred over a shape goes into it, a hex that is a
+  theme colour becomes that colour, and each id is a `$ref` for later calls and ops. The reply
+  lists what was not made. `ppt_add_picture` still places an SVG as a picture.
+
+### Fixed
+
+- Slides are drawn with linear gradients as PowerPoint draws them. A slanted gradient runs in its
+  own angle from corner to corner of what it fills, also where it is scaled with the shape or
+  held to the page while the shape is turned; before, every one ran along the box's diagonal.
+  Two colours alone mix as in PowerPoint, a little lighter in the middle.
+- Arrowheads grow with their line and take PowerPoint's shapes and sizes. They are drawn on open
+  freeforms, arcs, brackets and callouts too, where there were none, and point along the end of a curve.
+- A freeform's path that says it has no fill or no line (`fill="none"`, `stroke="0"`) is drawn so.
+
+- `ppt_set_text`, `ppt_format_text`, `ppt_edit_master set_prompt` and `style_by_value` check their
+  target again on the version they change. Where another writer took a table's row out just
+  before, or another editor's version came in with a table or group under the shape's address,
+  the call is refused, as it is when made after that change. Before, such a call could reply
+  that it had changed the target with the text written nowhere, or written inside the other
+  editor's table, where a slide may not hold it.
+
 ## 0.2.14 -- v2026.12.25
 
 ### Added

@@ -1,1 +1,0 @@
-- Decks are served `ppt_add_svg`: a drawing written as SVG made into a slide's own shapes.

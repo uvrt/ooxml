@@ -3,6 +3,37 @@
 ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python module
 `ooxml_core`. Its version is the `crates/python` crate's.
 
+## 0.13.19 -- v2026.12.25.1
+
+### Added
+
+- Decks are served `ppt_add_svg`: a drawing written as SVG made into a slide's own shapes.
+
+### Fixed
+
+- A formula `xlsx_set_cells` or `xlsx_write_table` writes with a table's own row as a person types
+  it (`=[@Qty]*2`) is stored as Excel stores it, `Sales[[#This Row],[Qty]]*2`. The text was stored
+  as given before, and Excel showed `#REF!`.
+
+- A function newer than the file format that `xlsx_set_cells` or `xlsx_write_table` writes
+  (`=XLOOKUP(...)`) is stored as Excel stores it, `_xlfn.XLOOKUP(...)`. The text was stored as given
+  before: Excel showed `#NAME?`, or asked to repair the workbook (`SORT`, `FILTER`).
+
+- Slides are drawn with linear gradients as PowerPoint draws them. A slanted gradient runs in its
+  own angle from corner to corner of what it fills, also where it is scaled with the shape or
+  held to the page while the shape is turned; before, every one ran along the box's diagonal.
+  Two colours alone mix as in PowerPoint, a little lighter in the middle.
+- Arrowheads grow with their line and take PowerPoint's shapes and sizes. They are drawn on open
+  freeforms, arcs, brackets and callouts too, where there were none, and point along the end of a curve.
+- A freeform's path that says it has no fill or no line (`fill="none"`, `stroke="0"`) is drawn so.
+
+- `ppt_set_text`, `ppt_format_text`, `ppt_edit_master set_prompt` and `style_by_value` check their
+  target again on the version they change. Where another writer took a table's row out just
+  before, or another editor's version came in with a table or group under the shape's address,
+  the call is refused, as it is when made after that change. Before, such a call could reply
+  that it had changed the target with the text written nowhere, or written inside the other
+  editor's table, where a slide may not hold it.
+
 ## 0.13.18 -- v2026.12.25
 
 ### Added

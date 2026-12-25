@@ -62,6 +62,8 @@
 # v2026.12.24: xlsx-agent averages a dataset's numbers stored as text; pptx-agent makes and fills
 # tiles from a dataset, colours them, changes, copies and moves several shapes in a call, says what
 # did not change, and measures text over a picture.
+# v2026.12.25.1: pptx-agent makes a slide's own shapes of a made-up SVG drawing and changes one's
+# text; xlsx-agent stores typed formulas ([@Qty], XLOOKUP, LET, SORT) as Excel stores them.
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
 mode=page
@@ -458,6 +460,35 @@ with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0)
         got.append(session.dataset(f"d:{id}").dataset.rows)
     assert got[0] == got[1] and float(got[0][0][0]) == 2.0, got
 print("  numbers stored as text ok: a dataset's column averaged as its table's")
+PY
+    "$work/$agent/bin/python" - <<'PY'
+# xlsx-agent: formulas typed as a person types them, stored as Excel stores them (v2026.12.25.1)
+import io, re, zipfile
+from html import unescape
+from ooxml_edit.tools import Toolbox
+from xlsx_agent.tools import FORMAT, GROUPS, NEW_DOCUMENT, TOOLS
+TYPED = {"=XLOOKUP(E1,A2:A3,B2:B3)": "_xlfn.XLOOKUP(E1,A2:A3,B2:B3)",
+         "=LET(x,B2,x+1)": "_xlfn.LET(_xlpm.x,B2,_xlpm.x+1)",
+         "=SORT(B2:B3)": "_xlfn._xlws.SORT(B2:B3)", "=SUM(B2:B3)": "SUM(B2:B3)"}
+with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0) as box:
+    session = box.session()
+    def ok(tool, **arguments):
+        result = box.dispatch(session, tool, arguments)
+        assert result.ok, (tool, str(result.to_json())[:800])
+        return result
+    ok("new_document", kind="xlsx", name="made-up-orders.xlsx")
+    rows = [[{"text": item}, {"number": n}, {"formula": "=[@Qty]*2"}] for item, n in (("Lamp", 3), ("Rug", 5))]
+    ok("xlsx_write_table", doc="d1", at="Sheet1!A1", headers=["Item", "Qty", "Double"], rows=rows, table=True, name="Orders")
+    cells = [{"address": f"Sheet1!G{n}", "formula": text} for n, text in enumerate(TYPED, 1)]
+    wrote = ok("xlsx_set_cells", doc="d1", cells=cells)
+    assert "one_of_many" in str(wrote.to_json()["warnings"]), wrote.to_json()
+    refused = box.dispatch(session, "xlsx_set_cells", {"doc": "d1", "cells": [{"address": "Sheet1!G9", "formula": "=[@Qty]"}]})
+    assert not refused.ok and "bad_formula" in str(refused.to_json()), refused.to_json()
+    with zipfile.ZipFile(io.BytesIO(session.save("d1").data)) as saved:
+        sheet = saved.read("xl/worksheets/sheet1.xml").decode()
+stored = [unescape(f) for f in re.findall(r"<f[^>]*>([^<]+)</f>", sheet)]
+assert stored.count("Orders[[#This Row],[Qty]]*2") == 2 and set(TYPED.values()) <= set(stored), stored
+print("  typed formulas ok: [@Qty], XLOOKUP, LET and SORT stored as Excel stores them, SORT with a warning")
 PY
     "$work/$agent/bin/python" - <<'PY'
 # xlsx-agent[arrow]: a made-up 200,000-cell sheet read with read_rows in its three forms, a page
