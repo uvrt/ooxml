@@ -363,7 +363,7 @@ fn search(pattern: &Regex, text: &str, from: usize, to: usize) -> bool {
 
 /// `pattern` matched right at the byte `at` of `text` (`pattern.match(text, at)`): the
 /// match's captures, its offsets from `at`.
-fn match_at<'t>(pattern: &Regex, text: &'t str, at: usize) -> Option<fancy_regex::Captures<'t>> {
+fn match_at<'t>(pattern: &Regex, text: &'t str, at: usize) -> Option<fancy_regex::Captures<'t, str>> {
     pattern.captures(text.get(at..)?).ok().flatten()
 }
 

@@ -68,17 +68,17 @@ num-integer = "0.1"
 num-traits = "0.2"
 # pow with the same bits on every platform (ooxml-formula only; user decision 2026-12-22; DEPENDENCIES.md).
 libm = { version = "0.2.16", default-features = false }
-num-bigint = { version = "0.4.8", default-features = false, features = ["std"] }
+num-bigint = { version = "0.5.1", default-features = false, features = ["std"] }
 # Python's float repr (ooxml-base pyfmt): the formatter serde_json already builds (DEPENDENCIES.md).
 zmij = "1.0.23"
 pyo3 = "0.30"
 thiserror = "2"
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
-# Inflate with marks to read on from (ooxml-zip marks): the version png already brings (DEPENDENCIES.md).
-miniz_oxide = { version = "0.8.9", default-features = false }
+# Inflate with marks to read on from (ooxml-zip marks; DEPENDENCIES.md).
+miniz_oxide = { version = "0.9.1", default-features = false }
 arc-swap = "1"
 loom = "0.7"
-fancy-regex = "0.14"
+fancy-regex = "0.22"
 # Declared patterns in linear time (user decision 2026-12-02; DEPENDENCIES.md).
 regex = "1"
 regex-syntax = "0.8"
@@ -152,7 +152,7 @@ ruzstd = { version = "0.9.1", default-features = false, features = ["std", "hash
 encoding_rs = "0.8"
 # Excel 365's sheet protection hash (ooxml-sheets::protection): SHA-512 over a 16-byte random salt and
 # the password, 100,000 spins (measured, excel/observations/merge-excel.json; main 2026-12-10, DEPENDENCIES.md).
-sha2 = { version = "0.10", default-features = false }
+sha2 = { version = "0.11.3", default-features = false }
 getrandom = { version = "0.4", default-features = false }
 arrow-schema = { version = "60.2", default-features = false }
 arrow-select = { version = "60.2", default-features = false }
