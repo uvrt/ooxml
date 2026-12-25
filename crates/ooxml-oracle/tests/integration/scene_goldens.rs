@@ -6,7 +6,7 @@
 //! byte. Where PowerPoint was measured to differ from 0.3.10 a case is drawn as the SVG
 //! `frozen/pptx2svg/scene-known.json` names for it instead (0.3.10's golden kept frozen): a
 //! registered decision and its observation, and only while the case still differs from
-//! 0.3.10's.
+//! 0.3.10's. With `SCENE_KNOWN_BLESS=1` each such SVG is written.
 
 #[cfg(test)]
 mod goldens {
@@ -17,6 +17,29 @@ mod goldens {
     use serde_json::Value;
 
     const COMMON: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../python/ooxml-common/tests");
+
+    /// [`compare`] of `case` with the SVG `known` names for it, or with its `frozen` golden.
+    fn compare_case(
+        case: &str,
+        produced: &str,
+        frozen: &str,
+        known: &std::collections::BTreeMap<String, String>,
+        failures: &mut Vec<String>,
+    ) {
+        let Some(golden) = known.get(case) else {
+            return compare(case, produced, frozen, failures);
+        };
+        assert_ne!(
+            produced,
+            std::fs::read_to_string(frozen).unwrap(),
+            "{case} is drawn as 0.3.10 drew it again: its scene-known entry is stale"
+        );
+        let path = format!("{}/../../{golden}", env!("CARGO_MANIFEST_DIR"));
+        if std::env::var_os("SCENE_KNOWN_BLESS").is_some() {
+            std::fs::write(&path, produced).unwrap();
+        }
+        compare(case, produced, &path, failures);
+    }
 
     fn compare(name: &str, produced: &str, path: &str, failures: &mut Vec<String>) {
         let expected = std::fs::read_to_string(path).unwrap();
@@ -34,6 +57,9 @@ mod goldens {
             ));
         }
     }
+
+    /// The preset sheet's case under PowerPoint's rules.
+    const SHEET: &str = "sheet-powerpoint";
 
     fn scenes() -> Vec<(String, Value)> {
         let manifest: Value =
@@ -74,7 +100,7 @@ mod goldens {
     #[test]
     fn every_scene_golden_is_drawn_byte_for_byte() {
         let known = known_cases();
-        let mut admitted = Vec::new();
+        let mut cases = vec![SHEET.to_owned()];
         let mut failures = Vec::new();
         let mut count = 0;
         for (name, scene) in scenes() {
@@ -92,24 +118,13 @@ mod goldens {
                 let produced = ooxml_oracle::drawing::document(&elements, w, h, rules, &[]);
                 let case = format!("{name}-{rules}");
                 let frozen = format!("{COMMON}/golden/scenes/{case}.svg");
-                match known.get(&case) {
-                    Some(golden) => {
-                        assert_ne!(
-                            produced,
-                            std::fs::read_to_string(&frozen).unwrap(),
-                            "{case} is drawn as 0.3.10 drew it again: its scene-known entry is stale"
-                        );
-                        let path = format!("{}/../../{golden}", env!("CARGO_MANIFEST_DIR"));
-                        compare(&case, &produced, &path, &mut failures);
-                        admitted.push(case);
-                    }
-                    None => compare(&case, &produced, &frozen, &mut failures),
-                }
+                compare_case(&case, &produced, &frozen, &known, &mut failures);
+                cases.push(case);
                 count += 1;
             }
         }
         assert_eq!(count, 38, "{count} scene cases");
-        let stale: Vec<_> = known.keys().filter(|c| !admitted.contains(c)).collect();
+        let stale: Vec<_> = known.keys().filter(|c| !cases.contains(c)).collect();
         assert!(stale.is_empty(), "scene-known entries no case matches: {stale:?}");
         assert!(
             failures.is_empty(),
@@ -176,16 +191,14 @@ mod goldens {
 
     #[test]
     fn every_preset_draws_as_its_golden() {
+        let known = known_cases();
         let (elements, w, h) = preset_sheet();
         let mut failures = Vec::new();
         for rules in ["powerpoint", "word"] {
             let produced = ooxml_oracle::drawing::document(&elements, w, h, rules, &[]);
-            compare(
-                &format!("sheet-{rules}"),
-                &produced,
-                &format!("{COMMON}/golden/presets/sheet-{rules}.svg"),
-                &mut failures,
-            );
+            let case = format!("sheet-{rules}");
+            let frozen = format!("{COMMON}/golden/presets/{case}.svg");
+            compare_case(&case, &produced, &frozen, &known, &mut failures);
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
     }

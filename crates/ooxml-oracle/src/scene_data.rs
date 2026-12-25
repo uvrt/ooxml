@@ -192,6 +192,7 @@ pub fn outline(v: &J) -> Outline {
             .map(|d| d.iter().filter_map(J::as_f64).collect()),
         line_cap: os(v, "line_cap"),
         line_join: os(v, "line_join"),
+        miter_limit: None,
         head_end: obj(v, "head_end").map(arrow),
         tail_end: obj(v, "tail_end").map(arrow),
         compound: os(v, "compound"),

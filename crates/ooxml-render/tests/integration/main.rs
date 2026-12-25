@@ -7,5 +7,6 @@ mod effects;
 mod glyph_positions;
 mod justify_raster;
 mod line_gradient;
+mod line_join;
 mod missing_face;
 mod picture_fill;
