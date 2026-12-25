@@ -155,6 +155,9 @@ jobs:
             "/tmp/$p/bin/python" -m pip install -q --no-index --find-links dist ooxml-core
             "/tmp/$p/bin/python" tools/check_core_draws.py
           done
+          # The image has no fonts, and Word documents are laid out with the system's
+          # (python/docx2svg/README.md).
+          dnf -y -q install google-crosextra-carlito-fonts google-crosextra-caladea-fonts liberation-fonts < /dev/null
           bash tools/check_release_install.sh dist < /dev/null
           SH
       # pip takes the sdist there, whose backend (python/ooxml-core/build_backend.py) stops
