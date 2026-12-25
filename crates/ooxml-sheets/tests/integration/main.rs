@@ -9,6 +9,7 @@ mod calculated;
 mod cell_formats;
 mod clock;
 mod filter_excel;
+mod names;
 mod regions;
 mod scan_streamed;
 mod source;

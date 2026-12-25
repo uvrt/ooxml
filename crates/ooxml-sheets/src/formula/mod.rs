@@ -16,11 +16,15 @@
 //! sheet inward, one with it inside stays. A structured reference to a table that goes is
 //! `#REF!` ([`drop_tables`]).
 //!
-//! A formula typed, its structured references written as a file holds them ([`typed`]).
+//! A formula typed, its structured references and names written as a file holds them ([`typed`]),
+//! and what one cell does not show of its result ([`spills`]).
 //!
 //! Must not: evaluate a formula, or give a formula's text in a message.
 
 pub(crate) mod brackets;
+mod names;
+mod newer;
+pub mod spills;
 pub mod typed;
 
 use crate::address::needs_quotes;
