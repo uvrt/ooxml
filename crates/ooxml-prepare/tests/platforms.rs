@@ -1,7 +1,8 @@
 //! The same pixels on every platform: made-up pictures of each format, whole and damaged (cut
 //! short, bits flipped), read by [`prepare`] and drawn by [`ooxml_raster::rasterise`], their
 //! pixels, and which are refused, pinned. The pins were made on x86-64; rust.yml's `test-aarch64` holds
-//! aarch64, whose SIMD code is other code, to them. And zune-jpeg's SIMD code (AVX2, NEON)
+//! aarch64, whose SIMD code is other code, to them; only what jpeg-decoder decodes has a pin
+//! per architecture. And zune-jpeg's SIMD code (AVX2, NEON)
 //! against its own scalar code.
 #![allow(
     clippy::unwrap_used,
@@ -58,6 +59,19 @@ fn fixtures(names: &str) -> Pictures {
     names.split_whitespace().map(read).collect()
 }
 
+fn jpeg(width: u32, height: u32, sampling: Sampling, quality: u8, restart: Option<u16>) -> Vec<u8> {
+    let settings = JpegSettings {
+        quality,
+        sampling,
+        restart,
+    };
+    let mut writer = JpegWriter::new(width, height, settings).unwrap();
+    for row in photo(width, height).chunks_exact(width as usize * 4) {
+        writer.push(row).unwrap();
+    }
+    writer.finish().unwrap()
+}
+
 fn jpegs() -> Pictures {
     let mut out = fixtures(JPEG);
     for (w, h) in SIZES {
@@ -67,16 +81,8 @@ fn jpegs() -> Pictures {
             (Sampling::S444, 100, None),
             (Sampling::Grey, 85, None),
         ] {
-            let settings = JpegSettings {
-                quality,
-                sampling,
-                restart,
-            };
-            let mut writer = JpegWriter::new(w, h, settings).unwrap();
-            for row in photo(w, h).chunks_exact(w as usize * 4) {
-                writer.push(row).unwrap();
-            }
-            out.push((format!("{w}x{h} {sampling:?} {quality}"), writer.finish().unwrap()));
+            let data = jpeg(w, h, sampling, quality, restart);
+            out.push((format!("{w}x{h} {sampling:?} {quality}"), data));
         }
     }
     out
@@ -192,6 +198,11 @@ fn drawn(data: &[u8], mime: &str) -> Result<String, String> {
     raster.map(|r| hex(r.premultiplied())).map_err(|e| e.to_string())
 }
 
+/// Whether `name` is a CMYK or YCCK JPEG, or a damaged copy of one.
+fn has_inks(name: &str) -> bool {
+    name.contains("cmyk") || name.contains("ycck")
+}
+
 /// Each format's pictures, whole and damaged: how many, and the digest of what every one gave.
 /// `cargo test -p ooxml-prepare --test platforms -- --nocapture` lists them one by one, to
 /// compare two machines.
@@ -211,8 +222,8 @@ fn pictures_are_the_same_everywhere() {
             let line = prepared(data);
             println!("  prepared {line:?}");
             read.push_str(line.as_deref().unwrap_or("refused"));
-            // a TIFF is not drawn from an SVG
-            if mime != "tiff" {
+            // a TIFF is not drawn from an SVG; a CMYK JPEG drawn has pins of its own, below
+            if mime != "tiff" && !has_inks(name) {
                 let line = drawn(data, mime);
                 println!("  drawn {line:?}");
                 draw.push_str(line.as_deref().unwrap_or("refused"));
@@ -229,11 +240,54 @@ fn pictures_are_the_same_everywhere() {
 }
 
 const PINNED: [&str; 4] = [
-    "jpeg 328 a8daf1aa494211cb 38bccec2f700312c",
+    "jpeg 328 a8daf1aa494211cb 53b968b7f6834946",
     "webp 63 c626cf6093c5e906 b36ee1315bad299a",
     "png 375 671db00c49bf86b4 81a64f86b81aaf84",
     "tiff 152 3ce4e706594747be e3b0c44298fc1c14",
 ];
+
+/// What jpeg-decoder decodes for ooxml-raster -- a CMYK or YCCK JPEG drawn, an ordinary one at
+/// half its size -- pinned per architecture: on x86-64 it runs its SSSE3 code, on aarch64 its
+/// scalar code (its NEON code needs a nightly compiler), and the two round differently. SSSE3
+/// against scalar on 91 made-up JPEGs (jpeg-decoder 0.3.2, 2026-12-25):
+///
+/// | JPEGs | size | most, of 255 levels | samples that differ |
+/// |---|---|---|---|
+/// | CMYK, YCCK | full | 2 | 2 % |
+/// | CMYK, YCCK | 1/2 to 1/8 | 0 | none |
+/// | others | full | 3 | 4.6 % |
+/// | others | 1/2 to 1/8 | 1 | 0.7 % |
+///
+/// Its scalar code everywhere (`platform_independent`) would be slower on x86-64.
+#[test]
+fn jpeg_decoders_rounding_is_pinned_per_architecture() {
+    let mut inks = String::new();
+    for (name, data) in with_damaged(jpegs()).iter().filter(|(name, _)| has_inks(name)) {
+        let line = drawn(data, "jpeg");
+        println!("{name}\n  drawn {line:?}");
+        inks.push_str(line.as_deref().unwrap_or("refused"));
+    }
+    // past SMALL_SIDE, so decoded at 1/2
+    let (w, h) = (600u32, 400u32);
+    let small = ooxml_raster::small(&jpeg(w, h, Sampling::S420, 85, None)).unwrap();
+    let centre = |at: u32, side: u32| f64::from(2 * at + 1) / f64::from(side);
+    let half: Vec<u8> = (0..h / 2)
+        .flat_map(|y| (0..w / 2).map(move |x| (x, y)))
+        .flat_map(|(x, y)| small.at(centre(x, w), centre(y, h)).unwrap())
+        .collect();
+    let got = [
+        format!("CMYK drawn {}", hex(inks.as_bytes())),
+        format!("1/2 {}", hex(&half)),
+    ];
+    assert_eq!(got, JPEG_DECODER, "{got:#?}");
+}
+
+/// jpeg-decoder's SSSE3 rounding.
+#[cfg(target_arch = "x86_64")]
+const JPEG_DECODER: [&str; 2] = ["CMYK drawn 05f0703b035054e4", "1/2 39cca93624daaecc"];
+/// jpeg-decoder's scalar rounding.
+#[cfg(not(target_arch = "x86_64"))]
+const JPEG_DECODER: [&str; 2] = ["CMYK drawn f36515d5a85f006f", "1/2 89e2f3bbaf36a8bc"];
 
 /// zune-jpeg takes its SIMD code where the processor has it (on aarch64 always), and that code
 /// gives the scalar code's pixels and refusals.
