@@ -48,7 +48,7 @@ pub use jpegdec::{JpegColour, JpegDecodeError, JpegReader, MAX_HISTORY_BYTES, MA
 pub use plan::{Grid, Region, Span};
 pub use tiles::Tiles;
 
-use ooxml_raster::reduce::{premultiplied, Blocks};
+use ooxml_raster::reduce::{Blocks, Row};
 use ooxml_raster::FontSet;
 use rows::{Encoding, Out, Source};
 use sha2::Digest;
@@ -604,26 +604,28 @@ impl Overview {
         })
     }
 
-    /// One averaged row, premultiplied, to each writer.
+    /// `times` equal averaged rows, premultiplied, to each writer.
     fn write(
         out: &mut Out,
         jpeg: Option<&mut (Out, Encoding, bool)>,
         straight: &mut Vec<u8>,
         line: &[u8],
+        times: usize,
     ) -> Result<(), PrepareError> {
         straight.clear();
         straight.extend(line.as_chunks::<4>().0.iter().flat_map(|p| rows::demultiplied(*p)));
         if let Some((jpeg, _, _)) = jpeg {
-            jpeg.straight(straight)?;
+            (0..times).try_for_each(|_| jpeg.straight(straight))?;
         }
-        out.straight(straight)
+        (0..times).try_for_each(|_| out.straight(straight))
     }
 
-    fn row(&mut self, pixels: impl Iterator<Item = [u8; 4]>) -> Result<(), PrepareError> {
-        match self.blocks.row(pixels) {
-            Some(line) => Overview::write(&mut self.out.0, self.jpeg.as_mut(), &mut self.straight, line),
-            None => Ok(()),
-        }
+    /// `row` as `times` equal rows.
+    fn rows(&mut self, row: Row<'_>, times: usize) -> Result<(), PrepareError> {
+        let (out, jpeg, straight) = (&mut self.out.0, &mut self.jpeg, &mut self.straight);
+        self.blocks.rows(row, times, |line, times| {
+            Overview::write(out, jpeg.as_mut(), straight, line, times)
+        })
     }
 
     /// The overview of `source` (`source_size`), each of its pixels the mean of `reduction`
@@ -636,7 +638,7 @@ impl Overview {
         notes: &mut Vec<String>,
     ) -> Result<(Image, Encoding), PrepareError> {
         if let Some(line) = self.blocks.flush() {
-            Overview::write(&mut self.out.0, self.jpeg.as_mut(), &mut self.straight, line)?;
+            Overview::write(&mut self.out.0, self.jpeg.as_mut(), &mut self.straight, line, 1)?;
         }
         let (out, mut encoding) = self.out;
         let mut format = out.format();
@@ -715,32 +717,24 @@ pub(crate) fn raster<P: Reopen>(
             g.halvings,
         )
     });
-    let mut row = Vec::new();
-    let mut rows = 0u32;
-    let mut premultiplied_row: Vec<[u8; 4]> = Vec::new();
-    while rows < size.1 && source.next(&mut row)? {
-        premultiplied_row.clear();
-        let pixels = row.as_chunks::<4>().0.iter();
-        if kind.alpha {
-            premultiplied_row.extend(pixels.map(|&[r, g, b, a]| premultiplied(r, g, b, a)));
-        } else {
-            premultiplied_row.extend(pixels); // opaque: premultiplied already
-        }
-        let pixels = || premultiplied_row.iter().copied();
-        overview.row(pixels())?;
+    let mut pixels = Vec::new();
+    let mut rows = 0;
+    while rows < size.1 as usize {
+        let Some(times) = source.run()? else { break };
+        let row = source.row(&mut pixels);
+        overview.rows(row, times)?;
         match &mut scaled {
-            Some((_, detail, 0)) => detail.row(pixels()),
-            Some((blocks, detail, _)) => {
-                if let Some(line) = blocks.row(pixels()) {
-                    detail.row(line.as_chunks::<4>().0.iter().copied());
-                }
-            }
+            Some((_, detail, 0)) => detail.rows(row, times),
+            Some((blocks, detail, _)) => blocks.rows(row, times, |line, times| {
+                detail.rows(Row::Pixels(line.as_chunks::<4>().0), times);
+                Ok::<(), PrepareError>(())
+            })?,
             None => {}
         }
-        rows += 1;
+        rows += times;
     }
     let index = source.index();
-    if rows < size.1 {
+    if rows < size.1 as usize {
         return Err(PrepareError::Decode {
             format: format.name(),
             message: format!("it ends after {rows} of its {} rows", size.1),
@@ -751,7 +745,7 @@ pub(crate) fn raster<P: Reopen>(
         return Ok(plain(format, size, overview, notes, encoding));
     };
     if let Some(line) = blocks.flush() {
-        detail.row(line.as_chunks::<4>().0.iter().copied());
+        detail.rows(Row::Pixels(line.as_chunks::<4>().0), 1);
     }
     let (tiles, skipped) = planned(&grid, &detail.finish(), options, &mut notes);
     Ok(Prepared {
