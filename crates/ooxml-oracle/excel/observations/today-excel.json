@@ -1,0 +1,1015 @@
+{
+ "_about": "What Excel for Mac gives TODAY() and NOW() (en_US), and which saved values resting on them it keeps on open. shown: each cell's value as Excel's object model gave it right after opening (then after each `calculate`), and the calculation mode; saved: the formula cells of the file Excel then wrote; local_time: the machine's own, before and after, as a serial. Regenerate with python crates/ooxml-oracle/excel/probes/today_probe.py.",
+ "excel": "16.106",
+ "questions": {
+  "plain": {
+   "local_time": [
+    46380.3579222382,
+    46380.35809881854
+   ],
+   "seconds": 3.55,
+   "shown": {
+    "A1": "2,0",
+    "B1": "20,0",
+    "calculation": "calculation automatic"
+   },
+   "saved": {
+    "B1": "<c r=\"B1\"><f>A1*10</f><v>20</v></c>"
+   }
+  },
+  "resolution": {
+   "local_time": [
+    46380.35822217017,
+    46380.358396973024
+   ],
+   "seconds": 5.65,
+   "shown": [
+    {
+     "A1": "4,638035834097E+4",
+     "A2": "4,00726296066E+9",
+     "A3": "3,096065999977E+4",
+     "A4": "4,638E+4",
+     "calculation": "calculation automatic"
+    },
+    {
+     "A1": "4,638035836968E+4",
+     "A2": "4,00726296314E+9",
+     "A3": "3,096313999977E+4",
+     "A4": "4,638E+4",
+     "calculation": "calculation automatic"
+    },
+    {
+     "A1": "4,63803583713E+4",
+     "A2": "4,00726296328E+9",
+     "A3": "3,096327999977E+4",
+     "A4": "4,638E+4",
+     "calculation": "calculation automatic"
+    },
+    {
+     "A1": "4,638035837199E+4",
+     "A2": "4,00726296334E+9",
+     "A3": "3,096333999995E+4",
+     "A4": "4,638E+4",
+     "calculation": "calculation automatic"
+    },
+    {
+     "A1": "4,63803583728E+4",
+     "A2": "4,00726296341E+9",
+     "A3": "3,096340999994E+4",
+     "A4": "4,638E+4",
+     "calculation": "calculation automatic"
+    },
+    {
+     "A1": "4,63803583735E+4",
+     "A2": "4,00726296347E+9",
+     "A3": "3,096347000012E+4",
+     "A4": "4,638E+4",
+     "calculation": "calculation automatic"
+    },
+    {
+     "A1": "4,638035837431E+4",
+     "A2": "4,00726296354E+9",
+     "A3": "3,096354000012E+4",
+     "A4": "4,638E+4",
+     "calculation": "calculation automatic"
+    },
+    {
+     "A1": "4,6380358375E+4",
+     "A2": "4,0072629636E+9",
+     "A3": "3,09636000003E+4",
+     "A4": "4,638E+4",
+     "calculation": "calculation automatic"
+    },
+    {
+     "A1": "4,638035837558E+4",
+     "A2": "4,00726296365E+9",
+     "A3": "3,096365000003E+4",
+     "A4": "4,638E+4",
+     "calculation": "calculation automatic"
+    },
+    {
+     "A1": "4,638035837627E+4",
+     "A2": "4,00726296371E+9",
+     "A3": "3,09637100002E+4",
+     "A4": "4,638E+4",
+     "calculation": "calculation automatic"
+    },
+    {
+     "A1": "4,638035837708E+4",
+     "A2": "4,00726296378E+9",
+     "A3": "3,09637800002E+4",
+     "A4": "4,638E+4",
+     "calculation": "calculation automatic"
+    },
+    {
+     "A1": "4,638035837789E+4",
+     "A2": "4,00726296385E+9",
+     "A3": "3,09638500002E+4",
+     "A4": "4,638E+4",
+     "calculation": "calculation automatic"
+    },
+    {
+     "A1": "4,63803583787E+4",
+     "A2": "4,00726296392E+9",
+     "A3": "3,09639200002E+4",
+     "A4": "4,638E+4",
+     "calculation": "calculation automatic"
+    },
+    {
+     "A1": "4,638035837951E+4",
+     "A2": "4,00726296399E+9",
+     "A3": "3,096399000019E+4",
+     "A4": "4,638E+4",
+     "calculation": "calculation automatic"
+    },
+    {
+     "A1": "4,638035838032E+4",
+     "A2": "4,00726296406E+9",
+     "A3": "3,096406000019E+4",
+     "A4": "4,638E+4",
+     "calculation": "calculation automatic"
+    },
+    {
+     "A1": "4,638035838113E+4",
+     "A2": "4,00726296413E+9",
+     "A3": "3,096413000019E+4",
+     "A4": "4,638E+4",
+     "calculation": "calculation automatic"
+    },
+    {
+     "A1": "4,638035838194E+4",
+     "A2": "4,0072629642E+9",
+     "A3": "3,096420000019E+4",
+     "A4": "4,638E+4",
+     "calculation": "calculation automatic"
+    },
+    {
+     "A1": "4,638035838299E+4",
+     "A2": "4,00726296429E+9",
+     "A3": "3,096428999982E+4",
+     "A4": "4,638E+4",
+     "calculation": "calculation automatic"
+    },
+    {
+     "A1": "4,638035838391E+4",
+     "A2": "4,00726296437E+9",
+     "A3": "3,096437000027E+4",
+     "A4": "4,638E+4",
+     "calculation": "calculation automatic"
+    },
+    {
+     "A1": "4,638035838472E+4",
+     "A2": "4,00726296444E+9",
+     "A3": "3,096444000027E+4",
+     "A4": "4,638E+4",
+     "calculation": "calculation automatic"
+    },
+    {
+     "A1": "4,638035838565E+4",
+     "A2": "4,00726296452E+9",
+     "A3": "3,096452000008E+4",
+     "A4": "4,638E+4",
+     "calculation": "calculation automatic"
+    }
+   ],
+   "saved": {
+    "A1": "<c r=\"A1\"><f ca=\"1\">NOW()</f><v>46380.358385648149</v></c>",
+    "A2": "<c r=\"A2\"><f ca=\"1\">NOW()*86400</f><v>4007262964.52</v></c>",
+    "A3": "<c r=\"A3\"><f ca=\"1\">(NOW()-TODAY())*86400</f><v>30964.520000084303</v></c>",
+    "A4": "<c r=\"A4\"><f ca=\"1\">TODAY()</f><v>46380</v></c>"
+   }
+  },
+  "one_moment": {
+   "local_time": [
+    46380.358397053904,
+    46380.35844536156
+   ],
+   "seconds": 3.96,
+   "shown": {
+    "A1": "true",
+    "A2": "true",
+    "A3": "-9,259238140658E-7",
+    "A4": "5,902773409616E-6",
+    "calculation": "calculation automatic"
+   },
+   "saved": {
+    "A1": "<c r=\"A1\" t=\"b\"><f ca=\"1\">NOW()=NOW()</f><v>1</v></c>",
+    "B1": "<c r=\"B1\"><f ca=\"1\">NOW()</f><v>46380.358414236114</v></c>",
+    "A2": "<c r=\"A2\" t=\"b\"><f ca=\"1\">INT(NOW())=TODAY()</f><v>1</v></c>",
+    "B2": "<c r=\"B2\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358414467592</v></c>",
+    "A3": "<c r=\"A3\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))-NOW()</f><v>-9.2592381406575441E-7</v></c>",
+    "B3": "<c r=\"B3\"><f ca=\"1\">NOW()</f><v>46380.358414236114</v></c>",
+    "A4": "<c r=\"A4\"><f ca=\"1\">MAX(B1:B80)-MIN(B1:B80)</f><v>5.9027734096162021E-6</v></c>",
+    "B4": "<c r=\"B4\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358414236114</v></c>",
+    "B5": "<c r=\"B5\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B6": "<c r=\"B6\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.35841400463</v></c>",
+    "B7": "<c r=\"B7\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B8": "<c r=\"B8\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358414236114</v></c>",
+    "B9": "<c r=\"B9\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B10": "<c r=\"B10\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358413773145</v></c>",
+    "B11": "<c r=\"B11\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B12": "<c r=\"B12\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358414236114</v></c>",
+    "B13": "<c r=\"B13\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B14": "<c r=\"B14\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358413541668</v></c>",
+    "B15": "<c r=\"B15\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B16": "<c r=\"B16\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358413773145</v></c>",
+    "B17": "<c r=\"B17\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B18": "<c r=\"B18\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358413310183</v></c>",
+    "B19": "<c r=\"B19\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B20": "<c r=\"B20\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358413657406</v></c>",
+    "B21": "<c r=\"B21\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B22": "<c r=\"B22\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358413078706</v></c>",
+    "B23": "<c r=\"B23\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B24": "<c r=\"B24\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358413310183</v></c>",
+    "B25": "<c r=\"B25\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B26": "<c r=\"B26\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358412847221</v></c>",
+    "B27": "<c r=\"B27\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B28": "<c r=\"B28\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358413310183</v></c>",
+    "B29": "<c r=\"B29\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B30": "<c r=\"B30\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358412615744</v></c>",
+    "B31": "<c r=\"B31\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B32": "<c r=\"B32\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358412731483</v></c>",
+    "B33": "<c r=\"B33\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B34": "<c r=\"B34\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358412152775</v></c>",
+    "B35": "<c r=\"B35\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B36": "<c r=\"B36\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358412731483</v></c>",
+    "B37": "<c r=\"B37\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B38": "<c r=\"B38\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358411921297</v></c>",
+    "B39": "<c r=\"B39\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B40": "<c r=\"B40\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358412152775</v></c>",
+    "B41": "<c r=\"B41\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B42": "<c r=\"B42\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358411458335</v></c>",
+    "B43": "<c r=\"B43\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B44": "<c r=\"B44\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358412037036</v></c>",
+    "B45": "<c r=\"B45\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B46": "<c r=\"B46\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358411458335</v></c>",
+    "B47": "<c r=\"B47\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B48": "<c r=\"B48\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358411574074</v></c>",
+    "B49": "<c r=\"B49\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B50": "<c r=\"B50\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358410879628</v></c>",
+    "B51": "<c r=\"B51\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B52": "<c r=\"B52\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358411574074</v></c>",
+    "B53": "<c r=\"B53\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B54": "<c r=\"B54\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358410879628</v></c>",
+    "B55": "<c r=\"B55\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B56": "<c r=\"B56\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358410995374</v></c>",
+    "B57": "<c r=\"B57\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B58": "<c r=\"B58\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358410416666</v></c>",
+    "B59": "<c r=\"B59\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B60": "<c r=\"B60\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358410995374</v></c>",
+    "B61": "<c r=\"B61\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B62": "<c r=\"B62\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358410300927</v></c>",
+    "B63": "<c r=\"B63\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B64": "<c r=\"B64\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358410416666</v></c>",
+    "B65": "<c r=\"B65\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B66": "<c r=\"B66\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358409490742</v></c>",
+    "B67": "<c r=\"B67\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B68": "<c r=\"B68\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358410300927</v></c>",
+    "B69": "<c r=\"B69\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B70": "<c r=\"B70\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358409490742</v></c>",
+    "B71": "<c r=\"B71\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B72": "<c r=\"B72\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358409490742</v></c>",
+    "B73": "<c r=\"B73\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B74": "<c r=\"B74\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358408564818</v></c>",
+    "B75": "<c r=\"B75\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B76": "<c r=\"B76\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358409490742</v></c>",
+    "B77": "<c r=\"B77\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B78": "<c r=\"B78\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358408564818</v></c>",
+    "B79": "<c r=\"B79\"><f ca=\"1\">NOW()</f><v>46380.358408564818</v></c>",
+    "B80": "<c r=\"B80\"><f ca=\"1\">NOW()+0*SUMPRODUCT(ROW($1:$300000)*ROW($1:$300000))</f><v>46380.358408564818</v></c>"
+   }
+  },
+  "from_1904": {
+   "local_time": [
+    46380.35844538029,
+    46380.3584844202
+   ],
+   "seconds": 3.27,
+   "shown": {
+    "A1": "4,4918E+4",
+    "A2": "4,49183584544E+4",
+    "A3": "true",
+    "A4": "4,4919E+4",
+    "calculation": "calculation automatic"
+   },
+   "saved": {
+    "A1": "<c r=\"A1\"><f ca=\"1\">TODAY()</f><v>44918</v></c>",
+    "A2": "<c r=\"A2\"><f ca=\"1\">NOW()</f><v>44918.358454398149</v></c>",
+    "A3": "<c r=\"A3\" t=\"b\"><f ca=\"1\">INT(NOW())=TODAY()</f><v>1</v></c>",
+    "A4": "<c r=\"A4\"><f ca=\"1\">A1+1</f><v>44919</v></c>"
+   }
+  },
+  "in_arrays": {
+   "local_time": [
+    46380.3584844372,
+    46380.35852206174
+   ],
+   "seconds": 3.14,
+   "shown": {
+    "B1": "2,0",
+    "B2": "2,0",
+    "B3": "7,305E+4",
+    "B4": "2,0",
+    "B5": "4,3833E+4",
+    "B6": "late",
+    "B7": "46380",
+    "B8": "46380.3584929398",
+    "B9": "4,6381E+4",
+    "B10": "7,305E+4",
+    "B11": "2549,0",
+    "B12": "4,638E+4",
+    "B13": "4,638E+4",
+    "B14": "5,0",
+    "B15": "true",
+    "B16": "false",
+    "calculation": "calculation automatic"
+   },
+   "saved": {
+    "B1": "<c r=\"B1\"><f ca=\"1\">SUMPRODUCT((A1:A3&lt;=TODAY())*1)</f><v>2</v></c>",
+    "B2": "<c r=\"B2\"><f ca=\"1\">SUMPRODUCT((A1:A3&lt;=NOW())*1)</f><v>2</v></c>",
+    "B3": "<c r=\"B3\"><f ca=\"1\">SUMPRODUCT((A1:A3&gt;TODAY())*A1:A3)</f><v>73050</v></c>",
+    "B4": "<c r=\"B4\"><f ca=\"1\">COUNTIF(A1:A3,\"&lt;=\"&amp;TODAY())</f><v>2</v></c>",
+    "B5": "<c r=\"B5\"><f ca=\"1\">SUMIF(A1:A3,\"&lt;\"&amp;NOW())</f><v>43833</v></c>",
+    "B6": "<c r=\"B6\" t=\"str\"><f ca=\"1\">IF(A1&lt;TODAY(),\"late\",\"open\")</f><v>late</v></c>",
+    "B7": "<c r=\"B7\" t=\"str\"><f ca=\"1\">TODAY()&amp;\"\"</f><v>46380</v></c>",
+    "B8": "<c r=\"B8\" t=\"str\"><f ca=\"1\">NOW()&amp;\"\"</f><v>46380.3584929398</v></c>",
+    "B9": "<c r=\"B9\"><f ca=\"1\">SUM(TODAY(),1)</f><v>46381</v></c>",
+    "B10": "<c r=\"B10\"><f ca=\"1\">MAX(A1:A3,TODAY())</f><v>73050</v></c>",
+    "B11": "<c r=\"B11\"><f ca=\"1\">TODAY()-A1</f><v>2549</v></c>",
+    "B12": "<c r=\"B12\"><f ca=\"1\">INT(NOW())</f><v>46380</v></c>",
+    "B13": "<c r=\"B13\"><f ca=\"1\">SUMPRODUCT(TODAY()*1)</f><v>46380</v></c>",
+    "B14": "<c r=\"B14\"><f ca=\"1\">MOD(TODAY(),7)</f><v>5</v></c>",
+    "B15": "<c r=\"B15\" t=\"b\"><f ca=\"1\">ISNUMBER(NOW())</f><v>1</v></c>",
+    "B16": "<c r=\"B16\" t=\"b\"><f ca=\"1\">TODAY()=NOW()</f><v>0</v></c>"
+   }
+  },
+  "kept_automatic": {
+   "made_by_excel": {
+    "A1": "<c r=\"A1\"><f ca=\"1\">TODAY()</f><v>46380</v></c>",
+    "B1": "<c r=\"B1\"><f ca=\"1\">A1+1</f><v>46381</v></c>",
+    "C1": "<c r=\"C1\"><f>5*D1</f><v>10</v></c>",
+    "E1": "<c r=\"E1\"><f ca=\"1\">IF(D1=2,D1,TODAY())</f><v>2</v></c>",
+    "G1": "<c r=\"G1\"><f ca=\"1\">INDIRECT(\"D1\")</f><v>2</v></c>",
+    "H1": "<c r=\"H1\"><f ca=\"1\">Day+1</f><v>46381</v></c>",
+    "B2": "<c r=\"B2\"><f ca=\"1\">B1*2</f><v>92762</v></c>",
+    "C2": "<c r=\"C2\"><f>C1+1</f><v>11</v></c>",
+    "E2": "<c r=\"E2\"><f>IF(D1=2,D1,A1)</f><v>2</v></c>",
+    "G2": "<c r=\"G2\"><f ca=\"1\">G1+1</f><v>3</v></c>",
+    "E3": "<c r=\"E3\"><f ca=\"1\">COUNT(A1:A1)</f><v>1</v></c>",
+    "E4": "<c r=\"E4\"><f ca=\"1\">Other!A1</f><v>46382</v></c>"
+   },
+   "given": {
+    "changed": {
+     "A1": 40000,
+     "B1": 41000,
+     "B2": 42000,
+     "C1": 777,
+     "C2": 778,
+     "E1": 101,
+     "E2": 102,
+     "E3": 103,
+     "E4": 104,
+     "G1": 105,
+     "G2": 106,
+     "H1": 107
+    },
+    "marks_off": [],
+    "marks_on": [],
+    "fileVersion": "<fileVersion appName=\"xl\" lastEdited=\"7\" lowestEdited=\"7\" rupBuild=\"10208\"/>",
+    "workbookPr": "<workbookPr defaultThemeVersion=\"202300\"/>",
+    "calcPr": "<calcPr calcId=\"191029\"/>",
+    "calcFeatures": true,
+    "calcChain": true,
+    "Application": "Microsoft Macintosh Excel",
+    "AppVersion": "16.0300"
+   },
+   "local_time": [
+    46380.35961798756,
+    46380.35965541421
+   ],
+   "seconds": 3.12,
+   "shown": {
+    "A1": "4,638E+4",
+    "B1": "4,6381E+4",
+    "C1": "777,0",
+    "D1": "2,0",
+    "E1": "2,0",
+    "F1": "",
+    "G1": "2,0",
+    "H1": "4,6381E+4",
+    "A2": "",
+    "B2": "9,2762E+4",
+    "C2": "778,0",
+    "D2": "",
+    "E2": "102,0",
+    "F2": "",
+    "G2": "3,0",
+    "H2": "",
+    "A3": "",
+    "B3": "",
+    "C3": "",
+    "D3": "",
+    "E3": "1,0",
+    "F3": "",
+    "G3": "",
+    "H3": "",
+    "A4": "",
+    "B4": "",
+    "C4": "",
+    "D4": "",
+    "E4": "4,6382E+4",
+    "F4": "",
+    "G4": "",
+    "H4": "",
+    "calculation": "calculation automatic"
+   },
+   "saved": {
+    "A1": "<c r=\"A1\"><f ca=\"1\">TODAY()</f><v>46380</v></c>",
+    "B1": "<c r=\"B1\"><f ca=\"1\">A1+1</f><v>46381</v></c>",
+    "C1": "<c r=\"C1\"><f>5*D1</f><v>777</v></c>",
+    "E1": "<c r=\"E1\"><f ca=\"1\">IF(D1=2,D1,TODAY())</f><v>2</v></c>",
+    "G1": "<c r=\"G1\"><f ca=\"1\">INDIRECT(\"D1\")</f><v>2</v></c>",
+    "H1": "<c r=\"H1\"><f ca=\"1\">Day+1</f><v>46381</v></c>",
+    "B2": "<c r=\"B2\"><f ca=\"1\">B1*2</f><v>92762</v></c>",
+    "C2": "<c r=\"C2\"><f>C1+1</f><v>778</v></c>",
+    "E2": "<c r=\"E2\"><f>IF(D1=2,D1,A1)</f><v>102</v></c>",
+    "G2": "<c r=\"G2\"><f ca=\"1\">G1+1</f><v>3</v></c>",
+    "E3": "<c r=\"E3\"><f ca=\"1\">COUNT(A1:A1)</f><v>1</v></c>",
+    "E4": "<c r=\"E4\"><f ca=\"1\">Other!A1</f><v>46382</v></c>"
+   },
+   "saved_as": {
+    "fileVersion": "<fileVersion appName=\"xl\" lastEdited=\"7\" lowestEdited=\"7\" rupBuild=\"10208\"/>",
+    "workbookPr": "<workbookPr defaultThemeVersion=\"202300\"/>",
+    "calcPr": "<calcPr calcId=\"191029\"/>",
+    "calcFeatures": true,
+    "calcChain": true,
+    "Application": "Microsoft Macintosh Excel",
+    "AppVersion": "16.0300"
+   }
+  },
+  "kept_same_day": {
+   "made_by_excel": {
+    "A1": "<c r=\"A1\"><f ca=\"1\">TODAY()</f><v>46380</v></c>",
+    "B1": "<c r=\"B1\"><f ca=\"1\">A1+1</f><v>46381</v></c>",
+    "C1": "<c r=\"C1\"><f>5*D1</f><v>10</v></c>",
+    "E1": "<c r=\"E1\"><f ca=\"1\">IF(D1=2,D1,TODAY())</f><v>2</v></c>",
+    "G1": "<c r=\"G1\"><f ca=\"1\">INDIRECT(\"D1\")</f><v>2</v></c>",
+    "H1": "<c r=\"H1\"><f ca=\"1\">Day+1</f><v>46381</v></c>",
+    "B2": "<c r=\"B2\"><f ca=\"1\">B1*2</f><v>92762</v></c>",
+    "C2": "<c r=\"C2\"><f>C1+1</f><v>11</v></c>",
+    "E2": "<c r=\"E2\"><f>IF(D1=2,D1,A1)</f><v>2</v></c>",
+    "G2": "<c r=\"G2\"><f ca=\"1\">G1+1</f><v>3</v></c>",
+    "E3": "<c r=\"E3\"><f ca=\"1\">COUNT(A1:A1)</f><v>1</v></c>",
+    "E4": "<c r=\"E4\"><f ca=\"1\">Other!A1</f><v>46382</v></c>"
+   },
+   "given": {
+    "changed": {
+     "B1": 41000,
+     "B2": 42000,
+     "C1": 777,
+     "C2": 778,
+     "E1": 101,
+     "E2": 102,
+     "E3": 103,
+     "E4": 104,
+     "G1": 105,
+     "G2": 106,
+     "H1": 107
+    },
+    "marks_off": [],
+    "marks_on": [],
+    "fileVersion": "<fileVersion appName=\"xl\" lastEdited=\"7\" lowestEdited=\"7\" rupBuild=\"10208\"/>",
+    "workbookPr": "<workbookPr defaultThemeVersion=\"202300\"/>",
+    "calcPr": "<calcPr calcId=\"191029\"/>",
+    "calcFeatures": true,
+    "calcChain": true,
+    "Application": "Microsoft Macintosh Excel",
+    "AppVersion": "16.0300"
+   },
+   "local_time": [
+    46380.359692883,
+    46380.359731530196
+   ],
+   "seconds": 3.23,
+   "shown": {
+    "A1": "4,638E+4",
+    "B1": "4,6381E+4",
+    "C1": "777,0",
+    "D1": "2,0",
+    "E1": "2,0",
+    "F1": "",
+    "G1": "2,0",
+    "H1": "4,6381E+4",
+    "A2": "",
+    "B2": "9,2762E+4",
+    "C2": "778,0",
+    "D2": "",
+    "E2": "102,0",
+    "F2": "",
+    "G2": "3,0",
+    "H2": "",
+    "A3": "",
+    "B3": "",
+    "C3": "",
+    "D3": "",
+    "E3": "1,0",
+    "F3": "",
+    "G3": "",
+    "H3": "",
+    "A4": "",
+    "B4": "",
+    "C4": "",
+    "D4": "",
+    "E4": "4,6382E+4",
+    "F4": "",
+    "G4": "",
+    "H4": "",
+    "calculation": "calculation automatic"
+   },
+   "saved": {
+    "A1": "<c r=\"A1\"><f ca=\"1\">TODAY()</f><v>46380</v></c>",
+    "B1": "<c r=\"B1\"><f ca=\"1\">A1+1</f><v>46381</v></c>",
+    "C1": "<c r=\"C1\"><f>5*D1</f><v>777</v></c>",
+    "E1": "<c r=\"E1\"><f ca=\"1\">IF(D1=2,D1,TODAY())</f><v>2</v></c>",
+    "G1": "<c r=\"G1\"><f ca=\"1\">INDIRECT(\"D1\")</f><v>2</v></c>",
+    "H1": "<c r=\"H1\"><f ca=\"1\">Day+1</f><v>46381</v></c>",
+    "B2": "<c r=\"B2\"><f ca=\"1\">B1*2</f><v>92762</v></c>",
+    "C2": "<c r=\"C2\"><f>C1+1</f><v>778</v></c>",
+    "E2": "<c r=\"E2\"><f>IF(D1=2,D1,A1)</f><v>102</v></c>",
+    "G2": "<c r=\"G2\"><f ca=\"1\">G1+1</f><v>3</v></c>",
+    "E3": "<c r=\"E3\"><f ca=\"1\">COUNT(A1:A1)</f><v>1</v></c>",
+    "E4": "<c r=\"E4\"><f ca=\"1\">Other!A1</f><v>46382</v></c>"
+   },
+   "saved_as": {
+    "fileVersion": "<fileVersion appName=\"xl\" lastEdited=\"7\" lowestEdited=\"7\" rupBuild=\"10208\"/>",
+    "workbookPr": "<workbookPr defaultThemeVersion=\"202300\"/>",
+    "calcPr": "<calcPr calcId=\"191029\"/>",
+    "calcFeatures": true,
+    "calcChain": true,
+    "Application": "Microsoft Macintosh Excel",
+    "AppVersion": "16.0300"
+   }
+  },
+  "kept_now": {
+   "made_by_excel": {
+    "A1": "<c r=\"A1\"><f ca=\"1\">NOW()</f><v>46380.358681944446</v></c>",
+    "B1": "<c r=\"B1\"><f ca=\"1\">A1+1</f><v>46381.358681944446</v></c>",
+    "C1": "<c r=\"C1\"><f>5*D1</f><v>10</v></c>"
+   },
+   "given": {
+    "changed": {
+     "A1": 40000.5,
+     "B1": 41000,
+     "C1": 777
+    },
+    "fileVersion": "<fileVersion appName=\"xl\" lastEdited=\"7\" lowestEdited=\"7\" rupBuild=\"10208\"/>",
+    "workbookPr": "<workbookPr defaultThemeVersion=\"202300\"/>",
+    "calcPr": "<calcPr calcId=\"191029\"/>",
+    "calcFeatures": true,
+    "calcChain": true,
+    "Application": "Microsoft Macintosh Excel",
+    "AppVersion": "16.0300"
+   },
+   "local_time": [
+    46380.35871850308,
+    46380.35875536972
+   ],
+   "seconds": 3.08,
+   "shown": {
+    "A1": "4,638035872697E+4",
+    "B1": "4,638135872697E+4",
+    "C1": "777,0",
+    "D1": "2,0",
+    "E1": "",
+    "F1": "",
+    "G1": "",
+    "H1": "",
+    "A2": "",
+    "B2": "",
+    "C2": "",
+    "D2": "",
+    "E2": "",
+    "F2": "",
+    "G2": "",
+    "H2": "",
+    "calculation": "calculation automatic"
+   },
+   "saved": {
+    "A1": "<c r=\"A1\"><f ca=\"1\">NOW()</f><v>46380.358726967592</v></c>",
+    "B1": "<c r=\"B1\"><f ca=\"1\">A1+1</f><v>46381.358726967592</v></c>",
+    "C1": "<c r=\"C1\"><f>5*D1</f><v>777</v></c>"
+   },
+   "saved_as": {
+    "fileVersion": "<fileVersion appName=\"xl\" lastEdited=\"7\" lowestEdited=\"7\" rupBuild=\"10208\"/>",
+    "workbookPr": "<workbookPr defaultThemeVersion=\"202300\"/>",
+    "calcPr": "<calcPr calcId=\"191029\"/>",
+    "calcFeatures": true,
+    "calcChain": true,
+    "Application": "Microsoft Macintosh Excel",
+    "AppVersion": "16.0300"
+   }
+  },
+  "kept_manual": {
+   "made_by_excel": {
+    "A1": "<c r=\"A1\"><f ca=\"1\">TODAY()</f><v>46380</v></c>",
+    "B1": "<c r=\"B1\"><f ca=\"1\">A1+1</f><v>46381</v></c>",
+    "C1": "<c r=\"C1\"><f>5*D1</f><v>10</v></c>",
+    "E1": "<c r=\"E1\"><f ca=\"1\">IF(D1=2,D1,TODAY())</f><v>2</v></c>",
+    "G1": "<c r=\"G1\"><f ca=\"1\">INDIRECT(\"D1\")</f><v>2</v></c>",
+    "H1": "<c r=\"H1\"><f ca=\"1\">Day+1</f><v>46381</v></c>",
+    "B2": "<c r=\"B2\"><f ca=\"1\">B1*2</f><v>92762</v></c>",
+    "C2": "<c r=\"C2\"><f>C1+1</f><v>11</v></c>",
+    "E2": "<c r=\"E2\"><f>IF(D1=2,D1,A1)</f><v>2</v></c>",
+    "G2": "<c r=\"G2\"><f ca=\"1\">G1+1</f><v>3</v></c>",
+    "E3": "<c r=\"E3\"><f ca=\"1\">COUNT(A1:A1)</f><v>1</v></c>",
+    "E4": "<c r=\"E4\"><f ca=\"1\">Other!A1</f><v>46382</v></c>"
+   },
+   "given": {
+    "changed": {
+     "A1": 40000,
+     "B1": 41000,
+     "B2": 42000,
+     "C1": 777,
+     "C2": 778,
+     "E1": 101,
+     "E2": 102,
+     "E3": 103,
+     "E4": 104,
+     "G1": 105,
+     "G2": 106,
+     "H1": 107
+    },
+    "marks_off": [],
+    "marks_on": [],
+    "fileVersion": "<fileVersion appName=\"xl\" lastEdited=\"7\" lowestEdited=\"7\" rupBuild=\"10208\"/>",
+    "workbookPr": "<workbookPr defaultThemeVersion=\"202300\"/>",
+    "calcPr": "<calcPr calcMode=\"manual\" calcId=\"191029\"/>",
+    "calcFeatures": true,
+    "calcChain": true,
+    "Application": "Microsoft Macintosh Excel",
+    "AppVersion": "16.0300"
+   },
+   "local_time": [
+    46380.3600603381,
+    46380.36010161324
+   ],
+   "seconds": 3.32,
+   "shown": {
+    "A1": "4,0E+4",
+    "B1": "4,1E+4",
+    "C1": "777,0",
+    "D1": "2,0",
+    "E1": "101,0",
+    "F1": "",
+    "G1": "105,0",
+    "H1": "107,0",
+    "A2": "",
+    "B2": "4,2E+4",
+    "C2": "778,0",
+    "D2": "",
+    "E2": "102,0",
+    "F2": "",
+    "G2": "106,0",
+    "H2": "",
+    "A3": "",
+    "B3": "",
+    "C3": "",
+    "D3": "",
+    "E3": "103,0",
+    "F3": "",
+    "G3": "",
+    "H3": "",
+    "A4": "",
+    "B4": "",
+    "C4": "",
+    "D4": "",
+    "E4": "104,0",
+    "F4": "",
+    "G4": "",
+    "H4": "",
+    "calculation": "calculation manual"
+   },
+   "saved": {
+    "A1": "<c r=\"A1\"><f ca=\"1\">TODAY()</f><v>46380</v></c>",
+    "B1": "<c r=\"B1\"><f ca=\"1\">A1+1</f><v>46381</v></c>",
+    "C1": "<c r=\"C1\"><f>5*D1</f><v>777</v></c>",
+    "E1": "<c r=\"E1\"><f ca=\"1\">IF(D1=2,D1,TODAY())</f><v>2</v></c>",
+    "G1": "<c r=\"G1\"><f ca=\"1\">INDIRECT(\"D1\")</f><v>2</v></c>",
+    "H1": "<c r=\"H1\"><f ca=\"1\">Day+1</f><v>46381</v></c>",
+    "B2": "<c r=\"B2\"><f ca=\"1\">B1*2</f><v>92762</v></c>",
+    "C2": "<c r=\"C2\"><f>C1+1</f><v>778</v></c>",
+    "E2": "<c r=\"E2\"><f>IF(D1=2,D1,A1)</f><v>102</v></c>",
+    "G2": "<c r=\"G2\"><f ca=\"1\">G1+1</f><v>3</v></c>",
+    "E3": "<c r=\"E3\"><f ca=\"1\">COUNT(A1:A1)</f><v>1</v></c>",
+    "E4": "<c r=\"E4\"><f ca=\"1\">Other!A1</f><v>46382</v></c>"
+   },
+   "saved_as": {
+    "fileVersion": "<fileVersion appName=\"xl\" lastEdited=\"7\" lowestEdited=\"7\" rupBuild=\"10208\"/>",
+    "workbookPr": "<workbookPr defaultThemeVersion=\"202300\"/>",
+    "calcPr": "<calcPr calcId=\"191029\" calcMode=\"manual\"/>",
+    "calcFeatures": true,
+    "calcChain": true,
+    "Application": "Microsoft Macintosh Excel",
+    "AppVersion": "16.0300"
+   }
+  },
+  "kept_now_manual": {
+   "made_by_excel": {
+    "A1": "<c r=\"A1\"><f ca=\"1\">NOW()</f><v>46380.358980324076</v></c>",
+    "B1": "<c r=\"B1\"><f ca=\"1\">A1+1</f><v>46381.358980324076</v></c>",
+    "C1": "<c r=\"C1\"><f>5*D1</f><v>10</v></c>"
+   },
+   "given": {
+    "changed": {
+     "A1": 40000.5,
+     "B1": 41000,
+     "C1": 777
+    },
+    "fileVersion": "<fileVersion appName=\"xl\" lastEdited=\"7\" lowestEdited=\"7\" rupBuild=\"10208\"/>",
+    "workbookPr": "<workbookPr defaultThemeVersion=\"202300\"/>",
+    "calcPr": "<calcPr calcMode=\"manual\" calcId=\"191029\"/>",
+    "calcFeatures": true,
+    "calcChain": true,
+    "Application": "Microsoft Macintosh Excel",
+    "AppVersion": "16.0300"
+   },
+   "local_time": [
+    46380.35900824839,
+    46380.359045512974
+   ],
+   "seconds": 3.11,
+   "shown": {
+    "A1": "4,00005E+4",
+    "B1": "4,1E+4",
+    "C1": "777,0",
+    "D1": "2,0",
+    "E1": "",
+    "F1": "",
+    "G1": "",
+    "H1": "",
+    "A2": "",
+    "B2": "",
+    "C2": "",
+    "D2": "",
+    "E2": "",
+    "F2": "",
+    "G2": "",
+    "H2": "",
+    "calculation": "calculation manual"
+   },
+   "saved": {
+    "A1": "<c r=\"A1\"><f ca=\"1\">NOW()</f><v>46380.359035879628</v></c>",
+    "B1": "<c r=\"B1\"><f ca=\"1\">A1+1</f><v>46381.359035879628</v></c>",
+    "C1": "<c r=\"C1\"><f>5*D1</f><v>777</v></c>"
+   },
+   "saved_as": {
+    "fileVersion": "<fileVersion appName=\"xl\" lastEdited=\"7\" lowestEdited=\"7\" rupBuild=\"10208\"/>",
+    "workbookPr": "<workbookPr defaultThemeVersion=\"202300\"/>",
+    "calcPr": "<calcPr calcId=\"191029\" calcMode=\"manual\"/>",
+    "calcFeatures": true,
+    "calcChain": true,
+    "Application": "Microsoft Macintosh Excel",
+    "AppVersion": "16.0300"
+   }
+  },
+  "after_manual": {
+   "local_time": [
+    46380.36012847799,
+    46380.36027771165
+   ],
+   "seconds": 3.31,
+   "shown": {
+    "A1": "2,0",
+    "B1": "20,0",
+    "calculation": "calculation automatic"
+   },
+   "saved": {
+    "B1": "<c r=\"B1\"><f>A1*10</f><v>20</v></c>"
+   }
+  },
+  "kept_no_marks": {
+   "made_by_excel": {
+    "A1": "<c r=\"A1\"><f ca=\"1\">TODAY()</f><v>46380</v></c>",
+    "B1": "<c r=\"B1\"><f ca=\"1\">A1+1</f><v>46381</v></c>",
+    "C1": "<c r=\"C1\"><f>5*D1</f><v>10</v></c>",
+    "E1": "<c r=\"E1\"><f ca=\"1\">IF(D1=2,D1,TODAY())</f><v>2</v></c>",
+    "G1": "<c r=\"G1\"><f ca=\"1\">INDIRECT(\"D1\")</f><v>2</v></c>",
+    "H1": "<c r=\"H1\"><f ca=\"1\">Day+1</f><v>46381</v></c>",
+    "B2": "<c r=\"B2\"><f ca=\"1\">B1*2</f><v>92762</v></c>",
+    "C2": "<c r=\"C2\"><f>C1+1</f><v>11</v></c>",
+    "E2": "<c r=\"E2\"><f>IF(D1=2,D1,A1)</f><v>2</v></c>",
+    "G2": "<c r=\"G2\"><f ca=\"1\">G1+1</f><v>3</v></c>",
+    "E3": "<c r=\"E3\"><f ca=\"1\">COUNT(A1:A1)</f><v>1</v></c>",
+    "E4": "<c r=\"E4\"><f ca=\"1\">Other!A1</f><v>46382</v></c>"
+   },
+   "given": {
+    "changed": {
+     "A1": 40000,
+     "B1": 41000,
+     "B2": 42000,
+     "C1": 777,
+     "C2": 778,
+     "E1": 101,
+     "E2": 102,
+     "E3": 103,
+     "E4": 104,
+     "G1": 105,
+     "G2": 106,
+     "H1": 107
+    },
+    "marks_off": [
+     "A1",
+     "B1",
+     "B2",
+     "E1",
+     "E3",
+     "E4",
+     "G1",
+     "G2",
+     "H1"
+    ],
+    "marks_on": [],
+    "fileVersion": "<fileVersion appName=\"xl\" lastEdited=\"7\" lowestEdited=\"7\" rupBuild=\"10208\"/>",
+    "workbookPr": "<workbookPr defaultThemeVersion=\"202300\"/>",
+    "calcPr": "<calcPr calcId=\"191029\"/>",
+    "calcFeatures": true,
+    "calcChain": true,
+    "Application": "Microsoft Macintosh Excel",
+    "AppVersion": "16.0300"
+   },
+   "local_time": [
+    46380.359769365255,
+    46380.35980743302
+   ],
+   "seconds": 3.18,
+   "shown": {
+    "A1": "4,638E+4",
+    "B1": "4,6381E+4",
+    "C1": "10,0",
+    "D1": "2,0",
+    "E1": "2,0",
+    "F1": "",
+    "G1": "2,0",
+    "H1": "4,6381E+4",
+    "A2": "",
+    "B2": "9,2762E+4",
+    "C2": "11,0",
+    "D2": "",
+    "E2": "2,0",
+    "F2": "",
+    "G2": "3,0",
+    "H2": "",
+    "A3": "",
+    "B3": "",
+    "C3": "",
+    "D3": "",
+    "E3": "1,0",
+    "F3": "",
+    "G3": "",
+    "H3": "",
+    "A4": "",
+    "B4": "",
+    "C4": "",
+    "D4": "",
+    "E4": "4,6382E+4",
+    "F4": "",
+    "G4": "",
+    "H4": "",
+    "calculation": "calculation automatic"
+   },
+   "saved": {
+    "A1": "<c r=\"A1\"><f ca=\"1\">TODAY()</f><v>46380</v></c>",
+    "B1": "<c r=\"B1\"><f ca=\"1\">A1+1</f><v>46381</v></c>",
+    "C1": "<c r=\"C1\"><f>5*D1</f><v>10</v></c>",
+    "E1": "<c r=\"E1\"><f ca=\"1\">IF(D1=2,D1,TODAY())</f><v>2</v></c>",
+    "G1": "<c r=\"G1\"><f ca=\"1\">INDIRECT(\"D1\")</f><v>2</v></c>",
+    "H1": "<c r=\"H1\"><f ca=\"1\">Day+1</f><v>46381</v></c>",
+    "B2": "<c r=\"B2\"><f ca=\"1\">B1*2</f><v>92762</v></c>",
+    "C2": "<c r=\"C2\"><f>C1+1</f><v>11</v></c>",
+    "E2": "<c r=\"E2\"><f>IF(D1=2,D1,A1)</f><v>2</v></c>",
+    "G2": "<c r=\"G2\"><f ca=\"1\">G1+1</f><v>3</v></c>",
+    "E3": "<c r=\"E3\"><f ca=\"1\">COUNT(A1:A1)</f><v>1</v></c>",
+    "E4": "<c r=\"E4\"><f ca=\"1\">Other!A1</f><v>46382</v></c>"
+   },
+   "saved_as": {
+    "fileVersion": "<fileVersion appName=\"xl\" lastEdited=\"7\" lowestEdited=\"7\" rupBuild=\"10208\"/>",
+    "workbookPr": "<workbookPr defaultThemeVersion=\"202300\"/>",
+    "calcPr": "<calcPr calcId=\"191029\"/>",
+    "calcFeatures": true,
+    "calcChain": true,
+    "Application": "Microsoft Macintosh Excel",
+    "AppVersion": "16.0300"
+   }
+  },
+  "kept_marks_moved": {
+   "made_by_excel": {
+    "A1": "<c r=\"A1\"><f ca=\"1\">TODAY()</f><v>46380</v></c>",
+    "B1": "<c r=\"B1\"><f ca=\"1\">A1+1</f><v>46381</v></c>",
+    "C1": "<c r=\"C1\"><f>5*D1</f><v>10</v></c>",
+    "E1": "<c r=\"E1\"><f ca=\"1\">IF(D1=2,D1,TODAY())</f><v>2</v></c>",
+    "G1": "<c r=\"G1\"><f ca=\"1\">INDIRECT(\"D1\")</f><v>2</v></c>",
+    "H1": "<c r=\"H1\"><f ca=\"1\">Day+1</f><v>46381</v></c>",
+    "B2": "<c r=\"B2\"><f ca=\"1\">B1*2</f><v>92762</v></c>",
+    "C2": "<c r=\"C2\"><f>C1+1</f><v>11</v></c>",
+    "E2": "<c r=\"E2\"><f>IF(D1=2,D1,A1)</f><v>2</v></c>",
+    "G2": "<c r=\"G2\"><f ca=\"1\">G1+1</f><v>3</v></c>",
+    "E3": "<c r=\"E3\"><f ca=\"1\">COUNT(A1:A1)</f><v>1</v></c>",
+    "E4": "<c r=\"E4\"><f ca=\"1\">Other!A1</f><v>46382</v></c>"
+   },
+   "given": {
+    "changed": {
+     "A1": 40000,
+     "B1": 41000,
+     "B2": 42000,
+     "C1": 777,
+     "C2": 778,
+     "E1": 101,
+     "E2": 102,
+     "E3": 103,
+     "E4": 104,
+     "G1": 105,
+     "G2": 106,
+     "H1": 107
+    },
+    "marks_off": [
+     "B1",
+     "B2",
+     "E3"
+    ],
+    "marks_on": [
+     "C1"
+    ],
+    "fileVersion": "<fileVersion appName=\"xl\" lastEdited=\"7\" lowestEdited=\"7\" rupBuild=\"10208\"/>",
+    "workbookPr": "<workbookPr defaultThemeVersion=\"202300\"/>",
+    "calcPr": "<calcPr calcId=\"191029\"/>",
+    "calcFeatures": true,
+    "calcChain": true,
+    "Application": "Microsoft Macintosh Excel",
+    "AppVersion": "16.0300"
+   },
+   "local_time": [
+    46380.35984564805,
+    46380.35988375648
+   ],
+   "seconds": 3.17,
+   "shown": {
+    "A1": "4,638E+4",
+    "B1": "4,1E+4",
+    "C1": "10,0",
+    "D1": "2,0",
+    "E1": "2,0",
+    "F1": "",
+    "G1": "2,0",
+    "H1": "4,6381E+4",
+    "A2": "",
+    "B2": "4,2E+4",
+    "C2": "778,0",
+    "D2": "",
+    "E2": "102,0",
+    "F2": "",
+    "G2": "3,0",
+    "H2": "",
+    "A3": "",
+    "B3": "",
+    "C3": "",
+    "D3": "",
+    "E3": "103,0",
+    "F3": "",
+    "G3": "",
+    "H3": "",
+    "A4": "",
+    "B4": "",
+    "C4": "",
+    "D4": "",
+    "E4": "4,6382E+4",
+    "F4": "",
+    "G4": "",
+    "H4": "",
+    "calculation": "calculation automatic"
+   },
+   "saved": {
+    "A1": "<c r=\"A1\"><f ca=\"1\">TODAY()</f><v>46380</v></c>",
+    "B1": "<c r=\"B1\"><f>A1+1</f><v>41000</v></c>",
+    "C1": "<c r=\"C1\"><f>5*D1</f><v>10</v></c>",
+    "E1": "<c r=\"E1\"><f ca=\"1\">IF(D1=2,D1,TODAY())</f><v>2</v></c>",
+    "G1": "<c r=\"G1\"><f ca=\"1\">INDIRECT(\"D1\")</f><v>2</v></c>",
+    "H1": "<c r=\"H1\"><f ca=\"1\">Day+1</f><v>46381</v></c>",
+    "B2": "<c r=\"B2\"><f>B1*2</f><v>42000</v></c>",
+    "C2": "<c r=\"C2\"><f>C1+1</f><v>778</v></c>",
+    "E2": "<c r=\"E2\"><f>IF(D1=2,D1,A1)</f><v>102</v></c>",
+    "G2": "<c r=\"G2\"><f ca=\"1\">G1+1</f><v>3</v></c>",
+    "E3": "<c r=\"E3\"><f>COUNT(A1:A1)</f><v>103</v></c>",
+    "E4": "<c r=\"E4\"><f ca=\"1\">Other!A1</f><v>46382</v></c>"
+   },
+   "saved_as": {
+    "fileVersion": "<fileVersion appName=\"xl\" lastEdited=\"7\" lowestEdited=\"7\" rupBuild=\"10208\"/>",
+    "workbookPr": "<workbookPr defaultThemeVersion=\"202300\"/>",
+    "calcPr": "<calcPr calcId=\"191029\"/>",
+    "calcFeatures": true,
+    "calcChain": true,
+    "Application": "Microsoft Macintosh Excel",
+    "AppVersion": "16.0300"
+   }
+  }
+ }
+}

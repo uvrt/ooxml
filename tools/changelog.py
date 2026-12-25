@@ -67,7 +67,7 @@ the last release with neither, and drops the markers without writing them anywhe
         The CHANGELOG.md files among these changed paths (tools/ci.py plan refuses them on a
         pull request whose branch is not a release branch, RELEASE_BRANCH).
 
-Standard library only, Python 3.10+.
+Standard library only, Python 3.11+.
 """
 
 from __future__ import annotations

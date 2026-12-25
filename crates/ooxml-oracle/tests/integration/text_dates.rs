@@ -26,6 +26,7 @@ fn settings(locale: &str) -> ReadSettings {
         other => panic!("no locale for {other}"),
     };
     ReadSettings {
+        now: None,
         locale,
         grouping: true,
         local_dates: true,

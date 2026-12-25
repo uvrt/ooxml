@@ -216,6 +216,10 @@ pub fn line(ln: Option<a::Ln<'_>>) -> Option<Outline> {
         custom_dash: (!custom_dash.is_empty()).then_some(custom_dash),
         cap: cap.map(str::to_owned),
         join: join.map(str::to_owned),
+        miter_limit: ln
+            .miter()
+            .and_then(|m| num(Some(m.element()), "lim"))
+            .map(|l| l / 100_000.0),
         head: line_end(ln.head_end()),
         tail: line_end(ln.tail_end()),
         compound: ln.compound().filter(|c| COMPOUND_LINES.contains(c)).map(str::to_owned),

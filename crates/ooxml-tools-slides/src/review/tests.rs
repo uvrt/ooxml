@@ -156,7 +156,15 @@ fn comments_are_listed_added_and_changed_as_0_1_does() {
             let refs = expected.get("refs").cloned().unwrap_or_else(|| json!({}));
             assert_eq!(reply["refs"], refs, "{at}: refs");
         }
-        let parts = without_unused_authors_as_0_1_kept_them(&start, &package, &case["parts"]);
+        let mut parts = without_unused_authors_as_0_1_kept_them(&start, &package, &case["parts"]);
+        if name == "add with creation ids" {
+            // its slide has the id AB26DDE2, which names the part as PowerPoint names it
+            // (comment-slide-creation-id-2026-12-25); 0.1 named every part 0
+            let named = parts
+                .to_string()
+                .replace("modernComment_100_0.xml", "modernComment_100_AB26DDE2.xml");
+            parts = serde_json::from_str(&named).unwrap();
+        }
         parts_as_0_1_left_them(name, &start, &package, &parts);
     }
 }
@@ -250,4 +258,51 @@ fn a_legacy_comment_is_listed_and_refused_with_a_thread_beside_it() {
     assert_eq!(data[1]["id"], json!("c:L1.1"));
     let deck = Deck::read(after).unwrap();
     assert_eq!(deck.comment_threads().unwrap(), (2, 2));
+}
+
+/// A thread names its slide by the creation id PowerPoint keeps in `p:cSld/p:extLst`, and its
+/// part is named by it, as PowerPoint 16.106 writes both
+/// (powerpoint/observations/comment-slide-ids.json); one that names 0, as these tools wrote on
+/// such a slide before, is still listed, answered and kept in its part.
+#[test]
+fn a_thread_names_its_slides_creation_id_where_powerpoint_keeps_it() {
+    let start = deck("plain");
+    let entry = Deck::read(start.clone()).unwrap().slides()[0].clone();
+    let xml = |package: &Package, part: &str| String::from_utf8(package.read(part).unwrap().unwrap().to_vec()).unwrap();
+    let ids = r#"<p:extLst><p:ext uri="{BB962C8B-B14F-4D97-AF65-F5344CB8AC3E}"><p14:creationId xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" val="3000000001"/></p:ext></p:extLst></p:cSld>"#;
+    let slide = xml(&start, &entry.part).replace("</p:cSld>", ids);
+    let known = start.with_bytes(&entry.part, Arc::from(slide.into_bytes()));
+    let on = |n: u32| {
+        json!({"doc": "d1", "action": "add", "author": "Dana Reviewer", "items": [
+            {"target": format!("s:{}", entry.id), "text": format!("On the slide {n}")},
+            {"target": format!("{}.2", entry.id), "text": format!("On a shape {n}")}]})
+    };
+    let part = format!("ppt/comments/modernComment_{:X}_B2D05E01.xml", entry.id);
+    let (reply, after) = step(&known, &on(1));
+    reply.unwrap();
+    assert_eq!(xml(&after, &part).matches(r#"cId="3000000001""#).count(), 2);
+
+    // what they wrote before: 0, in the part named by it
+    let old = format!("ppt/comments/modernComment_{:X}_0.xml", entry.id);
+    let (reply, plain) = step(&start, &on(1));
+    reply.unwrap();
+    let slide = xml(&plain, &entry.part).replace("</p:cSld>", ids);
+    let before = plain.with_bytes(&entry.part, Arc::from(slide.into_bytes()));
+    assert_eq!(xml(&before, &old).matches(r#"cId="0""#).count(), 2);
+    let (reply, after) = step(&before, &on(2));
+    reply.unwrap();
+    let held = xml(&after, &old);
+    assert_eq!(
+        [r#"cId="0""#, r#"cId="3000000001""#].map(|id| held.matches(id).count()),
+        [2, 2]
+    );
+    assert!(!after.has_part(&part));
+    let (listed, _) = step(&after, &json!({"doc": "d1", "action": "list"}));
+    assert_eq!(listed.unwrap()["total"], json!(4));
+    let thread = held.split(r#"<p188:cm id="{"#).nth(1).unwrap()[..8].to_owned();
+    let answer = json!({"doc": "d1", "action": "reply", "author": "Lee",
+        "items": [{"comment": format!("c:{thread}"), "text": "Seen."}]});
+    let (reply, after) = step(&after, &answer);
+    reply.unwrap();
+    assert!(xml(&after, &old).contains("Seen."));
 }

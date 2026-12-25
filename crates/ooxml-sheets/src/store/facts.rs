@@ -6,7 +6,7 @@
 //! it reads the store only as far as the page.
 //!
 //! It reads a cell as the store does ([`super::block`]): the same walk of the part
-//! ([`super::index::walk_part`]), the same rows and cells met, placed by the same rule
+//! ([`super::index::walk_part_seen`]), the same rows and cells met, placed by the same rule
 //! ([`super::block::placed`]), a `v` read with the same reader; only what the facts do not ask
 //! for is passed over unread. `cells::whole`'s tests hold the two to the same facts.
 //!

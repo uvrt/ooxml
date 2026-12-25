@@ -141,6 +141,9 @@ pub struct FormatRefreshed {
     pub parts: Vec<String>,
     /// The blocks it changed, by id.
     pub blocks: Vec<String>,
+    /// The addresses given before it that no longer name what they were given for, each with
+    /// that one's address now (`None`: gone).
+    pub renumbered: Vec<(String, Option<String>)>,
     /// The steps taken back first, newest first.
     pub handed_back: Vec<TakenBack>,
     /// For a foreign base ([`AskedBase::Foreign`]): the version whose later steps were
@@ -181,6 +184,10 @@ pub struct Refreshed {
     pub parts: Vec<String>,
     /// The blocks it changed, by id.
     pub blocks: Vec<String>,
+    /// The addresses this session gave that no longer name what they were given for, each with
+    /// that one's address now (`None`: gone); a slide's or a layout's stands for every address
+    /// on it.
+    pub renumbered: Vec<(String, Option<String>)>,
     /// This session's steps taken back first, newest first.
     pub handed_back: Vec<HandedBackStep>,
     /// How the version their save was made from was found.
@@ -251,15 +258,16 @@ impl Session {
             limits: self.context.limits,
             budget: Arc::clone(&self.context.budget),
         };
+        let refused = |error| cannot_come_in(error, document.stored().owners());
         let made = match (document.doc.refresh(&asked), &from.data) {
             // the version found let go meanwhile (writers beside it): their bytes, a version
             // this session no longer has, merged three ways
             (Err(SessionError::RefreshBase(_)), Some(data)) if matches!(asked.base, AskedBase::Version(_)) => {
                 asked.base = AskedBase::Foreign(document.doc.incoming(Arc::clone(data), &self.context.limits)?);
                 found = RefreshedFrom::Foreign;
-                document.doc.refresh(&asked)?
+                document.doc.refresh(&asked).map_err(refused)?
             }
-            (made, _) => made?,
+            (made, _) => made.map_err(refused)?,
         };
         let stored = document.stored();
         let handed_back = made
@@ -289,6 +297,7 @@ impl Session {
             changed: made.changed,
             parts: made.parts,
             blocks: made.blocks,
+            renumbered: made.renumbered,
             handed_back,
             base: found,
             history_from: made.history_from,
@@ -343,6 +352,23 @@ impl Session {
             ))),
         }
     }
+}
+
+/// A refresh's refusal: a step of this session's their version meets, which later changes
+/// keep from being taken back first, said with what the application can do; any other as it is.
+fn cannot_come_in(error: SessionError, owners: &crate::Owners) -> SessionError {
+    let SessionError::Entangled { step, .. } = &error else {
+        return error;
+    };
+    let tool = owners
+        .of(*step)
+        .map_or_else(|| "library".to_owned(), |o| o.tool.to_string());
+    let message = format!(
+        "their version cannot come in: it meets this session's change ({tool}, version {step}), which cannot be \
+         taken back first without what came after it. Nothing changed. Open their file as a document of its own \
+         and make this session's changes there"
+    );
+    SessionError::Refused(error.to_tool_error().with_message(message))
 }
 
 /// The context another editor's step is owned with: the editor as its caller.

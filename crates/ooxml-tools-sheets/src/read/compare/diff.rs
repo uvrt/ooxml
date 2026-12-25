@@ -8,6 +8,7 @@
 //!
 //! Must not: change a workbook; give a key or value in an error.
 
+use super::super::calculate::served;
 use super::super::found::{pass_value, pass_window};
 use super::super::read_error;
 use super::cells::{compare_cells, CellsDiff};
@@ -16,7 +17,7 @@ use crate::dataset::key_text_of;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::pystr::casefold;
 use ooxml_sheets::address::{nearest, Column, Row, TableAddress};
-use ooxml_sheets::source::{read_region, Region, SourceError};
+use ooxml_sheets::source::{read_region, Region, SourceError, Uncalculated};
 use ooxml_tools::ToolError;
 use serde_json::{Map, Value};
 use std::borrow::Cow;
@@ -107,6 +108,12 @@ pub(super) struct TableDiff {
     pub(super) compared: Vec<String>,
     pub(super) label: Option<String>,
     pub(super) formula_key: bool,
+    /// The cells of paired rows not compared, a formula of one side without a value; and
+    /// those compared by a value as last saved that Excel would calculate again.
+    pub(super) not_compared: usize,
+    pub(super) old_values: usize,
+    /// Why formula cells of the key and compared columns are not calculated, `a`'s and `b`'s.
+    pub(super) uncalculated: (Uncalculated, Uncalculated),
 }
 
 impl TableDiff {
@@ -440,7 +447,7 @@ impl Columns<'_> {
 
 /// The columns of `region` that can be its key (0.1's `key_columns`).
 fn key_columns(call: &BookCall<'_>, region: &Region) -> Result<Vec<String>, SourceError> {
-    Ok(read_region(call.book, region, (call.settings, call.sources))?.key_candidates())
+    read_region(call.tables(), region)?.key_candidates()
 }
 
 /// A data row as kept: its position (from 1) and its cells at the offsets read.
@@ -450,16 +457,25 @@ struct Kept {
 }
 
 /// Each data row of `region` with its cells at `offsets` (the key's first), in one pass over
-/// the columns from the leftmost to the rightmost of them.
-fn rows(call: &BookCall<'_>, region: &Region, offsets: &[usize]) -> Result<Vec<Kept>, ToolError> {
+/// the columns from the leftmost to the rightmost of them; and why cells of the first `width`,
+/// those compared, are not calculated.
+fn rows(
+    call: &BookCall<'_>,
+    region: &Region,
+    (offsets, width): (&[usize], usize),
+) -> Result<(Vec<Kept>, Uncalculated), ToolError> {
     let Some(data) = region.data() else {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), Uncalculated::default()));
     };
-    let cells = read_region(call.book, region, (call.settings, call.sources)).map_err(|e| read_error(call, e))?;
+    let mut cells = read_region(call.tables(), region).map_err(|e| read_error(call, e))?;
+    let (compared, others) = offsets.split_at(width.min(offsets.len()));
+    served(call, &mut cells, compared.iter().copied())?;
+    let uncalculated = cells.take_uncalculated();
+    served(call, &mut cells, others.iter().copied())?;
     let left = offsets.iter().copied().min().unwrap_or(0);
     let right = offsets.iter().copied().max().unwrap_or(0);
     let window = pass_window(&cells, data, (left, right));
-    Ok((1..=region.rows())
+    let rows = (1..=region.rows())
         .map(|position| Kept {
             position,
             cells: offsets
@@ -471,7 +487,8 @@ fn rows(call: &BookCall<'_>, region: &Region, offsets: &[usize]) -> Result<Vec<K
                 })
                 .collect(),
         })
-        .collect())
+        .collect();
+    Ok((rows, uncalculated))
 }
 
 fn t_of(cell: &Map<String, Value>) -> &str {
@@ -534,16 +551,32 @@ fn by_key(region: &Region, key: &str, column: Option<&str>) -> String {
     )
 }
 
-/// Two values equal as Python's `==` compares them: numbers by value, lists item by item.
-fn same_value(a: &Value, b: &Value) -> bool {
+/// Two values equal as Python's `==` compares them: numbers by value, lists item by item;
+/// `rounded`: numbers by their 15 significant digits, those Excel shows, where one was
+/// calculated here and may differ from Excel's in its last bits.
+fn same_value(a: &Value, b: &Value, rounded: bool) -> bool {
     match (a, b) {
         (Value::Number(x), Value::Number(y)) => match (x.as_i64(), y.as_i64()) {
             (Some(x), Some(y)) => x == y,
-            _ => x.as_f64() == y.as_f64(),
+            _ => match (x.as_f64(), y.as_f64()) {
+                (Some(x), Some(y)) if rounded => ooxml_tools::sources::same_number(x, y),
+                (x, y) => x == y,
+            },
         },
-        (Value::Array(x), Value::Array(y)) => x.len() == y.len() && x.iter().zip(y).all(|(x, y)| same_value(x, y)),
+        (Value::Array(x), Value::Array(y)) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(x, y)| same_value(x, y, rounded))
+        }
         _ => a == b,
     }
+}
+
+fn cache_of(cell: &Map<String, Value>) -> &str {
+    cell.get("cache").and_then(Value::as_str).unwrap_or_default()
+}
+
+/// Whether two cells cannot be compared: one is a formula with no value, saved or calculated.
+fn unknown(one: &Map<String, Value>, two: &Map<String, Value>) -> bool {
+    [one, two].into_iter().any(|c| cache_of(c) == "absent")
 }
 
 /// How a paired row's cell changed, if it did.
@@ -553,6 +586,7 @@ fn cell_change(one: &Map<String, Value>, two: &Map<String, Value>) -> Option<&'s
         && same_value(
             one.get("v").unwrap_or(&Value::Null),
             two.get("v").unwrap_or(&Value::Null),
+            [one, two].into_iter().any(|c| cache_of(c) == "calculated"),
         )
     {
         return None;
@@ -578,13 +612,19 @@ struct Side<'r> {
     region: &'r Region,
     rows: Vec<Kept>,
     keyed: Keyed,
+    uncalculated: Uncalculated,
 }
 
 impl<'r> Side<'r> {
-    fn read(call: &BookCall<'_>, region: &'r Region, offsets: &[usize]) -> Result<Side<'r>, ToolError> {
-        let rows = rows(call, region, offsets)?;
+    fn read(call: &BookCall<'_>, region: &'r Region, read: (&[usize], usize)) -> Result<Side<'r>, ToolError> {
+        let (rows, uncalculated) = rows(call, region, read)?;
         let keyed = Keyed::of(&rows, region);
-        Ok(Side { region, rows, keyed })
+        Ok(Side {
+            region,
+            rows,
+            keyed,
+            uncalculated,
+        })
     }
 
     /// The rows holding `key`, in order.
@@ -725,6 +765,9 @@ struct Paired {
     changed: Vec<CellChange>,
     paired: usize,
     unchanged: usize,
+    /// The cells not compared, a side without a value; and those compared by an old one.
+    not_compared: usize,
+    old_values: usize,
 }
 
 fn pair_rows(
@@ -739,6 +782,8 @@ fn pair_rows(
         changed: Vec::new(),
         paired: 0,
         unchanged: 0,
+        not_compared: 0,
+        old_values: 0,
     };
     for text in &new.keyed.order {
         if shared.contains(text.as_str()) {
@@ -752,10 +797,17 @@ fn pair_rows(
             continue;
         };
         out.paired += 1;
-        let before = out.changed.len();
+        let before = (out.changed.len(), out.not_compared);
         let row_label = label(&row.cells, label_at);
         let cells = old_row.cells.iter().zip(&row.cells).skip(1).take(width - 1);
         for ((one, two), title) in cells.zip(titles) {
+            if unknown(one, two) {
+                out.not_compared += 1;
+                continue;
+            }
+            if [one, two].into_iter().any(|c| cache_of(c) == "invalidated") {
+                out.old_values += 1;
+            }
             let Some(change) = cell_change(one, two) else { continue };
             out.changed.push(CellChange {
                 change,
@@ -767,7 +819,7 @@ fn pair_rows(
                 b: two.clone(),
             });
         }
-        if out.changed.len() == before {
+        if (out.changed.len(), out.not_compared) == before {
             out.unchanged += 1;
         }
     }
@@ -797,8 +849,11 @@ fn table(
             .filter(|i| *i != key_offset && !compared.contains(i)),
     );
     let by_old = |i: usize| columns.by_old(i).unwrap_or(i);
-    let side_old = Side::read(a, old, &read)?;
-    let side_new = Side::read(b, new, &read.iter().map(|o| by_old(*o)).collect::<Vec<_>>())?;
+    let side_old = Side::read(a, old, (&read, width))?;
+    let side_new = {
+        let read: Vec<usize> = read.iter().map(|o| by_old(*o)).collect();
+        Side::read(b, new, (&read, width))?
+    };
     let label_at = label_column(&read, [&side_old, &side_new]);
     let duplicates = duplicates(&side_old, &side_new);
     let shared: HashSet<&str> = duplicates.iter().map(|d| d.key.as_str()).collect();
@@ -819,6 +874,9 @@ fn table(
         key: name_at(&old.columns, key_offset),
         rows: (old.rows(), new.rows()),
         paired: pairs.paired,
+        not_compared: pairs.not_compared,
+        old_values: pairs.old_values,
+        uncalculated: (side_old.uncalculated, side_new.uncalculated),
         unchanged: pairs.unchanged,
         columns: column_changes,
         duplicates,

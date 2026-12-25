@@ -42,12 +42,14 @@ const VALUE_FIELDS: [&str; 7] = ["text", "number", "bool", "date", "formula", "b
 /// The most problems one refusal lists (0.1's `MAX_LISTED`).
 const MAX_LISTED: usize = 50;
 /// The written reply's keys a block's reply carries (0.1's `TableWritten.as_dict`).
-const WRITTEN_KEYS: [&str; 12] = [
+const WRITTEN_KEYS: [&str; 14] = [
     "written",
     "changed",
     "fixed_height",
     "invalid",
     "unchecked",
+    "not_calculated",
+    "more_not_calculated",
     "one_of_many",
     "one_of_many_cut",
     "other_value",

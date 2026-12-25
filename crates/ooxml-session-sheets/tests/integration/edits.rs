@@ -1,7 +1,7 @@
 //! Workbook edits through a session end to end: `xlsx_set_cells` served, undone and redone,
 //! and undone by sheet (`undo`'s `scope`, the workbook's SheetScopes).
 
-use crate::common::{call, session};
+use crate::common::{call, opened, session};
 use ooxml_session::DocKind;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -44,6 +44,37 @@ fn set_cells_edits_are_undone_and_redone_in_order() {
     let redone = call(&s, "undo", json!({"doc": d, "redo": true, "steps": 2}));
     assert_eq!(redone["ok"], json!(true), "{redone}");
     assert_eq!((shown(&s, &d, "Stock!K2"), shown(&s, &d, "Totals!K2")), (stock, totals));
+}
+
+/// A redo with no caller of a change to a sheet a scoped redo changed since: `entangled`,
+/// naming the sheet's part and what to do next; nothing changed. (A plain undo of a workbook
+/// is never refused so: no other editor's version comes into one.)
+#[test]
+fn a_refused_redo_with_no_caller_says_entangled_and_what_changed() {
+    let s = session();
+    let d = s.open(Arc::from(BOOK), DocKind::Xlsx, "book.xlsx").unwrap().to_string();
+    // (the first write changes the parts every sheet shares)
+    write(&s, &d, "Totals!K2", 1);
+    write(&s, &d, "Stock!K2", 2);
+    let undo = |scope: Option<&str>, redo: bool| call(&s, "undo", json!({"doc": d, "scope": scope, "redo": redo}));
+    let ok = |reply: Value| assert_eq!(reply["ok"], json!(true), "{reply}");
+    ok(undo(Some("Stock"), false));
+    write(&s, &d, "Stock!K2", 3);
+    ok(undo(None, false));
+    ok(undo(Some("Stock"), true));
+    let two = shown(&s, &d, "Stock!K2");
+    let refused = undo(None, true);
+    assert_eq!(refused["error"]["code"], json!("entangled"), "{refused}");
+    assert_eq!(
+        refused["error"]["message"],
+        json!(
+            "this session's undone change to d1 (version 3) cannot come back: xl/worksheets/sheet1.xml changed since \
+             the undo. Make the change again instead"
+        )
+    );
+    assert_eq!(shown(&s, &d, "Stock!K2"), two, "nothing changed");
+    assert_eq!(undo(None, true), refused, "the same answer again");
+    write(&s, &d, "Stock!K2", 4);
 }
 
 #[test]
@@ -528,4 +559,27 @@ fn a_width_on_a_sheet_and_freeze_without_one_are_refused_with_the_way_out() {
     assert_eq!(done["ok"], json!(false), "{done}");
     assert_eq!(done["error"]["code"], json!("invalid_arguments"), "{done}");
     assert_eq!(s.snapshot(&id).unwrap().number(), 0);
+}
+
+/// Excel fills a data table's cells as one, and refuses a write into one of them.
+#[test]
+fn no_cell_of_a_data_table_is_written_by_itself() {
+    let rows = r#"<sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="2"><c r="B2"><f t="dataTable" ref="B2:C3" dt2D="1" dtr="1" r1="A1" r2="A2"/><v>7</v></c><c r="C2"><v>8</v></c></row></sheetData>"#;
+    let s = session();
+    let d = opened(&s, &[("S", rows.to_owned())], r#"<calcPr calcId="191029"/>"#);
+    let write = |at: &str| {
+        let cells = json!([{"address": at, "number": 5}]);
+        call(
+            &s,
+            "xlsx_set_cells",
+            json!({"doc": d, "cells": cells, "replace_formulas": true}),
+        )
+    };
+    for at in ["S!B2", "S!C2", "S!C3"] {
+        assert_eq!(write(at)["error"]["details"]["code"], json!("array_formula"), "{at}");
+    }
+    // the next edit keeps the block's cells
+    for (at, ok) in [("S!A1", true), ("S!C2", false), ("S!D3", true), ("S!B3", false)] {
+        assert_eq!(write(at)["ok"], json!(ok), "{at}");
+    }
 }

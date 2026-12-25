@@ -204,7 +204,7 @@ impl CellNotes {
         }
         let row = u32::try_from(row).unwrap_or(u32::MAX);
         let cell = Cell { row, column };
-        if self.formula == Some(FormulaKind::Array) {
+        if self.formula.is_some_and(FormulaKind::fills) {
             let written = match self.has_formula_ref.then_some(self.formula_ref.as_str()) {
                 Some(given) if !given.is_empty() => given.to_owned(),
                 _ => crate::address::column_letters(column).unwrap_or_default() + &row.to_string(),

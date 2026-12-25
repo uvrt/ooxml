@@ -2,12 +2,14 @@
 //! `find_text`): every match of a text, or a Python regular expression
 //! (`ooxml_tools::pyre`), in the workbook or `within` a sheet, range or table ([`search`]),
 //! paged by the list limit and the reply's budget, each page naming the sheets its matches
-//! are on, and counting the matches of each kind.
+//! are on, counting the matches of each kind, and saying which formula cells were searched by an
+//! old text, or not at all, and why (`not_calculated`).
 //!
 //! Must not: change the workbook; give the text searched for in a summary or an error.
 
 mod search;
 
+use super::calculate;
 use super::found::{forms, selected_area};
 use super::size::{cursor, parse_cursor, size, BadCursor};
 use super::{address_error, again, describe, first_page, read_error};
@@ -82,11 +84,13 @@ pub(crate) fn find_text(args: &FindText, call: &BookCall<'_>, _: &dyn Cancel) ->
         Some(text) => Some(within(call, text)?),
         None => None,
     };
-    let found = search::find(call, &occurrences, limits.as_deref()).map_err(|failure| match failure {
+    let (found, why) = search::find(call, &occurrences, limits.as_deref()).map_err(|failure| match failure {
         Failure::Source(error) => read_error(call, error),
         Failure::Tool(error) => error,
     })?;
-    let page = page(call, &found, start);
+    let mut told = Map::new();
+    calculate::said(&mut told, &why, call.limits.result_chars);
+    let page = page(call, &found, start, size(&Value::Object(told.clone())));
     if start > 0 && start >= found.len() {
         let message = "cursor is past the end of the matches";
         return Err(ToolError::refusal(Refusal::InvalidArguments, message, first_page(call.asked())).at("cursor"));
@@ -106,8 +110,10 @@ pub(crate) fn find_text(args: &FindText, call: &BookCall<'_>, _: &dyn Cancel) ->
     if let Some(range) = &args.range {
         data.insert("range".into(), Value::from(range.as_str()));
     }
+    data.extend(told);
     let next_cursor = page.stop.map(|stop| cursor(&key, stop, 0));
-    let mut done = Done::new(summary(start, page.matches.len(), total, next_cursor.is_some()));
+    let said = summary(start, page.matches.len(), total, next_cursor.is_some());
+    let mut done = Done::new(said + &not_calculated(why.cells()));
     done.data = Some(Value::Object(data).into());
     done.total = Some(u64::try_from(total).unwrap_or(u64::MAX));
     done.next_cursor = next_cursor;
@@ -170,14 +176,14 @@ struct Page {
 }
 
 /// The matches from `start` that the list limit and the reply's budget hold, the sheets they
-/// are on named the first time.
-fn page(call: &BookCall<'_>, found: &[Found], start: usize) -> Page {
+/// are on named the first time; `taken`: the characters the reply takes besides.
+fn page(call: &BookCall<'_>, found: &[Found], start: usize, taken: usize) -> Page {
     let room = json!({
         "sheets": [], "matches": [],
         "kinds": KINDS.iter().map(|k| ((*k).to_owned(), Value::from(1_048_576_u64 * 16_384))).collect::<Map<_, _>>(),
         "range": format!("'{}'!A1:XFD1048576", "x".repeat(31)),
     });
-    let budget = call.limits.result_chars.saturating_sub(MARGIN + size(&room));
+    let budget = call.limits.result_chars.saturating_sub(MARGIN + size(&room) + taken);
     let mut out = Page {
         sheets: Vec::new(),
         matches: Vec::new(),
@@ -239,6 +245,14 @@ fn summary(start: usize, shown: usize, total: usize, more: bool) -> String {
     }
 }
 
+/// What a summary says of the `cells` searched that are not calculated.
+fn not_calculated(cells: usize) -> String {
+    if cells == 0 {
+        return String::new();
+    }
+    format!("; {cells} formula cell(s) not calculated, searched by an old text or not at all")
+}
+
 /// The sheets `text` names and the cells of each (`None`: the whole sheet).
 fn within<'w>(call: &BookCall<'w>, text: &str) -> Result<Vec<(&'w SheetEntry, Option<Area>)>, ToolError> {
     let refused = |message: String| {
@@ -291,7 +305,7 @@ fn within_table<'w>(
         let sheet = call.regions.cell_sheet(call.book, &sheet_ref(&region)).map_err(read)?;
         return Ok(vec![(sheet, Some(region.area))]);
     }
-    let cells = read_table(call.book, call.regions, table, None, (call.settings, call.sources)).map_err(read)?;
+    let cells = read_table(call.tables(), table, None).map_err(read)?;
     let region = &cells.region;
     let area = selected_area(
         call,

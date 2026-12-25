@@ -240,7 +240,7 @@ fn masters_both_added_are_both_kept_theirs_first_and_adding_one_meets_nothing() 
     };
     let made = presentation::merged(&here, Some(&base), &theirs, &masters, &mut |_| None);
     let list = ooxml_xml::view::child(made.tree.root(), "sldMasterIdLst").unwrap();
-    let entries: Vec<&Arc<Element>> = list.child_elements().collect();
+    let entries: Vec<&Arc<ooxml_xml::Element>> = list.child_elements().collect();
     assert_eq!(entries.len(), 3);
     // theirs first; ours an element of its own (its relationship id renamed when the
     // relationships merge), not theirs, though alike

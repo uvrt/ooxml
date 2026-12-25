@@ -53,14 +53,15 @@ version (as the host reports it) after the call that defined it.  It outlives
   for good, as closing the source does.
 * A dataset whose values were computed from **invalidated formula caches** is stale from
   the start, whatever the versions say (:attr:`Dataset.cache`): the cells it read hold
-  values an edit (or the file itself) has asked the application to recalculate, and no
-  library here calculates.  Undo cannot make it current: the state it was derived from
+  values an edit (or the file itself) has asked the application to recalculate, and that
+  are not calculated here.  Undo cannot make it current: the state it was derived from
   never had current values.
 
 **Formula caches** (:attr:`Dataset.cache`).  A producer whose values come from formula
 cells -- a document's cached results -- says how many of the cells it read had which
 :data:`CACHE_STATUSES`: ``cached_unverified`` (as last saved, nothing known to have
-changed them, never checked to be current), ``invalidated`` (an input changed since, or
+changed them, never checked to be current), ``calculated`` (here, by a producer that
+calculates), ``invalidated`` (an input changed since, or
 the file asks for a full recalculation) or ``absent`` (no cached value), and how many
 refer to another file (``external``: they can be stale without any local change).  The
 tool layer carries the counts where it says where values came from
@@ -105,9 +106,10 @@ DATASET_ID = re.compile(r"^[A-Za-z_][A-Za-z0-9_.\-]{0,63}$")
 TYPE_LABELS = ("number", "percent", "date", "time", "datetime", "text", "bool", "error")
 
 #: A formula's cached value, as a producer reads it: ``cached_unverified`` (as last saved,
-#: no known invalidation -- never checked to be current), ``invalidated`` (an input changed
+#: no known invalidation -- never checked to be current), ``calculated`` (here, for want of
+#: a saved one the application would keep), ``invalidated`` (an input changed
 #: since, or the file asks for a recalculation) or ``absent`` (no cached value at all).
-CACHE_STATUSES = ("cached_unverified", "invalidated", "absent")
+CACHE_STATUSES = ("cached_unverified", "calculated", "invalidated", "absent")
 
 #: What :attr:`Dataset.cache` counts beside the statuses: formulas that refer to another
 #: file, whose cached values can be stale without any local change.

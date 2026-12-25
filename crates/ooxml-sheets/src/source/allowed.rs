@@ -6,16 +6,20 @@
 //! [`ALLOWED_CAP`](super::ALLOWED_CAP)); a source that is not a range has its reason, never evaluated, and one
 //! over cells hidden from the model is not read (`withheld`).
 //!
-//! Must not: evaluate a formula, or give a rule's formula.
+//! A formula among the range's cells gives the value every read gives.
+//!
+//! Must not: evaluate a rule's formula, or give a rule's formula.
 
 use super::validations::{list_values, literal, sheet_names};
-use super::{Region, Regions, SourceCache, SourceError};
+use super::{Region, Regions, SourceError, TableReading, Uncalculated};
 use crate::address::quote_sheet;
 use crate::book::{range_of, DefinedName, NotARange, SheetEntry};
-use crate::cells::{CellData, ReadSettings, Validation};
+use crate::calculated::Serving;
+use crate::cells::{CellData, Validation};
 use crate::{Area, Cell, Workbook};
 use ooxml_base::pystr::casefold;
 use ooxml_base::pystr::py_space;
+use std::cell::RefCell;
 
 /// A data-validation list over some of a column's cells.
 #[derive(Debug, Clone, PartialEq)]
@@ -31,6 +35,8 @@ pub struct AllowedList {
     pub reason: Option<String>,
     /// The source held more than [`ALLOWED_CAP`](super::ALLOWED_CAP) values.
     pub cut: bool,
+    /// Why formula cells among them are not calculated.
+    pub uncalculated: Uncalculated,
 }
 
 impl AllowedList {
@@ -41,29 +47,25 @@ impl AllowedList {
             source: None,
             reason: Some(reason.to_owned()),
             cut: false,
+            uncalculated: Uncalculated::default(),
         }
     }
 }
 
-impl Regions {
+impl TableReading<'_> {
     /// The lists over the data cells of `region`'s column at `index` (each sheet's, for a
-    /// table over several sheets), with `settings` and `cache` (see the module's notes).
+    /// table over several sheets; see the module's notes).
     ///
     /// # Errors
-    /// A sheet's or a part's XML error.
-    pub fn column_lists(
-        &self,
-        workbook: &Workbook,
-        cache: &SourceCache,
-        settings: &ReadSettings,
-        (region, index): (&Region, usize),
-    ) -> Result<Vec<AllowedList>, SourceError> {
+    /// A sheet's or a part's XML error; the call was cancelled.
+    pub fn column_lists(&self, region: &Region, index: usize) -> Result<Vec<AllowedList>, SourceError> {
+        let (workbook, regions) = (self.reading.workbook, self.reading.regions);
         let lists = Lists {
-            regions: self,
+            on: *self,
+            serving: RefCell::new(self.serving()),
+            regions,
             workbook,
-            cache,
-            settings,
-            names: self.names(workbook)?,
+            names: regions.names(workbook)?,
         };
         let Some(span) = &region.span else {
             let Some(data) = region.data() else {
@@ -102,8 +104,9 @@ fn column_area(top: u32, bottom: u32, column: u32) -> Area {
 struct Lists<'a> {
     regions: &'a Regions,
     workbook: &'a Workbook,
-    cache: &'a SourceCache,
-    settings: &'a ReadSettings,
+    on: TableReading<'a>,
+    /// The lists' calculation, within one read's limits.
+    serving: RefCell<Serving<'a>>,
     /// The defined names the workbook shows.
     names: Vec<DefinedName>,
 }
@@ -114,7 +117,7 @@ impl Lists<'_> {
         let Some(sheet) = sheet.filter(|s| s.holds_cells()) else {
             return Ok(Vec::new());
         };
-        let facts = self.cache.facts(self.workbook, sheet, self.settings)?;
+        let facts = self.on.reading.cache.facts(self.workbook, sheet, self.on.settings)?;
         let mut out = Vec::new();
         for rule in facts.validations.iter().filter(|r| r.kind == "list") {
             let cells = covered(&rule.areas, area);
@@ -147,6 +150,7 @@ impl Lists<'_> {
                 source: None,
                 reason: None,
                 cut: false,
+                uncalculated: Uncalculated::default(),
             });
         }
         let written = if text.contains('!') {
@@ -170,6 +174,7 @@ impl Lists<'_> {
                 source,
                 reason: None,
                 cut: false,
+                uncalculated: Uncalculated::default(),
             });
         };
         let area = target.area();
@@ -184,13 +189,14 @@ impl Lists<'_> {
                 ..AllowedList::none(cells, "withheld")
             });
         }
-        let (values, cut) = list_values(self.workbook, self.cache, self.settings, on, area)?;
+        let listed = list_values(&self.on, &mut self.serving.borrow_mut(), on, area)?;
         Ok(AllowedList {
-            values: Some(values),
+            values: Some(listed.values),
             cells,
             source,
             reason: None,
-            cut,
+            cut: listed.cut,
+            uncalculated: listed.uncalculated,
         })
     }
 

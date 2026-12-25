@@ -214,26 +214,24 @@ impl PageContext<'_> {
             line,
             reason: why.0,
         };
-        let beside = match frame.filter(|f| f.offset != 0) {
-            // In a column right of the first: the table laid out in that column.
-            Some(f) => Some(crate::paginate::beside::Beside {
-                row: 0,
-                room: self.room(index, (f.offset, f.width), &request),
-                drop: None,
-            }),
+        let begins = line == 0 && request.part.is_empty();
+        let first_column = frame.is_none_or(|f| f.offset == 0);
+        let beside = if begins && first_column && !stack.wraps.is_empty() {
             // Beside the drawings text wraps around on this page.
-            None if line == 0 && request.part.is_empty() && !stack.wraps.is_empty() => self
-                .table_beside(t, index, stack.y, stack.wraps, stack.first_on_page)
-                .map_err(stopped)?,
-            // After a floating table in one of its cells was split.
-            None => self
-                .again(t, index, &request)
-                .map(|room| crate::paginate::beside::Beside {
-                    row: 0,
-                    room: Some(room),
-                    drop: None,
-                }),
+            self.table_beside(t, index, stack.y, stack.wraps, stack.first_on_page)
+                .map_err(stopped)?
+        } else {
+            None
         };
+        let beside = beside.or_else(|| {
+            let before = frame.map_or(stack.out.room_before, |f| f.room_before);
+            let room = self.room_of(t, index, &request, frame, before.filter(|_| !begins))?;
+            Some(crate::paginate::beside::Beside {
+                row: 0,
+                room: Some(room),
+                drop: None,
+            })
+        });
         let noted = frame.is_none_or(|f| !f.multi);
         let mut placed;
         loop {

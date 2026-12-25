@@ -39,7 +39,7 @@ allow-wildcard-paths = true
 # ... and these are allowed outright, neither in a shipped Linux build's code: syn 2 at build
 # time only, windows-link's second version on Windows with RUSTFLAGS="--cfg loom" only.
 skip = [
-    { crate = "syn@2", reason = "macros not yet on syn 3: ooxml-tools-derive (ours), zerocopy-derive, windows-implement and windows-interface" },
+    { crate = "syn@2", reason = "macros not yet on syn 3: zerocopy-derive, windows-implement and windows-interface" },
     { crate = "windows-link@0.101", reason = "loom only: generator's (DEPENDENCIES.md)" },
 ]
 

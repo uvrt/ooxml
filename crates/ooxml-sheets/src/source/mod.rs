@@ -7,12 +7,9 @@
 //! with, beside 0.1, each value's number format and its text as Excel shows it
 //! (`ooxml_numfmt::cell_text`).
 //!
-//! Saved values only, never evaluated: a formula value Excel would not keep as saved
-//! ([`crate::book::Cache`]: recalculated on open, manual calculation, asked to recalculate,
-//! edited since, or no saved value) is read as saved, a missing one blank, and counted by
-//! its cache with the first cells ([`Unverified`]), as `xlsx_read` serves them marked
-//! (`stale-saved-values-served-2026-12-12`; Excel measured in
-//! crates/ooxml-oracle/excel/observations/saved-values-excel.json).
+//! A formula value Excel would not keep as saved is the calculated one ([`served`]), as
+//! `xlsx_read` gives it. One that cannot be calculated is read as saved, a missing one blank,
+//! and counted by its cache with the first cells and why ([`Unverified`]).
 //!
 //! The tables are one version's [`Regions`]: its Excel tables, the tables the application
 //! declares and the sheets it withholds.
@@ -26,7 +23,7 @@
 //! are ([`Regions::find`]; [`detect`]): a name with no header row, its columns by letter; a
 //! detected region's merged cells of one column in its data rows filled.
 //!
-//! Must not: evaluate a formula, or change the workbook.
+//! Must not: evaluate a formula itself, or change the workbook.
 
 mod allowed;
 mod carried;
@@ -42,13 +39,14 @@ mod reaching;
 mod referring;
 mod region;
 mod regions;
+mod served;
 mod span;
 mod spec;
 mod table;
 mod validations;
 
 pub use allowed::AllowedList;
-pub use carried::CarriedFacts;
+pub use carried::{CarriedFacts, ReadFacts};
 pub use detect::{Block, KEY_VALUE_COLUMNS};
 pub use error::{SourceError, SourceErrorKind};
 pub use keys::{is_dotted_key, key_text, KeyIndex};
@@ -59,6 +57,7 @@ pub use referring::{by_address, referring};
 pub use region::{shape, Capacity, NamesRows, Region, RegionKind, Selected, Shape};
 pub use regions::Regions;
 pub(crate) use regions::{covered, meet, named};
+pub use served::{Served, TableReading, Uncalculable, Uncalculated};
 pub use span::{Part, Run, Span};
 pub use spec::RegionSpec;
 pub use table::{read_region, read_table, CleanedValue, RowKeys, TableCells};
@@ -67,14 +66,17 @@ pub use validations::{ListSource, ValidationRule, ALLOWED_CAP};
 use crate::address::{Column, Row, TableAddress};
 use crate::book::Cache;
 use crate::book::SheetEntry;
-use crate::cells::{CellData, ReadSettings, SheetFacts, TypedCell, ValueType};
+use crate::calculated::Seen;
+use crate::cells::{CellData, Filled, ReadSettings, SheetFacts, TypedCell, ValueType};
 use crate::clean::{unmatched_warning, Cleaned};
 use crate::store::rows::SheetRows;
 use crate::{Area, Cell, Workbook};
 pub(crate) use external::External;
-use grid::{CleanedCell, Grid};
+use grid::Grid;
 use keys::{as_row, KeyFinder};
+use ooxml_base::Resting;
 use ooxml_numfmt::CellFormat;
+use ooxml_opc::{Package, PartIdentity};
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -141,7 +143,7 @@ pub struct Counted {
 }
 
 impl Counted {
-    fn add(&mut self, address: &str) {
+    pub(crate) fn add(&mut self, address: &str) {
         self.count += 1;
         if self.cells.len() < FIRST_CELLS {
             self.cells.push(address.to_owned());
@@ -156,8 +158,9 @@ impl Counted {
 /// How a list's items are placed in one cell of a deck's or document's table: a line each.
 pub const LIST_JOIN: &str = "\n";
 
-/// Formula values read whose saved value Excel would not keep (recalculated on open, manual
-/// calculation, asked to recalculate, edited since: read as saved), or that have none
+/// Formula values read that are not calculated and whose saved value Excel would not keep
+/// (recalculated on open, manual calculation, asked to recalculate, edited since: read as
+/// saved), or that have none
 /// (`Cache::Absent`: read blank): how many by cache, in the order first met, and the first
 /// [`UNVERIFIED_LISTED`] cells with theirs.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -168,6 +171,8 @@ pub struct Unverified {
     pub cells: Vec<(String, Cache)>,
     /// How many cells.
     pub count: usize,
+    /// Why those that ask to be calculated are not.
+    pub why: Uncalculated,
 }
 
 impl Unverified {
@@ -185,22 +190,17 @@ impl Unverified {
 
 /// The table's key column: the one declared, else as 0.1 finds one when none is named: the
 /// one column whose every data cell is a key and no two the same.
-fn key_index(region: &Region, grid: &Grid) -> Result<KeyIndex, SourceError> {
+fn key_index(region: &Region, cells: &RegionCells, on: &TableReading<'_>) -> Result<KeyIndex, SourceError> {
+    let index = |offset: usize| -> Result<KeyIndex, SourceError> {
+        let name = region.columns.get(offset).cloned().unwrap_or_default();
+        Ok(KeyIndex::new(name, cells.column_keys(region, on, offset)?))
+    };
     if let Some(key) = &region.key {
-        let offset = region.column_index(key)?;
-        let keys = (1..=region.rows()).map(|p| grid.key(p, offset)).collect();
-        return Ok(KeyIndex::new(
-            region.columns.get(offset).cloned().unwrap_or_default(),
-            keys,
-        ));
+        return index(region.column_index(key)?);
     }
-    let candidates = key_candidates(region, grid);
+    let candidates = cells.key_candidates(region, on, |_| false)?;
     if let [only] = candidates.as_slice() {
-        let keys = (1..=region.rows()).map(|p| grid.key(p, *only)).collect();
-        return Ok(KeyIndex::new(
-            region.columns.get(*only).cloned().unwrap_or_default(),
-            keys,
-        ));
+        return index(*only);
     }
     let why = if candidates.is_empty() {
         "no column is".to_owned()
@@ -218,17 +218,6 @@ fn key_index(region: &Region, grid: &Grid) -> Result<KeyIndex, SourceError> {
     ))
 }
 
-/// The columns that can be the table's key, by place: every data cell a key, no two the same
-/// (0.1's `key_columns`).
-fn key_candidates(region: &Region, grid: &Grid) -> Vec<usize> {
-    let width = region.columns.len();
-    let mut finder = KeyFinder::new(width);
-    for position in 1..=region.rows() {
-        finder.add((0..width).map(|offset| grid.key(position, offset)));
-    }
-    finder.keys()
-}
-
 /// What reading a workbook's sources keeps for the next source read of the same workbook
 /// (one version of it) with the same settings: each table's data cells, read in one pass of
 /// its sheet, and its key column, found once. A session keeps one per version it serves
@@ -241,7 +230,9 @@ pub struct SourceCache {
     /// rules, protection: no cell), found once a version or carried to it, each charged to
     /// `ooxml_base::held::SHEET_FACTS` while kept. Bounded by the sheets' own sections, never
     /// by their cells.
-    sheets: Mutex<HashMap<String, KeptFacts>>,
+    sheets: Mutex<HashMap<String, Arc<KeptFacts>>>,
+    /// The facts of the version before, until this one's shared strings are read.
+    before: Mutex<ReadFacts>,
     /// Each region detected, or why not, by its sheet's part and header cell.
     detected: Mutex<HashMap<(String, Cell), Detected>>,
     /// Whether each formula judged reaches a cell hidden from the model.
@@ -260,11 +251,27 @@ pub struct SourceCache {
     /// Each sheet's rows as a writer holds them, by part, found by a pass over this version
     /// as it was opened (not an edit's pieces, which are the version's own): a writer of the
     /// version opens the sheet from them rather than passing over it again (a call refused
-    /// after the pass, the next call). Charged to `memory_held`'s `sheet_rows` (the index).
-    rows: Mutex<HashMap<String, SheetRows>>,
+    /// after the pass, the next call), and an edited sheet is told from the opened one by them
+    /// ([`crate::calculated::Versions`]). One map for all versions of a workbook. Charged to
+    /// `memory_held`'s `sheet_rows` (the index, most of it shared with the edited sheet's).
+    rows: KeptRows,
     /// The blocks each sheet's array formulas fill, by part, where a pass for its rows read
     /// them or a carry kept them, without its other facts ([`crate::write::WriteFacts`]).
     arrays: Mutex<HashMap<String, Arc<[Area]>>>,
+}
+
+/// Sheets' rows by part, each with what the part held then.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct KeptRows(Arc<Mutex<HashMap<String, (PartIdentity, SheetRows)>>>);
+
+impl KeptRows {
+    /// The rows of the sheet `part` as `package` holds it.
+    pub(crate) fn of(&self, package: &Package, part: &str) -> Option<SheetRows> {
+        let now = package.part(part)?.identity();
+        let held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let (then, rows) = held.get(part)?;
+        (*then == now).then(|| rows.clone())
+    }
 }
 
 /// A sheet's facts as a cache keeps them: charged to `ooxml_base::held::SHEET_FACTS` while
@@ -309,21 +316,38 @@ impl std::fmt::Debug for SourceCache {
 /// The columns a key index was found over, and the key declared.
 type KeyColumns = (Vec<String>, Option<String>);
 
+/// A key index found, or why not, with what of the clock its keys rest on: another moment may
+/// make others.
+type KeyFound = (Result<Arc<KeyIndex>, SourceError>, Resting);
+
 /// A table's data cells, read once, and its key column, found once for each set of columns
 /// and declared key read over them (a defined name and a region over the same cells name
 /// their columns apart).
 struct RegionCells {
     grid: Grid,
-    keys: Mutex<HashMap<KeyColumns, Result<Arc<KeyIndex>, SourceError>>>,
+    keys: Mutex<HashMap<KeyColumns, KeyFound>>,
 }
 
 impl RegionCells {
-    fn key(&self, region: &Region) -> Result<Arc<KeyIndex>, SourceError> {
+    fn key(&self, region: &Region, on: &TableReading<'_>) -> Result<Arc<KeyIndex>, SourceError> {
         let wanted = (region.columns.clone(), region.key.clone());
-        let mut keys = self.keys.lock().unwrap_or_else(PoisonError::into_inner);
-        keys.entry(wanted)
-            .or_insert_with(|| key_index(region, &self.grid).map(Arc::new))
-            .clone()
+        let keys = || self.keys.lock().unwrap_or_else(PoisonError::into_inner);
+        let now = on.settings.now;
+        let kept = keys().get(&wanted).filter(|(_, rests)| rests.holds(now)).cloned();
+        let (found, resting) = kept.unwrap_or_else(|| {
+            // no lock held while key cells are calculated; one stopped is no answer to keep
+            let seen = Seen::default();
+            let found = key_index(region, self, &on.noting(&seen)).map(Arc::new);
+            let made = (found, seen.resting(now));
+            if made.0.as_ref().err().map(|e| &e.kind) != Some(&SourceErrorKind::Stopped) {
+                keys().insert(wanted, made.clone());
+            }
+            made
+        });
+        if let Some(seen) = on.reading.seen {
+            seen.add(resting.rests);
+        }
+        found
     }
 }
 
@@ -403,6 +427,11 @@ impl SourceCache {
         if let Some(found) = self.facts_kept(sheet) {
             return Ok(found);
         }
+        // the errors of what a pass reads before the sheet are given all the same
+        self.settle(workbook, &*crate::cells::before_the_sheet(workbook, settings)?);
+        if let Some(found) = self.facts_kept(sheet) {
+            return Ok(found);
+        }
         Ok(self.keep_facts(sheet, crate::cells::sheet_facts(workbook, sheet, settings)?))
     }
 
@@ -425,13 +454,16 @@ impl SourceCache {
             return Ok(found);
         }
         let package = workbook.package();
-        let held = sheet.part.as_deref().and_then(|part| match self.rows_kept(part) {
-            Some(rows) => Some(rows),
-            None if matches!(package.part(part), Some(ooxml_opc::PartVersion::Pieces(_))) => {
-                SheetRows::of(package, part).ok()?.ok()
-            }
-            None => None,
-        });
+        let held = sheet
+            .part
+            .as_deref()
+            .and_then(|part| match self.rows.of(package, part) {
+                Some(rows) => Some(rows),
+                None if matches!(package.part(part), Some(ooxml_opc::PartVersion::Pieces(_))) => {
+                    SheetRows::of(package, part).ok()?.ok()
+                }
+                None => None,
+            });
         match held {
             Some(rows) => Ok(Arc::new(SheetFacts::outline(rows.skeleton.root()))),
             None => self.facts(workbook, sheet, settings),
@@ -453,25 +485,20 @@ impl SourceCache {
         self.sheets
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .insert(facts_key(sheet), KeptFacts::new(Arc::clone(&facts)));
+            .insert(facts_key(sheet), Arc::new(KeptFacts::new(Arc::clone(&facts))));
         facts
     }
 
-    /// The rows of the sheet `part` kept for this version.
-    pub(crate) fn rows_kept(&self, part: &str) -> Option<SheetRows> {
-        self.rows
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(part)
-            .cloned()
+    /// The rows kept of the workbook's sheets.
+    pub(crate) fn rows(&self) -> &KeptRows {
+        &self.rows
     }
 
-    /// `rows`, found of the sheet `part` by a pass over this version as it was opened, kept.
-    pub(crate) fn keep_rows(&self, part: &str, rows: SheetRows) {
-        self.rows
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(part.to_owned(), rows);
+    /// `rows`, found of the sheet `part` by a pass over it as `package` holds it, kept.
+    pub(crate) fn keep_rows(&self, package: &Package, part: &str, rows: SheetRows) {
+        let Some(now) = package.part(part) else { return };
+        let mut held = self.rows.0.lock().unwrap_or_else(PoisonError::into_inner);
+        held.insert(part.to_owned(), (now.identity(), rows));
     }
 
     /// The array blocks of the sheet `part` kept for this version.
@@ -508,16 +535,11 @@ impl SourceCache {
     }
 }
 
-/// The rows `address` names in `workbook`: every data row of the table, a column, a key
-/// set's rows in its order, a row range's, or one row; each value read with `settings`
-/// (its text shown in their locale). `max_cells` refuses more values before reading any.
-/// Saved values Excel would not keep are read as saved, and said in
-/// [`SourceRows::unverified`]. Nothing is kept for another read ([`read_cached`] keeps it).
+/// The rows `address` names in `workbook`, as [`read_cached`] reads them; nothing is kept for
+/// another read.
 ///
 /// # Errors
-/// What [`Regions::find`] and [`Region::resolve`] refuse; one value named as rows
-/// (`not_rows`); more than `max_cells` values (`too_many_cells`); the workbook's parts
-/// unreadable.
+/// As [`read_cached`].
 pub fn read_source(
     workbook: &Workbook,
     address: &TableAddress,
@@ -525,45 +547,30 @@ pub fn read_source(
     max_cells: Option<usize>,
 ) -> Result<SourceRows, SourceError> {
     let regions = Regions::of(workbook)?;
-    read_cached(
-        workbook,
-        &regions,
-        address,
-        settings,
-        max_cells,
-        &SourceCache::default(),
-    )
+    let (cache, versions) = (SourceCache::default(), crate::calculated::Versions::default());
+    let never = ooxml_base::NeverCancel;
+    let on = TableReading::new((workbook, &regions), (settings, &cache), &versions, &never);
+    read_cached(on, address, max_cells)
 }
 
-/// [`read_source`] among `regions` (this version of `workbook`'s), each table's cells and
-/// key column taken from `cache` where it holds them and kept there where not: `cache` is
-/// this version of `workbook`'s, read with these `settings`.
+/// The rows `address` names in the version `on` reads: every data row of the table, a column, a
+/// key set's rows in its order, a row range's, or one row; each value as a read gives it (its
+/// text shown in the settings' locale). `max_cells` refuses more values before reading any.
+/// Values not calculated that Excel would not keep are said in [`SourceRows::unverified`]. Each
+/// table's cells and key column are taken from the version's cache where it holds them, and
+/// kept there where not.
 ///
 /// # Errors
-/// As [`read_source`].
+/// What [`Regions::find`] and [`Region::resolve`] refuse; one value named as rows
+/// (`not_rows`); more than `max_cells` values (`too_many_cells`); the call cancelled; the
+/// workbook's parts unreadable.
 pub fn read_cached(
-    workbook: &Workbook,
-    regions: &Regions,
+    on: TableReading<'_>,
     address: &TableAddress,
-    settings: &ReadSettings,
     max_cells: Option<usize>,
-    cache: &SourceCache,
 ) -> Result<SourceRows, SourceError> {
-    let region = regions.find(workbook, address, cache, settings)?;
-    let region: &Region = &region;
-    let mut read: Option<Arc<RegionCells>> = None;
-    let load = |read: &mut Option<Arc<RegionCells>>| -> Result<Arc<RegionCells>, SourceError> {
-        if let Some(found) = read {
-            return Ok(Arc::clone(found));
-        }
-        let found = cache.cells(workbook, region, settings)?;
-        *read = Some(Arc::clone(&found));
-        Ok(found)
-    };
-    let selected = {
-        let mut keys = |r: &Region| load(&mut read)?.key(r);
-        region.resolve(address, &mut keys)?
-    };
+    let mut cells = read_table(on, address, None)?;
+    let (region, selected) = (cells.region.clone(), cells.selected.clone());
     if selected.kind == "value" {
         let column = selected.column.clone().map(Column::Name);
         return Err(SourceError::region(
@@ -579,12 +586,12 @@ pub fn read_cached(
         Some(name) => vec![name.clone()],
         None => region.columns.clone(),
     };
-    let cells = selected.positions.len() * columns.len();
-    if let Some(most) = max_cells.filter(|m| cells > *m) {
+    let asked = selected.positions.len() * columns.len();
+    if let Some(most) = max_cells.filter(|m| asked > *m) {
         return Err(SourceError::region(
             "too_many_cells",
             format!(
-                "{} has {cells} values; at most {most}: name a column or a key set, or derive a smaller dataset",
+                "{} has {asked} values; at most {most}: name a column or a key set, or derive a smaller dataset",
                 selected.address
             ),
             Vec::new(),
@@ -594,20 +601,14 @@ pub fn read_cached(
         .iter()
         .map(|c| region.column_index(c))
         .collect::<Result<Vec<_>, _>>()?;
-    let empty = Grid::empty();
-    let read = if selected.positions.is_empty() {
-        read
-    } else {
-        Some(load(&mut read)?)
-    };
-    let grid = read.as_ref().map_or(&empty, |r| &r.grid);
-    let index = match &read {
-        Some(cells) if region.data().is_some() && !selected.positions.is_empty() => {
-            cells.key(region).ok().filter(|k| k.unique())
-        }
-        _ => None,
-    };
-    Placing::new(workbook, region, &columns, index.as_deref()).place(grid, &selected, &offsets, settings)
+    cells.serve(offsets.iter().copied(), selected.positions.iter().copied())?;
+    let index = cells.unique_index()?;
+    Placing::new(on.reading.workbook, &region, &columns, index.as_deref()).place(
+        &cells,
+        &selected,
+        &offsets,
+        on.settings,
+    )
 }
 
 /// What reading the selected values gathers.
@@ -653,21 +654,25 @@ impl<'a> Placing<'a> {
         }
     }
 
-    /// A formula cell: its cache counted, and a value Excel would not keep noted.
+    /// A formula cell: its cache counted, and a value Excel would not keep noted, as is one
+    /// taken out of a cell that a block fills.
     fn formula(&mut self, cell: &TypedCell) {
+        if cell.filled == Some(Filled::Outdated) {
+            self.unverified.add(&cell.address, Cache::Outdated);
+        }
         let Some(formula) = &cell.formula else { return };
         self.count(formula.cache.as_str());
         if formula.written().is_some_and(|t| self.external.holds(t)) {
             self.count("external");
         }
-        if formula.cache != Cache::Saved {
+        if !matches!(formula.cache, Cache::Saved | Cache::Marked | Cache::Calculated(_)) {
             self.unverified.add(&cell.address, formula.cache);
         }
     }
 
     fn place(
         mut self,
-        grid: &Grid,
+        cells: &TableCells<'_>,
         selected: &Selected,
         offsets: &[usize],
         settings: &ReadSettings,
@@ -679,16 +684,18 @@ impl<'a> Placing<'a> {
             let mut values = Vec::with_capacity(offsets.len());
             let mut place = Vec::with_capacity(offsets.len());
             for (n, &offset) in offsets.iter().enumerate() {
-                let cell = grid.cell(position, offset);
+                let cell = cells.cell(position, offset);
+                let cell = cell.as_deref();
                 if let Some(cell) = cell {
                     self.formula(cell);
                 }
-                values.push(self.value(n, cell, grid.cleaned(position, offset), settings));
+                values.push(self.value(n, cell, cells.cleaned(position, offset), settings));
                 place.push(self.source(position, offset, n, cell, data));
             }
             rows.push(values);
             sources.push(place);
         }
+        self.unverified.why = cells.uncalculated().clone();
         let key_first = self
             .index
             .is_some_and(|i| self.columns.first().is_some_and(|c| *c == i.column));
@@ -722,11 +729,11 @@ impl<'a> Placing<'a> {
         &mut self,
         n: usize,
         cell: Option<&TypedCell>,
-        cleaned: Option<&CleanedCell>,
+        cleaned: Option<CleanedValue<'_>>,
         settings: &ReadSettings,
     ) -> SourceValue {
         if let (Some(cleaned), Some(cell)) = (cleaned, cell) {
-            return self.cleaned_value(n, cell, cleaned);
+            return self.cleaned_value(n, cell, &cleaned);
         }
         let Some(cell) = cell.filter(|c| c.t != ValueType::Blank) else {
             return SourceValue {
@@ -766,14 +773,14 @@ impl<'a> Placing<'a> {
 
     /// A value a declared column's rules changed, counted: its text, or a list's items one
     /// per line, typed `text`; blank when nothing was left.
-    fn cleaned_value(&mut self, n: usize, cell: &TypedCell, cleaned: &CleanedCell) -> SourceValue {
+    fn cleaned_value(&mut self, n: usize, cell: &TypedCell, cleaned: &CleanedValue<'_>) -> SourceValue {
         if cleaned.changed {
             self.cleaned.add(&cell.address);
         }
         if cleaned.changed && cleaned.unmatched {
             self.unmatched.add(&cell.address);
         }
-        let text = match &cleaned.value {
+        let text = match cleaned.value {
             None => {
                 return SourceValue {
                     v: CellData::Blank,

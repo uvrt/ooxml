@@ -67,6 +67,10 @@ id = "chart-negative-bar-labels-2026-12-09"
 reason = "a negative horizontal bar's outside-end label stands left of the bar, as PowerPoint draws it (powerpoint/observations/chart-rules-powerpoint.json, labels-bar-default); lane ph4-r3, measured"
 
 [[decision]]
+id = "chart-region-dates-2026-12-25"
+reason = "a slide chart's category dates are written as PowerPoint 16.106 writes them for the computer's region (powerpoint/observations/chart-locale-powerpoint.json): the / of a code as the region's separator (- for nl-NL and bare nl), the built-in d-mmm-yy with a two-digit day (nl-NL, nl, fr-FR); every other region, a code that states a language and a quoted or escaped / as before (unmeasured), and so are Word's charts and a workbook's cells; 0.3.10 wrote the code as it stands; round 78, lane r78-rest, main's approval"
+
+[[decision]]
 id = "chart-style-line-2026-12-09"
 reason = "axes and gridlines of a chart with c14:style are 898989, as PowerPoint draws them (powerpoint/observations/chart-rules-powerpoint.json, bare-c14-102); lane ph4-r3, measured"
 
@@ -77,6 +81,10 @@ reason = "a body that overflows its columns is shared out by lines, as PowerPoin
 [[decision]]
 id = "columns-spacing-2026-12-02"
 reason = "PowerPoint's text columns stand spcCol apart; lane ph4-r1, main's ruling"
+
+[[decision]]
+id = "comment-slide-creation-id-2026-12-25"
+reason = "a new comment thread names its slide by the p14:creationId in p:cSld/p:extLst (slide-creation-id-place-2026-12-24), and a slide's new comments part is named modernComment_<sldId hex>_<that id hex>.xml, as PowerPoint 16.106 writes both (powerpoint/observations/comment-slide-ids.json); 0.1 looked in p:sld/p:extLst and wrote 0 in a deck PowerPoint had saved; a thread that names 0 is shown by PowerPoint, which gives it the id at its save, and found here by its slide; round 78, lane r78-rest, main's approval"
 
 [[decision]]
 id = "contrast-over-pictures-2026-12-23"
@@ -179,6 +187,10 @@ id = "fallback-follows-windows-2026-12-03"
 reason = "font fallback follows Windows PowerPoint for every script (observations/windows/); the user's decision"
 
 [[decision]]
+id = "follow-found-by-record-2026-12-25"
+reason = "ppt_follow_sample without copies also takes a slide whose record (UVRT_SAMPLE) names the sample, whatever its shapes' names, sizes and layout, while at least half of the recorded shapes at the sample's top level, placeholders left out, are still on it (the same kind, and the same name or GUID); one with fewer left comes near, with the count; a record of another deck's slide counts only with a creation id; 0.1 went by layout and by the shapes' ids and names alone, which misses copies whose shapes have default names and sizes of their own; round 78, lane r78-rest, main's ruling"
+
+[[decision]]
 id = "follow-frame-box-xfrm-2026-12-09"
 reason = "ppt_follow_sample: a placeholder filled with a graphic frame compares the sample's box as a p:xfrm with the frame's p:xfrm, so an unmoved frame reports no box (0.1 compared a:xfrm with p:xfrm); main's ruling on T5e-3b"
 
@@ -205,6 +217,10 @@ reason = "ppt_follow_sample follows a revision that is a duplicate of the slide 
 [[decision]]
 id = "formulas-calculated-2026-12-22"
 reason = "formulas may be calculated (crates/ooxml-formula) where Excel was measured (excel/observations/formulas-excel.json, probes/formulas_probe.py), else the reply says what is not calculated and why; 0.1 served saved values only (xlsx-agent ROADMAP decision 3, architecture ruling 17); the user's ruling 2026-12-22"
+
+[[decision]]
+id = "formulas-saved-2026-12-24"
+reason = "a save after an edit writes into each formula cell the value a read gives, or none where the edit outdated the one it had and it is not calculated here; the formula and fullCalcOnLoad stay (0.1 left the old saved value, or none); a visible formula over a hidden cell or a redacted term gets none, a hidden formula cell its own; save_document says saved.without_value and saved.not_calculated; an unedited or only formatted workbook keeps every formula cell; the user's ruling, lane fx-f7-save"
 
 [[decision]]
 id = "from-file-faces-2026-12-17"
@@ -261,6 +277,10 @@ reason = "a line that states no width is 0.75 pt, as PowerPoint draws it (powerp
 [[decision]]
 id = "line-gradient-2026-12-25"
 reason = "slides and their charts draw linear gradients, arrowheads and open freeforms as PowerPoint draws them on screen (powerpoint/observations/line-gradient.json, probes/line_gradient_probe.py): a gradient runs in its stated direction (a:lin@scaled, which was not carried, turns it with the box) from corner to corner of the box of the paths it fills, a line's over its own box, where 0.1 ran every one along the box's diagonal; rotWithShape 0 holds linear, circle and rect ones to the page; exactly two stops at 0 and 100 mix in linear light; arrowheads grow with the line (2, 3 or 5 widths, of 2 pt at least) and stand on the ends of a shape's open paths too, pointing along the chord of the path under them, where a connector's were markers of 5, 8 and 12 px and a shape had none; a custom path's fill none and stroke 0 are followed; kept: two stops at one place are a hard edge (this PowerPoint for Mac keeps the first and ramps on; Windows not measured); known gap: a gradient on a line with heads runs on 16 to 25 pt beyond a 5 pt line's tip in PowerPoint, ours to the line's box; Word's pages and charts as before; main's plan rulings 2026-12-25"
+
+[[decision]]
+id = "line-join-2026-12-25"
+reason = "slides and their charts draw a line's corners, dashes and width as PowerPoint draws them on screen (powerpoint/observations/line-join.json, probes/line_join_probe.py): a line that states no join, itself or in the theme's line it takes, has round corners, where 0.1 mitred them; a:miter@lim is followed, 8 where it is not stated, where 0.1 took SVG's 4; 31 presets (rightArrow, chevron, star5, plus) are mitred but for a bevel and every line under a 3-D bevel is; a round cap is part of its dash and a square one is not on the dashes, where 0.1 put both on every dash; in a scaled group only the boxes scale: lines, dashes, arrowheads, shadows, soft edges, 3-D bevels and pattern cells keep the size they state, where 0.1 scaled them; known gaps, listed in the observation: a picture's outline (outside the picture in PowerPoint), a letter's (over its fill, joined), a table's outer corners, where a closed line's dashes start; Word's pages and charts as before; brief fid-line-join"
 
 [[decision]]
 id = "max-chars-in-words-2026-12-24"
@@ -511,8 +531,20 @@ id = "word-nested-floating-table-2026-12-22"
 reason = "a floating table nested in a table's cell is laid out and drawn as Word does: positioned in its cell and held inside it, the cell's text beside or below it, the row down to its foot, split at the page's foot with the text after it beside its rest (word/observations/nested-float-word.json, probes/nested_float_probe.py); the layout before stopped the document at it; named approximations: two that overlap, one in a cell merged down at a page end, one touching the text before it against the margin, one with a drawing in its cell below mode 15; lane fid-pr4, main's ruling, measured"
 
 [[decision]]
+id = "word-paint-order-2026-12-23"
+reason = "a table nested in a cell is painted over all of the table around it, borders and shading, and its borders and shading are cut off at its cell's sides and at the bottom of a row of exact height (at the sides Word's screen only, the user's reference: Word's PDF, and 0.1, run on over an unshaded neighbour or past the table's end, cases into_plain_cell, past_table, flush, flush_bordered, content_past_cell); a cell is shaded from its own top border, the borders below a table's last row start at the row's bottom, and a paragraph's box is closed where its lines end as placed, one box in each text column (word/observations/paint-order-word.json, probes/paint_order_probe.py, Word's screen, modes 15 and 14), where 0.1 drew every table border under every cell's shading; lane fid-borders, measured"
+
+[[decision]]
+id = "word-paragraph-boxes-2026-12-23"
+reason = "a paragraph in a table's cell has its borders and shading drawn, as the body's are, cut off at its cell's sides and at the bottom of a row of exact height, and under a table nested in the cell; and in cells and the body alike a box shared by paragraphs of the same borders and indents (or, without borders, of the same indents and all shaded) goes on over the space between them, a between border lies inside the side borders below the space after, and a box starts at a hanging first line (word/observations/cell-boxes-word.json, probes/cell_boxes_probe.py, Word's screen, modes 15 and 14; a header's and a footer's from its PDF), where 0.1 drew none in cells, left the space between unshaded and started at the indent; lane fid-cellboxes, main's ruling for the body, measured"
+
+[[decision]]
 id = "word-read-total-last-page-2026-12-19"
 reason = "word_read reads only the page asked for, so a page with a next_cursor says no total; the last page says it, its end offset (the Markdown's length in characters); page text and next_cursor are as before (the user's ruling, option b, efficiency step E6, lane eff-e6); 0.1 said the length on every page"
+
+[[decision]]
+id = "word-table-rooms-2026-12-23"
+reason = "a table keeps the widths it starts with where it goes on: in a later text column of another width, and at its place beside a drawing on the next page; one in percent has the narrowest column's width in every column; beside a drawing it is sized for its column, so one too wide for the room goes below the drawing (below compatibility mode 15 a table not in percent is sized for the room), and every drawn cell line, its fields' pages and its warnings are read from the layout its row was placed in (word/observations/room-table-word.json, probes/room_table_probe.py, modes 15 and 14), where 0.1 laid a table out again for each column and room and drew lines broken for another width; lane fid-paint, main's ruling, measured"
 
 [[decision]]
 id = "wordartvert-stacked-2026-12-02"

@@ -8,10 +8,11 @@
 //! decide where a page ends.
 
 use super::floats::wrap_column;
+use super::scan::Frame;
 use super::PageContext;
 use crate::flow::TableItem;
 use crate::px::Px;
-use crate::table::{laid_again, origins, TablePage, TableRequest, TableRoom, Unsupported};
+use crate::table::{laid_again, origins, RoomAt, TablePage, TableRequest, TableRoom, Unsupported};
 use crate::wrap::{free_spans, Wrap, MIN_SEGMENT_TWIPS};
 use ooxml_base::Q;
 
@@ -52,11 +53,52 @@ fn far(y: Px, row: usize, first_on_page: bool, mode15: bool) -> TableRequest {
 }
 
 impl PageContext<'_> {
-    /// The table laid out in a column `left` twips right of its own and `width` wide, for
-    /// `request`'s part of it.
-    pub(super) fn room(&self, index: usize, (left, width): (i64, i64), request: &TableRequest) -> Option<TableRoom> {
+    /// The room `request`'s part of the table is laid out in where it is beside no drawing:
+    /// the one its part before was in (`before`), in the column it goes on in; the column it
+    /// starts in; `None`: its section's first column. A table keeps the widths of the column
+    /// (or the room beside a drawing) it starts in; one in percent has the narrowest
+    /// column's in every column (measured: `room-table-word.json`, `columns_auto`,
+    /// `beside_fixed_split`, `columns`, `columns_widening`).
+    pub(super) fn room_of(
+        &self,
+        t: &TableItem,
+        index: usize,
+        request: &TableRequest,
+        frame: Option<&Frame>,
+        before: Option<RoomAt>,
+    ) -> Option<TableRoom> {
+        let section = self.sections.get(t.section)?;
+        let own = section.column_width(0);
+        let (offset, width) = frame.filter(|f| f.multi).map_or((0, own), |f| (f.offset, f.width));
+        let begins = request.row == 0 && request.part.is_empty();
+        let kept = if t.flow.in_percent() {
+            section.column_boxes().iter().map(|b| b.width).min().unwrap_or(own)
+        } else if begins {
+            width
+        } else {
+            own
+        };
+        let at = before.map_or(
+            RoomAt {
+                left: offset,
+                width: kept,
+                sized: kept,
+            },
+            |b| RoomAt {
+                left: b.left + offset,
+                ..b
+            },
+        );
+        let in_flow = at.left == 0 && at.width == own && at.sized == own;
+        (!in_flow || laid_again(&request.part))
+            .then(|| self.room(index, at, request))
+            .flatten()
+    }
+
+    /// The table laid out in the room `at`, for `request`'s part of it.
+    fn room(&self, index: usize, at: RoomAt, request: &TableRequest) -> Option<TableRoom> {
         let again = origins(&request.part).map(|part| (request.row, part));
-        self.rooms?.room(index, left, width, again.as_ref())
+        self.rooms?.room(index, at, again.as_ref())
     }
 
     /// The table laid out again in its own column for `request`'s part of it, where that
@@ -65,8 +107,7 @@ impl PageContext<'_> {
         if !laid_again(&request.part) {
             return None;
         }
-        let width = self.sections.get(t.section)?.column_width(0);
-        self.room(index, (0, width), request)
+        self.room_of(t, index, request, None, None)
     }
 
     /// Where a table that starts at `y` goes beside `wraps` (`table_beside`), or `None`
@@ -86,6 +127,7 @@ impl PageContext<'_> {
             .get(t.section)
             .ok_or_else(|| Unsupported("no section".into()))?;
         let column = wrap_column(section, self.mode15, None);
+        let own = section.column_width(0);
         let laid = t.flow.place(&far(y, 0, first_on_page, self.mode15))?;
         let pieces: Vec<_> = laid.rows.iter().filter(|r| !r.header).collect();
         if pieces.is_empty() {
@@ -120,25 +162,13 @@ impl PageContext<'_> {
                 .filter(|(a, b)| (*b - *a) / twip_px() >= Q::from_integer(i128::from(MIN_SEGMENT_TWIPS)))
                 .collect();
             let tried = if self.mode15 { rooms.len() } else { rooms.len().min(1) };
-            for (a, b) in rooms.into_iter().take(tried) {
-                let (left, width) = (a / twip_px(), (b - a) / twip_px());
-                if !left.is_integer() || !width.is_integer() {
-                    continue;
-                }
-                let (Ok(l), Ok(w)) = (i64::try_from(left.to_integer()), i64::try_from(width.to_integer())) else {
-                    continue;
-                };
-                if let Some(room) = self
-                    .rooms
-                    .and_then(|r| r.room(index, l, w, None))
-                    .filter(|r| r.flow.fits(width))
-                {
-                    return Ok(Some(Beside {
-                        row,
-                        room: Some(room),
-                        drop,
-                    }));
-                }
+            let mut tried = rooms.into_iter().take(tried);
+            if let Some(room) = tried.find_map(|span| self.fitting(t, index, own, span)) {
+                return Ok(Some(Beside {
+                    row,
+                    room: Some(room),
+                    drop,
+                }));
             }
             let Some(below) = beside.iter().map(|w| w.bottom).min() else {
                 break;
@@ -155,6 +185,24 @@ impl PageContext<'_> {
             room: None,
             drop: Some(drop),
         }))
+    }
+
+    /// The table laid out in the room from `a` to `b` px right of its column's left edge,
+    /// where it fits: sized for its column, `own` twips wide, not for the room; below mode
+    /// 15 for the room where its width is not in percent (`beside_pct`, `beside_auto`).
+    fn fitting(&self, t: &TableItem, index: usize, own: i64, (a, b): (Q, Q)) -> Option<TableRoom> {
+        let (left, width) = (a / twip_px(), (b - a) / twip_px());
+        if !left.is_integer() || !width.is_integer() {
+            return None;
+        }
+        let of = |twips: Q| i64::try_from(twips.to_integer()).ok();
+        let (left, room) = (of(left)?, of(width)?);
+        let at = RoomAt {
+            left,
+            width: room,
+            sized: if self.mode15 || t.flow.in_percent() { own } else { room },
+        };
+        self.rooms?.room(index, at, None).filter(|r| r.flow.fits(width))
     }
 
     /// One page's part of a table, beside the drawings where `beside` puts it there

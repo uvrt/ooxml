@@ -100,7 +100,7 @@ or a saved document is not a refresh: record that transcript again
 ## Pull requests
 
 Open pull requests against `main`. CI runs the default suite on Linux, macOS and Windows,
-Python 3.10 to 3.15, with the siblings installed from their `main` branches.
+Python 3.11 to 3.15, with the siblings installed from their `main` branches.
 
 ## Versions
 

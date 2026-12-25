@@ -1,0 +1,1 @@
+- A damaged or hostile font embedded in a document no longer takes a lot of memory: a font of under 1 MB could take more than 1 GB. What such a font states beyond its format's limits or its own size is not used: its kerning, the letter shape or its names, as for a font that cannot be read. Other fonts measure and draw as before.

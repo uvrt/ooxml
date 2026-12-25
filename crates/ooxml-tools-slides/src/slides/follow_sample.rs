@@ -40,7 +40,7 @@ use apply::shape_ids;
 use engine::{following_json, CopyFollow, Follow};
 use memory::Hints;
 use ooxml_fonts::OfficeTables;
-use ooxml_slides::copies_of::{find_copies, Candidate, Found, NearWhy, NothingTells};
+use ooxml_slides::copies_of::{find_copies, still_there, Candidate, Found, Left, NearWhy, NothingTells};
 use ooxml_slides::sample_colours::{records, Record, Sample as Named};
 use ooxml_slides::{Deck, SlideEntry};
 use ooxml_tools::Done;
@@ -98,15 +98,10 @@ fn followed(args: &FollowSample, call: &DeckCall<'_>, settled: Settled<'_>) -> R
     if !settled.sample.here {
         sample.push_str(" of the sample deck");
     }
-    let near = settled.found.as_ref().map(|found| {
-        found_json(&settled.sample, found)
-            .get("near")
-            .cloned()
-            .unwrap_or_else(|| Value::Array(Vec::new()))
-    });
+    let found = settled.found.as_ref();
     let kept = edit.kept();
-    let full = following_json(&sample, &copies, &kept, preview, near.as_ref(), false);
-    let brief = following_json(&sample, &copies, &kept, preview, near.as_ref(), true);
+    let full = following_json(&sample, &copies, &kept, preview, found, false);
+    let brief = following_json(&sample, &copies, &kept, preview, found, true);
     let actionable = args.report == Some(FollowSampleReport::Actionable);
     let made = reply::reply(
         full,
@@ -246,7 +241,7 @@ fn settled<'d>(args: &FollowSample, call: &DeckCall<'d>) -> Result<Settled<'d>, 
     let (copies, found) = match named {
         Some(named) => (named.iter().map(|entry| entry.id).collect(), None),
         None => {
-            let mut found = find(&sample, call.deck)
+            let mut found = find_of(&sample, was, call.deck)
                 .map_err(|_| refused(Refusal::NotFound, nothing_tells(&sample), call.deck, &sample))?;
             if found.copies.is_empty() {
                 return Err(refused(Refusal::NotFound, no_copy(&sample, &found), call.deck, &sample));
@@ -440,33 +435,49 @@ fn copies<'d>(
     Ok(Some(chosen))
 }
 
-/// The slides of `deck` made from the sample (`ooxml_slides::copies_of`), on its layout: the
-/// same one, or one of the same name when the sample is in another deck.
+/// The slides of `deck` made from the sample (`ooxml_slides::copies_of`): those whose record
+/// names it, else those on its layout with its shapes (the same layout, or one of the same name
+/// when the sample is in another deck).
 ///
 /// # Errors
 /// [`NothingTells`] for a sample of placeholders only; a slide that cannot be read is
 /// passed over.
 pub fn find(sample: &Sample<'_>, deck: &Deck) -> Result<Found, NothingTells> {
+    find_of(sample, None, deck)
+}
+
+/// [`find`], by the records of the slides the sample is a version of too: those it came from,
+/// and `was`, the one the call names.
+fn find_of(sample: &Sample<'_>, was: Option<&SlideEntry>, deck: &Deck) -> Result<Found, NothingTells> {
     let shapes = top_shapes(sample.deck, sample.office, &sample.entry.part).unwrap_or_default();
     let layouts = SameLayout::new(sample.deck, sample.entry, sample.here, deck);
-    let slides: Vec<(u32, bool, Vec<_>)> = deck
+    let revision = Revision::read(sample.deck, sample.entry, was, !sample.here);
+    let left = |entry: &SlideEntry, copy: &[_]| -> Option<Left> {
+        // (a slide in another deck is known by its creation id: slide 256 is in every deck)
+        let record = revision.as_ref()?.base(&records(deck, entry).0)?;
+        if !sample.here && record.sample.creation.is_none() {
+            return None;
+        }
+        let pairs = record.shapes().map(|(theirs, mine, _)| (theirs, mine));
+        Some(still_there(pairs, &shapes, copy))
+    };
+    let slides: Vec<(u32, bool, Vec<_>, Option<Left>)> = deck
         .slides()
         .iter()
         .filter(|entry| !sample.is(entry))
         .map(|entry| {
-            (
-                entry.id,
-                layouts.of(entry),
-                top_shapes(deck, sample.office, &entry.part).unwrap_or_default(),
-            )
+            let copy = top_shapes(deck, sample.office, &entry.part).unwrap_or_default();
+            let recorded = left(entry, &copy);
+            (entry.id, layouts.of(entry), copy, recorded)
         })
         .collect();
     find_copies(
         &shapes,
-        slides.iter().map(|(slide, same_layout, shapes)| Candidate {
+        slides.iter().map(|(slide, same_layout, shapes, recorded)| Candidate {
             slide: *slide,
             same_layout: *same_layout,
             shapes,
+            recorded: *recorded,
         }),
     )
 }
@@ -526,13 +537,15 @@ pub fn found_json(sample: &Sample<'_>, found: &Found) -> Value {
     let mut data = json!({"sample": sample.address(), "copies": copies});
     if !found.near.is_empty() {
         if let Some(object) = data.as_object_mut() {
-            object.insert(
-                "near".into(),
-                Value::from(found.near.iter().map(near_json).collect::<Vec<_>>()),
-            );
+            object.insert("near".into(), near_all(found));
         }
     }
     data
+}
+
+/// The slides near, each with why it is no copy.
+fn near_all(found: &Found) -> Value {
+    found.near.iter().map(near_json).collect()
 }
 
 fn near_json(near: &ooxml_slides::copies_of::Near) -> Value {
@@ -542,6 +555,7 @@ fn near_json(near: &ooxml_slides::copies_of::Near) -> Value {
         NearWhy::DefaultNames(count) => {
             format!("{count} shape(s) with the sample's default names and ids, none in its places or sizes")
         }
+        NearWhy::LittleLeft => "made from the sample, but fewer than half of the shapes it had are left".to_owned(),
     };
     json!({"slide": format!("s:{}", near.slide.slide), "shapes": format!("{} of {}", near.slide.answered, near.slide.of), "why": why})
 }

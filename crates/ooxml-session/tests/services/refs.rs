@@ -675,3 +675,33 @@ fn declared_refs_are_resolved_in_place() {
     assert_eq!(error["message"], "no ref $nope in d1");
     assert_eq!(error["field"], "items[1].target");
 }
+
+/// Another editor's version renumbered what refs name: those defined at a version before it
+/// follow, with their owner, one kept only after it landed too; one defined after it on what
+/// has the address now stays; an undo to a state before it finds the refs as they were.
+#[test]
+fn refs_made_before_a_renumbering_follow_it_and_later_ones_stay() {
+    let mut table = RefTable::new();
+    let owner: ooxml_session::RefOwner = "a".into();
+    table.keep(
+        &refs(&[("card", "256.7"), ("page", "s:257"), ("other", "256.71")]),
+        Some(&owner),
+        3,
+    );
+    let pair = |was: &str, now: &str| (was.to_owned(), now.to_owned());
+    table.renumbered(vec![pair("256.7", "256.8"), pair("s:257", "s:258")], 5);
+    table.keep(&refs(&[("late", "257.2/p1")]), None, 4);
+    table.keep(&refs(&[("theirs", "257!.4"), ("plain", "257.4")]), None, 6);
+    let now = [
+        ("card", "256.8"),
+        ("page", "s:258"),
+        ("other", "256.71"),
+        ("late", "258.2/p1"),
+        ("theirs", "257!.4"),
+        ("plain", "257.4"),
+    ];
+    assert_eq!(table.refs(), &refs(&now));
+    assert_eq!(table.owner("card"), Some(&owner));
+    table.restore(3);
+    assert_eq!(table.refs().get("card"), Some("256.7"));
+}

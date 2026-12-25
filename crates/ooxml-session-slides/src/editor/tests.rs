@@ -65,6 +65,7 @@ fn editor<'a>(
     txn: Option<&'a dyn OpTxn>,
 ) -> CallEditor<'a> {
     CallEditor {
+        sent: &[],
         store: stored.store(),
         decks: models,
         caller,
@@ -236,6 +237,7 @@ impl DeckEdit for AddPng {
 fn prepared(stored: &Stored<DeckDoc>, models: &DeckReads, edit: &dyn DeckEdit) -> Txn<'static, DeckDoc> {
     let mut tx = stored.store().begin(&());
     let commit = Commit {
+        sent: &[],
         edit,
         decks: models,
         office: ooxml_fonts::testing::repo_office(),

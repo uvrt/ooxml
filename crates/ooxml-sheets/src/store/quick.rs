@@ -42,19 +42,14 @@ const MOST_DEPTH: usize = 16;
 /// The nodes short of the limit a part must stay (nearer: declined).
 const NODE_MARGIN: usize = 16;
 /// What one read asks of the source.
-const READ: usize = 256 << 10;
+pub(crate) const READ: usize = 256 << 10;
 /// The most text before `sheetData` taken (more: declined).
 const MOST_HEAD: usize = 16 << 20;
 
 /// The rows of the part read from `source` (its bytes in `backing`), within `limits`, or
 /// `None`: declined (see the module).
 pub(super) fn rows(source: Box<dyn Read + Send>, backing: Backing, limits: &Limits) -> Option<SheetRows> {
-    let mut text = Text {
-        source,
-        bytes: Vec::new(),
-        base: 0,
-        ended: false,
-    };
+    let mut text = Text::new(source, READ);
     let (head, elements_before, mut at) = head(&mut text)?;
     let mut pass = Pass {
         limits,
@@ -111,26 +106,34 @@ pub(super) fn rows(source: Box<dyn Read + Send>, backing: Backing, limits: &Limi
             None => at = text.more(at)?,
         }
     };
-    // the rest of the part, read to its end
-    let mut tail = text.bytes.split_off(end);
-    let mut more = Vec::new();
-    text.source.read_to_end(&mut more).ok()?;
-    tail.append(&mut more);
+    let tail = text.rest(end)?;
     pass.finish(head, &tail, elements_before)
 }
 
 /// The part's text read so far that is still needed.
-struct Text {
+pub(super) struct Text {
     source: Box<dyn Read + Send>,
-    bytes: Vec<u8>,
+    pub(super) bytes: Vec<u8>,
     /// The part's offset of `bytes`' first.
     base: usize,
-    ended: bool,
+    pub(super) ended: bool,
+    /// What one read asks of the source.
+    window: usize,
 }
 
 impl Text {
+    pub(super) fn new(source: Box<dyn Read + Send>, window: usize) -> Text {
+        Text {
+            source,
+            bytes: Vec::new(),
+            base: 0,
+            ended: false,
+            window,
+        }
+    }
+
     /// More of the part read, the bytes before `at` let go of (in steps); where `at` is now.
-    fn more(&mut self, at: usize) -> Option<usize> {
+    pub(super) fn more(&mut self, at: usize) -> Option<usize> {
         let mut at = at;
         // what is read and done with is let go before more is read: only the row (or text)
         // being read is held, past the text before `sheetData` (kept whole for the skeleton)
@@ -140,7 +143,7 @@ impl Text {
             at = 0;
         }
         let had = self.bytes.len();
-        self.bytes.resize(had + READ, 0);
+        self.bytes.resize(had + self.window, 0);
         let n = loop {
             match self.source.read(self.bytes.get_mut(had..)?) {
                 Ok(n) => break n,
@@ -154,9 +157,18 @@ impl Text {
     }
 }
 
+impl Text {
+    /// The rest of the part from `at` on, read to its end.
+    pub(super) fn rest(mut self, at: usize) -> Option<Vec<u8>> {
+        let mut rest = self.bytes.split_off(at);
+        self.source.read_to_end(&mut rest).ok()?;
+        Some(rest)
+    }
+}
+
 /// The part's text up to and with `sheetData`'s start tag (kept for the skeleton), how many
 /// elements of the root come before it, and where its content starts in `text`'s bytes.
-fn head(text: &mut Text) -> Option<(Vec<u8>, usize, usize)> {
+pub(super) fn head(text: &mut Text) -> Option<(Vec<u8>, usize, usize)> {
     const START: &[u8] = b"<sheetData>";
     let found = loop {
         if let Some(at) = text.bytes.windows(START.len()).position(|w| w == START) {

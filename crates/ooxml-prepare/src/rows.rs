@@ -3,7 +3,8 @@
 //! not sRGB's); an interlaced PNG, a GIF's first frame, a WebP and a BMP decoded whole within
 //! [`BUDGETS`] first; a JPEG's from our decoder ([`JpegReader`], in passes for a progressive
 //! one), a lossless one's decoded whole within them ([`crate::lossless`]); and PNG
-//! written row by row ([`PngOut`]).
+//! written row by row ([`PngOut`]). Rows equal to the one before are counted, not converted
+//! again ([`Source::run`]): a page's blank rest costs next to nothing, in any format.
 //!
 //! Must not: hold more of a streamed PNG than its decoder's row, or decode whole any picture
 //! over [`BUDGETS`] (the refusal says so and what to send instead).
@@ -15,6 +16,7 @@ use crate::tiff::TiffRows;
 use crate::{PictureFormat, PrepareError, Reopen};
 use ooxml_raster::budget::BUDGETS;
 use ooxml_raster::icc::{RgbProfile, ToSrgb};
+use ooxml_raster::reduce::{premultiplied, Row};
 use std::io::{BufReader, Cursor, Read, Seek, SeekFrom, Write};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -91,6 +93,19 @@ pub(crate) struct Source<P: Reopen> {
     pub grey: bool,
     /// What was done to read it (decoded whole).
     pub notes: Vec<String>,
+    lines: Lines,
+}
+
+/// The rows of a run, as the decoder stores them, and the one read ahead.
+#[derive(Default)]
+struct Lines {
+    current: Vec<u8>,
+    ahead: Vec<u8>,
+    /// Whether `ahead` holds a row, and why not where reading it failed.
+    held: bool,
+    failed: Option<PrepareError>,
+    /// Whether the first row was read ahead.
+    begun: bool,
 }
 
 fn decode_error(format: PictureFormat, error: impl std::fmt::Display) -> PrepareError {
@@ -100,9 +115,20 @@ fn decode_error(format: PictureFormat, error: impl std::fmt::Display) -> Prepare
     }
 }
 
-/// Refused where `width` x `height` is over the longest side rendering draws, or (`whole`)
-/// over the pixels a picture is decoded whole at.
-pub(crate) fn within(format: PictureFormat, width: u32, height: u32, whole: bool) -> Result<(), PrepareError> {
+/// How a picture's pixels are read, which is what its size is held to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Reading {
+    /// Decoded whole ([`BUDGETS`]' `whole_pixels`).
+    Whole,
+    /// Converted row by row (its `read_pixels`).
+    Rows,
+    /// Its rows reduced on their packed bits (its `side` alone).
+    Bits,
+}
+
+/// Refused where `width` x `height` is over the longest side rendering draws, or over the
+/// pixels a picture is read at as `reading` says. The one place a size claimed is judged.
+pub(crate) fn within(format: PictureFormat, width: u32, height: u32, reading: Reading) -> Result<(), PrepareError> {
     let pixels = u64::from(width) * u64::from(height);
     if width.max(height) > BUDGETS.side {
         return Err(PrepareError::Refused(format!(
@@ -111,13 +137,23 @@ pub(crate) fn within(format: PictureFormat, width: u32, height: u32, whole: bool
             BUDGETS.side
         )));
     }
-    if whole && pixels > BUDGETS.whole_pixels {
+    if reading == Reading::Whole && pixels > BUDGETS.whole_pixels {
         return Err(PrepareError::Refused(format!(
             "this {} is {width} x {height} pixels ({} Mpx) and is decoded whole, which is over the {} Mpx budget; \
-             a PNG (not interlaced) of it is read row by row at any size",
+             a PNG (not interlaced) of it is read row by row up to {} Mpx",
             format.name(),
             pixels >> 20,
-            BUDGETS.whole_pixels >> 20
+            BUDGETS.whole_pixels >> 20,
+            BUDGETS.read_pixels >> 20
+        )));
+    }
+    if reading == Reading::Rows && pixels > BUDGETS.read_pixels {
+        return Err(PrepareError::Refused(format!(
+            "this {} is {width} x {height} pixels ({} Mpx), over the {} Mpx a picture is read within; send it at a \
+             lower resolution, or cut into parts",
+            format.name(),
+            pixels >> 20,
+            BUDGETS.read_pixels >> 20
         )));
     }
     if width == 0 || height == 0 {
@@ -156,6 +192,7 @@ impl<P: Reopen> Source<P> {
             palette: format == PictureFormat::Gif,
             grey: false,
             notes: vec![whole_note(format)],
+            lines: Lines::default(),
         })
     }
 
@@ -166,7 +203,12 @@ impl<P: Reopen> Source<P> {
         let mut reader = decoder.read_info().map_err(|e| decode_error(format, e))?;
         let (width, height) = reader.info().size();
         let interlaced = reader.info().interlaced;
-        within(format, width, height, interlaced)?;
+        within(
+            format,
+            width,
+            height,
+            if interlaced { Reading::Whole } else { Reading::Rows },
+        )?;
         let srgb = reader
             .info()
             .icc_profile
@@ -199,6 +241,7 @@ impl<P: Reopen> Source<P> {
                 palette,
                 grey,
                 notes: vec![whole_note(format)],
+                lines: Lines::default(),
             });
         }
         Ok(Source {
@@ -214,6 +257,7 @@ impl<P: Reopen> Source<P> {
             palette,
             grey,
             notes: Vec::new(),
+            lines: Lines::default(),
         })
     }
 
@@ -244,7 +288,7 @@ impl<P: Reopen> Source<P> {
             reader.use_index(index);
         }
         let source = reader.source_size();
-        within(format, source.0, source.1, false)?;
+        within(format, source.0, source.1, Reading::Rows)?;
         let d = denominator(source, reader.coefficient_bytes() > 0);
         if d != 1 {
             reader.set_scale(d).map_err(refused)?;
@@ -266,6 +310,7 @@ impl<P: Reopen> Source<P> {
             alpha: false,
             palette: false,
             notes: Vec::new(),
+            lines: Lines::default(),
         })
     }
 
@@ -277,7 +322,7 @@ impl<P: Reopen> Source<P> {
         denominator: impl FnOnce((u32, u32), bool) -> u32,
     ) -> Result<Source<P>, PrepareError> {
         let size = (frame.width, frame.height);
-        within(PictureFormat::Jpeg, size.0, size.1, true)?;
+        within(PictureFormat::Jpeg, size.0, size.1, Reading::Whole)?;
         frame.check()?;
         denominator(size, false);
         let rows = lossless::decode(part.open()?, frame)?;
@@ -299,6 +344,7 @@ impl<P: Reopen> Source<P> {
             palette: false,
             grey: frame.components == 1,
             notes: vec![frame.note()],
+            lines: Lines::default(),
         })
     }
 
@@ -314,6 +360,7 @@ impl<P: Reopen> Source<P> {
             palette: rows.palette,
             grey: rows.grey,
             notes: std::mem::take(&mut rows.notes),
+            lines: Lines::default(),
             rows: Rows::Tiff(Box::new(rows)),
         })
     }
@@ -338,42 +385,101 @@ impl<P: Reopen> Source<P> {
         }
     }
 
-    /// The next row, straight RGBA, into `out`; `false` after the last.
-    pub(crate) fn next(&mut self, out: &mut Vec<u8>) -> Result<bool, PrepareError> {
+    /// The next row and how many equal ones follow each other from it (compared as the decoder
+    /// stores them, before any pixel is converted); `None` after the last.
+    pub(crate) fn run(&mut self) -> Result<Option<usize>, PrepareError> {
+        if !self.lines.begun {
+            self.read_ahead();
+        }
+        if let Some(error) = self.lines.failed.take() {
+            return Err(error);
+        }
+        if !self.lines.held {
+            return Ok(None);
+        }
+        std::mem::swap(&mut self.lines.current, &mut self.lines.ahead);
+        let mut times = 1;
+        loop {
+            self.read_ahead();
+            if !self.lines.held || self.lines.ahead != self.lines.current {
+                return Ok(Some(times));
+            }
+            times += 1;
+        }
+    }
+
+    /// Reads the next row ahead; an error is kept for the next run (the rows before it are
+    /// good, and an overview that has them all does not ask again).
+    fn read_ahead(&mut self) {
+        let mut line = std::mem::take(&mut self.lines.ahead);
+        self.lines.held = self.stored(&mut line).unwrap_or_else(|error| {
+            self.lines.failed = Some(error);
+            false
+        });
+        self.lines.ahead = line;
+        self.lines.begun = true;
+    }
+
+    /// The decoder's next row as it stores it; `false` after the last.
+    fn stored(&mut self, line: &mut Vec<u8>) -> Result<bool, PrepareError> {
         let across = self.width as usize * 4;
         match &mut self.rows {
             Rows::Held { pixels, at } => {
                 let Some(row) = pixels.get(*at..*at + across) else {
                     return Ok(false);
                 };
-                out.clear();
-                out.extend_from_slice(row);
+                line.clear();
+                line.extend_from_slice(row);
                 *at += across;
                 Ok(true)
             }
-            Rows::Png { reader, colour, srgb } => {
+            Rows::Png { reader, .. } => {
                 let Some(row) = reader.next_row().map_err(|e| decode_error(PictureFormat::Png, e))? else {
                     return Ok(false);
                 };
-                convert(*colour, srgb.as_deref(), self.width, row.data(), out);
+                line.clear();
+                line.extend_from_slice(row.data());
                 Ok(true)
             }
-            Rows::Jpeg { reader, srgb } => {
-                if !reader.next_row(out).map_err(|e| decode_error(PictureFormat::Jpeg, e))? {
-                    return Ok(false);
-                }
-                to_srgb(srgb.as_deref(), out);
-                Ok(true)
-            }
-            Rows::Lossless { rows, srgb } => {
-                if !rows.next(out) {
-                    return Ok(false);
-                }
-                to_srgb(srgb.as_deref(), out);
-                Ok(true)
-            }
-            Rows::Tiff(rows) => rows.next(out),
+            Rows::Jpeg { reader, .. } => reader.next_row(line).map_err(|e| decode_error(PictureFormat::Jpeg, e)),
+            Rows::Lossless { rows, .. } => Ok(rows.next(line)),
+            Rows::Tiff(rows) => rows.next(line),
         }
+    }
+
+    /// The run's row as straight RGBA, into `out`.
+    pub(crate) fn straight(&mut self, out: &mut Vec<u8>) {
+        let line = &self.lines.current;
+        match &mut self.rows {
+            Rows::Png { colour, srgb, .. } => convert(*colour, srgb.as_deref(), self.width, line, out),
+            Rows::Tiff(rows) => rows.straight(line, out),
+            Rows::Held { .. } => line.clone_into(out),
+            Rows::Jpeg { srgb, .. } | Rows::Lossless { srgb, .. } => {
+                line.clone_into(out);
+                to_srgb(srgb.as_deref(), out);
+            }
+        }
+    }
+
+    /// The run's row to be reduced: its bits where it has one a pixel, else its pixels
+    /// premultiplied, in `out`.
+    pub(crate) fn row<'a>(&'a mut self, out: &'a mut Vec<u8>) -> Row<'a> {
+        if let Rows::Tiff(rows) = &self.rows {
+            if let Some(colours) = rows.bilevel {
+                return Row::Bits {
+                    packed: &self.lines.current,
+                    colours,
+                };
+            }
+        }
+        self.straight(out);
+        let pixels = out.as_chunks_mut::<4>().0;
+        if self.alpha {
+            pixels
+                .iter_mut()
+                .for_each(|p| *p = premultiplied(p[0], p[1], p[2], p[3]));
+        }
+        Row::Pixels(pixels)
     }
 }
 
@@ -397,7 +503,7 @@ fn gif_frame(reader: impl Read) -> Result<(u32, u32, Vec<u8>), PrepareError> {
     }
     let mut decoder = options.read_info(reader).map_err(|e| decode_error(format, e))?;
     let (width, height) = (u32::from(decoder.width()), u32::from(decoder.height()));
-    within(format, width, height, true)?;
+    within(format, width, height, Reading::Whole)?;
     let mut canvas = vec![0u8; width as usize * height as usize * 4];
     if let Some(frame) = decoder.read_next_frame().map_err(|e| decode_error(format, e))? {
         let across = usize::from(frame.width) * 4;
@@ -418,7 +524,7 @@ fn webp_frame(mut reader: impl Read) -> Result<(u32, u32, Vec<u8>), PrepareError
     reader.read_to_end(&mut data)?;
     let mut decoder = image_webp::WebPDecoder::new(Cursor::new(data)).map_err(|e| decode_error(format, e))?;
     let (width, height) = decoder.dimensions();
-    within(format, width, height, true)?;
+    within(format, width, height, Reading::Whole)?;
     let size = decoder
         .output_buffer_size()
         .ok_or_else(|| decode_error(format, "its size is too large"))?;
@@ -445,7 +551,7 @@ fn bmp_frame(mut reader: impl Read) -> Result<(u32, u32, Vec<u8>), PrepareError>
     let (Some(width), Some(height), Some(offset)) = (number(18), number(22), number(10)) else {
         return Err(decode_error(format, "its header is cut short"));
     };
-    within(format, width.unsigned_abs(), height.unsigned_abs(), true)?;
+    within(format, width.unsigned_abs(), height.unsigned_abs(), Reading::Whole)?;
     let offset = usize::try_from(offset).unwrap_or(usize::MAX);
     let decoded = data
         .get(14..offset)
@@ -613,5 +719,109 @@ impl PngOut {
         Ok(std::mem::take(
             &mut *self.data.0.lock().unwrap_or_else(PoisonError::into_inner),
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The runs a picture's rows come in (each converted and reduced once), and their rows.
+    fn runs(data: &[u8], format: PictureFormat) -> (usize, usize) {
+        let mut source = Source::open(data, format).unwrap();
+        let (mut runs, mut rows) = (0, 0);
+        while let Some(times) = source.run().unwrap() {
+            (runs, rows) = (runs + 1, rows + times);
+        }
+        (runs, rows)
+    }
+
+    /// Work goes with the data, not with the size claimed: the fuzz job's 161-byte Group 3 page
+    /// of 64,805 x 41,239 pixels is a few rows converted, and so is a blank rest in a format
+    /// read by rows (PNG) and in one decoded whole (GIF).
+    #[test]
+    fn equal_rows_are_converted_once() {
+        let fax = include_bytes!("../tests/data/tiff/ends_early_group3.tif");
+        let (converted, rows) = runs(fax, PictureFormat::Tiff);
+        assert_eq!(rows, 41_239);
+        assert!(converted <= 4, "{converted} rows converted");
+
+        let mut png = PngOut::new(50, 3000, false).unwrap();
+        for y in 0..3000u32 {
+            let ink = if y < 7 { u8::try_from(y).unwrap() } else { 255 };
+            png.straight(&[ink; 200]).unwrap();
+        }
+        assert_eq!(runs(&png.finish().unwrap(), PictureFormat::Png), (8, 3000));
+
+        // a screen with one pixel drawn on it
+        let gif = b"GIF89a\x40\x00\xE8\x03\x80\0\0\0\0\0\xFF\xFF\xFF,\0\0\0\0\x01\0\x01\0\0\x02\x02\x44\x01\0;";
+        assert_eq!(runs(gif, PictureFormat::Gif), (2, 1000));
+    }
+
+    /// The pixels claimed are held to `read_pixels` in every format read by rows, before any row
+    /// is: the 1.09 Gpx PNG PowerPoint draws is within. A one-bit TIFF is held by its side.
+    #[test]
+    fn claimed_pixels_are_bounded() {
+        // a header, and the start of the pixels' chunk
+        let png = |width, height| {
+            let out = PngOut::new(width, height, false).unwrap();
+            let head = out.data.0.lock().unwrap().clone();
+            [&head[..], b"\0\0\0\x02IDAT\x78\x9C"].concat()
+        };
+        assert!(Source::open(&png(33_000, 33_000)[..], PictureFormat::Png).is_ok());
+        let refusal = |data: &[u8], format| match Source::open(data, format) {
+            Err(PrepareError::Refused(why)) => why,
+            _ => panic!("not refused"),
+        };
+        assert_eq!(
+            refusal(&png(40_000, 31_000), PictureFormat::Png),
+            "this PNG is 40000 x 31000 pixels (1182 Mpx), over the 1152 Mpx a picture is read within; send it at a \
+             lower resolution, or cut into parts"
+        );
+        for reading in [Reading::Rows, Reading::Bits] {
+            assert!(within(PictureFormat::Tiff, 65_536, 1, reading).is_err());
+        }
+        assert!(within(PictureFormat::Tiff, 65_535, 65_535, Reading::Rows).is_err());
+
+        // the fuzz job's page at the longest sides: read
+        let mut fax = include_bytes!("../tests/data/tiff/ends_early_group3.tif").to_vec();
+        resize(&mut fax, 65_535);
+        assert!(Source::open(&fax[..], PictureFormat::Tiff).is_ok());
+    }
+
+    /// A little-endian TIFF's ImageWidth, ImageLength and RowsPerStrip set to `side`.
+    fn resize(tiff: &mut [u8], side: u32) {
+        let ifd = u32::from_le_bytes(tiff[4..8].try_into().unwrap()) as usize;
+        let entries = usize::from(u16::from_le_bytes(tiff[ifd..ifd + 2].try_into().unwrap()));
+        for entry in tiff[ifd + 2..].as_chunks_mut::<12>().0.iter_mut().take(entries) {
+            if matches!(u16::from_le_bytes([entry[0], entry[1]]), 256 | 257 | 278) {
+                entry[2..8].copy_from_slice(&[4, 0, 1, 0, 0, 0]);
+                entry[8..].copy_from_slice(&side.to_le_bytes());
+            }
+        }
+    }
+
+    /// An error comes after the rows before it.
+    #[test]
+    fn rows_before_an_error_are_given() {
+        let mut png = PngOut::new(400, 400, false).unwrap();
+        for y in 0..400u32 {
+            let row: Vec<u8> = (0..1600u32)
+                .map(|x| ((x * 31) ^ (y * 77 + x * y)).to_le_bytes()[0])
+                .collect();
+            png.straight(&row).unwrap();
+        }
+        let mut data = png.finish().unwrap();
+        data.truncate(data.len() / 2);
+        let mut source = Source::open(&data[..], PictureFormat::Png).unwrap();
+        let mut rows = 0;
+        let error = loop {
+            match source.run() {
+                Ok(Some(times)) => rows += times,
+                Ok(None) => panic!("no error"),
+                Err(error) => break error,
+            }
+        };
+        assert!(rows > 10 && rows < 400, "{rows}: {error}");
     }
 }

@@ -49,6 +49,7 @@ pub mod copies;
 pub mod copies_of;
 mod deck;
 mod design;
+pub mod given;
 #[cfg(test)]
 mod identity_tests;
 pub mod ids;

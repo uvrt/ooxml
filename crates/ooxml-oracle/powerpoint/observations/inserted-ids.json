@@ -1,0 +1,188 @@
+{
+ "probe": "inserted-ids",
+ "date": "2026-12-25",
+ "locale": "en_US",
+ "powerpoint": "16.106",
+ "given": [
+  {
+   "name": "Box A",
+   "id": 2,
+   "stamp": null,
+   "creation_id": null
+  },
+  {
+   "name": "Box B",
+   "id": 7,
+   "stamp": null,
+   "creation_id": null
+  }
+ ],
+ "added": {
+  "shape": {
+   "outcome": "done",
+   "shapes": [
+    {
+     "name": "Shape_0",
+     "id": 3,
+     "stamp": null,
+     "creation_id": true
+    }
+   ]
+  },
+  "text box": {
+   "outcome": "done",
+   "shapes": [
+    {
+     "name": "TextBox 2",
+     "id": 3,
+     "stamp": null,
+     "creation_id": true
+    }
+   ]
+  },
+  "table": {
+   "outcome": "done",
+   "shapes": [
+    {
+     "name": "Table 2",
+     "id": 3,
+     "stamp": null,
+     "creation_id": true
+    }
+   ]
+  },
+  "picture": {
+   "outcome": "done",
+   "shapes": [
+    {
+     "name": "Picture 3",
+     "id": 4,
+     "stamp": null,
+     "creation_id": true
+    }
+   ]
+  },
+  "line": {
+   "outcome": "done",
+   "shapes": [
+    {
+     "name": "Straight Connector 2",
+     "id": 3,
+     "stamp": null,
+     "creation_id": true
+    }
+   ]
+  },
+  "connector": {
+   "outcome": "done",
+   "shapes": [
+    {
+     "name": "Straight Arrow Connector 2",
+     "id": 3,
+     "stamp": null,
+     "creation_id": true
+    }
+   ]
+  },
+  "group copied": {
+   "outcome": "done",
+   "shapes": [
+    {
+     "name": "Given group",
+     "id": 9,
+     "stamp": null,
+     "creation_id": false
+    },
+    {
+     "name": "Box A",
+     "id": 2,
+     "stamp": null,
+     "creation_id": false
+    },
+    {
+     "name": "Box B",
+     "id": 7,
+     "stamp": null,
+     "creation_id": false
+    },
+    {
+     "name": "Given group",
+     "id": 3,
+     "stamp": null,
+     "creation_id": true
+    },
+    {
+     "name": "Box A",
+     "id": 4,
+     "stamp": null,
+     "creation_id": true
+    },
+    {
+     "name": "Box B",
+     "id": 5,
+     "stamp": null,
+     "creation_id": true
+    }
+   ]
+  },
+  "slide": {
+   "outcome": "done",
+   "given": [
+    {
+     "id": 256,
+     "creation_id": false
+    },
+    {
+     "id": 300,
+     "creation_id": false
+    },
+    {
+     "id": 280,
+     "creation_id": false
+    },
+    {
+     "id": 281,
+     "creation_id": false
+    },
+    {
+     "id": 282,
+     "creation_id": false
+    },
+    {
+     "id": 283,
+     "creation_id": false
+    }
+   ],
+   "slides": [
+    {
+     "id": 256,
+     "creation_id": false
+    },
+    {
+     "id": 300,
+     "creation_id": false
+    },
+    {
+     "id": 280,
+     "creation_id": false
+    },
+    {
+     "id": 281,
+     "creation_id": false
+    },
+    {
+     "id": 282,
+     "creation_id": false
+    },
+    {
+     "id": 283,
+     "creation_id": false
+    },
+    {
+     "id": 301,
+     "creation_id": true
+    }
+   ]
+  }
+ }
+}

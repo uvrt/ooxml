@@ -89,8 +89,8 @@ def memory_held() -> dict[str, int]:
     and halved), the drawn backdrops pages share, the pictures' conversions, the fonts pages
     are drawn with, documents' embedded faces kept, and what sessions' documents keep against
     their budgets (``session_caches``, ``session_memos``), the facts documents' versions
-    keep of a whole part, no content among them, and the index and inflate marks of parts
-    held as pieces of their stored bytes.  The public entry to the core's
+    keep of a whole part, no content among them, the index and inflate marks of parts
+    held as pieces of their stored bytes, and the values calculated for their formulas.  The public entry to the core's
     counts (``ooxml_core`` is internal).  Every cache is owned and goes with its owner:
     ownership follows references -- a toolbox holds its hosts until
     :meth:`~.dispatch.Toolbox.close`, each session holds its host until it is shut down
@@ -156,36 +156,45 @@ def check_settings(check: str, settings: Mapping[str, Any], **keywords: Any) -> 
 
 def read_rows(rust: Any, doc: str, target: str, options: Mapping[str, Any] | None = None, *,
               form: str, page_rows: int, roles: Sequence[str] | None = None,
-              context: str | None = None) -> Iterator[Any]:
+              context: str | None = None,
+              now: tuple[int, int, int] | None = None) -> Iterator[Any]:
     """The Rust host's (``rust``) paged read of the rows of ``target`` in the document ``doc``
     (``HostSession.read_rows``; a format's that reads rows, refused for any other): its
     ``RowsPage`` objects, a page at a time, every page of the version the read started on.
     ``options`` are the format's read arguments; ``form`` the rows' form; ``page_rows`` the
-    rows a page holds at most.  The read's refusal is raised as a ``ToolError``, when the read
+    rows a page holds at most; ``now`` the read's one moment (:func:`call_moment`).  The
+    read's refusal is raised as a ``ToolError``, when the read
     starts or at the page it concerns; the host's stream is closed when the iterator is."""
     import ooxml_core
 
     try:
         stream = rust.read_rows(doc, target, json.dumps(dict(options)) if options else None,
                                 form=form, page_rows=page_rows,
-                                roles=list(roles) if roles is not None else None, context=context)
+                                roles=list(roles) if roles is not None else None, context=context,
+                                now=now)
     except ooxml_core.RowsRefused as refused:
         raise tool_error(refused.args[1]) from None
-    return _rows_pages(stream, ooxml_core.RowsRefused)
+    return _RowsPages(stream, ooxml_core.RowsRefused)
 
 
-def _rows_pages(stream: Any, refused: type[Exception]) -> Iterator[Any]:
-    try:
-        while True:
-            try:
-                page = next(stream)
-            except StopIteration:
-                return
-            except refused as error:
-                raise tool_error(error.args[1]) from None
-            yield page
-    finally:
-        stream.close()
+class _RowsPages:
+    """The pages of ``stream`` (``ooxml_core.RowsStream``), its refusals raised as a
+    ``ToolError``; :meth:`close` ends the read, a page being read in another thread too."""
+
+    def __init__(self, stream: Any, refused: type[Exception]) -> None:
+        self._stream, self._refused = stream, refused
+
+    def __iter__(self) -> Iterator[Any]:
+        return self
+
+    def __next__(self) -> Any:
+        try:
+            return next(self._stream)
+        except self._refused as error:
+            raise tool_error(error.args[1]) from None
+
+    def close(self) -> None:
+        self._stream.close()
 
 
 def on_host(call: Any, **arguments: Any) -> Result:
@@ -381,6 +390,33 @@ def _call_date(session: "HostedSession") -> str | None:
     return _date(clock())
 
 
+def call_moment(session: "HostedSession") -> tuple[int, int, int] | None:
+    """The moment of a call that ``TODAY`` and ``NOW`` give, as the Rust host takes it:
+    seconds since 1970 UTC, microseconds, and the session's time zone's seconds past UTC then.
+    ``None`` where the application gave no zone."""
+    return _moments(session)[1]
+
+
+def _moments(session: "HostedSession") -> tuple[str | None, tuple[int, int, int] | None]:
+    """What a call's writes are dated by (:func:`_call_date`) and what it calculates with
+    (:func:`call_moment`), from one reading of the session's clock."""
+    zone = session.time_zone
+    if zone is None:
+        return _call_date(session), None
+    # (the default clock is cut to the second)
+    moment = _dt.datetime.now(_dt.timezone.utc) if session.clock is utc_now else session.clock()
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=_dt.timezone.utc)
+    moment = moment.astimezone(_dt.timezone.utc)
+    past = moment - _dt.datetime(1970, 1, 1, tzinfo=_dt.timezone.utc)
+    offset = moment.astimezone(zone).utcoffset()
+    if offset is None:
+        raise ArgumentError(f"time_zone: {zone!r} gives no offset from UTC")
+    date = None if session.fixed_time is not None else _date(moment)
+    return date, (past.days * 86_400 + past.seconds, past.microseconds,
+                  offset.days * 86_400 + offset.seconds)
+
+
 def _date(moment: _dt.datetime) -> str:
     """The moment a call's writes are dated by: UTC, to the second."""
     if moment.tzinfo is not None:
@@ -515,8 +551,9 @@ class Hosting:
         narrowed = list(roles) if tuple(roles) != tuple(base.roles) else None
         given_name = name if isinstance(name, str) else json.dumps(name)
         context = json.dumps(dict(caller), default=str) if caller else None
+        date, now = _moments(base)
         result = HostResult.of(*base.rust.call(given_name, text, roles=narrowed, context=context,
-                                               date=_call_date(base)))
+                                               date=date, now=now))
         if result.ok and result.tool == "describe" and result.doc is not None:
             result.memory = base.memory_now(result.doc)
         if logged:
@@ -835,6 +872,15 @@ class HostedSession(Session):
                             f"keep_datasets a DatasetEntry(id, dataset, doc={doc_id!r}) -- the host "
                             "takes its kind, name and version")
 
+    def opening_warnings(self, doc_id: str) -> list[str]:
+        """What opening the document ``doc_id`` noticed and accepted, a sentence each, for any
+        format: empty where there was nothing, and the same as long as it is open, whatever is
+        edited since.  What a format says there is in its own documentation; it never quotes
+        the document's content.  ``open_document``'s reply has them in its ``warnings`` too.
+        They go with the document: once it is closed this is ``not_found``, as for any
+        document that is not open."""
+        return list(self.rust.opening_warnings(self._named(doc_id)))
+
     def provenance(self, doc_id: str) -> dict[str, dict[str, Any]]:
         """Where the values placed in ``doc_id`` from sources came
         from, as the host reads the records its head keeps: ``{address: record}``, each
@@ -872,8 +918,10 @@ class HostedSession(Session):
     def save(self, doc_id: str) -> SavedDocument:
         """The open document ``doc_id``'s bytes and the state to open them again with, both
         of one version: store the two together, and reopen with ``open(saved.data,
-        saved.name, doc_id=saved.doc, state=saved.state)``."""
-        doc, name, kind, version, data, state, redline = self.rust.save(self._named(doc_id))
+        saved.name, doc_id=saved.doc, state=saved.state)``.  Formulas that ask for
+        today's date are saved as of this moment, where the session has a time zone."""
+        doc, name, kind, version, data, state, redline = self.rust.save(self._named(doc_id),
+                                                                        now=call_moment(self))
         return SavedDocument(doc=doc, name=name, kind=kind, version=version, data=bytes(data), state=state,
                              redline=None if redline is None else RedlineSaved(*redline))
 
@@ -1132,12 +1180,16 @@ class HostedSession(Session):
         :meth:`changes` names them; never a package part), ``base`` (how the version was
         found: ``token``, ``saved``, ``kept`` or ``foreign``), for ``foreign``
         ``history_from`` (the version whose later steps were weighed: none older can be handed
-        back), and ``handed_back``: each step taken back, newest first, as ``step`` and
+        back), ``renumbered`` (each address this session gave that no longer names what it was
+        given for, as ``was`` and ``now``, ``None`` where that is gone; it stands for every address
+        that starts with it: tell your callers, as a change sent to ``was`` is refused, naming
+        both, and keep the ``state`` a save returns, which holds them for the next open), and ``handed_back``: each step taken back, newest first, as ``step`` and
         ``undo`` (state numbers), ``caller``, ``tool``, ``context`` and ``blocks``, so the
         host tells those callers.  Raises the host's refusal (a ``ToolError``:
         ``invalid_arguments`` for neither ``base`` nor ``base_data``, ``not_found`` for a
         ``base`` this session does not hold with no ``base_data``, each naming both ways;
-        ``not_supported`` for a format that takes none)."""
+        ``not_supported`` for a format that takes none; ``entangled`` where a step of this
+        session's cannot be taken back first, nothing changed)."""
         with _viewing():
             text = self.rust.refresh(
                 self._named(doc_id),

@@ -10,7 +10,7 @@
 use crate::plan::Grid;
 use crate::rows::{demultiplied, Encoding, Out, Source};
 use crate::{Image, PrepareError, Reopen, Tile};
-use ooxml_raster::reduce::{premultiplied, Blocks};
+use ooxml_raster::reduce::Blocks;
 use std::collections::VecDeque;
 
 /// The tiles of one grid row being written: a writer for each tile made.
@@ -34,6 +34,8 @@ pub struct Tiles<P: Reopen> {
     open: Vec<Band>,
     ready: VecDeque<Tile>,
     row: Vec<u8>,
+    /// The halved rows to write, straight RGBA, each with how many equal ones follow each other.
+    lines: VecDeque<(Vec<u8>, usize)>,
     done: bool,
 }
 
@@ -71,6 +73,7 @@ impl<P: Reopen> Tiles<P> {
             open: Vec::new(),
             ready: VecDeque::new(),
             row: Vec::new(),
+            lines: VecDeque::new(),
             done: true,
         }
     }
@@ -163,30 +166,36 @@ impl<P: Reopen> Tiles<P> {
     /// Reads rows until a band is finished or the picture ends.
     fn pump(&mut self) -> Result<(), PrepareError> {
         while self.ready.is_empty() && !self.done {
-            let mut row = std::mem::take(&mut self.row);
-            let more = match self.source.as_mut() {
-                Some(source) => source.next(&mut row)?,
-                None => false,
-            };
-            let halved = match (&mut self.scaler, more) {
-                (None, _) => None,
-                (Some(blocks), true) => blocks
-                    .row(
-                        row.as_chunks::<4>()
-                            .0
-                            .iter()
-                            .map(|&[r, g, b, a]| premultiplied(r, g, b, a)),
-                    )
-                    .map(straight),
-                (Some(blocks), false) => blocks.flush().map(straight),
-            };
-            if let Some(line) = halved {
+            // one row at a time: a long run may end several bands
+            if let Some((line, times)) = self.lines.pop_front() {
                 self.feed(&line)?;
-            } else if more && self.scaler.is_none() {
-                self.feed(&row)?;
+                if times > 1 {
+                    self.lines.push_front((line, times - 1));
+                }
+                continue;
             }
-            self.row = row;
-            if !more {
+            let run = match self.source.as_mut() {
+                Some(source) => source.run()?.map(|times| (source, times)),
+                None => None,
+            };
+            let lines = &mut self.lines;
+            let more = run.is_some();
+            match (&mut self.scaler, run) {
+                (None, Some((source, times))) => {
+                    let mut line = Vec::new();
+                    source.straight(&mut line);
+                    lines.push_back((line, times));
+                }
+                (Some(blocks), Some((source, times))) => {
+                    blocks.rows(source.row(&mut self.row), times, |line, times| {
+                        lines.push_back((straight(line), times));
+                        Ok::<(), PrepareError>(())
+                    })?;
+                }
+                (Some(blocks), None) => lines.extend(blocks.flush().map(|line| (straight(line), 1))),
+                (None, None) => {}
+            }
+            if !more && self.lines.is_empty() {
                 self.done = true;
                 if self.y < self.grid.scaled.1 {
                     return Err(PrepareError::Decode {

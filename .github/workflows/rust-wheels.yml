@@ -2,9 +2,9 @@ name: ooxml-core wheels
 
 # The wheels of ooxml-core (the Rust core's Python module), built by maturin; called by
 # rust.yml and release.yml.  Per target: one abi3 wheel for every GIL build of CPython from
-# 3.10 (crates/python's feature abi3), and one wheel for the free-threaded 3.15t.  The
+# 3.11 (crates/python's feature abi3), and one wheel for the free-threaded 3.15t.  The
 # production runs are Linux only, so `full` (main and releases) builds Linux x86_64 and
-# aarch64 (manylinux), and a pull request Linux x86_64 only; macOS and Windows install from
+# aarch64 (manylinux_2_28: glibc 2.28 and later), and a pull request Linux x86_64 only; macOS and Windows install from
 # the sdist (a Rust toolchain builds it).  Each wheel is installed and imported before it is
 # uploaded.
 
@@ -38,12 +38,12 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: abi3 wheel (CPython 3.10 and later)
+      - name: abi3 wheel (CPython 3.11 and later)
         uses: PyO3/maturin-action@e83996d129638aa358a18fbd1dfb82f0b0fb5d3b # v1.51.0
         with:
           working-directory: python/ooxml-core
           target: ${{ matrix.rust }}
-          manylinux: ${{ runner.os == 'Linux' && 'auto' || '' }}
+          manylinux: ${{ runner.os == 'Linux' && '2_28' || '' }}
           args: --release --features abi3 --out ../../dist -i ${{ runner.os == 'Linux' && 'python3.12' || steps.py.outputs.python-path }}
 
       - name: Free-threaded wheel (CPython 3.15t)
@@ -51,7 +51,7 @@ jobs:
         with:
           working-directory: python/ooxml-core
           target: ${{ matrix.rust }}
-          manylinux: ${{ runner.os == 'Linux' && 'auto' || '' }}
+          manylinux: ${{ runner.os == 'Linux' && '2_28' || '' }}
           args: --release --out ../../dist -i ${{ runner.os == 'Linux' && 'python3.15t' || steps.ft.outputs.python-path }}
 
       - name: The wheels install and import

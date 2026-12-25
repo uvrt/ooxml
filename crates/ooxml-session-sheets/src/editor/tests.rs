@@ -2,8 +2,10 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing, clippy::panic)]
 
 use super::*;
+use ooxml_base::NeverCancel;
 use ooxml_opc::{Limits, Package};
 use ooxml_session::edit_seam::Made;
+use ooxml_sheets::calculated::Versions;
 use ooxml_sheets::write::CellWrite;
 use ooxml_sheets::{Cell, WorkbookWriter};
 use ooxml_store::{Caller, Clock, Store, StoreConfig};
@@ -73,6 +75,8 @@ fn an_edit_keeps_the_text_it_replaced_until_the_save_compacts_the_strings() {
     let made = Mutex::new(None);
     let settings = ReadSettings::default();
     let editor = CallEditor {
+        versions: &Versions::default(),
+        cancel: &NeverCancel,
         commit: CallCommit {
             store: &store,
             caller: &caller,
@@ -130,6 +134,8 @@ fn run(store: &Store<Book>, edit: &Edit) -> (Result<Edited, ToolError>, Option<M
     let made = Mutex::new(None);
     let settings = ReadSettings::default();
     let editor = CallEditor {
+        versions: &Versions::default(),
+        cancel: &NeverCancel,
         commit: CallCommit {
             store,
             caller: &caller,
@@ -315,6 +321,8 @@ fn facts_and_index_held_are_a_fresh_read(as_tree: bool) {
     let made = Mutex::new(None);
     let settings = ReadSettings::default();
     let editor = CallEditor {
+        versions: &Versions::default(),
+        cancel: &NeverCancel,
         commit: CallCommit {
             store: &store,
             caller: &caller,

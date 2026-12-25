@@ -33,7 +33,11 @@
 //! rows and cells changed, and new shapes with a paragraph or fitted to their text. Since
 //! CF-D3 the other editor also comments ([`comment_call`]: a thread on a slide or a shape, or
 //! a reply), and the writers reply as well as comment: both sides' comments merge by comment;
-//! both sides also add and duplicate layouts ([`layout_call`]), which merge by layout.
+//! both sides also add and duplicate layouts ([`layout_call`]), which merge by layout, and add
+//! shapes to one layout; the other editor makes groups of new shapes ([`grouped`]). Every shape
+//! id is once in its part in every version. No
+//! committed call sent an address given before for something else than their version brought
+//! under it ([`Rule`]).
 
 use crate::common::{session, DECK};
 use ooxml_opc::Package;
@@ -43,7 +47,7 @@ use ooxml_slides::{Deck, Seen, ShapeIndex};
 use ooxml_xml::view::{attr, local};
 use ooxml_xml::Element;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// A seeded generator (xorshift64*).
@@ -85,6 +89,11 @@ fn foreign(session: &Session, doc: &DocId, rng: &mut Rng) -> Option<((u64, u64),
         let base = head.version();
         let bytes: Arc<[u8]> = head.package().save().unwrap().into();
         let file = their_file(&bytes, rng);
+        // (the writers work on meanwhile, so that both sides draw the same ids)
+        let since = std::time::Instant::now();
+        while session.snapshot(doc).unwrap().version() < base + 4 && since.elapsed().as_millis() < 100 {
+            std::thread::yield_now();
+        }
         let token = format!("{}-{base}", session.nonce());
         match session.refresh(
             doc,
@@ -135,10 +144,34 @@ fn their_file(bytes: &Arc<[u8]>, rng: &mut Rng) -> Arc<[u8]> {
             _ => real_call(&other, &doc, rng, "their writer", n),
         };
         if op.0 != "undo" && run(&other, "their writer", &op).is_some() {
+            if op.0 == "ppt_add_shape" && rng.below(2) == 0 {
+                grouped(&other, &doc, op);
+            }
             break;
         }
     }
     other.save(&doc).unwrap().into()
+}
+
+/// The new shape the call `op` added to a slide of `doc`, and one more such, grouped: new
+/// members in a new group, under ids the writers draw too. (A layout holds no group.)
+fn grouped(session: &Session, doc: &DocId, op: Op) {
+    let slide = op.1["slide"].as_str().unwrap_or_default().to_owned();
+    if !slide.starts_with("s:") || run(session, "their writer", &op).is_none() {
+        return;
+    }
+    let deck = Deck::read(session.snapshot(doc).unwrap().package().clone()).unwrap();
+    let id = slide.trim_start_matches("s:").parse().unwrap();
+    let index = deck.shape_index(&deck.slide(id).unwrap().part).unwrap();
+    let top: Vec<String> = index
+        .shapes()
+        .iter()
+        .filter(|s| s.path.len() == 1)
+        .map(|s| format!("{id}.{}", s.local))
+        .collect();
+    let targets = top.get(top.len().saturating_sub(2)..).unwrap_or_default();
+    let arguments = serde_json::json!({"doc": doc.to_string(), "targets": targets, "action": "group"});
+    run(session, "their writer", &Op("ppt_arrange".into(), arguments));
 }
 
 /// Another editor's call on one shape of a slide (CF-D2: the writers work on the same
@@ -165,7 +198,8 @@ fn shape_call(session: &Session, doc: &DocId, rng: &mut Rng, n: usize) -> Op {
     let text = format!("their writer {n}");
     let pick = rng.below(100);
     if top.is_empty() || pick >= 75 {
-        return new_shape(rng, &d, &format!("s:{}", slide.id), &text);
+        let sheet = sheet_of(rng, slide.id);
+        return new_shape(rng, &d, &sheet, &text);
     }
     let target = &top[rng.below(top.len())];
     let (name, arguments) = match pick {
@@ -226,7 +260,16 @@ fn reply_call(deck: &Deck, rng: &mut Rng, d: &str, author: &str, text: &str) -> 
     ))
 }
 
-/// A new shape on the slide `sid`: a text box of plain text, of a paragraph, or fitted to
+/// Where a new shape goes: the slide `slide`, or one time in eight the first layout, which both
+/// sides so add shapes to.
+fn sheet_of(rng: &mut Rng, slide: u32) -> String {
+    if rng.below(8) == 0 {
+        return "L1".to_owned();
+    }
+    format!("s:{slide}")
+}
+
+/// A new shape on the slide or layout `sid`: a text box of plain text, of a paragraph, or fitted to
 /// its text.
 fn new_shape(rng: &mut Rng, d: &str, sid: &str, text: &str) -> Op {
     let (x, y) = (rng.below(600), rng.below(400));
@@ -237,7 +280,8 @@ fn new_shape(rng: &mut Rng, d: &str, sid: &str, text: &str) -> Op {
             item.as_object_mut().unwrap().remove("text");
             item["paragraphs"] = serde_json::json!([{"runs": [{"text": text, "bold": true}], "bullet": "bullet"}]);
         }
-        _ => item["fit_height"] = Value::Bool(true),
+        // (refused on a layout, once a preview has drawn an id: no commit of the call's)
+        _ => item["fit_height"] = Value::Bool(sid != "L1"),
     }
     Op(
         "ppt_add_shape".into(),
@@ -324,8 +368,10 @@ fn ledger(version: &AnyVersion) -> (BTreeMap<u32, Vec<String>>, Seen) {
     (file_ids(version.package()), seen)
 }
 
-/// Each slide's `sldId` in order, with the shape ids of its part.
+/// Each slide's `sldId` in order, with the shape ids of its part: no id twice, here or in a
+/// layout or master.
 fn file_ids(package: &Package) -> BTreeMap<u32, Vec<String>> {
+    crate::one_id::each_once(package);
     let deck = Deck::read(package.clone()).unwrap();
     deck.slides()
         .iter()
@@ -387,7 +433,8 @@ fn real_call(session: &Session, doc: &DocId, rng: &mut Rng, writer: &str, n: usi
     let sid = format!("s:{}", slide.id);
     let pick = rng.below(100);
     if top.is_empty() || (50..56).contains(&pick) {
-        return new_shape(rng, &d, &sid, &text);
+        let sheet = sheet_of(rng, slide.id);
+        return new_shape(rng, &d, &sheet, &text);
     }
     let (target, _) = &top[rng.below(top.len())];
     let of = |kind: &str| -> Vec<&String> { top.iter().filter(|(_, k)| *k == Some(kind)).map(|(a, _)| a).collect() };
@@ -647,20 +694,102 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize, foreign_versions: u
     })
 }
 
+/// Each slide's shapes' local ids.
+type Locals = BTreeMap<u32, BTreeSet<String>>;
+
+fn locals(package: &Package) -> Locals {
+    let deck = Deck::read(package.clone()).unwrap();
+    let on = |slide: &ooxml_slides::SlideEntry| {
+        let index = deck.shape_index(&slide.part).unwrap();
+        (slide.id, index.shapes().iter().map(|s| s.local.clone()).collect())
+    };
+    deck.slides().iter().map(on).collect()
+}
+
+/// What the addresses given so far stand for, told from the versions alone: no committed call
+/// names a slide or a shape of theirs by an address that was here before for another.
+#[derive(Default)]
+struct Rule {
+    /// The addresses of each version, by the store's commit number.
+    versions: BTreeMap<u64, Locals>,
+    /// Theirs under an address given before: a slide whole, or a shape on one.
+    theirs: BTreeSet<(u32, Option<String>)>,
+}
+
+impl Rule {
+    /// Their version `file`, made from the version `base`, lands.
+    fn landed(&mut self, base: u64, file: &Package) {
+        let Some(on) = self.versions.get(&base).cloned() else {
+            return;
+        };
+        for (slide, shapes) in locals(file) {
+            let given = |local: Option<&String>| {
+                let mut before = self.versions.values().filter_map(|v| v.get(&slide));
+                before.any(|had| local.is_none_or(|local| had.contains(local)))
+            };
+            match on.get(&slide) {
+                None if given(None) => {
+                    self.theirs.insert((slide, None));
+                }
+                None => {}
+                Some(had) => {
+                    let new: Vec<String> = shapes
+                        .into_iter()
+                        .filter(|l| !had.contains(l) && given(Some(l)))
+                        .collect();
+                    self.theirs.extend(new.into_iter().map(|local| (slide, Some(local))));
+                }
+            }
+        }
+    }
+
+    /// A call that commits sends the arguments `sent`.
+    fn kept(&self, sent: &Value) {
+        match sent {
+            Value::Array(items) => items.iter().for_each(|item| self.kept(item)),
+            Value::Object(map) => map.values().for_each(|item| self.kept(item)),
+            Value::String(text) => {
+                let address = text
+                    .strip_prefix("s:")
+                    .unwrap_or(text)
+                    .split('/')
+                    .next()
+                    .unwrap_or_default();
+                let (slide, local) = address.split_once('.').map_or((address, None), |(s, l)| (s, Some(l)));
+                let Ok(slide) = slide.parse() else { return };
+                let theirs = |local: Option<&str>| self.theirs.contains(&(slide, local.map(str::to_owned)));
+                assert!(
+                    !theirs(None) && !local.is_some_and(|local| theirs(Some(local))),
+                    "{text} was given for another"
+                );
+            }
+            _ => {}
+        }
+    }
+}
+
 /// `records`, in commit order, replayed on the deck as opened: each call and each of their
 /// versions committing the same version, handing back the same steps; every version's
 /// ledger the concurrent run's (`shared`'s `doc`).
 fn replay_serially(seed: u64, records: &[((u64, u64), Made)], shared: &Session, doc: &DocId) {
     let serial = session();
     let replayed = serial.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();
+    let mut rule = Rule::default();
+    let opened = serial.snapshot(&replayed).unwrap();
+    rule.versions.insert(opened.version(), locals(opened.package()));
     for (at, (made, what)) in records.iter().enumerate() {
         match what {
-            Made::Call(writer, op) => assert_eq!(
-                run(&serial, writer, op),
-                Some(*made),
-                "seed {seed}: commit order ({op:?})"
-            ),
+            Made::Call(writer, op) => {
+                rule.kept(&op.1);
+                assert_eq!(
+                    run(&serial, writer, op),
+                    Some(*made),
+                    "seed {seed}: commit order ({op:?})"
+                );
+            }
             Made::Foreign { base, file, back, .. } => {
+                let package = Package::open(Arc::clone(file), &ooxml_base::Limits::default()).unwrap();
+                rule.landed(*base, &package);
                 let token = format!("{}-{base}", serial.nonce());
                 let done = serial
                     .refresh(
@@ -680,6 +809,8 @@ fn replay_serially(seed: u64, records: &[((u64, u64), Made)], shared: &Session, 
                 );
             }
         }
+        let here = serial.snapshot(&replayed).unwrap();
+        rule.versions.insert(here.version(), locals(here.package()));
         // the concurrent run's version of that number, where the history still numbers one so
         // (a later take-out renumbers the states after the step it takes) and no later call
         // published that number again, against the serial replay's head: its ids in the file
@@ -708,13 +839,24 @@ fn replay_serially(seed: u64, records: &[((u64, u64), Made)], shared: &Session, 
             mine.package().changed_parts(theirs.package())
         );
     }
+    same_histories(seed, records, (shared, doc), (&serial, &replayed));
+}
+
+/// The histories of `shared`'s `doc` and of the serial replay's, `records` committed: alike at
+/// every version both still number, and at the head.
+fn same_histories(
+    seed: u64,
+    records: &[((u64, u64), Made)],
+    (shared, doc): (&Session, &DocId),
+    (serial, replayed): (&Session, &DocId),
+) {
     // every version both histories still number, as each history keeps it at the end: the
     // same ledger, ids seen included (a take-out keeps an earlier state's number for a state
     // it rewrites, carrying the ids seen since: compared at the end, not as it was published)
-    let numbers: std::collections::BTreeSet<u64> = records.iter().map(|r| r.0 .1).collect();
+    let numbers: BTreeSet<u64> = records.iter().map(|r| r.0 .1).collect();
     for version in numbers {
         let theirs = shared.numbered(doc, version).unwrap();
-        let mine = serial.numbered(&replayed, version).unwrap();
+        let mine = serial.numbered(replayed, version).unwrap();
         assert_eq!(theirs.is_some(), mine.is_some(), "seed {seed}: version {version} kept");
         let (Some(theirs), Some(mine)) = (theirs, mine) else {
             continue;
@@ -731,7 +873,7 @@ fn replay_serially(seed: u64, records: &[((u64, u64), Made)], shared: &Session, 
     }
     // the head of both is the same ledger, and a refused call left the deck as opened
     let head = shared.snapshot(doc).unwrap();
-    let mine = serial.snapshot(&replayed).unwrap();
+    let mine = serial.snapshot(replayed).unwrap();
     assert_eq!(ledger(head.any()), ledger(mine.any()));
     assert!(
         same_content(head.package(), mine.package()),

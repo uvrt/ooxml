@@ -26,7 +26,7 @@ use crate::address::{
     is_address_name, nearest, quote_sheet, RangeAddress, SheetRef, Span as Extent, TableAddress, TableBase,
 };
 use crate::book::{pick_sheet, DefinedName, SheetEntry};
-use crate::cells::{read_area, ReadSettings, ValueType};
+use crate::cells::{holds_something, read_area, ReadSettings};
 use crate::{Area, Cell, SheetsError, Workbook, MAX_COLUMN, MAX_ROW};
 use ooxml_base::pyfmt::{list, repr_str};
 use ooxml_base::pystr::casefold;
@@ -717,11 +717,7 @@ fn grown(region: &Region, workbook: &Workbook) -> Result<Region, SheetsError> {
             && cells
                 .rows
                 .get(usize::try_from(row - room.first).unwrap_or(usize::MAX))
-                .is_some_and(|r| {
-                    r.iter()
-                        .flatten()
-                        .any(|c| c.t != ValueType::Blank || c.formula.is_some())
-                })
+                .is_some_and(|r| r.iter().flatten().any(|c| holds_something(c.t, c.formula.is_some())))
     };
     let mut last = room.last;
     while last < room.end && held(last + 1) {

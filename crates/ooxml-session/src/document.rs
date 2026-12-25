@@ -83,7 +83,7 @@ impl FormatDoc for Stored<PackageDoc> {
         self
     }
 
-    fn save(&self, at: &AnyVersion, _checked: bool) -> Result<crate::FormatSaved, SessionError> {
+    fn save(&self, at: &AnyVersion, _how: crate::SaveHow) -> Result<crate::FormatSaved, SessionError> {
         Ok(crate::FormatSaved::bytes(at.package().save()?))
     }
 

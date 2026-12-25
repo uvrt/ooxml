@@ -938,7 +938,11 @@ fn a_version_that_cannot_be_read_refuses_the_save_and_its_checks_name_the_part_n
         assert_eq!(checks["validate"], validate, "{broken:?}");
         let batch = doc.batch_checks(Some(&head), &at, None, &context, &cancel).unwrap();
         assert_eq!(batch["validate"], validate, "{broken:?}");
-        match doc.save(&at, true) {
+        let checked = ooxml_session::SaveHow {
+            checked: true,
+            now: None,
+        };
+        match doc.save(&at, checked) {
             Err(SessionError::NewProblems { new }) => assert_eq!(new, refused, "{broken:?}"),
             other => panic!("{broken:?}: {other:?}"),
         }

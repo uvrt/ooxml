@@ -77,6 +77,7 @@ pub fn outline(resolved: &ResolvedOutline) -> Outline {
         custom_dash: resolved.custom_dash.clone(),
         line_cap: resolved.cap.clone(),
         line_join: resolved.join.clone(),
+        miter_limit: resolved.miter_limit,
         head_end: resolved.head.as_ref().map(arrow),
         tail_end: resolved.tail.as_ref().map(arrow),
         compound: resolved.compound.clone(),

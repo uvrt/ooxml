@@ -19,6 +19,7 @@ ALLOWED = {
     "crates/ooxml-oracle/": "the oracle's and the gates' harness, which drive the core directly",
     "tools/budgets.py": "the nightly budgets read the counting build's allocation counts (_alloc_stats), "
                         "which no facade carries",
+    "tools/check_core_draws.py": "the release's check of ooxml-core's wheels alone, with no facade installed",
 }
 
 #: Where the format libraries live: none of their files (sources, tests, tools) imports it.

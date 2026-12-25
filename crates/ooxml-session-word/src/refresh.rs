@@ -14,7 +14,6 @@ use crate::word::{Budget, Word};
 use ooxml_opc::Package;
 use ooxml_session::{AskedBase, FormatRefreshed, RefreshAsk, SessionError, TakenBack};
 use ooxml_store::{DocModel, Seq};
-use ooxml_tools::Meanwhile;
 use ooxml_word_edit::{EditError, Key, WordDoc};
 
 /// `asked`'s file taken into `word`.
@@ -26,7 +25,7 @@ pub(crate) fn refreshed(word: &Word, asked: &RefreshAsk<'_>) -> Result<FormatRef
     let from = Package::open(std::sync::Arc::clone(&asked.file), &asked.limits)?;
     let editor = &word.stored.held().editor;
     let failed = |error| match error {
-        EditError::Store(error) => ooxml_session::store_error::<WordDoc>(error, Meanwhile::History),
+        EditError::Store(error) => word.stored.refused(error),
         EditError::Package(error) => SessionError::Package(error),
         other => SessionError::format(other),
     };
@@ -59,6 +58,7 @@ pub(crate) fn refreshed(word: &Word, asked: &RefreshAsk<'_>) -> Result<FormatRef
         version: Word::any(arrived.version),
         parts: arrived.parts,
         blocks: arrived.blocks,
+        renumbered: Vec::new(),
         handed_back,
         history_from,
     })

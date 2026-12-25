@@ -20,9 +20,11 @@ mod matches;
 
 pub(crate) use dataset::query_dataset;
 
+use super::calculate::{served, Calculating};
 use super::dataset::start_at;
-use super::found::{forms, table_value};
-use super::page::{counted, cut_room, fill, stopped, text_cut, Filled, Giving, ReadValue, Shown, MARGIN};
+use super::found::{forms, served_value, table_value};
+use super::kept::Kept;
+use super::page::{counted, cut_room, stopped, text_cut, Filled, Filler, Giving, ReadValue, Shown, MARGIN};
 use super::size::{cursor_at, dumps, size, At};
 use super::{address_error, given, no_datasets, read_error, Annotations, READ_ROWS, TEXT_SHOWN};
 use crate::args::XlsxQuery;
@@ -32,11 +34,10 @@ use matches::{matches, Filter, Matches, Rows, SortBy, Typed};
 use ooxml_base::Cancel;
 use ooxml_sheets::address::{parse_address, Address, DATASET_PREFIX};
 use ooxml_sheets::clean::{unmatched_warning, UNMATCHED};
-use ooxml_sheets::source::{read_table, Region, TableCells};
+use ooxml_sheets::source::{read_table, Region, TableCells, Uncalculated};
 use ooxml_tools::{Done, Refusal, ToolError, TryCall, WayOut};
 use serde_json::{Map, Value};
-use std::collections::VecDeque;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
 /// The types a value has, in the order a tie between them is settled.
 pub(crate) const TYPES: [&str; 10] = [
@@ -215,29 +216,8 @@ impl Rows for TableRows<'_, '_> {
     }
 }
 
-/// The matches of the last [`KEPT`] queries of a workbook version, by query.
-#[derive(Debug, Default)]
-struct Kept(Mutex<VecDeque<(String, Arc<Matches>)>>);
-
-impl Kept {
-    fn get(&self, key: &str) -> Option<Arc<Matches>> {
-        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let at = kept.iter().position(|(k, _)| k == key)?;
-        let entry = kept.remove(at)?;
-        let found = Arc::clone(&entry.1);
-        kept.push_back(entry);
-        Some(found)
-    }
-
-    fn keep(&self, key: String, found: Arc<Matches>) {
-        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        kept.retain(|(k, _)| *k != key);
-        kept.push_back((key, found));
-        while kept.len() > KEPT {
-            kept.pop_front();
-        }
-    }
-}
+/// A query's matches, and why cells of the columns it filters and sorts by are not calculated.
+type Found = (Matches, Uncalculated);
 
 /// The call's filters as given, nulls dropped (what a cursor's query is keyed by).
 pub(super) fn listed(call: Asked<'_>, name: &str) -> Vec<Map<String, Value>> {
@@ -305,8 +285,7 @@ pub(crate) fn xlsx_query(args: &XlsxQuery, call: &BookCall<'_>, _: &dyn Cancel) 
             .at("table"))
         }
     };
-    let cells = read_table(call.book, call.regions, &address, None, (call.settings, call.sources))
-        .map_err(|e| read_error(call, e))?;
+    let mut cells = read_table(call.tables(), &address, None).map_err(|e| read_error(call, e))?;
     let region = &cells.region;
     let label = region.whole_text();
     let names = selected(call, region, args.columns.as_deref())?;
@@ -316,17 +295,15 @@ pub(crate) fn xlsx_query(args: &XlsxQuery, call: &BookCall<'_>, _: &dyn Cancel) 
         &serde_json::json!([label, region.whereabouts(), region.columns, names, where_, sort]),
         &mut key,
     );
-    let rows = TableRows { cells: &cells, call };
-    let kept = call.sources.kept(|| Ok::<_, ToolError>(Kept::default()))?;
-    let found = match kept.get(&key) {
-        Some(found) => found,
-        None => {
-            let found =
-                Arc::new(matches(&rows, &filters(&where_), &sorts(&sort)).map_err(|e| e.tool_error(call.asked()))?);
-            kept.keep(key.clone(), Arc::clone(&found));
-            found
-        }
-    };
+    // the columns filtered and sorted by are calculated whole, the others for the page alone
+    let tested: Vec<usize> = where_
+        .iter()
+        .chain(&sort)
+        .filter_map(|item| region.column_index(item.get("column")?.as_str()?).ok())
+        .collect();
+    let matched = matched(call, &mut cells, [&where_, &sort], (&key, &tested))?;
+    let (found, uncalculated) = &*matched;
+    let region = &cells.region;
     let at = start_at(
         call.asked(),
         args.cursor.as_deref(),
@@ -341,10 +318,11 @@ pub(crate) fn xlsx_query(args: &XlsxQuery, call: &BookCall<'_>, _: &dyn Cancel) 
         at,
         count: region.rows(),
     };
-    let (data, names_cut) = head(call, &cells, &query, &found);
+    let (mut data, names_cut) = head(call, &cells, &query, found);
     let mut warnings = found.notes.clone();
     if found.rows.is_empty() {
-        warnings.extend(loosely(&rows, &where_));
+        warnings.extend(loosely(&TableRows { cells: &cells, call }, &where_));
+        super::calculate::said(&mut data, uncalculated, call.limits.result_chars);
         let mut done = Done::new(summary(&query.label, 1, 0, 0, query.count, false));
         done.data = Some(Value::Object(data).into());
         done.total = Some(0);
@@ -356,31 +334,59 @@ pub(crate) fn xlsx_query(args: &XlsxQuery, call: &BookCall<'_>, _: &dyn Cancel) 
         .iter()
         .filter_map(|n| cells.region.column_index(n).ok())
         .collect();
-    let values = |page: &[usize]| table_values(&cells, page, &offsets, call);
+    let values = |page: &[usize]| table_values(&cells, page, (&offsets, &tested), call);
     paged(
         call.asked(),
         args,
         &values,
-        (&query, &found),
+        (&query, found, uncalculated),
         (data, names_cut, warnings),
     )
 }
 
-/// A page's rows of a table, the columns at `offsets` of each.
+/// The rows of `cells` that match `where_`, in the order of `sort`, their columns `tested`
+/// calculated: those kept for the query `key` names, else found now. With no match, the columns
+/// are calculated for the notes on it too.
+fn matched(
+    call: &BookCall<'_>,
+    cells: &mut TableCells<'_>,
+    [where_, sort]: [&[Map<String, Value>]; 2],
+    (key, tested): (&str, &[usize]),
+) -> Result<Arc<Found>, ToolError> {
+    let kept = call.sources.kept(|| Ok::<_, ToolError>(Kept::<Found>::default()))?;
+    let known = kept.get(key, call.settings.now);
+    if known.as_ref().is_none_or(|k| k.0.rows.is_empty()) {
+        served(call, cells, tested.iter().copied())?;
+    }
+    if let Some(found) = known {
+        return Ok(found);
+    }
+    let rows = TableRows { cells, call };
+    let found = matches(&rows, &filters(where_), &sorts(sort)).map_err(|e| e.tool_error(call.asked()))?;
+    let found = Arc::new((found, cells.uncalculated().clone()));
+    kept.keep(key.to_owned(), Arc::clone(&found), call.resting());
+    Ok(found)
+}
+
+/// A page's rows of a table, the columns at `offsets` of each, calculated; why a cell of a
+/// column in `tested` is not is said of the whole column already.
 fn table_values(
     cells: &TableCells<'_>,
     page: &[usize],
-    offsets: &[usize],
+    (offsets, tested): (&[usize], &[usize]),
     call: &BookCall<'_>,
 ) -> Result<Vec<Vec<ReadValue>>, ToolError> {
-    page.iter()
-        .map(|p| {
-            offsets
-                .iter()
-                .map(|o| table_value(cells, *p, *o, PLAIN, call))
-                .collect()
-        })
-        .collect()
+    let mut calculating = Calculating::new(call);
+    let mut row = |position: usize| {
+        let served = calculating.table_row(call, cells, position, offsets.iter().copied())?;
+        let value = |offset: &usize| {
+            let mut value = served_value(cells, (position, *offset), &served, PLAIN, call)?;
+            value.why = value.why.filter(|_| !tested.contains(offset));
+            Ok(value)
+        };
+        offsets.iter().map(value).collect()
+    };
+    page.iter().map(|p| row(*p)).collect()
 }
 
 /// What a query asked for, as its pages need it.
@@ -456,7 +462,7 @@ fn paged(
     call: Asked<'_>,
     args: &XlsxQuery,
     values: &PageValues<'_>,
-    (query, found): (&Query, &Matches),
+    (query, found, uncalculated): (&Query, &Matches, &Uncalculated),
     (mut data, names_cut, mut warnings): (Map<String, Value>, usize, Vec<String>),
 ) -> Result<Done, ToolError> {
     let (total, at, chars) = (found.rows.len(), query.at, call.limits.result_chars);
@@ -480,13 +486,15 @@ fn paged(
         formulas: false,
         annotations: &annotations,
     };
-    let filled = fill(
-        read,
-        at,
-        budget,
-        &giving,
-        Some(wanted(args.text_chars).unwrap_or(TEXT_SHOWN)),
-    );
+    let cap = Some(wanted(args.text_chars).unwrap_or(TEXT_SHOWN));
+    let mut filler = Filler::new(at, budget, &giving, cap);
+    filler.rest_on(uncalculated);
+    for row in read {
+        if !filler.push(&row) {
+            break;
+        }
+    }
+    let filled = filler.filled();
     let stop = filled
         .stop
         .or_else(|| (at.row + page.len() < total).then_some(At::row(at.row + page.len())));
@@ -501,6 +509,7 @@ fn paged(
         data.insert(UNMATCHED.into(), counted(&filled.unmatched));
         warnings.push(unmatched_warning(filled.unmatched.len(), first, None));
     }
+    data.extend(filled.not_calculated.clone().map(|c| ("not_calculated".to_owned(), c)));
     let (cut, next_cursor) = cut_of(query, &filled, (stop, total, names_cut), &arguments);
     if let Some(cut) = cut {
         data.insert("cut".into(), cut);
@@ -533,6 +542,7 @@ fn cut_of(
     if !filled.cut_text.is_empty() {
         cut.insert("text".into(), text_cut(&filled.cut_text, &filled.shown, arguments));
     }
+    super::calculate::cut(&mut cut, filled.not_said);
     if names_cut > 0 {
         cut.insert("column_names".into(), Value::from(names_cut));
     }

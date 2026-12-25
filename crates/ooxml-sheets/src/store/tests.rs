@@ -250,9 +250,9 @@ fn a_read_reads_a_few_rows_past_what_it_needs() {
         "a few rows past the 10th"
     );
     // the rows read are not read again; the next read reads on from where this one stopped
-    let before = Arc::clone(&s.state().blocks[0]);
+    let before = Arc::clone(&s.state().blocks[0].block);
     assert_eq!(seen(&s, 100).len(), 1900);
-    assert!(Arc::ptr_eq(&before, &s.state().blocks[0]));
+    assert!(Arc::ptr_eq(&before, &s.state().blocks[0].block));
     assert_eq!(s.state().rows, 2000);
     assert_eq!(s.others().len(), 1, "the `mergeCells` after the rows");
 }

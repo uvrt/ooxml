@@ -1,7 +1,7 @@
 //! Owns: a declared table's columns and key against its sheets (0.1's `_region`,
 //! `_own_columns` and `_check_keys`): each field found by its column or header; the columns'
 //! names, ids, descriptions and rules; the columns hidden from the model; the fields derived
-//! from another; the key column, every data row's key its own; the merged areas of one
+//! from another; the key column (its keys are [`super::keys`]'); the merged areas of one
 //! column in its data rows, whose first cell's value its reading gives each of their rows
 //! (`merged_cells_filled`, as a detected region's: round 61); and the [`Region`] made, read
 //! through a [`Span`] when it lies on several sheets, hides a column, cleans one or derives
@@ -13,7 +13,7 @@ use super::build::{Below, KEY_VALUE_COLUMNS};
 use super::cells::Reader;
 use super::{refused, written, DeclareError};
 use crate::config::{Clean, FieldSpec, TableSpec, TableType};
-use crate::source::{key_text, Part, Region, RegionKind, Shape, Span};
+use crate::source::{Part, Region, RegionKind, Shape, Span};
 use crate::{column_index, column_letters, Area, Cell, Workbook};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::pystr::casefold;
@@ -93,7 +93,7 @@ impl Col {
 type Own<'a> = (&'a Col, Option<&'a FieldSpec>);
 
 impl Columns<'_> {
-    /// The table, its columns and key checked, over `parts`.
+    /// The table, its columns checked, over `parts`.
     pub(crate) fn region(
         &self,
         parts: Vec<Part>,
@@ -140,9 +140,6 @@ impl Columns<'_> {
         self.place(&mut region, parts, &own, &cols)?;
         if spec.kind == TableType::Rows {
             region.fills = merged_fills(&region, reader, workbook)?;
-        }
-        if region.key.is_some() {
-            check_keys(&region, &spec.path, reader, workbook)?;
         }
         Ok(region)
     }
@@ -584,131 +581,4 @@ fn merged_fills(region: &Region, reader: &mut Reader<'_>, workbook: &Workbook) -
         }
     }
     Ok(fills)
-}
-
-/// Every data row has a key no other row has: refused otherwise, naming the cells.
-fn check_keys(region: &Region, path: &str, reader: &mut Reader<'_>, workbook: &Workbook) -> Result<(), DeclareError> {
-    let Some(key) = region.key.as_deref() else {
-        return Ok(());
-    };
-    let offset = region
-        .column_index(key)
-        .map_err(|e| DeclareError::Unreadable(e.message))?;
-    let own_column = region.area.first.column + u32::try_from(offset).unwrap_or(0);
-    let top = region.area.first.row + region.header_rows;
-    let rows = u32::try_from(region.rows()).unwrap_or(0);
-    let places = key_places(region, offset, own_column, top, rows);
-    let keys = read_keys(&places, reader, workbook)?;
-    let cell = |position: usize| -> String {
-        let row = top + u32::try_from(position - 1).unwrap_or(0);
-        region.located(Area {
-            first: Cell {
-                row,
-                column: own_column,
-            },
-            last: Cell {
-                row,
-                column: own_column,
-            },
-        })
-    };
-    let missing: Vec<usize> = keys
-        .iter()
-        .enumerate()
-        .filter(|(_, k)| k.is_none())
-        .map(|(i, _)| i + 1)
-        .collect();
-    if let Some(first) = missing.first() {
-        return Err(refused(
-            "no_key",
-            &format!("{path}.key"),
-            format!(
-                "{} rows have no key in column {} (blank, or not text or a whole number), the first at {}",
-                missing.len(),
-                repr_str(key),
-                cell(*first)
-            ),
-            missing.iter().take(50).map(|p| cell(*p)).collect(),
-        ));
-    }
-    let duplicates = duplicates(&keys);
-    if let Some(rows) = duplicates.first() {
-        let (one, two) = (rows.first().copied().unwrap_or(1), rows.get(1).copied().unwrap_or(1));
-        let count = duplicates.len();
-        let (which, are) = if count == 1 {
-            ("a key".to_owned(), "is")
-        } else {
-            (format!("{count} keys"), "are")
-        };
-        return Err(refused(
-            "duplicate_key",
-            &format!("{path}.key"),
-            format!(
-                "{which} of column {} {are} on more than one row: {} and {} hold the same",
-                repr_str(key),
-                cell(one),
-                cell(two)
-            ),
-            rows.iter().take(50).map(|p| cell(*p)).collect(),
-        ));
-    }
-    Ok(())
-}
-
-/// Each data row's cell of the key column, in row order: its sheet, row and column. A span's
-/// rows run across its parts, each part on its own sheet.
-fn key_places(region: &Region, offset: usize, own_column: u32, top: u32, rows: u32) -> Vec<(String, u32, u32)> {
-    let mut places: Vec<(String, u32, u32)> = Vec::new();
-    match &region.span {
-        None => places.extend((0..rows).map(|n| (region.sheet.clone(), top + n, own_column))),
-        Some(span) => {
-            let column = span.columns.get(offset).copied().unwrap_or(own_column);
-            for run in span.runs(top, top + rows.saturating_sub(1)) {
-                let Some(part) = span.parts.get(run.part) else { continue };
-                let sheet = &part.sheet;
-                places.extend((run.top..=run.bottom).map(|r| (sheet.clone(), r, column)));
-            }
-        }
-    }
-    places
-}
-
-/// The key each place holds, `None` where the cell is no key (blank, or not text or a whole
-/// number) or its sheet is gone.
-fn read_keys(
-    places: &[(String, u32, u32)],
-    reader: &mut Reader<'_>,
-    workbook: &Workbook,
-) -> Result<Vec<Option<String>>, DeclareError> {
-    let mut keys: Vec<Option<String>> = Vec::with_capacity(places.len());
-    for (sheet, row, column) in places {
-        let entry = workbook.sheets().iter().find(|s| s.name == *sheet);
-        let key = match entry {
-            Some(entry) => key_text(reader.sheet(entry)?.cell(*row, *column)),
-            None => None,
-        };
-        keys.push(key);
-    }
-    Ok(keys)
-}
-
-/// The keys two rows or more share, each with its rows by position, in the order 0.1 met
-/// them: a key's second row first.
-fn duplicates(keys: &[Option<String>]) -> Vec<Vec<usize>> {
-    let mut first: HashMap<&str, usize> = HashMap::new();
-    let mut out: Vec<(&str, Vec<usize>)> = Vec::new();
-    for (index, key) in keys.iter().enumerate() {
-        let Some(key) = key.as_deref() else { continue };
-        let position = index + 1;
-        match first.get(key) {
-            None => {
-                first.insert(key, position);
-            }
-            Some(at) => match out.iter_mut().find(|(k, _)| *k == key) {
-                Some((_, rows)) => rows.push(position),
-                None => out.push((key, vec![*at, position])),
-            },
-        }
-    }
-    out.into_iter().map(|(_, rows)| rows).collect()
 }
