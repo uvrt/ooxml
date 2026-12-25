@@ -271,6 +271,10 @@ id = "line-default-width-2026-12-02"
 reason = "a line that states no width is 0.75 pt, as PowerPoint draws it (powerpoint/observations/); lane ph4-r1, main's ruling"
 
 [[decision]]
+id = "line-gradient-2026-12-25"
+reason = "slides and their charts draw linear gradients, arrowheads and open freeforms as PowerPoint draws them on screen (powerpoint/observations/line-gradient.json, probes/line_gradient_probe.py): a gradient runs in its stated direction (a:lin@scaled, which was not carried, turns it with the box) from corner to corner of the box of the paths it fills, a line's over its own box, where 0.1 ran every one along the box's diagonal; rotWithShape 0 holds linear, circle and rect ones to the page; exactly two stops at 0 and 100 mix in linear light; arrowheads grow with the line (2, 3 or 5 widths, of 2 pt at least) and stand on the ends of a shape's open paths too, pointing along the chord of the path under them, where a connector's were markers of 5, 8 and 12 px and a shape had none; a custom path's fill none and stroke 0 are followed; kept: two stops at one place are a hard edge (this PowerPoint for Mac keeps the first and ramps on; Windows not measured); known gap: a gradient on a line with heads runs on 16 to 25 pt beyond a 5 pt line's tip in PowerPoint, ours to the line's box; Word's pages and charts as before; main's plan rulings 2026-12-25"
+
+[[decision]]
 id = "max-chars-in-words-2026-12-24"
 reason = "xlsx_read's and xlsx_trace's max_chars say to leave it out for the largest page, not its number (0.1: 'Default and at most 24000', untrue of an application with another Limits.max_result_chars); every other limit an application sets stands in the texts as a place its toolbox fills; main's ruling 2026-12-24 (round 77)"
 

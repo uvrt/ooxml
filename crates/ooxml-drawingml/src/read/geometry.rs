@@ -113,6 +113,8 @@ fn custom_paths(custom: a::CustomGeometry<'_>) -> Vec<CustomPath> {
                 width,
                 height,
                 commands,
+                no_fill: path.fill() == Some("none"),
+                no_stroke: matches!(path.stroke(), Some("0" | "false")),
             });
         }
     }

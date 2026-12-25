@@ -131,7 +131,10 @@ pub fn group_scale(t: &Transform, child: &Transform) -> (f64, f64) {
 
 /// A group, its effects those of its members drawn as one picture.
 pub fn render_group(group: &Group, painter: &mut Painter<'_>) -> Element {
+    let outer = painter.axes;
+    painter.axes = outer.placed(&group.transform);
     let out = members(group, painter);
+    painter.axes = outer;
     let Some(effects) = &group.effects else { return out };
     let t = &group.transform;
     let (x, y) = (emu_to_px(t.offset_x), emu_to_px(t.offset_y));
