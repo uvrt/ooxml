@@ -624,12 +624,20 @@ fn a_name_or_a_text_tells_of_a_withheld_sheet_what_a_reference_does() {
             ("H1", "1"),
             ("I1", "unknown_function \"\" S!I1"),
             ("J1", "unreadable \"\" S!J1"),
-            ("K1", "reference \"Local\" S!K1"), // whose `One` it means is not known
+            ("K1", "reference \"\" S!K1"), // whose `One` it means is not known
             ("M1", "3"),
-            ("N1", "unknown_function \"Far\" S!N1"),
         ] {
             assert_eq!(version.at(cell), expected, "{cell}");
         }
+    }
+    let version = Version::of(book(&[("S", &main), ("Vault", "<sheetData/>")], names, FULL));
+    for (cell, expected) in [
+        ("I1", "unknown_function \"Odd\" S!I1"),
+        ("J1", "unreadable \"Round\" S!J1"),
+        ("K1", "reference \"Local\" S!K1"),
+        ("N1", "unknown_function \"Far\" S!N1"),
+    ] {
+        assert_eq!(version.at(cell), expected, "{cell}");
     }
 }
 
