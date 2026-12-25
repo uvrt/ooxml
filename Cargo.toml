@@ -162,8 +162,8 @@ blake3 = "1.8"
 foldhash = { version = "0.2", default-features = false, features = ["std"] }
 tiny-skia = { version = "=0.12.0", default-features = false, features = ["std", "simd", "png-format"] }
 # The JPEG decoder resvg links (its `raster-images`), for a picture converted to sRGB before it
-# is rasterised (ooxml-raster `srgb`): no other crate, the same features.
-zune-jpeg = "=0.5.15"
+# is rasterised (ooxml-raster `srgb`): the one resvg links, the same features.
+zune-jpeg = "0.5.19"
 # The PNG encoder tiny-skia links (its `png-format`), for a slide's PNG written with fast
 # compression (ooxml-raster `PngEncoding::Fast`), and a picture's overview and tiles read and
 # written row by row (ooxml-prepare): the same version.
