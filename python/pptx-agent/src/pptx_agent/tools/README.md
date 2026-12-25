@@ -399,8 +399,10 @@ duplicate of the same slide, also where one between was deleted, or in another o
   own as below, and the summary names `was`.
 - A copy made from a later version, asked to follow an earlier one it never followed, keeps
   what the later one changed; a warning gives the `was` that moves it.
-- With `copies` left out, other versions of the sample in the copies' deck are left as they
-  are, with a warning; named in `copies`, they follow.
+- With `copies` left out, the slides the sample came from, and versions the copies followed, are
+  left as they are in the copies' deck, with a warning; named in `copies`, they follow. Another
+  duplicate that no copy followed yet cannot be told from a copy: name `copies` where the
+  deck holds one.
 - A copy filled with values of its own and named as `sample` is a revision like any other: the
   sizes it set go to the copies that did not set theirs.
 
