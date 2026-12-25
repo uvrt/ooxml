@@ -1,11 +1,13 @@
 //! Owns: a `text` element's lines: its runs with their formats, white space as SVG collapses
 //! it, a `tspan` with a place of its own a line of its own; lines the same way under each other
-//! at one distance one block of text, as a person would type them, the others each their own.
+//! at one distance one block of text, as a person would type them, the others each their own;
+//! and how wide it may get before it wraps (`inline-size`).
 //!
-//! Must not: measure text (a block says where its first baseline is and how far the next).
+//! Must not: measure text or wrap it (a block says where its first baseline is, how far the next
+//! and how wide a line may be).
 
 use super::geometry::FAR;
-use super::{Around, Item, Made, Reader, Run, Stated, TextBlock};
+use super::{Alt, Around, Item, Made, Reader, Run, TextBlock};
 use crate::freeform::MAX_COORDINATE;
 use ooxml_xml::Node;
 
@@ -79,7 +81,10 @@ impl Reader<'_, '_> {
                 false,
             );
         }
-        blocks(pen.lines)
+        let width = self.width(at, own);
+        // (`line-height` sets how far wrapped lines are apart; SVG reads it in no others)
+        let leading = width.and_then(|_| leading(own)).map(|l| l * own.matrix.scale());
+        blocks(pen.lines, width.is_some())
             .into_iter()
             .filter_map(|lines| {
                 let first = lines.first()?;
@@ -87,10 +92,12 @@ impl Reader<'_, '_> {
                 Some(Item {
                     ids: Vec::new(),
                     label: label.to_owned(),
+                    alt: Alt::default(),
                     made: Made::Text(TextBlock {
                         side: first.side,
                         at: own.matrix.at((first.x, first.y)),
-                        pitch: second,
+                        pitch: leading.or(second),
+                        width,
                         degrees: if degrees.abs() < 0.005 { 0.0 } else { degrees },
                         lines: lines.into_iter().map(|l| l.runs).collect(),
                     }),
@@ -99,13 +106,22 @@ impl Reader<'_, '_> {
             .collect()
     }
 
+    /// How wide the lines of the `text` element `at` may be, points; `None`: as wide as they are.
+    fn width(&self, at: usize, own: &Around) -> Option<f64> {
+        if own.get("white-space").is_some_and(|w| matches!(w, "nowrap" | "pre")) {
+            return None;
+        }
+        let width = own.length(self.said(at, "inline-size")?, own.view.0)? * own.matrix.scale();
+        (width > 0.0 && width <= MAX_COORDINATE).then_some(width)
+    }
+
     /// The text of `at` and of the spans in it, put down by `pen`.
     fn spans(&mut self, at: usize, own: &Around, label: &str, pen: &mut Pen) {
         self.seen += 1;
         if self.limited(0).is_err() {
             return;
         }
-        self.unread(at, label);
+        self.one_by_one(at, label);
         let size = own.font_size();
         let first = |name: &str, whole: f64| {
             let value = self.said(at, name)?;
@@ -124,6 +140,7 @@ impl Reader<'_, '_> {
             self.note(label, "a small shift within a line is not made", false);
         }
         let Some(node) = self.document.node(at) else { return };
+        let part = node.tag() != "text";
         let (element, mut children) = (node.element, node.children.clone().into_iter());
         for child in element.children().iter() {
             match child {
@@ -131,7 +148,11 @@ impl Reader<'_, '_> {
                     let Some(at) = children.next() else { continue };
                     let tag = self.document.node(at).map_or("", |n| n.tag()).to_owned();
                     if !matches!(tag.as_str(), "tspan" | "a") {
-                        if !matches!(tag.as_str(), "title" | "desc" | "") {
+                        if matches!(tag.as_str(), "title" | "desc") {
+                            if part {
+                                self.note(label, "a title in a line is not made: give the text one", true);
+                            }
+                        } else if !tag.is_empty() {
                             self.note(label, "text on a path, or an animation in text, is not made", true);
                         }
                         continue;
@@ -140,6 +161,7 @@ impl Reader<'_, '_> {
                         continue;
                     }
                     let inner = self.within(at, own);
+                    self.unread(at, label);
                     self.spans(at, &inner, label, pen);
                 }
                 _ => {
@@ -151,13 +173,30 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// `text` put down where `pen` is.
+    /// `text` put down where `pen` is, under `white-space: pre` (and the like) each of its lines
+    /// on one of its own.
     fn put(&mut self, text: &str, own: &Around, label: &str, pen: &mut Pen) {
+        let broken = matches!(
+            own.get("white-space"),
+            Some("pre" | "pre-line" | "pre-wrap" | "break-spaces")
+        );
+        for (n, line) in text.split(|c| broken && c == '\n').enumerate() {
+            if n > 0 {
+                pen.y += leading(own).unwrap_or(1.2 * own.font_size());
+                pen.going = false;
+            }
+            self.put_line(line, own, label, pen);
+        }
+    }
+
+    /// `text`, all on one line, put down where `pen` is.
+    fn put_line(&mut self, text: &str, own: &Around, label: &str, pen: &mut Pen) {
         self.letters += text.len();
         if self.limited(0).is_err() || matches!(own.get("visibility"), Some("hidden" | "collapse")) {
             return;
         }
-        let kept = own.get("space") == Some("preserve") || own.get("white-space").is_some_and(|w| w.starts_with("pre"));
+        let kept = own.get("space") == Some("preserve")
+            || matches!(own.get("white-space"), Some("pre" | "pre-wrap" | "break-spaces"));
         let ended = !pen.going
             || pen
                 .lines
@@ -251,31 +290,30 @@ impl Reader<'_, '_> {
         }
     }
 
-    /// What `at` states of text that a text box has not, noted.
-    fn unread(&mut self, at: usize, label: &str) {
-        let several: Stated = |v| v.split([',', ' ']).filter(|p| !p.is_empty()).count() > 1;
-        let spaced: Stated = |v| !matches!(v, "normal" | "0" | "0px" | "0em");
-        let down: Stated = |v| !v.starts_with("horizontal") && !v.starts_with("lr");
-        let one_by_one = "letters placed one by one are one text";
-        let table = [
-            ("x", several, one_by_one),
-            ("dy", several, one_by_one),
-            ("rotate", |_| true, "letters are not turned one by one"),
-            ("letter-spacing", spaced, "letter-spacing is left out"),
-            ("textLength", |_| true, "textLength is not read: text has its own width"),
-            ("writing-mode", down, "text is made across, not down"),
-            (
-                "baseline-shift",
-                |v| v != "baseline",
-                "a small shift within a line is not made",
-            ),
-        ];
-        self.note_stated(at, label, &table, false);
+    /// Notes it where `at` places its letters one by one.
+    fn one_by_one(&mut self, at: usize, label: &str) {
+        let several = |v: &str| v.split([',', ' ']).filter(|p| !p.is_empty()).count() > 1;
+        if ["x", "y", "dx", "dy"]
+            .iter()
+            .any(|n| self.said(at, n).is_some_and(several))
+        {
+            self.note(label, "letters placed one by one are one text", false);
+        }
     }
 }
 
-/// `lines` in blocks: those under each other the same way, at one distance.
-fn blocks(lines: Vec<Line>) -> Vec<Vec<Line>> {
+/// How far `line-height` puts one line under another, in the element's own units.
+fn leading(own: &Around) -> Option<f64> {
+    let said = own.get("line-height")?;
+    let times = said.parse::<f64>().ok().map(|n| n * own.font_size());
+    times
+        .or_else(|| own.length(said, own.font_size()))
+        .filter(|l| l.is_finite() && *l > 0.0)
+}
+
+/// `lines` in blocks: those under each other the same way, at one distance -- at any where they
+/// `wrap`, as each then follows the last line of the one before.
+fn blocks(lines: Vec<Line>, wrap: bool) -> Vec<Vec<Line>> {
     let mut out: Vec<Vec<Line>> = Vec::new();
     for line in lines {
         if let Some(block) = out.last_mut() {
@@ -289,8 +327,8 @@ fn blocks(lines: Vec<Line>) -> Vec<Vec<Line>> {
                 line.side == last.side
                     && (line.x - last.x).abs() <= 0.05 * line.size
                     && PITCH.contains(&(pitch / line.size.max(last.size)))
-                    && before.is_none_or(|b| (pitch - b).abs() <= 0.06 * line.size)
-                    && (line.size / last.size - 1.0).abs() < 0.01
+                    && (wrap || before.is_none_or(|b| (pitch - b).abs() <= 0.06 * line.size))
+                    && (wrap || (line.size / last.size - 1.0).abs() < 0.01)
             });
             if follows {
                 block.push(line);

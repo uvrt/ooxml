@@ -1,6 +1,6 @@
 //! Owns: the colours and fonts a drawing has on this slide -- a hex that is one theme colour's
-//! exactly, as the slide shows it, that theme colour; a family the deck has not, the next one,
-//! else the theme's -- and a shape's element: its geometry, fill, outline and shadow, each
+//! exactly, as the slide shows it, that theme colour; the theme's font by its name the theme's,
+//! so that it follows the theme; a family the deck has not, the next one, else by its name -- and a shape's element: its geometry, fill, outline and shadow, each
 //! stated, so that nothing of the theme's style for new shapes shows through.
 
 use super::super::emu;
@@ -136,8 +136,10 @@ impl<'d> Palette<'d> {
         }
     }
 
-    /// The face of `run`: the first of its families the deck has; `None` for the theme's body
-    /// font, which text is in that names none.
+    /// The face of `run`: the first of its families the deck has, the theme's as the theme's
+    /// (`+mn-lt`: a text box may be in another by default), else the first it names, which
+    /// another machine may have; `None` for what the deck's text boxes are in, as text is that
+    /// names none.
     fn face(&mut self, run: &Run) -> Option<String> {
         let fonts = self.context.fonts();
         let is = |face: Option<&String>, name: &str| face.is_some_and(|f| f.eq_ignore_ascii_case(name));
@@ -145,6 +147,7 @@ impl<'d> Palette<'d> {
         let mut found = None;
         for name in &run.families {
             if is(fonts.and_then(|f| f.minor.latin.as_ref()), name) || name == "+mn-lt" {
+                found = Some("+mn-lt".to_owned());
                 break;
             }
             if is(fonts.and_then(|f| f.major.latin.as_ref()), name) || name == "+mj-lt" {
@@ -156,14 +159,21 @@ impl<'d> Palette<'d> {
             {
                 break;
             }
-            if !matches!(name.as_str(), "serif" | "monospace" | "cursive" | "fantasy") && self.faces.face(name).known()
-            {
+            if !generic(name) && self.faces.face(name).known() {
                 found = Some(name.clone());
                 break;
             }
             missed.push(name.clone());
         }
-        let used = found.clone().unwrap_or_else(|| "the theme's body font".to_owned());
+        let kept = missed.iter().find(|name| found.is_none() && !generic(name)).cloned();
+        let used = match (&found, &kept) {
+            (Some(face), _) if face == "+mn-lt" => "the theme's body font".to_owned(),
+            (Some(face), _) if face == "+mj-lt" => "the theme's heading font".to_owned(),
+            (Some(face), _) => face.clone(),
+            (None, Some(name)) => format!("{name} by name, drawn here in another font"),
+            (None, None) => "the text boxes' own font".to_owned(),
+        };
+        let found = found.or(kept);
         for name in missed {
             if !self.missing.iter().any(|(m, _)| *m == name) {
                 self.missing.push((name, used.clone()));
@@ -177,6 +187,11 @@ impl<'d> Palette<'d> {
         let said = |(name, used): &(String, String)| (name.clone(), Value::from(used.as_str()));
         self.missing.iter().map(said).collect()
     }
+}
+
+/// Whether `family` is a kind of font, not one, that no theme font stands for.
+fn generic(family: &str) -> bool {
+    matches!(family, "serif" | "monospace" | "cursive" | "fantasy")
 }
 
 /// `colour` as DrawingML takes it.

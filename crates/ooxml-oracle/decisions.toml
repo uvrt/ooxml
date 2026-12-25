@@ -467,6 +467,10 @@ id = "structured-problems-2026-11-25"
 reason = "one problems shape across the tools; the user's decision"
 
 [[decision]]
+id = "svg-text-wraps-2026-12-25"
+reason = "ppt_add_svg wraps text at its inline-size in a text box as wide, the first baseline where the SVG has it, and gives its lines and box in slide points; an element's title and desc are its alternative text (both given: PowerPoint's title and description), a g with one a group; a family that is the theme's body font is written +mn-lt, one the deck has not keeps its name; and one table says of every attribute and property whether it is read, shows nothing or is left out, one not in it named in the reply; production round 79, main's approval"
+
+[[decision]]
 id = "svg-to-shapes-2026-12-25"
 reason = "ppt_add_svg makes a drawing written as SVG into a slide's own shapes: a rect, circle, line, path or text the preset, line, freeform or text box it is, a g with an id a group, text centred over a shape that shape's text, a hex equal to one theme colour that theme colour; each id names its shape and is a $ref for later ops, an id used twice none, and what is not made is said by element; 0.1 kept an SVG as a picture only, as ppt_add_picture still does; asked by the user 2026-12-24 (round 75)"
 

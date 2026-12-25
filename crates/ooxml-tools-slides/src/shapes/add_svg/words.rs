@@ -2,7 +2,9 @@
 //! distance, then each text box put so that its baselines are the SVG's; and a text that stands
 //! in the middle of a shape moved into it, where it then shows the same lines in the same
 //! place -- its line breaks kept, so that a wider shape keeps its lines, and wrapping on, so that
-//! new text stays inside. A text that stays apart over a shape is counted, with why.
+//! new text stays inside. A text that stays apart over a shape is counted, with why. One with a
+//! width of its own wraps there in a box as wide, or in its shape at that width, and its lines
+//! and height are what the layout says of it.
 //!
 //! Must not: lay text out itself (`ooxml_slides_layout` does).
 
@@ -10,7 +12,7 @@ use super::super::emu;
 use super::{bounds, Box4, Kind, Node};
 use crate::edit::Working;
 use crate::text::spec::with_lines;
-use ooxml_drawingml::svg_design::{Form, Shape, TextBlock};
+use ooxml_drawingml::svg_design::{Alt, Form, Shape, TextBlock};
 use ooxml_drawingml::text_format::{FrameFormat, ParagraphFormat, RunFormat};
 use ooxml_slides::new_shapes::{text_box, Autofit, NewShape};
 use ooxml_slides_layout::fit::TextFit;
@@ -63,15 +65,21 @@ impl Laid {
 #[derive(Debug, Clone)]
 pub(super) struct Words {
     pub block: TextBlock,
+    /// How a person finds it in the SVG.
+    pub label: String,
+    /// Whether the shape it stands over has room for it, where that was looked at.
+    pub fits: Option<bool>,
     /// Line spacing, times single.
     spacing: Option<f64>,
     laid: Laid,
 }
 
 impl Words {
-    pub(super) fn new(block: TextBlock) -> Words {
+    pub(super) fn new(block: TextBlock, label: String) -> Words {
         Words {
             block,
+            label,
+            fits: None,
             spacing: None,
             laid: Laid::default(),
         }
@@ -82,8 +90,14 @@ impl Words {
         self.block.lines.iter().flatten().map(|r| r.size).fold(1.0, f64::max)
     }
 
+    /// How many lines it takes.
+    pub(super) fn lines(&self) -> usize {
+        self.laid.lines.len()
+    }
+
     /// Its text box's frame before it is turned: left, top, width, height. One of several lines
-    /// wraps, as wide as the longest and a letter more; one line runs on.
+    /// wraps, as wide as the longest and a letter more; one line runs on; one with a width of its
+    /// own is as wide as that.
     pub(super) fn frame(&self) -> [f64; 4] {
         let more = match (self.block.lines.len(), self.laid.width > 0.0) {
             (1, _) => 0.0,
@@ -91,7 +105,8 @@ impl Words {
             // (not laid out yet: wide enough that no line wraps)
             (_, false) => UNMEASURED,
         };
-        let (w, h) = (self.laid.width + more, self.laid.height);
+        let w = self.block.width.unwrap_or(self.laid.width + more);
+        let h = self.laid.height;
         let left = -w * f64::from(self.block.side + 1) / 2.0;
         // from its place on the first baseline to its middle, turned with it
         let (dx, dy) = (left + w / 2.0, h / 2.0 - self.laid.first);
@@ -139,7 +154,7 @@ impl Words {
         let frame = FrameFormat {
             insets: Some([0; 4]),
             anchor: Some("t"),
-            wrap: Some(self.block.lines.len() > 1),
+            wrap: Some(self.block.lines.len() > 1 || self.block.width.is_some()),
             ..FrameFormat::default()
         };
         let align = match self.block.side {
@@ -151,14 +166,15 @@ impl Words {
     }
 
     /// The element of `shape` with these lines in its middle; its insets PowerPoint's own, less
-    /// where the text needs the room.
+    /// where the text needs the room -- or what leaves it the width it has of its own.
     pub(super) fn inside(&self, element: &Element, shape: &Shape) -> Option<Element> {
         let (across, down) = room(shape);
         let inset = |room: f64, text: f64, own: f64| emu(((room - text) / 2.0 - 0.5).clamp(0.0, own));
-        let (side, end) = (
-            inset(across, self.laid.width, INSETS.0),
-            inset(down, self.laid.height, INSETS.1),
-        );
+        let side = match self.block.width {
+            Some(width) => emu(((across - width) / 2.0).max(0.0)),
+            None => inset(across, self.laid.width, INSETS.0),
+        };
+        let end = inset(down, self.laid.height, INSETS.1);
         let frame = FrameFormat {
             insets: Some([side, end, side, end]),
             anchor: Some("ctr"),
@@ -232,7 +248,7 @@ pub(super) fn settled(
     if apart {
         return Ok((nodes, Stayed::new()));
     }
-    let (mut moves, mut why) = moves(&nodes, slide);
+    let (mut moves, mut why, mut fits) = moves(&nodes, slide);
     if !moves.is_empty() {
         let laid = trial(working, &moved(nodes.clone(), &moves))?;
         let mut texts = HashMap::new();
@@ -243,11 +259,13 @@ pub(super) fn settled(
             let both = texts.get(text).zip(laid.get(shape));
             let stays = both.is_some_and(|(before, after)| same(before, after));
             if !stays {
+                fits.insert(*text, false);
                 why.push("it does not fit in the shape's text area");
             }
             stays
         });
     }
+    each_text(&mut nodes, &mut |id, words| words.fits = fits.get(&id).copied());
     let mut stayed = Stayed::new();
     for reason in why {
         *stayed.entry(reason).or_default() += 1;
@@ -275,12 +293,13 @@ fn each_text(nodes: &mut [Node], change: &mut dyn FnMut(u64, &mut Words)) {
     }
 }
 
-/// Which text goes into which shape, by their ids, and why those over a shape do not.
-fn moves(nodes: &[Node], slide: (f64, f64)) -> (HashMap<u64, u64>, Vec<&'static str>) {
+/// Which text goes into which shape, by their ids, why those over a shape do not, and whether
+/// the shape under each has room for it.
+fn moves(nodes: &[Node], slide: (f64, f64)) -> (HashMap<u64, u64>, Vec<&'static str>, HashMap<u64, bool>) {
     let mut all = Vec::new();
     super::every(nodes, &mut all);
     let all: Vec<(&Node, Box4)> = all.into_iter().map(|n| (n, bounds(n))).collect();
-    let (mut moves, mut why) = (HashMap::new(), Vec::new());
+    let (mut moves, mut why, mut fits) = (HashMap::new(), Vec::new(), HashMap::new());
     let meet = |a: &Box4, b: &Box4| a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
     for (at, (node, own)) in all.iter().enumerate() {
         let Kind::Text(words) = &node.kind else { continue };
@@ -310,6 +329,8 @@ fn moves(nodes: &[Node], slide: (f64, f64)) -> (HashMap<u64, u64>, Vec<&'static 
         let leeway = leeway(words);
         let centred = off.0.abs() <= leeway && off.1.abs() <= leeway;
         let (across, down) = room(look);
+        let held = words.block.width.unwrap_or(words.laid.width) <= across && words.laid.height <= down;
+        fits.insert(node.id, held);
         let reason = if turned {
             "it or the shape is turned"
         } else if company {
@@ -318,7 +339,7 @@ fn moves(nodes: &[Node], slide: (f64, f64)) -> (HashMap<u64, u64>, Vec<&'static 
             "something is drawn between it and the shape"
         } else if !centred || words.block.side != 0 && words.block.lines.len() > 1 {
             "it is not centred in the shape (text-anchor=\"middle\" at its middle)"
-        } else if words.laid.width > across || words.laid.height > down {
+        } else if !held {
             "it does not fit in the shape's text area"
         } else {
             moves.insert(node.id, shape);
@@ -326,18 +347,18 @@ fn moves(nodes: &[Node], slide: (f64, f64)) -> (HashMap<u64, u64>, Vec<&'static 
         };
         why.push(reason);
     }
-    (moves, why)
+    (moves, why, fits)
 }
 
 /// `nodes` with each text of `moves` in its shape, whose ids it leaves there; a group left with
 /// one member is that member.
 fn moved(mut nodes: Vec<Node>, moves: &HashMap<u64, u64>) -> Vec<Node> {
-    type Texts = HashMap<u64, (Words, Vec<String>)>;
+    type Texts = HashMap<u64, (Words, Vec<String>, Alt)>;
     fn taken(nodes: &mut Vec<Node>, moves: &HashMap<u64, u64>, out: &mut Texts) {
         nodes.retain_mut(|node| {
             match (&mut node.kind, moves.get(&node.id)) {
                 (Kind::Text(words), Some(shape)) => {
-                    out.insert(*shape, (words.clone(), take(&mut node.ids)));
+                    out.insert(*shape, (words.clone(), take(&mut node.ids), take(&mut node.alt)));
                     return false;
                 }
                 (Kind::Group(members), _) => taken(members, moves, out),
@@ -350,8 +371,9 @@ fn moved(mut nodes: Vec<Node>, moves: &HashMap<u64, u64>) -> Vec<Node> {
         for node in nodes {
             match &mut node.kind {
                 Kind::Shape(_, inside) => {
-                    if let Some((words, ids)) = texts.remove(&node.id) {
+                    if let Some((words, ids, alt)) = texts.remove(&node.id) {
                         node.ids.extend(ids);
+                        node.alt.over(alt);
                         *inside = Some(words);
                     }
                 }
@@ -362,6 +384,8 @@ fn moved(mut nodes: Vec<Node>, moves: &HashMap<u64, u64>) -> Vec<Node> {
                         // (it goes by the group's name: what a person called the whole)
                         only.ids.splice(0..0, take(&mut node.ids));
                         only.name = take(&mut node.name);
+                        node.alt.over(take(&mut only.alt));
+                        only.alt = take(&mut node.alt);
                         *node = only;
                     }
                 }

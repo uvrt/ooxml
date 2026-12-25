@@ -20,7 +20,7 @@ fn host() -> HostSession {
     s
 }
 
-fn add(s: &HostSession, svg: &str, more: Value) -> Value {
+pub fn add(s: &HostSession, svg: &str, more: Value) -> Value {
     let mut arguments = json!({"doc": "d1", "slide": "$s", "svg": svg});
     for (key, value) in more.as_object().unwrap() {
         arguments[key] = value.clone();
@@ -74,7 +74,7 @@ fn apart(a: &tiny_skia::Pixmap, b: &tiny_skia::Pixmap) -> f64 {
 }
 
 /// The slides of `s`'s deck as SVG.
-fn slides(s: &HostSession) -> Vec<String> {
+pub fn slides(s: &HostSession) -> Vec<String> {
     let saved = s.save(&DocId::parse("d1").unwrap()).unwrap().data;
     let deck = ooxml_slides::Deck::read(Package::open(Arc::from(saved), &Limits::default()).unwrap()).unwrap();
     ooxml_oracle::slides_svg::deck_svgs(&deck).unwrap()
@@ -148,12 +148,12 @@ fn each_drawing_looks_the_same_on_its_slide() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-fn svg(inner: &str) -> String {
+pub fn svg(inner: &str) -> String {
     format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 960 540'>{inner}</svg>")
 }
 
 /// What `inner` makes on the blank slide of a deck of its own: the host and the reply.
-fn made(inner: &str) -> (HostSession, Value) {
+pub fn made(inner: &str) -> (HostSession, Value) {
     let s = host();
     let reply = add(&s, &svg(inner), json!({}));
     assert_eq!(reply["ok"], json!(true), "{reply:#}");
@@ -161,13 +161,13 @@ fn made(inner: &str) -> (HostSession, Value) {
 }
 
 /// The blank slide's part.
-fn slide(s: &HostSession) -> String {
+pub fn slide(s: &HostSession) -> String {
     let own = part(s, "/slides/");
     own.rsplit("<p:sld ").next().unwrap().to_owned()
 }
 
 /// The shape of `xml` named `name`, from its name to the end of it.
-fn named<'x>(xml: &'x str, name: &str) -> &'x str {
+pub fn named<'x>(xml: &'x str, name: &str) -> &'x str {
     let from = xml.find(&format!(" name=\"{name}\"")).unwrap();
     let rest = &xml[from..];
     &rest[..rest.find("</p:sp>").unwrap_or(rest.len())]

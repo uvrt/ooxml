@@ -2,8 +2,8 @@
 //! shapes, in one undo step. `ooxml_drawingml::svg_design` says what the SVG draws; here each
 //! thing gets its id, its name (the SVG's id) and its ref, its colours the theme's where they
 //! are the same ([`paint`]), its text laid out, put where the SVG has it and moved into the
-//! shape it stands in ([`words`]); and the reply says what was made, what was not, and which
-//! text stayed apart, with why.
+//! shape it stands in ([`words`]), its `title` and `desc` the alternative text; and the reply says
+//! what was made, what was not, how tall a text that wraps is, and which text stayed apart, with why.
 //!
 //! Must not: read SVG, write DrawingML itself (`ooxml_slides::new_shapes`, `shape_props`), or
 //! change anything the slide has.
@@ -16,8 +16,9 @@ use crate::call::DeckCall;
 use crate::checks::Measuring;
 use crate::edit::{DeckEdit, Working};
 use crate::place::{host_at, Host};
+use crate::shapes::set_shape::nv_tag;
 use ooxml_drawingml::freeform::Freeform;
-use ooxml_drawingml::svg_design::{self, Design, Form, Item, Made, Note, Shape};
+use ooxml_drawingml::svg_design::{self, Alt, Design, Form, Item, Made, Note, Shape};
 use ooxml_drawingml::svg_picture::{looks_like_svg, parse_svg, SVG_NS};
 use ooxml_slides::new_parts::default_language;
 use ooxml_slides::new_shapes::{default_name, group, shape_name, with_shapes_added, FREEFORM_NAME, TEXT_BOX_NAME};
@@ -26,6 +27,7 @@ use ooxml_slides_layout::SheetContext;
 use ooxml_tools::refs::{fold_ref, is_ref_name};
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_tools_pictures::image_blob;
+use ooxml_xml::owned::Owned;
 use ooxml_xml::{Element, Tree};
 use paint::Palette;
 use serde_json::{json, Map, Value};
@@ -36,8 +38,10 @@ use words::{Laid, Words};
 const WHERE: &str = "tools-slides:add_svg";
 /// The largest SVG read, in bytes.
 const LIMIT: usize = 1024 * 1024;
-/// The most elements a note names, and the most names said without a ref.
+/// The most names said without a ref, and the most texts said to wrap.
 const NAMED: usize = 20;
+/// The most elements a note names: those that take most of the slide.
+const NOTED: usize = 5;
 /// The SVG a refusal gives as one that works.
 const EXAMPLE: &str = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 960 540\"><rect id=\"card\" x=\"60\" \
                        y=\"60\" width=\"200\" height=\"80\" rx=\"8\" fill=\"var(--accent1)\"/></svg>";
@@ -158,6 +162,8 @@ struct Node {
     name: String,
     /// The SVG's ids it goes by.
     ids: Vec<String>,
+    /// Its alternative text.
+    alt: Alt,
     kind: Kind,
 }
 
@@ -253,8 +259,28 @@ impl SvgEdit<'_> {
         laid.ok_or_else(|| ToolError::internal(format!("{} cannot be laid out", host.part), WHERE))
     }
 
-    /// The element of `node`.
+    /// The element of `node`, with its alternative text: its `desc` and its `title`, or the one
+    /// it has as the text PowerPoint shows.
     fn element(&self, node: &Node) -> Result<Element, ToolError> {
+        let made = self.undescribed(node)?;
+        let (title, text) = match (&node.alt.title, &node.alt.desc) {
+            (Some(title), Some(desc)) => (Some(title), desc),
+            (Some(one), None) | (None, Some(one)) => (None, one),
+            (None, None) => return Ok(made),
+        };
+        let mut owned = Owned::open(&made);
+        let named = owned
+            .child(nv_tag(made.name().local()))
+            .and_then(|nv| nv.child("cNvPr"));
+        let named = named.ok_or_else(|| ToolError::internal(format!("{} has no name", node.name), WHERE))?;
+        named.set_attr("descr", text);
+        if let Some(title) = title {
+            named.set_attr("title", title);
+        }
+        Ok(owned.close())
+    }
+
+    fn undescribed(&self, node: &Node) -> Result<Element, ToolError> {
         let lost = || ToolError::internal(format!("{} has no properties", node.name), WHERE);
         match &node.kind {
             Kind::Shape(shape, words) => {
@@ -382,13 +408,14 @@ fn numbered(items: Vec<Item>, ids: &mut impl Iterator<Item = u64>, names: &mut N
         };
         let kind = match item.made {
             Made::Shape(shape) => Kind::Shape(shape, None),
-            Made::Text(block) => Kind::Text(Words::new(block)),
+            Made::Text(block) => Kind::Text(Words::new(block, item.label)),
             Made::Group(members) => Kind::Group(numbered(members, ids, names)),
         };
         out.push(Node {
             id,
             name,
             ids: item.ids,
+            alt: item.alt,
             kind,
         });
     }
@@ -523,12 +550,54 @@ fn said(
         "not_made": noted(&notes, true),
         "approximated": noted(&notes, false),
         "text_apart": apart,
+        "wrapped": wrapped(&all),
         "fonts": palette.fonts_said(),
         "theme_colours": Some(palette.themed).filter(|n| *n > 0),
     });
     // (what there is nothing to say of is left out)
     if let Some(object) = out.as_object_mut() {
         object.retain(|_, v| !v.is_null() && v.as_object().is_none_or(|o| !o.is_empty()));
+    }
+    out
+}
+
+/// Each text of `all` that has a width of its own, by its id (or place) in the SVG: its lines,
+/// its box on the slide -- what comes below it begins there --, and whether the shape it stands
+/// over has room for it.
+fn wrapped(all: &[&Node]) -> Map<String, Value> {
+    let words = all.iter().filter_map(|node| match &node.kind {
+        Kind::Text(words) | Kind::Shape(_, Some(words)) => Some(words),
+        _ => None,
+    });
+    let mut out = Map::new();
+    let mut more = 0;
+    for words in words.filter(|w| w.block.width.is_some()) {
+        if out.len() >= NAMED {
+            more += 1;
+            continue;
+        }
+        let tenths = |v: f64| {
+            let v = (v * 10.0).round() / 10.0;
+            if v.fract() == 0.0 {
+                json!(super::emu(v) / 12_700)
+            } else {
+                json!(v)
+            }
+        };
+        let mut said = json!({"lines": words.lines(), "box": words.frame().map(tenths)});
+        if let (Some(fits), Some(said)) = (words.fits, said.as_object_mut()) {
+            said.insert("fits".to_owned(), json!(fits));
+        }
+        let mut name = words.label.clone();
+        let mut number = 2;
+        while out.contains_key(&name) {
+            name = format!("{} ({number})", words.label);
+            number += 1;
+        }
+        out.insert(name, said);
+    }
+    if more > 0 {
+        out.insert("more".to_owned(), json!(more));
     }
     out
 }
@@ -543,12 +612,22 @@ fn listed(each: impl Iterator<Item = String>) -> String {
     out
 }
 
-/// `notes` of what is missing (or not exact), each with the elements it holds for.
+/// `notes` of what is missing (or not exact), each with the elements it holds for: the largest
+/// first, then how many more.
 fn noted(notes: &[Note], missing: bool) -> Map<String, Value> {
-    let mut out: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    let mut out: BTreeMap<&str, Vec<&Note>> = BTreeMap::new();
     for note in notes.iter().filter(|n| n.missing == missing) {
-        out.entry(note.what).or_default().push(note.label.clone());
+        out.entry(&note.what).or_default().push(note);
     }
-    let said = |(what, labels): (&str, Vec<String>)| (what.to_owned(), json!(listed(labels.into_iter())));
+    let said = |(what, mut of): (&str, Vec<&Note>)| {
+        // (a stable sort: among equals the first in the SVG)
+        of.sort_by(|a, b| b.size.total_cmp(&a.size));
+        let named: Vec<&str> = of.iter().take(NOTED).map(|n| n.label.as_str()).collect();
+        let mut text = named.join(", ");
+        if of.len() > NOTED {
+            text.push_str(&format!(" and {} more", of.len() - NOTED));
+        }
+        (what.to_owned(), json!(text))
+    };
     out.into_iter().map(said).collect()
 }

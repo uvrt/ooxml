@@ -24,6 +24,7 @@ mod open_sans;
 mod pull_parts;
 mod scene_goldens;
 mod slides_add_svg;
+mod slides_add_svg_text;
 mod slides_agent;
 mod slides_batch_refs;
 mod slides_checked;

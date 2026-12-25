@@ -3,8 +3,9 @@
 //! `ellipse` an ellipse, a `line` a line, a `polyline`, `polygon` or `path` a freeform -- a
 //! rectangle, a diamond or a line where that is what it draws --, a `text` its lines
 //! ([`text`]), a `g` with an id a group; with the fill, outline and shadow each has
-//! ([`paint`]) after its transforms, its styles ([`style`]) and `use`; and what of the SVG
-//! was not made, or not exactly, said by element ([`Note`]).
+//! ([`paint`]) after its transforms, its styles ([`style`]) and `use`, its `title` and `desc`
+//! ([`Alt`]); and what of the SVG was not made, or not exactly, said by element ([`Note`]), an
+//! attribute or property nothing reads too ([`unread`]).
 //!
 //! The SVG is untrusted: limits on elements, depth and shapes, `use` counted as often as it is
 //! drawn; nothing outside the SVG is read.
@@ -17,13 +18,15 @@ mod geometry;
 mod paint;
 mod style;
 mod text;
+mod unread;
 
 use crate::freeform::{Freeform, Point};
 use crate::svg_picture::{native_size, SvgError};
 use affine::Affine;
 use ooxml_colour::spec::{scheme_colour, DECK_SCHEMES};
 use ooxml_xml::Element;
-use std::collections::HashMap;
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 use style::Document;
 use svgtypes::{Align, AspectRatio, Length, LengthUnit, ViewBox};
@@ -41,7 +44,7 @@ pub const MAX_DEPTH: usize = 32;
 
 /// What each element has from the one that holds it, where it says nothing itself.
 const INHERITED: &str = "color dominant-baseline fill fill-opacity fill-rule font-family font-size font-style \
-                         font-weight letter-spacing marker-end marker-mid marker-start paint-order space stroke \
+                         font-weight letter-spacing line-height marker-end marker-mid marker-start paint-order space stroke \
                          stroke-dasharray stroke-linecap stroke-linejoin stroke-opacity stroke-width text-anchor \
                          text-decoration text-transform visibility white-space writing-mode";
 
@@ -49,6 +52,9 @@ const INHERITED: &str = "color dominant-baseline fill fill-opacity fill-rule fon
 const UNDRAWN: &str =
     "title desc metadata defs style symbol linearGradient radialGradient filter clipPath mask marker \
                        pattern view";
+
+/// The elements that draw something, or hold what does.
+const DRAWN: &str = "g a svg use rect circle ellipse line polyline polygon path text";
 
 /// A drawing read.
 #[derive(Debug, Clone, PartialEq)]
@@ -67,8 +73,31 @@ pub struct Item {
     /// How a person finds it in the SVG: its id, or its element and which one of those it is
     /// (`rect 3`).
     pub label: String,
+    /// What it shows, in words.
+    pub alt: Alt,
     /// What it is.
     pub made: Made,
+}
+
+/// What an element's own `title` and `desc` say of it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Alt {
+    /// Its `title`.
+    pub title: Option<String>,
+    /// Its `desc`.
+    pub desc: Option<String>,
+}
+
+impl Alt {
+    /// These words, then `inner`'s, of what became one with it: none is lost.
+    pub fn over(&mut self, inner: Alt) {
+        for (own, inner) in [(&mut self.title, inner.title), (&mut self.desc, inner.desc)] {
+            *own = match (own.take(), inner) {
+                (Some(own), Some(inner)) if own != inner => Some(format!("{own}; {inner}")),
+                (own, inner) => own.or(inner),
+            };
+        }
+    }
 }
 
 /// What an element is made as.
@@ -192,8 +221,10 @@ pub struct TextBlock {
     pub side: i8,
     /// The first line's place on its baseline.
     pub at: Point,
-    /// From one baseline to the next, points, where it has several.
+    /// From one baseline to the next, points, where the SVG says it.
     pub pitch: Option<f64>,
+    /// How wide a line may get before it wraps, points; `None`: as wide as it is.
+    pub width: Option<f64>,
     /// Its turn, degrees clockwise.
     pub degrees: f64,
 }
@@ -220,12 +251,14 @@ pub struct Run {
 }
 
 /// What of an element was not made, or not exactly.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Note {
     /// The element ([`Item::label`]).
     pub label: String,
     /// What, in words that hold for every element with the same.
-    pub what: &'static str,
+    pub what: Cow<'static, str>,
+    /// How much of the slide the element takes, square points, about.
+    pub size: f64,
     /// Whether it is missing from what was made; else it is there, not exactly.
     pub missing: bool,
 }
@@ -285,14 +318,15 @@ impl Around {
     }
 }
 
-/// Whether a property's value is one to say something of.
-type Stated = fn(&str) -> bool;
-
 /// Reads the elements in the order they are drawn.
 struct Reader<'a, 't> {
     document: Document<'a>,
     theme: Theme<'t>,
     notes: Vec<Note>,
+    /// What was noted, by element.
+    noted: HashSet<(String, Cow<'static, str>)>,
+    /// What each element looked at states that is not read.
+    unread: HashMap<usize, Vec<(Cow<'static, str>, bool)>>,
     seen: usize,
     /// How much text was read.
     letters: usize,
@@ -321,6 +355,8 @@ pub fn read(root: &Element, area: (f64, f64, f64, f64), theme: Theme<'_>) -> Res
         document,
         theme,
         notes: Vec::new(),
+        noted: HashSet::new(),
+        unread: HashMap::new(),
         seen: 0,
         letters: 0,
         outlines: 0,
@@ -336,8 +372,19 @@ pub fn read(root: &Element, area: (f64, f64, f64, f64), theme: Theme<'_>) -> Res
         copied: false,
     };
     let around = reader.within(0, &around);
+    let label = reader.label(0);
+    reader.unread(0, &label);
+    if reader.alt(0) != Alt::default() {
+        reader.note(
+            &label,
+            "the whole drawing has no shape for its title: give a g one",
+            true,
+        );
+    }
+    reader.resources();
+    let before = reader.notes.len();
     let items = reader.children(0, &around)?;
-    if items.is_empty() && reader.notes.is_empty() {
+    if items.is_empty() && reader.notes.len() == before {
         return Err(SvgError("the SVG draws nothing".to_owned()));
     }
     Ok(Design {
@@ -378,15 +425,58 @@ impl<'a> Reader<'a, '_> {
         self.document.node(at)?.get(property)
     }
 
-    fn note(&mut self, label: &str, what: &'static str, missing: bool) {
-        let note = Note {
-            label: label.to_owned(),
-            what,
-            missing,
-        };
-        if !self.notes.contains(&note) {
-            self.notes.push(note);
+    fn note(&mut self, label: &str, what: impl Into<Cow<'static, str>>, missing: bool) {
+        let what = what.into();
+        if self.noted.insert((label.to_owned(), what.clone())) {
+            self.notes.push(Note {
+                label: label.to_owned(),
+                what,
+                size: 0.0,
+                missing,
+            });
         }
+    }
+
+    /// Notes what the gradients, their stops and the markers state that is not read, and the
+    /// rules of a `style` that are not.
+    fn resources(&mut self) {
+        for at in 0..self.document.len() {
+            let tag = self.document.node(at).map_or("", |n| n.tag()).to_owned();
+            match tag.as_str() {
+                "linearGradient" | "radialGradient" | "stop" | "marker" => {
+                    let label = self.label(at);
+                    self.unread(at, &label);
+                }
+                _ => {}
+            }
+        }
+        for what in self.document.unmatched.clone() {
+            self.note("style", what, false);
+        }
+    }
+
+    /// What the `title` and `desc` in `at` say, white space as one space.
+    fn alt(&mut self, at: usize) -> Alt {
+        let mut alt = Alt::default();
+        let children = self
+            .document
+            .node(at)
+            .map(|n| n.children.as_slice())
+            .unwrap_or_default();
+        for child in children.iter().filter_map(|c| self.document.node(*c)) {
+            let own = match child.tag() {
+                "title" => &mut alt.title,
+                "desc" => &mut alt.desc,
+                _ => continue,
+            };
+            let text = child.element.text_content();
+            self.letters += text.len();
+            let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            if own.is_none() && !text.is_empty() {
+                *own = Some(text);
+            }
+        }
+        alt
     }
 
     /// Element `at` counted, and how a person finds it.
@@ -471,7 +561,11 @@ impl<'a> Reader<'a, '_> {
         }
         let label = self.label(at);
         let own = self.within(at, around);
-        self.unmade(at, &label);
+        let noted = self.notes.len();
+        if DRAWN.split(' ').any(|t| t == tag) {
+            self.unread(at, &label);
+        }
+        let alt = self.alt(at);
         let hidden = matches!(own.get("visibility"), Some("hidden" | "collapse")) || own.opacity <= 0.0;
         let mut items = match tag.as_str() {
             "g" | "a" => {
@@ -492,7 +586,7 @@ impl<'a> Reader<'a, '_> {
             "text" => self.text(at, &own, &label),
             other => {
                 self.note(&label, foreign(other), true);
-                return Ok(Vec::new());
+                Vec::new()
             }
         };
         if matches!(tag.as_str(), "g" | "a" | "svg" | "use") {
@@ -500,52 +594,38 @@ impl<'a> Reader<'a, '_> {
         }
         self.made += items.iter().filter(|i| i.label == label).count();
         self.limited(around.depth)?;
-        Ok(self.identified(at, around, label, items))
+        let size = if items.is_empty() {
+            let side = |name: &str, whole: f64| self.said(at, name).and_then(|v| own.length(v, whole));
+            let sides = side("width", own.view.0).zip(side("height", own.view.1));
+            sides.map_or(0.0, |(w, h)| w * h * own.matrix.scale().powi(2))
+        } else {
+            items.iter().map(taken).sum()
+        };
+        for note in self.notes.iter_mut().skip(noted).filter(|n| n.label == label) {
+            note.size = if size.is_finite() { size } else { 0.0 };
+        }
+        Ok(self.identified(at, around, label, alt, items))
     }
 
-    /// `items`, what the element `at` made, under its id: the one it made, or a group of them.
-    fn identified(&self, at: usize, around: &Around, label: String, mut items: Vec<Item>) -> Vec<Item> {
+    /// `items`, what the element `at` made, under its id and with its words: the one it made, or
+    /// a group of them.
+    fn identified(&self, at: usize, around: &Around, label: String, mut alt: Alt, mut items: Vec<Item>) -> Vec<Item> {
         let id = self.said(at, "id").filter(|_| !around.copied).map(str::to_owned);
-        let Some(id) = id else {
-            return items;
-        };
-        if let [item] = items.as_mut_slice() {
-            item.ids.insert(0, id);
+        if items.is_empty() || (id.is_none() && alt == Alt::default()) {
             return items;
         }
-        if items.is_empty() {
+        if let [item] = items.as_mut_slice() {
+            item.ids.splice(0..0, id);
+            alt.over(std::mem::take(&mut item.alt));
+            item.alt = alt;
             return items;
         }
         vec![Item {
-            ids: vec![id],
+            ids: id.into_iter().collect(),
             label,
+            alt,
             made: Made::Group(items),
         }]
-    }
-
-    /// What `at` states that no shape has, noted.
-    fn unmade(&mut self, at: usize, label: &str) {
-        let stated: Stated = |v| !matches!(v, "none" | "normal");
-        let table = [
-            ("clip-path", stated, "clip-path is not made: the shape is whole"),
-            ("mask", stated, "mask is not made: the shape is whole"),
-            (
-                "transform-origin",
-                stated,
-                "transform-origin is not read: use rotate(angle x y)",
-            ),
-            ("mix-blend-mode", stated, "mix-blend-mode is not made"),
-        ];
-        self.note_stated(at, label, &table, true);
-    }
-
-    /// Notes each of `table` whose property `at` states so that its test holds.
-    fn note_stated(&mut self, at: usize, label: &str, table: &[(&str, Stated, &'static str)], missing: bool) {
-        for (name, holds, what) in table {
-            if self.said(at, name).is_some_and(holds) {
-                self.note(label, what, missing);
-            }
-        }
     }
 
     /// What is said of a `g` itself, as its members can have it: a shadow falls from the
@@ -629,15 +709,42 @@ impl Around {
     }
 }
 
+/// Why nothing moves.
+const STILL: &str = "scripts and animations are not made: the drawing stands still";
+
 /// Why an element `tag`, which no shape is like, is not made.
-fn foreign(tag: &str) -> &'static str {
+fn foreign(tag: &str) -> Cow<'static, str> {
     match tag {
-        "image" => "pictures are not made: ppt_add_picture places one",
-        "foreignObject" => "HTML is not made: use text and shapes",
-        "script" | "set" | "animate" | "animateMotion" | "animateTransform" => {
-            "scripts and animations are not made: the drawing stands still"
+        "image" => "pictures are not made: ppt_add_picture places one".into(),
+        "foreignObject" => "HTML is not made: use text and shapes".into(),
+        "script" | "set" | "animate" | "animateMotion" | "animateTransform" => STILL.into(),
+        _ => format!(
+            "{} is not an element made into a shape",
+            tag.chars().take(40).collect::<String>()
+        )
+        .into(),
+    }
+}
+
+/// How much of the slide `item` takes, square points, about: its box, a text's by its letters.
+fn taken(item: &Item) -> f64 {
+    match &item.made {
+        Made::Group(members) => members.iter().map(taken).sum(),
+        Made::Text(block) => {
+            let runs = block.lines.iter().flatten();
+            runs.map(|r| r.text.chars().map(|_| 0.6).sum::<f64>() * r.size * r.size)
+                .sum()
         }
-        _ => "not an element made into a shape",
+        Made::Shape(shape) => match &shape.form {
+            Form::Preset {
+                frame: [_, _, w, h], ..
+            } => w * h,
+            Form::Path(path) => {
+                let (x0, y0, x1, y1) = path.extent();
+                (x1 - x0) * (y1 - y0)
+            }
+            Form::Line(p, q) => (p.0 - q.0).hypot(p.1 - q.1) * shape.stroke.as_ref().map_or(1.0, |s| s.width),
+        },
     }
 }
 
