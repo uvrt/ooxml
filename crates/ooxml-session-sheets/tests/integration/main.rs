@@ -35,4 +35,5 @@ mod served;
 mod sheet_marks;
 mod sheet_ops;
 mod table_ends;
+mod typed_formulas;
 mod writers;

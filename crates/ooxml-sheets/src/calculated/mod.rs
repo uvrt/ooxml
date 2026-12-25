@@ -37,6 +37,7 @@ mod versions;
 use crate::address::format_cell;
 use crate::book::{decode_xstring, Cache, SharedStrings, StaleReason};
 use crate::cells::{number_of, shared_index, CellData, ReadSettings};
+use crate::formula::brackets::Written;
 use crate::source::{meet, Regions, SourceCache};
 use crate::store::{CellRef, FormulaKind, Kind};
 use crate::{Area, Cell, SheetsError, Workbook};
@@ -58,7 +59,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
-use tables::{Placed, Written};
+use tables::Placed;
 use versions::Room;
 pub use versions::Versions;
 
