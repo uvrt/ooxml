@@ -1,1 +1,1 @@
-- Saving a workbook whose formulas were calculated takes less time and memory, and saving the same version again only copies it. `save_document` now checks each calculated value in the written file against the calculation, asked again.
+- Saving a workbook with many outdated formulas takes less time and memory, and saving the same version again only copies it. The first save after an edit that outdates few formulas takes slightly longer. `save_document` now checks each calculated value in the written file against the calculation's results.
