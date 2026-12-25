@@ -958,6 +958,7 @@ dependencies = [
  "foldhash",
  "libm",
  "ooxml-base",
+ "ooxml-xml",
  "serde_json",
 ]
 

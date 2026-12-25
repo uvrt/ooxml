@@ -1,11 +1,13 @@
 //! Formulas read and calculated on a tiny sheet: for any text, one to a line and each in a
 //! cell of its own (A1, A2, ...), no panic and no endless work, the tokens joined give the
-//! text back, and every cell has the same value whether the first or the last is asked first.
+//! text back, and every cell has the same value whether the first or the last is asked first, in
+//! a workbook whose saved values stay unless the clock is behind them (every second cell has one)
+//! too.
 //! Seeded with the formulas Excel was measured with (tools/fuzz_seeds.py).
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
-use ooxml_formula::{tokens, Area, Calculation, Cell, Cells, Content, Formula, Formulas, Reason, Setup, Value};
+use ooxml_formula::{tokens, Area, Calculation, Cell, Cells, Clock, Content, Formula, Formulas, Reason, Setup, Value};
 use std::sync::Arc;
 
 struct Column(Vec<Arc<Formula>>);
@@ -31,6 +33,10 @@ impl Cells for Column {
         Arc::clone(&self.0[at.row as usize - 1])
     }
 
+    fn saved(&self, at: Cell) -> Option<Value> {
+        (at.row % 2 == 0).then(|| Value::Number(f64::from(at.row)))
+    }
+
     fn next(&self, area: &Area, after: Option<Cell>) -> Option<(Cell, Content)> {
         let rows = u32::try_from(self.0.len()).unwrap().max(8).min(area.last.row);
         let start = after.map_or((area.first.row, 0), |cell| (cell.row, cell.column));
@@ -42,7 +48,7 @@ impl Cells for Column {
     }
 
     fn sheet(&self, prefix: &str) -> Result<u32, Reason> {
-        if prefix == "D" { Ok(1) } else { Err(Reason::Reference) }
+        if prefix == "D" || prefix == "E" { Ok(1) } else { Err(Reason::Reference) }
     }
 
     fn named(&self, text: &str, at: Cell) -> Result<Area, Reason> {
@@ -61,7 +67,14 @@ fuzz_target!(|data: &[u8]| {
         }
     }
     let sheet = Column(lines.iter().enumerate().map(|(row, line)| formulas.read(line, at(row))).collect());
-    let setup = Setup { cells: 100_000, bytes: usize::MAX, en_us: data.len() % 5 != 0 };
+    let setup = Setup {
+        cells: 100_000,
+        bytes: 1 << 26,
+        en_us: data.len() % 5 != 0,
+        from_1904: data.len() % 7 == 0,
+        clock: (data.len() % 3 != 0).then_some(Clock { today: 46_380.0, now: 46_380.25 }),
+        keeps: data.len() % 2 == 0,
+    };
     let all = |rows: &mut dyn Iterator<Item = usize>| -> Option<Vec<(usize, Value)>> {
         let mut calculation = Calculation::new(&sheet, &Never, setup);
         let mut values = rows.map(|row| Some((row, calculation.value(at(row)).ok()?))).collect::<Option<Vec<_>>>()?;

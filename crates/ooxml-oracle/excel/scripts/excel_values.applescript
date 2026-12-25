@@ -13,6 +13,7 @@
 --   text|Fmt|B1:B9|/path/shown.txt    the same, each cell's text as Excel shows it through its
 --                                      number format (`string value`, Range.Text: keep the
 --                                      column wide, or Excel shows #### for a number)
+--   again|Calc|A1:B3|/path/shown.txt  Excel's `calculate` first, then as read
 -- Prints "done" when every step ran and the workbook was saved as <out.xlsx>.  Opening and
 -- saving are as excel_resave.applescript does them (see its notes: the workbook saved by
 -- its name).  The file is written by this script, not by Excel.
@@ -42,7 +43,11 @@ on run argv
 				set stepParts to text items of (stepText as text)
 				set AppleScript's text item delimiters to ""
 				set stepKind to item 1 of stepParts
-				if stepKind is not "read" and stepKind is not "text" then return "error 0: unknown step " & stepKind
+				if stepKind is "again" then
+					tell application "Microsoft Excel" to calculate
+				else if stepKind is not "read" and stepKind is not "text" then
+					return "error 0: unknown step " & stepKind
+				end if
 				set report to ""
 				set sep to tab
 				set newline to linefeed

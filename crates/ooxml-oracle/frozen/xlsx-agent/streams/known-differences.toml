@@ -24,12 +24,12 @@ fields = ["result"]
 cause = "Round 63 R1: the detected region t:Stock!A9 is read, and its 15 formula cells' saved values are ones Excel recalculates on open (the workbook was last saved by another application: reason recalculated_on_open); ppt_add_table places them as 0.1 did, its from.cache counting them invalidated where 0.1 said cached_unverified, and its reply warns once naming the first cells, which 0.1 did not"
 
 [[difference]]
-decision = "stale-saved-values-served-2026-12-12"
+decision = "formulas-calculated-2026-12-22"
 stream = "tests/test_sources_deck"
 case = "test_sources_deck::test_a_deck_table_from_edited_formula_cells_is_placed_stale_with_its_caches#1"
 at = 6
 fields = ["result"]
-cause = "Round 63 R1: after xlsx_set_cells, ppt_add_table places the region's saved values as 0.1 did, and its reply warns once naming the first formula cells served unverified, which 0.1 did not"
+cause = "the calculator (fx-f4a), after an edit: with Stock!D10 set to 7, ppt_add_table places P-001's Value as 2.45 (F10 =D10*E10, 7*0.35), where 0.1 placed the old saved 42; the cache counts say 10 calculated (Value, and the VLOOKUP column) and 5 invalidated (Id, by TEXT, which the calculator does not have: the saved text is placed), and its reply warns once naming those 5 and why (round 63 R1's warning, with the reason)"
 
 [[difference]]
 decision = "set-cells-format-way-out-2026-12-06"
@@ -276,3 +276,381 @@ at = 2
 tool = "xlsx_write_table"
 fields = ["result.error.details.given", "result.error.details.limit", "result.error.details.setting"]
 cause = "Round 63 R3.9: xlsx_write_table's refusal of more than 5,000 cells names the cells given, the limit and the setting that raises it (max_cells_per_write), which 0.1's refusal did not carry"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_a_table_reads_typed_with_addresses_and_its_columns#1"
+at = 3
+tool = "xlsx_read"
+fields = ["result.data.rows[3][2].cache", "result.data.rows[3][2].issue", "result.data.rows[3][2].t", "result.data.rows[3][2].v"]
+cause = "the calculator (fx-f2b), no saved value: xlsx_read gives a formula's calculated value (=C2*2 with C2 12.5: 25) with cache calculated, where 0.1 gave a blank with the issue no_cached_value"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_every_address_form_reads[column]#1"
+at = 3
+tool = "xlsx_read"
+fields = ["result.data.rows[3][0].cache", "result.data.rows[3][0].issue", "result.data.rows[3][0].t", "result.data.rows[3][0].v"]
+cause = "the calculator (fx-f2b), no saved value: xlsx_read gives a formula's calculated value (=C2*2 with C2 12.5: 25) with cache calculated, where 0.1 gave a blank with the issue no_cached_value"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_a_range_is_clipped_to_the_used_range_and_says_so#1"
+at = 3
+tool = "xlsx_read"
+fields = ["result.data.rows[4][2].cache", "result.data.rows[4][2].issue", "result.data.rows[4][2].t", "result.data.rows[4][2].v"]
+cause = "the calculator (fx-f2b), no saved value: xlsx_read gives a formula's calculated value (=C2*2 with C2 12.5: 25) with cache calculated, where 0.1 gave a blank with the issue no_cached_value"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_a_range_is_clipped_to_the_used_range_and_says_so#1"
+at = 4
+tool = "xlsx_read"
+fields = ["result.data.rows[4][0].cache", "result.data.rows[4][0].issue", "result.data.rows[4][0].t", "result.data.rows[4][0].v"]
+cause = "the calculator (fx-f2b), no saved value: xlsx_read gives a formula's calculated value (=C2*2 with C2 12.5: 25) with cache calculated, where 0.1 gave a blank with the issue no_cached_value"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_a_range_is_clipped_to_the_used_range_and_says_so#1"
+at = 5
+tool = "xlsx_read"
+fields = ["result.data.rows[4][2].cache", "result.data.rows[4][2].issue", "result.data.rows[4][2].t", "result.data.rows[4][2].v"]
+cause = "the calculator (fx-f2b), no saved value: xlsx_read gives a formula's calculated value (=C2*2 with C2 12.5: 25) with cache calculated, where 0.1 gave a blank with the issue no_cached_value"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_a_page_is_limited_and_the_cursor_gives_the_next#1"
+at = 4
+tool = "xlsx_read"
+fields = ["result.data.rows[0][2].cache", "result.data.rows[0][2].issue", "result.data.rows[0][2].t", "result.data.rows[0][2].v"]
+cause = "the calculator (fx-f2b), no saved value: xlsx_read gives a formula's calculated value (=C2*2 with C2 12.5: 25) with cache calculated, where 0.1 gave a blank with the issue no_cached_value"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_set_cells"
+case = "test_set_cells::test_xlsx_set_cells_writes_typed_cells_in_one_step#1"
+at = 4
+tool = "xlsx_read"
+fields = ["result.data.rows[0][8].cache", "result.data.rows[0][8].issue", "result.data.rows[0][8].t", "result.data.rows[0][8].v"]
+cause = "the calculator (fx-f2b), no saved value: xlsx_read gives a formula's calculated value (=D15*2 with D15 3: 6) with cache calculated, where 0.1 gave a blank with the issue no_cached_value"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_set_cells"
+case = "test_set_cells::test_xlsx_set_cells_writes_typed_cells_in_one_step#1"
+at = 5
+tool = "xlsx_read"
+fields = ["result.data.rows[0][0].cache"]
+cause = "the calculator (fx-f2b), saved value an edit left stale: xlsx_read gives the calculated value (=SUM(Stock!F10:F14): 42+100+72+85.5+0, still 299.5) with cache calculated, where 0.1 gave the saved one with invalidated"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_dataset_key_sets"
+case = "test_dataset_key_sets::test_xlsx_read_takes_a_key_set_of_a_dataset_paged#1"
+at = 3
+tool = "xlsx_derive"
+fields = ["result.data.cache", "result.data.excluded", "result.data.rows[2][1]"]
+cause = "the calculator (fx-f4a), no saved value: Sales!C8 (=C2*2) is calculated (5.35), so xlsx_derive's group of that row alone has its sum (5.35, by_rep's rounded to 5.4), with its source, and the cache counts say calculated, where 0.1 left the cell out as no_cached_value and gave a blank sum"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_dataset_key_sets"
+case = "test_dataset_key_sets::test_xlsx_read_takes_a_key_set_of_a_dataset_paged#1"
+at = 4
+tool = "xlsx_read"
+fields = ["result.data.dataset.cache", "result.data.rows[1][0]"]
+cause = "the calculator (fx-f4a), no saved value: the dataset derived over Sales!C8 (=C2*2, 5.35) holds the sum of that row's group and counts the cell calculated, where 0.1 held a blank and counted it absent"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_dataset_key_sets"
+case = "test_dataset_key_sets::test_xlsx_read_takes_a_key_set_of_a_dataset_paged#1"
+at = 5
+tool = "xlsx_read"
+fields = ["result.data.dataset.cache"]
+cause = "the calculator (fx-f4a), no saved value: the dataset derived over Sales!C8 (=C2*2, 5.35) holds the sum of that row's group and counts the cell calculated, where 0.1 held a blank and counted it absent"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_dataset_key_sets"
+case = "test_dataset_key_sets::test_xlsx_read_takes_a_key_set_of_a_dataset_paged#1"
+at = 6
+tool = "xlsx_read"
+fields = ["result.data.dataset.cache", "result.data.rows[0][0]"]
+cause = "the calculator (fx-f4a), no saved value: the dataset derived over Sales!C8 (=C2*2, 5.35) holds the sum of that row's group and counts the cell calculated, where 0.1 held a blank and counted it absent"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_dataset_key_sets"
+case = "test_dataset_key_sets::test_xlsx_read_refuses_a_keyless_dataset_with_the_call_that_works#1"
+at = 3
+tool = "xlsx_derive"
+fields = ["result.data.cache", "result.data.excluded", "result.data.rows[4][2]"]
+cause = "the calculator (fx-f4a), no saved value: Sales!C8 (=C2*2) is calculated (5.35), so xlsx_derive's group of that row alone has its sum (5.35, by_rep's rounded to 5.4), with its source, and the cache counts say calculated, where 0.1 left the cell out as no_cached_value and gave a blank sum"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_dataset_key_sets"
+case = "test_dataset_key_sets::test_xlsx_read_refuses_a_keyless_dataset_with_the_call_that_works#1"
+at = 5
+tool = "xlsx_read"
+fields = ["result.data.dataset.cache"]
+cause = "the calculator (fx-f4a), no saved value: the dataset derived over Sales!C8 (=C2*2, 5.35) holds the sum of that row's group and counts the cell calculated, where 0.1 held a blank and counted it absent"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_dataset_key_sets"
+case = "test_dataset_key_sets::test_a_key_with_no_row_by_key_is_a_no_op_said#1"
+at = 3
+tool = "xlsx_derive"
+fields = ["result.data.cache", "result.data.excluded", "result.data.rows[4][2]"]
+cause = "the calculator (fx-f4a), no saved value: Sales!C8 (=C2*2) is calculated (5.35), so xlsx_derive's group of that row alone has its sum (5.35, by_rep's rounded to 5.4), with its source, and the cache counts say calculated, where 0.1 left the cell out as no_cached_value and gave a blank sum"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_dataset_key_sets"
+case = "test_dataset_key_sets::test_a_key_with_no_row_by_key_is_a_no_op_said#1"
+at = 4
+tool = "xlsx_read"
+fields = ["result.data.dataset.cache", "result.data.rows[4][0]"]
+cause = "the calculator (fx-f4a), no saved value: the dataset derived over Sales!C8 (=C2*2, 5.35) holds the sum of that row's group and counts the cell calculated, where 0.1 held a blank and counted it absent"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_fill"
+case = "test_fill::test_xlsx_derive_fills_and_marks_each_filled_value#1"
+at = 3
+tool = "xlsx_derive"
+fields = ["result.data.cache", "result.data.filled", "result.data.rows[6][2]", "result.data.rows[6][3]"]
+cause = "the calculator (fx-f4a), no saved value: Parts!D8 (=D2*2) is calculated, so xlsx_derive fills Limit in that row from it (marked filled, 3 filled), where 0.1 left the row unfilled (no_cached_value); the blank C8 is still what is filled"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_fill"
+case = "test_fill::test_xlsx_derive_fills_and_marks_each_filled_value#1"
+at = 4
+tool = "xlsx_read"
+fields = ["result.data.dataset.cache"]
+cause = "the calculator (fx-f4a), no saved value: the dataset's cache counts say Parts!D8 (=D2*2) calculated, where 0.1 said absent; the value read is as before"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_fill"
+case = "test_fill::test_xlsx_derive_fills_and_marks_each_filled_value#1"
+at = 5
+tool = "xlsx_read"
+fields = ["result.data.dataset.cache"]
+cause = "the calculator (fx-f4a), no saved value: the dataset's cache counts say Parts!D8 (=D2*2) calculated, where 0.1 said absent; the value read is as before"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_fill"
+case = "test_fill::test_xlsx_derive_fills_a_dataset_from_a_looked_up_one#1"
+at = 4
+tool = "xlsx_derive"
+fields = ["result.data.cache", "result.data.rows[6][3]"]
+cause = "the calculator (fx-f4a), no saved value: Parts!D8 (=D2*2, D2 40) is 80 in xlsx_derive's row, with the cache counts calculated, where 0.1 gave a blank"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_fill"
+case = "test_fill::test_xlsx_derive_fills_a_dataset_from_a_looked_up_one#1"
+at = 5
+tool = "xlsx_derive"
+fields = ["result.data.cache", "result.data.rows[6][3]"]
+cause = "the calculator (fx-f4a), no saved value: Parts!D8 (=D2*2, D2 40) is 80 in xlsx_derive's row, with the cache counts calculated, where 0.1 gave a blank"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_query"
+case = "test_query::test_a_query_end_to_end#1"
+at = 3
+tool = "xlsx_query"
+fields = ["result.data.rows[1][0]", "result.data.rows[1][1]", "result.data.rows[2][0]", "result.data.rows[2][1]", "result.summary", "result.total"]
+cause = "the calculator (fx-f4a), no saved value: Stock!C6 (=C2*2, 25) is at least 3, so xlsx_query's filter finds SKU-5 too (3 rows), where 0.1 took the price for blank and found 2"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_query"
+case = "test_query::test_each_filter_through_the_tool[gte-expected2]#1"
+at = 3
+tool = "xlsx_query"
+fields = ["result.data.rows[1][0]", "result.summary", "result.total"]
+cause = "the calculator (fx-f4a), no saved value: Stock!C6 (=C2*2, 25) is at least 12.5, so xlsx_query finds SKU-5 too, where 0.1 took the price for blank"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_query"
+case = "test_query::test_each_filter_through_the_tool[blank-expected6]#1"
+at = 3
+tool = "xlsx_query"
+fields = ["result.data.rows[1][0]", "result.summary", "result.total"]
+cause = "the calculator (fx-f4a), no saved value: Stock!C6 (=C2*2) has a calculated value, so xlsx_query's blank does not find SKU-5, where 0.1 took the price for blank"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_query"
+case = "test_query::test_each_filter_through_the_tool[not_blank-expected7]#1"
+at = 3
+tool = "xlsx_query"
+fields = ["result.data.rows[3][0]", "result.data.rows[4][0]", "result.summary", "result.total"]
+cause = "the calculator (fx-f4a), no saved value: Stock!C6 (=C2*2) has a calculated value, so xlsx_query's not_blank finds SKU-5 too, where 0.1 took the price for blank"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_query"
+case = "test_query::test_no_cell_content_or_filter_value_reaches_a_diagnostic#1"
+at = 3
+tool = "xlsx_query"
+fields = ["result.data.rows[0][2]"]
+cause = "the calculator (fx-f4a), no saved value: xlsx_query gives Stock!C6 (=C2*2) as 25 with cache calculated, where 0.1 gave a blank with the issue no_cached_value"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_query"
+case = "test_query::test_no_cell_content_or_filter_value_reaches_a_diagnostic#1"
+at = 4
+tool = "xlsx_query"
+fields = ["result.data.rows[0][2]"]
+cause = "the calculator (fx-f4a), no saved value: xlsx_query gives Stock!C6 (=C2*2) as 25 with cache calculated, where 0.1 gave a blank with the issue no_cached_value"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_the_profile_is_every_columns_whole_profile#1"
+at = 3
+tool = "xlsx_profile"
+fields = ["result.data.columns[2].cache", "result.data.columns[2].distinct", "result.data.columns[2].fill", "result.data.columns[2].filled", "result.data.columns[2].flags", "result.data.columns[2].max", "result.data.columns[2].mean", "result.data.columns[2].measured", "result.data.columns[2].types", "result.data.columns[2].values"]
+cause = "the calculator (fx-f4a), no saved value: xlsx_profile counts the price in C5 (=C2*2, 25) among the column's values, its largest and mean with it, where 0.1 left it out as no_cached_value"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_the_profile_is_every_columns_whole_profile#1"
+at = 4
+tool = "xlsx_profile"
+fields = ["result.data.columns[0].cache", "result.data.columns[0].distinct", "result.data.columns[0].fill", "result.data.columns[0].filled", "result.data.columns[0].flags", "result.data.columns[0].max", "result.data.columns[0].mean", "result.data.columns[0].measured", "result.data.columns[0].types", "result.data.columns[0].values"]
+cause = "the calculator (fx-f4a), no saved value: xlsx_profile counts the price in C5 (=C2*2, 25) among the column's values, its largest and mean with it, where 0.1 left it out as no_cached_value"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_the_largest_fixtures_profile_is_paged_and_bounded[default]#1"
+at = 3
+tool = "xlsx_profile"
+fields = ["result.data.columns[14].cache", "result.data.columns[14].distinct", "result.data.columns[14].fill", "result.data.columns[14].filled", "result.data.columns[14].flags", "result.data.columns[14].mean", "result.data.columns[14].measured", "result.data.columns[14].types", "result.data.columns[22].cache", "result.data.columns[22].distinct", "result.data.columns[22].fill", "result.data.columns[22].filled", "result.data.columns[22].flags", "result.data.columns[22].mean", "result.data.columns[22].measured", "result.data.columns[22].types", "result.data.columns[6].cache", "result.data.columns[6].distinct", "result.data.columns[6].fill", "result.data.columns[6].filled", "result.data.columns[6].flags", "result.data.columns[6].mean", "result.data.columns[6].measured", "result.data.columns[6].types"]
+cause = "the calculator (fx-f4a), no saved value: xlsx_profile counts a formula column's 42 cells without a saved value by their calculated values (41 numbers; the first, =C7*2, is #DIV/0! because C7 is, so the column's types are mixed), where 0.1 left them out as no_cached_value"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_the_largest_fixtures_profile_is_paged_and_bounded[few-items]#1"
+at = 4
+tool = "xlsx_profile"
+fields = ["result.data.columns[1].cache", "result.data.columns[1].distinct", "result.data.columns[1].fill", "result.data.columns[1].filled", "result.data.columns[1].flags", "result.data.columns[1].mean", "result.data.columns[1].measured", "result.data.columns[1].types"]
+cause = "the calculator (fx-f4a), no saved value: xlsx_profile counts a formula column's 42 cells without a saved value by their calculated values (41 numbers; the first, =C7*2, is #DIV/0! because C7 is, so the column's types are mixed), where 0.1 left them out as no_cached_value"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_the_largest_fixtures_profile_is_paged_and_bounded[few-items]#1"
+at = 5
+tool = "xlsx_profile"
+fields = ["result.data.columns[4].cache", "result.data.columns[4].distinct", "result.data.columns[4].fill", "result.data.columns[4].filled", "result.data.columns[4].flags", "result.data.columns[4].mean", "result.data.columns[4].measured", "result.data.columns[4].types"]
+cause = "the calculator (fx-f4a), no saved value: xlsx_profile counts a formula column's 42 cells without a saved value by their calculated values (41 numbers; the first, =C7*2, is #DIV/0! because C7 is, so the column's types are mixed), where 0.1 left them out as no_cached_value"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_the_largest_fixtures_profile_is_paged_and_bounded[few-items]#1"
+at = 7
+tool = "xlsx_profile"
+fields = ["result.data.columns[2].cache", "result.data.columns[2].distinct", "result.data.columns[2].fill", "result.data.columns[2].filled", "result.data.columns[2].flags", "result.data.columns[2].mean", "result.data.columns[2].measured", "result.data.columns[2].types"]
+cause = "the calculator (fx-f4a), no saved value: xlsx_profile counts a formula column's 42 cells without a saved value by their calculated values (41 numbers; the first, =C7*2, is #DIV/0! because C7 is, so the column's types are mixed), where 0.1 left them out as no_cached_value"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_the_largest_fixtures_profile_is_paged_and_bounded[few-chars]#1"
+at = 3
+tool = "xlsx_profile"
+fields = ["result.data.columns[6].cache", "result.data.columns[6].distinct", "result.data.columns[6].fill", "result.data.columns[6].filled", "result.data.columns[6].flags", "result.data.columns[6].mean", "result.data.columns[6].measured", "result.data.columns[6].types"]
+cause = "the calculator (fx-f4a), no saved value: xlsx_profile counts a formula column's 42 cells without a saved value by their calculated values (41 numbers; the first, =C7*2, is #DIV/0! because C7 is, so the column's types are mixed), where 0.1 left them out as no_cached_value"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_the_largest_fixtures_profile_is_paged_and_bounded[few-chars]#1"
+at = 5
+tool = "xlsx_profile"
+fields = ["result.data.columns[0].cache", "result.data.columns[0].distinct", "result.data.columns[0].fill", "result.data.columns[0].filled", "result.data.columns[0].flags", "result.data.columns[0].mean", "result.data.columns[0].measured", "result.data.columns[0].types"]
+cause = "the calculator (fx-f4a), no saved value: xlsx_profile counts a formula column's 42 cells without a saved value by their calculated values (41 numbers; the first, =C7*2, is #DIV/0! because C7 is, so the column's types are mixed), where 0.1 left them out as no_cached_value"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_the_largest_fixtures_profile_is_paged_and_bounded[few-chars]#1"
+at = 6
+tool = "xlsx_profile"
+fields = ["result.data.columns[1].cache", "result.data.columns[1].distinct", "result.data.columns[1].fill", "result.data.columns[1].filled", "result.data.columns[1].flags", "result.data.columns[1].mean", "result.data.columns[1].measured", "result.data.columns[1].types"]
+cause = "the calculator (fx-f4a), no saved value: xlsx_profile counts a formula column's 42 cells without a saved value by their calculated values (41 numbers; the first, =C7*2, is #DIV/0! because C7 is, so the column's types are mixed), where 0.1 left them out as no_cached_value"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_describe_names_xlsx_profile_for_what_it_cut#1"
+at = 3
+tool = "describe"
+fields = ["result.data.cache"]
+cause = "the calculator (fx-f4a), no saved value: describe calculates the formula cells it measures, so it no longer says over the whole workbook that the caches are invalidated: a region says it, where cells are not calculated, and none is here"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_read_tools"
+case = "test_read_tools::test_describe_names_xlsx_profile_for_what_it_cut#1"
+at = 4
+tool = "xlsx_profile"
+fields = ["result.data.columns[14].cache", "result.data.columns[14].distinct", "result.data.columns[14].fill", "result.data.columns[14].filled", "result.data.columns[14].flags", "result.data.columns[14].mean", "result.data.columns[14].measured", "result.data.columns[14].types", "result.data.columns[22].cache", "result.data.columns[22].distinct", "result.data.columns[22].fill", "result.data.columns[22].filled", "result.data.columns[22].flags", "result.data.columns[22].mean", "result.data.columns[22].measured", "result.data.columns[22].types", "result.data.columns[6].cache", "result.data.columns[6].distinct", "result.data.columns[6].fill", "result.data.columns[6].filled", "result.data.columns[6].flags", "result.data.columns[6].mean", "result.data.columns[6].measured", "result.data.columns[6].types"]
+cause = "the calculator (fx-f4a), no saved value: xlsx_profile counts a formula column's 42 cells without a saved value by their calculated values (41 numbers; the first, =C7*2, is #DIV/0! because C7 is, so the column's types are mixed), where 0.1 left them out as no_cached_value"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_sources_deck"
+case = "test_sources_deck::test_a_deck_table_from_edited_formula_cells_is_placed_stale_with_its_caches#1"
+at = 7
+tool = "xlsx_derive"
+fields = ["result.data.cache", "result.data.rows[0][1]", "result.warnings"]
+cause = "the calculator (fx-f4a), after an edit: with Stock!D10 set to 7, xlsx_derive's total for Stationery is 102.45 (F10 =D10*E10, 7*0.35, and F11's 100) with cache calculated and no warning, where 0.1 gave the old saved total 142 with the caches invalidated and the warning that the dataset is stale"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_tools"
+case = "test_tools::test_open_describe_close_through_a_toolbox#1"
+at = 3
+tool = "describe"
+fields = ["result.data.cache", "result.data.regions[0].columns[2].fill", "result.data.regions[0].columns[2].flags", "result.data.regions[0].columns[2].max", "result.data.regions[0].columns[2].mean", "result.data.regions[0].columns[2].values"]
+cause = "the calculator (fx-f4a), no saved value: describe measures the price column with C5 (=C2*2, 25) calculated, and no longer says over the whole workbook that its caches are invalidated: a region says it, where cells are not calculated; 0.1 left the cell out as no_cached_value"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_tools"
+case = "test_tools::test_the_largest_fixtures_describe_is_within_its_bounds#1"
+at = 3
+tool = "describe"
+fields = ["result.data.cache"]
+cause = "the calculator (fx-f4a), no saved value: describe calculates the formula cells it measures, so it no longer says over the whole workbook that the caches are invalidated: a region says it, where cells are not calculated, and none is here"
+
+[[difference]]
+decision = "formulas-calculated-2026-12-22"
+stream = "tests/test_validate"
+case = "test_validate::test_no_cell_text_in_results_summaries_warnings_or_errors#1"
+at = 3
+tool = "xlsx_validate_data"
+fields = ["result.data.cache", "result.data.counts", "result.data.problems[12]", "result.summary"]
+cause = "the calculator (fx-f4a), no saved value: the formula in Stock!C4 is calculated to a text, so xlsx_validate_data says wrong_type (found text; the text itself is not in the answer) for the number column Price, where 0.1 said no_cached_value"

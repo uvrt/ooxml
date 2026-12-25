@@ -1,0 +1,1 @@
+- `session.save()` of an edited workbook writes the calculated values of its formulas, `TODAY` and `NOW` as of that moment in the session's time zone. More in xlsx-agent's changelog.

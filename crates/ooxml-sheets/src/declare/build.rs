@@ -1,6 +1,7 @@
 //! Owns: one declared table checked against the workbook ([`Built::build`], 0.1's `build`):
 //! its sheets, its columns, its header row on each sheet (given, or found by its text), its
-//! data rows, and its capacity; its columns and key are [`super::columns`]'.
+//! data rows, and its capacity; its columns are [`super::columns`]', its keys
+//! [`super::keys`]'.
 //!
 //! Must not: keep the table (the caller keeps every table once all are checked).
 
@@ -399,7 +400,7 @@ impl Built<'_> {
     }
 
     /// The last data row of a sheet, and in each column the first cell holding something
-    /// below the blank row that ended the rows (none: nothing there, or `last_row`
+    /// below the row holding nothing that ended the rows (none: nothing there, or `last_row`
     /// declared). `stop`: a row the rows end before.
     fn last_row(
         &self,
@@ -419,7 +420,7 @@ impl Built<'_> {
         let mut last = first - 1;
         let mut blank = None;
         for row in first..=end {
-            if cells.row_blank(row, left, right) {
+            if cells.ends_at(row, left, right) {
                 blank = Some(row);
                 break;
             }
@@ -428,7 +429,7 @@ impl Built<'_> {
         let mut below = Below::new();
         if let Some(blank) = blank {
             for row in cells.rows(blank + 1, end) {
-                for cell in cells.in_row(row, left, right) {
+                for cell in cells.held(row, left, right) {
                     below
                         .entry(cell.cell.column)
                         .or_insert_with(|| (row, cell.address.clone()));

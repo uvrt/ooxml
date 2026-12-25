@@ -42,7 +42,7 @@ fn side_px(border: Option<&ooxml_word_model::value::Border>, between: bool) -> P
 }
 
 /// What decides whether two consecutive paragraphs share one border box (`border_box`).
-fn border_box(pp: &Props) -> (Vec<Option<&ooxml_word_model::value::Border>>, i64, i64) {
+pub(crate) fn border_box(pp: &Props) -> (Vec<Option<&ooxml_word_model::value::Border>>, i64, i64) {
     (
         BORDER_SIDES.iter().map(|s| border_of(pp, s)).collect(),
         int(pp, "ind.left"),

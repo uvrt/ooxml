@@ -7,6 +7,7 @@
 use crate::book::{Book, Read};
 use ooxml_base::Cancel;
 use ooxml_fonts::OfficeTables;
+use ooxml_sheets::calculated::{Seen, Versions};
 use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::config::WritePolicy;
 use ooxml_sheets::Workbook;
@@ -23,6 +24,8 @@ pub struct SheetsCall<'a> {
     pub book: &'a Book,
     /// What that version reads from its package.
     pub read: &'a Read,
+    /// What the workbook's versions keep of their formulas' calculations.
+    pub versions: &'a Versions,
     /// Where the call's edits are committed.
     pub editor: Option<&'a dyn ooxml_tools_sheets::edit::BookEditor>,
     /// How its cells are read.
@@ -61,7 +64,10 @@ impl FormatCall for SheetsCall<'_> {
             book: self.read.workbook(),
             regions: self.read.regions(),
             sources: self.read.sources(),
+            versions: self.versions,
+            cancel: self.cancel,
             settings: self.settings,
+            seen: &Seen::default(),
             limits: self.limits,
             noted: self.book.noted(),
             doc: self.name,

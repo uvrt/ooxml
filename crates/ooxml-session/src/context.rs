@@ -8,7 +8,7 @@
 //! call.
 
 use crate::Opened;
-use ooxml_base::{Cancel, Clock};
+use ooxml_base::{Cancel, Clock, LocalMoment};
 use ooxml_store::Caller;
 use serde_json::{Map, Value};
 use std::any::Any;
@@ -72,6 +72,9 @@ pub struct CallContext {
     /// `2026-11-20T09:30:15Z`): the host's clock, to the second, as docx-agent dates them;
     /// `None`: the session's clock.
     pub date: Option<String>,
+    /// The moment of the call in the application's time zone, one for all it calculates
+    /// (`TODAY`, `NOW`); `None`: the application gave no zone, and they are not calculated.
+    pub now: Option<LocalMoment>,
     /// The locale the call reads its documents under (docx-agent's document locale: a table
     /// of contents' style names and the separator between them); `None`: the session's,
     /// where the host set one ([`crate::SessionConfig::locale`]), else each document's own

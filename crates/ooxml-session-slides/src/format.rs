@@ -536,7 +536,7 @@ impl FormatDoc for SlidesDoc {
     /// The version's package with its redline copies where it has a redline, `app.xml`
     /// brought up to date with the slides it changed since the deck was opened (0.1's
     /// `write_replacements`; [`ooxml_slides::saving::saved_as`]).
-    fn save(&self, at: &AnyVersion, _checked: bool) -> Result<ooxml_session::FormatSaved, SessionError> {
+    fn save(&self, at: &AnyVersion, _how: ooxml_session::SaveHow) -> Result<ooxml_session::FormatSaved, SessionError> {
         let deck = self.deck(at)?;
         let opened = self.decks.read(&app_base(at)).map_err(SessionError::format)?;
         let guard = self.redline.read().unwrap_or_else(PoisonError::into_inner);

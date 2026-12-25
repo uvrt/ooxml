@@ -1,6 +1,6 @@
 //! Owns: detecting a region at its header's first cell (`t:Stock!A1`) and finding a sheet's
 //! blocks ([`Block`]), as xlsx-agent 0.1's `Regions.detect` and `Regions.find` do: a simple
-//! single-row header over rows of data, down to the first row blank across its columns; a
+//! single-row header over rows of data, down to the first row holding nothing in its columns; a
 //! key-value block of two columns; a banner or caption above a region as its title; merged
 //! areas of one column in the data rows filled; and every other header refused as unclear,
 //! with its reason (`merged_header`, `rows_above`, `header_not_text`, `multi_row_header`).
@@ -245,7 +245,7 @@ impl Detecting<'_> {
     /// The blocks of `sheet` outside its tables, from the top, each detected or not: a
     /// block's header is the first row holding something outside the tables and the blocks
     /// found above it, starting at its first such cell; further blocks in that row start after
-    /// a blank column. A block whose header is unclear runs to the next row blank across the
+    /// a blank column. A block whose header is unclear runs to the next row holding nothing in the
     /// used range. A title or caption, or a lone cell holding a number or date, is no block.
     pub(crate) fn blocks(&self, sheet: &SheetEntry) -> Result<Vec<Block>, SourceError> {
         let cells = self.cells(sheet)?;
@@ -367,7 +367,7 @@ fn header(cells: &CellsAt<'_>, cell: Cell, (below, last): (bool, u32), address: 
     let (row, left) = (cell.row, cell.column);
     let mut width = 0;
     for column in left..=last {
-        let under_blank = !below || cells.blank(row + 1, column);
+        let under_blank = !below || cells.ends_at(row + 1, column, column);
         if cells.blank(row, column) && under_blank {
             break;
         }
@@ -421,8 +421,8 @@ fn header(cells: &CellsAt<'_>, cell: Cell, (below, last): (bool, u32), address: 
 }
 
 /// The kinds of the data rows from `top` (the row under the header) down to the first row
-/// blank across `left` to `right` that no merged area of `downward` runs through, and no
-/// further than `bottom`; none when the first is blank.
+/// holding nothing from `left` to `right` that no merged area of `downward` runs through, and no
+/// further than `bottom`; none when the first holds nothing.
 fn data_rows(
     cells: &CellsAt<'_>,
     (top, bottom): (u32, u32),
@@ -430,12 +430,12 @@ fn data_rows(
     downward: &[Area],
 ) -> Vec<Vec<ValueType>> {
     let mut data = Vec::new();
-    if cells.blank_across(top, left, right) {
+    if cells.ends_at(top, left, right) {
         return data;
     }
     for at in top..=bottom {
-        let blank = cells.blank_across(at, left, right);
-        if at > top && blank && !downward.iter().any(|m| m.first.row < at && at <= m.last.row) {
+        let ends = cells.ends_at(at, left, right);
+        if at > top && ends && !downward.iter().any(|m| m.first.row < at && at <= m.last.row) {
             break;
         }
         let kind = |c: u32| cells.cell(at, c).map_or(ValueType::Blank, |v| v.t);
@@ -526,7 +526,7 @@ fn banner(cells: &CellsAt<'_>, cell: Cell) -> Option<String> {
 }
 
 /// How many rows a key-value block from `row` has: two columns, at most
-/// [`KEY_VALUE_ROWS`] rows, down to the first row blank across them, every row's first cell
+/// [`KEY_VALUE_ROWS`] rows, down to the first row holding nothing in them, every row's first cell
 /// a text no other row's is (two rows at least); `None` when the block is not one.
 fn key_value(cells: &CellsAt<'_>, row: u32, left: u32, width: u32, bottom: u32) -> Option<u32> {
     if width != KEY_VALUE_WIDTH || row >= bottom {
@@ -535,7 +535,7 @@ fn key_value(cells: &CellsAt<'_>, row: u32, left: u32, width: u32, bottom: u32) 
     let mut seen: HashSet<String> = HashSet::new();
     let mut count = 0usize;
     for at in row..=bottom {
-        if cells.blank_across(at, left, left + width - 1) {
+        if cells.ends_at(at, left, left + width - 1) {
             break;
         }
         let key = match cells.cell(at, left) {
@@ -619,12 +619,12 @@ fn block_end(cells: &CellsAt<'_>, row: u32, start: u32, right: u32) -> u32 {
     end
 }
 
-/// The last row before the first row, after `row`, blank across the used range.
+/// The last row before the first row, after `row`, holding nothing in the used range.
 fn blank_after(cells: &CellsAt<'_>, used: Area, row: u32) -> u32 {
     let mut last = row;
     let mut at = row + 1;
     while at <= used.last.row {
-        if cells.blank_across(at, used.first.column, used.last.column) {
+        if cells.ends_at(at, used.first.column, used.last.column) {
             break;
         }
         last = at;

@@ -265,6 +265,10 @@ fn joined_pages(s: &HostSession, d: &str, target: &str, options: &Map<String, Va
             None => break reply["version"].clone(),
         }
     };
+    // said once the last page is read: after what a page alone says
+    if let Some(why) = head.shift_remove("not_calculated") {
+        head.insert("not_calculated".into(), why);
+    }
     head.insert(
         "rows".into(),
         Value::Array(rows.into_iter().map(Value::Array).collect()),
@@ -272,8 +276,29 @@ fn joined_pages(s: &HostSession, d: &str, target: &str, options: &Map<String, Va
     json!({"data": head, "pages": pages, "version": version, "warnings": warnings})
 }
 
-/// A later page's merges, arrays and annotated cells gathered into the first page's head.
+/// A later page's merges, arrays and annotated cells gathered into the first page's head, and
+/// its cells not calculated counted with those of the same reason.
 fn gather(head: &mut Map<String, Value>, mut data: Map<String, Value>) {
+    for why in data
+        .remove("not_calculated")
+        .as_ref()
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let list = head.entry("not_calculated").or_insert_with(|| json!([]));
+        let list = list.as_array_mut().unwrap();
+        match list
+            .iter_mut()
+            .find(|w| w["reason"] == why["reason"] && w["name"] == why["name"])
+        {
+            Some(known) => {
+                known["count"] = json!(known["count"].as_u64().unwrap() + why["count"].as_u64().unwrap());
+                assert!(why.get("old_values").is_none(), "{why}");
+            }
+            None => list.push(why.clone()),
+        }
+    }
     for key in ["merges", "arrays", "annotated"] {
         if let Some(Value::Array(more)) = data.remove(key) {
             let list = head.entry(key).or_insert_with(|| json!([]));

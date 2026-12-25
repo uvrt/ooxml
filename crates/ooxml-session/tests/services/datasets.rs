@@ -253,7 +253,7 @@ fn a_dataset_from_invalidated_caches_is_stale_from_the_start_and_stays_so() {
     assert_eq!(
         reply.warnings,
         ["d:titles is stale: it was computed from formula values whose cache is invalidated (2 cell(s)): they are as \
-          last saved, and nothing here recalculates; recalculate the source in its application, then derive it again"]
+          last saved, not calculated here; recalculate the source in its application, then derive it again"]
     );
     assert!(sess.stale("titles"));
     let heads = |doc: &str| sess.head(doc);

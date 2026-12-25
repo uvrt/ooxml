@@ -1,0 +1,1 @@
+- `xlsx_read` calculates `SUMPRODUCT`, and arrays inside `INDEX`, `ROWS` and `COLUMNS` in any formula (`MATCH(1,INDEX((A1:A9="x")*(B1:B9=2),0),0)`). `ROWS` and `COLUMNS` of an operation on a range now give its rows and columns, not 1 or an error.

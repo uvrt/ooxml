@@ -120,18 +120,86 @@ pub(crate) fn compare(a: f64, b: f64) -> Ordering {
     near(a).partial_cmp(&near(b)).unwrap_or(plain)
 }
 
+/// A number to 15 significant digits: two that [`compare`] equal are one.
+pub(crate) fn rounded(value: f64) -> f64 {
+    if value.is_finite() {
+        Decimal::of(value).value(DIGITS, false).copysign(value)
+    } else {
+        value
+    }
+}
+
+#[allow(clippy::cast_possible_truncation)] // clamped
+fn whole(places: f64) -> i32 {
+    places.clamp(-400.0, 400.0) as i32
+}
+
 /// `ROUND`: the number's 15 significant digits, then half away from zero at `places`
 /// decimals (the fraction of `places` dropped).
 pub(crate) fn round(value: f64, places: f64) -> f64 {
     let decimal = Decimal::of(value);
-    #[allow(clippy::cast_possible_truncation)] // clamped
-    let places = places.clamp(-400.0, 400.0) as i32;
-    match usize::try_from(decimal.exponent + 1 + places) {
+    match usize::try_from(decimal.exponent + 1 + whole(places)) {
         Ok(keep) => {
             let up = decimal.digits.get(keep).is_some_and(|d| *d >= 5);
             decimal.value(keep, up).copysign(value)
         }
         Err(_) => 0.0,
+    }
+}
+
+/// `ROUNDDOWN` and `ROUNDUP`: the number's 15 significant digits cut at `places` decimals;
+/// up, one more of the last place added to that (so `ROUNDUP(0.0123,3)` is not the double
+/// nearest 0.013).
+pub(crate) fn directed(value: f64, places: f64, up: bool) -> f64 {
+    let (decimal, places) = (Decimal::of(value), whole(places));
+    let (cut, rest) = match usize::try_from(decimal.exponent + 1 + places) {
+        Ok(keep) => (
+            decimal.value(keep, false),
+            decimal.digits.iter().skip(keep).any(|d| *d > 0),
+        ),
+        Err(_) => (0.0, value != 0.0),
+    };
+    let unit = if up && rest { scaled(1, -places) } else { 0.0 };
+    (cut + unit).copysign(value)
+}
+
+/// `INT`: down, of the 15 significant digits where they reach the units.
+pub(crate) fn floor(value: f64) -> f64 {
+    if value.abs() < 1e15 {
+        rounded(value).floor()
+    } else {
+        value.floor()
+    }
+}
+
+/// `MOD`: the exact remainder, moved to the divisor's sign.
+pub(crate) fn modulo(value: f64, by: f64) -> Result<f64, Fault> {
+    if by == 0.0 {
+        return Err(Fault::Error(ExcelError::DivideByZero));
+    }
+    if (value / by).abs() >= 1.1259e12 {
+        return Err(Fault::Error(ExcelError::Number));
+    }
+    let rest = value % by;
+    let rest = if rest != 0.0 && (rest < 0.0) != (by < 0.0) {
+        rest + by
+    } else {
+        rest
+    };
+    Ok(if rest == by { 0.0 } else { flushed(rest) })
+}
+
+/// An argument that counts something, taken for the next whole number where it is a few
+/// units in the last place short of it (measured to 1.1E-14); its fraction is the caller's.
+pub(crate) fn counting(value: f64) -> Result<f64, Fault> {
+    let next = value.ceil();
+    let short = next - value;
+    if short == 0.0 || short > 1e-4 {
+        Ok(value)
+    } else if value > 0.0 && short < 1.1e-14 {
+        Ok(next)
+    } else {
+        Err(Fault::Unmeasured("near_whole"))
     }
 }
 

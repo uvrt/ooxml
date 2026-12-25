@@ -203,6 +203,10 @@ id = "formulas-calculated-2026-12-22"
 reason = "formulas may be calculated (crates/ooxml-formula) where Excel was measured (excel/observations/formulas-excel.json, probes/formulas_probe.py), else the reply says what is not calculated and why; 0.1 served saved values only (xlsx-agent ROADMAP decision 3, architecture ruling 17); the user's ruling 2026-12-22"
 
 [[decision]]
+id = "formulas-saved-2026-12-24"
+reason = "a save after an edit writes into each formula cell the value a read gives, or none where the edit outdated the one it had and it is not calculated here; the formula and fullCalcOnLoad stay (0.1 left the old saved value, or none); a visible formula over a hidden cell or a redacted term gets none, a hidden formula cell its own; save_document says saved.without_value and saved.not_calculated; an unedited or only formatted workbook keeps every formula cell; the user's ruling, lane fx-f7-save"
+
+[[decision]]
 id = "from-file-faces-2026-12-17"
 reason = "Lato and Open Sans are laid out from the font bundle's own files, all four cuts (every character a cut maps at its hmtx advance, hhea line metrics, each cut's GPOS kern feature kept per glyph, no legacy kern table, so PowerPoint and Word still lay them out unkerned), instead of from compiled-in tables of the Regular and Bold over a sample of characters; the bundle's copy wins over an application folder's or the host's (the folder clause that measured a bundled family from a folder's copy is gone); upright and bold advances equal the old tables' on every character they held and the GPOS pairs every Lato pair they held; user rulings 2026-12-17, lane p5-f5h"
 
@@ -499,8 +503,20 @@ id = "word-nested-floating-table-2026-12-22"
 reason = "a floating table nested in a table's cell is laid out and drawn as Word does: positioned in its cell and held inside it, the cell's text beside or below it, the row down to its foot, split at the page's foot with the text after it beside its rest (word/observations/nested-float-word.json, probes/nested_float_probe.py); the layout before stopped the document at it; named approximations: two that overlap, one in a cell merged down at a page end, one touching the text before it against the margin, one with a drawing in its cell below mode 15; lane fid-pr4, main's ruling, measured"
 
 [[decision]]
+id = "word-paint-order-2026-12-23"
+reason = "a table nested in a cell is painted over all of the table around it, borders and shading, and its borders and shading are cut off at its cell's sides and at the bottom of a row of exact height (at the sides Word's screen only, the user's reference: Word's PDF, and 0.1, run on over an unshaded neighbour or past the table's end, cases into_plain_cell, past_table, flush, flush_bordered, content_past_cell); a cell is shaded from its own top border, the borders below a table's last row start at the row's bottom, and a paragraph's box is closed where its lines end as placed, one box in each text column (word/observations/paint-order-word.json, probes/paint_order_probe.py, Word's screen, modes 15 and 14), where 0.1 drew every table border under every cell's shading; lane fid-borders, measured"
+
+[[decision]]
+id = "word-paragraph-boxes-2026-12-23"
+reason = "a paragraph in a table's cell has its borders and shading drawn, as the body's are, cut off at its cell's sides and at the bottom of a row of exact height, and under a table nested in the cell; and in cells and the body alike a box shared by paragraphs of the same borders and indents (or, without borders, of the same indents and all shaded) goes on over the space between them, a between border lies inside the side borders below the space after, and a box starts at a hanging first line (word/observations/cell-boxes-word.json, probes/cell_boxes_probe.py, Word's screen, modes 15 and 14; a header's and a footer's from its PDF), where 0.1 drew none in cells, left the space between unshaded and started at the indent; lane fid-cellboxes, main's ruling for the body, measured"
+
+[[decision]]
 id = "word-read-total-last-page-2026-12-19"
 reason = "word_read reads only the page asked for, so a page with a next_cursor says no total; the last page says it, its end offset (the Markdown's length in characters); page text and next_cursor are as before (the user's ruling, option b, efficiency step E6, lane eff-e6); 0.1 said the length on every page"
+
+[[decision]]
+id = "word-table-rooms-2026-12-23"
+reason = "a table keeps the widths it starts with where it goes on: in a later text column of another width, and at its place beside a drawing on the next page; one in percent has the narrowest column's width in every column; beside a drawing it is sized for its column, so one too wide for the room goes below the drawing (below compatibility mode 15 a table not in percent is sized for the room), and every drawn cell line, its fields' pages and its warnings are read from the layout its row was placed in (word/observations/room-table-word.json, probes/room_table_probe.py, modes 15 and 14), where 0.1 laid a table out again for each column and room and drew lines broken for another width; lane fid-paint, main's ruling, measured"
 
 [[decision]]
 id = "wordartvert-stacked-2026-12-02"

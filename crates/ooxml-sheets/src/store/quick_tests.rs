@@ -247,17 +247,22 @@ fn a_writer_reads_its_write_facts_from_the_skeleton_and_the_pass() {
     // not told (the book has no shared strings: cells name items past the table's end)
     assert_eq!(facts, WriteFacts::of(&whole));
     assert!(whole.strings_missing && sources.facts_kept(entry).is_none());
-    assert!(sources.rows_kept(&part).is_some());
+    assert!(sources.rows().of(workbook.package(), &part).is_some());
     // a second writer of the version (a call refused after the pass) opens from the rows kept
     let mut again = WorkbookWriter::for_edit(package).unwrap();
-    let rows = sources.rows_kept(&part).unwrap();
+    let rows = sources.rows().of(workbook.package(), &part).unwrap();
     assert_eq!(
         again
             .write_facts(&entry.name, &sources, &workbook, entry, &settings)
             .unwrap(),
         facts
     );
-    assert!(sources.rows_kept(&part).unwrap().children.ptr_eq(&rows.children));
+    assert!(sources
+        .rows()
+        .of(workbook.package(), &part)
+        .unwrap()
+        .children
+        .ptr_eq(&rows.children));
 }
 
 #[test]
@@ -282,5 +287,5 @@ fn a_writer_tells_the_whole_facts_from_the_pass_and_keeps_them() {
     // to the version a write makes
     assert_eq!(facts, WriteFacts::of(&whole));
     assert_eq!(sources.facts_kept(entry).as_deref(), Some(&whole));
-    assert!(sources.rows_kept(&part).is_some());
+    assert!(sources.rows().of(workbook.package(), &part).is_some());
 }

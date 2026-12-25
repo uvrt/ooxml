@@ -1,0 +1,1 @@
+- Comparing cells, finding a text and validation lists give a formula the value a read gives it (see xlsx-agent). A write that is cancelled while a list's values are calculated writes nothing.

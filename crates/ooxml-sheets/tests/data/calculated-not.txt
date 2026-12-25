@@ -1,0 +1,32 @@
+70 equal
+names R!A8: reference "Tax" 'R'!A8
+names R!A9: reference "Turnover" 'R'!A9
+names R!A10: reference "Beside" 'R'!A10
+names R!A12: reference "Two" 'R'!A12
+names R!A13: reference "Gone" 'R'!A13
+shared R!F1: unmeasured "text_number" 'R'!F1
+shared R!F2: unmeasured "text_number" 'R'!F2
+tables T!D2: unsupported "Sales[[#This Row],[Qty]]" T!D2
+tables T!D3: unsupported "Sales[[#This Row],[Qty]]" T!D3
+tables T!F3: unsupported "Sales[[#This Row],[Qty]]" T!F3
+tables T!D4: unsupported "Sales[[#This Row],[Qty]]" T!D4
+tables T!F4: unsupported "Sales[Qty]" T!F4
+tables T!D5: unsupported "Sales[[#This Row],[Qty]]" T!D2
+tables T!F7: unsupported "Sales[[#This Row],[Qty]]" T!F7
+tables R!A1: unsupported "Sales[Qty]" 'R'!A1
+tables R!A2: unsupported "Sales[qty]" 'R'!A2
+tables R!A3: reference "Sales" 'R'!A3
+tables R!A4: unsupported "Sales[#Data]" 'R'!A4
+tables R!A5: unsupported "Sales[#All]" 'R'!A5
+tables R!A6: unsupported "Sales[#Headers]" 'R'!A6
+tables R!A7: unsupported "Sales[[#Headers],[Total]]" 'R'!A7
+tables R!A8: unsupported "Sales[[#Totals],[Total]]" 'R'!A8
+tables R!A9: unsupported "Sales[[Qty]:[Total]]" 'R'!A9
+tables R!A10: unsupported "Sales[[#All],[Qty]]" 'R'!A10
+tables R!A11: unsupported "Sales[[#Data],[#Totals],[Total]]" 'R'!A11
+tables R!A12: unsupported "Sales[[#Headers],[#Data],[Item]:[Qty]]" 'R'!A12
+tables R!A13: unsupported "Sales[Unit '#''x']]" 'R'!A13
+tables R!A14: unsupported "sales[#Totals]" 'R'!A14
+tables R!A15: unsupported "Sales[Qty]" 'R'!A15
+tables-empty R!A1: unsupported "Sales[]" 'R'!A1
+tables-reversed R!A1: unsupported "Sales[[Total]:[Qty]]" 'R'!A1

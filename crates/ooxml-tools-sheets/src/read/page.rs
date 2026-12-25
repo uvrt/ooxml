@@ -10,10 +10,13 @@
 //! Must not: read a workbook: the values come read.
 
 use super::annotate::Annotations;
+use super::calculate::Causes;
 use super::size::{char_size, map_size, size, At};
-use ooxml_sheets::cells::{looks_like_date, looks_like_number, CellData, ReadSettings, TypedCell, ValueType};
+use ooxml_sheets::book::Cache;
+use ooxml_sheets::calculated::Unserved;
+use ooxml_sheets::cells::{self, looks_like_date, looks_like_number, CellData, ReadSettings, TypedCell, ValueType};
 use ooxml_sheets::clean::{Cleaned, UNMATCHED};
-use ooxml_sheets::source::CleanedValue;
+use ooxml_sheets::source::{CleanedValue, Uncalculated};
 use ooxml_sheets::{Area, Cell};
 use serde_json::{Map, Value};
 
@@ -49,6 +52,10 @@ pub(crate) struct ReadValue {
     /// A list given whole, never cut: a dataset's (0.1 held it as a tuple, which its page's
     /// cut, of text and lists, passed by).
     pub(crate) whole: bool,
+    /// Its value is its formula's, calculated here.
+    pub(crate) calculated: bool,
+    /// Why its formula has no calculated value, where a read asked for one.
+    pub(crate) why: Option<Unserved>,
 }
 
 impl ReadValue {
@@ -112,6 +119,11 @@ impl ReadValue {
                 formula.cache.as_read()
             };
             json.insert("cache".into(), Value::from(cache));
+            if let Cache::Calculated(Some(why)) = formula.cache {
+                json.insert("inputs".into(), Value::from(Cache::Stale(why).as_read()));
+            }
+        } else if cell.filled == Some(cells::Filled::Outdated) {
+            json.insert("cache".into(), Value::from(Cache::Outdated.as_read()));
         }
         if let Some(issue) = issue {
             json.insert("issue".into(), Value::from(issue));
@@ -152,6 +164,8 @@ impl ReadValue {
             cleaned: changed,
             unmatched,
             whole: false,
+            calculated: formula.is_some_and(|f| matches!(f.cache, Cache::Calculated(_))),
+            why: None,
         }
     }
 
@@ -170,6 +184,8 @@ impl ReadValue {
             cleaned: false,
             unmatched: false,
             whole: false,
+            calculated: false,
+            why: None,
         }
     }
 }
@@ -427,6 +443,9 @@ pub(crate) struct Filled {
     pub(crate) cleaned: Vec<String>,
     /// Of those, the ones holding a declared extract's label but no value.
     pub(crate) unmatched: Vec<String>,
+    /// Why cells given are not calculated ([`Causes`]), and how many it leaves out.
+    pub(crate) not_calculated: Option<Value>,
+    pub(crate) not_said: usize,
 }
 
 /// The page's rows from `rows` (the first at `start`: its row, cell and character) within
@@ -460,6 +479,8 @@ pub(crate) struct Filler<'g> {
     index: usize,
     giving: &'g Giving<'g>,
     cap: Option<usize>,
+    /// Why cells given are not calculated.
+    causes: Causes,
 }
 
 /// One row's cells as given, before the page takes the row.
@@ -485,7 +506,14 @@ impl<'g> Filler<'g> {
             index: 0,
             giving,
             cap,
+            causes: Causes::within(budget),
         }
+    }
+
+    /// Why cells beside the page's own that the answer rests on are not calculated: said first.
+    pub(crate) fn rest_on(&mut self, why: &Uncalculated) {
+        self.causes.rest_on(why);
+        self.used += self.causes.size();
     }
 
     /// The next row's cells given, as far as the budget goes; whether the page takes more
@@ -493,16 +521,19 @@ impl<'g> Filler<'g> {
     /// whole for the next page.
     pub(crate) fn push(&mut self, values: &[ReadValue]) -> bool {
         let big = |n: usize| isize::try_from(n).unwrap_or(isize::MAX);
-        let (giving, cap) = (self.giving, self.cap);
+        let (giving, cap, budget) = (self.giving, self.cap, self.budget);
         let begins = if self.index == 0 { self.start } else { At::row(self.row) };
         let mut row = RowGiven {
             used: 2,
             ..RowGiven::default()
         };
         let mut stop = None;
+        // what the row says of its cells not calculated takes its room first
+        let causes = self.causes.with(values.iter().skip(begins.column));
+        let extra = causes.as_ref().map_or(0, |c| c.size() - self.causes.size());
         for (offset, value) in values.iter().enumerate().skip(begins.column) {
             let from = if offset == begins.column { begins.chars } else { 0 };
-            let room = self.budget - self.used - row.used;
+            let room = budget - self.used - row.used - extra;
             let whole = (from == 0)
                 .then(|| given(value, giving, cap))
                 .filter(|(cell, _)| big(map_size(cell) + 1) <= room);
@@ -553,8 +584,12 @@ impl<'g> Filler<'g> {
                 break;
             }
         }
+        if let Some(all) = causes {
+            let given = values.iter().skip(begins.column).take(row.cells.len());
+            self.causes = stop.map_or(all, |_| self.split_causes(given));
+        }
         let page = &mut self.page;
-        self.used += row.used;
+        self.used += row.used + extra;
         page.cut_text.extend(row.cut_text);
         page.cleaned.extend(row.cleaned);
         page.unmatched.extend(row.unmatched);
@@ -570,9 +605,19 @@ impl<'g> Filler<'g> {
         page.stop.is_none()
     }
 
+    /// The causes with those of a split row's cells `given` alone.
+    fn split_causes<'v>(&self, given: impl Iterator<Item = &'v ReadValue>) -> Causes {
+        self.causes.with(given).unwrap_or_else(|| self.causes.clone())
+    }
+
     /// The page as filled.
     pub(crate) fn filled(self) -> Filled {
-        self.page
+        let (not_calculated, not_said) = self.causes.given();
+        Filled {
+            not_calculated,
+            not_said,
+            ..self.page
+        }
     }
 }
 

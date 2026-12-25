@@ -22,13 +22,16 @@
 //! ooxml-edit writes the cells a chart edit changes, and a new one-sheet workbook
 //! ([`NewBook`]), as ooxml-edit writes the one behind a new chart.
 //!
-//! Must not: evaluate a formula, or hold state beyond what one opened
+//! The values of its formulas ([`calculated`]), which `ooxml-formula` calculates over its cells.
+//!
+//! Must not: calculate a formula itself (`ooxml-formula` does), or hold state beyond what one opened
 //! workbook memoises: every value is `Send + Sync`, and nothing here depends on an
 //! interpreter lock.
 #![forbid(unsafe_code)]
 
 pub mod address;
 pub mod book;
+pub mod calculated;
 pub mod cells;
 pub mod clean;
 pub mod config;
