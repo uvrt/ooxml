@@ -1,5 +1,5 @@
 //! Owns: what the catalogue is made from (xlsx-agent 0.1.43's `catalogue._gather`), gathered
-//! once per call: the workbook's head (kind, date system, protection, flags, cache,
+//! once per call: the workbook's head (kind, date system, protection, flags,
 //! `writable`), its sheets with the widths their columns are given ([`Widths`]: round 61), its
 //! regions -- the tables first (Excel's, then the declared ones: round 61, never cut), then the
 //! regions detected on each sheet and defined names over a range -- each with its columns profiled, its key
@@ -9,6 +9,7 @@
 //!
 //! Must not: cut anything (the catalogue's levels do).
 
+use super::super::calculate::WHOLE_WORKBOOK;
 use super::super::page::ReadValue;
 use super::super::profile::profile;
 use super::super::read_error;
@@ -20,7 +21,9 @@ use ooxml_sheets::address::{
 use ooxml_sheets::book::SheetEntry;
 use ooxml_sheets::cells::{read_cells_hiding, ColumnWidth, Hiding, SheetFacts, TypedCell};
 use ooxml_sheets::config::WritePolicy;
-use ooxml_sheets::source::{read_region, Block, Region, RegionKind, SourceError, SourceErrorKind, TableCells};
+use ooxml_sheets::source::{
+    read_region, Block, Region, RegionKind, SourceError, SourceErrorKind, TableCells, Uncalculated,
+};
 use ooxml_sheets::widths::{digit_known, digit_width, shown_width};
 use ooxml_sheets::{Area, Cell};
 use ooxml_tools::ToolError;
@@ -53,6 +56,8 @@ pub(super) struct Found {
     /// An Excel table's own AutoFilter: whether it has one, and whether it has criteria
     /// (round 63); `None` for any other region.
     pub(super) filter: Option<(bool, bool)>,
+    /// Why formula cells of it are not calculated.
+    pub(super) uncalculated: Uncalculated,
 }
 
 /// A sample's value: its type and value.
@@ -134,9 +139,11 @@ pub(super) fn gather(call: &BookCall<'_>) -> Result<Gathered, ToolError> {
         }
     }
     let names = names(call, &mut found_regions)?;
+    // a column with more than are left is described as saved
+    let mut calculated = WHOLE_WORKBOOK;
     let found = found_regions
         .into_iter()
-        .map(|region| found(call, region))
+        .map(|region| found(call, region, &mut calculated))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Gathered {
         head: head(call),
@@ -194,10 +201,6 @@ fn head(call: &BookCall<'_>) -> Map<String, Value> {
     }
     if !flags.is_empty() {
         out.insert("flags".into(), Value::Object(flags));
-    }
-    if !calculation.is_empty() {
-        // Every formula value reads cache "invalidated": said once, not per column.
-        out.insert("cache".into(), Value::from("invalidated"));
     }
     if let Some(properties) = super::properties::properties(book) {
         out.insert("properties".into(), properties);
@@ -577,7 +580,7 @@ fn names(call: &BookCall<'_>, regions: &mut Vec<Region>) -> Result<Vec<Value>, T
                 let code = match error.kind {
                     SourceErrorKind::Region("declared") => continue,
                     SourceErrorKind::Region(code) => code,
-                    SourceErrorKind::Unreadable => return Err(read_error(call, error)),
+                    SourceErrorKind::Unreadable | SourceErrorKind::Stopped => return Err(read_error(call, error)),
                     _ => "unknown",
                 };
                 let mut item = Map::new();
@@ -590,14 +593,18 @@ fn names(call: &BookCall<'_>, regions: &mut Vec<Region>) -> Result<Vec<Value>, T
     Ok(out)
 }
 
-/// `region` profiled, its key columns and its first rows (0.1's `_found`).
-fn found(call: &BookCall<'_>, region: Region) -> Result<Found, ToolError> {
-    let (stats, keys, samples) = {
-        let cells = read_region(call.book, &region, (call.settings, call.sources)).map_err(|e| read_error(call, e))?;
+/// `region` profiled, its key columns and its first rows (0.1's `_found`); at most `room` of
+/// its cells calculated.
+fn found(call: &BookCall<'_>, region: Region, room: &mut usize) -> Result<Found, ToolError> {
+    let (stats, keys, samples, uncalculated) = {
+        let mut cells = read_region(call.tables(), &region).map_err(|e| read_error(call, e))?;
+        cells
+            .serve_within(0..region.columns.len(), 1..=region.rows(), room)
+            .map_err(|e| read_error(call, e))?;
         let stats = profile(call, &cells, &region.columns)?;
         let keys = match &region.key {
             Some(key) => vec![key.clone()],
-            None if stats.iter().any(may_be_key) => cells.key_candidates(),
+            None if stats.iter().any(may_be_key) => cells.key_candidates().map_err(|e| read_error(call, e))?,
             None => Vec::new(),
         };
         let shown = if region.shape.as_str() == "key_value" {
@@ -605,7 +612,8 @@ fn found(call: &BookCall<'_>, region: Region) -> Result<Found, ToolError> {
         } else {
             SAMPLE_ROWS
         };
-        (stats, keys, samples(call, &cells, shown))
+        let samples = samples(call, &cells, shown);
+        (stats, keys, samples, cells.take_uncalculated())
     };
     let filter = if region.kind == RegionKind::Table {
         let tables = call.book.tables().map_err(|e| read_error(call, SourceError::from(e)))?;
@@ -622,6 +630,7 @@ fn found(call: &BookCall<'_>, region: Region) -> Result<Found, ToolError> {
         stats,
         samples,
         filter,
+        uncalculated,
     })
 }
 
@@ -650,7 +659,8 @@ fn samples(call: &BookCall<'_>, cells: &TableCells<'_>, shown: usize) -> Vec<Vec
                 .map(|offset| match cells.cell(position, offset) {
                     Some(cell) => {
                         let cleaned = cells.cleaned(position, offset);
-                        let read = ReadValue::of(cell, (String::new(), cell.cell), false, cleaned, call.settings, None);
+                        let read =
+                            ReadValue::of(&cell, (String::new(), cell.cell), false, cleaned, call.settings, None);
                         Sampled {
                             t: read.json.get("t").and_then(Value::as_str).unwrap_or("blank").to_owned(),
                             v: read.json.get("v").cloned().unwrap_or(Value::Null),

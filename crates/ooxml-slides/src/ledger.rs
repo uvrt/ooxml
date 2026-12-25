@@ -22,7 +22,8 @@
 //!   an atomic batch refused as a whole (0.1 ran it on a copy), then skips it after an undo;
 //!   no frozen batch has an op that drew an id and was then refused.
 //! - It is not saved with the document: after a save and reopen only the file's ids count,
-//!   as in 0.1 and PowerPoint (the session's state of a deck is `None`).
+//!   as in 0.1 and PowerPoint. But for the addresses given here that name another editor's
+//!   now ([`crate::given`]), which the state saved beside the deck holds.
 //!
 //! The ledger's base is the package as opened, read lazily per slide and part on the first
 //! draw, so opening a deck costs nothing here.
@@ -31,6 +32,7 @@
 //! caller writes them) or know the store (the session's model holds a [`SeenIds`]).
 
 use crate::deck::{Deck, SlidesError};
+use crate::given::Given;
 use crate::ids::ShapeIndex;
 use ooxml_opc::Package;
 use ooxml_xml::view::{attr, child, children, elements, local};
@@ -64,13 +66,21 @@ pub struct Seen {
     pub shapes: BTreeMap<LedgerKey, BTreeSet<u64>>,
     /// Slide ids.
     pub slides: BTreeSet<u32>,
+    /// Layout and master ids handed out (no draw avoids them: PowerPoint and 0.1 give one more
+    /// than the largest there; another editor's under one is told by them).
+    pub templates: BTreeSet<u64>,
+    /// The addresses given that name another editor's now.
+    pub given: Given,
 }
 
 impl Seen {
     /// Whether it adds nothing.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.slides.is_empty() && self.shapes.values().all(BTreeSet::is_empty)
+        self.slides.is_empty()
+            && self.templates.is_empty()
+            && self.given.is_empty()
+            && self.shapes.values().all(BTreeSet::is_empty)
     }
 
     /// The ledger keys it adds to.
@@ -124,6 +134,16 @@ impl SeenIds {
             added.shapes.entry(key.clone()).or_default().extend(ids.iter().copied());
         }
         added.slides.extend(seen.slides.iter().copied());
+        added.templates.extend(seen.templates.iter().copied());
+        added.given.extend(&seen.given);
+    }
+
+    /// Whether the slide id `id` was the deck's or handed out since it was opened.
+    ///
+    /// # Errors
+    /// The package's error for the opened package's presentation part.
+    pub fn had_slide(&self, id: u32) -> Result<bool, SlidesError> {
+        Ok(self.added.slides.contains(&id) || self.origin.slide_ids()?.contains(&id))
     }
 
     /// Take in what `other` has seen (an undo's or redo's version takes the head's: nothing

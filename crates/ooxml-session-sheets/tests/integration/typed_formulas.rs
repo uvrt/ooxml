@@ -1,31 +1,14 @@
 //! A formula typed with a table's own row (`[@Qty]`), written by each tool that takes one, is
-//! stored as Excel stores it
+//! stored as Excel stores it and calculated as Excel calculates it
 //! (excel/observations/typed-formulas-excel.json: each text typed in Excel). Every name is made up.
 
-use crate::common::{call, session};
+use crate::common::{self, call, session, zipped};
 use ooxml_session::{DocId, DocKind, Session};
 use ooxml_tools_sheets::config::{declarations, SessionConfig};
-use ooxml_zip::{Method, NewEntry, Writer};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
 const EXCEL: &str = include_str!("../../../ooxml-oracle/excel/observations/typed-formulas-excel.json");
-
-fn zipped(parts: Vec<(String, String)>) -> Vec<u8> {
-    let mut writer = Writer::new();
-    for (name, data) in parts {
-        let entry = NewEntry {
-            name,
-            method: Method::Deflated,
-            dos_time: 0,
-            dos_date: 0x21,
-            external_attr: 0,
-            create_system: 0,
-        };
-        writer.add(&entry, data.as_bytes()).unwrap();
-    }
-    writer.finish(b"").unwrap()
-}
 
 /// The table `name`'s workbook as Excel had it before, opened: `Sales` over T!A1:D5 (Item, Qty,
 /// Unit #'x], Total, a totals row), `Odd` and `Signs` of names with signs.
@@ -48,13 +31,11 @@ fn set(s: &Session, doc: &DocId, at: &str, formula: &str) -> Value {
     )
 }
 
-/// The cell's formula as `xlsx_read` gives it.
-fn read(s: &Session, doc: &DocId, at: &str) -> String {
-    let asked = json!({"doc": doc.to_string(), "target": at, "formulas": true, "cells_only": true});
-    let done = call(s, "xlsx_read", asked);
-    assert_eq!(done["ok"], json!(true), "{done}");
-    let formula = &done["data"]["rows"][0][0]["f"];
-    formula.as_str().unwrap_or_default().to_owned()
+/// The cell's formula and value as `xlsx_read` gives them.
+fn read(s: &Session, doc: &DocId, at: &str) -> (String, Value) {
+    let asked = json!({"formulas": true, "cells_only": true});
+    let cell = common::read(s, &doc.to_string(), at, asked)["rows"][0][0].clone();
+    (cell["f"].as_str().unwrap_or_default().to_owned(), cell["v"].clone())
 }
 
 fn saved(s: &Session, doc: &DocId) -> Vec<u8> {
@@ -87,7 +68,7 @@ const OTHERWISE: [(&str, &str); 7] = [
 ];
 
 #[test]
-fn a_typed_formula_is_stored_as_excel_does() {
+fn a_typed_formula_is_stored_and_calculated_as_excel_does() {
     let s = session();
     let excel: Value = serde_json::from_str(EXCEL).unwrap();
     let mut wrong = Vec::new();
@@ -100,10 +81,24 @@ fn a_typed_formula_is_stored_as_excel_does() {
         let doc = opened(&s, text("table"));
         let done = set(&s, &doc, text("cell"), &format!("={typed}"));
         let ours = (done["ok"] == json!(true)).then(|| read(&s, &doc, text("cell")));
-        let formula = ours.as_ref().map(|f| f.replace(' ', ""));
+        let formula = ours.as_ref().map(|(f, _)| f.replace(' ', ""));
         let other = OTHERWISE.iter().find(|(t, _)| *t == typed).map(|(_, f)| *f);
-        if formula != other.or(stored).map(|f| f.replace(' ', "")) {
-            wrong.push(format!("{} {typed}: Excel {stored:?}, here {ours:?}", text("cell")));
+        let same = formula == other.or(stored).map(|f| f.replace(' ', ""));
+        let value = match (&ours, &case["value"]) {
+            // not calculated: over its own cell, which is a circle
+            (Some((f, Value::Null)), _) => text("cell") == "T!D3" && !f.contains("Qty"),
+            (Some((_, Value::Number(n))), Value::Array(told)) => {
+                told[1].as_str().unwrap().parse() == Ok(n.as_f64().unwrap())
+            }
+            (Some((_, v)), Value::Array(told)) => v == &told[1],
+            (_, _) => stored.is_none(),
+        };
+        if !(same && value) {
+            wrong.push(format!(
+                "{} {typed}: Excel {stored:?} {}, here {ours:?}",
+                text("cell"),
+                case["value"]
+            ));
         }
     }
     assert_eq!(wrong, Vec::<String>::new());
@@ -130,17 +125,17 @@ fn a_new_table_and_rows_appended_take_formulas_with_their_own_row() {
     ));
     let own = "Stock[[#This Row],[Qty]]";
     let expected = [
-        ("R!E2", format!("{own}*2+SUM(Stock[Qty])")),
-        ("R!E4", format!("{own}*2+SUM(Stock[Qty])")),
-        ("R!E5", format!("{own}+1")),
-        ("R!J3", "Table1[[#This Row],[Qty]]*2+SUM(Table1[Qty])".to_owned()),
+        ("R!E2", format!("{own}*2+SUM(Stock[Qty])"), 19),
+        ("R!E4", format!("{own}*2+SUM(Stock[Qty])"), 15),
+        ("R!E5", format!("{own}+1"), 5),
+        ("R!J3", "Table1[[#This Row],[Qty]]*2+SUM(Table1[Qty])".to_owned(), 18),
     ];
-    for (at, formula) in expected {
-        let f = read(&s, &doc, at);
-        assert_eq!(f, formula, "{at}");
+    for (at, formula, value) in expected {
+        let (f, v) = read(&s, &doc, at);
+        assert_eq!((f.as_str(), v.as_f64()), (&*formula, Some(value.into())), "{at}");
         // what a read gives is written back as it is
         ok(set(&s, &doc, at, &f));
-        assert_eq!(read(&s, &doc, at), f, "{at}");
+        assert_eq!(read(&s, &doc, at), (f, v), "{at}");
     }
     ok(set(&s, &doc, "T!D2", "=[@Qty]*[@[Unit '#''x']]]"));
     ok(set(&s, &doc, "T!F3", "=SUM(Sales[@[Qty]:[Unit '#''x']]])"));
@@ -152,6 +147,7 @@ fn a_new_table_and_rows_appended_take_formulas_with_their_own_row() {
         "=IF([Book.xlsx]Sheet1!A1+[1]!Other[Qty]=1,\"[@Qty]\",SUM(INDIRECT(\"Sales[@Qty]\")))",
     ));
     assert!(read(&s, &doc, "T!F2")
+        .0
         .ends_with("IF([Book.xlsx]Sheet1!A1+[1]!Other[Qty]=1,\"[@Qty]\",SUM(INDIRECT(\"Sales[@Qty]\")))"));
     ok(call(
         &s,
@@ -204,7 +200,7 @@ fn a_refusal_tells_nothing_of_what_is_hidden() {
 }
 
 /// A function newer than the file format is stored with its prefix by each way a formula is
-/// written.
+/// written, and calculated where this library calculates it.
 #[test]
 fn a_newer_function_is_stored_with_its_prefix() {
     let s = session();
@@ -228,12 +224,13 @@ fn a_newer_function_is_stored_with_its_prefix() {
             continue;
         }
         ok(done);
-        let f = read(&s, &doc, at);
+        let (f, _) = read(&s, &doc, at);
         assert_eq!(f.trim_start_matches('='), stored);
         // what a read gives is written back as it is
         ok(set(&s, &doc, at, &f));
-        assert_eq!(read(&s, &doc, at), f);
+        assert_eq!(read(&s, &doc, at).0, f);
     }
+    assert_eq!(read(&s, &doc, "T!F3").1, json!(7));
     let rows = json!([[{"text": "a"}, {"number": 1}, {"formula": "=TEXTJOIN(\"-\",TRUE,[@Name],[@N])"}]]);
     let block =
         json!({"doc": doc.to_string(), "at": "R!C1", "headers": ["Name", "N", "Text"], "rows": rows, "name": "Made"});
@@ -246,7 +243,7 @@ fn a_newer_function_is_stored_with_its_prefix() {
     for at in ["R!E2", "R!E3"] {
         let own = "Made[[#This Row],[Name]],Made[[#This Row],[N]]";
         let stored = format!("_xlfn.TEXTJOIN(\"-\",TRUE,{own})");
-        assert_eq!(read(&s, &doc, at).trim_start_matches('='), stored);
+        assert_eq!(read(&s, &doc, at).0.trim_start_matches('='), stored);
     }
     keep(&s, &doc, "newer");
 }
@@ -307,7 +304,7 @@ fn a_workbooks_own_formulas_and_names_stay() {
         "xlsx_write_table",
         json!({"doc": doc.to_string(), "at": "t:Odd", "rows": [row]}),
     ));
-    let formula = |at: &str| read(&s, &doc, at).trim_start_matches('=').to_owned();
+    let formula = |at: &str| read(&s, &doc, at).0.trim_start_matches('=').to_owned();
     assert_eq!(
         (formula("T!H2").as_str(), formula("T!H3").as_str()),
         ("CONCAT(1)", "CONCAT(1)")

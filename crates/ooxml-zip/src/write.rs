@@ -7,7 +7,7 @@
 //! Must not: write ZIP64 records (an archive that would need them is refused; the limits
 //! keep archives far below), or change a raw-copied entry's bytes.
 
-use crate::inflate::{crc32, deflate};
+use crate::inflate::EntryBody;
 use crate::read::{Archive, Entry, Method};
 use crate::ZipError;
 
@@ -79,24 +79,29 @@ impl Writer {
 
     /// Add an entry of `data` (compressed here when `entry.method` is deflate).
     pub fn add(&mut self, entry: &NewEntry, data: &[u8]) -> Result<(), ZipError> {
-        let stored;
-        let body: &[u8] = match entry.method {
-            Method::Stored => data,
-            Method::Deflated => {
-                stored = deflate(data)?;
-                &stored
-            }
-            Method::Other(m) => return Err(ZipError::Unsupported(format!("writing compression method {m}"))),
-        };
+        let body = EntryBody::new(entry.method)?.expecting(data.len());
+        self.add_ended(entry, &body.ended(data)?)
+    }
+
+    /// Add an entry of what `body` was given, written with its method.
+    ///
+    /// # Errors
+    /// As [`Writer::add`]: the compressor's, or a size that needs ZIP64.
+    pub fn add_body(&mut self, entry: &NewEntry, body: EntryBody) -> Result<(), ZipError> {
+        self.add_ended(entry, &body.ended(&[])?)
+    }
+
+    fn add_ended(&mut self, entry: &NewEntry, body: &EntryBody) -> Result<(), ZipError> {
         let offset: u32 = small(self.out.len(), "an offset")?;
+        let whole = usize::try_from(body.size).unwrap_or(usize::MAX);
         let (size, compressed): (u32, u32) = (
-            small(data.len(), "an entry's size")?,
-            small(body.len(), "an entry's size")?,
+            small(whole, "an entry's size")?,
+            small(body.bytes.len(), "an entry's size")?,
         );
         let name = entry.name.as_bytes();
         let name_len: u16 = small(name.len(), "a name")?;
         let flags: u16 = if entry.name.is_ascii() { 0 } else { 0x800 };
-        let crc = crc32(data);
+        let crc = body.crc32();
         let external = if entry.external_attr == 0 {
             0o600 << 16
         } else {
@@ -106,7 +111,7 @@ impl Writer {
         let o = &mut self.out;
         put32(o, 0x0403_4b50);
         put16(o, 20);
-        for v in [flags, entry.method.code(), entry.dos_time, entry.dos_date] {
+        for v in [flags, body.method.code(), entry.dos_time, entry.dos_date] {
             put16(o, v);
         }
         for v in [crc, compressed, size] {
@@ -115,12 +120,12 @@ impl Writer {
         put16(o, name_len);
         put16(o, 0);
         o.extend_from_slice(name);
-        o.extend_from_slice(body);
+        o.extend_from_slice(&body.bytes);
         // central record
         let c = &mut self.central;
         put32(c, 0x0201_4b50);
         put16(c, u16::from(entry.create_system) << 8 | 20);
-        for v in [20, flags, entry.method.code(), entry.dos_time, entry.dos_date] {
+        for v in [20, flags, body.method.code(), entry.dos_time, entry.dos_date] {
             put16(c, v);
         }
         for v in [crc, compressed, size] {

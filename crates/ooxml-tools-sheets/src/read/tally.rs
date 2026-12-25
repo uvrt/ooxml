@@ -35,7 +35,7 @@ pub(super) const TYPES: [&str; 10] = [
 /// The types min, max and mean are given for.
 const MEASURED: [&str; 5] = ["number", "percent", "date", "time", "datetime"];
 /// A formula's cache statuses, in their order.
-const CACHE_STATUSES: [&str; 3] = ["cached_unverified", "invalidated", "absent"];
+const CACHE_STATUSES: [&str; 4] = ["cached_unverified", "calculated", "invalidated", "absent"];
 
 /// A count with its first addresses.
 #[derive(Debug, Default, Clone)]

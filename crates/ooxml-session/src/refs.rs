@@ -18,8 +18,12 @@
 //! document's close. What a call defines is applied as an effect once its change is
 //! published ([`RefTable::keep`]); nothing here is written by a handler.
 //!
-//! Must not: read or change a document, re-point a ref (refs stay the address strings they
-//! were given), or name a caller's context in a message (it is the application's).
+//! Refs stay the address strings they were given, but for one case: another editor's version
+//! that came in gave what a ref names another address ([`RefTable::renumbered`]); the refs
+//! defined at the versions before it follow, those defined after it stay.
+//!
+//! Must not: read or change a document, re-point a ref for any other reason, or name a
+//! caller's context in a message (it is the application's).
 
 use ooxml_base::pyfmt::repr_str;
 use ooxml_tools::refs::{
@@ -128,6 +132,9 @@ pub struct RefTable {
     current: Arc<RefMap>,
     states: BTreeMap<u64, Arc<RefMap>>,
     owners: HashMap<(String, String), RefOwner>,
+    /// What each version of another editor's that came in renumbered, by the state number it
+    /// made, oldest first.
+    moves: Vec<(u64, Vec<(String, String)>)>,
 }
 
 impl RefTable {
@@ -166,6 +173,8 @@ impl RefTable {
     /// Keep the refs a call defined, by `owner` (`None`: shared), and the set as the state
     /// `version`'s (`keep_refs`). A ref named again at the address it has keeps its owner.
     pub fn keep(&mut self, defined: &RefMap, owner: Option<&RefOwner>, version: u64) {
+        // (another editor's version may have come in since the call's was made)
+        let defined = &self.followed(defined, version);
         let mut current = (*self.current).clone();
         for (name, address) in defined.iter() {
             if current.get(name) == Some(address) {
@@ -187,6 +196,40 @@ impl RefTable {
         self.current = current;
     }
 
+    /// Another editor's version came in as the state `version`, and what an address named
+    /// before it has another now: `pairs`, each address with the new one (a slide's, `s:257`,
+    /// or a layout's stands for every address on it). The refs of the versions before it
+    /// follow; the states before it keep theirs, for an undo that returns to one.
+    pub fn renumbered(&mut self, pairs: Vec<(String, String)>, version: u64) {
+        if !pairs.is_empty() {
+            let mut current = RefMap::new();
+            for (name, was) in self.current.iter() {
+                let address = moved(was, &pairs);
+                if let Some(owner) = self.owners.get(&(name.to_owned(), was.to_owned())).cloned() {
+                    self.owners.insert((name.to_owned(), address.clone()), owner);
+                }
+                current.insert(name, &address);
+            }
+            self.current = Arc::new(current);
+            self.moves.push((version, pairs));
+        }
+        self.states.insert(version, Arc::clone(&self.current));
+    }
+
+    /// `refs`, defined at the state `version`, as every version of another editor's since
+    /// renumbered them.
+    fn followed(&self, refs: &RefMap, version: u64) -> RefMap {
+        let mut out = RefMap::new();
+        for (name, address) in refs.iter() {
+            let mut address = address.to_owned();
+            for (_, pairs) in self.moves.iter().filter(|(at, _)| *at > version) {
+                address = moved(&address, pairs);
+            }
+            out.insert(name, &address);
+        }
+        out
+    }
+
     /// The refs of the state the document is at after an undo or redo (`restore_refs`).
     pub fn restore(&mut self, version: u64) {
         self.current = self.states.get(&version).cloned().unwrap_or_default();
@@ -202,6 +245,7 @@ impl RefTable {
             .iter()
             .filter(|(name, address)| before.get(name) != Some(*address))
             .collect();
+        let made = self.followed(&made, step.after);
         if undone {
             for (old, new) in &step.renumbered {
                 if self.states.contains_key(new) {
@@ -221,6 +265,24 @@ impl RefTable {
         }
         self.current = self.states.get(&step.version).cloned().unwrap_or_default();
     }
+}
+
+/// `address` as `pairs` renumbered it ([`RefTable::renumbered`]): the address itself, or what
+/// it is on.
+fn moved(address: &str, pairs: &[(String, String)]) -> String {
+    let bare = address.strip_prefix("s:").unwrap_or(address);
+    let lead = address.get(..address.len() - bare.len()).unwrap_or_default();
+    let on = |was: &str| {
+        bare.strip_prefix(was)
+            .filter(|rest| rest.is_empty() || rest.starts_with(['.', '/']))
+    };
+    pairs
+        .iter()
+        .find_map(|(was, now)| {
+            let bare = |text: &'_ str| text.strip_prefix("s:").unwrap_or(text).to_owned();
+            on(&bare(was)).map(|rest| format!("{lead}{}{rest}", bare(now)))
+        })
+        .unwrap_or_else(|| address.to_owned())
 }
 
 /// What a call (or every op of a batch) did with refs so far, to go back to after a failed

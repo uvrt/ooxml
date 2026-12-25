@@ -46,7 +46,7 @@ differences live here and nowhere else:
         fragments (tools/changelog.py check), then ruff, and mypy where the package type checks,
         at the versions its dev extra pins (installed here).
 
-Standard library only, Python 3.10+.
+Standard library only, Python 3.11+.
 """
 
 from __future__ import annotations
@@ -65,7 +65,8 @@ from changelog import RUST_WORKSPACE, is_notes, module_input
 ROOT = Path(__file__).resolve().parent.parent
 PY = ROOT / "python"
 
-PYTHONS = ["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
+#: The Pythons the packages support, oldest first: every package's requires-python starts at the first.
+PYTHONS = ["3.11", "3.12", "3.13", "3.14", "3.15"]
 
 #: What a changed path changes besides the packages: the Rust core's Python module (MODULE)
 #: and, within it, its bindings (BINDINGS).  ``uses`` names them as it names siblings.
@@ -113,9 +114,9 @@ FACADE_CRATES = {
 
 #: Each package: the monorepo packages its test run uses (itself included; a package's
 #: tests run when any of them changes), its siblings to install (pip requirement paths,
-#: relative to python/), its own extras, the oldest Python it supports, and how its suite
-#: runs.  ``uses`` is the transitive closure of what is installed, so it is the dependency
-#: graph the path filter follows.  ``pr_uses``, where given, replaces it on a pull request: the
+#: relative to python/), its own extras, and how its suite runs.  ``uses`` is
+#: the transitive closure of what is installed, so it is the dependency graph the path filter
+#: follows.  ``pr_uses``, where given, replaces it on a pull request: the
 #: package's own dependencies without the siblings only its tests install (a push to main
 #: still runs the suite against every one of them).  ``"windows": False``: no Windows leg on
 #: any event (_select).
@@ -127,7 +128,6 @@ PACKAGES: dict[str, dict] = {
         "uses": ["ooxml-common", FONTS],
         "siblings": [FONTS],
         "extras": "dev",
-        "min_python": "3.10",
         "pytest": [],
         "mypy": True,
         # One leg (ubuntu, the newest Python) runs the suite under coverage instead, with
@@ -148,7 +148,6 @@ PACKAGES: dict[str, dict] = {
         "pr_uses": ["ooxml-common", BINDINGS, "ooxml-edit"],
         "siblings": ["ooxml-common", FONTS, "ooxml-core"],
         "extras": "dev",
-        "min_python": "3.10",
         "pytest": [],
         "ft_pytest": ["-v", "-o", "faulthandler_timeout=300"],
         "mypy": True,
@@ -165,7 +164,6 @@ PACKAGES: dict[str, dict] = {
         "pr_uses": ["ooxml-common", BINDINGS, "docx2svg"],
         "siblings": ["ooxml-common", FONTS, "ooxml-core"],
         "extras": "dev",
-        "min_python": "3.10",
         "pytest": ["-n", "auto", "--durations=30"],
         # A pull request leaves out the tests marked long; main, nightly and manual runs
         # take them.
@@ -188,7 +186,6 @@ PACKAGES: dict[str, dict] = {
         "also_tests": "crates/ooxml-oracle",
         "siblings": ["ooxml-common", "ooxml-edit", "docx2svg", FONTS, "ooxml-core"],
         "extras": "dev,png",
-        "min_python": "3.10",
         # A test past 5 minutes dumps every thread's stack (a hang is named, not a timeout).
         "pytest": ["-n", "auto", "--durations=30", "-o", "faulthandler_timeout=300"],
         "ft_pytest": ["-n", "auto", "-o", "faulthandler_timeout=300", "-v"],
@@ -214,7 +211,6 @@ PACKAGES: dict[str, dict] = {
         "pr_uses": ["ooxml-common", BINDINGS, FONTS, "ooxml-edit", "pptx-agent"],
         "siblings": ["ooxml-common", FONTS, "ooxml-core", "ooxml-edit", "docx2svg", "docx-agent"],
         "extras": "dev",
-        "min_python": "3.10",
         "pytest": [],
         "ft_pytest": [],
         "mypy": False,
@@ -236,7 +232,6 @@ PACKAGES: dict[str, dict] = {
         # arrow: pyarrow, so read_rows(form="arrow")'s tests run (they skip without it); its
         # 3.15t wheel leaves the GIL off.
         "extras": "test,arrow",
-        "min_python": "3.11",
         # pytest-xdist for CI only: the suite builds ooxml-core and runs serially otherwise,
         # the slowest leg after docx-agent was split.
         "pip_extra": ["pytest-xdist>=3"],
@@ -395,6 +390,8 @@ def crate_folders(manifest: str) -> tuple[str, ...]:
 #: - stream: the streamed Markdown read's memory and time on a made-up document of 20 and 200 MB
 #:   (ooxml-word-model's stream_bench, Rust and docx_agent.convert), its bounds failing a regression;
 #:   nightly and manual runs only.
+#: - aarch64: the workspace's tests on Linux aarch64: nightly and manual runs, and a pull request
+#:   that changes the crates that decode and draw pictures; no push to main.
 FULL_EVENTS = ("push", "schedule", "workflow_dispatch")
 PR_EVENTS = ("pull_request", *FULL_EVENTS)
 NIGHTLY_EVENTS = ("schedule", "workflow_dispatch")
@@ -410,6 +407,8 @@ RUST_JOBS: dict[str, dict] = {
     "data": {"paths": (), "manifest": "crates/ooxml-data/Cargo.toml", "events": PR_EVENTS},
     "sheets": {"paths": (), "manifest": "crates/ooxml-session-sheets/Cargo.toml", "events": PR_EVENTS},
     "stream": {"paths": (), "manifest": "crates/ooxml-word-model/Cargo.toml", "events": NIGHTLY_EVENTS},
+    "aarch64": {"paths": ("crates/ooxml-raster/", "crates/ooxml-prepare/", "crates/ooxml-render/"),
+                "events": ("pull_request", *NIGHTLY_EVENTS)},
 }
 
 
@@ -455,14 +454,8 @@ def built(changed: list[str]) -> list[str]:
     return [name for name in PACKAGES if name in names]
 
 
-def _pythons(name: str) -> list[str]:
-    low = PACKAGES[name]["min_python"]
-    return [v for v in PYTHONS if tuple(map(int, v.split("."))) >= tuple(map(int, low.split(".")))]
-
-
-#: Which of a package's Pythons each OS runs, per event: "all" (from the package's
-#: min_python to the newest), "newest", "smoke" (the newest, for the packages marked
-#: windows_smoke only) or None (no legs).  Production runs CPython 3.15 on Linux and is
+#: Which of a package's Pythons each OS runs, per event: "all" (PYTHONS), "newest",
+#: "smoke" (the newest, for the packages marked windows_smoke only) or None (no legs).  Production runs CPython 3.15 on Linux and is
 #: moving to 3.15t (the `ft` legs, Linux, every event); development and local test runs
 #: happen on macOS, whose runners are few and shared by every run.  So a pull request and a
 #: push to main run Linux on the newest Python, Windows only for the packages with code of
@@ -515,11 +508,10 @@ def plan(event: str, changed: list[str] | None) -> dict[str, str]:
     legs = LEGS.get(event, FULL_LEGS)
     matrices: dict[str, list[dict[str, str | bool | int]]] = {os_: [] for os_ in RUNNERS}
     for name in names:
-        versions = _pythons(name)
         for os_, runner in RUNNERS.items():
-            for v in _select(name, versions, legs[os_], os_):
+            for v in _select(name, PYTHONS, legs[os_], os_):
                 leg: dict[str, str | bool | int] = {"package": name, "os": runner, "python": v}
-                if os_ == "linux" and v == versions[-1]:
+                if os_ == "linux" and v == PYTHONS[-1]:
                     # The coverage leg (PACKAGES' "coverage"): Linux, the newest Python,
                     # which every event runs.
                     leg["coverage"] = True

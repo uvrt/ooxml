@@ -21,7 +21,7 @@ const SAMPLE: u32 = 258;
 
 /// The deck with `items` on the sample (slide 258) and `copies` duplicates of it (slides 259
 /// on); the items' ids.
-fn deck(items: &Value, copies: usize) -> (HostSession, Vec<String>) {
+pub(crate) fn deck(items: &Value, copies: usize) -> (HostSession, Vec<String>) {
     let s = session(DECK);
     let made = ok(&s, "ppt_add_shape", json!({"slide": "s:258", "items": items}));
     let ids = local_ids(&made);

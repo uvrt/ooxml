@@ -10,6 +10,7 @@
 //! Must not: take a path, a directory or a locale from a tool's arguments; name a host path
 //! in a reply; or hold the stores' lock while an export is read.
 
+use crate::pipeline::At;
 use crate::session::HostSession;
 use ooxml_data::CancelToken;
 use ooxml_numfmt::Locale;
@@ -96,14 +97,14 @@ impl HostSession {
     /// `roles`: run on the session's exports within the host's reply limits, stopped at the
     /// import's next check once the session is cancelled, its refusals naming only the tools
     /// the session offers ([`HostSession::offered`]). A call that gives an `id` keeps its
-    /// answer as one of the session's datasets (defined at `date`, the session clock's time
+    /// answer as one of the session's datasets (defined at `at`, the session clock's time
     /// unless given), kept only when it succeeds; one that names a dataset (`d:...`, where an
     /// export goes) reads it, for its refusal's way out.
     pub(crate) fn run_data(
         &self,
         tool: &str,
         arguments: Value,
-        date: Option<&str>,
+        at: At<'_>,
         roles: ooxml_tools::roles::RoleSet,
     ) -> ToolResult {
         let retry = Arc::new(Given::new(tool, &arguments));
@@ -129,7 +130,7 @@ impl HostSession {
             return session.run_keeping(tool, arguments, limits, Some(&token), None, Some(&offered));
         }
         let mut datasets = CallDatasets::new();
-        let mut context = self.context(None, date);
+        let mut context = self.context(None, at);
         let access = self.hand_datasets(&mut datasets, None, &mut context, &retry);
         let mut result = session.run_keeping(
             tool,

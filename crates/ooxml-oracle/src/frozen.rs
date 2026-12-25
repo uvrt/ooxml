@@ -108,7 +108,12 @@ impl FormatDoc for FrozenDoc {
         self.inner.stored()
     }
 
-    fn source(&self, _at: &AnyVersion, address: &str) -> Option<Result<Dataset, ToolError>> {
+    fn source(
+        &self,
+        _at: &AnyVersion,
+        address: &str,
+        _: ooxml_session::SourceRead<'_>,
+    ) -> Option<Result<Dataset, ToolError>> {
         let found = self.answers.iter().find(|(a, _)| a == address).map(|(_, r)| r.clone());
         Some(found.unwrap_or_else(|| {
             Err(ToolError::internal(
@@ -122,8 +127,8 @@ impl FormatDoc for FrozenDoc {
         self.value_sources.clone()
     }
 
-    fn save(&self, at: &AnyVersion, checked: bool) -> Result<ooxml_session::FormatSaved, SessionError> {
-        self.inner.save(at, checked)
+    fn save(&self, at: &AnyVersion, how: ooxml_session::SaveHow) -> Result<ooxml_session::FormatSaved, SessionError> {
+        self.inner.save(at, how)
     }
 
     fn run(&self, tool: &dyn Tool, run: &FormatRun<'_>) -> ToolResult {

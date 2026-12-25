@@ -89,6 +89,11 @@ impl KeyFinder {
         }
     }
 
+    /// Whether the column `index` can still be the key.
+    pub(crate) fn open(&self, index: usize) -> bool {
+        matches!(self.seen.get(index), Some(Some(_)))
+    }
+
     /// One row's keys, a key (or `None`) per column.
     pub(crate) fn add(&mut self, row: impl IntoIterator<Item = Option<String>>) {
         for (index, text) in row.into_iter().enumerate() {

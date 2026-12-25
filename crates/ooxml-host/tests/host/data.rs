@@ -137,6 +137,21 @@ fn registered_exports_are_queried_by_name_and_described_without_a_path() {
     assert_eq!(batch["error"]["try_call"]["tool"], "data_query", "{batch}");
 }
 
+/// An opening the session's cancel stops says so, not that the file cannot be read, and takes
+/// no document's place.
+#[test]
+fn the_sessions_cancel_stops_an_opening() {
+    let flag = Arc::new(Flag(AtomicBool::new(false)));
+    let s = session_cancelled_by(HostSettings::default(), Arc::clone(&flag) as Arc<dyn Cancel>);
+    s.add_blob(crate::toy::package(), "deck.pptx", None).unwrap();
+    flag.0.store(true, Ordering::Release);
+    let stopped = call(&s, "open_document", json!({"blob": "b1"}));
+    assert_eq!(stopped["error"]["code"], "timeout", "{stopped}");
+    assert_eq!(s.session().documents().len(), 1); // the one it began with
+    flag.0.store(false, Ordering::Release);
+    assert_eq!(call(&s, "open_document", json!({"blob": "b1"}))["doc"], "d2");
+}
+
 #[test]
 fn the_sessions_cancel_stops_an_import() {
     let scratch = Scratch::new();

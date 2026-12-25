@@ -234,6 +234,9 @@ impl WordColours<'_> {
             merged.dash = layer.dash.clone().or(merged.dash);
             merged.custom_dash = layer.custom_dash.clone().or(merged.custom_dash);
             merged.cap = layer.cap.clone().or(merged.cap);
+            if layer.join.is_some() {
+                merged.miter_limit = layer.miter_limit;
+            }
             merged.join = layer.join.clone().or(merged.join);
             merged.head = layer.head.clone().or(merged.head);
             merged.tail = layer.tail.clone().or(merged.tail);
@@ -266,6 +269,7 @@ impl WordColours<'_> {
             custom_dash: merged.custom_dash.clone(),
             line_cap: merged.cap.clone(),
             line_join: merged.join.clone(),
+            miter_limit: merged.miter_limit,
             head_end: merged.head.as_ref().map(end),
             tail_end: merged.tail.as_ref().map(end),
             compound: merged.compound.clone(),

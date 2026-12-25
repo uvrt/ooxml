@@ -7,7 +7,7 @@ name = "docx2svg"
 version = "0.16.5"
 description = "Render Word (.docx) documents to SVG and PNG, laid out and drawn by the Rust core (ooxml-core)"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "Evert Koks" }]
 keywords = ["docx", "word", "svg", "ooxml", "render", "pagination"]
@@ -17,7 +17,6 @@ classifiers = [
   "License :: OSI Approved :: MIT License",
   "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
@@ -67,7 +66,7 @@ docx2svg = ["py.typed"]
 # mutable or called defaults (B006, B008), return in finally (B012), comparisons that do
 # nothing (B015) and pylint's errors (PLE).  No formatter and no import sorting.
 [tool.ruff]
-target-version = "py310"
+target-version = "py311"
 src = ["src"]
 
 [tool.ruff.lint]
@@ -76,7 +75,7 @@ select = ["F", "E9", "B006", "B008", "B012", "B015", "PLE"]
 # `mypy` (CI's build job): the package, not strict -- the annotations as written are
 # checked, an unannotated function's body is not.
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.11"
 files = ["src/docx2svg"]
 mypy_path = "src"
 disable_error_code = ["annotation-unchecked"]

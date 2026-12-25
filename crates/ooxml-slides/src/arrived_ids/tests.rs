@@ -2,7 +2,6 @@
 
 use super::*;
 use ooxml_xml::{parse, Limits, Tree};
-use std::sync::Arc;
 
 const NS: &str = r#"xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main""#;
 
@@ -54,56 +53,84 @@ fn a_stamp_repeated_without_a_base_shape_stays_on_the_first() {
     assert_eq!(ids(&made), pairs(&[("4", "4"), ("5", "5")]));
 }
 
-#[test]
-fn ours_renumbered_keeps_its_stamp_or_takes_the_new_one_and_its_connector_follows() {
-    let connector = String::from(
-        r#"<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="6" name="c"/><p:cNvCxnSpPr><a:stCxn id="5" idx="0"/><a:endCxn id="2" idx="0"/></p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr><p:spPr/></p:cxnSp>"#,
-    );
-    let tree = slide(&[shape(2, None), shape(5, Some("5")), connector].concat());
-    let root = tree.root();
-    let members: Vec<&Element> = root
-        .child_elements()
-        .next()
-        .unwrap()
-        .child_elements()
-        .next()
-        .unwrap()
-        .child_elements()
-        .map(|e| &**e)
-        .collect();
-    let (plain, stamped, glued) = (members[2], members[3], members[4]);
-    let ids_of = |members: [&Element; 3]| {
-        let shapes: String = members
-            .iter()
-            .map(|m| String::from_utf8(Tree::from_root(Arc::new((*m).clone())).write()).unwrap())
-            .map(|xml| {
-                xml.split_once("?>")
-                    .map_or(xml.clone(), |(_, rest)| rest.trim().to_owned())
-            })
-            .collect();
-        ids(slide(&shapes).root())
+/// `here` with `theirs` (shapes) last in its shape tree, as their patches land them.
+fn landed(here: &Tree, theirs: &str) -> Element {
+    let theirs = slide(theirs);
+    let tree = |root: &Element| -> Vec<Node> {
+        let common = root.child_elements().next().unwrap();
+        common.child_elements().next().unwrap().children().to_vec()
     };
-    // its stamp kept: the address holds
-    let kept = renumbered(root, stamped, 8, "5").unwrap();
-    let moved_glue = reglued(glued, "5", 8).unwrap();
+    let root = here.root();
+    let common = root.child_elements().next().unwrap();
+    let mut nodes = tree(root);
+    nodes.extend(tree(theirs.root()).into_iter().skip(2));
+    let made = common
+        .child_elements()
+        .next()
+        .unwrap()
+        .with_children(Children::from_vec(nodes));
+    let common = common.with_children(Children::from_vec(vec![Node::Element(Arc::new(made))]));
+    let mut nodes = root.children().to_vec();
+    nodes[0] = Node::Element(Arc::new(common));
+    root.with_children(Children::from_vec(nodes))
+}
+
+/// Theirs (`theirs`, shapes added to a base of one shape, 2) landed on `here`.
+fn met(here: &Tree, theirs: &str) -> Option<OneEach> {
+    let base = Had::of(&ShapeIndex::of_part(slide(&shape(2, None)).root()));
+    let merged = landed(here, theirs);
+    let with = slide(&[&shape(2, None), theirs].concat());
+    one_each((&merged, here.root(), with.root()), &base, ShapeIndex::numeric_ids)
+}
+
+fn text(root: Element) -> String {
+    String::from_utf8(Tree::from_root(Arc::new(root)).write()).unwrap()
+}
+
+#[test]
+fn ours_keeps_its_address_unless_theirs_has_it() {
+    let here = slide(&[shape(2, None), shape(5, Some("5")), shape(6, None)].concat());
+    // their ids alone: the addresses hold, stamped where they were the id
+    let created = |id: u32| shape(id, Some("own")).replace("val=\"own\"", &format!("val=\"own{id}\""));
+    let made = met(&here, &[created(5), created(6)].concat()).unwrap();
+    let expected = [("2", "2"), ("7", "5"), ("8", "6"), ("5", "own5"), ("6", "own6")];
+    assert_eq!(ids(&made.root), pairs(&expected));
+    assert_eq!(made.shapes, pairs(&[("5", "5"), ("6", "6")]));
+    // their addresses too: ours by its new id
+    let made = met(&here, &[shape(5, Some("5")), shape(6, None)].concat()).unwrap();
     assert_eq!(
-        ids_of([plain, &kept, &moved_glue]),
-        pairs(&[("2", "2"), ("8", "5"), ("6", "6")])
+        ids(&made.root),
+        pairs(&[("2", "2"), ("7", "7"), ("8", "8"), ("5", "5"), ("6", "6")])
     );
-    let text = String::from_utf8(Tree::from_root(Arc::new(moved_glue)).write()).unwrap();
-    assert!(
-        text.contains(r#"<a:stCxn id="8" idx="0"/><a:endCxn id="2" idx="0"/>"#),
-        "{text}"
-    );
-    // its stamp theirs too: stamped with the new id
-    let restamped = renumbered(root, stamped, 8, "8").unwrap();
+    assert_eq!(made.shapes, pairs(&[("5", "7"), ("6", "8")]));
+    // none meets: nothing to do, nor where the base's shape is what both have
+    assert!(met(&here, &shape(9, None)).is_none());
+    assert!(met(&slide(&shape(2, None)), &shape(9, None)).is_none());
+    // past the highest id there is, the lowest free
+    let made = met(&here, &[shape(5, None), shape(u32::MAX, None)].concat()).unwrap();
+    assert_eq!(made.ids, BTreeMap::from([("5".to_owned(), 3)]));
+}
+
+#[test]
+fn every_reference_of_ours_follows_and_theirs_stays() {
+    let naming = |id: u32| -> String {
+        let named: String = REFERENCES
+            .iter()
+            .map(|(name, at)| format!(r#"<{name} {at}="{id}"/>"#))
+            .collect();
+        format!(r#"{named}<playEvt time="5" objId="{id}"/><cTn id="{id}"/>"#)
+    };
+    let holding = |id: u32| shape(id, None).replace("<p:spPr/>", &format!("<p:spPr>{}</p:spPr>", naming(id)));
+    let xml = String::from_utf8(slide(&[shape(2, None), holding(5)].concat()).write()).unwrap();
+    let timing = format!("<p:timing>{}{}</p:timing></p:sld>", naming(5), naming(2));
+    let here = parse(xml.replace("</p:sld>", &timing).as_bytes(), &Limits::default()).unwrap();
+    let made = text(met(&here, &holding(5)).unwrap().root);
+    let follows = naming(6).replace(r#"cTn id="6""#, r#"cTn id="5""#);
     assert_eq!(
-        ids_of([plain, &restamped, glued]),
-        pairs(&[("2", "2"), ("8", "8"), ("6", "6")])
+        made.matches(&follows).count(),
+        2,
+        "ours, in the shape and the timing: {made}"
     );
-    // an unstamped shape is stamped with what it was
-    let first = renumbered(root, plain, 9, "2").unwrap();
-    assert_eq!(ids_of([&first, stamped, glued])[0], ("9".to_owned(), "2".to_owned()));
-    // a connector glued elsewhere is left as it is
-    assert!(reglued(glued, "7", 9).is_none());
+    assert_eq!(made.matches(&naming(5)).count(), 1, "theirs: {made}");
+    assert_eq!(made.matches(&naming(2)).count(), 1, "the base's: {made}");
 }

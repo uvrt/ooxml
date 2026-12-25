@@ -8,7 +8,7 @@ version = "0.4.8"
 description = "An AI-editable Word layer: inspect, edit and re-render .docx documents losslessly"
 readme = "README.md"
 license = { text = "MIT" }
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 authors = [{ name = "Evert Koks" }]
 keywords = ["docx", "word", "ooxml", "agent", "llm", "editing"]
 classifiers = [
@@ -16,7 +16,6 @@ classifiers = [
   "Intended Audience :: Developers",
   "License :: OSI Approved :: MIT License",
   "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
@@ -34,11 +33,8 @@ dependencies = ["ooxml-edit>=0.131.8", "ooxml-common>=0.48.0", "docx2svg>=0.16.4
 png = []
 # ruff: the linter, which CI's build job runs at the same pin ([tool.ruff] below).  lxml:
 # the tests read the packages' XML themselves (the library does not use it).  markdown-it-py:
-# tests/test_markdown_tables.py compares the Rust core's Markdown tables with its own.  tomli: the
-# oracle's host goldens and frozen reference (crates/ooxml-oracle/python/host_goldens.py,
-# frozen_reference.py) read TOML on Python 3.10.
-dev = ["pytest>=7", "pytest-xdist>=3", "lxml>=4.9", "markdown-it-py>=3.0", "ruff==0.17.8",
-       'tomli>=1.1; python_version < "3.11"']
+# tests/test_markdown_tables.py compares the Rust core's Markdown tables with its own.
+dev = ["pytest>=7", "pytest-xdist>=3", "lxml>=4.9", "markdown-it-py>=3.0", "ruff==0.17.8"]
 
 [project.urls]
 Repository = "https://github.com/uvrt/docx-agent"
@@ -54,7 +50,7 @@ docx_agent = ["py.typed"]
 # mutable or called defaults (B006, B008), return in finally (B012), comparisons that do
 # nothing (B015) and pylint's errors (PLE).  No formatter and no import sorting.
 [tool.ruff]
-target-version = "py310"
+target-version = "py311"
 src = ["src"]
 
 [tool.ruff.lint]

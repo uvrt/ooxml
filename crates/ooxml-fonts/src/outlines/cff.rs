@@ -19,7 +19,11 @@ fn index(data: &[u8], at: usize) -> Option<(Vec<&[u8]>, usize)> {
     if count == 0 {
         return Some((Vec::new(), at + 2));
     }
+    // An offset is 1 to 4 bytes (Technical Note 5176, OffSize).
     let size = usize::from(*data.get(at + 2)?);
+    if !(1..=4).contains(&size) {
+        return None;
+    }
     let offsets: Vec<usize> = (0..=count)
         .map(|i| {
             let from = at + 3 + i * size;
@@ -101,6 +105,12 @@ fn bias(count: usize) -> i64 {
         32768
     }
 }
+
+/// The most operands a CFF charstring's stack holds (Technical Note 5177, appendix B). A
+/// variable face's `CFF2` table allows 513, but it is not read (only `CFF ` is).
+/// A program that pushes more is refused: numbers are pushed without an operator, so a
+/// subroutine of nothing else, called over and over, would fill the memory.
+const MOST_OPERANDS: usize = 48;
 
 /// A `CFF ` table's charstrings, for their outlines' boxes (name-keyed fonts only).
 pub(crate) struct Cff<'a> {
@@ -236,6 +246,9 @@ impl Type2<'_, '_> {
             at += 1;
             if b0 >= 32 || b0 == 28 {
                 let value = number(b0, code, &mut at)?;
+                if self.stack.len() == MOST_OPERANDS {
+                    return Some(Some(false));
+                }
                 self.stack.push(value);
                 continue;
             }
@@ -481,6 +494,7 @@ fn number(b0: u8, code: &[u8], at: &mut usize) -> Option<f64> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::InkBox;
     use super::*;
 
     #[test]
@@ -489,5 +503,31 @@ mod tests {
         assert_eq!(found.get(&17), Some(&vec![0, 1]));
         assert_eq!(found.get(&1206), Some(&vec![256]));
         assert!(dict(&[255]).is_none());
+    }
+
+    #[test]
+    fn a_program_pushing_more_than_the_formats_operands_is_refused() {
+        // `rlineto` of `operands` ones, then `endchar`.
+        let ink = |operands: usize| {
+            let mut program = vec![140; operands];
+            program.extend([5, 14]);
+            let cff = Cff {
+                charstrings: vec![&program],
+                global_subrs: Vec::new(),
+                subrs: Vec::new(),
+            };
+            cff.outline_box(0, 0.0)
+        };
+        assert_eq!(ink(48), Some(GlyphInk::Box(InkBox::Float([1.0, 1.0, 24.0, 24.0]))));
+        assert_eq!(ink(49), None);
+    }
+
+    #[test]
+    fn an_index_of_offsets_wider_than_the_formats_is_refused() {
+        // The fuzzer's: offsets of 8 bytes and more, summed past the largest number.
+        let mut wide = vec![0, 1, 8];
+        wide.extend([0xFF; 16]);
+        assert!(index(&wide, 0).is_none());
+        assert_eq!(index(&[0, 1, 1, 1, 2, 7], 0), Some((vec![&[7][..]], 6)));
     }
 }

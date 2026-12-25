@@ -93,7 +93,7 @@ fn expected(name: &str, x: u32, y: u32) -> [u8; 4] {
 }
 
 /// Every fixture read exactly (the JPEG ones are compared with Pillow's decode instead).
-const EXACT: [(&str, &[u8]); 37] = [
+const EXACT: [(&str, &[u8]); 38] = [
     fixture!("rgb8_none"),
     fixture!("rgb8_packbits"),
     fixture!("rgb8_lzw"),
@@ -115,6 +115,7 @@ const EXACT: [(&str, &[u8]); 37] = [
     fixture!("palette2"),
     fixture!("palette4"),
     fixture!("palette4_deflate"),
+    fixture!("palette4_tiled"),
     fixture!("rgba8_lzw"),
     fixture!("greyalpha8_deflate"),
     fixture!("cmyk8_lzw"),
@@ -131,6 +132,13 @@ const EXACT: [(&str, &[u8]); 37] = [
     fixture!("bilevel_group3_fill2"),
     fixture!("bilevel_group4_fill1"),
     fixture!("bilevel_group4_fill2"),
+];
+
+/// CCITT tiles of 65,552 pixels, wider than the page may be.
+const WIDE_TILES: [(&str, &[u8]); 3] = [
+    fixture!("bilevel_ccitt_wide_tile"),
+    fixture!("bilevel_group3_wide_tile"),
+    fixture!("bilevel_group4_wide_tile"),
 ];
 
 const WHITE_IS_ZERO: [(&str, &[u8]); 3] = [
@@ -201,7 +209,7 @@ fn assert_pixels(name: &str, data: &[u8], want: impl Fn(u32, u32) -> [u8; 4], wi
 /// Every compression and layout read gives the generator's pixels, as Pillow reads them.
 #[test]
 fn every_kind_read_gives_its_pixels() {
-    for (name, data) in EXACT {
+    for (name, data) in EXACT.into_iter().chain(WIDE_TILES) {
         assert_pixels(name, data, |x, y| expected(name, x, y), 0);
     }
     // WhiteIsZero (as faxes are): the same picture, its bits inverted, shown the same
@@ -271,6 +279,39 @@ fn tiles_are_crops() {
             covered += width * height;
         }
         assert_eq!(covered, W * H);
+    }
+}
+
+/// A page of one bit a pixel (reduced on its packed bits) prepares to what the same picture in
+/// a PNG does: overview, tiles and their detail, at source size, halved and reduced.
+#[test]
+fn one_bit_pages_prepare_as_the_same_png() {
+    let bilevel = |name: &str| ["bilevel", "palette1", "grey1"].iter().any(|n| name.starts_with(n));
+    let pages: Vec<_> = EXACT.into_iter().filter(|(name, _)| bilevel(name)).collect();
+    assert!(pages.len() >= 4, "{}", pages.len());
+    for (name, data) in pages {
+        let mut same = Vec::new();
+        let mut encoder = png::Encoder::new(&mut same, W, H);
+        encoder.set_color(png::ColorType::Rgb);
+        let pixels: Vec<u8> = (0..H)
+            .flat_map(|y| (0..W).flat_map(move |x| expected(name, x, y)[..3].to_vec()))
+            .collect();
+        let mut writer = encoder.write_header().unwrap();
+        writer.write_image_data(&pixels).unwrap();
+        writer.finish().unwrap();
+        for (side, tile, most) in [(8, 16, 64), (8, 10, 4), (5, 9, 2), (64, 16, 64)] {
+            let options = Options {
+                max_tiles: most,
+                ..png_options(side, tile)
+            };
+            let (page, png) = (prepare(data, &options).unwrap(), prepare(&same[..], &options).unwrap());
+            assert_eq!(page.overview, png.overview, "{name} {side}");
+            assert_eq!(page.grid, png.grid, "{name} {side}");
+            let tiles = |p: &ooxml_prepare::Prepared, part: &[u8]| -> Vec<_> {
+                p.tiles(part).unwrap().map(Result::unwrap).collect()
+            };
+            assert!(tiles(&page, data) == tiles(&png, &same), "{name} {side}");
+        }
     }
 }
 
@@ -480,6 +521,11 @@ fn a_band_over_the_budget_is_refused_before_decoding() {
     );
     let why = refusal(&rgb_head(70_000, 10, 1));
     assert!(why.contains("a side over 65535 pixels"), "{why}");
+    let why = refusal(&rgb_head(40_000, 31_000, 16));
+    assert!(
+        why.contains("40000 x 31000 pixels (1182 Mpx), over the 1152 Mpx a picture is read within"),
+        "{why}"
+    );
 }
 
 /// Flipped bits through each fixture: an error or other pixels, never a panic.

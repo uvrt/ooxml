@@ -999,6 +999,7 @@ impl<'d> SheetContext<'d> {
         }
         if own.join.is_some() {
             merged.join.clone_from(&own.join);
+            merged.miter_limit = own.miter_limit;
         }
         if own.head.is_some() {
             merged.head.clone_from(&own.head);

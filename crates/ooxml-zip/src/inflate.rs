@@ -94,20 +94,99 @@ fn inflate_with(d: &mut Decompress, stored: &[u8], size: usize) -> Option<Vec<u8
 }
 
 /// `data` deflated (raw, zlib's default level 6, which zipfile's `ZIP_DEFLATED` uses).
+#[cfg(test)]
 pub(crate) fn deflate(data: &[u8]) -> Result<Vec<u8>, ZipError> {
-    let mut c = Compress::new(Compression::new(6), false);
-    let mut out = Vec::with_capacity(data.len() / 4 + 64);
-    loop {
-        let consumed = usize::try_from(c.total_in()).map_err(|_| ZipError::Unsupported("size".into()))?;
-        let rest = data.get(consumed..).unwrap_or_default();
-        if out.len() == out.capacity() {
-            out.reserve(out.capacity().max(4096));
+    Ok(EntryBody::new(Method::Deflated)?.ended(data)?.bytes)
+}
+
+/// A written entry's data, taken in blocks as they come: compressed (raw, zlib's default
+/// level 6, which zipfile's `ZIP_DEFLATED` uses) or stored, its size and CRC-32 counted on the
+/// way, so no block is held past its turn.
+pub struct EntryBody {
+    pub(crate) method: Method,
+    /// `None`: stored.
+    compress: Option<Compress>,
+    crc: Crc,
+    pub(crate) size: u64,
+    pub(crate) bytes: Vec<u8>,
+}
+
+impl std::fmt::Debug for EntryBody {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EntryBody")
+            .field("size", &self.size)
+            .finish_non_exhaustive()
+    }
+}
+
+impl EntryBody {
+    /// The data of an entry written with `method`, none yet.
+    ///
+    /// # Errors
+    /// A method this crate does not write.
+    pub fn new(method: Method) -> Result<EntryBody, ZipError> {
+        let compress = match method {
+            Method::Stored => None,
+            Method::Deflated => Some(Compress::new(Compression::new(6), false)),
+            Method::Other(m) => return Err(ZipError::Unsupported(format!("writing compression method {m}"))),
+        };
+        Ok(EntryBody {
+            method,
+            compress,
+            crc: Crc::new(),
+            size: 0,
+            bytes: Vec::new(),
+        })
+    }
+
+    /// Room for what `data` bytes come to, mostly.
+    pub(crate) fn expecting(mut self, data: usize) -> EntryBody {
+        self.bytes
+            .reserve(if self.compress.is_some() { data / 4 + 64 } else { data });
+        self
+    }
+
+    /// `data`, after what came before.
+    ///
+    /// # Errors
+    /// The compressor's.
+    pub fn write(&mut self, data: &[u8]) -> Result<(), ZipError> {
+        self.push(data, FlushCompress::None)
+    }
+
+    /// All of it written, `last` after what came before.
+    pub(crate) fn ended(mut self, last: &[u8]) -> Result<EntryBody, ZipError> {
+        self.push(last, FlushCompress::Finish)?;
+        self.compress = None; // its window let go
+        Ok(self)
+    }
+
+    pub(crate) fn crc32(&self) -> u32 {
+        self.crc.sum()
+    }
+
+    fn push(&mut self, mut data: &[u8], flush: FlushCompress) -> Result<(), ZipError> {
+        self.crc.update(data);
+        self.size += data.len() as u64;
+        let Some(compress) = &mut self.compress else {
+            self.bytes.extend_from_slice(data);
+            return Ok(());
+        };
+        let ends = matches!(flush, FlushCompress::Finish);
+        while ends || !data.is_empty() {
+            if self.bytes.len() == self.bytes.capacity() {
+                self.bytes.reserve(self.bytes.capacity().max(4096));
+            }
+            let before = compress.total_in();
+            let status = compress.compress_vec(data, &mut self.bytes, flush);
+            if matches!(status, Ok(Status::StreamEnd)) {
+                break;
+            }
+            status.map_err(|e| ZipError::Unsupported(format!("deflate: {e}")))?;
+            let taken = usize::try_from(compress.total_in() - before).unwrap_or(data.len());
+            data = data.get(taken..).unwrap_or_default();
         }
-        match c.compress_vec(rest, &mut out, FlushCompress::Finish) {
-            Ok(Status::StreamEnd) => return Ok(out),
-            Ok(_) => {}
-            Err(e) => return Err(ZipError::Unsupported(format!("deflate: {e}"))),
-        }
+        Ok(())
     }
 }
 

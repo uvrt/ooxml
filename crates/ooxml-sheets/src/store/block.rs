@@ -7,6 +7,8 @@
 //!
 //! Must not: type a value (that is `cells`' and the chart reader's).
 
+use super::columns::{Columns, Run, CELLS};
+use super::traits::Traits;
 use super::RowView;
 use crate::address::names::{cell_parts, column_number, number};
 use crate::address::{MAX_COLUMN, MAX_ROW};
@@ -16,6 +18,7 @@ use crate::store::RowEntry;
 use crate::SML_NS;
 use ooxml_base::pystr::py_int;
 use ooxml_xml::{Scan, Tag, Token, XmlError};
+use std::sync::OnceLock;
 
 /// A cell's kind, from its `t` (no `t`, an empty one or one 0.1 does not name: a number).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,6 +68,11 @@ pub(crate) enum FormulaKind {
 }
 
 impl FormulaKind {
+    /// Whether a formula of it fills a block of cells, written as a whole.
+    pub(crate) fn fills(self) -> bool {
+        matches!(self, FormulaKind::Array | FormulaKind::DataTable)
+    }
+
     /// The kind an `f`'s `t` names.
     pub(super) fn of(t: Option<&str>) -> FormulaKind {
         match t {
@@ -120,12 +128,17 @@ impl Slot {
 /// and text (when not empty).
 #[derive(Debug, Clone, Copy)]
 struct RawFormula {
+    /// Its `ca`: Excel calculates it whenever it opens the workbook.
+    marked: bool,
     kind: FormulaKind,
     group: Slot,
     reference: Slot,
     table: Slot,
     text: Slot,
 }
+
+/// The mark takes no room: a million formulas are as large as without it.
+const _: () = assert!(size_of::<RawFormula>() == 36);
 
 /// A cell, untyped: about 20 bytes, its texts in its block.
 #[derive(Debug, Clone, Copy)]
@@ -184,8 +197,6 @@ pub(crate) const RUN_STRIKE: u8 = 4;
 /// A block of rows, decoded.
 #[derive(Debug, Default)]
 pub(crate) struct RowBlock {
-    /// The place of its first row among the part's rows.
-    pub(super) first: usize,
     /// Its rows' entries.
     entries: Vec<RowEntry>,
     cells: Vec<RawCell>,
@@ -197,16 +208,20 @@ pub(crate) struct RowBlock {
     formula_text: String,
     /// The cells holding more than the compact form, in order.
     extras: Vec<(u32, Extra)>,
+    /// Which columns its cells are in, once a search asked.
+    columns: OnceLock<Columns>,
+    /// What its cells are, once a calculation asked.
+    traits: OnceLock<Traits>,
 }
 
 impl RowBlock {
-    /// The block's `k`th row, if it has one.
-    pub(crate) fn row(&self, k: usize) -> Option<RowView<'_>> {
+    /// The block's `k`th row, if it has one, where its first is the row at `before` of its part.
+    pub(super) fn row(&self, before: usize, k: usize) -> Option<RowView<'_>> {
         let entry = self.entries.get(k)?;
         let first = self.cuts.get(k).copied().unwrap_or(0);
         let end = self.cuts.get(k + 1).copied().unwrap_or(first);
         Some(RowView {
-            index: self.first + k,
+            index: before + k,
             entry,
             block: self,
             cells: (first, end),
@@ -239,6 +254,55 @@ impl RowBlock {
         self.cells.len()
     }
 
+    /// Its first cell at `row` and `column` or after them, by its place (how many cells it holds
+    /// where there is none), its rows and each one's cells in order.
+    pub(crate) fn first_from(&self, row: u32, column: u32) -> u32 {
+        let k = self.entries.partition_point(|e| e.number() < row);
+        let cut = |k: usize| self.cuts.get(k).copied().unwrap_or(0);
+        let (first, end) = (cut(k), cut((k + 1).min(self.rows())));
+        let within = self.entries.get(k).is_some_and(|e| e.number() == row);
+        let cells = self.cells.get(first as usize..end as usize).filter(|_| within);
+        let before = cells.map_or(0, |cells| cells.partition_point(|c| c.column < column));
+        first + u32::try_from(before).unwrap_or(0)
+    }
+
+    /// The row the cell at `at` is in.
+    pub(crate) fn row_of(&self, at: u32) -> Option<&RowEntry> {
+        let next = self.cuts.partition_point(|cut| *cut <= at);
+        self.entries.get(next.checked_sub(1)?)
+    }
+
+    /// Its first cell at `from` or after it in one of `columns`.
+    pub(crate) fn next_in(&self, from: u32, columns: (u32, u32)) -> Option<u32> {
+        let is_in = |cell: &RawCell| (columns.0..=columns.1).contains(&cell.column);
+        let within = |from: usize, to: usize| {
+            let cells = self.cells.get(from..to.min(self.cells.len()))?;
+            cells.iter().position(is_in).map(|at| from + at)
+        };
+        let (from, set) = (from as usize, from as usize / CELLS + 1);
+        let found = within(from, set * CELLS).or_else(|| {
+            let set = self.columns().next(set, narrow(columns))?;
+            within(set * CELLS, (set + 1) * CELLS)
+        });
+        u32::try_from(found?).ok()
+    }
+
+    /// What its cells are, together.
+    pub(crate) fn traits(&self) -> &Traits {
+        self.traits.get_or_init(|| Traits::of(self))
+    }
+
+    /// Which columns its cells are in.
+    pub(crate) fn columns(&self) -> &Columns {
+        self.columns
+            .get_or_init(|| Columns::of_cells(&mut self.cells.iter().map(|c| c.column)))
+    }
+
+    /// How many formulas it holds ([`CellRef::formula_at`]).
+    pub(crate) fn formulas(&self) -> usize {
+        self.formulas.len()
+    }
+
     /// The bytes it holds: its cells, texts, formulas and extras.
     pub(crate) fn bytes(&self) -> usize {
         self.cells.capacity() * std::mem::size_of::<RawCell>()
@@ -248,7 +312,15 @@ impl RowBlock {
             + self.formulas.capacity() * std::mem::size_of::<RawFormula>()
             + self.formula_text.capacity()
             + self.extras.capacity() * std::mem::size_of::<(u32, Extra)>()
+            + self.columns.get().map_or(0, Columns::bytes)
+            + self.traits.get().map_or(0, Traits::bytes)
     }
+}
+
+/// Columns of the grid as [`Columns`] takes them.
+pub(crate) fn narrow((first, last): (u32, u32)) -> Run {
+    let column = |c: u32| u16::try_from(c).unwrap_or(u16::MAX);
+    (column(first), column(last))
 }
 
 /// How ooxml-edit finds a cell's column: the one after the one before, the column its `r`
@@ -347,6 +419,12 @@ impl<'b> CellRef<'b> {
         })
     }
 
+    /// Its formula's place among its block's.
+    pub(crate) fn formula_at(&self) -> Option<u32> {
+        let at = self.raw().formula;
+        (at != u32::MAX).then_some(at)
+    }
+
     /// Whether ooxml-edit does not see it (it is not a transitional `c`).
     pub(crate) fn edit_hidden(&self) -> bool {
         self.raw().flags & EDIT_HIDDEN != 0
@@ -392,6 +470,11 @@ impl<'b> FormulaRef<'b> {
         self.raw.kind
     }
 
+    /// Whether Excel marked it as one it calculates on open (its `ca`).
+    pub(crate) fn marked(&self) -> bool {
+        self.raw.marked
+    }
+
     /// Its `si`.
     pub(crate) fn group(&self) -> Option<&'b str> {
         self.raw.group.get(self.texts)
@@ -429,21 +512,12 @@ struct Before {
 }
 
 impl RowBlock {
-    /// An empty block whose first row is the row at `first`.
-    pub(super) fn new(first: usize) -> RowBlock {
-        RowBlock {
-            first,
-            ..RowBlock::default()
-        }
-    }
-
-    /// An empty block whose first row is the row at `first`, to hold `rows` rows, its buffers
+    /// An empty block to hold `rows` rows, its buffers
     /// sized as `like` (the block before it) would need for that many rows.
-    pub(super) fn sized(first: usize, rows: usize, like: &RowBlock) -> RowBlock {
+    pub(super) fn sized(rows: usize, like: &RowBlock) -> RowBlock {
         let per = like.rows().max(1);
         let scaled = |len: usize| (len / per * rows + len % per) * 17 / 16;
         RowBlock {
-            first,
             entries: Vec::with_capacity(rows),
             cells: Vec::with_capacity(scaled(like.cells.len())),
             cuts: Vec::with_capacity(rows + 1),
@@ -451,6 +525,8 @@ impl RowBlock {
             formulas: Vec::with_capacity(scaled(like.formulas.len())),
             formula_text: String::with_capacity(scaled(like.formula_text.len())),
             extras: Vec::new(),
+            columns: OnceLock::new(),
+            traits: OnceLock::new(),
         }
     }
 
@@ -464,7 +540,7 @@ impl RowBlock {
         &self.entries
     }
 
-    /// The row at `first` + its row count, read now from `reader` (its start handed out
+    /// The row after its last, read now from `reader` (its start handed out
     /// last, `entry` made of it), up to and with its end. On an error the block is as it was.
     ///
     /// # Errors
@@ -496,6 +572,39 @@ impl RowBlock {
                 self.extras.truncate(before.extras);
                 Err(error)
             }
+        }
+    }
+
+    /// The `k`th row of `block`, made ready to share, copied after its last.
+    pub(super) fn copy_row(&mut self, block: &RowBlock, k: usize) {
+        let small = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+        let (Some(entry), Some(from), Some(to)) = (block.entries.get(k), block.cuts.get(k), block.cuts.get(k + 1))
+        else {
+            return;
+        };
+        self.cuts.push(small(self.cells.len()));
+        self.entries.push(*entry);
+        for at in *from..*to {
+            let mut raw = block.raw(at);
+            let own = small(self.cells.len());
+            raw.text = small(self.text.len());
+            self.text.push_str(block.cell(at).value());
+            if let Some(formula) = block.formulas.get(raw.formula as usize) {
+                raw.formula = small(self.formulas.len());
+                let mut copied = |slot: Slot| Slot::keep(&mut self.formula_text, slot.get(&block.formula_text));
+                self.formulas.push(RawFormula {
+                    marked: formula.marked,
+                    kind: formula.kind,
+                    group: copied(formula.group),
+                    reference: copied(formula.reference),
+                    table: copied(formula.table),
+                    text: copied(formula.text),
+                });
+            }
+            if let Some(extra) = block.extra(at) {
+                self.extras.push((own, extra.clone()));
+            }
+            self.cells.push(raw);
         }
     }
 
@@ -614,9 +723,10 @@ impl Text {
     }
 }
 
-/// A cell's `f` as read: its `t`, `si`, `ref`, a data table's attributes and text.
+/// A cell's `f` as read: its `ca`, `t`, `si`, `ref`, a data table's attributes and text.
 #[derive(Default)]
 struct FormulaRead {
+    marked: bool,
     kind: Text,
     group: Text,
     reference: Text,
@@ -630,6 +740,7 @@ impl FormulaRead {
         let kind = FormulaKind::of(self.kind.get());
         let texts = &mut block.formula_text;
         let raw = RawFormula {
+            marked: self.marked,
             kind,
             group: Slot::keep(texts, self.group.get()),
             reference: Slot::keep(texts, self.reference.get()),
@@ -679,6 +790,7 @@ impl CellRead {
                 }
                 Token::Start(tag) if is_tag(&tag, "f") => {
                     let f = &mut self.f;
+                    f.marked = crate::book::on(tag.attribute(None, "ca"));
                     f.kind.put(tag.attribute(None, "t"));
                     f.group.put(tag.attribute(None, "si"));
                     f.reference.put(tag.attribute(None, "ref"));

@@ -50,13 +50,16 @@ pub fn read_area_rows(
     };
     // The pass starts at the area's first row: the rows before it hold no cell of the area
     // (they are in order), and what a pass over them would keep is taken without passing
-    // them: the root's other children before it noted, and a shared formula group a cell
-    // names found when it names it.
+    // them: the root's other children before it noted, a shared formula group a cell
+    // names found when it names it, and the blocks that go on into the area.
     let start = store.first_numbered(area.first.row);
     store.index_masters(start)?;
     let mut pass = Pass::new(workbook, sheet, settings)?;
     for (_, element) in store.others().iter().take_while(|(at, _)| *at < start) {
         pass.note(element, &mut SheetFacts::default());
+    }
+    if let Some(fills) = &mut pass.fills {
+        store.blocks_into(area).into_iter().for_each(|block| fills.add(block));
     }
     pass.before = Some((Arc::clone(&store), start));
     let mut rows = Rows::new(sheet, area);

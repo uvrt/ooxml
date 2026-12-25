@@ -148,12 +148,26 @@ fn cells(text: &PartText, mut each: impl FnMut(Option<Index>)) -> Result<bool, X
 }
 
 /// An index written as digits, with white space around them allowed.
-fn digits(text: &str) -> Option<usize> {
+pub(crate) fn digits(text: &str) -> Option<usize> {
     let text = text.trim_matches(|c: char| c.is_ascii_whitespace());
     if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
     text.parse().ok()
+}
+
+impl Uses {
+    /// One more cell, whose index (`None`: not one `v` that spells it) is to be one of `items` items.
+    pub(crate) fn cell(&mut self, index: Option<usize>) {
+        self.cells += 1;
+        match index.and_then(|i| Some((i, self.used.get_mut(i)?))) {
+            Some((i, used)) => {
+                *used = true;
+                self.highest = self.highest.max(Some(i));
+            }
+            None => self.exact = false,
+        }
+    }
 }
 
 /// What the shared-string cells of the worksheet part `part` (its `bytes`) use, of a table of
@@ -168,19 +182,7 @@ pub(crate) fn uses(part: &str, bytes: &[u8], items: usize) -> Result<Uses, Sheet
         exact: bom.is_some(),
         ..Uses::default()
     };
-    let root = cells(&text, |index| {
-        uses.cells += 1;
-        match index.and_then(|i| i.value).filter(|&i| i < items) {
-            Some(i) => {
-                if let Some(used) = uses.used.get_mut(i) {
-                    *used = true;
-                }
-                uses.highest = uses.highest.max(Some(i));
-            }
-            None => uses.exact = false,
-        }
-    })
-    .map_err(|error| xml(part, error))?;
+    let root = cells(&text, |index| uses.cell(index.and_then(|i| i.value))).map_err(|error| xml(part, error))?;
     uses.exact &= root;
     Ok(uses)
 }

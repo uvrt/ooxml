@@ -1,0 +1,23 @@
+497 equal
+names R!A9: reference "Turnover" 'R'!A9
+names R!A10: reference "Beside" 'R'!A10
+names R!A12: reference "Two" 'R'!A12
+shared R!F1: unmeasured "text_number" 'R'!F1
+shared R!F2: unmeasured "text_number" 'R'!F2
+tables R!A3: reference "Sales" 'R'!A3
+references R!A14: unsupported "Dyn:Stock" 'R'!A14
+references R!A21: reference "ByRow" 'R'!A21
+references R!A22: reference "ByRow" 'R'!A22
+references R!A24: reference "Moves" 'R'!A24
+references R!A25: reference "Moves" 'R'!A25
+references R!A28: unsupported "Many" 'R'!A28
+references R!A32: reference "Total" 'R'!A32
+references R!A33: reference "Twice" 'R'!A33
+references R!A48: reference "INDIRECT" 'R'!A48
+constants R!A41: reference "List" 'R'!A41
+constants R!A42: reference "List" 'R'!A42
+constants R!A43: reference "List" 'R'!A43
+constants R!A44: reference "List" 'R'!A44
+constants R!A45: reference "List" 'R'!A45
+constants R!A46: reference "List" 'R'!A46
+tables-own R!R3: unmeasured "INDIRECT" 'R'!R3

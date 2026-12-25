@@ -290,7 +290,7 @@ fn resolver<'a>(held: Option<&'a Held>, ledger: &'a Ledger) -> usvg::ImageHrefRe
 /// than by resvg, the halvings its reduced decode takes first (its level then made by
 /// [`Levels::reduced`]); `None` where resvg decodes its bytes. A held picture is decoded here
 /// at every level, its pixels kept with it from drawing to drawing; a CMYK or YCCK JPEG at
-/// every level too, resvg's own decode drawing one nearly transparent (decision
+/// every level too, so its inks become colours the same way whole and reduced (decision
 /// cmyk-jpeg-2026-12-05, observations/cmyk-jpeg.json); a JPEG's level by its scaled IDCT, as
 /// close to PowerPoint as box halvings (decision jpeg-idct-levels-2026-12-05,
 /// observations/jpeg-scaling.json).
