@@ -145,3 +145,23 @@ def test_a_refresh_naming_no_base_is_refused_naming_both_ways(opened):
         session.refresh(doc, theirs, editor="Ada")
     wire = str(refused.value.to_json())
     assert refused.value.code == "invalid_arguments" and "base_data" in wire and "token" in wire
+
+
+def test_an_address_given_before_for_a_slide_of_ours_is_refused_naming_both_after_a_reopen_too(opened):
+    box, session, doc = opened
+    saved = session.save(doc)
+    assert saved.state is None
+    other = box.session()
+    theirs = other.open(saved.data, "theirs.pptx")
+    for where, name in ((session, doc), (other, theirs)):
+        _call(box, where, "ppt_add_slide", doc=name, layout="Authoring Contract Layout")
+    came = session.refresh(doc, other.save(theirs).data, base_data=saved.data, editor="Ada")
+    assert came["renumbered"] == [{"was": "s:257", "now": "s:258"}]
+    delete = {"action": "delete", "slide": "s:257"}
+    saved = session.save(doc)
+    again = box.session()
+    reopened = again.open(saved.data, "shared.pptx", state=saved.state)
+    for where, name in ((session, doc), (again, reopened)):
+        refused = box.dispatch(where.view(context={"agent": "a"}), "ppt_manage_slides", {"doc": name, **delete})
+        assert not refused.ok and refused.to_json()["error"]["valid_options"] == ["s:258", "s:257!"]
+        _call(box, where, "ppt_manage_slides", doc=name, action="delete", slide="s:257!")

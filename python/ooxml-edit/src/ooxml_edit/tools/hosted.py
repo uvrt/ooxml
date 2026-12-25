@@ -1180,7 +1180,11 @@ class HostedSession(Session):
         :meth:`changes` names them; never a package part), ``base`` (how the version was
         found: ``token``, ``saved``, ``kept`` or ``foreign``), for ``foreign``
         ``history_from`` (the version whose later steps were weighed: none older can be handed
-        back), and ``handed_back``: each step taken back, newest first, as ``step`` and
+        back), ``renumbered`` (each address of a deck this session gave that no longer names what
+        it was given for, as ``was`` and ``now``, ``None`` where that is gone; one of a slide or a
+        layout stands for every address on it: tell your callers, as a change sent to ``was`` is
+        refused, naming both, and keep the ``state`` a save returns, which holds them for the next
+        open), and ``handed_back``: each step taken back, newest first, as ``step`` and
         ``undo`` (state numbers), ``caller``, ``tool``, ``context`` and ``blocks``, so the
         host tells those callers.  Raises the host's refusal (a ``ToolError``:
         ``invalid_arguments`` for neither ``base`` nor ``base_data``, ``not_found`` for a

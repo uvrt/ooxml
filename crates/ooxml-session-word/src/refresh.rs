@@ -58,6 +58,7 @@ pub(crate) fn refreshed(word: &Word, asked: &RefreshAsk<'_>) -> Result<FormatRef
         version: Word::any(arrived.version),
         parts: arrived.parts,
         blocks: arrived.blocks,
+        renumbered: Vec::new(),
         handed_back,
         history_from,
     })

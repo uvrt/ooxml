@@ -188,7 +188,40 @@ fn after_the_refresh(by: By) {
         }
         let reply = named(&s, &doc, &ours, "written");
         theirs_stands(&s, &d, &reply, r#"name="theirs""#, &case);
+        if matches!(by, By::PowerPoint) {
+            // its shape goes by its creation id: ours keeps its address, or was handed back
+            let gone = reply["error"]["code"] == json!("not_found");
+            assert!(gone || reply["ok"] == json!(true), "{case}: {reply}");
+            continue;
+        }
+        let sent = refused(&reply, &ours);
+        assert_eq!(sent.last(), Some(&format!("{ours}!")), "{case}: {reply}");
+        // theirs by the address the refusal names; ours, where it has one of its own
+        assert_eq!(
+            named(&s, &doc, &format!("{ours}!"), "their new name")["ok"],
+            json!(true)
+        );
+        assert!(!part(&s, &d, SLIDE).contains(r#"name="theirs""#), "{case}");
+        if let [own, _] = sent.as_slice() {
+            assert_eq!(named(&s, &doc, own, "our new name")["ok"], json!(true));
+            assert!(!part(&s, &d, SLIDE).contains(r#"name="ours""#), "{case}");
+        }
     }
+}
+
+/// The addresses the refusal `reply` of a call by `address` names, theirs last.
+#[track_caller]
+fn refused(reply: &Value, address: &str) -> Vec<String> {
+    let error = &reply["error"];
+    assert_eq!(error["code"], json!("ambiguous"), "{address}: {reply}");
+    let message = error["message"].as_str().unwrap();
+    let options = error["valid_options"].as_array().unwrap();
+    let named: Vec<String> = options.iter().map(|o| o.as_str().unwrap().to_owned()).collect();
+    assert!(
+        message.contains("Ada") && named.iter().all(|n| message.contains(n)),
+        "{reply}"
+    );
+    named
 }
 
 #[test]
@@ -209,7 +242,9 @@ fn a_call_after_a_refresh_never_changes_a_shape_of_powerpoints() {
 /// A clock that runs what it was given once, after `skip` readings: the store reads the time as
 /// a call's edit starts, once the call has read the deck and checked its target there.
 #[derive(Default)]
-struct Meanwhile(Mutex<(usize, Option<Box<dyn FnOnce() + Send>>)>);
+struct Meanwhile(Mutex<(usize, Option<Run>)>);
+
+type Run = Box<dyn FnOnce() + Send>;
 
 impl Clock for Meanwhile {
     fn now(&self) -> Timestamp {
@@ -282,7 +317,7 @@ fn the_address_of_a_shape_undone_is_never_theirs() {
     refresh(&s, &d, (&base, &bytes), file);
     let reply = named(&s, &d.to_string(), &ours, "written");
     theirs_stands(&s, &d, &reply, r#"name="theirs""#, &ours);
-    assert_eq!(reply["ok"], json!(false), "nothing answers to it: {reply}");
+    assert_eq!(refused(&reply, &ours), [format!("{ours}!")]);
 }
 
 /// The texts of the slide or layout parts `deck` has, joined.
@@ -328,6 +363,21 @@ fn a_call_by_the_address_of_our_slide_never_reaches_theirs() {
         let reply = call(&s, tool, arguments);
         let deck = Deck::read(s.snapshot(&d).unwrap().package().clone()).unwrap();
         assert!(texts(&deck).contains("their words"), "{tool} {slide}: {reply}");
+        let [own, their] = refused(&reply, &slide).try_into().unwrap();
+        let expected = if tool == "ppt_set_text" {
+            ("258.2".to_owned(), "257!.2".to_owned())
+        } else {
+            ("s:258".to_owned(), "s:257!".to_owned())
+        };
+        assert_eq!((own.clone(), their.clone()), (expected.0, expected.1));
+        // each reached by its own: ours first, then theirs
+        for (address, words) in [(own, "our words"), (their, "their words")] {
+            let (tool, arguments) = ask(&doc, &address, &address);
+            let reply = call(&s, tool, arguments);
+            assert_eq!(reply["ok"], json!(true), "{address}: {reply}");
+            let deck = Deck::read(s.snapshot(&d).unwrap().package().clone()).unwrap();
+            assert!(!texts(&deck).contains(words), "{address}: {reply}");
+        }
     }
 }
 
@@ -353,4 +403,168 @@ fn a_call_by_the_address_of_our_layout_never_reaches_theirs() {
         .layouts()
         .unwrap();
     assert!(layouts.iter().any(|l| l.name == "Their layout"), "{ours}: {reply}");
+    let [_, their] = refused(&reply, &ours).try_into().unwrap();
+    assert_eq!(their, format!("{ours}!"));
+    let delete = json!({"doc": d.to_string(), "action": "delete_layout", "target": their});
+    let reply = call(&s, "ppt_edit_master", delete);
+    assert_eq!(reply["ok"], json!(true), "{reply}");
+    let deck = Deck::read(s.snapshot(&d).unwrap().package().clone()).unwrap();
+    let names: Vec<String> = deck.layouts().unwrap().into_iter().map(|l| l.name).collect();
+    assert!(names.iter().any(|n| n == "Our layout") && names.iter().all(|n| n != "Their layout"));
+}
+
+/// `file` with what PowerPoint writes on a slide it makes: a creation id on the slide.
+fn slide_by_powerpoint(file: Vec<u8>, part: &str, id: u32) -> Vec<u8> {
+    let package = Package::open(Arc::from(file), &ooxml_base::Limits::default()).unwrap();
+    let xml = String::from_utf8(package.read(part).unwrap().unwrap().to_vec()).unwrap();
+    let made = format!(
+        r#"<p:extLst><p:ext uri="{{BB962C8B-B14F-4D97-AF65-F5344CB8AC3E}}"><p14:creationId xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" val="{id}"/></p:ext></p:extLst></p:cSld>"#
+    );
+    let tree = ooxml_xml::parse(
+        xml.replace("</p:cSld>", &made).as_bytes(),
+        &ooxml_xml::Limits::default(),
+    )
+    .unwrap();
+    package.with_tree(part, tree).unwrap().save().unwrap()
+}
+
+fn slide(s: &Session, doc: &str) -> String {
+    let layout = json!({"doc": doc, "layout": "Authoring Contract Layout"});
+    created(&call(s, "ppt_add_slide", layout))
+}
+
+fn renumbered(done: &Refreshed) -> Vec<(&str, Option<&str>)> {
+    done.renumbered
+        .iter()
+        .map(|(was, now)| (was.as_str(), now.as_deref()))
+        .collect()
+}
+
+/// PowerPoint's new slide takes one more than the highest id, as ours did: the refresh says
+/// so, reads answer for what the file has and say whose it is, and a deck saved with its
+/// state and opened again still refuses.
+#[test]
+fn a_slide_powerpoint_made_under_our_id_is_told_from_ours_after_a_reopen_too() {
+    let s = session();
+    let (d, base, bytes) = opened(&s);
+    let doc = d.to_string();
+    assert_eq!(slide(&s, &doc), "s:257");
+    let shape = created(&text_box(&s, &doc, "s:257", "our words"));
+    assert!(s.format_doc(&d).unwrap().state(s.snapshot(&d).unwrap().any()).is_none());
+    let file = theirs(&bytes, |o, doc| {
+        slide(o, doc);
+        text_box(o, doc, "s:257", "their words");
+    });
+    let done = refresh(
+        &s,
+        &d,
+        (&base, &bytes),
+        slide_by_powerpoint(file, "ppt/slides/slide2.xml", 7),
+    );
+    assert_eq!(renumbered(&done), [("s:257", Some("s:258"))]);
+    let read = call(
+        &s,
+        "ppt_read_slides",
+        json!({"doc": doc, "slides": ["s:257"], "detail": "outline"}),
+    );
+    assert!(read.to_string().contains("their words"), "{read}");
+    let warned = read["warnings"].to_string();
+    assert!(
+        warned.contains("s:257 is Ada's here") && warned.contains("s:257!"),
+        "{read}"
+    );
+    // a shape made on theirs, and a slide numbered in a text
+    let on = created(&text_box(&s, &doc, "s:257!", "on theirs"));
+    let reply = named(&s, &doc, &on, "x");
+    assert_eq!(refused(&reply, &on).last(), Some(&on.replacen("257.", "257!.", 1)));
+
+    let state = s.format_doc(&d).unwrap().state(s.snapshot(&d).unwrap().any()).unwrap();
+    let saved: Arc<[u8]> = s.save(&d).unwrap().into();
+    let again = session();
+    for (state, is_refused) in [(Some(state.as_str()), true), (None, false)] {
+        let d = again
+            .open_as(Arc::clone(&saved), DocKind::Pptx, "deck.pptx", None, state, None)
+            .unwrap();
+        let reply = named(&again, &d.to_string(), &shape, "written");
+        assert_eq!(reply["ok"], json!(!is_refused), "{reply}");
+        if is_refused {
+            assert_eq!(refused(&reply, &shape), ["258.2", "257!.2"]);
+        }
+    }
+    let wrong = again.open_as(saved, DocKind::Pptx, "deck.pptx", None, Some("{}"), None);
+    assert!(matches!(wrong, Err(ooxml_session::SessionError::StateRefused { .. })));
+}
+
+/// PowerPoint gives a deleted slide's id again, the highest: the slide the address was given
+/// for is gone, and what has its id now is refused.
+#[test]
+fn a_slide_powerpoint_made_under_the_id_of_one_it_deleted_is_not_that_slide() {
+    let s = session();
+    let d = open(&s, DECK);
+    slide(&s, &d.to_string());
+    let made = slide_by_powerpoint(s.save(&d).unwrap(), "ppt/slides/slide2.xml", 7);
+    let s = session();
+    let d = open(&s, &made);
+    let base = token(&s, &d);
+    let theirs = String::from_utf8(
+        Package::open(Arc::from(made.as_slice()), &ooxml_base::Limits::default())
+            .unwrap()
+            .read("ppt/slides/slide2.xml")
+            .unwrap()
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap()
+    .replace(r#"val="7""#, r#"val="8""#);
+    let tree = ooxml_xml::parse(theirs.as_bytes(), &ooxml_xml::Limits::default()).unwrap();
+    let package = Package::open(Arc::from(made.as_slice()), &ooxml_base::Limits::default()).unwrap();
+    let file = package
+        .with_tree("ppt/slides/slide2.xml", tree)
+        .unwrap()
+        .save()
+        .unwrap();
+    let done = refresh(&s, &d, (&base, &made), file);
+    assert_eq!(renumbered(&done), [("s:257", None)]);
+}
+
+/// A shape of ours they deleted in one version and brought back in the next: in doubt, its
+/// address is refused, and the refusal names the one that reaches it.
+#[test]
+fn a_shape_deleted_and_brought_back_by_theirs_is_refused_in_doubt() {
+    let s = session();
+    let d = open(&s, DECK);
+    let ours = add(&s, &d.to_string(), Kind::Text, "ours");
+    let (base, bytes) = (token(&s, &d), s.save(&d).unwrap());
+    let without = theirs(&bytes, |o, doc| {
+        let delete = json!({"doc": doc, "targets": [ours], "action": "delete"});
+        assert_eq!(call(o, "ppt_arrange", delete)["ok"], json!(true));
+    });
+    let done = refresh(&s, &d, (&base, &bytes), without.clone());
+    assert!(done.renumbered.is_empty(), "nothing has its id: {:?}", done.renumbered);
+    assert_eq!(
+        named(&s, &d.to_string(), &ours, "x")["error"]["code"],
+        json!("not_found")
+    );
+    let done = refresh(&s, &d, (&done.token, &without), bytes);
+    assert_eq!(renumbered(&done), [(ours.as_str(), None)]);
+    let reply = named(&s, &d.to_string(), &ours, "x");
+    assert_eq!(refused(&reply, &ours), [format!("{ours}!")]);
+}
+
+/// What was refused stays so over an undo and a redo of ours.
+#[test]
+fn an_undo_after_the_refresh_keeps_the_refusal() {
+    let s = session();
+    let (d, base, bytes) = opened(&s);
+    let doc = d.to_string();
+    let ours = add(&s, &doc, Kind::Text, "ours");
+    let file = theirs(&bytes, |o, doc| {
+        add(o, doc, Kind::Text, "theirs");
+    });
+    refresh(&s, &d, (&base, &bytes), file);
+    assert_eq!(named(&s, &doc, "256.2", "later")["ok"], json!(true));
+    s.undo(&d, 1, &CallContext::default()).unwrap();
+    refused(&named(&s, &doc, &ours, "x"), &ours);
+    s.redo(&d, 1, &CallContext::default()).unwrap();
+    refused(&named(&s, &doc, &ours, "x"), &ours);
 }
