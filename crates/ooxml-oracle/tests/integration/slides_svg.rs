@@ -341,6 +341,26 @@ fn the_custom_path_eraser_erases_only_the_scale() {
     assert_eq!(erased(&preset), preset);
 }
 
+/// The `line-corners` eraser (line-join-2026-12-25) erases a round join and a mitre's limit, and
+/// nothing else of a line: not another join, its width, cap or dashes.
+#[test]
+fn the_line_corners_eraser_erases_only_a_round_join_and_a_limit() {
+    use ooxml_oracle::slides_svg::erase;
+    let line = |more: &str| format!("<g><rect stroke-width=\"2\"{more} width=\"9\"></rect></g>");
+    let erased = |more: &str| erase("line-corners", &line(more));
+    assert_eq!(erased(r#" stroke-linejoin="round""#), line(""));
+    let mitred = r#" stroke-linejoin="miter""#;
+    assert_eq!(erased(&format!(r#"{mitred} stroke-miterlimit="8""#)), line(mitred));
+    for kept in [
+        mitred,
+        r#" stroke-linejoin="bevel""#,
+        r#" stroke-linecap="round""#,
+        r#" stroke-dasharray="4 3""#,
+    ] {
+        assert_eq!(erased(kept), line(kept));
+    }
+}
+
 /// The `glyph-positions` eraser (glyph-positions-absent-faces-2026-12-15) erases where the
 /// glyphs of a text in a face the painter positions stand -- an `x` list or one `x`, the anchor,
 /// the spread -- and nothing else: not its text, size, colour or line advance, and not a text
@@ -451,9 +471,11 @@ fn the_unstated_chart_line_restater_admits_only_unstated_lines() {
     assert!(python.matches(gridline).count() > 6, "six gridlines, then the axis");
     let python = python.replacen(gridline, &gridline.replace("0.667", "1.333"), 6);
     let (c, rust) = compare(&python, &gridlines);
-    // its axis labels' glyphs positioned as glyph-positions-absent-faces-2026-12-15 says
+    // its axis labels' glyphs positioned as glyph-positions-absent-faces-2026-12-15 says, its
+    // lines' corners as line-join-2026-12-25 does
     let one_point = |unit: &str| {
-        ooxml_oracle::slides_svg::erase("glyph-positions", unit).replace("stroke-width=\"1.333\"", "stroke-width=\"1\"")
+        let unit = ooxml_oracle::slides_svg::erase("glyph-positions", unit);
+        ooxml_oracle::slides_svg::erase("line-corners", &unit).replace("stroke-width=\"1.333\"", "stroke-width=\"1\"")
     };
     assert_eq!(
         one_point(&units(&python).unwrap()[&chart_key]),

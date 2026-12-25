@@ -17,11 +17,12 @@ use crate::rules::{CustomPathOverlaps, EffectShapes, Gradients, LineEnds};
 use crate::text::{render_text_body, sp_autofit_height};
 use crate::units::{emu_to_px, DPI};
 use ooxml_drawingml::drawable::{
-    CellBorders, Connector, Effects, Fill, Geometry, Image, Outline, Shape, Table, TextBody, Transform,
+    CellBorders, Connector, Effects, Fill, Geometry, Image, Outline, Shape, Table, TextBody, ThreeD, Transform,
 };
 use ooxml_drawingml::layout::table::row_heights;
 use ooxml_drawingml::layout::Autofit;
 use ooxml_scene::markup::{Attr, Element, Op, Sep, Tag, Value};
+use std::borrow::Cow;
 use std::sync::Arc;
 
 /// Translate, then turn about the centre, then flip: PowerPoint's order.
@@ -217,6 +218,28 @@ fn painted(
     })
 }
 
+/// `outline` with the corners `shape` gives it, where its own join is not what is drawn: a preset
+/// the rules mitre is rounded by no join, and a 3-D bevel mitres every line under it.
+fn cornered<'o>(
+    outline: Option<&'o Outline>,
+    shape: &Geometry,
+    three_d: Option<&ThreeD>,
+    painter: &Painter<'_>,
+) -> Option<Cow<'o, Outline>> {
+    let outline = outline?;
+    let join = outline.line_join.as_deref();
+    let preset =
+        matches!(shape, Geometry::Preset { name, .. } if painter.rules.mitred_presets.contains(&name.as_str()));
+    let relief = painter.rules.bevels.is_some() && three_d.is_some_and(|d| d.bevel.is_some());
+    if join == Some("miter") || !(relief || preset && join != Some("bevel")) {
+        return Some(Cow::Borrowed(outline));
+    }
+    Some(Cow::Owned(Outline {
+        line_join: Some("miter".into()),
+        ..outline.clone()
+    }))
+}
+
 /// [`outline_attrs`] of `outline` on `geometry`, on an element placed by `t`.
 fn line_attrs(outline: Option<&Outline>, geometry: &Element, t: &Transform, painter: &mut Painter<'_>) -> Vec<Attr> {
     let over = painted(outline.and_then(|o| o.fill.as_ref()), geometry, "stroke", t, painter);
@@ -358,7 +381,12 @@ pub fn render_shape(shape: &Shape, painter: &mut Painter<'_>) -> Element {
     let (w, h) = (emu_to_px(transform.extent_width), emu_to_px(transform.extent_height));
     let geometry = shape_geometry(&shape.geometry, (w, h), shape.outline.as_ref(), painter);
     let fill = shape_fill(shape, &geometry, &transform, (w, h), painter);
-    let line = line_attrs(shape.outline.as_ref(), &geometry, &transform, painter);
+    let line = line_attrs(
+        cornered(shape.outline.as_ref(), &shape.geometry, shape.three_d.as_ref(), painter).as_deref(),
+        &geometry,
+        &transform,
+        painter,
+    );
     // a filled shape's text casts no shadow and keeps its edge, where that was measured
     let apart = painter.rules.effects == EffectShapes::ThirdRadius
         && has_text(shape.text.as_ref())
@@ -534,8 +562,14 @@ pub fn render_image(image: &Image, painter: &mut Painter<'_>) -> Element {
             name: "fill",
             value: Value::Word("none".into()),
         }];
-        let geometry = render_geometry(&image.geometry.clone().unwrap_or_default(), w, h, None);
-        styles.extend(line_attrs(Some(outline), &geometry, t, painter));
+        let shape = image.geometry.clone().unwrap_or_default();
+        let geometry = render_geometry(&shape, w, h, None);
+        styles.extend(line_attrs(
+            cornered(Some(outline), &shape, image.three_d.as_ref(), painter).as_deref(),
+            &geometry,
+            t,
+            painter,
+        ));
         inner.push(styled(geometry, styles));
     }
     let relief = render_bevel(

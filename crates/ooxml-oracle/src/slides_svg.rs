@@ -216,6 +216,7 @@ pub const ERASERS: &[&str] = &[
     "alternate-choice",
     "glyph-positions",
     "custom-path-scale",
+    "line-corners",
 ];
 
 /// The restaters [`SvgKnown`] may name.
@@ -371,6 +372,7 @@ struct Patterns {
     flow: regex::Regex,
     path: regex::Regex,
     scale: regex::Regex,
+    corners: regex::Regex,
 }
 
 fn patterns() -> &'static Patterns {
@@ -390,6 +392,7 @@ fn patterns() -> &'static Patterns {
             flow: re(r#" (text-anchor|word-spacing|letter-spacing)="[^"]*""#),
             path: re(r#"<path\b[^>]*>"#),
             scale: re(r#" transform="scale\(([0-9.]+),? ([0-9.]+)\)""#),
+            corners: re(r#" (stroke-linejoin="round"|stroke-miterlimit="[0-9.]+")"#),
         }
     })
 }
@@ -456,6 +459,8 @@ fn flowed(element: &str) -> String {
 ///   coordinates, and its `fill-rule` (ours) left out, the two
 ///   compared within a hundredth of a pixel ([`near`]): its outline's width and what its overlaps are filled with are what the decision
 ///   changes; where the path runs, its stated width, colours and dashes stay compared.
+/// - `line-corners`: a line's round join and a mitred one's limit left out: 0.3.10 wrote no join
+///   where none is stated and no limit; a bevelled or mitred join stays compared.
 ///
 /// Any other unit as it is.
 #[must_use]
@@ -477,6 +482,7 @@ pub fn erase(name: &str, unit: &str) -> String {
             .path
             .replace_all(unit, |m: &regex::Captures<'_>| unscaled(&m[0]))
             .into_owned(),
+        "line-corners" => p.corners.replace_all(unit, "").into_owned(),
         _ => unit.to_owned(),
     }
 }
@@ -796,31 +802,36 @@ fn near(python: &str, rust: &str) -> bool {
 }
 
 /// The painting decision whose eraser makes `python` and `rust` equal, where one does; or the
-/// first of two whose erasers together do (a unit both decisions move).
+/// first of the fewest, three at most, whose erasers together do (a unit each decision moves).
 fn erased_equal<'k>(painting: &'k [SvgKnown], python: &str, rust: &str) -> Option<&'k SvgKnown> {
-    let erasers: Vec<(&SvgKnown, String, String)> = painting
+    let erasers: Vec<(&SvgKnown, &str)> = painting
         .iter()
         .filter_map(|k| match &k.admission {
-            Admission::Erase(name) => Some((k, erase(name, python), erase(name, rust))),
+            Admission::Erase(name) => Some((k, name.as_str())),
             Admission::Restate(_) | Admission::View { .. } | Admission::Slide { .. } => None,
         })
         .collect();
-    let scaled = |k: &SvgKnown| k.admission == Admission::Erase("custom-path-scale".to_owned());
-    let alone = erasers.iter().find(|(k, p, r)| p == r || (scaled(k) && near(p, r)));
-    let both = || {
-        erasers.iter().enumerate().find(|(n, (first, p, r))| {
-            erasers.iter().skip(n + 1).any(|(second, ..)| match &second.admission {
-                Admission::Erase(name) => {
-                    let (p, r) = (erase(name, p), erase(name, r));
-                    p == r || ((scaled(first) || scaled(second)) && near(&p, &r))
-                }
-                Admission::Restate(_) | Admission::View { .. } | Admission::Slide { .. } => false,
-            })
-        })
-    };
-    alone
-        .or_else(|| both().map(|(_, first)| first))
-        .map(|(known, ..)| *known)
+    (1..=3).find_map(|count| equal_by(&erasers, count, python, rust, false))
+}
+
+/// The first of `count` erasers of `erasers` that together make the units equal; `scaled` where
+/// one that wrote them compares by [`near`].
+fn equal_by<'k>(
+    erasers: &[(&'k SvgKnown, &str)],
+    count: usize,
+    python: &str,
+    rust: &str,
+    scaled: bool,
+) -> Option<&'k SvgKnown> {
+    erasers.iter().enumerate().find_map(|(n, (known, name))| {
+        let (p, r) = (erase(name, python), erase(name, rust));
+        let scaled = scaled || *name == "custom-path-scale";
+        let equal = match count {
+            1 => p == r || (scaled && near(&p, &r)),
+            _ => equal_by(&erasers[n + 1..], count - 1, &p, &r, scaled).is_some(),
+        };
+        equal.then_some(*known)
+    })
 }
 
 /// A template view `view` (`<set>/<deck>/<part>`) as 0.3.10 painted it (`python`) and as Rust

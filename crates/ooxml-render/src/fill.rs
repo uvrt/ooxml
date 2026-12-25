@@ -9,7 +9,7 @@
 use crate::context::Painter;
 use crate::effect::{render_blip_effects, render_blip_effects_scaled};
 use crate::image::{cell_rectangles, natural_size_pt, PATTERN_CELL_BITS, PATTERN_CELL_PT};
-use crate::rules::{Dashes, Gradients, PatternPhase};
+use crate::rules::{Gradients, PatternPhase};
 use crate::units::{emu_to_px_at, px_per_pt};
 use ooxml_drawingml::drawable::{
     ArrowEnd, BlipEffects, Colour, Fill, GradientFill, GradientStop, ImageTile, Outline, Transform,
@@ -642,14 +642,16 @@ fn dash_pattern(name: &str) -> Option<&'static [f64]> {
     PRESET_DASHES.iter().find(|(n, _)| *n == name).map(|(_, dash)| *dash)
 }
 
-fn dash_lengths(outline: &Outline, width: f64, dashes: Dashes) -> Option<Vec<f64>> {
+/// The dashes and gaps of an outline `width` wide, as Word and PowerPoint draw them (observation
+/// `line-join-2026-12-25`): a round cap is part of its dash, which is drawn the width shorter.
+fn dash_lengths(outline: &Outline, width: f64) -> Option<Vec<f64>> {
     let units: Vec<f64> = match &outline.custom_dash {
         Some(custom) if !custom.is_empty() => custom.clone(),
         _ if outline.dash_style != "solid" => dash_pattern(&outline.dash_style)?.to_vec(),
         _ => return None,
     };
     let lengths = units.iter().map(|v| v * width);
-    if dashes == Dashes::Office && outline.line_cap.as_deref() == Some("round") {
+    if outline.line_cap.as_deref() == Some("round") {
         return Some(
             lengths
                 .enumerate()
@@ -692,23 +694,28 @@ pub fn outline_attrs(
         Some(_) => {}
     }
     let mut cap = outline.line_cap.clone();
-    if let Some(dashes) = dash_lengths(outline, width, painter.rules.dashes) {
+    if let Some(dashes) = dash_lengths(outline, width) {
         out.push(attr("stroke-dasharray", Value::Nums(dashes)));
         let custom = outline.custom_dash.as_ref().is_some_and(|d| !d.is_empty());
-        if painter.rules.dashes == Dashes::Office && cap.as_deref() == Some("square") && !custom {
+        // a square cap is on the line's own ends, not on its dashes'
+        if cap.as_deref() == Some("square") && !custom {
             cap = None;
         }
     }
     if let Some(cap) = cap.filter(|c| !c.is_empty()) {
         out.push(word("stroke-linecap", &cap));
     }
+    // a line that states no join has round corners
     let join = outline
         .line_join
-        .clone()
+        .as_deref()
         .filter(|j| !j.is_empty())
-        .or_else(|| painter.rules.default_join.map(str::to_owned));
-    if let Some(join) = join {
-        out.push(word("stroke-linejoin", &join));
+        .unwrap_or("round");
+    out.push(word("stroke-linejoin", join));
+    if let (true, Some(limit)) = (join == "miter", painter.rules.miter_limit) {
+        // SVG takes no limit under 1; at 1 only a straight run is mitred
+        let limit = outline.miter_limit.unwrap_or(limit).max(1.0);
+        out.push(attr("stroke-miterlimit", Value::Num(limit)));
     }
     out
 }

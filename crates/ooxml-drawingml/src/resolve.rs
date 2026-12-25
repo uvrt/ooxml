@@ -100,6 +100,8 @@ pub struct ResolvedOutline {
     pub cap: Option<String>,
     /// The join.
     pub join: Option<String>,
+    /// `a:miter@lim`, in line widths.
+    pub miter_limit: Option<f64>,
     /// The head's arrowhead.
     pub head: Option<LineEnd>,
     /// The tail's arrowhead.
@@ -237,6 +239,7 @@ pub fn outline(
         custom_dash: stated.custom_dash.clone().filter(|d| !d.is_empty()),
         cap: stated.cap.clone(),
         join: stated.join.clone(),
+        miter_limit: stated.miter_limit,
         head: stated.head.clone(),
         tail: stated.tail.clone(),
         compound: stated.compound.clone(),
