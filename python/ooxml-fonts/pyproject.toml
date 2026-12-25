@@ -7,7 +7,7 @@ name = "ooxml-fonts"
 version = "0.1.2"
 description = "The open fonts the ooxml packages draw slides with, for the same pixels on every machine"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 # The *code* here is MIT, like the other ooxml packages.  The font files are not: each one is
 # SIL OFL 1.1 and carries its own licence text in src/ooxml_fonts/licenses/.  A single
 # SPDX expression cannot say that, so the classifiers list both and README spells it out.

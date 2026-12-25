@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+import tomllib
 import unittest
 from pathlib import Path
 
@@ -34,13 +35,18 @@ NIGHTLY = {"fuzz", "stream"}
 
 
 class PlanTest(unittest.TestCase):
+    def test_the_oldest_python_is_what_every_package_requires(self) -> None:
+        manifests = sorted(ci.PY.glob("*/pyproject.toml"))
+        self.assertLessEqual(set(ci.PACKAGES), {path.parent.name for path in manifests})
+        for path in manifests:
+            project = tomllib.loads(path.read_text(encoding="utf-8"))["project"]
+            self.assertEqual(project["requires-python"], f">={ci.PYTHONS[0]}", path.parent.name)
+
     def test_pull_request(self) -> None:
         out = _plan("pull_request", ["tools/ci.py"])
         self.assertEqual(out["packages"], list(ci.PACKAGES))
         for name in ci.PACKAGES:
-            versions = ci._pythons(name)
             self.assertEqual(_legs(out, "linux")[name], ["3.15"])
-            self.assertEqual(versions[-1], "3.15")
         # Windows: only the packages with code of their own there.
         self.assertEqual(_legs(out, "windows"), {name: ["3.15"] for name in SMOKE})
         self.assertEqual(SMOKE, ["ooxml-common"])
@@ -164,9 +170,7 @@ class PlanTest(unittest.TestCase):
             self.assertIs(out["any_macos"], True)
             self.assertIs(out["any_windows"], True)
             for name in ci.PACKAGES:
-                versions = ci._pythons(name)
-                self.assertEqual(versions[0], ci.PACKAGES[name]["min_python"])
-                self.assertEqual(_legs(out, "linux")[name], versions, event)
+                self.assertEqual(_legs(out, "linux")[name], ci.PYTHONS, event)
                 if ci.PACKAGES[name].get("windows", True):
                     self.assertEqual(_legs(out, "windows")[name], ["3.15"], event)
                 else:
@@ -197,7 +201,7 @@ class PlanTest(unittest.TestCase):
             self.assertEqual(sorted(leg["package"] for leg in covered), sorted(ci.PACKAGES), event)
             for leg in covered:
                 self.assertEqual(leg["os"], "ubuntu-latest")
-                self.assertEqual(leg["python"], ci._pythons(leg["package"])[-1])
+                self.assertEqual(leg["python"], ci.PYTHONS[-1])
 
 
 class ShardTest(unittest.TestCase):

@@ -570,7 +570,7 @@ class ReleaseNotesTest(unittest.TestCase):
         dist, out = self.py / "dist", self.py / "assets"
         dist.mkdir()
         for name in ("ooxml_common-1.0.0-py3-none-any.whl", "ooxml_common-1.0.0.tar.gz",
-                     "ooxml_core-0.2.0-cp310-abi3-manylinux2014_x86_64.whl", "ooxml_core-0.2.0.tar.gz",
+                     "ooxml_core-0.2.0-cp311-abi3-manylinux_2_28_x86_64.whl", "ooxml_core-0.2.0.tar.gz",
                      "docx_agent-0.3.0-py3-none-any.whl", "docx_agent-0.3.0.tar.gz", "docx_agent_x-0.3.0.tar.gz"):
             (dist / name).write_text(name, encoding="utf-8")
         items = [("ooxml-common", "1.0.0"), ("ooxml-core", "0.2.0"), ("docx-agent", "0.3.0")]
@@ -578,7 +578,7 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in out.iterdir()), sorted(p.name for p in linked))
         self.assertEqual(sorted(p.name for p in linked), [
             "docx_agent-0.3.0-py3-none-any.whl", "docx_agent-0.3.0.tar.gz",
-            "ooxml_core-0.2.0-cp310-abi3-manylinux2014_x86_64.whl", "ooxml_core-0.2.0.tar.gz"])
+            "ooxml_core-0.2.0-cp311-abi3-manylinux_2_28_x86_64.whl", "ooxml_core-0.2.0.tar.gz"])
         if release_notes._git("rev-parse", "--verify", "--quiet", "refs/tags/v2026.11.27") is not None:
             # (CI's plan job fetches no tags.)  v2026.12.01 raised all but ooxml-common, pptx2svg
             # and the font bundle, which it rebuilt and published again under their old versions.
@@ -588,6 +588,9 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertIn("| ooxml-common | 1.0.0 | an earlier release |\n| docx-agent | 0.3.0 | this release |", table)
         self.assertIn("uv pip install --index https://uvrt.github.io/ooxml/simple/ docx-agent==0.3.0", table)
         self.assertNotIn("--find-links", table)
+        self.assertIn(f"{release_notes.LAST_FOR_OLDER} is the last release for older systems", table)
+        readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"{release_notes.LAST_FOR_OLDER} is the last release for Python 3.10", readme)
 
     def test_the_specs_are_read_at_a_commit(self) -> None:
         specs = release_notes.specs_at("HEAD", release_notes.SPECS["docx-agent"])

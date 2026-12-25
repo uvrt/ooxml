@@ -11,7 +11,7 @@ python -m pytest -q
 ooxml-common is a dependency and is not on PyPI, so it goes in first (from its repository
 or a checkout, `pip install -e ../ooxml-common`).
 
-CI runs the suite on Linux, macOS and Windows with Python 3.10 to 3.15. The online checks
+CI runs the suite on Linux, macOS and Windows with Python 3.11 to 3.15. The online checks
 (`-m provider`) call a model provider's API and skip without its key; they never run on CI.
 CI also runs pptx-agent's, docx-agent's and xlsx-agent's suites, at their `main`, against
 the change (the `downstream` job), and the whole workflow nightly.
