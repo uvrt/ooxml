@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">
+<linearGradient id="fade" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#0EA5E9" stop-opacity="0.45"/><stop offset="1" stop-color="#0EA5E9" stop-opacity="0"/></linearGradient>
+<path d="M100,360 L220,300 340,320 460,220 580,240 700,150 820,110 L820,420 L100,420 Z" fill="url(#fade)"/>
+<polyline points="100,360 220,300 340,320 460,220 580,240 700,150 820,110" fill="none" stroke="#0284C7" stroke-width="3" stroke-linejoin="round"/>
+<circle cx="100" cy="360" r="5" fill="#fff" stroke="#0284C7" stroke-width="2"/>
+<circle cx="220" cy="300" r="5" fill="#fff" stroke="#0284C7" stroke-width="2"/>
+<circle cx="340" cy="320" r="5" fill="#fff" stroke="#0284C7" stroke-width="2"/>
+<circle cx="460" cy="220" r="5" fill="#fff" stroke="#0284C7" stroke-width="2"/>
+<circle cx="580" cy="240" r="5" fill="#fff" stroke="#0284C7" stroke-width="2"/>
+<circle cx="700" cy="150" r="5" fill="#fff" stroke="#0284C7" stroke-width="2"/>
+<circle cx="820" cy="110" r="5" fill="#fff" stroke="#0284C7" stroke-width="2"/>
+<text x="835" y="116" font-family="Arial" font-size="20" font-weight="bold" fill="#0284C7">+64%</text>
+<text transform="translate(60 300) rotate(-90)" font-family="Arial" font-size="14" text-anchor="middle" fill="#64748B">Visitors</text>
+</svg>

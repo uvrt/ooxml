@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">
+<g font-family="Arial, sans-serif">
+<line id="axis" x1="60" y1="270" x2="900" y2="270" stroke="#94A3B8" stroke-width="4" stroke-linecap="round"/>
+<circle cx="130" cy="270" r="13" fill="#FFFFFF" stroke="#0F766E" stroke-width="5"/>
+<text x="130" y="225" text-anchor="middle" font-size="22" font-weight="700" fill="#0F766E">2027</text>
+<text x="130" y="200" text-anchor="middle" font-size="15" fill="#334155">First site</text>
+<circle cx="365" cy="270" r="13" fill="#FFFFFF" stroke="#0F766E" stroke-width="5"/>
+<text x="365" y="330" text-anchor="middle" font-size="22" font-weight="700" fill="#0F766E">2028</text>
+<text x="365" y="355" text-anchor="middle" font-size="15" fill="#334155">Second hall</text>
+<circle cx="600" cy="270" r="13" fill="#FFFFFF" stroke="#0F766E" stroke-width="5"/>
+<text x="600" y="225" text-anchor="middle" font-size="22" font-weight="700" fill="#0F766E">2029</text>
+<text x="600" y="200" text-anchor="middle" font-size="15" fill="#334155">New roof</text>
+<circle cx="835" cy="270" r="13" fill="#FFFFFF" stroke="#0F766E" stroke-width="5"/>
+<text x="835" y="330" text-anchor="middle" font-size="22" font-weight="700" fill="#0F766E">2030</text>
+<text x="835" y="355" text-anchor="middle" font-size="15" fill="#334155">All on line</text>
+</g>
+</svg>

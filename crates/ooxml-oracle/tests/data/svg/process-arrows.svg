@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">
+<defs><marker id="head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker></defs>
+<rect id="order" x="60" y="200" width="220" height="110" rx="55" fill="#E0F2FE" stroke="#0284C7" stroke-width="2"/>
+<text x="170" y="249" text-anchor="middle" font-family="Arial" font-size="20" fill="#0C4A6E"><tspan x="170">Order</tspan><tspan x="170" dy="1.2em">comes in</tspan></text>
+<rect id="pick" x="370" y="200" width="220" height="110" rx="55" fill="#E0F2FE" stroke="#0284C7" stroke-width="2"/>
+<text x="480" y="249" text-anchor="middle" font-family="Arial" font-size="20" fill="#0C4A6E"><tspan x="480">Pick</tspan><tspan x="480" dy="1.2em">and pack</tspan></text>
+<rect id="truck" x="680" y="200" width="220" height="110" rx="55" fill="#E0F2FE" stroke="#0284C7" stroke-width="2"/>
+<text x="790" y="249" text-anchor="middle" font-family="Arial" font-size="20" fill="#0C4A6E"><tspan x="790">Truck</tspan><tspan x="790" dy="1.2em">leaves</tspan></text>
+<line x1="280" y1="255" x2="368" y2="255" stroke="#475569" stroke-width="2.5" marker-end="url(#head)"/>
+<line x1="590" y1="255" x2="678" y2="255" stroke="#475569" stroke-width="2.5" marker-end="url(#head)"/>
+<path d="M790 312 C 790 420, 170 420, 170 316" fill="none" stroke="#475569" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#head)"/>
+<text x="480" y="425" text-anchor="middle" font-family="Arial" font-size="14" font-style="italic" fill="#475569">empty boxes go back</text>
+</svg>

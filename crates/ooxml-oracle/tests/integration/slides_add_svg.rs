@@ -1,5 +1,5 @@
-//! `ppt_add_svg` through a host (made-up drawings): what single elements become, and
-//! what the reply says.
+//! `ppt_add_svg` through a host (made-up drawings, `tests/data/svg`): each drawn as an SVG and
+//! as the slide its shapes make, the two compared; and what single elements become.
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
@@ -7,7 +7,10 @@ use crate::slides_host::{call, session};
 use crate::slides_tiles::{ok, part, DECK};
 use ooxml_host::{CallAs, HostSession};
 use ooxml_opc::{Limits, Package};
+use ooxml_session::DocId;
+use ooxml_slides_render::SlideRaster;
 use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 /// A deck with a blank slide `$s` last.
@@ -23,6 +26,126 @@ fn add(s: &HostSession, svg: &str, more: Value) -> Value {
         arguments[key] = value.clone();
     }
     call(s, "ppt_add_svg", arguments)
+}
+
+fn fixtures() -> Vec<(String, String)> {
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/svg");
+    let mut out: Vec<PathBuf> = std::fs::read_dir(folder).unwrap().map(|e| e.unwrap().path()).collect();
+    out.sort();
+    let read = |p: &PathBuf| {
+        (
+            p.file_stem().unwrap().to_string_lossy().into_owned(),
+            std::fs::read_to_string(p).unwrap(),
+        )
+    };
+    out.iter().map(read).collect()
+}
+
+/// `svg` 960 pixels wide on white.
+fn drawn(raster: &SlideRaster, svg: &str) -> tiny_skia::Pixmap {
+    let png = raster.png(svg, ooxml_raster::Fit::Width(960)).unwrap();
+    let picture = tiny_skia::Pixmap::decode_png(&png).unwrap();
+    let mut out = tiny_skia::Pixmap::new(960, 540).unwrap();
+    out.fill(tiny_skia::Color::WHITE);
+    let top = (540 - i32::try_from(picture.height()).unwrap()) / 2;
+    let paint = tiny_skia::PixmapPaint::default();
+    out.draw_pixmap(0, top, picture.as_ref(), &paint, tiny_skia::Transform::identity(), None);
+    out
+}
+
+/// The share of 4 by 4 blocks whose mean colour differs by more than a tenth.
+fn apart(a: &tiny_skia::Pixmap, b: &tiny_skia::Pixmap) -> f64 {
+    let mean = |p: &tiny_skia::Pixmap, x: u32, y: u32| -> [f64; 3] {
+        let mut sum = [0.0; 3];
+        for (dx, dy) in (0..16).map(|n| (n % 4, n / 4)) {
+            let c = p.pixel(x * 4 + dx, y * 4 + dy).unwrap();
+            for (s, v) in sum.iter_mut().zip([c.red(), c.green(), c.blue()]) {
+                *s += f64::from(v) / 16.0;
+            }
+        }
+        sum
+    };
+    let mut off = 0;
+    for (x, y) in (0..135).flat_map(|y| (0..240).map(move |x| (x, y))) {
+        let (p, q) = (mean(a, x, y), mean(b, x, y));
+        off += u32::from(p.iter().zip(q).any(|(p, q)| (p - q).abs() > 25.5));
+    }
+    f64::from(off) / (240.0 * 135.0)
+}
+
+/// The slides of `s`'s deck as SVG.
+fn slides(s: &HostSession) -> Vec<String> {
+    let saved = s.save(&DocId::parse("d1").unwrap()).unwrap().data;
+    let deck = ooxml_slides::Deck::read(Package::open(Arc::from(saved), &Limits::default()).unwrap()).unwrap();
+    ooxml_oracle::slides_svg::deck_svgs(&deck).unwrap()
+}
+
+/// What a drawing says that the rasteriser does not read, as this deck has it.
+const PLAIN: [(&str, &str); 10] = [
+    ("var(--accent1, #333)", "#156082"),
+    ("var(--accent2, #333)", "#E97132"),
+    ("var(--accent3, #333)", "#196B24"),
+    ("var(--accent1)", "#156082"),
+    ("var(--tx1)", "#000"),
+    ("var(--tx2)", "#0E2841"),
+    ("var(--panel)", "#F3F4F6"),
+    ("var(--ink)", "#111827"),
+    ("+mn-lt, Arial", "Arial"),
+    ("Arial", "Arimo"),
+];
+
+/// How much of a drawing may differ, and why where it is more than a hundredth.
+fn known(name: &str) -> f64 {
+    match name {
+        // the slide painter runs a slanted gradient along its box's diagonal, PowerPoint does not
+        "title" => 0.3,
+        // its text names no face of this deck: it is in the theme's
+        "kpi-row" => 0.015,
+        _ => 0.01,
+    }
+}
+
+/// Every drawing looks the same as a slide as it does as an SVG. `OOXML_SVG_OUT` keeps both as
+/// PNGs, the slide below the SVG, with the deck and the replies.
+#[test]
+fn each_drawing_looks_the_same_on_its_slide() {
+    let fonts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../python/ooxml-fonts/src/ooxml_fonts/files");
+    let raster = SlideRaster::folders(&[fonts], false);
+    let kept = std::env::var_os("OOXML_SVG_OUT").map(PathBuf::from);
+    let s = session(DECK);
+    let drawings = fixtures();
+    let mut replies = Vec::new();
+    for (name, svg) in &drawings {
+        ok(&s, "ppt_add_slide", json!({"doc": "d1", "layout": "Blank", "ref": "s"}));
+        let reply = add(&s, svg, json!({}));
+        assert_eq!(reply["ok"], json!(true), "{name}: {reply:#}");
+        replies.push(reply);
+    }
+    let mut made = slides(&s);
+    let made = made.split_off(made.len() - drawings.len());
+    let mut wrong = Vec::new();
+    for (((name, svg), slide), reply) in drawings.into_iter().zip(made).zip(replies) {
+        let plain = PLAIN.iter().fold(svg, |svg, (from, to)| svg.replace(from, to));
+        let (own, made) = (drawn(&raster, &plain), drawn(&raster, &slide));
+        let off = apart(&own, &made);
+        if let Some(folder) = &kept {
+            let mut both = tiny_skia::Pixmap::new(960, 1084).unwrap();
+            let paint = tiny_skia::PixmapPaint::default();
+            for (picture, top) in [(&own, 0), (&made, 544)] {
+                both.draw_pixmap(0, top, picture.as_ref(), &paint, tiny_skia::Transform::identity(), None);
+            }
+            std::fs::write(folder.join(format!("{name}.png")), both.encode_png().unwrap()).unwrap();
+            std::fs::write(folder.join(format!("{name}.json")), format!("{off:.4}\n{reply:#}")).unwrap();
+        }
+        if off > known(&name) {
+            wrong.push(format!("{name}: {:.2} %", off * 100.0));
+        }
+    }
+    if let Some(folder) = &kept {
+        let doc = s.save(&DocId::parse("d1").unwrap()).unwrap().data;
+        std::fs::write(folder.join("all.pptx"), doc).unwrap();
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 fn svg(inner: &str) -> String {

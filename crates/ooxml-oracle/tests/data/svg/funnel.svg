@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">
+<g font-family="Arial, sans-serif" text-anchor="middle" fill="white" font-size="20">
+<path id="level-1" d="M160 70 H800 L730 165 H230 Z" fill="#1D4ED8"/><text x="480" y="124">Visits 12,000</text>
+<path id="level-2" d="M230 175 H730 L660 270 H300 Z" fill="#2563EB"/><text x="480" y="229">Talks 3,400</text>
+<path id="level-3" d="M300 280 H660 L590 375 H370 Z" fill="#3B82F6"/><text x="480" y="334">Offers 900</text>
+<path id="level-4" d="M370 385 H590 L540 480 H420 Z" fill="#60A5FA"/><text x="480" y="439">Orders 210</text>
+</g>
+</svg>
