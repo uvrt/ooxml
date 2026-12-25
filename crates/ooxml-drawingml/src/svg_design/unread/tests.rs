@@ -10,7 +10,7 @@ const NAMED: [(&str, &str); 3] = [
     (
         "read",
         "class color cx cy d display dominant-baseline fill fill-opacity fill-rule filter font-family font-size \
-         font-style font-weight height href id line-height marker-end marker-mid marker-start opacity pathLength points \
+         font-style font-weight height href id letter-spacing line-height marker-end marker-mid marker-start opacity pathLength points \
          preserveAspectRatio r rx ry space stroke stroke-dasharray stroke-dashoffset stroke-linecap stroke-linejoin stroke-opacity \
          stroke-width style text-anchor text-decoration text-transform transform vector-effect viewBox visibility \
          white-space width x x1 x2 y y1 y2",
@@ -26,7 +26,7 @@ const NAMED: [(&str, &str); 3] = [
         "alignment-baseline animation background backdrop-filter baseline-shift border-radius box-shadow clip \
          clip-path direction dx dy font font-feature-settings font-kerning font-size-adjust font-stretch font-synthesis \
          font-variant font-variation-settings glyph-orientation-vertical inline-size kerning lengthAdjust \
-         letter-spacing mask mix-blend-mode onclick outline paint-order requiredExtensions rotate scale \
+         mask mix-blend-mode onclick outline paint-order requiredExtensions rotate scale \
          shape-inside shape-margin shape-padding shape-subtract stroke-miterlimit systemLanguage \
          text-align text-indent text-overflow text-shadow textLength transform-origin translate unicode-bidi \
          word-spacing writing-mode zoom",
@@ -88,7 +88,7 @@ fn what_is_read_changes_the_drawing() {
             text,
             "font-family='Arial' font-size='30' font-style='italic' font-weight='bold' text-anchor='end' \
                 text-decoration='underline' text-transform='uppercase' dominant-baseline='middle' inline-size='50' \
-                style='font:30px Arial' dx='4' dy='4'",
+                style='font:30px Arial' dx='4' dy='4' letter-spacing='2'",
         ),
         (
             "<text inline-size='50' AT>A\nb</text>",

@@ -18,12 +18,13 @@
 //! - a unit ending in a mark its run lets hang ([`DrawRun::hanging`]) fits where it would
 //!   without that mark: the mark hangs past the edge.
 //!
-//! Must not: know a paragraph's properties or styles (its input is runs with a size, a style
-//! and faces), or find a face (it reads widths through [`DrawingMeasure`]).
+//! Must not: know a paragraph's properties or styles (its input is runs and how each is
+//! set, [`Setting`]), or find a face (it reads widths through [`DrawingMeasure`]).
 
 use crate::breaks::Line;
 use crate::fill::{fill_line, LineRules, Placement};
 use crate::script::{is_cjk, kinsoku_allows, HangingMarks};
+use crate::setting::Setting;
 use ooxml_base::Style;
 
 /// A sliver of tolerance on the available width, as a ratio of it.
@@ -71,12 +72,8 @@ pub trait DrawingMeasure: Send + Sync {
 pub struct DrawRun<'a> {
     /// Its text (`\n`: a line break).
     pub text: &'a str,
-    /// The size it is measured at, points.
-    pub size: f64,
-    /// Bold and italic.
-    pub style: Style,
-    /// Its faces.
-    pub faces: Faces<'a>,
+    /// How it is set.
+    pub setting: Setting<'a>,
     /// The punctuation it lets hang past a line's edge.
     pub hanging: HangingMarks,
 }
@@ -234,8 +231,7 @@ impl DrawingLines<'_> {
         let Some(run) = self.runs.get(u.run) else {
             return 0.0;
         };
-        self.measure
-            .kern_between(&p.text, &u.text, run.size, run.style, run.faces)
+        run.setting.kern(&p.text, &u.text, self.measure)
     }
 
     /// Unit `j` replaced by its characters.
@@ -252,7 +248,7 @@ impl DrawingLines<'_> {
             .map(|ch| {
                 let text = ch.to_string();
                 Unit {
-                    width: self.measure.width(&text, run.size, run.style, run.faces),
+                    width: run.setting.width(&text, self.measure),
                     text,
                     run: unit.run,
                     forced: false,
@@ -439,12 +435,10 @@ pub fn wrap_lines(
                     .chars()
                     .last()
                     .filter(|&ch| run.hanging.hangs(ch))
-                    .map_or(0.0, |ch| {
-                        measure.width(ch.encode_utf8(&mut [0; 4]), run.size, run.style, run.faces)
-                    });
+                    .map_or(0.0, |ch| run.setting.width(ch.encode_utf8(&mut [0; 4]), measure));
                 pieces.push(Unit {
                     hang,
-                    width: measure.width(&unit, run.size, run.style, run.faces),
+                    width: run.setting.width(&unit, measure),
                     tab: tabs.is_some() && unit == "\t",
                     text: unit,
                     run: index,

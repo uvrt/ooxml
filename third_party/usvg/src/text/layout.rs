@@ -448,6 +448,13 @@ fn collect_decoration_spans(span: &TextSpan, clusters: &[GlyphCluster]) -> Vec<D
     }
 
     if started {
+        // patched in for ooxml: a decoration goes on under the spacing after the last letter,
+        // which its advance leaves out
+        if let Some(last) = clusters.last() {
+            if script_supports_letter_spacing(last.codepoint.script()) {
+                width += span.letter_spacing;
+            }
+        }
         spans.push(DecorationSpan { width, transform });
     }
 

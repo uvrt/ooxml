@@ -12,11 +12,11 @@
 //! Must not: draw, or measure a glyph's width (a stacked character takes its cell, whatever
 //! its width).
 
-use super::metrics::{default_font_size, faces, size_or};
+use super::metrics::{default_font_size, faces, setting, size_or};
 use super::Dims;
 use crate::drawable::TextBody;
 use ooxml_text::script::{is_cjk, HangingMarks};
-use ooxml_text::{wrap, DrawRun, DrawingMeasure, Faces, Style};
+use ooxml_text::{wrap, DrawRun, DrawingMeasure, Faces, Setting, Style};
 
 /// The cell a stacked character takes, as a share of its face's ascender and descender.
 pub const STACKED_CELL: f64 = 7.0 / 6.0;
@@ -182,9 +182,11 @@ pub fn stack(body: &TextBody, d: Dims, scale: f64, m: &dyn DrawingMeasure) -> St
             .iter()
             .map(|r| DrawRun {
                 text: &r.text,
-                size: size_or(&r.properties, default) * scale,
-                style: r.properties.style(),
-                faces: faces(&r.properties),
+                // (stacked letters gain no spacing: text-spacing.json, wordArtVert@600)
+                setting: Setting {
+                    spacing: 0.0,
+                    ..setting(&r.properties, size_or(&r.properties, default) * scale)
+                },
                 // unmeasured for stacked (vertical) text: nothing hangs, as before
                 hanging: HangingMarks::None,
             })
@@ -207,13 +209,13 @@ pub fn stack(body: &TextBody, d: Dims, scale: f64, m: &dyn DrawingMeasure) -> St
                 let Some(run) = runs.get(run_index) else {
                     continue;
                 };
-                let (side, ascent) = cell(ch, run.size, run.faces, m);
+                let (side, ascent) = cell(ch, run.setting.size, run.setting.faces, m);
                 glyphs.push(StackedGlyph {
                     run: run_index,
                     text: ch.to_string(),
                     baseline: y + ascent,
                     cell: side,
-                    size: run.size,
+                    size: run.setting.size,
                 });
                 y += side;
                 width = width.max(side);

@@ -4,7 +4,7 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use ooxml_text::script::HangingMarks;
-use ooxml_text::{wrap, wrap_lines, DrawRun, DrawingMeasure, Faces, LineWidths, Style, TabStops, WordBreaks};
+use ooxml_text::{wrap, wrap_lines, DrawRun, DrawingMeasure, Faces, LineWidths, Setting, Style, TabStops, WordBreaks};
 
 struct Mono;
 
@@ -23,6 +23,18 @@ impl DrawingMeasure for Mono {
     }
 }
 
+const PLAIN: Setting<'_> = Setting {
+    size: 10.0,
+    style: Style::REGULAR,
+    faces: Faces {
+        latin: None,
+        east_asian: None,
+        complex: None,
+        symbol: None,
+    },
+    spacing: 0.0,
+};
+
 fn lines(texts: &[&str], width: f64) -> Vec<String> {
     joined(wrap(&runs(texts), width, &Mono))
 }
@@ -32,9 +44,7 @@ fn runs<'a>(texts: &[&'a str]) -> Vec<DrawRun<'a>> {
         .iter()
         .map(|text| DrawRun {
             text,
-            size: 10.0,
-            style: Style::REGULAR,
-            faces: Faces::default(),
+            setting: PLAIN,
             hanging: HangingMarks::None,
         })
         .collect()
@@ -147,9 +157,7 @@ fn a_closing_mark_hangs_past_the_edge_as_the_runs_language_lets_it() {
     let wrapped = |text: &str, width: f64, hanging: HangingMarks| {
         let run = [DrawRun {
             text,
-            size: 10.0,
-            style: Style::REGULAR,
-            faces: Faces::default(),
+            setting: PLAIN,
             hanging,
         }];
         joined(wrap(&run, width, &Mono))

@@ -43,6 +43,7 @@ mod slides_model;
 mod slides_paths;
 mod slides_placeholder_refs;
 mod slides_scales;
+mod slides_spacing;
 mod slides_svg;
 mod slides_targets;
 mod slides_text;

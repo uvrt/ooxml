@@ -306,6 +306,8 @@ pub struct RunProperties {
     pub colour: Option<Colour>,
     /// The baseline shift, percent.
     pub baseline: f64,
+    /// What each letter gains (`spc`), points; [`Self::letter_spacing`] is what is drawn.
+    pub spacing: f64,
     /// The hyperlink.
     pub hyperlink: Option<Hyperlink>,
     /// The text outline.
@@ -323,6 +325,15 @@ impl RunProperties {
     #[must_use]
     pub fn style(&self) -> ooxml_text::Style {
         ooxml_text::Style::new(self.bold, self.italic)
+    }
+
+    /// What each letter gains, px: the spacing as stated, whatever scale an autofit stores, but
+    /// of superscript and subscript two thirds, as of its letters
+    /// (`powerpoint/observations/text-spacing.json`: `autofit-50@600`, `baseline-30000@600`).
+    #[must_use]
+    pub fn letter_spacing(&self) -> f64 {
+        let share = if self.baseline == 0.0 { 1.0 } else { 2.0 / 3.0 };
+        self.spacing * share * crate::units::PX_PER_PT
     }
 }
 

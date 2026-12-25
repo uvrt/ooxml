@@ -16,7 +16,7 @@ use crate::rules::{GlyphPositions, SyntheticBold};
 use crate::units::emu_to_px;
 use ooxml_drawingml::drawable::{Colour, RunProperties};
 use ooxml_drawingml::layout::justify::is_space;
-use ooxml_drawingml::layout::metrics::{faces, size_or};
+use ooxml_drawingml::layout::metrics::{faces, setting, size_or};
 use ooxml_drawingml::layout::{Dy, Spread};
 use ooxml_drawingml::text::TabStop;
 use ooxml_drawingml::units::PX_PER_PT;
@@ -24,7 +24,8 @@ use ooxml_fonts::symbols::{symbol_face, translate, FALLBACK_FAMILIES};
 use ooxml_fonts::{bold_line_pt, font_family_value, CutName};
 use ooxml_scene::factor;
 use ooxml_scene::markup::{Attr, Element, Op, Sep, Tag, Value};
-use ooxml_text::script::{clusters, is_cjk, is_private_use};
+use ooxml_text::letters;
+use ooxml_text::script::{clusters, is_cjk, is_private_use, kept_joined};
 
 /// The shear PowerPoint gives an italic it has to fake, `dx/dy`.
 const SYNTHETIC_OBLIQUE_SHEAR: f64 = 0.33984;
@@ -96,8 +97,8 @@ fn chunk_key(family: Option<&String>, text: &str) -> Key {
 }
 
 /// One span of a run: its face stack, styles, text, whether it is sheared, what a justified
-/// line's spread adds to its advance, and, where it is drawn at the layout's advances, each
-/// character's offset from its start.
+/// line's spread adds to its advance (its own spacing is in its width), and, where it is drawn
+/// at the layout's advances, each character's offset from its start.
 struct Span {
     family: Option<String>,
     styles: Vec<Attr>,
@@ -107,24 +108,72 @@ struct Span {
     offsets: Option<Vec<f64>>,
 }
 
-/// `spans` widened by `spread`: its `word-spacing` and `letter-spacing`, and the advance they
-/// add. Written to ten significant digits, not the drawing's three decimals: each character
-/// adds the value again, and a line's glyphs stand where the layout put them only if the
-/// rounding does not add up along it.
-fn spread_spans(spans: &mut [Span], spread: Spread) {
-    let exact = |name, value| Attr {
+/// A spacing written to ten significant digits, not the drawing's three decimals: each
+/// character adds the value again, and a line's glyphs stand where the layout put them only if
+/// the rounding does not add up along it.
+fn exact(name: &'static str, value: f64) -> Option<Attr> {
+    (value != 0.0).then(|| Attr {
         name,
         value: Value::Word(factor(value)),
-    };
+    })
+}
+
+/// `letter-spacing`, px; none for 0.
+pub(super) fn letter_spacing(value: f64) -> Option<Attr> {
+    exact("letter-spacing", value)
+}
+
+/// `spans` given their run's `spacing` between letters and what the line's `spread` adds to it
+/// and to the spaces, and the advance the spread adds.
+fn space_spans(spans: &mut [Span], spacing: f64, spread: Option<Spread>) {
+    let (space, letter) = spread.map_or((0.0, 0.0), |s| (s.space, s.letter));
     for span in spans {
-        if spread.space != 0.0 {
-            span.styles.push(exact("word-spacing", spread.space));
-        }
-        if spread.letter != 0.0 {
-            span.styles.push(exact("letter-spacing", spread.letter));
-        }
-        span.extra = spread.extra(&span.text);
+        span.styles.extend(exact("word-spacing", space));
+        span.styles.extend(letter_spacing(spacing + letter));
+        span.extra = spread.map_or(0.0, |s| s.extra(&span.text));
     }
+}
+
+/// The last of `spans` cut before its last letter where a decoration is drawn under it and the
+/// line's `spread` widens its gaps: the last letter, at the line's end, has none after it, and
+/// a viewer would draw the line on under it. A letter that joins the one before is not cut off
+/// (it is drawn without a gap).
+fn end_decoration(spans: &mut Vec<Span>, p: &RunProperties, spacing: f64, spread: Spread) {
+    let ends_joined = |s: &Span| s.text.chars().next_back().is_some_and(kept_joined);
+    if spread.letter == 0.0 || !(p.underline || p.strikethrough) || spans.last().is_none_or(ends_joined) {
+        return;
+    }
+    let Some(mut span) = spans.pop() else { return };
+    let at = letters(&span.text)
+        .last()
+        .map_or(0, |last| span.text.len() - last.len());
+    let last = Span {
+        family: span.family.clone(),
+        styles: span
+            .styles
+            .iter()
+            .filter(|a| a.name != "letter-spacing")
+            .cloned()
+            .chain(letter_spacing(spacing))
+            .collect(),
+        text: span.text.split_off(at),
+        oblique: span.oblique,
+        extra: 0.0,
+        offsets: None,
+    };
+    span.extra = spread.extra(&span.text);
+    if !span.text.is_empty() {
+        spans.push(span);
+    }
+    spans.push(last);
+}
+
+/// Whether the drawing spaces `segment`'s letters: some are of a script whose letters it does
+/// not keep joined.
+fn drawn_spaced(segment: &Segment<'_>) -> bool {
+    segment.properties.spacing != 0.0
+        && !segment.text.is_empty()
+        && !segment.text.chars().all(|c| c == ' ' || kept_joined(c))
 }
 
 /// Each segment's text after the line's last tab: what a spread widens.
@@ -410,6 +459,17 @@ fn positioned(segment: &Segment<'_>, span: &Span, painter: &Painter<'_>) -> bool
         && p.font_family.as_deref().is_some_and(|f| drawn_apart(f, painter))
 }
 
+/// Whether `span` of `segment` is drawn letter by letter because its spacing takes a letter's
+/// whole advance: the layout stops at none, where a viewer draws the letters after it further
+/// back (or leaves it out).
+fn stopped(segment: &Segment<'_>, span: &Span, line: &LineContext<'_>, painter: &Painter<'_>) -> bool {
+    let p = segment.properties;
+    p.spacing < 0.0
+        && span.text.chars().all(plain_latin)
+        && clusters(&span.text).all(|c| c.chars().nth(1).is_none())
+        && setting(p, size_or(p, line.default_size) * line.scale).swallows(&span.text, painter.measurer)
+}
+
 /// Each character's offset from the start of `text`, px, as the layout measured the run: the
 /// advances before it, the kerning up to it (summed in the measure's order), and what
 /// `spread` adds after each character before it.
@@ -420,17 +480,16 @@ fn offsets(
     spread: Option<Spread>,
     painter: &Painter<'_>,
 ) -> Vec<f64> {
-    let size = size_or(p, line.default_size) * line.scale;
-    let faces = faces(p);
+    let set = setting(p, size_or(p, line.default_size) * line.scale);
     let (mut total, mut added) = (0.0, 0.0);
     let mut previous: Option<&str> = None;
     let mut out = Vec::new();
     for cluster in clusters(text) {
         if let Some(previous) = previous {
-            total += painter.measurer.kern_between(previous, cluster, size, p.style(), faces);
+            total += set.kern(previous, cluster, painter.measurer);
         }
         out.push(total + added);
-        total += painter.measurer.width(cluster, size, p.style(), faces);
+        total += set.width(cluster, painter.measurer);
         if let Some(spread) = spread {
             added += spread.letter
                 + if cluster.chars().all(is_space) {
@@ -453,7 +512,7 @@ fn position(
     spread: Option<Spread>,
     painter: &Painter<'_>,
 ) {
-    if positioned(segment, span, painter) {
+    if positioned(segment, span, painter) || stopped(segment, span, line, painter) {
         span.styles
             .retain(|a| a.name != "word-spacing" && a.name != "letter-spacing");
         span.offsets = Some(offsets(&span.text, segment.properties, line, spread, painter));
@@ -483,11 +542,9 @@ fn link(content: Vec<Element>, p: &RunProperties, painter: &Painter<'_>, even_em
     }
 }
 
-/// The width of `text` in a segment's run, px.
+/// The width of `text` in a segment's run, px, its spacing included.
 pub fn text_width(text: &str, p: &RunProperties, default: f64, scale: f64, painter: &Painter<'_>) -> f64 {
-    painter
-        .measurer
-        .width(text, size_or(p, default) * scale, p.style(), faces(p))
+    setting(p, size_or(p, default) * scale).width(text, painter.measurer)
 }
 
 /// The stop a tab at `x` advances to and how the text after it stands: the line's next stated
@@ -664,6 +721,7 @@ pub fn render_line(
     }
     let honour_tabs = line.anchor == "start" && pieces.iter().any(Option::is_none);
     let last_tab = pieces.iter().rposition(Option::is_none);
+    let end = pieces.len().saturating_sub(1);
     let planned: Vec<Option<(Segment<'_>, Vec<Span>)>> = pieces
         .into_iter()
         .enumerate()
@@ -671,8 +729,10 @@ pub fn render_line(
             p.map(|s| {
                 let mut sp = spans(&s, line.scale, painter, line.default_size);
                 let spread = line.spread.filter(|_| last_tab.is_none_or(|t| k > t));
-                if let Some(spread) = spread {
-                    spread_spans(&mut sp, spread);
+                let spacing = s.properties.letter_spacing();
+                space_spans(&mut sp, spacing, spread);
+                if let Some(spread) = spread.filter(|_| k == end) {
+                    end_decoration(&mut sp, s.properties, spacing, spread);
                 }
                 for span in &mut sp {
                     position(&s, span, line, spread, painter);
@@ -696,7 +756,10 @@ pub fn render_line(
     }
     let any_oblique = all().any(|(_, s)| s.oblique);
     let any_positioned = all().any(|(_, s)| s.offsets.is_some());
-    if keys.len() <= 1 && !honour_tabs && !any_oblique && !any_positioned {
+    // Viewers part on whether a centred or right-aligned line's last letter keeps its spacing
+    // (browsers count it, resvg does not): a spaced one starts at its left edge.
+    let spaced = line.anchor != "start" && planned.iter().flatten().any(|(s, _)| drawn_spaced(s));
+    if keys.len() <= 1 && !honour_tabs && !any_oblique && !any_positioned && !spaced {
         return flowing(&planned, dy, line, painter);
     }
     let left = if honour_tabs {
@@ -782,12 +845,12 @@ fn chunked(
     let mut previous = Key::Nothing;
     let mut pending: Option<(f64, &str)> = Some((left, "start"));
     let mut advance = dy;
-    // a line with a span drawn at the layout's advances starts every chunk at its left edge,
-    // from the layout's widths: a centred or right tab's chunk too
+    // a line with a span drawn at the layout's advances, or spaced, starts every chunk at its
+    // left edge, from the layout's widths: a centred or right tab's chunk too
     let positioned = planned
         .iter()
         .flatten()
-        .any(|(_, spans)| spans.iter().any(|s| s.offsets.is_some()));
+        .any(|(segment, spans)| drawn_spaced(segment) || spans.iter().any(|s| s.offsets.is_some()));
     for (k, entry) in planned.iter().enumerate() {
         let Some((segment, spans)) = entry else {
             cursor = chunk_end(chunk_start, chunk_width, chunk_anchor);

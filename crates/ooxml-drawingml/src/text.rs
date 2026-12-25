@@ -59,6 +59,8 @@ pub struct RunProperties {
     pub strike: Option<bool>,
     /// `baseline`, percent of the size.
     pub baseline: Option<f64>,
+    /// `spc`, points: what each letter gains.
+    pub spacing: Option<f64>,
     /// `sz`, points.
     pub size: Option<f64>,
     /// `a:latin@typeface`.

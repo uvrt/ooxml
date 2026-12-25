@@ -36,6 +36,15 @@ Indic features) are never turned off; `dlig` and `hlig` are off by default and s
 - `usvg/src/parser/text.rs`, `text/layout.rs`: read for each span, and given to the shaper.
 - `usvg/src/writer.rs`: written back with `font-kerning`.
 
+### A decoration under the last letter's spacing (round 79)
+
+Upstream leaves the `letter-spacing` after a chunk's last letter out of its advance (it would move
+centred text), and so ends an underline before it. Browsers, and PowerPoint, draw the line under
+it (`crates/ooxml-oracle/powerpoint/observations/text-spacing.json`, `end-l-underline@600`).
+
+- `usvg/src/text/layout.rs`: `collect_decoration_spans` adds the spacing to a decoration that ends
+  with the chunk.
+
 ### Alpha-only blurs (Phase 4 R3, fix E)
 
 A blur whose colour channels are all zero (`in="SourceAlpha"`), or whose colour is not read

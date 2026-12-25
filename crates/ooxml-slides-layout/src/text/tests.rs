@@ -220,3 +220,36 @@ fn diagram_text_skips_the_deck_styles_and_an_unstated_size_is_eighteen() {
         Some(9.0)
     );
 }
+
+/// `powerpoint/observations/text-spacing.json`, `layers`: a master's title style reaches a
+/// title, what the layout states comes before it, the box's own list style before both, and a
+/// stated 0 is stated.
+#[test]
+fn character_spacing_is_inherited_as_the_size_is() {
+    let spaced = |points: f64| ParagraphProperties {
+        default_run: Some(RunProperties {
+            spacing: Some(points),
+            ..RunProperties::default()
+        }),
+        ..ParagraphProperties::default()
+    };
+    let master_styles = TextStyles {
+        title: Some(style(&[(0, spaced(6.0))], None)),
+        ..TextStyles::default()
+    };
+    let layout_body = TextBody {
+        list_style: Some(style(&[(0, spaced(2.0))], None)),
+        ..TextBody::default()
+    };
+    let title = |layout: bool, own: Option<f64>| {
+        let inherited = Inherited {
+            layout: layout.then_some((&layout_body, "layout")),
+            master_styles: Some((&master_styles, "master")),
+            ..Inherited::default()
+        };
+        let own = own.map(|points| style(&[(0, spaced(points))], None));
+        resolve_one(Holder::Placeholder, Some("title"), own.as_ref(), &inherited, 0).spacing
+    };
+    assert_eq!([title(false, None), title(true, None)], [6.0, 2.0]);
+    assert_eq!([title(true, Some(5.0)), title(true, Some(0.0))], [5.0, 0.0]);
+}
