@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import io
 import json
+import tomllib
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -41,18 +42,9 @@ def toolbox():
 #: (crates/ooxml-oracle/changed-definitions.toml, decisions.toml): left out of the comparison,
 #: held by the committed specs (test_tool_specs.py) instead.
 def changed(library: str) -> dict[str, str]:
-    """The file's ``[library]`` table, ``tool = "decision id"`` per line (Python 3.10 has no
-    tomllib)."""
-    out, table = {}, None
+    """The file's ``[library]`` table, ``tool = "decision id"`` per line."""
     listed = ROOT / "crates" / "ooxml-oracle" / "changed-definitions.toml"
-    for line in listed.read_text(encoding="utf-8").splitlines():
-        line = line.split("#", 1)[0].strip()
-        if line.startswith("["):
-            table = line.strip("[]").strip()
-        elif "=" in line and table == library:
-            tool, decision = (part.strip() for part in line.split("=", 1))
-            out[tool] = decision.strip('"')
-    return out
+    return tomllib.loads(listed.read_text(encoding="utf-8")).get(library, {})
 
 
 CHANGED = changed("pptx")

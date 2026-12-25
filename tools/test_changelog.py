@@ -570,7 +570,7 @@ class ReleaseNotesTest(unittest.TestCase):
         dist, out = self.py / "dist", self.py / "assets"
         dist.mkdir()
         for name in ("ooxml_common-1.0.0-py3-none-any.whl", "ooxml_common-1.0.0.tar.gz",
-                     "ooxml_core-0.2.0-cp310-abi3-manylinux2014_x86_64.whl", "ooxml_core-0.2.0.tar.gz",
+                     "ooxml_core-0.2.0-cp311-abi3-manylinux_2_28_x86_64.whl", "ooxml_core-0.2.0.tar.gz",
                      "docx_agent-0.3.0-py3-none-any.whl", "docx_agent-0.3.0.tar.gz", "docx_agent_x-0.3.0.tar.gz"):
             (dist / name).write_text(name, encoding="utf-8")
         items = [("ooxml-common", "1.0.0"), ("ooxml-core", "0.2.0"), ("docx-agent", "0.3.0")]
@@ -578,7 +578,7 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in out.iterdir()), sorted(p.name for p in linked))
         self.assertEqual(sorted(p.name for p in linked), [
             "docx_agent-0.3.0-py3-none-any.whl", "docx_agent-0.3.0.tar.gz",
-            "ooxml_core-0.2.0-cp310-abi3-manylinux2014_x86_64.whl", "ooxml_core-0.2.0.tar.gz"])
+            "ooxml_core-0.2.0-cp311-abi3-manylinux_2_28_x86_64.whl", "ooxml_core-0.2.0.tar.gz"])
         if release_notes._git("rev-parse", "--verify", "--quiet", "refs/tags/v2026.11.27") is not None:
             # (CI's plan job fetches no tags.)  v2026.12.01 raised all but ooxml-common, pptx2svg
             # and the font bundle, which it rebuilt and published again under their old versions.

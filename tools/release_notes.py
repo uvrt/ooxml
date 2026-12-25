@@ -524,7 +524,11 @@ def notes(items: list[tuple[str, str]], new: set[str]) -> str:
 {rows}
 
 This release carries the distributions whose version it raises; the others keep the files
-of the release that first published their version. Install from the package index, which
+of the release that first published their version. Every package needs Python 3.11 or later,
+and ooxml-core's wheels glibc 2.28 or later (Linux, x86_64 and aarch64). On an older system pip
+and uv, given no version, install the last release that still ran there, without a word.
+
+Install from the package index, which
 lists every release's files. uv takes these packages only from the index (they are not on
 PyPI), so their names can never be taken from PyPI instead:
 
