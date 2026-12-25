@@ -78,7 +78,7 @@ flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 miniz_oxide = { version = "0.9.1", default-features = false }
 arc-swap = "1"
 loom = "0.7"
-fancy-regex = "0.14"
+fancy-regex = "0.22"
 # Declared patterns in linear time (user decision 2026-12-02; DEPENDENCIES.md).
 regex = "1"
 regex-syntax = "0.8"

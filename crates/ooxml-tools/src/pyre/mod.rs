@@ -76,6 +76,17 @@ pub struct PyRegex {
 /// limit): a pattern past it is refused, never answered in part.
 const BACKTRACK_LIMIT: usize = 1_000_000;
 
+/// `source` (fancy-regex's syntax) compiled to match as Python does.
+fn built(source: &str) -> Result<fancy_regex::Regex, Unsupported> {
+    fancy_regex::RegexBuilder::new(source)
+        .backtrack_limit(BACKTRACK_LIMIT)
+        // under `i`, `re` compares a back reference by each character's lower case (one
+        // character), so `σ` is not `ς`; the engine's own folding would match them
+        .backref_fold(Some(|c| c.to_lowercase().next().unwrap_or(c)))
+        .build()
+        .map_err(|e| Unsupported::new(format!("the pattern is not one this engine reads as Python does ({e})")))
+}
+
 impl PyRegex {
     /// `pattern` compiled as Python's `re.compile(pattern)` (`ignore_case`: with
     /// `re.IGNORECASE`).
@@ -109,10 +120,7 @@ impl PyRegex {
         } else {
             translated
         };
-        let regex = fancy_regex::RegexBuilder::new(&source)
-            .backtrack_limit(BACKTRACK_LIMIT)
-            .build()
-            .map_err(|e| Unsupported::new(format!("the pattern is not one this engine reads as Python does ({e})")))?;
+        let regex = built(&source)?;
         Ok(PyRegex { regex, groups, names })
     }
 
@@ -202,10 +210,7 @@ impl PyFullMatch {
             }
             (Ok(translated), None) => translated,
         };
-        let regex = fancy_regex::RegexBuilder::new(&format!(r"\A(?:{translated})\z"))
-            .backtrack_limit(BACKTRACK_LIMIT)
-            .build()
-            .map_err(|e| Unsupported::new(format!("the pattern is not one this engine reads as Python does ({e})")))?;
+        let regex = built(&format!(r"\A(?:{translated})\z"))?;
         Ok(PyFullMatch { regex })
     }
 
@@ -290,6 +295,16 @@ mod tests {
         assert_eq!(find(r"\x41é\.", "Aé."), vec![(0, 3)]);
         assert_eq!(find(r"(?#note)ab", "ab"), vec![(0, 2)]);
         assert_eq!(find(r"\<a\>", "<a>"), vec![(0, 3)]);
+    }
+
+    #[test]
+    fn a_back_reference_under_i_compares_lower_cases_as_python_s_does() {
+        assert_eq!(find(r"(?i)(\w+) \1", "The the İx ix"), vec![(0, 7), (8, 13)]);
+        assert_eq!(find(r"(?i)(σ)\1", "σς σΣ"), vec![(3, 5)]);
+        assert_eq!(find(r"(?i)(k)\1(ß)\2", "K\u{212a}ßẞ"), vec![(0, 4)]);
+        assert_eq!(find(r"(a)(?i:\1)\1", "aAa aAA"), vec![(0, 3)]);
+        assert!(whole(r"(?i)(\w)\1", "Éé"));
+        assert!(!whole(r"(\w)\1", "Éé"));
     }
 
     #[test]
