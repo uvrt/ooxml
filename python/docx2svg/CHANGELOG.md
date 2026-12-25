@@ -5,6 +5,14 @@ docx2svg has not been released to PyPI. Each version that reaches `main` is tagg
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) records every measurement in detail.
 
+## 0.16.5 -- v2026.12.25.2
+
+### Fixed
+
+- Bold text in a font that has no bold of its own, where the font itself is at hand (Open Sans Light,
+  Raleway Light), is drawn as Word draws it: the font's own letters, thickened by a line of the text's
+  colour round them. It looked like plain text. Pages do not reflow.
+
 ## 0.16.4 -- v2026.12.24.1
 
 ### Fixed

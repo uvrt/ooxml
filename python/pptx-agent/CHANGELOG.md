@@ -5,6 +5,62 @@ pptx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail.
 
+## 0.2.16 -- v2026.12.25.2
+
+### Added
+
+- `ppt_follow_sample` `was`: the slide the copies were made from, where the sample is a later
+  version that does not know (PowerPoint's Duplicate Slide, copies of an earlier release). One
+  the copies were not made from is refused, with the copies and their slides.
+
+### Changed
+
+- `ppt_add_shape`, `ppt_set_shape`, `ppt_add_connector`: `line.color` takes several colours,
+  `accent1 > accent1 alpha=0%`: a gradient along a line from its start to its end, down an outline.
+  `ppt_read_slides` gives a line's gradient the same way.
+
+- `ppt_add_svg`: text with a width (`style="inline-size:300px"`, or as an attribute) wraps there in a
+  text box as wide, its first baseline where the SVG has it, on the side `text-anchor` says and with
+  its `line-height`. The reply's `wrapped` gives each one's lines and box in slide points, and, over a
+  shape, whether it fits there.
+- `ppt_add_svg`: the `title` and `desc` of an element or a group are its alternative text, both kept
+  where both are given (PowerPoint's description and title).
+- `ppt_add_svg` names all that it leaves out: every attribute and CSS property nothing reads, a value
+  it cannot read, CSS rules that match nothing. Each is said once, with its five largest elements and
+  how many more.
+
+### Fixed
+
+- Bold text in a font that has no bold of its own is drawn bold again, as PowerPoint draws it: Open
+  Sans Light, Calibri Light, Segoe UI Light, Poppins Medium, Impact, MS Gothic and the like keep their
+  own letters, thickened by a line of the text's colour round them (0.12 pt and 2 % of the size). Since
+  0.2.14 such text looked like plain text. Widths and line breaks do not change.
+- Bold on a font that is semibold or heavier (Open Sans SemiBold) looks the same as without it, as in
+  PowerPoint: use the family itself with bold for a heavier heading.
+
+- `ppt_follow_sample` follows a revision that is a duplicate of the slide the copies were made
+  from, the old version staying in the deck: a duplicate knows the slides it came from, saved
+  with it. Since 0.2.14 nothing moved there, and the reply said nothing records what the sample had.
+- `ppt_follow_sample` without `copies` leaves the slides the sample came from, and versions its
+  copies followed, as they are, with a warning; it took them for copies.
+
+- `ppt_add_svg`: one dash on a circle or an ellipse (a progress ring) is an arc with the right start,
+  end and direction, after a turn or a flip too; other `stroke-dasharray` patterns keep their own
+  lengths, where the nearest preset stood in. `stroke-dashoffset` and `pathLength` are read. A dash 0
+  long draws nothing, and the reply names the element.
+- `ppt_add_svg`: a gradient on an outline is one, where it became its middle colour.
+- `ppt_add_svg`: a radial gradient has its own middle, focus and radius, where it always lay in the
+  middle of the shape, and gradients of two colours mix as the SVG's.
+- `ppt_add_svg`: a blur (`feGaussianBlur` alone, or `blur()`) on a filled shape is a soft edge on a
+  shape as much larger, where it was left out.
+- Rendered slides: a gradient's circles and rectangles reach the box its `a:tileRect` states, as
+  PowerPoint draws them; and a soft edge as wide as a small shape no longer fades nearly all of it.
+
+- `ppt_add_svg`: a `font-family` that is the theme's body font is written as the theme's
+  (`+mn-lt`), so it no longer comes out in the text boxes' default face and follows a change of the
+  theme. A family the deck has not, with none after it that it has, keeps its name in the file,
+  where it became the theme's font; `fonts` in the reply still says so.
+
 ## 0.2.15 -- v2026.12.25.1
 
 ### Added
