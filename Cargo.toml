@@ -74,8 +74,8 @@ zmij = "1.0.23"
 pyo3 = "0.30"
 thiserror = "2"
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
-# Inflate with marks to read on from (ooxml-zip marks): the version png already brings (DEPENDENCIES.md).
-miniz_oxide = { version = "0.8.9", default-features = false }
+# Inflate with marks to read on from (ooxml-zip marks; DEPENDENCIES.md).
+miniz_oxide = { version = "0.9.1", default-features = false }
 arc-swap = "1"
 loom = "0.7"
 fancy-regex = "0.14"
