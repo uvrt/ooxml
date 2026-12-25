@@ -1072,6 +1072,7 @@ dependencies = [
  "gif",
  "image-webp",
  "jpeg-decoder",
+ "ooxml-base",
  "ooxml-fonts",
  "ooxml-metafile",
  "ooxml-raster",
