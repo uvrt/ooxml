@@ -200,7 +200,7 @@ image-webp = "0.2.5"
 gif = "0.14"
 # The outline reader usvg links, for a text's glyphs written as paths (ooxml-raster `outlines`):
 # no other crate, the version usvg links, so each outline is the one resvg draws.
-skrifa = { version = "0.44", default-features = false, features = ["std"] }
+skrifa = { version = "0.50", default-features = false, features = ["std"] }
 # A counting global allocator, for allocation counts only (user OK 2026-12-20, supply-chain review
 # agent-work efficiency-audit/e9b): ooxml-core's non-default feature `alloc-count` (the nightly
 # budgets build alone) and the dev-dependency of the PR-time allocation tests; never in a wheel.
