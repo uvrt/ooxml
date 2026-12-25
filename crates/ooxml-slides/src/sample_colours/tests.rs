@@ -199,16 +199,21 @@ fn a_record_past_its_limit_drops_the_oldest_then_is_not_kept() {
 #[test]
 fn a_slide_of_placeholders_that_states_no_colour_keeps_none() {
     let placeholder = |fill: &str| shape(2, fill, "").replace("<p:nvPr/>", r#"<p:nvPr><p:ph type="title"/></p:nvPr>"#);
-    assert!(copied(&slide(&placeholder("")), (id(), SLIDE), sample(), Vec::new())
-        .unwrap()
-        .is_none());
     assert!(
-        copied(&slide(&placeholder("<a:noFill/>")), (id(), SLIDE), sample(), Vec::new())
+        copied(&slide(&placeholder("")), (id(), SLIDE), sample(), Default::default())
             .unwrap()
-            .is_some()
+            .is_none()
     );
+    assert!(copied(
+        &slide(&placeholder("<a:noFill/>")),
+        (id(), SLIDE),
+        sample(),
+        Default::default()
+    )
+    .unwrap()
+    .is_some());
     // a shape of its own without a colour is recorded as stating none
-    let kept = copied(&slide(&shape(2, "", "")), (id(), SLIDE), sample(), Vec::new())
+    let kept = copied(&slide(&shape(2, "", "")), (id(), SLIDE), sample(), Default::default())
         .unwrap()
         .unwrap();
     let read = read(&kept.package.unwrap());
@@ -223,7 +228,9 @@ fn a_record_too_long_for_its_numbers_keeps_the_colours() {
     for (count, numbers) in [(200, true), (700, false)] {
         let shapes: String = (2..count + 2).map(|n| shape(n, &boxed(n), "")).collect();
         let package = slide(&shapes);
-        let kept = copied(&package, (id(), SLIDE), sample(), Vec::new()).unwrap().unwrap();
+        let kept = copied(&package, (id(), SLIDE), sample(), Default::default())
+            .unwrap()
+            .unwrap();
         let found = read(&kept.package.unwrap());
         assert_eq!((found.len(), found[0].shapes().count()), (1, count));
         assert_eq!(found[0].placed("2", "2").is_some(), numbers, "{count}");

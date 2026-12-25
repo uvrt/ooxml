@@ -49,6 +49,10 @@
      "type": "string"
     },
     "type": "array"
+   },
+   "was": {
+    "description": "The slide of the sample's deck the copies were made from, s:256, if sample is a revision not made by ppt_manage_slides duplicate.",
+    "type": "string"
    }
   },
   "required": [

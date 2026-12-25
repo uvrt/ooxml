@@ -15,6 +15,7 @@ by the Rust core; a tool runs there once it is served for decks.
 | Shapes from a path | `ppt_add_shape` `path` | SVG path data as an editable freeform; read back by `ppt_read_slides` `geometry`; its outline is changed by making it again |
 | Shapes from an SVG | `ppt_add_svg` | basic shapes, paths, text, groups, transforms, `use`, CSS, gradients, dashes, arrowheads and drop shadows as editable shapes; pictures, HTML, clips, masks, patterns and other filters are not made and are listed; at most 1 MiB, 2,000 elements and 400 shapes |
 | Angles of presets | `ppt_add_shape`, `ppt_set_shape` `adjustments` | `unit` `degrees` for the angles of arcs, pies, chords, block arcs, circular arrows and the not-equal sign; read back by `ppt_read_slides` `geometry` |
+| Copies of a sample | `ppt_follow_sample` | the sample revised itself, or its revision a slide of its own: a duplicate made by `ppt_manage_slides` knows the slides it came from; for one that does not (PowerPoint's Duplicate Slide, a slide built anew), `was` names the slide the copies were made from |
 | Asset catalogue | `ppt_find_asset` | with `deck_format(assets=...)`: ids, names and keywords for words |
 
 ## Refused, with nothing changed

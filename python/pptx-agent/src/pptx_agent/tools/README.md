@@ -384,6 +384,28 @@ in the file already: a bar's width tells no more there than on the slide. Past 3
 samples go first, then the numbers. That is how `ppt_follow_sample` tells a colour, size or
 place the copy set itself from one the sample's revision changed; following renews it.
 
+A revision may be another slide than the one the copies were made from: a duplicate of it,
+the old version kept beside it. The duplicate's record names the slide it was made from, and
+`from` the slides before that (ids only, up to 16), so `ppt_follow_sample` compares each copy
+with what it was made from or last followed: a later version, an earlier one, or another
+duplicate of the same slide, also where one between was deleted, or in another open deck.
+
+- `was` names that slide (one of `sample_doc`) where the revision does not know: PowerPoint's
+  Duplicate Slide, a slide built anew. It is needed once; the copies remember it. It wins over
+  what is recorded of the sample. A copy without any record is compared with `was` as it looks
+  now, if it has at least half of its shapes. A copy made from another slide has the call
+  refused, with each such copy and its slide, and nothing changed.
+- Slides are told by their ids, never by likeness. Where nothing tells, the copies keep their
+  own as below, and the summary names `was`.
+- A copy made from a later version, asked to follow an earlier one it never followed, keeps
+  what the later one changed; a warning gives the `was` that moves it.
+- With `copies` left out, the slides the sample came from, and versions the copies followed, are
+  left as they are in the copies' deck, with a warning; named in `copies`, they follow. Another
+  duplicate that no copy followed yet cannot be told from a copy: name `copies` where the
+  deck holds one.
+- A copy filled with values of its own and named as `sample` is a revision like any other: the
+  sizes it set go to the copies that did not set theirs.
+
 - One rule for both: only the copy changed it, the copy keeps its own; only the sample did,
   the copies follow; both did, or nothing records it, the copies keep theirs and the reply
   says so (`not_followed` kinds `colours` and `boxes`). Numbers are weighed one by one: a bar

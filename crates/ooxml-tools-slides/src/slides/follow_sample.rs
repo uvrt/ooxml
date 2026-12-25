@@ -25,6 +25,7 @@ mod pair;
 mod put_in;
 pub mod reply;
 mod restack;
+mod revision;
 mod table;
 mod text;
 mod whose;
@@ -37,11 +38,14 @@ use crate::read::read_slides::number;
 use crate::text::{resolve_at, shape_options};
 use apply::shape_ids;
 use engine::{following_json, CopyFollow, Follow};
+use memory::Hints;
 use ooxml_fonts::OfficeTables;
 use ooxml_slides::copies_of::{find_copies, Candidate, Found, NearWhy, NothingTells};
+use ooxml_slides::sample_colours::{records, Record, Sample as Named};
 use ooxml_slides::{Deck, SlideEntry};
 use ooxml_tools::Done;
 use ooxml_tools::{IntOrStr, Refusal, ToolError, ToolResult, WayOut};
+use revision::Revision;
 use serde_json::{json, Value};
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
@@ -65,6 +69,8 @@ struct Settled<'d> {
     warnings: Vec<String>,
     /// The ids of the sample's shapes whose look every copy takes.
     take: BTreeSet<String>,
+    /// The slide of the sample's deck the copies were made from, by id, where named.
+    was: Option<u32>,
 }
 
 /// The copies made to follow the sample (or, previewing, a draft of the deck), and the reply.
@@ -79,6 +85,8 @@ fn followed(args: &FollowSample, call: &DeckCall<'_>, settled: Settled<'_>) -> R
         reports: Mutex::new(Vec::new()),
         take: settled.take,
         kept: Mutex::new(Vec::new()),
+        was: settled.was,
+        hints: Mutex::default(),
     };
     if preview {
         call.editor()?.preview(&edit)?;
@@ -109,11 +117,15 @@ fn followed(args: &FollowSample, call: &DeckCall<'_>, settled: Settled<'_>) -> R
     );
     let unrecorded = copies.iter().filter(|c| c.is_unrecorded()).count();
     let mut summary = made.summary;
+    let hints = edit.hints();
     if unrecorded > 0 {
         summary.push_str(&format!(
             "; {unrecorded} with no record of the sample's sizes and places: their own kept, so a shape the \
              sample moved is not followed there without take (kept_boxes)"
         ));
+        if settled.was.is_none() {
+            summary.push_str(&was_hint(&hints));
+        }
     }
     let mut done = Done::new(summary);
     if !preview {
@@ -127,20 +139,51 @@ fn followed(args: &FollowSample, call: &DeckCall<'_>, settled: Settled<'_>) -> R
     done.warnings = settled.warnings;
     done.warnings.extend(made.notes);
     done.warnings.extend(colour_notes(&copies));
-    let lost: Vec<&str> = copies
-        .iter()
-        .filter(|c| c.colours.lost)
-        .map(|c| c.slide.as_str())
-        .collect();
-    if !lost.is_empty() {
-        done.warnings.push(format!(
+    done.warnings.extend(version_notes(&hints));
+    done.warnings.extend(lost_note(&copies));
+    Ok(done)
+}
+
+/// The way out of copies nothing is recorded for: the slide their records name, if any.
+fn was_hint(hints: &Hints) -> String {
+    let named: Vec<String> = hints.recorded.iter().take(3).map(|id| format!("s:{id}")).collect();
+    let records = if named.is_empty() {
+        String::new()
+    } else {
+        format!(" (their records name {})", named.join(", "))
+    };
+    format!("; if the sample is a revision of the slide they were made from, name that as was{records}")
+}
+
+/// The copies that still look as another version of the sample did, and the way out.
+fn version_notes(hints: &Hints) -> Vec<String> {
+    let note = |(version, copies): (&u32, &Vec<u32>)| {
+        let mut named: Vec<String> = copies.iter().take(3).map(|id| format!("s:{id}")).collect();
+        if copies.len() > named.len() {
+            named.push(format!("{} more", copies.len() - named.len()));
+        }
+        format!(
+            "{} still look{} as s:{version} did where the sample does not, kept as their own: if that is another \
+             version of the sample, was: \"s:{version}\" makes them follow there",
+            named.join(", "),
+            if copies.len() == 1 { "s" } else { "" }
+        )
+    };
+    hints.left.iter().map(note).collect()
+}
+
+/// The copies that lost a look of their own to `take`.
+fn lost_note(copies: &[CopyFollow]) -> Option<String> {
+    let lost = copies.iter().filter(|c| c.colours.lost);
+    let lost: Vec<&str> = lost.map(|c| c.slide.as_str()).collect();
+    (!lost.is_empty()).then(|| {
+        format!(
             "take: {} cop{} lost a size, place or colour of their own there: {}",
             lost.len(),
             if lost.len() == 1 { "y" } else { "ies" },
             lost.join(", ")
-        ));
-    }
-    Ok(done)
+        )
+    })
 }
 
 /// What the colours kept, or taken by the only copy, ask of the agent: each said once for the
@@ -193,16 +236,22 @@ fn settled<'d>(args: &FollowSample, call: &DeckCall<'d>) -> Result<Settled<'d>, 
         here: named.is_none(),
         office: call.office,
     };
+    let was = match &args.was {
+        None => None,
+        Some(IntOrStr::Str(text)) if text.trim().is_empty() => None,
+        Some(address) => Some(slide_of(sample_deck, address, "was", &mut warnings)?),
+    };
     let take = taken(&sample, args.take.as_deref().unwrap_or_default())?;
     let named = copies(call.deck, args.copies.as_deref(), &sample, &mut warnings)?;
     let (copies, found) = match named {
         Some(named) => (named.iter().map(|entry| entry.id).collect(), None),
         None => {
-            let found = find(&sample, call.deck)
+            let mut found = find(&sample, call.deck)
                 .map_err(|_| refused(Refusal::NotFound, nothing_tells(&sample), call.deck, &sample))?;
             if found.copies.is_empty() {
                 return Err(refused(Refusal::NotFound, no_copy(&sample, &found), call.deck, &sample));
             }
+            leave_versions(&mut found, call.deck, (&sample, was), &mut warnings)?;
             (found.copies.iter().map(|c| c.slide).collect(), Some(found))
         }
     };
@@ -212,7 +261,52 @@ fn settled<'d>(args: &FollowSample, call: &DeckCall<'d>) -> Result<Settled<'d>, 
         found,
         warnings,
         take,
+        was: was.map(|entry| entry.id),
     })
+}
+
+/// The slides of `deck` `found` that are other versions of the sample -- those it, `was` or
+/// the last sample of a copy came from -- left as they are, and said: an old version is kept
+/// beside the new one, never overwritten unasked.
+///
+/// # Errors
+/// `not_found` at `copies` where nothing else was found.
+fn leave_versions(
+    found: &mut Found,
+    deck: &Deck,
+    (sample, was): (&Sample<'_>, Option<&SlideEntry>),
+    warnings: &mut Vec<String>,
+) -> Result<(), ToolError> {
+    let Some(revision) = Revision::read(sample.deck, sample.entry, was, !sample.here) else {
+        return Ok(());
+    };
+    let entries: Vec<&SlideEntry> = found.copies.iter().filter_map(|c| deck.slide(c.slide)).collect();
+    let bases: Vec<Record> = entries
+        .iter()
+        .filter_map(|e| revision.base(&records(deck, e).0))
+        .collect();
+    let versions = revision.versions(&bases);
+    let is_version = |entry: &&&SlideEntry| {
+        let tree = deck.package().tree(&entry.part).ok().flatten();
+        tree.is_some_and(|t| Named::of(entry.id, t.root(), false).is_among(&versions))
+    };
+    let left: Vec<u32> = entries.iter().filter(is_version).map(|e| e.id).collect();
+    if left.is_empty() {
+        return Ok(());
+    }
+    found.copies.retain(|c| !left.contains(&c.slide));
+    let named: Vec<String> = left.iter().map(|id| format!("s:{id}")).collect();
+    let said = format!(
+        "{} left as {}: another version of the sample, not a copy; named in copies it follows",
+        named.join(", "),
+        if left.len() == 1 { "it is" } else { "they are" }
+    );
+    if found.copies.is_empty() {
+        let way_out = WayOut::names(named).unwrap_or_else(|| WayOut::one(Value::from("ppt_read_slides")));
+        return Err(ToolError::refusal(Refusal::NotFound, format!("no copy found: {said}"), way_out).at("copies"));
+    }
+    warnings.push(said);
+    Ok(())
 }
 
 /// The `cNvPr@id`s of the sample's shapes `take` names, a group's members with it.
