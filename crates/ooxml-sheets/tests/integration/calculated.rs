@@ -47,6 +47,12 @@ pub(crate) fn open<'p>(parts: impl IntoIterator<Item = (&'p str, &'p str)>) -> W
 
 /// A workbook of `sheets` (a name, and what its root holds), `names` and `calc` in its main part.
 pub(crate) fn book(sheets: &[(&str, &str)], names: &str, calc: &str) -> Workbook {
+    let parts = parts(sheets, names, calc);
+    open(parts.iter().map(|(name, data)| (name.as_str(), data.as_str())))
+}
+
+/// The parts of [`book`]'s workbook.
+pub(crate) fn parts(sheets: &[(&str, &str)], names: &str, calc: &str) -> Vec<(String, String)> {
     let (mut listed, mut rels) = (String::new(), String::new());
     let mut parts = Vec::new();
     for (n, (name, inside)) in (1..).zip(sheets) {
@@ -72,7 +78,7 @@ pub(crate) fn book(sheets: &[(&str, &str)], names: &str, calc: &str) -> Workbook
     parts.push(("xl/_rels/workbook.xml.rels".into(), relationships(&rels)));
     let main = format!(r#"<Relationship Id="rId1" Type="{OFFICE}/officeDocument" Target="xl/workbook.xml"/>"#);
     parts.push(("_rels/.rels".into(), relationships(&main)));
-    open(parts.iter().map(|(name, data)| (name.as_str(), data.as_str())))
+    parts
 }
 
 /// `cells` (`A1=text`, `A1=:3` for a number, `A1:=B1*2` a formula, `A1:=B1*2|5` with its saved
@@ -159,20 +165,20 @@ impl Version {
         }
     }
 
-    fn read(&self, cells: &[(usize, Cell)]) -> Vec<Calculated> {
+    pub(crate) fn read(&self, cells: &[(usize, Cell)]) -> Vec<Calculated> {
         Values::of(&self.cache)
             .read(&self.reading(&Never, Limits::default()), cells)
             .unwrap()
     }
 
     /// The value of a cell of the first sheet, as [`shown`].
-    fn at(&self, cell: &str) -> String {
+    pub(crate) fn at(&self, cell: &str) -> String {
         shown(&self.read(&[(0, Cell::parse(cell).unwrap())])[0])
     }
 }
 
 /// A value as a test writes it, `~` before one that is unverified; else the cause.
-fn shown(found: &Calculated) -> String {
+pub(crate) fn shown(found: &Calculated) -> String {
     let value = match &found.value {
         Ok(Value::Number(n)) => n.to_string(),
         Ok(Value::Text(t)) => format!("{t:?}"),
@@ -294,7 +300,7 @@ fn what_is_not_measured_or_not_one_area_is_not_calculated() {
         ("B1", "unsupported \"[1]Stock\" S!B1"),
         ("C1", "unsupported \"S:T\" S!C1"),
         ("D1", "reference \"Nowhere\" S!D1"),
-        ("E1", "unsupported \"Sales[Qty]\" S!E1"),
+        ("E1", "#REF!"), // there is no table, as Excel says it
         ("F1", "reference \"Sales\" S!F1"),
         ("G1", "reference \"Nope\" S!G1"),
         ("H1", "unmeasured \"iso_date\" T!A1"),
@@ -487,10 +493,23 @@ fn a_caller_that_waits_is_let_go_by_a_stop_a_panic_or_its_own_cancel() {
 
 /// `books`' version with `hidden` sheets withheld and the column `Cost` of `S!A1:B9` hidden.
 pub(crate) fn withholding(book: Workbook, hidden: &str, column: bool) -> Version {
-    let field = |header: &str, hidden| FieldSpec {
+    let columns: &[_] = if column { &[(1, false), (2, true)] } else { &[] };
+    hiding(book, hidden, "S", (1, 3), columns)
+}
+
+/// `book`'s version with `withheld` sheets, and of the table on `sheet` whose header row and last
+/// row are `rows` these columns, side by side, hidden or not.
+pub(crate) fn hiding(
+    book: Workbook,
+    withheld: &str,
+    sheet: &str,
+    rows: (i64, i64),
+    columns: &[(u32, bool)],
+) -> Version {
+    let field = |&(column, hidden): &(u32, bool)| FieldSpec {
         path: String::new(),
-        header: Some(header.to_owned()),
-        column: None,
+        header: None,
+        column: Some(column),
         id: None,
         description: None,
         hidden,
@@ -500,15 +519,15 @@ pub(crate) fn withholding(book: Workbook, hidden: &str, column: bool) -> Version
     let table = TableSpec {
         path: String::new(),
         name: "Costs".into(),
-        sheets: vec!["S".into()],
+        sheets: vec![sheet.to_owned()],
         kind: TableType::Rows,
-        header_row: 1,
+        header_row: rows.0,
         first_row: None,
-        last_row: Some(3),
-        columns: Some((1, 2)),
+        last_row: Some(rows.1),
+        columns: columns.first().zip(columns.last()).map(|(a, b)| (a.0, b.0)),
         key: None,
         description: None,
-        fields: vec![field("Item", false), field("Cost", true)],
+        fields: columns.iter().map(field).collect(),
         optional: false,
         header_match: Vec::new(),
         header_within: None,
@@ -516,10 +535,10 @@ pub(crate) fn withholding(book: Workbook, hidden: &str, column: bool) -> Version
     };
     let sheets = HiddenSheets {
         path: String::new(),
-        sheets: vec![hidden.to_owned()],
+        sheets: vec![withheld.to_owned()],
         optional: true,
     };
-    let tables = if column { vec![table] } else { Vec::new() };
+    let tables = if columns.is_empty() { Vec::new() } else { vec![table] };
     let (cache, versions) = (SourceCache::default(), Versions::default());
     let on = (&ReadSettings::default(), &cache);
     let made = declare_tables(&book, &tables, &[sheets], on, &versions, &ooxml_base::NeverCancel).unwrap();

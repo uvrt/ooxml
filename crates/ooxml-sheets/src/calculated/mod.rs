@@ -31,6 +31,7 @@ mod names;
 mod outdated;
 mod saving;
 mod serving;
+mod tables;
 mod versions;
 
 use crate::address::format_cell;
@@ -44,7 +45,8 @@ use names::Names;
 use ooxml_base::pystr::py_space;
 use ooxml_base::{Cancel, LocalMoment, Resting};
 use ooxml_formula::{
-    tokens, Calculation, Cells, Clock, Content, Formula, Formulas, NotCalculated, Reached, Results, Setup, TokenKind,
+    tokens, Calculation, Cells, Clock, Content, Formula, Formulas, Named, NotCalculated, Reached, Results, Setup,
+    TokenKind,
 };
 pub use ooxml_formula::{ExcelError, Reason, Rests, Stopped, Value};
 use outdated::{Edited, Since};
@@ -56,6 +58,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
+use tables::{Placed, Written};
 use versions::Room;
 pub use versions::Versions;
 
@@ -571,6 +574,11 @@ fn whole(sheet: u32, area: Area) -> ooxml_formula::Area {
     }
 }
 
+/// A place among the sheets, as a calculation counts them.
+fn place(at: Option<usize>) -> Result<u32, Reason> {
+    at.and_then(|at| u32::try_from(at).ok()).ok_or(Reason::Reference)
+}
+
 fn plain(at: ooxml_formula::Cell) -> Cell {
     Cell {
         row: at.row,
@@ -649,6 +657,45 @@ impl Port<'_> {
                 refused => refused,
             },
         ))
+    }
+
+    /// Whether a cell of `area` is hidden from the model.
+    fn hides(&self, area: &ooxml_formula::Area) -> bool {
+        let cells = Area {
+            first: plain(area.first),
+            last: plain(area.last),
+        };
+        let hidden = self.held.hidden.get(area.first.sheet as usize);
+        hidden.is_some_and(|hidden| hidden.iter().any(|h| meet(cells, *h)))
+    }
+
+    /// The cells of a structured reference at `at`, `None` where Excel finds none, or `outside`
+    /// for the formula's own row where the table has none there. Of hidden cells not even their
+    /// place is told (`ROWS(Secret[])`), nor which columns a table that has any lacks.
+    fn placed<E>(
+        &self,
+        placed: Placed,
+        at: ooxml_formula::Cell,
+        outside: E,
+    ) -> Result<Result<ooxml_formula::Area, Option<E>>, Reason> {
+        let told = |area: ooxml_formula::Area| {
+            if self.hides(&area) {
+                Err(Reason::Withheld)
+            } else {
+                Ok(area)
+            }
+        };
+        match placed {
+            Placed::Cells(area) => told(area).map(Ok),
+            Placed::Row(area) => match Placed::row(area, at) {
+                Some(row) => told(row).map(Ok),
+                None => told(area).map(|_| Err(Some(outside))),
+            },
+            // a redacted name is not the one the formula says
+            Placed::NoColumn(_) if self.reading.workbook.redaction().is_some() => Err(Reason::Withheld),
+            Placed::NoColumn(table) => told(table).map(|_| Err(None)),
+            Placed::Nothing => Ok(Err(None)),
+        }
     }
 
     /// What a stored cell holds.
@@ -752,7 +799,14 @@ impl Port<'_> {
         let formula = found.cell.formula()?;
         if formula.kind() == FormulaKind::Shared {
             if let Some(master) = grid.master(formula.group()?, found.place) {
-                let read = || self.parse(grid.text_of(master), on(at.sheet, master.at));
+                let read = || {
+                    let read = self.parse(grid.text_of(master), on(at.sheet, master.at));
+                    if read.structured() {
+                        // Excel opened no file with one (measured)
+                        return Arc::new(read.refused(Reason::Unmeasured, "shared_structured_reference"));
+                    }
+                    read
+                };
                 return Some(grid.index.formula_of(master, read));
             }
         }
@@ -867,18 +921,34 @@ impl Cells for Port<'_> {
         self.held.names.sheet(self.reading.workbook, prefix)
     }
 
-    fn named(&self, text: &str, at: ooxml_formula::Cell) -> Result<ooxml_formula::Area, Reason> {
-        self.held.names.area(self.reading.workbook, text, at.sheet)
+    fn named(&self, text: &str, at: ooxml_formula::Cell) -> Result<Named, Reason> {
+        let (names, workbook) = (&self.held.names, self.reading.workbook);
+        if !text.contains('[') {
+            return names.area(workbook, text, at.sheet).map(Named::Cells);
+        }
+        let placed = names.tables(workbook).place(text, Written::Formula, at)?;
+        let found = self.placed(placed, at, ExcelError::Value)?;
+        Ok(found.map_or_else(|e| Named::Error(e.unwrap_or(ExcelError::Reference)), Named::Cells))
     }
 
     fn name_formula(&self, text: &str, at: ooxml_formula::Cell) -> Option<Arc<Formula>> {
         let first = Cell { row: 1, column: 1 };
         let read = |formula: &str| self.parse(formula, on(at.sheet, first));
-        self.held.names.formula(self.reading.workbook, text, at.sheet, read)
+        let Reading { workbook, regions, .. } = *self.reading;
+        let found = self.held.names.formula(workbook, text, at.sheet, read)?;
+        // the constant of a withheld sheet's own name is told of as its cells are
+        if found.constant() && !regions.withheld_sheets().is_empty() {
+            let scope = self.held.names.name(workbook, text, at.sheet).ok()?.scope.as_deref();
+            if scope.is_some_and(|sheet| regions.sheet_withheld(sheet)) {
+                return Some(Arc::new(Formula::not(Reason::Withheld, "")));
+            }
+        }
+        Some(found)
     }
 
     fn written(&self, text: &str, at: ooxml_formula::Cell) -> Result<Option<ooxml_formula::Area>, Reason> {
-        self.held.names.written(self.reading.workbook, text, at.sheet)
+        let placed = self.held.names.written(self.reading.workbook, text, at)?;
+        Ok(self.placed(placed, at, ())?.ok())
     }
 
     fn saved(&self, at: ooxml_formula::Cell) -> Option<Value> {
@@ -891,7 +961,7 @@ impl Cells for Port<'_> {
     }
 
     fn reached(&self, text: &str, at: ooxml_formula::Cell) -> Reached {
-        self.held.names.reached(self.reading.workbook, text, at.sheet)
+        self.held.names.reached(self.reading.workbook, text, at)
     }
 
     fn withholds(&self, text: &str) -> bool {

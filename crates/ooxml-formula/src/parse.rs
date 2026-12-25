@@ -227,6 +227,25 @@ impl Formula {
         }
     }
 
+    /// Whether it is a constant alone, signs and percent signs with it.
+    #[must_use]
+    pub fn constant(&self) -> bool {
+        let literal = |node: &Node| {
+            matches!(
+                node,
+                Node::Number(_) | Node::Text(_) | Node::Bool(_) | Node::Error(_) | Node::One(_)
+            )
+        };
+        !self.nodes.is_empty() && self.nodes.iter().all(literal)
+    }
+
+    /// Whether a structured reference stands in it.
+    #[must_use]
+    pub fn structured(&self) -> bool {
+        let named = |node: &Node| matches!(node, Node::Named(name) if self.text(*name).contains('['));
+        self.nodes.iter().chain(&self.lost).any(named)
+    }
+
     pub(crate) fn text(&self, index: u32) -> Arc<str> {
         self.texts.get(index as usize).cloned().unwrap_or_else(|| "".into())
     }
@@ -534,7 +553,7 @@ impl<'t> Parser<'t> {
     }
 
     /// Whether the references at two nodes are of as many rows and columns, as far as the text
-    /// says: two columns of tables are taken to be one table's.
+    /// says: two columns of one table are (`Sales[Item]`, `Sales[Qty]`).
     fn of_one_size(&self, one: u32, two: u32) -> bool {
         let node = |at: u32| self.out.nodes.get(at as usize).copied();
         let size = |node| {
@@ -547,7 +566,13 @@ impl<'t> Parser<'t> {
             Some((area.last.row - area.first.row, area.last.column - area.first.column))
         };
         match (node(one), node(two)) {
-            (Some(Node::Named(a)), Some(Node::Named(b))) => [a, b].iter().all(|t| self.out.text(*t).contains('[')),
+            (Some(Node::Named(a)), Some(Node::Named(b))) => {
+                let (a, b) = (self.out.text(a), self.out.text(b));
+                let table = |text| str::split_once(text, '[').filter(|(_, column)| !column.contains(['[', '#', '@']));
+                table(&a)
+                    .zip(table(&b))
+                    .is_some_and(|((a, _), (b, _))| a.eq_ignore_ascii_case(b))
+            }
             (Some(a), Some(b)) => size(a).is_some_and(|a| size(b) == Some(a)),
             _ => false,
         }

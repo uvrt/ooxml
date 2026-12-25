@@ -10,8 +10,8 @@
 //! (`Log!D2`, `'Area 1'!D2`), on several (`North:South!D2`) or on the formula's own, a spill
 //! reference (`C2#`) taken to run to the sheet's end; names (`NoteCells`, `Log!NoteCells`);
 //! structured references (`ChecksTable[Note]`, `ChecksTable[[#This Row],[Note]]`, `[@Note]`
-//! inside a table) with the column names they give; `INDIRECT` and `OFFSET`, which reach
-//! cells their text does not name (anywhere). String and error literals name nothing; a
+//! inside a table) with the column names they give; `INDIRECT`, `OFFSET` and a `:` between two
+//! references that are no range's corners, which reach cells their text does not name (anywhere). String and error literals name nothing; a
 //! reference into another workbook (`[1]Log!D2`) reaches none of this one's cells.
 //!
 //! Not a formula lexer (that is the formula engine's, which also rewrites).
@@ -47,7 +47,7 @@ pub(crate) enum Reference {
     /// A structured reference: the table (`None`: the one the formula's cell lies in) and
     /// the column names given (none: every column).
     Table { name: Option<String>, columns: Vec<String> },
-    /// Anywhere (`INDIRECT`, `OFFSET`).
+    /// Anywhere (`INDIRECT`, `OFFSET`, `:` between two references).
     Anywhere,
 }
 
@@ -123,6 +123,11 @@ impl Scan {
                         self.out.push(table(None, &content));
                         i = j;
                     }
+                }
+                // between two references, whatever lies there (`T[A]:T[C]`, `A1:INDEX(...)`)
+                ':' => {
+                    self.out.push(Reference::Anywhere);
+                    i += 1;
                 }
                 _ => {
                     let Some((word, j)) = self.word(i) else {

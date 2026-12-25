@@ -10,14 +10,14 @@
 
 use super::grid::changed::{changed, Changed};
 use super::names::Names;
-use super::{on, plain, whole, CalculateError, Port, Reading};
+use super::tables::{Placed, Written};
+use super::{on, plain, CalculateError, Port, Reading};
 use crate::address::column_letters;
-use crate::book::{fold_name, SharedStrings, Table};
+use crate::book::{fold_name, SharedStrings};
 use crate::formula::read_prefix;
-use crate::source::{meet, references, Reference};
+use crate::source::meet;
 use crate::store::{FormulaKind, FormulaRef};
 use crate::{Area, Cell, Workbook};
-use ooxml_base::pystr::casefold;
 use ooxml_formula::{Changes, Formula, Outdated, Refers, Stopped};
 use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
@@ -30,15 +30,6 @@ const MOST: u64 = 50_000_000;
 /// The names that stand for a part of the formula they are in: a parameter, a function.
 const OF_THE_FORMULA: [&str; 2] = ["_xlpm.", "_xleta."];
 
-/// What a name's or a structured reference's text stands for, wherever on a sheet.
-#[derive(Clone)]
-enum Meant {
-    Refers(Refers),
-    /// Of these cells those in the formula's own row (`#This Row`); and whether they are all as
-    /// before, so that a formula beside them has none, as before.
-    Row(ooxml_formula::Area, bool),
-}
-
 /// The edits of a workbook version since it was opened, as far as a formula asked for them.
 pub(super) struct Edited {
     opened: Arc<Workbook>,
@@ -50,7 +41,7 @@ pub(super) struct Edited {
     none: OnceCell<bool>,
     prefixes: RefCell<HashMap<Box<str>, Option<Range<u32>>>>,
     /// Each text resolved, by the formula's sheet.
-    meant: RefCell<HashMap<u32, HashMap<Box<str>, Meant>>>,
+    meant: RefCell<HashMap<u32, HashMap<Box<str>, Refers>>>,
     found: RefCell<Outdated>,
 }
 
@@ -73,7 +64,10 @@ impl Edited {
         let sheets = self.sheets.iter().filter_map(OnceCell::get);
         let meant = self.meant.borrow();
         let texts = meant.values().flat_map(HashMap::keys).map(|text| text.len() + 96);
-        self.found.borrow().bytes() + sheets.map(Changed::bytes).sum::<usize>() + texts.sum::<usize>()
+        self.found.borrow().bytes()
+            + self.names.bytes()
+            + sheets.map(Changed::bytes).sum::<usize>()
+            + texts.sum::<usize>()
     }
 }
 
@@ -236,23 +230,19 @@ impl Since<'_> {
     }
 
     /// What `text` stands for in a formula at `at`, not looked up before.
-    fn meant(&self, text: &str, at: ooxml_formula::Cell) -> Meant {
-        let unknown = Meant::Refers(Refers::Unknown);
+    fn meant(&self, text: &str, at: ooxml_formula::Cell) -> Refers {
         let of_it = |prefix: &&str| text.get(..prefix.len()).is_some_and(|t| t.eq_ignore_ascii_case(prefix));
         if OF_THE_FORMULA.iter().any(of_it) {
-            return Meant::Refers(Refers::Nowhere);
+            return Refers::Nowhere;
         }
         if let Some(own) = book(text) {
-            return if own { unknown } else { Meant::Refers(Refers::Nowhere) };
-        }
-        if text.contains('[') {
-            return self.structured(text, at).unwrap_or(unknown);
+            return if own { Refers::Unknown } else { Refers::Nowhere };
         }
         let Some(sheet) = self.before(at.sheet) else {
-            return unknown;
+            return Refers::Unknown;
         };
         let now = self.port.held.names.name(self.port.reading.workbook, text, at.sheet);
-        Meant::Refers(match (now, self.edited.names.name(&self.edited.opened, text, sheet)) {
+        match (now, self.edited.names.name(&self.edited.opened, text, sheet)) {
             // a name's formula is written as from the first cell
             (Ok(now), Ok(before)) if now == before => {
                 let first = Cell { row: 1, column: 1 };
@@ -260,64 +250,42 @@ impl Since<'_> {
             }
             (Err(_), Err(_)) => Refers::Nowhere,
             _ => Refers::Unknown,
-        })
+        }
     }
 
-    /// The cells of a structured reference to a table with the same columns as when opened;
-    /// its rows may be more or fewer only where the formula's own is meant.
-    fn structured(&self, text: &str, at: ooxml_formula::Cell) -> Option<Meant> {
-        let (name, columns) = references(text).into_iter().find_map(|found| match found {
-            Reference::Table { name, columns } => Some((name, columns)),
-            _ => None,
-        })?;
-        let workbook = self.port.reading.workbook;
-        let (tables, before) = (workbook.tables().ok()?, self.edited.opened.tables().ok()?);
-        let sheet = |table: &Table| workbook.sheets().iter().position(|s| s.name == table.sheet);
-        let table = match name.map(|name| casefold(&name)) {
-            Some(name) => tables.iter().find(|t| casefold(&t.name) == name)?,
-            None => tables.iter().find(|t| {
-                t.area.is_some_and(|a| a.contains(plain(at))) && sheet(t) == usize::try_from(at.sheet).ok()
-            })?,
+    /// The cells of a structured reference in a formula at `at` that names the same ones as when
+    /// opened.
+    fn structured(&self, text: &str, at: ooxml_formula::Cell) -> Option<Refers> {
+        let was_at = ooxml_formula::Cell {
+            sheet: self.before(at.sheet)?,
+            ..at
         };
-        let before = before.iter().find(|t| t.part == table.part)?;
-        let (area, was) = (table.area?, before.area?);
-        let same = casefold(&table.name) == casefold(&before.name)
-            && table.columns == before.columns
-            && (area.first, table.header_rows, table.totals_rows)
-                == (was.first, before.header_rows, before.totals_rows);
-        let items = text.replace("'#", "").to_lowercase();
-        let own_row = items.contains("#this row") || items.contains("[@");
-        if !same || !(own_row || area == was) {
-            return None;
+        let tables = self.port.held.names.tables(self.port.reading.workbook);
+        let now = tables.place(text, Written::Formula, at).ok()?;
+        let tables = self.edited.names.tables(&self.edited.opened);
+        let was = tables.place(text, Written::Formula, was_at).ok()?;
+        let same = |now: ooxml_formula::Area, was: ooxml_formula::Area| {
+            self.before(now.first.sheet) == Some(was.first.sheet)
+                && (plain(now.first), plain(now.last)) == (plain(was.first), plain(was.last))
+        };
+        match (now, was) {
+            (Placed::Cells(now), Placed::Cells(was)) => same(now, was).then_some(Refers::Cells(now)),
+            (Placed::Row(now), Placed::Row(was)) => match (Placed::row(now, at), Placed::row(was, was_at)) {
+                (Some(now), Some(was)) => same(now, was).then_some(Refers::Cells(now)),
+                // it had none there, and has none; of a hidden column not even that is told
+                (None, None) => (!self.port.hides(&now)).then_some(Refers::Nowhere),
+                _ => None,
+            },
+            _ => None,
         }
-        let mut places = Vec::with_capacity(columns.len());
-        for column in &columns {
-            let folded = casefold(column);
-            let place = table.columns.iter().position(|c| casefold(c) == folded)?;
-            places.push(area.first.column + u32::try_from(place).ok()?);
-        }
-        let mut cells = area;
-        if let (Some(first), Some(last)) = (places.iter().min(), places.iter().max()) {
-            (cells.first.column, cells.last.column) = (*first, *last);
-        }
-        if own_row || !items.contains('#') {
-            cells.first.row += u32::try_from(table.header_rows).ok()?;
-            cells.last.row = cells.last.row.checked_sub(u32::try_from(table.totals_rows).ok()?)?;
-        }
-        let cells = whole(u32::try_from(sheet(table)?).ok()?, cells);
-        Some(if own_row {
-            Meant::Row(cells, area == was)
-        } else {
-            Meant::Refers(Refers::Cells(cells))
-        })
     }
 }
 
 /// Whether `text` starts with another workbook's index (`[1]`), and whether that is this
-/// workbook's own (`[0]`); `None` for none.
+/// workbook's own (`[0]`); `None` for none, `[1]` alone too, a table's column.
 fn book(text: &str) -> Option<bool> {
-    let index = text.trim_start_matches('\'').strip_prefix('[')?.split_once(']')?.0;
-    let digits = !index.is_empty() && index.bytes().all(|b| b.is_ascii_digit());
+    let (index, after) = text.trim_start_matches('\'').strip_prefix('[')?.split_once(']')?;
+    let digits = !after.is_empty() && !index.is_empty() && index.bytes().all(|b| b.is_ascii_digit());
     digits.then(|| index.bytes().all(|b| b == b'0'))
 }
 
@@ -408,36 +376,17 @@ impl Changes for Since<'_> {
     }
 
     fn named(&self, text: &str, at: ooxml_formula::Cell) -> Refers {
-        // without its table's name it stands for the one around the formula
-        let kept = !text.starts_with('[');
-        let known = self
-            .edited
-            .meant
-            .borrow()
-            .get(&at.sheet)
-            .and_then(|k| k.get(text))
-            .cloned();
-        let meant = known.unwrap_or_else(|| {
-            let found = self.meant(text, at);
-            if kept {
-                let mut meant = self.edited.meant.borrow_mut();
-                meant.entry(at.sheet).or_default().insert(text.into(), found.clone());
-            }
-            found
-        });
-        match meant {
-            Meant::Refers(refers) => refers,
-            Meant::Row(cells, _)
-                if at.sheet == cells.first.sheet && (cells.first.row..=cells.last.row).contains(&at.row) =>
-            {
-                let on = |column| ooxml_formula::Cell { column, ..at };
-                Refers::Cells(ooxml_formula::Area {
-                    first: on(cells.first.column),
-                    last: on(cells.last.column),
-                })
-            }
-            Meant::Row(_, true) => Refers::Nowhere,
-            Meant::Row(..) => Refers::Unknown,
+        if text.contains('[') && book(text).is_none() {
+            return self.structured(text, at).unwrap_or(Refers::Unknown);
         }
+        let known = self.edited.meant.borrow();
+        if let Some(known) = known.get(&at.sheet).and_then(|k| k.get(text)) {
+            return known.clone();
+        }
+        drop(known);
+        let found = self.meant(text, at);
+        let mut meant = self.edited.meant.borrow_mut();
+        meant.entry(at.sheet).or_default().insert(text.into(), found.clone());
+        found
     }
 }
