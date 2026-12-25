@@ -3,6 +3,39 @@
 ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python module
 `ooxml_core`. Its version is the `crates/python` crate's.
 
+## 0.13.20 -- v2026.12.25.2
+
+### Changed
+
+- `line.color` of `ppt_add_shape`, `ppt_set_shape` and `ppt_add_connector` takes several colours,
+  `accent1 > accent1 alpha=0%`, a gradient along the line.
+
+- `ppt_add_svg` wraps text at its `inline-size` and says its box, writes `title` and `desc` as
+  alternative text, and names every attribute and property it leaves out.
+
+### Fixed
+
+- Bold text in a font that has no bold of its own is drawn bold again, as PowerPoint draws it: Open
+  Sans Light, Calibri Light, Segoe UI Light, Poppins Medium, Impact, MS Gothic and the like keep their
+  own letters, thickened by a line of the text's colour round them (0.12 pt and 2 % of the size). Since
+  0.2.14 such text looked like plain text. Widths and line breaks do not change.
+- Bold on a font that is semibold or heavier (Open Sans SemiBold) looks the same as without it, as in
+  PowerPoint: use the family itself with bold for a heavier heading.
+- In a Word document, bold text in such a font, where the font itself is at hand (Open Sans Light,
+  Raleway Light), is drawn as Word draws it: the font's own letters, thickened by a line of the
+  text's colour round them. It looked like plain text. Pages do not reflow.
+
+- `ppt_follow_sample` follows a duplicate of the slide the copies were made from, and takes that
+  slide as `was`; `ooxml_slides::sample_origins`: the slides a slide was made from.
+
+- `ppt_add_svg` makes a progress ring an arc, other dashes with their own lengths and offset, a
+  gradient on an outline, a radial gradient where the SVG has it, and a blur a soft edge.
+- Slides are drawn with a gradient's `a:tileRect`, and with a soft edge on a small shape as strong as
+  PowerPoint's.
+
+- `ppt_add_svg` writes the theme's body font asked for by its name as the theme's, and keeps the name
+  of a font the deck has not.
+
 ## 0.13.19 -- v2026.12.25.1
 
 ### Added
