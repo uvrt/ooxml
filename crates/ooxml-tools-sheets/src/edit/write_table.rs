@@ -31,6 +31,7 @@ use ooxml_sheets::address::{
 };
 use ooxml_sheets::book::SheetEntry;
 use ooxml_sheets::cells::{read_area, ValueType};
+use ooxml_sheets::formula::typed::After;
 use ooxml_sheets::write::with_shared_strings;
 use ooxml_sheets::{Area, Cell, MAX_COLUMN, MAX_ROW};
 use ooxml_tools::{Done, ErrorCode, Refusal, ToolError, ToolResult, TryCall, WayOut};
@@ -267,6 +268,12 @@ impl BookEdit for WriteTable<'_> {
                     head,
                     writer,
                     |_, _| Ok(targets),
+                    table.as_ref().map(|table| After {
+                        name: &table.name,
+                        sheet: &sheet.name,
+                        area,
+                        columns: &self.headers,
+                    }),
                     |code, first| self.way_out(code, first),
                 )
                 .map_err(|error| {
