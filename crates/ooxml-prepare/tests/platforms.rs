@@ -17,31 +17,13 @@ use zune_jpeg::zune_core::{colorspace::ColorSpace, options::DecoderOptions};
 
 /// Fixtures of `tests/data` the writers here cannot make, by format. The two lossy WebPs are
 /// made-up pixels, written by Pillow 12 (libwebp, quality 75).
-const JPEG: [&str; 12] = [
-    "411_37x23_rst.jpg",
-    "422_37x23.jpg",
-    "440_37x23.jpg",
-    "cmyk_37x23.jpg",
-    "rgb_37x23.jpg",
-    "ycck_37x23.jpg",
-    "progressive/420_37x23_prog.jpg",
-    "progressive/420_37x23_progrst.jpg",
-    "progressive/422_37x23_prog.jpg",
-    "progressive/440_37x23_sa.jpg",
-    "progressive/cmyk_37x23_prog.jpg",
-    "lossless/rgb_8.jpg",
-];
-const WEBP: [&str; 2] = ["webp/lossy_64x64.webp", "webp/lossy_alpha_33x31.webp"];
-const TIFF: [&str; 8] = [
-    "tiff/bilevel_group4_fill1.tif",
-    "tiff/cmyk8_lzw.tif",
-    "tiff/grey16_lzw_predictor.tif",
-    "tiff/jpeg_ycbcr.tif",
-    "tiff/palette8_lzw.tif",
-    "tiff/rgb8_deflate_predictor.tif",
-    "tiff/rgb8_packbits.tif",
-    "tiff/rgba8_lzw.tif",
-];
+const JPEG: &str = "411_37x23_rst.jpg 422_37x23.jpg 440_37x23.jpg cmyk_37x23.jpg rgb_37x23.jpg ycck_37x23.jpg \
+    progressive/420_37x23_prog.jpg progressive/420_37x23_progrst.jpg progressive/422_37x23_prog.jpg \
+    progressive/440_37x23_sa.jpg progressive/cmyk_37x23_prog.jpg lossless/rgb_8.jpg";
+const WEBP: &str = "webp/lossy_64x64.webp webp/lossy_alpha_33x31.webp";
+const TIFF: &str =
+    "tiff/bilevel_group4_fill1.tif tiff/cmyk8_lzw.tif tiff/grey16_lzw_predictor.tif tiff/jpeg_ycbcr.tif \
+    tiff/palette8_lzw.tif tiff/rgb8_deflate_predictor.tif tiff/rgb8_packbits.tif tiff/rgba8_lzw.tif";
 
 /// Around the 8, 16 and 32 samples SIMD code takes at a time.
 const SIZES: [(u32, u32); 7] = [(1, 1), (7, 5), (8, 8), (16, 17), (33, 31), (64, 64), (127, 65)];
@@ -70,14 +52,14 @@ fn photo(width: u32, height: u32) -> Vec<u8> {
         .collect()
 }
 
-fn fixtures(names: &[&str]) -> Pictures {
+fn fixtures(names: &str) -> Pictures {
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data");
-    let read = |name: &&str| ((*name).to_string(), std::fs::read(folder.join(name)).unwrap());
-    names.iter().map(read).collect()
+    let read = |name: &str| (name.to_string(), std::fs::read(folder.join(name)).unwrap());
+    names.split_whitespace().map(read).collect()
 }
 
 fn jpegs() -> Pictures {
-    let mut out = fixtures(&JPEG);
+    let mut out = fixtures(JPEG);
     for (w, h) in SIZES {
         for (sampling, quality, restart) in [
             (Sampling::S420, 85, None),
@@ -101,7 +83,7 @@ fn jpegs() -> Pictures {
 }
 
 fn webps() -> Pictures {
-    let mut out = fixtures(&WEBP);
+    let mut out = fixtures(WEBP);
     for (w, h) in SIZES {
         let mut webp = Vec::new();
         image_webp::WebPEncoder::new(&mut webp)
@@ -220,7 +202,7 @@ fn pictures_are_the_same_everywhere() {
         ("jpeg", jpegs()),
         ("webp", webps()),
         ("png", pngs()),
-        ("tiff", fixtures(&TIFF)),
+        ("tiff", fixtures(TIFF)),
     ] {
         let pictures = with_damaged(pictures);
         let (mut read, mut draw) = (String::new(), String::new());
