@@ -79,6 +79,20 @@ fn every_frozen_slide_paints_as_pptx2svg_painted_it() {
     }
 }
 
+/// The `bold-line-limit` eraser (bold-without-cut-2026-12-25) erases the limit of 10 on a span's
+/// line, and nothing else: not the line, another limit, or a shape's.
+#[test]
+fn the_bold_line_eraser_erases_only_its_limit() {
+    use ooxml_oracle::slides_svg::erase;
+    let line = |of: &str, more: &str| format!("<{of} x=\"1\" stroke=\"#000000\" stroke-width=\"0.8\"{more}>");
+    let erased = |of: &str, more: &str| erase("bold-line-limit", &line(of, more));
+    let limit = r#" stroke-miterlimit="10""#;
+    assert_eq!(erased("tspan", limit), line("tspan", ""));
+    let other = r#" stroke-miterlimit="8""#;
+    assert_eq!(erased("tspan", other), line("tspan", other));
+    assert_eq!(erased("rect", limit), line("rect", limit));
+}
+
 /// Marked for an editor (`edit_marks`), every slide that paints byte for byte as 0.3.10 painted
 /// it also paints byte for byte as 0.3.10 marked it (`frozen/pptx2svg/svg-marks/`): each
 /// member's resources scoped to it, its source layer beside its id, the size in points.
