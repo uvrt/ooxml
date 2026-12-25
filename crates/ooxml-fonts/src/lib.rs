@@ -24,6 +24,7 @@
 #![forbid(unsafe_code)]
 
 mod be;
+mod bold;
 pub mod bundle;
 mod cap;
 pub mod catalogue;
@@ -61,6 +62,7 @@ mod tables;
 pub mod testing;
 pub mod word;
 
+pub use bold::{bold_line_pt, BOLD_LINE_HUNDREDTHS};
 pub use bundle::{bundle_pin, BundleError, BundlePin, FontBundle, PinnedFile};
 pub use catalogue::{Catalogue, FaceLoc, Folder, FontScan, Location, WORD_PREFER_BUNDLE};
 pub use css::{font_family_names, font_family_value, FontMapping};

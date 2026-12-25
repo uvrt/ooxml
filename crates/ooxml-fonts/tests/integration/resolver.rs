@@ -242,15 +242,16 @@ fn a_weight_nothing_holds_is_the_familys_upright_and_an_unknown_face_calibri() {
 }
 
 /// A cut whose widths are known and whose file is not held is drawn in the nearest one, each
-/// glyph placed; a family measured to its substitute's widths flows.
+/// glyph placed, its bold too where it has none; a family measured to its substitute's widths
+/// flows.
 #[test]
 fn a_known_cut_is_drawn_apart_in_the_nearest_held() {
     let r = bare();
     for (name, standing, apart, weights) in [
-        ("Lato Light", Standing::Drawn, true, (400, 700)),
+        ("Lato Light", Standing::Drawn, true, (400, 400)),
         ("Lato Black", Standing::Drawn, true, (700, 700)),
         ("Arial Black", Standing::Drawn, true, (700, 700)),
-        ("Calibri Light", Standing::Substitute, true, (400, 700)),
+        ("Calibri Light", Standing::Substitute, true, (400, 400)),
         ("Calibri", Standing::Substitute, false, (400, 700)),
         ("Cambria", Standing::Substitute, true, (400, 700)),
         ("Lato", Standing::Own, false, (400, 700)),
@@ -288,4 +289,46 @@ fn a_folders_names_are_read_once_for_every_deck() {
     let first = answers[0].table().unwrap();
     assert!(answers.iter().all(|a| std::ptr::eq(a.table().unwrap(), first)));
     let _ = std::fs::remove_dir_all(folder);
+}
+
+/// Bold in a cut that has no bold of its own is that cut, thickened below class 600: of a folder's
+/// static files by the file's class, of a variable face by the weight drawn; never where the family
+/// has a bold.
+#[test]
+fn a_cut_with_no_bold_is_thickened_by_the_weight_it_is_drawn_at() {
+    let r = resolver(
+        "thickened",
+        &[
+            open_sans("Medium", 500, 960),
+            open_sans("Demi", 600, 960),
+            open_sans("ExtraBold", 800, 1040),
+        ],
+    );
+    let bold = |family: &str| {
+        let face = r.face(family);
+        let (plain, bold) = (face.cut(false, false), face.cut(true, false));
+        assert!(!plain.thickened, "{family}");
+        (bold.weight, bold.thickened)
+    };
+    for (family, weight, thickened) in [
+        ("Open Sans Medium", 500, true),
+        ("Open Sans Demi", 600, false),
+        ("Open Sans ExtraBold", 800, false),
+        ("Open Sans Light", 300, true),
+        ("Open Sans SemiBold", 600, false),
+        // variable faces' weights, and their families, which have a bold
+        ("Raleway Light", 300, true),
+        ("Raleway SemiBold", 600, false),
+        ("Noto Sans JP Medium", 500, true),
+        ("Raleway", 700, false),
+        ("Noto Sans JP", 700, false),
+        ("Open Sans", 700, false),
+        // Office's: a bold of the same widths is a bold, an East Asian face's repeated ones are not
+        ("Courier New", 700, false),
+        ("Arial", 700, false),
+        ("MS Gothic", 400, true),
+        ("Impact", 400, true),
+    ] {
+        assert_eq!(bold(family), (weight, thickened), "{family}");
+    }
 }

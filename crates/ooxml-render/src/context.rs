@@ -19,7 +19,7 @@ use std::sync::Arc;
 pub struct Painter<'m> {
     /// The text measure.
     pub measurer: &'m dyn DrawingMeasure,
-    /// The Office tables (the font bundle's): which faces a drawing slants or emboldens.
+    /// The Office tables (the font bundle's): what its text is measured with.
     pub office: Arc<OfficeTables>,
     /// Which faces are drawn with which.
     pub font_mapping: FontMapping,
