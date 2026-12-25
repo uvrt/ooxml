@@ -55,7 +55,7 @@ fn every_own_tool_is_its_golden_export() {
         "differ (written to {}): {differ:?}",
         env!("CARGO_TARGET_TMPDIR")
     );
-    assert_eq!(seen, 20);
+    assert_eq!(seen, 21);
 }
 
 /// The definitions' own checks hold for `ppt_add_shape`, whose `path` is an outline and no
@@ -72,7 +72,7 @@ fn a_shapes_path_is_not_a_files() {
 #[test]
 fn every_tool_pptx_agent_offers_for_decks_is_registered() {
     let names: Vec<String> = specs().into_iter().map(|s| s.name).collect();
-    assert_eq!(names.len(), 30);
+    assert_eq!(names.len(), 31);
     for shared in [
         "describe",
         "find_text",

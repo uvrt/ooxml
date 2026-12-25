@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">
+<path id="road" d="M40 430 C 220 430 220 250 400 250 S 600 120 920 120" fill="none" stroke="#374151" stroke-width="46" stroke-linecap="round"/>
+<path d="M40 430 C 220 430 220 250 400 250 S 600 120 920 120" fill="none" stroke="#FCD34D" stroke-width="4" stroke-dasharray="16 12"/>
+<g transform="translate(150 385)"><circle r="24" fill="#DC2626" stroke="#fff" stroke-width="4"/><text y="1" text-anchor="middle" dominant-baseline="central" font-family="Arial" font-size="20" font-weight="bold" fill="#fff">1</text><text x="0" y="62" text-anchor="middle" font-family="Arial" font-size="17" fill="#111827">Start</text></g>
+<g transform="translate(400 250)"><circle r="24" fill="#DC2626" stroke="#fff" stroke-width="4"/><text y="1" text-anchor="middle" dominant-baseline="central" font-family="Arial" font-size="20" font-weight="bold" fill="#fff">2</text><text x="0" y="62" text-anchor="middle" font-family="Arial" font-size="17" fill="#111827">Half way</text></g>
+<g transform="translate(760 136)"><circle r="24" fill="#DC2626" stroke="#fff" stroke-width="4"/><text y="1" text-anchor="middle" dominant-baseline="central" font-family="Arial" font-size="20" font-weight="bold" fill="#fff">3</text><text x="0" y="62" text-anchor="middle" font-family="Arial" font-size="17" fill="#111827">Finish</text></g>
+</svg>

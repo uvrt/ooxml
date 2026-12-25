@@ -57,6 +57,7 @@ fn every_tool_not_served_is_refused_not_supported_and_changes_nothing() {
                 | "ppt_format_text"
                 | "ppt_add_shape"
                 | "ppt_tiles"
+                | "ppt_add_svg"
                 | "ppt_add_connector"
                 | "ppt_set_shape"
                 | "ppt_arrange"

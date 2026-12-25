@@ -13,6 +13,7 @@ by the Rust core; a tool runs there once it is served for decks.
 | Saving | the application's `session.save(doc)` | every part as the file stored it, byte for byte |
 | Shapes from data | `ppt_tiles` | a shape per row of a dataset, new in a grid or existing (`targets`: text boxes, shapes, text placeholders, in groups and on several slides too), at most 200 |
 | Shapes from a path | `ppt_add_shape` `path` | SVG path data as an editable freeform; read back by `ppt_read_slides` `geometry`; its outline is changed by making it again |
+| Shapes from an SVG | `ppt_add_svg` | basic shapes, paths, text, groups, transforms, `use`, CSS, gradients, dashes, arrowheads and drop shadows as editable shapes; pictures, HTML, clips, masks, patterns and other filters are not made and are listed; at most 1 MiB, 2,000 elements and 400 shapes |
 | Angles of presets | `ppt_add_shape`, `ppt_set_shape` `adjustments` | `unit` `degrees` for the angles of arcs, pies, chords, block arcs, circular arrows and the not-equal sign; read back by `ppt_read_slides` `geometry` |
 | Asset catalogue | `ppt_find_asset` | with `deck_format(assets=...)`: ids, names and keywords for words |
 

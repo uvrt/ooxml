@@ -26,8 +26,23 @@ use std::sync::Arc;
 const FILLS: [&str; 6] = ["noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"];
 /// The members of an outline's fill choice.
 const LINE_FILLS: [&str; 4] = ["noFill", "solidFill", "gradFill", "pattFill"];
+/// The preset dashes: each line and gap in turn, times the outline's width.
+pub const PRESET_DASHES: [(&str, &[f64]); 10] = [
+    ("dash", &[4.0, 3.0]),
+    ("dot", &[1.0, 3.0]),
+    ("dashDot", &[4.0, 3.0, 1.0, 3.0]),
+    ("lgDash", &[8.0, 3.0]),
+    ("lgDashDot", &[8.0, 3.0, 1.0, 3.0]),
+    ("lgDashDotDot", &[8.0, 3.0, 1.0, 3.0, 1.0, 3.0]),
+    ("sysDash", &[3.0, 1.0]),
+    ("sysDot", &[1.0, 1.0]),
+    ("sysDashDot", &[3.0, 1.0, 1.0, 1.0]),
+    ("sysDashDotDot", &[3.0, 1.0, 1.0, 1.0, 1.0, 1.0]),
+];
 /// The members of an outline's dash choice.
 const DASHES: [&str; 2] = ["prstDash", "custDash"];
+/// The members of an outline's join choice.
+const JOINS: [&str; 3] = ["round", "bevel", "miter"];
 
 /// A shape's place and size, EMU, with its rotation (60,000ths of a degree) and flips.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -247,10 +262,16 @@ pub struct Outline {
     pub width: Option<i64>,
     /// Its preset dash (`a:prstDash`).
     pub dash: Option<String>,
+    /// How its ends are cut (`a:ln@cap`): `rnd`, `sq` or `flat`.
+    pub cap: Option<&'static str>,
+    /// How its corners are joined (`a:round`, `a:bevel` or `a:miter`).
+    pub join: Option<&'static str>,
     /// The arrowhead where it starts (`a:headEnd@type`).
     pub head: Option<String>,
     /// The arrowhead where it ends (`a:tailEnd@type`).
     pub tail: Option<String>,
+    /// The size of each arrowhead given (`@w` and `@len`): `sm`, `med` or `lg`.
+    pub sizes: [Option<&'static str>; 2],
 }
 
 /// `properties` (a shape's `spPr`) with its `a:ln` changed by `outline`, made where it has
@@ -285,14 +306,28 @@ pub fn set_line(container: &mut Owned, a: &Name, tag: &str, order: ooxml_schema:
             schema::LINE,
         );
     }
-    for (tag, kind) in [("headEnd", &outline.head), ("tailEnd", &outline.tail)] {
+    if let Some(cap) = outline.cap {
+        line.set_attr("cap", cap);
+    }
+    if let Some(join) = outline.join {
+        let mut element = Owned::like(a, join);
+        if join == "miter" {
+            element.set_attr("lim", "800000");
+        }
+        replace_choice(line, &JOINS, Some(element), schema::LINE);
+    }
+    for (tag, kind, size) in [
+        ("headEnd", &outline.head, outline.sizes[0]),
+        ("tailEnd", &outline.tail, outline.sizes[1]),
+    ] {
         if let Some(kind) = kind {
-            replace_choice(
-                line,
-                &[tag],
-                Some(Owned::like(a, tag).with_attr("type", kind)),
-                schema::LINE,
-            );
+            let mut end = Owned::like(a, tag).with_attr("type", kind);
+            for name in ["w", "len"] {
+                if let Some(size) = size {
+                    end.set_attr(name, size);
+                }
+            }
+            replace_choice(line, &[tag], Some(end), schema::LINE);
         }
     }
 }

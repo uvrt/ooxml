@@ -1,0 +1,68 @@
+{
+ "description": "Draw with SVG: made into native, editable shapes (rect, circle, line, path, text, gradients, shadows; a g with an id a group). viewBox = the slide's size in points places it exactly. Text centred over a shape goes into it. Use var(--accent1), var(--tx1) for theme colours; a hex equal to a theme colour becomes it. Each id names its shape: $id in later calls and ops ($box_a for boxA), but not an id used twice; the reply says so. It lists what could not be made. An SVG as a picture: ppt_add_picture. One undo step.",
+ "input_schema": {
+  "additionalProperties": false,
+  "properties": {
+   "box": {
+    "additionalProperties": false,
+    "description": "Where the viewBox goes, its proportions kept. Default the whole slide.",
+    "properties": {
+     "h": {
+      "type": "number"
+     },
+     "w": {
+      "type": "number"
+     },
+     "x": {
+      "type": "number"
+     },
+     "y": {
+      "type": "number"
+     }
+    },
+    "required": [
+     "x",
+     "y",
+     "w",
+     "h"
+    ],
+    "type": "object"
+   },
+   "doc": {
+    "description": "Document id.",
+    "type": "string"
+   },
+   "image": {
+    "description": "Or an SVG blob, e.g. b2.",
+    "type": "string"
+   },
+   "key": {
+    "description": "Retry key: a repeat with the same key makes nothing new.",
+    "type": "string"
+   },
+   "slide": {
+    "description": "Slide, s:256 or $ref.",
+    "type": "string"
+   },
+   "svg": {
+    "description": "The SVG's markup.",
+    "type": "string"
+   },
+   "text": {
+    "description": "separate: every text a text box of its own. Default auto.",
+    "enum": [
+     "auto",
+     "separate"
+    ],
+    "type": "string"
+   }
+  },
+  "required": [
+   "doc",
+   "slide"
+  ],
+  "type": "object"
+ },
+ "name": "ppt_add_svg",
+ "strict": false
+}
