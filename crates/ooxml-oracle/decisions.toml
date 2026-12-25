@@ -183,6 +183,10 @@ id = "fallback-follows-windows-2026-12-03"
 reason = "font fallback follows Windows PowerPoint for every script (observations/windows/); the user's decision"
 
 [[decision]]
+id = "follow-found-by-record-2026-12-25"
+reason = "ppt_follow_sample without copies also takes a slide whose record (UVRT_SAMPLE) names the sample, whatever its shapes' names, sizes and layout, while at least half of the recorded shapes at the sample's top level, placeholders left out, are still on it (the same kind, and the same name or GUID); one with fewer left comes near, with the count; a record of another deck's slide counts only with a creation id; 0.1 went by layout and by the shapes' ids and names alone, which misses copies whose shapes have default names and sizes of their own; round 78, lane r78-rest, main's ruling"
+
+[[decision]]
 id = "follow-frame-box-xfrm-2026-12-09"
 reason = "ppt_follow_sample: a placeholder filled with a graphic frame compares the sample's box as a p:xfrm with the frame's p:xfrm, so an unmoved frame reports no box (0.1 compared a:xfrm with p:xfrm); main's ruling on T5e-3b"
 

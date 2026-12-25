@@ -13,8 +13,14 @@
 //! and at least half of the sample's telling shapes, at least one, answer on it
 //! ([`find_copies`]); slides that come near are listed with why ([`NearWhy`]).
 //!
+//! **By its record.** A slide that keeps a record naming the sample
+//! (`crate::sample_colours::records`) was made from it, whatever its shapes' names and sizes
+//! and whatever its layout. It is a copy while at least half of the shapes recorded are left
+//! on it ([`still_there`]); one somebody made something else of comes near.
+//!
 //! Must not: read a deck (the caller hands each slide's top-level shapes,
-//! `crate::matching::SlideShape`, and whether it is on the sample's layout) or word a reply.
+//! `crate::matching::SlideShape`, whether it is on the sample's layout, and what is left of
+//! its record) or word a reply.
 
 use crate::matching::{Frame, SlideShape};
 use std::collections::HashSet;
@@ -103,6 +109,63 @@ pub struct Candidate<'a> {
     pub same_layout: bool,
     /// Its top-level shapes, back to front.
     pub shapes: &'a [SlideShape],
+    /// What is left on it of its record of the sample, where it keeps one ([`still_there`]).
+    pub recorded: Option<Left>,
+}
+
+/// How many of the shapes a slide's record of its sample names are still on it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Left {
+    /// Those still there.
+    pub there: usize,
+    /// Those recorded.
+    pub of: usize,
+}
+
+impl Left {
+    /// Whether at least half are left, at least one.
+    fn is_copy(self) -> bool {
+        self.there > 0 && 2 * self.there >= self.of
+    }
+}
+
+/// What is left on a slide (its top-level shapes `copy`) of the shapes its record of `sample`
+/// (the sample's as they are now) names, each `(the sample's cNvPr id, the copy's)`. A shape is
+/// still there when it has the sample's kind and its name or GUID: PowerPoint gives a freed id
+/// to the next shape drawn. A placeholder, which any slide of the layout has, counts only where
+/// the record names nothing else. A shape the sample no longer has at its top level, a group's
+/// member too, tells nothing and is not counted.
+#[must_use]
+pub fn still_there<'s, 'p>(
+    pairs: impl IntoIterator<Item = (&'p str, &'p str)>,
+    sample: &'s [SlideShape],
+    copy: &'s [SlideShape],
+) -> Left {
+    let with_id = |shapes: &'s [SlideShape], id: &str| shapes.iter().find(|s| s.cnv_id.as_deref() == Some(id));
+    let mut only_placeholders = true;
+    let recorded: Vec<(&SlideShape, bool)> = pairs
+        .into_iter()
+        .filter_map(|(theirs, mine)| {
+            let theirs = with_id(sample, theirs);
+            only_placeholders &= theirs.is_some_and(|s| s.placeholder.is_some());
+            let theirs = theirs?;
+            let is_there = with_id(copy, mine).is_some_and(|mine| {
+                let guid = |s: &SlideShape| telling(s, true).into_iter().find(|k| matches!(k, Telling::Guid(_)));
+                let same = theirs.name == mine.name || guid(theirs).is_some_and(|g| guid(mine) == Some(g));
+                theirs.kind == mine.kind && same
+            });
+            Some((theirs, is_there))
+        })
+        .collect();
+    let counted = || {
+        recorded
+            .iter()
+            .filter(|(s, _)| only_placeholders || s.placeholder.is_none())
+    };
+    Left {
+        there: counted().filter(|(_, there)| *there).count(),
+        of: counted().count(),
+    }
 }
 
 /// A slide whose shapes answered: how many of the sample's telling shapes, of how many.
@@ -126,6 +189,8 @@ pub enum NearWhy {
     /// None answers, but so many have the sample's default names and ids (none in its
     /// places or sizes).
     DefaultNames(usize),
+    /// Its record names the sample, but fewer than half of the shapes recorded are left.
+    LittleLeft,
 }
 
 /// A slide near being a copy.
@@ -144,6 +209,8 @@ pub struct Found {
     pub copies: Vec<Answered>,
     /// The slides near.
     pub near: Vec<Near>,
+    /// Whether a copy was told by its record alone.
+    pub by_record: bool,
 }
 
 /// The sample holds only placeholders, which every slide of its layout has too: nothing
@@ -155,7 +222,7 @@ pub struct NothingTells;
 /// sample left out by the caller), by the module's rule.
 ///
 /// # Errors
-/// [`NothingTells`] for a sample without a telling shape.
+/// [`NothingTells`] for a sample without a telling shape that no slide has a record of.
 pub fn find_copies<'a>(
     sample: &[SlideShape],
     slides: impl IntoIterator<Item = Candidate<'a>>,
@@ -165,9 +232,6 @@ pub fn find_copies<'a>(
         .map(|s| telling(s, false))
         .filter(|k| !k.is_empty())
         .collect();
-    if wanted.is_empty() {
-        return Err(NothingTells);
-    }
     let loosely: Vec<Vec<Telling>> = sample
         .iter()
         .map(|s| telling(s, true))
@@ -175,7 +239,9 @@ pub fn find_copies<'a>(
         .collect();
     let of = wanted.len();
     let mut found = Found::default();
+    let mut any_record = false;
     for candidate in slides {
+        any_record |= candidate.recorded.is_some();
         let have = identities(candidate.shapes, false);
         let answered = wanted
             .iter()
@@ -186,7 +252,23 @@ pub fn find_copies<'a>(
             answered,
             of,
         };
-        if answered == 0 {
+        let answers = answered > 0 && 2 * answered >= of;
+        if let Some(left) = candidate.recorded.filter(|_| !(candidate.same_layout && answers)) {
+            let slide = Answered {
+                slide: candidate.slide,
+                answered: left.there,
+                of: left.of,
+            };
+            if left.is_copy() {
+                found.by_record = true;
+                found.copies.push(slide);
+            } else {
+                found.near.push(Near {
+                    slide,
+                    why: NearWhy::LittleLeft,
+                });
+            }
+        } else if answered == 0 {
             let loose = identities(candidate.shapes, true);
             let named = loosely
                 .iter()
@@ -203,7 +285,7 @@ pub fn find_copies<'a>(
                 slide,
                 why: NearWhy::OtherLayout,
             });
-        } else if 2 * answered >= of {
+        } else if answers {
             found.copies.push(slide);
         } else {
             found.near.push(Near {
@@ -211,6 +293,9 @@ pub fn find_copies<'a>(
                 why: NearWhy::FewerThanHalf,
             });
         }
+    }
+    if of == 0 && !any_record {
+        return Err(NothingTells);
     }
     Ok(found)
 }
