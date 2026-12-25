@@ -32,8 +32,9 @@ impl StoredCell {
         match (&self.value, given) {
             (None, Given::Blank | Given::NotCalculated(_)) => true,
             (None, Given::Text(text)) => text.is_empty(),
-            #[allow(clippy::float_cmp)] // written as the shortest text of the same number
-            (Some(Value::Number(is) | Value::Integer(is)), Given::Number(number)) => is == number,
+            (Some(Value::Number(is) | Value::Integer(is)), Given::Number(number)) => {
+                is.partial_cmp(number) == Some(std::cmp::Ordering::Equal)
+            }
             (Some(Value::Text(is)), Given::Text(text)) => decode_xstring(is).as_str() == &**text,
             (Some(Value::Text(is)), Given::Error(error)) => is == error.code(),
             (Some(Value::Bool(is)), Given::Bool(value)) => is == value,

@@ -102,6 +102,7 @@ use crate::cells::{ReadSettings, SheetFacts};
 use crate::items::descendants;
 use crate::source::{SourceCache, SourceError};
 use crate::store::notes::CellFacts;
+use crate::store::quick::READ;
 use crate::store::rows::SheetRows;
 pub use crate::store::rows::TreeReason;
 use crate::store::valued::{SheetValues, Valued};
@@ -923,7 +924,7 @@ impl WorkbookWriter {
         if let Some(mut strings) = self.strings.take() {
             if self.compact {
                 if strings.changed || any_sheet {
-                    package = self.shared_strings(package, &mut strings, &Saving::plain(&NeverCancel))?;
+                    package = self.shared_strings(package, &mut strings, Saving::plain(&NeverCancel))?;
                 }
             } else if strings.changed || string_cells != 0 {
                 let stated = strings.stated_count().unwrap_or(0);
@@ -989,7 +990,7 @@ impl WorkbookWriter {
         &self,
         package: Package,
         strings: &mut Strings,
-        saving: &Saving<'_>,
+        saving: Saving<'_>,
     ) -> Result<Package, SheetsError> {
         let rels = package.relationships(&self.main)?;
         let parts: Vec<String> = rels
@@ -1050,8 +1051,10 @@ impl WorkbookWriter {
 
 /// What a save writes in a version's formula cells: each sheet part's values, in the parts' order.
 pub(crate) struct Saving<'a> {
-    pub(crate) values: &'a [(String, SheetValues)],
+    pub(crate) values: Vec<(String, SheetValues)>,
     pub(crate) limits: ooxml_xml::Limits,
+    /// The bytes of a sheet read at once.
+    pub(crate) window: usize,
     pub(crate) cancel: &'a dyn Cancel,
 }
 
@@ -1059,30 +1062,34 @@ impl<'a> Saving<'a> {
     /// No values.
     fn plain(cancel: &'a dyn Cancel) -> Saving<'a> {
         Saving {
-            values: &[],
+            values: Vec::new(),
             limits: ooxml_xml::Limits::default(),
+            window: READ,
             cancel,
         }
     }
 
-    fn valued<'s>(&'s self, package: &'s Package, part: &'s str) -> Option<Valued<'s>> {
+    pub(crate) fn valued<'s>(&'s self, package: &'s Package, part: &'s str) -> Option<Valued<'s>> {
         let (_, values) = self.values.iter().find(|(own, _)| own == part)?;
         Some(Valued {
             package,
             part,
             values,
             limits: &self.limits,
+            window: self.window,
             cancel: self.cancel,
         })
     }
 
-    /// `package` with the values, and the indices of their sheets as `map` has them.
-    fn write(&self, package: Package, map: Option<&[Option<usize>]>) -> Result<Package, SheetsError> {
+    /// `package` with the values, and the indices of their sheets as `map` has them. The values are
+    /// let go before the package takes what was written.
+    fn write(self, package: Package, map: Option<&[Option<usize>]>) -> Result<Package, SheetsError> {
         let parts: Vec<String> = self.values.iter().map(|(part, _)| part.clone()).collect();
         let written = parallel(&parts, |part| {
             let sheet = self.valued(&package, part);
             sheet.map(|sheet| sheet.written(map)).transpose()
         })?;
+        drop(self);
         let mut out = package;
         for (part, written) in parts.iter().zip(written) {
             if let Some(written) = written {
@@ -1185,14 +1192,14 @@ pub fn after_cells_removed(package: Package) -> Result<Package, SheetsError> {
 /// # Errors
 /// A part's XML error.
 pub fn compact_on_save(package: &Package) -> Result<Option<Package>, SheetsError> {
-    written_on_save(package, &Saving::plain(&NeverCancel))
+    written_on_save(package, Saving::plain(&NeverCancel))
 }
 
 /// [`compact_on_save`], with `saving`'s values: the one place a save's sheets are written.
 ///
 /// # Errors
 /// A part's XML error, or a stop.
-pub(crate) fn written_on_save(package: &Package, saving: &Saving<'_>) -> Result<Option<Package>, SheetsError> {
+pub(crate) fn written_on_save(package: &Package, saving: Saving<'_>) -> Result<Option<Package>, SheetsError> {
     let writer = WorkbookWriter::of(package.clone())?;
     let strings = writer.strings.clone();
     let edited = |s: &Strings| !matches!(package.part(&s.part), None | Some(ooxml_opc::PartVersion::Raw(_)));
@@ -1208,9 +1215,7 @@ pub(crate) fn written_on_save(package: &Package, saving: &Saving<'_>) -> Result<
     // compressed once, now: the package holds no text of them, and is saved again by a copy
     for part in out.changed_from(package) {
         if let (None, Some(bytes)) = (out.stored_entry(&part), out.read_saved(&part)?) {
-            let mut written = out.part_writer(&part)?;
-            written.write(&bytes)?;
-            out = out.with_written(&part, written)?;
+            out = out.with_compressed(&part, &bytes)?;
         }
     }
     Ok((!out.same_parts(package)).then_some(out))

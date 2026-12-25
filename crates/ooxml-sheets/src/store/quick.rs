@@ -42,14 +42,14 @@ const MOST_DEPTH: usize = 16;
 /// The nodes short of the limit a part must stay (nearer: declined).
 const NODE_MARGIN: usize = 16;
 /// What one read asks of the source.
-const READ: usize = 256 << 10;
+pub(crate) const READ: usize = 256 << 10;
 /// The most text before `sheetData` taken (more: declined).
 const MOST_HEAD: usize = 16 << 20;
 
 /// The rows of the part read from `source` (its bytes in `backing`), within `limits`, or
 /// `None`: declined (see the module).
 pub(super) fn rows(source: Box<dyn Read + Send>, backing: Backing, limits: &Limits) -> Option<SheetRows> {
-    let mut text = Text::new(source);
+    let mut text = Text::new(source, READ);
     let (head, elements_before, mut at) = head(&mut text)?;
     let mut pass = Pass {
         limits,
@@ -117,15 +117,18 @@ pub(super) struct Text {
     /// The part's offset of `bytes`' first.
     base: usize,
     pub(super) ended: bool,
+    /// What one read asks of the source.
+    window: usize,
 }
 
 impl Text {
-    pub(super) fn new(source: Box<dyn Read + Send>) -> Text {
+    pub(super) fn new(source: Box<dyn Read + Send>, window: usize) -> Text {
         Text {
             source,
             bytes: Vec::new(),
             base: 0,
             ended: false,
+            window,
         }
     }
 
@@ -140,7 +143,7 @@ impl Text {
             at = 0;
         }
         let had = self.bytes.len();
-        self.bytes.resize(had + READ, 0);
+        self.bytes.resize(had + self.window, 0);
         let n = loop {
             match self.source.read(self.bytes.get_mut(had..)?) {
                 Ok(n) => break n,

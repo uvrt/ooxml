@@ -80,6 +80,8 @@ pub(crate) struct Valued<'a> {
     pub(crate) part: &'a str,
     pub(crate) values: &'a [(Cell, Value)],
     pub(crate) limits: &'a Limits,
+    /// The bytes of a plain part read at once.
+    pub(crate) window: usize,
     /// Looked at once a window; a part stopped is an error, its caller's to tell.
     pub(crate) cancel: &'a dyn Cancel,
 }
@@ -116,7 +118,10 @@ impl Valued<'_> {
 
     fn plain(&self, pass: Pass<'_>, out: Option<&mut PartWriter>) -> Result<Option<Uses>, SheetsError> {
         match self.package.reader(self.part)? {
-            Some(source) => plain(source, pass, out, self.cancel),
+            Some(source) => {
+                let text = Text::new(Box::new(Filling(source)), self.window);
+                plain(text, pass, out, self.cancel)
+            }
             None => Ok(None),
         }
     }
@@ -192,18 +197,17 @@ struct Pass<'a> {
     last_row: u32,
 }
 
-/// Walks the plain part `source`, its new text into `out`; `None`: it is not plain.
+/// Walks the plain part `text`, its new text into `out`; `None`: it is not plain.
 ///
 /// # Errors
 /// The compressor's, or a stop.
 fn plain(
-    source: PartReader,
+    mut text: Text,
     mut pass: Pass<'_>,
     mut out: Option<&mut PartWriter>,
     cancel: &dyn Cancel,
 ) -> Result<Option<Uses>, SheetsError> {
     pass.writes = out.is_some();
-    let mut text = Text::new(Box::new(Filling(source)));
     let Some((_, _, mut at)) = head(&mut text).filter(|(head, ..)| head_is_plain(head)) else {
         return Ok(None);
     };
@@ -262,7 +266,7 @@ fn head_is_plain(head: &[u8]) -> bool {
     let before = head.get(..before).unwrap_or_default();
     // past the declaration
     let from = before.windows(2).position(|w| w == b"?>").map_or(0, |at| at + 2);
-    let root = before.get(from..).unwrap_or_default();
+    let root = before.get(from..).unwrap_or_default().trim_ascii_start();
     let root = root.split(|b| *b == b'>').next().unwrap_or_default();
     let name = root.split(u8::is_ascii_whitespace).next().unwrap_or_default();
     let default = format!("xmlns=\"{SML_NS}\"");
@@ -369,7 +373,8 @@ fn cell_named(reference: &[u8]) -> Option<(u32, u32)> {
         return None;
     }
     let column = letters.iter().fold(0, |n, l| n * 26 + u32::from(l - b'A') + 1);
-    Some((row_number(digits)?, column)).filter(|_| column <= MAX_COLUMN)
+    let row = row_number(digits)?;
+    (column <= MAX_COLUMN).then_some((row, column))
 }
 
 /// The first place from `at` on that is not white space.
@@ -729,6 +734,8 @@ fn typed(kind: Option<&str>) -> String {
     kind.map_or_else(String::new, |kind| format!(" t=\"{kind}\""))
 }
 
+#[cfg(test)]
+mod same_tests;
 #[cfg(test)]
 mod tests {
     use super::*;

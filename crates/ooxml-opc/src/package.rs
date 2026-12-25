@@ -926,6 +926,22 @@ impl Package {
     pub fn with_written(&self, name: &str, written: PartWriter) -> Result<Package, OpcError> {
         let mut made = Writer::new();
         made.add_body(&written.entry, written.body)?;
+        self.with_made(name, made)
+    }
+
+    /// [`Package::with_written`] of `bytes`, all of the part: compressed to the very bytes a save
+    /// of [`Package::with_bytes`] compresses them to.
+    ///
+    /// # Errors
+    /// As [`Package::with_written`].
+    pub fn with_compressed(&self, name: &str, bytes: &[u8]) -> Result<Package, OpcError> {
+        let mut made = Writer::new();
+        made.add(&self.part_writer(name)?.entry, bytes)?;
+        self.with_made(name, made)
+    }
+
+    /// The part `name` as the one entry of `made`.
+    fn with_made(&self, name: &str, made: Writer) -> Result<Package, OpcError> {
         let archive = Archive::read(made.finish(&[])?.into(), &self.limits.zip)?;
         let was = self.slots.get(&normalize(name)).and_then(|slot| slot.entry.as_ref());
         let mut source = Source {

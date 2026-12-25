@@ -17,6 +17,7 @@ use crate::address::format_cell;
 use crate::book::SharedStrings;
 use crate::cells::ReadSettings;
 use crate::source::{Regions, SourceCache, Uncalculable, Uncalculated};
+use crate::store::quick::READ;
 use crate::store::valued::SheetValues;
 use crate::store::{CellRef, Kind};
 use crate::write::{written_on_save, Saving};
@@ -92,16 +93,16 @@ pub fn saved_values(reading: &Reading<'_>) -> Result<SavedValues, CalculateError
         return Ok(kept);
     }
     let given = if asked { given(reading, None)? } else { Given::default() };
-    let package = written(&reading, &given.values)?;
+    let again = match given.hidden {
+        _ if !asked || given.limited => Again::All(Arc::new(given.values.clone())),
+        Some(hidden) if hidden.iter().map(|(_, values)| values.len()).sum::<usize>() > MOST_KEPT => Again::Ask,
+        Some(hidden) => Again::Hidden(Arc::new(hidden)),
+        None => Again::Ask,
+    };
     let out = SavedValues {
+        package: written(&reading, given.values)?,
         why: given.why,
-        again: match given.hidden {
-            _ if given.limited => Again::All(Arc::new(given.values)),
-            Some(hidden) if hidden.iter().map(|(_, values)| values.len()).sum::<usize>() > MOST_KEPT => Again::Ask,
-            Some(hidden) => Again::Hidden(Arc::new(hidden)),
-            None => Again::Ask,
-        },
-        package,
+        again,
     };
     if asked {
         let bytes = out.bytes(reading.workbook.package());
@@ -111,13 +112,14 @@ pub fn saved_values(reading: &Reading<'_>) -> Result<SavedValues, CalculateError
 }
 
 /// The package with `values`, or a stop.
-fn written(reading: &Reading<'_>, values: &GivenValues) -> Result<Option<Package>, CalculateError> {
+fn written(reading: &Reading<'_>, values: GivenValues) -> Result<Option<Package>, CalculateError> {
     let saving = Saving {
         values,
         limits: *reading.workbook.xml_limits(),
+        window: READ,
         cancel: reading.cancel,
     };
-    let written = written_on_save(reading.workbook.package(), &saving);
+    let written = written_on_save(reading.workbook.package(), saving);
     if written.is_err() && reading.cancel.is_cancelled() {
         return Err(CalculateError::Stopped(Stopped::Cancelled));
     }
@@ -216,7 +218,10 @@ fn given(reading: Reading<'_>, known: Option<&GivenValues>) -> Result<Given, Cal
         let known = known.into_iter().flatten().filter(|(own, _)| own == part);
         values.extend(known.flat_map(|(_, values)| values.iter().cloned()));
         if !values.is_empty() {
-            values.sort_by_key(|(cell, _)| (cell.row, cell.column));
+            let place = |(cell, _): &(Cell, Value)| (cell.row, cell.column);
+            if !values.is_sorted_by_key(place) {
+                values.sort_by_key(place);
+            }
             out.values.push((part.to_owned(), values));
         }
     }
