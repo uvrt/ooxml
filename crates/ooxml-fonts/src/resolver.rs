@@ -13,6 +13,7 @@
 //! Must not: read a font file (the bundle's and the folders' readers do), or serve Word,
 //! whose order is [`crate::WordFonts`]'.
 
+use crate::bold::{has_bold, thickened};
 use crate::css::{generic, quoted, typographic_family, weight_named};
 use crate::folders::{has_own_table, style_slot, CutName, FolderTables};
 use crate::measured::recorded_symbol_metrics;
@@ -32,10 +33,25 @@ const PLAIN: [CutName; 4] = {
             stretch: "normal",
             italic,
             slanted: false,
+            thickened: false,
         }
     }
     [cut(400, false), cut(400, true), cut(700, false), cut(700, true)]
 };
+
+/// [`PLAIN`] of a family that has a bold (`own_bold`), or none: then its regular, thickened
+/// where bold text in it is.
+fn by_style(family: &str, own_bold: bool) -> [CutName; 4] {
+    if own_bold || !thickened(family, None) {
+        return PLAIN;
+    }
+    let [regular, italic, ..] = PLAIN;
+    [regular, italic, thick(regular), thick(italic)]
+}
+
+fn thick(cut: CutName) -> CutName {
+    CutName { thickened: true, ..cut }
+}
 
 /// A measure table, held or compiled in.
 #[derive(Debug, Clone)]
@@ -185,10 +201,10 @@ impl FaceResolver {
 
     fn resolve(&self, family: &str) -> NamedFace {
         let key = family_key(family);
-        let own = |table, names| NamedFace {
+        let own = |table: Arc<OfficeFace>, names| NamedFace {
+            cuts: by_style(family, table.has_bold_widths()),
             table: Some(Table::Held(table)),
             names,
-            cuts: PLAIN,
             apart: false,
             standing: Standing::Own,
         };
@@ -283,10 +299,16 @@ impl FaceResolver {
 
     /// How a drawing asks for the held cuts nearest to the weight `family` names: the first of
     /// `names` a file is held of, at the weight it has nearest; by the style alone for a name
-    /// that names no weight.
+    /// that names no weight. Bold in a face with no bold is that same cut, thickened where
+    /// PowerPoint thickens the face named.
     fn nearest_cuts(&self, family: &str, names: &[String], table: &Table) -> [CutName; 4] {
+        let table = match table {
+            Table::Held(t) => t.as_ref(),
+            Table::Office(t) => *t,
+        };
+        let own_bold = has_bold(family, table);
         let Some(wanted) = weight_named(family) else {
-            return PLAIN;
+            return by_style(family, own_bold);
         };
         let held = |name: &String| {
             let mut weights = self.office.files().weights(name);
@@ -294,25 +316,20 @@ impl FaceResolver {
             (!weights.is_empty()).then_some(weights)
         };
         let Some(weights) = names.iter().find_map(held) else {
-            return PLAIN;
+            return by_style(family, own_bold);
         };
         let nearest = |wanted: u16| {
             let at = weights.iter().map(|(least, most)| wanted.clamp(*least, *most));
             at.min_by_key(|w| w.abs_diff(wanted)).unwrap_or(400)
         };
-        let own_bold = match table {
-            Table::Held(t) => t.has_bold_widths(),
-            Table::Office(t) => t.has_bold_widths(),
-        };
-        // a weight as heavy as a bold is not made heavier (named-weights.json)
-        let bold = if wanted >= 600 && !own_bold {
-            wanted
-        } else {
-            700.max(wanted)
-        };
+        let bold = if own_bold { 700.max(wanted) } else { wanted };
         let mut cuts = PLAIN;
         for (cut, wanted) in cuts.iter_mut().zip([wanted, wanted, bold, bold]) {
             cut.weight = nearest(wanted);
+        }
+        if !own_bold && thickened(family, None) {
+            let [regular, italic, bold, bold_italic] = cuts;
+            cuts = [regular, italic, thick(bold), thick(bold_italic)];
         }
         cuts
     }

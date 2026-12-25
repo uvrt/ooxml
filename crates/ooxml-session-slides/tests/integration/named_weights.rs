@@ -326,6 +326,37 @@ fn the_live_view_names_the_cut_render_draws() {
     }
 }
 
+/// Bold in a cut that has no bold is drawn heavier, in PNG and in the live view, and as wide; in
+/// a cut of class 600 or more it is drawn as the plain (decision bold-without-cut-2026-12-25).
+#[test]
+fn bold_in_a_cut_without_one_is_drawn_heavier() {
+    let (s, faces) = opened("thickened", true);
+    let ink = |face, bold| {
+        let boxes: [Box; 1] = [(face, bold, [20, 20, 680, 30])];
+        let id = s.open(deck(&boxes, "none"), DocKind::Pptx, "deck.pptx").unwrap();
+        let ask = json!({"doc": id.to_string(), "slides": [1], "width": 1600});
+        let result = s.call("render", ask, &CallContext::default());
+        let picture = tiny_skia::Pixmap::decode_png(&result.app.files.first().unwrap().bytes).unwrap();
+        let fed = Value::Object(s.feed(&id, None, true, &CallContext::default()).unwrap().changes).to_string();
+        let dark: u64 = picture.pixels().iter().map(|p| u64::from(255 - p.red())).sum();
+        (dark as f64, fed.contains("stroke-miterlimit"))
+    };
+    for (face, thickened) in [
+        ("Open Sans Light", true),
+        ("Open Sans Medium", true),
+        ("Raleway Light", true),
+        ("Open Sans SemiBold", false),
+        ("Open Sans ExtraBold", false),
+    ] {
+        let ((plain, _), (bold, lined)) = (ink(face, false), ink(face, true));
+        assert_eq!(lined, thickened, "{face}");
+        assert_eq!(bold > plain * 1.15, thickened, "{face}: {plain} {bold}");
+        assert!(thickened || (bold - plain).abs() < 1.0, "{face}: {plain} {bold}");
+        let (plain, bold) = (laid_out(&faces, face, false), laid_out(&faces, face, true));
+        assert!((plain - bold).abs() < 1e-9, "{face}: {plain} {bold}");
+    }
+}
+
 /// A slide of many unknown faces, and a substitute measured to the face's own widths: one line,
 /// its names capped, the substitute not in it.
 #[test]

@@ -3,6 +3,7 @@
 //! again after every change; docs/architecture/README.md, section 12).
 
 mod bundle;
+mod drawing;
 mod faces;
 mod folders;
 mod resolver;

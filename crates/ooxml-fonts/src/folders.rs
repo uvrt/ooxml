@@ -11,6 +11,7 @@
 //! Must not: choose between the folders' faces and a document's or the Office tables (that is
 //! [`crate::resolver`]'s), or read a font file beyond the faces of a name asked for.
 
+use crate::bold::thickened;
 use crate::catalogue::{Folder, FontScan, Location};
 use crate::drawing::{css_match, css_stretch, reaching_weight, CssFace};
 use crate::measured::{metrics_from_sources, Source};
@@ -44,7 +45,8 @@ struct Located {
 }
 
 /// How a drawing asks for one cut of a family: its CSS weight and stretch, whether the face
-/// is an italic one, and whether an italic run has to be slanted (the family has none).
+/// is an italic one, whether an italic run has to be slanted (the family has none), and whether
+/// a bold one is thickened (it has no bold either).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CutName {
     /// The weight, a multiple of 100.
@@ -55,6 +57,9 @@ pub struct CutName {
     pub italic: bool,
     /// Whether an italic run in it is an upright face slanted.
     pub slanted: bool,
+    /// Whether a bold run in it is a face that is not bold with a line round its letters
+    /// ([`crate::bold_line_pt`]).
+    pub thickened: bool,
 }
 
 /// The faces a name gives: what its text is measured with, and what draws it.
@@ -277,12 +282,14 @@ impl FolderTables {
             exact.or(faces.first())
         };
         let name = |bold: bool, italic: bool| {
-            let (_, face, at) = of(bold, italic)?;
+            let ((own_bold, _), face, at) = of(bold, italic)?;
+            let class = at.unwrap_or(face.filed.css.0);
             Some(CutName {
                 weight: at.map_or_else(|| self.asked_for(face), |w| reaching_weight(w, |_| true)),
                 stretch: css_stretch(face.filed.css.1),
                 italic: face.found.italic,
                 slanted: italic && !face.found.italic,
+                thickened: bold && !own_bold && !face.found.bold && thickened(family, Some(class)),
             })
         };
         let cuts = [

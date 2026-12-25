@@ -8,6 +8,7 @@
 //!
 //! Must not: lay anything out (the layout's faces are [`crate::WordFonts`]'), or write SVG.
 
+use crate::bold::thickened;
 use crate::catalogue::{Catalogue, FaceLoc, Folder, FontScan, Location};
 use crate::embedded::EmbeddedPart;
 use crate::names::NameRecord;
@@ -43,6 +44,9 @@ pub struct DrawingName {
     pub stretch: &'static str,
     /// The style: `normal`, `italic` or `oblique`.
     pub style: &'static str,
+    /// Whether bold text in it has a line round its letters ([`crate::bold_line_pt`]): the face
+    /// is not bold.
+    pub thickened: bool,
 }
 
 /// A face as a rasteriser matches it: where it is, and its `(usWeightClass, usWidthClass,
@@ -304,7 +308,8 @@ impl DrawingFonts {
         let families = rasteriser_families(&face);
         let first = families.first()?.clone();
         let reached = families.iter().any(|f| f.to_lowercase() == family.to_lowercase());
-        if face.style().ok() == Some((bold, italic)) && reached {
+        let own_style = face.style().ok();
+        if own_style == Some((bold, italic)) && reached {
             return None;
         }
         let own = CssFace {
@@ -326,6 +331,7 @@ impl DrawingFonts {
             weight: reaching_weight(weight_class, alone),
             stretch: css_stretch(width),
             style,
+            thickened: bold && own_style.is_some_and(|(b, _)| !b) && thickened(family, Some(weight_class)),
         })
     }
 }

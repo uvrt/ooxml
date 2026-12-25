@@ -81,12 +81,12 @@ pub enum CustomPathOverlaps {
     Holes,
 }
 
-/// How bold East Asian text in a face with no bold cut is drawn.
+/// How bold text in a face with no bold cut is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SyntheticBold {
-    /// Asked for as bold.
+    /// Asked for as bold, or as the face's own weight.
     Ask,
-    /// The upright outline stroked in the text's colour.
+    /// The upright outline stroked in the text's colour ([`ooxml_fonts::CutName::thickened`]).
     Stroke,
 }
 
