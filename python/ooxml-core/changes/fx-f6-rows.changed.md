@@ -1,1 +1,0 @@
-- A version of a workbook takes the rows an edit did not write from the version before it, decoded: they are not read again.

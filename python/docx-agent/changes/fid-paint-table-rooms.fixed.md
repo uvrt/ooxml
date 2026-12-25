@@ -1,1 +1,0 @@
-- A table beside a drawing, or going on into a text column of another width, no longer renders with its text overlapping, repeated or missing: it is placed and broken as Word does it. Page counts of documents with such tables may change.

@@ -1,3 +1,0 @@
-- A paragraph's borders and shading are drawn in table cells too when rendered, cut off at the cell's edges as Word cuts them: before, they were missing, and white text on a dark shaded paragraph in a cell could not be seen.
-- Neighbouring paragraphs that share one box keep it over the space between them, and the border between them lies inside the side borders. Shaded neighbours without borders are shaded over that space too.
-- The box of a paragraph with a hanging indent, such as a list item, starts at its first line.

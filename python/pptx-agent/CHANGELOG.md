@@ -5,6 +5,69 @@ pptx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail.
 
+## 0.2.17 -- v2026.12.26
+
+### Changed
+
+- An address given before another editor's version came in (`refresh`) is never acted on for that
+  editor's shape, slide or layout. Where their version brought something new under an address this
+  session had given (two editors each drew `256.7`), a change sent to it is refused (`ambiguous`)
+  with the address of each: `256.8` for the one it was given for, `256.7!` for theirs. The same for a
+  slide (`s:257!`, `257!.2` for a shape on it) and a layout (`L12!`), and for a slide numbered in a text
+  (`{{slide:s:257}}`). It counts too where the first one is gone, and for a call that was running as their
+  version came in. Before, the call changed or deleted theirs. Reads still answer for what the deck
+  has under the address, with a warning that says whose it is.
+- A deck that such a version came in to has a `state` when it is saved. Keep it beside the bytes and
+  pass it as `state=` when you open the deck again, as for a Word document; without it, the addresses
+  given before the save reach whatever the file has under them, as they did. A deck without such
+  addresses still has no state (`None`).
+- Shapes that PowerPoint adds do not clash: they have ids of their own. Its slides do, as it gives a new
+  slide the next number.
+
+- `edit_chart` `set_values`: a series whose every value is the same as the chart's to 15 significant digits (those Excel shows) is not changed; where one value is another, all are written exactly as given.
+
+- A table or chart filled from a workbook takes a formula's calculated value where the workbook has no saved value Excel would keep, without a warning. One that is not calculated is placed with its saved value, or blank, as before; the warning now also says why.
+
+- **Python 3.11 or later and, on Linux, glibc 2.28 or later are required** (they were 3.10 and
+  2.17; glibc for ooxml-core's wheels, which this package installs).
+
+### Fixed
+
+- A chart on a slide writes its dates as PowerPoint does for a Dutch or French reader: 3-4-2026
+  for the code `m/d/yyyy` in nl-NL, 04-mrt-26 and 04-mars-26 for the built-in `d-mmm-yy`. Other
+  regions, and charts in Word documents, are as before.
+
+- After another editor's version came in (`refresh`), two shapes of one slide could have the same id where
+  both sides had added shapes inside groups, and two shapes of a layout or a master wherever both had added
+  one. Every id is now once in its part: theirs keep their ids, yours get new ones, and what named yours
+  by its id follows (a connector glued to it at any level, an animation, a comment, which used to jump to
+  the other editor's shape). Members of groups and shapes on layouts and masters are now in `renumbered`,
+  and a change sent to an old address is refused with both named, as for any other shape.
+- `undo` by the scope of a slide that got a new id in a refresh is refused (`ambiguous`) with the address of
+  each: `s:258` for yours, `s:257!` for theirs.
+- An import (`ppt_manage_slides`, `source_doc`) of a slide by an address that names another editor's slide in
+  the deck it is in is refused the same way. Before, it copied theirs.
+
+- `ppt_comments`: a new comment names its slide by the id PowerPoint gives the slide. In a deck
+  PowerPoint had saved it named none (0). Comments written before stay found, here and in
+  PowerPoint, which fills the id in when it saves.
+
+- A regular expression with a back reference now ignores case where the search does, as in Python: `(?i)(\w+) \1`
+  finds "The the".
+
+- `ppt_follow_sample` without `copies` finds a copy by the record it keeps of its sample, also
+  where its shapes have default names and sizes of their own, or it is on another layout. A
+  slide with fewer than half of those shapes left is listed under `near`, not changed.
+
+- Slides are drawn with a line's corners as PowerPoint draws them: round where the line states no
+  join (before: pointed), pointed on arrows, stars and the other shapes PowerPoint always points,
+  and cut off only past the limit the line states.
+- A line in a scaled group keeps the width it states, with its dashes, arrowheads, shadow, bevel and
+  pattern; before, they grew or shrank with the group.
+- A dashed line with round or square ends has dashes and gaps of the right length.
+
+- `undo` with no caller named, refused because another editor's version came in on the same slide, replies `entangled` and says what to do next. So does a redo of what changed since. Before, both replied `internal`. A named caller's undo through the session's own call (`session.view(context=...).undo(doc)`) changes its error code the same way, from `internal` to `entangled`.
+
 ## 0.2.16 -- v2026.12.25.2
 
 ### Added

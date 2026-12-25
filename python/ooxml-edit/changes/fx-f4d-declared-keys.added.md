@@ -1,2 +1,0 @@
-- `session.opening_warnings(doc)`: what the opening of a document of any format noticed and accepted, a sentence each, empty where there was nothing; `not_found` once the document is closed. `open_document` gives the same in `warnings`. Today only workbooks have any (see xlsx-agent).
-- An opening stopped by the end of its session is a `timeout`, as any stopped call; it was said to be a file that could not be read.

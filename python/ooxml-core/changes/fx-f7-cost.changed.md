@@ -1,1 +1,0 @@
-- A save that writes calculated values writes a sheet in blocks, straight into the compressor, and keeps the compressed sheet with the version: at a million formulas the process peaks at a third of the memory, and the next save of the same version is a copy.

@@ -3,6 +3,124 @@
 ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python module
 `ooxml_core`. Its version is the `crates/python` crate's.
 
+## 0.13.21 -- v2026.12.26
+
+### Added
+
+- `memory_held()` has a new account, `calculated_values`: what workbooks keep of the values calculated for their formulas. `session_caches` counts them too.
+
+- `HostSession.opening_warnings(doc)`: what the document's opening noticed and accepted, a sentence each.
+
+### Changed
+
+- `refresh` answers `renumbered`, a list of `{"was", "now"}`: each address of a deck given before that
+  names another editor's shape, slide or layout since their version came in, with the address of what it was
+  given for (`now`; null where that is gone). One of a slide or a layout stands for every address on it.
+  Empty for a Word document.
+- A change of a deck sent to such an address is refused (`ambiguous`), naming both; `!` after it reaches
+  theirs (`256.7!`). Refs (`$card`) made before their version came in follow what they named; one made
+  after stays.
+- `save` gives a deck with such addresses a `state`, which `open` takes.
+
+- The Rust crates `fancy-regex` (0.22), `num-bigint` (0.5), `miniz_oxide` (0.9), `syn` (3) and `sha2` (0.11) are at
+  their newest major versions. `hybrid-array` is new, brought by `sha2` in place of `generic-array`.
+- A worksheet whose compressed data has an incomplete Huffman code is refused as damaged when it is read a part at a
+  time, as it already was when read whole.
+
+- A JPEG picture on a drawn slide or page has the pixels libjpeg-turbo gives, exactly: before, most were up to
+  five levels off, and a few with unusual colour samplings were wrong. A progressive one is decoded in about half the time.
+- JPEGs that were left out are drawn: an 8-bit lossless one, one without Huffman tables (a video frame), one with an
+  unknown Adobe colour mark, and a progressive one cut short, as far as its data goes.
+- A JPEG whose header gives no height is not drawn, and the drawing's notes now say so. One of over about 44 megapixels
+  whose colours come in separate scans is drawn at half its pixels, to hold no more memory than others.
+
+- The first save after an edit of a large workbook costs less: the pass that finds a sheet's rows for its first edit keeps its cells, so the save does not read the sheet again, and a formula filled down is recognised by its text instead of read anew in every row. At a million rows edited before anything was read, edit and save together take more than a third less work; one calculated formula takes about a third less. The edit itself costs about a third more there, and the version then holds the cells of the sheet, as after a read.
+
+- After an edit of one sheet, reading another sheet no longer reads that whole sheet again (about 1.5 s for 1 M formulas before, under 1 ms now).
+
+- One workbook version gives one value of a formula cell in every tool, and in the rows a Word table, a deck's table or a chart takes from a workbook (see xlsx-agent). A calculation started by such a call stops when the call is cancelled.
+
+- Comparing cells, finding a text and validation lists give a formula the value a read gives it (see xlsx-agent). A write that is cancelled while a list's values are calculated writes nothing.
+
+- `HostSession.read_rows` and `read_cells` give calculated values (see xlsx-agent). `RowsPage` has `calculated` and `not_calculated`. `RowsStream.close()` and the end of the session stop a page being read.
+
+- `HostSession.call`, `read_rows` and `read_cells` take `now`, the moment a workbook's `TODAY()` and `NOW()` give: `(seconds since 1970 UTC, microseconds, the time zone's seconds past UTC)`. Without it they are not calculated (reason `time_zone`).
+
+- A version of a workbook takes the rows an edit did not write from the version before it, decoded: they are not read again.
+
+- A save that writes calculated values writes a sheet in blocks, straight into the compressor, and keeps the compressed sheet with the version: at a million formulas the process peaks at a third of the memory, and the next save of the same version is a copy.
+
+- After an edit, a workbook's formula that is not calculated here has no saved value any more where the edit may have outdated it (`cache: absent`, counted in `not_calculated[].outdated`); the others keep theirs. The other cells an array formula, a spill or a data table fills go by its first cell. In the presentation or document that takes such a cell from a workbook it is blank, and the warning says so. More in xlsx-agent's changelog.
+
+- A workbook saved after an edit holds its formulas' calculated values, or none where the edit outdated the one it had and it is not calculated here. `Host.save` takes `now`, the moment `TODAY` and `NOW` give. More in xlsx-agent's changelog.
+
+- **Python 3.11 or later and, on Linux, glibc 2.28 or later are required** (they were 3.10 and
+  2.17). The wheels are `cp311-abi3-manylinux_2_28` and `cp315-cp315t-manylinux_2_28`, for
+  x86_64 and aarch64.
+- On Linux with an older glibc, building ooxml-core from its sdist stops with a message that says so. Before, pip
+  downloaded a Rust toolchain and compiled the core there without saying so.
+
+### Fixed
+
+- A chart on a slide writes its dates as PowerPoint does for a Dutch or French reader: 3-4-2026
+  for the code `m/d/yyyy` in nl-NL, 04-mrt-26 and 04-mars-26 for the built-in `d-mmm-yy`. Other
+  regions, and charts in Word documents, are as before.
+
+- A refresh of a deck leaves each shape id once in its slide, layout or master: a shape of ours made since,
+  in a group or not, that has an id of theirs gets a new one, with the glue, animations and comments that
+  name it. `renumbered` has these too.
+- A slide named by an undo's scope, or copied from another open deck, is read against the addresses that
+  deck gave, as a call's own are.
+
+- `ppt_comments`: a new comment names its slide by the id PowerPoint gives the slide. In a deck
+  PowerPoint had saved it named none (0). Comments written before stay found, here and in
+  PowerPoint, which fills the id in when it saves.
+
+- A palette or CCITT (fax) TIFF stored in tiles is read right where its last tiles go past the page's right edge: before,
+  they came out skewed, or the picture was refused as corrupt. A CCITT tile may be wider than 65,535 pixels.
+
+- A lossless WebP 16,384 pixels wide or high, the most the format allows, is read: before, it was refused or drawn blank.
+
+- A table nested in a shaded cell keeps its borders when rendered: before, the cell's shading was drawn over them. Its borders and shading now stop at the edges of its cell, as on Word's screen; its text is still drawn whole.
+- A cell under a border thinner than its neighbour's is shaded up to its own border, and the borders below a table's last row all start at the same height.
+- A paragraph with borders or shading that wraps beside a drawing, or goes on in another text column, keeps its bottom border and has its own box in each column.
+
+- A paragraph's borders and shading are drawn in table cells too when rendered, cut off at the cell's edges as Word cuts them: before, they were missing, and white text on a dark shaded paragraph in a cell could not be seen.
+- Neighbouring paragraphs that share one box keep it over the space between them, and the border between them lies inside the side borders. Shaded neighbours without borders are shaded over that space too.
+- The box of a paragraph with a hanging indent, such as a list item, starts at its first line.
+
+- Word layout: a table that goes on in another room than it started in is laid out and drawn as Word does it. It keeps the widths it started with in a later text column and on the next page beside a drawing's room; one in percent has the narrowest column's width in every column; one too wide for the room beside a drawing goes below it.
+  - Before, each column and room laid the table out again, so a row split between two of them could repeat or lose lines, and the page drew lines broken for the table's first width, over each other.
+  - A `PAGE` field in such a table says the page it is drawn on, and the warnings name what the layout actually placed approximates, also on the page where a table goes on.
+
+- `ppt_follow_sample` without `copies` finds a copy by the record it keeps of its sample, also
+  where its shapes have default names and sizes of their own, or it is on another layout. A
+  slide with fewer than half of those shapes left is listed under `near`, not changed.
+
+- Where the rows of a declared or detected worksheet table end: a row holding only formulas without saved values is one of them (see xlsx-agent).
+
+- A damaged or hostile font embedded in a document no longer takes a lot of memory: a font of under 1 MB could take more than 1 GB. What such a font states beyond its format's limits or its own size is not used: its kerning, the letter shape or its names, as for a font that cannot be read. Other fonts measure and draw as before.
+
+- Slides are drawn with a line's corners as PowerPoint draws them: round where the line states no
+  join (before: pointed), pointed on arrows, stars and the other shapes PowerPoint always points,
+  and cut off only past the limit the line states.
+- A line in a scaled group keeps the width it states, with its dashes, arrowheads, shadow, bevel and
+  pattern; before, they grew or shrank with the group.
+- A dashed line with round or square ends has dashes and gaps of the right length.
+
+- An undo or redo that names no caller, refused because of what came after it, now replies `entangled` and says what to do next, as one with a named caller does. Before, it replied `internal` with the store's own words.
+  - A named caller's undo through the session's own call (`session.view(context=...).undo(doc)`, `ooxml_core`'s `history()`) changes its error code the same way, from `internal` to `entangled`. So does its `redo`.
+  - A refresh that cannot take back one of this session's steps first now raises `ViewRefused` with `entangled`, not `RuntimeError`, and says what to do with their file.
+  - An undo while a batch over several documents holds the document replies `refused` with the call to send again, not `internal`.
+
+- A small picture that claims a large size is prepared fast (`prepare_picture`, its overview and tiles). A 161-byte fax
+  TIFF of 64,805 x 41,239 pixels took over a minute; now it takes half a second. Rows equal to the row above are
+  counted, not converted again, in every format, so blank parts of real scans cost next to nothing too.
+- A one-bit TIFF is reduced on its packed bits: an A0 page at 600 dpi (Group 4, 19,866 x 28,087 pixels) takes about 2
+  seconds instead of 38. The images are the same, byte for byte.
+- A picture read row by row (PNG, JPEG, TIFF) over 1,152 Mpx (about 1.2 billion pixels) is refused, with its size and
+  the limit in the message. A one-bit TIFF is not: only its sides are limited (65,535 pixels), as before.
+
 ## 0.13.20 -- v2026.12.25.2
 
 ### Changed

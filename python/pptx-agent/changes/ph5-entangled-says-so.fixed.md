@@ -1,1 +1,0 @@
-- `undo` with no caller named, refused because another editor's version came in on the same slide, replies `entangled` and says what to do next. So does a redo of what changed since. Before, both replied `internal`. A named caller's undo through the session's own call (`session.view(context=...).undo(doc)`) changes its error code the same way, from `internal` to `entangled`.

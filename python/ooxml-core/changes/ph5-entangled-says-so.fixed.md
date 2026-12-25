@@ -1,4 +1,0 @@
-- An undo or redo that names no caller, refused because of what came after it, now replies `entangled` and says what to do next, as one with a named caller does. Before, it replied `internal` with the store's own words.
-  - A named caller's undo through the session's own call (`session.view(context=...).undo(doc)`, `ooxml_core`'s `history()`) changes its error code the same way, from `internal` to `entangled`. So does its `redo`.
-  - A refresh that cannot take back one of this session's steps first now raises `ViewRefused` with `entangled`, not `RuntimeError`, and says what to do with their file.
-  - An undo while a batch over several documents holds the document replies `refused` with the call to send again, not `internal`.

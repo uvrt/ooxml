@@ -48,7 +48,7 @@ from pathlib import Path
 
 __all__ = ["FALLBACK_FAMILIES", "FAMILIES", "FILES_DIR", "LICENSE_DIR", "__version__"]
 
-__version__ = "0.1.2"
+__version__ = "0.1.3"
 
 #: The font files' directory: what the rasteriser is handed.
 FILES_DIR = Path(__file__).resolve().parent / "files"

@@ -1,1 +1,0 @@
-- After an edit of one sheet, reading another sheet no longer reads that whole sheet again (about 1.5 s for 1 M formulas before, under 1 ms now).
