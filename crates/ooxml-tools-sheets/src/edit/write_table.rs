@@ -19,7 +19,7 @@
 //!
 //! Must not: name a value, a text or a formula in a reply or a refusal.
 
-use super::set_cells::{calculation, number_of, over_cells, Given, Target, Writes};
+use super::set_cells::{calculation, number_of, over_cells, shows_less, Given, Target, Writes};
 use super::{edit_error, read_again, write_error, BookEdit, Head, Prepared};
 use crate::args::{CellIn, Field, Member, TableRows, XlsxWriteTable};
 use crate::call::BookCall;
@@ -42,12 +42,18 @@ const VALUE_FIELDS: [&str; 7] = ["text", "number", "bool", "date", "formula", "b
 /// The most problems one refusal lists (0.1's `MAX_LISTED`).
 const MAX_LISTED: usize = 50;
 /// The written reply's keys a block's reply carries (0.1's `TableWritten.as_dict`).
-const WRITTEN_KEYS: [&str; 6] = [
+const WRITTEN_KEYS: [&str; 12] = [
     "written",
     "changed",
     "fixed_height",
     "invalid",
     "unchecked",
+    "one_of_many",
+    "one_of_many_cut",
+    "other_value",
+    "other_value_cut",
+    "unknown_function",
+    "unknown_function_cut",
     "calculation",
 ];
 /// The codes 0.1 refuses on `at` rather than on `rows`.
@@ -123,6 +129,7 @@ fn run(args: &XlsxWriteTable, call: &BookCall<'_>, by_block: bool) -> Result<Too
         done.changed.push(call.doc.to_owned());
     }
     done.warnings = notes;
+    done.warnings.extend(shows_less(&edited.out));
     done.data = Some(edited.out.into());
     Ok(ToolResult::done(done))
 }

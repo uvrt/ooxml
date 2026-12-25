@@ -91,7 +91,8 @@ replaces for a typed value -- percentage, currency, time -- gets Excel's format 
 the short date, listed in `short_date`, or `m/d/yyyy h:mm`, `h:mm`, `h:mm:ss`, listed in
 `time_format`; a number format such as `0.00` needs `format`), `formula` (`=D10*2`, the only way to
 write one; a table's own row as typed, `=[@Qty]*2`, is stored as Excel stores it,
-`Sales[[#This Row],[Qty]]*2`, and read so), `blank: true`
+`Sales[[#This Row],[Qty]]*2`, and read so; a newer function too, `=XLOOKUP(...)` as
+`_xlfn.XLOOKUP(...)`; see *Newer functions* below), `blank: true`
 (the value goes, the format stays) or `markdown` (rich text: `**bold**`, `*italic*`,
 `~~strike~~`, each line a line of the cell, `-` and `1.` items shown as `•` and numbers;
 `xlsx_agent.markdown`). `xlsx_read`'s `markdown: true` gives text as that Markdown --
@@ -106,6 +107,15 @@ workbook gives reads `cache: invalidated` (Excel recalculates when it opens the 
 nothing here does), and a dataset derived from those values is stale; a deck or document
 table placed from them takes the saved values, with the counts in its `from` and one warning
 naming the first cells.
+
+**Newer functions and results of many cells.** Type a formula as in Excel: a function newer than the
+file format gets the prefix Excel stores it with, and so do the names `LET` and `LAMBDA` give
+(`_xlpm.`) and `E9#`; a text that has them stays. Each formula is one cell's: where Excel
+would fill the cells beside it (`=SORT(A2:A9)`), it shows one value, listed in `one_of_many`; where
+an operator takes a whole range inside a function (`=SUM(A2:A9*B2:B9)`), another value or an error,
+listed in `other_value`; and a function that is neither one of Excel's we measured nor a name of the
+workbook is listed in `unknown_function`. Each comes with a warning that says what to write instead;
+not every such formula can be told from its text.
 
 **Writing a block or a table** (`xlsx_write_table`, round 44, E4). `at` a first cell
 with its sheet (`Stock!B2`): `headers` in that row and `rows` below, each row's cells as

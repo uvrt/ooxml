@@ -107,6 +107,9 @@ VIEW_SCRIPT = SCRIPT.with_name("excel_view.applescript")
 MERGE_SCRIPT = SCRIPT.with_name("excel_merge.applescript")
 #: The script that sets and reads column widths before saving (round 61, r61-close4).
 WIDTHS_SCRIPT = SCRIPT.with_name("excel_widths.applescript")
+#: The script that enters formulas as a person does (Range.Formula2), trying texts in turn, before
+#: saving (lane fx-f11).
+TYPED_SCRIPT = SCRIPT.with_name("excel_typed.applescript")
 
 GROUP_CONTAINER = Path.home() / "Library" / "Group Containers" / "UBF8T346G9.Office"
 #: The machine-wide Excel lock.
