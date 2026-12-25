@@ -12,7 +12,7 @@ use super::boxes::Settled;
 use super::bring::{first, Unbrought};
 use super::colours::{Kept, Place};
 use super::pair::{put_in_place, replace, Pair, GRAPHIC_FRAME, STRUCTURE};
-use super::text::follow_body;
+use super::text::{cell_settings, follow_body, Spot};
 use super::whose::Choice;
 use ooxml_schema::orders::local::{TABLE, TABLE_CELL, TABLE_CELL_PROPERTIES};
 use ooxml_xml::owned::Owned;
@@ -255,17 +255,24 @@ fn rows(
         for (column, (s_cell, at)) in children(s_row, "tc").zip(row.places("tc")).enumerate() {
             let Some(cell) = row.at(at) else { continue };
             let address = format!("/cell{number},{column}");
+            let spot = Spot {
+                sample: Some((*source, column)),
+                copy: Some((number, column)),
+                address: &address,
+            };
+            let own = cell.read_child("tcPr");
+            let theirs = cell_settings(pair, child(s_cell, "tcPr"), own.as_deref(), spot)?;
             let (from, to) = (Place::CellFill(*source, column), Place::CellFill(number, column));
             cells |= if pair.choose(from, to, &address) == Choice::Keep {
-                all_but_fill(pair, cell, child(s_cell, "tcPr"))?
+                all_but_fill(pair, cell, theirs.as_ref())?
             } else {
-                replace(sides, cell, "tcPr", child(s_cell, "tcPr"), TABLE_CELL)?
+                replace(sides, cell, "tcPr", theirs.as_ref(), TABLE_CELL)?
             };
             let before = pair.what.len();
             if let (Some(s_body), Some(body)) = (child(s_cell, "txBody"), cell.child("txBody")) {
                 let (from, to) = (Place::CellText(*source, column), Place::CellText(number, column));
                 let colour = pair.choose(from, to, &address);
-                follow_body(pair, s_body, body, "cell ", colour)?;
+                follow_body(pair, s_body, body, spot, colour)?;
             }
             if pair.what.len() != before {
                 cells = true;

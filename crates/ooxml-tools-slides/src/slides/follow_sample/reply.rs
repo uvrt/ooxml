@@ -63,6 +63,9 @@ pub fn reply(mut full: Value, mut brief: Value, budget: usize, actionable: bool,
         number("unchanged"),
         if preview { "ing" } else { "" },
     );
+    if number("text_kept") > 0 {
+        summary.push_str(&format!(", {} text kept", number("text_kept")));
+    }
     if attention > 0 {
         summary.push_str(&format!(
             "; {attention} with something to handle (not_followed, overflows)"

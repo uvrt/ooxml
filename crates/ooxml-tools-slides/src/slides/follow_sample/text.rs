@@ -1,38 +1,268 @@
-//! Owns: a sample's text body formatting laid on a copy's, the copy's text kept, as
-//! pptx-agent 0.1.27 follows it (`_follow_body`): the frame (`a:bodyPr`, its autofit's scale
-//! the copy's own) and list styles; each paragraph and run taking the formatting of the one at
-//! its position where the copy's paragraphs line up with the sample's (as many, each with the
-//! same runs, breaks and fields), else that of the sample's first paragraph at its level (a
-//! level the sample lacks left as it is and reported), a run keeping what it states unlike
-//! the formatting most of the copy's text at that level has (a bold word); a run's language
-//! and hyperlinks always the copy's, the sample's hyperlinks never brought (main's ruling
-//! `follow-no-stray-rels-2026-12-09`: 0.1 carried their relationships and left them stray). The
-//! text's colour is as chosen for the whole body ([`super::colours`]): each run's own, or, where
-//! the sample changed it, the sample's, also over one the copy states.
+//! Owns: a sample's text body formatting brought to a copy's, the copy's text kept (pptx-agent
+//! 0.1.27's `_follow_body`): the frame (`a:bodyPr`, its autofit's scale the copy's own), the
+//! list style, each paragraph's properties and each run's, property by property as
+//! [`super::formats`] decides. What a text of the copy may take after: the one in its place
+//! where the copy's text is laid out as the sample's (as many paragraphs, each with the same
+//! runs, breaks and fields); else those of the sample's paragraph in its place, where the
+//! paragraphs are as many and at the same levels; else those at its level (a level the sample
+//! lacks left as it is and reported). A run's language and hyperlinks are always the copy's,
+//! the sample's hyperlinks never brought (main's ruling `follow-no-stray-rels-2026-12-09`).
+//! The text's colour is as chosen for the whole body ([`super::colours`]), and in a text laid
+//! out unlike by the same rule as a size.
 //!
-//! Must not: read a deck, or decide which shapes follow.
+//! Must not: read a deck, or decide which shapes follow, or whose a format is.
 
 use super::bring::{Sides, Unbrought};
 use super::canon::{canon, Canon, Targets};
-use super::pair::{replace, Pair, STRUCTURE};
+use super::formats::{called, Candidate, Pick, Weighing, Why};
+use super::pair::{Pair, STRUCTURE};
 use super::whose::Choice;
-use ooxml_schema::orders::local::{PARAGRAPH, RUN_PROPERTIES, TEXT_BODY};
-use ooxml_slides::sample_colours::fill_in;
-use ooxml_xml::owned::Owned;
+use ooxml_schema::orders::local::{BODY_PROPERTIES, PARAGRAPH, PARAGRAPH_PROPERTIES, RUN_PROPERTIES, TEXT_BODY};
+use ooxml_slides::sample_text::{slot, Body, Format, OWN_ATTRIBUTES, OWN_CHILDREN, TEXT_ITEMS};
+use ooxml_xml::owned::{Order as Steps, Owned};
 use ooxml_xml::view::{child, children, local};
-use ooxml_xml::{Atom, Attribute, Children, Element, Node, QName};
+use ooxml_xml::{Attribute, Element};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-/// What a paragraph holds as its text: runs, breaks and fields.
-const TEXT_ITEMS: [&str; 3] = ["r", "br", "fld"];
-/// A run's attributes that belong to its text, not to the design: always the copy's.
-const OWN_ATTRIBUTES: [&str; 7] = ["lang", "altLang", "dirty", "err", "smtClean", "smtId", "noProof"];
-/// A run's children that belong to its text: always the copy's.
-const OWN_CHILDREN: [&str; 2] = ["hlinkClick", "hlinkMouseOver"];
+/// Where a text is: its cell on the sample and on the copy (none: the shape's own), and the
+/// cell's address.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Spot<'a> {
+    pub sample: Option<(usize, usize)>,
+    pub copy: Option<(usize, usize)>,
+    pub address: &'a str,
+}
 
-/// The sample's text body `theirs` on the copy's `mine`; `place` says where it is (`cell `),
-/// `colour` whose text colour the copy ends with.
+impl Spot<'_> {
+    fn place(&self) -> &'static str {
+        if self.sample.is_some() {
+            "cell "
+        } else {
+            ""
+        }
+    }
+}
+
+/// A part of a text body with a format.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Cell,
+    Frame,
+    Paragraph(usize),
+    Run(usize, usize),
+    End(usize),
+}
+
+impl Part {
+    fn of(self, body: &Body) -> Option<&Format> {
+        let paragraph = |at: usize| body.paragraphs.get(at);
+        match self {
+            Part::Cell => Some(&body.cell),
+            Part::Frame => Some(&body.frame),
+            Part::Paragraph(p) => paragraph(p).map(|p| &p.format),
+            Part::Run(p, r) => paragraph(p)?.runs.get(r),
+            Part::End(p) => paragraph(p).map(|p| &p.end),
+        }
+    }
+
+    fn paragraph(self) -> usize {
+        match self {
+            Part::Cell | Part::Frame => 0,
+            Part::Paragraph(p) | Part::Run(p, _) | Part::End(p) => p,
+        }
+    }
+
+    /// The parts of its kind in `body`, at `level`.
+    fn like(self, body: &Body, level: &str) -> Vec<Part> {
+        let there = body.paragraphs.iter().enumerate().filter(|(_, p)| p.level() == level);
+        match self {
+            Part::Cell | Part::Frame => vec![self],
+            Part::Paragraph(_) => there.map(|(p, _)| Part::Paragraph(p)).collect(),
+            Part::End(_) => there.map(|(p, _)| Part::End(p)).collect(),
+            Part::Run(..) => there
+                .flat_map(|(p, held)| (0..held.runs.len()).map(move |r| Part::Run(p, r)))
+                .collect(),
+        }
+    }
+
+    /// Its properties' element in a body's `paragraphs`.
+    fn element<'e>(self, paragraphs: &[&'e Element]) -> Option<&'e Element> {
+        match self {
+            Part::Cell | Part::Frame => None,
+            Part::Paragraph(p) => child(paragraphs.get(p)?, "pPr"),
+            Part::Run(p, r) => child(items(paragraphs.get(p)?).get(r)?, "rPr"),
+            Part::End(p) => child(paragraphs.get(p)?, "endParaRPr"),
+        }
+    }
+}
+
+/// How a text's colour is settled.
+#[derive(Debug, Clone, Copy)]
+enum Colour {
+    /// As chosen for the body: in a text laid out alike, each run's from the one in its place.
+    Whole(Choice),
+    /// As another property, unless the body keeps its own.
+    Weighed(Choice),
+}
+
+/// The two sides of a text and what is recorded, as its formats are weighed; what is kept.
+pub(super) struct WeighedText<'a> {
+    pub sample: &'a Body,
+    pub copy: &'a Body,
+    pub was: Option<&'a Body>,
+    pub assumed: bool,
+    pub take: bool,
+    pub drawn: &'a dyn Fn(usize, &str) -> String,
+    pub kept: BTreeSet<(Why, String)>,
+    pub lost: bool,
+}
+
+impl<'a> WeighedText<'a> {
+    /// Whose each property of the copy's `mine` is: those it takes, with the part of the
+    /// sample they are from; `usual`: without a record, the copy's part most of its text is
+    /// like; what is kept noted where `noted`. A text's colour is as `colour` chose.
+    fn picks(
+        &mut self,
+        mine: Part,
+        from: &[Part],
+        (usual, noted): (Option<Part>, bool),
+        colour: Colour,
+    ) -> Vec<(String, Part)> {
+        let Some(own) = mine.of(self.copy) else {
+            return Vec::new();
+        };
+        let level = self.copy.paragraphs.get(mine.paragraph()).map_or("0", |p| p.level());
+        let in_place = self.was.is_some_and(|w| w.is_laid_out_as(self.sample));
+        let candidates = from.iter().filter_map(|part| {
+            Some(Candidate {
+                was: self.was.filter(|_| in_place).and_then(|w| part.of(w)),
+                now: part.of(self.sample)?,
+                paragraph: part.paragraph(),
+            })
+        });
+        let pool = |was: &'a Body| mine.like(was, level).into_iter().filter_map(|p| p.of(was)).collect();
+        let weighing = Weighing {
+            own,
+            candidates: candidates.collect(),
+            pool: self.was.filter(|_| !in_place).map(pool),
+            usual: usual.filter(|_| self.was.is_none()).and_then(|u| u.of(self.copy)),
+            loose: !matches!(mine, Part::Run(..) | Part::End(_)),
+            assumed: self.assumed,
+            take: self.take,
+            drawn: self.drawn,
+        };
+        let mut names: BTreeSet<&str> = own.names().collect();
+        names.extend(weighing.candidates.iter().flat_map(|c| c.now.names()));
+        let mut out = Vec::new();
+        for name in names {
+            let (pick, why, lost) = match colour {
+                Colour::Whole(whose) if name == "fill" => {
+                    let takes = whose == Choice::Take || (whose == Choice::Follow && own.get(name).is_empty());
+                    let theirs = weighing.candidates.first().map(|c| c.now.get(name));
+                    let takes = takes && theirs != Some(own.get(name));
+                    (if takes { Pick::Take(0) } else { Pick::Own }, None, false)
+                }
+                Colour::Weighed(Choice::Keep) if name == "fill" => (Pick::Own, None, false),
+                _ => weighing.pick(name),
+            };
+            if let Some(why) = why.filter(|_| noted) {
+                self.kept.insert((why, called(name, mine == Part::Cell)));
+            }
+            self.lost |= lost;
+            if let Pick::Take(at) = pick {
+                out.extend(from.get(at).map(|part| (name.to_owned(), *part)));
+            }
+        }
+        out
+    }
+}
+
+/// The property `name` of `held` made that of `from` (none where it has none).
+fn put(sides: &Sides<'_>, held: &mut Owned, name: &str, from: Option<&Element>, order: Steps) -> Result<(), Unbrought> {
+    let there = held.elements();
+    held.remove_attr(name);
+    for (at, _) in there.iter().rev().filter(|(_, n)| slot(n) == name) {
+        held.remove(*at);
+    }
+    let Some(from) = from else { return Ok(()) };
+    if let Some(value) = from.attribute(None, name) {
+        held.set_attr(name, value);
+    }
+    for item in from.child_elements().filter(|c| slot(local(c)) == name) {
+        if !OWN_CHILDREN.contains(&local(item)) {
+            held.insert_ordered(Some(order), Owned::open(&sides.bring(item)?));
+        }
+    }
+    Ok(())
+}
+
+/// `parent`'s child `tag` with `picks` taken from the sample (`source`: a part's properties
+/// there); one left saying nothing goes, unless it was there so.
+fn take<'e>(
+    sides: &Sides<'_>,
+    parent: &mut Owned,
+    (tag, order, inner): (&str, Option<Steps>, Steps),
+    picks: &[(String, Part)],
+    source: impl Fn(Part) -> Option<&'e Element>,
+) -> Result<(), Unbrought> {
+    if picks.is_empty() {
+        return Ok(());
+    }
+    let a = Element::new(
+        Arc::new(ooxml_xml::QName::new(Some("a"), tag, Some(A))),
+        vec![],
+        vec![],
+        vec![],
+    );
+    let mut held = parent
+        .read_child(tag)
+        .map_or_else(|| Owned::open(&a), |e| Owned::open(&e));
+    for (name, part) in picks {
+        put(sides, &mut held, name, source(*part), inner)?;
+    }
+    let new = in_order_of(&held.close(), picks.first().and_then(|(_, part)| source(*part)));
+    let at = parent.place(tag);
+    if let Some(at) = at {
+        parent.remove(at);
+    }
+    if new.attributes().is_empty() && new.children().is_empty() && tag != "bodyPr" {
+        return Ok(());
+    }
+    match (at, order) {
+        (Some(at), _) => parent.insert(at, Owned::open(&new)),
+        (None, Some(order)) => {
+            parent.insert_ordered(Some(order), Owned::open(&new));
+        }
+        // (a run's come before its text)
+        (None, None) => parent.insert(parent.first_after_text(), Owned::open(&new)),
+    }
+    Ok(())
+}
+
+/// `element` with its attributes in the order the sample's `like` has them, a text's own after
+/// them, then the others.
+fn in_order_of(element: &Element, like: Option<&Element>) -> Element {
+    let mut attributes = element.attributes().to_vec();
+    let place = |a: &Attribute| {
+        let there = like.and_then(|l| l.attributes().iter().position(|b| b.name == a.name));
+        match OWN_ATTRIBUTES.contains(&a.name.local()) {
+            true => (1, 0),
+            false => there.map_or((2, 0), |at| (0, at)),
+        }
+    };
+    attributes.sort_by_key(place);
+    let (name, namespaces) = (Arc::clone(element.name()), element.namespaces().to_vec());
+    Element::new(name, namespaces, attributes, element.children().to_vec())
+}
+
+/// A part without a text's colour.
+const NO_TEXT: Colour = Colour::Whole(Choice::Keep);
+/// DrawingML's namespace.
+const A: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
+
+/// The sample's text body `theirs` on the copy's `mine`, at `spot`; `colour`: whose text
+/// colour the copy ends with.
 ///
 /// # Errors
 /// [`Unbrought`] where the sample's formatting uses a relationship that cannot be carried.
@@ -40,153 +270,248 @@ pub(super) fn follow_body(
     pair: &mut Pair<'_, '_>,
     theirs: &Element,
     mine: &mut Owned,
-    place: &str,
+    spot: Spot<'_>,
     colour: Choice,
 ) -> Result<(), Unbrought> {
+    let place = spot.place();
     let sides = pair.sides;
-    let before = canon(&mine.clone().close(), &sides.copy());
-    let old_frame = mine.read_child("bodyPr");
-    let frame_before = old_frame.as_deref().map(|f| canon(f, &sides.copy()));
-    let scale: Vec<Attribute> = old_frame
-        .as_deref()
-        .and_then(|f| child(f, "normAutofit"))
-        .map(|fit| fit.attributes().to_vec())
-        .unwrap_or_default();
-    if replace(sides, mine, "bodyPr", child(theirs, "bodyPr"), TEXT_BODY)? {
-        // the autofit's scale is the copy's own: its text's
-        if let Some(frame) = mine.child("bodyPr") {
-            if let Some((at, fit)) = frame.place("normAutofit").and_then(|at| Some((at, frame.read(at)?))) {
-                let kept = Element::new(
-                    Arc::clone(fit.name()),
-                    fit.namespaces().to_vec(),
-                    scale,
-                    fit.children().to_vec(),
-                );
-                frame.remove(at);
-                frame.insert(at, Owned::open(&kept));
-            }
+    pair.weighed(spot, |pair, weighed| {
+        let before = canon(&mine.clone().close(), &sides.copy());
+        frame(sides, weighed, theirs, mine)?;
+        if frame_of(&before) != frame_of(&canon(&mine.clone().close(), &sides.copy())) {
+            pair.changed(&format!("{place}text frame"));
         }
-    }
-    if mine.read_child("bodyPr").map(|f| canon(&f, &sides.copy())) != frame_before {
-        pair.changed(&format!("{place}text frame"));
-    }
-    replace(sides, mine, "lstStyle", child(theirs, "lstStyle"), TEXT_BODY)?;
-    let sample_paragraphs: Vec<&Element> = children(theirs, "p").collect();
-    let places = mine.places("p");
-    let copy_paragraphs: Vec<Arc<Element>> = places.iter().filter_map(|at| mine.read(*at)).collect();
-    let shape = |ps: &[&Element]| -> Vec<Vec<String>> {
-        ps.iter()
-            .map(|p| items(p).iter().map(|i| local(i).to_owned()).collect())
-            .collect()
+        let texts = Texts::read(theirs, mine);
+        let changes = |mine: &Owned| rest_changed(&before, &canon(&mine.clone().close(), &sides.copy()));
+        texts.follow(pair, weighed, mine, (place, colour))?;
+        if changes(mine) {
+            if !texts.aligned {
+                pair.note(None, texts.note(place));
+            }
+            pair.changed(&format!("{place}text format"));
+        }
+        Ok(())
+    })
+}
+
+/// The settings of the cell at `spot` that lay out its text, where it keeps its own, on the
+/// sample's cell properties `theirs`.
+pub(super) fn cell_settings(
+    pair: &mut Pair<'_, '_>,
+    theirs: Option<&Element>,
+    mine: Option<&Element>,
+    spot: Spot<'_>,
+) -> Result<Option<Element>, Unbrought> {
+    let sides = pair.sides;
+    let mut out = theirs.cloned();
+    pair.weighed(spot, |_, weighed| {
+        let taken = weighed.picks(Part::Cell, &[Part::Cell], (None, true), NO_TEXT);
+        let (theirs, own) = (&weighed.sample.cell, &weighed.copy.cell);
+        let names: BTreeSet<&str> = theirs.names().chain(own.names()).collect();
+        for name in names {
+            if theirs.get(name) == own.get(name) || taken.iter().any(|(n, _)| n == name) {
+                continue;
+            }
+            let like = theirs_or_new(out.as_ref(), mine);
+            let mut held = Owned::open(&like);
+            put(sides, &mut held, name, mine, BODY_PROPERTIES)?;
+            out = Some(held.close());
+        }
+        Ok(())
+    })?;
+    Ok(out)
+}
+
+/// `theirs`, or an element named as `mine` that says nothing.
+fn theirs_or_new(theirs: Option<&Element>, mine: Option<&Element>) -> Element {
+    let name = || {
+        mine.map_or_else(
+            || Arc::new(ooxml_xml::QName::new(Some("a"), "tcPr", Some(A))),
+            |m| Arc::clone(m.name()),
+        )
     };
-    let copies: Vec<&Element> = copy_paragraphs.iter().map(|p| &**p).collect();
-    if shape(&sample_paragraphs) == shape(&copies) {
-        for (s_par, at) in sample_paragraphs.iter().zip(&places) {
-            let Some(paragraph) = mine.at(*at) else { continue };
-            paragraph_properties(sides, paragraph, child(s_par, "pPr"), None)?;
-            for (s_item, item) in items(s_par).iter().zip(item_places(paragraph)) {
-                let own = paragraph.read(item).and_then(|i| child(&i, "rPr").cloned());
-                let new = with_own(sides, child(s_item, "rPr"), own.as_ref(), None, colour)?;
-                if let Some(item) = paragraph.at(item) {
-                    set_run_properties(item, &new);
-                }
-            }
-            end_properties(sides, paragraph, child(s_par, "endParaRPr"), colour)?;
+    theirs
+        .cloned()
+        .unwrap_or_else(|| Element::new(name(), vec![], vec![], vec![]))
+}
+
+/// The frame, its autofit's scale the copy's own (its text's), and the list style.
+fn frame(
+    sides: &Sides<'_>,
+    weighed: &mut WeighedText<'_>,
+    theirs: &Element,
+    mine: &mut Owned,
+) -> Result<(), Unbrought> {
+    let mut picks = weighed.picks(Part::Frame, &[Part::Frame], (None, true), NO_TEXT);
+    let list = picks
+        .iter()
+        .position(|(name, _)| name == "list")
+        .map(|at| picks.remove(at));
+    let fits = picks.iter().any(|(name, _)| name == "fit");
+    let slots = ("bodyPr", Some(TEXT_BODY), BODY_PROPERTIES);
+    take(sides, mine, slots, &picks, |_| child(theirs, "bodyPr"))?;
+    if let Some(fit) = mine
+        .child("bodyPr")
+        .filter(|_| fits)
+        .and_then(|f| f.child("normAutofit"))
+    {
+        for name in ["fontScale", "lnSpcReduction"] {
+            fit.remove_attr(name);
         }
-    } else {
-        by_level(
-            pair,
-            &sample_paragraphs,
-            (copies.as_slice(), places.as_slice()),
-            mine,
-            &before,
-            place,
-            colour,
-        )?;
     }
-    if rest_changed(&before, &canon(&mine.clone().close(), &sides.copy())) {
-        pair.changed(&format!("{place}text format"));
+    if list.is_some() {
+        super::pair::replace(sides, mine, "lstStyle", child(theirs, "lstStyle"), TEXT_BODY)?;
     }
     Ok(())
 }
 
-/// The copy's paragraphs, which do not line up with the sample's, each formatted as the
-/// sample's first paragraph at its level.
-fn by_level(
-    pair: &mut Pair<'_, '_>,
-    sample_paragraphs: &[&Element],
-    (copies, places): (&[&Element], &[usize]),
-    mine: &mut Owned,
-    before: &Canon,
-    place: &str,
-    colour: Choice,
-) -> Result<(), Unbrought> {
-    let mut chosen: Vec<(i64, &Element)> = Vec::new();
-    for with_items in [true, false] {
-        for s_par in sample_paragraphs {
-            let level = level(s_par);
-            if (!with_items || !items(s_par).is_empty()) && chosen.iter().all(|(l, _)| *l != level) {
-                chosen.push((level, s_par));
-            }
+/// The paragraphs of the two sides.
+struct Texts<'e> {
+    sample: Vec<&'e Element>,
+    copy: Vec<Arc<Element>>,
+    /// The copy's places in its body.
+    places: Vec<usize>,
+    /// Whether they are as many, each with the same runs, breaks and fields.
+    aligned: bool,
+    /// Whether they are as many, at the same levels.
+    by_place: bool,
+}
+
+impl<'e> Texts<'e> {
+    fn read(theirs: &'e Element, mine: &Owned) -> Texts<'e> {
+        let sample: Vec<&Element> = children(theirs, "p").collect();
+        let places = mine.places("p");
+        let copy: Vec<Arc<Element>> = places.iter().filter_map(|at| mine.read(*at)).collect();
+        let shape = |p: &Element| -> Vec<String> { items(p).iter().map(|i| local(i).to_owned()).collect() };
+        let aligned = sample.iter().map(|p| shape(p)).eq(copy.iter().map(|p| shape(p)));
+        let by_place = aligned || sample.iter().map(|p| level(p)).eq(copy.iter().map(|p| level(p)));
+        Texts {
+            sample,
+            copy,
+            places,
+            aligned,
+            by_place,
         }
     }
-    // the copy's most used run formatting, per level
-    let usual: Vec<(i64, Option<Element>)> = copies
-        .iter()
-        .map(|p| level(p))
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .map(|l| {
-            let all: Vec<&Element> = copies.iter().filter(|p| level(p) == l).flat_map(|p| items(p)).collect();
-            (l, dominant(&all))
-        })
-        .collect();
-    let mut missing = BTreeSet::new();
-    for (c_par, at) in copies.iter().zip(places) {
-        let level = level(c_par);
-        let Some((_, s_par)) = chosen.iter().find(|(l, _)| *l == level) else {
-            if !items(c_par).is_empty() {
-                missing.insert(level);
+
+    fn note(&self, place: &str) -> String {
+        format!(
+            "{place}text laid out unlike the sample's ({} paragraph(s), the sample {}): formatting followed by {}",
+            self.copy.len(),
+            self.sample.len(),
+            if self.by_place { "paragraph" } else { "level" }
+        )
+    }
+
+    /// The sample's paragraphs the copy's `at` may take after: those with text, where any has.
+    fn after(&self, at: usize, own: i64) -> Vec<usize> {
+        if self.by_place {
+            return vec![at];
+        }
+        let there = self.sample.iter().enumerate().filter(|(_, p)| level(p) == own);
+        let there: Vec<(usize, bool)> = there.map(|(n, p)| (n, !items(p).is_empty())).collect();
+        let any = there.iter().any(|(_, text)| *text);
+        there
+            .into_iter()
+            .filter(|(_, text)| *text || !any)
+            .map(|(n, _)| n)
+            .collect()
+    }
+
+    /// What a run of the copy's paragraph `at` may take after, in the sample's paragraphs
+    /// `after`: the run in its place `run`; else each run there, or (`usual`: nothing
+    /// recorded) what most of each paragraph's text is.
+    fn runs(&self, after: &[usize], run: usize, usual: bool) -> Vec<Part> {
+        if self.aligned {
+            return after.iter().map(|p| Part::Run(*p, run)).collect();
+        }
+        let mut out = Vec::new();
+        for p in after {
+            let held = self.sample.get(*p).map(|p| items(p)).unwrap_or_default();
+            if usual {
+                out.extend(dominant(&held).map(|r| Part::Run(*p, r)));
+            } else {
+                let texts = held.iter().enumerate().filter(|(_, i)| local(i) != "br");
+                out.extend(texts.map(|(r, _)| Part::Run(*p, r)));
             }
-            continue;
+        }
+        if out.is_empty() {
+            out.extend(after.iter().map(|p| Part::End(*p)));
+        }
+        out
+    }
+
+    /// The copy's run most of its text at `own` is like.
+    fn usual(&self, own: i64) -> Option<Part> {
+        let there = self.copy.iter().enumerate().filter(|(_, p)| level(p) == own);
+        let at: Vec<Part> = there
+            .clone()
+            .flat_map(|(p, held)| (0..items(held).len()).map(move |r| Part::Run(p, r)))
+            .collect();
+        let all: Vec<&Element> = there.flat_map(|(_, p)| items(p)).collect();
+        dominant(&all).and_then(|i| at.get(i).copied())
+    }
+
+    fn follow(
+        &self,
+        pair: &mut Pair<'_, '_>,
+        weighed: &mut WeighedText<'_>,
+        mine: &mut Owned,
+        (place, colour): (&str, Choice),
+    ) -> Result<(), Unbrought> {
+        let sides = pair.sides;
+        let source = |part: Part| part.element(&self.sample);
+        let colour = match self.aligned {
+            true => Colour::Whole(colour),
+            false => Colour::Weighed(colour),
         };
-        let end = child(s_par, "endParaRPr");
-        let design = dominant(&items(s_par)).or_else(|| end.cloned());
-        let base = usual.iter().find(|(l, _)| *l == level).and_then(|(_, b)| b.as_ref());
-        let Some(paragraph) = mine.at(*at) else { continue };
-        paragraph_properties(pair.sides, paragraph, child(s_par, "pPr"), Some(level))?;
-        // (a run coloured unlike most of the copy's text keeps that: `base`)
-        let runs = if colour == Choice::Take { Choice::Follow } else { colour };
-        for item in item_places(paragraph) {
-            let own = paragraph.read(item).and_then(|i| child(&i, "rPr").cloned());
-            let new = with_own(pair.sides, design.as_ref(), own.as_ref(), base, runs)?;
-            if let Some(item) = paragraph.at(item) {
-                set_run_properties(item, &new);
+        let unrecorded = weighed.was.is_none();
+        let mut missing = BTreeSet::new();
+        for (at, (held, there)) in self.copy.iter().zip(&self.places).enumerate() {
+            let own = level(held);
+            let after = self.after(at, own);
+            if after.is_empty() {
+                if !items(held).is_empty() {
+                    missing.insert(own);
+                }
+                continue;
             }
+            let Some(paragraph) = mine.at(*there) else { continue };
+            let of = |part: fn(usize) -> Part| -> Vec<Part> { after.iter().map(|p| part(*p)).collect() };
+            let picks = weighed.picks(Part::Paragraph(at), &of(Part::Paragraph), (None, true), NO_TEXT);
+            // (an opened paragraph's properties come first, as a run's do)
+            take(sides, paragraph, ("pPr", None, PARAGRAPH_PROPERTIES), &picks, source)?;
+            let usual = if self.aligned { None } else { self.usual(own) };
+            let runs = item_places(paragraph);
+            for (n, item) in runs.iter().enumerate() {
+                let from = self.runs(&after, n, unrecorded);
+                let picks = weighed.picks(Part::Run(at, n), &from, (usual, true), colour);
+                if let Some(item) = paragraph.at(*item) {
+                    take(sides, item, ("rPr", None, RUN_PROPERTIES), &picks, source)?;
+                }
+            }
+            // (an end is seen only where the paragraph has no text)
+            let from = of(Part::End);
+            let picks = weighed.picks(Part::End(at), &from, (None, runs.is_empty()), colour);
+            take(
+                sides,
+                paragraph,
+                ("endParaRPr", Some(PARAGRAPH), RUN_PROPERTIES),
+                &picks,
+                source,
+            )?;
         }
-        end_properties(pair.sides, paragraph, end.or(design.as_ref()), colour)?;
+        for level in missing {
+            pair.not_followed(
+                STRUCTURE,
+                format!(
+                    "{place}paragraphs at level {}: the sample has none at that level; their formatting is the copy's",
+                    level + 1
+                ),
+            );
+        }
+        Ok(())
     }
-    if rest_changed(before, &canon(&mine.clone().close(), &pair.sides.copy())) {
-        pair.note(
-            None,
-            format!(
-                "{place}text laid out unlike the sample's ({} paragraph(s), the sample {}): formatting followed by \
-                 level",
-                copies.len(),
-                sample_paragraphs.len()
-            ),
-        );
-    }
-    for level in missing {
-        pair.not_followed(
-            STRUCTURE,
-            format!(
-                "{place}paragraphs at level {}: the sample has none at that level; their formatting is the copy's",
-                level + 1
-            ),
-        );
-    }
-    Ok(())
 }
 
 /// A paragraph's runs, breaks and fields.
@@ -215,14 +540,13 @@ fn level(paragraph: &Element) -> i64 {
         .map_or(0, |l| l.trim().parse().unwrap_or(0))
 }
 
-/// The run properties most of `items`' text is written with (the first of those weighing
-/// most); `None` where there is no text item but breaks, or the most is none.
-fn dominant(items: &[&Element]) -> Option<Element> {
+/// The first of `items` formatted as most of their text is (the first of those weighing most);
+/// `None` where there is no text item but breaks.
+fn dominant(items: &[&Element]) -> Option<usize> {
     let empty = Targets::default();
-    let mut weights: Vec<(Option<Canon>, f64, Option<&Element>)> = Vec::new();
-    for item in items.iter().filter(|i| local(i) != "br") {
-        let properties = child(item, "rPr");
-        let key = properties.map(|p| canon(p, &empty));
+    let mut weights: Vec<(Option<Canon>, f64, usize)> = Vec::new();
+    for (at, item) in items.iter().enumerate().filter(|(_, i)| local(i) != "br") {
+        let key = child(item, "rPr").map(|p| canon(p, &empty));
         #[allow(clippy::cast_precision_loss, reason = "a run's characters are far below 2^52")]
         let weight = match item.text_content().trim().chars().count() {
             0 => 0.5,
@@ -230,242 +554,21 @@ fn dominant(items: &[&Element]) -> Option<Element> {
         };
         match weights.iter_mut().find(|(k, _, _)| *k == key) {
             Some(slot) => slot.1 += weight,
-            None => weights.push((key, weight, properties)),
+            None => weights.push((key, weight, at)),
         }
     }
-    let mut best: Option<&(Option<Canon>, f64, Option<&Element>)> = None;
+    let mut best: Option<&(Option<Canon>, f64, usize)> = None;
     for entry in &weights {
         if best.is_none_or(|b| entry.1 > b.1) {
             best = Some(entry);
         }
     }
-    best.and_then(|(_, _, p)| p.cloned())
+    best.map(|(_, _, at)| *at)
 }
 
-/// The paragraph's properties made the sample's `design` (none where it has none), at
-/// `level` where given.
-fn paragraph_properties(
-    sides: &Sides<'_>,
-    paragraph: &mut Owned,
-    design: Option<&Element>,
-    level: Option<i64>,
-) -> Result<(), Unbrought> {
-    let new = design.map(|d| sides.bring(d)).transpose()?;
-    if let Some(at) = paragraph.place("pPr") {
-        paragraph.remove(at);
-    }
-    if let Some(new) = new {
-        let mut new = Owned::open(&new);
-        match level {
-            Some(0) => new.remove_attr("lvl"),
-            Some(level) => new.set_attr("lvl", &level.to_string()),
-            None => {}
-        }
-        let at = paragraph.first_after_text();
-        paragraph.insert(at, new);
-    }
-    Ok(())
-}
-
-/// The paragraph's end properties made the sample's `design`, the copy's own kept.
-fn end_properties(
-    sides: &Sides<'_>,
-    paragraph: &mut Owned,
-    design: Option<&Element>,
-    colour: Choice,
-) -> Result<(), Unbrought> {
-    let old = paragraph.read_child("endParaRPr");
-    let Some(design) = design else {
-        if colour == Choice::Keep && old.as_deref().and_then(fill_in).is_some() {
-            return Ok(());
-        }
-        if let Some(at) = paragraph.place("endParaRPr") {
-            paragraph.remove(at);
-        }
-        return Ok(());
-    };
-    let new = with_own(sides, Some(design), old.as_deref(), None, colour)?;
-    if let Some(at) = paragraph.place("endParaRPr") {
-        paragraph.remove(at);
-    }
-    let name = renamed(new.name(), "endParaRPr");
-    let new = Element::new(
-        name,
-        new.namespaces().to_vec(),
-        new.attributes().to_vec(),
-        new.children().to_vec(),
-    );
-    paragraph.insert_ordered(Some(PARAGRAPH), Owned::open(&new));
-    Ok(())
-}
-
-/// A run's properties made `item`'s: none where they are empty.
-fn set_run_properties(item: &mut Owned, properties: &Element) {
-    if let Some(at) = item.place("rPr") {
-        item.remove(at);
-    }
-    if !properties.attributes().is_empty() || !properties.children().is_empty() {
-        let at = item.first_after_text();
-        item.insert(at, Owned::open(properties));
-    }
-}
-
-/// `name`'s prefix and namespace with the local name `local`.
-fn renamed(name: &QName, local: &str) -> Arc<QName> {
-    Arc::new(QName::new(name.prefix(), local, name.namespace()))
-}
-
-/// `design` (a sample's run properties, or none) for a copy's run whose properties are
-/// `own`: the run's language and hyperlinks stay its own, and -- given the copy's `base`,
-/// its most used run properties -- whatever it states unlike that base (a bold word) too; its
-/// colour as `colour` chose.
-fn with_own(
-    sides: &Sides<'_>,
-    design: Option<&Element>,
-    own: Option<&Element>,
-    base: Option<&Element>,
-    colour: Choice,
-) -> Result<Element, Unbrought> {
-    let a = "http://schemas.openxmlformats.org/drawingml/2006/main";
-    let empty = Element::new(Arc::new(QName::new(Some("a"), "rPr", Some(a))), vec![], vec![], vec![]);
-    // the sample's hyperlinks are dropped before it is brought: their relationships are not
-    // carried (main's ruling follow-no-stray-rels-2026-12-09; 0.1 carried them, then dropped
-    // the links, leaving the relationships behind)
-    let design = match design {
-        Some(d) => sides.bring(
-            &d.with_children(Children::from_vec(
-                d.children()
-                    .iter()
-                    .filter(|n| !n.as_element().is_some_and(|e| OWN_CHILDREN.contains(&local(e))))
-                    .cloned()
-                    .collect(),
-            )),
-        )?,
-        None => empty.clone(),
-    };
-    let name = renamed(design.name(), "rPr");
-    let mut attributes = design.attributes().to_vec();
-    let kept: Vec<Node> = design
-        .children()
-        .iter()
-        .filter(|n| !n.as_element().is_some_and(|e| OWN_CHILDREN.contains(&local(e))))
-        .cloned()
-        .collect();
-    let mut body = Owned::open(&Element::new(
-        Arc::clone(&name),
-        design.namespaces().to_vec(),
-        vec![],
-        kept,
-    ));
-    for wanted in OWN_ATTRIBUTES {
-        attributes.retain(|a| !plain(a, wanted));
-        if let Some(value) = own.and_then(|o| o.attribute(None, wanted)) {
-            set(
-                &mut attributes,
-                &Attribute {
-                    name: Arc::new(QName::new(None, wanted, None)),
-                    value: Atom::from(value),
-                },
-            );
-        }
-    }
-    for item in own.into_iter().flat_map(|o| o.child_elements()) {
-        if OWN_CHILDREN.contains(&local(item)) {
-            body.insert_ordered(Some(RUN_PROPERTIES), Owned::open(item));
-        }
-    }
-    if base.is_some() || own.is_some() {
-        let mine = own.unwrap_or(&empty);
-        let usual = base.unwrap_or(&empty);
-        let nothing = Targets::default();
-        if canon(mine, &nothing) != canon(usual, &nothing) {
-            differences(mine, usual, &mut attributes, &mut body);
-        }
-    }
-    let fill = match colour {
-        Choice::Keep => Some(own.and_then(fill_in)),
-        Choice::Take => Some(fill_in(&design)),
-        Choice::Follow => None,
-    };
-    if let Some(fill) = fill {
-        while let Some(at) = fill_in(&body.clone().close()).and_then(|f| body.place(local(f))) {
-            body.remove(at);
-        }
-        if let Some(fill) = fill {
-            body.insert_ordered(Some(RUN_PROPERTIES), Owned::open(fill));
-        }
-    }
-    let closed = body.close();
-    Ok(Element::new(
-        name,
-        closed.namespaces().to_vec(),
-        attributes,
-        closed.children().to_vec(),
-    ))
-}
-
-/// What `mine` states unlike `usual`, laid over the new properties.
-fn differences(mine: &Element, usual: &Element, attributes: &mut Vec<Attribute>, body: &mut Owned) {
-    let mut names: Vec<&Attribute> = mine.attributes().iter().collect();
-    for extra in usual.attributes() {
-        if names.iter().all(|a| a.name != extra.name) {
-            names.push(extra);
-        }
-    }
-    for attribute in names {
-        let key = &attribute.name;
-        if key.namespace().is_none() && OWN_ATTRIBUTES.contains(&key.local()) {
-            continue;
-        }
-        let value = |e: &Element| e.attribute(key.namespace(), key.local()).map(str::to_owned);
-        let (theirs, usual_value) = (value(mine), value(usual));
-        if theirs == usual_value {
-            continue;
-        }
-        match theirs {
-            None => attributes.retain(|a| a.name != *key),
-            Some(v) => set(
-                attributes,
-                &Attribute {
-                    name: Arc::clone(key),
-                    value: Atom::from(v.as_str()),
-                },
-            ),
-        }
-    }
-    let mut kinds: Vec<&str> = Vec::new();
-    for e in mine.child_elements().chain(usual.child_elements()) {
-        if !OWN_CHILDREN.contains(&local(e)) && !kinds.contains(&local(e)) {
-            kinds.push(local(e));
-        }
-    }
-    let nothing = Targets::default();
-    for kind in kinds {
-        let a: Vec<&Element> = children(mine, kind).collect();
-        let b: Vec<&Element> = children(usual, kind).collect();
-        if a.len() == b.len() && a.iter().zip(&b).all(|(x, y)| canon(x, &nothing) == canon(y, &nothing)) {
-            continue;
-        }
-        while let Some(at) = body.place(kind) {
-            body.remove(at);
-        }
-        for item in a {
-            body.insert_ordered(Some(RUN_PROPERTIES), Owned::open(item));
-        }
-    }
-}
-
-/// Whether `attribute` is the plain (no namespace) `name`.
-fn plain(attribute: &Attribute, name: &str) -> bool {
-    attribute.name.namespace().is_none() && attribute.name.local() == name
-}
-
-/// `attribute` set: in its place where there is one of its name, else last.
-fn set(attributes: &mut Vec<Attribute>, attribute: &Attribute) {
-    match attributes.iter_mut().find(|a| a.name == attribute.name) {
-        Some(slot) => slot.value = attribute.value.clone(),
-        None => attributes.push(attribute.clone()),
-    }
+/// A text body's frame as compared.
+fn frame_of(body: &Canon) -> Vec<&Canon> {
+    body.children.iter().filter(|c| c.is("bodyPr")).collect()
 }
 
 /// Whether two text bodies as compared differ apart from their frame.

@@ -106,7 +106,24 @@ impl<'d> Revision<'d> {
             Some(was) => related(records, &was.line),
             None => related(records, &self.line),
         };
-        found.map(|record| record.under(&self.ids_from(&record.sample)))
+        found.map(|record| self.with_texts(record).under(&self.ids_from(&record.sample)))
+    }
+
+    /// `record`, its sample's texts as they are now where it is of an earlier release and that
+    /// slide is still there beside its revision.
+    fn with_texts(&self, record: &Record) -> Record {
+        let record = record.clone();
+        // (the sample itself is revised: what it is now tells nothing)
+        if record.has_texts() || record.sample.is(&self.sample) {
+            return record;
+        }
+        let package = self.deck.package();
+        let part = self.entry_of(&record.sample).map(|e| e.part.as_str());
+        let tree = part.and_then(|p| package.tree(p).ok().flatten());
+        match part.zip(tree) {
+            Some((part, tree)) => record.assuming(&Look::of(tree.root(), package, part)),
+            None => record,
+        }
     }
 
     /// The sample's own of a copy's `records`.
@@ -180,7 +197,7 @@ impl<'d> Revision<'d> {
             .filter(|(id, named)| held.get(id) == Some(named));
         let pairs: Vec<(String, String)> = shared.map(|(id, _)| (id.clone(), id)).collect();
         let look = Look::of(theirs.root(), self.deck.package(), &was.entry.part);
-        let record = Record::new(was.sample.clone(), &look, &pairs);
+        let record = Record::new(was.sample.clone(), &look, &pairs).assuming(&look);
         Ok(Some(record.under(&self.ids_from(&was.sample))))
     }
 

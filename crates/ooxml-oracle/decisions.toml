@@ -211,6 +211,10 @@ id = "follow-own-colours-2026-12-24"
 reason = "ppt_follow_sample keeps a colour a copy set itself (fill, outline, text, table cell: a value's step on a scale) where the sample's revision did not change the sample's, and where both changed keeps the copy's and says so (not_followed, kind colours); a slide duplicated or imported keeps the colours it was made with in a slide tag (UVRT_SAMPLE), so its package has a tags part more, and a copy without one keeps its colours and is said to; a text colour the sample changed reaches runs that state one (0.1 laid the sample's fill over every copy's and left such runs; round 74, request 7); main's ruling 2026-12-24"
 
 [[decision]]
+id = "follow-own-text-2026-12-25"
+reason = "ppt_follow_sample follows a changed text format (a run's size, weight, slant, line, face; a paragraph's alignment, spacing, bullet; a frame's or cell's margins, anchor, autofit) on each copy that did not set its own, one property at a time by what the copy's record (UVRT_SAMPLE, text) says the sample had; one copy's own does not hold back the others; in a text laid out unlike the sample's by the value replaced, as drawn, and named where the sample's texts of that value changed differently; a value the copy set itself that equals the recorded one counts as following; what is kept is said (not_followed, kind text; text_kept), and an earlier release's record keeps a run's stated value and says so once (0.1 kept every value a run stated in silence, replaced paragraphs and frames whole and spread one paragraph's format over its level; round 79); main's ruling 2026-12-25"
+
+[[decision]]
 id = "follow-restack-reported-2026-12-09"
 reason = "ppt_follow_sample: a restack that writes a copy is reported, the fewest shapes it moves each with what \"order\" (0.1 wrote it unreported); main's ruling on T5e-3b"
 
