@@ -30,6 +30,7 @@ use ooxml_base::pystr::casefold;
 use ooxml_base::pystr::py_space;
 use ooxml_sheets::address::{format_cell, format_range, format_sheet, Span};
 use ooxml_sheets::book::{SheetEntry, Table};
+use ooxml_sheets::formula::typed::After;
 use ooxml_sheets::source::{by_address, referring};
 use ooxml_sheets::write::{with_shared_strings, CellWrite};
 use ooxml_sheets::{Area, Cell, WorkbookWriter, MAX_ROW};
@@ -209,6 +210,12 @@ impl BookEdit for Append<'_> {
                     self.make_room(writer, &growth, &guarded)?;
                     Ok(targets)
                 },
+                Some(After {
+                    name: &table.name,
+                    sheet: &table.sheet,
+                    area: growth.grown,
+                    columns: &table.columns,
+                }),
                 |code, first| self.way_out(code, first, &growth),
             )
             .map_err(|error| {
