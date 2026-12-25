@@ -82,8 +82,9 @@ fancy-regex = "0.22"
 # Declared patterns in linear time (user decision 2026-12-02; DEPENDENCIES.md).
 regex = "1"
 regex-syntax = "0.8"
-# NFKC, as Python's unicodedata folds names (DEPENDENCIES.md; approved 2026-11-21).
-unicode-normalization = "=0.1.26"
+# NFKC, as Python's unicodedata folds names (DEPENDENCIES.md; approved 2026-11-21). A version with
+# another Unicode fails ooxml-tools' fold tests, which name the characters it changes.
+unicode-normalization = "0.1.26"
 ooxml-base = { path = "crates/ooxml-base" }
 ooxml-xml = { path = "crates/ooxml-xml" }
 ooxml-zip = { path = "crates/ooxml-zip" }
@@ -131,14 +132,14 @@ ooxml-python-session = { path = "crates/ooxml-python-session" }
 ooxml-data = { path = "crates/ooxml-data" }
 ooxml-tools-data = { path = "crates/ooxml-tools-data" }
 read-fonts = { version = "0.47", default-features = false, features = ["std"] }
-# The versions resvg-py 0.5.0 links (its Cargo.lock), exactly, so a PNG drawn here is the
-# PNG Python draws (decision 7; DEPENDENCIES.md).  resvg-py's features less `svgz` (an SVG
+# The versions resvg-py 0.5.0 links, so a PNG drawn here is the PNG Python draws (decision 7;
+# DEPENDENCIES.md).  resvg-py's features less `svgz` (an SVG
 # reaches the rasteriser as text, never gzipped).
 # Both patched in the repository (third_party/PATCHES.md): path dependencies, so the module's
 # sdist carries them.
 resvg = { path = "third_party/resvg", version = "=0.48.1", default-features = false, features = ["text", "system-fonts", "memmap-fonts", "raster-images"] }
 usvg = { path = "third_party/usvg", version = "=0.48.1", default-features = false, features = ["text", "system-fonts", "memmap-fonts"] }
-fontdb = { version = "=0.24.0", default-features = false, features = ["std", "fs", "memmap", "fontconfig"] }
+fontdb = { version = "0.24", default-features = false, features = ["std", "fs", "memmap", "fontconfig"] }
 # The data exports' column store (ooxml-data; DEPENDENCIES.md): Arrow's in-memory arrays and
 # its IPC encoding, with LZ4 buffer compression readable (lz4_flex named here only to turn on its
 # safe encoder and decoder, which arrow-ipc's `lz4` leaves off); blake3 for the cache's content
@@ -160,46 +161,46 @@ blake3 = "1.8"
 # The data queries' value counts (ooxml-data query: distinct, profile; DEPENDENCIES.md): a fast,
 # per-process seeded hash, already in Cargo.lock through hashbrown.
 foldhash = { version = "0.2", default-features = false, features = ["std"] }
-tiny-skia = { version = "=0.12.0", default-features = false, features = ["std", "simd", "png-format"] }
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd", "png-format"] }
 # The JPEG decoder resvg links (its `raster-images`), for a picture converted to sRGB before it
-# is rasterised (ooxml-raster `srgb`): no other crate, the same features.
-zune-jpeg = "=0.5.15"
+# is rasterised (ooxml-raster `srgb`): the one resvg links, the same features.
+zune-jpeg = "0.5.19"
 # The PNG encoder tiny-skia links (its `png-format`), for a slide's PNG written with fast
 # compression (ooxml-raster `PngEncoding::Fast`), and a picture's overview and tiles read and
-# written row by row (ooxml-prepare): the same version.
-png = "=0.18.1"
+# written row by row (ooxml-prepare).
+png = "0.18"
 # The SVG value parser usvg links, for a picture's drawn size read from its `transform`s
 # (ooxml-raster `scaling`), and for the path data a shape is made from (ooxml-drawingml
-# `freeform`: its `PathParser`, the grammar only): no other crate, the same version.
-svgtypes = "=0.16.1"
+# `freeform`: its `PathParser`, the grammar only): no other crate.
+svgtypes = "0.16.2"
 # The CSS of an SVG made into shapes (ooxml-drawingml svg_design): the version usvg already links
 # (user decision 2026-12-24; DEPENDENCIES.md).
-simplecss = "=0.2.2"
+simplecss = "0.2.2"
 # The header reader usvg links, for a GIF's or WebP's size read before its decode budget is
-# charged (ooxml-raster `budget`): no other crate, the same version.
-imagesize = "=0.15.0"
+# charged (ooxml-raster `budget`): no other crate.
+imagesize = "0.15"
 # A JPEG over its decode budget decoded at 1/2 to 1/8 size by its scaled IDCT (ooxml-raster
 # `reduce`, decision picture-budgets-2026-12-04); every other JPEG goes through zune-jpeg as
 # resvg decodes it; and a JPEG's overview (ooxml-prepare). Default features off (no rayon).
-jpeg-decoder = { version = "=0.3.2", default-features = false }
+jpeg-decoder = { version = "0.3", default-features = false }
 # A TIFF's first page read band by band (ooxml-prepare `tiff`, round 72 R4b, user OK 2026-12-19):
 # image-rs's decoder for its tags and its uncompressed, PackBits, LZW and Deflate strips; default
 # features off (its LZW and Deflate decoders, weezl and flate2, are already locked). Its CCITT and
 # JPEG strips are read raw and decoded by `fax` and our own JPEG decoder (supply-chain review:
 # agent-work round72/r4b).
-tiff = { version = "=0.11.3", default-features = false, features = ["lzw", "deflate"] }
-# A palette TIFF's LZW strips (tiff 0.11.3 does not decode a palette page): the version tiff
-# links, already locked; std only.
-weezl = { version = "=0.1.12", default-features = false, features = ["std"] }
+tiff = { version = "0.11", default-features = false, features = ["lzw", "deflate"] }
+# A palette TIFF's LZW strips (tiff 0.11.3 does not decode a palette page); std only. tiff and
+# gif still link weezl 0.1.
+weezl = { version = "0.2", default-features = false, features = ["std"] }
 # CCITT Group 4 and the 1-D codings' run tables (Group 3, Modified Huffman) for a fax TIFF.
-fax = "=0.2.7"
-# a WebP over its decode budget decoded whole to be halved (budget.rs): resvg's own, pinned as it links it
-image-webp = "=0.2.4"
-# a GIF's first frame decoded whole for its overview and tiles (ooxml-prepare): resvg's own, pinned as it links it
-gif = "=0.14.2"
+fax = "0.3"
+# a WebP over its decode budget decoded whole to be halved (budget.rs): the one resvg links
+image-webp = "0.2.5"
+# a GIF's first frame decoded whole for its overview and tiles (ooxml-prepare): the one resvg links
+gif = "0.14"
 # The outline reader usvg links, for a text's glyphs written as paths (ooxml-raster `outlines`):
-# no other crate, the same version and features, so each outline is the one resvg draws.
-skrifa = { version = "=0.44.0", default-features = false, features = ["std"] }
+# no other crate, the version usvg links, so each outline is the one resvg draws.
+skrifa = { version = "0.44", default-features = false, features = ["std"] }
 # A counting global allocator, for allocation counts only (user OK 2026-12-20, supply-chain review
 # agent-work efficiency-audit/e9b): ooxml-core's non-default feature `alloc-count` (the nightly
 # budgets build alone) and the dev-dependency of the PR-time allocation tests; never in a wheel.

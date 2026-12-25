@@ -178,13 +178,14 @@ fn header_size(data: &[u8]) -> Option<(u32, u32)> {
         let mut decoder = zune_jpeg::JpegDecoder::new(std::io::Cursor::new(data));
         decoder.decode_headers().ok()?;
         let info = decoder.info()?;
-        Some((u32::from(info.width), u32::from(info.height)))
+        // no height where a DNL marker after its data gives it ([`crate::budget`] refuses it)
+        (info.height > 0).then(|| (u32::from(info.width), u32::from(info.height)))
     }
 }
 
 /// `data` decoded as resvg decodes it (`resvg::image`, 0.48.1): a PNG by tiny-skia, a JPEG by
-/// zune-jpeg as RGBA; but a CMYK or YCCK JPEG, which zune-jpeg's RGBA leaves nearly
-/// transparent, by [`crate::reduce::jpeg`]'s conversion, its inks to sRGB.
+/// zune-jpeg as RGBA; but a CMYK or YCCK JPEG by [`crate::reduce::jpeg`]'s conversion, its inks
+/// to sRGB, as at every other level.
 fn decode(data: &[u8]) -> Option<Pixmap> {
     if data.get(..4) == Some(b"RIFF") && data.get(8..12) == Some(b"WEBP") {
         return webp(data);

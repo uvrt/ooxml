@@ -110,6 +110,15 @@ pub enum Reason {
     TimeZone,
 }
 
+/// What a defined name or a structured reference stands for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Named {
+    /// These cells.
+    Cells(Area),
+    /// An error of Excel's (the formula's own row of a table, outside its rows).
+    Error(ExcelError),
+}
+
 /// What a name that stands for no one area may rest on.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Reached {
@@ -225,20 +234,21 @@ pub trait Cells {
     /// Why the host does not give it, usually [`Reason::Reference`].
     fn sheet(&self, prefix: &str) -> Result<u32, Reason>;
 
-    /// The cells a defined name or a structured reference stands for in a formula at `at`.
+    /// What a defined name or a structured reference stands for in a formula at `at`.
     ///
     /// # Errors
-    /// Why the host does not give them, usually [`Reason::Reference`].
-    fn named(&self, text: &str, at: Cell) -> Result<Area, Reason>;
+    /// Why the host does not say, usually [`Reason::Reference`].
+    fn named(&self, text: &str, at: Cell) -> Result<Named, Reason>;
 
     /// The formula of the defined name `text`, which [`Cells::named`] does not give, where what
-    /// it comes to in a formula at `at` is a reference.
+    /// it comes to in a formula at `at` is a reference or a constant ([`Formula::constant`]).
     fn name_formula(&self, _text: &str, _at: Cell) -> Option<Arc<Formula>> {
         None
     }
 
-    /// The cells of the defined name (`Rate`, `Stock!Rate`) a text spells for `INDIRECT` in a
-    /// formula at `at`; `None` where Excel finds no reference by it.
+    /// The cells of the defined name (`Rate`, `Stock!Rate`) or the structured reference
+    /// (`Sales[Qty]`, without a sheet) a text spells for `INDIRECT` in a formula at `at`; `None`
+    /// where Excel finds no reference by it.
     ///
     /// # Errors
     /// Why the host does not say.

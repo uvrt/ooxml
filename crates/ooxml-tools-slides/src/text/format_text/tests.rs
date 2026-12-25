@@ -58,6 +58,7 @@ fn formatted(items: &[FormatTextItem]) -> String {
         .collect();
     let mut working = Working::new(deck.clone(), SeenIds::opened(package()), repo_office_tables());
     FormatTextEdit {
+        arguments: &arguments,
         judged: Mutex::default(),
         items: &checked,
         language: "en-US",
@@ -253,6 +254,7 @@ fn table_formatted(items: &[FormatTextItem]) -> Result<String, Value> {
     }
     let mut working = Working::new(deck.clone(), SeenIds::opened(package), repo_office_tables());
     FormatTextEdit {
+        arguments: &arguments,
         judged: Mutex::default(),
         items: &checked,
         language: "en-US",
@@ -362,6 +364,7 @@ fn formatted_body(package: &Package, items: &[FormatTextItem], part: &str, marke
         .collect();
     let mut working = Working::new(deck.clone(), SeenIds::opened(package.clone()), repo_office_tables());
     FormatTextEdit {
+        arguments: &arguments,
         judged: Mutex::default(),
         items: &checked,
         language: "en-US",
@@ -432,6 +435,7 @@ fn notes_are_formatted_as_0_1_formats_them() {
     let checked = vec![item(&call, &bold, 0).unwrap()];
     let mut working = Working::new(deck.clone(), SeenIds::opened(package), repo_office_tables());
     FormatTextEdit {
+        arguments: &arguments,
         judged: Mutex::default(),
         items: &checked,
         language: "en-US",
@@ -467,6 +471,7 @@ fn a_whole_table_is_found_again_on_the_version_the_edit_runs_on() {
         repo_office_tables(),
     );
     FormatTextEdit {
+        arguments: &arguments,
         judged: Mutex::default(),
         items: &items,
         language: "en-US",
@@ -491,6 +496,7 @@ fn formatted_with_notes(items: &[FormatTextItem]) -> (String, Value) {
         .collect();
     let mut working = Working::new(deck.clone(), SeenIds::opened(package()), repo_office_tables());
     let notes = FormatTextEdit {
+        arguments: &arguments,
         judged: Mutex::default(),
         items: &checked,
         language: "en-US",

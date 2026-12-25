@@ -7,7 +7,7 @@ mod common;
 
 use common::{at, number, Never, Sheets, SETUP};
 use ooxml_formula::grid::{push_column_letters, MAX_COLUMN, MAX_ROW};
-use ooxml_formula::{Calculation, Reason, Rests, Value};
+use ooxml_formula::{Calculation, ExcelError, Reason, Rests, Value};
 
 fn cause(value: &Value) -> (Reason, &str) {
     match value {
@@ -160,6 +160,22 @@ fn a_cause_never_says_the_text() {
     ] {
         assert_eq!(cause(&sheets.of(formula)), expected, "{formula}");
     }
+}
+
+/// A table's text is the host's as it stands, after the sheet, which has to be one: a `!` or a
+/// `:` in its brackets is its column's.
+#[test]
+fn a_table_in_a_text_is_the_hosts_with_all_its_signs() {
+    let mut sheets = sheets();
+    let direct = sheets.of("SUM(Rates)");
+    for text in ["Sales[a!b]", "D!Sales[a!b]", "'D'!Sales[a!b]  "] {
+        assert_eq!(sheets.of(&format!("SUM(INDIRECT(\"{text}\"))")), direct, "{text}");
+        assert_eq!(sheets.of(&format!("SUM(INDIRECT(\"{text}\",FALSE))")), direct, "{text}");
+    }
+    let nowhere = sheets.of("INDIRECT(\"Nowhere!Sales[a!b]\")");
+    assert_eq!(nowhere, Value::Error(ExcelError::Reference));
+    let spaced = sheets.of("INDIRECT(\"D! Sales[a!b]\")");
+    assert_eq!(cause(&spaced), (Reason::Unmeasured, "reference_text"));
 }
 
 #[test]

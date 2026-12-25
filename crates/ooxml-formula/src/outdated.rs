@@ -380,6 +380,10 @@ mod tests {
                     };
                     Refers::Formula(self.parsed.borrow_mut().read(text, on(1, 1)))
                 }
+                "A[x]" | "A[y]" | "B[x]" | "A[#All]" => Refers::Cells(Area {
+                    first: on(1, 1),
+                    last: on(2, 1),
+                }),
                 _ => Refers::Unknown,
             }
         }
@@ -445,6 +449,17 @@ mod tests {
         ];
         let expected = [true, true, true, true, true, true, true, true, false, false, true];
         assert_eq!(asked(&["1", "2"], &b, &[(9, 9)]), expected);
+    }
+
+    /// Of a table shorter than the other, `SUMIF` goes on below the column it is given.
+    #[test]
+    fn only_one_tables_columns_are_of_one_size() {
+        let b = [
+            "=NOPE(SUMIF(A[x],1,A[y]))",
+            "=NOPE(SUMIF(A[x],1,B[x]))",
+            "=NOPE(SUMIF(A[x],1,A[#All]))",
+        ];
+        assert_eq!(asked(&["1", "2"], &b, &[(9, 9)]), [false, true, true]);
     }
 
     #[test]

@@ -1,57 +1,23 @@
-142 equal
-names R!A8: reference "Tax" 'R'!A8
+497 equal
 names R!A9: reference "Turnover" 'R'!A9
 names R!A10: reference "Beside" 'R'!A10
 names R!A12: reference "Two" 'R'!A12
-names R!A13: reference "Gone" 'R'!A13
 shared R!F1: unmeasured "text_number" 'R'!F1
 shared R!F2: unmeasured "text_number" 'R'!F2
-tables T!D2: unsupported "Sales[[#This Row],[Qty]]" T!D2
-tables T!D3: unsupported "Sales[[#This Row],[Qty]]" T!D3
-tables T!F3: unsupported "Sales[[#This Row],[Qty]]" T!F3
-tables T!D4: unsupported "Sales[[#This Row],[Qty]]" T!D4
-tables T!F4: unsupported "Sales[Qty]" T!F4
-tables T!D5: unsupported "Sales[[#This Row],[Qty]]" T!D2
-tables T!F7: unsupported "Sales[[#This Row],[Qty]]" T!F7
-tables R!A1: unsupported "Sales[Qty]" 'R'!A1
-tables R!A2: unsupported "Sales[qty]" 'R'!A2
 tables R!A3: reference "Sales" 'R'!A3
-tables R!A4: unsupported "Sales[#Data]" 'R'!A4
-tables R!A5: unsupported "Sales[#All]" 'R'!A5
-tables R!A6: unsupported "Sales[#Headers]" 'R'!A6
-tables R!A7: unsupported "Sales[[#Headers],[Total]]" 'R'!A7
-tables R!A8: unsupported "Sales[[#Totals],[Total]]" 'R'!A8
-tables R!A9: unsupported "Sales[[Qty]:[Total]]" 'R'!A9
-tables R!A10: unsupported "Sales[[#All],[Qty]]" 'R'!A10
-tables R!A11: unsupported "Sales[[#Data],[#Totals],[Total]]" 'R'!A11
-tables R!A12: unsupported "Sales[[#Headers],[#Data],[Item]:[Qty]]" 'R'!A12
-tables R!A13: unsupported "Sales[Unit '#''x']]" 'R'!A13
-tables R!A14: unsupported "sales[#Totals]" 'R'!A14
-tables R!A15: unsupported "Sales[Qty]" 'R'!A15
-tables-empty R!A1: unsupported "Sales[]" 'R'!A1
-tables-reversed R!A1: unsupported "Sales[[Total]:[Qty]]" 'R'!A1
 references R!A14: unsupported "Dyn:Stock" 'R'!A14
 references R!A21: reference "ByRow" 'R'!A21
 references R!A22: reference "ByRow" 'R'!A22
 references R!A24: reference "Moves" 'R'!A24
 references R!A25: reference "Moves" 'R'!A25
 references R!A28: unsupported "Many" 'R'!A28
-references R!A29: reference "Tax" 'R'!A29
-references R!A30: reference "tax" 'R'!A30
-references R!A31: reference "Yes" 'R'!A31
 references R!A32: reference "Total" 'R'!A32
 references R!A33: reference "Twice" 'R'!A33
-references R!A34: reference "Bad" 'R'!A34
 references R!A48: reference "INDIRECT" 'R'!A48
-references-tables R!A1: unsupported "INDIRECT" 'R'!A1
-references-tables R!A2: unsupported "INDIRECT" 'R'!A2
-references-tables R!A3: unsupported "INDIRECT" 'R'!A3
-references-tables R!A4: unsupported "INDIRECT" 'R'!A4
-references-tables R!A5: unsupported "INDIRECT" 'R'!A5
-references-tables R!A6: unsupported "INDIRECT" 'R'!A6
-references-tables R!A7: unsupported "INDIRECT" 'R'!A7
-references-tables R!A8: unsupported "INDIRECT" 'R'!A8
-references-tables R!A9: unsupported "INDIRECT" 'R'!A9
-references-tables R!A10: unsupported "INDIRECT" 'R'!A10
-references-tables R!A11: unsupported "Sales[Qty]" 'R'!A11
-references-tables R!A12: unsupported "Sales[Qty]" 'R'!A12
+constants R!A41: reference "List" 'R'!A41
+constants R!A42: reference "List" 'R'!A42
+constants R!A43: reference "List" 'R'!A43
+constants R!A44: reference "List" 'R'!A44
+constants R!A45: reference "List" 'R'!A45
+constants R!A46: reference "List" 'R'!A46
+tables-own R!R3: unmeasured "INDIRECT" 'R'!R3
