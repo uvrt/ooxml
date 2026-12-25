@@ -76,7 +76,7 @@ fn package(bytes: &[u8]) -> Package {
 /// The deck saved, and what the save said of its redline.
 fn saved(s: &Session, d: &DocId) -> (Vec<u8>, Option<ooxml_session::RedlineSaved>) {
     let head = s.snapshot(d).unwrap();
-    let saved = s.save_at(d, head.any(), false).unwrap();
+    let saved = s.save_at(d, head.any(), ooxml_session::SaveHow::default()).unwrap();
     (saved.data, saved.facts.redline)
 }
 

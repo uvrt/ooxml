@@ -16,6 +16,7 @@ use crate::pages::PyPageSetup;
 use crate::rows::PyRowsStream;
 use crate::version::PyVersion;
 use ooxml_base::context::Timestamp;
+use ooxml_base::LocalMoment;
 use ooxml_fonts::{BundleError, FontBundle, OfficeTables};
 use ooxml_host::{CallAs, DeckFontCache, DeckFontDirs, Host, HostBuilder, HostSession, HostSettings, Opening};
 use ooxml_session::blobs::LimitError;
@@ -172,7 +173,9 @@ fn deck_font_cache() -> &'static Arc<DeckFontCache> {
 /// pictures (as read, prepared and halved), its backdrops, its pictures' passes, the fonts
 /// decks draw with, decks' embedded faces kept, and what sessions' documents keep against
 /// their budgets (`session_caches`, `session_memos`), workbooks' whole-sheet facts
-/// (`sheet_facts`), and the index and marks of sheets held as their rows (`sheet_rows`).
+/// (`sheet_facts`), the index and marks of sheets held as their rows (`sheet_rows`), and the
+/// values calculated for their formulas (`calculated_values`, which `session_caches` counts
+/// too: they are taken from the session's budget).
 /// Counts of what is alive, not of the process's memory: what the allocator keeps after a
 /// cache lets go is not counted.
 #[pyfunction]
@@ -515,6 +518,15 @@ type OutputRow = (
     Option<String>,
 );
 
+/// A moment and the application's time zone at it: seconds since 1970 UTC, microseconds into
+/// the second, and how many seconds more than UTC clocks show.
+type ZonedNow = (i64, u32, i64);
+
+fn local((seconds, micros, offset): ZonedNow) -> LocalMoment {
+    let nanos = micros.saturating_mul(1_000);
+    LocalMoment::of(Timestamp { seconds, nanos }, offset)
+}
+
 /// One application session of a host: its documents (`d1`...), blobs, outputs, image
 /// budgets, datasets, refs, retry keys and log. Every method lets go of the interpreter lock
 /// for its Rust work; any number of threads may use one session.
@@ -541,11 +553,12 @@ impl PyHostSession {
     }
 
     /// A call's roles and caller, as the bindings take them.
-    fn how(roles: Option<Vec<String>>, context: Option<&str>) -> PyResult<CallAs> {
+    fn how(roles: Option<Vec<String>>, context: Option<&str>, now: Option<ZonedNow>) -> PyResult<CallAs> {
         Ok(CallAs {
             roles: roles.map(roles_of).transpose()?,
             context: Some(object_of(context, "context")?).filter(|c| !c.is_empty()),
             date: None,
+            now: now.map(local),
         })
     }
 }
@@ -686,6 +699,16 @@ impl PyHostSession {
         Ok(compact(&Value::Array(listed)))
     }
 
+    /// What the opening of `doc` noticed and accepted, a sentence each.
+    ///
+    /// # Errors
+    /// `KeyError` for a document not open.
+    fn opening_warnings(&self, doc: &str) -> PyResult<Vec<String>> {
+        let id = self.doc(doc)?;
+        let found = self.inner.session().format_doc(&id).map_err(|e| to_py(&e))?;
+        Ok(found.opening_warnings())
+    }
+
     /// `doc` at its head version (an `ooxml_core.Version`, held while Python holds it).
     ///
     /// # Errors
@@ -803,7 +826,8 @@ impl PyHostSession {
     /// # Errors
     /// `KeyError` for a document not open; `ViewRefused` for a refusal (`invalid_arguments`
     /// for neither base given, `not_found` for a token this session does not hold with no
-    /// `base_data`, `not_supported` for a format that takes none).
+    /// `base_data`, `not_supported` for a format that takes none, `entangled` where a step of
+    /// this session's cannot be taken back first).
     #[pyo3(signature = (doc, data, *, base = None, base_data = None, editor))]
     fn refresh(
         &self,
@@ -837,14 +861,18 @@ impl PyHostSession {
         py.detach(|| session.close(&id)).map_err(|e| to_py(&e))
     }
 
-    /// `doc`'s bytes at its head and the state to open them again with.
+    /// `doc`'s bytes at its head and the state to open them again with. `now`: the moment of the
+    /// save, as [`Self::call`]'s.
     ///
     /// # Errors
     /// `KeyError` for a document not open; the package's error writing a part.
-    fn save(&self, py: Python<'_>, doc: &str) -> PyResult<SavedRow> {
+    #[pyo3(signature = (doc, *, now = None))]
+    fn save(&self, py: Python<'_>, doc: &str, now: Option<ZonedNow>) -> PyResult<SavedRow> {
         let id = self.doc(doc)?;
         let session = &self.inner;
-        let saved = py.detach(|| session.save(&id)).map_err(|e| to_py(&e))?;
+        let saved = py
+            .detach(|| session.save_as_of(&id, now.map(local)))
+            .map_err(|e| to_py(&e))?;
         Ok((
             saved.doc,
             saved.name,
@@ -921,11 +949,14 @@ impl PyHostSession {
 
     /// Run the tool `name` with `arguments` (JSON text) as `roles` (role names; `None`: the
     /// session's) for `context` (JSON text: the caller's), its writes dated `date`
-    /// (`2026-11-20T09:30:15Z`, the application's clock; `None`: the system's).
+    /// (`2026-11-20T09:30:15Z`, the application's clock; `None`: the system's); `now`: the same
+    /// moment with the application's zone at it, which `TODAY` and `NOW` give (`None`: not
+    /// calculated).
     ///
     /// # Errors
     /// `ValueError` for roles the session does not hold (the application's mistake).
-    #[pyo3(signature = (name, arguments, *, roles = None, context = None, date = None))]
+    #[pyo3(signature = (name, arguments, *, roles = None, context = None, date = None, now = None))]
+    #[allow(clippy::too_many_arguments)] // the binding's keywords
     fn call(
         &self,
         py: Python<'_>,
@@ -934,11 +965,11 @@ impl PyHostSession {
         roles: Option<Vec<String>>,
         context: Option<&str>,
         date: Option<String>,
+        now: Option<ZonedNow>,
     ) -> PyResult<Reply> {
         let how = CallAs {
-            roles: roles.map(roles_of).transpose()?,
-            context: Some(object_of(context, "context")?).filter(|c| !c.is_empty()),
             date,
+            ..Self::how(roles, context, now)?
         };
         let session = &self.inner;
         let (text, files, app) = py
@@ -968,7 +999,7 @@ impl PyHostSession {
     /// # Errors
     /// `KeyError` for a document not open; `ValueError` for options that are not a JSON
     /// object, or roles the session does not hold.
-    #[pyo3(signature = (doc, target, options = None, *, max_rows = None, roles = None, context = None))]
+    #[pyo3(signature = (doc, target, options = None, *, max_rows = None, roles = None, context = None, now = None))]
     #[allow(clippy::too_many_arguments)] // the binding's keywords, as call's
     fn read_cells(
         &self,
@@ -979,10 +1010,11 @@ impl PyHostSession {
         max_rows: Option<usize>,
         roles: Option<Vec<String>>,
         context: Option<&str>,
+        now: Option<ZonedNow>,
     ) -> PyResult<(Option<Py<PyAny>>, Option<String>)> {
         self.doc(doc)?;
         let options = object_of(options, "options")?;
-        let how = Self::how(roles, context)?;
+        let how = Self::how(roles, context, now)?;
         let session = &self.inner;
         let page_rows = match max_rows {
             Some(most) => most.div_ceil(most.div_ceil(ooxml_host::CELLS_PAGE_ROWS).max(1)).max(1),
@@ -1035,7 +1067,7 @@ impl PyHostSession {
     /// `ValueError` for a form that is none, options that
     /// are not a JSON object, or roles the session does not hold; `RowsRefused` for the
     /// read tool's refusal.
-    #[pyo3(signature = (doc, target, options = None, *, form = "values", page_rows = 10_000, roles = None, context = None))]
+    #[pyo3(signature = (doc, target, options = None, *, form = "values", page_rows = 10_000, roles = None, context = None, now = None))]
     #[allow(clippy::too_many_arguments)] // the binding's keywords, as call's
     fn read_rows(
         &self,
@@ -1047,6 +1079,7 @@ impl PyHostSession {
         page_rows: usize,
         roles: Option<Vec<String>>,
         context: Option<&str>,
+        now: Option<ZonedNow>,
     ) -> PyResult<PyRowsStream> {
         self.doc(doc)?;
         let (form, arrow) = match form {
@@ -1067,7 +1100,7 @@ impl PyHostSession {
             return Err(PyValueError::new_err("page_rows must be at least 1"));
         }
         let options = object_of(options, "options")?;
-        let how = Self::how(roles, context)?;
+        let how = Self::how(roles, context, now)?;
         let session = &self.inner;
         py.detach(|| session.rows(doc, target, &options, (form, page_rows), &how))
             .map(|reader| PyRowsStream::new(reader, arrow))

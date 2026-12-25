@@ -282,6 +282,144 @@ fn a_format_set_again_is_no_step_and_undo_keeps_their_shape() {
     );
 }
 
+/// `ask`'s reply, refused as `entangled`: its message. The deck stays as it was (its version,
+/// its history, its file: the same call gets the same answer) and takes the next edit; no key
+/// of the store's is in the reply, nor the name or words of the agent that made our change.
+fn entangled(s: &Session, d: &DocId, ask: impl Fn() -> Value) -> String {
+    let at = || {
+        (
+            s.snapshot(d).unwrap().version(),
+            s.numbers(d).unwrap(),
+            s.save(d).unwrap(),
+        )
+    };
+    let (before, reply) = (at(), ask());
+    assert_eq!(reply["error"]["code"], json!("entangled"), "{reply}");
+    let text = reply.to_string();
+    for hidden in ["Part(", "Content(", "Keys(", "Everything", "agent-a", "our words"] {
+        assert!(!text.contains(hidden), "{hidden}: {text}");
+    }
+    assert!(at() == before, "nothing changed");
+    assert_eq!(ask(), reply, "the same answer again");
+    add_text(s, &d.to_string(), 256, "an edit after it");
+    reply["error"]["message"].as_str().unwrap().to_owned()
+}
+
+/// `name` called by the agent `agent-a`, where the undo after it names no caller.
+fn as_a(s: &Session, name: &str, arguments: Value) {
+    let a = CallContext {
+        caller: ooxml_session::Caller::named("agent-a"),
+        ..CallContext::default()
+    };
+    ok(&Value::Object(s.call(name, arguments, &a).to_json()));
+}
+
+/// The deck, 1100 shapes on its first slide: a change of their order is more than is told shape
+/// by shape, so the slide is written whole.
+fn crowded() -> Vec<u8> {
+    let package = ooxml_opc::Package::open(Arc::from(DECK), &ooxml_opc::Limits::default()).unwrap();
+    let xml = String::from_utf8(package.read(SLIDE).unwrap().unwrap().to_vec()).unwrap();
+    let mut shapes = String::new();
+    for id in 1000..2100 {
+        shapes.push_str(&format!(
+            r#"<p:sp><p:nvSpPr><p:cNvPr id="{id}" name="Dot"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/></p:sp>"#
+        ));
+    }
+    let xml = xml.replace("</p:spTree>", &format!("{shapes}</p:spTree>"));
+    let tree = ooxml_xml::parse(xml.as_bytes(), &ooxml_xml::Limits::default()).unwrap();
+    package.with_tree(SLIDE, tree).unwrap().save().unwrap()
+}
+
+/// A session whose latest step, `agent-a`'s, wrote the first slide whole, then their shape on
+/// that slide come in; the session's token for the version before that step, and its file.
+fn written_whole_then_theirs() -> (Session, DocId, String, Vec<u8>) {
+    let s = session();
+    let d = open(&s, &crowded());
+    let order = |action: &str| {
+        let arguments = json!({"doc": d.to_string(), "targets": ["256.1"], "action": action});
+        as_a(&s, "ppt_arrange", arguments);
+    };
+    order("front");
+    let (before, file) = (token(&s, &d), s.save(&d).unwrap());
+    order("back");
+    let base = token(&s, &d);
+    let theirs = theirs(&s.save(&d).unwrap(), |o, doc| add_text(o, doc, 256, "their shape"));
+    let done = refresh(&s, &d, &base, theirs).unwrap();
+    assert!(done.changed && done.handed_back.is_empty(), "{:?}", done.handed_back);
+    (s, d, before, file)
+}
+
+#[test]
+fn a_refused_undo_with_no_caller_says_entangled_and_what_to_do() {
+    let (s, d, ..) = written_whole_then_theirs();
+    assert_eq!(
+        entangled(&s, &d, || call(&s, "undo", json!({"doc": d.to_string()}))),
+        "this session's latest change to d1 (ppt_arrange, version 2) is not the latest: refresh by editor=Ada \
+         changed d1 after it (version 3), and undoing it would take back what came after. Change it back with an \
+         edit, or ask whoever made the later change to undo it first"
+    );
+}
+
+#[test]
+fn a_refused_redo_with_no_caller_says_entangled_and_what_changed() {
+    let s = session();
+    let d = open(&s, DECK);
+    // (a step before it: a refresh's base is one the history still holds)
+    set_text(&s, &d.to_string(), "256.1", "a step before");
+    let (base, bytes) = (token(&s, &d), s.save(&d).unwrap());
+    let items = json!([{"target": "256.2", "text": "our words"}]);
+    as_a(&s, "ppt_set_text", json!({"doc": d.to_string(), "items": items}));
+    ok(&call(&s, "undo", json!({"doc": d.to_string()})));
+    let file = theirs(&bytes, |o, doc| set_text(o, doc, "256.2", "their words"));
+    refresh(&s, &d, &base, file).unwrap();
+    assert_eq!(
+        entangled(&s, &d, || call(&s, "undo", json!({"doc": d.to_string(), "redo": true}))),
+        "this session's undone change to d1 (version 2) cannot come back: ppt/slides/slide1.xml changed since the \
+         undo. Make the change again instead"
+    );
+}
+
+/// A version of theirs made before our step, touching what it wrote: our step would be taken
+/// back first, which an earlier version of theirs is in the way of.
+#[test]
+fn a_refresh_that_cannot_take_our_step_back_says_entangled_and_what_to_do() {
+    let (s, d, before, bytes) = written_whole_then_theirs();
+    let file = theirs(&bytes, |o, doc| set_text(o, doc, "256.2", "their words"));
+    let message = entangled(&s, &d, || {
+        let error = refresh(&s, &d, &before, file.clone()).unwrap_err();
+        json!({"error": error.to_tool_error().to_json()})
+    });
+    assert!(message.starts_with("their version cannot come in"), "{message}");
+    assert!(
+        message.contains("Open their file as a document of its own"),
+        "{message}"
+    );
+}
+
+/// An undo while a batch over several documents holds the deck: refused, to call again.
+#[test]
+fn a_refused_undo_beside_a_batch_over_several_documents_says_to_call_again() {
+    let s = session();
+    let d = open(&s, DECK);
+    set_text(&s, &d.to_string(), "256.2", "our words");
+    let format = s.format_doc(&d).unwrap();
+    let owner = ooxml_store::TxnOwner::new(7);
+    format.stored().open_group(owner).unwrap();
+    let undo = || call(&s, "undo", json!({"doc": d.to_string()}));
+    let refused = undo();
+    assert_eq!(refused["error"]["code"], json!("refused"), "{refused}");
+    let message = refused["error"]["message"].as_str().unwrap();
+    assert!(
+        message.contains("a batch over several documents is still running"),
+        "{message}"
+    );
+    let again = json!({"tool": "undo", "arguments": {"doc": "d1", "steps": 1}});
+    assert_eq!(refused["error"]["try_call"], again, "{refused}");
+    assert_eq!(undo(), refused, "the same answer again");
+    assert!(format.stored().drop_group(owner));
+    ok(&undo());
+}
+
 #[test]
 fn the_feed_shows_their_version() {
     let s = session();

@@ -498,8 +498,8 @@ impl FormatDoc for Word {
         Some(crate::feed::hosted(self, ask))
     }
 
-    fn save(&self, at: &AnyVersion, checked: bool) -> Result<ooxml_session::FormatSaved, SessionError> {
-        if let (true, Some(version)) = (checked, at.snapshot::<WordDoc>()) {
+    fn save(&self, at: &AnyVersion, how: ooxml_session::SaveHow) -> Result<ooxml_session::FormatSaved, SessionError> {
+        if let (true, Some(version)) = (how.checked, at.snapshot::<WordDoc>()) {
             let new = match self.delta(version) {
                 Ok(delta) => delta.new,
                 Err(error) => self.unreadable(&error).new.into_iter().map(|p| p.message).collect(),

@@ -314,6 +314,29 @@ def locale_of(locale: Any) -> Any:
     return locale
 
 
+def time_zone_of(given: Any) -> _dt.tzinfo | None:
+    """The time zone ``given`` is (``Toolbox(time_zone=)``, ``session(time_zone=)``): an IANA
+    name (``"Europe/Amsterdam"``), read by :mod:`zoneinfo`, or a ``tzinfo``; ``None``: none,
+    and nothing guesses one.  A name that is no zone is refused, and so is any name where
+    Python finds no time zone data."""
+    if given is None or isinstance(given, _dt.tzinfo):
+        return given
+    if not isinstance(given, str):
+        raise ArgumentTypeError('time_zone is an IANA time zone name ("Europe/Amsterdam") or a '
+                                f"datetime.tzinfo, not {type(given).__name__}")
+    import zoneinfo
+
+    try:
+        return zoneinfo.ZoneInfo(given)
+    except (ValueError, OSError):           # (ZoneInfoNotFoundError is a KeyError)
+        pass
+    except KeyError:
+        if not zoneinfo.available_timezones():
+            raise ArgumentError(f"time_zone: no time zone data here to read {given!r} from: install "
+                                "the system's (tzdata), or Python's tzdata package") from None
+    raise ArgumentError(f"time_zone: {given!r} is no IANA time zone name (\"Europe/Amsterdam\", "
+                        '"UTC")')
+
 
 #: The fields of ``numbers`` (the rules of ``check``'s numbers) the Rust host takes.
 NUMBER_FIELDS = ("ignore", "whole_numbers", "texts", "per_text")
@@ -355,6 +378,12 @@ class Session:
     the system's time.  With a fixed clock and a ``locale`` (its language and number
     separators are those of every document the session makes), the same edits save
     byte-identical documents in any session.
+
+    ``time_zone`` is where the user's day begins: an IANA name or a ``tzinfo``
+    (:func:`time_zone_of`).  With it ``TODAY()`` and ``NOW()``, and every formula that rests
+    on them, are calculated from the session's ``clock`` read once for each call -- one moment
+    for a whole batch, and for every page of one ``read_rows``.  ``None``, the default: they
+    are not calculated, and a reply says why (``time_zone``); the zone is never guessed.
     """
 
     #: The application's context of the calls made here: none (a :class:`SessionView`
@@ -364,7 +393,8 @@ class Session:
     def __init__(self, formats: Iterable[DocumentFormat] = (), *, clock: Clock | _dt.datetime | None = None,
                  limits: Limits | None = None, on_output: Callable[[Output], None] | None = None,
                  session_id: str | None = None, font_dirs: Any = None,
-                 locale: Any = None, roles: Any = None, numbers: Any = None) -> None:
+                 locale: Any = None, roles: Any = None, numbers: Any = None,
+                 time_zone: Any = None) -> None:
         self.id = session_id or uuid.uuid4().hex[:12]
         #: The roles whose calls the toolbox runs here; a call outside them is refused.
         self.roles: tuple[str, ...] = role_set(roles)
@@ -372,6 +402,8 @@ class Session:
         self.font_dirs: tuple[str, ...] | None = font_dirs_of(font_dirs)
         #: The regional settings of the session's documents; en-US unless given.
         self.locale: Any = locale_of(locale)
+        #: The time zone ``TODAY`` and ``NOW`` are calculated in (:func:`time_zone_of`).
+        self.time_zone: _dt.tzinfo | None = time_zone_of(time_zone)
         #: The application's rules for ``check``'s numbers, as the Rust host reads them
         #: (:func:`number_rules`).
         self.numbers: dict[str, Any] | None = number_rules(numbers)

@@ -19,6 +19,7 @@ use ooxml_base::pyfmt::repr_str;
 use ooxml_sheets::book::FormatKind;
 use ooxml_sheets::cells::{serial_text, ReadSettings};
 use ooxml_sheets::exact::{round_half_away, Ratio};
+use ooxml_sheets::source::Uncalculated;
 use ooxml_tools::datasets::{Cache, CACHE_EXTERNAL, CACHE_STATUSES};
 use serde_json::Value;
 use std::cmp::Ordering;
@@ -91,6 +92,8 @@ pub(super) struct Derived {
     pub(super) pivot_unlisted: Vec<Unlisted>,
     pub(super) source_key: Option<String>,
     pub(super) cache: Option<Cache>,
+    /// Why cells of the columns read are not calculated.
+    pub(super) uncalculated: Uncalculated,
     pub(super) date1904: bool,
     /// What a join, fill and split did, when the rows were staged.
     pub(super) staged: Staged,
@@ -209,6 +212,7 @@ pub(super) fn finish(
         source_key: sourcing.source_key(),
         cache: cache(&state.cache, sourcing),
         date1904: plan.date1904,
+        uncalculated: Uncalculated::default(),
         staged: Staged::default(),
     })
 }

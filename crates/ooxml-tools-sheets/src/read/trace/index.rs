@@ -8,11 +8,13 @@
 
 use super::finder::{findable, Finder};
 use crate::call::BookCall;
+use crate::read::calculate::served;
 use crate::read::found::table_value;
+use crate::read::kept::Kept;
 use crate::read::page::Shown;
 use crate::read::read_error;
 use ooxml_sheets::address::Row;
-use ooxml_sheets::source::{is_dotted_key, read_region, Region, RowKeys, SourceErrorKind};
+use ooxml_sheets::source::{is_dotted_key, read_region, Region, RowKeys, SourceErrorKind, Uncalculated};
 use ooxml_tools::ToolError;
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
@@ -50,17 +52,26 @@ pub(super) struct TraceIndex {
     listing: HashMap<String, Vec<(usize, String)>>,
     /// The keys past [`MAX_KEYS`] that were not looked for.
     pub(super) keys_cut: usize,
+    /// Why cells of the rows are not calculated.
+    pub(super) uncalculated: Uncalculated,
     finder: Finder,
 }
 
 impl TraceIndex {
-    /// The index of `call`'s workbook version: built once a version and kept with its
-    /// sources (0.1 kept one per workbook state), so a repeat call reads it as it is.
+    /// The index of `call`'s workbook version: built once a version, and again at a moment it
+    /// does not hold at, and kept with its sources (0.1 kept one per workbook state), so a
+    /// repeat call reads it as it is.
     ///
     /// # Errors
     /// A part that cannot be read.
     pub(super) fn of(call: &BookCall<'_>) -> Result<Arc<TraceIndex>, ToolError> {
-        call.sources.kept(|| TraceIndex::build(call))
+        let kept = call.sources.kept(|| Ok::<_, ToolError>(Kept::default()))?;
+        if let Some(known) = kept.get("", call.settings.now) {
+            return Ok(known);
+        }
+        let made = Arc::new(TraceIndex::build(call)?);
+        kept.keep(String::new(), Arc::clone(&made), call.resting());
+        Ok(made)
     }
 
     /// The index of `call`'s workbook, built now.
@@ -102,13 +113,17 @@ impl TraceIndex {
     /// `region`'s rows read into the index; its dotted keys added to `dotted`.
     fn read(&mut self, call: &BookCall<'_>, region: &Region, dotted: &mut HashSet<String>) -> Result<(), ToolError> {
         let table = region.whole_text();
-        let cells = read_region(call.book, region, (call.settings, call.sources)).map_err(|e| read_error(call, e))?;
+        let mut cells = read_region(call.tables(), region).map_err(|e| read_error(call, e))?;
+        served(call, &mut cells, 0..region.columns.len())?;
+        self.uncalculated.add(cells.uncalculated());
         // its rows named by key, its key column known; where several columns could be its
         // key, the first is looked for in text, its rows named by position
         let (keys, named) = match cells.row_keys(None) {
             Ok(keys) => (Some(keys), true),
-            Err(e) if matches!(e.kind, SourceErrorKind::Unreadable) => return Err(read_error(call, e)),
-            Err(_) => match cells.key_candidates().first() {
+            Err(e) if matches!(e.kind, SourceErrorKind::Unreadable | SourceErrorKind::Stopped) => {
+                return Err(read_error(call, e))
+            }
+            Err(_) => match cells.key_candidates().map_err(|e| read_error(call, e))?.first() {
                 Some(first) => (cells.row_keys(Some(first)).ok(), false),
                 None => (None, true),
             },

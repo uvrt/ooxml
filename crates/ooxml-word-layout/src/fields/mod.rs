@@ -86,34 +86,21 @@ fn cell_pages(layout: &DocumentLayout) -> HashMap<usize, usize> {
 }
 
 /// Every drawn line of a table cell's paragraph, as its block (the body's, cells
-/// included) and the page its part of its row is on, in page order.
+/// included) and the page its part of its row is on, in page order: counted in the layout
+/// the row was placed in (its room's, or the table's own).
 fn for_cell_lines(layout: &DocumentLayout, each: &mut dyn FnMut(usize, usize)) {
-    let items = &layout.flow.items;
     for page in &layout.pagination.pages {
-        let (start, end) = (&page.start, &page.end);
-        for index in start.item..(end.item + 1).min(items.len()) {
-            let Some(FlowItem::Table(t)) = items.get(index) else {
+        for placed in page.rows.iter().filter(|r| !r.row.header) {
+            let Some(FlowItem::Table(t)) = layout.flow.items.get(placed.item) else {
                 continue;
             };
-            let rows = t.flow.rows();
-            let first_row = if index == start.item { start.line } else { 0 };
-            let last_row = if index == end.item { end.line } else { rows };
-            for r in first_row..(last_row + 1).min(rows) {
-                for (c, stack) in t.flow.stacks(r).iter().enumerate() {
-                    let at = |p: &[crate::table::CellAt]| p.get(c).map_or(0, crate::table::CellAt::index);
-                    let lo = if index == start.item && r == start.line && !start.part.is_empty() {
-                        at(&start.part)
-                    } else {
-                        0
-                    };
-                    let hi = match (index == end.item && r == end.line, end.part.is_empty()) {
-                        (true, false) => at(&end.part),
-                        (true, true) => 0,
-                        (false, _) => stack.len(),
-                    };
-                    for block in stack.get(lo..hi).unwrap_or_default().iter().flatten() {
-                        each(t.block + block, page.page);
-                    }
+            let row = &placed.row;
+            let at = |p: &[crate::table::CellAt], c: usize| p.get(c).map_or(0, crate::table::CellAt::index);
+            for (c, stack) in placed.flow(t).stacks(row.row).iter().enumerate() {
+                let lo = if row.continued { at(&row.start, c) } else { 0 };
+                let hi = if row.split { at(&row.end, c) } else { stack.len() };
+                for block in stack.get(lo..hi).unwrap_or_default().iter().flatten() {
+                    each(t.block + block, page.page);
                 }
             }
         }

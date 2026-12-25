@@ -5,6 +5,7 @@
 //!
 //! Must not: give a rule's formulas or a list's values unasked.
 
+use super::calculate::list_said;
 use super::found::Found;
 use super::read_error;
 use crate::call::BookCall;
@@ -36,10 +37,7 @@ pub(super) fn validations(
         let Some(sheet) = call.book.sheets().iter().find(|s| s.name == name) else {
             continue;
         };
-        let rules = call
-            .regions
-            .validations(call.book, call.sources, call.settings, sheet)
-            .map_err(|e| read_error(call, e))?;
+        let rules = call.tables().validations(sheet).map_err(|e| read_error(call, e))?;
         for rule in rules {
             if !rule.rule.areas.iter().any(|a| overlaps(*a, part)) || !seen.insert((rule.sheet.clone(), rule.index)) {
                 continue;
@@ -119,6 +117,7 @@ fn rule_json(rule: &ValidationRule, formulas: bool) -> Map<String, Value> {
         if list.cut {
             out.insert("cut".into(), Value::Bool(true));
         }
+        list_said(&mut out, &list.uncalculated);
         if !list.uses.is_empty() {
             out.insert(
                 "uses".into(),

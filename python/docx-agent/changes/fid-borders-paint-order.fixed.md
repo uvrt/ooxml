@@ -1,0 +1,3 @@
+- A table nested in a shaded cell keeps its borders when rendered: before, the cell's shading was drawn over them. Its borders and shading now stop at the edges of its cell, as on Word's screen; its text is still drawn whole.
+- A cell under a border thinner than its neighbour's is shaded up to its own border, and the borders below a table's last row all start at the same height.
+- A paragraph with borders or shading that wraps beside a drawing, or goes on in another text column, keeps its bottom border and has its own box in each column.

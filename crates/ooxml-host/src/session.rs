@@ -13,7 +13,7 @@
 use crate::catalogue::{Catalogue, Entry, Own, Seamed};
 use crate::own::{specs, SessionTools};
 use crate::records::{CallRecord, RetryKeys};
-use ooxml_base::Context;
+use ooxml_base::{Context, LocalMoment};
 use ooxml_session::blobs::{BlobLimits, BlobStore, LimitError};
 use ooxml_session::datasets::{DatasetLimits, DatasetStore};
 use ooxml_session::numbers::NumberRules;
@@ -324,6 +324,9 @@ pub struct CallAs {
     /// new document's creation: `2026-11-20T09:30:15Z`), its own clock's as it read it for
     /// the call; `None`: the session's clock.
     pub date: Option<String>,
+    /// The moment of the call in the application's time zone, from the same reading of its
+    /// clock ([`CallContext::now`]).
+    pub now: Option<LocalMoment>,
 }
 
 /// One application session of a host.

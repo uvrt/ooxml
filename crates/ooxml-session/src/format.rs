@@ -17,7 +17,7 @@ use crate::context::CallCancel;
 use crate::problems::{Problem, Validation};
 use crate::{CallContext, DocKind, Opened, Registry, SessionError, StoredDoc};
 use ooxml_base::pyfmt::repr_str;
-use ooxml_base::Context;
+use ooxml_base::{Cancel, Context, LocalMoment};
 use ooxml_numfmt::Locale;
 use ooxml_opc::Package;
 use ooxml_store::{DocModel, OpTxn, Snapshot, StoreConfig};
@@ -356,21 +356,49 @@ pub type OwnFact = Result<(String, Map<String, Value>), ToolError>;
 /// `(address, record)`, in the document's order.
 pub type KeptRecords = Vec<(String, Map<String, Value>)>;
 
+/// How a source is read ([`FormatDoc::source`]).
+#[derive(Clone, Copy)]
+pub struct SourceRead<'a> {
+    /// What stops the call.
+    pub cancel: &'a dyn Cancel,
+    /// The call's moment ([`CallContext::now`]).
+    pub now: Option<LocalMoment>,
+}
+
+/// How a document is saved ([`FormatDoc::save`]).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SaveHow {
+    /// The save gate first: the save refused where the format finds problems the document did
+    /// not open with ([`SessionError::NewProblems`]).
+    pub checked: bool,
+    /// The moment of the save in the application's time zone ([`CallContext::now`]), which a
+    /// workbook's `TODAY` and `NOW` give.
+    pub now: Option<LocalMoment>,
+}
+
 /// One open document as its format keeps it.
 pub trait FormatDoc: Send + Sync + 'static {
     /// Its versions and history: the head, numbered states, undo and redo, who made each
     /// step, step groups.
     fn stored(&self) -> &dyn StoredDoc;
 
+    /// What the document's opening noticed and accepted, for the application (a declared
+    /// table's keys that could not be checked): a sentence each, the same as long as it is
+    /// open; none by default.
+    fn opening_warnings(&self) -> Vec<String> {
+        Vec::new()
+    }
+
     /// The rows `address` names at the version `at`, read for another document's call (a
     /// source, design section 5): `None` where its format takes no such address (by
-    /// default: docx takes none; [`no_source`] words the refusal).
+    /// default: docx takes none; [`no_source`] words the refusal). What reading them
+    /// calculates stops, and takes as now, what `how` says.
     ///
     /// # Errors
     /// The format's refusal of an address of its prefix that names no rows (`not_found`
     /// with the names there are).
-    fn source(&self, at: &AnyVersion, address: &str) -> Option<Result<Dataset, ToolError>> {
-        let _ = (at, address);
+    fn source(&self, at: &AnyVersion, address: &str, how: SourceRead<'_>) -> Option<Result<Dataset, ToolError>> {
+        let _ = (at, address, how);
         None
     }
 
@@ -393,9 +421,15 @@ pub trait FormatDoc: Send + Sync + 'static {
     ///
     /// # Errors
     /// As [`FormatDoc::source`], and the format's refusal of more than `max_cells` values.
-    fn source_within(&self, at: &AnyVersion, address: &str, max_cells: usize) -> Option<Result<Dataset, ToolError>> {
+    fn source_within(
+        &self,
+        at: &AnyVersion,
+        address: &str,
+        max_cells: usize,
+        how: SourceRead<'_>,
+    ) -> Option<Result<Dataset, ToolError>> {
         let _ = max_cells;
-        self.source(at, address)
+        self.source(at, address, how)
     }
 
     /// An application's paged bulk read of its rows at `at` (round 69, PR3: `read_rows`),
@@ -467,13 +501,11 @@ pub trait FormatDoc: Send + Sync + 'static {
         None
     }
 
-    /// Its bytes at the version `at`, untouched entries copied raw; `checked`: the save gate
-    /// first, the save refused where the format finds problems the document did not open
-    /// with ([`SessionError::NewProblems`]).
+    /// Its bytes at the version `at`, untouched entries copied raw ([`SaveHow`]).
     ///
     /// # Errors
     /// The save gate's refusal; the package's error writing a part.
-    fn save(&self, at: &AnyVersion, checked: bool) -> Result<crate::FormatSaved, SessionError>;
+    fn save(&self, at: &AnyVersion, how: SaveHow) -> Result<crate::FormatSaved, SessionError>;
 
     /// The application's ask of its redline ([`crate::RedlineAsk`]): the answer; `None`
     /// where its format keeps none (by default).

@@ -200,6 +200,10 @@ pub struct LaidPage {
     /// The paragraphs broken again before it, from its first item on: what laying it out
     /// again starts from.
     pub lines_before: LineStore,
+    /// The room the table it starts in was placed in before it, where it goes on in one.
+    pub room_before: Option<crate::table::RoomAt>,
+    /// The room the table it ends in was placed in, for the next page.
+    pub room_after: Option<crate::table::RoomAt>,
     /// Its paragraphs broken again, as it placed them.
     pub broken: LineStore,
     /// Where its body's stack ends (`page.body_end`): its last column's, on a page of
@@ -307,6 +311,8 @@ impl LaidPage {
             bands: Vec::new(),
             wraps: Vec::new(),
             lines_before: LineStore::new(),
+            room_before: None,
+            room_after: None,
             broken: LineStore::new(),
             body_end: Px::ZERO,
             columns: Vec::new(),
@@ -462,6 +468,22 @@ pub struct Resume {
     pub carry: NoteRest,
     /// The paragraphs broken again before it, from its first item on.
     pub lines: LineStore,
+    /// The room the table it starts in was placed in before it.
+    pub room: Option<crate::table::RoomAt>,
+}
+
+impl Resume {
+    /// The flow's start.
+    fn start() -> Resume {
+        Resume {
+            position: Position::default(),
+            page: 0,
+            number: 0,
+            carry: Arc::from(Vec::new()),
+            lines: LineStore::new(),
+            room: None,
+        }
+    }
 }
 
 /// Lays pages out from a start until the end, a stop, or until a caller says the rest is
@@ -488,13 +510,8 @@ impl<'a> Paginator<'a> {
             mut number,
             mut carry,
             lines,
-        } = resume.unwrap_or(Resume {
-            position: Position::default(),
-            page: 0,
-            number: 0,
-            carry: Arc::from(Vec::new()),
-            lines: LineStore::new(),
-        });
+            mut room,
+        } = resume.unwrap_or_else(Resume::start);
         cx.lines.replace(lines);
         let mut first = true;
         // Where told to stop: pages the layout's caller drops, no state to go on from.
@@ -508,6 +525,7 @@ impl<'a> Paginator<'a> {
                 number,
                 carry: Arc::clone(&carry),
                 lines: lines_before.clone(),
+                room,
             };
             if !first && until(&state) {
                 return (out, Some(state));
@@ -517,7 +535,7 @@ impl<'a> Paginator<'a> {
             let info = self.page_info(&position, &mut page, &mut number, &mut out.info);
             out.info.push(info);
             let story = PageStory { kind: info.story, page };
-            let laid = cx.lay_page(&position, story, &carry, page);
+            let laid = cx.lay_page(&position, story, (&carry, room), page);
             let mut laid = match laid.map_err(|(mut laid, stopped)| {
                 laid.lines_before = lines_before.clone();
                 (laid, stopped)
@@ -541,6 +559,7 @@ impl<'a> Paginator<'a> {
                 .map(|(k, v)| (*k, Arc::clone(v)))
                 .collect();
             position = laid.end.clone();
+            room = laid.room_after;
             carry = Arc::clone(&laid.carry_out);
             page += 1;
             if !carry.is_empty() && laid.forced && cx.mode15 {
@@ -622,6 +641,10 @@ impl<'a> Paginator<'a> {
     }
 }
 
+/// What a page goes on with from the one before: the lines of notes it could not hold, and
+/// the room of the table it ended in.
+type Carry<'c> = (&'c NoteRest, Option<crate::table::RoomAt>);
+
 impl PageContext<'_> {
     /// One page from `start`: laid out, or laid out up to where the layout stops.
     #[allow(clippy::result_large_err)]
@@ -629,7 +652,7 @@ impl PageContext<'_> {
         &self,
         start: &Position,
         story: PageStory,
-        carry: &NoteRest,
+        carry: Carry<'_>,
         page: usize,
     ) -> Result<LaidPage, (LaidPage, Stopped)> {
         if self.sections.any_multi_column() {

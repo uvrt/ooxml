@@ -124,7 +124,7 @@ pub(crate) fn page_svg(
 pub(crate) fn feed_raised(error: &ooxml_tools::ToolError) -> PyErr {
     match error.code() {
         ErrorCode::Failure(Failure::Timeout) => PyTimeoutError::new_err(error.message().to_owned()),
-        ErrorCode::Refusal(_) => ViewRefused::new_err((
+        ErrorCode::Refusal(_) | ErrorCode::Failure(Failure::Entangled) => ViewRefused::new_err((
             error.code().as_str(),
             error.message().to_owned(),
             error.to_json().to_string(),

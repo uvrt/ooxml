@@ -105,6 +105,7 @@ fn open_document(call: &OwnCall<'_>) -> Result<ToolResult, ToolError> {
         data.insert("summary".into(), Value::Object(summary));
     }
     let mut done = Done::new(format!("Opened {} as {id} ({})", opened.name(), opened.kind().as_str()));
+    done.warnings = format.opening_warnings();
     done.created.push(id.to_string());
     done.data = Some(Value::Object(data).into());
     Ok(of_document(call, &id, done))
@@ -240,6 +241,7 @@ fn new_document(call: &OwnCall<'_>) -> Result<ToolResult, ToolError> {
     };
     let mut done = Done::new(summary);
     done.warnings = warnings;
+    done.warnings.extend(doc.iter().flat_map(|f| f.opening_warnings()));
     done.created.push(id.to_string());
     done.data = Some(Value::Object(data).into());
     Ok(of_document(call, &id, done))

@@ -73,9 +73,9 @@ Sheet: Sales (A1:F3) (hidden)
   shows them (`=A6+$A$1` in B6, `=A7+$A$1` in B7). Where the text is withheld (it holds a
   term the workbook redacts) or cannot be known, the cell is `` `=…` ``.
   `counters()["formulas_unsaved"]` counts these cells. A formula with a saved value is
-  written as its value, as before. `xlsx_read` (its `formula`, `cache: "absent"` and
-  `no_cached_value` marks), `read_rows` (`null`) and copies into a document or deck (saved
-  values only) are unchanged.
+  written as its value, as before. Nothing is calculated here, because that would hold whole
+  sheets in memory: open the workbook in a session, whose `xlsx_read`, `read_rows` and copies
+  into a document or deck give calculated values.
 - **Its drawings' pictures and charts**, after the table, in anchor order (by row, then
   column; an absolute anchor last):
   - a picture, as a Markdown image to its media part, with the shape's name as its title;

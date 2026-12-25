@@ -17,6 +17,7 @@
 //!
 //! Must not: lay out or paint, or say anything docx2svg does not.
 
+use crate::page_said::TablesSaid;
 use ooxml_base::Locale;
 use ooxml_word_layout::fields::styleref::{body_style_texts, StyleSearch};
 use ooxml_word_layout::fields::update::PageNumbers;
@@ -109,7 +110,7 @@ pub fn said(
     }
     document_notes(document, &mut out);
     let mut pages = PageWalk {
-        tables: HashSet::new(),
+        tables: TablesSaid::new(),
         stories: HashSet::new(),
         paragraphs: std::sync::Arc::clone(layout.body_paragraphs()),
         drawn: false,
@@ -125,7 +126,7 @@ pub fn said(
             .any(|b| blocks_hold_drawing(b));
     let mut walk = memo.walk();
     for page in 0..layout.page_count() {
-        let mut body = |out: &mut Said, tables: &mut HashSet<usize>| {
+        let mut body = |out: &mut Said, tables: &mut TablesSaid| {
             std::mem::swap(&mut pages.tables, tables);
             pages.drawn = everywhere;
             pages.body(model, layout, page, out);
@@ -152,6 +153,27 @@ pub fn said(
     out
 }
 
+/// The layouts the rows of table `item` on page `laid` were placed in, each once: on a page
+/// the table goes on to, those of rooms alone (its own was said of where it begins).
+fn placed_layouts<'l>(
+    laid: &'l ooxml_word_layout::paginate::LaidPage,
+    (item, t): (usize, &'l ooxml_word_layout::flow::TableItem),
+    begins: bool,
+) -> Vec<&'l MeasuredTable> {
+    let mut found: Vec<&std::sync::Arc<dyn ooxml_word_layout::table::TableFlow>> = Vec::new();
+    for row in laid
+        .rows
+        .iter()
+        .filter(|r| r.item == item && (begins || r.room.is_some()))
+    {
+        let flow = row.flow(t);
+        if !found.iter().any(|f| std::sync::Arc::ptr_eq(f, flow)) {
+            found.push(flow);
+        }
+    }
+    found.iter().filter_map(|f| f.as_any().downcast_ref()).collect()
+}
+
 /// The floating drawings in a table's cells on a page positioned as no probe measured in a
 /// cell (`_cell_anchors`' approximations), in the order its rows draw them.
 fn cell_drawings(
@@ -171,11 +193,9 @@ fn cell_drawings(
     };
     let mut all: Option<Vec<std::sync::Arc<Paragraph>>> = None;
     for row in laid.rows.iter().filter(|r| r.item == item) {
-        let table = match &row.room {
-            Some(room) => room.flow.as_any().downcast_ref::<MeasuredTable>(),
-            None => t.flow.as_any().downcast_ref::<MeasuredTable>(),
+        let Some(table) = row.flow(t).as_any().downcast_ref::<MeasuredTable>() else {
+            continue;
         };
-        let Some(table) = table else { continue };
         for line in table.anchored_lines(&row.row, 0) {
             for a in line.entry.drawings.anchors.iter().filter(|a| a.line == line.line) {
                 let Some(why) = line.entry.drawings.approximated((a.run, a.index)) else {
@@ -417,7 +437,7 @@ fn column_carry_on(
 /// A walk of the pages: the body's paragraphs (cells included), and the tables said of
 /// already.
 struct PageWalk {
-    tables: HashSet<usize>,
+    tables: TablesSaid,
     /// The stories said of already, by section.
     stories: HashSet<(usize, Text)>,
     paragraphs: std::sync::Arc<[std::sync::Arc<Paragraph>]>,
@@ -573,42 +593,36 @@ impl PageWalk {
         number: Option<usize>,
         out: &mut Said,
     ) {
-        let Some(table) = t.flow.as_any().downcast_ref::<MeasuredTable>() else {
-            return;
-        };
         let names = &layout.document.names;
         let Some(Block::Table(model_table)) = layout.document.body.get(t.body) else {
             return;
         };
         let path = &*table_path(names, model_table);
         overflowed_rows(names, (laid, item, path), number, out);
-        if !self.tables.insert(item) {
+        let begins = !self.tables.contains_key(&item);
+        let said = std::sync::Arc::make_mut(self.tables.entry(item).or_default());
+        for table in placed_layouts(laid, (item, t), begins) {
+            if let Some(why) = &table.approximation {
+                let message = format!(
+                    "{path} is laid out by approximate rules, the measured ones refusing it ({why}); what each \
+                     approximates is reported with it"
+                );
+                if said.insert((path.to_owned(), message.clone())) {
+                    let key = model_table.key;
+                    out.approximate("table", &message, number, Some(At { path, key }));
+                }
+            }
+            for found in table.approximated.iter().filter(|a| a.reason != "placeholder") {
+                let found_path = found.at.named(names);
+                let key = found.at.anchor().filter(|a| a.sub == Sub::Whole).map(|a| a.block);
+                if said.insert((found_path.to_string(), found.message.clone())) {
+                    let at = At { path: &found_path, key };
+                    out.approximate(found.reason, &found.message, number, Some(at));
+                }
+            }
+        }
+        if !begins {
             return;
-        }
-        if let Some(why) = &table.approximation {
-            let message = format!(
-                "{path} is laid out by approximate rules, the measured ones refusing it ({why}); what each \
-                 approximates is reported with it"
-            );
-            out.approximate(
-                "table",
-                &message,
-                number,
-                Some(At {
-                    path,
-                    key: model_table.key,
-                }),
-            );
-        }
-        for found in table.approximated.iter().filter(|a| a.reason != "placeholder") {
-            let found_path = found.at.named(names);
-            let key = found.at.anchor().filter(|a| a.sub == Sub::Whole).map(|a| a.block);
-            out.approximate(
-                found.reason,
-                &found.message,
-                number,
-                Some(At { path: &found_path, key }),
-            );
         }
         let resolved = model.resolve_table(&layout.document, model_table);
         if resolved.mismatched.is_empty() {

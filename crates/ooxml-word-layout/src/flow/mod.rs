@@ -633,6 +633,7 @@ impl<'a, 'm> FlowMaker<'a, 'm> {
         let job = TableJob {
             table,
             section: geometry,
+            sized: None,
             previous: previous.as_deref(),
             labels: &labels,
         };

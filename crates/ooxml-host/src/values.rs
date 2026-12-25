@@ -17,11 +17,13 @@
 
 use crate::catalogue::Entry;
 use crate::session::HostSession;
+use ooxml_base::LocalMoment;
 use ooxml_session::datasets::{CallDatasetAccess, CallDatasets, DatasetStore, DocMeta, OpenSource};
 use ooxml_session::facts::{
     expand_arguments, known_prefixes, not_own, one_value, qualify_text, walk_texts, FactEnv, OwnValue,
 };
 use ooxml_session::sources::{offered, CallSources, FormatMerge, FormatOpen, FormatSources, SourceHost};
+use ooxml_session::SourceRead;
 use ooxml_session::{AnyVersion, CallContext, CallRefs, DocId, Format, FormatDoc, RefTable};
 use ooxml_store::OpTxn;
 use ooxml_tools::datasets::{dataset_id, row_range, DATASET_PREFIX};
@@ -102,7 +104,7 @@ pub(crate) struct OwnRefs<'a> {
 
 impl HostSession {
     /// Steps 6 to 8 for a call of `entry` on `doc` (`None`: a call naming no document) with
-    /// `arguments` (refs resolved; `own`: what its own references are read with): its
+    /// `arguments` (refs resolved), at the moment `now` (`own`: what its own references are read with): its
     /// sources qualified, its datasets checked, its references written, what its format
     /// reads of its sources resolved; what it names noted in `datasets`.
     ///
@@ -112,7 +114,7 @@ impl HostSession {
         &self,
         entry: &Entry,
         doc: Option<&str>,
-        arguments: Map<String, Value>,
+        (arguments, now): (Map<String, Value>, Option<LocalMoment>),
         retry: &dyn GivenCall,
         datasets: &mut CallDatasets,
         own: Option<OwnRefs<'_>>,
@@ -127,7 +129,7 @@ impl HostSession {
             });
         }
         let opens = self.opens();
-        let host = sources_of(&self.host.formats, &opens, retry);
+        let host = sources_of(&self.host.formats, &opens, retry, self.source_read(now));
         // (the session's datasets as they stand: read without the stores' lock held)
         let store: DatasetStore = self.stores().datasets.clone();
         let heads = |d: &str| opens.iter().find(|o| o.handle == d).map(|o| o.at.number());
@@ -200,16 +202,25 @@ impl HostSession {
         })
     }
 
+    /// How a call at the moment `now` reads its sources.
+    pub(crate) fn source_read(&self, now: Option<LocalMoment>) -> SourceRead<'_> {
+        SourceRead {
+            cancel: &*self.session.context().cancel,
+            now,
+        }
+    }
+
     /// `read` run with what a reference writes in this session (the dispatcher's `Call.fact`):
     /// the text of the value an address names (`d:x/North/avg:0.0`, `d2/t:Scores/door/mean`),
     /// every open document held for reading; the refusal's message where it is refused.
     pub(crate) fn with_facts<R>(
         &self,
         retry: &dyn GivenCall,
+        now: Option<LocalMoment>,
         read: impl FnOnce(&dyn Fn(&str) -> Result<String, String>) -> R,
     ) -> R {
         let opens = self.opens();
-        let host = sources_of(&self.host.formats, &opens, retry);
+        let host = sources_of(&self.host.formats, &opens, retry, self.source_read(now));
         let store: DatasetStore = self.stores().datasets.clone();
         let heads = |d: &str| opens.iter().find(|o| o.handle == d).map(|o| o.at.number());
         let held: Vec<String> = opens.iter().map(|o| o.handle.clone()).collect();
@@ -509,7 +520,12 @@ fn held_tables(host: &FormatSources<'_>, store: &DatasetStore, retry: &dyn Given
 }
 
 /// The sources of the open documents `opens`, as `formats` read them.
-fn sources_of<'a>(formats: &'a [Arc<dyn Format>], opens: &'a [Open], retry: &'a dyn GivenCall) -> FormatSources<'a> {
+fn sources_of<'a>(
+    formats: &'a [Arc<dyn Format>],
+    opens: &'a [Open],
+    retry: &'a dyn GivenCall,
+    how: SourceRead<'a>,
+) -> FormatSources<'a> {
     let formats: Vec<&dyn Format> = formats.iter().map(|f| &**f).collect();
     let docs = opens
         .iter()
@@ -521,7 +537,7 @@ fn sources_of<'a>(formats: &'a [Arc<dyn Format>], opens: &'a [Open], retry: &'a 
             at: Some(o.at.clone()),
         })
         .collect();
-    FormatSources::new(formats, docs, retry)
+    FormatSources::new(formats, docs, retry, how)
 }
 
 /// The prefixes a call's references may begin with ([`known_prefixes`]) and, of them, those

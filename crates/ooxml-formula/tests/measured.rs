@@ -9,8 +9,8 @@
 
 mod common;
 
-use common::{at, number, Sheets};
-use ooxml_formula::{Content, Reason, Value};
+use common::{at, number, Never, Sheets, SETUP};
+use ooxml_formula::{Calculation, Content, Reason, Setup, Value};
 use serde_json::Value as Json;
 use std::collections::BTreeMap;
 
@@ -26,12 +26,13 @@ const LIBRARY: [&str; 9] = [
     "1.1^(1+1E-15)",
 ];
 
-fn sheets(cells: &Json) -> Sheets {
+fn sheets(measured: &Json) -> Sheets {
     let mut sheets = Sheets::default();
-    for (name, value) in cells.as_object().unwrap() {
+    let on = |sheet, key: &str| measured[key].as_object().unwrap().iter().map(move |c| (sheet, c));
+    for (sheet, (name, value)) in on(2, "cells").chain(on(3, "more")) {
         let digits = name.find(|c: char| c.is_ascii_digit()).unwrap();
         let column = ooxml_formula::grid::column_number(&name[..digits]);
-        let cell = at(2, name[digits..].parse().unwrap(), column);
+        let cell = at(sheet, name[digits..].parse().unwrap(), column);
         match value {
             Json::Bool(b) => sheets.put(cell, Content::Value(Value::Bool(*b))),
             Json::Number(n) => sheets.put(cell, number(n.as_f64().unwrap())),
@@ -49,8 +50,7 @@ fn digits(value: f64) -> String {
 }
 
 /// How many cells of a column compare as `SUMPRODUCT(--(D!K$1:K$95<D!K1))` counts them, each
-/// asked by a formula of its own (`SUMPRODUCT` itself comes later), and how many are not
-/// calculated; `None` for another formula.
+/// asked by a formula of its own, and how many are not calculated; `None` for another formula.
 fn compared(sheets: &mut Sheets, formula: &str) -> Option<(u32, u32)> {
     let inside = formula.strip_prefix("SUMPRODUCT(--(")?.strip_suffix("))")?;
     let (range, one) = inside.split_once(['<', '='])?;
@@ -66,6 +66,20 @@ fn compared(sheets: &mut Sheets, formula: &str) -> Option<(u32, u32)> {
     Some((count, not))
 }
 
+/// Whether a value is the one Excel saved, a number to the bit.
+fn is_excels(value: &Value, kind: &str, expected: &str, formula: &str) -> bool {
+    match (value, kind) {
+        (Value::Number(n), "n") => {
+            let excel: f64 = expected.parse().unwrap();
+            n.to_bits() == excel.to_bits() || (LIBRARY.contains(&formula) && digits(*n) == digits(excel))
+        }
+        (Value::Bool(b), "b") => expected == if *b { "1" } else { "0" },
+        (Value::Text(t), "str") => **t == *expected,
+        (Value::Error(e), "e") => e.code() == expected,
+        _ => false,
+    }
+}
+
 #[test]
 fn every_measured_case_is_excels_or_listed_as_not_calculated() {
     let path = concat!(
@@ -76,10 +90,15 @@ fn every_measured_case_is_excels_or_listed_as_not_calculated() {
     let (mut wrong, mut not, mut unknown, mut equal) = (Vec::new(), BTreeMap::new(), BTreeMap::new(), 0);
     let mut columns = [0, 0];
     for (group, cases) in measured["groups"].as_object().unwrap() {
-        let mut sheets = sheets(&measured["cells"]);
-        for (row, case) in (1..).zip(cases.as_array().unwrap()) {
+        let mut sheets = sheets(&measured);
+        let cases = cases.as_array().unwrap();
+        for (row, case) in (1..).zip(cases) {
+            sheets.formula(at(1, row, 1), case[0].as_str().unwrap());
+        }
+        for (row, case) in (1..).zip(cases) {
             let [formula, kind, expected] = [0, 1, 2].map(|i| case[i].as_str().unwrap());
-            if let Some((count, not)) = compared(&mut sheets, formula) {
+            let by_cell = compared(&mut sheets, formula);
+            if let Some((count, not)) = by_cell {
                 let excel: u32 = expected.parse().unwrap();
                 assert!(
                     (count..=count + not).contains(&excel),
@@ -87,8 +106,19 @@ fn every_measured_case_is_excels_or_listed_as_not_calculated() {
                 );
                 columns[usize::from(not > 0)] += 1;
             }
-            sheets.formula(at(1, row, 1), formula);
-            let value = sheets.value(at(1, row, 1));
+            sheets.formula(at(1, row, 1), formula); // `compared` may have used its cell
+            let setup = Setup {
+                from_1904: group.starts_with("from-1904"),
+                ..SETUP
+            };
+            let value = Calculation::new(&sheets, &Never, setup).value(at(1, row, 1)).unwrap();
+            if let Some((_, not)) = by_cell {
+                let left = matches!(value, Value::NotCalculated(_));
+                assert_eq!(left, not > 0, "{group} {row}: {formula}");
+                if left {
+                    continue; // counted above, by its cells
+                }
+            }
             let right = match (&value, kind) {
                 (Value::NotCalculated(cause), _) => {
                     if cause.reason == Reason::UnknownFunction {
@@ -100,14 +130,7 @@ fn every_measured_case_is_excels_or_listed_as_not_calculated() {
                     }
                     continue;
                 }
-                (Value::Number(n), "n") => {
-                    let excel: f64 = expected.parse().unwrap();
-                    n.to_bits() == excel.to_bits() || (LIBRARY.contains(&formula) && digits(*n) == digits(excel))
-                }
-                (Value::Bool(b), "b") => expected == if *b { "1" } else { "0" },
-                (Value::Text(t), "str") => **t == *expected,
-                (Value::Error(e), "e") => e.code() == expected,
-                _ => false,
+                _ => is_excels(&value, kind, expected, formula),
             };
             equal += usize::from(right);
             if !right {
@@ -127,7 +150,7 @@ fn every_measured_case_is_excels_or_listed_as_not_calculated() {
         .map(|(name, n)| format!("{name} {n}"))
         .collect::<Vec<_>>();
     let found = format!(
-        "{equal} equal, and counts of a column compared cell by cell: {} equal, {} agree in the cells calculated\n{}\nfunctions: {}\n",
+        "{equal} equal, and of the counts of a column compared {} calculated, {} with a cell that is not\n{}\nfunctions: {}\n",
         columns[0], columns[1], listed.join("\n"),
         unknown.join(", ")
     );
