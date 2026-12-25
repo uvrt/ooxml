@@ -34,6 +34,8 @@ pub const MAX_ELEMENTS: usize = 2_000;
 pub const MAX_SHAPES: usize = 400;
 /// The most text read, in bytes, what a `use` draws counted each time.
 pub const MAX_TEXT: usize = 100_000;
+/// The most bytes of path data and points, each time a `use` draws them counted.
+pub const MAX_OUTLINES: usize = 1 << 20;
 /// How deep elements may be nested, `use` included.
 pub const MAX_DEPTH: usize = 32;
 
@@ -294,6 +296,8 @@ struct Reader<'a, 't> {
     seen: usize,
     /// How much text was read.
     letters: usize,
+    /// The bytes of path data and points read so far.
+    outlines: usize,
     made: usize,
     counts: HashMap<String, usize>,
 }
@@ -319,6 +323,7 @@ pub fn read(root: &Element, area: (f64, f64, f64, f64), theme: Theme<'_>) -> Res
         notes: Vec::new(),
         seen: 0,
         letters: 0,
+        outlines: 0,
         made: 0,
         counts: HashMap::new(),
     };
@@ -443,12 +448,12 @@ impl<'a> Reader<'a, '_> {
             format!("the SVG draws more than {MAX_ELEMENTS} elements, {counted}")
         } else if self.letters > MAX_TEXT {
             format!("the SVG has more than {MAX_TEXT} bytes of text, {counted}")
+        } else if self.outlines > MAX_OUTLINES {
+            format!("the SVG draws more than {MAX_OUTLINES} bytes of path data and points, {counted}")
         } else if depth >= MAX_DEPTH {
             format!("the SVG's elements are nested more than {MAX_DEPTH} deep (or a use draws itself)")
         } else if self.made > MAX_SHAPES {
-            format!(
-                "the SVG makes more than {MAX_SHAPES} shapes: split it over slides, or place it with ppt_add_picture"
-            )
+            format!("the SVG makes more than {MAX_SHAPES} shapes: split it over slides, or use ppt_add_picture")
         } else {
             return Ok(());
         };

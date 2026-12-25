@@ -31,6 +31,8 @@ impl Reader<'_, '_> {
     /// What the basic shape or path `at` makes: nothing where it has no size, or nothing of it
     /// is painted.
     pub(super) fn shape(&mut self, at: usize, tag: &str, own: &Around, label: &str) -> Vec<Item> {
+        let data = if tag == "path" { "d" } else { "points" };
+        self.outlines += self.said(at, data).map_or(0, str::len);
         let placed = self.drawn(at, tag, own).and_then(|drawn| match drawn {
             Some(drawn) => Ok(Some((self.placed(at, &drawn, own)?, drawn))),
             None => Ok(None),
@@ -38,8 +40,7 @@ impl Reader<'_, '_> {
         let (forms, drawn) = match placed {
             Ok(Some(placed)) => placed,
             other => {
-                let why = other.err().map_or(FLAT, |e| wrong(&e));
-                self.note(label, why, true);
+                self.note(label, other.err().map_or(FLAT, |e| wrong(&e)), true);
                 return Vec::new();
             }
         };
@@ -47,11 +48,7 @@ impl Reader<'_, '_> {
         let mut items = Vec::new();
         for form in forms {
             let area = !matches!(form, Form::Line(..));
-            let fill = if area {
-                self.fill(&drawn.extent(), &form, own, label)
-            } else {
-                None
-            };
+            let fill = area.then(|| self.fill(&drawn.extent(), &form, own, label)).flatten();
             let stroke = self.stroke(at, &form, own, label);
             if fill.is_none() && stroke.is_none() {
                 continue;
@@ -110,10 +107,7 @@ impl Reader<'_, '_> {
                 let (from, to) = ((x("x1"), y("y1")), (x("x2"), y("y2")));
                 (from != to).then_some(Drawn::Line(from, to))
             }
-            "path" => match self.said(at, "d") {
-                Some(data) => Some(recognised(Freeform::parse(data)?)),
-                None => None,
-            },
+            "path" => self.said(at, "d").map(Freeform::parse).transpose()?.map(recognised),
             _ => {
                 let points: Vec<Point> = PointsParser::from(self.said(at, "points").unwrap_or_default())
                     .take(MAX_STEPS + 1)

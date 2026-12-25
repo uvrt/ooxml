@@ -402,6 +402,14 @@ fn a_value_past_a_limit_costs_its_element_alone() {
         said(&format!("<polyline points='{}'/>", "1 2 3 4 ".repeat(100_000))),
         simplify
     );
+    // path data a `use` draws again and again, though none of it makes a shape
+    let data = format!(
+        "<defs><polyline id='p' d='' points='{}'/></defs>",
+        "9 9 9".repeat(MAX_OUTLINES / 20)
+    );
+    assert!(read_in(&(data.clone() + &"<use href='#p'/>".repeat(3))).is_ok());
+    let past = read_in(&(data + &"<use href='#p'/>".repeat(5))).unwrap_err();
+    assert!(past.0.contains("bytes of path data and points"), "{}", past.0);
     let far = "it lies more than 10,000 points out: use a viewBox about as large as the slide";
     for inner in [
         "<rect x='20000' width='9' height='9' transform='skewX(9)'/>",

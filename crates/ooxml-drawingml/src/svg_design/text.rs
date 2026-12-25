@@ -71,7 +71,8 @@ impl Reader<'_, '_> {
         }
         let [a, b, ..] = own.matrix.0;
         let degrees = b.atan2(a).to_degrees();
-        if own.matrix.turned().is_none_or(|t| (t.across / t.down - 1.0).abs() > 0.02) {
+        let turned = own.matrix.turned();
+        if turned.is_none_or(|t| (t.across / t.down - 1.0).abs() > 0.02) {
             self.note(
                 label,
                 "slanted or stretched text is made upright, at its mean size",
