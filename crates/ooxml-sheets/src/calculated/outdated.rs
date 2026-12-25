@@ -10,10 +10,11 @@
 
 use super::grid::changed::{changed, Changed};
 use super::names::Names;
-use super::tables::{Placed, Written};
+use super::tables::Placed;
 use super::{on, plain, CalculateError, Port, Reading};
 use crate::address::column_letters;
 use crate::book::{fold_name, SharedStrings};
+use crate::formula::brackets::Written;
 use crate::formula::read_prefix;
 use crate::source::meet;
 use crate::store::{FormulaKind, FormulaRef};

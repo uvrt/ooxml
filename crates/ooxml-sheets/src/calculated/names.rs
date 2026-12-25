@@ -5,10 +5,11 @@
 //!
 //! Must not: read a cell, or say which it did not find beyond what the formula says itself.
 
-use super::tables::{Placed, Tables, Written};
+use super::tables::{Placed, Tables};
 use super::{place, whole};
 use crate::address::SheetRef;
 use crate::book::{fold_name, DefinedName};
+use crate::formula::brackets::Written;
 use crate::formula::read_prefix;
 use crate::{SheetsError, Workbook};
 use ooxml_base::pystr::casefold;

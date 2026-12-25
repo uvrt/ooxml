@@ -241,7 +241,13 @@ fn effects(b: &mut Bytes<'_>) -> Option<Effects> {
 fn geometry(b: &mut Bytes<'_>) -> Geometry {
     if b.byte() % 4 == 0 {
         let commands = b.pick(&["M 0 0 L 10 10 Z", "m1e5 2 c 1 2 3 4 5 6 a 1 1 0 1 1 2 2 h -3 v .5", "", "1 2 L"]).into();
-        return Geometry::Custom(vec![CustomPath { width: b.number(), height: b.number(), commands }]);
+        return Geometry::Custom(vec![CustomPath {
+            width: b.number(),
+            height: b.number(),
+            commands,
+            no_fill: b.byte() % 2 == 0,
+            no_stroke: b.byte() % 2 == 0,
+        }]);
     }
     Geometry::Preset { name: b.pick(&PRESETS).into(), adjust: vec![("adj".into(), b.number()), ("adj1".into(), b.number())] }
 }

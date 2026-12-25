@@ -353,6 +353,10 @@ pub struct CustomPath {
     pub height: f64,
     /// SVG path data in the path's own space.
     pub commands: String,
+    /// Whether it says it is not filled (`@fill="none"`).
+    pub no_fill: bool,
+    /// Whether it says it is not stroked (`@stroke="0"`).
+    pub no_stroke: bool,
 }
 
 /// A shape's geometry.

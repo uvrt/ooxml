@@ -51,6 +51,15 @@ const HAND_DRAWN: [&str; 32] = [
     "rightBrace",
 ];
 
+/// The hand-drawn presets of closed and open pieces in one path.
+const MIXED: [&str; 5] = [
+    "flowChartPredefinedProcess",
+    "flowChartInternalStorage",
+    "flowChartSort",
+    "borderCallout1",
+    "borderCallout2",
+];
+
 /// Misspellings real files carry, and the preset they mean.
 pub(crate) fn alias(name: &str) -> &str {
     if name == "bendUpArrow" {
@@ -68,6 +77,18 @@ pub fn render_geometry(geometry: &Geometry, width: f64, height: f64, holes: Opti
         Geometry::Custom(paths) if !paths.is_empty() => custom(paths, width, height, holes),
         Geometry::Custom(_) => rect(width, height),
     }
+}
+
+/// [`render_geometry`] of one whose outline has arrowheads: a preset drawn by hand as one path of
+/// closed and open pieces (a callout and its line) in the specification's own paths, which say
+/// which of them are open.
+pub fn open_geometry(geometry: &Geometry, width: f64, height: f64, holes: Option<&'static str>) -> Element {
+    if let Geometry::Preset { name, adjust } = geometry {
+        if let Some(spec) = MIXED.contains(&name.as_str()).then(|| preset(name)).flatten() {
+            return spec_geometry(spec, width, height, adjust);
+        }
+    }
+    render_geometry(geometry, width, height, holes)
 }
 
 fn rect(w: f64, h: f64) -> Element {
@@ -474,7 +495,13 @@ pub fn spec_commands(
 }
 
 fn custom(paths: &[CustomPath], w: f64, h: f64, holes: Option<&'static str>) -> Element {
-    if let [only] = paths {
+    // one that says it is not painted keeps it inside a group, which the shape's paint goes on
+    if let [only @ CustomPath {
+        no_fill: false,
+        no_stroke: false,
+        ..
+    }] = paths
+    {
         return custom_path(only, w, h, holes);
     }
     Element::open(Tag::G).holding(paths.iter().map(|p| custom_path(p, w, h, holes)).collect())
@@ -484,7 +511,12 @@ fn custom(paths: &[CustomPath], w: f64, h: f64, holes: Option<&'static str>) -> 
 fn custom_path(p: &CustomPath, w: f64, h: f64, holes: Option<&'static str>) -> Element {
     let sx = if p.width > 0.0 { w / p.width } else { 1.0 };
     let sy = if p.height > 0.0 { h / p.height } else { 1.0 };
-    let drawn = path(scaled_path_data(&p.commands, sx, sy));
+    let mut drawn = path(scaled_path_data(&p.commands, sx, sy));
+    for (paint, none) in [("fill", p.no_fill), ("stroke", p.no_stroke)] {
+        if none {
+            drawn = drawn.word(paint, "none");
+        }
+    }
     match holes {
         Some(attribute) => drawn.word(attribute, "evenodd"),
         None => drawn,

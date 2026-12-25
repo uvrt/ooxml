@@ -15,6 +15,7 @@ mod embedded_faces;
 mod fallback_fonts;
 mod feed;
 mod foreign;
+mod foreign_ids;
 mod latin_symbols;
 mod links;
 mod markdown;

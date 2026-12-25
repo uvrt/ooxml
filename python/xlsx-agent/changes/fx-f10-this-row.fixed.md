@@ -1,0 +1,4 @@
+- A formula written with a table's own row as a person types it (`=[@Qty]*2`, `=Sales[@[Unit price]]`, `=SUM(Sales[@[Qty]:[Cost]])`) is stored as Excel stores it, `Sales[[#This Row],[Qty]]*2`. Until now `xlsx_set_cells` and `xlsx_write_table` stored the text as given: Excel then showed `#REF!`, and with a name in its own brackets (`[@[Qty]]`) Excel did not open the workbook in our measurements.
+  - A reference without a table's name (`[@Qty]`, `[Qty]`) gets the name of the table around its cell, also in a table the same call makes or grows. Text in quotes stays as it is, for `INDIRECT("Sales[@Qty]")` too.
+  - Refused as `bad_formula`, with what to write instead: such a reference outside a table, a table or column that is not there, and a spelling Excel does not take. A column you hide from the model and one that does not exist are refused in the same words.
+  - Workbooks written before are not repaired: write such a formula again with `replace_formulas`.

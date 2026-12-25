@@ -115,6 +115,7 @@ fn icon_path(cell: char) -> Option<CustomPath> {
         width: 14.0,
         height: 16.0,
         commands: commands.trim_end().to_owned(),
+        ..CustomPath::default()
     })
 }
 

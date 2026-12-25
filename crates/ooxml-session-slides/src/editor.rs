@@ -24,6 +24,7 @@ use ooxml_tools_slides::{DeckEdit, DeckEditor, Edited};
 use ooxml_xml::Tree;
 use serde_json::Value;
 use std::any::Any;
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -58,6 +59,9 @@ pub(crate) struct CallEditor<'a> {
     pub(crate) caller: &'a Caller,
     /// The host's batch's transaction the call's edits run in; `None`: each commits.
     pub(crate) txn: Option<&'a dyn OpTxn>,
+    /// The addresses the call sent, each with its argument: none may name another editor's
+    /// at the version an edit runs on (`crate::addresses::in_flight`).
+    pub(crate) sent: &'a [(String, String)],
     /// The call's `made` (the session's): the versions its edits made, set as each is made.
     pub(crate) made: &'a Mutex<Option<Box<dyn Any + Send>>>,
     /// The Office tables its edits measure the deck's text with.
@@ -70,6 +74,7 @@ impl DeckEditor for CallEditor<'_> {
             edit,
             decks: self.decks,
             office: self.office,
+            sent: self.sent,
             preview: false,
         })
     }
@@ -79,6 +84,7 @@ impl DeckEditor for CallEditor<'_> {
             edit,
             decks: self.decks,
             office: self.office,
+            sent: self.sent,
             preview: true,
         };
         // a preview ends as a refusal does, so the store publishes no version: only the ids
@@ -177,6 +183,8 @@ struct Commit<'e> {
     edit: &'e dyn DeckEdit,
     decks: &'e DeckReads,
     office: &'e Arc<OfficeTables>,
+    /// The addresses its call sent.
+    sent: &'e [(String, String)],
     /// A preview: nothing it wrote is kept, only the ids it drew.
     preview: bool,
 }
@@ -218,6 +226,7 @@ impl Command<DeckDoc> for Commit<'_> {
 
     fn prepare(&self, tx: &mut Txn<'_, DeckDoc>) -> Result<(Value, Vec<Value>), Refused> {
         let doc = tx.doc();
+        crate::addresses::in_flight(doc.given(), self.sent).map_err(Refused::Tool)?;
         // the parts as the edit reads them, which its patches are made on
         let on = doc.package().clone();
         // the version it starts from, as the call read it, until it changes anything
@@ -227,6 +236,7 @@ impl Command<DeckDoc> for Commit<'_> {
             self.decks.read(doc.package())
         }
         .map_err(|e| Refused::Tool(ToolError::internal(e.to_string(), WHERE)))?;
+        let presentation = deck.presentation().to_owned();
         let mut working =
             Working::new(deck, doc.seen().clone(), Arc::clone(self.office)).shapes_only(self.edit.reads_shapes_only());
         let out = match self.edit.prepare(&mut working) {
@@ -248,7 +258,7 @@ impl Command<DeckDoc> for Commit<'_> {
             }
             return Err(Refused::Previewed(out));
         }
-        let writes = working.finish().map_err(Refused::Tool)?;
+        let mut writes = working.finish().map_err(Refused::Tool)?;
         read_keys(tx, &on, &writes.reads);
         for key in writes.reads.seen {
             tx.read(DeckKey::Seen(key));
@@ -256,43 +266,13 @@ impl Command<DeckDoc> for Commit<'_> {
         if writes.reads.slide_ids {
             tx.read(DeckKey::SlideIds);
         }
-        for (part, content) in writes.parts {
-            if let Content::Tree(tree) = &content {
-                if let Some(patches) = sheet_patches(&on, &part, tree) {
-                    // (none: the sheet as it was, which is no change and makes no version)
-                    for (patch, keys) in patches {
-                        tx.write(DeckChange::Patched {
-                            part: part.clone(),
-                            patch,
-                            keys: keys.into(),
-                            restores: None,
-                        })?;
-                    }
-                    continue;
-                }
-                // (shared nodes are told alike by their pointers: only what the edit made
-                // anew is compared)
-                if on
-                    .tree(&part)
-                    .ok()
-                    .flatten()
-                    .is_some_and(|old| old.root() == tree.root())
-                {
-                    continue;
-                }
-            }
-            let change = match content {
-                Content::Tree(tree) => PartChange::Put {
-                    part,
-                    content: PartContent::Tree(tree),
-                },
-                Content::Bytes(bytes) => PartChange::Put {
-                    part,
-                    content: PartContent::Bytes(bytes),
-                },
-                Content::Removed => PartChange::Remove { part },
-            };
-            tx.write(DeckChange::Part(change))?;
+        let lists = writes.parts.iter().any(|(part, content)| {
+            let master = |tree: &Tree| ooxml_xml::view::local(tree.root()) == "sldMaster";
+            *part == presentation || matches!(content, Content::Tree(tree) if master(tree))
+        });
+        parts_written(tx, &on, writes.parts)?;
+        if lists {
+            writes.drawn.templates = templates_drawn(&on, tx.doc().package(), &presentation);
         }
         if !writes.drawn.is_empty() {
             // kept should the call's batch be refused: an id drawn is never drawn again
@@ -300,6 +280,62 @@ impl Command<DeckDoc> for Commit<'_> {
         }
         Ok((out, writes.renumbered))
     }
+}
+
+/// The parts `parts` an edit wrote, made on `on`, written: a sheet's by its patches.
+fn parts_written(
+    tx: &mut Txn<'_, DeckDoc>,
+    on: &Package,
+    parts: impl IntoIterator<Item = (String, Content)>,
+) -> Result<(), Refused> {
+    for (part, content) in parts {
+        if let Content::Tree(tree) = &content {
+            if let Some(patches) = sheet_patches(on, &part, tree) {
+                // (none: the sheet as it was, which is no change and makes no version)
+                for (patch, keys) in patches {
+                    tx.write(DeckChange::Patched {
+                        part: part.clone(),
+                        patch,
+                        keys: keys.into(),
+                        restores: None,
+                    })?;
+                }
+                continue;
+            }
+            // (shared nodes are told alike by their pointers: only what the edit made
+            // anew is compared)
+            if on
+                .tree(&part)
+                .ok()
+                .flatten()
+                .is_some_and(|old| old.root() == tree.root())
+            {
+                continue;
+            }
+        }
+        let change = match content {
+            Content::Tree(tree) => PartChange::Put {
+                part,
+                content: PartContent::Tree(tree),
+            },
+            Content::Bytes(bytes) => PartChange::Put {
+                part,
+                content: PartContent::Bytes(bytes),
+            },
+            Content::Removed => PartChange::Remove { part },
+        };
+        tx.write(DeckChange::Part(change))?;
+    }
+    Ok(())
+}
+
+/// The layout and master ids an edit gave: those `after` lists that `on` does not.
+fn templates_drawn(on: &Package, after: &Package, presentation: &str) -> BTreeSet<u64> {
+    let ids = |package: &Package| -> BTreeSet<u64> {
+        let listed = ooxml_slides::layout_list::template_ids(package, presentation).unwrap_or_default();
+        listed.into_iter().map(|entry| entry.id).collect()
+    };
+    ids(after).difference(&ids(on)).copied().collect()
 }
 
 /// What an edit read, as the keys its transaction reads (`on`: the version it read): a part

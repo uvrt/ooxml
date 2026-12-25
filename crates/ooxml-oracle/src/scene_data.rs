@@ -89,6 +89,7 @@ fn geometry(v: &J) -> Geometry {
                     width: f(p, "width", 0.0),
                     height: f(p, "height", 0.0),
                     commands: s(p, "commands", ""),
+                    ..CustomPath::default()
                 })
                 .collect(),
         );
