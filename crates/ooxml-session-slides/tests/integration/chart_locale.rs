@@ -252,6 +252,54 @@ fn numbers_are_powerpoints_for_each_region() {
     }
 }
 
+/// The dates PowerPoint drew under a line with the computer set to each region: ours are the
+/// same, whatever language the code or the chart states. A code's `/` that no region was
+/// measured for stays.
+#[test]
+fn dates_are_powerpoints_for_each_region() {
+    let measured: Value = serde_json::from_str(include_str!(
+        "../../../ooxml-oracle/powerpoint/observations/chart-locale-powerpoint.json"
+    ))
+    .unwrap();
+    // every text drawn, a space round each (a long date is drawn in lines)
+    let days = |code: &str, locale: &Locale| -> String {
+        let part = chart("lineChart", "General", &[1.0, 2.0, 3.0], "");
+        let from = part.find("<c:cat>").unwrap();
+        let to = part.find("</c:cat>").unwrap() + "</c:cat>".len();
+        let dates = numbers("cat", code, &[46085.0, 46159.0, 46304.0]);
+        let deck = deck_with(&[&part[..from], &dates, &part[to..]].concat());
+        format!(" {} ", texts(&drawn(&deck, locale)).join(" "))
+    };
+    for (case, code) in [
+        ("date-d-mmm-yy", "d-mmm-yy"),
+        ("date-m/d/yyyy", "m/d/yyyy"),
+        ("date-dd/mm/yyyy", "dd/mm/yyyy"),
+        ("date-dddd-d-mmmm", "dddd d mmmm yyyy"),
+        ("date-409", "[$-409]d mmmm yyyy"),
+        ("date-413", "[$-413]d mmmm yyyy"),
+    ] {
+        for (region, locale) in [("en_US", EN_US), ("nl_NL", dutch()), ("fr_FR", french())] {
+            let theirs = measured["cases"][case][region].as_array().unwrap().iter();
+            let theirs = theirs.map(|t| t.as_str().unwrap().trim());
+            let theirs: Vec<_> = theirs.filter(|t| t.contains("26")).collect();
+            assert_eq!(theirs.len(), 3);
+            let ours = days(code, &locale);
+            for date in theirs {
+                assert!(ours.contains(&format!(" {date} ")), "{case} {region}: {date} / {ours}");
+            }
+        }
+    }
+    let belgian = Locale::new(',', '.', "dmy", "nl-BE", ';').unwrap();
+    for (code, locale) in [
+        ("m/d/yyyy", &belgian),
+        ("[$-409]m/d/yyyy", &dutch()),
+        (r"m\/d&quot;/&quot;yyyy", &dutch()),
+    ] {
+        let ours = days(code, locale);
+        assert!(ours.contains(" 3/4/2026 "), "{code}: {ours}");
+    }
+}
+
 /// A template view and a slide draw a layout's chart in the locale.
 #[test]
 fn a_layouts_chart_is_drawn_in_the_locale() {

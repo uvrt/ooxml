@@ -107,6 +107,29 @@ impl Locale {
         self.language.split('-').next().unwrap_or("")
     }
 
+    /// What the region writes a date's parts apart with, where a code has `/`: `-` in the
+    /// Netherlands. Measured for en-US, nl-NL and fr-FR (powerpoint/observations/
+    /// chart-locale-powerpoint.json); `/`, as a code writes it, for any other.
+    #[must_use]
+    pub fn date_separator(&self) -> char {
+        if self.is_netherlands() {
+            '-'
+        } else {
+            '/'
+        }
+    }
+
+    /// Whether the region writes the built-in short date `d-mmm-yy` with a two-digit day
+    /// (measured with [`Locale::date_separator`]).
+    pub(crate) fn pads_the_short_date(&self) -> bool {
+        self.is_netherlands() || self.language == "fr-FR"
+    }
+
+    /// The Netherlands, or Dutch of no region.
+    fn is_netherlands(&self) -> bool {
+        matches!(&*self.language, "nl-NL" | "nl")
+    }
+
     /// Number text written with `.` and `,` turned into this locale's separators.
     pub fn number_text(&self, text: &str) -> String {
         if self.decimal_separator == '.' && self.thousands_separator == ',' {
@@ -177,6 +200,7 @@ mod tests {
         let dutch = Locale::new(',', '.', "dmy", "nl-NL", ';').unwrap();
         assert_eq!(dutch.number_text("1,234.5"), "1.234,5");
         assert_eq!(EN_US.number_text("1,234.5"), "1,234.5");
+        assert_eq!((dutch.date_separator(), EN_US.date_separator()), ('-', '/'));
         assert_eq!(EN_US.primary_language(), "en");
         assert_eq!(ooxml_base::Locale::from(&dutch).tag(), "nl-NL");
         let script = Locale::new('.', ',', "ymd", "zh_hant_tw", ',').unwrap();

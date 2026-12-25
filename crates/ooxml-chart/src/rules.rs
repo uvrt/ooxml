@@ -120,6 +120,8 @@ pub struct ChartRules {
     pub short_plot: bool,
     /// Whether a rich title takes PowerPoint's own fonts.
     pub rich_title_fonts: bool,
+    /// Whether category dates take the region's own separator and short date.
+    pub region_dates: bool,
 }
 
 /// PowerPoint, as pptx2svg reproduces it, with what PowerPoint was measured to draw otherwise
@@ -154,6 +156,8 @@ pub const POWERPOINT: ChartRules = ChartRules {
     axis_titles: true,
     short_plot: false,
     rich_title_fonts: true,
+    // powerpoint/observations/chart-locale-powerpoint.json (chart-region-dates-2026-12-25)
+    region_dates: true,
 };
 
 /// Word, as docx2svg measured it.
@@ -182,4 +186,6 @@ pub const WORD: ChartRules = ChartRules {
     axis_titles: true,
     short_plot: true,
     rich_title_fonts: false,
+    // unmeasured: as the code writes them
+    region_dates: false,
 };

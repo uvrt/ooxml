@@ -300,6 +300,8 @@ fn hexadecimal(text: &str) -> Option<i64> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Part {
     Literal(String),
+    /// A bare `/`.
+    Separator,
     Locale(String),
     Token(String),
     Time,
@@ -311,6 +313,7 @@ fn parts(section: &str) -> Vec<Part> {
     for token in tokens(section) {
         let text = token.text;
         match token.kind {
+            TokenKind::Literal if text == "/" => out.push(Part::Separator),
             TokenKind::Quoted | TokenKind::Escaped | TokenKind::Literal => out.push(Part::Literal(text)),
             TokenKind::Pad => out.push(Part::Literal(" ".into())),
             TokenKind::Locale => {
@@ -513,6 +516,38 @@ pub fn date_of_serial(value: f64, date1904: bool) -> Option<Date> {
 /// A serial written through a date code's day, month and year tokens; `None` where the code
 /// shows no date, or shows a time or anything the tables cannot write.
 pub fn format_serial(value: f64, code: Option<&str>, locale: &Locale, date1904: bool) -> Option<String> {
+    written(value, code, locale, date1904, '/')
+}
+
+/// The built-in short date.
+const SHORT_DATE: &str = "d-mmm-yy";
+
+/// [`format_serial`] as PowerPoint writes a chart's dates for the computer's region (measured,
+/// powerpoint/observations/chart-locale-powerpoint.json): a code's `/` as the region's
+/// separator ([`Locale::date_separator`]), the built-in `d-mmm-yy` with the region's
+/// two-digit day. A code that states a language keeps its `/`, and so does one quoted or
+/// escaped: not measured.
+#[must_use]
+pub fn format_serial_in_region(value: f64, code: Option<&str>, locale: &Locale, date1904: bool) -> Option<String> {
+    let code = code.map(
+        |c| match c.eq_ignore_ascii_case(SHORT_DATE) && locale.pads_the_short_date() {
+            true => "dd-mmm-yy",
+            false => c,
+        },
+    );
+    let states_language = |c: &str| {
+        let mut all = sections(c).into_iter().flat_map(|s| parts(&s));
+        all.any(|p| matches!(p, Part::Locale(_)))
+    };
+    let separator = match code.is_some_and(states_language) {
+        true => '/',
+        false => locale.date_separator(),
+    };
+    written(value, code, locale, date1904, separator)
+}
+
+/// A serial through `code`, its bare `/` written as `separator`.
+fn written(value: f64, code: Option<&str>, locale: &Locale, date1904: bool, separator: char) -> Option<String> {
     let day = date_of_serial(value, date1904)?;
     let code = code.filter(|c| !c.is_empty())?;
     let all = sections(code);
@@ -542,6 +577,7 @@ pub fn format_serial(value: f64, code: Option<&str>, locale: &Locale, date1904: 
     for part in found {
         match part {
             Part::Literal(text) => out.push_str(&text),
+            Part::Separator => out.push(separator),
             Part::Token(text) => out.push_str(&match text.as_str() {
                 "d" => day.day.to_string(),
                 "dd" => format!("{:02}", day.day),
@@ -590,6 +626,12 @@ mod tests {
             "jan"
         );
         assert!(format_serial(46027.0, Some("h:mm"), &EN_US, false).is_none());
+        // a region's own ways are asked for: a cell's and a Word chart's dates stay the code's
+        let shown = |code| format_serial(46027.0, Some(code), &dutch, false).unwrap();
+        assert_eq!(
+            (shown("m/d/yyyy"), shown("d-mmm-yy")),
+            ("1/5/2026".into(), "5-jan-26".into())
+        );
         assert!(date_of_serial(60.0, false).is_none());
     }
 }
