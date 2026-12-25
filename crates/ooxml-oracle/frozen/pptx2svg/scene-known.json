@@ -73,5 +73,15 @@
   "observation": "crates/ooxml-oracle/powerpoint/observations/line-gradient.json",
   "case": "handmade-pictures-and-fills-powerpoint",
   "golden": "crates/ooxml-oracle/tests/data/scene-known/handmade-pictures-and-fills-powerpoint.svg",
-  "cause": "slanted linear gradients from corner to corner in their own angle; 0.3.10 ran every one along the box's diagonal"}
+  "cause": "slanted linear gradients from corner to corner in their own angle; 0.3.10 ran every one along the box's diagonal"},
+ {"decision": "svg-paint-2026-12-25",
+  "observation": "crates/ooxml-oracle/powerpoint/observations/svg-paint.json",
+  "case": "handmade-effects-and-lines-powerpoint",
+  "golden": "crates/ooxml-oracle/tests/data/scene-known/handmade-effects-and-lines-powerpoint.svg",
+  "cause": "a soft edge fades from the outline moved in, then blurred; 0.3.10 blurred the outline itself"},
+ {"decision": "svg-paint-2026-12-25",
+  "observation": "crates/ooxml-oracle/powerpoint/observations/svg-paint.json",
+  "case": "handmade-pictures-and-fills-powerpoint",
+  "golden": "crates/ooxml-oracle/tests/data/scene-known/handmade-pictures-and-fills-powerpoint.svg",
+  "cause": "a soft edge fades from the outline moved in, then blurred; 0.3.10 blurred the outline itself"}
 ]
