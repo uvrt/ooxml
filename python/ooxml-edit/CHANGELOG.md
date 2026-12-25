@@ -4,6 +4,39 @@ Versions are those in `pyproject.toml`; none is published to PyPI yet. Each vers
 reaches `main` is tagged `v<version>` on the commit that brought it, from 0.62.0; the
 earlier ones were never tagged.
 
+## 0.131.9 -- v2026.12.26
+
+### Added
+
+- `memory_held()` has a new account, `calculated_values`: what workbooks keep of the values calculated for their formulas. `session_caches` counts them too.
+
+- `session.opening_warnings(doc)`: what the opening of a document of any format noticed and accepted, a sentence each, empty where there was nothing; `not_found` once the document is closed. `open_document` gives the same in `warnings`. Today only workbooks have any (see xlsx-agent).
+- An opening stopped by the end of its session is a `timeout`, as any stopped call; it was said to be a file that could not be read.
+
+### Changed
+
+- `HostedSession.refresh` returns `renumbered`: each address of a deck this session gave that no longer
+  names what it was given for (`was`), with that one's address now (`now`, `None` where it is gone). Tell
+  your callers; a change sent to `was` is refused, naming both. Refs follow by themselves.
+- A deck may have a `state` after a refresh (`SavedDocument.state`, `Output.state`), as a Word document has.
+  Pass it to `open` with the bytes, so that the addresses stay refused in the next session.
+
+- A dataset's `cache` counts a fourth status, `calculated`: formula cells whose value was calculated here. A dataset without such cells is written as before; one with them is refused by an older version when it is loaded (`keep_datasets` refuses the whole list), so do not hand it to a server that still runs one.
+
+- `read_rows`' iterator is no longer a generator: its `close()` may be called from another thread and ends a page being read there.
+
+- `Toolbox(time_zone=...)` and `toolbox.session(time_zone=...)` take the user's time zone, an IANA name or a `datetime.tzinfo` (`session.time_zone`). A workbook's `TODAY()` and `NOW()` are calculated in it, from the session's `clock` read once for each call. An unknown name is refused at once, and so is any name on a machine without time zone data. Without a zone nothing changes but the reason a cell gives (see xlsx-agent).
+
+- `session.save()` of an edited workbook writes the calculated values of its formulas, `TODAY` and `NOW` as of that moment in the session's time zone. More in xlsx-agent's changelog.
+
+- **Python 3.11 or later and, on Linux, glibc 2.28 or later are required** (they were 3.10 and
+  2.17; glibc for ooxml-core's wheels, which this package installs).
+
+### Fixed
+
+- A named caller's undo through the session's own call (`session.view(context=...).undo(doc)`, `ooxml_core`'s `history()`) changes its error code the same way, from `internal` to `entangled`.
+- `session.refresh()` raises a `ToolError` with `entangled` where one of this session's steps cannot be taken back first. Before, it raised a `RuntimeError`.
+
 ## 0.131.8 -- v2026.12.25
 
 ### Changed

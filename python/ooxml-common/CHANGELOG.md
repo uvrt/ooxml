@@ -4,6 +4,13 @@ Versions are set in `pyproject.toml`; none is on PyPI yet. Each version that rea
 is tagged `v<version>` on the commit that brought it, from 0.28.0; the earlier ones were
 never tagged.
 
+## 0.48.1 -- v2026.12.26
+
+### Changed
+
+- **Python 3.11 or later is required** (it was 3.10), as in every package of this release.
+  ooxml-core's wheels also need glibc 2.28 or later.
+
 ## 0.48.0 -- v2026.12.18
 
 ### Added

@@ -1,1 +1,0 @@
-- `HostSession.opening_warnings(doc)`: what the document's opening noticed and accepted, a sentence each.

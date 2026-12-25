@@ -5,6 +5,23 @@ docx2svg has not been released to PyPI. Each version that reaches `main` is tagg
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) records every measurement in detail.
 
+## 0.16.6 -- v2026.12.26
+
+### Changed
+
+- **Python 3.11 or later and, on Linux, glibc 2.28 or later are required** (they were 3.10 and
+  2.17; glibc for ooxml-core's wheels, which this package installs).
+
+### Fixed
+
+- A table nested in a shaded cell keeps its borders when rendered: before, the cell's shading was drawn over them. Its borders and shading now stop at the edges of its cell, as on Word's screen; its text is still drawn whole.
+- A cell under a border thinner than its neighbour's is shaded up to its own border, and the borders below a table's last row all start at the same height.
+- A paragraph with borders or shading that wraps beside a drawing, or goes on in another text column, keeps its bottom border and has its own box in each column.
+
+- A paragraph's borders and shading are drawn in table cells too when rendered, cut off at the cell's edges as Word cuts them: before, they were missing, and white text on a dark shaded paragraph in a cell could not be seen.
+- Neighbouring paragraphs that share one box keep it over the space between them, and the border between them lies inside the side borders. Shaded neighbours without borders are shaded over that space too.
+- The box of a paragraph with a hanging indent, such as a list item, starts at its first line.
+
 ## 0.16.5 -- v2026.12.25.2
 
 ### Fixed

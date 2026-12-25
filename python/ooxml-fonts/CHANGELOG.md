@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.3 -- v2026.12.26
+
+### Changed
+
+- **Python 3.11 or later is required** (it was 3.10), as in every package of this release.
+  ooxml-core's wheels also need glibc 2.28 or later.
+
 ## 0.1.2 -- v2026.12.25
 
 ### Added

@@ -1,1 +1,0 @@
-- One workbook version gives one value of a formula cell in every tool, and in the rows a Word table, a deck's table or a chart takes from a workbook (see xlsx-agent). A calculation started by such a call stops when the call is cancelled.

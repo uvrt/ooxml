@@ -64,6 +64,8 @@
 # did not change, and measures text over a picture.
 # v2026.12.25.1: pptx-agent makes a slide's own shapes of a made-up SVG drawing and changes one's
 # text; xlsx-agent stores typed formulas ([@Qty], XLOOKUP, LET, SORT) as Excel stores them.
+# v2026.12.26: xlsx-agent calculates formulas after an edit, in reads and in the saved file, TODAY in
+# the session's time zone; pptx-agent refuses a slide's address that another editor's slide has.
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
 mode=page
@@ -489,6 +491,39 @@ with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0)
 stored = [unescape(f) for f in re.findall(r"<f[^>]*>([^<]+)</f>", sheet)]
 assert stored.count("Orders[[#This Row],[Qty]]*2") == 2 and set(TYPED.values()) <= set(stored), stored
 print("  typed formulas ok: [@Qty], XLOOKUP, LET and SORT stored as Excel stores them, SORT with a warning")
+PY
+    "$work/$agent/bin/python" - <<'PY'
+# xlsx-agent: formulas calculated after an edit, in every read and in the saved file; what is not
+# calculated has no old value and says why; TODAY in the session's time zone (v2026.12.26)
+import datetime, io, zipfile
+from ooxml_edit.tools import Toolbox
+from xlsx_agent.tools import FORMAT, GROUPS, NEW_DOCUMENT, TOOLS, read_cells
+noon = datetime.datetime(2026, 6, 1, 23, 30, tzinfo=datetime.timezone.utc)  # the 2nd in Amsterdam
+with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0) as box:
+    session = box.session(clock=lambda: noon, time_zone="Europe/Amsterdam")
+    def ok(tool, **arguments):
+        result = box.dispatch(session, tool, arguments)
+        assert result.ok, (tool, str(result.to_json())[:800])
+        return result
+    ok("new_document", kind="xlsx", name="made-up-totals.xlsx")
+    ok("xlsx_write_table", doc="d1", at="Sheet1!A1", headers=["Item", "Qty"], table=True, name="Orders",
+       rows=[[{"text": item}, {"number": n}] for item, n in (("Lamp", 3), ("Rug", 5), ("Vase", 7))])
+    formulas = ["=SUM(Orders[Qty])", "=D1*2", '=VLOOKUP("Rug",A2:B4,2,FALSE)', "=DAY(TODAY())", "=XLOOKUP(\"Rug\",A2:A4,B2:B4)"]
+    ok("xlsx_set_cells", doc="d1", cells=[{"address": f"Sheet1!D{n}", "formula": f} for n, f in enumerate(formulas, 1)])
+    def values():
+        data = read_cells(session, "d1", "Sheet1!D1:D5")["data"]
+        return [row[0].get("v") for row in data["rows"]], data["not_calculated"]
+    got, why = values()
+    assert got == [15, 30, 5, 2, None], got
+    assert [(w["reason"], w["count"]) for w in why] == [("unknown_function", 1)] and "XLOOKUP" in str(why), why
+    ok("xlsx_set_cells", doc="d1", cells=[{"address": "Sheet1!B3", "number": 50}])
+    assert values()[0] == [60, 120, 50, 2, None], values()
+    with zipfile.ZipFile(io.BytesIO(session.save("d1").data)) as saved:
+        sheet = saved.read("xl/worksheets/sheet1.xml").decode()
+        assert "fullCalcOnLoad" in saved.read("xl/workbook.xml").decode()
+    assert "<v>60</v>" in sheet and "<v>120</v>" in sheet, sheet[:2000]
+print("  calculated values ok: a total of a table, what rests on it and a look-up follow an edit, in reads and in the",
+      "saved file; TODAY in Amsterdam; XLOOKUP not calculated, with the reason")
 PY
     "$work/$agent/bin/python" - <<'PY'
 # xlsx-agent[arrow]: a made-up 200,000-cell sheet read with read_rows in its three forms, a page
@@ -1046,6 +1081,36 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
 print(f"  tiles ok: {len(rows)} made from rows and coloured by score, the same rows again no change; one change for 17",
       "shapes, 5 copies in a call, moved; text over a near-white picture measured, light text listed, black not;",
       "two copies' tiles took the sample's outline and kept their values' colours")
+PY
+    "$work/$agent/bin/python" - <<'PY'
+# pptx-agent: two editors each add a slide between two saves; after a refresh the address given
+# for ours is refused, naming both, also in a deck opened again with its state (v2026.12.26)
+from ooxml_edit.tools import Toolbox
+from pptx_agent.tools import FORMAT, GROUPS, TOOLS
+with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
+    def ok(session, tool, **arguments):
+        done = box.dispatch(session, tool, arguments)
+        assert done.ok, done.to_json()
+        return done
+    session, other = box.session(), box.session()
+    doc = ok(session, "new_document", kind="pptx", name="made-up-shared.pptx").doc
+    ok(session, "ppt_add_slide", doc=doc, layout="Title Only")
+    base = session.save(doc)
+    theirs = other.open(base.data, "theirs.pptx")
+    ours = ok(session, "ppt_add_slide", doc=doc, layout="Title Only").created[0]
+    assert ok(other, "ppt_add_slide", doc=theirs, layout="Title Only").created[0] == ours
+    came = session.refresh(doc, other.save(theirs).data, base_data=base.data, editor="Made-up Editor")
+    (moved,) = came["renumbered"]
+    assert moved["was"] == ours and moved["now"] != ours, came["renumbered"]
+    saved = session.save(doc)
+    again = box.session()
+    reopened = again.open(saved.data, "made-up-shared.pptx", state=saved.state)
+    for where, name in ((session, doc), (again, reopened)):
+        refused = box.dispatch(where, "ppt_manage_slides", {"doc": name, "action": "delete", "slide": ours})
+        assert not refused.ok, refused.to_json()
+        assert refused.to_json()["error"]["valid_options"] == [moved["now"], f"{ours}!"], refused.to_json()
+print("  old addresses ok: a slide's address that is another editor's after a refresh is refused, naming both,",
+      "also after a reopen with the deck's state")
 PY
     "$work/$agent/bin/python" - <<'PY'
 from ooxml_edit.tools import Toolbox

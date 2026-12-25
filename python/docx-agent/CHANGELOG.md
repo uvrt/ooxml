@@ -5,6 +5,34 @@ docx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail of every phase.
 
+## 0.4.9 -- v2026.12.26
+
+### Changed
+
+- `edit_chart` `set_values`: a series whose every value is the same as the chart's to 15 significant digits (those Excel shows) is not changed; where one value is another, all are written exactly as given.
+
+- A table or chart filled from a workbook takes a formula's calculated value where the workbook has no saved value Excel would keep, without a warning. One that is not calculated is placed with its saved value, or blank, as before; the warning now also says why.
+
+- **Python 3.11 or later and, on Linux, glibc 2.28 or later are required** (they were 3.10 and
+  2.17; glibc for ooxml-core's wheels, which this package installs).
+
+### Fixed
+
+- A regular expression with a back reference now ignores case where the search does, as in Python: `(?i)(\w+) \1`
+  finds "The the".
+
+- A table nested in a shaded cell keeps its borders when rendered: before, the cell's shading was drawn over them. Its borders and shading now stop at the edges of its cell, as on Word's screen; its text is still drawn whole.
+- A cell under a border thinner than its neighbour's is shaded up to its own border, and the borders below a table's last row all start at the same height.
+- A paragraph with borders or shading that wraps beside a drawing, or goes on in another text column, keeps its bottom border and has its own box in each column.
+
+- A paragraph's borders and shading are drawn in table cells too when rendered, cut off at the cell's edges as Word cuts them: before, they were missing, and white text on a dark shaded paragraph in a cell could not be seen.
+- Neighbouring paragraphs that share one box keep it over the space between them, and the border between them lies inside the side borders. Shaded neighbours without borders are shaded over that space too.
+- The box of a paragraph with a hanging indent, such as a list item, starts at its first line.
+
+- A table beside a drawing, or going on into a text column of another width, no longer renders with its text overlapping, repeated or missing: it is placed and broken as Word does it. Page counts of documents with such tables may change.
+
+- `undo` with `redo` and no caller named, refused because the same text changed since, replies `entangled`, names the paragraph and says what to do next. Before, it replied `internal`. A named caller's undo through the session's own call (`session.view(context=...).undo(doc)`) changes its error code the same way, from `internal` to `entangled`.
+
 ## 0.4.8 -- v2026.12.25
 
 ### Fixed

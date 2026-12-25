@@ -5,6 +5,83 @@ reaches `main` is tagged `v<version>`, from 0.1.1, the first tagged. [`ROADMAP.m
 has the detail of every milestone. Why each dependency is needed at its version:
 [Dependencies](#dependencies), at the end.
 
+## 0.2.17 -- v2026.12.26
+
+### Changed
+
+- The first save after an edit of a large workbook costs less: the pass that finds a sheet's rows for its first edit keeps its cells, so the save does not read the sheet again, and a formula filled down is recognised by its text instead of read anew in every row. At a million rows edited before anything was read, edit and save together take more than a third less work; one calculated formula takes about a third less. The edit itself costs about a third more there, and the version then holds the cells of the sheet, as after a read.
+
+- `xlsx_read` gives a formula's calculated value where the workbook has no saved value Excel would keep: none saved, or changed since. Such a cell reads `cache: calculated`; `inputs` says when it rests on a saved value that may be old. What is not calculated reads as before, and `not_calculated` says why, once for each reason, with the first cell and the number of cells on the page. A workbook last saved by another program keeps its saved values until it is edited.
+- The first read of a formula's calculated value after an edit reads again only the rows the edit wrote, not the whole sheet, and none after an edit of another sheet. After a format of cells it still reads the sheet once. An edit that writes every row (rows or columns put in or taken out) reads the sheet again. A formula over a range with nothing in it no longer looks at every row beside it.
+
+- `xlsx_read` calculates `SUMPRODUCT`, and arrays inside `INDEX`, `ROWS` and `COLUMNS` in any formula (`MATCH(1,INDEX((A1:A9="x")*(B1:B9=2),0),0)`). `ROWS` and `COLUMNS` of an operation on a range now give its rows and columns, not 1 or an error.
+
+- One workbook version gives one value of a formula cell, whichever tool reads it: `xlsx_query`, `xlsx_derive`, `xlsx_profile`, `xlsx_validate_data`, `xlsx_trace`, `xlsx_record_values`, `xlsx_compare` by key and `describe` calculate a formula where the workbook has no saved value Excel would keep, as `xlsx_read` does, and count such cells as `calculated` in `cache`. What is not calculated reads as before; `not_calculated` says why, once for each reason, with the first cell, the number of cells and how many show an old value. A row whose key is a formula is named by its calculated key.
+- `xlsx_set_cells`: `expect_value` on a formula cell is met by the value `xlsx_read` gives.
+- `xlsx_compare`: a formula with no value on one side is counted in `not_compared` and no longer reported as added or removed; `old_values` counts the cells compared by an old saved value; two numbers of which one is calculated are the same when their 15 significant digits are.
+- `describe` calculates at most 200,000 cells: columns past it are described as saved, with the reason `limit`. It no longer says `cache: invalidated` of the whole workbook after an edit.
+
+- `xlsx_compare` with `cells`, `find_text` and validation lists taken from cells (`xlsx_read` with `validations`, `xlsx_profile`, `xlsx_validate_data` and the check on writes) use the value `xlsx_read` gives a formula: calculated where the workbook has no saved value Excel would keep. `not_calculated` says which are not, and why.
+- `xlsx_compare` with `cells`: `cache_changed` is the same formula with another such value, numbers by their 15 significant digits where one is calculated. A cell with no value on a side is counted in `not_compared`, no longer as changed; `old_values` counts those compared by an old one.
+- `find_text` finds a formula's calculated text and no longer its old one; a formula not calculated is searched by its old text, and the summary counts these.
+- `xlsx_compare` with `cells` and `find_text` without `range` calculate at most 200,000 cells of a workbook; the others have the reason `limit`.
+- A value written that is not in a list with values not calculated is `unchecked`, not `invalid`. `xlsx_validate_data` does not use a list that has a formula with no value (`no_validation_list`, reason `not_calculated`).
+
+- `read_rows` and `read_cells` give a formula the value `xlsx_read` gives it: calculated where the workbook has no saved value Excel would keep. Until now they gave the old saved value, or `None`. A page of `read_rows` has two new attributes: `calculated` (how many cells, and the first) and `not_calculated` (why others are not, once for each reason). `read_cells` says it in `data["not_calculated"]`.
+- `read_rows(form="arrow")`: a column of formulas without saved values, which was a `string` column of nulls, now has the type of its calculated values. As before, the first page fixes the type, and a later value that does not fit is null and counted in `cut["unfit"]`.
+- `close()` on the iterator of `read_rows` ends a page being read in another thread.
+- A formula cell of `xlsx_read` has the reason `limit` in fewer cases: it no longer depends on what earlier reads kept in memory.
+
+- `TODAY()` and `NOW()`, and every formula that rests on them, are calculated in every tool, in `read_rows` and in `read_cells`, once the application gives `time_zone` (see ooxml-edit). Until now they never were. All pages of one `read_rows` have one moment, and so has a `batch`.
+- Without a `time_zone`, the reason of such a cell in `not_calculated` is `time_zone`; it was `unknown_function`.
+- In a workbook Excel saved last, a cell that Excel marked to be recalculated on opening and that has `TODAY` or `NOW` behind it no longer gives its saved value as if it were current: it is calculated (`cache: calculated`), or keeps the old value as `invalidated` with the reason, `time_zone` where none was given. All other cells keep their saved values. A workbook another application saved last keeps the day of its last save until it is edited.
+- Datasets and placed tables keep the values of when they were made; a new day does not mark them stale.
+
+- The key column of a declared table may hold formulas: its keys are checked as the workbook opens by the values a read gives, not by the saved ones alone. A workbook without saved values, or with outdated ones, was refused (`no_key`, `duplicate_key`) and now opens where the calculated keys are good.
+- A workbook that opened before is refused where its saved keys are each their own but the calculated ones are blank or double. The codes are the same, and the message says that the values are calculated and in how many of the cells the file has another one saved.
+- Keys not known at opening (not calculated, calculated from a saved value that may be out of date, or resting on `TODAY` or `NOW`) are neither blank nor double. The table is declared, and `session.opening_warnings(doc)` and `open_document`'s `warnings` say how many, why, and the first cells.
+
+- Saving a workbook with many outdated formulas takes less time and memory, and saving the same version again only copies it. The first save after an edit that outdates few formulas takes slightly longer. `save_document` now checks each calculated value in the written file against the calculation's results.
+
+- After an edit, a formula that is not calculated here no longer shows a saved value the edit may have outdated. Where a cell it rests on changed, however far back, or that cannot be ruled out (`INDIRECT`, `OFFSET`, a circle, a sheet, name or table that changed, cells the application withholds), it reads as a formula without a value (`cache: absent`) in every tool, and `not_calculated` counts it in the new `outdated`; Excel calculates it when it opens the file. All others keep their saved value, now `cache: invalidated` in the sense of "not known to be outdated by your edits". A change of formats alone takes nothing away.
+  - Measures leave such a cell out, a filter sees a blank, `find_text` does not find the old text, `xlsx_compare` counts it in `not_compared`, and a deck or document places a blank and says so in its warning.
+  - `xlsx_set_cells`: the old value no longer meets `expect_value`.
+  - The other cells an array formula, a spill or a data table fills follow its first cell: blank with it (`cache: absent`, no `formula`) and counted with it, in every tool, a source's rows and a validation list's values too.
+
+- A workbook saved after an edit holds the calculated value beside each formula, in `save_document` and in the application's own save: programs that do not calculate (previews, mail clients, openpyxl) show the numbers the tools give instead of the ones from before the edit. Excel still calculates the whole workbook when it opens the file.
+  - A formula that is not calculated here and that the edit outdated is saved without a value: an empty cell in such a program until Excel opens and saves the file. One the edit did not outdate keeps the value it had. A workbook never edited, or only formatted, keeps every formula cell as it was.
+  - `save_document` says how many formula cells have no value (`saved.without_value`) and why (`saved.not_calculated`, as in a read).
+  - Cells you hide from the model: a hidden formula cell is saved with its value. A visible formula that reads a hidden cell or a redacted text, also through other formulas, is saved without one once an edit outdated it, because the file may be opened for the same model again. For a program that does not calculate, that cell is empty until Excel opens the file.
+  - `TODAY` and `NOW` are saved as of the moment of the save, where the session has a time zone.
+
+- `INDIRECT`, `OFFSET` and ranges between two references (`A1:INDEX(B1:B9,3)`) are calculated as Excel does, with every formula that rests on them; so are defined names whose formula gives a reference (`OFFSET(Stock!$B$2,0,0,COUNT(Stock!$B:$B),1)`, the dynamic range) inside other formulas.
+  - `INDIRECT` takes A1 and R1C1 text, other sheets, whole rows and columns, and names of cells. A text that spells no reference is `#REF!`, as in Excel.
+  - Not calculated, with the reason: another workbook's cells, an array of references (`SUMPRODUCT(INDIRECT("A"&ROW(1:3)))`), names of a relative reference. The cause never says the text `INDIRECT` was given.
+
+- Formulas with structured references are calculated as Excel does: `Sales[Qty]`, `Sales[[#This Row],[Qty]]`, `Sales[]`, `#All`, `#Headers`, `#Data`, `#Totals`, runs of columns, names with escaped signs; also inside `INDIRECT` and `OFFSET`, and in a defined name (`Quantities` = `Sales[Qty]`). So are defined names of one constant (`Tax` = 0.21, a text, `TRUE`).
+  - As in Excel, `[@Qty]` and `Sales[@Qty]` in a cell's formula are `#REF!`: a file holds the formula's own row as `Sales[[#This Row],[Qty]]`. In an `INDIRECT` text `Sales[@Qty]` is that row. An unknown table or column is `#REF!`.
+  - A saved value now survives more edits of a table where its formula cannot be calculated: renaming another column, or adding rows under `Sales[#Headers]` or `Sales[[#This Row],[Qty]]`.
+  - A reference to a hidden column or a table on a withheld sheet is `withheld`, also where only its size is asked (`ROWS`), and so is an unknown column of a table with hidden cells. With hidden cells in the workbook, the text of a formula with a `:` between two references that are not a range's corners (`Sales[Qty]:Sales[Total]`, `A1:INDEX(...)`) is withheld too.
+  - Not calculated, with the reason: names whose formula calculates (`SUM(...)`) or is an array (`{1,2,3}`), and a shared formula with a structured reference, for which Excel opened no file.
+
+- **Python 3.11 or later and, on Linux, glibc 2.28 or later are required** (glibc was 2.17:
+  ooxml-core's wheels, which xlsx-agent installs; Python is unchanged).
+
+### Fixed
+
+- A regular expression with a back reference now ignores case where the search does, as in Python: `(?i)(\w+) \1`
+  finds "The the".
+
+- A row that holds only formulas without saved values is a row of its table, as it is once their values are saved; until now it counted as blank. A table's rows end at the first row that holds neither a value nor a formula, so it has the same rows before a save and after. Excel tables are as before.
+  - Declared and detected tables without saved values get longer: a row of formulas in the middle no longer ends them, and rows of formulas at the bottom count, those calculated to `""` too. What was detected below such a row as a region of its own (`t:Sheet1!A4`) is now part of the table above it.
+  - A table declared with `capacity` over such rows opens; it was refused `capacity_not_empty`.
+  - A declared table with a `key` is refused `no_key` where such a row has no key: a total directly under the data, for one. It opened without that row, and was refused already once saved by Excel. The refusal says how many of the rows hold only formulas and, where it can be used, the `last_row` that leaves them out.
+  - `rows_below` is said where only such formulas lie below the end.
+
+- `xlsx_set_cells` refuses every cell of a data table (`array_formula`), as Excel does, not only its first: a value written into another one was accepted and then given by no read. `xlsx_format` merges none of them, and a read lists the data table in `arrays`.
+
+- `undo` with `redo` and no caller named, refused because the same sheet changed since, replies `entangled` and says what to do next. Before, it replied `internal`. A named caller's undo through the session's own call (`session.view(context=...).undo(doc)`) changes its error code the same way, from `internal` to `entangled`.
+
 ## 0.2.16 -- v2026.12.25.1
 
 ### Fixed
