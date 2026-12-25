@@ -5,16 +5,16 @@
 //!
 //! Must not: write a slide's or a master's shape.
 
-use super::{internal, placeholder_of, refused};
+use super::{internal, placeholder_of, refused, Again};
 use crate::args::EditMaster;
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
 use crate::read::compact::kind_word;
-use crate::text::{prompted, resolve_at, HEADER_FOOTER};
+use crate::text::{prompted, resolve_at, Found, HEADER_FOOTER};
 use ooxml_drawingml::read::text::paragraph_text;
 use ooxml_drawingml::text_edit::{paragraph_like, rebuild_paragraph};
 use ooxml_slides::new_parts::a;
-use ooxml_slides::Sheet;
+use ooxml_slides::{Deck, Sheet};
 use ooxml_tools::{Done, ToolError};
 use ooxml_xml::view::{attr, elements, local};
 use ooxml_xml::{Children, Element, Node};
@@ -30,12 +30,34 @@ pub(super) fn set_prompt(args: &EditMaster, call: &DeckCall<'_>) -> Result<Done,
         let message = "set_prompt needs text".to_owned();
         return Err(refused(call, message, Some("text"), "text", Value::from("Your prompt")));
     };
-    let deck = call.deck;
-    let found = resolve_at(deck, args.target.as_deref().unwrap_or_default(), "target")?;
+    let again = Again {
+        tool: call.tool,
+        arguments: call.arguments,
+    };
+    let target = args.target.as_deref().unwrap_or_default();
+    let found = prompt_place(call.deck, target, again)?;
+    let label = format!("{}.{}", found.sheet, found.local);
+    let edit = PromptEdit { target, text, again };
+    let edited = call.editor()?.run(&edit)?;
+    let mut done = Done::new(format!("Set the prompt of {label}"));
+    done.changed.push(label);
+    done.data = Some(json!({"prompt": edited.out, "note": NOTE}).into());
+    Ok(done)
+}
+
+/// The layout placeholder `target` whose prompt is set, on `deck`: as the call reads it, and
+/// again by each prepare on the version it runs on, where another writer may have deleted its
+/// layout, or another editor's version may hold another shape under the id.
+///
+/// # Errors
+/// As [`resolve_at`]; `invalid_arguments` for a shape that has no prompt.
+fn prompt_place(deck: &Deck, target: &str, again: Again<'_>) -> Result<Found, ToolError> {
+    let found = resolve_at(deck, target, "target")?;
     let label = format!("{}.{}", found.sheet, found.local);
     let shape = found
         .element(deck)
         .ok_or_else(|| internal(&"the shape found is gone"))?;
+    let refused = |message: String| again.refused(message, None, "target", Value::from("L2.3"));
     let ph = placeholder_of(&shape);
     if ph.is_none() || !matches!(found.sheet, Sheet::Layout(_)) {
         let what = match (ph, &found.sheet) {
@@ -43,26 +65,22 @@ pub(super) fn set_prompt(args: &EditMaster, call: &DeckCall<'_>) -> Result<Done,
             (_, Sheet::Master(_)) => "on a master",
             _ => "on a slide",
         };
-        let message = format!("{label}: a prompt belongs to a layout's placeholder; this is {what}");
-        return Err(refused(call, message, None, "target", Value::from("L2.3")));
+        return Err(refused(format!(
+            "{label}: a prompt belongs to a layout's placeholder; this is {what}"
+        )));
     }
     if let Some(kind) = ph.and_then(|p| attr(p, "type")).filter(|t| HEADER_FOOTER.contains(t)) {
-        let message = format!("{label}: a {kind} placeholder has no prompt; Document.set_footer fills it");
-        return Err(refused(call, message, None, "target", Value::from("L2.3")));
+        return Err(refused(format!(
+            "{label}: a {kind} placeholder has no prompt; Document.set_footer fills it"
+        )));
     }
     if local(&shape) != "sp" {
-        let message = format!("{label}: a {} holds no text", kind_word(local(&shape)));
-        return Err(refused(call, message, None, "target", Value::from("L2.3")));
+        return Err(refused(format!(
+            "{label}: a {} holds no text",
+            kind_word(local(&shape))
+        )));
     }
-    let edit = PromptEdit {
-        target: args.target.as_deref().unwrap_or_default(),
-        text,
-    };
-    let edited = call.editor()?.run(&edit)?;
-    let mut done = Done::new(format!("Set the prompt of {label}"));
-    done.changed.push(label);
-    done.data = Some(json!({"prompt": edited.out, "note": NOTE}).into());
-    Ok(done)
+    Ok(found)
 }
 
 /// The edit: the prompt written; it returns the placeholder's text.
@@ -71,12 +89,13 @@ struct PromptEdit<'a> {
     /// it runs on.
     target: &'a str,
     text: &'a str,
+    /// The call, for a refusal's way out.
+    again: Again<'a>,
 }
 
 impl DeckEdit for PromptEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
-        // (another writer may have deleted its layout since the call read the deck)
-        let found = resolve_at(working.deck(), self.target, "target")?;
+        let found = prompt_place(working.deck(), self.target, self.again)?;
         let text = working.change_shape(&found.part, &found.local, |shape| {
             let (written, text) = with_prompt(shape, self.text);
             Some((written, text))

@@ -63,6 +63,8 @@ pub(crate) const HEADER_FOOTER: [&str; 4] = ["dt", "ftr", "sldNum", "hdr"];
 /// One item as it is written: its target and its text.
 struct Item {
     field: String,
+    /// The target, as the item names it.
+    target: String,
     /// The shape's address, without its steps.
     shape: String,
     /// The table cell written, where the target names one.
@@ -154,6 +156,7 @@ fn item(call: &DeckCall<'_>, given: &SetTextItem, index: usize, warnings: &mut V
         let spec = spec?;
         return Ok(Item {
             field: field.to_owned(),
+            target: target.clone(),
             shape: slide_head.to_owned(),
             cell: None,
             notes: Some(slide),
@@ -175,16 +178,7 @@ fn item(call: &DeckCall<'_>, given: &SetTextItem, index: usize, warnings: &mut V
     };
     let text = text.unwrap_or_default();
     let found = resolve_shape_of(call.deck, head, &target, field)?;
-    if let Some(cell) = cell {
-        found.cell(call.deck, &target, cell, field)?;
-    } else if local(found.element(call.deck).as_ref().map_or(&*EMPTY, |e| &**e)) != "sp" {
-        return Err(ToolError::refusal(
-            Refusal::InvalidArguments,
-            format!("{target} holds no text"),
-            WayOut::one(Value::from("ppt_read_slides")),
-        )
-        .at(format!("{field}.target")));
-    }
+    found.takes_text(call.deck, &target, cell, field)?;
     let spec = spec?;
     if let (Some((row, column)), Some(_)) = (cell, spec.frame.wrap) {
         // 0.1's `TextFrame.wrap` refuses it on a cell, without a field
@@ -196,6 +190,7 @@ fn item(call: &DeckCall<'_>, given: &SetTextItem, index: usize, warnings: &mut V
     }
     Ok(Item {
         field: field.to_owned(),
+        target: target.clone(),
         shape: head.to_owned(),
         cell,
         notes: None,
@@ -389,16 +384,6 @@ pub(crate) fn missing_slide(deck: &Deck, id: &str, named: &str, target: &str) ->
     ToolError::refusal(Refusal::NotFound, format!("{}: {message}", repr_str(named)), way_out).at(target)
 }
 
-/// An element standing in for a shape that is not there.
-static EMPTY: std::sync::LazyLock<Arc<Element>> = std::sync::LazyLock::new(|| {
-    Arc::new(Element::new(
-        Arc::new(QName::new(None, "none", None)),
-        Vec::new(),
-        Vec::new(),
-        Vec::new(),
-    ))
-});
-
 /// A shape found: its sheet's part and key, and its local id.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Found {
@@ -414,6 +399,34 @@ impl Found {
         let index = ooxml_slides::ShapeIndex::of_part(tree.root());
         let path = index.find(&self.local)?.path.clone();
         ooxml_slides::reshape::shape_at(tree.root(), &path).map(|e| Arc::new(e.clone()))
+    }
+
+    /// Checked as a shape whose text is written, or (`cell`) as the table holding that cell:
+    /// as the call reads the deck, and again by each prepare on the version it runs on, where
+    /// another writer may have taken the row out, or another editor's version (its save, whose
+    /// new shapes take the lowest free ids) may hold another kind of shape under this id.
+    ///
+    /// # Errors
+    /// `invalid_arguments` at the target for a shape that holds no text; as [`Found::cell`].
+    pub(crate) fn takes_text(
+        &self,
+        deck: &Deck,
+        target: &str,
+        cell: Option<(usize, usize)>,
+        field: &str,
+    ) -> Result<(), ToolError> {
+        if let Some(cell) = cell {
+            return self.cell(deck, target, cell, field);
+        }
+        if self.element(deck).as_deref().map(local) == Some("sp") {
+            return Ok(());
+        }
+        Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            format!("{target} holds no text"),
+            WayOut::one(Value::from("ppt_read_slides")),
+        )
+        .at(format!("{field}.target")))
     }
 
     /// Checked as the cell `cell` of a table: refused where the shape is not a table, or the
@@ -636,6 +649,7 @@ impl DeckEdit for SetTextEdit<'_> {
                 continue;
             }
             let found = resolve(working.deck(), &item.shape, &item.field)?;
+            found.takes_text(working.deck(), &item.target, item.cell, &item.field)?;
             let spot = Spot::of(&found, item.cell);
             let before = spot.text(working)?;
             let address = text_address(&found, item.cell);
