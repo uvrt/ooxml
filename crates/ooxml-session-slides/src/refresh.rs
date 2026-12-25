@@ -64,7 +64,8 @@ pub(crate) fn refreshed(
     let store = stored.store();
     let failed = |error| stored.refused(error);
     let (base, on, history_from) = based_on(stored, &asked.base)?;
-    let planned = Arrival::plan_from(&on, cleaned.package.clone(), cleaned.raw.clone());
+    let mut planned = Arrival::plan_from(&on, cleaned.package.clone(), cleaned.raw.clone());
+    asked.editor.clone_into(&mut planned.editor);
     if planned.is_empty() {
         // their version is this one's base as it is: nothing comes in, nothing is handed back
         let unchanged = FormatRefreshed {
@@ -72,6 +73,7 @@ pub(crate) fn refreshed(
             changed: false,
             parts: Vec::new(),
             blocks: Vec::new(),
+            renumbered: Vec::new(),
             handed_back: Vec::new(),
             history_from,
         };
@@ -138,6 +140,7 @@ pub(crate) fn refreshed(
         version: Stored::<DeckDoc>::any(committed.version),
         blocks,
         parts: arrival.parts(),
+        renumbered: arrival.renumbered,
         handed_back,
         history_from,
     };

@@ -818,8 +818,9 @@ impl PyHostSession {
     /// holding what a version it keeps holds, or another, merged three ways), committed as
     /// one step by `editor`. The answer as JSON text: `version`, `token` (the next base),
     /// `changed`, `parts`, `blocks`, `base` (`token`, `saved`, `kept` or `foreign`),
-    /// `history_from` (foreign: the version whose later steps were weighed), and
-    /// `handed_back` -- this session's steps taken back first because they touched what it
+    /// `history_from` (foreign: the version whose later steps were weighed), `renumbered` (a
+    /// deck's addresses given before that no longer name what they were given for: `was`,
+    /// `now`), and `handed_back` -- this session's steps taken back first because they touched what it
     /// changed (`step`, `caller`, `tool`, `context`, `blocks`, `undo`). Made with the
     /// interpreter lock released.
     ///

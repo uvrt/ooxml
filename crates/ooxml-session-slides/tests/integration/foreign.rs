@@ -759,7 +759,8 @@ fn shapes_both_added_to_one_slide_are_both_kept_ours_renumbered() {
     );
     // each answers to its address
     set_text(&s, &d.to_string(), "256.8", "ours again");
-    set_text(&s, &d.to_string(), "256.7", "theirs again");
+    set_text(&s, &d.to_string(), "256.7!", "theirs again");
+    assert_eq!(done.renumbered, [("256.7".to_owned(), Some("256.8".to_owned()))]);
     let text = part_text(&saved(&s, &d), SLIDE);
     assert!(
         text.find("ours again").unwrap() < text.find("theirs again").unwrap(),
@@ -783,6 +784,7 @@ fn a_shape_powerpoint_added_under_our_id_keeps_it_and_ours_keeps_its_address() {
     });
     let done = refresh(&s, &d, &base, file).unwrap();
     assert!(done.handed_back.is_empty(), "{:?}", done.handed_back);
+    assert!(done.renumbered.is_empty(), "{:?}", done.renumbered);
     let listed = shapes(&saved(&s, &d));
     let n = listed.len();
     assert_eq!(
