@@ -588,6 +588,9 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertIn("| ooxml-common | 1.0.0 | an earlier release |\n| docx-agent | 0.3.0 | this release |", table)
         self.assertIn("uv pip install --index https://uvrt.github.io/ooxml/simple/ docx-agent==0.3.0", table)
         self.assertNotIn("--find-links", table)
+        self.assertIn(f"{release_notes.LAST_FOR_OLDER} is the last release for older systems", table)
+        readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+        self.assertIn(f"{release_notes.LAST_FOR_OLDER} is the last release for Python 3.10", readme)
 
     def test_the_specs_are_read_at_a_commit(self) -> None:
         specs = release_notes.specs_at("HEAD", release_notes.SPECS["docx-agent"])

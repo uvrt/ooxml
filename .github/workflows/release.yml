@@ -157,6 +157,21 @@ jobs:
           done
           bash tools/check_release_install.sh dist < /dev/null
           SH
+      # pip takes the sdist there, whose backend (python/ooxml-core/build_backend.py) stops
+      # before it downloads Rust.
+      - name: On glibc 2.17 the install stops with the reason
+        run: |
+          docker run --rm -i -v "$PWD:/io:ro" -w /io -e PIP_ROOT_USER_ACTION=ignore \
+            "quay.io/pypa/manylinux2014_${{ matrix.arch }}:latest" bash -euo pipefail <<'SH'
+          ldd --version | head -1
+          /opt/python/cp311-cp311/bin/python -m venv /tmp/old
+          if /tmp/old/bin/python -m pip install --find-links dist ooxml-core > /tmp/log 2>&1; then
+            echo "it installed"; exit 1
+          fi
+          cat /tmp/log
+          grep -q "ooxml-core needs glibc 2.28 or later, and this system has glibc 2.17" /tmp/log
+          if grep -qi puccinialin /tmp/log || [ -e /root/.cache/puccinialin ]; then echo "it fetched Rust"; exit 1; fi
+          SH
 
   release:
     name: release

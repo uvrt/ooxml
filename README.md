@@ -32,8 +32,18 @@ wheel and an sdist of each package whose version it raises, and its notes list e
 package's version. Every package needs Python 3.11 or later.
 
 ooxml-core has prebuilt wheels for Linux only, x86_64 and aarch64, on glibc 2.28 or later
-(Debian 10, Ubuntu 20.04, RHEL 8). Elsewhere pip builds it from its sdist, which needs a
-Rust toolchain.
+(Debian 10, Ubuntu 20.04, RHEL 8). Elsewhere, as on macOS, pip builds it from its sdist.
+That takes minutes, and when `cargo` is missing the build downloads a Rust toolchain by
+itself.
+
+v2026.12.25 is the last release for Python 3.10 and for a glibc from 2.17 to 2.27. On
+Python 3.10, pip and uv take the newest version that still allows it. On an older glibc the
+build of ooxml-core stops with a message. This installs the newest version that has a wheel
+for that system:
+
+```
+pip install --only-binary ooxml-core --extra-index-url https://uvrt.github.io/ooxml/simple/ docx-agent
+```
 
 The newest release comes from the package index, one fixed address that lists every
 release's files. Prefer uv: it takes a package from the first index that has it, so these

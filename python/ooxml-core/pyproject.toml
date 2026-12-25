@@ -1,6 +1,8 @@
 [build-system]
 requires = ["maturin>=1.9,<2"]
-build-backend = "maturin"
+# maturin's own, but for a check of the C library first (build_backend.py).
+build-backend = "build_backend"
+backend-path = ["."]
 
 [project]
 name = "ooxml-core"
@@ -30,6 +32,7 @@ dev = ["pytest>=7"]
 manifest-path = "../../crates/python/Cargo.toml"
 module-name = "ooxml_core"
 features = ["pyo3/extension-module"]
+include = [{ path = "build_backend.py", format = "sdist" }]
 # Release builds for GIL Pythons add `--features abi3` (crates/python/Cargo.toml).
 
 [tool.pytest.ini_options]

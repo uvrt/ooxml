@@ -66,6 +66,8 @@ import release_refusals
 ROOT = Path(__file__).resolve().parent.parent
 REPO = "uvrt/ooxml"
 INDEX = "https://uvrt.github.io/ooxml/simple/"  # GitHub Pages, tools/simple_index.py
+#: The last release for a system older than the packages support now (README.md, Installing).
+LAST_FOR_OLDER = "v2026.12.25"
 #: release.yml's tags: `v<YYYY>.<MM>.<DD>`, `.<N>` for a second release the same day.
 TAG_PATTERN = re.compile(r"v\d{4}\.\d\d\.\d\d(\.\d+)?")
 #: Each package's committed tool definitions, one ``<tool>.json`` each: the Word tools' Rust
@@ -525,8 +527,8 @@ def notes(items: list[tuple[str, str]], new: set[str]) -> str:
 
 This release carries the distributions whose version it raises; the others keep the files
 of the release that first published their version. Every package needs Python 3.11 or later,
-and ooxml-core's wheels glibc 2.28 or later (Linux, x86_64 and aarch64). On an older system pip
-and uv, given no version, install the last release that still ran there, without a word.
+and on Linux glibc 2.28 or later. {LAST_FOR_OLDER} is the last release for older systems
+([README](https://github.com/uvrt/ooxml#installing)).
 
 Install from the package index, which
 lists every release's files. uv takes these packages only from the index (they are not on
