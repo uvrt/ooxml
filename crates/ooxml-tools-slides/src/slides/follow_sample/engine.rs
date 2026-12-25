@@ -20,7 +20,7 @@ use super::apply::{apply, Add, Plan};
 use super::bring::{Sides, Unbrought};
 use super::fit_report::{new_problems, slide_problems};
 use super::kept::{counted, kept_boxes, KeptBox};
-use super::memory::Memory;
+use super::memory::{Hints, Memory};
 use super::own_numbers::Own;
 use super::pair::{cnv_pr, follow_pair, Colouring, Known, Pair, CHANGED_BY_COPY, COLOURS, MEMBERS, OWN};
 use super::restack::moved;
@@ -191,6 +191,8 @@ pub fn following_json(
 pub(super) struct Follow<'a> {
     pub sample: u32,
     pub other: Option<&'a Deck>,
+    /// The slide of the sample's deck the copies were made from, where the call names it.
+    pub was: Option<u32>,
     pub copies: Vec<u32>,
     pub remove: FollowSampleRemove,
     pub measuring: Measuring<'a>,
@@ -199,6 +201,8 @@ pub(super) struct Follow<'a> {
     pub take: BTreeSet<String>,
     /// The numbers kept, as the reply lists them.
     pub kept: Mutex<Vec<Value>>,
+    /// What is said of the slide the copies were made from.
+    pub hints: Mutex<Hints>,
 }
 
 impl Follow<'_> {
@@ -210,6 +214,11 @@ impl Follow<'_> {
     /// The numbers the copies kept, as the last run left them ([`super::kept`]).
     pub(super) fn kept(&self) -> Vec<Value> {
         self.kept.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// What the last run found of the slide the copies were made from.
+    pub(super) fn hints(&self) -> Hints {
+        self.hints.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
     /// The numbers `reports` kept, the sample `root`'s shapes named.
@@ -257,6 +266,7 @@ impl DeckEdit for Follow<'_> {
         let memory = Memory::read(
             working,
             (sample_deck, sample, elsewhere),
+            self.was,
             &self.copies,
             self.take.clone(),
         )?;
@@ -312,6 +322,7 @@ impl DeckEdit for Follow<'_> {
         let tree = sample_deck.package().tree(&sample.part).map_err(|e| internal(&e))?;
         let listed = tree.map(|t| self.listed(&reports, memory.own(), t.root()));
         *self.kept.lock().unwrap_or_else(PoisonError::into_inner) = listed.unwrap_or_default();
+        *self.hints.lock().unwrap_or_else(PoisonError::into_inner) = memory.hints;
         *self.reports.lock().unwrap_or_else(PoisonError::into_inner) = reports;
         Ok(Value::Null)
     }

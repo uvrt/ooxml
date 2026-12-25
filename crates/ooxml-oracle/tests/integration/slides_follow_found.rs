@@ -59,6 +59,43 @@ fn copies_whose_shapes_all_have_sizes_of_their_own_are_found_by_their_record() {
 }
 
 #[test]
+fn copies_follow_a_duplicate_of_their_sample_by_their_record_and_each_slide_is_told_once() {
+    // the first version as it was, and with two of its three bars gone
+    for whole in [true, false] {
+        let (s, ids) = deck(&bars(), 3);
+        for slide in [259, 260, 261] {
+            own_sizes(&s, slide, &ids);
+        }
+        let duplicate = json!({"action": "duplicate", "slide": "s:258"});
+        let second = ok(&s, "ppt_manage_slides", duplicate)["created"][0].clone();
+        let number = second.as_str().unwrap()[2..].parse().unwrap();
+        set(&s, &on(number, &ids[0]), json!({"fill": "#C00000"}));
+        let gone = |slide: u32| {
+            let targets = [on(slide, &ids[1]), on(slide, &ids[2])];
+            ok(&s, "ppt_arrange", json!({"action": "delete", "targets": targets}));
+        };
+        gone(261);
+        if !whole {
+            gone(258);
+        }
+        let first = xml(&s, 258, &ids[0]);
+        let reply = follow(&s, json!({"sample": second}));
+        assert_eq!(copies(&reply), ["s:259", "s:260"], "{reply:#}");
+        assert!(xml(&s, 260, &ids[0]).contains("C00000"));
+        assert_eq!(xml(&s, 258, &ids[0]), first);
+        // the first version is left out as one, or near where too little of it is left
+        let near = reply["data"]["near"].as_array().unwrap();
+        let mut told: Vec<&str> = near.iter().map(|n| n["slide"].as_str().unwrap()).collect();
+        // (s:256, a slide of the deck's own, has shapes of the same default names)
+        told.retain(|slide| *slide != "s:256");
+        told.sort_unstable();
+        assert_eq!(told, if whole { vec!["s:261"] } else { vec!["s:258", "s:261"] });
+        let warnings = reply["warnings"].to_string();
+        assert_eq!(warnings.matches("s:258").count(), usize::from(whole), "{warnings}");
+    }
+}
+
+#[test]
 fn a_copy_found_by_its_shapes_is_said_as_before() {
     let (s, ids) = deck(&bars(), 1);
     set(&s, &on(258, &ids[0]), json!({"fill": "#C00000"}));

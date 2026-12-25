@@ -32,7 +32,8 @@
 //! and the records it keeps of
 //! where its values came from, in its shapes' tags parts ([`provenance`]: text facts, a
 //! table's source record), and in a copied slide's the colours its sample had
-//! ([`sample_colours`]) and the numbers it was drawn by ([`sample_boxes`]); and the hidden
+//! ([`sample_colours`]), the numbers it was drawn by ([`sample_boxes`]) and the slides that
+//! sample came from ([`sample_origins`]); and the hidden
 //! redline copies a deck is saved with and opened without ([`redline`]).
 //!
 //! Must not: resolve inheritance (`ooxml-slides-layout`), lay out or draw (the render
@@ -69,6 +70,7 @@ pub mod redline;
 pub mod reshape;
 pub mod sample_boxes;
 pub mod sample_colours;
+pub mod sample_origins;
 pub mod saving;
 pub mod slide_list;
 pub mod slide_size;

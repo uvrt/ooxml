@@ -1,4 +1,4 @@
-//! Owns: `ppt_follow_sample`'s definition (pptx-agent 0.1.27's, with `take` added).
+//! Owns: `ppt_follow_sample`'s definition (pptx-agent 0.1.27's, with `take` and `was` added).
 //!
 //! Must not: hold a handler.
 
@@ -39,6 +39,10 @@ pub struct FollowSample {
     pub copies: Option<Vec<IntOrStr<1>>>,
     /// The sample's deck when another, d2.
     pub sample_doc: Option<String>,
+    /// The slide of the sample's deck the copies were made from, s:256, if sample is a revision
+    /// not made by ppt_manage_slides duplicate.
+    #[arg(refs)]
+    pub was: Option<IntOrStr<1>>,
     /// Report only, change nothing.
     pub preview: Option<bool>,
     /// Copy shapes the sample lacks: auto (those most copies have) deleted, all, or none.

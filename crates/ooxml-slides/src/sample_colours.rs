@@ -18,7 +18,8 @@
 //! `UVRT_` tag. At most [`KEPT`] are held (a copy of a copy has its original's too), in at most
 //! [`LIMIT`] characters: past it the oldest go, then the numbers, then the slide keeps none. A
 //! record that cannot be read is none; a shape it does not name, or whose id is not the one
-//! recorded, has none.
+//! recorded, has none. Each also names the slides its sample came from
+//! ([`crate::sample_origins`]).
 //!
 //! **Whose it is**: PowerPoint takes the tag along wherever the slide goes (measured, 16.106),
 //! also into a deck whose slide of the sample's id is another. So the record names the slide it
@@ -34,6 +35,7 @@ use crate::ids::ShapeIndex;
 use crate::provenance::tags::{slide_stored, slide_value, Stored, REL_TAGS};
 use crate::reshape::shape_at;
 use crate::sample_boxes::Placed;
+use crate::sample_origins::named_elsewhere;
 use crate::slide_list::{creation_id_of, with_creation_id_from};
 use crate::touched::canonical;
 use crate::{Deck, SlideEntry, SlidesError};
@@ -43,7 +45,7 @@ use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, children, local};
 use ooxml_xml::{Children, Element, Node};
 use serde_json::{json, Map, Value};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 /// The slide tag of the record. Upper case: PowerPoint upper-cases tag names.
@@ -322,6 +324,8 @@ pub struct Record {
     look: Look,
     /// The copy's ids of the sample's shapes, where they differ.
     renamed: BTreeMap<String, String>,
+    /// The slides the sample came from, the nearest first.
+    from: Vec<Sample>,
 }
 
 impl Record {
@@ -333,6 +337,7 @@ impl Record {
             sample,
             look: Look::default(),
             renamed: BTreeMap::new(),
+            from: Vec::new(),
         };
         for (theirs, mine) in pairs {
             let Some(painted) = look.get(theirs) else {
@@ -347,6 +352,52 @@ impl Record {
             }
         }
         record
+    }
+
+    /// It, naming `from` as the slides its sample came from.
+    #[must_use]
+    pub fn with_from(self, from: Vec<Sample>) -> Record {
+        Record { from, ..self }
+    }
+
+    /// The sample, and the slides it came from.
+    pub fn lineage(&self) -> impl Iterator<Item = &Sample> {
+        std::iter::once(&self.sample).chain(&self.from)
+    }
+
+    /// The copy's ids of the sample's shapes, where they differ.
+    #[must_use]
+    pub fn renamed(&self) -> &BTreeMap<String, String> {
+        &self.renamed
+    }
+
+    /// It with the sample's shapes by the ids another version of the sample has them under:
+    /// `ids`, from the sample's to that version's, where they differ.
+    #[must_use]
+    pub fn under(&self, ids: &BTreeMap<String, String>) -> Record {
+        let taken: BTreeSet<&String> = ids.values().collect();
+        let mut out = Record {
+            sample: self.sample.clone(),
+            look: Look::default(),
+            renamed: BTreeMap::new(),
+            from: self.from.clone(),
+        };
+        for (id, painted) in &self.look.colours {
+            let new = match ids.get(id) {
+                Some(new) => new,
+                None if taken.contains(id) => continue,
+                None => id,
+            };
+            out.look.colours.insert(new.clone(), painted.clone());
+            if let Some(placed) = self.look.boxes.get(id) {
+                out.look.boxes.insert(new.clone(), placed.clone());
+            }
+            let mine = self.copy_id(id);
+            if new != mine {
+                out.renamed.insert(new.clone(), mine.to_owned());
+            }
+        }
+        out
     }
 
     /// What the sample's shape `theirs` stated, where the copy's shape `mine` was made from it.
@@ -395,6 +446,9 @@ impl Record {
         if !self.renamed.is_empty() {
             out.insert("ids".into(), json!(self.renamed));
         }
+        if !self.from.is_empty() {
+            out.insert("from".into(), self.from.iter().map(Sample::kept).collect());
+        }
         Value::Object(out)
     }
 
@@ -403,6 +457,7 @@ impl Record {
         let shapes = value.get("shapes")?.as_object()?.iter();
         let ids = value.get("ids").and_then(Value::as_object);
         let boxes = value.get("boxes").and_then(Value::as_object);
+        let from = value.get("from").and_then(Value::as_array);
         Some(Record {
             sample: Sample {
                 id: u32::try_from(value.get("id")?.as_u64()?).ok()?,
@@ -424,6 +479,7 @@ impl Record {
                 .flatten()
                 .map(|(a, b)| Some((a.clone(), b.as_str()?.to_owned())))
                 .collect::<Option<_>>()?,
+            from: from.into_iter().flatten().filter_map(Sample::parse).collect(),
         })
     }
 }
@@ -505,7 +561,8 @@ pub fn recorded(
 
 /// `package` with the slide `id` (its part `copy`), just made whole from the slide `sample` and
 /// still looking as it does, keeping its record and `others`, those the sample itself has
-/// ([`records`]); a `p14:creationId` given where it has none, as PowerPoint gives a slide it
+/// ([`records`]), and the slides `from` it came from
+/// ([`origins`](crate::sample_origins::origins)); a `p14:creationId` given where it has none, as PowerPoint gives a slide it
 /// duplicates. `None` where nothing tells it from any slide of its layout (placeholders only,
 /// no colour or box stated). A shape of its own that states no colour is recorded as
 /// stating none: else a colour a copy then gives it would read as one nothing records.
@@ -516,7 +573,7 @@ pub fn copied(
     package: &Package,
     (id, copy): (u32, &str),
     sample: Sample,
-    mut others: Vec<Record>,
+    (mut others, mut from): (Vec<Record>, Vec<Sample>),
 ) -> Result<Option<Stored>, SlidesError> {
     let tree = package
         .tree(copy)?
@@ -537,14 +594,21 @@ pub fn copied(
     if sample.elsewhere {
         for other in &mut others {
             other.sample.elsewhere = true;
+            other.from = named_elsewhere(std::mem::take(&mut other.from));
         }
+        from = named_elsewhere(from);
     }
     let known = creation_id_of(tree.root()).is_some();
     let package = match known {
         true => package.clone(),
         false => with_creation_id_from(package, copy, format!("{copy}:{id}").as_bytes(), true)?,
     };
-    let mut stored = recorded(&package, (id, copy), &Record::new(sample, &look, &pairs), &others)?;
+    let mut stored = recorded(
+        &package,
+        (id, copy),
+        &Record::new(sample, &look, &pairs).with_from(from),
+        &others,
+    )?;
     stored.package.get_or_insert(package);
     Ok(Some(stored))
 }

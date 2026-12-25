@@ -211,6 +211,10 @@ id = "follow-restack-reported-2026-12-09"
 reason = "ppt_follow_sample: a restack that writes a copy is reported, the fewest shapes it moves each with what \"order\" (0.1 wrote it unreported); main's ruling on T5e-3b"
 
 [[decision]]
+id = "follow-revision-duplicate-2026-12-25"
+reason = "ppt_follow_sample follows a revision that is a duplicate of the slide the copies were made from: the duplicate's own record names it (UVRT_SAMPLE, with from: up to 16 slides the sample came from), and was names it where nothing does; told by the slides' ids, never by what is on them; the sample's other versions in the copies' deck are not taken for copies unless named (0.1 compared nothing and overwrote them; round 79); main's ruling 2026-12-25"
+
+[[decision]]
 id = "formulas-calculated-2026-12-22"
 reason = "formulas may be calculated (crates/ooxml-formula) where Excel was measured (excel/observations/formulas-excel.json, probes/formulas_probe.py), else the reply says what is not calculated and why; 0.1 served saved values only (xlsx-agent ROADMAP decision 3, architecture ruling 17); the user's ruling 2026-12-22"
 

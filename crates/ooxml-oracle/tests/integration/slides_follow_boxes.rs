@@ -29,25 +29,25 @@ pub(crate) fn deck(items: &Value, copies: usize) -> (HostSession, Vec<String>) {
     (s, ids)
 }
 
-fn local_ids(made: &Value) -> Vec<String> {
+pub(crate) fn local_ids(made: &Value) -> Vec<String> {
     let created = made["created"].as_array().unwrap().iter();
     created
         .map(|a| a.as_str().unwrap().split('.').nth(1).unwrap().to_owned())
         .collect()
 }
 
-fn duplicate(s: &HostSession, copies: usize) {
+pub(crate) fn duplicate(s: &HostSession, copies: usize) {
     for _ in 0..copies {
         ok(s, "ppt_manage_slides", json!({"action": "duplicate", "slide": "s:258"}));
     }
 }
 
-fn rect(text: &str, [x, y, w, h]: [f64; 4]) -> Value {
+pub(crate) fn rect(text: &str, [x, y, w, h]: [f64; 4]) -> Value {
     json!({"preset": "rect", "name": format!("Item {text}"), "text": text, "fill": "#223344", "box": {"x": x, "y": y, "w": w, "h": h}})
 }
 
 /// Three bars from x 100, a label over the first.
-fn bars() -> Value {
+pub(crate) fn bars() -> Value {
     json!([
         rect("0.5", [100.0, 100.0, 140.0, 20.0]),
         rect("0.6", [100.0, 140.0, 160.0, 20.0]),
@@ -62,7 +62,7 @@ pub(crate) fn set(s: &HostSession, target: &str, mut change: Value) {
 }
 
 /// The copy's bars drawn for its own values.
-fn own_widths(s: &HostSession, slide: u32, ids: &[String], widths: [f64; 3]) {
+pub(crate) fn own_widths(s: &HostSession, slide: u32, ids: &[String], widths: [f64; 3]) {
     for (id, w) in ids.iter().zip(widths) {
         set(s, &on(slide, id), json!({"w": w}));
         ok(
@@ -108,7 +108,7 @@ fn sample_shapes(ids: &[String]) -> Vec<String> {
     ids.iter().map(|id| on(SAMPLE, id)).collect()
 }
 
-fn kept(reply: &Value) -> &[Value] {
+pub(crate) fn kept(reply: &Value) -> &[Value] {
     reply["data"]["kept_boxes"].as_array().map_or(&[], Vec::as_slice)
 }
 
@@ -467,7 +467,7 @@ fn forty_five_copies_are_said_once_per_bar_and_two_hundred_shapes_are_recorded()
 /// 16.106: the shapes' ids and the record as they are, another creation id where it has one)
 /// -- here a copy of `to`'s own `twin` given its shapes and record -- or, `to` being `s`, as its
 /// Duplicate Slide leaves one.
-fn pasted(from: &Package, slide: u32, to: &Package, twin: u32, id: u32) -> HostSession {
+pub(crate) fn pasted(from: &Package, slide: u32, to: &Package, twin: u32, id: u32) -> HostSession {
     let (source, deck) = (Deck::read(from.clone()).unwrap(), Deck::read(to.clone()).unwrap());
     let part = &source.slide(slide).unwrap().part;
     let text = |p: &Package, part: &str| String::from_utf8(p.read(part).unwrap().unwrap().to_vec()).unwrap();
