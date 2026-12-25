@@ -97,8 +97,11 @@ fn fill_and_outline_go_where_the_schema_wants_them() {
         colour: Some(OutlineColour::Solid(parse("FF0000", DECK_SCHEMES).unwrap())),
         width: Some(31_750),
         dash: Some("dash".into()),
+        cap: Some("rnd"),
+        join: Some("miter"),
         head: Some("oval".into()),
         tail: Some("triangle".into()),
+        sizes: [None, Some("lg")],
     };
     // the outline first: the fill still goes before it
     set_outline(&mut shape, &a(), &outline);
@@ -106,8 +109,8 @@ fn fill_and_outline_go_where_the_schema_wants_them() {
     let out = written(shape);
     assert!(
         out.contains(concat!(
-            r#"</a:prstGeom><a:solidFill><a:schemeClr val="accent2"/></a:solidFill><a:ln w="31750"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill>"#,
-            r#"<a:prstDash val="dash"/><a:headEnd type="oval"/><a:tailEnd type="triangle"/></a:ln></p:spPr>"#
+            r#"</a:prstGeom><a:solidFill><a:schemeClr val="accent2"/></a:solidFill><a:ln w="31750" cap="rnd"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill>"#,
+            r#"<a:prstDash val="dash"/><a:miter lim="800000"/><a:headEnd type="oval"/><a:tailEnd type="triangle" w="lg" len="lg"/></a:ln></p:spPr>"#
         )),
         "{out}"
     );

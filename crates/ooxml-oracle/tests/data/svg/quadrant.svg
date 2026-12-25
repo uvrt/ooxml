@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">
+<g font-family="Arial">
+<rect x="120" y="40" width="360" height="220" fill="#DBEAFE"/><text x="136" y="70" font-size="16" font-weight="bold" fill="#374151">Do later</text>
+<rect x="490" y="40" width="360" height="220" fill="#BBF7D0"/><text x="506" y="70" font-size="16" font-weight="bold" fill="#374151">Do now</text>
+<rect x="120" y="270" width="360" height="220" fill="#F3F4F6"/><text x="136" y="300" font-size="16" font-weight="bold" fill="#374151">Leave</text>
+<rect x="490" y="270" width="360" height="220" fill="#FEF9C3"/><text x="506" y="300" font-size="16" font-weight="bold" fill="#374151">Hand over</text>
+<circle cx="700" cy="110" r="22" fill="#2563EB" fill-opacity="0.6"/>
+<circle cx="580" cy="190" r="14" fill="#2563EB" fill-opacity="0.6"/>
+<circle cx="260" cy="160" r="18" fill="#2563EB" fill-opacity="0.6"/>
+<circle cx="620" cy="380" r="12" fill="#2563EB" fill-opacity="0.6"/>
+<text x="485" y="520" text-anchor="middle" font-size="15" fill="#6B7280">Value for the visitor</text><text x="80" y="265" transform="rotate(-90 80 265)" text-anchor="middle" font-size="15" fill="#6B7280">Effort</text></g>
+</svg>

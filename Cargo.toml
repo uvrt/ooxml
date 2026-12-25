@@ -172,6 +172,9 @@ png = "=0.18.1"
 # (ooxml-raster `scaling`), and for the path data a shape is made from (ooxml-drawingml
 # `freeform`: its `PathParser`, the grammar only): no other crate, the same version.
 svgtypes = "=0.16.1"
+# The CSS of an SVG made into shapes (ooxml-drawingml svg_design): the version usvg already links
+# (user decision 2026-12-24; DEPENDENCIES.md).
+simplecss = "=0.2.2"
 # The header reader usvg links, for a GIF's or WebP's size read before its decode budget is
 # charged (ooxml-raster `budget`): no other crate, the same version.
 imagesize = "=0.15.0"

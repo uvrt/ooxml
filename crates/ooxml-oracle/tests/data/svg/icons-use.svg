@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">
+<defs>
+<symbol id="pin" viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></symbol>
+<g id="dot"><circle r="10" fill="#F43F5E"/><circle r="4" fill="#fff"/></g>
+</defs>
+<rect x="80" y="90" width="800" height="360" rx="20" fill="#ECFDF5"/>
+<use href="#pin" id="north" x="200" y="140" width="90" height="90" fill="#059669"/>
+<use href="#pin" id="south" x="600" y="260" width="60" height="60" fill="#D97706"/>
+<use href="#dot" x="430" y="220"/><use href="#dot" x="480" y="330"/>
+<text x="245" y="260" font-family="Arial" font-size="16" text-anchor="middle" fill="#064E3B">North</text>
+<text x="630" y="350" font-family="Arial" font-size="16" text-anchor="middle" fill="#78350F">South</text>
+</svg>

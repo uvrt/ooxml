@@ -32,7 +32,7 @@ ooxml-edit's Responses round-trip test). Chat Completions has not been run live.
 | `core` (always loaded) | `open_document`, `new_document`, `save_document`, `undo`, `find_text`, `replace_text`, `render`, `check`, `describe`, `ppt_read_slides`, `ppt_set_text`, `ppt_set_shape`, `batch`, `read_batch` |
 | `shared_misc` | `close_document`, `read_blob`, `set_properties`, `edit_chart`, `edit_smartart`, `style_by_value` |
 | `ppt_text` | `ppt_format_text`: runs, paragraphs, frames, table cells, a whole table or a row or column |
-| `ppt_graphics` | `ppt_add_shape`, `ppt_tiles`, `ppt_add_connector`, `ppt_arrange`, `ppt_design_facts` |
+| `ppt_graphics` | `ppt_add_shape`, `ppt_tiles`, `ppt_add_svg`, `ppt_add_connector`, `ppt_arrange`, `ppt_design_facts` |
 | `ppt_objects` | `ppt_add_picture`, `ppt_add_table`, `ppt_edit_table`; `ppt_find_asset` with an asset catalogue configured |
 | `ppt_review` | `ppt_comments` |
 | `ppt_slides` | `ppt_add_slide`, `ppt_draft_slides`, `ppt_manage_slides`, `ppt_set_theme`, `ppt_edit_master`, `ppt_compare_slides`, `ppt_follow_sample` |
@@ -259,6 +259,36 @@ for `arc`, `pie`, `chord` and `blockArc`, `adj1` is the start and `adj2` the end
   says what PowerPoint draws it as. Degrees round a full circle wrap (-90 is 270); degrees for
   what is not an angle are refused.
 - `ppt_read_slides` `geometry` gives a preset's stated `adjustments` as the tools take them.
+
+### A slide drawn as SVG: `ppt_add_svg`
+
+A model writes SVG well, so a first design can be one call: the drawing becomes the slide's own
+shapes, to be edited like any other. A `rect` is a rectangle (rounded with `rx`), a `circle` an
+ellipse, a `line` a line with its arrowheads, a `path` a freeform (or the rectangle, diamond or
+line it draws), `text` text, a `g` with an id a group. Fills, gradients, outlines, dashes,
+opacity, drop shadows, transforms, `use` and CSS in `<style>` are read. `ppt_add_picture` still
+places an SVG as a picture.
+
+```json
+{"doc": "d1", "slide": "s:256", "svg": "<svg viewBox='0 0 960 540'><rect id='card' x='60' y='60' width='240' height='90' rx='10' fill='var(--accent1)'/><text id='head' x='180' y='111' text-anchor='middle' font-size='18' fill='white'>Water</text></svg>"}
+```
+
+- **Place.** A `viewBox` as large as the slide in points places everything where the numbers say;
+  another is fitted into the slide, or into `box`, its proportions kept.
+- **Text in its shape.** Text centred in a filled shape becomes that shape's text, its lines kept
+  when the shape gets wider. `text_apart` counts text left as a text box over a shape, by reason
+  (several texts over it, not centred, turned, does not fit); `text: separate` moves none.
+- **Theme.** `var(--accent1)` or `accent1` is the theme's colour, and so is a hex that is exactly
+  one theme colour of the slide. Text with no `fill` takes the slide's text colour. A family the
+  deck has not is the next one named, else the theme's; `fonts` says which.
+- **Ids.** Each id names its shape and is a ref: `$card` in later calls, and in later ops of the
+  same batch (`boxA` is `$box_a`). An id used twice has no ref; one a shape of the slide is named
+  by already gives `card 2`, and `$card` is the new shape. A ref another caller has stays theirs.
+  The reply says each of these.
+- **What is not made** is in `not_made` and `approximated`, by element: pictures, HTML, clips,
+  masks, patterns, filters other than a drop shadow. Nothing outside the SVG is read.
+- **Limits:** 1 MiB, 2,000 elements (each one a `use` draws counted), 32 deep, 400 shapes,
+  100,000 bytes of text, 500 style rules. Past one the call is refused and changes nothing.
 
 ### A shape per row: `ppt_tiles`
 

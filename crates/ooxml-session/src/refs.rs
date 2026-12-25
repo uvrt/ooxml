@@ -551,6 +551,42 @@ impl CallRefs {
         Ok((kept, warning))
     }
 
+    /// Name what a call made by the names its content `offered` (an SVG's ids), each a ref's
+    /// name: the refs kept, and what a later `$name` would otherwise get wrong -- a name
+    /// another caller has, which stays that caller's, and one that named another shape.
+    pub fn offer(
+        &mut self,
+        offered: &[(String, String)],
+        doc: &str,
+        table: Option<&RefTable>,
+        retry: &dyn GivenCall,
+    ) -> (Vec<(String, String)>, Vec<String>) {
+        let known = self.known(doc, table);
+        let (mut kept, mut left, mut moved) = (Vec::new(), Vec::new(), Vec::new());
+        for (name, address) in offered {
+            if self.own(doc, name, Some(address), table, retry).is_err() {
+                left.push(format!("${name} (made as {address})"));
+                continue;
+            }
+            if let Some(before) = known.get(name).filter(|before| before != address) {
+                moved.push(format!("${name} (was {before})"));
+            }
+            self.pending.entry(doc.to_owned()).or_default().insert(name, address);
+            kept.push((name.clone(), address.clone()));
+        }
+        let mut said = Vec::new();
+        if !left.is_empty() {
+            said.push(format!(
+                "names another caller has already, left to it: {}; address what this call made by its id",
+                left.join(", ")
+            ));
+        }
+        if !moved.is_empty() {
+            said.push(format!("now name what this call made: {}", moved.join(", ")));
+        }
+        (kept, said)
+    }
+
     /// Before a changing call's handler runs: refuse a ref name it is given (`ref`, or
     /// `ref` in the objects of a list argument) that another caller's ref of `doc` has --
     /// what it makes is somewhere new, so it would point that ref elsewhere -- before

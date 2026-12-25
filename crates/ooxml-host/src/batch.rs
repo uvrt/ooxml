@@ -1042,6 +1042,9 @@ impl Run<'_> {
                 refs.define(name, address, doc, table, retry)
                     .map_err(|error| Failed { error, own: false })?;
             }
+            result
+                .warnings
+                .extend(refs.offer(&effects.offered, doc, table, retry).1);
         }
         // a ref name the op gave that it keeps folded, first among its warnings
         let mut warnings: Vec<String> = folded

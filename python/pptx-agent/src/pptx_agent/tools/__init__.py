@@ -42,7 +42,7 @@ from .hosting import DeckHosting
 
 GROUPS = [*shared.GROUPS,
           ToolGroup("ppt_text", "Formatting text: runs, paragraphs, frames, table cells."),
-          ToolGroup("ppt_graphics", "Shapes (and measuring text for them), connectors, z-order, "
+          ToolGroup("ppt_graphics", "Shapes (and measuring text for them; from an SVG), connectors, z-order, "
                     "groups, duplicates; a slide's design facts."),
           ToolGroup("ppt_objects", "Pictures and tables, their fill and borders."),
           ToolGroup("ppt_review", "Review comments on slides and shapes: threads, replies, "
@@ -57,7 +57,8 @@ ORDER = (
     "open_document", "close_document", "undo", "read_blob", "new_document", "save_document",
     "find_text", "replace_text", "render", "check", "set_properties", "describe", "ppt_read_slides",
     "ppt_set_text", "ppt_set_shape", "batch", "read_batch", "ppt_format_text", "ppt_add_shape",
-    "ppt_tiles", "ppt_add_connector", "ppt_arrange", "ppt_add_picture", "ppt_add_table", "ppt_edit_table",
+    "ppt_tiles", "ppt_add_svg", "ppt_add_connector", "ppt_arrange", "ppt_add_picture", "ppt_add_table",
+    "ppt_edit_table",
     "ppt_add_slide", "ppt_draft_slides", "ppt_manage_slides", "ppt_set_theme", "ppt_edit_master",
     "ppt_follow_sample", "edit_chart", "edit_smartart", "ppt_design_facts", "ppt_compare_slides",
     "ppt_comments", "style_by_value",

@@ -2381,3 +2381,12 @@ tool = "batch"
 at = 4
 fields = ["result.data.ops[4].data.placeholders[1].idx", "result.data.ops[4].data.placeholders[1].name", "result.data.ops[4].data.placeholders[2].idx", "result.data.ops[4].data.placeholders[2].name"]
 cause = "round 77 (lane r77-turns): a new slide's placeholders say their idx and name where the slide has more than one of a type (two bodies here), so that a later op of the batch can name either"
+
+[[difference]]
+decision = "svg-to-shapes-2026-12-25"
+stream = "tests/test_tool_hints"
+case = "test_tool_hints::test_a_batch_names_the_tool_and_action_for_an_unknown_op#1"
+tool = "batch"
+at = 2
+fields = ["result.error.valid_options[4]"]
+cause = "round 75: the fifth of the names closest to ppt_add_chart is the new tool ppt_add_svg, where it was ppt_add_connector; the message (use edit_chart with action add) and the first four are the same"

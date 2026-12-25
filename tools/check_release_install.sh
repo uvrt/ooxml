@@ -972,6 +972,12 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as box:
     copies = ok("ppt_arrange", doc=doc, targets=[made[0]], action="duplicate", count=5, dx=2, dy=2).created
     moved = ok("ppt_arrange", doc=doc, targets=copies, action="move", dy=-20)
     assert len(copies) == 5 and moved.changed == copies, moved.to_json()
+    drawing = ("<svg viewBox='0 0 960 540'><rect id='card' x='60' y='60' width='240' height='90' rx='10' "
+               "fill='var(--accent1)'/><text x='180' y='111' text-anchor='middle'>Made up</text></svg>")
+    drawn = ok("batch", ops=[
+        {"tool": "ppt_add_svg", "arguments": {"doc": doc, "slide": slide, "svg": drawing}},
+        {"tool": "ppt_set_text", "arguments": {"doc": doc, "items": [{"target": "$card", "text": "Made up again"}]}}])
+    assert len(drawn.created) == 1, drawn.to_json()
     # a sample of three values on a scale, two copies with values of their own, then the sample outlined
     deck = ok("new_document", kind="pptx", name="made-up-follow.pptx").doc
     sample = ok("ppt_add_slide", doc=deck, layout="Title Only").created[0]

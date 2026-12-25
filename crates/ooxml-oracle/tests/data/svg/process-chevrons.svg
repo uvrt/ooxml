@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">
+<g font-family="Arial, sans-serif" text-anchor="middle" font-size="18" fill="#FFFFFF" font-weight="600">
+<polygon id="step1" points="40,220 230,220 265,270 230,320 40,320 75,270" fill="#1E40AF"/>
+<text x="152" y="276">Ask</text>
+<polygon id="step2" points="255,220 445,220 480,270 445,320 255,320 290,270" fill="#1E40AF"/>
+<text x="367" y="276">Design</text>
+<polygon id="step3" points="470,220 660,220 695,270 660,320 470,320 505,270" fill="#1E40AF"/>
+<text x="582" y="276">Test</text>
+<polygon id="step4" points="685,220 875,220 910,270 875,320 685,320 720,270" fill="#1E40AF"/>
+<text x="797" y="276">Roll out</text>
+</g>
+</svg>

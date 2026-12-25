@@ -15,9 +15,9 @@ use super::links::{no_address, part_of, related, unused_dropped};
 use crate::args::{Align, Anchor, Autofit, Bullet, Paragraph, Run, TextFrame};
 use crate::edit::Working;
 use ooxml_colour::spec::{self, ColourSpec, SpecError, DECK_SCHEMES};
-use ooxml_drawingml::text_edit::resegment;
+use ooxml_drawingml::text_edit::{replace_body_text, resegment};
 use ooxml_drawingml::text_format::{
-    format_paragraph, format_run, paragraph_places, run_places, AutofitMode, BulletFormat, FrameFormat,
+    format_frame, format_paragraph, format_run, paragraph_places, run_places, AutofitMode, BulletFormat, FrameFormat,
     ParagraphFormat, RunFormat,
 };
 use ooxml_tools::{Refusal, ToolError, WayOut};
@@ -254,4 +254,45 @@ fn shaped(body: &mut Owned, paragraphs: &[SpecParagraph]) {
         }
         format_paragraph(paragraph, &spec.format);
     }
+}
+
+/// `shape` (a new one, with a text body) with one paragraph of `lines`, each a list of runs,
+/// a line break between them.
+pub(crate) fn with_lines(
+    shape: &ooxml_xml::Element,
+    lines: &[Vec<(String, RunFormat)>],
+    format: &ParagraphFormat,
+    frame: &FrameFormat,
+) -> Option<ooxml_xml::Element> {
+    let mut spec = SpecParagraph {
+        pieces: Vec::new(),
+        runs: Vec::new(),
+        links: Vec::new(),
+        format: format.clone(),
+        char_bullet: false,
+    };
+    for (n, line) in lines.iter().enumerate() {
+        if n > 0 {
+            spec.pieces.push(LINE_BREAK.to_string());
+        }
+        for (text, run) in line {
+            spec.pieces.push(text.clone());
+            spec.runs.push(run.clone());
+        }
+    }
+    let mut owned = Owned::open(shape);
+    let body = owned.child("txBody")?;
+    *body = Owned::open(&replace_body_text(&body.clone().close(), &spec.pieces.concat()));
+    shaped(body, &[spec]);
+    // (a break as large as its line, which it would else make taller)
+    let paragraph = body.places("p").first().and_then(|at| body.at(*at));
+    if let Some(paragraph) = paragraph {
+        for (at, line) in paragraph.places("br").into_iter().zip(lines) {
+            if let (Some(end), Some((_, run))) = (paragraph.at(at), line.last()) {
+                format_run(end, run);
+            }
+        }
+    }
+    format_frame(body, frame);
+    Some(owned.close())
 }
