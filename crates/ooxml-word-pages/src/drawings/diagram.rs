@@ -124,6 +124,8 @@ fn geometry(geometry: Option<&source::Geometry>) -> Geometry {
                     width: p.width,
                     height: p.height,
                     commands: p.commands.clone(),
+                    // a path that says it is not painted: not measured in Word
+                    ..drawable::CustomPath::default()
                 })
                 .collect(),
         ),

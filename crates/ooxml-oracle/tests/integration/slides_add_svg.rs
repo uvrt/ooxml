@@ -97,11 +97,9 @@ const PLAIN: [(&str, &str); 10] = [
 /// How much of a drawing may differ, and why where it is more than a hundredth.
 fn known(name: &str) -> f64 {
     match name {
-        // the slide painter runs a slanted gradient along its box's diagonal, PowerPoint does not
-        "title" => 0.3,
         // its text names no face of this deck: it is in the theme's
         "kpi-row" => 0.015,
-        // the painter's arrowheads (one size, none on a freeform); two lines a point lower in a pill
+        // its marker is larger than PowerPoint's largest head; two lines a point lower in a pill
         "process-arrows" => 0.015,
         _ => 0.01,
     }

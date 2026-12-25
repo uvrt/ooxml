@@ -6,6 +6,7 @@
 //! Must not: outlive one drawing, or be shared between threads while painting (each pass
 //! owns its own; nothing here is global).
 
+use crate::fill::Axes;
 use crate::measure::TableMeasurer;
 use crate::rules::{DrawingRules, FaceNames};
 use ooxml_fonts::{font_family_value, CutName, FaceResolver, FontMapping, OfficeTables};
@@ -45,6 +46,8 @@ pub struct Painter<'m> {
     pub group_scale: (f64, f64),
     /// Whether an enclosing group turns its children.
     pub turned: bool,
+    /// Where the enclosing groups' axes lie on the page.
+    pub axes: Axes,
     next_id: u32,
     id_scope: String,
 }
@@ -68,6 +71,7 @@ impl<'m> Painter<'m> {
             defs: Vec::new(),
             group_scale: (1.0, 1.0),
             turned: false,
+            axes: Axes::PAGE,
             next_id: 0,
             id_scope: String::new(),
         }

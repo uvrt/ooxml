@@ -203,6 +203,7 @@ fn frame(turns: &[Turn]) -> ShapeFrame {
         flip_v: own.is_some_and(|t| t.flip_v),
         page_transform: (!inverse.is_empty()).then(|| ops(&inverse.join(" "))),
         rectangular: true,
+        axes: None,
     }
 }
 
