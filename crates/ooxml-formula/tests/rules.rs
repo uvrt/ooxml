@@ -89,6 +89,16 @@ const READ_IT: &[&str] = &[
     "_xlfn.XLOOKUP(1,D!A1:A3,D!B1:B3)",
     "_xlfn.XLOOKUP(1,D!A2,D!A2,0,D!A1)",
     "_xlfn.XLOOKUP(9,D!A2,D!A2,D!A1)",
+    "LOOKUP(1/0,D!A2:A3,D!A1:A2)",
+    "LOOKUP(1/0,D!A1:A3)",
+    "NETWORKDAYS(-1,1,D!A1:A3)",
+    "WORKDAY(1,0,D!A1:A3)",
+    "DATEDIF(-1,1/0,D!A1)",
+    "YEARFRAC(D!A1,1,9)",
+    "WEEKNUM(-1,D!A1)",
+    "TIME(-1,99999,D!A1)",
+    "DATEVALUE(D!A1)",
+    "SECOND(D!A1)",
 ];
 
 #[test]
@@ -247,6 +257,59 @@ fn a_lookup_or_a_place_is_what_older_formulas_say() {
         }
     }
     assert!(found > 3000, "{found}");
+}
+
+/// Working days and weeks are those counted day by day; a time's parts give it back; `LOOKUP`
+/// finds what `INDEX` and `MATCH` do.
+#[test]
+fn days_and_times_are_those_counted_one_by_one() {
+    let mut sheets = Sheets::default();
+    let mut compared = 0;
+    for seed in 0..150 {
+        let mut made = Made(seed);
+        let start = 40_000 + made.below(9000) as i64;
+        let off: Vec<_> = (0..6).map(|_| start - 20 + made.below(60) as i64).collect();
+        for (row, day) in (1..).zip(&off) {
+            sheets.put(at(2, row, 1), number(*day as f64));
+        }
+        let works = |day: i64| day % 7 > 1 && !off.contains(&day);
+        let mut same = |formula: String, expected: f64| {
+            assert_eq!(sheets.of(&formula), Value::Number(expected), "seed {seed}: {formula}");
+            compared += 1;
+        };
+        let end = start + made.below(50) as i64;
+        let count = (start..=end).filter(|day| works(*day)).count() as f64;
+        same(format!("NETWORKDAYS({start},{end},D!A1:A6)"), count);
+        if end > start {
+            same(format!("NETWORKDAYS({end},{start},D!A1:A6)"), -count);
+        }
+        let days = 1 + made.below(40);
+        let ahead = (start + 1..).filter(|day| works(*day)).nth(days - 1).unwrap();
+        same(format!("WORKDAY({start},{days},D!A1:A6)"), ahead as f64);
+        let back = (0..start).rev().filter(|day| works(*day)).nth(days - 1).unwrap();
+        same(format!("WORKDAY({start},-{days},D!A1:A6)"), back as f64);
+        let week = format!("INT(({start}-DATE(YEAR({start}),1,1)+WEEKDAY(DATE(YEAR({start}),1,1))-1)/7)+1");
+        let week = format!("WEEKNUM({start})-({week})");
+        same(week, 0.0);
+        let [hour, minute, second] = [24, 60, 60].map(|units| made.below(units));
+        for (part, value) in [("HOUR", hour), ("MINUTE", minute), ("SECOND", second)] {
+            same(format!("{part}({start}+TIME({hour},{minute},{second}))"), value as f64);
+        }
+        for (row, n) in (1..).zip(&off) {
+            sheets.put(at(2, row, 2), number(1.0 / (n % 3) as f64));
+        }
+        let wanted = made.below(60) as i64 + start - 20;
+        let range = |formula: &str| formula.replace('#', &wanted.to_string());
+        for (one, two) in [
+            ("LOOKUP(#,D!A1:A6,D!B1:B6)", "INDEX(D!B1:B6,MATCH(#,D!A1:A6))"),
+            ("LOOKUP(#,D!A1:B6)", "VLOOKUP(#,D!A1:B6,2)"),
+            ("LOOKUP(#,D!A1:A6*1,D!B1)", "INDEX(D!B1:G1,MATCH(#,INDEX(D!A1:A6*1,0)))"),
+        ] {
+            let (one, two) = (range(one), range(two));
+            assert_eq!(sheets.of(&one), sheets.of(&two), "seed {seed}: {one}, {two}");
+        }
+    }
+    assert!(compared > 1100, "{compared}");
 }
 
 #[test]

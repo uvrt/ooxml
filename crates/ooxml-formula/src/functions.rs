@@ -8,7 +8,7 @@ use crate::arrays::{self, Size};
 use crate::evaluate::{Halt, Operand, Reader};
 use crate::number::{self, compare, counting, directed, kept, round, settled};
 use crate::value::{Area, ExcelError, Fault, Value};
-use crate::{criteria, dates, formatted, lookup, ranks, refer, strings, subtotal, text};
+use crate::{criteria, dates, formatted, lookup, ranks, refer, spans, strings, subtotal, text, times};
 use std::cmp::Ordering;
 
 /// A function's row.
@@ -121,7 +121,7 @@ const fn choose(name: &'static str, least: u8, most: u8, values: u8, next: Next)
 }
 
 /// The functions, by name. `IFNA` alone is `#NAME?` in a file.
-static TABLE: [Function; 80] = [
+static TABLE: [Function; 92] = [
     numeric("ABS", 1, 1, |v| Ok(Value::Number(number(value(v, 0))?.abs()))),
     row(
         "AND",
@@ -142,6 +142,8 @@ static TABLE: [Function; 80] = [
     read("COUNTIF", 2, 2, |r, a| criteria::count_ifs(r, a)).within(odd),
     read("COUNTIFS", 2, 254, |r, a| criteria::count_ifs(r, a)).within(odd),
     read("DATE", 3, 3, |r, a| dates::date(r, a)).within(|_| In::Each),
+    read("DATEDIF", 3, 3, |r, a| spans::between(r, a)).within(|_| In::Each),
+    read("DATEVALUE", 1, 1, |r, a| times::date_value(r, a)).within(|_| In::Each),
     read("DAY", 1, 1, |r, a| dates::part(r, a, |date| date.day)).within(|_| In::Each),
     read("EDATE", 2, 2, |r, a| dates::months_on(r, a, false)).within(|_| In::Made),
     read("EOMONTH", 2, 2, |r, a| dates::months_on(r, a, true)).within(|_| In::Made),
@@ -149,6 +151,7 @@ static TABLE: [Function; 80] = [
     row("FALSE", 0, 0, Kind::Of(|_| Ok(Value::Bool(false)))),
     read("FIND", 2, 3, |r, a| strings::find(r, a, false)).within(|_| In::Each),
     read("HLOOKUP", 3, 4, |r, a| lookup::table(r, a, true)).within(table),
+    read("HOUR", 1, 1, |r, a| times::part(r, a, 0)).within(|_| In::Each),
     choose("IF", 2, 3, 1, choose_if),
     choose("IFERROR", 2, 2, 2, choose_iferror),
     choose("_xlfn.IFNA", 2, 2, 2, choose_ifna),
@@ -161,21 +164,25 @@ static TABLE: [Function; 80] = [
         Ok(Value::Bool(*value(v, 0) == Value::Error(ExcelError::NotAvailable)))
     }),
     says("ISNUMBER", |v| Ok(Value::Bool(matches!(value(v, 0), Value::Number(_))))),
+    read("_xlfn.ISOWEEKNUM", 1, 1, |r, a| spans::iso_week(r, a)).within(|_| In::Each),
     says("ISTEXT", |v| Ok(Value::Bool(matches!(value(v, 0), Value::Text(_))))),
     read("LARGE", 2, 2, |r, a| ranks::at_place(r, a, true)).within(second),
     read("LEFT", 1, 2, |r, a| strings::end(r, a, false)).within(|_| In::Each),
     read("LEN", 1, 1, |r, a| strings::length(r, a)).within(|_| In::Each),
+    read("LOOKUP", 2, 3, |r, a| lookup::by_order(r, a)).within(|place| if place == 0 { In::Each } else { In::Array }),
     read("LOWER", 1, 1, |r, a| strings::case(r, a, false)).within(|_| In::Each),
     read("MATCH", 2, 3, |r, a| lookup::matched(r, a)).within(|place| if place == 1 { In::Whole } else { In::Each }),
     row("MAX", 1, 255, Kind::Over(|each| extreme(each, Ordering::Greater))),
     read("MID", 3, 3, |r, a| strings::middle(r, a)).within(|_| In::Each),
     row("MIN", 1, 255, Kind::Over(|each| extreme(each, Ordering::Less))),
+    read("MINUTE", 1, 1, |r, a| times::part(r, a, 1)).within(|_| In::Each),
     numeric("MOD", 2, 2, |v| {
         let modulo = number::modulo(number(value(v, 0))?, number(value(v, 1))?);
         Ok(Value::Number(modulo?))
     }),
     read("MONTH", 1, 1, |r, a| dates::part(r, a, |date| date.month)).within(|_| In::Each),
     row("NA", 0, 0, Kind::Of(|_| Err(Fault::Error(ExcelError::NotAvailable)))),
+    read("NETWORKDAYS", 2, 3, |r, a| spans::net_work_days(r, a)).within(but_days_off),
     says("NOT", |v| Ok(Value::Bool(!truth(value(v, 0))?))),
     read("NOW", 0, 0, |r, _| Ok(Operand::Value(Value::Number(r.clock(true)?)))),
     refer("OFFSET", 3, 5, |r, a| refer::offset(r, a)).within(|place| if place == 0 { In::Whole } else { In::Each }),
@@ -199,6 +206,7 @@ static TABLE: [Function; 80] = [
     read("ROW", 0, 1, |r, a| place(r, a, |area| area.first.row)),
     read("ROWS", 1, 1, |_, a| extent(a, |size| size.rows)).within(|_| In::Array),
     read("SEARCH", 2, 3, |r, a| strings::find(r, a, true)).within(|_| In::Each),
+    read("SECOND", 1, 1, |r, a| times::part(r, a, 2)).within(|_| In::Each),
     numeric("SIGN", 1, 1, |v| {
         let n = number(value(v, 0))?;
         Ok(Value::Number(if n == 0.0 { 0.0 } else { n.signum() }))
@@ -217,6 +225,7 @@ static TABLE: [Function; 80] = [
     read("SUMPRODUCT", 1, 255, |r, a| sum_product(r, a)).within(|_| In::Array),
     read("TEXT", 2, 2, |r, a| formatted::formatted(r, a)).within(|_| In::Each),
     read("_xlfn.TEXTJOIN", 3, 255, |r, a| strings::text_join(r, a)),
+    read("TIME", 3, 3, |r, a| times::time(r, a)).within(|_| In::Each),
     read("TODAY", 0, 0, |r, _| Ok(Operand::Value(Value::Number(r.clock(false)?)))),
     read("TRIM", 1, 1, |r, a| strings::trim(r, a)).within(|_| In::Each),
     row("TRUE", 0, 0, Kind::Of(|_| Ok(Value::Bool(true)))),
@@ -225,6 +234,8 @@ static TABLE: [Function; 80] = [
     numeric("VALUE", 1, 1, |v| strings::value(value(v, 0))),
     read("VLOOKUP", 3, 4, |r, a| lookup::table(r, a, false)).within(table),
     read("WEEKDAY", 1, 2, |r, a| dates::weekday(r, a)).within(|_| In::Each),
+    read("WEEKNUM", 1, 2, |r, a| spans::week(r, a)).within(|_| In::Made),
+    read("WORKDAY", 2, 3, |r, a| spans::work_day(r, a)).within(but_days_off),
     read("_xlfn.XLOOKUP", 3, 6, |r, a| lookup::xlookup(r, a)).within(|place| {
         if matches!(place, 1 | 2) {
             In::Array
@@ -233,6 +244,7 @@ static TABLE: [Function; 80] = [
         }
     }),
     read("YEAR", 1, 1, |r, a| dates::part(r, a, |date| date.year)).within(|_| In::Each),
+    read("YEARFRAC", 2, 3, |r, a| spans::years(r, a)).within(|_| In::Made),
 ];
 
 /// Where arrays are calculated, the functions that are then others: `ROW` and `COLUMN` of a
@@ -267,6 +279,15 @@ fn second(place: u8) -> In {
         In::Each
     } else {
         In::Whole
+    }
+}
+
+/// `NETWORKDAYS` and `WORKDAY`.
+fn but_days_off(place: u8) -> In {
+    if place == 2 {
+        In::Whole
+    } else {
+        In::Made
     }
 }
 

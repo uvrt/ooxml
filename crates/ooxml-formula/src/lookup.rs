@@ -1,5 +1,5 @@
-//! Owns: `MATCH`, `VLOOKUP`, `HLOOKUP`, `XLOOKUP` and `INDEX`: a value found in one row or column of a
-//! range or array, and what stands at the place found.
+//! Owns: `MATCH`, `LOOKUP`, `VLOOKUP`, `HLOOKUP`, `XLOOKUP` and `INDEX`: a value found in one row or
+//! column of a range or array, and what stands at the place found.
 //!
 //! Must not: find a value otherwise than Excel was measured to: in a range that is out of
 //! order and holds blanks or several kinds of value, nothing is found but not calculated.
@@ -8,6 +8,7 @@ use crate::arrays::{Array, Size, View};
 use crate::columns::{at_line, kind, line, Column, Key, Want};
 use crate::evaluate::{Halt, Operand, Reader};
 use crate::functions::{area, number, truth};
+use crate::grid::{MAX_COLUMN, MAX_ROW};
 use crate::number::counting;
 use crate::text;
 use crate::value::{Area, Cell, ExcelError, Fault, Value};
@@ -130,6 +131,92 @@ pub(crate) fn table(reader: &mut dyn Reader, arguments: &[Operand], across: bool
     Ok(Operand::Value(reader.cell(at)?))
 }
 
+/// The place of `line` in one row or column, from its first cell; `None` past the sheet's end.
+fn along(first: Cell, line: u32, across: bool) -> Option<Cell> {
+    let at = if across {
+        Cell {
+            column: first.column + line,
+            ..first
+        }
+    } else {
+        Cell {
+            row: first.row + line,
+            ..first
+        }
+    };
+    (at.row <= MAX_ROW && at.column <= MAX_COLUMN).then_some(at)
+}
+
+/// `LOOKUP`: looked for by order in the first row of what is wider than high, or else the first
+/// column. What stands beside is in the last one, or in a third argument, a row or a column
+/// whichever the other is: a range is read on past its end.
+pub(crate) fn by_order(reader: &mut dyn Reader, arguments: &[Operand]) -> Result<Operand, Halt> {
+    let wanted = wanted(reader, argument(arguments, 0));
+    let wanted = match wanted {
+        Err(Halt::Fault(fault @ Fault::Error(_))) => Err(fault),
+        wanted => Ok(wanted?),
+    };
+    let (looked_in, given) = (argument(arguments, 1), arguments.get(2));
+    for operand in [Some(looked_in), given].into_iter().flatten() {
+        if let Operand::Area(area) = operand {
+            reader.column(area, Want::Cells)?; // calculated whatever comes of it
+        }
+    }
+    let wanted = wanted?;
+    for operand in [Some(looked_in), given].into_iter().flatten() {
+        area(operand)?;
+        if matches!(operand, Operand::Missing) {
+            return Err(VALUE);
+        }
+    }
+    let size = Size::of(looked_in).unwrap_or(Size::ONE);
+    let across = size.columns > size.rows;
+    let (row, column) = if across { (Some(0), None) } else { (None, Some(0)) };
+    let line = match looked_in {
+        Operand::Area(area) => find(reader, &wanted, &narrowed(*area, row, column), Search::Up)?,
+        Operand::Array(array) if size.rows == 1 || size.columns == 1 => find_in(reader, &wanted, array, Search::Up)?,
+        Operand::Array(array) => match part(reader, array, row, column)? {
+            Operand::Array(line) => find_in(reader, &wanted, &line, Search::Up)?,
+            _ => None,
+        },
+        value => {
+            let mut one = reader.array(Size::ONE, 1)?;
+            one.push(value.value().clone());
+            find_in(reader, &wanted, &one, Search::Up)?
+        }
+    };
+    let line = line.ok_or(NOT_FOUND)?;
+    let (from, across, last) = match given {
+        Some(given) => {
+            let size = Size::of(given).unwrap_or(Size::ONE);
+            if size.rows > 1 && size.columns > 1 {
+                return Err(NOT_FOUND);
+            }
+            (given, size.rows == 1, 0)
+        }
+        None => (looked_in, across, size.rows.min(size.columns) - 1),
+    };
+    Ok(Operand::Value(match from {
+        Operand::Area(area) => {
+            let first = along(area.first, last, !across);
+            match first.and_then(|first| along(first, line, across)) {
+                Some(at) => reader.cell(at)?,
+                None => Value::Blank,
+            }
+        }
+        Operand::Array(array) => {
+            let (row, column) = if across { (last, line) } else { (line, last) };
+            let size = array.size();
+            if row >= size.rows || column >= size.columns {
+                return Err(NOT_FOUND);
+            }
+            View::Array(array).get(row, column)
+        }
+        value if line == 0 => value.value().clone(),
+        _ => return Err(NOT_FOUND),
+    }))
+}
+
 /// A whole number that may be a row or column.
 pub(crate) fn whole(value: f64) -> Option<u32> {
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // checked
@@ -231,7 +318,10 @@ fn find_in(reader: &mut dyn Reader, wanted: &Value, array: &Array, search: Searc
         }
         return Ok(None);
     }
-    if lines < rows.max(columns) {
+    // the rows after those held are as the last of them
+    let more = lines < rows.max(columns);
+    let tail = more && kind(&get(lines - 1)).is_some_and(|held| kind(wanted) == Some(held));
+    if tail && search == Search::Down {
         return Err(Fault::Unmeasured("lookup_order").into()); // the last of the equal ones
     }
     // as a range: its lines in order, held as long as it is looked into
@@ -251,10 +341,15 @@ fn find_in(reader: &mut dyn Reader, wanted: &Value, array: &Array, search: Searc
             column.put(&as_range, at_line(&as_range, line), &value, Want::Order, en_us);
         }
     }
-    ordered(wanted, &column, lines - 1, search, &mut |line| {
+    let in_order = kind(wanted).is_none_or(|kind| column.ordered(kind, lines - 1).1);
+    if tail && !in_order {
+        return Err(Fault::Unmeasured("lookup_order").into()); // the halves fall among the rows not held
+    }
+    let found = ordered(wanted, &column, rows.max(columns) - 1, search, &mut |line| {
         reader.elements(1)?;
         Ok(get(line))
-    })
+    })?;
+    Ok(found.map(|line| if tail && line + 1 == lines { rows - 1 } else { line }))
 }
 
 /// The line of one row or column that holds `wanted`; values of another kind, blanks and

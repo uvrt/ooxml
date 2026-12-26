@@ -33,9 +33,11 @@ mod ranks;
 mod refer;
 mod results;
 mod same;
+mod spans;
 mod strings;
 mod subtotal;
 mod text;
+mod times;
 mod value;
 
 pub use evaluate::{Calculation, Content, Setup, Stopped};
