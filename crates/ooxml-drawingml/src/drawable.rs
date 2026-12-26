@@ -9,7 +9,7 @@
 //! Must not: lay text out, write SVG or paint (the render crates lower these to a scene),
 //! or know where an element came from.
 
-use crate::text::{Spacing, TabStop};
+use crate::text::{Capitals, Spacing, TabStop};
 use std::sync::Arc;
 
 /// A concrete colour: `#rrggbb` as written, and an opacity 0-1.
@@ -308,6 +308,11 @@ pub struct RunProperties {
     pub baseline: f64,
     /// What each letter gains (`spc`), points; [`Self::letter_spacing`] is what is drawn.
     pub spacing: f64,
+    /// Whether it is shown in capitals (`cap`): [`crate::layout::capitals`] makes the letters
+    /// drawn of the text typed.
+    pub capitals: Capitals,
+    /// The run holds the small capitals of a run in them: only the drawn body's do.
+    pub small: bool,
     /// The hyperlink.
     pub hyperlink: Option<Hyperlink>,
     /// The text outline.
@@ -319,6 +324,9 @@ pub struct RunProperties {
     /// The alternative language (`altLang`).
     pub alt_lang: Option<String>,
 }
+
+/// A small capital's size, as a share of its run's.
+const SMALL_CAPITALS: f64 = 0.8;
 
 impl RunProperties {
     /// The style it asks its face in: bold and italic.
@@ -338,9 +346,21 @@ impl RunProperties {
     }
 
     /// What `size`, the run's, is set at: of superscript and subscript two thirds, whatever the
-    /// shift, not rounded (`text-superscript.json`: `size-10`, `scaled-24@92.5`).
+    /// shift, not rounded (`text-superscript.json`: `size-10`, `scaled-24@92.5`); of small
+    /// capitals four fifths, but not of raised ones as well (`text-caps.json`: `alone-small`,
+    /// `raised-30000-36-small`).
     #[must_use]
     pub fn set_size(&self, size: f64) -> f64 {
+        match self.raised() {
+            None if self.small => size * SMALL_CAPITALS,
+            _ => self.line_size(size),
+        }
+    }
+
+    /// The size, of `size`, its line and its highlight are as high as: what it is set at, but of
+    /// small capitals the full size (`text-caps.json`: `alone-small`, `mark-highlight-small`).
+    #[must_use]
+    pub fn line_size(&self, size: f64) -> f64 {
         match self.raised() {
             Some(_) => size * 2.0 / 3.0,
             None => size,
@@ -348,7 +368,7 @@ impl RunProperties {
     }
 
     /// What each letter gains, px: the spacing as stated, whatever scale an autofit stores, but
-    /// of superscript and subscript two thirds, as of its letters
+    /// of superscript and subscript two thirds and of small capitals four fifths, as of its letters
     /// (`powerpoint/observations/text-spacing.json`: `autofit-50@600`, `baseline-30000@600`).
     #[must_use]
     pub fn letter_spacing(&self) -> f64 {

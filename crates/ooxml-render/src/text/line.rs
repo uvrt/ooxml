@@ -994,7 +994,7 @@ pub fn line_highlights(
         _ => x,
     };
     let extent = |p: &RunProperties| {
-        let size = p.set_size(size_or(p, default)) * scale * PX_PER_PT;
+        let size = p.line_size(size_or(p, default)) * scale * PX_PER_PT;
         let ascent = painter.measurer.ascender_ratio(faces(p));
         let line = painter.measurer.line_height_ratio(faces(p));
         (size * ascent, size * (line - ascent).max(0.0))

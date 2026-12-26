@@ -12,7 +12,7 @@ use ooxml_drawingml::drawable::{
     TextRect, TextRun, Transform,
 };
 use ooxml_drawingml::source::{SpecCommand, SpecPath};
-use ooxml_drawingml::text::{Spacing, TabStop};
+use ooxml_drawingml::text::{Capitals, Spacing, TabStop};
 use serde_json::Value as J;
 
 /// A frozen picture's bytes: its `image_data`, base64 as the reference wrote it.
@@ -275,6 +275,8 @@ fn run_properties(v: &J) -> RunProperties {
         strikethrough: b(v, "strikethrough"),
         colour: ocolour(v, "color"),
         baseline: f(v, "baseline", 0.0),
+        capitals: Capitals::None,
+        small: false,
         spacing: 0.0,
         hyperlink: obj(v, "hyperlink").map(hyperlink),
         outline: obj(v, "outline").map(|o| TextOutline {

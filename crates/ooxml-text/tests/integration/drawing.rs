@@ -341,17 +341,19 @@ fn a_word_broken_by_character_is_told_whole_at_each_line_it_ends() {
     let one = |line: usize, word: &str, over: f64, place: usize| (line, word.to_owned(), over, place);
     // first on its line, after other text, and over three lines
     assert_eq!(broken(&["abcdef gh"], 40.0, 40.0), [one(0, "abcdef", 20.0, 0)]);
-    assert_eq!(broken(&["gh abcdef"], 40.0, 40.0), [one(1, "abcdef", 20.0, 2)]);
+    assert_eq!(broken(&["gh abcdef"], 40.0, 40.0), [one(1, "abcdef", 20.0, 3)]);
     let three = [one(0, "abcdefghij", 60.0, 0), one(1, "abcdefghij", 60.0, 0)];
     assert_eq!(broken(&["abcdefghij"], 40.0, 40.0), three);
     // over two runs, broken in its first or in its second piece, or between them
     assert_eq!(broken(&["x abcde", "f"], 40.0, 40.0), [one(1, "abcdef", 20.0, 2)]);
     assert_eq!(broken(&["x ab", "cdef"], 40.0, 40.0), [one(1, "abcdef", 20.0, 2)]);
     assert_eq!(broken(&["x abcd", "ef"], 40.0, 40.0), [one(1, "abcdef", 20.0, 2)]);
+    // a line break before it is a character
+    assert_eq!(broken(&["x\nabcdef"], 40.0, 40.0), [one(1, "abcdef", 20.0, 2)]);
     // the line it starts on, the first being narrower
     assert_eq!(broken(&["abcdef"], 30.0, 50.0), [one(0, "abcdef", 30.0, 0)]);
     // the same word twice: two places
-    let twice = [one(0, "abcde", 10.0, 0), one(2, "abcde", 10.0, 2)];
+    let twice = [one(0, "abcde", 10.0, 0), one(2, "abcde", 10.0, 6)];
     assert_eq!(broken(&["abcde abcde"], 40.0, 40.0), twice);
 }
 

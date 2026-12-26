@@ -212,3 +212,61 @@ fn a_cell_tells_its_words_and_a_column_wider_by_over_keeps_them_whole() {
     let spanning = cells(80 * POINT, ["stakeholder", "Costs"], 2);
     assert_eq!((spanning.len(), spanning[0].1), (1, (0, 0)));
 }
+
+/// `text` in 20 point Calibri whose run states `cap`.
+fn capitals(text: &str, cap: &str) -> String {
+    run(text).replace(" sz=", &format!(" cap=\"{cap}\" sz="))
+}
+
+/// A word that fits as typed and not in its capitals is told once, as typed: in small capitals too,
+/// where it is drawn in two parts, and after a line break and letters drawn otherwise.
+#[test]
+fn a_word_cut_in_its_capitals_is_told_as_typed() {
+    // "Controller" is 82 points wide, 88 in small capitals and 108 in capitals
+    let wide = 84;
+    for cap in ["all", "small"] {
+        for text in ["Our Controller map", "Straße<br/>Controller map"] {
+            let paragraph = |run: &dyn Fn(&str) -> String| {
+                let runs: Vec<String> = text.split("<br/>").map(run).collect();
+                format!("<a:p>{}</a:p>", runs.join("<a:br><a:rPr sz=\"2000\"/></a:br>"))
+            };
+            let shaped = |text: &str, more| {
+                told(&shape(
+                    "rect",
+                    (wide * POINT + more, 300 * POINT),
+                    "lIns=\"0\" rIns=\"0\">",
+                    text,
+                ))
+            };
+            assert_eq!(shaped(&paragraph(&run), 0), [], "{cap}");
+            let shown = paragraph(&|text| capitals(text, cap));
+            healed_by_over("Controller", |more| shaped(&shown, more));
+        }
+        // the same in a cell, with its insets of 7.2 points
+        let celled = |cap: Option<&str>, more| {
+            let made = table(
+                (wide * 10 + 144) * POINT / 10 + more,
+                ["Costs", "Our Controller map"],
+                1,
+            );
+            let made = match cap {
+                Some(cap) => made.replace(" sz=", &format!(" cap=\"{cap}\" sz=")),
+                None => made,
+            };
+            let mut found = of(&made).broken_cells;
+            assert!(found.len() < 2);
+            found.pop().map(|(_, _, broken)| broken).unwrap_or_default()
+        };
+        assert_eq!(celled(None, 0), [], "{cap}");
+        healed_by_over("Controller", |more| celled(Some(cap), more));
+    }
+}
+
+/// Two words alike, broken in small capitals over more lines than two: one entry each.
+#[test]
+fn a_word_in_small_capitals_is_one_place() {
+    let paragraph = format!("<a:p>{}</a:p>", capitals("McStakeholder McStakeholder", "small"));
+    let size = (40 * POINT, 300 * POINT);
+    let broken = told(&shape("rect", size, "lIns=\"0\" rIns=\"0\">", &paragraph));
+    assert_eq!(words(&broken), ["McStakeholder", "McStakeholder"]);
+}

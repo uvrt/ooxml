@@ -253,3 +253,39 @@ fn character_spacing_is_inherited_as_the_size_is() {
     assert_eq!([title(false, None), title(true, None)], [6.0, 2.0]);
     assert_eq!([title(true, Some(5.0)), title(true, Some(0.0))], [5.0, 0.0]);
 }
+
+/// `layers` of text-caps.json: a title takes the master's capitals, the layout's before them,
+/// `none` among these, and its own before both; a run in a symbol face keeps its letters.
+#[test]
+fn capitals_are_inherited_as_the_size_is() {
+    let stated = |capitals, face: Option<&str>| ParagraphProperties {
+        default_run: Some(RunProperties {
+            capitals: Some(capitals),
+            latin: face.map(str::to_owned),
+            ..RunProperties::default()
+        }),
+        ..ParagraphProperties::default()
+    };
+    let title = |layout: Option<Capitals>, own: Option<Capitals>, face: Option<&str>| {
+        let master_styles = TextStyles {
+            title: Some(style(&[(0, stated(Capitals::All, face))], None)),
+            ..TextStyles::default()
+        };
+        let layout = layout.map(|capitals| TextBody {
+            list_style: Some(style(&[(0, stated(capitals, None))], None)),
+            ..TextBody::default()
+        });
+        let inherited = Inherited {
+            layout: layout.as_ref().map(|body| (body, "layout")),
+            master_styles: Some((&master_styles, "master")),
+            ..Inherited::default()
+        };
+        let own = own.map(|capitals| style(&[(0, stated(capitals, None))], None));
+        resolve_one(Holder::Placeholder, Some("title"), own.as_ref(), &inherited, 0).capitals
+    };
+    assert_eq!(title(None, None, None), Capitals::All);
+    assert_eq!(title(Some(Capitals::None), None, None), Capitals::None);
+    assert_eq!(title(Some(Capitals::Small), None, None), Capitals::Small);
+    assert_eq!(title(Some(Capitals::None), Some(Capitals::All), None), Capitals::All);
+    assert_eq!(title(None, None, Some("Wingdings")), Capitals::None);
+}

@@ -219,12 +219,12 @@ struct Unit {
 /// A word no line was wide enough for, broken by character.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BrokenWord {
-    /// The word as typed, from white space to white space (or an East Asian character).
+    /// The word as the runs have it, from white space to white space (or an East Asian character).
     pub word: String,
     /// How much wider it is, px, than the line it starts on: of a word with dashes, the widest
     /// part no line may end inside.
     pub over: f64,
-    /// Where it is in its paragraph: one value a word.
+    /// How many characters of its paragraph's runs stand before it.
     pub place: usize,
 }
 
@@ -335,7 +335,12 @@ impl DrawingLines<'_> {
         let found = BrokenWord {
             word: whole.iter().map(|u| u.text.as_str()).collect(),
             over,
-            place: whole.first().map_or(word, |u| u.word),
+            // (a line break is one)
+            place: before
+                .iter()
+                .take(start)
+                .map(|u| u.text.chars().count() + usize::from(u.forced))
+                .sum(),
         };
         self.broken.push((word, found));
     }

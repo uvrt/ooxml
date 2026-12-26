@@ -436,6 +436,7 @@ impl Walk<'_, '_> {
             let laid = lay_out(text, &frame, rules, measure);
             TextLayout {
                 body: std::borrow::Cow::Owned(laid.body.into_owned()),
+                typed: laid.typed,
                 frame: laid.frame,
                 columns: laid.columns,
                 stacked: laid.stacked,

@@ -404,6 +404,7 @@ view RunProperties * | `a:rPr`, `a:defRPr`, `a:endParaRPr`: character formatting
   attr underline str u
   attr strike str strike
   attr baseline num baseline
+  attr capitals str cap
   attr spacing num spc
   attr size num sz
   attr lang str lang

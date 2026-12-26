@@ -23,8 +23,10 @@ use ooxml_colour::{ColourContext, SourceColour};
 use ooxml_drawingml::drawable::{self, Colour, Hyperlink};
 use ooxml_drawingml::read::theme::FontScheme;
 use ooxml_drawingml::text::{
-    Autofit, BodyProperties, Bullet, ListStyle, ParagraphProperties, RunProperties, Spacing, TextBody, TextFill,
+    Autofit, BodyProperties, Bullet, Capitals, ListStyle, ParagraphProperties, RunProperties, Spacing, TextBody,
+    TextFill,
 };
+use ooxml_fonts::symbols::symbol_face;
 use ooxml_slides::model::TextStyles;
 
 /// One layer's list style, as the chain walks it.
@@ -256,6 +258,8 @@ pub struct RunSources {
     pub size: Option<Source>,
     /// The character spacing.
     pub spacing: Option<Source>,
+    /// Whether it is shown in capitals.
+    pub capitals: Option<Source>,
     /// The Latin face.
     pub latin: Option<Source>,
     /// The East Asian face.
@@ -535,6 +539,16 @@ fn paragraph_properties(
 /// A level's run defaults: its `defRPr`, whether its decorations reach a run, and its source.
 type Default<'a> = (Option<&'a RunProperties>, bool, Source);
 
+/// The capitals `stated` for text in `family`: a symbol face's letters are codes, which
+/// PowerPoint keeps (text-caps.json: `symbol-all`).
+fn capitals(stated: Option<Capitals>, family: Option<&str>) -> Capitals {
+    match stated.unwrap_or_default() {
+        Capitals::None => Capitals::None,
+        _ if family.and_then(symbol_face).is_some() => Capitals::None,
+        stated => stated,
+    }
+}
+
 /// A run's properties over `defaults` (its paragraph's `defRPr` first, then each level
 /// style's, each with whether its decorations reach the run), with where each comes from.
 fn run(
@@ -562,6 +576,7 @@ fn run(
         under!(
             size,
             spacing,
+            capitals,
             latin,
             east_asian,
             complex_script,
@@ -588,9 +603,9 @@ fn run(
         })
     });
     let underline = m.underline.unwrap_or(false);
+    let family = typeface(at.fonts, m.latin.as_deref()).or_else(|| body_latin(at));
     let properties = drawable::RunProperties {
         font_size: m.size,
-        font_family: typeface(at.fonts, m.latin.as_deref()).or_else(|| body_latin(at)),
         font_family_ea: east_asian_name(
             at.fonts,
             m.east_asian.as_deref(),
@@ -607,6 +622,8 @@ fn run(
         colour: colour(at, m.colour.as_ref()),
         baseline: m.baseline.unwrap_or(0.0),
         spacing: m.spacing.unwrap_or(0.0),
+        capitals: capitals(m.capitals, family.as_deref()),
+        small: false,
         hyperlink: m.hyperlink.as_deref().and_then(|rel| {
             Some(Hyperlink {
                 url: (at.link)(rel)?,
@@ -615,6 +632,7 @@ fn run(
         }),
         outline,
         highlight: colour(at, m.highlight.as_ref()),
+        font_family: family,
         lang: m.lang.clone(),
         alt_lang: m.alt_lang.clone(),
     };

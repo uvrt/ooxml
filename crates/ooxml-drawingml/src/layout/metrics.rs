@@ -88,7 +88,7 @@ pub fn line_natural_height<'p>(
 ) -> f64 {
     let mut tallest = 0.0_f64;
     for p in runs {
-        let size = p.set_size(size_or(p, default) * scale);
+        let size = p.line_size(size_or(p, default) * scale);
         tallest = tallest.max(size * m.line_height_ratio(faces(p)));
     }
     if tallest > 0.0 {
@@ -107,7 +107,7 @@ pub fn line_descent<'p>(
 ) -> f64 {
     let (mut tallest, mut descent) = (0.0, 0.0);
     for p in runs {
-        let size = p.set_size(size_or(p, default) * scale);
+        let size = p.line_size(size_or(p, default) * scale);
         let f = faces(p);
         let height = size * m.line_height_ratio(f);
         if height > tallest {

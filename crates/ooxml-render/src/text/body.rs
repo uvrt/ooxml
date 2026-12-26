@@ -179,6 +179,7 @@ fn render_stacked(layout: &TextLayout<'_>, stacked: &Stacked, painter: &Painter<
             let properties = RunProperties {
                 font_size: Some(glyph.size),
                 baseline: 0.0,
+                small: false,
                 spacing: 0.0,
                 ..run.properties.clone()
             };

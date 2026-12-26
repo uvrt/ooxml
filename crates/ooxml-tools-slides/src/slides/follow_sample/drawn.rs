@@ -5,6 +5,7 @@
 //! Must not: decide what follows.
 
 use ooxml_drawingml::drawable::RunProperties;
+use ooxml_drawingml::text::Capitals;
 use ooxml_fonts::OfficeTables;
 use ooxml_slides::sample_text::TEXT_ITEMS;
 use ooxml_slides::{Deck, SlideEntry};
@@ -90,7 +91,7 @@ impl<'d> Drawn<'d> {
     /// What the text at `at` is drawn with in its `paragraph`, of the property `name`; empty
     /// where nothing tells.
     pub(super) fn get(&self, at: &At, paragraph: usize, name: &str) -> String {
-        if !matches!(name, "sz" | "b" | "i" | "u" | "strike" | "latin") {
+        if !matches!(name, "sz" | "b" | "i" | "u" | "strike" | "cap" | "latin") {
             return String::new();
         }
         let found = self.found.get_or_init(|| self.read().unwrap_or_default());
@@ -103,6 +104,12 @@ impl<'d> Drawn<'d> {
             "b" => on(run.bold, "1", "0"),
             "i" => on(run.italic, "1", "0"),
             "u" => on(run.underline, run.underline_style.as_deref().unwrap_or("sng"), "none"),
+            "cap" => match run.capitals {
+                Capitals::None => "none",
+                Capitals::All => "all",
+                Capitals::Small => "small",
+            }
+            .to_owned(),
             "strike" => on(run.strikethrough, "sngStrike", "noStrike"),
             _ => run.font_family.clone().unwrap_or_default(),
         }

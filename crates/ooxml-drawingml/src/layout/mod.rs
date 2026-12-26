@@ -11,6 +11,7 @@
 //! drawn in, or measure a glyph (it measures through [`DrawingMeasure`]).
 
 pub mod bullet;
+pub mod capitals;
 pub mod justify;
 pub mod metrics;
 pub mod stacked;
@@ -329,7 +330,7 @@ pub struct LaidLine {
     /// How a justified line's text after its last tab is spread ([`justify`]); `None` where
     /// it is not.
     pub spread: Option<Spread>,
-    /// The word it ends inside, broken by character: no line was wide enough for it.
+    /// The word it ends inside, as typed, broken by character: no line was wide enough for it.
     pub broken: Option<BrokenWord>,
 }
 
@@ -367,8 +368,11 @@ pub struct Column {
 /// A text body laid out in its frame.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TextLayout<'b> {
-    /// The body laid out: a stored `normAutofit` applied to its sizes and spacing.
+    /// The body laid out: its runs in capitals in the letters drawn ([`capitals`]: small
+    /// capitals in parts), a stored `normAutofit` applied to its sizes and spacing.
     pub body: Cow<'b, TextBody>,
+    /// Its paragraphs as typed, where `body` has other letters; else none.
+    pub typed: Vec<Paragraph>,
     /// The frame's width and height, px, before turning.
     pub frame: (f64, f64),
     /// The columns with text (none for a body without text).
@@ -391,6 +395,19 @@ impl TextLayout<'_> {
             .and_then(|p| p.runs.get(run))
             .map(|r| &r.properties)
     }
+
+    /// The text each line of its columns holds, as typed (`body` has the letters drawn): `""`
+    /// for a blank line.
+    #[must_use]
+    pub fn typed_lines(&self) -> Vec<String> {
+        let typed = if self.typed.is_empty() {
+            &self.body.paragraphs
+        } else {
+            &self.typed
+        };
+        let lines = self.columns.iter().flat_map(|c| &c.lines);
+        capitals::typed_lines(typed, &self.body.paragraphs, lines)
+    }
 }
 
 fn has_text(paragraphs: &[Paragraph]) -> bool {
@@ -405,14 +422,26 @@ pub fn lay_out<'b>(
     rules: LayoutRules,
     m: &dyn DrawingMeasure,
 ) -> TextLayout<'b> {
-    let body: Cow<'b, TextBody> = match stored_autofit(text, rules.autofit) {
+    let shown = capitals::drawn(text);
+    let typed = match &shown {
+        Cow::Owned(_) => text.paragraphs.clone(),
+        Cow::Borrowed(_) => Vec::new(),
+    };
+    let body: Cow<'b, TextBody> = match stored_autofit(&shown, rules.autofit) {
         Some(stored) => Cow::Owned(stored),
-        None => Cow::Borrowed(text),
+        None => shown,
     };
     let size = (emu_to_px(frame.extent_width), emu_to_px(frame.extent_height));
     let mut columns = columns(&body, size, rules, m);
     if rules.anchor_centre && body.properties.anchor_centre {
         columns.iter_mut().for_each(centre_across);
+    }
+    if !typed.is_empty() {
+        for line in columns.iter_mut().flat_map(|c| &mut c.lines) {
+            if let Some(word) = &mut line.broken {
+                capitals::type_word(&typed, line.paragraph, word);
+            }
+        }
     }
     let stacked = (rules.word_art_vert == WordArtVert::Stacked
         && body.properties.vert == "wordArtVert"
@@ -435,6 +464,7 @@ pub fn lay_out<'b>(
     });
     TextLayout {
         body,
+        typed,
         frame: size,
         columns,
         stacked,
@@ -1147,8 +1177,8 @@ pub fn sp_autofit_needed(
     sp_autofit_needed_telling(text, (width, height), rules, m, &mut Vec::new())
 }
 
-/// [`sp_autofit_needed`] of a box of `width` x `height` px, and in `broken` each word of `text` a
-/// line ends inside, with its paragraph's index.
+/// [`sp_autofit_needed`] of a box of `width` x `height` px, and in `broken` each word of `text`, as
+/// typed, a line ends inside, with its paragraph's index.
 pub fn sp_autofit_needed_telling(
     text: &TextBody,
     (width, height): (f64, f64),
@@ -1160,6 +1190,9 @@ pub fn sp_autofit_needed_telling(
     if !has_text(&text.paragraphs) {
         return None;
     }
+    let typed = &text.paragraphs;
+    let text = capitals::drawn(text);
+    let told = broken.len();
     let d = dims(body, width, height);
     let full = d.width - d.left - d.right;
     let columns = body.columns.max(1);
@@ -1179,6 +1212,11 @@ pub fn sp_autofit_needed_telling(
         m,
         broken,
     );
+    if matches!(text, Cow::Owned(_)) {
+        for (paragraph, word) in broken.iter_mut().skip(told) {
+            capitals::type_word(typed, *paragraph, word);
+        }
+    }
     if columns > 1 && body.vert == "horz" {
         needed /= columns as f64;
     }
