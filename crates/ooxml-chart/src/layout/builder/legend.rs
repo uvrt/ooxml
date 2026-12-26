@@ -35,8 +35,21 @@ struct Entry {
 }
 
 impl<'a> Builder<'a> {
+    /// Whether the legend lists the points of the chart's only series, each in its own look,
+    /// not the series: a pie's always; another chart's where its points take the accents in turn
+    /// or any has a look of its own; never an area's (chart-combined-plots-2026-12-26).
+    pub(super) fn legend_lists_points(&self) -> bool {
+        if self.is_polar() && !self.is_radar() {
+            return true;
+        }
+        let own_look = |s: &crate::model::Series| s.data_points.iter().any(|p| p.styled || p.marker.is_some());
+        !(self.is_area() || self.is_surface() || self.is_stock())
+            && self.lone_series()
+            && (self.plot.vary_colors != Some(false) || self.plot.series.iter().any(own_look))
+    }
+
     /// The legend's entry names (empty for an unnamed or deleted one is left out by callers).
-    pub fn legend_names(&mut self, per_point: bool) -> Vec<String> {
+    pub fn legend_names(&mut self) -> Vec<String> {
         let deleted: Vec<i64> = self
             .chart
             .legend
@@ -52,28 +65,20 @@ impl<'a> Builder<'a> {
                 .map(|s| s.name.unwrap_or_default())
                 .collect();
         }
-        let plots = self.drawn_plots();
-        let sources: Vec<&crate::model::Series> = plots.iter().flat_map(|p| p.series.iter()).collect();
-        if !per_point {
-            return sources
-                .iter()
-                .enumerate()
-                .filter(|(index, source)| source.name.is_some() && !gone(*index))
-                .map(|(_, source)| source.name.as_ref().and_then(|n| n.plain()).unwrap_or_default())
+        if self.legend_lists_points() {
+            let series = self.series();
+            let names = self.categories(&series, true).into_iter().enumerate();
+            return names
+                .filter(|(i, n)| !n.is_empty() && !gone(*i))
+                .map(|(_, n)| n)
                 .collect();
         }
-        for source in &sources {
-            if source.categories.iter().any(|c| !c.is_empty()) {
-                return self
-                    .category_texts(source)
-                    .into_iter()
-                    .enumerate()
-                    .filter(|(index, name)| !name.is_empty() && !gone(*index))
-                    .map(|(_, name)| name)
-                    .collect();
-            }
-        }
-        Vec::new()
+        let plots = self.drawn_plots();
+        let sources = plots.iter().flat_map(|p| p.series.iter()).enumerate();
+        sources
+            .filter(|(index, source)| source.name.is_some() && !gone(*index))
+            .map(|(_, source)| source.name.as_ref().and_then(|n| n.plain()).unwrap_or_default())
+            .collect()
     }
 
     fn legend_grid(&self, widths: &[f64], area: Option<Rect>) -> (usize, usize) {
@@ -95,9 +100,9 @@ impl<'a> Builder<'a> {
         (rows, widths.len().div_ceil(rows))
     }
 
-    fn legend_entry_widths(&mut self, font: &ChartFont, per_point: bool) -> Vec<f64> {
+    fn legend_entry_widths(&mut self, font: &ChartFont) -> Vec<f64> {
         let cell = self.legend_key_cell(font);
-        self.legend_names(per_point)
+        self.legend_names()
             .iter()
             .filter(|n| !n.is_empty())
             .map(|n| cell + font.width(n))
@@ -105,8 +110,8 @@ impl<'a> Builder<'a> {
     }
 
     /// The band a legend above or below the plot takes.
-    pub fn legend_band_height(&mut self, font: &ChartFont, per_point: bool) -> f64 {
-        let widths = self.legend_entry_widths(font, per_point);
+    pub fn legend_band_height(&mut self, font: &ChartFont) -> f64 {
+        let widths = self.legend_entry_widths(font);
         let (rows, _) = self.legend_grid(&widths, None);
         let pad = LEGEND_BAND_PAD_PT - if rows > 1 { LEGEND_WRAP_BAND_TRIM_PT } else { 0.0 };
         #[allow(clippy::cast_precision_loss)]
@@ -114,12 +119,8 @@ impl<'a> Builder<'a> {
         rows_f * legend_row_pitch(&font.box_, 1) + pad
     }
 
-    fn legend_side_metrics(&mut self, font: &ChartFont, per_point: bool) -> (f64, f64) {
-        let names: Vec<String> = self
-            .legend_names(per_point)
-            .into_iter()
-            .filter(|n| !n.is_empty())
-            .collect();
+    fn legend_side_metrics(&mut self, font: &ChartFont) -> (f64, f64) {
+        let names: Vec<String> = self.legend_names().into_iter().filter(|n| !n.is_empty()).collect();
         let (key, key_gap) = self.legend_key_size(font);
         let pads = if self.rules.side_legend == SideLegendRule::Word {
             key + key_gap + self.legend_side_lead(font) + self.legend_side_trail(font)
@@ -158,22 +159,14 @@ impl<'a> Builder<'a> {
     }
 
     /// The width a legend at the side takes.
-    pub fn legend_side_width(&mut self, font: &ChartFont, per_point: bool) -> f64 {
-        self.legend_side_metrics(font, per_point).0
+    pub fn legend_side_width(&mut self, font: &ChartFont) -> f64 {
+        self.legend_side_metrics(font).0
     }
 
     /// The legend, drawn.
-    pub fn draw_legend(
-        &mut self,
-        rect: Rect,
-        series: &[Series],
-        per_point: bool,
-        categories: Option<&[String]>,
-        second_band: f64,
-    ) {
+    pub fn draw_legend(&mut self, rect: Rect, series: &[Series], second_band: f64) {
         let Some(position) = self.legend_position() else { return };
-        let Some(first_item) = series.first() else { return };
-        let mut entries = self.legend_entries(series, first_item, per_point, categories);
+        let mut entries = self.legend_entries(series);
         if entries.is_empty() {
             return;
         }
@@ -189,14 +182,14 @@ impl<'a> Builder<'a> {
             if position == "l" {
                 self.frame.left + WORD_LEGEND_LEFT_PT + LEGEND_SWATCH_EM * box_.size / 2.0
             } else {
-                self.frame.right - self.legend_side_width(&font, per_point) + self.legend_side_lead(&font)
+                self.frame.right - self.legend_side_width(&font) + self.legend_side_lead(&font)
             }
         } else if position == "l" {
             self.frame.left + EDGE_INSET_PT
         } else {
             self.beside.legend.unwrap_or(rect.right) + second_band + LEGEND_SIDE_LEAD_EM * box_.size
         };
-        let column = self.legend_side_metrics(&font, per_point).1;
+        let column = self.legend_side_metrics(&font).1;
         let lines = entries
             .iter()
             .map(|e| legend_wrap(e.name.as_deref().unwrap_or(""), &font, column).len())
@@ -230,13 +223,7 @@ impl<'a> Builder<'a> {
 
     /// The series a legend lists: each named point of the first series (per point), or each
     /// named series, less the deleted entries, in the legend's order.
-    fn legend_entries(
-        &self,
-        series: &[Series],
-        first: &Series,
-        per_point: bool,
-        categories: Option<&[String]>,
-    ) -> Vec<Series> {
+    fn legend_entries(&self, series: &[Series]) -> Vec<Series> {
         let deleted: Vec<i64> = self
             .chart
             .legend
@@ -244,17 +231,21 @@ impl<'a> Builder<'a> {
             .map(|l| l.deleted_entries.clone())
             .unwrap_or_default();
         let gone = |index: usize| i64::try_from(index).is_ok_and(|i| deleted.contains(&i));
-        if per_point {
-            return categories
-                .unwrap_or(&[])
-                .iter()
+        if self.legend_lists_points() {
+            let Some(first) = series.first() else {
+                return Vec::new();
+            };
+            return self
+                .categories(series, true)
+                .into_iter()
                 .enumerate()
                 .filter(|(index, name)| !name.is_empty() && !gone(*index))
-                .map(|(index, name)| {
-                    let mut item = first.clone();
-                    item.name = Some(name.clone());
-                    item.fill = self.point_fill(first, index);
-                    item
+                .map(|(index, name)| Series {
+                    name: Some(name),
+                    fill: self.point_fill(first, index),
+                    line: first.line_at(index).cloned(),
+                    marker: first.marker_at(index).clone(),
+                    ..first.clone()
                 })
                 .collect();
         }
@@ -401,7 +392,9 @@ impl<'a> Builder<'a> {
                 self.line(x, centre, x + swatch, centre, Some(line));
             }
             if item.marker.symbol.is_some() {
-                self.marker((x + swatch / 2.0, centre), &item.marker);
+                let mut key = item.marker.clone();
+                key.size = py_min(key.size, (LEGEND_SWATCH_EM * font.size()).ceil());
+                self.marker((x + swatch / 2.0, centre), &key);
             }
         } else {
             let half = LEGEND_SWATCH_EM * font.size() / 2.0;
@@ -414,7 +407,7 @@ impl<'a> Builder<'a> {
                 Rect::new(x, centre - half, x + swatch, centre + half),
                 item.fill.clone(),
                 outline,
-                "rect",
+                if self.is_bubble() { "ellipse" } else { "rect" },
             );
         }
         let left = x + swatch + entry.gap;

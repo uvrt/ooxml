@@ -5,15 +5,13 @@
 //!
 //! Must not: place or draw anything.
 
-use super::{at, same_axis, Builder, Labels, Series};
-use crate::layout::consts::{
-    ACCENT_KEYS, AXIS_MAX_INTERVALS, COMBO_CHART_KINDS, MAX_MAJOR_TICKS, MAX_MINOR_TICKS, MINOR_TICKS_PER_MAJOR,
-};
+use super::{at, Builder, Labels, Series};
+use crate::layout::consts::{ACCENT_KEYS, AXIS_MAX_INTERVALS, MAX_MAJOR_TICKS, MAX_MINOR_TICKS, MINOR_TICKS_PER_MAJOR};
 use crate::layout::paths::cycle_shift;
 use crate::layout::scale::{apply_axis_limits, nice_axis_scale, NiceOptions, Scale};
 use crate::layout::sources::{default_run, text_size, text_typeface, text_typeface_ea};
 use crate::layout::text::{east_asian_family, font_box, ChartFont};
-use crate::model::{flat_chart_kind, Axis, DataLabels, Plot};
+use crate::model::{Axis, DataLabels, Plot};
 use crate::pymath;
 use ooxml_base::pynum::{py_max, py_min};
 use ooxml_drawingml::drawable::{Colour, Fill};
@@ -33,10 +31,7 @@ impl<'a> Builder<'a> {
         if self.is_polar() {
             return self.plot.vary_colors != Some(false);
         }
-        if self.plot.vary_colors != Some(true) || self.plot.series.len() != 1 {
-            return false;
-        }
-        !self.stacked("clustered")
+        self.lone_and_varied()
     }
 
     /// The plot's series as drawn.
@@ -67,6 +62,7 @@ impl<'a> Builder<'a> {
                 item.line_keyed = self.plot.kind != "line3DChart";
             }
             item.labels = Some(self.read_labels(&[source.data_labels.as_ref(), self.plot.data_labels.as_ref()]));
+            item.errors = self.read_errors(source);
             item.label_range = source.label_range.clone().unwrap_or_default();
             if let Some(own) = &source.data_labels {
                 for (index, labels) in &own.overrides {
@@ -264,65 +260,6 @@ impl<'a> Builder<'a> {
         axis_for_plot(self.chart, plot, 1).or_else(|| self.axis_of_kind("valAx"))
     }
 
-    /// A combination chart's value axes (left, right), or `None` where they do not pair.
-    pub fn combo_axes(&self) -> Option<(Option<&'a Axis>, Option<&'a Axis>)> {
-        let mut axes: Vec<Option<&'a Axis>> = Vec::new();
-        for plot in &self.plots {
-            let axis = self.plot_value_axis(plot);
-            if !axes.iter().any(|seen| same_axis(*seen, axis)) {
-                axes.push(axis);
-            }
-        }
-        if let [only] = axes.as_slice() {
-            return Some((*only, None));
-        }
-        let right: Vec<Option<&'a Axis>> = axes
-            .iter()
-            .copied()
-            .filter(|a| a.is_some_and(|a| a.crosses.as_deref() == Some("max")))
-            .collect();
-        let left: Vec<Option<&'a Axis>> = axes
-            .iter()
-            .copied()
-            .filter(|a| !right.iter().any(|r| same_axis(*a, *r)))
-            .collect();
-        match (left.as_slice(), right.as_slice()) {
-            ([l], [r]) => Some((*l, *r)),
-            _ => None,
-        }
-    }
-
-    /// The plots drawn: a combination's in area, bar, line order, else this one.
-    pub fn drawn_plots(&self) -> Vec<&'a Plot> {
-        if self.plots.len() < 2 {
-            return vec![self.plot];
-        }
-        let kinds: Vec<&str> = self.plots.iter().map(|p| flat_chart_kind(&p.kind)).collect();
-        if kinds.iter().any(|k| !COMBO_CHART_KINDS.contains(k)) {
-            return vec![self.plot];
-        }
-        if self
-            .plots
-            .iter()
-            .zip(&kinds)
-            .any(|(p, k)| *k == "barChart" && p.bar_direction.as_deref().unwrap_or("col") != "col")
-        {
-            return vec![self.plot];
-        }
-        if self.combo_axes().is_none() {
-            return vec![self.plot];
-        }
-        let rank = |p: &&Plot| {
-            COMBO_CHART_KINDS
-                .iter()
-                .position(|k| *k == flat_chart_kind(&p.kind))
-                .unwrap_or(0)
-        };
-        let mut sorted = self.plots.clone();
-        sorted.sort_by_key(rank);
-        sorted
-    }
-
     /// Whether any drawn plot keys its legend with a line.
     pub fn any_line_keyed(&mut self) -> bool {
         self.drawn_plots()
@@ -342,19 +279,42 @@ impl<'a> Builder<'a> {
         self.plot.series.iter().any(|s| !no_fill_outline(s.outline.as_ref()))
     }
 
-    /// The numbers a value axis must reach: each value, or stacked columns' sums.
+    /// The numbers a value axis must reach: each value, or stacked columns' sums, and the ends
+    /// of their error bars.
     pub fn axis_reach(&self, series: &[Series]) -> Vec<f64> {
+        let ends = |item: &Series, index: usize, value: f64| -> Vec<f64> {
+            let errors = item.errors.iter().filter(|e| !e.of_x);
+            let reach = errors.filter_map(|e| e.reaches.get(index).copied());
+            reach.flat_map(|r| r.ends().map(|end| value + end)).collect()
+        };
+        let mut numbers = Vec::new();
         if self.stacked("clustered") {
             let length = series.iter().map(|s| s.values.len()).max().unwrap_or(0);
-            let mut numbers = Vec::new();
             for index in 0..length {
                 let column: Vec<f64> = series.iter().filter_map(|s| at(&s.values, index)).collect();
                 numbers.push(pymath::sum(column.iter().copied().filter(|v| *v != 0.0 && *v > 0.0)));
                 numbers.push(pymath::sum(column.iter().copied().filter(|v| *v != 0.0 && *v < 0.0)));
+                let (mut above, mut below) = (0.0, 0.0);
+                for item in series {
+                    let Some(value) = at(&item.values, index) else { continue };
+                    let top = if value >= 0.0 { &mut above } else { &mut below };
+                    *top += value;
+                    numbers.extend(ends(item, index, *top));
+                }
             }
             return numbers;
         }
-        series.iter().flat_map(|s| s.values.iter().flatten().copied()).collect()
+        for item in series {
+            for (index, value) in item.values.iter().enumerate() {
+                let zero = self.chart.display_blanks_as.as_deref() == Some("zero") && !item.errors.is_empty();
+                let Some(value) = value.or(zero.then_some(0.0)) else {
+                    continue;
+                };
+                numbers.push(value);
+                numbers.extend(ends(item, index, value));
+            }
+        }
+        numbers
     }
 
     /// The value axis' scale for `series` (or `numbers`).

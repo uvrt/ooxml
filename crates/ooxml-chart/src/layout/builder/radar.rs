@@ -60,7 +60,7 @@ impl<'a> Builder<'a> {
         }
         self.draw_radar_category_labels(centre, radius, &labels, &category_font);
         self.draw_radar_data_labels(centre, radius, &series, &categories, scale);
-        self.draw_legend(region, &series, false, None, 0.0);
+        self.draw_legend(region, &series, 0.0);
         self.chart_data(&series, None, Some(scale))
     }
 

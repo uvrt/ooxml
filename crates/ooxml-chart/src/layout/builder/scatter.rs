@@ -4,6 +4,7 @@
 //! Must not: lay out a category axis.
 
 use super::cartesian::Along;
+use super::errors::ErrorSpot;
 
 use super::frame::{texts, widest};
 use super::labels::{beside_marker, LabelPoint};
@@ -64,7 +65,7 @@ impl<'a> Builder<'a> {
         (x, y)
     }
 
-    fn x_values(&self, index: usize, item: &Series) -> Vec<Option<f64>> {
+    pub(super) fn x_values(&self, index: usize, item: &Series) -> Vec<Option<f64>> {
         let mut xs: Vec<Option<f64>> = self
             .plot
             .series
@@ -105,8 +106,8 @@ impl<'a> Builder<'a> {
         let series = self.series();
         let (x_axis, y_axis) = self.scatter_axes();
         let x_values: Vec<Vec<Option<f64>>> = series.iter().enumerate().map(|(i, s)| self.x_values(i, s)).collect();
-        let xs: Vec<f64> = x_values.iter().flatten().flatten().copied().collect();
-        let ys: Vec<f64> = series.iter().flat_map(|s| s.values.iter().flatten().copied()).collect();
+        let xs = Self::x_reach(&series, &x_values);
+        let ys = self.axis_reach(&series);
         let fonts = (self.label_font(x_axis), self.label_font(y_axis));
         let (x_scale, y_scale) = self.scatter_scales(&xs, &ys, (x_axis, y_axis), 0.0);
         let mut scales = (x_scale.reversed_for(x_axis), y_scale.reversed_for(y_axis));
@@ -133,7 +134,7 @@ impl<'a> Builder<'a> {
         self.draw_scatter_back(&layout, &series, &x_values);
         self.draw_scatter_axes(&layout, (&fonts.0, &fonts.1));
         self.draw_scatter_labels(rect, &series, &x_values, scales);
-        self.draw_legend(rect, &series, false, None, 0.0);
+        self.draw_legend(rect, &series, 0.0);
         let categories: Vec<Vec<String>> = x_values
             .iter()
             .map(|column| {
@@ -234,35 +235,46 @@ impl<'a> Builder<'a> {
         axes: (Option<&'a Axis>, Option<&'a Axis>),
         clearance: f64,
     ) -> (Scale, Scale) {
-        let (x_axis, y_axis) = axes;
-        let (x_low, x_high) = span(xs);
-        let (y_low, y_high) = span(ys);
+        let x_scale = self.scatter_scale(xs, axes.0, true, clearance);
+        (x_scale, self.scatter_scale(ys, axes.1, false, clearance))
+    }
+
+    /// The scale one of a scatter's axes takes over `numbers`.
+    pub(super) fn scatter_scale(
+        &mut self,
+        numbers: &[f64],
+        axis: Option<&'a Axis>,
+        horizontal: bool,
+        clearance: f64,
+    ) -> Scale {
+        let (low, high) = span(numbers);
         let floating = NiceOptions {
             anchor_zero: false,
             ..NiceOptions::default()
         };
-        let x_base = nice_axis_scale(x_low, x_high, floating);
-        let x_intervals = self.value_axis_intervals(x_axis, true, Some(x_base), None);
-        let x_scale = nice_axis_scale(
-            x_low,
-            x_high,
-            NiceOptions {
-                intervals: x_intervals,
-                clearance,
-                ..floating
-            },
-        );
-        let y_intervals = self.value_axis_intervals(y_axis, false, None, None);
-        let y_scale = nice_axis_scale(
-            y_low,
-            y_high,
-            NiceOptions {
-                intervals: y_intervals,
-                clearance,
-                ..floating
-            },
-        );
-        (apply_axis_limits(x_scale, x_axis), apply_axis_limits(y_scale, y_axis))
+        let base = horizontal.then(|| nice_axis_scale(low, high, floating));
+        let intervals = self.value_axis_intervals(axis, horizontal, base, None);
+        let options = NiceOptions {
+            intervals,
+            clearance,
+            ..floating
+        };
+        apply_axis_limits(nice_axis_scale(low, high, options), axis)
+    }
+
+    /// The numbers a scatter's x axis must reach: each x value, and the ends of its error bars.
+    pub(super) fn x_reach(series: &[Series], x_values: &[Vec<Option<f64>>]) -> Vec<f64> {
+        let mut numbers = Vec::new();
+        for (item, xs) in series.iter().zip(x_values) {
+            for (index, x) in xs.iter().enumerate() {
+                let Some(x) = x else { continue };
+                numbers.push(*x);
+                let errors = item.errors.iter().filter(|e| e.of_x);
+                let reach = errors.filter_map(|e| e.reaches.get(index).copied());
+                numbers.extend(reach.flat_map(|r| r.ends().map(|end| x + end)));
+            }
+        }
+        numbers
     }
 
     fn scatter_plot_for(&mut self, x_scale: Scale, y_scale: Scale, fonts: (&ChartFont, &ChartFont)) -> Rect {
@@ -305,12 +317,12 @@ impl<'a> Builder<'a> {
         let legend = self.legend_position();
         if legend.is_some() && !self.legend_overlays() {
             let font = self.legend_font();
-            let band = self.legend_band_height(&font, false);
+            let band = self.legend_band_height(&font);
             match legend {
                 Some("b") => legend_bottom = band,
                 Some("t" | "tr") => top += band,
-                Some("r") => right = frame.right - self.legend_side_width(&font, false) - overhang,
-                Some("l") => left += self.legend_side_width(&font, false) - EDGE_INSET_PT,
+                Some("r") => right = frame.right - self.legend_side_width(&font) - overhang,
+                Some("l") => left += self.legend_side_width(&font) - EDGE_INSET_PT,
                 _ => {}
             }
         }
@@ -329,7 +341,7 @@ impl<'a> Builder<'a> {
         Rect::new(left, top, right, bottom)
     }
 
-    fn scatter_gridlines(&mut self, rect: Rect, axis: &Axis, scale: Scale, line: (Along, f64, bool)) {
+    pub(super) fn scatter_gridlines(&mut self, rect: Rect, axis: &Axis, scale: Scale, line: (Along, f64, bool)) {
         let (along, crossing, across) = line;
         let majors: Vec<f64> = tick_values(scale)
             .into_iter()
@@ -393,7 +405,7 @@ impl<'a> Builder<'a> {
         points
     }
 
-    fn draw_scatter_series(
+    pub(super) fn draw_scatter_series(
         &mut self,
         rect: Rect,
         index: usize,
@@ -402,6 +414,17 @@ impl<'a> Builder<'a> {
         scales: (Scale, Scale),
     ) {
         let points = self.scatter_points(rect, item, xs, scales);
+        let spots = |of_x: bool| -> Vec<ErrorSpot> {
+            let place = |(point, at): (usize, Point)| ErrorSpot {
+                point,
+                across: if of_x { at.1 } else { at.0 },
+                value: super::at(if of_x { xs } else { &item.values }, point).unwrap_or(0.0),
+                share: 1.0,
+            };
+            points.iter().flatten().copied().map(place).collect()
+        };
+        self.draw_errors(rect, item, true, &spots(true), (Along::X, scales.0));
+        self.draw_errors(rect, item, false, &spots(false), (Along::Y, scales.1));
         if self.is_bubble() {
             let centres: Vec<Option<Point>> = points.iter().map(|p| p.map(|(_, at)| at)).collect();
             self.draw_bubbles(index, item, &centres);
@@ -421,12 +444,12 @@ impl<'a> Builder<'a> {
         let legend = self.legend_position();
         if legend.is_some() && !self.legend_overlays() {
             let font = self.legend_font();
-            let band = self.legend_band_height(&font, false);
+            let band = self.legend_band_height(&font);
             match legend {
                 Some("b") => bottom -= band,
                 Some("t" | "tr") => top += band,
                 Some(side @ ("l" | "r")) => {
-                    let width = self.legend_side_width(&font, false) - EDGE_INSET_PT;
+                    let width = self.legend_side_width(&font) - EDGE_INSET_PT;
                     if side == "r" {
                         right -= width;
                     } else {
@@ -530,7 +553,7 @@ impl<'a> Builder<'a> {
         }
     }
 
-    fn draw_scatter_labels(
+    pub(super) fn draw_scatter_labels(
         &mut self,
         rect: Rect,
         series: &[Series],

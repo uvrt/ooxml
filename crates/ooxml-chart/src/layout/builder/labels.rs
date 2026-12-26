@@ -87,10 +87,10 @@ impl<'a> Builder<'a> {
         if !labels_shown(category_axis) || categories.is_empty() {
             return;
         }
-        let count = categories.len();
-        #[allow(clippy::cast_precision_loss)]
-        let count_f = count as f64;
         if horizontal {
+            let count = categories.len();
+            #[allow(clippy::cast_precision_loss)]
+            let count_f = count as f64;
             let band = rect.height() / count_f;
             #[allow(clippy::cast_precision_loss)]
             let placed: Vec<(f64, String)> = categories
@@ -109,9 +109,24 @@ impl<'a> Builder<'a> {
             self.labels_down_left(rect, &placed, category_font, axis_x);
             return;
         }
-        let band = rect.width() / count_f;
         let axis_y = self.category_axis_position(rect, scale, category_axis, true);
         let in_band = (axis_y - rect.bottom).abs() < 0.01;
+        self.category_labels_along(rect, categories, category_font, axis_y, in_band);
+    }
+
+    /// Category names along a horizontal line at `axis_y`: on their points, or wrapped in
+    /// their bands, or turned where they do not fit and may (`turn`).
+    pub(super) fn category_labels_along(
+        &mut self,
+        rect: Rect,
+        categories: &[String],
+        category_font: &ChartFont,
+        axis_y: f64,
+        turn: bool,
+    ) {
+        let count = categories.len();
+        #[allow(clippy::cast_precision_loss)]
+        let band = rect.width() / count as f64;
         if self.points_on_ticks() {
             let placed: Vec<(f64, String)> = self
                 .category_positions(rect, count)
@@ -119,7 +134,7 @@ impl<'a> Builder<'a> {
                 .zip(categories.iter().cloned())
                 .collect();
             self.labels_along_bottom(&placed, category_font, axis_y, None, true);
-        } else if in_band && self.labels_rotate(category_font, categories, rect.width()) {
+        } else if turn && self.labels_rotate(category_font, categories, rect.width()) {
             let allowance = self.rotated_allowance(&category_font.box_for(categories.iter().map(String::as_str)));
             #[allow(clippy::cast_precision_loss)]
             let placed: Vec<(f64, String)> = categories
@@ -214,6 +229,11 @@ impl<'a> Builder<'a> {
         }
     }
 
+    /// How far under a line the baseline of the labels along it stands.
+    pub(super) fn label_drop(&self, font: &ChartFont) -> f64 {
+        CATEGORY_LABEL_GAP_ASCENT * font.box_.ascent
+    }
+
     /// Labels along the bottom: centred on their positions, or wrapped in their bands.
     pub fn labels_along_bottom(
         &mut self,
@@ -224,7 +244,7 @@ impl<'a> Builder<'a> {
         centred: bool,
     ) {
         let box_ = font.box_;
-        let baseline = axis_y + box_.ascent + CATEGORY_LABEL_GAP_ASCENT * box_.ascent;
+        let baseline = axis_y + box_.ascent + self.label_drop(font);
         for (position, text) in labels {
             if text.is_empty() {
                 continue;
