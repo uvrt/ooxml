@@ -1,5 +1,5 @@
-"""The made-up cases of the common functions (lane fx-f13), which ``formulas_probe.py`` measures: text, ``XLOOKUP``, ranks,
-``WEEKDAY`` and ``TEXT``, a group a workbook.  A line holds cases apart by `` | ``."""
+"""The made-up cases of the common functions (lanes fx-f13 and fx-f13b), which ``formulas_probe.py`` measures: text,
+``XLOOKUP``, ranks, ``WEEKDAY`` and ``TEXT``; ``LOOKUP``, weeks, spans, working days and times; a group a workbook.  A line holds cases apart by `` | ``."""
 
 from __future__ import annotations
 
@@ -14,6 +14,9 @@ COLUMNS: dict[str, list] = {
     "Z": [3, 1, 4, 1, 5, None, "9", True, "x", 2, 1.5],
     "AA": [1, "#DIV/0!", 3, "#N/A", 2],
     "AB": [0.3, 0.30000000000000004, 0.1, 0.2, 0.3],
+    # Days off, from Monday 5 January 2026 (46027): with a Sunday and one twice; beside text, logical values, errors.
+    "AC": [46029, 46033, None, 46029, 46034.5, 46035], "AD": [46029, "x", 46030], "AE": [46029, "46030"], "AF": [46029, True],
+    "AG": [46029, "#N/A"], "AH": ["2026-01-07", 46030], "AI": [46029, '=""', 46030], "AJ": [46029, -1], "AK": [46029, 46030, 46031],
 }
 
 
@@ -205,3 +208,126 @@ GROUPS["common-edges"] = [
     *_each("TEXT(1234.567,@)", '''"#,##0.0" | "#,##0.000" | "0.0" | "0.000" | "0.0000" | "€ #,##0.00" | "€#,##0" | "$#,##0.00" | "£#,##0" | "#,##0 €" | "#,##0.00 ""EUR""" | "0.0,""k""" | "0.0,,""M""" | "+0.0;-0.0;0" | "+0%;-0%;0%" | "#,##0;-#,##0;-" | "0.##" | "#,##0.##" | "0,000" | "0000000000"
     "# ??/??" | "# ?/8" | "0.00E+0" | "#,##0_);(#,##0);""-""" | "#,##0.00;[Red]-#,##0.00" | "[>=1000]#,##0,""K"";0" | "00-00-00" | "(000) 000-0000" | "0.00%" | "#%" | "0 %" | "0.0 ""x""" | "@ ""x""" | """Q""0" | "0""."""'''),
 ]
+
+# -- lane fx-f13b: LOOKUP and the other functions of dates and times --------------------------------------------------------------
+
+LOOKED = {
+    "D!C1:C6,D!D1:D6": "5 | 10 | 20 | 35 | 45 | 60 | 99", "D!G1:G6,D!D1:D6": "5 | 10 | 15 | 20 | 25 | 30 | 40 | 45", "E!F1:F7,E!B1:B7": "5 | 20 | 25 | 40 | 99",
+    "E!G1:G7,E!B1:B7": "5 | 15 | 20 | 40 | 60", "E!H1:H13,E!B1:B13": "0 | 1 | 4 | 7 | 9.5 | 12 | 13 | 20", "E!I1:I13,E!B1:B13": "0 | 1 | 4 | 5 | 6 | 9 | 10",
+    "E!J1:J11,E!B1:B11": '5 | 10 | 25 | 50 | 99 | "a" | "k" | "n" | "zz" | TRUE | FALSE', "E!E1:E12,E!B1:B12": '"a" | "B" | "bb" | "c" | "A" | "" | "z" | 1 | "b*" | "?"',
+    "F!X1:X13,F!Y1:Y13": '30 | 20 | 99 | "b" | "a*" | TRUE | D!A2 | ""', "D!E1:E6,D!D1:D6": '"apple" | "app" | "b" | "zz" | "" | D!A2', "F!AA1:AA5,F!Z1:Z5": "0 | 1 | 2 | 3 | 9",
+    "E!C1:C11,E!B1:B11": "0.3 | E!C2 | 0.2 | 1"}
+GROUPS["lookup-vector"] = [f"LOOKUP({w},{pair})" for pair, wanted in LOOKED.items() for w in _split(wanted)] + [
+    f"LOOKUP({w},{pair.split(',')[0]})" for pair, wanted in LOOKED.items() for w in _split(wanted)[::3]]
+GROUPS["lookup-forms"] = [
+    *(f"LOOKUP({case})" for case in _split("""
+    20,D!C1:D6 | 45,D!C1:D6 | 5,D!C1:D6 | 20,D!C1:E6 | 2,D!C1:D1 | 10,D!C1:D2 | 10,D!C1:E2 | 1,D!D1:E2 | 3,D!C1:H2 | 10,D!C1:H1 | 3,D!D1:G4 | 3,D!D1:G3 | 3,D!D1:H4 | 3,D!D1:I4 | 1,D!A1:D8 | 5,D!A1:H1 | 20,D!G1:G1
+    99,D!G1:G6,D!D1:D5 | 30,D!G1:G6,D!D1:D5 | 40,D!G1:G6,D!D1:D3 | 40,D!G1:G6,D!D1 | 10,D!G1:G6,D!D1 | 30,D!G1:G6,D!A1:F1 | 30,D!G1:G6,D!A2:F2 | 40,D!G1:G6,D!D1:E6 | 30,D!G1:G6,D!D1:E6 | 30,D!G1:G6,D!D1:I2 | 30,D!G1:G6,D!D3:D8 | 40,D!G1:G6,D!D3:D8
+    1,D!D1:D2,D!C1:C6 | 2,D!C1:D1,D!C1:C2 | 10,D!A1:C1,D!C1:C3 | 30,D!G1:H6,D!D1:D6 | 30,D!C1:G6,D!D1:D6 | 40,D!G1:G6,D!XFD1 | 30,D!G1:G6,D!C1048576 | 10,D!G1:G6,D!C1048576 | 30,D!G1:G6,E!A14:A19 | 20,D!G1:G6,D!A5:A10
+    20,D!G1:G6,D!A1:A6 | 10,D!G1:G6,D!A2:A7 | 20,D!G:G,D!D:D | 99,D!G:G,D!D:D | 99,D!G:G | 99,D!C:D | "zz",D!E:E,D!D:D | "zz",D!E:E | 1E+300,D!A:A | "zzz",D!A:A | TRUE,D!A:A | 9.99E+307,F!X:X | 9.99E+307,E!J1:J11 | "zzz",E!J1:J11 | 9.99E+307,F!AA1:AA5 | 9.99E+307,F!Z1:Z11
+    D!A2,D!C1:C6,D!D1:D6 | ,D!C1:C6,D!D1:D6 | ,D!C1:C6 | "20",D!G1:G6,D!D1:D6 | TRUE,D!G1:G6,D!D1:D6 | "x",D!G1:G6,D!D1:D6 | 20,5 | 20,20 | 20,25 | 20,20,7 | 20,5,7 | 5,20,7 | "a","A" | "a","A","y" | 20,D!C1,5 | 5,5,D!D1:D6 | 20,20,D!A2 | 5,"5" | 5,D!A2 | 0,D!A2
+    1/0,D!C1:C6 | NA(),D!C1:C6,1/0 | 1/0,NA(),D!D1:D6 | 20,NA(),1/0 | 20,1/0 | 20,D!G1:G6,1/0 | 5,D!G1:G6,1/0 | 20,D!A7 | 20,D!A7,D!D1 | D!A7,D!G1:G6 | D!C1:C6,D!G1:G6,D!D1:D6 | D!G2,D!G1:G6, | 20,,D!D1:D6 | 20, | 20,D!G1:G6*1,D!D1:D6
+    2,1/(D!E1:E6="apple"),D!D1:D6 | 2,1/(D!E1:E6="banana"),D!D1:D6 | 2,1/(D!E1:E6="zz"),D!D1:D6 | 2,1/(D!E1:E6<>""),D!E1:E6 | 2,1/(D!E1:E6="apple")/(D!D1:D6<2),D!D1:D6 | 2,1/((D!E1:E6="apple")*(D!D1:D6<2)),D!C1:C6 | 1,0/(D!C1:C6>20),D!D1:D6 | 0,0/(D!C1:C6>20),D!D1:D6
+    1,1/(D!C1:C6>20),D!D1:D6 | 0.5,1/(D!C1:C6>20),D!D1:D6 | 2,1/(D!E:E="apple"),D!D:D | 2,1/(D!E:E<>""),D!E:E | 2,1/(D!E1:E6="apple") | 2,1/(D!E1:E6="apple"),D!D1:D6*10 | 2,1/(D!C1:G1>1),D!C1:G1 | 2,1/(D!E1:E6="apple"),D!D1:D4 | 2,1/(D!E1:E6="apple"),D!D1 | 2,1/(D!E1:E6="banana"),D!A1:A6
+    9.99E+307,--MID("ab12",3,D!D1:D2) | 9.99E+307,--LEFT("12ab",ROW(D!A1:A4)) | 9.99E+307,SEARCH(D!E1:E2,"an apple"),D!D1:D2 | 9.99E+307,SEARCH(D!E1:E4,"an apple"),D!E1:E4 | 2^15,SEARCH(D!E1:E4,"an apple"),D!D1:D4 | 9.99E+307,FIND({"a","b"},"ab") | 2,{1,2,3},{"a","b","c"} | 2.5,{1,2,3},{"a","b","c"}
+    0,{1,2,3},{"a","b","c"} | 2,{1,"a";2,"b"} | 2,{1,2,3;"a","b","c"} | 85,{0,"F";60,"D";70,"C";80,"B";90,"A"} | D!U5,D!E1:E6 | "app?",D!E1:E6,D!D1:D6 | "app~?",D!E1:E6,D!D1:D6 | "ab",D!L1:L23 | "é",D!M1:M49 | "zz",D!L1:L23 | 0.3,E!C2 | 0.3,F!AB1:AB5 | E!C6,E!C1:C2
+    20,D!G1:G6,F!AA1:AA6 | 30,D!G1:G6,F!AA1:AA6 | 10,D!G1:G6,D!E5:E10 | 1,D!D1:D6,D!E5:E10""")),
+    "ISBLANK(LOOKUP(10,D!G1:G6,D!A2:A7))", 'LOOKUP(10,D!G1:G6,D!A2:A7)&"x"', "ISTEXT(LOOKUP(20,D!G1:G6,D!A2:A7))", "COUNT(LOOKUP(10,D!G1:G6,D!A2:A7))",
+    "SUMPRODUCT(LOOKUP(D!G1:G6,D!G1:G6,D!D1:D6))", "SUMPRODUCT(LOOKUP(D!C1:C6*1,D!G1:G6,D!D1:D6))", "SUMPRODUCT(LOOKUP(D!D1:D6*10,D!G1:G6,D!D1:D6))", "SUMPRODUCT(LOOKUP(D!D1:D6*10,D!G1:G6))", "SUMPRODUCT(LOOKUP(20,D!G1:G6*1,D!D1:D6))",
+    "SUMPRODUCT(LOOKUP(20,D!G1:G6,D!D1:D6*2))", "SUMPRODUCT(LOOKUP(D!C1:C6,D!G1:G6,D!D1:D6)*D!D1:D6)", "SUMPRODUCT(LOOKUP(D!C1:C6,{0,20,40},{1,2,3}))", "SUMPRODUCT(LOOKUP(D!C1:C6,{0,1;20,2;40,3}))", "SUM(LOOKUP(D!C1:C6*1,D!G1:G6,D!D1:D6))",
+    "SUM(INDEX(LOOKUP(D!C1:C6*1,D!G1:G6,D!D1:D6),0))", "SUMPRODUCT(--(LOOKUP(D!E1:E4,D!E1:E4)=D!E1:E4))", "SUMPRODUCT(LOOKUP(D!D1:D2,D!D1:E6))"]
+
+#: The first and last days of years, whose week is next year's or last year's.
+TURNS = (1, 2, 366, 367, 368, 731, 732, 36525, 36526, 36527, 38352, 38353, 38718, 42369, 42370, 43830, 43831, 44196, 44197, 44561, 44562, 44926, 44927, 45291, 45292, 45657, 45658, 46022, 46023, 46026, 46027, 46387, 46388, 401404, 2958458, 2958465)
+WEEK_KINDS = (1, 2, 11, 12, 13, 14, 15, 16, 17, 21)
+
+
+def _arguments(form: str, values: str) -> list[str]:
+    """As :func:`_each`, an argument left out among the values."""
+    return [form.replace("@", v.strip()) for v in values.split("|")]
+
+
+KINDS = '-1 | 0 | 3 | 4 | 9 | 10 | 18 | 20 | 22 | 1.9 | 2.1 | 21.9 | "2" | "x" | "" | TRUE | FALSE |  | D!A2 | D!A3 | NA() | D!C1:C6 | D!D1 | 1E+10 | -0.5 | E!T1'
+GROUPS["weeknum"] = [*_each("WEEKNUM(@)", DAYS), *_each("_xlfn.ISOWEEKNUM(@)", DAYS), *_arguments("WEEKNUM(46027,@)", KINDS), *(f"WEEKNUM({n},{k})" for n in TURNS for k in WEEK_KINDS), *(f"_xlfn.ISOWEEKNUM({n})" for n in TURNS)]
+GROUPS["from-1904-weeknum"] = [c for c in GROUPS["weeknum"] if not c.endswith(tuple(f",{k})" for k in WEEK_KINDS[2:9]))]
+GROUPS["weeknum-more"] = _split("""
+    WEEKNUM(NA(),1/0) | WEEKNUM(1/0,NA()) | WEEKNUM(-1,9) | WEEKNUM("x",9) | WEEKNUM(-1,NA()) | WEEKNUM(,1) | WEEKNUM("2026-01-05") | WEEKNUM("1/5/2026") | WEEKNUM(D!A11) | WEEKNUM(F!W20,2) | WEEKNUM(46027,) | ISOWEEKNUM(46027) | _xlfn.ISOWEEKNUM(D!A11)
+    SUMPRODUCT(WEEKNUM(D!C1:C6)) | SUMPRODUCT(WEEKNUM(D!C1:C6*1)) | SUMPRODUCT(WEEKNUM(D!C1:C6*1,2)) | SUMPRODUCT(WEEKNUM(46027,D!D1:D2)) | SUMPRODUCT(WEEKNUM(46027,D!D1:D2*1)) | SUMPRODUCT(_xlfn.ISOWEEKNUM(D!C1:C6)) | SUMPRODUCT(_xlfn.ISOWEEKNUM(D!C1:C6*1)) | SUMPRODUCT(--(_xlfn.ISOWEEKNUM(D!C1:C6)=2))""")
+
+#: Spans whose months are short, whose days pass one another, or that hold a leap day.
+SPANS = _split("""46027,46400 | 46027,46027 | 46027,46028 | 46400,46027 | 46053,46081 | 46053,46082 | 46053,46083 | 46053,46112 | 46052,46082 | 46051,46082 | 46050,46082 | 45322,45351 | 45322,45352 | 45321,45352 | 45320,45352 | 45322,45353
+    45351,45716 | 45351,45717 | 45351,45716.9 | 45350,45716 | 45351,46812 | 45292,45657 | 45292,45658 | 45292,46022 | 45657,45658 | 45657,46023 | 45716,46081 | 45716,45747 | 45747,45777 | 45747,45778 | 45808,45838 | 45808,45839 | 45838,45869 | 45900,45930 | 45930,45961
+    45976,46006 | 46006,46081 | 46014,46097 | 46022,46081 | 46022,46082 | 46022,46112 | 36526,46027 | 32874,46027 | 21916,46027 | 1,46027 | 0,46027 | 59,61 | 59,60 | 60,61 | 60,425 | 31,60 | 31,61 | 0,1 | 0,31 | 0,59 | 0,0 | 1,366 | 1,367 | 366,731 | 2958465,2958465 | 1,2958465
+    43889,45350 | 43890,45351 | 43890,45350 | 43891,45352 | 43831,45292 | 43466,43830 | 43496,43524 | 43524,43555 | 45337,45348 | 45348,45369 | 45366,45383""")
+GROUPS["datedif"] = [f'DATEDIF({s},"{u}")' for s in SPANS for u in ("y", "m", "d", "md", "ym", "yd")]
+GROUPS["from-1904-datedif"] = GROUPS["datedif"]
+DAY_ARGUMENTS = '46027.9 | 46027.9999999 | -1 | -0.5 | 0.5 | 2958466 | 2958465.9 | "46027" | "x" | "" | "2026-01-05" | TRUE | D!A2 | D!A3 | D!A5 | D!A7 | D!A11 | D!C1:C6 | D!C1 | D!C:C |  | 1/0'
+SPAN_FORMS = {"DATEDIF": ',"d"', "YEARFRAC": "", "NETWORKDAYS": ""}
+ERRORS = 'NA(),1/0 | 1/0,NA() | "x",NA() | NA(),"x" | -1,NA() | -1,"x" | "x",-1 | D!A7,1/0 | D!C1:C6,1/0 | 1/0,D!C1:C6 | TRUE,1/0'
+GROUPS["span-arguments"] = [
+    *(c for name, last in SPAN_FORMS.items() for form in (f"{name}(@,46400{last})", f"{name}(46000,@{last})") for c in _arguments(form, DAY_ARGUMENTS)), *_arguments("WORKDAY(@,3)", DAY_ARGUMENTS), *_arguments("WORKDAY(46027,@)", DAY_ARGUMENTS),
+    *(f"{name}({e}{last})" for name, last in {**SPAN_FORMS, "WORKDAY": ""}.items() for e in _split(ERRORS)),
+    *_arguments("DATEDIF(46027,46400,@)", '"Y" | "Md" | "YD" | "x" | "" | "dm" | "yy" | " y" | "y " | "mm" | 1 | TRUE | D!A2 | D!A3 |  | NA() | D!E1:E6 | "D"'),
+    *_split("""DATEDIF(46400,46027,"x") | DATEDIF(46400,46027,NA()) | DATEDIF("x",46027,"x") | DATEDIF(-1,46027,"x") | DATEDIF(1/0,46027,"x") | DATEDIF(46027.9,46028.1,"d") | DATEDIF(46027.9,46027.1,"d") | DATEDIF(46027.1,46027.9,"d") | DATEDIF(,46027,"d") | DATEDIF(46027,D!C1048576,"d")
+    SUMPRODUCT(DATEDIF(D!C1:C6,46027,"d")) | SUMPRODUCT(DATEDIF(D!C1:C6*1,46027,"m")) | SUMPRODUCT(DATEDIF(1,D!C1:C6,"d")) | SUMPRODUCT(LEN(DATEDIF(46027,46400,{"y","m","d"})))
+    SUMPRODUCT(YEARFRAC(D!C1:C6,46027)) | SUMPRODUCT(YEARFRAC(D!C1:C6*1,46027)) | SUMPRODUCT(YEARFRAC(D!C1:C6*1,46027,1)) | SUMPRODUCT(YEARFRAC(46027,46400,D!D1:D4*1)) | SUMPRODUCT(YEARFRAC(46027,46400,D!D1:D4)) | SUMPRODUCT(NETWORKDAYS(D!C1:C6,46027)) | SUMPRODUCT(NETWORKDAYS(D!C1:C6*1,46027))
+    SUMPRODUCT(NETWORKDAYS(D!C1:C6*1,46027,F!AK1:AK3)) | SUMPRODUCT(WORKDAY(D!C1:C6,3)) | SUMPRODUCT(WORKDAY(D!C1:C6*1,3)) | SUMPRODUCT(WORKDAY(46027,D!D1:D6)) | SUMPRODUCT(WORKDAY(46027,D!D1:D6*1)) | SUMPRODUCT(WORKDAY(46027,D!D1:D6*1,F!AK1:AK3))""")]
+GROUPS["yearfrac"] = [f"YEARFRAC({s},{b})" for s in SPANS for b in range(5)]
+GROUPS["from-1904-yearfrac"] = GROUPS["yearfrac"][::2]
+GROUPS["yearfrac-more"] = [
+    *_arguments("YEARFRAC(46027,46400,@)", '-1 | 5 | 0.9 | 1.9 | 4.9 | -0.5 | "1" | "x" | "" | TRUE | FALSE |  | D!A2 | D!A3 | D!A7 | D!C1:C6 | D!D1:D6 | D!D2 | NA() | 1E+10 | E!T1'),
+    *_split('YEARFRAC(46027,46400) | YEARFRAC(46400,46027) | YEARFRAC(46027,46400,9) | YEARFRAC("x",46400,9) | YEARFRAC(-1,46400,9) | YEARFRAC(-1,46400,NA()) | YEARFRAC(46027,46027,9) | YEARFRAC(46027,46027) | YEARFRAC(46027.2,46400.9,1) | YEARFRAC(1/0,1,NA()) | YEARFRAC("x",1/0,NA())'),
+    *(f"YEARFRAC({b},{a},{k})" for a, b in ((45351, 45716), (45322, 45352), (45716, 46081), (45292, 46022), (43890, 45350)) for k in range(5)),
+    *(f"YEARFRAC({a},{b},1)" for a in (36526, 36584, 36585, 36586, 36891, 36892, 43889, 43890, 43891, 44196, 45291, 45351) for b in (36892, 36950, 37315, 38046, 44255, 44256, 45291, 45350, 45351, 45352, 45716, 45717, 46027, 47542) if b > a)]
+
+LENGTHS = (0, 1, 2, 3, 4, 5, 6, 7, 8, 13, 14, 30, 365, 1000)
+OFF = _split("""F!AC1:AC6 | F!AC1:AC3 | F!AD1:AD3 | F!AE1:AE2 | F!AF1:AF2 | F!AG1:AG2 | F!AH1:AH2 | F!AI1:AI3 | F!AJ1:AJ2 | F!AK1:AK3 | F!AC1:AD3 | F!AC3 | F!AD2 | F!AK:AK | 46029 | 46029.7 | {46029,46030} | {46029;46030} | {46029,"x"} | {46029,TRUE} | {"46029",46030}
+    "46029" | "2026-01-07" | "x" | "" | TRUE | -1 | 2958466 | 1/0 | F!AK1:AK3*1 | F!AC1:AC6*1 | F!AF1:AF2*1""")
+GROUPS["networkdays"] = [
+    *(f"NETWORKDAYS({s},{s + n})" for s in range(46024, 46031) for n in LENGTHS), *(f"NETWORKDAYS({s + n},{s})" for s in range(46024, 46031) for n in (1, 2, 3, 6, 9)), *(f"NETWORKDAYS({a},{b})" for a in (0, 1, 2, 7, 8) for b in (0, 1, 6, 7, 8, 59, 60, 61, 62)),
+    *(f"NETWORKDAYS({s},{o})" for s in ("46027,46038", "46038,46027", "46026,46029") for o in OFF),
+    *_split('NETWORKDAYS(1,2958465) | NETWORKDAYS(46027.9,46028.1) | NETWORKDAYS(46027,46058,) | NETWORKDAYS(46030,46031,F!AC1:AC6) | NETWORKDAYS(1/0,46031,F!AG1:AG2) | NETWORKDAYS("x",46031,1/0) | NETWORKDAYS(-1,46031,1/0) | NETWORKDAYS(-1,46031,"x")')]
+GROUPS["workday"] = [
+    *(f"WORKDAY({s},{n})" for s in range(46024, 46031) for n in (*LENGTHS, *(-n for n in LENGTHS[1:]))), *(f"WORKDAY({a},{n})" for a in (0, 1, 2, 7, 8, 59, 60, 61) for n in (-6, -5, -1, 0, 1, 5, 43, 44)),
+    *(f"WORKDAY({s},{o})" for s in ("46027,1", "46027,3", "46038,-7", "46033,0", "46029,0", "46026,2") for o in OFF),
+    *_split("""WORKDAY(46027,1.9) | WORKDAY(46027,-1.9) | WORKDAY(46027,-0.5) | WORKDAY(46027.9,1) | WORKDAY(46027,E!T1) | WORKDAY(2958465,1) | WORKDAY(2958464,1) | WORKDAY(2958465,0) | WORKDAY(46027,2100000) | WORKDAY(46027,-33000) | WORKDAY(46027,-32000) | WORKDAY(46027,1E+10)
+    WORKDAY(46027,3,) | WORKDAY(1/0,1,F!AG1:AG2) | WORKDAY("x",1,1/0) | WORKDAY(-1,1,1/0) | WORKDAY(-1,1,"x")""")]
+GROUPS["from-1904-workdays"] = [*GROUPS["networkdays"][:90:2], *GROUPS["workday"][:130:3], *_split("NETWORKDAYS(44565,44576,F!AK1:AK3) | WORKDAY(44565,3,44567) | WORKDAY(0,1) | WORKDAY(1,-1) | WORKDAY(2957003,1) | NETWORKDAYS(0,7)")]
+
+#: Moments about a half second, a minute, an hour and a day.
+CLOCKS = _split("""0 | 0.5 | 0.25 | 0.999988426 | 0.99998842 | 0.999994 | 0.9999943 | 0.999995 | 0.999999 | 0.9999999 | 1 | 1.75 | 46027.5 | 46027.999994 | 46027.999995 | 46027.999999 | 0.041666 | 0.0416666 | 0.04166666 | 0.041666666666 | 1/24 | 2/24 | 7/24 | 23/24 | 1/1440 | 59/1440 | 1/86400 | 0.4/86400
+    0.49/86400 | 0.5/86400 | 0.51/86400 | 0.6/86400 | 59.4/86400 | 59.5/86400 | 59.6/86400 | 3599.4/86400 | 3599.5/86400 | 3599.6/86400 | 1.5/86400 | 2.5/86400 | 12345.5/86400 | 46027+0.5/86400 | 46027+59.5/86400 | 46027+1.5/86400 | 46027+3599.4999/86400 | 46027+3599.5/86400 | 46027+7/24 | 46027+12345.5/86400
+    -0.1 | -1 | -1E-10 | 2958465.9 | 2958465.999999 | 2958466 | "0.5" | "12:30" | "1:30 PM" | "x" | "" | "2026-01-05 10:30" | TRUE | D!A2 | D!A3 | D!A5 | D!A7 | D!A10 | D!A11 | D!C1:C6 | D!C:C | 1/0 | E!A50 | 0.1+0.2 | 0.7 | 0.3 | 0.52153935185185185""")
+GROUPS["clock"] = [f"{f}({c})" for f in ("HOUR", "MINUTE", "SECOND") for c in CLOCKS] + [f"SUMPRODUCT({f}({c}))" for f in ("HOUR", "MINUTE", "SECOND") for c in ("D!C1:C6/7", "E!C1:C11")]
+GROUPS["from-1904-clock"] = GROUPS["clock"]
+GROUPS["time"] = [
+    *(f"TIME({h},{m},{s})" for h in (0, 1, 7, 12, 23, 24, 25) for m in (0, 1, 30, 59, 60, 90) for s in (0, 1, 15, 59, 60, 3601)), *(f"TIME({c})" for c in _split("""
+    -1,0,0 | 1,-1,0 | 1,-60,0 | 1,-61,0 | 1,0,-1 | 0,0,-1 | 0,1,-61 | 1,0,-3600 | -1,60,0 | -1,61,0 | 24,0,-1 | 32767,0,0 | 32768,0,0 | 0,32767,0 | 0,32768,0 | 0,0,32767 | 0,0,32768 | 0,0,86400 | -32768,0,0 | 1,-32768,0 | 1E+10,0,0 | 0,1E+10,0 | 0,0,1E+10 | 32767,32767,32767
+    1.9,0,0 | 0,1.9,0 | 0,0,1.9 | -0.5,0,0 | 1,-0.5,0 | 1,-1.5,0 | 1,0,-0.5 | E!T1,0,0 | 0,E!T1,0 | 0,0,E!T8 | "1",TRUE,D!A2 | "x",0,0 | 0,"x",0 | "",0,0 | ,30, | , , | D!A3,0,0 | "1:30",0,0 | NA(),1/0,0 | 1/0,NA(),0 | 0,NA(),1/0 | "x",NA(),0 | -1,NA(),0 | -1,"x",0 | D!C1:C6,0,0 | D!D1:D6,0,0 | 0,0,D!D1:D6 | D!C:C,0,0""")),
+    *_split("SUMPRODUCT(TIME(D!D1:D6,0,0)) | SUMPRODUCT(TIME(D!D1:D6,D!C1:C6,0)) | SUMPRODUCT(TIME(0,0,D!C1:C6*1)) | TIME(12,30,61)*86400 | TIME(7,0,0)-7/24 | (TIME(7,0,0)-7/24)*1E+20 | TIME(23,59,59)*86400")]
+GROUPS["datevalue"] = [
+    *_each("DATEVALUE(@)", '''"2026-01-05" | "2026/01/05" | "2026-1-5" | " 2026-01-05 " | "2026-01-05 10:30" | "2026-01-05 10:30:15" | "2026-02-30" | "2026-13-01" | "2024-02-29" | "1900-02-29" | "1900-01-01" | "1899-12-31" | "9999-12-31" | "10000-01-01" | "soon" | "" | " " | "x5" | "5" | "46027" | "5%" | "1e3" | "-5"
+    "1/5/2026" | "31/12/2026" | "Jan 5, 2026" | "10:30" | "2026-01" | "2026-01-05x" | "TRUE" | 46027 | 5 | 1.5 | TRUE | D!A2 | D!A3 | D!A4 | D!A5 | D!A6 | D!A7 | D!A11 | F!W20 | F!W14 | E!A22 | E!A23 | D!A1:A14 | D!C1:C6 | D!E1:E6 | D!C:C | 1/0 | 1/0&"x" | TEXT(46027,"yyyy-mm-dd") | TEXT(46027,"yyyy/mm/dd") | YEAR(46027)&"-1-5"
+    2026&"-"&D!D1&"-"&D!C1 | LEFT("2026-01-05T10:30",10) | "2026-01-05T10:30" | "1904-01-01" | "1903-12-31" | "1904-01-02" | "$5" | "a/b/c" | "½" | "2026-01-05 25:00"'''),
+    *_split("""SUMPRODUCT(DATEVALUE(D!D1:D6&"")) | SUMPRODUCT(DATEVALUE("2026-01-"&D!D1:D6)) | SUMPRODUCT(DATEVALUE(E!A23:A23)) | SUMPRODUCT(--ISERROR(DATEVALUE(D!E1:E4)))""")]
+GROUPS["from-1904-datevalue"] = GROUPS["datevalue"]
+
+#: What the groups above left open: spans from and to a leap day and others anywhere, kinds of week, half seconds, errors among days off.
+FROM, TO = (44926, 44941, 44985, 44986, 45306, 45350, 45351, 45352), (45350, 45351, 45352, 45716, 45717, 45718, 46022, 46036, 46082, 46447, 46811, 46812, 46813)
+ANYWHERE = [(n * 7919 % 41000 + 1, n * 7919 % 41000 + 1 + n * n * 13 % 6000) for n in range(1, 61)]
+GROUPS["spans-anywhere"] = [
+    *(f'DATEDIF({a},{b},"{u}")' for a in FROM for b in TO if b > a for u in ("md", "yd")), *(f'DATEDIF({a},{b},"{u}")' for a, b in ANYWHERE for u in ("m", "md", "yd")), *(f"YEARFRAC({a},{b},{k})" for a, b in ANYWHERE for k in (0, 1, 4)),
+    *(f"YEARFRAC({a},{b},1)" for a, b in ((1, 800), (1, 400), (60, 426), (61, 426), (60, 800), (366, 367), (367, 800), (1, 60), (1, 61)))]
+GROUPS["from-1904-spans-anywhere"] = GROUPS["spans-anywhere"][1::3]
+GROUPS["dates-more"] = [
+    *(f"WEEKNUM({n},{k})" for n in (46026, 46389, 46025, 46392) for k in ("22", "23", "31", "100", "1E+10", "-0.5", "-0.1", "0.5", "0.9", "1.5", "2.5", "2.9", "10.5", "20.9", "21.9", "17.9", "1", "2", "21", "E!T10", "1.99999999999999", "0.99999999999999")), *(f"WEEKNUM(0,{k})" for k in WEEK_KINDS),
+    *(f"SECOND({d}+{s}.5/86400)" for d in (0, 1, 365, 46027) for s in (0, 1, 2, 3, 4, 7, 10, 29, 30, 58, 59, 60, 61, 1234, 3599, 3600, 43199, 43200, 86398, 86399)), *(f"MINUTE({d}+{s}.5/86400)" for d in (0, 1, 46027) for s in (59, 119, 3599, 43199, 86399)),
+    *(f"HOUR({d}+{s}.5/86400)" for d in (0, 1, 46027) for s in (3599, 7199, 43199, 86399)), *(f"SECOND({s}/86400)" for s in range(0, 86400, 1237)),
+    *(f"{f}({a},{o})" for f, a in (("NETWORKDAYS", "46027,46038"), ("WORKDAY", "46027,3")) for o in ('{-1,"x"}', '{"x",-1}', "{-1,TRUE}", "{TRUE,-1}", "F!AG1:AJ2", "F!AI1:AJ2", "INDEX(F!AK1:AK3*1,0)", "INDEX(F!AC1:AC6*1,0)", "F!AK1:AK3*1", "(F!AK1:AK3)")),
+    *_split("""SUMPRODUCT(NETWORKDAYS(46027,46038,F!AK1:AK3*1)) | SUMPRODUCT(WORKDAY(46027,3,F!AK1:AK3*1)) | SUMPRODUCT(NETWORKDAYS(46027,46038,F!AK1:AK3)) | SUMPRODUCT(NETWORKDAYS(D!D1:D2+46026,46038,F!AK1:AK3*1)) | WORKDAY(46027,NA(),1/0) | NETWORKDAYS(46027,NA(),1/0) | NETWORKDAYS(46027,-1,1/0) | WORKDAY(-1,0) | WORKDAY(2958466,0)
+    WORKDAY(46027,0,NA()) | WORKDAY(46027,0.5,NA()) | WORKDAY(46027,-32000,F!AK1:AK3) | WORKDAY(46027,2.99999999999999) | WORKDAY(46027,"3") | WORKDAY(46027,"-3") | TIME(600,-32768,0) | TIME(600,-32769,0) | TIME(600,0,-32768) | TIME(600,0,-32769) | TIME(-9,1000,0) | TIME(32767.9,0,0) | TIME(0,0,32767.9)
+    TIME(1,2.9999999,0) | YEARFRAC(46027,46400,2.99999999999999) | YEARFRAC(46027,46400,0.99999999999999) | WEEKDAY(46027,2.99999999999999) | DATEDIF(46027.9999999,46028,"d") | DATEDIF(46026.99999999999,46028,"d") | WEEKNUM(46025.99999999999) | _xlfn.ISOWEEKNUM(46026.99999999999) | _xlfn.ISOWEEKNUM(46026.9999999) | WEEKNUM(46025.9999999)
+    YEARFRAC(46026.99999999999,46400) | NETWORKDAYS(46026.99999999999,46027) | WORKDAY(46026.99999999999,1) | WORKDAY(2958465.99999999,0)"""),
+    *(f"LOOKUP({case})" for case in _split("""30,D!G1:G6,5 | 10,D!G1:G6,5 | 30,D!G1:G6,{1,2,3,4,5,6} | 30,D!G1:G6,{1;2;3;4;5;6} | 30,D!G1:G6,{1,2} | 30,D!G1:G6,{1;2} | 30,D!G1:G6,{1,2;3,4;5,6;7,8} | 10,D!G1:G6,{1,2;3,4} | 30,D!G1:G6,D!D1:D3*1 | 40,D!G1:G6,D!XFD1048570:XFD1048572 | 40,D!G1:G6,D!D1048574:D1048576
+    2,1/(D!E:E<>"zz"),D!D:D | 2,1/(D!E:E=""),D!D:D | 2,1/(D!E:E<>"zz") | 2,1/(D!C:C>20) | 2,1/(D!C:C>20),D!D:D | 9.99E+307,D!C:C*1 | 9.99E+307,D!C:C*1,D!D:D | -1,D!C:C*1,D!D:D | 15,D!G:G*1 | 2,1/(D!1:1=10),D!1:1 | 2,1/(D!E1:E60="apple"),D!D1:D60 | 2,1/(D!E1:E60<>""),D!E1:E60 | "zzz",D!E:E&"" | "zzz",D!E:E&"x",D!D:D""")),
+    'MATCH(2,INDEX(1/(D!E:E="apple"),0))', 'MATCH(2,INDEX(1/(D!E:E="apple"),0),1)', 'MATCH(2,INDEX(1/(D!E:E=""),0))', "MATCH(9.99E+307,INDEX(D!C:C*1,0))"]

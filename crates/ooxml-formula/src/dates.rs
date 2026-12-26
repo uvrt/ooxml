@@ -11,16 +11,16 @@ use crate::number::counting;
 use crate::value::{ExcelError, Fault, Value};
 
 /// 31 December 9999.
-const LAST: i64 = 2_958_465;
+pub(crate) const LAST: i64 = 2_958_465;
 /// 1 January 1904, serial 0 of a workbook that counts from there.
 const FROM_1904: i64 = 1462;
 /// 1 March 1900: from here on serials count the days there were.
 const MARCH_1900: i64 = 61;
 /// The months from January 1900 to the end of 9999.
 const MONTHS: i64 = 8100 * 12;
-const SECONDS: f64 = 86_400.0;
+pub(crate) const SECONDS: f64 = 86_400.0;
 
-const NUMBER: Halt = Halt::Fault(Fault::Error(ExcelError::Number));
+pub(crate) const NUMBER: Halt = Halt::Fault(Fault::Error(ExcelError::Number));
 
 /// A date in Excel's calendar; day 0 is serial 0.
 pub(crate) struct Date {
@@ -29,7 +29,7 @@ pub(crate) struct Date {
     pub(crate) day: i64,
 }
 
-fn first_serial(from_1904: bool) -> i64 {
+pub(crate) fn first_serial(from_1904: bool) -> i64 {
     if from_1904 {
         FROM_1904
     } else {
@@ -38,7 +38,7 @@ fn first_serial(from_1904: bool) -> i64 {
 }
 
 /// The serial of a month's first day, `month` counted from January of `year`, any number.
-fn first_of(year: i64, month: i64) -> i64 {
+pub(crate) fn first_of(year: i64, month: i64) -> i64 {
     let months = year * 12 + month - 1;
     // years from March, so that the leap day is their last
     let (year, month) = ((months - 2).div_euclid(12), (months - 2).rem_euclid(12));
@@ -48,12 +48,12 @@ fn first_of(year: i64, month: i64) -> i64 {
 }
 
 /// The days of a month there were: 28 in February 1900.
-fn days_in(year: i64, month: i64) -> i64 {
+pub(crate) fn days_in(year: i64, month: i64) -> i64 {
     let days = first_of(year, month + 1) - first_of(year, month);
     days - i64::from((year, month) == (1900, 2))
 }
 
-fn date_of(serial: i64) -> Date {
+pub(crate) fn date_of(serial: i64) -> Date {
     // by the days of 400 years, a month or two short; then on to the one that holds it
     let mut months = (serial * 4800 / 146_097 - 1).max(0);
     while first_of(1900, months + 2) <= serial {
@@ -67,12 +67,12 @@ fn date_of(serial: i64) -> Date {
 }
 
 #[allow(clippy::cast_possible_truncation)] // clamped
-fn whole(value: f64) -> i64 {
+pub(crate) fn whole(value: f64) -> i64 {
     value.clamp(-1e12, 1e12) as i64
 }
 
 #[allow(clippy::cast_precision_loss)] // at most seven digits
-fn given(serial: i64) -> Operand {
+pub(crate) fn given(serial: i64) -> Operand {
     Operand::Value(Value::Number(serial as f64))
 }
 
@@ -139,9 +139,9 @@ pub(crate) fn date(reader: &mut dyn Reader, arguments: &[Operand]) -> Result<Ope
     Ok(given(serial - from))
 }
 
-/// An argument of `EDATE` and `EOMONTH`, which take no logical value and no range, and for
+/// An argument of `EDATE`, `EOMONTH` and the other functions Excel added later, which take no logical value and no range, and for
 /// one left out are `#N/A`.
-fn strict(reader: &mut dyn Reader, operand: &Operand) -> Result<Value, Halt> {
+pub(crate) fn strict(reader: &mut dyn Reader, operand: &Operand) -> Result<Value, Halt> {
     let error = match operand {
         Operand::Missing => ExcelError::NotAvailable,
         Operand::Area(area) if area.first != area.last => {

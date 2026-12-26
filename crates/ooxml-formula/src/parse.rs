@@ -877,6 +877,9 @@ impl<'t> Parser<'t> {
         if let ("SUMIF" | "AVERAGEIF", [range, _, sum]) = (function.name, starts.as_slice()) {
             self.out.elsewhere |= !self.of_one_size(*range, *sum); // as many cells as the first has
         }
+        if let ("LOOKUP", [_, looked, given]) = (function.name, starts.as_slice()) {
+            self.out.elsewhere |= !self.of_one_size(*looked, *given); // read on past its end
+        }
         if chooses {
             let first = u32::try_from(self.out.blocks.len()).unwrap_or(u32::MAX);
             self.out.blocks.extend(starts);
