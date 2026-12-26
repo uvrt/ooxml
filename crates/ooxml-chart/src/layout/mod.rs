@@ -14,6 +14,8 @@ pub mod data;
 pub mod office;
 pub mod paths;
 #[cfg(test)]
+mod point_look_tests;
+#[cfg(test)]
 mod powerpoint_tests;
 pub mod scale;
 pub mod sources;

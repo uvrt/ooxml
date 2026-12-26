@@ -6,7 +6,8 @@
 use super::cartesian::Along;
 
 use super::frame::{texts, widest};
-use super::labels::LabelPoint;
+use super::labels::{beside_marker, LabelPoint};
+use super::lined::Placed;
 use super::marks::TickRun;
 use super::series::{minor_tick_values, tick_values};
 use super::{Builder, Series};
@@ -368,7 +369,7 @@ impl<'a> Builder<'a> {
         item: &Series,
         xs: &[Option<f64>],
         scales: (Scale, Scale),
-    ) -> Vec<Option<Point>> {
+    ) -> Vec<Option<Placed>> {
         let blanks = super::blanks_as(self.chart.display_blanks_as.as_deref(), false);
         let mut points = Vec::new();
         for (index, value) in item.values.iter().enumerate() {
@@ -383,10 +384,11 @@ impl<'a> Builder<'a> {
                 }
             };
             let x = x.unwrap_or(0.0);
-            points.push(Some((
+            let place = (
                 self.value_to_x(rect, x, scales.0),
                 self.value_to_y(rect, value, scales.1),
-            )));
+            );
+            points.push(Some((index, place)));
         }
         points
     }
@@ -401,21 +403,11 @@ impl<'a> Builder<'a> {
     ) {
         let points = self.scatter_points(rect, item, xs, scales);
         if self.is_bubble() {
-            self.draw_bubbles(index, item, &points);
+            let centres: Vec<Option<Point>> = points.iter().map(|p| p.map(|(_, at)| at)).collect();
+            self.draw_bubbles(index, item, &centres);
             return;
         }
-        if let Some(line) = &item.line {
-            for run in split_runs(&points) {
-                if run.len() > 1 {
-                    self.polyline(&run, line, item.smooth);
-                }
-            }
-        }
-        for point in points.iter().flatten() {
-            if item.marker_symbol.is_some() {
-                self.marker(*point, item);
-            }
-        }
+        self.draw_lined(&split_runs(&points), &points, item, item.smooth);
     }
 
     fn bubble_region(&mut self) -> Rect {
@@ -600,7 +592,7 @@ impl<'a> Builder<'a> {
                     .to_lowercase();
                 let font_size = labels.font.as_ref().map_or(0.0, ChartFont::size);
                 let (mut radius, mut side, mut edge) = (
-                    item.marker_size / 2.0,
+                    item.marker_at(point).size / 2.0,
                     DATA_LABEL_LINE_GAP_EM * font_size,
                     DATA_LABEL_GAP_PT,
                 );
@@ -608,13 +600,7 @@ impl<'a> Builder<'a> {
                     radius = self.bubble_diameter(size, reference, largest) / 2.0;
                     (side, edge) = (BUBBLE_LABEL_SIDE_GAP_PT, BUBBLE_LABEL_EDGE_GAP_PT);
                 }
-                let geometry = match position.as_str() {
-                    "ctr" => (centre.0, centre.1, "centre"),
-                    "l" => (centre.0 - radius, centre.1, "left"),
-                    "t" => (centre.0, centre.1 - radius, "outside-y"),
-                    "b" => (centre.0, centre.1 + radius, "below"),
-                    _ => (centre.0 + radius, centre.1, "right"),
-                };
+                let geometry = beside_marker(centre, radius, &position);
                 self.place_label(&text, &labels, geometry, Some(side), Some(edge));
             }
         }

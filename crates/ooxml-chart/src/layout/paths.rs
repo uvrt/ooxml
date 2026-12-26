@@ -19,18 +19,20 @@ fn pair(x: f64, y: f64) -> String {
     format!("{} {}", fixed(x, 4), fixed(y, 4))
 }
 
-/// A polyline through `points` (at least one), smoothed as Catmull-Rom cubics.
-pub fn path_commands(points: &[Point], smooth: bool) -> String {
-    let Some(&(x0, y0)) = points.first() else {
+/// A polyline through `points`, smoothed as Catmull-Rom cubics: of its whole course, the part
+/// from point `from` to point `to`.
+pub fn path_commands(points: &[Point], (from, to): (usize, usize), smooth: bool) -> String {
+    let Some(&(x0, y0)) = points.get(from) else {
         return String::new();
     };
     let mut parts = vec![format!("M {}", pair(x0, y0))];
     if !smooth || points.len() < 3 {
-        parts.extend(points.iter().skip(1).map(|&(x, y)| format!("L {}", pair(x, y))));
+        let rest = points.iter().take(to + 1).skip(from + 1);
+        parts.extend(rest.map(|&(x, y)| format!("L {}", pair(x, y))));
         return parts.join(" ");
     }
     let reflect = |inner: Point, edge: Point| (2.0 * edge.0 - inner.0, 2.0 * edge.1 - inner.1);
-    for (index, window) in points.windows(2).enumerate() {
+    for (index, window) in points.windows(2).enumerate().take(to).skip(from) {
         let [p1, p2] = [
             window.first().copied().unwrap_or_default(),
             window.get(1).copied().unwrap_or_default(),

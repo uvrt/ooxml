@@ -75,6 +75,10 @@ id = "chart-negative-bar-labels-2026-12-09"
 reason = "a negative horizontal bar's outside-end label stands left of the bar, as PowerPoint draws it (powerpoint/observations/chart-rules-powerpoint.json, labels-bar-default); lane ph4-r3, measured"
 
 [[decision]]
+id = "chart-point-markers-2026-12-26"
+reason = "in line, scatter and radar charts a data point's c:marker draws its own marker and its c:spPr the line that ends at it, each taking from the series or the automatic look what it leaves out; the only series of a chart takes the accents by point unless varyColors is 0; a series' or point's line with a colour and no width has that line's automatic width, 1.5 pt, a marker's outline 0.5 pt, where a bar's outline, whose automatic look is no line, has a shape's 0.75 pt (chart-line-default-width-2026-12-08); an automatic marker is the series' accent, not its line's colour; a line chart's label stands where c:dLblPos says and off its own point's marker (powerpoint/observations/chart-point-markers.json; Word the same); 0.3.10 drew every point as its series and every line chart label at the right; round 80, lane markers, main's approval"
+
+[[decision]]
 id = "chart-points-by-value-2026-12-26"
 reason = "a chart is coloured by value and finished in one call: a scale's targets (style_by_value, check) take a deck's chart, point by point, or one series of it (<chart>/series0), and $ref of the batch; edit_chart add takes a colour per point of its one series; renames gives categories other labels (add, rename_category); series and category take a number, a category that has the number as its label before the position, said where both fit; format_point takes several categories; a fill given to a series that shows markers and no line is the markers', said; a point's marker is written whole, its outline following its fill unless the series states another; 0.1 refused or skipped each; round 80, lane chart-scale, main's rulings 2026-12-26"
 

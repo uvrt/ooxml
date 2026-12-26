@@ -240,11 +240,7 @@ fn several_series_are_named_and_one_can_be_coloured_alone() {
 fn an_only_series_legend_is_said_to_list_the_categories() {
     let deck = Deck::new();
     for (kind, legend, said) in [("column", true, true), ("column", false, false), ("pie", true, false)] {
-        let more = if legend {
-            json!({"position": "bottom"})
-        } else {
-            json!({})
-        };
+        let more = json!({"position": if legend { "bottom" } else { "none" }});
         let data = json!([{"name": "Score", "values": [1.5, 4.5]}]);
         let id = deck.chart(kind, json!(["A", "B"]), data, more);
         assert_eq!(deck.xml().contains("<c:legend>"), legend, "{kind}");

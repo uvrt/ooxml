@@ -11,9 +11,21 @@
 //! in the last place for some arguments. So the comparison is exact where the answers were
 //! frozen and within a few units in the last place elsewhere.
 
+//!
+//! Where PowerPoint was measured to draw a chart otherwise ([`MEASURED`]), the case must differ
+//! from ooxml-common's; what it is drawn as instead is its SVG in `chart-known.json`
+//! (`chart_goldens.rs`).
+
 use flate2::read::GzDecoder;
 use serde_json::Value;
 use std::io::Read;
+
+/// The cases laid out as PowerPoint was measured to: the fixture's name, its rules and the decision.
+const MEASURED: [(&str, &str, &str); 1] = [(
+    "case-21-a-radar-ticks-to-the-left.xml",
+    "powerpoint",
+    "chart-point-markers-2026-12-26",
+)];
 
 /// Whether two numbers agree: exactly on the platform the answers were frozen on, else
 /// within 16 units in the last place (another C library's `sin` and `cos`).
@@ -70,6 +82,17 @@ fn every_frozen_chart_lays_out_as_ooxml_common_lays_it_out() {
         let rust = ooxml_oracle::chart::layout(&case).unwrap();
         let mut out = Vec::new();
         diff(&record["python"], &rust, "", &mut out);
+        let file = record["case"]["file"].as_str().unwrap();
+        if let Some((name, _, decision)) = MEASURED
+            .iter()
+            .find(|(name, rules, _)| file.ends_with(name) && record["case"]["rules"] == *rules)
+        {
+            assert!(
+                !out.is_empty(),
+                "{name} is laid out as before again: {decision} is stale"
+            );
+            continue;
+        }
         if !out.is_empty() {
             out.truncate(5);
             failures.push(format!(

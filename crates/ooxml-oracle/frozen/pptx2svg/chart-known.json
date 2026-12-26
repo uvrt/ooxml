@@ -48,7 +48,7 @@
   "observation": "crates/ooxml-fonts/data/faces-office.txt",
   "case": "case-21-a-radar-ticks-to-the-left-powerpoint",
   "golden": "crates/ooxml-oracle/tests/data/chart-known/case-21-a-radar-ticks-to-the-left-powerpoint.svg",
-  "cause": "(also line-join-2026-12-25: round corners where no join is stated, a mitre cut off past 8) (also custom-path-outline-2026-12-24: its custom paths' outlines at the stated width) the chart's text in Aptos, a face the render holds no copy of, measured with its own table: each glyph drawn at the advance the layout measured, an x a glyph; 0.3.10 let it flow in Carlito at Carlito's advances"},
+  "cause": "(also chart-point-markers-2026-12-26: a lone series without c:varyColors takes the accents point by point, observations/chart-point-markers.json; 0.3.10 drew it all in the first) (also line-join-2026-12-25: round corners where no join is stated, a mitre cut off past 8) (also custom-path-outline-2026-12-24: its custom paths' outlines at the stated width) the chart's text in Aptos, a face the render holds no copy of, measured with its own table: each glyph drawn at the advance the layout measured, an x a glyph; 0.3.10 let it flow in Carlito at Carlito's advances"},
  {"decision": "glyph-positions-absent-faces-2026-12-15",
   "observation": "crates/ooxml-fonts/data/faces-office.txt",
   "case": "case-22-a-slice-label-sits-at-the-powerpoint",

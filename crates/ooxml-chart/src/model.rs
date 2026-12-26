@@ -100,6 +100,10 @@ pub struct DataPoint {
     pub invert_if_negative: Option<bool>,
     /// `c:explosion`, percent of the radius.
     pub explosion: Option<f64>,
+    /// `c:marker`.
+    pub marker: Option<Marker>,
+    /// Whether it states a `c:spPr`, which stands in the series' place whole.
+    pub styled: bool,
 }
 
 /// `c:dLbls` (or one `c:dLbl`): what to print on or beside each point.
@@ -160,6 +164,8 @@ pub struct Marker {
     pub fill: Option<Fill>,
     /// Its outline.
     pub outline: Option<Outline>,
+    /// Whether it states a `c:spPr` (a point's stands in the series' place whole).
+    pub styled: bool,
 }
 
 /// `c:serLines` / `c:hiLowLines`: present means draw; `c:spPr` only styles.
