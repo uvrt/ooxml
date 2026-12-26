@@ -45,11 +45,15 @@ fn a_call_tells_the_words_it_cut_and_not_those_cut_before_it() {
     // a check, and a save, which it does not stop
     let checked = call(&s, "check", json!({"doc": "d1"}));
     assert_eq!(checked["data"]["broken_word"][0]["word"], "stakeholder", "{checked:#}");
-    let saved = call(&s, "save_document", json!({"doc": "d1", "name": "deck.pptx"}));
+    let saved = call(
+        &s,
+        "save_document",
+        json!({"doc": "d1", "name": "deck.pptx", "format": "pptx"}),
+    );
     assert_eq!(saved["ok"], json!(true), "{saved:#}");
     assert!(saved.to_string().contains("\"broken_word\":[{"), "{saved:#}");
     // the box wider by what it says
-    let wider = json!({"doc": "d1", "items": [{"target": shape, "box": {"w": 80.0 + over}}]});
+    let wider = json!({"doc": "d1", "items": [{"targets": [shape], "w": 80.0 + over}]});
     assert!(told(&call(&s, "ppt_set_shape", wider)).is_empty());
     let checked = call(&s, "check", json!({"doc": "d1"}));
     assert!(checked["data"].get("broken_word").is_none(), "{checked:#}");
