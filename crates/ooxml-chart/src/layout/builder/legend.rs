@@ -400,8 +400,8 @@ impl<'a> Builder<'a> {
             if let Some(line) = &item.line {
                 self.line(x, centre, x + swatch, centre, Some(line));
             }
-            if item.marker_symbol.is_some() {
-                self.marker((x + swatch / 2.0, centre), item);
+            if item.marker.symbol.is_some() {
+                self.marker((x + swatch / 2.0, centre), &item.marker);
             }
         } else {
             let half = LEGEND_SWATCH_EM * font.size() / 2.0;

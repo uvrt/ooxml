@@ -434,7 +434,11 @@ impl<'a> Builder<'a> {
         if self.is_line() {
             let xs = self.category_positions(rect, count.max(1));
             let x = xs.get(point).copied().unwrap_or(rect.left);
-            return Some((x + item.marker_size / 2.0, self.value_to_y(rect, value, scale), "right"));
+            return Some((
+                x + item.marker_at(point).size / 2.0,
+                self.value_to_y(rect, value, scale),
+                "right",
+            ));
         }
         let shape = self.bar_box(rect, series, spot, scale, horizontal)?;
         let position = item

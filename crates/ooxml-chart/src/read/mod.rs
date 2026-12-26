@@ -330,6 +330,8 @@ fn data_point(point: c::DataPoint<'_>) -> Option<DataPoint> {
         outline: sp_outline(sp_pr),
         invert_if_negative: optional_flag(el(point.invert_if_negative())),
         explosion: num(point.explosion()),
+        marker: point.marker().map(marker),
+        styled: sp_pr.is_some(),
     })
 }
 
@@ -340,6 +342,7 @@ fn marker(node: c::Marker<'_>) -> Marker {
         size: num(node.size()),
         fill: sp_fill(sp_pr),
         outline: sp_outline(sp_pr),
+        styled: sp_pr.is_some(),
     }
 }
 

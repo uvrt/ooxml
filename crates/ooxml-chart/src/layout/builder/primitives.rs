@@ -160,11 +160,18 @@ impl<'a> Builder<'a> {
 
     /// A line through `points` (smoothed or not), as one path.
     pub fn polyline(&mut self, points: &[Point], outline: &Outline, smooth: bool) {
+        self.polyline_part(points, (0, points.len().saturating_sub(1)), outline, smooth);
+    }
+
+    /// Of a line through `points` (smoothed or not), the part from one point to another, as one
+    /// path.
+    pub fn polyline_part(&mut self, points: &[Point], part: (usize, usize), outline: &Outline, smooth: bool) {
         let local = |left: f64, top: f64| {
             let shifted: Vec<Point> = points.iter().map(|&(x, y)| (x - left, y - top)).collect();
-            path_commands(&shifted, smooth)
+            path_commands(&shifted, part, smooth)
         };
-        self.path(points, local, Some(Fill::None), Some(outline.clone()));
+        let drawn = points.get(part.0..=part.1).unwrap_or(points);
+        self.path(drawn, local, Some(Fill::None), Some(outline.clone()));
     }
 
     /// A closed polygon.

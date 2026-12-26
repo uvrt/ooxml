@@ -4,6 +4,7 @@
 //! Must not: lay out a pie or a cartesian plot.
 
 use super::labels::LabelPoint;
+use super::lined::Placed;
 use super::series::{minor_tick_values, tick_values};
 use super::{at, blanks_as, Builder, Series};
 use crate::layout::consts::{
@@ -209,7 +210,7 @@ impl<'a> Builder<'a> {
         let filled = self.radar_style() == "filled";
         let blanks = blanks_as(self.chart.display_blanks_as.as_deref(), false);
         for item in series {
-            let mut points: Vec<Option<Point>> = Vec::new();
+            let mut points: Vec<Option<Placed>> = Vec::new();
             for index in 0..count {
                 let value = match at(&item.values, index) {
                     Some(v) => v,
@@ -220,41 +221,25 @@ impl<'a> Builder<'a> {
                         continue;
                     }
                 };
-                points.push(Some(Self::radar_point(
-                    centre,
-                    index,
-                    count,
-                    Self::radar_radius(radius, value, scale),
-                )));
+                let distance = Self::radar_radius(radius, value, scale);
+                points.push(Some((index, Self::radar_point(centre, index, count, distance))));
             }
-            let drawn: Vec<Point> = points.iter().flatten().copied().collect();
+            let drawn: Vec<Placed> = points.iter().flatten().copied().collect();
             let closed = drawn.len() == count && count > 2;
             if filled {
                 if drawn.len() > 2 {
-                    self.polygon(&drawn, item.fill.clone(), item.outline.clone());
+                    let ring: Vec<Point> = drawn.iter().map(|(_, p)| *p).collect();
+                    self.polygon(&ring, item.fill.clone(), item.outline.clone());
                 }
                 continue;
             }
-            if let Some(line) = &item.line {
-                if closed {
-                    let mut ring = drawn.clone();
-                    if let Some(&first) = drawn.first() {
-                        ring.push(first);
-                    }
-                    self.polyline(&ring, line, false);
-                } else {
-                    for run in split_runs(&rotate_past_blank(&points)) {
-                        if run.len() > 1 {
-                            self.polyline(&run, line, false);
-                        }
-                    }
-                }
-            }
-            for point in points.iter().flatten() {
-                if item.marker_symbol.is_some() {
-                    self.marker(*point, item);
-                }
-            }
+            let runs = if closed {
+                // back to the first point, whose own line closes the ring
+                vec![drawn.iter().chain(drawn.first()).copied().collect()]
+            } else {
+                split_runs(&rotate_past_blank(&points))
+            };
+            self.draw_lined(&runs, &points, item, false);
         }
     }
 
@@ -360,7 +345,7 @@ impl<'a> Builder<'a> {
                 if parts.is_empty() && own.is_none() {
                     continue;
                 }
-                let distance = Self::radar_radius(radius, value, scale) + item.marker_size;
+                let distance = Self::radar_radius(radius, value, scale) + item.marker.size;
                 let (x, y) = Self::radar_point(centre, index, count, distance);
                 if let Some(font) = labels.font.clone() {
                     self.centred_label(&parts, &font, x, y, own.as_ref());
