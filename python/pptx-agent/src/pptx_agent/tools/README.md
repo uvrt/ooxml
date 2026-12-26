@@ -298,13 +298,14 @@ places an SVG as a picture.
 - **Text that wraps.** `style="inline-size:300px"` on a `text` wraps it at that width, from `x`, around
   it or up to it as `text-anchor` says, the first baseline at `y`, lines `line-height` apart. `tspan`s
   with a place of their own are line breaks in the same box. Its row in `made` gives its lines and its box:
-  what comes below begins at top + height. Over a shape without room for it the row says `does not fit`.
+  what comes below begins at top + height. Over a shape without room for it the row says
+  `does not fit`; without those words it fits.
 - **What was made.** `made` has a row per shape, in drawing order, a group before its members:
   `["Room bookings", "261.5", "text", [70, 236, 108, 20], "16 bold"]`. First its `$ref`, else the start of
-  its text, else `""`; its id; what it is (a preset's name, `freeform`, `line`, `text`, `group`); its box
-  (left, top, width, height; before it is turned) in points of the slide, whatever the `viewBox`; and for a
-  shape with text its size (`11/14` where it has several), `bold` or `part bold`, and its lines where it
-  wraps or has several. At most 60 rows: the texts stay first, then the shapes with an id;
+  its text (in quotes where it begins with `$`), else `""`, as where another caller has the ref already; its
+  id; what it is (a preset's name, `freeform`, `line`, `text`, `group`); its box (left, top, width, height;
+  before it is turned) in points of the slide, whatever the `viewBox`; and for a shape with text its size
+  (`11/14` where it has several), `bold` or `part bold`, and its lines where it wraps or has several. At most 60 rows: the texts stay first, then the shapes with an id;
   `made_left_out` counts the rest and gives the call that reads them.
 - **Text at an edge.** `edges` names a text that runs `past` the filled or outlined shape it is set on (`of`),
   or has little to `spare` there or before the slide's edge, in points. The edge is the one it grows towards:

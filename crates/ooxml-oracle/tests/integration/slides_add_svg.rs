@@ -268,6 +268,22 @@ fn an_id_that_would_mislead_is_said() {
         warned(&two, "names another caller has already, left to it: $card"),
         "{two:#}"
     );
+    // (nor does the reply show it as this drawing's: the row has the id; a batch's too, and a repeat's)
+    assert_eq!(row(&one, "$card")[1], one["created"][0]);
+    let unnamed = |reply: &Value, data: &Value| {
+        assert_eq!(data["made"][0][0], "", "{reply:#}");
+        assert_eq!(data["made"][0][1], reply["created"][0], "{reply:#}");
+    };
+    unnamed(&two, &two["data"]);
+    let mut keyed = arguments("s:258");
+    keyed["key"] = json!("k1");
+    let op = json!({"tool": "ppt_add_svg", "arguments": arguments("s:258")});
+    let batch = by("two", "batch", json!({"ops": [op]}));
+    unnamed(&batch, &batch["data"]["ops"][0]["data"]);
+    for _ in 0..2 {
+        let reply = by("two", "ppt_add_svg", keyed.clone());
+        unnamed(&reply, &reply["data"]);
+    }
     by(
         "one",
         "ppt_set_text",

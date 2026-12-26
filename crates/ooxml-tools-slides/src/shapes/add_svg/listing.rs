@@ -135,6 +135,10 @@ fn start(words: &Words) -> String {
     if out.len() < text.len() {
         out.push('\u{2026}');
     }
+    // (a price is not a ref)
+    if out.starts_with('$') {
+        return format!("'{out}'");
+    }
     out
 }
 

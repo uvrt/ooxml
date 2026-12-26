@@ -2408,3 +2408,33 @@ tool = "save_document"
 at = 9
 fields = ["outputs[0].parts.[Content_Types].xml", "outputs[0].parts.ppt/slides/_rels/slide5.xml.rels", "outputs[0].parts.ppt/tags/tag1.xml"]
 cause = "round 79 (decision follow-own-text-2026-12-25): the duplicated slide holds only placeholders, whose text states a format (here only the list level of its second-level paragraphs, no size); the copy now records it (the slide tag UVRT_SAMPLE: formats by paragraph, no text), so that what it sets itself later is told from what it was made with: a tags part more, its content type and the slide's relationship to it"
+
+# text-weight-read-2026-12-26: geometry says the weight of a shape's text beside its sizes. Three
+# frozen reads, four texts, each stated bold (b="1") or italic (i="1") in the deck or set so before.
+
+[[difference]]
+decision = "text-weight-read-2026-12-26"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p5]#1"
+tool = "ppt_read_slides"
+at = 4
+fields = ["result.data[17].italic", "result.data[8].bold"]
+cause = "round 80 (lane r80-svg-reply): 257.5 \"All targets met\" is stated bold and the caption 259.5 italic, which geometry now says; 0.1 gave their sizes only"
+
+[[difference]]
+decision = "text-weight-read-2026-12-26"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p5]#1"
+tool = "ppt_read_slides"
+at = 6
+fields = ["result.data[3].italic"]
+cause = "round 80 (lane r80-svg-reply): the caption 259.5 is stated italic, which geometry now says; 0.1 gave its size only"
+
+[[difference]]
+decision = "text-weight-read-2026-12-26"
+stream = "tests/test_tools"
+case = "test_tools::test_format_text_set_shape_and_arrange#1"
+tool = "ppt_read_slides"
+at = 5
+fields = ["result.data[1].bold"]
+cause = "round 80 (lane r80-svg-reply): 256.3 was set bold two calls before, which geometry now says; 0.1 gave its size only"

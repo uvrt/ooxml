@@ -57,6 +57,9 @@ fn each_shape_made_has_a_row_in_drawing_order() {
             assert!((said - read).abs() < 0.07, "{made} {entry}");
         }
     }
+    // a text that begins as a ref does is not one
+    let (_, price) = made("<text x='70' y='300' font-size='16'>$revenue</text>");
+    assert_eq!(price["data"]["made"][0][0], "'$revenue'");
     // and says their weight, nothing of a text that is not bold
     let weight = |name: &str| {
         entries
