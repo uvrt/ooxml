@@ -65,8 +65,6 @@ impl Laid {
 #[derive(Debug, Clone)]
 pub(super) struct Words {
     pub block: TextBlock,
-    /// How a person finds it in the SVG.
-    pub label: String,
     /// Whether the shape it stands over has room for it, where that was looked at.
     pub fits: Option<bool>,
     /// Line spacing, times single.
@@ -75,10 +73,9 @@ pub(super) struct Words {
 }
 
 impl Words {
-    pub(super) fn new(block: TextBlock, label: String) -> Words {
+    pub(super) fn new(block: TextBlock) -> Words {
         Words {
             block,
-            label,
             fits: None,
             spacing: None,
             laid: Laid::default(),
@@ -86,7 +83,7 @@ impl Words {
     }
 
     /// The largest size in it, points.
-    fn size(&self) -> f64 {
+    pub(super) fn size(&self) -> f64 {
         self.block.lines.iter().flatten().map(|r| r.size).fold(1.0, f64::max)
     }
 
@@ -113,6 +110,14 @@ impl Words {
         let (sin, cos) = self.block.degrees.to_radians().sin_cos();
         let (x, y) = (self.block.at.0 - w / 2.0, self.block.at.1 - h / 2.0);
         [x + dx * cos - dy * sin, y + dx * sin + dy * cos, w, h]
+    }
+
+    /// Where its letters are, unturned: left, top, right, bottom.
+    pub(super) fn shown(&self) -> Box4 {
+        let [_, top, _, height] = self.frame();
+        let width = self.laid.width;
+        let left = self.block.at.0 - width * f64::from(self.block.side + 1) / 2.0;
+        [left, top, left + width, top + height]
     }
 
     /// `shape` with these lines in it.
