@@ -8,7 +8,7 @@ use crate::arrays::{self, Size};
 use crate::evaluate::{Halt, Operand, Reader};
 use crate::number::{self, compare, counting, directed, kept, round, settled};
 use crate::value::{Area, ExcelError, Fault, Value};
-use crate::{criteria, dates, formatted, lookup, ranks, refer, strings, text};
+use crate::{criteria, dates, formatted, lookup, ranks, refer, strings, subtotal, text};
 use std::cmp::Ordering;
 
 /// A function's row.
@@ -121,7 +121,7 @@ const fn choose(name: &'static str, least: u8, most: u8, values: u8, next: Next)
 }
 
 /// The functions, by name. `IFNA` alone is `#NAME?` in a file.
-static TABLE: [Function; 79] = [
+static TABLE: [Function; 80] = [
     numeric("ABS", 1, 1, |v| Ok(Value::Number(number(value(v, 0))?.abs()))),
     row(
         "AND",
@@ -209,6 +209,8 @@ static TABLE: [Function; 79] = [
         n => Ok(Value::Number(n.sqrt())),
     }),
     read("SUBSTITUTE", 3, 4, |r, a| strings::substitute(r, a)).within(|_| In::Each),
+    read("SUBTOTAL", 2, 255, |r, a| subtotal::subtotal(r, a))
+        .within(|place| if place == 0 { In::Each } else { In::Whole }),
     row("SUM", 1, 255, Kind::Over(|each| Ok(Value::Number(sum(each)?.0)))),
     read("SUMIF", 2, 3, |r, a| criteria::sum_if(r, a)).within(odd),
     read("SUMIFS", 3, 255, |r, a| criteria::sum_ifs(r, a)).within(even),
@@ -433,7 +435,7 @@ fn without_errors(each: &Each<'_>, visit: &mut Visit<'_>) -> Result<(), Fault> {
 
 /// Each number of the arguments: a cell's text, logical value and blank are passed over, an
 /// argument's own are read as numbers.
-fn numbers(each: &Each<'_>, visit: &mut dyn FnMut(f64)) -> Result<(), Fault> {
+pub(crate) fn numbers(each: &Each<'_>, visit: &mut dyn FnMut(f64)) -> Result<(), Fault> {
     without_errors(each, &mut |value, own| {
         if own || matches!(value, Value::Number(_)) {
             visit(number(value)?);
@@ -443,7 +445,7 @@ fn numbers(each: &Each<'_>, visit: &mut dyn FnMut(f64)) -> Result<(), Fault> {
 }
 
 /// The sum, from the left, and how many numbers; the near-zero rule on the last one added.
-fn sum(each: &Each<'_>) -> Result<(f64, f64), Fault> {
+pub(crate) fn sum(each: &Each<'_>) -> Result<(f64, f64), Fault> {
     let (mut before, mut total, mut count) = (0.0, 0.0, 0.0);
     numbers(each, &mut |n| {
         before = total;
@@ -453,7 +455,7 @@ fn sum(each: &Each<'_>) -> Result<(f64, f64), Fault> {
     Ok((settled(before, kept(total)?), count))
 }
 
-fn average(each: &Each<'_>) -> Outcome {
+pub(crate) fn average(each: &Each<'_>) -> Outcome {
     match sum(each)? {
         (_, 0.0) => Err(Fault::Error(ExcelError::DivideByZero)),
         (total, count) => Ok(Value::Number(kept(total / count)?)),
@@ -461,7 +463,7 @@ fn average(each: &Each<'_>) -> Outcome {
 }
 
 /// From the left; an argument left out is passed over, and nothing left is 0.
-fn product(each: &Each<'_>) -> Outcome {
+pub(crate) fn product(each: &Each<'_>) -> Outcome {
     let mut result = None;
     without_errors(each, &mut |value, own| {
         if matches!(value, Value::Number(_)) || (own && *value != Value::Blank) {
@@ -472,7 +474,7 @@ fn product(each: &Each<'_>) -> Outcome {
     Ok(Value::Number(kept(result.unwrap_or(0.0))?))
 }
 
-fn extreme(each: &Each<'_>, wanted: Ordering) -> Outcome {
+pub(crate) fn extreme(each: &Each<'_>, wanted: Ordering) -> Outcome {
     let mut best: Option<f64> = None;
     numbers(each, &mut |n| {
         if best.is_none_or(|b| n.partial_cmp(&b) == Some(wanted)) {
@@ -482,7 +484,7 @@ fn extreme(each: &Each<'_>, wanted: Ordering) -> Outcome {
     Ok(Value::Number(best.unwrap_or(0.0)))
 }
 
-fn count(each: &Each<'_>) -> Outcome {
+pub(crate) fn count(each: &Each<'_>) -> Outcome {
     let mut count = 0.0;
     each(&mut |value, own| {
         let counts = match value {
@@ -500,7 +502,7 @@ fn count(each: &Each<'_>) -> Outcome {
     Ok(Value::Number(count))
 }
 
-fn count_filled(each: &Each<'_>) -> Outcome {
+pub(crate) fn count_filled(each: &Each<'_>) -> Outcome {
     let mut count = 0.0;
     each(&mut |value, own| {
         count += f64::from(u8::from(own || *value != Value::Blank));

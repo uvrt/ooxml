@@ -234,6 +234,9 @@ pub(crate) trait Reader {
     /// Whether the host does not tell a text ([`Cells::withholds`]).
     fn withholds(&self, text: &str) -> bool;
 
+    /// Whether `SUBTOTAL` leaves a stored cell out ([`Cells::left_out`]).
+    fn left_out(&self, at: Cell, by_hand: bool) -> bool;
+
     /// The end of the formula, not calculated.
     fn refuse(&self, reason: Reason, name: &str) -> Halt {
         Halt::Step(Step::Done(not(reason, name, self.at())))
@@ -1134,6 +1137,10 @@ impl<C: Cells + ?Sized> Reader for Reading<'_, '_, C> {
 
     fn withholds(&self, text: &str) -> bool {
         self.run.cells.withholds(text)
+    }
+
+    fn left_out(&self, at: Cell, by_hand: bool) -> bool {
+        self.run.cells.left_out(at, by_hand)
     }
 
     fn view<'a>(&mut self, operand: &'a Operand) -> Result<View<'a>, Halt> {

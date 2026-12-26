@@ -34,6 +34,7 @@ mod refer;
 mod results;
 mod same;
 mod strings;
+mod subtotal;
 mod text;
 mod value;
 

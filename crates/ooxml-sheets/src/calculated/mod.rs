@@ -522,6 +522,8 @@ struct Held {
     formulas: RefCell<Formulas>,
     /// Each sheet's cells, once one is read; `None` inside: it cannot be read.
     grids: Vec<OnceCell<Option<Grid>>>,
+    /// Whether a filter hides rows of each sheet ([`filtered`]), once `SUBTOTAL` asks.
+    filtered: Vec<OnceCell<bool>>,
     names: Names,
     strings: Arc<SharedStrings>,
     /// The shared strings that hold a redacted term.
@@ -566,6 +568,7 @@ impl Held {
             host: reading.host,
             formulas: RefCell::default(),
             grids: sheets.iter().map(|_| OnceCell::new()).collect(),
+            filtered: sheets.iter().map(|_| OnceCell::new()).collect(),
             names: Names::of(workbook)?,
             strings: workbook.strings()?,
             redacted,
@@ -587,6 +590,18 @@ impl Held {
         let saved = self.saved.as_ref().map_or(0, |(_, (.., bytes))| *bytes);
         self.results.bytes() + edited + saved + formulas + self.names.bytes() + self.redacted.capacity() * 9
     }
+}
+
+/// Whether a filter hides rows of the sheet at place `sheet`, whose cells are `grid`: its own,
+/// or a table's on it, has criteria, or it says so. Excel then takes every hidden row of the
+/// sheet for a filtered one, wherever it is and whoever hid it.
+fn filtered(workbook: &Workbook, sheet: u32, grid: &Grid) -> bool {
+    let by_table = |name: &str| {
+        let tables = workbook.tables().unwrap_or_default();
+        tables.iter().any(|table| table.filtering && table.sheet == name)
+    };
+    let entry = workbook.sheets().get(sheet as usize);
+    grid.index.filtered || entry.is_some_and(|entry| by_table(&entry.name))
 }
 
 fn on(sheet: u32, cell: Cell) -> ooxml_formula::Cell {
@@ -990,6 +1005,17 @@ impl Cells for Port<'_> {
             Content::Value(value) if found.cell.formula()?.marked() => Some(value),
             _ => None,
         }
+    }
+
+    fn left_out(&self, at: ooxml_formula::Cell, by_hand: bool) -> bool {
+        let Ok(grid) = self.grid(at) else { return false };
+        let Some(found) = grid.at(plain(at)) else { return false };
+        let by_filter = || {
+            let known = self.held.filtered.get(at.sheet as usize);
+            known.is_some_and(|known| *known.get_or_init(|| filtered(self.reading.workbook, at.sheet, grid)))
+        };
+        let itself = || self.written(grid, at).is_some_and(|formula| formula.is_subtotal());
+        (grid.hidden(&found) && (by_hand || by_filter())) || (found.cell.formula().is_some() && itself())
     }
 
     fn reached(&self, text: &str, at: ooxml_formula::Cell) -> Reached {

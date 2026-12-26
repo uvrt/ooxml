@@ -122,6 +122,8 @@ pub(super) struct Index {
     pub(super) blocks: Blocks,
     /// Whether Excel calculates it by Lotus 1-2-3's rules.
     pub(super) transition: bool,
+    /// Whether the sheet says that a filter hides rows of it, or its own filter has criteria.
+    pub(super) filtered: bool,
     /// The bytes it takes beside the store's, the masters' formulas aside.
     own: usize,
     /// The bytes of the masters' formulas.
@@ -184,6 +186,10 @@ impl Grid {
         let mut index = Index {
             transition: store.others().iter().any(|(_, element)| {
                 is_main(element, "sheetPr") && crate::book::on(element.attribute(None, "transitionEvaluation"))
+            }),
+            filtered: store.others().iter().any(|(_, element)| {
+                (is_main(element, "sheetPr") && crate::book::on(element.attribute(None, "filterMode")))
+                    || (is_main(element, "autoFilter") && crate::cells::has_criteria(element))
             }),
             ..Index::default()
         };
@@ -333,6 +339,13 @@ impl Grid {
         let row = blocks.get(n)?.row(k)?;
         let found = Found::of(n, row.entry, row.at_or_after(at.column)?);
         (found.at == at).then_some(found)
+    }
+
+    /// Whether the row of the cell `found` is hidden.
+    pub(super) fn hidden(&self, found: &Found<'_>) -> bool {
+        let (block, at) = found.place;
+        let block = self.cells.blocks().get(block);
+        block.and_then(|block| block.row_of(at)).is_some_and(RowEntry::hidden)
     }
 
     /// The block and the place in it of the row numbered `row`, in a sheet in order.
