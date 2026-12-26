@@ -4,7 +4,7 @@
 //!
 //! Must not: change the document but through a command.
 
-use ooxml_tools::{ArgEnum, PyNumber, ReadsWhen, ToolArgs};
+use ooxml_tools::{ArgEnum, IntOrStr, PyNumber, ReadsWhen, ToolArgs};
 
 /// What `edit_chart` does.
 #[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
@@ -238,6 +238,15 @@ pub struct SeriesArg {
     pub size: Option<Vec<f64>>,
 }
 
+/// A category and the label it is to have.
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+pub struct Rename {
+    /// Label now, or number from 0.
+    pub category: String,
+    /// Label to show.
+    pub text: String,
+}
+
 /// A deck's frame, pt.
 #[allow(missing_docs)]
 #[derive(ToolArgs, Debug, Clone, Copy, PartialEq)]
@@ -304,8 +313,8 @@ pub struct EditChart {
     pub action: ChartAction,
     /// add: the kind of chart; set_series_type: line or column.
     pub chart_type: Option<ChartType>,
-    /// add: category labels, in order.
-    pub categories: Option<Vec<String>>,
+    /// add: category labels, in order; format_point: several points.
+    pub categories: Option<Vec<IntOrStr<0>>>,
     /// add: each series' name and one value per category, null for a blank.
     pub data: Option<Vec<SeriesArg>>,
     /// add, decks: the frame, pt.
@@ -317,15 +326,19 @@ pub struct EditChart {
     /// add: the values'; show_data_labels: the labels'. Excel code, e.g. #,##0.0.
     pub number_format: Option<String>,
     /// Series name, or number from 0.
-    pub series: Option<String>,
+    pub series: Option<IntOrStr<0>>,
     /// Category label, or number from 0.
-    pub category: Option<String>,
+    #[arg(names_as = "categories")]
+    pub category: Option<IntOrStr<0>>,
     /// One per category (set_values, add_series) or series (add_category), null for a blank; add: scatter, bubble x values.
     pub values: Option<Vec<Option<f64>>>,
     /// set_value: the value; set_gap_width: % of a bar's width.
     pub value: Option<f64>,
     /// New name, label or title; add: the chart title.
     pub text: Option<String>,
+    /// add, rename_category: categories shown by other labels, e.g. codes of from.
+    #[arg(map_as_pairs)]
+    pub renames: Option<Vec<Rename>>,
     /// set_axis_title, set_axis_scale, set_gridlines; add with scale.
     pub axis: Option<ChartAxis>,
     /// set_axis_scale, add: the axis' scale; keys left out stay.
@@ -334,7 +347,7 @@ pub struct EditChart {
     pub gridlines: Option<Gridlines>,
     /// add: values as labels.
     pub data_labels: Option<bool>,
-    /// add: series colours in order (pie: slices').
+    /// add: series colours in order; one series or pie: one per value colours its points.
     #[arg(alias = "colours")]
     pub colors: Option<Vec<String>>,
     /// format_series, format_point: fill to marker_fill; set_text_style, add: font to color. Colours as shapes take them, or none.
@@ -366,6 +379,30 @@ pub struct EditChart {
     pub date_format: Option<String>,
     /// How null values draw; span joins lines across. New charts: gap.
     pub blanks: Option<Blanks>,
+}
+
+impl EditChart {
+    /// The series named, as a text (a position given as a number: its digits).
+    pub(crate) fn series_named(&self) -> Option<String> {
+        self.series.as_ref().map(written)
+    }
+
+    /// The category named, as a text.
+    pub(crate) fn category_named(&self) -> Option<String> {
+        self.category.as_ref().map(written)
+    }
+
+    /// The categories listed, as texts.
+    pub(crate) fn categories_named(&self) -> Option<Vec<String>> {
+        self.categories.as_ref().map(|all| all.iter().map(written).collect())
+    }
+}
+
+fn written(given: &IntOrStr<0>) -> String {
+    match given {
+        IntOrStr::Int(number) => number.to_string(),
+        IntOrStr::Str(text) => text.clone(),
+    }
 }
 
 impl ReadsWhen for EditChart {

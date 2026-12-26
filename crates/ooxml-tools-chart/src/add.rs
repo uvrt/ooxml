@@ -19,7 +19,7 @@ use crate::host::{FinishGraphic, GraphicWriter, NewGraphic};
 use crate::keeper::{not_supported as chart_not_supported, refused as data_refused, sheets_error};
 use crate::read::chart_json;
 use crate::style::{add_scale, colour_given, text_look, ChartStyleEdit, StyleAction};
-use crate::{ChartWords, EditChart, ScaleArg, Warnings};
+use crate::{ChartWords, Colour, EditChart, ScaleArg, Warnings};
 use ooxml_chart::data::chart_data;
 use ooxml_chart::edit::create::{Labels, NewChart};
 use ooxml_chart::edit::{GraphicEdit, GraphicError, GraphicParts, SeriesFormat};
@@ -124,18 +124,29 @@ impl Finishing {
                 }
                 Edit::Style(StyleAction::Format {
                     series: *series,
-                    point: None,
+                    points: None,
                     look,
                 })
             }
             Look::Slice { point, colour } => Edit::Style(StyleAction::Format {
                 series: 0,
-                point: Some(*point),
+                points: Some(vec![*point]),
                 look: SeriesFormat {
                     fill: colour_given(Some(colour)),
                     ..SeriesFormat::default()
                 },
             }),
+            Look::Points(colours) => Edit::Style(StyleAction::Colours(
+                colours
+                    .iter()
+                    .enumerate()
+                    .map(|(point, colour)| Colour {
+                        series: 0,
+                        points: vec![point],
+                        colour: colour.clone(),
+                    })
+                    .collect(),
+            )),
             Look::Text { style, part } => Edit::Style(StyleAction::Text {
                 part: part.map(ArgEnum::as_str),
                 look: text_look(Some(style)).map_err(refuse)?,
@@ -157,8 +168,18 @@ impl FinishGraphic for Finishing {
         let address = frame.to_owned();
         let words = self.words;
         Some(self.planned(step, package, chart, frame).map(|edit| match edit {
-            Edit::Style(action) => ChartEdit::Style(ChartStyleEdit { address, action, words }),
-            Edit::Data(action) => ChartEdit::Data(ChartDataEdit { address, action, words }),
+            Edit::Style(action) => ChartEdit::Style(ChartStyleEdit {
+                address,
+                action,
+                words,
+                notes: Vec::new(),
+            }),
+            Edit::Data(action) => ChartEdit::Data(ChartDataEdit {
+                address,
+                action,
+                words,
+                notes: Vec::new(),
+            }),
             Edit::Placing(placing) => ChartEdit::Placing(placing),
         }))
     }

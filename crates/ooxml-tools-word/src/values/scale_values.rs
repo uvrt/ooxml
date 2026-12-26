@@ -306,7 +306,11 @@ impl<'r> Reader<'r> {
             return self.range_target(target);
         }
         if let Some(kind) = other_kind(target) {
-            return Err(format!("{target} is a {kind}: {KINDS}").into());
+            let chart = match kind {
+                "drawing" => "; a chart's points take a colour with edit_chart format_point",
+                _ => "",
+            };
+            return Err(format!("{target} is a {kind}: {KINDS}{chart}").into());
         }
         let followed = self.follow(target);
         match in_table(self.docx, &followed) {

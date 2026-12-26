@@ -514,6 +514,7 @@ mod edit_chart {
                 address: id.to_owned(),
                 action: DataAction::RemoveSeries { series: 0 },
                 words: crate::objects::graphics::WORD_CHARTS,
+                notes: Vec::new(),
             },
             policy: RevisionPolicy::Untracked,
         }
@@ -533,10 +534,13 @@ mod edit_chart {
     ) -> Result<(EditGraphic<ChartDataEdit>, ()), ToolError> {
         let read = retry();
         let edit = |data: &ooxml_chart::data::ChartData, _: &ooxml_xml::Element, lang: &str| {
-            planned(call, data, &read, lang, &crate::objects::graphics::WORD_CHARTS).map(|action| ChartDataEdit {
-                address: call.target.clone(),
-                action,
-                words: crate::objects::graphics::WORD_CHARTS,
+            planned(call, data, &read, lang, &crate::objects::graphics::WORD_CHARTS).map(|(action, notes)| {
+                ChartDataEdit {
+                    address: call.target.clone(),
+                    action,
+                    words: crate::objects::graphics::WORD_CHARTS,
+                    notes,
+                }
             })
         };
         let writer = WordGraphics {

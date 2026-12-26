@@ -999,3 +999,12 @@ tool = "xlsx_derive"
 at = 5
 fields = ["result.error.message", "result.error.valid_options[0]", "result.error.valid_options[1]", "result.error.valid_options[2]"]
 cause = "Round 77 (lane r77-turns): sort with no group, columns or measures sorts the source's rows, so a column it does not have is refused with the source's columns, and with how to ask for a count of the rows, where the only output column was that count; still bad_sort on sort"
+
+[[difference]]
+decision = "chart-points-by-value-2026-12-26"
+stream = "docx/tests/test_chart_style"
+case_glob = "test_chart_style::test_a_series_name_wins_over_a_position[*"
+tool = "edit_chart"
+at = 5
+fields = ["result.warnings"]
+cause = "round 80 (lane chart-scale): category 1 is the category labelled 1, as before; it is also position 1, another category, and the reply now says which was taken"

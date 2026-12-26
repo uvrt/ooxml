@@ -14,17 +14,19 @@
 
 use crate::block::{all_sources, Block};
 use crate::keeper::{not_supported, refused, Keeper};
-use crate::names::{category_names, choices, position, series_names, Stop};
+use crate::names::{category_names, choices, position, series_names, several, Stop};
+use crate::scale::{painted, Colour};
 use crate::{ChartAction, ChartAxis, ChartType, EditChart, Gridlines, ScaleArg, ScaleKey, StyleArg};
 use crate::{ChartWords, Warnings};
-use ooxml_chart::data::{axis_names, ChartData, Point};
+use ooxml_chart::data::{axis_names, series_shows, ChartData, Point, Shows};
 use ooxml_chart::edit::{
     chart_colour, text_size, ChartTree, DataError, PointLabels, ScaleChange, SeriesFormat, TextHost, TextLook, TextStop,
 };
 use ooxml_chart::edit::{GraphicEdit, GraphicError, GraphicParts, PartWrite, RecordChange};
-use ooxml_tools::{ArgEnum, Refusal, ToolError, TryCall, WayOut};
+use ooxml_tools::{ArgEnum, PyNumber, Refusal, ToolError, TryCall, WayOut};
 use ooxml_xml::view::{child, children};
 use ooxml_xml::Element;
+use serde_json::{Map, Value};
 use std::sync::Arc;
 
 /// `format_series`' and `format_point`'s style keys (`_SERIES_STYLE`), and
@@ -55,12 +57,14 @@ pub(crate) enum StyleAction {
         /// Whether its minor gridlines show.
         minor: bool,
     },
-    /// A series' look, or one point's.
+    /// Points coloured where their series shows them.
+    Colours(Vec<Colour>),
+    /// A series' look, or its points'.
     Format {
         /// The series' position.
         series: usize,
-        /// The point's position, for one point's look.
-        point: Option<usize>,
+        /// The points' positions, for their own looks.
+        points: Option<Vec<usize>>,
         /// The look.
         look: SeriesFormat,
     },
@@ -110,6 +114,8 @@ pub struct ChartStyleEdit {
     pub(crate) action: StyleAction,
     /// The format's words (its look's text sizes, what the package is called).
     pub(crate) words: ChartWords,
+    /// What is said of how the call was read.
+    pub(crate) notes: Warnings,
 }
 
 impl GraphicEdit for ChartStyleEdit {
@@ -133,8 +139,13 @@ impl GraphicEdit for ChartStyleEdit {
             StyleAction::Gridlines { axis, major, minor } => chart
                 .set_gridlines(address, axis, Some(*major), Some(*minor))
                 .map_err(refusal)?,
-            StyleAction::Format { series, point, look } => {
-                chart.format_series(address, *series, *point, look).map_err(refusal)?;
+            StyleAction::Format { series, points, look } => {
+                chart
+                    .format_series(address, *series, points.as_deref(), look)
+                    .map_err(refusal)?;
+            }
+            StyleAction::Colours(colours) => {
+                self.colour_points(&mut chart, colours)?;
             }
             StyleAction::SeriesType {
                 series,
@@ -179,12 +190,33 @@ impl GraphicEdit for ChartStyleEdit {
             read,
             writes,
             record: RecordChange::Kept,
-            out: Vec::new(),
+            out: self.notes.clone(),
         })
     }
 }
 
 impl ChartStyleEdit {
+    /// Each of `colours` given to its points where their series shows them.
+    fn colour_points(&self, chart: &mut ChartTree, colours: &[Colour]) -> Result<(), GraphicError> {
+        let address = self.address.as_str();
+        let shows = series_shows(chart.root());
+        for one in colours {
+            let shows = shows.get(one.series).copied().unwrap_or(Shows::Area);
+            let given = colour_given(Some(&one.colour)).flatten();
+            let Some(look) = painted(shows, given) else {
+                // (chosen where a point shows a colour; another edit drew the series anew)
+                return Err(refused(&format!(
+                    "{address}: series {} shows no points now",
+                    one.series
+                )));
+            };
+            chart
+                .format_series(address, one.series, Some(&one.points), &look)
+                .map_err(|error| refused(&error.0))?;
+        }
+        Ok(())
+    }
+
     /// `set_point_labels`: checked, the labels written into the workbook too for Value From
     /// Cells (the workbook kept in step returned), then into the chart part.
     fn point_labels<'p>(
@@ -238,7 +270,7 @@ pub(super) fn planned(
     root: &Element,
     read: &TryCall,
     lang: String,
-) -> Result<StyleAction, Stop> {
+) -> Result<(StyleAction, Warnings), Stop> {
     let action = args.action.as_str();
     let plan = Plan { args, data, root, read };
     let hint = if data.category_dates.is_some() {
@@ -246,28 +278,34 @@ pub(super) fn planned(
     } else {
         ""
     };
-    let series = match &args.series {
+    let series = match args.series_named() {
         Some(which) => Some(position(
             &series_names(data),
-            Some(which),
+            Some(&which),
             ("series", action, ""),
             read,
         )?),
         None => None,
     };
-    let category = match (&args.category, series) {
-        (Some(which), Some(_)) => Some(position(
-            &category_names(data),
-            Some(which),
-            ("category", action, hint),
-            read,
-        )?),
-        _ => None,
+    let named: Vec<String> = args
+        .category_named()
+        .into_iter()
+        .chain(
+            args.categories_named()
+                .filter(|_| args.action == ChartAction::FormatPoint)
+                .unwrap_or_default(),
+        )
+        .collect();
+    let (points, mut notes) = if series.is_some() && !named.is_empty() {
+        several(&category_names(data), &named, ("category", action, hint), read)?
+    } else {
+        (Vec::new(), Vec::new())
     };
-    match args.action {
+    let points: Vec<usize> = points.into_iter().map(|(at, _)| at).collect();
+    let planned = match args.action {
         ChartAction::SetAxisScale => plan.scale(),
         ChartAction::SetGridlines => plan.gridlines(),
-        ChartAction::FormatSeries | ChartAction::FormatPoint => plan.format(series, category),
+        ChartAction::FormatSeries | ChartAction::FormatPoint => plan.format(series, points, &mut notes),
         ChartAction::SetSeriesType => {
             let line = match args.chart_type {
                 Some(ChartType::Line) => true,
@@ -297,7 +335,8 @@ pub(super) fn planned(
             lang,
         }),
         _ => Err(Stop::NotSupported("edit_chart: this style action")),
-    }
+    }?;
+    Ok((planned, notes))
 }
 
 /// What a style action is planned from.
@@ -393,19 +432,112 @@ impl Plan<'_> {
     }
 
     /// `format_series`, `format_point`: the style, then the series and the point.
-    fn format(&self, series: Option<usize>, category: Option<usize>) -> Result<StyleAction, Stop> {
+    fn format(&self, series: Option<usize>, points: Vec<usize>, notes: &mut Warnings) -> Result<StyleAction, Stop> {
         let action = self.args.action.as_str();
-        let look = series_format(self.args.style.as_ref(), action).map_err(|e| self.refuse(e.0))?;
+        let mut look = series_format(self.args.style.as_ref(), action).map_err(|e| self.refuse(e.0))?;
         let need = |name: &str, names: &[String]| self.refuse(format!("{action} needs {name}: {}", choices(names)));
         let Some(series) = series else {
             return Err(self.need_series());
         };
-        let point = match (self.args.action, category) {
-            (ChartAction::FormatPoint, None) => return Err(need("category", &category_names(self.data))),
-            (ChartAction::FormatPoint, at) => at,
+        let points = match self.args.action {
+            ChartAction::FormatPoint if points.is_empty() => return Err(need("category", &category_names(self.data))),
+            ChartAction::FormatPoint => Some(points),
             _ => None,
         };
-        Ok(StyleAction::Format { series, point, look })
+        self.fill_where_shown(series, &mut look, notes)?;
+        Ok(StyleAction::Format { series, points, look })
+    }
+
+    /// `fill` given a series that is not filled: its markers' where only they show, said;
+    /// where a line is drawn, refused with the call that colours it.
+    fn fill_where_shown(&self, series: usize, look: &mut SeriesFormat, notes: &mut Warnings) -> Result<(), Stop> {
+        let shows = series_shows(self.root).get(series).copied();
+        let (Some(fill), Some(shows)) = (look.fill.clone(), shows) else {
+            return Ok(());
+        };
+        match shows {
+            Shows::Filled | Shows::Area => {}
+            Shows::Markers => {
+                if look.marker_fill.as_ref().is_some_and(|own| *own != fill) {
+                    return Err(self.refuse(
+                        "style: fill and marker_fill are both the markers' here, and differ; give marker_fill alone"
+                            .to_owned(),
+                    ));
+                }
+                look.fill = None;
+                look.marker_fill = Some(fill);
+                notes.push("fill read as marker_fill: the series shows markers and no line".to_owned());
+            }
+            Shows::MarkedLine | Shows::Line => {
+                let kind = self.chart_type_of(series);
+                let message = format!(
+                    "{}: a {kind} series is a line; colour it with line, or its markers with marker_fill",
+                    self.args.target
+                );
+                // a colour that is none would be refused in the call offered too
+                let given = [&look.fill, &look.line, &look.marker_fill];
+                let readable = |colour: &String| chart_colour(colour).is_ok();
+                if !given.into_iter().flatten().flatten().all(readable) {
+                    return Err(self.refuse(message));
+                }
+                // what the call states of the line or markers itself stays
+                let key = if look.line.is_none() {
+                    Some("line")
+                } else if shows == Shows::MarkedLine && look.marker_fill.is_none() {
+                    Some("marker_fill")
+                } else {
+                    None
+                };
+                let error =
+                    ToolError::refusal(Refusal::InvalidArguments, message, WayOut::call(self.with_fill_as(key)));
+                return Err(Stop::Refused(error.at("style")));
+            }
+        }
+        Ok(())
+    }
+
+    /// The kind of plot the series is drawn in.
+    fn chart_type_of(&self, series: usize) -> String {
+        let types = ooxml_chart::data::series_plots(self.root);
+        types
+            .get(series)
+            .map_or_else(|| self.chart_type().to_owned(), |t| (*t).to_owned())
+    }
+
+    /// This call with its `fill` given as `key`, or left out.
+    fn with_fill_as(&self, key: Option<&str>) -> TryCall {
+        let mut call = self.read.clone();
+        let mut put = |name: &str, value: Option<Value>| {
+            if let Some(value) = value {
+                call.arguments.insert(name.to_owned(), value);
+            }
+        };
+        put("action", Some(Value::from(self.args.action.as_str())));
+        put("series", self.args.series_named().map(Value::from));
+        put("category", self.args.category_named().map(Value::from));
+        put("categories", self.args.categories_named().map(Value::from));
+        let mut style = Map::new();
+        if let Some(given) = &self.args.style {
+            let number = |n: &PyNumber| match n {
+                PyNumber::Int(n) => serde_json::from_str(&n.to_string()).unwrap_or(Value::Null),
+                PyNumber::Float(n) => Value::from(*n),
+            };
+            for (name, value) in [
+                ("line", given.line.clone().map(Value::from)),
+                ("line_width", given.line_width.as_ref().map(number)),
+                ("dash", given.dash.map(|d| Value::from(d.as_str()))),
+                ("marker", given.marker.map(|m| Value::from(m.as_str()))),
+                ("marker_size", given.marker_size.map(Value::from)),
+                ("marker_fill", given.marker_fill.clone().map(Value::from)),
+                (key.unwrap_or_default(), key.and(given.fill.clone()).map(Value::from)),
+            ] {
+                if let Some(value) = value {
+                    style.insert(name.to_owned(), value);
+                }
+            }
+        }
+        put("style", Some(Value::Object(style)));
+        call
     }
 }
 

@@ -605,6 +605,11 @@ placed value came from, the column, the rows placed (from 1, in the order placed
 
 The sources are also kept in the saved document: see the next paragraphs.
 
+`renames` (`[{"category": "K1", "text": "Access"}]`) shows categories by other labels than the
+source's, in `add` and, for a chart there, `rename_category`; one not found is reported and the
+rest renamed. A later `set_values` or `add_series` with `from` matches rows by the labels shown,
+so such a chart is given its values as `values`; the reply says so.
+
 **Keys compared loosely** (round 52, 0.110.0; `ooxml_edit.tools.loose_key`). Two sources
 often spell one key two ways -- `K7-12.3` in a document, `k7-12-03` in a workbook,
 `DOC-004.2` and `DOC-4.2`. `loose_key(text)` is the one rule every tool that matches keys
@@ -779,7 +784,10 @@ contrast ratio with the fill. `check(scale=...)` lists the values styled with th
 step, or none, and the one call that fixes them; nothing is stored in the document. In a deck
 a value written from a dataset may be one line of its shape (`ppt_tiles`: a name, then its
 score): its own text is the value. A shape with two such values the targets name is skipped,
-and so is one under `"show": "label"`, whose label would replace the whole text.
+and so is one under `"show": "label"`, whose label would replace the whole text. A deck's
+chart is a target too, point by point or one series (`<chart>/series0`): its entries name the
+`series` and `category`, and a point takes the fill alone, where it is seen (a bar, a slice, a
+marker). A target may be a `$ref` of the batch, in `check` too.
 
 **A step's label in place of its value** (0.87.0, production round 38). With `"show":
 "label"` the scale writes each step's `label` where its value was (every step needs one, no
