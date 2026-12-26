@@ -1,8 +1,9 @@
 //! Owns: what reading a range once finds ([`Column`]), kept with the results, so that the
 //! many formulas that look into one range do not each read all of it: that its cells are
 //! calculated, which lines hold a value ([`Want::Keys`]), how each kind of value is ordered
-//! ([`Want::Order`]), or every value ([`Want::Values`]). A range that goes on further down (`A$1:A9` after `A$1:A8`)
-//! reads the cells it adds.
+//! ([`Want::Order`]), or every value ([`Want::Values`]), and its numbers in order
+//! ([`Want::Ranks`]). A range that goes on further down (`A$1:A9` after `A$1:A8`) reads the
+//! cells it adds.
 //!
 //! Must not: say what a formula finds beyond what [`Key`] takes for the same value.
 
@@ -23,6 +24,8 @@ pub(crate) enum Want {
     Keys,
     Order,
     Values,
+    /// The same, and its numbers ordered.
+    Ranks,
 }
 
 /// What a criterion takes for one value: numbers with the same 15 digits and text that reads
@@ -89,6 +92,7 @@ pub(crate) struct Column {
     ordered: [Ordered; 3],
     /// Every element row by row to the last stored one, of a range of any width.
     pub(crate) values: Elements,
+    ranks: Vec<f64>,
     texts: usize,
 }
 
@@ -175,7 +179,7 @@ impl Column {
         match want {
             Want::Cells => {}
             Want::Keys => self.put_key(line(area, at), value, point),
-            Want::Values => {
+            Want::Values | Want::Ranks => {
                 self.values.fill(element(area, at));
                 self.values.push(value.clone());
                 if let Value::Text(t) = value {
@@ -198,6 +202,16 @@ impl Column {
                 ordered.before = Some(value.clone());
             }
         }
+    }
+
+    /// Its numbers ordered, once it is read whole.
+    pub(crate) fn rank(&mut self) {
+        self.ranks = self.values.numbers(self.values.len());
+    }
+
+    /// The numbers of the range of so many elements, ordered; `None` where more was read.
+    pub(crate) fn ranks(&self, elements: usize) -> Option<&[f64]> {
+        (self.values.len() <= elements).then_some(&self.ranks)
     }
 
     fn put_key(&mut self, line: u32, value: &Value, point: bool) {
@@ -281,6 +295,7 @@ impl Column {
             + lines
             + self.texts
             + self.values.bytes()
+            + self.ranks.capacity() * size_of::<f64>()
     }
 }
 

@@ -8,7 +8,7 @@ use crate::arrays::{self, Size};
 use crate::evaluate::{Halt, Operand, Reader};
 use crate::number::{self, compare, counting, directed, kept, round, settled};
 use crate::value::{Area, ExcelError, Fault, Value};
-use crate::{criteria, dates, formatted, lookup, refer, strings, text};
+use crate::{criteria, dates, formatted, lookup, ranks, refer, strings, text};
 use std::cmp::Ordering;
 
 /// A function's row.
@@ -121,7 +121,7 @@ const fn choose(name: &'static str, least: u8, most: u8, values: u8, next: Next)
 }
 
 /// The functions, by name. `IFNA` alone is `#NAME?` in a file.
-static TABLE: [Function; 73] = [
+static TABLE: [Function; 79] = [
     numeric("ABS", 1, 1, |v| Ok(Value::Number(number(value(v, 0))?.abs()))),
     row(
         "AND",
@@ -162,6 +162,7 @@ static TABLE: [Function; 73] = [
     }),
     says("ISNUMBER", |v| Ok(Value::Bool(matches!(value(v, 0), Value::Number(_))))),
     says("ISTEXT", |v| Ok(Value::Bool(matches!(value(v, 0), Value::Text(_))))),
+    read("LARGE", 2, 2, |r, a| ranks::at_place(r, a, true)).within(second),
     read("LEFT", 1, 2, |r, a| strings::end(r, a, false)).within(|_| In::Each),
     read("LEN", 1, 1, |r, a| strings::length(r, a)).within(|_| In::Each),
     read("LOWER", 1, 1, |r, a| strings::case(r, a, false)).within(|_| In::Each),
@@ -185,6 +186,7 @@ static TABLE: [Function; 73] = [
         Kind::Over(|each| logicals(each, false, |any, one| any || one)),
     ),
     row("PRODUCT", 1, 255, Kind::Over(product)),
+    read("RANK", 2, 3, |r, a| ranks::rank(r, a)).within(|place| if place == 1 { In::Whole } else { In::Each }),
     read("REPLACE", 4, 4, |r, a| strings::replace(r, a)).within(|_| In::Each),
     read("REPT", 2, 2, |r, a| strings::repeat(r, a)).within(|_| In::Each),
     read("RIGHT", 1, 2, |r, a| strings::end(r, a, true)).within(|_| In::Each),
@@ -197,6 +199,15 @@ static TABLE: [Function; 73] = [
     read("ROW", 0, 1, |r, a| place(r, a, |area| area.first.row)),
     read("ROWS", 1, 1, |_, a| extent(a, |size| size.rows)).within(|_| In::Array),
     read("SEARCH", 2, 3, |r, a| strings::find(r, a, true)).within(|_| In::Each),
+    numeric("SIGN", 1, 1, |v| {
+        let n = number(value(v, 0))?;
+        Ok(Value::Number(if n == 0.0 { 0.0 } else { n.signum() }))
+    }),
+    read("SMALL", 2, 2, |r, a| ranks::at_place(r, a, false)).within(second),
+    numeric("SQRT", 1, 1, |v| match number(value(v, 0))? {
+        n if n < 0.0 => Err(Fault::Error(ExcelError::Number)),
+        n => Ok(Value::Number(n.sqrt())),
+    }),
     read("SUBSTITUTE", 3, 4, |r, a| strings::substitute(r, a)).within(|_| In::Each),
     row("SUM", 1, 255, Kind::Over(|each| Ok(Value::Number(sum(each)?.0)))),
     read("SUMIF", 2, 3, |r, a| criteria::sum_if(r, a)).within(odd),
@@ -211,6 +222,7 @@ static TABLE: [Function; 73] = [
     read("UPPER", 1, 1, |r, a| strings::case(r, a, true)).within(|_| In::Each),
     numeric("VALUE", 1, 1, |v| strings::value(value(v, 0))),
     read("VLOOKUP", 3, 4, |r, a| lookup::table(r, a, false)).within(table),
+    read("WEEKDAY", 1, 2, |r, a| dates::weekday(r, a)).within(|_| In::Each),
     read("_xlfn.XLOOKUP", 3, 6, |r, a| lookup::xlookup(r, a)).within(|place| {
         if matches!(place, 1 | 2) {
             In::Array
@@ -244,6 +256,15 @@ fn even(place: u8) -> In {
         In::Whole
     } else {
         odd(place - 1)
+    }
+}
+
+/// `SMALL` and `LARGE`.
+fn second(place: u8) -> In {
+    if place == 1 {
+        In::Each
+    } else {
+        In::Whole
     }
 }
 

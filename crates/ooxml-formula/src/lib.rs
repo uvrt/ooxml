@@ -29,6 +29,7 @@ mod lookup;
 mod number;
 mod outdated;
 mod parse;
+mod ranks;
 mod refer;
 mod results;
 mod same;

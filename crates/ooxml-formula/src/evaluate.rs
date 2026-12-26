@@ -966,7 +966,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
         }
         while let Some((cell, content)) = self.cells.next(area, column.seen) {
             self.count().map_err(Halt::Stopped)?;
-            if want == Want::Values {
+            if matches!(want, Want::Values | Want::Ranks) {
                 let more = column.values.short_of(element(area, cell) + 1);
                 if more > 0 {
                     self.count_elements(more).map_err(Halt::Stopped)?;
@@ -993,6 +993,13 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
                 }
                 Err(step) => return Err(Halt::Step(step)),
             }
+        }
+        if want == Want::Ranks {
+            let count = column.values.len();
+            self.count_elements(count).map_err(Halt::Stopped)?;
+            self.room(column.bytes() + count * size_of::<u64>())
+                .map_err(Halt::Stopped)?;
+            column.rank();
         }
         column.whole = Some(area.last);
         Ok(())

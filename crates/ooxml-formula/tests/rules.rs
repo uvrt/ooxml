@@ -76,6 +76,12 @@ const READ_IT: &[&str] = &[
     "_xlfn.TEXTJOIN(D!A1:A3,1/0,1)",
     "TEXT(1/0,D!A1)",
     "VALUE(D!A1)",
+    "RANK(1/0,D!A1:A3)",
+    "RANK(1,D!A2:A3,D!A1)",
+    "SMALL(D!A1:A3,1/0)",
+    "LARGE(1/0,D!A1)",
+    "WEEKDAY(-1,D!A1)",
+    "SQRT(D!A1)",
     "_xlfn.XLOOKUP(1/0,D!A2:A3,D!A1:A2)",
     "_xlfn.XLOOKUP(1,D!A1:A3,D!B1:B3)",
     "_xlfn.XLOOKUP(1,D!A2,D!A2,0,D!A1)",
@@ -187,6 +193,57 @@ fn the_parts_of_a_text_joined_are_the_text() {
         let found = format!("EXACT(MID(D!A1,FIND({part},D!A1),LEN({part})),{part})");
         assert_eq!(sheets.of(&found), Value::Bool(true), "{text:?}: {found}");
     }
+}
+
+/// `XLOOKUP` finds what `INDEX` and `MATCH` do, and in a range in order the nearest too; the
+/// numbers at every place are the range's, in order.
+#[test]
+fn a_lookup_or_a_place_is_what_older_formulas_say() {
+    let mut found = 0;
+    for seed in 0..200 {
+        let mut made = Made(seed);
+        let mut sheets = Sheets::default();
+        let mut numbers: Vec<_> = (0..8).map(|_| made.below(9) as f64).collect();
+        let in_order = seed % 2 == 0;
+        if in_order {
+            numbers.sort_by(f64::total_cmp);
+        }
+        for (row, n) in (1..).zip(&numbers) {
+            let cell = at(2, row, 1);
+            match made.below(6) {
+                0 if !in_order => sheets.text(cell, ["b", "B", "*"][made.below(3)]),
+                1 if !in_order => sheets.put(cell, Content::Value(Value::Bool(true))),
+                _ => sheets.put(cell, number(*n)),
+            }
+            sheets.put(at(2, row, 2), number(f64::from(row)));
+        }
+        let mut same = |one: String, two: String| {
+            let (one_is, two_is) = (sheets.of(&one), sheets.of(&two));
+            assert_eq!(one_is, two_is, "seed {seed}: {one}, {two}");
+            found += usize::from(matches!(one_is, Value::Number(_)));
+        };
+        for wanted in ["4", "\"b\"", "TRUE", "4.5"] {
+            let older = |kind| format!("INDEX(D!B1:B8,MATCH({wanted},D!A1:A8,{kind}))");
+            let newer = |more: &str| format!("_xlfn.XLOOKUP({wanted},D!A1:A8,D!B1:B8{more})");
+            same(newer(""), older("0"));
+            if in_order && wanted.starts_with('4') {
+                same(newer(",,-1,-1"), older("1"));
+                same(newer(",0,-1,-1"), format!("IFERROR({},0)", older("1")));
+                let count = |test: &str| format!("COUNTIF(D!A1:A8,\"{test}{wanted}\")");
+                let next = format!("IF({0}<8,{0}+1,NA())", count("<"));
+                same(newer(",,1"), next);
+            }
+        }
+        if in_order {
+            for place in 1..=8 {
+                same(format!("SMALL(D!A1:A8,{place})"), format!("D!A{place}"));
+                same(format!("LARGE(D!A1:A8,{place})"), format!("D!A{}", 9 - place));
+                let before = format!("COUNTIF(D!A1:A8,\"<\"&D!A{place})+1");
+                same(format!("RANK(D!A{place},D!A1:A8,1)"), before);
+            }
+        }
+    }
+    assert!(found > 3000, "{found}");
 }
 
 #[test]
@@ -879,6 +936,7 @@ impl Made {
             27 => format!("MATCH({a},INDEX({area}&{b},0),{})", self.below(2)),
             28 => format!("SUMPRODUCT(IFERROR({a},{area}),ABS(INDEX(({b})*{like},1)))"),
             29 => format!("_xlfn.XLOOKUP({a},{area},{like},{b},{})", self.below(3)),
+            30 => format!("RANK({a},{area})+SMALL({like},{})-LARGE({area},2)", self.below(3)),
             32 => format!("LEFT({a},{})&TEXT({b},\"0.0\")", self.below(3)),
             33 => format!("_xlfn.TEXTJOIN({a},{b},{area},{like})"),
             34 => format!("SUMPRODUCT(LEN(MID({area},{},2)))", self.below(3)),
@@ -947,6 +1005,7 @@ fn elements_count_and_stop_from_the_first_whatever_goes_through_them() {
         "MATCH(-1,INDEX(ROW(D!A:A)*1,0),0)",
         "SUMPRODUCT(LEN(ROW(D!A:A)))",
         "_xlfn.XLOOKUP(-1,ROW(D!A:A)*1,ROW(D!A:A),2)",
+        "SUMPRODUCT(LARGE(ROW(D!A:A)*1,1))",
     ] {
         sheets.formula(at(1, 1, 1), text);
         let run = |cells, looks| {
