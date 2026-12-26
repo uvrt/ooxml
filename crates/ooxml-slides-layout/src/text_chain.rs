@@ -8,8 +8,10 @@
 //! - a placeholder walks its own list style, its layout's and its master's placeholders',
 //!   the master's `titleStyle`, `bodyStyle` or `otherStyle` (by its type) and
 //!   `defaultTextStyle`;
-//! - a table cell walks its own list style, its table style's `a:tcTxStyle`, the master's
-//!   `otherStyle` and `defaultTextStyle`;
+//! - a table cell walks its own list style, its table style's `a:tcTxStyle` and the master's
+//!   `otherStyle`; `defaultTextStyle` is not on its way, its paragraph properties neither
+//!   (`powerpoint/observations/text-superscript.json`, `cells`; decision
+//!   table-cell-default-text-2026-12-25);
 //! - a notes page's placeholder walks its own list style, the notes master's placeholder's
 //!   and the notes master's `notesStyle` (pptx-agent 0.1's `notes_chain`; unmeasured);
 //! - a shape of a SmartArt diagram's drawing walks its own list style and its `fontRef` only:
@@ -22,6 +24,8 @@
 //! fontRef", "master bodyStyle lvl2"): [`Layer::source_name`].
 //!
 //! Must not: read a style or resolve a value (`crate::text`).
+
+use ooxml_colour::SourceColour;
 
 /// What holds a text body, by the chain it walks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -140,7 +144,6 @@ pub fn layers(holder: Holder, kind: Option<&str>) -> Vec<Layer> {
             Layer::ListStyle,
             Layer::TableStyle,
             Layer::MasterText(MasterStyle::Other),
-            Layer::DefaultTextStyle,
         ],
         Holder::Placeholder => vec![
             Layer::ListStyle,
@@ -155,11 +158,18 @@ pub fn layers(holder: Holder, kind: Option<&str>) -> Vec<Layer> {
 }
 
 /// The size a run held by `holder` is drawn at where nothing on its way states one, points:
-/// [`DEFAULT_SIZE`] in a diagram's drawing (measured); `None` elsewhere, where the text
-/// layout takes the body's first stated size.
+/// [`DEFAULT_SIZE`] in a diagram's drawing and in a table cell (both measured); `None`
+/// elsewhere, where the text layout takes the body's first stated size.
 #[must_use]
 pub fn unstated_size(holder: Holder) -> Option<f64> {
-    (holder == Holder::Diagram).then_some(DEFAULT_SIZE)
+    matches!(holder, Holder::Diagram | Holder::TableCell).then_some(DEFAULT_SIZE)
+}
+
+/// The colour a run held by `holder` is drawn in where nothing on its way states one: the theme's
+/// text colour in a table cell (measured, as its size); `None` elsewhere, [`DEFAULT_COLOUR`].
+#[must_use]
+pub fn unstated_colour(holder: Holder) -> Option<SourceColour> {
+    (holder == Holder::TableCell).then(|| SourceColour::scheme("tx1"))
 }
 
 /// Where a resolved run property comes from: the run itself, its paragraph's `a:defRPr`, or

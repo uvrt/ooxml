@@ -138,5 +138,15 @@
   "observation": "crates/ooxml-oracle/powerpoint/observations/svg-paint.json",
   "case": "handmade-pictures-and-fills-powerpoint",
   "golden": "crates/ooxml-oracle/tests/data/scene-known/handmade-pictures-and-fills-powerpoint.svg",
-  "cause": "a soft edge fades from the outline moved in, then blurred; 0.3.10 blurred the outline itself"}
+  "cause": "a soft edge fades from the outline moved in, then blurred; 0.3.10 blurred the outline itself"},
+ {"decision": "text-superscript-2026-12-25",
+  "observation": "crates/ooxml-oracle/powerpoint/observations/text-superscript.json",
+  "case": "handmade-text-powerpoint",
+  "golden": "crates/ooxml-oracle/tests/data/scene-known/handmade-text-powerpoint.svg",
+  "cause": "two runs whose baseline is 0.3 and -0.25 percent: PowerPoint counts whole percents and draws them on the line; 0.3.10 raised and lowered them"},
+ {"decision": "text-superscript-2026-12-25",
+  "observation": "crates/ooxml-oracle/powerpoint/observations/text-superscript.json",
+  "case": "handmade-text-word",
+  "golden": "crates/ooxml-oracle/tests/data/scene-known/handmade-text-word.svg",
+  "cause": "two runs whose baseline is 0.3 and -0.25 percent: PowerPoint counts whole percents and draws them on the line; 0.3.10 raised and lowered them"}
 ]
