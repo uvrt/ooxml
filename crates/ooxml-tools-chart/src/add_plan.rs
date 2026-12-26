@@ -10,7 +10,9 @@
 //! Must not: change the document, or plan what depends on the chart made (the scale's
 //! axis, the text's look): `add` does, on the new chart.
 
-use crate::{ChartAxis, ChartPosition, ChartType, EditChart, Gridlines, ScaleArg, SeriesType, StyleArg, TextPart};
+use crate::{
+    ChartAxis, ChartPosition, ChartType, EditChart, Gridlines, ScaleArg, SeriesArg, SeriesType, StyleArg, TextPart,
+};
 use crate::{ChartWords, Placed, Placement};
 use ooxml_chart::edit::create::{Labels, Legend, NewChart, NewKind, NewSeries};
 use ooxml_chart::edit::{chart_colour, DataError};
@@ -41,6 +43,8 @@ pub(super) enum Look {
     },
     /// `format_point`: a pie's slice filled.
     Slice { point: usize, colour: String },
+    /// The one series' points, each coloured where it shows them.
+    Points(Vec<String>),
     /// `set_text_style`.
     Text { style: StyleArg, part: Option<TextPart> },
 }
@@ -227,7 +231,7 @@ fn labels(args: &EditChart, kind: ChartType, read: &TryCall) -> Result<Labels, T
         };
         Labels::Numbers(xs)
     } else {
-        let Some(categories) = &args.categories else {
+        let Some(categories) = args.categories_named() else {
             return Err(invalid(
                 "add needs categories: the category labels, in order",
                 "categories",
@@ -238,7 +242,7 @@ fn labels(args: &EditChart, kind: ChartType, read: &TryCall) -> Result<Labels, T
             let message = "values are a scatter or bubble chart's x values; give each series' values in data";
             return Err(invalid(message, "values", read));
         }
-        Labels::Text(categories.clone())
+        Labels::Text(categories)
     })
 }
 
@@ -323,51 +327,7 @@ fn look(args: &EditChart, kind: ChartType) -> Result<Vec<Look>, DataError> {
         out.push(Look::DataLabels);
     }
     if let Some(colours) = &args.colors {
-        let pie = kind == ChartType::Pie;
-        if pie {
-            let points = entries.first().map_or(0, |e| e.values.len());
-            if colours.len() > points {
-                return refuse(format!(
-                    "colors: {} colours for a pie of {points} slices; give at most one per slice",
-                    colours.len()
-                ));
-            }
-        } else if colours.len() > entries.len() {
-            return refuse(format!(
-                "colors: {} colours for {} series; give at most one per series, in order",
-                colours.len(),
-                entries.len()
-            ));
-        }
-        for (index, colour) in colours.iter().enumerate() {
-            if colour.trim().is_empty() {
-                return refuse(format!("colors[{index}] is a colour, as shapes take them"));
-            }
-            if colour.trim().to_lowercase() != "none" {
-                if let Err(error) = chart_colour(colour) {
-                    return refuse(format!("colors[{index}]: {}", error.0));
-                }
-            }
-            if pie {
-                out.push(Look::Slice {
-                    point: index,
-                    colour: colour.clone(),
-                });
-                continue;
-            }
-            let line = entries.get(index).and_then(|e| e.kind) == Some(SeriesType::Line);
-            let key = match kind {
-                _ if line => "line",
-                ChartType::Line | ChartType::Radar => "line",
-                ChartType::Scatter | ChartType::Dot => "marker_fill",
-                _ => "fill",
-            };
-            out.push(Look::Series {
-                series: index,
-                key,
-                colour: colour.clone(),
-            });
-        }
+        coloured(entries, kind, colours, &mut out)?;
     }
     match &args.style {
         Some(style) => {
@@ -390,6 +350,87 @@ fn look(args: &EditChart, kind: ChartType) -> Result<Vec<Look>, DataError> {
         None => {}
     }
     Ok(out)
+}
+
+/// `colors`: what each colours -- a series, a pie's slice, or a point of the one series.
+fn coloured(entries: &[SeriesArg], kind: ChartType, colours: &[String], out: &mut Vec<Look>) -> Result<(), DataError> {
+    let refuse = |text: String| Err(DataError(text));
+    let pie = kind == ChartType::Pie;
+    if pie {
+        let points = entries.first().map_or(0, |e| e.values.len());
+        if colours.len() > points {
+            return refuse(format!(
+                "colors: {} colours for a pie of {points} slices; give at most one per slice",
+                colours.len()
+            ));
+        }
+    } else if let (true, [only]) = (colours.len() > 1, entries) {
+        per_value(only, kind, colours)?;
+    } else if colours.len() > entries.len() {
+        return refuse(format!(
+            "colors: {} colours for {} series; give at most one per series, in order",
+            colours.len(),
+            entries.len()
+        ));
+    }
+    let per_point = !pie && colours.len() > entries.len();
+    if per_point {
+        out.push(Look::Points(colours.to_vec()));
+    }
+    for (index, colour) in colours.iter().enumerate() {
+        if colour.trim().is_empty() {
+            return refuse(format!("colors[{index}] is a colour, as shapes take them"));
+        }
+        if colour.trim().to_lowercase() != "none" {
+            if let Err(error) = chart_colour(colour) {
+                return refuse(format!("colors[{index}]: {}", error.0));
+            }
+        }
+        if per_point {
+            continue;
+        }
+        if pie {
+            out.push(Look::Slice {
+                point: index,
+                colour: colour.clone(),
+            });
+            continue;
+        }
+        let line = entries.get(index).and_then(|e| e.kind) == Some(SeriesType::Line);
+        let key = match kind {
+            _ if line => "line",
+            ChartType::Line | ChartType::Radar => "line",
+            ChartType::Scatter | ChartType::Dot => "marker_fill",
+            _ => "fill",
+        };
+        out.push(Look::Series {
+            series: index,
+            key,
+            colour: colour.clone(),
+        });
+    }
+    Ok(())
+}
+
+/// `colors` for the points of a chart's one series: one per value, where its points show.
+fn per_value(series: &SeriesArg, kind: ChartType, colours: &[String]) -> Result<(), DataError> {
+    if matches!(kind, ChartType::Line | ChartType::Radar | ChartType::RadarFilled)
+        || series.kind == Some(SeriesType::Line)
+    {
+        return Err(DataError(format!(
+            "colors: {} colours for one series drawn as a line or area, whose points show no colour of their own; give \
+             one, or draw its values as column, bar or dot",
+            colours.len()
+        )));
+    }
+    if colours.len() != series.values.len() {
+        return Err(DataError(format!(
+            "colors: {} colours for 1 series of {} values; give one for the series, or one per value",
+            colours.len(),
+            series.values.len()
+        )));
+    }
+    Ok(())
 }
 
 /// The workbook behind `chart`, as `workbook` lays it out: `Sheet1` with the

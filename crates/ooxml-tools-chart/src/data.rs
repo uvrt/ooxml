@@ -17,9 +17,10 @@ use crate::keeper::{not_supported, refused, Keeper};
 use crate::record::kept;
 use crate::{ChartWords, Warnings};
 use ooxml_chart::data::Point;
-use ooxml_chart::edit::{ChartTree, DataError, LabelLook, PointValue, TitleEdit, TitleLook, Which};
+use ooxml_chart::edit::{record_text, ChartTree, DataError, LabelLook, PointValue, TitleEdit, TitleLook, Which};
 use ooxml_chart::edit::{GraphicEdit, GraphicError, GraphicParts, PartWrite};
 use ooxml_opc::Package;
+use ooxml_provenance::record;
 use std::sync::Arc;
 
 /// A data action, its series and category resolved to positions.
@@ -48,12 +49,10 @@ pub enum DataAction {
         /// Its new name.
         text: String,
     },
-    /// A category's label in every series.
-    RenameCategory {
-        /// The category's position.
-        category: usize,
-        /// Its new label.
-        text: String,
+    /// Categories' labels in every series.
+    RenameCategories {
+        /// Each category's position and its new label.
+        renames: Vec<(usize, String)>,
     },
     /// A category added last, with a value per series (`None`: blanks).
     AddCategory {
@@ -125,6 +124,8 @@ pub struct ChartDataEdit {
     pub action: DataAction,
     /// The format's words (the application a warning names, what the package is called).
     pub words: ChartWords,
+    /// What is said of how the call was read.
+    pub notes: Warnings,
 }
 
 impl GraphicEdit for ChartDataEdit {
@@ -138,6 +139,7 @@ impl GraphicEdit for ChartDataEdit {
             ran: false,
             changed: false,
         };
+        let mut notes = self.notes.clone();
         match &self.action {
             DataAction::SetValues { series, values } => edit.set_values(&self.address, *series, values)?,
             DataAction::SetValue {
@@ -146,7 +148,7 @@ impl GraphicEdit for ChartDataEdit {
                 value,
             } => edit.set_value(*series, *category, *value)?,
             DataAction::RenameSeries { series, text } => edit.rename_series(*series, text)?,
-            DataAction::RenameCategory { category, text } => edit.rename_category(*category, text)?,
+            DataAction::RenameCategories { renames } => notes.extend(edit.rename_categories(renames)?),
             DataAction::AddCategory { text, values } => edit.add_category(&self.address, text, values.as_deref())?,
             DataAction::RemoveCategory { category } => edit.remove_category(&self.address, *category)?,
             DataAction::AddSeries { text, values } => {
@@ -195,22 +197,15 @@ impl GraphicEdit for ChartDataEdit {
         }
         let mut read = Vec::new();
         let warnings = edit.keeper.finish(&mut writes, &mut read)?;
-        let warnings = if edit.ran {
-            warnings
-                .map(|why| {
-                    let application = self.words.application;
-                    format!("ChartDataWarning: {part}: only the chart's cached data was changed, because {why}; {application}'s Edit Data will show the old values")
-                })
-                .into_iter()
-                .collect()
-        } else {
-            Vec::new()
-        };
+        if let Some(why) = warnings.filter(|_| edit.ran) {
+            let application = self.words.application;
+            notes.push(format!("ChartDataWarning: {part}: only the chart's cached data was changed, because {why}; {application}'s Edit Data will show the old values"));
+        }
         Ok(GraphicParts {
             read,
             writes,
             record,
-            out: warnings,
+            out: notes,
         })
     }
 }
@@ -295,6 +290,16 @@ impl Edit<'_> {
         }
         self.changed = true;
         Ok(())
+    }
+
+    /// Each of `renames`; what is said where a source's rows were matched by the labels.
+    fn rename_categories(&mut self, renames: &[(usize, String)]) -> Result<Option<String>, GraphicError> {
+        let kept = record_text(self.chart.root()).and_then(record);
+        for (category, text) in renames {
+            self.rename_category(*category, text)?;
+        }
+        let matched = self.changed && kept.is_some_and(|r| r.contains_key("categories"));
+        Ok(matched.then(|| crate::renames::UNMATCHED.to_owned()))
     }
 
     fn rename_category(&mut self, category: usize, text: &str) -> Result<(), GraphicError> {

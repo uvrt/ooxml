@@ -23,6 +23,7 @@ data_search = "data-tools-2026-12-11"
 [pptx]
 batch = "slide-placeholder-refs-2026-12-24"
 describe = "describe-without-doc-2026-12-11"
+edit_chart = "chart-points-by-value-2026-12-26"
 ppt_add_connector = "svg-paint-2026-12-25"
 ppt_add_shape = "svg-paint-2026-12-25"
 ppt_add_slide = "slide-placeholder-refs-2026-12-24"
@@ -37,6 +38,7 @@ ppt_set_shape = "svg-paint-2026-12-25"
 ppt_set_text = "symbol-write-2026-12-15"
 ppt_tiles = "tiles-from-rows-2026-12-23"
 set_properties = "ppt-deck-metadata-2026-12-10"
+style_by_value = "chart-points-by-value-2026-12-26"
 
 [xlsx]
 describe = "describe-catalogue-2026-12-11"

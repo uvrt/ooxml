@@ -71,7 +71,7 @@
       "type": "array"
      },
      "targets": {
-      "description": "Paragraphs, ranges, shapes, cells; a table's column (/col1); {{d:x/*/y}} written values.",
+      "description": "Paragraphs, ranges, shapes, cells; a table's column (/col1); decks: a chart's points, or one series' (/series0); {{d:x/*/y}} written values.",
       "items": {
        "type": "string"
       },
