@@ -151,6 +151,25 @@ pub(crate) fn case(reader: &mut dyn Reader, arguments: &[Operand], up: bool) -> 
     give(text?)
 }
 
+/// `PROPER`: a letter after a letter small, any other a capital; of a letter without case the
+/// next is small too.
+pub(crate) fn proper(reader: &mut dyn Reader, arguments: &[Operand]) -> Result<Operand, Halt> {
+    let [text] = values(reader, arguments)?;
+    let text = text::of(&text, reader.setup().en_us)?;
+    let mut within = false;
+    let proper = text.chars().map(|c| {
+        let small = cased(c, false)?;
+        let first = c.is_alphabetic() && !within;
+        within = c.is_alphabetic();
+        if first {
+            cased(small, true)
+        } else {
+            Ok(small)
+        }
+    });
+    give(proper.collect::<Result<String, Fault>>()?)
+}
+
 /// `FIND`, and `SEARCH` with `patterns` and case aside.
 pub(crate) fn find(reader: &mut dyn Reader, arguments: &[Operand], patterns: bool) -> Result<Operand, Halt> {
     let [wanted, text, start] = values(reader, arguments)?;

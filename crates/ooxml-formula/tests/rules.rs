@@ -99,6 +99,25 @@ const READ_IT: &[&str] = &[
     "TIME(-1,99999,D!A1)",
     "DATEVALUE(D!A1)",
     "SECOND(D!A1)",
+    "CHOOSE(D!A1,1,2)",
+    "CHOOSE(2,1,D!A1)",
+    "_xlfn.IFS(FALSE,1,D!A1,2)",
+    "_xlfn.IFS(TRUE,D!A1)",
+    "_xlfn.SWITCH(D!A1,1,2)",
+    "_xlfn.SWITCH(1,D!A1,2,1,3)",
+    "_xlfn.SWITCH(1,2,3,D!A1)",
+    "_xlfn.MAXIFS(D!A1:A3,D!B1:B3,\"\")",
+    "_xlfn.MINIFS(D!B1:B3,D!A1:A3,1)",
+    "MEDIAN(1/0,D!A1:A3)",
+    "N(D!A1:A3)",
+    "POWER(1/0,D!A1)",
+    "EXP(D!A1)",
+    "LN(D!A1)",
+    "LOG10(D!A1)",
+    "CEILING(1/0,D!A1)",
+    "FLOOR(D!A1,0)",
+    "PROPER(D!A1)",
+    "LOOKUP(9.99E+307,D!A1:A3)",
 ];
 
 #[test]
@@ -121,6 +140,15 @@ fn not_calculated_wins_over_errors_and_is_never_swallowed() {
     assert_eq!(sheets.of("IFERROR(4,D!A1)"), Value::Number(4.0));
     assert_eq!(sheets.of("INDEX(D!A1:A3,2)"), Value::Number(1.0));
     assert_eq!(sheets.of("_xlfn.XLOOKUP(1,D!A2:A3,D!A2:A3,D!A1)"), Value::Number(1.0));
+    for text in [
+        "CHOOSE(2,D!A1,3,NOSUCH(1))",
+        "_xlfn.IFS(FALSE,D!A1,TRUE,3,D!A1,NOSUCH(1))",
+        "_xlfn.SWITCH(2,1,D!A1,2,3,D!A1,NOSUCH(1),D!A1)",
+        "_xlfn.SWITCH(9,1,D!A1,2,D!A1,3)",
+        "SUM(CHOOSE(1,D!A2:A2,D!A1:A3),2)",
+    ] {
+        assert_eq!(sheets.of(text), Value::Number(3.0), "{text}");
+    }
     assert_eq!(sheets.of("IF(TRUE,5,{1,2})+IF(FALSE,NOSUCH(1),1)"), Value::Number(6.0));
 }
 
@@ -257,6 +285,123 @@ fn a_lookup_or_a_place_is_what_older_formulas_say() {
         }
     }
     assert!(found > 3000, "{found}");
+}
+
+/// A value above all of its kind finds the last of them, whatever is between; where one of
+/// them is above it, in no order, nothing is found but not calculated.
+#[test]
+fn the_last_of_a_kind_is_found_by_a_value_above_them_all() {
+    let (mut found, mut not) = (0, 0);
+    for seed in 0..60 {
+        let mut made = Made(seed);
+        let mut sheets = Sheets::default();
+        let (mut numbers, mut texts) = (Vec::new(), Vec::new());
+        for row in 1..=30 {
+            let cell = at(2, row, 1);
+            match made.below(6) {
+                0 => {}
+                1 => sheets.error(cell, "#N/A"),
+                2 => sheets.put(cell, Content::Value(Value::Bool(true))),
+                3 => {
+                    let text = ["b", "k", "Total", "c"][made.below(4)];
+                    texts.push((row, text));
+                    sheets.text(cell, text);
+                }
+                _ => {
+                    numbers.push((row, made.below(50)));
+                    sheets.put(cell, number(numbers.last().unwrap().1 as f64));
+                }
+            }
+        }
+        // the ranges end where they may, over one column kept
+        for end in 1..=30 {
+            let last = |lines: &mut dyn Iterator<Item = u32>| lines.filter(|row| *row <= end).last();
+            let last_text = last(&mut texts.iter().map(|(row, _)| *row));
+            for (wanted, line) in [
+                ("9.99E+307", last(&mut numbers.iter().map(|(row, _)| *row))),
+                ("\"zzz\"", last_text),
+                ("REPT(\"z\",255)", last_text),
+            ] {
+                let is = sheets.of(&format!("IFERROR(MATCH({wanted},D!A1:A{end}),0)"));
+                assert_eq!(
+                    is,
+                    Value::Number(f64::from(line.unwrap_or(0))),
+                    "seed {seed}: {wanted} to {end}"
+                );
+            }
+            let among = numbers.iter().filter(|(row, _)| *row <= end);
+            let (count, greatest) = among.clone().fold((0u32, 0), |(n, most), (_, v)| (n + 1, most.max(*v)));
+            let in_order = among.clone().is_sorted_by_key(|(_, v)| *v);
+            for wanted in [greatest, greatest + 1] {
+                let is = sheets.of(&format!("IFERROR(MATCH({wanted},D!A1:A{end}),0)"));
+                if count == end {
+                    continue; // nothing between: found by halves
+                }
+                if in_order || count == 0 || wanted > greatest {
+                    let line = last(&mut among.clone().map(|(row, _)| *row)).unwrap_or(0);
+                    assert_eq!(is, Value::Number(f64::from(line)), "seed {seed}: {wanted} to {end}");
+                    found += 1;
+                } else {
+                    assert_eq!(cause(&is).1, "lookup_order", "seed {seed}: {wanted} to {end}");
+                    not += 1;
+                }
+            }
+        }
+    }
+    assert!(found > 1000 && not > 400, "{found} found, {not} not");
+}
+
+/// `FLOOR` and `CEILING` are multiples with the number between them, `LN` and `LOG10` give
+/// `EXP` and a power of ten back, `MEDIAN` has as many below as above, and `MAXIFS` is the
+/// greatest of what meets the condition.
+#[test]
+fn the_newer_functions_agree_with_the_older() {
+    let (mut calculated, mut not) = (0, 0);
+    for seed in 0..400 {
+        let mut made = Made(seed);
+        let mut sheets = Sheets::default();
+        let count = u32::try_from(made.below(9)).unwrap() + 1;
+        let mut met = Vec::new();
+        for row in 1..=count {
+            let (value, kind) = (made.below(2000) as f64 / 8.0 - 100.0, made.below(3));
+            sheets.put(at(2, row, 1), number(value));
+            sheets.put(at(2, row, 2), number(kind as f64));
+            met.extend((kind == 1).then_some(value));
+        }
+        let (x, by) = (made.below(100_000) as f64 / 64.0, (made.below(64) + 1) as f64 / 16.0);
+        let text = format!("AND(FLOOR({x},{by})<={x},CEILING({x},{by})>={x},CEILING({x},{by})-FLOOR({x},{by})<={by},MOD(CEILING({x},{by}),{by})=0,MOD(FLOOR({x},{by}),{by})=0,-CEILING(-{x},-{by})=-CEILING({x},{by})*-1)");
+        assert_eq!(sheets.of(&text), Value::Bool(true), "{text}");
+        let all = format!("D!A1:A{count}");
+        let text = format!("COUNTIF({all},\"<\"&MEDIAN({all}))=COUNTIF({all},\">\"&MEDIAN({all}))");
+        let equal = format!("COUNTIF({all},MEDIAN({all}))<2");
+        if sheets.of(&equal) == Value::Bool(true) {
+            assert_eq!(sheets.of(&text), Value::Bool(true), "seed {seed}");
+        }
+        for (name, best) in [
+            ("_xlfn.MAXIFS", met.iter().copied().reduce(f64::max)),
+            ("_xlfn.MINIFS", met.iter().copied().reduce(f64::min)),
+        ] {
+            let is = sheets.of(&format!("{name}({all},D!B1:B{count},1)"));
+            assert_eq!(is, Value::Number(best.unwrap_or(0.0)), "seed {seed}: {name}");
+        }
+        let n = (made.below(60_000) + 1) as f64 / 97.0;
+        for text in [
+            format!("ROUND(EXP(LN({n})),8)=ROUND({n},8)"),
+            format!("ROUND(10^LOG10({n}),8)=ROUND({n},8)"),
+        ] {
+            match sheets.of(&text) {
+                Value::NotCalculated(cause) => {
+                    assert_eq!(&*cause.name, "last_digit");
+                    not += 1;
+                }
+                value => {
+                    assert_eq!(value, Value::Bool(true), "{text}");
+                    calculated += 1;
+                }
+            }
+        }
+    }
+    assert!(calculated > 650 && not < 100, "{calculated} calculated, {not} not");
 }
 
 /// Working days and weeks are those counted day by day; a time's parts give it back; `LOOKUP`
@@ -635,7 +780,10 @@ fn by_cell(sheets: &mut Sheets, kind: usize, wanted: &str, rows: u32) -> Value {
         });
         let numbers: Vec<_> = numbers.collect();
         if numbers.len() < rows as usize && !numbers.is_sorted_by(|a, b| a.1 <= b.1) {
-            return sheets.of("\"1.5x\"+0"); // not calculated
+            if numbers.iter().any(|n| n.1 >= wanted) {
+                return sheets.of("\"1.5x\"+0"); // not calculated
+            }
+            return Value::Number(f64::from(numbers[numbers.len() - 1].0));
         }
         let (mut from, mut to) = (0, numbers.len());
         while from < to {
@@ -971,7 +1119,7 @@ impl Made {
         }
         let (a, b) = (self.formula(depth - 1), self.formula(depth - 1));
         let (area, like) = (self.area(), self.area());
-        match self.below(36) {
+        match self.below(42) {
             0 => format!("IF({a},{b},{})", self.formula(depth - 1)),
             1 => format!("IFERROR({a},{b})"),
             2 => format!("SUM({a},{b})"),
@@ -1006,6 +1154,12 @@ impl Made {
             31 => format!("SUBTOTAL({},{area},{like})", self.below(12)),
             32 => format!("LEFT({a},{})&TEXT({b},\"0.0\")", self.below(3)),
             33 => format!("_xlfn.TEXTJOIN({a},{b},{area},{like})"),
+            35 => format!("CHOOSE({a},{b},{area},{like})"),
+            36 => format!("_xlfn.IFS({a},{b},ISNUMBER({b}),{a})"),
+            37 => format!("_xlfn.SWITCH({a},{b},{area},{},{like},3)", self.formula(depth - 1)),
+            38 => format!("_xlfn.MAXIFS({area},{like},{a})-_xlfn.MINIFS({area},{like},\">0\")"),
+            39 => format!("MEDIAN({a},{area})+N({b})"),
+            40 => format!("CEILING({a},2)-FLOOR({b},{})", self.below(3)),
             34 => format!("SUMPRODUCT(LEN(MID({area},{},2)))", self.below(3)),
             _ => format!("SUM(INDEX({area},{},1),{b})", self.below(3)),
         }

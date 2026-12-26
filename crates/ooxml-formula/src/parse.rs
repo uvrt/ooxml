@@ -231,7 +231,9 @@ impl Formula {
             Some(Node::Call { function, .. }) => {
                 matches!(function.kind, Kind::Refer(_)) || matches!(function.name, "INDEX" | "_xlfn.XLOOKUP")
             }
-            Some(Node::Chosen { head, .. }) => function(*head) == "IF",
+            Some(Node::Chosen { head, .. }) => {
+                matches!(function(*head), "IF" | "CHOOSE" | "_xlfn.IFS" | "_xlfn.SWITCH")
+            }
             Some(node) => node.is_reference() || matches!(node, Node::Between),
             None => false,
         }

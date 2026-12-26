@@ -666,21 +666,18 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
             Node::Call { function, count } => self.call(frame, function, usize::from(count))?,
             Node::Choose { .. } => return Ok(self.choose(frame, frame.next, None)),
             Node::Chosen { head, index } => {
-                let values = match frame.formula.nodes.get(head as usize) {
+                let reads = match frame.formula.nodes.get(head as usize) {
                     Some(Node::Choose {
                         function:
                             Function {
                                 kind: Kind::Choose(c), ..
                             },
+                        count,
                         ..
-                    }) => c.values,
-                    _ => 0,
+                    }) => (c.reads)(index, *count),
+                    _ => false,
                 };
-                let wait = if index < values {
-                    self.settle(1, frame)?
-                } else {
-                    Step::Next
-                };
+                let wait = if reads { self.settle(1, frame)? } else { Step::Next };
                 return Ok(match wait {
                     Step::Next => self.choose(frame, head as usize, Some(index)),
                     wait => wait,
@@ -1064,7 +1061,11 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
         else {
             return Step::Done(not(Reason::Unreadable, "formula", frame.at));
         };
-        let choice = (chooser.next)(read.map(|index| (index, self.top(0))), count);
+        let mut below = self.stack.iter().rev();
+        let given = read.zip(below.next());
+        let held = chooser.keeps && read.is_some_and(|index| index > 0);
+        let kept = below.next().filter(|_| held).unwrap_or(&Operand::Missing);
+        let choice = (chooser.next)(given, kept, count);
         let (goes_to, given) = match choice {
             Ok(Choice::Argument(index)) => (index, None),
             Ok(Choice::Keep) => (count, None),
@@ -1078,10 +1079,15 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
             .map_or(usize::MAX, |b| *b as usize);
         let taken = usize::from(read.is_some());
         match given {
-            Some(result) => self.finish(taken, result, frame.at),
+            Some(result) => self.finish(taken + usize::from(held), result, frame.at),
+            None if goes_to < count => {
+                let over = usize::from(read.is_some_and(|index| index > 0 || !chooser.keeps));
+                self.stack.truncate(self.stack.len().saturating_sub(over));
+                Step::Next
+            }
             None => {
-                if goes_to < count {
-                    self.stack.truncate(self.stack.len().saturating_sub(taken));
+                if let Some(first) = self.stack.len().checked_sub(2).filter(|_| held) {
+                    self.stack.swap_remove(first); // the result in its place
                 }
                 Step::Next
             }

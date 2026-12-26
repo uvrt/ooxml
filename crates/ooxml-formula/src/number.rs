@@ -5,7 +5,9 @@
 //! The same bits on every platform: `+ - * /`, `sqrt` and exact decimal conversion, each
 //! held to Excel's bits, and from a maths library only what is listed here, held to Excel at
 //! 15 significant digits (`tests/measured.rs`):
-//! - `libm::pow`: `^` with an exponent neither whole nor a half.
+//! - `libm::pow`: `^` and `POWER` with an exponent neither whole nor a half.
+//!
+//! `EXP`, `LN` and `LOG10` are in `logs`, to the bit.
 //!
 //! Must not: read a cell, or know a text's language.
 
@@ -78,6 +80,70 @@ fn scaled(whole: u64, power: i32) -> f64 {
     let mut buffer = Buffer::default();
     let _ = write!(buffer, "{whole}e{power}");
     buffer.text().parse().unwrap_or(0.0)
+}
+
+/// A number of 64 bits times a power of two.
+#[derive(Clone, Copy)]
+struct Wide {
+    bits: u64,
+    power: i32,
+}
+
+impl Wide {
+    /// The nearest to `bits` (and a `rest` below them) times two to the `power`, of two as near
+    /// the even one.
+    fn nearest(bits: u128, rest: bool, power: i32) -> Wide {
+        let over = (128 - bits.leading_zeros()).saturating_sub(64);
+        let (whole, half) = (bits >> over, (1u128 << over) >> 1);
+        let left = bits - (whole << over);
+        let up = over > 0 && (left > half || (left == half && (rest || whole & 1 == 1)));
+        let power = power + over.cast_signed();
+        // up from the largest is the next power of two
+        u64::try_from(whole + u128::from(up)).map_or(
+            Wide {
+                bits: 1 << 63,
+                power: power + 1,
+            },
+            |bits| Wide { bits, power },
+        )
+    }
+
+    /// Ten to the `power`, from -16 to 16.
+    fn ten(power: i32) -> Wide {
+        let five = u128::from(5u64.pow(power.unsigned_abs()));
+        if power < 0 {
+            let one = 1u128 << 127;
+            Wide::nearest(one / five, !one.is_multiple_of(five), power - 127)
+        } else {
+            Wide::nearest(five, false, power)
+        }
+    }
+
+    fn times(self, other: Wide) -> Wide {
+        let bits = u128::from(self.bits) * u128::from(other.bits);
+        Wide::nearest(bits, false, self.power + other.power)
+    }
+}
+
+/// The double Excel reads for the number `whole` times ten to the `power`: calculated in 64
+/// bits, sixteen powers at once and then the others, and rounded to a double from there. About
+/// one number of 4,000 is so another double than the nearest (group `numbers-read`); further
+/// than 31 powers from 1 the nearest is taken.
+fn spelled(whole: u64, power: i32) -> f64 {
+    if whole == 0 || power.abs() > 31 {
+        return scaled(whole, power);
+    }
+    let sixteen = power / 16 * 16;
+    let read = Wide { bits: whole, power: 0 };
+    let read = read.times(Wide::ten(sixteen)).times(Wide::ten(power - sixteen));
+    #[allow(clippy::cast_precision_loss)] // the second rounding
+    let near = read.bits as f64;
+    near * power_of_two(read.power)
+}
+
+/// Two to the `power`, from -1022 to 1023.
+pub(crate) fn power_of_two(power: i32) -> f64 {
+    f64::from_bits(u64::from((1023 + power).unsigned_abs()) << 52)
 }
 
 /// Below the smallest normal double Excel has 0, and no negative zero.
@@ -189,6 +255,22 @@ pub(crate) fn modulo(value: f64, by: f64) -> Result<f64, Fault> {
     Ok(if rest == by { 0.0 } else { flushed(rest) })
 }
 
+/// `CEILING` (`up`) and `FLOOR`: how many times `by` goes into the number, to 15 significant
+/// digits, made whole; up and down as the numbers lie, for a negative `by` away from 0 and to it.
+pub(crate) fn multiple(value: f64, by: f64, up: bool) -> Result<f64, Fault> {
+    if value == 0.0 || (by == 0.0 && up) {
+        return Ok(0.0);
+    }
+    if by == 0.0 {
+        return Err(Fault::Error(ExcelError::DivideByZero));
+    }
+    if value > 0.0 && by < 0.0 {
+        return Err(Fault::Error(ExcelError::Number));
+    }
+    let times = rounded(kept(value / by)?);
+    kept(if up { times.ceil() } else { times.floor() } * by)
+}
+
 /// An argument that counts something, taken for the next whole number where it is a few
 /// units in the last place short of it (measured to 1.1E-14); its fraction is the caller's.
 pub(crate) fn counting(value: f64) -> Result<f64, Fault> {
@@ -203,8 +285,9 @@ pub(crate) fn counting(value: f64) -> Result<f64, Fault> {
     }
 }
 
-/// `^`: a whole exponent by squaring and multiplying, a negative one the reciprocal of that
-/// (to the bit, measured up to 3,000,000,000); a half by `sqrt`; any other by the library.
+/// `^` and `POWER`: a whole exponent by squaring and multiplying, but of 10 the number as it is
+/// written; a negative one the reciprocal of that (to the bit, measured up to 3,000,000,000); a
+/// half by `sqrt`; any other by the library.
 /// A negative base with another exponent was measured only in part (`(-8)^(1/3)` is -2,
 /// `(-2)^1.5` `#NUM!`).
 pub(crate) fn power(base: f64, exponent: f64) -> Result<f64, Fault> {
@@ -231,6 +314,13 @@ pub(crate) fn power(base: f64, exponent: f64) -> Result<f64, Fault> {
     }
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // whole, at most 3e9
     let mut left = exponent.abs() as u64;
+    if base == 10.0 && left <= 308 {
+        let written = match exponent.abs() {
+            126.0 => 1.000_000_000_000_000_1e126, // so near halfway that Excel has the other one
+            exponent => format!("1e{exponent}").parse().unwrap_or(0.0),
+        };
+        return kept(if exponent < 0.0 { 1.0 / written } else { written });
+    }
     let (mut square, mut result) = (base, 1.0);
     while left > 0 {
         if left & 1 == 1 {
@@ -238,6 +328,9 @@ pub(crate) fn power(base: f64, exponent: f64) -> Result<f64, Fault> {
         }
         square *= square;
         left >>= 1;
+    }
+    if exponent < 0.0 && flushed(result) == 0.0 {
+        return Err(Fault::Error(ExcelError::DivideByZero));
     }
     kept(if exponent < 0.0 { 1.0 / result } else { result })
 }
@@ -259,7 +352,7 @@ pub(crate) fn read(text: &str) -> Option<f64> {
             power = power.checked_sub(i32::from(after_point))?;
         }
     }
-    let value = scaled(whole, power);
+    let value = spelled(whole, power);
     (value <= LARGEST_WRITTEN).then_some(flushed(value))
 }
 

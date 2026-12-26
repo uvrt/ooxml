@@ -1,5 +1,5 @@
-//! Owns: `RANK`, `SMALL` and `LARGE`: a number's place among those of a range, and the number at
-//! a place. A range's numbers are ordered once for every formula that asks ([`Want::Ranks`]).
+//! Owns: `RANK`, `SMALL`, `LARGE` and `MEDIAN`: a number's place among those of a range, and the
+//! number at a place. A range's numbers are ordered once for every formula that asks ([`Want::Ranks`]).
 //!
 //! Must not: take two numbers for one that differ in a bit.
 
@@ -8,6 +8,7 @@ use crate::columns::{element, Column, Want};
 use crate::evaluate::{Halt, Operand, Reader};
 use crate::functions::{number, range};
 use crate::lookup::argument;
+use crate::number::kept;
 use crate::value::{ExcelError, Fault, Value};
 use std::sync::Arc;
 
@@ -26,12 +27,13 @@ impl Numbers {
     }
 }
 
-/// The numbers of `operand`: a range's text, logical values and blanks are passed over, a value of
-/// its own is read as a number. The first error is the result.
-fn numbers(reader: &mut dyn Reader, operand: &Operand) -> Result<Result<Numbers, Fault>, Halt> {
+/// The numbers of `operand`: a range's text, logical values and blanks are passed over (an
+/// array's where `made`: not measured for the others), a value of its own is read as a number.
+/// The first error is the result.
+fn numbers(reader: &mut dyn Reader, operand: &Operand, made: bool) -> Result<Result<Numbers, Fault>, Halt> {
     let area = match operand {
         Operand::Area(area) => area,
-        Operand::Array(array) => return listed(reader, &View::Array(array)),
+        Operand::Array(array) => return listed(reader, &View::Array(array), made),
         operand => return Ok(number(operand.value()).map(|n| Numbers::Made(vec![n]))),
     };
     let column = reader.column(area, Want::Ranks)?;
@@ -51,7 +53,7 @@ fn numbers(reader: &mut dyn Reader, operand: &Operand) -> Result<Result<Numbers,
     })
 }
 
-fn listed(reader: &mut dyn Reader, view: &View<'_>) -> Result<Result<Numbers, Fault>, Halt> {
+fn listed(reader: &mut dyn Reader, view: &View<'_>, made: bool) -> Result<Result<Numbers, Fault>, Halt> {
     let size = view.size();
     reader.elements(size.elements())?;
     reader.room(size.elements() * size_of::<f64>())?;
@@ -62,6 +64,7 @@ fn listed(reader: &mut dyn Reader, view: &View<'_>) -> Result<Result<Numbers, Fa
                 Value::Number(n) => numbers.push(n),
                 Value::Error(e) => return Ok(Err(Fault::Error(e))),
                 Value::Blank => {}
+                _ if made => {}
                 _ => return Err(Fault::Unmeasured("array_argument").into()),
             }
         }
@@ -75,7 +78,7 @@ fn listed(reader: &mut dyn Reader, view: &View<'_>) -> Result<Result<Numbers, Fa
 pub(crate) fn rank(reader: &mut dyn Reader, arguments: &[Operand]) -> Result<Operand, Halt> {
     let value = reader.value(argument(arguments, 0))?;
     let order = reader.value(argument(arguments, 2))?;
-    let among = numbers(reader, argument(arguments, 1))?;
+    let among = numbers(reader, argument(arguments, 1), false)?;
     let value = number(&value)?;
     let up = match order {
         Value::Text(_) => return Err(Fault::Error(ExcelError::Value).into()),
@@ -102,7 +105,7 @@ pub(crate) fn rank(reader: &mut dyn Reader, arguments: &[Operand]) -> Result<Ope
 pub(crate) fn at_place(reader: &mut dyn Reader, arguments: &[Operand], largest: bool) -> Result<Operand, Halt> {
     let place = reader.value(argument(arguments, 1))?;
     let among = argument(arguments, 0);
-    let numbers = numbers(reader, among)?;
+    let numbers = numbers(reader, among, false)?;
     // an error of an argument's own comes before one in a cell
     let (numbers, place) = match among {
         Operand::Area(_) => {
@@ -123,4 +126,42 @@ pub(crate) fn at_place(reader: &mut dyn Reader, arguments: &[Operand], largest: 
     let found = found.and_then(|at| ordered.get(at as usize));
     let number = found.ok_or(Fault::Error(ExcelError::Number))?;
     Ok(Operand::Value(Value::Number(*number)))
+}
+
+/// `MEDIAN`: of an even count, half the way from the lower of the middle two to the other.
+pub(crate) fn median(reader: &mut dyn Reader, arguments: &[Operand]) -> Result<Operand, Halt> {
+    let own = |operand: &Operand| !matches!(operand, Operand::Area(_) | Operand::Array(_));
+    let mut each = Vec::with_capacity(arguments.len());
+    for operand in arguments {
+        each.push((own(operand), numbers(reader, operand, true)?));
+    }
+    // an error of an argument's own comes before one in a cell
+    each.sort_by_key(|(own, _)| !own);
+    let each = each
+        .into_iter()
+        .map(|(_, numbers)| numbers)
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut all = Vec::new();
+    let ordered = if let [one] = each.as_slice() {
+        one.ordered()
+    } else {
+        let count = each.iter().map(|numbers| numbers.ordered().len()).sum::<usize>();
+        reader.elements(count)?;
+        reader.room(count * size_of::<f64>())?;
+        all.reserve(count);
+        for numbers in &each {
+            all.extend_from_slice(numbers.ordered());
+        }
+        all.sort_by(f64::total_cmp);
+        &all
+    };
+    let middle = ordered.len() / 2;
+    let upper = *ordered.get(middle).ok_or(Fault::Error(ExcelError::Number))?;
+    let median = if ordered.len() % 2 == 1 {
+        upper
+    } else {
+        let lower = ordered.get(middle - 1).copied().unwrap_or(upper);
+        lower + kept(upper - lower)? / 2.0
+    };
+    Ok(Operand::Value(Value::Number(kept(median)?)))
 }

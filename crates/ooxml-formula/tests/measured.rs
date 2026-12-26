@@ -66,12 +66,25 @@ fn compared(sheets: &mut Sheets, formula: &str) -> Option<(u32, u32)> {
     Some((count, not))
 }
 
+/// Whether a formula reaches a maths library: one of [`LIBRARY`], or the same as `POWER`.
+fn by_library(formula: &str) -> bool {
+    let power = formula.strip_prefix("POWER(").and_then(|rest| rest.strip_suffix(')'));
+    let as_operator = power.and_then(|rest| rest.split_once(',')).map(|(base, exponent)| {
+        if exponent.contains('/') {
+            format!("{base}^({exponent})")
+        } else {
+            format!("{base}^{exponent}")
+        }
+    });
+    LIBRARY.contains(&as_operator.as_deref().unwrap_or(formula))
+}
+
 /// Whether a value is the one Excel saved, a number to the bit.
 fn is_excels(value: &Value, kind: &str, expected: &str, formula: &str) -> bool {
     match (value, kind) {
         (Value::Number(n), "n") => {
             let excel: f64 = expected.parse().unwrap();
-            n.to_bits() == excel.to_bits() || (LIBRARY.contains(&formula) && digits(*n) == digits(excel))
+            n.to_bits() == excel.to_bits() || (by_library(formula) && digits(*n) == digits(excel))
         }
         (Value::Bool(b), "b") => expected == if *b { "1" } else { "0" },
         (Value::Text(t), "str") => **t == *expected,
@@ -141,6 +154,10 @@ fn every_measured_case_is_excels_or_listed_as_not_calculated() {
         }
     }
     assert!(wrong.is_empty(), "{} equal, wrong:\n{}", equal, wrong.join("\n"));
+    // too many to list, half of them chosen to be so
+    let last_digit = not.remove("Unmeasured last_digit").unwrap_or_default();
+    let of = |name: &str| last_digit.iter().filter(|formula| formula.starts_with(name)).count();
+    let last_digit = format!("EXP {}, LN {}, LOG10 {}", of("EXP("), of("LN("), of("LOG10("));
     let listed = not
         .iter()
         .map(|(why, cases)| format!("{why}: {}", cases.join(" | ")))
@@ -150,7 +167,7 @@ fn every_measured_case_is_excels_or_listed_as_not_calculated() {
         .map(|(name, n)| format!("{name} {n}"))
         .collect::<Vec<_>>();
     let found = format!(
-        "{equal} equal, and of the counts of a column compared {} calculated, {} with a cell that is not\n{}\nfunctions: {}\n",
+        "{equal} equal, and of the counts of a column compared {} calculated, {} with a cell that is not\n{}\nlast_digit: {last_digit}\nfunctions: {}\n",
         columns[0], columns[1], listed.join("\n"),
         unknown.join(", ")
     );

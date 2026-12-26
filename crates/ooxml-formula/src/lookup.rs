@@ -2,7 +2,8 @@
 //! column of a range or array, and what stands at the place found.
 //!
 //! Must not: find a value otherwise than Excel was measured to: in a range that is out of
-//! order and holds blanks or several kinds of value, nothing is found but not calculated.
+//! order and holds blanks or several kinds of value, a value greater than all of its kind finds
+//! the last of them, and nothing else is found but not calculated.
 
 use crate::arrays::{Array, Size, View};
 use crate::columns::{at_line, kind, line, Column, Key, Want};
@@ -395,6 +396,11 @@ fn ordered(
         return Ok(best);
     }
     if !in_order && lines.len() <= last as usize {
+        if let Some(greatest) = column.greatest(kind, last) {
+            if text::ordered(&get(greatest)?, wanted) == Ok(Ordering::Less) {
+                return Ok(lines.last().copied());
+            }
+        }
         return Err(Fault::Unmeasured("lookup_order").into());
     }
     // halves as Excel does, which shows where the values are out of order
