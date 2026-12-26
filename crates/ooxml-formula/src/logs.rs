@@ -80,8 +80,10 @@ impl Pair {
 /// between 0.7 and 1.5.
 fn exponential(value: f64) -> (Pair, i32) {
     const HALVED: i32 = 8;
-    #[allow(clippy::cast_possible_truncation)] // below 1,100
-    let twos = (value / LN_2).round() as i32;
+    // a sum this large has no room for a fraction: its last 32 bits are the whole number
+    const WHOLE: f64 = 6_755_399_441_055_744.0; // 1.5 * 2^52
+    let twos = (value / LN_2 + WHOLE).to_bits() & u64::from(u32::MAX);
+    let twos = u32::try_from(twos).unwrap_or(0).cast_signed();
     let whole = LN_2_PAIR.times(Pair(-f64::from(twos), 0.0));
     let part = Pair::sum(value, whole.0).plus(Pair(whole.1, 0.0));
     let part = part.scaled(power_of_two(-HALVED)); // at most 0.0014

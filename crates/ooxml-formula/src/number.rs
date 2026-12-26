@@ -136,8 +136,9 @@ fn spelled(whole: u64, power: i32) -> f64 {
     let sixteen = power / 16 * 16;
     let read = Wide { bits: whole, power: 0 };
     let read = read.times(Wide::ten(sixteen)).times(Wide::ten(power - sixteen));
-    #[allow(clippy::cast_precision_loss)] // the second rounding
-    let near = read.bits as f64;
+    let half = |bits: u64| u32::try_from(bits & u64::from(u32::MAX)).map_or(0.0, f64::from);
+    // the second rounding: both halves are exact
+    let near = half(read.bits >> 32) * power_of_two(32) + half(read.bits);
     near * power_of_two(read.power)
 }
 
