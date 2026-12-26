@@ -227,10 +227,12 @@ pub(crate) struct Drawn<'e> {
 /// The runs of `body` (fields and line breaks among them) with their XML, each weighed;
 /// `shape` is on a sheet of `sheet` (a slide, or a layout or master read as one).
 pub(crate) fn drawn_runs<'e>(shape: &Shape<'e>, sheet: Layer, body: &ResolvedBody) -> Vec<Drawn<'e>> {
-    let xml: Vec<&Element> = child(shape.element, "txBody")
-        .into_iter()
-        .flat_map(|b| children(b, "p"))
-        .collect();
+    body_runs(child(shape.element, "txBody"), sheet, body)
+}
+
+/// [`drawn_runs`] of a text body `stated` (a shape's, a table cell's) resolved as `body`.
+pub(crate) fn body_runs<'e>(stated: Option<&'e Element>, sheet: Layer, body: &ResolvedBody) -> Vec<Drawn<'e>> {
+    let xml: Vec<&Element> = stated.into_iter().flat_map(|b| children(b, "p")).collect();
     let mut out = Vec::new();
     for (index, paragraph) in body.paragraphs.iter().enumerate() {
         let elements_of: Vec<&Element> = xml

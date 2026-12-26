@@ -235,6 +235,28 @@ def test_deck_format_takes_the_settings_and_a_catalogue_adds_its_tools(tmp_path)
         assert refused.error.field == "asset"
 
 
+def test_a_minimum_contrast_is_told_by_the_call_that_breaks_it(toolbox):
+    for given in ({"min_contrast": 0}, {"min_contrast": True}, {"min_contrast": 4.5, "min_contrast_large": 22}):
+        with pytest.raises(ValueError, match="between 1 and 21"):
+            deck_format(**given)
+    with pytest.raises(ValueError, match="give min_contrast too"):
+        deck_format(min_contrast_large=3)
+    svg = ("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 100'><rect width='300' height='100' "
+           "fill='#8BC34A'/><text x='20' y='50' font-size='14' fill='#FFFFFF'>Harbour plan</text></svg>")
+
+    def drawn(box):
+        session = box.session()
+        doc = session.open(DECK.read_bytes(), DECK.name)
+        result = box.dispatch(session, "ppt_add_svg", {"doc": doc, "slide": "s:256", "svg": svg,
+                                                       "box": {"x": 40, "y": 300, "w": 300, "h": 100}})
+        assert result.ok, result.error
+        return result.checks
+
+    with Toolbox(TOOLS, formats=[deck_format(min_contrast=4.5)], groups=GROUPS, workers=0) as box:
+        assert [entry["ratio"] for entry in drawn(box)["contrast"]] == [2.1]
+    assert "contrast" not in drawn(toolbox)
+
+
 def test_a_check_of_numbers_on_a_deck_reads_its_texts(toolbox):
     # (a deck's texts are a check of numbers', as 0.1 read them)
     session = toolbox.session()

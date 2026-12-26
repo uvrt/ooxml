@@ -23,30 +23,44 @@
 //! - WCAG 2's ratio ([`ooxml_colour::wcag::ratio`]), held to the threshold, two thirds of it
 //!   for large text (18 pt, or 14 pt bold, at the stored autofit scale).
 //!
-//! One entry per shape, its worst run. Text whose background cannot be told is not among the
-//! measured: it is listed and counted apart (`contrast_unknown`).
-//! Left out: table cells, chart and diagram text, a text colour's own transparency.
+//! - a table cell's text is held to its cell's fill as drawn (its own, else its table style's:
+//!   banding, header, first and last row and column), then the table's own background, then what
+//!   is beneath the table where the cell is drawn ([`tables`]).
+//!
+//! Every text is weighed by [`Weigher::weigh`] from what [`Text`] says of it: its runs' colours
+//! and sizes, and what of its own is drawn behind it. A holder of text not weighed yet (a chart)
+//! is weighed by giving its texts so.
+//!
+//! One entry per shape or cell, its worst run. Text whose background cannot be told is not among
+//! the measured: it is listed and counted apart (`contrast_unknown`).
+//! Left out: chart and diagram text (a changing call says so, `crate::checks`), a text colour's
+//! own transparency.
 //!
 //! Must not: paint, sample a render, read a picture itself, or resolve a colour itself (the resolver's).
 
+mod tables;
+mod templates;
+
 use super::behind_picture::{cells, Frame, Placed, Samples, Seen};
-use crate::call::DeckCall;
-use crate::checks::measured_slide;
+use crate::call::{DeckCall, SmallPictures};
+use crate::checks::Measuring;
+use crate::minimum::MinContrast;
 use crate::read::compact::{drawn_runs, Drawn};
 use crate::read::sheet::{Shape, Sheet};
 use ooxml_base::pyfmt::round2;
 use ooxml_base::Cancel;
-use ooxml_colour::wcag::{held_to, ratio};
+use ooxml_colour::wcag::ratio;
 use ooxml_drawingml::resolve::Resolved;
 use ooxml_drawingml::tree::Node;
-use ooxml_slides::{SlideEntry, EMU_PER_POINT};
+use ooxml_slides::{Deck, SlideEntry, EMU_PER_POINT};
 use ooxml_slides_layout::items::Rect;
 use ooxml_slides_layout::resolve::{Element, Kind, Layer, Paint, ResolvedSlide};
-use ooxml_slides_layout::{resolve_slide, text_inks, SheetContext};
+use ooxml_slides_layout::{resolve_slide, text_inks, Fitting, SheetContext};
 use ooxml_tools::ToolError;
 use serde_json::{Map, Value};
 use std::cell::OnceCell;
 use std::collections::HashMap;
+use templates::Templates;
 
 /// The texts listed per slide, lowest first; `contrast_left_out` counts the rest.
 const PER_SLIDE: usize = 12;
@@ -54,11 +68,10 @@ const PER_SLIDE: usize = 12;
 /// The texts not measured listed per slide; `contrast_unknown_left_out` counts the rest.
 const UNKNOWN_PER_SLIDE: usize = 4;
 
-/// Said with the contrasts: what an entry measures.
+/// Said with the contrasts: what an entry measures; what large text is held to follows it.
 const NOTE: &str = "contrast: measured, lowest first: WCAG 2 ratio of the text's colour as drawn \
 (source: where it comes from) to what is behind it (over: its own fill, a shape beneath, or the \
-background; a gradient's worst stop; alpha blended); large text (18 pt, 14 pt bold) held to 2/3 \
-of the threshold";
+background; a gradient's worst stop; alpha blended); large text (18 pt, 14 pt bold) held to ";
 
 /// Said after [`NOTE`] where an entry was held to a picture.
 const SAMPLED: &str = "; sampled: over a picture, an estimate: the text's box in cells, behind the \
@@ -75,7 +88,7 @@ const LINE: f64 = 1.2;
 /// One cell in this many is left out, the worst first.
 const SPARED: usize = 10;
 /// What is behind text nothing can be told about.
-const UNKNOWN: &str = "unknown";
+pub(crate) const UNKNOWN: &str = "unknown";
 /// What a slide is drawn on, beneath a background that is not opaque: white, as PowerPoint
 /// composites a slide and the drawing draws it (`ooxml_slides_render::document::SLIDE_BASE`;
 /// decision slide-base-white-2026-12-09).
@@ -84,32 +97,48 @@ const SLIDE_BASE: &str = "#FFFFFF";
 /// A colour that may be drawn, `#RRGGBB`, with its opacity.
 pub(crate) type Candidate = (String, f64);
 
-/// One shape's text at its least contrast.
-#[derive(Debug, Clone, PartialEq)]
+/// One shape's or cell's text at its least contrast.
+#[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Contrast {
-    shape: String,
-    text: String,
-    colour: String,
-    behind: String,
-    ratio: Option<f64>,
-    source: String,
-    over: String,
-    large: bool,
+    pub shape: String,
+    /// All its words.
+    pub text: String,
+    pub colour: String,
+    pub behind: String,
+    pub ratio: Option<f64>,
+    pub source: String,
+    pub over: String,
+    pub large: bool,
     /// The cells below the threshold and the cells there are, for text over a picture.
-    sampled: Option<(usize, usize)>,
+    pub sampled: Option<(usize, usize)>,
 }
 
 impl Contrast {
-    fn to_json(&self) -> Value {
+    /// Whether `other` is this text, as hard to read for the same reason.
+    pub fn same(&self, other: &Contrast) -> bool {
+        let what = |c: &Contrast| (c.ratio, c.large, c.ratio.is_none().then(|| c.over.clone()));
+        self.shape == other.shape
+            && self.text == other.text
+            && self.colour == other.colour
+            && self.behind == other.behind
+            && what(self) == what(other)
+    }
+
+    pub fn to_json(&self) -> Map<String, Value> {
         let mut out = Map::new();
         out.insert("shape".into(), Value::from(self.shape.clone()));
-        out.insert("text".into(), Value::from(self.text.clone()));
-        out.insert("color".into(), Value::from(self.colour.clone()));
+        out.insert("text".into(), Value::from(quoted(&self.text)));
+        // (a chart whose own text is not weighed has no one colour)
+        if !self.colour.is_empty() {
+            out.insert("color".into(), Value::from(self.colour.clone()));
+        }
         out.insert("behind".into(), Value::from(self.behind.clone()));
         if let Some(ratio) = self.ratio {
             out.insert("ratio".into(), Value::from(ratio));
         }
-        out.insert("source".into(), Value::from(self.source.clone()));
+        if !self.source.is_empty() {
+            out.insert("source".into(), Value::from(self.source.clone()));
+        }
         out.insert("over".into(), Value::from(self.over.clone()));
         if self.large {
             out.insert("large".into(), Value::from(true));
@@ -117,11 +146,18 @@ impl Contrast {
         if let Some((below, all)) = self.sampled {
             out.insert("sampled".into(), Value::from(format!("{below} of {all} cells below")));
         }
-        Value::Object(out)
+        out
     }
 }
 
-/// `check`'s `contrast` of slides `ids`: each slide's text below `minimum`:1, lowest first, at
+/// The first [`WORDS`] words of `text`.
+fn quoted(text: &str) -> String {
+    let mut words = text.split_whitespace();
+    let first = words.by_ref().take(WORDS).collect::<Vec<_>>().join(" ");
+    first + if words.next().is_some() { "…" } else { "" }
+}
+
+/// `check`'s `contrast` of slides `ids`: each slide's text below `minimum`, lowest first, at
 /// most [`PER_SLIDE`] a slide (`contrast_left_out` the rest), with the note when any is
 /// listed; and apart from it, where there is any, the text whose background cannot be told
 /// (`contrast_unknown`, at most [`UNKNOWN_PER_SLIDE`] a slide, `contrast_unknown_left_out`,
@@ -132,24 +168,20 @@ impl Contrast {
 pub(crate) fn contrast_json(
     call: &DeckCall<'_>,
     ids: &[u32],
-    minimum: f64,
+    minimum: MinContrast,
     cancel: &dyn Cancel,
 ) -> Result<Map<String, Value>, ToolError> {
-    let samples = Samples::new(call.deck, call.checking.pictures, cancel);
+    let weigher = Weigher::new(call.deck, call.measuring(), minimum, call.checking.pictures, cancel);
     let (mut measured, mut unknown) = (Listed::default(), Listed::default());
     let mut sampled = false;
     for entry in ids.iter().filter_map(|id| call.deck.slide(*id)) {
-        let found = slide_contrast(call, entry, minimum, &samples);
+        let found = weigher.slide(entry);
         super::stopped(cancel, "check")?;
         sampled |= found.measured.iter().take(PER_SLIDE).any(|c| c.sampled.is_some());
         measured.add(&found.measured, PER_SLIDE);
         unknown.add(&found.unknown, UNKNOWN_PER_SLIDE);
     }
-    let note = if sampled {
-        format!("{NOTE}{SAMPLED}")
-    } else {
-        NOTE.to_owned()
-    };
+    let note = format!("{NOTE}{}{}", minimum.large_said(), if sampled { SAMPLED } else { "" });
     let mut out = Map::new();
     if measured.entries.is_empty() {
         out.insert("contrast".into(), Value::from(Vec::<Value>::new()));
@@ -170,7 +202,8 @@ impl Listed {
     /// The first `most` of a slide's `found`, the rest counted.
     fn add(&mut self, found: &[Contrast], most: usize) {
         self.left_out += found.len().saturating_sub(most);
-        self.entries.extend(found.iter().take(most).map(Contrast::to_json));
+        self.entries
+            .extend(found.iter().take(most).map(|c| Value::Object(c.to_json())));
     }
 
     /// Into `out` under `name`, with how many are left out and `note`; nothing where none is
@@ -210,148 +243,234 @@ pub(crate) struct Layered {
 
 /// A slide's texts below the threshold, lowest first, and those that cannot be measured.
 #[derive(Default)]
-struct Found {
-    measured: Vec<Contrast>,
-    unknown: Vec<Contrast>,
+pub(crate) struct Found {
+    pub measured: Vec<Contrast>,
+    pub unknown: Vec<Contrast>,
 }
 
-/// The text of a slide's shapes below `minimum`:1.
-fn slide_contrast(call: &DeckCall<'_>, entry: &SlideEntry, minimum: f64, samples: &Samples<'_>) -> Found {
-    let (deck, office) = (call.deck, call.office);
-    let mut found = Found::default();
-    let (Ok(Some(slide)), Ok(Some(context)), Ok(sheet)) = (
-        resolve_slide(deck, office, entry),
-        SheetContext::new(deck, office, &entry.part),
-        Sheet::of(deck, &entry.part),
-    ) else {
-        return found;
-    };
-    let mut drawn: Vec<&Element> = Vec::new();
-    flatten(&slide.elements, &mut drawn);
-    let own: HashMap<&[usize], &Element> = drawn
-        .iter()
-        .filter(|e| e.layer == Layer::Slide)
-        .map(|e| (e.path.as_slice(), *e))
-        .collect();
-    let mut beneath = templates_shown(call, entry, &drawn);
-    let background = background_of(&slide, deck.size());
-    // where the text's lines are, laid out only for a slide with text over a picture
-    let inks: OnceCell<HashMap<Vec<usize>, Rect>> = OnceCell::new();
-    let ink = |path: &[usize]| {
-        inks.get_or_init(|| {
-            measured_slide(deck, entry, call.measuring(), text_inks)
-                .unwrap_or_default()
-                .into_iter()
-                .collect()
-        })
-        .get(path)
-        .copied()
-    };
-    let shapes: Vec<Shape<'_>> = sheet.shapes().into_iter().filter(|s| s.kind() != "grpSp").collect();
-    for shape in &shapes {
-        let address = format!("{}.{}", entry.id, shape.local.as_deref().unwrap_or_default());
-        let bounds = drawn_bounds(&context, &shape.path);
-        let what = what_of(
-            shape.kind(),
-            own.get(shape.path.as_slice()).copied(),
-            &context,
-            &entry.part,
-        );
-        if shape.kind() == "sp" {
-            let area = || ink(&shape.path).or_else(|| bounds.map(|(x, y, w, h)| (x, y, x + w, y + h)));
-            let weighed = Weighed {
-                own: &what,
-                centre: shape_centre(bounds),
-                beneath: &beneath,
-                background: &background,
-            };
-            if let Some(contrast) = shape_contrast(shape, &context, &weighed, &area, samples, minimum) {
-                let contrast = Contrast {
-                    shape: address.clone(),
-                    ..contrast
-                };
-                if contrast.ratio.is_some() {
-                    found.measured.push(contrast);
-                } else {
-                    found.unknown.push(contrast);
-                }
-            }
+/// A slide as its texts are weighed on it: resolved, and as its part lists its shapes.
+#[derive(Clone, Copy)]
+pub(crate) struct Shown<'s> {
+    pub entry: &'s SlideEntry,
+    pub slide: &'s ResolvedSlide,
+    pub context: &'s SheetContext<'s>,
+    pub sheet: &'s Sheet,
+}
+
+/// A text to weigh: its words, its runs as drawn at `scale` (its stored autofit), what of its own
+/// is drawn behind it, topmost first, the centre of its box and where its lines are.
+struct Text<'t> {
+    address: String,
+    words: String,
+    runs: Vec<Drawn<'t>>,
+    scale: f64,
+    own: &'t [Beneath],
+    centre: Option<(f64, f64)>,
+    area: &'t dyn Fn() -> Option<Rect>,
+}
+
+/// What weighs the texts of one version of a deck, slide by slide: how the call measures it, the
+/// minimum, its pictures looked at and its templates read once over all its slides.
+pub(crate) struct Weigher<'d> {
+    deck: &'d Deck,
+    measuring: Measuring<'d>,
+    minimum: MinContrast,
+    samples: Samples<'d>,
+    templates: Templates<'d>,
+}
+
+impl<'d> Weigher<'d> {
+    pub fn new(
+        deck: &'d Deck,
+        measuring: Measuring<'d>,
+        minimum: MinContrast,
+        pictures: Option<&'d dyn SmallPictures>,
+        cancel: &'d dyn Cancel,
+    ) -> Weigher<'d> {
+        Weigher {
+            deck,
+            measuring,
+            minimum,
+            samples: Samples::new(deck, pictures, cancel),
+            templates: Templates::new(deck, measuring.office),
         }
-        beneath.push(Layered { address, bounds, what });
     }
-    found
-        .measured
-        .sort_by(|a, b| a.ratio.unwrap_or(0.0).total_cmp(&b.ratio.unwrap_or(0.0)));
-    found
-}
 
-/// `shape`'s worst run against what is behind it; `None` where it holds no text or every run
-/// reads. `area`: where its lines are on the slide.
-fn shape_contrast(
-    shape: &Shape<'_>,
-    context: &SheetContext<'_>,
-    weighed: &Weighed<'_>,
-    area: &dyn Fn() -> Option<Rect>,
-    samples: &Samples<'_>,
-    minimum: f64,
-) -> Option<Contrast> {
-    let text = shape.text();
-    let words: Vec<&str> = text.split_whitespace().collect();
-    if words.is_empty() {
-        return None;
+    /// The texts of the slide `entry` below the minimum; none where it cannot be resolved.
+    pub fn slide(&self, entry: &SlideEntry) -> Found {
+        let (deck, office) = (self.deck, self.measuring.office);
+        let (Ok(Some(slide)), Ok(Some(context)), Ok(sheet)) = (
+            resolve_slide(deck, office, entry),
+            SheetContext::new(deck, office, &entry.part),
+            Sheet::of(deck, &entry.part),
+        ) else {
+            return Found::default();
+        };
+        self.resolved(Shown {
+            entry,
+            slide: &slide,
+            context: &context,
+            sheet: &sheet,
+        })
     }
-    let quoted =
-        words.iter().take(WORDS).copied().collect::<Vec<_>>().join(" ") + if words.len() > WORDS { "…" } else { "" };
-    let resolved = context.shape(&shape.path)?;
-    let Kind::Shape(look) = &resolved.kind else {
-        return None;
-    };
-    let body = look.text.as_ref()?;
-    let runs = drawn_runs(shape, Layer::Slide, body);
-    let scale = body.properties.font_scale;
-    let cut = OnceCell::new();
-    let look_at = |picture: &Placed| {
-        let cells = cut.get_or_init(|| {
-            let smallest = runs
-                .iter()
-                .filter(|r| r.weight > 0)
-                .map(|r| drawn_size(r, scale))
-                .fold(f64::INFINITY, f64::min);
-            let line = if smallest.is_finite() { smallest } else { 18.0 } * LINE * EMU_PER_POINT;
-            area().map(|area| cells(area, line)).unwrap_or_default()
-        });
-        samples.seen(picture, cells)
-    };
-    let (under, over) = behind(weighed, &look_at);
-    let mut worst: Option<((f64, u8), Contrast)> = None;
-    for run in runs.iter().filter(|r| r.weight > 0) {
-        let Some((colour, source)) = &run.colour else {
-            continue;
+
+    /// [`Weigher::slide`] of a slide resolved before.
+    pub fn resolved(&self, of: Shown<'_>) -> Found {
+        let mut found = Found::default();
+        let mut drawn: Vec<&Element> = Vec::new();
+        flatten(&of.slide.elements, &mut drawn);
+        let own: HashMap<&[usize], &Element> = drawn
+            .iter()
+            .filter(|e| e.layer == Layer::Slide)
+            .map(|e| (e.path.as_slice(), *e))
+            .collect();
+        let mut beneath = self.templates.shown(of.entry, &drawn);
+        let background = background_of(of.slide, self.deck.size());
+        // where the text's lines are, laid out only for a slide with text over a picture
+        let inks: OnceCell<HashMap<Vec<usize>, Rect>> = OnceCell::new();
+        let ink = |path: &[usize]| {
+            inks.get_or_init(|| self.laid(of, text_inks).into_iter().collect())
+                .get(path)
+                .copied()
         };
-        let size = drawn_size(run, scale);
-        let Some(held) = held(&under, &over, colour, held_to(minimum, size, run.bold)) else {
-            continue;
+        let tables = tables::Tables::new(self, of);
+        for shape in of.sheet.shapes().iter().filter(|s| s.kind() != "grpSp") {
+            let address = format!("{}.{}", of.entry.id, shape.local.as_deref().unwrap_or_default());
+            let bounds = drawn_bounds(of.context, &shape.path);
+            let element = own.get(shape.path.as_slice()).copied();
+            let what = [what_of(shape.kind(), element, of.context, &of.entry.part)];
+            let mut weigh = |text: &Text<'_>| found.add(self.weigh(text, &beneath, &background));
+            match shape.kind() {
+                "sp" => {
+                    let area = || ink(&shape.path).or_else(|| bounds.map(|(x, y, w, h)| (x, y, x + w, y + h)));
+                    shape_text(shape, element, of.context, &mut |words, runs, scale| {
+                        weigh(&Text {
+                            address: address.clone(),
+                            words,
+                            runs,
+                            scale,
+                            own: &what,
+                            centre: shape_centre(bounds),
+                            area: &area,
+                        });
+                    });
+                }
+                "graphicFrame" => tables.texts(shape, element, &address, &mut weigh),
+                _ => {}
+            }
+            let [what] = what;
+            beneath.push(Layered { address, bounds, what });
+        }
+        found
+            .measured
+            .sort_by(|a, b| a.ratio.unwrap_or(0.0).total_cmp(&b.ratio.unwrap_or(0.0)));
+        found
+    }
+
+    /// What `measure` makes of a slide laid out as the call measures.
+    fn laid<T>(&self, of: Shown<'_>, measure: impl FnOnce(&Fitting<'_>, &ResolvedSlide, &SheetContext<'_>) -> T) -> T {
+        let fonts = self.measuring.measure(self.deck);
+        measure(
+            &self.measuring.fitting(self.deck, of.entry, &fonts),
+            of.slide,
+            of.context,
+        )
+    }
+
+    /// `text`'s worst run against what is behind it: its own, then what is `beneath` it, then the
+    /// `background`; `None` where every run reads.
+    fn weigh(&self, text: &Text<'_>, beneath: &[Layered], background: &Beneath) -> Option<Contrast> {
+        let cut = OnceCell::new();
+        let look_at = |picture: &Placed| {
+            let cells = cut.get_or_init(|| {
+                let smallest = text
+                    .runs
+                    .iter()
+                    .filter(|r| r.weight > 0)
+                    .map(|r| drawn_size(r, text.scale))
+                    .fold(f64::INFINITY, f64::min);
+                let line = if smallest.is_finite() { smallest } else { 18.0 } * LINE * EMU_PER_POINT;
+                (text.area)().map(|area| cells(area, line)).unwrap_or_default()
+            });
+            self.samples.seen(picture, cells)
         };
-        let key = held.rank;
-        let found = Contrast {
-            shape: String::new(),
-            text: quoted.clone(),
-            colour: colour.clone(),
-            behind: held.behind.to_owned(),
-            ratio: held.ratio,
-            source: source.clone(),
-            over: held.over.to_owned(),
-            large: ooxml_colour::wcag::is_large(size, run.bold),
-            sampled: held.sampled,
+        let weighed = Weighed {
+            own: text.own,
+            centre: text.centre,
+            beneath,
+            background,
         };
-        if worst
-            .as_ref()
-            .is_none_or(|(held, _)| key.0 < held.0 || (key.0 == held.0 && key.1 < held.1))
-        {
+        let (under, over) = behind(&weighed, &look_at);
+        let mut worst: Option<((f64, u8), Contrast)> = None;
+        for run in text.runs.iter().filter(|r| r.weight > 0) {
+            let Some((colour, source)) = &run.colour else {
+                continue;
+            };
+            let size = drawn_size(run, text.scale);
+            let Some(held) = held(&under, &over, colour, self.minimum.held_to(size, run.bold)) else {
+                continue;
+            };
+            let key = held.rank;
+            if worst
+                .as_ref()
+                .is_some_and(|(held, _)| key.0 > held.0 || (key.0 == held.0 && key.1 >= held.1))
+            {
+                continue;
+            }
+            let found = Contrast {
+                shape: text.address.clone(),
+                text: text.words.clone(),
+                colour: colour.clone(),
+                behind: held.behind.to_owned(),
+                ratio: held.ratio,
+                source: source.clone(),
+                over: held.over.to_owned(),
+                large: ooxml_colour::wcag::is_large(size, run.bold),
+                sampled: held.sampled,
+            };
             worst = Some((key, found));
         }
+        worst.map(|(_, found)| found)
     }
-    worst.map(|(_, found)| found)
+}
+
+impl Found {
+    fn add(&mut self, contrast: Option<Contrast>) {
+        if let Some(contrast) = contrast {
+            let kind = if contrast.ratio.is_some() {
+                &mut self.measured
+            } else {
+                &mut self.unknown
+            };
+            kind.push(contrast);
+        }
+    }
+}
+
+/// The words of `shape`, drawn as `element`, with its runs and its stored autofit scale, given to
+/// `weigh`; nothing where it holds no word.
+fn shape_text<'t>(
+    shape: &Shape<'t>,
+    element: Option<&Element>,
+    context: &SheetContext<'_>,
+    weigh: &mut dyn FnMut(String, Vec<Drawn<'t>>, f64),
+) {
+    let words = shape.text();
+    if words.trim().is_empty() {
+        return;
+    }
+    // one not drawn (hidden) is resolved as where it shows
+    let hidden = if element.is_none() {
+        context.shape(&shape.path)
+    } else {
+        None
+    };
+    let Some(Kind::Shape(look)) = element.or(hidden.as_ref()).map(|e| &e.kind) else {
+        return;
+    };
+    if let Some(body) = &look.text {
+        weigh(words, drawn_runs(shape, Layer::Slide, body), body.properties.font_scale);
+    }
 }
 
 /// A run held to what is behind it, below its threshold or not measured.
@@ -418,10 +537,10 @@ fn drawn_size(run: &Drawn<'_>, scale: f64) -> f64 {
     round2(run.size.unwrap_or(18.0) * scale)
 }
 
-/// What a text is weighed against: its shape's own fill, the centre of its shape's box, the
+/// What a text is weighed against: its own fills, topmost first, the centre of its shape's box, the
 /// shapes beneath it (back to front) and the slide's background.
 pub(crate) struct Weighed<'a> {
-    pub own: &'a Beneath,
+    pub own: &'a [Beneath],
     pub centre: Option<(f64, f64)>,
     pub beneath: &'a [Layered],
     pub background: &'a Beneath,
@@ -497,8 +616,10 @@ impl Stack<'_> {
     /// slide's white base; `Err` the address of one that cannot be told.
     fn gather(&mut self, weighed: &Weighed<'_>) -> Result<(), String> {
         let told = |hides: Option<bool>, address: &str| hides.ok_or_else(|| address.to_owned());
-        if told(self.lay(weighed.own, "fill", true), "fill")? {
-            return Ok(());
+        for own in weighed.own {
+            if told(self.lay(own, "fill", true), "fill")? {
+                return Ok(());
+            }
         }
         for other in weighed.beneath.iter().rev() {
             let Some((bx, by, bw, bh)) = other.bounds else {
@@ -678,48 +799,6 @@ pub(crate) fn flatten<'e>(elements: &'e [Element], out: &mut Vec<&'e Element>) {
             _ => out.push(element),
         }
     }
-}
-
-/// The layout's and master's members the slide shows, back to front (master first), each
-/// with its address (`L2.5`, `M0.7`) and its drawn box.
-fn templates_shown(call: &DeckCall<'_>, entry: &SlideEntry, drawn: &[&Element]) -> Vec<Layered> {
-    let (deck, office) = (call.deck, call.office);
-    let layouts = deck.layouts().unwrap_or_default();
-    let masters = deck.masters().unwrap_or_default();
-    let layout = layouts.iter().find(|l| Some(&l.part) == entry.layout.as_ref());
-    let master = layout
-        .and_then(|l| l.master.as_ref())
-        .and_then(|part| masters.iter().find(|m| &m.part == part));
-    let mut sheets = Vec::new();
-    for (layer, template) in [(Layer::Layout, layout), (Layer::Master, master)] {
-        let Some(template) = template else {
-            continue;
-        };
-        let (Ok(sheet), Ok(Some(context))) = (
-            Sheet::of(deck, &template.part),
-            SheetContext::new(deck, office, &template.part),
-        ) else {
-            continue;
-        };
-        let locals: HashMap<Vec<usize>, String> = sheet
-            .shapes()
-            .into_iter()
-            .filter_map(|s| Some((s.path.clone(), s.local?)))
-            .collect();
-        sheets.push((layer, template, locals, context));
-    }
-    drawn
-        .iter()
-        .filter(|e| matches!(e.layer, Layer::Layout | Layer::Master))
-        .filter_map(|e| {
-            let (_, template, locals, context) = sheets.iter().find(|(layer, ..)| *layer == e.layer)?;
-            Some(Layered {
-                address: format!("{}.{}", template.key, locals.get(&e.path)?),
-                bounds: drawn_bounds(context, &e.path),
-                what: drawn_what(e, context, &template.part),
-            })
-        })
-        .collect()
 }
 
 /// The box the member at `path` draws (x, y, w, h), each a whole EMU (ties to even), as 0.1's

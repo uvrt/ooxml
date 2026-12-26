@@ -376,7 +376,10 @@ fn a_word_cut_in_two_is_told_of_its_shape_or_cell_on_a_check_and_of_what_a_call_
             &deck,
             (&touched, &wrote),
             measuring,
-            &minimums,
+            Minimums {
+                text: &minimums,
+                contrast: None,
+            },
             checked,
         ))
     };
