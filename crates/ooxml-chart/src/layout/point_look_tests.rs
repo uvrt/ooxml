@@ -394,6 +394,61 @@ fn a_lone_varied_series_takes_the_accents_point_by_point() {
 }
 
 #[test]
+fn a_lone_series_varies_unless_its_chart_says_not() {
+    let unstated = |by: &ChartRules, xml: &str| laid_by(&xml.replace(r#"<c:varyColors val="0"/>"#, ""), by);
+    for by in [&POWERPOINT, &WORD] {
+        for kind in ["lineChart", "scatterChart", "radarChart"] {
+            let one = chart(kind, false, BARE_CIRCLE);
+            let mut varied = markers(&unstated(by, &one));
+            varied.sort();
+            let accents = ["111111", "222222", "333333", "444444", "555555"];
+            assert_eq!(varied, accents.map(|a| format!("ellipse 12 {a}, {a} 0.5")), "{kind}");
+            // two series: each its own accent
+            let (from, to) = (one.find("<c:ser>").unwrap(), one.find("</c:ser>").unwrap() + 8);
+            let second = one[from..to].replace(r#"idx val="0"/><c:order"#, r#"idx val="1"/><c:order"#);
+            let two = format!("{}{second}{}", &one[..to], &one[to..]);
+            let mut two = markers(&unstated(by, &two));
+            two.sort();
+            assert_eq!(two[..5], ["ellipse 12 111111, 111111 0.5"; 5], "{kind}");
+            assert_eq!(two[5..], ["ellipse 12 222222, 222222 0.5"; 5], "{kind}");
+        }
+    }
+    assert_eq!(
+        markers(&laid("radarChart", false, BARE_CIRCLE)),
+        ["ellipse 12 111111, 111111 0.5"; 5]
+    );
+    // a line with bars beside it, though its plot says to vary
+    let line = chart("lineChart", true, BARE_CIRCLE);
+    let bars = r#"<c:barChart><c:barDir val="col"/><c:varyColors val="0"/><c:ser><c:idx val="1"/><c:order val="1"/><c:spPr><a:solidFill><a:srgbClr val="CCCCCC"/></a:solidFill></c:spPr><c:val><c:numLit><c:ptCount val="1"/><c:pt idx="0"><c:v>2</c:v></c:pt></c:numLit></c:val></c:ser><c:axId val="1"/><c:axId val="2"/></c:barChart>"#;
+    let combined = laid_by(
+        &line.replace("<c:lineChart>", &format!("{bars}<c:lineChart>")),
+        &POWERPOINT,
+    );
+    let combined: Vec<String> = markers(&combined)
+        .into_iter()
+        .filter(|m| m.starts_with("ellipse"))
+        .collect();
+    assert_eq!(combined, ["ellipse 12 111111, 111111 0.5"; 5]);
+}
+
+#[test]
+fn a_line_without_a_width_has_the_automatic_one() {
+    let plain = |colour: &str| format!(r#"<a:ln><a:solidFill><a:srgbClr val="{colour}"/></a:solidFill></a:ln>"#);
+    let series = format!("<c:spPr>{}</c:spPr>", plain("ED8B00"));
+    let round = marker(&format!(
+        r#"<c:symbol val="circle"/><c:size val="12"/><c:spPr>{RED}{}</c:spPr>"#,
+        plain("0000FF")
+    ));
+    let own = point(2, "", &format!("<c:spPr>{}</c:spPr>", plain("00A651")));
+    let drawn = laid("lineChart", false, &format!("{series}{round}{own}"));
+    let mut lines = stretches(&drawn);
+    lines.dedup_by(|a, b| a.0 == b.0);
+    let lines: Vec<&str> = lines.iter().map(|(l, _)| l.as_str()).collect();
+    assert_eq!(lines, ["00A651 1.5", "ED8B00 1.5"]);
+    assert_eq!(markers(&drawn), ["ellipse 12 DA291C, 0000FF 0.5"; 5]);
+}
+
+#[test]
 fn an_automatic_marker_is_the_accent_whatever_the_lines_colour() {
     let drawn = laid("lineChart", false, &format!("{SERIES}{BARE_CIRCLE}"));
     assert_eq!(markers(&drawn), vec!["ellipse 12 111111, 111111 0.5"; 5]);

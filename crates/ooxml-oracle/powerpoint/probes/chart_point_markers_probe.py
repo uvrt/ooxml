@@ -13,7 +13,7 @@ read, and the PDF, which agrees with it, gives the sizes. The observation lists,
 PDF paints in the chart in order: each filled path (`fill`), stroked path (`line`, width in
 points) and text, with its box in points from the chart's left top.
 
-Word draws the same rules (18 of the cases in a made-up document, its window captured
+Word draws the same rules (27 such charts in two made-up documents, their windows captured
 2026-12-26), so ``ooxml-chart`` applies them for both.
 
     python crates/ooxml-oracle/powerpoint/probes/chart_point_markers_probe.py
@@ -95,9 +95,10 @@ def series(kind: str = "line", look: str = LINE, mark: str = MARKER, points: str
             f"{look}{mark}{points}{labels}{data}{end}</c:ser>")
 
 
-def chart(kind: str = "line", vary: int = 0, legend: bool = False, before: str = "", own: str | None = None,
+def chart(kind: str = "line", vary: int | None = 0, legend: bool = False, before: str = "", own: str | None = None,
           **parts) -> str:
-    body = f'<c:varyColors val="{vary}"/>{own or series(kind, **parts)}'
+    varied = "" if vary is None else f'<c:varyColors val="{vary}"/>'
+    body = varied + (own or series(kind, **parts))
     body = {"line": f'<c:lineChart><c:grouping val="standard"/>{body}<c:marker val="1"/>',
             "bar": f'<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>{body}',
             "scatter": f'<c:scatterChart><c:scatterStyle val="lineMarker"/>{body}',
@@ -137,9 +138,23 @@ def second(**parts) -> str:
     return series() + series(values=LOW, index=1, **parts)
 
 
-def bar(points: str = "", vary: int = 0) -> str:
-    return chart("bar", vary, True, look=shape(fill("888888")), mark="",
+def bar(points: str = "", vary: int | None = 0, look: str = shape(fill("888888"))) -> str:
+    return chart("bar", vary, True, look=look, mark="",
                  points=points.replace("<c:bubble3D", '<c:invertIfNegative val="0"/><c:bubble3D'))
+
+
+def varying(kind: str, vary: int | None, bars: bool) -> str:
+    """A series of automatic markers and line, alone or with bars on axes of their own beside it."""
+    alone = chart(kind, vary, look="", mark=CIRCLE)
+    if not bars:
+        return alone
+    axes = "".join(
+        f'<c:{name}><c:axId val="{own}"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="1"/>'
+        f'<c:axPos val="{side}"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="none"/>'
+        f'<c:crossAx val="{other}"/><c:crosses val="autoZero"/></c:{name}>'
+        for name, own, other, side in (("catAx", 3, 4, "b"), ("valAx", 4, 3, "r")))
+    plot = BARS.replace('axId val="1"', 'axId val="3"').replace('axId val="2"', 'axId val="4"')
+    return alone.replace("<c:layout/>", "<c:layout/>" + plot).replace("</c:plotArea>", axes + "</c:plotArea>")
 
 
 CASES: dict[str, str] = {
@@ -178,19 +193,23 @@ CASES: dict[str, str] = {
     "combined-with-bars": chart(before=BARS, points=point(2, LARGE, SEGMENT)),
     # automatic looks
     "vary-nothing-stated": chart(vary=1, look="", mark=""),
-    "vary-circles": chart(vary=1, look="", mark=CIRCLE),
     "vary-series-line": chart(vary=1, mark=CIRCLE),
     "vary-series-marker": chart(vary=1, look=""),
     "vary-own-points": chart(vary=1, look="", mark=CIRCLE,
                              points=point(2, marker(None, 24, fill(RED))) + point(3, "", shape(WIDE))),
     "vary-two-series": chart(vary=1, own=series(look="", mark=CIRCLE)
                              + series(look="", mark=CIRCLE, values=LOW, index=1)),
-    "vary-scatter": chart("scatter", 1, look="", mark=CIRCLE),
-    "vary-radar": chart("radar", 1, look="", mark=CIRCLE),
+    "vary-absent-bar": bar(vary=None, look=""),
+    "vary-absent-two-series-radar": chart("radar", None, own=series("radar", look="", mark=CIRCLE)
+                                          + series("radar", look="", mark=CIRCLE, values=LOW, index=1)),
+    **{f"vary-{'absent' if vary is None else vary}-{kind}{'-with-bars' if bars else ''}": varying(kind, vary, bars)
+       for bars in (False, True) for kind in ("line", "scatter", "radar") for vary in (None, 0, 1)},
     "series-automatic-marker": chart(mark=CIRCLE),
     "series-marker-no-line": chart(mark=marker("circle", 14, fill(RED), NO_LINE)),
     "series-marker-no-size": chart(mark=marker("circle")),
     "series-line-width-only": chart(look=shape('<a:ln w="38100"/>'), mark=CIRCLE),
+    "series-line-no-width": chart(look=shape(f"<a:ln>{fill(ORANGE)}</a:ln>"),
+                                  mark=marker("circle", 12, fill(ORANGE), f"<a:ln>{fill(BLUE)}</a:ln>")),
     # labels beside a larger marker, and beside none
     "labels-unstated": chart(points=TWO_LARGE, labels=labels()),
     **{f"labels-{p}": chart(points=TWO_LARGE, labels=labels(p)) for p in ("t", "b", "l", "ctr")},
@@ -220,17 +239,20 @@ ANSWER = {
     "marker_symbol": "the series' where the point names none or auto; a series' none stays none",
     "marker_size": "the point's; without one the series' where the point names no symbol, else 5 pt",
     "marker_look": "c:marker/c:spPr replaces the series' whole: a fill or line it leaves out is the series' accent "
-                   "(0.5 pt), a line's width without a colour in the accent; without c:spPr the series' look",
+                   "(0.5 pt; a line's colour without a width 0.5 pt too), a line's width without a colour in the "
+                   "accent; without c:spPr the series' look",
     "marker_and_c_spPr": "the point's own c:spPr leaves its marker as it is",
     "segment": "the point's c:spPr replaces the series' for the line that ends at it (a radar's first point closes "
-               "the ring): no a:ln is the accent at 1.5 pt, a width alone the accent, noFill a gap",
-    "vary_colors": "with one series: markers without c:spPr and lines without a colour take the accents by point, "
+               "the ring): no a:ln is the accent at 1.5 pt, a width alone the accent, a colour alone 1.5 pt (a series' too), "
+               "noFill a gap",
+    "vary_colors": "1 or absent, with one series in the whole chart (bars beside it, and nothing varies): markers without c:spPr and lines without a colour take the accents by point, "
                    "unstated symbols the cycle",
     "series_automatic_marker": "the series' accent, whatever colour its line has",
     "labels": "line and scatter: off the point's own marker (one without: as a 5 pt one); radar: off the series'",
     "legend_not_followed": "one series and any point with a c:marker or c:spPr: the legend lists the categories, "
                            "each with its point's look, in bar charts too and with varyColors 0; a c:dPt without "
                            "either, or two series: the series. Its markers are 6 pt for 12 and 20 pt ones",
+    "bars_not_followed": "one bar series without c:varyColors varies too",
     "sizes_not_followed": "a series' marker without c:size is 5 pt, without c:marker 7 pt; a series' line with a "
                           "width and no colour has that width",
 }

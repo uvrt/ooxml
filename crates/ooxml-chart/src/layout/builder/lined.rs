@@ -94,7 +94,7 @@ impl Builder<'_> {
             colour: accent.unwrap_or_else(|| item.colour.clone()),
         };
         item.marker = self.marker_look(source.marker.as_ref(), None, &automatic);
-        let varied = self.vary_colors() && !self.style.accents.is_empty();
+        let varied = self.lone_and_varied() && !self.style.accents.is_empty();
         if varied {
             self.vary_points(item, source, stated.is_none());
         }
@@ -108,6 +108,12 @@ impl Builder<'_> {
             };
             self.read_point_style(item, source, point, &own);
         }
+    }
+
+    /// Whether the chart has one series, whose points take the accents in turn unless it states
+    /// that they do not. A combination chart's never do.
+    fn lone_and_varied(&self) -> bool {
+        self.plot.vary_colors != Some(false) && self.plots.iter().map(|p| p.series.len()).sum::<usize>() == 1
     }
 
     /// The accents a lone series' points take in turn, each its marker's and the line's to it,
@@ -150,14 +156,19 @@ impl Builder<'_> {
         }
     }
 
-    /// The line `stated` draws, in `colour` where it states none: at its own width then only
-    /// with `width_drawn`. `None` for a stated no line.
+    /// The line `stated` draws, automatic in the colour (`colour`) and the width it leaves out:
+    /// without a colour, its own width only with `width_drawn`. `None` for a stated no line.
     fn line_look(&self, stated: Option<&source::Outline>, colour: &Colour, width_drawn: bool) -> Option<Outline> {
         if no_fill_outline(stated) {
             return None;
         }
         let mut line = match self.resolve.outline(stated) {
-            Some(o) if o.fill.is_some() => o,
+            Some(mut o) if o.fill.is_some() => {
+                if stated.is_some_and(|s| s.width.is_none()) {
+                    o.width = DEFAULT_LINE_SERIES_WIDTH_EMU;
+                }
+                o
+            }
             other => {
                 let width = other.filter(|_| width_drawn).map(|o| o.width);
                 Outline::solid(width.unwrap_or(DEFAULT_LINE_SERIES_WIDTH_EMU), colour.clone())
@@ -206,6 +217,9 @@ impl Builder<'_> {
         }
         let coloured = |mut line: Outline| {
             line.fill = line.fill.or_else(|| Some(Fill::Solid(automatic.clone())));
+            if stated.is_some_and(|s| s.width.is_none()) {
+                line.width = DEFAULT_MARKER_OUTLINE_EMU;
+            }
             line
         };
         let line = self.resolve.outline(stated).map(coloured);

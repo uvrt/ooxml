@@ -76,7 +76,7 @@ reason = "a negative horizontal bar's outside-end label stands left of the bar, 
 
 [[decision]]
 id = "chart-point-markers-2026-12-26"
-reason = "in line, scatter and radar charts a data point's c:marker draws its own marker and its c:spPr the line that ends at it, each taking from the series or the automatic look what it leaves out; a lone series with varyColors takes the accents by point; an automatic marker is the series' accent, not its line's colour; a line chart's label stands where c:dLblPos says and off its own point's marker (powerpoint/observations/chart-point-markers.json; Word the same); 0.3.10 drew every point as its series and every line chart label at the right; round 80, lane markers, main's approval"
+reason = "in line, scatter and radar charts a data point's c:marker draws its own marker and its c:spPr the line that ends at it, each taking from the series or the automatic look what it leaves out; the only series of a chart takes the accents by point unless varyColors is 0; a series' or point's line with a colour and no width has that line's automatic width, 1.5 pt, a marker's outline 0.5 pt, where a bar's outline, whose automatic look is no line, has a shape's 0.75 pt (chart-line-default-width-2026-12-08); an automatic marker is the series' accent, not its line's colour; a line chart's label stands where c:dLblPos says and off its own point's marker (powerpoint/observations/chart-point-markers.json; Word the same); 0.3.10 drew every point as its series and every line chart label at the right; round 80, lane markers, main's approval"
 
 [[decision]]
 id = "chart-region-dates-2026-12-25"
