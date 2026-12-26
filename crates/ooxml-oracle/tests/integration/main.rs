@@ -46,6 +46,7 @@ mod slides_many;
 mod slides_model;
 mod slides_paths;
 mod slides_placeholder_refs;
+mod slides_same;
 mod slides_scales;
 mod slides_spacing;
 mod slides_superscript;

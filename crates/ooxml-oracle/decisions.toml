@@ -203,6 +203,10 @@ id = "embedded-not-on-host-2026-12-02"
 reason = "a family a deck embeds and the host has installed is drawn from the host (font-embedded-vs-installed.json); lane ph4-r1, main's ruling"
 
 [[decision]]
+id = "equal-differences-once-2026-12-26"
+reason = "ppt_compare_slides tells a difference two or more matched shapes have alike (property, level, value here, value expected) in one entry (shapes, more) with one fix a tool that names them all, and a text only one side has, or other paragraph levels, in one line (property text); its reference's slide is taken by $ref. check's misaligned and a changing call's layout facts tell an offset three or more alike shapes share, three quarters of those near their line, once (more), and the shape that departs from it with the fix that gives it the shared offset. 0.1 gave one entry a shape; round 80, lane same, main's ruling"
+
+[[decision]]
 id = "fallback-follows-windows-2026-12-03"
 reason = "font fallback follows Windows PowerPoint for every script (observations/windows/); the user's decision"
 
