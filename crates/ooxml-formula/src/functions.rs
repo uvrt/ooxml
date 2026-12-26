@@ -121,7 +121,7 @@ const fn choose(name: &'static str, least: u8, most: u8, values: u8, next: Next)
 }
 
 /// The functions, by name. `IFNA` alone is `#NAME?` in a file.
-static TABLE: [Function; 72] = [
+static TABLE: [Function; 73] = [
     numeric("ABS", 1, 1, |v| Ok(Value::Number(number(value(v, 0))?.abs()))),
     row(
         "AND",
@@ -211,6 +211,13 @@ static TABLE: [Function; 72] = [
     read("UPPER", 1, 1, |r, a| strings::case(r, a, true)).within(|_| In::Each),
     numeric("VALUE", 1, 1, |v| strings::value(value(v, 0))),
     read("VLOOKUP", 3, 4, |r, a| lookup::table(r, a, false)).within(table),
+    read("_xlfn.XLOOKUP", 3, 6, |r, a| lookup::xlookup(r, a)).within(|place| {
+        if matches!(place, 1 | 2) {
+            In::Array
+        } else {
+            In::Plain
+        }
+    }),
     read("YEAR", 1, 1, |r, a| dates::part(r, a, |date| date.year)).within(|_| In::Each),
 ];
 

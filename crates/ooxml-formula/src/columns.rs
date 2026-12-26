@@ -243,6 +243,16 @@ impl Column {
         lines.take_while(move |line| *line <= last)
     }
 
+    /// The same, from `last` up.
+    pub(crate) fn lines_up<'c>(&'c self, key: &Key, last: u32) -> impl Iterator<Item = u32> + 'c {
+        let lines = self.keys.get(key).filter(|lines| lines.first <= last).into_iter();
+        lines.flat_map(move |lines| {
+            let more = lines.more.partition_point(|line| *line <= last);
+            let more = lines.more.iter().take(more).rev().copied();
+            more.chain(std::iter::once(lines.first))
+        })
+    }
+
     /// How many lines hold `key`, up to `last`: found by halves, however many there are.
     pub(crate) fn count(&self, key: &Key, last: u32) -> u32 {
         let Some(lines) = self.keys.get(key).filter(|lines| lines.first <= last) else {

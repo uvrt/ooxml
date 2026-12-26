@@ -76,6 +76,10 @@ const READ_IT: &[&str] = &[
     "_xlfn.TEXTJOIN(D!A1:A3,1/0,1)",
     "TEXT(1/0,D!A1)",
     "VALUE(D!A1)",
+    "_xlfn.XLOOKUP(1/0,D!A2:A3,D!A1:A2)",
+    "_xlfn.XLOOKUP(1,D!A1:A3,D!B1:B3)",
+    "_xlfn.XLOOKUP(1,D!A2,D!A2,0,D!A1)",
+    "_xlfn.XLOOKUP(9,D!A2,D!A2,D!A1)",
 ];
 
 #[test]
@@ -97,6 +101,7 @@ fn not_calculated_wins_over_errors_and_is_never_swallowed() {
     assert_eq!(sheets.of("IF(FALSE,D!A1,3)"), Value::Number(3.0));
     assert_eq!(sheets.of("IFERROR(4,D!A1)"), Value::Number(4.0));
     assert_eq!(sheets.of("INDEX(D!A1:A3,2)"), Value::Number(1.0));
+    assert_eq!(sheets.of("_xlfn.XLOOKUP(1,D!A2:A3,D!A2:A3,D!A1)"), Value::Number(1.0));
     assert_eq!(sheets.of("IF(TRUE,5,{1,2})+IF(FALSE,NOSUCH(1),1)"), Value::Number(6.0));
 }
 
@@ -873,6 +878,7 @@ impl Made {
             26 => format!("SUMPRODUCT(MAX(({a})*{area}),VLOOKUP({b},{like},ROW(A1:A2),0))"),
             27 => format!("MATCH({a},INDEX({area}&{b},0),{})", self.below(2)),
             28 => format!("SUMPRODUCT(IFERROR({a},{area}),ABS(INDEX(({b})*{like},1)))"),
+            29 => format!("_xlfn.XLOOKUP({a},{area},{like},{b},{})", self.below(3)),
             32 => format!("LEFT({a},{})&TEXT({b},\"0.0\")", self.below(3)),
             33 => format!("_xlfn.TEXTJOIN({a},{b},{area},{like})"),
             34 => format!("SUMPRODUCT(LEN(MID({area},{},2)))", self.below(3)),
@@ -940,6 +946,7 @@ fn elements_count_and_stop_from_the_first_whatever_goes_through_them() {
         "SUM(INDEX((D!A:A=\"\")*1,0))",
         "MATCH(-1,INDEX(ROW(D!A:A)*1,0),0)",
         "SUMPRODUCT(LEN(ROW(D!A:A)))",
+        "_xlfn.XLOOKUP(-1,ROW(D!A:A)*1,ROW(D!A:A),2)",
     ] {
         sheets.formula(at(1, 1, 1), text);
         let run = |cells, looks| {

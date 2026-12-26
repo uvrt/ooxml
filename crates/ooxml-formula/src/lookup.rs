@@ -1,4 +1,4 @@
-//! Owns: `MATCH`, `VLOOKUP`, `HLOOKUP` and `INDEX`: a value found in one row or column of a
+//! Owns: `MATCH`, `VLOOKUP`, `HLOOKUP`, `XLOOKUP` and `INDEX`: a value found in one row or column of a
 //! range or array, and what stands at the place found.
 //!
 //! Must not: find a value otherwise than Excel was measured to: in a range that is out of
@@ -176,16 +176,7 @@ pub(crate) fn index(reader: &mut dyn Reader, arguments: &[Operand]) -> Result<Op
         Operand::Array(array) => return part(reader, array, row, column),
         value => return Ok(value.clone()),
     };
-    let mut found = *area;
-    if let Some(row) = row {
-        found.first.row = area.first.row + row;
-        found.last.row = found.first.row;
-    }
-    if let Some(column) = column {
-        found.first.column = area.first.column + column;
-        found.last.column = found.first.column;
-    }
-    Ok(Operand::Area(found))
+    Ok(Operand::Area(narrowed(*area, row, column)))
 }
 
 /// A row, a column or an element of an array, or all of it.
@@ -273,10 +264,10 @@ fn find(reader: &mut dyn Reader, wanted: &Value, area: &Area, search: Search) ->
     if search == Search::Exact {
         return match (wanted, Key::of(wanted, reader.setup().en_us)) {
             (Value::Text(t), Some(key)) if !text::strange(t) && !t.contains(['*', '?', '~']) => {
-                exact(reader, wanted, &key, area, last)
+                exact(reader, wanted, &key, area, false)
             }
             (Value::Text(t), _) => like(reader, t, area),
-            (_, Some(key)) => exact(reader, wanted, &key, area, last),
+            (_, Some(key)) => exact(reader, wanted, &key, area, false),
             (_, None) => Ok(None),
         };
     }
@@ -334,21 +325,262 @@ fn ordered(
     Ok(best)
 }
 
-/// The first line equal to `wanted`: a number to the bit, text case aside.
-fn exact(reader: &mut dyn Reader, wanted: &Value, key: &Key, area: &Area, last: u32) -> Result<Option<u32>, Halt> {
+/// The first line equal to `wanted`, or the last (`back`): a number to the bit, text case aside.
+fn exact(reader: &mut dyn Reader, wanted: &Value, key: &Key, area: &Area, back: bool) -> Result<Option<u32>, Halt> {
+    let last = line(area, area.last);
     let column = reader.column(area, Want::Keys)?;
     let mut found = None;
-    for line in column.lines(key, last) {
+    let (mut down, mut up) = (column.lines(key, last), column.lines_up(key, last));
+    while let Some(line) = if back { up.next() } else { down.next() } {
         let value = reader.cell(at_line(area, line))?;
         if kind(&value) == kind(wanted) && text::same(&value, wanted)? {
             found = Some(line);
             break;
         }
     }
-    if matches!(key, Key::Text(_)) && !column.sure(key, found.unwrap_or(last)) {
+    if matches!(key, Key::Text(_)) && !column.sure(key, found.filter(|_| !back).unwrap_or(last)) {
         return Err(Fault::Unmeasured("text_compare").into());
     }
     Ok(found)
+}
+
+/// How `XLOOKUP` looks for a value.
+#[derive(Clone, Copy)]
+struct Sought {
+    /// Equal, or else the nearest that is less or greater; `None` for a pattern.
+    how: Option<Ordering>,
+    /// The last of those that are found, not the first.
+    back: bool,
+    /// The range is said to be in order, up or down: Excel then looks by halves.
+    order: Option<Ordering>,
+}
+
+/// `XLOOKUP`: a reference to the row or column of the third argument beside the value found.
+pub(crate) fn xlookup(reader: &mut dyn Reader, arguments: &[Operand]) -> Result<Operand, Halt> {
+    let wanted = reader.value(argument(arguments, 0))?;
+    let (looked_in, given) = (argument(arguments, 1), argument(arguments, 2));
+    let looked = reader.view(looked_in)?;
+    if let Operand::Area(area) = given {
+        reader.column(area, Want::Cells)?;
+    }
+    let how = reader.value(argument(arguments, 4))?;
+    let from = match argument(arguments, 5) {
+        Operand::Missing => Value::Number(1.0),
+        from => reader.value(from)?,
+    };
+    if let Value::Error(e) = wanted {
+        return Err(Fault::Error(e).into());
+    }
+    area(looked_in)?;
+    area(given)?;
+    let (how, from) = (number(&how)?.floor(), number(&from)?.floor());
+    let (rows, columns) = (looked.size().rows, looked.size().columns);
+    let size = Size::of(given).unwrap_or(Size::ONE);
+    let fits = (columns == 1 && rows == size.rows) || (rows == 1 && columns == size.columns);
+    let down = columns == 1 && rows == size.rows;
+    let how = match how {
+        0.0 => Some(Ordering::Equal),
+        -1.0 => Some(Ordering::Less),
+        1.0 => Some(Ordering::Greater),
+        2.0 => None,
+        _ => return Err(VALUE),
+    };
+    let (back, order) = match from {
+        1.0 => (false, None),
+        -1.0 => (true, None),
+        2.0 if how.is_some() => (false, Some(Ordering::Less)),
+        -2.0 if how.is_some() => (false, Some(Ordering::Greater)),
+        _ => return Err(VALUE),
+    };
+    if !fits {
+        return Err(VALUE);
+    }
+    // a pattern is a text's alone
+    let how = match wanted {
+        Value::Text(_) => how,
+        _ => how.or(Some(Ordering::Equal)),
+    };
+    let sought = Sought { how, back, order };
+    let Some(line) = sought_in(reader, &wanted, looked_in, &looked, sought)? else {
+        return match argument(arguments, 3) {
+            Operand::Missing => Err(NOT_FOUND),
+            instead => Ok(instead.clone()),
+        };
+    };
+    let (row, column) = if down { (Some(line), None) } else { (None, Some(line)) };
+    match given {
+        Operand::Area(area) => Ok(Operand::Area(narrowed(*area, row, column))),
+        Operand::Array(array) => part(reader, array, row, column),
+        value => Ok(value.clone()),
+    }
+}
+
+/// A row or column of a range, or a cell.
+fn narrowed(mut area: Area, row: Option<u32>, column: Option<u32>) -> Area {
+    if let Some(row) = row {
+        area.first.row += row;
+        area.last.row = area.first.row;
+    }
+    if let Some(column) = column {
+        area.first.column += column;
+        area.last.column = area.first.column;
+    }
+    area
+}
+
+/// The line `sought`, by what a range is known for where that says it, or value by value.
+fn sought_in(
+    reader: &mut dyn Reader,
+    wanted: &Value,
+    operand: &Operand,
+    view: &View<'_>,
+    sought: Sought,
+) -> Result<Option<u32>, Halt> {
+    if let (Operand::Area(area), None, Some(kind)) = (operand, sought.order, kind(wanted)) {
+        let key = Key::of(wanted, reader.setup().en_us);
+        match (sought.how, key) {
+            (Some(Ordering::Equal), Some(key)) if !matches!(wanted, Value::Text(t) if text::strange(t)) => {
+                return exact(reader, wanted, &key, area, sought.back);
+            }
+            (Some(how @ (Ordering::Less | Ordering::Greater)), _) => {
+                let column = reader.column(area, Want::Order)?;
+                let (lines, in_order) = column.ordered(kind, line(area, area.last));
+                if in_order {
+                    if let Some(line) = nearest(reader, wanted, area, lines, how, sought.back)? {
+                        return Ok(Some(line));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    each_line(reader, wanted, view, sought)
+}
+
+/// The places among `lines`, of one kind and going up, of those equal to `value`: the first, and
+/// the one past the last.
+fn among(reader: &mut dyn Reader, value: &Value, area: &Area, lines: &[u32]) -> Result<(usize, usize), Halt> {
+    let mut before = |equal: bool| {
+        let (mut from, mut to) = (0, lines.len());
+        while from < to {
+            let middle = (from + to) / 2;
+            let Some(line) = lines.get(middle) else { break };
+            let order = text::ordered(&reader.cell(at_line(area, *line))?, value)?;
+            if order.is_lt() || (equal && order.is_eq()) {
+                from = middle + 1;
+            } else {
+                to = middle;
+            }
+        }
+        Ok::<_, Halt>(from)
+    };
+    Ok((before(false)?, before(true)?))
+}
+
+/// The line of `lines` that is equal or else nearest; `None` where that is of another kind, or
+/// there is none.
+fn nearest(
+    reader: &mut dyn Reader,
+    wanted: &Value,
+    area: &Area,
+    lines: &[u32],
+    how: Ordering,
+    back: bool,
+) -> Result<Option<u32>, Halt> {
+    let (mut first, mut past) = among(reader, wanted, area, lines)?;
+    if first == past {
+        let near = if how.is_lt() { first.checked_sub(1) } else { Some(first) };
+        let Some(line) = near.and_then(|near| lines.get(near)) else {
+            return Ok(None);
+        };
+        let value = reader.cell(at_line(area, *line))?;
+        (first, past) = among(reader, &value, area, lines)?;
+    }
+    let found = if back { past.checked_sub(1) } else { Some(first) };
+    Ok(found.and_then(|at| lines.get(at)).copied())
+}
+
+/// How two values stand, of whatever kinds: numbers before text before logical values.
+fn across_kinds(a: &Value, b: &Value) -> Result<Ordering, Fault> {
+    match kind(a).cmp(&kind(b)) {
+        Ordering::Equal => text::ordered(a, b),
+        order => Ok(order),
+    }
+}
+
+/// Whether `value` is one that is `sought`, or may be the nearest; blanks and errors are not.
+fn may_be(reader: &mut dyn Reader, value: &Value, wanted: &Value, how: Option<Ordering>) -> Result<bool, Halt> {
+    Ok(match (value, wanted, how) {
+        (Value::Text(t), Value::Text(pattern), None) => reader.like(pattern, t)?,
+        (_, _, None) => false,
+        (value, Value::Blank, _) => *value == Value::Blank,
+        (value, ..) if kind(value).is_none() => false,
+        (value, wanted, Some(Ordering::Equal)) => kind(value) == kind(wanted) && text::same(value, wanted)?,
+        (value, wanted, Some(how)) => {
+            let order = across_kinds(value, wanted)?;
+            order.is_eq() || order == how
+        }
+    })
+}
+
+/// The line `sought` of a row or column, by looking at each.
+fn each_line(reader: &mut dyn Reader, wanted: &Value, view: &View<'_>, sought: Sought) -> Result<Option<u32>, Halt> {
+    let unknown = || Halt::from(Fault::Unmeasured("lookup_order"));
+    let blank = *wanted == Value::Blank;
+    let near = sought.how.filter(|how| how.is_ne() && !blank);
+    if blank && sought.order.is_some() {
+        return Err(unknown());
+    }
+    let size = view.size();
+    let across = size.rows == 1;
+    let lines = if across { size.columns } else { view.held() };
+    let (mut first, mut last, mut best) = (None, None, None::<Value>);
+    let mut before: Option<Value> = None;
+    for line in 0..lines {
+        if line % 8 == 0 {
+            reader.elements(8)?;
+        }
+        let value = if across { view.get(0, line) } else { view.get(line, 0) };
+        if let Some(order) = sought.order {
+            let found = before.as_ref().map_or(Ok(order), |b| text::ordered(b, &value))?;
+            if kind(&value).is_none() || kind(&value) != kind(wanted) || found == order.reverse() {
+                return Err(unknown());
+            }
+            before = Some(value.clone());
+        }
+        if !may_be(reader, &value, wanted, sought.how)? {
+            continue;
+        }
+        let nearer = match (&best, near) {
+            (None, _) => Ordering::Less,
+            (Some(_), None) => Ordering::Equal,
+            (Some(best), Some(Ordering::Less)) => across_kinds(best, &value)?,
+            (Some(best), Some(_)) => across_kinds(&value, best)?,
+        };
+        match nearer {
+            Ordering::Less => (first, last, best) = (Some(line), Some(line), Some(value)),
+            Ordering::Equal => last = Some(line),
+            Ordering::Greater => {}
+        }
+        if near.is_none() && !sought.back && sought.order.is_none() {
+            break;
+        }
+    }
+    if blank && first.is_none() && sought.how == Some(Ordering::Less) {
+        return Err(unknown()); // a blank stands after some of the kinds
+    }
+    // the rows after those held are as the last of them
+    let last = last.map(|line| {
+        if !across && line + 1 == lines {
+            size.rows - 1
+        } else {
+            line
+        }
+    });
+    if sought.order.is_some() && first != last {
+        return Err(unknown()); // which of the equal ones, the halves say
+    }
+    Ok(if sought.back { last } else { first })
 }
 
 /// The first text like a pattern.

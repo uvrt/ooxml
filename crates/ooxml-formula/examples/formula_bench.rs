@@ -201,6 +201,8 @@ fn lookups() {
         "VLOOKUP(A#,A$1:B$50000,2,FALSE)",
         "VLOOKUP(A#,A$1:B$50000,2)",
         "INDEX(B:B,MATCH(A#,A:A,0))",
+        "_xlfn.XLOOKUP(A#,A$1:A$50000,B$1:B$50000)",
+        "_xlfn.XLOOKUP(A#,A$1:A$50000,B$1:B$50000,0,-1)",
         "TEXT(A#,\"#,##0.00\")&LEFT(B#,2)",
         "COUNTIF(A$1:A$50000,A#)",
         "COUNTIF(A$1:A#,A#)",
