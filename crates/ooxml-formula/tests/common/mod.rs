@@ -7,7 +7,7 @@ use ooxml_formula::{
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-/// Sheets 1 (`R`), 2 (`D`) and 3 (`E`), and one name (`Rates`, over `D!C1:C6`).
+/// Sheets 1 (`R`), 2 (`D`), 3 (`E`) and 4 (`F`), and one name (`Rates`, over `D!C1:C6`).
 #[derive(Default)]
 pub struct Sheets {
     pub cells: BTreeMap<Cell, Content>,
@@ -124,6 +124,7 @@ impl Cells for Sheets {
             "R" => Ok(1),
             "D" | "d" => Ok(2),
             "E" => Ok(3),
+            "F" => Ok(4),
             _ => Err(Reason::Reference),
         }
     }

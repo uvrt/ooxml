@@ -17,62 +17,65 @@ fn cause(value: &Value) -> (Reason, &str, Cell) {
     }
 }
 
+/// Formulas that read `D!A1`, which is not calculated, errors beside it.
+const READ_IT: &[&str] = &[
+    "D!A1+1",
+    "1/0+D!A1",
+    "D!A1+1/0",
+    "IFERROR(D!A1,0)",
+    "IFERROR(1/0,D!A1)",
+    "IF(D!A1,1,2)",
+    "IF(TRUE,D!A1)",
+    "AND(D!A1:A3)",
+    "OR(TRUE,D!A1:A3)",
+    "AND(FALSE,D!A1)",
+    "MIN(D!A1:A3)",
+    "MAX(D!A1:A3)",
+    "SUM(1/0,D!A1:A3)",
+    "COUNT(D!A1:A3)",
+    "COUNTA(D!A1)",
+    "AVERAGE(D!A2,D!A1)",
+    "NOT(D!A1)",
+    "ROUND(1,D!A1)",
+    "D!A1",
+    "D!A1:A3",
+    "SUM(D!A:A)",
+    "-D!A1%",
+    "D!A1&\"x\"",
+    "D!A1=D!A1",
+    "ISERROR(D!A1)",
+    "_xlfn.IFNA(D!A1,0)",
+    "COUNTIF(D!A1:A3,1)",
+    "COUNTBLANK(D!A1:A3)",
+    "SUMIF(D!A2:A3,1,D!A1:A2)",
+    "AVERAGEIFS(D!B1:B3,D!B1:B3,1,D!A1:A3,1)",
+    "MATCH(1,D!A1:A3,0)",
+    "MATCH(1,D!A2:A3,D!A1)",
+    "VLOOKUP(1,D!A1:B3,2,FALSE)",
+    "INDEX(D!A1:A3,1)",
+    "SUM(INDEX(D!A1:B3,0,1))",
+    "YEAR(D!A1)",
+    "DATE(\"x\",1,D!A1)",
+    "EDATE(TRUE,D!A1)",
+    "EOMONTH(D!A1:A3,1)",
+    "ROW(INDEX(D!B1:B9,D!A1))",
+    "SUMPRODUCT(D!A1:A3)",
+    "SUMPRODUCT(1/0,D!A1:A3)",
+    "SUMPRODUCT(D!A2:A3,D!A1:A3)",
+    "SUMPRODUCT(D!A2:A3*D!A1)",
+    "SUMPRODUCT(--ISERROR(D!A1:A3))",
+    "ROWS(D!A1:A3*1)",
+    "MAX(INDEX(D!A1:A3*1,2))",
+];
+
 #[test]
 fn not_calculated_wins_over_errors_and_is_never_swallowed() {
     let mut sheets = Sheets::default();
     sheets.formula(at(2, 1, 1), "FILTER(B1:B9)");
     sheets.put(at(2, 2, 1), number(1.0));
     sheets.error(at(2, 3, 1), "#N/A");
-    for text in [
-        "D!A1+1",
-        "1/0+D!A1",
-        "D!A1+1/0",
-        "IFERROR(D!A1,0)",
-        "IFERROR(1/0,D!A1)",
-        "IF(D!A1,1,2)",
-        "IF(TRUE,D!A1)",
-        "AND(D!A1:A3)",
-        "OR(TRUE,D!A1:A3)",
-        "AND(FALSE,D!A1)",
-        "MIN(D!A1:A3)",
-        "MAX(D!A1:A3)",
-        "SUM(1/0,D!A1:A3)",
-        "COUNT(D!A1:A3)",
-        "COUNTA(D!A1)",
-        "AVERAGE(D!A2,D!A1)",
-        "NOT(D!A1)",
-        "ROUND(1,D!A1)",
-        "D!A1",
-        "D!A1:A3",
-        "SUM(D!A:A)",
-        "-D!A1%",
-        "D!A1&\"x\"",
-        "D!A1=D!A1",
-        "ISERROR(D!A1)",
-        "_xlfn.IFNA(D!A1,0)",
-        "COUNTIF(D!A1:A3,1)",
-        "COUNTBLANK(D!A1:A3)",
-        "SUMIF(D!A2:A3,1,D!A1:A2)",
-        "AVERAGEIFS(D!B1:B3,D!B1:B3,1,D!A1:A3,1)",
-        "MATCH(1,D!A1:A3,0)",
-        "MATCH(1,D!A2:A3,D!A1)",
-        "VLOOKUP(1,D!A1:B3,2,FALSE)",
-        "INDEX(D!A1:A3,1)",
-        "SUM(INDEX(D!A1:B3,0,1))",
-        "YEAR(D!A1)",
-        "DATE(\"x\",1,D!A1)",
-        "EDATE(TRUE,D!A1)",
-        "EOMONTH(D!A1:A3,1)",
-        "ROW(INDEX(D!B1:B9,D!A1))",
-        "SUMPRODUCT(D!A1:A3)",
-        "SUMPRODUCT(1/0,D!A1:A3)",
-        "SUMPRODUCT(D!A2:A3,D!A1:A3)",
-        "SUMPRODUCT(D!A2:A3*D!A1)",
-        "SUMPRODUCT(--ISERROR(D!A1:A3))",
-        "ROWS(D!A1:A3*1)",
-        "MAX(INDEX(D!A1:A3*1,2))",
-    ] {
-        let row = if text == "D!A1:A3" { 1 } else { 100 };
+    for text in READ_IT {
+        let row = if *text == "D!A1:A3" { 1 } else { 100 };
         sheets.formula(at(1, row, 1), text);
         assert_eq!(
             cause(&sheets.value(at(1, row, 1))),
@@ -105,7 +108,7 @@ fn what_is_not_supported_is_named() {
         ("Stock!Markup*2", Reason::Reference, "Stock!Markup"),
         ("Stock!(1)", Reason::Unreadable, "formula"),
         ("Sales[Price]", Reason::Reference, "Sales[Price]"),
-        ("_xlfn.Xlookup(1,2,3)", Reason::UnknownFunction, "_xlfn.Xlookup"),
+        ("_xlfn.Filter(1,2,3)", Reason::UnknownFunction, "_xlfn.Filter"),
         ("\"1.5\"+0", Reason::Unmeasured, "text_number"),
         ("1+", Reason::Unreadable, "formula"),
         ("SUM(1", Reason::Unreadable, "formula"),
@@ -791,7 +794,7 @@ impl Made {
         }
         let (a, b) = (self.formula(depth - 1), self.formula(depth - 1));
         let (area, like) = (self.area(), self.area());
-        match self.below(30) {
+        match self.below(36) {
             0 => format!("IF({a},{b},{})", self.formula(depth - 1)),
             1 => format!("IFERROR({a},{b})"),
             2 => format!("SUM({a},{b})"),

@@ -29,7 +29,7 @@ const LIBRARY: [&str; 9] = [
 fn sheets(measured: &Json) -> Sheets {
     let mut sheets = Sheets::default();
     let on = |sheet, key: &str| measured[key].as_object().unwrap().iter().map(move |c| (sheet, c));
-    for (sheet, (name, value)) in on(2, "cells").chain(on(3, "more")) {
+    for (sheet, (name, value)) in on(2, "cells").chain(on(3, "more")).chain(on(4, "common")) {
         let digits = name.find(|c: char| c.is_ascii_digit()).unwrap();
         let column = ooxml_formula::grid::column_number(&name[..digits]);
         let cell = at(sheet, name[digits..].parse().unwrap(), column);
