@@ -66,6 +66,8 @@
 # text; xlsx-agent stores typed formulas ([@Qty], XLOOKUP, LET, SORT) as Excel stores them.
 # v2026.12.26: xlsx-agent calculates formulas after an edit, in reads and in the saved file, TODAY in
 # the session's time zone; pptx-agent refuses a slide's address that another editor's slide has.
+# v2026.12.26.1: xlsx-agent calculates XLOOKUP, SUBTOTAL, MEDIAN, TEXT and the last number of a column;
+# pptx-agent draws all caps as capitals, spaces an SVG text's letters and names a word cut in two.
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
 mode=page
@@ -508,22 +510,24 @@ with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0)
     ok("new_document", kind="xlsx", name="made-up-totals.xlsx")
     ok("xlsx_write_table", doc="d1", at="Sheet1!A1", headers=["Item", "Qty"], table=True, name="Orders",
        rows=[[{"text": item}, {"number": n}] for item, n in (("Lamp", 3), ("Rug", 5), ("Vase", 7))])
-    formulas = ["=SUM(Orders[Qty])", "=D1*2", '=VLOOKUP("Rug",A2:B4,2,FALSE)', "=DAY(TODAY())", "=XLOOKUP(\"Rug\",A2:A4,B2:B4)"]
+    formulas = ["=SUM(Orders[Qty])", "=D1*2", '=VLOOKUP("Rug",A2:B4,2,FALSE)', "=DAY(TODAY())", "=XLOOKUP(\"Rug\",A2:A4,B2:B4)",
+                "=SUBTOTAL(9,B2:B4)", "=MEDIAN(B2:B4)", '=TEXT(0.256,"0.0%")', "=LOOKUP(9.99E+307,B:B)", "=NOPE(1)"]
     ok("xlsx_set_cells", doc="d1", cells=[{"address": f"Sheet1!D{n}", "formula": f} for n, f in enumerate(formulas, 1)])
     def values():
-        data = read_cells(session, "d1", "Sheet1!D1:D5")["data"]
+        data = read_cells(session, "d1", "Sheet1!D1:D10")["data"]
         return [row[0].get("v") for row in data["rows"]], data["not_calculated"]
     got, why = values()
-    assert got == [15, 30, 5, 2, None], got
-    assert [(w["reason"], w["count"]) for w in why] == [("unknown_function", 1)] and "XLOOKUP" in str(why), why
+    assert got == [15, 30, 5, 2, 5, 15, 5, "25.6%", 7, None], got
+    assert [(w["reason"], w["count"]) for w in why] == [("unknown_function", 1)] and "NOPE" in str(why), why
     ok("xlsx_set_cells", doc="d1", cells=[{"address": "Sheet1!B3", "number": 50}])
-    assert values()[0] == [60, 120, 50, 2, None], values()
+    assert values()[0] == [60, 120, 50, 2, 50, 60, 7, "25.6%", 7, None], values()
     with zipfile.ZipFile(io.BytesIO(session.save("d1").data)) as saved:
         sheet = saved.read("xl/worksheets/sheet1.xml").decode()
         assert "fullCalcOnLoad" in saved.read("xl/workbook.xml").decode()
     assert "<v>60</v>" in sheet and "<v>120</v>" in sheet, sheet[:2000]
 print("  calculated values ok: a total of a table, what rests on it and a look-up follow an edit, in reads and in the",
-      "saved file; TODAY in Amsterdam; XLOOKUP not calculated, with the reason")
+      "saved file; TODAY in Amsterdam; XLOOKUP, SUBTOTAL, MEDIAN, TEXT and a column's last number; an unknown",
+      "function not calculated, with the reason")
 PY
     "$work/$agent/bin/python" - <<'PY'
 # xlsx-agent[arrow]: a made-up 200,000-cell sheet read with read_rows in its three forms, a page
@@ -1470,6 +1474,56 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as tools:
 print("  follow ok: a new slide's title named in its own batch, an arc in degrees, Open Sans Light from the",
       "font package, and a copy that follows its sample's colour, and a duplicate's, and keeps its own width;",
       "a ring as an arc, text that wraps, a fading line and bold Open Sans Light")
+PY
+    "$work/$agent/bin/python" - "$root" <<'PY'
+# pptx-agent: text in all caps drawn as the capitals typed are, an SVG text's letter spacing kept, a
+# word too wide for its box named with the points it lacks (v2026.12.26.1)
+import io, re, sys, zipfile
+from ooxml_edit.tools import Toolbox
+from pptx_agent.tools import FORMAT, GROUPS, TOOLS
+sys.path.insert(0, f"{sys.argv[1]}/tools")
+import budgets
+with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as tools:
+    session = tools.session()
+    doc = session.open(budgets.deck(1), "made-up-capitals.pptx")
+    def call(name, **arguments):
+        reply = tools.dispatch(session, name, arguments)
+        assert reply.ok, reply.to_json()
+        return reply
+    layout = next(l["name"] for l in call("describe", doc=doc).data["layouts"] if l["name"] == "Title Only")
+    def page():
+        return call("ppt_add_slide", doc=doc, layout=layout).created[0]
+    def text(words, width):
+        slide = page()
+        return slide, call("ppt_add_shape", doc=doc, slide=slide, items=[{"preset": "rect",
+            "box": {"x": 60, "y": 120, "w": width, "h": 200}, "paragraphs": [{"runs": [{"text": words, "size": 40}]}]}])
+    typed, _ = text("BERTHS FREE", 600)
+    marked, _ = text("berths free", 600)
+    _, narrow = text("stakeholder map", 160)
+    assert "broken_word" in str(narrow.to_json()), narrow.to_json()
+    drawing = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"><text x="80" y="200" font-size="40"'
+               '{}>Berths</text></svg>')
+    spaced = []
+    for spacing in ("", ' letter-spacing="8"'):
+        slide = page()
+        made = str(call("ppt_add_svg", doc=doc, slide=slide, svg=drawing.format(spacing)).to_json())
+        assert "not_made" not in made and "letter-spacing" not in made, made
+        spaced.append(call("render", doc=doc, slides=[slide], width=640).images[0].data)
+    assert spaced[0] != spaced[1], "letter spacing is not drawn"
+    saved, capitals = io.BytesIO(session.save(doc).data), io.BytesIO()
+    with zipfile.ZipFile(saved) as old, zipfile.ZipFile(capitals, "w") as new:
+        changed = 0
+        for part in old.namelist():
+            data = old.read(part)
+            if part.startswith("ppt/slides/slide") and b"berths free" in data:
+                data, n = re.subn(rb"<a:rPr ", b'<a:rPr cap="all" ', data)
+                changed += n
+            new.writestr(part, data)
+        assert changed, "no run to set in capitals"
+    doc = session.open(capitals.getvalue(), "made-up-capitals-2.pptx")
+    drawn = [call("render", doc=doc, slides=[slide], width=640).images[0].data for slide in (typed, marked)]
+    assert drawn[0] == drawn[1], "all caps is not drawn as the capitals typed are"
+print("  capitals ok: all caps drawn as typed capitals, an SVG text's letters spaced, a word cut in two named")
 PY
   fi
 done

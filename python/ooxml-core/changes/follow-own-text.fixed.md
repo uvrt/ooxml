@@ -1,1 +1,0 @@
-- `ppt_follow_sample` follows a changed text format of the sample and keeps the ones a copy set itself.

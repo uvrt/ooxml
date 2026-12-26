@@ -5,6 +5,28 @@ reaches `main` is tagged `v<version>`, from 0.1.1, the first tagged. [`ROADMAP.m
 has the detail of every milestone. Why each dependency is needed at its version:
 [Dependencies](#dependencies), at the end.
 
+## 0.2.18 -- v2026.12.26.1
+
+### Added
+
+- `xlsx_read` and every tool that takes a workbook's values calculate 15 more functions as Excel does: `CHOOSE`, `IFS`,
+  `SWITCH`, `MAXIFS`, `MINIFS`, `MEDIAN`, `POWER`, `EXP`, `LN`, `LOG10`, `CEILING`, `FLOOR` and others, and the last number
+  of a column by `LOOKUP(9.99E+307,A:A)`.
+
+- 26 more functions are calculated as Excel does: `XLOOKUP`, `SUBTOTAL`, `TEXT`, `VALUE`, `LEFT`, `RIGHT`, `MID`, `LEN`,
+  `TRIM`, `UPPER`, `LOWER`, `FIND`, `SEARCH`, `SUBSTITUTE`, `REPLACE`, `REPT`, `EXACT`, `CONCATENATE`, `CONCAT`,
+  `TEXTJOIN`, `RANK`, `SMALL`, `LARGE`, `WEEKDAY`, `SQRT` and `SIGN`. A formula with one read `unknown_function` before.
+- `SUBTOTAL` leaves out the rows a filter hides, and from 101 on those hidden by hand too; a filter set in the session
+  changes it at once. Over a range with a cell hidden from the model it is `withheld`, as any other formula.
+- `TEXT` is calculated for a session whose locale is English with `.` and `,` (`application_locale` otherwise: another
+  language's Excel reads other letters in a code), and for the format codes measured (`text_format` otherwise).
+
+- 12 more functions are calculated as Excel does: `LOOKUP`, `WEEKNUM`, `ISOWEEKNUM`, `DATEDIF`, `NETWORKDAYS`, `WORKDAY`,
+  `YEARFRAC`, `DATEVALUE`, `HOUR`, `MINUTE`, `SECOND` and `TIME`. A formula with one read `unknown_function` before.
+- `DATEDIF` has Excel's faults too: `"md"` may be negative (31 January to 1 March gives -2), and `"yd"` may be a day off.
+- `DATEVALUE` reads `2026-01-31` and `2026/01/31`, with a time or without, which are the same in every region; a date
+  whose order of day and month is the region's is `text_number`.
+
 ## 0.2.17 -- v2026.12.26
 
 ### Changed

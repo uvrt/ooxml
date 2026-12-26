@@ -5,6 +5,73 @@ pptx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail.
 
+## 0.2.18 -- v2026.12.26.1
+
+### Added
+
+- `broken_word`: a word too wide for its line, which PowerPoint cuts in two ("stakeholde / r map"), is now told
+  with its shape or table cell and `over`, the points the box or column must be wider to keep it whole. In
+  `check`, in changing calls (for what they wrote), in a measured reply and among what a save lists. A line that
+  ends inside a word no longer sets `near_wrap`.
+
+- `ppt_follow_sample` says which text formats a copy kept and why (`not_followed`, kind `text`), and counts
+  such copies as `text_kept`; `take` gives every copy the sample's text formats too.
+
+### Changed
+
+- `ppt_add_svg` makes `letter-spacing` PowerPoint's own character spacing and no longer lists it as left
+  out.
+
+### Fixed
+
+- Slide text in capitals (`All Caps` or `Small Caps` in PowerPoint's Font window, often set by a layout for
+  its titles and footers) is laid out and drawn in capitals, small ones at four fifths of the size. Until now
+  it was measured and drawn in the letters typed, which are narrower, so lines can now break elsewhere, a
+  title can take a line more, and `check` can report an overflow it missed. Tools still read, find and
+  return the text as typed. Slides without such text stay as they were. Limits: charts keep the
+  letters typed; a diagram that has no stored drawing gets its text size for the letters typed, so its
+  capitals can be too wide; a letter whose capital is several letters (`ß`, `ﬁ`) stays as typed, as
+  PowerPoint does with `ß`; measured in PowerPoint for Mac only.
+
+- `ppt_follow_sample` compares a copy's capitals (`All Caps`, `Small Caps`) with the sample's as they are
+  shown, inherited or stated, as it does size and bold; a copy that keeps its own is reported as `capitals`.
+
+- `ppt_follow_sample` follows a changed text format of the sample: a font size, bold, italic, underline or
+  face that a copy's text stated was left as it was, and the copy was said to follow already.
+- `ppt_follow_sample` keeps the alignment, line spacing, bullet, margins, anchor and autofit a copy set
+  itself; following laid the sample's over them whenever anything in the text differed.
+- `ppt_follow_sample` no longer gives a whole level of a copy's text the format of the sample's first
+  paragraph there: a change reaches the text that had the value it replaced, or is named.
+
+- Character spacing is drawn and counts in the layout, as in PowerPoint: a run's own, or what its
+  paragraph, list style, layout, master or the presentation's defaults state. Line breaks, shrunk text,
+  centred and right-aligned lines, underlines, highlights and what is said to overflow follow it. Until
+  now such text was measured and drawn without it, so slides whose template spaces its letters change.
+  Text without character spacing stays as it was. Arabic and Hindi letters are drawn joined, though
+  PowerPoint pulls them apart.
+- In a browser, the line under or through distributed text ends at its last letter, as in the PNG and in
+  PowerPoint; it ran on past it.
+
+- Superscript and subscript are laid out and drawn as in PowerPoint: two thirds of the text's size, raised
+  or lowered as far as the file says. Until now they took the room of full-size letters, so lines that hold
+  them can break elsewhere; a line of nothing else is lower. Slides without them stay as they were. An
+  underlined superscript beside underlined text keeps a line of its own, where PowerPoint draws one line
+  under both; Firefox draws the letters small but not raised.
+
+- A table's text no longer takes what only the presentation's default text style states (size, bold, colour,
+  alignment, spacing...): PowerPoint's does not. Where nothing else states them, it is 18 pt in the theme's
+  body face and text colour.
+
+- A word whose letters are not all formatted alike (part of it bold, coloured, raised or in another size)
+  stays on one line, as in PowerPoint. Until now a line could end where the formatting changes. Lines, line
+  counts, autofit sizes and the "does not fit" answers of slides with such a word near a line's end can change;
+  other text stays as it was.
+
+- A word wider than its text box that follows other text goes to a line of its own and is broken there, as in
+  PowerPoint. Until now it ran past the box's edge. The lines it takes count: such a text can now be found too
+  tall for its box, or shrink more. Such a word no longer sets `near_wrap`; where
+  a measured reply gives `lines`, they show the word cut in two.
+
 ## 0.2.17 -- v2026.12.26
 
 ### Changed
