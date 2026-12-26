@@ -215,3 +215,14 @@ fn a_word_over_two_runs_counts_the_lines_powerpoint_gives_it() {
         .1;
     assert_eq!((fit.lines.as_slice(), fit.overflows()), (&[2][..], false));
 }
+
+/// `one-after` at 120 points: a word too wide for the box takes two lines of its own, so the text
+/// takes one more than the box holds.
+#[test]
+fn a_word_too_wide_for_its_box_counts_the_lines_it_is_broken_over() {
+    for runs in [&["An incomprehensibilities"][..], &["An incomprehen", "sibilities"]] {
+        let fit = &report(&deck_with_box(120, runs), 0).0.fits[0].1;
+        assert_eq!((fit.lines.as_slice(), fit.overflows()), (&[3][..], true), "{runs:?}");
+        assert!(fit.margin_to_wrap.unwrap() >= 0, "{runs:?}");
+    }
+}

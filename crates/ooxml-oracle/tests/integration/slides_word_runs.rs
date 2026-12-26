@@ -121,8 +121,7 @@ fn lines_end_where_powerpoint_ends_them() {
     let measure = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
     let (mut checked, mut wrong) = (0, Vec::new());
     for (name, case) in observed["cases"].as_object().unwrap() {
-        // a word of one run too wide for its box still runs past the edge
-        if OTHERWISE.contains(&name.as_str()) || name.starts_with("one-") {
+        if OTHERWISE.contains(&name.as_str()) {
             continue;
         }
         let text = body(case);
@@ -134,9 +133,6 @@ fn lines_end_where_powerpoint_ends_them() {
                 .map(|l| trimmed(l.as_str().unwrap()))
                 .collect();
             for width in [&step["from"], &step["to"]].map(|w| w.as_f64().unwrap()) {
-                if width < 85.0 {
-                    continue;
-                }
                 checked += 1;
                 let ours = [0.0, -0.5, 0.5].map(|by| lines(&text, width + by, &measure));
                 if !ours.contains(&theirs) {
@@ -149,6 +145,6 @@ fn lines_end_where_powerpoint_ends_them() {
             }
         }
     }
-    assert!(checked > 500, "{checked}");
+    assert!(checked > 1_000, "{checked}");
     assert!(wrong.is_empty(), "{} of {checked}:\n{}", wrong.len(), wrong.join("\n"));
 }

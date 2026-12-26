@@ -18,7 +18,9 @@
 //!   least two, else just before the unit past the edge;
 //! - a unit past the edge (a sliver of tolerance allowed) ends the line; a run of spaces past
 //!   the edge is dropped; the units carried to the next line, and the one past the edge,
-//!   start it whatever their width;
+//!   start it whatever their width; under [`WordBreaks::AfterDashes`] a word among them does
+//!   not run past the edge but is broken by character (decision
+//!   text-word-too-wide-2026-12-26);
 //! - a unit that alone is too wide for its line is broken by character, with no tolerance
 //!   and no kinsoku;
 //! - a unit ending in a mark its run lets hang ([`DrawRun::hanging`]) fits where it would
@@ -30,7 +32,7 @@
 use crate::breaks::Line;
 use crate::fill::{fill_line, LineRules, Placement};
 use crate::script::{breaks_inside_words, is_cjk, kinsoku_allows, HangingMarks};
-use crate::setting::Setting;
+use crate::setting::{letters, Setting};
 use ooxml_base::Style;
 
 /// A sliver of tolerance on the available width, as a ratio of it.
@@ -229,6 +231,7 @@ struct DrawingLines<'a> {
     measure: &'a dyn DrawingMeasure,
     units: Vec<Unit>,
     available: LineWidths,
+    breaks: WordBreaks,
     tabs: Option<&'a dyn TabStops>,
     /// The units carried to this line from the last, and the one past the edge there: placed
     /// whatever their width.
@@ -259,6 +262,17 @@ impl DrawingLines<'_> {
     fn rest_of_word(&self, j: usize) -> (f64, f64) {
         let rest = self.units.get(j + 1..).unwrap_or(&[]).iter().take_while(|u| u.joined);
         rest.fold((0.0, 0.0), |(width, _), u| (width + u.width, u.hang))
+    }
+
+    /// Whether unit `j`, carried to a line it is too wide for, is broken by character there (a
+    /// word of one run; `text-word-across-runs.json`: `one-after`), not left to run past the
+    /// edge, as 0.3.10 leaves it.
+    fn is_cut(&self, j: usize) -> bool {
+        self.breaks == WordBreaks::AfterDashes
+            && self
+                .units
+                .get(j)
+                .is_some_and(|u| !u.text.chars().all(is_space) && letters(&u.text).nth(1).is_some())
     }
 
     /// Unit `j`, past the edge of a line at `s`, replaced by its characters, which fill the
@@ -373,7 +387,7 @@ impl LineRules for DrawingLines<'_> {
                 return Placement::OverHere;
             }
             s.split += join + width;
-        } else if past(s.x + join + width + rest - hang) && (!carried || joined || goes_on) {
+        } else if past(s.x + join + width + rest - hang) && (!carried || joined || goes_on || self.is_cut(j)) {
             if joined {
                 // Its word is too wide for a line of its own.
                 return self.cut(s, j);
@@ -520,6 +534,7 @@ pub fn wrap_lines(
             first: widths.first.max(1.0),
             rest: widths.rest.max(1.0),
         },
+        breaks,
         tabs,
         carried_until: None,
     };

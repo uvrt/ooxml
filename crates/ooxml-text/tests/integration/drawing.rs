@@ -151,6 +151,22 @@ fn a_word_over_runs_too_wide_for_a_line_breaks_by_character() {
     assert_eq!(powerpoint(&["a", "b", "c", "d"], 10.0, 10.0), ["a", "b", "c", "d"]);
 }
 
+/// `one-after`, `one-dash`: a word of one run too wide for a line goes to a line of its own, and is
+/// broken there, as one over runs is; 0.3.10 lets it run past the edge.
+#[test]
+fn a_word_of_one_run_too_wide_for_a_line_breaks_by_character_after_other_text() {
+    assert_eq!(powerpoint(&["ab cdefgh ij"], 40.0, 40.0), ["ab", "cdef", "gh", "ij"]);
+    assert_eq!(powerpoint(&["ab cdefg hi"], 40.0, 40.0), ["ab", "cdef", "g hi"]);
+    assert_eq!(powerpoint(&["ab cdefg-hij"], 40.0, 40.0), ["ab", "cdef", "g-", "hij"]);
+    // a letter wider than the line stays one, and so does an emoji of many characters
+    assert_eq!(powerpoint(&["a b"], 5.0, 5.0), ["a", "b"]);
+    let family = "👨\u{200D}👩\u{200D}👧";
+    assert_eq!(powerpoint(&[&format!("a {family}")], 30.0, 30.0), ["a", family]);
+    // a mark that may not start a line takes the letter before it along
+    assert_eq!(powerpoint(&["ab cdefghi。"], 60.0, 60.0), ["ab", "cdefgh", "i。"]);
+    assert_eq!(lines(&["ab cdefgh ij"], 40.0), ["ab", "cdefgh", "ij"]);
+}
+
 #[test]
 fn a_dash_at_a_runs_edge_ends_a_line_as_inside_one() {
     for cut in [
