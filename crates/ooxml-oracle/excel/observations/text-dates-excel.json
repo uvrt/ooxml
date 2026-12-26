@@ -226,6 +226,372 @@
     "datevalue": "missing value"
    },
    {
+    "kind": "date",
+    "text": "2026/1/5",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-1-05",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-5",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026/01/05 10:30",
+    "value": "4,60274375E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 1:30",
+    "value": "4,60270625E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 10:30 PM",
+    "value": "4,60279375E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05  10:30",
+    "value": "4,60274375E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 24:00",
+    "value": "4,6028E+4",
+    "datevalue": "4,6028E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 10:60",
+    "value": "4,602745833333E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 10",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 10:30:15.5",
+    "value": "4,60274376794E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 10:30:60",
+    "value": "4,602743819444E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 ",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026/01",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-1",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "1-2026",
+    "value": "4,6023E+4",
+    "datevalue": "4,6023E+4"
+   },
+   {
+    "kind": "date",
+    "text": "1-5",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-13-01",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-00-10",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-00",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-32",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-04-31",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2024-02-29",
+    "value": "4,5351E+4",
+    "datevalue": "4,5351E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2025-02-29",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026/02-03",
+    "value": "4,6056E+4",
+    "datevalue": "4,6056E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-02/03",
+    "value": "4,6056E+4",
+    "datevalue": "4,6056E+4"
+   },
+   {
+    "kind": "date",
+    "text": "0026-01-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "02026-01-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "10000-01-01",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "999-01-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "100-01-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "-2026-01-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026 -01-05",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026 - 01 - 05",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-001-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-005",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05x",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 x",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "20260105",
+    "value": "2,0260105E+7",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "1900-01-01",
+    "value": "1,0",
+    "datevalue": "1,0"
+   },
+   {
+    "kind": "date",
+    "text": "1900-01-00",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "1900/02/29",
+    "value": "60,0",
+    "datevalue": "60,0"
+   },
+   {
+    "kind": "date",
+    "text": "1899/12/31",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "5 January 2026",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5-Jan-2026",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5-Jan-26",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Feb 2026",
+    "value": "4,6058E+4",
+    "datevalue": "4,6058E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Mar 2026",
+    "value": "4,6086E+4",
+    "datevalue": "4,6086E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Apr 2026",
+    "value": "4,6117E+4",
+    "datevalue": "4,6117E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 May 2026",
+    "value": "4,6147E+4",
+    "datevalue": "4,6147E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Jun 2026",
+    "value": "4,6178E+4",
+    "datevalue": "4,6178E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Jul 2026",
+    "value": "4,6208E+4",
+    "datevalue": "4,6208E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Aug 2026",
+    "value": "4,6239E+4",
+    "datevalue": "4,6239E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Sep 2026",
+    "value": "4,627E+4",
+    "datevalue": "4,627E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Oct 2026",
+    "value": "4,63E+4",
+    "datevalue": "4,63E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Nov 2026",
+    "value": "4,6331E+4",
+    "datevalue": "4,6331E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Dec 2026",
+    "value": "4,6361E+4",
+    "datevalue": "4,6361E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5",
+    "value": "5,0",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "46027",
+    "value": "4,6027E+4",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
     "kind": "number",
     "text": "1,234.5",
     "value": "1234,5",
@@ -596,6 +962,372 @@
    {
     "kind": "date",
     "text": "soon",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026/1/5",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-1-05",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-5",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026/01/05 10:30",
+    "value": "4,60274375E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 1:30",
+    "value": "4,60270625E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 10:30 PM",
+    "value": "4,60279375E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05  10:30",
+    "value": "4,60274375E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 24:00",
+    "value": "4,6028E+4",
+    "datevalue": "4,6028E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 10:60",
+    "value": "4,602745833333E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 10",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 10:30:15.5",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 10:30:60",
+    "value": "4,602743819444E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 ",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026/01",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-1",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "1-2026",
+    "value": "4,6023E+4",
+    "datevalue": "4,6023E+4"
+   },
+   {
+    "kind": "date",
+    "text": "1-5",
+    "value": "4,6143E+4",
+    "datevalue": "4,6143E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-13-01",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-00-10",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-00",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-32",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-04-31",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2024-02-29",
+    "value": "4,5351E+4",
+    "datevalue": "4,5351E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2025-02-29",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026/02-03",
+    "value": "4,6056E+4",
+    "datevalue": "4,6056E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-02/03",
+    "value": "4,6056E+4",
+    "datevalue": "4,6056E+4"
+   },
+   {
+    "kind": "date",
+    "text": "0026-01-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "02026-01-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "10000-01-01",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "999-01-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "100-01-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "-2026-01-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026 -01-05",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026 - 01 - 05",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-001-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-005",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05x",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 x",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "20260105",
+    "value": "2,0260105E+7",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "1900-01-01",
+    "value": "1,0",
+    "datevalue": "1,0"
+   },
+   {
+    "kind": "date",
+    "text": "1900-01-00",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "1900/02/29",
+    "value": "60,0",
+    "datevalue": "60,0"
+   },
+   {
+    "kind": "date",
+    "text": "1899/12/31",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "5 January 2026",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "5-Jan-2026",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5-Jan-26",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Feb 2026",
+    "value": "4,6058E+4",
+    "datevalue": "4,6058E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Mar 2026",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "5 Apr 2026",
+    "value": "4,6117E+4",
+    "datevalue": "4,6117E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 May 2026",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "5 Jun 2026",
+    "value": "4,6178E+4",
+    "datevalue": "4,6178E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Jul 2026",
+    "value": "4,6208E+4",
+    "datevalue": "4,6208E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Aug 2026",
+    "value": "4,6239E+4",
+    "datevalue": "4,6239E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Sep 2026",
+    "value": "4,627E+4",
+    "datevalue": "4,627E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Oct 2026",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "5 Nov 2026",
+    "value": "4,6331E+4",
+    "datevalue": "4,6331E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Dec 2026",
+    "value": "4,6361E+4",
+    "datevalue": "4,6361E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5",
+    "value": "5,0",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "46027",
+    "value": "4,6027E+4",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "",
     "value": "missing value",
     "datevalue": "missing value"
    },
@@ -974,6 +1706,372 @@
     "datevalue": "missing value"
    },
    {
+    "kind": "date",
+    "text": "2026/1/5",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-1-05",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-5",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026/01/05 10:30",
+    "value": "4,60274375E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 1:30",
+    "value": "4,60270625E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 10:30 PM",
+    "value": "4,60279375E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05  10:30",
+    "value": "4,60274375E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 24:00",
+    "value": "4,6028E+4",
+    "datevalue": "4,6028E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 10:60",
+    "value": "4,602745833333E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 10",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 10:30:15.5",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 10:30:60",
+    "value": "4,602743819444E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 ",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026/01",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-1",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "1-2026",
+    "value": "4,6023E+4",
+    "datevalue": "4,6023E+4"
+   },
+   {
+    "kind": "date",
+    "text": "1-5",
+    "value": "4,6143E+4",
+    "datevalue": "4,6143E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-13-01",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-00-10",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-00",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-32",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-04-31",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2024-02-29",
+    "value": "4,5351E+4",
+    "datevalue": "4,5351E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2025-02-29",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026/02-03",
+    "value": "4,6056E+4",
+    "datevalue": "4,6056E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-02/03",
+    "value": "4,6056E+4",
+    "datevalue": "4,6056E+4"
+   },
+   {
+    "kind": "date",
+    "text": "0026-01-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "02026-01-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "10000-01-01",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "999-01-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "100-01-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "-2026-01-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026 -01-05",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026 - 01 - 05",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-001-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-005",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05x",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 x",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "20260105",
+    "value": "2,0260105E+7",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "1900-01-01",
+    "value": "1,0",
+    "datevalue": "1,0"
+   },
+   {
+    "kind": "date",
+    "text": "1900-01-00",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "1900/02/29",
+    "value": "60,0",
+    "datevalue": "60,0"
+   },
+   {
+    "kind": "date",
+    "text": "1899/12/31",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "5 January 2026",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "5-Jan-2026",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5-Jan-26",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Feb 2026",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "5 Mar 2026",
+    "value": "4,6086E+4",
+    "datevalue": "4,6086E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Apr 2026",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "5 May 2026",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "5 Jun 2026",
+    "value": "4,6178E+4",
+    "datevalue": "4,6178E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Jul 2026",
+    "value": "4,6208E+4",
+    "datevalue": "4,6208E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Aug 2026",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "5 Sep 2026",
+    "value": "4,627E+4",
+    "datevalue": "4,627E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Oct 2026",
+    "value": "4,63E+4",
+    "datevalue": "4,63E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Nov 2026",
+    "value": "4,6331E+4",
+    "datevalue": "4,6331E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Dec 2026",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "5",
+    "value": "5,0",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "46027",
+    "value": "4,6027E+4",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
     "kind": "number",
     "text": "1,234.5",
     "value": "missing value",
@@ -1348,6 +2446,372 @@
     "datevalue": "missing value"
    },
    {
+    "kind": "date",
+    "text": "2026/1/5",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-1-05",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-5",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026/01/05 10:30",
+    "value": "4,60274375E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 1:30",
+    "value": "4,60270625E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 10:30 PM",
+    "value": "4,60279375E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05  10:30",
+    "value": "4,60274375E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 24:00",
+    "value": "4,6028E+4",
+    "datevalue": "4,6028E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 10:60",
+    "value": "4,602745833333E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 10",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 10:30:15.5",
+    "value": "4,602743767361E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 10:30:60",
+    "value": "4,602743819444E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 ",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026/01",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-1",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "1-2026",
+    "value": "4,6023E+4",
+    "datevalue": "4,6023E+4"
+   },
+   {
+    "kind": "date",
+    "text": "1-5",
+    "value": "4,6143E+4",
+    "datevalue": "4,6143E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-13-01",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-00-10",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-00",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-32",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-04-31",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2024-02-29",
+    "value": "4,5351E+4",
+    "datevalue": "4,5351E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2025-02-29",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026/02-03",
+    "value": "4,6056E+4",
+    "datevalue": "4,6056E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-02/03",
+    "value": "4,6056E+4",
+    "datevalue": "4,6056E+4"
+   },
+   {
+    "kind": "date",
+    "text": "0026-01-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "02026-01-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "10000-01-01",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "999-01-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "100-01-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "-2026-01-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026 -01-05",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026 - 01 - 05",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-001-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-005",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05x",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 x",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "20260105",
+    "value": "2,0260105E+7",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "1900-01-01",
+    "value": "1,0",
+    "datevalue": "1,0"
+   },
+   {
+    "kind": "date",
+    "text": "1900-01-00",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "1900/02/29",
+    "value": "60,0",
+    "datevalue": "60,0"
+   },
+   {
+    "kind": "date",
+    "text": "1899/12/31",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "5 January 2026",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "5-Jan-2026",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5-Jan-26",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Feb 2026",
+    "value": "4,6058E+4",
+    "datevalue": "4,6058E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Mar 2026",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "5 Apr 2026",
+    "value": "4,6117E+4",
+    "datevalue": "4,6117E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 May 2026",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "5 Jun 2026",
+    "value": "4,6178E+4",
+    "datevalue": "4,6178E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Jul 2026",
+    "value": "4,6208E+4",
+    "datevalue": "4,6208E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Aug 2026",
+    "value": "4,6239E+4",
+    "datevalue": "4,6239E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Sep 2026",
+    "value": "4,627E+4",
+    "datevalue": "4,627E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Oct 2026",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "5 Nov 2026",
+    "value": "4,6331E+4",
+    "datevalue": "4,6331E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Dec 2026",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "5",
+    "value": "5,0",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "46027",
+    "value": "4,6027E+4",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
     "kind": "number",
     "text": "1,234.5",
     "value": "missing value",
@@ -1718,6 +3182,372 @@
    {
     "kind": "date",
     "text": "soon",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026/1/5",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-1-05",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-5",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026/01/05 10:30",
+    "value": "4,60274375E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 1:30",
+    "value": "4,60270625E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 10:30 PM",
+    "value": "4,60279375E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05  10:30",
+    "value": "4,60274375E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 24:00",
+    "value": "4,6028E+4",
+    "datevalue": "4,6028E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 10:60",
+    "value": "4,602745833333E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 10",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 10:30:15.5",
+    "value": "4,60274376794E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 10:30:60",
+    "value": "4,602743819444E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 ",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01",
+    "value": "4,6023E+4",
+    "datevalue": "4,6023E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026/01",
+    "value": "4,6023E+4",
+    "datevalue": "4,6023E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-1",
+    "value": "4,6023E+4",
+    "datevalue": "4,6023E+4"
+   },
+   {
+    "kind": "date",
+    "text": "1-2026",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "1-5",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-13-01",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-00-10",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-00",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-32",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-04-31",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2024-02-29",
+    "value": "4,5351E+4",
+    "datevalue": "4,5351E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2025-02-29",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026/02-03",
+    "value": "4,6056E+4",
+    "datevalue": "4,6056E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-02/03",
+    "value": "4,6056E+4",
+    "datevalue": "4,6056E+4"
+   },
+   {
+    "kind": "date",
+    "text": "0026-01-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "02026-01-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "10000-01-01",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "999-01-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "100-01-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "-2026-01-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026 -01-05",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026 - 01 - 05",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "2026-001-05",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-005",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05x",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "2026-01-05 x",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "20260105",
+    "value": "2,0260105E+7",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "1900-01-01",
+    "value": "1,0",
+    "datevalue": "1,0"
+   },
+   {
+    "kind": "date",
+    "text": "1900-01-00",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "1900/02/29",
+    "value": "60,0",
+    "datevalue": "60,0"
+   },
+   {
+    "kind": "date",
+    "text": "1899/12/31",
+    "value": "missing value",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "5 January 2026",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5-Jan-2026",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5-Jan-26",
+    "value": "4,6027E+4",
+    "datevalue": "4,6027E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Feb 2026",
+    "value": "4,6058E+4",
+    "datevalue": "4,6058E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Mar 2026",
+    "value": "4,6086E+4",
+    "datevalue": "4,6086E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Apr 2026",
+    "value": "4,6117E+4",
+    "datevalue": "4,6117E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 May 2026",
+    "value": "4,6147E+4",
+    "datevalue": "4,6147E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Jun 2026",
+    "value": "4,6178E+4",
+    "datevalue": "4,6178E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Jul 2026",
+    "value": "4,6208E+4",
+    "datevalue": "4,6208E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Aug 2026",
+    "value": "4,6239E+4",
+    "datevalue": "4,6239E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Sep 2026",
+    "value": "4,627E+4",
+    "datevalue": "4,627E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Oct 2026",
+    "value": "4,63E+4",
+    "datevalue": "4,63E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Nov 2026",
+    "value": "4,6331E+4",
+    "datevalue": "4,6331E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5 Dec 2026",
+    "value": "4,6361E+4",
+    "datevalue": "4,6361E+4"
+   },
+   {
+    "kind": "date",
+    "text": "5",
+    "value": "5,0",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "46027",
+    "value": "4,6027E+4",
+    "datevalue": "missing value"
+   },
+   {
+    "kind": "date",
+    "text": "",
     "value": "missing value",
     "datevalue": "missing value"
    },
