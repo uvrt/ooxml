@@ -73,6 +73,16 @@ pub fn is_cjk(ch: char) -> bool {
         || (0x20000..=0x2A6DF).contains(&c)
 }
 
+/// Whether PowerPoint may end a line inside what `ch`'s script writes without a space: Hangul
+/// (between any two syllables) and Thai (between words), measured
+/// (`powerpoint/observations/text-word-across-runs.json`: `ko`, `ko-latin`, `th`), and Lao,
+/// Burmese and Khmer, written as Thai is.
+#[must_use]
+pub fn breaks_inside_words(ch: char) -> bool {
+    matches!(u32::from(ch),
+        0x0E00..=0x0EFF | 0x1000..=0x109F | 0x1100..=0x11FF | 0x1780..=0x17FF | 0xA960..=0xA97F | 0xAC00..=0xD7FF)
+}
+
 /// Whether `ch` is in the Basic Multilingual Plane's private-use area (U+E000-U+F8FF): the
 /// characters PowerPoint draws in a run's symbol face (`a:sym`) and only there, its own
 /// missing glyph where the face lacks one (`powerpoint/observations/symbol-font.json`,

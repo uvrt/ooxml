@@ -173,3 +173,45 @@ fn a_fit_past_its_allowance_overflows_and_a_tight_line_is_near_its_wrap() {
     };
     assert!(!within.overflows() && !within.near_wrap());
 }
+
+/// The sample with slide 1's shapes replaced by a text box `width` by 55 points holding `runs`
+/// (Calibri, 20 points, the odd ones red).
+fn deck_with_box(width: i64, runs: &[&str]) -> Deck {
+    let package = Package::open(Arc::from(SAMPLE), &Limits::default()).unwrap();
+    let runs: String = runs
+        .iter()
+        .enumerate()
+        .map(|(k, text)| {
+            let red = if k % 2 == 1 { "C00000" } else { "000000" };
+            format!(
+                "<a:r><a:rPr lang=\"en-US\" sz=\"2000\"><a:solidFill><a:srgbClr val=\"{red}\"/></a:solidFill>\
+                 <a:latin typeface=\"Calibri\"/></a:rPr><a:t>{text}</a:t></a:r>"
+            )
+        })
+        .collect();
+    let slide = format!(
+        "<p:sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" \
+         xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"><p:cSld><p:spTree><p:nvGrpSpPr>\
+         <p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"box\"/><p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm>\
+         <a:off x=\"0\" y=\"0\"/><a:ext cx=\"{}\" cy=\"698500\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>\
+         </p:spPr><p:txBody><a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"0\" rIns=\"0\" bIns=\"0\"/><a:lstStyle/><a:p>{runs}</a:p>\
+         </p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>",
+        width * 12_700
+    );
+    Deck::read(package.with_bytes("ppt/slides/slide1.xml", Arc::from(slide.into_bytes()))).unwrap()
+}
+
+/// `powerpoint/observations/text-word-across-runs.json`, `plain` at 150 points: the word stays
+/// whole, so the text takes three lines, one more than the box holds, however its runs are cut.
+#[test]
+fn a_word_over_two_runs_counts_the_lines_powerpoint_gives_it() {
+    for runs in [&["Several climbershouse and"][..], &["Several climbers", "house and"]] {
+        let fit = &report(&deck_with_box(150, runs), 0).0.fits[0].1;
+        assert_eq!((fit.lines.as_slice(), fit.overflows()), (&[3][..], true), "{runs:?}");
+    }
+    let fit = &report(&deck_with_box(190, &["Several climbers", "house and"]), 0)
+        .0
+        .fits[0]
+        .1;
+    assert_eq!((fit.lines.as_slice(), fit.overflows()), (&[2][..], false));
+}
