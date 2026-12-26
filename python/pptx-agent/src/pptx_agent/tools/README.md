@@ -68,6 +68,10 @@ neither has a face, `render` and `check` say in one line what stands in for it. 
 separated by `os.pathsep`) is read where the toolbox runs; `font_dirs=[]` reads neither.
 No tool definition or prompt changes.
 
+**Superscript and subscript** are measured and drawn at PowerPoint's size and height. Two limits:
+an underlined superscript beside underlined text keeps a line of its own, where PowerPoint draws
+one line under both; and Firefox shows the letters of an SVG view small but not raised.
+
 **The user's locale.** The regional settings a deck is drawn and edited in -- an
 `ooxml_common.locales.Locale` -- are configuration too, per toolbox or per session:
 

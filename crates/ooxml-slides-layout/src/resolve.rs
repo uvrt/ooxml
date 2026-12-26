@@ -878,7 +878,7 @@ impl<'d> SheetContext<'d> {
         let at = Resolving {
             colours,
             fonts: self.theme.as_ref().map(|(t, _)| &t.fonts),
-            plain: kind.is_none() && extra.is_none(),
+            plain: kind.is_none() && extra.is_none() && holder != Holder::TableCell,
             link: &link,
         };
         let inherited_bodies = [

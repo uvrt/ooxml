@@ -304,7 +304,7 @@ pub struct RunProperties {
     pub strikethrough: bool,
     /// The colour.
     pub colour: Option<Colour>,
-    /// The baseline shift, percent.
+    /// The baseline shift, percent of the size; [`Self::raised`] is what is drawn.
     pub baseline: f64,
     /// What each letter gains (`spc`), points; [`Self::letter_spacing`] is what is drawn.
     pub spacing: f64,
@@ -327,13 +327,32 @@ impl RunProperties {
         ooxml_text::Style::new(self.bold, self.italic)
     }
 
+    /// How far superscript stands above its line's baseline (subscript below: negative), as a
+    /// share of the run's size; `None` for a run on it. PowerPoint counts whole percents: 0.4 is
+    /// none (`powerpoint/observations/text-superscript.json`: `shift-400`, `shift-600`; decision
+    /// text-superscript-2026-12-25).
+    #[must_use]
+    pub fn raised(&self) -> Option<f64> {
+        let percent = self.baseline.round();
+        (percent != 0.0).then_some(percent / 100.0)
+    }
+
+    /// What `size`, the run's, is set at: of superscript and subscript two thirds, whatever the
+    /// shift, not rounded (`text-superscript.json`: `size-10`, `scaled-24@92.5`).
+    #[must_use]
+    pub fn set_size(&self, size: f64) -> f64 {
+        match self.raised() {
+            Some(_) => size * 2.0 / 3.0,
+            None => size,
+        }
+    }
+
     /// What each letter gains, px: the spacing as stated, whatever scale an autofit stores, but
     /// of superscript and subscript two thirds, as of its letters
     /// (`powerpoint/observations/text-spacing.json`: `autofit-50@600`, `baseline-30000@600`).
     #[must_use]
     pub fn letter_spacing(&self) -> f64 {
-        let share = if self.baseline == 0.0 { 1.0 } else { 2.0 / 3.0 };
-        self.spacing * share * crate::units::PX_PER_PT
+        self.set_size(self.spacing) * crate::units::PX_PER_PT
     }
 }
 

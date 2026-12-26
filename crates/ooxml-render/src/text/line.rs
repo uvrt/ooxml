@@ -263,7 +263,7 @@ fn style_attrs(
     painter: &Painter<'_>,
 ) -> Vec<Attr> {
     let mut styles = Vec::new();
-    let size = size_or(p, default);
+    let size = p.set_size(size_or(p, default));
     if size != 0.0 {
         let mut drawn = size * scale;
         if let Some(grid) = painter.rules.text_size_grid {
@@ -303,7 +303,8 @@ fn style_attrs(
         }
     }
     // letters with no fill keep the outline they state
-    decorations(p, if p.colour.is_some() { line } else { 0.0 }, &mut styles);
+    let rise = rise(p, default, scale);
+    decorations(p, rise, if p.colour.is_some() { line } else { 0.0 }, &mut styles);
     styles
 }
 
@@ -316,9 +317,15 @@ pub(super) fn weight_attr(weight: u16) -> Option<Attr> {
     }
 }
 
-/// The decoration, baseline and outline, the outline `wider` px wider than stated: a thickened
-/// letter's outer edge.
-fn decorations(p: &RunProperties, wider: f64, styles: &mut Vec<Attr>) {
+/// How far a run's letters stand above its line's baseline, px: superscript, below for subscript.
+fn rise(p: &RunProperties, default: f64, scale: f64) -> f64 {
+    p.raised()
+        .map_or(0.0, |share| share * size_or(p, default) * scale * PX_PER_PT)
+}
+
+/// The decoration, the letters' `rise` above the baseline and the outline, `wider` px wider than
+/// stated: a thickened letter's outer edge.
+fn decorations(p: &RunProperties, rise: f64, wider: f64, styles: &mut Vec<Attr>) {
     let mut lines = Vec::new();
     if p.underline {
         lines.push("underline");
@@ -332,10 +339,9 @@ fn decorations(p: &RunProperties, wider: f64, styles: &mut Vec<Attr>) {
     if let (true, Some(style)) = (p.underline, underline_style(p.underline_style.as_deref())) {
         styles.push(word("text-decoration-style", style));
     }
-    if p.baseline > 0.0 {
-        styles.push(word("baseline-shift", "super"));
-    } else if p.baseline < 0.0 {
-        styles.push(word("baseline-shift", "sub"));
+    // a number, user units: `super` and `sub` are the face's own shifts
+    if rise != 0.0 {
+        styles.push(num("baseline-shift", rise));
     }
     if let Some(o) = &p.outline {
         styles.push(word("stroke", &o.colour.hex));
@@ -872,11 +878,13 @@ fn chunked(
         for span in spans {
             let width = span_width(segment, span, line, painter);
             if span.oblique && chunk_anchor == "start" {
+                // sheared about its own baseline
+                let styles = span.styles.iter().filter(|a| a.name != "baseline-shift");
                 obliques.push(Oblique {
                     x: cursor,
                     positions: span.offsets.as_ref().map(|o| o.iter().map(|o| cursor + o).collect()),
-                    baseline: line.baseline,
-                    styles: span.styles.clone(),
+                    baseline: line.baseline - rise(segment.properties, line.default_size, line.scale),
+                    styles: styles.cloned().collect(),
                     text: span.text.clone(),
                 });
                 pending = None;
@@ -985,18 +993,31 @@ pub fn line_highlights(
         "end" => x - total,
         _ => x,
     };
+    let extent = |p: &RunProperties| {
+        let size = p.set_size(size_or(p, default)) * scale * PX_PER_PT;
+        let ascent = painter.measurer.ascender_ratio(faces(p));
+        let line = painter.measurer.line_height_ratio(faces(p));
+        (size * ascent, size * (line - ascent).max(0.0))
+    };
     let mut out = Vec::new();
     for (s, width) in segments.iter().zip(widths) {
         if let (Some(colour), true) = (&s.properties.highlight, width > 0.0) {
-            let size = size_or(s.properties, default) * scale * PX_PER_PT;
-            let ascent = painter.measurer.ascender_ratio(faces(s.properties));
-            let line = painter.measurer.line_height_ratio(faces(s.properties));
+            // superscript's and subscript's is as high as the line, where it is
+            // (powerpoint/observations/text-superscript.json, `mark-highlight-30000`)
+            let (ascent, descent) = if s.properties.raised().is_some() {
+                segments
+                    .iter()
+                    .map(|s| extent(s.properties))
+                    .fold((0.0, 0.0), |(a, d), (b, e)| (f64::max(a, b), f64::max(d, e)))
+            } else {
+                extent(s.properties)
+            };
             out.push(Highlight {
                 x: left,
                 baseline,
                 width,
-                ascent: size * ascent,
-                descent: size * (line - ascent).max(0.0),
+                ascent,
+                descent,
                 colour: colour.clone(),
             });
         }

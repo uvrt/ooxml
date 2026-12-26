@@ -184,7 +184,8 @@ pub fn spread(
                 .filter(|(_, t)| t.chars().any(is_space))
                 .filter_map(|&(run, _)| paragraph.runs.get(run).map(|r| (run, r)))
                 .map(|(run, r)| {
-                    let em = size_or(&r.properties, sizing.default) * sizing.scale * crate::units::PX_PER_PT;
+                    let size = size_or(&r.properties, sizing.default) * sizing.scale;
+                    let em = r.properties.set_size(size) * crate::units::PX_PER_PT;
                     (em / 2.0 - width(run, " ")).max(0.0)
                 })
                 .fold(f64::INFINITY, f64::min);

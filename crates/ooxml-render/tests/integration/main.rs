@@ -12,3 +12,4 @@ mod line_gradient;
 mod line_join;
 mod missing_face;
 mod picture_fill;
+mod superscript;

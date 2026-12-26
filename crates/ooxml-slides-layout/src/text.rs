@@ -16,7 +16,9 @@
 //! (the face a run names is resolved; which installed face draws it is the layout's), or
 //! evaluate a field (a run keeps its field type and cached text: the text layout's).
 
-use crate::text_chain::{default_paragraph_fallback, layers, unstated_size, Holder, Layer, MasterStyle, Source};
+use crate::text_chain::{
+    default_paragraph_fallback, layers, unstated_colour, unstated_size, Holder, Layer, MasterStyle, Source,
+};
 use ooxml_colour::{ColourContext, SourceColour};
 use ooxml_drawingml::drawable::{self, Colour, Hyperlink};
 use ooxml_drawingml::read::theme::FontScheme;
@@ -140,7 +142,7 @@ impl<'a> StyleChain<'a> {
 }
 
 /// What resolving needs beside the chain: the colours, the theme's faces, whether the body
-/// is a plain text box (no placeholder, no `fontRef`, no table style: its unstated face is
+/// is a plain text box (no placeholder, no `fontRef`, no table cell: its unstated face is
 /// Arial), and a run's hyperlink by relationship id.
 pub struct Resolving<'c> {
     /// The slide's colours.
@@ -417,6 +419,9 @@ fn paragraph(p: &ooxml_drawingml::text::Paragraph, chain: &StyleChain<'_>, at: &
             .map(|r| {
                 let (mut properties, sources) = run(r.properties.as_ref(), &defaults, at);
                 properties.font_size = properties.font_size.or(unstated_size(chain.holder));
+                if properties.colour.is_none() && sources.other_fill.is_none() {
+                    properties.colour = unstated_colour(chain.holder).and_then(|c| colour(at, Some(&c)));
+                }
                 ResolvedRun {
                     text: r.text.clone(),
                     field_type: r.field_type.clone(),
