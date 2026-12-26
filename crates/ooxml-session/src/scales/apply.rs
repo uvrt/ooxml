@@ -59,12 +59,45 @@ fn entry_of(value: &ScaleValue) -> Map<String, Value> {
     if let Some(given) = value.given.as_deref().filter(|g| !g.is_empty() && *g != value.target) {
         out.insert("from".into(), Value::from(given));
     }
+    if let Some(point) = &value.point {
+        point.name_in(&mut out);
+    }
     out
 }
 
 fn with(mut entry: Map<String, Value>, key: &str, value: Value) -> Value {
     entry.insert(key.into(), value);
     Value::Object(entry)
+}
+
+/// The charts' points not coloured, chart by chart, each with why: said whole beside the
+/// entries, which a long chart's cap cuts.
+#[derive(Default)]
+struct Uncoloured(Vec<(String, Vec<String>)>);
+
+impl Uncoloured {
+    fn add(&mut self, value: &ScaleValue, why: &str) {
+        let Some(point) = &value.point else { return };
+        let said = match &point.category {
+            Some(category) => format!("{}, {category} ({why})", point.name),
+            None => format!("all of {} ({why})", point.name),
+        };
+        match self.0.iter_mut().find(|(chart, _)| *chart == value.target) {
+            Some((_, points)) => points.push(said),
+            None => self.0.push((value.target.clone(), vec![said])),
+        }
+    }
+
+    fn said(&self) -> impl Iterator<Item = String> + '_ {
+        self.0.iter().map(|(chart, points)| {
+            let listed = points.iter().take(LISTED).cloned().collect::<Vec<_>>().join("; ");
+            let more = match points.len().saturating_sub(LISTED) {
+                0 => String::new(),
+                more => format!("; and {more} more"),
+            };
+            format!("{chart}: not coloured: {listed}{more}")
+        })
+    }
 }
 
 /// The reply's warnings (the scale's notes once each, then why nothing is written) and its
@@ -102,16 +135,26 @@ fn closing(
     (warnings, summary)
 }
 
+fn recorded(reading: &Reading<'_>) -> Value {
+    Value::from(format!(
+        "{} not read now ({}): the value recorded",
+        reading.source.as_deref().unwrap_or("None"),
+        reading.unread.as_deref().unwrap_or("None")
+    ))
+}
+
 /// `style_by_value`'s choice for `scale` of the values its format read (`apply`, all but the
 /// writing): what to write, and the reply's parts; `preview` writes nothing.
 #[must_use]
 pub fn styled(env: &dyn ScaleEnv, scale: &Scale, values: &[ScaleValue], preview: bool) -> Styled {
     let mut writes = Vec::new();
     let mut entries: Vec<Value> = Vec::new();
+    let mut uncoloured = Uncoloured::default();
     let (mut unchanged, mut skipped) = (0, 0);
     for value in values {
         let mut entry = entry_of(value);
         if let Some(skip) = &value.skip {
+            uncoloured.add(value, skip);
             entries.push(with(entry, "skipped", Value::from(skip.as_str())));
             skipped += 1;
             continue;
@@ -122,16 +165,10 @@ pub fn styled(env: &dyn ScaleEnv, scale: &Scale, values: &[ScaleValue], preview:
             entry.insert("shows".into(), Value::from(value.text.as_str()));
         }
         if reading.recorded {
-            entry.insert(
-                "recorded".into(),
-                Value::from(format!(
-                    "{} not read now ({}): the value recorded",
-                    reading.source.as_deref().unwrap_or("None"),
-                    reading.unread.as_deref().unwrap_or("None")
-                )),
-            );
+            entry.insert("recorded".into(), recorded(&reading));
         }
         let Some(step) = reading.step else {
+            uncoloured.add(value, reading.why.as_deref().unwrap_or_default());
             let why = reading.why.clone().map_or(Value::Null, Value::from);
             entries.push(with(entry, "skipped", why));
             skipped += 1;
@@ -169,9 +206,11 @@ pub fn styled(env: &dyn ScaleEnv, scale: &Scale, values: &[ScaleValue], preview:
             text: step.text.clone(),
             label: if scale.labels { step.label.clone() } else { None },
             record,
+            point: value.point.as_ref().map(|p| (p.series, p.point)),
         });
     }
-    let (warnings, summary) = closing(scale, values.is_empty(), writes.len(), (unchanged, skipped), preview);
+    let (mut warnings, summary) = closing(scale, values.is_empty(), writes.len(), (unchanged, skipped), preview);
+    warnings.extend(uncoloured.said());
     let left_out = entries.len().saturating_sub(LISTED);
     entries.truncate(LISTED);
     Styled {

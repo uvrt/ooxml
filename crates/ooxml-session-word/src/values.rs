@@ -299,6 +299,7 @@ pub(crate) fn scale_values(
                 place,
                 kept: v.kept.and_then(|k| k.as_object().cloned()),
                 source: v.source,
+                point: None,
             }
         })
         .collect();

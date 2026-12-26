@@ -41,9 +41,8 @@ fn a_category_added_or_removed_drops_the_record() {
 
 #[test]
 fn a_category_renamed_drops_the_categories() {
-    let rename = DataAction::RenameCategory {
-        category: 1,
-        text: "x".into(),
+    let rename = DataAction::RenameCategories {
+        renames: vec![(1, "x".into())],
     };
     let found = after(&rename, &names()).unwrap_or_default();
     assert!(found.get("categories").is_none());

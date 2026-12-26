@@ -105,6 +105,7 @@ pub enum ScaleShow {
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
 pub struct CheckScale {
     pub steps: Vec<ScaleStep>,
+    #[arg(refs)]
     pub targets: Vec<String>,
     pub name: Option<String>,
     pub show: Option<ScaleShow>,

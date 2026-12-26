@@ -356,6 +356,7 @@ so and there is no undo step.
 {"doc": "d1", "targets": ["256.4", "256.5"], "from": "d:areas/#1:#2", "text": "{name}\n{score}"}
 ```
 
+<<<<<<< HEAD
 ### How much text fits
 
 A text that overflows says how much of it fits, in `checks`' `overflows`, in `check` and in
@@ -399,6 +400,33 @@ size or at `size`:
 For a cell or a row it is what keeps the row as tall as it is drawn now. It is an estimate: the place
 is filled with the text there now, where that has four words or more, else with a sample sentence in
 its language (English where there is none for it), and laid out.
+=======
+### A chart coloured by value
+
+A chart is a target of `style_by_value` as a tile or a cell is: each bar, slice, bubble or
+marker gets the fill of the step its number falls in. `"256.7"` is every series of the chart,
+`"256.7/series0"` one of them (from 0), and `"$ref"` a chart made earlier in the same batch:
+
+```json
+{"ops": [
+  {"tool": "edit_chart", "ref": "scores", "arguments": {"doc": "d1", "target": "256", "action": "add",
+   "chart_type": "bar", "box": {"x": 40, "y": 90, "w": 600, "h": 340}, "from": "d:areas",
+   "columns": ["code", "score"], "renames": [{"category": "K1", "text": "Access"}]}},
+  {"tool": "style_by_value", "arguments": {"doc": "d1", "scale": {
+   "steps": [{"min": 1, "fill": "C62828"}, {"min": 3, "fill": "2E7D32"}], "targets": ["$scores"]}}}]}
+```
+
+A number is read as the chart shows it: 0.85 is 85 where the labels, the values or the value
+axis have a percent format, else 0.85. A point with no value, and a series with no points of its
+own to colour (a line without markers, an area), is reported with why; so is which series were
+coloured where there are several. The colours are not kept as a rule: after `set_values`, `check`
+with the same `scale` lists the points now wrong and the same `style_by_value` sets them.
+
+`edit_chart add` takes `colors` as one per value where the chart has one series, and
+`format_point` several points in `categories`. A category is its label or its number from 0; a
+label that is itself a number (`2024`) comes first. On a series that shows only markers `fill` is
+the markers' fill.
+>>>>>>> origin/main
 
 ### Tables from data
 
