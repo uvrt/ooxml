@@ -15,6 +15,7 @@ mod scan_streamed;
 mod source;
 mod stored;
 mod structure;
+mod subtotals;
 mod tables;
 mod widths;
 mod workbook;

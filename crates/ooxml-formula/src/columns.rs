@@ -1,8 +1,9 @@
 //! Owns: what reading a range once finds ([`Column`]), kept with the results, so that the
 //! many formulas that look into one range do not each read all of it: that its cells are
 //! calculated, which lines hold a value ([`Want::Keys`]), how each kind of value is ordered
-//! ([`Want::Order`]), or every value ([`Want::Values`]). A range that goes on further down (`A$1:A9` after `A$1:A8`)
-//! reads the cells it adds.
+//! ([`Want::Order`]), or every value ([`Want::Values`]), and its numbers in order
+//! ([`Want::Ranks`]). A range that goes on further down (`A$1:A9` after `A$1:A8`) reads the
+//! cells it adds.
 //!
 //! Must not: say what a formula finds beyond what [`Key`] takes for the same value.
 
@@ -23,6 +24,8 @@ pub(crate) enum Want {
     Keys,
     Order,
     Values,
+    /// The same, and its numbers ordered.
+    Ranks,
 }
 
 /// What a criterion takes for one value: numbers with the same 15 digits and text that reads
@@ -89,6 +92,8 @@ pub(crate) struct Column {
     ordered: [Ordered; 3],
     /// Every element row by row to the last stored one, of a range of any width.
     pub(crate) values: Elements,
+    /// Its numbers ordered, and its first error ([`Want::Ranks`]).
+    ranks: (Vec<f64>, Option<ExcelError>),
     texts: usize,
 }
 
@@ -175,7 +180,7 @@ impl Column {
         match want {
             Want::Cells => {}
             Want::Keys => self.put_key(line(area, at), value, point),
-            Want::Values => {
+            Want::Values | Want::Ranks => {
                 self.values.fill(element(area, at));
                 self.values.push(value.clone());
                 if let Value::Text(t) = value {
@@ -198,6 +203,19 @@ impl Column {
                 ordered.before = Some(value.clone());
             }
         }
+    }
+
+    /// Its numbers ordered and its first error found, once it is read whole.
+    pub(crate) fn rank(&mut self) {
+        let len = self.values.len();
+        self.ranks = (self.values.numbers(len), self.values.error(len));
+    }
+
+    /// The numbers of the range of so many elements, ordered, or its first error; `None` where
+    /// more was read.
+    pub(crate) fn ranks(&self, elements: usize) -> Option<Result<&[f64], ExcelError>> {
+        let (numbers, error) = &self.ranks;
+        (self.values.len() <= elements).then(|| error.map_or(Ok(numbers.as_slice()), Err))
     }
 
     fn put_key(&mut self, line: u32, value: &Value, point: bool) {
@@ -243,6 +261,16 @@ impl Column {
         lines.take_while(move |line| *line <= last)
     }
 
+    /// The same, from `last` up.
+    pub(crate) fn lines_up<'c>(&'c self, key: &Key, last: u32) -> impl Iterator<Item = u32> + 'c {
+        let lines = self.keys.get(key).filter(|lines| lines.first <= last).into_iter();
+        lines.flat_map(move |lines| {
+            let more = lines.more.partition_point(|line| *line <= last);
+            let more = lines.more.iter().take(more).rev().copied();
+            more.chain(std::iter::once(lines.first))
+        })
+    }
+
     /// How many lines hold `key`, up to `last`: found by halves, however many there are.
     pub(crate) fn count(&self, key: &Key, last: u32) -> u32 {
         let Some(lines) = self.keys.get(key).filter(|lines| lines.first <= last) else {
@@ -271,6 +299,7 @@ impl Column {
             + lines
             + self.texts
             + self.values.bytes()
+            + self.ranks.0.capacity() * size_of::<f64>()
     }
 }
 

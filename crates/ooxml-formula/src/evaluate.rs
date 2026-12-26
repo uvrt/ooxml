@@ -18,6 +18,7 @@
 
 use crate::arrays::{self, Array, Charge, Size, View, A_CELL};
 use crate::columns::{element, Column, Want};
+use crate::formatted::Codes;
 use crate::functions::{self, number, Choice, Function, In, Kind, Outcome, Read};
 use crate::number::{self as numbers, kept, power, settled};
 use crate::parse::{area, Corner, Formula, Node, Operator};
@@ -30,9 +31,6 @@ use ooxml_base::Rests;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The most characters (UTF-16 units) of a cell's text; what Excel makes of more was not
-/// measured.
-const MAX_TEXT: usize = 32_767;
 /// How many cells are read between two looks at the cancellation.
 const CANCEL_EVERY: u64 = 1024;
 /// How many characters of text a function that reads for itself goes through for what counts
@@ -73,6 +71,10 @@ pub struct Setup {
     /// Whether numbers are written as en-US writes them (`.` before decimals): in another
     /// region a number with decimals joined to text is not calculated.
     pub en_us: bool,
+    /// Whether the host's application is an English one that writes numbers as en-US does: in
+    /// another the letters of a format code are others (`jjjj` for `yyyy`), so `TEXT` is not
+    /// calculated.
+    pub english: bool,
     /// Whether the workbook counts its dates from 1904 (`date1904`).
     pub from_1904: bool,
     /// The moment `TODAY` and `NOW` give; `None`: they are not calculated
@@ -197,6 +199,9 @@ pub(crate) trait Reader {
 
     fn setup(&self) -> Setup;
 
+    /// The format codes read.
+    fn codes(&mut self) -> &mut Codes;
+
     /// An operand's value; of a range, the cell in the formula's row or column.
     fn value(&mut self, operand: &Operand) -> Result<Value, Halt>;
 
@@ -233,6 +238,9 @@ pub(crate) trait Reader {
     /// Whether the host does not tell a text ([`Cells::withholds`]).
     fn withholds(&self, text: &str) -> bool;
 
+    /// Whether `SUBTOTAL` leaves a stored cell out ([`Cells::left_out`]).
+    fn left_out(&self, at: Cell, by_hand: bool) -> bool;
+
     /// The end of the formula, not calculated.
     fn refuse(&self, reason: Reason, name: &str) -> Halt {
         Halt::Step(Step::Done(not(reason, name, self.at())))
@@ -264,6 +272,7 @@ pub struct Calculation<'c, C: Cells + ?Sized> {
     stack: Vec<Operand>,
     /// The bytes of the arrays on the stack, those of formulas left open too.
     arrays: Rc<std::cell::Cell<usize>>,
+    codes: Codes,
     read: u64,
 }
 
@@ -277,6 +286,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
             results: Results::default(),
             stack: Vec::new(),
             arrays: Rc::default(),
+            codes: Codes::default(),
             read: 0,
         }
     }
@@ -965,7 +975,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
         }
         while let Some((cell, content)) = self.cells.next(area, column.seen) {
             self.count().map_err(Halt::Stopped)?;
-            if want == Want::Values {
+            if matches!(want, Want::Values | Want::Ranks) {
                 let more = column.values.short_of(element(area, cell) + 1);
                 if more > 0 {
                     self.count_elements(more).map_err(Halt::Stopped)?;
@@ -992,6 +1002,13 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
                 }
                 Err(step) => return Err(Halt::Step(step)),
             }
+        }
+        if want == Want::Ranks {
+            let count = column.values.len();
+            self.count_elements(count).map_err(Halt::Stopped)?;
+            self.room(column.bytes() + count * size_of::<u64>())
+                .map_err(Halt::Stopped)?;
+            column.rank();
         }
         column.whole = Some(area.last);
         Ok(())
@@ -1087,6 +1104,10 @@ impl<C: Cells + ?Sized> Reader for Reading<'_, '_, C> {
         self.run.setup
     }
 
+    fn codes(&mut self) -> &mut Codes {
+        &mut self.run.codes
+    }
+
     fn value(&mut self, operand: &Operand) -> Result<Value, Halt> {
         let area = match operand {
             Operand::Area(area) if self.frame.takes_all(area) => return Err(Halt::Step(not_one(self.frame.at))),
@@ -1126,6 +1147,10 @@ impl<C: Cells + ?Sized> Reader for Reading<'_, '_, C> {
 
     fn withholds(&self, text: &str) -> bool {
         self.run.cells.withholds(text)
+    }
+
+    fn left_out(&self, at: Cell, by_hand: bool) -> bool {
+        self.run.cells.left_out(at, by_hand)
     }
 
     fn view<'a>(&mut self, operand: &'a Operand) -> Result<View<'a>, Halt> {
@@ -1278,22 +1303,9 @@ fn two(operator: Operator, last: bool, a: &Value, b: &Value, en_us: bool) -> Out
 
 fn join(a: &Value, b: &Value, en_us: bool) -> Outcome {
     let mut joined = String::new();
-    for value in [a, b] {
-        match value {
-            Value::Text(t) => joined.push_str(t),
-            Value::Number(n) => {
-                let text = numbers::text(*n);
-                if !en_us && text.contains('.') {
-                    return Err(Fault::Unmeasured("number_text"));
-                }
-                joined.push_str(&text);
-            }
-            Value::Bool(b) => joined.push_str(if *b { "TRUE" } else { "FALSE" }),
-            Value::Error(e) => return Err(Fault::Error(*e)),
-            Value::Blank | Value::NotCalculated(_) => {}
-        }
-    }
-    if joined.len() > MAX_TEXT && joined.encode_utf16().count() > MAX_TEXT {
+    text::push(&mut joined, a, en_us)?;
+    text::push(&mut joined, b, en_us)?;
+    if text::past(&joined) {
         return Err(Fault::Unmeasured("text_length"));
     }
     Ok(Value::Text(joined.into()))

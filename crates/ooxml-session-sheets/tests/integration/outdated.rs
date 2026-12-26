@@ -118,7 +118,7 @@ fn a_format_outdates_nothing_but_a_total_of_the_rows_shown() {
         &[
             "1",
             "=NOPE(INDIRECT(\"A1\"))|10",
-            "=SUBTOTAL(109,A1:A2)|20",
+            "=NOPE(SUBTOTAL(109,A1:A2))|20",
             "=NOPE(A1:A2)|30",
         ],
         &["2"],
@@ -135,6 +135,44 @@ fn a_format_outdates_nothing_but_a_total_of_the_rows_shown() {
     };
     assert_eq!(format(json!({"number_format": "0.00"})), json!([1, 10, 20, 30]));
     assert_eq!(format(json!({"hidden": true})), json!([1, null, null, 30]));
+}
+
+/// Rows an edit filters are left out of a `SUBTOTAL` at once, and with them the rows hidden by
+/// hand, wherever: a total that is not calculated is outdated then, also where only those are.
+#[test]
+fn a_filter_set_or_taken_away_changes_the_totals_of_the_rows_shown() {
+    let s = session();
+    let cells = sheet(&[
+        &["Item", "Qty", "=SUBTOTAL(9,B2:B4)|7", "=SUBTOTAL(109,B2:B7)|15"],
+        &["Lamp", "1", "=SUBTOTAL(9,B6:B7)|24", "=NOPE(SUBTOTAL(9,B6:B7))|5"],
+        &["Desk", "2", "=NOPE(SUM(B2:B7))|6"],
+        &["Lamp", "4"],
+        &[""],
+        &["", "8"],
+        &["", "16"],
+    ])
+    .replace("<row r=\"6\">", "<row r=\"6\" hidden=\"1\">");
+    assert!(cells.contains("hidden"));
+    let d = opened(&s, &[("S", cells)], CALC);
+    let totals = || {
+        let rows = values(&read(&s, &d, "S!C1:D3", json!({})));
+        json!([rows[0], rows[1], rows[2][0]])
+    };
+    let format = |filter: Value| {
+        data(
+            &s,
+            "xlsx_format",
+            json!({"doc": d, "target": ["S!A1:B4"], "filter": filter}),
+        );
+        totals()
+    };
+    set(&s, &d, "S!F1", 1);
+    assert_eq!(totals(), json!([[7, 23], [24, 5], 6]));
+    let lamps = json!([{"column": "Item", "values": ["Lamp"]}]);
+    assert_eq!(format(lamps), json!([[5, 21], [16, null], 6]));
+    set(&s, &d, "S!B4", 40);
+    assert_eq!(totals(), json!([[41, 57], [16, null], null]));
+    assert_eq!(format(json!([])), json!([[43, 59], [24, 5], null]));
 }
 
 /// A visible formula over cells hidden from the model says the same whatever they hold.

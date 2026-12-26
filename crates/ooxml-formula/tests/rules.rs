@@ -17,62 +17,88 @@ fn cause(value: &Value) -> (Reason, &str, Cell) {
     }
 }
 
+/// Formulas that read `D!A1`, which is not calculated, errors beside it.
+const READ_IT: &[&str] = &[
+    "D!A1+1",
+    "1/0+D!A1",
+    "D!A1+1/0",
+    "IFERROR(D!A1,0)",
+    "IFERROR(1/0,D!A1)",
+    "IF(D!A1,1,2)",
+    "IF(TRUE,D!A1)",
+    "AND(D!A1:A3)",
+    "OR(TRUE,D!A1:A3)",
+    "AND(FALSE,D!A1)",
+    "MIN(D!A1:A3)",
+    "MAX(D!A1:A3)",
+    "SUM(1/0,D!A1:A3)",
+    "COUNT(D!A1:A3)",
+    "COUNTA(D!A1)",
+    "AVERAGE(D!A2,D!A1)",
+    "NOT(D!A1)",
+    "ROUND(1,D!A1)",
+    "D!A1",
+    "D!A1:A3",
+    "SUM(D!A:A)",
+    "-D!A1%",
+    "D!A1&\"x\"",
+    "D!A1=D!A1",
+    "ISERROR(D!A1)",
+    "_xlfn.IFNA(D!A1,0)",
+    "COUNTIF(D!A1:A3,1)",
+    "COUNTBLANK(D!A1:A3)",
+    "SUMIF(D!A2:A3,1,D!A1:A2)",
+    "AVERAGEIFS(D!B1:B3,D!B1:B3,1,D!A1:A3,1)",
+    "MATCH(1,D!A1:A3,0)",
+    "MATCH(1,D!A2:A3,D!A1)",
+    "VLOOKUP(1,D!A1:B3,2,FALSE)",
+    "INDEX(D!A1:A3,1)",
+    "SUM(INDEX(D!A1:B3,0,1))",
+    "YEAR(D!A1)",
+    "DATE(\"x\",1,D!A1)",
+    "EDATE(TRUE,D!A1)",
+    "EOMONTH(D!A1:A3,1)",
+    "ROW(INDEX(D!B1:B9,D!A1))",
+    "SUMPRODUCT(D!A1:A3)",
+    "SUMPRODUCT(1/0,D!A1:A3)",
+    "SUMPRODUCT(D!A2:A3,D!A1:A3)",
+    "SUMPRODUCT(D!A2:A3*D!A1)",
+    "SUMPRODUCT(--ISERROR(D!A1:A3))",
+    "ROWS(D!A1:A3*1)",
+    "MAX(INDEX(D!A1:A3*1,2))",
+    "LEFT(1/0,D!A1)",
+    "LEN(D!A1)",
+    "EXACT(D!A3,D!A1)",
+    "SUBSTITUTE(1/0,1,2,D!A1)",
+    "CONCATENATE(1/0,D!A1)",
+    "_xlfn.CONCAT(1/0,D!A1:A3)",
+    "_xlfn.TEXTJOIN(1/0,TRUE,1,D!A1:A3)",
+    "_xlfn.TEXTJOIN(D!A1:A3,1/0,1)",
+    "TEXT(1/0,D!A1)",
+    "VALUE(D!A1)",
+    "RANK(1/0,D!A1:A3)",
+    "RANK(1,D!A2:A3,D!A1)",
+    "SMALL(D!A1:A3,1/0)",
+    "LARGE(1/0,D!A1)",
+    "WEEKDAY(-1,D!A1)",
+    "SQRT(D!A1)",
+    "SUBTOTAL(99,D!A1:A3)",
+    "SUBTOTAL(D!A1,D!A2)",
+    "SUBTOTAL(9,D!A2,D!A1:A3)",
+    "_xlfn.XLOOKUP(1/0,D!A2:A3,D!A1:A2)",
+    "_xlfn.XLOOKUP(1,D!A1:A3,D!B1:B3)",
+    "_xlfn.XLOOKUP(1,D!A2,D!A2,0,D!A1)",
+    "_xlfn.XLOOKUP(9,D!A2,D!A2,D!A1)",
+];
+
 #[test]
 fn not_calculated_wins_over_errors_and_is_never_swallowed() {
     let mut sheets = Sheets::default();
     sheets.formula(at(2, 1, 1), "FILTER(B1:B9)");
     sheets.put(at(2, 2, 1), number(1.0));
     sheets.error(at(2, 3, 1), "#N/A");
-    for text in [
-        "D!A1+1",
-        "1/0+D!A1",
-        "D!A1+1/0",
-        "IFERROR(D!A1,0)",
-        "IFERROR(1/0,D!A1)",
-        "IF(D!A1,1,2)",
-        "IF(TRUE,D!A1)",
-        "AND(D!A1:A3)",
-        "OR(TRUE,D!A1:A3)",
-        "AND(FALSE,D!A1)",
-        "MIN(D!A1:A3)",
-        "MAX(D!A1:A3)",
-        "SUM(1/0,D!A1:A3)",
-        "COUNT(D!A1:A3)",
-        "COUNTA(D!A1)",
-        "AVERAGE(D!A2,D!A1)",
-        "NOT(D!A1)",
-        "ROUND(1,D!A1)",
-        "D!A1",
-        "D!A1:A3",
-        "SUM(D!A:A)",
-        "-D!A1%",
-        "D!A1&\"x\"",
-        "D!A1=D!A1",
-        "ISERROR(D!A1)",
-        "_xlfn.IFNA(D!A1,0)",
-        "COUNTIF(D!A1:A3,1)",
-        "COUNTBLANK(D!A1:A3)",
-        "SUMIF(D!A2:A3,1,D!A1:A2)",
-        "AVERAGEIFS(D!B1:B3,D!B1:B3,1,D!A1:A3,1)",
-        "MATCH(1,D!A1:A3,0)",
-        "MATCH(1,D!A2:A3,D!A1)",
-        "VLOOKUP(1,D!A1:B3,2,FALSE)",
-        "INDEX(D!A1:A3,1)",
-        "SUM(INDEX(D!A1:B3,0,1))",
-        "YEAR(D!A1)",
-        "DATE(\"x\",1,D!A1)",
-        "EDATE(TRUE,D!A1)",
-        "EOMONTH(D!A1:A3,1)",
-        "ROW(INDEX(D!B1:B9,D!A1))",
-        "SUMPRODUCT(D!A1:A3)",
-        "SUMPRODUCT(1/0,D!A1:A3)",
-        "SUMPRODUCT(D!A2:A3,D!A1:A3)",
-        "SUMPRODUCT(D!A2:A3*D!A1)",
-        "SUMPRODUCT(--ISERROR(D!A1:A3))",
-        "ROWS(D!A1:A3*1)",
-        "MAX(INDEX(D!A1:A3*1,2))",
-    ] {
-        let row = if text == "D!A1:A3" { 1 } else { 100 };
+    for text in READ_IT {
+        let row = if *text == "D!A1:A3" { 1 } else { 100 };
         sheets.formula(at(1, row, 1), text);
         assert_eq!(
             cause(&sheets.value(at(1, row, 1))),
@@ -84,6 +110,7 @@ fn not_calculated_wins_over_errors_and_is_never_swallowed() {
     assert_eq!(sheets.of("IF(FALSE,D!A1,3)"), Value::Number(3.0));
     assert_eq!(sheets.of("IFERROR(4,D!A1)"), Value::Number(4.0));
     assert_eq!(sheets.of("INDEX(D!A1:A3,2)"), Value::Number(1.0));
+    assert_eq!(sheets.of("_xlfn.XLOOKUP(1,D!A2:A3,D!A2:A3,D!A1)"), Value::Number(1.0));
     assert_eq!(sheets.of("IF(TRUE,5,{1,2})+IF(FALSE,NOSUCH(1),1)"), Value::Number(6.0));
 }
 
@@ -105,7 +132,7 @@ fn what_is_not_supported_is_named() {
         ("Stock!Markup*2", Reason::Reference, "Stock!Markup"),
         ("Stock!(1)", Reason::Unreadable, "formula"),
         ("Sales[Price]", Reason::Reference, "Sales[Price]"),
-        ("_xlfn.Xlookup(1,2,3)", Reason::UnknownFunction, "_xlfn.Xlookup"),
+        ("_xlfn.Filter(1,2,3)", Reason::UnknownFunction, "_xlfn.Filter"),
         ("\"1.5\"+0", Reason::Unmeasured, "text_number"),
         ("1+", Reason::Unreadable, "formula"),
         ("SUM(1", Reason::Unreadable, "formula"),
@@ -130,6 +157,96 @@ fn what_is_not_supported_is_named() {
     sheets.formula(here, "1.5&\"\"");
     let value = Calculation::new(&sheets, &Never, elsewhere).value(here).unwrap();
     assert_eq!(cause(&value).1, "number_text");
+    // the letters of a code are others in another language's Excel
+    elsewhere = Setup {
+        english: false,
+        ..SETUP
+    };
+    sheets.formula(here, "TEXT(1,\"0\")");
+    let value = Calculation::new(&sheets, &Never, elsewhere).value(here).unwrap();
+    assert_eq!(cause(&value), (Reason::Unmeasured, "application_locale", here));
+}
+
+/// Text cut in three gives itself back when joined, wherever it is cut.
+#[test]
+fn the_parts_of_a_text_joined_are_the_text() {
+    const LETTERS: [char; 12] = ['a', 'B', ' ', 'é', 'Å', 'ž', '€', '1', '.', '*', '-', 'ß'];
+    let mut sheets = Sheets::default();
+    for seed in 0..300 {
+        let mut made = Made(seed);
+        let length = made.below(9);
+        let text: String = (0..length).map(|_| LETTERS[made.below(12)]).collect();
+        sheets.text(at(2, 1, 1), &text);
+        let (from, count) = (made.below(length + 2), made.below(length + 2));
+        let after = length.saturating_sub(from + count);
+        let same = |formula: String, sheets: &mut Sheets| {
+            assert_eq!(
+                sheets.of(&formula),
+                Value::Text(text.as_str().into()),
+                "{text:?}: {formula}"
+            );
+        };
+        let parts = format!("LEFT(D!A1,{from}),MID(D!A1,{},{count}),RIGHT(D!A1,{after})", from + 1);
+        same(format!("CONCATENATE({parts})"), &mut sheets);
+        same(format!("_xlfn.CONCAT({parts})"), &mut sheets);
+        same(format!("_xlfn.TEXTJOIN(\"\",FALSE,{parts})"), &mut sheets);
+        let part = format!("MID(D!A1,{},{count})", from + 1);
+        same(format!("REPLACE(D!A1,{},{count},{part})", from + 1), &mut sheets);
+        same(format!("SUBSTITUTE(D!A1,\"B\",\"B\",{})", from + 1), &mut sheets);
+        let found = format!("EXACT(MID(D!A1,FIND({part},D!A1),LEN({part})),{part})");
+        assert_eq!(sheets.of(&found), Value::Bool(true), "{text:?}: {found}");
+    }
+}
+
+/// `XLOOKUP` finds what `INDEX` and `MATCH` do, and in a range in order the nearest too; the
+/// numbers at every place are the range's, in order.
+#[test]
+fn a_lookup_or_a_place_is_what_older_formulas_say() {
+    let mut found = 0;
+    for seed in 0..200 {
+        let mut made = Made(seed);
+        let mut sheets = Sheets::default();
+        let mut numbers: Vec<_> = (0..8).map(|_| made.below(9) as f64).collect();
+        let in_order = seed % 2 == 0;
+        if in_order {
+            numbers.sort_by(f64::total_cmp);
+        }
+        for (row, n) in (1..).zip(&numbers) {
+            let cell = at(2, row, 1);
+            match made.below(6) {
+                0 if !in_order => sheets.text(cell, ["b", "B", "*"][made.below(3)]),
+                1 if !in_order => sheets.put(cell, Content::Value(Value::Bool(true))),
+                _ => sheets.put(cell, number(*n)),
+            }
+            sheets.put(at(2, row, 2), number(f64::from(row)));
+        }
+        let mut same = |one: String, two: String| {
+            let (one_is, two_is) = (sheets.of(&one), sheets.of(&two));
+            assert_eq!(one_is, two_is, "seed {seed}: {one}, {two}");
+            found += usize::from(matches!(one_is, Value::Number(_)));
+        };
+        for wanted in ["4", "\"b\"", "TRUE", "4.5"] {
+            let older = |kind| format!("INDEX(D!B1:B8,MATCH({wanted},D!A1:A8,{kind}))");
+            let newer = |more: &str| format!("_xlfn.XLOOKUP({wanted},D!A1:A8,D!B1:B8{more})");
+            same(newer(""), older("0"));
+            if in_order && wanted.starts_with('4') {
+                same(newer(",,-1,-1"), older("1"));
+                same(newer(",0,-1,-1"), format!("IFERROR({},0)", older("1")));
+                let count = |test: &str| format!("COUNTIF(D!A1:A8,\"{test}{wanted}\")");
+                let next = format!("IF({0}<8,{0}+1,NA())", count("<"));
+                same(newer(",,1"), next);
+            }
+        }
+        if in_order {
+            for place in 1..=8 {
+                same(format!("SMALL(D!A1:A8,{place})"), format!("D!A{place}"));
+                same(format!("LARGE(D!A1:A8,{place})"), format!("D!A{}", 9 - place));
+                let before = format!("COUNTIF(D!A1:A8,\"<\"&D!A{place})+1");
+                same(format!("RANK(D!A{place},D!A1:A8,1)"), before);
+            }
+        }
+    }
+    assert!(found > 3000, "{found}");
 }
 
 #[test]
@@ -791,7 +908,7 @@ impl Made {
         }
         let (a, b) = (self.formula(depth - 1), self.formula(depth - 1));
         let (area, like) = (self.area(), self.area());
-        match self.below(30) {
+        match self.below(36) {
             0 => format!("IF({a},{b},{})", self.formula(depth - 1)),
             1 => format!("IFERROR({a},{b})"),
             2 => format!("SUM({a},{b})"),
@@ -821,6 +938,12 @@ impl Made {
             26 => format!("SUMPRODUCT(MAX(({a})*{area}),VLOOKUP({b},{like},ROW(A1:A2),0))"),
             27 => format!("MATCH({a},INDEX({area}&{b},0),{})", self.below(2)),
             28 => format!("SUMPRODUCT(IFERROR({a},{area}),ABS(INDEX(({b})*{like},1)))"),
+            29 => format!("_xlfn.XLOOKUP({a},{area},{like},{b},{})", self.below(3)),
+            30 => format!("RANK({a},{area})+SMALL({like},{})-LARGE({area},2)", self.below(3)),
+            31 => format!("SUBTOTAL({},{area},{like})", self.below(12)),
+            32 => format!("LEFT({a},{})&TEXT({b},\"0.0\")", self.below(3)),
+            33 => format!("_xlfn.TEXTJOIN({a},{b},{area},{like})"),
+            34 => format!("SUMPRODUCT(LEN(MID({area},{},2)))", self.below(3)),
             _ => format!("SUM(INDEX({area},{},1),{b})", self.below(3)),
         }
     }
@@ -884,6 +1007,9 @@ fn elements_count_and_stop_from_the_first_whatever_goes_through_them() {
         "ROWS(ROW(D!A:A)*1)",
         "SUM(INDEX((D!A:A=\"\")*1,0))",
         "MATCH(-1,INDEX(ROW(D!A:A)*1,0),0)",
+        "SUMPRODUCT(LEN(ROW(D!A:A)))",
+        "_xlfn.XLOOKUP(-1,ROW(D!A:A)*1,ROW(D!A:A),2)",
+        "SUMPRODUCT(LARGE(ROW(D!A:A)*1,1))",
     ] {
         sheets.formula(at(1, 1, 1), text);
         let run = |cells, looks| {

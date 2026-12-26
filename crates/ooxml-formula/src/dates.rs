@@ -1,5 +1,5 @@
 //! Owns: dates as Excel counts them, days from 1900 with a 29 February 1900 (serial 60) that
-//! was not, or from 1904: `DATE`, `YEAR`, `MONTH`, `DAY`, `EDATE` and `EOMONTH`.
+//! was not, or from 1904: `DATE`, `YEAR`, `MONTH`, `DAY`, `WEEKDAY`, `EDATE` and `EOMONTH`.
 //!
 //! Must not: read a date in text, or know today's.
 
@@ -76,16 +76,41 @@ fn given(serial: i64) -> Operand {
     Operand::Value(Value::Number(serial as f64))
 }
 
-/// `YEAR`, `MONTH` and `DAY`: of the date and time to the nearest second.
-pub(crate) fn part(reader: &mut dyn Reader, arguments: &[Operand], of: fn(&Date) -> i64) -> Result<Operand, Halt> {
-    let value = number(&reader.value(argument(arguments, 0))?)?;
+/// The serial from 1900 of the date and time to the nearest second.
+fn day_of(value: f64, from_1904: bool) -> Result<i64, Halt> {
     let next = ((value - value.floor()) * SECONDS).round() >= SECONDS;
-    let from = first_serial(reader.setup().from_1904);
-    let serial = whole(value.floor()) + i64::from(next) + from;
+    let serial = whole(value.floor()) + i64::from(next) + first_serial(from_1904);
     if value < 0.0 || serial > LAST {
         return Err(NUMBER);
     }
+    Ok(serial)
+}
+
+/// `YEAR`, `MONTH` and `DAY`.
+pub(crate) fn part(reader: &mut dyn Reader, arguments: &[Operand], of: fn(&Date) -> i64) -> Result<Operand, Halt> {
+    let value = number(&reader.value(argument(arguments, 0))?)?;
+    let serial = day_of(value, reader.setup().from_1904)?;
     Ok(given(of(&date_of(serial))))
+}
+
+/// `WEEKDAY`: serial 1 is a Sunday, whatever 1 January 1900 was.
+pub(crate) fn weekday(reader: &mut dyn Reader, arguments: &[Operand]) -> Result<Operand, Halt> {
+    let date = reader.value(argument(arguments, 0))?;
+    let kind = match arguments.get(1) {
+        Some(kind) => reader.value(kind)?,
+        None => Value::Number(1.0),
+    };
+    let (date, kind) = (number(&date)?, whole(counting(number(&kind)?)?.floor()));
+    let serial = day_of(date, reader.setup().from_1904)?;
+    // the first day of the week, from Sunday 1, and its number
+    let (first, from) = match kind {
+        1 => (1, 1),
+        2 => (2, 1),
+        3 => (2, 0),
+        11..=17 => ((kind - 10) % 7 + 1, 1),
+        _ => return Err(NUMBER),
+    };
+    Ok(given((serial - first).rem_euclid(7) + from))
 }
 
 /// `DATE`: a year before 1900 counts from it; a day that does not fit 16 bits is 32,767.

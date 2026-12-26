@@ -33,6 +33,10 @@ impl Cells for Column {
         Arc::clone(&self.0[at.row as usize - 1])
     }
 
+    fn left_out(&self, at: Cell, by_hand: bool) -> bool {
+        at.row % 3 == 0 && (by_hand || at.row % 2 == 0)
+    }
+
     fn saved(&self, at: Cell) -> Option<Value> {
         (at.row % 2 == 0).then(|| Value::Number(f64::from(at.row)))
     }
@@ -75,6 +79,7 @@ fuzz_target!(|data: &[u8]| {
         cells: 100_000,
         bytes: 1 << 26,
         en_us: data.len() % 5 != 0,
+        english: data.len() % 11 != 0,
         from_1904: data.len() % 7 == 0,
         clock: (data.len() % 3 != 0).then_some(Clock { today: 46_380.0, now: 46_380.25 }),
         keeps: data.len() % 2 == 0,

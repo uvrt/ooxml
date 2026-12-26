@@ -11,7 +11,7 @@
 use super::grid::changed::{changed, Changed};
 use super::names::Names;
 use super::tables::Placed;
-use super::{on, plain, CalculateError, Port, Reading};
+use super::{filtered, on, plain, CalculateError, Port, Reading};
 use crate::address::column_letters;
 use crate::book::{fold_name, SharedStrings};
 use crate::formula::brackets::Written;
@@ -168,7 +168,8 @@ impl Since<'_> {
             return Ok(Changed::All);
         };
         match (workbook.package().part(part), opened.package().part(part)) {
-            (Some(now), Some(before)) if now.same(before) => return Ok(Changed::none()),
+            // the rows a table's filter hides are the sheet's to say
+            (Some(now), Some(before)) if now.same(before) && !self.tables_differ() => return Ok(Changed::none()),
             (Some(_), Some(_)) => {}
             _ => return Ok(Changed::All),
         }
@@ -187,7 +188,15 @@ impl Since<'_> {
         let Some(before) = store.and_then(|store| versions.grid(&store, cancel).ok()) else {
             return stopped(());
         };
-        changed((now, &self.port.held.strings), (&before, &self.edited.strings), cancel)
+        let was = self.before(sheet).is_some_and(|sheet| filtered(opened, sheet, &before));
+        let filter = filtered(workbook, sheet, now) != was;
+        let (now, before) = ((now, &*self.port.held.strings), (&before, &*self.edited.strings));
+        changed(now, before, filter, cancel)
+    }
+
+    /// Whether the tables are not those of the opened workbook.
+    fn tables_differ(&self) -> bool {
+        self.port.reading.workbook.tables().ok() != self.edited.opened.tables().ok()
     }
 
     /// The place among the opened workbook's sheets of this version's `sheet`.

@@ -267,6 +267,13 @@ pub trait Cells {
         Reached::Nothing
     }
 
+    /// Whether `SUBTOTAL` leaves the stored cell `at` out: it holds a subtotal itself
+    /// ([`Formula::is_subtotal`]), or its row is hidden on a sheet a filter hides rows of, or,
+    /// with `by_hand`, on any.
+    fn left_out(&self, _at: Cell, _by_hand: bool) -> bool {
+        false
+    }
+
     /// Whether a formula's text result is one the host does not tell ([`Reason::Withheld`]).
     fn withholds(&self, _text: &str) -> bool {
         false
