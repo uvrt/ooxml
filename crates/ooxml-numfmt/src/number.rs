@@ -198,6 +198,15 @@ fn count(text: &str, set: &str) -> usize {
     text.chars().filter(|c| set.contains(*c)).count()
 }
 
+/// `number` in at least `width` characters, zeros before its digits: `{:0width$}` for a width a
+/// format code gives, which may be longer than the 65,535 `format!` takes.
+pub(crate) fn zero_padded(number: i64, width: usize) -> String {
+    let sign = if number < 0 { "-" } else { "" };
+    let digits = number.unsigned_abs().to_string();
+    let zeros = "0".repeat(width.saturating_sub(sign.len() + digits.len()));
+    format!("{sign}{zeros}{digits}")
+}
+
 /// `magnitude` written through a digits pattern.
 fn format_digits(mut magnitude: f64, pattern: &str) -> String {
     let (pattern, exponent_part) = match pattern
@@ -244,7 +253,7 @@ fn format_digits(mut magnitude: f64, pattern: &str) -> String {
         let mark = exponent_part.get(..1).unwrap_or("E");
         #[allow(clippy::cast_possible_truncation)]
         let power = exp.abs() as i64;
-        return format!("{text}{mark}{sign}{power:0digits$}");
+        return format!("{text}{mark}{sign}{}", zero_padded(power, digits));
     }
     let text = if grouping {
         grouped(magnitude, places)
