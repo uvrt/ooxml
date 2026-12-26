@@ -212,6 +212,16 @@ pub(crate) fn not_supported(args: &EditChart, what: &str) -> ToolError {
     ToolError::not_supported(what, WayOut::call(read_call(args)))
 }
 
+impl Stop {
+    /// The refusal of the call `args`, a form not supported yet as one too.
+    pub(crate) fn refusal(self, args: &EditChart) -> ToolError {
+        match self {
+            Stop::Refused(error) => error,
+            Stop::NotSupported(why) => not_supported(args, why),
+        }
+    }
+}
+
 /// The action with its series and category resolved (`apply_data_action`, in its order:
 /// the series, the category, then what the action needs); new text at the sizes of the
 /// format's look (`words`); with what is said of how the call was read.

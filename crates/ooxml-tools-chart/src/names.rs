@@ -39,16 +39,6 @@ pub enum Stop {
     NotSupported(&'static str),
 }
 
-impl Stop {
-    /// The refusal of the call `args`, a form not supported yet as one too.
-    pub(crate) fn refusal(self, args: &crate::EditChart) -> ToolError {
-        match self {
-            Stop::Refused(error) => error,
-            Stop::NotSupported(why) => crate::edit_chart::not_supported(args, why),
-        }
-    }
-}
-
 /// What `which` names among `names` ([`resolve`]), as a position or why not.
 pub(crate) fn position(
     names: &[String],
