@@ -6,7 +6,8 @@
 //! and how this server draws each ([`Drawing`]), by the answer its text is laid out and drawn
 //! with (`ooxml_fonts::FaceResolver`): `installed` where that is the face itself,
 //! `substituted: <face>` where it is another, `missing` where the family is not known. And the
-//! line a render and a check say of the faces drawn in a stand-in ([`stand_ins_said`]).
+//! line a render and a check say of the faces drawn in a stand-in ([`stand_ins_said`]); and the
+//! faces with no bold that bold text is in ([`boldless`]).
 //!
 //! Must not: choose a face (the resolver does), or lay text out.
 
@@ -257,6 +258,65 @@ pub(crate) fn stand_ins_in(elements: &[Resolution], drawing: &Drawing<'_>, out: 
             }
         }
     }
+}
+
+/// The faces the bold text of `resolved` is in that have no bold of their own, whose letters
+/// PowerPoint draws a little thicker (decision bold-without-cut-2026-12-25), each once. A face not
+/// known is none of them, nor one as heavy as a bold already.
+pub(crate) fn boldless(resolved: &Resolution, faces: &FaceResolver) -> Vec<String> {
+    let bodies: Vec<&ResolvedBody> = match &resolved.kind {
+        Kind::Shape(look) => look.text.iter().collect(),
+        Kind::Table(table) => {
+            let cells = table.rows.iter().flat_map(|r| &r.cells);
+            cells.filter_map(|c| c.text.as_ref()).collect()
+        }
+        _ => Vec::new(),
+    };
+    let mut asked = Vec::new();
+    for run in bodies.iter().flat_map(|b| &b.paragraphs).flat_map(|p| &p.runs) {
+        if run.properties.bold {
+            run_faces(&run.properties, &run.text, &mut asked);
+        }
+    }
+    let mut out: Vec<String> = Vec::new();
+    for (slot, face) in asked {
+        if slot != Slot::Symbol && !out.contains(&face) && faces.face(&face).cut(true, false).thickened {
+            out.push(face);
+        }
+    }
+    out
+}
+
+/// [`boldless`] of `elements` and of those in them, each face once.
+pub(crate) fn boldless_in(elements: &[Resolution], faces: &FaceResolver, out: &mut Vec<String>) {
+    for element in elements {
+        match &element.kind {
+            Kind::Group { children, .. } => boldless_in(children, faces, out),
+            Kind::Diagram(look) => boldless_in(&look.children, faces, out),
+            _ => {
+                for face in boldless(element, faces) {
+                    if !out.contains(&face) {
+                        out.push(face);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The one line a render says of the faces `found` with no bold (none: nothing).
+pub(crate) fn boldless_said(found: &[String]) -> Option<String> {
+    let mut named: Vec<String> = found.iter().take(STAND_INS).map(|f| repr_str(f)).collect();
+    if found.len() > STAND_INS {
+        named.push(format!("{} more", found.len() - STAND_INS));
+    }
+    let has = if found.len() == 1 { "has" } else { "have" };
+    (!named.is_empty()).then(|| {
+        format!(
+            "{} {has} no bold: bold text in it is its own letters drawn a little thicker, as in PowerPoint",
+            named.join(", ")
+        )
+    })
 }
 
 /// Geometry's `faces` of `asked`: by slot, each face with how it is drawn.

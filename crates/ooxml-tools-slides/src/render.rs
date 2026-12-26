@@ -20,7 +20,7 @@ mod sheet;
 
 use crate::call::{DeckCall, SERVED};
 use crate::checks::smallest_drawn;
-use crate::read::faces::{stand_ins_in, stand_ins_said, Drawing};
+use crate::read::faces::{boldless_in, boldless_said, stand_ins_in, stand_ins_said, Drawing};
 use crate::read::read_slides::{targets, Target};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::Cancel;
@@ -204,7 +204,7 @@ pub fn render(args: &Render, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result
             bytes: drawn.png.to_vec(),
         });
     }
-    done.warnings.extend(stand_ins(call, &views));
+    done.warnings.extend(faces_said(call, &views));
     let glyphs: Vec<_> = views
         .iter()
         .filter_map(|v| match v {
@@ -224,15 +224,22 @@ pub fn render(args: &Render, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result
     Ok(done)
 }
 
-/// What a render says of the faces of `views` this server draws in a stand-in (round 63, R5):
-/// one line, whatever their number; none without the raster's faces.
-fn stand_ins(call: &DeckCall<'_>, views: &[View<'_>]) -> Option<String> {
+/// What a render says of the faces of `views`: one line of those this server draws in a stand-in
+/// (round 63, R5; none without the raster's faces), one of those bold text is in with no bold.
+fn faces_said(call: &DeckCall<'_>, views: &[View<'_>]) -> Vec<String> {
     let deck = call.deck;
     let resolved = views.iter().filter_map(|view| match view {
         View::Slide(_, entry) => resolve_slide(deck, call.office, entry).ok().flatten(),
         View::Template(t) => resolve_template(deck, call.office, t).ok().flatten().map(|r| r.view),
     });
-    said_of(call, resolved)
+    let resolved: Vec<ResolvedSlide> = resolved.collect();
+    let faces = call.measuring().resolver(deck);
+    let mut boldless = Vec::new();
+    for slide in &resolved {
+        boldless_in(&slide.elements, &faces, &mut boldless);
+    }
+    let stand_ins = said_of(call, resolved.into_iter());
+    stand_ins.into_iter().chain(boldless_said(&boldless)).collect()
 }
 
 /// The line about the stand-ins of the slides `resolved`.

@@ -218,6 +218,8 @@ pub(crate) struct Drawn<'e> {
     pub size: Option<f64>,
     /// Whether it is drawn bold.
     pub bold: bool,
+    /// Whether it is drawn italic.
+    pub italic: bool,
     /// Its colour as `#RRGGBB` and where it comes from; `None` where not one solid colour.
     pub colour: Option<(String, String)>,
     /// The colour its own properties write for it (a solid fill's), where they do.
@@ -267,6 +269,7 @@ pub(crate) fn drawn_runs<'e>(shape: &Shape<'e>, sheet: Layer, body: &ResolvedBod
                 has_text: !is_break && !run.text.is_empty(),
                 size: run.properties.font_size,
                 bold: run.properties.bold,
+                italic: run.properties.italic,
                 colour,
                 written,
             });
