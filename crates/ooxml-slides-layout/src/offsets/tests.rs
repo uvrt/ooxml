@@ -24,6 +24,10 @@ fn labelled(offsets: &[f64]) -> Vec<Placed<'static>> {
     boxes.chain(labels).collect()
 }
 
+fn shared(shapes: &[Placed<'_>], of: usize, from: usize, edge: &'static str, band: f64) -> Option<Shared<Seat>> {
+    Offsets::of(shapes.to_vec()).shared(of, from, edge, band)
+}
+
 type Found = (f64, Vec<usize>, Vec<(usize, f64)>);
 
 /// The shared offset of the label over box 0, points, with who has it and who departs.
@@ -126,4 +130,41 @@ fn like_shapes_are_alike_by_their_place_in_the_line() {
     for i in 1..5 {
         assert_eq!(shared(&steps, i, i - 1, "left", BAND), None);
     }
+}
+
+/// 300 alike shapes that all nearly line up, and no two alike off: each asked, once an edge.
+fn work_of(shapes: &[Placed<'_>], from: impl Fn(usize) -> usize) -> usize {
+    work::done(|| {
+        let mut offsets = Offsets::of(shapes.to_vec());
+        for of in 0..shapes.len() {
+            for edge in ["top", "middle", "bottom"] {
+                assert_eq!(offsets.shared(of, from(of), edge, BAND), None);
+            }
+        }
+    })
+}
+
+/// 0 to 3 pt, no three alike.
+fn jitter(i: usize) -> f64 {
+    f64::from(u16::try_from((i * 7919 + 13) % 301).unwrap()) / 100.0
+}
+
+#[test]
+fn many_shapes_near_a_line_are_looked_at_once_each_and_not_once_a_question() {
+    let count = 300;
+    let x = |i: usize| 3.0 * f64::from(u16::try_from(i).unwrap());
+    let bars: Vec<_> = (0..count)
+        .map(|i| placed(Some("a"), x(i), 100.0 + jitter(i), 2.5, 200.0))
+        .collect();
+    let next = |i: usize| if i == 0 { 1 } else { i - 1 };
+    let bound = 12 * count * count; // the cube is 300 times count * count
+    let own = work_of(&bars, next);
+    assert!(own < bound, "{own} looks at bars among their own kind");
+    // every other one of another kind, so each is measured from the other's
+    let mut two = bars;
+    for bar in two.iter_mut().skip(1).step_by(2) {
+        bar.fill = Some("b");
+    }
+    let other = work_of(&two, next);
+    assert!(other < bound, "{other} looks at bars beside another kind");
 }

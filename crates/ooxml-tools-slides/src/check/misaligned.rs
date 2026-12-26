@@ -30,7 +30,7 @@ use crate::read::sheet::Sheet;
 use ooxml_base::pyfmt;
 use ooxml_slides::{Deck, EMU_PER_POINT};
 use ooxml_slides_layout::facts::{alignment, Leaf, NearMiss};
-use ooxml_slides_layout::offsets::{across, in_line, shared, Placed};
+use ooxml_slides_layout::offsets::{across, in_line, Offsets};
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 
@@ -206,7 +206,7 @@ struct Patterns {
 /// The patterns `misses` of `group` make, the shapes they tell of `said`.
 fn patterns(group: &[Leaf], misses: &[NearMiss], said: &mut Vec<(String, &'static str)>) -> Patterns {
     let mut out = Patterns::default();
-    let placed: Vec<Placed<'_>> = group.iter().map(Leaf::placed).collect();
+    let mut offsets = Offsets::of(group.iter().map(Leaf::placed).collect());
     let at = |id: &str| group.iter().position(|l| l.id == id);
     let id = |index: usize| group.get(index).map_or("", |l| l.id.as_str());
     for miss in misses {
@@ -217,7 +217,7 @@ fn patterns(group: &[Leaf], misses: &[NearMiss], said: &mut Vec<(String, &'stati
         let (Some(of), Some(from)) = (at(&miss.id), at(&miss.other)) else {
             continue;
         };
-        let Some(pattern) = shared(&placed, of, from, miss.edge, BAND_PT * EMU_PER_POINT) else {
+        let Some(pattern) = offsets.shared(of, from, miss.edge, BAND_PT * EMU_PER_POINT) else {
             continue;
         };
         let free = |shape: usize| !said.iter().any(|(s, a)| s == id(shape) && *a == axis);

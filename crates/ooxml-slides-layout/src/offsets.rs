@@ -1,4 +1,4 @@
-//! Owns: the offset alike shapes share ([`shared`], [`decide`]; decision
+//! Owns: the offset alike shapes share ([`Offsets`], [`decide`]; decision
 //! equal-differences-once-2026-12-26): a row of labels all 4 pt in from their boxes is a design,
 //! or one slip made on each, and either way one fact. A pattern is an offset at least [`LEAST`]
 //! shapes have alike, equal to [`SAME`], and at least three quarters of the alike shapes that are
@@ -12,9 +12,13 @@
 //! - A shape that is turned, in a group or a placeholder is in no pattern ([`Placed::plain`]):
 //!   its box is not where a fix's `x` and `y` put it. A flipped one's is.
 //!
+//! A slide may draw hundreds of alike shapes (a heat map), each near a line: what stands in line
+//! with a shape, and its place among its own kind, are worked out once, whoever asks.
+//!
 //! Must not: choose which shapes are siblings, or say a fact.
 
 use crate::items::Rect;
+use std::collections::HashMap;
 
 /// EMU per point.
 const PT: f64 = 12_700.0;
@@ -139,77 +143,175 @@ fn gap(a: Rect, b: Rect, across: bool) -> f64 {
     }
 }
 
-/// The pattern of the shape `of` set off the line of `from` by its `edge`, if its offset is
-/// one: the alike shapes' offsets within `band`.
-#[must_use]
-pub fn shared(shapes: &[Placed<'_>], of: usize, from: usize, edge: &str, band: f64) -> Option<Shared<Seat>> {
-    let (mine, line) = (shapes.get(of)?, shapes.get(from)?);
-    if !mine.plain || !line.plain {
-        return None;
+/// Values in order, to count those equal to one without looking at each.
+pub(crate) struct Counted(Vec<f64>);
+
+impl Counted {
+    pub(crate) fn of(values: impl Iterator<Item = f64>) -> Counted {
+        let mut values: Vec<f64> = values.collect();
+        values.sort_by(f64::total_cmp);
+        work::add(values.len());
+        Counted(values)
     }
-    let plain = || shapes.iter().enumerate().filter(|(_, p)| p.plain);
-    let seats: Vec<Seat> = if same_kind(mine, line) {
-        let place = place_in_line(shapes, of, edge)?;
-        plain()
-            .filter(|(_, u)| same_kind(mine, u))
-            .filter_map(|(index, _)| place_in_line(shapes, index, edge))
-            .filter(|(_, before)| *before == place.1)
-            .map(|(seat, _)| seat)
-            .collect()
-    } else {
-        let lines: Vec<(usize, &Placed<'_>)> = plain().filter(|(_, v)| alike(line, v) && !same_kind(mine, v)).collect();
-        plain()
-            .filter(|(_, u)| alike(mine, u) && !same_kind(line, u))
-            .filter_map(|(index, u)| {
-                let beside = lines
-                    .iter()
-                    .filter(|(v, at)| *v != index && in_line(u.bounds, at.bounds, across(edge)));
-                let distance = |at: &Placed<'_>| gap(u.bounds, at.bounds, across(edge));
-                let (v, at) = beside.min_by(|a, b| distance(a.1).total_cmp(&distance(b.1)))?;
-                Some(Seat {
-                    shape: index,
-                    line: *v,
-                    by: edge_of(edge, u.bounds) - edge_of(edge, at.bounds),
-                })
-            })
-            .collect()
-    };
-    let by = seats.iter().find(|s| s.shape == of)?.by;
-    if by.abs() <= SAME {
-        return None;
+
+    /// How many are `value`, to [`SAME`].
+    pub(crate) fn on(&self, value: f64) -> usize {
+        work::add(1);
+        let upto = self.0.partition_point(|v| v - value <= SAME);
+        upto - self.0.partition_point(|v| v - value < -SAME)
     }
-    decide(seats.into_iter().map(|s| (s, s.by)).collect(), by, band)
 }
 
-/// The shape `of` among its own kind in its column or row: off the line most of the others are
-/// on (the nearest of those tied), and how many of them come before it.
-fn place_in_line(shapes: &[Placed<'_>], of: usize, edge: &str) -> Option<(Seat, usize)> {
-    let mine = shapes.get(of)?;
-    let others: Vec<(usize, Rect)> = shapes
-        .iter()
-        .enumerate()
-        .filter(|(index, p)| *index != of && p.plain && same_kind(mine, p))
-        .map(|(index, p)| (index, p.bounds))
-        .filter(|(_, bounds)| in_line(mine.bounds, *bounds, across(edge)))
-        .collect();
-    let on = |at: Rect| {
-        let same = |b: &&(usize, Rect)| (edge_of(edge, b.1) - edge_of(edge, at)).abs() <= SAME;
-        others.iter().filter(same).count()
-    };
-    let (line, at) = others.iter().copied().min_by(|a, b| {
-        let distance = |at: Rect| gap(mine.bounds, at, across(edge));
-        on(b.1)
-            .cmp(&on(a.1))
-            .then_with(|| distance(a.1).total_cmp(&distance(b.1)))
-    })?;
-    let along = |b: Rect| if across(edge) { b.1 } else { b.0 };
-    let before = others.iter().filter(|(_, b)| along(*b) < along(mine.bounds)).count();
-    let seat = Seat {
-        shape: of,
-        line,
-        by: edge_of(edge, mine.bounds) - edge_of(edge, at),
-    };
-    Some((seat, before))
+/// A shape's seat among its own kind, and how many of them come before it in its line.
+type Place = Option<(Seat, usize)>;
+
+/// The patterns among a slide's shapes (or one group's), what each asks worked out once.
+pub struct Offsets<'a> {
+    shapes: Vec<Placed<'a>>,
+    /// By shape and whether across: the plain shapes in line with it, nearest first.
+    beside: HashMap<(usize, bool), Vec<usize>>,
+    /// By shape and edge.
+    places: HashMap<(usize, &'static str), Place>,
+}
+
+impl<'a> Offsets<'a> {
+    /// The patterns among `shapes`.
+    #[must_use]
+    pub fn of(shapes: Vec<Placed<'a>>) -> Offsets<'a> {
+        Offsets {
+            shapes,
+            beside: HashMap::new(),
+            places: HashMap::new(),
+        }
+    }
+
+    /// The pattern of the shape `of` set off the line of `from` by its `edge`, if its offset is
+    /// one: the alike shapes' offsets within `band`.
+    pub fn shared(&mut self, of: usize, from: usize, edge: &'static str, band: f64) -> Option<Shared<Seat>> {
+        let (mine, line) = (*self.shapes.get(of)?, *self.shapes.get(from)?);
+        if !mine.plain || !line.plain {
+            return None;
+        }
+        work::add(self.shapes.len());
+        let own = same_kind(&mine, &line);
+        let (mut kin, mut lines) = (Vec::new(), Vec::new());
+        for (index, p) in self.shapes.iter().enumerate() {
+            if p.plain
+                && (if own {
+                    same_kind(&mine, p)
+                } else {
+                    alike(&mine, p) && !same_kind(&line, p)
+                })
+            {
+                kin.push(index);
+            }
+            lines.push(alike(&line, p) && !same_kind(&mine, p));
+        }
+        let seats: Vec<Seat> = if own {
+            let before = self.place(of, edge)?.1;
+            let places = kin.into_iter().filter_map(|index| self.place(index, edge));
+            places.filter(|(_, b)| *b == before).map(|(seat, _)| seat).collect()
+        } else {
+            kin.into_iter()
+                .filter_map(|index| self.seat(index, &lines, edge))
+                .collect()
+        };
+        let by = seats.iter().find(|s| s.shape == of)?.by;
+        if by.abs() <= SAME {
+            return None;
+        }
+        decide(seats.into_iter().map(|s| (s, s.by)).collect(), by, band)
+    }
+
+    /// The shape `of` off the nearest in line with it of those that are `lines`.
+    fn seat(&mut self, of: usize, lines: &[bool], edge: &str) -> Option<Seat> {
+        let is_line = |v: &usize| {
+            work::add(1);
+            lines.get(*v) == Some(&true)
+        };
+        let line = self.beside(of, across(edge)).iter().copied().find(is_line)?;
+        self.seat_off(of, line, edge)
+    }
+
+    fn seat_off(&self, of: usize, line: usize, edge: &str) -> Option<Seat> {
+        Some(Seat {
+            shape: of,
+            line,
+            by: edge_of(edge, self.shapes.get(of)?.bounds) - edge_of(edge, self.shapes.get(line)?.bounds),
+        })
+    }
+
+    /// The plain shapes in line with `of`, nearest first (the first of those as near).
+    fn beside(&mut self, of: usize, across: bool) -> &[usize] {
+        let shapes = &self.shapes;
+        self.beside.entry((of, across)).or_insert_with(|| {
+            work::add(shapes.len());
+            let Some(mine) = shapes.get(of).map(|p| p.bounds) else {
+                return Vec::new();
+            };
+            let others = shapes.iter().enumerate().filter(|(index, p)| *index != of && p.plain);
+            let mut found: Vec<(usize, f64)> = others
+                .filter(|(_, p)| in_line(mine, p.bounds, across))
+                .map(|(index, p)| (index, gap(mine, p.bounds, across)))
+                .collect();
+            found.sort_by(|a, b| a.1.total_cmp(&b.1));
+            found.into_iter().map(|(index, _)| index).collect()
+        })
+    }
+
+    /// The shape `of` among its own kind in its column or row: off the line most of the others
+    /// are on (the nearest of those tied), and how many of them come before it.
+    fn place(&mut self, of: usize, edge: &'static str) -> Place {
+        if let Some(known) = self.places.get(&(of, edge)) {
+            return *known;
+        }
+        let found = self.placed(of, edge);
+        self.places.insert((of, edge), found);
+        found
+    }
+
+    fn placed(&mut self, of: usize, edge: &str) -> Place {
+        let mine = *self.shapes.get(of)?;
+        let beside = self.beside(of, across(edge)).to_vec();
+        let near = beside
+            .into_iter()
+            .filter_map(|index| Some((index, self.shapes.get(index)?)));
+        let others: Vec<(usize, Rect)> = near
+            .filter(|(_, p)| same_kind(&mine, p))
+            .map(|(index, p)| (index, p.bounds))
+            .collect();
+        let edges = Counted::of(others.iter().map(|(_, b)| edge_of(edge, *b)));
+        // (the first of those most are on: the nearest)
+        let (line, _) = others
+            .iter()
+            .map(|(index, b)| (*index, edges.on(edge_of(edge, *b))))
+            .min_by_key(|(_, on)| std::cmp::Reverse(*on))?;
+        let along = |b: Rect| if across(edge) { b.1 } else { b.0 };
+        let before = others.iter().filter(|(_, b)| along(*b) < along(mine.bounds)).count();
+        Some((self.seat_off(of, line, edge)?, before))
+    }
+}
+
+/// How many shapes and values were looked at, for the tests that hold it down.
+pub(crate) mod work {
+    #[cfg(test)]
+    std::thread_local!(static DONE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) });
+
+    #[cfg(test)]
+    pub(crate) fn add(count: usize) {
+        DONE.set(DONE.get() + count);
+    }
+
+    #[cfg(not(test))]
+    pub(crate) fn add(_: usize) {}
+
+    /// The work `of` does.
+    #[cfg(test)]
+    pub(crate) fn done(of: impl FnOnce()) -> usize {
+        let before = DONE.get();
+        of();
+        DONE.get() - before
+    }
 }
 
 #[cfg(test)]

@@ -233,3 +233,20 @@ fn a_shared_offset_hides_no_fact_of_the_shape_it_names() {
     assert!(found.iter().any(|(_, more, _)| *more == 3));
     assert!(found.iter().any(|(_, _, fix)| fix == "ppt_set_shape 1.02 y=360"));
 }
+
+#[test]
+fn one_edit_among_many_shapes_near_a_line_looks_at_each_once_a_shape() {
+    let count = 300;
+    let bars: Vec<LayoutBox> = (0..count)
+        .map(|i| {
+            let jitter = f64::from(u16::try_from((i * 7919 + 13) % 301).unwrap()) / 100.0;
+            let x = 3.0 * f64::from(u16::try_from(i).unwrap());
+            boxed(&format!("1.{i}"), x, 100.0 + jitter, 2.5, 200.0)
+        })
+        .collect();
+    let looked = crate::offsets::work::done(|| {
+        let _ = layout_facts(&bars, &[], &touched(&["1.150"]), 5);
+    });
+    let bound = 24 * count * count; // the cube is 300 times count * count
+    assert!(looked < bound, "{looked} looks");
+}

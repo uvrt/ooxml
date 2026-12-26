@@ -25,7 +25,7 @@
 //! Must not: read a part or resolve a size or a fill (the caller hands them in), or say a
 //! fact in a reply's words beyond the fact's own text ([`LayoutFact::fix_text`]).
 
-use crate::offsets::{self, close, Placed, Shared};
+use crate::offsets::{self, close, Counted, Offsets, Placed, Shared};
 use ooxml_base::pyfmt::{fixed6_trimmed, repr_float, round2};
 use std::collections::HashSet;
 
@@ -350,7 +350,7 @@ fn near_alignment(touched: &HashSet<&str>, boxes: &[LayoutBox]) -> Vec<LayoutFac
     if near.is_empty() {
         return Vec::new();
     }
-    let placed: Vec<Placed<'_>> = boxes.iter().map(LayoutBox::placed).collect();
+    let mut offsets = Offsets::of(boxes.iter().map(LayoutBox::placed).collect());
     let at = |b: &LayoutBox| boxes.iter().position(|o| std::ptr::eq(o, b));
     let mut facts = Vec::new();
     let mut settled: HashSet<(usize, usize)> = HashSet::new();
@@ -361,7 +361,7 @@ fn near_alignment(touched: &HashSet<&str>, boxes: &[LayoutBox]) -> Vec<LayoutFac
         if settled.contains(&(of, n.axis)) {
             continue;
         }
-        if let Some(pattern) = offsets::shared(&placed, of, from, n.edge.name(), ALIGN_WITHIN) {
+        if let Some(pattern) = offsets.shared(of, from, n.edge.name(), ALIGN_WITHIN) {
             settled.extend(
                 pattern
                     .members
@@ -451,28 +451,30 @@ fn nearly<'b>(s: &'b LayoutBox, boxes: &'b [LayoutBox]) -> Vec<Near<'b>> {
         }
         let mut best: Option<Near<'_>> = None;
         for &edge in &edges {
+            let on = Counted::of(neighbours.iter().map(|t| t.edge(edge)));
+            let alike = neighbours.iter().filter(|u| u.filled && like(s, u));
+            let alike_on = Counted::of(alike.map(|t| t.edge(edge)));
             for t in &neighbours {
                 let delta = s.edge(edge) - t.edge(edge);
                 if !(ALIGN_MIN..=ALIGN_WITHIN).contains(&delta.abs()) {
                     continue;
                 }
-                let on_line: Vec<&LayoutBox> = neighbours
-                    .iter()
-                    .copied()
-                    .filter(|u| (u.edge(edge) - t.edge(edge)).abs() <= SAME)
-                    .collect();
-                if on_line.len() < 2 || !on_line.iter().any(|u| like(s, u) && u.filled) {
+                if best.as_ref().is_some_and(|b| delta.abs() >= b.by.abs()) {
+                    continue;
+                }
+                if on.on(t.edge(edge)) < 2 || alike_on.on(t.edge(edge)) == 0 {
                     continue; // not a line of shapes like this one
                 }
-                if best.as_ref().is_none_or(|b| delta.abs() < b.by.abs()) {
-                    best = Some(Near {
-                        of: s,
-                        axis,
-                        edge,
-                        by: delta,
-                        on_line,
-                    });
-                }
+                let on_line = neighbours.iter().copied();
+                best = Some(Near {
+                    of: s,
+                    axis,
+                    edge,
+                    by: delta,
+                    on_line: on_line
+                        .filter(|u| (u.edge(edge) - t.edge(edge)).abs() <= SAME)
+                        .collect(),
+                });
             }
         }
         found.extend(best);
