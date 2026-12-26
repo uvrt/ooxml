@@ -9,6 +9,8 @@
 //! Must not: write SVG (a scene renderer draws the elements), or resolve a theme.
 
 mod builder;
+#[cfg(test)]
+mod combined_tests;
 pub mod consts;
 pub mod data;
 pub mod office;

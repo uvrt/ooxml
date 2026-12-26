@@ -5,25 +5,29 @@
 //! Must not: lay out a polar chart.
 
 use super::frame::{texts, PlotRectInput};
-use super::marks::TickRun;
+use super::second::{Across, Beyond, ValueAxes};
+use super::series::axis_for_plot;
 use super::{same_axis, Builder, Group, Series};
 use crate::layout::consts::EDGE_INSET_PT;
 use crate::layout::data::ChartData;
 use crate::layout::scale::Scale;
-use crate::layout::sources::labels_shown;
 use crate::layout::text::ChartFont;
 use crate::layout::three_d::Rect;
 use crate::model::Axis;
 
-/// A cartesian chart's plots and axes: each plot drawn as a group, its series, the shared
-/// categories, the value (and secondary) and category axes with the groups on each, and
-/// their scales, fonts and tick texts.
+/// A cartesian chart's plots and axes: each plot drawn as a group, its series and (a
+/// scatter's) x values and scale, the shared categories, the value (and secondary) and
+/// category axes with the groups on each, their scales, fonts and tick texts, and the second
+/// pair's axis across the plot.
 struct Combo<'a> {
     groups: Vec<Group<'a>>,
     drawn: Vec<Vec<Series>>,
+    x_values: Vec<Vec<Vec<Option<f64>>>>,
+    x_scales: Vec<Option<Scale>>,
     series: Vec<Series>,
     categories: Vec<String>,
-    axes: (Option<&'a Axis>, Option<&'a Axis>, Option<&'a Axis>),
+    values: ValueAxes<'a>,
+    category_axis: Option<&'a Axis>,
     primary: Vec<usize>,
     secondary: Vec<usize>,
     scale: Scale,
@@ -33,7 +37,7 @@ struct Combo<'a> {
     value_font: ChartFont,
     category_font: ChartFont,
     second_font: Option<ChartFont>,
-    second_shown: bool,
+    across: Option<Across<'a>>,
 }
 
 /// Which way a value maps to a position.
@@ -56,10 +60,9 @@ impl<'a> Builder<'a> {
     pub fn build_cartesian(&mut self) -> ChartData {
         let mut combo = self.combo();
         self.combo_scales(&mut combo);
-        let second = match (&combo.second_texts, &combo.second_font) {
-            (Some(t), Some(f)) if combo.second_shown => Some((t.as_slice(), f)),
-            _ => None,
-        };
+        self.combo_across(&mut combo);
+        let second = combo.second_texts.as_deref().zip(combo.second_font.as_ref());
+        let (second, left) = self.second_sides(&combo.values, second);
         let plot_rect = self.plot_rect(&PlotRectInput {
             tick_texts: &combo.tick_texts,
             categories: &combo.categories,
@@ -67,6 +70,10 @@ impl<'a> Builder<'a> {
             category_font: &combo.category_font,
             scale: combo.scale,
             second,
+            beyond: Beyond {
+                left,
+                across: combo.across.as_ref(),
+            },
             flat: false,
         });
         let second_band = match second {
@@ -97,12 +104,23 @@ impl<'a> Builder<'a> {
             }
         }
         let mut drawn: Vec<Vec<Series>> = Vec::new();
+        let mut x_values = Vec::new();
         for group in &mut groups {
-            drawn.push(self.in_group(group, |b| b.series()));
+            let series = self.in_group(group, |b| b.series());
+            let xs = |b: &mut Self| series.iter().enumerate().map(|(i, s)| b.x_values(i, s)).collect();
+            x_values.push(self.in_group(group, xs));
+            drawn.push(series);
         }
         let series: Vec<Series> = drawn.iter().flatten().cloned().collect();
         let categories = self.categories(&series, true);
-        let (value_axis, second_axis) = self.combo_axes().unwrap_or((self.value_axis(), None));
+        let alone = ValueAxes {
+            first: self.value_axis(),
+            second: None,
+            shared: false,
+        };
+        let values = Some(groups.len() > 1).filter(|g| *g).and_then(|_| self.value_axes());
+        let values = values.unwrap_or(alone);
+        let (value_axis, second_axis) = (values.first, values.second);
         let category_axis = self.category_axis();
         let attached = |b: &Self, axis: Option<&Axis>| -> Vec<usize> {
             let on = |g: &Group<'a>| same_axis(b.plot_value_axis(g.plot), axis);
@@ -120,11 +138,14 @@ impl<'a> Builder<'a> {
         let value_font = self.label_font(value_axis);
         let category_font = self.label_font(category_axis);
         Combo {
+            x_scales: vec![None; groups.len()],
             groups,
             drawn,
+            x_values,
             series,
             categories,
-            axes: (value_axis, second_axis, category_axis),
+            values,
+            category_axis,
             primary,
             secondary,
             scale: Scale::new(0.0, 1.0, 1.0),
@@ -134,14 +155,25 @@ impl<'a> Builder<'a> {
             value_font,
             category_font,
             second_font: None,
-            second_shown: false,
+            across: None,
         }
     }
 
     /// The primary and secondary scales, and their tick texts.
     fn combo_scales(&mut self, combo: &mut Combo<'a>) {
-        let (value_axis, second_axis, _) = combo.axes;
-        let scale = self.axis_scale(&mut combo.groups, &combo.drawn, &combo.primary, value_axis);
+        let (mut value_axis, second_axis) = (combo.values.first, combo.values.second);
+        let every: Vec<usize> = (0..combo.groups.len()).collect();
+        let shared = combo.values.shared;
+        if shared && value_axis.is_some_and(|a| a.delete) && second_axis.is_some_and(|a| !a.delete) {
+            value_axis = second_axis;
+        }
+        let on = if shared { &every } else { &combo.primary };
+        let x_values = if self.horizontal() {
+            self.lying_x_values(combo)
+        } else {
+            Vec::new()
+        };
+        let scale = self.axis_scale((&mut combo.groups, &combo.drawn), on, value_axis, x_values);
         combo.scale = scale;
         self.group.bands_scale = Some(scale);
         for group in &mut combo.groups {
@@ -155,7 +187,16 @@ impl<'a> Builder<'a> {
         if combo.secondary.is_empty() {
             return;
         }
-        let second_scale = self.axis_scale(&mut combo.groups, &combo.drawn, &combo.secondary, second_axis);
+        let second_scale = if shared {
+            scale
+        } else {
+            self.axis_scale(
+                (&mut combo.groups, &combo.drawn),
+                &combo.secondary,
+                second_axis,
+                Vec::new(),
+            )
+        };
         combo.second_scale = Some(second_scale);
         combo.second_font = Some(self.label_font(second_axis));
         let first = combo.secondary.first().copied().unwrap_or(0);
@@ -163,7 +204,76 @@ impl<'a> Builder<'a> {
             .groups
             .get_mut(first)
             .map(|g| self.in_group(g, |b| b.tick_texts(second_scale, second_axis)));
-        combo.second_shown = labels_shown(second_axis);
+    }
+
+    /// Whether a scatter's `x_axis` is one of its own: shown, and not the first pair's.
+    fn own_x_axis(&self, combo: &Combo<'a>, plot: &crate::model::Plot) -> Option<&'a Axis> {
+        let axis = axis_for_plot(self.chart, plot, 0).filter(|a| !a.delete)?;
+        (!same_axis(Some(axis), combo.category_axis)).then_some(axis)
+    }
+
+    /// The x values of the scatters that take the horizontal bars' value axis for their own.
+    fn lying_x_values(&self, combo: &Combo<'a>) -> Vec<f64> {
+        let mut numbers = Vec::new();
+        for ((group, drawn), xs) in combo.groups.iter().zip(&combo.drawn).zip(&combo.x_values) {
+            if group.plot.kind == "scatterChart" && self.own_x_axis(combo, group.plot).is_none() {
+                numbers.extend(Self::x_reach(drawn, xs));
+            }
+        }
+        numbers
+    }
+
+    /// Each scatter's x scale -- its own axis', or where that is not shown the first pair's (a
+    /// category a step) -- and the second pair's axis across the plot, where it is shown.
+    fn combo_across(&mut self, combo: &mut Combo<'a>) {
+        for index in 0..combo.groups.len() {
+            let Some(plot) = combo.groups.get(index).map(|g| g.plot) else {
+                continue;
+            };
+            let scatter = plot.kind == "scatterChart";
+            let own = self.own_x_axis(combo, plot);
+            let mut numbers = None;
+            if scatter {
+                let xs = match (combo.drawn.get(index), combo.x_values.get(index)) {
+                    (Some(drawn), Some(xs)) => Self::x_reach(drawn, xs),
+                    _ => Vec::new(),
+                };
+                let scale = match own {
+                    Some(axis) => self.scatter_scale(&xs, own, true, 0.0).reversed_for(Some(axis)),
+                    None if self.horizontal() => combo.scale,
+                    None => self.category_scale(combo.categories.len(), combo.category_axis),
+                };
+                if let Some(slot) = combo.x_scales.get_mut(index) {
+                    *slot = Some(scale);
+                }
+                numbers = Some(scale);
+            }
+            let Some(axis) = own.filter(|_| combo.across.is_none() && combo.secondary.contains(&index)) else {
+                continue;
+            };
+            let texts = match (numbers, combo.groups.get_mut(index)) {
+                (Some(scale), Some(group)) => Some((scale, self.in_group(group, |b| b.tick_texts(scale, own)))),
+                _ => None,
+            };
+            combo.across = Some(Across {
+                axis,
+                top: self.at_far_end(axis),
+                numbers: texts,
+                font: self.label_font(own),
+            });
+        }
+    }
+
+    /// The category axis as a scale: category `n` (from 1) at `n`.
+    fn category_scale(&self, count: usize, axis: Option<&Axis>) -> Scale {
+        #[allow(clippy::cast_precision_loss)]
+        let count = count.max(1) as f64;
+        let half = if self.points_on_ticks() && count > 1.0 {
+            0.0
+        } else {
+            0.5
+        };
+        Scale::new(1.0 - half, count + half, 1.0).reversed_for(axis)
     }
 
     /// The scale group `index` is drawn on.
@@ -177,11 +287,14 @@ impl<'a> Builder<'a> {
 
     /// The gridlines and every plot's marks.
     fn draw_combo_back(&mut self, combo: &mut Combo<'a>, plot_rect: Rect) {
-        let (value_axis, second_axis, category_axis) = combo.axes;
+        let (value_axis, second_axis, category_axis) = (combo.values.first, combo.values.second, combo.category_axis);
         if let (Some(&i), Some(s)) = (combo.secondary.first(), combo.second_scale) {
             if let Some(group) = combo.groups.get_mut(i) {
                 self.in_group(group, |b| b.draw_gridlines(plot_rect, s, second_axis, false));
             }
+        }
+        if let Some((axis, (scale, _))) = combo.across.as_ref().and_then(|a| Some((a.axis, a.numbers.as_ref()?))) {
+            self.scatter_gridlines(plot_rect, axis, *scale, (Along::X, f64::NAN, true));
         }
         if self.draws_a_scene() {
             self.draw_scene_gridlines(plot_rect, combo.scale, value_axis);
@@ -194,33 +307,33 @@ impl<'a> Builder<'a> {
             let scale = Self::group_scale(combo, index);
             let items = combo.drawn.get(index).cloned().unwrap_or_default();
             let categories = combo.categories.clone();
+            let x_scale = combo.x_scales.get(index).copied().flatten();
+            let xs = combo.x_values.get(index).cloned().unwrap_or_default();
             if let Some(group) = combo.groups.get_mut(index) {
-                self.in_group(group, |b| b.draw_marks(plot_rect, &items, &categories, scale));
+                self.in_group(group, |b| match x_scale {
+                    Some(x_scale) => {
+                        for (at, (item, xs)) in items.iter().zip(&xs).enumerate() {
+                            b.draw_scatter_series(plot_rect, at, item, xs, (x_scale, scale));
+                        }
+                    }
+                    None => b.draw_marks(plot_rect, &items, &categories, scale),
+                });
             }
         }
     }
 
     /// The axis lines, ticks and labels, the secondary axis' too.
     fn draw_combo_axes(&mut self, combo: &Combo<'a>, plot_rect: Rect) {
-        let (value_axis, second_axis, category_axis) = combo.axes;
+        let (value_axis, category_axis) = (combo.values.first, combo.category_axis);
         let fonts = (&combo.value_font, &combo.category_font);
         self.draw_axis_lines(plot_rect, combo.scale, value_axis, category_axis);
         let count = combo.categories.len();
         self.draw_axis_ticks(plot_rect, combo.scale, (value_axis, category_axis), count, fonts);
-        if !combo.secondary.is_empty() {
-            self.draw_second_axis_line(plot_rect, second_axis);
-            if let Some(s) = combo.second_scale.filter(|_| !self.is_three_d()) {
-                let (majors, minors) = self.value_tick_positions(plot_rect, s, second_axis, false);
-                let font = self.label_font(second_axis);
-                let run = TickRun {
-                    vertical: true,
-                    at: plot_rect.right,
-                    outward: 1.0,
-                    majors: &majors,
-                    minors: &minors,
-                };
-                self.draw_ticks(second_axis, &font, &run);
-            }
+        let ticks = combo.second_texts.as_deref().zip(combo.second_font.as_ref());
+        let second = combo.values.second.zip(combo.second_scale).zip(ticks);
+        let second = second.map(|((axis, scale), ticks)| (axis, scale, ticks));
+        if let Some((axis, scale, (_, font))) = second {
+            self.draw_second_value_axis(plot_rect, axis, scale, font);
         }
         let axes = (value_axis, category_axis);
         self.draw_labels(
@@ -231,20 +344,11 @@ impl<'a> Builder<'a> {
             axes,
             fonts,
         );
-        let second = (
-            combo.second_shown,
-            &combo.second_texts,
-            &combo.second_font,
-            combo.second_scale,
-        );
-        if let (true, Some(t), Some(f), Some(s)) = second {
-            if !t.is_empty() {
-                let placed: Vec<(f64, String)> = t
-                    .iter()
-                    .map(|(v, text)| (self.value_to_y(plot_rect, *v, s), text.clone()))
-                    .collect();
-                self.labels_down_right(plot_rect, &placed, f);
-            }
+        if let Some((axis, scale, ticks)) = second {
+            self.draw_second_value_labels(plot_rect, axis, scale, ticks);
+        }
+        if let Some(across) = &combo.across {
+            self.draw_across(plot_rect, across, &combo.categories);
         }
     }
 
@@ -254,8 +358,13 @@ impl<'a> Builder<'a> {
             let scale = Self::group_scale(combo, index);
             let items = combo.drawn.get(index).cloned().unwrap_or_default();
             let categories = combo.categories.clone();
+            let x_scale = combo.x_scales.get(index).copied().flatten();
+            let xs = combo.x_values.get(index).cloned().unwrap_or_default();
             if let Some(group) = combo.groups.get_mut(index) {
-                self.in_group(group, |b| b.draw_data_labels(plot_rect, &items, &categories, scale));
+                self.in_group(group, |b| match x_scale {
+                    Some(x_scale) => b.draw_scatter_labels(plot_rect, &items, &xs, (x_scale, scale)),
+                    None => b.draw_data_labels(plot_rect, &items, &categories, scale),
+                });
             }
         }
         let legend_rect = if self.group.scene.is_none() {
@@ -264,26 +373,27 @@ impl<'a> Builder<'a> {
             self.three_d_region(combo.scale)
         };
         if self.is_surface() {
-            let mut bands = self.band_series(combo.scale, combo.axes.0);
+            let mut bands = self.band_series(combo.scale, combo.values.first);
             if matches!(self.legend_position(), Some("l" | "r")) {
                 bands.reverse();
             }
-            self.draw_legend(legend_rect, &bands, false, None, second_band);
+            self.draw_legend(legend_rect, &bands, second_band);
         } else {
             let series = combo.series.clone();
-            self.draw_legend(legend_rect, &series, false, None, second_band);
+            self.draw_legend(legend_rect, &series, second_band);
         }
     }
 
-    /// The scale an axis takes over the plots attached to it, from the first's settings.
+    /// The scale an axis takes over the plots attached to it and `numbers`, from the first's
+    /// settings.
     fn axis_scale(
         &mut self,
-        groups: &mut [Group<'a>],
-        drawn: &[Vec<Series>],
+        plots: (&mut [Group<'a>], &[Vec<Series>]),
         pairs: &[usize],
         axis: Option<&'a Axis>,
+        mut numbers: Vec<f64>,
     ) -> Scale {
-        let mut numbers = Vec::new();
+        let (groups, drawn) = plots;
         for &index in pairs {
             let items = drawn.get(index).cloned().unwrap_or_default();
             if let Some(group) = groups.get_mut(index) {
@@ -293,6 +403,9 @@ impl<'a> Builder<'a> {
         let lead = pairs.first().copied().unwrap_or(0);
         let lead_series = drawn.get(lead).cloned().unwrap_or_default();
         let scale = match groups.get_mut(lead) {
+            Some(group) if group.plot.kind == "scatterChart" => {
+                self.in_group(group, |b| b.scatter_scale(&numbers, axis, false, 0.0))
+            }
             Some(group) => self.in_group(group, |b| b.scale(&lead_series, axis, None, Some(numbers))),
             None => self.scale(&lead_series, axis, None, Some(numbers)),
         };
@@ -321,11 +434,5 @@ impl<'a> Builder<'a> {
         } else {
             self.draw_bars(rect, series, categories, scale);
         }
-    }
-
-    fn draw_second_axis_line(&mut self, rect: Rect, axis: Option<&Axis>) {
-        let Some(axis) = axis.filter(|a| !a.delete) else { return };
-        let outline = self.axis_outline(axis.outline.as_ref());
-        self.line(rect.right, rect.top, rect.right, rect.bottom, outline.as_ref());
     }
 }

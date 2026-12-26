@@ -67,7 +67,7 @@ impl Series {
     }
 
     /// The line that ends at point `index`: its own, else the series'.
-    fn line_at(&self, index: usize) -> Option<&Outline> {
+    pub(super) fn line_at(&self, index: usize) -> Option<&Outline> {
         i64::try_from(index)
             .ok()
             .and_then(|k| self.point_lines.get(&k))
@@ -112,8 +112,13 @@ impl Builder<'_> {
 
     /// Whether the chart has one series, whose points take the accents in turn unless it states
     /// that they do not. A combination chart's never do.
-    fn lone_and_varied(&self) -> bool {
-        self.plot.vary_colors != Some(false) && self.plots.iter().map(|p| p.series.len()).sum::<usize>() == 1
+    pub(super) fn lone_and_varied(&self) -> bool {
+        self.plot.vary_colors != Some(false) && self.lone_series()
+    }
+
+    /// Whether the chart has one series in all.
+    pub(super) fn lone_series(&self) -> bool {
+        self.plots.iter().map(|p| p.series.len()).sum::<usize>() == 1
     }
 
     /// The accents a lone series' points take in turn, each its marker's and the line's to it,
