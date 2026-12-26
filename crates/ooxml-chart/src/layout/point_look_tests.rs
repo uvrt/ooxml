@@ -335,7 +335,7 @@ fn a_smooth_lines_stretches_keep_its_course() {
     };
     // each curve's last control point and end, off the page's left top
     let ends = |laid: &Laid| {
-        let mut found: Vec<[i64; 2]> = Vec::new();
+        let mut found: Vec<[String; 2]> = Vec::new();
         for shape in shapes(laid) {
             let Geometry::Custom(paths) = &shape.geometry else {
                 continue;
