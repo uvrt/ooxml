@@ -23,12 +23,12 @@ pub use bullet::AutoNumbers;
 use bullet::{bullet_size_pt, bullet_text, is_picture, Counters};
 pub use justify::{Justify, Spread};
 use metrics::{
-    default_ascender_ratio, default_font_size, default_line_ratio, estimate_height, first_baseline_px, line_descent,
-    line_font_size, line_height_px, line_natural_height, line_starts, paragraph_descent, paragraph_font_size,
-    paragraph_natural_height, run_properties, setting, shrink_to_fit, size_or, spacing_px, stored_autofit,
-    wrap_paragraph, ParagraphTabs, Wrapping,
+    default_ascender_ratio, default_font_size, default_line_ratio, estimate_height, estimate_height_telling,
+    first_baseline_px, line_descent, line_font_size, line_height_px, line_natural_height, line_starts,
+    paragraph_descent, paragraph_font_size, paragraph_natural_height, run_properties, setting, shrink_to_fit, size_or,
+    spacing_px, stored_autofit, wrap_paragraph, ParagraphTabs, Wrapping,
 };
-use ooxml_text::{DrawSegment, DrawingMeasure, LineWidths, TabStops, WordBreaks};
+use ooxml_text::{BrokenWord, DrawSegment, DrawingMeasure, LineWidths, TabStops, WordBreaks, Wrapped};
 use std::borrow::Cow;
 
 /// Where a text body's first baseline stands at or below single spacing.
@@ -330,6 +330,8 @@ pub struct LaidLine {
     /// How a justified line's text after its last tab is spread ([`justify`]); `None` where
     /// it is not.
     pub spread: Option<Spread>,
+    /// The word it ends inside, as typed, broken by character: no line was wide enough for it.
+    pub broken: Option<BrokenWord>,
 }
 
 impl LaidLine {
@@ -433,6 +435,13 @@ pub fn lay_out<'b>(
     let mut columns = columns(&body, size, rules, m);
     if rules.anchor_centre && body.properties.anchor_centre {
         columns.iter_mut().for_each(centre_across);
+    }
+    if !typed.is_empty() {
+        for line in columns.iter_mut().flat_map(|c| &mut c.lines) {
+            if let Some(word) = &mut line.broken {
+                capitals::type_word(&typed, line.paragraph, word);
+            }
+        }
     }
     let stacked = (rules.word_art_vert == WordArtVert::Stacked
         && body.properties.vert == "wordArtVert"
@@ -935,6 +944,7 @@ impl Flow<'_> {
             width,
             content,
             spread,
+            broken: None,
         });
         self.first_line = false;
     }
@@ -1005,7 +1015,7 @@ impl Flow<'_> {
             rules: self.rules,
             default_tab: self.default_tab,
         };
-        let mut lines = wrap_paragraph(
+        let Wrapped { mut lines, broken } = wrap_paragraph(
             paragraph,
             (place.starts, place.widths),
             wrapping,
@@ -1022,6 +1032,7 @@ impl Flow<'_> {
         let tabs = (self.rules.tabs == TabAdvance::Stops)
             .then(|| ParagraphTabs::new(paragraph, place.starts, self.default_tab));
         let count = lines.len();
+        let above = self.lines.len();
         for (line_index, segments) in lines.into_iter().enumerate() {
             let line_gap = if line_index == 0 { gap } else { 0.0 };
             if segments.is_empty() {
@@ -1066,6 +1077,11 @@ impl Flow<'_> {
                 dy,
                 (LineContent::Text { segments, bullet }, spread),
             );
+        }
+        for (line, word) in broken {
+            if let Some(line) = self.lines.get_mut(above + line) {
+                line.broken = Some(word);
+            }
         }
     }
 
@@ -1158,27 +1174,49 @@ pub fn sp_autofit_needed(
     rules: LayoutRules,
     m: &dyn DrawingMeasure,
 ) -> Option<f64> {
+    sp_autofit_needed_telling(text, (width, height), rules, m, &mut Vec::new())
+}
+
+/// [`sp_autofit_needed`] of a box of `width` x `height` px, and in `broken` each word of `text`, as
+/// typed, a line ends inside, with its paragraph's index.
+pub fn sp_autofit_needed_telling(
+    text: &TextBody,
+    (width, height): (f64, f64),
+    rules: LayoutRules,
+    m: &dyn DrawingMeasure,
+    broken: &mut Vec<(usize, BrokenWord)>,
+) -> Option<f64> {
     let body = &text.properties;
     if !has_text(&text.paragraphs) {
         return None;
     }
-    let text = &capitals::drawn(text);
+    let typed = &text.paragraphs;
+    let text = capitals::drawn(text);
+    let told = broken.len();
     let d = dims(body, width, height);
     let full = d.width - d.left - d.right;
     let columns = body.columns.max(1);
     let column_width = if columns > 1 { full / columns as f64 } else { full };
-    let mut needed = estimate_height(
+    let mut needed = estimate_height_telling(
         &text.paragraphs,
-        default_font_size(&text.paragraphs),
-        body.wrap != "none",
-        column_width,
-        (0.0, 1.0),
+        (
+            default_font_size(&text.paragraphs),
+            body.wrap != "none",
+            column_width,
+            (0.0, 1.0),
+        ),
         Wrapping {
             rules,
             default_tab: emu_to_px(body.default_tab_size),
         },
         m,
+        broken,
     );
+    if matches!(text, Cow::Owned(_)) {
+        for (paragraph, word) in broken.iter_mut().skip(told) {
+            capitals::type_word(typed, *paragraph, word);
+        }
+    }
     if columns > 1 && body.vert == "horz" {
         needed /= columns as f64;
     }

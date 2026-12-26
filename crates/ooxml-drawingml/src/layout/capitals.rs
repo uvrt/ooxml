@@ -17,6 +17,7 @@ use crate::drawable::{Paragraph, TextBody, TextRun};
 use crate::text::Capitals;
 use ooxml_text::capitals::{capital, is_small, CapitalRules};
 use ooxml_text::script::takes_no_space;
+use ooxml_text::BrokenWord;
 use std::borrow::Cow;
 
 fn shown(run: &TextRun) -> bool {
@@ -63,6 +64,19 @@ fn parts(run: &TextRun) -> Vec<TextRun> {
     out
 }
 
+/// The characters typed of paragraph `index`.
+fn characters(of: &[Paragraph], index: usize) -> impl Iterator<Item = char> + '_ {
+    let runs = of.get(index).map_or(&[][..], |p| &p.runs);
+    runs.iter().flat_map(|r| r.text.chars())
+}
+
+/// `word`, of paragraph `index` as drawn, told as it is `typed`: as many characters from the
+/// same place.
+pub(super) fn type_word(typed: &[Paragraph], index: usize, word: &mut BrokenWord) {
+    let length = word.word.chars().count();
+    word.word = characters(typed, index).skip(word.place).take(length).collect();
+}
+
 /// The text typed that each of `lines` draws, white space at its end left out as the layout
 /// leaves it out; `typed` and `drawn`: the paragraphs before and after [`drawn`].
 pub(super) fn typed_lines<'l>(
@@ -70,19 +84,16 @@ pub(super) fn typed_lines<'l>(
     drawn: &[Paragraph],
     lines: impl Iterator<Item = &'l LaidLine>,
 ) -> Vec<String> {
-    let whole = |of: &[Paragraph], index: usize| -> Vec<char> {
-        let runs = of.get(index).map_or(&[][..], |p| &p.runs);
-        runs.iter().flat_map(|r| r.text.chars()).collect()
-    };
     let (mut paragraph, mut at) = (usize::MAX, 0);
-    let (mut letters, mut source) = (Vec::new(), Vec::new());
+    let (mut letters, mut source): (Vec<char>, Vec<char>) = (Vec::new(), Vec::new());
     let line = |line: &LaidLine| {
         let LineContent::Text { segments, .. } = &line.content else {
             return String::new();
         };
         if line.paragraph != paragraph {
             (paragraph, at) = (line.paragraph, 0);
-            (letters, source) = (whole(drawn, paragraph), whole(typed, paragraph));
+            letters = characters(drawn, paragraph).collect();
+            source = characters(typed, paragraph).collect();
         }
         let on_line: Vec<char> = segments.iter().flat_map(|s| s.text.chars()).collect();
         // the white space a line's end drops stands before the next line

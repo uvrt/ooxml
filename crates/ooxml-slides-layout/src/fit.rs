@@ -21,7 +21,7 @@ use crate::resolve::{Element, Kind, Layer, ResolvedSlide, ShapeLook, TableLook};
 use crate::text::{ResolvedBody, ResolvedParagraph};
 use ooxml_drawingml::drawable::{self, Paragraph, TextBody, TextRect, TextRun, Transform};
 use ooxml_drawingml::layout::table::{row_heights, row_text_heights};
-use ooxml_drawingml::layout::{lay_out, LineContent, TextLayout};
+use ooxml_drawingml::layout::{lay_out, vertical, LineContent, TextLayout};
 use ooxml_drawingml::source::{Geometry, GeometrySpec};
 use ooxml_fonts::OfficeTables;
 use ooxml_numfmt::{Locale, EN_US};
@@ -198,6 +198,9 @@ pub struct TableFit {
     /// Each row's height its text needs, EMU in the table's own space, the stated height left
     /// out (`row_text_heights`); measured only where asked ([`fit_bodies_and_tables_with_text`]).
     pub text_heights: Option<Vec<f64>>,
+    /// Its cells with a word cut in two, by row and place in the row, from 0; told only where the
+    /// text heights are measured.
+    pub broken: Vec<((usize, usize), Vec<Broken>)>,
 }
 
 impl TableFit {
@@ -223,6 +226,8 @@ pub struct TextFit {
     pub area_offset: (f64, f64),
     /// The layout.
     pub layout: TextLayout<'static>,
+    /// The words of it cut in two for want of width.
+    pub broken: Vec<Broken>,
 }
 
 impl TextFit {
@@ -338,6 +343,9 @@ fn custom_rect(look: &ShapeLook) -> Option<TextRect> {
     })
 }
 
+mod broken;
+pub use broken::Broken;
+
 struct Walk<'a, 'f> {
     fitting: &'f Fitting<'a>,
     /// Whether a body without text is kept too (laid out with no columns: its frame only).
@@ -390,13 +398,22 @@ impl Walk<'_, '_> {
                 .collect(),
             ..drawable::Table::default()
         };
+        let (rules, measure) = (self.rules.layout(), self.fitting.measure);
+        let (text_heights, cells) = self
+            .text_heights
+            .then(|| row_text_heights(&table, rules, measure, scale))
+            .unzip();
+        let cells = cells.unwrap_or_default().into_iter();
+        let broken = cells.map(|cell| {
+            let words = cell.words.iter().map(|(p, word)| (*p, word));
+            ((cell.row, cell.column), broken::told(words, |need| need))
+        });
         self.tables.push(TableFit {
             layer: element.layer,
             path: element.path.clone(),
-            row_heights: row_heights(&table, self.rules.layout(), self.fitting.measure, scale),
-            text_heights: self
-                .text_heights
-                .then(|| row_text_heights(&table, self.rules.layout(), self.fitting.measure, scale)),
+            row_heights: row_heights(&table, rules, measure, scale),
+            text_heights,
+            broken: broken.filter(|(_, words)| !words.is_empty()).collect(),
         });
     }
 
@@ -435,6 +452,31 @@ impl Walk<'_, '_> {
         if layout.columns.is_empty() && !self.empty_too {
             return;
         }
+        let scale_of_groups = scale;
+        let properties = &layout.body.properties;
+        let turned = vertical(&properties.vert) || properties.vert == "vert270";
+        let columns = properties.columns.max(1) as f64;
+        // the extent the lines run along, the shape's `more` EMU larger
+        let along = |more: f64| {
+            let mut wider = *transform;
+            let (extent, scale) = if turned {
+                (&mut wider.extent_height, scale.1)
+            } else {
+                (&mut wider.extent_width, scale.0)
+            };
+            *extent += if scale == 0.0 { more } else { more / scale };
+            let frame = text_frame_at(&wider, scale_of_groups, geometry, outline, &self.rules).0;
+            if turned {
+                frame.extent_height
+            } else {
+                frame.extent_width
+            }
+        };
+        let lines = layout.columns.iter().flat_map(|c| &c.lines);
+        let words = lines.filter_map(|l| Some((l.paragraph, l.broken.as_ref()?)));
+        let broken = broken::told(words, |need| {
+            broken::extent_for(need * columns, |more| along(more) - along(0.0))
+        });
         self.out.push(TextFit {
             layer: element.layer,
             path: element.path.clone(),
@@ -446,6 +488,7 @@ impl Walk<'_, '_> {
             },
             area_offset,
             layout,
+            broken,
         });
     }
 }

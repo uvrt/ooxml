@@ -7,7 +7,7 @@
 //! layout facts about the shapes the call touched (`layout`, judged by
 //! `ooxml_slides_layout::layout_facts`) and their text in faces typed off the theme
 //! (`non_theme_fonts`, [`typefaces`]) and symbols typed as their text (`latin_symbols`,
-//! [`glyphs`]: every shape's on a check); the validation delta beside them; and a shape's fit
+//! [`glyphs`]) and words cut in two for want of width (`broken_word`), both of every shape on a check; the validation delta beside them; and a shape's fit
 //! as a reply states it ([`fit_json`], [`shape_fit`]).
 //!
 //! Must not: measure (`ooxml_slides_layout::checks` does) or change the deck.
@@ -15,6 +15,8 @@
 use crate::minimum::{TextMinimums, TEXT_KINDS};
 use crate::read::sheet::Sheet;
 use crate::slide_refs::{missing_slides, LISTED_NUMBERS, MISSING_SLIDES_NOTE};
+pub(crate) use broken::broken_json;
+use broken::{broken_words, wrote_at};
 use ooxml_base::pyfmt::fixed6_trimmed;
 use ooxml_base::pyfmt::round2;
 use ooxml_fonts::{FaceResolver, OfficeTables};
@@ -26,6 +28,7 @@ use ooxml_slides_layout::checks::row_slack::RowSlack;
 use ooxml_slides_layout::checks::{empty_placeholders, slide_report_with, Autofit, FitFacts, Problem, SlideReport};
 use ooxml_slides_layout::faces::{deck_measure, FaceMemo};
 use ooxml_slides_layout::fields::Clock;
+use ooxml_slides_layout::fit::Broken;
 use ooxml_slides_layout::laid::{KeptLayouts, LayoutMemo};
 use ooxml_slides_layout::layout_facts::{layout_facts, LayoutFact};
 use ooxml_slides_layout::measured_items;
@@ -128,8 +131,11 @@ pub fn fit_json(fit: &FitFacts) -> Value {
         out.insert("within_allowance".into(), pt(fit.overflow as f64));
         out.insert("allowance".into(), pt(fit.slack as f64));
     }
-    if let (true, Some(margin)) = (fit.near_wrap(), fit.margin_to_wrap) {
+    if let (true, Some(margin)) = (fit.near_wrap(), fit.margin_to_break) {
         out.insert("near_wrap".into(), pt(margin as f64));
+    }
+    if !fit.broken.is_empty() {
+        out.insert("broken_word".into(), broken_json(&fit.broken));
     }
     if fit.autofit != Autofit::None {
         out.insert("autofit".into(), Value::from(fit.autofit.name()));
@@ -234,6 +240,9 @@ struct Measured {
     latin: Vec<glyphs::LatinSymbols>,
     /// The text in typed faces of the shapes the call touched.
     typed: Vec<Typed>,
+    /// The words cut in two, each with its shape's or its cell's address: of every shape on a check,
+    /// of what the call touched after a change.
+    broken: Vec<(String, Broken)>,
 }
 
 impl Measured {
@@ -250,6 +259,8 @@ struct Asked<'a> {
     measuring: Measuring<'a>,
     minimums: &'a TextMinimums,
     touched: &'a [String],
+    /// What the call wrote, whose words cut in two are told (`None`: every shape's).
+    wrote: Option<&'a [String]>,
     layout_limit: usize,
     boxes: bool,
 }
@@ -327,6 +338,10 @@ fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measure
         found.retain(|t| on_slide.contains(&t.shape));
         found
     };
+    let mut broken = broken_words(&report, &ids);
+    if let Some(wrote) = asked.wrote {
+        broken.retain(|(at, _)| wrote_at(wrote, at));
+    }
     let layout = if on_slide.is_empty() || asked.layout_limit == 0 {
         Vec::new()
     } else {
@@ -346,6 +361,7 @@ fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measure
         glyphs,
         latin,
         typed,
+        broken,
     })
 }
 
@@ -475,6 +491,20 @@ pub fn deck_checks(
     touched: &[String],
     measuring: Measuring<'_>,
     minimums: &TextMinimums,
+    checked: (&Validation, &[Value]),
+) -> Map<String, Value> {
+    deck_checks_of(deck, (touched, touched), measuring, minimums, checked)
+}
+
+/// [`deck_checks`], the words cut in two (`broken_word`) told only of `wrote`: the shapes and cells
+/// the call wrote and the slides it made (`s:257`, every shape of it), for a slide or a template it
+/// touched otherwise holds words that were cut before it.
+#[must_use]
+pub fn deck_checks_of(
+    deck: &Deck,
+    (touched, wrote): (&[String], &[String]),
+    measuring: Measuring<'_>,
+    minimums: &TextMinimums,
     (validate, renumbered): (&Validation, &[Value]),
 ) -> Map<String, Value> {
     let mut out = Map::new();
@@ -519,6 +549,7 @@ pub fn deck_checks(
             measuring,
             minimums,
             touched,
+            wrote: Some(wrote),
             layout_limit: wanted,
             boxes: false,
         };
@@ -530,6 +561,16 @@ pub fn deck_checks(
     facts.minimums = minimums.clone();
     facts.gone = missing_slides(deck, &wanted);
     facts.into(&mut out, Wanted::CHECKS);
+    let listed = listed_layout(touched, &layout);
+    if !listed.is_empty() {
+        out.insert("layout".into(), Value::from(listed));
+    }
+    with_last(out, validate, renumbered)
+}
+
+/// The layout facts found on each slide (`layout`) as the reply lists them: in the order the call
+/// `touched` the slides' shapes, at most [`LAYOUT_LIMIT`].
+fn listed_layout(touched: &[String], layout: &[(u32, Vec<LayoutFact>)]) -> Vec<Value> {
     let mut listed = Vec::new();
     let mut order: Vec<u32> = Vec::new();
     for id in touched
@@ -554,10 +595,7 @@ pub fn deck_checks(
             break;
         }
     }
-    if !listed.is_empty() {
-        out.insert("layout".into(), Value::from(listed));
-    }
-    with_last(out, validate, renumbered)
+    listed
 }
 
 /// A call's checks `out` with their last entries: the slide numbers by reference it kept
@@ -590,6 +628,7 @@ pub fn facts(
         measuring,
         minimums,
         touched: &[],
+        wrote: None,
         layout_limit: 0,
         boxes: wanted.boxes,
     };
@@ -633,6 +672,7 @@ struct Facts {
     glyphs: Vec<glyphs::MissingGlyph>,
     latin: Vec<glyphs::LatinSymbols>,
     typed: Vec<Typed>,
+    broken: Vec<(String, Broken)>,
     /// The slide numbers written by reference whose slide is gone (`missing_slides`).
     gone: Vec<Value>,
     minimums: TextMinimums,
@@ -646,6 +686,7 @@ impl Facts {
         self.glyphs.extend(measured.glyphs.iter().cloned());
         self.latin.extend(measured.latin.iter().cloned());
         self.typed.extend(measured.typed.iter().cloned());
+        self.broken.extend(measured.broken.iter().cloned());
         let id = |path: &[usize]| measured.id(path);
         for table in &measured.slack {
             self.slack.push(row_slack_json(id(&table.path), table));
@@ -709,7 +750,7 @@ impl Facts {
     fn add_near(&mut self, measured: &Measured) {
         let id = |path: &[usize]| measured.id(path);
         for (path, fit) in &measured.report.fits {
-            if let (true, Some(margin)) = (fit.near_wrap(), fit.margin_to_wrap) {
+            if let (true, Some(margin)) = (fit.near_wrap(), fit.margin_to_break) {
                 let mut entry = Map::new();
                 entry.insert("shape".into(), id(path));
                 entry.insert("margin".into(), pt(margin as f64));
@@ -743,6 +784,7 @@ impl Facts {
             out.insert("near_wrap".into(), Value::Array(self.near_wrap));
             out.insert("near_wrap_note".into(), Value::from(NEAR_WRAP_NOTE));
         }
+        broken::list(&self.broken, out);
         if !self.allowance.is_empty() {
             out.insert("within_allowance".into(), Value::Array(self.allowance));
             out.insert("allowance_note".into(), Value::from(ALLOWANCE_NOTE));
@@ -844,6 +886,7 @@ fn row_slack_json(shape: Value, table: &RowSlack) -> Value {
     Value::Object(entry)
 }
 
+mod broken;
 mod charts;
 pub(crate) mod glyphs;
 mod layout;

@@ -34,10 +34,11 @@ use serde_json::{Map, Value};
 const DECK_FORMATS: [&str; 3] = ["pptx", "potx", "outline"];
 
 /// The facts a save lists when any are left (0.1's `UNRESOLVED`), in this order.
-const UNRESOLVED: [&str; 7] = [
+const UNRESOLVED: [&str; 8] = [
     "overflows",
     "collisions",
     "off_slide",
+    "broken_word",
     "empty_placeholders",
     "small_text",
     "chart_title_font",

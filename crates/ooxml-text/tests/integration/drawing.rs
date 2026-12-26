@@ -50,6 +50,10 @@ fn runs<'a>(texts: &[&'a str]) -> Vec<DrawRun<'a>> {
         .collect()
 }
 
+fn wrapped_text(wrapped: ooxml_text::Wrapped) -> Vec<String> {
+    joined(wrapped.lines)
+}
+
 fn joined(lines: Vec<Vec<ooxml_text::DrawSegment>>) -> Vec<String> {
     lines
         .into_iter()
@@ -58,7 +62,7 @@ fn joined(lines: Vec<Vec<ooxml_text::DrawSegment>>) -> Vec<String> {
 }
 
 fn powerpoint(texts: &[&str], first: f64, rest: f64) -> Vec<String> {
-    joined(wrap_lines(
+    wrapped_text(wrap_lines(
         &runs(texts),
         LineWidths { first, rest },
         WordBreaks::AfterDashes,
@@ -82,7 +86,7 @@ impl TabStops for Grid {
 #[test]
 fn a_tab_advances_to_the_next_stop() {
     let wrapped = |text: &str, width: f64, tabs: Option<&dyn TabStops>| {
-        joined(wrap_lines(
+        wrapped_text(wrap_lines(
             &runs(&[text]),
             LineWidths::all(width),
             WordBreaks::Nowhere,
@@ -206,7 +210,7 @@ fn a_mark_alone_in_its_run_hangs_as_its_own_language_lets_it() {
     let wrapped = |hanging: HangingMarks| {
         let mut cut = runs(&["ab cdef", ")", " gh"]);
         cut[1].hanging = hanging;
-        joined(wrap_lines(
+        wrapped_text(wrap_lines(
             &cut,
             LineWidths::all(75.0),
             WordBreaks::AfterDashes,
@@ -321,4 +325,54 @@ fn an_emoji_sequence_is_one_cluster() {
     assert_eq!(clusters("1\u{FE0F}\u{20E3}2"), ["1\u{FE0F}\u{20E3}", "2"]);
     assert_eq!(clusters("ab\u{200D}c"), ["a", "b", "\u{200D}", "c"]);
     assert_eq!(clusters("☀"), ["☀"]);
+}
+
+/// Each word `texts` breaks in lines of `first`, then `rest` px, with the line it ends, how much too
+/// wide it is and its place.
+fn broken(texts: &[&str], first: f64, rest: f64) -> Vec<(usize, String, f64, usize)> {
+    let widths = LineWidths { first, rest };
+    let wrapped = wrap_lines(&runs(texts), widths, WordBreaks::AfterDashes, None, &Mono);
+    let told = wrapped.broken.into_iter();
+    told.map(|(line, b)| (line, b.word, b.over, b.place)).collect()
+}
+
+#[test]
+fn a_word_broken_by_character_is_told_whole_at_each_line_it_ends() {
+    let one = |line: usize, word: &str, over: f64, place: usize| (line, word.to_owned(), over, place);
+    // first on its line, after other text, and over three lines
+    assert_eq!(broken(&["abcdef gh"], 40.0, 40.0), [one(0, "abcdef", 20.0, 0)]);
+    assert_eq!(broken(&["gh abcdef"], 40.0, 40.0), [one(1, "abcdef", 20.0, 3)]);
+    let three = [one(0, "abcdefghij", 60.0, 0), one(1, "abcdefghij", 60.0, 0)];
+    assert_eq!(broken(&["abcdefghij"], 40.0, 40.0), three);
+    // over two runs, broken in its first or in its second piece, or between them
+    assert_eq!(broken(&["x abcde", "f"], 40.0, 40.0), [one(1, "abcdef", 20.0, 2)]);
+    assert_eq!(broken(&["x ab", "cdef"], 40.0, 40.0), [one(1, "abcdef", 20.0, 2)]);
+    assert_eq!(broken(&["x abcd", "ef"], 40.0, 40.0), [one(1, "abcdef", 20.0, 2)]);
+    // a line break before it is a character
+    assert_eq!(broken(&["x\nabcdef"], 40.0, 40.0), [one(1, "abcdef", 20.0, 2)]);
+    // the line it starts on, the first being narrower
+    assert_eq!(broken(&["abcdef"], 30.0, 50.0), [one(0, "abcdef", 30.0, 0)]);
+    // the same word twice: two places
+    let twice = [one(0, "abcde", 10.0, 0), one(2, "abcde", 10.0, 6)];
+    assert_eq!(broken(&["abcde abcde"], 40.0, 40.0), twice);
+}
+
+#[test]
+fn a_line_that_may_end_where_it_does_breaks_no_word() {
+    for texts in [
+        &["ab cd"][..],
+        &["abc-def"],
+        &["abc", "-", "def"],
+        &["\u{4e00}\u{4e01}\u{4e02}\u{4e03}\u{4e04}"],
+        &["ab\ncd"],
+        &["a"],
+    ] {
+        assert_eq!(broken(texts, 40.0, 40.0), [], "{texts:?}");
+    }
+    assert_eq!(broken(&["w"], 5.0, 5.0), []);
+    // the part after the dash is too wide: the word is named whole, the part measured
+    assert_eq!(
+        broken(&["ab-cdefgh"], 40.0, 40.0),
+        [(1, "ab-cdefgh".to_owned(), 20.0, 0)]
+    );
 }
