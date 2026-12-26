@@ -127,14 +127,14 @@ const MEASURED: &str = include_str!("measure-0.1.json");
 
 /// `case` of 0.1's as it is answered now: a word too wide for its box is broken over the lines
 /// PowerPoint breaks it over, where 0.1 counted one and let it run past the edge (decision
-/// text-word-too-wide-2026-12-26).
+/// text-word-too-wide-2026-12-26), and the word is told (broken-word-fact-2026-12-26).
 fn by_decision(mut case: Value) -> Value {
     match case["case"].as_str().unwrap() {
         "measure_ellipse" => {
             case["data"]["measured"][0] = json!({
                 "lines": ["Discover", "Interviews,", "data audit,", "stakeholde", "r map"], "paragraph_lines": [1, 4],
                 "text_height": 112.8, "box_height": 159.52, "widest": 85.88, "insets": [7.2, 3.6, 7.2, 3.6],
-                "margin_to_wrap": 4.5
+                "margin_to_wrap": 4.5, "broken_word": [{"word": "stakeholder", "over": 2.15}]
             });
         }
         "measure_diamond" => {
@@ -142,7 +142,8 @@ fn by_decision(mut case: Value) -> Value {
             case["data"]["measured"][0] = json!({
                 "lines": ["Discover", "Intervi", "ews,", "data", "audit,", "stakeh", "older", "map"],
                 "paragraph_lines": [1, 7], "text_height": 177.6, "box_height": 355.2, "widest": 64.2,
-                "insets": [7.2, 3.6, 7.2, 3.6], "margin_to_wrap": 1.41
+                "insets": [7.2, 3.6, 7.2, 3.6], "margin_to_wrap": 1.41,
+                "broken_word": [{"word": "Interviews,", "over": 62.85}, {"word": "stakeholder", "over": 77.6}]
             });
         }
         // the height at which a word no longer runs past the point

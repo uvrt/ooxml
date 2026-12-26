@@ -10,9 +10,9 @@
 //! Must not: measure (the design facts' leaves and the slide's fits are measured where
 //! `ppt_design_facts` and the checks measure them).
 
-use crate::checks::slide_fits;
 use crate::checks::typefaces::{slide_typefaces, typefaces_json, PER_SLIDE};
 use crate::checks::Measuring;
+use crate::checks::{broken_json, slide_fits};
 use crate::read::design_facts::whole_slide;
 use ooxml_base::pyfmt::round2;
 use ooxml_slides::{Deck, SlidesError, EMU_PER_POINT};
@@ -59,6 +59,9 @@ pub fn slide_facts(
                         entry.insert("margin".into(), margin);
                         entry.insert("near_wrap".into(), Value::from(near));
                         entry.insert("lines".into(), Value::from(fit.lines.clone()));
+                        if !fit.broken.is_empty() {
+                            entry.insert("broken_word".into(), broken_json(&fit.broken));
+                        }
                         Value::Object(entry)
                     })
                 })

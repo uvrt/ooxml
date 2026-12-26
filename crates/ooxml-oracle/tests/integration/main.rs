@@ -27,6 +27,7 @@ mod slides_add_svg;
 mod slides_add_svg_text;
 mod slides_agent;
 mod slides_batch_refs;
+mod slides_broken_word;
 mod slides_checked;
 mod slides_diagrams;
 mod slides_effects;
