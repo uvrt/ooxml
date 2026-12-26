@@ -108,9 +108,114 @@ fn powerpoint_ends_a_line_after_a_dash_inside_a_word() {
     );
     // not after U+2010 HYPHEN, nor after a dash that starts the word
     assert_eq!(powerpoint(&["ab\u{2010}cd"], 40.0, 40.0), ["ab\u{2010}c", "d"]);
-    assert_eq!(powerpoint(&["x -abc"], 30.0, 30.0), ["x", "-abc"]);
+    assert_eq!(powerpoint(&["x -abc"], 40.0, 40.0), ["x", "-abc"]);
     // 0.3.10's keeps the word whole
     assert_eq!(lines(&["aa follow-up"], 100.0), ["aa", "follow-up"]);
+}
+
+/// `powerpoint/observations/text-word-across-runs.json`: the runs of a text say nothing of where
+/// its lines end: cut anywhere, it has the lines it has in one run.
+#[test]
+fn a_word_that_changes_run_stays_whole() {
+    assert_eq!(
+        powerpoint(&["aa climbers", "house bb"], 130.0, 130.0),
+        ["aa", "climbers|house", "bb"]
+    );
+    // over three runs, and with an empty one between
+    assert_eq!(
+        powerpoint(&["aa un", "break", "able"], 110.0, 110.0),
+        ["aa", "un|break|able"]
+    );
+    assert_eq!(powerpoint(&["aa climb", "", "ers"], 90.0, 90.0), ["aa", "climb|ers"]);
+    // a line's first word
+    assert_eq!(powerpoint(&["climb", "ers aa"], 90.0, 90.0), ["climb|ers", "aa"]);
+    // the space is the place, in whatever run
+    assert_eq!(powerpoint(&["climbers", " ", "aa"], 90.0, 90.0), ["climbers", "aa"]);
+    // a line break ends the word
+    assert_eq!(powerpoint(&["climbers", "\n", "aa"], 200.0, 200.0), ["climbers", "aa"]);
+    // Word's rules are 0.3.10's
+    assert_eq!(lines(&["aa climbers", "house bb"], 130.0), ["aa climbers", "house bb"]);
+}
+
+#[test]
+fn a_word_over_runs_too_wide_for_a_line_breaks_by_character() {
+    assert_eq!(
+        powerpoint(&["abcd", "efg", " hi"], 30.0, 30.0),
+        ["abc", "d|ef", "g", "hi"]
+    );
+    // on a line of its own, and the text after it goes on where it ends
+    assert_eq!(
+        powerpoint(&["aa abcd", "efghi", "jk bb"], 60.0, 60.0),
+        ["aa", "abcd|ef", "ghi|jk", "bb"]
+    );
+    assert_eq!(powerpoint(&["a", "b", "c", "d"], 10.0, 10.0), ["a", "b", "c", "d"]);
+}
+
+/// `one-after`, `one-dash`: a word of one run too wide for a line goes to a line of its own, and is
+/// broken there, as one over runs is; 0.3.10 lets it run past the edge.
+#[test]
+fn a_word_of_one_run_too_wide_for_a_line_breaks_by_character_after_other_text() {
+    assert_eq!(powerpoint(&["ab cdefgh ij"], 40.0, 40.0), ["ab", "cdef", "gh", "ij"]);
+    assert_eq!(powerpoint(&["ab cdefg hi"], 40.0, 40.0), ["ab", "cdef", "g hi"]);
+    assert_eq!(powerpoint(&["ab cdefg-hij"], 40.0, 40.0), ["ab", "cdef", "g-", "hij"]);
+    // a letter wider than the line stays one, and so does an emoji of many characters
+    assert_eq!(powerpoint(&["a b"], 5.0, 5.0), ["a", "b"]);
+    let family = "👨\u{200D}👩\u{200D}👧";
+    assert_eq!(powerpoint(&[&format!("a {family}")], 30.0, 30.0), ["a", family]);
+    // a mark that may not start a line takes the letter before it along
+    assert_eq!(powerpoint(&["ab cdefghi。"], 60.0, 60.0), ["ab", "cdefgh", "i。"]);
+    assert_eq!(lines(&["ab cdefgh ij"], 40.0), ["ab", "cdefgh", "ij"]);
+}
+
+#[test]
+fn a_dash_at_a_runs_edge_ends_a_line_as_inside_one() {
+    for cut in [
+        ["aa well-", "known", ""],
+        ["aa well", "-known", ""],
+        ["aa well", "-", "known"],
+    ] {
+        let whole = |lines: Vec<String>| lines.into_iter().map(|l| l.replace('|', "")).collect::<Vec<_>>();
+        assert_eq!(whole(powerpoint(&cut, 90.0, 90.0)), ["aa well-", "known"], "{cut:?}");
+        assert_eq!(whole(powerpoint(&cut, 70.0, 70.0)), ["aa", "well-", "known"], "{cut:?}");
+    }
+    // not after U+2010, and after a dash alone a line may end
+    assert_eq!(
+        powerpoint(&["aa ab\u{2010}", "cd"], 60.0, 60.0),
+        ["aa", "ab\u{2010}|cd"]
+    );
+    assert_eq!(powerpoint(&["aa -", "bcd"], 50.0, 50.0), ["aa -", "bcd"]);
+}
+
+/// `latin-ja`, `ko`, `ko-latin`, `th`: where a script lets a line end between two letters, it does
+/// at a run's edge.
+#[test]
+fn a_line_ends_between_runs_of_scripts_that_break_inside_words() {
+    assert_eq!(powerpoint(&["aa bbb", "日本"], 70.0, 70.0), ["aa bbb|日", "本"]);
+    assert_eq!(powerpoint(&["aa bbb", "日本"], 60.0, 60.0), ["aa bbb", "日本"]);
+    assert_eq!(powerpoint(&["한국어", "입니다"], 40.0, 40.0), ["한국어", "입니다"]);
+    assert_eq!(powerpoint(&["aa Excel", "에서"], 90.0, 90.0), ["aa Excel", "에서"]);
+    assert_eq!(powerpoint(&["ไทย", "เป็น"], 50.0, 50.0), ["ไทย", "เป็น"]);
+    // kinsoku holds: the word goes down with the mark
+    assert_eq!(powerpoint(&["aa bbb", "。", "cc"], 60.0, 60.0), ["aa", "bbb|。|cc"]);
+}
+
+/// `hang-ko`, `hang-ko-en`: a mark alone in its run is of the word before it, and hangs by its own
+/// run's language.
+#[test]
+fn a_mark_alone_in_its_run_hangs_as_its_own_language_lets_it() {
+    let wrapped = |hanging: HangingMarks| {
+        let mut cut = runs(&["ab cdef", ")", " gh"]);
+        cut[1].hanging = hanging;
+        joined(wrap_lines(
+            &cut,
+            LineWidths::all(75.0),
+            WordBreaks::AfterDashes,
+            None,
+            &Mono,
+        ))
+    };
+    assert_eq!(wrapped(HangingMarks::Closing), ["ab cdef|)", "gh"]);
+    assert_eq!(wrapped(HangingMarks::None), ["ab", "cdef|)", "gh"]);
 }
 
 #[test]

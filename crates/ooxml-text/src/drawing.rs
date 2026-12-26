@@ -4,6 +4,12 @@
 //! - a paragraph's pieces are its break units: a run of spaces, a Latin word, each East
 //!   Asian character ([`crate::script::is_cjk`]), and a line break; under
 //!   [`WordBreaks::AfterDashes`] a word also ends after a dash inside it ([`DASHES`]);
+//! - under [`WordBreaks::AfterDashes`] a word that changes run is one word
+//!   (`powerpoint/observations/text-word-across-runs.json`, decision
+//!   text-word-across-runs-2026-12-26): where a line may end is told by the characters on both
+//!   sides, never by the runs. Its pieces, one or more a run, are [`Unit::joined`] and placed as
+//!   one; too wide for a line of its own, they fill the line and the piece past the edge is
+//!   broken by character;
 //! - a paragraph's first line may have its own width ([`LineWidths`]);
 //! - a tab is its own unit; with [`TabStops`] it advances to the next left-aligned stop,
 //!   else (and before a centred, right or decimal stop) it is as wide as its glyph (0.3.10's);
@@ -12,7 +18,9 @@
 //!   least two, else just before the unit past the edge;
 //! - a unit past the edge (a sliver of tolerance allowed) ends the line; a run of spaces past
 //!   the edge is dropped; the units carried to the next line, and the one past the edge,
-//!   start it whatever their width;
+//!   start it whatever their width; under [`WordBreaks::AfterDashes`] a word among them does
+//!   not run past the edge but is broken by character (decision
+//!   text-word-too-wide-2026-12-26);
 //! - a unit that alone is too wide for its line is broken by character, with no tolerance
 //!   and no kinsoku;
 //! - a unit ending in a mark its run lets hang ([`DrawRun::hanging`]) fits where it would
@@ -23,8 +31,8 @@
 
 use crate::breaks::Line;
 use crate::fill::{fill_line, LineRules, Placement};
-use crate::script::{is_cjk, kinsoku_allows, HangingMarks};
-use crate::setting::Setting;
+use crate::script::{breaks_inside_words, is_cjk, kinsoku_allows, HangingMarks};
+use crate::setting::{letters, Setting};
 use ooxml_base::Style;
 
 /// A sliver of tolerance on the available width, as a ratio of it.
@@ -87,15 +95,15 @@ pub struct DrawSegment {
     pub text: String,
 }
 
-/// Where a line may end inside a Latin word.
+/// Where a line may end inside a Latin word, and what is one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum WordBreaks {
-    /// Nowhere (0.3.10's).
+    /// Nowhere; a word ends where its run does (0.3.10's).
     #[default]
     Nowhere,
     /// After a dash ([`DASHES`]) that follows a character of the word, as PowerPoint
     /// breaks (`powerpoint/observations/line-breaks.json`: between letters, digits, or a
-    /// letter and a digit alike, at both widths measured).
+    /// letter and a digit alike, at both widths measured); a word goes on in the next run.
     AfterDashes,
 }
 
@@ -143,8 +151,15 @@ enum Kind {
     Latin,
 }
 
-/// A run's text cut into break units.
-fn units(text: &str, breaks: WordBreaks, tabs: bool) -> Vec<String> {
+/// Whether the word that ends a run in `last` goes on with the next run's `first`: no line may
+/// end between them (`text-word-across-runs.json`; after a dash one may, before it not).
+fn joins(last: char, first: char) -> bool {
+    let in_word = |ch| !(is_space(ch) || is_cjk(ch) || breaks_inside_words(ch));
+    in_word(last) && in_word(first) && !DASHES.contains(&last)
+}
+
+/// A run's text cut into break units; `joined`: its first goes on with the word before.
+fn units(text: &str, breaks: WordBreaks, tabs: bool, joined: bool) -> Vec<String> {
     let mut out = Vec::new();
     let mut current = String::new();
     let mut kind: Option<Kind> = None;
@@ -152,7 +167,7 @@ fn units(text: &str, breaks: WordBreaks, tabs: bool) -> Vec<String> {
         if breaks == WordBreaks::AfterDashes
             && kind == Some(Kind::Latin)
             && current.chars().last().is_some_and(|last| DASHES.contains(&last))
-            && current.chars().any(|c| !DASHES.contains(&c))
+            && (current.chars().any(|c| !DASHES.contains(&c)) || (joined && out.is_empty()))
         {
             out.push(std::mem::take(&mut current));
         }
@@ -193,6 +208,8 @@ struct Unit {
     tab: bool,
     /// The width of its last character where that is a mark that may hang past the edge.
     hang: f64,
+    /// It goes on with the word of the unit before it, of another run.
+    joined: bool,
 }
 
 /// The running state of one DrawingML line.
@@ -214,6 +231,7 @@ struct DrawingLines<'a> {
     measure: &'a dyn DrawingMeasure,
     units: Vec<Unit>,
     available: LineWidths,
+    breaks: WordBreaks,
     tabs: Option<&'a dyn TabStops>,
     /// The units carried to this line from the last, and the one past the edge there: placed
     /// whatever their width.
@@ -232,6 +250,38 @@ impl DrawingLines<'_> {
             return 0.0;
         };
         run.setting.kern(&p.text, &u.text, self.measure)
+    }
+
+    /// Whether the word of unit `j` goes on in the unit after it.
+    fn goes_on(&self, j: usize) -> bool {
+        self.units.get(j + 1).is_some_and(|u| u.joined)
+    }
+
+    /// What the word starting at unit `j` takes after that unit, px, and what of its end may
+    /// hang past the edge.
+    fn rest_of_word(&self, j: usize) -> (f64, f64) {
+        let rest = self.units.get(j + 1..).unwrap_or(&[]).iter().take_while(|u| u.joined);
+        rest.fold((0.0, 0.0), |(width, _), u| (width + u.width, u.hang))
+    }
+
+    /// Whether unit `j`, carried to a line it is too wide for, is broken by character there (a
+    /// word of one run; `text-word-across-runs.json`: `one-after`), not left to run past the
+    /// edge, as 0.3.10 leaves it.
+    fn is_cut(&self, j: usize) -> bool {
+        self.breaks == WordBreaks::AfterDashes
+            && self
+                .units
+                .get(j)
+                .is_some_and(|u| !u.text.chars().all(is_space) && letters(&u.text).nth(1).is_some())
+    }
+
+    /// Unit `j`, past the edge of a line at `s`, replaced by its characters, which fill the
+    /// line from there.
+    fn cut(&mut self, s: &mut State, j: usize) -> Placement {
+        s.split = s.x;
+        self.carried_until = None;
+        self.split(j);
+        Placement::Split
     }
 
     /// Unit `j` replaced by its characters.
@@ -256,6 +306,7 @@ impl DrawingLines<'_> {
                     dropped: false,
                     tab: false,
                     hang: 0.0,
+                    joined: false,
                 }
             })
             .collect();
@@ -288,17 +339,19 @@ impl LineRules for DrawingLines<'_> {
     }
 
     fn may_break(&self, _state: &State, start: usize, before: usize) -> bool {
-        let Some(after) = self.units.get(before + 1).filter(|u| !u.dropped) else {
+        let Some(after) = self.units.get(before + 1).filter(|u| !u.dropped && !u.joined) else {
             return false;
         };
         // A line keeps at least two units where it ends anywhere but just before the unit
-        // past the edge (which ends it when nothing else may).
-        let mut kept = (start..=before)
-            .rev()
-            .filter(|&k| self.units.get(k).is_some_and(|u| !u.dropped));
-        let (Some(previous), Some(_)) = (kept.next().and_then(|p| self.units.get(p)), kept.next()) else {
+        // past the edge (which ends it when nothing else may); a word's pieces are one.
+        let on_line = |k: usize| self.units.get(k).filter(|u| !u.dropped);
+        let Some(previous) = (start..=before).rev().find_map(on_line) else {
             return false;
         };
+        let begins = |&k: &usize| on_line(k).is_some_and(|u| k == start || !u.joined || u.strict);
+        if (start..=before).rev().filter(begins).nth(1).is_none() {
+            return false;
+        }
         kinsoku_allows(previous.text.chars().last(), after.text.chars().next())
     }
 
@@ -322,28 +375,41 @@ impl LineRules for DrawingLines<'_> {
             None => (unit.width, self.join(s.last, j)),
         };
         let carried = self.carried_until.is_some_and(|until| j <= until);
+        let (joined, goes_on) = (unit.joined, self.goes_on(j));
+        let (rest, hang) = if goes_on && !joined {
+            self.rest_of_word(j)
+        } else {
+            (0.0, hang)
+        };
+        let past = |end: f64| end > s.available + s.available * WRAP_TOLERANCE_RATIO;
         if strict && !carried {
             if s.last.is_some() && s.split + join + width > s.available {
                 return Placement::OverHere;
             }
             s.split += join + width;
-        } else if !carried && s.x + join + width - hang > s.available + s.available * WRAP_TOLERANCE_RATIO {
-            if s.last.is_none() {
+        } else if past(s.x + join + width + rest - hang) && (!carried || joined || goes_on || self.is_cut(j)) {
+            if joined {
+                // Its word is too wide for a line of its own.
+                return self.cut(s, j);
+            }
+            if s.last.is_none() || carried {
                 if spaces {
                     if let Some(u) = self.units.get_mut(j) {
                         u.dropped = true;
                     }
                     return Placement::Fits;
                 }
-                self.split(j);
-                return Placement::Split;
-            }
-            if spaces {
-                if let Some(u) = self.units.get_mut(j) {
-                    u.dropped = true;
+                if !goes_on || past(s.x + join + width) {
+                    return self.cut(s, j);
                 }
+            } else {
+                if spaces {
+                    if let Some(u) = self.units.get_mut(j) {
+                        u.dropped = true;
+                    }
+                }
+                return Placement::Over;
             }
-            return Placement::Over;
         }
         // As the reference sums: a unit added to a line as x + (join + width); a line's
         // units summed afresh, in order, where a line starts with units carried to it or
@@ -412,7 +478,7 @@ pub fn wrap_lines(
     tabs: Option<&dyn TabStops>,
     measure: &dyn DrawingMeasure,
 ) -> Vec<Vec<DrawSegment>> {
-    let mut pieces = Vec::new();
+    let mut pieces: Vec<Unit> = Vec::new();
     for (index, run) in runs.iter().enumerate() {
         if run.text.is_empty() {
             continue;
@@ -428,9 +494,16 @@ pub fn wrap_lines(
                     dropped: false,
                     tab: false,
                     hang: 0.0,
+                    joined: false,
                 });
             }
-            for unit in units(text, breaks, tabs.is_some()) {
+            let last = pieces.last().and_then(|u| u.text.chars().last());
+            let joined = part == 0
+                && breaks == WordBreaks::AfterDashes
+                && last
+                    .zip(text.chars().next())
+                    .is_some_and(|(last, first)| joins(last, first));
+            for (at, unit) in units(text, breaks, tabs.is_some(), joined).into_iter().enumerate() {
                 let hang = unit
                     .chars()
                     .last()
@@ -445,6 +518,7 @@ pub fn wrap_lines(
                     forced: false,
                     strict: false,
                     dropped: false,
+                    joined: joined && at == 0,
                 });
             }
         }
@@ -460,6 +534,7 @@ pub fn wrap_lines(
             first: widths.first.max(1.0),
             rest: widths.rest.max(1.0),
         },
+        breaks,
         tabs,
         carried_until: None,
     };

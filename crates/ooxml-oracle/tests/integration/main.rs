@@ -50,6 +50,7 @@ mod slides_svg;
 mod slides_targets;
 mod slides_text;
 mod slides_tiles;
+mod slides_word_runs;
 mod synthetic_bold;
 mod text_dates;
 mod word_from_workbook;

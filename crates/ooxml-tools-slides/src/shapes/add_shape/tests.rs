@@ -125,6 +125,38 @@ fn a_slide_is_named_as_0_1_reads_it() {
 /// ph4-t2/t3/ref/ref_measure.py).
 const MEASURED: &str = include_str!("measure-0.1.json");
 
+/// `case` of 0.1's as it is answered now: a word too wide for its box is broken over the lines
+/// PowerPoint breaks it over, where 0.1 counted one and let it run past the edge (decision
+/// text-word-too-wide-2026-12-26).
+fn by_decision(mut case: Value) -> Value {
+    match case["case"].as_str().unwrap() {
+        "measure_ellipse" => {
+            case["data"]["measured"][0] = json!({
+                "lines": ["Discover", "Interviews,", "data audit,", "stakeholde", "r map"], "paragraph_lines": [1, 4],
+                "text_height": 112.8, "box_height": 159.52, "widest": 85.88, "insets": [7.2, 3.6, 7.2, 3.6],
+                "margin_to_wrap": 4.5
+            });
+        }
+        "measure_diamond" => {
+            case["summary"] = json!("Measured 1 item(s), nothing added; box heights 355.2 pt");
+            case["data"]["measured"][0] = json!({
+                "lines": ["Discover", "Intervi", "ews,", "data", "audit,", "stakeh", "older", "map"],
+                "paragraph_lines": [1, 7], "text_height": 177.6, "box_height": 355.2, "widest": 64.2,
+                "insets": [7.2, 3.6, 7.2, 3.6], "margin_to_wrap": 1.41
+            });
+        }
+        // the height at which a word no longer runs past the point
+        "fit_chevron" => {
+            case["data"]["heights"]["256.3"]["h"] = json!(200.29);
+            let slide = case["slide"].as_str().unwrap();
+            assert!(slide.contains("cy=\"2541031\""));
+            case["slide"] = json!(slide.replace("cy=\"2541031\"", "cy=\"2543710\""));
+        }
+        _ => {}
+    }
+    case
+}
+
 struct Never;
 impl ooxml_base::Cancel for Never {
     fn is_cancelled(&self) -> bool {
@@ -166,7 +198,7 @@ fn fitted(arguments: &Value) -> Result<(Value, String), ToolError> {
 fn text_is_measured_and_fitted_as_0_1_measures_it() {
     let cases: Vec<Value> = serde_json::from_str(MEASURED).unwrap();
     let mut wrong = Vec::new();
-    for case in cases {
+    for case in cases.into_iter().map(by_decision) {
         let name = case["case"].as_str().unwrap();
         let arguments = &case["arguments"];
         if arguments["measure"] == json!(true) {

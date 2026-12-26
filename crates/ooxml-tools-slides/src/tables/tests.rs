@@ -140,10 +140,21 @@ mod reference {
         (reply, recorder)
     }
 
+    /// `case` of 0.1's as it is answered now: "words" and "here" are too wide for their column of
+    /// 30 points and take the lines PowerPoint breaks them over, where 0.1 counted one each
+    /// (decision text-word-too-wide-2026-12-26).
+    fn by_decision(mut case: Value) -> Value {
+        if case["case"] == json!("measure_widths") {
+            let text = case.to_string().replace("230.4", "316.8").replace("201.6", "288.0");
+            case = serde_json::from_str(&text).unwrap();
+        }
+        case
+    }
+
     #[test]
     fn tables_are_added_and_measured_as_0_1_adds_and_measures_them() {
         let cases: Vec<Value> = serde_json::from_str(REFERENCE).unwrap();
-        for case in cases {
+        for case in cases.into_iter().map(by_decision) {
             let name = case["case"].as_str().unwrap();
             let (reply, frame) = run(&case["arguments"]);
             if WAITING.contains(&name) {
