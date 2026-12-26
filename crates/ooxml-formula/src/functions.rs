@@ -8,7 +8,7 @@ use crate::arrays::{self, Size};
 use crate::evaluate::{Halt, Operand, Reader};
 use crate::number::{self, compare, counting, directed, kept, round, settled};
 use crate::value::{Area, ExcelError, Fault, Value};
-use crate::{criteria, dates, lookup, refer, strings, text};
+use crate::{criteria, dates, formatted, lookup, refer, strings, text};
 use std::cmp::Ordering;
 
 /// A function's row.
@@ -121,7 +121,7 @@ const fn choose(name: &'static str, least: u8, most: u8, values: u8, next: Next)
 }
 
 /// The functions, by name. `IFNA` alone is `#NAME?` in a file.
-static TABLE: [Function; 70] = [
+static TABLE: [Function; 72] = [
     numeric("ABS", 1, 1, |v| Ok(Value::Number(number(value(v, 0))?.abs()))),
     row(
         "AND",
@@ -202,12 +202,14 @@ static TABLE: [Function; 70] = [
     read("SUMIF", 2, 3, |r, a| criteria::sum_if(r, a)).within(odd),
     read("SUMIFS", 3, 255, |r, a| criteria::sum_ifs(r, a)).within(even),
     read("SUMPRODUCT", 1, 255, |r, a| sum_product(r, a)).within(|_| In::Array),
+    read("TEXT", 2, 2, |r, a| formatted::formatted(r, a)).within(|_| In::Each),
     read("_xlfn.TEXTJOIN", 3, 255, |r, a| strings::text_join(r, a)),
     read("TODAY", 0, 0, |r, _| Ok(Operand::Value(Value::Number(r.clock(false)?)))),
     read("TRIM", 1, 1, |r, a| strings::trim(r, a)).within(|_| In::Each),
     row("TRUE", 0, 0, Kind::Of(|_| Ok(Value::Bool(true)))),
     numeric("TRUNC", 1, 2, |v| cut(v, false)),
     read("UPPER", 1, 1, |r, a| strings::case(r, a, true)).within(|_| In::Each),
+    numeric("VALUE", 1, 1, |v| strings::value(value(v, 0))),
     read("VLOOKUP", 3, 4, |r, a| lookup::table(r, a, false)).within(table),
     read("YEAR", 1, 1, |r, a| dates::part(r, a, |date| date.year)).within(|_| In::Each),
 ];

@@ -70,6 +70,10 @@ pub struct Setup {
     /// Whether numbers are written as en-US writes them (`.` before decimals): in another
     /// region a number with decimals joined to text is not calculated.
     pub en_us: bool,
+    /// Whether the host's application is an English one that writes numbers as en-US does: in
+    /// another the letters of a format code are others (`jjjj` for `yyyy`), so `TEXT` is not
+    /// calculated.
+    pub english: bool,
     /// Whether the workbook counts its dates from 1904 (`date1904`).
     pub from_1904: bool,
     /// The moment `TODAY` and `NOW` give; `None`: they are not calculated

@@ -21,6 +21,7 @@ mod columns;
 mod criteria;
 mod dates;
 mod evaluate;
+mod formatted;
 mod functions;
 pub mod grid;
 mod lexer;

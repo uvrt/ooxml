@@ -50,6 +50,7 @@ use ooxml_formula::{
     TokenKind,
 };
 pub use ooxml_formula::{ExcelError, Reason, Rests, Stopped, Value};
+use ooxml_numfmt::Locale;
 use outdated::{Edited, Since};
 pub use saving::{given_again, saved_values, GivenValues, SavedValues};
 pub(crate) use serving::Taken;
@@ -85,6 +86,33 @@ impl Default for Limits {
     }
 }
 
+/// What of the host's locale a calculation depends on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Host {
+    /// It writes numbers with `.` before the decimals.
+    point: bool,
+    /// It is English and writes numbers as en-US does ([`Setup::english`]).
+    english: bool,
+}
+
+impl Host {
+    /// Of en-US.
+    pub const EN_US: Host = Host {
+        point: true,
+        english: true,
+    };
+
+    /// Of `locale`.
+    #[must_use]
+    pub fn of(locale: &Locale) -> Host {
+        let point = locale.decimal_separator == '.';
+        Host {
+            point,
+            english: point && locale.thousands_separator == ',' && locale.primary_language() == "en",
+        }
+    }
+}
+
 /// The workbook version a read is of, and how it runs.
 #[derive(Clone, Copy)]
 pub struct Reading<'a> {
@@ -96,8 +124,8 @@ pub struct Reading<'a> {
     pub cache: &'a SourceCache,
     /// What the workbook's versions keep of their calculations together.
     pub versions: &'a Versions,
-    /// Whether the host's locale writes numbers with `.` before the decimals.
-    pub point: bool,
+    /// What of the host's locale it depends on.
+    pub host: Host,
     /// The caller's cancellation.
     pub cancel: &'a dyn Cancel,
     /// How far it goes.
@@ -131,10 +159,10 @@ impl Seen {
 }
 
 impl<'a> Reading<'a> {
-    /// This with the decimal sign and the moment of `settings`.
+    /// This with the locale and the moment of `settings`.
     fn with(self, settings: &ReadSettings) -> Reading<'a> {
         Reading {
-            point: settings.locale.decimal_separator == '.',
+            host: Host::of(&settings.locale),
             now: settings.now,
             ..self
         }
@@ -265,14 +293,14 @@ impl Values {
     fn kept_saved(&self, reading: &Reading<'_>) -> Option<SavedValues> {
         let state = self.lock();
         let State::Kept(held) = &*state else { return None };
-        let (point, (rests, saved, _)) = held.saved.as_ref()?;
-        (*point == reading.point && rests.holds(reading.now)).then(|| saved.clone())
+        let (host, (rests, saved, _)) = held.saved.as_ref()?;
+        (*host == reading.host && rests.holds(reading.now)).then(|| saved.clone())
     }
 
     /// `saved`, what a save of `reading` wrote, kept with what was calculated for it.
     fn keep_saved(self: &Arc<Self>, reading: &Reading<'_>, saved: (Resting, SavedValues, usize)) {
         if let State::Kept(held) = &mut *self.lock() {
-            held.saved = Some((reading.point, saved));
+            held.saved = Some((reading.host, saved));
         }
         reading.versions.keep(self);
     }
@@ -308,9 +336,9 @@ impl Values {
             Some(held) => held,
             unmade => unmade.insert(Box::new(Held::new(reading)?)),
         };
-        if held.point != reading.point {
+        if held.host != reading.host {
             // what numbers read as text depends on it
-            (held.point, held.results) = (reading.point, Results::default());
+            (held.host, held.results) = (reading.host, Results::default());
         }
         let clock = reading.clock();
         if held.clock != clock {
@@ -322,7 +350,8 @@ impl Values {
             keeps: held.live,
             cells: reading.limits.cells,
             bytes: reading.limits.bytes,
-            en_us: reading.point,
+            en_us: reading.host.point,
+            english: reading.host.english,
             from_1904: reading.workbook.date1904(),
         };
         let results = std::mem::take(&mut held.results);
@@ -488,8 +517,8 @@ type Each = (Vec<Result<Calculated, Past>>, u64);
 /// What is kept between reads.
 struct Held {
     results: Results,
-    /// The decimal sign the results were made with ([`Reading::point`]).
-    point: bool,
+    /// The locale the results were made with.
+    host: Host,
     formulas: RefCell<Formulas>,
     /// Each sheet's cells, once one is read; `None` inside: it cannot be read.
     grids: Vec<OnceCell<Option<Grid>>>,
@@ -509,9 +538,9 @@ struct Held {
     judged: RefCell<HashMap<ooxml_formula::Cell, bool>>,
     /// What was edited since the workbook was opened, once a formula asked for it.
     edited: Option<Box<Edited>>,
-    /// What the last save wrote, by [`Reading::point`], with what of the clock it rests on and
+    /// What the last save wrote, by [`Reading::host`], with what of the clock it rests on and
     /// the bytes it takes.
-    saved: Option<(bool, (Resting, SavedValues, usize))>,
+    saved: Option<(Host, (Resting, SavedValues, usize))>,
     /// What it takes of the session's budget, once it was asked for.
     room: Option<Room>,
 }
@@ -534,7 +563,7 @@ impl Held {
         let sheets = workbook.sheets();
         Ok(Held {
             results: Results::default(),
-            point: reading.point,
+            host: reading.host,
             formulas: RefCell::default(),
             grids: sheets.iter().map(|_| OnceCell::new()).collect(),
             names: Names::of(workbook)?,

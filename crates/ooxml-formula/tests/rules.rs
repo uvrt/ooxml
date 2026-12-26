@@ -74,6 +74,8 @@ const READ_IT: &[&str] = &[
     "_xlfn.CONCAT(1/0,D!A1:A3)",
     "_xlfn.TEXTJOIN(1/0,TRUE,1,D!A1:A3)",
     "_xlfn.TEXTJOIN(D!A1:A3,1/0,1)",
+    "TEXT(1/0,D!A1)",
+    "VALUE(D!A1)",
 ];
 
 #[test]
@@ -141,6 +143,14 @@ fn what_is_not_supported_is_named() {
     sheets.formula(here, "1.5&\"\"");
     let value = Calculation::new(&sheets, &Never, elsewhere).value(here).unwrap();
     assert_eq!(cause(&value).1, "number_text");
+    // the letters of a code are others in another language's Excel
+    elsewhere = Setup {
+        english: false,
+        ..SETUP
+    };
+    sheets.formula(here, "TEXT(1,\"0\")");
+    let value = Calculation::new(&sheets, &Never, elsewhere).value(here).unwrap();
+    assert_eq!(cause(&value), (Reason::Unmeasured, "application_locale", here));
 }
 
 /// Text cut in three gives itself back when joined, wherever it is cut.
@@ -863,6 +873,7 @@ impl Made {
             26 => format!("SUMPRODUCT(MAX(({a})*{area}),VLOOKUP({b},{like},ROW(A1:A2),0))"),
             27 => format!("MATCH({a},INDEX({area}&{b},0),{})", self.below(2)),
             28 => format!("SUMPRODUCT(IFERROR({a},{area}),ABS(INDEX(({b})*{like},1)))"),
+            32 => format!("LEFT({a},{})&TEXT({b},\"0.0\")", self.below(3)),
             33 => format!("_xlfn.TEXTJOIN({a},{b},{area},{like})"),
             34 => format!("SUMPRODUCT(LEN(MID({area},{},2)))", self.below(3)),
             _ => format!("SUM(INDEX({area},{},1),{b})", self.below(3)),

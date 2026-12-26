@@ -1,15 +1,15 @@
-//! Owns: the functions that cut, find, change and join text.
+//! Owns: the functions that cut, find, change and join text, and `VALUE`.
 //!
 //! **Characters.** `LEFT` and `RIGHT` count a character outside the first 65,536 (an emoji) as
 //! one. The others count it as two, or as one in a workbook that says so (Excel's compatibility
 //! version), and may cut it in half: text with one is not calculated there.
 //!
 //! Must not: change the case of a letter, or take two characters for one, that Excel was not
-//! measured to.
+//! measured to; or write a number by a format (`formatted`).
 
 use crate::arrays::View;
 use crate::evaluate::{Halt, Operand, Reader};
-use crate::functions::{number, truth};
+use crate::functions::{number, truth, Outcome};
 use crate::lookup::{self, argument};
 use crate::number::counting;
 use crate::text::{self, MAX_TEXT};
@@ -368,4 +368,12 @@ fn joined(
         }
     }
     give(text)
+}
+
+/// `VALUE`: a number, or one a text spells.
+pub(crate) fn value(value: &Value) -> Outcome {
+    match value {
+        Value::Bool(_) => Err(VALUE),
+        value => Ok(Value::Number(number(value)?)),
+    }
 }

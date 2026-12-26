@@ -29,6 +29,7 @@ pub const SETUP: Setup = Setup {
     cells: 50_000_000,
     bytes: usize::MAX,
     en_us: true,
+    english: true,
     from_1904: false,
     clock: None,
     keeps: false,
