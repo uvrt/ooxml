@@ -343,9 +343,8 @@ fn a_smooth_lines_stretches_keep_its_course() {
             let t = shape.transform;
             for curve in paths.iter().flat_map(|p| p.commands.split('C').skip(1)) {
                 let n: Vec<f64> = curve.split_whitespace().filter_map(|n| n.parse().ok()).collect();
-                let place = |at: usize, from: f64| ((n[at] + from / EMU) * 100.0).round();
-                #[allow(clippy::cast_possible_truncation)]
-                found.push([place(2, t.offset_x) as i64, place(3, t.offset_y) as i64]);
+                let place = |at: usize, from: f64| format!("{:.2}", n[at] + from / EMU);
+                found.push([place(2, t.offset_x), place(3, t.offset_y)]);
             }
         }
         found.sort_unstable();
