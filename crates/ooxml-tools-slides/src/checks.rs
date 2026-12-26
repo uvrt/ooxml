@@ -15,6 +15,8 @@
 use crate::minimum::{TextMinimums, TEXT_KINDS};
 use crate::read::sheet::Sheet;
 use crate::slide_refs::{missing_slides, LISTED_NUMBERS, MISSING_SLIDES_NOTE};
+pub(crate) use broken::broken_json;
+use broken::{broken_words, wrote_at};
 use ooxml_base::pyfmt::fixed6_trimmed;
 use ooxml_base::pyfmt::round2;
 use ooxml_fonts::{FaceResolver, OfficeTables};
@@ -45,11 +47,6 @@ use typefaces::{typefaces, typefaces_json, Typed};
 const ALLOWANCE_NOTE: &str =
     "fits while needed > available: up to 'allowance' pt is the empty bottom of the last line, which draws no ink";
 const NEAR_WRAP_NOTE: &str = "near_wrap: a line has under 0.16 pt to spare; PowerPoint may break it where this measurement does not: give it a few points";
-const BROKEN_WORD_NOTE: &str = "broken_word: a word too wide for its line is cut in two; make the box or the column at least over pt wider (turned text: taller), or the text smaller";
-/// At most this many broken words in one result; `broken_word_total` counts them all.
-const BROKEN_WORDS_LISTED: usize = 12;
-/// At most this many characters of a broken word.
-const BROKEN_WORD_SHOWN: usize = 60;
 const EMPTY_PLACEHOLDERS_NOTE: &str = "empty_placeholders: PowerPoint shows 'Click to add ...' in an empty one while editing (a whitespace-only one shows a stray bullet, in the export too); fill them or delete them (ppt_manage_slides delete_empty_placeholders)";
 const OVERRIDES_NOTE: &str = "overrides: a placeholder's text whose slide sets a size other than the one its layout (or master) gives: set is the slide's, layout the inherited, unscaled; levels when its levels differ. A fact, not a fault: like slides drift where some set it and some inherit. Each fix is a ppt_format_text item: size 0 removes every size the shape sets, so the layout's apply";
 const CHART_TITLE_FONT_NOTE: &str = "chart_title_font: chart title states no font: PowerPoint draws it in Arial 18 pt (at its own size where it states one), not the theme's font. Run each fix (edit_chart): font +mn-lt is the theme's body font; bold false, or PowerPoint draws the restyled title bold; size 18.62 is what edit_chart add writes for a new title, given where the title states none";
@@ -144,25 +141,6 @@ pub fn fit_json(fit: &FitFacts) -> Value {
         out.insert("autofit".into(), Value::from(fit.autofit.name()));
     }
     Value::Object(out)
-}
-
-/// One word cut in two as a reply states it: the word as typed and how much wider, points, its box
-/// must be.
-fn broken_entry(broken: &Broken) -> Map<String, Value> {
-    let mut word: String = broken.word.chars().take(BROKEN_WORD_SHOWN).collect();
-    if word.len() < broken.word.len() {
-        word.push('\u{2026}');
-    }
-    let mut out = Map::new();
-    out.insert("word".into(), Value::from(word));
-    out.insert("over".into(), pt(broken.over as f64));
-    out
-}
-
-/// A shape's words cut in two, at most [`BROKEN_WORDS_LISTED`].
-pub(crate) fn broken_json(broken: &[Broken]) -> Value {
-    let listed = broken.iter().take(BROKEN_WORDS_LISTED);
-    Value::Array(listed.map(|b| Value::Object(broken_entry(b))).collect())
 }
 
 /// How a call measures a deck's text: the moment its date fields show, the application's
@@ -387,38 +365,6 @@ fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measure
     })
 }
 
-/// The words `report` finds cut in two, each with the address of its shape (by `ids`) or its cell.
-fn broken_words(report: &SlideReport, ids: &HashMap<Vec<usize>, String>) -> Vec<(String, Broken)> {
-    let shapes = report
-        .fits
-        .iter()
-        .filter_map(|(path, fit)| Some((ids.get(path)?.clone(), &fit.broken)));
-    let cells = report
-        .broken_cells
-        .iter()
-        .filter_map(|(path, (row, column), broken)| Some((format!("{}/cell{row},{column}", ids.get(path)?), broken)));
-    shapes
-        .chain(cells)
-        .flat_map(|(at, broken)| broken.iter().map(move |b| (at.clone(), b.clone())))
-        .collect()
-}
-
-/// Whether a call that wrote `wrote` may have cut a word at `at`, a shape's or a cell's address: it
-/// made the slide, or wrote the shape, the cell or text in it; of a table whose cells it names, those
-/// cells only.
-fn wrote_at(wrote: &[String], at: &str) -> bool {
-    let within = |inner: &str, outer: &str| {
-        inner
-            .strip_prefix(outer)
-            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-    };
-    let shape = at.split('/').next().unwrap_or(at);
-    let slide = at.split('.').next().unwrap_or(at);
-    let wrote = || wrote.iter().map(|w| w.strip_prefix("s:").unwrap_or(w));
-    let by_cell = wrote().any(|w| within(w, shape) && w.contains("/cell"));
-    wrote().any(|w| w == slide || within(w, at) || (!by_cell && within(at, w)))
-}
-
 /// The fit of each shape holding text on the slide `entry`, by its index path, as PowerPoint
 /// draws it (0.1's `slide_report`'s fits); none where the slide cannot be resolved.
 #[must_use]
@@ -615,6 +561,16 @@ pub fn deck_checks_of(
     facts.minimums = minimums.clone();
     facts.gone = missing_slides(deck, &wanted);
     facts.into(&mut out, Wanted::CHECKS);
+    let listed = listed_layout(touched, &layout);
+    if !listed.is_empty() {
+        out.insert("layout".into(), Value::from(listed));
+    }
+    with_last(out, validate, renumbered)
+}
+
+/// The layout facts found on each slide (`layout`) as the reply lists them: in the order the call
+/// `touched` the slides' shapes, at most [`LAYOUT_LIMIT`].
+fn listed_layout(touched: &[String], layout: &[(u32, Vec<LayoutFact>)]) -> Vec<Value> {
     let mut listed = Vec::new();
     let mut order: Vec<u32> = Vec::new();
     for id in touched
@@ -639,10 +595,7 @@ pub fn deck_checks_of(
             break;
         }
     }
-    if !listed.is_empty() {
-        out.insert("layout".into(), Value::from(listed));
-    }
-    with_last(out, validate, renumbered)
+    listed
 }
 
 /// A call's checks `out` with their last entries: the slide numbers by reference it kept
@@ -831,19 +784,7 @@ impl Facts {
             out.insert("near_wrap".into(), Value::Array(self.near_wrap));
             out.insert("near_wrap_note".into(), Value::from(NEAR_WRAP_NOTE));
         }
-        if !self.broken.is_empty() {
-            let listed = self.broken.iter().take(BROKEN_WORDS_LISTED).map(|(at, broken)| {
-                let mut entry = Map::new();
-                entry.insert("shape".into(), Value::from(at.as_str()));
-                entry.extend(broken_entry(broken));
-                Value::Object(entry)
-            });
-            out.insert("broken_word".into(), Value::Array(listed.collect()));
-            if self.broken.len() > BROKEN_WORDS_LISTED {
-                out.insert("broken_word_total".into(), Value::from(self.broken.len()));
-            }
-            out.insert("broken_word_note".into(), Value::from(BROKEN_WORD_NOTE));
-        }
+        broken::list(&self.broken, out);
         if !self.allowance.is_empty() {
             out.insert("within_allowance".into(), Value::Array(self.allowance));
             out.insert("allowance_note".into(), Value::from(ALLOWANCE_NOTE));
@@ -945,6 +886,7 @@ fn row_slack_json(shape: Value, table: &RowSlack) -> Value {
     Value::Object(entry)
 }
 
+mod broken;
 mod charts;
 pub(crate) mod glyphs;
 mod layout;

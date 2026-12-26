@@ -406,4 +406,11 @@ fn many_broken_words_are_counted_and_a_long_one_shortened() {
     let listed = found["broken_word"].as_array().unwrap();
     assert_eq!((listed.len(), &found["broken_word_total"]), (12, &json!(14)));
     assert_eq!(listed[0]["word"], format!("{}\u{2026}", "x".repeat(60)));
+    // a shape's own list says how many more
+    let word = |k: i64| Broken {
+        word: format!("word{k}"),
+        over: 12_700 * k,
+    };
+    let own = broken_json(&(1..=14).map(word).collect::<Vec<_>>());
+    assert_eq!((own.as_array().unwrap().len(), &own[12]), (13, &json!({"more": 2})));
 }

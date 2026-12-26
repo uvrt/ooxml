@@ -12,10 +12,10 @@ const DECK: &[u8] = include_bytes!(
     "../../frozen/pptx-agent/streams/inputs/1de2f0dba5bf8e0c8e82e4b03c7f46c06e0714f48ec6e6112a95f15f24ccfcb9.pptx"
 );
 
-/// A box 80 points wide holding "Our stakeholder map" at 20 points, on `slide`.
+/// A box 80 points wide holding "Our stakeholder map", on `slide`.
 fn box_on(slide: &str) -> Value {
     json!({"doc": "d1", "slide": slide, "items": [
-        {"preset": "rect", "box": {"x": 40, "y": 300, "w": 80, "h": 120}, "text": "Our stakeholder map", "size": 20}]})
+        {"preset": "rect", "box": {"x": 40, "y": 300, "w": 80, "h": 120}, "text": "Our stakeholder map"}]})
 }
 
 /// The words a reply's checks tell.
@@ -45,7 +45,7 @@ fn a_call_tells_the_words_it_cut_and_not_those_cut_before_it() {
     // a check, and a save, which it does not stop
     let checked = call(&s, "check", json!({"doc": "d1"}));
     assert_eq!(checked["data"]["broken_word"][0]["word"], "stakeholder", "{checked:#}");
-    let saved = call(&s, "save_document", json!({"doc": "d1"}));
+    let saved = call(&s, "save_document", json!({"doc": "d1", "name": "deck.pptx"}));
     assert_eq!(saved["ok"], json!(true), "{saved:#}");
     assert!(saved.to_string().contains("\"broken_word\":[{"), "{saved:#}");
     // the box wider by what it says
