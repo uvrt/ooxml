@@ -356,7 +356,6 @@ so and there is no undo step.
 {"doc": "d1", "targets": ["256.4", "256.5"], "from": "d:areas/#1:#2", "text": "{name}\n{score}"}
 ```
 
-<<<<<<< HEAD
 ### How much text fits
 
 A text that overflows says how much of it fits, in `checks`' `overflows`, in `check` and in
@@ -370,7 +369,7 @@ A text that overflows says how much of it fits, in `checks`' `overflows`, in `ch
 The text cut at or before `characters` fits; other words of as many characters may take a line
 more. Characters are counted as typed: every Unicode character, a paragraph's end (`\n`) and a
 line break (`\v`) one each; a count never falls inside a letter with its accents or an emoji.
-The number may be low by a line where one paragraph mixes sizes, and by up to three where the
+The number may be a line or two low where one paragraph mixes sizes, and up to three where the
 text stands in columns. `no_room` says why there is none: a shape that grows with its text, stacked
 letters, or a box too low for one line.
 
@@ -400,7 +399,7 @@ size or at `size`:
 For a cell or a row it is what keeps the row as tall as it is drawn now. It is an estimate: the place
 is filled with the text there now, where that has four words or more, else with a sample sentence in
 its language (English where there is none for it), and laid out.
-=======
+
 ### A chart coloured by value
 
 A chart is a target of `style_by_value` as a tile or a cell is: each bar, slice, bubble or
@@ -426,7 +425,6 @@ with the same `scale` lists the points now wrong and the same `style_by_value` s
 `format_point` several points in `categories`. A category is its label or its number from 0; a
 label that is itself a number (`2024`) comes first. On a series that shows only markers `fill` is
 the markers' fill.
->>>>>>> origin/main
 
 ### Tables from data
 
