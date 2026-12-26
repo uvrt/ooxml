@@ -25,6 +25,7 @@ mod keeper;
 mod names;
 mod read;
 mod record;
+mod scale;
 mod style;
 mod words;
 mod workbook;
@@ -40,6 +41,7 @@ pub use data::{ChartDataEdit, DataAction};
 pub use edit_chart::{edit_chart, edit_chart_read, graphic_refusal, planned, planner, read_call};
 pub use host::{FinishGraphic, Found, Graphic, GraphicHost, GraphicWriter, Inserted, NewGraphic, NoChart, Written};
 pub use names::{category_names, series_names, Stop};
+pub use scale::{coloured, coloured_series, scale_points, Colour, PointValue};
 pub use style::ChartStyleEdit;
 pub use words::{ChartWords, Placed, Placement, Summaries, WorkbookShape};
 

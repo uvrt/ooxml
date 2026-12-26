@@ -77,7 +77,7 @@
     "type": "object"
    },
    "categories": {
-    "description": "add: category labels, in order.",
+    "description": "add: category labels, in order; format_point: several points.",
     "items": {
      "type": "string"
     },
@@ -109,7 +109,7 @@
     "type": "string"
    },
    "colors": {
-    "description": "add: series colours in order (pie: slices').",
+    "description": "add: series colours in order; one series or pie: one per value colours its points.",
     "items": {
      "type": "string"
     },

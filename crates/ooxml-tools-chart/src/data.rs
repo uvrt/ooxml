@@ -125,6 +125,8 @@ pub struct ChartDataEdit {
     pub action: DataAction,
     /// The format's words (the application a warning names, what the package is called).
     pub words: ChartWords,
+    /// What is said of how the call was read.
+    pub notes: Warnings,
 }
 
 impl GraphicEdit for ChartDataEdit {
@@ -138,6 +140,7 @@ impl GraphicEdit for ChartDataEdit {
             ran: false,
             changed: false,
         };
+        let mut notes = self.notes.clone();
         match &self.action {
             DataAction::SetValues { series, values } => edit.set_values(&self.address, *series, values)?,
             DataAction::SetValue {
@@ -195,22 +198,15 @@ impl GraphicEdit for ChartDataEdit {
         }
         let mut read = Vec::new();
         let warnings = edit.keeper.finish(&mut writes, &mut read)?;
-        let warnings = if edit.ran {
-            warnings
-                .map(|why| {
-                    let application = self.words.application;
-                    format!("ChartDataWarning: {part}: only the chart's cached data was changed, because {why}; {application}'s Edit Data will show the old values")
-                })
-                .into_iter()
-                .collect()
-        } else {
-            Vec::new()
-        };
+        if let Some(why) = warnings.filter(|_| edit.ran) {
+            let application = self.words.application;
+            notes.push(format!("ChartDataWarning: {part}: only the chart's cached data was changed, because {why}; {application}'s Edit Data will show the old values"));
+        }
         Ok(GraphicParts {
             read,
             writes,
             record,
-            out: warnings,
+            out: notes,
         })
     }
 }

@@ -2,7 +2,9 @@
 //! (ooxml-edit's `ChartStyling.format_series`, `format_point`, `_format`,
 //! `charts/styling.py`): what each kind of series takes checked (a fill for areas, markers
 //! for lines), the series' `c:spPr` -- or the point's `c:dPt`, made from its series' look
-//! (`_data_point`) -- given its fill, line and an empty effect list, and its marker.
+//! (`_data_point`) -- given its fill, line and an empty effect list, and its marker. A point's
+//! marker is written whole, fill and outline: a part of a look a point leaves out is automatic
+//! in Office, not its series'.
 //!
 //! Must not: resolve the series or point by name (the tool's handler does).
 
@@ -11,6 +13,7 @@ use super::make::Make;
 use super::points::reference;
 use super::series::POINT_SOURCES;
 use super::{ChartTree, DataError};
+use crate::data::outlined_apart;
 use ooxml_colour::spec::ColourSpec;
 use ooxml_schema::orders::local as schema;
 use ooxml_xml::owned::Owned;
@@ -46,7 +49,8 @@ pub struct SeriesFormat {
     pub marker: Option<String>,
     /// The marker's size, 2-72.
     pub marker_size: Option<i64>,
-    /// The marker's fill (and outline: Office outlines a marker in its fill colour).
+    /// The marker's fill (and outline: Office outlines a marker in its fill colour; a point's
+    /// whose series outlines its markers in another keeps that).
     pub marker_fill: Option<Option<String>>,
 }
 
@@ -57,7 +61,7 @@ impl SeriesFormat {
 }
 
 impl ChartTree {
-    /// Give the series at `series` (or its point `point`, a position from 0) `look`
+    /// Give the series at `series` (or its points `points`, positions from 0) `look`
     /// (`_format`).
     ///
     /// # Errors
@@ -67,7 +71,7 @@ impl ChartTree {
         &mut self,
         address: &str,
         series: usize,
-        point: Option<usize>,
+        points: Option<&[usize]>,
         look: &SeriesFormat,
     ) -> Result<(), DataError> {
         let Some((path, _)) = self.series(series) else {
@@ -102,18 +106,14 @@ impl ChartTree {
         };
         let (fill, line, marker_fill) = (colour(&look.fill)?, colour(&look.line)?, colour(&look.marker_fill)?);
         let width = look.line_width.map(points_to_emu).transpose()?;
-        if let Some(point) = point {
+        if let Some(points) = points {
             let count = self.series_point_count(series);
-            if point >= count {
+            if let Some(point) = points.iter().find(|p| **p >= count) {
                 return Err(DataError(format!("{address}: no point {point} (have {count})")));
             }
         }
         let make = Make::of(&self.root);
-        self.change_series(series, |ser| {
-            let (owner, order) = match point {
-                None => (ser, schema::SER),
-                Some(point) => (data_point(ser, &make, &plot, point), schema::DATA_POINT),
-            };
+        let give = |owner: &mut Owned, order, marker_line: Option<Option<&ColourSpec>>| {
             let shape = owner.child_or_insert("spPr", Some(order), || make.c("spPr"));
             if let Some(fill) = &fill {
                 set_fill(shape, &make, fill.as_ref());
@@ -124,14 +124,28 @@ impl ChartTree {
             }
             effects(shape, &make);
             if look.markers() {
-                let fill = marker_fill.as_ref().map(Option::as_ref);
                 let marker = MarkerLook {
                     symbol: look.marker.as_deref(),
                     size: look.marker_size,
-                    fill,
-                    line: fill,
+                    fill: marker_fill.as_ref().map(Option::as_ref),
+                    line: marker_line,
                 };
                 set_marker(owner, order, &make, &marker);
+            }
+        };
+        let marker_line = marker_fill.as_ref().map(Option::as_ref);
+        self.change_series(series, |ser| {
+            let Some(points) = points else {
+                give(ser, schema::SER, marker_line);
+                return;
+            };
+            let mut known = known_points(ser);
+            for &point in points {
+                let Some(own) = data_point(ser, &mut known, &make, &plot, point) else {
+                    continue;
+                };
+                let apart = own.place("marker").is_some() && outlined_apart(&own.clone().close());
+                give(own, schema::DATA_POINT, marker_line.filter(|_| !apart));
             }
         });
         Ok(())
@@ -150,44 +164,70 @@ impl ChartTree {
     }
 }
 
-/// The series' `c:dPt` for point `index`, made from the series' look where there is none
-/// (`_data_point`), opened.
-fn data_point<'a>(ser: &'a mut Owned, make: &Make, plot: &str, index: usize) -> &'a mut Owned {
-    let wanted = index.to_string();
-    let points = ser.places("dPt");
-    let idx_of = |ser: &Owned, at: usize| {
+/// The series' `c:dPt`s: each one's `c:idx` and its place. Read once for all the points of an
+/// edit, as reading one opened costs its whole element.
+fn known_points(ser: &Owned) -> Vec<(Option<String>, usize)> {
+    let idx = |at| {
         ser.read(at)
             .and_then(|d| child(&d, "idx").and_then(|n| attr(n, "val")).map(str::to_owned))
     };
-    let found = points
+    ser.places("dPt").into_iter().map(|at| (idx(at), at)).collect()
+}
+
+/// The series' `c:dPt` for point `index` among the `known` (kept true), made from the series' look where there is none
+/// (`_data_point`), opened; one there given the series' marker and shape where it has none.
+fn data_point<'a>(
+    ser: &'a mut Owned,
+    known: &mut Vec<(Option<String>, usize)>,
+    make: &Make,
+    plot: &str,
+    index: usize,
+) -> Option<&'a mut Owned> {
+    let wanted = index.to_string();
+    let found = known
         .iter()
-        .copied()
-        .find(|&at| idx_of(ser, at).as_deref() == Some(wanted.as_str()));
-    // the point found, put back opened where it was
-    if let Some(point) = found.and_then(|at| ser.remove(at).map(|point| (at, point))) {
-        return ser.put(point.0, point.1);
+        .find(|(idx, _)| idx.as_deref() == Some(wanted.as_str()))
+        .map(|(_, at)| *at);
+    let series_own = |name: &str| ser.place(name).and_then(|at| ser.read(at)).map(|e| Owned::open(&e));
+    let marker = LINED.contains(&plot).then(|| series_own("marker")).flatten();
+    let shape = series_own("spPr");
+    // the point found, put back opened where it was, with what it left to its series stated
+    // (it is about to be given a part of it)
+    if let Some((at, mut point)) = found.and_then(|at| ser.remove(at).map(|point| (at, point))) {
+        for (name, own) in [("marker", marker), ("spPr", shape)] {
+            if let (None, Some(own)) = (point.place(name), own) {
+                point.insert_ordered(Some(schema::DATA_POINT), own);
+            }
+        }
+        return Some(ser.put(at, point));
     }
     let mut point = make.c("dPt").with(make.c("idx").with_attr("val", &wanted));
     if matches!(plot, "barChart" | "bar3DChart" | "bubbleChart") {
         point.push(make.c("invertIfNegative").with_attr("val", "0"));
     }
-    if LINED.contains(&plot) {
-        if let Some(marker) = ser.place("marker").and_then(|at| ser.read(at)) {
-            point.push(Owned::open(&marker));
-        }
+    if let Some(marker) = marker {
+        point.push(marker);
     }
     point.push(make.c("bubble3D").with_attr("val", "0"));
-    if let Some(shape) = ser.place("spPr").and_then(|at| ser.read(at)) {
-        point.push(Owned::open(&shape));
+    if let Some(shape) = shape {
+        point.push(shape);
     }
-    let later = points.iter().copied().find(|&at| {
-        idx_of(ser, at)
+    let later = known.iter().position(|(idx, _)| {
+        idx.as_deref()
             .filter(|v| !v.is_empty() && v.bytes().all(|b| b.is_ascii_digit()))
             .and_then(|v| v.parse::<u64>().ok())
             .is_some_and(|v| v > index as u64)
     });
-    match later {
-        Some(at) => ser.put(at, point),
-        None => ser.put_ordered(Some(schema::SER), point),
+    let at = match later.and_then(|k| known.get(k)) {
+        Some(&(_, at)) => {
+            ser.insert(at, point);
+            at
+        }
+        None => ser.insert_ordered(Some(schema::SER), point),
+    };
+    for (_, place) in known.iter_mut().filter(|(_, place)| *place >= at) {
+        *place += 1;
     }
+    known.insert(later.unwrap_or(known.len()), (Some(wanted), at));
+    ser.at(at)
 }

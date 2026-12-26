@@ -30,7 +30,7 @@ use ooxml_opc::Package;
 use ooxml_provenance::{dumps, placement_record, record};
 use ooxml_tools::pyfmt::str_of;
 use ooxml_tools::sources::{date_pattern, date_value, label, moment_key, runs, what, Cell, SourceRows};
-use ooxml_tools::{ArgEnum, Refusal, ToolError, ToolResult, TryCall, WayOut};
+use ooxml_tools::{ArgEnum, IntOrStr, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_xml::{Element, Tree};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -121,11 +121,12 @@ fn given(
     let read = read_call(args);
     let words = writer.words();
     let edit = |data: &ChartData, _: &Element, lang: &str| {
-        planned(args, data, &read, lang, &words).map(|action| Then {
+        planned(args, data, &read, lang, &words).map(|(action, notes)| Then {
             edit: crate::data::ChartDataEdit {
                 address: args.target.clone(),
                 action,
                 words,
+                notes,
             },
             placing: placing.clone(),
         })
@@ -285,7 +286,7 @@ fn data_from(
     let series_name = if args.action == ChartAction::AddSeries {
         text.clone().map_or(Value::Null, Value::from)
     } else {
-        args.series.clone().map_or(Value::Null, Value::from)
+        args.series_named().map_or(Value::Null, Value::from)
     };
     let series = [(series_name, value)];
     let merge = writer.merge();
@@ -305,11 +306,12 @@ fn data_from(
             blanks,
         };
         *made.lock().unwrap_or_else(PoisonError::into_inner) = Some((placed, found));
-        planned(&literal, data, read, lang, &words).map(|action| Then {
+        planned(&literal, data, read, lang, &words).map(|(action, notes)| Then {
             edit: crate::data::ChartDataEdit {
                 address: args.target.clone(),
                 action,
                 words,
+                notes,
             },
             placing,
         })
@@ -366,13 +368,14 @@ fn add_from(
         literal.values = Some(numbers(source, first, &order, first_field, false)?);
     } else if let Some(pattern) = pattern {
         let (labels, serials) = day_categories(source, first, first_field, pattern)?;
-        literal.categories = Some(labels);
+        literal.categories = Some(labels.into_iter().map(IntOrStr::Str).collect());
         dates = Some(Labels::Dates {
             serials,
             code: pattern.code(&source.locale.language),
         });
     } else {
-        literal.categories = Some(labels(source, first, &order, first_field)?);
+        let labels = labels(source, first, &order, first_field)?;
+        literal.categories = Some(labels.into_iter().map(IntOrStr::Str).collect());
     }
     let mut data = Vec::new();
     for (column, field) in rest.iter().zip(rest_fields) {

@@ -12,7 +12,7 @@
 
 use crate::data::DataAction;
 use crate::host::{Found, GraphicHost, GraphicWriter};
-use crate::names::{category_names, position, series_names, Stop};
+use crate::names::{category_names, either_way, position, series_names, Stop};
 use crate::read::{chart_json, chart_read_json, style_json};
 use crate::style::ChartStyleEdit;
 use crate::{style, ChartAction, ChartAxis, ChartPosition, ChartWords, EditChart, Warnings};
@@ -107,10 +107,11 @@ pub(crate) fn style_action(args: &EditChart, writer: &impl GraphicWriter) -> Res
     let read = read_call(args);
     let words = writer.words();
     let edit = |data: &ChartData, root: &Element, lang: &str| {
-        style::planned(args, data, root, &read, lang.to_owned()).map(|action| ChartStyleEdit {
+        style::planned(args, data, root, &read, lang.to_owned()).map(|(action, notes)| ChartStyleEdit {
             address: args.target.clone(),
             action,
             words,
+            notes,
         })
     };
     changed(args, writer, true, &edit)
@@ -189,8 +190,7 @@ pub fn planner<'a, E>(
         };
         match edit(&data, &root, lang) {
             Ok(edit) => Ok(edit),
-            Err(Stop::Refused(error)) => Err(error),
-            Err(Stop::NotSupported(why)) => Err(not_supported(args, why)),
+            Err(stop) => Err(stop.refusal(args)),
         }
     }
 }
@@ -214,14 +214,14 @@ pub(crate) fn not_supported(args: &EditChart, what: &str) -> ToolError {
 
 /// The action with its series and category resolved (`apply_data_action`, in its order:
 /// the series, the category, then what the action needs); new text at the sizes of the
-/// format's look (`words`).
+/// format's look (`words`); with what is said of how the call was read.
 pub fn planned(
     args: &EditChart,
     data: &ChartData,
     read: &TryCall,
     lang: &str,
     words: &ChartWords,
-) -> Result<DataAction, Stop> {
+) -> Result<(DataAction, Warnings), Stop> {
     let action = args.action.as_str();
     let named = |names: Vec<String>, which: Option<&String>, what: &str, hint: &str| {
         position(&names, which, (what, action, hint), read)
@@ -231,8 +231,9 @@ pub fn planned(
     } else {
         ""
     };
-    let series = || named(series_names(data), args.series.as_ref(), "series", "");
-    let category = || named(category_names(data), args.category.as_ref(), "category", hint);
+    let (series_given, category_given) = (args.series_named(), args.category_named());
+    let series = || named(series_names(data), series_given.as_ref(), "series", "");
+    let category = || named(category_names(data), category_given.as_ref(), "category", hint);
     let want = |name: &str, given: bool, expected: &str| {
         if given {
             return Ok(());
@@ -242,7 +243,7 @@ pub fn planned(
         Err(Stop::Refused(refusal.at(name)))
     };
     let text = || args.text.clone().unwrap_or_default();
-    Ok(match args.action {
+    let planned = match args.action {
         ChartAction::SetValues => {
             let series = series()?;
             let expected = format!("one number per category ({})", data.categories.len());
@@ -271,7 +272,20 @@ pub fn planned(
             DataAction::RenameCategory { category, text: text() }
         }
         _ => shape_action(args, data, read, (lang, words), &series, &category, &want)?,
-    })
+    };
+    let mut notes = Vec::new();
+    if let (Some(which), true) = (&category_given, takes_category(args.action)) {
+        notes.extend(either_way(&category_names(data), which, category()?));
+    }
+    Ok((planned, notes))
+}
+
+/// The data actions that name one category.
+fn takes_category(action: ChartAction) -> bool {
+    matches!(
+        action,
+        ChartAction::SetValue | ChartAction::RenameCategory | ChartAction::RemoveCategory
+    )
 }
 
 /// The actions that change the data's shape or how it shows, planned.

@@ -9,6 +9,9 @@
 //! ([`Named::NotSupported`]), as is a name of digits outside ASCII (Python's `isdigit` and
 //! `int` disagree on some).
 //!
+//! Several categories in one call ([`several`]): those found taken, the others told. A number
+//! that names a category is that one, said where a position would be another ([`either_way`]).
+//!
 //! Must not: change the chart.
 
 use ooxml_base::pyfmt::repr_str;
@@ -36,6 +39,16 @@ pub enum Stop {
     NotSupported(&'static str),
 }
 
+impl Stop {
+    /// The refusal of the call `args`, a form not supported yet as one too.
+    pub(crate) fn refusal(self, args: &crate::EditChart) -> ToolError {
+        match self {
+            Stop::Refused(error) => error,
+            Stop::NotSupported(why) => crate::edit_chart::not_supported(args, why),
+        }
+    }
+}
+
 /// What `which` names among `names` ([`resolve`]), as a position or why not.
 pub(crate) fn position(
     names: &[String],
@@ -48,6 +61,55 @@ pub(crate) fn position(
         Named::Refused(error) => Err(Stop::Refused(error)),
         Named::NotSupported(why) => Err(Stop::NotSupported(why)),
     }
+}
+
+/// Positions found, each with its place among those given, and what is said.
+type FoundSeveral = (Vec<(usize, usize)>, Vec<String>);
+
+/// The positions `given` name among `names`, each with its place in `given`, and what is said
+/// of those that name none.
+///
+/// # Errors
+/// The first's refusal where none of them names one.
+pub(crate) fn several(
+    names: &[String],
+    given: &[String],
+    said: (&str, &str, &str),
+    read: &TryCall,
+) -> Result<FoundSeveral, Stop> {
+    let (mut found, mut notes, mut first) = (Vec::new(), Vec::new(), None);
+    for (k, which) in given.iter().enumerate() {
+        match position(names, Some(which), said, read) {
+            Ok(at) => {
+                notes.extend(either_way(names, which, at));
+                found.push((at, k));
+            }
+            Err(Stop::Refused(error)) => {
+                notes.push(format!("{} left out: {}", repr_str(which), error.message()));
+                first = first.or(Some(error));
+            }
+            Err(other) => return Err(other),
+        }
+    }
+    match first {
+        Some(error) if found.is_empty() => Err(Stop::Refused(error)),
+        _ => Ok((found, notes)),
+    }
+}
+
+/// What is said where `which`, a number, names the category at `at` by its label and would
+/// be another by position.
+pub(crate) fn either_way(names: &[String], which: &str, at: usize) -> Option<String> {
+    if which.is_empty() || !which.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let position = which.parse::<usize>().ok().filter(|p| *p != at)?;
+    let other = names.get(position)?;
+    Some(format!(
+        "category {which} read as the category labelled {}, at position {at}; position {position} is {}",
+        names.get(at).map_or_else(|| repr_str(which), |n| repr_str(n)),
+        repr_str(other)
+    ))
 }
 
 /// The series names a call is matched against: each one's name as Python's `str`, `""` for

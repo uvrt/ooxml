@@ -11,9 +11,19 @@ use ooxml_base::pystr::py_strip;
 /// `(table, column)` for a table column target (`<table>/col2`), else `None`.
 #[must_use]
 pub fn column_target(target: &str) -> Option<(&str, usize)> {
+    numbered(target, "/col")
+}
+
+/// `(chart, series)` for one series of a chart (`<chart>/series0`), else `None`.
+#[must_use]
+pub fn series_target(target: &str) -> Option<(&str, usize)> {
+    numbered(target, "/series")
+}
+
+fn numbered<'t>(target: &'t str, part: &str) -> Option<(&'t str, usize)> {
     let target = py_strip(target);
-    let at = target.rfind("/col")?;
-    let (table, digits) = (&target[..at], &target[at + 4..]);
+    let at = target.rfind(part)?;
+    let (table, digits) = (target.get(..at)?, target.get(at + part.len()..)?);
     if table.is_empty() || table.contains('\n') || digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
         return None;
     }
@@ -129,6 +139,8 @@ mod tests {
         assert_eq!(column_target(" t:0A1B/col2 "), Some(("t:0A1B", 2)));
         assert_eq!(column_target("t:0A1B/c1,2"), None);
         assert_eq!(column_target("/col2"), None);
+        assert_eq!(series_target("256.7/series1"), Some(("256.7", 1)));
+        assert_eq!(series_target("256.7/col1"), None);
         assert_eq!(reference_target("{{ d:scores/*/score }}"), Some("d:scores/*/score"));
         assert_eq!(reference_target("{{d:{x}}}"), None);
         assert_eq!(reference_target("p:A"), None);

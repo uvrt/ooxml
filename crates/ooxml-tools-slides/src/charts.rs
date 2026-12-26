@@ -37,16 +37,17 @@ use ooxml_slides::new_parts::default_language;
 use ooxml_slides::new_shapes::{chart_frame, default_name, with_shape_added, NewShape};
 use ooxml_slides::provenance::tags::{stored, PROVENANCE_TAG};
 use ooxml_slides::reshape;
+use ooxml_slides::Deck;
 use ooxml_slides::{LedgerKey, ShapeIndex};
 use ooxml_tools::sources::{SourceMerge, SourceRows};
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_tools_chart::{
-    graphic_refusal, ChartWords, EditChart, FinishGraphic, Found, Graphic, GraphicHost, GraphicWriter, Inserted,
-    NewGraphic, NoChart, Placed, Placement, Summaries, Warnings, WorkbookShape, Written,
+    graphic_refusal, ChartWords, Colour, EditChart, FinishGraphic, Found, Graphic, GraphicHost, GraphicWriter,
+    Inserted, NewGraphic, NoChart, Placed, Placement, Summaries, Warnings, WorkbookShape, Written,
 };
 use ooxml_xml::view::{child, local};
 use ooxml_xml::Element;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// Where this module's internal errors say they came from.
@@ -257,6 +258,41 @@ impl<E: GraphicEdit<Out = Warnings>> DeckEdit for ChartEditing<'_, E> {
     }
 }
 
+/// The chart at `address`, for a scale's values: its shape and its part's root.
+///
+/// # Errors
+/// No such shape, one that is no chart, or a chart that cannot be read.
+pub(crate) fn scale_chart(deck: &Deck, address: &str) -> Result<(Shape, Arc<Element>), ToolError> {
+    let shape = shape_at(deck, address, "target")?;
+    let found = frame_graphic(deck.package(), &shape, address)?;
+    let graphic = found.map_err(|why| ToolError::internal(why.said("read"), WHERE))?;
+    Ok((shape, graphic.root))
+}
+
+/// The points of the chart at `address` given their `colours`, in the edit `working` is.
+///
+/// # Errors
+/// The chart gone, or a colour refused.
+pub(crate) fn colour_points(working: &mut Working, address: &str, colours: Vec<Colour>) -> Result<(), ToolError> {
+    let shape = shape_at(working.deck(), address, "target")?;
+    working.reads_shape(&shape.part, &shape.local);
+    working.depends_on(&rels_for(&shape.part));
+    let chart = match frame_graphic(&working.package_now()?, &shape, address)? {
+        Ok(graphic) => graphic.chart,
+        Err(why) => return Err(ToolError::internal(why.said("edit"), WHERE)),
+    };
+    let mut arguments = Map::new();
+    arguments.insert("target".into(), Value::from(address));
+    arguments.insert("action".into(), Value::from("read"));
+    let read = TryCall {
+        tool: "edit_chart".to_owned(),
+        arguments,
+        fill: Vec::new(),
+    };
+    let edit = ooxml_tools_chart::coloured(address, colours, DECK_CHARTS);
+    applied(working, &edit, &chart, (&shape.part, &shape.local), &read).map(|_| ())
+}
+
 /// A new chart on the slide `slide` (0.1's `Slide.add_chart`, then `finish_add`): its chart
 /// part and embedded workbook added and related as ooxml-edit's `add_chart` adds them, its
 /// graphic frame last in the slide's shape tree under an id from the ledger, then each
@@ -442,6 +478,11 @@ fn chart_reference(frame: &Element) -> Option<&Element> {
     }
     let data = child(frame, "graphic").and_then(|g| child(g, "graphicData"))?;
     data.child_elements().map(AsRef::as_ref).find(|e| local(e) == "chart")
+}
+
+/// Whether the shape `element` is a chart's frame.
+pub(crate) fn is_chart(element: &Element) -> bool {
+    chart_reference(element).is_some()
 }
 
 /// The chart part the graphic frame `frame` shows, through the relationships of `part` (the

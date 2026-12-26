@@ -779,7 +779,10 @@ contrast ratio with the fill. `check(scale=...)` lists the values styled with th
 step, or none, and the one call that fixes them; nothing is stored in the document. In a deck
 a value written from a dataset may be one line of its shape (`ppt_tiles`: a name, then its
 score): its own text is the value. A shape with two such values the targets name is skipped,
-and so is one under `"show": "label"`, whose label would replace the whole text.
+and so is one under `"show": "label"`, whose label would replace the whole text. A deck's
+chart is a target too, point by point or one series (`<chart>/series0`): its entries name the
+`series` and `category`, and a point takes the fill alone, where it is seen (a bar, a slice, a
+marker). A target may be a `$ref` of the batch, in `check` too.
 
 **A step's label in place of its value** (0.87.0, production round 38). With `"show":
 "label"` the scale writes each step's `label` where its value was (every step needs one, no

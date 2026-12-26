@@ -152,7 +152,7 @@ fn a_point_starts_from_its_series_look() {
         line_width: Some(1.5.into()),
         ..SeriesFormat::default()
     };
-    ok(tree.format_series("d:1", 0, Some(1), &point));
+    ok(tree.format_series("d:1", 0, Some(&[1]), &point));
     let out = xml(&tree);
     assert!(out.contains(r#"<c:order val="0"/><c:spPr><a:solidFill><a:schemeClr val="accent2"/></a:solidFill><a:effectLst/></c:spPr><c:dPt><c:idx val="1"/><c:invertIfNegative val="0"/><c:bubble3D val="0"/><c:spPr><a:solidFill><a:schemeClr val="accent2"/></a:solidFill><a:ln w="19050"><a:noFill/></a:ln><a:effectLst/></c:spPr></c:dPt><c:val>"#), "{out}");
     let markers = SeriesFormat {
@@ -166,7 +166,7 @@ fn a_point_starts_from_its_series_look() {
         ))
     );
     assert_eq!(
-        tree.format_series("d:1", 0, Some(2), &fill),
+        tree.format_series("d:1", 0, Some(&[2]), &fill),
         Err(DataError("d:1: no point 2 (have 2)".to_owned()))
     );
 }
@@ -196,5 +196,46 @@ fn text_styled_everywhere_and_made_in_offices_style() {
     assert_eq!(
         none,
         Err(TextStop::Refused(DataError("d:1: the chart shows no title".to_owned())))
+    );
+}
+
+#[test]
+fn a_points_marker_is_written_whole_with_the_outline_its_series_shows() {
+    let marked = |outline: &str, point: &str| {
+        let fill = |hex: &str| format!(r#"<a:solidFill><a:srgbClr val="{hex}"/></a:solidFill>"#);
+        let blue = fill("1565C0");
+        let plot = format!(
+            r#"<c:lineChart><c:ser><c:idx val="0"/><c:order val="0"/><c:marker><c:symbol val="diamond"/><c:size val="9"/><c:spPr>{blue}<a:ln w="19050">{outline}</a:ln></c:spPr></c:marker>{point}<c:val><c:numLit><c:ptCount val="2"/><c:pt idx="0"><c:v>1</c:v></c:pt><c:pt idx="1"><c:v>2</c:v></c:pt></c:numLit></c:val></c:ser></c:lineChart>"#
+        );
+        let mut tree = chart(&plot, "");
+        let look = SeriesFormat {
+            marker_fill: Some(Some("#C62828".to_owned())),
+            ..SeriesFormat::default()
+        };
+        ok(tree.format_series("d:1", 0, Some(&[0, 1]), &look));
+        let out = xml(&tree);
+        let from = out.find(r#"<c:dPt><c:idx val="1"/>"#).unwrap_or_default();
+        let to = out[from..].find("</c:dPt>").map_or(out.len(), |end| from + end);
+        assert_eq!(out.matches("<c:dPt>").count(), 2, "{out}");
+        out[from..to].to_owned()
+    };
+    let white = r#"<a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill>"#;
+    let blue = r#"<a:solidFill><a:srgbClr val="1565C0"/></a:solidFill>"#;
+    // an outline of its own colour stays, one of the fill's follows the fill
+    let apart = marked(white, "");
+    assert!(apart.contains("C62828") && apart.contains("FFFFFF"), "{apart}");
+    let follows = marked(blue, "");
+    assert_eq!(follows.matches("C62828").count(), 2, "{follows}");
+    for point in [&apart, &follows] {
+        assert!(
+            point.contains(r#"<c:symbol val="diamond"/><c:size val="9"/>"#),
+            "{point}"
+        );
+    }
+    // a point there with only a label's offset or a line of its own gets the same marker
+    let there = marked(white, r#"<c:dPt><c:idx val="1"/><c:bubble3D val="0"/></c:dPt>"#);
+    assert!(
+        there.contains(r#"<c:size val="9"/>"#) && there.contains("FFFFFF"),
+        "{there}"
     );
 }
