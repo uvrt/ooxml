@@ -495,7 +495,9 @@ fn a_picture_keeps_its_own_crop_and_takes_a_changed_one() {
 }
 
 /// 0.1's reply where a ruling departs from it: `follow-restack-reported-2026-12-09` (the
-/// restack 0.1 wrote but did not report is reported: the one shape it moves, `order`).
+/// restack 0.1 wrote but did not report is reported: the one shape it moves, `order`);
+/// `follow-own-text-2026-12-25` (a bold word kept where the sample has other paragraphs than
+/// recorded is said).
 fn departed(case: &str, step: usize, reply: &Value) -> Value {
     let mut reply = reply.clone();
     if (case, step) == ("restack", 0) {
@@ -506,6 +508,16 @@ fn departed(case: &str, step: usize, reply: &Value) -> Value {
             "shapes": [{"shape": "257.4", "name": "Band", "what": ["order"]}]});
         reply["summary"] = json!("2 copies of s:256: 1 followed, 1 already follow");
         reply["changed"] = json!(["s:257"]);
+    }
+    if (case, step) == ("levels", 0) {
+        let entries = reply["data"]["copies"][0]["not_followed"].as_array_mut().unwrap();
+        entries.push(
+            json!({"shape": "257.3", "name": "Content Placeholder 2", "kind": "text", "count": 1,
+            "why": "bold (257.3): own kept, nothing records what the sample had"}),
+        );
+        let said = "text formats unlike the sample's were kept (not_followed, kind text), and count as the copy's \
+                    own from now on: take: [\"256.3\"] gives every copy the sample's there, ppt_format_text sets one";
+        reply["warnings"].as_array_mut().unwrap().push(json!(said));
     }
     reply
 }

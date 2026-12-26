@@ -169,8 +169,8 @@ mark, a placeholder's prompt -- lives on the slide master or a layout, not on th
   are reported, not the copy left alone.
 - **After the sample of a run of copies is revised**, `ppt_follow_sample` with the sample
   (and `copies`, or none for every slide made from it) gives every copy the sample's design
-  in one call and keeps each copy's text, values and pictures, and the colours, sizes and
-  places it set itself (a value's step on a scale, a bar drawn for it); run it with `preview: true` first. Handle only what each copy lists under `not_followed` and `overflows` (a table with
+  in one call and keeps each copy's text, values and pictures, and the colours, sizes, places
+  and text formats it set itself (a value's step on a scale, a bar drawn for it, a bold word); run it with `preview: true` first. Handle only what each copy lists under `not_followed` and `overflows` (a table with
   other columns, a shape the copy filled with something else, text that no longer fits);
   `changed: false` means a copy already follows. Each `not_followed` entry has a `kind`:
   `own` (the copy's own content kept, such as its footer: usually nothing to do),
@@ -181,7 +181,10 @@ mark, a placeholder's prompt -- lives on the slide master or a layout, not on th
   over all copies sets them), `boxes` (the same for sizes and places: `count` shapes of the
   copy; `kept_boxes` gives, once per shape of the sample, its numbers, each copy's and why.
   Bars drawn for values: nothing to do. A shape every copy should have as the sample does:
-  follow again with `take: ["258.4"]`); `report: "actionable"` leaves
+  follow again with `take: ["258.4"]`), `text` (a size, a weight, an alignment, a margin kept:
+  the copy has its own and the sample changed too, or its text has no one place for the
+  change, or nothing records what the sample had; `take` gives the sample's). A copy of which
+  only that is to say counts as `text_kept`, not as `unchanged`. `report: "actionable"` leaves
   the `own` ones out and counts them per copy.
   A revision may be a slide of its own beside the old one: duplicate the sample (`ppt_manage_slides`),
   edit the duplicate and follow with it as `sample`. A duplicate knows the slides it came from,

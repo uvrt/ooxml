@@ -35,6 +35,7 @@ mod slides_follow;
 mod slides_follow_boxes;
 mod slides_follow_found;
 mod slides_follow_revision;
+mod slides_follow_text;
 mod slides_foreign_refs;
 mod slides_from_workbook;
 mod slides_host;

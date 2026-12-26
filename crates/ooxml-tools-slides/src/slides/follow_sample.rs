@@ -16,8 +16,10 @@ mod boxes;
 mod bring;
 mod canon;
 mod colours;
+mod drawn;
 pub mod engine;
 pub mod fit_report;
+mod formats;
 mod kept;
 mod memory;
 mod own_numbers;
@@ -134,6 +136,7 @@ fn followed(args: &FollowSample, call: &DeckCall<'_>, settled: Settled<'_>) -> R
     done.warnings = settled.warnings;
     done.warnings.extend(made.notes);
     done.warnings.extend(colour_notes(&copies));
+    done.warnings.extend(text_note(&copies));
     done.warnings.extend(version_notes(&hints));
     done.warnings.extend(lost_note(&copies));
     Ok(done)
@@ -173,10 +176,30 @@ fn lost_note(copies: &[CopyFollow]) -> Option<String> {
     let lost: Vec<&str> = lost.map(|c| c.slide.as_str()).collect();
     (!lost.is_empty()).then(|| {
         format!(
-            "take: {} cop{} lost a size, place or colour of their own there: {}",
+            "take: {} cop{} lost a size, place, colour or text format of their own there: {}",
             lost.len(),
             if lost.len() == 1 { "y" } else { "ies" },
             lost.join(", ")
+        )
+    })
+}
+
+/// The formats of texts kept unlike the sample's, and the way out: said once for the call.
+fn text_note(copies: &[CopyFollow]) -> Option<String> {
+    let kept: BTreeSet<&str> = copies
+        .iter()
+        .flat_map(|c| &c.colours.texts)
+        .map(|k| k.sample.as_str())
+        .collect();
+    let mut named: Vec<String> = kept.iter().take(3).map(|a| format!("\"{a}\"")).collect();
+    if kept.len() > named.len() {
+        named.push(format!("and {} more", kept.len() - named.len()));
+    }
+    (!kept.is_empty()).then(|| {
+        format!(
+            "text formats unlike the sample's were kept (not_followed, kind text), and count as the copy's own from \
+             now on: take: [{}] gives every copy the sample's there, ppt_format_text sets one",
+            named.join(", ")
         )
     })
 }

@@ -4,7 +4,7 @@
 //! per shape its fill, its outline's colour and its text's, per table cell its fill and its
 //! text's ([`Look`]). `ppt_follow_sample` tells by it a colour the sample changed since from
 //! one the copy gave a value of its own. Beside them the numbers each shape is drawn by
-//! ([`crate::sample_boxes`]).
+//! ([`crate::sample_boxes`]) and how its text is formatted ([`crate::sample_text`]).
 //!
 //! **A colour** is what the shape itself states, as one word: nothing (empty: the style's, the
 //! group's or the table style's shows), `none`, `group`, an RGB colour in upper case, a theme
@@ -16,7 +16,8 @@
 //! **The record** holds ids and colours only, never text or a value. It is ours, not content:
 //! [`crate::touched`] passes over it ([`other_tags`]) and a redline copy drops it with every
 //! `UVRT_` tag. At most [`KEPT`] are held (a copy of a copy has its original's too), in at most
-//! [`LIMIT`] characters: past it the oldest go, then the numbers, then the slide keeps none. A
+//! [`LIMIT`] characters: past it the texts' formats go (the oldest's first), then the oldest,
+//! then the numbers, then the slide keeps none. A
 //! record that cannot be read is none; a shape it does not name, or whose id is not the one
 //! recorded, has none. Each also names the slides its sample came from
 //! ([`crate::sample_origins`]).
@@ -36,6 +37,7 @@ use crate::provenance::tags::{slide_stored, slide_value, Stored, REL_TAGS};
 use crate::reshape::shape_at;
 use crate::sample_boxes::Placed;
 use crate::sample_origins::named_elsewhere;
+use crate::sample_text::{formats_of, Texts};
 use crate::slide_list::{creation_id_of, with_creation_id_from};
 use crate::touched::canonical;
 use crate::{Deck, SlideEntry, SlidesError};
@@ -131,7 +133,7 @@ pub(crate) fn digest(bytes: &[u8]) -> String {
 }
 
 /// `element` with each relationship id in it read as what it points at.
-fn resolved(element: &Element, at: (&Package, &str)) -> Element {
+pub(crate) fn resolved(element: &Element, at: (&Package, &str)) -> Element {
     let mut owned = Owned::open(element);
     for a in element.attributes().iter().filter(|a| a.name.namespace() == Some(R)) {
         owned.set_ns_attr(("r", R), a.name.local(), &target(at.0, at.1, &a.value));
@@ -154,7 +156,7 @@ pub fn fill_in(holder: &Element) -> Option<&Element> {
 }
 
 /// The colour `holder` states, `at` the package and part it is in.
-fn colour(holder: Option<&Element>, at: (&Package, &str)) -> String {
+pub(crate) fn colour(holder: Option<&Element>, at: (&Package, &str)) -> String {
     let Some(fill) = holder.and_then(fill_in) else {
         return String::new();
     };
@@ -275,30 +277,39 @@ pub struct Look {
     colours: BTreeMap<String, Painted>,
     /// The numbers they are drawn by; none of a record that left them out.
     boxes: BTreeMap<String, Placed>,
+    /// How their text is formatted, those that have one; `None` of a record that left it out.
+    texts: Option<BTreeMap<String, Texts>>,
 }
 
 impl Look {
     /// The look of the slide `part` of `package`, its root `root`.
     #[must_use]
     pub fn of(root: &Element, package: &Package, part: &str) -> Look {
-        let mut found: BTreeMap<String, Option<(Painted, Placed)>> = BTreeMap::new();
+        let mut found: BTreeMap<String, Option<(Painted, Placed, Option<Texts>)>> = BTreeMap::new();
         for shape in ShapeIndex::of_part(root).shapes() {
             let (Some(id), Some(element)) = (shape.cnv_id.as_deref(), shape_at(root, &shape.path)) else {
                 continue;
             };
-            let stated = (Painted::of(element, package, part), Placed::of(element));
+            let stated = (
+                Painted::of(element, package, part),
+                Placed::of(element),
+                Texts::of(element, package, part),
+            );
             found
                 .entry(id.to_owned())
                 .and_modify(|held| *held = None)
                 .or_insert(Some(stated));
         }
         let mut look = Look::default();
+        let mut texts = BTreeMap::new();
         for (id, stated) in found {
-            if let Some((painted, placed)) = stated {
+            if let Some((painted, placed, text)) = stated {
+                texts.extend(text.map(|t| (id.clone(), t)));
                 look.boxes.insert(id.clone(), placed);
                 look.colours.insert(id, painted);
             }
         }
+        look.texts = Some(texts);
         look
     }
 
@@ -313,6 +324,12 @@ impl Look {
     pub fn placed(&self, id: &str) -> Option<&Placed> {
         self.boxes.get(id)
     }
+
+    /// How the text of the shape `id` is formatted.
+    #[must_use]
+    pub fn text(&self, id: &str) -> Option<&Texts> {
+        self.texts.as_ref()?.get(id)
+    }
 }
 
 /// What a copy keeps of its sample.
@@ -326,6 +343,8 @@ pub struct Record {
     renamed: BTreeMap<String, String>,
     /// The slides the sample came from, the nearest first.
     from: Vec<Sample>,
+    /// Whether its texts' formats are those of its sample as it is now, not as recorded.
+    assumed: bool,
 }
 
 impl Record {
@@ -338,7 +357,9 @@ impl Record {
             look: Look::default(),
             renamed: BTreeMap::new(),
             from: Vec::new(),
+            assumed: false,
         };
+        let mut texts = look.texts.as_ref().map(|_| BTreeMap::new());
         for (theirs, mine) in pairs {
             let Some(painted) = look.get(theirs) else {
                 continue;
@@ -347,10 +368,14 @@ impl Record {
             if let Some(placed) = look.placed(theirs) {
                 record.look.boxes.insert(theirs.clone(), placed.clone());
             }
+            if let (Some(texts), Some(text)) = (&mut texts, look.text(theirs)) {
+                texts.insert(theirs.clone(), text.clone());
+            }
             if theirs != mine {
                 record.renamed.insert(theirs.clone(), mine.clone());
             }
         }
+        record.look.texts = texts;
         record
     }
 
@@ -381,7 +406,9 @@ impl Record {
             look: Look::default(),
             renamed: BTreeMap::new(),
             from: self.from.clone(),
+            assumed: self.assumed,
         };
+        out.look.texts = self.look.texts.as_ref().map(|_| BTreeMap::new());
         for (id, painted) in &self.look.colours {
             let new = match ids.get(id) {
                 Some(new) => new,
@@ -391,6 +418,9 @@ impl Record {
             out.look.colours.insert(new.clone(), painted.clone());
             if let Some(placed) = self.look.boxes.get(id) {
                 out.look.boxes.insert(new.clone(), placed.clone());
+            }
+            if let (Some(texts), Some(text)) = (&mut out.look.texts, self.look.text(id)) {
+                texts.insert(new.clone(), text.clone());
             }
             let mine = self.copy_id(id);
             if new != mine {
@@ -410,6 +440,42 @@ impl Record {
     #[must_use]
     pub fn placed(&self, theirs: &str, mine: &str) -> Option<&Placed> {
         self.look.placed(theirs).filter(|_| self.copy_id(theirs) == mine)
+    }
+
+    /// How the text of the sample's shape `theirs` was formatted, as [`Record::base`].
+    #[must_use]
+    pub fn text(&self, theirs: &str, mine: &str) -> Option<&Texts> {
+        self.look.text(theirs).filter(|_| self.copy_id(theirs) == mine)
+    }
+
+    /// Whether it says how the sample's texts were formatted (one of an earlier release, or
+    /// over its limit, does not).
+    #[must_use]
+    pub fn has_texts(&self) -> bool {
+        self.look.texts.is_some()
+    }
+
+    /// Whether its texts' formats are only its sample's as it is now ([`Record::assuming`]).
+    #[must_use]
+    pub fn is_assumed(&self) -> bool {
+        self.assumed
+    }
+
+    /// It, its sample's texts formatted as `now`, the sample's look now: nothing recorded them.
+    /// It as it is where a colour or a number of the sample is not as recorded any more: then
+    /// a text's format may not be either.
+    #[must_use]
+    pub fn assuming(mut self, now: &Look) -> Record {
+        let same = |(id, was): (&String, &Painted)| {
+            now.get(id) == Some(was) && self.look.boxes.get(id).is_none_or(|b| now.placed(id) == Some(b))
+        };
+        if self.look.colours.iter().all(same) {
+            let ids = self.look.colours.keys();
+            let texts = ids.filter_map(|id| Some((id.clone(), now.text(id)?.clone())));
+            self.look.texts = Some(texts.collect());
+            self.assumed = true;
+        }
+        self
     }
 
     /// The shapes recorded: the sample's id, the copy's, and what the sample's stated.
@@ -443,6 +509,11 @@ impl Record {
             let boxes: Map<String, Value> = boxes.map(|(id, p)| (id.clone(), Value::from(p.kept()))).collect();
             out.insert("boxes".into(), Value::Object(boxes));
         }
+        if let Some(texts) = &self.look.texts {
+            let mut formats = Vec::new();
+            let of: Map<String, Value> = texts.iter().map(|(id, t)| (id.clone(), t.kept(&mut formats))).collect();
+            out.insert("text".into(), json!({"formats": formats, "of": of}));
+        }
         if !self.renamed.is_empty() {
             out.insert("ids".into(), json!(self.renamed));
         }
@@ -454,6 +525,12 @@ impl Record {
 
     /// The record `value` keeps; `None` where it is not one.
     fn parse(value: &Value) -> Option<Record> {
+        let texts = value.get("text").and_then(|text| {
+            let formats = formats_of(text.get("formats")?)?;
+            let of = text.get("of")?.as_object()?.iter();
+            of.map(|(id, t)| Some((id.clone(), Texts::parse(t, &formats)?)))
+                .collect()
+        });
         let shapes = value.get("shapes")?.as_object()?.iter();
         let ids = value.get("ids").and_then(Value::as_object);
         let boxes = value.get("boxes").and_then(Value::as_object);
@@ -473,6 +550,7 @@ impl Record {
                     .flatten()
                     .map(|(id, p)| Some((id.clone(), Placed::parse(p.as_str()?)?)))
                     .collect::<Option<_>>()?,
+                texts,
             },
             renamed: ids
                 .into_iter()
@@ -480,6 +558,7 @@ impl Record {
                 .map(|(a, b)| Some((a.clone(), b.as_str()?.to_owned())))
                 .collect::<Option<_>>()?,
             from: from.into_iter().flatten().filter_map(Sample::parse).collect(),
+            assumed: false,
         })
     }
 }
@@ -548,7 +627,10 @@ pub fn recorded(
             value = Some(text);
             break;
         }
+        let mut each = of.iter_mut().rev().filter_map(Value::as_object_mut);
+        let text = each.find_map(|r| r.remove("text"));
         let last = match of.as_mut_slice() {
+            _ if text.is_some() => text,
             [only] => only.as_object_mut().and_then(|r| r.remove("boxes")),
             _ => None,
         };
@@ -564,7 +646,7 @@ pub fn recorded(
 /// ([`records`]), and the slides `from` it came from
 /// ([`origins`](crate::sample_origins::origins)); a `p14:creationId` given where it has none, as PowerPoint gives a slide it
 /// duplicates. `None` where nothing tells it from any slide of its layout (placeholders only,
-/// no colour or box stated). A shape of its own that states no colour is recorded as
+/// no colour, box or text format stated). A shape of its own that states no colour is recorded as
 /// stating none: else a colour a copy then gives it would read as one nothing records.
 ///
 /// # Errors
@@ -585,7 +667,9 @@ pub fn copied(
             .and_then(|s| s.child_elements().find_map(|c| child(c, "nvPr")))
             .is_some_and(|nv| child(nv, "ph").is_some())
     };
-    let states = look.colours.values().any(Painted::states) || !look.boxes.values().all(Placed::is_empty);
+    let states = look.colours.values().any(Painted::states)
+        || !look.boxes.values().all(Placed::is_empty)
+        || look.texts.iter().flatten().any(|(_, t)| t.states());
     if !states && index.shapes().iter().all(|s| placeholder(&s.path)) {
         return Ok(None);
     }

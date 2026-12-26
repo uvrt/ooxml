@@ -401,10 +401,12 @@ A slide made from another (`ppt_manage_slides` duplicate or import) keeps what i
 with in a slide tag, `UVRT_SAMPLE`, by shape id, for up to 3 samples and 32 KB: the colours
 (each shape's fill, outline and text, each table cell's) and the numbers its shapes are drawn
 by (box, turn, flips, preset with its adjustments or a freeform's digest, line width and ends,
-crop, a table's columns and rows). Never a text. The numbers are those of the sample's shapes,
-in the file already: a bar's width tells no more there than on the slide. Past 32 KB the older
-samples go first, then the numbers. That is how `ppt_follow_sample` tells a colour, size or
-place the copy set itself from one the sample's revision changed; following renews it.
+crop, a table's columns and rows), and how its texts are formatted (each frame's, paragraph's
+and run's size, weight, face, alignment, spacing, bullet, margins, anchor, autofit; each
+format once). Never a text. The numbers are those of the sample's shapes,
+in the file already: a bar's width tells no more there than on the slide. Past 32 KB the
+texts' formats go first, then the older samples, then the numbers. That is how `ppt_follow_sample` tells a colour, size,
+place or text format the copy set itself from one the sample's revision changed; following renews it.
 
 A revision may be another slide than the one the copies were made from: a duplicate of it,
 the old version kept beside it. The duplicate's record names the slide it was made from, and
@@ -432,6 +434,17 @@ duplicate of the same slide, also where one between was deleted, or in another o
   the copies follow; both did, or nothing records it, the copies keep theirs and the reply
   says so (`not_followed` kinds `colours` and `boxes`). Numbers are weighed one by one: a bar
   with its own width follows the sample's `y`. Under 0.1 pt is rounding, not a change.
+- A text's formats go one property at a time by the same rule, but one copy's own does not
+  hold back the others. A copy's text laid out as the sample's (as many paragraphs, each of
+  as many runs) follows place by place. Any other follows by the value replaced: a run of 28
+  points becomes 32 where every run of the sample that was 28, in the paragraph in its place
+  or at its level, became 32. Where they became different sizes nothing is spread, and the
+  change is said. Sizes, weights, slants, lines and faces are compared as drawn, inherited or
+  stated alike; a value the copy set itself that is the sample's old one by chance follows.
+  What is kept is said in `not_followed`, kind `text`, once per copy; the copy counts under
+  `text_kept` where nothing else changed on it. A record of an earlier release has no text
+  formats: a paragraph's and a frame's then follow, and a size a run states is kept and said,
+  once. Where that copy's sample is still beside its revision, as recorded, its texts tell.
 - One copy with an own number keeps that number on every copy, since a value may equal the
   sample's by chance. `kept_boxes` says it once per shape of the sample, with both numbers and
   the copies that have their own; `take: ["258.4"]` gives all of them the sample's.

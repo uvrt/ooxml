@@ -11,6 +11,7 @@ use super::canon::{refers, same, Targets, R};
 use ooxml_opc::Package;
 use ooxml_slides::copies::{with_relationships_from, Origin};
 use ooxml_slides::sample_colours::Painted;
+use ooxml_slides::sample_text::Texts;
 use ooxml_xml::{Element, Node};
 use std::cell::{Ref, RefCell};
 use std::collections::BTreeSet;
@@ -115,6 +116,17 @@ impl<'s> Sides<'s> {
     pub(super) fn copy_painted(&self, shape: &Element) -> Painted {
         let copy = self.copy.borrow();
         Painted::of(shape, &copy.package, &copy.part)
+    }
+
+    /// How the text of the sample's `shape` is formatted.
+    pub(super) fn sample_texts(&self, shape: &Element) -> Option<Texts> {
+        Texts::of(shape, self.sample_package, self.sample_part)
+    }
+
+    /// How the text of the copy's `shape` is formatted.
+    pub(super) fn copy_texts(&self, shape: &Element) -> Option<Texts> {
+        let copy = self.copy.borrow();
+        Texts::of(shape, &copy.package, &copy.part)
     }
 
     /// What the sample's picture `element` shows (0.1's `_image`).

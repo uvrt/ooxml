@@ -44,7 +44,7 @@
     "type": "string"
    },
    "take": {
-    "description": "Shapes of the sample, 258.4, whose box and colours every copy takes, its own too.",
+    "description": "Sample shapes, 258.4, whose box, colours and text format all copies take, their own too.",
     "items": {
      "type": "string"
     },

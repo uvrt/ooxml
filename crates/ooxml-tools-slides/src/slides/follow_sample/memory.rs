@@ -9,6 +9,7 @@
 //! Must not: decide whose colour a copy keeps ([`super::colours`]).
 
 use super::colours::{changed, varied, Varied};
+use super::drawn::Drawn;
 use super::own_numbers::Own;
 use super::pair::Known;
 use super::revision::Revision;
@@ -47,6 +48,8 @@ pub(super) struct Memory<'d> {
     pub(super) hints: Hints,
     varied: Varied,
     own: Own,
+    /// What the sample's texts inherit.
+    drawn: Drawn<'d>,
     /// The sample's shapes whose look every copy takes, by id.
     take: BTreeSet<String>,
 }
@@ -84,6 +87,7 @@ impl<'d> Memory<'d> {
             hints: Hints::default(),
             varied: Varied::new(),
             own: Own::new(),
+            drawn: Drawn::new(sample_deck, entry, working.office()),
             take,
         };
         let slides: Vec<SlideEntry> = working.deck().slides().to_vec();
@@ -201,6 +205,7 @@ impl<'d> Memory<'d> {
             record: self.bases.get(&id),
             varied: &self.varied,
             own: &self.own,
+            drawn: &self.drawn,
             take: &self.take,
         }
     }

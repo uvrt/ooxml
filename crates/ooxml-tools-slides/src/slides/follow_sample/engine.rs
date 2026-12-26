@@ -19,6 +19,7 @@
 use super::apply::{apply, Add, Plan};
 use super::bring::{Sides, Unbrought};
 use super::fit_report::{new_problems, slide_problems};
+use super::formats::said;
 use super::kept::{counted, kept_boxes, KeptBox};
 use super::memory::{Hints, Memory};
 use super::own_numbers::Own;
@@ -44,6 +45,8 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{Mutex, PoisonError};
 
 const WHERE: &str = "tools-slides:follow_sample";
+/// A `not_followed` kind: formats of the copy's text kept, unlike the sample's.
+const TEXT: &str = "text";
 /// How many shapes and cells an entry of kept colours lists.
 const COLOURS_LISTED: usize = 5;
 
@@ -93,6 +96,13 @@ impl CopyFollow {
                 .push(json!({"shape": shape, "name": name, "kind": COLOURS,
                 "why": format!("{said}: colours kept on {} ({listed})", kept.len())}));
         }
+        if let Some((count, why)) = said(&self.colours.texts) {
+            let first = self.colours.texts.first().map_or("", |k| k.at.as_str());
+            let shape = first.split('/').next().unwrap_or(first);
+            let name = names.get(shape).cloned().flatten();
+            self.not_followed
+                .push(json!({"shape": shape, "name": name, "kind": TEXT, "count": count, "why": why}));
+        }
         let boxes = &self.colours.boxes;
         let name = boxes.first().and_then(|k| names.get(&k.at).cloned().flatten());
         self.not_followed.extend(counted(boxes, name));
@@ -101,6 +111,11 @@ impl CopyFollow {
     /// Whether it kept colours unlike the sample's for `why`.
     pub(super) fn kept(&self, why: Why) -> bool {
         self.colours.kept.iter().any(|(_, w)| *w == why)
+    }
+
+    /// Whether following left it as it was, with formats of its text unlike the sample's.
+    pub(super) fn is_text_kept(&self) -> bool {
+        !self.is_changed() && !self.colours.texts.is_empty()
     }
 
     /// Whether it kept numbers nothing records the sample's of.
@@ -112,6 +127,12 @@ impl CopyFollow {
     #[must_use]
     pub fn is_changed(&self) -> bool {
         !(self.changed.is_empty() && self.added.is_empty() && self.removed.is_empty())
+    }
+
+    /// Whether it keeps colours, numbers or text formats of its own.
+    fn is_keeping(&self) -> bool {
+        let own = &self.colours;
+        !(own.kept.is_empty() && own.boxes.is_empty() && own.texts.is_empty())
     }
 
     /// As 0.1 lists it; `brief`: the changed, added and removed shapes counted.
@@ -159,7 +180,11 @@ pub fn following_json(
     data.insert("sample".into(), Value::from(sample));
     data.insert("preview".into(), Value::from(preview));
     data.insert("followed".into(), Value::from(followed));
-    data.insert("unchanged".into(), Value::from(copies.len() - followed));
+    let kept_text = copies.iter().filter(|c| c.is_text_kept()).count();
+    data.insert("unchanged".into(), Value::from(copies.len() - followed - kept_text));
+    if kept_text > 0 {
+        data.insert("text_kept".into(), Value::from(kept_text));
+    }
     data.insert(
         "copies".into(),
         Value::from(copies.iter().map(|c| c.to_json(brief)).collect::<Vec<_>>()),
@@ -221,8 +246,19 @@ impl Follow<'_> {
         self.hints.lock().unwrap_or_else(PoisonError::into_inner).clone()
     }
 
-    /// The numbers `reports` kept, the sample `root`'s shapes named.
-    fn listed(&self, reports: &[CopyFollow], own: &Own, root: &Element) -> Vec<Value> {
+    /// The sample's shapes of the text formats `reports` kept by their addresses in `root`.
+    fn address_texts(&self, reports: &mut [CopyFollow], root: &Element) {
+        let locals = unique_locals(root);
+        for kept in reports.iter_mut().flat_map(|r| &mut r.colours.texts) {
+            let local = locals.get(&kept.sample).unwrap_or(&kept.sample);
+            kept.sample = format!("{}.{local}", self.sample);
+        }
+    }
+
+    /// The numbers `reports` kept, the sample `root`'s shapes named; the texts they kept
+    /// addressed there.
+    fn listed(&self, reports: &mut [CopyFollow], own: &Own, root: &Element) -> Vec<Value> {
+        self.address_texts(reports, root);
         let locals = unique_locals(root);
         let index = ShapeIndex::of_part(root);
         let shape = |id: &str| {
@@ -308,8 +344,7 @@ impl DeckEdit for Follow<'_> {
             report.added = added.said;
             report.colours.pairs.extend(added.pairs);
             report.alone = report.colours.taken > 0 && memory.is_alone(entry.id);
-            let kept = !(report.colours.kept.is_empty() && report.colours.boxes.is_empty());
-            if report.is_changed() || kept {
+            if report.is_changed() || report.is_keeping() {
                 memory.write(working, entry, &report.colours.pairs)?;
             }
             reports.push(report);
@@ -320,7 +355,7 @@ impl DeckEdit for Follow<'_> {
             report.overflows = new_problems(old, &slide_problems(&now, entry, self.measuring));
         }
         let tree = sample_deck.package().tree(&sample.part).map_err(|e| internal(&e))?;
-        let listed = tree.map(|t| self.listed(&reports, memory.own(), t.root()));
+        let listed = tree.map(|t| self.listed(&mut reports, memory.own(), t.root()));
         *self.kept.lock().unwrap_or_else(PoisonError::into_inner) = listed.unwrap_or_default();
         *self.hints.lock().unwrap_or_else(PoisonError::into_inner) = memory.hints;
         *self.reports.lock().unwrap_or_else(PoisonError::into_inner) = reports;

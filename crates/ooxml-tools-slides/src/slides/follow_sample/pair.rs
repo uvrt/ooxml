@@ -19,10 +19,12 @@
 use super::boxes::{Said, Settled, Weighed};
 use super::bring::{Sides, Unbrought};
 use super::colours::{header_and_total, Compared, Kept, Place, Varied};
+use super::drawn::Drawn;
+use super::formats::KeptText;
 use super::kept::KeptBox;
 use super::own_numbers::Own;
 use super::table::{follow_table, frame_box};
-use super::text::follow_body;
+use super::text::{follow_body, Spot, WeighedText};
 use super::whose::{Choice, Why};
 use crate::shapes::frames::transform_of;
 use crate::shapes::glued::{drawingml_like, own_box};
@@ -31,6 +33,7 @@ use ooxml_schema::orders::local::{SHAPE, SHAPE_PROPERTIES};
 use ooxml_slides::matching::{kind_of, SlideShape};
 use ooxml_slides::sample_boxes::{transform, Placed};
 use ooxml_slides::sample_colours::Record;
+use ooxml_slides::sample_text::{Body, Texts};
 use ooxml_xml::owned::Order as Steps;
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, local};
@@ -88,6 +91,8 @@ pub(super) struct Pair<'a, 's> {
     compared: Option<Compared<'a>>,
     /// The numbers it is drawn by: the sample's, the copy's, and the sample's as recorded.
     placed: Option<(Placed, Placed, Option<&'a Placed>)>,
+    /// How its text is formatted: the sample's, and the copy's.
+    texts: Option<(Texts, Texts)>,
     /// Whether the sample's table has a header row and a total row.
     pub rows: (bool, bool),
     /// Whether it, or a member of it, keeps a number unlike the sample's.
@@ -102,6 +107,8 @@ pub(super) struct Known<'a> {
     pub record: Option<&'a Record>,
     pub varied: &'a Varied,
     pub own: &'a Own,
+    /// What the sample's texts inherit.
+    pub drawn: &'a Drawn<'a>,
     /// The sample's shapes whose look every copy takes.
     pub take: &'a BTreeSet<String>,
 }
@@ -119,6 +126,8 @@ pub struct Colouring {
     pub(super) boxes: Vec<KeptBox>,
     /// Whether it lost a look of its own to the sample's (`take`).
     pub(super) lost: bool,
+    /// The texts' formats kept unlike the sample's.
+    pub(super) texts: Vec<KeptText>,
 }
 
 impl Colouring {
@@ -129,6 +138,7 @@ impl Colouring {
         self.pairs.extend(other.pairs);
         self.boxes.extend(other.boxes);
         self.lost |= other.lost;
+        self.texts.extend(other.texts);
     }
 }
 
@@ -149,6 +159,7 @@ impl<'a, 's> Pair<'a, 's> {
             known,
             compared: None,
             placed: None,
+            texts: None,
             rows: (false, false),
             keeps: false,
             colours: Colouring::default(),
@@ -169,8 +180,52 @@ impl<'a, 's> Pair<'a, 's> {
         });
         let base = self.known.record.and_then(|r| r.placed(&theirs, &mine));
         self.placed = Some((Placed::of(sample), Placed::of(copy), base));
+        self.texts = self.sides.sample_texts(sample).zip(self.sides.copy_texts(copy));
         self.rows = header_and_total(Some(sample));
         self.colours.pairs.push((theirs, mine));
+    }
+
+    /// `follow` run on the text at `spot` with what its formats are weighed by; those kept
+    /// noted.
+    pub(super) fn weighed<T: Default>(
+        &mut self,
+        spot: Spot<'_>,
+        follow: impl FnOnce(&mut Self, &mut WeighedText<'_>) -> Result<T, Unbrought>,
+    ) -> Result<T, Unbrought> {
+        let known = self.known;
+        let (Some(compared), Some((_, mine))) = (&self.compared, self.colours.pairs.last()) else {
+            return Ok(T::default());
+        };
+        let (id, take) = (compared.id.clone(), compared.take);
+        let was = known.record.and_then(|r| r.text(&id, mine));
+        let Some(texts) = self.texts.take() else {
+            return Ok(T::default());
+        };
+        let was = was.filter(|was| was.has_grid_of(&texts.0));
+        let none = Body::default();
+        let at = (id.clone(), spot.sample);
+        let mut weighed = WeighedText {
+            sample: texts.0.body(spot.sample).unwrap_or(&none),
+            copy: texts.1.body(spot.copy).unwrap_or(&none),
+            was: was.and_then(|w| w.body(spot.sample)),
+            assumed: known.record.is_some_and(Record::is_assumed),
+            take,
+            drawn: &|paragraph, name| known.drawn.get(&at, paragraph, name),
+            kept: BTreeSet::new(),
+            lost: false,
+        };
+        let done = follow(self, &mut weighed);
+        let (kept, lost) = (std::mem::take(&mut weighed.kept), weighed.lost);
+        self.colours.lost |= lost;
+        let at = format!("{}{}", self.at, spot.address);
+        self.colours.texts.extend(kept.into_iter().map(|(why, what)| KeptText {
+            sample: id.clone(),
+            at: at.clone(),
+            what,
+            why,
+        }));
+        self.texts = Some(texts);
+        done
     }
 
     /// Whose numbers the copy ends with, by `settle`; those kept noted (`shown`: as they are
@@ -624,7 +679,7 @@ fn text(pair: &mut Pair<'_, '_>, sample: &Element, target: &mut Owned) -> Result
         return Ok(());
     };
     let colour = pair.choose(Place::Text, Place::Text, "");
-    follow_body(pair, theirs, mine, "", colour)
+    follow_body(pair, theirs, mine, Spot::default(), colour)
 }
 
 /// Only the box: the sample's `a:xfrm` on the copy's shape properties, or a graphic frame's
