@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""What Excel calculates for made-up formulas (lanes fx-f1 to fx-f13): each group a workbook of its own,
+"""What Excel calculates for made-up formulas (lanes fx-f1 to fx-f13c): each group a workbook of its own,
 sheet ``R`` holding case n's formula in A<n> and sheets ``D``, ``E`` and ``F`` the made-up cells (`COLUMNS`, `MORE`,
-``formulas_common_cases.COLUMNS``),
+``COLUMNS`` of ``formulas_common_cases`` and ``formulas_choice_cases``),
 calculated on open and read from the file Excel saved, so numbers keep their 17 digits.
 
     caffeinate -d -i -u python crates/ooxml-oracle/excel/probes/formulas_probe.py [group ...]
@@ -27,6 +27,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 
+import formulas_choice_cases as choices  # noqa: E402
 import formulas_common_cases as common  # noqa: E402
 import oracle  # noqa: E402
 from number_text_probe import oracle_version  # noqa: E402
@@ -3125,6 +3126,9 @@ PLANNED: dict[str, str] = {
 }
 GROUPS.update({f"planned-{name}": text.split("|") for name, text in PLANNED.items()})
 GROUPS.update(common.GROUPS)
+GROUPS.update(choices.GROUPS)
+#: Sheet F.
+OTHERS = {**common.COLUMNS, **choices.COLUMNS}
 
 
 def _rows(columns: dict[str, list]) -> str:
@@ -3136,7 +3140,7 @@ def _rows(columns: dict[str, list]) -> str:
 
 def book(formulas: list[str], from_1904: bool = False) -> bytes:
     results = "".join(f'<row r="{n}"><c r="A{n}"><f>{escape(f)}</f></c></row>' for n, f in enumerate(formulas, 1))
-    sheets = {1: results, 2: _rows(COLUMNS), 3: _rows(MORE), 4: _rows(common.COLUMNS)}
+    sheets = {1: results, 2: _rows(COLUMNS), 3: _rows(MORE), 4: _rows(OTHERS)}
     kind = "application/vnd.openxmlformats-officedocument.spreadsheetml"
     parts = {
         "[Content_Types].xml": f'{HEAD}<Types xmlns="{PACKAGE}/content-types"><Default Extension="rels" '
@@ -3204,7 +3208,7 @@ def main(names: list[str]) -> int:
                 break
             groups[name] = saved(outcome.saved, GROUPS[name])
     cells, more, others = ({f"{c}{n}": v for c, column in columns.items() for n, v in enumerate(column, 1) if v is not None}
-                   for columns in (COLUMNS, MORE, common.COLUMNS))
+                   for columns in (COLUMNS, MORE, OTHERS))
     about = ("What Excel for Mac calculates for made-up formulas (en_US): sheet D's, E's and F's cells, and each group's cases "
              "[formula, type, value] as saved, case n in A<n> of a sheet of its own. Regenerate with python "
              "crates/ooxml-oracle/excel/probes/formulas_probe.py.")

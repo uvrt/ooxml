@@ -25,6 +25,7 @@ mod formatted;
 mod functions;
 pub mod grid;
 mod lexer;
+mod logs;
 mod lookup;
 mod number;
 mod outdated;

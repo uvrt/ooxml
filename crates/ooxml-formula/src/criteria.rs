@@ -1,4 +1,4 @@
-//! Owns: `COUNTIF`, `SUMIF`, `AVERAGEIF`, their `...IFS` and `COUNTBLANK`: what a criterion
+//! Owns: `COUNTIF`, `SUMIF`, `AVERAGEIF`, their `...IFS`, `MAXIFS`, `MINIFS` and `COUNTBLANK`: what a criterion
 //! says ([`Criterion`]), and the cells of its range that meet it.
 //!
 //! Must not: take a text for a number or date only some regions read as one: a cell or a
@@ -397,14 +397,35 @@ fn one(reader: &mut dyn Reader, arguments: &[Operand]) -> Result<(f64, f64), Hal
     sum(reader, &conditions, &tested)
 }
 
-fn many(reader: &mut dyn Reader, arguments: &[Operand]) -> Result<(f64, f64), Halt> {
+/// The conditions of an `...IFS`, and the cells it takes.
+fn conditions(reader: &mut dyn Reader, arguments: &[Operand]) -> Result<(Conditions, Area), Halt> {
     let (values, pairs) = split(arguments, 1);
     let values = range(values.first().unwrap_or(&Operand::Missing))?;
     let conditions = Conditions::of(reader, pairs)?;
     if conditions.0.first().map(|(area, _)| size(area)) != Some(size(&values)) {
         return Err(Fault::Error(ExcelError::Value).into());
     }
+    Ok((conditions, values))
+}
+
+fn many(reader: &mut dyn Reader, arguments: &[Operand]) -> Result<(f64, f64), Halt> {
+    let (conditions, values) = conditions(reader, arguments)?;
     sum(reader, &conditions, &values)
+}
+
+/// `MAXIFS` and `MINIFS`: 0 where no number meets the conditions.
+pub(crate) fn extreme_ifs(reader: &mut dyn Reader, arguments: &[Operand], wanted: Ordering) -> Result<Operand, Halt> {
+    let (conditions, values) = conditions(reader, arguments)?;
+    let mut best: Option<f64> = None;
+    conditions.each(reader, &values, &mut |value| {
+        match value {
+            Value::Number(n) if best.is_none_or(|b| n.partial_cmp(&b) == Some(wanted)) => best = Some(*n),
+            Value::Error(e) => return Err(Fault::Error(*e)),
+            _ => {}
+        }
+        Ok(())
+    })?;
+    Ok(Operand::Value(Value::Number(best.unwrap_or(0.0))))
 }
 
 pub(crate) fn sum_if(reader: &mut dyn Reader, arguments: &[Operand]) -> Result<Operand, Halt> {

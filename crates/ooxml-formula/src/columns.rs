@@ -65,9 +65,14 @@ struct Lines {
 #[derive(Debug, Default)]
 struct Ordered {
     lines: Vec<u32>,
+    /// The greatest so far: up to `broken` the one before.
     before: Option<Value>,
     /// The first line that is less than the one before it, or not known to be more.
     broken: Option<u32>,
+    /// From the one before `broken`, each line that is the greatest so far.
+    tops: Vec<u32>,
+    /// The first line not known to be more or less than the greatest before it.
+    doubt: Option<u32>,
 }
 
 /// What reading a range found, up to a cell; a line is a row or column of it, from 0.
@@ -192,15 +197,23 @@ impl Column {
                     return;
                 };
                 let line = line(area, at);
-                let goes_on = ordered.before.as_ref().is_none_or(|b| {
-                    let order = text::ordered(b, value);
-                    order.is_ok_and(std::cmp::Ordering::is_le)
-                });
-                if !goes_on && ordered.broken.is_none() {
-                    ordered.broken = Some(line);
+                let order = ordered.before.as_ref().map(|b| text::ordered(b, value));
+                let goes_on = order.is_none_or(|order| order.is_ok_and(std::cmp::Ordering::is_le));
+                if !goes_on {
+                    if ordered.broken.is_none() {
+                        ordered.broken = Some(line);
+                        ordered.tops.extend(ordered.lines.last());
+                    }
+                    if matches!(order, Some(Err(_))) {
+                        ordered.doubt.get_or_insert(line);
+                    }
+                } else if ordered.broken.is_some() {
+                    ordered.tops.push(line);
                 }
                 ordered.lines.push(line);
-                ordered.before = Some(value.clone());
+                if goes_on {
+                    ordered.before = Some(value.clone());
+                }
             }
         }
     }
@@ -290,9 +303,24 @@ impl Column {
         (lines, ordered.broken.is_none_or(|line| line > last))
     }
 
+    /// The line of the greatest of a kind of value up to `last`, where they are out of order;
+    /// `None` where it is not known.
+    pub(crate) fn greatest(&self, kind: usize, last: u32) -> Option<u32> {
+        let ordered = self.ordered.get(kind)?;
+        if ordered.doubt.is_some_and(|line| line <= last) {
+            return None;
+        }
+        let count = ordered.tops.partition_point(|line| *line <= last);
+        ordered.tops.get(count.checked_sub(1)?).copied()
+    }
+
     /// The bytes it takes.
     pub(crate) fn bytes(&self) -> usize {
-        let lines = self.ordered.iter().map(|o| o.lines.capacity() * 4).sum::<usize>();
+        let lines = self
+            .ordered
+            .iter()
+            .map(|o| (o.lines.capacity() + o.tops.capacity()) * 4)
+            .sum::<usize>();
         size_of::<Column>()
             + self.keys.capacity() * (size_of::<(Key, Lines)>() + 1)
             + self.more
