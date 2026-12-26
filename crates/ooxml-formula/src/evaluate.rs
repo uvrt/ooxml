@@ -18,6 +18,7 @@
 
 use crate::arrays::{self, Array, Charge, Size, View, A_CELL};
 use crate::columns::{element, Column, Want};
+use crate::formatted::Codes;
 use crate::functions::{self, number, Choice, Function, In, Kind, Outcome, Read};
 use crate::number::{self as numbers, kept, power, settled};
 use crate::parse::{area, Corner, Formula, Node, Operator};
@@ -198,6 +199,9 @@ pub(crate) trait Reader {
 
     fn setup(&self) -> Setup;
 
+    /// The format codes read.
+    fn codes(&mut self) -> &mut Codes;
+
     /// An operand's value; of a range, the cell in the formula's row or column.
     fn value(&mut self, operand: &Operand) -> Result<Value, Halt>;
 
@@ -268,6 +272,7 @@ pub struct Calculation<'c, C: Cells + ?Sized> {
     stack: Vec<Operand>,
     /// The bytes of the arrays on the stack, those of formulas left open too.
     arrays: Rc<std::cell::Cell<usize>>,
+    codes: Codes,
     read: u64,
 }
 
@@ -281,6 +286,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
             results: Results::default(),
             stack: Vec::new(),
             arrays: Rc::default(),
+            codes: Codes::default(),
             read: 0,
         }
     }
@@ -1096,6 +1102,10 @@ impl<C: Cells + ?Sized> Reader for Reading<'_, '_, C> {
 
     fn setup(&self) -> Setup {
         self.run.setup
+    }
+
+    fn codes(&mut self) -> &mut Codes {
+        &mut self.run.codes
     }
 
     fn value(&mut self, operand: &Operand) -> Result<Value, Halt> {

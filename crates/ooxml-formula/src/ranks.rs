@@ -20,7 +20,7 @@ enum Numbers {
 impl Numbers {
     fn ordered(&self) -> &[f64] {
         match self {
-            Numbers::Kept(column, elements) => column.ranks(*elements).unwrap_or_default(),
+            Numbers::Kept(column, elements) => column.ranks(*elements).and_then(Result::ok).unwrap_or_default(),
             Numbers::Made(numbers) => numbers,
         }
     }
@@ -36,15 +36,19 @@ fn numbers(reader: &mut dyn Reader, operand: &Operand) -> Result<Result<Numbers,
     };
     let column = reader.column(area, Want::Ranks)?;
     let elements = element(area, area.last) + 1;
-    if let Some(error) = column.values.error(elements) {
-        return Ok(Err(Fault::Error(error)));
-    }
-    if column.ranks(elements).is_none() {
-        // more of the column was read for another range
-        reader.elements(elements)?;
-        return Ok(Ok(Numbers::Made(column.values.numbers(elements))));
-    }
-    Ok(Ok(Numbers::Kept(column, elements)))
+    let error = match column.ranks(elements) {
+        Some(ranks) => ranks.err(),
+        None => {
+            // more of the column was read for another range
+            reader.elements(elements)?;
+            column.values.error(elements)
+        }
+    };
+    Ok(match error {
+        Some(error) => Err(Fault::Error(error)),
+        None if column.ranks(elements).is_none() => Ok(Numbers::Made(column.values.numbers(elements))),
+        None => Ok(Numbers::Kept(column, elements)),
+    })
 }
 
 fn listed(reader: &mut dyn Reader, view: &View<'_>) -> Result<Result<Numbers, Fault>, Halt> {

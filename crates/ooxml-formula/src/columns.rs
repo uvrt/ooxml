@@ -92,7 +92,8 @@ pub(crate) struct Column {
     ordered: [Ordered; 3],
     /// Every element row by row to the last stored one, of a range of any width.
     pub(crate) values: Elements,
-    ranks: Vec<f64>,
+    /// Its numbers ordered, and its first error ([`Want::Ranks`]).
+    ranks: (Vec<f64>, Option<ExcelError>),
     texts: usize,
 }
 
@@ -204,14 +205,17 @@ impl Column {
         }
     }
 
-    /// Its numbers ordered, once it is read whole.
+    /// Its numbers ordered and its first error found, once it is read whole.
     pub(crate) fn rank(&mut self) {
-        self.ranks = self.values.numbers(self.values.len());
+        let len = self.values.len();
+        self.ranks = (self.values.numbers(len), self.values.error(len));
     }
 
-    /// The numbers of the range of so many elements, ordered; `None` where more was read.
-    pub(crate) fn ranks(&self, elements: usize) -> Option<&[f64]> {
-        (self.values.len() <= elements).then_some(&self.ranks)
+    /// The numbers of the range of so many elements, ordered, or its first error; `None` where
+    /// more was read.
+    pub(crate) fn ranks(&self, elements: usize) -> Option<Result<&[f64], ExcelError>> {
+        let (numbers, error) = &self.ranks;
+        (self.values.len() <= elements).then(|| error.map_or(Ok(numbers.as_slice()), Err))
     }
 
     fn put_key(&mut self, line: u32, value: &Value, point: bool) {
@@ -295,7 +299,7 @@ impl Column {
             + lines
             + self.texts
             + self.values.bytes()
-            + self.ranks.capacity() * size_of::<f64>()
+            + self.ranks.0.capacity() * size_of::<f64>()
     }
 }
 

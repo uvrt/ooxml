@@ -10,7 +10,9 @@ use crate::lookup;
 use crate::strings::values;
 use crate::text::{self, Reading};
 use crate::value::{ExcelError, Fault, Value};
-use ooxml_numfmt::{accepted, sections, tokens, CellFormat, CellValue, Token, TokenKind, EN_US};
+use foldhash::fast::RandomState;
+use ooxml_numfmt::{accepted, cell_text, sections, tokens, CellFormat, CellValue, Token, TokenKind, EN_US};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 const VALUE: Halt = Halt::Fault(Fault::Error(ExcelError::Value));
@@ -100,41 +102,83 @@ fn condition(text: &str) -> bool {
     !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit() || b == b'.') && number.parse::<f64>().is_ok()
 }
 
-/// Whether `code` is one that was measured; `#VALUE!` where Excel takes none such.
-fn known(code: &str) -> Result<(), Fault> {
-    if code.encode_utf16().count() > MAX_CODE || accepted::refusal(code).is_some() {
-        return Err(Fault::Error(ExcelError::Value));
-    }
-    for each in sections(code) {
-        section(&tokens(&each))?;
-    }
-    Ok(())
+/// A code that was measured, read once for the values written by it.
+#[derive(Debug)]
+struct Code {
+    format: CellFormat,
+    /// It writes a date or a time, and one of those as a time that goes on.
+    dates: bool,
+    elapsed: bool,
+    /// It is one section, not one for each kind of value.
+    one: bool,
+    /// It is one of text alone.
+    text: bool,
 }
 
-/// A number as `code` writes it; `#VALUE!` where a cell would show no date.
-fn written(n: f64, code: &str, from_1904: bool) -> Result<String, Fault> {
-    let sections: Vec<_> = sections(code).iter().map(|section| tokens(section)).collect();
-    let has = |kinds: &[TokenKind]| sections.iter().flatten().any(|token| kinds.contains(&token.kind));
-    let past = if from_1904 { PAST - FROM_1904 } else { PAST };
-    let dates = has(&[TokenKind::Date, TokenKind::Time, TokenKind::Elapsed]);
-    if dates && !(0.0..past).contains(&n) {
-        // written with a sign from 1904, and as a time that goes on
-        let elapsed = has(&[TokenKind::Elapsed]);
-        let known = sections.len() == 1 && !elapsed && (!from_1904 || n > 0.0);
-        return Err(if known {
-            Fault::Error(ExcelError::Value)
-        } else {
-            UNMEASURED
-        });
+impl Code {
+    /// `code` read; `#VALUE!` where Excel takes none such.
+    fn read(code: &str) -> Result<Code, Fault> {
+        if code.encode_utf16().count() > MAX_CODE || accepted::refusal(code).is_some() {
+            return Err(Fault::Error(ExcelError::Value));
+        }
+        let sections: Vec<_> = sections(code).iter().map(|section| tokens(section)).collect();
+        for each in &sections {
+            section(each)?;
+        }
+        let has = |kinds: &[TokenKind]| sections.iter().flatten().any(|token| kinds.contains(&token.kind));
+        let one = sections.len() == 1;
+        Ok(Code {
+            format: CellFormat::new(Some(code), &EN_US),
+            dates: has(&[TokenKind::Date, TokenKind::Time, TokenKind::Elapsed]),
+            elapsed: has(&[TokenKind::Elapsed]),
+            one,
+            text: one && has(&[TokenKind::Text]),
+        })
     }
-    // a number by a code of text alone is as it is, the marks beside it left out
-    let code = if sections.len() == 1 && has(&[TokenKind::Text]) {
-        "General"
-    } else {
-        code
-    };
-    let text = CellFormat::new(Some(code), &EN_US).text(CellValue::Number(n), from_1904);
-    text.ok_or(Fault::Error(ExcelError::Value))
+
+    /// A number as it writes it; `#VALUE!` where a cell would show no date.
+    fn written(&self, n: f64, from_1904: bool) -> Result<String, Fault> {
+        let past = if from_1904 { PAST - FROM_1904 } else { PAST };
+        if self.dates && !(0.0..past).contains(&n) {
+            // written with a sign from 1904, and as a time that goes on
+            let known = self.one && !self.elapsed && (!from_1904 || n > 0.0);
+            return Err(if known {
+                Fault::Error(ExcelError::Value)
+            } else {
+                UNMEASURED
+            });
+        }
+        let value = CellValue::Number(n);
+        let text = if self.text {
+            // as it is, the marks beside it left out
+            cell_text(value, None, &EN_US, from_1904)
+        } else {
+            self.format.text(value, from_1904)
+        };
+        text.ok_or(Fault::Error(ExcelError::Value))
+    }
+}
+
+/// The codes a calculation has read: a column of formulas has one, and reading it takes longer
+/// than writing a value.
+#[derive(Debug, Default)]
+pub(crate) struct Codes(HashMap<Arc<str>, Arc<Code>, RandomState>);
+
+impl Codes {
+    /// The most codes kept.
+    const MOST: usize = 32;
+
+    fn read(&mut self, code: &Arc<str>) -> Result<Arc<Code>, Fault> {
+        if let Some(read) = self.0.get(code) {
+            return Ok(read.clone());
+        }
+        let read = Arc::new(Code::read(code)?);
+        if self.0.len() >= Self::MOST {
+            self.0.clear();
+        }
+        self.0.insert(code.clone(), read.clone());
+        Ok(read)
+    }
 }
 
 pub(crate) fn formatted(reader: &mut dyn Reader, arguments: &[Operand]) -> Result<Operand, Halt> {
@@ -162,14 +206,14 @@ pub(crate) fn formatted(reader: &mut dyn Reader, arguments: &[Operand]) -> Resul
         Value::Bool(_) => None,
         value => Some(number(value)?),
     };
-    known(&code)?;
+    let read = reader.codes().read(&code)?;
     let text = match number {
         Some(_) if code.is_empty() => String::new(),
-        Some(n) => written(n, &code, from_1904)?,
+        Some(n) => read.written(n, from_1904)?,
         // by a code of nothing as it is, too
         None => {
             let text = text::of(&value, en_us)?;
-            let shown = CellFormat::new(Some(&*code), &EN_US).text(CellValue::Text(&text), from_1904);
+            let shown = read.format.text(CellValue::Text(&text), from_1904);
             shown.ok_or(VALUE)?
         }
     };
