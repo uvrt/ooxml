@@ -626,6 +626,8 @@ impl EditTableEdit<'_> {
             let region = regions.iter().find(|r| (r.top, r.left) == (row, column));
             rows.extend(row..=region.map_or(row, |r| r.bottom));
         }
+        rows.sort_unstable();
+        rows.dedup();
         self.fit_named(working, address, &rows, &model::row_heights(table))?;
         let after = table_in(working, &self.found.part, &self.found.local)?;
         Ok((pt(frame_height(&element)), pt(frame_height(&after))))

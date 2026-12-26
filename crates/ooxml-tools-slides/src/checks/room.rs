@@ -7,11 +7,12 @@
 
 use super::{measured_shape, pt, Measuring};
 use ooxml_base::pyfmt::fixed6_trimmed;
-use ooxml_drawingml::layout::table::{CellNeed, RowHeight, TableNeeds};
+use ooxml_drawingml::layout::table::{RowHeight, TableNeeds};
 use ooxml_slides::Deck;
 use ooxml_slides_layout::fit::{fit_table, OneTable};
 use ooxml_slides_layout::room::{NoRoom, Room};
 use serde_json::{json, Map, Value};
+use std::collections::HashSet;
 
 /// At most this many rows listed for a table; a last entry's `more` counts the rest.
 const ROWS_LISTED: usize = 40;
@@ -55,71 +56,60 @@ pub(crate) fn row_changes(
     cells: &[(usize, usize)],
     measuring: Measuring<'_>,
 ) -> Option<Value> {
+    let written: HashSet<(usize, usize)> = cells.iter().copied().collect();
     let (stated, old) = measured_shape(before, address, measuring, |fitting, slide, _, path| {
-        let table = fit_table(fitting, slide, path, Some(cells))?;
+        let table = fit_table(fitting, slide, path, Some(&written))?;
         Some((table.stated(), table.fit.needs.cells))
     })?;
     measured_shape(after, address, measuring, |fitting, slide, _, path| {
         let table = fit_table(fitting, slide, path, None)?;
-        let kept = table
-            .fit
-            .needs
-            .cells
-            .iter()
-            .filter(|c| !cells.contains(&(c.row, c.column)));
+        let kept = table.fit.needs.cells.iter();
+        let kept = kept.filter(|c| !written.contains(&(c.row, c.column)));
         let was = TableNeeds {
             cells: kept.chain(&old).cloned().collect(),
         };
-        let rows = changed(&table, &was.heights(&stated));
-        (!rows.is_empty()).then(|| listed(rows))
+        changed(&table, &was.heights(&stated))
     })
 }
 
-/// The first rows of `rows`, the rest counted.
-fn listed(mut rows: Vec<Value>) -> Value {
+/// The rows of `table` not as tall as they `was`: the first [`ROWS_LISTED`], the rest counted;
+/// `None` where there is none.
+fn changed(table: &OneTable<'_>, was: &[RowHeight]) -> Option<Value> {
+    let stated = table.stated();
+    let now = table.fit.needs.heights(&stated);
+    let differs = |row: &usize| match (now.get(*row), was.get(*row)) {
+        (Some(now), Some(was)) => pt(now.height) != pt(was.height),
+        _ => false,
+    };
+    let rows: Vec<usize> = (0..now.len()).filter(differs).collect();
+    let listed = rows.iter().take(ROWS_LISTED);
+    let mut out: Vec<Value> = listed
+        .filter_map(|&row| Some(row_json(table, row, (&now, was.get(row)?.height), &stated)))
+        .collect();
     if rows.len() > ROWS_LISTED {
-        let more = rows.len() - ROWS_LISTED;
-        rows.truncate(ROWS_LISTED);
-        rows.push(json!({ "more": more }));
+        out.push(json!({"more": rows.len() - ROWS_LISTED}));
     }
-    Value::Array(rows)
+    (!out.is_empty()).then_some(Value::Array(out))
 }
 
-/// The rows of `table` not as tall as they `was`.
-fn changed(table: &OneTable<'_>, was: &[RowHeight]) -> Vec<Value> {
-    let (needs, stated) = (&table.fit.needs, table.stated());
-    let now = needs.heights(&stated);
-    let mut out = Vec::new();
-    for (row, (now, was)) in now.iter().zip(was).enumerate() {
-        let (height, old) = (pt(now.height), pt(was.height));
-        if height == old {
-            continue;
-        }
-        let mut entry = Map::new();
-        entry.insert("row".into(), Value::from(row));
-        entry.insert("height".into(), height);
-        entry.insert("was".into(), old);
-        if let Some((r, c)) = now.set_by {
-            entry.insert("set_by".into(), Value::from(format!("cell{r},{c}")));
-            let others: Vec<CellNeed> = needs
-                .cells
-                .iter()
-                .filter(|n| (n.row, n.column) != (r, c))
-                .cloned()
-                .collect();
-            let next = TableNeeds { cells: others }.heights(&stated);
-            entry.insert("next".into(), next.get(row).map_or(Value::Null, |n| pt(n.height)));
-            if now.height > was.height {
-                let above: f64 = table.fit.row_heights.get(r..row).unwrap_or_default().iter().sum();
-                if let Some(Ok(room)) = table
-                    .text((r, c))
-                    .map(|text| table.room((r, c), text, above + was.height).0)
-                {
-                    entry.insert("cut".into(), Value::from(room.cut));
-                }
+/// Row `row` of `table`, its rows `now` so tall, and what it `was`.
+fn row_json(table: &OneTable<'_>, row: usize, (now, was): (&[RowHeight], f64), stated: &[f64]) -> Value {
+    let mut entry = Map::new();
+    entry.insert("row".into(), Value::from(row));
+    let Some(RowHeight { height, set_by }) = now.get(row).copied() else {
+        return Value::Object(entry);
+    };
+    entry.insert("height".into(), pt(height));
+    entry.insert("was".into(), pt(was));
+    if let Some((r, c)) = set_by {
+        entry.insert("set_by".into(), Value::from(format!("cell{r},{c}")));
+        entry.insert("next".into(), pt(table.fit.needs.next(row, now, stated)));
+        if height > was {
+            let above: f64 = now.get(r..row).unwrap_or_default().iter().map(|h| h.height).sum();
+            if let Some(Ok(room)) = table.text((r, c)).map(|text| table.room((r, c), text, above + was).0) {
+                entry.insert("cut".into(), Value::from(room.cut));
             }
         }
-        out.push(Value::Object(entry));
     }
-    out
+    Value::Object(entry)
 }

@@ -33,6 +33,7 @@ use ooxml_render::text::text_frame_at;
 use ooxml_render::{DrawingRules, POWERPOINT};
 use ooxml_slides::{Deck, SlideEntry};
 use ooxml_text::DrawingMeasure;
+use std::collections::HashSet;
 use std::sync::Arc;
 
 /// The image types a picture bullet is drawn from (0.3.10's `SUPPORTED_IMAGE_MIME_TYPES`).
@@ -378,7 +379,7 @@ struct Walk<'a, 'f> {
 struct Only<'f> {
     path: &'f [usize],
     /// The table's cells to measure, by row and place in it (`None`: all).
-    cells: Option<&'f [(usize, usize)]>,
+    cells: Option<&'f HashSet<(usize, usize)>>,
     /// The text laid out in the shape instead of its own.
     text: Option<&'f dyn Fn(TextBody, (f64, f64)) -> TextBody>,
 }
@@ -623,7 +624,7 @@ pub fn fit_table<'f>(
     fitting: &'f Fitting<'_>,
     slide: &ResolvedSlide,
     path: &[usize],
-    cells: Option<&[(usize, usize)]>,
+    cells: Option<&HashSet<(usize, usize)>>,
 ) -> Option<OneTable<'f>> {
     let only = Only {
         path,

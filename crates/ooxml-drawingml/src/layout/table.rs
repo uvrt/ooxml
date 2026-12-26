@@ -137,27 +137,67 @@ impl TableNeeds {
     /// them (`powerpoint/observations/table-row-heights.json`).
     #[must_use]
     pub fn heights(&self, stated: &[f64]) -> Vec<RowHeight> {
-        let mut out: Vec<RowHeight> = Vec::with_capacity(stated.len());
-        for (r, &stated_height) in stated.iter().enumerate() {
-            let mut row = RowHeight {
-                height: stated_height,
-                set_by: None,
-            };
-            let last = |cell: &CellNeed| (cell.row + cell.rows).min(stated.len()) - 1;
-            for spanning in [false, true] {
-                for cell in self.cells.iter().filter(|c| (c.rows > 1) == spanning && last(c) == r) {
-                    let above: f64 = out.get(cell.row..).unwrap_or_default().iter().map(|h| h.height).sum();
-                    if cell.height - above > row.height {
-                        row = RowHeight {
-                            height: cell.height - above,
-                            set_by: Some((cell.row, cell.column)),
-                        };
-                    }
-                }
+        let mut ending: Vec<Vec<&CellNeed>> = vec![Vec::new(); stated.len()];
+        for cell in self.in_order() {
+            if let Some(row) = ending.get_mut(cell.last(stated.len())) {
+                row.push(cell);
             }
+        }
+        let mut out: Vec<RowHeight> = Vec::with_capacity(stated.len());
+        for (&stated, cells) in stated.iter().zip(&ending) {
+            let row = RowHeight::of(stated, cells.iter().copied(), &out);
             out.push(row);
         }
         out
+    }
+
+    /// The height row `row` of [`heights`](Self::heights) (`heights`, of its rows stated `stated`)
+    /// has without the text of the cell that sets it.
+    #[must_use]
+    pub fn next(&self, row: usize, heights: &[RowHeight], stated: &[f64]) -> f64 {
+        let set_by = heights.get(row).and_then(|h| h.set_by);
+        let others = self
+            .in_order()
+            .filter(|c| c.last(stated.len()) == row && Some((c.row, c.column)) != set_by);
+        RowHeight::of(
+            stated.get(row).copied().unwrap_or_default(),
+            others,
+            heights.get(..row).unwrap_or_default(),
+        )
+        .height
+    }
+
+    /// Its cells as they take their room: those of one row before those over several.
+    fn in_order(&self) -> impl Iterator<Item = &CellNeed> {
+        let of = |spanning: bool| self.cells.iter().filter(move |c| (c.rows > 1) == spanning);
+        of(false).chain(of(true))
+    }
+}
+
+impl CellNeed {
+    /// The last row it stands in, in a table of `rows`.
+    fn last(&self, rows: usize) -> usize {
+        (self.row + self.rows).min(rows).saturating_sub(1)
+    }
+}
+
+impl RowHeight {
+    /// A row stated `stated` EMU tall in which `cells` end, the rows `above` it that tall.
+    fn of<'c>(stated: f64, cells: impl Iterator<Item = &'c CellNeed>, above: &[RowHeight]) -> RowHeight {
+        let mut row = RowHeight {
+            height: stated,
+            set_by: None,
+        };
+        for cell in cells {
+            let above: f64 = above.get(cell.row..).unwrap_or_default().iter().map(|h| h.height).sum();
+            if cell.height - above > row.height {
+                row = RowHeight {
+                    height: cell.height - above,
+                    set_by: Some((cell.row, cell.column)),
+                };
+            }
+        }
+        row
     }
 }
 
