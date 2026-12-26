@@ -1409,3 +1409,32 @@ fn powers_from_the_library_are_the_same_bits_on_every_platform() {
     }
     assert_eq!(found, include_str!("data/power-bits.txt"));
 }
+
+/// A code of 20 places after the slash or more, up to the longest `TEXT` takes: the fraction of
+/// 19 places, filled out.
+#[test]
+fn a_fraction_of_any_number_of_places_is_written() {
+    let mut sheets = Sheets::default();
+    for value in ["3.3E-11", "7E-13", "0.567", "1238.567"] {
+        let mut written = |places: usize| {
+            let code = format!("?/{}", "?".repeat(places));
+            let Value::Text(text) = sheets.of(&format!("TEXT({value},\"{code}\")")) else {
+                panic!("{value} by {places} places")
+            };
+            text.to_string()
+        };
+        let known = written(19);
+        for places in [20, 63, 64, 100, 200, 249] {
+            assert_eq!(
+                written(places),
+                format!("{known:<width$}", width = places + known.find('/').unwrap() + 1)
+            );
+        }
+    }
+    // the formula the fuzz job found
+    let code = format!("\"\"Q\"\"0?????????/{}", "?".repeat(44));
+    let Value::Text(text) = sheets.of(&format!("TEXT(1238.567,\"{code}\")")) else {
+        panic!("{code}")
+    };
+    assert_eq!(text.trim_end(), "Q0  1238567/1000");
+}
