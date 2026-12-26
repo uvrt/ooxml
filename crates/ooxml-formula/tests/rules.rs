@@ -356,7 +356,6 @@ fn the_last_of_a_kind_is_found_by_a_value_above_them_all() {
 /// greatest of what meets the condition.
 #[test]
 fn the_newer_functions_agree_with_the_older() {
-    let (mut calculated, mut not) = (0, 0);
     for seed in 0..400 {
         let mut made = Made(seed);
         let mut sheets = Sheets::default();
@@ -389,19 +388,32 @@ fn the_newer_functions_agree_with_the_older() {
             format!("ROUND(EXP(LN({n})),8)=ROUND({n},8)"),
             format!("ROUND(10^LOG10({n}),8)=ROUND({n},8)"),
         ] {
-            match sheets.of(&text) {
-                Value::NotCalculated(cause) => {
-                    assert_eq!(&*cause.name, "last_digit");
-                    not += 1;
-                }
-                value => {
-                    assert_eq!(value, Value::Bool(true), "{text}");
-                    calculated += 1;
-                }
-            }
+            assert_eq!(sheets.of(&text), Value::Bool(true), "{text}");
         }
     }
-    assert!(calculated > 650 && not < 100, "{calculated} calculated, {not} not");
+}
+
+/// Every logarithm has a value, those of numbers around 1 too, and so has their sum.
+#[test]
+fn a_column_of_logarithms_has_its_total() {
+    const ROWS: u32 = 1000;
+    let mut sheets = Sheets::default();
+    let mut sums = [0.0, 0.0];
+    for row in 1..=ROWS {
+        let value = 0.9 + f64::from(row) / 5000.0;
+        sheets.put(at(2, row, 1), number(value));
+        for (column, name) in [(2, "LN"), (3, "LOG10")] {
+            sheets.formula(at(2, row, column), &format!("{name}(D!A{row})"));
+            let Value::Number(log) = sheets.value(at(2, row, column)) else {
+                panic!("{name}({value})")
+            };
+            let back = sheets.of(&format!("EXP(D!B{row})"));
+            assert!(matches!(back, Value::Number(n) if (n - value).abs() < 1e-15), "{value}");
+            sums[column as usize - 2] += log;
+        }
+    }
+    assert_eq!(sheets.of("SUM(D!B1:B1000)"), Value::Number(sums[0]));
+    assert_eq!(sheets.of("SUM(D!C1:C1000)"), Value::Number(sums[1]));
 }
 
 /// Working days and weeks are those counted day by day; a time's parts give it back; `LOOKUP`

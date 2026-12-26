@@ -1,28 +1,20 @@
-//! Owns: `EXP`, `LN` and `LOG10`. Excel has them from its platform's library, which rounds to
-//! the nearest double but where the exact result lies about halfway between two: there it may
-//! give either. Here the exact result is found as a sum of two doubles, and is a value only
-//! where it is clear of halfway by more than Excel was ever seen to miss by (about 4,000
-//! arguments each, half of them chosen to lie there: groups `exp` to `log10-ties`).
+//! Owns: `EXP`, `LN` and `LOG10`: the nearest double to the exact result, which is found as a
+//! sum of two doubles. Excel has them from its platform's library, which gives that too but
+//! where the exact result lies about halfway between two: there it may give the other one. So
+//! the last bit can differ from Excel's, in about 2 of 1,000 ordinary arguments (measured: `EXP`
+//! 4 of 2,100, `LN` none of 1,999, `LOG10` 12 of 2,614); rarely that changes the 15th digit.
 //!
 //! The same bits on every platform: `+ - * /`, and `libm::log` for a first guess whose last
 //! bits do not show.
 //!
-//! Must not: give a double that Excel may round otherwise.
+//! Must not: take a result from a library, or from the platform.
 
 use crate::number::{flushed, kept, power_of_two};
 use crate::value::{ExcelError, Fault};
 use std::f64::consts::{LN_2, LOG10_E};
 
-/// How far from halfway, in units of the last place, a result has to be: Excel missed the
-/// nearest double by up to 0.0144 for `EXP`, 0.0051 for `LN` and 0.0091 for `LOG10`.
-const CLEAR_EXP: f64 = 0.02;
-const CLEAR_LN: f64 = 0.01;
-const CLEAR_LOG10: f64 = 0.02;
-/// Around 1 `LOG10` misses by more the nearer it is (0.07 at 0.99).
-const NEAR_ONE: std::ops::RangeInclusive<f64> = 0.9..=1.1;
-
 /// A number as the sum of two doubles, the second at most half a unit in the last place of
-/// the first: about 32 digits.
+/// the first: about 32 digits. So the first is the nearest double to it.
 #[derive(Clone, Copy)]
 struct Pair(f64, f64);
 
@@ -62,17 +54,6 @@ impl Pair {
     /// Times a power of two, exact.
     fn scaled(self, by: f64) -> Pair {
         Pair(self.0 * by, self.1 * by)
-    }
-
-    /// The nearest double, where halfway is further than `clear`.
-    fn rounded(self, clear: f64) -> Result<f64, Fault> {
-        let Pair(near, rest) = self;
-        let unit = f64::from_bits(near.abs().to_bits() + 1) - near.abs();
-        if near + (rest - clear * unit) == near + (rest + clear * unit) {
-            Ok(near)
-        } else {
-            Err(Fault::Unmeasured("last_digit"))
-        }
     }
 }
 
@@ -116,7 +97,7 @@ pub(crate) fn exp(value: f64) -> Result<f64, Fault> {
         return Ok(0.0);
     }
     let (less_one, twos) = exponential(value);
-    let near = Pair(1.0, 0.0).plus(less_one).rounded(CLEAR_EXP)?;
+    let near = Pair(1.0, 0.0).plus(less_one).0;
     let half = twos / 2;
     kept(near * power_of_two(half) * power_of_two(twos - half))
 }
@@ -140,11 +121,71 @@ pub(crate) fn log(value: f64, ten: bool) -> Result<f64, Fault> {
     if value == 1.0 {
         return Ok(0.0);
     }
-    if !ten {
-        return logarithm(value).rounded(CLEAR_LN);
+    let log = logarithm(value);
+    Ok(if ten { log.times(LOG10_E_PAIR) } else { log }.0)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    /// How far the exact result is from halfway between two doubles, in units of the last place.
+    fn from_halfway(exact: Pair) -> f64 {
+        let unit = f64::from_bits(exact.0.abs().to_bits() + 1) - exact.0.abs();
+        0.5 - (exact.1 / unit).abs()
     }
-    if NEAR_ONE.contains(&value) {
-        return Err(Fault::Unmeasured("last_digit"));
+
+    /// The furthest from halfway that Excel gave the other double, a little more. Around 1 its
+    /// `LOG10` does so the further the nearer it is.
+    fn sure(name: &str, value: f64) -> f64 {
+        match name {
+            "EXP" => 0.015,
+            "LN" => 0.006,
+            _ if (0.9..=1.1).contains(&value) => 0.075,
+            _ => 0.01,
+        }
     }
-    logarithm(value).times(LOG10_E_PAIR).rounded(CLEAR_LOG10)
+
+    #[test]
+    fn away_from_halfway_it_is_excels_to_the_bit_and_near_it_a_neighbour() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../ooxml-oracle/excel/observations/formulas-excel.json"
+        );
+        let measured: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let (mut away, mut near) = (0, 0);
+        for case in measured["groups"]
+            .as_object()
+            .unwrap()
+            .values()
+            .flat_map(|g| g.as_array().unwrap())
+        {
+            let [formula, kind, excel] = [0, 1, 2].map(|i| case[i].as_str().unwrap());
+            let argument = formula.strip_suffix(')').and_then(|f| f.split_once('('));
+            let Some((name @ ("EXP" | "LN" | "LOG10"), text)) = argument else {
+                continue;
+            };
+            let digits = text.strip_prefix('-').unwrap_or(text);
+            if kind != "n" || digits.parse::<f64>().is_err() {
+                continue;
+            }
+            let read = crate::number::read(digits).unwrap();
+            let value = if digits == text { read } else { -read };
+            let (ours, exact) = match name {
+                "EXP" => (exp(value), Pair(1.0, 0.0).plus(exponential(value).0)),
+                "LN" => (log(value, false), logarithm(value)),
+                _ => (log(value, true), logarithm(value).times(LOG10_E_PAIR)),
+            };
+            let (ours, excel) = (ours.unwrap(), excel.parse::<f64>().unwrap());
+            if ours == 0.0 || from_halfway(exact) > sure(name, value) {
+                assert_eq!(ours.to_bits(), excel.to_bits(), "{formula}");
+                away += 1;
+            } else {
+                assert!(ours.to_bits().abs_diff(excel.to_bits()) <= 1, "{formula}");
+                near += 1;
+            }
+        }
+        assert!(away > 8000 && near > 1000, "{away} away, {near} near");
+    }
 }

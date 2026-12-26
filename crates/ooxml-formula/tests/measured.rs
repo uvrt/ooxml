@@ -79,12 +79,38 @@ fn by_library(formula: &str) -> bool {
     LIBRARY.contains(&as_operator.as_deref().unwrap_or(formula))
 }
 
+/// The functions of `logs`, whose result may be the double beside Excel's (where: its own test).
+const NEAREST: [&str; 3] = ["EXP(", "LN(", "LOG10("];
+
+/// Of each of [`NEAREST`], how many values have another last bit than Excel's, and how many of
+/// those another 15th digit.
+#[derive(Default)]
+struct Beside([[u32; 2]; NEAREST.len()]);
+
+impl Beside {
+    fn add(&mut self, formula: &str, value: &Value, expected: &str) {
+        let name = NEAREST.iter().position(|name| formula.starts_with(name));
+        if let (Some(name), Value::Number(n)) = (name, value) {
+            let excel: f64 = expected.parse().unwrap();
+            self.0[name][0] += u32::from(*n != excel);
+            self.0[name][1] += u32::from(digits(*n) != digits(excel));
+        }
+    }
+
+    fn told(&self) -> String {
+        let one = |(name, [bit, digit]): (&&str, &[u32; 2])| format!("{} {bit} ({digit})", name.trim_end_matches('('));
+        NEAREST.iter().zip(&self.0).map(one).collect::<Vec<_>>().join(", ")
+    }
+}
+
 /// Whether a value is the one Excel saved, a number to the bit.
 fn is_excels(value: &Value, kind: &str, expected: &str, formula: &str) -> bool {
     match (value, kind) {
         (Value::Number(n), "n") => {
             let excel: f64 = expected.parse().unwrap();
-            n.to_bits() == excel.to_bits() || (by_library(formula) && digits(*n) == digits(excel))
+            let beside =
+                NEAREST.iter().any(|name| formula.starts_with(name)) && n.to_bits().abs_diff(excel.to_bits()) == 1;
+            n.to_bits() == excel.to_bits() || beside || (by_library(formula) && digits(*n) == digits(excel))
         }
         (Value::Bool(b), "b") => expected == if *b { "1" } else { "0" },
         (Value::Text(t), "str") => **t == *expected,
@@ -102,6 +128,7 @@ fn every_measured_case_is_excels_or_listed_as_not_calculated() {
     let measured: Json = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
     let (mut wrong, mut not, mut unknown, mut equal) = (Vec::new(), BTreeMap::new(), BTreeMap::new(), 0);
     let mut columns = [0, 0];
+    let mut beside = Beside::default();
     for (group, cases) in measured["groups"].as_object().unwrap() {
         let mut sheets = sheets(&measured);
         let cases = cases.as_array().unwrap();
@@ -146,6 +173,7 @@ fn every_measured_case_is_excels_or_listed_as_not_calculated() {
                 _ => is_excels(&value, kind, expected, formula),
             };
             equal += usize::from(right);
+            beside.add(formula, &value, expected);
             if !right {
                 wrong.push(format!(
                     "{group} {row}: {formula} is {value:?}, Excel {kind} {expected}"
@@ -154,10 +182,6 @@ fn every_measured_case_is_excels_or_listed_as_not_calculated() {
         }
     }
     assert!(wrong.is_empty(), "{} equal, wrong:\n{}", equal, wrong.join("\n"));
-    // too many to list, half of them chosen to be so
-    let last_digit = not.remove("Unmeasured last_digit").unwrap_or_default();
-    let of = |name: &str| last_digit.iter().filter(|formula| formula.starts_with(name)).count();
-    let last_digit = format!("EXP {}, LN {}, LOG10 {}", of("EXP("), of("LN("), of("LOG10("));
     let listed = not
         .iter()
         .map(|(why, cases)| format!("{why}: {}", cases.join(" | ")))
@@ -167,8 +191,8 @@ fn every_measured_case_is_excels_or_listed_as_not_calculated() {
         .map(|(name, n)| format!("{name} {n}"))
         .collect::<Vec<_>>();
     let found = format!(
-        "{equal} equal, and of the counts of a column compared {} calculated, {} with a cell that is not\n{}\nlast_digit: {last_digit}\nfunctions: {}\n",
-        columns[0], columns[1], listed.join("\n"),
+        "{equal} equal, and of the counts of a column compared {} calculated, {} with a cell that is not\n{}\nof the equal, the last bit another (and the 15th digit): {}\nfunctions: {}\n",
+        columns[0], columns[1], listed.join("\n"), beside.told(),
         unknown.join(", ")
     );
     let expected = include_str!("data/not-calculated.txt");

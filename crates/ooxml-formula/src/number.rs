@@ -7,7 +7,8 @@
 //! 15 significant digits (`tests/measured.rs`):
 //! - `libm::pow`: `^` and `POWER` with an exponent neither whole nor a half.
 //!
-//! `EXP`, `LN` and `LOG10` are in `logs`, to the bit.
+//! `EXP`, `LN` and `LOG10` are in `logs`: the nearest double, whose last bit may be another in
+//! Excel.
 //!
 //! Must not: read a cell, or know a text's language.
 
