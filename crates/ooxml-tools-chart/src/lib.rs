@@ -25,6 +25,7 @@ mod keeper;
 mod names;
 mod read;
 mod record;
+mod renames;
 mod scale;
 mod style;
 mod words;
@@ -34,8 +35,8 @@ pub use add::ChartEdit;
 pub use from::Placing;
 
 pub use args::{
-    Blanks, ChartAction, ChartAxis, ChartBox, ChartPosition, ChartType, Dash, EditChart, Gridlines, Marker, ScaleArg,
-    ScaleKey, SeriesArg, SeriesType, StyleArg, TextPart,
+    Blanks, ChartAction, ChartAxis, ChartBox, ChartPosition, ChartType, Dash, EditChart, Gridlines, Marker, Rename,
+    ScaleArg, ScaleKey, SeriesArg, SeriesType, StyleArg, TextPart,
 };
 pub use data::{ChartDataEdit, DataAction};
 pub use edit_chart::{edit_chart, edit_chart_read, graphic_refusal, planned, planner, read_call};

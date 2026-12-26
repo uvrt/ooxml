@@ -1,5 +1,6 @@
 //! A chart coloured by value and finished in one call (round 80): a scale's targets are
-//! charts, point by point or one series, named by `$ref` too; `add` takes a colour per point; `format_point` several categories, by name or number; and a fill
+//! charts, point by point or one series, named by `$ref` too; `add` takes a colour per point
+//! and other category labels; `format_point` several categories, by name or number; and a fill
 //! goes where the series shows its points. Read from the replies and the saved chart part
 //! (how a single marker is drawn is the layout's).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
@@ -243,14 +244,14 @@ fn a_line_alone_has_no_point_to_colour() {
 }
 
 #[test]
-fn a_chart_is_added_with_a_colour_per_point() {
+fn a_chart_is_added_with_a_colour_per_point_and_its_own_labels() {
     for (kind, marked) in [("column", false), ("pie", false), ("dot", true)] {
         let deck = Deck::new();
         deck.chart(
             kind,
             json!(["A1", "B2", "C3"]),
             json!([{"name": "Score", "values": [1, 2, 3]}]),
-            json!({"colors": ["#C62828", "#2E7D32", "#F9A825"]}),
+            json!({"colors": ["#C62828", "#2E7D32", "#F9A825"], "renames": {"A1": "Alpha", "B2": "Beta"}}),
         );
         let xml = deck.xml();
         for (at, hex) in [(0, RED), (1, GREEN), (2, "F9A825")] {
@@ -258,6 +259,7 @@ fn a_chart_is_added_with_a_colour_per_point() {
             assert!(point.contains(hex), "{kind} {at}: {point}");
             assert_eq!(point.contains("<c:marker>"), marked, "{kind} {at}: {point}");
         }
+        assert!(xml.contains("<c:v>Alpha</c:v>") && xml.contains("<c:v>C3</c:v>") && !xml.contains("<c:v>A1</c:v>"));
     }
     let deck = Deck::new();
     let data = json!([{"name": "Score", "values": [1, 2, 3]}]);
@@ -277,6 +279,23 @@ fn a_chart_is_added_with_a_colour_per_point() {
             .contains("column, bar or dot"),
         "{line:#}"
     );
+}
+
+#[test]
+fn categories_are_renamed_together_on_a_chart_there() {
+    let deck = Deck::new();
+    let id = deck.scores("column");
+    let reply = deck.edit(
+        &id,
+        "rename_category",
+        json!({"renames": {"Alpha": "Beta", "Beta": "Alpha", "Zeta": "x"}}),
+    );
+    assert_eq!(reply["ok"], json!(true), "{reply:#}");
+    assert!(warnings(&reply).contains("'Zeta' left out"), "{reply:#}");
+    let xml = deck.xml();
+    assert!(xml.find("<c:v>Beta</c:v>").unwrap() < xml.find("<c:v>Alpha</c:v>").unwrap());
+    let wrong = deck.edit(&id, "set_title", json!({"text": "T", "renames": {"Alpha": "x"}}));
+    assert_eq!(wrong["ok"], json!(false), "{wrong:#}");
 }
 
 #[test]

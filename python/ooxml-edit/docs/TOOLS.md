@@ -605,6 +605,11 @@ placed value came from, the column, the rows placed (from 1, in the order placed
 
 The sources are also kept in the saved document: see the next paragraphs.
 
+`renames` (`[{"category": "K1", "text": "Access"}]`) shows categories by other labels than the
+source's, in `add` and, for a chart there, `rename_category`; one not found is reported and the
+rest renamed. A later `set_values` or `add_series` with `from` matches rows by the labels shown,
+so such a chart is given its values as `values`; the reply says so.
+
 **Keys compared loosely** (round 52, 0.110.0; `ooxml_edit.tools.loose_key`). Two sources
 often spell one key two ways -- `K7-12.3` in a document, `k7-12-03` in a workbook,
 `DOC-004.2` and `DOC-4.2`. `loose_key(text)` is the one rule every tool that matches keys

@@ -364,7 +364,7 @@ marker gets the fill of the step its number falls in. `"256.7"` is every series 
 {"ops": [
   {"tool": "edit_chart", "ref": "scores", "arguments": {"doc": "d1", "target": "256", "action": "add",
    "chart_type": "bar", "box": {"x": 40, "y": 90, "w": 600, "h": 340}, "from": "d:areas",
-   "columns": ["code", "score"]}},
+   "columns": ["code", "score"], "renames": [{"category": "K1", "text": "Access"}]}},
   {"tool": "style_by_value", "arguments": {"doc": "d1", "scale": {
    "steps": [{"min": 1, "fill": "C62828"}, {"min": 3, "fill": "2E7D32"}], "targets": ["$scores"]}}}]}
 ```

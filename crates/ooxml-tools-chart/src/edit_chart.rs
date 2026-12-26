@@ -15,7 +15,7 @@ use crate::host::{Found, GraphicHost, GraphicWriter};
 use crate::names::{category_names, either_way, position, series_names, Stop};
 use crate::read::{chart_json, chart_read_json, style_json};
 use crate::style::ChartStyleEdit;
-use crate::{style, ChartAction, ChartAxis, ChartPosition, ChartWords, EditChart, Warnings};
+use crate::{style, ChartAction, ChartAxis, ChartPosition, ChartWords, EditChart, Rename, Warnings};
 use ooxml_chart::data::{chart_data, ChartData};
 use ooxml_chart::edit::{GraphicEdit, GraphicError};
 use ooxml_tools::{ArgEnum, Done, Outcome, Refusal, ToolError, ToolResult, TryCall, WayOut};
@@ -243,6 +243,15 @@ pub fn planned(
         Err(Stop::Refused(refusal.at(name)))
     };
     let text = || args.text.clone().unwrap_or_default();
+    if let (ChartAction::RenameCategory, Some(renames)) = (args.action, args.renames.as_ref()) {
+        if !renames.is_empty() {
+            let mut renames = renames.clone();
+            if let (Some(category), Some(text)) = (category_given.clone(), args.text.clone()) {
+                renames.push(Rename { category, text });
+            }
+            return crate::renames::planned(args, data, &renames, hint, read);
+        }
+    }
     let planned = match args.action {
         ChartAction::SetValues => {
             let series = series()?;
@@ -269,7 +278,9 @@ pub fn planned(
         ChartAction::RenameCategory => {
             let category = category()?;
             want("text", args.text.is_some(), "the new label")?;
-            DataAction::RenameCategory { category, text: text() }
+            DataAction::RenameCategories {
+                renames: vec![(category, text())],
+            }
         }
         _ => shape_action(args, data, read, (lang, words), &series, &category, &want)?,
     };

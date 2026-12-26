@@ -76,7 +76,7 @@ reason = "a negative horizontal bar's outside-end label stands left of the bar, 
 
 [[decision]]
 id = "chart-points-by-value-2026-12-26"
-reason = "a chart is coloured by value and finished in one call: a scale's targets (style_by_value, check) take a deck's chart, point by point, or one series of it (<chart>/series0), and $ref of the batch; edit_chart add takes a colour per point of its one series; series and category take a number, a category that has the number as its label before the position, said where both fit; format_point takes several categories; a fill given to a series that shows markers and no line is the markers', said; a point's marker is written whole, its outline following its fill unless the series states another; 0.1 refused or skipped each; round 80, lane chart-scale, main's rulings 2026-12-26"
+reason = "a chart is coloured by value and finished in one call: a scale's targets (style_by_value, check) take a deck's chart, point by point, or one series of it (<chart>/series0), and $ref of the batch; edit_chart add takes a colour per point of its one series; renames gives categories other labels (add, rename_category); series and category take a number, a category that has the number as its label before the position, said where both fit; format_point takes several categories; a fill given to a series that shows markers and no line is the markers', said; a point's marker is written whole, its outline following its fill unless the series states another; 0.1 refused or skipped each; round 80, lane chart-scale, main's rulings 2026-12-26"
 
 [[decision]]
 id = "chart-region-dates-2026-12-25"

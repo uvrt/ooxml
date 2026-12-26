@@ -19,6 +19,7 @@ use crate::host::GraphicWriter;
 use crate::names::Stop;
 use crate::read::{blank_runs, categories};
 use crate::record::entry_name;
+use crate::renames::{relabel, UNMATCHED};
 use crate::{ChartAction, ChartType, EditChart, SeriesArg, Warnings};
 use ooxml_base::pyfmt::repr_float;
 use ooxml_chart::data::ChartData;
@@ -112,8 +113,29 @@ fn given(
     placing: &Placing,
     dates: Option<&Labels>,
 ) -> Result<ToolResult, ToolError> {
+    if args.renames.is_some() && !matches!(args.action, ChartAction::Add | ChartAction::RenameCategory) {
+        let message = "renames is for add and rename_category: categories shown by other labels";
+        return Err(invalid(message, "renames", &read_call(args)));
+    }
     if args.action == ChartAction::Add {
-        return crate::add::add(args, writer, dates, placing);
+        let mut args = args.clone();
+        let mut notes = Vec::new();
+        if let Some(renames) = args.renames.take().filter(|r| !r.is_empty()) {
+            let read = read_call(&args);
+            let labels = args.categories_named().filter(|_| dates.is_none());
+            let Some(mut labels) = labels else {
+                let message =
+                    "renames is for categories that are labels: dates are shown by date_format, and x values \
+                               are numbers";
+                return Err(invalid(message, "renames", &read));
+            };
+            notes = relabel(&mut labels, &renames, &read).map_err(|stop| stop.refusal(&args))?;
+            args.categories = Some(labels.into_iter().map(IntOrStr::Str).collect());
+        }
+        let mut result = crate::add::add(&args, writer, dates, placing)?;
+        notes.append(&mut result.warnings);
+        result.warnings = notes;
+        return Ok(result);
     }
     if STYLE_ACTIONS.contains(&args.action) {
         return crate::edit_chart::style_action(args, writer);
@@ -392,11 +414,20 @@ fn add_from(
         .map(|c| (Value::from(names.get(*c).map_or("", String::as_str)), *c))
         .collect();
     let placed = placed(source, &order, &series, first, writer.merge());
+    let mut kept = placement_record(&placed, rows.name.as_deref());
+    let relabelled = args.renames.as_ref().is_some_and(|r| !r.is_empty());
+    if relabelled {
+        // the labels shown are no longer the source's
+        kept.shift_remove("categories");
+    }
     let placing = Placing {
-        record: Some((placement_record(&placed, rows.name.as_deref()), ChartAction::Add)),
+        record: Some((kept, ChartAction::Add)),
         blanks,
     };
     let mut result = given(&literal, writer, &placing, dates.as_ref())?;
+    if relabelled {
+        result.warnings.push(UNMATCHED.to_owned());
+    }
     said(&mut result, placed, source, (&order, &series));
     Ok(result)
 }

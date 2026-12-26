@@ -238,6 +238,15 @@ pub struct SeriesArg {
     pub size: Option<Vec<f64>>,
 }
 
+/// A category and the label it is to have.
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+pub struct Rename {
+    /// Label now, or number from 0.
+    pub category: String,
+    /// Label to show.
+    pub text: String,
+}
+
 /// A deck's frame, pt.
 #[allow(missing_docs)]
 #[derive(ToolArgs, Debug, Clone, Copy, PartialEq)]
@@ -327,6 +336,9 @@ pub struct EditChart {
     pub value: Option<f64>,
     /// New name, label or title; add: the chart title.
     pub text: Option<String>,
+    /// add, rename_category: categories shown by other labels, e.g. codes of from.
+    #[arg(map_as_pairs)]
+    pub renames: Option<Vec<Rename>>,
     /// set_axis_title, set_axis_scale, set_gridlines; add with scale.
     pub axis: Option<ChartAxis>,
     /// set_axis_scale, add: the axis' scale; keys left out stay.
