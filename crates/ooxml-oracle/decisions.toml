@@ -519,6 +519,10 @@ id = "table-merged-width-2026-12-26"
 reason = "the text of a table cell merged over columns is wrapped and drawn in the width of those columns together, as PowerPoint does (powerpoint/observations/table-row-heights.json: merged-narrow-first, merged-wide-first, merged-inside, merged-even; probes/table_row_heights_probe.py), where 0.3.10 took the first column's width times the number of columns; a row's height, its lines and what check and fit_rows say of it follow; round 80, lane r80-room, main's ruling"
 
 [[decision]]
+id = "table-row-spans-2026-12-26"
+reason = "a cell merged over rows whose text needs more than they give makes the last of them taller by what is lacking, once the other cells of those rows have grown them, the cells that end first before those that end below (powerpoint/observations/table-row-heights.json: rows-spanned, rows-spanned-tall-beside, spans-*; probes/table_row_heights_probe.py), where 0.3.10 drew such text past its cell; one function decides a row's height for the drawing, the layout, check, fit_rows and row_changes (ooxml_drawingml::layout::table::TableNeeds); measured on slides, Word's tables have their own; round 80, lane r80-room, main's ruling"
+
+[[decision]]
 id = "table-style-def-2026-12-04"
 reason = "a new table takes the deck's tableStyles def, as PowerPoint gives one (observations/table-insert.json); 0.1 always took Medium Style 2 - Accent 1; used by ooxml-tools-slides add_table since its measurement, registered with its first known difference (T5e-1)"
 

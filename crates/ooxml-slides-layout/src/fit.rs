@@ -20,7 +20,7 @@ use crate::resolve::template::{ResolvedTemplate, TemplateKind};
 use crate::resolve::{Element, Kind, Layer, ResolvedSlide, ShapeLook, TableLook};
 use crate::text::{ResolvedBody, ResolvedParagraph};
 use ooxml_drawingml::drawable::{self, Paragraph, TextBody, TextRect, TextRun, Transform};
-use ooxml_drawingml::layout::table::{row_heights, row_text_heights};
+use ooxml_drawingml::layout::table::TableNeeds;
 use ooxml_drawingml::layout::{lay_out, vertical, LineContent, TextLayout};
 use ooxml_drawingml::source::{Geometry, GeometrySpec};
 use ooxml_fonts::OfficeTables;
@@ -195,11 +195,9 @@ pub struct TableFit {
     /// Each row's height, EMU in the table's own space: `a:tr@h`, or what the row's text needs
     /// where that is more.
     pub row_heights: Vec<f64>,
-    /// Each row's height its text needs, EMU in the table's own space, the stated height left
-    /// out (`row_text_heights`); measured only where asked ([`fit_bodies_and_tables_with_text`]).
-    pub text_heights: Option<Vec<f64>>,
-    /// Its cells with a word cut in two, by row and place in the row, from 0; told only where the
-    /// text heights are measured.
+    /// What its cells' text needs, from which any row's height follows.
+    pub needs: TableNeeds,
+    /// Its cells with a word cut in two, by row and place in the row, from 0.
     pub broken: Vec<((usize, usize), Vec<Broken>)>,
 }
 
@@ -207,6 +205,14 @@ impl TableFit {
     /// The rows' heights added up, EMU: the table's drawn height.
     pub fn height(&self) -> f64 {
         self.row_heights.iter().sum()
+    }
+
+    /// Each row's height its text needs, EMU in the table's own space, the stated height left
+    /// out.
+    #[must_use]
+    pub fn text_heights(&self) -> Vec<f64> {
+        let rows = self.needs.heights(&vec![0.0; self.row_heights.len()]);
+        rows.iter().map(|h| h.height).collect()
     }
 }
 
@@ -353,8 +359,6 @@ struct Walk<'a, 'f> {
     rules: DrawingRules,
     out: Vec<TextFit>,
     tables: Vec<TableFit>,
-    /// Whether a table's rows' text heights are measured too.
-    text_heights: bool,
 }
 
 impl Walk<'_, '_> {
@@ -398,22 +402,18 @@ impl Walk<'_, '_> {
                 .collect(),
             ..drawable::Table::default()
         };
-        let (rules, measure) = (self.rules.layout(), self.fitting.measure);
-        let (text_heights, cells) = self
-            .text_heights
-            .then(|| row_text_heights(&table, rules, measure, scale))
-            .unzip();
-        let cells = cells.unwrap_or_default().into_iter();
-        let broken = cells.map(|cell| {
+        let needs = TableNeeds::of(&table, self.rules.layout(), self.fitting.measure, scale);
+        let stated: Vec<f64> = table.rows.iter().map(|r| r.height).collect();
+        let broken = needs.cells.iter().map(|cell| {
             let words = cell.words.iter().map(|(p, word)| (*p, word));
             ((cell.row, cell.column), broken::told(words, |need| need))
         });
         self.tables.push(TableFit {
             layer: element.layer,
             path: element.path.clone(),
-            row_heights: row_heights(&table, rules, measure, scale),
-            text_heights,
+            row_heights: needs.heights(&stated).iter().map(|h| h.height).collect(),
             broken: broken.filter(|(_, words)| !words.is_empty()).collect(),
+            needs,
         });
     }
 
@@ -496,41 +496,33 @@ impl Walk<'_, '_> {
 /// Every text body `slide` shows, laid out, in drawing order (a body without text is left
 /// out: it has no lines).
 pub fn fit_slide(fitting: &Fitting<'_>, slide: &ResolvedSlide) -> Vec<TextFit> {
-    walk(fitting, slide, false, false).out
+    walk(fitting, slide, false).out
 }
 
 /// Every text body `slide` shows, laid out, in drawing order, a body without text included
 /// (its layout has no columns: only its frame).
 pub fn fit_slide_bodies(fitting: &Fitting<'_>, slide: &ResolvedSlide) -> Vec<TextFit> {
-    walk(fitting, slide, true, false).out
+    walk(fitting, slide, true).out
 }
 
 /// Every table `slide` shows, its rows as drawn, in drawing order.
 pub fn fit_tables(fitting: &Fitting<'_>, slide: &ResolvedSlide) -> Vec<TableFit> {
-    walk(fitting, slide, false, false).tables
+    walk(fitting, slide, false).tables
 }
 
 /// Every text body and every table `slide` shows, from one walk.
 pub fn fit_bodies_and_tables(fitting: &Fitting<'_>, slide: &ResolvedSlide) -> (Vec<TextFit>, Vec<TableFit>) {
-    let walked = walk(fitting, slide, false, false);
+    let walked = walk(fitting, slide, false);
     (walked.out, walked.tables)
 }
 
-/// Every text body and every table `slide` shows, from one walk, each table with the heights
-/// its rows' text needs.
-pub fn fit_bodies_and_tables_with_text(fitting: &Fitting<'_>, slide: &ResolvedSlide) -> (Vec<TextFit>, Vec<TableFit>) {
-    let walked = walk(fitting, slide, false, true);
-    (walked.out, walked.tables)
-}
-
-fn walk<'a, 'f>(fitting: &'f Fitting<'a>, slide: &ResolvedSlide, empty_too: bool, text_heights: bool) -> Walk<'a, 'f> {
+fn walk<'a, 'f>(fitting: &'f Fitting<'a>, slide: &ResolvedSlide, empty_too: bool) -> Walk<'a, 'f> {
     let mut walk = Walk {
         fitting,
         empty_too,
         rules: POWERPOINT,
         out: Vec::new(),
         tables: Vec::new(),
-        text_heights,
     };
     for element in &slide.elements {
         walk.element(element, element.transform, (1.0, 1.0));

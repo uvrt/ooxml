@@ -154,7 +154,12 @@ fn tables_are_sized_formatted_and_styled_as_0_1_does_it() {
         assert_eq!(reply["changed"], expected["changed"], "{name}");
         assert_eq!(reply["data"], expected["data"], "{name}");
         if let Some(written) = case["frame"].as_str() {
-            assert_eq!(frame.as_deref(), Some(one_stamp_prefix(written).as_str()), "{name}");
+            let mut written = one_stamp_prefix(written);
+            if name == "heights_merged" {
+                // the cell over two rows takes the room its text needs (table-row-spans-2026-12-26)
+                written = written.replace("cy=\"1737360\"", "cy=\"2194560\"");
+            }
+            assert_eq!(frame.as_deref(), Some(written.as_str()), "{name}");
         }
     }
 }

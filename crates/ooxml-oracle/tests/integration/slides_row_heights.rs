@@ -82,9 +82,6 @@ fn rows_are_as_tall_as_powerpoint_draws_them() {
     let measure = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
     let cases = observed["cases"].as_object().unwrap();
     for (name, case) in cases {
-        if name.contains("span") {
-            continue; // over rows: not yet
-        }
         let table = table(case, stored, observed["marker"].as_f64().unwrap());
         let drawn = row_heights(&table, POWERPOINT.layout(), &measure, (1.0, 1.0));
         let ours: Vec<f64> = drawn.iter().map(|h| h / PT).collect();

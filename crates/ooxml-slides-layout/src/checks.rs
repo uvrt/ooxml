@@ -11,7 +11,7 @@
 //! Must not: measure (the caller's measure, through the fitting), name a shape by its id,
 //! or say what a reply carries (the tool layer's).
 
-use crate::fit::{fit_bodies_and_tables_with_text, fit_slide_bodies, Broken, Fitting, TableFit, TextFit};
+use crate::fit::{fit_bodies_and_tables, fit_slide_bodies, Broken, Fitting, TableFit, TextFit};
 use crate::items::{items_of, tallest_line, Item, ItemKind, Rect};
 use crate::resolve::geometry::length_inside;
 use crate::resolve::{Kind, Layer, ResolvedSlide, SheetContext};
@@ -345,7 +345,7 @@ pub fn slide_report_with(
     size: (f64, f64),
     boxes: bool,
 ) -> SlideReport {
-    let (texts, tables) = fit_bodies_and_tables_with_text(fitting, slide);
+    let (texts, tables) = fit_bodies_and_tables(fitting, slide);
     let items = items_of(fitting, slide, sheet, &texts, &tables);
     let mut fits = Vec::new();
     for item in &items {

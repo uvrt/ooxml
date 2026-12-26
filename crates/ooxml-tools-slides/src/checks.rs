@@ -434,9 +434,9 @@ pub fn shape_lines(deck: &Deck, address: &str, measuring: Measuring<'_>) -> Opti
 #[must_use]
 pub fn table_text_heights(deck: &Deck, address: &str, measuring: Measuring<'_>) -> Option<Vec<i64>> {
     measured_shape(deck, address, measuring, |fitting, slide, _, path| {
-        let (_, tables) = ooxml_slides_layout::fit::fit_bodies_and_tables_with_text(fitting, slide);
+        let (_, tables) = ooxml_slides_layout::fit::fit_bodies_and_tables(fitting, slide);
         let fit = tables.into_iter().find(|t| t.path == path)?;
-        Some(whole_rows(&fit.text_heights?))
+        Some(whole_rows(&fit.text_heights()))
     })
 }
 
@@ -454,10 +454,13 @@ pub fn slide_table_text_heights(
     };
     let fonts = measuring.measure(deck);
     let fitting = measuring.fitting(deck, entry, &fonts);
-    let (_, tables) = ooxml_slides_layout::fit::fit_bodies_and_tables_with_text(&fitting, &slide);
+    let (_, tables) = ooxml_slides_layout::fit::fit_bodies_and_tables(&fitting, &slide);
     tables
         .into_iter()
-        .filter_map(|table| Some((table.path, whole_rows(&table.text_heights?))))
+        .map(|table| {
+            let heights = whole_rows(&table.text_heights());
+            (table.path, heights)
+        })
         .collect()
 }
 
