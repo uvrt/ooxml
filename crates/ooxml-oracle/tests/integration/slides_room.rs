@@ -185,14 +185,24 @@ fn a_cell_over_two_rows_makes_the_last_taller() {
 }
 
 /// `set_cells` with `fit_rows` stores the written rows' heights in the same undo step and answers
-/// without the table; another action says it ignored it.
+/// without the table, the rows told as without it (their text sets them, stored or not); another action says it ignored it.
 #[test]
 fn cells_are_written_and_their_rows_fitted_in_one_step() {
     let s = session(DECK);
     let id = table(&s);
+    let plain = set(&s, &id, LONG, false);
+    call(&s, "undo", json!({"doc": "d1"}));
     let done = set(&s, &id, LONG, true);
     let data = &done["data"];
-    let height = &data["row_changes"][0]["height"];
+    let (told, unfitted) = (&data["row_changes"][0], &plain["data"]["row_changes"][0]);
+    for key in ["row", "height", "was", "set_by", "cut"] {
+        assert_eq!((key, &told[key]), (key, &unfitted[key]), "{done} {plain}");
+    }
+    assert!(
+        told["cut"].is_u64() && told["next"].as_f64() <= unfitted["next"].as_f64(),
+        "{done}"
+    );
+    let height = &told["height"];
     assert_eq!(
         (data.get("cells"), data.get("heights"), &done["changed"][1]),
         (None, None, &json!(format!("{id}/cell1,1"))),

@@ -11,6 +11,8 @@ const NOTES_DECK: &[u8] = include_bytes!(
 );
 /// pptx2svg's frozen sample: slide 1 a title and a subtitle (idx 1) on layout 1.
 const SAMPLE: &[u8] = include_bytes!("../../../ooxml-oracle/frozen/pptx2svg/decks/vrt/sample.pptx");
+/// Its slide 3 a table with a header row and banding.
+const TABLE_DECK: &[u8] = include_bytes!("../../../ooxml-oracle/frozen/pptx2svg/decks/corpus/customer-review.pptx");
 const FIXTURE: &[u8] = include_bytes!("../../../ooxml-slides/tests/fixtures/authoring-integration.pptx");
 
 fn deck(bytes: &[u8], edit: Option<(&str, &str, &str)>) -> Deck {
@@ -317,6 +319,83 @@ fn a_table_is_resolved_through_its_built_in_style() {
         Some(12_700.0),
         "wholeTbl's 1 pt outline"
     );
+}
+
+/// `resolve_table` of one cell gives that cell's text and fill as the whole slide gives them, and
+/// of the others only their spans: a deck's own style with a font, bold and italic of its first and
+/// last rows and its banding, and every region on.
+#[test]
+fn one_cell_of_a_table_is_resolved_as_on_the_whole_slide() {
+    let id = "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}";
+    let mine = "{11111111-2222-4333-8444-555555555555}";
+    let region = |name: &str, text: &str| format!("<a:{name}><a:tcTxStyle {text}</a:tcTxStyle><a:tcStyle/></a:{name}>");
+    let latin = r#"b="on"><a:font><a:latin typeface="Courier New"/><a:ea typeface=""/><a:cs typeface=""/></a:font>"#;
+    let style = format!(
+        r#"{id}"><a:tblStyle styleId="{mine}" styleName="Own">{}{}{}{}</a:tblStyle></a:tblStyleLst>"#,
+        region("wholeTbl", r#">"#),
+        region("band1H", r#"i="on">"#),
+        region("lastRow", r#"b="on">"#),
+        region("firstRow", latin),
+    );
+    let list = format!(r#"{id}"/>"#);
+    let flags = format!(r#"<a:tblPr firstRow="1" bandRow="1"><a:tableStyleId>{id}"#);
+    let all = format!(r#"<a:tblPr firstRow="1" lastRow="1" bandRow="1"><a:tableStyleId>{mine}"#);
+    let deck = edited(
+        TABLE_DECK,
+        &[
+            ("ppt/tableStyles.xml", list.as_str(), style.as_str()),
+            ("ppt/slides/slide3.xml", flags.as_str(), all.as_str()),
+        ],
+    );
+    let office = ooxml_fonts::testing::repo_office();
+    let entry = deck.slides().iter().find(|e| e.part.ends_with("/slide3.xml")).unwrap();
+    let table = |slide: &ResolvedSlide| {
+        let mut found = slide.elements.iter().filter_map(|e| match &e.kind {
+            Kind::Table(look) => Some((e.path.clone(), (**look).clone())),
+            _ => None,
+        });
+        found.next().unwrap()
+    };
+    let (path, whole) = table(&resolve_slide(&deck, office, entry).unwrap().unwrap());
+    let mut kinds: Vec<(bool, bool, bool)> = Vec::new();
+    for (r, row) in whole.rows.iter().enumerate() {
+        for (c, cell) in row.cells.iter().enumerate() {
+            let slide = resolve_table(&deck, office, entry, &path, |_| HashSet::from([(r, c)]));
+            let slide = slide.unwrap().unwrap();
+            assert_eq!(slide.elements.len(), 1);
+            let (at, one) = table(&slide);
+            assert_eq!((at, &one.columns), (path.clone(), &whole.columns));
+            let found = &one.rows[r].cells[c];
+            assert_eq!((&found.text, &found.fill), (&cell.text, &cell.fill), "{r},{c}");
+            let others = one
+                .rows
+                .iter()
+                .flat_map(|row| &row.cells)
+                .filter(|cell| cell.text.is_some());
+            assert_eq!(others.count(), usize::from(cell.text.is_some()));
+            if let Some(run) = cell
+                .text
+                .iter()
+                .flat_map(|t| &t.paragraphs)
+                .flat_map(|p| &p.runs)
+                .next()
+            {
+                let p = &run.properties;
+                kinds.push((p.bold, p.italic, format!("{p:?}").contains("Courier New")));
+            }
+        }
+    }
+    for kind in [
+        (true, false, true),
+        (false, true, false),
+        (true, false, false),
+        (false, false, false),
+    ] {
+        assert!(kinds.contains(&kind), "{kind:?} {kinds:?}");
+    }
+    assert!(resolve_table(&deck, office, entry, &[99], |_| HashSet::new())
+        .unwrap()
+        .is_none());
 }
 
 /// `text-superscript.json`, `cells`: a cell takes nothing of the presentation's default text style,

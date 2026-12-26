@@ -358,7 +358,10 @@ impl SheetContext<'_> {
                 row.cells
                     .iter()
                     .enumerate()
-                    .map(|(c, cell)| grid.cell_style(style, (r, c), cell))
+                    .map(|(c, cell)| match self.resolves((r, c)) {
+                        true => grid.cell_style(style, (r, c), cell),
+                        false => CellStyle::default(),
+                    })
                     .collect()
             })
             .collect();
@@ -367,13 +370,26 @@ impl SheetContext<'_> {
             .rows
             .iter()
             .zip(&styles)
-            .map(|(row, styles)| TableRowLook {
+            .enumerate()
+            .map(|(r, (row, styles))| TableRowLook {
                 height: row.height,
                 cells: row
                     .cells
                     .iter()
                     .zip(styles)
-                    .map(|(cell, style)| self.table_cell(cell, style, part))
+                    .enumerate()
+                    .map(|(c, (cell, style))| match self.resolves((r, c)) {
+                        true => self.table_cell(cell, style, part),
+                        false => TableCellLook {
+                            text: None,
+                            fill: None,
+                            borders: TableBorderLook::default(),
+                            grid_span: cell.grid_span,
+                            row_span: cell.row_span,
+                            h_merge: cell.h_merge,
+                            v_merge: cell.v_merge,
+                        },
+                    })
                     .collect(),
             })
             .collect();
@@ -387,6 +403,11 @@ impl SheetContext<'_> {
             background,
             effects,
         }
+    }
+
+    /// Whether a table's cell at `at` is resolved ([`super::resolve_table`]).
+    fn resolves(&self, at: (usize, usize)) -> bool {
+        self.cells.as_ref().is_none_or(|cells| cells.contains(&at))
     }
 
     /// The table's style: the deck's own of its id (else of the deck's default), else the

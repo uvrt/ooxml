@@ -188,7 +188,7 @@ fn measured(call: &DeckCall<'_>, found: &Found, place: Place, size: Option<f64>)
                 Some(out)
             }
             Place::Cell(row, column) => {
-                let table = fit_table(fitting, slide, path, None)?;
+                let table = fit_table(fitting, slide, path)?;
                 let (words, said) = filler(&[table.text((row, column))?], call.language);
                 let (mut out, per_line) = cell(&table, (row, column), &words, size)?;
                 out.insert("per_line".into(), Value::from(per_line));
@@ -196,7 +196,7 @@ fn measured(call: &DeckCall<'_>, found: &Found, place: Place, size: Option<f64>)
                 Some(out)
             }
             Place::Column(column) => {
-                let table = fit_table(fitting, slide, path, None)?;
+                let table = fit_table(fitting, slide, path)?;
                 let bodies: Vec<&TextBody> = (0..table.stated().len())
                     .filter_map(|r| table.text((r, column)))
                     .collect();

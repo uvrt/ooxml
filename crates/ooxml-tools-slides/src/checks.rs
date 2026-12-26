@@ -22,6 +22,7 @@ pub use contrast::ContrastAsked;
 use ooxml_base::pyfmt::fixed6_trimmed;
 use ooxml_base::pyfmt::round2;
 use ooxml_drawingml::layout::table::TableNeeds;
+use ooxml_drawingml::tree::Table;
 use ooxml_fonts::{FaceResolver, OfficeTables};
 use ooxml_numfmt::{Locale, EN_US};
 use ooxml_render::TableMeasurer;
@@ -31,14 +32,14 @@ use ooxml_slides_layout::checks::row_slack::RowSlack;
 use ooxml_slides_layout::checks::{empty_placeholders, slide_report_with, Autofit, FitFacts, Problem, SlideReport};
 use ooxml_slides_layout::faces::{deck_measure, FaceMemo};
 use ooxml_slides_layout::fields::Clock;
-use ooxml_slides_layout::fit::Broken;
+use ooxml_slides_layout::fit::{fit_table, Broken, OneTable};
 use ooxml_slides_layout::laid::{KeptLayouts, LayoutMemo};
 use ooxml_slides_layout::layout_facts::{layout_facts, LayoutFact};
 use ooxml_slides_layout::measured_items;
-use ooxml_slides_layout::{resolve_slide, Fitting, ResolvedSlide, SheetContext};
+use ooxml_slides_layout::{resolve_slide, resolve_table, Fitting, ResolvedSlide, SheetContext};
 use ooxml_tools::problems::Validation;
 use serde_json::{Map, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 pub(crate) use text_facts::overrides_of;
 pub use text_facts::smallest_drawn;
@@ -444,7 +445,7 @@ pub fn shape_lines(deck: &Deck, address: &str, measuring: Measuring<'_>) -> Opti
 #[must_use]
 pub fn table_text_heights(deck: &Deck, address: &str, measuring: Measuring<'_>) -> Option<Vec<i64>> {
     measured_shape(deck, address, measuring, |fitting, slide, _, path| {
-        let table = ooxml_slides_layout::fit::fit_table(fitting, slide, path, None)?;
+        let table = fit_table(fitting, slide, path)?;
         Some(whole_rows(&table.fit.text_heights()))
     })
 }
@@ -478,11 +479,7 @@ pub fn slide_table_text_heights(
 #[must_use]
 pub fn table_needs(deck: &Deck, address: &str, measuring: Measuring<'_>) -> Option<TableNeeds> {
     measured_shape(deck, address, measuring, |fitting, slide, _, path| {
-        Some(
-            ooxml_slides_layout::fit::fit_table(fitting, slide, path, None)?
-                .fit
-                .needs,
-        )
+        Some(fit_table(fitting, slide, path)?.fit.needs)
     })
 }
 
@@ -510,6 +507,32 @@ pub(crate) fn measured_shape<T>(
     measuring: Measuring<'_>,
     measure: impl FnOnce(&Fitting<'_>, &ResolvedSlide, &SheetContext<'_>, &[usize]) -> Option<T>,
 ) -> Option<T> {
+    let (entry, path) = place_of(deck, address)?;
+    let slide = resolve_slide(deck, measuring.office, entry).ok()??;
+    let context = SheetContext::new(deck, measuring.office, &entry.part).ok()??;
+    let fonts = measuring.measure(deck);
+    let fitting = measuring.fitting(deck, entry, &fonts);
+    measure(&fitting, &slide, &context, &path)
+}
+
+/// What `measure` makes of the table `address` names on a slide, laid out with those of its
+/// cells `cells` names: nothing else of the slide is resolved.
+pub(crate) fn measured_table<T>(
+    deck: &Deck,
+    address: &str,
+    cells: impl FnOnce(&Table) -> HashSet<(usize, usize)>,
+    measuring: Measuring<'_>,
+    measure: impl FnOnce(&OneTable<'_>) -> Option<T>,
+) -> Option<T> {
+    let (entry, path) = place_of(deck, address)?;
+    let slide = resolve_table(deck, measuring.office, entry, &path, cells).ok()??;
+    let fonts = measuring.measure(deck);
+    let fitting = measuring.fitting(deck, entry, &fonts);
+    measure(&fit_table(&fitting, &slide, &path)?)
+}
+
+/// The slide of the shape `address` names, and the shape's index path.
+fn place_of<'d>(deck: &'d Deck, address: &str) -> Option<(&'d SlideEntry, Vec<usize>)> {
     let entry = deck.slide(slide_id_of(address)?)?;
     if address.contains('/') || !address.contains('.') {
         return None;
@@ -525,11 +548,7 @@ pub(crate) fn measured_shape<T>(
                 .is_some_and(|local| format!("{}.{local}", entry.id) == wanted)
         })?
         .path;
-    let slide = resolve_slide(deck, measuring.office, entry).ok()??;
-    let context = SheetContext::new(deck, measuring.office, &entry.part).ok()??;
-    let fonts = measuring.measure(deck);
-    let fitting = measuring.fitting(deck, entry, &fonts);
-    measure(&fitting, &slide, &context, &path)
+    Some((entry, path))
 }
 
 /// The checks after a call that touched `touched` (the addresses it changed or made: a

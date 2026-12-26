@@ -33,7 +33,6 @@ use ooxml_render::text::text_frame_at;
 use ooxml_render::{DrawingRules, POWERPOINT};
 use ooxml_slides::{Deck, SlideEntry};
 use ooxml_text::DrawingMeasure;
-use std::collections::HashSet;
 use std::sync::Arc;
 
 /// The image types a picture bullet is drawn from (0.3.10's `SUPPORTED_IMAGE_MIME_TYPES`).
@@ -378,8 +377,6 @@ struct Walk<'a, 'f> {
 #[derive(Clone, Copy)]
 struct Only<'f> {
     path: &'f [usize],
-    /// The table's cells to measure, by row and place in it (`None`: all).
-    cells: Option<&'f HashSet<(usize, usize)>>,
     /// The text laid out in the shape instead of its own.
     text: Option<&'f dyn Fn(TextBody, (f64, f64)) -> TextBody>,
 }
@@ -410,12 +407,8 @@ impl Walk<'_, '_> {
     }
 
     fn table(&mut self, element: &Element, look: &TableLook, scale: (f64, f64)) {
-        let wanted = self.only.and_then(|only| only.cells);
-        let measured = |at: (usize, usize)| wanted.is_none_or(|cells| cells.contains(&at));
-        let cell = |r: usize, (k, c): (usize, &crate::resolve::TableCellLook)| drawable::TableCell {
-            text: (c.text.as_ref())
-                .filter(|_| measured((r, k)))
-                .map(|t| self.fitting.drawable(t, element.layer)),
+        let cell = |c: &crate::resolve::TableCellLook| drawable::TableCell {
+            text: (c.text.as_ref()).map(|t| self.fitting.drawable(t, element.layer)),
             grid_span: c.grid_span,
             row_span: c.row_span,
             h_merge: c.h_merge,
@@ -427,10 +420,9 @@ impl Walk<'_, '_> {
             rows: look
                 .rows
                 .iter()
-                .enumerate()
-                .map(|(k, r)| drawable::TableRow {
+                .map(|r| drawable::TableRow {
                     height: r.height,
-                    cells: r.cells.iter().enumerate().map(|c| cell(k, c)).collect(),
+                    cells: r.cells.iter().map(cell).collect(),
                 })
                 .collect(),
             ..drawable::Table::default()
@@ -549,7 +541,7 @@ pub fn fit_slide_bodies(fitting: &Fitting<'_>, slide: &ResolvedSlide) -> Vec<Tex
 pub struct OneTable<'f> {
     /// Its rows as drawn and what its cells need.
     pub fit: TableFit,
-    /// The table as measured, a cell not asked for without its text.
+    /// The table as measured, a cell not resolved ([`crate::resolve::resolve_table`]) without its text.
     table: drawable::Table,
     scale: (f64, f64),
     measure: &'f dyn DrawingMeasure,
@@ -618,19 +610,9 @@ impl OneTable<'_> {
     }
 }
 
-/// The table at `path` on `slide`, nothing else of the slide laid out; `cells`, those whose text
-/// is measured (`None`: all).
-pub fn fit_table<'f>(
-    fitting: &'f Fitting<'_>,
-    slide: &ResolvedSlide,
-    path: &[usize],
-    cells: Option<&HashSet<(usize, usize)>>,
-) -> Option<OneTable<'f>> {
-    let only = Only {
-        path,
-        cells,
-        text: None,
-    };
+/// The table at `path` on `slide`, nothing else of the slide laid out.
+pub fn fit_table<'f>(fitting: &'f Fitting<'_>, slide: &ResolvedSlide, path: &[usize]) -> Option<OneTable<'f>> {
+    let only = Only { path, text: None };
     let mut walked = walk_only(fitting, slide, false, Some(only));
     let (table, scale) = walked.table.take()?;
     Some(OneTable {
@@ -650,11 +632,7 @@ pub fn fit_shape_with(
     path: &[usize],
     text: &dyn Fn(TextBody, (f64, f64)) -> TextBody,
 ) -> Option<TextFit> {
-    let only = Only {
-        path,
-        cells: None,
-        text: Some(text),
-    };
+    let only = Only { path, text: Some(text) };
     walk_only(fitting, slide, true, Some(only)).out.pop()
 }
 

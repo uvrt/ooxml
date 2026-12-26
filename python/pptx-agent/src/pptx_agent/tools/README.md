@@ -376,8 +376,8 @@ A text that overflows says how much of it fits, in `checks`' `overflows`, in `ch
 `ppt_set_text`'s `fits`:
 
 ```json
-{"fits": false, "needed": 95.0, "available": 60.0, "lines": [5], "overflow": 35.0,
- "room": {"characters": 52, "lines": 2, "at": 18.0}, "cut": 114}
+{"fits": false, "needed": 180.0, "available": 60.0, "lines": [8], "overflow": 120.0,
+ "room": {"characters": 37, "lines": 2, "at": 18.0}, "cut": 128}
 ```
 
 The text cut at or before `characters` fits; other words of as many characters may take a line
@@ -391,7 +391,7 @@ letters, or a box too low for one line.
 draws them (the table's `heights` are the stored minimums):
 
 ```json
-"row_changes": [{"row": 1, "height": 79.2, "was": 21.6, "set_by": "cell1,1", "next": 36.0, "cut": 98}]
+"row_changes": [{"row": 1, "height": 79.2, "was": 21.6, "set_by": "cell1,1", "next": 21.6, "cut": 132}]
 ```
 
 `set_by` is the cell whose text sets the height (left out where the stored height does), `next` the
@@ -406,8 +406,8 @@ size or at `size`:
 
 ```json
 {"doc": "d1", "detail": "room", "targets": ["256.7/col1"], "size": 12}
-{"target": "256.7/col1", "per_line": 38, "from": "the text there now",
- "rows": [{"row": 0, "to": 4, "room": {"characters": 36, "lines": 1, "at": 12.0}}]}
+{"target": "256.7/col1", "per_line": 30, "from": "the text there now",
+ "rows": [{"row": 0, "to": 4, "room": {"characters": 25, "lines": 1, "at": 12.0}}]}
 ```
 
 For a cell or a row it is what keeps the row as tall as it is drawn now. It is an estimate: the place

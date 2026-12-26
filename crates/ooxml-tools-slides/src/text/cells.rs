@@ -60,7 +60,7 @@ pub(crate) fn row_changes(
     for (table, cells) in tables {
         working.reads_design(&table.part);
         let address = text_address(table, None);
-        if let Some(rows) = row_changes_of((before, &after), &address, &cells, measuring) {
+        if let Some(rows) = row_changes_of((before, &after), &address, &cells, false, measuring) {
             out.insert(address, rows);
         }
     }

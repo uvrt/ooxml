@@ -279,6 +279,7 @@ impl EditTableEdit<'_> {
             (Some(_), Some(true)) if !written.is_empty() => Some(self.fit_written(working, &address, &written)?),
             _ => None,
         };
+        let fitted = frame_h.is_some();
         let element = table_in(working, &found.part, &found.local)?;
         let table = table_of(&element).ok_or_else(|| ToolError::internal("the frame holds no table", WHERE))?;
         let mut data = match frame_h {
@@ -288,7 +289,7 @@ impl EditTableEdit<'_> {
         if let (Some(data), Some(before)) = (data.as_object_mut(), before.filter(|_| !written.is_empty())) {
             working.reads_design(&found.part);
             let decks = (&before, &working.deck_now()?);
-            if let Some(rows) = row_changes(decks, &address, &written, self.measuring) {
+            if let Some(rows) = row_changes(decks, &address, &written, fitted, self.measuring) {
                 data.insert("row_changes".into(), rows);
             }
         }
