@@ -25,8 +25,8 @@ use super::from::{again, block, fits, Block};
 use super::{set_frame_extent, style_id, table_in, table_json, with_table};
 use crate::args::{EditTable, EditTableAction, EditTableCells, EditTableSide};
 use crate::call::DeckCall;
-use crate::checks::table_text_heights;
-use crate::checks::Measuring;
+use crate::checks::room::row_changes;
+use crate::checks::{row_heights, table_needs, Measuring};
 use crate::edit::{DeckEdit, Working};
 use crate::read::compact::kind_word;
 use crate::read::sheet::pt;
@@ -109,6 +109,12 @@ pub fn edit_table(args: &EditTable, call: &DeckCall<'_>) -> ToolResult {
         .and_then(Value::as_array)
         .map(|w| w.iter().filter_map(Value::as_str).map(str::to_owned).collect())
         .unwrap_or_default();
+    if args.fit_rows == Some(true) && args.action != EditTableAction::SetCells {
+        done.warnings.push(format!(
+            "fit_rows is for set_cells; {} ignored it: call the action fit_rows",
+            args.action.as_str()
+        ));
+    }
     ToolResult::done(done)
 }
 
@@ -247,6 +253,10 @@ impl EditTableEdit<'_> {
         let frame = Spot::of(found, None);
         let record = frame.record(working, PROVENANCE_TAG)?;
         let mut changed = vec![Value::from(address.clone())];
+        // the deck the written text's rows are measured on, to say which it made taller
+        let on_slide = matches!(found.sheet, Sheet::Slide(_));
+        let writes = self.args.action == EditTableAction::SetCells && on_slide;
+        let before = if writes { Some(working.deck_now()?) } else { None };
         let Acted {
             after,
             moved,
@@ -254,6 +264,7 @@ impl EditTableEdit<'_> {
             summary,
             extra,
             warnings,
+            written,
         } = self.act(working, record.as_ref(), &address, &mut changed)?;
         if after != record {
             frame.store(working, PROVENANCE_TAG, after.as_ref())?;
@@ -264,9 +275,23 @@ impl EditTableEdit<'_> {
                 frame.store(working, FACTS_TAG, facts.as_ref())?;
             }
         }
+        let frame_h = match (&before, self.args.fit_rows) {
+            (Some(_), Some(true)) if !written.is_empty() => Some(self.fit_written(working, &address, &written)?),
+            _ => None,
+        };
         let element = table_in(working, &found.part, &found.local)?;
         let table = table_of(&element).ok_or_else(|| ToolError::internal("the frame holds no table", WHERE))?;
-        let mut data = table_json(working.deck(), &address, table)?;
+        let mut data = match frame_h {
+            Some((from, to)) => json!({"address": address, "frame_h": {"from": from, "to": to}}),
+            None => table_json(working.deck(), &address, table)?,
+        };
+        if let (Some(data), Some(before)) = (data.as_object_mut(), before.filter(|_| !written.is_empty())) {
+            working.reads_design(&found.part);
+            let decks = (&before, &working.deck_now()?);
+            if let Some(rows) = row_changes(decks, &address, &written, self.measuring) {
+                data.insert("row_changes".into(), rows);
+            }
+        }
         if let (Some(data), Some(extra)) = (data.as_object_mut(), extra) {
             if extra.get("unchanged") == Some(&Value::Bool(true)) {
                 changed.clear();
@@ -295,6 +320,8 @@ struct Acted {
     extra: Option<Map<String, Value>>,
     /// The reply's warnings.
     warnings: Vec<String>,
+    /// The cells `set_cells` wrote.
+    written: Vec<(usize, usize)>,
 }
 
 impl Acted {
@@ -306,6 +333,7 @@ impl Acted {
             summary: None,
             extra: None,
             warnings: Vec::new(),
+            written: Vec::new(),
         }
     }
 
@@ -333,6 +361,7 @@ impl EditTableEdit<'_> {
                 let written = self.set_cells(working, cells, changed, &mut notes)?;
                 let mut acted = Acted::new(after_cells(record, &written), None, Vec::new());
                 acted.warnings = notes;
+                acted.written = written;
                 acted
             }
             EditTableAction::InsertRow => {
@@ -549,8 +578,8 @@ impl EditTableEdit<'_> {
     }
 
     /// `fit_rows` on the rows `chosen`: each set to its text's height, the frame to the rows'
-    /// sum as drawn -- a chosen row its text's height, any other the taller of its stored and
-    /// its text's (`before`, the stored heights).
+    /// sum as drawn, any other row its stored height or what its text needs (`before`, the stored
+    /// heights).
     fn fit_named(
         &self,
         working: &mut Working,
@@ -560,33 +589,46 @@ impl EditTableEdit<'_> {
     ) -> Result<(), ToolError> {
         let found = self.found;
         working.reads_design(&found.part);
-        let measured = table_text_heights(&working.deck_now()?, address, self.measuring)
-            .filter(|h| h.len() == before.len())
-            .unwrap_or_else(|| vec![0; before.len()]);
-        let drawn: i64 = measured
+        let needs = table_needs(&working.deck_now()?, address, self.measuring).unwrap_or_default();
+        let stated: Vec<i64> = before
             .iter()
-            .zip(before)
             .enumerate()
-            .map(|(k, (text, stored))| {
-                if chosen.contains(&k) {
-                    *text
-                } else {
-                    (*stored).max(*text)
-                }
-            })
-            .sum();
-        let heights: Vec<(usize, i64)> = measured
+            .map(|(k, stored)| if chosen.contains(&k) { 0 } else { *stored })
+            .collect();
+        let drawn = row_heights(&needs, &stated);
+        let heights: Vec<(usize, i64)> = drawn
             .iter()
+            .copied()
             .enumerate()
             .filter(|(k, _)| chosen.contains(k))
-            .map(|(k, text)| (k, *text))
             .collect();
         change_shape(working, &found.part, &found.local, |shape, _| {
             with_table(shape, |table| model::set_row_heights(table, &heights));
-            set_frame_extent(shape, None, Some(drawn));
+            set_frame_extent(shape, None, Some(drawn.iter().sum()));
             Some(())
         })?;
         Ok(())
+    }
+
+    /// The rows the cells `written` stand in set to their text's height: the frame's height before
+    /// and after, points.
+    fn fit_written(
+        &self,
+        working: &mut Working,
+        address: &str,
+        written: &[(usize, usize)],
+    ) -> Result<(Value, Value), ToolError> {
+        let element = table_in(working, &self.found.part, &self.found.local)?;
+        let table = table_of(&element).ok_or_else(|| ToolError::internal("the frame holds no table", WHERE))?;
+        let regions = model::regions(table);
+        let mut rows: Vec<usize> = Vec::new();
+        for &(row, column) in written {
+            let region = regions.iter().find(|r| (r.top, r.left) == (row, column));
+            rows.extend(row..=region.map_or(row, |r| r.bottom));
+        }
+        self.fit_named(working, address, &rows, &model::row_heights(table))?;
+        let after = table_in(working, &self.found.part, &self.found.local)?;
+        Ok((pt(frame_height(&element)), pt(frame_height(&after))))
     }
 
     /// `fit_rows` (0.1's `_fit_rows_action`): each row named (every row by default) set to
@@ -706,18 +748,15 @@ impl EditTableEdit<'_> {
     /// height (a minimum) or its text's, where more; the stored heights off a slide.
     fn frame_to_rows(&self, working: &mut Working) -> Result<(), ToolError> {
         let found = self.found;
-        let text = if matches!(found.sheet, Sheet::Slide(_)) {
+        let needs = if matches!(found.sheet, Sheet::Slide(_)) {
             working.reads_design(&found.part);
-            table_text_heights(&working.deck_now()?, &address(found), self.measuring)
+            table_needs(&working.deck_now()?, &address(found), self.measuring)
         } else {
             None
         };
         let element = table_in(working, &found.part, &found.local)?;
         let stored = table_of(&element).map(model::row_heights).unwrap_or_default();
-        let total: i64 = match text {
-            Some(text) if text.len() == stored.len() => stored.iter().zip(text).map(|(s, t)| (*s).max(t)).sum(),
-            _ => stored.iter().sum(),
-        };
+        let total: i64 = row_heights(&needs.unwrap_or_default(), &stored).iter().sum();
         change_shape(working, &found.part, &found.local, |shape, _| {
             set_frame_extent(shape, None, Some(total));
             Some(())
@@ -765,7 +804,8 @@ impl EditTableEdit<'_> {
             }
         }
         let (need_rows, need_columns) = block.size;
-        let mut acted = Acted::new(Some(block.record.clone()), Some(Moved::None), written);
+        let mut acted = Acted::new(Some(block.record.clone()), Some(Moved::None), written.clone());
+        acted.written = written;
         if top + need_rows < rows || need_columns < columns {
             acted.warnings.push(format!(
                 "from filled rows {top}-{}, columns 0-{} of a {rows}x{columns} table; the other cells keep their text",

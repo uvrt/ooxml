@@ -86,6 +86,21 @@ fn frame_of<'t>(slide: &'t str, local: &str) -> Option<&'t str> {
     slide.get(from..to)
 }
 
+/// 0.1's frame of the case `name`, as tall as its rows are where a cell over two of them needs
+/// more than they give (decision table-row-spans-2026-12-26).
+fn as_tall(name: &str, written: &str) -> String {
+    let written = one_stamp_prefix(written);
+    match name {
+        "insert_in_merge" => written.replace("cy=\"2103120\"", "cy=\"2194560\""),
+        "insert_at_merge_top" => written.replace("cy=\"2103120\"", "cy=\"2560320\""),
+        "heights_merged" => written.replace("cy=\"1737360\"", "cy=\"2194560\""),
+        _ => written,
+    }
+}
+
+/// The cases whose text makes a row taller.
+const TALLER: [&str; 1] = ["cells_position"];
+
 #[test]
 fn tables_are_edited_as_0_1_edits_them() {
     let cases: Vec<Value> = serde_json::from_str(REFERENCE).unwrap();
@@ -111,12 +126,15 @@ fn tables_are_edited_as_0_1_edits_them() {
             assert_eq!(error.field(), expected["error"]["field"].as_str(), "{name}");
             continue;
         }
-        let reply = reply.unwrap_or_else(|e| panic!("{name}: {}", e.message()));
+        let mut reply = reply.unwrap_or_else(|e| panic!("{name}: {}", e.message()));
+        // the rows a text made taller, which 0.1 did not tell (decision text-room-2026-12-26)
+        let rows = reply["data"].as_object_mut().unwrap().remove("row_changes");
+        assert_eq!(rows.is_some(), TALLER.contains(&name), "{name}: {rows:?}");
         assert_eq!(reply["summary"], expected["summary"], "{name}");
         assert_eq!(reply["changed"], expected["changed"], "{name}");
         assert_eq!(reply["data"], expected["data"], "{name}");
         if let Some(written) = case["frame"].as_str() {
-            assert_eq!(frame.as_deref(), Some(one_stamp_prefix(written).as_str()), "{name}");
+            assert_eq!(frame.as_deref(), Some(as_tall(name, written).as_str()), "{name}");
         }
     }
 }
@@ -154,12 +172,7 @@ fn tables_are_sized_formatted_and_styled_as_0_1_does_it() {
         assert_eq!(reply["changed"], expected["changed"], "{name}");
         assert_eq!(reply["data"], expected["data"], "{name}");
         if let Some(written) = case["frame"].as_str() {
-            let mut written = one_stamp_prefix(written);
-            if name == "heights_merged" {
-                // the cell over two rows takes the room its text needs (table-row-spans-2026-12-26)
-                written = written.replace("cy=\"1737360\"", "cy=\"2194560\"");
-            }
-            assert_eq!(frame.as_deref(), Some(written.as_str()), "{name}");
+            assert_eq!(frame.as_deref(), Some(as_tall(name, written).as_str()), "{name}");
         }
     }
 }

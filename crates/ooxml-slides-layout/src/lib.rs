@@ -23,6 +23,7 @@
 //!   ([`diagram`]);
 //! - a slide's checks after an edit: each text body's fit, overflows, collisions, shapes off
 //!   the slide and empty placeholders ([`checks`]);
+//! - how much of a text fits its room, read off its lines ([`room`]);
 //! - a slide's design facts over its measured shapes: palette, like shapes and legends, empty
 //!   regions, alignment, vocabulary, text sizes, lines over text ([`facts`]).
 //!
@@ -44,6 +45,7 @@ pub mod layout_facts;
 pub mod naming;
 pub mod placeholder;
 pub mod resolve;
+pub mod room;
 pub mod text;
 pub mod text_chain;
 

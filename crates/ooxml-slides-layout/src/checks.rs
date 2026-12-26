@@ -15,6 +15,7 @@ use crate::fit::{fit_bodies_and_tables, fit_slide_bodies, Broken, Fitting, Table
 use crate::items::{items_of, tallest_line, Item, ItemKind, Rect};
 use crate::resolve::geometry::length_inside;
 use crate::resolve::{Kind, Layer, ResolvedSlide, SheetContext};
+use crate::room::{text_room, Height, NoRoom, Room};
 use ooxml_drawingml::layout::{dims, LineContent};
 use ooxml_drawingml::tree::Node;
 use ooxml_drawingml::units::{emu_to_px, px_to_emu};
@@ -80,6 +81,8 @@ pub struct FitFacts {
     pub broken: Vec<Broken>,
     /// The autofit that applies.
     pub autofit: Autofit,
+    /// Where the text overflows: how much of it fits, or why no number is told.
+    pub room: Option<Result<Room, NoRoom>>,
 }
 
 impl FitFacts {
@@ -261,6 +264,13 @@ pub fn fit_facts(fit: &TextFit, measure: &dyn DrawingMeasure) -> FitFacts {
     let overflow = (needed - available).max(0);
     let tallest = tallest_line(fit, measure) * 72.0 / 96.0;
     let slack = (TOLERANCE as i64).max((0.2 * tallest * 12700.0).round_ties_even() as i64);
+    let autofit = autofit_of(&body.properties.auto_fit);
+    let height = Height {
+        available,
+        insets,
+        allowance: true,
+    };
+    let room = (overflow > slack).then(|| room_of(fit, (autofit, needed, columns), height, measure));
     FitFacts {
         needed,
         available,
@@ -270,8 +280,25 @@ pub fn fit_facts(fit: &TextFit, measure: &dyn DrawingMeasure) -> FitFacts {
         margin_to_wrap: margin.filter(|_| wraps).map(emu),
         margin_to_break: unbroken.filter(|_| wraps).map(emu),
         broken: fit.broken.clone(),
-        autofit: autofit_of(&body.properties.auto_fit),
+        autofit,
+        room,
     }
+}
+
+/// How much of the text of `fit`, which overflows, fits its `height`; a shape that grows with its
+/// text (`needed`, EMU, as tall) holds all of it.
+fn room_of(
+    fit: &TextFit,
+    (autofit, needed, columns): (Autofit, i64, usize),
+    height: Height,
+    measure: &dyn DrawingMeasure,
+) -> Result<Room, NoRoom> {
+    if autofit != Autofit::Shape {
+        return text_room(&fit.layout, height, measure);
+    }
+    let whole = (fit.frame.extent_width, fit.frame.extent_height) == fit.outer;
+    let simple = whole && fit.layout.body.properties.vert == "horz" && columns == 1;
+    Err(NoRoom::Grows(simple.then_some(needed)))
 }
 
 /// The fit of the shape at `path` of the slide `sheet` is the context of (resolved as
@@ -309,6 +336,7 @@ pub fn shape_fit(
         margin_to_break: None,
         broken: Vec::new(),
         autofit,
+        room: None,
     })
 }
 

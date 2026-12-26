@@ -93,8 +93,14 @@ fn a_cell_is_written_keeping_its_formatting_and_the_table_stamped() {
         measuring: crate::checks::Measuring::at(ooxml_slides_layout::fields::Clock::from_unix(0), repo_office()),
         language: "en-US",
     };
-    // a cell gets no fit of its own (0.1's `_fit_of` fits shapes only)
-    assert_eq!(edit.prepare(&mut working).unwrap(), json!({"fits": {}, "warnings": []}));
+    // a cell gets no fit of its own (0.1's `_fit_of` fits shapes only), its row its height
+    let told = edit.prepare(&mut working).unwrap();
+    assert_eq!((&told["fits"], &told["warnings"]), (&json!({}), &json!([])));
+    let row = &told["row_changes"]["257.c8060F849-39B1-F422-EA22-77B9CEA0B107"][0];
+    assert_eq!(
+        (&row["row"], &row["set_by"], &row["was"]),
+        (&json!(1), &json!("cell1,0"), &json!(29.2))
+    );
     let parts = working.finish().unwrap().trees();
     let written = xml(&parts[0].1);
     assert!(

@@ -356,6 +356,50 @@ so and there is no undo step.
 {"doc": "d1", "targets": ["256.4", "256.5"], "from": "d:areas/#1:#2", "text": "{name}\n{score}"}
 ```
 
+### How much text fits
+
+A text that overflows says how much of it fits, in `checks`' `overflows`, in `check` and in
+`ppt_set_text`'s `fits`:
+
+```json
+{"fits": false, "needed": 95.0, "available": 60.0, "lines": [5], "overflow": 35.0,
+ "room": {"characters": 52, "lines": 2, "at": 18.0}, "cut": 114}
+```
+
+The text cut at or before `characters` fits; other words of as many characters may take a line
+more. Characters are counted as typed: every Unicode character, a paragraph's end (`\n`) and a
+line break (`\v`) one each; a count never falls inside a letter with its accents or an emoji.
+The number may be low by a line where one paragraph mixes sizes, and by up to three where the
+text stands in columns. `no_room` says why there is none: a shape that grows with its text, stacked
+letters, or a box too low for one line.
+
+`set_cells`, and `ppt_set_text` on cells, tell the rows whose height the text changed, as PowerPoint
+draws them (the table's `heights` are the stored minimums):
+
+```json
+"row_changes": [{"row": 1, "height": 79.2, "was": 21.6, "set_by": "cell1,1", "next": 36.0, "cut": 98}]
+```
+
+`set_by` is the cell whose text sets the height (left out where the stored height does), `next` the
+height without it, `cut` the characters it must lose for the old height. `ppt_set_text` gives them
+by table (`{"256.7": [...]}`). At most 40 rows a table; a last `{"more": n}` counts the rest.
+`set_cells` with `fit_rows: true` also stores the written rows' heights, in the same undo step, and
+answers with `row_changes` and the frame's height (`frame_h`) without the table.
+
+Before anything is written, `ppt_read_slides` with `detail: "room"` tells about how much text
+`targets` hold -- shapes, cells (`256.7/cell1,1`) or a table's columns (`256.7/col2`) -- at their own
+size or at `size`:
+
+```json
+{"doc": "d1", "detail": "room", "targets": ["256.7/col1"], "size": 12}
+{"target": "256.7/col1", "per_line": 38, "from": "the text there now",
+ "rows": [{"row": 0, "to": 4, "room": {"characters": 36, "lines": 1, "at": 12.0}}]}
+```
+
+For a cell or a row it is what keeps the row as tall as it is drawn now. It is an estimate: the place
+is filled with the text there now, where that has four words or more, else with a sample sentence in
+its language (English where there is none for it), and laid out.
+
 ### Tables from data
 
 `ppt_add_table` and `ppt_edit_table`'s `set_cells` take a table's text from a source, as

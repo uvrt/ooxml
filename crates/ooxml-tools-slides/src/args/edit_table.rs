@@ -130,6 +130,8 @@ pub struct EditTable {
     /// set_widths/set_heights: one per column/row (or per columns/rows).
     #[arg(minimum = 0, maximum = 10000)]
     pub sizes: Option<Vec<f64>>,
+    /// set_cells: also fit the written rows to their text; the table is then not returned.
+    pub fit_rows: Option<bool>,
     /// format_cells, set_heights, fit_rows: rows from 0. Default all.
     #[arg(minimum = 0, maximum = 10000)]
     pub rows: Option<Vec<i64>>,

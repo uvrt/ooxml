@@ -15,7 +15,8 @@ the deck as PowerPoint will show it, with shape addresses:
 
 | Fact | Where | What it says |
 |---|---|---|
-| `overflows` | every changing call, `check` | text that does not fit its box: `needed`, `available`, `overflow` in points |
+| `overflows` | every changing call, `check` | text that does not fit its box: `needed`, `available`, `overflow` in points; `room`, how much of it fits (`characters`, `lines`, `at` a size), and `cut`, the characters to lose; or `no_room`, why no number is told |
+| `row_changes` | `set_cells`, `ppt_set_text` on cells | the table rows the text made taller or shorter, as PowerPoint draws them: `height`, `was`, `set_by` (the cell that sets it), `next` (the height without that cell), and where a row grew `cut` (the characters that cell must lose for the old height) |
 | `within_allowance` | every changing call | over by less than the empty bottom of the last line: not an overflow (`allowance_note` says why) |
 | `near_wrap` | every changing call | a line with under 0.16 pt to spare: PowerPoint may break it where the measurement does not |
 | `broken_word` | every changing call (of the shapes and cells it wrote and the slides it made), `check` (every shape), a measured reply | a word too wide for its line, cut in two as PowerPoint cuts it: `shape` (a cell is `256.7/cell1,0`), `word`, `over` (pt). A box or column at least `over` wider keeps it whole (turned text: taller), as does smaller text. Web and mail addresses are left out; at most 12, `broken_word_total` counts them all |
