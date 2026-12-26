@@ -12,7 +12,7 @@ markdown_parse), DIR/data (DATA_SEEDS: made-up exports, for data_import), DIR/pi
 media part of them, for png_rows), DIR/jpeg (each JPEG of them and ooxml-prepare's test JPEGs,
 progressive ones included, after JPEG_LEAD, for jpeg_stream), DIR/tiff (ooxml-prepare's test
 TIFFs and any TIFF media part, for tiff_prepare), DIR/plan (PLAN_SEEDS, for prepare_plan and jpeg_encode)
-DIR/formula (the formulas Excel was measured with, for formula_calc) and DIR/path (PATH_SEEDS, for freeform_path)
+DIR/formula (the formulas Excel was measured with and FORMULA_SEEDS, for formula_calc) and DIR/path (PATH_SEEDS, for freeform_path)
 and DIR/svg (ooxml-oracle's made-up drawings, for svg_design), every distinct
 file once, none over 1 MiB.  Prints the count per kind as JSON.
 
@@ -38,6 +38,12 @@ FUZZ_MAX_LEN = 1 << 20
 #: and one-byte window.
 XML_SEEDS = (b"<?xml version='1.0'" + b" " * 4096 + b"?><a/>\0\0",)
 FORMULA_CASES = ROOT / "crates" / "ooxml-oracle" / "excel" / "observations" / "formulas-excel.json"
+#: formula_calc's own seeds, a formula to a line: fractions of more places after the slash than a
+#: 64-bit number has digits, which overflowed or were looked for without end.
+FORMULA_SEEDS = (
+    b'TEXT(1238.567,"""Q""0?????????/' + b"?" * 44 + b'")',
+    b"\n".join(b'TEXT(%s,"?/%s")' % (n, b"?" * places) for n in (b"3.3E-11", b"7E-13") for places in (20, 64, 200)),
+)
 # prepare_plan's inputs: width, height, tile, overlap, max_tiles (u32 little-endian each).
 PLAN_SEEDS = tuple(
     b"".join(v.to_bytes(4, "little") for v in seed)
@@ -186,6 +192,8 @@ def fuzz_seeds(out: Path) -> dict[str, int]:
     for cases in json.loads(FORMULA_CASES.read_text(encoding="utf-8"))["groups"].values():
         for i in range(0, len(cases), 8):  # a line a cell
             keep("formula", "\n".join(case[0] for case in cases[i:i + 8]).encode())
+    for data in FORMULA_SEEDS:
+        keep("formula", data)
     for path in sorted((ROOT / "crates" / "ooxml-prepare" / "tests" / "data").glob("**/*.jpg")):
         keep("jpeg", JPEG_LEAD + path.read_bytes())
     for path in sorted((ROOT / "crates" / "ooxml-prepare" / "tests" / "data" / "tiff").glob("*.tif")):

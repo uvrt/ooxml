@@ -349,12 +349,17 @@ fn trim_fraction(text: &str) -> &str {
     }
 }
 
+/// The decimals of the longest `f64` (the smallest there is); every one after them is a zero.
+/// `format!` takes no more than 65,535, and a format code may ask for them.
+const MOST_DECIMALS: usize = 1074;
+
 /// `round(value, digits)`: the decimal nearest the exact value, ties to even, read back.
 #[must_use]
 pub fn round(value: f64, digits: usize) -> f64 {
     if !value.is_finite() {
         return value;
     }
+    let digits = digits.min(MOST_DECIMALS);
     format!("{value:.digits$}").parse().unwrap_or(value)
 }
 
@@ -367,11 +372,26 @@ pub fn fixed(value: f64, digits: usize) -> String {
     if value.is_infinite() {
         return if value > 0.0 { "inf".into() } else { "-inf".into() };
     }
-    format!("{value:.digits$}")
+    let written = digits.min(MOST_DECIMALS);
+    let zeros = "0".repeat(digits - written);
+    format!("{value:.written$}{zeros}")
 }
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn decimals_past_those_a_number_has_are_zeros() {
+        for value in [0.1, -2.5, 5e-324, f64::MAX] {
+            let exact = format!("{value:.1074}");
+            assert_eq!(super::fixed(value, 1074), exact);
+            assert_eq!(
+                super::fixed(value, 70_000),
+                format!("{exact}{}", "0".repeat(70_000 - 1074))
+            );
+            assert_eq!(super::round(value, 70_000).to_bits(), value.to_bits());
+        }
+    }
+
     #[test]
     fn number_text_writes_whole_numbers_as_the_exact_format_does() {
         let mut seed: u64 = 7;

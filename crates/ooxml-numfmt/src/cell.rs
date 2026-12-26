@@ -18,6 +18,7 @@
 use crate::code::{sections, tokens, Token, TokenKind};
 use crate::dates::code_names;
 use crate::locale::Locale;
+use crate::number::zero_padded;
 
 /// A cell's value, as [`cell_text`] takes it.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -409,6 +410,22 @@ fn is_comma(t: &Token) -> bool {
     t.kind == TokenKind::Literal && t.text == ","
 }
 
+/// For each token, whether nothing but commas stands from it to the next digit placeholder or the
+/// end: read once from the end, as a code may be one long run of commas.
+fn commas_to_digit(section: &[Token]) -> Vec<bool> {
+    let mut only_commas = true;
+    let mut out: Vec<bool> = section
+        .iter()
+        .rev()
+        .map(|token| {
+            only_commas = is_digit(token) || (only_commas && is_comma(token));
+            only_commas
+        })
+        .collect();
+    out.reverse();
+    out
+}
+
 fn pattern(section: &[Token]) -> Pattern<'_> {
     let mut p = Pattern::default();
     let first = section.iter().position(is_digit).unwrap_or(section.len());
@@ -424,6 +441,7 @@ fn pattern(section: &[Token]) -> Pattern<'_> {
         .get(..mantissa_end)
         .and_then(|s| s.iter().rposition(is_digit))
         .unwrap_or(last);
+    let commas_to_digit = commas_to_digit(section);
     for (i, token) in section.iter().enumerate() {
         if i < first {
             p.prefix.push(token);
@@ -455,10 +473,7 @@ fn pattern(section: &[Token]) -> Pattern<'_> {
                 p.grouping = true;
             } else {
                 // commas before the point that end the integer part scale it
-                let rest_is_scale = section
-                    .get(i..)
-                    .is_some_and(|r| r.iter().take_while(|t| !is_digit(t)).all(is_comma));
-                if rest_is_scale && point.is_some_and(|pt| pt > i) {
+                if commas_to_digit.get(i) == Some(&true) && point.is_some_and(|pt| pt > i) {
                     p.scale += 1;
                 }
             }
@@ -633,7 +648,8 @@ fn digits(value: f64, section: &[Token], signed: bool, locale: &Locale) -> Strin
             ""
         };
         out.push_str(&mark.text[..1]);
-        out.push_str(&format!("{sign}{:0width$}", shift.unsigned_abs()));
+        out.push_str(sign);
+        out.push_str(&zero_padded(i64::from(shift.unsigned_abs()), width));
         (out, magnitude != 0.0)
     } else {
         let (whole, decimals) = rounded(magnitude, places);
@@ -664,6 +680,15 @@ fn fraction_slash(section: &[Token]) -> Option<usize> {
 /// shows, 1073741824.5 through `?/?` shows 1073741825/1, 2147483647 itself shows `####`).
 const CHOSEN_NUMERATOR_MOST: f64 = 2_147_483_647.0;
 
+/// The most digits a denominator Excel chooses is looked for with: a `u64` holds every number
+/// of 19. A code of more places is searched no further, only filled out to its places.
+const CHOSEN_DENOMINATOR_DIGITS: usize = 19;
+
+/// The largest denominator of `places` digits, at most [`CHOSEN_DENOMINATOR_DIGITS`] of them.
+fn largest_denominator(places: usize) -> u64 {
+    (0..places.min(CHOSEN_DENOMINATOR_DIGITS)).fold(0, |most, _| most * 10 + 9)
+}
+
 /// The fraction Excel shows of `x` (0 <= x, the fractional part or, without an integer part,
 /// the whole value) over a denominator of at most `most` digits' worth: `(numerator,
 /// denominator)`, `None` past [`CHOSEN_NUMERATOR_MOST`].
@@ -674,6 +699,10 @@ const CHOSEN_NUMERATOR_MOST: f64 = 2_147_483_647.0;
 /// `most` and whose numerator fits. That is not always the nearest fraction (0.6045196759
 /// shows 26/43, not 55/91), and a value the doubles carry a little off an exact fraction may
 /// step past it (0.4375 through `# ?/?` shows 4/9).
+///
+/// It ends for every `x` and `most`: `y` is at least 1 after the first step, so each
+/// denominator is at least the sum of the two before it, and the search is over at the first
+/// one a `u64` does not hold (the 94th at the latest, as Fibonacci's numbers grow).
 fn chosen_fraction(x: f64, most: u64) -> Option<(u64, u64)> {
     if x >= CHOSEN_NUMERATOR_MOST {
         return None;
@@ -693,10 +722,12 @@ fn chosen_fraction(x: f64, most: u64) -> Option<(u64, u64)> {
         }
         y = 1.0 / rest;
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let next = denominator.saturating_mul(y.floor() as u64).saturating_add(before);
-        if next > most {
+        let next = denominator
+            .checked_mul(y.floor() as u64)
+            .and_then(|d| d.checked_add(before));
+        let Some(next) = next.filter(|d| *d <= most) else {
             return Some(best);
-        }
+        };
         let Some(n) = numerator(next) else {
             return Some(best);
         };
@@ -764,6 +795,11 @@ fn refs(tokens: Option<&[Token]>) -> Vec<&Token> {
     tokens.unwrap_or_default().iter().collect()
 }
 
+/// A denominator written as a number, as the code writes it.
+fn written_out(denominator: &[&Token]) -> String {
+    denominator.iter().map(|t| t.text.as_str()).collect()
+}
+
 fn fraction_pattern(section: &[Token], slash: usize) -> FractionPattern<'_> {
     let before = section.get(..slash).unwrap_or_default();
     let after = section.get(slash + 1..).unwrap_or_default();
@@ -797,12 +833,8 @@ fn fraction_pattern(section: &[Token], slash: usize) -> FractionPattern<'_> {
         .unwrap_or(after.len());
     let denominator = refs(after.get(..end));
     let fixed = if fixed_number {
-        denominator
-            .iter()
-            .map(|t| t.text.as_str())
-            .collect::<String>()
-            .parse()
-            .ok()
+        // (one of more digits than a `u64` holds is as far past any numerator shown)
+        Some(written_out(&denominator).parse().unwrap_or(u64::MAX))
     } else {
         None
     };
@@ -833,10 +865,7 @@ fn fraction(value: f64, section: &[Token], slash: usize, signed: bool) -> Option
             clippy::cast_sign_loss
         )]
         Some(d) => ((part * d as f64 + 0.5).floor() as u64, d),
-        None => {
-            let digits = u32::try_from(p.denominator.len()).unwrap_or(1);
-            chosen_fraction(part, 10u64.pow(digits) - 1)?
-        }
+        None => chosen_fraction(part, largest_denominator(p.denominator.len()))?,
     };
     if p.fixed.is_some() && n > FIXED_NUMERATOR_MOST {
         return None;
@@ -867,7 +896,7 @@ fn fraction(value: f64, section: &[Token], slash: usize, signed: bool) -> Option
         }
         out.push('/');
         if p.fixed.is_some() {
-            out.push_str(&d.to_string());
+            out.push_str(&written_out(&p.denominator));
         } else {
             out.push_str(&fill_left(&p.denominator, &d.to_string()));
         }
@@ -1020,7 +1049,7 @@ fn moment(value: f64, section: &[Token], names: &crate::DateNames, locale: &Loca
     let day = excel_day(serial, date1904);
     let mut out = String::new();
     let mut after_point = false;
-    let mut sub_text = format!("{sub:0fraction_digits$}");
+    let mut sub_text = zero_padded(sub, fraction_digits);
     for token in section {
         let low = token.text.to_lowercase();
         match token.kind {
@@ -1032,7 +1061,7 @@ fn moment(value: f64, section: &[Token], names: &crate::DateNames, locale: &Loca
                     Some('m') => clock.seconds / 60,
                     _ => clock.seconds,
                 };
-                out.push_str(&format!("{total:0width$}", width = low.len()));
+                out.push_str(&zero_padded(total, low.len()));
             }
             TokenKind::AmPm => {
                 let (am, pm) = token.text.split_once('/').unwrap_or(("AM", "PM"));
@@ -1055,7 +1084,7 @@ fn moment(value: f64, section: &[Token], names: &crate::DateNames, locale: &Loca
 
 #[cfg(test)]
 mod tests {
-    use super::{cell_text, CellValue};
+    use super::{cell_text, chosen_fraction, CellValue};
     use crate::EN_US;
 
     fn shown(value: CellValue<'_>, code: &str) -> Option<String> {
@@ -1123,5 +1152,120 @@ mod tests {
         assert_eq!(n(1_073_741_824.5, "?/?").unwrap(), "1073741825/1");
         assert_eq!(n(123_456_789.123, "??/??").unwrap(), "987654313/8 ");
         assert!(n(2_147_483_647.0, "?/?").is_none());
+    }
+
+    /// As many places as a code has: past 19 the search goes no further, and the denominator's
+    /// places are filled as any others.
+    #[test]
+    fn a_fraction_of_any_number_of_places_is_found() {
+        for value in [3.3e-11, 7e-13, 1.2e-19, 1e-300, 1.0 / 3.0, 0.567, 1238.567] {
+            let with = |places: usize| shown(CellValue::Number(value), &format!("?/{}", "?".repeat(places))).unwrap();
+            let most = with(19);
+            for places in [20, 21, 63, 64, 100, 200, 70_000] {
+                let width = most.find('/').unwrap() + 1 + places;
+                let spaces = " ".repeat(width - most.len());
+                assert_eq!(with(places), format!("{most}{spaces}"), "{value} {places}");
+            }
+        }
+        let one = |value: f64, places: usize| {
+            let text = shown(CellValue::Number(value), &format!("?/{}", "?".repeat(places))).unwrap();
+            text.trim_end().to_owned()
+        };
+        assert_eq!(one(3.3e-11, 64), "262144/7943757575757575");
+        assert_eq!(one(7e-13, 64), "4096/5851428571428571");
+        // the largest denominators of 18 and of 19 digits
+        assert_eq!(one(1.2e-19, 18), "0/1");
+        assert_eq!(one(1.2e-19, 19), "1/8333333333333332992");
+        assert_eq!(one(1e-19, 20), "0/1");
+    }
+
+    /// The search ends without a limit of its own: at the first denominator a `u64` does not hold.
+    #[test]
+    fn the_search_for_a_fraction_ends_without_a_limit() {
+        let (done, wait) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut seed: u64 = 7;
+            for x in [
+                3.3e-11,
+                7e-13,
+                5e-324,
+                1e-300,
+                1e-20,
+                0.618_033_988_749_894_9,
+                0.0,
+                1e9 + 0.1,
+            ] {
+                assert!(chosen_fraction(x, u64::MAX).is_some());
+            }
+            for _ in 0..100_000 {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                let x = f64::from_bits(seed).abs();
+                if x.is_finite() {
+                    chosen_fraction(x, u64::MAX);
+                }
+            }
+            done.send(()).unwrap();
+        });
+        let ended = wait.recv_timeout(std::time::Duration::from_secs(60));
+        assert!(ended.is_ok(), "the search does not end");
+    }
+
+    #[test]
+    fn a_denominator_written_with_more_digits_than_a_u64_holds_is_past_every_numerator() {
+        let n = |value: f64| shown(CellValue::Number(value), &format!("# ?/1{}", "0".repeat(30)));
+        assert!(n(0.5).is_none());
+        assert_eq!(n(2.0).unwrap(), format!("2{}", " ".repeat(34)));
+        assert_eq!(
+            shown(CellValue::Number(0.0), "?/100000000000000000000").unwrap(),
+            "0/100000000000000000000"
+        );
+    }
+
+    /// Each comma of a run was followed to the run's end: 100,000 of them took 20 seconds.
+    #[test]
+    fn a_code_of_very_many_commas_is_read_once() {
+        let (done, wait) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let code = |end: &str| format!("0{}{end}", ",".repeat(400_000));
+            let written = [code(".0"), code("0.0")].map(|c| shown(CellValue::Number(1.5), &c));
+            done.send(written).unwrap();
+        });
+        let written = wait.recv_timeout(std::time::Duration::from_secs(60));
+        assert_eq!(written.unwrap(), [Some("1.5".into()), Some("00.0".into())]);
+    }
+
+    /// `format!` takes a width of at most 65,535.
+    #[test]
+    fn a_code_of_very_many_places_is_written() {
+        let places = 70_000;
+        let zeros = |n: usize| "0".repeat(n);
+        let n = |value: f64, code: &str| shown(CellValue::Number(value), code).unwrap();
+        assert_eq!(
+            n(1200.0, &format!("0.0E+{}", zeros(places))),
+            format!("1.2E+{}3", zeros(places - 1))
+        );
+        assert_eq!(
+            n(0.5, &format!("[{}]", "h".repeat(places))),
+            format!("{}12", zeros(places - 2))
+        );
+        assert_eq!(
+            n(0.0, &format!("ss.{}", zeros(places))),
+            format!("00.{}", zeros(places))
+        );
+        assert_eq!(
+            n(1.5, &format!("0.{}", zeros(places))),
+            format!("1.5{}", zeros(places - 1))
+        );
+        let chart = |code: &str| crate::format_number(1200.0, Some(code), &EN_US);
+        assert_eq!(
+            chart(&format!("0.0E+{}", zeros(places))),
+            format!("1.2E+{}3", zeros(places - 1))
+        );
+        assert_eq!(
+            chart(&format!("0.{}", zeros(places))),
+            format!("1200.{}", zeros(places))
+        );
     }
 }
