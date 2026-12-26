@@ -9,7 +9,8 @@ use crate::names::{category_names, series_names};
 use crate::style::{ChartStyleEdit, StyleAction};
 use crate::ChartWords;
 use ooxml_chart::data::{
-    chart_data, point_colour, series_elements, series_shows, shown_as_percentages, Point, Shows, Unreadable,
+    chart_data, point_colour, series_elements, series_plots, series_shows, shown_as_percentages, Point, Shows,
+    Unreadable,
 };
 use ooxml_chart::edit::SeriesFormat;
 use ooxml_tools::scales::ChartPoint;
@@ -112,12 +113,24 @@ pub fn scale_points(root: &Element, series: Option<usize>) -> Result<Vec<PointVa
 }
 
 /// What is said of the chart `address` some of whose `series` were coloured by value: which,
-/// where it has several; and that a legend no longer tells them apart, where it shows one.
+/// where it has several; and what a legend it shows no longer tells: several series apart, or
+/// the name of its only one (`legend_not_followed` in chart-point-markers.json).
 #[must_use]
 pub fn coloured_series(root: &Element, address: &str, series: &[usize]) -> Vec<String> {
     let names = chart_data(root).map(|data| series_names(&data)).unwrap_or_default();
-    if names.len() < 2 || series.is_empty() {
+    if series.is_empty() {
         return Vec::new();
+    }
+    let legend = child(root, "chart").and_then(|c| child(c, "legend")).is_some();
+    if names.len() < 2 {
+        // (a pie's lists its categories anyway)
+        let pie = |plot: &&str| matches!(*plot, "pie" | "pie3D" | "ofPie" | "doughnut");
+        if !legend || series_plots(root).iter().any(pie) {
+            return Vec::new();
+        }
+        return vec![format!(
+            "{address}: PowerPoint's legend lists the categories, each in its point's colour, not the series' name"
+        )];
     }
     let named = |at: &usize| {
         names
@@ -131,7 +144,7 @@ pub fn coloured_series(root: &Element, address: &str, series: &[usize]) -> Vec<S
     // (those a call before coloured too)
     let own_points = |(at, ser): &(usize, &Element)| series.contains(at) || child(ser, "dPt").is_some();
     let coloured = series_elements(root).into_iter().enumerate().filter(own_points).count();
-    if coloured > 1 && child(root, "chart").and_then(|c| child(c, "legend")).is_some() {
+    if coloured > 1 && legend {
         out.push(format!(
             "{address}: the legend tells its series apart by colours their points no longer have; to colour one series, \
              name it: {address}/series{}",

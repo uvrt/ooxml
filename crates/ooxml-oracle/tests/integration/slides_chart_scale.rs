@@ -234,6 +234,26 @@ fn several_series_are_named_and_one_can_be_coloured_alone() {
     assert!(none.to_string().contains("no series7"), "{none:#}");
 }
 
+/// PowerPoint lists the categories in the legend of a chart's only series once a point has its
+/// own look: said where the chart shows a legend that named the series.
+#[test]
+fn an_only_series_legend_is_said_to_list_the_categories() {
+    let deck = Deck::new();
+    for (kind, legend, said) in [("column", true, true), ("column", false, false), ("pie", true, false)] {
+        let more = if legend {
+            json!({"position": "bottom"})
+        } else {
+            json!({})
+        };
+        let data = json!([{"name": "Score", "values": [1.5, 4.5]}]);
+        let id = deck.chart(kind, json!(["A", "B"]), data, more);
+        assert_eq!(deck.xml().contains("<c:legend>"), legend, "{kind}");
+        let reply = deck.ok("style_by_value", json!({"doc": "d1", "scale": scale(json!([id]))}));
+        let told = warnings(&reply).contains("legend lists the categories");
+        assert_eq!(told, said, "{kind}, legend {legend}: {reply:#}");
+    }
+}
+
 #[test]
 fn a_line_alone_has_no_point_to_colour() {
     let deck = Deck::new();
@@ -363,6 +383,22 @@ fn a_fill_is_the_markers_where_only_they_show() {
     );
     let tool = call["tool"].as_str().unwrap().to_owned();
     deck.ok(&tool, call["arguments"].clone());
+    // the line's own colour stays; one that is no colour is not offered back
+    let style = json!({"fill": "#2E7D32", "line": "#C62828"});
+    let both = deck.edit(&line, "format_series", json!({"series": "Score", "style": style}));
+    let offered = &both["error"]["try_call"]["arguments"];
+    assert_eq!(offered["style"]["line"], json!("#C62828"), "{both:#}");
+    deck.ok("edit_chart", offered.clone());
+    let wrong = deck.edit(
+        &line,
+        "format_series",
+        json!({"series": "Score", "style": {"fill": "not a colour"}}),
+    );
+    assert_eq!(
+        wrong["error"]["try_call"]["arguments"]["action"],
+        json!("read"),
+        "{wrong:#}"
+    );
 }
 
 #[test]
@@ -416,4 +452,33 @@ fn a_shape_made_in_the_batch_is_a_target_of_a_scale() {
     let check = json!({"doc": "d1", "scale": scale(json!(["$tile"]))});
     let checked = deck.ok("check", check).to_string();
     assert!(!checked.contains("malformed"), "{checked}");
+}
+
+/// The slide drawn: bars, a dot chart's markers and a line's, each in its own value's colour,
+/// in the points' order.
+#[test]
+fn each_point_is_drawn_in_its_values_colour() {
+    let (low, middle, high) = ("A11D33", "B7791F", "1D7A5F");
+    let steps = json!([{"min": 1, "fill": low}, {"min": 2, "fill": middle}, {"min": 3, "fill": high}]);
+    let categories = json!(["Alpha", "Beta", "Gamma"]);
+    for kind in ["column", "dot", "line"] {
+        let deck = Deck::new();
+        let data = json!([{"name": "Score", "values": [2.5, 3.5, 1.5]}]);
+        let id = deck.chart(kind, categories.clone(), data, json!({}));
+        if kind == "line" {
+            let look = json!({"series": "Score", "style": {"marker": "circle", "marker_size": 9}});
+            assert_eq!(deck.edit(&id, "format_series", look)["ok"], json!(true));
+        }
+        let scale = json!({"steps": steps, "targets": [id]});
+        deck.ok("style_by_value", json!({"doc": "d1", "scale": scale}));
+        let drawn = crate::slides_add_svg::slides(&deck.s).remove(0).to_uppercase();
+        let mut fills: Vec<&str> = drawn
+            .split("FILL=\"#")
+            .skip(1)
+            .filter_map(|rest| rest.get(..6))
+            .filter(|hex| [low, middle, high].contains(hex))
+            .collect();
+        fills.dedup();
+        assert_eq!(fills, [middle, high, low], "{kind}");
+    }
 }

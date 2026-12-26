@@ -474,10 +474,19 @@ impl Plan<'_> {
                     "{}: a {kind} series is a line; colour it with line, or its markers with marker_fill",
                     self.args.target
                 );
-                let key = if look.line.is_some() && shows == Shows::MarkedLine {
-                    "marker_fill"
+                // a colour that is none would be refused in the call offered too
+                let given = [&look.fill, &look.line, &look.marker_fill];
+                let readable = |colour: &String| chart_colour(colour).is_ok();
+                if !given.into_iter().flatten().flatten().all(readable) {
+                    return Err(self.refuse(message));
+                }
+                // what the call states of the line or markers itself stays
+                let key = if look.line.is_none() {
+                    Some("line")
+                } else if shows == Shows::MarkedLine && look.marker_fill.is_none() {
+                    Some("marker_fill")
                 } else {
-                    "line"
+                    None
                 };
                 let error =
                     ToolError::refusal(Refusal::InvalidArguments, message, WayOut::call(self.with_fill_as(key)));
@@ -495,8 +504,8 @@ impl Plan<'_> {
             .map_or_else(|| self.chart_type().to_owned(), |t| (*t).to_owned())
     }
 
-    /// This call with its `fill` given as `key`.
-    fn with_fill_as(&self, key: &str) -> TryCall {
+    /// This call with its `fill` given as `key`, or left out.
+    fn with_fill_as(&self, key: Option<&str>) -> TryCall {
         let mut call = self.read.clone();
         let mut put = |name: &str, value: Option<Value>| {
             if let Some(value) = value {
@@ -520,7 +529,7 @@ impl Plan<'_> {
                 ("marker", given.marker.map(|m| Value::from(m.as_str()))),
                 ("marker_size", given.marker_size.map(Value::from)),
                 ("marker_fill", given.marker_fill.clone().map(Value::from)),
-                (key, given.fill.clone().map(Value::from)),
+                (key.unwrap_or_default(), key.and(given.fill.clone()).map(Value::from)),
             ] {
                 if let Some(value) = value {
                     style.insert(name.to_owned(), value);
