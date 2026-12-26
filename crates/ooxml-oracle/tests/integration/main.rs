@@ -31,6 +31,7 @@ mod slides_broken_word;
 mod slides_caps;
 mod slides_chart_scale;
 mod slides_checked;
+mod slides_contrast_told;
 mod slides_diagrams;
 mod slides_effects;
 mod slides_faces;

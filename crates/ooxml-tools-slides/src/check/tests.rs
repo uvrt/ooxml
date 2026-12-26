@@ -198,6 +198,48 @@ fn white_text_on_white_is_said_with_where_its_colour_comes_from() {
     assert!(none["data"].get("contrast_note").is_none());
 }
 
+/// A table with no style of two rows of one cell, 40 pt each, at the slide's top left: `cells`
+/// their fills and the colour of their text.
+fn plain_table(cells: [(&str, &str); 2]) -> String {
+    let rows: String = cells
+        .iter()
+        .map(|(fill, colour)| {
+            format!(
+                r#"<a:tr h="508000"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" sz="1200"><a:solidFill><a:srgbClr val="{colour}"/></a:solidFill></a:rPr><a:t>Berths</a:t></a:r></a:p></a:txBody><a:tcPr>{fill}</a:tcPr></a:tc></a:tr>"#
+            )
+        })
+        .collect();
+    format!(
+        r#"<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="9" name="Table"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="0" y="0"/><a:ext cx="2540000" cy="1016000"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr><a:tableStyleId>{{2D5ABB26-0587-4C30-8999-92F81FD0307C}}</a:tableStyleId></a:tblPr><a:tblGrid><a:gridCol w="2540000"/></a:tblGrid>{rows}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>"#
+    )
+}
+
+#[test]
+fn a_table_cell_is_held_to_its_fill_or_to_what_is_beneath_it_where_it_is_drawn() {
+    let contrast = |shapes: &str| {
+        let arguments = json!({"doc": "d1", "slides": [1], "include": [], "contrast": 4.5});
+        check_of(&with_first_slide(shapes), arguments)["data"].clone()
+    };
+    let solid = |hex: &str| format!(r#"<a:solidFill><a:srgbClr val="{hex}"/></a:solidFill>"#);
+    // a dark bar beneath the second row alone, black text through cells without a fill
+    let bar = format!(
+        r#"<p:sp><p:nvSpPr><p:cNvPr id="5" name="Bar"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="508000"/><a:ext cx="2540000" cy="508000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>{}</p:spPr></p:sp>"#,
+        solid("202020")
+    );
+    let found = contrast(&(bar.clone() + &plain_table([("", "000000"), ("", "000000")])));
+    let listed = found["contrast"].as_array().unwrap();
+    assert_eq!(listed.len(), 1, "{found}");
+    let shape = listed[0]["shape"].as_str().unwrap();
+    assert!(shape.ends_with(".9/cell1,0"), "{found}");
+    assert!(listed[0]["over"].as_str().unwrap().ends_with(".5"), "{found}");
+    // a fill of its own hides the bar; a picture's cannot be told
+    let filled = contrast(&(bar + &plain_table([("", "000000"), (&solid("FFFFFF"), "000000")])));
+    assert_eq!(filled["contrast"], json!([]), "{filled}");
+    let picture = r#"<a:blipFill><a:blip r:embed="rId99"/><a:stretch><a:fillRect/></a:stretch></a:blipFill>"#;
+    let unknown = contrast(&plain_table([(picture, "000000"), ("", "000000")]));
+    assert_eq!(unknown["contrast_unknown"][0]["over"], "fill", "{unknown}");
+}
+
 #[test]
 fn empty_paragraphs_between_text_are_listed_with_their_fix() {
     let deck = with_first_slide(&text_box(4, &["", "Apples", "", "Pears", "", "", "Plums", ""]));

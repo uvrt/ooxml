@@ -171,6 +171,19 @@ def _minimums(value: Any) -> "dict[str, float] | None":
     return {kind: found for kind in TEXT_KINDS}
 
 
+def _contrasts(text: Any, large: Any) -> "tuple[float | None, float | None]":
+    """``min_contrast`` and ``min_contrast_large`` as the host takes them; a ``ValueError`` for
+    anything else, here rather than at the first call."""
+    for name, given in (("min_contrast", text), ("min_contrast_large", large)):
+        if given is not None and (isinstance(given, bool) or not isinstance(given, (int, float))
+                                  or not 1 <= given <= 21):
+            raise ValueError(f"{name} {given!r}: a contrast ratio between 1 and 21 (4.5 is WCAG's), or None "
+                             "for no minimum")
+    if text is None and large is not None:
+        raise ValueError("min_contrast_large is large text's part of min_contrast; give min_contrast too")
+    return text, large
+
+
 def _catalogue_of(assets: Any) -> "tuple[str, str | None]":
     """``(folder, index)`` of the catalogue ``assets`` names: a folder's path, or an
     ``ooxml_edit`` ``FolderCatalogue``'s folder and index; a ``ValueError`` for anything else."""
@@ -187,7 +200,8 @@ def _catalogue_of(assets: Any) -> "tuple[str, str | None]":
                      "catalogue itself and calls no application object")
 
 
-def deck_format(*, min_text_size: "float | dict[str, float] | None" = None, assets: Any = None) -> Any:
+def deck_format(*, min_text_size: "float | dict[str, float] | None" = None, min_contrast: "float | None" = None,
+                min_contrast_large: "float | None" = None, assets: Any = None) -> Any:
     """:data:`FORMAT` with the application's own settings -- never tool arguments, so the
     definitions the model is sent stay the same unless a setting adds a tool.  The settings go
     to the Rust host that holds the format's decks (:class:`.hosting.DeckHosting`):
@@ -200,6 +214,16 @@ def deck_format(*, min_text_size: "float | dict[str, float] | None" = None, asse
         toolbox = Toolbox(TOOLS, formats=[deck_format(min_text_size=12)], groups=GROUPS)
         deck_format(min_text_size={"body": 12, "table": 10, "chart": 10})
 
+    ``min_contrast`` (WCAG 2's ratio, 4.5 for its level AA): every changing call then reports the
+    text it left below it as ``contrast`` in its checks -- the text it wrote, and text whose
+    background it changed -- and does not repeat it in later calls; ``check`` without a ``contrast``
+    of its own, ``render``'s facts and ``save_document`` report against it too.
+    ``min_contrast_large`` is what large text (18 pt, or 14 pt bold) is held to; left out, two
+    thirds of ``min_contrast``, which is 3 for 4.5::
+
+        deck_format(min_contrast=4.5)
+        deck_format(min_contrast=7, min_contrast_large=4.5)
+
     ``assets``: the application's asset catalogue -- brand icons, logos -- as a folder and its
     index (``index.json`` or ``index.csv`` in it; :class:`ooxml_edit.tools.FolderCatalogue`'s
     format), given as the folder's path or as a ``FolderCatalogue``.  With one the toolbox
@@ -210,8 +234,9 @@ def deck_format(*, min_text_size: "float | dict[str, float] | None" = None, asse
         toolbox = Toolbox(TOOLS, formats=[deck_format(assets="brand-icons")], groups=GROUPS)
     """
     minimums = _minimums(min_text_size)
+    contrasts = _contrasts(min_contrast, min_contrast_large)
     catalogue = None if assets is None else _catalogue_of(assets)
-    host = DeckHosting(min_text_size=minimums, assets=catalogue)
+    host = DeckHosting(min_text_size=minimums, min_contrast=contrasts, assets=catalogue)
     tools: tuple[Any, ...] = ()
     if catalogue is not None:
         from ooxml_edit.tools.hosted import tool_of

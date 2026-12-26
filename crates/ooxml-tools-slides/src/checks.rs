@@ -7,16 +7,18 @@
 //! layout facts about the shapes the call touched (`layout`, judged by
 //! `ooxml_slides_layout::layout_facts`) and their text in faces typed off the theme
 //! (`non_theme_fonts`, [`typefaces`]) and symbols typed as their text (`latin_symbols`,
-//! [`glyphs`]) and words cut in two for want of width (`broken_word`), both of every shape on a check; the validation delta beside them; and a shape's fit
+//! [`glyphs`]), the text it left in low contrast ([`contrast`]) and words cut in two for want of width (`broken_word`), both of every shape on a check; the validation delta beside them; and a shape's fit
 //! as a reply states it ([`fit_json`], [`shape_fit`]).
 //!
 //! Must not: measure (`ooxml_slides_layout::checks` does) or change the deck.
 
+use crate::check::contrast::Shown;
 use crate::minimum::{TextMinimums, TEXT_KINDS};
 use crate::read::sheet::Sheet;
 use crate::slide_refs::{missing_slides, LISTED_NUMBERS, MISSING_SLIDES_NOTE};
 pub(crate) use broken::broken_json;
 use broken::{broken_words, wrote_at};
+pub use contrast::ContrastAsked;
 use ooxml_base::pyfmt::fixed6_trimmed;
 use ooxml_base::pyfmt::round2;
 use ooxml_fonts::{FaceResolver, OfficeTables};
@@ -287,7 +289,19 @@ impl Wanted {
     };
 }
 
-fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measured> {
+/// The shapes `touched` on the slide `entry` (a paragraph's or a run's address names its shape).
+fn shapes_on(entry: &SlideEntry, touched: &[String]) -> Vec<String> {
+    let on = touched.iter().filter(|a| slide_id_of(a) == Some(entry.id));
+    on.map(|a| a.split('/').next().unwrap_or_default().to_owned()).collect()
+}
+
+/// `entry` measured for what is `asked`, its text in low contrast gathered in `told`, where asked.
+fn measure(
+    deck: &Deck,
+    entry: &SlideEntry,
+    asked: &Asked<'_>,
+    told: Option<&mut contrast::Told<'_>>,
+) -> Option<Measured> {
     let slide = resolve_slide(deck, asked.measuring.office, entry).ok()??;
     let context = SheetContext::new(deck, asked.measuring.office, &entry.part).ok()??;
     let measure = asked.measuring.measure(deck);
@@ -302,6 +316,14 @@ fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measure
         .into_iter()
         .filter_map(|s| Some((s.path.clone(), format!("{}.{}", entry.id, s.local?))))
         .collect();
+    if let Some(told) = told {
+        told.slide(Shown {
+            entry,
+            slide: &slide,
+            context: &context,
+            sheet: &sheet,
+        });
+    }
     let names = Names::new(deck, entry);
     let found = charts::charts(deck, &entry.part, entry.id);
     let defaults = deck.properties().default_text_style.as_ref();
@@ -320,13 +342,7 @@ fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measure
         .collect();
     let overrides = size_overrides(&slide, &ids);
     let glyphs = glyphs::missing_glyphs(&slide, asked.measuring.office, &ids);
-    // the shapes touched on this slide (a paragraph's or a run's address names its shape)
-    let on_slide: Vec<String> = asked
-        .touched
-        .iter()
-        .filter(|a| slide_id_of(a) == Some(entry.id))
-        .map(|a| a.split('/').next().unwrap_or_default().to_owned())
-        .collect();
+    let on_slide = shapes_on(entry, asked.touched);
     let mut latin = glyphs::latin_symbols(&slide, asked.measuring.office, &ids);
     if !asked.touched.is_empty() {
         latin.retain(|l| on_slide.iter().any(|s| l.at.split('/').next() == Some(s.as_str())));
@@ -493,10 +509,23 @@ pub fn deck_checks(
     minimums: &TextMinimums,
     checked: (&Validation, &[Value]),
 ) -> Map<String, Value> {
+    let minimums = Minimums {
+        text: minimums,
+        contrast: None,
+    };
     deck_checks_of(deck, (touched, touched), measuring, minimums, checked)
 }
 
-/// [`deck_checks`], the words cut in two (`broken_word`) told only of `wrote`: the shapes and cells
+/// The application's minimums a changing call's checks hold its text to.
+#[derive(Clone, Copy)]
+pub struct Minimums<'a> {
+    /// Its sizes.
+    pub text: &'a TextMinimums,
+    /// Its contrast (`None`: no minimum, or the call changed nothing).
+    pub contrast: Option<ContrastAsked<'a>>,
+}
+
+/// [`deck_checks`], with the text the call left hard to read (`contrast`), and the words cut in two (`broken_word`) told only of `wrote`: the shapes and cells
 /// the call wrote and the slides it made (`s:257`, every shape of it), for a slide or a template it
 /// touched otherwise holds words that were cut before it.
 #[must_use]
@@ -504,7 +533,10 @@ pub fn deck_checks_of(
     deck: &Deck,
     (touched, wrote): (&[String], &[String]),
     measuring: Measuring<'_>,
-    minimums: &TextMinimums,
+    Minimums {
+        text: minimums,
+        contrast,
+    }: Minimums<'_>,
     (validate, renumbered): (&Validation, &[Value]),
 ) -> Map<String, Value> {
     let mut out = Map::new();
@@ -540,6 +572,7 @@ pub fn deck_checks_of(
     if !affects.is_empty() {
         out.insert("affects".into(), Value::Object(affects));
     }
+    let mut told = contrast.map(|asked| contrast::Told::new(deck, measuring, asked));
     let mut facts = Facts::default();
     // layout facts slide by slide in the order the call touched them, at most LAYOUT_LIMIT
     let mut layout: Vec<(u32, Vec<LayoutFact>)> = Vec::new();
@@ -553,7 +586,7 @@ pub fn deck_checks_of(
             layout_limit: wanted,
             boxes: false,
         };
-        if let Some(measured) = measure(deck, entry, &asked) {
+        if let Some(measured) = measure(deck, entry, &asked, told.as_mut()) {
             facts.add(&measured);
             layout.push((entry.id, measured.layout));
         }
@@ -561,6 +594,10 @@ pub fn deck_checks_of(
     facts.minimums = minimums.clone();
     facts.gone = missing_slides(deck, &wanted);
     facts.into(&mut out, Wanted::CHECKS);
+    if let Some(mut told) = told {
+        told.others(&wanted);
+        told.into(&mut out);
+    }
     let listed = listed_layout(touched, &layout);
     if !listed.is_empty() {
         out.insert("layout".into(), Value::from(listed));
@@ -637,7 +674,7 @@ pub fn facts(
         ..Facts::default()
     };
     for entry in ids.iter().filter_map(|id| deck.slide(*id)) {
-        if let Some(measured) = measure(deck, entry, &asked) {
+        if let Some(measured) = measure(deck, entry, &asked, None) {
             facts.add(&measured);
         }
     }
@@ -888,6 +925,7 @@ fn row_slack_json(shape: Value, table: &RowSlack) -> Value {
 
 mod broken;
 mod charts;
+mod contrast;
 pub(crate) mod glyphs;
 mod layout;
 mod text_facts;

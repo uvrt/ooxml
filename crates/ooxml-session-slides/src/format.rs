@@ -39,6 +39,7 @@ use ooxml_store::{Caller, OpTxn, Store};
 use ooxml_tools::problems::Validation;
 use ooxml_tools::roles::HostFacts;
 use ooxml_tools::{CallEnv, Holding, OpEffects, Tool, ToolError, ToolResult};
+use ooxml_tools_slides::checks::slide_id_of;
 use ooxml_tools_slides::{clock_at, DeckEdit, DeckEditor, Edited, FIND_ASSET};
 use serde_json::{Map, Value};
 use std::any::Any;
@@ -59,6 +60,10 @@ pub struct SlidesFormat {
     /// read with [`ooxml_tools_slides::text_minimums`]; never a tool argument): what the
     /// checks of the ported tools report text below. Empty: no minimum.
     pub min_text_size: ooxml_tools_slides::TextMinimums,
+    /// The application's minimum contrast (`deck_format(min_contrast=..., min_contrast_large=...)`,
+    /// never a tool argument): what a changing call, a check, a render's facts and a save report
+    /// text below. `None`: no minimum.
+    pub min_contrast: Option<ooxml_tools_slides::MinContrast>,
     /// What the host draws with ([`SlideRaster`], built once from the font folders it is
     /// handed): the faces an SVG picture's PNG fallback is drawn with. `None`: none (an
     /// SVG's text is then not drawn in its fallback).
@@ -74,13 +79,14 @@ pub struct SlidesFormat {
 }
 
 impl SlidesFormat {
-    /// The format with no asset catalogue, no minimum text size, no raster and no font
+    /// The format with no asset catalogue, no minimum text size or contrast, no raster and no font
     /// folder, its text measured with `office`.
     #[must_use]
     pub fn new(office: Arc<OfficeTables>) -> SlidesFormat {
         SlidesFormat {
             assets: false,
             min_text_size: ooxml_tools_slides::TextMinimums::default(),
+            min_contrast: None,
             raster: None,
             folders: None,
             office,
@@ -169,6 +175,7 @@ impl SlidesFormat {
             },
             presentation: deck.presentation().to_owned(),
             min_text_size: self.min_text_size.clone(),
+            min_contrast: self.min_contrast,
             raster: self.raster.clone(),
             office: Arc::clone(&self.office),
             checks,
@@ -284,6 +291,8 @@ pub struct SlidesDoc {
     /// The application's minimum text size by kind, as its format was made with: what the
     /// checks list `small_text` against.
     min_text_size: ooxml_tools_slides::TextMinimums,
+    /// The application's minimum contrast, as its format was made with.
+    min_contrast: Option<ooxml_tools_slides::MinContrast>,
     /// The host's raster, as its format was made with: the faces of an SVG's fallback.
     raster: Option<Arc<SlideRaster>>,
     /// The Office tables, as its format was made with.
@@ -468,12 +477,15 @@ impl SlidesDoc {
     /// tool: `ooxml_tools_slides::checks`), date fields laid out at the call's date (one for
     /// the whole call, #528; the epoch where the context names none, as a call's).
     /// `renumbered`: the slide numbers by reference the call kept current (`slide_numbers`);
-    /// `wrote`: the shapes, cells and new slides whose words cut in two are told (`broken_word`).
+    /// `wrote`: the shapes, cells and new slides whose words cut in two are told (`broken_word`);
+    /// `before`: the deck before the call and what the call changed of it, which its text's contrast
+    /// is told against (`None`: it changed nothing).
     fn checks_of(
         &self,
         deck: &Deck,
         renumbered: &[Value],
         (touched, wrote): (&[String], &[String]),
+        before: Option<(&Deck, &[Entry])>,
         context: &CallContext,
     ) -> Map<String, Value> {
         let clock = clock_at(context.date.as_deref().unwrap_or_default());
@@ -485,7 +497,21 @@ impl SlidesDoc {
             office: &self.office,
         };
         let checked = (&self.validation_of(deck), renumbered);
-        ooxml_tools_slides::checks::deck_checks_of(deck, (touched, wrote), measuring, &self.min_text_size, checked)
+        let contrast = self.min_contrast.zip(before);
+        let (slides, wide) = contrast
+            .map(|(_, (_, entries))| looks_changed(entries))
+            .unwrap_or_default();
+        let minimums = ooxml_tools_slides::checks::Minimums {
+            text: &self.min_text_size,
+            contrast: contrast.map(|(minimum, (before, _))| ooxml_tools_slides::checks::ContrastAsked {
+                minimum,
+                before,
+                pictures: Some(&self.small_pictures),
+                slides: &slides,
+                wide,
+            }),
+        };
+        ooxml_tools_slides::checks::deck_checks_of(deck, (touched, wrote), measuring, minimums, checked)
     }
 }
 
@@ -495,6 +521,36 @@ struct Renumbered {
     numbers: Vec<Value>,
     /// The slides it made (`s:257`).
     slides: Vec<String>,
+    /// The version before it.
+    before: AnyVersion,
+}
+
+/// The slides whose look `entries` changed -- their own, or a layout's, a master's or a theme's that
+/// they show -- and whether any did so by one of these.
+fn looks_changed(entries: &[Entry]) -> (Vec<u32>, bool) {
+    let (mut slides, mut wide) = (Vec::new(), false);
+    for entry in entries {
+        let affected = match entry {
+            Entry::Sheet {
+                kind: SheetKind::Slide,
+                address,
+                ..
+            } => std::slice::from_ref(address),
+            Entry::Sheet {
+                affects: Some(affects), ..
+            }
+            | Entry::Theme { affects, .. }
+            | Entry::Deck { affects, .. } => {
+                wide |= !affects.is_empty();
+                affects
+            }
+            Entry::Sheet { .. } | Entry::Part { .. } => &[],
+        };
+        slides.extend(affected.iter().filter_map(|a| slide_id_of(a)));
+    }
+    slides.sort_unstable();
+    slides.dedup();
+    (slides, wide)
 }
 
 /// Whether `address` is a whole slide's.
@@ -710,6 +766,7 @@ impl FormatDoc for SlidesDoc {
             sources: sources_of(run),
             checking: ooxml_tools_slides::DeckChecking {
                 minimums: &self.min_text_size,
+                contrast: self.min_contrast,
                 memo: Some(&memo),
                 faces: Some(&self.faces),
                 layouts: Some(&self.layouts),
@@ -738,6 +795,7 @@ impl FormatDoc for SlidesDoc {
         let made = *made.downcast::<Made>().ok()?;
         let (before, last) = (Stored::<DeckDoc>::any(made.before), Stored::<DeckDoc>::any(made.last));
         let slides = self.new_slides(&before, &last);
+        let from = before.clone();
         Some(Finished {
             first: made.first.seq().0,
             before,
@@ -746,6 +804,7 @@ impl FormatDoc for SlidesDoc {
             format: Some(Arc::new(Renumbered {
                 numbers: made.renumbered,
                 slides,
+                before: from,
             })),
             lock: LockSpent {
                 held: made.held,
@@ -803,8 +862,14 @@ impl FormatDoc for SlidesDoc {
         // a slide it only moved or styled holds words that were cut before it
         let wrote = touched.iter().filter(|a| !is_slide(a) || slides.contains(a));
         let wrote: Vec<String> = wrote.cloned().collect();
+        let before = made.filter(|_| self.min_contrast.is_some());
+        let before = before.and_then(|m| self.read(&m.before).ok());
         Some(match self.read(at) {
-            Ok(deck) => self.checks_of(&deck, numbers, (touched, &wrote), context),
+            Ok(deck) => {
+                let entries = before.as_ref().map(|then| ooxml_slides::touched::touched(then, &deck));
+                let before = before.as_ref().zip(entries.as_deref());
+                self.checks_of(&deck, numbers, (touched, &wrote), before, context)
+            }
             Err(error) => self.unreadable_checks(&error),
         })
     }
@@ -825,10 +890,10 @@ impl FormatDoc for SlidesDoc {
             Err(error) => return Some(self.unreadable_checks(&error)),
         };
         let then = before.and_then(|b| self.deck(b).ok());
+        let entries = then.as_ref().map(|then| ooxml_slides::touched::touched(then, &now));
         let mut wrote = Vec::new();
-        let touched: Vec<String> = then
-            .as_ref()
-            .map(|then| ooxml_slides::touched::touched(then, &now))
+        let touched: Vec<String> = entries
+            .clone()
             .unwrap_or_default()
             .into_iter()
             .filter_map(|entry| match entry {
@@ -855,7 +920,14 @@ impl FormatDoc for SlidesDoc {
         let renumbered = made
             .and_then(|m| m.downcast_ref::<Renumbered>())
             .map(|r| r.numbers.as_slice());
-        Some(self.checks_of(&now, renumbered.unwrap_or_default(), (&touched, &wrote), context))
+        let before = then.as_ref().zip(entries.as_deref());
+        Some(self.checks_of(
+            &now,
+            renumbered.unwrap_or_default(),
+            (&touched, &wrote),
+            before,
+            context,
+        ))
     }
 
     /// Two ops' slide numbers by reference as one list: their net
@@ -869,6 +941,7 @@ impl FormatDoc for SlidesDoc {
             (Some(earlier), Some(now)) => Arc::new(Renumbered {
                 numbers: ooxml_tools_slides::slide_refs::merged(earlier.numbers.clone(), now.numbers.clone()),
                 slides: earlier.slides.iter().chain(&now.slides).cloned().collect(),
+                before: earlier.before.clone(),
             }),
             _ => later,
         }
