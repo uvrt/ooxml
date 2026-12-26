@@ -5,7 +5,7 @@
 //! `design`: [`slide_facts`], its text in faces typed off the theme among them), its empty paragraphs between text (`layout`:
 //! [`empty_paragraphs`]) and the validation delta with the problems now (`validate`), and on
 //! request its tightest spacings (`spacing`: [`spacing`]) and its text in low contrast
-//! (`contrast`: [`contrast`]) -- the facts kept per version by what was asked
+//! (`contrast`: [`contrast`]; without it, below the application's minimum where it has one) -- the facts kept per version by what was asked
 //! ([`crate::CheckMemo`]) and the reply's summary counted as 0.1 counts it.
 //!
 //! The host does `include: ["numbers"]`, `scale` and the whole-deck `validation`.
@@ -13,7 +13,7 @@
 //! Must not: change the deck.
 
 mod behind_picture;
-mod contrast;
+pub(crate) mod contrast;
 mod empty_paragraphs;
 mod misaligned;
 pub(crate) mod number_texts;
@@ -22,6 +22,7 @@ pub(crate) mod spacing;
 
 use crate::call::DeckCall;
 use crate::checks::{facts, Wanted};
+use crate::minimum::MinContrast;
 use crate::read::read_slides::slide_numbers;
 use ooxml_base::pyfmt::fixed6_trimmed;
 use ooxml_base::Cancel;
@@ -79,7 +80,11 @@ pub fn check(args: &Check, call: &DeckCall<'_>, cancel: &dyn Cancel) -> Result<D
         wanted: &wanted,
         boxes,
         below: args.spacing,
-        minimum: args.contrast,
+        // the check's own, else the application's among the fit facts, as its minimum text size
+        minimum: args
+            .contrast
+            .map(MinContrast::of)
+            .or(call.checking.contrast.filter(|_| wanted.contains(&CheckInclude::Fit))),
     };
     let found = remembered(call, &ids, &asked, cancel)?;
     let mut data = Map::clone(&found);
@@ -122,7 +127,7 @@ const IMAGE_CONTRAST: f64 = 4.5;
 
 /// What `render` says of the slides `ids` it drew (decision render-with-check-facts-2026-12-06):
 /// the check's default facts -- fit (with misaligned), collisions, the validation's new
-/// problems -- and text below [`IMAGE_CONTRAST`], kept in the check memo as that check's; each
+/// problems -- and text below the application's minimum contrast (else [`IMAGE_CONTRAST`]), kept in the check memo as that check's; each
 /// fact found (none: `None`), and the summary's clause, `check: overflows 1, contrast 2`, or
 /// `check: no issues` only where the check ran and found none. Text whose contrast could not be
 /// measured is no issue: it is counted after them (`check: no issues found; 1 text(s) over a
@@ -136,7 +141,7 @@ pub(crate) fn image_facts(
         wanted: &DECK_FACTS,
         boxes: false,
         below: None,
-        minimum: Some(IMAGE_CONTRAST),
+        minimum: call.checking.contrast.or(Some(MinContrast::of(IMAGE_CONTRAST))),
     };
     let found = match remembered(call, ids, &asked, cancel) {
         Ok(found) => found,
@@ -182,12 +187,12 @@ pub(crate) fn image_facts(
 }
 
 /// What a check asks: the parts `include` names, whether text boxes whose boxes overlap are
-/// collisions, the spacing threshold (pt) and the contrast threshold (`n`:1).
+/// collisions, the spacing threshold (pt) and the contrast text is held to.
 struct Asked<'a> {
     wanted: &'a [CheckInclude],
     boxes: bool,
     below: Option<f64>,
-    minimum: Option<f64>,
+    minimum: Option<MinContrast>,
 }
 
 /// The facts of slides `ids` that `asked` asks for (0.1's `measure`).
@@ -280,7 +285,7 @@ fn memo_key(ids: &[u32], asked: &Asked<'_>, date: &str) -> String {
 }
 
 /// How many facts `data` lists under `name`, and leaves out.
-fn listed(data: &Map<String, Value>, name: &str) -> usize {
+pub(crate) fn listed(data: &Map<String, Value>, name: &str) -> usize {
     data.get(name).and_then(Value::as_array).map_or(0, Vec::len)
         + data
             .get(&format!("{name}_left_out"))
@@ -314,7 +319,10 @@ fn summary(data: &Map<String, Value>, asked: &Asked<'_>) -> String {
     }
     if let Some(minimum) = asked.minimum {
         let n = listed(data, "contrast");
-        said.push_str(&format!(", {n} text(s) below {}:1 contrast", fixed6_trimmed(minimum)));
+        said.push_str(&format!(
+            ", {n} text(s) below {}:1 contrast",
+            fixed6_trimmed(minimum.text)
+        ));
         let unmeasured = listed(data, "contrast_unknown");
         if unmeasured > 0 {
             said.push_str(&format!(", {unmeasured} over a picture, table or chart (not measured)"));

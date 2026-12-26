@@ -103,6 +103,14 @@ id = "contrast-over-pictures-2026-12-23"
 reason = "a deck's check and render facts hold text over a PNG or JPEG picture to the picture's colours behind it (an estimate, `sampled`), and list text whose background cannot be told under contrast_unknown, counted apart; 0.1 listed it in contrast with behind unknown and counted it below the ratio, and its contrast_note said so; production round 74, request 6, main's approval of the plan"
 
 [[decision]]
+id = "contrast-table-cells-2026-12-26"
+reason = "a deck's check with contrast, and a render's facts, hold a table cell's text to what is drawn behind it: the cell's fill, else its table style's (banding, header, first and last row and column), then the table's background, then what is beneath the table; one entry a cell (256.7/cell1,0), a cell filled with a picture under contrast_unknown. 0.1 left cells out and said nothing of them; round 80, lane contrast, main's ruling"
+
+[[decision]]
+id = "contrast-told-2026-12-26"
+reason = "deck_format(min_contrast, min_contrast_large): a changing call tells the text it left below the application's minimum contrast (contrast, contrast_unknown), its own or text whose background it changed, against the version before it, so that no later call tells it again; a check without contrast, a render's facts and a save hold text to it too; a chart or diagram the call changed is told as not measured. Without the setting no answer changes. 0.1 had no such setting; round 80, lane contrast, main's ruling"
+
+[[decision]]
 id = "csv-delimiter-from-data-2026-12-11"
 reason = "import rule (ooxml-data import docs): the delimiter comes from the data, as one host gets exports from several locales (CleverCSV); Excel splits on the system's list separator (excel/observations/csv-open-excel.json, compatibility only); main's ruling, ph5-data 4c"
 
