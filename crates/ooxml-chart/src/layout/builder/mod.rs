@@ -17,6 +17,7 @@ mod cartesian;
 mod frame;
 mod labels;
 mod legend;
+mod lined;
 mod marks;
 mod polar;
 mod primitives;
@@ -27,6 +28,7 @@ mod series;
 
 pub use primitives::{chart_text_body, chart_wrapped_text_body};
 
+use self::lined::MarkerLook;
 use super::data::{AxisScale, ChartData, ChartSeries};
 use super::scale::Scale;
 use super::text::{ChartFont, FontBox};
@@ -186,10 +188,11 @@ pub(crate) struct Series {
     pub vary_fills: Vec<Fill>,
     pub line: Option<Outline>,
     pub line_keyed: bool,
-    pub marker_symbol: Option<String>,
-    pub marker_size: f64,
-    pub marker_fill: Option<Fill>,
-    pub marker_outline: Option<Outline>,
+    pub marker: MarkerLook,
+    /// The points whose marker is not the series'.
+    pub point_markers: BTreeMap<i64, MarkerLook>,
+    /// The points whose line to them is not the series' (`None`: no line).
+    pub point_lines: BTreeMap<i64, Option<Outline>>,
     pub smooth: bool,
     pub labels: Option<Labels>,
     pub point_labels: BTreeMap<i64, Labels>,
@@ -211,10 +214,9 @@ impl Series {
             vary_fills: Vec::new(),
             line: None,
             line_keyed: false,
-            marker_symbol: None,
-            marker_size: super::consts::DEFAULT_MARKER_SIZE_PT,
-            marker_fill: None,
-            marker_outline: None,
+            marker: MarkerLook::default(),
+            point_markers: BTreeMap::new(),
+            point_lines: BTreeMap::new(),
             smooth: false,
             labels: None,
             point_labels: BTreeMap::new(),

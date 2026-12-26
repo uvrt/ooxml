@@ -4,12 +4,13 @@
 //!
 //! Must not: draw labels or the legend.
 
+use super::lined::Placed;
 use super::series::{minor_tick_values, tick_values};
 use super::{at, blanks_as, percent_totals, Builder, Prism, Series};
 use crate::layout::consts::{
-    marker_preset, DEFAULT_AREA_CROSS_BETWEEN, DEFAULT_AXIS_COLOR, DEFAULT_AXIS_LINE_EMU, DEFAULT_DOWN_BAR_FILL,
-    DEFAULT_GAP_WIDTH, DEFAULT_UP_BAR_FILL, DEFAULT_UP_DOWN_GAP_WIDTH, INVERTED_BAR_OUTLINE_EMU, MIN_BAR_SLOTS,
-    TICK_MAJOR_ASCENT, TICK_MINOR_ASCENT,
+    DEFAULT_AREA_CROSS_BETWEEN, DEFAULT_AXIS_COLOR, DEFAULT_AXIS_LINE_EMU, DEFAULT_DOWN_BAR_FILL, DEFAULT_GAP_WIDTH,
+    DEFAULT_UP_BAR_FILL, DEFAULT_UP_DOWN_GAP_WIDTH, INVERTED_BAR_OUTLINE_EMU, MIN_BAR_SLOTS, TICK_MAJOR_ASCENT,
+    TICK_MINOR_ASCENT,
 };
 use crate::layout::paths::{split_runs, Point};
 use crate::layout::scale::Scale;
@@ -259,7 +260,7 @@ impl<'a> Builder<'a> {
         let xs = self.category_positions(rect, categories.len());
         let blanks = blanks_as(self.chart.display_blanks_as.as_deref(), false);
         for item in series {
-            let mut points: Vec<Option<Point>> = Vec::new();
+            let mut points: Vec<Option<Placed>> = Vec::new();
             for index in 0..categories.len() {
                 let value = match at(&item.values, index) {
                     Some(v) => v,
@@ -270,23 +271,10 @@ impl<'a> Builder<'a> {
                         continue;
                     }
                 };
-                points.push(Some((
-                    xs.get(index).copied().unwrap_or(0.0),
-                    self.value_to_y(rect, value, scale),
-                )));
+                let x = xs.get(index).copied().unwrap_or(0.0);
+                points.push(Some((index, (x, self.value_to_y(rect, value, scale)))));
             }
-            if let Some(line) = &item.line {
-                for run in split_runs(&points) {
-                    if run.len() > 1 {
-                        self.polyline(&run, line, item.smooth);
-                    }
-                }
-            }
-            for point in points.iter().flatten() {
-                if item.marker_symbol.is_some() {
-                    self.marker(*point, item);
-                }
-            }
+            self.draw_lined(&split_runs(&points), &points, item, item.smooth);
         }
     }
 
@@ -431,14 +419,6 @@ impl<'a> Builder<'a> {
         } else {
             index
         }
-    }
-
-    /// A marker at `centre`.
-    pub fn marker(&mut self, centre: Point, item: &Series) {
-        let half = item.marker_size / 2.0;
-        let rect = Rect::new(centre.0 - half, centre.1 - half, centre.0 + half, centre.1 + half);
-        let preset = marker_preset(item.marker_symbol.as_deref().unwrap_or("")).unwrap_or("ellipse");
-        self.rect(rect, item.marker_fill.clone(), item.marker_outline.clone(), preset);
     }
 
     fn bar(&mut self, rect: Rect, item: &Series, bar: &Bar, scale: Scale, horizontal: bool) {

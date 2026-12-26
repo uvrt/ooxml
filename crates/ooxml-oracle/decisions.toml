@@ -75,6 +75,10 @@ id = "chart-negative-bar-labels-2026-12-09"
 reason = "a negative horizontal bar's outside-end label stands left of the bar, as PowerPoint draws it (powerpoint/observations/chart-rules-powerpoint.json, labels-bar-default); lane ph4-r3, measured"
 
 [[decision]]
+id = "chart-point-markers-2026-12-26"
+reason = "in line, scatter and radar charts a data point's c:marker draws its own marker and its c:spPr the line that ends at it, each taking from the series or the automatic look what it leaves out; the only series of a chart takes the accents by point unless varyColors is 0; a series' or point's line with a colour and no width has that line's automatic width, 1.5 pt, a marker's outline 0.5 pt, where a bar's outline, whose automatic look is no line, has a shape's 0.75 pt (chart-line-default-width-2026-12-08); an automatic marker is the series' accent, not its line's colour; a line chart's label stands where c:dLblPos says and off its own point's marker (powerpoint/observations/chart-point-markers.json; Word the same); 0.3.10 drew every point as its series and every line chart label at the right; round 80, lane markers, main's approval"
+
+[[decision]]
 id = "chart-region-dates-2026-12-25"
 reason = "a slide chart's category dates are written as PowerPoint 16.106 writes them for the computer's region (powerpoint/observations/chart-locale-powerpoint.json): the / of a code as the region's separator (- for nl-NL and bare nl), the built-in d-mmm-yy with a two-digit day (nl-NL, nl, fr-FR); every other region, a code that states a language and a quoted or escaped / as before (unmeasured), and so are Word's charts and a workbook's cells; 0.3.10 wrote the code as it stands; round 78, lane r78-rest, main's approval"
 

@@ -57,6 +57,8 @@ pub const DEFAULT_LINE_SERIES_WIDTH_EMU: f64 = 19050.0;
 pub const DEFAULT_MARKER_OUTLINE_EMU: f64 = 6350.0;
 pub const DEFAULT_MARKER_CYCLE: [&str; 6] = ["diamond", "square", "triangle", "x", "star", "dot"];
 pub const DEFAULT_MARKER_SIZE_PT: f64 = 6.0;
+/// A point's marker that names its symbol and no size (chart-point-markers-2026-12-26).
+pub const NAMED_MARKER_SIZE_PT: f64 = 5.0;
 pub const DATA_LABEL_GAP_PT: f64 = 4.85;
 pub const DATA_LABEL_INNER_GAP_PT: f64 = 4.05;
 pub const DATA_LABEL_LINE_GAP_EM: f64 = 0.6;

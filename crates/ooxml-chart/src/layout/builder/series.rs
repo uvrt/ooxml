@@ -7,8 +7,7 @@
 
 use super::{at, same_axis, Builder, Labels, Series};
 use crate::layout::consts::{
-    ACCENT_KEYS, AXIS_MAX_INTERVALS, COMBO_CHART_KINDS, DEFAULT_LINE_SERIES_WIDTH_EMU, DEFAULT_MARKER_CYCLE,
-    DEFAULT_MARKER_OUTLINE_EMU, MAX_MAJOR_TICKS, MAX_MINOR_TICKS, MINOR_TICKS_PER_MAJOR, RADAR_MARKER_SIZE_PT,
+    ACCENT_KEYS, AXIS_MAX_INTERVALS, COMBO_CHART_KINDS, MAX_MAJOR_TICKS, MAX_MINOR_TICKS, MINOR_TICKS_PER_MAJOR,
 };
 use crate::layout::paths::cycle_shift;
 use crate::layout::scale::{apply_axis_limits, nice_axis_scale, NiceOptions, Scale};
@@ -17,7 +16,7 @@ use crate::layout::text::{east_asian_family, font_box, ChartFont};
 use crate::model::{flat_chart_kind, Axis, DataLabels, Plot};
 use crate::pymath;
 use ooxml_base::pynum::{py_max, py_min};
-use ooxml_drawingml::drawable::{Colour, Fill, Outline};
+use ooxml_drawingml::drawable::{Colour, Fill};
 use ooxml_drawingml::source;
 use ooxml_drawingml::text::TextBody;
 use ooxml_numfmt::{format_number, shows_date};
@@ -64,11 +63,8 @@ impl<'a> Builder<'a> {
                 || (self.is_scatter() && !self.is_bubble())
                 || (self.is_radar() && self.radar_style() != "filled");
             if keyed {
-                self.read_line_style(&mut item, source, source.index);
+                self.read_lined_style(&mut item, source);
                 item.line_keyed = self.plot.kind != "line3DChart";
-                if self.is_radar() && source.marker.as_ref().is_none_or(|m| m.size.is_none_or(|s| s == 0.0)) {
-                    item.marker_size = RADAR_MARKER_SIZE_PT;
-                }
             }
             item.labels = Some(self.read_labels(&[source.data_labels.as_ref(), self.plot.data_labels.as_ref()]));
             item.label_range = source.label_range.clone().unwrap_or_default();
@@ -142,60 +138,6 @@ impl<'a> Builder<'a> {
         None
     }
 
-    fn read_line_style(&self, item: &mut Series, source: &crate::model::Series, index: i64) {
-        let mut outline = self.resolve.outline(source.outline.as_ref());
-        if let Some(Fill::Solid(c)) = outline.as_ref().and_then(|o| o.fill.as_ref()) {
-            item.colour = c.clone();
-        } else if let Some(accent) = self.accent(index) {
-            item.colour = accent;
-        }
-        if no_fill_outline(source.outline.as_ref()) {
-            item.line = None;
-            self.read_marker_style(item, source, index);
-            return;
-        }
-        let mut line = match outline.take() {
-            Some(o) if o.fill.is_some() => o,
-            other => {
-                let mut width = DEFAULT_LINE_SERIES_WIDTH_EMU;
-                if self.rules.stated_line_width {
-                    if let Some(o) = &other {
-                        width = o.width;
-                    }
-                }
-                Outline::solid(width, item.colour.clone())
-            }
-        };
-        if line.line_cap.is_none() {
-            line.line_cap = Some("round".into());
-        }
-        item.line = Some(line);
-        self.read_marker_style(item, source, index);
-        item.smooth = source.smooth != Some(false);
-    }
-
-    fn read_marker_style(&self, item: &mut Series, source: &crate::model::Series, index: i64) {
-        let cycle = || {
-            let i = usize::try_from(index.rem_euclid(6)).unwrap_or(0);
-            DEFAULT_MARKER_CYCLE.get(i).map(|s| (*s).to_owned())
-        };
-        let marker = source.marker.as_ref();
-        match marker.map(|m| m.symbol.as_deref()) {
-            None | Some(None | Some("auto")) => item.marker_symbol = cycle(),
-            Some(Some("none")) => {}
-            Some(Some(symbol)) => item.marker_symbol = Some(symbol.to_owned()),
-        }
-        if let Some(size) = marker.and_then(|m| m.size).filter(|s| *s != 0.0) {
-            item.marker_size = size;
-        }
-        item.marker_fill = marker
-            .and_then(|m| self.resolve.fill(m.fill.as_ref()))
-            .or_else(|| Some(Fill::Solid(item.colour.clone())));
-        item.marker_outline = marker
-            .and_then(|m| self.resolve.outline(m.outline.as_ref()))
-            .or_else(|| Some(Outline::solid(DEFAULT_MARKER_OUTLINE_EMU, item.colour.clone())));
-    }
-
     fn point_colour_count(&self, points: usize) -> usize {
         if self.is_of_pie() {
             points + 1
@@ -205,7 +147,7 @@ impl<'a> Builder<'a> {
     }
 
     /// The accent for `index` (Python's `accents[index % len(accents)]`).
-    fn accent(&self, index: i64) -> Option<Colour> {
+    pub(super) fn accent(&self, index: i64) -> Option<Colour> {
         let count = i64::try_from(self.style.accents.len()).ok().filter(|c| *c > 0)?;
         self.style
             .accents
