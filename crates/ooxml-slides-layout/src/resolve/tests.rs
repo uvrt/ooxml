@@ -319,6 +319,49 @@ fn a_table_is_resolved_through_its_built_in_style() {
     );
 }
 
+/// `text-superscript.json`, `cells`: a cell takes nothing of the presentation's default text style,
+/// with a table style or none; where nothing else says, it is 18 pt in the theme's body face
+/// and text colour.
+#[test]
+fn a_table_cell_takes_nothing_of_the_default_text_style() {
+    let loud = r#"<p:defaultTextStyle><a:lvl1pPr algn="r"><a:spcBef><a:spcPts val="1200"/></a:spcBef><a:defRPr sz="3000" b="1" i="1" u="sng" spc="600"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:latin typeface="Times New Roman"/></a:defRPr></a:lvl1pPr></p:defaultTextStyle></p:presentation>"#;
+    let default = ("ppt/presentation.xml", "</p:presentation>", loud);
+    let style = "<a:tableStyleId>{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}</a:tableStyleId>";
+    let text = (
+        "ppt/theme/theme1.xml",
+        r#"<a:dk1><a:sysClr val="windowText" lastClr="000000"/></a:dk1>"#,
+        "<a:dk1><a:srgbClr val=\"112233\"/></a:dk1>",
+    );
+    for edits in [
+        vec![default, text],
+        vec![default, text, ("ppt/slides/slide1.xml", style, "")],
+    ] {
+        let deck = edited(FIXTURE, &edits);
+        let slide = resolve_slide(&deck, ooxml_fonts::testing::repo_office(), &deck.slides()[0])
+            .unwrap()
+            .unwrap();
+        let look = slide.elements.iter().find_map(|e| match &e.kind {
+            Kind::Table(look) => Some(look),
+            _ => None,
+        });
+        // the second row, which the table style leaves upright
+        let paragraph = look.unwrap().rows[1].cells[0].text.as_ref().unwrap().paragraphs[0].clone();
+        let run = &paragraph.runs[0].properties;
+        assert_eq!((run.font_size, run.spacing), (Some(18.0), 0.0));
+        assert!(!run.bold && !run.italic && !run.underline);
+        assert_eq!(
+            run.colour.as_ref().map(|c| c.hex.to_uppercase()).as_deref(),
+            Some("#112233")
+        );
+        assert_eq!(run.font_family.as_deref(), Some("Aptos"));
+        assert_eq!(paragraph.properties.alignment.as_deref(), Some("l"));
+        assert_eq!(
+            paragraph.properties.space_before,
+            ooxml_drawingml::text::Spacing::Percent(0.0)
+        );
+    }
+}
+
 /// pptx2svg's frozen SmartArt deck: slide 1 a title and a diagram (frame `3`) whose cached
 /// drawing is `ppt/diagrams/drawing1.xml`.
 const SMARTART: &[u8] = include_bytes!("../../../ooxml-oracle/frozen/pptx2svg/decks/corpus/powerpoint-smartart.pptx");

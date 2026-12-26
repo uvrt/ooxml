@@ -52,7 +52,7 @@ struct Compared {
     equal: usize,
     /// The slides that differ, as `<deck folder>/slide-NN.svg`.
     different: Vec<String>,
-    /// The slides that differ as a known entry admits, by the entry's index.
+    /// The known entries whose slides differ just as they admit, by index.
     admitted: Vec<usize>,
     /// Decks not compared, and why.
     skipped: Vec<(String, String)>,
@@ -78,12 +78,13 @@ fn folders(svgs: &Path, out: &mut Vec<PathBuf>) {
 /// A difference `agent-known.json` admits.
 struct Known {
     view: String,
+    /// 0.3.10's text, as often in the view as the entry's `times` says (1 where it says none).
     python: String,
     rust: String,
 }
 
 /// The entries of `agent-known.json`, each checked: its decision registered, its observation
-/// there, its text found once in its frozen view.
+/// there, its text found as often as it says in its frozen view.
 fn known(frozen: &Path) -> Vec<Known> {
     let registered = decisions(DECISIONS_FILE).unwrap();
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -108,8 +109,8 @@ fn known(frozen: &Path) -> Vec<Known> {
             let view = std::fs::read_to_string(frozen.join("agent").join(&known.view)).unwrap();
             assert_eq!(
                 view.matches(&known.python).count(),
-                1,
-                "{e}: its text is not once in its view"
+                e["times"].as_u64().map_or(1, |n| usize::try_from(n).unwrap()),
+                "{e}: its text is not as often in its view"
             );
             known
         })
@@ -148,11 +149,12 @@ fn compare(svgs: &Path, decks: &Path, known: &[Known], out: Option<&Path>) -> Co
                 continue;
             }
             let view = format!("{name}/{file}");
-            let admits = known
-                .iter()
-                .position(|k| k.view == view && frozen.replacen(&k.python, &k.rust, 1) == *made);
-            if let Some(index) = admits {
-                compared.admitted.push(index);
+            let entries = known.iter().enumerate().filter(|(_, k)| k.view == view);
+            let admitted = entries
+                .clone()
+                .fold(frozen, |text, (_, k)| text.replace(&k.python, &k.rust));
+            if admitted == *made {
+                compared.admitted.extend(entries.map(|(index, _)| index));
                 continue;
             }
             compared.different.push(view);
