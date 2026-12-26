@@ -31,7 +31,7 @@ pub struct StyleScale {
     #[arg(min_items = 1)]
     pub steps: Vec<StyleStep>,
     /// Paragraphs, ranges, shapes, cells; a table's column (/col1); {{d:x/*/y}} written values.
-    #[arg(min_items = 1)]
+    #[arg(min_items = 1, refs)]
     pub targets: Vec<String>,
     /// Names the styles: Score -> Score 1 Low. Default Step.
     pub name: Option<String>,
