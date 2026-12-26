@@ -410,6 +410,22 @@ fn is_comma(t: &Token) -> bool {
     t.kind == TokenKind::Literal && t.text == ","
 }
 
+/// For each token, whether nothing but commas stands from it to the next digit placeholder or the
+/// end: read once from the end, as a code may be one long run of commas.
+fn commas_to_digit(section: &[Token]) -> Vec<bool> {
+    let mut only_commas = true;
+    let mut out: Vec<bool> = section
+        .iter()
+        .rev()
+        .map(|token| {
+            only_commas = is_digit(token) || (only_commas && is_comma(token));
+            only_commas
+        })
+        .collect();
+    out.reverse();
+    out
+}
+
 fn pattern(section: &[Token]) -> Pattern<'_> {
     let mut p = Pattern::default();
     let first = section.iter().position(is_digit).unwrap_or(section.len());
@@ -425,6 +441,7 @@ fn pattern(section: &[Token]) -> Pattern<'_> {
         .get(..mantissa_end)
         .and_then(|s| s.iter().rposition(is_digit))
         .unwrap_or(last);
+    let commas_to_digit = commas_to_digit(section);
     for (i, token) in section.iter().enumerate() {
         if i < first {
             p.prefix.push(token);
@@ -456,10 +473,7 @@ fn pattern(section: &[Token]) -> Pattern<'_> {
                 p.grouping = true;
             } else {
                 // commas before the point that end the integer part scale it
-                let rest_is_scale = section
-                    .get(i..)
-                    .is_some_and(|r| r.iter().take_while(|t| !is_digit(t)).all(is_comma));
-                if rest_is_scale && point.is_some_and(|pt| pt > i) {
+                if commas_to_digit.get(i) == Some(&true) && point.is_some_and(|pt| pt > i) {
                     p.scale += 1;
                 }
             }
@@ -1207,6 +1221,19 @@ mod tests {
             shown(CellValue::Number(0.0), "?/100000000000000000000").unwrap(),
             "0/100000000000000000000"
         );
+    }
+
+    /// Each comma of a run was followed to the run's end: 100,000 of them took 20 seconds.
+    #[test]
+    fn a_code_of_very_many_commas_is_read_once() {
+        let (done, wait) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let code = |end: &str| format!("0{}{end}", ",".repeat(400_000));
+            let written = [code(".0"), code("0.0")].map(|c| shown(CellValue::Number(1.5), &c));
+            done.send(written).unwrap();
+        });
+        let written = wait.recv_timeout(std::time::Duration::from_secs(60));
+        assert_eq!(written.unwrap(), [Some("1.5".into()), Some("00.0".into())]);
     }
 
     /// `format!` takes a width of at most 65,535.
