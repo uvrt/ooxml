@@ -19,8 +19,9 @@
 //!
 //! **Writing**: a deck has no character styles, so each value's shape or cell gets its step's
 //! fill and every run its text colour, set directly; a scale of labels writes the step's label
-//! as the text (a chart's point gets its step's fill alone, a scale of labels skips it) (each surviving character keeping its formatting) and keeps it on the shape (or
-//! the table's frame) with the value it stands for and its reference.
+//! as the text (each surviving character keeping its formatting) and keeps it on the shape (or
+//! the table's frame) with the value it stands for and its reference. A chart's point gets its
+//! step's fill alone; a scale of labels skips it.
 //!
 //! Departure: a cell of a shape that is no table (`256.2/cell0,0`) is skipped as not a table,
 //! where 0.1 failed with an internal error.

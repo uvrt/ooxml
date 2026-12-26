@@ -174,8 +174,9 @@ fn known_points(ser: &Owned) -> Vec<(Option<String>, usize)> {
     ser.places("dPt").into_iter().map(|at| (idx(at), at)).collect()
 }
 
-/// The series' `c:dPt` for point `index` among the `known` (kept true), made from the series' look where there is none
-/// (`_data_point`), opened; one there given the series' marker and shape where it has none.
+/// The series' `c:dPt` for point `index` among the `known` (kept true), made from the series'
+/// look where there is none (`_data_point`), opened; one there given the series' marker and
+/// shape where it has none.
 fn data_point<'a>(
     ser: &'a mut Owned,
     known: &mut Vec<(Option<String>, usize)>,

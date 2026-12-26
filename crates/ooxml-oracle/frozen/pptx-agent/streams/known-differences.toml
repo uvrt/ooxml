@@ -2408,3 +2408,12 @@ tool = "save_document"
 at = 9
 fields = ["outputs[0].parts.[Content_Types].xml", "outputs[0].parts.ppt/slides/_rels/slide5.xml.rels", "outputs[0].parts.ppt/tags/tag1.xml"]
 cause = "round 79 (decision follow-own-text-2026-12-25): the duplicated slide holds only placeholders, whose text states a format (here only the list level of its second-level paragraphs, no size); the copy now records it (the slide tag UVRT_SAMPLE: formats by paragraph, no text), so that what it sets itself later is told from what it was made with: a tags part more, its content type and the slide's relationship to it"
+
+[[difference]]
+decision = "chart-points-by-value-2026-12-26"
+stream = "tests/test_chart_style"
+case_glob = "test_chart_style::test_a_series_name_wins_over_a_position[*"
+tool = "edit_chart"
+at = 3
+fields = ["result.warnings"]
+cause = "round 80 (lane chart-scale): category 1 is the category labelled 1, as before; it is also position 1, another category, and the reply now says which was taken"
