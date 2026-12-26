@@ -15,16 +15,19 @@ const NOTE: &str = "no_bold: the face has no bold; PowerPoint draws bold text in
 const LISTED: usize = 12;
 
 /// The faces with no bold that bold text on `slide` itself is in, each with its shape's address (by
-/// `ids`).
+/// `ids`); of the shapes `told` only, where given.
 pub(super) fn no_bold(
     slide: &ResolvedSlide,
     faces: &FaceResolver,
     ids: &HashMap<Vec<usize>, String>,
+    told: Option<&[String]>,
 ) -> Vec<(String, String)> {
     let mut elements = Vec::new();
     walk(&slide.elements, &mut elements);
     let own = elements.into_iter().filter(|e| e.layer == Layer::Slide);
-    own.filter_map(|e| Some((ids.get(&e.path)?, boldless(e, faces))))
+    own.filter_map(|e| Some((ids.get(&e.path)?, e)))
+        .filter(|(shape, _)| told.is_none_or(|told| told.contains(shape)))
+        .map(|(shape, e)| (shape, boldless(e, faces)))
         .flat_map(|(shape, found)| found.into_iter().map(move |face| (face, shape.clone())))
         .collect()
 }

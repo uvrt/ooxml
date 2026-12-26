@@ -172,7 +172,9 @@ draws it and where it comes from (the same as `ppt_read_slides`' `text_color` an
 `color_source`). Over a picture an entry carries `sampled` (`"7 of 18 cells below"`): an
 estimate from the picture's colours behind the text's lines. Text over a chart, a table or a
 picture that cannot be sampled is under `contrast_unknown` instead, counted apart: not
-measured, not known to be low. Measurements only.
+measured, not known to be low. Measurements only. A table cell is an entry of its own
+(`258.7/cell1,0`). With the application's `deck_format(min_contrast=4.5)` the call that makes
+such text says so itself ([GUIDANCE.md](GUIDANCE.md)).
 
 Several agents on one deck at once share one session -- the deck, its undo history, refs
 and outputs -- each through a view with roles of its own (ooxml-edit 0.46.0); a view
@@ -267,7 +269,8 @@ for `arc`, `pie`, `chord` and `blockArc`, `adj1` is the start and `adj2` the end
 - A value the preset does not take at the shape's size is written as given, with a warning that
   says what PowerPoint draws it as. Degrees round a full circle wrap (-90 is 270); degrees for
   what is not an angle are refused.
-- `ppt_read_slides` `geometry` gives a preset's stated `adjustments` as the tools take them.
+- `ppt_read_slides` `geometry` gives a preset's stated `adjustments` as the tools take them, and beside a
+  text's `sizes` whether it is `bold` and `italic`: `true`, `mixed`, or left out where none of it is.
 
 ### A slide drawn as SVG: `ppt_add_svg`
 
@@ -294,9 +297,21 @@ places an SVG as a picture.
   in the text boxes' own font.
 - **Text that wraps.** `style="inline-size:300px"` on a `text` wraps it at that width, from `x`, around
   it or up to it as `text-anchor` says, the first baseline at `y`, lines `line-height` apart. `tspan`s
-  with a place of their own are line breaks in the same box. `wrapped` gives each one's `lines` and its
-  `box` (left, top, width, height) in points of the slide, whatever the `viewBox`: what comes below
-  begins at top + height. Over a shape `fits` says whether the shape has room for it.
+  with a place of their own are line breaks in the same box. Its row in `made` gives its lines and its box:
+  what comes below begins at top + height. Over a shape without room for it the row says `does not fit`.
+- **What was made.** `made` has a row per shape, in drawing order, a group before its members:
+  `["Room bookings", "261.5", "text", [70, 236, 108, 20], "16 bold"]`. First its `$ref`, else the start of
+  its text, else `""`; its id; what it is (a preset's name, `freeform`, `line`, `text`, `group`); its box
+  (left, top, width, height; before it is turned) in points of the slide, whatever the `viewBox`; and for a
+  shape with text its size (`11/14` where it has several), `bold` or `part bold`, and its lines where it
+  wraps or has several. At most 60 rows: the texts stay first, then the shapes with an id;
+  `made_left_out` counts the rest and gives the call that reads them.
+- **Text at an edge.** `edges` names a text that runs `past` the filled or outlined shape it is set on (`of`),
+  or has little to `spare` there or before the slide's edge, in points. The edge is the one it grows towards:
+  right, else `side` says `left` (text that ends at its place) or `bottom` (text that wraps). Little is less
+  than half its size and half its margin at the other side, so an even, small margin is not named. A freeform
+  or an ellipse is judged by its box, and shapes that were on the slide before are not looked at. At most
+  12; `edges_left_out` counts the rest. Text past the slide's edge is in `checks.off_slide`.
 - **Letter spacing.** `letter-spacing` is PowerPoint's own character spacing, in points of the slide:
   px, em of the font size where it is stated, %, or pt. The text's width and line breaks count it.
 - **Rings and dashes.** A circle or ellipse of which `stroke-dasharray` leaves one line (a progress

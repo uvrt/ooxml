@@ -392,3 +392,28 @@ fn stand_ins_are_said_in_one_line() {
         assert_eq!(lines, [&json!(said)], "{tool}");
     }
 }
+
+/// A render says once which faces its bold text is in have no bold; not one that has it, one as heavy
+/// as a bold, or one not known.
+#[test]
+fn a_render_says_which_faces_have_no_bold() {
+    let boxes: [Box; 6] = [
+        ("Calibri Light", true, [20, 20, 680, 30]),
+        ("Calibri Light", true, [20, 60, 680, 30]),
+        ("Calibri", true, [20, 100, 680, 30]),
+        ("Segoe UI Light", false, [20, 140, 680, 30]),
+        ("Segoe UI Black", true, [20, 180, 680, 30]),
+        ("Nosuch A", true, [20, 220, 680, 30]),
+    ];
+    let (s, _) = opened("no-bold", false);
+    let doc = s
+        .open(deck(&boxes, "none"), DocKind::Pptx, "deck.pptx")
+        .unwrap()
+        .to_string();
+    let reply = call(&s, "render", json!({"doc": doc, "slides": [1]}));
+    let warnings = reply["warnings"].as_array().unwrap_or_else(|| panic!("{reply}"));
+    let lines: Vec<&Value> = warnings.iter().filter(|w| w.to_string().contains("no bold")).collect();
+    let said = "'Calibri Light' has no bold: bold text in it is drawn in its own letters, a little thicker, as in \
+                PowerPoint";
+    assert_eq!(lines, [&json!(said)], "{reply}");
+}

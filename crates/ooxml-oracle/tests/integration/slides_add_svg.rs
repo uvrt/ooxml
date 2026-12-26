@@ -160,6 +160,22 @@ pub fn made(inner: &str) -> (HostSession, Value) {
     (s, reply)
 }
 
+/// The reply's row of the shape `name` names (`$card`, a text's start).
+pub fn row<'r>(reply: &'r Value, name: &str) -> &'r Value {
+    let rows = reply["data"]["made"].as_array();
+    let mut found = rows.into_iter().flatten().filter(|r| r[0] == name);
+    let row = found.next();
+    assert!(row.is_some() && found.next().is_none(), "{name}: {reply:#}");
+    row.unwrap()
+}
+
+/// How many lines the reply gives the wrapped text `name`.
+pub fn lines(reply: &Value, name: &str) -> usize {
+    let look = row(reply, name)[4].as_str().unwrap();
+    let count = look.split(", ").nth(1).and_then(|l| l.split(' ').next());
+    count.unwrap().parse().unwrap()
+}
+
 /// The blank slide's part.
 pub fn slide(s: &HostSession) -> String {
     let own = part(s, "/slides/");

@@ -189,22 +189,27 @@ fn edges(all: &[&Node], slide: (f64, f64), address: &dyn Fn(&Node) -> String) ->
         if words.block.degrees != 0.0 {
             continue;
         }
-        let [left, _, right, bottom] = words.shown();
-        let (x, y) = (words.block.at.0, words.block.at.1 - words.size() * 0.3);
-        let below = all.iter().zip(&boxes).take(at).rev();
-        let under = below.filter(|(_, b)| b[0] <= x && x <= b[2] && b[1] <= y && y <= b[3]);
-        let mut forms = under.filter_map(|(n, b)| match &n.kind {
-            Kind::Shape(shape, _) if holds_text(shape) => Some((*n, *b)),
-            _ => None,
-        });
-        let form = forms
-            .next()
+        let [left, top, right, bottom] = words.shown();
+        let holding = |(x, y): (f64, f64)| {
+            let below = all.iter().zip(&boxes).take(at).rev();
+            let mut under = below.filter(|(_, b)| b[0] <= x && x <= b[2] && b[1] <= y && y <= b[3]);
+            under.find_map(|(n, b)| match &n.kind {
+                Kind::Shape(shape, _) if holds_text(shape) => Some((*n, *b)),
+                _ => None,
+            })
+        };
+        let set_at = (words.block.at.0, words.block.at.1 - words.size() * 0.3);
+        let wraps = words.block.width.is_some();
+        let middle = ((left + right) / 2.0, (top + bottom) / 2.0);
+        // (text that wraps and is too tall for a form it is centred over begins above it)
+        let form = holding(set_at)
+            .or_else(|| holding(middle).filter(|_| wraps))
             .filter(|(_, b)| b[2] - b[0] < 0.9 * slide.0 || b[3] - b[1] < 0.9 * slide.1);
         let (of, edge) = match form {
             Some((form, b)) => (address(form), b),
             None => ("slide".to_owned(), [0.0, 0.0, slide.0, slide.1]),
         };
-        let (side, room, other) = if words.block.width.is_some() {
+        let (side, room, other) = if wraps {
             ("bottom", edge[3] - bottom, 0.0)
         } else {
             let (before, after) = (left - edge[0], edge[2] - right);

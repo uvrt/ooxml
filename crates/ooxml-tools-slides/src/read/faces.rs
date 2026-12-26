@@ -310,10 +310,11 @@ pub(crate) fn boldless_said(found: &[String]) -> Option<String> {
     if found.len() > STAND_INS {
         named.push(format!("{} more", found.len() - STAND_INS));
     }
-    let has = if found.len() == 1 { "has" } else { "have" };
+    let one = found.len() == 1;
+    let (has, them) = if one { ("has", "it") } else { ("have", "them") };
     (!named.is_empty()).then(|| {
         format!(
-            "{} {has} no bold: bold text in it is its own letters drawn a little thicker, as in PowerPoint",
+            "{} {has} no bold: bold text in {them} is drawn in its own letters, a little thicker, as in PowerPoint",
             named.join(", ")
         )
     })
