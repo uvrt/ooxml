@@ -6,7 +6,7 @@
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
-use crate::slides_add_svg::{add, made, named, slide, svg};
+use crate::slides_add_svg::{add, lines, made, named, slide, svg};
 use crate::slides_follow::{follow, ok, on, save, DECK};
 use crate::slides_follow_boxes::{duplicate, local_ids};
 use crate::slides_host::session;
@@ -177,17 +177,16 @@ fn the_same_text_with_and_without_it_is_laid_out_apart() {
              letter-spacing='{spacing}'>Water in the mill pond</text>"
         )
     };
-    let lines = |reply: &Value, id: &str| reply["data"]["wrapped"][id]["lines"].as_u64().unwrap();
     for spacings in [[0, 9], [9, 0]] {
         let (s, reply) = made(&format!(
             "{}{}",
             word("a", 60, spacings[0]),
             word("b", 200, spacings[1])
         ));
-        let (a, b) = (lines(&reply, "a"), lines(&reply, "b"));
+        let (a, b) = (lines(&reply, "$a"), lines(&reply, "$b"));
         assert_eq!(a < b, spacings[0] < spacings[1], "{a} {b}");
         // and again in the same session, where the first is kept laid out
         let again = add(&s, &svg(&word("c", 320, spacings[1])), json!({}));
-        assert_eq!(lines(&again, "c"), b);
+        assert_eq!(lines(&again, "$c"), b);
     }
 }

@@ -637,6 +637,9 @@ impl HostSession {
                 }
             }
             let (kept, said) = refs.offer(&effects.offered, doc, table, retry);
+            if let Outcome::Done(done) = &mut result.outcome {
+                done.keeps_only(&effects.offered, &kept);
+            }
             defined.extend(kept);
             result.warnings.extend(said);
             if !result.is_error() {
