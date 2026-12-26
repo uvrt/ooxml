@@ -94,6 +94,8 @@ fn a_fit_states_the_allowance_where_it_matters() {
         slack: 2_540,
         lines: vec![2, 0],
         margin_to_wrap: Some(1_270),
+        margin_to_break: Some(1_270),
+        broken: Vec::new(),
         autofit: Autofit::Normal,
     };
     assert_eq!(
@@ -104,7 +106,7 @@ fn a_fit_states_the_allowance_where_it_matters() {
     let within = FitFacts {
         needed: 128_270,
         overflow: 1_270,
-        margin_to_wrap: None,
+        margin_to_break: None,
         autofit: Autofit::None,
         ..fit
     };
@@ -305,4 +307,110 @@ fn symbols_typed_as_latin_text_are_listed_with_their_symbol_font_fix() {
         (&Validation::default(), &[]),
     );
     assert!(!slide.contains_key("latin_symbols"), "{slide:?}");
+}
+
+/// A text box `id` 80 points wide without insets (or a table of two such columns), its text broken
+/// where `text` holds a word wider than that.
+fn narrow(id: u32, text: &str) -> String {
+    let run = |text: &str| format!(r#"<a:p><a:r><a:rPr lang="en-US" sz="2000"/><a:t>{text}</a:t></a:r></a:p>"#);
+    let off = format!(r#"<a:off x="{}" y="914400"/>"#, 1_300_000 * u64::from(id));
+    if let Some((left, right)) = text.split_once('|') {
+        let cell = |text: &str| {
+            format!(
+                "<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>{}</a:txBody><a:tcPr/></a:tc>",
+                run(text)
+            )
+        };
+        return format!(
+            r#"<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="{id}" name="T"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm>{off}<a:ext cx="2032000" cy="800000"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr/><a:tblGrid><a:gridCol w="1016000"/><a:gridCol w="1016000"/></a:tblGrid><a:tr h="800000">{}{}</a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>"#,
+            cell(left),
+            cell(right)
+        );
+    }
+    format!(
+        r#"<p:sp><p:nvSpPr><p:cNvPr id="{id}" name="B"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm>{off}<a:ext cx="1016000" cy="3000000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr/><a:lstStyle/>{}</p:txBody></p:sp>"#,
+        run(text)
+    )
+}
+
+#[test]
+fn a_word_cut_in_two_is_told_of_its_shape_or_cell_on_a_check_and_of_what_a_call_wrote() {
+    let shapes = [
+        narrow(2, "Our stakeholder map"),
+        narrow(3, "Incomprehensibilities"),
+        narrow(4, "Responsibilities|Our stakeholders"),
+        narrow(5, "Short"),
+    ];
+    let xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>{}</p:spTree></p:cSld></p:sld>"#,
+        shapes.concat()
+    );
+    let package = Package::open(Arc::from(SAMPLE), &Limits::default())
+        .unwrap()
+        .with_bytes("ppt/slides/slide1.xml", Arc::from(xml.into_bytes()));
+    let deck = Deck::read(package).unwrap();
+    let measuring = Measuring::at(Clock::from_unix(0), repo_office());
+    let minimums = crate::TextMinimums::new();
+    let told = |checks: &Map<String, Value>| -> Vec<(String, String)> {
+        let listed = checks.get("broken_word").and_then(Value::as_array);
+        let text = |v: &Value| v.as_str().unwrap().to_owned();
+        let entries = listed.into_iter().flatten();
+        entries.map(|e| (text(&e["shape"]), text(&e["word"]))).collect()
+    };
+    let pair = |at: &str, word: &str| (at.to_owned(), word.to_owned());
+    let checked = facts(&deck, &[256], measuring, &minimums, Wanted::CHECKS);
+    let all = [
+        pair("256.2", "stakeholder"),
+        pair("256.3", "Incomprehensibilities"),
+        pair("256.4/cell0,0", "Responsibilities"),
+        pair("256.4/cell0,1", "stakeholders"),
+    ];
+    assert_eq!(told(&checked), all);
+    assert!(checked["broken_word"][0]["over"].as_f64().unwrap() > 0.0);
+    assert!(checked["broken_word_note"].is_string() && !checked.contains_key("broken_word_total"));
+    let wrote = |wrote: &[&str]| {
+        let wrote: Vec<String> = wrote.iter().map(|w| (*w).to_owned()).collect();
+        let checked = (&Validation::default(), &[][..]);
+        let touched = ["s:256".to_owned()];
+        told(&deck_checks_of(
+            &deck,
+            (&touched, &wrote),
+            measuring,
+            &minimums,
+            checked,
+        ))
+    };
+    // the slide touched, none of its shapes written; one with nothing cut; one by a paragraph's address
+    assert_eq!(wrote(&[]), []);
+    assert_eq!(wrote(&["256.5", "L2.3"]), []);
+    assert_eq!(wrote(&["256.3/p0"]), all[1..2]);
+    // a table, and one of its cells; a slide made
+    assert_eq!(wrote(&["256.4"]), all[2..]);
+    assert_eq!(wrote(&["256.4", "256.4/cell0,1"]), all[3..]);
+    assert_eq!(wrote(&["s:256"]), all);
+}
+
+#[test]
+fn many_broken_words_are_counted_and_a_long_one_shortened() {
+    let long = "x".repeat(200);
+    let shapes: String = (2..16).map(|id| narrow(id, &long)).collect();
+    let xml = format!(
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>{shapes}</p:spTree></p:cSld></p:sld>"#
+    );
+    let package = Package::open(Arc::from(SAMPLE), &Limits::default())
+        .unwrap()
+        .with_bytes("ppt/slides/slide1.xml", Arc::from(xml.into_bytes()));
+    let deck = Deck::read(package).unwrap();
+    let measuring = Measuring::at(Clock::from_unix(0), repo_office());
+    let found = facts(&deck, &[256], measuring, &crate::TextMinimums::new(), Wanted::CHECKS);
+    let listed = found["broken_word"].as_array().unwrap();
+    assert_eq!((listed.len(), &found["broken_word_total"]), (12, &json!(14)));
+    assert_eq!(listed[0]["word"], format!("{}\u{2026}", "x".repeat(60)));
+    // a shape's own list says how many more
+    let word = |k: i64| Broken {
+        word: format!("word{k}"),
+        over: 12_700 * k,
+    };
+    let own = broken_json(&(1..=14).map(word).collect::<Vec<_>>());
+    assert_eq!((own.as_array().unwrap().len(), &own[12]), (13, &json!({"more": 2})));
 }

@@ -11,7 +11,7 @@ use crate::drawable::{Paragraph, RunProperties, TextBody};
 use crate::text::Spacing;
 use crate::units::{emu_to_px, PX_PER_PT};
 use ooxml_text::script::HangingMarks;
-use ooxml_text::{wrap_lines, DrawRun, DrawSegment, DrawingMeasure, Faces, LineWidths, Setting, TabStops};
+use ooxml_text::{wrap_lines, BrokenWord, DrawRun, DrawingMeasure, Faces, LineWidths, Setting, TabStops, Wrapped};
 
 /// A body's size where no run states one, points.
 pub const DEFAULT_FONT_SIZE_PT: f64 = 18.0;
@@ -328,7 +328,7 @@ impl TabStops for ParagraphTabs {
 
 /// A paragraph wrapped to `widths` px as `wrapping` wraps it, its lines starting at
 /// `starts` ([`line_starts`]), its runs at `scale` (a run with no size at `scaled_default`):
-/// each line's segments.
+/// each line's segments, and the words broken by character.
 pub fn wrap_paragraph(
     paragraph: &Paragraph,
     (starts, widths): ((f64, f64), LineWidths),
@@ -336,7 +336,7 @@ pub fn wrap_paragraph(
     scaled_default: f64,
     scale: f64,
     m: &dyn DrawingMeasure,
-) -> Vec<Vec<DrawSegment>> {
+) -> Wrapped {
     let hangs = wrapping.rules.hanging_punctuation && paragraph.properties.hanging_punct;
     let runs: Vec<DrawRun<'_>> = paragraph
         .runs
@@ -378,6 +378,19 @@ pub fn estimate_height(
     wrapping: Wrapping,
     m: &dyn DrawingMeasure,
 ) -> f64 {
+    let place = (default, wraps, width, spacing);
+    estimate_height_telling(paragraphs, place, wrapping, m, &mut Vec::new())
+}
+
+/// [`estimate_height`] at `(default, wraps, width, spacing)`, and in `broken` each word a line ends
+/// inside, with its paragraph's index.
+pub fn estimate_height_telling(
+    paragraphs: &[Paragraph],
+    (default, wraps, width, spacing): (f64, bool, f64, (f64, f64)),
+    wrapping: Wrapping,
+    m: &dyn DrawingMeasure,
+    broken: &mut Vec<(usize, BrokenWord)>,
+) -> f64 {
     let (reduction, scale) = spacing;
     let mut total = 0.0;
     let ratio = default_line_ratio(paragraphs, m);
@@ -389,7 +402,9 @@ pub fn estimate_height(
         let line = line_height_px(paragraph, natural, reduction);
         let count = if wraps && has_text {
             let lines = line_starts(paragraph, width, wrapping.rules.first_line);
-            wrap_paragraph(paragraph, lines, wrapping, scaled_default, scale, m).len()
+            let wrapped = wrap_paragraph(paragraph, lines, wrapping, scaled_default, scale, m);
+            broken.extend(wrapped.broken.into_iter().map(|(_, word)| (index, word)));
+            wrapped.lines.len()
         } else {
             1
         };

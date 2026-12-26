@@ -9,13 +9,13 @@ use ooxml_slides::Deck;
 use std::sync::Arc;
 
 /// pptx2svg's frozen sample: slide 1 a title and a subtitle.
-const SAMPLE: &[u8] = include_bytes!("../../../ooxml-oracle/frozen/pptx2svg/decks/vrt/sample.pptx");
+pub(super) const SAMPLE: &[u8] = include_bytes!("../../../ooxml-oracle/frozen/pptx2svg/decks/vrt/sample.pptx");
 
 fn deck() -> Deck {
     Deck::read(Package::open(Arc::from(SAMPLE), &Limits::default()).unwrap()).unwrap()
 }
 
-fn report(deck: &Deck, at: usize) -> (SlideReport, Vec<EmptyPlaceholder>) {
+pub(super) fn report(deck: &Deck, at: usize) -> (SlideReport, Vec<EmptyPlaceholder>) {
     let entry = &deck.slides()[at];
     let measure = deck_measure(
         &FaceMemo::default().resolver(deck, ooxml_fonts::testing::repo_office()),
@@ -163,12 +163,14 @@ fn a_fit_past_its_allowance_overflows_and_a_tight_line_is_near_its_wrap() {
         slack: 5_000,
         lines: vec![2],
         margin_to_wrap: Some(1_000),
+        margin_to_break: Some(1_000),
+        broken: Vec::new(),
         autofit: Autofit::None,
     };
     assert!(fit.overflows() && fit.near_wrap());
     let within = FitFacts {
         overflow: 4_000,
-        margin_to_wrap: Some(WRAP_MARGIN),
+        margin_to_break: Some(WRAP_MARGIN),
         ..fit
     };
     assert!(!within.overflows() && !within.near_wrap());

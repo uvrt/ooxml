@@ -24,7 +24,8 @@
 //! - a unit that alone is too wide for its line is broken by character, with no tolerance
 //!   and no kinsoku;
 //! - a unit ending in a mark its run lets hang ([`DrawRun::hanging`]) fits where it would
-//!   without that mark: the mark hangs past the edge.
+//!   without that mark: the mark hangs past the edge;
+//! - a word broken by character is told beside the lines ([`Wrapped::broken`]).
 //!
 //! Must not: know a paragraph's properties or styles (its input is runs and how each is
 //! set, [`Setting`]), or find a face (it reads widths through [`DrawingMeasure`]).
@@ -210,6 +211,30 @@ struct Unit {
     hang: f64,
     /// It goes on with the word of the unit before it, of another run.
     joined: bool,
+    /// The word it is of, by its first unit's place among the paragraph's: its joined pieces and,
+    /// broken by character, its characters share one.
+    word: usize,
+}
+
+/// A word no line was wide enough for, broken by character.
+#[derive(Debug, Clone, PartialEq)]
+pub struct BrokenWord {
+    /// The word as typed, from white space to white space (or an East Asian character).
+    pub word: String,
+    /// How much wider it is, px, than the line it starts on: of a word with dashes, the widest
+    /// part no line may end inside.
+    pub over: f64,
+    /// Where it is in its paragraph: one value a word.
+    pub place: usize,
+}
+
+/// A paragraph's lines.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Wrapped {
+    /// Each line's segments.
+    pub lines: Vec<Vec<DrawSegment>>,
+    /// Each line that ends inside a word (its index in `lines`), and that word.
+    pub broken: Vec<(usize, BrokenWord)>,
 }
 
 /// The running state of one DrawingML line.
@@ -231,11 +256,15 @@ struct DrawingLines<'a> {
     measure: &'a dyn DrawingMeasure,
     units: Vec<Unit>,
     available: LineWidths,
+    /// The widths as asked for: `available` is at least a pixel.
+    given: LineWidths,
     breaks: WordBreaks,
     tabs: Option<&'a dyn TabStops>,
     /// The units carried to this line from the last, and the one past the edge there: placed
     /// whatever their width.
     carried_until: Option<usize>,
+    /// The words broken by character so far, each by its [`Unit::word`].
+    broken: Vec<(usize, BrokenWord)>,
 }
 
 impl DrawingLines<'_> {
@@ -280,8 +309,42 @@ impl DrawingLines<'_> {
     fn cut(&mut self, s: &mut State, j: usize) -> Placement {
         s.split = s.x;
         self.carried_until = None;
+        self.note_broken(j, s.first);
         self.split(j);
         Placement::Split
+    }
+
+    /// Keeps the word of unit `j`, about to be broken on the paragraph's `first` line or
+    /// another, as it is before its first piece is.
+    fn note_broken(&mut self, j: usize, first: bool) {
+        let Some(word) = self.units.get(j).map(|u| u.word) else {
+            return;
+        };
+        if self.broken.iter().any(|(known, _)| *known == word) {
+            return;
+        }
+        let pieces = || self.units.iter().filter(|u| u.word == word && !u.forced);
+        let available = if first { self.given.first } else { self.given.rest };
+        let hang = pieces().next_back().map_or(0.0, |u| u.hang);
+        let over = pieces().map(|u| u.width).sum::<f64>() - hang - available;
+        let inside = |u: &&Unit| !u.forced && !u.text.chars().any(|c| is_space(c) || is_cjk(c));
+        let (before, after) = self.units.split_at(j);
+        let start = j - before.iter().rev().take_while(inside).count();
+        let end = j + after.iter().take_while(inside).count();
+        let whole = self.units.get(start..end).unwrap_or(&[]);
+        let found = BrokenWord {
+            word: whole.iter().map(|u| u.text.as_str()).collect(),
+            over,
+            place: whole.first().map_or(word, |u| u.word),
+        };
+        self.broken.push((word, found));
+    }
+
+    /// The word a line ends inside, where its next would start at unit `next`.
+    fn broken_before(&self, next: usize) -> Option<&BrokenWord> {
+        let (last, first) = (self.units.get(next.checked_sub(1)?)?, self.units.get(next)?);
+        let known = self.broken.iter().find(|(word, _)| *word == first.word);
+        known.filter(|_| last.word == first.word).map(|(_, found)| found)
     }
 
     /// Unit `j` replaced by its characters.
@@ -307,6 +370,7 @@ impl DrawingLines<'_> {
                     tab: false,
                     hang: 0.0,
                     joined: false,
+                    word: unit.word,
                 }
             })
             .collect();
@@ -466,18 +530,11 @@ fn segments(units: &[Unit]) -> Vec<DrawSegment> {
 /// line break ends a line even an empty one; any other line with nothing on it is left out;
 /// at least one line.
 pub fn wrap(runs: &[DrawRun<'_>], available: f64, measure: &dyn DrawingMeasure) -> Vec<Vec<DrawSegment>> {
-    wrap_lines(runs, LineWidths::all(available), WordBreaks::Nowhere, None, measure)
+    wrap_lines(runs, LineWidths::all(available), WordBreaks::Nowhere, None, measure).lines
 }
 
-/// [`wrap`] with the first line's width its own, words broken where `breaks` allows, and
-/// tabs advancing to `tabs`' stops (`None`: as wide as their glyph).
-pub fn wrap_lines(
-    runs: &[DrawRun<'_>],
-    widths: LineWidths,
-    breaks: WordBreaks,
-    tabs: Option<&dyn TabStops>,
-    measure: &dyn DrawingMeasure,
-) -> Vec<Vec<DrawSegment>> {
+/// `runs` cut into their pieces, each measured; `tabs`: a tab is a piece of its own.
+fn pieces(runs: &[DrawRun<'_>], breaks: WordBreaks, tabs: bool, measure: &dyn DrawingMeasure) -> Vec<Unit> {
     let mut pieces: Vec<Unit> = Vec::new();
     for (index, run) in runs.iter().enumerate() {
         if run.text.is_empty() {
@@ -495,6 +552,7 @@ pub fn wrap_lines(
                     tab: false,
                     hang: 0.0,
                     joined: false,
+                    word: pieces.len(),
                 });
             }
             let last = pieces.last().and_then(|u| u.text.chars().last());
@@ -503,28 +561,48 @@ pub fn wrap_lines(
                 && last
                     .zip(text.chars().next())
                     .is_some_and(|(last, first)| joins(last, first));
-            for (at, unit) in units(text, breaks, tabs.is_some(), joined).into_iter().enumerate() {
+            for (at, unit) in units(text, breaks, tabs, joined).into_iter().enumerate() {
                 let hang = unit
                     .chars()
                     .last()
                     .filter(|&ch| run.hanging.hangs(ch))
                     .map_or(0.0, |ch| run.setting.width(ch.encode_utf8(&mut [0; 4]), measure));
+                let joined = joined && at == 0;
+                let before = pieces.last().filter(|_| joined).map(|u| u.word);
                 pieces.push(Unit {
+                    word: before.unwrap_or(pieces.len()),
                     hang,
                     width: run.setting.width(&unit, measure),
-                    tab: tabs.is_some() && unit == "\t",
+                    tab: tabs && unit == "\t",
                     text: unit,
                     run: index,
                     forced: false,
                     strict: false,
                     dropped: false,
-                    joined: joined && at == 0,
+                    joined,
                 });
             }
         }
     }
+    pieces
+}
+
+/// [`wrap`] with the first line's width its own, words broken where `breaks` allows, and
+/// tabs advancing to `tabs`' stops (`None`: as wide as their glyph); with them the words broken
+/// by character.
+pub fn wrap_lines(
+    runs: &[DrawRun<'_>],
+    widths: LineWidths,
+    breaks: WordBreaks,
+    tabs: Option<&dyn TabStops>,
+    measure: &dyn DrawingMeasure,
+) -> Wrapped {
+    let pieces = pieces(runs, breaks, tabs.is_some(), measure);
     if pieces.is_empty() {
-        return vec![Vec::new()];
+        return Wrapped {
+            lines: vec![Vec::new()],
+            ..Wrapped::default()
+        };
     }
     let mut rules = DrawingLines {
         runs,
@@ -534,16 +612,21 @@ pub fn wrap_lines(
             first: widths.first.max(1.0),
             rest: widths.rest.max(1.0),
         },
+        given: widths,
         breaks,
         tabs,
         carried_until: None,
+        broken: Vec::new(),
     };
-    let mut lines = Vec::new();
+    let (mut lines, mut broken) = (Vec::new(), Vec::new());
     let mut i = 0;
     while i < rules.len() {
         let line = fill_line(&mut rules, i, i == 0, 0);
         let on_line = segments(rules.units.get(line.start..line.end).unwrap_or(&[]));
         if line.forced || !on_line.is_empty() {
+            if let Some(word) = rules.broken_before(line.end) {
+                broken.push((lines.len(), word.clone()));
+            }
             lines.push(on_line);
         }
         i = line.end;
@@ -551,5 +634,5 @@ pub fn wrap_lines(
     if lines.is_empty() {
         lines.push(Vec::new());
     }
-    lines
+    Wrapped { lines, broken }
 }

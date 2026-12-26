@@ -1,7 +1,7 @@
 //! Owns: a slide's checks after an edit, measured (pptx-agent 0.1's `fit.slide_report` and
 //! `Slide.empty_placeholders`): each text body's fit in its frame ([`FitFacts`]: the height
 //! it needs and has, its lines per paragraph, the allowance of the last line box, how close
-//! a line comes to wrapping), and the slide's problems ([`Problem`]): text taller than its
+//! a line comes to wrapping, the words cut in two), and the slide's problems ([`Problem`]): text taller than its
 //! frame, shapes that collide (a shape over a placeholder holding something, two shapes'
 //! text, a line through text), shapes drawn past the slide's edge (a table's rows past its
 //! bottom, with how many fit); and the placeholders that hold nothing ([`empty_placeholders`]).
@@ -11,7 +11,7 @@
 //! Must not: measure (the caller's measure, through the fitting), name a shape by its id,
 //! or say what a reply carries (the tool layer's).
 
-use crate::fit::{fit_bodies_and_tables_with_text, fit_slide_bodies, Fitting, TableFit, TextFit};
+use crate::fit::{fit_bodies_and_tables_with_text, fit_slide_bodies, Broken, Fitting, TableFit, TextFit};
 use crate::items::{items_of, tallest_line, Item, ItemKind, Rect};
 use crate::resolve::geometry::length_inside;
 use crate::resolve::{Kind, Layer, ResolvedSlide, SheetContext};
@@ -74,6 +74,10 @@ pub struct FitFacts {
     /// The least room any line with text leaves before the right edge of its text area;
     /// `None` where the frame does not wrap or holds no text.
     pub margin_to_wrap: Option<i64>,
+    /// The same of the lines that do not end inside a word: one that does is as full as it gets.
+    pub margin_to_break: Option<i64>,
+    /// The words cut in two because no line is wide enough for them.
+    pub broken: Vec<Broken>,
     /// The autofit that applies.
     pub autofit: Autofit,
 }
@@ -88,7 +92,7 @@ impl FitFacts {
     /// Whether some line is within [`WRAP_MARGIN`] of wrapping.
     #[must_use]
     pub fn near_wrap(&self) -> bool {
-        self.margin_to_wrap.is_some_and(|m| m < WRAP_MARGIN)
+        self.margin_to_break.is_some_and(|m| m < WRAP_MARGIN)
     }
 }
 
@@ -166,6 +170,10 @@ pub enum Problem {
     },
 }
 
+/// A table's cell with words cut in two: the table's path, the cell's row and place in the row
+/// (from 0), and the words.
+pub type BrokenCell = (Vec<usize>, (usize, usize), Vec<Broken>);
+
 /// A slide's problems and the fit of every shape holding text, from one measurement.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SlideReport {
@@ -176,6 +184,9 @@ pub struct SlideReport {
     /// Its tables whose rows are stored taller than their text with uneven gaps
     /// ([`row_slack::row_slack`]).
     pub row_slack: Vec<row_slack::RowSlack>,
+    /// Its tables' cells with a word cut in two: the table's path, the cell's row and place in it
+    /// (from 0), and the words.
+    pub broken_cells: Vec<BrokenCell>,
 }
 
 /// A placeholder that holds nothing.
@@ -205,7 +216,8 @@ pub fn fit_facts(fit: &TextFit, measure: &dyn DrawingMeasure) -> FitFacts {
     // a body without text has no columns: its text area is its frame's
     let (width, height) = fit.layout.frame;
     let (mut text, mut available, mut insets) = (0.0, dims(&body.properties, width, height).height, 0.0);
-    let mut margin: Option<f64> = None;
+    let least = |of: Option<f64>, room: f64| Some(of.map_or(room, |m| m.min(room)));
+    let (mut margin, mut unbroken) = (None, None);
     for column in &fit.layout.columns {
         let d = &column.dims;
         text += column.text_height;
@@ -228,7 +240,10 @@ pub fn fit_facts(fit: &TextFit, measure: &dyn DrawingMeasure) -> FitFacts {
                 .and_then(|p| p.properties.margin_left)
                 .map_or(0.0, emu_to_px);
             let room = text_width - indent - line.width;
-            margin = Some(margin.map_or(room, |m: f64| m.min(room)));
+            margin = least(margin, room);
+            if line.broken.is_none() {
+                unbroken = least(unbroken, room);
+            }
         }
     }
     for (index, count) in lines.iter_mut().enumerate() {
@@ -253,6 +268,8 @@ pub fn fit_facts(fit: &TextFit, measure: &dyn DrawingMeasure) -> FitFacts {
         slack,
         lines,
         margin_to_wrap: margin.filter(|_| wraps).map(emu),
+        margin_to_break: unbroken.filter(|_| wraps).map(emu),
+        broken: fit.broken.clone(),
         autofit: autofit_of(&body.properties.auto_fit),
     }
 }
@@ -289,6 +306,8 @@ pub fn shape_fit(
         slack: TOLERANCE as i64,
         lines: Vec::new(),
         margin_to_wrap: None,
+        margin_to_break: None,
+        broken: Vec::new(),
         autofit,
     })
 }
@@ -365,10 +384,15 @@ pub fn slide_report_with(
         });
     }
     let row_slack = row_slack::row_slack(&tables, slide);
+    let own = tables.into_iter().filter(|t| t.layer == Layer::Slide);
+    let broken_cells = own
+        .flat_map(|t| t.broken.into_iter().map(move |(at, words)| (t.path.clone(), at, words)))
+        .collect();
     SlideReport {
         problems,
         fits,
         row_slack,
+        broken_cells,
     }
 }
 
@@ -546,5 +570,7 @@ fn walk_empty(nodes: &[Node], at: &mut Vec<usize>, out: &mut Vec<EmptyPlaceholde
 pub mod lines;
 pub mod row_slack;
 
+#[cfg(test)]
+mod broken_tests;
 #[cfg(test)]
 mod tests;

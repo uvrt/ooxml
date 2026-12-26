@@ -2,8 +2,8 @@
 //! each item's text built as it would be -- in a new shape of its preset on the slide, or in
 //! a copy of the shape it is `like`, as wide as its box -- on a scratch edit of the deck that
 //! is never committed, the shape grown to the least height its text fits at, and its lines,
-//! the text's height, the height to give the box, the widest line, the insets and how close a
-//! line comes to wrapping stated in points.
+//! the text's height, the height to give the box, the widest line, the insets, how close a
+//! line comes to wrapping and the words cut in two stated in points.
 //!
 //! Must not: change the deck (the scratch edit is dropped), or lay text out
 //! (ooxml-slides-layout's).
@@ -12,6 +12,7 @@ use super::path::{box_of, form_of, sized};
 use super::write_item_text;
 use crate::args::{AddShape, AddShapeItem};
 use crate::call::DeckCall;
+use crate::checks::broken_json;
 use crate::edit::Working;
 use crate::place::{host_at, Host};
 use crate::read::sheet::pt;
@@ -24,7 +25,6 @@ use ooxml_drawingml::shape_props::Transform;
 use ooxml_slides::new_parts::default_language;
 use ooxml_slides::new_shapes::{copy_as, default_name, with_shape_added, with_shape_beside, NewShape};
 use ooxml_slides::{LedgerKey, SeenIds, Sheet};
-use ooxml_slides_layout::checks::WRAP_MARGIN;
 use ooxml_tools::{Done, Refusal, ToolError, WayOut};
 use ooxml_xml::view::local;
 use serde_json::{json, Map, Value};
@@ -136,9 +136,12 @@ fn measure_item(
     );
     if let Some(margin) = fit.margin_to_wrap {
         out.insert("margin_to_wrap".into(), pt(margin));
-        if margin < WRAP_MARGIN {
+        if fit.near_wrap() {
             out.insert("near_wrap".into(), Value::Bool(true));
         }
+    }
+    if !fit.broken.is_empty() {
+        out.insert("broken_word".into(), broken_json(&fit.broken));
     }
     if height > 0.0 {
         let fits = pt(size).as_f64().is_some_and(|h| h <= height);
