@@ -39,7 +39,7 @@ fn a_near_miss_is_fixed_toward_the_majority_and_a_far_one_is_listed_apart() {
         by: By::Name,
         shapes: vec![(256, &a), (257, &b), (258, &c), (259, &d)],
     };
-    let data = comparison_json(&[group], &[256, 257, 258, 259], WITHIN, None);
+    let data = compare(&[group], &[256, 257, 258, 259], WITHIN, None).to_json();
     let differ = &data["shapes"][0]["differ"];
     assert_eq!(differ[0]["property"], "y");
     assert_eq!(differ[0]["near"][0]["shapes"], json!(["258.2"]));
@@ -68,7 +68,7 @@ fn against_a_reference_every_shape_that_differs_is_fixed_and_a_name_counts_once(
         slide: 256,
         prefix: "d2/",
     };
-    let data = comparison_json(&[group], &[257, 258], WITHIN, Some(reference));
+    let data = compare(&[group], &[257, 258], WITHIN, Some(reference)).to_json();
     let entry = &data["shapes"][0];
     assert_eq!(entry["reference_shape"], "d2/256.2");
     assert_eq!(

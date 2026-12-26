@@ -22,6 +22,7 @@ fn leaf(id: &str, order: usize, bounds: Rect) -> Leaf {
         text: String::new(),
         preset: Some("rect".into()),
         placeholder: false,
+        turned: false,
         title: false,
         fill: None,
         colours: Vec::new(),

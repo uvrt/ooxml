@@ -12,6 +12,7 @@
 //! Must not: read a part, resolve a colour or a size (the caller hands them in), or judge.
 
 use crate::items::{Item, ItemKind, Rect};
+use crate::offsets::Placed;
 use crate::resolve::geometry::length_inside;
 use ooxml_render::align::{self, Boxed};
 pub use ooxml_render::align::{AlignLine, NearMiss};
@@ -111,6 +112,8 @@ pub struct Leaf {
     pub preset: Option<String>,
     /// Whether it is a placeholder.
     pub placeholder: bool,
+    /// Whether it is turned (its frame's rotation is not 0).
+    pub turned: bool,
     /// Whether it is a title placeholder.
     pub title: bool,
     /// The solid fill it is drawn with.
@@ -129,6 +132,23 @@ impl Leaf {
     fn line(&self) -> bool {
         self.item.kind == ItemKind::Connector
             || (self.item.kind == ItemKind::Shape && self.preset.as_deref().is_some_and(|p| LINES.contains(&p)))
+    }
+
+    /// As patterns of offsets are found among ([`crate::offsets`]).
+    #[must_use]
+    pub fn placed(&self) -> Placed<'_> {
+        let kind = match self.item.kind {
+            ItemKind::Picture => Some("picture"),
+            ItemKind::Table | ItemKind::Frame => Some("frame"),
+            ItemKind::Shape | ItemKind::Connector => None,
+        };
+        let sized = self.width() > 0.0 && self.height() > 0.0;
+        Placed {
+            bounds: self.item.bounds,
+            preset: self.preset.as_deref().or(kind),
+            fill: self.fill.as_ref().map(|f| f.text.as_str()),
+            plain: self.item.path.len() == 1 && sized && !self.turned && !self.placeholder && !self.line(),
+        }
     }
 
     fn width(&self) -> f64 {

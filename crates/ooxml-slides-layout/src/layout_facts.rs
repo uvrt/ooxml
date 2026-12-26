@@ -15,12 +15,17 @@
 //!   labels of its kind are from theirs, and 8 pt more -- when at most a fifth of them are
 //!   that far, and no line ends nearer.
 //!
+//! A `near_alignment` or an `uneven_gap` that three or more alike shapes share (untouched ones
+//! counted, [`crate::offsets`]) is one fact without a fix that counts the others ([`LayoutFact::more`]);
+//! a touched shape that departs from the shared offset is told with the fix that gives it that.
+//!
 //! "Like" is the same preset with width and height within 12%. Each shape comes in as a
 //! [`LayoutBox`] (lengths EMU), the slide's line ends beside them.
 //!
 //! Must not: read a part or resolve a size or a fill (the caller hands them in), or say a
 //! fact in a reply's words beyond the fact's own text ([`LayoutFact::fix_text`]).
 
+use crate::offsets::{self, close, Counted, Offsets, Placed, Shared};
 use ooxml_base::pyfmt::{fixed6_trimmed, repr_float, round2};
 use std::collections::HashSet;
 
@@ -39,8 +44,6 @@ const GAP_SAME: f64 = PT;
 /// [`GAP_CHOICE`], is a choice.
 const GAP_SHARE: f64 = 0.5;
 const GAP_CHOICE: f64 = 12.0 * PT;
-/// Like shapes: width and height within this fraction of each other.
-const LIKE: f64 = 0.12;
 /// A label is far when its gap exceeds the usual by this factor and by [`LABEL_EXTRA`].
 const LABEL_FACTOR: f64 = 2.0;
 const LABEL_EXTRA: f64 = 8.0 * PT;
@@ -77,6 +80,8 @@ pub struct LayoutBox {
     pub preset: Option<String>,
     /// Whether it is a placeholder.
     pub placeholder: bool,
+    /// Whether it is turned (its frame's rotation is not 0).
+    pub turned: bool,
     /// Whether it is drawn with a fill or a visible outline.
     pub filled: bool,
     /// Each paragraph's size, points (the size most of its characters have; `None` for a
@@ -97,6 +102,16 @@ impl LayoutBox {
 
     fn h(&self) -> f64 {
         self.bounds.3 - self.bounds.1
+    }
+
+    /// As patterns of offsets are found among.
+    fn placed(&self) -> Placed<'_> {
+        Placed {
+            bounds: self.bounds,
+            preset: self.preset.as_deref(),
+            fill: self.fill.as_deref(),
+            plain: self.filled && !self.turned && !self.placeholder && self.groups.is_empty(),
+        }
     }
 
     fn edge(&self, name: Edge) -> f64 {
@@ -123,6 +138,18 @@ enum Edge {
 }
 
 impl Edge {
+    /// Its name in [`crate::offsets`].
+    fn name(self) -> &'static str {
+        match self {
+            Edge::Left => "left",
+            Edge::Center => "center",
+            Edge::Right => "right",
+            Edge::Top => "top",
+            Edge::Middle => "middle",
+            Edge::Bottom => "bottom",
+        }
+    }
+
     fn said(self) -> &'static str {
         match self {
             Edge::Center => "centre",
@@ -174,6 +201,8 @@ pub struct LayoutFact {
     pub fix: Vec<(&'static str, f64)>,
     /// The fact in words.
     pub text: String,
+    /// How many other alike shapes it is so of (no fix then: it is what they share).
+    pub more: usize,
 }
 
 impl LayoutFact {
@@ -205,11 +234,7 @@ fn said(value: f64) -> String {
 }
 
 fn like(a: &LayoutBox, b: &LayoutBox) -> bool {
-    if a.preset != b.preset {
-        return false;
-    }
-    let close = |p: f64, q: f64| (p - q).abs() <= LIKE * p.max(q);
-    close(a.w(), b.w()) && close(a.h(), b.h())
+    a.preset == b.preset && close(a.w(), b.w()) && close(a.h(), b.h())
 }
 
 fn overlap(a0: f64, a1: f64, b0: f64, b1: f64) -> f64 {
@@ -235,15 +260,15 @@ pub fn layout_facts(
     if touched_ids.is_empty() {
         return Vec::new();
     }
-    let touched_boxes: Vec<&LayoutBox> = boxes.iter().filter(|b| touched_ids.contains(b.id.as_str())).collect();
     let mut facts = label_distances(&touched_ids, boxes, line_ends);
     facts.extend(text_sizes(&touched_ids, boxes));
     facts.extend(uneven_gaps(&touched_ids, boxes));
-    facts.extend(near_alignment(&touched_boxes, boxes));
-    // one fact per shape (the first kind found, in the order above), largest first
+    facts.extend(near_alignment(&touched_ids, boxes));
+    // one fact per shape (the first kind found, in the order above) beside what it shares with
+    // others, largest first
     let mut out: Vec<LayoutFact> = Vec::new();
     for fact in facts {
-        if out.iter().all(|f| f.shape != fact.shape) {
+        if fact.more > 0 || out.iter().all(|f| f.more > 0 || f.shape != fact.shape) {
             out.push(fact);
         }
     }
@@ -254,77 +279,207 @@ pub fn layout_facts(
 
 // -- near alignment ---------------------------------------------------------------------------
 
-fn near_alignment(touched: &[&LayoutBox], boxes: &[LayoutBox]) -> Vec<LayoutFact> {
-    let mut facts = Vec::new();
-    for s in touched {
-        // boxes with a fill or an outline: a plain text box goes where its text belongs
-        if s.placeholder || !s.filled {
-            continue;
-        }
-        for (axis, edges) in [
-            (0, [Edge::Left, Edge::Center, Edge::Right]),
-            (1, [Edge::Top, Edge::Middle, Edge::Bottom]),
-        ] {
-            let Some(neighbours) = column_of(s, boxes, axis) else {
-                continue;
-            };
-            if edges
-                .iter()
-                .any(|&e| neighbours.iter().any(|t| (s.edge(e) - t.edge(e)).abs() <= SAME))
-            {
-                continue; // already on a line with a neighbour
-            }
-            let mut best: Option<(Edge, &LayoutBox, f64, Vec<&LayoutBox>)> = None;
-            for &edge in &edges {
-                for t in &neighbours {
-                    let delta = s.edge(edge) - t.edge(edge);
-                    if !(ALIGN_MIN..=ALIGN_WITHIN).contains(&delta.abs()) {
-                        continue;
-                    }
-                    let on_line: Vec<&LayoutBox> = neighbours
-                        .iter()
-                        .copied()
-                        .filter(|u| (u.edge(edge) - t.edge(edge)).abs() <= SAME)
-                        .collect();
-                    if on_line.len() < 2 || !on_line.iter().any(|u| like(s, u) && u.filled) {
-                        continue; // not a line of shapes like this one
-                    }
-                    if best.as_ref().is_none_or(|b| delta.abs() < b.2.abs()) {
-                        best = Some((edge, t, delta, on_line));
-                    }
-                }
-            }
-            let Some((edge, _, delta, on_line)) = best else {
-                continue;
-            };
-            let (key, from) = if axis == 0 {
-                ("x", s.bounds.0)
-            } else {
-                ("y", s.bounds.1)
-            };
-            let side = match (axis, delta > 0.0) {
-                (0, true) => "right of",
-                (0, false) => "left of",
-                (_, true) => "below",
-                (_, false) => "above",
-            };
-            let named: Vec<&str> = on_line.iter().take(3).map(|u| u.id.as_str()).collect();
-            facts.push(LayoutFact {
-                kind: FactKind::NearAlignment,
-                shape: s.id.clone(),
-                amount: delta.abs(),
-                fix: vec![(key, pt(from - delta))],
-                text: format!(
-                    "{}: {} {} pt {side} the line {} are on",
-                    s.id,
-                    edge.said(),
-                    said(pt(delta.abs())),
-                    named.join(", ")
-                ),
-            });
+/// A box 1-3 pt off a line its neighbours are on.
+struct Near<'b> {
+    /// The box.
+    of: &'b LayoutBox,
+    axis: usize,
+    edge: Edge,
+    /// Its edge less the line's.
+    by: f64,
+    /// Those on the line.
+    on_line: Vec<&'b LayoutBox>,
+}
+
+impl Near<'_> {
+    fn fact(&self) -> LayoutFact {
+        let named: Vec<&str> = self.on_line.iter().take(3).map(|u| u.id.as_str()).collect();
+        LayoutFact {
+            kind: FactKind::NearAlignment,
+            shape: self.of.id.clone(),
+            amount: self.by.abs(),
+            fix: vec![moved(self.of, self.axis, -self.by)],
+            text: format!(
+                "{}: {} {} the line {} are on",
+                self.of.id,
+                self.edge.said(),
+                offset_said(self.by, self.axis),
+                named.join(", ")
+            ),
+            more: 0,
         }
     }
+}
+
+/// The argument that moves `s` by `by` along `axis`.
+fn moved(s: &LayoutBox, axis: usize, by: f64) -> (&'static str, f64) {
+    if axis == 0 {
+        ("x", pt(s.bounds.0 + by))
+    } else {
+        ("y", pt(s.bounds.1 + by))
+    }
+}
+
+/// `2.0 pt right of`, `level with`.
+fn offset_said(by: f64, axis: usize) -> String {
+    if by.abs() <= SAME {
+        return "level with".into();
+    }
+    let side = match (axis, by > 0.0) {
+        (0, true) => "right of",
+        (0, false) => "left of",
+        (_, true) => "below",
+        (_, false) => "above",
+    };
+    format!("{} pt {side}", said(pt(by.abs())))
+}
+
+fn near_alignment(touched: &HashSet<&str>, boxes: &[LayoutBox]) -> Vec<LayoutFact> {
+    let is_touched = |b: &LayoutBox| touched.contains(b.id.as_str());
+    let mut near: Vec<Near<'_>> = boxes
+        .iter()
+        .filter(|b| is_touched(b))
+        .flat_map(|b| nearly(b, boxes))
+        .collect();
+    // a touched box may be the one that departs from what the untouched ones like it share
+    let own: Vec<&LayoutBox> = boxes.iter().filter(|b| is_touched(b) && b.placed().plain).collect();
+    let kin = boxes
+        .iter()
+        .filter(|b| !is_touched(b) && b.placed().plain && own.iter().any(|t| like(t, b)));
+    near.extend(kin.flat_map(|b| nearly(b, boxes)));
+    if near.is_empty() {
+        return Vec::new();
+    }
+    let mut offsets = Offsets::of(boxes.iter().map(LayoutBox::placed).collect());
+    let at = |b: &LayoutBox| boxes.iter().position(|o| std::ptr::eq(o, b));
+    let mut facts = Vec::new();
+    let mut settled: HashSet<(usize, usize)> = HashSet::new();
+    for n in &near {
+        let (Some(of), Some(from)) = (at(n.of), n.on_line.first().and_then(|l| at(l))) else {
+            continue;
+        };
+        if settled.contains(&(of, n.axis)) {
+            continue;
+        }
+        if let Some(pattern) = offsets.shared(of, from, n.edge.name(), ALIGN_WITHIN) {
+            settled.extend(
+                pattern
+                    .members
+                    .iter()
+                    .chain(&pattern.departing)
+                    .map(|s| (s.shape, n.axis)),
+            );
+            facts.extend(shared_alignment(&pattern, n, boxes, &is_touched));
+        }
+    }
+    let alone = |n: &&Near<'_>| is_touched(n.of) && at(n.of).is_some_and(|of| !settled.contains(&(of, n.axis)));
+    facts.extend(near.iter().filter(alone).map(Near::fact));
     facts
+}
+
+/// What the touched shapes have of a shared offset: one fact for those that have it, one each
+/// for those that depart from it.
+fn shared_alignment(
+    pattern: &Shared<offsets::Seat>,
+    near: &Near<'_>,
+    boxes: &[LayoutBox],
+    is_touched: &dyn Fn(&LayoutBox) -> bool,
+) -> Vec<LayoutFact> {
+    let mut facts = Vec::new();
+    let of = |seats: &[offsets::Seat]| -> Vec<(&LayoutBox, &LayoutBox, f64)> {
+        let both = |s: &offsets::Seat| Some((boxes.get(s.shape)?, boxes.get(s.line)?, s.by));
+        seats.iter().filter_map(both).filter(|(s, ..)| is_touched(s)).collect()
+    };
+    let shared = offset_said(pattern.by, near.axis);
+    for (s, line, by) in of(&pattern.departing) {
+        facts.push(LayoutFact {
+            kind: FactKind::NearAlignment,
+            shape: s.id.clone(),
+            amount: (by - pattern.by).abs(),
+            fix: vec![moved(s, near.axis, pattern.by - by)],
+            text: format!(
+                "{}: {} {} {}'s, where {} like it are {shared} theirs",
+                s.id,
+                near.edge.said(),
+                offset_said(by, near.axis),
+                line.id,
+                pattern.members.len()
+            ),
+            more: 0,
+        });
+    }
+    if let Some((s, line, _)) = of(&pattern.members).first() {
+        facts.push(LayoutFact {
+            kind: FactKind::NearAlignment,
+            shape: s.id.clone(),
+            amount: pattern.by.abs(),
+            fix: Vec::new(),
+            text: format!(
+                "{}: {} {shared} {}'s, others like it too: {MEANT}",
+                s.id,
+                near.edge.said(),
+                line.id
+            ),
+            more: pattern.members.len() - 1,
+        });
+    }
+    facts
+}
+
+/// What a fact several alike shapes share says of it.
+const MEANT: &str = "likely the design, leave it";
+
+/// The lines `s` is nearly on, one an axis.
+fn nearly<'b>(s: &'b LayoutBox, boxes: &'b [LayoutBox]) -> Vec<Near<'b>> {
+    // boxes with a fill or an outline: a plain text box goes where its text belongs
+    if s.placeholder || !s.filled {
+        return Vec::new();
+    }
+    let mut found = Vec::new();
+    for (axis, edges) in [
+        (0, [Edge::Left, Edge::Center, Edge::Right]),
+        (1, [Edge::Top, Edge::Middle, Edge::Bottom]),
+    ] {
+        let Some(neighbours) = column_of(s, boxes, axis) else {
+            continue;
+        };
+        if edges
+            .iter()
+            .any(|&e| neighbours.iter().any(|t| (s.edge(e) - t.edge(e)).abs() <= SAME))
+        {
+            continue; // already on a line with a neighbour
+        }
+        let mut best: Option<Near<'_>> = None;
+        for &edge in &edges {
+            let on = Counted::of(neighbours.iter().map(|t| t.edge(edge)));
+            let alike = neighbours.iter().filter(|u| u.filled && like(s, u));
+            let alike_on = Counted::of(alike.map(|t| t.edge(edge)));
+            for t in &neighbours {
+                let delta = s.edge(edge) - t.edge(edge);
+                if !(ALIGN_MIN..=ALIGN_WITHIN).contains(&delta.abs()) {
+                    continue;
+                }
+                if best.as_ref().is_some_and(|b| delta.abs() >= b.by.abs()) {
+                    continue;
+                }
+                if on.on(t.edge(edge)) < 2 || alike_on.on(t.edge(edge)) == 0 {
+                    continue; // not a line of shapes like this one
+                }
+                let on_line = neighbours.iter().copied();
+                best = Some(Near {
+                    of: s,
+                    axis,
+                    edge,
+                    by: delta,
+                    on_line: on_line
+                        .filter(|u| (u.edge(edge) - t.edge(edge)).abs() <= SAME)
+                        .collect(),
+                });
+            }
+        }
+        found.extend(best);
+    }
+    found
 }
 
 /// The boxes in `s`'s column (axis 0: above and below it) or row (axis 1), at any distance,
@@ -400,96 +555,213 @@ fn lines_of(boxes: &[LayoutBox], axis: usize) -> Vec<Vec<&LayoutBox>> {
     out
 }
 
+/// A row or column of like boxes with the gap that differs.
+struct Uneven<'b> {
+    members: Vec<&'b LayoutBox>,
+    /// The gap the others agree on, and how far the one before (of the first box: after) the
+    /// box that would even it out is from it; 0 where all agree.
+    agree: f64,
+    by: f64,
+    /// That box.
+    mover: usize,
+    /// The fact as one line of its own has it, where a touched box would even it out.
+    fact: Option<LayoutFact>,
+}
+
 fn uneven_gaps(touched: &HashSet<&str>, boxes: &[LayoutBox]) -> Vec<LayoutFact> {
     let mut facts = Vec::new();
     for axis in [0, 1] {
-        for members in lines_of(boxes, axis) {
-            let gaps = gaps_of(&members, axis);
-            if gaps.len() == 2 {
-                facts.extend(two_gaps(touched, &members, &gaps, axis));
+        let lines: Vec<Uneven<'_>> = lines_of(boxes, axis)
+            .into_iter()
+            .filter_map(|members| uneven(touched, members, axis))
+            .collect();
+        let mut settled: HashSet<usize> = HashSet::new();
+        for (index, line) in lines.iter().enumerate() {
+            if line.by == 0.0 || settled.contains(&index) {
                 continue;
             }
-            // the gap most others agree with (the first of the most); none: data positions
-            let agreeing_with = |g: f64| gaps.iter().filter(|o| (g - **o).abs() <= GAP_SAME).count();
-            let mut agree = match gaps.first() {
-                Some(first) => *first,
-                None => continue,
-            };
-            for &gap in &gaps {
-                if agreeing_with(gap) > agreeing_with(agree) {
-                    agree = gap;
-                }
+            if let Some(pattern) = shared_gap(&lines, line) {
+                settled.extend(pattern.members.iter().chain(&pattern.departing));
+                facts.extend(shared_gap_facts(touched, &lines, &pattern, axis));
             }
-            let agreeing = agreeing_with(agree);
-            if agreeing < 2 || agreeing == gaps.len() || agreeing * 2 < gaps.len() {
-                continue;
-            }
-            // the gaps that differ: (index, gap)
-            let off: Vec<(usize, f64)> = gaps
-                .iter()
-                .copied()
-                .enumerate()
-                .filter(|(_, g)| (g - agree).abs() > GAP_SAME)
-                .collect();
-            if off
-                .iter()
-                .any(|(_, g)| (g - agree).abs() > (GAP_SHARE * agree).max(GAP_CHOICE))
-            {
-                continue; // a different gap on purpose
-            }
-            let last = gaps.len() - 1;
-            let fix = match off.as_slice() {
-                [(only, g)] if *only == last => members.last().map(|m| (*m, agree - g)),
-                [(0, g)] => members.first().map(|m| (*m, g - agree)),
-                [(a, ga), (b, gb)] if *b == a + 1 && ((ga - agree) + (gb - agree)).abs() <= GAP_SAME => {
-                    members.get(*b).map(|m| (*m, agree - ga))
-                }
-                _ => None,
-            };
-            let Some((mover, shift)) = fix else {
-                continue;
-            };
-            if !touched.contains(mover.id.as_str()) {
-                continue;
-            }
-            let (key, from) = if axis == 0 {
-                ("x", mover.bounds.0)
-            } else {
-                ("y", mover.bounds.1)
-            };
-            let worst = off.iter().map(|(_, g)| (g - agree).abs()).fold(0.0, f64::max);
-            let first_off = off.first().map_or(agree, |(_, g)| *g);
-            facts.push(LayoutFact {
-                kind: FactKind::UnevenGap,
-                shape: mover.id.clone(),
-                amount: worst,
-                fix: vec![(key, pt(from + shift))],
-                text: format!(
-                    "{}: gap {} pt where its {} like shapes have {} pt",
-                    mover.id,
-                    said(pt(first_off)),
-                    members.len(),
-                    said(pt(agree))
-                ),
-            });
         }
+        let alone = lines.iter().enumerate().filter(|(index, _)| !settled.contains(index));
+        facts.extend(alone.filter_map(|(_, line)| line.fact.clone()));
     }
     facts
 }
 
+/// The lines like `line` that have its uneven gap too, where they are a pattern.
+fn shared_gap(lines: &[Uneven<'_>], line: &Uneven<'_>) -> Option<Shared<usize>> {
+    let plain = |l: &Uneven<'_>| l.members.iter().all(|m| m.placed().plain);
+    let kin = |other: &Uneven<'_>| {
+        let alike = line.members.first().zip(other.members.first());
+        alike.is_some_and(|(a, b)| like(a, b) && a.fill == b.fill)
+            && line.members.len() == other.members.len()
+            && (line.agree - other.agree).abs() <= GAP_SAME
+            && (other.by == 0.0 || other.mover == line.mover)
+            && plain(other)
+    };
+    let all = lines.iter().enumerate().filter(|(_, l)| kin(l));
+    offsets::decide(all.map(|(index, l)| (index, l.by)).collect(), line.by, GAP_CHOICE).filter(|_| plain(line))
+}
+
+/// What the touched boxes have of a gap several lines share.
+fn shared_gap_facts(
+    touched: &HashSet<&str>,
+    lines: &[Uneven<'_>],
+    pattern: &Shared<usize>,
+    axis: usize,
+) -> Vec<LayoutFact> {
+    let mover = pattern
+        .members
+        .first()
+        .and_then(|m| lines.get(*m))
+        .map_or(0, |l| l.mover);
+    let named = |index: &usize| {
+        let line = lines.get(*index)?;
+        let shape = line.members.get(mover).filter(|m| touched.contains(m.id.as_str()))?;
+        Some((line, *shape))
+    };
+    let line_name = if axis == 0 { "rows" } else { "columns" };
+    let count = pattern.members.len();
+    let mut facts = Vec::new();
+    for index in &pattern.departing {
+        let Some((line, shape)) = named(index) else {
+            facts.extend(lines.get(*index).and_then(|l| l.fact.clone()));
+            continue;
+        };
+        let off = pattern.by - line.by;
+        facts.push(LayoutFact {
+            kind: FactKind::UnevenGap,
+            shape: shape.id.clone(),
+            amount: off.abs(),
+            fix: vec![moved(shape, axis, if mover == 0 { -off } else { off })],
+            text: format!(
+                "{}: gap {} pt where {count} {line_name} like its own have {} pt there",
+                shape.id,
+                said(pt(line.agree + line.by)),
+                said(pt(line.agree + pattern.by))
+            ),
+            more: 0,
+        });
+    }
+    // (of three boxes, any touched one may be the one its line's own fact moves)
+    let its_own = |index: &usize| {
+        let line = lines.get(*index)?;
+        let shape = line.fact.as_ref()?.shape.as_str();
+        Some((line, *line.members.iter().find(|m| m.id == shape)?))
+    };
+    let first = pattern.members.iter().find_map(named);
+    if let Some((line, shape)) = first.or_else(|| pattern.members.iter().find_map(its_own)) {
+        facts.push(LayoutFact {
+            kind: FactKind::UnevenGap,
+            shape: shape.id.clone(),
+            amount: pattern.by.abs(),
+            fix: Vec::new(),
+            text: format!(
+                "{}: gap {} pt where the others in its line are {} pt, in {line_name} like it too: {MEANT}",
+                shape.id,
+                said(pt(line.agree + pattern.by)),
+                said(pt(line.agree))
+            ),
+            more: count - 1,
+        });
+    }
+    facts
+}
+
+/// The gap of the line `members` that differs, if one box can even it out; an even line's 0.
+fn uneven<'b>(touched: &HashSet<&str>, members: Vec<&'b LayoutBox>, axis: usize) -> Option<Uneven<'b>> {
+    let gaps = gaps_of(&members, axis);
+    let last = gaps.len().checked_sub(1)?;
+    // the gap most others agree with (the first of the most); none: data positions
+    let agreeing_with = |g: f64| gaps.iter().filter(|o| (g - **o).abs() <= GAP_SAME).count();
+    let mut agree = *gaps.first()?;
+    for &gap in &gaps {
+        if agreeing_with(gap) > agreeing_with(agree) {
+            agree = gap;
+        }
+    }
+    let even = |members, mover, by, fact| {
+        Some(Uneven {
+            members,
+            agree,
+            by,
+            mover,
+            fact,
+        })
+    };
+    let agreeing = agreeing_with(agree);
+    if agreeing == gaps.len() {
+        return even(members, last + 1, 0.0, None);
+    }
+    if let [g0, g1] = *gaps.as_slice() {
+        let fact = two_gaps(touched, &members, &gaps, axis);
+        return two_gaps_differ(&members, g0, g1)
+            .then(|| even(members, 2, g1 - g0, fact))
+            .flatten();
+    }
+    if agreeing < 2 || agreeing * 2 < gaps.len() {
+        return None;
+    }
+    // the gaps that differ: (index, gap)
+    let off: Vec<(usize, f64)> = gaps
+        .iter()
+        .copied()
+        .enumerate()
+        .filter(|(_, g)| (g - agree).abs() > GAP_SAME)
+        .collect();
+    if off
+        .iter()
+        .any(|(_, g)| (g - agree).abs() > (GAP_SHARE * agree).max(GAP_CHOICE))
+    {
+        return None; // a different gap on purpose
+    }
+    let (mover, by) = match off.as_slice() {
+        [(only, g)] if *only == last => (last + 1, g - agree),
+        [(0, g)] => (0, g - agree),
+        [(a, ga), (b, gb)] if *b == a + 1 && ((ga - agree) + (gb - agree)).abs() <= GAP_SAME => (*b, ga - agree),
+        _ => return None,
+    };
+    let shape = *members.get(mover)?;
+    let worst = off.iter().map(|(_, g)| (g - agree).abs()).fold(0.0, f64::max);
+    let first_off = off.first().map_or(agree, |(_, g)| *g);
+    let fact = touched.contains(shape.id.as_str()).then(|| LayoutFact {
+        kind: FactKind::UnevenGap,
+        shape: shape.id.clone(),
+        amount: worst,
+        fix: vec![moved(shape, axis, if mover == 0 { by } else { -by })],
+        text: format!(
+            "{}: gap {} pt where its {} like shapes have {} pt",
+            shape.id,
+            said(pt(first_off)),
+            members.len(),
+            said(pt(agree))
+        ),
+        more: 0,
+    });
+    even(members, mover, by, fact)
+}
+
+/// Whether the two gaps of three boxes with text differ a little.
+fn two_gaps_differ(members: &[&LayoutBox], g0: f64, g1: f64) -> bool {
+    let difference = (g1 - g0).abs();
+    members.iter().all(|m| !m.text.is_empty())
+        && GAP_SAME < difference
+        && difference <= (GAP_SHARE * g0.min(g1)).max(GAP_CHOICE)
+}
+
 /// Three like boxes with text whose two gaps differ a little: the touched one moves to make
 /// them equal.
-fn two_gaps(touched: &HashSet<&str>, members: &[&LayoutBox], gaps: &[f64], axis: usize) -> Vec<LayoutFact> {
+fn two_gaps(touched: &HashSet<&str>, members: &[&LayoutBox], gaps: &[f64], axis: usize) -> Option<LayoutFact> {
     let ([first, middle, last], [g0, g1]) = (members, gaps) else {
-        return Vec::new();
+        return None;
     };
-    if !members.iter().all(|m| !m.text.is_empty()) {
-        return Vec::new();
+    if !two_gaps_differ(members, *g0, *g1) {
+        return None;
     }
     let difference = g1 - g0;
-    if !(GAP_SAME < difference.abs() && difference.abs() <= (GAP_SHARE * g0.min(*g1)).max(GAP_CHOICE)) {
-        return Vec::new();
-    }
     let (mover, shift, other) = if touched.contains(last.id.as_str()) {
         (last, -difference, *g0)
     } else if touched.contains(first.id.as_str()) {
@@ -497,18 +769,13 @@ fn two_gaps(touched: &HashSet<&str>, members: &[&LayoutBox], gaps: &[f64], axis:
     } else if touched.contains(middle.id.as_str()) {
         (middle, difference / 2.0, f64::midpoint(*g0, *g1))
     } else {
-        return Vec::new();
+        return None;
     };
-    let (key, from) = if axis == 0 {
-        ("x", mover.bounds.0)
-    } else {
-        ("y", mover.bounds.1)
-    };
-    vec![LayoutFact {
+    Some(LayoutFact {
         kind: FactKind::UnevenGap,
         shape: mover.id.clone(),
         amount: difference.abs(),
-        fix: vec![(key, pt(from + shift))],
+        fix: vec![moved(mover, axis, shift)],
         text: format!(
             "{}: the gaps in its row of 3 like shapes are {} and {} pt; this makes both {}",
             mover.id,
@@ -516,7 +783,8 @@ fn two_gaps(touched: &HashSet<&str>, members: &[&LayoutBox], gaps: &[f64], axis:
             said(pt(*g1)),
             said(pt(other))
         ),
-    }]
+        more: 0,
+    })
 }
 
 // -- text sizes -------------------------------------------------------------------------------
@@ -573,6 +841,7 @@ fn text_sizes(touched: &HashSet<&str>, boxes: &[LayoutBox]) -> Vec<LayoutFact> {
                 shape: target,
                 amount: (size - common).abs(),
                 fix: vec![("size", *common)],
+                more: 0,
             });
             break;
         }
@@ -735,6 +1004,7 @@ fn far_labels(
                 pairs.len() - 1,
                 said(pt(usual))
             ),
+            more: 0,
         });
     }
     facts
