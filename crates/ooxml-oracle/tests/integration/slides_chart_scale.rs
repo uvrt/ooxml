@@ -446,7 +446,7 @@ fn a_shape_made_in_the_batch_is_a_target_of_a_scale() {
 }
 
 /// The slide drawn: bars, a dot chart's markers and a line's, each in its own value's colour,
-/// in the points' order.
+/// in the points' order; then the keys of the legend, which lists the points of an only series.
 #[test]
 fn each_point_is_drawn_in_its_values_colour() {
     let (low, middle, high) = ("A11D33", "B7791F", "1D7A5F");
@@ -470,6 +470,6 @@ fn each_point_is_drawn_in_its_values_colour() {
             .filter(|hex| [low, middle, high].contains(hex))
             .collect();
         fills.dedup();
-        assert_eq!(fills, [middle, high, low], "{kind}");
+        assert_eq!(fills, [middle, high, low, middle, high, low], "{kind}");
     }
 }

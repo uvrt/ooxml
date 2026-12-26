@@ -4,3 +4,4 @@
   the second pair's axes where they cross the plot, and on one scale where a value axis is deleted.
 - Error bars are drawn: fixed, percentage, standard deviation, standard error and their own numbers, one
   side or both, with and without caps. An automatic axis reaches their ends.
+- The x in a scatter point's label is written in the label's own number format.

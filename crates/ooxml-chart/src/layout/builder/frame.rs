@@ -4,7 +4,7 @@
 //!
 //! Must not: draw marks, axes or the legend.
 
-use super::second::Beyond;
+use super::second::{Across, Beyond};
 use super::{Beside, Builder, Title};
 use crate::layout::consts::{
     sin_45, CATEGORY_LABEL_GAP_ASCENT, CATEGORY_LABEL_GAP_EM, EDGE_INSET_PT, EMU_PER_POINT, FRAME_PADDING_PT,
@@ -22,7 +22,7 @@ use crate::layout::text::{font_box, rotated_label_anchor, truncate_label, wrap_l
 use crate::layout::three_d::{camera, scene, Rect, Scene, SceneSpec};
 use crate::model::{Axis, ManualLayout, View3D};
 use crate::rules::{AutoTitleRule, SideLegendRule, TitleRule, TopRightLegendRule};
-use ooxml_base::pynum::py_max;
+use ooxml_base::pynum::{py_max, py_min};
 use ooxml_base::pystr::py_split;
 use ooxml_drawingml::drawable::{Element, Fill, Geometry, Outline, Shape, Transform};
 
@@ -390,12 +390,18 @@ impl<'a> Builder<'a> {
             _ => EDGE_INSET_PT,
         };
         let mut right = frame.right - second_band - overhang_right;
+        // (the end labels' halves stand beside a second value axis' labels, not past them)
+        let held = |right: f64, half: f64| py_min(right, frame.right - EDGE_INSET_PT - overhang_right - half);
         let (first, last) = self.end_label_halves(input);
         if first > 0.0 || last > 0.0 {
             left = py_max(left, frame.left + EDGE_INSET_PT + first);
-            right -= last;
+            right = held(right, last);
         } else if horizontal && show_values {
-            right -= widest(input.value_font, tick_labels.iter().copied()) / 2.0;
+            right = held(right, widest(input.value_font, tick_labels.iter().copied()) / 2.0);
+        }
+        if let Some((first, last)) = input.beyond.across.and_then(Across::end_halves) {
+            left = py_max(left, frame.left + EDGE_INSET_PT + first);
+            right = held(right, last);
         }
         Edges {
             left,

@@ -56,7 +56,7 @@ reason = "a chart's c:clrMapOvr read from its own attributes, as PowerPoint hono
 
 [[decision]]
 id = "chart-combined-plots-2026-12-26"
-reason = "a chart's only series lists its categories in the legend, each in its point's look, where a point has a look of its own or the colours vary, so style_by_value says nothing of that legend; plots on two pairs of axes, a scatter with bars, lines or areas among them, are drawn together, each axis where it crosses and on one scale where a value axis is deleted; c:errBars are drawn (powerpoint/observations/chart-combined-plots.json; Word's charts by the same rule, not measured in Word); 0.3.10 listed the series, drew one plot of such a chart or stood the second axis at the right, and drew no error bar; round 80, lane hdot"
+reason = "a chart's only series lists its categories in the legend, each in its point's look, where a point has a look of its own or the colours vary, so style_by_value says nothing of that legend; plots on two pairs of axes, a scatter with bars, lines or areas among them, are drawn together, each axis where it crosses and on one scale where a value axis is deleted; c:errBars are drawn (powerpoint/observations/chart-combined-plots.json; Word's charts by the same rule, not measured in Word); 0.3.10 listed the series, drew one plot of such a chart or stood the second axis at the right, drew no error bar and wrote a scatter label's x without the label's number format; round 80, lane hdot"
 
 [[decision]]
 id = "chart-legend-moves-2026-12-10"

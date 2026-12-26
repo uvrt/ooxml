@@ -257,6 +257,34 @@ fn a_scatter_without_an_x_axis_of_its_own_stands_on_the_categories() {
     assert_eq!(centres.len(), 3);
 }
 
+#[test]
+fn an_area_stands_in_the_bands_of_a_line_drawn_with_it() {
+    let xml = two("lineChart", false, (false, "max"), (true, "autoZero"));
+    let xml = xml.replace("barChart", "areaChart");
+    let xml = xml.replace(r#"<c:barDir val="col"/><c:grouping val="clustered"/>"#, "");
+    let laid = laid_by(&xml, &POWERPOINT);
+    // the first and last name stand half a band inside the plot
+    assert!(at(&laid, "B") - at(&laid, "A") < 130.0);
+}
+
+#[test]
+fn a_scatters_x_takes_its_labels_own_format() {
+    let shown = |name: &str| format!(r#"<c:show{name} val="{}"/>"#, u8::from(name == "CatName"));
+    let shown: String = ["LegendKey", "Val", "CatName", "SerName", "Percent", "BubbleSize"]
+        .map(shown)
+        .concat();
+    let labels = format!(
+        r#"<c:dLbls><c:numFmt formatCode="0.0" sourceLinked="0"/><c:txPr><a:bodyPr/><a:p><a:pPr><a:defRPr sz="900"/></a:pPr></a:p></c:txPr>{shown}</c:dLbls>"#
+    );
+    let laid = laid_by(&one("scatterChart", FIXED, &labels, ""), &POWERPOINT);
+    let found: Vec<String> = words(&laid)
+        .into_iter()
+        .map(|w| w.0)
+        .filter(|w| w.contains('.'))
+        .collect();
+    assert_eq!(found, ["1.0", "2.0", "3.0"]);
+}
+
 /// Horizontal bars with dots on axes of their own, up the side and along `at`.
 #[test]
 fn dots_stand_over_horizontal_bars() {
@@ -284,6 +312,34 @@ fn dots_stand_over_horizontal_bars() {
         words(&laid)
     );
     assert!(at(&laid, "2.5") > 300.0);
+}
+
+/// The bars' value axis unlabelled over the plot (names from the top): the dots' own stands
+/// at the plot's foot, not under it.
+#[test]
+fn an_axis_under_the_plot_stands_off_only_one_that_is_there() {
+    let foot = |first_deleted: bool, way: &str| {
+        let bars = series("barChart", 0, &[1.0, 2.0, 1.0], RED);
+        let dots = series("scatterChart", 1, &[0.2, 0.5, 0.8], "");
+        let none = r#"<c:tickLblPos val="none"/><c:crossAx"#;
+        let xml = space(
+            &(plot("barChart", "bar", FIXED, &bars, (1, 2))
+                + &plot("scatterChart", "", FIXED, &dots, (3, 4))
+                + &axis("catAx", 1, 2, false, "autoZero", "").replace("minMax", way)
+                + &axis("valAx", 2, 1, first_deleted, "autoZero", "").replace("<c:crossAx", none)
+                + &axis("valAx", 3, 4, false, "autoZero", "")
+                + &axis("valAx", 4, 3, true, "max", "")),
+            "",
+        );
+        let laid = laid_by(&xml, &POWERPOINT);
+        let across = lines(&laid).into_iter().filter(|l| l.1[2] - l.1[0] > 200.0);
+        let down = lines(&laid).into_iter().filter(|l| l.1[3] - l.1[1] > 150.0);
+        let lowest = across.map(|l| l.1[1]).fold(0.0, f64::max);
+        lowest - down.map(|l| l.1[3]).fold(0.0, f64::max)
+    };
+    assert!((foot(false, "minMax") - 2.75).abs() < 0.01);
+    assert!(foot(false, "maxMin").abs() < 0.01);
+    assert!(foot(true, "minMax").abs() < 0.01);
 }
 
 fn errors(way: &str, sides: &str, kind: &str, cap: bool, rest: &str) -> String {

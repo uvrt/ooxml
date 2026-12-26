@@ -38,6 +38,19 @@ pub(crate) struct Across<'a> {
     pub font: ChartFont,
 }
 
+impl Across<'_> {
+    /// Half of the leftmost and of the rightmost number's width, where it shows numbers.
+    pub fn end_halves(&self) -> Option<(f64, f64)> {
+        let (scale, ticks) = self.numbers.as_ref().filter(|_| labels_shown(Some(self.axis)))?;
+        let half = |t: Option<&(f64, String)>| t.map_or(0.0, |(_, t)| self.font.width(t) / 2.0);
+        let (low, high) = (half(ticks.first()), half(ticks.last()));
+        Some(if scale.reversed { (high, low) } else { (low, high) })
+    }
+}
+
+/// A value axis' ticks, each with its text, and their font.
+type Ticks<'t> = (&'t [(f64, String)], &'t ChartFont);
+
 /// What the second pair's axes take beside the plot.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Beyond<'t, 'a> {
@@ -173,10 +186,22 @@ impl<'a> Builder<'a> {
         }
         let gap = if shown {
             band - SECOND_AXIS_INSET_PT
-        } else {
+        } else if self.first_line_under() {
             SECOND_LINE_GAP_PT
+        } else {
+            0.0
         };
         (own + gap, gap)
+    }
+
+    /// Whether the first pair has an axis under the plot: not deleted, nor over it.
+    fn first_line_under(&self) -> bool {
+        let axis = if self.horizontal() {
+            self.value_axis()
+        } else {
+            self.category_axis()
+        };
+        axis.is_some_and(|a| !a.delete && !self.at_far_end(a))
     }
 
     /// The second value axis, drawn: its line, ticks and labels.
@@ -238,15 +263,17 @@ impl<'a> Builder<'a> {
             Some((scale, _)) => self.value_tick_positions(rect, *scale, Some(across.axis), true),
             None => self.category_tick_positions(rect.left, rect.width(), 1.0, names.len(), Some(across.axis)),
         };
+        let shown = labels_shown(Some(across.axis));
         let run = TickRun {
             vertical: false,
-            at,
+            // (PowerPoint's stand at the first axis where this one has no labels)
+            at: if across.top || shown { at } else { rect.bottom },
             outward: if across.top { -1.0 } else { 1.0 },
             majors: &majors,
             minors: &minors,
         };
         self.draw_ticks(Some(across.axis), &across.font, &run);
-        if !labels_shown(Some(across.axis)) {
+        if !shown {
             return;
         }
         let banded = if across.numbers.is_some() { &[] } else { names };
@@ -273,8 +300,8 @@ impl<'a> Builder<'a> {
     pub(super) fn second_sides<'t>(
         &self,
         axes: &ValueAxes<'a>,
-        second: Option<(&'t [(f64, String)], &'t ChartFont)>,
-    ) -> (Option<(&'t [(f64, String)], &'t ChartFont)>, Option<f64>) {
+        second: Option<Ticks<'t>>,
+    ) -> (Option<Ticks<'t>>, Option<f64>) {
         let Some(axis) = axes.second else { return (None, None) };
         let shown = second.filter(|_| labels_shown(axes.second));
         if self.at_far_end(axis) {

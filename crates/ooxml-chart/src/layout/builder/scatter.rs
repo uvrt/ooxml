@@ -415,11 +415,14 @@ impl<'a> Builder<'a> {
     ) {
         let points = self.scatter_points(rect, item, xs, scales);
         let spots = |of_x: bool| -> Vec<ErrorSpot> {
-            let place = |(point, at): (usize, Point)| ErrorSpot {
-                point,
-                across: if of_x { at.1 } else { at.0 },
-                value: super::at(if of_x { xs } else { &item.values }, point).unwrap_or(0.0),
-                share: 1.0,
+            let place = |(point, at): (usize, Point)| {
+                let across = if of_x { at.1 } else { at.0 };
+                ErrorSpot::new(
+                    point,
+                    across,
+                    super::at(if of_x { xs } else { &item.values }, point).unwrap_or(0.0),
+                    None,
+                )
             };
             points.iter().flatten().copied().map(place).collect()
         };
@@ -560,15 +563,14 @@ impl<'a> Builder<'a> {
         x_values: &[Vec<Option<f64>>],
         scales: (Scale, Scale),
     ) {
-        let categories: Vec<Vec<String>> = x_values
-            .iter()
-            .map(|column| {
-                column
-                    .iter()
-                    .map(|v| v.map_or_else(String::new, |v| format_number(v, None, self.locale)))
-                    .collect()
-            })
-            .collect();
+        // each x in the format of its point's label
+        let text = |(item, xs): (&Series, &Vec<Option<f64>>)| -> Vec<String> {
+            let code = |point: usize| item.labels_at(point).and_then(|l| l.number_format.as_deref());
+            let shown =
+                |(i, x): (usize, &Option<f64>)| x.map_or_else(String::new, |x| format_number(x, code(i), self.locale));
+            xs.iter().enumerate().map(shown).collect()
+        };
+        let categories: Vec<Vec<String>> = series.iter().zip(x_values).map(text).collect();
         let sizes: Vec<Vec<Option<f64>>> = series
             .iter()
             .enumerate()

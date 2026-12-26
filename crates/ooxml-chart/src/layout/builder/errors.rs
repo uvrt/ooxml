@@ -50,6 +50,19 @@ pub(crate) struct ErrorSpot {
     pub share: f64,
 }
 
+impl ErrorSpot {
+    /// A point drawn at `value`, itself a share of `total` in a stack to 100 %.
+    pub fn new(point: usize, across: f64, value: f64, total: Option<f64>) -> Self {
+        let share = total.filter(|t| *t != 0.0).map_or(1.0, |t| 1.0 / t);
+        Self {
+            point,
+            across,
+            value,
+            share,
+        }
+    }
+}
+
 /// The mean of `values` and their sample deviation.
 fn deviation(values: &[f64]) -> (f64, f64) {
     #[allow(clippy::cast_precision_loss)]
@@ -134,6 +147,19 @@ impl Builder<'_> {
             };
         }
         Some(line)
+    }
+
+    /// Each series' error bars of its values, at its points in `spots`.
+    pub(super) fn draw_value_errors(
+        &mut self,
+        rect: Rect,
+        series: &[Series],
+        spots: &[Vec<ErrorSpot>],
+        axis: (Along, Scale),
+    ) {
+        for (item, spots) in series.iter().zip(spots) {
+            self.draw_errors(rect, item, false, spots, axis);
+        }
     }
 
     /// `item`'s error bars of its x values (`of_x`) or its values, at each of `spots`, their

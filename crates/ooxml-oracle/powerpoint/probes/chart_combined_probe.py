@@ -117,6 +117,11 @@ def barred(kind: str, bars: str, axes: str = BASE, way: str = "col", grouping: s
                  blanks=blanks)
 
 
+LABELS = ('<c:dLbls><c:numFmt formatCode="0.0" sourceLinked="0"/><c:spPr/>' + text() + '<c:dLblPos val="r"/>'
+          + "".join(f'<c:show{n} val="{int(n in ("Val", "CatName"))}"/>' for n in
+                    ("LegendKey", "Val", "CatName", "SerName", "Percent", "BubbleSize")) + "</c:dLbls>")
+
+
 def two(first: str = "bar", then: str = "line", way: str = "col", swapped: bool = False, vary: int = 0,
         **second) -> str:
     """``first`` on the axes 1 and 2, ``then`` on 3 and 4 (or ``swapped`` in the file), the second pair as
@@ -246,6 +251,13 @@ CASES: dict[str, str] = {
         "valAx", 2, 1, "l", limits='<c:max val="5"/><c:min val="2.5"/>')),
     "errors-varied-points": space(plot("bar", series("bar", look="", errors=errors(cap=1, look="")), vary=1) + BASE, key()),
     "errors-half-value": barred("bar", errors(kind="stdDev", value=0.5, cap=1)),
+    # c:varyColors left out, as other programs write it, the series' colour stated
+    "legend-absent-bar-own-fill": listed("bar", key(), "", None),
+    "legend-absent-stacked": listed("bar", key(), "", None, grouping="stacked", look=""),
+    "legend-absent-line": listed("line", key(), "", None),
+    "legend-absent-scatter": listed("scatter", key(), "", None, axes=NUMERIC),
+    # a scatter's x and y in labels with a format of their own
+    "labels-scatter-own-format": space(plot("scatter", series("scatter", errors=LABELS)) + NUMERIC),
 }
 
 
@@ -261,14 +273,20 @@ ANSWER = {
     "deleted_value_axis": "either one deleted: every plot on one scale, that of the axis kept, its limits with it",
     "second_other_axis": "under the first pair's, or over the plot where it crosses at max",
     "scatter": "without an x axis of its own shown, x counts categories: 1 at the first",
+    "labels": "a scatter's x in a label takes the label's own format, as its y does",
     "error_amounts": "fixedVal the value; percentage of the point's value; stdErr the sample deviation over root n; "
                      "stdDev that many sample deviations round the mean; cust its own numbers, a negative one the other "
                      "way, one number for every point, none for a missing one",
     "error_look": "a cap 4.5 pt long, cut at the axis' ends without its cap; no c:spPr: a 0.5 pt line in the automatic "
                   "colour; over bars and areas, under lines and markers; c:errDir counts in a scatter only",
     "error_scale": "an automatic axis reaches the bars' ends",
-    "not_followed": "ticks of a second value axis with labels none; two scatters on two pairs; a value axis that "
-                    "crosses reversed names stands at the top",
+    "second_ticks": "a second axis without labels has its ticks at the first axis",
+    "area": "unstated c:crossBetween: in bands where bars or a line are drawn with it",
+    "right_edge": "the half of a last number that overhangs the plot stands beside a second axis' labels, not past them",
+    "not_followed": "two scatters on two pairs of axes; a value axis that crosses reversed names stands at the top; an "
+                    "unlabelled series without a name is Series1 in the legend; marks past a stated minimum are cut; "
+                    "the unit of an axis with stated limits is taken from them; an area's error bars at the plot's "
+                    "edge are cut to it",
 }
 
 
