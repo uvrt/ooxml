@@ -120,7 +120,7 @@ const fn choose(name: &'static str, least: u8, most: u8, values: u8, next: Next)
     row(name, least, most, Kind::Choose(Chooser { values, next })).within(|_| In::Plain)
 }
 
-/// The functions, by name. `IFNA` alone is `#NAME?` in a file.
+/// The functions, in the order of [`order`]. `IFNA` alone is `#NAME?` in a file.
 static TABLE: [Function; 80] = [
     numeric("ABS", 1, 1, |v| Ok(Value::Number(number(value(v, 0))?.abs()))),
     row(
@@ -281,8 +281,25 @@ fn table(place: u8) -> In {
 
 /// The function `name` names, case aside; `arrays`: where arrays are calculated.
 pub(crate) fn find(name: &str, arrays: bool) -> Option<&'static Function> {
+    let same = |f: &&Function| f.name.eq_ignore_ascii_case(name);
     let there = if arrays { IN_ARRAYS.as_slice() } else { &[] };
-    there.iter().chain(&TABLE).find(|f| f.name.eq_ignore_ascii_case(name))
+    there.iter().find(same).or_else(|| {
+        let at = TABLE.binary_search_by(|f| order(f.name, name)).ok()?;
+        TABLE.get(at).filter(same)
+    })
+}
+
+/// How two names stand in [`TABLE`]: by their letters, case and the `_xlfn.` of a file aside.
+fn order(a: &str, b: &str) -> std::cmp::Ordering {
+    letters(a).cmp(letters(b))
+}
+
+fn letters(name: &str) -> impl Iterator<Item = u8> + '_ {
+    let from = match name.get(..6) {
+        Some(start) if start.eq_ignore_ascii_case("_xlfn.") => 6,
+        _ => 0,
+    };
+    name.bytes().skip(from).map(|b| b.to_ascii_uppercase())
 }
 
 /// The range an argument is, an error where it is one; `None` for another value.
@@ -595,5 +612,22 @@ fn rank(value: &Value) -> u8 {
         Value::Text(_) => 1,
         Value::Bool(_) => 2,
         _ => 0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{find, order, TABLE};
+
+    #[test]
+    fn the_table_is_in_order_and_each_name_is_found() {
+        assert!(TABLE.windows(2).all(|w| order(w[0].name, w[1].name).is_lt()));
+        for function in &TABLE {
+            let found = find(&function.name.to_lowercase(), false);
+            assert_eq!(found.map(|f| f.name), Some(function.name));
+        }
+        for none in ["XLOOKUP", "_xlfn.SUM", "_xlfn.", "", "SUMS", "\u{e9}\u{e9}\u{e9}\u{e9}"] {
+            assert!(find(none, false).is_none(), "{none}");
+        }
     }
 }
