@@ -539,6 +539,16 @@ fn paragraph_properties(
 /// A level's run defaults: its `defRPr`, whether its decorations reach a run, and its source.
 type Default<'a> = (Option<&'a RunProperties>, bool, Source);
 
+/// The capitals `stated` for text in `family`: a symbol face's letters are codes, which
+/// PowerPoint keeps (text-caps.json: `symbol-all`).
+fn capitals(stated: Option<Capitals>, family: Option<&str>) -> Capitals {
+    match stated.unwrap_or_default() {
+        Capitals::None => Capitals::None,
+        _ if family.and_then(symbol_face).is_some() => Capitals::None,
+        stated => stated,
+    }
+}
+
 /// A run's properties over `defaults` (its paragraph's `defRPr` first, then each level
 /// style's, each with whether its decorations reach the run), with where each comes from.
 fn run(
@@ -612,11 +622,7 @@ fn run(
         colour: colour(at, m.colour.as_ref()),
         baseline: m.baseline.unwrap_or(0.0),
         spacing: m.spacing.unwrap_or(0.0),
-        // a symbol face's letters are codes, which PowerPoint keeps (text-caps.json: `symbol-all`)
-        capitals: match family.as_deref().and_then(symbol_face) {
-            Some(_) => Capitals::None,
-            None => m.capitals.unwrap_or_default(),
-        },
+        capitals: capitals(m.capitals, family.as_deref()),
         small: false,
         hyperlink: m.hyperlink.as_deref().and_then(|rel| {
             Some(Hyperlink {
