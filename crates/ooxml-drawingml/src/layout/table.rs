@@ -124,7 +124,7 @@ fn grown(
             if cell.h_merge || cell.v_merge || c >= table.columns.len() || !(grows || broken.is_some()) {
                 continue;
             }
-            let width = table.columns.get(c).copied().unwrap_or(0.0) * cell.grid_span.max(1) as f64;
+            let width = table.cell_width(c, cell.grid_span);
             let height = heights.get(r).copied().unwrap_or(0.0);
             let mut words = Vec::new();
             let text = with_empty_lines(body);

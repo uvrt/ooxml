@@ -515,6 +515,10 @@ id = "table-cell-default-text-2026-12-25"
 reason = "a table cell's text takes nothing of the presentation's defaultTextStyle, its paragraph properties neither, with a table style or none, with the master's otherStyle or none; where nothing else states them it is 18 pt, in the theme's body face and text colour (powerpoint/observations/text-superscript.json, cells), where 0.3.10 ended its chain with defaultTextStyle. Not changed, seen beside it: a cell without a table style takes neither the face nor the colour otherStyle states, ours both; round 79, lane r79-super, main's ruling"
 
 [[decision]]
+id = "table-merged-width-2026-12-26"
+reason = "the text of a table cell merged over columns is wrapped and drawn in the width of those columns together, as PowerPoint does (powerpoint/observations/table-row-heights.json: merged-narrow-first, merged-wide-first, merged-inside, merged-even; probes/table_row_heights_probe.py), where 0.3.10 took the first column's width times the number of columns; a row's height, its lines and what check and fit_rows say of it follow; round 80, lane r80-room, main's ruling"
+
+[[decision]]
 id = "table-style-def-2026-12-04"
 reason = "a new table takes the deck's tableStyles def, as PowerPoint gives one (observations/table-insert.json); 0.1 always took Medium Style 2 - Accent 1; used by ooxml-tools-slides add_table since its measurement, registered with its first known difference (T5e-1)"
 
