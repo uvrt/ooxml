@@ -1,4 +1,0 @@
-- `read_rows` and `read_cells` give a formula the value `xlsx_read` gives it: calculated where the workbook has no saved value Excel would keep. Until now they gave the old saved value, or `None`. A page of `read_rows` has two new attributes: `calculated` (how many cells, and the first) and `not_calculated` (why others are not, once for each reason). `read_cells` says it in `data["not_calculated"]`.
-- `read_rows(form="arrow")`: a column of formulas without saved values, which was a `string` column of nulls, now has the type of its calculated values. As before, the first page fixes the type, and a later value that does not fit is null and counted in `cut["unfit"]`.
-- `close()` on the iterator of `read_rows` ends a page being read in another thread.
-- A formula cell of `xlsx_read` has the reason `limit` in fewer cases: it no longer depends on what earlier reads kept in memory.

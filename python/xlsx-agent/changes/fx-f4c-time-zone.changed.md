@@ -1,4 +1,0 @@
-- `TODAY()` and `NOW()`, and every formula that rests on them, are calculated in every tool, in `read_rows` and in `read_cells`, once the application gives `time_zone` (see ooxml-edit). Until now they never were. All pages of one `read_rows` have one moment, and so has a `batch`.
-- Without a `time_zone`, the reason of such a cell in `not_calculated` is `time_zone`; it was `unknown_function`.
-- In a workbook Excel saved last, a cell that Excel marked to be recalculated on opening and that has `TODAY` or `NOW` behind it no longer gives its saved value as if it were current: it is calculated (`cache: calculated`), or keeps the old value as `invalidated` with the reason, `time_zone` where none was given. All other cells keep their saved values. A workbook another application saved last keeps the day of its last save until it is edited.
-- Datasets and placed tables keep the values of when they were made; a new day does not mark them stale.

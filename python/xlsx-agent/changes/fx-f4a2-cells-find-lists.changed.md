@@ -1,5 +1,0 @@
-- `xlsx_compare` with `cells`, `find_text` and validation lists taken from cells (`xlsx_read` with `validations`, `xlsx_profile`, `xlsx_validate_data` and the check on writes) use the value `xlsx_read` gives a formula: calculated where the workbook has no saved value Excel would keep. `not_calculated` says which are not, and why.
-- `xlsx_compare` with `cells`: `cache_changed` is the same formula with another such value, numbers by their 15 significant digits where one is calculated. A cell with no value on a side is counted in `not_compared`, no longer as changed; `old_values` counts those compared by an old one.
-- `find_text` finds a formula's calculated text and no longer its old one; a formula not calculated is searched by its old text, and the summary counts these.
-- `xlsx_compare` with `cells` and `find_text` without `range` calculate at most 200,000 cells of a workbook; the others have the reason `limit`.
-- A value written that is not in a list with values not calculated is `unchecked`, not `invalid`. `xlsx_validate_data` does not use a list that has a formula with no value (`no_validation_list`, reason `not_calculated`).

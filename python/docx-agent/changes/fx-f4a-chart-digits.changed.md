@@ -1,1 +1,0 @@
-- `edit_chart` `set_values`: a series whose every value is the same as the chart's to 15 significant digits (those Excel shows) is not changed; where one value is another, all are written exactly as given.

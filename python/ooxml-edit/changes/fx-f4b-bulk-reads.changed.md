@@ -1,1 +1,0 @@
-- `read_rows`' iterator is no longer a generator: its `close()` may be called from another thread and ends a page being read there.

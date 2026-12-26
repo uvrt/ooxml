@@ -1,2 +1,0 @@
-- A named caller's undo through the session's own call (`session.view(context=...).undo(doc)`, `ooxml_core`'s `history()`) changes its error code the same way, from `internal` to `entangled`.
-- `session.refresh()` raises a `ToolError` with `entangled` where one of this session's steps cannot be taken back first. Before, it raised a `RuntimeError`.

@@ -1,1 +1,0 @@
-- `HostSession.read_rows` and `read_cells` give calculated values (see xlsx-agent). `RowsPage` has `calculated` and `not_calculated`. `RowsStream.close()` and the end of the session stop a page being read.
