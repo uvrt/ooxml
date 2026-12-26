@@ -27,6 +27,11 @@ has the detail of every milestone. Why each dependency is needed at its version:
 - `DATEVALUE` reads `2026-01-31` and `2026/01/31`, with a time or without, which are the same in every region; a date
   whose order of day and month is the region's is `text_number`.
 
+### Fixed
+
+- A workbook whose number format or `TEXT` formula has 64 or more digit places after a fraction's slash no longer keeps
+  `xlsx_read` and the other tools running without end for some small values.
+
 ## 0.2.17 -- v2026.12.26
 
 ### Changed
