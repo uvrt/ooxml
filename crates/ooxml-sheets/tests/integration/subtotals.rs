@@ -9,11 +9,6 @@ use ooxml_sheets::Cell;
 use serde_json::Value as Json;
 use std::fmt::Write as _;
 
-/// The formula as XML text.
-fn escaped(formula: &str) -> String {
-    formula.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
-}
-
 #[test]
 fn every_measured_subtotal_is_excels_or_listed_as_not_calculated() {
     let path = concat!(
@@ -25,7 +20,7 @@ fn every_measured_subtotal_is_excels_or_listed_as_not_calculated() {
     let mut results =
         String::from(r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>"#);
     for (row, case) in (1..).zip(cases) {
-        let formula = escaped(case[0].as_str().unwrap());
+        let formula = ooxml_xml::escape::text(case[0].as_str().unwrap());
         write!(results, r#"<row r="{row}"><c r="A{row}"><f>{formula}</f></c></row>"#).unwrap();
     }
     results += "</sheetData></worksheet>";
