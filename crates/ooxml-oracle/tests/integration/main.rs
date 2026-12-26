@@ -51,6 +51,7 @@ mod slides_scales;
 mod slides_spacing;
 mod slides_superscript;
 mod slides_svg;
+mod slides_svg_listing;
 mod slides_targets;
 mod slides_text;
 mod slides_tiles;

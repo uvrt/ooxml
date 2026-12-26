@@ -2417,3 +2417,33 @@ tool = "edit_chart"
 at = 3
 fields = ["result.warnings"]
 cause = "round 80 (lane chart-scale): category 1 is the category labelled 1, as before; it is also position 1, another category, and the reply now says which was taken"
+
+# text-weight-read-2026-12-26: geometry says the weight of a shape's text beside its sizes. Three
+# frozen reads, four texts, each stated bold (b="1") or italic (i="1") in the deck or set so before.
+
+[[difference]]
+decision = "text-weight-read-2026-12-26"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p5]#1"
+tool = "ppt_read_slides"
+at = 4
+fields = ["result.data[17].italic", "result.data[8].bold"]
+cause = "round 80 (lane r80-svg-reply): 257.5 \"All targets met\" is stated bold and the caption 259.5 italic, which geometry now says; 0.1 gave their sizes only"
+
+[[difference]]
+decision = "text-weight-read-2026-12-26"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p5]#1"
+tool = "ppt_read_slides"
+at = 6
+fields = ["result.data[3].italic"]
+cause = "round 80 (lane r80-svg-reply): the caption 259.5 is stated italic, which geometry now says; 0.1 gave its size only"
+
+[[difference]]
+decision = "text-weight-read-2026-12-26"
+stream = "tests/test_tools"
+case = "test_tools::test_format_text_set_shape_and_arrange#1"
+tool = "ppt_read_slides"
+at = 5
+fields = ["result.data[1].bold"]
+cause = "round 80 (lane r80-svg-reply): 256.3 was set bold two calls before, which geometry now says; 0.1 gave its size only"
