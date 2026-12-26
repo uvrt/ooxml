@@ -213,6 +213,13 @@ impl Formula {
         }
     }
 
+    /// Whether `SUBTOTAL` leaves out the cell that holds it: it calls `SUBTOTAL` or
+    /// `AGGREGATE` itself, wherever.
+    #[must_use]
+    pub fn is_subtotal(&self) -> bool {
+        self.shown
+    }
+
     /// Whether what it comes to is a reference, as far as its text says.
     #[must_use]
     pub fn refers(&self) -> bool {
@@ -221,7 +228,9 @@ impl Formula {
             _ => "",
         };
         match self.nodes.last() {
-            Some(Node::Call { function, .. }) => matches!(function.kind, Kind::Refer(_)) || function.name == "INDEX",
+            Some(Node::Call { function, .. }) => {
+                matches!(function.kind, Kind::Refer(_)) || matches!(function.name, "INDEX" | "_xlfn.XLOOKUP")
+            }
             Some(Node::Chosen { head, .. }) => function(*head) == "IF",
             Some(node) => node.is_reference() || matches!(node, Node::Between),
             None => false,
@@ -854,8 +863,8 @@ impl<'t> Parser<'t> {
         }
         self.depth -= 1;
         self.mode = mode;
+        self.out.shown |= SHOWN.iter().any(|f| f.eq_ignore_ascii_case(name));
         let Some(function) = function else {
-            self.out.shown |= SHOWN.iter().any(|f| f.eq_ignore_ascii_case(name));
             self.lose(from);
             let node = self.not(Reason::UnknownFunction, name);
             self.push(node);
@@ -867,6 +876,9 @@ impl<'t> Parser<'t> {
         let count = count.ok_or("arguments")?;
         if let ("SUMIF" | "AVERAGEIF", [range, _, sum]) = (function.name, starts.as_slice()) {
             self.out.elsewhere |= !self.of_one_size(*range, *sum); // as many cells as the first has
+        }
+        if let ("LOOKUP", [_, looked, given]) = (function.name, starts.as_slice()) {
+            self.out.elsewhere |= !self.of_one_size(*looked, *given); // read on past its end
         }
         if chooses {
             let first = u32::try_from(self.out.blocks.len()).unwrap_or(u32::MAX);

@@ -108,11 +108,17 @@ pub(in crate::calculated) fn held<'c>(found: &Found<'c>, strings: &'c SharedStri
 /// A sheet's cells and the workbook's shared strings.
 pub(in crate::calculated) type Side<'g> = (&'g Grid, &'g SharedStrings);
 
-/// The cells of `now` that hold another value or formula than `before`.
+/// The cells of `now` that hold another value or formula than `before`; `filter`: a filter hides
+/// rows in one of them alone, so that the hidden rows of both count as hidden since.
 ///
 /// # Errors
 /// A stop.
-pub(in crate::calculated) fn changed(now: Side<'_>, before: Side<'_>, cancel: &dyn Cancel) -> Result<Changed, Stopped> {
+pub(in crate::calculated) fn changed(
+    now: Side<'_>,
+    before: Side<'_>,
+    filter: bool,
+    cancel: &dyn Cancel,
+) -> Result<Changed, Stopped> {
     if now.0.index.order.is_some() || before.0.index.order.is_some() || !one_groups(now.0, before.0) {
         return Ok(Changed::All);
     }
@@ -121,10 +127,15 @@ pub(in crate::calculated) fn changed(now: Side<'_>, before: Side<'_>, cancel: &d
     let kept: HashSet<_> = new.iter().map(Placed::identity).filter(|b| known.contains(b)).collect();
     let other = |block: &Placed| !kept.contains(&block.identity());
     let shut = |blocks: &[Placed]| -> BTreeSet<u32> {
-        let rows = blocks.iter().filter(|b| other(b)).flat_map(|b| b.entries());
+        let rows = blocks.iter().filter(|b| filter || other(b)).flat_map(|b| b.entries());
         rows.filter(|row| row.hidden()).map(RowEntry::number).collect()
     };
-    let hidden = shut(new).symmetric_difference(&shut(old)).copied().collect();
+    let (one, two) = (shut(new), shut(old));
+    let hidden = if filter {
+        one.union(&two).copied().collect()
+    } else {
+        one.symmetric_difference(&two).copied().collect()
+    };
     let mut new = every(new, other).peekable();
     let mut old = every(old, other).peekable();
     let mut cells: BTreeMap<u32, Vec<u32>> = BTreeMap::new();

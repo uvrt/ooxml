@@ -8,7 +8,7 @@ use crate::arrays::{self, Size};
 use crate::evaluate::{Halt, Operand, Reader};
 use crate::number::{self, compare, counting, directed, kept, round, settled};
 use crate::value::{Area, ExcelError, Fault, Value};
-use crate::{criteria, dates, lookup, refer, text};
+use crate::{criteria, dates, formatted, lookup, ranks, refer, spans, strings, subtotal, text, times};
 use std::cmp::Ordering;
 
 /// A function's row.
@@ -121,7 +121,7 @@ const fn choose(name: &'static str, least: u8, most: u8, values: u8, next: Next)
 }
 
 /// The functions, by name. `IFNA` alone is `#NAME?` in a file.
-static TABLE: [Function; 54] = [
+static TABLE: [Function; 92] = [
     numeric("ABS", 1, 1, |v| Ok(Value::Number(number(value(v, 0))?.abs()))),
     row(
         "AND",
@@ -134,17 +134,24 @@ static TABLE: [Function; 54] = [
     read("AVERAGEIFS", 3, 255, |r, a| criteria::average_ifs(r, a)).within(even),
     read("COLUMN", 0, 1, |r, a| place(r, a, |area| area.first.column)),
     read("COLUMNS", 1, 1, |_, a| extent(a, |size| size.columns)).within(|_| In::Array),
+    read("_xlfn.CONCAT", 1, 255, |r, a| strings::concat(r, a)),
+    read("CONCATENATE", 1, 255, |r, a| strings::concatenate(r, a)).within(|_| In::Each),
     row("COUNT", 1, 255, Kind::Over(count)),
     row("COUNTA", 1, 255, Kind::Over(count_filled)),
     read("COUNTBLANK", 1, 1, |r, a| criteria::count_blank(r, a)),
     read("COUNTIF", 2, 2, |r, a| criteria::count_ifs(r, a)).within(odd),
     read("COUNTIFS", 2, 254, |r, a| criteria::count_ifs(r, a)).within(odd),
     read("DATE", 3, 3, |r, a| dates::date(r, a)).within(|_| In::Each),
+    read("DATEDIF", 3, 3, |r, a| spans::between(r, a)).within(|_| In::Each),
+    read("DATEVALUE", 1, 1, |r, a| times::date_value(r, a)).within(|_| In::Each),
     read("DAY", 1, 1, |r, a| dates::part(r, a, |date| date.day)).within(|_| In::Each),
     read("EDATE", 2, 2, |r, a| dates::months_on(r, a, false)).within(|_| In::Made),
     read("EOMONTH", 2, 2, |r, a| dates::months_on(r, a, true)).within(|_| In::Made),
+    read("EXACT", 2, 2, |r, a| strings::exact(r, a)).within(|_| In::Each),
     row("FALSE", 0, 0, Kind::Of(|_| Ok(Value::Bool(false)))),
+    read("FIND", 2, 3, |r, a| strings::find(r, a, false)).within(|_| In::Each),
     read("HLOOKUP", 3, 4, |r, a| lookup::table(r, a, true)).within(table),
+    read("HOUR", 1, 1, |r, a| times::part(r, a, 0)).within(|_| In::Each),
     choose("IF", 2, 3, 1, choose_if),
     choose("IFERROR", 2, 2, 2, choose_iferror),
     choose("_xlfn.IFNA", 2, 2, 2, choose_ifna),
@@ -157,16 +164,25 @@ static TABLE: [Function; 54] = [
         Ok(Value::Bool(*value(v, 0) == Value::Error(ExcelError::NotAvailable)))
     }),
     says("ISNUMBER", |v| Ok(Value::Bool(matches!(value(v, 0), Value::Number(_))))),
+    read("_xlfn.ISOWEEKNUM", 1, 1, |r, a| spans::iso_week(r, a)).within(|_| In::Each),
     says("ISTEXT", |v| Ok(Value::Bool(matches!(value(v, 0), Value::Text(_))))),
+    read("LARGE", 2, 2, |r, a| ranks::at_place(r, a, true)).within(second),
+    read("LEFT", 1, 2, |r, a| strings::end(r, a, false)).within(|_| In::Each),
+    read("LEN", 1, 1, |r, a| strings::length(r, a)).within(|_| In::Each),
+    read("LOOKUP", 2, 3, |r, a| lookup::by_order(r, a)).within(|place| if place == 0 { In::Each } else { In::Array }),
+    read("LOWER", 1, 1, |r, a| strings::case(r, a, false)).within(|_| In::Each),
     read("MATCH", 2, 3, |r, a| lookup::matched(r, a)).within(|place| if place == 1 { In::Whole } else { In::Each }),
     row("MAX", 1, 255, Kind::Over(|each| extreme(each, Ordering::Greater))),
+    read("MID", 3, 3, |r, a| strings::middle(r, a)).within(|_| In::Each),
     row("MIN", 1, 255, Kind::Over(|each| extreme(each, Ordering::Less))),
+    read("MINUTE", 1, 1, |r, a| times::part(r, a, 1)).within(|_| In::Each),
     numeric("MOD", 2, 2, |v| {
         let modulo = number::modulo(number(value(v, 0))?, number(value(v, 1))?);
         Ok(Value::Number(modulo?))
     }),
     read("MONTH", 1, 1, |r, a| dates::part(r, a, |date| date.month)).within(|_| In::Each),
     row("NA", 0, 0, Kind::Of(|_| Err(Fault::Error(ExcelError::NotAvailable)))),
+    read("NETWORKDAYS", 2, 3, |r, a| spans::net_work_days(r, a)).within(but_days_off),
     says("NOT", |v| Ok(Value::Bool(!truth(value(v, 0))?))),
     read("NOW", 0, 0, |r, _| Ok(Operand::Value(Value::Number(r.clock(true)?)))),
     refer("OFFSET", 3, 5, |r, a| refer::offset(r, a)).within(|place| if place == 0 { In::Whole } else { In::Each }),
@@ -177,6 +193,10 @@ static TABLE: [Function; 54] = [
         Kind::Over(|each| logicals(each, false, |any, one| any || one)),
     ),
     row("PRODUCT", 1, 255, Kind::Over(product)),
+    read("RANK", 2, 3, |r, a| ranks::rank(r, a)).within(|place| if place == 1 { In::Whole } else { In::Each }),
+    read("REPLACE", 4, 4, |r, a| strings::replace(r, a)).within(|_| In::Each),
+    read("REPT", 2, 2, |r, a| strings::repeat(r, a)).within(|_| In::Each),
+    read("RIGHT", 1, 2, |r, a| strings::end(r, a, true)).within(|_| In::Each),
     numeric("ROUND", 2, 2, |v| {
         let (n, places) = (number(value(v, 0))?, number(value(v, 1))?);
         Ok(Value::Number(kept(round(n, counting(places)?))?))
@@ -185,15 +205,46 @@ static TABLE: [Function; 54] = [
     numeric("ROUNDUP", 2, 2, |v| cut(v, true)),
     read("ROW", 0, 1, |r, a| place(r, a, |area| area.first.row)),
     read("ROWS", 1, 1, |_, a| extent(a, |size| size.rows)).within(|_| In::Array),
+    read("SEARCH", 2, 3, |r, a| strings::find(r, a, true)).within(|_| In::Each),
+    read("SECOND", 1, 1, |r, a| times::part(r, a, 2)).within(|_| In::Each),
+    numeric("SIGN", 1, 1, |v| {
+        let n = number(value(v, 0))?;
+        Ok(Value::Number(if n == 0.0 { 0.0 } else { n.signum() }))
+    }),
+    read("SMALL", 2, 2, |r, a| ranks::at_place(r, a, false)).within(second),
+    numeric("SQRT", 1, 1, |v| match number(value(v, 0))? {
+        n if n < 0.0 => Err(Fault::Error(ExcelError::Number)),
+        n => Ok(Value::Number(n.sqrt())),
+    }),
+    read("SUBSTITUTE", 3, 4, |r, a| strings::substitute(r, a)).within(|_| In::Each),
+    read("SUBTOTAL", 2, 255, |r, a| subtotal::subtotal(r, a))
+        .within(|place| if place == 0 { In::Each } else { In::Whole }),
     row("SUM", 1, 255, Kind::Over(|each| Ok(Value::Number(sum(each)?.0)))),
     read("SUMIF", 2, 3, |r, a| criteria::sum_if(r, a)).within(odd),
     read("SUMIFS", 3, 255, |r, a| criteria::sum_ifs(r, a)).within(even),
     read("SUMPRODUCT", 1, 255, |r, a| sum_product(r, a)).within(|_| In::Array),
+    read("TEXT", 2, 2, |r, a| formatted::formatted(r, a)).within(|_| In::Each),
+    read("_xlfn.TEXTJOIN", 3, 255, |r, a| strings::text_join(r, a)),
+    read("TIME", 3, 3, |r, a| times::time(r, a)).within(|_| In::Each),
     read("TODAY", 0, 0, |r, _| Ok(Operand::Value(Value::Number(r.clock(false)?)))),
+    read("TRIM", 1, 1, |r, a| strings::trim(r, a)).within(|_| In::Each),
     row("TRUE", 0, 0, Kind::Of(|_| Ok(Value::Bool(true)))),
     numeric("TRUNC", 1, 2, |v| cut(v, false)),
+    read("UPPER", 1, 1, |r, a| strings::case(r, a, true)).within(|_| In::Each),
+    numeric("VALUE", 1, 1, |v| strings::value(value(v, 0))),
     read("VLOOKUP", 3, 4, |r, a| lookup::table(r, a, false)).within(table),
+    read("WEEKDAY", 1, 2, |r, a| dates::weekday(r, a)).within(|_| In::Each),
+    read("WEEKNUM", 1, 2, |r, a| spans::week(r, a)).within(|_| In::Made),
+    read("WORKDAY", 2, 3, |r, a| spans::work_day(r, a)).within(but_days_off),
+    read("_xlfn.XLOOKUP", 3, 6, |r, a| lookup::xlookup(r, a)).within(|place| {
+        if matches!(place, 1 | 2) {
+            In::Array
+        } else {
+            In::Plain
+        }
+    }),
     read("YEAR", 1, 1, |r, a| dates::part(r, a, |date| date.year)).within(|_| In::Each),
+    read("YEARFRAC", 2, 3, |r, a| spans::years(r, a)).within(|_| In::Made),
 ];
 
 /// Where arrays are calculated, the functions that are then others: `ROW` and `COLUMN` of a
@@ -219,6 +270,24 @@ fn even(place: u8) -> In {
         In::Whole
     } else {
         odd(place - 1)
+    }
+}
+
+/// `SMALL` and `LARGE`.
+fn second(place: u8) -> In {
+    if place == 1 {
+        In::Each
+    } else {
+        In::Whole
+    }
+}
+
+/// `NETWORKDAYS` and `WORKDAY`.
+fn but_days_off(place: u8) -> In {
+    if place == 2 {
+        In::Whole
+    } else {
+        In::Made
     }
 }
 
@@ -387,7 +456,7 @@ fn without_errors(each: &Each<'_>, visit: &mut Visit<'_>) -> Result<(), Fault> {
 
 /// Each number of the arguments: a cell's text, logical value and blank are passed over, an
 /// argument's own are read as numbers.
-fn numbers(each: &Each<'_>, visit: &mut dyn FnMut(f64)) -> Result<(), Fault> {
+pub(crate) fn numbers(each: &Each<'_>, visit: &mut dyn FnMut(f64)) -> Result<(), Fault> {
     without_errors(each, &mut |value, own| {
         if own || matches!(value, Value::Number(_)) {
             visit(number(value)?);
@@ -397,7 +466,7 @@ fn numbers(each: &Each<'_>, visit: &mut dyn FnMut(f64)) -> Result<(), Fault> {
 }
 
 /// The sum, from the left, and how many numbers; the near-zero rule on the last one added.
-fn sum(each: &Each<'_>) -> Result<(f64, f64), Fault> {
+pub(crate) fn sum(each: &Each<'_>) -> Result<(f64, f64), Fault> {
     let (mut before, mut total, mut count) = (0.0, 0.0, 0.0);
     numbers(each, &mut |n| {
         before = total;
@@ -407,7 +476,7 @@ fn sum(each: &Each<'_>) -> Result<(f64, f64), Fault> {
     Ok((settled(before, kept(total)?), count))
 }
 
-fn average(each: &Each<'_>) -> Outcome {
+pub(crate) fn average(each: &Each<'_>) -> Outcome {
     match sum(each)? {
         (_, 0.0) => Err(Fault::Error(ExcelError::DivideByZero)),
         (total, count) => Ok(Value::Number(kept(total / count)?)),
@@ -415,7 +484,7 @@ fn average(each: &Each<'_>) -> Outcome {
 }
 
 /// From the left; an argument left out is passed over, and nothing left is 0.
-fn product(each: &Each<'_>) -> Outcome {
+pub(crate) fn product(each: &Each<'_>) -> Outcome {
     let mut result = None;
     without_errors(each, &mut |value, own| {
         if matches!(value, Value::Number(_)) || (own && *value != Value::Blank) {
@@ -426,7 +495,7 @@ fn product(each: &Each<'_>) -> Outcome {
     Ok(Value::Number(kept(result.unwrap_or(0.0))?))
 }
 
-fn extreme(each: &Each<'_>, wanted: Ordering) -> Outcome {
+pub(crate) fn extreme(each: &Each<'_>, wanted: Ordering) -> Outcome {
     let mut best: Option<f64> = None;
     numbers(each, &mut |n| {
         if best.is_none_or(|b| n.partial_cmp(&b) == Some(wanted)) {
@@ -436,7 +505,7 @@ fn extreme(each: &Each<'_>, wanted: Ordering) -> Outcome {
     Ok(Value::Number(best.unwrap_or(0.0)))
 }
 
-fn count(each: &Each<'_>) -> Outcome {
+pub(crate) fn count(each: &Each<'_>) -> Outcome {
     let mut count = 0.0;
     each(&mut |value, own| {
         let counts = match value {
@@ -454,7 +523,7 @@ fn count(each: &Each<'_>) -> Outcome {
     Ok(Value::Number(count))
 }
 
-fn count_filled(each: &Each<'_>) -> Outcome {
+pub(crate) fn count_filled(each: &Each<'_>) -> Outcome {
     let mut count = 0.0;
     each(&mut |value, own| {
         count += f64::from(u8::from(own || *value != Value::Blank));

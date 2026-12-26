@@ -11,7 +11,7 @@ use super::grid::{CleanedCell, Grid};
 use super::{key_text, KeyFinder, Region, RegionCells, SourceError};
 use crate::book::Cache;
 use crate::calculated::{
-    given_again, saved_values, CalculateError, GivenValues, Limits, Reading, SavedValues, Seen, Serving, Taken,
+    given_again, saved_values, CalculateError, GivenValues, Host, Limits, Reading, SavedValues, Seen, Serving, Taken,
     Unserved, Versions,
 };
 use crate::cells::{CellData, Filled, Issue, ReadSettings, TypedCell, ValueType};
@@ -51,7 +51,7 @@ impl<'a> TableReading<'a> {
                 regions,
                 cache,
                 versions,
-                point: true, // the settings' ([`Serving::new`])
+                host: Host::EN_US, // the settings' ([`Serving::new`])
                 cancel,
                 limits: Limits::default(),
                 now: None, // the settings' too

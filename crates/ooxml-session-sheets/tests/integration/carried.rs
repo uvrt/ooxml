@@ -7,7 +7,7 @@ use ooxml_opc::{Package, PartVersion};
 use ooxml_session::{DocId, DocKind, PartChange, PartContent, Session};
 use ooxml_session_sheets::Book;
 use ooxml_sheets::book::HeldCells;
-use ooxml_sheets::calculated::{Limits, Reading, Values, Versions};
+use ooxml_sheets::calculated::{Host, Limits, Reading, Values, Versions};
 use ooxml_sheets::cells::ReadSettings;
 use ooxml_sheets::Cell;
 use ooxml_store::DocModel;
@@ -45,7 +45,7 @@ fn told(book: &Book, versions: &Versions) -> String {
             regions: read.regions(),
             cache: read.sources(),
             versions,
-            point: true,
+            host: Host::EN_US,
             cancel: &Never,
             limits: Limits::default(),
         };

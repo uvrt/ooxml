@@ -1,6 +1,6 @@
-//! Owns: text where Excel wants a number or a logical value, and two texts compared, as far
-//! as Excel for Mac was measured and Excel for Windows is not known to differ; anything else
-//! is [`Fault::Unmeasured`].
+//! Owns: text where Excel wants a number or a logical value, a value as text, and two texts
+//! compared, as far as Excel for Mac was measured and Excel for Windows is not known to
+//! differ; anything else is [`Fault::Unmeasured`].
 //!
 //! Must not: guess from a language or region: a date, a currency, a grouped or a decimal
 //! number in text depends on them.
@@ -86,6 +86,42 @@ fn plain(text: &str, point: bool) -> Option<f64> {
 pub(crate) fn logical(text: &str) -> Option<bool> {
     let is = |word: &str| text.eq_ignore_ascii_case(word);
     is("true").then_some(true).or_else(|| is("false").then_some(false))
+}
+
+/// The most characters (UTF-16 units) of a cell's text.
+pub(crate) const MAX_TEXT: usize = 32_767;
+
+/// Whether a text is longer than a cell's may be.
+pub(crate) fn past(text: &str) -> bool {
+    text.len() > MAX_TEXT && text.encode_utf16().count() > MAX_TEXT
+}
+
+/// A value as `&` joins it, put after `text`; `en_us` as [`crate::Setup::en_us`].
+pub(crate) fn push(text: &mut String, value: &Value, en_us: bool) -> Result<(), Fault> {
+    match value {
+        Value::Text(t) => text.push_str(t),
+        Value::Number(n) => {
+            let number = number::text(*n);
+            if !en_us && number.contains('.') {
+                return Err(Fault::Unmeasured("number_text"));
+            }
+            text.push_str(&number);
+        }
+        Value::Bool(b) => text.push_str(if *b { "TRUE" } else { "FALSE" }),
+        Value::Error(e) => return Err(Fault::Error(*e)),
+        Value::Blank | Value::NotCalculated(_) => {}
+    }
+    Ok(())
+}
+
+/// The text a value is.
+pub(crate) fn of(value: &Value, en_us: bool) -> Result<Arc<str>, Fault> {
+    if let Value::Text(t) = value {
+        return Ok(Arc::clone(t));
+    }
+    let mut text = String::new();
+    push(&mut text, value, en_us)?;
+    Ok(text.into())
 }
 
 /// Whether two texts are equal, case aside: ASCII, the letters of Latin-1 and Latin

@@ -4,10 +4,11 @@
 //! stop.
 
 use ooxml_base::{CacheBudget, Cancel};
+use ooxml_numfmt::{Locale, EN_US};
 use ooxml_opc::Limits as PackageLimits;
 use ooxml_sheets::book::Cache;
 use ooxml_sheets::calculated::{
-    saved_values, CalculateError, Calculated, Limits, Reading, Reason, Serving, Stopped, Unserved, Value, Values,
+    saved_values, CalculateError, Calculated, Host, Limits, Reading, Reason, Serving, Stopped, Unserved, Value, Values,
     Versions,
 };
 use ooxml_sheets::cells::{read_cells, CellData, Issue, ReadSettings};
@@ -159,7 +160,7 @@ impl Version {
             regions: &self.regions,
             cache: &self.cache,
             versions: &self.versions,
-            point: true,
+            host: Host::EN_US,
             cancel,
             limits,
         }
@@ -807,7 +808,10 @@ fn two_threads_with_other_decimal_signs_each_read_their_own_answer() {
         let reading = Reading {
             now: None,
             seen: None,
-            point,
+            host: Host::of(&Locale {
+                decimal_separator: if point { '.' } else { ',' },
+                ..EN_US
+            }),
             ..version.reading(&Never, Limits::default())
         };
         Values::of(&version.cache)

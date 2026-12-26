@@ -93,9 +93,21 @@ impl Elements {
     }
 
     /// The first error of the first `len`.
-    fn error(&self, len: usize) -> Option<ExcelError> {
+    pub(crate) fn error(&self, len: usize) -> Option<ExcelError> {
         let bits = self.packed.iter().take(len).find(|bits| *bits & !DETAIL == ERROR)?;
         Some(ExcelError::at_place(bits & DETAIL))
+    }
+
+    /// The numbers of the first `len`, ordered.
+    pub(crate) fn numbers(&self, len: usize) -> Vec<f64> {
+        let numbers = self
+            .packed
+            .iter()
+            .take(len)
+            .filter(|bits| *bits & NO_NUMBER != NO_NUMBER);
+        let mut numbers: Vec<f64> = numbers.map(|bits| f64::from_bits(*bits)).collect();
+        numbers.sort_by(f64::total_cmp);
+        numbers
     }
 
     /// An element as a factor: 0 where it is no number.

@@ -446,8 +446,12 @@ mod tests {
             "=NOPE(A1,A8)",
             "=SUBTOTAL(9,A1:A7)",
             "=SUBTOTAL(9,A1:A8)",
+            "=NOPE(LOOKUP(1,A1:A2,H8:H9))",
+            "=NOPE(LOOKUP(1,A1:A2,A1))",
         ];
-        let expected = [true, true, true, true, true, true, true, true, false, false, true];
+        let expected = [
+            true, true, true, true, true, true, true, true, false, false, true, false, true,
+        ];
         assert_eq!(asked(&["1", "2"], &b, &[(9, 9)]), expected);
     }
 
