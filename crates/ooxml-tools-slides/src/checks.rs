@@ -7,7 +7,7 @@
 //! layout facts about the shapes the call touched (`layout`, judged by
 //! `ooxml_slides_layout::layout_facts`) and their text in faces typed off the theme
 //! (`non_theme_fonts`, [`typefaces`]) and symbols typed as their text (`latin_symbols`,
-//! [`glyphs`]), the text it left in low contrast ([`contrast`]) and words cut in two for want of width (`broken_word`), both of every shape on a check; the validation delta beside them; and a shape's fit
+//! [`glyphs`]), the text it left in low contrast ([`contrast`]), bold in faces that have none (`no_bold`) and words cut in two for want of width (`broken_word`), both of every shape on a check; the validation delta beside them; and a shape's fit
 //! as a reply states it ([`fit_json`], [`shape_fit`]).
 //!
 //! Must not: measure (`ooxml_slides_layout::checks` does) or change the deck.
@@ -246,6 +246,9 @@ struct Measured {
     latin: Vec<glyphs::LatinSymbols>,
     /// The text in typed faces of the shapes the call touched.
     typed: Vec<Typed>,
+    /// Bold text in faces with no bold, by shape: of every shape on a check, of the shapes the
+    /// call touched after a change.
+    boldless: Vec<(String, String)>,
     /// The words cut in two, each with its shape's or its cell's address: of every shape on a check,
     /// of what the call touched after a change.
     broken: Vec<(String, Broken)>,
@@ -358,6 +361,8 @@ fn measure(
         found.retain(|t| on_slide.contains(&t.shape));
         found
     };
+    let told = (!asked.touched.is_empty()).then_some(on_slide.as_slice());
+    let boldless = no_bold::no_bold(&slide, &asked.measuring.resolver(deck), &ids, told);
     let mut broken = broken_words(&report, &ids);
     if let Some(wrote) = asked.wrote {
         broken.retain(|(at, _)| wrote_at(wrote, at));
@@ -381,6 +386,7 @@ fn measure(
         glyphs,
         latin,
         typed,
+        boldless,
         broken,
     })
 }
@@ -738,6 +744,7 @@ struct Facts {
     glyphs: Vec<glyphs::MissingGlyph>,
     latin: Vec<glyphs::LatinSymbols>,
     typed: Vec<Typed>,
+    boldless: Vec<(String, String)>,
     broken: Vec<(String, Broken)>,
     /// The slide numbers written by reference whose slide is gone (`missing_slides`).
     gone: Vec<Value>,
@@ -752,6 +759,7 @@ impl Facts {
         self.glyphs.extend(measured.glyphs.iter().cloned());
         self.latin.extend(measured.latin.iter().cloned());
         self.typed.extend(measured.typed.iter().cloned());
+        self.boldless.extend(measured.boldless.iter().cloned());
         self.broken.extend(measured.broken.iter().cloned());
         let id = |path: &[usize]| measured.id(path);
         for table in &measured.slack {
@@ -916,6 +924,7 @@ impl Facts {
             }
             out.insert("non_theme_fonts_note".into(), Value::from(typefaces::NOTE));
         }
+        no_bold::list(&self.boldless, out);
         if !self.gone.is_empty() {
             out.insert("missing_slides".into(), Value::Array(self.gone));
             out.insert("missing_slides_note".into(), Value::from(MISSING_SLIDES_NOTE));
@@ -957,6 +966,7 @@ mod charts;
 mod contrast;
 pub(crate) mod glyphs;
 mod layout;
+mod no_bold;
 pub(crate) mod room;
 mod text_facts;
 pub(crate) mod typefaces;

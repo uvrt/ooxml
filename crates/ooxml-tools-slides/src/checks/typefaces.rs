@@ -123,7 +123,7 @@ pub(crate) fn typefaces(
     out
 }
 
-fn walk<'s>(elements: &'s [Element], out: &mut Vec<&'s Element>) {
+pub(super) fn walk<'s>(elements: &'s [Element], out: &mut Vec<&'s Element>) {
     for element in elements {
         out.push(element);
         if let Kind::Group { children, .. } = &element.kind {

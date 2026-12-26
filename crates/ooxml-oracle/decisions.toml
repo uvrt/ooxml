@@ -323,6 +323,10 @@ id = "named-weights-drawn-2026-12-24"
 reason = "slide text in a family name that carries a weight (Open Sans Light, Semibold or SemiBold) is laid out, checked and drawn in one face, which one resolver answers (ooxml_fonts::FaceResolver): the deck's embedded face, the bundle's file or variable instance, the application's folder, the Office tables, the family's regular, Calibri; 0.1 measured such a name in one face and drew it in another. A run set bold in a weight with no bold of its own stays that cut; a family nobody holds is drawn in Calibri's stand-in, as it is measured; of two copies the bundle's draws; render and check say the stand-ins in one line; measured: powerpoint/observations/named-weight-files.json; production round 76"
 
 [[decision]]
+id = "no-bold-fact-2026-12-26"
+reason = "bold text in a face that has no bold of its own is told as no_bold, each face with the shapes and tables it is in: of every shape by check, of the shapes a changing call touched, and in one line of a render's warnings; from what decides how such text is drawn (bold-without-cut-2026-12-25). Not told: a face not known, and one of weight class 600 or more, which looks bold as it is; 0.1 had no such fact; round 80, lane r80-svg-reply, main's ruling"
+
+[[decision]]
 id = "one-change-many-shapes-2026-12-23"
 reason = "ppt_set_shape and ppt_format_text take targets, several shapes given one change, in place of target; ppt_arrange duplicate makes count copies (at most 200 a call) and move shifts shapes by dx, dy; the three say what already had the value given (unchanged), judged on what is written, and a call that changes nothing makes no version and no undo step, where ppt_format_text made one before; ppt_set_shape then has 24 optional fields, the most a strict tool may have on Claude: it has none left, so a new one must replace one; round 74 request 5, lane r74-many"
 
@@ -499,6 +503,10 @@ id = "svg-paint-2026-12-25"
 reason = "ppt_add_svg paints as PowerPoint draws what the SVG says, measured on screen (powerpoint/observations/svg-paint.json): one dash on a circle or ellipse an arc, other dashes a:custDash, a gradient on an outline, a radial gradient's middle, focus and radius by a:fillToRect and a:tileRect, a blur alone a soft edge on a larger shape; line.color of ppt_add_shape, ppt_set_shape and ppt_add_connector takes several colours, 'a > b', a gradient along the line, and reads back so; slides draw a path gradient's a:tileRect, and a soft edge on a small shape by moving its outline in first; production round 79, main's approval"
 
 [[decision]]
+id = "svg-reply-lists-2026-12-26"
+reason = "ppt_add_svg's reply lists what it made (made: ref or text's start, id, kind, box, text's size, weight and lines; at most 60 rows, texts first to stay, made_left_out the rest) in place of wrapped, whose lines and room are in the row, and names in edges each text that runs past the form it stands on, or is within half its size and half its other margin of that form's or the slide's edge; its definition says how a row reads; round 80, lane r80-svg-reply, main's ruling"
+
+[[decision]]
 id = "svg-text-wraps-2026-12-25"
 reason = "ppt_add_svg wraps text at its inline-size in a text box as wide, the first baseline where the SVG has it, and gives its lines and box in slide points; an element's title and desc are its alternative text (both given: PowerPoint's title and description), a g with one a group; a family that is the theme's body font is written +mn-lt, one the deck has not keeps its name; and one table says of every attribute and property whether it is read, shows nothing or is left out, one not in it named in the reply; production round 79, main's approval"
 
@@ -557,6 +565,10 @@ reason = "a slide's character spacing (a:rPr@spc, through the whole inheritance)
 [[decision]]
 id = "text-superscript-2026-12-25"
 reason = "a slide's superscript and subscript (a:rPr@baseline, a whole percent or more) are laid out and drawn as PowerPoint's (powerpoint/observations/text-superscript.json, probes/superscript_probe.py): two thirds of the run's size, not rounded (under a stored fontScale, of the scaled size), raised by baseline times the full size; a line is as tall as its runs are set, so one of raised runs alone is lower; a highlight on such a run is as high as its line; letters stacked upright stand aside; a bullet keeps the full size; where 0.3.10 laid them out and drew them at full size with the face's own shift. The picture says SVG's baseline-shift as a number. Limits: an underlined superscript beside underlined full-size text has a line of its own, where PowerPoint draws one line under both; Firefox has no baseline-shift and draws the letters small, not raised; Word's SmartArt text follows the same rule, not measured in Word; a small ordinary run's highlight stays as high as the run, where PowerPoint's is as high as the line; tools say the stated size, as PowerPoint's size box does; PowerPoint for Mac only; round 79, lane r79-super, main's ruling"
+
+[[decision]]
+id = "text-weight-read-2026-12-26"
+reason = "ppt_read_slides geometry gives a shape's text bold and italic beside its sizes: true, mixed, or nothing where none of it is; 0.1 gave sizes only, so that a caller could not see whether a text was bold; its definition names both; round 80, lane r80-svg-reply, main's ruling"
 
 [[decision]]
 id = "text-word-across-runs-2026-12-26"
