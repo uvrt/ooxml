@@ -101,11 +101,15 @@ fn reaches(stated: &ErrorBars, values: &[Option<f64>]) -> Vec<Reach> {
             Some("cust") => (minus, plus) = (own(&stated.minus, index), own(&stated.plus, index)),
             _ => {}
         }
-        let shown = |amount: Option<f64>, other: &str| amount.filter(|a| *a != 0.0 && sides != other);
+        // (an end that is no finite number, as the error of blanks alone, is not there)
+        let shown = |amount: Option<f64>, way: f64, other: &str| {
+            let end = amount.filter(|a| *a != 0.0 && sides != other).map(|a| start + way * a);
+            end.filter(|end| (value + end).is_finite())
+        };
         Reach {
             start,
-            minus: shown(minus, "plus").map(|a| start - a),
-            plus: shown(plus, "minus").map(|a| start + a),
+            minus: shown(minus, -1.0, "plus"),
+            plus: shown(plus, 1.0, "minus"),
         }
     };
     values.iter().enumerate().map(reach).collect()

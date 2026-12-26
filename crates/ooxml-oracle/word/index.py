@@ -155,6 +155,11 @@ OBSERVATIONS: dict[str, dict] = {
         "readers": ["crates/ooxml-word-edit/tests/integration/foreign.rs",
                     "python/docx-agent/tests/test_icons_minsizes.py"],
     },
+    "chart-combined-word.json": {
+        "probe": "crates/ooxml-oracle/word/probes/word_combined_charts_probe.py",
+        "readers": ["crates/ooxml-chart/src/layout/combined_tests.rs",
+                    "crates/ooxml-oracle/tests/integration/chart_goldens.rs"],
+    },
     "contrast-word.json": {
         "probe": "crates/ooxml-oracle/word/probes/word_contrast_probe.py",
         "readers": ["crates/ooxml-oracle/word/tests/test_wf_recorded.py"],

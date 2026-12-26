@@ -1,10 +1,11 @@
 //! Charts with two plots on two pairs of axes, error bars, and the legend of a chart with one
 //! series, drawn as PowerPoint was measured to
-//! (`powerpoint/observations/chart-combined-plots.json`, chart-combined-plots-2026-12-26).
+//! (`powerpoint/observations/chart-combined-plots.json`, chart-combined-plots-2026-12-26), and
+//! Word, which draws them so too (`word/observations/chart-combined-word.json`).
 
 use super::point_look_tests::{hex, laid_by, line};
 use super::Laid;
-use crate::rules::{POWERPOINT, WORD};
+use crate::rules::{ChartRules, POWERPOINT, WORD};
 use ooxml_drawingml::drawable::{Element, Geometry};
 
 const EMU: f64 = 12_700.0;
@@ -116,7 +117,13 @@ fn lines(laid: &Laid) -> Vec<(String, [f64; 4])> {
 }
 
 fn legend_of(xml: &str) -> Vec<String> {
-    let laid = laid_by(xml, &POWERPOINT);
+    let [powerpoint, word] = [&POWERPOINT, &WORD].map(|rules| legend_by(xml, rules));
+    assert_eq!(powerpoint, word);
+    powerpoint
+}
+
+fn legend_by(xml: &str, rules: &'static ChartRules) -> Vec<String> {
+    let laid = laid_by(xml, rules);
     let lowest = words(&laid).iter().map(|w| w.2).fold(0.0, f64::max);
     let entries = words(&laid).into_iter().filter(|w| (w.2 - lowest).abs() < 1.0);
     entries.map(|w| w.0).collect()
@@ -212,10 +219,16 @@ fn a_second_value_axis_stands_where_it_crosses() {
 
 #[test]
 fn plots_share_the_scale_of_the_value_axis_not_deleted() {
-    let kept = laid_by(&two("lineChart", false, (true, "max"), (true, "autoZero")), &POWERPOINT);
-    assert!(at(&kept, "60") < 40.0 && tallest_bar(&kept) < 15.0);
-    let second = laid_by(&two("lineChart", true, (false, "max"), (true, "autoZero")), &POWERPOINT);
-    assert!(at(&second, "60") > 350.0 && tallest_bar(&second) < 15.0);
+    for rules in [&POWERPOINT, &WORD] {
+        let kept = laid_by(&two("lineChart", false, (true, "max"), (true, "autoZero")), rules);
+        assert!(at(&kept, "60") < 40.0 && tallest_bar(&kept) < 15.0, "{}", rules.name);
+        let second = laid_by(&two("lineChart", true, (false, "max"), (true, "autoZero")), rules);
+        assert!(
+            at(&second, "60") > 350.0 && tallest_bar(&second) < 15.0,
+            "{}",
+            rules.name
+        );
+    }
 }
 
 #[test]
@@ -435,4 +448,75 @@ fn error_bars_along_a_scatters_x_and_past_the_axis() {
     let far = errors("y", "both", "fixedVal", true, r#"<c:val val="6"/>"#);
     let found = reaches("barChart", "col", "clustered", &VALUES, &far);
     assert_eq!(found, (vec![(0.0, 9.0), (0.0, 10.0), (0.0, 10.0)], 2));
+}
+
+/// Columns on an axis of their own numbers: the axis' texts, and the blue lines with their caps.
+fn on_an_automatic_axis(values: &[f64], bars: &str) -> (Vec<String>, usize) {
+    let axes = axis("catAx", 1, 2, false, "autoZero", "") + &axis("valAx", 2, 1, false, "autoZero", "");
+    let columns = plot("barChart", "col", FIXED, &series("barChart", 0, values, bars), (1, 2));
+    let xml = space(&(columns + &axes), "").replace("</c:plotArea>", r#"</c:plotArea><c:dispBlanksAs val="zero"/>"#);
+    let [powerpoint, word] = [&POWERPOINT, &WORD].map(|rules| {
+        let laid = laid_by(&xml, rules);
+        let blue = lines(&laid).iter().filter(|l| l.0 == "0000FF 1.5").count();
+        (words(&laid).into_iter().map(|w| w.0).collect(), blue)
+    });
+    assert_eq!(powerpoint, word);
+    powerpoint
+}
+
+/// Such a chart is as it is without error bars.
+fn assert_no_bars(values: &[f64], bars: &str) {
+    assert_eq!(
+        on_an_automatic_axis(values, bars),
+        on_an_automatic_axis(values, ""),
+        "{bars}"
+    );
+}
+
+#[test]
+fn a_lone_scatters_legend_writes_its_x_plainly() {
+    let stated = r#"<c:numLit><c:formatCode>0.00</c:formatCode><c:ptCount val="3"/>"#;
+    let x = numbers(&[1.5, 1234.5678, 3.0]);
+    for (code, x) in [
+        ("", x.clone()),
+        ("0.00", x.replace(r#"<c:numLit><c:ptCount val="3"/>"#, stated)),
+    ] {
+        let chart = one("scatterChart", "", "", "").replace(&numbers(&[1.0, 2.0, 3.0]), &x);
+        assert_eq!(legend_of(&chart), ["1.5", "1234.5678", "3"], "{code:?}");
+    }
+}
+
+#[test]
+fn the_error_of_blanks_alone_is_not_drawn() {
+    // (not a number: a point left blank)
+    let blanks = [f64::NAN; 3];
+    for kind in ["stdErr", "stdDev"] {
+        assert_no_bars(&blanks, &errors("y", "both", kind, true, r#"<c:val val="1"/>"#));
+    }
+}
+
+#[test]
+fn an_error_too_large_for_a_number_is_not_drawn() {
+    let vast = [1e200, 3e200, 2e200];
+    for kind in ["stdErr", "stdDev"] {
+        assert_no_bars(&vast, &errors("y", "both", kind, true, r#"<c:val val="1"/>"#));
+    }
+    let share = errors("y", "both", "percentage", true, r#"<c:val val="1e200"/>"#);
+    assert_no_bars(&vast, &share);
+    let ends = errors("y", "both", "fixedVal", true, r#"<c:val val="1.7e308"/>"#);
+    assert_no_bars(&[1e308, 1e308, 1e308], &ends.replace("both", "plus"));
+}
+
+#[test]
+fn an_error_stated_as_no_number_is_not_drawn() {
+    for stated in ["NaN", "INF", "-INF", "Infinity"] {
+        for kind in ["fixedVal", "percentage", "stdDev"] {
+            let bars = errors("y", "both", kind, true, &format!(r#"<c:val val="{stated}"/>"#));
+            assert_no_bars(&VALUES, &bars);
+        }
+        let own = numbers(&[1.0, 1.0, 1.0]).replacen("<c:v>1</c:v>", &format!("<c:v>{stated}</c:v>"), 1);
+        let bars = errors("y", "plus", "cust", true, &format!("<c:plus>{own}</c:plus>"));
+        // the other two points', a line and a cap each
+        assert_eq!(on_an_automatic_axis(&VALUES, &bars).1, 4, "{stated}");
+    }
 }

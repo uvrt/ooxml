@@ -329,6 +329,12 @@ impl<'a> Builder<'a> {
         self.draw_axis_lines(plot_rect, combo.scale, value_axis, category_axis);
         let count = combo.categories.len();
         self.draw_axis_ticks(plot_rect, combo.scale, (value_axis, category_axis), count, fonts);
+        let ticks = combo.second_texts.as_deref().zip(combo.second_font.as_ref());
+        let second = combo.values.second.zip(combo.second_scale).zip(ticks);
+        let second = second.map(|((axis, scale), ticks)| (axis, scale, ticks));
+        if let Some((axis, scale, (_, font))) = second {
+            self.draw_second_value_axis(plot_rect, axis, scale, font);
+        }
         let axes = (value_axis, category_axis);
         self.draw_labels(
             plot_rect,
@@ -338,14 +344,8 @@ impl<'a> Builder<'a> {
             axes,
             fonts,
         );
-        let second = (
-            combo.values.second,
-            combo.second_scale,
-            &combo.second_texts,
-            &combo.second_font,
-        );
-        if let (Some(axis), Some(scale), Some(ticks), Some(font)) = second {
-            self.draw_second_value_axis(plot_rect, axis, scale, ticks, font);
+        if let Some((axis, scale, ticks)) = second {
+            self.draw_second_value_labels(plot_rect, axis, scale, ticks);
         }
         if let Some(across) = &combo.across {
             self.draw_across(plot_rect, across, &combo.categories);

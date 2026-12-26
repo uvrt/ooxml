@@ -205,20 +205,8 @@ impl<'a> Builder<'a> {
     }
 
     /// The second value axis, drawn: its line, ticks and labels.
-    pub(super) fn draw_second_value_axis(
-        &mut self,
-        rect: Rect,
-        axis: &Axis,
-        scale: Scale,
-        ticks: &[(f64, String)],
-        font: &ChartFont,
-    ) {
-        let far = self.at_far_end(axis);
-        let at = if far {
-            rect.right
-        } else {
-            rect.left - self.beside.second.0
-        };
+    pub(super) fn draw_second_value_axis(&mut self, rect: Rect, axis: &Axis, scale: Scale, font: &ChartFont) {
+        let (far, at) = self.second_place(rect, axis);
         let shown = labels_shown(Some(axis));
         if !axis.delete {
             let outline = self.axis_outline(axis.outline.as_ref());
@@ -236,9 +224,22 @@ impl<'a> Builder<'a> {
             };
             self.draw_ticks(Some(axis), font, &run);
         }
-        if !shown {
+    }
+
+    /// Whether the second value axis stands at the plot's far end, and where.
+    fn second_place(&self, rect: Rect, axis: &Axis) -> (bool, f64) {
+        match self.at_far_end(axis) {
+            true => (true, rect.right),
+            false => (false, rect.left - self.beside.second.0),
+        }
+    }
+
+    /// The second value axis' labels.
+    pub(super) fn draw_second_value_labels(&mut self, rect: Rect, axis: &Axis, scale: Scale, (ticks, font): Ticks<'_>) {
+        if !labels_shown(Some(axis)) {
             return;
         }
+        let (far, at) = self.second_place(rect, axis);
         let placed: Vec<(f64, String)> = ticks
             .iter()
             .map(|(v, text)| (self.value_to_y(rect, *v, scale), text.clone()))

@@ -201,6 +201,16 @@ impl<'a> Builder<'a> {
     /// A series' category labels with numbers and dates written through their codes.
     pub fn category_texts(&self, source: &crate::model::Series) -> Vec<String> {
         let mut names = source.categories.clone();
+        // (a scatter's x, plain whatever format they state: chart-combined-plots-2026-12-26)
+        if let (None, Some(xs)) = (&source.category_values, &source.x_values) {
+            for (name, x) in names.iter_mut().zip(xs) {
+                let x = x.map(ooxml_numfmt::CellValue::Number);
+                if let Some(x) = x.and_then(|x| ooxml_numfmt::cell_text(x, None, self.locale, false)) {
+                    *name = x;
+                }
+            }
+            return names;
+        }
         let Some(values) = source.category_values.as_ref().filter(|v| !v.is_empty()) else {
             return names;
         };

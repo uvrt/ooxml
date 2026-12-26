@@ -261,12 +261,31 @@ CASES: dict[str, str] = {
 }
 
 
+def stated(chart: str, code: str, xs) -> str:
+    """``chart`` with its x values ``xs`` from a sheet, their format ``code``."""
+    points = "".join(f'<c:pt idx="{i}"><c:v>{x}</c:v></c:pt>' for i, x in enumerate(xs))
+    held = (f'<c:xVal><c:numRef><c:f>Sheet1!$A$2:$A$6</c:f><c:numCache><c:formatCode>{code}</c:formatCode>'
+            f'<c:ptCount val="{len(xs)}"/>{points}</c:numCache></c:numRef></c:xVal>')
+    head, tail = chart.index("<c:xVal>"), chart.index("</c:xVal>") + len("</c:xVal>")
+    return chart[:head] + held + chart[tail:]
+
+
+# a legend of x values that state a format
+CASES |= {
+    "legend-scatter-x-decimals": stated(CASES["legend-absent-scatter"], "0.00", (1.5, 1234.5678, 3, 4, 5)),
+    "legend-scatter-x-dates": stated(CASES["legend-absent-scatter"], "yyyy\\-mm\\-dd",
+                                     (46000, 46031, 46059, 46090, 46120)),
+    "legend-bubble-x-decimals": stated(CASES["legend-bubble-own-point"], "0.00", (1.5, 1234.5678, 3, 4, 5)),
+}
+
+
 #: What the pictures answer.
 ANSWER = {
     "legend": "the only series of a chart, not an area's, with a point that has a c:marker or c:spPr, or whose colours "
               "vary (c:varyColors 1 or absent; stacked bars too): its categories (a scatter's x values), each in its "
               "point's look, first to last whatever way the axis runs; else the series. A c:legendEntry deleted is a "
-              "category there, in a pie and a doughnut too",
+              "category there, in a pie and a doughnut too. An x is written plainly, whatever format the x values "
+              "state",
     "legend_marker": "no larger than the key, 0.549 of the text's size rounded up: 5 pt at 9 pt, 6 pt at 10 pt",
     "second_value_axis": "crosses max: right of the plot; else left of the first; the other way round where the axis "
                          "it crosses is reversed. The first pair is the one first in the file's axes",
