@@ -31,6 +31,7 @@ mod parse;
 mod refer;
 mod results;
 mod same;
+mod strings;
 mod text;
 mod value;
 

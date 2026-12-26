@@ -66,6 +66,14 @@ const READ_IT: &[&str] = &[
     "SUMPRODUCT(--ISERROR(D!A1:A3))",
     "ROWS(D!A1:A3*1)",
     "MAX(INDEX(D!A1:A3*1,2))",
+    "LEFT(1/0,D!A1)",
+    "LEN(D!A1)",
+    "EXACT(D!A3,D!A1)",
+    "SUBSTITUTE(1/0,1,2,D!A1)",
+    "CONCATENATE(1/0,D!A1)",
+    "_xlfn.CONCAT(1/0,D!A1:A3)",
+    "_xlfn.TEXTJOIN(1/0,TRUE,1,D!A1:A3)",
+    "_xlfn.TEXTJOIN(D!A1:A3,1/0,1)",
 ];
 
 #[test]
@@ -133,6 +141,37 @@ fn what_is_not_supported_is_named() {
     sheets.formula(here, "1.5&\"\"");
     let value = Calculation::new(&sheets, &Never, elsewhere).value(here).unwrap();
     assert_eq!(cause(&value).1, "number_text");
+}
+
+/// Text cut in three gives itself back when joined, wherever it is cut.
+#[test]
+fn the_parts_of_a_text_joined_are_the_text() {
+    const LETTERS: [char; 12] = ['a', 'B', ' ', 'é', 'Å', 'ž', '€', '1', '.', '*', '-', 'ß'];
+    let mut sheets = Sheets::default();
+    for seed in 0..300 {
+        let mut made = Made(seed);
+        let length = made.below(9);
+        let text: String = (0..length).map(|_| LETTERS[made.below(12)]).collect();
+        sheets.text(at(2, 1, 1), &text);
+        let (from, count) = (made.below(length + 2), made.below(length + 2));
+        let after = length.saturating_sub(from + count);
+        let same = |formula: String, sheets: &mut Sheets| {
+            assert_eq!(
+                sheets.of(&formula),
+                Value::Text(text.as_str().into()),
+                "{text:?}: {formula}"
+            );
+        };
+        let parts = format!("LEFT(D!A1,{from}),MID(D!A1,{},{count}),RIGHT(D!A1,{after})", from + 1);
+        same(format!("CONCATENATE({parts})"), &mut sheets);
+        same(format!("_xlfn.CONCAT({parts})"), &mut sheets);
+        same(format!("_xlfn.TEXTJOIN(\"\",FALSE,{parts})"), &mut sheets);
+        let part = format!("MID(D!A1,{},{count})", from + 1);
+        same(format!("REPLACE(D!A1,{},{count},{part})", from + 1), &mut sheets);
+        same(format!("SUBSTITUTE(D!A1,\"B\",\"B\",{})", from + 1), &mut sheets);
+        let found = format!("EXACT(MID(D!A1,FIND({part},D!A1),LEN({part})),{part})");
+        assert_eq!(sheets.of(&found), Value::Bool(true), "{text:?}: {found}");
+    }
 }
 
 #[test]
@@ -824,6 +863,8 @@ impl Made {
             26 => format!("SUMPRODUCT(MAX(({a})*{area}),VLOOKUP({b},{like},ROW(A1:A2),0))"),
             27 => format!("MATCH({a},INDEX({area}&{b},0),{})", self.below(2)),
             28 => format!("SUMPRODUCT(IFERROR({a},{area}),ABS(INDEX(({b})*{like},1)))"),
+            33 => format!("_xlfn.TEXTJOIN({a},{b},{area},{like})"),
+            34 => format!("SUMPRODUCT(LEN(MID({area},{},2)))", self.below(3)),
             _ => format!("SUM(INDEX({area},{},1),{b})", self.below(3)),
         }
     }
@@ -887,6 +928,7 @@ fn elements_count_and_stop_from_the_first_whatever_goes_through_them() {
         "ROWS(ROW(D!A:A)*1)",
         "SUM(INDEX((D!A:A=\"\")*1,0))",
         "MATCH(-1,INDEX(ROW(D!A:A)*1,0),0)",
+        "SUMPRODUCT(LEN(ROW(D!A:A)))",
     ] {
         sheets.formula(at(1, 1, 1), text);
         let run = |cells, looks| {

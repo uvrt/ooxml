@@ -30,9 +30,6 @@ use ooxml_base::Rests;
 use std::rc::Rc;
 use std::sync::Arc;
 
-/// The most characters (UTF-16 units) of a cell's text; what Excel makes of more was not
-/// measured.
-const MAX_TEXT: usize = 32_767;
 /// How many cells are read between two looks at the cancellation.
 const CANCEL_EVERY: u64 = 1024;
 /// How many characters of text a function that reads for itself goes through for what counts
@@ -1278,22 +1275,9 @@ fn two(operator: Operator, last: bool, a: &Value, b: &Value, en_us: bool) -> Out
 
 fn join(a: &Value, b: &Value, en_us: bool) -> Outcome {
     let mut joined = String::new();
-    for value in [a, b] {
-        match value {
-            Value::Text(t) => joined.push_str(t),
-            Value::Number(n) => {
-                let text = numbers::text(*n);
-                if !en_us && text.contains('.') {
-                    return Err(Fault::Unmeasured("number_text"));
-                }
-                joined.push_str(&text);
-            }
-            Value::Bool(b) => joined.push_str(if *b { "TRUE" } else { "FALSE" }),
-            Value::Error(e) => return Err(Fault::Error(*e)),
-            Value::Blank | Value::NotCalculated(_) => {}
-        }
-    }
-    if joined.len() > MAX_TEXT && joined.encode_utf16().count() > MAX_TEXT {
+    text::push(&mut joined, a, en_us)?;
+    text::push(&mut joined, b, en_us)?;
+    if text::past(&joined) {
         return Err(Fault::Unmeasured("text_length"));
     }
     Ok(Value::Text(joined.into()))
