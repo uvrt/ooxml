@@ -2,7 +2,7 @@
 //! (pptx-agent 0.1's `fit.row_slack`): PowerPoint keeps a row's stored height, a minimum,
 //! when its text gets shorter (measured, round 54), so rows copied from a sample keep its
 //! height and a short text leaves a wider gap than a long one. The text's heights are the
-//! table layout's (`fit_bodies_and_tables_with_text`, the rows laid out at height 0).
+//! table layout's (`fit_bodies_and_tables`, the rows laid out at height 0).
 //!
 //! Must not: say what a reply carries, or name a table by its id.
 
@@ -36,13 +36,14 @@ pub fn row_slack(tables: &[TableFit], slide: &ResolvedSlide) -> Vec<RowSlack> {
         if fit.layer != Layer::Slide {
             continue;
         }
-        let (Some(look), Some(text)) = (table_at(&slide.elements, &fit.path), fit.text_heights.as_ref()) else {
+        let Some(look) = table_at(&slide.elements, &fit.path) else {
             continue;
         };
-        if text.len() != look.rows.len() {
-            continue;
-        }
-        let text: Vec<f64> = text.iter().map(|h| h.round_ties_even().max(0.0)).collect();
+        let text: Vec<f64> = fit
+            .text_heights()
+            .iter()
+            .map(|h| h.round_ties_even().max(0.0))
+            .collect();
         let stored: Vec<f64> = look.rows.iter().map(|r| r.height).collect();
         let slack: Vec<f64> = stored.iter().zip(&text).map(|(h, n)| (h - n).max(0.0)).collect();
         let body = match slack.split_first() {

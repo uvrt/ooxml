@@ -18,11 +18,13 @@ use crate::fields::{evaluate, Clock, FieldContext};
 use crate::laid::KeptLayouts;
 use crate::resolve::template::{ResolvedTemplate, TemplateKind};
 use crate::resolve::{Element, Kind, Layer, ResolvedSlide, ShapeLook, TableLook};
+use crate::room::{per_line, text_room, Height, NoRoom, Room};
 use crate::text::{ResolvedBody, ResolvedParagraph};
 use ooxml_drawingml::drawable::{self, Paragraph, TextBody, TextRect, TextRun, Transform};
-use ooxml_drawingml::layout::table::{row_heights, row_text_heights};
+use ooxml_drawingml::layout::table::TableNeeds;
 use ooxml_drawingml::layout::{lay_out, vertical, LineContent, TextLayout};
 use ooxml_drawingml::source::{Geometry, GeometrySpec};
+use ooxml_drawingml::units::{emu_to_px, px_to_emu};
 use ooxml_fonts::OfficeTables;
 use ooxml_numfmt::{Locale, EN_US};
 use ooxml_render::element::{folded, group_scale, is_uniform};
@@ -195,11 +197,9 @@ pub struct TableFit {
     /// Each row's height, EMU in the table's own space: `a:tr@h`, or what the row's text needs
     /// where that is more.
     pub row_heights: Vec<f64>,
-    /// Each row's height its text needs, EMU in the table's own space, the stated height left
-    /// out (`row_text_heights`); measured only where asked ([`fit_bodies_and_tables_with_text`]).
-    pub text_heights: Option<Vec<f64>>,
-    /// Its cells with a word cut in two, by row and place in the row, from 0; told only where the
-    /// text heights are measured.
+    /// What its cells' text needs, from which any row's height follows.
+    pub needs: TableNeeds,
+    /// Its cells with a word cut in two, by row and place in the row, from 0.
     pub broken: Vec<((usize, usize), Vec<Broken>)>,
 }
 
@@ -207,6 +207,14 @@ impl TableFit {
     /// The rows' heights added up, EMU: the table's drawn height.
     pub fn height(&self) -> f64 {
         self.row_heights.iter().sum()
+    }
+
+    /// Each row's height its text needs, EMU in the table's own space, the stated height left
+    /// out.
+    #[must_use]
+    pub fn text_heights(&self) -> Vec<f64> {
+        let rows = self.needs.heights(&vec![0.0; self.row_heights.len()]);
+        rows.iter().map(|h| h.height).collect()
     }
 }
 
@@ -250,6 +258,12 @@ impl TextFit {
             .flat_map(|c| &c.lines)
             .filter(|l| matches!(l.content, LineContent::Text { .. }))
             .count()
+    }
+
+    /// How many characters a full line of it holds, on average.
+    #[must_use]
+    pub fn per_line(&self) -> usize {
+        per_line(&self.layout)
     }
 
     /// The scale its sizes were drawn at (the stored `normAutofit` scale, 1 where none).
@@ -353,12 +367,29 @@ struct Walk<'a, 'f> {
     rules: DrawingRules,
     out: Vec<TextFit>,
     tables: Vec<TableFit>,
-    /// Whether a table's rows' text heights are measured too.
-    text_heights: bool,
+    /// The one shape or table to lay out (`None`: all).
+    only: Option<Only<'f>>,
+    /// That table as it was measured.
+    table: Option<(drawable::Table, (f64, f64))>,
+}
+
+/// One shape or table of a slide, laid out alone.
+#[derive(Clone, Copy)]
+struct Only<'f> {
+    path: &'f [usize],
+    /// The table's cells to measure, by row and place in it (`None`: all).
+    cells: Option<&'f [(usize, usize)]>,
+    /// The text laid out in the shape instead of its own.
+    text: Option<&'f dyn Fn(TextBody, (f64, f64)) -> TextBody>,
 }
 
 impl Walk<'_, '_> {
     fn element(&mut self, element: &Element, transform: Transform, scale: (f64, f64)) {
+        let group = matches!(element.kind, Kind::Group { .. });
+        let at = (element.layer, element.path.as_slice());
+        if !group && self.only.is_some_and(|only| at != (Layer::Slide, only.path)) {
+            return;
+        }
         match &element.kind {
             Kind::Shape(look) => self.shape(element, look, &transform, scale),
             Kind::Table(look) => self.table(element, look, scale),
@@ -378,8 +409,12 @@ impl Walk<'_, '_> {
     }
 
     fn table(&mut self, element: &Element, look: &TableLook, scale: (f64, f64)) {
-        let cell = |c: &crate::resolve::TableCellLook| drawable::TableCell {
-            text: c.text.as_ref().map(|t| self.fitting.drawable(t, element.layer)),
+        let wanted = self.only.and_then(|only| only.cells);
+        let measured = |at: (usize, usize)| wanted.is_none_or(|cells| cells.contains(&at));
+        let cell = |r: usize, (k, c): (usize, &crate::resolve::TableCellLook)| drawable::TableCell {
+            text: (c.text.as_ref())
+                .filter(|_| measured((r, k)))
+                .map(|t| self.fitting.drawable(t, element.layer)),
             grid_span: c.grid_span,
             row_span: c.row_span,
             h_merge: c.h_merge,
@@ -391,30 +426,30 @@ impl Walk<'_, '_> {
             rows: look
                 .rows
                 .iter()
-                .map(|r| drawable::TableRow {
+                .enumerate()
+                .map(|(k, r)| drawable::TableRow {
                     height: r.height,
-                    cells: r.cells.iter().map(cell).collect(),
+                    cells: r.cells.iter().enumerate().map(|c| cell(k, c)).collect(),
                 })
                 .collect(),
             ..drawable::Table::default()
         };
-        let (rules, measure) = (self.rules.layout(), self.fitting.measure);
-        let (text_heights, cells) = self
-            .text_heights
-            .then(|| row_text_heights(&table, rules, measure, scale))
-            .unzip();
-        let cells = cells.unwrap_or_default().into_iter();
-        let broken = cells.map(|cell| {
+        let needs = TableNeeds::of(&table, self.rules.layout(), self.fitting.measure, scale);
+        let stated: Vec<f64> = table.rows.iter().map(|r| r.height).collect();
+        let broken = needs.cells.iter().map(|cell| {
             let words = cell.words.iter().map(|(p, word)| (*p, word));
             ((cell.row, cell.column), broken::told(words, |need| need))
         });
         self.tables.push(TableFit {
             layer: element.layer,
             path: element.path.clone(),
-            row_heights: row_heights(&table, rules, measure, scale),
-            text_heights,
+            row_heights: needs.heights(&stated).iter().map(|h| h.height).collect(),
             broken: broken.filter(|(_, words)| !words.is_empty()).collect(),
+            needs,
         });
+        if self.only.is_some() {
+            self.table = Some((table, scale));
+        }
     }
 
     fn shape(&mut self, element: &Element, look: &ShapeLook, transform: &Transform, scale: (f64, f64)) {
@@ -430,7 +465,11 @@ impl Walk<'_, '_> {
         };
         let outline = look.outline.as_ref().map_or(0.0, |o| o.width);
         let (frame, area_offset) = text_frame_at(transform, scale, geometry, outline, &self.rules);
-        let text = self.fitting.drawable(body, element.layer);
+        let mut text = self.fitting.drawable(body, element.layer);
+        let other = self.only.and_then(|only| only.text);
+        if let Some(other) = other {
+            text = other(text, (frame.extent_width, frame.extent_height));
+        }
         let (rules, measure) = (self.rules.layout(), self.fitting.measure);
         let lay = |text: &TextBody| {
             let laid = lay_out(text, &frame, rules, measure);
@@ -442,7 +481,7 @@ impl Walk<'_, '_> {
                 stacked: laid.stacked,
             }
         };
-        let layout = match self.fitting.kept {
+        let layout = match self.fitting.kept.filter(|_| other.is_none()) {
             Some(kept) => {
                 let at = (self.fitting.parts.sheet(), element.layer, element.path.as_slice());
                 kept.memo.laid(at, text, &frame, kept.measure, lay)
@@ -496,41 +535,157 @@ impl Walk<'_, '_> {
 /// Every text body `slide` shows, laid out, in drawing order (a body without text is left
 /// out: it has no lines).
 pub fn fit_slide(fitting: &Fitting<'_>, slide: &ResolvedSlide) -> Vec<TextFit> {
-    walk(fitting, slide, false, false).out
+    walk(fitting, slide, false).out
 }
 
 /// Every text body `slide` shows, laid out, in drawing order, a body without text included
 /// (its layout has no columns: only its frame).
 pub fn fit_slide_bodies(fitting: &Fitting<'_>, slide: &ResolvedSlide) -> Vec<TextFit> {
-    walk(fitting, slide, true, false).out
+    walk(fitting, slide, true).out
+}
+
+/// A table laid out alone ([`fit_table`]).
+pub struct OneTable<'f> {
+    /// Its rows as drawn and what its cells need.
+    pub fit: TableFit,
+    /// The table as measured, a cell not asked for without its text.
+    table: drawable::Table,
+    scale: (f64, f64),
+    measure: &'f dyn DrawingMeasure,
+}
+
+impl OneTable<'_> {
+    /// Each row's stored height, EMU.
+    #[must_use]
+    pub fn stated(&self) -> Vec<f64> {
+        self.table.rows.iter().map(|r| r.height).collect()
+    }
+
+    /// How many columns its grid has.
+    #[must_use]
+    pub fn columns(&self) -> usize {
+        self.table.columns.len()
+    }
+
+    /// The text of the cell at `row` and place `column` in it; `None` where a merged cell covers it.
+    #[must_use]
+    pub fn text(&self, (row, column): (usize, usize)) -> Option<&TextBody> {
+        let cell = self.cell((row, column))?;
+        (!cell.h_merge && !cell.v_merge).then_some(cell.text.as_ref()?)
+    }
+
+    fn cell(&self, (row, column): (usize, usize)) -> Option<&drawable::TableCell> {
+        self.table.rows.get(row)?.cells.get(column)
+    }
+
+    /// The rows the cell stands in: its own and those it spans.
+    #[must_use]
+    pub fn rows_of(&self, at: (usize, usize)) -> std::ops::Range<usize> {
+        let span = self
+            .cell(at)
+            .map_or(1, |c| usize::try_from(c.row_span).unwrap_or(1).max(1));
+        at.0..(at.0 + span).min(self.table.rows.len())
+    }
+
+    /// The width of the cell's text, EMU as drawn on the slide.
+    #[must_use]
+    pub fn width_of(&self, (row, column): (usize, usize)) -> f64 {
+        let span = self.cell((row, column)).map_or(1, |c| c.grid_span);
+        self.table.cell_width(column, span) * self.scale.0
+    }
+
+    /// How much of `text` in the cell keeps it no taller than `height` EMU (in the table's own
+    /// space), and how many of its characters a line holds.
+    pub fn room(&self, at: (usize, usize), text: &TextBody, height: f64) -> (Result<Room, NoRoom>, usize) {
+        let frame = Transform {
+            extent_width: self.width_of(at),
+            extent_height: height * self.scale.1,
+            ..Transform::default()
+        };
+        let layout = lay_out(text, &frame, POWERPOINT.layout(), self.measure);
+        let room = if text.properties.vert == "horz" {
+            let height = Height {
+                available: px_to_emu(layout.frame.1).round_ties_even() as i64,
+                insets: emu_to_px(text.properties.margin_top + text.properties.margin_bottom),
+                allowance: false,
+            };
+            text_room(&layout, height, self.measure)
+        } else {
+            Err(NoRoom::Turned)
+        };
+        (room, per_line(&layout))
+    }
+}
+
+/// The table at `path` on `slide`, nothing else of the slide laid out; `cells`, those whose text
+/// is measured (`None`: all).
+pub fn fit_table<'f>(
+    fitting: &'f Fitting<'_>,
+    slide: &ResolvedSlide,
+    path: &[usize],
+    cells: Option<&[(usize, usize)]>,
+) -> Option<OneTable<'f>> {
+    let only = Only {
+        path,
+        cells,
+        text: None,
+    };
+    let mut walked = walk_only(fitting, slide, false, Some(only));
+    let (table, scale) = walked.table.take()?;
+    Some(OneTable {
+        fit: walked.tables.pop()?,
+        table,
+        scale,
+        measure: fitting.measure,
+    })
+}
+
+/// The shape at `path` on `slide` with the text `text` makes of its own
+/// and its text area's size (EMU), laid out; nothing else
+/// of the slide is, and nothing is kept.
+pub fn fit_shape_with(
+    fitting: &Fitting<'_>,
+    slide: &ResolvedSlide,
+    path: &[usize],
+    text: &dyn Fn(TextBody, (f64, f64)) -> TextBody,
+) -> Option<TextFit> {
+    let only = Only {
+        path,
+        cells: None,
+        text: Some(text),
+    };
+    walk_only(fitting, slide, true, Some(only)).out.pop()
 }
 
 /// Every table `slide` shows, its rows as drawn, in drawing order.
 pub fn fit_tables(fitting: &Fitting<'_>, slide: &ResolvedSlide) -> Vec<TableFit> {
-    walk(fitting, slide, false, false).tables
+    walk(fitting, slide, false).tables
 }
 
 /// Every text body and every table `slide` shows, from one walk.
 pub fn fit_bodies_and_tables(fitting: &Fitting<'_>, slide: &ResolvedSlide) -> (Vec<TextFit>, Vec<TableFit>) {
-    let walked = walk(fitting, slide, false, false);
+    let walked = walk(fitting, slide, false);
     (walked.out, walked.tables)
 }
 
-/// Every text body and every table `slide` shows, from one walk, each table with the heights
-/// its rows' text needs.
-pub fn fit_bodies_and_tables_with_text(fitting: &Fitting<'_>, slide: &ResolvedSlide) -> (Vec<TextFit>, Vec<TableFit>) {
-    let walked = walk(fitting, slide, false, true);
-    (walked.out, walked.tables)
+fn walk<'a, 'f>(fitting: &'f Fitting<'a>, slide: &ResolvedSlide, empty_too: bool) -> Walk<'a, 'f> {
+    walk_only(fitting, slide, empty_too, None)
 }
 
-fn walk<'a, 'f>(fitting: &'f Fitting<'a>, slide: &ResolvedSlide, empty_too: bool, text_heights: bool) -> Walk<'a, 'f> {
+fn walk_only<'a, 'f>(
+    fitting: &'f Fitting<'a>,
+    slide: &ResolvedSlide,
+    empty_too: bool,
+    only: Option<Only<'f>>,
+) -> Walk<'a, 'f> {
     let mut walk = Walk {
         fitting,
         empty_too,
         rules: POWERPOINT,
         out: Vec::new(),
         tables: Vec::new(),
-        text_heights,
+        only,
+        table: None,
     };
     for element in &slide.elements {
         walk.element(element, element.transform, (1.0, 1.0));

@@ -109,6 +109,10 @@
     "description": "format_cells: colour or none.",
     "type": "string"
    },
+   "fit_rows": {
+    "description": "set_cells: also fit the written rows to their text; the table is then not returned.",
+    "type": "boolean"
+   },
    "flags": {
     "additionalProperties": false,
     "description": "set_flags: on or off; others stay.",

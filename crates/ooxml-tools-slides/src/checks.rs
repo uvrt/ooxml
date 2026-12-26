@@ -21,6 +21,7 @@ use broken::{broken_words, wrote_at};
 pub use contrast::ContrastAsked;
 use ooxml_base::pyfmt::fixed6_trimmed;
 use ooxml_base::pyfmt::round2;
+use ooxml_drawingml::layout::table::TableNeeds;
 use ooxml_fonts::{FaceResolver, OfficeTables};
 use ooxml_numfmt::{Locale, EN_US};
 use ooxml_render::TableMeasurer;
@@ -129,6 +130,9 @@ pub fn fit_json(fit: &FitFacts) -> Value {
     out.insert("lines".into(), Value::from(fit.lines.clone()));
     if fit.overflows() {
         out.insert("overflow".into(), pt(fit.overflow as f64));
+        if let Some(told) = &fit.room {
+            room::room_into(told, true, &mut out);
+        }
     } else if fit.overflow > 0 {
         out.insert("within_allowance".into(), pt(fit.overflow as f64));
         out.insert("allowance".into(), pt(fit.slack as f64));
@@ -440,9 +444,8 @@ pub fn shape_lines(deck: &Deck, address: &str, measuring: Measuring<'_>) -> Opti
 #[must_use]
 pub fn table_text_heights(deck: &Deck, address: &str, measuring: Measuring<'_>) -> Option<Vec<i64>> {
     measured_shape(deck, address, measuring, |fitting, slide, _, path| {
-        let (_, tables) = ooxml_slides_layout::fit::fit_bodies_and_tables_with_text(fitting, slide);
-        let fit = tables.into_iter().find(|t| t.path == path)?;
-        Some(whole_rows(&fit.text_heights?))
+        let table = ooxml_slides_layout::fit::fit_table(fitting, slide, path, None)?;
+        Some(whole_rows(&table.fit.text_heights()))
     })
 }
 
@@ -460,11 +463,37 @@ pub fn slide_table_text_heights(
     };
     let fonts = measuring.measure(deck);
     let fitting = measuring.fitting(deck, entry, &fonts);
-    let (_, tables) = ooxml_slides_layout::fit::fit_bodies_and_tables_with_text(&fitting, &slide);
+    let (_, tables) = ooxml_slides_layout::fit::fit_bodies_and_tables(&fitting, &slide);
     tables
         .into_iter()
-        .filter_map(|table| Some((table.path, whole_rows(&table.text_heights?))))
+        .map(|table| {
+            let heights = whole_rows(&table.text_heights());
+            (table.path, heights)
+        })
         .collect()
+}
+
+/// What the cells of the table `address` names need, by which any of its rows' heights follows
+/// ([`row_heights`]); `None` where it is no table on a slide.
+#[must_use]
+pub fn table_needs(deck: &Deck, address: &str, measuring: Measuring<'_>) -> Option<TableNeeds> {
+    measured_shape(deck, address, measuring, |fitting, slide, _, path| {
+        Some(
+            ooxml_slides_layout::fit::fit_table(fitting, slide, path, None)?
+                .fit
+                .needs,
+        )
+    })
+}
+
+/// Each row's height, EMU, as PowerPoint draws a table whose cells need `needs` and whose rows
+/// state `stated`.
+#[must_use]
+#[allow(clippy::cast_precision_loss, reason = "a row's EMU are far below 2^53")]
+pub fn row_heights(needs: &TableNeeds, stated: &[i64]) -> Vec<i64> {
+    let stated: Vec<f64> = stated.iter().map(|h| *h as f64).collect();
+    let heights: Vec<f64> = needs.heights(&stated).iter().map(|h| h.height).collect();
+    whole_rows(&heights)
 }
 
 /// Rows' heights as whole EMU, rounded half to even, none below 0.
@@ -475,7 +504,7 @@ fn whole_rows(heights: &[f64]) -> Vec<i64> {
 
 /// What `measure` makes of the shape `address` names on a slide: the slide resolved and
 /// fitted, and the shape's index path.
-fn measured_shape<T>(
+pub(crate) fn measured_shape<T>(
     deck: &Deck,
     address: &str,
     measuring: Measuring<'_>,
@@ -938,6 +967,7 @@ mod contrast;
 pub(crate) mod glyphs;
 mod layout;
 mod no_bold;
+pub(crate) mod room;
 mod text_facts;
 pub(crate) mod typefaces;
 

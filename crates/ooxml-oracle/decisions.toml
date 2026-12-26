@@ -527,6 +527,14 @@ id = "table-cell-default-text-2026-12-25"
 reason = "a table cell's text takes nothing of the presentation's defaultTextStyle, its paragraph properties neither, with a table style or none, with the master's otherStyle or none; where nothing else states them it is 18 pt, in the theme's body face and text colour (powerpoint/observations/text-superscript.json, cells), where 0.3.10 ended its chain with defaultTextStyle. Not changed, seen beside it: a cell without a table style takes neither the face nor the colour otherStyle states, ours both; round 79, lane r79-super, main's ruling"
 
 [[decision]]
+id = "table-merged-width-2026-12-26"
+reason = "the text of a table cell merged over columns is wrapped and drawn in the width of those columns together, as PowerPoint does (powerpoint/observations/table-row-heights.json: merged-narrow-first, merged-wide-first, merged-inside, merged-even; probes/table_row_heights_probe.py), where 0.3.10 took the first column's width times the number of columns; a row's height, its lines and what check and fit_rows say of it follow; round 80, lane r80-room, main's ruling"
+
+[[decision]]
+id = "table-row-spans-2026-12-26"
+reason = "a cell merged over rows whose text needs more than they give makes the last of them taller by what is lacking, once the other cells of those rows have grown them, the cells that end first before those that end below (powerpoint/observations/table-row-heights.json: rows-spanned, rows-spanned-tall-beside, spans-*; probes/table_row_heights_probe.py), where 0.3.10 drew such text past its cell; one function decides a row's height for the drawing, the layout, check, fit_rows and row_changes (ooxml_drawingml::layout::table::TableNeeds); measured on slides, Word's tables have their own; round 80, lane r80-room, main's ruling"
+
+[[decision]]
 id = "table-style-def-2026-12-04"
 reason = "a new table takes the deck's tableStyles def, as PowerPoint gives one (observations/table-insert.json); 0.1 always took Medium Style 2 - Accent 1; used by ooxml-tools-slides add_table since its measurement, registered with its first known difference (T5e-1)"
 
@@ -545,6 +553,10 @@ reason = "each text of a slide says style font-variant-ligatures:none, a span of
 [[decision]]
 id = "text-off-slide-2026-12-24"
 reason = "off_slide names a shape whose text runs past the slide's edge out of a box inside it (`text: true`, `past` as far as the text goes), not the box alone: a title that does not wrap ran off the slide and no fact said so; the text is where the layout the picture is drawn from puts its lines, from the first to the last that shows something (blank lines around them are not text), the tolerance the box's; vertical text and columns are judged by their box; production round 76, main's ruling 2026-12-24"
+
+[[decision]]
+id = "text-room-2026-12-26"
+reason = "a text that overflows says how much of it fits: room (characters as typed, a paragraph's end and a line break one each; lines; at, the size drawn) and cut, the characters past it, read off the lines laid out, so the text cut there fits; no_room says why none is told (a shape that grows with its text, stacked letters, not one line fits). It may be a line or two low where a paragraph mixes sizes and up to three where the text stands in columns. set_cells and ppt_set_text on cells tell the rows whose drawn height their text changed (row_changes: height, was, set_by, next, cut; 40 a table), set_cells takes fit_rows and then answers without the table, and ppt_read_slides has detail room, with targets and size: an estimate before writing, from the text there now or a sample sentence. 0.1 had none of these; definitions ppt_edit_table and ppt_read_slides; round 80, lane r80-room, main's ruling"
 
 [[decision]]
 id = "text-spacing-2026-12-25"

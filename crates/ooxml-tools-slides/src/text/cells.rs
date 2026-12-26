@@ -5,9 +5,16 @@
 //! Must not: write text or formatting itself (`ooxml_drawingml::text_edit` and `text_format`
 //! do), or stamp ids (the caller's `Working`).
 
+use super::{text_address, Found};
+use crate::checks::room::row_changes as row_changes_of;
+use crate::checks::Measuring;
+use crate::edit::Working;
+use ooxml_slides::Deck;
+use ooxml_tools::ToolError;
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, local};
 use ooxml_xml::Element;
+use serde_json::{Map, Value};
 
 /// `cellR,C` read: `(row, column)`, from 0.
 #[must_use]
@@ -28,6 +35,36 @@ pub(crate) fn table_of(shape: &Element) -> Option<&Element> {
         return None;
     }
     child(data, "tbl")
+}
+
+/// The rows an edit's text made taller or shorter in each table it wrote cells of, by the table's
+/// address (`crate::checks::room`), the deck as it was `before` it.
+///
+/// # Errors
+/// As [`Working::deck_now`].
+pub(crate) fn row_changes(
+    working: &mut Working,
+    before: &Deck,
+    written: &[(&Found, (usize, usize))],
+    measuring: Measuring<'_>,
+) -> Result<Map<String, Value>, ToolError> {
+    let mut tables: Vec<(&Found, Vec<(usize, usize)>)> = Vec::new();
+    for (found, cell) in written {
+        match tables.iter_mut().find(|(table, _)| table == found) {
+            Some((_, cells)) => cells.push(*cell),
+            None => tables.push((found, vec![*cell])),
+        }
+    }
+    let after = working.deck_now()?;
+    let mut out = Map::new();
+    for (table, cells) in tables {
+        working.reads_design(&table.part);
+        let address = text_address(table, None);
+        if let Some(rows) = row_changes_of((before, &after), &address, &cells, measuring) {
+            out.insert(address, rows);
+        }
+    }
+    Ok(out)
 }
 
 /// How many cells (`a:tc`) each row (`a:tr`) of `table` has.
