@@ -11,8 +11,8 @@ use super::colour::colour;
 use super::{decode_char_refs, int_of, is_true, non_empty, or, or_str, owned, NS_R};
 use crate::layout::bullet::AUTO_NUMBER_SCHEMES;
 use crate::text::{
-    Autofit, BodyProperties, Bullet, ListStyle, Paragraph, ParagraphProperties, RunProperties, Spacing, TabStop,
-    TextBody, TextFill, TextRun,
+    Autofit, BodyProperties, Bullet, Capitals, ListStyle, Paragraph, ParagraphProperties, RunProperties, Spacing,
+    TabStop, TextBody, TextFill, TextRun,
 };
 use ooxml_colour::SourceColour;
 use ooxml_schema::a;
@@ -228,6 +228,7 @@ pub fn run_properties(r: Option<a::RunProperties<'_>>) -> Option<RunProperties> 
         underline_style: underline.filter(|u| !matches!(*u, "none" | "sng")).map(str::to_owned),
         strike: r.strike().map(|s| s != "noStrike"),
         baseline: r.baseline().map(|b| b / 1000.0),
+        capitals: r.capitals().and_then(capitals),
         spacing: r.spacing().map(|s| s / 100.0),
         size: r.size().map(|s| s / 100.0),
         latin: face(r.latin()),
@@ -245,6 +246,16 @@ pub fn run_properties(r: Option<a::RunProperties<'_>>) -> Option<RunProperties> 
         alt_lang: non_empty(r.alt_lang()),
     };
     (properties != RunProperties::default()).then_some(properties)
+}
+
+/// What `cap` says; `None` for no value of the schema's.
+fn capitals(cap: &str) -> Option<Capitals> {
+    match cap {
+        "none" => Some(Capitals::None),
+        "all" => Some(Capitals::All),
+        "small" => Some(Capitals::Small),
+        _ => None,
+    }
 }
 
 /// The fill `rpr` states, where it is not a solid one.

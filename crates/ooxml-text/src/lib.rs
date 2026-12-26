@@ -23,6 +23,7 @@
 
 mod auto;
 pub mod breaks;
+pub mod capitals;
 pub mod drawing;
 mod error;
 pub mod fill;

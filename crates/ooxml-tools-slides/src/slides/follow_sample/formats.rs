@@ -190,6 +190,7 @@ pub(super) fn called(name: &str, cell: bool) -> String {
         "latin" | "ea" | "cs" | "sym" => "font",
         "fill" => "color",
         "spc" => "letter spacing",
+        "cap" => "capitals",
         "algn" => "align",
         "lvl" => "level",
         "lnSpc" => "line_spacing",

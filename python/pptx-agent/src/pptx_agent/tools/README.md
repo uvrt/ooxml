@@ -72,6 +72,11 @@ No tool definition or prompt changes.
 an underlined superscript beside underlined text keeps a line of its own, where PowerPoint draws
 one line under both; and Firefox shows the letters of an SVG view small but not raised.
 
+**Text in capitals** (`All Caps`, `Small Caps`, on the text or from its layout or master) is measured
+and drawn in capitals, as PowerPoint shows it; every tool reads, finds and returns it as typed, and
+none says that it shows in capitals. Limits: text in charts keeps the letters typed; a diagram that
+has no stored drawing gets its text size for the letters typed; a letter whose capital is several letters (`ß`, `ﬁ`) stays as typed.
+
 **The user's locale.** The regional settings a deck is drawn and edited in -- an
 `ooxml_common.locales.Locale` -- are configuration too, per toolbox or per session:
 

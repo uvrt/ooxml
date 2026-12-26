@@ -44,6 +44,18 @@ pub enum Bullet {
     Picture(String),
 }
 
+/// `cap`: whether a run is shown in capitals. Its text stays as typed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Capitals {
+    /// `none`: as typed.
+    #[default]
+    None,
+    /// `all`: every letter a capital.
+    All,
+    /// `small`: lower-case letters as smaller capitals.
+    Small,
+}
+
 /// `a:rPr`, `a:defRPr`, `a:endParaRPr` (at least one property stated).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct RunProperties {
@@ -59,6 +71,8 @@ pub struct RunProperties {
     pub strike: Option<bool>,
     /// `baseline`, percent of the size.
     pub baseline: Option<f64>,
+    /// `cap`: shown in capitals.
+    pub capitals: Option<Capitals>,
     /// `spc`, points: what each letter gains.
     pub spacing: Option<f64>,
     /// `sz`, points.

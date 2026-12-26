@@ -11,6 +11,7 @@
 //! drawn in, or measure a glyph (it measures through [`DrawingMeasure`]).
 
 pub mod bullet;
+pub mod capitals;
 pub mod justify;
 pub mod metrics;
 pub mod stacked;
@@ -365,8 +366,11 @@ pub struct Column {
 /// A text body laid out in its frame.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TextLayout<'b> {
-    /// The body laid out: a stored `normAutofit` applied to its sizes and spacing.
+    /// The body laid out: its runs in capitals in the letters drawn ([`capitals`]: small
+    /// capitals in parts), a stored `normAutofit` applied to its sizes and spacing.
     pub body: Cow<'b, TextBody>,
+    /// Its paragraphs as typed, where `body` has other letters; else none.
+    pub typed: Vec<Paragraph>,
     /// The frame's width and height, px, before turning.
     pub frame: (f64, f64),
     /// The columns with text (none for a body without text).
@@ -389,6 +393,19 @@ impl TextLayout<'_> {
             .and_then(|p| p.runs.get(run))
             .map(|r| &r.properties)
     }
+
+    /// The text each line of its columns holds, as typed (`body` has the letters drawn): `""`
+    /// for a blank line.
+    #[must_use]
+    pub fn typed_lines(&self) -> Vec<String> {
+        let typed = if self.typed.is_empty() {
+            &self.body.paragraphs
+        } else {
+            &self.typed
+        };
+        let lines = self.columns.iter().flat_map(|c| &c.lines);
+        capitals::typed_lines(typed, &self.body.paragraphs, lines)
+    }
 }
 
 fn has_text(paragraphs: &[Paragraph]) -> bool {
@@ -403,9 +420,14 @@ pub fn lay_out<'b>(
     rules: LayoutRules,
     m: &dyn DrawingMeasure,
 ) -> TextLayout<'b> {
-    let body: Cow<'b, TextBody> = match stored_autofit(text, rules.autofit) {
+    let shown = capitals::drawn(text);
+    let typed = match &shown {
+        Cow::Owned(_) => text.paragraphs.clone(),
+        Cow::Borrowed(_) => Vec::new(),
+    };
+    let body: Cow<'b, TextBody> = match stored_autofit(&shown, rules.autofit) {
         Some(stored) => Cow::Owned(stored),
-        None => Cow::Borrowed(text),
+        None => shown,
     };
     let size = (emu_to_px(frame.extent_width), emu_to_px(frame.extent_height));
     let mut columns = columns(&body, size, rules, m);
@@ -433,6 +455,7 @@ pub fn lay_out<'b>(
     });
     TextLayout {
         body,
+        typed,
         frame: size,
         columns,
         stacked,
@@ -1139,6 +1162,7 @@ pub fn sp_autofit_needed(
     if !has_text(&text.paragraphs) {
         return None;
     }
+    let text = &capitals::drawn(text);
     let d = dims(body, width, height);
     let full = d.width - d.left - d.right;
     let columns = body.columns.max(1);

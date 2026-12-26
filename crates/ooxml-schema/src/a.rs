@@ -3751,6 +3751,11 @@ impl<'a> RunProperties<'a> {
         xmlread::attr_num(self.0, "baseline")
     }
 
+    /// `@cap` (str).
+    pub fn capitals(self) -> Option<&'a str> {
+        xmlread::attr(self.0, "cap")
+    }
+
     /// `@spc` (num).
     pub fn spacing(self) -> Option<f64> {
         xmlread::attr_num(self.0, "spc")

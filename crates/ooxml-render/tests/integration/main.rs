@@ -4,6 +4,7 @@
 
 mod bevel;
 mod bold_line;
+mod capitals;
 mod effects;
 mod glyph_positions;
 mod justify_raster;

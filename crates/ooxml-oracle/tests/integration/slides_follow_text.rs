@@ -274,6 +274,37 @@ fn a_value_is_matched_as_drawn_inherited_or_stated() {
     assert_eq!(text.runs(259, "sz"), ["2400", "1200"]);
 }
 
+/// `text` reopened with every run of it on `slide` stating `cap`, which no tool sets.
+fn capitals(text: &mut Text, slide: u32, cap: &str) {
+    let package = package(&save(&text.s));
+    let part = Deck::read(package.clone()).unwrap().slide(slide).unwrap().part.clone();
+    let xml = String::from_utf8(package.read(&part).unwrap().unwrap().to_vec()).unwrap();
+    let from = xml.find(&format!("<p:cNvPr id=\"{}\"", text.local)).unwrap();
+    let (before, shape) = xml.split_at(from);
+    let changed = format!(
+        "{before}{}",
+        shape.replace("<a:rPr ", &format!("<a:rPr cap=\"{cap}\" "))
+    );
+    let changed = package.with_bytes(&part, std::sync::Arc::from(changed.into_bytes()));
+    text.s = session(&changed.save().unwrap());
+}
+
+#[test]
+fn capitals_are_matched_as_drawn_and_follow() {
+    let mut text = Text::new("box", &runs(&[&[("One", 20.0)], &[("Two", 20.0)], &[("Three", 20.0)]]));
+    duplicate(&text.s, 2);
+    text.write(259, &runs(&[&[("Own", 20.0)]]));
+    text.write(260, &runs(&[&[("Own", 20.0)]]));
+    capitals(&mut text, 259, "none");
+    capitals(&mut text, 260, "small");
+    capitals(&mut text, 258, "all");
+    let reply = text.follow();
+    // the first is drawn as the sample was, the second in capitals of its own
+    assert_eq!(text.runs(259, "cap"), ["all"], "{reply:#}");
+    assert_eq!(text.runs(260, "cap"), ["small"], "{reply:#}");
+    assert!(kept(&reply)[0].1.starts_with("capitals ("), "{reply:#}");
+}
+
 #[test]
 fn an_agents_bold_words_stay_while_the_size_follows() {
     let text = Text::new("box", &runs(&[&[("Alpha beta", 20.0)]]));
