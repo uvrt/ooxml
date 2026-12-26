@@ -466,3 +466,37 @@ fn a_row_by_its_key_is_a_tile_and_several_are_refused_with_what_would() {
     let offered = new(error["valid_options"][0]["from"].as_str().unwrap());
     assert_eq!(offered["created"].as_array().map(Vec::len), Some(2), "{offered:#}");
 }
+
+/// Codes of a source shown by other labels in the one call that makes the chart: the values
+/// still say where they came from, and the reply that rows can no longer be matched.
+#[test]
+fn a_charts_categories_from_a_source_are_shown_by_other_labels() {
+    let s = session(r#"<calcPr calcId="191029"/>"#);
+    let chart = json!({"doc": "d1", "target": "s:256", "action": "add", "chart_type": "column",
+        "box": {"x": 40, "y": 100, "w": 400, "h": 250}, "from": "t:Sales", "columns": ["Region", "Units"]});
+    let plain = call(&s, "edit_chart", chart.clone());
+    assert!(!plain["warnings"].to_string().contains("other labels"), "{plain:#}");
+    let mut relabelled = chart;
+    relabelled["renames"] = json!([{"category": "West", "text": "Westland"}]);
+    let made = call(&s, "edit_chart", relabelled);
+    assert_eq!(made["ok"], json!(true), "{made:#}");
+    assert!(made["warnings"].to_string().contains("other labels"), "{made:#}");
+    let set = |chart: &Value| {
+        let mut set = json!({"doc": "d1", "action": "set_values", "series": "Units", "from": "t:Sales",
+            "columns": ["Region", "Units"]});
+        set["target"] = chart["data"]["address"].clone();
+        call(&s, "edit_chart", set)
+    };
+    let read = json!({"doc": "d1", "target": made["data"]["address"], "action": "read"});
+    let read = call(&s, "edit_chart", read)["data"].to_string();
+    assert!(read.contains("Westland") && read.contains("North"), "{read}");
+    assert_eq!(set(&made)["ok"], json!(false));
+    // renamed after: said there too, once
+    let rename = json!({"doc": "d1", "target": plain["data"]["address"], "action": "rename_category",
+        "category": "West", "text": "Westland"});
+    let renamed = call(&s, "edit_chart", rename.clone());
+    assert!(renamed["warnings"].to_string().contains("other labels"), "{renamed:#}");
+    assert_eq!(set(&plain)["ok"], json!(false));
+    let again = call(&s, "edit_chart", rename);
+    assert!(!again["warnings"].to_string().contains("other labels"), "{again:#}");
+}

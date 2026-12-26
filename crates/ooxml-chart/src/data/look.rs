@@ -119,7 +119,7 @@ pub(crate) fn series(root: &Element) -> Vec<(&Element, &Element)> {
 }
 
 /// A flag as ooxml-edit reads one: `val` absent is on.
-fn on(element: &Element) -> bool {
+pub(super) fn on(element: &Element) -> bool {
     matches!(attr(element, "val").unwrap_or("1"), "1" | "true")
 }
 
@@ -420,7 +420,7 @@ fn marker(owner: &Element, out: &mut Look) {
 }
 
 /// `owner`'s own look (`_look`): a series' or a point's fill, line and marker.
-fn look(owner: &Element) -> Look {
+pub(super) fn look(owner: &Element) -> Look {
     let mut out = Look::new();
     let shape = child(owner, "spPr");
     if let Some(said) = fill(shape).filter(|s| *s != Said::Yes) {

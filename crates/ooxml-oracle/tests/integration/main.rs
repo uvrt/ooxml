@@ -29,6 +29,7 @@ mod slides_agent;
 mod slides_batch_refs;
 mod slides_broken_word;
 mod slides_caps;
+mod slides_chart_scale;
 mod slides_checked;
 mod slides_contrast_told;
 mod slides_diagrams;

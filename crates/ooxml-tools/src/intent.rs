@@ -215,7 +215,8 @@ impl ToolSpec {
             let Some(name) = &property.intent.names_as else {
                 continue;
             };
-            if names_meant(&arguments, &property.name, name) {
+            let any = property.schema.type_name() == "string";
+            if names_meant(&arguments, &property.name, name, any) {
                 renamed(&mut arguments, &property.name, name, ArgPath::ROOT, notes)?;
             }
         }
@@ -408,8 +409,9 @@ fn walk(node: &mut Value, parts: &[&str], at: ArgPath<'_>, visit: &mut Visit) ->
 /// refusal (the call says one thing twice).
 /// Whether `alias`, a property that takes no names, holds a list of names -- strings that
 /// are not numbers -- while `name` is not given: then it can only mean `name` (today's
-/// `names_as`).
-fn names_meant(arguments: &Value, alias: &str, name: &str) -> bool {
+/// `names_as`). A string's property given a list (`any`) can only mean `name`,
+/// whatever the list holds.
+fn names_meant(arguments: &Value, alias: &str, name: &str, any: bool) -> bool {
     let Value::Object(map) = arguments else { return false };
     if map.get(name).is_some_and(|v| !v.is_null()) {
         return false;
@@ -418,9 +420,10 @@ fn names_meant(arguments: &Value, alias: &str, name: &str) -> bool {
         return false;
     };
     !items.is_empty()
-        && items
-            .iter()
-            .all(|item| item.as_str().is_some_and(|text| !crate::pyfmt::is_float(text)))
+        && (any
+            || items
+                .iter()
+                .all(|item| item.as_str().is_some_and(|text| !crate::pyfmt::is_float(text))))
 }
 
 /// Whether an alias read only while an argument has a value applies to `node`, the object

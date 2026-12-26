@@ -1,6 +1,6 @@
 //! Owns: what a scale's values are between a host and a format (ooxml-edit's `scales`): the
 //! forms of targets that name many values ([`column_target`], [`reference_target`],
-//! [`reference_matches`]); one value a format reads at a target ([`ScaleValue`]); and what a
+//! [`reference_matches`], a chart's series [`series_target`]); one value a format reads at a target ([`ScaleValue`]); and what a
 //! host hands a format's `style_by_value` ([`Styled`]: each value's step, chosen by the
 //! session's scales before the call, as [`StyleWrite`]s), with the reply around what the
 //! format made of them ([`Styled::reply`]: `apply`'s).
@@ -10,7 +10,7 @@
 
 mod targets;
 
-pub use targets::{column_target, reference_matches, reference_target};
+pub use targets::{column_target, reference_matches, reference_target, series_target};
 
 use crate::Done;
 use serde_json::{Map, Value};
@@ -42,6 +42,36 @@ pub struct ScaleValue {
     pub kept: Option<Map<String, Value>>,
     /// The reference it was written from.
     pub source: Option<String>,
+    /// The chart's point it is, where its target is a chart: a number, not a text.
+    pub point: Option<ChartPoint>,
+}
+
+/// A chart's value at a target: one point of a series, or a whole series none of whose
+/// points can be coloured (no `category`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ChartPoint {
+    /// The series' position, from 0.
+    pub series: usize,
+    /// The point's position, from 0.
+    pub point: usize,
+    /// The series' name.
+    pub name: String,
+    /// The point's category, as the chart's read gives it.
+    pub category: Option<String>,
+    /// Its number, as a reader sees it (0.85 shown as a percentage is 85).
+    pub value: f64,
+    /// Whether it is shown as a percentage.
+    pub percent: bool,
+}
+
+impl ChartPoint {
+    /// Its series and category as a reply names them.
+    pub fn name_in(&self, entry: &mut Map<String, Value>) {
+        entry.insert("series".into(), Value::from(self.name.as_str()));
+        if let Some(category) = &self.category {
+            entry.insert("category".into(), Value::from(category.as_str()));
+        }
+    }
 }
 
 /// One value to style: its target (a [`ScaleValue::target`]), its step's colours
@@ -58,6 +88,8 @@ pub struct StyleWrite {
     pub label: Option<String>,
     /// The record kept with the label (`label_record`).
     pub record: Option<Map<String, Value>>,
+    /// The point of a chart, as `(series, point)`: the target is the chart.
+    pub point: Option<(usize, usize)>,
 }
 
 /// What a host hands a format's `style_by_value`: the values to style and whether only to

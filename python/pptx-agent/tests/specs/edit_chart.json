@@ -77,7 +77,7 @@
     "type": "object"
    },
    "categories": {
-    "description": "add: category labels, in order.",
+    "description": "add: category labels, in order; format_point: several points.",
     "items": {
      "type": "string"
     },
@@ -109,7 +109,7 @@
     "type": "string"
    },
    "colors": {
-    "description": "add: series colours in order (pie: slices').",
+    "description": "add: series colours in order; one series or pie: one per value colours its points.",
     "items": {
      "type": "string"
     },
@@ -227,6 +227,28 @@
    "ref": {
     "description": "add: ref name for the new chart.",
     "type": "string"
+   },
+   "renames": {
+    "description": "add, rename_category: categories shown by other labels, e.g. codes of from.",
+    "items": {
+     "additionalProperties": false,
+     "properties": {
+      "category": {
+       "description": "Label now, or number from 0.",
+       "type": "string"
+      },
+      "text": {
+       "description": "Label to show.",
+       "type": "string"
+      }
+     },
+     "required": [
+      "category",
+      "text"
+     ],
+     "type": "object"
+    },
+    "type": "array"
    },
    "scale": {
     "additionalProperties": false,
