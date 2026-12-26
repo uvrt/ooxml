@@ -205,6 +205,7 @@ fn leaf(
             .and_then(|p| first_adjustment(shape, p)),
         preset,
         placeholder: shape.placeholder.is_some(),
+        turned: shape.turned(),
         title: shape.placeholder.is_some() && matches!(kind, Some("title" | "ctrTitle")),
         fill: solid,
         colours: used,

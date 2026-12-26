@@ -1,4 +1,10 @@
-#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing,
+    clippy::cast_precision_loss
+)]
 use super::*;
 
 fn boxed(id: &str, x: f64, y: f64, w: f64, h: f64) -> LayoutBox {
@@ -9,6 +15,7 @@ fn boxed(id: &str, x: f64, y: f64, w: f64, h: f64) -> LayoutBox {
         text: String::new(),
         preset: Some("rect".into()),
         placeholder: false,
+        turned: false,
         filled: true,
         sizes: None,
         explicit_size: false,
@@ -123,4 +130,106 @@ fn a_far_label_moves_toward_its_marker() {
     );
     // a line ending nearer: it may label the line
     assert!(layout_facts(&boxes, &[(320.0 * PT, 160.0 * PT)], &touched(&["2.23"]), 5).is_empty());
+}
+
+/// Columns of three bars, the third `by` points in.
+fn columns(by: &[f64]) -> Vec<LayoutBox> {
+    let mut boxes = Vec::new();
+    for (c, by) in by.iter().enumerate() {
+        for r in 0..3 {
+            let (x, y) = (40.0 + 220.0 * c as f64, 60.0 + 150.0 * f64::from(r));
+            let x = if r == 2 { x + by } else { x };
+            boxes.push(boxed(&format!("1.{c}{r}"), x, y, 200.0, 120.0));
+        }
+    }
+    boxes
+}
+
+fn told(boxes: &[LayoutBox], ids: &[&str]) -> Vec<(String, usize, String)> {
+    let facts = layout_facts(boxes, &[], &touched(ids), 5);
+    let said = facts.iter().map(|f| {
+        let fix = if f.more > 0 { String::new() } else { f.fix_text() };
+        (f.text.clone(), f.more, fix)
+    });
+    said.collect()
+}
+
+#[test]
+fn a_near_alignment_every_column_has_is_one_fact_without_a_fix() {
+    let boxes = columns(&[2.0; 4]);
+    let all: Vec<&str> = boxes.iter().map(|b| b.id.as_str()).collect();
+    let text = |id: &str, line: &str| {
+        format!("{id}: left edge 2.0 pt right of {line}'s, others like it too: likely the design, leave it")
+    };
+    assert_eq!(told(&boxes, &all), [(text("1.02", "1.01"), 3, String::new())]);
+    // the untouched ones make the pattern too
+    assert_eq!(told(&boxes, &["1.22"]), [(text("1.22", "1.21"), 3, String::new())]);
+    assert!(told(&boxes, &["1.00"]).is_empty());
+}
+
+#[test]
+fn a_touched_shape_off_the_shared_offset_is_told_with_the_fix_that_shares_it() {
+    for (own, said) in [(3.0, "3.0 pt right of"), (0.0, "level with")] {
+        let boxes = columns(&[2.0, own, 2.0, 2.0]);
+        let fact = format!("1.12: left edge {said} 1.11's, where 3 like it are 2.0 pt right of theirs");
+        assert_eq!(
+            told(&boxes, &["1.12"]),
+            [(fact, 0, "ppt_set_shape 1.12 x=262".to_owned())]
+        );
+        // no fact about a shape the call did not touch
+        assert!(told(&boxes, &["1.01"]).is_empty());
+    }
+}
+
+#[test]
+fn turned_and_grouped_boxes_keep_a_fact_of_their_own() {
+    let mut boxes = columns(&[2.0; 4]);
+    boxes[2].turned = true;
+    boxes[5].groups = vec!["1.90".into()];
+    let found = told(&boxes, &["1.02", "1.12"]);
+    assert_eq!(found.len(), 2);
+    assert!(
+        found.iter().all(|(_, more, fix)| *more == 0 && !fix.is_empty()),
+        "{found:?}"
+    );
+}
+
+#[test]
+fn an_uneven_gap_every_row_has_is_one_fact_and_the_row_without_it_is_told() {
+    let rows = |last: [f64; 4]| {
+        let mut boxes = Vec::new();
+        for (r, by) in last.iter().enumerate() {
+            for c in 0..4 {
+                let x = 40.0 + 220.0 * f64::from(c) + if c == 3 { *by } else { 0.0 };
+                boxes.push(boxed(&format!("1.{r}{c}"), x, 40.0 + 100.0 * r as f64, 200.0, 60.0));
+            }
+        }
+        boxes
+    };
+    let found = told(&rows([6.0; 4]), &["1.03", "1.13", "1.23", "1.33"]);
+    assert_eq!(found.len(), 1);
+    assert_eq!((found[0].1, found[0].2.as_str()), (3, ""));
+    assert!(
+        found[0]
+            .0
+            .starts_with("1.03: gap 26.0 pt where the others in its line are 20.0 pt"),
+        "{found:?}"
+    );
+    for (by, gap) in [(9.0, "29.0"), (0.0, "20.0")] {
+        let fact = format!("1.23: gap {gap} pt where 3 rows like its own have 26.0 pt there");
+        let found = told(&rows([6.0, 6.0, by, 6.0]), &["1.23"]);
+        assert_eq!(found[0], (fact, 0, "ppt_set_shape 1.23 x=706".to_owned()));
+    }
+}
+
+#[test]
+fn a_shared_offset_hides_no_fact_of_the_shape_it_names() {
+    // the third bars are all 2 pt in, and the first of them 2 pt low in its row
+    let mut boxes = columns(&[2.0; 4]);
+    boxes[2].bounds.1 += 2.0 * PT;
+    boxes[2].bounds.3 += 2.0 * PT;
+    let found = told(&boxes, &["1.02", "1.12", "1.22", "1.32"]);
+    assert_eq!(found.len(), 2, "{found:?}");
+    assert!(found.iter().any(|(_, more, _)| *more == 3));
+    assert!(found.iter().any(|(_, _, fix)| fix == "ppt_set_shape 1.02 y=360"));
 }

@@ -30,12 +30,17 @@ const LINES: [&str; 10] = [
     "curvedConnector5",
 ];
 
-/// A fact as the checks list it: `{"kind", "fact", "fix"}`.
+/// A fact as the checks list it: `{"kind", "fact", "fix"}`, one that is so on several alike
+/// shapes with `more`, how many others, and no fix: moving one would break what they share.
 pub(super) fn fact_json(fact: &LayoutFact) -> Value {
     let mut out = Map::new();
     out.insert("kind".into(), Value::from(fact.kind.name()));
     out.insert("fact".into(), Value::from(fact.text.as_str()));
-    out.insert("fix".into(), Value::from(fact.fix_text()));
+    if fact.more > 0 {
+        out.insert("more".into(), Value::from(fact.more));
+    } else {
+        out.insert("fix".into(), Value::from(fact.fix_text()));
+    }
     Value::Object(out)
 }
 
@@ -114,6 +119,7 @@ pub(super) fn boxes(
             text,
             preset,
             placeholder: shape.placeholder.is_some(),
+            turned: shape.turned(),
             filled,
             fill,
             groups: groups.clone(),

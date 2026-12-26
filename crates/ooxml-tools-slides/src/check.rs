@@ -310,7 +310,9 @@ fn summary(data: &Map<String, Value>, asked: &Asked<'_>) -> String {
         .map_or(0, Vec::len);
     let mut said = format!("{count} fit/collision fact(s), {new} new validation problem(s)");
     if data.contains_key("misaligned") {
-        let n = listed(data, "misaligned");
+        let entries = data.get("misaligned").and_then(Value::as_array);
+        let more = entries.map_or(0, |e| e.iter().map(misaligned::shapes_told).sum::<usize>() - e.len());
+        let n = listed(data, "misaligned") + more;
         said.push_str(&format!(", {n} shape(s) nearly aligned"));
     }
     if let Some(below) = asked.below {
