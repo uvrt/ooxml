@@ -528,7 +528,7 @@ reason = "a slide's lines end where the characters on both sides let them, never
 
 [[decision]]
 id = "text-word-too-wide-2026-12-26"
-reason = "a word of a slide's text too wide for a line goes to a line of its own and is broken there by character, after other text as at the paragraph's start, with a bullet or an indent, in a table cell, under a stored autofit scale, and before or after a dash (powerpoint/observations/text-word-across-runs.json, one-*), where 0.3.10 broke only the first word of a line's text and let one carried from the line before run past the edge; the line counts, autofit and the fit answers count the lines it takes. An emoji of many characters stays whole; Word's text boxes and SmartArt keep 0.3.10's, unmeasured; PowerPoint for Mac only; round 79, lane r79-word-runs, main's ruling"
+reason = "a word of a slide's text too wide for a line goes to a line of its own and is broken there by character, after other text as at the paragraph's start, with a bullet or an indent, in a table cell, under a stored autofit scale, and before or after a dash (powerpoint/observations/text-word-across-runs.json, one-*), where 0.3.10 broke only the first word of a line's text and let one carried from the line before run past the edge; the line counts, autofit and the fit answers count the lines it takes. Such a word no longer sets near_wrap, which a negative margin_to_wrap set by accident: a measured reply's lines show the word cut in two. An emoji of many characters stays whole; Word's text boxes and SmartArt keep 0.3.10's, unmeasured; PowerPoint for Mac only; round 79, lane r79-word-runs, main's ruling"
 
 [[decision]]
 id = "tiles-from-rows-2026-12-23"
