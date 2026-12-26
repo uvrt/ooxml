@@ -43,6 +43,18 @@ pub(crate) struct BarSpot {
     pub count: usize,
 }
 
+/// Where a label stands beside a marker of `radius` at `centre`: at the right unless its
+/// position is another side of it, or on it.
+pub(crate) fn beside_marker(centre: (f64, f64), radius: f64, position: &str) -> Anchor {
+    match position {
+        "ctr" => (centre.0, centre.1, "centre"),
+        "l" => (centre.0 - radius, centre.1, "left"),
+        "t" => (centre.0, centre.1 - radius, "outside-y"),
+        "b" => (centre.0, centre.1 + radius, "below"),
+        _ => (centre.0 + radius, centre.1, "right"),
+    }
+}
+
 impl<'a> Builder<'a> {
     /// The value and category axis labels.
     pub fn draw_labels(
@@ -434,11 +446,9 @@ impl<'a> Builder<'a> {
         if self.is_line() {
             let xs = self.category_positions(rect, count.max(1));
             let x = xs.get(point).copied().unwrap_or(rect.left);
-            return Some((
-                x + item.marker_at(point).size / 2.0,
-                self.value_to_y(rect, value, scale),
-                "right",
-            ));
+            let position = item.labels_at(point).and_then(|l| l.position.as_deref()).unwrap_or("r");
+            let centre = (x, self.value_to_y(rect, value, scale));
+            return Some(beside_marker(centre, item.marker_at(point).size / 2.0, position));
         }
         let shape = self.bar_box(rect, series, spot, scale, horizontal)?;
         let position = item

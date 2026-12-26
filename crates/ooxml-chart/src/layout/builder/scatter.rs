@@ -6,7 +6,7 @@
 use super::cartesian::Along;
 
 use super::frame::{texts, widest};
-use super::labels::LabelPoint;
+use super::labels::{beside_marker, LabelPoint};
 use super::lined::Placed;
 use super::marks::TickRun;
 use super::series::{minor_tick_values, tick_values};
@@ -600,13 +600,7 @@ impl<'a> Builder<'a> {
                     radius = self.bubble_diameter(size, reference, largest) / 2.0;
                     (side, edge) = (BUBBLE_LABEL_SIDE_GAP_PT, BUBBLE_LABEL_EDGE_GAP_PT);
                 }
-                let geometry = match position.as_str() {
-                    "ctr" => (centre.0, centre.1, "centre"),
-                    "l" => (centre.0 - radius, centre.1, "left"),
-                    "t" => (centre.0, centre.1 - radius, "outside-y"),
-                    "b" => (centre.0, centre.1 + radius, "below"),
-                    _ => (centre.0 + radius, centre.1, "right"),
-                };
+                let geometry = beside_marker(centre, radius, &position);
                 self.place_label(&text, &labels, geometry, Some(side), Some(edge));
             }
         }

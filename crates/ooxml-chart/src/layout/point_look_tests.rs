@@ -450,3 +450,52 @@ fn a_label_stands_off_its_own_points_marker() {
     let radar = |own: &str| label_boxes(&labelled("radarChart", "", own));
     assert_eq!(radar(""), radar(&big));
 }
+
+#[test]
+fn a_line_charts_label_stands_on_the_side_it_states() {
+    // the second point's label against its marker's centre, half its size 6 pt
+    let place = |kind: &str, position: &str, own: &str| {
+        let laid = labelled(kind, position, own);
+        let marks: Vec<[f64; 4]> = shapes(&laid)
+            .filter(|s| hex(s.fill.as_ref()) == "ED8B00")
+            .map(|s| {
+                let t = s.transform;
+                let (x, y) = (t.offset_x / EMU, t.offset_y / EMU);
+                [x, y, x + t.extent_width / EMU, y + t.extent_height / EMU]
+            })
+            .collect();
+        (label_boxes(&laid)[1], marks[1])
+    };
+    let middle = |b: [f64; 4]| ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0);
+    for kind in ["lineChart", "scatterChart"] {
+        let (label, mark) = place(kind, "t", "");
+        assert!(
+            (middle(label).0 - middle(mark).0).abs() < 0.01 && middle(label).1 < mark[1],
+            "{kind} t"
+        );
+        let (label, mark) = place(kind, "b", "");
+        assert!(
+            (middle(label).0 - middle(mark).0).abs() < 0.01 && middle(label).1 > mark[3],
+            "{kind} b"
+        );
+        let (label, mark) = place(kind, "ctr", "");
+        assert!((middle(label).0 - middle(mark).0).abs() < 0.01, "{kind} ctr");
+        assert!(
+            (middle(label).1 - middle(mark).1).abs() < 4.0,
+            "{kind} ctr: {label:?} {mark:?}"
+        );
+        let (label, mark) = place(kind, "l", "");
+        assert!(label[2] < mark[0], "{kind} l");
+        for right in ["r", ""] {
+            let (label, mark) = place(kind, right, "");
+            assert!(label[0] > mark[2], "{kind} {right}");
+        }
+    }
+    // one point's own position, the others the series'
+    let own = r#"<c:dLbls><c:dLbl><c:idx val="1"/><c:dLblPos val="t"/><c:showVal val="1"/></c:dLbl><c:dLblPos val="r"/><c:showVal val="1"/></c:dLbls>"#;
+    let one = label_boxes(&laid("lineChart", false, &format!("{SERIES}{MARKER}{own}")));
+    let (right, top) = (place("lineChart", "r", "").0, place("lineChart", "t", "").0);
+    assert_eq!(one[1], top);
+    assert_ne!(one[1], right);
+    assert_eq!(one[0], label_boxes(&labelled("lineChart", "r", ""))[0]);
+}
