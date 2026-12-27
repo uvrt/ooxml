@@ -17,6 +17,8 @@ pub mod data;
 mod dot_chart_tests;
 #[cfg(test)]
 mod names_tests;
+#[cfg(test)]
+mod numbers_tests;
 pub mod office;
 pub mod parts;
 pub mod paths;

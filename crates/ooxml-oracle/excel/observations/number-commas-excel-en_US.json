@@ -6108,6 +6108,1896 @@
   },
   {
    "kind": "number",
+   "value": 0,
+   "code": "\"kr\". #,##0",
+   "shown": "kr. 0"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "\"kr\". #,##0",
+   "shown": "kr. 50"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "\"kr\". #,##0",
+   "shown": "kr12. 0"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "\"kr\". #,##0",
+   "shown": "kr999. 50"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "\"kr\". #,##0",
+   "shown": "kr1234. 5678"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "\"kr\". #,##0",
+   "shown": "-kr1234. 5678"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "\"kr\". #,##0",
+   "shown": "kr1234567. 8910"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "\"kr\". #,##0",
+   "shown": "-kr1234567. 8910"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "\"kr\". #,##0",
+   "shown": "kr9876543210. 50"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "\"kr\". #,##0.00",
+   "shown": "kr. 0.00"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "\"kr\". #,##0.00",
+   "shown": "kr. 50.00"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "\"kr\". #,##0.00",
+   "shown": "kr12. 0.00"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "\"kr\". #,##0.00",
+   "shown": "kr999. 50.00"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "\"kr\". #,##0.00",
+   "shown": "kr1234. 5678.00"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "\"kr\". #,##0.00",
+   "shown": "-kr1234. 5678.00"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "\"kr\". #,##0.00",
+   "shown": "kr1234567. 8910.00"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "\"kr\". #,##0.00",
+   "shown": "-kr1234567. 8910.00"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "\"kr\". #,##0.00",
+   "shown": "kr9876543210. 50.00"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "\\k\\r.#,##0,",
+   "shown": "kr.0"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "\\k\\r.#,##0,",
+   "shown": "kr.0005"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "\\k\\r.#,##0,",
+   "shown": "kr.0120"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "\\k\\r.#,##0,",
+   "shown": "kr.9995"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "\\k\\r.#,##0,",
+   "shown": "kr1.2346"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "\\k\\r.#,##0,",
+   "shown": "-kr1.2346"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "\\k\\r.#,##0,",
+   "shown": "kr1234.5679"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "\\k\\r.#,##0,",
+   "shown": "-kr1234.5679"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "\\k\\r.#,##0,",
+   "shown": "kr9876543.2105"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "\"kr\".\\ 0",
+   "shown": "kr. 0"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "\"kr\".\\ 0",
+   "shown": "kr. 5"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "\"kr\".\\ 0",
+   "shown": "kr12. 0"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "\"kr\".\\ 0",
+   "shown": "kr999. 5"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "\"kr\".\\ 0",
+   "shown": "kr1234. 6"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "\"kr\".\\ 0",
+   "shown": "-kr1234. 6"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "\"kr\".\\ 0",
+   "shown": "kr1234567. 9"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "\"kr\".\\ 0",
+   "shown": "-kr1234567. 9"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "\"kr\".\\ 0",
+   "shown": "kr9876543210. 5"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "#,##0_);(#,##0,.0)",
+   "shown": "0 "
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "#,##0_);(#,##0,.0)",
+   "shown": "1 "
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "#,##0_);(#,##0,.0)",
+   "shown": "12 "
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "#,##0_);(#,##0,.0)",
+   "shown": "1,000 "
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "#,##0_);(#,##0,.0)",
+   "shown": "1,235 "
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "#,##0_);(#,##0,.0)",
+   "shown": "(1.2)"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "#,##0_);(#,##0,.0)",
+   "shown": "1,234,568 "
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "#,##0_);(#,##0,.0)",
+   "shown": "(1,234.6)"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "#,##0_);(#,##0,.0)",
+   "shown": "9,876,543,211 "
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": ".0E+00",
+   "shown": ".0E+00"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": ".0E+00",
+   "shown": ".5E+00"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": ".0E+00",
+   "shown": ".1E+02"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": ".0E+00",
+   "shown": ".1E+04"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": ".0E+00",
+   "shown": ".1E+04"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": ".0E+00",
+   "shown": "-.1E+04"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": ".0E+00",
+   "shown": ".1E+07"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": ".0E+00",
+   "shown": "-.1E+07"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": ".0E+00",
+   "shown": ".1E+11"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "#,##0 ?/?",
+   "shown": "0    "
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "#,##0 ?/?",
+   "shown": "0 1/2"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "#,##0 ?/?",
+   "shown": "12    "
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "#,##0 ?/?",
+   "shown": "999 1/2"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "#,##0 ?/?",
+   "shown": "1,234 4/7"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "#,##0 ?/?",
+   "shown": "-1,234 4/7"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "#,##0 ?/?",
+   "shown": "1,234,567 8/9"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "#,##0 ?/?",
+   "shown": "-1,234,567 8/9"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "#,##0 ?/?",
+   "shown": "9,876,543,210 1/2"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "# ?/?,,",
+   "shown": "0    "
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "# ?/?,,",
+   "shown": "###############################################################################################################################################"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "# ?/?,,",
+   "shown": "###############################################################################################################################################"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "# ?/?,,",
+   "shown": "###############################################################################################################################################"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "# ?/?,,",
+   "shown": "###############################################################################################################################################"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "# ?/?,,",
+   "shown": "###############################################################################################################################################"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "# ?/?,,",
+   "shown": "###############################################################################################################################################"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "# ?/?,,",
+   "shown": "###############################################################################################################################################"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "# ?/?,,",
+   "shown": "###############################################################################################################################################"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "0,.0\\ \"k\"",
+   "shown": "0.0 k"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "0,.0\\ \"k\"",
+   "shown": "0.0 k"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "0,.0\\ \"k\"",
+   "shown": "0.0 k"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "0,.0\\ \"k\"",
+   "shown": "1.0 k"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "0,.0\\ \"k\"",
+   "shown": "1.2 k"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "0,.0\\ \"k\"",
+   "shown": "-1.2 k"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "0,.0\\ \"k\"",
+   "shown": "1234.6 k"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "0,.0\\ \"k\"",
+   "shown": "-1234.6 k"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "0,.0\\ \"k\"",
+   "shown": "9876543.2 k"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": ".#,",
+   "shown": "."
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": ".#,",
+   "shown": "."
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": ".#,",
+   "shown": "."
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": ".#,",
+   "shown": "1."
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": ".#,",
+   "shown": "1.2"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": ".#,",
+   "shown": "-1.2"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": ".#,",
+   "shown": "1234.6"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": ".#,",
+   "shown": "-1234.6"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": ".#,",
+   "shown": "9876543.2"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "[<0]0.0;0",
+   "shown": "0"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "[<0]0.0;0",
+   "shown": "1"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "[<0]0.0;0",
+   "shown": "12"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "[<0]0.0;0",
+   "shown": "1000"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "[<0]0.0;0",
+   "shown": "1235"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "[<0]0.0;0",
+   "shown": "1234.6"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "[<0]0.0;0",
+   "shown": "1234568"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "[<0]0.0;0",
+   "shown": "1234567.9"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "[<0]0.0;0",
+   "shown": "9876543211"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "[<=0]0.0;0",
+   "shown": "0.0"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "[<=0]0.0;0",
+   "shown": "1"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "[<=0]0.0;0",
+   "shown": "12"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "[<=0]0.0;0",
+   "shown": "1000"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "[<=0]0.0;0",
+   "shown": "1235"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "[<=0]0.0;0",
+   "shown": "-1234.6"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "[<=0]0.0;0",
+   "shown": "1234568"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "[<=0]0.0;0",
+   "shown": "-1234567.9"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "[<=0]0.0;0",
+   "shown": "9876543211"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "[<-1000]0.0;0",
+   "shown": "0"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "[<-1000]0.0;0",
+   "shown": "1"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "[<-1000]0.0;0",
+   "shown": "12"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "[<-1000]0.0;0",
+   "shown": "1000"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "[<-1000]0.0;0",
+   "shown": "1235"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "[<-1000]0.0;0",
+   "shown": "1234.6"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "[<-1000]0.0;0",
+   "shown": "1234568"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "[<-1000]0.0;0",
+   "shown": "1234567.9"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "[<-1000]0.0;0",
+   "shown": "9876543211"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "[<=-1000]0.0;[<0]0.00;0",
+   "shown": "0"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "[<=-1000]0.0;[<0]0.00;0",
+   "shown": "1"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "[<=-1000]0.0;[<0]0.00;0",
+   "shown": "12"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "[<=-1000]0.0;[<0]0.00;0",
+   "shown": "1000"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "[<=-1000]0.0;[<0]0.00;0",
+   "shown": "1235"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "[<=-1000]0.0;[<0]0.00;0",
+   "shown": "1234.6"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "[<=-1000]0.0;[<0]0.00;0",
+   "shown": "1234568"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "[<=-1000]0.0;[<0]0.00;0",
+   "shown": "1234567.9"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "[<=-1000]0.0;[<0]0.00;0",
+   "shown": "9876543211"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "[<100]0.0;0",
+   "shown": "0.0"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "[<100]0.0;0",
+   "shown": "0.5"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "[<100]0.0;0",
+   "shown": "12.0"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "[<100]0.0;0",
+   "shown": "1000"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "[<100]0.0;0",
+   "shown": "1235"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "[<100]0.0;0",
+   "shown": "-1234.6"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "[<100]0.0;0",
+   "shown": "1234568"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "[<100]0.0;0",
+   "shown": "-1234567.9"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "[<100]0.0;0",
+   "shown": "9876543211"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "[>=0]0.0;0",
+   "shown": "0.0"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "[>=0]0.0;0",
+   "shown": "0.5"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "[>=0]0.0;0",
+   "shown": "12.0"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "[>=0]0.0;0",
+   "shown": "999.5"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "[>=0]0.0;0",
+   "shown": "1234.6"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "[>=0]0.0;0",
+   "shown": "1235"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "[>=0]0.0;0",
+   "shown": "1234567.9"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "[>=0]0.0;0",
+   "shown": "1234568"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "[>=0]0.0;0",
+   "shown": "9876543210.5"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "[>0]0.0;[<0]0.00;0",
+   "shown": "0"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "[>0]0.0;[<0]0.00;0",
+   "shown": "0.5"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "[>0]0.0;[<0]0.00;0",
+   "shown": "12.0"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "[>0]0.0;[<0]0.00;0",
+   "shown": "999.5"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "[>0]0.0;[<0]0.00;0",
+   "shown": "1234.6"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "[>0]0.0;[<0]0.00;0",
+   "shown": "1234.57"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "[>0]0.0;[<0]0.00;0",
+   "shown": "1234567.9"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "[>0]0.0;[<0]0.00;0",
+   "shown": "1234567.89"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "[>0]0.0;[<0]0.00;0",
+   "shown": "9876543210.5"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "[>5000]0;0.0",
+   "shown": "0.0"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "[>5000]0;0.0",
+   "shown": "0.5"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "[>5000]0;0.0",
+   "shown": "12.0"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "[>5000]0;0.0",
+   "shown": "999.5"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "[>5000]0;0.0",
+   "shown": "1234.6"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "[>5000]0;0.0",
+   "shown": "-1234.6"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "[>5000]0;0.0",
+   "shown": "1234568"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "[>5000]0;0.0",
+   "shown": "-1234567.9"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "[>5000]0;0.0",
+   "shown": "9876543211"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "[>-5000]0.0;0",
+   "shown": "0.0"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "[>-5000]0.0;0",
+   "shown": "0.5"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "[>-5000]0.0;0",
+   "shown": "12.0"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "[>-5000]0.0;0",
+   "shown": "999.5"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "[>-5000]0.0;0",
+   "shown": "1234.6"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "[>-5000]0.0;0",
+   "shown": "-1234.6"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "[>-5000]0.0;0",
+   "shown": "1234567.9"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "[>-5000]0.0;0",
+   "shown": "1234568"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "[>-5000]0.0;0",
+   "shown": "9876543210.5"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "[=0]0;0.0",
+   "shown": "0"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "[=0]0;0.0",
+   "shown": "0.5"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "[=0]0;0.0",
+   "shown": "12.0"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "[=0]0;0.0",
+   "shown": "999.5"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "[=0]0;0.0",
+   "shown": "1234.6"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "[=0]0;0.0",
+   "shown": "-1234.6"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "[=0]0;0.0",
+   "shown": "1234567.9"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "[=0]0;0.0",
+   "shown": "-1234567.9"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "[=0]0;0.0",
+   "shown": "9876543210.5"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "[<>0]0.0;0",
+   "shown": "0"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "[<>0]0.0;0",
+   "shown": "0.5"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "[<>0]0.0;0",
+   "shown": "12.0"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "[<>0]0.0;0",
+   "shown": "999.5"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "[<>0]0.0;0",
+   "shown": "1234.6"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "[<>0]0.0;0",
+   "shown": "-1234.6"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "[<>0]0.0;0",
+   "shown": "1234567.9"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "[<>0]0.0;0",
+   "shown": "-1234567.9"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "[<>0]0.0;0",
+   "shown": "9876543210.5"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "[<0]\\-0.0",
+   "shown": "0"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "[<0]\\-0.0",
+   "shown": "0.5"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "[<0]\\-0.0",
+   "shown": "12"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "[<0]\\-0.0",
+   "shown": "999.5"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "[<0]\\-0.0",
+   "shown": "1234.5678"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "[<0]\\-0.0",
+   "shown": "-1234.6"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "[<0]\\-0.0",
+   "shown": "1234567.891"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "[<0]\\-0.0",
+   "shown": "-1234567.9"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "[<0]\\-0.0",
+   "shown": "9876543211"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "[<0]General;0.0",
+   "shown": "0.0"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "[<0]General;0.0",
+   "shown": "0.5"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "[<0]General;0.0",
+   "shown": "12.0"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "[<0]General;0.0",
+   "shown": "999.5"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "[<0]General;0.0",
+   "shown": "1234.6"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "[<0]General;0.0",
+   "shown": "1234.5678"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "[<0]General;0.0",
+   "shown": "1234567.9"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "[<0]General;0.0",
+   "shown": "1234567.891"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "[<0]General;0.0",
+   "shown": "9876543210.5"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "[>5000]0.0;[<100]0.00;0",
+   "shown": "0.00"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "[>5000]0.0;[<100]0.00;0",
+   "shown": "0.50"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "[>5000]0.0;[<100]0.00;0",
+   "shown": "12.00"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "[>5000]0.0;[<100]0.00;0",
+   "shown": "1000"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "[>5000]0.0;[<100]0.00;0",
+   "shown": "1235"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "[>5000]0.0;[<100]0.00;0",
+   "shown": "-1234.57"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "[>5000]0.0;[<100]0.00;0",
+   "shown": "1234567.9"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "[>5000]0.0;[<100]0.00;0",
+   "shown": "-1234567.89"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "[>5000]0.0;[<100]0.00;0",
+   "shown": "9876543210.5"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "[>=0]0.0;[<0]\"n\"0",
+   "shown": "0.0"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "[>=0]0.0;[<0]\"n\"0",
+   "shown": "0.5"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "[>=0]0.0;[<0]\"n\"0",
+   "shown": "12.0"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "[>=0]0.0;[<0]\"n\"0",
+   "shown": "999.5"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "[>=0]0.0;[<0]\"n\"0",
+   "shown": "1234.6"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "[>=0]0.0;[<0]\"n\"0",
+   "shown": "n1235"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "[>=0]0.0;[<0]\"n\"0",
+   "shown": "1234567.9"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "[>=0]0.0;[<0]\"n\"0",
+   "shown": "n1234568"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "[>=0]0.0;[<0]\"n\"0",
+   "shown": "9876543210.5"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "[>5000]0",
+   "shown": "0"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "[>5000]0",
+   "shown": "0.5"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "[>5000]0",
+   "shown": "12"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "[>5000]0",
+   "shown": "999.5"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "[>5000]0",
+   "shown": "1234.5678"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "[>5000]0",
+   "shown": "-1234.5678"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "[>5000]0",
+   "shown": "1234568"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "[>5000]0",
+   "shown": "-1234567.891"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "[>5000]0",
+   "shown": "9876543211"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "\"t:\"@",
+   "shown": "0"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "\"t:\"@",
+   "shown": "0.5"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "\"t:\"@",
+   "shown": "12"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "\"t:\"@",
+   "shown": "999.5"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "\"t:\"@",
+   "shown": "1234.5678"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "\"t:\"@",
+   "shown": "-1234.5678"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "\"t:\"@",
+   "shown": "1234567.891"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "\"t:\"@",
+   "shown": "-1234567.891"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "\"t:\"@",
+   "shown": "9876543211"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "@\"x\"",
+   "shown": "0"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "@\"x\"",
+   "shown": "0.5"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "@\"x\"",
+   "shown": "12"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "@\"x\"",
+   "shown": "999.5"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "@\"x\"",
+   "shown": "1234.5678"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "@\"x\"",
+   "shown": "-1234.5678"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "@\"x\"",
+   "shown": "1234567.891"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "@\"x\"",
+   "shown": "-1234567.891"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "@\"x\"",
+   "shown": "9876543211"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "@ @",
+   "shown": "0"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "@ @",
+   "shown": "0.5"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "@ @",
+   "shown": "12"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "@ @",
+   "shown": "999.5"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "@ @",
+   "shown": "1234.5678"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "@ @",
+   "shown": "-1234.5678"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "@ @",
+   "shown": "1234567.891"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "@ @",
+   "shown": "-1234567.891"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "@ @",
+   "shown": "9876543211"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "0;\"t:\"@",
+   "shown": "0"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "0;\"t:\"@",
+   "shown": "1"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "0;\"t:\"@",
+   "shown": "12"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "0;\"t:\"@",
+   "shown": "1000"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "0;\"t:\"@",
+   "shown": "1235"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "0;\"t:\"@",
+   "shown": "-1235"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "0;\"t:\"@",
+   "shown": "1234568"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "0;\"t:\"@",
+   "shown": "-1234568"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "0;\"t:\"@",
+   "shown": "9876543211"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "0;-0;0;\"t:\"@",
+   "shown": "0"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "0;-0;0;\"t:\"@",
+   "shown": "1"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "0;-0;0;\"t:\"@",
+   "shown": "12"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "0;-0;0;\"t:\"@",
+   "shown": "1000"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "0;-0;0;\"t:\"@",
+   "shown": "1235"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "0;-0;0;\"t:\"@",
+   "shown": "-1235"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "0;-0;0;\"t:\"@",
+   "shown": "1234568"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "0;-0;0;\"t:\"@",
+   "shown": "-1234568"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "0;-0;0;\"t:\"@",
+   "shown": "9876543211"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "0;-0;\"t:\"@",
+   "shown": "0"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "0;-0;\"t:\"@",
+   "shown": "1"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "0;-0;\"t:\"@",
+   "shown": "12"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "0;-0;\"t:\"@",
+   "shown": "1000"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "0;-0;\"t:\"@",
+   "shown": "1235"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "0;-0;\"t:\"@",
+   "shown": "-1235"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "0;-0;\"t:\"@",
+   "shown": "1234568"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "0;-0;\"t:\"@",
+   "shown": "-1234568"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "0;-0;\"t:\"@",
+   "shown": "9876543211"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "[>0]0.0;0",
+   "shown": "0"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "[>0]0.0;0",
+   "shown": "0.5"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "[>0]0.0;0",
+   "shown": "12.0"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "[>0]0.0;0",
+   "shown": "999.5"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "[>0]0.0;0",
+   "shown": "1234.6"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "[>0]0.0;0",
+   "shown": "1235"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "[>0]0.0;0",
+   "shown": "1234567.9"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "[>0]0.0;0",
+   "shown": "1234568"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "[>0]0.0;0",
+   "shown": "9876543210.5"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "[>=0]0.0;[<-5000]0.00;0",
+   "shown": "0.0"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "[>=0]0.0;[<-5000]0.00;0",
+   "shown": "0.5"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "[>=0]0.0;[<-5000]0.00;0",
+   "shown": "12.0"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "[>=0]0.0;[<-5000]0.00;0",
+   "shown": "999.5"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "[>=0]0.0;[<-5000]0.00;0",
+   "shown": "1234.6"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "[>=0]0.0;[<-5000]0.00;0",
+   "shown": "-1235"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "[>=0]0.0;[<-5000]0.00;0",
+   "shown": "1234567.9"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "[>=0]0.0;[<-5000]0.00;0",
+   "shown": "1234567.89"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "[>=0]0.0;[<-5000]0.00;0",
+   "shown": "9876543210.5"
+  },
+  {
+   "kind": "number",
+   "value": 0,
+   "code": "[Red]@",
+   "shown": "0"
+  },
+  {
+   "kind": "number",
+   "value": 0.5,
+   "code": "[Red]@",
+   "shown": "0.5"
+  },
+  {
+   "kind": "number",
+   "value": 12,
+   "code": "[Red]@",
+   "shown": "12"
+  },
+  {
+   "kind": "number",
+   "value": 999.5,
+   "code": "[Red]@",
+   "shown": "999.5"
+  },
+  {
+   "kind": "number",
+   "value": 1234.5678,
+   "code": "[Red]@",
+   "shown": "1234.5678"
+  },
+  {
+   "kind": "number",
+   "value": -1234.5678,
+   "code": "[Red]@",
+   "shown": "-1234.5678"
+  },
+  {
+   "kind": "number",
+   "value": 1234567.891,
+   "code": "[Red]@",
+   "shown": "1234567.891"
+  },
+  {
+   "kind": "number",
+   "value": -1234567.891,
+   "code": "[Red]@",
+   "shown": "-1234567.891"
+  },
+  {
+   "kind": "number",
+   "value": 9876543210.5,
+   "code": "[Red]@",
+   "shown": "9876543211"
+  },
+  {
+   "kind": "number",
    "value": 0.30000000000000004,
    "code": "General",
    "shown": "0.3"
@@ -6495,6 +8385,42 @@
    "value": 1.00000000049,
    "code": "General",
    "shown": "1"
+  },
+  {
+   "kind": "text",
+   "value": "abc",
+   "code": "0;\"t:\"@",
+   "shown": "t:abc"
+  },
+  {
+   "kind": "text",
+   "value": "abc",
+   "code": "0;-0;\"t:\"@",
+   "shown": "t:abc"
+  },
+  {
+   "kind": "text",
+   "value": "abc",
+   "code": "\"t:\"@",
+   "shown": "t:abc"
+  },
+  {
+   "kind": "text",
+   "value": "abc",
+   "code": "@ @",
+   "shown": "abc abc"
+  },
+  {
+   "kind": "text",
+   "value": "abc",
+   "code": "0;-0",
+   "shown": "abc"
+  },
+  {
+   "kind": "text",
+   "value": "abc",
+   "code": "0,.0",
+   "shown": "abc"
   }
  ]
 }

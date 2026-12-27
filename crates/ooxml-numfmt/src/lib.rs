@@ -6,7 +6,7 @@
 //! Owns: a format code's sections and tokens and what a section shows ([`code`]); the
 //! locale a number is written for ([`locale`]); a date serial written through a date code,
 //! with each language's month and day names ([`dates`]); a number as a chart writes it
-//! ([`number`], the Python reference's rules); a cell's value as Excel shows it through its
+//! ([`number`], measured); a cell's value as Excel shows it through its
 //! number format ([`cell`], Excel's rules, measured).
 //!
 //! Must not: read a workbook or a document, or hold state: every value is immutable and
@@ -24,4 +24,4 @@ pub use cell::{cell_text, CellFormat, CellValue};
 pub use code::{classify, is_date_code, sections, tokens, Classification, Kind, Token, TokenKind};
 pub use dates::{date_of_serial, format_serial, format_serial_in_region, lcid_for, measured_names, Date, DateNames};
 pub use locale::{canonical_language, Locale, LocaleError, EN_US};
-pub use number::{format_number, shows_date};
+pub use number::{format_axis_number, format_number, shows_date};
