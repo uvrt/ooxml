@@ -12,6 +12,7 @@ use crate::layout::consts::{
     VALUE_LABEL_GAP_EM, WORD_AXIS_TITLE_INSET_PT, WORD_SHORT_PLOT_EM, WORD_SHORT_PLOT_FLOOR_PT, WORD_TITLE_BASELINE_EM,
     WORD_TITLE_BASELINE_PT, WORD_TITLE_PAD_PT,
 };
+use crate::layout::parts::ChartPart;
 use crate::layout::scale::{bottom_axis_intervals, radial_axis_intervals, side_axis_intervals, Scale};
 use crate::layout::sources::{
     labels_shown, powerpoint_auto_title, states_colour, title_size, title_states, title_states_defaults,
@@ -841,7 +842,9 @@ impl<'a> Builder<'a> {
             TitleRule::Pitch => self.frame.top + WORD_TITLE_BASELINE_PT + WORD_TITLE_BASELINE_EM * box_.size,
             TitleRule::Lines => self.frame.top + TITLE_BASELINE_ASCENTS * box_.ascent,
         };
-        self.text(body, self.frame.left, self.frame.width(), baseline, &box_);
+        self.named(ChartPart::Title, None, |b| {
+            b.text(body, b.frame.left, b.frame.width(), baseline, &box_);
+        });
     }
 
     /// The axis titles by side, resolved once.
@@ -935,7 +938,7 @@ impl<'a> Builder<'a> {
         // baseline on the band's edge, and the legend takes no room from them.
         let placed = self.beside.titles;
         let bottom_band = self.axis_title_band("b");
-        if let Some((_, (_, body, box_))) = titles.iter().find(|(s, _)| s == "b") {
+        if let Some((_, (axis, body, box_))) = titles.iter().find(|(s, _)| s == "b") {
             let mut edge = placed.map_or(self.frame.bottom, |p| p.bottom + bottom_band);
             if legend == Some("b") && placed.is_none() {
                 let font = self.legend_font();
@@ -943,15 +946,11 @@ impl<'a> Builder<'a> {
             }
             let baseline = edge - WORD_AXIS_TITLE_INSET_PT - box_.descent;
             let width = self.frame.width();
-            self.text(
-                body.clone(),
-                rect.left + rect.width() / 2.0 - width / 2.0,
-                width,
-                baseline,
-                box_,
-            );
+            let part = ChartPart::AxisTitle(self.axis_place(Some(axis)));
+            let left = rect.left + rect.width() / 2.0 - width / 2.0;
+            self.named(part, None, |b| b.text(body.clone(), left, width, baseline, box_));
         }
-        if let Some((_, (_, body, box_))) = titles.iter().find(|(s, _)| s == "l") {
+        if let Some((_, (axis, body, box_))) = titles.iter().find(|(s, _)| s == "l") {
             let baseline_x = if let Some(placed) = placed {
                 placed.left
             } else {
@@ -966,6 +965,7 @@ impl<'a> Builder<'a> {
             let height = box_.line_height() * 1.5;
             let centre_x = baseline_x - (self.first_baseline(box_) - height / 2.0);
             let centre_y = rect.top + rect.height() / 2.0;
+            self.named(ChartPart::AxisTitle(self.axis_place(Some(axis))), None, Self::note_text);
             self.elements.push(Element::Shape(Box::new(Shape {
                 transform: Transform {
                     rotation: -90.0,

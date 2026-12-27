@@ -214,14 +214,18 @@ impl<'a> Builder<'a> {
                 .iter()
                 .map(|(v, t)| (self.value_to_y(rect, *v, y_scale), t.clone()))
                 .collect();
-            self.labels_down_left(rect, &placed, y_font, Some(cross_x));
+            self.named(self.labels_of(y_axis), None, |b| {
+                b.labels_down_left(rect, &placed, y_font, Some(cross_x));
+            });
         }
         if labels_shown(x_axis) {
             let placed: Vec<(f64, String)> = x_ticks
                 .iter()
                 .map(|(v, t)| (self.value_to_x(rect, *v, x_scale), t.clone()))
                 .collect();
-            self.labels_along_bottom(&placed, x_font, cross_y);
+            self.named(self.labels_of(x_axis), None, |b| {
+                b.labels_along_bottom(&placed, x_font, cross_y);
+            });
         }
     }
 
@@ -630,7 +634,9 @@ impl<'a> Builder<'a> {
                     (side, edge) = (BUBBLE_LABEL_SIDE_GAP_PT, BUBBLE_LABEL_EDGE_GAP_PT);
                 }
                 let geometry = beside_marker(centre, radius, &position);
-                self.place_label(&text, &labels, geometry, Some(side), Some(edge));
+                self.named(item.label_at(point), labels.fill.clone(), |b| {
+                    b.place_label(&text, &labels, geometry, Some(side), Some(edge));
+                });
             }
         }
     }

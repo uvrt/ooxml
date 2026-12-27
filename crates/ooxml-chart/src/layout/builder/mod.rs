@@ -34,6 +34,7 @@ pub use primitives::{chart_text_body, chart_wrapped_text_body};
 use self::errors::Errors;
 use self::lined::MarkerLook;
 use super::data::{AxisScale, ChartData, ChartSeries};
+use super::parts::{ChartPart, TextPart};
 use super::scale::Scale;
 use super::text::{ChartFont, FontBox};
 use super::three_d::{Rect, Scene};
@@ -110,6 +111,8 @@ pub struct ChartInput<'a> {
 pub struct Laid {
     /// Its elements, in the frame's own space.
     pub elements: Vec<Element>,
+    /// Which part of the chart each text among them is, in their order.
+    pub texts: Vec<TextPart>,
     /// What it plots.
     pub data: ChartData,
     /// The 3-D kinds drawn flat.
@@ -134,6 +137,8 @@ pub(crate) struct Labels {
     pub colour: Option<Colour>,
     pub text: Option<ChartText>,
     pub show_range: bool,
+    /// The fill of its own box, which is not drawn.
+    pub fill: Option<Arc<Fill>>,
 }
 
 impl Labels {
@@ -180,6 +185,10 @@ impl LabelText {
 /// One series as drawn (`_Series`).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Series {
+    /// Its `c:idx` (`None`: none of the chart's, a surface's band).
+    pub index: Option<i64>,
+    /// The point it stands for in a legend of points.
+    pub point: Option<usize>,
     pub name: Option<String>,
     pub values: Vec<Option<f64>>,
     pub colour: Colour,
@@ -207,6 +216,8 @@ pub(crate) struct Series {
 impl Series {
     pub fn new(name: Option<String>, colour: Colour, fill: Option<Fill>, outline: Option<Outline>) -> Series {
         Series {
+            index: None,
+            point: None,
             name,
             values: Vec::new(),
             colour,
@@ -234,6 +245,14 @@ impl Series {
     pub fn labels_at(&self, index: usize) -> Option<&Labels> {
         let key = i64::try_from(index).unwrap_or(i64::MAX);
         self.point_labels.get(&key).or(self.labels.as_ref())
+    }
+
+    /// The label of point `index`, as a part of the chart.
+    pub fn label_at(&self, point: usize) -> ChartPart {
+        ChartPart::Label {
+            series: self.index,
+            point,
+        }
     }
 
     /// The outline of point `index`: its own, else the series'.
@@ -315,6 +334,9 @@ pub(crate) struct Builder<'a> {
     /// How the first pair's names stand, as the frame left room for them.
     pub names: Option<names::Names>,
     pub elements: Vec<Element>,
+    pub texts: Vec<TextPart>,
+    /// The part of the texts being drawn, and the fill its box states.
+    pub drawing: Option<(ChartPart, Option<Arc<Fill>>)>,
     pub axis_titles_not_drawn: Vec<String>,
 }
 
@@ -386,6 +408,8 @@ impl<'a> Builder<'a> {
             beside: Beside::default(),
             names: None,
             elements: Vec::new(),
+            texts: Vec::new(),
+            drawing: None,
             axis_titles_not_drawn: Vec::new(),
         }
     }
@@ -507,6 +531,7 @@ impl<'a> Builder<'a> {
         flattened.dedup();
         Laid {
             elements: self.elements,
+            texts: self.texts,
             data,
             flattened_three_d: flattened,
             default_title_wanted: self.group.default_title_wanted,

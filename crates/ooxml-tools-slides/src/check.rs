@@ -179,9 +179,17 @@ pub(crate) fn image_facts(
         "check: notes in data.check".to_owned()
     };
     if unmeasured > 0 {
-        said.push_str(&format!(
-            "; {unmeasured} text(s) over a picture not measured for contrast"
-        ));
+        // (a chart or a diagram none of whose text is measured is one of them)
+        let graphics = |found: &Value| {
+            let whole = |e: &Value| matches!(e.get("over").and_then(Value::as_str), Some("chart" | "diagram"));
+            found.as_array().is_some_and(|all| all.iter().any(whole))
+        };
+        let what = if found.get("contrast_unknown").is_some_and(graphics) {
+            "text(s), charts or diagrams"
+        } else {
+            "text(s) over a picture"
+        };
+        said.push_str(&format!("; {unmeasured} {what} not measured for contrast"));
     }
     (Some(facts), said)
 }

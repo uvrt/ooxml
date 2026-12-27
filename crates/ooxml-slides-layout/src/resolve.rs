@@ -162,6 +162,8 @@ pub enum Kind {
 pub struct DiagramLook {
     /// The drawing's part.
     pub part: String,
+    /// Whether the file stores the drawing (`false`: made here, as PowerPoint would lay it out).
+    pub stored: bool,
     /// The space the drawing's shapes were laid out in.
     pub child: Transform,
     /// The shapes shown.
@@ -626,10 +628,12 @@ impl<'d> SheetContext<'d> {
             return None;
         }
         let package = self.deck.package();
+        let mut stored = true;
         let drawing = match CachedDrawing::read(package, part, frame.fallback.as_deref(), &Compatibility::powerpoint())
         {
             Ok(drawing) => drawing,
             Err(DrawingGap::NoCachedDrawing | DrawingGap::NoShapeTree) => {
+                stored = false;
                 let size = transform_of(frame.xfrm.as_ref());
                 let minor = self.theme.as_ref().map(|(t, _)| &t.fonts.minor);
                 let theme = self.theme.as_ref().map(|(_, part)| part.as_str());
@@ -650,6 +654,7 @@ impl<'d> SheetContext<'d> {
         Some(DiagramLook {
             child: drawing.child_transform(&transform_of(frame.xfrm.as_ref())),
             part: drawing.part,
+            stored,
             children,
             shapes: drawing.shapes,
         })

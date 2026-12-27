@@ -3,24 +3,24 @@
 //! contrast-told-2026-12-26): of the slides the call may have changed the look of, each text below
 //! the minimum that was not so before the call -- its words, its colour, what is behind it or its
 //! ratio other than in the version before, which is weighed only for a slide that has any now -- so
-//! that no later call tells it again; and a chart or a diagram the call changed, whose own text is
-//! not weighed yet, as not measured.
+//! that no later call tells it again; and a chart that is not laid out or a diagram without a stored
+//! drawing, where the call changed it, as not measured.
 //!
 //! One entry per shape or cell, lowest first, at most [`LISTED`] a reply; alike cells of one table,
 //! and alike texts of slides made or drawn anew by a layout, a master or a theme, are one entry that
-//! counts the others (`more`).
+//! counts the others (`more`). A chart's or a diagram's alike texts are one already (`count`).
 //!
 //! Must not: weigh a text ([`crate::check::contrast`] does).
 
 use super::Measuring;
 use crate::call::SmallPictures;
-use crate::check::contrast::{Contrast, Found, Shown, Weigher, UNKNOWN};
+use crate::check::contrast::{Contrast, Found, Scope, Shown, Weigher, CHARTED};
 use crate::minimum::MinContrast;
 use crate::read::outline::{related, REL};
 use ooxml_base::pyfmt::fixed6_trimmed;
 use ooxml_base::Cancel;
 use ooxml_slides::{Deck, SlideEntry};
-use ooxml_xml::view::{attr, child, elements};
+use ooxml_xml::view::{child, elements};
 use ooxml_xml::Element;
 use serde_json::{Map, Value};
 
@@ -58,7 +58,7 @@ impl Cancel for Finishes {
 
 /// What makes texts alike: their table, or nothing where each stands for its slide's kind (the
 /// text's own address otherwise), and what is wrong with them.
-type Alike = (String, String, String, String, String, bool);
+type Alike = (String, Option<Scope>, String, String, String, String, bool);
 
 /// The texts told, each with how many others are like it.
 #[derive(Default)]
@@ -73,6 +73,7 @@ impl Texts {
         };
         let alike = (
             whose,
+            contrast.scope,
             contrast.colour.clone(),
             contrast.behind.clone(),
             contrast.source.clone(),
@@ -151,20 +152,21 @@ impl<'a> Told<'a> {
 
     /// The texts of a slide the call touched, resolved.
     pub fn slide(&mut self, of: Shown<'_>) {
-        self.add(of.entry, self.now.resolved(of));
+        let mut found = self.now.resolved(of);
+        let whole = found.unknown.extract_if(.., |c| c.whole).collect::<Vec<_>>();
+        self.add(of.entry, found);
+        if whole.is_empty() {
+            return;
+        }
         let made = self.asked.before.slide(of.entry.id).is_none();
         for shape in of.sheet.shapes().iter().filter(|s| s.kind() == "graphicFrame") {
-            let Some(what) = self.changed(&of.entry.part, shape.element, made) else {
+            let address = format!("{}.{}", of.entry.id, shape.local.as_deref().unwrap_or_default());
+            let Some(own) = whole.iter().find(|c| c.shape == address) else {
                 continue;
             };
-            let own = Contrast {
-                shape: format!("{}.{}", of.entry.id, shape.local.as_deref().unwrap_or_default()),
-                text: format!("the {what}'s own text"),
-                behind: UNKNOWN.to_owned(),
-                over: what.to_owned(),
-                ..Contrast::default()
-            };
-            self.unknown.add(own, self.asked.wide || made);
+            if made || self.changed(&of.entry.part, shape.element) {
+                self.unknown.add(own.clone(), self.asked.wide || made);
+            }
         }
     }
 
@@ -172,7 +174,10 @@ impl<'a> Told<'a> {
     pub fn others(&mut self, measured: &[u32]) {
         for id in self.asked.slides.iter().filter(|id| !measured.contains(id)) {
             if let Some(entry) = self.deck.slide(*id) {
-                self.add(entry, self.now.slide(entry));
+                let mut found = self.now.slide(entry);
+                // (none of these the call changed)
+                found.unknown.retain(|c| !c.whole);
+                self.add(entry, found);
             }
         }
     }
@@ -184,6 +189,9 @@ impl<'a> Told<'a> {
         }
         let before = self.asked.before.slide(entry.id);
         let wide = self.asked.wide || before.is_none();
+        if before.is_some_and(|before| !wide && self.coloured_alike(before, entry)) {
+            self.then.take_charts(&self.now);
+        }
         let then = before.map(|entry| self.then.slide(entry)).unwrap_or_default();
         for (texts, found, then) in [
             (&mut self.low, found.measured, &then.measured),
@@ -197,34 +205,42 @@ impl<'a> Told<'a> {
         }
     }
 
-    /// `chart` or `diagram`, where the graphic frame `frame` of `part` shows one the call changed:
-    /// its slide is `made`, or a part it names is not the one of the version before.
-    fn changed(&self, part: &str, frame: &Element, made: bool) -> Option<&'static str> {
-        let data = child(frame, "graphic").and_then(|g| child(g, "graphicData"))?;
-        let uri = attr(data, "uri")?;
-        let what = ["chart", "diagram"]
-            .into_iter()
-            .find(|what| uri.rsplit('/').next().is_some_and(|last| last.starts_with(what)))?;
-        let names = elements(data).next()?;
+    /// Whether the slide shows its charts in the same colours and faces `before` the call as now,
+    /// a call that changed no layout, master or theme.
+    fn coloured_alike(&self, before: &SlideEntry, now: &SlideEntry) -> bool {
+        let map = |deck: &Deck, entry: &SlideEntry| Some(deck.slide_part(&entry.part).ok()??.colour_override.clone());
+        before.layout == now.layout
+            && before.master == now.master
+            && map(self.asked.before, before) == map(self.deck, now)
+    }
+
+    /// Whether the call changed the chart or diagram the graphic frame `frame` of `part` shows: a
+    /// part it names is not the one of the version before.
+    fn changed(&self, part: &str, frame: &Element) -> bool {
+        let data = child(frame, "graphic").and_then(|g| child(g, "graphicData"));
+        let Some(names) = data.and_then(|d| elements(d).next()) else {
+            return false;
+        };
         let (now, then) = (self.deck.package(), self.asked.before.package());
-        let changed = PARTS
+        PARTS
             .iter()
             .filter_map(|name| related(now, part, names.attribute(Some(REL), name)))
             .any(|target| match (now.part(&target), then.part(&target)) {
                 (Some(now), Some(then)) => !now.same(then),
                 _ => true,
-            });
-        (made || changed).then_some(what)
+            })
     }
 
     /// `contrast` and `contrast_unknown` in `out`; nothing where there is none.
     pub fn into(self, out: &mut Map<String, Value>) {
         let MinContrast { text, large } = self.asked.minimum;
+        let charted = self.low.0.iter().any(|(_, c, _)| c.scope.is_some());
         let note = || {
             format!(
-                "contrast: text this call left hard to read, lowest first: the ratio of its colour to what is behind it (over) is below the application's {}:1 ({}:1 for 18 pt, or 14 pt bold). Change the text's colour, or its shape's fill; more: others alike",
+                "contrast: text this call left hard to read, lowest first: the ratio of its colour to what is behind it (over) is below the application's {}:1 ({}:1 for 18 pt, or 14 pt bold). Change the text's colour, or its shape's fill; more: others alike{}",
                 fixed6_trimmed(text),
-                fixed6_trimmed(large)
+                fixed6_trimmed(large),
+                if charted { CHARTED } else { "" }
             )
         };
         self.low.give("contrast", LISTED, note, out);

@@ -212,7 +212,9 @@ impl<'a> Builder<'a> {
                 let y = centre.1 + offset.1 - distance * radians.cos();
                 let font = labels.font.clone();
                 if let Some(font) = font {
-                    self.centred_label(&parts, &font, x, y, own.as_ref());
+                    self.named(item.label_at(point), labels.fill.clone(), |b| {
+                        b.centred_label(&parts, &font, x, y, own.as_ref());
+                    });
                 }
             }
         }
@@ -576,6 +578,7 @@ impl<'a> Builder<'a> {
             return;
         };
         let Some(font) = labels.font.clone() else { return };
+        let (part, fill) = (item.label_at(label.index), labels.fill.clone());
         let at_point = LabelPoint {
             item,
             categories,
@@ -584,12 +587,14 @@ impl<'a> Builder<'a> {
         };
         let own = self.own_label(labels, &at_point, Some(label.percent.clone()), None);
         if let Some(own) = own {
-            self.centred_label(&[], &font, label.x, label.y, Some(&own));
+            self.named(part, fill, |b| {
+                b.centred_label(&[], &font, label.x, label.y, Some(&own))
+            });
             return;
         }
         let parts = self.slice_parts(labels, item, categories, label.index, label.value, &label.percent);
         if !parts.is_empty() {
-            self.centred_label(&parts, &font, label.x, label.y, None);
+            self.named(part, fill, |b| b.centred_label(&parts, &font, label.x, label.y, None));
         }
     }
 }

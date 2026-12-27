@@ -357,6 +357,7 @@ impl<'a> Builder<'a> {
         let step = self.name_step(count, rect.width());
         let own = !self.points_on_ticks() && !standing.loose;
         for name in &standing.shown {
+            self.nth_label(name.index);
             let middle = self.name_place(name.index, count);
             for (index, line) in name.lines.iter().enumerate() {
                 let (left, width) = if own {
@@ -381,6 +382,7 @@ impl<'a> Builder<'a> {
         }
         let step = self.name_step(names.len(), rect.width());
         for name in &standing.shown {
+            self.nth_label(name.index);
             let middle = rect.left + self.name_place(name.index, names.len()) * step;
             self.turned_name(name, middle, standing.turn, run);
         }
@@ -409,6 +411,7 @@ impl<'a> Builder<'a> {
             let centre_x = x - (along * cos - down * sin);
             let centre_y = y - (along * sin + down * cos);
             let body = self.label_body(&line.text, run.font, if ends { "r" } else { "l" }, None);
+            self.note_text();
             self.elements.push(Element::Shape(Box::new(Shape {
                 transform: Transform {
                     rotation: turn,

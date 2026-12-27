@@ -22,6 +22,7 @@ fn layered(address: &str, what: Beneath) -> Layered {
 fn under(own: &Beneath, centre: Option<(f64, f64)>, beneath: &[Layered], background: &Beneath) -> (Under, String) {
     let weighed = Weighed {
         own: std::slice::from_ref(own),
+        named: "fill",
         centre,
         beneath,
         background,
