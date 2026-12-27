@@ -285,11 +285,7 @@ fn a_group_without_sites_gets_a_free_end_at_its_edge() {
         "ppt_arrange",
         json!({"doc": "d1", "action": "group", "targets": [table(40), table(160)]}),
     );
-    let Some(group) = grouped["created"][0].as_str() else {
-        // tables take no group: nothing to join
-        assert_eq!(grouped["ok"], json!(false), "{grouped:#}");
-        return;
-    };
+    let group = grouped["created"][0].as_str().unwrap();
     let joined = call(
         &s,
         "ppt_add_connector",

@@ -385,6 +385,45 @@ fn not_one(
     .at(field)
 }
 
+/// The only row of `base` whose key (of `keys`) is [`near`] `part`, and that key; several refused.
+fn near_row(
+    base: &str,
+    keys: &[Option<String>],
+    column: &str,
+    part: &str,
+    field: &str,
+    env: &FactEnv<'_>,
+) -> Option<Result<(usize, String), ToolError>> {
+    let apart: Vec<(usize, &str)> = (0..)
+        .zip(keys)
+        .filter_map(|(i, k)| Some((i, k.as_deref()?)))
+        .filter(|(_, k)| near(k, part))
+        .collect();
+    match apart.as_slice() {
+        [] => return None,
+        [(row, key)] => return Some(Ok((*row, (*key).to_owned()))),
+        _ => {}
+    }
+    let shared = |key: &str| apart.iter().filter(|(_, k)| *k == key).count() > 1;
+    let row = |(i, key): &(usize, &str)| {
+        let named = if shared(key) { format!("#{}", i + 1) } else { quote(key) };
+        format!("{base}/{named}")
+    };
+    let message = format!(
+        "{base} has no row whose key ({}) is {}, and {} have it but for leading zeros or a prefix: name one",
+        repr_str(column),
+        repr_str(part),
+        apart.len()
+    );
+    let options = apart.iter().take(20).map(row).collect();
+    Some(Err(ToolError::refusal(
+        Refusal::Ambiguous,
+        message,
+        options_or(options, env.retry),
+    )
+    .at(field)))
+}
+
 /// The row `part` names: `#3`, or the row whose key -- its first column's value as a table
 /// cell writes it, else Python's text of it, else one equal case aside, else the only one near
 /// it ([`near`]: its key given too) -- is `part` (`_row`).
@@ -436,28 +475,8 @@ fn row_of(
     match found.as_slice() {
         [one] => Ok((*one, None)),
         [] => {
-            let apart: Vec<(usize, &str)> = (0..)
-                .zip(&keys)
-                .filter_map(|(i, k)| Some((i, k.as_deref()?)))
-                .filter(|(_, k)| near(k, part))
-                .collect();
-            if let [(row, key)] = apart.as_slice() {
-                return Ok((*row, Some((*key).to_owned())));
-            }
-            if !apart.is_empty() {
-                let shared = |key: &str| apart.iter().filter(|(_, k)| *k == key).count() > 1;
-                let row = |(i, key): &(usize, &str)| {
-                    let named = if shared(key) { format!("#{}", i + 1) } else { quote(key) };
-                    format!("{base}/{named}")
-                };
-                let message = format!(
-                    "{base} has no row whose key ({}) is {}, and {} have it but for leading zeros or a prefix: name one",
-                    repr_str(first_column),
-                    repr_str(part),
-                    apart.len()
-                );
-                let options = apart.iter().take(20).map(row).collect();
-                return Err(ToolError::refusal(Refusal::Ambiguous, message, options_or(options, env.retry)).at(field));
+            if let Some(near) = near_row(base, &keys, first_column, part, field, env) {
+                return near.map(|(row, key)| (row, Some(key)));
             }
             let message = format!(
                 "{base} has no row whose key ({}) is {}",

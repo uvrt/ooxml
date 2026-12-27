@@ -12,11 +12,12 @@ use super::region::{shape, NamesRows};
 use crate::address::Row;
 use crate::cells::{CellData, TypedCell, ValueType};
 use ooxml_base::difflib::close::close_matches;
-use ooxml_base::keys::near;
+use ooxml_base::keys::{near, without_prefix, without_zeros};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::pystr::py_space;
 use ooxml_base::pystr::{casefold, is_decimal};
 use std::collections::{HashMap, HashSet};
+use std::sync::OnceLock;
 
 /// The most keys [`KeyIndex::near`] compares a missing key with, beyond case and spaces.
 const NEAR_KEYS: usize = 50_000;
@@ -158,6 +159,16 @@ pub struct KeyIndex {
     first: HashMap<String, usize>,
     order: Vec<String>,
     duplicates: HashMap<String, Vec<usize>>,
+    /// The rows by what keys near theirs share with them, read at the first key no row has.
+    apart: OnceLock<Apart>,
+}
+
+/// The positions of a column's rows by their key without its leading zeros, and without its
+/// letter prefix.
+#[derive(Default)]
+struct Apart {
+    zeros: HashMap<String, Vec<usize>>,
+    bare: HashMap<String, Vec<usize>>,
 }
 
 /// A key no row has as given, read as the one near it ([`ooxml_base::keys::near`]).
@@ -205,7 +216,40 @@ impl KeyIndex {
             first,
             order,
             duplicates,
+            apart: OnceLock::new(),
         }
+    }
+
+    /// The rows whose key is [`near`] `wanted`, a key no row has, in order.
+    fn apart(&self, wanted: &str) -> Vec<usize> {
+        let apart = self.apart.get_or_init(|| {
+            let mut out = Apart::default();
+            for (position, key) in (1..).zip(&self.keys) {
+                let Some(key) = key else { continue };
+                if let Some(zeros) = without_zeros(key) {
+                    out.zeros.entry(zeros).or_default().push(position);
+                }
+                if let Some(bare) = without_prefix(key) {
+                    out.bare.entry(bare.to_owned()).or_default().push(position);
+                }
+            }
+            out
+        });
+        let bare = without_prefix(wanted);
+        let mut found: Vec<usize> = without_zeros(wanted)
+            .and_then(|zeros| apart.zeros.get(&zeros))
+            .into_iter()
+            .chain(apart.bare.get(wanted))
+            .chain(bare.and_then(|bare| self.duplicates.get(bare)))
+            .flatten()
+            .chain(bare.and_then(|bare| self.first.get(bare)))
+            .copied()
+            .collect();
+        found.sort_unstable();
+        found.dedup();
+        let key = |position: usize| self.keys.get(position.checked_sub(1)?)?.as_deref();
+        found.retain(|position| key(*position).is_some_and(|k| near(k, wanted)));
+        found
     }
 
     /// Every data row has a key, and no two share one.
@@ -240,8 +284,11 @@ impl KeyIndex {
             out.positions.push(position);
             out.keys.push(used);
         }
-        let twice = |k: &&NearKey| out.positions.iter().filter(|p| **p == k.position).count() > 1;
-        if let Some(twice) = out.near.iter().find(twice) {
+        let mut named: HashMap<usize, usize> = HashMap::new();
+        if !out.near.is_empty() {
+            out.positions.iter().for_each(|p| *named.entry(*p).or_default() += 1);
+        }
+        if let Some(twice) = out.near.iter().find(|k| named.get(&k.position) > Some(&1)) {
             let row = region.row_text(Row::Position(as_row(twice.position)));
             return Err(SourceError::region(
                 "duplicate_key",
@@ -285,11 +332,7 @@ impl KeyIndex {
         if let Some(&position) = self.first.get(wanted) {
             return Ok(position);
         }
-        let apart: Vec<usize> = (1..)
-            .zip(&self.keys)
-            .filter(|(_, key)| key.as_deref().is_some_and(|k| near(k, wanted)))
-            .map(|(position, _)| position)
-            .collect();
+        let apart = self.apart(wanted);
         if let [only] = apart.as_slice() {
             return Ok(*only);
         }
@@ -366,7 +409,48 @@ pub(crate) fn as_row(position: usize) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use super::is_dotted_key;
+    use super::{is_dotted_key, KeyIndex};
+    use ooxml_base::keys::near;
+
+    /// The rows looked up for a key are those a walk over all the keys finds near it.
+    #[test]
+    fn near_keys_looked_up_are_those_a_walk_finds() {
+        let mut keys = vec![None, Some("R-north".to_owned())];
+        for prefix in ["", "R", "R-", "S-", "REQ ", "é_", "R--", "3-"] {
+            for number in 0..60 {
+                for (zeros, rest) in [
+                    ("", ""),
+                    ("0", ""),
+                    ("00", ""),
+                    ("", ".05"),
+                    ("", ".5"),
+                    ("0", "-4"),
+                    ("", "-04"),
+                ] {
+                    keys.push(Some(format!("{prefix}{zeros}{number}{rest}")));
+                }
+            }
+        }
+        keys.extend(keys.clone().into_iter().step_by(7));
+        let index = KeyIndex::new("Id".to_owned(), keys.clone());
+        let mut found = 0;
+        for wanted in keys
+            .iter()
+            .flatten()
+            .step_by(5)
+            .map(String::as_str)
+            .chain(["", "T-7", "R-0007"])
+        {
+            let walk: Vec<usize> = (1..)
+                .zip(&keys)
+                .filter(|(_, k)| k.as_deref().is_some_and(|k| near(k, wanted)))
+                .map(|(position, _)| position)
+                .collect();
+            assert_eq!(index.apart(wanted), walk, "{wanted}");
+            found += walk.len();
+        }
+        assert!(found > 1000, "{found}");
+    }
 
     #[test]
     fn dotted_keys_are_numbers_in_parts() {

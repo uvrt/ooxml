@@ -97,17 +97,10 @@ pub(crate) fn find_text(args: &FindText, call: &BookCall<'_>, _: &dyn Cancel) ->
         return Err(ToolError::refusal(Refusal::InvalidArguments, message, first_page(call.asked())).at("cursor"));
     }
     let total = found.len();
-    let mut counts = Map::new();
-    for kind in KINDS {
-        let n = found.iter().filter(|f| f.kind == kind).count();
-        if n > 0 {
-            counts.insert(kind.into(), Value::from(n));
-        }
-    }
     let mut data = Map::new();
     data.insert("sheets".into(), Value::Array(page.sheets));
     data.insert("matches".into(), Value::Array(page.matches.clone()));
-    data.insert("kinds".into(), Value::Object(counts));
+    data.insert("kinds".into(), Value::Object(counts(&found)));
     if let Some(range) = &args.range {
         data.insert("range".into(), Value::from(range.as_str()));
     }
@@ -120,6 +113,14 @@ pub(crate) fn find_text(args: &FindText, call: &BookCall<'_>, _: &dyn Cancel) ->
     done.next_cursor = next_cursor;
     done.warnings = notes;
     Ok(done)
+}
+
+/// How many matches of each kind there are.
+fn counts(found: &[Found]) -> Map<String, Value> {
+    let count = |kind: &str| found.iter().filter(|f| f.kind == kind).count();
+    let counted = KINDS.iter().map(|kind| (*kind, count(kind)));
+    let some = counted.filter(|(_, n)| *n > 0);
+    some.map(|(kind, n)| (kind.to_owned(), Value::from(n))).collect()
 }
 
 /// `text` as a Python pattern: one Python refuses is refused where Python says; one Python

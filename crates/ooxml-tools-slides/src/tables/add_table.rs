@@ -124,44 +124,28 @@ pub(super) fn given(args: &AddTable, call: &DeckCall<'_>) -> Result<Spec, ToolEr
 fn data_size(args: &AddTable, call: &DeckCall<'_>, data: &[Vec<String>]) -> Result<(i64, i64), ToolError> {
     let wide = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
     let longest = data.iter().map(Vec::len).max().unwrap_or(0);
-    let mut size = [0, 0];
-    for (at, (field, given, held, most)) in [
-        ("rows", args.rows, wide(data.len()), MAX_ROWS),
-        ("columns", args.columns, wide(longest), MAX_COLUMNS),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        size[at] = match given {
-            Some(given) if held > given => {
-                return Err(ToolError::refusal(
-                    Refusal::InvalidArguments,
-                    format!("{field} is {given}, but data has {held}: leave {field} out to fit it, or give less data"),
-                    WayOut::call(again_without(call, field)),
-                )
-                .at(field));
-            }
-            Some(given) => given,
-            None if held == 0 => {
-                return Err(ToolError::refusal(
-                    Refusal::InvalidArguments,
-                    format!("give {field}, or data or from to fit"),
-                    WayOut::names([field, "data", "from"]).unwrap_or_else(|| WayOut::one(Value::from(field))),
-                )
-                .at(field));
-            }
-            None if held > most => {
-                return Err(ToolError::refusal(
-                    Refusal::InvalidArguments,
-                    format!("data has {held} {field}; a table takes at most {most}: split it across tables"),
-                    WayOut::one(Value::from("data")),
-                )
-                .at("data"));
-            }
-            None => held,
-        };
-    }
-    Ok((size[0], size[1]))
+    let size = |field: &str, given: Option<i64>, held: i64, most: i64| match given {
+        Some(given) if held > given => {
+            let message =
+                format!("{field} is {given}, but data has {held}: leave {field} out to fit it, or give less data");
+            let way_out = WayOut::call(again_without(call, field));
+            Err(ToolError::refusal(Refusal::InvalidArguments, message, way_out).at(field))
+        }
+        Some(given) => Ok(given),
+        None if held == 0 => {
+            let message = format!("give {field}, or data or from to fit");
+            let way_out = WayOut::names([field, "data", "from"]).unwrap_or_else(|| WayOut::one(Value::from(field)));
+            Err(ToolError::refusal(Refusal::InvalidArguments, message, way_out).at(field))
+        }
+        None if held > most => {
+            let message = format!("data has {held} {field}; a table takes at most {most}: split it across tables");
+            let way_out = WayOut::one(Value::from("data"));
+            Err(ToolError::refusal(Refusal::InvalidArguments, message, way_out).at("data"))
+        }
+        None => Ok(held),
+    };
+    let rows = size("rows", args.rows, wide(data.len()), MAX_ROWS)?;
+    Ok((rows, size("columns", args.columns, wide(longest), MAX_COLUMNS)?))
 }
 
 /// The call's fields checked with `from` (0.1's order): `data` beside it; the source's rows

@@ -78,7 +78,10 @@ pub fn loose_key(text: &str) -> Vec<Run> {
 /// (`1.05` is not `1.5`).
 #[must_use]
 pub fn near(a: &str, b: &str) -> bool {
-    a != b && (prefixed(a, b) || prefixed(b, a) || without_zeros(a).is_some_and(|a| Some(a) == without_zeros(b)))
+    a != b
+        && (without_prefix(a) == Some(b)
+            || without_prefix(b) == Some(a)
+            || without_zeros(a).is_some_and(|a| Some(a) == without_zeros(b)))
 }
 
 /// The most near keys a note names.
@@ -102,20 +105,19 @@ pub fn near_note<'k>(source: &str, taken: impl IntoIterator<Item = (&'k str, &'k
     )
 }
 
-/// Whether `long` is `short` after letters and at most one separator or space, `short`
-/// beginning with a digit.
-fn prefixed(long: &str, short: &str) -> bool {
-    let Some(prefix) = long.strip_suffix(short) else {
-        return false;
-    };
-    let letters = prefix
-        .strip_suffix(|c| SEPARATORS.contains(&c) || py_space(c))
-        .unwrap_or(prefix);
-    short.starts_with(|c: char| c.is_ascii_digit()) && !letters.is_empty() && letters.chars().all(is_alpha)
+/// `key` after its letter prefix: letters and at most one separator or space, before a digit.
+#[must_use]
+pub fn without_prefix(key: &str) -> Option<&str> {
+    let rest = key.trim_start_matches(is_alpha);
+    let bare = rest
+        .strip_prefix(|c| SEPARATORS.contains(&c) || py_space(c))
+        .unwrap_or(rest);
+    (rest.len() < key.len() && bare.starts_with(|c: char| c.is_ascii_digit())).then_some(bare)
 }
 
 /// `key` with the leading zeros of each number in it left out; `None` without a digit.
-fn without_zeros(key: &str) -> Option<String> {
+#[must_use]
+pub fn without_zeros(key: &str) -> Option<String> {
     let mut out = String::with_capacity(key.len());
     let mut digits = false;
     let mut chars = key.chars().peekable();

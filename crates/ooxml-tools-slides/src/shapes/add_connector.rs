@@ -22,7 +22,7 @@ use ooxml_fonts::OfficeTables;
 use ooxml_slides::new_shapes::{connector, connector_name, default_name, with_shape_added, Glued};
 use ooxml_slides::Deck;
 use ooxml_tools::{Done, ErrorCode, Refusal, ToolError, ToolResult, WayOut};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use sites::Side;
 pub(crate) use sites::Sited;
 use std::sync::Arc;
@@ -75,10 +75,10 @@ impl DeckEdit for AddConnectorEdit<'_> {
         let (mut created, mut joined) = (Vec::new(), Vec::new());
         for (index, item) in self.args.items.iter().enumerate() {
             let (address, ends) = self.add(working, item, &format!("items[{index}]"))?;
-            for mut end in ends {
-                end["connector"] = Value::from(address.as_str());
-                joined.push(end);
-            }
+            joined.extend(ends.into_iter().map(|mut end| {
+                end.insert("connector".into(), Value::from(address.as_str()));
+                end
+            }));
             created.push(address);
         }
         Ok(json!({ "created": created, "joined": joined }))
@@ -101,7 +101,7 @@ impl AddConnectorEdit<'_> {
         working: &mut Working,
         item: &AddConnectorItem,
         field: &str,
-    ) -> Result<(String, Vec<Value>), ToolError> {
+    ) -> Result<(String, Vec<Map<String, Value>>), ToolError> {
         let begin = given_end(working, &item.from_, &format!("{field}.from"))?;
         let finish = given_end(working, &item.to, &format!("{field}.to"))?;
         let host = self.host(working, &begin, &finish, field)?;

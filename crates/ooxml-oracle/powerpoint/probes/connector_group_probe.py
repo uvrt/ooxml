@@ -79,7 +79,7 @@ def line(data: bytes) -> dict[str, object]:
     x, y = re.search(r'<a:off x="(-?\d+)" y="(-?\d+)"', found).groups()
     cx, cy = re.search(r'<a:ext cx="(\d+)" cy="(\d+)"', found).groups()
     return {"start": int(re.search(r'<a:stCxn id="(\d+)"', found)[1]), "flip_v": 'flipV="1"' in found,
-            "box": [int(v) / 12700 for v in (x, y, cx, cy)]}
+            "box": " ".join(f"{int(v) / 12700:g}" for v in (x, y, cx, cy))}
 
 
 def main() -> int:

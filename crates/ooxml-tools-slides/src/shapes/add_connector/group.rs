@@ -15,11 +15,17 @@ use crate::text::Found;
 use ooxml_fonts::OfficeTables;
 use ooxml_slides::Deck;
 use ooxml_tools::{Refusal, ToolError, WayOut};
-use serde_json::{json, Value};
+use serde_json::{Map, Value};
 use std::sync::Arc;
 
 /// A box on the slide: left, top, width, height, EMU.
 type Box4 = (i64, i64, i64, i64);
+
+/// An end's: whether on a group, its side and box, and the point it faces.
+type Facing = (bool, Option<SideArg>, Option<Box4>, Option<(i64, i64)>);
+
+/// The ends put on members, and what is said of each that named a group.
+type Joined = ([Given; 2], Vec<Map<String, Value>>);
 
 /// What a reply says of an end left free at a group's edge.
 const FREE: &str = "no member has a connection site: a free end at the group's edge, which does not follow it";
@@ -34,7 +40,7 @@ pub(super) fn joined(
     office: &Arc<OfficeTables>,
     ends: [Given; 2],
     field: &str,
-) -> Result<([Given; 2], Vec<Value>), ToolError> {
+) -> Result<Joined, ToolError> {
     let sited = |end: &Given| match end {
         Given::Shape(found, _) => Sited::of(deck, office, found),
         Given::Point(..) => None,
@@ -48,35 +54,34 @@ pub(super) fn joined(
     apart(deck, &ends, groups, field)?;
     let boxes = [box_of(&ends[0], first.as_ref()), box_of(&ends[1], second.as_ref())];
     let facing = auto_sides(boxes[0], boxes[1]);
-    let [from, to] = ends;
-    let sides = [side_of(&from, facing.0), side_of(&to, facing.1)];
+    let sides = [side_of(&ends[0], facing.0), side_of(&ends[1], facing.1)];
+    let goals = [boxes[1].map(|b| edge(b, sides[1])), boxes[0].map(|b| edge(b, sides[0]))];
     let mut said = Vec::new();
-    let mut put = |end: Given, k: usize| -> Result<Given, ToolError> {
-        let (Given::Shape(found, _), Some(side)) = (&end, sides[k]) else {
+    let mut put = |name: &str, end: Given, (group, side, own, goal): Facing| -> Result<Given, ToolError> {
+        let (Given::Shape(found, _), Some(side)) = (&end, side) else {
             return Ok(end);
         };
-        if !groups[k] {
+        if !group {
             return Ok(Given::Shape(found.clone(), side));
         }
-        let own = boxes[k].ok_or_else(|| internal("a group without a box"))?;
-        let other = boxes[1 - k].map(|b| edge(b, sides[1 - k]));
-        let goal = other.unwrap_or_else(|| edge(own, Some(side)));
-        let name = ["from", "to"][k];
-        let group = format!("{}.{}", found.sheet, found.local);
-        Ok(match member(deck, office, found, side, goal) {
-            Some((member, address)) => {
-                said.push(json!({"end": name, "group": group, "shape": address}));
-                Given::Shape(member, side)
-            }
-            None => {
-                said.push(json!({"end": name, "group": group, "free": FREE}));
-                let (x, y) = edge(own, Some(side));
-                #[allow(clippy::cast_precision_loss, reason = "EMU are far below 2^52")]
-                Given::Point(x as f64, y as f64)
-            }
-        })
+        let at = edge(own.ok_or_else(|| internal("a group without a box"))?, Some(side));
+        let mut told = Map::new();
+        told.insert("end".into(), Value::from(name));
+        told.insert("group".into(), Value::from(format!("{}.{}", found.sheet, found.local)));
+        let member = member(deck, office, found, side, goal.unwrap_or(at));
+        let (key, value) = member
+            .as_ref()
+            .map_or(("free", FREE), |(_, address)| ("shape", address));
+        told.insert(key.into(), Value::from(value));
+        said.push(told);
+        #[allow(clippy::cast_precision_loss, reason = "EMU are far below 2^52")]
+        Ok(member.map_or(Given::Point(at.0 as f64, at.1 as f64), |(m, _)| Given::Shape(m, side)))
     };
-    let ends = [put(from, 0)?, put(to, 1)?];
+    let [from, to] = ends;
+    let ends = [
+        put("from", from, (groups[0], sides[0], boxes[0], goals[0]))?,
+        put("to", to, (groups[1], sides[1], boxes[1], goals[1]))?,
+    ];
     Ok((ends, said))
 }
 

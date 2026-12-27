@@ -59,12 +59,10 @@ pub(crate) fn xlsx_trace(args: &XlsxTrace, call: &BookCall<'_>, _: &dyn Cancel) 
         index: TraceIndex::of(call)?,
         values: Map::new(),
     };
-    let Wanted {
-        rows: wanted,
-        datasets,
-        notes,
-    } = wanted(call, &tracer.index, &args.rows)?;
-    let tables: Vec<DatasetTable<'_>> = datasets
+    let asked = wanted(call, &tracer.index, &args.rows)?;
+    let wanted = &asked.rows;
+    let tables: Vec<DatasetTable<'_>> = asked
+        .datasets
         .iter()
         .map(|entry| DatasetTable::new(&entry.id, &entry.dataset))
         .collect();
@@ -91,7 +89,7 @@ pub(crate) fn xlsx_trace(args: &XlsxTrace, call: &BookCall<'_>, _: &dyn Cancel) 
         shown,
         left_out,
         stop,
-    } = fit(call, (&mut tracer, &tables), &wanted, budget)?;
+    } = fit(call, (&mut tracer, &tables), wanted, budget)?;
     let untraced: Vec<String> = stop
         .and_then(|s| wanted.get(s..))
         .map(|rest| rest.iter().map(|w| w.address.clone()).collect())
@@ -114,11 +112,9 @@ pub(crate) fn xlsx_trace(args: &XlsxTrace, call: &BookCall<'_>, _: &dyn Cancel) 
             data.insert(format!("{name}_more"), Value::from(listed.len() - LISTED));
         }
     }
-    if !left_out.is_empty() || !untraced.is_empty() {
-        data.insert("next".into(), Value::from(NEXT));
-    }
     let mut summary = format!("Traced {traced_count} of {} row(s): {links} link(s)", wanted.len());
     if !left_out.is_empty() || !untraced.is_empty() {
+        data.insert("next".into(), Value::from(NEXT));
         summary += &format!(
             "; {} row(s) named left out, {} not traced: see next",
             left_out.len(),
@@ -127,7 +123,7 @@ pub(crate) fn xlsx_trace(args: &XlsxTrace, call: &BookCall<'_>, _: &dyn Cancel) 
     }
     let mut done = Done::new(summary);
     done.data = Some(Value::Object(data).into());
-    done.warnings = notes;
+    done.warnings = asked.notes;
     let cut = tracer.index.keys_cut;
     if cut > 0 {
         done.warnings.push(format!(
