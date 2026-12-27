@@ -103,6 +103,12 @@ impl Shape<'_> {
         }
     }
 
+    /// Whether its own frame is turned.
+    pub fn turned(&self) -> bool {
+        let rotation = self.xfrm().and_then(|x| attr(x, "rot"));
+        rotation.is_some_and(|r| r.trim() != "0")
+    }
+
     /// Its frame as its own `a:xfrm` states it whole (0.1's `frame_of`): an `a:off` and an
     /// `a:ext`, a missing coordinate 0.
     pub fn own_frame(&self) -> Option<Frame> {
