@@ -17,7 +17,7 @@ def capture(tmp_path, monkeypatch):
     """``capture(answers)``: one capture by a tool that gives ``answers`` run by run (``good``, or what it says as it
     fails); what the capture gave, how often the tool ran and what was waited."""
     waited = []
-    monkeypatch.setattr(window_capture.time, "sleep", waited.append)
+    monkeypatch.setattr(window_capture, "sleep", waited.append)
 
     def run(*answers):
         said, count = tmp_path / "answers.json", tmp_path / "count"
@@ -25,16 +25,22 @@ def capture(tmp_path, monkeypatch):
         count.write_text("0")
         tool = tmp_path / "tool"
         tool.write_text(f"""#!{sys.executable}
-import json, pathlib, sys
+import json, os, pathlib, sys, time
 count = pathlib.Path({str(count)!r})
 at = int(count.read_text())
 count.write_text(str(at + 1))
 answer = json.loads(pathlib.Path({str(said)!r}).read_text())[at]
-if answer != "good":
-    sys.exit(answer)
-shot = sys.argv[1] + "-0.png"
-pathlib.Path(shot).write_text("picture")
-print("RESULT " + json.dumps({{"ok": True, "title": "staged", "path": shot}}))
+if answer == "good":
+    shot = sys.argv[1] + "-0.png"
+    pathlib.Path(shot).write_text("picture")
+    print("RESULT " + json.dumps({{"ok": True, "title": "staged", "path": shot}}), flush=True)
+else:
+    print(answer, file=sys.stderr, flush=True)
+# Still running once its output is closed: subprocess then waits for the exit with sleeps of its own.
+os.close(1)
+os.close(2)
+time.sleep(0.2)
+os._exit(answer != "good")
 """)
         tool.chmod(0o755)
         kept = tmp_path / "kept.png"
