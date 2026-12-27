@@ -365,3 +365,25 @@ fn a_face_not_known_here_is_said_beside_the_fit() {
     );
     assert_eq!(tiles(&s, "{name}", json!({"preview": true}))["warnings"], json!([]));
 }
+
+/// A plain tile's text takes the deck's default size and font (decision
+/// default-text-2026-12-27); a tile made `like` a shape has that shape's.
+#[test]
+fn plain_tiles_take_the_decks_default_text_and_like_wins() {
+    let s = host(DECK, 2);
+    let sized = json!({"doc": "d1", "slide": "s:258", "items": [{"preset": "rect", "box": {"x": 0, "y": 0, "w": 90, "h": 40},
+        "paragraphs": [{"runs": [{"text": "Like", "size": 20, "font": "Arial"}]}]}]});
+    let like = ok(&s, "ppt_add_shape", sized)["created"][0].clone();
+    let default = json!({"doc": "d1", "default_text": {"font": "Georgia", "size": 11}});
+    ok(&s, "ppt_set_theme", default);
+    let georgia = r#"sz="1100"><a:latin typeface="Georgia"/></a:rPr>"#;
+    let arial = r#"sz="2000"><a:latin typeface="Arial"/></a:rPr>"#;
+    for (more, own, other) in [(json!({}), georgia, arial), (json!({"like": like}), arial, georgia)] {
+        let reply = tiles(&s, "{name}\n{region}", more);
+        assert_eq!(reply["ok"], json!(true), "{reply:#}");
+        for made in reply["created"].as_array().unwrap() {
+            let xml = shape(&s, made);
+            assert_eq!((xml.matches(own).count(), xml.matches(other).count()), (2, 0), "{xml}");
+        }
+    }
+}

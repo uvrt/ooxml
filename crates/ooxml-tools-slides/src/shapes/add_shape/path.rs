@@ -13,6 +13,7 @@ use crate::place::Host;
 use crate::shapes::emu;
 use ooxml_drawingml::freeform::Freeform;
 use ooxml_drawingml::shape_props::{preset_geometry, Transform};
+use ooxml_slides::default_text::{DefaultText, Made};
 use ooxml_slides::new_shapes::{
     drawn_by, line_default, shape_name, text_box, Autofit, Look, NewShape, FREEFORM_NAME, LINE_LIKE, TEXT_BOX_NAME,
 };
@@ -186,6 +187,16 @@ impl Form<'_> {
         }
     }
 
+    /// Whose default text of the theme it takes: none where PowerPoint inserts it as a line
+    /// (measured: an arc leaves the default for shapes).
+    fn takes(&self) -> Option<Made> {
+        match self {
+            Form::TextBox => Some(Made::TextBox),
+            Form::Preset(preset) => (!LINE_LIKE.contains(preset)).then_some(Made::Shape),
+            Form::Path(path) => path.closed().then_some(Made::Shape),
+        }
+    }
+
     /// The new shape's element.
     ///
     /// # Errors
@@ -197,19 +208,20 @@ impl Form<'_> {
         (item, adjustments): (&AddShapeItem, &[(String, i64)]),
         shape: &NewShape<'_>,
     ) -> Result<Element, ToolError> {
-        let theme = if self.line_like(item) {
-            Some(theme_of(working, &host.part)?)
+        let theme = theme_of(working, &host.part)?;
+        let look = if self.line_like(item) {
+            Look::Line(theme.as_ref().and_then(|t| line_default(t.root())))
         } else {
-            None
+            Look::Area
         };
-        let look = match &theme {
-            Some(theme) => Look::Line(theme.as_ref().and_then(|t| line_default(t.root()))),
-            None => Look::Area,
-        };
-        Ok(match self {
+        let element = match self {
             Form::TextBox => text_box(shape, Autofit::None),
             Form::Preset(preset) => drawn_by(shape, |a| preset_geometry(a, preset, adjustments), &look),
             Form::Path(path) => drawn_by(shape, |a| path.geometry(a), &look),
+        };
+        Ok(match (&theme, self.takes()) {
+            (Some(theme), Some(made)) => DefaultText::of(theme.root(), made).given_to(&element),
+            _ => element,
         })
     }
 
@@ -238,12 +250,12 @@ fn unfilled(item: &AddShapeItem) -> bool {
     item.gradient.is_none() && item.fill.as_deref().is_none_or(none)
 }
 
-/// The theme the slide, layout or master `part` is drawn with; the edit depends on it.
+/// The theme the slide, layout or master `part` is drawn with; the edit depends on it, not on
+/// the layout and master between them (a shape added beside a layout's change is not made again).
 ///
 /// # Errors
 /// The package's error for a part it cannot read.
-fn theme_of(working: &mut Working, part: &str) -> Result<Option<Tree>, ToolError> {
-    working.reads_design(part);
+pub(in crate::shapes) fn theme_of(working: &mut Working, part: &str) -> Result<Option<Tree>, ToolError> {
     let deck = working.deck();
     let master = match deck.slides().iter().find(|s| s.part == part) {
         Some(slide) => slide.master.clone(),

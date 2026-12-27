@@ -6,6 +6,7 @@
 //! Must not: change the deck.
 
 pub(crate) mod compact;
+pub(crate) mod default_text;
 pub mod describe;
 pub mod design_facts;
 pub(crate) mod effects;
