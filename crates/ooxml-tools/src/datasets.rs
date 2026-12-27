@@ -19,7 +19,7 @@
 //! Must not: keep datasets, say whether one is stale (the session's store does), or
 //! resolve a source.
 
-use crate::sources::{Cell, SourceRows};
+use crate::sources::{Cell, NearRead, SourceRows};
 use crate::{GivenCall, Refusal, ToolError, WayOut};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::Resting;
@@ -344,6 +344,7 @@ pub struct Dataset {
     formats: Option<Vec<Option<String>>>,
     markdown: Option<Markdown>,
     warnings: Vec<String>,
+    near: Option<NearRead>,
     provenance: Option<Map<String, Value>>,
     resting: Resting,
 }
@@ -418,6 +419,7 @@ impl Dataset {
             formats: None,
             markdown: None,
             warnings: Vec::new(),
+            near: None,
             provenance: None,
             resting: Resting::default(),
         })
@@ -523,6 +525,20 @@ impl Dataset {
     #[must_use]
     pub fn warnings(&self) -> &[String] {
         &self.warnings
+    }
+
+    /// Its rows read by a key near the one its address gives.
+    #[must_use]
+    pub fn with_near(mut self, near: Option<NearRead>) -> Dataset {
+        self.near = near;
+        self
+    }
+
+    /// Its rows' own address and what a reply says of it, where a key its address gives is
+    /// near one of theirs only.
+    #[must_use]
+    pub fn near(&self) -> Option<&NearRead> {
+        self.near.as_ref()
     }
 
     /// With how it was made, in words any reader may show (format-neutral JSON: the tool,
@@ -765,6 +781,7 @@ impl Dataset {
             formats: self.formats.clone(),
             markdown: self.markdown.as_ref().and_then(|m| m.slice(first - 1, end)),
             warnings: Vec::new(),
+            near: None,
             provenance: self.provenance.clone(),
             resting: self.resting,
         })
@@ -796,6 +813,7 @@ impl Dataset {
             stale,
             cache: self.cache.as_ref().map(Cache::to_json),
             warnings: self.warnings.clone(),
+            near: self.near.clone(),
         }
     }
 }

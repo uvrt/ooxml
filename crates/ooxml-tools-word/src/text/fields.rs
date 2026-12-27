@@ -265,6 +265,7 @@ mod tests {
             record: Map::new(),
             brief: brief.as_object().cloned().unwrap(),
             markdown: own.map(str::to_owned),
+            note: None,
         }
     }
 

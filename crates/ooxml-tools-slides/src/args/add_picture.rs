@@ -58,6 +58,8 @@ pub struct AddPicture {
     pub keep: Option<AddPictureKeep>,
     /// Replacing: the point that stays put. Default top_left.
     pub anchor: Option<AddPictureAnchor>,
+    /// Alt text.
+    pub alt_text: Option<String>,
     /// Ref name (a-z, 0-9, _): later arguments write $name.
     #[arg(rename = "ref")]
     pub ref_: Option<String>,

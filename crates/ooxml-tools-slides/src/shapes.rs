@@ -222,6 +222,30 @@ pub(crate) fn change_shape<R>(
     })
 }
 
+/// The alternative text of the shape `local_id` (`cNvPr@descr`, as `ppt_set_shape` writes it):
+/// `alt` where given, taken away for empty text.
+///
+/// # Errors
+/// As [`Working::change_shape`].
+pub(crate) fn describe_shape(
+    working: &mut Working,
+    part: &str,
+    local_id: &str,
+    alt: Option<&str>,
+) -> Result<(), ToolError> {
+    let Some(alt) = alt else { return Ok(()) };
+    change_shape(working, part, local_id, |shape, _| {
+        let info = shape.child(set_shape::nv_tag(shape.local()))?.child("cNvPr")?;
+        if alt.is_empty() {
+            info.remove_attr("descr");
+        } else {
+            info.set_attr("descr", alt);
+        }
+        Some(())
+    })?;
+    Ok(())
+}
+
 /// The shape `found` as the edit has left it; `None` where its part no longer has it.
 ///
 /// # Errors

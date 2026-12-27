@@ -66,7 +66,7 @@ pub const GROUPS: &[Group] = &[
         about: "a target (a range, a table, a name, a region) the workbook does not give as asked",
         codes: &[
             c("ambiguous_name", A, "a name that several tables, regions or sheet-scoped names hold"),
-            c("duplicate_key", A, "two rows share the key asked for"),
+            c("duplicate_key", A, "two rows share the key asked for, or have it but for leading zeros or a prefix"),
             c("scoped_name", N, "a name that exists only on another sheet's scope"),
             c("position_out_of_range", N, "a row position past the table's last row"),
             c("no_header", N, "nothing at the header cell a region is detected at"),

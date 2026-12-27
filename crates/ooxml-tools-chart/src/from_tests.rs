@@ -65,6 +65,7 @@ fn dated() -> SourceRows {
         stale: false,
         cache: None,
         warnings: Vec::new(),
+        near: None,
     }
 }
 

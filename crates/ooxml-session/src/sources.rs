@@ -855,9 +855,10 @@ impl CallSources<'_> {
             .at(place));
         }
         let version = self.heads.head(&doc).and_then(|v| i64::try_from(v).ok());
+        let read = dataset.near().map_or(&address, |near| &near.address);
         Ok(dataset.source_rows(
             value,
-            &format!("{doc}/{address}"),
+            &format!("{doc}/{read}"),
             Some(&doc),
             Some(&held.name),
             version,

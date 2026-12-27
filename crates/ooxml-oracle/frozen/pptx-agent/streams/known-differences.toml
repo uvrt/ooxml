@@ -2741,3 +2741,14 @@ tool = "ppt_add_shape"
 at = 2
 fields = ["result.checks.overflows[0].cut", "result.checks.overflows[0].room.at", "result.checks.overflows[0].room.characters", "result.checks.overflows[0].room.lines"]
 cause = "round 80 (lane r80-room): the text listed says the characters and lines that fit (room) and the characters to lose (cut)"
+
+# round 80, lane r80-args: a shape added takes its alternative text.
+
+[[difference]]
+decision = "arguments-as-meant-2026-12-26"
+stream = "tests/test_tools"
+case = "test_tools::test_a_key_one_level_off_says_where_it_belongs#1"
+tool = "ppt_add_shape"
+at = 3
+fields = ["result.error.valid_options[1]", "result.error.valid_options[2]", "result.error.valid_options[3]", "result.error.valid_options[4]", "result.error.valid_options[17]"]
+cause = "round 80 (decision arguments-as-meant-2026-12-26): ppt_add_shape's items take alt_text, so the refusal's sorted list of its keys has it second and each after it a place later (those from the sixth on are in round 75's entry above); the message and its field are the same"
