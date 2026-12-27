@@ -127,6 +127,16 @@ fn names_down_the_side_or_shorter_ones_are_a_way_out() {
     assert!(entry["skipped"].as_u64().unwrap() > 0, "{entry}");
     let note = many["checks"]["chart_labels_note"].as_str().unwrap();
     assert!(note.contains("orientation horizontal"), "{note}");
+    // (five hundred: no slide PowerPoint has is, so no size is told)
+    let names: Vec<String> = (1..=500).map(|i| format!("Neighbourhood number {i}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let (most, _) = dots(&s, &names, (500, 260), json!({}));
+    let entry = &told(&most)[0];
+    assert_eq!(
+        (&entry["wider_than_slide"], entry.get("needs_width")),
+        (&json!(true), None),
+        "{entry}"
+    );
     // (a name with accents, which wraps at its spaces and is no fault)
     let few = ["Réseau des élèves", "Beta", "Internationalisation of studies"];
     let (long, chart) = dots(&s, &few, (200, 160), json!({}));

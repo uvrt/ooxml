@@ -24,7 +24,7 @@ use std::collections::HashSet;
 /// The axes listed a slide; `chart_labels_left_out` counts the rest.
 const PER_SLIDE: usize = 12;
 const NOTE: &str = "chart_labels: names or numbers of a chart's axis that do not fit, counted as PowerPoint draws them: rotated by so many degrees, cut (or broken inside a word), skipped (left out), overlap (over each other). needs_width, needs_height: the chart's size (pt) at which all stand level and whole: ppt_set_shape w, h. Or shorter names (edit_chart rename_category)";
-const WIDER: &str = ". wider_than_slide, taller_than_slide: no slide has that room: shorter names, or a new chart with its names down the side (edit_chart add, chart_type bar, or dot with orientation horizontal)";
+const WIDER: &str = ". wider_than_slide, taller_than_slide: this slide has not that room (no size told: no PowerPoint slide has): shorter names, or a new chart with its names down the side (edit_chart add, chart_type bar, or dot with orientation horizontal)";
 
 /// One axis told: its chart's address, its name and what its labels came to.
 #[derive(Debug, Clone, PartialEq)]
