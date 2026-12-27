@@ -36,7 +36,9 @@ pub(crate) struct NewParts(NewChart);
 impl NewGraphic for NewParts {
     fn parts(&self, part: &str, workbook_rel: &str) -> Result<(Tree, Arc<[u8]>), GraphicError> {
         let space = self.0.chart_space(part, workbook_rel, &ooxml_base::sha256::sha256);
-        let book = workbook(&self.0).map_err(|_| chart_not_supported("a new chart's workbook past its last column"))?;
+        let mut book =
+            workbook(&self.0).map_err(|_| chart_not_supported("a new chart's workbook past its last column"))?;
+        crate::dots::add_helpers(&mut book, &space)?;
         let bytes = book.write().map_err(sheets_error)?;
         Ok((Tree::from_root(Arc::new(space)), Arc::from(bytes)))
     }
@@ -97,9 +99,9 @@ impl Finishing {
                 let tree = package
                     .tree(part)?
                     .ok_or_else(|| GraphicError::NoPart(part.to_owned()))?;
-                let data =
-                    chart_data(tree.root()).map_err(|_| chart_not_supported("a new chart the model cannot read"))?;
-                return add_scale(address, tree.root(), &data, scale, self.finish.axis)
+                let root = crate::dots::seen(tree.root());
+                let data = chart_data(&root).map_err(|_| chart_not_supported("a new chart the model cannot read"))?;
+                return add_scale(address, &root, &data, scale, self.finish.axis)
                     .map(Edit::Style)
                     .map_err(refuse);
             }
@@ -233,7 +235,7 @@ pub(crate) fn add(
     };
     let inserted = writer.insert(&args.target, &read, &NewParts(plan.chart), plan.place, &finishing)?;
     let id = inserted.frame;
-    let mut data = match inserted.root.map(|root| (chart_data(&root), root)) {
+    let mut data = match inserted.root.map(|root| (chart_data(&root), crate::dots::seen(&root))) {
         Some((Ok(read), root)) => chart_json(&id, words.key, &root, &read),
         _ => serde_json::Map::new(),
     };

@@ -396,6 +396,22 @@ with the same `scale` lists the points now wrong and the same `style_by_value` s
 label that is itself a number (`2024`) comes first. On a series that shows only markers `fill` is
 the markers' fill.
 
+A dot chart lies down with `orientation: "horizontal"`: the category names down the side, the
+first on top, the values along the bottom. `connector` draws a line to the dots of any dot chart:
+`"axis"` from the axis to each dot (a lollipop chart), `"range"` from a category's lowest dot to
+its highest (two series or more). `format_series` with `line`, `line_width` or `dash` styles it.
+
+```json
+{"tool": "edit_chart", "arguments": {"doc": "d1", "target": "256", "action": "add", "chart_type": "dot",
+ "orientation": "horizontal", "connector": "range", "box": {"x": 40, "y": 90, "w": 600, "h": 340},
+ "categories": ["North", "South"], "data": [{"name": "2025", "values": [4, 7]}, {"name": "2026", "values": [6, 5]}]}}
+```
+
+PowerPoint has no such chart of its own, so the file holds bars nobody sees and a scatter, with the
+dots' places as formulas beside the table in the chart's workbook. The tools read and edit it as the
+dot chart it is (`type` `dot`, `orientation`, `connector`). Where someone takes those parts apart in
+PowerPoint, `read` gives the bars and scatter that are left and an edit is refused, saying why.
+
 ### Tables from data
 
 `ppt_add_table` and `ppt_edit_table`'s `set_cells` take a table's text from a source, as

@@ -27,6 +27,8 @@ fn text() -> Labels {
 
 fn chart(kind: NewKind, labels: Labels, series: Vec<NewSeries>) -> NewChart {
     NewChart {
+        lying: false,
+        connector: None,
         kind,
         labels,
         series,

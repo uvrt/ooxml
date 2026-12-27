@@ -122,6 +122,14 @@
     },
     "type": "array"
    },
+   "connector": {
+    "description": "add dot: a line from the axis to each dot, or from a category's lowest dot to its highest.",
+    "enum": [
+     "axis",
+     "range"
+    ],
+    "type": "string"
+   },
    "data": {
     "description": "add: each series' name and one value per category, null for a blank.",
     "items": {
@@ -195,6 +203,14 @@
    },
    "number_format": {
     "description": "add: the values'; show_data_labels: the labels'. Excel code, e.g. #,##0.0.",
+    "type": "string"
+   },
+   "orientation": {
+    "description": "add dot; horizontal: category names down the side.",
+    "enum": [
+     "vertical",
+     "horizontal"
+    ],
     "type": "string"
    },
    "part": {

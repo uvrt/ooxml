@@ -63,6 +63,10 @@ id = "chart-legend-moves-2026-12-10"
 reason = "edit_chart set_legend moves a shown legend as PowerPoint and Word 16.106 move one (Chart Design > Add Chart Element > Legend): c:legendPos written, c:layout (a manual one too) taken away, c:overlay 0, its look kept (powerpoint/observations/chart-legend-moves.json, probes/chart_legend_probe.py, a save alone keeping both); a call that finds the chart so already says nothing changed (rule 3); 0.1 returned early and said changed; lane ph4-ch, main's ruling, measured"
 
 [[decision]]
+id = "chart-lying-dots-2026-12-27"
+reason = "edit_chart add takes orientation horizontal for a dot chart (names down the side, the first on top) and connector, a line from the axis to each dot or from a category's lowest dot to its highest, on upright ones too; PowerPoint has no horizontal line chart, so it is a hidden lying bar series that carries the names, a scatter series a series of dots and error bars, their places and lengths formulas beside the table in the chart's workbook, as PowerPoint 16.106 draws and keeps it (powerpoint/observations/chart-lying-dots.json); every read, edit, scale and copy sees a dot chart (type dot, orientation, connector), one taken apart by hand reads as the bars and scatter it is and takes no edit of its parts; a document refuses horizontal; 0.1 had neither; round 80, lane hdot-b, main's approval"
+
+[[decision]]
 id = "chart-line-default-width-2026-12-08"
 reason = "a chart's line that states no width is 0.75 pt, as PowerPoint draws it (powerpoint/observations/chart-line-default-width.json); lane ph4-ch, measured"
 

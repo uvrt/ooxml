@@ -6,6 +6,7 @@
 //!
 //! Must not: check the data (the caller has, [`NewChart::check`]).
 
+use super::super::connector::{axis_line, range_line};
 use super::super::make::{Make, A, C};
 use super::super::series::Hash;
 use super::parts::{
@@ -13,6 +14,7 @@ use super::parts::{
     series_fill, sp, str_ref, text_properties, title_element, unique_id, val, LINE_WIDTH, SCATTER_LINE_WIDTH,
 };
 use super::{Labels, NewChart, NewKind, NewSeries, Plot};
+use crate::dots::{self, Connector};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::Element;
 use std::fmt::Write as _;
@@ -117,7 +119,8 @@ impl NewChart {
                 .with(make.a("pPr").with(make.a("defRPr")))
                 .with(end(make, lang)),
         );
-        make.c("chartSpace")
+        let space = make
+            .c("chartSpace")
             .declaring("c", C)
             .declaring("a", A)
             .declaring("r", R)
@@ -133,7 +136,10 @@ impl NewChart {
                     .with_ns_attr(("r", R), "id", workbook_rel)
                     .with(val(make, "autoUpdate", "0")),
             )
-            .close()
+            .close();
+        // (a chart laid out here always has its categories in cells of one column)
+        let lying = self.lying.then(|| dots::fresh(&space, make, &ids.tail)).flatten();
+        lying.unwrap_or(space)
     }
 
     /// `c:plotArea`: the plot, a combination chart's line plot, the axes.
@@ -190,7 +196,7 @@ impl NewChart {
             }
             Plot::Line => {
                 if self.kind == NewKind::Dot {
-                    plot.push(val(make, "marker", "1"));
+                    self.dots_end(make, &mut plot);
                 }
                 plot.push(val(make, "smooth", "0"));
             }
@@ -216,6 +222,15 @@ impl NewChart {
             }
         }
         area.with(none_sp(make))
+    }
+
+    /// What a dot chart's plot has after its series: the line between its dots, and that
+    /// its markers show.
+    fn dots_end(&self, make: &Make, plot: &mut Owned) {
+        if self.connector == Some(Connector::Range) {
+            plot.push(range_line(make));
+        }
+        plot.push(val(make, "marker", "1"));
     }
 
     /// `_series`: series `index`, its values in column `columns.0` (a bubble chart's sizes
@@ -245,6 +260,9 @@ impl NewChart {
         }
         for look in self.series_look(make, index, plot, style) {
             ser.push(look);
+        }
+        if self.connector == Some(Connector::Axis) {
+            ser.push(axis_line(make));
         }
         let last = Some(count + 1);
         let values = num_ref(make, &formula(column, 2, last), &series.values, self.format_code());
@@ -390,7 +408,7 @@ impl NewChart {
             let between = || val(make, "crossBetween", "midCat");
             (self.axis(make, &x).with(between()), self.axis(make, &y).with(between()))
         } else {
-            let (across, up) = if direction == Some("bar") {
+            let (across, up) = if direction == Some("bar") || self.lying {
                 ("l", "b")
             } else {
                 ("b", "l")

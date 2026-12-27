@@ -589,7 +589,12 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
                                 optional=True),
           "blanks": string("How null values draw; span joins lines across. New charts: "
                            "gap.",
-                           enum=list(BLANKS), optional=True)},
+                           enum=list(BLANKS), optional=True),
+          # Round 80: dot charts that lie down, and the line to their dots.
+          "orientation": string("add dot; horizontal: category names down the side.",
+                                enum=["vertical", "horizontal"], optional=True),
+          "connector": string("add dot: a line from the axis to each dot, or from a category's "
+                              "lowest dot to its highest.", enum=["axis", "range"], optional=True)},
          group=MISC, mutates=True, refs=("target",), sources=("from",),
          reads=_reading_action,
          action_roles={"read": REVIEW},
