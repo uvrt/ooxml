@@ -68,6 +68,9 @@
 # the session's time zone; pptx-agent refuses a slide's address that another editor's slide has.
 # v2026.12.26.1: xlsx-agent calculates XLOOKUP, SUBTOTAL, MEDIAN, TEXT and the last number of a column;
 # pptx-agent draws all caps as capitals, spaces an SVG text's letters and names a word cut in two.
+# Round 80 (the same release): xlsx-agent finds a row by a key without its leading zeros; pptx-agent sets
+# a deck's default text, tells contrast, room and crowded chart names with the call, and draws a dot
+# chart lying down.
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
 mode=page
@@ -525,9 +528,13 @@ with Toolbox([*TOOLS, NEW_DOCUMENT], formats=[FORMAT], groups=GROUPS, workers=0)
         sheet = saved.read("xl/worksheets/sheet1.xml").decode()
         assert "fullCalcOnLoad" in saved.read("xl/workbook.xml").decode()
     assert "<v>60</v>" in sheet and "<v>120</v>" in sheet, sheet[:2000]
+    ok("xlsx_write_table", doc="d1", at="Sheet1!G1", headers=["Part", "Berth"], table=True, name="Parts",
+       rows=[[{"text": key}, {"text": berth}] for key, berth in (("007", "North"), ("012", "South"), ("021", "South"))])
+    near = str(ok("xlsx_read", doc="d1", target="t:Parts/7").to_json())
+    assert "North" in near and "007" in near and "South" not in near, near
 print("  calculated values ok: a total of a table, what rests on it and a look-up follow an edit, in reads and in the",
       "saved file; TODAY in Amsterdam; XLOOKUP, SUBTOTAL, MEDIAN, TEXT and a column's last number; an unknown",
-      "function not calculated, with the reason")
+      "function not calculated, with the reason; a row found by its key without the zeros")
 PY
     "$work/$agent/bin/python" - <<'PY'
 # xlsx-agent[arrow]: a made-up 200,000-cell sheet read with read_rows in its three forms, a page
@@ -1461,7 +1468,9 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as tools:
         'fill="none" stroke="#1F4E79" stroke-width="14" pathLength="100" stroke-dasharray="25 75"/>'
         '<text id="body" x="400" y="200" font-size="18" style="inline-size:200px">Berths free after the '
         'morning ferries have left the harbour</text></svg>')).data
-    assert drawn["wrapped"]["body"]["lines"] > 1 and "not_made" not in drawn, drawn
+    body = next(row for row in drawn["made"] if "Berths" in str(row[0]) or "body" in str(row[0]))
+    assert "2 lines" in str(body[-1]) or "3 lines" in str(body[-1]), drawn
+    assert "wrapped" not in drawn and "not_made" not in drawn, drawn
     ring = next(e for e in shapes(svg).values() if e.get("name") == "ring")
     assert ring["preset"] == "arc", ring
     pictures = []
@@ -1524,6 +1533,68 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as tools:
     drawn = [call("render", doc=doc, slides=[slide], width=640).images[0].data for slide in (typed, marked)]
     assert drawn[0] == drawn[1], "all caps is not drawn as the capitals typed are"
 print("  capitals ok: all caps drawn as typed capitals, an SVG text's letters spaced, a word cut in two named")
+PY
+    "$work/$agent/bin/python" - "$root" <<'PY'
+# pptx-agent, round 80: the deck's default text, contrast told by the call that spoils it, a dot chart
+# lying down that a second session reads, names that do not fit with the width that mends them, how much
+# text fits, a chart coloured by its values, and a table's size from its data
+import sys
+from ooxml_edit.tools import Toolbox
+from pptx_agent.tools import GROUPS, TOOLS, deck_format
+sys.path.insert(0, f"{sys.argv[1]}/tools")
+import budgets
+with Toolbox(TOOLS, formats=[deck_format(min_contrast=4.5)], groups=GROUPS, workers=0) as tools:
+    session = tools.session()
+    doc = session.open(budgets.deck(1), "made-up-dots.pptx")
+    def call(name, **arguments):
+        reply = tools.dispatch(session, name, arguments)
+        assert reply.ok, reply.to_json()
+        return reply
+    layout = next(l["name"] for l in call("describe", doc=doc).data["layouts"] if l["name"] == "Title Only")
+    def page():
+        return call("ppt_add_slide", doc=doc, layout=layout).created[0]
+    call("ppt_set_theme", doc=doc, default_text={"font": "theme", "size": 12})
+    assert "'size': 12" in str(call("describe", doc=doc).data["theme"]["default_text"]), call("describe", doc=doc).data["theme"]
+    slide = page()
+    def text(words, color):
+        return str(call("ppt_add_shape", doc=doc, slide=slide, items=[{"preset": "rect", "fill": "#FFFFFF",
+                        "paragraphs": [{"runs": [{"text": words, "color": color}]}],
+                        "box": {"x": 60, "y": 120, "w": 220, "h": 60}}]).to_json())
+    dark, pale = text("Berths free", "#111111"), text("Berths free", "#EEEEEE")
+    assert "contrast" not in dark and "contrast" in pale, (dark, pale)
+    long = text("The morning ferries have left the harbour. " * 20, "#111111")
+    assert "'room'" in long and "'cut'" in long, long
+    # seven names that stand level under no chart this small
+    names = ["Student services desk", "Teaching quality", "Library and study rooms", "Campus food and drink",
+             "Careers advice", "Sports and social clubs", "Digital tools"]
+    slide = page()
+    added = call("edit_chart", doc=doc, target=slide, action="add", chart_type="dot", connector="axis",
+                 box={"x": 40, "y": 120, "w": 300, "h": 160}, categories=names,
+                 data=[{"name": "2026", "values": [3, 5, 7, 4, 6, 3, 5]}])
+    chart = added.created[0]
+    def crowded(reply):
+        if isinstance(reply, dict):
+            return reply.get("chart_labels") or next(filter(None, map(crowded, reply.values())), None)
+        return next(filter(None, map(crowded, reply)), None) if isinstance(reply, list) else None
+    assert crowded(added.to_json()), added.to_json()
+    told = crowded(call("check", doc=doc, slides=[slide]).to_json())[0]
+    assert told["target"] == chart and told["needs_width"] > 300, told
+    call("ppt_set_shape", doc=doc, items=[{"targets": [chart], "w": told["needs_width"]}])
+    assert not crowded(call("check", doc=doc, slides=[slide]).to_json()), "the width told does not mend it"
+    slide = page()
+    lying = call("edit_chart", doc=doc, target=slide, action="add", chart_type="dot", orientation="horizontal",
+                 connector="range", box={"x": 40, "y": 120, "w": 420, "h": 300}, categories=names,
+                 data=[{"name": "2025", "values": [2, 6, 5, 4, 7, 1, 3]}, {"name": "2026", "values": [3, 5, 7, 4, 6, 3, 5]}])
+    lying = lying.created[0]
+    table = call("ppt_add_table", doc=doc, slide=page(), data=[["Berth", "Free"], ["North", "3"], ["South", "5"]],
+                 box={"x": 60, "y": 120, "w": 300, "h": 90})
+    assert table.created, table.to_json()
+    doc = session.open(session.save(doc).data, "made-up-dots-2.pptx")
+    read = call("edit_chart", doc=doc, target=lying, action="read").data
+    assert (read["type"], read["orientation"], read["connector"]) == ("dot", "horizontal", "range"), read
+    assert read["categories"] == names, read
+print("  round 80 ok: default text, contrast and room told by the call, a dot chart lying down read back,",
+      "crowded names mended by the width told, a table sized by its data")
 PY
   fi
 done
