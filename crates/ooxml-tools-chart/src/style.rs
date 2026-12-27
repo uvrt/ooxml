@@ -68,6 +68,13 @@ pub(crate) enum StyleAction {
         /// The look.
         look: SeriesFormat,
     },
+    /// The line to a dot chart's dots: that of a series, where each dot has its own.
+    Connector {
+        /// The series' position.
+        series: usize,
+        /// Its line, width and dash.
+        look: SeriesFormat,
+    },
     /// A series drawn as a line (on the secondary axes) or a column; `values_format` is
     /// the values' number format.
     SeriesType {
@@ -122,6 +129,15 @@ impl GraphicEdit for ChartStyleEdit {
     type Out = Warnings;
 
     fn edit(&self, package: &ooxml_opc::Package, part: &str) -> Result<GraphicParts<Warnings>, GraphicError> {
+        crate::dots::through(package, part, (&self.address, self.words.document), &|seen| {
+            self.edit_seen(seen, part)
+        })
+    }
+}
+
+impl ChartStyleEdit {
+    /// The edit of the chart as a reader sees it ([`crate::dots`]).
+    fn edit_seen(&self, package: &ooxml_opc::Package, part: &str) -> Result<GraphicParts<Warnings>, GraphicError> {
         let tree = package.tree(part)?.ok_or_else(|| GraphicError::no_part(part))?;
         let mut chart = ChartTree::new(Arc::clone(tree.root()));
         let address = self.address.as_str();
@@ -144,6 +160,7 @@ impl GraphicEdit for ChartStyleEdit {
                     .format_series(address, *series, points.as_deref(), look)
                     .map_err(refusal)?;
             }
+            StyleAction::Connector { series, look } => chart.style_connector(*series, look).map_err(refusal)?,
             StyleAction::Colours(colours) => {
                 self.colour_points(&mut chart, colours)?;
             }
@@ -306,6 +323,10 @@ pub(super) fn planned(
         ChartAction::SetAxisScale => plan.scale(),
         ChartAction::SetGridlines => plan.gridlines(),
         ChartAction::FormatSeries | ChartAction::FormatPoint => plan.format(series, points, &mut notes),
+        ChartAction::SetSeriesType if ooxml_chart::dots::lies(root) => Err(plan.refuse(format!(
+            "{}: a horizontal dot chart's series are dots, all of them; for bars add a chart_type bar chart of its data",
+            args.target
+        ))),
         ChartAction::SetSeriesType => {
             let line = match args.chart_type {
                 Some(ChartType::Line) => true,
@@ -445,6 +466,24 @@ impl Plan<'_> {
             _ => None,
         };
         self.fill_where_shown(series, &mut look, notes)?;
+        let lined = look.line.is_some() || look.line_width.is_some() || look.dash.is_some();
+        let lies = ooxml_chart::dots::lies(self.root);
+        let connector = ooxml_chart::dots::connector(self.root).filter(|_| ooxml_chart::data::is_dot(self.root));
+        if lined && (lies || connector.is_some()) {
+            // (a line of the dots' own would join them across the categories)
+            let marked = look.marker.is_some() || look.marker_size.is_some() || look.marker_fill.is_some();
+            return match connector {
+                Some(_) if points.is_none() && !marked => Ok(StyleAction::Connector { series, look }),
+                Some(_) => Err(self.refuse(format!(
+                    "{}: line, line_width and dash are the line to the dots here: give them alone, to format_series",
+                    self.args.target
+                ))),
+                None => Err(self.refuse(format!(
+                    "{}: its dots have no line; colour them with marker_fill, or add the chart with connector axis or range",
+                    self.args.target
+                ))),
+            };
+        }
         Ok(StyleAction::Format { series, points, look })
     }
 

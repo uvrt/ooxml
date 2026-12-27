@@ -150,9 +150,12 @@ pub fn gap_width(root: &Element) -> Option<i64> {
 }
 
 /// Whether the chart reads as a dot chart (`is_dot`): one line plot whose every series has
-/// no line and a marker.
+/// no line and a marker; or one that lies down ([`crate::dots`]).
 #[must_use]
 pub fn is_dot(root: &Element) -> bool {
+    if crate::dots::lies(root) {
+        return true;
+    }
     let plots = plots(root);
     if plots.len() != 1 || plots.first().map(|p| local(p)) != Some("lineChart") {
         return false;

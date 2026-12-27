@@ -114,6 +114,9 @@ impl<'a> Ser<'a> {
 /// # Errors
 /// [`Unreadable`] where a data source holds more points than the model reads.
 pub fn chart_data(root: &Element) -> Result<ChartData, Unreadable> {
+    if let Some(view) = crate::dots::view(root) {
+        return chart_data(&view);
+    }
     let plot_area = child(root, "chart").and_then(|c| child(c, "plotArea"));
     let plots: Vec<&Element> = plot_area
         .into_iter()
@@ -296,6 +299,7 @@ pub fn outline_summary(root: &Element, escape: &dyn Fn(&str) -> String) -> Strin
     let mut types: Vec<String> = Vec::new();
     for name in &data.types {
         let name = match name.as_str() {
+            "line" if dot && crate::dots::lies(root) => "horizontal dot".to_owned(),
             "line" if dot => "dot".to_owned(),
             "bar" => if direction.as_deref() == Some("col") {
                 "column"

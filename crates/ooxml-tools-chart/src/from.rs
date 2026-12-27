@@ -69,6 +69,15 @@ pub(crate) fn edit_chart(args: &EditChart, writer: &impl GraphicWriter) -> Resul
             WayOut::names(BLANKS_ACTIONS.iter().map(|a| a.as_str())).unwrap_or_else(|| WayOut::call(read.clone()));
         return Err(ToolError::refusal(Refusal::InvalidArguments, message, options).at("blanks"));
     }
+    if args.action != ChartAction::Add && (args.orientation.is_some() || args.connector.is_some()) {
+        let field = if args.orientation.is_some() {
+            "orientation"
+        } else {
+            "connector"
+        };
+        let message = format!("{field} is for add: how a new dot chart runs, and the line to its dots");
+        return Err(invalid(message, field, &read));
+    }
     // Round 31 (R5e): an empty columns or date_format asks for nothing: left out, with a warning
     let mut warnings = Vec::new();
     let columns = args.columns.as_deref().filter(|c| !c.is_empty());

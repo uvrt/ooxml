@@ -154,6 +154,7 @@ pub fn host_facts() -> Vec<(String, HostFacts)> {
             "edit_chart".to_owned(),
             HostFacts {
                 action_roles: roles(&[("read", REVIEW)]),
+                action_fields: fields(&[("orientation", &["add"]), ("connector", &["add"])]),
                 reads: Some(reading_chart),
                 ..HostFacts::default()
             },

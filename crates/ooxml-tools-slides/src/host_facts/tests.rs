@@ -40,3 +40,16 @@ fn measuring_and_listing_only_read() {
     assert!(listing_comments(&arguments));
     assert!(!reading_chart(&arguments));
 }
+
+/// Only `add` takes how a new chart is drawn, so a reader of charts is not sent it.
+#[test]
+fn how_a_new_chart_is_drawn_is_adds_alone() {
+    let facts = host_facts().into_iter().find(|(name, _)| name == "edit_chart");
+    let fields = facts.map(|(_, facts)| facts.action_fields).unwrap_or_default();
+    for name in ["orientation", "connector"] {
+        assert!(
+            fields.iter().any(|(f, actions)| f == name && *actions == ["add"]),
+            "{name}"
+        );
+    }
+}

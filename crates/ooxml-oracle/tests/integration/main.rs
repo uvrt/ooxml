@@ -45,6 +45,7 @@ mod slides_follow_text;
 mod slides_foreign_refs;
 mod slides_from_workbook;
 mod slides_host;
+mod slides_lying_dots;
 mod slides_many;
 mod slides_model;
 mod slides_paths;
