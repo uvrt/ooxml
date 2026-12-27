@@ -117,6 +117,12 @@ fn roles(pairs: &[(&str, Needs)]) -> Vec<(String, Needs)> {
     pairs.iter().map(|(a, n)| ((*a).to_owned(), *n)).collect()
 }
 
+/// `fields` that only `actions` take.
+fn taken_by(fields: &[&str], actions: &[&str]) -> Vec<(String, Vec<String>)> {
+    let actions: Vec<String> = actions.iter().map(|a| (*a).to_owned()).collect();
+    fields.iter().map(|f| ((*f).to_owned(), actions.clone())).collect()
+}
+
 /// What a host holds of each Word tool beside its spec, by tool name.
 #[must_use]
 pub fn host_facts() -> Vec<(String, HostFacts)> {
@@ -129,10 +135,7 @@ pub fn host_facts() -> Vec<(String, HostFacts)> {
             "edit_chart".to_owned(),
             HostFacts {
                 action_roles: roles(&[("read", REVIEW)]),
-                action_fields: ["orientation", "connector"]
-                    .iter()
-                    .map(|f| ((*f).to_owned(), vec!["add".to_owned()]))
-                    .collect(),
+                action_fields: taken_by(&["orientation", "connector"], &["add"]),
                 reads: Some(reading_chart),
                 ..HostFacts::default()
             },
@@ -148,15 +151,7 @@ pub fn host_facts() -> Vec<(String, HostFacts)> {
                 ]),
                 reads: Some(listing_changes),
                 review_core: true,
-                action_fields: ["ids", "all"]
-                    .iter()
-                    .map(|f| {
-                        (
-                            (*f).to_owned(),
-                            vec!["accept".to_owned(), "reject".to_owned(), "preview".to_owned()],
-                        )
-                    })
-                    .collect(),
+                action_fields: taken_by(&["ids", "all"], &["accept", "reject", "preview"]),
                 ..HostFacts::default()
             },
         ),
