@@ -7,8 +7,9 @@
 //! Must not: overwrite a cell a person filled: one in the way is said, as [`crate::block`]
 //! says it of the chart's data.
 
+use crate::block::in_the_way;
 use crate::edit_chart::read_call;
-use crate::keeper::{not_supported, refused, sheets_error};
+use crate::keeper::{not_supported, sheets_error};
 use crate::workbook::workbook_part;
 use crate::{ChartAction, EditChart, Warnings};
 use ooxml_chart::dots::{self, HelperColumn, State};
@@ -177,10 +178,7 @@ fn with_helpers(
     let mut writer = WorkbookWriter::open(Arc::clone(&bytes), &Limits::default()).map_err(sheets_error)?;
     for cell in cells(columns) {
         if !writer.is_empty(sheet, cell).map_err(sheets_error)? {
-            let spelled = cell.reference().map_err(|_| not_supported("a cell off the sheet"))?;
-            return Err(refused(&format!(
-                "{address}: workbook cell {spelled} is in the way of the chart's data growing; move it in Excel first"
-            )));
+            return Err(in_the_way(address, cell));
         }
     }
     for column in columns {
@@ -193,12 +191,9 @@ fn with_helpers(
         };
         write(column.header.0, &CellWrite::Text(column.header.1.to_owned()))?;
         for cell in &column.cells {
-            let value = match &cell.formula {
-                Some(formula) => CellWrite::Formula {
-                    text: formula.clone(),
-                    cached: Some(Cached::Number(cell.value)),
-                },
-                None => CellWrite::Number(cell.value),
+            let value = CellWrite::Formula {
+                text: cell.formula.clone(),
+                cached: Some(Cached::Number(cell.value)),
             };
             write(cell.row, &value)?;
         }
@@ -234,11 +229,7 @@ pub(crate) fn add_helpers(book: &mut NewBook, space: &Element) -> Result<(), Gra
         };
         put(column.header.0, NewValue::Text(column.header.1.to_owned()));
         for cell in &column.cells {
-            let value = match &cell.formula {
-                Some(formula) => NewValue::Formula(formula.clone(), cell.value),
-                None => NewValue::Number(cell.value),
-            };
-            put(cell.row, value);
+            put(cell.row, NewValue::Formula(cell.formula.clone(), cell.value));
         }
     }
     if let (Some(last), Some((row, _))) = (columns.last(), book.rows.last()) {

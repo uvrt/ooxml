@@ -1,16 +1,15 @@
 //! Owns: the plain dot chart of a [`super::view`] written as the lying one it stands for
 //! ([`written`], the parts nobody sees kept as the chart had them; [`fresh`], a new chart's),
-//! and the columns those parts draw from, beside the chart's table in its workbook
-//! ([`helper_columns`]): formulas with their values, so that a value changed in the
-//! application moves its dot and its line.
+//! those parts drawing from the columns [`helper_columns`] lists.
 //!
-//! Must not: write the workbook.
+//! Must not: work out a place or a line's ends, or write the workbook.
 
 use super::cells::Cells;
+use super::helpers::{helper_columns, helper_start, HelperColumn};
 use super::view::{crossing, renamed, renumbered, turned};
-use super::{numbers, parts, places, plot_area, spans, val, LINE_FROM, LINE_LENGTH, PLACE};
+use super::{parts, plot_area, val};
 use crate::data::Source;
-use crate::edit::create::parts::{letters, no_labels, no_line, none_sp, num_ref, sp, str_ref, unique_id};
+use crate::edit::create::parts::{no_labels, no_line, none_sp, num_ref, sp, str_ref, unique_id};
 use crate::edit::make::Make;
 use ooxml_schema::orders::local as schema;
 use ooxml_xml::owned::Owned;
@@ -20,133 +19,14 @@ use ooxml_xml::Element;
 /// The first index the unseen series are given: past any series of dots.
 const UNSEEN: usize = 100;
 
-/// A cell of a helper column.
-#[derive(Debug, Clone, PartialEq)]
-pub struct HelperCell {
-    /// Its row, from 1.
-    pub row: u32,
-    /// Its formula, without `=`; `None` where the chart's values are in no cell.
-    pub formula: Option<String>,
-    /// Its value.
-    pub value: f64,
-}
-
-/// A column beside the chart's table, which its unseen parts draw from.
-#[derive(Debug, Clone, PartialEq)]
-pub struct HelperColumn {
-    /// The column, from 1.
-    pub column: u32,
-    /// The row of its header, and the header.
-    pub header: (u32, &'static str),
-    /// Its cells.
-    pub cells: Vec<HelperCell>,
-}
-
-/// What a view's data is: its categories' cells, its series' values and their cells.
-struct Table {
-    names: Cells,
-    count: usize,
-    values: Vec<Vec<Option<f64>>>,
-    cells: Vec<Option<Cells>>,
-    ranged: bool,
-}
-
-fn table(view: &Element) -> Option<Table> {
-    let plot = child(plot_area(view)?, "lineChart")?;
-    let first = child(plot, "ser")?;
-    Some(Table {
-        names: super::cells_of(first, "cat")?,
-        count: Source::of(child(first, "cat")).count().ok()?,
-        values: children(plot, "ser").map(|s| numbers(s, "val")).collect(),
-        cells: children(plot, "ser").map(|s| super::cells_of(s, "val")).collect(),
-        ranged: child(plot, "hiLowLines").is_some(),
-    })
-}
-
-/// The first helper column of the chart `view`: `now` where the chart's own data leaves it
-/// free, else the one after an empty column beside the data.
-#[must_use]
-pub fn helper_start(view: &Element, now: Option<u32>) -> Option<u32> {
-    fn furthest(element: &Element) -> u32 {
-        let own = Some(element)
-            .filter(|e| local(e) == "f")
-            .and_then(|e| Cells::parse(&text(e)));
-        let below = elements(element).map(furthest).max().unwrap_or(0);
-        own.map_or(0, |c| c.column).max(below)
-    }
-    let least = furthest(child(plot_area(view)?, "lineChart")?) + 2;
-    Some(now.filter(|n| *n >= least).unwrap_or(least))
-}
-
-/// The helper columns of the chart `view` from column `start`; `None` where its categories
-/// are in no cells of one column.
-#[must_use]
-pub fn helper_columns(view: &Element, start: u32) -> Option<Vec<HelperColumn>> {
-    let table = table(view)?;
-    let rows = || table.names.first..=table.names.last;
-    let names = table.names.area();
-    let first = names.split(':').next().unwrap_or_default().to_owned();
-    let column = |at: u32, header, values: Vec<f64>, formula: &dyn Fn(u32) -> Option<String>| HelperColumn {
-        column: start + at,
-        header: (table.names.first.saturating_sub(1), header),
-        cells: rows()
-            .zip(values)
-            .map(|(row, value)| HelperCell {
-                row,
-                formula: formula(row),
-                value,
-            })
-            .collect(),
-    };
-    let mut out = vec![column(0, PLACE, places(table.count), &|_| {
-        Some(format!("(ROW()-ROW({first})+0.5)/ROWS({names})"))
-    })];
-    if table.ranged {
-        let (from, length) = spans(&table.values, table.count);
-        // (a series in no cells is in no formula: the values then stand as they are)
-        let held: Option<Vec<&Cells>> = table.cells.iter().map(Option::as_ref).collect();
-        let row_of = |row: u32| held.as_ref().map(|held| listed(held, Some(row)));
-        let all = held.as_ref().map(|held| listed(held, None)).unwrap_or_default();
-        out.push(column(1, LINE_FROM, from, &|row| {
-            row_of(row).map(|own| format!("IF(COUNT({own})=0,MIN({all}),MIN({own}))"))
-        }));
-        out.push(column(2, LINE_LENGTH, length, &|row| {
-            row_of(row).map(|own| format!("MAX({own})-MIN({own})"))
-        }));
-    }
-    Some(out)
-}
-
-/// The series' cells in one row (or all of them), side by side as one range, else listed.
-fn listed(held: &[&Cells], row: Option<u32>) -> String {
-    let one = |cells: &Cells| match row {
-        Some(row) => format!("{}{row}", letters(cells.column)),
-        None => cells.area(),
-    };
-    let adjoin = held.windows(2).all(|w| matches!(w, [a, b] if b.column == a.column + 1));
-    let (Some(first), Some(last)) = (held.first(), held.last()) else {
-        return String::new();
-    };
-    match row {
-        _ if !adjoin || held.len() == 1 => held.iter().map(|c| one(c)).collect::<Vec<_>>().join(","),
-        Some(_) => format!("{}:{}", one(first), one(last)),
-        None => format!(
-            "${}${}:${}${}",
-            letters(first.column),
-            first.first,
-            letters(last.column),
-            last.last
-        ),
-    }
-}
-
 /// The parts nobody sees.
 struct Unseen {
     /// The bar plot with the series that carries the categories.
     bars: Owned,
     /// The scatter plot without its series.
     scatter: Owned,
-    line: Owned,
+    /// The range line's series, where the chart has one.
+    line: Option<Owned>,
     /// The bars' value axis and that of the dots' places.
     axes: [Element; 2],
     /// Where the two axes seen cross, for categories that run as `orientation` says.
@@ -166,7 +46,6 @@ pub fn written(view: &Element, before: &Element, start: u32) -> Option<Element> 
     }
     let [names, bars_own, values, places] = own.axes;
     let crosses = |axis: &Element| val(axis, "crosses").map(str::to_owned);
-    let line = own.line.map_or_else(|| new_line(&make, ""), Owned::open);
     build(
         view,
         &make,
@@ -174,7 +53,7 @@ pub fn written(view: &Element, before: &Element, start: u32) -> Option<Element> 
         Unseen {
             bars: Owned::open(own.bars),
             scatter,
-            line,
+            line: own.line.map(Owned::open),
             axes: [bars_own.clone(), places.clone()],
             crosses: orientation(names).zip(crosses(names).zip(crosses(values)).map(|(a, b)| [a, b])),
         },
@@ -249,7 +128,9 @@ pub(crate) fn fresh(view: &Element, make: &Make, tail: &str) -> Option<Element> 
         Unseen {
             bars,
             scatter,
-            line: new_line(make, tail),
+            line: child(plot_area(view)?, "lineChart")
+                .and_then(|plot| child(plot, "hiLowLines"))
+                .map(|_| new_line(make, tail)),
             axes: [
                 axis(free, "t", false, "autoZero", "between"),
                 axis(free + 1, "r", true, "max", "midCat"),
@@ -262,41 +143,54 @@ pub(crate) fn fresh(view: &Element, make: &Make, tail: &str) -> Option<Element> 
 /// The range line's series, without its data.
 fn new_line(make: &Make, tail: &str) -> Owned {
     let set = |name: &str, value: &str| make.c(name).with_attr("val", value);
-    let mut out = make
-        .c("ser")
+    make.c("ser")
         .with(set("idx", "0"))
         .with(set("order", "1"))
         .with(sp(make, vec![no_line(make)]))
         .with(make.c("marker").with(set("symbol", "none")))
-        .with(set("smooth", "0"));
-    if !tail.is_empty() {
-        out.push(unique_id(make, UNSEEN + 1, tail));
-    }
-    out
+        .with(set("smooth", "0"))
+        .with(unique_id(make, UNSEEN + 1, tail))
 }
 
-/// The unseen parts' data: the places, and the range line's.
+/// A helper column as the chart draws from it.
+struct Drawn {
+    cells: Cells,
+    header: &'static str,
+    values: Vec<Option<f64>>,
+}
+
+impl Drawn {
+    fn of(column: &HelperColumn, names: &Cells) -> Drawn {
+        Drawn {
+            cells: names.at(column.column),
+            header: column.header.1,
+            values: column.cells.iter().map(|c| Some(c.value)).collect(),
+        }
+    }
+
+    /// Its `numRef`.
+    fn held(&self, make: &Make) -> Owned {
+        num_ref(make, &self.cells.formula(), &self.values, "General")
+    }
+}
+
+/// The unseen parts' data: the categories, the places, and the range line's ends.
 struct Beside {
     names: Element,
-    places: (Cells, Vec<f64>),
-    line: Option<[(Cells, Vec<f64>); 2]>,
+    places: Drawn,
+    line: Option<[Drawn; 2]>,
 }
 
-/// `numRef` of `cells` holding `values`.
-fn held(make: &Make, (cells, values): &(Cells, Vec<f64>)) -> Owned {
-    let values: Vec<Option<f64>> = values.iter().copied().map(Some).collect();
-    num_ref(make, &cells.formula(), &values, "General")
-}
-
-/// `ser` given its name from the header over `cells`, its index and its order.
-fn titled(ser: &mut Owned, make: &Make, (cells, header): (&Cells, &str), (idx, order): (usize, usize)) {
+/// `ser` given its name from the header of `column`, its index and its order.
+fn titled(ser: &mut Owned, make: &Make, column: &Drawn, (idx, order): (usize, usize)) {
     for (name, value) in [("idx", idx.to_string()), ("order", order.to_string())] {
         ser.child_or_insert(name, Some(schema::SER), || make.c(name))
             .set_attr("val", &value);
     }
     put(
         ser,
-        make.c("tx").with(str_ref(make, &cells.header(), &[header.to_owned()])),
+        make.c("tx")
+            .with(str_ref(make, &column.cells.header(), &[column.header.to_owned()])),
     );
 }
 
@@ -315,17 +209,16 @@ fn put(owner: &mut Owned, child: Owned) {
 }
 
 fn build(view: &Element, make: &Make, start: u32, mut unseen: Unseen) -> Option<Element> {
-    let table = table(view)?;
     let plot = child(plot_area(view)?, "lineChart")?;
-    let (from, length) = spans(&table.values, table.count);
+    let first = child(plot, "ser")?;
+    let names = super::cells_of(first, "cat")?;
+    let mut columns = helper_columns(view, start)?.into_iter().map(|c| Drawn::of(&c, &names));
     let beside = Beside {
-        names: child(child(plot, "ser")?, "cat")?.clone(),
-        places: (table.names.at(start), places(table.count)),
-        line: table
-            .ranged
-            .then(|| [(table.names.at(start + 1), from), (table.names.at(start + 2), length)]),
+        names: child(first, "cat")?.clone(),
+        places: columns.next()?,
+        line: columns.next().zip(columns.next()).map(|(from, length)| [from, length]),
     };
-    let helpers = 1 + usize::from(table.ranged);
+    let helpers = 1 + usize::from(beside.line.is_some());
     let mut out = Owned::open(view);
     let chart = out.child("chart")?;
     if let Some(legend) = chart.child("legend") {
@@ -381,9 +274,9 @@ fn bar_plot(unseen: &mut Unseen, make: &Make, beside: &Beside, idx: usize, axes:
     let Some(carrier) = unseen.bars.child("ser") else {
         return;
     };
-    titled(carrier, make, (&beside.places.0, PLACE), (idx, 0));
+    titled(carrier, make, &beside.places, (idx, 0));
     put(carrier, Owned::open(&beside.names));
-    put(carrier, make.c("val").with(held(make, &beside.places)));
+    put(carrier, make.c("val").with(beside.places.held(make)));
 }
 
 /// The scatter plot: the range line's series, then each series of dots.
@@ -395,22 +288,21 @@ fn scatter_plot(unseen: &mut Unseen, make: &Make, beside: &Beside, plot: &Elemen
     }
     let at = scatter.place("varyColors").map_or(1, |p| p + 1);
     let mut made = Vec::new();
-    if let Some([from, length]) = &beside.line {
-        let line = &mut unseen.line;
-        titled(line, make, (&from.0, LINE_FROM), (unused(plot) + 1, 1));
+    if let (Some([from, length]), Some(line)) = (&beside.line, &mut unseen.line) {
+        titled(line, make, from, (unused(plot) + 1, 1));
         let mut bars = make
             .c("errBars")
             .with(set(make, "errDir", "x"))
             .with(set(make, "errBarType", "plus"))
             .with(set(make, "errValType", "cust"))
             .with(set(make, "noEndCap", "1"))
-            .with(make.c("plus").with(held(make, length)));
+            .with(make.c("plus").with(length.held(make)));
         if let Some(shape) = child(plot, "hiLowLines").and_then(|l| child(l, "spPr")) {
             bars.push(Owned::open(shape));
         }
         put(line, bars);
-        put(line, make.c("xVal").with(held(make, from)));
-        put(line, make.c("yVal").with(held(make, &beside.places)));
+        put(line, make.c("xVal").with(from.held(make)));
+        put(line, make.c("yVal").with(beside.places.held(make)));
         made.push(line.clone());
     }
     let first = made.len() + 1;
@@ -444,7 +336,7 @@ fn dots(ser: &Element, make: &Make, beside: &Beside, order: usize) -> Owned {
         turned(labels, Some(code.as_deref().unwrap_or("General")), make);
     }
     renamed(&mut out, "val", "xVal");
-    put(&mut out, make.c("yVal").with(held(make, &beside.places)));
+    put(&mut out, make.c("yVal").with(beside.places.held(make)));
     out
 }
 

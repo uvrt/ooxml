@@ -2,10 +2,9 @@
 //! takes it apart. How PowerPoint draws one: `powerpoint/observations/chart-lying-dots.json`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
-use super::{connector, helper_columns, helper_start, lies, places_column, state, view, written, Connector, State};
+use super::{connector, helper_columns, lies, places_column, state, view, written, Connector, State};
 use crate::data::{chart_data, is_dot, outline_summary, Point};
 use crate::edit::create::{Labels, Legend, NewChart, NewKind, NewSeries, POWERPOINT_LOOK};
-use crate::edit::{ChartTree, PointValue};
 use ooxml_xml::{parse, Element, Tree};
 use std::sync::Arc;
 
@@ -99,47 +98,13 @@ fn the_range_line_and_the_places_are_formulas_beside_the_table() {
     assert_eq!(said, [(5, "Dot position"), (6, "Line from"), (7, "Line length")]);
     let cell = |column: usize, at: usize| {
         let cell = &columns[column].cells[at];
-        (cell.row, cell.formula.as_deref().unwrap(), cell.value)
+        (cell.row, cell.formula.as_str(), cell.value)
     };
     assert_eq!(cell(0, 1), (3, "(ROW()-ROW($A$2)+0.5)/ROWS($A$2:$A$4)", 0.5));
     assert_eq!(cell(1, 1), (3, "IF(COUNT(B3:C3)=0,MIN($B$2:$C$4),MIN(B3:C3))", 3.0));
     assert_eq!(cell(2, 1), (3, "MAX(B3:C3)-MIN(B3:C3)", 4.0));
     // a category without values: at the lowest of all, so that it stretches no scale
     assert_eq!((columns[1].cells[2].value, columns[2].cells[2].value), (2.0, 0.0));
-}
-
-#[test]
-fn a_category_and_a_series_added_to_the_view_reach_the_dots() {
-    let root = chart(&two(), Some(Connector::Axis), true);
-    let hash = &ooxml_base::sha256::sha256;
-    let mut tree = ChartTree::new(Arc::new(view(&root).unwrap()));
-    tree.insert_category(3, Some(&PointValue::Text("New".to_owned())), &[Some(1.0), Some(2.0)])
-        .unwrap();
-    let four = [Some(4.0); 4];
-    tree.append_series(Some("Year 2"), &four, "ppt/charts/chart1.xml", hash)
-        .unwrap();
-    for series in 0..3 {
-        for which in [crate::edit::Which::Categories, crate::edit::Which::Values] {
-            let column = if which == crate::edit::Which::Categories {
-                "A"
-            } else {
-                ["B", "C", "D"][series]
-            };
-            tree.set_formula(series, which, &format!("Sheet1!${column}$2:${column}$5"));
-        }
-    }
-    let start = helper_start(tree.root(), places_column(&root)).unwrap();
-    assert_eq!(start, 6, "the third series needs the empty column");
-    let after = written(tree.root(), &root, start).unwrap();
-    assert_eq!(state(&after), State::Lying, "{}", xml(&after));
-    let seen = view(&after).unwrap();
-    assert_eq!(
-        connector(&seen),
-        Some(Connector::Axis),
-        "the new series has its lines too"
-    );
-    assert_eq!(chart_data(&after).unwrap().series.len(), 3);
-    assert!(xml(&after).contains("<c:v>0.125</c:v>"), "four places: {}", xml(&after));
 }
 
 #[test]

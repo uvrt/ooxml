@@ -251,10 +251,7 @@ impl Block {
             for &position in positions {
                 let cell = self.cell(line, position);
                 if !keeper.is_empty(&self.sheet, cell)? {
-                    let spelled = cell.reference().map_err(|_| not_supported("a cell off the sheet"))?;
-                    return Err(refused(&format!(
-                        "{address}: workbook cell {spelled} is in the way of the chart's data growing; move it in Excel first"
-                    )));
+                    return Err(in_the_way(address, cell));
                 }
             }
         }
@@ -612,4 +609,14 @@ fn spell(range: &SheetRange) -> Result<String, GraphicError> {
     range
         .formula()
         .map_err(|_| not_supported("a formula ooxml-sheets cannot spell"))
+}
+
+/// A cell someone filled where the chart's data grows: said, never overwritten.
+pub(crate) fn in_the_way(address: &str, cell: Cell) -> GraphicError {
+    match cell.reference() {
+        Ok(spelled) => refused(&format!(
+            "{address}: workbook cell {spelled} is in the way of the chart's data growing; move it in Excel first"
+        )),
+        Err(_) => not_supported("a cell off the sheet"),
+    }
 }

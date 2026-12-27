@@ -5,7 +5,7 @@
 //!
 //! Must not: know whether the chart lies (its view is a line plot either way).
 
-use super::create::parts::{fill, scheme, sp};
+use super::create::parts::{grey_line, sp};
 use super::format::{chart_colour, points_to_emu, set_line};
 use super::make::Make;
 use super::{ChartTree, DataError, SeriesFormat};
@@ -29,14 +29,7 @@ const LINES: Order = &[&["spPr"]];
 
 /// A connector's shape: 1.5 pt at 35% of the text colour, which leaves the dots before it.
 fn shape(make: &Make) -> Owned {
-    let colour = scheme(make, "tx1", &[("lumMod", 35_000), ("lumOff", 65_000)]);
-    let line = make
-        .a("ln")
-        .with_attr("w", "19050")
-        .with_attr("cap", "flat")
-        .with(fill(make, colour))
-        .with(make.a("round"));
-    sp(make, vec![line])
+    sp(make, vec![grey_line(make, 35_000).with_attr("w", "19050")])
 }
 
 /// The line from the axis to each dot of a series.

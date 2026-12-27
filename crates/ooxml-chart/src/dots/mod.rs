@@ -13,6 +13,7 @@
 //! Must not: open the workbook (the caller writes [`helper_columns`] beside the table).
 
 mod cells;
+mod helpers;
 mod view;
 mod written;
 
@@ -21,9 +22,10 @@ use cells::Cells;
 use ooxml_xml::view::{attr, child, children, elements, local};
 use ooxml_xml::Element;
 
+pub use helpers::{helper_columns, helper_start, HelperCell, HelperColumn};
 pub use view::view;
 pub(crate) use written::fresh;
-pub use written::{helper_columns, helper_start, written, HelperColumn};
+pub use written::written;
 
 /// The header of the places' column, which names the series that carries the categories.
 pub(crate) const PLACE: &str = "Dot position";
