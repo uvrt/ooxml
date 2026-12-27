@@ -2,7 +2,8 @@
 //! exactly, as the slide shows it, that theme colour; the theme's font by its name the theme's,
 //! so that it follows the theme; a family the deck has not, the next one, else by its name;
 //! text that names none in the theme's default face for new text ([`Unnamed`]), where it has one --
-//! and a shape's element: its geometry, fill, outline and shadow, each stated, so that nothing of the theme's style for new shapes shows through.
+//! and a shape's element: its geometry, fill, outline and shadow, each stated, so that nothing of
+//! the theme's style for new shapes shows through.
 
 use super::super::emu;
 use super::{Kind, Node, WHERE};

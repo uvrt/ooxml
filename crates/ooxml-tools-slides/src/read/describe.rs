@@ -2,8 +2,8 @@
 //! pptx-agent 0.1.27's: its size; each slide's id, title, layout, shape count, content area
 //! and notes; its theme (colours, faces, roles, tints, table styles); its masters and layouts
 //! with their placeholders and own text; its properties; the problems it opened with; and its
-//! comment threads. The theme's default size and font for new text only where it has one
-//! ([`default_text`]). A master, layout or slide that states its own background gives it as
+//! comment threads. The size and font new text gets only where they are not 18 pt and the
+//! theme's body font ([`default_text`]). A master, layout or slide that states its own background gives it as
 //! written ([`stated_background`]; decision slide-background-tool-2026-12-15); a slide whose
 //! layout's name more than one layout has gives the background it shows, which its layout's
 //! name cannot lead to. A slide's content area is 0.1's `content_area` ([`content_area`]).

@@ -459,34 +459,6 @@ fn svg_text_is_measured_in_the_default_font() {
 }
 
 #[test]
-#[ignore = "TEMPORARY: writes the deck for PowerPoint"]
-fn dtext_deck_for_powerpoint() {
-    let s = session();
-    let doc = open(&s, &light_template());
-    let slide = ok(&s, "describe", json!({"doc": doc}))["data"]["slides"][0]["id"].clone();
-    let slide = slide.as_str().unwrap();
-    add(
-        &s,
-        &doc,
-        slide,
-        json!({"preset": "textbox", "name": "old box", "text": "Old words"}),
-    );
-    ok(
-        &s,
-        "ppt_set_theme",
-        json!({"doc": doc, "default_text": {"font": "theme", "size": 12}}),
-    );
-    add(
-        &s,
-        &doc,
-        slide,
-        json!({"preset": "textbox", "name": "our box", "text": "Our words"}),
-    );
-    let id = DocId::parse(&doc).unwrap();
-    std::fs::write(std::env::var("DTEXT_OUT").unwrap(), s.save(&id).unwrap()).unwrap();
-}
-
-#[test]
 fn a_slide_copied_to_another_deck_and_the_notes_keep_their_text() {
     let s = session();
     let from = open(&s, DECK);
