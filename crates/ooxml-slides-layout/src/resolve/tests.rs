@@ -385,14 +385,10 @@ fn an_edited_cell_put_in_place_is_as_on_the_slide_that_holds_it() {
 }
 
 fn descendant<'e>(element: &'e ooxml_xml::Element, name: &str) -> Option<&'e ooxml_xml::Element> {
-    let mut below = element.child_elements();
-    below.find_map(|e| {
-        if e.name().local() == name {
-            Some(e)
-        } else {
-            descendant(e, name)
-        }
-    })
+    if element.name().local() == name {
+        return Some(element);
+    }
+    element.child_elements().find_map(|e| descendant(e, name))
 }
 
 /// `resolve_table` of one cell gives that cell's text and fill as the whole slide gives them, and
