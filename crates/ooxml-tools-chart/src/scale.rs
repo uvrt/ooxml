@@ -11,6 +11,7 @@ use crate::ChartWords;
 use ooxml_chart::data::{
     chart_data, point_colour, series_elements, series_shows, shown_as_percentages, Point, Shows, Unreadable,
 };
+use ooxml_chart::dots::{self, State};
 use ooxml_chart::edit::SeriesFormat;
 use ooxml_tools::scales::ChartPoint;
 use ooxml_xml::view::child;
@@ -68,6 +69,17 @@ pub struct PointValue {
 /// # Errors
 /// [`Unreadable`]: a chart whose data the model cannot read.
 pub fn scale_points(root: &Element, series: Option<usize>) -> Result<Vec<PointValue>, Unreadable> {
+    let whole = ChartPoint::default();
+    if let State::Broken(why) = dots::state(root) {
+        let skip = Some(format!("a horizontal dot chart taken apart by hand: {why}"));
+        return Ok(vec![PointValue {
+            point: whole,
+            now: None,
+            skip,
+        }]);
+    }
+    let view = dots::view(root);
+    let root = view.as_ref().unwrap_or(root);
     let data = chart_data(root)?;
     let categories = category_names(&data);
     let (names, shows, percents) = (series_names(&data), series_shows(root), shown_as_percentages(root));
@@ -116,6 +128,8 @@ pub fn scale_points(root: &Element, series: Option<usize>) -> Result<Vec<PointVa
 /// with one series lists its points in the legend, as the picture shows.)
 #[must_use]
 pub fn coloured_series(root: &Element, address: &str, series: &[usize]) -> Vec<String> {
+    let view = dots::view(root);
+    let root = view.as_ref().unwrap_or(root);
     let names = chart_data(root).map(|data| series_names(&data)).unwrap_or_default();
     if series.is_empty() || names.len() < 2 {
         return Vec::new();
