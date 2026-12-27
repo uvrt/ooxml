@@ -54,7 +54,7 @@ fn changes_data(action: &DataAction) -> bool {
             | DataAction::SetValue { .. }
             | DataAction::AddCategory { .. }
             | DataAction::RemoveCategory { .. }
-            | DataAction::RenameCategory { .. }
+            | DataAction::RenameCategories { .. }
             | DataAction::RemoveSeries { .. }
             | DataAction::RenameSeries { .. }
     )
@@ -78,7 +78,7 @@ fn updated(before: &Map<String, Value>, action: &DataAction, names: Option<&[Str
         .map(|list| list.iter().filter_map(Value::as_object).cloned().collect())
         .unwrap_or_default();
     match action {
-        DataAction::RenameCategory { .. } => {
+        DataAction::RenameCategories { .. } => {
             after.shift_remove("categories");
         }
         DataAction::SetValues { series, .. } | DataAction::SetValue { series, .. } => {

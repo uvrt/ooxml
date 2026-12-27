@@ -3,7 +3,7 @@
 //! reads ([`series`]), the frame's bands, title and plot rectangle ([`frame`]), pies and
 //! of-pies ([`polar`]), radars ([`radar`]), cartesian charts ([`cartesian`]), scatter and bubble
 //! charts ([`scatter`]), marks, gridlines and axes ([`marks`]), the 3-D scene ([`scene`]),
-//! labels ([`labels`]), the legend
+//! labels ([`labels`]), names along an axis ([`names`]), the legend
 //! ([`legend`]) and the primitives every part draws with ([`primitives`]).
 //!
 //! A combination chart draws each of its plots as a *group*: the same builder with that
@@ -14,20 +14,27 @@
 //! chart.
 
 mod cartesian;
+mod errors;
 mod frame;
 mod labels;
 mod legend;
+mod lined;
 mod marks;
+mod names;
 mod polar;
 mod primitives;
 mod radar;
 mod scatter;
 mod scene;
+mod second;
 mod series;
 
 pub use primitives::{chart_text_body, chart_wrapped_text_body};
 
+use self::errors::Errors;
+use self::lined::MarkerLook;
 use super::data::{AxisScale, ChartData, ChartSeries};
+use super::parts::{ChartPart, TextPart};
 use super::scale::Scale;
 use super::text::{ChartFont, FontBox};
 use super::three_d::{Rect, Scene};
@@ -104,6 +111,8 @@ pub struct ChartInput<'a> {
 pub struct Laid {
     /// Its elements, in the frame's own space.
     pub elements: Vec<Element>,
+    /// Which part of the chart each text among them is, in their order.
+    pub texts: Vec<TextPart>,
     /// What it plots.
     pub data: ChartData,
     /// The 3-D kinds drawn flat.
@@ -128,6 +137,8 @@ pub(crate) struct Labels {
     pub colour: Option<Colour>,
     pub text: Option<ChartText>,
     pub show_range: bool,
+    /// The fill of its own box, which is not drawn.
+    pub fill: Option<Arc<Fill>>,
 }
 
 impl Labels {
@@ -174,6 +185,10 @@ impl LabelText {
 /// One series as drawn (`_Series`).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Series {
+    /// Its `c:idx` (`None`: none of the chart's, a surface's band).
+    pub index: Option<i64>,
+    /// The point it stands for in a legend of points.
+    pub point: Option<usize>,
     pub name: Option<String>,
     pub values: Vec<Option<f64>>,
     pub colour: Colour,
@@ -186,19 +201,23 @@ pub(crate) struct Series {
     pub vary_fills: Vec<Fill>,
     pub line: Option<Outline>,
     pub line_keyed: bool,
-    pub marker_symbol: Option<String>,
-    pub marker_size: f64,
-    pub marker_fill: Option<Fill>,
-    pub marker_outline: Option<Outline>,
+    pub marker: MarkerLook,
+    /// The points whose marker is not the series'.
+    pub point_markers: BTreeMap<i64, MarkerLook>,
+    /// The points whose line to them is not the series' (`None`: no line).
+    pub point_lines: BTreeMap<i64, Option<Outline>>,
     pub smooth: bool,
     pub labels: Option<Labels>,
     pub point_labels: BTreeMap<i64, Labels>,
     pub label_range: Vec<Option<String>>,
+    pub errors: Vec<Errors>,
 }
 
 impl Series {
     pub fn new(name: Option<String>, colour: Colour, fill: Option<Fill>, outline: Option<Outline>) -> Series {
         Series {
+            index: None,
+            point: None,
             name,
             values: Vec::new(),
             colour,
@@ -211,14 +230,14 @@ impl Series {
             vary_fills: Vec::new(),
             line: None,
             line_keyed: false,
-            marker_symbol: None,
-            marker_size: super::consts::DEFAULT_MARKER_SIZE_PT,
-            marker_fill: None,
-            marker_outline: None,
+            marker: MarkerLook::default(),
+            point_markers: BTreeMap::new(),
+            point_lines: BTreeMap::new(),
             smooth: false,
             labels: None,
             point_labels: BTreeMap::new(),
             label_range: Vec::new(),
+            errors: Vec::new(),
         }
     }
 
@@ -226,6 +245,14 @@ impl Series {
     pub fn labels_at(&self, index: usize) -> Option<&Labels> {
         let key = i64::try_from(index).unwrap_or(i64::MAX);
         self.point_labels.get(&key).or(self.labels.as_ref())
+    }
+
+    /// The label of point `index`, as a part of the chart.
+    pub fn label_at(&self, point: usize) -> ChartPart {
+        ChartPart::Label {
+            series: self.index,
+            point,
+        }
     }
 
     /// The outline of point `index`: its own, else the series'.
@@ -280,6 +307,8 @@ pub(crate) struct Beside {
     /// Under a manual plot layout, the plot and its axis labels' bands, which the axis titles
     /// stand off (chart-manual-layout-2026-12-09).
     pub titles: Option<Rect>,
+    /// How far the second pair's value axis stands left of the plot, and its other axis under it.
+    pub second: (f64, f64),
 }
 
 /// One plot of a combination chart, drawn by the shared builder in turn.
@@ -302,7 +331,12 @@ pub(crate) struct Builder<'a> {
     pub office: Arc<OfficeTables>,
     pub group: GroupState<'a>,
     pub beside: Beside,
+    /// How the first pair's names stand, as the frame left room for them.
+    pub names: Option<names::Names>,
     pub elements: Vec<Element>,
+    pub texts: Vec<TextPart>,
+    /// The part of the texts being drawn, and the fill its box states.
+    pub drawing: Option<(ChartPart, Option<Arc<Fill>>)>,
     pub axis_titles_not_drawn: Vec<String>,
 }
 
@@ -372,7 +406,10 @@ impl<'a> Builder<'a> {
             office: Arc::clone(&input.office),
             group: GroupState::default(),
             beside: Beside::default(),
+            names: None,
             elements: Vec::new(),
+            texts: Vec::new(),
+            drawing: None,
             axis_titles_not_drawn: Vec::new(),
         }
     }
@@ -468,6 +505,9 @@ impl<'a> Builder<'a> {
 
     /// The chart laid out.
     pub fn build(mut self) -> Laid {
+        if let Some(base) = self.combined_base() {
+            self.plot = base;
+        }
         let mut data = if self.is_radar() {
             self.build_radar()
         } else if self.is_of_pie() {
@@ -491,6 +531,7 @@ impl<'a> Builder<'a> {
         flattened.dedup();
         Laid {
             elements: self.elements,
+            texts: self.texts,
             data,
             flattened_three_d: flattened,
             default_title_wanted: self.group.default_title_wanted,

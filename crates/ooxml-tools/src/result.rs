@@ -104,6 +104,24 @@ impl Done {
             warnings: Vec::new(),
         }
     }
+
+    /// Takes each ref of `offered` that is not among the `kept` out of the data (`$card` there is
+    /// then empty): another caller has the name, and it would reach that caller's shape.
+    pub fn keeps_only(&mut self, offered: &[(String, String)], kept: &[(String, String)]) {
+        fn emptied(value: &mut Value, left: &[String]) {
+            match value {
+                Value::String(text) if left.contains(text) => text.clear(),
+                Value::Array(items) => items.iter_mut().for_each(|v| emptied(v, left)),
+                Value::Object(map) => map.values_mut().for_each(|v| emptied(v, left)),
+                _ => {}
+            }
+        }
+        let left = offered.iter().filter(|o| !kept.contains(o));
+        let left: Vec<String> = left.map(|(name, _)| format!("${name}")).collect();
+        if let (false, Some(data)) = (left.is_empty(), &mut self.data) {
+            emptied(data.json_mut(), &left);
+        }
+    }
 }
 
 /// Where a call's time went, in seconds, for the application.

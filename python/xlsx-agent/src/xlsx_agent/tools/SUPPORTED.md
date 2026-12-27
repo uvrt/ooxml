@@ -44,7 +44,7 @@ lacks).
 | `details.code` | under | means |
 |---|---|---|
 | `ambiguous_name` | ambiguous | a name that several tables, regions or sheet-scoped names hold |
-| `duplicate_key` | ambiguous | two rows share the key asked for |
+| `duplicate_key` | ambiguous | two rows share the key asked for, or have it but for leading zeros or a prefix |
 | `scoped_name` | not_found | a name that exists only on another sheet's scope |
 | `position_out_of_range` | not_found | a row position past the table's last row |
 | `no_header` | not_found | nothing at the header cell a region is detected at |

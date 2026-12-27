@@ -100,6 +100,10 @@ pub struct DataPoint {
     pub invert_if_negative: Option<bool>,
     /// `c:explosion`, percent of the radius.
     pub explosion: Option<f64>,
+    /// `c:marker`.
+    pub marker: Option<Marker>,
+    /// Whether it states a `c:spPr`, which stands in the series' place whole.
+    pub styled: bool,
 }
 
 /// `c:dLbls` (or one `c:dLbl`): what to print on or beside each point.
@@ -160,6 +164,8 @@ pub struct Marker {
     pub fill: Option<Fill>,
     /// Its outline.
     pub outline: Option<Outline>,
+    /// Whether it states a `c:spPr` (a point's stands in the series' place whole).
+    pub styled: bool,
 }
 
 /// `c:serLines` / `c:hiLowLines`: present means draw; `c:spPr` only styles.
@@ -228,6 +234,29 @@ pub struct Series {
     pub data_labels: Option<DataLabels>,
     /// `c15:datalabelsRange`'s cache, by point.
     pub label_range: Option<Vec<Option<String>>>,
+    /// `c:errBars`, in document order.
+    pub error_bars: Vec<ErrorBars>,
+}
+
+/// `c:errBars`: how far each point's error bar reaches.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ErrorBars {
+    /// `c:errDir` (`x` or `y`).
+    pub direction: Option<String>,
+    /// `c:errBarType` (`both`, `minus` or `plus`).
+    pub sides: Option<String>,
+    /// `c:errValType` (`fixedVal`, `percentage`, `stdDev`, `stdErr` or `cust`).
+    pub kind: Option<String>,
+    /// `c:noEndCap`.
+    pub no_end_cap: bool,
+    /// `c:val`.
+    pub value: Option<f64>,
+    /// `c:plus`'s numbers.
+    pub plus: Vec<Option<f64>>,
+    /// `c:minus`'s numbers.
+    pub minus: Vec<Option<f64>>,
+    /// `c:spPr`'s outline.
+    pub outline: Option<Outline>,
 }
 
 /// One `c:catAx` / `c:valAx` / `c:dateAx` / `c:serAx`.

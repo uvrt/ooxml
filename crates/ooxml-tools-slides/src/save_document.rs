@@ -33,8 +33,9 @@ use serde_json::{Map, Value};
 /// The formats a deck saves as.
 const DECK_FORMATS: [&str; 3] = ["pptx", "potx", "outline"];
 
-/// The facts a save lists when any are left (0.1's `UNRESOLVED`), in this order.
-const UNRESOLVED: [&str; 8] = [
+/// The facts a save lists when any are left (0.1's `UNRESOLVED`), in this order; `contrast` where
+/// the application has a minimum.
+const UNRESOLVED: [&str; 9] = [
     "overflows",
     "collisions",
     "off_slide",
@@ -43,6 +44,7 @@ const UNRESOLVED: [&str; 8] = [
     "small_text",
     "chart_title_font",
     "missing_slides",
+    "contrast",
 ];
 
 /// At most this many of each kind are listed (0.1's `UNRESOLVED_LISTED`).
@@ -93,7 +95,7 @@ pub fn save_document(args: &SaveDocument, call: &DeckCall<'_>, cancel: &dyn Canc
         }
     };
     stopped(cancel, "save_document")?;
-    let left = unresolved(call, deck);
+    let left = unresolved(call, deck, cancel)?;
     let mut summary = format!("Saved {} ({format}, {} bytes)", args.name, grouped(bytes.len()));
     let mut data = Map::new();
     if !left.is_empty() {
@@ -130,7 +132,7 @@ pub fn save_document(args: &SaveDocument, call: &DeckCall<'_>, cancel: &dyn Canc
 /// The facts still in the deck, every slide (0.1's `unresolved`): each kind's first
 /// [`LISTED`], its total beside it where there are more, and the chart title fonts' note,
 /// in `deck` (the call's, renumbered).
-fn unresolved(call: &DeckCall<'_>, deck: &Deck) -> Map<String, Value> {
+fn unresolved(call: &DeckCall<'_>, deck: &Deck, cancel: &dyn Cancel) -> Result<Map<String, Value>, ToolError> {
     let ids: Vec<u32> = deck.slides().iter().map(|s| s.id).collect();
     let found = facts(deck, &ids, call.measuring(), call.checking.minimums, Wanted::CHECKS);
     let mut left = Map::new();
@@ -146,12 +148,31 @@ fn unresolved(call: &DeckCall<'_>, deck: &Deck) -> Map<String, Value> {
             left.insert(format!("{kind}_total"), Value::from(entries.len()));
         }
     }
+    // the text below the application's minimum contrast, as a check lists it
+    let low = |minimum| {
+        let deck_call = DeckCall { deck, ..*call };
+        crate::check::contrast::contrast_json(&deck_call, &ids, minimum, cancel)
+    };
+    if let Some(found) = call.checking.contrast.map(low).transpose()? {
+        let total = crate::check::listed(&found, "contrast");
+        if let Some(entries) = found
+            .get("contrast")
+            .and_then(Value::as_array)
+            .filter(|e| !e.is_empty())
+        {
+            let entries: Vec<Value> = entries.iter().take(LISTED).cloned().collect();
+            if total > entries.len() {
+                left.insert("contrast_total".into(), Value::from(total));
+            }
+            left.insert("contrast".into(), Value::from(entries));
+        }
+    }
     if left.contains_key("chart_title_font") {
         if let Some(note) = found.get("chart_title_font_note") {
             left.insert("chart_title_font_note".into(), note.clone());
         }
     }
-    left
+    Ok(left)
 }
 
 /// `n` with its thousands grouped by commas (Python's `f"{n:,}"`).

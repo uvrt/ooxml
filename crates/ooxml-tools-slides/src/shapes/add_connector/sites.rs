@@ -141,6 +141,21 @@ impl Sited {
         Ok(best)
     }
 
+    /// Whether it is a group.
+    pub(super) fn is_group(&self) -> bool {
+        self.kind == "group"
+    }
+
+    /// Where a connector glued to its site towards `side` ends, EMU; `None` for a shape with
+    /// no sites, one a connector could not name, or a connector itself.
+    pub(super) fn gluable(&self, side: Side) -> Option<(i64, i64)> {
+        if self.kind == "connector" || self.raw_id("").is_err() {
+            return None;
+        }
+        let point = self.ends.get(self.site_towards(side, "", Vec::new).ok()?)?.point;
+        Some((whole(point.0), whole(point.1)))
+    }
+
     /// Its `cNvPr@id`, which a connector names it by (0.1's `_unique_raw_id`).
     ///
     /// # Errors

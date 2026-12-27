@@ -197,6 +197,23 @@ pub(super) fn read<'s>(env: &dyn ScaleEnv, scale: &'s Scale, value: &ScaleValue)
         Ok(step) => (Some(step), None),
         Err(why) => (None, Some(why)),
     };
+    if let Some(point) = &value.point {
+        let held = Held::Number(point.value);
+        let (step, why) = match scale.by {
+            // a scale of texts: a number is none of them, but as it is written
+            By::Text => due(scale.due(&held.said(locale), locale)),
+            _ => due(scale.due_value(&held, locale)),
+        };
+        let number = ooxml_base::pyfmt::number_text(point.value);
+        let number = number.replace('.', &locale.decimal_separator.to_string());
+        return Reading {
+            said: format!("{number}{}", if point.percent { "%" } else { "" }),
+            value: Some(held),
+            step,
+            why,
+            ..Reading::default()
+        };
+    }
     if !scale.labels {
         let (step, mut why) = due(scale.due(text, locale));
         if step.is_none() {
@@ -382,6 +399,9 @@ fn entry_of(value: &ScaleValue) -> Map<String, Value> {
     out.insert("target".into(), Value::from(value.target.as_str()));
     if let Some(given) = value.given.as_deref().filter(|g| !g.is_empty() && *g != value.target) {
         out.insert("from".into(), Value::from(given));
+    }
+    if let Some(point) = &value.point {
+        point.name_in(&mut out);
     }
     for (key, place) in &value.place {
         out.insert(key.clone(), place.clone());

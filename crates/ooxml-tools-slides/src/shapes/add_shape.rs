@@ -10,7 +10,7 @@
 //! Must not: check the deck after the edit (the format's checks) or commit (its editor does).
 
 use super::look::{effects_of, effects_said, fill_and_gradient, gradient_of, looked, Look};
-use super::{adjust, change_properties, fill_of, outline_of, outlined, says_nothing};
+use super::{adjust, change_properties, describe_shape, fill_of, outline_of, outlined, says_nothing};
 use crate::args::{AddShape, AddShapeItem, AddShapePreset};
 use crate::call::DeckCall;
 use crate::checks::Measuring;
@@ -197,6 +197,7 @@ impl AddShapeEdit<'_> {
         if text.is_some() || paragraphs.is_some() || item.frame.is_some() {
             self.write_new_text(working, &found, item, text, paragraphs.as_deref(), field)?;
         }
+        describe_shape(working, &host.part, &local, item.alt_text.as_deref())?;
         let look = new_look(item, field, warnings)?;
         looked(working, &found, "spPr", &look)?;
         if let Some(line) = item.line.as_ref().filter(|l| !says_nothing(l)) {
@@ -343,6 +344,7 @@ mod measure;
 mod path;
 
 pub use measure::measure;
+pub(super) use path::theme_of;
 
 #[cfg(test)]
 mod tests;

@@ -4,7 +4,8 @@
 //! refused), each slide's top-level shapes measured ([`measure`]) and matched
 //! (`ooxml_slides::matching`), compared with a 2 pt tolerance (`ooxml_slides::compare`),
 //! and the comparison paged by shape: [`COMPARE_PAGE`] a page, a quarter of that where a
-//! page would pass the reply's budget; `only` comes with the first page. A table is
+//! page would pass the reply's budget; `only` comes with the first page. Differences that are
+//! equal on several shapes are one entry, before the others (`ooxml_slides::compare::alike`). A table is
 //! compared inside, its rows as PowerPoint draws them (`crate::checks::slide_table_text_heights`).
 //!
 //! Must not: change the deck.
@@ -13,16 +14,17 @@ mod measure;
 
 use crate::args::{CompareSlides, CompareSlidesReference};
 use crate::call::DeckCall;
+use crate::check::without;
 use crate::checks::{slide_table_text_heights, Measuring};
 use crate::like_shapes::each_top_shape;
 use crate::place::slide_at;
 use crate::read::read_slides::slide_numbers;
 use ooxml_base::Cancel;
-use ooxml_slides::compare::{comparison_json, Group, Reference, Shape, REFERENCE, WITHIN};
+use ooxml_slides::compare::{compare, Comparison, Group, Reference, Shape, REFERENCE, WITHIN};
 use ooxml_slides::matching::{match_shapes, SlideShape};
 use ooxml_slides::{Deck, SlideEntry};
 use ooxml_tools::paging::page_list;
-use ooxml_tools::{python_chars, Done, Refusal, ToolError, TryCall, WayOut};
+use ooxml_tools::{python_chars, Done, Refusal, ToolError, WayOut};
 use serde_json::{json, Value};
 
 /// Shapes (groups of corresponding shapes that differ) in one page of a comparison.
@@ -52,7 +54,9 @@ pub(crate) fn compare_slides(args: &CompareSlides, call: &DeckCall<'_>, _: &dyn 
     let reference = expected
         .as_ref()
         .map(|(other, entry, prefix)| (*other, *entry, prefix.as_str()));
-    let mut data = comparison(deck, &targets, reference, WITHIN, call.measuring())?;
+    let found = comparison(deck, &targets, reference, WITHIN, call.measuring())?.grouped();
+    let (differing, alike) = (found.differing, found.alike_count());
+    let mut data = found.to_json();
     let Value::Object(map) = &mut data else {
         return Err(ToolError::internal(
             "a comparison that is no object",
@@ -66,16 +70,7 @@ pub(crate) fn compare_slides(args: &CompareSlides, call: &DeckCall<'_>, _: &dyn 
         Some(Value::Array(all)) => all,
         _ => Vec::new(),
     };
-    let first = TryCall {
-        tool: "ppt_compare_slides".into(),
-        arguments: call
-            .arguments
-            .iter()
-            .filter(|(k, _)| *k != "cursor")
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect(),
-        fill: Vec::new(),
-    };
+    let first = without(call, "cursor");
     let cursor = args.cursor.as_deref().filter(|c| !c.is_empty());
     let mut paged = page_list(&all, cursor, COMPARE_PAGE, first.clone())?;
     if python_chars(&Value::from(paged.0.clone())) > call.limits.result_chars.saturating_sub(MARGIN) {
@@ -86,11 +81,7 @@ pub(crate) fn compare_slides(args: &CompareSlides, call: &DeckCall<'_>, _: &dyn 
     if cursor.is_some() {
         map.remove("only");
     }
-    let near = shapes
-        .iter()
-        .flat_map(|s| s.get("differ").and_then(Value::as_array).into_iter().flatten())
-        .filter(|d| d.get("near").is_some())
-        .count();
+    let near = near_misses(&shapes);
     let matched = map.get("matched").and_then(Value::as_u64).unwrap_or_default();
     let against = map
         .get("reference")
@@ -102,9 +93,14 @@ pub(crate) fn compare_slides(args: &CompareSlides, call: &DeckCall<'_>, _: &dyn 
     } else {
         format!("{few} on few slides")
     };
+    let told = match alike {
+        0 => String::new(),
+        1 => "; the first entry is equal differences of several shapes".to_owned(),
+        n => format!("; the first {n} entries are equal differences of several shapes"),
+    };
     let summary = format!(
-        "Compared {count}{against}: {matched} shape(s) matched, {total} differ or are missing somewhere ({near} \
-         near-miss propert{} on this page), {tail}",
+        "Compared {count}{against}: {matched} shape(s) matched, {differing} differ or are missing somewhere ({near} \
+         near-miss propert{} on this page), {tail}{told}",
         if near == 1 { "y" } else { "ies" }
     );
     map.insert("shapes".into(), Value::from(shapes));
@@ -114,6 +110,19 @@ pub(crate) fn compare_slides(args: &CompareSlides, call: &DeckCall<'_>, _: &dyn 
     done.next_cursor = next;
     done.warnings = warnings;
     Ok(done)
+}
+
+/// How many properties of the shapes listed are near-misses: an entry of equal differences
+/// counts each of its shapes, those in `more` too.
+fn near_misses(shapes: &[Value]) -> usize {
+    let of = |entry: &Value| {
+        let differ = entry.get("differ").and_then(Value::as_array);
+        let near = differ.into_iter().flatten().filter(|d| d.get("near").is_some()).count();
+        let listed = entry.get("shapes").and_then(Value::as_array).map_or(1, Vec::len);
+        let more = entry.get("more").and_then(Value::as_u64).unwrap_or_default();
+        near * (listed + usize::try_from(more).unwrap_or_default())
+    };
+    shapes.iter().map(of).sum()
 }
 
 /// The slide a reference names (its deck, the slide, the prefix of its addresses); the
@@ -172,7 +181,7 @@ type Expected<'d> = (&'d Deck, &'d SlideEntry, String);
 
 /// The comparison of `targets` of `deck`, against `reference` (its deck, its slide and the
 /// prefix of its addresses) where given, near-misses `within` points, the text measured
-/// with `measuring` (0.1's `compare_slides(...).to_json()`).
+/// with `measuring`.
 ///
 /// # Errors
 /// An internal error for a slide the deck cannot read.
@@ -182,7 +191,7 @@ pub(crate) fn comparison(
     reference: Option<(&Deck, &SlideEntry, &str)>,
     within: f64,
     measuring: Measuring<'_>,
-) -> Result<Value, ToolError> {
+) -> Result<Comparison, ToolError> {
     let mut slides: Vec<(u32, Vec<(SlideShape, Shape)>)> = Vec::new();
     if let Some((other, entry, _)) = reference {
         slides.push((REFERENCE, measured(other, entry, measuring)?));
@@ -214,7 +223,7 @@ pub(crate) fn comparison(
         slide: entry.id,
         prefix,
     });
-    Ok(comparison_json(&groups, &ids, within, reference))
+    Ok(compare(&groups, &ids, within, reference))
 }
 
 /// The top-level shapes of `entry`, each as matching reads it and measured: the slide's

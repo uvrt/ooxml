@@ -605,6 +605,11 @@ placed value came from, the column, the rows placed (from 1, in the order placed
 
 The sources are also kept in the saved document: see the next paragraphs.
 
+`renames` (`[{"category": "K1", "text": "Access"}]`) shows categories by other labels than the
+source's, in `add` and, for a chart there, `rename_category`; one not found is reported and the
+rest renamed. A later `set_values` or `add_series` with `from` matches rows by the labels shown,
+so such a chart is given its values as `values`; the reply says so.
+
 **Keys compared loosely** (round 52, 0.110.0; `ooxml_edit.tools.loose_key`). Two sources
 often spell one key two ways -- `K7-12.3` in a document, `k7-12-03` in a workbook,
 `DOC-004.2` and `DOC-4.2`. `loose_key(text)` is the one rule every tool that matches keys
@@ -722,6 +727,12 @@ declares (`Tool.facts`: `ppt_set_text`'s texts and runs, a table's cells, `repla
   dataset, `d:total` for one value; `t:checks/N-1/rating` in another open document, the row
   read by its format's resolver (`t:checks/N-1`), `d2/t:...` naming the document. A key or
   column holding `/` is quoted, `'A/7'`.
+- A row's key that no row has as given finds the one row whose key differs by leading zeros
+  (`7`, `007`) or by a letter prefix (`12`, `R-12`), one of the two alone; the call warns with
+  the key asked for and the key used, and what the document keeps names the key used. Two or
+  more such rows are refused with them; an exact key always comes first, and a key without a
+  digit has no near one. The same holds for a `from` and for a read by key. Writes, joins,
+  filters and compares take keys exactly, and a table's `sync` as its `match` and `loose` say.
 - The text: as a table cell gets the value (the locale's decimal
   separator, at most 15 significant digits, a date in the locale's day order), a `percent`
   column's value as a percent; or through a number format after the address -- `:0`,
@@ -779,7 +790,10 @@ contrast ratio with the fill. `check(scale=...)` lists the values styled with th
 step, or none, and the one call that fixes them; nothing is stored in the document. In a deck
 a value written from a dataset may be one line of its shape (`ppt_tiles`: a name, then its
 score): its own text is the value. A shape with two such values the targets name is skipped,
-and so is one under `"show": "label"`, whose label would replace the whole text.
+and so is one under `"show": "label"`, whose label would replace the whole text. A deck's
+chart is a target too, point by point or one series (`<chart>/series0`): its entries name the
+`series` and `category`, and a point takes the fill alone, where it is seen (a bar, a slice, a
+marker). A target may be a `$ref` of the batch, in `check` too.
 
 **A step's label in place of its value** (0.87.0, production round 38). With `"show":
 "label"` the scale writes each step's `label` where its value was (every step needs one, no
@@ -1362,10 +1376,10 @@ application configuration that a format takes in its settings (`deck_format(asse
 and only then does the format offer a search tool and an `asset` argument, through
 `DocumentFormat.tools`: tools the toolbox adds after its own, one named like a toolbox tool
 replacing it in its place (it must serve that format's kind alone). A toolbox without a
-catalogue sends no definition for it. Any object with `search(query, limit)` (best first,
-`Asset`s or `{id, name, keywords}` mappings) and `get(id) -> (bytes, MIME type)` (`KeyError`
-when unknown) is a catalogue (`tools.AssetCatalogue`); `tools.FolderCatalogue(folder,
-index=None)` is a simple one over a folder and a JSON or CSV index:
+catalogue sends no definition for it. `deck_format` and `docx_format` take a folder with a
+JSON or CSV index, as its path or a `tools.FolderCatalogue(folder, index=None)`, and refuse
+any other object (`ValueError`): the Rust host reads the folder itself and calls no
+application object. The index:
 
 ```text
 index.json  [{"id": "arrow-up", "file": "arrows/arrow-up.svg", "name": "Arrow up",
@@ -1376,10 +1390,34 @@ index.csv   id,file,name,keywords
 
 `file` is required and stays inside the folder (no `..`, no absolute path, no link out of
 it); `id` defaults to the file's name without its extension, `name` to the id; keywords are
-a list or one string separated by `;` (or `,` in JSON). Search compares each word of the
+a list or one string separated by `;` (or `,` in JSON). A search compares each word of the
 query with the keywords and the words of the name and id -- whole word 3, start of a word
-2, part of one (three letters or more) 1 -- and keeps the assets that match every word,
-highest first. A format's tools use `assets.find(catalogue, query, limit)` (at most
+2, part of one (three letters or more) 1 -- highest first.
+
+The search tools (`ppt_find_asset`, `word_find_asset`) answer `query` with `{"assets": [{id,
+name, keywords}]}`, 10 unless `limit` says else (at most 50), or `queries` (at most 12, 5
+assets each unless `limit` says else, 100 in all) with `{"searches": [{"query", "assets"}]}`:
+
+- An asset that matches only some of the words comes after those that match all, with the
+  words it matched (`matched`). `more` counts the matches left out.
+- Words for the kind of file (icon, line, outline, solid, filled, glyph, symbol, pictogram,
+  picture, image, logo) are not required, but raise an asset that has them; a query of only
+  such words searches for them.
+- `style` (`line` or `outline`, `solid` or `filled`, `duotone`, `flat`) keeps the assets in that
+  style. A style is told by a folder's name in `file` (`line/target.svg`); where no folder tells
+  one, by the first or last word of the id or the file's name (`target-outline`) or a keyword
+  that is only a style word, if at least one asset in five has one. A query with nothing in
+  that style gets the others, with `other_style: true`; `full_in_other_styles` counts the
+  assets that match every word where the style has partial matches only. A style the catalogue
+  does not tell is said once (`style`), with the ones it does.
+- An empty answer names the catalogue's nearest words (`closest`), or its most used
+  (`most_used`).
+
+A tool set in Python has the plain search, which finds less: `FolderCatalogue.search(query,
+limit)` gives the assets that match every word and no others. Such a tool may take any object
+with `search(query, limit)` (best first, `Asset`s or `{id, name, keywords}` mappings) and
+`get(id) -> (bytes, MIME type)` (`KeyError` when unknown), the `tools.AssetCatalogue` protocol,
+with `assets.find(catalogue, query, limit)` (at most
 `assets.MAX_RESULTS`, a failing catalogue answered `refused`) and `assets.fetch(catalogue,
 id, limits, search_tool=...)` (`not_found` naming the search tool, an image only, within the
 session's blob and image limits).

@@ -12,7 +12,7 @@
 //! Must not: change the deck but through its editor.
 
 use crate::edit::DeckEditor;
-use crate::minimum::TextMinimums;
+use crate::minimum::{MinContrast, TextMinimums};
 use ooxml_fonts::OfficeTables;
 use ooxml_numfmt::{Locale, EN_US};
 use ooxml_slides::Deck;
@@ -189,6 +189,9 @@ pub struct DeckChecking<'a> {
     /// The application's minimum text size by kind of text (`deck_format(min_text_size=...)`):
     /// what `small_text` lists text below. Empty: no minimum.
     pub minimums: &'a TextMinimums,
+    /// The application's minimum contrast (`deck_format(min_contrast=...)`): what a check that
+    /// names none, a render's facts and a save hold text to. `None`: none.
+    pub contrast: Option<MinContrast>,
     /// The facts a check found of this version, kept by what it asked; `None`: none kept (a
     /// call made outside a session).
     pub memo: Option<&'a dyn CheckMemo>,
@@ -219,6 +222,7 @@ impl DeckChecking<'_> {
     /// No minimums, no memo.
     pub const NONE: DeckChecking<'static> = DeckChecking {
         minimums: &NO_MINIMUMS,
+        contrast: None,
         memo: None,
         faces: None,
         layouts: None,

@@ -63,7 +63,7 @@ from typing import Any, Callable, Mapping
 
 from .hosted import on_host
 from .registry import (ANY_ROLE, CORE, EDIT, RESOLVE, REVIEW, AliasWhen, Param, Tool, ToolGroup, array,
-                       boolean, build_schema, free_object, integer, number, obj, string)
+                       boolean, build_schema, free_object, integer, names_as, number, obj, string)
 
 #: What a scale's ``show`` takes: the value as written, or its step's label (round 38).
 SCALE_SHOW = ("value", "label")
@@ -137,6 +137,7 @@ class Spec:
                  reads: Callable[[Mapping[str, Any]], bool] | None = None,
                  aliases: Mapping[str, Any] | None = None, role: str | None = None,
                  action_roles: Mapping[str, str] | None = None,
+                 action_fields: Mapping[str, tuple[str, ...]] | None = None,
                  kind_fields: Mapping[str, tuple[str, ...]] | None = None,
                  kind_values: Mapping[str, Mapping[str, tuple[str, ...]]] | None = None,
                  kind_descriptions: Mapping[str, Mapping[str, str]] | None = None,
@@ -164,6 +165,8 @@ class Spec:
         #: The roles its calls need (:attr:`~.registry.Tool.role`).
         self.role = role
         self.action_roles = dict(action_roles or {})
+        #: The parameters only some actions take (:attr:`~.registry.Tool.action_fields`).
+        self.action_fields = {name: tuple(actions) for name, actions in (action_fields or {}).items()}
         #: The parameters that apply to some kinds only (:attr:`~.registry.Tool.kind_fields`):
         #: a library's toolbox is sent the tool without the others' parameters.
         self.kind_fields = {name: tuple(kinds) for name, kinds in (kind_fields or {}).items()}
@@ -197,6 +200,7 @@ class Spec:
                     datasets=self.datasets, sources=self.sources, facts=self.facts,
                     reads=self.reads,
                     aliases=self.aliases, role=self.role, action_roles=self.action_roles,
+                    action_fields=self.action_fields,
                     kind_fields=self.kind_fields, kind_values=self.kind_values,
                     kind_descriptions=self.kind_descriptions, kind_neutral=self.kind_neutral,
                     defaults=self.defaults)
@@ -249,7 +253,8 @@ def _scale(description: str, *, optional: bool, described: bool) -> Param:
     return obj({"steps": array(step, say("Lowest first: each a min, or each a value."),
                                min_items=least),
                 "targets": array(string(), say("Paragraphs, ranges, shapes, cells; a table's "
-                                               "column (/col1); {{d:x/*/y}} written values."),
+                                               "column (/col1); decks: a chart's points, or one "
+                                               "series' (/series0); {{d:x/*/y}} written values."),
                                  min_items=least),
                 "name": string(say("Names the styles: Score -> Score 1 Low. Default Step."),
                                optional=True),
@@ -472,7 +477,7 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
           "copies": _COPIES,
           # Round 36, R31: values styled by a scale's steps or not.
           "scale": _CHECK_SCALE},
-         refs=("slides[]",), documents=("doc", "copies[].reference.doc"),
+         refs=("slides[]", "scale.targets[]"), documents=("doc", "copies[].reference.doc"),
          # Round 23, V3: each library's toolbox is sent only its kind's parameters; a call
          # that passes another's still gets that handler's refusal (kept, as before).
          # contrast is both's since W-facts WF1 (the Rust core measures a document's).
@@ -510,7 +515,8 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
               "format_point", "set_series_type", "set_text_style", "set_point_labels"]),
           "chart_type": string("add: the kind of chart; set_series_type: line or column.",
                                enum=list(CHART_TYPES), optional=True),
-          "categories": array(string(), "add: category labels, in order.", optional=True),
+          "categories": array(string(or_integer=0), "add: category labels, in order; format_point: "
+                              "several points.", optional=True),
           "data": array(obj({"name": string(), "values": array(number(or_null=True)),
                              "type": string("line: drawn as a line (column charts).",
                                             enum=["column", "line"], optional=True),
@@ -523,14 +529,19 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
                           maximum=1584, optional=True),
           "number_format": string("add: the values'; show_data_labels: the labels'. Excel "
                                   "code, e.g. #,##0.0.", optional=True),
-          "series": string("Series name, or number from 0.", optional=True),
-          "category": string("Category label, or number from 0.", optional=True),
+          "series": string("Series name, or number from 0.", or_integer=0, optional=True),
+          "category": string("Category label, or number from 0.", or_integer=0, optional=True),
           "values": array(number(or_null=True), "One per category (set_values, add_series) "
                           "or series (add_category), null for a blank; add: scatter, bubble "
                           "x values.", optional=True),
           "value": number("set_value: the value; set_gap_width: % of a bar's width.",
                           optional=True),
           "text": string("New name, label or title; add: the chart title.", optional=True),
+          # Round 80: many categories relabelled in one call, also a new chart's from a source.
+          "renames": array(obj({"category": string("Label now, or number from 0."),
+                                "text": string("Label to show.")}),
+                           "add, rename_category: categories shown by other labels, e.g. codes "
+                           "of from.", or_map=True, optional=True),
           "axis": string("set_axis_title, set_axis_scale, set_gridlines; add with scale.",
                          enum=["category", "value", "x", "y"], optional=True),
           "scale": obj({"min": number(optional=True), "max": number(optional=True),
@@ -545,7 +556,8 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
           "gridlines": string("set_gridlines, add: which gridlines.",
                               enum=["none", "major", "minor", "both"], optional=True),
           "data_labels": boolean("add: values as labels.", optional=True),
-          "colors": array(string(), "add: series colours in order (pie: slices').",
+          "colors": array(string(), "add: series colours in order; one series or pie: one per value "
+                          "colours its points.",
                           optional=True),
           "style": obj({"fill": string(optional=True), "line": string(optional=True),
                         "line_width": number(optional=True),
@@ -581,11 +593,19 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
                                 optional=True),
           "blanks": string("How null values draw; span joins lines across. New charts: "
                            "gap.",
-                           enum=list(BLANKS), optional=True)},
+                           enum=list(BLANKS), optional=True),
+          # Round 80: dot charts that lie down, and the line to their dots.
+          "orientation": string("add dot; horizontal: category names down the side.",
+                                enum=["vertical", "horizontal"], optional=True),
+          "connector": string("add dot: a line from the axis to each dot, or from a category's "
+                              "lowest dot to its highest.", enum=["axis", "range"], optional=True)},
          group=MISC, mutates=True, refs=("target",), sources=("from",),
          reads=_reading_action,
          action_roles={"read": REVIEW},
-         aliases={"slide": AliasWhen("target", "action", "add"), "from_columns": "columns", "colours": "colors"}),
+         # (a reviewer only reads charts: it is not sent how a new one is drawn)
+         action_fields={"orientation": ("add",), "connector": ("add",)},
+         aliases={"slide": AliasWhen("target", "action", "add"), "from_columns": "columns", "colours": "colors",
+                  "category": names_as("category", "categories", any_list=True)}),
     # S12
     Spec("edit_smartart",
          "Change a SmartArt diagram's node text, or add and remove nodes. Returns the nodes.",
@@ -628,7 +648,8 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
          {"doc": _DOC,
           "scale": _SCALE,
           "preview": boolean("Report each value's step, change nothing.", optional=True)},
-         group=MISC, mutates=True, reads=lambda arguments: bool(arguments.get("preview"))),
+         group=MISC, mutates=True, refs=("scale.targets[]",),
+         reads=lambda arguments: bool(arguments.get("preview"))),
     # S15
     Spec("read_blob",
          "Read a text input blob (CSV, Markdown, plain text, JSON) a page at a time. Open "

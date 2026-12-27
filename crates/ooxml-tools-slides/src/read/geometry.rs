@@ -4,7 +4,7 @@
 //! (`ooxml_slides_layout::resolve::geometry`; a table's height its rows' as fitted,
 //! `fit_tables`), its fill and outline (the colour as written with the colour it resolves to), its gradient,
 //! shadow and soft edge (`effects`),
-//! its text's sizes and colours and its symbols (`symbols`), its connections, its picture's pixels
+//! its text's sizes, weight and colours and its symbols (`symbols`), its connections, its picture's pixels
 //! and its table's cells; a freeform's outline as the path data `ppt_add_shape` takes
 //! ([`outline`]), in the points of its `box`; a preset's stated adjustments ([`adjusted`]).
 //!
@@ -522,6 +522,14 @@ impl At<'_, '_> {
                 Value::Array(sizes.into_iter().map(Value::from).collect()),
             );
         }
+        for (key, set) in [
+            ("bold", styled(&runs, |r| r.bold)),
+            ("italic", styled(&runs, |r| r.italic)),
+        ] {
+            if let Some(set) = set {
+                data.insert(key.into(), set);
+            }
+        }
         let mut written: Vec<String> = Vec::new();
         for colour in runs.iter().filter(|r| r.has_text).filter_map(|r| r.written) {
             let text = colour_text(colour);
@@ -698,6 +706,20 @@ impl At<'_, '_> {
         } else if graphic.is_some_and(is_ole) {
             data.insert("ole".into(), Value::from(true));
         }
+    }
+}
+
+/// Whether the text of `runs` has a style: `true`, `mixed`, or nothing where none of it has.
+fn styled(
+    runs: &[crate::read::compact::Drawn<'_>],
+    has: impl Fn(&crate::read::compact::Drawn<'_>) -> bool,
+) -> Option<Value> {
+    // (white space shows no weight)
+    let shown = || runs.iter().filter(|r| r.has_text && r.weight > 0);
+    match (shown().any(&has), shown().all(&has)) {
+        (false, _) => None,
+        (true, true) => Some(Value::from(true)),
+        (true, false) => Some(Value::from("mixed")),
     }
 }
 

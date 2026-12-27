@@ -17,18 +17,26 @@
 //! removing it from the cells would leave the style's: a table style's East Asian or
 //! complex-script face, which no `font` writes over, is not weighed).
 //!
+//! In a deck whose theme has a default font for new text boxes or shapes
+//! (`ooxml_slides::default_text`), that face is the deck's choice where the default counts: not
+//! listed on a shape of its kind that is no placeholder, and what the fix gives for another
+//! face typed there.
+//!
 //! Must not: resolve a face (the resolver's `ResolvedRun`) or change the deck.
 
-use crate::read::sheet::Sheet;
+use crate::read::sheet::{Shape, Sheet};
 use ooxml_drawingml::read::theme::{FontCollection, FontScheme};
 use ooxml_fonts::fallback::{fallback_script, FallbackScript};
 use ooxml_fonts::OfficeTables;
+use ooxml_slides::default_text::{DefaultText, Made};
+use ooxml_slides::new_shapes::LINE_LIKE;
 use ooxml_slides::{Deck, SlideEntry};
 use ooxml_slides_layout::resolve::{Element, Kind, Layer as SheetLayer, ResolvedSlide, TableLook};
 use ooxml_slides_layout::text::{complex_script_name, east_asian_name, typeface, ResolvedBody, ResolvedRun};
 use ooxml_slides_layout::text_chain::{Layer, Source};
 use ooxml_slides_layout::{resolve_slide, SheetContext};
 use ooxml_text::script::is_cjk;
+use ooxml_xml::view::{attr, child};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -39,7 +47,7 @@ pub(crate) const PER_SLIDE: usize = 12;
 const CELLS: usize = 8;
 
 /// Said with the entries.
-pub(crate) const NOTE: &str = "non_theme_fonts: text in a face the slide types (source: run, paragraph, list style; or its table style) that is no theme font (+mj/+mn) and not the face its layout, master or theme gives it (replaces). Each fix is a ppt_format_text item: font theme takes the typed faces out so the text inherits again";
+const NOTE: &str = "non_theme_fonts: text in a face the slide types (source: run, paragraph, list style; or its table style) that is no theme font (+mj/+mn) and not the face its layout, master or theme gives it (replaces). Each fix is a ppt_format_text item: font theme takes the typed faces out so the text inherits again";
 
 /// Faces that set symbols, not words: text in them is glyph text, typed on purpose.
 const SYMBOL_FACES: [&str; 6] = [
@@ -50,6 +58,59 @@ const SYMBOL_FACES: [&str; 6] = [
     "Webdings",
     "Marlett",
 ];
+
+/// Added to [`NOTE`] where a fix gives the deck's default face ([`note`]).
+const DEFAULT_NOTE: &str = ". Where the theme has a default font for new text boxes or shapes (describe: theme.default_text), replaces and fix give that font";
+
+/// What is said with `entries` ([`typefaces_json`]'s).
+pub(crate) fn note<'v>(entries: impl IntoIterator<Item = &'v Value>) -> String {
+    let by_default = entries
+        .into_iter()
+        .filter_map(|entry| entry.get("fix")?.get("font")?.as_str())
+        .any(|font| font != THEME && !font.starts_with('+'));
+    let more = if by_default { DEFAULT_NOTE } else { "" };
+    format!("{NOTE}{more}")
+}
+
+/// The fix that takes a typed face out.
+const THEME: &str = "theme";
+
+/// The face the theme's default gives each new shape of `sheet` (slide `entry`'s) of its kind,
+/// by index path: none where the theme states none, or a pointer to a font of its own.
+fn default_faces(deck: &Deck, sheet: &Sheet, entry: &SlideEntry) -> HashMap<Vec<usize>, String> {
+    let theme = entry.master.as_deref().and_then(|master| deck.theme_of(master));
+    let Some(Ok(Some(theme))) = theme.map(|theme| deck.package().tree(theme)) else {
+        return HashMap::new();
+    };
+    let face = |made| {
+        DefaultText::of(theme.root(), made)
+            .face
+            .filter(|face| !face.starts_with('+'))
+    };
+    let (text_box, shape) = (face(Made::TextBox), face(Made::Shape));
+    if text_box.is_none() && shape.is_none() {
+        return HashMap::new();
+    }
+    let given = |s: &Shape<'_>| {
+        let boxed = child(s.element, "nvSpPr")
+            .and_then(|n| child(n, "cNvSpPr"))
+            .is_some_and(|p| matches!(attr(p, "txBox"), Some("1" | "true")));
+        if boxed {
+            text_box.clone()
+        } else if s.preset().is_some_and(|preset| LINE_LIKE.contains(&preset)) {
+            // (inserted as a line, which takes no default for shapes)
+            None
+        } else {
+            shape.clone()
+        }
+    };
+    sheet
+        .shapes()
+        .iter()
+        .filter(|s| s.kind() == "sp" && s.placeholder.is_none())
+        .filter_map(|s| Some((s.path.clone(), given(s)?)))
+        .collect()
+}
 
 /// One typed face found: where (the shape's address; a table's cell), the face, where it is
 /// set, what the template gives, and the font its fix writes.
@@ -87,16 +148,18 @@ pub(crate) fn slide_typefaces(deck: &Deck, office: &Arc<OfficeTables>, entry: &S
         .into_iter()
         .filter_map(|s| Some((s.path.clone(), format!("{}.{}", entry.id, s.local?))))
         .collect();
-    typefaces(&slide, context.fonts(), &ids)
+    typefaces((deck, entry, &sheet), &slide, context.fonts(), &ids)
 }
 
 /// The text in typed faces of `slide`'s own shapes and tables (`ids` their addresses by
 /// index path), in the slide's order, each found once per shape or cell, face and source.
 pub(crate) fn typefaces(
+    (deck, entry, sheet): (&Deck, &SlideEntry, &Sheet),
     slide: &ResolvedSlide,
     fonts: Option<&FontScheme>,
     ids: &HashMap<Vec<usize>, String>,
 ) -> Vec<Typed> {
+    let defaults = default_faces(deck, sheet, entry);
     let mut out: Vec<Typed> = Vec::new();
     let mut elements = Vec::new();
     walk(&slide.elements, &mut elements);
@@ -107,14 +170,15 @@ pub(crate) fn typefaces(
         match &element.kind {
             Kind::Shape(look) => {
                 if let Some(body) = &look.text {
-                    body_typefaces(body, fonts, (id, 0), None, &mut out);
+                    let default = defaults.get(&element.path).map(String::as_str);
+                    body_typefaces(body, (fonts, default), (id, 0), None, &mut out);
                 }
             }
             Kind::Table(look) => {
                 let cells = cells(look);
                 let of = cells.iter().filter(|(_, body)| has_text(body)).count();
                 for (cell, body) in cells {
-                    body_typefaces(body, fonts, (id, of), Some(cell), &mut out);
+                    body_typefaces(body, (fonts, None), (id, of), Some(cell), &mut out);
                 }
             }
             _ => {}
@@ -123,7 +187,7 @@ pub(crate) fn typefaces(
     out
 }
 
-fn walk<'s>(elements: &'s [Element], out: &mut Vec<&'s Element>) {
+pub(super) fn walk<'s>(elements: &'s [Element], out: &mut Vec<&'s Element>) {
     for element in elements {
         out.push(element);
         if let Kind::Group { children, .. } = &element.kind {
@@ -157,17 +221,17 @@ fn has_text(body: &ResolvedBody) -> bool {
 }
 
 /// The typed faces of `body`, held by `shape` (its address and its table's cells with text)
-/// or one of its cells.
+/// or one of its cells; `default`: the face the deck gives new shapes of its kind.
 fn body_typefaces(
     body: &ResolvedBody,
-    fonts: Option<&FontScheme>,
+    (fonts, default): (Option<&FontScheme>, Option<&str>),
     (shape, of): (&str, usize),
     cell: Option<String>,
     out: &mut Vec<Typed>,
 ) {
     for run in body.paragraphs.iter().flat_map(|p| &p.runs) {
         for slot in [Slot::Latin, Slot::EastAsian, Slot::Complex] {
-            let Some(found) = typed(run, slot, fonts) else {
+            let Some(found) = typed(run, slot, fonts, default) else {
                 continue;
             };
             let typed = Typed {
@@ -188,11 +252,12 @@ fn body_typefaces(
 
 /// `run`'s face in `slot` where the slide or its table style types it off the theme: the
 /// face, its source's name, what the template gives (as `+mn-lt Aptos` for a pointer) and
-/// the font its fix writes.
+/// the font its fix writes; `default`, where the deck has one for it, in the template's place.
 fn typed(
     run: &ResolvedRun,
     slot: Slot,
     fonts: Option<&FontScheme>,
+    default: Option<&str>,
 ) -> Option<(String, String, Option<String>, String)> {
     let p = &run.properties;
     let t = &run.template_faces;
@@ -241,6 +306,10 @@ fn typed(
     if template.as_ref().and_then(|(_, f)| f.as_deref()).is_some_and(same) {
         return None;
     }
+    if let (Some(default), Slot::Latin, true) = (default, slot, typed_here) {
+        let said = || default.to_owned();
+        return (!same(default)).then(|| (face.to_owned(), source.source_name(), Some(said()), said()));
+    }
     let replaces = template.as_ref().map(|(raw, expanded)| match expanded {
         Some(name) if raw.starts_with('+') => format!("{raw} {name}"),
         _ => (*raw).to_owned(),
@@ -252,7 +321,7 @@ fn typed(
             .filter(|raw| raw.starts_with('+'));
         pointer.unwrap_or("+mn-lt").to_owned()
     } else {
-        "theme".to_owned()
+        THEME.to_owned()
     };
     Some((face.to_owned(), source.source_name(), replaces, fix))
 }

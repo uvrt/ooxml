@@ -31,9 +31,9 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS) as toolbox:
 ```
 
 A toolbox holds decks beside Word documents (docx-agent's `TOOLS` and `FORMAT` with these): one
-Rust host holds both. The application's own settings of the format -- a minimum text size, an
-asset catalogue of icons and logos -- are `deck_format(min_text_size=..., assets=...)`, never tool
-arguments.
+Rust host holds both. The application's own settings of the format -- a minimum text size, a
+minimum contrast, an asset catalogue of icons and logos -- are `deck_format(min_text_size=...,
+min_contrast=..., assets=...)`, never tool arguments.
 
 ## Documentation
 

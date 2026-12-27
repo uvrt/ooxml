@@ -4,19 +4,22 @@
 //!
 //! Must not: draw labels or the legend.
 
+use super::cartesian::Along;
+use super::errors::ErrorSpot;
+use super::lined::Placed;
 use super::series::{minor_tick_values, tick_values};
 use super::{at, blanks_as, percent_totals, Builder, Prism, Series};
 use crate::layout::consts::{
-    marker_preset, DEFAULT_AREA_CROSS_BETWEEN, DEFAULT_AXIS_COLOR, DEFAULT_AXIS_LINE_EMU, DEFAULT_DOWN_BAR_FILL,
-    DEFAULT_GAP_WIDTH, DEFAULT_UP_BAR_FILL, DEFAULT_UP_DOWN_GAP_WIDTH, INVERTED_BAR_OUTLINE_EMU, MIN_BAR_SLOTS,
-    TICK_MAJOR_ASCENT, TICK_MINOR_ASCENT,
+    DEFAULT_AREA_CROSS_BETWEEN, DEFAULT_AXIS_COLOR, DEFAULT_AXIS_LINE_EMU, DEFAULT_DOWN_BAR_FILL, DEFAULT_GAP_WIDTH,
+    DEFAULT_UP_BAR_FILL, DEFAULT_UP_DOWN_GAP_WIDTH, INVERTED_BAR_OUTLINE_EMU, MIN_BAR_SLOTS, TICK_MAJOR_ASCENT,
+    TICK_MINOR_ASCENT,
 };
 use crate::layout::paths::{split_runs, Point};
 use crate::layout::scale::Scale;
 use crate::layout::sources::{tick_marks, tick_span};
 use crate::layout::text::ChartFont;
 use crate::layout::three_d::Rect;
-use crate::model::Axis;
+use crate::model::{flat_chart_kind, Axis, Plot};
 use ooxml_base::pynum::{py_max, py_min};
 use ooxml_drawingml::drawable::{Colour, Fill, Outline};
 
@@ -38,6 +41,15 @@ struct Bar {
     size: f64,
     start: f64,
     end: f64,
+}
+
+/// Where a bar of `value` starts and ends on the stack whose positive and negative ends are
+/// `bases`, which it moves.
+fn stack(bases: &mut (f64, f64), value: f64) -> (f64, f64) {
+    let base = if value >= 0.0 { &mut bases.0 } else { &mut bases.1 };
+    let start = *base;
+    *base += value;
+    (start, *base)
 }
 
 impl<'a> Builder<'a> {
@@ -137,6 +149,7 @@ impl<'a> Builder<'a> {
         let percent = grouping == "percentStacked";
         let totals = if percent { Some(percent_totals(series)) } else { None };
         let base = self.bar_base(scale);
+        let mut spots: Vec<Vec<ErrorSpot>> = vec![Vec::new(); series.len()];
         if self.draws_a_scene() {
             self.group.prisms = Some(Vec::new());
         }
@@ -149,7 +162,7 @@ impl<'a> Builder<'a> {
                 rect.left + place as f64 * band
             };
             let centre = band_start + band / 2.0;
-            let (mut positive_base, mut negative_base) = (0.0, 0.0);
+            let mut bases = (0.0, 0.0);
             for (order, item) in series.iter().enumerate() {
                 let mut value = match at(&item.values, point) {
                     Some(v) => v,
@@ -161,13 +174,7 @@ impl<'a> Builder<'a> {
                     value = if total == 0.0 { 0.0 } else { value / total };
                 }
                 let (start, end, mut slot) = if stacked {
-                    let start = if value >= 0.0 { positive_base } else { negative_base };
-                    let end = start + value;
-                    if value >= 0.0 {
-                        positive_base = end;
-                    } else {
-                        negative_base = end;
-                    }
+                    let (start, end) = stack(&mut bases, value);
                     (start, end, 0)
                 } else {
                     (base, value, order)
@@ -179,6 +186,10 @@ impl<'a> Builder<'a> {
                 let mut offset = centre - cluster / 2.0 + slot as f64 * step;
                 if self.categories_reversed() {
                     offset = 2.0 * centre - offset - bar_size;
+                }
+                if let Some(spots) = spots.get_mut(order) {
+                    let total = totals.as_ref().and_then(|t| t.get(point)).copied();
+                    spots.push(ErrorSpot::new(point, offset + bar_size / 2.0, end, total));
                 }
                 self.bar(
                     rect,
@@ -196,6 +207,8 @@ impl<'a> Builder<'a> {
             }
         }
         self.paint_prisms();
+        let along = if horizontal { Along::X } else { Along::Y };
+        self.draw_value_errors(rect, series, &spots, (along, scale));
     }
 
     /// Areas: each series' band from its base (stacked on the ones before it).
@@ -210,7 +223,9 @@ impl<'a> Builder<'a> {
         let totals = if percent { Some(percent_totals(series)) } else { None };
         let zero = self.value_to_y(rect, 0.0, scale);
         let mut bases = vec![0.0; categories.len()];
+        let mut errors: Vec<Vec<ErrorSpot>> = Vec::new();
         for item in series {
+            let mut spots = Vec::new();
             let mut run: Vec<Option<(f64, f64, f64)>> = Vec::new();
             for index in 0..categories.len() {
                 let mut value = match at(&item.values, index) {
@@ -238,8 +253,17 @@ impl<'a> Builder<'a> {
                 } else {
                     (self.value_to_y(rect, value, scale), zero)
                 };
-                run.push(Some((xs.get(index).copied().unwrap_or(0.0), top, bottom)));
+                let across = xs.get(index).copied().unwrap_or(0.0);
+                let total = totals.as_ref().and_then(|t| t.get(index)).copied();
+                let drawn = if stacked {
+                    bases.get(index).copied().unwrap_or(0.0)
+                } else {
+                    value
+                };
+                spots.push(ErrorSpot::new(index, across, drawn, total));
+                run.push(Some((across, top, bottom)));
             }
+            errors.push(spots);
             for stretch in split_runs(&run) {
                 if stretch.len() < 2 {
                     continue;
@@ -249,6 +273,7 @@ impl<'a> Builder<'a> {
                 self.polygon(&points, item.fill.clone(), item.outline.clone());
             }
         }
+        self.draw_value_errors(rect, series, &errors, (Along::Y, scale));
     }
 
     /// Lines with their markers.
@@ -259,7 +284,8 @@ impl<'a> Builder<'a> {
         let xs = self.category_positions(rect, categories.len());
         let blanks = blanks_as(self.chart.display_blanks_as.as_deref(), false);
         for item in series {
-            let mut points: Vec<Option<Point>> = Vec::new();
+            let mut points: Vec<Option<Placed>> = Vec::new();
+            let mut spots = Vec::new();
             for index in 0..categories.len() {
                 let value = match at(&item.values, index) {
                     Some(v) => v,
@@ -270,27 +296,16 @@ impl<'a> Builder<'a> {
                         continue;
                     }
                 };
-                points.push(Some((
-                    xs.get(index).copied().unwrap_or(0.0),
-                    self.value_to_y(rect, value, scale),
-                )));
+                let x = xs.get(index).copied().unwrap_or(0.0);
+                points.push(Some((index, (x, self.value_to_y(rect, value, scale)))));
+                spots.push(ErrorSpot::new(index, x, value, None));
             }
-            if let Some(line) = &item.line {
-                for run in split_runs(&points) {
-                    if run.len() > 1 {
-                        self.polyline(&run, line, item.smooth);
-                    }
-                }
-            }
-            for point in points.iter().flatten() {
-                if item.marker_symbol.is_some() {
-                    self.marker(*point, item);
-                }
-            }
+            self.draw_errors(rect, item, false, &spots, (Along::Y, scale));
+            self.draw_lined(&split_runs(&points), &points, item, item.smooth);
         }
     }
 
-    /// A stock chart's high-low lines.
+    /// A stock or line chart's high-low lines (a line chart's under its markers).
     pub fn draw_hi_low_lines(&mut self, rect: Rect, series: &[Series], categories: &[String], scale: Scale) {
         let Some(lines) = &self.plot.hi_low_lines else { return };
         if series.len() < 2 || categories.is_empty() {
@@ -378,7 +393,9 @@ impl<'a> Builder<'a> {
             .and_then(|a| a.cross_between.clone())
             .filter(|c| !c.is_empty());
         stated.unwrap_or_else(|| {
-            if self.is_area() || self.is_surface() {
+            // (an area drawn with bars or a line stands in their bands)
+            let banded = |p: &&Plot| matches!(flat_chart_kind(&p.kind), "barChart" | "lineChart");
+            if self.is_surface() || (self.is_area() && !self.drawn_plots().iter().any(banded)) {
                 DEFAULT_AREA_CROSS_BETWEEN
             } else {
                 "between"
@@ -431,14 +448,6 @@ impl<'a> Builder<'a> {
         } else {
             index
         }
-    }
-
-    /// A marker at `centre`.
-    pub fn marker(&mut self, centre: Point, item: &Series) {
-        let half = item.marker_size / 2.0;
-        let rect = Rect::new(centre.0 - half, centre.1 - half, centre.0 + half, centre.1 + half);
-        let preset = marker_preset(item.marker_symbol.as_deref().unwrap_or("")).unwrap_or("ellipse");
-        self.rect(rect, item.marker_fill.clone(), item.marker_outline.clone(), preset);
     }
 
     fn bar(&mut self, rect: Rect, item: &Series, bar: &Bar, scale: Scale, horizontal: bool) {
@@ -641,7 +650,7 @@ impl<'a> Builder<'a> {
         )
     }
 
-    fn category_tick_positions(
+    pub(super) fn category_tick_positions(
         &self,
         origin: f64,
         length: f64,

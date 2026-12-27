@@ -7,18 +7,22 @@
 //! layout facts about the shapes the call touched (`layout`, judged by
 //! `ooxml_slides_layout::layout_facts`) and their text in faces typed off the theme
 //! (`non_theme_fonts`, [`typefaces`]) and symbols typed as their text (`latin_symbols`,
-//! [`glyphs`]) and words cut in two for want of width (`broken_word`), both of every shape on a check; the validation delta beside them; and a shape's fit
+//! [`glyphs`]), the text it left in low contrast ([`contrast`]), bold in faces that have none (`no_bold`) and words cut in two for want of width (`broken_word`), both of every shape on a check; the validation delta beside them; and a shape's fit
 //! as a reply states it ([`fit_json`], [`shape_fit`]).
 //!
 //! Must not: measure (`ooxml_slides_layout::checks` does) or change the deck.
 
+use crate::check::contrast::Shown;
 use crate::minimum::{TextMinimums, TEXT_KINDS};
 use crate::read::sheet::Sheet;
 use crate::slide_refs::{missing_slides, LISTED_NUMBERS, MISSING_SLIDES_NOTE};
 pub(crate) use broken::broken_json;
 use broken::{broken_words, wrote_at};
+pub use contrast::ContrastAsked;
 use ooxml_base::pyfmt::fixed6_trimmed;
 use ooxml_base::pyfmt::round2;
+use ooxml_drawingml::layout::table::TableNeeds;
+use ooxml_drawingml::tree::Table;
 use ooxml_fonts::{FaceResolver, OfficeTables};
 use ooxml_numfmt::{Locale, EN_US};
 use ooxml_render::TableMeasurer;
@@ -28,11 +32,11 @@ use ooxml_slides_layout::checks::row_slack::RowSlack;
 use ooxml_slides_layout::checks::{empty_placeholders, slide_report_with, Autofit, FitFacts, Problem, SlideReport};
 use ooxml_slides_layout::faces::{deck_measure, FaceMemo};
 use ooxml_slides_layout::fields::Clock;
-use ooxml_slides_layout::fit::Broken;
+use ooxml_slides_layout::fit::{fit_table, Broken, OneTable};
 use ooxml_slides_layout::laid::{KeptLayouts, LayoutMemo};
 use ooxml_slides_layout::layout_facts::{layout_facts, LayoutFact};
 use ooxml_slides_layout::measured_items;
-use ooxml_slides_layout::{resolve_slide, Fitting, ResolvedSlide, SheetContext};
+use ooxml_slides_layout::{resolve_slide, resolve_table, Fitting, OnlyCells, ResolvedSlide, SheetContext};
 use ooxml_tools::problems::Validation;
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -127,6 +131,9 @@ pub fn fit_json(fit: &FitFacts) -> Value {
     out.insert("lines".into(), Value::from(fit.lines.clone()));
     if fit.overflows() {
         out.insert("overflow".into(), pt(fit.overflow as f64));
+        if let Some(told) = &fit.room {
+            room::room_into(told, true, &mut out);
+        }
     } else if fit.overflow > 0 {
         out.insert("within_allowance".into(), pt(fit.overflow as f64));
         out.insert("allowance".into(), pt(fit.slack as f64));
@@ -240,6 +247,9 @@ struct Measured {
     latin: Vec<glyphs::LatinSymbols>,
     /// The text in typed faces of the shapes the call touched.
     typed: Vec<Typed>,
+    /// Bold text in faces with no bold, by shape: of every shape on a check, of the shapes the
+    /// call touched after a change.
+    boldless: Vec<(String, String)>,
     /// The words cut in two, each with its shape's or its cell's address: of every shape on a check,
     /// of what the call touched after a change.
     broken: Vec<(String, Broken)>,
@@ -287,7 +297,19 @@ impl Wanted {
     };
 }
 
-fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measured> {
+/// The shapes `touched` on the slide `entry` (a paragraph's or a run's address names its shape).
+fn shapes_on(entry: &SlideEntry, touched: &[String]) -> Vec<String> {
+    let on = touched.iter().filter(|a| slide_id_of(a) == Some(entry.id));
+    on.map(|a| a.split('/').next().unwrap_or_default().to_owned()).collect()
+}
+
+/// `entry` measured for what is `asked`, its text in low contrast gathered in `told`, where asked.
+fn measure(
+    deck: &Deck,
+    entry: &SlideEntry,
+    asked: &Asked<'_>,
+    told: Option<&mut contrast::Told<'_>>,
+) -> Option<Measured> {
     let slide = resolve_slide(deck, asked.measuring.office, entry).ok()??;
     let context = SheetContext::new(deck, asked.measuring.office, &entry.part).ok()??;
     let measure = asked.measuring.measure(deck);
@@ -302,6 +324,14 @@ fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measure
         .into_iter()
         .filter_map(|s| Some((s.path.clone(), format!("{}.{}", entry.id, s.local?))))
         .collect();
+    if let Some(told) = told {
+        told.slide(Shown {
+            entry,
+            slide: &slide,
+            context: &context,
+            sheet: &sheet,
+        });
+    }
     let names = Names::new(deck, entry);
     let found = charts::charts(deck, &entry.part, entry.id);
     let defaults = deck.properties().default_text_style.as_ref();
@@ -320,13 +350,7 @@ fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measure
         .collect();
     let overrides = size_overrides(&slide, &ids);
     let glyphs = glyphs::missing_glyphs(&slide, asked.measuring.office, &ids);
-    // the shapes touched on this slide (a paragraph's or a run's address names its shape)
-    let on_slide: Vec<String> = asked
-        .touched
-        .iter()
-        .filter(|a| slide_id_of(a) == Some(entry.id))
-        .map(|a| a.split('/').next().unwrap_or_default().to_owned())
-        .collect();
+    let on_slide = shapes_on(entry, asked.touched);
     let mut latin = glyphs::latin_symbols(&slide, asked.measuring.office, &ids);
     if !asked.touched.is_empty() {
         latin.retain(|l| on_slide.iter().any(|s| l.at.split('/').next() == Some(s.as_str())));
@@ -334,10 +358,12 @@ fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measure
     let typed = if on_slide.is_empty() {
         Vec::new()
     } else {
-        let mut found = typefaces(&slide, context.fonts(), &ids);
+        let mut found = typefaces((deck, entry, &sheet), &slide, context.fonts(), &ids);
         found.retain(|t| on_slide.contains(&t.shape));
         found
     };
+    let told = (!asked.touched.is_empty()).then_some(on_slide.as_slice());
+    let boldless = no_bold::no_bold(&slide, &asked.measuring.resolver(deck), &ids, told);
     let mut broken = broken_words(&report, &ids);
     if let Some(wrote) = asked.wrote {
         broken.retain(|(at, _)| wrote_at(wrote, at));
@@ -361,6 +387,7 @@ fn measure(deck: &Deck, entry: &SlideEntry, asked: &Asked<'_>) -> Option<Measure
         glyphs,
         latin,
         typed,
+        boldless,
         broken,
     })
 }
@@ -418,9 +445,8 @@ pub fn shape_lines(deck: &Deck, address: &str, measuring: Measuring<'_>) -> Opti
 #[must_use]
 pub fn table_text_heights(deck: &Deck, address: &str, measuring: Measuring<'_>) -> Option<Vec<i64>> {
     measured_shape(deck, address, measuring, |fitting, slide, _, path| {
-        let (_, tables) = ooxml_slides_layout::fit::fit_bodies_and_tables_with_text(fitting, slide);
-        let fit = tables.into_iter().find(|t| t.path == path)?;
-        Some(whole_rows(&fit.text_heights?))
+        let table = fit_table(fitting, slide, path)?;
+        Some(whole_rows(&table.fit.text_heights()))
     })
 }
 
@@ -438,11 +464,33 @@ pub fn slide_table_text_heights(
     };
     let fonts = measuring.measure(deck);
     let fitting = measuring.fitting(deck, entry, &fonts);
-    let (_, tables) = ooxml_slides_layout::fit::fit_bodies_and_tables_with_text(&fitting, &slide);
+    let (_, tables) = ooxml_slides_layout::fit::fit_bodies_and_tables(&fitting, &slide);
     tables
         .into_iter()
-        .filter_map(|table| Some((table.path, whole_rows(&table.text_heights?))))
+        .map(|table| {
+            let heights = whole_rows(&table.text_heights());
+            (table.path, heights)
+        })
         .collect()
+}
+
+/// What the cells of the table `address` names need, by which any of its rows' heights follows
+/// ([`row_heights`]); `None` where it is no table on a slide.
+#[must_use]
+pub fn table_needs(deck: &Deck, address: &str, measuring: Measuring<'_>) -> Option<TableNeeds> {
+    measured_shape(deck, address, measuring, |fitting, slide, _, path| {
+        Some(fit_table(fitting, slide, path)?.fit.needs)
+    })
+}
+
+/// Each row's height, EMU, as PowerPoint draws a table whose cells need `needs` and whose rows
+/// state `stated`.
+#[must_use]
+#[allow(clippy::cast_precision_loss, reason = "a row's EMU are far below 2^53")]
+pub fn row_heights(needs: &TableNeeds, stated: &[i64]) -> Vec<i64> {
+    let stated: Vec<f64> = stated.iter().map(|h| *h as f64).collect();
+    let heights: Vec<f64> = needs.heights(&stated).iter().map(|h| h.height).collect();
+    whole_rows(&heights)
 }
 
 /// Rows' heights as whole EMU, rounded half to even, none below 0.
@@ -453,12 +501,38 @@ fn whole_rows(heights: &[f64]) -> Vec<i64> {
 
 /// What `measure` makes of the shape `address` names on a slide: the slide resolved and
 /// fitted, and the shape's index path.
-fn measured_shape<T>(
+pub(crate) fn measured_shape<T>(
     deck: &Deck,
     address: &str,
     measuring: Measuring<'_>,
     measure: impl FnOnce(&Fitting<'_>, &ResolvedSlide, &SheetContext<'_>, &[usize]) -> Option<T>,
 ) -> Option<T> {
+    let (entry, path) = place_of(deck, address)?;
+    let slide = resolve_slide(deck, measuring.office, entry).ok()??;
+    let context = SheetContext::new(deck, measuring.office, &entry.part).ok()??;
+    let fonts = measuring.measure(deck);
+    let fitting = measuring.fitting(deck, entry, &fonts);
+    measure(&fitting, &slide, &context, &path)
+}
+
+/// What `measure` makes of the table `address` names on a slide, laid out with those of its
+/// cells `only` names: nothing else of the slide is resolved.
+pub(crate) fn measured_table<T>(
+    deck: &Deck,
+    address: &str,
+    only: impl FnOnce(&Table) -> OnlyCells,
+    measuring: Measuring<'_>,
+    measure: impl FnOnce(&OneTable<'_>) -> Option<T>,
+) -> Option<T> {
+    let (entry, path) = place_of(deck, address)?;
+    let slide = resolve_table(deck, measuring.office, entry, &path, only).ok()??;
+    let fonts = measuring.measure(deck);
+    let fitting = measuring.fitting(deck, entry, &fonts);
+    measure(&fit_table(&fitting, &slide, &path)?)
+}
+
+/// The slide of the shape `address` names, and the shape's index path.
+fn place_of<'d>(deck: &'d Deck, address: &str) -> Option<(&'d SlideEntry, Vec<usize>)> {
     let entry = deck.slide(slide_id_of(address)?)?;
     if address.contains('/') || !address.contains('.') {
         return None;
@@ -474,11 +548,7 @@ fn measured_shape<T>(
                 .is_some_and(|local| format!("{}.{local}", entry.id) == wanted)
         })?
         .path;
-    let slide = resolve_slide(deck, measuring.office, entry).ok()??;
-    let context = SheetContext::new(deck, measuring.office, &entry.part).ok()??;
-    let fonts = measuring.measure(deck);
-    let fitting = measuring.fitting(deck, entry, &fonts);
-    measure(&fitting, &slide, &context, &path)
+    Some((entry, path))
 }
 
 /// The checks after a call that touched `touched` (the addresses it changed or made: a
@@ -493,10 +563,23 @@ pub fn deck_checks(
     minimums: &TextMinimums,
     checked: (&Validation, &[Value]),
 ) -> Map<String, Value> {
+    let minimums = Minimums {
+        text: minimums,
+        contrast: None,
+    };
     deck_checks_of(deck, (touched, touched), measuring, minimums, checked)
 }
 
-/// [`deck_checks`], the words cut in two (`broken_word`) told only of `wrote`: the shapes and cells
+/// The application's minimums a changing call's checks hold its text to.
+#[derive(Clone, Copy)]
+pub struct Minimums<'a> {
+    /// Its sizes.
+    pub text: &'a TextMinimums,
+    /// Its contrast (`None`: no minimum, or the call changed nothing).
+    pub contrast: Option<ContrastAsked<'a>>,
+}
+
+/// [`deck_checks`], with the text the call left hard to read (`contrast`), and the words cut in two (`broken_word`) told only of `wrote`: the shapes and cells
 /// the call wrote and the slides it made (`s:257`, every shape of it), for a slide or a template it
 /// touched otherwise holds words that were cut before it.
 #[must_use]
@@ -504,7 +587,10 @@ pub fn deck_checks_of(
     deck: &Deck,
     (touched, wrote): (&[String], &[String]),
     measuring: Measuring<'_>,
-    minimums: &TextMinimums,
+    Minimums {
+        text: minimums,
+        contrast,
+    }: Minimums<'_>,
     (validate, renumbered): (&Validation, &[Value]),
 ) -> Map<String, Value> {
     let mut out = Map::new();
@@ -540,6 +626,7 @@ pub fn deck_checks_of(
     if !affects.is_empty() {
         out.insert("affects".into(), Value::Object(affects));
     }
+    let mut told = contrast.map(|asked| contrast::Told::new(deck, measuring, asked));
     let mut facts = Facts::default();
     // layout facts slide by slide in the order the call touched them, at most LAYOUT_LIMIT
     let mut layout: Vec<(u32, Vec<LayoutFact>)> = Vec::new();
@@ -553,7 +640,7 @@ pub fn deck_checks_of(
             layout_limit: wanted,
             boxes: false,
         };
-        if let Some(measured) = measure(deck, entry, &asked) {
+        if let Some(measured) = measure(deck, entry, &asked, told.as_mut()) {
             facts.add(&measured);
             layout.push((entry.id, measured.layout));
         }
@@ -561,6 +648,10 @@ pub fn deck_checks_of(
     facts.minimums = minimums.clone();
     facts.gone = missing_slides(deck, &wanted);
     facts.into(&mut out, Wanted::CHECKS);
+    if let Some(mut told) = told {
+        told.others(&wanted);
+        told.into(&mut out);
+    }
     let listed = listed_layout(touched, &layout);
     if !listed.is_empty() {
         out.insert("layout".into(), Value::from(listed));
@@ -637,7 +728,7 @@ pub fn facts(
         ..Facts::default()
     };
     for entry in ids.iter().filter_map(|id| deck.slide(*id)) {
-        if let Some(measured) = measure(deck, entry, &asked) {
+        if let Some(measured) = measure(deck, entry, &asked, None) {
             facts.add(&measured);
         }
     }
@@ -672,6 +763,7 @@ struct Facts {
     glyphs: Vec<glyphs::MissingGlyph>,
     latin: Vec<glyphs::LatinSymbols>,
     typed: Vec<Typed>,
+    boldless: Vec<(String, String)>,
     broken: Vec<(String, Broken)>,
     /// The slide numbers written by reference whose slide is gone (`missing_slides`).
     gone: Vec<Value>,
@@ -686,6 +778,7 @@ impl Facts {
         self.glyphs.extend(measured.glyphs.iter().cloned());
         self.latin.extend(measured.latin.iter().cloned());
         self.typed.extend(measured.typed.iter().cloned());
+        self.boldless.extend(measured.boldless.iter().cloned());
         self.broken.extend(measured.broken.iter().cloned());
         let id = |path: &[usize]| measured.id(path);
         for table in &measured.slack {
@@ -844,12 +937,14 @@ impl Facts {
         }
         if !self.typed.is_empty() {
             let (listed, left_out) = typefaces_json(&self.typed, typefaces::PER_SLIDE);
+            let note = typefaces::note(&listed);
             out.insert("non_theme_fonts".into(), Value::from(listed));
             if left_out > 0 {
                 out.insert("non_theme_fonts_left_out".into(), Value::from(left_out));
             }
-            out.insert("non_theme_fonts_note".into(), Value::from(typefaces::NOTE));
+            out.insert("non_theme_fonts_note".into(), Value::from(note));
         }
+        no_bold::list(&self.boldless, out);
         if !self.gone.is_empty() {
             out.insert("missing_slides".into(), Value::Array(self.gone));
             out.insert("missing_slides_note".into(), Value::from(MISSING_SLIDES_NOTE));
@@ -888,8 +983,11 @@ fn row_slack_json(shape: Value, table: &RowSlack) -> Value {
 
 mod broken;
 mod charts;
+mod contrast;
 pub(crate) mod glyphs;
 mod layout;
+mod no_bold;
+pub(crate) mod room;
 mod text_facts;
 pub(crate) mod typefaces;
 

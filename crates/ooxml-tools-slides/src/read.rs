@@ -6,6 +6,7 @@
 //! Must not: change the deck.
 
 pub(crate) mod compact;
+pub(crate) mod default_text;
 pub mod describe;
 pub mod design_facts;
 pub(crate) mod effects;
@@ -15,6 +16,7 @@ pub(crate) mod geometry;
 pub(crate) mod markdown;
 pub(crate) mod outline;
 pub mod read_slides;
+mod room;
 pub(crate) mod sheet;
 pub mod stream;
 pub(crate) mod symbols;

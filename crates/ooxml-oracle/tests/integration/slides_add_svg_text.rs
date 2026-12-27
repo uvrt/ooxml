@@ -3,7 +3,7 @@
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
-use crate::slides_add_svg::{add, made, named, slide, slides, svg};
+use crate::slides_add_svg::{add, lines, made, named, row, slide, slides, svg};
 use crate::slides_host::session;
 use crate::slides_tiles::{ok, DECK};
 use ooxml_host::HostSession;
@@ -36,9 +36,8 @@ fn number(xml: &str, name: &str) -> f64 {
 
 /// The box the reply gives the wrapped text `id`.
 fn boxed(reply: &Value, id: &str) -> Vec<f64> {
-    let said = reply["data"]["wrapped"][id]["box"].as_array();
-    assert!(said.is_some(), "{reply:#}");
-    said.unwrap().iter().map(|n| n.as_f64().unwrap()).collect()
+    let said = row(reply, &format!("${id}"))[3].as_array().unwrap();
+    said.iter().map(|n| n.as_f64().unwrap()).collect()
 }
 
 /// Nothing `check` lays out runs out of its box.
@@ -58,16 +57,13 @@ fn text_wraps_at_its_width_and_says_its_height() {
     assert!(own.contains("wrap=\"square\""), "{own}");
     assert_eq!((number(own, "x"), number(own, "cx")), (762_000.0, 3_810_000.0));
     let said = boxed(&reply, "body");
-    assert!(
-        reply["data"]["wrapped"]["body"]["lines"].as_u64().unwrap() > 1,
-        "{reply:#}"
-    );
+    assert!(lines(&reply, "$body") > 1, "{reply:#}");
     assert_eq!((said[0], said[2]), (60.0, 300.0));
     assert!((said[3] - number(own, "cy") / 12_700.0).abs() <= 0.05, "{reply:#}");
     fits(&s);
-    // one without a width runs on, and says nothing of one
+    // one without a width runs on, and says nothing of lines
     let (_, reply) = made(&text(""));
-    assert!(reply["data"].get("wrapped").is_none(), "{reply:#}");
+    assert_eq!(row(&reply, "$body")[4], "14", "{reply:#}");
 }
 
 /// The first baseline is where the SVG has it, and the box stands on `x` by its anchor.
@@ -108,8 +104,7 @@ fn lines_set_by_hand_wrap_too() {
         let inner =
             format!("<text id='t' x='60' y='80' font-size='20' style='inline-size:300px;{height}'>{LONG}</text>");
         let (_, reply) = made(&inner);
-        let lines = reply["data"]["wrapped"]["t"]["lines"].as_f64().unwrap();
-        (boxed(&reply, "t")[3], lines)
+        (boxed(&reply, "t")[3], lines(&reply, "$t") as f64)
     };
     let ((single, n), (double, m)) = (one("line-height:1.2"), one("line-height:2.4"));
     assert_eq!(n, m);
@@ -136,19 +131,28 @@ fn a_wrapped_text_goes_into_its_shape() {
         made(&(card + &text(y)))
     };
     let (_, small) = over(40);
-    assert_eq!(small["data"]["wrapped"]["t"]["fits"], json!(false), "{small:#}");
+    let own = lines(&alone, "$t");
+    assert_eq!(row(&small, "$t")[4], format!("16, {own} lines, does not fit"));
+    // and by how much it runs out below
+    let past = &small["data"]["edges"][0];
+    assert_eq!(
+        (&past["side"], &past["of"]),
+        (&json!("bottom"), &row(&small, "$card")[1])
+    );
+    assert!(past["past"].as_f64().unwrap() > 1.0, "{small:#}");
     assert_eq!(small["created"].as_array().unwrap().len(), 2);
     let (s, reply) = over(200);
-    let lines = &alone["data"]["wrapped"]["t"];
-    assert!(lines.get("fits").is_none());
+    assert_eq!(row(&alone, "$t")[4], format!("16, {own} lines"));
     assert_eq!(reply["created"].as_array().unwrap().len(), 1, "{reply:#}");
-    let said = &reply["data"]["wrapped"]["t"];
+    // (the shape's row, with the text's look)
+    let said = row(&reply, "$card");
     assert_eq!(
-        (&said["fits"], &said["lines"]),
-        (&json!(true), &lines["lines"]),
+        (&said[2], &said[4]),
+        (&json!("rect"), &row(&alone, "$t")[4]),
         "{reply:#}"
     );
-    assert_eq!(boxed(&reply, "t")[2], 240.0);
+    assert_eq!(said[3], json!([100, 100, 400, 200]));
+    assert!(reply["data"].get("edges").is_none(), "{reply:#}");
     fits(&s);
 }
 

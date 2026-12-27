@@ -89,17 +89,24 @@ fn object_of(text: Option<&str>, what: &str) -> PyResult<Map<String, Value>> {
 }
 
 /// The deck format with the application's minimum text size (`deck_min_text_size`, JSON
-/// text), its text measured with `office`; its assets and fonts are set by
+/// text) and minimum contrast (`contrast`: any text's and large text's), its text measured with `office`; its assets and fonts are set by
 /// [`HostBuilder::build`].
-fn deck_format(min_text_size: Option<&str>, office: &Arc<OfficeTables>) -> PyResult<SlidesFormat> {
+fn deck_format(
+    min_text_size: Option<&str>,
+    contrast: (Option<f64>, Option<f64>),
+    office: &Arc<OfficeTables>,
+) -> PyResult<SlidesFormat> {
     let min_text_size = match min_text_size {
         Some(text) => {
             ooxml_tools_slides::text_minimums(&json_of(text, "deck_min_text_size")?).map_err(PyValueError::new_err)?
         }
         None => ooxml_tools_slides::TextMinimums::new(),
     };
+    let (text, large) = (Value::from(contrast.0), Value::from(contrast.1));
+    let min_contrast = ooxml_tools_slides::MinContrast::given(&text, &large).map_err(PyValueError::new_err)?;
     Ok(SlidesFormat {
         min_text_size,
+        min_contrast,
         ..SlidesFormat::new(Arc::clone(office))
     })
 }
@@ -269,7 +276,8 @@ impl PyHost {
     /// application's asset catalogue `assets` (`(folder, index)`: a folder and its index
     /// file, `None` for `index.json` or `index.csv` in it), read once here, offered by the
     /// formats of `asset_kinds` (`None`: every format); pptx-agent's `min_text_size` for decks
-    /// (`deck_min_text_size`, JSON text: points, or points by kind of deck text) and the
+    /// (`deck_min_text_size`, JSON text: points, or points by kind of deck text), its
+    /// `min_contrast` and `min_contrast_large` (`deck_min_contrast`: the two ratios) and the
     /// application's font folders, which a deck's text is measured with and its pictures drawn
     /// with after the font bundle (`deck_font_dirs`; `None`: none; the bundle is required:
     /// ooxml-fonts at the version this build is pinned to); xlsx-agent's
@@ -293,6 +301,7 @@ impl PyHost {
         assets = None,
         asset_kinds = None,
         deck_min_text_size = None,
+        deck_min_contrast = (None, None),
         deck_font_dirs = None,
         workbook = None,
         kinds = None
@@ -307,6 +316,7 @@ impl PyHost {
         assets: Option<(String, Option<String>)>,
         asset_kinds: Option<Vec<String>>,
         deck_min_text_size: Option<&str>,
+        deck_min_contrast: (Option<f64>, Option<f64>),
         deck_font_dirs: Option<Vec<PathBuf>>,
         workbook: Option<&str>,
         kinds: Option<Vec<String>>,
@@ -373,7 +383,7 @@ impl PyHost {
         let office = office_tables(py)?;
         let mut made = HostBuilder::new(host)
             .word(word)
-            .deck(deck_format(deck_min_text_size, &office)?)
+            .deck(deck_format(deck_min_text_size, deck_min_contrast, &office)?)
             .workbook(workbook_format(workbook, &office)?)
             .deck_fonts(
                 DeckFontDirs {

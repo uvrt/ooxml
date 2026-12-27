@@ -15,12 +15,13 @@
 
 mod axes;
 mod combine;
+mod connector;
 pub mod create;
 mod format;
 mod graphic;
 mod look;
 mod looks;
-mod make;
+pub(crate) mod make;
 mod path;
 mod point_labels;
 mod points;
@@ -29,6 +30,7 @@ mod series;
 mod text_style;
 mod title;
 
+pub(crate) use axes::axis_order;
 pub use axes::ScaleChange;
 pub use format::{chart_colour, points_to_emu, text_size, TextLook};
 pub use graphic::{GraphicEdit, GraphicError, GraphicParts, PartWrite, RecordChange};

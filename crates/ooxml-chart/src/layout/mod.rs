@@ -9,10 +9,19 @@
 //! Must not: write SVG (a scene renderer draws the elements), or resolve a theme.
 
 mod builder;
+#[cfg(test)]
+mod combined_tests;
 pub mod consts;
 pub mod data;
+#[cfg(test)]
+mod dot_chart_tests;
+#[cfg(test)]
+mod names_tests;
 pub mod office;
+pub mod parts;
 pub mod paths;
+#[cfg(test)]
+mod point_look_tests;
 #[cfg(test)]
 mod powerpoint_tests;
 pub mod scale;

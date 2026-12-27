@@ -19,7 +19,7 @@ use crate::host::{FinishGraphic, GraphicWriter, NewGraphic};
 use crate::keeper::{not_supported as chart_not_supported, refused as data_refused, sheets_error};
 use crate::read::chart_json;
 use crate::style::{add_scale, colour_given, text_look, ChartStyleEdit, StyleAction};
-use crate::{ChartWords, EditChart, ScaleArg, Warnings};
+use crate::{ChartWords, Colour, EditChart, ScaleArg, Warnings};
 use ooxml_chart::data::chart_data;
 use ooxml_chart::edit::create::{Labels, NewChart};
 use ooxml_chart::edit::{GraphicEdit, GraphicError, GraphicParts, SeriesFormat};
@@ -36,7 +36,9 @@ pub(crate) struct NewParts(NewChart);
 impl NewGraphic for NewParts {
     fn parts(&self, part: &str, workbook_rel: &str) -> Result<(Tree, Arc<[u8]>), GraphicError> {
         let space = self.0.chart_space(part, workbook_rel, &ooxml_base::sha256::sha256);
-        let book = workbook(&self.0).map_err(|_| chart_not_supported("a new chart's workbook past its last column"))?;
+        let mut book =
+            workbook(&self.0).map_err(|_| chart_not_supported("a new chart's workbook past its last column"))?;
+        crate::dots::add_helpers(&mut book, &space)?;
         let bytes = book.write().map_err(sheets_error)?;
         Ok((Tree::from_root(Arc::new(space)), Arc::from(bytes)))
     }
@@ -97,9 +99,9 @@ impl Finishing {
                 let tree = package
                     .tree(part)?
                     .ok_or_else(|| GraphicError::NoPart(part.to_owned()))?;
-                let data =
-                    chart_data(tree.root()).map_err(|_| chart_not_supported("a new chart the model cannot read"))?;
-                return add_scale(address, tree.root(), &data, scale, self.finish.axis)
+                let root = crate::dots::seen(tree.root());
+                let data = chart_data(&root).map_err(|_| chart_not_supported("a new chart the model cannot read"))?;
+                return add_scale(address, &root, &data, scale, self.finish.axis)
                     .map(Edit::Style)
                     .map_err(refuse);
             }
@@ -124,18 +126,29 @@ impl Finishing {
                 }
                 Edit::Style(StyleAction::Format {
                     series: *series,
-                    point: None,
+                    points: None,
                     look,
                 })
             }
             Look::Slice { point, colour } => Edit::Style(StyleAction::Format {
                 series: 0,
-                point: Some(*point),
+                points: Some(vec![*point]),
                 look: SeriesFormat {
                     fill: colour_given(Some(colour)),
                     ..SeriesFormat::default()
                 },
             }),
+            Look::Points(colours) => Edit::Style(StyleAction::Colours(
+                colours
+                    .iter()
+                    .enumerate()
+                    .map(|(point, colour)| Colour {
+                        series: 0,
+                        points: vec![point],
+                        colour: colour.clone(),
+                    })
+                    .collect(),
+            )),
             Look::Text { style, part } => Edit::Style(StyleAction::Text {
                 part: part.map(ArgEnum::as_str),
                 look: text_look(Some(style)).map_err(refuse)?,
@@ -157,8 +170,18 @@ impl FinishGraphic for Finishing {
         let address = frame.to_owned();
         let words = self.words;
         Some(self.planned(step, package, chart, frame).map(|edit| match edit {
-            Edit::Style(action) => ChartEdit::Style(ChartStyleEdit { address, action, words }),
-            Edit::Data(action) => ChartEdit::Data(ChartDataEdit { address, action, words }),
+            Edit::Style(action) => ChartEdit::Style(ChartStyleEdit {
+                address,
+                action,
+                words,
+                notes: Vec::new(),
+            }),
+            Edit::Data(action) => ChartEdit::Data(ChartDataEdit {
+                address,
+                action,
+                words,
+                notes: Vec::new(),
+            }),
             Edit::Placing(placing) => ChartEdit::Placing(placing),
         }))
     }
@@ -212,7 +235,7 @@ pub(crate) fn add(
     };
     let inserted = writer.insert(&args.target, &read, &NewParts(plan.chart), plan.place, &finishing)?;
     let id = inserted.frame;
-    let mut data = match inserted.root.map(|root| (chart_data(&root), root)) {
+    let mut data = match inserted.root.map(|root| (chart_data(&root), crate::dots::seen(&root))) {
         Some((Ok(read), root)) => chart_json(&id, words.key, &root, &read),
         _ => serde_json::Map::new(),
     };

@@ -18,6 +18,7 @@ mod add_plan;
 mod args;
 mod block;
 mod data;
+mod dots;
 mod edit_chart;
 mod from;
 mod host;
@@ -25,6 +26,8 @@ mod keeper;
 mod names;
 mod read;
 mod record;
+mod renames;
+mod scale;
 mod style;
 mod words;
 mod workbook;
@@ -33,13 +36,14 @@ pub use add::ChartEdit;
 pub use from::Placing;
 
 pub use args::{
-    Blanks, ChartAction, ChartAxis, ChartBox, ChartPosition, ChartType, Dash, EditChart, Gridlines, Marker, ScaleArg,
-    ScaleKey, SeriesArg, SeriesType, StyleArg, TextPart,
+    Blanks, ChartAction, ChartAxis, ChartBox, ChartPosition, ChartType, ConnectorArg, Dash, EditChart, Gridlines,
+    Marker, Orientation, Rename, ScaleArg, ScaleKey, SeriesArg, SeriesType, StyleArg, TextPart,
 };
 pub use data::{ChartDataEdit, DataAction};
 pub use edit_chart::{edit_chart, edit_chart_read, graphic_refusal, planned, planner, read_call};
 pub use host::{FinishGraphic, Found, Graphic, GraphicHost, GraphicWriter, Inserted, NewGraphic, NoChart, Written};
 pub use names::{category_names, series_names, Stop};
+pub use scale::{coloured, coloured_series, scale_points, Colour, PointValue};
 pub use style::ChartStyleEdit;
 pub use words::{ChartWords, Placed, Placement, Summaries, WorkbookShape};
 

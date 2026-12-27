@@ -23,6 +23,7 @@
 //!   ([`diagram`]);
 //! - a slide's checks after an edit: each text body's fit, overflows, collisions, shapes off
 //!   the slide and empty placeholders ([`checks`]);
+//! - how much of a text fits its room, read off its lines ([`room`]);
 //! - a slide's design facts over its measured shapes: palette, like shapes and legends, empty
 //!   regions, alignment, vocabulary, text sizes, lines over text ([`facts`]).
 //!
@@ -42,8 +43,10 @@ pub mod items;
 pub mod laid;
 pub mod layout_facts;
 pub mod naming;
+pub mod offsets;
 pub mod placeholder;
 pub mod resolve;
+pub mod room;
 pub mod text;
 pub mod text_chain;
 
@@ -51,6 +54,6 @@ pub use fit::{fit_bodies_and_tables, fit_slide, fit_slide_bodies, fit_tables, Fi
 pub use items::{measured_items, text_inks, Item, ItemKind};
 pub use resolve::template::{resolve_template, ResolvedTemplate, TemplateKind};
 pub use resolve::{
-    resolve_shape, resolve_slide, DiagramLook, Element, FillSource, Kind, Layer, Paint, ResolvedSlide, ShapeLook,
-    SheetContext, SlideContext, TableBorderLook, TableCellLook, TableLook, TableRowLook,
+    resolve_shape, resolve_slide, resolve_table, DiagramLook, Element, FillSource, Kind, Layer, OnlyCells, Paint,
+    ResolvedSlide, ShapeLook, SheetContext, SlideContext, TableBorderLook, TableCellLook, TableLook, TableRowLook,
 };

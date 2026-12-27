@@ -63,6 +63,6 @@ pub use call::{
 };
 pub use edit::{DeckEdit, DeckEditor, Edited, Working};
 pub use host_facts::{host_facts, picture_with_assets, FIND_ASSET, TOOL_HINTS};
-pub use minimum::{text_minimums, TextMinimums, TEXT_KINDS};
+pub use minimum::{text_minimums, MinContrast, TextMinimums, TEXT_KINDS};
 pub use register::register;
 pub use render::{DeckDrawing, DrawnSlide, SlideAsk};

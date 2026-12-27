@@ -4,7 +4,8 @@
 //!
 //! **Targets**: a shape (`256.5`, its text the value); a table cell (`256.7/cell1,2`); a
 //! table's column (`256.7/col1`, from 0: its body cells, the first row left out where the
-//! table's Header Row is on, a cell hidden by a merge left out); the values written by
+//! table's Header Row is on, a cell hidden by a merge left out); a chart, point by point
+//! (`256.5`), or one series of it (`256.5/series0`, from 0); the values written by
 //! reference (`{{d:scores/*/score}}`: each value a text tool wrote from a matching reference
 //! and still where it was written, and each label written for one). Where such a value is only
 //! part of its shape's or cell's text (a tile's name and its score), its own text is the
@@ -19,7 +20,8 @@
 //! **Writing**: a deck has no character styles, so each value's shape or cell gets its step's
 //! fill and every run its text colour, set directly; a scale of labels writes the step's label
 //! as the text (each surviving character keeping its formatting) and keeps it on the shape (or
-//! the table's frame) with the value it stands for and its reference.
+//! the table's frame) with the value it stands for and its reference. A chart's point gets its
+//! step's fill alone; a scale of labels skips it.
 //!
 //! Departure: a cell of a shape that is no table (`256.2/cell0,0`) is skipped as not a table,
 //! where 0.1 failed with an internal error.
@@ -27,6 +29,7 @@
 //! Must not: choose a value's step (the host does, `ooxml_session::scales`).
 
 use crate::call::DeckCall;
+use crate::charts::{colour_points, scale_chart};
 use crate::check::number_texts::scope_slides;
 use crate::edit::{DeckEdit, Working};
 use crate::read::sheet::Sheet;
@@ -45,8 +48,11 @@ use ooxml_provenance::facts::{facts_found, labels_found};
 use ooxml_slides::provenance::tags::{value, FACTS_TAG};
 use ooxml_slides::provenance::{facts_record, facts_written, listed, Cell};
 use ooxml_slides::Deck;
-use ooxml_tools::scales::{column_target, reference_matches, reference_target, ScaleValue, StyleWrite, Styled};
+use ooxml_tools::scales::{
+    column_target, reference_matches, reference_target, series_target, ScaleValue, StyleWrite, Styled,
+};
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, WayOut};
+use ooxml_tools_chart::{coloured_series, scale_points, Colour};
 use ooxml_tools_shared::StyleByValue;
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, local, text as text_of};
@@ -117,7 +123,7 @@ pub fn scale_values(
     let mut out = Vec::new();
     let mut parts: Vec<Part> = Vec::new();
     for target in targets {
-        let found = read_target(deck, steps, target)
+        let found = read_target(deck, steps, target, labels)
             .unwrap_or_else(|error| vec![skipped(target, None, error.message().to_owned())]);
         for read in found {
             let elsewhere = wanted
@@ -171,7 +177,10 @@ fn settle_parts(values: &mut [ScaleValue], parts: &[Part], labels: bool) {
     }
 }
 
-fn read_target(deck: &Deck, steps: &StepColours, target: &str) -> Result<Vec<Read>, ToolError> {
+fn read_target(deck: &Deck, steps: &StepColours, target: &str, labels: bool) -> Result<Vec<Read>, ToolError> {
+    if let Some((chart, series)) = series_target(target) {
+        return read_chart(deck, steps, chart, Some((target, series)), labels);
+    }
     if let Some((table, column)) = column_target(target) {
         return read_column(deck, steps, target, table, column);
     }
@@ -203,12 +212,61 @@ fn read_target(deck: &Deck, steps: &StepColours, target: &str) -> Result<Vec<Rea
             "{target} is part of a shape's text: a deck's value is a shape (256.5) or a cell (256.7/cell1,2), filled whole"
         )));
     }
+    if crate::charts::is_chart(&element) {
+        return read_chart(deck, steps, target, None, labels);
+    }
     if table_of(&element).is_some() {
         return Err(invalid(format!(
             "{target} is a table: name its column ({target}/col1) or its cells"
         )));
     }
     Ok(vec![read_value(deck, steps, &found, &element, None, None, None)])
+}
+
+/// A chart's points, or those of the one series `only` names (the target as given, its place).
+fn read_chart(
+    deck: &Deck,
+    steps: &StepColours,
+    chart: &str,
+    only: Option<(&str, usize)>,
+    labels: bool,
+) -> Result<Vec<Read>, ToolError> {
+    let (found, root) = scale_chart(deck, chart)?;
+    let address = location(&found, None);
+    if labels {
+        return Err(invalid(format!(
+            "{address} is a chart: its points take a step's colour, not its label; leave show out"
+        )));
+    }
+    let points = scale_points(&root, only.map(|(_, series)| series))
+        .map_err(|_| invalid(format!("{address}: its values cannot be read")))?;
+    if let (true, Some((_, series))) = (points.is_empty(), only) {
+        let message = format!("no series{series} with values: {address} counts its series from 0");
+        return Err(ToolError::refusal(
+            Refusal::NotFound,
+            message,
+            WayOut::one(Value::from(address)),
+        ));
+    }
+    let mut place = Map::new();
+    place.insert("slide".into(), Value::from(format!("s:{}", found.sheet)));
+    let read = |value: ooxml_tools_chart::PointValue| Read {
+        value: ScaleValue {
+            target: address.clone(),
+            given: only.map(|(given, _)| given.to_owned()),
+            now: value
+                .now
+                .and_then(|hex| steps.iter().position(|(fill, _)| *fill == hex)),
+            exact: true,
+            skip: value.skip,
+            place: place.clone(),
+            point: Some(value.point),
+            ..ScaleValue::default()
+        },
+        sheet: Some(found.sheet.to_string()),
+        part: None,
+    };
+    Ok(points.into_iter().map(read).collect())
 }
 
 fn read_column(
@@ -490,6 +548,7 @@ fn read_value(
             place,
             kept,
             source: source.map(str::to_owned),
+            point: None,
         },
         sheet: Some(found.sheet.to_string()),
         part: None,
@@ -514,7 +573,7 @@ pub fn style_by_value(_: &StyleByValue, call: &DeckCall<'_>) -> ToolResult {
     if let Err(error) = editor.run(&StyleEdit { writes: &styled.writes }) {
         return ToolResult::failed(error);
     }
-    ToolResult::done(styled.reply(made()))
+    ToolResult::done(told(styled, call.deck, made()))
 }
 
 /// `style_by_value` with `preview`: what the writer would do, nothing written.
@@ -523,7 +582,51 @@ pub fn style_by_value(_: &StyleByValue, call: &DeckCall<'_>) -> ToolResult {
 /// A call the host chose no steps for.
 pub fn preview(_: &StyleByValue, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done, ToolError> {
     let styled = chosen(call)?;
-    Ok(styled.reply(if styled.runs_writer() { made() } else { Map::new() }))
+    Ok(told(
+        styled,
+        call.deck,
+        if styled.runs_writer() { made() } else { Map::new() },
+    ))
+}
+
+/// The reply, with what is said of the charts coloured.
+fn told(styled: &Styled, deck: &Deck, made: Map<String, Value>) -> Done {
+    let mut done = styled.reply(made);
+    for (chart, colours) in charts_of(&styled.writes) {
+        let mut series: Vec<usize> = colours.iter().map(|c| c.series).collect();
+        series.sort_unstable();
+        series.dedup();
+        if let Ok((_, root)) = scale_chart(deck, chart) {
+            done.warnings.extend(coloured_series(&root, chart, &series));
+        }
+    }
+    done
+}
+
+/// The charts among `writes`, each with its points' colours, one entry per series and colour.
+fn charts_of(writes: &[StyleWrite]) -> Vec<(&str, Vec<Colour>)> {
+    let mut out: Vec<(&str, Vec<Colour>)> = Vec::new();
+    for write in writes {
+        let Some((series, point)) = write.point else { continue };
+        let at = out
+            .iter()
+            .position(|(chart, _)| *chart == write.target)
+            .unwrap_or_else(|| {
+                out.push((&write.target, Vec::new()));
+                out.len() - 1
+            });
+        let Some((_, colours)) = out.get_mut(at) else { continue };
+        let colour = format!("#{}", write.fill);
+        match colours.iter_mut().find(|c| c.series == series && c.colour == colour) {
+            Some(same) => same.points.push(point),
+            None => colours.push(Colour {
+                series,
+                points: vec![point],
+                colour,
+            }),
+        }
+    }
+    out
 }
 
 fn chosen<'c>(call: &DeckCall<'c>) -> Result<&'c Styled, ToolError> {
@@ -544,7 +647,10 @@ struct StyleEdit<'a> {
 
 impl DeckEdit for StyleEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
-        for write in self.writes {
+        for (chart, colours) in charts_of(self.writes) {
+            colour_points(working, chart, colours)?;
+        }
+        for write in self.writes.iter().filter(|w| w.point.is_none()) {
             let (head, rest) = write.target.split_once('/').unwrap_or((&write.target, ""));
             let cell = cell_step(rest);
             let found = resolve(working.deck(), head, "target")?;

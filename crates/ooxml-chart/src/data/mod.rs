@@ -33,17 +33,21 @@ mod labels;
 mod look;
 mod references;
 mod serial;
+mod shows;
 mod source;
 
 pub use json::{point_json, points_json};
 pub use labels::point_labels;
-pub(crate) use look::{axis_named, axis_named_at};
+use look::on;
 pub use look::{
-    axis_names, axis_scale, blanks, gap_width, is_dot, number_formats, series_look, Look, NumberFormats, Said, Scale,
-    SeriesLook,
+    axis_name_at, axis_names, axis_scale, blanks, gap_width, is_dot, number_formats, series_look, Look, NumberFormats,
+    Said, Scale, SeriesLook,
 };
-pub use references::{series_elements, series_references, Reference, SeriesReferences};
+pub(crate) use look::{axis_named, axis_named_at};
+pub use references::{series_elements, series_indices, series_references, Reference, SeriesReferences};
 pub use serial::iso_of_serial;
+pub(crate) use shows::outlined_apart;
+pub use shows::{point_colour, series_plots, series_shows, shown_as_percentages, Shows};
 pub use source::{decode_number, Point, Unreadable};
 
 use crate::model::{AXIS_ELEMENTS, CHART_GROUP_ELEMENTS};
@@ -110,6 +114,9 @@ impl<'a> Ser<'a> {
 /// # Errors
 /// [`Unreadable`] where a data source holds more points than the model reads.
 pub fn chart_data(root: &Element) -> Result<ChartData, Unreadable> {
+    if let Some(view) = crate::dots::view(root) {
+        return chart_data(&view);
+    }
     let plot_area = child(root, "chart").and_then(|c| child(c, "plotArea"));
     let plots: Vec<&Element> = plot_area
         .into_iter()
@@ -292,6 +299,7 @@ pub fn outline_summary(root: &Element, escape: &dyn Fn(&str) -> String) -> Strin
     let mut types: Vec<String> = Vec::new();
     for name in &data.types {
         let name = match name.as_str() {
+            "line" if dot && crate::dots::lies(root) => "horizontal dot".to_owned(),
             "line" if dot => "dot".to_owned(),
             "bar" => if direction.as_deref() == Some("col") {
                 "column"

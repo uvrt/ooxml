@@ -21,7 +21,8 @@ fn layered(address: &str, what: Beneath) -> Layered {
 /// What is behind a text, no picture among it.
 fn under(own: &Beneath, centre: Option<(f64, f64)>, beneath: &[Layered], background: &Beneath) -> (Under, String) {
     let weighed = Weighed {
-        own,
+        own: std::slice::from_ref(own),
+        named: "fill",
         centre,
         beneath,
         background,

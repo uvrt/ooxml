@@ -203,6 +203,7 @@ fn value_of(given: &Value) -> Option<ScaleValue> {
             .unwrap_or_default(),
         kept: given.get("kept").and_then(Value::as_object).cloned(),
         source: text("source"),
+        point: None,
     })
 }
 

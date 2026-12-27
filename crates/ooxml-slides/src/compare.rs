@@ -4,7 +4,7 @@
 //! property the value most of them have (the majority) or a reference slide's, and the
 //! shapes that differ -- a *near-miss* within the tolerance (a colour within
 //! [`NEAR_CHANNEL`] per channel), apart from the larger differences -- each with the
-//! one-call fix where a tool writes the value ([`comparison_json`]).
+//! one-call fix where a tool writes the value ([`compare`], said by [`Comparison::to_json`]).
 //!
 //! - A group on fewer slides than all is reported: `missing_on` the slides without it when
 //!   it is on more than half of them, `only` its shapes when on half or fewer (with a
@@ -18,8 +18,14 @@
 //!   borders; every one that differs is fixed (`ppt_edit_table` calls, or `ppt_format_text`
 //!   items for the header's size and the insets) but widths across other column counts and
 //!   borders.
+//! - A shape with text against one without any is one line, `text` `filled` here and `empty`
+//!   there, and so are texts of other paragraph levels: nothing is said of the properties of a
+//!   text only one of them has.
+//! - Differences that are equal on several shapes are one entry with one fix ([`alike`]).
 //!
 //! Must not: read a deck or measure a shape (the caller's: `ooxml-tools-slides`).
+
+pub mod alike;
 
 use crate::matching::By;
 use serde_json::{json, Map, Value};
@@ -83,6 +89,8 @@ pub const PARAGRAPH: [&str; 5] = ["align", "line_spacing", "space_before", "spac
 pub const FRAME: [&str; 3] = ["anchor", "autofit", "direction"];
 /// Compared element by element, each within the tolerance.
 const SERIES: [&str; 2] = ["widths", "insets"];
+/// What only a text has; a table has [`SERIES`]' insets too.
+const OF_TEXT: [&str; 3] = ["size", "color", "font"];
 const COLOURS: [&str; 4] = ["color", "fill", "line", "header_fill"];
 
 /// A measured value.
@@ -216,28 +224,94 @@ pub struct Reference<'a> {
     pub prefix: &'a str,
 }
 
-/// The comparison of `slides` (their ids) as 0.1's `Comparison.to_json` gives it:
-/// `{"slides", "matched", "agree", "shapes", "only", "reference"?}`.
+/// A run of slides compared: what differs, not yet said ([`Comparison::to_json`]).
+#[derive(Debug, Clone)]
+pub struct Comparison {
+    slides: Vec<Value>,
+    matched: usize,
+    /// How many matched shapes differ or are missing somewhere.
+    pub differing: usize,
+    /// The differences told once ([`Comparison::grouped`]).
+    alike: Vec<Value>,
+    entries: Vec<Entry>,
+    only: Vec<Value>,
+    reference: Option<String>,
+}
+
+/// A matched shape's differences, or those several shapes share ([`alike`]).
+#[derive(Debug, Clone)]
+struct Entry {
+    head: Map<String, Value>,
+    /// Its names, where they differ.
+    names: Vec<Value>,
+    differ: Vec<Difference>,
+    missing_on: Vec<Value>,
+}
+
+impl Entry {
+    fn is_empty(&self) -> bool {
+        self.names.is_empty() && self.differ.is_empty() && self.missing_on.is_empty()
+    }
+
+    fn to_json(&self) -> Value {
+        let mut out = self.head.clone();
+        let differ: Vec<Value> = self
+            .names
+            .iter()
+            .cloned()
+            .chain(self.differ.iter().map(Difference::to_json))
+            .collect();
+        if !differ.is_empty() {
+            out.insert("differ".into(), Value::Array(differ));
+        }
+        if !self.missing_on.is_empty() {
+            out.insert("missing_on".into(), Value::Array(self.missing_on.clone()));
+        }
+        Value::Object(out)
+    }
+}
+
+/// The comparison of `slides` (their ids).
 #[must_use]
-pub fn comparison_json(groups: &[Group<'_>], slides: &[u32], within: f64, reference: Option<Reference<'_>>) -> Value {
+pub fn compare(groups: &[Group<'_>], slides: &[u32], within: f64, reference: Option<Reference<'_>>) -> Comparison {
     let (entries, only) = match reference {
         Some(reference) => reference_entries(groups, slides, within, reference.prefix),
         None => majority_entries(groups, slides, within),
     };
-    let mut out = json!({
-        "slides": slides.iter().map(|id| format!("s:{id}")).collect::<Vec<_>>(),
-        "matched": groups.len(),
-        "agree": groups.len() - entries.len() - only.len(),
-        "shapes": entries,
-        "only": only,
-    });
-    if let (Some(reference), Value::Object(map)) = (reference, &mut out) {
-        map.insert(
-            "reference".into(),
-            Value::from(format!("{}s:{}", reference.prefix, reference.slide)),
-        );
+    Comparison {
+        slides: slides.iter().map(|id| Value::from(format!("s:{id}"))).collect(),
+        matched: groups.len(),
+        differing: entries.len(),
+        alike: Vec::new(),
+        entries,
+        only,
+        reference: reference.map(|r| format!("{}s:{}", r.prefix, r.slide)),
     }
-    out
+}
+
+impl Comparison {
+    /// How many entries tell equal differences of several shapes.
+    #[must_use]
+    pub fn alike_count(&self) -> usize {
+        self.alike.len()
+    }
+
+    /// As 0.1's `Comparison.to_json` gives it:
+    /// `{"slides", "matched", "agree", "shapes", "only", "reference"?}`.
+    #[must_use]
+    pub fn to_json(&self) -> Value {
+        let mut out = json!({
+            "slides": self.slides,
+            "matched": self.matched,
+            "agree": self.matched - self.differing - self.only.len(),
+            "shapes": self.alike.iter().cloned().chain(self.entries.iter().map(Entry::to_json)).collect::<Vec<_>>(),
+            "only": self.only,
+        });
+        if let (Some(reference), Value::Object(map)) = (&self.reference, &mut out) {
+            map.insert("reference".into(), Value::from(reference.as_str()));
+        }
+        out
+    }
 }
 
 fn head(shape: &Shape, by: By) -> Map<String, Value> {
@@ -264,7 +338,7 @@ fn missing(group: &Group<'_>, slides: &[u32]) -> Vec<Value> {
         .collect()
 }
 
-fn majority_entries(groups: &[Group<'_>], slides: &[u32], within: f64) -> (Vec<Value>, Vec<Value>) {
+fn majority_entries(groups: &[Group<'_>], slides: &[u32], within: f64) -> (Vec<Entry>, Vec<Value>) {
     let total = slides.len();
     let (mut entries, mut only) = (Vec::new(), Vec::new());
     for group in groups {
@@ -278,21 +352,23 @@ fn majority_entries(groups: &[Group<'_>], slides: &[u32], within: f64) -> (Vec<V
             only.push(Value::Object(entry));
             continue;
         }
-        let differ = majority_differences(group, within);
-        if !differ.is_empty() {
-            entry.insert("differ".into(), Value::Array(differ));
-        }
-        if count < total {
-            entry.insert("missing_on".into(), Value::Array(missing(group, slides)));
-        }
-        if entry.contains_key("differ") || count < total {
-            entries.push(Value::Object(entry));
-        }
+        let names = if group.by == By::Name {
+            name_difference(group, None)
+        } else {
+            Vec::new()
+        };
+        entries.push(Entry {
+            head: entry,
+            names,
+            differ: majority_differences(group, within),
+            missing_on: missing(group, slides),
+        });
     }
+    entries.retain(|e| !e.is_empty());
     (entries, only)
 }
 
-fn reference_entries(groups: &[Group<'_>], slides: &[u32], within: f64, prefix: &str) -> (Vec<Value>, Vec<Value>) {
+fn reference_entries(groups: &[Group<'_>], slides: &[u32], within: f64, prefix: &str) -> (Vec<Entry>, Vec<Value>) {
     let (mut entries, mut only) = (Vec::new(), Vec::new());
     for group in groups {
         let expected = group.shapes.iter().find(|(k, _)| *k == REFERENCE).map(|(_, s)| *s);
@@ -318,22 +394,19 @@ fn reference_entries(groups: &[Group<'_>], slides: &[u32], within: f64, prefix: 
         entry.insert("shape".into(), Value::from(shape));
         entry.insert("reference_shape".into(), Value::from(reference_shape));
         entry.extend(head(expected, group.by).into_iter().filter(|(k, _)| k != "shape"));
-        let differ = if compared.is_empty() {
-            Vec::new()
+        let names = if group.by == By::Name && !compared.is_empty() {
+            name_difference(group, Some(expected.name.as_deref()))
         } else {
-            reference_differences(group, expected, within)
+            Vec::new()
         };
-        if !differ.is_empty() {
-            entry.insert("differ".into(), Value::Array(differ));
-        }
-        let missing = missing(group, slides);
-        if !missing.is_empty() {
-            entry.insert("missing_on".into(), Value::Array(missing));
-        }
-        if entry.contains_key("differ") || entry.contains_key("missing_on") {
-            entries.push(Value::Object(entry));
-        }
+        entries.push(Entry {
+            head: entry,
+            names,
+            differ: reference_differences(&compared, expected, within),
+            missing_on: missing(group, slides),
+        });
     }
+    entries.retain(|e| !e.is_empty());
     (entries, only)
 }
 
@@ -373,69 +446,113 @@ fn add(bucket: &mut Buckets, key: (Option<Measure>, Option<&'static str>), addre
     }
 }
 
-/// A difference's entry: its property, level, the expected value and how many have it.
-fn entry_head(name: &str, level: i64, value: &Measure, on: usize) -> Map<String, Value> {
-    let mut entry = Map::new();
-    entry.insert("property".into(), Value::from(name));
-    if level != 0 {
-        entry.insert("level".into(), Value::from(level));
-    }
-    entry.insert("value".into(), value.to_json());
-    entry.insert("on".into(), Value::from(on));
-    entry
+/// One property (at one paragraph level) of which shapes have another value than expected.
+#[derive(Debug, Clone)]
+struct Difference {
+    property: &'static str,
+    level: i64,
+    /// The expected value, and where it comes from.
+    value: Value,
+    source: Option<&'static str>,
+    /// Whether a reference states it, or a majority.
+    reference: bool,
+    /// How many have it.
+    on: usize,
+    /// A table's body rows, where the expected value is a row height.
+    rows: Vec<usize>,
+    near: Buckets,
+    other: Buckets,
+    /// The fix of each shape one is asked of, by its address; `None` where no tool writes it.
+    fixes: Vec<(String, Option<Vec<Value>>)>,
 }
 
-/// Whether any of the values that differ comes from elsewhere than `expected`.
-fn sources_differ(near: &Buckets, other: &Buckets, expected: Option<&'static str>) -> bool {
-    near.iter().chain(other).any(|((_, source), ..)| *source != expected)
-}
-
-/// `near` and `other` and the fix, into `entry`; `from` where `shown_from` (the sources
-/// differ).
-fn finish(
-    entry: &mut Map<String, Value>,
-    (name, expected_source, shown_from): (&str, Option<&'static str>, bool),
-    (near, other): (Buckets, Buckets),
-    fixes: Option<Vec<Value>>,
-    fixed: bool,
-) {
-    if let Some(source) = expected_source.filter(|_| shown_from) {
-        entry.insert("from".into(), Value::from(source));
+impl Difference {
+    /// Whether any of the values that differ comes from elsewhere than the expected one (of a
+    /// reference: where that is known).
+    fn sources_differ(&self) -> bool {
+        let mut buckets = self.near.iter().chain(&self.other);
+        (self.source.is_some() || !self.reference) && buckets.any(|((_, source), ..)| *source != self.source)
     }
-    for (label, bucket) in [("near", &near), ("other", &other)] {
-        if bucket.is_empty() {
-            continue;
+
+    /// Its property, level and expected value.
+    fn head(&self) -> Map<String, Value> {
+        let mut entry = Map::new();
+        entry.insert("property".into(), Value::from(self.property));
+        if self.level != 0 {
+            entry.insert("level".into(), Value::from(self.level));
         }
-        let items = bucket.iter().map(|((value, source), shapes, rows)| {
-            let mut item = Map::new();
-            item.insert("value".into(), value.as_ref().map_or(Value::Null, Measure::to_json));
-            if let Some(source) = source.filter(|_| shown_from) {
-                item.insert("from".into(), Value::from(source));
-            }
-            if !rows.is_empty() {
-                item.insert("rows".into(), rows.iter().copied().collect());
-            }
-            item.insert(
-                "shapes".into(),
-                shapes.iter().map(|s| Value::from(s.as_str())).collect(),
-            );
-            Value::Object(item)
-        });
-        entry.insert(label.into(), items.collect());
+        entry.insert("value".into(), self.value.clone());
+        entry
     }
-    if let Some(items) = fixes.filter(|f| !f.is_empty() && fixed) {
-        let tool = fix_tool(name);
-        let key = if tool == "ppt_edit_table" { "calls" } else { "items" };
-        entry.insert("fix".into(), json!({"tool": tool, key: items}));
+
+    /// The values that differ, each with its shapes where `named`, into `entry`; `from` where
+    /// the sources differ.
+    fn values(&self, entry: &mut Map<String, Value>, named: bool) {
+        let shown_from = self.sources_differ();
+        if let Some(source) = self.source.filter(|_| shown_from) {
+            entry.insert("from".into(), Value::from(source));
+        }
+        for (label, bucket) in [("near", &self.near), ("other", &self.other)] {
+            if bucket.is_empty() {
+                continue;
+            }
+            let items = bucket.iter().map(|((value, source), shapes, rows)| {
+                let mut item = Map::new();
+                item.insert("value".into(), value.as_ref().map_or(Value::Null, Measure::to_json));
+                if let Some(source) = source.filter(|_| shown_from) {
+                    item.insert("from".into(), Value::from(source));
+                }
+                if !rows.is_empty() {
+                    item.insert("rows".into(), rows.iter().copied().collect());
+                }
+                if named {
+                    item.insert(
+                        "shapes".into(),
+                        shapes.iter().map(|s| Value::from(s.as_str())).collect(),
+                    );
+                }
+                Value::Object(item)
+            });
+            entry.insert(label.into(), items.collect());
+        }
+    }
+
+    /// The items of its fix: none where one shape's no tool writes.
+    fn fix(&self) -> Vec<Value> {
+        let all: Option<Vec<&Vec<Value>>> = self.fixes.iter().map(|(_, items)| items.as_ref()).collect();
+        all.unwrap_or_default().into_iter().flatten().cloned().collect()
+    }
+
+    fn to_json(&self) -> Value {
+        let mut entry = self.head();
+        if self.reference {
+            entry.insert("reference".into(), self.value.clone());
+        }
+        entry.insert("on".into(), Value::from(self.on));
+        if !self.rows.is_empty() {
+            entry.insert("rows".into(), self.rows.iter().copied().collect());
+        }
+        self.values(&mut entry, true);
+        let items = self.fix();
+        if !items.is_empty() {
+            let tool = fix_tool(self.property);
+            entry.insert("fix".into(), json!({"tool": tool, fix_key(tool): items}));
+        }
+        Value::Object(entry)
     }
 }
 
-fn majority_differences(group: &Group<'_>, within: f64) -> Vec<Value> {
-    let mut out = if group.by == By::Name {
-        name_difference(group, None)
+/// What a fix's items are listed under.
+fn fix_key(tool: &str) -> &'static str {
+    if tool == "ppt_edit_table" {
+        "calls"
     } else {
-        Vec::new()
-    };
+        "items"
+    }
+}
+
+fn majority_differences(group: &Group<'_>, within: f64) -> Vec<Difference> {
+    let mut out = Vec::new();
     for (index, level) in keys(group.shapes.iter().map(|(_, s)| *s)) {
         let name = PROPERTIES.get(index).copied().unwrap_or_default();
         let holders: Vec<(&Shape, &Measured)> = group
@@ -459,49 +576,50 @@ fn majority_differences(group: &Group<'_>, within: f64) -> Vec<Value> {
         let Some(majority) = at_top.iter().find(|v| v.source == source).copied() else {
             continue;
         };
-        let mut entry = entry_head(name, level, top, on);
-        if name == "row_h" {
-            let rows: BTreeSet<usize> = at_top.iter().filter_map(|v| v.rows).collect();
-            entry.insert("rows".into(), rows.into_iter().collect());
-        }
+        let rows: BTreeSet<usize> = at_top
+            .iter()
+            .filter(|_| name == "row_h")
+            .filter_map(|v| v.rows)
+            .collect();
         let (mut near, mut other): (Buckets, Buckets) = (Vec::new(), Vec::new());
-        let mut fixes = Some(Vec::new());
+        let mut fixes = Vec::new();
         for (shape, value) in holders.iter().filter(|(_, v)| v.value != *top) {
             let is_near = near_miss(name, &value.value, top, within);
             let bucket = if is_near { &mut near } else { &mut other };
             let rows = value.rows.filter(|_| name == "row_h");
             add(bucket, (Some(value.value.clone()), value.source), &shape.address, rows);
             if is_near || (always_fixed(name) && same_length(name, &value.value, top)) {
-                gather(&mut fixes, fix_items(name, level, shape, value, majority));
+                fixes.push((shape.address.clone(), fix_items(name, level, shape, value, majority)));
             }
         }
-        let fixed = !near.is_empty() || always_fixed(name);
-        let shown_from = sources_differ(&near, &other, source);
-        finish(&mut entry, (name, source, shown_from), (near, other), fixes, fixed);
-        out.push(Value::Object(entry));
+        out.push(Difference {
+            property: name,
+            level,
+            value: top.to_json(),
+            source,
+            reference: false,
+            on,
+            rows: rows.into_iter().collect(),
+            near,
+            other,
+            fixes,
+        });
     }
     out
 }
 
-fn reference_differences(group: &Group<'_>, expected: &Shape, within: f64) -> Vec<Value> {
-    let compared: Vec<&Shape> = group
-        .shapes
-        .iter()
-        .filter(|(k, _)| *k != REFERENCE)
-        .map(|(_, s)| *s)
-        .collect();
-    let mut out = if group.by == By::Name {
-        name_difference(group, Some(expected.name.as_deref()))
-    } else {
-        Vec::new()
-    };
+fn reference_differences(compared: &[&Shape], expected: &Shape, within: f64) -> Vec<Difference> {
+    let mut out = text_differences(compared, expected);
     for (index, level) in keys(std::iter::once(expected).chain(compared.iter().copied())) {
         let name = PROPERTIES.get(index).copied().unwrap_or_default();
         let target = expected.values.get(&(index, level));
         let (mut near, mut other): (Buckets, Buckets) = (Vec::new(), Vec::new());
-        let mut fixes = Some(Vec::new());
+        let mut fixes = Vec::new();
         let mut on = 0;
-        for shape in &compared {
+        for shape in compared {
+            if one_sided(name, level, shape, expected) {
+                continue; // told once, as the text only one of them has
+            }
             let value = shape.values.get(&(index, level));
             match (value, target) {
                 (None, None) => continue,
@@ -523,38 +641,90 @@ fn reference_differences(group: &Group<'_>, expected: &Shape, within: f64) -> Ve
                 (Some(v), Some(t)) if same_length(name, &v.value, &t.value) => fix_items(name, level, shape, v, t),
                 _ => None,
             };
-            gather(&mut fixes, items);
+            fixes.push((shape.address.clone(), items));
         }
         if near.is_empty() && other.is_empty() {
             continue;
         }
-        let expected_value = target.map_or(Value::Null, |t| t.value.to_json());
-        let mut entry = Map::new();
-        entry.insert("property".into(), Value::from(name));
-        if level != 0 {
-            entry.insert("level".into(), Value::from(level));
-        }
-        entry.insert("value".into(), expected_value.clone());
-        entry.insert("reference".into(), expected_value);
-        entry.insert("on".into(), Value::from(on));
-        if let Some(rows) = target.filter(|_| name == "row_h").and_then(|t| t.rows) {
-            entry.insert("rows".into(), json!([rows]));
-        }
-        let source = target.and_then(|t| t.source);
-        let shown_from = source.is_some() && sources_differ(&near, &other, source);
-        finish(&mut entry, (name, source, shown_from), (near, other), fixes, true);
-        out.push(Value::Object(entry));
+        out.push(Difference {
+            property: name,
+            level,
+            value: target.map_or(Value::Null, |t| t.value.to_json()),
+            source: target.and_then(|t| t.source),
+            reference: true,
+            on,
+            rows: target
+                .filter(|_| name == "row_h")
+                .and_then(|t| t.rows)
+                .into_iter()
+                .collect(),
+            near,
+            other,
+            fixes,
+        });
     }
     out
 }
 
-/// `items` into `fixes`: one shape no tool fixes leaves the difference without a fix.
-fn gather(fixes: &mut Option<Vec<Value>>, items: Option<Vec<Value>>) {
-    match (fixes.as_mut(), items) {
-        (Some(all), Some(items)) => all.extend(items),
-        (_, None) => *fixes = None,
-        (None, Some(_)) => {}
+/// The paragraph levels at which `shape` has text (any but white space, as
+/// `empty_placeholders` counts it).
+fn text_levels(shape: &Shape) -> BTreeSet<i64> {
+    let levels = shape
+        .values
+        .keys()
+        .filter(|(index, _)| PROPERTIES.get(*index) == Some(&"size"));
+    levels.map(|(_, level)| *level).collect()
+}
+
+/// Whether `name` at `level` is a property of text only one of the two has, told by
+/// [`text_differences`].
+fn one_sided(name: &str, level: i64, shape: &Shape, expected: &Shape) -> bool {
+    let (here, there) = (text_levels(shape), text_levels(expected));
+    let of_level = name == "size" || PARAGRAPH.contains(&name);
+    let of_text = OF_TEXT.contains(&name)
+        || PARAGRAPH.contains(&name)
+        || FRAME.contains(&name)
+        || (name == "insets" && shape.table.is_none() && expected.table.is_none());
+    (of_text && here.is_empty() != there.is_empty()) || (of_level && here.contains(&level) != there.contains(&level))
+}
+
+/// The shapes with text where `expected` has none, or the other way round, and those whose text
+/// has other paragraph levels: one line a shape.
+fn text_differences(compared: &[&Shape], expected: &Shape) -> Vec<Difference> {
+    let there = text_levels(expected);
+    let filled = |levels: &BTreeSet<i64>| if levels.is_empty() { "empty" } else { "filled" };
+    let named = |levels: &BTreeSet<i64>| {
+        let all: Vec<String> = levels.iter().map(i64::to_string).collect();
+        format!("level{} {}", if all.len() == 1 { "" } else { "s" }, all.join(", "))
+    };
+    let (mut one_side, mut levels): (Buckets, Buckets) = (Vec::new(), Vec::new());
+    for shape in compared {
+        let here = text_levels(shape);
+        let text = |said: String| (Some(Measure::Text(said)), None);
+        if here.is_empty() != there.is_empty() {
+            add(&mut one_side, text(filled(&here).to_owned()), &shape.address, None);
+        } else if here != there {
+            add(&mut levels, text(named(&here)), &shape.address, None);
+        }
     }
+    let told = |bucket: &Buckets| bucket.iter().map(|(_, shapes, _)| shapes.len()).sum::<usize>();
+    let on = compared.len() - told(&one_side) - told(&levels);
+    [(filled(&there).to_owned(), one_side), (named(&there), levels)]
+        .into_iter()
+        .filter(|(_, other)| !other.is_empty())
+        .map(|(value, other)| Difference {
+            property: "text",
+            level: 0,
+            value: Value::from(value),
+            source: None,
+            reference: true,
+            on,
+            rows: Vec::new(),
+            near: Vec::new(),
+            other,
+            fixes: Vec::new(),
+        })
+        .collect()
 }
 
 /// A name group's names when they differ (no fix: a name is no near-miss); `expected` the

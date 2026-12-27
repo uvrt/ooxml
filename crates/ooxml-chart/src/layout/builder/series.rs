@@ -5,19 +5,16 @@
 //!
 //! Must not: place or draw anything.
 
-use super::{at, same_axis, Builder, Labels, Series};
-use crate::layout::consts::{
-    ACCENT_KEYS, AXIS_MAX_INTERVALS, COMBO_CHART_KINDS, DEFAULT_LINE_SERIES_WIDTH_EMU, DEFAULT_MARKER_CYCLE,
-    DEFAULT_MARKER_OUTLINE_EMU, MAX_MAJOR_TICKS, MAX_MINOR_TICKS, MINOR_TICKS_PER_MAJOR, RADAR_MARKER_SIZE_PT,
-};
+use super::{at, Builder, Labels, Series};
+use crate::layout::consts::{ACCENT_KEYS, AXIS_MAX_INTERVALS, MAX_MAJOR_TICKS, MAX_MINOR_TICKS, MINOR_TICKS_PER_MAJOR};
 use crate::layout::paths::cycle_shift;
 use crate::layout::scale::{apply_axis_limits, nice_axis_scale, NiceOptions, Scale};
 use crate::layout::sources::{default_run, text_size, text_typeface, text_typeface_ea};
 use crate::layout::text::{east_asian_family, font_box, ChartFont};
-use crate::model::{flat_chart_kind, Axis, DataLabels, Plot};
+use crate::model::{Axis, DataLabels, Plot};
 use crate::pymath;
 use ooxml_base::pynum::{py_max, py_min};
-use ooxml_drawingml::drawable::{Colour, Fill, Outline};
+use ooxml_drawingml::drawable::{Colour, Fill};
 use ooxml_drawingml::source;
 use ooxml_drawingml::text::TextBody;
 use ooxml_numfmt::{format_number, shows_date};
@@ -34,10 +31,7 @@ impl<'a> Builder<'a> {
         if self.is_polar() {
             return self.plot.vary_colors != Some(false);
         }
-        if self.plot.vary_colors != Some(true) || self.plot.series.len() != 1 {
-            return false;
-        }
-        !self.stacked("clustered")
+        self.lone_and_varied()
     }
 
     /// The plot's series as drawn.
@@ -51,6 +45,7 @@ impl<'a> Builder<'a> {
             }
             let outline = self.resolve.outline(source.outline.as_ref());
             let mut item = Series::new(source.name.as_ref().and_then(|n| n.plain()), colour, fill, outline);
+            item.index = Some(source.index);
             item.values = source.values.clone();
             item.format_code = source.format_code.clone();
             item.invert_if_negative = source.invert_if_negative == Some(true);
@@ -64,13 +59,11 @@ impl<'a> Builder<'a> {
                 || (self.is_scatter() && !self.is_bubble())
                 || (self.is_radar() && self.radar_style() != "filled");
             if keyed {
-                self.read_line_style(&mut item, source, source.index);
+                self.read_lined_style(&mut item, source);
                 item.line_keyed = self.plot.kind != "line3DChart";
-                if self.is_radar() && source.marker.as_ref().is_none_or(|m| m.size.is_none_or(|s| s == 0.0)) {
-                    item.marker_size = RADAR_MARKER_SIZE_PT;
-                }
             }
             item.labels = Some(self.read_labels(&[source.data_labels.as_ref(), self.plot.data_labels.as_ref()]));
+            item.errors = self.read_errors(source);
             item.label_range = source.label_range.clone().unwrap_or_default();
             if let Some(own) = &source.data_labels {
                 for (index, labels) in &own.overrides {
@@ -119,8 +112,10 @@ impl<'a> Builder<'a> {
             colour: None,
             text: present.first().and_then(|s| s.text.clone()),
             show_range: flag(|s| s.show_range),
+            fill: None,
         };
         if labels.anything() {
+            labels.fill = self.box_fill(present.iter().find_map(|s| s.fill.as_ref()));
             let bodies: Vec<Option<&TextBody>> = present.iter().map(|s| s.text_properties.as_ref()).collect();
             let font = self.font(&bodies);
             labels.colour = Some(font.colour.clone().unwrap_or_else(|| self.style.colour.clone()));
@@ -142,60 +137,6 @@ impl<'a> Builder<'a> {
         None
     }
 
-    fn read_line_style(&self, item: &mut Series, source: &crate::model::Series, index: i64) {
-        let mut outline = self.resolve.outline(source.outline.as_ref());
-        if let Some(Fill::Solid(c)) = outline.as_ref().and_then(|o| o.fill.as_ref()) {
-            item.colour = c.clone();
-        } else if let Some(accent) = self.accent(index) {
-            item.colour = accent;
-        }
-        if no_fill_outline(source.outline.as_ref()) {
-            item.line = None;
-            self.read_marker_style(item, source, index);
-            return;
-        }
-        let mut line = match outline.take() {
-            Some(o) if o.fill.is_some() => o,
-            other => {
-                let mut width = DEFAULT_LINE_SERIES_WIDTH_EMU;
-                if self.rules.stated_line_width {
-                    if let Some(o) = &other {
-                        width = o.width;
-                    }
-                }
-                Outline::solid(width, item.colour.clone())
-            }
-        };
-        if line.line_cap.is_none() {
-            line.line_cap = Some("round".into());
-        }
-        item.line = Some(line);
-        self.read_marker_style(item, source, index);
-        item.smooth = source.smooth != Some(false);
-    }
-
-    fn read_marker_style(&self, item: &mut Series, source: &crate::model::Series, index: i64) {
-        let cycle = || {
-            let i = usize::try_from(index.rem_euclid(6)).unwrap_or(0);
-            DEFAULT_MARKER_CYCLE.get(i).map(|s| (*s).to_owned())
-        };
-        let marker = source.marker.as_ref();
-        match marker.map(|m| m.symbol.as_deref()) {
-            None | Some(None | Some("auto")) => item.marker_symbol = cycle(),
-            Some(Some("none")) => {}
-            Some(Some(symbol)) => item.marker_symbol = Some(symbol.to_owned()),
-        }
-        if let Some(size) = marker.and_then(|m| m.size).filter(|s| *s != 0.0) {
-            item.marker_size = size;
-        }
-        item.marker_fill = marker
-            .and_then(|m| self.resolve.fill(m.fill.as_ref()))
-            .or_else(|| Some(Fill::Solid(item.colour.clone())));
-        item.marker_outline = marker
-            .and_then(|m| self.resolve.outline(m.outline.as_ref()))
-            .or_else(|| Some(Outline::solid(DEFAULT_MARKER_OUTLINE_EMU, item.colour.clone())));
-    }
-
     fn point_colour_count(&self, points: usize) -> usize {
         if self.is_of_pie() {
             points + 1
@@ -205,7 +146,7 @@ impl<'a> Builder<'a> {
     }
 
     /// The accent for `index` (Python's `accents[index % len(accents)]`).
-    fn accent(&self, index: i64) -> Option<Colour> {
+    pub(super) fn accent(&self, index: i64) -> Option<Colour> {
         let count = i64::try_from(self.style.accents.len()).ok().filter(|c| *c > 0)?;
         self.style
             .accents
@@ -263,6 +204,16 @@ impl<'a> Builder<'a> {
     /// A series' category labels with numbers and dates written through their codes.
     pub fn category_texts(&self, source: &crate::model::Series) -> Vec<String> {
         let mut names = source.categories.clone();
+        // (a scatter's x, plain whatever format they state: chart-combined-plots-2026-12-26)
+        if let (None, Some(xs)) = (&source.category_values, &source.x_values) {
+            for (name, x) in names.iter_mut().zip(xs) {
+                let x = x.map(ooxml_numfmt::CellValue::Number);
+                if let Some(x) = x.and_then(|x| ooxml_numfmt::cell_text(x, None, self.locale, false)) {
+                    *name = x;
+                }
+            }
+            return names;
+        }
         let Some(values) = source.category_values.as_ref().filter(|v| !v.is_empty()) else {
             return names;
         };
@@ -322,65 +273,6 @@ impl<'a> Builder<'a> {
         axis_for_plot(self.chart, plot, 1).or_else(|| self.axis_of_kind("valAx"))
     }
 
-    /// A combination chart's value axes (left, right), or `None` where they do not pair.
-    pub fn combo_axes(&self) -> Option<(Option<&'a Axis>, Option<&'a Axis>)> {
-        let mut axes: Vec<Option<&'a Axis>> = Vec::new();
-        for plot in &self.plots {
-            let axis = self.plot_value_axis(plot);
-            if !axes.iter().any(|seen| same_axis(*seen, axis)) {
-                axes.push(axis);
-            }
-        }
-        if let [only] = axes.as_slice() {
-            return Some((*only, None));
-        }
-        let right: Vec<Option<&'a Axis>> = axes
-            .iter()
-            .copied()
-            .filter(|a| a.is_some_and(|a| a.crosses.as_deref() == Some("max")))
-            .collect();
-        let left: Vec<Option<&'a Axis>> = axes
-            .iter()
-            .copied()
-            .filter(|a| !right.iter().any(|r| same_axis(*a, *r)))
-            .collect();
-        match (left.as_slice(), right.as_slice()) {
-            ([l], [r]) => Some((*l, *r)),
-            _ => None,
-        }
-    }
-
-    /// The plots drawn: a combination's in area, bar, line order, else this one.
-    pub fn drawn_plots(&self) -> Vec<&'a Plot> {
-        if self.plots.len() < 2 {
-            return vec![self.plot];
-        }
-        let kinds: Vec<&str> = self.plots.iter().map(|p| flat_chart_kind(&p.kind)).collect();
-        if kinds.iter().any(|k| !COMBO_CHART_KINDS.contains(k)) {
-            return vec![self.plot];
-        }
-        if self
-            .plots
-            .iter()
-            .zip(&kinds)
-            .any(|(p, k)| *k == "barChart" && p.bar_direction.as_deref().unwrap_or("col") != "col")
-        {
-            return vec![self.plot];
-        }
-        if self.combo_axes().is_none() {
-            return vec![self.plot];
-        }
-        let rank = |p: &&Plot| {
-            COMBO_CHART_KINDS
-                .iter()
-                .position(|k| *k == flat_chart_kind(&p.kind))
-                .unwrap_or(0)
-        };
-        let mut sorted = self.plots.clone();
-        sorted.sort_by_key(rank);
-        sorted
-    }
-
     /// Whether any drawn plot keys its legend with a line.
     pub fn any_line_keyed(&mut self) -> bool {
         self.drawn_plots()
@@ -400,19 +292,42 @@ impl<'a> Builder<'a> {
         self.plot.series.iter().any(|s| !no_fill_outline(s.outline.as_ref()))
     }
 
-    /// The numbers a value axis must reach: each value, or stacked columns' sums.
+    /// The numbers a value axis must reach: each value, or stacked columns' sums, and the ends
+    /// of their error bars.
     pub fn axis_reach(&self, series: &[Series]) -> Vec<f64> {
+        let ends = |item: &Series, index: usize, value: f64| -> Vec<f64> {
+            let errors = item.errors.iter().filter(|e| !e.of_x);
+            let reach = errors.filter_map(|e| e.reaches.get(index).copied());
+            reach.flat_map(|r| r.ends().map(|end| value + end)).collect()
+        };
+        let mut numbers = Vec::new();
         if self.stacked("clustered") {
             let length = series.iter().map(|s| s.values.len()).max().unwrap_or(0);
-            let mut numbers = Vec::new();
             for index in 0..length {
                 let column: Vec<f64> = series.iter().filter_map(|s| at(&s.values, index)).collect();
                 numbers.push(pymath::sum(column.iter().copied().filter(|v| *v != 0.0 && *v > 0.0)));
                 numbers.push(pymath::sum(column.iter().copied().filter(|v| *v != 0.0 && *v < 0.0)));
+                let (mut above, mut below) = (0.0, 0.0);
+                for item in series {
+                    let Some(value) = at(&item.values, index) else { continue };
+                    let top = if value >= 0.0 { &mut above } else { &mut below };
+                    *top += value;
+                    numbers.extend(ends(item, index, *top));
+                }
             }
             return numbers;
         }
-        series.iter().flat_map(|s| s.values.iter().flatten().copied()).collect()
+        for item in series {
+            for (index, value) in item.values.iter().enumerate() {
+                let zero = self.chart.display_blanks_as.as_deref() == Some("zero") && !item.errors.is_empty();
+                let Some(value) = value.or(zero.then_some(0.0)) else {
+                    continue;
+                };
+                numbers.push(value);
+                numbers.extend(ends(item, index, value));
+            }
+        }
+        numbers
     }
 
     /// The value axis' scale for `series` (or `numbers`).

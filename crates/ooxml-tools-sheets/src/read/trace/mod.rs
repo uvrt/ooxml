@@ -18,6 +18,7 @@ mod tracer;
 
 use super::calculate;
 use super::dataset::Named;
+use super::found::near_note;
 use super::size::size;
 use super::{describe, held, no_datasets, read_error, MIN_CHARS};
 use crate::args::XlsxTrace;
@@ -58,8 +59,10 @@ pub(crate) fn xlsx_trace(args: &XlsxTrace, call: &BookCall<'_>, _: &dyn Cancel) 
         index: TraceIndex::of(call)?,
         values: Map::new(),
     };
-    let Wanted { rows: wanted, datasets } = wanted(call, &tracer.index, &args.rows)?;
-    let tables: Vec<DatasetTable<'_>> = datasets
+    let asked = wanted(call, &tracer.index, &args.rows)?;
+    let wanted = &asked.rows;
+    let tables: Vec<DatasetTable<'_>> = asked
+        .datasets
         .iter()
         .map(|entry| DatasetTable::new(&entry.id, &entry.dataset))
         .collect();
@@ -86,7 +89,7 @@ pub(crate) fn xlsx_trace(args: &XlsxTrace, call: &BookCall<'_>, _: &dyn Cancel) 
         shown,
         left_out,
         stop,
-    } = fit(call, (&mut tracer, &tables), &wanted, budget)?;
+    } = fit(call, (&mut tracer, &tables), wanted, budget)?;
     let untraced: Vec<String> = stop
         .and_then(|s| wanted.get(s..))
         .map(|rest| rest.iter().map(|w| w.address.clone()).collect())
@@ -109,11 +112,9 @@ pub(crate) fn xlsx_trace(args: &XlsxTrace, call: &BookCall<'_>, _: &dyn Cancel) 
             data.insert(format!("{name}_more"), Value::from(listed.len() - LISTED));
         }
     }
-    if !left_out.is_empty() || !untraced.is_empty() {
-        data.insert("next".into(), Value::from(NEXT));
-    }
     let mut summary = format!("Traced {traced_count} of {} row(s): {links} link(s)", wanted.len());
     if !left_out.is_empty() || !untraced.is_empty() {
+        data.insert("next".into(), Value::from(NEXT));
         summary += &format!(
             "; {} row(s) named left out, {} not traced: see next",
             left_out.len(),
@@ -122,6 +123,7 @@ pub(crate) fn xlsx_trace(args: &XlsxTrace, call: &BookCall<'_>, _: &dyn Cancel) 
     }
     let mut done = Done::new(summary);
     done.data = Some(Value::Object(data).into());
+    done.warnings = asked.notes;
     let cut = tracer.index.keys_cut;
     if cut > 0 {
         done.warnings.push(format!(
@@ -239,6 +241,8 @@ struct WantedRow {
 struct Wanted {
     rows: Vec<WantedRow>,
     datasets: Vec<NamedDataset>,
+    /// What is said of the keys read as ones near them.
+    notes: Vec<String>,
 }
 
 /// Each row asked for, in order: a table row as the address of its row in the index, a
@@ -251,11 +255,12 @@ fn wanted(call: &BookCall<'_>, index: &TraceIndex, rows: &[String]) -> Result<Wa
     let mut out = Wanted {
         rows: Vec::new(),
         datasets: Vec::new(),
+        notes: Vec::new(),
     };
     for (n, given) in rows.iter().enumerate() {
         if !given.starts_with(ooxml_tools::datasets::DATASET_PREFIX) {
             out.rows.extend(
-                table_rows(call, index, given)?
+                table_rows(call, index, given, &mut out.notes)?
                     .into_iter()
                     .map(|address| WantedRow { address, of: None }),
             );
@@ -268,6 +273,7 @@ fn wanted(call: &BookCall<'_>, index: &TraceIndex, rows: &[String]) -> Result<Wa
         let selection = table
             .select(&named.address, None)
             .map_err(|e| source_error_or(e, || whole_trace(call, &named.entry)))?;
+        out.notes.extend(near_note(&table, &selection.near));
         let at = out.datasets.len();
         out.rows.extend(selection.order().into_iter().map(|position| WantedRow {
             address: table.address(Some(Row::Position(as_row(position))), None),
@@ -325,7 +331,12 @@ fn not_rows(call: &BookCall<'_>, message: String) -> ToolError {
 
 /// The addresses of the table rows `given` names -- a table, rows by key or position, a key
 /// set, a row range, or a sheet's cells inside one table -- in order.
-fn table_rows(call: &BookCall<'_>, index: &TraceIndex, given: &str) -> Result<Vec<String>, ToolError> {
+fn table_rows(
+    call: &BookCall<'_>,
+    index: &TraceIndex,
+    given: &str,
+    notes: &mut Vec<String>,
+) -> Result<Vec<String>, ToolError> {
     let target = parse_address(given).map_err(super::address_error)?;
     let table = match &target {
         Address::Range(range) => {
@@ -365,6 +376,7 @@ fn table_rows(call: &BookCall<'_>, index: &TraceIndex, given: &str) -> Result<Ve
         ));
     }
     let whole = cells.region.whole_text();
+    notes.extend(near_note(&*cells.region, &selected.near));
     selected
         .positions
         .iter()

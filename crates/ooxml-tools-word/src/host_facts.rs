@@ -117,6 +117,12 @@ fn roles(pairs: &[(&str, Needs)]) -> Vec<(String, Needs)> {
     pairs.iter().map(|(a, n)| ((*a).to_owned(), *n)).collect()
 }
 
+/// `fields` that only `actions` take.
+fn taken_by(fields: &[&str], actions: &[&str]) -> Vec<(String, Vec<String>)> {
+    let actions: Vec<String> = actions.iter().map(|a| (*a).to_owned()).collect();
+    fields.iter().map(|f| ((*f).to_owned(), actions.clone())).collect()
+}
+
 /// What a host holds of each Word tool beside its spec, by tool name.
 #[must_use]
 pub fn host_facts() -> Vec<(String, HostFacts)> {
@@ -129,6 +135,7 @@ pub fn host_facts() -> Vec<(String, HostFacts)> {
             "edit_chart".to_owned(),
             HostFacts {
                 action_roles: roles(&[("read", REVIEW)]),
+                action_fields: taken_by(&["orientation", "connector"], &["add"]),
                 reads: Some(reading_chart),
                 ..HostFacts::default()
             },
@@ -144,15 +151,7 @@ pub fn host_facts() -> Vec<(String, HostFacts)> {
                 ]),
                 reads: Some(listing_changes),
                 review_core: true,
-                action_fields: ["ids", "all"]
-                    .iter()
-                    .map(|f| {
-                        (
-                            (*f).to_owned(),
-                            vec!["accept".to_owned(), "reject".to_owned(), "preview".to_owned()],
-                        )
-                    })
-                    .collect(),
+                action_fields: taken_by(&["ids", "all"], &["accept", "reject", "preview"]),
                 ..HostFacts::default()
             },
         ),
@@ -220,5 +219,18 @@ mod tests {
         assert!(previewing(&call(json!({"preview": true}))));
         assert!(!previewing(&call(json!({"preview": false}))));
         assert!(listing_changes(&call(json!({"action": "preview"}))));
+    }
+
+    /// Only `add` takes how a new chart is drawn, so a reader of charts is not sent it.
+    #[test]
+    fn how_a_new_chart_is_drawn_is_adds_alone() {
+        let facts = host_facts().into_iter().find(|(name, _)| name == "edit_chart");
+        let fields = facts.map(|(_, facts)| facts.action_fields).unwrap_or_default();
+        for name in ["orientation", "connector"] {
+            assert!(
+                fields.iter().any(|(f, actions)| f == name && *actions == ["add"]),
+                "{name}"
+            );
+        }
     }
 }

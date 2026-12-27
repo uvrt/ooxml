@@ -108,17 +108,20 @@ icons = FolderCatalogue("/srv/app/brand-icons")      # its index.json or index.c
 toolbox = Toolbox(TOOLS, formats=[deck_format(assets=icons)], groups=GROUPS)
 ```
 
-With it the model gets `ppt_find_asset` (deferred, in `ppt_objects`): words in, at most 10
-(up to 50) `{id, name, keywords}` out, best first; and `ppt_add_picture` takes `asset`, one
-of those ids, in place of `image` -- to insert, or on `target` to replace a picture's image.
+With it the model gets `ppt_find_asset` (deferred, in `ppt_objects`), described in ooxml-edit's
+`TOOLS.md`, "Asset catalogues": `query`, or up to 12 `queries` in one call, and a `style` such as
+`line`; `{id, name, keywords}` out, best first; and `ppt_add_picture` takes `asset`, one of those
+ids, in place of `image` -- to insert, or on `target` to replace a picture's image.
 The bytes go from the catalogue into the deck; the model never sees a path. Without a
-catalogue neither is sent (with one: about 141 estimated tokens more, all deferred). The
+catalogue neither is sent (with one: about 210 estimated tokens more, all deferred). The
 index is a JSON list, `[{"id": "arrow-up", "file": "arrows/arrow-up.svg", "name": "Arrow
 up", "keywords": ["arrow", "up"]}]`, or a CSV with the columns `id,file,name,keywords`
 (keywords separated by `;`); `file` is required and stays in the folder, `id` defaults to
 its name without the extension ([`ooxml_edit.tools.assets`](https://github.com/uvrt/ooxml-edit/blob/main/src/ooxml_edit/tools/assets.py)).
-An object of your own with `search(query, limit)` and `get(id) -> (bytes, MIME type)` works
-the same: a search service, a database, a DAM.
+Only a folder with its index is taken: `deck_format(assets=...)` refuses any other object
+(`ValueError`), since the Rust host reads the catalogue itself and calls no application object.
+Icons from a search service, a database or a DAM go into such a folder first, or into the deck
+as image blobs (`image`).
 
 An inserted SVG icon is recoloured with `ppt_set_shape`'s `fill` (`"accent2"`, `"#1F4E79"`,
 `"accent2 alpha=50%"`) and outlined with its `line` colour and width, as PowerPoint's
@@ -172,7 +175,10 @@ draws it and where it comes from (the same as `ppt_read_slides`' `text_color` an
 `color_source`). Over a picture an entry carries `sampled` (`"7 of 18 cells below"`): an
 estimate from the picture's colours behind the text's lines. Text over a chart, a table or a
 picture that cannot be sampled is under `contrast_unknown` instead, counted apart: not
-measured, not known to be low. Measurements only.
+measured, not known to be low. Measurements only. A table cell is an entry of its own
+(`258.7/cell1,0`), a chart's text one for all alike in it (`{"shape": "258.9", "part":
+"axis:category", "count": 12, ..., "fix": {"action": "set_text_style", ...}}`). With the application's `deck_format(min_contrast=4.5)` the call that makes
+such text says so itself ([GUIDANCE.md](GUIDANCE.md)).
 
 Several agents on one deck at once share one session -- the deck, its undo history, refs
 and outputs -- each through a view with roles of its own (ooxml-edit 0.46.0); a view
@@ -250,6 +256,30 @@ the freeform's box, not its outline.
 - Changing the outline of a shape that is there takes a new shape; `ppt_set_shape` moves,
   stretches, turns and recolours it.
 
+### Default text for new shapes
+
+`ppt_set_theme` takes the size and font that new text boxes and shapes get where nothing else is said, so
+calls need not repeat them:
+
+```json
+{"doc": "d1", "default_text": {"font": "theme", "size": 12}}
+```
+
+- **Who takes it.** Text boxes and shapes made after it by `ppt_add_shape`, plain tiles of `ppt_tiles`, and by a
+  person in PowerPoint. Text of `ppt_add_svg` that names no family takes the font; its size is the SVG's. A size or
+  font in the call, or `like`, wins. Tables, charts and placeholders do not take it, nor do arcs, as in PowerPoint,
+  nor brackets and open paths (inferred from the arc, not measured). Nothing already on a slide changes.
+- **Values.** `font` is `theme` (the body font), a typeface, or `none`; `size` 0 takes the size away. One left out stays
+  as it was. It is written for every slide master: the reply's `default_text.masters` counts them.
+- **Templates.** A template's own default for text boxes or shapes is followed too, in its size and font only: a bold,
+  colour, inset, alignment or autofit it states is kept in the file, for PowerPoint, but our tools do not copy it.
+- **Reading it.** `describe` gives `theme.default_text`, the size and font a new text box really gets, where they are
+  not 18 pt and the theme's body font: `{"size": 7, "font": "Acme Light", "shapes": {"size": 7}, "from": "presentation"}`.
+  `shapes` is there where other shapes get something else (`null`: 18 pt and the body font). `from: presentation` says
+  that the presentation's own text style gives them, not this default, as in a template whose text boxes come out
+  light and tiny; setting `default_text` puts that right for new shapes. Taken away, the presentation's apply again.
+  A master whose slides get something else than the first's has its own `default_text`. `check` takes the default font for the deck's choice: it is not in `non_theme_fonts`.
+
 ### Angles of arcs, pies and circular arrows
 
 A preset's `adjustments` take a `unit`. In `degrees` an angle goes clockwise from 0 at the right;
@@ -267,7 +297,8 @@ for `arc`, `pie`, `chord` and `blockArc`, `adj1` is the start and `adj2` the end
 - A value the preset does not take at the shape's size is written as given, with a warning that
   says what PowerPoint draws it as. Degrees round a full circle wrap (-90 is 270); degrees for
   what is not an angle are refused.
-- `ppt_read_slides` `geometry` gives a preset's stated `adjustments` as the tools take them.
+- `ppt_read_slides` `geometry` gives a preset's stated `adjustments` as the tools take them, and beside a
+  text's `sizes` whether it is `bold` and `italic`: `true`, `mixed`, or left out where none of it is.
 
 ### A slide drawn as SVG: `ppt_add_svg`
 
@@ -290,13 +321,27 @@ places an SVG as a picture.
 - **Theme.** `var(--accent1)` or `accent1` is the theme's colour, and so is a hex that is exactly
   one theme colour of the slide. Text with no `fill` takes the slide's text colour. The theme's
   fonts by their names are the theme's, and follow it. A family the deck has not is the next one
-  named, else kept by name for a machine that has it; `fonts` says which. Text that names none is
-  in the text boxes' own font.
+  named, else kept by name for a machine that has it; `fonts` says which. Text that names none, or only
+  `sans-serif` or `system-ui`, is in the deck's default font for new text (`ppt_set_theme(default_text=...)`),
+  else in the text boxes' own.
 - **Text that wraps.** `style="inline-size:300px"` on a `text` wraps it at that width, from `x`, around
   it or up to it as `text-anchor` says, the first baseline at `y`, lines `line-height` apart. `tspan`s
-  with a place of their own are line breaks in the same box. `wrapped` gives each one's `lines` and its
-  `box` (left, top, width, height) in points of the slide, whatever the `viewBox`: what comes below
-  begins at top + height. Over a shape `fits` says whether the shape has room for it.
+  with a place of their own are line breaks in the same box. Its row in `made` gives its lines and its box:
+  what comes below begins at top + height. Over a shape without room for it the row says
+  `does not fit`; without those words it fits.
+- **What was made.** `made` has a row per shape, in drawing order, a group before its members:
+  `["Room bookings", "261.5", "text", [70, 236, 108, 20], "16 bold"]`. First its `$ref`, else the start of
+  its text (in quotes where it begins with `$`), else `""`, as where another caller has the ref already; its
+  id; what it is (a preset's name, `freeform`, `line`, `text`, `group`); its box (left, top, width, height;
+  before it is turned) in points of the slide, whatever the `viewBox`; and for a shape with text its size
+  (`11/14` where it has several), `bold` or `part bold`, and its lines where it wraps or has several. At most 60 rows: the texts stay first, then the shapes with an id;
+  `made_left_out` counts the rest and gives the call that reads them.
+- **Text at an edge.** `edges` names a text that runs `past` the filled or outlined shape it is set on (`of`),
+  or has little to `spare` there or before the slide's edge, in points. The edge is the one it grows towards:
+  right, else `side` says `left` (text that ends at its place) or `bottom` (text that wraps). Little is less
+  than half its size and half its margin at the other side, so an even, small margin is not named. A freeform
+  or an ellipse is judged by its box, and shapes that were on the slide before are not looked at. At most
+  12; `edges_left_out` counts the rest. Text past the slide's edge is in `checks.off_slide`.
 - **Letter spacing.** `letter-spacing` is PowerPoint's own character spacing, in points of the slide:
   px, em of the font size where it is stated, %, or pt. The text's width and line breaks count it.
 - **Rings and dashes.** A circle or ellipse of which `stroke-dasharray` leaves one line (a progress
@@ -353,6 +398,92 @@ so and there is no undo step.
 ```json
 {"doc": "d1", "targets": ["256.4", "256.5"], "from": "d:areas/#1:#2", "text": "{name}\n{score}"}
 ```
+
+### How much text fits
+
+A text that overflows says how much of it fits, in `checks`' `overflows`, in `check` and in
+`ppt_set_text`'s `fits`:
+
+```json
+{"fits": false, "needed": 180.0, "available": 60.0, "lines": [8], "overflow": 120.0,
+ "room": {"characters": 37, "lines": 2, "at": 18.0}, "cut": 128}
+```
+
+The text cut at or before `characters` fits; other words of as many characters may take a line
+more. Characters are counted as typed: every Unicode character, a paragraph's end (`\n`) and a
+line break (`\v`) one each; a count never falls inside a letter with its accents or an emoji.
+The number may be a line or two low where one paragraph mixes sizes, and up to three where the
+text stands in columns. `no_room` says why there is none: a shape that grows with its text, stacked
+letters, or a box too low for one line.
+
+`set_cells`, and `ppt_set_text` on cells, tell the rows whose height the text changed, as PowerPoint
+draws them (the table's `heights` are the stored minimums):
+
+```json
+"row_changes": [{"row": 1, "height": 79.2, "was": 21.6, "set_by": "cell1,1", "next": 21.6, "cut": 132}]
+```
+
+`set_by` is the cell whose text sets the height (left out where the stored height does), `next` the
+height without it, `cut` the characters it must lose for the old height. `ppt_set_text` gives them
+by table (`{"256.7": [...]}`). At most 40 rows a table; a last `{"more": n}` counts the rest.
+`set_cells` with `fit_rows: true` also stores the written rows' heights, in the same undo step, and
+answers with `row_changes` and the frame's height (`frame_h`) without the table.
+
+Before anything is written, `ppt_read_slides` with `detail: "room"` tells about how much text
+`targets` hold -- shapes, cells (`256.7/cell1,1`) or a table's columns (`256.7/col2`) -- at their own
+size or at `size`:
+
+```json
+{"doc": "d1", "detail": "room", "targets": ["256.7/col1"], "size": 12}
+{"target": "256.7/col1", "per_line": 30, "from": "the text there now",
+ "rows": [{"row": 0, "to": 4, "room": {"characters": 25, "lines": 1, "at": 12.0}}]}
+```
+
+For a cell or a row it is what keeps the row as tall as it is drawn now. It is an estimate: the place
+is filled with the text there now, where that has four words or more, else with a sample sentence in
+its language (English where there is none for it), and laid out.
+
+### A chart coloured by value
+
+A chart is a target of `style_by_value` as a tile or a cell is: each bar, slice, bubble or
+marker gets the fill of the step its number falls in. `"256.7"` is every series of the chart,
+`"256.7/series0"` one of them (from 0), and `"$ref"` a chart made earlier in the same batch:
+
+```json
+{"ops": [
+  {"tool": "edit_chart", "ref": "scores", "arguments": {"doc": "d1", "target": "256", "action": "add",
+   "chart_type": "bar", "box": {"x": 40, "y": 90, "w": 600, "h": 340}, "from": "d:areas",
+   "columns": ["code", "score"], "renames": [{"category": "K1", "text": "Access"}]}},
+  {"tool": "style_by_value", "arguments": {"doc": "d1", "scale": {
+   "steps": [{"min": 1, "fill": "C62828"}, {"min": 3, "fill": "2E7D32"}], "targets": ["$scores"]}}}]}
+```
+
+A number is read as the chart shows it: 0.85 is 85 where the labels, the values or the value
+axis have a percent format, else 0.85. A point with no value, and a series with no points of its
+own to colour (a line without markers, an area), is reported with why; so is which series were
+coloured where there are several. The colours are not kept as a rule: after `set_values`, `check`
+with the same `scale` lists the points now wrong and the same `style_by_value` sets them.
+
+`edit_chart add` takes `colors` as one per value where the chart has one series, and
+`format_point` several points in `categories`. A category is its label or its number from 0; a
+label that is itself a number (`2024`) comes first. On a series that shows only markers `fill` is
+the markers' fill.
+
+A dot chart lies down with `orientation: "horizontal"`: the category names down the side, the
+first on top, the values along the bottom. `connector` draws a line to the dots of any dot chart:
+`"axis"` from the axis to each dot (a lollipop chart), `"range"` from a category's lowest dot to
+its highest (two series or more). `format_series` with `line`, `line_width` or `dash` styles it.
+
+```json
+{"tool": "edit_chart", "arguments": {"doc": "d1", "target": "256", "action": "add", "chart_type": "dot",
+ "orientation": "horizontal", "connector": "range", "box": {"x": 40, "y": 90, "w": 600, "h": 340},
+ "categories": ["North", "South"], "data": [{"name": "2025", "values": [4, 7]}, {"name": "2026", "values": [6, 5]}]}}
+```
+
+PowerPoint has no such chart of its own, so the file holds bars nobody sees and a scatter, with the
+dots' places as formulas beside the table in the chart's workbook. The tools read and edit it as the
+dot chart it is (`type` `dot`, `orientation`, `connector`). Where someone takes those parts apart in
+PowerPoint, `read` gives the bars and scatter that are left and an edit is refused, saying why.
 
 ### Tables from data
 
@@ -482,6 +613,11 @@ edited in PowerPoint the numbers are plain text and stay stale until the tools n
 save it.
 
 ### Measuring a table before placing it
+
+`ppt_add_connector` takes a group as an end. A group has no connection sites, and PowerPoint
+leaves a line that names a group behind when the group moves, so the line is glued to the
+member that faces the other end; `data.joined` names it. Where no member has a site, the end
+is a free point at the group's edge, which does not follow the group; `joined` says so.
 
 `ppt_add_table` with `measure: true` builds nothing: it takes the same arguments as an add
 (`from`, `from_columns`, `header` or literal `data`, `style`, and `size` -- every cell's

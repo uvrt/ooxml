@@ -81,8 +81,10 @@ REVIEW_CORE_GUARD = 3047
 #: W-facts WF1 (check's ``contrast`` sent to documents; measured 8,780 / 8,788 / 8,835 / 8,843
 #: for review, +resolve, +accept, +both) 8,843; round 62, S6 (describe's ``doc`` optional;
 #: measured 8,791 / 8,799 / 8,847 / 8,855, +12) 8,855; round 70, B3 (word_inspect's ``detail``
-#: and ``cursor``, +58; measured 8,849 / 8,857 / 8,905 / 8,913) 8,913.
-REVIEW_ALL_GUARD = 8913
+#: and ``cursor``, +58; measured 8,849 / 8,857 / 8,905 / 8,913) 8,913; round 80 (edit_chart's
+#: ``renames``, a colour per point and several points, +120: a reviewer's for its read; measured
+#: 8,969 for review, the others by the same distances as before) 9,033.
+REVIEW_ALL_GUARD = 9033
 
 REVIEW_CORE = {"save_document", "describe", "find_text", "render", "check", "open_document",
                "batch", "read_batch", "word_read", "word_comments", "word_changes"}
@@ -138,6 +140,7 @@ def test_a_reviewer_is_sent_the_reading_tools_the_list_actions_and_comments(box)
         assert _enum(sent[name]) == ["list"], name
     assert _enum(sent["word_styles"]) == ["list", "describe"]
     assert _enum(sent["edit_chart"]) == ["read"]
+    assert not {"orientation", "connector"} & set(sent["edit_chart"]["input_schema"]["properties"])
     assert _enum(sent["word_comments"]) == ["list", "add", "reply", "edit"]
     assert {n for n, d in sent.items() if d["strict"]} == {"word_comments", "word_changes",
                                                            "word_notes"}

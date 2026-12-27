@@ -1,0 +1,1 @@
+- `ppt_compare_slides` takes `$ref` for its reference's slide too.

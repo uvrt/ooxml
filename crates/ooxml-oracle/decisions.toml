@@ -15,6 +15,14 @@ id = "anchor-centre-2026-12-04"
 reason = "anchorCtr moves a body's lines across the box as a block (observations/text-anchorctr-horizontal.json); main's ruling"
 
 [[decision]]
+id = "arguments-as-meant-2026-12-26"
+reason = "ppt_add_shape, ppt_add_picture and ppt_add_table take alt_text, written as ppt_set_shape writes it; ppt_add_table takes rows and columns from data where left out, and refuses more data than the size given (0.1 dropped the rest unsaid); ppt_add_connector glues an end on a group to the member facing the other end, or leaves a free end at the edge of a group without sites, as data.joined says (0.1 refused a group: PowerPoint moves a line with the member it is glued to, not with a group it names, powerpoint/observations/connector-group.json); round 80, args"
+
+[[decision]]
+id = "asset-search-many-2026-12-27"
+reason = "ppt_find_asset and word_find_asset take several searches in one call (queries, each answered under its own query, at most 12 and 100 assets a call) and a style (line, solid: told by the folders' names, else by ids, file names and keywords); the matches of a part of the words follow the whole ones with the words that matched; words for the kind of file (icon, outline, logo) are no longer required; what the limit leaves out is counted (more), and an empty answer names the catalogue's nearest or most used words. 0.1 took one query, all of whose words an asset had to match, and said nothing of what it left out; round 80, request 8, lane r80-icons, main's ruling"
+
+[[decision]]
 id = "autonum-schemes-2026-12-02"
 reason = "auto-numbers take PowerPoint's 19 measured schemes and its sequences; Word keeps 0.3.10's numbering; lane ph4-r1, main's ruling"
 
@@ -55,12 +63,28 @@ id = "chart-colour-map-override-2026-12-09"
 reason = "a chart's c:clrMapOvr read from its own attributes, as PowerPoint honours it (powerpoint/observations/chart-rules-powerpoint.json, colour-map-swapped); lane ph4-r3, measured"
 
 [[decision]]
+id = "chart-combined-plots-2026-12-26"
+reason = "a chart's only series lists its categories in the legend, each in its point's look, where a point has a look of its own or the colours vary, so style_by_value says nothing of that legend; plots on two pairs of axes, a scatter with bars, lines or areas among them, are drawn together, each axis where it crosses and on one scale where a value axis is deleted; c:errBars are drawn (powerpoint/observations/chart-combined-plots.json; Word the same in the six charts of word/observations/chart-combined-word.json); 0.3.10 listed the series, drew one plot of such a chart or stood the second axis at the right, drew no error bar and wrote a scatter label's x without the label's number format; round 80, lane hdot"
+
+[[decision]]
+id = "chart-crowded-names-2026-12-27"
+reason = "the names along a chart's axis stand as PowerPoint and Word 16.106 stand them: along the bottom (or over the plot) for each skip in turn level and wrapped where the widest word fits, else at 45 degrees where the lines do, else at 90; cut at a word at half the chart's height; wrapped ones taller than that half on lines over each other; down the side wrapped to half the chart's width in the lines their row holds, the first skip whose lines fit; a stated rotation and skip kept; the plot moved in for the first and the last name (635 charts in powerpoint/observations/chart-crowded-names.json, 16 of them named there as not followed; 24 in word/observations/chart-crowded-names-word.json); chart text is measured with the face's own table where it has one; 0.3.10 turned names by 45 degrees at most, left none out, cut inside a word and let long names down the side take the plot; round 80, lane hdot-c"
+
+[[decision]]
 id = "chart-legend-moves-2026-12-10"
 reason = "edit_chart set_legend moves a shown legend as PowerPoint and Word 16.106 move one (Chart Design > Add Chart Element > Legend): c:legendPos written, c:layout (a manual one too) taken away, c:overlay 0, its look kept (powerpoint/observations/chart-legend-moves.json, probes/chart_legend_probe.py, a save alone keeping both); a call that finds the chart so already says nothing changed (rule 3); 0.1 returned early and said changed; lane ph4-ch, main's ruling, measured"
 
 [[decision]]
 id = "chart-line-default-width-2026-12-08"
 reason = "a chart's line that states no width is 0.75 pt, as PowerPoint draws it (powerpoint/observations/chart-line-default-width.json); lane ph4-ch, measured"
+
+[[decision]]
+id = "chart-line-high-low-2026-12-27"
+reason = "a line chart's c:hiLowLines are drawn, from a category's lowest to its highest point under the markers, and the title of the axis a scatter over lying bars has its numbers on, under them, as PowerPoint and Word 16.106 draw both (powerpoint/observations/chart-lying-dots.json, upright-range and titled; word/observations/chart-lying-dots-word.json); 0.3.10 drew high-low lines in stock charts only and left that title out; round 80, lane hdot-b, main's approval"
+
+[[decision]]
+id = "chart-lying-dots-2026-12-27"
+reason = "edit_chart add takes orientation horizontal for a dot chart (names down the side, the first on top) and connector, a line from the axis to each dot or from a category's lowest dot to its highest, on upright ones too; PowerPoint has no horizontal line chart, so it is a hidden lying bar series that carries the names, a scatter series a series of dots and error bars, their places and lengths formulas beside the table in the chart's workbook, as PowerPoint 16.106 draws and keeps it (powerpoint/observations/chart-lying-dots.json); every read, edit, scale and copy sees a dot chart (type dot, orientation, connector), one taken apart by hand reads as the bars and scatter it is and takes no edit of its parts; a document refuses horizontal; 0.1 had neither; round 80, lane hdot-b, main's approval"
 
 [[decision]]
 id = "chart-manual-layout-2026-12-09"
@@ -73,6 +97,14 @@ reason = "a legend's manual layout places it in its box, its entries in rows cen
 [[decision]]
 id = "chart-negative-bar-labels-2026-12-09"
 reason = "a negative horizontal bar's outside-end label stands left of the bar, as PowerPoint draws it (powerpoint/observations/chart-rules-powerpoint.json, labels-bar-default); lane ph4-r3, measured"
+
+[[decision]]
+id = "chart-point-markers-2026-12-26"
+reason = "in line, scatter and radar charts a data point's c:marker draws its own marker and its c:spPr the line that ends at it, each taking from the series or the automatic look what it leaves out; the only series of a chart takes the accents by point unless varyColors is 0; a series' or point's line with a colour and no width has that line's automatic width, 1.5 pt, a marker's outline 0.5 pt, where a bar's outline, whose automatic look is no line, has a shape's 0.75 pt (chart-line-default-width-2026-12-08); an automatic marker is the series' accent, not its line's colour; a line chart's label stands where c:dLblPos says and off its own point's marker (powerpoint/observations/chart-point-markers.json; Word the same); 0.3.10 drew every point as its series and every line chart label at the right; round 80, lane markers, main's approval"
+
+[[decision]]
+id = "chart-points-by-value-2026-12-26"
+reason = "a chart is coloured by value and finished in one call: a scale's targets (style_by_value, check) take a deck's chart, point by point, or one series of it (<chart>/series0), and $ref of the batch; edit_chart add takes a colour per point of its one series; renames gives categories other labels (add, rename_category); series and category take a number, a category that has the number as its label before the position, said where both fit; format_point takes several categories; a fill given to a series that shows markers and no line is the markers', said; a point's marker is written whole, its outline following its fill unless the series states another; 0.1 refused or skipped each; round 80, lane chart-scale, main's rulings 2026-12-26"
 
 [[decision]]
 id = "chart-region-dates-2026-12-25"
@@ -95,8 +127,20 @@ id = "comment-slide-creation-id-2026-12-25"
 reason = "a new comment thread names its slide by the p14:creationId in p:cSld/p:extLst (slide-creation-id-place-2026-12-24), and a slide's new comments part is named modernComment_<sldId hex>_<that id hex>.xml, as PowerPoint 16.106 writes both (powerpoint/observations/comment-slide-ids.json); 0.1 looked in p:sld/p:extLst and wrote 0 in a deck PowerPoint had saved; a thread that names 0 is shown by PowerPoint, which gives it the id at its save, and found here by its slide; round 78, lane r78-rest, main's approval"
 
 [[decision]]
+id = "contrast-charts-2026-12-27"
+reason = "a deck's contrast (check with contrast, a render's facts, a changing call where the application states a minimum) holds a chart's title, axis titles, axis labels, data labels and legend to what the chart draws behind each at its place -- a bar, a slice, an area, the plot or chart area, else what is beneath the chart -- a text partly on a bar to the worst of all behind it but one cell in ten, and a SmartArt's text to its stored drawing; alike texts of one chart are one entry (part, count, of) with the edit_chart call that makes them read (fix), and a chart that is not laid out or a SmartArt without a drawing is one entry of contrast_unknown, in check too. 0.1 left them out and said nothing of them; round 80, request 5, lane chart-contrast, main's ruling"
+
+[[decision]]
 id = "contrast-over-pictures-2026-12-23"
 reason = "a deck's check and render facts hold text over a PNG or JPEG picture to the picture's colours behind it (an estimate, `sampled`), and list text whose background cannot be told under contrast_unknown, counted apart; 0.1 listed it in contrast with behind unknown and counted it below the ratio, and its contrast_note said so; production round 74, request 6, main's approval of the plan"
+
+[[decision]]
+id = "contrast-table-cells-2026-12-26"
+reason = "a deck's check with contrast, and a render's facts, hold a table cell's text to what is drawn behind it: the cell's fill, else its table style's (banding, header, first and last row and column), then the table's background, then what is beneath the table; one entry a cell (256.7/cell1,0), a cell filled with a picture under contrast_unknown. 0.1 left cells out and said nothing of them; round 80, lane contrast, main's ruling"
+
+[[decision]]
+id = "contrast-told-2026-12-26"
+reason = "deck_format(min_contrast, min_contrast_large): a changing call tells the text it left below the application's minimum contrast (contrast, contrast_unknown), its own or text whose background it changed, against the version before it, so that no later call tells it again; a check without contrast, a render's facts and a save hold text to it too; a chart or diagram the call changed is told as not measured. Without the setting no answer changes. 0.1 had no such setting; round 80, lane contrast, main's ruling"
 
 [[decision]]
 id = "csv-delimiter-from-data-2026-12-11"
@@ -167,6 +211,10 @@ id = "deck-scale-cell-of-no-table-2026-12-09"
 reason = "style_by_value or check's scale naming a cell of a shape that is no table (`256.2/cell0,0`) skips it as not a table, where 0.1 failed with an internal error; lane ph4-t7, T7d"
 
 [[decision]]
+id = "default-text-2026-12-27"
+reason = "ppt_set_theme takes default_text, the size and font of new text boxes and shapes, written as PowerPoint for Mac's Set as Default writes them (a:txDef and a:spDef, a:defPPr) in every slide master's theme; ppt_add_shape and ppt_tiles' plain rectangle put the theme's default on the new shape's text, a template's too, and ppt_add_svg its font on text that names no family; describe gives what a new text box and shape get where that is not 18 pt and the theme's body font, from the presentation's defaultTextStyle where the theme states none, and check takes its font for the deck's choice; the refusal of a call that gives nothing names it. 0.1 had none of it and wrote new shapes without the template's default; round 80, request 10, lane default-text, main's ruling"
+
+[[decision]]
 id = "derive-sort-top-rows-2026-12-24"
 reason = "xlsx_derive with sort or top and nothing grouped or measured gives the rows, sorted and cut, as where does (0.1 counted them: one row, the sort by a column refused, top and round without effect); a sort by no column says that a count is measures [{fn: count}], and round is refused as where's is; without where, sort, top, join, split or fill still the count; main's ruling 2026-12-24 (round 77)"
 
@@ -189,6 +237,10 @@ reason = "a check's reflow lists the pages whose drawing changed, charts and oth
 [[decision]]
 id = "embedded-not-on-host-2026-12-02"
 reason = "a family a deck embeds and the host has installed is drawn from the host (font-embedded-vs-installed.json); lane ph4-r1, main's ruling"
+
+[[decision]]
+id = "equal-differences-once-2026-12-26"
+reason = "ppt_compare_slides tells a difference two or more matched shapes have alike (property, level, value here, value expected) in one entry (shapes, more) with one fix a tool that names them all, and a text only one side has, or other paragraph levels, in one line (property text); its reference's slide is taken by $ref. check's misaligned and a changing call's layout facts tell an offset three or more alike shapes share, three quarters of those near their line, once (more), and the shape that departs from it with the fix that gives it the shared offset. 0.1 gave one entry a shape; round 80, lane same, main's ruling"
 
 [[decision]]
 id = "fallback-follows-windows-2026-12-03"
@@ -305,6 +357,14 @@ reason = "PowerPoint draws a family it does not have in Calibri, under an Aptos 
 [[decision]]
 id = "named-weights-drawn-2026-12-24"
 reason = "slide text in a family name that carries a weight (Open Sans Light, Semibold or SemiBold) is laid out, checked and drawn in one face, which one resolver answers (ooxml_fonts::FaceResolver): the deck's embedded face, the bundle's file or variable instance, the application's folder, the Office tables, the family's regular, Calibri; 0.1 measured such a name in one face and drew it in another. A run set bold in a weight with no bold of its own stays that cut; a family nobody holds is drawn in Calibri's stand-in, as it is measured; of two copies the bundle's draws; render and check say the stand-ins in one line; measured: powerpoint/observations/named-weight-files.json; production round 76"
+
+[[decision]]
+id = "near-keys-2026-12-26"
+reason = "a reference, a source or a read that names a row by a key no row has takes the one row whose key differs by leading zeros or a letter prefix alone (7 and 007, 12 and R-12; one of the two, never both), with a warning, and what a document keeps names the key found; several such rows are refused with them; exact keys first; writes, joins, compares and a sync by key stay exact (0.1 refused every such key); round 80, args"
+
+[[decision]]
+id = "no-bold-fact-2026-12-26"
+reason = "bold text in a face that has no bold of its own is told as no_bold, each face with the shapes and tables it is in: of every shape by check, of the shapes a changing call touched, and in one line of a render's warnings; from what decides how such text is drawn (bold-without-cut-2026-12-25). Not told: a face not known, and one of weight class 600 or more, which looks bold as it is; 0.1 had no such fact; round 80, lane r80-svg-reply, main's ruling"
 
 [[decision]]
 id = "one-change-many-shapes-2026-12-23"
@@ -483,6 +543,10 @@ id = "svg-paint-2026-12-25"
 reason = "ppt_add_svg paints as PowerPoint draws what the SVG says, measured on screen (powerpoint/observations/svg-paint.json): one dash on a circle or ellipse an arc, other dashes a:custDash, a gradient on an outline, a radial gradient's middle, focus and radius by a:fillToRect and a:tileRect, a blur alone a soft edge on a larger shape; line.color of ppt_add_shape, ppt_set_shape and ppt_add_connector takes several colours, 'a > b', a gradient along the line, and reads back so; slides draw a path gradient's a:tileRect, and a soft edge on a small shape by moving its outline in first; production round 79, main's approval"
 
 [[decision]]
+id = "svg-reply-lists-2026-12-26"
+reason = "ppt_add_svg's reply lists what it made (made: ref or text's start, id, kind, box, text's size, weight and lines; at most 60 rows, texts first to stay, made_left_out the rest) in place of wrapped, whose lines and room are in the row, and names in edges each text that runs past the form it stands on, or is within half its size and half its other margin of that form's or the slide's edge; its definition says how a row reads; round 80, lane r80-svg-reply, main's ruling"
+
+[[decision]]
 id = "svg-text-wraps-2026-12-25"
 reason = "ppt_add_svg wraps text at its inline-size in a text box as wide, the first baseline where the SVG has it, and gives its lines and box in slide points; an element's title and desc are its alternative text (both given: PowerPoint's title and description), a g with one a group; a family that is the theme's body font is written +mn-lt, one the deck has not keeps its name; and one table says of every attribute and property whether it is read, shows nothing or is left out, one not in it named in the reply; production round 79, main's approval"
 
@@ -501,6 +565,14 @@ reason = "ppt_set_text and ppt_add_shape runs and ppt_edit_table set_cells take 
 [[decision]]
 id = "table-cell-default-text-2026-12-25"
 reason = "a table cell's text takes nothing of the presentation's defaultTextStyle, its paragraph properties neither, with a table style or none, with the master's otherStyle or none; where nothing else states them it is 18 pt, in the theme's body face and text colour (powerpoint/observations/text-superscript.json, cells), where 0.3.10 ended its chain with defaultTextStyle. Not changed, seen beside it: a cell without a table style takes neither the face nor the colour otherStyle states, ours both; round 79, lane r79-super, main's ruling"
+
+[[decision]]
+id = "table-merged-width-2026-12-26"
+reason = "the text of a table cell merged over columns is wrapped and drawn in the width of those columns together, as PowerPoint does (powerpoint/observations/table-row-heights.json: merged-narrow-first, merged-wide-first, merged-inside, merged-even; probes/table_row_heights_probe.py), where 0.3.10 took the first column's width times the number of columns; a row's height, its lines and what check and fit_rows say of it follow; round 80, lane r80-room, main's ruling"
+
+[[decision]]
+id = "table-row-spans-2026-12-26"
+reason = "a cell merged over rows whose text needs more than they give makes the last of them taller by what is lacking, once the other cells of those rows have grown them, the cells that end first before those that end below (powerpoint/observations/table-row-heights.json: rows-spanned, rows-spanned-tall-beside, spans-*; probes/table_row_heights_probe.py), where 0.3.10 drew such text past its cell; one function decides a row's height for the drawing, the layout, check, fit_rows and row_changes (ooxml_drawingml::layout::table::TableNeeds); measured on slides, Word's tables have their own; round 80, lane r80-room, main's ruling"
 
 [[decision]]
 id = "table-style-def-2026-12-04"
@@ -523,12 +595,20 @@ id = "text-off-slide-2026-12-24"
 reason = "off_slide names a shape whose text runs past the slide's edge out of a box inside it (`text: true`, `past` as far as the text goes), not the box alone: a title that does not wrap ran off the slide and no fact said so; the text is where the layout the picture is drawn from puts its lines, from the first to the last that shows something (blank lines around them are not text), the tolerance the box's; vertical text and columns are judged by their box; production round 76, main's ruling 2026-12-24"
 
 [[decision]]
+id = "text-room-2026-12-26"
+reason = "a text that overflows says how much of it fits: room (characters as typed, a paragraph's end and a line break one each; lines; at, the size drawn) and cut, the characters past it, read off the lines laid out, so the text cut there fits; no_room says why none is told (a shape that grows with its text, stacked letters, not one line fits). It may be a line or two low where a paragraph mixes sizes and up to three where the text stands in columns. set_cells and ppt_set_text on cells tell the rows whose drawn height their text changed (row_changes: height, was, set_by, next, cut; 40 a table), set_cells takes fit_rows and then answers without the table, and ppt_read_slides has detail room, with targets and size: an estimate before writing, from the text there now or a sample sentence. 0.1 had none of these; definitions ppt_edit_table and ppt_read_slides; round 80, lane r80-room, main's ruling"
+
+[[decision]]
 id = "text-spacing-2026-12-25"
 reason = "a slide's character spacing (a:rPr@spc, through the whole inheritance) counts wherever its text is measured and is drawn: each letter, a base with its marks, gains it, a line's last too (so it counts where lines break, a right-aligned line ends that far before its edge, and an underline and a highlight run on under it), of superscript and subscript two thirds, no advance below 0, kerning kept, whatever scale an autofit stores, none in letters stacked upright; a number bullet takes its first run's (powerpoint/observations/text-spacing.json, probes/spacing_probe.py), where 0.3.10 read none of it. The picture says it as SVG's letter-spacing, a centred or right-aligned spaced line from its left edge (viewers part on the last letter's), a line under the last letter by a patch of the raster (third_party/PATCHES.md), and the last letter of a line that ends underlined or struck through after a stretched gap is a span of its own, spaced or not. ppt_add_svg writes letter-spacing as it. Limits: Arabic and Devanagari, which PowerPoint pulls apart, are counted so and drawn joined, the line by its own anchor; a wide number does not push its text; charts, Word's drawings and the sizing of SmartArt we make count none; PowerPoint for Mac only, Windows not measured; round 79, lane r79-spacing, main's ruling"
 
 [[decision]]
 id = "text-superscript-2026-12-25"
 reason = "a slide's superscript and subscript (a:rPr@baseline, a whole percent or more) are laid out and drawn as PowerPoint's (powerpoint/observations/text-superscript.json, probes/superscript_probe.py): two thirds of the run's size, not rounded (under a stored fontScale, of the scaled size), raised by baseline times the full size; a line is as tall as its runs are set, so one of raised runs alone is lower; a highlight on such a run is as high as its line; letters stacked upright stand aside; a bullet keeps the full size; where 0.3.10 laid them out and drew them at full size with the face's own shift. The picture says SVG's baseline-shift as a number. Limits: an underlined superscript beside underlined full-size text has a line of its own, where PowerPoint draws one line under both; Firefox has no baseline-shift and draws the letters small, not raised; Word's SmartArt text follows the same rule, not measured in Word; a small ordinary run's highlight stays as high as the run, where PowerPoint's is as high as the line; tools say the stated size, as PowerPoint's size box does; PowerPoint for Mac only; round 79, lane r79-super, main's ruling"
+
+[[decision]]
+id = "text-weight-read-2026-12-26"
+reason = "ppt_read_slides geometry gives a shape's text bold and italic beside its sizes: true, mixed, or nothing where none of it is; 0.1 gave sizes only, so that a caller could not see whether a text was bold; its definition names both; round 80, lane r80-svg-reply, main's ruling"
 
 [[decision]]
 id = "text-word-across-runs-2026-12-26"

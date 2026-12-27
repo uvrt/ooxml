@@ -30,6 +30,8 @@ pub struct Written {
     /// cell's emphasis and list lines: docx-agent's `field_text.reference_markdown`, read by
     /// the host); `word_insert_markdown` writes it as that.
     pub markdown: Option<String>,
+    /// What the reply says of its row, read by a key near the one given.
+    pub note: Option<String>,
 }
 
 impl Written {
@@ -54,6 +56,7 @@ impl Written {
                 None | Some(Value::Null) => None,
                 Some(found) => Some(found.as_str()?.to_owned()),
             },
+            note: None,
         })
     }
 

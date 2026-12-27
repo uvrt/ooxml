@@ -148,6 +148,12 @@ mod reference {
             let text = case.to_string().replace("230.4", "316.8").replace("201.6", "288.0");
             case = serde_json::from_str(&text).unwrap();
         }
+        // the size is `data`'s where not given (decision arguments-as-meant-2026-12-26)
+        for field in ["rows", "columns"] {
+            if case["error"]["message"] == json!(format!("give {field}, or from")) {
+                case["error"]["message"] = json!(format!("give {field}, or data or from to fit"));
+            }
+        }
         case
     }
 
@@ -157,6 +163,12 @@ mod reference {
         for case in cases.into_iter().map(by_decision) {
             let name = case["case"].as_str().unwrap();
             let (reply, frame) = run(&case["arguments"]);
+            if name == "data_longer" {
+                // 0.1 dropped the rows past the size (decision arguments-as-meant-2026-12-26)
+                let error = reply.unwrap_err();
+                assert_eq!(error.field(), Some("rows"), "{}", error.message());
+                continue;
+            }
             if WAITING.contains(&name) {
                 let error = reply.unwrap_err();
                 assert!(

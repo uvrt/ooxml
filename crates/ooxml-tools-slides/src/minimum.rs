@@ -1,10 +1,14 @@
 //! Owns: the application's minimum text size for decks (`deck_format(min_text_size=...)`,
 //! never a tool argument), read as pptx-agent 0.1.27's `text_minimums` reads it: one number
 //! for every kind of deck text, or a mapping of `body`, `table` and `chart` to points (a kind
-//! left out, or given `null`, is not checked), each between 1 and 400 points.
+//! left out, or given `null`, is not checked), each between 1 and 400 points; and its minimum
+//! contrast ([`MinContrast`]: `deck_format(min_contrast=..., min_contrast_large=...)`, or a
+//! `check`'s own `contrast`).
 //!
 //! Must not: check text (the ports' checks read it).
 
+use ooxml_base::pyfmt::{fixed6_trimmed, round2};
+use ooxml_colour::wcag::{is_large, LARGE_SHARE};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -61,6 +65,74 @@ fn points(given: &Value) -> Result<f64, String> {
         })
 }
 
+/// The contrast ratio a text is held to: `text`:1, and `large`:1 for WCAG's large text (18 pt,
+/// or 14 pt bold: [`is_large`]).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MinContrast {
+    /// Any text's.
+    pub text: f64,
+    /// Large text's.
+    pub large: f64,
+}
+
+impl MinContrast {
+    /// A `check`'s own `contrast`: large text held to two thirds of it.
+    #[must_use]
+    pub fn of(text: f64) -> MinContrast {
+        MinContrast {
+            text,
+            large: text * LARGE_SHARE,
+        }
+    }
+
+    /// The application's setting: `text` (`null`: none) and `large` (`null`: two thirds of `text`,
+    /// two decimals: 3 for 4.5).
+    ///
+    /// # Errors
+    /// A ratio that is no number from 1 to 21, or `large` without `text`.
+    pub fn given(text: &Value, large: &Value) -> Result<Option<MinContrast>, String> {
+        let ratio = |name: &str, given: &Value| match given {
+            Value::Null => Ok(None),
+            given => given
+                .as_f64()
+                .filter(|r| (1.0..=21.0).contains(r))
+                .map(Some)
+                .ok_or_else(|| {
+                    format!("{name} {given}: a contrast ratio between 1 and 21 (4.5 is WCAG's), or None for no minimum")
+                }),
+        };
+        match (ratio("min_contrast", text)?, ratio("min_contrast_large", large)?) {
+            (Some(text), large) => Ok(Some(MinContrast {
+                text,
+                large: large.unwrap_or_else(|| round2(text * LARGE_SHARE)),
+            })),
+            (None, None) => Ok(None),
+            (None, Some(_)) => {
+                Err("min_contrast_large is large text's part of min_contrast; give min_contrast too".to_owned())
+            }
+        }
+    }
+
+    /// The ratio text of `size` points, `bold` or not, is held to.
+    #[must_use]
+    pub fn held_to(self, size: f64, bold: bool) -> f64 {
+        if is_large(size, bold) {
+            self.large
+        } else {
+            self.text
+        }
+    }
+
+    /// What a note says large text is held to.
+    pub(crate) fn large_said(self) -> String {
+        if (self.large - self.text * LARGE_SHARE).abs() < 0.005 {
+            "2/3 of the threshold".to_owned()
+        } else {
+            format!("{}:1", fixed6_trimmed(self.large))
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
@@ -75,6 +147,23 @@ mod tests {
         assert_eq!(all["chart"], 12.0);
         let some = text_minimums(&json!({"body": 12, "table": null})).unwrap();
         assert_eq!(some, TextMinimums::from([("body".to_owned(), 12.0)]));
+    }
+
+    #[test]
+    fn a_minimum_contrast_holds_large_text_to_two_thirds_or_to_what_it_says() {
+        let given = |text: Value, large: Value| MinContrast::given(&text, &large);
+        assert_eq!(given(json!(null), json!(null)), Ok(None));
+        let wcag = given(json!(4.5), json!(null)).unwrap().unwrap();
+        assert_eq!((wcag.text, wcag.large), (4.5, 3.0));
+        assert_eq!((wcag.held_to(17.0, true), wcag.held_to(17.0, false)), (3.0, 4.5));
+        assert_eq!(wcag.large_said(), "2/3 of the threshold");
+        let own = given(json!(7), json!(4.5)).unwrap().unwrap();
+        assert_eq!((own.held_to(18.0, false), own.large_said().as_str()), (4.5, "4.5:1"));
+        assert!(given(json!(0.5), json!(null)).unwrap_err().contains("between 1 and 21"));
+        assert!(given(json!(true), json!(null)).is_err());
+        assert!(given(json!(null), json!(3))
+            .unwrap_err()
+            .contains("give min_contrast too"));
     }
 
     #[test]

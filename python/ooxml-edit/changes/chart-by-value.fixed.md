@@ -1,0 +1,1 @@
+- `check` and `style_by_value` declare a scale's `targets` as references, so a `$ref` of the batch is read there.

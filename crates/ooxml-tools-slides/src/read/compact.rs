@@ -218,6 +218,8 @@ pub(crate) struct Drawn<'e> {
     pub size: Option<f64>,
     /// Whether it is drawn bold.
     pub bold: bool,
+    /// Whether it is drawn italic.
+    pub italic: bool,
     /// Its colour as `#RRGGBB` and where it comes from; `None` where not one solid colour.
     pub colour: Option<(String, String)>,
     /// The colour its own properties write for it (a solid fill's), where they do.
@@ -227,10 +229,12 @@ pub(crate) struct Drawn<'e> {
 /// The runs of `body` (fields and line breaks among them) with their XML, each weighed;
 /// `shape` is on a sheet of `sheet` (a slide, or a layout or master read as one).
 pub(crate) fn drawn_runs<'e>(shape: &Shape<'e>, sheet: Layer, body: &ResolvedBody) -> Vec<Drawn<'e>> {
-    let xml: Vec<&Element> = child(shape.element, "txBody")
-        .into_iter()
-        .flat_map(|b| children(b, "p"))
-        .collect();
+    body_runs(child(shape.element, "txBody"), sheet, body)
+}
+
+/// [`drawn_runs`] of a text body `stated` (a shape's, a table cell's) resolved as `body`.
+pub(crate) fn body_runs<'e>(stated: Option<&'e Element>, sheet: Layer, body: &ResolvedBody) -> Vec<Drawn<'e>> {
+    let xml: Vec<&Element> = stated.into_iter().flat_map(|b| children(b, "p")).collect();
     let mut out = Vec::new();
     for (index, paragraph) in body.paragraphs.iter().enumerate() {
         let elements_of: Vec<&Element> = xml
@@ -267,6 +271,7 @@ pub(crate) fn drawn_runs<'e>(shape: &Shape<'e>, sheet: Layer, body: &ResolvedBod
                 has_text: !is_break && !run.text.is_empty(),
                 size: run.properties.font_size,
                 bold: run.properties.bold,
+                italic: run.properties.italic,
                 colour,
                 written,
             });
@@ -340,7 +345,7 @@ fn dominant_size(runs: &[Drawn<'_>], scale: f64) -> Value {
 }
 
 /// A size as 0.1 writes it: whole where whole.
-fn number(size: f64) -> Value {
+pub(crate) fn number(size: f64) -> Value {
     if size.fract() == 0.0 && size.abs() < 1e15 {
         #[allow(clippy::cast_possible_truncation, reason = "checked whole and small")]
         return Value::from(size as i64);
@@ -429,7 +434,11 @@ fn chart_text(deck: &Deck, part: &str, chart: &Element) -> Option<String> {
         return Some("chart, 0 series".into());
     };
     let kind = if is_dot(root) {
-        "dot".to_owned()
+        if ooxml_chart::dots::lies(root) {
+            "horizontal dot".to_owned()
+        } else {
+            "dot".to_owned()
+        }
     } else {
         data.types.first().cloned().unwrap_or_else(|| "chart".into())
     };

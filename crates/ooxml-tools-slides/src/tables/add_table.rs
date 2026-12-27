@@ -15,13 +15,13 @@
 //! Must not: check the deck after the edit (the format's checks) or commit (its editor does).
 
 use super::from::{again, block, fits, table_limits, too_few_rows};
-use super::{fit_rows, grow_frame_width, style_id, table_in, table_json, with_table, MAX_CELLS};
+use super::{fit_rows, grow_frame_width, style_id, table_in, table_json, with_table, MAX_CELLS, MAX_COLUMNS, MAX_ROWS};
 use crate::args::AddTable;
 use crate::call::DeckCall;
 use crate::checks::Measuring;
 use crate::edit::{DeckEdit, Working};
 use crate::place::{host_at, Host};
-use crate::shapes::{change_shape, emu};
+use crate::shapes::{change_shape, describe_shape, emu};
 use crate::text::facts::Spot;
 use crate::text::{waiting_form, write_cell_text, Found};
 use ooxml_base::pyfmt::{repr_float, round2};
@@ -60,6 +60,8 @@ pub(super) struct Spec {
     pub widths: Option<Vec<i64>>,
     /// Its frame's name, where the call gives one.
     pub name: Option<String>,
+    /// Its alternative text.
+    pub alt_text: Option<String>,
     /// Where its cells' text came from, where it came from a source (`from`).
     pub from: Option<FromSource>,
 }
@@ -109,16 +111,41 @@ pub(super) fn given(args: &AddTable, call: &DeckCall<'_>) -> Result<Spec, ToolEr
         }
     }
     let data = args.data.clone().unwrap_or_default();
-    let (Some(rows), Some(columns)) = (args.rows, args.columns) else {
-        let field = if args.rows.is_none() { "rows" } else { "columns" };
-        return Err(ToolError::refusal(
-            Refusal::InvalidArguments,
-            format!("give {field}, or from"),
-            WayOut::names([field, "from"]).unwrap_or_else(|| WayOut::one(Value::from(field))),
-        )
-        .at(field));
-    };
+    let (rows, columns) = data_size(args, call, &data)?;
     sized(args, call, data, rows, columns, None)
+}
+
+/// The size of a table without `from`: `rows` and `columns` as given, else as `data` has them
+/// (its longest row's cells).
+///
+/// # Errors
+/// One not given and no `data` to take it from; more `data` than the size given has cells for
+/// (none is left out unsaid: 0.1 dropped it).
+fn data_size(args: &AddTable, call: &DeckCall<'_>, data: &[Vec<String>]) -> Result<(i64, i64), ToolError> {
+    let wide = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
+    let longest = data.iter().map(Vec::len).max().unwrap_or(0);
+    let size = |field: &str, given: Option<i64>, held: i64, most: i64| match given {
+        Some(given) if held > given => {
+            let message =
+                format!("{field} is {given}, but data has {held}: leave {field} out to fit it, or give less data");
+            let way_out = WayOut::call(again_without(call, field));
+            Err(ToolError::refusal(Refusal::InvalidArguments, message, way_out).at(field))
+        }
+        Some(given) => Ok(given),
+        None if held == 0 => {
+            let message = format!("give {field}, or data or from to fit");
+            let way_out = WayOut::names([field, "data", "from"]).unwrap_or_else(|| WayOut::one(Value::from(field)));
+            Err(ToolError::refusal(Refusal::InvalidArguments, message, way_out).at(field))
+        }
+        None if held > most => {
+            let message = format!("data has {held} {field}; a table takes at most {most}: split it across tables");
+            let way_out = WayOut::one(Value::from("data"));
+            Err(ToolError::refusal(Refusal::InvalidArguments, message, way_out).at("data"))
+        }
+        None => Ok(held),
+    };
+    let rows = size("rows", args.rows, wide(data.len()), MAX_ROWS)?;
+    Ok((rows, size("columns", args.columns, wide(longest), MAX_COLUMNS)?))
 }
 
 /// The call's fields checked with `from` (0.1's order): `data` beside it; the source's rows
@@ -275,6 +302,7 @@ fn sized(
         size,
         widths: args.widths.as_ref().map(|w| w.iter().map(|v| emu(*v)).collect()),
         name: args.name.clone().filter(|n| !n.is_empty()),
+        alt_text: args.alt_text.clone(),
         from,
     })
 }
@@ -433,6 +461,7 @@ pub(super) fn build(working: &mut Working, spec: &Spec, host: &Host, language: &
         sheet: host.sheet.clone(),
         local: id.to_string(),
     };
+    describe_shape(working, &found.part, &found.local, spec.alt_text.as_deref())?;
     for (row, values) in spec.data.iter().take(spec.rows).enumerate() {
         for (column, text) in values.iter().take(spec.columns).enumerate() {
             if !text.is_empty() {

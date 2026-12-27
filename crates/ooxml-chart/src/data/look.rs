@@ -119,7 +119,7 @@ pub(crate) fn series(root: &Element) -> Vec<(&Element, &Element)> {
 }
 
 /// A flag as ooxml-edit reads one: `val` absent is on.
-fn on(element: &Element) -> bool {
+pub(super) fn on(element: &Element) -> bool {
     matches!(attr(element, "val").unwrap_or("1"), "1" | "true")
 }
 
@@ -150,9 +150,12 @@ pub fn gap_width(root: &Element) -> Option<i64> {
 }
 
 /// Whether the chart reads as a dot chart (`is_dot`): one line plot whose every series has
-/// no line and a marker.
+/// no line and a marker; or one that lies down ([`crate::dots`]).
 #[must_use]
 pub fn is_dot(root: &Element) -> bool {
+    if crate::dots::lies(root) {
+        return true;
+    }
     let plots = plots(root);
     if plots.len() != 1 || plots.first().map(|p| local(p)) != Some("lineChart") {
         return false;
@@ -296,6 +299,24 @@ pub fn axis_names(root: &Element) -> Vec<&'static str> {
     names.into_iter().filter(|n| axis_named(root, n).is_some()).collect()
 }
 
+/// The name of the axis at `place` among the plot area's axes, as the reads give it (one of
+/// [`axis_names`]); `None` for one they do not name: a second pair's, a lying dot chart's hidden
+/// ones.
+#[must_use]
+pub fn axis_name_at(root: &Element, place: usize) -> Option<&'static str> {
+    let nodes = plot_area(root)?.children().iter().enumerate();
+    let mut axes = nodes.filter(|(_, n)| n.as_element().is_some_and(|e| AXIS_ELEMENTS.contains(&local(e))));
+    let (node, axis) = axes.nth(place)?;
+    if let Some(view) = crate::dots::view(root) {
+        // (its axes in the chart it stands for: the same ids, other places)
+        let id = crate::dots::val(axis.as_element()?, "axId");
+        let own = |name: &&'static str| axis_named(&view, name).is_some_and(|a| crate::dots::val(a, "axId") == id);
+        return axis_names(&view).into_iter().find(own);
+    }
+    let at_it = |name: &&'static str| axis_named_at(root, name).is_some_and(|(at, _)| at == node);
+    axis_names(root).into_iter().find(at_it)
+}
+
 /// How the axis `name` (one of [`axis_names`]) is scaled (`axis_scale`).
 #[must_use]
 pub fn axis_scale(root: &Element, name: &str) -> Option<Scale> {
@@ -420,7 +441,7 @@ fn marker(owner: &Element, out: &mut Look) {
 }
 
 /// `owner`'s own look (`_look`): a series' or a point's fill, line and marker.
-fn look(owner: &Element) -> Look {
+pub(super) fn look(owner: &Element) -> Look {
     let mut out = Look::new();
     let shape = child(owner, "spPr");
     if let Some(said) = fill(shape).filter(|s| *s != Said::Yes) {

@@ -9,6 +9,7 @@
 //! Must not: lay text out itself (`ooxml_slides_layout` does).
 
 use super::super::emu;
+use super::paint::Unnamed;
 use super::{bounds, Box4, Kind, Node};
 use crate::edit::Working;
 use crate::text::spec::with_lines;
@@ -65,8 +66,8 @@ impl Laid {
 #[derive(Debug, Clone)]
 pub(super) struct Words {
     pub block: TextBlock,
-    /// How a person finds it in the SVG.
-    pub label: String,
+    /// The faces its runs that name none are in.
+    pub unnamed: Unnamed,
     /// Whether the shape it stands over has room for it, where that was looked at.
     pub fits: Option<bool>,
     /// Line spacing, times single.
@@ -75,10 +76,10 @@ pub(super) struct Words {
 }
 
 impl Words {
-    pub(super) fn new(block: TextBlock, label: String) -> Words {
+    pub(super) fn new(block: TextBlock) -> Words {
         Words {
             block,
-            label,
+            unnamed: Unnamed::default(),
             fits: None,
             spacing: None,
             laid: Laid::default(),
@@ -86,7 +87,7 @@ impl Words {
     }
 
     /// The largest size in it, points.
-    fn size(&self) -> f64 {
+    pub(super) fn size(&self) -> f64 {
         self.block.lines.iter().flatten().map(|r| r.size).fold(1.0, f64::max)
     }
 
@@ -115,8 +116,22 @@ impl Words {
         [x + dx * cos - dy * sin, y + dx * sin + dy * cos, w, h]
     }
 
-    /// `shape` with these lines in it.
-    fn within(&self, shape: &Element, align: &'static str, frame: &FrameFormat) -> Option<Element> {
+    /// Where its letters are, unturned: left, top, right, bottom.
+    pub(super) fn shown(&self) -> Box4 {
+        let [_, top, _, height] = self.frame();
+        let width = self.laid.width;
+        let left = self.block.at.0 - width * f64::from(self.block.side + 1) / 2.0;
+        [left, top, left + width, top + height]
+    }
+
+    /// `shape` with these lines in it, a run that names no face in `unnamed`.
+    fn within(
+        &self,
+        shape: &Element,
+        unnamed: Option<&String>,
+        align: &'static str,
+        frame: &FrameFormat,
+    ) -> Option<Element> {
         let mut lines = Vec::new();
         for line in &self.block.lines {
             let mut runs = Vec::new();
@@ -129,7 +144,7 @@ impl Words {
                     size: Some(run.size),
                     // (none is what the shape's text has anyway)
                     spacing: run.spacing.filter(|s| *s != 0.0),
-                    font: run.families.first().cloned(),
+                    font: run.families.first().or(unnamed).cloned(),
                     colour: Some(super::paint::spec(&run.colour).ok()?),
                     ..RunFormat::default()
                 };
@@ -164,7 +179,8 @@ impl Words {
             1 => "r",
             _ => "l",
         };
-        self.within(&text_box(&shape, Autofit::None), align, &frame)
+        let made = text_box(&shape, Autofit::None);
+        self.within(&made, self.unnamed.text_box.as_ref(), align, &frame)
     }
 
     /// The element of `shape` with these lines in its middle; its insets PowerPoint's own, less
@@ -183,7 +199,7 @@ impl Words {
             wrap: Some(true),
             ..FrameFormat::default()
         };
-        self.within(element, "ctr", &frame)
+        self.within(element, self.unnamed.shape.as_ref(), "ctr", &frame)
     }
 }
 

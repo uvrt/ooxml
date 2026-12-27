@@ -159,7 +159,7 @@ pub struct Intent {
     pub aliases_when: Vec<AliasWhen>,
     /// For a property that takes no names (a count): the argument a list of names given
     /// here can only mean, unless that one is given too (`columns: ["region", "total"]`
-    /// read as `from_columns`; today's `names_as`), with a note.
+    /// read as `from_columns`; today's `names_as`), with a note. For a string: any list.
     pub names_as: Option<String>,
     /// Argument names a model may write for this one that are not read as it: refused as
     /// unknown, the refusal naming this one (today's `markdown_from`, a function in

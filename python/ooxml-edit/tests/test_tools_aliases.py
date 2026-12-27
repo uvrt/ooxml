@@ -273,3 +273,11 @@ def test_nested_alias_definitions_are_checked():
     with pytest.raises(SubsetError, match="in no object parameter"):
         tool("t_x", "X.", params, aliases={"rows[].b": "a"})(lambda call, doc, items: None)
 
+
+
+def test_a_list_given_to_a_string_means_the_named_list_whatever_it_holds():
+    meant = names_as("category", "categories", any_list=True)
+    assert meant({"category": ["Alpha", 2024]}) == "categories"
+    assert meant({"category": "Alpha"}) is None
+    assert meant({"category": ["Alpha"], "categories": ["Beta"]}) is None
+    assert names_as("columns", "from_columns")({"columns": ["Alpha", 2024]}) is None

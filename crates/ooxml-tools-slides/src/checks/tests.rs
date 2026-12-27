@@ -97,6 +97,7 @@ fn a_fit_states_the_allowance_where_it_matters() {
         margin_to_break: Some(1_270),
         broken: Vec::new(),
         autofit: Autofit::Normal,
+        room: None,
     };
     assert_eq!(
         fit_json(&fit),
@@ -376,7 +377,10 @@ fn a_word_cut_in_two_is_told_of_its_shape_or_cell_on_a_check_and_of_what_a_call_
             &deck,
             (&touched, &wrote),
             measuring,
-            &minimums,
+            Minimums {
+                text: &minimums,
+                contrast: None,
+            },
             checked,
         ))
     };

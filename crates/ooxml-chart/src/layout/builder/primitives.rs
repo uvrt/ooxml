@@ -7,10 +7,12 @@
 
 use super::Builder;
 use crate::layout::consts::{DEFAULT_AXIS_COLOR, DEFAULT_AXIS_LINE_EMU, EMU_PER_POINT, OFFICE_2007_AXIS_COLOR};
+use crate::layout::parts::{ChartPart, TextPart};
 use crate::layout::paths::{path_commands, ring_path, translate_path, Point};
 use crate::layout::scale::Scale;
 use crate::layout::text::{ChartFont, FontBox};
 use crate::layout::three_d::Rect;
+use crate::model::Axis;
 use crate::pyfmt::fixed;
 use crate::rules::FirstBaseline;
 use ooxml_base::pynum::{py_max, py_min};
@@ -19,6 +21,7 @@ use ooxml_drawingml::drawable::{
     RunProperties, Shape, TextBody, TextRun, Transform,
 };
 use ooxml_drawingml::source;
+use std::sync::Arc;
 
 /// Chart text's body: no insets, no wrapping (`CHART_TEXT_BODY`).
 pub fn chart_text_body() -> BodyProperties {
@@ -160,11 +163,18 @@ impl<'a> Builder<'a> {
 
     /// A line through `points` (smoothed or not), as one path.
     pub fn polyline(&mut self, points: &[Point], outline: &Outline, smooth: bool) {
+        self.polyline_part(points, (0, points.len().saturating_sub(1)), outline, smooth);
+    }
+
+    /// Of a line through `points` (smoothed or not), the part from one point to another, as one
+    /// path.
+    pub fn polyline_part(&mut self, points: &[Point], part: (usize, usize), outline: &Outline, smooth: bool) {
         let local = |left: f64, top: f64| {
             let shifted: Vec<Point> = points.iter().map(|&(x, y)| (x - left, y - top)).collect();
-            path_commands(&shifted, smooth)
+            path_commands(&shifted, part, smooth)
         };
-        self.path(points, local, Some(Fill::None), Some(outline.clone()));
+        let drawn = points.get(part.0..=part.1).unwrap_or(points);
+        self.path(drawn, local, Some(Fill::None), Some(outline.clone()));
     }
 
     /// A closed polygon.
@@ -266,9 +276,56 @@ impl<'a> Builder<'a> {
         }
     }
 
+    /// What `draw` draws, its texts noted as the chart's `part`, whose own box states `fill`.
+    pub fn named<R>(&mut self, part: ChartPart, fill: Option<Arc<Fill>>, draw: impl FnOnce(&mut Self) -> R) -> R {
+        let before = self.drawing.replace((part, fill));
+        let result = draw(self);
+        self.drawing = before;
+        result
+    }
+
+    /// Note the part of the text whose element is pushed next.
+    pub fn note_text(&mut self) {
+        if let Some((part, fill)) = &self.drawing {
+            self.texts.push(TextPart {
+                element: self.elements.len(),
+                part: *part,
+                fill: fill.clone(),
+            });
+        }
+    }
+
+    /// A fill a text's own box states, resolved; `None` for none.
+    pub fn box_fill(&self, stated: Option<&source::Fill>) -> Option<Arc<Fill>> {
+        let fill = self.resolve.fill(Some(stated?))?;
+        (!matches!(fill, Fill::None)).then(|| Arc::new(fill))
+    }
+
+    /// The labels of `axis`, as a part.
+    pub fn labels_of(&self, axis: Option<&Axis>) -> ChartPart {
+        ChartPart::AxisLabel {
+            axis: self.axis_place(axis),
+            label: 0,
+        }
+    }
+
+    /// The axis label drawn next is the one at `index`.
+    pub fn nth_label(&mut self, index: usize) {
+        if let Some((ChartPart::AxisLabel { label, .. }, _)) = &mut self.drawing {
+            *label = index;
+        }
+    }
+
+    /// The place of `axis` among the chart's.
+    pub fn axis_place(&self, axis: Option<&Axis>) -> Option<usize> {
+        let axis = axis?;
+        self.chart.axes.iter().position(|a| std::ptr::eq(a, axis))
+    }
+
     /// A one-line text box placed so its baseline lands at `baseline`.
     pub fn text(&mut self, body: TextBody, left: f64, width: f64, baseline: f64, box_: &FontBox) {
         let top = baseline - self.first_baseline(box_);
+        self.note_text();
         self.elements.push(Element::Shape(Box::new(Shape {
             transform: Transform::of(
                 left * EMU_PER_POINT,

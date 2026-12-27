@@ -1,23 +1,22 @@
-//! Owns: text on the plot -- axis labels (down the side, along the bottom wrapped or turned
-//! and cut, beside a secondary axis) and data labels (their composed or own rich text, where
+//! Owns: text on the plot -- axis labels (down the side, along the bottom, beside a
+//! secondary axis; how names stand is [`super::names`]') and data labels (their composed or own rich text, where
 //! each sits against its bar, line point or area, and how its lines stand).
 //!
 //! Must not: draw the title or the legend.
 
+use super::names::NameRun;
 use super::{at, percent_totals, Builder, LabelText, Labels, RichLine, Series};
 use crate::layout::consts::{
     CATEGORY_LABEL_GAP_ASCENT, DATA_LABEL_GAP_PT, DATA_LABEL_INNER_GAP_PT, DATA_LABEL_LINE_GAP_EM, DEFAULT_GAP_WIDTH,
-    EMU_PER_POINT, LABEL_ELLIPSIS, MIN_BAR_SLOTS, ROTATED_LABEL_DEGREES, ROTATED_LABEL_OFFSET_X_PT, VALUE_LABEL_GAP_EM,
+    MIN_BAR_SLOTS, VALUE_LABEL_GAP_EM,
 };
 use crate::layout::scale::Scale;
 use crate::layout::sources::{labels_shown, merged_run};
-use crate::layout::text::{font_box, rotated_label_anchor, text_width, truncate_label, wrap_label, ChartFont, FontBox};
+use crate::layout::text::{font_box, text_width, ChartFont, FontBox};
 use crate::layout::three_d::Rect;
 use crate::model::Axis;
 use ooxml_base::pynum::{py_max, py_min};
-use ooxml_drawingml::drawable::{
-    Element, Fill, Geometry, Paragraph, ParagraphProperties, RunProperties, Shape, TextBody, TextRun, Transform,
-};
+use ooxml_drawingml::drawable::{Fill, Paragraph, ParagraphProperties, RunProperties, TextBody, TextRun};
 use ooxml_drawingml::source;
 use ooxml_drawingml::text::RunProperties as SourceRun;
 use ooxml_numfmt::format_number;
@@ -43,6 +42,18 @@ pub(crate) struct BarSpot {
     pub count: usize,
 }
 
+/// Where a label stands beside a marker of `radius` at `centre`: at the right unless its
+/// position is another side of it, or on it.
+pub(crate) fn beside_marker(centre: (f64, f64), radius: f64, position: &str) -> Anchor {
+    match position {
+        "ctr" => (centre.0, centre.1, "centre"),
+        "l" => (centre.0 - radius, centre.1, "left"),
+        "t" => (centre.0, centre.1 - radius, "outside-y"),
+        "b" => (centre.0, centre.1 + radius, "below"),
+        _ => (centre.0 + radius, centre.1, "right"),
+    }
+}
+
 impl<'a> Builder<'a> {
     /// The value and category axis labels.
     pub fn draw_labels(
@@ -63,129 +74,100 @@ impl<'a> Builder<'a> {
                     .iter()
                     .map(|(v, t)| (self.value_to_x(rect, *v, scale), t.clone()))
                     .collect();
-                self.labels_along_bottom(&placed, value_font, rect.bottom, None, true);
+                self.named(self.labels_of(value_axis), None, |b| {
+                    b.numbers_along_bottom(&placed, value_font, rect.bottom, value_axis);
+                });
             } else {
                 let placed: Vec<(f64, String)> = tick_texts
                     .iter()
                     .map(|(v, t)| (self.value_to_y(rect, *v, scale), t.clone()))
                     .collect();
-                self.labels_down_left(rect, &placed, value_font, None);
+                self.named(self.labels_of(value_axis), None, |b| {
+                    b.labels_down_left(rect, &placed, value_font, None);
+                });
             }
         }
         if !labels_shown(category_axis) || categories.is_empty() {
             return;
         }
-        let count = categories.len();
-        #[allow(clippy::cast_precision_loss)]
-        let count_f = count as f64;
         if horizontal {
-            let band = rect.height() / count_f;
+            let standing = match self.names.take().filter(|_| !self.is_three_d()) {
+                Some(standing) => standing,
+                None => self.names_down(category_font, categories, rect.height(), category_axis),
+            };
+            let count = categories.len();
             #[allow(clippy::cast_precision_loss)]
-            let placed: Vec<(f64, String)> = categories
-                .iter()
-                .enumerate()
-                .map(|(i, t)| {
-                    (
-                        rect.bottom - (self.category_slot(i, count) as f64 + 0.5) * band,
-                        t.clone(),
-                    )
-                })
-                .collect();
+            let band = rect.height() / count as f64;
             // beside the category axis where it crosses (chart-bar-axis-labels-2026-12-09)
             let axis_x = (self.rules.bar_labels_at_axis && !self.is_three_d())
                 .then(|| self.category_axis_position(rect, scale, category_axis, true));
-            self.labels_down_left(rect, &placed, category_font, axis_x);
+            self.named(self.labels_of(category_axis), None, |b| {
+                for name in &standing.shown {
+                    b.nth_label(name.index);
+                    #[allow(clippy::cast_precision_loss)]
+                    let y = rect.bottom - (b.category_slot(name.index, count) as f64 + 0.5) * band;
+                    match name.lines.as_slice() {
+                        [line] if !line.cut => b.label_down_left(rect, (y, &line.text), category_font, axis_x),
+                        _ => b.wrapped_name(name, y, axis_x.unwrap_or(rect.left), category_font),
+                    }
+                }
+            });
             return;
         }
-        let band = rect.width() / count_f;
-        let axis_y = self.category_axis_position(rect, scale, category_axis, true);
-        let in_band = (axis_y - rect.bottom).abs() < 0.01;
-        if self.points_on_ticks() {
-            let placed: Vec<(f64, String)> = self
-                .category_positions(rect, count)
-                .into_iter()
-                .zip(categories.iter().cloned())
-                .collect();
-            self.labels_along_bottom(&placed, category_font, axis_y, None, true);
-        } else if in_band && self.labels_rotate(category_font, categories, rect.width()) {
-            let allowance = self.rotated_allowance(&category_font.box_for(categories.iter().map(String::as_str)));
-            #[allow(clippy::cast_precision_loss)]
-            let placed: Vec<(f64, String)> = categories
-                .iter()
-                .enumerate()
-                .map(|(i, t)| {
-                    (
-                        rect.left + (self.category_slot(i, count) as f64 + 0.5) * band,
-                        truncate_label(t, category_font, allowance),
-                    )
-                })
-                .collect();
-            self.rotated_labels_along_bottom(&placed, category_font, axis_y);
-        } else {
-            #[allow(clippy::cast_precision_loss)]
-            let placed: Vec<(f64, String)> = categories
-                .iter()
-                .enumerate()
-                .map(|(i, t)| (rect.left + self.category_slot(i, count) as f64 * band, t.clone()))
-                .collect();
-            self.labels_along_bottom(&placed, category_font, axis_y, Some(band), false);
-        }
+        let standing = self.standing_names(category_font, categories, rect.width());
+        let over = self.names_over(scale);
+        let run = NameRun {
+            font: category_font,
+            axis_y: if over {
+                rect.top
+            } else {
+                self.category_axis_position(rect, scale, category_axis, true)
+            },
+            over,
+        };
+        self.named(self.labels_of(category_axis), None, |b| {
+            b.draw_names(rect, categories, &standing, &run);
+        });
     }
 
-    fn rotated_labels_along_bottom(&mut self, labels: &[(f64, String)], font: &ChartFont, axis_y: f64) {
-        let box_ = font.box_for(labels.iter().map(|(_, t)| t.as_str()));
-        let radians = ROTATED_LABEL_DEGREES.to_radians();
-        let (cos, sin) = (radians.cos(), radians.sin());
-        for (position, text) in labels {
-            if text.is_empty() {
-                continue;
-            }
-            let width = font.width(text) + box_.size;
-            let height = box_.line_height() * 1.5;
-            let overhang = if text.ends_with(LABEL_ELLIPSIS) {
-                font.width(LABEL_ELLIPSIS)
-            } else {
-                0.0
-            };
-            let offset_x = width / 2.0 - box_.size / 2.0 - overhang;
-            let offset_y = self.first_baseline(&box_) - height / 2.0;
-            let turned_x = offset_x * cos - offset_y * sin;
-            let turned_y = offset_x * sin + offset_y * cos;
-            let centre_x = position + ROTATED_LABEL_OFFSET_X_PT - turned_x;
-            let centre_y = axis_y + rotated_label_anchor(&box_) - turned_y;
-            let body = self.label_body(text, font, "r", None);
-            self.elements.push(Element::Shape(Box::new(Shape {
-                transform: Transform {
-                    rotation: ROTATED_LABEL_DEGREES,
-                    ..Transform::of(
-                        (centre_x - width / 2.0) * EMU_PER_POINT,
-                        (centre_y - height / 2.0) * EMU_PER_POINT,
-                        width * EMU_PER_POINT,
-                        height * EMU_PER_POINT,
-                    )
-                },
-                geometry: Geometry::preset("rect"),
-                fill: None,
-                outline: None,
-                text: Some(body),
-                ..Shape::default()
-            })));
+    /// The numbers along the bottom: level, or turned as the axis' text states.
+    fn numbers_along_bottom(&mut self, placed: &[(f64, String)], font: &ChartFont, axis_y: f64, axis: Option<&Axis>) {
+        let Some(turn) = self.numbers_turn(axis) else {
+            self.labels_along_bottom(placed, font, axis_y);
+            return;
+        };
+        let run = NameRun {
+            font,
+            axis_y,
+            over: false,
+        };
+        let texts: Vec<&str> = placed.iter().map(|(_, t)| t.as_str()).collect();
+        let standing = Self::turned_numbers(font, &texts, turn);
+        for ((x, _), name) in placed.iter().zip(&standing.shown) {
+            self.nth_label(name.index);
+            self.turned_name(name, *x, turn, &run);
         }
     }
 
     /// Labels down the left of the plot (or of `axis_x`), right-aligned, each centred on its
     /// position.
     pub fn labels_down_left(&mut self, rect: Rect, labels: &[(f64, String)], font: &ChartFont, axis_x: Option<f64>) {
-        let box_ = font.box_;
-        let edge = axis_x.unwrap_or(rect.left);
-        let width = edge - self.frame.left - box_.descent - VALUE_LABEL_GAP_EM * box_.size;
-        for (y, text) in labels {
+        for (index, (y, text)) in labels.iter().enumerate() {
             if text.is_empty() {
                 continue;
             }
-            let body = self.label_body(text, font, "r", None);
-            self.text(body, self.frame.left, width, y + box_.ink_centre(), &box_);
+            self.nth_label(index);
+            self.label_down_left(rect, (*y, text), font, axis_x);
         }
+    }
+
+    /// One of them, at `y`.
+    fn label_down_left(&mut self, rect: Rect, (y, text): (f64, &str), font: &ChartFont, axis_x: Option<f64>) {
+        let box_ = font.box_;
+        let edge = axis_x.unwrap_or(rect.left);
+        let width = edge - self.frame.left - box_.descent - VALUE_LABEL_GAP_EM * box_.size;
+        let body = self.label_body(text, font, "r", None);
+        self.text(body, self.frame.left, width, y + box_.ink_centre(), &box_);
     }
 
     /// Labels down the right of the plot (a secondary axis'), left-aligned.
@@ -193,42 +175,33 @@ impl<'a> Builder<'a> {
         let box_ = font.box_;
         let left = rect.right + box_.descent + VALUE_LABEL_GAP_EM * box_.size;
         let width = py_max(self.frame.right - left, box_.size);
-        for (y, text) in labels {
+        for (index, (y, text)) in labels.iter().enumerate() {
             if text.is_empty() {
                 continue;
             }
+            self.nth_label(index);
             let body = self.label_body(text, font, "l", None);
             self.text(body, left, width, y + box_.ink_centre(), &box_);
         }
     }
 
-    /// Labels along the bottom: centred on their positions, or wrapped in their bands.
-    pub fn labels_along_bottom(
-        &mut self,
-        labels: &[(f64, String)],
-        font: &ChartFont,
-        axis_y: f64,
-        width: Option<f64>,
-        centred: bool,
-    ) {
+    /// How far under a line the baseline of the labels along it stands.
+    pub(super) fn label_drop(&self, font: &ChartFont) -> f64 {
+        CATEGORY_LABEL_GAP_ASCENT * font.box_.ascent
+    }
+
+    /// Labels along the bottom, centred on their positions.
+    pub fn labels_along_bottom(&mut self, labels: &[(f64, String)], font: &ChartFont, axis_y: f64) {
         let box_ = font.box_;
-        let baseline = axis_y + box_.ascent + CATEGORY_LABEL_GAP_ASCENT * box_.ascent;
-        for (position, text) in labels {
+        let baseline = axis_y + box_.ascent + self.label_drop(font);
+        for (at, (position, text)) in labels.iter().enumerate() {
             if text.is_empty() {
                 continue;
             }
-            let (left, box_width, lines) = if centred {
-                let span = font.width(text) + box_.size;
-                (position - span / 2.0, span, vec![text.clone()])
-            } else {
-                let box_width = width.filter(|w| *w != 0.0).unwrap_or(box_.size);
-                (*position, box_width, wrap_label(text, font, box_width))
-            };
-            for (index, line) in lines.iter().enumerate() {
-                let body = self.label_body(line, font, "ctr", None);
-                #[allow(clippy::cast_precision_loss)]
-                self.text(body, left, box_width, baseline + index as f64 * box_.pitch(), &box_);
-            }
+            self.nth_label(at);
+            let span = font.width(text) + box_.size;
+            let body = self.label_body(text, font, "ctr", None);
+            self.text(body, position - span / 2.0, span, baseline, &box_);
         }
     }
 
@@ -268,7 +241,9 @@ impl<'a> Builder<'a> {
                 let Some(geometry) = self.label_anchor(rect, series, spot, scale, horizontal) else {
                     continue;
                 };
-                self.place_label(&text, &labels, geometry, None, None);
+                self.named(item.label_at(point), labels.fill.clone(), |b| {
+                    b.place_label(&text, &labels, geometry, None, None);
+                });
             }
         }
     }
@@ -395,6 +370,16 @@ impl<'a> Builder<'a> {
         Some(LabelText::rich(lines))
     }
 
+    /// Beside the marker of a line chart's point, on the side its labels state.
+    fn line_label_anchor(&self, rect: Rect, item: &Series, spot: BarSpot, scale: Scale) -> Anchor {
+        let xs = self.category_positions(rect, spot.count.max(1));
+        let x = xs.get(spot.point).copied().unwrap_or(rect.left);
+        let labels = item.labels_at(spot.point);
+        let position = labels.and_then(|l| l.position.as_deref()).unwrap_or("r");
+        let centre = (x, self.value_to_y(rect, spot.value, scale));
+        beside_marker(centre, item.marker_at(spot.point).size / 2.0, position)
+    }
+
     fn label_anchor(
         &self,
         rect: Rect,
@@ -432,9 +417,7 @@ impl<'a> Builder<'a> {
             return Some((x, self.value_to_y(rect, start + value / 2.0, scale), "centre"));
         }
         if self.is_line() {
-            let xs = self.category_positions(rect, count.max(1));
-            let x = xs.get(point).copied().unwrap_or(rect.left);
-            return Some((x + item.marker_size / 2.0, self.value_to_y(rect, value, scale), "right"));
+            return Some(self.line_label_anchor(rect, item, spot, scale));
         }
         let shape = self.bar_box(rect, series, spot, scale, horizontal)?;
         let position = item

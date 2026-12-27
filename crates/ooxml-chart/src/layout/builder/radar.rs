@@ -4,6 +4,7 @@
 //! Must not: lay out a pie or a cartesian plot.
 
 use super::labels::LabelPoint;
+use super::lined::Placed;
 use super::series::{minor_tick_values, tick_values};
 use super::{at, blanks_as, Builder, Series};
 use crate::layout::consts::{
@@ -55,11 +56,15 @@ impl<'a> Builder<'a> {
             self.draw_radar_ticks(centre, radius, scale, count, value_axis, &value_font);
         }
         if labels_shown(value_axis) {
-            self.draw_radar_value_labels(centre, radius, scale, value_axis, &value_font);
+            self.named(self.labels_of(value_axis), None, |b| {
+                b.draw_radar_value_labels(centre, radius, scale, value_axis, &value_font);
+            });
         }
-        self.draw_radar_category_labels(centre, radius, &labels, &category_font);
+        self.named(self.labels_of(category_axis), None, |b| {
+            b.draw_radar_category_labels(centre, radius, &labels, &category_font);
+        });
         self.draw_radar_data_labels(centre, radius, &series, &categories, scale);
-        self.draw_legend(region, &series, false, None, 0.0);
+        self.draw_legend(region, &series, 0.0);
         self.chart_data(&series, None, Some(scale))
     }
 
@@ -209,7 +214,7 @@ impl<'a> Builder<'a> {
         let filled = self.radar_style() == "filled";
         let blanks = blanks_as(self.chart.display_blanks_as.as_deref(), false);
         for item in series {
-            let mut points: Vec<Option<Point>> = Vec::new();
+            let mut points: Vec<Option<Placed>> = Vec::new();
             for index in 0..count {
                 let value = match at(&item.values, index) {
                     Some(v) => v,
@@ -220,41 +225,25 @@ impl<'a> Builder<'a> {
                         continue;
                     }
                 };
-                points.push(Some(Self::radar_point(
-                    centre,
-                    index,
-                    count,
-                    Self::radar_radius(radius, value, scale),
-                )));
+                let distance = Self::radar_radius(radius, value, scale);
+                points.push(Some((index, Self::radar_point(centre, index, count, distance))));
             }
-            let drawn: Vec<Point> = points.iter().flatten().copied().collect();
+            let drawn: Vec<Placed> = points.iter().flatten().copied().collect();
             let closed = drawn.len() == count && count > 2;
             if filled {
                 if drawn.len() > 2 {
-                    self.polygon(&drawn, item.fill.clone(), item.outline.clone());
+                    let ring: Vec<Point> = drawn.iter().map(|(_, p)| *p).collect();
+                    self.polygon(&ring, item.fill.clone(), item.outline.clone());
                 }
                 continue;
             }
-            if let Some(line) = &item.line {
-                if closed {
-                    let mut ring = drawn.clone();
-                    if let Some(&first) = drawn.first() {
-                        ring.push(first);
-                    }
-                    self.polyline(&ring, line, false);
-                } else {
-                    for run in split_runs(&rotate_past_blank(&points)) {
-                        if run.len() > 1 {
-                            self.polyline(&run, line, false);
-                        }
-                    }
-                }
-            }
-            for point in points.iter().flatten() {
-                if item.marker_symbol.is_some() {
-                    self.marker(*point, item);
-                }
-            }
+            let runs = if closed {
+                // back to the first point, whose own line closes the ring
+                vec![drawn.iter().chain(drawn.first()).copied().collect()]
+            } else {
+                split_runs(&rotate_past_blank(&points))
+            };
+            self.draw_lined(&runs, &points, item, false);
         }
     }
 
@@ -268,10 +257,11 @@ impl<'a> Builder<'a> {
     ) {
         let box_ = font.box_;
         let right = centre.0 - RADAR_VALUE_LABEL_DIGITS * font.width("0");
-        for (value, text) in self.tick_texts(scale, axis) {
+        for (index, (value, text)) in self.tick_texts(scale, axis).into_iter().enumerate() {
             if text.is_empty() {
                 continue;
             }
+            self.nth_label(index);
             let y = centre.1 - Self::radar_radius(radius, value, scale);
             let width = font.width(&text) + box_.size;
             let body = self.label_body(&text, font, "r", None);
@@ -287,6 +277,7 @@ impl<'a> Builder<'a> {
             if !lines.iter().any(|l| !l.is_empty()) {
                 continue;
             }
+            self.nth_label(index);
             let (dx, dy) = Self::radar_direction(index, count);
             let (anchor_x, anchor_y) = (centre.0 + dx * distance, centre.1 + dy * distance);
             let width = lines.iter().map(|l| font.width(l)).fold(f64::NEG_INFINITY, py_max);
@@ -360,10 +351,12 @@ impl<'a> Builder<'a> {
                 if parts.is_empty() && own.is_none() {
                     continue;
                 }
-                let distance = Self::radar_radius(radius, value, scale) + item.marker_size;
+                let distance = Self::radar_radius(radius, value, scale) + item.marker.size;
                 let (x, y) = Self::radar_point(centre, index, count, distance);
                 if let Some(font) = labels.font.clone() {
-                    self.centred_label(&parts, &font, x, y, own.as_ref());
+                    self.named(item.label_at(index), labels.fill.clone(), |b| {
+                        b.centred_label(&parts, &font, x, y, own.as_ref());
+                    });
                 }
             }
         }
