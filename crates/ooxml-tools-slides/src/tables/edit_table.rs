@@ -288,8 +288,7 @@ impl EditTableEdit<'_> {
         };
         if let (Some(data), Some(before)) = (data.as_object_mut(), before.filter(|_| !written.is_empty())) {
             working.reads_design(&found.part);
-            let decks = (&before, &working.deck_now()?);
-            if let Some(rows) = row_changes(decks, &address, &written, fitted, self.measuring) {
+            if let Some(rows) = row_changes((&before, table), &address, &written, fitted, self.measuring) {
                 data.insert("row_changes".into(), rows);
             }
         }

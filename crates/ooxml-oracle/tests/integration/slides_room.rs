@@ -184,6 +184,36 @@ fn a_cell_over_two_rows_makes_the_last_taller() {
     );
 }
 
+/// Two edits of one table in one batch: each tells what it changed itself, from what the one before
+/// left; the same as two calls.
+#[test]
+fn two_edits_of_a_table_in_a_batch_each_tell_their_own_rows() {
+    let short = "The survey moves forward by two weeks so that the board sees the results";
+    let s = session(DECK);
+    let id = table(&s);
+    let write = |row: usize, text: &str| json!({"doc": "d1", "target": id, "action": "set_cells", "cells": [{"row": row, "col": 1, "text": text}]});
+    let (long, less, empty) = (write(1, LONG), write(1, short), write(1, ""));
+    let calls = [&long, &less, &empty].map(|a| call(&s, "ppt_edit_table", a.clone())["data"]["row_changes"].clone());
+    let own = session(DECK);
+    assert_eq!(table(&own), id);
+    let ops: Vec<Value> = [&long, &less, &empty]
+        .iter()
+        .map(|a| json!({"tool": "ppt_edit_table", "arguments": a}))
+        .collect();
+    let batch = call(&own, "batch", json!({"ops": ops}));
+    let told = |at: usize| &batch["data"]["ops"][at]["data"]["row_changes"];
+    for (at, alone) in calls.iter().enumerate() {
+        assert_eq!(told(at), alone, "{batch}");
+        assert_eq!(alone[0]["row"], json!(1), "{batch}");
+    }
+    assert_eq!(told(1)[0]["was"], told(0)[0]["height"], "{batch}");
+    assert_eq!(
+        (&told(2)[0]["was"], &told(2)[0]["height"]),
+        (&told(1)[0]["height"], &json!(21.6)),
+        "{batch}"
+    );
+}
+
 /// `set_cells` with `fit_rows` stores the written rows' heights in the same undo step and answers
 /// without the table, the rows told as without it (their text sets them, stored or not); another action says it ignored it.
 #[test]

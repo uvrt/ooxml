@@ -321,6 +321,80 @@ fn a_table_is_resolved_through_its_built_in_style() {
     );
 }
 
+/// The rows of a table as an edit of its text leaves them, put in place of the deck's
+/// ([`OnlyCells::rows`]), give what the slide that holds the edit gives: text with a size and font
+/// of its own, several paragraphs, an emptied cell, a cell with margins of its own, each made on
+/// the slide the one before left, and all of them at once on the first.
+#[test]
+fn an_edited_cell_put_in_place_is_as_on_the_slide_that_holds_it() {
+    let office = ooxml_fonts::testing::repo_office();
+    let first = deck(TABLE_DECK, None);
+    let entry = first.slides().iter().find(|e| e.part.ends_with("/slide3.xml")).unwrap();
+    let table = |slide: ResolvedSlide| {
+        let mut found = slide.elements.into_iter().filter_map(|e| match e.kind {
+            Kind::Table(look) => Some((e.path, *look)),
+            _ => None,
+        });
+        found.next().unwrap()
+    };
+    let bodies = [
+        r#"<a:p><a:r><a:rPr lang="en-US" sz="2800" b="1"><a:latin typeface="Courier New"/></a:rPr><a:t>Moved to spring</a:t></a:r></a:p>"#,
+        r#"<a:p><a:pPr algn="ctr"/><a:r><a:t>One</a:t></a:r></a:p><a:p><a:r><a:t>Two</a:t></a:r></a:p><a:p><a:r><a:t>Three</a:t></a:r></a:p>"#,
+        r#"<a:p><a:endParaRPr lang="en-US" sz="900"/></a:p>"#,
+    ];
+    let same = |before: &Deck, after: &Deck, cells: &[(usize, usize)]| {
+        let (path, held) = table(resolve_slide(after, office, entry).unwrap().unwrap());
+        let tree = after.package().tree(&entry.part).unwrap().unwrap();
+        let written = descendant(tree.root(), "tbl").unwrap();
+        let rows = ooxml_drawingml::read::tree::table_rows(written, |r| cells.iter().any(|at| at.0 == r));
+        let only = OnlyCells {
+            cells: cells.iter().copied().collect(),
+            rows,
+        };
+        let (_, placed) = table(resolve_table(before, office, entry, &path, |_| only).unwrap().unwrap());
+        let heights = |look: &TableLook| look.rows.iter().map(|r| r.height).collect::<Vec<_>>();
+        assert_eq!(heights(&placed), heights(&held));
+        for &(r, c) in cells {
+            let (placed, held) = (&placed.rows[r].cells[c], &held.rows[r].cells[c]);
+            assert_eq!((&placed.text, &placed.fill), (&held.text, &held.fill), "{r},{c}");
+        }
+        held
+    };
+    let mut before = first.clone();
+    let mut cells = Vec::new();
+    for (step, body) in bodies.iter().enumerate() {
+        let xml = String::from_utf8(before.package().read(&entry.part).unwrap().unwrap().to_vec()).unwrap();
+        let row = xml.match_indices("<a:tr ").nth(step).unwrap().0;
+        let open = row + xml[row..].find("<a:p>").unwrap();
+        let close = open + xml[open..].find("</a:txBody>").unwrap();
+        let edited = format!("{}{body}{}", &xml[row..open], &xml[close..]).replacen("<a:tr h=\"", "<a:tr h=\"1", 1);
+        let edited = edited.replacen(
+            "<a:tcPr",
+            r#"<a:tcPr marL="300000" marT="200000""#,
+            usize::from(step == 1),
+        );
+        let bytes: Arc<[u8]> = Arc::from(format!("{}{edited}", &xml[..row]).into_bytes());
+        let after = Deck::read(before.package().with_bytes(&entry.part, bytes)).unwrap();
+        cells.push((step, 0));
+        let (_, was) = table(resolve_slide(&before, office, entry).unwrap().unwrap());
+        let held = same(&before, &after, &[(step, 0)]);
+        assert_ne!(held.rows[step].cells[0].text, was.rows[step].cells[0].text);
+        same(&first, &after, &cells);
+        before = after;
+    }
+}
+
+fn descendant<'e>(element: &'e ooxml_xml::Element, name: &str) -> Option<&'e ooxml_xml::Element> {
+    let mut below = element.child_elements();
+    below.find_map(|e| {
+        if e.name().local() == name {
+            Some(e)
+        } else {
+            descendant(e, name)
+        }
+    })
+}
+
 /// `resolve_table` of one cell gives that cell's text and fill as the whole slide gives them, and
 /// of the others only their spans: a deck's own style with a font, bold and italic of its first and
 /// last rows and its banding, and every region on.
@@ -357,10 +431,14 @@ fn one_cell_of_a_table_is_resolved_as_on_the_whole_slide() {
         found.next().unwrap()
     };
     let (path, whole) = table(&resolve_slide(&deck, office, entry).unwrap().unwrap());
+    let only = |at| OnlyCells {
+        cells: HashSet::from([at]),
+        rows: Vec::new(),
+    };
     let mut kinds: Vec<(bool, bool, bool)> = Vec::new();
     for (r, row) in whole.rows.iter().enumerate() {
         for (c, cell) in row.cells.iter().enumerate() {
-            let slide = resolve_table(&deck, office, entry, &path, |_| HashSet::from([(r, c)]));
+            let slide = resolve_table(&deck, office, entry, &path, |_| only((r, c)));
             let slide = slide.unwrap().unwrap();
             assert_eq!(slide.elements.len(), 1);
             let (at, one) = table(&slide);
@@ -393,7 +471,7 @@ fn one_cell_of_a_table_is_resolved_as_on_the_whole_slide() {
     ] {
         assert!(kinds.contains(&kind), "{kind:?} {kinds:?}");
     }
-    assert!(resolve_table(&deck, office, entry, &[99], |_| HashSet::new())
+    assert!(resolve_table(&deck, office, entry, &[99], |_| OnlyCells::default())
         .unwrap()
         .is_none());
 }

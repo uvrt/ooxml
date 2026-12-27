@@ -8,10 +8,12 @@
 use super::{measured_table, pt, Measuring};
 use ooxml_base::pyfmt::fixed6_trimmed;
 use ooxml_drawingml::layout::table::{RowHeight, TableNeeds};
+use ooxml_drawingml::read::tree::table_rows;
 use ooxml_drawingml::tree::{Table, TableCell};
 use ooxml_slides::Deck;
 use ooxml_slides_layout::fit::OneTable;
 use ooxml_slides_layout::room::{NoRoom, Room};
+use ooxml_slides_layout::OnlyCells;
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 
@@ -45,30 +47,38 @@ pub(crate) fn room_json(room: &Room) -> Value {
     json!({"characters": room.characters, "lines": room.lines, "at": at})
 }
 
-/// The rows of the table `address` whose height, as PowerPoint draws them, differs between the
-/// decks `before` and `after` an edit that wrote the text of `cells`: each with its `height` and
-/// what it `was` (points), the cell whose text sets it (`set_by`; none where the row is as tall
-/// as stored) and what it would be without that cell (`next`), and where it grew how many
-/// characters that cell must lose for the old height (`cut`). `fitted`: the edit also stored the
-/// height of the rows it wrote as their text's, so that their text still sets it. `None` where
-/// none differs, or it is no table on a slide.
+/// The rows of the table `address` of `deck` whose height, as PowerPoint draws them, an edit that
+/// wrote the text of `cells` changed, `table` (`a:tbl`) as the edit left it: each with its
+/// `height` and what it `was` (points), the cell whose text sets it (`set_by`; none where the row
+/// is as tall as stored) and what it would be without that cell (`next`), and where it grew how
+/// many characters that cell must lose for the old height (`cut`). `fitted`: the edit also stored
+/// the height of the rows it wrote as their text's, so that their text still sets it. `None`
+/// where none differs, or it is no table on a slide.
+///
+/// Only for an edit that writes the text of cells there are (their text, its formatting, their
+/// margins) and the rows' heights: the table's grid, spans, style and frame are read from `deck`,
+/// the deck just before the edit. An edit of those needs both decks measured whole.
 pub(crate) fn row_changes(
-    (before, after): (&Deck, &Deck),
+    (deck, table): (&Deck, &ooxml_xml::Element),
     address: &str,
     cells: &[(usize, usize)],
     fitted: bool,
     measuring: Measuring<'_>,
 ) -> Option<Value> {
     let written: HashSet<(usize, usize)> = cells.iter().copied().collect();
-    let reached = |table: &Table| reached(table, &written);
-    let (stated, old) = measured_table(
-        before,
-        address,
-        |_| written.clone(),
-        measuring,
-        |table| Some((table.stated(), table.fit.needs.cells.clone())),
-    )?;
-    measured_table(after, address, reached, measuring, |table| {
+    let rows_written: HashSet<usize> = written.iter().map(|at| at.0).collect();
+    let before = |_: &Table| OnlyCells {
+        cells: written.clone(),
+        rows: Vec::new(),
+    };
+    let after = |old: &Table| OnlyCells {
+        cells: reached(old, &written),
+        rows: table_rows(table, |row| rows_written.contains(&row)),
+    };
+    let (stated, old) = measured_table(deck, address, before, measuring, |table| {
+        Some((table.stated(), table.fit.needs.cells.clone()))
+    })?;
+    measured_table(deck, address, after, measuring, |table| {
         let kept = table.fit.needs.cells.iter();
         let kept = kept.filter(|c| !written.contains(&(c.row, c.column)));
         let was = TableNeeds {

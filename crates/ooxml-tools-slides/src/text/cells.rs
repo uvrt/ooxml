@@ -9,6 +9,7 @@ use super::{text_address, Found};
 use crate::checks::room::row_changes as row_changes_of;
 use crate::checks::Measuring;
 use crate::edit::Working;
+use crate::tables::table_in;
 use ooxml_slides::Deck;
 use ooxml_tools::ToolError;
 use ooxml_xml::owned::Owned;
@@ -41,7 +42,7 @@ pub(crate) fn table_of(shape: &Element) -> Option<&Element> {
 /// address (`crate::checks::room`), the deck as it was `before` it.
 ///
 /// # Errors
-/// As [`Working::deck_now`].
+/// As [`table_in`].
 pub(crate) fn row_changes(
     working: &mut Working,
     before: &Deck,
@@ -55,12 +56,13 @@ pub(crate) fn row_changes(
             None => tables.push((found, vec![*cell])),
         }
     }
-    let after = working.deck_now()?;
     let mut out = Map::new();
     for (table, cells) in tables {
         working.reads_design(&table.part);
+        let frame = table_in(working, &table.part, &table.local)?;
+        let Some(now) = table_of(&frame) else { continue };
         let address = text_address(table, None);
-        if let Some(rows) = row_changes_of((before, &after), &address, &cells, false, measuring) {
+        if let Some(rows) = row_changes_of((before, now), &address, &cells, false, measuring) {
             out.insert(address, rows);
         }
     }

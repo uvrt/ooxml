@@ -36,10 +36,10 @@ use ooxml_slides_layout::fit::{fit_table, Broken, OneTable};
 use ooxml_slides_layout::laid::{KeptLayouts, LayoutMemo};
 use ooxml_slides_layout::layout_facts::{layout_facts, LayoutFact};
 use ooxml_slides_layout::measured_items;
-use ooxml_slides_layout::{resolve_slide, resolve_table, Fitting, ResolvedSlide, SheetContext};
+use ooxml_slides_layout::{resolve_slide, resolve_table, Fitting, OnlyCells, ResolvedSlide, SheetContext};
 use ooxml_tools::problems::Validation;
 use serde_json::{Map, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 pub(crate) use text_facts::overrides_of;
 pub use text_facts::smallest_drawn;
@@ -516,16 +516,16 @@ pub(crate) fn measured_shape<T>(
 }
 
 /// What `measure` makes of the table `address` names on a slide, laid out with those of its
-/// cells `cells` names: nothing else of the slide is resolved.
+/// cells `only` names: nothing else of the slide is resolved.
 pub(crate) fn measured_table<T>(
     deck: &Deck,
     address: &str,
-    cells: impl FnOnce(&Table) -> HashSet<(usize, usize)>,
+    only: impl FnOnce(&Table) -> OnlyCells,
     measuring: Measuring<'_>,
     measure: impl FnOnce(&OneTable<'_>) -> Option<T>,
 ) -> Option<T> {
     let (entry, path) = place_of(deck, address)?;
-    let slide = resolve_table(deck, measuring.office, entry, &path, cells).ok()??;
+    let slide = resolve_table(deck, measuring.office, entry, &path, only).ok()??;
     let fonts = measuring.measure(deck);
     let fitting = measuring.fitting(deck, entry, &fonts);
     measure(&fit_table(&fitting, &slide, &path)?)
