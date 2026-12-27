@@ -18,10 +18,15 @@ import os
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 #: The ScreenCaptureKit window capture's source.
 SOURCE = Path(__file__).resolve().parent / "capture.swift"
+#: ScreenCaptureKit's "the user declined" (SCStreamErrorDomain).
+REFUSED = "Code=-3801"
+#: The seconds before the one other try after :data:`REFUSED`.
+REFUSED_WAIT = 2
 
 
 def tool(oracle_dir: Path) -> Path:
@@ -42,6 +47,17 @@ def window(built: Path, bundle: str, width: str, height: str, staged: str, kept:
     """The window of application ``bundle`` titled with ``staged`` (the staged document's name)
     captured by the tool ``built`` at ``width`` x ``height`` points and moved to ``kept``; ``None``
     when done, else why not."""
+    failed = _taken(built, bundle, width, height, staged, kept)
+    if failed is not None and REFUSED in failed:
+        # On a loaded machine macOS's capture service can check the permission of the helper that just
+        # ended instead of this one's and answer "declined": one more try, a second refusal is real.
+        time.sleep(REFUSED_WAIT)
+        failed = _taken(built, bundle, width, height, staged, kept)
+    return failed
+
+
+def _taken(built: Path, bundle: str, width: str, height: str, staged: str, kept: Path) -> str | None:
+    """:func:`window`'s one try, in a process of its own."""
     with tempfile.TemporaryDirectory(prefix="office-capture-") as shots:
         prefix = Path(shots) / "window"
         try:

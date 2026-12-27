@@ -99,7 +99,7 @@ fn chart(kind: &str, vary: bool, parts: &str) -> String {
     )
 }
 
-fn laid_by(xml: &str, rules: &ChartRules) -> Laid {
+pub(super) fn laid_by(xml: &str, rules: &ChartRules) -> Laid {
     let tree = ooxml_xml::parse(xml.as_bytes(), &ooxml_xml::Limits::default()).unwrap_or_else(|e| panic!("{e:?}"));
     let chart = crate::chart_space(tree.root()).unwrap_or_else(|| panic!("no chart"));
     let plots = drawable_plots(&chart);
@@ -137,14 +137,14 @@ fn shapes(laid: &Laid) -> impl Iterator<Item = &Shape> {
     })
 }
 
-fn hex(fill: Option<&Fill>) -> String {
+pub(super) fn hex(fill: Option<&Fill>) -> String {
     match fill {
         Some(Fill::Solid(c)) => c.hex.trim_start_matches('#').to_owned(),
         _ => "none".to_owned(),
     }
 }
 
-fn line(outline: Option<&Outline>) -> String {
+pub(super) fn line(outline: Option<&Outline>) -> String {
     outline.map_or("none".to_owned(), |o| {
         format!("{} {}", hex(o.fill.as_ref()), o.width / EMU)
     })
