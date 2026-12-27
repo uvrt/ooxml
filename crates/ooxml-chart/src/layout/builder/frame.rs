@@ -856,6 +856,9 @@ impl<'a> Builder<'a> {
         } else {
             (self.category_axis(), self.value_axis())
         };
+        // (over lying bars a scatter's x axis is the one with the numbers a reader sees)
+        let numbers = self.plots.iter().find(|p| horizontal && p.kind == "scatterChart");
+        let numbers = numbers.and_then(|p| super::series::axis_for_plot(self.chart, p, 0));
         for axis in &self.chart.axes {
             if !axis.title_stated || axis.delete {
                 continue;
@@ -865,7 +868,7 @@ impl<'a> Builder<'a> {
                 continue;
             };
             let is_category = category_axis.is_some_and(|c| std::ptr::eq(c, axis));
-            let is_value = value_axis.is_some_and(|v| std::ptr::eq(v, axis));
+            let is_value = value_axis.into_iter().chain(numbers).any(|v| std::ptr::eq(v, axis));
             if !cartesian || !(is_value || is_category) {
                 self.not_drawn("chart");
                 continue;

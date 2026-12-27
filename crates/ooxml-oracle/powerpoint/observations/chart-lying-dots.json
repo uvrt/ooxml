@@ -11,6 +11,7 @@
   "names": "at the left whatever the values, the category axis crossing at min",
   "blank": "no dot and no line; the range line runs between the dots there are",
   "all_blank": "a category without values, one category, and a chart without values are drawn",
+  "titles": "the shown axes' titles: beside the names, turned, and under the numbers, over the legend",
   "upright": "error bars from the axis, or high-low lines, under the markers",
   "saved": "PowerPoint keeps every part, formula and name"
  },
@@ -32,17 +33,19 @@
   "blank-series",
   "all-blank",
   "upright-axis",
-  "upright-range"
+  "upright-range",
+  "titled"
  ],
  "captures": [
-  "chart-lying-dots-7370ac2b91fc5a5d-window.png",
-  "chart-lying-dots-5d2b3878732fec84-window.png",
-  "chart-lying-dots-d8db6d804901c1b4-window.png"
+  "chart-lying-dots-6a764abcae2472ff-window.png",
+  "chart-lying-dots-0cc746489f269b79-window.png",
+  "chart-lying-dots-454d2f8fe7db7b64-window.png",
+  "chart-lying-dots-15442da17c14bafe-window.png"
  ],
  "saved": {
-  "charts": 18,
-  "carriers": 16,
-  "lines": 7
+  "charts": 19,
+  "carriers": 17,
+  "lines": 8
  },
  "excel": {
   "date": "2026-12-27",

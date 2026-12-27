@@ -28,16 +28,19 @@ COL = "ABCDEFGHIJ"; ACC = ("4472C4", "ED7D31", "A5A5A5")
 def sref(f, vals): return f'<c:strRef><c:f>{f}</c:f><c:strCache><c:ptCount val="{len(vals)}"/>' + "".join(f'<c:pt idx="{i}"><c:v>{escape(v)}</c:v></c:pt>' for i, v in enumerate(vals)) + '</c:strCache></c:strRef>'
 def nref(f, vals): return f'<c:numRef><c:f>{f}</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="{len(vals)}"/>' + "".join(f'<c:pt idx="{i}"><c:v>{v!r}</c:v></c:pt>' for i, v in enumerate(vals) if v is not None) + '</c:numCache></c:numRef>'
 def tx(size=1000): return f'<c:txPr><a:bodyPr/><a:p><a:pPr><a:defRPr sz="{size}"/></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>'
-def ax(tag, own, other, side, way="minMax", limits="", shown=True, crosses="autoZero", grid=False, tail="", ln=None):
+def ax(tag, own, other, side, way="minMax", limits="", shown=True, crosses="autoZero", grid=False, tail="", ln=None, title=""):
     return (f'<c:{tag}><c:axId val="{own}"/><c:scaling><c:orientation val="{way}"/>{limits}</c:scaling><c:delete val="0"/><c:axPos val="{side}"/>'
             + (f'<c:majorGridlines>{shape(line("D9D9D9", 9525))}</c:majorGridlines>' if grid else "")
+            + (f'<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:rPr lang="en-US" sz="1000"/><a:t>{title}</a:t></a:r></a:p></c:rich>'
+               '</c:tx><c:overlay val="0"/></c:title>' if title else "")
             + f'<c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="{"nextTo" if shown else "none"}"/>'
             f'{shape(ln or NO_LINE)}{tx()}<c:crossAx val="{other}"/><c:crosses val="{crosses}"/>{tail}</c:{tag}>')
 def bars(way, plus=None, minus=None):
     body = '<c:errValType val="percentage"/><c:noEndCap val="1"/><c:val val="100"/>' if way == "minus" else f'<c:errValType val="cust"/><c:noEndCap val="1"/><c:plus>{plus}</c:plus>'
     return f'<c:errBars><c:errDir val="x"/><c:errBarType val="{way}"/>{body}{shape(line("A6A6A6", 19050))}</c:errBars>'
 LAB = '<c:dLbls><c:numFmt formatCode="0.0" sourceLinked="0"/><c:spPr><a:noFill/></c:spPr>' + tx(900) + '<c:dLblPos val="r"/>' + "".join(f'<c:show{n} val="{int(n == "CatName")}"/>' for n in ("LegendKey", "Val", "CatName", "SerName", "Percent", "BubbleSize")) + '</c:dLbls>'
-def build(names, data, connector=None, top=True, legend=True, labels=False, points=""):
+def build(names, data, connector=None, top=True, legend=True, labels=False, points="",
+          titles=("", "")):
     n, k = len(names), len(data); last = n + 1
     rng = lambda c: f"Sheet1!${c}$2:${c}${last}"
     pos = [(i + .5) / n for i in range(n)]
@@ -61,8 +64,8 @@ def build(names, data, connector=None, top=True, legend=True, labels=False, poin
                f'{LAB if labels else ""}{bars("minus") if connector == "axis" else ""}<c:xVal>{nref(rng(c), d)}</c:xVal>{ys}</c:ser>')
     sc += '<c:axId val="3"/><c:axId val="4"/></c:scatterChart>'
     way = "maxMin" if top else "minMax"; far = "max" if top else "autoZero"
-    axes = (ax("catAx", 1, 2, "l", way, crosses="min", ln=line("BFBFBF", 9525)) + ax("valAx", 2, 1, "t", shown=False, tail='<c:crossBetween val="between"/>')
-            + ax("valAx", 3, 4, "b", crosses=far, grid=True, tail='<c:crossBetween val="midCat"/>')
+    axes = (ax("catAx", 1, 2, "l", way, crosses="min", ln=line("BFBFBF", 9525), title=titles[0]) + ax("valAx", 2, 1, "t", shown=False, tail='<c:crossBetween val="between"/>')
+            + ax("valAx", 3, 4, "b", crosses=far, grid=True, title=titles[1], tail='<c:crossBetween val="midCat"/>')
             + ax("valAx", 4, 3, "r", way, '<c:max val="1"/><c:min val="0"/>', shown=False, crosses="max", tail='<c:crossBetween val="midCat"/>'))
     gone = "".join(f'<c:legendEntry><c:idx val="{i}"/><c:delete val="1"/></c:legendEntry>' for i in range(1 + helper))
     key = f'<c:legend><c:legendPos val="b"/>{gone}<c:overlay val="0"/>{tx()}</c:legend>' if legend else ""
@@ -139,6 +142,7 @@ SPECS = {
  "one-category": dict(names=T3[:1], data=[[4.0], [9.0]], connector="range"), "blank-category": dict(names=T3, data=[[92.0, None, 95.0], [97.0, None, 91.0]], connector="range"),
  "blank-series": dict(names=T3, data=[[None] * 3, [3.0, 5.0, 2.0]], connector="axis"), "all-blank": dict(names=T3, data=[[None] * 3], connector="axis"),
  "upright-axis": dict(connector="axis"), "upright-range": dict(connector="range"),
+ "titled": dict(names=T3, data=D3[:2], connector="range", titles=("Region", "Points")),
 }
 
 ANSWER = {
@@ -150,6 +154,7 @@ ANSWER = {
     "names": "at the left whatever the values, the category axis crossing at min",
     "blank": "no dot and no line; the range line runs between the dots there are",
     "all_blank": "a category without values, one category, and a chart without values are drawn",
+    "titles": "the shown axes' titles: beside the names, turned, and under the numbers, over the legend",
     "upright": "error bars from the axis, or high-low lines, under the markers",
     "saved": "PowerPoint keeps every part, formula and name",
 }
