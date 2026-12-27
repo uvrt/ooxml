@@ -289,6 +289,31 @@ fn the_asset_catalogue_is_searched_in_a_read_batch_and_a_batch_as_alone() {
     }
 }
 
+/// Round 80: several searches in one call, in a batch as alone, and an id found placed by it.
+#[test]
+fn several_searches_in_one_call_are_answered_in_a_batch_as_alone() {
+    let s = session();
+    let search = op("ppt_find_asset", json!({"queries": ["logo", "globe"], "limit": 1}));
+    let alone = call(&s, "ppt_find_asset", search["arguments"].clone());
+    let searches = &alone["data"]["searches"];
+    assert_eq!(searches[0]["query"], json!("logo"), "{alone:#}");
+    assert_eq!(searches[1]["assets"][0]["id"], json!("globe"));
+    let read = call(&s, "read_batch", json!({"ops": [search]}));
+    assert_eq!(read["data"]["ops"][0]["data"], alone["data"], "{read:#}");
+    let found = &searches[0]["assets"][0]["id"];
+    let place = op("ppt_add_picture", json!({"slide": "s:256", "asset": found}));
+    let done = ran(&s, &[search, place]);
+    assert_eq!(done[0]["data"], alone["data"]);
+    assert!(done[1].get("error").is_none(), "{done:#?}");
+    // one query as a text is a list of one; both spellings at once is refused with the call
+    let one = call(&s, "ppt_find_asset", json!({"queries": "logo"}));
+    assert_eq!(one["data"]["searches"][0]["query"], json!("logo"), "{one:#}");
+    let both = call(&s, "ppt_find_asset", json!({"query": "logo", "queries": ["globe"]}));
+    let way = &both["error"]["try_call"];
+    assert_eq!(way["arguments"], json!({"queries": ["logo", "globe"]}), "{both:#}");
+    assert_eq!(call(&s, "ppt_find_asset", way["arguments"].clone())["ok"], json!(true));
+}
+
 #[test]
 fn a_call_that_names_no_document_is_answered_or_told_how_to_ask() {
     let s = session();

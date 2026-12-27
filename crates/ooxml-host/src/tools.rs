@@ -17,6 +17,7 @@ use crate::documents::{OpenRefused, Opening};
 use crate::own::{OwnCall, SessionTools};
 use ooxml_session::blobs::Blob;
 use ooxml_session::{DocId, DocKind, NewDocument, PackageFormat};
+use ooxml_tools::assets::Search;
 use ooxml_tools::paging::page_text;
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, WayOut};
 use serde_json::{Map, Value};
@@ -43,12 +44,21 @@ impl SessionTools for HostTools {
 }
 
 /// A format's search of the application's asset catalogue (`word_find_asset`): its
-/// matches, best first; refused where the application configured no catalogue.
+/// matches, each query's best first; refused where the application configured no catalogue.
 fn find_asset(call: &OwnCall<'_>) -> Result<ToolResult, ToolError> {
     let assets = call.session.assets().ok_or_else(|| no_catalogue(call.retry.tool()))?;
-    let query = text(call, "query").unwrap_or_default();
-    let limit = call.arguments.get("limit").and_then(Value::as_i64);
-    ooxml_tools::assets::found(assets.as_ref(), query, limit).map(ToolResult::done)
+    let queries = call.arguments.get("queries").and_then(Value::as_array);
+    let search = Search {
+        query: text(call, "query").map(str::to_owned),
+        queries: queries
+            .into_iter()
+            .flatten()
+            .filter_map(|q| q.as_str().map(str::to_owned))
+            .collect(),
+        style: text(call, "style").map(str::to_owned),
+        limit: call.arguments.get("limit").and_then(Value::as_i64),
+    };
+    ooxml_tools::assets::found(assets.as_ref(), call.retry.tool(), &search).map(ToolResult::done)
 }
 
 /// The refusal of `tool`, a search of the application's asset catalogue, on a host
