@@ -275,7 +275,9 @@ fn the_asset_catalogue_is_searched_in_a_read_batch_and_a_batch_as_alone() {
     let answers = &read["data"]["ops"];
     assert_eq!(answers[0]["data"], alone["data"], "{read:#}");
     assert_eq!(answers[1]["doc"], json!("d1"));
-    assert_eq!(answers[2]["error"]["field"], json!("arguments.query"), "{read:#}");
+    // (since round 80 the tool itself refuses it, neither query nor queries given: its own field)
+    assert_eq!(answers[2]["error"]["field"], json!("query"), "{read:#}");
+    assert_eq!(answers[2]["error"]["try_call"]["fill"], json!(["queries"]), "{read:#}");
     // before the change it places, and after the last one; atomic too
     let place = op("ppt_add_picture", json!({"slide": "s:256", "asset": "logo"}));
     for atomic in [false, true] {

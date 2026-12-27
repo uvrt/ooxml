@@ -7,7 +7,7 @@ tool and an ``asset`` argument (:attr:`~.session.DocumentFormat.tools`), so a to
 without one sends no definition for it.  The model sees ids, names and keywords; the bytes
 go from the catalogue straight into the document.
 
-docx-agent's and pptx-agent's ``assets`` setting takes a folder with its index, as a path or a
+The format libraries' ``assets`` setting takes a folder with its index, as a path or a
 :class:`FolderCatalogue`, and refuses any other object: their Rust host reads the folder itself
 and calls no application object.  Their search tools also find more than :meth:`FolderCatalogue.search`:
 partial matches, styles, the nearest words (``docs/TOOLS.md``, "Asset catalogues").
@@ -81,7 +81,7 @@ class Asset:
 @runtime_checkable
 class AssetCatalogue(Protocol):
     """What a tool written in Python needs of a catalogue (see the module docstring); not what
-    ``deck_format`` and ``docx_format`` take."""
+    a format library's ``assets`` setting takes."""
 
     def search(self, query: str, limit: int) -> Sequence[Any]: ...
 
@@ -104,7 +104,7 @@ class FolderCatalogue:
     Search: each word of the query is compared with each asset's keywords and the words of
     its name and id; a whole word scores 3, the start of one 2, a part of one 1 (no part
     under three letters).  An asset must match every word of the query; the highest scores
-    come first, then the names in order.  The search tools of docx-agent and pptx-agent find
+    come first, then the names in order.  The format libraries' search tools find
     more than this method: also the assets that match some of the words, by style, with the
     nearest words of the catalogue when there is no match.
 
