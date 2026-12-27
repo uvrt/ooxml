@@ -154,12 +154,13 @@ impl<'a> Builder<'a> {
         // the room of a name shown, as `names_along` reckons it
         let share = count_f(names.len()) / count_f(names.len().div_ceil(skip).max(1));
         let steps = self.name_step(names.len(), 1.0).recip();
-        let words = Words::of(font, names);
-        let (word, whole) = (words.widest(), py_max(words.widest(), words.whole()));
         let largest = (standing.step + (LARGEST_PT - self.frame.width()) / steps) * share;
+        let word = standing.word;
         if word > largest {
             return Some(f64::INFINITY);
         }
+        let words = Words::of(font, names);
+        let whole = py_max(word, words.whole());
         let most = self.lines_in_half(font, names);
         let stands = |room: f64| words.stand_in(room, most, skip);
         if !stands(whole) {

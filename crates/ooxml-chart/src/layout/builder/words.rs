@@ -5,71 +5,92 @@
 
 use crate::layout::text::ChartFont;
 use ooxml_base::pynum::py_max;
-use ooxml_base::pystr::py_split;
+use ooxml_base::pystr::py_space;
 
-/// A name's own lines, each its words' widths.
-type Name = Vec<Vec<f64>>;
-
-/// The widths of the words of `names`, points.
+/// The widths of the words of `names`, points: the words of all lines on end, where each line ends
+/// among them, and where each name's lines end among those.
 pub(super) struct Words {
-    names: Vec<Name>,
+    widths: Vec<f64>,
+    lines: Vec<usize>,
+    names: Vec<usize>,
     space: f64,
+}
+
+/// The stretch of `ends` number `index` is.
+fn stretch(ends: &[usize], index: usize) -> std::ops::Range<usize> {
+    let from = index.checked_sub(1).and_then(|before| ends.get(before));
+    from.copied().unwrap_or(0)..ends.get(index).copied().unwrap_or(0)
 }
 
 impl Words {
     pub fn of(font: &ChartFont, names: &[String]) -> Words {
-        let line = |part: &str| -> Vec<f64> {
-            let words: Vec<f64> = py_split(part).iter().map(|word| font.width(word)).collect();
-            if words.is_empty() {
-                vec![font.width(part)]
-            } else {
-                words
+        let ruler = font.ruler();
+        let (mut widths, mut lines) = (Vec::new(), Vec::new());
+        let mut ends = Vec::with_capacity(names.len());
+        for name in names {
+            for part in name.split('\n').filter(|part| !part.is_empty()) {
+                let before = widths.len();
+                let words = part.split(py_space).filter(|word| !word.is_empty());
+                widths.extend(words.map(|word| ruler.width(word)));
+                if widths.len() == before {
+                    widths.push(ruler.width(part));
+                }
+                lines.push(widths.len());
             }
-        };
-        let name = |name: &String| name.split('\n').filter(|part| !part.is_empty()).map(line).collect();
-        Words {
-            names: names.iter().map(name).collect(),
-            space: font.width(" "),
+            ends.push(lines.len());
         }
+        Words {
+            widths,
+            lines,
+            names: ends,
+            space: ruler.width(" "),
+        }
+    }
+
+    /// The words' widths of each line of name `index`.
+    fn name(&self, index: usize) -> impl Iterator<Item = &[f64]> {
+        let lines = stretch(&self.names, index);
+        lines.map(|line| self.widths.get(stretch(&self.lines, line)).unwrap_or_default())
     }
 
     /// The widest word.
     pub fn widest(&self) -> f64 {
-        let words = self.names.iter().flatten().flatten();
-        words.copied().fold(0.0, py_max)
+        self.widths.iter().copied().fold(0.0, py_max)
     }
 
     /// The widest name, each of its own lines whole.
     pub fn whole(&self) -> f64 {
-        let line = |words: &Vec<f64>| words.iter().map(|w| w + self.space).sum::<f64>() - self.space;
-        self.names.iter().flatten().map(line).fold(0.0, py_max)
+        let line = |words: &[f64]| words.iter().map(|w| w + self.space).sum::<f64>() - self.space;
+        (0..self.names.len())
+            .flat_map(|index| self.name(index))
+            .map(line)
+            .fold(0.0, py_max)
     }
 
     /// Whether no name of each `skip`-th takes more than `most` lines of `room`.
     pub fn stand_in(&self, room: f64, most: usize, skip: usize) -> bool {
-        self.names
-            .iter()
+        (0..self.names.len())
             .step_by(skip)
-            .all(|name| self.laid(name, room, most).is_some())
+            .all(|index| self.laid(index, room, most).is_some())
     }
 
     /// The most lines of `room` a name takes, none told past `most`.
     pub fn most_lines(&self, room: f64, most: usize) -> Option<usize> {
-        let mut lines = self.names.iter().map(|name| Some(self.laid(name, room, most)?.0));
+        let mut lines = (0..self.names.len()).map(|index| Some(self.laid(index, room, most)?.0));
         lines.try_fold(1, |all, own| Some(all.max(own?)))
     }
 
     /// The widest line of the name at `index` in lines of `room`.
     pub fn line(&self, index: usize, room: f64) -> f64 {
-        let laid = self.names.get(index).and_then(|name| self.laid(name, room, usize::MAX));
+        let laid = self.laid(index, room, usize::MAX);
         laid.map_or(0.0, |(_, widest)| widest)
     }
 
     /// The lines of `room` a name takes and the widest, broken as `text::wrap_label` breaks it;
     /// `None` as soon as they are more than `most`.
-    fn laid(&self, name: &Name, room: f64, most: usize) -> Option<(usize, f64)> {
+    fn laid(&self, index: usize, room: f64, most: usize) -> Option<(usize, f64)> {
         let (mut lines, mut widest) = (0, 0.0);
-        for words in name {
+        for words in self.name(index) {
             let mut line: Option<f64> = None;
             for word in words {
                 line = Some(match line {

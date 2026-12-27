@@ -16,7 +16,7 @@ use crate::layout::text::{fill_name, wrap_label, ChartFont, FontBox, NameLine};
 use crate::layout::three_d::Rect;
 use crate::model::Axis;
 use ooxml_base::pynum::{py_max, py_min};
-use ooxml_base::pystr::py_split;
+use ooxml_base::pystr::py_space;
 use ooxml_drawingml::drawable::{Element, Geometry, Shape, Transform};
 
 /// `ST_Angle` units in a degree; past a quarter turn (`-60000000`) a rotation is automatic.
@@ -59,6 +59,8 @@ pub(crate) struct Names {
     pub step: f64,
     /// How far left of the plot the first name may reach before the plot makes room, points.
     pub spare: f64,
+    /// The widest word of them all, points (0 down the side, where it is not asked).
+    pub word: f64,
 }
 
 impl Names {
@@ -71,6 +73,7 @@ impl Names {
             skip,
             step,
             spare: 0.0,
+            word: 0.0,
             loose: false,
             ends: (width(names.first()), width(names.last())),
             shown: shown.map(|(index, n)| Name { index, lines: lines(n) }).collect(),
@@ -130,6 +133,13 @@ pub(super) fn stated_skip(axis: Option<&Axis>) -> Option<usize> {
     (skip > 0).then_some(skip)
 }
 
+/// The widest word of `names`.
+fn widest_word(font: &ChartFont, names: &[String]) -> f64 {
+    let ruler = font.ruler();
+    let words = names.iter().flat_map(|name| name.split(py_space));
+    words.map(|word| ruler.width(word)).fold(0.0, py_max)
+}
+
 /// The sine and cosine of a turn, whichever way it goes.
 fn across(turn: f64) -> (f64, f64) {
     let (sin, cos) = turn.abs().to_radians().sin_cos();
@@ -181,8 +191,7 @@ impl<'a> Builder<'a> {
         let count = names.len();
         let step = self.name_step(count, width);
         let (stated, asked) = (stated_turn(axis), stated_skip(axis));
-        let words = names.iter().flat_map(|n| py_split(n));
-        let word = words.map(|w| font.width(w)).fold(0.0, py_max);
+        let word = widest_word(font, names);
         let room = |skip: usize| step * count_f(count) / count_f(count.div_ceil(skip).max(1));
         let stands = |turn: f64, skip: usize| {
             if turn == 0.0 {
@@ -220,7 +229,8 @@ impl<'a> Builder<'a> {
                 lines_in(&box_, room(skip))
             };
             let long = py_max(long, 0.0);
-            return Names::of(names, (turn, skip, step), |text| fill_name(text, font, long, most));
+            let turned = Names::of(names, (turn, skip, step), |text| fill_name(text, font, long, most));
+            return Names { word, ..turned };
         }
         let whole = |text: &str| {
             wrap_label(text, font, room(skip))
@@ -230,6 +240,7 @@ impl<'a> Builder<'a> {
         };
         if fits {
             let standing = Names::of(names, (turn, skip, step), whole);
+            let standing = Names { word, ..standing };
             if standing.most_lines() <= 1 || self.names_band(font, names, &standing) <= half {
                 return standing;
             }
@@ -241,6 +252,7 @@ impl<'a> Builder<'a> {
             fill_name(text, font, LOOSE_NAMES * room(skip), most)
         });
         loose.loose = true;
+        loose.word = word;
         loose
     }
 

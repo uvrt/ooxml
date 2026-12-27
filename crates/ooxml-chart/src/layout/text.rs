@@ -110,6 +110,16 @@ impl ChartFont {
         )
     }
 
+    /// What measures many texts in it.
+    pub fn ruler(&self) -> Ruler<'_> {
+        Ruler::new(
+            &self.office,
+            self.family.as_deref(),
+            self.box_.size,
+            self.family_ea.as_deref(),
+        )
+    }
+
     /// The line box of the face that draws `texts`: the East Asian one where any is.
     pub fn box_for<'a>(&self, texts: impl IntoIterator<Item = &'a str>) -> FontBox {
         if let Some(ea) = self.box_ea {
@@ -131,47 +141,63 @@ thread_local! {
 /// East Asian face's for an East Asian character), half an em without a table; the tables
 /// `office`'s.
 pub fn text_width(office: &OfficeTables, text: &str, family: Option<&str>, size: f64, family_ea: Option<&str>) -> f64 {
-    #[cfg(test)]
-    MEASURED.with(|count| count.set(count.get() + text.len()));
-    let metrics = metrics_for(office, family);
-    let ea_metrics = family_ea
-        .filter(|f| !f.is_empty())
-        .and_then(|f| metrics_for(office, Some(f)));
-    if metrics.is_none() && ea_metrics.is_none() {
-        #[allow(clippy::cast_precision_loss)]
-        let count = text.chars().count() as f64;
-        return 0.5 * size * count;
+    Ruler::new(office, family, size, family_ea).width(text)
+}
+
+/// A face's tables found once, for many texts in it.
+#[derive(Clone, Copy)]
+pub struct Ruler<'t> {
+    metrics: Option<&'t OfficeFace>,
+    ea_metrics: Option<&'t OfficeFace>,
+    size: f64,
+}
+
+impl<'t> Ruler<'t> {
+    fn new(office: &'t OfficeTables, family: Option<&str>, size: f64, family_ea: Option<&str>) -> Ruler<'t> {
+        let ea_metrics = family_ea
+            .filter(|f| !f.is_empty())
+            .and_then(|f| metrics_for(office, Some(f)));
+        Ruler {
+            metrics: metrics_for(office, family),
+            ea_metrics,
+            size,
+        }
     }
-    let mut total = 0.0;
-    for c in text.chars() {
+
+    /// [`text_width`] of `text`.
+    pub fn width(&self, text: &str) -> f64 {
+        self.widened(0.0, text)
+    }
+
+    /// The advance of a line `width` wide with `more` after it, added up as the whole line's is.
+    pub fn widened(&self, width: f64, more: &str) -> f64 {
+        #[cfg(test)]
+        MEASURED.with(|count| count.set(count.get() + more.len()));
+        more.chars().fold(width, |sum, c| sum + self.advance(c))
+    }
+
+    fn advance(&self, c: char) -> f64 {
         let east_asian = is_cjk(c);
-        let table = if east_asian && ea_metrics.is_some() {
-            ea_metrics
+        let table = if east_asian && self.ea_metrics.is_some() {
+            self.ea_metrics
         } else {
-            metrics
+            self.metrics
         };
         let Some(table) = table else {
-            total += 0.5 * size;
-            continue;
+            return 0.5 * self.size;
         };
         let width = table.advance(c, Style::REGULAR).unwrap_or(if east_asian {
             table.cjk_width(Style::REGULAR)
         } else {
             table.default_width(Style::REGULAR)
         });
-        total += f64::from(width) / f64::from(table.units_per_em) * size;
+        f64::from(width) / f64::from(table.units_per_em) * self.size
     }
-    total
-}
-
-/// The advance of a line `width` wide with `more` after it, added up as the whole line's is.
-fn widened(width: f64, font: &ChartFont, more: &str) -> f64 {
-    more.chars()
-        .fold(width, |sum, c| sum + font.width(c.encode_utf8(&mut [0; 4])))
 }
 
 /// One category label broken to its band at white space, greedily, and at its own line breaks.
 pub fn wrap_label(text: &str, font: &ChartFont, band: f64) -> Vec<String> {
+    let ruler = font.ruler();
     let mut lines = Vec::new();
     for part in text.split('\n') {
         let tokens = py_split(part);
@@ -182,16 +208,16 @@ pub fn wrap_label(text: &str, font: &ChartFont, band: f64) -> Vec<String> {
             continue;
         };
         let mut current = (*first).to_owned();
-        let mut width = font.width(first);
+        let mut width = ruler.width(first);
         for token in rest {
-            let longer = widened(widened(width, font, " "), font, token);
+            let longer = ruler.widened(ruler.widened(width, " "), token);
             if longer <= band {
                 current.push(' ');
                 current.push_str(token);
                 width = longer;
             } else {
                 lines.push(std::mem::replace(&mut current, (*token).to_owned()));
-                width = font.width(token);
+                width = ruler.width(token);
             }
         }
         lines.push(current);
@@ -226,9 +252,10 @@ impl NameLine {
 
 /// Where the longest start of `text` that is at most `room` wide ends, at least a character on.
 fn start_in(text: &str, font: &ChartFont, room: f64) -> usize {
+    let ruler = font.ruler();
     let (mut kept, mut width) = (0, 0.0);
     for (at, c) in text.char_indices() {
-        width += font.width(c.encode_utf8(&mut [0; 4]));
+        width = ruler.widened(width, c.encode_utf8(&mut [0; 4]));
         if kept > 0 && width > room {
             break;
         }
@@ -239,9 +266,9 @@ fn start_in(text: &str, font: &ChartFont, room: f64) -> usize {
 
 /// Whether `text` is at most `room` wide; no more of it is measured than the room holds.
 fn fits_in(text: &str, font: &ChartFont, room: f64) -> bool {
-    let mut width = 0.0;
+    let (ruler, mut width) = (font.ruler(), 0.0);
     text.chars().all(|c| {
-        width += font.width(c.encode_utf8(&mut [0; 4]));
+        width = ruler.widened(width, c.encode_utf8(&mut [0; 4]));
         width <= room
     })
 }
