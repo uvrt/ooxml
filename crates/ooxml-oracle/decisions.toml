@@ -55,6 +55,10 @@ id = "chart-colour-map-override-2026-12-09"
 reason = "a chart's c:clrMapOvr read from its own attributes, as PowerPoint honours it (powerpoint/observations/chart-rules-powerpoint.json, colour-map-swapped); lane ph4-r3, measured"
 
 [[decision]]
+id = "chart-combined-plots-2026-12-26"
+reason = "a chart's only series lists its categories in the legend, each in its point's look, where a point has a look of its own or the colours vary, so style_by_value says nothing of that legend; plots on two pairs of axes, a scatter with bars, lines or areas among them, are drawn together, each axis where it crosses and on one scale where a value axis is deleted; c:errBars are drawn (powerpoint/observations/chart-combined-plots.json; Word the same in the six charts of word/observations/chart-combined-word.json); 0.3.10 listed the series, drew one plot of such a chart or stood the second axis at the right, drew no error bar and wrote a scatter label's x without the label's number format; round 80, lane hdot"
+
+[[decision]]
 id = "chart-legend-moves-2026-12-10"
 reason = "edit_chart set_legend moves a shown legend as PowerPoint and Word 16.106 move one (Chart Design > Add Chart Element > Legend): c:legendPos written, c:layout (a manual one too) taken away, c:overlay 0, its look kept (powerpoint/observations/chart-legend-moves.json, probes/chart_legend_probe.py, a save alone keeping both); a call that finds the chart so already says nothing changed (rule 3); 0.1 returned early and said changed; lane ph4-ch, main's ruling, measured"
 

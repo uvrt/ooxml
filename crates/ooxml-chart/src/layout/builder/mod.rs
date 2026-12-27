@@ -14,6 +14,7 @@
 //! chart.
 
 mod cartesian;
+mod errors;
 mod frame;
 mod labels;
 mod legend;
@@ -24,10 +25,12 @@ mod primitives;
 mod radar;
 mod scatter;
 mod scene;
+mod second;
 mod series;
 
 pub use primitives::{chart_text_body, chart_wrapped_text_body};
 
+use self::errors::Errors;
 use self::lined::MarkerLook;
 use super::data::{AxisScale, ChartData, ChartSeries};
 use super::scale::Scale;
@@ -197,6 +200,7 @@ pub(crate) struct Series {
     pub labels: Option<Labels>,
     pub point_labels: BTreeMap<i64, Labels>,
     pub label_range: Vec<Option<String>>,
+    pub errors: Vec<Errors>,
 }
 
 impl Series {
@@ -221,6 +225,7 @@ impl Series {
             labels: None,
             point_labels: BTreeMap::new(),
             label_range: Vec::new(),
+            errors: Vec::new(),
         }
     }
 
@@ -282,6 +287,8 @@ pub(crate) struct Beside {
     /// Under a manual plot layout, the plot and its axis labels' bands, which the axis titles
     /// stand off (chart-manual-layout-2026-12-09).
     pub titles: Option<Rect>,
+    /// How far the second pair's value axis stands left of the plot, and its other axis under it.
+    pub second: (f64, f64),
 }
 
 /// One plot of a combination chart, drawn by the shared builder in turn.
@@ -470,6 +477,9 @@ impl<'a> Builder<'a> {
 
     /// The chart laid out.
     pub fn build(mut self) -> Laid {
+        if let Some(base) = self.combined_base() {
+            self.plot = base;
+        }
         let mut data = if self.is_radar() {
             self.build_radar()
         } else if self.is_of_pie() {

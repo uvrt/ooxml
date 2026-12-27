@@ -21,18 +21,20 @@ const COMMON: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../python/ooxml-co
 /// The repository's root.
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 
-/// The cases drawn as PowerPoint draws them (`chart-known.json`): case -> SVG, repository-relative.
+/// The cases drawn as PowerPoint or Word draws them (`chart-known.json`): case -> SVG, repository-relative.
 ///
 /// # Errors
-/// An entry that is not a case, names a Word case or a case twice, or whose observation is
-/// missing.
+/// An entry that is not a case, names a case twice, or whose observation is missing; a Word case
+/// whose observation was not made in Word itself, or a PowerPoint one whose observation was.
 fn known_cases(text: &str, root: &Path) -> Result<BTreeMap<String, String>, String> {
     let mut out = BTreeMap::new();
     for k in Known::read(text)? {
         let (case, golden) = k.case.ok_or(format!("{}: a chart entry names its case", k.decision))?;
-        if !case.ends_with("-powerpoint") {
+        let word = case.ends_with("-word");
+        if word != k.observation.starts_with("crates/ooxml-oracle/word/observations/") {
             return Err(format!(
-                "{case}: only PowerPoint's chart goldens may be known; Word's stay byte-equal"
+                "{case}: Word's golden is known by an observation made in Word, PowerPoint's by no such one: {}",
+                k.observation
             ));
         }
         if !root.join(&k.observation).is_file() {
@@ -131,11 +133,19 @@ fn a_chart_known_entry_is_powerpoints_observed_and_admits_only_a_case_that_still
     let entry = |case: &str, observation: &str| {
         format!(r#"[{{"decision": "d", "observation": "{observation}", "case": "{case}", "golden": "g/{case}.svg"}}]"#)
     };
-    // Word's goldens never get a known path; an observation must exist; a case is known once.
-    assert!(known_cases(&entry("c-word", observation), root)
-        .unwrap_err()
-        .contains("Word's stay byte-equal"));
-    assert!(known_cases(&entry("c-powerpoint", "nowhere.json"), root)
+    // Word's golden is known by what was seen in Word; an observation must exist; a case is known once
+    let in_word = "crates/ooxml-oracle/word/observations/chart-combined-word.json";
+    for (case, other) in [
+        ("c-word", observation),
+        ("c-powerpoint", in_word),
+        ("c-word", "nowhere.json"),
+    ] {
+        let refused = known_cases(&entry(case, other), root).unwrap_err();
+        assert!(refused.contains("made in Word"), "{refused}");
+    }
+    assert!(known_cases(&entry("c-word", in_word), root).is_ok());
+    let gone = "crates/ooxml-oracle/powerpoint/observations/nowhere.json";
+    assert!(known_cases(&entry("c-powerpoint", gone), root)
         .unwrap_err()
         .contains("missing"));
     let twice = format!(

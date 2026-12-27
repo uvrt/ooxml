@@ -234,20 +234,15 @@ fn several_series_are_named_and_one_can_be_coloured_alone() {
     assert!(none.to_string().contains("no series7"), "{none:#}");
 }
 
-/// PowerPoint lists the categories in the legend of a chart's only series once a point has its
-/// own look: said where the chart shows a legend that named the series.
+/// The legend of a chart's only series lists its categories once a point has its own look, in
+/// PowerPoint and in the picture: nothing is said of it.
 #[test]
-fn an_only_series_legend_is_said_to_list_the_categories() {
+fn an_only_series_legend_needs_no_word() {
     let deck = Deck::new();
-    for (kind, legend, said) in [("column", true, true), ("column", false, false), ("pie", true, false)] {
-        let more = json!({"position": if legend { "bottom" } else { "none" }});
-        let data = json!([{"name": "Score", "values": [1.5, 4.5]}]);
-        let id = deck.chart(kind, json!(["A", "B"]), data, more);
-        assert_eq!(deck.xml().contains("<c:legend>"), legend, "{kind}");
-        let reply = deck.ok("style_by_value", json!({"doc": "d1", "scale": scale(json!([id]))}));
-        let told = warnings(&reply).contains("legend lists the categories");
-        assert_eq!(told, said, "{kind}, legend {legend}: {reply:#}");
-    }
+    let data = json!([{"name": "Score", "values": [1.5, 4.5]}]);
+    let id = deck.chart("column", json!(["A", "B"]), data, json!({"position": "bottom"}));
+    let reply = deck.ok("style_by_value", json!({"doc": "d1", "scale": scale(json!([id]))}));
+    assert!(!warnings(&reply).contains("legend"), "{reply:#}");
 }
 
 #[test]
@@ -451,7 +446,7 @@ fn a_shape_made_in_the_batch_is_a_target_of_a_scale() {
 }
 
 /// The slide drawn: bars, a dot chart's markers and a line's, each in its own value's colour,
-/// in the points' order.
+/// in the points' order; then the keys of the legend, which lists the points of an only series.
 #[test]
 fn each_point_is_drawn_in_its_values_colour() {
     let (low, middle, high) = ("A11D33", "B7791F", "1D7A5F");
@@ -475,6 +470,6 @@ fn each_point_is_drawn_in_its_values_colour() {
             .filter(|hex| [low, middle, high].contains(hex))
             .collect();
         fills.dedup();
-        assert_eq!(fills, [middle, high, low], "{kind}");
+        assert_eq!(fills, [middle, high, low, middle, high, low], "{kind}");
     }
 }

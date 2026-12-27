@@ -43,7 +43,7 @@ impl<'a> Builder<'a> {
         } else {
             self.draw_pie(region, &series, &categories);
         }
-        self.draw_legend(region, &series, true, Some(&categories), 0.0);
+        self.draw_legend(region, &series, 0.0);
         self.chart_data(&series, None, None)
     }
 
