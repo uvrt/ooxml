@@ -45,6 +45,7 @@ impl<'a> Builder<'a> {
             }
             let outline = self.resolve.outline(source.outline.as_ref());
             let mut item = Series::new(source.name.as_ref().and_then(|n| n.plain()), colour, fill, outline);
+            item.index = Some(source.index);
             item.values = source.values.clone();
             item.format_code = source.format_code.clone();
             item.invert_if_negative = source.invert_if_negative == Some(true);
@@ -111,8 +112,10 @@ impl<'a> Builder<'a> {
             colour: None,
             text: present.first().and_then(|s| s.text.clone()),
             show_range: flag(|s| s.show_range),
+            fill: None,
         };
         if labels.anything() {
+            labels.fill = self.box_fill(present.iter().find_map(|s| s.fill.as_ref()));
             let bodies: Vec<Option<&TextBody>> = present.iter().map(|s| s.text_properties.as_ref()).collect();
             let font = self.font(&bodies);
             labels.colour = Some(font.colour.clone().unwrap_or_else(|| self.style.colour.clone()));

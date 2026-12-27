@@ -39,12 +39,12 @@ mod source;
 pub use json::{point_json, points_json};
 pub use labels::point_labels;
 use look::on;
-pub(crate) use look::{axis_named, axis_named_at};
 pub use look::{
-    axis_names, axis_scale, blanks, gap_width, is_dot, number_formats, series_look, Look, NumberFormats, Said, Scale,
-    SeriesLook,
+    axis_name_at, axis_names, axis_scale, blanks, gap_width, is_dot, number_formats, series_look, Look, NumberFormats,
+    Said, Scale, SeriesLook,
 };
-pub use references::{series_elements, series_references, Reference, SeriesReferences};
+pub(crate) use look::{axis_named, axis_named_at};
+pub use references::{series_elements, series_indices, series_references, Reference, SeriesReferences};
 pub use serial::iso_of_serial;
 pub(crate) use shows::outlined_apart;
 pub use shows::{point_colour, series_plots, series_shows, shown_as_percentages, Shows};

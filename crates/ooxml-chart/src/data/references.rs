@@ -7,7 +7,8 @@
 
 use super::look::series;
 use super::Ser;
-use ooxml_xml::view::{child, text};
+use crate::model::CHART_GROUP_ELEMENTS;
+use ooxml_xml::view::{attr, child, children, elements, local, text};
 use ooxml_xml::Element;
 
 /// One data source's reference, as a workbook reader sees it.
@@ -66,6 +67,22 @@ pub fn series_references(root: &Element) -> Vec<SeriesReferences> {
             }
         })
         .collect()
+}
+
+/// The `c:idx` of every series [`super::chart_data`] lists, in its order: by it a series is known
+/// in the chart as it is drawn (its place in its plot where it states none, as drawn).
+#[must_use]
+pub fn series_indices(root: &Element) -> Vec<i64> {
+    let area = child(root, "chart").and_then(|c| child(c, "plotArea"));
+    let plots = area.into_iter().flat_map(elements);
+    let plots = plots.filter(|e| CHART_GROUP_ELEMENTS.contains(&local(e)));
+    let index = |(place, ser): (usize, &Element)| {
+        let stated = child(ser, "idx")
+            .and_then(|i| attr(i, "val"))
+            .and_then(|v| v.parse().ok());
+        stated.unwrap_or_else(|| i64::try_from(place).unwrap_or(i64::MAX))
+    };
+    plots.flat_map(|p| children(p, "ser").enumerate().map(index)).collect()
 }
 
 /// Every `c:ser`, plot by plot in the plot area's order: what [`super::series_look`] and

@@ -176,7 +176,8 @@ draws it and where it comes from (the same as `ppt_read_slides`' `text_color` an
 estimate from the picture's colours behind the text's lines. Text over a chart, a table or a
 picture that cannot be sampled is under `contrast_unknown` instead, counted apart: not
 measured, not known to be low. Measurements only. A table cell is an entry of its own
-(`258.7/cell1,0`). With the application's `deck_format(min_contrast=4.5)` the call that makes
+(`258.7/cell1,0`), a chart's text one for all alike in it (`{"shape": "258.9", "part":
+"axis:category", "count": 12, ..., "fix": {"action": "set_text_style", ...}}`). With the application's `deck_format(min_contrast=4.5)` the call that makes
 such text says so itself ([GUIDANCE.md](GUIDANCE.md)).
 
 Several agents on one deck at once share one session -- the deck, its undo history, refs

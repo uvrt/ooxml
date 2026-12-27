@@ -45,6 +45,16 @@ const EMU_PER_POINT: f64 = 12_700.0;
 /// chart-auto-title-2026-12-09's observation).
 const DEFAULT_TITLE: &str = "Chart Title";
 
+/// A chart laid out in its frame, with the theme's text and background colour as it shows them.
+pub struct LaidChart {
+    /// The layout.
+    pub laid: Laid,
+    /// The text colour (`tx1`).
+    pub text: Option<Colour>,
+    /// The background colour (`bg1`).
+    pub ground: Option<Colour>,
+}
+
 /// One chart's resolution as the layout asks for it.
 struct SlideChart<'a> {
     lowering: &'a Lowering<'a>,
@@ -99,7 +109,7 @@ impl Lowering<'_> {
     /// The chart `element` shows, laid out in its frame; `None` where it does not read,
     /// holds nothing the layout draws, or has no area.
     pub(super) fn chart(&self, element: &Resolved, scope: Scope<'_>) -> Option<Element> {
-        let mut children = self.chart_laid(element, scope)?.elements;
+        let mut children = self.chart_laid(element, scope)?.laid.elements;
         name_east_asian_faces(&mut children);
         let (width, height) = (element.transform.extent_width, element.transform.extent_height);
         Some(Element::Group(Box::new(Group {
@@ -113,11 +123,11 @@ impl Lowering<'_> {
 
     /// The chart `element` (a frame of the sheet's own tree) shows, laid out in its frame;
     /// `None` where it does not read, holds nothing the layout draws, or has no area.
-    pub(crate) fn laid_chart(&self, element: &Resolved) -> Option<Laid> {
+    pub(crate) fn laid_chart(&self, element: &Resolved) -> Option<LaidChart> {
         self.chart_laid(element, self.sheet(element.layer)?)
     }
 
-    fn chart_laid(&self, element: &Resolved, scope: Scope<'_>) -> Option<Laid> {
+    fn chart_laid(&self, element: &Resolved, scope: Scope<'_>) -> Option<LaidChart> {
         let Some(Node::Frame(frame)) = Self::node(element, scope) else {
             return None;
         };
@@ -155,8 +165,21 @@ impl Lowering<'_> {
             default_title: Some(DEFAULT_TITLE.to_owned()),
             office: Arc::clone(self.fitting.office),
         };
-        Some(lay_out(&input))
+        Some(LaidChart {
+            laid: lay_out(&input),
+            text: scheme(&resolution.scope, "tx1"),
+            ground: scheme(&resolution.scope, "bg1"),
+        })
     }
+}
+
+/// A theme colour in the chart's colours.
+fn scheme(scope: &ChartScope<'_>, slot: &str) -> Option<Colour> {
+    let slot = SourceColour::Scheme {
+        slot: slot.into(),
+        transforms: Vec::new(),
+    };
+    scope.colours().resolve(&slot).ok().flatten().map(Colour::from)
 }
 
 /// The chart's text and series defaults in PowerPoint (`_chart_style`), measured on
@@ -166,13 +189,6 @@ impl Lowering<'_> {
 /// style (`c14:style`), its grey lines (chart-style-line-2026-12-09).
 fn chart_style(scope: &ChartScope<'_>, chart: &Chart, package: &Package) -> ChartStyle {
     let fonts = scope.fonts();
-    let scheme = |slot: &str| {
-        let slot = SourceColour::Scheme {
-            slot: slot.into(),
-            transforms: Vec::new(),
-        };
-        scope.colours().resolve(&slot).ok().flatten().map(Colour::from)
-    };
     let japanese = |c: &ooxml_drawingml::read::theme::FontCollection| {
         c.scripts.iter().find(|(s, _)| s == "Jpan").map(|(_, f)| f.clone())
     };
@@ -188,8 +204,8 @@ fn chart_style(scope: &ChartScope<'_>, chart: &Chart, package: &Package) -> Char
     ChartStyle {
         font_family: fonts.and_then(|f| f.minor.latin.clone()).filter(|s| !s.is_empty()),
         font_size: default_font_size(chart),
-        colour: scheme("tx1").unwrap_or_else(|| Colour::opaque("#000000")),
-        accents: accent_colours(scheme),
+        colour: scheme(scope, "tx1").unwrap_or_else(|| Colour::opaque("#000000")),
+        accents: accent_colours(|slot| scheme(scope, slot)),
         font_family_ea,
         office_2007: office_2007(package),
         line_colour: chart.chart_style.then(|| format!("#{}", POWERPOINT.chart_style_line)),

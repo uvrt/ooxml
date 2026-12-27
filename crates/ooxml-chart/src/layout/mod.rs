@@ -14,6 +14,7 @@ mod combined_tests;
 pub mod consts;
 pub mod data;
 pub mod office;
+pub mod parts;
 pub mod paths;
 #[cfg(test)]
 mod point_look_tests;
