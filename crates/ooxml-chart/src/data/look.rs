@@ -300,12 +300,19 @@ pub fn axis_names(root: &Element) -> Vec<&'static str> {
 }
 
 /// The name of the axis at `place` among the plot area's axes, as the reads give it (one of
-/// [`axis_names`]); `None` for one they do not name, a second pair's.
+/// [`axis_names`]); `None` for one they do not name: a second pair's, a lying dot chart's hidden
+/// ones.
 #[must_use]
 pub fn axis_name_at(root: &Element, place: usize) -> Option<&'static str> {
     let nodes = plot_area(root)?.children().iter().enumerate();
     let mut axes = nodes.filter(|(_, n)| n.as_element().is_some_and(|e| AXIS_ELEMENTS.contains(&local(e))));
-    let (node, _) = axes.nth(place)?;
+    let (node, axis) = axes.nth(place)?;
+    if let Some(view) = crate::dots::view(root) {
+        // (its axes in the chart it stands for: the same ids, other places)
+        let id = crate::dots::val(axis.as_element()?, "axId");
+        let own = |name: &&'static str| axis_named(&view, name).is_some_and(|a| crate::dots::val(a, "axId") == id);
+        return axis_names(&view).into_iter().find(own);
+    }
     let at_it = |name: &&'static str| axis_named_at(root, name).is_some_and(|(at, _)| at == node);
     axis_names(root).into_iter().find(at_it)
 }

@@ -168,3 +168,65 @@ fn a_dark_background_under_a_chart_is_told_and_a_copied_slide_counts_as_one() {
     let copied = ok(&s, "ppt_manage_slides", copy);
     assert_eq!(told(&copied).len(), parts.len(), "{copied:#}");
 }
+
+/// A lying dot chart is told as the dot chart a reader sees, whatever carries it: its hidden
+/// series and axes have no name and take no number.
+#[test]
+fn a_lying_dot_chart_is_told_by_what_a_reader_sees_of_it() {
+    for connector in ["axis", "range"] {
+        let s = held();
+        let added = edit(
+            &s,
+            "s:258",
+            "add",
+            json!({"chart_type": "dot", "orientation": "horizontal", "connector": connector,
+                   "box": {"x": 40, "y": 60, "w": 600, "h": 320}, "categories": ["North", "South", "East"],
+                   "data": [{"name": "Berths", "values": [null, 11, 13]}, {"name": "Cranes", "values": [9, 12, 7]}]}),
+        );
+        let chart = added["created"][0].as_str().unwrap().to_owned();
+        edit(&s, &chart, "show_data_labels", json!({}));
+        edit(&s, &chart, "set_legend", json!({"position": "bottom"}));
+        let mut replies = vec![labels(&s, &chart, "#FFFFFF")];
+        assert_eq!(
+            told(&replies[0]),
+            [("label:0/1".to_owned(), 5, None)],
+            "{connector}: {:#}",
+            replies[0]
+        );
+        for part in ["axis_labels", "legend"] {
+            let style = json!({"part": part, "style": {"color": "#D9D9D9"}});
+            replies.push(edit(&s, &chart, "set_text_style", style));
+        }
+        let parts = |reply: &Value| -> Vec<String> {
+            let mut parts: Vec<String> = told(reply).into_iter().map(|(part, ..)| part).collect();
+            parts.sort();
+            parts
+        };
+        assert_eq!(
+            parts(&replies[1]),
+            ["axis:category", "axis:value"],
+            "{connector}: {:#}",
+            replies[1]
+        );
+        let legend = &replies[2]["checks"]["contrast"][0];
+        assert_eq!(
+            (&legend["part"], &legend["text"]),
+            (&json!("legend:0"), &json!("Berths")),
+            "{connector}"
+        );
+        assert_eq!(legend["count"], 2, "{connector}: {legend:#}");
+        for _ in 0..4 {
+            let Some(entry) = checked(&s).into_iter().next() else {
+                break;
+            };
+            let mut fix = entry["fix"].clone();
+            fix["doc"] = json!("d1");
+            replies.push(ok(&s, "edit_chart", fix));
+        }
+        assert_eq!(checked(&s), Vec::<Value>::new(), "{connector}");
+        let said = replies.iter().map(Value::to_string).collect::<String>();
+        for hidden in ["Dot position", "Line from", "Line length", "secondary"] {
+            assert!(!said.contains(hidden), "{connector}: {hidden}");
+        }
+    }
+}

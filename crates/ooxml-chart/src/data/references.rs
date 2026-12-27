@@ -70,9 +70,13 @@ pub fn series_references(root: &Element) -> Vec<SeriesReferences> {
 }
 
 /// The `c:idx` of every series [`super::chart_data`] lists, in its order: by it a series is known
-/// in the chart as it is drawn (its place in its plot where it states none, as drawn).
+/// in the chart as it is drawn (its place in its plot where it states none, as drawn). The hidden
+/// series of a lying dot chart are not among them.
 #[must_use]
 pub fn series_indices(root: &Element) -> Vec<i64> {
+    if let Some(view) = crate::dots::view(root) {
+        return series_indices(&view);
+    }
     let area = child(root, "chart").and_then(|c| child(c, "plotArea"));
     let plots = area.into_iter().flat_map(elements);
     let plots = plots.filter(|e| CHART_GROUP_ELEMENTS.contains(&local(e)));
