@@ -40,12 +40,13 @@ pub use slide_facts::slide_facts;
 const DECK_FACTS: [CheckInclude; 3] = [CheckInclude::Fit, CheckInclude::Collisions, CheckInclude::Validate];
 
 /// The facts the summary counts (0.1's count).
-const COUNTED: [&str; 7] = [
+const COUNTED: [&str; 8] = [
     "overflows",
     "collisions",
     "off_slide",
     "small_text",
     "chart_title_font",
+    "chart_labels",
     "missing_glyphs",
     "missing_slides",
 ];
@@ -222,6 +223,7 @@ fn measure(
         fit: has(CheckInclude::Fit),
         collisions: has(CheckInclude::Collisions),
         boxes,
+        labels: has(CheckInclude::Fit) && asked.minimum.is_none(),
     };
     if fits.fit || fits.collisions {
         data.extend(facts(deck, ids, call.measuring(), call.checking.minimums, fits));
@@ -251,7 +253,7 @@ fn measure(
     }
     if let Some(minimum) = asked.minimum {
         stopped(cancel, "check")?;
-        data.extend(contrast::contrast_json(call, ids, minimum, cancel)?);
+        data.extend(contrast::contrast_json(call, ids, minimum, fits.fit, cancel)?);
     }
     if has(CheckInclude::Layout) {
         let mut found = Vec::new();

@@ -2772,3 +2772,14 @@ tool = "describe"
 at = 2
 fields = ["result.data.theme.default_text.font", "result.data.theme.default_text.from", "result.data.theme.default_text.shapes"]
 cause = "round 80 (decision default-text-2026-12-27): describe gives what a new text box gets: the deck's defaultTextStyle names no font, and PowerPoint draws such a text box in Arial (its PDF of such a deck) where the theme's body font is Aptos; a shape's style names the theme's; 0.1 gave none"
+
+# round 80, lane hdot-c: check tells the chart whose names do not fit.
+
+[[difference]]
+decision = "chart-labels-told-2026-12-27"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p10]#1"
+tool = "check"
+at = 7
+fields = ["result.data.chart_labels[0].axis", "result.data.chart_labels[0].cut", "result.data.chart_labels[0].needs_width", "result.data.chart_labels[0].rotated", "result.data.chart_labels[0].target", "result.data.chart_labels_note"]
+cause = "round 80, request 6 (decision chart-labels-told-2026-12-27): the segment slide's chart, 375 pt wide, has its four names turned by 45 degrees and one cut (Warehou…), in PowerPoint too; at the 401 pt told PowerPoint stands all four level and whole, at 391 not; 0.1 told nothing"

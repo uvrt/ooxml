@@ -134,7 +134,11 @@ pub fn save_document(args: &SaveDocument, call: &DeckCall<'_>, cancel: &dyn Canc
 /// in `deck` (the call's, renumbered).
 fn unresolved(call: &DeckCall<'_>, deck: &Deck, cancel: &dyn Cancel) -> Result<Map<String, Value>, ToolError> {
     let ids: Vec<u32> = deck.slides().iter().map(|s| s.id).collect();
-    let found = facts(deck, &ids, call.measuring(), call.checking.minimums, Wanted::CHECKS);
+    let wanted = Wanted {
+        labels: false,
+        ..Wanted::CHECKS
+    };
+    let found = facts(deck, &ids, call.measuring(), call.checking.minimums, wanted);
     let mut left = Map::new();
     for kind in UNRESOLVED {
         let Some(entries) = found.get(kind).and_then(Value::as_array).filter(|e| !e.is_empty()) else {
@@ -151,7 +155,7 @@ fn unresolved(call: &DeckCall<'_>, deck: &Deck, cancel: &dyn Cancel) -> Result<M
     // the text below the application's minimum contrast, as a check lists it
     let low = |minimum| {
         let deck_call = DeckCall { deck, ..*call };
-        crate::check::contrast::contrast_json(&deck_call, &ids, minimum, cancel)
+        crate::check::contrast::contrast_json(&deck_call, &ids, minimum, false, cancel)
     };
     if let Some(found) = call.checking.contrast.map(low).transpose()? {
         let total = crate::check::listed(&found, "contrast");

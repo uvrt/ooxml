@@ -51,6 +51,7 @@ mod templates;
 
 use super::behind_picture::{cells, Frame, Placed, Samples, Seen};
 use crate::call::{DeckCall, SmallPictures};
+use crate::checks::chart_labels::{self, ChartLabels};
 use crate::checks::Measuring;
 use crate::minimum::MinContrast;
 use crate::read::compact::{drawn_runs, Drawn};
@@ -228,7 +229,8 @@ fn quoted(text: &str) -> String {
 /// most [`PER_SLIDE`] a slide (`contrast_left_out` the rest), with the note when any is
 /// listed; and apart from it, where there is any, the text whose background cannot be told
 /// (`contrast_unknown`, at most [`UNKNOWN_PER_SLIDE`] a slide, `contrast_unknown_left_out`,
-/// `contrast_unknown_note`).
+/// `contrast_unknown_note`). `with_labels`: also the charts' axes whose labels do not fit
+/// (`chart_labels`), for the charts are laid out here.
 ///
 /// # Errors
 /// `timeout` where `cancel` asks to stop, asked after each slide and before each picture read.
@@ -236,14 +238,17 @@ pub(crate) fn contrast_json(
     call: &DeckCall<'_>,
     ids: &[u32],
     minimum: MinContrast,
+    with_labels: bool,
     cancel: &dyn Cancel,
 ) -> Result<Map<String, Value>, ToolError> {
     let weigher = Weigher::new(call.deck, call.measuring(), minimum, call.checking.pictures, cancel);
     let (mut measured, mut unknown) = (Listed::default(), Listed::default());
     let (mut sampled, mut charted) = (false, false);
+    let mut labels = chart_labels::Told::default();
     for entry in ids.iter().filter_map(|id| call.deck.slide(*id)) {
         let found = weigher.slide(entry);
         super::stopped(cancel, "check")?;
+        labels.add(&found.labels, chart_labels::slide_size(call.deck));
         sampled |= found.measured.iter().take(PER_SLIDE).any(|c| c.sampled.is_some());
         charted |= found.measured.iter().take(PER_SLIDE).any(|c| c.scope.is_some());
         measured.add(&found.measured, PER_SLIDE);
@@ -261,6 +266,9 @@ pub(crate) fn contrast_json(
     }
     measured.give("contrast", note, &mut out);
     unknown.give("contrast_unknown", UNKNOWN_NOTE.to_owned(), &mut out);
+    if with_labels {
+        labels.into(&mut out);
+    }
     Ok(out)
 }
 
@@ -321,6 +329,8 @@ pub(crate) struct Layered {
 pub(crate) struct Found {
     pub measured: Vec<Contrast>,
     pub unknown: Vec<Contrast>,
+    /// Its charts' axes whose labels do not fit, by the way.
+    pub labels: Vec<ChartLabels>,
 }
 
 /// A slide as its texts are weighed on it: resolved, and as its part lists its shapes.
@@ -458,7 +468,10 @@ impl<'d> Weigher<'d> {
                                 let behind = (beneath.as_slice(), &background);
                                 Some(diagrams::low(self, of, (element, look), &address, behind))
                             }
-                            Kind::Frame(what) if what == "chart" => charts.low(shape, &address, &beneath, &background),
+                            Kind::Frame(what) if what == "chart" => {
+                                found.labels.extend(charts.labels(shape, &address));
+                                charts.low(shape, &address, &beneath, &background)
+                            }
                             _ => None,
                         };
                         let low = low.unwrap_or_else(|| vec![Contrast::unmeasured(address.clone(), graphic)]);

@@ -256,7 +256,8 @@ impl<'a> Builder<'a> {
     fn room_for_names(&mut self, input: &PlotRectInput<'_, 'a>, edges: &mut Edges, side: f64) {
         let (left, right) = (edges.left - edges.overhang_left, edges.right + edges.overhang_right);
         let axis = self.category_axis();
-        let standing = self.names_along(input.category_font, input.categories, right - left, axis);
+        let mut standing = self.names_along(input.category_font, input.categories, right - left, axis);
+        standing.spare = left - (self.frame.left + EDGE_INSET_PT + edges.left - side);
         if !standing.plain() && !self.is_three_d() {
             let bounds = (self.frame.left + EDGE_INSET_PT + edges.left - side, right);
             let count = input.categories.len();
