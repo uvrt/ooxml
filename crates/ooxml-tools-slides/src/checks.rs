@@ -18,6 +18,7 @@ use crate::read::sheet::Sheet;
 use crate::slide_refs::{missing_slides, LISTED_NUMBERS, MISSING_SLIDES_NOTE};
 pub(crate) use broken::broken_json;
 use broken::{broken_words, wrote_at};
+use chart_labels::ChartLabels;
 pub use contrast::ContrastAsked;
 use ooxml_base::pyfmt::fixed6_trimmed;
 use ooxml_base::pyfmt::round2;
@@ -253,6 +254,8 @@ struct Measured {
     /// The words cut in two, each with its shape's or its cell's address: of every shape on a check,
     /// of what the call touched after a change.
     broken: Vec<(String, Broken)>,
+    /// The charts' axes whose labels do not fit.
+    labels: Vec<ChartLabels>,
 }
 
 impl Measured {
@@ -273,6 +276,10 @@ struct Asked<'a> {
     wrote: Option<&'a [String]>,
     layout_limit: usize,
     boxes: bool,
+    /// Whether the charts' axes whose labels do not fit are told; `before`: the deck before the
+    /// call, which showed some of them already.
+    labels: bool,
+    before: Option<&'a Deck>,
 }
 
 /// What a `check` asks of [`facts`]: the fit facts (`fit`), the collisions (`collisions`),
@@ -286,6 +293,9 @@ pub struct Wanted {
     pub collisions: bool,
     /// Text boxes whose boxes overlap, among the collisions.
     pub boxes: bool,
+    /// The charts' axes whose labels do not fit, laid out for it (`false` where the contrast asked
+    /// beside it tells them from the charts it lays out).
+    pub labels: bool,
 }
 
 impl Wanted {
@@ -294,6 +304,7 @@ impl Wanted {
         fit: true,
         collisions: true,
         boxes: false,
+        labels: true,
     };
 }
 
@@ -301,6 +312,29 @@ impl Wanted {
 fn shapes_on(entry: &SlideEntry, touched: &[String]) -> Vec<String> {
     let on = touched.iter().filter(|a| slide_id_of(a) == Some(entry.id));
     on.map(|a| a.split('/').next().unwrap_or_default().to_owned()).collect()
+}
+
+/// The axes of the slide's charts whose labels do not fit, as `asked`: of every chart on a check, of
+/// those the call wrote after a change, but for what was so before. `laid`: those of the charts laid
+/// out already.
+fn labels_told(deck: &Deck, shown: Shown<'_>, asked: &Asked<'_>, laid: Option<Vec<ChartLabels>>) -> Vec<ChartLabels> {
+    if !asked.labels {
+        return Vec::new();
+    }
+    let written = asked.wrote.map(|wrote| shapes_on(shown.entry, wrote));
+    let mine = |address: &str| {
+        // (a slide the call made is written whole: `s:257`)
+        let of = |written: &Vec<String>| written.iter().any(|own| own == address || !own.contains('.'));
+        written.as_ref().is_none_or(of)
+    };
+    let found = match laid {
+        Some(mut found) => {
+            found.retain(|told| mine(&told.target));
+            found
+        }
+        None => chart_labels::of_slide(deck, shown, asked.measuring, &mine),
+    };
+    chart_labels::new_since(found, asked.before, asked.measuring)
 }
 
 /// `entry` measured for what is `asked`, its text in low contrast gathered in `told`, where asked.
@@ -324,14 +358,13 @@ fn measure(
         .into_iter()
         .filter_map(|s| Some((s.path.clone(), format!("{}.{}", entry.id, s.local?))))
         .collect();
-    if let Some(told) = told {
-        told.slide(Shown {
-            entry,
-            slide: &slide,
-            context: &context,
-            sheet: &sheet,
-        });
-    }
+    let shown = Shown {
+        entry,
+        slide: &slide,
+        context: &context,
+        sheet: &sheet,
+    };
+    let laid = told.map(|told| told.slide(shown));
     let names = Names::new(deck, entry);
     let found = charts::charts(deck, &entry.part, entry.id);
     let defaults = deck.properties().default_text_style.as_ref();
@@ -351,6 +384,7 @@ fn measure(
     let overrides = size_overrides(&slide, &ids);
     let glyphs = glyphs::missing_glyphs(&slide, asked.measuring.office, &ids);
     let on_slide = shapes_on(entry, asked.touched);
+    let labels = labels_told(deck, shown, asked, laid);
     let mut latin = glyphs::latin_symbols(&slide, asked.measuring.office, &ids);
     if !asked.touched.is_empty() {
         latin.retain(|l| on_slide.iter().any(|s| l.at.split('/').next() == Some(s.as_str())));
@@ -389,6 +423,7 @@ fn measure(
         typed,
         boldless,
         broken,
+        labels,
     })
 }
 
@@ -566,6 +601,7 @@ pub fn deck_checks(
     let minimums = Minimums {
         text: minimums,
         contrast: None,
+        before: None,
     };
     deck_checks_of(deck, (touched, touched), measuring, minimums, checked)
 }
@@ -577,6 +613,9 @@ pub struct Minimums<'a> {
     pub text: &'a TextMinimums,
     /// Its contrast (`None`: no minimum, or the call changed nothing).
     pub contrast: Option<ContrastAsked<'a>>,
+    /// The deck before the call: what its charts showed already is not told again (`None`: all is
+    /// told).
+    pub before: Option<&'a Deck>,
 }
 
 /// [`deck_checks`], with the text the call left hard to read (`contrast`), and the words cut in two (`broken_word`) told only of `wrote`: the shapes and cells
@@ -590,6 +629,7 @@ pub fn deck_checks_of(
     Minimums {
         text: minimums,
         contrast,
+        before,
     }: Minimums<'_>,
     (validate, renumbered): (&Validation, &[Value]),
 ) -> Map<String, Value> {
@@ -639,9 +679,12 @@ pub fn deck_checks_of(
             wrote: Some(wrote),
             layout_limit: wanted,
             boxes: false,
+            labels: true,
+            before,
         };
         if let Some(measured) = measure(deck, entry, &asked, told.as_mut()) {
             facts.add(&measured);
+            facts.labels.add(&measured.labels, chart_labels::slide_size(deck));
             layout.push((entry.id, measured.layout));
         }
     }
@@ -722,6 +765,8 @@ pub fn facts(
         wrote: None,
         layout_limit: 0,
         boxes: wanted.boxes,
+        labels: wanted.labels,
+        before: None,
     };
     let mut facts = Facts {
         minimums: minimums.clone(),
@@ -730,6 +775,7 @@ pub fn facts(
     for entry in ids.iter().filter_map(|id| deck.slide(*id)) {
         if let Some(measured) = measure(deck, entry, &asked, None) {
             facts.add(&measured);
+            facts.labels.add(&measured.labels, chart_labels::slide_size(deck));
         }
     }
     if wanted.fit {
@@ -767,6 +813,7 @@ struct Facts {
     broken: Vec<(String, Broken)>,
     /// The slide numbers written by reference whose slide is gone (`missing_slides`).
     gone: Vec<Value>,
+    labels: chart_labels::Told,
     minimums: TextMinimums,
 }
 
@@ -943,6 +990,7 @@ impl Facts {
             }
             out.insert("non_theme_fonts_note".into(), Value::from(typefaces::NOTE));
         }
+        self.labels.into(out);
         no_bold::list(&self.boldless, out);
         if !self.gone.is_empty() {
             out.insert("missing_slides".into(), Value::Array(self.gone));
@@ -981,6 +1029,7 @@ fn row_slack_json(shape: Value, table: &RowSlack) -> Value {
 }
 
 mod broken;
+pub(crate) mod chart_labels;
 mod charts;
 mod contrast;
 pub(crate) mod glyphs;

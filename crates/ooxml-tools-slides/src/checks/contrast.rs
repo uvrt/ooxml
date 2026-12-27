@@ -12,6 +12,7 @@
 //!
 //! Must not: weigh a text ([`crate::check::contrast`] does).
 
+use super::chart_labels::ChartLabels;
 use super::Measuring;
 use crate::call::SmallPictures;
 use crate::check::contrast::{Contrast, Found, Scope, Shown, Weigher, CHARTED};
@@ -150,13 +151,15 @@ impl<'a> Told<'a> {
         }
     }
 
-    /// The texts of a slide the call touched, resolved.
-    pub fn slide(&mut self, of: Shown<'_>) {
+    /// The texts of a slide the call touched, resolved; its charts' axes whose labels do not fit are
+    /// given back, for the charts are laid out here.
+    pub fn slide(&mut self, of: Shown<'_>) -> Vec<ChartLabels> {
         let mut found = self.now.resolved(of);
+        let labels = std::mem::take(&mut found.labels);
         let whole = found.unknown.extract_if(.., |c| c.whole).collect::<Vec<_>>();
         self.add(of.entry, found);
         if whole.is_empty() {
-            return;
+            return labels;
         }
         let made = self.asked.before.slide(of.entry.id).is_none();
         for shape in of.sheet.shapes().iter().filter(|s| s.kind() == "graphicFrame") {
@@ -168,6 +171,7 @@ impl<'a> Told<'a> {
                 self.unknown.add(own.clone(), self.asked.wide || made);
             }
         }
+        labels
     }
 
     /// The texts of the slides whose look the call changed beside those `measured`.

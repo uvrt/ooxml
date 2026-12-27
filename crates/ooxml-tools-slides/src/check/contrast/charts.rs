@@ -23,6 +23,7 @@ mod pieces;
 use super::alike::{Alikes, Scope};
 use super::{flatten, Beneath, Contrast, Layered, Shown, Text, Weigher};
 use crate::charts::frame_chart_part;
+use crate::checks::chart_labels::ChartLabels;
 use crate::read::sheet::Shape;
 use ooxml_slides_layout::items::Rect;
 use ooxml_slides_layout::resolve::Layer;
@@ -84,6 +85,13 @@ impl<'w, 'd> Charts<'w, 'd> {
         }
         let ready = |(path, key): (Vec<usize>, Key)| Some((path, Rc::clone(kept.get(&key)?)));
         frames.into_iter().filter_map(ready).collect()
+    }
+
+    /// The axes of the chart in `frame`, at `address`, whose labels do not fit.
+    pub fn labels(&self, frame: &Shape<'_>, address: &str) -> Vec<ChartLabels> {
+        let chart = self.ready.get_or_init(|| self.ready()).get(&frame.path);
+        let of = |chart: &Rc<Pieces>| chart.labels.iter().map(|own| own.at(address)).collect();
+        chart.map(of).unwrap_or_default()
     }
 
     /// The texts of the chart in `frame`, at `address`, below the minimum over what is `beneath`

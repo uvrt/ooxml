@@ -7,6 +7,7 @@
 use super::super::alike::Scope;
 use super::super::covers::Outline;
 use super::super::{cells, Beneath, Candidate};
+use crate::checks::chart_labels::{self, ChartLabels};
 use crate::read::compact::Drawn;
 use ooxml_chart::data::{axis_name_at, series_indices};
 use ooxml_chart::layout::parts::{text_ink, ChartPart, TextPart};
@@ -59,6 +60,8 @@ impl Piece {
 pub(crate) struct Pieces {
     /// Its texts, in drawing order.
     pub texts: Vec<Piece>,
+    /// Its axes whose labels do not fit, of a chart anywhere.
+    pub labels: Vec<ChartLabels>,
     /// The colours a fix may take, the best first, each as `edit_chart` takes it and as drawn.
     pub colours: Vec<(&'static str, String)>,
 }
@@ -122,6 +125,7 @@ impl Pieces {
         });
         Pieces {
             texts: pieces.collect(),
+            labels: chart_labels::of_chart("", root, &chart.laid.crowded),
             colours: colours(chart),
         }
     }

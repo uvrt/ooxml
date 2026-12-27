@@ -478,14 +478,15 @@ impl SlidesDoc {
     /// the whole call, #528; the epoch where the context names none, as a call's).
     /// `renumbered`: the slide numbers by reference the call kept current (`slide_numbers`);
     /// `wrote`: the shapes, cells and new slides whose words cut in two are told (`broken_word`);
-    /// `before`: the deck before the call and what the call changed of it, which its text's contrast
-    /// is told against (`None`: it changed nothing).
+    /// `before`: the deck before the call, which its charts' labels are told against, and what the call
+    /// changed of it, which its text's contrast is, where there is a minimum (`None`: it changed
+    /// nothing).
     fn checks_of(
         &self,
         deck: &Deck,
         renumbered: &[Value],
         (touched, wrote): (&[String], &[String]),
-        before: Option<(&Deck, &[Entry])>,
+        before: Option<(&Deck, Option<&[Entry]>)>,
         context: &CallContext,
     ) -> Map<String, Value> {
         let clock = clock_at(context.date.as_deref().unwrap_or_default());
@@ -497,7 +498,8 @@ impl SlidesDoc {
             office: &self.office,
         };
         let checked = (&self.validation_of(deck), renumbered);
-        let contrast = self.min_contrast.zip(before);
+        let changed = before.and_then(|(deck, entries)| Some((deck, entries?)));
+        let contrast = self.min_contrast.zip(changed);
         let (slides, wide) = contrast
             .map(|(_, (_, entries))| looks_changed(entries))
             .unwrap_or_default();
@@ -510,6 +512,7 @@ impl SlidesDoc {
                 slides: &slides,
                 wide,
             }),
+            before: before.map(|(deck, _)| deck),
         };
         ooxml_tools_slides::checks::deck_checks_of(deck, (touched, wrote), measuring, minimums, checked)
     }
@@ -862,12 +865,12 @@ impl FormatDoc for SlidesDoc {
         // a slide it only moved or styled holds words that were cut before it
         let wrote = touched.iter().filter(|a| !is_slide(a) || slides.contains(a));
         let wrote: Vec<String> = wrote.cloned().collect();
-        let before = made.filter(|_| self.min_contrast.is_some());
-        let before = before.and_then(|m| self.read(&m.before).ok());
+        let before = made.and_then(|m| self.read(&m.before).ok());
         Some(match self.read(at) {
             Ok(deck) => {
-                let entries = before.as_ref().map(|then| ooxml_slides::touched::touched(then, &deck));
-                let before = before.as_ref().zip(entries.as_deref());
+                let then = before.as_ref().filter(|_| self.min_contrast.is_some());
+                let entries = then.map(|then| ooxml_slides::touched::touched(then, &deck));
+                let before = before.as_ref().map(|then| (then, entries.as_deref()));
                 self.checks_of(&deck, numbers, (touched, &wrote), before, context)
             }
             Err(error) => self.unreadable_checks(&error),
@@ -920,7 +923,7 @@ impl FormatDoc for SlidesDoc {
         let renumbered = made
             .and_then(|m| m.downcast_ref::<Renumbered>())
             .map(|r| r.numbers.as_slice());
-        let before = then.as_ref().zip(entries.as_deref());
+        let before = then.as_ref().map(|then| (then, entries.as_deref()));
         Some(self.checks_of(
             &now,
             renumbered.unwrap_or_default(),
