@@ -153,6 +153,7 @@ impl Template {
                         record,
                         brief: Map::new(),
                         markdown: None,
+                        note: None,
                     }
                 }
             };

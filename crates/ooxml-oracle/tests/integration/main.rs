@@ -3,6 +3,7 @@
 //! again after every change; docs/architecture/README.md, section 12).
 
 mod anchor_insets;
+mod arguments_as_meant;
 mod builtin_formats;
 mod chart_goldens;
 mod chart_layout;

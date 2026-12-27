@@ -34,6 +34,7 @@ fn value(at: usize) -> Written {
         record: record.as_object().cloned().unwrap_or_default(),
         brief: Map::new(),
         markdown: None,
+        note: None,
     }
 }
 

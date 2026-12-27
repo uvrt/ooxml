@@ -1,0 +1,52 @@
+{
+ "_about": "connector-group: a straight connector whose start names a member (id 111) of a group or the group itself (id 110), before and after PowerPoint moved the group from (40, 200) to (60, 320) points. 'after' is the saved file's: glued to a member the line follows, naming the group it stays. Regenerate with crates/ooxml-oracle/powerpoint/probes/connector_group_probe.py.",
+ "decision": "arguments-as-meant-2026-12-26",
+ "powerpoint": "16.106",
+ "date": "2026-12-26",
+ "cases": {
+  "member": {
+   "before": {
+    "start": 111,
+    "flip_v": false,
+    "box": [
+     140.0,
+     220.0,
+     260.0,
+     30.0
+    ]
+   },
+   "after": {
+    "start": 111,
+    "flip_v": true,
+    "box": [
+     160.0,
+     250.0,
+     240.0,
+     90.0
+    ]
+   }
+  },
+  "group": {
+   "before": {
+    "start": 110,
+    "flip_v": false,
+    "box": [
+     140.0,
+     220.0,
+     260.0,
+     30.0
+    ]
+   },
+   "after": {
+    "start": 110,
+    "flip_v": false,
+    "box": [
+     140.0,
+     220.0,
+     260.0,
+     30.0
+    ]
+   }
+  }
+ }
+}

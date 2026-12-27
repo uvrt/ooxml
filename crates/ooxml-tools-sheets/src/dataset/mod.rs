@@ -23,7 +23,7 @@ use ooxml_base::pyfmt::repr_str;
 use ooxml_base::pystr::casefold;
 use ooxml_sheets::address::{nearest, Column, DatasetAddress, Kind, Row, Selection};
 use ooxml_sheets::cells::{looks_like_date, ReadSettings};
-use ooxml_sheets::source::{cut_sources, merge_sources, shape, KeyIndex, NamesRows, SourceError};
+use ooxml_sheets::source::{cut_sources, merge_sources, shape, KeyIndex, NamesRows, NearKey, SourceError};
 use ooxml_tools::datasets::Dataset;
 use ooxml_tools::sources::{Cell, Clock, Day};
 use serde_json::{Map, Value};
@@ -108,6 +108,8 @@ pub(crate) struct DatasetSelection {
     pub(crate) last: usize,
     pub(crate) offsets: Vec<usize>,
     pub(crate) positions: Option<Vec<usize>>,
+    /// The keys no row has as the address gives them, each read as the one near it.
+    pub(crate) near: Vec<NearKey>,
 }
 
 impl DatasetSelection {
@@ -323,21 +325,21 @@ impl<'d> DatasetTable<'d> {
             last,
             offsets: offsets.clone(),
             positions,
+            near: Vec::new(),
         };
         let rows = self.rows();
         match selection.row() {
             Some(Row::Keys(keys)) => {
-                let index = self.key_index(key)?;
-                let positions = keys
-                    .iter()
-                    .enumerate()
-                    .map(|(n, k)| index.find(self, k, Some(n + 1)))
-                    .collect::<Result<Vec<_>, _>>()?;
+                let found = self.key_index(key)?.rows(self, keys, true)?;
+                let positions = found.positions;
                 let (first, last) = (
                     positions.iter().copied().min().unwrap_or(0),
                     positions.iter().copied().max().unwrap_or(0),
                 );
-                Ok(made(Some(Row::Keys(keys.clone())), first, last, Some(positions)))
+                Ok(DatasetSelection {
+                    near: found.near,
+                    ..made(Some(Row::Keys(found.keys)), first, last, Some(positions))
+                })
             }
             Some(Row::Range { first, last }) => {
                 let first = usize::try_from(*first).unwrap_or(usize::MAX);
@@ -360,8 +362,12 @@ impl<'d> DatasetTable<'d> {
                 Ok(made(Some(Row::Position(as_row(position))), position, position, None))
             }
             Some(Row::Key(wanted)) => {
-                let position = self.key_index(key)?.find(self, wanted, None)?;
-                Ok(made(Some(Row::Position(as_row(position))), position, position, None))
+                let found = self.key_index(key)?.rows(self, std::slice::from_ref(wanted), false)?;
+                let position = found.positions.first().copied().unwrap_or(0);
+                Ok(DatasetSelection {
+                    near: found.near,
+                    ..made(Some(Row::Position(as_row(position))), position, position, None)
+                })
             }
         }
     }

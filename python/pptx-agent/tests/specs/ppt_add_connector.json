@@ -17,7 +17,7 @@
        "description": "A shape (and side) or a point.",
        "properties": {
         "shape": {
-         "description": "Shape to attach to, or $ref.",
+         "description": "Shape to attach to, or $ref; of a group, its member facing the other end.",
          "type": "string"
         },
         "side": {
@@ -111,7 +111,7 @@
        "description": "A shape (and side) or a point.",
        "properties": {
         "shape": {
-         "description": "Shape to attach to, or $ref.",
+         "description": "Shape to attach to, or $ref; of a group, its member facing the other end.",
          "type": "string"
         },
         "side": {

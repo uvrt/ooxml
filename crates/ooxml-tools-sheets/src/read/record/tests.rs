@@ -74,6 +74,7 @@ fn column(letter: char, values: &[Option<&str>]) -> SourceRows {
         cleaned: None,
         unmatched: None,
         warnings: Vec::new(),
+        near: Vec::new(),
     }
 }
 

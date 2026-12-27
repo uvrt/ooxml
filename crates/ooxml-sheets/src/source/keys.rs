@@ -12,6 +12,7 @@ use super::region::{shape, NamesRows};
 use crate::address::Row;
 use crate::cells::{CellData, TypedCell, ValueType};
 use ooxml_base::difflib::close::close_matches;
+use ooxml_base::keys::near;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::pystr::py_space;
 use ooxml_base::pystr::{casefold, is_decimal};
@@ -159,6 +160,27 @@ pub struct KeyIndex {
     duplicates: HashMap<String, Vec<usize>>,
 }
 
+/// A key no row has as given, read as the one near it ([`ooxml_base::keys::near`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NearKey {
+    /// The key asked for.
+    pub asked: String,
+    /// The key the row has.
+    pub used: String,
+    /// The row, from 1.
+    pub position: usize,
+}
+
+/// The rows keys name ([`KeyIndex::rows`]).
+pub struct KeyRows {
+    /// Each row's position, from 1, in the keys' order.
+    pub positions: Vec<usize>,
+    /// Each row's key as the row has it.
+    pub keys: Vec<String>,
+    /// Those not as asked for.
+    pub near: Vec<NearKey>,
+}
+
 impl KeyIndex {
     /// The index of `column`'s `keys`, row 1 first.
     #[must_use]
@@ -191,13 +213,57 @@ impl KeyIndex {
         self.duplicates.is_empty() && self.keys.iter().all(Option::is_some)
     }
 
-    /// The position of the row whose key is `wanted`; `k_th` its place in a key set, for the
+    /// The rows `wanted` name (`set`: as a key set, whose refusal says which key), a key no
+    /// row has read as the one row's near it.
+    ///
+    /// # Errors
+    /// As [`Self::find`]; `duplicate_key` for a near key's row the set names already.
+    pub fn rows(&self, region: &dyn NamesRows, wanted: &[String], set: bool) -> Result<KeyRows, SourceError> {
+        let mut out = KeyRows {
+            positions: Vec::with_capacity(wanted.len()),
+            keys: Vec::with_capacity(wanted.len()),
+            near: Vec::new(),
+        };
+        for (n, asked) in wanted.iter().enumerate() {
+            let position = self.find(region, asked, set.then_some(n + 1))?;
+            let used = position
+                .checked_sub(1)
+                .and_then(|p| self.keys.get(p).cloned().flatten());
+            let used = used.unwrap_or_else(|| asked.clone());
+            if used != *asked {
+                out.near.push(NearKey {
+                    asked: asked.clone(),
+                    used: used.clone(),
+                    position,
+                });
+            }
+            out.positions.push(position);
+            out.keys.push(used);
+        }
+        let twice = |k: &&NearKey| out.positions.iter().filter(|p| **p == k.position).count() > 1;
+        if let Some(twice) = out.near.iter().find(twice) {
+            let row = region.row_text(Row::Position(as_row(twice.position)));
+            return Err(SourceError::region(
+                "duplicate_key",
+                format!(
+                    "two keys of the set name one row of {}, {row}, but for leading zeros or a prefix; name it once",
+                    region.whole_text()
+                ),
+                vec![row],
+            ));
+        }
+        Ok(out)
+    }
+
+    /// The position of the row whose key is `wanted`, else of the one row whose key is near
+    /// it; `k_th` its place in a key set, for the
     /// message.
     ///
     /// # Errors
     /// `duplicate_key` (the rows by position) when two rows have it; `not_found` with the
-    /// rows whose key is like it when none does.
-    pub fn find(&self, region: &dyn NamesRows, wanted: &str, k_th: Option<usize>) -> Result<usize, SourceError> {
+    /// rows whose key is like it when none does; `duplicate_key` too when several are
+    /// near it.
+    fn find(&self, region: &dyn NamesRows, wanted: &str, k_th: Option<usize>) -> Result<usize, SourceError> {
         let whole = region.whole_text();
         let which = k_th.map_or_else(|| "that key".to_owned(), |n| format!("key {n} of the set"));
         if let Some(found) = self.duplicates.get(wanted) {
@@ -218,6 +284,29 @@ impl KeyIndex {
         }
         if let Some(&position) = self.first.get(wanted) {
             return Ok(position);
+        }
+        let apart: Vec<usize> = (1..)
+            .zip(&self.keys)
+            .filter(|(_, key)| key.as_deref().is_some_and(|k| near(k, wanted)))
+            .map(|(position, _)| position)
+            .collect();
+        if let [only] = apart.as_slice() {
+            return Ok(*only);
+        }
+        if !apart.is_empty() {
+            return Err(SourceError::region(
+                "duplicate_key",
+                format!(
+                    "no row of {whole} has {which} in column {}, and {} have it but for leading zeros or a prefix; name the row by its position",
+                    repr_str(&self.column),
+                    apart.len()
+                ),
+                apart
+                    .iter()
+                    .take(LISTED)
+                    .map(|p| region.row_text(Row::Position(as_row(*p))))
+                    .collect(),
+            ));
         }
         let near = self.near(wanted, 5);
         let like = if near.len() == 1 {

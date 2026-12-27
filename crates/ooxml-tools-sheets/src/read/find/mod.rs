@@ -10,7 +10,7 @@
 mod search;
 
 use super::calculate;
-use super::found::{forms, selected_area};
+use super::found::{forms, near_note, selected_area};
 use super::size::{cursor, parse_cursor, size, BadCursor};
 use super::{address_error, again, describe, first_page, read_error};
 use crate::call::BookCall;
@@ -80,8 +80,9 @@ pub(crate) fn find_text(args: &FindText, call: &BookCall<'_>, _: &dyn Cancel) ->
             }
         }
     };
+    let mut notes = Vec::new();
     let limits = match args.range.as_deref() {
-        Some(text) => Some(within(call, text)?),
+        Some(text) => Some(within(call, text, &mut notes)?),
         None => None,
     };
     let (found, why) = search::find(call, &occurrences, limits.as_deref()).map_err(|failure| match failure {
@@ -117,6 +118,7 @@ pub(crate) fn find_text(args: &FindText, call: &BookCall<'_>, _: &dyn Cancel) ->
     done.data = Some(Value::Object(data).into());
     done.total = Some(u64::try_from(total).unwrap_or(u64::MAX));
     done.next_cursor = next_cursor;
+    done.warnings = notes;
     Ok(done)
 }
 
@@ -254,7 +256,11 @@ fn not_calculated(cells: usize) -> String {
 }
 
 /// The sheets `text` names and the cells of each (`None`: the whole sheet).
-fn within<'w>(call: &BookCall<'w>, text: &str) -> Result<Vec<(&'w SheetEntry, Option<Area>)>, ToolError> {
+fn within<'w>(
+    call: &BookCall<'w>,
+    text: &str,
+    notes: &mut Vec<String>,
+) -> Result<Vec<(&'w SheetEntry, Option<Area>)>, ToolError> {
     let refused = |message: String| {
         let options = WITHIN_FORMS.iter().map(|f| Value::from(*f)).collect();
         let way_out = WayOut::options(options).unwrap_or_else(|| describe(call));
@@ -274,7 +280,7 @@ fn within<'w>(call: &BookCall<'w>, text: &str) -> Result<Vec<(&'w SheetEntry, Op
                     "find_text looks within a sheet, range or table; a key set is rows apart".to_owned(),
                 ));
             }
-            within_table(call, &table)
+            within_table(call, &table, notes)
         }
         other => Err(refused(format!(
             "find_text looks within a sheet, range or table, not a {}",
@@ -288,6 +294,7 @@ fn within<'w>(call: &BookCall<'w>, text: &str) -> Result<Vec<(&'w SheetEntry, Op
 fn within_table<'w>(
     call: &BookCall<'w>,
     table: &TableAddress,
+    notes: &mut Vec<String>,
 ) -> Result<Vec<(&'w SheetEntry, Option<Area>)>, ToolError> {
     let read = |e| read_error(call, e);
     if table.selection().is_whole() {
@@ -307,6 +314,7 @@ fn within_table<'w>(
     }
     let cells = read_table(call.tables(), table, None).map_err(read)?;
     let region = &cells.region;
+    notes.extend(near_note(&**region, &cells.selected.near));
     let area = selected_area(
         call,
         region,

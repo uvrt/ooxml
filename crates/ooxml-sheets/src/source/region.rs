@@ -9,7 +9,7 @@
 //! Must not: read a cell (the keys come from the caller's [`KeyIndex`]).
 
 use super::error::SourceError;
-use super::keys::{as_row, KeyIndex};
+use super::keys::{as_row, KeyIndex, NearKey};
 use super::span::{written, Span};
 use crate::address::{
     format_range, nearest, Column, RangeAddress, Row, Selection, SheetRef, Span as Extent, TableAddress, TableBase,
@@ -435,6 +435,9 @@ pub struct Selected {
     pub column: Option<String>,
     /// The rows selected; every data row for a whole table or column.
     pub positions: Vec<usize>,
+    /// The keys no row has as the address gives them, each read as the one near it
+    /// (`address` names the row's own).
+    pub near: Vec<NearKey>,
 }
 
 impl Region {
@@ -456,31 +459,30 @@ impl Region {
         };
         let row = selection.row().filter(|r| **r != Row::Every);
         let named = column.is_some();
+        let mut shown_row = row.cloned();
+        let mut near = Vec::new();
         let (kind, positions) = match row {
             None => (if named { "column" } else { "table" }, (1..=self.rows()).collect()),
             Some(Row::Keys(wanted)) => {
-                let index = keys(self)?;
-                let positions = wanted
-                    .iter()
-                    .enumerate()
-                    .map(|(n, k)| index.find(self, k, Some(n + 1)))
-                    .collect::<Result<Vec<_>, _>>()?;
-                (if named { "values" } else { "rows" }, positions)
+                let found = keys(self)?.rows(self, wanted, true)?;
+                shown_row = Some(Row::Keys(found.keys));
+                near = found.near;
+                (if named { "values" } else { "rows" }, found.positions)
             }
             Some(Row::Range { first, last }) => {
                 let (first, last) = self.row_range(*first, *last)?;
                 (if named { "values" } else { "rows" }, (first..=last).collect())
             }
             Some(Row::Position(position)) => (if named { "value" } else { "row" }, vec![self.position(*position)?]),
-            Some(Row::Key(wanted)) => (
-                if named { "value" } else { "row" },
-                vec![keys(self)?.find(self, wanted, None)?],
-            ),
+            Some(Row::Key(wanted)) => {
+                let found = keys(self)?.rows(self, std::slice::from_ref(wanted), false)?;
+                shown_row = found.keys.into_iter().next().map(Row::Key);
+                near = found.near;
+                (if named { "value" } else { "row" }, found.positions)
+            }
             Some(Row::Every) => (if named { "column" } else { "table" }, (1..=self.rows()).collect()),
         };
-        let shown_row = row
-            .cloned()
-            .or_else(|| (selection.row() == Some(&Row::Every)).then_some(Row::Every));
+        let shown_row = shown_row.or_else(|| (selection.row() == Some(&Row::Every)).then_some(Row::Every));
         let shown_column = match &column {
             Some(name) => Some(Column::Name(name.clone())),
             None => (selection.column() == Some(&Column::Every)).then_some(Column::Every),
@@ -490,6 +492,7 @@ impl Region {
             kind,
             column,
             positions,
+            near,
         })
     }
 

@@ -727,6 +727,12 @@ declares (`Tool.facts`: `ppt_set_text`'s texts and runs, a table's cells, `repla
   dataset, `d:total` for one value; `t:checks/N-1/rating` in another open document, the row
   read by its format's resolver (`t:checks/N-1`), `d2/t:...` naming the document. A key or
   column holding `/` is quoted, `'A/7'`.
+- A row's key that no row has as given finds the one row whose key differs by leading zeros
+  (`7`, `007`) or by a letter prefix (`12`, `R-12`), one of the two alone; the call warns with
+  the key asked for and the key used, and what the document keeps names the key used. Two or
+  more such rows are refused with them; an exact key always comes first, and a key without a
+  digit has no near one. The same holds for a `from` and for a read by key. Writes, joins,
+  filters and compares take keys exactly, and a table's `sync` as its `match` and `loose` say.
 - The text: as a table cell gets the value (the locale's decimal
   separator, at most 15 significant digits, a date in the locale's day order), a `percent`
   column's value as a percent; or through a number format after the address -- `:0`,

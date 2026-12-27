@@ -34,7 +34,8 @@ use address::unqualified;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::pystr::{casefold, py_strip};
 use ooxml_numfmt::Locale;
-use ooxml_tools::sources::{label, SourceMerge, SourceRows};
+use ooxml_tools::keys::{near, near_note};
+use ooxml_tools::sources::{label, NearRead, SourceMerge, SourceRows};
 use ooxml_tools::{ErrorCode, GivenCall, Refusal, ToolError, WayOut};
 use serde_json::{Map, Value};
 
@@ -58,6 +59,19 @@ pub struct Fact {
     pub address: String,
     /// What the document keeps of it ([`record`]).
     pub record: Map<String, Value>,
+    /// What the reply says of its row, read by a key near the one given.
+    pub note: Option<String>,
+}
+
+/// What a reference reads ([`fact`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Read {
+    /// The text it writes.
+    pub text: String,
+    /// What the document keeps of it ([`record`]).
+    pub record: Map<String, Value>,
+    /// What the reply says of its row, read by a key near the one given.
+    pub note: Option<String>,
 }
 
 impl Fact {
@@ -177,17 +191,16 @@ pub(crate) fn options_or(options: Vec<String>, retry: &dyn GivenCall) -> WayOut 
 ///
 /// # Errors
 /// The source's refusal; a suffix that is no format ([`format_error`]); the value's.
-pub fn fact(
-    address: &str,
-    field: &str,
-    env: &FactEnv<'_>,
-    sources: &dyn FactSources,
-) -> Result<(String, Map<String, Value>), ToolError> {
+pub fn fact(address: &str, field: &str, env: &FactEnv<'_>, sources: &dyn FactSources) -> Result<Read, ToolError> {
     if let Some(prefix) = own_prefix(address, env.own) {
         let name = own_name(address, prefix, field, env.retry)?;
         let own = sources.own(prefix, &name, field)?;
         let record = own_record(prefix, &own.name, &own.text, own.fields);
-        return Ok((own.text, record));
+        return Ok(Read {
+            text: own.text,
+            record,
+            note: None,
+        });
     }
     fact_of(address, field, env, sources).map_err(|error| {
         let refused = matches!(
@@ -206,12 +219,7 @@ pub fn fact(
 }
 
 /// One value of a source (`Call._fact`).
-fn fact_of(
-    address: &str,
-    field: &str,
-    env: &FactEnv<'_>,
-    sources: &dyn FactSources,
-) -> Result<(String, Map<String, Value>), ToolError> {
+fn fact_of(address: &str, field: &str, env: &FactEnv<'_>, sources: &dyn FactSources) -> Result<Read, ToolError> {
     let (rows, row, column) = one_value(address, field, env, sources)?;
     let format = split(address).2;
     let text = value_text(
@@ -222,12 +230,19 @@ fn fact_of(
         field,
         env.retry,
     )?;
-    let record = record(&rows, row, column, address, &text, format.as_deref(), sources);
-    Ok((text, record))
+    let read = rows.near.as_ref().map_or(address, |near| &near.address);
+    let record = record(&rows, row, column, read, &text, format.as_deref(), sources);
+    Ok(Read {
+        text,
+        record,
+        note: rows.near.map(|near| near.note),
+    })
 }
 
 /// The rows a one-value `address` reads and the value's `(row, column)` in them, as a
-/// reference picks them (docx-agent's `_rows_and_cell`, the dispatcher's `Call.fact`).
+/// reference picks them (docx-agent's `_rows_and_cell`, the dispatcher's `Call.fact`); its
+/// row's key only near the one given, said in the rows' `near`, whose address then names the
+/// value.
 ///
 /// # Errors
 /// The source's refusal; more than one value named; a row or column not found.
@@ -239,7 +254,7 @@ pub fn one_value(
 ) -> Result<(SourceRows, usize, usize), ToolError> {
     let (source, mut parts, _format) = split(address);
     let mut selected = false;
-    let rows = if source.starts_with(DATASET_PREFIX) {
+    let mut rows = if source.starts_with(DATASET_PREFIX) {
         sources.rows(&source, field)?
     } else if parts.len() >= 2 {
         let (segment, quoted) = parts.remove(0);
@@ -252,11 +267,22 @@ pub fn one_value(
     } else {
         sources.rows(&source, field)?
     };
-    let (row, column) = pick(&rows, &parts, address, field, env, selected)?;
+    let (row, column, used) = pick(&rows, &parts, address, field, env, selected)?;
+    if let (Some(used), Some((asked, _))) = (used, parts.first()) {
+        rows.near = Some(NearRead {
+            address: format!("{source}/{}", quote(&used)),
+            note: near_note(&source, [(asked.as_str(), used.as_str())]),
+        });
+        parts.remove(0);
+    }
+    if let (Some(near), Some((column, _))) = (&mut rows.near, parts.first()) {
+        near.address = format!("{}/{}", near.address, quote(column));
+    }
     Ok((rows, row, column))
 }
 
-/// The one value `segments` ([`split`]'s) names in `rows`: `(row, column)`;
+/// The one value `segments` ([`split`]'s) names in `rows`: `(row, column)`, and the row's key
+/// where it is only near the one given;
 /// `row_selected`: the source gave the row already, so one segment is a column (`pick`).
 ///
 /// # Errors
@@ -268,7 +294,7 @@ pub fn pick(
     field: &str,
     env: &FactEnv<'_>,
     row_selected: bool,
-) -> Result<(usize, usize), ToolError> {
+) -> Result<(usize, usize, Option<String>), ToolError> {
     let count = rows.rows.len();
     let (row_part, column_part) = match (row_selected, segments) {
         (true, _) => (None, segments.first()),
@@ -280,7 +306,7 @@ pub fn pick(
             return Err(not_one(address, &said, rows, field, None, env.retry));
         }
     };
-    let row = match row_part {
+    let (row, used) = match row_part {
         None if count != 1 => {
             let said = format!("{} has {count} rows", rows.address);
             return Err(not_one(
@@ -292,7 +318,7 @@ pub fn pick(
                 env.retry,
             ));
         }
-        None => 0,
+        None => (0, None),
         Some((part, quoted)) => row_of(rows, part, *quoted, field, env)?,
     };
     let column = match column_part {
@@ -310,7 +336,7 @@ pub fn pick(
         None => 0,
         Some((name, _)) => rows.column(name, field, env.retry)?,
     };
-    Ok((row, column))
+    Ok((row, column, used))
 }
 
 /// A reference to one value of `rows`, for a refusal's example (`_example`).
@@ -360,8 +386,15 @@ fn not_one(
 }
 
 /// The row `part` names: `#3`, or the row whose key -- its first column's value as a table
-/// cell writes it, else Python's text of it, else one equal case aside -- is `part` (`_row`).
-fn row_of(rows: &SourceRows, part: &str, quoted: bool, field: &str, env: &FactEnv<'_>) -> Result<usize, ToolError> {
+/// cell writes it, else Python's text of it, else one equal case aside, else the only one near
+/// it ([`near`]: its key given too) -- is `part` (`_row`).
+fn row_of(
+    rows: &SourceRows,
+    part: &str,
+    quoted: bool,
+    field: &str,
+    env: &FactEnv<'_>,
+) -> Result<(usize, Option<String>), ToolError> {
     let base = &rows.address;
     let count = rows.rows.len();
     let position = part.strip_prefix('#').filter(|n| {
@@ -375,7 +408,7 @@ fn row_of(rows: &SourceRows, part: &str, quoted: bool, field: &str, env: &FactEn
             let message = format!("{base} has {count} rows; there is no row #{index}");
             return Err(ToolError::refusal(Refusal::NotFound, message, env.retry.way_out()).at(field));
         }
-        return Ok(index - 1);
+        return Ok((index - 1, None));
     }
     let Some(first_column) = rows.columns.first() else {
         let message = format!("{base} has no columns");
@@ -401,8 +434,31 @@ fn row_of(rows: &SourceRows, part: &str, quoted: bool, field: &str, env: &FactEn
             .collect();
     }
     match found.as_slice() {
-        [one] => Ok(*one),
+        [one] => Ok((*one, None)),
         [] => {
+            let apart: Vec<(usize, &str)> = (0..)
+                .zip(&keys)
+                .filter_map(|(i, k)| Some((i, k.as_deref()?)))
+                .filter(|(_, k)| near(k, part))
+                .collect();
+            if let [(row, key)] = apart.as_slice() {
+                return Ok((*row, Some((*key).to_owned())));
+            }
+            if !apart.is_empty() {
+                let shared = |key: &str| apart.iter().filter(|(_, k)| *k == key).count() > 1;
+                let row = |(i, key): &(usize, &str)| {
+                    let named = if shared(key) { format!("#{}", i + 1) } else { quote(key) };
+                    format!("{base}/{named}")
+                };
+                let message = format!(
+                    "{base} has no row whose key ({}) is {}, and {} have it but for leading zeros or a prefix: name one",
+                    repr_str(first_column),
+                    repr_str(part),
+                    apart.len()
+                );
+                let options = apart.iter().take(20).map(row).collect();
+                return Err(ToolError::refusal(Refusal::Ambiguous, message, options_or(options, env.retry)).at(field));
+            }
             let message = format!(
                 "{base} has no row whose key ({}) is {}",
                 repr_str(first_column),
