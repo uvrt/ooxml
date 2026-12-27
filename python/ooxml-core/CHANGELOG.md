@@ -3,6 +3,160 @@
 ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python module
 `ooxml_core`. Its version is the `crates/python` crate's.
 
+## 0.13.22 -- v2026.12.26.1
+
+### Added
+
+- The slide layout tells which words it broke by character for want of width, in shapes and table cells; the
+  deck tools' checks state them as `broken_word`.
+
+- 15 more functions are calculated as Excel does: `CHOOSE`, `IFS`, `SWITCH`, `MAXIFS`, `MINIFS`, `MEDIAN`, `N`, `PI`,
+  `POWER`, `EXP`, `LN`, `LOG10`, `CEILING`, `FLOOR` and `PROPER`. A formula with one read `unknown_function` before.
+- The last number or text of a column out of order is found as Excel finds it: `LOOKUP(9.99E+307,A:A)`,
+  `MATCH("zzz",A:A)`, any value greater than all of its kind. It read `lookup_order` before.
+- `EXP`, `LN` and `LOG10` give the double nearest to the exact result, the same on every platform. The last
+  bit can differ from Excel's in about 2 of 1,000 arguments; rarely that changes the 15th digit.
+
+- `xlsx_read` and every tool that takes a workbook's values calculate 26 more functions as Excel does, among them
+  `XLOOKUP`, `SUBTOTAL` (without the rows a filter hides), `TEXT`, `LEFT`, `MID`, `TEXTJOIN`, `RANK` and `WEEKDAY`.
+
+- `xlsx_read` and every tool that takes a workbook's values calculate 12 more functions as Excel does: `LOOKUP`,
+  `DATEDIF`, `YEARFRAC`, `NETWORKDAYS`, `WORKDAY`, `WEEKNUM`, `TIME` and other functions of dates.
+
+- A row named by a key that differs from the record's by leading zeros or a letter prefix alone is found where
+  exactly one row matches, in references, sources and reads, and the reply says so; writes, joins and compares
+  still match keys exactly.
+- `ppt_add_shape`, `ppt_add_picture` and `ppt_add_table` take `alt_text`; `ppt_add_table` takes its size from
+  `data`; `ppt_add_connector` takes a group as an end; `xlsx_query` takes `max_chars` for `text_chars`.
+
+- A scale's targets may be a deck's chart, point by point, or one series of it; each point's number is read as the
+  chart shows it (a percent format: 0.85 is 85).
+- `edit_chart` takes a colour per value in `add`, several points in `format_point`, a number as `series` and
+  `category`, and `renames`: categories shown by other labels, in `add` and `rename_category`.
+
+- A deck's checks hold `chart_labels`: the axes of its charts whose names or numbers do not fit, with
+  the size of the chart at which they do.
+
+- A deck's theme takes a default size and font for new text boxes and shapes (`ppt_set_theme`'s `default_text`), and
+  the deck tools' new shapes, tiles and SVG text follow it, a template's too. `describe` gives what new text gets
+  where that is not 18 pt and the theme's body font.
+
+- `edit_chart` makes dot charts that lie down (`orientation`, decks) and draws a line to a dot chart's dots
+  (`connector`: from the axis, or between a category's lowest and highest dot).
+
+- The deck host takes `deck_min_contrast` (pptx-agent's `deck_format(min_contrast=..., min_contrast_large=...)`),
+  and a deck's contrast is measured in table cells too.
+
+- `ppt_read_slides` `geometry` gives `bold` and `italic`; the checks and a render name bold text in a face that
+  has no bold (`no_bold`).
+
+### Changed
+
+- `ppt_add_svg` makes `letter-spacing` PowerPoint's own character spacing and no longer lists it as left
+  out.
+
+- `ppt_add_table` refuses `data` with more rows or columns than `rows` and `columns` say, with the call that
+  works. Until now the extra rows and columns were dropped without a word.
+
+- The asset catalogue's search, for docx-agent and pptx-agent: several searches in one call, a style, partial
+  matches after whole ones, and the closest words when nothing matches. A search of 10,000 assets is about five
+  times as fast, and opening a catalogue no longer prepares its words: the first search does.
+
+- A deck's contrast is measured in charts and in SmartArt with a stored drawing too.
+
+- `ppt_compare_slides`, `check`'s `misaligned` and the `layout` facts of a deck's changing calls tell what several alike
+  shapes share once.
+
+- `ppt_add_svg` lists the shapes it made (`made`) in place of `wrapped`, and the texts past or close to an edge
+  (`edges`).
+
+### Fixed
+
+- Slide text in capitals (`All Caps` or `Small Caps` in PowerPoint's Font window, often set by a layout for
+  its titles and footers) is laid out and drawn in capitals, small ones at four fifths of the size. Until now
+  it was measured and drawn in the letters typed, which are narrower, so lines can now break elsewhere, a
+  title can take a line more, and `check` can report an overflow it missed. Tools still read, find and
+  return the text as typed. Slides without such text stay as they were. Limits: charts keep the
+  letters typed; a diagram that has no stored drawing gets its text size for the letters typed, so its
+  capitals can be too wide; a letter whose capital is several letters (`ß`, `ﬁ`) stays as typed, as
+  PowerPoint does with `ß`; measured in PowerPoint for Mac only.
+
+- `ppt_follow_sample` follows a changed text format of the sample and keeps the ones a copy set itself.
+
+- Character spacing is drawn and counts in the layout, as in PowerPoint: a run's own, or what its
+  paragraph, list style, layout, master or the presentation's defaults state. Line breaks, shrunk text,
+  centred and right-aligned lines, underlines, highlights and what is said to overflow follow it. Until
+  now such text was measured and drawn without it, so slides whose template spaces its letters change.
+  Text without character spacing stays as it was. Arabic and Hindi letters are drawn joined, though
+  PowerPoint pulls them apart.
+- In a browser, the line under or through distributed text ends at its last letter, as in the PNG and in
+  PowerPoint; it ran on past it.
+
+- A number in a formula is the double Excel reads, which is not the nearest for about one of 4,000 numbers of 15 digits;
+  a whole power of 10 is the number as written (`10^23`), and a negative power of a number near 0 is `#DIV/0!`.
+
+- Superscript and subscript are laid out and drawn as in PowerPoint: two thirds of the text's size, raised
+  or lowered as far as the file says. Until now they took the room of full-size letters, so lines that hold
+  them can break elsewhere; a line of nothing else is lower. Slides without them stay as they were. An
+  underlined superscript beside underlined text keeps a line of its own, where PowerPoint draws one line
+  under both; Firefox draws the letters small but not raised.
+
+- A table's text no longer takes what only the presentation's default text style states (size, bold, colour,
+  alignment, spacing...): PowerPoint's does not. Where nothing else states them, it is 18 pt in the theme's
+  body face and text colour.
+
+- A word whose letters are not all formatted alike (part of it bold, coloured, raised or in another size)
+  stays on one line, as in PowerPoint. Until now a line could end where the formatting changes. Lines, line
+  counts, autofit sizes and the "does not fit" answers of slides with such a word near a line's end can change;
+  other text stays as it was.
+
+- A word wider than its text box that follows other text goes to a line of its own and is broken there, as in
+  PowerPoint. Until now it ran past the box's edge. The lines it takes count: such a text can now be found too
+  tall for its box, or shrink more. Such a word no longer sets `near_wrap`; where
+  a measured reply gives `lines`, they show the word cut in two.
+
+- A number format or `TEXT` code with 64 or more digit places after a fraction's slash no longer runs without end for
+  some small values, and one of 20 or more shows the fraction of 19 places, its places filled out.
+- A fixed denominator of more than 19 digits (`# ?/1000...`) shows as one a cell cannot show, as any other whose
+  numerator is past 32,767, and a number format code of more than 65,535 places no longer fails.
+- A number format code with a very long run of commas is read in one pass; 100,000 of them took 20 seconds for each value.
+
+- A `$ref` of the batch is read in a scale's `targets`.
+- A chart point given one part of a look states the rest of its series' look, and a marker's outline of another
+  colour than its fill stays; Office draws a part left out as automatic, not as the series'.
+
+- The legend of a chart with one series lists its categories, each in its point's colour and marker, where
+  a point has a look of its own or the colours vary, as in PowerPoint. Until now it named the series.
+- A chart with plots on two pairs of axes is drawn whole: a scatter over bars, lines or areas too, with
+  the second pair's axes where they cross the plot, and on one scale where a value axis is deleted.
+- Error bars are drawn: fixed, percentage, standard deviation, standard error and their own numbers, one
+  side or both, with and without caps. An automatic axis reaches their ends.
+- The x in a scatter point's label is written in the label's own number format.
+
+- The names along a chart's axis are drawn as PowerPoint and Word draw them where they do not fit: wrapped,
+  turned by 45 or 90 degrees, every second or third left out, and cut at a word with an ellipsis.
+  Until now they were turned by 45 degrees at most, none was left out, and one was cut inside a word.
+- Long names down the side of lying bars wrap to half the chart's width; until now they took the
+  plot's place.
+- A rotation (`bodyPr rot`) or a label skip (`tickLblSkip`) an axis states is followed.
+
+- Text in a table cell merged over columns of different widths wraps in their width together, as in PowerPoint. It
+  was wrapped as if every column were as wide as the first.
+- A table cell merged over rows whose text needs more room makes the last of those rows taller, as in PowerPoint.
+  The text ran past its cell, and `check`, `fit_rows` and row heights did not count it.
+
+- A data point's own marker in a line, scatter or radar chart is drawn: its colour, line, size and
+  symbol (or no marker), and the line that runs to the point in its own colour and width. Until now every
+  point was drawn like its series. What a point leaves out is drawn as PowerPoint and Word draw it.
+- A line, scatter or radar chart with one series and no `c:varyColors`, or with it on, is drawn with a
+  theme accent for each point, as PowerPoint and Word do, where the series states no colour of its own.
+  With bars beside it, it has one colour. Charts these tools create state `c:varyColors` off and look
+  as before.
+- A marker without a colour of its own has the theme's accent, not the colour of the series' line. A
+  series' line with a colour and no width is 1.5 pt, a marker's outline 0.5 pt (both were 0.75 pt).
+- The data labels of a line chart stand where their position says: above, below, left, right or on the
+  marker, clear of a larger marker. Until now they were all drawn at the right of the point.
+
 ## 0.13.21 -- v2026.12.26
 
 ### Added

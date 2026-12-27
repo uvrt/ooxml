@@ -1,1 +1,0 @@
-- The shared `edit_chart` takes `orientation` and `connector` for a new dot chart (`orientation: "horizontal"` in decks).

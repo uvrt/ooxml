@@ -1,1 +1,0 @@
-- A deck's contrast is measured in charts and in SmartArt with a stored drawing too.

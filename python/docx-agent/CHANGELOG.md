@@ -5,6 +5,45 @@ docx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail of every phase.
 
+## 0.4.10 -- v2026.12.26.1
+
+### Added
+
+- `edit_chart add` takes `connector` for a dot chart: a line from the axis to each dot, or from a category's lowest dot to
+  its highest.
+
+- A row named by a key that differs from the record's by leading zeros or a letter prefix alone (`7` for `007`,
+  `12` for `R-12`) is found, in `{{...}}` and in `from`, where exactly one record matches; a warning names the key
+  asked for and the key used, and the document keeps the key used. Several matches are refused with their keys or
+  rows. A table's `sync` still matches keys as its `match` and `loose` say.
+
+### Changed
+
+- `word_find_asset` takes several searches in one call: `queries`, at most 12, each answered under its own
+  query. `query` stays as it was.
+- `word_find_asset` takes a `style`, such as `line` or `solid`, read from the catalogue's folder names, or from ids, file
+  names and keywords. A style the catalogue does not have is said, and the search goes on without it.
+- `word_find_asset` lists assets that match only some of the words after those that match all, with the words that
+  matched, and counts the matches its limit left out (`more`). Words such as icon, outline or logo no longer
+  have to match. An empty answer names the closest words in the catalogue.
+
+### Fixed
+
+- The legend of a chart with one series lists its categories, each in its point's colour and marker, where
+  a point has a look of its own or the colours vary, as in PowerPoint. Until now it named the series.
+- A chart with plots on two pairs of axes is drawn whole: a scatter over bars, lines or areas too, with
+  the second pair's axes where they cross the plot, and on one scale where a value axis is deleted.
+- Error bars are drawn: fixed, percentage, standard deviation, standard error and their own numbers, one
+  side or both, with and without caps. An automatic axis reaches their ends.
+- The x in a scatter point's label is written in the label's own number format.
+
+- The names along a chart's axis are drawn as Word draws them where they do not fit: wrapped,
+  turned by 45 or 90 degrees, every second or third left out, and cut at a word with an ellipsis.
+  Until now they were turned by 45 degrees at most, none was left out, and one was cut inside a word.
+- Long names down the side of lying bars wrap to half the chart's width; until now they took the
+  plot's place.
+- A rotation (`bodyPr rot`) or a label skip (`tickLblSkip`) an axis states is followed.
+
 ## 0.4.9 -- v2026.12.26
 
 ### Changed
