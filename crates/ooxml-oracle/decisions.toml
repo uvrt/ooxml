@@ -67,12 +67,12 @@ id = "chart-legend-moves-2026-12-10"
 reason = "edit_chart set_legend moves a shown legend as PowerPoint and Word 16.106 move one (Chart Design > Add Chart Element > Legend): c:legendPos written, c:layout (a manual one too) taken away, c:overlay 0, its look kept (powerpoint/observations/chart-legend-moves.json, probes/chart_legend_probe.py, a save alone keeping both); a call that finds the chart so already says nothing changed (rule 3); 0.1 returned early and said changed; lane ph4-ch, main's ruling, measured"
 
 [[decision]]
-id = "chart-line-high-low-2026-12-27"
-reason = "a line chart's c:hiLowLines are drawn, from a category's lowest to its highest point under the markers, and the title of the axis a scatter over lying bars has its numbers on, under them, as PowerPoint and Word 16.106 draw both (powerpoint/observations/chart-lying-dots.json, upright-range and titled; word/observations/chart-lying-dots-word.json); 0.3.10 drew high-low lines in stock charts only and left that title out; round 80, lane hdot-b, main's approval"
-
-[[decision]]
 id = "chart-line-default-width-2026-12-08"
 reason = "a chart's line that states no width is 0.75 pt, as PowerPoint draws it (powerpoint/observations/chart-line-default-width.json); lane ph4-ch, measured"
+
+[[decision]]
+id = "chart-line-high-low-2026-12-27"
+reason = "a line chart's c:hiLowLines are drawn, from a category's lowest to its highest point under the markers, and the title of the axis a scatter over lying bars has its numbers on, under them, as PowerPoint and Word 16.106 draw both (powerpoint/observations/chart-lying-dots.json, upright-range and titled; word/observations/chart-lying-dots-word.json); 0.3.10 drew high-low lines in stock charts only and left that title out; round 80, lane hdot-b, main's approval"
 
 [[decision]]
 id = "chart-lying-dots-2026-12-27"

@@ -162,6 +162,45 @@ fn lines(svg: &str, colour: &str) -> Vec<(f64, f64)> {
         .collect()
 }
 
+/// The edits that take away, name, title, scale and style, each once.
+fn every_other_edit(deck: &Deck, id: &str) {
+    deck.edited(id, "remove_category", json!({"category": "South"}));
+    deck.edited(id, "remove_series", json!({"series": "2026"}));
+    deck.edited(id, "rename_category", json!({"category": "East", "text": "Far East"}));
+    deck.edited(id, "rename_series", json!({"series": "2027", "text": "Plan"}));
+    deck.edited(id, "set_title", json!({"text": "Two years"}));
+    deck.edited(id, "set_axis_title", json!({"axis": "value", "text": "Points"}));
+    deck.edited(id, "set_axis_title", json!({"axis": "category", "text": "Region"}));
+    deck.edited(id, "set_legend", json!({"position": "right"}));
+    deck.edited(id, "show_data_labels", json!({"number_format": "0.0"}));
+    deck.edited(
+        id,
+        "set_axis_scale",
+        json!({"scale": {"min": 0, "max": 20, "major_unit": 5, "number_format": "0"}}),
+    );
+    deck.edited(id, "set_gridlines", json!({"axis": "value", "gridlines": "none"}));
+    deck.edited(
+        id,
+        "set_text_style",
+        json!({"part": "axis_labels", "style": {"size": 11}}),
+    );
+    deck.edited(
+        id,
+        "format_series",
+        json!({"series": "2025", "style": {"marker_size": 12}}),
+    );
+    deck.edited(
+        id,
+        "format_series",
+        json!({"series": "2025", "style": {"line": "1565C0", "line_width": 3}}),
+    );
+    deck.edited(
+        id,
+        "format_point",
+        json!({"series": "2025", "category": "North", "style": {"marker_fill": "F9A825"}}),
+    );
+}
+
 #[test]
 fn a_horizontal_dot_chart_is_made_edited_part_by_part_saved_opened_and_drawn() {
     let deck = Deck::of(DECK);
@@ -198,41 +237,7 @@ fn a_horizontal_dot_chart_is_made_edited_part_by_part_saved_opened_and_drawn() {
     assert_eq!(column(8), [10.5, 5.0, 5.0, 4.0].map(Some));
     assert_eq!(column(5), [None; 4], "the column between is empty");
 
-    deck.edited(&id, "remove_category", json!({"category": "South"}));
-    deck.edited(&id, "remove_series", json!({"series": "2026"}));
-    deck.edited(&id, "rename_category", json!({"category": "East", "text": "Far East"}));
-    deck.edited(&id, "rename_series", json!({"series": "2027", "text": "Plan"}));
-    deck.edited(&id, "set_title", json!({"text": "Two years"}));
-    deck.edited(&id, "set_axis_title", json!({"axis": "value", "text": "Points"}));
-    deck.edited(&id, "set_axis_title", json!({"axis": "category", "text": "Region"}));
-    deck.edited(&id, "set_legend", json!({"position": "right"}));
-    deck.edited(&id, "show_data_labels", json!({"number_format": "0.0"}));
-    deck.edited(
-        &id,
-        "set_axis_scale",
-        json!({"scale": {"min": 0, "max": 20, "major_unit": 5, "number_format": "0"}}),
-    );
-    deck.edited(&id, "set_gridlines", json!({"axis": "value", "gridlines": "none"}));
-    deck.edited(
-        &id,
-        "set_text_style",
-        json!({"part": "axis_labels", "style": {"size": 11}}),
-    );
-    deck.edited(
-        &id,
-        "format_series",
-        json!({"series": "2025", "style": {"marker_size": 12}}),
-    );
-    deck.edited(
-        &id,
-        "format_series",
-        json!({"series": "2025", "style": {"line": "1565C0", "line_width": 3}}),
-    );
-    deck.edited(
-        &id,
-        "format_point",
-        json!({"series": "2025", "category": "North", "style": {"marker_fill": "F9A825"}}),
-    );
+    every_other_edit(&deck, &id);
 
     let again = Deck::of(&deck.s.save(&DocId::parse("d1").unwrap()).unwrap().data);
     let read = again.read(&id);
