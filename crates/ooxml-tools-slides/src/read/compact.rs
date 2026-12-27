@@ -345,7 +345,7 @@ fn dominant_size(runs: &[Drawn<'_>], scale: f64) -> Value {
 }
 
 /// A size as 0.1 writes it: whole where whole.
-fn number(size: f64) -> Value {
+pub(crate) fn number(size: f64) -> Value {
     if size.fract() == 0.0 && size.abs() < 1e15 {
         #[allow(clippy::cast_possible_truncation, reason = "checked whole and small")]
         return Value::from(size as i64);

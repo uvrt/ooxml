@@ -1,4 +1,5 @@
-//! Owns: `ppt_set_theme`'s definition (pptx-agent 0.1.27's, byte-equal).
+//! Owns: `ppt_set_theme`'s definition (pptx-agent 0.1.27's, with `default_text`: decision
+//! default-text-2026-12-27).
 //!
 //! Must not: hold a handler.
 
@@ -44,6 +45,17 @@ pub struct SetThemeFonts {
     pub minor: Option<String>,
 }
 
+/// New text boxes and shapes get it where a call or a person states none; those there keep theirs.
+#[derive(ToolArgs, Debug, Clone, PartialEq)]
+pub struct SetThemeDefaultText {
+    /// theme, a typeface, or none to remove it.
+    #[arg(empty_is_absent)]
+    pub font: Option<String>,
+    /// Points; 0 removes it.
+    #[arg(minimum = 0, maximum = 400)]
+    pub size: Option<f64>,
+}
+
 /// `ppt_set_theme`'s arguments.
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
 #[tool(
@@ -59,4 +71,6 @@ pub struct SetTheme {
     pub colors: Option<Vec<SetThemeColors>>,
     /// Theme fonts.
     pub fonts: Option<SetThemeFonts>,
+    /// New text boxes and shapes get it where a call or a person states none; those there keep theirs.
+    pub default_text: Option<SetThemeDefaultText>,
 }

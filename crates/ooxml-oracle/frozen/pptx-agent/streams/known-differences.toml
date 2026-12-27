@@ -2752,3 +2752,23 @@ tool = "ppt_add_shape"
 at = 3
 fields = ["result.error.valid_options[1]", "result.error.valid_options[2]", "result.error.valid_options[3]", "result.error.valid_options[4]", "result.error.valid_options[17]"]
 cause = "round 80 (decision arguments-as-meant-2026-12-26): ppt_add_shape's items take alt_text, so the refusal's sorted list of its keys has it second and each after it a place later (those from the sixth on are in round 75's entry above); the message and its field are the same"
+
+# round 80, lane default-text: describe says what new text gets where it is not 18 pt and the theme's body font.
+
+[[difference]]
+decision = "default-text-2026-12-27"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p1]#1"
+tool = "describe"
+at = 3
+fields = ["result.data.theme.default_text.from", "result.data.theme.default_text.size"]
+cause = "round 80 (decision default-text-2026-12-27): describe gives what a new text box gets: the template's defaultTextStyle says Arial 14 pt, and Arial is its theme's body font, so the size alone is told; 0.1 gave none"
+
+[[difference]]
+decision = "default-text-2026-12-27"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p11]#1"
+tool = "describe"
+at = 2
+fields = ["result.data.theme.default_text.font", "result.data.theme.default_text.from", "result.data.theme.default_text.shapes"]
+cause = "round 80 (decision default-text-2026-12-27): describe gives what a new text box gets: the deck's defaultTextStyle names no font, and PowerPoint draws such a text box in Arial (its PDF of such a deck) where the theme's body font is Aptos; a shape's style names the theme's; 0.1 gave none"

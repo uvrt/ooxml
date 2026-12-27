@@ -753,8 +753,17 @@ fn style_references(given: &Element) -> Owned {
     out
 }
 
+/// `holder` with an autoshape's references, as a theme's default for shapes states them.
+pub(crate) fn shape_style(holder: Owned) -> Owned {
+    styled(holder, Style::SHAPE)
+}
+
 /// A new shape's `p:style` (0.1's `_style`), every reference in `accent1`.
 fn style(style: Style) -> Owned {
+    styled(p("style"), style)
+}
+
+fn styled(holder: Owned, style: Style) -> Owned {
     let scheme = |tag: &str, idx: &str, shade: Option<&str>| {
         let mut colour = a("schemeClr").with_attr("val", "accent1");
         if let Some(shade) = shade {
@@ -762,7 +771,7 @@ fn style(style: Style) -> Owned {
         }
         a(tag).with_attr("idx", idx).with(colour)
     };
-    p("style")
+    holder
         .with(scheme("lnRef", style.line.0, style.line.1))
         .with(scheme("fillRef", style.fill, None))
         .with(scheme("effectRef", style.effect, None))
