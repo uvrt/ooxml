@@ -411,6 +411,19 @@ fn table(
     }
 }
 
+/// The rows of the `a:tbl` `table`, each with its height, and with its cells where `wanted` says so.
+pub fn table_rows(table: &Element, wanted: impl Fn(usize) -> bool) -> Vec<TableRow> {
+    let rows = a::Table::new(table).rows().enumerate();
+    rows.map(|(at, tr)| match wanted(at) {
+        true => row(tr),
+        false => TableRow {
+            height: or(tr.height(), 0.0),
+            cells: Vec::new(),
+        },
+    })
+    .collect()
+}
+
 fn row(tr: a::TableRow<'_>) -> TableRow {
     TableRow {
         height: or(tr.height(), 0.0),

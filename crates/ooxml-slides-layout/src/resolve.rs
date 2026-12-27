@@ -36,10 +36,11 @@ use ooxml_drawingml::read::tree::Compatibility;
 use ooxml_drawingml::resolve::{self, Resolved, ResolvedBlipEffects, ResolvedEffects, ResolvedOutline, ResolvedThreeD};
 use ooxml_drawingml::source::{EffectList, Fill, Geometry, Outline, ShapeStyle, StyleRef, ThreeD, Xfrm};
 use ooxml_drawingml::text::{ListStyle, TextBody};
-use ooxml_drawingml::tree::{Connector, Frame, Node, NodeInfo, Shape, TextRect};
+use ooxml_drawingml::tree::{Connector, Frame, Node, NodeInfo, Shape, Table, TableRow, TextRect};
 use ooxml_fonts::OfficeTables;
 use ooxml_slides::model::{Background, LayoutPart, MasterPart, NotesPart, Sheet, SlidePart};
 use ooxml_slides::{Deck, PartKind, SlideEntry, SlidesError};
+use std::collections::HashSet;
 use std::sync::Arc;
 
 /// Where a shown shape comes from.
@@ -307,6 +308,8 @@ pub struct SheetContext<'d> {
     pub(crate) colours: ColourContext,
     /// Whether a hidden member resolves too (by address) or shows as nothing (on a slide).
     hidden_too: bool,
+    /// The only cells of a table that are resolved ([`resolve_table`]).
+    only: Option<OnlyCells>,
 }
 
 impl<'d> SheetContext<'d> {
@@ -419,6 +422,7 @@ impl<'d> SheetContext<'d> {
             theme,
             colours,
             hidden_too: false,
+            only: None,
         })
     }
 
@@ -1182,6 +1186,59 @@ pub fn resolve_shape(
     path: &[usize],
 ) -> Result<Option<Element>, SlidesError> {
     Ok(SheetContext::new(deck, office, part)?.and_then(|c| c.shape(path)))
+}
+
+/// The cells of a table to resolve, by row and place in it.
+#[derive(Debug, Clone, Default)]
+pub struct OnlyCells {
+    /// Which.
+    pub cells: HashSet<(usize, usize)>,
+    /// The table's rows after an edit of its text that the deck does not hold yet
+    /// ([`ooxml_drawingml::read::tree::table_rows`]): their heights, and the cells of the rows
+    /// that have any, stand for the deck's. Empty: the table as the deck holds it.
+    pub rows: Vec<TableRow>,
+}
+
+/// Slide `entry` with nothing on it but the table at index `path` of its shape tree (its group's
+/// members beside it), of whose cells only those `only` names are resolved: what one table's
+/// rows are measured from without the cost of the others. A cell is resolved by the slide's own
+/// code; its edges only are not settled with its neighbours'. A row with none of them has no
+/// cells. `None` where there is no such table.
+///
+/// # Errors
+/// The package's error for a part it cannot read.
+pub fn resolve_table(
+    deck: &Deck,
+    office: &Arc<OfficeTables>,
+    entry: &SlideEntry,
+    path: &[usize],
+    only: impl FnOnce(&Table) -> OnlyCells,
+) -> Result<Option<ResolvedSlide>, SlidesError> {
+    let Some(mut context) = SheetContext::new(deck, office, &entry.part)? else {
+        return Ok(None);
+    };
+    let Some(Node::Table(table)) = node_at(context.own_shapes(), path) else {
+        return Ok(None);
+    };
+    context.only = Some(only(table));
+    context.hidden_too = false;
+    let top = path.get(..1).unwrap_or_default();
+    Ok(Some(ResolvedSlide {
+        id: entry.id,
+        background: None,
+        show_master_shapes: false,
+        elements: context.shape(top).into_iter().collect(),
+    }))
+}
+
+/// The node at index `path` of `nodes`.
+fn node_at<'n>(nodes: &'n [Node], path: &[usize]) -> Option<&'n Node> {
+    let (&first, rest) = path.split_first()?;
+    match (nodes.get(first)?, rest) {
+        (node, []) => Some(node),
+        (Node::Group(group), rest) => node_at(&group.children, rest),
+        _ => None,
+    }
 }
 
 /// A placeholder's body with no run of text ("Click to add title").
