@@ -380,6 +380,7 @@ fn a_word_cut_in_two_is_told_of_its_shape_or_cell_on_a_check_and_of_what_a_call_
             Minimums {
                 text: &minimums,
                 contrast: None,
+                before: None,
             },
             checked,
         ))

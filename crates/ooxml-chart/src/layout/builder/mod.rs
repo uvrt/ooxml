@@ -14,6 +14,7 @@
 //! chart.
 
 mod cartesian;
+mod crowded;
 mod errors;
 mod frame;
 mod labels;
@@ -28,7 +29,9 @@ mod scatter;
 mod scene;
 mod second;
 mod series;
+mod words;
 
+pub use crowded::Crowded;
 pub use primitives::{chart_text_body, chart_wrapped_text_body};
 
 use self::errors::Errors;
@@ -121,6 +124,8 @@ pub struct Laid {
     pub default_title_wanted: bool,
     /// Why axis titles were not drawn.
     pub axis_titles_not_drawn: Vec<String>,
+    /// The axes whose labels did not all fit.
+    pub crowded: Vec<Crowded>,
 }
 
 /// What a data label shows.
@@ -338,6 +343,7 @@ pub(crate) struct Builder<'a> {
     /// The part of the texts being drawn, and the fill its box states.
     pub drawing: Option<(ChartPart, Option<Arc<Fill>>)>,
     pub axis_titles_not_drawn: Vec<String>,
+    pub crowded: Vec<Crowded>,
 }
 
 /// Whether two axis references are the same axis (Python's `is`).
@@ -411,6 +417,7 @@ impl<'a> Builder<'a> {
             texts: Vec::new(),
             drawing: None,
             axis_titles_not_drawn: Vec::new(),
+            crowded: Vec::new(),
         }
     }
 
@@ -536,6 +543,7 @@ impl<'a> Builder<'a> {
             flattened_three_d: flattened,
             default_title_wanted: self.group.default_title_wanted,
             axis_titles_not_drawn: self.axis_titles_not_drawn,
+            crowded: self.crowded,
         }
     }
 
