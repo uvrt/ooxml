@@ -429,3 +429,42 @@ fn at_the_size_an_axis_needs_nothing_is_wrong_and_just_under_it_something_is() {
         wrong.iter().take(25).collect::<Vec<_>>()
     );
 }
+
+#[test]
+fn names_are_measured_a_few_times_however_many_or_long() {
+    use super::text::MEASURED;
+    let observed: Value = serde_json::from_str(OBSERVED).unwrap();
+    let default = &observed["spec"];
+    let many: Vec<String> = (0..5_000)
+        .map(|i| format!("Branch {i} of district {}", i % 97))
+        .collect();
+    // (a slide wide enough for them, so that every room is tried)
+    let some: Vec<String> = many.iter().take(60).cloned().collect();
+    let long = vec!["many words of one name ".repeat(4_348), "Cost".to_owned()];
+    for (names, kind, on_ticks) in [
+        (&many, "col", false),
+        (&many, "line", true),
+        (&many, "bar", false),
+        (&some, "col", false),
+        (&some, "line", true),
+        (&long, "col", false),
+        (&long, "bar", false),
+    ] {
+        let case = serde_json::json!({"names": names, "kind": kind, "on_ticks": on_ticks});
+        let xml = part(&Spec { case: &case, default });
+        MEASURED.with(|count| count.set(0));
+        let laid = laid_sized(&xml, &POWERPOINT, (600.0, 300.0));
+        let measured = MEASURED.with(std::cell::Cell::get);
+        let written: usize = names.iter().map(String::len).sum();
+        assert_eq!(laid.crowded.len(), 1, "{kind}");
+        let told = &laid.crowded[0];
+        if names.len() == many.len() {
+            assert!(told.too_wide != told.too_tall && told.needs_width.is_none(), "{told:?}");
+        }
+        assert!(
+            measured < 8 * written + 4_000,
+            "{kind} of {}: {measured} for {written}",
+            names.len()
+        );
+    }
+}

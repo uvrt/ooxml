@@ -23,7 +23,7 @@ use ooxml_drawingml::drawable::{Element, Geometry, Shape, Transform};
 const ANGLE_UNITS: f64 = 60_000.0;
 const QUARTER: f64 = 90.0;
 /// No name takes more lines than this (a font of no height would take any number).
-const MOST_LINES: usize = 200;
+pub(super) const MOST_LINES: usize = 200;
 
 /// One name shown: its category's index and its lines.
 #[derive(Debug, Clone, PartialEq)]

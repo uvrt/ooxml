@@ -29,6 +29,7 @@ mod scatter;
 mod scene;
 mod second;
 mod series;
+mod words;
 
 pub use crowded::Crowded;
 pub use primitives::{chart_text_body, chart_wrapped_text_body};

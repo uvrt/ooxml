@@ -180,15 +180,26 @@ impl ChartLabels {
                 entry.insert(name.into(), Value::from(count));
             }
         }
-        for (needed, name, most, over) in [
-            (told.needs_width, "needs_width", width, "wider_than_slide"),
-            (told.needs_height, "needs_height", height, "taller_than_slide"),
+        for ((needed, past), name, most, over) in [
+            (
+                (told.needs_width, told.too_wide),
+                "needs_width",
+                width,
+                "wider_than_slide",
+            ),
+            (
+                (told.needs_height, told.too_tall),
+                "needs_height",
+                height,
+                "taller_than_slide",
+            ),
         ] {
             if let Some(needed) = needed {
                 entry.insert(name.into(), number(needed));
-                if needed > most {
-                    entry.insert(over.into(), Value::Bool(true));
-                }
+            }
+            // (past the largest slide there is, no size is told)
+            if past || needed.is_some_and(|needed| needed > most) {
+                entry.insert(over.into(), Value::Bool(true));
             }
         }
         entry

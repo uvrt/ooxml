@@ -121,10 +121,18 @@ impl ChartFont {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The characters measured on this thread: a test's count of the work names take.
+    pub(super) static MEASURED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 /// One line's advance, points: each character's upright advance from its face's table (the
 /// East Asian face's for an East Asian character), half an em without a table; the tables
 /// `office`'s.
 pub fn text_width(office: &OfficeTables, text: &str, family: Option<&str>, size: f64, family_ea: Option<&str>) -> f64 {
+    #[cfg(test)]
+    MEASURED.with(|count| count.set(count.get() + text.len()));
     let metrics = metrics_for(office, family);
     let ea_metrics = family_ea
         .filter(|f| !f.is_empty())
@@ -156,6 +164,12 @@ pub fn text_width(office: &OfficeTables, text: &str, family: Option<&str>, size:
     total
 }
 
+/// The advance of a line `width` wide with `more` after it, added up as the whole line's is.
+fn widened(width: f64, font: &ChartFont, more: &str) -> f64 {
+    more.chars()
+        .fold(width, |sum, c| sum + font.width(c.encode_utf8(&mut [0; 4])))
+}
+
 /// One category label broken to its band at white space, greedily, and at its own line breaks.
 pub fn wrap_label(text: &str, font: &ChartFont, band: f64) -> Vec<String> {
     let mut lines = Vec::new();
@@ -168,12 +182,16 @@ pub fn wrap_label(text: &str, font: &ChartFont, band: f64) -> Vec<String> {
             continue;
         };
         let mut current = (*first).to_owned();
+        let mut width = font.width(first);
         for token in rest {
-            let candidate = format!("{current} {token}");
-            if font.width(&candidate) <= band {
-                current = candidate;
+            let longer = widened(widened(width, font, " "), font, token);
+            if longer <= band {
+                current.push(' ');
+                current.push_str(token);
+                width = longer;
             } else {
                 lines.push(std::mem::replace(&mut current, (*token).to_owned()));
+                width = font.width(token);
             }
         }
         lines.push(current);
@@ -219,6 +237,15 @@ fn start_in(text: &str, font: &ChartFont, room: f64) -> usize {
     kept
 }
 
+/// Whether `text` is at most `room` wide; no more of it is measured than the room holds.
+fn fits_in(text: &str, font: &ChartFont, room: f64) -> bool {
+    let mut width = 0.0;
+    text.chars().all(|c| {
+        width += font.width(c.encode_utf8(&mut [0; 4]));
+        width <= room
+    })
+}
+
 /// `text` cut to `room` with an ellipsis: after the last word that fits, else in the first.
 fn cut_name(text: &str, font: &ChartFont, room: f64) -> NameLine {
     let room = room - font.width(LABEL_ELLIPSIS);
@@ -255,7 +282,7 @@ pub fn fill_name(text: &str, font: &ChartFont, room: f64, most: usize) -> Vec<Na
     while let Some(part) = parts.next() {
         let mut rest = part;
         while !rest.is_empty() {
-            if font.width(rest) <= room {
+            if fits_in(rest, font, room) {
                 if lines.len() + 1 >= most && parts.peek().is_some() {
                     lines.push(cut_name(&format!("{rest} {}", parts.next().unwrap_or("")), font, room));
                     return lines;
@@ -269,14 +296,14 @@ pub fn fill_name(text: &str, font: &ChartFont, room: f64, most: usize) -> Vec<Na
             }
             let trimmed = rest.trim_start_matches(py_space);
             let mut end = trimmed.find(py_space).unwrap_or(trimmed.len());
-            let broken = trimmed.get(..end).is_some_and(|word| font.width(word) > room);
+            let broken = trimmed.get(..end).is_some_and(|word| !fits_in(word, font, room));
             if broken {
                 end = start_in(trimmed, font, room);
             } else {
                 while let Some(more) = trimmed.get(end..).filter(|m| !m.is_empty()) {
                     let word = more.trim_start_matches(py_space);
                     let next = trimmed.len() - word.len() + word.find(py_space).unwrap_or(word.len());
-                    if trimmed.get(..next).is_none_or(|line| font.width(line) > room) {
+                    if trimmed.get(..next).is_none_or(|line| !fits_in(line, font, room)) {
                         break;
                     }
                     end = next;
