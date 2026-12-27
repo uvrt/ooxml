@@ -162,10 +162,7 @@ impl<'a> Builder<'a> {
             let Some(axis) = axis else { continue };
             self.scatter_gridlines(rect, axis, axis_scale, (along, crossing, across));
         }
-        for (index, item) in series.iter().enumerate() {
-            let xs = x_values.get(index).cloned().unwrap_or_default();
-            self.draw_scatter_series(rect, index, item, &xs, (x_scale, y_scale));
-        }
+        self.draw_scatters(rect, series, x_values, (x_scale, y_scale));
     }
 
     /// A scatter's axis lines, ticks and labels.
@@ -227,7 +224,7 @@ impl<'a> Builder<'a> {
                 .map(|(v, t)| (self.value_to_x(rect, *v, x_scale), t.clone()))
                 .collect();
             self.named(self.labels_of(x_axis), None, |b| {
-                b.labels_along_bottom(&placed, x_font, cross_y, None, true);
+                b.labels_along_bottom(&placed, x_font, cross_y);
             });
         }
     }
@@ -334,7 +331,7 @@ impl<'a> Builder<'a> {
             right = left + 1.0;
         }
         let mut bottom = if show_x && scales.1.minimum >= 0.0 {
-            frame.bottom - legend_bottom - self.bottom_label_band(x_font, &[], right - left)
+            frame.bottom - legend_bottom - self.numbers_band(x_font)
         } else {
             frame.bottom - legend_bottom - self.top_inset(&y_font.box_)
         };
@@ -409,35 +406,42 @@ impl<'a> Builder<'a> {
         points
     }
 
-    pub(super) fn draw_scatter_series(
+    /// Every series of a scatter: all their error bars, then each one's line and markers over them
+    /// (chart-lying-dots-2026-12-27).
+    pub(super) fn draw_scatters(
         &mut self,
         rect: Rect,
-        index: usize,
-        item: &Series,
-        xs: &[Option<f64>],
+        series: &[Series],
+        x_values: &[Vec<Option<f64>>],
         scales: (Scale, Scale),
     ) {
-        let points = self.scatter_points(rect, item, xs, scales);
-        let spots = |of_x: bool| -> Vec<ErrorSpot> {
-            let place = |(point, at): (usize, Point)| {
-                let across = if of_x { at.1 } else { at.0 };
-                ErrorSpot::new(
-                    point,
-                    across,
-                    super::at(if of_x { xs } else { &item.values }, point).unwrap_or(0.0),
-                    None,
-                )
+        let xs_of = |index: usize| x_values.get(index).map_or(&[][..], Vec::as_slice);
+        let placed: Vec<Vec<Option<Placed>>> = series
+            .iter()
+            .enumerate()
+            .map(|(index, item)| self.scatter_points(rect, item, xs_of(index), scales))
+            .collect();
+        for (index, (item, points)) in series.iter().zip(&placed).enumerate() {
+            let xs = xs_of(index);
+            let spots = |of_x: bool| -> Vec<ErrorSpot> {
+                let place = |(point, at): Placed| {
+                    let across = if of_x { at.1 } else { at.0 };
+                    let value = super::at(if of_x { xs } else { &item.values }, point);
+                    ErrorSpot::new(point, across, value.unwrap_or(0.0), None)
+                };
+                points.iter().flatten().copied().map(place).collect()
             };
-            points.iter().flatten().copied().map(place).collect()
-        };
-        self.draw_errors(rect, item, true, &spots(true), (Along::X, scales.0));
-        self.draw_errors(rect, item, false, &spots(false), (Along::Y, scales.1));
-        if self.is_bubble() {
-            let centres: Vec<Option<Point>> = points.iter().map(|p| p.map(|(_, at)| at)).collect();
-            self.draw_bubbles(index, item, &centres);
-            return;
+            self.draw_errors(rect, item, true, &spots(true), (Along::X, scales.0));
+            self.draw_errors(rect, item, false, &spots(false), (Along::Y, scales.1));
         }
-        self.draw_lined(&split_runs(&points), &points, item, item.smooth);
+        for (index, (item, points)) in series.iter().zip(&placed).enumerate() {
+            if self.is_bubble() {
+                let centres: Vec<Option<Point>> = points.iter().map(|p| p.map(|(_, at)| at)).collect();
+                self.draw_bubbles(index, item, &centres);
+            } else {
+                self.draw_lined(&split_runs(points), points, item, item.smooth);
+            }
+        }
     }
 
     fn bubble_region(&mut self) -> Rect {

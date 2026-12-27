@@ -357,7 +357,8 @@ impl<'a> Builder<'a> {
         }
         let stacked = self.stacked("clustered");
         if self.horizontal() {
-            return !stacked && !self.categories_reversed();
+            // (bars a scatter is drawn over keep the order: chart-lying-dots-2026-12-27)
+            return !stacked && !self.categories_reversed() && self.drawn_plots().len() == 1;
         }
         stacked && matches!(self.legend_position(), Some("l" | "r"))
     }

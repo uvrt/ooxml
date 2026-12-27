@@ -22,7 +22,7 @@ use std::io::Read;
 
 /// The cases laid out as PowerPoint and Word were measured to: the file's name, the chart's part in a deck, its rules and
 /// the decision.
-const MEASURED: [(&str, Option<&str>, &str, &str); 8] = [
+const MEASURED: [(&str, Option<&str>, &str, &str); 13] = [
     (
         "case-21-a-radar-ticks-to-the-left.xml",
         None,
@@ -46,7 +46,28 @@ const MEASURED: [(&str, Option<&str>, &str, &str); 8] = [
         COMBINED,
     ),
     ("chart-gallery.pptx", Some("ppt/charts/chart6.xml"), "word", COMBINED),
+    (
+        "case-06-a-file-controlled-number-does-not.xml",
+        None,
+        "powerpoint",
+        NAMES,
+    ),
+    ("gallery-01-barChart.xml", None, "powerpoint", NAMES),
+    ("gallery-01-barChart.xml", None, "word", NAMES),
+    (
+        "real-financial-report.pptx",
+        Some("ppt/charts/chart3.xml"),
+        "powerpoint",
+        NAMES,
+    ),
+    (
+        "real-financial-report.pptx",
+        Some("ppt/charts/chart3.xml"),
+        "word",
+        NAMES,
+    ),
 ];
+const NAMES: &str = "chart-crowded-names-2026-12-27";
 const COMBINED: &str = "chart-combined-plots-2026-12-26";
 
 /// Whether two numbers agree: exactly on the platform the answers were frozen on, else

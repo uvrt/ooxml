@@ -28,7 +28,7 @@
   "observation": "crates/ooxml-fonts/data/faces-office.txt",
   "case": "case-06-a-file-controlled-number-does-not-powerpoint",
   "golden": "crates/ooxml-oracle/tests/data/chart-known/case-06-a-file-controlled-number-does-not-powerpoint.svg",
-  "cause": "(also line-join-2026-12-25: round corners where no join is stated, a mitre cut off past 8) (also custom-path-outline-2026-12-24: its custom paths' outlines at the stated width) the chart's text in Aptos, a face the render holds no copy of, measured with its own table: each glyph drawn at the advance the layout measured, an x a glyph; 0.3.10 let it flow in Carlito at Carlito's advances"},
+  "cause": "(also chart-crowded-names-2026-12-27: in a chart of 1 x 1 pt no name fits, and the first stands at 90 degrees) (also line-join-2026-12-25: round corners where no join is stated, a mitre cut off past 8) (also custom-path-outline-2026-12-24: its custom paths' outlines at the stated width) the chart's text in Aptos, a face the render holds no copy of, measured with its own table: each glyph drawn at the advance the layout measured, an x a glyph; 0.3.10 let it flow in Carlito at Carlito's advances"},
  {"decision": "glyph-positions-absent-faces-2026-12-15",
   "observation": "crates/ooxml-fonts/data/faces-office.txt",
   "case": "case-08-each-scatter-label-position-matches-powerpoints-powerpoint",
@@ -83,7 +83,7 @@
   "observation": "crates/ooxml-fonts/data/faces-office.txt",
   "case": "gallery-01-barChart-powerpoint",
   "golden": "crates/ooxml-oracle/tests/data/chart-known/gallery-01-barChart-powerpoint.svg",
-  "cause": "(also line-join-2026-12-25: round corners where no join is stated, a mitre cut off past 8) the chart's text in Aptos, a face the render holds no copy of, measured with its own table: each glyph drawn at the advance the layout measured, an x a glyph; 0.3.10 let it flow in Carlito at Carlito's advances"},
+  "cause": "(also chart-crowded-names-2026-12-27: the names turned by 45 degrees end where PowerPoint ends them; 0.3.10 stood them 5 pt further along their own direction, nearer the axis) (also line-join-2026-12-25: round corners where no join is stated, a mitre cut off past 8) the chart's text in Aptos, a face the render holds no copy of, measured with its own table: each glyph drawn at the advance the layout measured, an x a glyph; 0.3.10 let it flow in Carlito at Carlito's advances"},
  {"decision": "glyph-positions-absent-faces-2026-12-15",
   "observation": "crates/ooxml-fonts/data/faces-office.txt",
   "case": "gallery-02-barChart-bar-powerpoint",
@@ -168,5 +168,10 @@
   "observation": "crates/ooxml-oracle/word/observations/chart-combined-word.json",
   "case": "gallery-06-bubbleChart-word",
   "golden": "crates/ooxml-oracle/tests/data/chart-known/gallery-06-bubbleChart-word.svg",
-  "cause": "a bubble series' key in the legend is a circle, as Word draws it; 0.3.10 drew a square"}
+  "cause": "a bubble series' key in the legend is a circle, as Word draws it; 0.3.10 drew a square"},
+ {"decision": "chart-crowded-names-2026-12-27",
+  "observation": "crates/ooxml-oracle/word/observations/chart-crowded-names-word.json",
+  "case": "gallery-01-barChart-word",
+  "golden": "crates/ooxml-oracle/tests/data/chart-known/gallery-01-barChart-word.svg",
+  "cause": "the names turned by 45 degrees end where Word ends them; 0.3.10 stood them 5 pt further along their own direction, nearer the axis"}
 ]

@@ -311,11 +311,7 @@ impl<'a> Builder<'a> {
             let xs = combo.x_values.get(index).cloned().unwrap_or_default();
             if let Some(group) = combo.groups.get_mut(index) {
                 self.in_group(group, |b| match x_scale {
-                    Some(x_scale) => {
-                        for (at, (item, xs)) in items.iter().zip(&xs).enumerate() {
-                            b.draw_scatter_series(plot_rect, at, item, xs, (x_scale, scale));
-                        }
-                    }
+                    Some(x_scale) => b.draw_scatters(plot_rect, &items, &xs, (x_scale, scale)),
                     None => b.draw_marks(plot_rect, &items, &categories, scale),
                 });
             }
