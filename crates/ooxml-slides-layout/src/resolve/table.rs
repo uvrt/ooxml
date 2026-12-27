@@ -23,7 +23,7 @@
 //! Must not: lay out a row or paint (the painter's), or hold a built-in style's data
 //! (ooxml-drawingml's catalogue).
 
-use super::{Paint, SheetContext, TableBorderLook, TableCellLook, TableLook, TableRowLook};
+use super::{OnlyCells, Paint, SheetContext, TableBorderLook, TableCellLook, TableLook, TableRowLook};
 use crate::text_chain::Holder;
 use ooxml_colour::ResolvedColour;
 use ooxml_drawingml::resolve::{Resolved, ResolvedEffects, ResolvedOutline};
@@ -32,6 +32,7 @@ use ooxml_drawingml::table_styles::{self, Border, Region, RegionStyle, RegionTex
 use ooxml_drawingml::text::{ListStyle, ParagraphProperties, RunProperties};
 use ooxml_drawingml::tree::{self, TableCell};
 use std::borrow::Cow;
+use std::collections::HashSet;
 
 /// The edges of a cell, as [`CellStyle`] and [`TableBorderLook`] hold them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -350,6 +351,9 @@ impl SheetContext<'_> {
             rows: table.rows.len(),
             columns: table.columns.len(),
         };
+        if let Some(only) = &self.only {
+            return self.only_cells((&grid, style), only, part);
+        }
         let mut styles: Vec<Vec<CellStyle<'_>>> = table
             .rows
             .iter()
@@ -386,6 +390,40 @@ impl SheetContext<'_> {
             first_row: table.regions.first_row,
             background,
             effects,
+        }
+    }
+
+    /// The table of `grid` with the cells `only` names, each as [`SheetContext::table`] resolves
+    /// it but its edges as its own regions state them; of their neighbours in a row the spans.
+    fn only_cells(&self, (grid, style): (&Grid<'_>, Option<&TableStyle>), only: &OnlyCells, part: &str) -> TableLook {
+        let asked: HashSet<usize> = only.cells.iter().map(|at| at.0).collect();
+        let cell = |at: (usize, usize), cell: &TableCell| match only.cells.contains(&at) {
+            true => self.table_cell(cell, &grid.cell_style(style, at, cell), part),
+            false => TableCellLook {
+                text: None,
+                fill: None,
+                borders: TableBorderLook::default(),
+                grid_span: cell.grid_span,
+                row_span: cell.row_span,
+                h_merge: cell.h_merge,
+                v_merge: cell.v_merge,
+            },
+        };
+        let row = |(r, row): (usize, &tree::TableRow)| {
+            let now = only.rows.get(r).unwrap_or(row);
+            let cells = if now.cells.is_empty() { &row.cells } else { &now.cells };
+            let cells = cells.iter().enumerate().filter(|_| asked.contains(&r));
+            TableRowLook {
+                height: now.height,
+                cells: cells.map(|(c, found)| cell((r, c), found)).collect(),
+            }
+        };
+        TableLook {
+            columns: grid.table.columns.clone(),
+            rows: grid.table.rows.iter().enumerate().map(row).collect(),
+            first_row: grid.table.regions.first_row,
+            background: None,
+            effects: None,
         }
     }
 

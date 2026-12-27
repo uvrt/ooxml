@@ -3,6 +3,7 @@
 //! again after every change; docs/architecture/README.md, section 12).
 
 mod anchor_insets;
+mod arguments_as_meant;
 mod builtin_formats;
 mod chart_goldens;
 mod chart_layout;
@@ -47,6 +48,8 @@ mod slides_many;
 mod slides_model;
 mod slides_paths;
 mod slides_placeholder_refs;
+mod slides_room;
+mod slides_row_heights;
 mod slides_scales;
 mod slides_spacing;
 mod slides_superscript;

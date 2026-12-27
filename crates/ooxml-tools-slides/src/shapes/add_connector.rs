@@ -3,10 +3,12 @@
 //! named, or facing the other end -- or at a point; routed as PowerPoint routes them
 //! (`ooxml_drawingml::connectors`), made as 0.1 makes one (`ooxml_slides::new_shapes`: its id
 //! the lowest free one the ledger gives, its name PowerPoint's, its stamp in place), then its
-//! outline; each named by its `ref`.
+//! outline; each named by its `ref`. An end on a group is glued to one of its members
+//! ([`group`]), which `data.joined` names.
 //!
 //! Must not: check the deck after the edit (the format's checks) or commit (its editor does).
 
+mod group;
 mod sites;
 
 use super::{change_properties, emu, outline_of, outlined, says_nothing, shape_at};
@@ -20,7 +22,7 @@ use ooxml_fonts::OfficeTables;
 use ooxml_slides::new_shapes::{connector, connector_name, default_name, with_shape_added, Glued};
 use ooxml_slides::Deck;
 use ooxml_tools::{Done, ErrorCode, Refusal, ToolError, ToolResult, WayOut};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use sites::Side;
 pub(crate) use sites::Sited;
 use std::sync::Arc;
@@ -53,6 +55,13 @@ pub fn add_connector(args: &AddConnector, call: &DeckCall<'_>) -> ToolResult {
         .filter_map(|(item, address)| Some((item.ref_.clone().filter(|r| !r.is_empty())?, address.clone())))
         .collect();
     done.created = created;
+    if let Some(joined) = edited
+        .out
+        .get("joined")
+        .filter(|j| j.as_array().is_some_and(|j| !j.is_empty()))
+    {
+        done.data = Some(json!({ "joined": joined }).into());
+    }
     ToolResult::done(done)
 }
 
@@ -63,11 +72,16 @@ struct AddConnectorEdit<'a> {
 
 impl DeckEdit for AddConnectorEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
-        let mut created = Vec::new();
+        let (mut created, mut joined) = (Vec::new(), Vec::new());
         for (index, item) in self.args.items.iter().enumerate() {
-            created.push(self.add(working, item, &format!("items[{index}]"))?);
+            let (address, ends) = self.add(working, item, &format!("items[{index}]"))?;
+            joined.extend(ends.into_iter().map(|mut end| {
+                end.insert("connector".into(), Value::from(address.as_str()));
+                end
+            }));
+            created.push(address);
         }
-        Ok(json!({ "created": created }))
+        Ok(json!({ "created": created, "joined": joined }))
     }
 }
 
@@ -81,12 +95,21 @@ enum Given {
 }
 
 impl AddConnectorEdit<'_> {
-    /// One item made: its address.
-    fn add(&self, working: &mut Working, item: &AddConnectorItem, field: &str) -> Result<String, ToolError> {
+    /// One item made: its address, and what is said of an end on a group.
+    fn add(
+        &self,
+        working: &mut Working,
+        item: &AddConnectorItem,
+        field: &str,
+    ) -> Result<(String, Vec<Map<String, Value>>), ToolError> {
         let begin = given_end(working, &item.from_, &format!("{field}.from"))?;
         let finish = given_end(working, &item.to, &format!("{field}.to"))?;
         let host = self.host(working, &begin, &finish, field)?;
-        let (ends, glued) = placed_ends(working, &host, [&begin, &finish], field)?;
+        // what the ends are read on: the deck, or where one is new in this call, the deck as
+        // the edit has left it
+        let deck = deck_with(working, [&begin, &finish])?;
+        let ([begin, finish], joined) = group::joined(&deck, working.office(), [begin, finish], field)?;
+        let (ends, glued) = placed_ends((&deck, working.office()), &host, [&begin, &finish], field)?;
         let (Some(start), Some(end)) = (ends.first(), ends.get(1)) else {
             return Err(internal("an end went missing"));
         };
@@ -124,7 +147,7 @@ impl AddConnectorEdit<'_> {
                 outlined(properties, a, &outline);
             })?;
         }
-        Ok(host.address(&local))
+        Ok((host.address(&local), joined))
     }
 
     /// Where the connector goes (0.1's): the slide its shape ends are on, else the `slide`
@@ -175,16 +198,13 @@ impl AddConnectorEdit<'_> {
 /// # Errors
 /// A shape without sites, or whose `cNvPr@id` is not unique; one that cannot be read.
 fn placed_ends(
-    working: &Working,
+    (deck, office): (&Deck, &Arc<OfficeTables>),
     host: &Host,
     given: [&Given; 2],
     field: &str,
 ) -> Result<(Vec<End>, Vec<Option<Site>>), ToolError> {
-    // what the shapes are read on: the deck, or where an end is new in this call, the deck
-    // as the edit has left it
-    let deck = deck_with(working, given)?;
     let mut sited = given.map(|end| match end {
-        Given::Shape(found, side) => Sited::of(&deck, working.office(), found).map(|s| (s, *side)),
+        Given::Shape(found, side) => Sited::of(deck, office, found).map(|s| (s, *side)),
         Given::Point(..) => None,
     });
     if let [Some((first, a)), Some((second, b))] = &mut sited {
@@ -210,7 +230,7 @@ fn placed_ends(
                     SideArg::Auto if position == 0 => Side::Right,
                     SideArg::Auto => Side::Left,
                 };
-                let site = shape.site_towards(side, &at, || shapes_with_sites(&deck, working.office(), host))?;
+                let site = shape.site_towards(side, &at, || shapes_with_sites(deck, office, host))?;
                 let raw = shape.raw_id(&at)?;
                 ends.push(
                     shape

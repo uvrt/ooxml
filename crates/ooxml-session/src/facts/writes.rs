@@ -112,6 +112,7 @@ mod tests {
             stale: false,
             cache: None,
             warnings: Vec::new(),
+            near: None,
         };
         address_of(&rows, row, 0)
     }

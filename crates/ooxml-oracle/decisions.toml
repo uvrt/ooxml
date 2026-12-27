@@ -15,6 +15,10 @@ id = "anchor-centre-2026-12-04"
 reason = "anchorCtr moves a body's lines across the box as a block (observations/text-anchorctr-horizontal.json); main's ruling"
 
 [[decision]]
+id = "arguments-as-meant-2026-12-26"
+reason = "ppt_add_shape, ppt_add_picture and ppt_add_table take alt_text, written as ppt_set_shape writes it; ppt_add_table takes rows and columns from data where left out, and refuses more data than the size given (0.1 dropped the rest unsaid); ppt_add_connector glues an end on a group to the member facing the other end, or leaves a free end at the edge of a group without sites, as data.joined says (0.1 refused a group: PowerPoint moves a line with the member it is glued to, not with a group it names, powerpoint/observations/connector-group.json); round 80, args"
+
+[[decision]]
 id = "asset-search-many-2026-12-27"
 reason = "ppt_find_asset and word_find_asset take several searches in one call (queries, each answered under its own query, at most 12 and 100 assets a call) and a style (line, solid: told by the folders' names, else by ids, file names and keywords); the matches of a part of the words follow the whole ones with the words that matched; words for the kind of file (icon, outline, logo) are no longer required; what the limit leaves out is counted (more), and an empty answer names the catalogue's nearest or most used words. 0.1 took one query, all of whose words an asset had to match, and said nothing of what it left out; round 80, request 8, lane r80-icons, main's ruling"
 
@@ -335,6 +339,10 @@ id = "named-weights-drawn-2026-12-24"
 reason = "slide text in a family name that carries a weight (Open Sans Light, Semibold or SemiBold) is laid out, checked and drawn in one face, which one resolver answers (ooxml_fonts::FaceResolver): the deck's embedded face, the bundle's file or variable instance, the application's folder, the Office tables, the family's regular, Calibri; 0.1 measured such a name in one face and drew it in another. A run set bold in a weight with no bold of its own stays that cut; a family nobody holds is drawn in Calibri's stand-in, as it is measured; of two copies the bundle's draws; render and check say the stand-ins in one line; measured: powerpoint/observations/named-weight-files.json; production round 76"
 
 [[decision]]
+id = "near-keys-2026-12-26"
+reason = "a reference, a source or a read that names a row by a key no row has takes the one row whose key differs by leading zeros or a letter prefix alone (7 and 007, 12 and R-12; one of the two, never both), with a warning, and what a document keeps names the key found; several such rows are refused with them; exact keys first; writes, joins, compares and a sync by key stay exact (0.1 refused every such key); round 80, args"
+
+[[decision]]
 id = "no-bold-fact-2026-12-26"
 reason = "bold text in a face that has no bold of its own is told as no_bold, each face with the shapes and tables it is in: of every shape by check, of the shapes a changing call touched, and in one line of a render's warnings; from what decides how such text is drawn (bold-without-cut-2026-12-25). Not told: a face not known, and one of weight class 600 or more, which looks bold as it is; 0.1 had no such fact; round 80, lane r80-svg-reply, main's ruling"
 
@@ -539,6 +547,14 @@ id = "table-cell-default-text-2026-12-25"
 reason = "a table cell's text takes nothing of the presentation's defaultTextStyle, its paragraph properties neither, with a table style or none, with the master's otherStyle or none; where nothing else states them it is 18 pt, in the theme's body face and text colour (powerpoint/observations/text-superscript.json, cells), where 0.3.10 ended its chain with defaultTextStyle. Not changed, seen beside it: a cell without a table style takes neither the face nor the colour otherStyle states, ours both; round 79, lane r79-super, main's ruling"
 
 [[decision]]
+id = "table-merged-width-2026-12-26"
+reason = "the text of a table cell merged over columns is wrapped and drawn in the width of those columns together, as PowerPoint does (powerpoint/observations/table-row-heights.json: merged-narrow-first, merged-wide-first, merged-inside, merged-even; probes/table_row_heights_probe.py), where 0.3.10 took the first column's width times the number of columns; a row's height, its lines and what check and fit_rows say of it follow; round 80, lane r80-room, main's ruling"
+
+[[decision]]
+id = "table-row-spans-2026-12-26"
+reason = "a cell merged over rows whose text needs more than they give makes the last of them taller by what is lacking, once the other cells of those rows have grown them, the cells that end first before those that end below (powerpoint/observations/table-row-heights.json: rows-spanned, rows-spanned-tall-beside, spans-*; probes/table_row_heights_probe.py), where 0.3.10 drew such text past its cell; one function decides a row's height for the drawing, the layout, check, fit_rows and row_changes (ooxml_drawingml::layout::table::TableNeeds); measured on slides, Word's tables have their own; round 80, lane r80-room, main's ruling"
+
+[[decision]]
 id = "table-style-def-2026-12-04"
 reason = "a new table takes the deck's tableStyles def, as PowerPoint gives one (observations/table-insert.json); 0.1 always took Medium Style 2 - Accent 1; used by ooxml-tools-slides add_table since its measurement, registered with its first known difference (T5e-1)"
 
@@ -557,6 +573,10 @@ reason = "each text of a slide says style font-variant-ligatures:none, a span of
 [[decision]]
 id = "text-off-slide-2026-12-24"
 reason = "off_slide names a shape whose text runs past the slide's edge out of a box inside it (`text: true`, `past` as far as the text goes), not the box alone: a title that does not wrap ran off the slide and no fact said so; the text is where the layout the picture is drawn from puts its lines, from the first to the last that shows something (blank lines around them are not text), the tolerance the box's; vertical text and columns are judged by their box; production round 76, main's ruling 2026-12-24"
+
+[[decision]]
+id = "text-room-2026-12-26"
+reason = "a text that overflows says how much of it fits: room (characters as typed, a paragraph's end and a line break one each; lines; at, the size drawn) and cut, the characters past it, read off the lines laid out, so the text cut there fits; no_room says why none is told (a shape that grows with its text, stacked letters, not one line fits). It may be a line or two low where a paragraph mixes sizes and up to three where the text stands in columns. set_cells and ppt_set_text on cells tell the rows whose drawn height their text changed (row_changes: height, was, set_by, next, cut; 40 a table), set_cells takes fit_rows and then answers without the table, and ppt_read_slides has detail room, with targets and size: an estimate before writing, from the text there now or a sample sentence. 0.1 had none of these; definitions ppt_edit_table and ppt_read_slides; round 80, lane r80-room, main's ruling"
 
 [[decision]]
 id = "text-spacing-2026-12-25"

@@ -830,6 +830,16 @@ pub struct Table {
     pub meta: Meta,
 }
 
+impl Table {
+    /// The width, EMU, of a cell at `column` (from 0) spanning `span` columns: theirs added up,
+    /// however unequal (`powerpoint/observations/table-row-heights.json`: `merged-*`).
+    #[must_use]
+    pub fn cell_width(&self, column: usize, span: i64) -> f64 {
+        let span = usize::try_from(span).unwrap_or(1).max(1);
+        self.columns.iter().skip(column).take(span).sum()
+    }
+}
+
 /// A group: children mapped from its child space onto its box.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Group {

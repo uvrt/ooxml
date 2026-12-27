@@ -22,10 +22,10 @@ pub struct AddTable {
     /// Position and size.
     #[arg(rename = "box")]
     pub box_: Bounds,
-    /// 1-200. Default fits from.
+    /// 1-200. Default fits data or from.
     #[arg(minimum = 1, maximum = 200)]
     pub rows: Option<i64>,
-    /// 1-50. Default fits from.
+    /// 1-50. Default fits data or from.
     #[arg(minimum = 1, maximum = 50, names_as = "from_columns")]
     pub columns: Option<i64>,
     /// Cell texts, row by row; may be shorter than the table.
@@ -53,6 +53,8 @@ pub struct AddTable {
     pub ref_: Option<String>,
     /// Shape name.
     pub name: Option<String>,
+    /// Alt text.
+    pub alt_text: Option<String>,
     /// Add nothing: row heights, pages of h (0: content area), header repeated.
     pub measure: Option<bool>,
     /// Rows past the page go on new slides after it, same box.

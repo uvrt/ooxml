@@ -321,6 +321,7 @@ pub fn read_region<'r>(on: TableReading<'r>, region: &'r Region) -> Result<Table
             kind: "table",
             column: None,
             positions,
+            near: Vec::new(),
         },
         cells,
         on,

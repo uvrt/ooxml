@@ -182,6 +182,7 @@ fn written(field: &str, start: usize, address: &str, text: &str, record: Map<Str
         record,
         brief,
         markdown: None,
+        note: None,
     }
 }
 
