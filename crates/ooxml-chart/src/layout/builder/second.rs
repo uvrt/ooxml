@@ -203,14 +203,14 @@ impl<'a> Builder<'a> {
         (own + gap, gap)
     }
 
-    /// Whether the first pair has an axis under the plot: not deleted, nor over it.
+    /// Whether the first pair has an axis line under the plot: not deleted, drawn, nor over it.
     fn first_line_under(&self) -> bool {
         let axis = if self.horizontal() {
             self.value_axis()
         } else {
             self.category_axis()
         };
-        axis.is_some_and(|a| !a.delete && !self.at_far_end(a))
+        axis.is_some_and(|a| !a.delete && !self.at_far_end(a) && self.axis_outline(a.outline.as_ref()).is_some())
     }
 
     /// The second value axis, drawn: its line, ticks and labels.

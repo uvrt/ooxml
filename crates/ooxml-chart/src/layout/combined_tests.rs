@@ -81,7 +81,7 @@ pub(super) fn words(laid: &Laid) -> Vec<(String, f64, f64)> {
 }
 
 /// Every filled box and marker: `(fill, left, top, right, bottom)`, points.
-fn boxes(laid: &Laid) -> Vec<(String, [f64; 4])> {
+pub(super) fn boxes(laid: &Laid) -> Vec<(String, [f64; 4])> {
     laid.elements
         .iter()
         .filter_map(|e| match e {
@@ -116,7 +116,7 @@ pub(super) fn lines(laid: &Laid) -> Vec<(String, [f64; 4])> {
         .collect()
 }
 
-fn legend_of(xml: &str) -> Vec<String> {
+pub(super) fn legend_of(xml: &str) -> Vec<String> {
     let [powerpoint, word] = [&POWERPOINT, &WORD].map(|rules| legend_by(xml, rules));
     assert_eq!(powerpoint, word);
     powerpoint
