@@ -34,7 +34,8 @@ pub fn edit_chart_read(args: &EditChart, host: &impl GraphicHost) -> Result<Done
         Err(why) => return Err(not_supported(args, &why.said("read"))),
     };
     let words = host.words();
-    match chart_read_json(&graphic.frame, &graphic.package, &graphic.chart, &graphic.root, &words) {
+    let seen = crate::dots::seen(&graphic.root);
+    match chart_read_json(&graphic.frame, &graphic.package, &graphic.chart, &seen, &words) {
         Ok(mut data) => {
             // the record the chart part keeps of where its values came from (`_read_record`)
             if let (Some(found), Value::Object(map)) = (
@@ -188,6 +189,9 @@ pub fn planner<'a, E>(
             Ok(data) => data,
             Err(why) => return Err(not_supported(args, &why)),
         };
+        if let Some(refusal) = crate::dots::taken_apart(args, &root) {
+            return Err(refusal);
+        }
         match edit(&data, &root, lang) {
             Ok(edit) => Ok(edit),
             Err(stop) => Err(stop.refusal(args)),
@@ -200,7 +204,7 @@ pub fn planner<'a, E>(
 fn chart_data_of(found: &Found, action: &str) -> Result<(ChartData, Arc<Element>), String> {
     match found {
         Ok(graphic) => chart_data(&graphic.root)
-            .map(|data| (data, Arc::clone(&graphic.root)))
+            .map(|data| (data, crate::dots::seen(&graphic.root)))
             .map_err(|_| "edit_chart: a chart whose data the model cannot read".to_owned()),
         Err(why) => Err(why.said(action)),
     }

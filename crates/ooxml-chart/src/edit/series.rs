@@ -321,7 +321,12 @@ fn new_series(
             None => plot_marker,
         };
     let mut element = Owned::open(template);
+    // (the line from the axis to a dot is the chart's: every series has it)
+    let joined = dot && child(template, "errBars").is_some_and(crate::dots::to_axis);
     for tag in ["spPr", "dPt", "trendline", "errBars", "extLst", "explosion"] {
+        if tag == "errBars" && joined {
+            continue;
+        }
         for at in element.places(tag).into_iter().rev() {
             element.remove(at);
         }

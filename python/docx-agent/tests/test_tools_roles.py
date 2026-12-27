@@ -140,6 +140,7 @@ def test_a_reviewer_is_sent_the_reading_tools_the_list_actions_and_comments(box)
         assert _enum(sent[name]) == ["list"], name
     assert _enum(sent["word_styles"]) == ["list", "describe"]
     assert _enum(sent["edit_chart"]) == ["read"]
+    assert not {"orientation", "connector"} & set(sent["edit_chart"]["input_schema"]["properties"])
     assert _enum(sent["word_comments"]) == ["list", "add", "reply", "edit"]
     assert {n for n, d in sent.items() if d["strict"]} == {"word_comments", "word_changes",
                                                            "word_notes"}

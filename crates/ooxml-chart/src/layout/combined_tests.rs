@@ -22,7 +22,7 @@ fn numbers(values: &[f64]) -> String {
 }
 
 /// A series named `S{index}` of `values` over A, B, C (a scatter's over 1, 2, 3), with `parts`.
-fn series(kind: &str, index: usize, values: &[f64], parts: &str) -> String {
+pub(super) fn series(kind: &str, index: usize, values: &[f64], parts: &str) -> String {
     let data = if kind == "scatterChart" {
         let x = numbers(&[1.0, 2.0, 3.0]);
         format!("<c:xVal>{x}</c:xVal><c:yVal>{}</c:yVal>", numbers(values))
@@ -35,7 +35,7 @@ fn series(kind: &str, index: usize, values: &[f64], parts: &str) -> String {
     )
 }
 
-fn plot(kind: &str, way: &str, vary: &str, series: &str, axes: (u8, u8)) -> String {
+pub(super) fn plot(kind: &str, way: &str, vary: &str, series: &str, axes: (u8, u8)) -> String {
     let bars = if kind == "barChart" {
         format!(r#"<c:barDir val="{way}"/><c:grouping val="clustered"/>"#)
     } else {
@@ -46,23 +46,23 @@ fn plot(kind: &str, way: &str, vary: &str, series: &str, axes: (u8, u8)) -> Stri
 }
 
 /// An axis `own` crossing `other`: `more` its scaling's limits, `rest` what follows.
-fn axis(kind: &str, own: u8, other: u8, delete: bool, crosses: &str, more: &str) -> String {
+pub(super) fn axis(kind: &str, own: u8, other: u8, delete: bool, crosses: &str, more: &str) -> String {
     let delete = u8::from(delete);
     format!(
         r#"<c:{kind}><c:axId val="{own}"/><c:scaling><c:orientation val="minMax"/>{more}</c:scaling><c:delete val="{delete}"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:crossAx val="{other}"/><c:crosses val="{crosses}"/></c:{kind}>"#
     )
 }
 
-fn space(body: &str, legend: &str) -> String {
+pub(super) fn space(body: &str, legend: &str) -> String {
     format!(
         r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart><c:autoTitleDeleted val="1"/><c:plotArea><c:layout/>{body}</c:plotArea>{legend}</c:chart></c:chartSpace>"#
     )
 }
 
-const FIXED: &str = r#"<c:varyColors val="0"/>"#;
+pub(super) const FIXED: &str = r#"<c:varyColors val="0"/>"#;
 
 /// Every text drawn: `(text, left, centre down)`, points.
-fn words(laid: &Laid) -> Vec<(String, f64, f64)> {
+pub(super) fn words(laid: &Laid) -> Vec<(String, f64, f64)> {
     laid.elements
         .iter()
         .filter_map(|e| match e {
@@ -99,7 +99,7 @@ fn boxes(laid: &Laid) -> Vec<(String, [f64; 4])> {
 }
 
 /// Every straight line: `(colour and width, left, top, right, bottom)`, points.
-fn lines(laid: &Laid) -> Vec<(String, [f64; 4])> {
+pub(super) fn lines(laid: &Laid) -> Vec<(String, [f64; 4])> {
     laid.elements
         .iter()
         .filter_map(|e| match e {

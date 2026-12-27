@@ -93,6 +93,24 @@ pub enum SeriesType {
     Line,
 }
 
+/// Which way a dot chart runs.
+#[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Orientation {
+    /// Categories along the bottom.
+    Vertical,
+    /// Categories down the side.
+    Horizontal,
+}
+
+/// The line to a dot chart's dots.
+#[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConnectorArg {
+    /// From the axis to each dot.
+    Axis,
+    /// Between a category's lowest and highest dot.
+    Range,
+}
+
 /// An axis by its name.
 #[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ChartAxis {
@@ -379,6 +397,10 @@ pub struct EditChart {
     pub date_format: Option<String>,
     /// How null values draw; span joins lines across. New charts: gap.
     pub blanks: Option<Blanks>,
+    /// add dot; horizontal: category names down the side.
+    pub orientation: Option<Orientation>,
+    /// add dot: a line from the axis to each dot, or from a category's lowest dot to its highest.
+    pub connector: Option<ConnectorArg>,
 }
 
 impl EditChart {

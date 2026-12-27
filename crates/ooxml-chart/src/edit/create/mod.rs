@@ -18,7 +18,7 @@
 //! same serials in that format, and the category axis shows them through it (`c:numFmt`
 //! source-linked), staying a text axis (`c:auto` 0), so every category is one band.
 
-mod parts;
+pub(crate) mod parts;
 mod placed;
 mod space;
 
@@ -27,6 +27,7 @@ pub use placed::{
 };
 
 use super::DataError;
+use crate::dots::Connector;
 
 /// The kinds of chart a new one is (`CHART_KINDS`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -258,6 +259,10 @@ pub struct NewChart {
     pub reversed: bool,
     /// The value axis' major gridlines.
     pub gridlines: bool,
+    /// A dot chart lies down: its categories down the side, its values along the bottom.
+    pub lying: bool,
+    /// The line to a dot chart's dots.
+    pub connector: Option<Connector>,
 }
 
 /// At most this many series (`chart_data`).
@@ -320,6 +325,16 @@ impl NewChart {
         }
         if self.series.iter().all(|s| s.line == Some(true)) {
             return refuse("every series is a line: make it a line chart".to_owned());
+        }
+        if self.kind != NewKind::Dot && (self.lying || self.connector.is_some()) {
+            return refuse("orientation and connector are a dot chart's".to_owned());
+        }
+        if self.connector == Some(Connector::Range) && self.series.len() < 2 {
+            return refuse(
+                "connector range runs between the lowest and highest dot of a category: it needs two series or more; \
+                 axis runs from the axis to each dot"
+                    .to_owned(),
+            );
         }
         if self.reversed && self.kind == NewKind::Pie {
             return refuse("a pie chart has no category axis to reverse".to_owned());

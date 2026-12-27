@@ -434,7 +434,11 @@ fn chart_text(deck: &Deck, part: &str, chart: &Element) -> Option<String> {
         return Some("chart, 0 series".into());
     };
     let kind = if is_dot(root) {
-        "dot".to_owned()
+        if ooxml_chart::dots::lies(root) {
+            "horizontal dot".to_owned()
+        } else {
+            "dot".to_owned()
+        }
     } else {
         data.types.first().cloned().unwrap_or_else(|| "chart".into())
     };
