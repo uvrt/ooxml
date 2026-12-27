@@ -245,9 +245,13 @@ impl<'a> Builder<'a> {
             .map(|(v, text)| (self.value_to_y(rect, *v, scale), text.clone()))
             .collect();
         if far {
-            self.labels_down_right(rect, &placed, font);
+            self.named(self.labels_of(Some(axis)), None, |b| {
+                b.labels_down_right(rect, &placed, font)
+            });
         } else {
-            self.labels_down_left(rect, &placed, font, Some(at));
+            self.named(self.labels_of(Some(axis)), None, |b| {
+                b.labels_down_left(rect, &placed, font, Some(at));
+            });
         }
     }
 
@@ -285,16 +289,17 @@ impl<'a> Builder<'a> {
         } else {
             at
         };
-        match &across.numbers {
+        let part = self.labels_of(Some(across.axis));
+        self.named(part, None, |b| match &across.numbers {
             Some((scale, ticks)) => {
                 let placed: Vec<(f64, String)> = ticks
                     .iter()
-                    .map(|(v, text)| (self.to_position(Along::X, rect, *v, *scale), text.clone()))
+                    .map(|(v, text)| (b.to_position(Along::X, rect, *v, *scale), text.clone()))
                     .collect();
-                self.labels_along_bottom(&placed, &across.font, labels_at, None, true);
+                b.labels_along_bottom(&placed, &across.font, labels_at, None, true);
             }
-            None => self.category_labels_along(rect, names, &across.font, labels_at, true),
-        }
+            None => b.category_labels_along(rect, names, &across.font, labels_at, true),
+        });
     }
 
     /// The right band a second value axis takes, and the room one at the left does.

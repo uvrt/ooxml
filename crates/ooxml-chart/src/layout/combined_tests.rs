@@ -520,3 +520,38 @@ fn an_error_stated_as_no_number_is_not_drawn() {
         assert_eq!(on_an_automatic_axis(&VALUES, &bars).1, 4, "{stated}");
     }
 }
+
+/// Every text drawn says which part of the chart it is, in the order drawn, its series by its
+/// `c:idx` and its axis by its place: what a reader of the layout names it by.
+#[test]
+fn every_text_says_what_it_is() {
+    use super::parts::ChartPart;
+    let labels = r#"<c:dLbls><c:showVal val="1"/></c:dLbls>"#;
+    let bars = series("barChart", 4, &[3.0, 5.0, 4.0], labels);
+    let line = series("lineChart", 7, &[30.0, 50.0, 40.0], "");
+    let body = plot("barChart", "col", FIXED, &bars, (1, 2))
+        + &plot("lineChart", "", FIXED, &line, (3, 4))
+        + &axis("catAx", 1, 2, false, "autoZero", "")
+        + &axis("valAx", 2, 1, false, "autoZero", "")
+        + &axis("valAx", 4, 3, false, "max", "")
+        + &axis("catAx", 3, 4, true, "autoZero", "");
+    let laid = laid_by(
+        &space(&body, r#"<c:legend><c:legendPos val="b"/></c:legend>"#),
+        &POWERPOINT,
+    );
+    let texts = |e: &Element| matches!(e, Element::Shape(s) if s.text.is_some());
+    assert_eq!(laid.elements.iter().filter(|e| texts(e)).count(), laid.texts.len());
+    assert!(laid.texts.iter().all(|t| texts(&laid.elements[t.element])));
+    let of = |wanted: &dyn Fn(&ChartPart) -> bool| laid.texts.iter().filter(|t| wanted(&t.part)).count();
+    let axis_labels = |place| of(&|p| matches!(p, ChartPart::AxisLabel { axis, .. } if *axis == Some(place)));
+    assert_eq!(axis_labels(0), 3);
+    assert!(axis_labels(1) > 2 && axis_labels(2) > 2);
+    assert_eq!(axis_labels(3), 0);
+    let label = |point| ChartPart::Label { series: Some(4), point };
+    assert_eq!([0, 1, 2].map(|n| of(&|p| *p == label(n))), [1, 1, 1]);
+    let entry = |series| ChartPart::Legend {
+        series: Some(series),
+        point: None,
+    };
+    assert_eq!([4, 7].map(|n| of(&|p| *p == entry(n))), [1, 1]);
+}

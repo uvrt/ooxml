@@ -75,13 +75,17 @@ impl<'a> Builder<'a> {
                     .iter()
                     .map(|(v, t)| (self.value_to_x(rect, *v, scale), t.clone()))
                     .collect();
-                self.labels_along_bottom(&placed, value_font, rect.bottom, None, true);
+                self.named(self.labels_of(value_axis), None, |b| {
+                    b.labels_along_bottom(&placed, value_font, rect.bottom, None, true);
+                });
             } else {
                 let placed: Vec<(f64, String)> = tick_texts
                     .iter()
                     .map(|(v, t)| (self.value_to_y(rect, *v, scale), t.clone()))
                     .collect();
-                self.labels_down_left(rect, &placed, value_font, None);
+                self.named(self.labels_of(value_axis), None, |b| {
+                    b.labels_down_left(rect, &placed, value_font, None);
+                });
             }
         }
         if !labels_shown(category_axis) || categories.is_empty() {
@@ -106,12 +110,16 @@ impl<'a> Builder<'a> {
             // beside the category axis where it crosses (chart-bar-axis-labels-2026-12-09)
             let axis_x = (self.rules.bar_labels_at_axis && !self.is_three_d())
                 .then(|| self.category_axis_position(rect, scale, category_axis, true));
-            self.labels_down_left(rect, &placed, category_font, axis_x);
+            self.named(self.labels_of(category_axis), None, |b| {
+                b.labels_down_left(rect, &placed, category_font, axis_x);
+            });
             return;
         }
         let axis_y = self.category_axis_position(rect, scale, category_axis, true);
         let in_band = (axis_y - rect.bottom).abs() < 0.01;
-        self.category_labels_along(rect, categories, category_font, axis_y, in_band);
+        self.named(self.labels_of(category_axis), None, |b| {
+            b.category_labels_along(rect, categories, category_font, axis_y, in_band);
+        });
     }
 
     /// Category names along a horizontal line at `axis_y`: on their points, or wrapped in
@@ -163,10 +171,11 @@ impl<'a> Builder<'a> {
         let box_ = font.box_for(labels.iter().map(|(_, t)| t.as_str()));
         let radians = ROTATED_LABEL_DEGREES.to_radians();
         let (cos, sin) = (radians.cos(), radians.sin());
-        for (position, text) in labels {
+        for (at, (position, text)) in labels.iter().enumerate() {
             if text.is_empty() {
                 continue;
             }
+            self.nth_label(at);
             let width = font.width(text) + box_.size;
             let height = box_.line_height() * 1.5;
             let overhang = if text.ends_with(LABEL_ELLIPSIS) {
@@ -181,6 +190,7 @@ impl<'a> Builder<'a> {
             let centre_x = position + ROTATED_LABEL_OFFSET_X_PT - turned_x;
             let centre_y = axis_y + rotated_label_anchor(&box_) - turned_y;
             let body = self.label_body(text, font, "r", None);
+            self.note_text();
             self.elements.push(Element::Shape(Box::new(Shape {
                 transform: Transform {
                     rotation: ROTATED_LABEL_DEGREES,
@@ -206,10 +216,11 @@ impl<'a> Builder<'a> {
         let box_ = font.box_;
         let edge = axis_x.unwrap_or(rect.left);
         let width = edge - self.frame.left - box_.descent - VALUE_LABEL_GAP_EM * box_.size;
-        for (y, text) in labels {
+        for (index, (y, text)) in labels.iter().enumerate() {
             if text.is_empty() {
                 continue;
             }
+            self.nth_label(index);
             let body = self.label_body(text, font, "r", None);
             self.text(body, self.frame.left, width, y + box_.ink_centre(), &box_);
         }
@@ -220,10 +231,11 @@ impl<'a> Builder<'a> {
         let box_ = font.box_;
         let left = rect.right + box_.descent + VALUE_LABEL_GAP_EM * box_.size;
         let width = py_max(self.frame.right - left, box_.size);
-        for (y, text) in labels {
+        for (index, (y, text)) in labels.iter().enumerate() {
             if text.is_empty() {
                 continue;
             }
+            self.nth_label(index);
             let body = self.label_body(text, font, "l", None);
             self.text(body, left, width, y + box_.ink_centre(), &box_);
         }
@@ -245,10 +257,11 @@ impl<'a> Builder<'a> {
     ) {
         let box_ = font.box_;
         let baseline = axis_y + box_.ascent + self.label_drop(font);
-        for (position, text) in labels {
+        for (at, (position, text)) in labels.iter().enumerate() {
             if text.is_empty() {
                 continue;
             }
+            self.nth_label(at);
             let (left, box_width, lines) = if centred {
                 let span = font.width(text) + box_.size;
                 (position - span / 2.0, span, vec![text.clone()])
@@ -300,7 +313,9 @@ impl<'a> Builder<'a> {
                 let Some(geometry) = self.label_anchor(rect, series, spot, scale, horizontal) else {
                     continue;
                 };
-                self.place_label(&text, &labels, geometry, None, None);
+                self.named(item.label_at(point), labels.fill.clone(), |b| {
+                    b.place_label(&text, &labels, geometry, None, None);
+                });
             }
         }
     }

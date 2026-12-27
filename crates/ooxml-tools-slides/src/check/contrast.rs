@@ -28,16 +28,24 @@
 //!   is beneath the table where the cell is drawn ([`tables`]).
 //!
 //! Every text is weighed by [`Weigher::weigh`] from what [`Text`] says of it: its runs' colours
-//! and sizes, and what of its own is drawn behind it. A holder of text not weighed yet (a chart)
-//! is weighed by giving its texts so.
+//! and sizes, and what of its own is drawn behind it.
+//!
+//! - a chart's texts are held to what the chart draws beneath them ([`charts`]), a diagram's to
+//!   its stored drawing ([`diagrams`]), alike ones of one chart or diagram one entry
+//!   ([`alike`]); a chart that is not laid out and a diagram without a stored drawing are one
+//!   entry each among those not measured.
 //!
 //! One entry per shape or cell, its worst run. Text whose background cannot be told is not among
 //! the measured: it is listed and counted apart (`contrast_unknown`).
-//! Left out: chart and diagram text (a changing call says so, `crate::checks`), a text colour's
-//! own transparency.
+//! Left out: what a chart's layout does not draw (a data table, a second pair's axis titles), a
+//! text colour's own transparency.
 //!
 //! Must not: paint, sample a render, read a picture itself, or resolve a colour itself (the resolver's).
 
+mod alike;
+mod charts;
+mod covers;
+mod diagrams;
 mod tables;
 mod templates;
 
@@ -57,10 +65,14 @@ use ooxml_slides_layout::items::Rect;
 use ooxml_slides_layout::resolve::{Element, Kind, Layer, Paint, ResolvedSlide};
 use ooxml_slides_layout::{resolve_slide, text_inks, Fitting, SheetContext};
 use ooxml_tools::ToolError;
+use ooxml_xml::view::{attr, child};
 use serde_json::{Map, Value};
-use std::cell::OnceCell;
+use std::cell::{Cell as Flag, OnceCell, RefCell};
 use std::collections::HashMap;
+use std::rc::Rc;
 use templates::Templates;
+
+pub(crate) use alike::Scope;
 
 /// The texts listed per slide, lowest first; `contrast_left_out` counts the rest.
 const PER_SLIDE: usize = 12;
@@ -76,6 +88,12 @@ background; a gradient's worst stop; alpha blended); large text (18 pt, 14 pt bo
 /// Said after [`NOTE`] where an entry was held to a picture.
 const SAMPLED: &str = "; sampled: over a picture, an estimate: the text's box in cells, behind the \
 mean colour of the worst but one in ten; to fix, give the text's shape a fill or change the text's colour";
+
+/// Said after [`NOTE`] where a chart's or a diagram's text is listed.
+pub(crate) const CHARTED: &str = "; a chart's text (part) is held to what the chart draws behind it: label:<series>/<point>, \
+legend:<n>, axis:<name>, counted from 0 as edit_chart counts; count: alike ones (the first is named), of: out of all of that part; \
+fix colours all the text of its kind and reads behind each; no fix: no one colour reads behind them all: change the fill \
+behind these or move the labels. No tool colours a diagram's text";
 
 /// Said with the texts not measured.
 const UNKNOWN_NOTE: &str = "contrast_unknown: not measured, not known to be low: over names a chart, \
@@ -111,11 +129,48 @@ pub(crate) struct Contrast {
     pub large: bool,
     /// The cells below the threshold and the cells there are, for text over a picture.
     pub sampled: Option<(usize, usize)>,
+    /// A chart's text: which it is (`label:0/2`).
+    pub part: String,
+    /// A chart's or a diagram's text: what it is alike others by.
+    pub scope: Option<Scope>,
+    /// How many alike ones it stands for, and how many texts their part has.
+    pub count: usize,
+    pub of: usize,
+    /// The call that makes it read.
+    pub fix: Option<Value>,
+    /// Whether it stands for all the text of a chart or a diagram that is not measured.
+    pub whole: bool,
 }
 
 impl Contrast {
-    /// Whether `other` is this text, as hard to read for the same reason.
+    /// The text of the chart or diagram (`what`) at `address`, none of it measured.
+    pub fn unmeasured(address: String, what: &str) -> Contrast {
+        Contrast {
+            shape: address,
+            text: format!("the {what}'s own text"),
+            behind: UNKNOWN.to_owned(),
+            over: what.to_owned(),
+            whole: true,
+            ..Contrast::default()
+        }
+    }
+
+    /// Whether `other`, of the same chart or diagram, is as hard to read for the same reason.
+    pub fn alike(&self, other: &Contrast) -> bool {
+        self.scope == other.scope
+            && self.colour == other.colour
+            && self.behind == other.behind
+            && self.over == other.over
+            && self.large == other.large
+            && self.ratio == other.ratio
+    }
+
+    /// Whether `other` is this text, as hard to read for the same reason (of a chart's or a
+    /// diagram's, whatever it says now).
     pub fn same(&self, other: &Contrast) -> bool {
+        if self.scope.is_some() || other.scope.is_some() {
+            return self.shape == other.shape && self.alike(other);
+        }
         let what = |c: &Contrast| (c.ratio, c.large, c.ratio.is_none().then(|| c.over.clone()));
         self.shape == other.shape
             && self.text == other.text
@@ -127,8 +182,17 @@ impl Contrast {
     pub fn to_json(&self) -> Map<String, Value> {
         let mut out = Map::new();
         out.insert("shape".into(), Value::from(self.shape.clone()));
+        if !self.part.is_empty() {
+            out.insert("part".into(), Value::from(self.part.clone()));
+        }
+        if self.of > 1 {
+            out.insert("count".into(), Value::from(self.count));
+        }
+        if self.of > self.count {
+            out.insert("of".into(), Value::from(self.of));
+        }
         out.insert("text".into(), Value::from(quoted(&self.text)));
-        // (a chart whose own text is not weighed has no one colour)
+        // (a chart or diagram that is not measured has no one colour)
         if !self.colour.is_empty() {
             out.insert("color".into(), Value::from(self.colour.clone()));
         }
@@ -145,6 +209,9 @@ impl Contrast {
         }
         if let Some((below, all)) = self.sampled {
             out.insert("sampled".into(), Value::from(format!("{below} of {all} cells below")));
+        }
+        if let Some(fix) = &self.fix {
+            out.insert("fix".into(), fix.clone());
         }
         out
     }
@@ -173,15 +240,21 @@ pub(crate) fn contrast_json(
 ) -> Result<Map<String, Value>, ToolError> {
     let weigher = Weigher::new(call.deck, call.measuring(), minimum, call.checking.pictures, cancel);
     let (mut measured, mut unknown) = (Listed::default(), Listed::default());
-    let mut sampled = false;
+    let (mut sampled, mut charted) = (false, false);
     for entry in ids.iter().filter_map(|id| call.deck.slide(*id)) {
         let found = weigher.slide(entry);
         super::stopped(cancel, "check")?;
         sampled |= found.measured.iter().take(PER_SLIDE).any(|c| c.sampled.is_some());
+        charted |= found.measured.iter().take(PER_SLIDE).any(|c| c.scope.is_some());
         measured.add(&found.measured, PER_SLIDE);
         unknown.add(&found.unknown, UNKNOWN_PER_SLIDE);
     }
-    let note = format!("{NOTE}{}{}", minimum.large_said(), if sampled { SAMPLED } else { "" });
+    let note = format!(
+        "{NOTE}{}{}{}",
+        minimum.large_said(),
+        if sampled { SAMPLED } else { "" },
+        if charted { CHARTED } else { "" }
+    );
     let mut out = Map::new();
     if measured.entries.is_empty() {
         out.insert("contrast".into(), Value::from(Vec::<Value>::new()));
@@ -229,6 +302,8 @@ pub(crate) enum Beneath {
     Picture(Box<Placed>),
     /// A graphic frame, or a picture with nothing to look at: what it shows cannot be told.
     Opaque,
+    /// Drawn with these colours behind the text's cells that are so marked.
+    Cut(Vec<Candidate>, Vec<bool>),
     /// A connector: not weighed.
     Passed,
 }
@@ -265,8 +340,12 @@ struct Text<'t> {
     runs: Vec<Drawn<'t>>,
     scale: f64,
     own: &'t [Beneath],
+    /// What an entry calls its own.
+    named: &'static str,
     centre: Option<(f64, f64)>,
     area: &'t dyn Fn() -> Option<Rect>,
+    /// The cells it is cut in, where its own are cut so ([`Beneath::Cut`]).
+    cells: Option<&'t dyn Fn() -> Vec<Rect>>,
 }
 
 /// What weighs the texts of one version of a deck, slide by slide: how the call measures it, the
@@ -277,6 +356,8 @@ pub(crate) struct Weigher<'d> {
     minimum: MinContrast,
     samples: Samples<'d>,
     templates: Templates<'d>,
+    /// The charts of the slide weighed last, ready to weigh.
+    charts: RefCell<charts::Kept>,
 }
 
 impl<'d> Weigher<'d> {
@@ -293,7 +374,18 @@ impl<'d> Weigher<'d> {
             minimum,
             samples: Samples::new(deck, pictures, cancel),
             templates: Templates::new(deck, measuring.office),
+            charts: RefCell::default(),
         }
+    }
+
+    /// Take the charts `other` laid out last whose part its version and this one have alike, for
+    /// a slide that shows them the same but for their frames (its colours, faces and size of text).
+    pub fn take_charts(&self, other: &Weigher<'_>) {
+        let (own, theirs) = (self.deck.package(), other.deck.package());
+        let same = |part: &str| matches!((own.part(part), theirs.part(part)), (Some(a), Some(b)) if a.same(b));
+        let alike = other.charts.borrow();
+        let alike = alike.iter().filter(|((part, ..), _)| same(part));
+        *self.charts.borrow_mut() = alike.map(|(key, chart)| (key.clone(), Rc::clone(chart))).collect();
     }
 
     /// The texts of the slide `entry` below the minimum; none where it cannot be resolved.
@@ -334,6 +426,7 @@ impl<'d> Weigher<'d> {
                 .copied()
         };
         let tables = tables::Tables::new(self, of);
+        let charts = charts::Charts::new(self, of);
         for shape in of.sheet.shapes().iter().filter(|s| s.kind() != "grpSp") {
             let address = format!("{}.{}", of.entry.id, shape.local.as_deref().unwrap_or_default());
             let bounds = drawn_bounds(of.context, &shape.path);
@@ -350,12 +443,28 @@ impl<'d> Weigher<'d> {
                             runs,
                             scale,
                             own: &what,
+                            named: "fill",
                             centre: shape_centre(bounds),
                             area: &area,
+                            cells: None,
                         });
                     });
                 }
-                "graphicFrame" => tables.texts(shape, element, &address, &mut weigh),
+                "graphicFrame" => {
+                    tables.texts(shape, element, &address, &mut weigh);
+                    if let (Some(element), Some(graphic)) = (element, graphic_of(shape.element)) {
+                        let low = match &element.kind {
+                            Kind::Diagram(look) if look.stored => {
+                                let behind = (beneath.as_slice(), &background);
+                                Some(diagrams::low(self, of, (element, look), &address, behind))
+                            }
+                            Kind::Frame(what) if what == "chart" => charts.low(shape, &address, &beneath, &background),
+                            _ => None,
+                        };
+                        let low = low.unwrap_or_else(|| vec![Contrast::unmeasured(address.clone(), graphic)]);
+                        low.into_iter().for_each(|contrast| found.add(Some(contrast)));
+                    }
+                }
                 _ => {}
             }
             let [what] = what;
@@ -380,9 +489,12 @@ impl<'d> Weigher<'d> {
     /// `text`'s worst run against what is behind it: its own, then what is `beneath` it, then the
     /// `background`; `None` where every run reads.
     fn weigh(&self, text: &Text<'_>, beneath: &[Layered], background: &Beneath) -> Option<Contrast> {
-        let cut = OnceCell::new();
+        let (cut, pictured) = (OnceCell::new(), Flag::new(false));
         let look_at = |picture: &Placed| {
             let cells = cut.get_or_init(|| {
+                if let Some(cells) = text.cells {
+                    return cells();
+                }
                 let smallest = text
                     .runs
                     .iter()
@@ -392,10 +504,13 @@ impl<'d> Weigher<'d> {
                 let line = if smallest.is_finite() { smallest } else { 18.0 } * LINE * EMU_PER_POINT;
                 (text.area)().map(|area| cells(area, line)).unwrap_or_default()
             });
-            self.samples.seen(picture, cells)
+            let seen = self.samples.seen(picture, cells);
+            pictured.set(pictured.get() || matches!(seen, Seen::Cells(_)));
+            seen
         };
         let weighed = Weighed {
             own: text.own,
+            named: text.named,
             centre: text.centre,
             beneath,
             background,
@@ -426,7 +541,8 @@ impl<'d> Weigher<'d> {
                 source: source.clone(),
                 over: held.over.to_owned(),
                 large: ooxml_colour::wcag::is_large(size, run.bold),
-                sampled: held.sampled,
+                sampled: held.sampled.filter(|_| pictured.get()),
+                ..Contrast::default()
             };
             worst = Some((key, found));
         }
@@ -541,6 +657,8 @@ fn drawn_size(run: &Drawn<'_>, scale: f64) -> f64 {
 /// shapes beneath it (back to front) and the slide's background.
 pub(crate) struct Weighed<'a> {
     pub own: &'a [Beneath],
+    /// What an entry calls its own.
+    pub named: &'static str,
     pub centre: Option<(f64, f64)>,
     pub beneath: &'a [Layered],
     pub background: &'a Beneath,
@@ -553,7 +671,7 @@ pub(crate) enum Under {
     Unknown,
     /// The colours that may be drawn there.
     Colours(Vec<String>),
-    /// Over a picture: what is behind each of the text's cells.
+    /// Over a picture, or partly over something of a chart: what is behind each of the text's cells.
     Cells(Vec<Cell>),
 }
 
@@ -571,6 +689,8 @@ enum Stacked {
     Flat(Vec<Candidate>),
     /// A picture: one colour a cell.
     Cells(Vec<Candidate>),
+    /// The same colours behind some cells, nothing behind the others.
+    Cut(Vec<Candidate>, Vec<bool>),
 }
 
 impl Stacked {
@@ -579,6 +699,8 @@ impl Stacked {
         match self {
             Stacked::Flat(colours) => colours,
             Stacked::Cells(cells) => cells.get(at..=at).unwrap_or_default(),
+            Stacked::Cut(colours, covered) if covered.get(at) == Some(&true) => colours,
+            Stacked::Cut(..) => &[],
         }
     }
 }
@@ -599,6 +721,15 @@ impl Stack<'_> {
             Beneath::Opaque => return (!centred).then_some(false),
             Beneath::Colours(colours) if colours.is_empty() || !centred => return Some(false),
             Beneath::Colours(colours) => (Stacked::Flat(colours.clone()), opaque(colours)),
+            Beneath::Cut(colours, covered) => {
+                let all = covered.iter().all(|c| *c);
+                let layer = if all {
+                    Stacked::Flat(colours.clone())
+                } else {
+                    Stacked::Cut(colours.clone(), covered.clone())
+                };
+                (layer, all && opaque(colours))
+            }
             Beneath::Picture(picture) => match (self.look)(picture) {
                 Seen::Untold => return (!centred).then_some(false),
                 Seen::Nothing => return Some(false),
@@ -617,7 +748,7 @@ impl Stack<'_> {
     fn gather(&mut self, weighed: &Weighed<'_>) -> Result<(), String> {
         let told = |hides: Option<bool>, address: &str| hides.ok_or_else(|| address.to_owned());
         for own in weighed.own {
-            if told(self.lay(own, "fill", true), "fill")? {
+            if told(self.lay(own, weighed.named, true), weighed.named)? {
                 return Ok(());
             }
         }
@@ -643,9 +774,12 @@ impl Stack<'_> {
     /// those beneath it.
     fn blended(&self, at: usize) -> Vec<String> {
         let mut colours: Vec<String> = Vec::new();
-        for (depth, (layer, _)) in self.layers.iter().rev().enumerate() {
+        for (layer, _) in self.layers.iter().rev() {
             let layer = layer.behind(at);
-            colours = if depth == 0 {
+            if layer.is_empty() {
+                continue;
+            }
+            colours = if colours.is_empty() {
                 layer.iter().map(|(hex, _)| hex.clone()).collect()
             } else {
                 layer
@@ -689,6 +823,7 @@ pub(crate) fn behind(weighed: &Weighed<'_>, look: &dyn Fn(&Placed) -> Seen) -> (
         .map_or_else(|| "background".to_owned(), |(_, over)| over.clone());
     let cells = stack.layers.iter().find_map(|(layer, _)| match layer {
         Stacked::Cells(cells) => Some(cells.len()),
+        Stacked::Cut(_, covered) => Some(covered.len()),
         Stacked::Flat(_) => None,
     });
     let Some(count) = cells else {
@@ -725,6 +860,13 @@ fn blend(top: &str, alpha: f64, under: &str) -> String {
         })
         .collect();
     format!("#{}", mixed.concat())
+}
+
+/// `chart` or `diagram`, where the graphic frame `frame` shows one.
+pub(crate) fn graphic_of(frame: &ooxml_xml::Element) -> Option<&'static str> {
+    let data = child(frame, "graphic").and_then(|g| child(g, "graphicData"))?;
+    let last = attr(data, "uri")?.rsplit('/').next()?;
+    ["chart", "diagram"].into_iter().find(|what| last.starts_with(what))
 }
 
 /// A fill as contrast weighs it: a solid's colour, a gradient's stops, a pattern's two, a

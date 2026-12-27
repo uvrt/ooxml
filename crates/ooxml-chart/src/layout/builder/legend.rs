@@ -12,6 +12,7 @@ use crate::layout::consts::{
     LEGEND_WRAP_BAND_TRIM_PT, LINE_LEGEND_ENTRY_KEY_PT, LINE_LEGEND_KEY_GAP_PT, LINE_LEGEND_KEY_PT,
     WORD_LEGEND_LEAD_PT, WORD_LEGEND_LEFT_PT, WORD_LEGEND_TRAIL_PT,
 };
+use crate::layout::parts::ChartPart;
 use crate::layout::text::{legend_wrap, ChartFont, FontBox};
 use crate::layout::three_d::Rect;
 use crate::pymath;
@@ -242,6 +243,7 @@ impl<'a> Builder<'a> {
                 .filter(|(index, name)| !name.is_empty() && !gone(*index))
                 .map(|(index, name)| Series {
                     name: Some(name),
+                    point: Some(index),
                     fill: self.point_fill(first, index),
                     line: first.line_at(index).cloned(),
                     marker: first.marker_at(index).clone(),
@@ -428,6 +430,11 @@ impl<'a> Builder<'a> {
             }
             Some(_) => py_min(natural, py_max(edge, box_.size)),
         };
-        self.text(body, left, width, entry.baseline, &box_);
+        let part = ChartPart::Legend {
+            series: item.index,
+            point: item.point,
+        };
+        let fill = self.box_fill(self.chart.legend.as_ref().and_then(|l| l.fill.as_ref()));
+        self.named(part, fill, |b| b.text(body, left, width, entry.baseline, &box_));
     }
 }

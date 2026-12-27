@@ -56,9 +56,13 @@ impl<'a> Builder<'a> {
             self.draw_radar_ticks(centre, radius, scale, count, value_axis, &value_font);
         }
         if labels_shown(value_axis) {
-            self.draw_radar_value_labels(centre, radius, scale, value_axis, &value_font);
+            self.named(self.labels_of(value_axis), None, |b| {
+                b.draw_radar_value_labels(centre, radius, scale, value_axis, &value_font);
+            });
         }
-        self.draw_radar_category_labels(centre, radius, &labels, &category_font);
+        self.named(self.labels_of(category_axis), None, |b| {
+            b.draw_radar_category_labels(centre, radius, &labels, &category_font);
+        });
         self.draw_radar_data_labels(centre, radius, &series, &categories, scale);
         self.draw_legend(region, &series, 0.0);
         self.chart_data(&series, None, Some(scale))
@@ -253,10 +257,11 @@ impl<'a> Builder<'a> {
     ) {
         let box_ = font.box_;
         let right = centre.0 - RADAR_VALUE_LABEL_DIGITS * font.width("0");
-        for (value, text) in self.tick_texts(scale, axis) {
+        for (index, (value, text)) in self.tick_texts(scale, axis).into_iter().enumerate() {
             if text.is_empty() {
                 continue;
             }
+            self.nth_label(index);
             let y = centre.1 - Self::radar_radius(radius, value, scale);
             let width = font.width(&text) + box_.size;
             let body = self.label_body(&text, font, "r", None);
@@ -272,6 +277,7 @@ impl<'a> Builder<'a> {
             if !lines.iter().any(|l| !l.is_empty()) {
                 continue;
             }
+            self.nth_label(index);
             let (dx, dy) = Self::radar_direction(index, count);
             let (anchor_x, anchor_y) = (centre.0 + dx * distance, centre.1 + dy * distance);
             let width = lines.iter().map(|l| font.width(l)).fold(f64::NEG_INFINITY, py_max);
@@ -348,7 +354,9 @@ impl<'a> Builder<'a> {
                 let distance = Self::radar_radius(radius, value, scale) + item.marker.size;
                 let (x, y) = Self::radar_point(centre, index, count, distance);
                 if let Some(font) = labels.font.clone() {
-                    self.centred_label(&parts, &font, x, y, own.as_ref());
+                    self.named(item.label_at(index), labels.fill.clone(), |b| {
+                        b.centred_label(&parts, &font, x, y, own.as_ref());
+                    });
                 }
             }
         }
