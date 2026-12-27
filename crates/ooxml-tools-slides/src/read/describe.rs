@@ -11,12 +11,11 @@
 //! Must not: change the deck, or work out its design (`ooxml_slides::Design`'s).
 
 use crate::call::DeckCall;
-use crate::read::compact::number;
+use crate::read::default_text::default_text;
 use crate::read::sheet::{address, box_pt, master_frame, placeholders, pt, Frame, Placeholder, Shape, Sheet};
 use ooxml_base::Cancel;
 use ooxml_drawingml::read::fill::fill as read_fill;
 use ooxml_drawingml::source::Fill;
-use ooxml_slides::default_text::{DefaultText, Made, THEME_BODY};
 use ooxml_slides::{Deck, SlideEntry, SlidesError, Template};
 use ooxml_tools::{Done, ToolError};
 use ooxml_tools_shared::Describe;
@@ -51,14 +50,18 @@ fn described(call: &DeckCall<'_>) -> Result<Done, SlidesError> {
     data.insert("size".into(), Value::Object(size));
     let summary = format!("{} slide(s), {} layout(s)", slides.len(), layout_items.len());
     data.insert("slides".into(), Value::Array(slides));
-    let first = masters.first().and_then(|m| default_text(deck, &m.part));
+    let mut defaults = Vec::new();
+    for master in &masters {
+        defaults.push(default_text(call, &master.part)?);
+    }
+    let first = defaults.first().cloned().flatten();
     data.insert("theme".into(), theme(deck, first.clone())?);
     let master_items = masters
         .iter()
         .zip(&master_sheets)
-        .map(|(m, sheet)| {
+        .zip(defaults)
+        .map(|((m, sheet), own)| {
             let mut item = master(&m.key.to_string(), &m.name, sheet);
-            let own = default_text(deck, &m.part);
             if own != first {
                 item.insert("default_text".into(), own.unwrap_or_default());
             }
@@ -360,35 +363,6 @@ fn theme(deck: &Deck, default_text: Option<Value>) -> Result<Value, SlidesError>
         out.insert("default_text".into(), default);
     }
     Ok(Value::Object(out))
-}
-
-/// The size and font the theme of `master` gives new text boxes, with `shapes` those of other
-/// shapes where they differ, `null` where they have none; `None` where neither has one. The
-/// theme's body font, which text has without a default, is not said. What else a definition
-/// states (bold, a fill) our tools do not follow, and it is not said either.
-fn default_text(deck: &Deck, master: &str) -> Option<Value> {
-    let theme = deck.package().tree(deck.theme_of(master)?).ok()??;
-    let said = |made| {
-        let default = DefaultText::of(theme.root(), made);
-        let mut said = Map::new();
-        if let Some(size) = default.size {
-            said.insert("size".into(), number(f64::from(size) / 100.0));
-        }
-        if let Some(face) = default.face.filter(|face| face != THEME_BODY) {
-            said.insert("font".into(), Value::from(face));
-        }
-        said
-    };
-    let (mut text_box, shape) = (said(Made::TextBox), said(Made::Shape));
-    if text_box != shape {
-        let shapes = if shape.is_empty() {
-            Value::Null
-        } else {
-            Value::Object(shape)
-        };
-        text_box.insert("shapes".into(), shapes);
-    }
-    (!text_box.is_empty()).then_some(Value::Object(text_box))
 }
 
 /// How the built-in table styles' names go, in brief (0.1's `BUILTIN_NAMES`).

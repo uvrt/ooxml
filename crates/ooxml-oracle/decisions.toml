@@ -196,7 +196,7 @@ reason = "style_by_value or check's scale naming a cell of a shape that is no ta
 
 [[decision]]
 id = "default-text-2026-12-27"
-reason = "ppt_set_theme takes default_text, the size and font of new text boxes and shapes, written as PowerPoint for Mac's Set as Default writes them (a:txDef and a:spDef, a:defPPr) in every slide master's theme; ppt_add_shape and ppt_tiles' plain rectangle put the theme's default on the new shape's text, a template's too; describe gives it where set, and check takes its font for the deck's choice; the refusal of a call that gives nothing names it. 0.1 had none of it and wrote new shapes without the template's default; round 80, request 10, lane default-text, main's ruling"
+reason = "ppt_set_theme takes default_text, the size and font of new text boxes and shapes, written as PowerPoint for Mac's Set as Default writes them (a:txDef and a:spDef, a:defPPr) in every slide master's theme; ppt_add_shape and ppt_tiles' plain rectangle put the theme's default on the new shape's text, a template's too, and ppt_add_svg its font on text that names no family; describe gives what a new text box and shape get where that is not 18 pt and the theme's body font, from the presentation's defaultTextStyle where the theme states none, and check takes its font for the deck's choice; the refusal of a call that gives nothing names it. 0.1 had none of it and wrote new shapes without the template's default; round 80, request 10, lane default-text, main's ruling"
 
 [[decision]]
 id = "derive-sort-top-rows-2026-12-24"

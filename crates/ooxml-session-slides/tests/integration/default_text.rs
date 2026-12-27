@@ -248,7 +248,9 @@ fn what_a_call_states_wins_and_either_can_be_taken_away() {
         json!({"doc": doc, "default_text": {"font": "none"}}),
     );
     assert_eq!(reply["data"]["default_text"], json!({"font": "none", "masters": 1}));
-    assert!(theme_of(&s).get("default_text").is_none());
+    // (its presentation names no face, and PowerPoint then draws a text box in Arial)
+    let given = json!({"font": "Arial", "shapes": null, "from": "presentation"});
+    assert_eq!(theme_of(&s)["default_text"], given);
     assert_eq!(theme(&s), bare);
     let plain = shape(
         &s,
@@ -305,6 +307,183 @@ fn describe_says_where_shapes_and_other_masters_differ() {
     assert!(made.contains(r#" sz="1200""#) && !made.contains(r#" b="1""#), "{made}");
     let made = shape(&s, &doc, &add(&s, &doc, slide, json!({"preset": "rect", "text": "A"})));
     assert!(!made.contains(" sz="), "{made}");
+}
+
+/// A made-up company template: its theme names the regular face, its presentation's default
+/// text style the light one, at 7 pt.
+fn light_template() -> Vec<u8> {
+    let two = Package::open(Arc::from(TWO_MASTERS), &Limits::default()).unwrap();
+    let presentation = part(&two, "ppt/presentation.xml");
+    let from = presentation.find("<p:defaultTextStyle>").unwrap();
+    let to = presentation.find("</p:defaultTextStyle>").unwrap();
+    let light = r#"<p:defaultTextStyle><a:lvl1pPr><a:defRPr sz="700"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="Acme Light"/></a:defRPr></a:lvl1pPr>"#;
+    let changed = [&presentation[..from], light, &presentation[to..]].concat();
+    two.with_bytes("ppt/presentation.xml", Arc::from(changed.into_bytes()))
+        .save()
+        .unwrap()
+}
+
+#[test]
+fn a_light_and_tiny_default_of_the_presentation_is_said_and_overcome() {
+    let s = session();
+    let doc = open(&s, &light_template());
+    let describe = |s: &Session| ok(s, "describe", json!({"doc": doc}))["data"].clone();
+    // what new text really gets: a shape's style names the theme's font, not its size
+    let light = json!({"size": 7, "font": "Acme Light", "shapes": {"size": 7}, "from": "presentation"});
+    let data = describe(&s);
+    assert_eq!(data["theme"]["default_text"], light);
+    assert!(data["masters"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|m| m.get("default_text").is_none()));
+    let slide = data["slides"][0]["id"].as_str().unwrap();
+    let text = json!({"preset": "textbox", "text": "Old words"});
+    let old = add(&s, &doc, slide, text);
+    let before = package(&s, &doc);
+
+    let given = json!({"doc": doc, "default_text": {"font": "theme", "size": 12}});
+    ok(&s, "ppt_set_theme", given);
+    assert_eq!(describe(&s)["theme"]["default_text"], json!({"size": 12}));
+    let after = package(&s, &doc);
+    assert_eq!(
+        part(&after, "ppt/presentation.xml"),
+        part(&before, "ppt/presentation.xml")
+    );
+    assert_eq!(drawn(&before), drawn(&after), "the old box stays light and small");
+    assert!(!shape(&s, &doc, &old).contains(" sz="));
+    for preset in ["textbox", "rect"] {
+        let new = add(&s, &doc, slide, json!({"preset": preset, "text": "New words"}));
+        every_run(&shape(&s, &doc, &new), 1, "1200", "+mn-lt");
+    }
+    // one of the two: the presentation gives the other
+    ok(
+        &s,
+        "ppt_set_theme",
+        json!({"doc": doc, "default_text": {"font": "none"}}),
+    );
+    let sized = json!({"size": 12, "font": "Acme Light", "shapes": {"size": 12}});
+    assert_eq!(describe(&s)["theme"]["default_text"], sized);
+    // neither: as it was
+    ok(&s, "ppt_set_theme", json!({"doc": doc, "default_text": {"size": 0}}));
+    assert_eq!(describe(&s)["theme"]["default_text"], light);
+}
+
+/// `inner` drawn on `slide`: the reply's data, and the slide's part.
+fn svg(s: &Session, doc: &str, slide: &str, inner: &str) -> (Value, String) {
+    let markup = format!("<svg viewBox='0 0 960 540'>{inner}</svg>");
+    let reply = ok(s, "ppt_add_svg", json!({"doc": doc, "slide": slide, "svg": markup}));
+    let package = package(s, doc);
+    let deck = Deck::read(package.clone()).unwrap();
+    let entry = deck.slides().iter().find(|e| format!("s:{}", e.id) == slide).unwrap();
+    (reply["data"].clone(), part(&package, &entry.part))
+}
+
+/// The run of `xml` that says `words`: its properties.
+fn run_of<'x>(xml: &'x str, words: &str) -> &'x str {
+    let to = xml
+        .find(&format!("<a:t>{words}</a:t>"))
+        .unwrap_or_else(|| panic!("{words}: {xml}"));
+    &xml[xml[..to].rfind("<a:r>").unwrap()..to]
+}
+
+#[test]
+fn svg_text_that_names_no_family_takes_the_default_font() {
+    let s = session();
+    let doc = open(&s, &light_template());
+    let slide = ok(&s, "describe", json!({"doc": doc}))["data"]["slides"][0]["id"].clone();
+    let slide = slide.as_str().unwrap();
+    let inner = "<text x='40' y='60' font-size='20'>Bare</text><text x='40' y='100' font-size='20' \
+        font-family='system-ui, sans-serif'>Generic</text><text x='40' y='140' font-size='20' font-family='Arial'>Named</text>\
+        <text x='40' y='180' font-size='20' font-family='serif'>Serif</text>\
+        <rect x='400' y='200' width='240' height='90' fill='#336699'/>\
+        <text x='520' y='251' text-anchor='middle' font-size='18'>Inside</text>";
+    // before: the presentation's light face shows through
+    let (data, xml) = svg(&s, &doc, slide, inner);
+    for words in ["Bare", "Generic", "Serif", "Inside"] {
+        assert!(!run_of(&xml, words).contains("<a:latin"), "{words}");
+    }
+    assert_eq!(data["fonts"]["serif"], json!("the text boxes' own font"));
+    ok(&s, "undo", json!({"doc": doc}));
+    ok(
+        &s,
+        "ppt_set_theme",
+        json!({"doc": doc, "default_text": {"font": "theme", "size": 12}}),
+    );
+    let (data, xml) = svg(&s, &doc, slide, inner);
+    for (words, size) in [("Bare", 2000), ("Generic", 2000), ("Serif", 2000), ("Inside", 1800)] {
+        let run = run_of(&xml, words);
+        assert_eq!(run.matches(r#"<a:latin typeface="+mn-lt"/>"#).count(), 1, "{run}");
+        assert!(run.contains(&format!(r#" sz="{size}""#)), "the SVG's size: {run}");
+    }
+    assert!(run_of(&xml, "Named").contains(r#"typeface="Arial""#));
+    assert_eq!(data["fonts"]["serif"], json!("the deck's default font"));
+    // the text in the middle of the rectangle went into it
+    let at = xml.find("<a:t>Inside</a:t>").unwrap();
+    let from = xml[..at].rfind("<p:sp>").unwrap();
+    assert!(!xml[from..at].contains("txBox"), "{}", &xml[from..at]);
+}
+
+#[test]
+fn svg_text_is_measured_in_the_default_font() {
+    let s = session();
+    let doc = open(&s, &light_template());
+    let slide = ok(&s, "describe", json!({"doc": doc}))["data"]["slides"][0]["id"].clone();
+    let slide = slide.as_str().unwrap();
+    let drawing = |family: &str| {
+        format!(
+            "<rect x='30' y='30' width='500' height='300' fill='none' stroke='#000'/><text x='40' y='60' font-size='16' \
+             {family} style='inline-size:260px'>In illinois little lilies fill till ill willing little hills will tilt \
+             in the light of still little inlets</text><text x='40' y='300' font-size='16' {family}>Illicit little lines</text>"
+        )
+    };
+    // boxes and lines of what is made, the ids left out
+    let measured = |data: &Value| -> Vec<Value> {
+        let rows = data["made"].as_array().unwrap();
+        rows.iter().map(|row| json!([row[3], row[4], row.get(5)])).collect()
+    };
+    let draw = |family: &str| {
+        let (data, _) = svg(&s, &doc, slide, &drawing(family));
+        ok(&s, "undo", json!({"doc": doc}));
+        (measured(&data), data["edges"].clone())
+    };
+    let inherited = draw("");
+    let named = draw("font-family='Courier New'");
+    assert_ne!(inherited.0, named.0, "the two faces measure differently");
+    ok(
+        &s,
+        "ppt_set_theme",
+        json!({"doc": doc, "default_text": {"font": "Courier New"}}),
+    );
+    assert_eq!(draw(""), named);
+}
+
+#[test]
+#[ignore = "TEMPORARY: writes the deck for PowerPoint"]
+fn dtext_deck_for_powerpoint() {
+    let s = session();
+    let doc = open(&s, &light_template());
+    let slide = ok(&s, "describe", json!({"doc": doc}))["data"]["slides"][0]["id"].clone();
+    let slide = slide.as_str().unwrap();
+    add(
+        &s,
+        &doc,
+        slide,
+        json!({"preset": "textbox", "name": "old box", "text": "Old words"}),
+    );
+    ok(
+        &s,
+        "ppt_set_theme",
+        json!({"doc": doc, "default_text": {"font": "theme", "size": 12}}),
+    );
+    add(
+        &s,
+        &doc,
+        slide,
+        json!({"preset": "textbox", "name": "our box", "text": "Our words"}),
+    );
+    let id = DocId::parse(&doc).unwrap();
+    std::fs::write(std::env::var("DTEXT_OUT").unwrap(), s.save(&id).unwrap()).unwrap();
 }
 
 #[test]

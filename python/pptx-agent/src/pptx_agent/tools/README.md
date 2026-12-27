@@ -265,15 +265,19 @@ calls need not repeat them:
 ```
 
 - **Who takes it.** Text boxes and shapes made after it by `ppt_add_shape`, plain tiles of `ppt_tiles`, and by a
-  person in PowerPoint. A size or font in the call, or `like`, wins. Tables, charts, placeholders and
-  `ppt_add_svg` do not take it, nor, as in PowerPoint, do arcs, brackets and open paths. Nothing already on a slide changes.
+  person in PowerPoint. Text of `ppt_add_svg` that names no family takes the font; its size is the SVG's. A size or
+  font in the call, or `like`, wins. Tables, charts and placeholders do not take it, nor do arcs, as in PowerPoint,
+  nor brackets and open paths (inferred from the arc, not measured). Nothing already on a slide changes.
 - **Values.** `font` is `theme` (the body font), a typeface, or `none`; `size` 0 takes the size away. One left out stays
   as it was. It is written for every slide master: the reply's `default_text.masters` counts them.
 - **Templates.** A template's own default for text boxes or shapes is followed too, in its size and font only: a bold,
   colour, inset, alignment or autofit it states is kept in the file, for PowerPoint, but our tools do not copy it.
-- **Reading it.** `describe` gives `theme.default_text` where there is one; `shapes` where shapes have another
-  than text boxes (`null`: none); a master with another default than the first has its own `default_text`. The
-  theme's own font is not named. `check` takes the default font for the deck's choice: it is not in `non_theme_fonts`.
+- **Reading it.** `describe` gives `theme.default_text`, the size and font a new text box really gets, where they are
+  not 18 pt and the theme's body font: `{"size": 7, "font": "Acme Light", "shapes": {"size": 7}, "from": "presentation"}`.
+  `shapes` is there where other shapes get something else (`null`: 18 pt and the body font). `from: presentation` says
+  that the presentation's own text style gives them, not this default, as in a template whose text boxes come out
+  light and tiny; setting `default_text` puts that right for new shapes. Taken away, the presentation's apply again.
+  A master whose slides get something else than the first's has its own `default_text`. `check` takes the default font for the deck's choice: it is not in `non_theme_fonts`.
 
 ### Angles of arcs, pies and circular arrows
 
@@ -316,8 +320,9 @@ places an SVG as a picture.
 - **Theme.** `var(--accent1)` or `accent1` is the theme's colour, and so is a hex that is exactly
   one theme colour of the slide. Text with no `fill` takes the slide's text colour. The theme's
   fonts by their names are the theme's, and follow it. A family the deck has not is the next one
-  named, else kept by name for a machine that has it; `fonts` says which. Text that names none is
-  in the text boxes' own font.
+  named, else kept by name for a machine that has it; `fonts` says which. Text that names none, or only
+  `sans-serif` or `system-ui`, is in the deck's default font for new text (`ppt_set_theme(default_text=...)`),
+  else in the text boxes' own.
 - **Text that wraps.** `style="inline-size:300px"` on a `text` wraps it at that width, from `x`, around
   it or up to it as `text-anchor` says, the first baseline at `y`, lines `line-height` apart. `tspan`s
   with a place of their own are line breaks in the same box. Its row in `made` gives its lines and its box:
