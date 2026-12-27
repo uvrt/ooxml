@@ -137,6 +137,7 @@ class Spec:
                  reads: Callable[[Mapping[str, Any]], bool] | None = None,
                  aliases: Mapping[str, Any] | None = None, role: str | None = None,
                  action_roles: Mapping[str, str] | None = None,
+                 action_fields: Mapping[str, tuple[str, ...]] | None = None,
                  kind_fields: Mapping[str, tuple[str, ...]] | None = None,
                  kind_values: Mapping[str, Mapping[str, tuple[str, ...]]] | None = None,
                  kind_descriptions: Mapping[str, Mapping[str, str]] | None = None,
@@ -164,6 +165,8 @@ class Spec:
         #: The roles its calls need (:attr:`~.registry.Tool.role`).
         self.role = role
         self.action_roles = dict(action_roles or {})
+        #: The parameters only some actions take (:attr:`~.registry.Tool.action_fields`).
+        self.action_fields = {name: tuple(actions) for name, actions in (action_fields or {}).items()}
         #: The parameters that apply to some kinds only (:attr:`~.registry.Tool.kind_fields`):
         #: a library's toolbox is sent the tool without the others' parameters.
         self.kind_fields = {name: tuple(kinds) for name, kinds in (kind_fields or {}).items()}
@@ -197,6 +200,7 @@ class Spec:
                     datasets=self.datasets, sources=self.sources, facts=self.facts,
                     reads=self.reads,
                     aliases=self.aliases, role=self.role, action_roles=self.action_roles,
+                    action_fields=self.action_fields,
                     kind_fields=self.kind_fields, kind_values=self.kind_values,
                     kind_descriptions=self.kind_descriptions, kind_neutral=self.kind_neutral,
                     defaults=self.defaults)
@@ -598,6 +602,8 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
          group=MISC, mutates=True, refs=("target",), sources=("from",),
          reads=_reading_action,
          action_roles={"read": REVIEW},
+         # (a reviewer only reads charts: it is not sent how a new one is drawn)
+         action_fields={"orientation": ("add",), "connector": ("add",)},
          aliases={"slide": AliasWhen("target", "action", "add"), "from_columns": "columns", "colours": "colors",
                   "category": names_as("category", "categories", any_list=True)}),
     # S12

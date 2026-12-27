@@ -156,6 +156,9 @@ ANSWER = {
     "all_blank": "a category without values, one category, and a chart without values are drawn",
     "titles": "the shown axes' titles: beside the names, turned, and under the numbers, over the legend",
     "upright": "error bars from the axis, or high-low lines, under the markers",
+    "edit_data": "a value changed in the workbook Edit Data opens moves its line and the axis on the slide within 20 s, "
+                 "the workbook still open; the deck saved holds the new numbers (one chart, 2026-12-27, the change made by "
+                 "a script in Excel; a column chart beside it the same)",
     "saved": "PowerPoint keeps every part, formula and name",
 }
 

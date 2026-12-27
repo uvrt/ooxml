@@ -129,6 +129,10 @@ pub fn host_facts() -> Vec<(String, HostFacts)> {
             "edit_chart".to_owned(),
             HostFacts {
                 action_roles: roles(&[("read", REVIEW)]),
+                action_fields: ["orientation", "connector"]
+                    .iter()
+                    .map(|f| ((*f).to_owned(), vec!["add".to_owned()]))
+                    .collect(),
                 reads: Some(reading_chart),
                 ..HostFacts::default()
             },
@@ -220,5 +224,18 @@ mod tests {
         assert!(previewing(&call(json!({"preview": true}))));
         assert!(!previewing(&call(json!({"preview": false}))));
         assert!(listing_changes(&call(json!({"action": "preview"}))));
+    }
+
+    /// Only `add` takes how a new chart is drawn, so a reader of charts is not sent it.
+    #[test]
+    fn how_a_new_chart_is_drawn_is_adds_alone() {
+        let facts = host_facts().into_iter().find(|(name, _)| name == "edit_chart");
+        let fields = facts.map(|(_, facts)| facts.action_fields).unwrap_or_default();
+        for name in ["orientation", "connector"] {
+            assert!(
+                fields.iter().any(|(f, actions)| f == name && *actions == ["add"]),
+                "{name}"
+            );
+        }
     }
 }
