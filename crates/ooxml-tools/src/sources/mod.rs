@@ -274,6 +274,19 @@ pub struct SourceRows {
     /// What the call's reply says of the values, after the tool's own warnings (a workbook's
     /// values its declared rules cleaned).
     pub warnings: Vec<String>,
+    /// The rows read by a key near the one given (`7` for `007`), where they were.
+    pub near: Option<NearRead>,
+}
+
+/// Rows, or one value of them, read by a key near the one an address gives
+/// ([`crate::keys::near`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NearRead {
+    /// The address with the row's own key: what a document keeps, so that reading it again
+    /// takes the same row or none.
+    pub address: String,
+    /// What the call's reply says of it ([`crate::keys::near_note`]).
+    pub note: String,
 }
 
 impl SourceRows {
@@ -337,6 +350,7 @@ impl SourceRows {
             stale: value.get("stale").and_then(Value::as_bool).unwrap_or(false),
             cache: value.get("cache").and_then(Value::as_object).cloned(),
             warnings: Vec::new(),
+            near: None,
         })
     }
 

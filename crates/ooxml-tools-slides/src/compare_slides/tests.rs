@@ -56,7 +56,9 @@ fn every_comparison_is_0_1_s() {
         });
         let none = serde_json::Map::new();
         let measuring = DeckCall::bare(&here, "ppt_compare_slides", &none).measuring();
-        let found = comparison(&here, &targets, reference, case["within"].as_f64().unwrap(), measuring).unwrap();
+        let found = comparison(&here, &targets, reference, case["within"].as_f64().unwrap(), measuring)
+            .unwrap()
+            .to_json();
         let want = &shown_targets(case["data"].clone());
         if found != *want {
             let mut paths = Vec::new();
@@ -198,17 +200,24 @@ fn a_reference_in_another_deck_is_written_with_its_deck_and_the_reference_alone_
 }
 
 #[test]
-fn a_long_comparison_pages_by_shape_and_only_comes_with_the_first_page() {
+fn fifty_shapes_off_alike_are_an_entry_a_value_with_only_beside_them() {
+    // (each tile 1 pt low on one slide and 2 on another; one entry a shape, on two pages, in 0.1; paging: ooxml-oracle's slides_same)
     let case = case_of("test_a_long_comparison_pages_by_shape");
     let here = deck(case["deck"].as_str().unwrap());
     let first = call(&json!({"doc": "d1", "slides": [1, 2, 3]}), &[], &here).unwrap();
-    assert_eq!(first.next_cursor.as_deref(), Some("c40"));
+    assert_eq!(first.next_cursor, None);
     let data = first.data.unwrap().into_value();
-    assert_eq!(data["shapes"].as_array().unwrap().len(), 40);
+    let entries = data["shapes"].as_array().unwrap();
+    assert_eq!(entries.len(), 2);
+    for (entry, value) in entries.iter().zip([11, 12]) {
+        assert_eq!(entry["differ"][0]["near"], json!([{"value": value}]));
+        assert_eq!(entry["shapes"].as_array().unwrap().len(), 12);
+        assert_eq!(entry["more"], json!(38));
+        let items = entry["fix"][0]["items"].as_array().unwrap();
+        let targets = items.iter().map(|i| i["targets"].as_array().unwrap().len());
+        assert_eq!(targets.sum::<usize>(), 50);
+    }
     assert!(data.get("only").is_some());
-    let rest = call(&json!({"doc": "d1", "slides": [1, 2, 3], "cursor": "c40"}), &[], &here).unwrap();
-    assert_eq!(rest.next_cursor, None);
-    assert!(rest.data.unwrap().into_value().get("only").is_none());
     assert!(
         first
             .summary

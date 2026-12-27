@@ -7,6 +7,7 @@
 //!
 //! Must not: read a workbook, or keep or change a dataset.
 
+use super::found::near_note;
 use super::page::{cut_room, fill, stopped, text_cut, Filled, Giving, ReadValue, MARGIN};
 use super::size::{cursor as cursor_of, cursor_at, parse_cursor_at, size, At, BadCursor};
 use super::{address_error, first_page, given, Annotations, READ_ROWS, TEXT_SHOWN};
@@ -163,7 +164,11 @@ pub(crate) fn read_dataset(args: &XlsxRead, asked: Asked<'_>, access: &dyn Datas
             &selection,
             data,
             (chars, rows_limit, args.cursor.as_deref()),
-        );
+        )
+        .map(|mut done| {
+            done.warnings.splice(0..0, warnings);
+            done
+        });
     }
     let total = selection.rows();
     let width = selection.offsets.len();
@@ -255,6 +260,7 @@ fn asked_for(
         key = None;
     }
     let mut selection = selected(asked, table, address, key)?;
+    warnings.extend(near_note(table, &selection.near));
     let mut token = match key {
         None => selection.text.clone(),
         Some(key) => format!("{}|key={key}", selection.text),

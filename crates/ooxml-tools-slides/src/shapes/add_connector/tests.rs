@@ -60,6 +60,15 @@ fn connectors_are_added_as_0_1_adds_them() {
         if arguments["items"].as_array().unwrap().is_empty() {
             continue; // the tool answers before an edit
         }
+        if case["error"]["message"] == "256.15: a group has no connection sites" {
+            // glued to a member of the group (decision arguments-as-meant-2026-12-26)
+            let (_, added) = run(arguments).unwrap();
+            assert!(
+                added.contains("<a:stCxn ") && added.contains("<a:endCxn "),
+                "{name}: {added}"
+            );
+            continue;
+        }
         match (run(arguments), case.get("error")) {
             (Ok((created, added)), None) => {
                 assert_eq!(Value::from(created), case["created"], "{name}");
@@ -97,11 +106,11 @@ fn connectors_are_added_as_0_1_adds_them() {
 #[test]
 fn a_shape_without_sites_is_refused_at_its_end_listing_those_with_some() {
     let error =
-        run(json!({"doc": "d1", "items": [{"kind": "elbow", "from": {"shape": "256.3"}, "to": {"shape": "256.15"}}]}))
+        run(json!({"doc": "d1", "items": [{"kind": "elbow", "from": {"shape": "256.3"}, "to": {"shape": "256.2"}}]}))
             .unwrap_err();
     assert_eq!(error.field(), Some("items[0].to.shape"));
     let options = error.way_out().unwrap().valid_options();
-    assert!(options.contains(&Value::from("256.3")) && !options.contains(&Value::from("256.15")));
+    assert!(options.contains(&Value::from("256.3")) && !options.contains(&Value::from("256.2")));
 }
 
 #[test]

@@ -673,7 +673,8 @@ range and rows alone. Each sheet's `widths` are the widths its columns are given
 width); `xlsx_format` with `like` on whole columns gives them the width of the
 cell's column too, and `like` naming a whole column (`Stock!D:D`) gives its format and width
 to every target's columns, cells too. `xlsx_read` gives 50 rows by default and at most 500, and `xlsx_read`
-and `xlsx_query` cut a cell's text at 2,000 characters unless `text_chars` says otherwise
+and `xlsx_query` cut a cell's text at 2,000 characters unless `text_chars` says otherwise (in
+`xlsx_query` also as `max_chars`, which in `xlsx_read` is a page's size)
 (`cut.text` names the cells, the longest one's length and the call that gives them in
 full, paged); `xlsx_derive` keeps
 at most 1,000 result rows and shows 50, with at most eight sources per value, counted in

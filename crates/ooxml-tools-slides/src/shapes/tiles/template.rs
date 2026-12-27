@@ -19,7 +19,7 @@ enum Piece {
     /// A column of the source, and its value's format.
     Column(usize, Option<String>),
     /// A value the host wrote.
-    Value(Written),
+    Value(Box<Written>),
 }
 
 /// The text of every shape, its columns found.
@@ -59,7 +59,7 @@ impl Template {
         while let Some(&c) = chars.get(at) {
             let next = chars.get(at + 1).copied();
             if let Some(value) = spans.iter().find(|w| w.start == at) {
-                out.pieces.push(Piece::Value((*value).clone()));
+                out.pieces.push(Piece::Value(Box::new((*value).clone())));
                 at = value.end;
             } else if c == '\\' && matches!(next, Some('{' | '}')) {
                 out.push(next.unwrap_or(c));
@@ -132,7 +132,7 @@ impl Template {
                     out.text.push_str(text);
                     continue;
                 }
-                Piece::Value(value) => value.clone(),
+                Piece::Value(value) => (**value).clone(),
                 Piece::Column(column, format) => {
                     let value = ValueAt {
                         rows,
@@ -153,6 +153,7 @@ impl Template {
                         record,
                         brief: Map::new(),
                         markdown: None,
+                        note: None,
                     }
                 }
             };
