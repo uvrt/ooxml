@@ -13,8 +13,8 @@
 pub(crate) mod cache;
 
 use crate::model::{
-    Axis, Chart, ChartText, DataLabels, DataPoint, Legend, Lines, ManualLayout, Marker, Plot, Series, UpDownBars,
-    View3D, AXIS_ELEMENTS, CHART_GROUP_ELEMENTS,
+    Axis, Chart, ChartText, DataLabels, DataPoint, ErrorBars, Legend, Lines, ManualLayout, Marker, Plot, Series,
+    UpDownBars, View3D, AXIS_ELEMENTS, CHART_GROUP_ELEMENTS,
 };
 use ooxml_drawingml::read::fill::{fill, line};
 use ooxml_drawingml::read::text::text_body;
@@ -309,6 +309,21 @@ fn series(ser: c::Series<'_>, fallback: usize) -> Series {
         data_points: ser.data_points().filter_map(data_point).collect(),
         data_labels: ser.data_labels().map(|d| data_labels(d.element())),
         label_range: cache::label_range(extension(Some(ser.element()), "datalabelsRange")),
+        error_bars: children(ser.element(), "errBars").map(error_bars).collect(),
+    }
+}
+
+fn error_bars(node: &Element) -> ErrorBars {
+    let stated = |name: &str| child(node, name).and_then(|n| attr(n, "val")).map(str::to_owned);
+    ErrorBars {
+        direction: stated("errDir"),
+        sides: stated("errBarType"),
+        kind: stated("errValType"),
+        no_end_cap: flag(child(node, "noEndCap"), false),
+        value: num(child(node, "val").map(c::Val::new)),
+        plus: cache::numeric_points(child(node, "plus")).0,
+        minus: cache::numeric_points(child(node, "minus")).0,
+        outline: sp_outline(child(node, "spPr").map(c::Any::new)),
     }
 }
 

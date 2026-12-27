@@ -69,6 +69,15 @@ pub const ROTATED_LABEL_HEADROOM_PT: f64 = 6.25;
 pub const LABEL_ELLIPSIS: &str = "\u{2026}";
 pub const ROTATED_LABEL_OFFSET_X_PT: f64 = 2.0;
 pub const BAND_COLOR_CYCLE_SLACK: usize = 2;
+/// An error bar's cap, end to end (chart-combined-plots-2026-12-26).
+pub const ERROR_CAP_PT: f64 = 4.5;
+/// The room left of a second value axis without labels standing left of the first; what the
+/// first pair's band beside another axis leaves off (chart-combined-plots-2026-12-26).
+pub const SECOND_AXIS_INSET_PT: f64 = 5.0;
+/// The room under a second category axis without labels, under one with them.
+pub const SECOND_NAMES_INSET_PT: f64 = 7.5;
+/// How far a second axis under the plot stands off a first one without labels.
+pub const SECOND_LINE_GAP_PT: f64 = 2.75;
 pub const COMBO_CHART_KINDS: [&str; 3] = ["areaChart", "barChart", "lineChart"];
 pub const DEFAULT_AREA_CROSS_BETWEEN: &str = "midCat";
 pub const RADAR_LABEL_RESERVE_LINES: f64 = 1.2578;

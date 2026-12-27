@@ -12,7 +12,7 @@
 //! frozen and within a few units in the last place elsewhere.
 
 //!
-//! Where PowerPoint was measured to draw a chart otherwise ([`MEASURED`]), the case must differ
+//! Where PowerPoint or Word was measured to draw a chart otherwise ([`MEASURED`]), the case must differ
 //! from ooxml-common's; what it is drawn as instead is its SVG in `chart-known.json`
 //! (`chart_goldens.rs`).
 
@@ -20,12 +20,34 @@ use flate2::read::GzDecoder;
 use serde_json::Value;
 use std::io::Read;
 
-/// The cases laid out as PowerPoint was measured to: the fixture's name, its rules and the decision.
-const MEASURED: [(&str, &str, &str); 1] = [(
-    "case-21-a-radar-ticks-to-the-left.xml",
-    "powerpoint",
-    "chart-point-markers-2026-12-26",
-)];
+/// The cases laid out as PowerPoint and Word were measured to: the file's name, the chart's part in a deck, its rules and
+/// the decision.
+const MEASURED: [(&str, Option<&str>, &str, &str); 8] = [
+    (
+        "case-21-a-radar-ticks-to-the-left.xml",
+        None,
+        "powerpoint",
+        "chart-point-markers-2026-12-26",
+    ),
+    (
+        "case-13-a-deleted-secondary-axis-reserves-nothing.xml",
+        None,
+        "powerpoint",
+        COMBINED,
+    ),
+    ("case-20-the-region-a-bubble-is-sized.xml", None, "powerpoint", COMBINED),
+    ("case-27-two-value-axes-on-one-side.xml", None, "powerpoint", COMBINED),
+    ("gallery-06-bubbleChart.xml", None, "powerpoint", COMBINED),
+    ("gallery-06-bubbleChart.xml", None, "word", COMBINED),
+    (
+        "chart-gallery.pptx",
+        Some("ppt/charts/chart6.xml"),
+        "powerpoint",
+        COMBINED,
+    ),
+    ("chart-gallery.pptx", Some("ppt/charts/chart6.xml"), "word", COMBINED),
+];
+const COMBINED: &str = "chart-combined-plots-2026-12-26";
 
 /// Whether two numbers agree: exactly on the platform the answers were frozen on, else
 /// within 16 units in the last place (another C library's `sin` and `cos`).
@@ -83,10 +105,10 @@ fn every_frozen_chart_lays_out_as_ooxml_common_lays_it_out() {
         let mut out = Vec::new();
         diff(&record["python"], &rust, "", &mut out);
         let file = record["case"]["file"].as_str().unwrap();
-        if let Some((name, _, decision)) = MEASURED
-            .iter()
-            .find(|(name, rules, _)| file.ends_with(name) && record["case"]["rules"] == *rules)
-        {
+        let of = &record["case"];
+        if let Some((name, _, _, decision)) = MEASURED.iter().find(|(name, part, rules, _)| {
+            file.ends_with(name) && of["part"].as_str() == *part && of["rules"] == *rules
+        }) {
             assert!(
                 !out.is_empty(),
                 "{name} is laid out as before again: {decision} is stale"

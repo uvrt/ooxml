@@ -249,10 +249,10 @@ ANSWER = {
                    "unstated symbols the cycle",
     "series_automatic_marker": "the series' accent, whatever colour its line has",
     "labels": "line and scatter: off the point's own marker (one without: as a 5 pt one); radar: off the series'",
-    "legend_not_followed": "one series and any point with a c:marker or c:spPr: the legend lists the categories, "
+    "legend": "one series and any point with a c:marker or c:spPr: the legend lists the categories, "
                            "each with its point's look, in bar charts too and with varyColors 0; a c:dPt without "
                            "either, or two series: the series. Its markers are 6 pt for 12 and 20 pt ones",
-    "bars_not_followed": "one bar series without c:varyColors varies too",
+    "bars": "one bar series without c:varyColors varies too",
     "sizes_not_followed": "a series' marker without c:size is 5 pt, without c:marker 7 pt; a series' line with a "
                           "width and no colour has that width",
 }
