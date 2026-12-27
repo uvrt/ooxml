@@ -2467,3 +2467,277 @@ tool = "ppt_read_slides"
 at = 5
 fields = ["result.data[1].bold"]
 cause = "round 80 (lane r80-svg-reply): 256.3 was set bold two calls before, which geometry now says; 0.1 gave its size only"
+
+# text-room-2026-12-26: a text past its box says how much of it fits (room, cut) or why nothing can
+# be said (no_room), and a call that writes a table's cells says the rows whose height the text
+# changed (row_changes). Every field here is one 0.1 did not give; none it gave changes.
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_check_snapshot"
+case = "test_check_snapshot::test_a_check_on_a_snapshot_reports_what_the_check_on_the_deck_does[in-process-default]#1"
+tool = "check"
+at = 2
+fields = ["result.data.overflows[0].no_room", "result.data.overflows[1].no_room", "result.data.overflows[2].no_room", "result.data.overflows[3].no_room"]
+cause = "round 80 (lane r80-room): the text listed stands in a shape that grows with its text, which no_room says"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_check_snapshot"
+case = "test_check_snapshot::test_a_check_on_a_snapshot_reports_what_the_check_on_the_deck_does[in-process-default]#2"
+tool = "batch"
+at = 2
+fields = ["result.data.ops[0].data.overflows[0].no_room", "result.data.ops[0].data.overflows[1].no_room", "result.data.ops[0].data.overflows[2].no_room", "result.data.ops[0].data.overflows[3].no_room"]
+cause = "round 80 (lane r80-room): the text listed stands in a shape that grows with its text, which no_room says"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_check_snapshot"
+case = "test_check_snapshot::test_a_check_on_a_snapshot_reports_what_the_check_on_the_deck_does[in-process-everything]#1"
+tool = "check"
+at = 2
+fields = ["result.data.overflows[0].no_room", "result.data.overflows[1].no_room", "result.data.overflows[2].no_room", "result.data.overflows[3].no_room"]
+cause = "round 80 (lane r80-room): the text listed stands in a shape that grows with its text, which no_room says"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_check_snapshot"
+case = "test_check_snapshot::test_a_check_on_a_snapshot_reports_what_the_check_on_the_deck_does[in-process-everything]#2"
+tool = "batch"
+at = 2
+fields = ["result.data.ops[0].data.overflows[0].no_room", "result.data.ops[0].data.overflows[1].no_room", "result.data.ops[0].data.overflows[2].no_room", "result.data.ops[0].data.overflows[3].no_room"]
+cause = "round 80 (lane r80-room): the text listed stands in a shape that grows with its text, which no_room says"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_check_snapshot"
+case = "test_check_snapshot::test_a_check_on_a_snapshot_reports_what_the_check_on_the_deck_does[workers-default]#1"
+tool = "check"
+at = 2
+fields = ["result.data.overflows[0].no_room", "result.data.overflows[1].no_room", "result.data.overflows[2].no_room", "result.data.overflows[3].no_room"]
+cause = "round 80 (lane r80-room): the text listed stands in a shape that grows with its text, which no_room says"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_check_snapshot"
+case = "test_check_snapshot::test_a_check_on_a_snapshot_reports_what_the_check_on_the_deck_does[workers-default]#2"
+tool = "batch"
+at = 2
+fields = ["result.data.ops[0].data.overflows[0].no_room", "result.data.ops[0].data.overflows[1].no_room", "result.data.ops[0].data.overflows[2].no_room", "result.data.ops[0].data.overflows[3].no_room"]
+cause = "round 80 (lane r80-room): the text listed stands in a shape that grows with its text, which no_room says"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_check_snapshot"
+case = "test_check_snapshot::test_a_check_on_a_snapshot_reports_what_the_check_on_the_deck_does[workers-everything]#1"
+tool = "check"
+at = 2
+fields = ["result.data.overflows[0].no_room", "result.data.overflows[1].no_room", "result.data.overflows[2].no_room", "result.data.overflows[3].no_room"]
+cause = "round 80 (lane r80-room): the text listed stands in a shape that grows with its text, which no_room says"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_check_snapshot"
+case = "test_check_snapshot::test_a_check_on_a_snapshot_reports_what_the_check_on_the_deck_does[workers-everything]#2"
+tool = "batch"
+at = 2
+fields = ["result.data.ops[0].data.overflows[0].no_room", "result.data.ops[0].data.overflows[1].no_room", "result.data.ops[0].data.overflows[2].no_room", "result.data.ops[0].data.overflows[3].no_room"]
+cause = "round 80 (lane r80-room): the text listed stands in a shape that grows with its text, which no_room says"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_empty_paragraphs"
+case = "test_empty_paragraphs::test_applying_the_fixes_leaves_nothing_and_keeps_the_text_and_its_formatting#1"
+tool = "ppt_set_text"
+at = 3
+fields = ["result.checks.overflows[0].no_room", "result.data.row_changes.256.3[0].height", "result.data.row_changes.256.3[0].next", "result.data.row_changes.256.3[0].row", "result.data.row_changes.256.3[0].set_by", "result.data.row_changes.256.3[0].was"]
+cause = "round 80 (lane r80-room): the call wrote a table's cell whose text makes its row taller, which row_changes says, and the text it lists as overflowing stands in a shape that grows with its text, which no_room says"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_empty_paragraphs"
+case = "test_empty_paragraphs::test_only_on_request_and_only_on_the_slides_asked_for#1"
+tool = "check"
+at = 2
+fields = ["result.data.overflows[0].no_room"]
+cause = "round 80 (lane r80-room): the text listed stands in a shape that grows with its text, which no_room says"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_fit_rows"
+case = "test_fit_rows::test_before_copied_rows_keep_the_sample_height_and_check_names_them#1"
+tool = "ppt_edit_table"
+at = 8
+fields = ["result.data.row_changes[0].cut", "result.data.row_changes[0].height", "result.data.row_changes[0].next", "result.data.row_changes[0].row", "result.data.row_changes[0].set_by", "result.data.row_changes[0].was"]
+cause = "round 80 (lane r80-room): the cell's new text makes row 1 taller; row_changes says the height, what it was, the cell that sets it, the height without it and the characters to lose"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_fit_rows"
+case = "test_fit_rows::test_fit_rows_sets_every_row_to_its_text_and_the_frame_to_their_sum#1"
+tool = "ppt_edit_table"
+at = 8
+fields = ["result.data.row_changes[0].cut", "result.data.row_changes[0].height", "result.data.row_changes[0].next", "result.data.row_changes[0].row", "result.data.row_changes[0].set_by", "result.data.row_changes[0].was"]
+cause = "round 80 (lane r80-room): the cell's new text makes row 1 taller; row_changes says the height, what it was, the cell that sets it, the height without it and the characters to lose"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_fit_rows"
+case = "test_fit_rows::test_fit_rows_is_one_undo_step#1"
+tool = "ppt_edit_table"
+at = 8
+fields = ["result.data.row_changes[0].cut", "result.data.row_changes[0].height", "result.data.row_changes[0].next", "result.data.row_changes[0].row", "result.data.row_changes[0].set_by", "result.data.row_changes[0].was"]
+cause = "round 80 (lane r80-room): the cell's new text makes row 1 taller; row_changes says the height, what it was, the cell that sets it, the height without it and the characters to lose"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_fit_rows"
+case = "test_fit_rows::test_fit_rows_named_rows_leaves_the_others#1"
+tool = "ppt_edit_table"
+at = 8
+fields = ["result.data.row_changes[0].cut", "result.data.row_changes[0].height", "result.data.row_changes[0].next", "result.data.row_changes[0].row", "result.data.row_changes[0].set_by", "result.data.row_changes[0].was"]
+cause = "round 80 (lane r80-room): the cell's new text makes row 1 taller; row_changes says the height, what it was, the cell that sets it, the height without it and the characters to lose"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_fit_rows"
+case = "test_fit_rows::test_fit_rows_on_rows_that_fit_is_no_change#1"
+tool = "ppt_edit_table"
+at = 8
+fields = ["result.data.row_changes[0].cut", "result.data.row_changes[0].height", "result.data.row_changes[0].next", "result.data.row_changes[0].row", "result.data.row_changes[0].set_by", "result.data.row_changes[0].was"]
+cause = "round 80 (lane r80-room): the cell's new text makes row 1 taller; row_changes says the height, what it was, the cell that sets it, the height without it and the characters to lose"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_fit_rows"
+case = "test_fit_rows::test_fit_rows_takes_an_empty_rows_list_as_every_row#1"
+tool = "ppt_edit_table"
+at = 8
+fields = ["result.data.row_changes[0].cut", "result.data.row_changes[0].height", "result.data.row_changes[0].next", "result.data.row_changes[0].row", "result.data.row_changes[0].set_by", "result.data.row_changes[0].was"]
+cause = "round 80 (lane r80-room): the cell's new text makes row 1 taller; row_changes says the height, what it was, the cell that sets it, the height without it and the characters to lose"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_fit_rows"
+case = "test_fit_rows::test_fit_rows_refuses_a_row_that_is_not_there_naming_the_rows#1"
+tool = "ppt_edit_table"
+at = 8
+fields = ["result.data.row_changes[0].cut", "result.data.row_changes[0].height", "result.data.row_changes[0].next", "result.data.row_changes[0].row", "result.data.row_changes[0].set_by", "result.data.row_changes[0].was"]
+cause = "round 80 (lane r80-room): the cell's new text makes row 1 taller; row_changes says the height, what it was, the cell that sets it, the height without it and the characters to lose"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_fit_rows"
+case = "test_fit_rows::test_set_heights_to_zero_keeps_the_frame_at_the_rows_drawn_sum#1"
+tool = "ppt_edit_table"
+at = 8
+fields = ["result.data.row_changes[0].cut", "result.data.row_changes[0].height", "result.data.row_changes[0].next", "result.data.row_changes[0].row", "result.data.row_changes[0].set_by", "result.data.row_changes[0].was"]
+cause = "round 80 (lane r80-room): the cell's new text makes row 1 taller; row_changes says the height, what it was, the cell that sets it, the height without it and the characters to lose"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_font_dirs"
+case = "test_font_dirs::test_the_toolbox_reaches_the_checks_and_the_worker#2"
+tool = "check"
+at = 2
+fields = ["result.data.overflows[0].cut", "result.data.overflows[0].room.at", "result.data.overflows[0].room.characters", "result.data.overflows[0].room.lines"]
+cause = "round 80 (lane r80-room): the text listed says the characters and lines that fit (room) and the characters to lose (cut)"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_font_dirs"
+case = "test_font_dirs::test_in_process_rendering_sees_the_folder#1"
+tool = "check"
+at = 2
+fields = ["result.data.overflows[0].cut", "result.data.overflows[0].room.at", "result.data.overflows[0].room.characters", "result.data.overflows[0].room.lines"]
+cause = "round 80 (lane r80-room): the text listed says the characters and lines that fit (room) and the characters to lose (cut)"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_font_dirs"
+case = "test_font_dirs::test_the_worker_sees_the_folder_under[spawn]#1"
+tool = "check"
+at = 2
+fields = ["result.data.overflows[0].cut", "result.data.overflows[0].room.at", "result.data.overflows[0].room.characters", "result.data.overflows[0].room.lines"]
+cause = "round 80 (lane r80-room): the text listed says the characters and lines that fit (room) and the characters to lose (cut)"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_font_dirs"
+case = "test_font_dirs::test_the_worker_sees_the_folder_under[forkserver]#1"
+tool = "check"
+at = 2
+fields = ["result.data.overflows[0].cut", "result.data.overflows[0].room.at", "result.data.overflows[0].room.characters", "result.data.overflows[0].room.lines"]
+cause = "round 80 (lane r80-room): the text listed says the characters and lines that fit (room) and the characters to lose (cut)"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p10]#1"
+tool = "check"
+at = 7
+fields = ["result.data.overflows[0].cut", "result.data.overflows[0].room.at", "result.data.overflows[0].room.characters", "result.data.overflows[0].room.lines", "result.data.overflows[1].cut", "result.data.overflows[1].room.at", "result.data.overflows[1].room.characters", "result.data.overflows[1].room.lines", "result.data.overflows[2].cut", "result.data.overflows[2].room.at", "result.data.overflows[2].room.characters", "result.data.overflows[2].room.lines", "result.data.overflows[3].cut", "result.data.overflows[3].room.at", "result.data.overflows[3].room.characters", "result.data.overflows[3].room.lines", "result.data.overflows[4].cut", "result.data.overflows[4].room.at", "result.data.overflows[4].room.characters", "result.data.overflows[4].room.lines"]
+cause = "round 80 (lane r80-room): the text listed says the characters and lines that fit (room) and the characters to lose (cut)"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p10]#1"
+tool = "save_document"
+at = 8
+fields = ["result.data.unresolved.overflows[0].cut", "result.data.unresolved.overflows[0].room.at", "result.data.unresolved.overflows[0].room.characters", "result.data.unresolved.overflows[0].room.lines", "result.data.unresolved.overflows[1].cut", "result.data.unresolved.overflows[1].room.at", "result.data.unresolved.overflows[1].room.characters", "result.data.unresolved.overflows[1].room.lines", "result.data.unresolved.overflows[2].cut", "result.data.unresolved.overflows[2].room.at", "result.data.unresolved.overflows[2].room.characters", "result.data.unresolved.overflows[2].room.lines", "result.data.unresolved.overflows[3].cut", "result.data.unresolved.overflows[3].room.at", "result.data.unresolved.overflows[3].room.characters", "result.data.unresolved.overflows[3].room.lines", "result.data.unresolved.overflows[4].cut", "result.data.unresolved.overflows[4].room.at", "result.data.unresolved.overflows[4].room.characters", "result.data.unresolved.overflows[4].room.lines"]
+cause = "round 80 (lane r80-room): the text listed says the characters and lines that fit (room) and the characters to lose (cut)"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p3]#1"
+tool = "ppt_manage_slides"
+at = 5
+fields = ["result.checks.overflows[0].cut", "result.checks.overflows[0].room.at", "result.checks.overflows[0].room.characters", "result.checks.overflows[0].room.lines"]
+cause = "round 80 (lane r80-room): the text listed says the characters and lines that fit (room) and the characters to lose (cut)"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_tools"
+case = "test_tools::test_forty_shapes_and_their_connectors_by_ref_in_one_call#1"
+tool = "batch"
+at = 2
+fields = ["result.checks.overflows[0].cut", "result.checks.overflows[0].room.at", "result.checks.overflows[0].room.characters", "result.checks.overflows[0].room.lines", "result.checks.overflows[10].cut", "result.checks.overflows[10].room.at", "result.checks.overflows[10].room.characters", "result.checks.overflows[10].room.lines", "result.checks.overflows[11].cut", "result.checks.overflows[11].room.at", "result.checks.overflows[11].room.characters", "result.checks.overflows[11].room.lines", "result.checks.overflows[12].cut", "result.checks.overflows[12].room.at", "result.checks.overflows[12].room.characters", "result.checks.overflows[12].room.lines", "result.checks.overflows[13].cut", "result.checks.overflows[13].room.at", "result.checks.overflows[13].room.characters", "result.checks.overflows[13].room.lines", "result.checks.overflows[14].cut", "result.checks.overflows[14].room.at", "result.checks.overflows[14].room.characters", "result.checks.overflows[14].room.lines", "result.checks.overflows[15].cut", "result.checks.overflows[15].room.at", "result.checks.overflows[15].room.characters", "result.checks.overflows[15].room.lines", "result.checks.overflows[16].cut", "result.checks.overflows[16].room.at", "result.checks.overflows[16].room.characters", "result.checks.overflows[16].room.lines", "result.checks.overflows[17].cut", "result.checks.overflows[17].room.at", "result.checks.overflows[17].room.characters", "result.checks.overflows[17].room.lines", "result.checks.overflows[18].cut", "result.checks.overflows[18].room.at", "result.checks.overflows[18].room.characters", "result.checks.overflows[18].room.lines", "result.checks.overflows[19].cut", "result.checks.overflows[19].room.at", "result.checks.overflows[19].room.characters", "result.checks.overflows[19].room.lines", "result.checks.overflows[1].cut", "result.checks.overflows[1].room.at", "result.checks.overflows[1].room.characters", "result.checks.overflows[1].room.lines", "result.checks.overflows[20].cut", "result.checks.overflows[20].room.at", "result.checks.overflows[20].room.characters", "result.checks.overflows[20].room.lines", "result.checks.overflows[21].cut", "result.checks.overflows[21].room.at", "result.checks.overflows[21].room.characters", "result.checks.overflows[21].room.lines", "result.checks.overflows[22].cut", "result.checks.overflows[22].room.at", "result.checks.overflows[22].room.characters", "result.checks.overflows[22].room.lines", "result.checks.overflows[23].cut", "result.checks.overflows[23].room.at", "result.checks.overflows[23].room.characters", "result.checks.overflows[23].room.lines", "result.checks.overflows[24].cut", "result.checks.overflows[24].room.at", "result.checks.overflows[24].room.characters", "result.checks.overflows[24].room.lines", "result.checks.overflows[25].cut", "result.checks.overflows[25].room.at", "result.checks.overflows[25].room.characters", "result.checks.overflows[25].room.lines", "result.checks.overflows[26].cut", "result.checks.overflows[26].room.at", "result.checks.overflows[26].room.characters", "result.checks.overflows[26].room.lines", "result.checks.overflows[27].cut", "result.checks.overflows[27].room.at", "result.checks.overflows[27].room.characters", "result.checks.overflows[27].room.lines", "result.checks.overflows[28].cut", "result.checks.overflows[28].room.at", "result.checks.overflows[28].room.characters", "result.checks.overflows[28].room.lines", "result.checks.overflows[29].cut", "result.checks.overflows[29].room.at", "result.checks.overflows[29].room.characters", "result.checks.overflows[29].room.lines", "result.checks.overflows[2].cut", "result.checks.overflows[2].room.at", "result.checks.overflows[2].room.characters", "result.checks.overflows[2].room.lines", "result.checks.overflows[30].cut", "result.checks.overflows[30].room.at", "result.checks.overflows[30].room.characters", "result.checks.overflows[30].room.lines", "result.checks.overflows[3].cut", "result.checks.overflows[3].room.at", "result.checks.overflows[3].room.characters", "result.checks.overflows[3].room.lines", "result.checks.overflows[4].cut", "result.checks.overflows[4].room.at", "result.checks.overflows[4].room.characters", "result.checks.overflows[4].room.lines", "result.checks.overflows[5].cut", "result.checks.overflows[5].room.at", "result.checks.overflows[5].room.characters", "result.checks.overflows[5].room.lines", "result.checks.overflows[6].cut", "result.checks.overflows[6].room.at", "result.checks.overflows[6].room.characters", "result.checks.overflows[6].room.lines", "result.checks.overflows[7].cut", "result.checks.overflows[7].room.at", "result.checks.overflows[7].room.characters", "result.checks.overflows[7].room.lines", "result.checks.overflows[8].cut", "result.checks.overflows[8].room.at", "result.checks.overflows[8].room.characters", "result.checks.overflows[8].room.lines", "result.checks.overflows[9].cut", "result.checks.overflows[9].room.at", "result.checks.overflows[9].room.characters", "result.checks.overflows[9].room.lines"]
+cause = "round 80 (lane r80-room): the text listed says the characters and lines that fit (room) and the characters to lose (cut)"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_tools"
+case = "test_tools::test_save_lists_the_fit_and_collision_facts_left_as_facts_not_a_refusal#1"
+tool = "ppt_add_shape"
+at = 4
+fields = ["result.checks.overflows[0].no_room"]
+cause = "round 80 (lane r80-room): not one line fits the box, which no_room says"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_tools"
+case = "test_tools::test_save_lists_the_fit_and_collision_facts_left_as_facts_not_a_refusal#1"
+tool = "check"
+at = 5
+fields = ["result.data.overflows[0].no_room"]
+cause = "round 80 (lane r80-room): not one line fits the box, which no_room says"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_tools"
+case = "test_tools::test_save_lists_the_fit_and_collision_facts_left_as_facts_not_a_refusal#1"
+tool = "save_document"
+at = 6
+fields = ["result.data.unresolved.overflows[0].no_room"]
+cause = "round 80 (lane r80-room): not one line fits the box, which no_room says"
+
+[[difference]]
+decision = "text-room-2026-12-26"
+stream = "tests/test_tools"
+case = "test_tools::test_text_and_paragraphs_that_say_the_same_use_the_paragraphs#1"
+tool = "ppt_add_shape"
+at = 2
+fields = ["result.checks.overflows[0].cut", "result.checks.overflows[0].room.at", "result.checks.overflows[0].room.characters", "result.checks.overflows[0].room.lines"]
+cause = "round 80 (lane r80-room): the text listed says the characters and lines that fit (room) and the characters to lose (cut)"
