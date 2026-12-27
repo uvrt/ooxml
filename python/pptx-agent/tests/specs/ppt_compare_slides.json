@@ -20,7 +20,7 @@
       "type": "string"
      },
      "slide": {
-      "description": "s:300.",
+      "description": "s:300 or $ref.",
       "type": "string"
      }
     },

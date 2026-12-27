@@ -1,4 +1,5 @@
-//! Owns: `ppt_compare_slides`'s definition (pptx-agent 0.1.27's, byte-equal).
+//! Owns: `ppt_compare_slides`'s definition (pptx-agent 0.1.27's, its reference's slide by $ref too:
+//! decision equal-differences-once-2026-12-26).
 //!
 //! Must not: hold a handler.
 
@@ -7,7 +8,8 @@ use ooxml_tools::{IntOrStr, ToolArgs};
 /// Expected values: fixes go toward it.
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
 pub struct CompareSlidesReference {
-    /// s:300.
+    /// s:300 or $ref.
+    #[arg(refs)]
     pub slide: String,
     /// Default doc.
     pub doc: Option<String>,
