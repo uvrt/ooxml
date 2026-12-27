@@ -353,7 +353,7 @@ fn measure(
     let typed = if on_slide.is_empty() {
         Vec::new()
     } else {
-        let mut found = typefaces(&slide, context.fonts(), &ids);
+        let mut found = typefaces((deck, entry, &sheet), &slide, context.fonts(), &ids);
         found.retain(|t| on_slide.contains(&t.shape));
         found
     };
@@ -889,11 +889,12 @@ impl Facts {
         }
         if !self.typed.is_empty() {
             let (listed, left_out) = typefaces_json(&self.typed, typefaces::PER_SLIDE);
+            let note = typefaces::note(&listed);
             out.insert("non_theme_fonts".into(), Value::from(listed));
             if left_out > 0 {
                 out.insert("non_theme_fonts_left_out".into(), Value::from(left_out));
             }
-            out.insert("non_theme_fonts_note".into(), Value::from(typefaces::NOTE));
+            out.insert("non_theme_fonts_note".into(), Value::from(note));
         }
         no_bold::list(&self.boldless, out);
         if !self.gone.is_empty() {

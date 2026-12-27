@@ -213,7 +213,12 @@ fn replayed_with(name: &str, start: &Package, case: &Value, others: crate::call:
         if expected["ok"] == json!(false) {
             let error = reply.err().unwrap_or_else(|| panic!("{at}: not refused"));
             let want = &expected["error"];
-            assert_eq!(error.message(), want["message"].as_str().unwrap(), "{at}");
+            // (ppt_set_theme takes default_text since: decision default-text-2026-12-27)
+            let message = match want["message"].as_str().unwrap() {
+                "give colors or fonts" => "give colors, fonts or default_text",
+                message => message,
+            };
+            assert_eq!(error.message(), message, "{at}");
             assert_eq!(error.code().as_str(), want["code"].as_str().unwrap(), "{at}");
             assert_eq!(error.field(), want["field"].as_str(), "{at}");
             let options = error.way_out().map(|w| w.valid_options().to_vec()).unwrap_or_default();

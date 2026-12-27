@@ -11,6 +11,7 @@ mod charts;
 mod common;
 mod deck;
 mod deck_metadata;
+mod default_text;
 mod embedded_faces;
 mod fallback_fonts;
 mod feed;

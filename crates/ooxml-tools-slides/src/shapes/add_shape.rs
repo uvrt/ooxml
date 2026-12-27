@@ -343,6 +343,7 @@ mod measure;
 mod path;
 
 pub use measure::measure;
+pub(super) use path::theme_of;
 
 #[cfg(test)]
 mod tests;

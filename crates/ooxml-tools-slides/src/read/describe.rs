@@ -2,7 +2,8 @@
 //! pptx-agent 0.1.27's: its size; each slide's id, title, layout, shape count, content area
 //! and notes; its theme (colours, faces, roles, tints, table styles); its masters and layouts
 //! with their placeholders and own text; its properties; the problems it opened with; and its
-//! comment threads. A master, layout or slide that states its own background gives it as
+//! comment threads. The theme's default size and font for new text only where it has one
+//! ([`default_text`]). A master, layout or slide that states its own background gives it as
 //! written ([`stated_background`]; decision slide-background-tool-2026-12-15); a slide whose
 //! layout's name more than one layout has gives the background it shows, which its layout's
 //! name cannot lead to. A slide's content area is 0.1's `content_area` ([`content_area`]).
@@ -10,10 +11,12 @@
 //! Must not: change the deck, or work out its design (`ooxml_slides::Design`'s).
 
 use crate::call::DeckCall;
+use crate::read::compact::number;
 use crate::read::sheet::{address, box_pt, master_frame, placeholders, pt, Frame, Placeholder, Shape, Sheet};
 use ooxml_base::Cancel;
 use ooxml_drawingml::read::fill::fill as read_fill;
 use ooxml_drawingml::source::Fill;
+use ooxml_slides::default_text::{DefaultText, Made, THEME_BODY};
 use ooxml_slides::{Deck, SlideEntry, SlidesError, Template};
 use ooxml_tools::{Done, ToolError};
 use ooxml_tools_shared::Describe;
@@ -48,11 +51,19 @@ fn described(call: &DeckCall<'_>) -> Result<Done, SlidesError> {
     data.insert("size".into(), Value::Object(size));
     let summary = format!("{} slide(s), {} layout(s)", slides.len(), layout_items.len());
     data.insert("slides".into(), Value::Array(slides));
-    data.insert("theme".into(), theme(deck)?);
+    let first = masters.first().and_then(|m| default_text(deck, &m.part));
+    data.insert("theme".into(), theme(deck, first.clone())?);
     let master_items = masters
         .iter()
         .zip(&master_sheets)
-        .map(|(m, sheet)| master(&m.key.to_string(), &m.name, sheet))
+        .map(|(m, sheet)| {
+            let mut item = master(&m.key.to_string(), &m.name, sheet);
+            let own = default_text(deck, &m.part);
+            if own != first {
+                item.insert("default_text".into(), own.unwrap_or_default());
+            }
+            Value::Object(item)
+        })
         .collect();
     data.insert("masters".into(), Value::Array(master_items));
     data.insert("layouts".into(), Value::Array(layout_items));
@@ -244,7 +255,7 @@ fn slides(deck: &Deck, layouts: &[LayoutFacts]) -> Result<Vec<Value>, SlidesErro
 }
 
 /// A master's entry: its id, name, own text and footer and date text.
-fn master(key: &str, name: &str, sheet: &Sheet) -> Value {
+fn master(key: &str, name: &str, sheet: &Sheet) -> Map<String, Value> {
     let shapes = sheet.shapes();
     let mut item = Map::new();
     item.insert("id".into(), Value::from(key));
@@ -277,7 +288,7 @@ fn master(key: &str, name: &str, sheet: &Sheet) -> Value {
     if let Some(gradient) = sheet.root().and_then(background_gradient) {
         item.insert("background_gradient".into(), gradient);
     }
-    Value::Object(item)
+    item
 }
 
 /// The background `root` (a slide's, layout's or master's) states, as written: a solid
@@ -311,8 +322,8 @@ fn background_gradient(root: &ooxml_xml::Element) -> Option<Value> {
     }
 }
 
-/// `describe`'s `theme`.
-fn theme(deck: &Deck) -> Result<Value, SlidesError> {
+/// `describe`'s `theme`, its `default_text` ([`default_text`]) where it has one.
+fn theme(deck: &Deck, default_text: Option<Value>) -> Result<Value, SlidesError> {
     let design = deck.design()?;
     let colours = design
         .colours
@@ -345,7 +356,39 @@ fn theme(deck: &Deck) -> Result<Value, SlidesError> {
     out.insert("roles".into(), Value::Object(roles));
     out.insert("tints".into(), Value::Object(tints));
     out.insert("table_styles".into(), Value::Object(styles));
+    if let Some(default) = default_text {
+        out.insert("default_text".into(), default);
+    }
     Ok(Value::Object(out))
+}
+
+/// The size and font the theme of `master` gives new text boxes, with `shapes` those of other
+/// shapes where they differ, `null` where they have none; `None` where neither has one. The
+/// theme's body font, which text has without a default, is not said. What else a definition
+/// states (bold, a fill) our tools do not follow, and it is not said either.
+fn default_text(deck: &Deck, master: &str) -> Option<Value> {
+    let theme = deck.package().tree(deck.theme_of(master)?).ok()??;
+    let said = |made| {
+        let default = DefaultText::of(theme.root(), made);
+        let mut said = Map::new();
+        if let Some(size) = default.size {
+            said.insert("size".into(), number(f64::from(size) / 100.0));
+        }
+        if let Some(face) = default.face.filter(|face| face != THEME_BODY) {
+            said.insert("font".into(), Value::from(face));
+        }
+        said
+    };
+    let (mut text_box, shape) = (said(Made::TextBox), said(Made::Shape));
+    if text_box != shape {
+        let shapes = if shape.is_empty() {
+            Value::Null
+        } else {
+            Value::Object(shape)
+        };
+        text_box.insert("shapes".into(), shapes);
+    }
+    (!text_box.is_empty()).then_some(Value::Object(text_box))
 }
 
 /// How the built-in table styles' names go, in brief (0.1's `BUILTIN_NAMES`).

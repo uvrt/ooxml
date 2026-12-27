@@ -1,5 +1,5 @@
 {
- "description": "Set the theme's colours and fonts; every theme reference in the deck follows. Returns the theme and its colour roles.",
+ "description": "Set the theme's colours and fonts, which every theme reference in the deck follows, and the default text of new shapes. Returns the theme and its colour roles.",
  "input_schema": {
   "additionalProperties": false,
   "properties": {
@@ -41,6 +41,21 @@
      "type": "object"
     },
     "type": "array"
+   },
+   "default_text": {
+    "additionalProperties": false,
+    "description": "New text boxes and shapes get it where a call or a person states none; those there keep theirs.",
+    "properties": {
+     "font": {
+      "description": "theme, a typeface, or none to remove it.",
+      "type": "string"
+     },
+     "size": {
+      "description": "Points; 0 removes it.",
+      "type": "number"
+     }
+    },
+    "type": "object"
    },
    "doc": {
     "description": "Document id.",
