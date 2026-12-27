@@ -30,12 +30,6 @@ import oracle  # noqa: E402  (Word's)
 from word_combined_charts_probe import WP, A, C, R, W  # noqa: E402
 from word_contrast_probe import SHOW  # noqa: E402
 
-sys.path.append(str(ROOT / "crates/ooxml-oracle/powerpoint/probes"))
-_word = sys.modules.pop("oracle")
-import chart_crowded_names_probe as names  # noqa: E402  (imports PowerPoint's own ``oracle``)
-
-sys.modules["oracle"] = _word
-
 NAME = "chart-crowded-names-word"
 CASES = ("Aptos-12", "Arial-12", "Arial-30", "team-300-160", "cutw90-180", "sidel-250",
          "skip-16-100", "Arial-9", "cutw45-180", "Arial-long", "tall-420-100", "rl-90",
@@ -46,9 +40,20 @@ MARGIN, A_PAGE = 36, 6
 STANDS_OFF = {"negative-side": "Word stands lying bars' names at the axis, as PowerPoint does; ours at the plot's left"}
 
 
+def powerpoints():
+    """PowerPoint's probe of these charts (it reads PDFs, which a machine without Office cannot)."""
+    if "chart_crowded_names_probe" not in sys.modules:
+        sys.path.append(str(ROOT / "crates/ooxml-oracle/powerpoint/probes"))
+        word = sys.modules.pop("oracle")
+        import chart_crowded_names_probe  # noqa: F401  (imports PowerPoint's own ``oracle``)
+
+        sys.modules["oracle"] = word
+    return sys.modules["chart_crowded_names_probe"]
+
+
 def document(charts: list[dict]) -> bytes:
     """``charts.docx`` with a page for each of ``charts``, six at most."""
-    out = io.BytesIO()
+    names, out = powerpoints(), io.BytesIO()
     with (zipfile.ZipFile(ROOT / "crates/ooxml-oracle/fixtures/generated/charts/charts.docx") as source,
           zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as target):
         rels, body, parts = source.read("word/_rels/document.xml.rels").decode(), "", {}
@@ -74,6 +79,7 @@ def document(charts: list[dict]) -> bytes:
 
 
 def main() -> int:
+    names = powerpoints()
     every = names.cases()
     found: dict[str, dict] = {}
     captured = None
