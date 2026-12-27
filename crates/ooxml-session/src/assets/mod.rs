@@ -1,6 +1,7 @@
 //! Owns: the application's asset catalogue in a session (ooxml-edit's `tools/assets.py`,
 //! ported; phase 3 R136): what a catalogue is to the session ([`AssetCatalogue`]: a search by
-//! words, an asset's bytes and type by its id), the one kind an application configures
+//! words, an asset's bytes and type by its id, and a search tool's queries, answered from those
+//! two where the catalogue has no better way), the one kind an application configures
 //! ([`FolderCatalogue`], over a folder and its index), and the catalogue as the session's
 //! tools read it ([`SessionAssets`], `ooxml_tools::assets::Assets`): a search's results, and
 //! an asset's bytes checked as an image within the session's limits and kept once per
@@ -13,15 +14,19 @@
 
 mod csv;
 mod folder;
+mod index;
 mod kept;
+mod own;
+mod terms;
 
-pub use folder::{words, FolderCatalogue};
+pub use folder::FolderCatalogue;
 pub use kept::KeptStore;
+pub use terms::words;
 
 use crate::blobs::{check_image, BlobLimits, LimitError};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::sha256::sha256;
-use ooxml_tools::assets::{Asset, Assets, Fetched};
+use ooxml_tools::assets::{Answer, Asset, Assets, Fetched, Wanted};
 use ooxml_tools::blobs::Kept;
 use ooxml_tools::{Refusal, ToolArgs, ToolError, ToolSpec, TryCall, WayOut};
 use serde_json::{Map, Value};
@@ -32,13 +37,18 @@ use std::sync::Arc;
 #[derive(ToolArgs, Debug, Clone, PartialEq, Eq)]
 #[tool(
     name = "find_asset",
-    description = "Search the brand asset catalogue (icons, logos) by words. Returns ids, names and keywords.",
+    description = "Search the brand asset catalogue (icons, logos) by words. Returns ids, names and keywords, partial matches last.",
     documents()
 )]
 pub struct FindAsset {
-    /// Words, e.g. arrow up.
-    pub query: String,
-    /// Default 10.
+    /// Words for what it shows, e.g. arrow up. Or queries.
+    pub query: Option<String>,
+    /// Several searches at once, 1-12, each answered on its own.
+    #[arg(single_as_list)]
+    pub queries: Option<Vec<String>>,
+    /// E.g. line or solid.
+    pub style: Option<String>,
+    /// Per query. Default 10; 5 with queries.
     #[arg(minimum = 1, maximum = 50)]
     pub limit: Option<i64>,
 }
@@ -63,8 +73,8 @@ impl AssetSearch {
         spec.name = self.name.to_owned();
         spec.group = self.group.to_owned();
         spec.description = format!(
-            "Search the brand asset catalogue (icons, logos) by words. Returns ids, names and keywords; place one \
-             with {}.",
+            "Search the brand asset catalogue (icons, logos) by words. Returns ids, names and keywords, \
+             partial matches last; place one with {}.",
             self.places_with
         );
         spec
@@ -86,6 +96,14 @@ pub enum CatalogueError {
 pub trait AssetCatalogue: Send + Sync + std::fmt::Debug {
     /// Up to `limit` assets matching `query`'s words, best first.
     fn search(&self, query: &str, limit: usize) -> Vec<Asset>;
+
+    /// A search tool's queries, each with its whole matches first, then the partial ones. Not
+    /// written for a catalogue, it is built on [`AssetCatalogue::search`]: a style is read from
+    /// the ids and keywords found, and neither the number of matches beyond those returned nor
+    /// the words nearest an empty search are said.
+    fn find(&self, wanted: &Wanted) -> Answer {
+        own::find(self, wanted)
+    }
 
     /// The bytes of the asset `id` names, and their media type.
     ///
@@ -119,8 +137,8 @@ fn search_call(search_tool: &str, id: &str) -> TryCall {
 }
 
 impl Assets for SessionAssets {
-    fn find(&self, query: &str, limit: usize) -> Result<Vec<Asset>, ToolError> {
-        Ok(self.catalogue.search(query, limit))
+    fn find(&self, wanted: &Wanted) -> Result<Answer, ToolError> {
+        Ok(self.catalogue.find(wanted))
     }
 
     fn fetch(&self, id: &str, field: &str, search_tool: &str) -> Result<Fetched, ToolError> {
@@ -163,6 +181,9 @@ impl Assets for SessionAssets {
         Ok(Fetched { data, mime })
     }
 }
+
+#[cfg(test)]
+mod search_tests;
 
 #[cfg(test)]
 mod tests {

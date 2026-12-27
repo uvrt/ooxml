@@ -11,7 +11,7 @@ use crate::common::{Never, Still, Unlimited};
 use ooxml_base::Limits;
 use ooxml_opc::Package;
 use ooxml_store::{Caller, StoreConfig};
-use ooxml_tools::assets::{Asset, Assets, Fetched};
+use ooxml_tools::assets::{Answer, Assets, Fetched, Wanted};
 use ooxml_tools::blobs::Kept;
 use ooxml_tools::{Refusal, ToolArgs, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_tools_pictures::PictureInputs;
@@ -33,8 +33,8 @@ const ICON: &[u8] = b"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" hei
 struct Icons;
 
 impl Assets for Icons {
-    fn find(&self, _query: &str, _limit: usize) -> Result<Vec<Asset>, ToolError> {
-        Ok(Vec::new())
+    fn find(&self, _wanted: &Wanted) -> Result<Answer, ToolError> {
+        Ok(Answer::default())
     }
 
     fn fetch(&self, id: &str, field: &str, search_tool: &str) -> Result<Fetched, ToolError> {

@@ -235,6 +235,33 @@ def test_deck_format_takes_the_settings_and_a_catalogue_adds_its_tools(tmp_path)
         assert refused.error.field == "asset"
 
 
+def test_a_catalogue_is_searched_by_several_queries_and_a_style(tmp_path):
+    """Round 80: the whole way from the index file to the reply, over made-up icons."""
+    rows = [("chart-up", "line", "Growth chart", ["growth", "chart"]), ("team", "line", "Team", ["people"]),
+            ("meeting", "solid", "Meeting", ["people", "meeting"]), ("chart-pie", "solid", "Pie chart", ["chart"])]
+    (tmp_path / "index.json").write_text(json.dumps(
+        [{"id": i, "file": f"{folder}/{i}.svg", "name": name, "keywords": words}
+         for i, folder, name, words in rows]), encoding="utf-8")
+    with Toolbox(TOOLS, formats=[deck_format(assets=tmp_path)], groups=GROUPS, workers=0) as box:
+        session = box.session()
+
+        def find(**arguments):
+            result = box.dispatch(session, "ppt_find_asset", arguments)
+            assert result.ok, result.error
+            return result.data
+
+        searches = find(queries=["growth chart icon outline", "people", "metting"])["searches"]
+        assert [[a["id"] for a in s["assets"]] for s in searches] == [["chart-up", "chart-pie"], ["meeting", "team"], []]
+        assert searches[0]["assets"][1]["matched"] == ["chart"]
+        assert "matched" not in searches[0]["assets"][0]
+        assert searches[2]["closest"] == ["meeting"]
+        assert [a["id"] for a in find(query="people", style="solid")["assets"]] == ["meeting"]
+        assert find(query="chart", limit=1)["more"] == 1
+        said = find(query="people", style="watercolor")
+        assert said["style"] == "no asset tells 'watercolor'; searched without it. Told: line 2, solid 2"
+        assert len(said["assets"]) == 2
+
+
 def test_a_minimum_contrast_is_told_by_the_call_that_breaks_it(toolbox):
     for given in ({"min_contrast": 0}, {"min_contrast": True}, {"min_contrast": 4.5, "min_contrast_large": 22}):
         with pytest.raises(ValueError, match="between 1 and 21"):

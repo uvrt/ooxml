@@ -19,6 +19,10 @@ id = "arguments-as-meant-2026-12-26"
 reason = "ppt_add_shape, ppt_add_picture and ppt_add_table take alt_text, written as ppt_set_shape writes it; ppt_add_table takes rows and columns from data where left out, and refuses more data than the size given (0.1 dropped the rest unsaid); ppt_add_connector glues an end on a group to the member facing the other end, or leaves a free end at the edge of a group without sites, as data.joined says (0.1 refused a group: PowerPoint moves a line with the member it is glued to, not with a group it names, powerpoint/observations/connector-group.json); round 80, args"
 
 [[decision]]
+id = "asset-search-many-2026-12-27"
+reason = "ppt_find_asset and word_find_asset take several searches in one call (queries, each answered under its own query, at most 12 and 100 assets a call) and a style (line, solid: told by the folders' names, else by ids, file names and keywords); the matches of a part of the words follow the whole ones with the words that matched; words for the kind of file (icon, outline, logo) are no longer required; what the limit leaves out is counted (more), and an empty answer names the catalogue's nearest or most used words. 0.1 took one query, all of whose words an asset had to match, and said nothing of what it left out; round 80, request 8, lane r80-icons, main's ruling"
+
+[[decision]]
 id = "autonum-schemes-2026-12-02"
 reason = "auto-numbers take PowerPoint's 19 measured schemes and its sequences; Word keeps 0.3.10's numbering; lane ph4-r1, main's ruling"
 

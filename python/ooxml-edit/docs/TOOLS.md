@@ -1376,10 +1376,10 @@ application configuration that a format takes in its settings (`deck_format(asse
 and only then does the format offer a search tool and an `asset` argument, through
 `DocumentFormat.tools`: tools the toolbox adds after its own, one named like a toolbox tool
 replacing it in its place (it must serve that format's kind alone). A toolbox without a
-catalogue sends no definition for it. Any object with `search(query, limit)` (best first,
-`Asset`s or `{id, name, keywords}` mappings) and `get(id) -> (bytes, MIME type)` (`KeyError`
-when unknown) is a catalogue (`tools.AssetCatalogue`); `tools.FolderCatalogue(folder,
-index=None)` is a simple one over a folder and a JSON or CSV index:
+catalogue sends no definition for it. `deck_format` and `docx_format` take a folder with a
+JSON or CSV index, as its path or a `tools.FolderCatalogue(folder, index=None)`, and refuse
+any other object (`ValueError`): the Rust host reads the folder itself and calls no
+application object. The index:
 
 ```text
 index.json  [{"id": "arrow-up", "file": "arrows/arrow-up.svg", "name": "Arrow up",
@@ -1390,10 +1390,34 @@ index.csv   id,file,name,keywords
 
 `file` is required and stays inside the folder (no `..`, no absolute path, no link out of
 it); `id` defaults to the file's name without its extension, `name` to the id; keywords are
-a list or one string separated by `;` (or `,` in JSON). Search compares each word of the
+a list or one string separated by `;` (or `,` in JSON). A search compares each word of the
 query with the keywords and the words of the name and id -- whole word 3, start of a word
-2, part of one (three letters or more) 1 -- and keeps the assets that match every word,
-highest first. A format's tools use `assets.find(catalogue, query, limit)` (at most
+2, part of one (three letters or more) 1 -- highest first.
+
+The search tools (`ppt_find_asset`, `word_find_asset`) answer `query` with `{"assets": [{id,
+name, keywords}]}`, 10 unless `limit` says else (at most 50), or `queries` (at most 12, 5
+assets each unless `limit` says else, 100 in all) with `{"searches": [{"query", "assets"}]}`:
+
+- An asset that matches only some of the words comes after those that match all, with the
+  words it matched (`matched`). `more` counts the matches left out.
+- Words for the kind of file (icon, line, outline, solid, filled, glyph, symbol, pictogram,
+  picture, image, logo) are not required, but raise an asset that has them; a query of only
+  such words searches for them.
+- `style` (`line` or `outline`, `solid` or `filled`, `duotone`, `flat`) keeps the assets in that
+  style. A style is told by a folder's name in `file` (`line/target.svg`); where no folder tells
+  one, by the first or last word of the id or the file's name (`target-outline`) or a keyword
+  that is only a style word, if at least one asset in five has one. A query with nothing in
+  that style gets the others, with `other_style: true`; `full_in_other_styles` counts the
+  assets that match every word where the style has partial matches only. A style the catalogue
+  does not tell is said once (`style`), with the ones it does.
+- An empty answer names the catalogue's nearest words (`closest`), or its most used
+  (`most_used`).
+
+A tool set in Python has the plain search, which finds less: `FolderCatalogue.search(query,
+limit)` gives the assets that match every word and no others. Such a tool may take any object
+with `search(query, limit)` (best first, `Asset`s or `{id, name, keywords}` mappings) and
+`get(id) -> (bytes, MIME type)` (`KeyError` when unknown), the `tools.AssetCatalogue` protocol,
+with `assets.find(catalogue, query, limit)` (at most
 `assets.MAX_RESULTS`, a failing catalogue answered `refused`) and `assets.fetch(catalogue,
 id, limits, search_tool=...)` (`not_found` naming the search tool, an image only, within the
 session's blob and image limits).
