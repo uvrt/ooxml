@@ -3,7 +3,8 @@
 //! ([`targets`]); `outline` as Markdown paged by characters; `compact` as rows paged by
 //! shape (`crate::read::compact`); `geometry` as entries paged by shape
 //! (`crate::read::geometry`); `svg` as each slide's agent view (`ooxml_slides_render::agent`),
-//! addressed by the tools' shape ids (`data-id`), paged by slide ([`svg`]).
+//! addressed by the tools' shape ids (`data-id`), paged by slide ([`svg`]); `room` as how much text
+//! each target holds (`crate::read::room`).
 //!
 //! Must not: change the deck.
 
@@ -13,6 +14,7 @@ use crate::checks::Measuring;
 use crate::read::compact::{self, Listed};
 use crate::read::geometry::{self, Placed};
 use crate::read::outline::{outline, ReadError};
+use crate::read::room::{ignored, room};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::Cancel;
 use ooxml_slides::{Deck, SlideEntry, SlidesError};
@@ -39,6 +41,16 @@ pub(crate) enum Target {
 /// A refusal for slides the deck does not have, for a layout or master asked of `outline` or
 /// `svg`, and for a form not served yet; an internal error where a part cannot be read.
 pub fn read_slides(args: &ReadSlides, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done, ToolError> {
+    if args.detail == ReadSlidesDetail::Room {
+        return room(args, call);
+    }
+    let mut done = read(args, call)?;
+    done.warnings.extend(ignored(args));
+    Ok(done)
+}
+
+/// Every detail but `room`.
+fn read(args: &ReadSlides, call: &DeckCall<'_>) -> Result<Done, ToolError> {
     let deck = call.deck;
     let chosen = match &args.slides {
         None => (1..=deck.slides().len()).map(Target::Slide).collect(),
@@ -56,6 +68,7 @@ pub fn read_slides(args: &ReadSlides, call: &DeckCall<'_>, _: &dyn Cancel) -> Re
         ReadSlidesDetail::Svg => "svg",
         ReadSlidesDetail::Compact => "compact",
         ReadSlidesDetail::Geometry => "geometry",
+        ReadSlidesDetail::Room => "room",
     };
     if !templates.is_empty() && matches!(args.detail, ReadSlidesDetail::Outline | ReadSlidesDetail::Svg) {
         let way_out = WayOut::names(["compact", "geometry"]).unwrap_or_else(|| WayOut::one(Value::from("compact")));

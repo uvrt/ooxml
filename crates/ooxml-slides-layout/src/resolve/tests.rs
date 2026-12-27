@@ -11,6 +11,8 @@ const NOTES_DECK: &[u8] = include_bytes!(
 );
 /// pptx2svg's frozen sample: slide 1 a title and a subtitle (idx 1) on layout 1.
 const SAMPLE: &[u8] = include_bytes!("../../../ooxml-oracle/frozen/pptx2svg/decks/vrt/sample.pptx");
+/// Its slide 3 a table with a header row and banding.
+const TABLE_DECK: &[u8] = include_bytes!("../../../ooxml-oracle/frozen/pptx2svg/decks/corpus/customer-review.pptx");
 const FIXTURE: &[u8] = include_bytes!("../../../ooxml-slides/tests/fixtures/authoring-integration.pptx");
 
 fn deck(bytes: &[u8], edit: Option<(&str, &str, &str)>) -> Deck {
@@ -317,6 +319,157 @@ fn a_table_is_resolved_through_its_built_in_style() {
         Some(12_700.0),
         "wholeTbl's 1 pt outline"
     );
+}
+
+/// The rows of a table as an edit of its text leaves them, put in place of the deck's
+/// ([`OnlyCells::rows`]), give what the slide that holds the edit gives: text with a size and font
+/// of its own, several paragraphs, an emptied cell, a cell with margins of its own, each made on
+/// the slide the one before left, and all of them at once on the first.
+#[test]
+fn an_edited_cell_put_in_place_is_as_on_the_slide_that_holds_it() {
+    let office = ooxml_fonts::testing::repo_office();
+    let first = deck(TABLE_DECK, None);
+    let entry = first.slides().iter().find(|e| e.part.ends_with("/slide3.xml")).unwrap();
+    let table = |slide: ResolvedSlide| {
+        let mut found = slide.elements.into_iter().filter_map(|e| match e.kind {
+            Kind::Table(look) => Some((e.path, *look)),
+            _ => None,
+        });
+        found.next().unwrap()
+    };
+    let bodies = [
+        r#"<a:p><a:r><a:rPr lang="en-US" sz="2800" b="1"><a:latin typeface="Courier New"/></a:rPr><a:t>Moved to spring</a:t></a:r></a:p>"#,
+        r#"<a:p><a:pPr algn="ctr"/><a:r><a:t>One</a:t></a:r></a:p><a:p><a:r><a:t>Two</a:t></a:r></a:p><a:p><a:r><a:t>Three</a:t></a:r></a:p>"#,
+        r#"<a:p><a:endParaRPr lang="en-US" sz="900"/></a:p>"#,
+    ];
+    let same = |before: &Deck, after: &Deck, cells: &[(usize, usize)]| {
+        let (path, held) = table(resolve_slide(after, office, entry).unwrap().unwrap());
+        let tree = after.package().tree(&entry.part).unwrap().unwrap();
+        let written = descendant(tree.root(), "tbl").unwrap();
+        let rows = ooxml_drawingml::read::tree::table_rows(written, |r| cells.iter().any(|at| at.0 == r));
+        let only = OnlyCells {
+            cells: cells.iter().copied().collect(),
+            rows,
+        };
+        let (_, placed) = table(resolve_table(before, office, entry, &path, |_| only).unwrap().unwrap());
+        let heights = |look: &TableLook| look.rows.iter().map(|r| r.height).collect::<Vec<_>>();
+        assert_eq!(heights(&placed), heights(&held));
+        for &(r, c) in cells {
+            let (placed, held) = (&placed.rows[r].cells[c], &held.rows[r].cells[c]);
+            assert_eq!((&placed.text, &placed.fill), (&held.text, &held.fill), "{r},{c}");
+        }
+        held
+    };
+    let mut before = first.clone();
+    let mut cells = Vec::new();
+    for (step, body) in bodies.iter().enumerate() {
+        let xml = String::from_utf8(before.package().read(&entry.part).unwrap().unwrap().to_vec()).unwrap();
+        let row = xml.match_indices("<a:tr ").nth(step).unwrap().0;
+        let open = row + xml[row..].find("<a:p>").unwrap();
+        let close = open + xml[open..].find("</a:txBody>").unwrap();
+        let edited = format!("{}{body}{}", &xml[row..open], &xml[close..]).replacen("<a:tr h=\"", "<a:tr h=\"1", 1);
+        let edited = edited.replacen(
+            "<a:tcPr",
+            r#"<a:tcPr marL="300000" marT="200000""#,
+            usize::from(step == 1),
+        );
+        let bytes: Arc<[u8]> = Arc::from(format!("{}{edited}", &xml[..row]).into_bytes());
+        let after = Deck::read(before.package().with_bytes(&entry.part, bytes)).unwrap();
+        cells.push((step, 0));
+        let (_, was) = table(resolve_slide(&before, office, entry).unwrap().unwrap());
+        let held = same(&before, &after, &[(step, 0)]);
+        assert_ne!(held.rows[step].cells[0].text, was.rows[step].cells[0].text);
+        same(&first, &after, &cells);
+        before = after;
+    }
+}
+
+fn descendant<'e>(element: &'e ooxml_xml::Element, name: &str) -> Option<&'e ooxml_xml::Element> {
+    if element.name().local() == name {
+        return Some(element);
+    }
+    element.child_elements().find_map(|e| descendant(e, name))
+}
+
+/// `resolve_table` of one cell gives that cell's text and fill as the whole slide gives them, and
+/// of the others only their spans: a deck's own style with a font, bold and italic of its first and
+/// last rows and its banding, and every region on.
+#[test]
+fn one_cell_of_a_table_is_resolved_as_on_the_whole_slide() {
+    let id = "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}";
+    let mine = "{11111111-2222-4333-8444-555555555555}";
+    let region = |name: &str, text: &str| format!("<a:{name}><a:tcTxStyle {text}</a:tcTxStyle><a:tcStyle/></a:{name}>");
+    let latin = r#"b="on"><a:font><a:latin typeface="Courier New"/><a:ea typeface=""/><a:cs typeface=""/></a:font>"#;
+    let style = format!(
+        r#"{id}"><a:tblStyle styleId="{mine}" styleName="Own">{}{}{}{}</a:tblStyle></a:tblStyleLst>"#,
+        region("wholeTbl", r#">"#),
+        region("band1H", r#"i="on">"#),
+        region("lastRow", r#"b="on">"#),
+        region("firstRow", latin),
+    );
+    let list = format!(r#"{id}"/>"#);
+    let flags = format!(r#"<a:tblPr firstRow="1" bandRow="1"><a:tableStyleId>{id}"#);
+    let all = format!(r#"<a:tblPr firstRow="1" lastRow="1" bandRow="1"><a:tableStyleId>{mine}"#);
+    let deck = edited(
+        TABLE_DECK,
+        &[
+            ("ppt/tableStyles.xml", list.as_str(), style.as_str()),
+            ("ppt/slides/slide3.xml", flags.as_str(), all.as_str()),
+        ],
+    );
+    let office = ooxml_fonts::testing::repo_office();
+    let entry = deck.slides().iter().find(|e| e.part.ends_with("/slide3.xml")).unwrap();
+    let table = |slide: &ResolvedSlide| {
+        let mut found = slide.elements.iter().filter_map(|e| match &e.kind {
+            Kind::Table(look) => Some((e.path.clone(), (**look).clone())),
+            _ => None,
+        });
+        found.next().unwrap()
+    };
+    let (path, whole) = table(&resolve_slide(&deck, office, entry).unwrap().unwrap());
+    let only = |at| OnlyCells {
+        cells: HashSet::from([at]),
+        rows: Vec::new(),
+    };
+    let mut kinds: Vec<(bool, bool, bool)> = Vec::new();
+    for (r, row) in whole.rows.iter().enumerate() {
+        for (c, cell) in row.cells.iter().enumerate() {
+            let slide = resolve_table(&deck, office, entry, &path, |_| only((r, c)));
+            let slide = slide.unwrap().unwrap();
+            assert_eq!(slide.elements.len(), 1);
+            let (at, one) = table(&slide);
+            assert_eq!((at, &one.columns), (path.clone(), &whole.columns));
+            let found = &one.rows[r].cells[c];
+            assert_eq!((&found.text, &found.fill), (&cell.text, &cell.fill), "{r},{c}");
+            let others = one
+                .rows
+                .iter()
+                .flat_map(|row| &row.cells)
+                .filter(|cell| cell.text.is_some());
+            assert_eq!(others.count(), usize::from(cell.text.is_some()));
+            if let Some(run) = cell
+                .text
+                .iter()
+                .flat_map(|t| &t.paragraphs)
+                .flat_map(|p| &p.runs)
+                .next()
+            {
+                let p = &run.properties;
+                kinds.push((p.bold, p.italic, format!("{p:?}").contains("Courier New")));
+            }
+        }
+    }
+    for kind in [
+        (true, false, true),
+        (false, true, false),
+        (true, false, false),
+        (false, false, false),
+    ] {
+        assert!(kinds.contains(&kind), "{kind:?} {kinds:?}");
+    }
+    assert!(resolve_table(&deck, office, entry, &[99], |_| OnlyCells::default())
+        .unwrap()
+        .is_none());
 }
 
 /// `text-superscript.json`, `cells`: a cell takes nothing of the presentation's default text style,
