@@ -132,21 +132,21 @@ fn like_shapes_are_alike_by_their_place_in_the_line() {
     }
 }
 
-/// 300 alike shapes that all nearly line up, and no two alike off: each asked, once an edge.
+/// The work of asking for each shape once an edge, where no offset is a pattern.
 fn work_of(shapes: &[Placed<'_>], from: impl Fn(usize) -> usize) -> usize {
     work::done(|| {
         let mut offsets = Offsets::of(shapes.to_vec());
         for of in 0..shapes.len() {
-            for edge in ["top", "middle", "bottom"] {
+            for edge in ["left", "center", "right", "top", "middle", "bottom"] {
                 assert_eq!(offsets.shared(of, from(of), edge, BAND), None);
             }
         }
     })
 }
 
-/// 0 to 3 pt, no three alike.
+/// 0 to 3 pt, no step the same from one to the next.
 fn jitter(i: usize) -> f64 {
-    f64::from(u16::try_from((i * 7919 + 13) % 301).unwrap()) / 100.0
+    f64::from(u16::try_from((i * i * 7919 + i * 31 + 13) % 301).unwrap()) / 100.0
 }
 
 #[test]
@@ -157,7 +157,7 @@ fn many_shapes_near_a_line_are_looked_at_once_each_and_not_once_a_question() {
         .map(|i| placed(Some("a"), x(i), 100.0 + jitter(i), 2.5, 200.0))
         .collect();
     let next = |i: usize| if i == 0 { 1 } else { i - 1 };
-    let bound = 12 * count * count; // the cube is 300 times count * count
+    let bound = 6 * count * count; // a walk of all the shapes for each question is that alone
     let own = work_of(&bars, next);
     assert!(own < bound, "{own} looks at bars among their own kind");
     // every other one of another kind, so each is measured from the other's
@@ -167,4 +167,43 @@ fn many_shapes_near_a_line_are_looked_at_once_each_and_not_once_a_question() {
     }
     let other = work_of(&two, next);
     assert!(other < bound, "{other} looks at bars beside another kind");
+    // dots in a grid: near a line every way
+    let grid = |i: usize| {
+        (
+            45.0 * f64::from(u16::try_from(i % 20).unwrap()),
+            33.0 * f64::from(u16::try_from(i / 20).unwrap()),
+        )
+    };
+    let dot = |i: usize| {
+        placed(
+            Some("a"),
+            grid(i).0 + jitter(i),
+            grid(i).1 + jitter(3 * i + 1),
+            20.0,
+            20.0,
+        )
+    };
+    let dots: Vec<_> = (0..count).map(dot).collect();
+    let grid_work = work_of(&dots, |i| if i < 20 { i + 20 } else { i - 20 });
+    assert!(grid_work < bound, "{grid_work} looks at dots in a grid");
+}
+
+#[test]
+fn a_look_neither_widens_nor_narrows_what_a_shape_is_alike_to() {
+    // 100, 111 and 123 wide: each alike the next to 12%, the first and the last not
+    let label = |i: usize, w: f64| placed(None, 44.0 + 220.0 * f64::from(u16::try_from(i).unwrap()), 30.0, w, 24.0);
+    let mut shapes = labelled(&[4.0; 4]);
+    shapes.truncate(4);
+    shapes.extend([(0, 100.0), (1, 111.0), (2, 123.0), (3, 123.0)].map(|(i, w)| label(i, w)));
+    for (i, label) in shapes.iter_mut().skip(4).enumerate() {
+        label.bounds.3 += f64::from(u16::try_from(i).unwrap()) * 6.0 * PT; // heights 24, 30, 36, 42: not alike
+    }
+    let mut offsets = Offsets::of(shapes);
+    let mut members = |of: usize| {
+        let found = offsets.shared(of, of - 4, "left", BAND);
+        found.map(|f| f.members.iter().map(|s| s.shape - 4).collect::<Vec<_>>())
+    };
+    assert_eq!(members(4), None); // it and the second: two
+    assert_eq!(members(5), Some(vec![0, 1, 2, 3]));
+    assert_eq!(members(6), Some(vec![1, 2, 3]));
 }
