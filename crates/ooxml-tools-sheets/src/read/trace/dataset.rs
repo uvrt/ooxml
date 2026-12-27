@@ -146,13 +146,14 @@ fn unit_rows(call: &BookCall<'_>, tracer: &mut Tracer, text: &str) -> Vec<String
             let rows = Selection::new(target.selection().row().cloned(), None)
                 .and_then(|s| TableAddress::new(target.base().clone(), s));
             match rows {
-                Ok(rows) => table_rows(call, &index, &rows.to_string()).unwrap_or_else(|_| vec![text.to_owned()]),
+                Ok(rows) => table_rows(call, &index, &rows.to_string(), &mut Vec::new())
+                    .unwrap_or_else(|_| vec![text.to_owned()]),
                 Err(_) => vec![text.to_owned()],
             }
         }
         Ok(range @ Address::Range(_)) => {
             if let Some((_, rows)) = held(call, &range) {
-                if let Ok(found) = table_rows(call, &index, &rows.to_string()) {
+                if let Ok(found) = table_rows(call, &index, &rows.to_string(), &mut Vec::new()) {
                     return found;
                 }
             }

@@ -3,6 +3,10 @@
  "input_schema": {
   "additionalProperties": false,
   "properties": {
+   "alt_text": {
+    "description": "Alt text.",
+    "type": "string"
+   },
    "box": {
     "additionalProperties": false,
     "description": "Position and size.",
@@ -29,7 +33,7 @@
     "type": "object"
    },
    "columns": {
-    "description": "1-50. Default fits from.",
+    "description": "1-50. Default fits data or from.",
     "type": "integer"
    },
    "continue": {
@@ -93,7 +97,7 @@
     "type": "string"
    },
    "rows": {
-    "description": "1-200. Default fits from.",
+    "description": "1-200. Default fits data or from.",
     "type": "integer"
    },
    "size": {

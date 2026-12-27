@@ -64,7 +64,7 @@ pub struct XlsxQuery {
     #[arg(minimum = 1, maximum = 500)]
     pub limit: Option<i64>,
     /// Characters per text. Default 2000.
-    #[arg(minimum = 1, alias = "max_text_chars", alias = "text_length")]
+    #[arg(minimum = 1, alias = "max_text_chars", alias = "text_length", alias = "max_chars")]
     pub text_chars: Option<i64>,
     /// next_cursor of the previous page, with the same call.
     pub cursor: Option<String>,

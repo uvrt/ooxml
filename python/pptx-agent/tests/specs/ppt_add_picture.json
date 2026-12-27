@@ -3,6 +3,10 @@
  "input_schema": {
   "additionalProperties": false,
   "properties": {
+   "alt_text": {
+    "description": "Alt text.",
+    "type": "string"
+   },
    "anchor": {
     "description": "Replacing: the point that stays put. Default top_left.",
     "enum": [

@@ -49,7 +49,7 @@ pub use allowed::AllowedList;
 pub use carried::{CarriedFacts, ReadFacts};
 pub use detect::{Block, KEY_VALUE_COLUMNS};
 pub use error::{SourceError, SourceErrorKind};
-pub use keys::{is_dotted_key, key_text, KeyIndex};
+pub use keys::{is_dotted_key, key_text, KeyIndex, NearKey};
 pub use links::Link;
 pub use merge::{cut_sources, join_units, merge_sources, source_units, SourceUnit};
 pub(crate) use referring::AddressFormulas;
@@ -131,6 +131,9 @@ pub struct SourceRows {
     pub unmatched: Option<Counted>,
     /// What a tool's result says of them, as 0.1's `CleanedWarning`s said it.
     pub warnings: Vec<String>,
+    /// The keys no row has as asked for, each read as the one near it (`address` names the
+    /// row's own).
+    pub near: Vec<NearKey>,
 }
 
 /// How many values, and the first [`FIRST_CELLS`] cells by address.
@@ -722,6 +725,7 @@ impl<'a> Placing<'a> {
             warnings: cleaned_warnings(&self.region.whole_text(), &self.cleaned, &self.unmatched),
             cleaned: self.cleaned.some(),
             unmatched: self.unmatched.some(),
+            near: selected.near.clone(),
         })
     }
 

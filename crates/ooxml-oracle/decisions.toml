@@ -15,6 +15,10 @@ id = "anchor-centre-2026-12-04"
 reason = "anchorCtr moves a body's lines across the box as a block (observations/text-anchorctr-horizontal.json); main's ruling"
 
 [[decision]]
+id = "arguments-as-meant-2026-12-26"
+reason = "ppt_add_shape, ppt_add_picture and ppt_add_table take alt_text, written as ppt_set_shape writes it; ppt_add_table takes rows and columns from data where left out, and refuses more data than the size given (0.1 dropped the rest unsaid); ppt_add_connector glues an end on a group to the member facing the other end, or leaves a free end at the edge of a group without sites, as data.joined says (0.1 refused a group: PowerPoint moves a line with the member it is glued to, not with a group it names, powerpoint/observations/connector-group.json); round 80, args"
+
+[[decision]]
 id = "asset-search-many-2026-12-27"
 reason = "ppt_find_asset and word_find_asset take several searches in one call (queries, each answered under its own query, at most 12 and 100 assets a call) and a style (line, solid: told by the folders' names, else by ids, file names and keywords); the matches of a part of the words follow the whole ones with the words that matched; words for the kind of file (icon, outline, logo) are no longer required; what the limit leaves out is counted (more), and an empty answer names the catalogue's nearest or most used words. 0.1 took one query, all of whose words an asset had to match, and said nothing of what it left out; round 80, request 8, lane r80-icons, main's ruling"
 
@@ -337,6 +341,10 @@ reason = "PowerPoint draws a family it does not have in Calibri, under an Aptos 
 [[decision]]
 id = "named-weights-drawn-2026-12-24"
 reason = "slide text in a family name that carries a weight (Open Sans Light, Semibold or SemiBold) is laid out, checked and drawn in one face, which one resolver answers (ooxml_fonts::FaceResolver): the deck's embedded face, the bundle's file or variable instance, the application's folder, the Office tables, the family's regular, Calibri; 0.1 measured such a name in one face and drew it in another. A run set bold in a weight with no bold of its own stays that cut; a family nobody holds is drawn in Calibri's stand-in, as it is measured; of two copies the bundle's draws; render and check say the stand-ins in one line; measured: powerpoint/observations/named-weight-files.json; production round 76"
+
+[[decision]]
+id = "near-keys-2026-12-26"
+reason = "a reference, a source or a read that names a row by a key no row has takes the one row whose key differs by leading zeros or a letter prefix alone (7 and 007, 12 and R-12; one of the two, never both), with a warning, and what a document keeps names the key found; several such rows are refused with them; exact keys first; writes, joins, compares and a sync by key stay exact (0.1 refused every such key); round 80, args"
 
 [[decision]]
 id = "no-bold-fact-2026-12-26"

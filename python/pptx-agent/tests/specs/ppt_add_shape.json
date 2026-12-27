@@ -42,6 +42,9 @@
        },
        "type": "array"
       },
+      "alt_text": {
+       "type": "string"
+      },
       "box": {
        "additionalProperties": false,
        "description": "Points; needed with preset. Measuring: w is the width; h, if over 0, is checked.",

@@ -588,6 +588,11 @@ save it.
 
 ### Measuring a table before placing it
 
+`ppt_add_connector` takes a group as an end. A group has no connection sites, and PowerPoint
+leaves a line that names a group behind when the group moves, so the line is glued to the
+member that faces the other end; `data.joined` names it. Where no member has a site, the end
+is a free point at the group's edge, which does not follow the group; `joined` says so.
+
 `ppt_add_table` with `measure: true` builds nothing: it takes the same arguments as an add
 (`from`, `from_columns`, `header` or literal `data`, `style`, and `size` -- every cell's
 text size -- and `widths` -- the column widths -- which an add takes too) and returns each
