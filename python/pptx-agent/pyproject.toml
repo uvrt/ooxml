@@ -25,7 +25,7 @@ classifiers = [
     "Topic :: Text Processing :: Markup :: XML",
 ]
 # Why each dependency, and why at its version: CONTRIBUTING.md, "Dependencies".
-dependencies = ["ooxml-edit>=0.131.9", "ooxml-core>=0.13.22"]
+dependencies = ["ooxml-edit>=0.131.10", "ooxml-core>=0.13.22"]
 
 [project.optional-dependencies]
 # docx-agent: tests/test_mixed.py holds a toolbox of decks and Word documents.  ruff: the

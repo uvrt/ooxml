@@ -25,7 +25,7 @@ classifiers = [
   "Topic :: Text Processing :: Markup :: XML",
 ]
 # ooxml-edit (the tool layer) and ooxml-core (the Rust host), and nothing else at runtime.
-dependencies = ["ooxml-edit>=0.131.9", "ooxml-core>=0.13.22"]
+dependencies = ["ooxml-edit>=0.131.10", "ooxml-core>=0.13.22"]
 
 [project.optional-dependencies]
 # docx-agent for the tests only: a toolbox of workbooks and Word documents (tests/test_mixed.py).

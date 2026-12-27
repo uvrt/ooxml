@@ -23,10 +23,52 @@ ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python mod
 - `xlsx_read` and every tool that takes a workbook's values calculate 12 more functions as Excel does: `LOOKUP`,
   `DATEDIF`, `YEARFRAC`, `NETWORKDAYS`, `WORKDAY`, `WEEKNUM`, `TIME` and other functions of dates.
 
+- A row named by a key that differs from the record's by leading zeros or a letter prefix alone is found where
+  exactly one row matches, in references, sources and reads, and the reply says so; writes, joins and compares
+  still match keys exactly.
+- `ppt_add_shape`, `ppt_add_picture` and `ppt_add_table` take `alt_text`; `ppt_add_table` takes its size from
+  `data`; `ppt_add_connector` takes a group as an end; `xlsx_query` takes `max_chars` for `text_chars`.
+
+- A scale's targets may be a deck's chart, point by point, or one series of it; each point's number is read as the
+  chart shows it (a percent format: 0.85 is 85).
+- `edit_chart` takes a colour per value in `add`, several points in `format_point`, a number as `series` and
+  `category`, and `renames`: categories shown by other labels, in `add` and `rename_category`.
+
+- A deck's checks hold `chart_labels`: the axes of its charts whose names or numbers do not fit, with
+  the size of the chart at which they do.
+
+- A deck's theme takes a default size and font for new text boxes and shapes (`ppt_set_theme`'s `default_text`), and
+  the deck tools' new shapes, tiles and SVG text follow it, a template's too. `describe` gives what new text gets
+  where that is not 18 pt and the theme's body font.
+
+- `edit_chart` makes dot charts that lie down (`orientation`, decks) and draws a line to a dot chart's dots
+  (`connector`: from the axis, or between a category's lowest and highest dot).
+
+- The deck host takes `deck_min_contrast` (pptx-agent's `deck_format(min_contrast=..., min_contrast_large=...)`),
+  and a deck's contrast is measured in table cells too.
+
+- `ppt_read_slides` `geometry` gives `bold` and `italic`; the checks and a render name bold text in a face that
+  has no bold (`no_bold`).
+
 ### Changed
 
 - `ppt_add_svg` makes `letter-spacing` PowerPoint's own character spacing and no longer lists it as left
   out.
+
+- `ppt_add_table` refuses `data` with more rows or columns than `rows` and `columns` say, with the call that
+  works. Until now the extra rows and columns were dropped without a word.
+
+- The asset catalogue's search, for docx-agent and pptx-agent: several searches in one call, a style, partial
+  matches after whole ones, and the closest words when nothing matches. A search of 10,000 assets is about five
+  times as fast, and opening a catalogue no longer prepares its words: the first search does.
+
+- A deck's contrast is measured in charts and in SmartArt with a stored drawing too.
+
+- `ppt_compare_slides`, `check`'s `misaligned` and the `layout` facts of a deck's changing calls tell what several alike
+  shapes share once.
+
+- `ppt_add_svg` lists the shapes it made (`made`) in place of `wrapped`, and the texts past or close to an edge
+  (`edges`).
 
 ### Fixed
 
@@ -78,6 +120,42 @@ ooxml-core is the Rust core of the ooxml packages (`crates/`), as the Python mod
 - A fixed denominator of more than 19 digits (`# ?/1000...`) shows as one a cell cannot show, as any other whose
   numerator is past 32,767, and a number format code of more than 65,535 places no longer fails.
 - A number format code with a very long run of commas is read in one pass; 100,000 of them took 20 seconds for each value.
+
+- A `$ref` of the batch is read in a scale's `targets`.
+- A chart point given one part of a look states the rest of its series' look, and a marker's outline of another
+  colour than its fill stays; Office draws a part left out as automatic, not as the series'.
+
+- The legend of a chart with one series lists its categories, each in its point's colour and marker, where
+  a point has a look of its own or the colours vary, as in PowerPoint. Until now it named the series.
+- A chart with plots on two pairs of axes is drawn whole: a scatter over bars, lines or areas too, with
+  the second pair's axes where they cross the plot, and on one scale where a value axis is deleted.
+- Error bars are drawn: fixed, percentage, standard deviation, standard error and their own numbers, one
+  side or both, with and without caps. An automatic axis reaches their ends.
+- The x in a scatter point's label is written in the label's own number format.
+
+- The names along a chart's axis are drawn as PowerPoint and Word draw them where they do not fit: wrapped,
+  turned by 45 or 90 degrees, every second or third left out, and cut at a word with an ellipsis.
+  Until now they were turned by 45 degrees at most, none was left out, and one was cut inside a word.
+- Long names down the side of lying bars wrap to half the chart's width; until now they took the
+  plot's place.
+- A rotation (`bodyPr rot`) or a label skip (`tickLblSkip`) an axis states is followed.
+
+- Text in a table cell merged over columns of different widths wraps in their width together, as in PowerPoint. It
+  was wrapped as if every column were as wide as the first.
+- A table cell merged over rows whose text needs more room makes the last of those rows taller, as in PowerPoint.
+  The text ran past its cell, and `check`, `fit_rows` and row heights did not count it.
+
+- A data point's own marker in a line, scatter or radar chart is drawn: its colour, line, size and
+  symbol (or no marker), and the line that runs to the point in its own colour and width. Until now every
+  point was drawn like its series. What a point leaves out is drawn as PowerPoint and Word draw it.
+- A line, scatter or radar chart with one series and no `c:varyColors`, or with it on, is drawn with a
+  theme accent for each point, as PowerPoint and Word do, where the series states no colour of its own.
+  With bars beside it, it has one colour. Charts these tools create state `c:varyColors` off and look
+  as before.
+- A marker without a colour of its own has the theme's accent, not the colour of the series' line. A
+  series' line with a colour and no width is 1.5 pt, a marker's outline 0.5 pt (both were 0.75 pt).
+- The data labels of a line chart stand where their position says: above, below, left, right or on the
+  marker, clear of a larger marker. Until now they were all drawn at the right of the point.
 
 ## 0.13.21 -- v2026.12.26
 

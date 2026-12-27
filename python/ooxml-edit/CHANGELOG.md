@@ -4,6 +4,23 @@ Versions are those in `pyproject.toml`; none is published to PyPI yet. Each vers
 reaches `main` is tagged `v<version>` on the commit that brought it, from 0.62.0; the
 earlier ones were never tagged.
 
+## 0.131.10 -- v2026.12.26.1
+
+### Added
+
+- The shared `edit_chart` takes `renames` (categories shown by other labels), a number as `series` and `category`,
+  and several points in `categories`; `style_by_value`'s targets may be a deck's chart or one of its series.
+
+- The shared `edit_chart` takes `orientation` and `connector` for a new dot chart (`orientation: "horizontal"` in decks).
+
+### Fixed
+
+- The documentation of asset catalogues says what `deck_format` and `docx_format` take as `assets`: a folder with
+  its index, not an object of your own. It also describes what their search tools find beyond
+  `FolderCatalogue.search`, which is unchanged.
+
+- `check` and `style_by_value` declare a scale's `targets` as references, so a `$ref` of the batch is read there.
+
 ## 0.131.9 -- v2026.12.26
 
 ### Added

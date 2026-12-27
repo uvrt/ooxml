@@ -17,10 +17,111 @@ snapshot commit; the development history before it is summarised here.
 - `ppt_follow_sample` says which text formats a copy kept and why (`not_followed`, kind `text`), and counts
   such copies as `text_kept`; `take` gives every copy the sample's text formats too.
 
+- `ppt_add_shape`, `ppt_add_picture` and `ppt_add_table` take `alt_text`, so it needs no second call.
+- `ppt_add_table` takes `rows` and `columns` from `data` when they are left out.
+- `ppt_add_connector` takes a group as an end: the line is glued to the member that faces the other end and
+  follows it when the group moves. `data.joined` names that member, or says that the end is a free point at the
+  group's edge, where no member can be joined.
+- A row named by a key that differs from the record's by leading zeros or a letter prefix alone (`7` for `007`,
+  `12` for `R-12`) is found, in `{{...}}` and in `from`, where exactly one record matches; a warning names the key
+  asked for and the key used, and the slide keeps the key used. Several matches are refused with their keys or rows.
+
+- `style_by_value` colours a chart's bars, slices, bubbles and markers by their values: name the chart, or one
+  series of it (`256.7/series0`), as a target; `check` with the same `scale` lists the points new data left wrong.
+- `edit_chart add` takes a colour per value in `colors` where the chart has one series, and `renames` shows
+  categories by other labels (`rename_category` takes several in it too).
+- `edit_chart format_point` takes several points at once (`categories`), and `series` and `category` take a number.
+
+- `checks` and `check` tell when the names or numbers along a chart's axis do not fit (`chart_labels`):
+  how many PowerPoint turns, cuts, leaves out or lays over each other, and the size of the chart at
+  which all stand level and whole (`needs_width`, `needs_height`). A changing call tells it once.
+
+- `ppt_compare_slides` takes `$ref` for its reference's slide too.
+
+- `ppt_set_theme(default_text={"font": "theme", "size": 12})`: the size and font new text boxes and shapes get where a
+  call, or a person in PowerPoint, states none. It is written for every slide master; `font: "none"` and `size: 0`
+  take it away. Nothing already on a slide changes. `check` no longer lists text in that font under `non_theme_fonts`.
+- `describe` gives `theme.default_text`: the size and font a new text box and shape really get, where they are not
+  18 pt and the theme's body font. `from: "presentation"` marks a template whose own text style makes new text boxes
+  come out light or tiny.
+
+- `edit_chart add` draws a dot chart lying down (`orientation: "horizontal"`: category names down the side, values along
+  the bottom), a native chart a person can edit in PowerPoint. Reads, edits, `style_by_value`, copies and `check` see a
+  dot chart.
+- `connector` draws a line to a dot chart's dots, upright or lying: `axis` from the axis to each dot, `range` from a
+  category's lowest dot to its highest.
+
+- `deck_format(min_contrast=4.5)`: every changing call now reports text it left hard to read as `contrast` in its
+  checks, as it reports overflow: text it wrote and text whose background it changed, in shapes and table cells,
+  once. `min_contrast_large` is what large text is held to (18 pt, or 14 pt bold); left out, two thirds of
+  `min_contrast`: 3 for 4.5. `check` without `contrast`, `render`'s facts and `save_document` report against it
+  too. Without the setting nothing changes.
+
+- `no_bold`: bold text in a face that has no bold (Calibri Light, for example), which PowerPoint draws as the
+  face's own letters a little thicker, is told with its shapes by changing calls, by `check` and by a render.
+
+- `ppt_add_svg` names in `data.edges` each text that runs past the edge of the shape it stands on, or nearly to
+  that edge or the slide's, with the points over or to spare.
+
+- Text that does not fit says how much of it does: `room` (`characters`, `lines`, `at` a size) and `cut`, the
+  characters to lose, in `checks`, `check` and `ppt_set_text`'s `fits`. The text cut there fits. Where no number
+  can be told, `no_room` says why.
+- `set_cells`, and `ppt_set_text` on table cells, tell the rows whose height the text changed (`row_changes`): the
+  height PowerPoint draws, what it was, the cell that sets it, the height without that cell, and the characters
+  to lose for the old height.
+- `ppt_edit_table` `set_cells` takes `fit_rows: true`: the written rows fitted to their text in the same call and
+  undo step, answered without the whole table.
+- `ppt_read_slides` `detail: "room"` with `targets` (shapes, cells, table columns) and `size` tells about how much
+  text fits before anything is written.
+
+- `ppt_read_slides` `geometry` says whether a shape's text is `bold` and `italic`: `true`, `mixed`, or left out
+  where none of it is.
+
 ### Changed
 
 - `ppt_add_svg` makes `letter-spacing` PowerPoint's own character spacing and no longer lists it as left
   out.
+
+- `ppt_add_table` refuses `data` with more rows or columns than `rows` and `columns` say, with the call that
+  works. Until now the extra rows and columns were dropped without a word.
+
+- `ppt_find_asset` takes several searches in one call: `queries`, at most 12, each answered under its own
+  query. `query` stays as it was.
+- `ppt_find_asset` takes a `style`, such as `line` or `solid`, read from the catalogue's folder names, or from ids, file
+  names and keywords. A style the catalogue does not have is said, and the search goes on without it.
+- `ppt_find_asset` lists assets that match only some of the words after those that match all, with the words that
+  matched, and counts the matches its limit left out (`more`). Words such as icon, outline or logo no longer
+  have to match. An empty answer names the closest words in the catalogue.
+
+- `check` with `contrast`, `render`'s facts, and every changing call where the application sets `min_contrast`, measure
+  the text of charts too: title, axis titles, axis labels, data labels and legend, each against the bar, slice or area
+  drawn behind it (`"shape": "258.9", "part": "label:0/3"`). Alike texts of one chart are one entry with `count`, and
+  `fix` is the `edit_chart` call that makes them read. A SmartArt's text is measured against its stored drawing. A chart
+  that cannot be laid out, or a SmartArt without a drawing, is listed once under `contrast_unknown`, by `check` too. They
+  were left out without a word.
+
+- `check` with `contrast`, and `render`'s facts, measure the text of table cells too, against the cell's fill, its
+  table style's, or what is beneath the table (`"shape": "258.7/cell1,0"`). They were left out without a word.
+
+- New shapes follow the template: where its theme states a default size or font for text boxes or shapes (PowerPoint's
+  "Set as Default"), `ppt_add_shape` and the plain tiles of `ppt_tiles` now give it to text without its own, as
+  PowerPoint does, and `ppt_add_svg` gives its font to text that names no family. Before, they left it out.
+
+- `ppt_compare_slides` tells a difference that several shapes have alike once: one entry with the shapes, `more` for
+  those past twelve, and one fix call a tool that repairs them all. Twelve tiles in another look take about 420
+  tokens, not 3,600. A shape with text against one without (or with other paragraph levels) is one line, not one for
+  every text property.
+- `check`'s `misaligned` and the `layout` facts of changing calls tell an offset three or more alike shapes share
+  once (`more` counts the others), as the design it usually is; the shape that departs from it is told first, with the
+  fix that gives it the shared offset.
+
+- `ppt_add_svg` lists every shape it made in `data.made`, one short row each: its `$ref` or the start of its
+  text, its id, what it is, its box, and its text's size, weight and lines. Until now most shapes came back as
+  a bare id, so the slide was read again after each drawing. At most 60 rows; `made_left_out` counts the rest.
+- `ppt_add_svg` no longer gives `data.wrapped`. For a text that wraps, `lines` is in the last column of its row
+  in `data.made` (`"14, 2 lines"`), `box` is the row's box, and `fits: false` is `does not fit` in that column;
+  `fits: true` is no longer said: a row without `does not fit` fits. A text moved into its shape is told in that
+  shape's row, with the shape's box and not its own.
 
 ### Fixed
 
@@ -71,6 +172,46 @@ snapshot commit; the development history before it is summarised here.
   PowerPoint. Until now it ran past the box's edge. The lines it takes count: such a text can now be found too
   tall for its box, or shrink more. Such a word no longer sets `near_wrap`; where
   a measured reply gives `lines`, they show the word cut in two.
+
+- `style_by_value` and `check` read a `$ref` of the batch in the scale's `targets`; it was skipped as a malformed
+  shape id.
+- `edit_chart format_series` and `format_point` give `fill` to the markers of a series that shows only markers, and
+  where a line is drawn the refusal carries the call that colours it; it carried a read.
+- `edit_chart format_point` writes a marker's fill and outline together and keeps the symbol and size its series
+  shows, for a point that had a look of its own before too.
+- `edit_chart` says so when a number given as `category` is one category's label and another's position.
+
+- The legend of a chart with one series lists its categories, each in its point's colour and marker, where
+  a point has a look of its own or the colours vary, as in PowerPoint. Until now it named the series.
+- A chart with plots on two pairs of axes is drawn whole: a scatter over bars, lines or areas too, with
+  the second pair's axes where they cross the plot, and on one scale where a value axis is deleted.
+- Error bars are drawn: fixed, percentage, standard deviation, standard error and their own numbers, one
+  side or both, with and without caps. An automatic axis reaches their ends.
+- The x in a scatter point's label is written in the label's own number format.
+
+- The names along a chart's axis are drawn as PowerPoint draws them where they do not fit: wrapped,
+  turned by 45 or 90 degrees, every second or third left out, and cut at a word with an ellipsis.
+  Until now they were turned by 45 degrees at most, none was left out, and one was cut inside a word.
+- Long names down the side of lying bars wrap to half the chart's width; until now they took the
+  plot's place.
+- A rotation (`bodyPr rot`) or a label skip (`tickLblSkip`) an axis states is followed.
+
+- Text in a table cell merged over columns of different widths wraps in their width together, as in PowerPoint. It
+  was wrapped as if every column were as wide as the first.
+- A table cell merged over rows whose text needs more room makes the last of those rows taller, as in PowerPoint.
+  The text ran past its cell, and `check`, `fit_rows` and row heights did not count it.
+
+- A data point's own marker in a line, scatter or radar chart is drawn: its colour, line, size and
+  symbol (or no marker), and the line that runs to the point in its own colour and width. Until now every
+  point was drawn like its series. What a point leaves out is drawn as PowerPoint and Word draw it.
+- A line, scatter or radar chart with one series and no `c:varyColors`, or with it on, is drawn with a
+  theme accent for each point, as PowerPoint and Word do, where the series states no colour of its own.
+  With bars beside it, it has one colour. Charts these tools create state `c:varyColors` off and look
+  as before.
+- A marker without a colour of its own has the theme's accent, not the colour of the series' line. A
+  series' line with a colour and no width is 1.5 pt, a marker's outline 0.5 pt (both were 0.75 pt).
+- The data labels of a line chart stand where their position says: above, below, left, right or on the
+  marker, clear of a larger marker. Until now they were all drawn at the right of the point.
 
 ## 0.2.17 -- v2026.12.26
 

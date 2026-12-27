@@ -27,6 +27,13 @@ has the detail of every milestone. Why each dependency is needed at its version:
 - `DATEVALUE` reads `2026-01-31` and `2026/01/31`, with a time or without, which are the same in every region; a date
   whose order of day and month is the region's is `text_number`.
 
+- `xlsx_read`, `xlsx_trace` and `find_text` find a row by a key that differs from the record's by leading zeros or
+  a letter prefix alone (`t:Parts/7` for `007`, `t:Parts/12` for `R-12`) where exactly one row matches, with a
+  warning that names the row by its position. Several matches are refused with their rows. Writes
+  (`xlsx_set_cells`, `xlsx_record_values`), joins, filters and compares still match keys exactly.
+- `xlsx_query` takes `max_chars` for its `text_chars` (characters per text), with a warning. In `xlsx_read`
+  `max_chars` is still the size of a page.
+
 ### Fixed
 
 - A workbook whose number format or `TEXT` formula has 64 or more digit places after a fraction's slash no longer keeps
