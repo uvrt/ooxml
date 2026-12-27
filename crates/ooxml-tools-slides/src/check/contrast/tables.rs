@@ -70,8 +70,10 @@ impl<'w, 'd> Tables<'w, 'd> {
                     runs: body_runs(cells.get(c).and_then(|tc| child(tc, "txBody")), Layer::Slide, body),
                     scale: body.properties.font_scale,
                     own: &own,
+                    named: "fill",
                     centre: centre.map(|(x0, y0, x1, y1)| ((x0 + x1) / 2.0, (y0 + y1) / 2.0)),
                     area: &area,
+                    cells: None,
                 });
             }
         }
@@ -110,6 +112,6 @@ fn hides(own: &Beneath) -> bool {
     match own {
         Beneath::Colours(colours) => !colours.is_empty() && opaque(colours),
         Beneath::Opaque => true,
-        Beneath::Picture(_) | Beneath::Passed => false,
+        Beneath::Picture(_) | Beneath::Cut(..) | Beneath::Passed => false,
     }
 }

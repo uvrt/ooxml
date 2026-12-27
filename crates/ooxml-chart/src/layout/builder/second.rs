@@ -255,9 +255,13 @@ impl<'a> Builder<'a> {
             .collect();
         self.note_heights(Some(axis), font, &placed);
         if far {
-            self.labels_down_right(rect, &placed, font);
+            self.named(self.labels_of(Some(axis)), None, |b| {
+                b.labels_down_right(rect, &placed, font)
+            });
         } else {
-            self.labels_down_left(rect, &placed, font, Some(at));
+            self.named(self.labels_of(Some(axis)), None, |b| {
+                b.labels_down_left(rect, &placed, font, Some(at));
+            });
         }
     }
 
@@ -287,32 +291,33 @@ impl<'a> Builder<'a> {
         if !shown {
             return;
         }
-        match &across.numbers {
+        let part = self.labels_of(Some(across.axis));
+        self.named(part, None, |b| match &across.numbers {
             Some((scale, ticks)) => {
                 let placed: Vec<(f64, String)> = ticks
                     .iter()
-                    .map(|(v, text)| (self.to_position(Along::X, rect, *v, *scale), text.clone()))
+                    .map(|(v, text)| (b.to_position(Along::X, rect, *v, *scale), text.clone()))
                     .collect();
                 let labels_at = if across.top {
                     // the line's place in the band over the plot, as if a line stood over it
-                    at - self.numbers_band(&across.font) + FRAME_PADDING_PT - self.label_drop(&across.font)
+                    at - b.numbers_band(&across.font) + FRAME_PADDING_PT - b.label_drop(&across.font)
                 } else {
                     at
                 };
-                self.note_widths(Some(across.axis), &across.font, &placed);
-                self.labels_along_bottom(&placed, &across.font, labels_at);
+                b.note_widths(Some(across.axis), &across.font, &placed);
+                b.labels_along_bottom(&placed, &across.font, labels_at);
             }
             None => {
-                let standing = self.names_along(&across.font, names, rect.width(), Some(across.axis));
-                self.note_names_along(Some(across.axis), &across.font, names, &standing, rect);
+                let standing = b.names_along(&across.font, names, rect.width(), Some(across.axis));
+                b.note_names_along(Some(across.axis), &across.font, names, &standing, rect);
                 let run = NameRun {
                     font: &across.font,
                     axis_y: at,
                     over: across.top,
                 };
-                self.draw_names(rect, names, &standing, &run);
+                b.draw_names(rect, names, &standing, &run);
             }
-        }
+        });
     }
 
     /// The right band a second value axis takes, and the room one at the left does.

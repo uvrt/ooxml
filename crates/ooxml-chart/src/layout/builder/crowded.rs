@@ -78,7 +78,7 @@ fn over_each_other(stretches: &[(f64, f64)]) -> usize {
 impl<'a> Builder<'a> {
     fn note(&mut self, axis: Option<&Axis>, found: Crowded) {
         if found.any() {
-            let place = axis.and_then(|own| self.chart.axes.iter().position(|a| std::ptr::eq(a, own)));
+            let place = self.axis_place(axis);
             self.crowded.push(Crowded { axis: place, ..found });
         }
     }

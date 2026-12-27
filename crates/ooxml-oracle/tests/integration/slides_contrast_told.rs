@@ -275,31 +275,34 @@ fn a_tables_cells_are_weighed_as_drawn_and_alike_ones_told_as_one() {
     assert_eq!(checked["data"]["contrast"].as_array().unwrap().len(), 1, "{checked:#}");
 }
 
+/// test_chart_cases' smartart.pptx: a three-node list (256.3) and a two-level list (257.3), each
+/// with its stored drawing.
+const SMARTART: &[u8] = include_bytes!(
+    "../../frozen/pptx-agent/streams/inputs/e1258408478858ac17395b476a206a3b81bc83a2f77531076c4e5cd3a9009fe5.pptx"
+);
+
 #[test]
-fn a_chart_a_call_changed_is_told_as_not_measured_once() {
-    let s = held();
-    let chart = json!({"doc": "d1", "action": "add", "target": "s:258", "chart_type": "column",
-        "box": {"x": 40, "y": 100, "w": 400, "h": 300}, "categories": ["North", "South"],
-        "data": [{"name": "Berths", "values": [12, 9]}]});
-    let added = ok(&s, "edit_chart", chart);
+fn a_diagram_a_call_left_without_a_drawing_is_told_as_not_measured_once() {
+    let format = SlidesFormat {
+        min_contrast: MinContrast::given(&json!(4.5), &Value::Null).unwrap(),
+        ..SlidesFormat::new(repo_office_tables())
+    };
+    let s = session_with(SMARTART, format);
     let unknown = |reply: &Value| {
         reply["checks"]["contrast_unknown"]
             .as_array()
             .cloned()
             .unwrap_or_default()
     };
-    let address = made(&added);
-    assert_eq!(
-        unknown(&added),
-        [json!({"shape": address, "text": "the chart's own text", "behind": "unknown", "over": "chart"})]
-    );
-    // moved, or another shape written: not told again
-    let moved = json!({"doc": "d1", "items": [{"targets": [address], "x": 50}]});
+    // a text changed in its drawing too: measured
+    let text = json!({"doc": "d1", "action": "set_text", "target": "256.3", "node": 0, "text": "Plans"});
+    assert!(unknown(&ok(&s, "edit_smartart", text)).is_empty());
+    let own = json!({"shape": "256.3", "text": "the diagram's own text", "behind": "unknown", "over": "diagram"});
+    let node = json!({"doc": "d1", "action": "add_node", "target": "256.3", "text": "Close"});
+    assert_eq!(unknown(&ok(&s, "edit_smartart", node)), std::slice::from_ref(&own));
+    // moved, or another shape written: not told again; a check says it
+    let moved = json!({"doc": "d1", "items": [{"targets": ["256.3"], "x": 50}]});
     assert!(unknown(&ok(&s, "ppt_set_shape", moved)).is_empty());
-    let title = |text: &str| {
-        json!({"tool": "edit_chart", "arguments":
-        {"doc": "d1", "action": "set_title", "target": address, "text": text}})
-    };
-    let batch = ok(&s, "batch", json!({"ops": [title("Berths"), title("Berths by quay")]}));
-    assert_eq!(unknown(&batch).len(), 1, "{batch:#}");
+    let checked = ok(&s, "check", json!({"doc": "d1", "slides": [1], "contrast": 4.5}));
+    assert_eq!(checked["data"]["contrast_unknown"], json!([own]));
 }

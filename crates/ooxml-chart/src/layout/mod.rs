@@ -18,6 +18,7 @@ mod dot_chart_tests;
 #[cfg(test)]
 mod names_tests;
 pub mod office;
+pub mod parts;
 pub mod paths;
 #[cfg(test)]
 mod point_look_tests;

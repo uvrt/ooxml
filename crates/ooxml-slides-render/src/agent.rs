@@ -21,8 +21,8 @@
 //!
 //! Must not: resolve (`ooxml-slides-layout` does), lay text out or paint.
 
+use crate::lower::chart::LaidChart;
 use crate::lower::Lowering;
-use ooxml_chart::layout::Laid;
 use ooxml_colour::ResolvedColour;
 use ooxml_drawingml::drawable::{self, BodyProperties, Bullet, Colour, TextBody, Transform};
 use ooxml_drawingml::resolve::{Resolved as ResolvedFill, ResolvedOutline};
@@ -81,7 +81,7 @@ pub fn agent_slide(
     let number = deck.slides().iter().position(|e| e.id == entry.id).map_or(1, |p| p + 1);
     let lowering = Lowering::new(deck, SheetParts::of_slide(entry), Sheet::Slide(entry.id), fitting)?;
     let mut charts = HashMap::new();
-    collect_charts(&lowering, &slide.elements, &mut charts);
+    collect_charts(&lowering, &slide.elements, &|_, _| true, &mut charts);
     let mut writer = Writer {
         view,
         fitting,
@@ -110,20 +110,46 @@ pub fn agent_slide(
     Ok(out)
 }
 
-/// Every chart frame among `elements`, laid out, by layer and path.
-fn collect_charts(lowering: &Lowering<'_>, elements: &[Element], out: &mut ChartMap) {
+/// Every chart of its own the slide `entry` of `deck`, resolved as `slide`, shows and that is
+/// `wanted` (by its index path), laid out as its picture draws it (its fonts and numbers
+/// `fitting`'s); one that is not laid out is left out.
+///
+/// # Errors
+/// The package's error for a part it cannot read.
+pub fn laid_charts(
+    deck: &Deck,
+    entry: &SlideEntry,
+    slide: &ResolvedSlide,
+    fitting: &Fitting<'_>,
+    wanted: &dyn Fn(&[usize]) -> bool,
+) -> Result<HashMap<Vec<usize>, LaidChart>, SlidesError> {
+    let lowering = Lowering::new(deck, SheetParts::of_slide(entry), Sheet::Slide(entry.id), fitting)?;
+    let mut charts = HashMap::new();
+    let own = |layer: Layer, path: &[usize]| layer == Layer::Slide && wanted(path);
+    collect_charts(&lowering, &slide.elements, &own, &mut charts);
+    let laid = |((_, path), chart): (_, Option<LaidChart>)| Some((path, chart?));
+    Ok(charts.into_iter().filter_map(laid).collect())
+}
+
+/// Every chart frame among `elements` that is `wanted`, laid out, by layer and path.
+fn collect_charts(
+    lowering: &Lowering<'_>,
+    elements: &[Element],
+    wanted: &dyn Fn(Layer, &[usize]) -> bool,
+    out: &mut ChartMap,
+) {
     for element in elements {
         match &element.kind {
-            Kind::Frame(what) if what == "chart" => {
+            Kind::Frame(what) if what == "chart" && wanted(element.layer, &element.path) => {
                 out.insert((element.layer, element.path.clone()), lowering.laid_chart(element));
             }
-            Kind::Group { children, .. } => collect_charts(lowering, children, out),
+            Kind::Group { children, .. } => collect_charts(lowering, children, wanted, out),
             _ => {}
         }
     }
 }
 
-type ChartMap = HashMap<(Layer, Vec<usize>), Option<Laid>>;
+type ChartMap = HashMap<(Layer, Vec<usize>), Option<LaidChart>>;
 
 // -- numbers and attributes -------------------------------------------------------------------
 
@@ -406,7 +432,7 @@ impl Writer<'_> {
                 Kind::Diagram(look) => self.count_families(&look.children, count),
                 Kind::Frame(what) if what == "chart" => {
                     if let Some(Some(laid)) = self.charts.get(&(element.layer, element.path.clone())) {
-                        count_drawn(&laid.elements, count);
+                        count_drawn(&laid.laid.elements, count);
                     }
                 }
                 _ => {}
@@ -505,7 +531,7 @@ impl Writer<'_> {
             Kind::Frame(what) if what == "chart" => match self.charts.get(&(element.layer, element.path.clone())) {
                 Some(Some(laid)) => {
                     let b = boxed(&element.transform, mapper);
-                    let data = &laid.data;
+                    let data = &laid.laid.data;
                     let count = |k: usize| (k > 0).then(|| f64::from(u32::try_from(k).unwrap_or(u32::MAX)));
                     let extra = vec![
                         pair("data-chart", data.kind.as_str()),
