@@ -108,17 +108,20 @@ icons = FolderCatalogue("/srv/app/brand-icons")      # its index.json or index.c
 toolbox = Toolbox(TOOLS, formats=[deck_format(assets=icons)], groups=GROUPS)
 ```
 
-With it the model gets `ppt_find_asset` (deferred, in `ppt_objects`): words in, at most 10
-(up to 50) `{id, name, keywords}` out, best first; and `ppt_add_picture` takes `asset`, one
-of those ids, in place of `image` -- to insert, or on `target` to replace a picture's image.
+With it the model gets `ppt_find_asset` (deferred, in `ppt_objects`), described in ooxml-edit's
+`TOOLS.md`, "Asset catalogues": `query`, or up to 12 `queries` in one call, and a `style` such as
+`line`; `{id, name, keywords}` out, best first; and `ppt_add_picture` takes `asset`, one of those
+ids, in place of `image` -- to insert, or on `target` to replace a picture's image.
 The bytes go from the catalogue into the deck; the model never sees a path. Without a
-catalogue neither is sent (with one: about 141 estimated tokens more, all deferred). The
+catalogue neither is sent (with one: about 210 estimated tokens more, all deferred). The
 index is a JSON list, `[{"id": "arrow-up", "file": "arrows/arrow-up.svg", "name": "Arrow
 up", "keywords": ["arrow", "up"]}]`, or a CSV with the columns `id,file,name,keywords`
 (keywords separated by `;`); `file` is required and stays in the folder, `id` defaults to
 its name without the extension ([`ooxml_edit.tools.assets`](https://github.com/uvrt/ooxml-edit/blob/main/src/ooxml_edit/tools/assets.py)).
-An object of your own with `search(query, limit)` and `get(id) -> (bytes, MIME type)` works
-the same: a search service, a database, a DAM.
+Only a folder with its index is taken: `deck_format(assets=...)` refuses any other object
+(`ValueError`), since the Rust host reads the catalogue itself and calls no application object.
+Icons from a search service, a database or a DAM go into such a folder first, or into the deck
+as image blobs (`image`).
 
 An inserted SVG icon is recoloured with `ppt_set_shape`'s `fill` (`"accent2"`, `"#1F4E79"`,
 `"accent2 alpha=50%"`) and outlined with its `line` colour and width, as PowerPoint's

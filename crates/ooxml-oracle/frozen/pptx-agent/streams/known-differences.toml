@@ -498,6 +498,26 @@ at = 12
 fields = ["result.error.valid_options", "result.error.valid_options[0]"]
 cause = "Phase 4 T3c-2 (ooxml-tools-slides arrange::boxes): targets on more than one slide are refused with those on the first slide as options (rule 2's way out; 0.1 offered none)"
 
+# asset-search-many-2026-12-27: a search says how many matches its limit left out, and one that finds
+# nothing names words of the catalogue.
+[[difference]]
+decision = "asset-search-many-2026-12-27"
+stream = "tests/test_recolor_and_assets"
+case = "test_recolor_and_assets::test_a_catalogue_is_searched_and_its_assets_placed_by_id#1"
+tool = "ppt_find_asset"
+at = 3
+fields = ["result.data.more"]
+cause = "round 80, request 8: limit 1 of two matches leaves one out, counted as more"
+
+[[difference]]
+decision = "asset-search-many-2026-12-27"
+stream = "tests/test_recolor_and_assets"
+case = "test_recolor_and_assets::test_a_catalogue_is_searched_and_its_assets_placed_by_id#1"
+tool = "ppt_find_asset"
+at = 4
+fields = ["result.data.most_used[0]", "result.data.most_used[1]", "result.data.most_used[2]", "result.data.most_used[3]", "result.data.most_used[4]", "result.data.most_used[5]", "result.data.most_used[6]", "result.data.most_used[7]"]
+cause = "round 80, request 8: no asset matches rocket and no word of the catalogue is like it, so its most used words are named"
+
 # ppt_add_picture's refusals that offered no options (T3e-1): an asset the catalogue lacks
 # carries the search for it (the session's catalogue, as Word's word_drawings asset), and an SVG
 # 0.1's library refuses names the argument to give again (tool design rule 2's way out).
