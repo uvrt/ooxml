@@ -62,12 +62,19 @@ pub const NAMED_MARKER_SIZE_PT: f64 = 5.0;
 pub const DATA_LABEL_GAP_PT: f64 = 4.85;
 pub const DATA_LABEL_INNER_GAP_PT: f64 = 4.05;
 pub const DATA_LABEL_LINE_GAP_EM: f64 = 0.6;
-pub const ROTATED_LABEL_RATIO: f64 = 1.0;
-pub const WRAPPED_LABEL_MAX_LINES: usize = 6;
-pub const ROTATED_LABEL_DEGREES: f64 = -45.0;
-pub const ROTATED_LABEL_HEADROOM_PT: f64 = 6.25;
+/// How much a name (or a row of them) may pass its room and still fit: more than a
+/// size in EMU or a sum is rounded by, and less than the 0.0125 pt PowerPoint was seen to tell
+/// apart (chart-crowded-names-2026-12-27).
+pub const NAME_FIT_SLACK_PT: f64 = 0.005;
+/// How many names' room a line takes where names lie over each other
+/// (chart-crowded-names-2026-12-27).
+pub const LOOSE_NAMES: f64 = 5.0;
+/// What a name down the side leaves of half the chart's width (chart-crowded-names-2026-12-27).
+pub const SIDE_NAME_INSET_PT: f64 = 13.75;
+/// How much wider than the bounds of its names the plot is taken to be where the room of the
+/// outer ones is worked out (chart-crowded-names-2026-12-27).
+pub const NAME_REACH_PT: f64 = 12.0;
 pub const LABEL_ELLIPSIS: &str = "\u{2026}";
-pub const ROTATED_LABEL_OFFSET_X_PT: f64 = 2.0;
 pub const BAND_COLOR_CYCLE_SLACK: usize = 2;
 /// An error bar's cap, end to end (chart-combined-plots-2026-12-26).
 pub const ERROR_CAP_PT: f64 = 4.5;
@@ -183,11 +190,6 @@ pub fn marker_preset(symbol: &str) -> Option<&'static str> {
 pub fn surface_light() -> [f64; 3] {
     let v = 3.0_f64.powf(-0.5);
     [v, v, v]
-}
-
-/// `_SIN_45`.
-pub fn sin_45() -> f64 {
-    45.0_f64.to_radians().sin()
 }
 
 /// The chart kinds the layout draws (`DRAWABLE_CHART_KINDS`), after flattening.

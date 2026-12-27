@@ -160,6 +160,10 @@ OBSERVATIONS: dict[str, dict] = {
         "readers": ["crates/ooxml-chart/src/layout/combined_tests.rs",
                     "crates/ooxml-oracle/tests/integration/chart_goldens.rs"],
     },
+    "chart-crowded-names-word.json": {
+        "probe": "crates/ooxml-oracle/word/probes/word_crowded_names_probe.py",
+        "readers": ["crates/ooxml-chart/src/layout/names_tests.rs"],
+    },
     "contrast-word.json": {
         "probe": "crates/ooxml-oracle/word/probes/word_contrast_probe.py",
         "readers": ["crates/ooxml-oracle/word/tests/test_wf_recorded.py"],

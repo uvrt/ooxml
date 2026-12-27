@@ -13,6 +13,8 @@ mod builder;
 mod combined_tests;
 pub mod consts;
 pub mod data;
+#[cfg(test)]
+mod names_tests;
 pub mod office;
 pub mod paths;
 #[cfg(test)]

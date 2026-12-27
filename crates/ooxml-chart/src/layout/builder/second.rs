@@ -8,6 +8,7 @@
 use super::cartesian::Along;
 use super::frame::texts;
 use super::marks::TickRun;
+use super::names::NameRun;
 use super::{same_axis, Builder};
 use crate::layout::consts::{
     COMBO_CHART_KINDS, FRAME_PADDING_PT, SECOND_AXIS_INSET_PT, SECOND_LINE_GAP_PT, SECOND_NAMES_INSET_PT,
@@ -163,6 +164,15 @@ impl<'a> Builder<'a> {
         }
     }
 
+    /// The band the labels of `across` take: its numbers' line, or its names as they stand.
+    fn across_labels_band(&mut self, across: &Across<'a>, names: &[String], width: f64) -> f64 {
+        if across.numbers.is_some() {
+            return self.numbers_band(&across.font);
+        }
+        let standing = self.names_along(&across.font, names, width, Some(across.axis));
+        self.names_band(&across.font, names, &standing)
+    }
+
     /// The band under (or over) the plot for the second pair's `across`, and how far its line
     /// stands off the plot, where the first pair's own band is `band` (`shown`: it has labels).
     pub(super) fn across_band(
@@ -174,8 +184,7 @@ impl<'a> Builder<'a> {
     ) -> (f64, f64) {
         let (band, shown) = first;
         let own = if labels_shown(Some(across.axis)) {
-            let names = if across.numbers.is_some() { &[] } else { names };
-            self.bottom_label_band(&across.font, names, width)
+            self.across_labels_band(across, names, width)
         } else if shown {
             SECOND_NAMES_INSET_PT
         } else {
@@ -277,23 +286,29 @@ impl<'a> Builder<'a> {
         if !shown {
             return;
         }
-        let banded = if across.numbers.is_some() { &[] } else { names };
-        let labels_at = if across.top {
-            // the first line's place in the band over the plot, as if a line stood over it
-            let band = self.bottom_label_band(&across.font, banded, rect.width());
-            at - band + FRAME_PADDING_PT - self.label_drop(&across.font)
-        } else {
-            at
-        };
         match &across.numbers {
             Some((scale, ticks)) => {
                 let placed: Vec<(f64, String)> = ticks
                     .iter()
                     .map(|(v, text)| (self.to_position(Along::X, rect, *v, *scale), text.clone()))
                     .collect();
-                self.labels_along_bottom(&placed, &across.font, labels_at, None, true);
+                let labels_at = if across.top {
+                    // the line's place in the band over the plot, as if a line stood over it
+                    at - self.numbers_band(&across.font) + FRAME_PADDING_PT - self.label_drop(&across.font)
+                } else {
+                    at
+                };
+                self.labels_along_bottom(&placed, &across.font, labels_at);
             }
-            None => self.category_labels_along(rect, names, &across.font, labels_at, true),
+            None => {
+                let standing = self.names_along(&across.font, names, rect.width(), Some(across.axis));
+                let run = NameRun {
+                    font: &across.font,
+                    axis_y: at,
+                    over: across.top,
+                };
+                self.draw_names(rect, names, &standing, &run);
+            }
         }
     }
 

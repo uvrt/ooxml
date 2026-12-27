@@ -3,7 +3,7 @@
 //! reads ([`series`]), the frame's bands, title and plot rectangle ([`frame`]), pies and
 //! of-pies ([`polar`]), radars ([`radar`]), cartesian charts ([`cartesian`]), scatter and bubble
 //! charts ([`scatter`]), marks, gridlines and axes ([`marks`]), the 3-D scene ([`scene`]),
-//! labels ([`labels`]), the legend
+//! labels ([`labels`]), names along an axis ([`names`]), the legend
 //! ([`legend`]) and the primitives every part draws with ([`primitives`]).
 //!
 //! A combination chart draws each of its plots as a *group*: the same builder with that
@@ -20,6 +20,7 @@ mod labels;
 mod legend;
 mod lined;
 mod marks;
+mod names;
 mod polar;
 mod primitives;
 mod radar;
@@ -311,6 +312,8 @@ pub(crate) struct Builder<'a> {
     pub office: Arc<OfficeTables>,
     pub group: GroupState<'a>,
     pub beside: Beside,
+    /// How the first pair's names stand, as the frame left room for them.
+    pub names: Option<names::Names>,
     pub elements: Vec<Element>,
     pub axis_titles_not_drawn: Vec<String>,
 }
@@ -381,6 +384,7 @@ impl<'a> Builder<'a> {
             office: Arc::clone(&input.office),
             group: GroupState::default(),
             beside: Beside::default(),
+            names: None,
             elements: Vec::new(),
             axis_titles_not_drawn: Vec::new(),
         }

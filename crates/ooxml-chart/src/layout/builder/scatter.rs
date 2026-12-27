@@ -224,7 +224,7 @@ impl<'a> Builder<'a> {
                 .iter()
                 .map(|(v, t)| (self.value_to_x(rect, *v, x_scale), t.clone()))
                 .collect();
-            self.labels_along_bottom(&placed, x_font, cross_y, None, true);
+            self.labels_along_bottom(&placed, x_font, cross_y);
         }
     }
 
@@ -330,7 +330,7 @@ impl<'a> Builder<'a> {
             right = left + 1.0;
         }
         let mut bottom = if show_x && scales.1.minimum >= 0.0 {
-            frame.bottom - legend_bottom - self.bottom_label_band(x_font, &[], right - left)
+            frame.bottom - legend_bottom - self.numbers_band(x_font)
         } else {
             frame.bottom - legend_bottom - self.top_inset(&y_font.box_)
         };

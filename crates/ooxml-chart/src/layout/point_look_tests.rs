@@ -100,6 +100,11 @@ fn chart(kind: &str, vary: bool, parts: &str) -> String {
 }
 
 pub(super) fn laid_by(xml: &str, rules: &ChartRules) -> Laid {
+    laid_sized(xml, rules, (400.0, 300.0))
+}
+
+/// The same in a frame of `size`, points.
+pub(super) fn laid_sized(xml: &str, rules: &ChartRules, size: (f64, f64)) -> Laid {
     let tree = ooxml_xml::parse(xml.as_bytes(), &ooxml_xml::Limits::default()).unwrap_or_else(|e| panic!("{e:?}"));
     let chart = crate::chart_space(tree.root()).unwrap_or_else(|| panic!("no chart"));
     let plots = drawable_plots(&chart);
@@ -107,8 +112,8 @@ pub(super) fn laid_by(xml: &str, rules: &ChartRules) -> Laid {
         chart: &chart,
         plot: plots.first().copied().unwrap_or_else(|| panic!("no plot")),
         plots: plots.clone(),
-        width_pt: 400.0,
-        height_pt: 300.0,
+        width_pt: size.0,
+        height_pt: size.1,
         style: ChartStyle {
             font_family: Some("Calibri".into()),
             font_size: 10.0,

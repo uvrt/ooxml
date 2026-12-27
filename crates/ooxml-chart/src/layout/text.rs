@@ -2,13 +2,12 @@
 //! ([`FontBox`]), a face with its East Asian partner and colour ([`ChartFont`]), a line's
 //! advance (a sum of upright advances with no kerning, GDI's `GetTextExtent`, measured), and
 //! the breaks the chart engine makes: category labels at white space, legend entries at
-//! spaces and between East Asian characters, and a turned label cut with an ellipsis.
+//! spaces and between East Asian characters, and a name cut with an ellipsis.
 //!
 //! Must not: shape or kern (the renderer draws the text), or lay out a paragraph.
 
 use super::consts::{
-    CATEGORY_LABEL_GAP_EM, DEFAULT_LINE_HEIGHT_RATIO, FALLBACK_ASCENT, FALLBACK_DESCENT, LABEL_ELLIPSIS,
-    LABEL_INK_CENTRE_EM, WRAPPED_LABEL_MAX_LINES,
+    DEFAULT_LINE_HEIGHT_RATIO, FALLBACK_ASCENT, FALLBACK_DESCENT, LABEL_ELLIPSIS, LABEL_INK_CENTRE_EM,
 };
 use ooxml_base::pystr::{py_space, py_split, py_strip};
 use ooxml_base::Style;
@@ -20,7 +19,7 @@ use std::sync::Arc;
 
 /// The measured table a family is measured with (`fontmap.metrics_for`).
 fn metrics_for<'t>(office: &'t OfficeTables, family: Option<&str>) -> Option<&'t OfficeFace> {
-    family.and_then(|f| office.metrics_for(f))
+    family.and_then(|f| office.own_face(f).or_else(|| office.metrics_for(f)))
 }
 
 /// The vertical metrics of one face at one size, points.
@@ -157,35 +156,134 @@ pub fn text_width(office: &OfficeTables, text: &str, family: Option<&str>, size:
     total
 }
 
-/// One category label broken to its band at white space, greedily, at most six lines.
+/// One category label broken to its band at white space, greedily, and at its own line breaks.
 pub fn wrap_label(text: &str, font: &ChartFont, band: f64) -> Vec<String> {
-    let tokens = py_split(text);
-    let Some((first, rest)) = tokens.split_first() else {
-        return if text.is_empty() {
-            Vec::new()
-        } else {
-            vec![text.to_owned()]
-        };
-    };
-    if band <= 0.0 {
-        return if text.is_empty() {
-            Vec::new()
-        } else {
-            vec![text.to_owned()]
-        };
-    }
     let mut lines = Vec::new();
-    let mut current = (*first).to_owned();
-    for token in rest {
-        let candidate = format!("{current} {token}");
-        if font.width(&candidate) <= band {
-            current = candidate;
-        } else {
-            lines.push(std::mem::replace(&mut current, (*token).to_owned()));
+    for part in text.split('\n') {
+        let tokens = py_split(part);
+        let Some((first, rest)) = tokens.split_first().filter(|_| band > 0.0) else {
+            if !part.is_empty() {
+                lines.push(part.to_owned());
+            }
+            continue;
+        };
+        let mut current = (*first).to_owned();
+        for token in rest {
+            let candidate = format!("{current} {token}");
+            if font.width(&candidate) <= band {
+                current = candidate;
+            } else {
+                lines.push(std::mem::replace(&mut current, (*token).to_owned()));
+            }
+        }
+        lines.push(current);
+    }
+    lines
+}
+
+/// One line of a name beside an axis.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NameLine {
+    /// What is drawn.
+    pub text: String,
+    /// Its advance without the ellipsis of a cut one, points.
+    pub width: f64,
+    /// Whether the name was cut here.
+    pub cut: bool,
+}
+
+impl NameLine {
+    /// A line that is not cut.
+    pub fn whole(text: String, font: &ChartFont) -> NameLine {
+        NameLine {
+            width: font.width(&text),
+            text,
+            cut: false,
         }
     }
-    lines.push(current);
-    lines.truncate(WRAPPED_LABEL_MAX_LINES);
+}
+
+/// Where the longest start of `text` that is at most `room` wide ends, at least a character on.
+fn start_in(text: &str, font: &ChartFont, room: f64) -> usize {
+    let (mut kept, mut width) = (0, 0.0);
+    for (at, c) in text.char_indices() {
+        width += font.width(c.encode_utf8(&mut [0; 4]));
+        if kept > 0 && width > room {
+            break;
+        }
+        kept = at + c.len_utf8();
+    }
+    kept
+}
+
+/// `text` cut to `room` with an ellipsis: after the last word that fits, else in the first.
+fn cut_name(text: &str, font: &ChartFont, room: f64) -> NameLine {
+    let room = room - font.width(LABEL_ELLIPSIS);
+    let words = py_split(text);
+    let mut kept = String::new();
+    for word in &words {
+        let longer = if kept.is_empty() {
+            (*word).to_owned()
+        } else {
+            format!("{kept} {word}")
+        };
+        if font.width(&longer) > room {
+            break;
+        }
+        kept = longer;
+    }
+    if kept.is_empty() {
+        let word = words.first().copied().unwrap_or_default();
+        kept = word.get(..start_in(word, font, room)).unwrap_or(word).to_owned();
+    }
+    NameLine {
+        width: font.width(&kept),
+        text: format!("{kept}{LABEL_ELLIPSIS}"),
+        cut: true,
+    }
+}
+
+/// A name in at most `most` lines of `room`: broken at white space and at its own line breaks, a
+/// word wider than the room broken inside, and what is left cut in the last line.
+pub fn fill_name(text: &str, font: &ChartFont, room: f64, most: usize) -> Vec<NameLine> {
+    let mut lines = Vec::new();
+    let mut parts = text.split('\n').filter(|p| !p.is_empty()).peekable();
+    while let Some(part) = parts.next() {
+        let mut rest = part;
+        while !rest.is_empty() {
+            if font.width(rest) <= room {
+                if lines.len() + 1 >= most && parts.peek().is_some() {
+                    lines.push(cut_name(&format!("{rest} {}", parts.next().unwrap_or("")), font, room));
+                    return lines;
+                }
+                lines.push(NameLine::whole(rest.to_owned(), font));
+                break;
+            }
+            if lines.len() + 1 >= most {
+                lines.push(cut_name(rest, font, room));
+                return lines;
+            }
+            let trimmed = rest.trim_start_matches(py_space);
+            let mut end = trimmed.find(py_space).unwrap_or(trimmed.len());
+            if trimmed.get(..end).is_some_and(|word| font.width(word) > room) {
+                end = start_in(trimmed, font, room);
+            } else {
+                while let Some(more) = trimmed.get(end..).filter(|m| !m.is_empty()) {
+                    let word = more.trim_start_matches(py_space);
+                    let next = trimmed.len() - word.len() + word.find(py_space).unwrap_or(word.len());
+                    if trimmed.get(..next).is_none_or(|line| font.width(line) > room) {
+                        break;
+                    }
+                    end = next;
+                }
+            }
+            let (line, left) = trimmed.split_at(end);
+            if !line.is_empty() {
+                lines.push(NameLine::whole(line.to_owned(), font));
+            }
+            rest = left.trim_start_matches(py_space);
+        }
+    }
     lines
 }
 
@@ -243,31 +341,6 @@ pub fn legend_wrap(text: &str, font: &ChartFont, column: f64) -> Vec<String> {
     } else {
         lines
     }
-}
-
-/// How far below the axis line a turned label's far end sits.
-pub fn rotated_label_anchor(box_: &FontBox) -> f64 {
-    box_.ascent * super::consts::sin_45() + CATEGORY_LABEL_GAP_EM * box_.size
-}
-
-/// A turned category label cut to the longest prefix that fits with an ellipsis (at least
-/// one character).
-pub fn truncate_label(text: &str, font: &ChartFont, allowance: f64) -> String {
-    if text.is_empty() || font.width(text) <= allowance {
-        return text.to_owned();
-    }
-    let ellipsis = font.width(LABEL_ELLIPSIS);
-    let chars: Vec<char> = text.chars().collect();
-    let mut kept = 0;
-    for index in 1..chars.len() {
-        let prefix: String = chars.iter().take(index).collect();
-        if font.width(&prefix) + ellipsis > allowance {
-            break;
-        }
-        kept = index;
-    }
-    let prefix: String = chars.iter().take(kept.max(1)).collect();
-    format!("{prefix}{LABEL_ELLIPSIS}")
 }
 
 /// A line broken at single spaces to `cap` (`_wrap_to_width`).
