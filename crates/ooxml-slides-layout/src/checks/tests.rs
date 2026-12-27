@@ -166,6 +166,7 @@ fn a_fit_past_its_allowance_overflows_and_a_tight_line_is_near_its_wrap() {
         margin_to_break: Some(1_000),
         broken: Vec::new(),
         autofit: Autofit::None,
+        room: None,
     };
     assert!(fit.overflows() && fit.near_wrap());
     let within = FitFacts {

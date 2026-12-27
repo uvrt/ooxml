@@ -759,7 +759,7 @@ fn cell_contents(
     if let Some(body) = &cell.text {
         let span = usize::try_from(cell.row_span.max(1)).unwrap_or(1);
         let frame = Transform {
-            extent_width: table.columns.get(c).copied().unwrap_or(0.0) * cell.grid_span.max(1) as f64,
+            extent_width: table.cell_width(c, cell.grid_span),
             extent_height: heights.iter().skip(r).take(span).sum(),
             ..Transform::default()
         };

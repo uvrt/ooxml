@@ -639,6 +639,11 @@ impl DeckEdit for SetTextEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let mut cells_written = Vec::new();
         let mut warnings = Vec::new();
+        let before = if self.items.iter().any(|item| item.cell.is_some()) {
+            Some(working.deck_now()?)
+        } else {
+            None
+        };
         for item in self.items {
             if let Some(slide) = item.notes {
                 let old = notes_text(working, slide)?;
@@ -694,6 +699,12 @@ impl DeckEdit for SetTextEdit<'_> {
         }
         let mut out = Map::new();
         out.insert("fits".into(), Value::Object(fits));
+        if let Some(before) = &before {
+            let rows = cells::row_changes(working, before, &written, self.measuring)?;
+            if !rows.is_empty() {
+                out.insert("row_changes".into(), Value::Object(rows));
+            }
+        }
         out.insert("warnings".into(), Value::from(warnings));
         Ok(Value::Object(out))
     }

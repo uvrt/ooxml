@@ -97,6 +97,7 @@ fn a_fit_states_the_allowance_where_it_matters() {
         margin_to_break: Some(1_270),
         broken: Vec::new(),
         autofit: Autofit::Normal,
+        room: None,
     };
     assert_eq!(
         fit_json(&fit),

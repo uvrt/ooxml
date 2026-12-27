@@ -12,6 +12,7 @@ pub enum ReadSlidesDetail {
     Geometry,
     Compact,
     Svg,
+    Room,
 }
 
 /// `ppt_read_slides`'s arguments.
@@ -28,6 +29,12 @@ pub struct ReadSlides {
     /// Slide numbers from 1, or ids (s:256, $ref); layouts L2, masters M0. Default all.
     #[arg(refs)]
     pub slides: Option<Vec<IntOrStr<1>>>,
+    /// room: shapes (256.5), cells (256.7/cell1,1) or columns (256.7/col2).
+    #[arg(refs)]
+    pub targets: Option<Vec<String>>,
+    /// room: at this text size, points. Default the place's own.
+    #[arg(minimum = 1, maximum = 400)]
+    pub size: Option<f64>,
     /// next_cursor of the previous page.
     pub cursor: Option<String>,
 }
