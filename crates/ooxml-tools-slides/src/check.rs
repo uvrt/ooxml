@@ -226,9 +226,13 @@ fn measure(
         let found = slide_facts(deck, ids, call.measuring(), has(CheckInclude::Facts))
             .map_err(|e| ToolError::internal(e.to_string(), "check"))?;
         if fonts_found(&found) > 0 {
+            let entries = found
+                .iter()
+                .filter_map(|f| f.get("non_theme_fonts")?.as_array())
+                .flatten();
             data.insert(
                 "non_theme_fonts_note".into(),
-                Value::from(crate::checks::typefaces::NOTE),
+                Value::from(crate::checks::typefaces::note(entries)),
             );
         }
         data.insert("facts".into(), Value::from(found));

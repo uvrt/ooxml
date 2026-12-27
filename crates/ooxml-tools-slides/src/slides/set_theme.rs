@@ -1,17 +1,22 @@
 //! Owns: `ppt_set_theme` (0.1's `ppt_set_theme`, `Theme.set_colors` and `Theme.set_fonts`):
 //! the deck's theme (its first master's) given new colours -- a slot, or the colour map's name
 //! for one (`tx2`, `bg1`...), to `#RRGGBB` -- and new major and minor fonts, in one step; the
-//! reply is the theme after, with its colour roles.
+//! reply is the theme after, with its colour roles; and the default size and font of new
+//! text boxes and shapes (`default_text`), in every master's theme, with how many masters
+//! have it now.
 //!
-//! Must not: write the theme's XML (`ooxml_slides::theme_change`), or read the roles but as
-//! `Deck::design` reads them.
+//! Must not: write the theme's XML (`ooxml_slides::theme_change`, `default_text`), or read the
+//! roles but as `Deck::design` reads them.
 
 use super::edit_master::refused;
-use crate::args::SetTheme;
+use crate::args::{SetTheme, SetThemeDefaultText};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
+use crate::read::compact::number;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_colour::effective_colour_map;
+use ooxml_drawingml::text_format::py_round;
+use ooxml_slides::default_text::{with_default_text, DefaultTextChange, THEME_BODY};
 use ooxml_slides::theme_change::{with_colours, with_fonts};
 use ooxml_slides::Deck;
 use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, ToolResult, WayOut};
@@ -38,11 +43,18 @@ fn theme_set(args: &SetTheme, call: &DeckCall<'_>) -> Result<Done, ToolError> {
         .fonts
         .as_ref()
         .map_or((None, None), |f| (f.major.as_deref(), f.minor.as_deref()));
-    if colours.is_empty() && major.is_none() && minor.is_none() {
+    let default_text = args
+        .default_text
+        .as_ref()
+        .map(|given| default_change(given, call))
+        .transpose()?
+        .flatten();
+    let themed = !colours.is_empty() || major.is_some() || minor.is_some();
+    if !themed && default_text.is_none() {
         let example = json!([{"slot": "accent1", "hex": "#1F4E79"}]);
         return Err(refused(
             call,
-            "give colors or fonts".to_owned(),
+            "give colors, fonts or default_text".to_owned(),
             Some("colors"),
             "colors",
             example,
@@ -75,14 +87,64 @@ fn theme_set(args: &SetTheme, call: &DeckCall<'_>) -> Result<Done, ToolError> {
         colours: &slots,
         major: major.as_deref(),
         minor: minor.as_deref(),
+        default_text: default_text.as_ref(),
     };
-    let out = call.editor()?.run(&edit)?.out;
+    let mut out = call.editor()?.run(&edit)?.out;
+    if let (Some(given), Some(reply)) = (&args.default_text, out.as_object_mut()) {
+        if let Some(masters) = reply.remove(MASTERS) {
+            reply.insert("default_text".to_owned(), default_said(given, masters));
+        }
+    }
     let mut done = Done::new("Set the theme");
     done.changed.push("theme".to_owned());
-    // 0.1's `call.touch` of every slide: its checks measure them all
-    done.checked = deck.slides().iter().map(|s| format!("s:{}", s.id)).collect();
+    if themed {
+        // 0.1's `call.touch` of every slide: its checks measure them all (a default for new
+        // text changes nothing on them)
+        done.checked = deck.slides().iter().map(|s| format!("s:{}", s.id)).collect();
+    }
     done.data = Some(out.into());
     Ok(done)
+}
+
+/// What `given` changes of the default; `None` where it says nothing.
+///
+/// # Errors
+/// A size between 0 and 1 pt.
+fn default_change(given: &SetThemeDefaultText, call: &DeckCall<'_>) -> Result<Option<DefaultTextChange>, ToolError> {
+    if let Some(size) = given.size.filter(|s| *s != 0.0 && *s < 1.0) {
+        let message = format!("size {size} is below 1 pt; give points from 1 to 400, or 0 to remove the default size");
+        let example = match &given.font {
+            Some(font) => json!({"font": font, "size": 12}),
+            None => json!({"size": 12}),
+        };
+        return Err(refused(call, message, None, "default_text", example));
+    }
+    let font = given.font.as_deref().map(str::trim).filter(|f| !f.is_empty());
+    let change = DefaultTextChange {
+        // (at most 400 pt)
+        size: given
+            .size
+            .map(|size| i32::try_from(py_round(size * 100.0)).ok().filter(|sz| *sz != 0)),
+        face: font.map(|font| match font.to_ascii_lowercase().as_str() {
+            "none" => None,
+            "theme" => Some(THEME_BODY.to_owned()),
+            _ => Some(font.to_owned()),
+        }),
+    };
+    Ok((change != DefaultTextChange::default()).then_some(change))
+}
+
+/// The reply's `default_text`: what was given, and how many masters have it.
+fn default_said(given: &SetThemeDefaultText, masters: Value) -> Value {
+    let mut said = Map::new();
+    if let Some(font) = given.font.as_deref().map(str::trim).filter(|f| !f.is_empty()) {
+        said.insert("font".to_owned(), Value::from(font));
+    }
+    if let Some(size) = given.size {
+        said.insert("size".to_owned(), number(size));
+    }
+    said.insert("masters".to_owned(), masters);
+    Value::Object(said)
 }
 
 /// `RRGGBB` upper-cased, of `#RRGGBB` or `RRGGBB` (spaces around it allowed).
@@ -108,7 +170,10 @@ fn theme_reply(deck: &Deck) -> Result<Value, ToolError> {
     Ok(json!({"colors": colours, "fonts": {"major": design.fonts.0, "minor": design.fonts.1}, "roles": roles}))
 }
 
-/// The edit: the theme part's colours and fonts.
+/// Where the edit says how many masters its default text is in.
+const MASTERS: &str = "default_text_masters";
+
+/// The edit: the theme part's colours and fonts, and every master's default text.
 struct ThemeEdit<'a> {
     /// Each colour as the call names it -- a slot, or the colour map's name for one --
     /// with its hex: the theme, and the slot a name maps to, found by each prepare on the
@@ -116,6 +181,7 @@ struct ThemeEdit<'a> {
     colours: &'a [(String, String)],
     major: Option<&'a str>,
     minor: Option<&'a str>,
+    default_text: Option<&'a DefaultTextChange>,
 }
 
 impl DeckEdit for ThemeEdit<'_> {
@@ -157,8 +223,39 @@ impl DeckEdit for ThemeEdit<'_> {
             root = with_fonts(&root, self.major, self.minor).map_err(invalid)?;
         }
         working.put(&theme, tree.with_root(Arc::new(root)));
-        theme_reply(&working.deck_now()?)
+        let masters = self
+            .default_text
+            .map(|change| default_text_set(working, change))
+            .transpose()?;
+        let mut reply = theme_reply(&working.deck_now()?)?;
+        if let (Some(masters), Some(reply)) = (masters, reply.as_object_mut()) {
+            reply.insert(MASTERS.to_owned(), Value::from(masters));
+        }
+        Ok(reply)
     }
+}
+
+/// `change` made once in each theme the deck's masters are drawn with; how many masters
+/// follow one (two may share it).
+fn default_text_set(working: &mut Working, change: &DefaultTextChange) -> Result<usize, ToolError> {
+    let deck = working.deck();
+    let themes: Vec<String> = deck
+        .masters()
+        .map_err(|e| internal(&e))?
+        .iter()
+        .filter_map(|master| deck.theme_of(&master.part).map(str::to_owned))
+        .collect();
+    let mut written: Vec<&str> = Vec::new();
+    for theme in &themes {
+        if written.contains(&theme.as_str()) {
+            continue;
+        }
+        written.push(theme);
+        let tree = working.tree(theme)?;
+        let root = with_default_text(tree.root(), change);
+        working.put(theme, tree.with_root(Arc::new(root)));
+    }
+    Ok(themes.len())
 }
 
 fn invalid(message: String) -> ToolError {

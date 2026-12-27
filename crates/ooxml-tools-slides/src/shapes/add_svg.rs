@@ -17,6 +17,7 @@ use crate::call::DeckCall;
 use crate::checks::Measuring;
 use crate::edit::{DeckEdit, Working};
 use crate::place::{host_at, Host};
+use crate::shapes::add_shape::theme_of;
 use crate::shapes::set_shape::nv_tag;
 use ooxml_drawingml::freeform::Freeform;
 use ooxml_drawingml::svg_design::{self, Alt, Design, Form, Item, Made, Note, Shape};
@@ -30,7 +31,7 @@ use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_tools_pictures::image_blob;
 use ooxml_xml::owned::Owned;
 use ooxml_xml::{Element, Tree};
-use paint::Palette;
+use paint::{Palette, Unnamed};
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -185,6 +186,8 @@ impl DeckEdit for SvgEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let host = host_at(working.deck(), &self.args.slide, "slide")?;
         working.reads_design(&host.part);
+        let theme = theme_of(working, &host.part)?;
+        let unnamed = theme.map(|theme| Unnamed::of(theme.root())).unwrap_or_default();
         let deck = working.deck().clone();
         let (width, height) = deck.size();
         #[allow(clippy::cast_precision_loss, reason = "a slide's EMU are far below 2^52")]
@@ -205,7 +208,7 @@ impl DeckEdit for SvgEdit<'_> {
             .ok()
             .flatten()
             .ok_or_else(|| ToolError::internal(format!("{} does not resolve", host.part), WHERE))?;
-        let mut palette = Palette::new(&context, self.measuring.resolver(&deck));
+        let mut palette = Palette::new(&context, self.measuring.resolver(&deck), unnamed);
         let Design { items, notes } = svg_design::read(self.tree.root(), area, &|spec| palette.look(spec))
             .map_err(|e| refused(self.args, e.0))?;
         let before = working.tree(&host.part)?;

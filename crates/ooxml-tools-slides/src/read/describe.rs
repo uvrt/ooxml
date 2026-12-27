@@ -2,7 +2,8 @@
 //! pptx-agent 0.1.27's: its size; each slide's id, title, layout, shape count, content area
 //! and notes; its theme (colours, faces, roles, tints, table styles); its masters and layouts
 //! with their placeholders and own text; its properties; the problems it opened with; and its
-//! comment threads. A master, layout or slide that states its own background gives it as
+//! comment threads. The size and font new text gets only where they are not 18 pt and the
+//! theme's body font ([`default_text`]). A master, layout or slide that states its own background gives it as
 //! written ([`stated_background`]; decision slide-background-tool-2026-12-15); a slide whose
 //! layout's name more than one layout has gives the background it shows, which its layout's
 //! name cannot lead to. A slide's content area is 0.1's `content_area` ([`content_area`]).
@@ -10,6 +11,7 @@
 //! Must not: change the deck, or work out its design (`ooxml_slides::Design`'s).
 
 use crate::call::DeckCall;
+use crate::read::default_text::default_text;
 use crate::read::sheet::{address, box_pt, master_frame, placeholders, pt, Frame, Placeholder, Shape, Sheet};
 use ooxml_base::Cancel;
 use ooxml_drawingml::read::fill::fill as read_fill;
@@ -48,11 +50,23 @@ fn described(call: &DeckCall<'_>) -> Result<Done, SlidesError> {
     data.insert("size".into(), Value::Object(size));
     let summary = format!("{} slide(s), {} layout(s)", slides.len(), layout_items.len());
     data.insert("slides".into(), Value::Array(slides));
-    data.insert("theme".into(), theme(deck)?);
+    let mut defaults = Vec::new();
+    for master in &masters {
+        defaults.push(default_text(call, &master.part)?);
+    }
+    let first = defaults.first().cloned().flatten();
+    data.insert("theme".into(), theme(deck, first.clone())?);
     let master_items = masters
         .iter()
         .zip(&master_sheets)
-        .map(|(m, sheet)| master(&m.key.to_string(), &m.name, sheet))
+        .zip(defaults)
+        .map(|((m, sheet), own)| {
+            let mut item = master(&m.key.to_string(), &m.name, sheet);
+            if own != first {
+                item.insert("default_text".into(), own.unwrap_or_default());
+            }
+            Value::Object(item)
+        })
         .collect();
     data.insert("masters".into(), Value::Array(master_items));
     data.insert("layouts".into(), Value::Array(layout_items));
@@ -244,7 +258,7 @@ fn slides(deck: &Deck, layouts: &[LayoutFacts]) -> Result<Vec<Value>, SlidesErro
 }
 
 /// A master's entry: its id, name, own text and footer and date text.
-fn master(key: &str, name: &str, sheet: &Sheet) -> Value {
+fn master(key: &str, name: &str, sheet: &Sheet) -> Map<String, Value> {
     let shapes = sheet.shapes();
     let mut item = Map::new();
     item.insert("id".into(), Value::from(key));
@@ -277,7 +291,7 @@ fn master(key: &str, name: &str, sheet: &Sheet) -> Value {
     if let Some(gradient) = sheet.root().and_then(background_gradient) {
         item.insert("background_gradient".into(), gradient);
     }
-    Value::Object(item)
+    item
 }
 
 /// The background `root` (a slide's, layout's or master's) states, as written: a solid
@@ -311,8 +325,8 @@ fn background_gradient(root: &ooxml_xml::Element) -> Option<Value> {
     }
 }
 
-/// `describe`'s `theme`.
-fn theme(deck: &Deck) -> Result<Value, SlidesError> {
+/// `describe`'s `theme`, its `default_text` ([`default_text`]) where it has one.
+fn theme(deck: &Deck, default_text: Option<Value>) -> Result<Value, SlidesError> {
     let design = deck.design()?;
     let colours = design
         .colours
@@ -345,6 +359,9 @@ fn theme(deck: &Deck) -> Result<Value, SlidesError> {
     out.insert("roles".into(), Value::Object(roles));
     out.insert("tints".into(), Value::Object(tints));
     out.insert("table_styles".into(), Value::Object(styles));
+    if let Some(default) = default_text {
+        out.insert("default_text".into(), default);
+    }
     Ok(Value::Object(out))
 }
 

@@ -9,6 +9,7 @@
 //! Must not: lay text out itself (`ooxml_slides_layout` does).
 
 use super::super::emu;
+use super::paint::Unnamed;
 use super::{bounds, Box4, Kind, Node};
 use crate::edit::Working;
 use crate::text::spec::with_lines;
@@ -65,6 +66,8 @@ impl Laid {
 #[derive(Debug, Clone)]
 pub(super) struct Words {
     pub block: TextBlock,
+    /// The faces its runs that name none are in.
+    pub unnamed: Unnamed,
     /// Whether the shape it stands over has room for it, where that was looked at.
     pub fits: Option<bool>,
     /// Line spacing, times single.
@@ -76,6 +79,7 @@ impl Words {
     pub(super) fn new(block: TextBlock) -> Words {
         Words {
             block,
+            unnamed: Unnamed::default(),
             fits: None,
             spacing: None,
             laid: Laid::default(),
@@ -120,8 +124,14 @@ impl Words {
         [left, top, left + width, top + height]
     }
 
-    /// `shape` with these lines in it.
-    fn within(&self, shape: &Element, align: &'static str, frame: &FrameFormat) -> Option<Element> {
+    /// `shape` with these lines in it, a run that names no face in `unnamed`.
+    fn within(
+        &self,
+        shape: &Element,
+        unnamed: Option<&String>,
+        align: &'static str,
+        frame: &FrameFormat,
+    ) -> Option<Element> {
         let mut lines = Vec::new();
         for line in &self.block.lines {
             let mut runs = Vec::new();
@@ -134,7 +144,7 @@ impl Words {
                     size: Some(run.size),
                     // (none is what the shape's text has anyway)
                     spacing: run.spacing.filter(|s| *s != 0.0),
-                    font: run.families.first().cloned(),
+                    font: run.families.first().or(unnamed).cloned(),
                     colour: Some(super::paint::spec(&run.colour).ok()?),
                     ..RunFormat::default()
                 };
@@ -169,7 +179,8 @@ impl Words {
             1 => "r",
             _ => "l",
         };
-        self.within(&text_box(&shape, Autofit::None), align, &frame)
+        let made = text_box(&shape, Autofit::None);
+        self.within(&made, self.unnamed.text_box.as_ref(), align, &frame)
     }
 
     /// The element of `shape` with these lines in its middle; its insets PowerPoint's own, less
@@ -188,7 +199,7 @@ impl Words {
             wrap: Some(true),
             ..FrameFormat::default()
         };
-        self.within(element, "ctr", &frame)
+        self.within(element, self.unnamed.shape.as_ref(), "ctr", &frame)
     }
 }
 

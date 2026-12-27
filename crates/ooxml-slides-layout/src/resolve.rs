@@ -32,7 +32,7 @@ use ooxml_colour::{effective_colour_map, ColourContext, SourceColour, UnroundedC
 use ooxml_drawingml::diagram::drawing::{CachedDrawing, DrawingGap};
 use ooxml_drawingml::drawable::Transform;
 use ooxml_drawingml::read::theme::{FontScheme, Theme};
-use ooxml_drawingml::read::tree::Compatibility;
+use ooxml_drawingml::read::tree::{node, Compatibility};
 use ooxml_drawingml::resolve::{self, Resolved, ResolvedBlipEffects, ResolvedEffects, ResolvedOutline, ResolvedThreeD};
 use ooxml_drawingml::source::{EffectList, Fill, Geometry, Outline, ShapeStyle, StyleRef, ThreeD, Xfrm};
 use ooxml_drawingml::text::{ListStyle, TextBody};
@@ -490,6 +490,14 @@ impl<'d> SheetContext<'d> {
             node = group.children.get(index)?;
         }
         self.element(node, path, (&self.part, Holder::Shape), self.layer, &mut groups)
+    }
+
+    /// `shape`, a new member not in the sheet's part yet, resolved as it would be last on it.
+    #[must_use]
+    pub fn new_shape(&self, shape: &ooxml_xml::Element) -> Option<Element> {
+        let member = node(shape, &Compatibility::powerpoint())?;
+        let path = [self.own.shapes().len()];
+        self.element(&member, &path, (&self.part, Holder::Shape), self.layer, &mut Vec::new())
     }
 
     /// The background of the first of `owners` (each a sheet and its part) that states one;

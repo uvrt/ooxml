@@ -158,7 +158,8 @@ impl FrameFormat {
 }
 
 /// Python's `round` of a float to an integer (half to even).
-fn py_round(value: f64) -> i64 {
+#[must_use]
+pub fn py_round(value: f64) -> i64 {
     value.round_ties_even() as i64
 }
 

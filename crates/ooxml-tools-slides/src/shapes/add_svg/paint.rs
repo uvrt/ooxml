@@ -1,7 +1,9 @@
 //! Owns: the colours and fonts a drawing has on this slide -- a hex that is one theme colour's
 //! exactly, as the slide shows it, that theme colour; the theme's font by its name the theme's,
-//! so that it follows the theme; a family the deck has not, the next one, else by its name -- and a shape's element: its geometry, fill, outline and shadow, each
-//! stated, so that nothing of the theme's style for new shapes shows through.
+//! so that it follows the theme; a family the deck has not, the next one, else by its name;
+//! text that names none in the theme's default face for new text ([`Unnamed`]), where it has one --
+//! and a shape's element: its geometry, fill, outline and shadow, each stated, so that nothing of
+//! the theme's style for new shapes shows through.
 
 use super::super::emu;
 use super::{Kind, Node, WHERE};
@@ -17,6 +19,7 @@ use ooxml_drawingml::shape_props::{
 use ooxml_drawingml::svg_design::{self, Colour, Form, Run, Shape, Stroke, Way};
 use ooxml_fonts::FaceResolver;
 use ooxml_schema::orders::local::SHAPE_PROPERTIES;
+use ooxml_slides::default_text::{DefaultText, Made};
 use ooxml_slides::new_shapes::{connector, drawn_by, Look, NewShape};
 use ooxml_slides_layout::SheetContext;
 use ooxml_tools::ToolError;
@@ -32,11 +35,32 @@ const SLOTS: [&str; 12] = [
 /// 60,000ths of a degree in a degree.
 const DEGREE: f64 = 60_000.0;
 
+/// The faces the theme's default gives text that names none (`ooxml_slides::default_text`):
+/// `None` for what the presentation gives.
+#[derive(Debug, Clone, Default)]
+pub(super) struct Unnamed {
+    /// In a text box.
+    pub text_box: Option<String>,
+    /// In another shape.
+    pub shape: Option<String>,
+}
+
+impl Unnamed {
+    /// Those of `theme` (its `a:theme`).
+    pub(super) fn of(theme: &Element) -> Unnamed {
+        Unnamed {
+            text_box: DefaultText::of(theme, Made::TextBox).face,
+            shape: DefaultText::of(theme, Made::Shape).face,
+        }
+    }
+}
+
 /// The slide's colours and fonts, and what of the drawing took them.
 pub(super) struct Palette<'d> {
     context: &'d SheetContext<'d>,
     slots: Vec<(&'static str, [u8; 3])>,
     faces: Arc<FaceResolver>,
+    unnamed: Unnamed,
     /// How many colours are the theme's now.
     pub themed: usize,
     /// Each family the deck has not, with what its text is in.
@@ -44,11 +68,12 @@ pub(super) struct Palette<'d> {
 }
 
 impl<'d> Palette<'d> {
-    pub(super) fn new(context: &'d SheetContext<'d>, faces: Arc<FaceResolver>) -> Palette<'d> {
+    pub(super) fn new(context: &'d SheetContext<'d>, faces: Arc<FaceResolver>, unnamed: Unnamed) -> Palette<'d> {
         let mut palette = Palette {
             context,
             slots: Vec::new(),
             faces,
+            unnamed,
             themed: 0,
             missing: Vec::new(),
         };
@@ -118,6 +143,7 @@ impl<'d> Palette<'d> {
                     }
                 }
                 Kind::Text(words) => {
+                    words.unnamed = self.unnamed.clone();
                     let at = words.block.at;
                     let over = under
                         .iter()
@@ -137,8 +163,8 @@ impl<'d> Palette<'d> {
 
     /// The face of `run`: the first of its families the deck has, the theme's as the theme's
     /// (`+mn-lt`: a text box may be in another by default), else the first it names, which
-    /// another machine may have; `None` for what the deck's text boxes are in, as text is that
-    /// names none.
+    /// another machine may have; `None` for text that names none: the theme's default face
+    /// ([`Unnamed`]), else what the deck's text boxes are in.
     fn face(&mut self, run: &Run) -> Option<String> {
         let fonts = self.context.fonts();
         let is = |face: Option<&String>, name: &str| face.is_some_and(|f| f.eq_ignore_ascii_case(name));
@@ -170,6 +196,7 @@ impl<'d> Palette<'d> {
             (Some(face), _) if face == "+mj-lt" => "the theme's heading font".to_owned(),
             (Some(face), _) => face.clone(),
             (None, Some(name)) => format!("{name} by name, drawn here in another font"),
+            (None, None) if self.unnamed.text_box.is_some() => "the deck's default font".to_owned(),
             (None, None) => "the text boxes' own font".to_owned(),
         };
         let found = found.or(kept);
