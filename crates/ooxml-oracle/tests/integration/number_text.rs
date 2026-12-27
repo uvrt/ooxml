@@ -6,6 +6,8 @@
 //! - `number-text-excel-en_US.json`: Excel started in en_US and English for the run; the
 //!   formatter under its default locale (en-US), compared exactly.
 //! - `fraction-excel-en_US.json` (`fraction_probe.py`): fraction codes, the same way.
+//! - `number-commas-excel-en_US.json` (`number_commas_probe.py`): commas before the point, after
+//!   the last digit and among literals, and `General`, the same way.
 //! - `number-text-excel.json`: the machine's nl_BE; the formatter under nl-BE (its
 //!   separators, day-month-year, Dutch date names). Excel writes logical values and errors in
 //!   its interface language and the formatter in en-US (as Excel did under en_US), so the
@@ -44,6 +46,15 @@ fn cell_text_shows_what_excel_shows_in_en_us() {
 #[test]
 fn fractions_show_what_excel_shows_in_en_us() {
     compare("fraction-excel-en_US.json", "en_US", &Locale::default(), |s| {
+        s.to_owned()
+    });
+}
+
+/// Commas by where they stand, and `General` over many sizes: `number_commas_probe.py`'s made-up
+/// values, Excel in en_US.
+#[test]
+fn commas_scale_as_excel_scales_them() {
+    compare("number-commas-excel-en_US.json", "en_US", &Locale::default(), |s| {
         s.to_owned()
     });
 }
