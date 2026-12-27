@@ -8,30 +8,23 @@
 //! Search: each word of the query is compared with each asset's keywords and the words of
 //! its name and id; a whole word scores 3, the start of one 2, a part of one 1 (no part
 //! under three letters). An asset must match every word of the query; the highest scores
-//! come first, then the names (case folded) and the ids in order.
+//! come first, then the names (case folded) and the ids in order. The search tools find more
+//! than this search ([`AssetCatalogue::find`]: partial matches, styles, the nearest words). The
+//! words are prepared once, at the first search ([`WordIndex`]).
 //!
 //! Must not: be asked about an id before its index is read, or read a file outside the
 //! folder.
 
 use super::csv::dict_rows;
+use super::index::WordIndex;
 use super::{AssetCatalogue, CatalogueError};
 use crate::blobs::sniff;
 use ooxml_base::pyfmt::repr_str;
-use ooxml_base::pystr::casefold;
-use ooxml_tools::assets::Asset;
+use ooxml_tools::assets::{Answer, Asset, Wanted};
 use serde_json::Value;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-
-/// `text`'s words, case folded: runs of letters and digits, any script (Python's
-/// `[^\W_]+`); what queries and keywords are compared as.
-#[must_use]
-pub fn words(text: &str) -> Vec<String> {
-    text.split(|c: char| !c.is_alphanumeric())
-        .filter(|w| !w.is_empty())
-        .map(casefold)
-        .collect()
-}
+use std::sync::OnceLock;
 
 /// A catalogue over a folder and an index of its files.
 #[derive(Debug, Clone)]
@@ -40,8 +33,8 @@ pub struct FolderCatalogue {
     /// Each asset and its file, in the index's order.
     assets: Vec<(Asset, String)>,
     by_id: HashMap<String, usize>,
-    /// Each asset's keywords' words and its name's and id's words.
-    words: Vec<(BTreeSet<String>, BTreeSet<String>)>,
+    /// The assets' words, prepared at the first search.
+    index: OnceLock<WordIndex>,
 }
 
 impl FolderCatalogue {
@@ -86,7 +79,7 @@ impl FolderCatalogue {
             folder: resolved,
             assets: Vec::new(),
             by_id: HashMap::new(),
-            words: Vec::new(),
+            index: OnceLock::new(),
         };
         for (number, row) in rows.iter().enumerate() {
             let where_ = format!("{name} entry {}", number + 1);
@@ -94,10 +87,7 @@ impl FolderCatalogue {
             if catalogue.by_id.contains_key(&asset.id) {
                 return Err(format!("{where_}: the id {} is used twice", repr_str(&asset.id)));
             }
-            let keywords = words(&asset.keywords.join(" ")).into_iter().collect();
-            let named = words(&asset.name).into_iter().chain(words(&asset.id)).collect();
             catalogue.by_id.insert(asset.id.clone(), catalogue.assets.len());
-            catalogue.words.push((keywords, named));
             catalogue.assets.push((asset, file));
         }
         Ok(catalogue)
@@ -114,45 +104,21 @@ impl FolderCatalogue {
     pub fn is_empty(&self) -> bool {
         self.assets.is_empty()
     }
-}
 
-/// A word's best score against `candidates`.
-fn score(word: &str, candidates: &BTreeSet<String>) -> u32 {
-    if candidates.contains(word) {
-        3
-    } else if candidates.iter().any(|c| c.starts_with(word)) {
-        2
-    } else if word.chars().count() >= 3 && candidates.iter().any(|c| c.contains(word)) {
-        1
-    } else {
-        0
+    fn index(&self) -> &WordIndex {
+        self.index.get_or_init(|| WordIndex::of(&self.assets))
     }
 }
 
 impl AssetCatalogue for FolderCatalogue {
     fn search(&self, query: &str, limit: usize) -> Vec<Asset> {
-        let wanted = words(query);
-        if wanted.is_empty() {
-            return Vec::new();
-        }
-        let mut scored: Vec<(u32, String, &Asset)> = Vec::new();
-        for ((asset, _), (keywords, named)) in self.assets.iter().zip(&self.words) {
-            let mut total = 0;
-            let all = wanted.iter().all(|word| {
-                let best = score(word, keywords).max(score(word, named));
-                total += best;
-                best > 0
-            });
-            if all {
-                scored.push((total, casefold(&asset.name), asset));
-            }
-        }
-        scored.sort_by(|a, b| {
-            b.0.cmp(&a.0)
-                .then_with(|| a.1.cmp(&b.1))
-                .then_with(|| a.2.id.cmp(&b.2.id))
-        });
-        scored.into_iter().take(limit).map(|(_, _, a)| a.clone()).collect()
+        let places = self.index().whole(query, limit);
+        let found = places.into_iter().filter_map(|at| self.assets.get(at));
+        found.map(|(asset, _)| asset.clone()).collect()
+    }
+
+    fn find(&self, wanted: &Wanted) -> Answer {
+        self.index().find(&self.assets, wanted)
     }
 
     fn get(&self, id: &str) -> Result<(Vec<u8>, String), CatalogueError> {
@@ -351,7 +317,5 @@ mod tests {
             wrong(serde_json::json!({"file": "x.svg", "id": 5})),
             "e: id, name and keywords are text"
         );
-        assert_eq!(casefold("Straße"), "strasse");
-        assert_eq!(words("icon_alert-Circle2"), ["icon", "alert", "circle2"]);
     }
 }
