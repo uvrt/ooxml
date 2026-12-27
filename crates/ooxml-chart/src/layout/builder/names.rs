@@ -34,7 +34,7 @@ pub(crate) struct Name {
 
 impl Name {
     /// Its widest line, an ellipsis left out (PowerPoint lets one hang past the others' end).
-    fn width(&self) -> f64 {
+    pub fn width(&self) -> f64 {
         widest_line(&self.lines)
     }
 }
@@ -55,16 +55,22 @@ pub(crate) struct Names {
     pub loose: bool,
     /// The first and the last category's widest line, shown or not: PowerPoint makes room for both.
     pub ends: (f64, f64),
+    /// The room of one name along the axis, shown or not, points.
+    pub step: f64,
+    /// How far left of the plot the first name may reach before the plot makes room, points.
+    pub spare: f64,
 }
 
 impl Names {
     /// Each `skip`-th of `names`, turned by `turn`, in the lines `lines` makes of it.
-    fn of(names: &[String], (turn, skip): (f64, usize), lines: impl Fn(&str) -> Vec<NameLine>) -> Names {
+    fn of(names: &[String], (turn, skip, step): Stood, lines: impl Fn(&str) -> Vec<NameLine>) -> Names {
         let width = |name: Option<&String>| name.map_or(0.0, |n| widest_line(&lines(n)));
         let shown = names.iter().enumerate().step_by(skip.max(1));
         Names {
             turn,
             skip,
+            step,
+            spare: 0.0,
             loose: false,
             ends: (width(names.first()), width(names.last())),
             shown: shown.map(|(index, n)| Name { index, lines: lines(n) }).collect(),
@@ -73,8 +79,13 @@ impl Names {
 
     /// Whether every name stands level, on one line and in its own room.
     pub fn plain(&self) -> bool {
-        let cut = self.shown.iter().flat_map(|n| &n.lines).any(|l| l.cut);
-        self.turn == 0.0 && self.skip == 1 && !self.loose && self.most_lines() <= 1 && !cut
+        self.turn == 0.0 && self.skip == 1 && !self.loose && self.most_lines() <= 1 && self.cut() == 0
+    }
+
+    /// How many are cut, or broken inside a word.
+    pub fn cut(&self) -> usize {
+        let whole = |n: &&Name| n.lines.iter().any(|l| l.cut || l.broken);
+        self.shown.iter().filter(whole).count()
     }
 
     /// The most lines one takes, 1 for none.
@@ -87,6 +98,9 @@ impl Names {
         self.shown.iter().map(Name::width).fold(0.0, py_max)
     }
 }
+
+/// How names stand: their turn, their skip and the room of one.
+type Stood = (f64, usize, f64);
 
 /// The plot's left and right edges, and the bounds of its names.
 type Spans = ((f64, f64), (f64, f64));
@@ -111,7 +125,7 @@ pub(super) fn stated_turn(axis: Option<&Axis>) -> Option<f64> {
 }
 
 /// The skip an axis states, at least 1.
-fn stated_skip(axis: Option<&Axis>) -> Option<usize> {
+pub(super) fn stated_skip(axis: Option<&Axis>) -> Option<usize> {
     let skip = usize::try_from(axis?.tick_label_skip?).ok()?;
     (skip > 0).then_some(skip)
 }
@@ -131,7 +145,7 @@ fn turned_gap(box_: &FontBox, turn: f64) -> f64 {
 }
 
 /// How many lines of `box_` stand in `room`, at least one.
-fn lines_in(box_: &FontBox, room: f64) -> usize {
+pub(super) fn lines_in(box_: &FontBox, room: f64) -> usize {
     let mut lines = 1;
     while lines < MOST_LINES && box_.line_height() + count_f(lines) * box_.pitch() <= room + NAME_FIT_SLACK_PT {
         lines += 1;
@@ -141,7 +155,7 @@ fn lines_in(box_: &FontBox, room: f64) -> usize {
 
 impl<'a> Builder<'a> {
     /// The room of one name along an axis `length` long.
-    fn name_step(&self, count: usize, length: f64) -> f64 {
+    pub(super) fn name_step(&self, count: usize, length: f64) -> f64 {
         if self.points_on_ticks() {
             length / count_f(count.saturating_sub(1).max(1))
         } else {
@@ -150,7 +164,7 @@ impl<'a> Builder<'a> {
     }
 
     /// Where the middle of name `index` stands, in steps from the axis' start.
-    fn name_place(&self, index: usize, count: usize) -> f64 {
+    pub(super) fn name_place(&self, index: usize, count: usize) -> f64 {
         let slot = count_f(self.category_slot(index, count));
         if self.points_on_ticks() {
             slot
@@ -206,7 +220,7 @@ impl<'a> Builder<'a> {
                 lines_in(&box_, room(skip))
             };
             let long = py_max(long, 0.0);
-            return Names::of(names, (turn, skip), |text| fill_name(text, font, long, most));
+            return Names::of(names, (turn, skip, step), |text| fill_name(text, font, long, most));
         }
         let whole = |text: &str| {
             wrap_label(text, font, room(skip))
@@ -215,7 +229,7 @@ impl<'a> Builder<'a> {
                 .collect()
         };
         if fits {
-            let standing = Names::of(names, (turn, skip), whole);
+            let standing = Names::of(names, (turn, skip, step), whole);
             if standing.most_lines() <= 1 || self.names_band(font, names, &standing) <= half {
                 return standing;
             }
@@ -223,7 +237,7 @@ impl<'a> Builder<'a> {
         // over each other, in lines of five names' room, as many as half the height holds
         let above = half - self.numbers_band(font) + box_.line_height();
         let most = lines_in(&box_, above);
-        let mut loose = Names::of(names, (turn, skip), |text| {
+        let mut loose = Names::of(names, (turn, skip, step), |text| {
             fill_name(text, font, LOOSE_NAMES * room(skip), most)
         });
         loose.loose = true;
@@ -239,13 +253,20 @@ impl<'a> Builder<'a> {
         let fits = |skip: &usize| box_.line_height() <= room(*skip) + NAME_FIT_SLACK_PT;
         let skip = stated_skip(axis).unwrap_or_else(|| (1..=count).find(fits).unwrap_or(count));
         let most = lines_in(&box_, height / count_f(count) * count_f(skip));
+        let long = self.side_name_room();
+        Names::of(names, (0.0, skip, height / count_f(count)), |text| {
+            fill_name(text, font, long, most)
+        })
+    }
+
+    /// How wide a line of a name down the side may be.
+    pub(super) fn side_name_room(&mut self) -> f64 {
         let mut width = self.frame.width() - self.axis_title_band("l");
         if matches!(self.legend_position(), Some("l" | "r")) && !self.legend_overlays() {
             let legend = self.legend_font();
             width -= self.legend_side_width(&legend);
         }
-        let long = width / 2.0 - SIDE_NAME_INSET_PT;
-        Names::of(names, (0.0, skip), |text| fill_name(text, font, long, most))
+        width / 2.0 - SIDE_NAME_INSET_PT
     }
 
     /// The rotation lying bars' numbers state, where it is not level.
@@ -256,7 +277,9 @@ impl<'a> Builder<'a> {
     /// The numbers of a value axis turned by `turn`: all of them, whole.
     pub(super) fn turned_numbers(font: &ChartFont, texts: &[&str], turn: f64) -> Names {
         let texts: Vec<String> = texts.iter().map(|t| (*t).to_owned()).collect();
-        Names::of(&texts, (turn, 1), |text| vec![NameLine::whole(text.to_owned(), font)])
+        Names::of(&texts, (turn, 1, 0.0), |text| {
+            vec![NameLine::whole(text.to_owned(), font)]
+        })
     }
 
     /// The band one line of numbers takes beside its axis line, to the frame's edge.
@@ -272,7 +295,13 @@ impl<'a> Builder<'a> {
             let gap = turned_gap(&box_, standing.turn) - box_.line_height() / 2.0 * cos;
             return FRAME_PADDING_PT + box_.line_height() * cos + standing.widest() * sin + gap;
         }
-        let extra = count_f(standing.most_lines() - 1);
+        self.level_band(font, names, standing.most_lines())
+    }
+
+    /// The band `lines` lines of level names take.
+    pub(super) fn level_band(&self, font: &ChartFont, names: &[String], lines: usize) -> f64 {
+        let box_ = font.box_for(names.iter().map(String::as_str));
+        let extra = count_f(lines - 1);
         FRAME_PADDING_PT + box_.line_height() + box_.pitch() * extra + CATEGORY_LABEL_GAP_ASCENT * box_.ascent
     }
 

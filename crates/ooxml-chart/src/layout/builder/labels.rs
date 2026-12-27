@@ -80,6 +80,7 @@ impl<'a> Builder<'a> {
                     .iter()
                     .map(|(v, t)| (self.value_to_y(rect, *v, scale), t.clone()))
                     .collect();
+                self.note_heights(value_axis, value_font, &placed);
                 self.labels_down_left(rect, &placed, value_font, None);
             }
         }
@@ -97,6 +98,7 @@ impl<'a> Builder<'a> {
             // beside the category axis where it crosses (chart-bar-axis-labels-2026-12-09)
             let axis_x = (self.rules.bar_labels_at_axis && !self.is_three_d())
                 .then(|| self.category_axis_position(rect, scale, category_axis, true));
+            self.note_names_down(category_axis, category_font, categories, &standing);
             for name in &standing.shown {
                 #[allow(clippy::cast_precision_loss)]
                 let y = rect.bottom - (self.category_slot(name.index, count) as f64 + 0.5) * band;
@@ -110,6 +112,7 @@ impl<'a> Builder<'a> {
             return;
         }
         let standing = self.standing_names(category_font, categories, rect.width());
+        self.note_names_along(category_axis, category_font, categories, &standing, rect);
         let over = self.names_over(scale);
         let run = NameRun {
             font: category_font,
@@ -126,6 +129,7 @@ impl<'a> Builder<'a> {
     /// The numbers along the bottom: level, or turned as the axis' text states.
     fn numbers_along_bottom(&mut self, placed: &[(f64, String)], font: &ChartFont, axis_y: f64, axis: Option<&Axis>) {
         let Some(turn) = self.numbers_turn(axis) else {
+            self.note_widths(axis, font, placed);
             self.labels_along_bottom(placed, font, axis_y);
             return;
         };

@@ -253,6 +253,7 @@ impl<'a> Builder<'a> {
             .iter()
             .map(|(v, text)| (self.value_to_y(rect, *v, scale), text.clone()))
             .collect();
+        self.note_heights(Some(axis), font, &placed);
         if far {
             self.labels_down_right(rect, &placed, font);
         } else {
@@ -298,10 +299,12 @@ impl<'a> Builder<'a> {
                 } else {
                     at
                 };
+                self.note_widths(Some(across.axis), &across.font, &placed);
                 self.labels_along_bottom(&placed, &across.font, labels_at);
             }
             None => {
                 let standing = self.names_along(&across.font, names, rect.width(), Some(across.axis));
+                self.note_names_along(Some(across.axis), &across.font, names, &standing, rect);
                 let run = NameRun {
                     font: &across.font,
                     axis_y: at,

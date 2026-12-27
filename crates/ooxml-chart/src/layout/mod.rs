@@ -28,7 +28,7 @@ pub mod sources;
 pub mod text;
 pub mod three_d;
 
-pub use builder::{chart_text_body, chart_wrapped_text_body, ChartInput, ChartStyle, Laid, Resolve};
+pub use builder::{chart_text_body, chart_wrapped_text_body, ChartInput, ChartStyle, Crowded, Laid, Resolve};
 pub use data::{AxisScale, ChartData, ChartSeries};
 pub use office::{has_chart_style, office_2007, stated_text_size, title_defaults};
 

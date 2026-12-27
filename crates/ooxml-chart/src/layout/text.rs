@@ -190,6 +190,8 @@ pub struct NameLine {
     pub width: f64,
     /// Whether the name was cut here.
     pub cut: bool,
+    /// Whether it ends inside a word, which goes on in the next line.
+    pub broken: bool,
 }
 
 impl NameLine {
@@ -199,6 +201,7 @@ impl NameLine {
             width: font.width(&text),
             text,
             cut: false,
+            broken: false,
         }
     }
 }
@@ -240,6 +243,7 @@ fn cut_name(text: &str, font: &ChartFont, room: f64) -> NameLine {
         width: font.width(&kept),
         text: format!("{kept}{LABEL_ELLIPSIS}"),
         cut: true,
+        broken: false,
     }
 }
 
@@ -265,7 +269,8 @@ pub fn fill_name(text: &str, font: &ChartFont, room: f64, most: usize) -> Vec<Na
             }
             let trimmed = rest.trim_start_matches(py_space);
             let mut end = trimmed.find(py_space).unwrap_or(trimmed.len());
-            if trimmed.get(..end).is_some_and(|word| font.width(word) > room) {
+            let broken = trimmed.get(..end).is_some_and(|word| font.width(word) > room);
+            if broken {
                 end = start_in(trimmed, font, room);
             } else {
                 while let Some(more) = trimmed.get(end..).filter(|m| !m.is_empty()) {
@@ -279,7 +284,10 @@ pub fn fill_name(text: &str, font: &ChartFont, room: f64, most: usize) -> Vec<Na
             }
             let (line, left) = trimmed.split_at(end);
             if !line.is_empty() {
-                lines.push(NameLine::whole(line.to_owned(), font));
+                lines.push(NameLine {
+                    broken,
+                    ..NameLine::whole(line.to_owned(), font)
+                });
             }
             rest = left.trim_start_matches(py_space);
         }

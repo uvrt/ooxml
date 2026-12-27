@@ -358,3 +358,74 @@ fn a_word_without_spaces_breaks_down_the_side_and_the_last_line_is_cut() {
     assert_eq!(lines.last().map(String::as_str), Some("Cost"));
     assert!(lines.len() > 2 && lines[lines.len() - 2].ends_with('…'), "{lines:?}");
 }
+
+/// What the case `name` of the observation tells of its axes, laid out at `size` or its own.
+fn crowded(observed: &Value, name: &str, size: Option<(f64, f64)>) -> (Vec<super::Crowded>, (f64, f64)) {
+    let spec = Spec {
+        case: &observed["cases"][name]["spec"],
+        default: &observed["spec"],
+    };
+    let own = (spec.number("w").unwrap(), spec.number("h").unwrap());
+    let size = size.unwrap_or(own);
+    (laid_sized(&part(&spec), &POWERPOINT, size).crowded, size)
+}
+
+#[test]
+fn an_axis_tells_what_its_names_came_to() {
+    let observed: Value = serde_json::from_str(OBSERVED).unwrap();
+    let told = |name: &str| crowded(&observed, name, None).0;
+    let [team] = &told("team-300-160")[..] else { panic!() };
+    assert_eq!((team.rotated, team.cut, team.skipped, team.overlap), (45.0, 7, 0, 0));
+    assert_eq!(told("teamb-420-300"), []);
+    let [skipped] = &told("Arial-30")[..] else { panic!() };
+    assert_eq!((skipped.rotated, skipped.cut, skipped.skipped), (90.0, 0, 15));
+    let [over] = &told("tall-420-100")[..] else { panic!() };
+    assert_eq!((over.rotated, over.cut, over.overlap), (0.0, 0, 4));
+    let [side] = &told("skip-16-100")[..] else { panic!() };
+    assert_eq!((side.skipped, side.needs_width), (12, None));
+    let [numbers] = &told("value-250000")[..] else { panic!() };
+    assert!(numbers.overlap > 10 && numbers.axis == Some(1), "{numbers:?}");
+    // the file's own turn and skip are meant
+    assert_eq!(told("asked2-12"), []);
+    assert_eq!(told("rr-90"), []);
+    for plain in ["Arial-6", "one-10", "side-600", "over-4", "break"] {
+        assert_eq!(told(plain), [], "{plain}");
+    }
+}
+
+#[test]
+fn at_the_size_an_axis_needs_nothing_is_wrong_and_just_under_it_something_is() {
+    let observed: Value = serde_json::from_str(OBSERVED).unwrap();
+    let (mut asked, mut wrong) = (0, Vec::new());
+    for name in observed["cases"].as_object().unwrap().keys() {
+        let (told, size) = crowded(&observed, name, None);
+        let most = |of: fn(&super::Crowded) -> Option<f64>| told.iter().filter_map(of).reduce(f64::max);
+        let (width, height) = (most(|c| c.needs_width), most(|c| c.needs_height));
+        if width.is_none() && height.is_none() {
+            continue;
+        }
+        asked += 1;
+        let needed = (width.unwrap_or(size.0), height.unwrap_or(size.1));
+        let (then, _) = crowded(&observed, name, Some(needed));
+        if !then.is_empty() {
+            wrong.push(format!("{name}: {size:?} needs {needed:?}, then {then:?}"));
+        }
+        // (labels may share half a point each before they are said to lie over each other)
+        let count = observed["cases"][name]["spec"]["names"].as_array().unwrap().len();
+        let less = 3.0 + 0.5 * f64::from(u32::try_from(count).unwrap());
+        let under = (
+            needed.0 - if width.is_some() { less } else { 0.0 },
+            needed.1 - if height.is_some() { less } else { 0.0 },
+        );
+        if !name.starts_with("value") && crowded(&observed, name, Some(under)).0.is_empty() {
+            wrong.push(format!("{name}: {size:?} needs {needed:?}, but {under:?} does"));
+        }
+    }
+    assert!(asked > 300, "{asked}");
+    assert!(
+        wrong.is_empty(),
+        "{} of {asked}: {:#?}",
+        wrong.len(),
+        wrong.iter().take(25).collect::<Vec<_>>()
+    );
+}

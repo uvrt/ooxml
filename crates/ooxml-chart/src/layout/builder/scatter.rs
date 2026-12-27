@@ -214,6 +214,7 @@ impl<'a> Builder<'a> {
                 .iter()
                 .map(|(v, t)| (self.value_to_y(rect, *v, y_scale), t.clone()))
                 .collect();
+            self.note_heights(y_axis, y_font, &placed);
             self.labels_down_left(rect, &placed, y_font, Some(cross_x));
         }
         if labels_shown(x_axis) {
@@ -221,6 +222,7 @@ impl<'a> Builder<'a> {
                 .iter()
                 .map(|(v, t)| (self.value_to_x(rect, *v, x_scale), t.clone()))
                 .collect();
+            self.note_widths(x_axis, x_font, &placed);
             self.labels_along_bottom(&placed, x_font, cross_y);
         }
     }
