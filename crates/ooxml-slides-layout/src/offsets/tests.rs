@@ -157,7 +157,8 @@ fn many_shapes_near_a_line_are_looked_at_once_each_and_not_once_a_question() {
         .map(|i| placed(Some("a"), x(i), 100.0 + jitter(i), 2.5, 200.0))
         .collect();
     let next = |i: usize| if i == 0 { 1 } else { i - 1 };
-    let bound = 6 * count * count; // a walk of all the shapes for each question is that alone
+    // each shape is held to all others once an edge, 6; a walk of all for each question is 6 more
+    let bound = 7 * count * count;
     let own = work_of(&bars, next);
     assert!(own < bound, "{own} looks at bars among their own kind");
     // every other one of another kind, so each is measured from the other's

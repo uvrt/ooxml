@@ -184,11 +184,14 @@ impl Counted {
     }
 }
 
-/// A shape's seat among its own kind, and how many of them come before it in its line.
-type Place = Option<(Seat, usize)>;
-
-/// A look, its line's look (`None`: its own kind) and an edge.
-type Asked = (usize, Option<usize>, &'static str);
+/// Every shape's seat among its own kind by one edge.
+#[derive(Default)]
+struct Places {
+    /// By shape: how many of its kind come before it, where it is in a line of them.
+    before: Vec<Option<usize>>,
+    /// By how many come before: the seats, in the shapes' order.
+    seats: Vec<Vec<Seat>>,
+}
 
 /// The patterns among a slide's shapes (or one group's), what each asks worked out once.
 pub struct Offsets<'a> {
@@ -196,11 +199,11 @@ pub struct Offsets<'a> {
     looks: Vec<Look>,
     /// By whether across, and shape: the plain shapes in line with it, nearest first.
     beside: HashMap<bool, Vec<Vec<usize>>>,
-    /// By edge, and shape.
-    places: HashMap<&'static str, Vec<Place>>,
-    /// The seats of the shapes alike a look, by how many come before them (none counted beside
-    /// another kind).
-    seats: HashMap<Asked, Vec<Vec<Seat>>>,
+    /// By edge.
+    places: HashMap<&'static str, Places>,
+    /// By a look, its line's look and an edge: the seats of the shapes alike the first, off
+    /// those alike the second.
+    seats: HashMap<(usize, usize, &'static str), Vec<Seat>>,
 }
 
 impl<'a> Offsets<'a> {
@@ -223,44 +226,30 @@ impl<'a> Offsets<'a> {
             return None;
         }
         let (mine, line) = (*self.looks.get(of)?, *self.looks.get(from)?);
-        let own = same_kind(&mine, &line);
-        let before = if own { (*self.places(edge).get(of)?)?.1 } else { 0 };
-        let asked = (mine.number, (!own).then_some(line.number), edge);
-        if !self.seats.contains_key(&asked) {
-            let seats = if own {
-                self.among_its_kind(&mine, edge)
-            } else {
-                vec![self.off_another(&mine, &line, edge)]
-            };
-            self.seats.insert(asked, seats);
-        }
-        let seats = self.seats.get(&asked)?.get(before)?;
-        work::add(seats.len());
+        let seats: Vec<Seat> = if same_kind(&mine, &line) {
+            self.places
+                .entry(edge)
+                .or_insert_with(|| places(&self.shapes, &self.looks, edge));
+            let places = self.places.get(edge)?;
+            let there = places.seats.get((*places.before.get(of)?)?)?;
+            work::add(there.len());
+            let kin = |s: &&Seat| self.looks.get(s.shape).is_some_and(|look| same_kind(&mine, look));
+            there.iter().filter(kin).copied().collect()
+        } else {
+            let asked = (mine.number, line.number, edge);
+            if !self.seats.contains_key(&asked) {
+                let seats = self.off_another(&mine, &line, edge);
+                self.seats.insert(asked, seats);
+            }
+            let seats = self.seats.get(&asked)?;
+            work::add(seats.len());
+            seats.clone()
+        };
         let by = seats.iter().find(|s| s.shape == of)?.by;
         if by.abs() <= SAME {
             return None;
         }
-        decide(seats.iter().map(|s| (*s, s.by)).collect(), by, band)
-    }
-
-    /// The seats of the shapes of the kind of `mine` among their own kind.
-    fn among_its_kind(&mut self, mine: &Look, edge: &'static str) -> Vec<Vec<Seat>> {
-        work::add(self.shapes.len());
-        self.places(edge);
-        let places = self.places.get(edge).into_iter().flatten();
-        let mut out: Vec<Vec<Seat>> = Vec::new();
-        for (seat, before) in places
-            .zip(&self.looks)
-            .filter_map(|(p, look)| p.filter(|_| same_kind(mine, look)))
-        {
-            if out.len() <= before {
-                out.resize_with(before + 1, Vec::new);
-            }
-            if let Some(seats) = out.get_mut(before) {
-                seats.push(seat);
-            }
-        }
-        out
+        decide(seats.into_iter().map(|s| (s, s.by)).collect(), by, band)
     }
 
     /// The seats of the shapes alike `mine`, each off the nearest in line with it of those
@@ -282,17 +271,9 @@ impl<'a> Offsets<'a> {
             let nearest = beside.iter().position(|v| is_line.get(*v) == Some(&true));
             work::add(nearest.unwrap_or(beside.len()));
             let nearest = nearest.and_then(|at| beside.get(at));
-            out.extend(nearest.and_then(|line| self.seat(of, *line, edge)));
+            out.extend(nearest.and_then(|line| seat(&self.shapes, of, *line, edge)));
         }
         out
-    }
-
-    fn seat(&self, of: usize, line: usize, edge: &str) -> Option<Seat> {
-        Some(Seat {
-            shape: of,
-            line,
-            by: edge_of(edge, self.shapes.get(of)?.bounds) - edge_of(edge, self.shapes.get(line)?.bounds),
-        })
     }
 
     /// For each shape the plain shapes in line with it, nearest first (the first of those as
@@ -323,49 +304,88 @@ impl<'a> Offsets<'a> {
             shapes.iter().enumerate().map(of).collect()
         })
     }
+}
 
-    /// Each shape's place by an edge.
-    fn places(&mut self, edge: &'static str) -> &[Place] {
-        if !self.places.contains_key(edge) {
-            self.beside(across(edge));
-            let places = (0..self.shapes.len()).map(|of| self.place(of, edge)).collect();
-            self.places.insert(edge, places);
-        }
-        self.places.get(edge).map_or(&[], Vec::as_slice)
-    }
+fn seat(shapes: &[Placed<'_>], of: usize, line: usize, edge: &str) -> Option<Seat> {
+    Some(Seat {
+        shape: of,
+        line,
+        by: edge_of(edge, shapes.get(of)?.bounds) - edge_of(edge, shapes.get(line)?.bounds),
+    })
+}
 
-    /// The shape `of` among its own kind in its column or row: off the line most of the others
-    /// are on (the nearest of those tied), and how many of them come before it.
-    fn place(&self, of: usize, edge: &str) -> Place {
-        let (mine, look) = (self.shapes.get(of)?.bounds, self.looks.get(of)?);
-        let along = |b: Rect| if across(edge) { b.1 } else { b.0 };
-        let (mut others, mut before) = (Vec::new(), 0);
-        for index in self.beside.get(&across(edge))?.get(of)? {
-            if same_kind(look, self.looks.get(*index)?) {
-                let at = self.shapes.get(*index)?.bounds;
-                others.push((edge_of(edge, at), others.len(), *index));
-                before += usize::from(along(at) < along(mine));
-            }
+/// Every shape's place among its own kind by `edge`.
+fn places(shapes: &[Placed<'_>], looks: &[Look], edge: &str) -> Places {
+    // sorted once: those in line with any shape then come in the order of their edges
+    let all = shapes.iter().zip(looks).enumerate();
+    let mut plain: Vec<Edged<'_>> = all
+        .filter(|(_, (p, _))| p.plain)
+        .map(|(index, (p, look))| (edge_of(edge, p.bounds), index, p.bounds, look))
+        .collect();
+    plain.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut out = Places::default();
+    let mut others = Vec::new();
+    for (of, (mine, look)) in shapes.iter().zip(looks).enumerate() {
+        let place = if mine.plain {
+            place((of, mine.bounds, look), &plain, across(edge), &mut others)
+        } else {
+            None
+        };
+        out.before.push(place.map(|(_, before)| before));
+        let Some((line, before)) = place else {
+            continue;
+        };
+        if out.seats.len() <= before {
+            out.seats.resize_with(before + 1, Vec::new);
         }
-        work::add(others.len());
-        others.sort_by(|a, b| a.0.total_cmp(&b.0));
-        // those on the line of each, as they come in order: from `first` up to `end`
-        let (mut first, mut end) = (0, 0);
-        let mut best: Option<(usize, usize, usize)> = None;
-        for (at, near, index) in &others {
-            while others.get(first).is_some_and(|o| o.0 - at < -SAME) {
-                first += 1;
-            }
-            while others.get(end).is_some_and(|o| o.0 - at <= SAME) {
-                end += 1;
-            }
-            let on = end - first;
-            if best.is_none_or(|(most, nearest, _)| on > most || (on == most && *near < nearest)) {
-                best = Some((on, *near, *index));
-            }
+        if let Some(seats) = out.seats.get_mut(before) {
+            seats.extend(seat(shapes, of, line, edge));
         }
-        Some((self.seat(of, best?.2, edge)?, before))
     }
+    out
+}
+
+/// A shape's edge, the shape, its box and its look.
+type Edged<'l> = (f64, usize, Rect, &'l Look);
+
+/// The shape whose edge is the line of `of` among its own kind in its column or row, and how
+/// many of them come before it: the line most of the others are on, the nearest of those tied.
+/// `plain` are in the order of their edges; `others` is room to work in.
+fn place(
+    (of, mine, look): (usize, Rect, &Look),
+    plain: &[Edged<'_>],
+    across: bool,
+    others: &mut Vec<(f64, f64, usize)>,
+) -> Option<(usize, usize)> {
+    let along = |b: Rect| if across { b.1 } else { b.0 };
+    others.clear();
+    let mut before = 0;
+    work::add(plain.len());
+    for (edge, index, at, its) in plain {
+        if *index != of && in_line(mine, *at, across) && same_kind(look, its) {
+            others.push((*edge, gap(mine, *at, across), *index));
+            before += usize::from(along(*at) < along(mine));
+        }
+    }
+    // those on the line of each: from `first` up to `end`
+    let (mut first, mut end) = (0, 0);
+    let mut best: Option<(usize, f64, usize)> = None;
+    for (at, away, index) in others.iter() {
+        while others.get(first).is_some_and(|o| o.0 - at < -SAME) {
+            first += 1;
+        }
+        while others.get(end).is_some_and(|o| o.0 - at <= SAME) {
+            end += 1;
+        }
+        let on = end - first;
+        let better = |(most, nearest, which): (usize, f64, usize)| {
+            on > most || (on == most && away.total_cmp(&nearest).then(index.cmp(&which)).is_lt())
+        };
+        if best.is_none_or(better) {
+            best = Some((on, *away, *index));
+        }
+    }
+    Some((best?.2, before))
 }
 
 /// How many shapes and values were looked at, for the tests that hold it down.
