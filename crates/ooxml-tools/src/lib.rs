@@ -60,7 +60,7 @@ pub mod fold;
 mod given;
 mod handlers;
 mod intent;
-pub mod keys;
+pub use ooxml_base::keys;
 mod limits;
 mod not_supported;
 pub mod offered;

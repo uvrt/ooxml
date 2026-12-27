@@ -8,10 +8,10 @@
 //! Must not: resolve a value (the caller's resolver does).
 
 use super::address::{is_handle, qualified, segments, strip_format, Segment};
-use super::{fact, options_or, Fact, FactEnv, FactSources, DATASET_PREFIX, MAX_FACTS};
+use super::{fact, options_or, Fact, FactEnv, FactSources, Read, DATASET_PREFIX, MAX_FACTS};
 use ooxml_base::pystr::{py_space, py_strip};
 use ooxml_tools::{Failure, GivenCall, Refusal, ToolError};
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 /// The longest inside of a reference, in characters.
 const INSIDE_MAX: usize = 500;
@@ -308,7 +308,7 @@ pub fn expand(
     known: &[String],
     datasets: Option<&[String]>,
     retry: &dyn GivenCall,
-    mut resolve: impl FnMut(&str, &str) -> Result<(String, Map<String, Value>), ToolError>,
+    mut resolve: impl FnMut(&str, &str) -> Result<Read, ToolError>,
 ) -> Result<(String, Vec<Fact>), ToolError> {
     let chars: Vec<char> = text.chars().collect();
     let all = found(&chars);
@@ -351,7 +351,11 @@ pub fn expand(
                     .at(field),
             );
         }
-        let (written, record) = resolve(&address, field)?;
+        let Read {
+            text: written,
+            record,
+            note,
+        } = resolve(&address, field)?;
         let given = strip_format(qualified(&address).map_or(&address, |(_, rest)| rest)).to_owned();
         let size = written.chars().count();
         facts.push(Fact {
@@ -361,6 +365,7 @@ pub fn expand(
             text: written.clone(),
             address: given,
             record,
+            note,
         });
         out.push_str(&written);
         length += size;

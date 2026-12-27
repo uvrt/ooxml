@@ -251,9 +251,13 @@ impl HostSession {
             retry,
         };
         let fact = |address: &str| {
-            ooxml_session::facts::fact(address, "", &env, &call)
-                .map(|(text, _)| text)
-                .map_err(|error| error.message().to_owned())
+            let read =
+                ooxml_session::facts::fact(address, "", &env, &call).map_err(|error| error.message().to_owned())?;
+            // (a kept reference's row gone is not another row with a key near its own)
+            match read.note {
+                Some(note) => Err(note),
+                None => Ok(read.text),
+            }
         };
         read(&fact)
     }
@@ -365,7 +369,7 @@ pub(crate) fn report_facts(result: &mut ooxml_tools::ToolResult, written: &[Writ
 }
 
 /// What the sources a call read say in its reply (a workbook's values its declared rules
-/// cleaned: 0.1's `CleanedWarning`), after the tool's own warnings, each once in the order
+/// cleaned: 0.1's `CleanedWarning`; a row read by a key near the one given), after the tool's own warnings, each once in the order
 /// first met; a refused call says none. They come back with each source's rows.
 pub(crate) fn report_source_warnings(result: &mut ooxml_tools::ToolResult, values: &CallValues) {
     if result.is_error() {
@@ -376,7 +380,8 @@ pub(crate) fn report_source_warnings(result: &mut ooxml_tools::ToolResult, value
         .rows
         .iter()
         .chain(values.one_values.iter().map(|o| &o.rows));
-    for warning in read.flat_map(|rows| &rows.warnings) {
+    let near = values.written.iter().filter_map(|w| w.note.as_ref());
+    for warning in near.chain(read.flat_map(|rows| rows.near.iter().map(|n| &n.note).chain(&rows.warnings))) {
         if !result.warnings.contains(warning) {
             result.warnings.push(warning.clone());
         }
@@ -482,6 +487,7 @@ fn read_values(
                 text: fact.text.clone(),
                 record: fact.record.clone(),
                 brief: fact.brief(),
+                note: fact.note.clone(),
                 markdown: fact_markdown(&fact.address, &fact.field, call, env, store),
             })
             .collect(),
@@ -698,9 +704,9 @@ fn read_source(
     let read = one_value(value, field, env, call)
         .and_then(|(rows, row, column)| Ok((ooxml_session::facts::fact(value, field, env, call)?, rows, row, column)));
     match (read, rows_refused) {
-        (Ok(((text, record), rows, row, column)), _) => {
+        (Ok((fact, rows, row, column)), _) => {
             let markdown = value_markdown(value, store, &rows, (row, column), call);
-            values.written.push(as_written(value, field, text, record, &markdown));
+            values.written.push(as_written(value, field, fact, &markdown));
             values.one_values.push(OneValue {
                 given: value.to_owned(),
                 field: field.to_owned(),
@@ -784,8 +790,7 @@ fn refused(given: &str, field: Option<&str>, error: &ToolError) -> SourceRefused
 fn as_written(
     address: &str,
     field: &str,
-    text: String,
-    record: Map<String, Value>,
+    ooxml_session::facts::Read { text, record, note }: ooxml_session::facts::Read,
     markdown: &Option<String>,
 ) -> Written {
     let fact = ooxml_session::facts::Fact {
@@ -795,6 +800,7 @@ fn as_written(
         text,
         address: shown(address).to_owned(),
         record,
+        note,
     };
     Written {
         brief: fact.brief(),
@@ -804,6 +810,7 @@ fn as_written(
         text: fact.text,
         record: fact.record,
         markdown: markdown.clone(),
+        note: fact.note,
     }
 }
 
@@ -888,6 +895,7 @@ mod tests {
             stale: false,
             cache: None,
             warnings: warnings.iter().map(|w| (*w).to_owned()).collect(),
+            near: None,
         }
     }
 

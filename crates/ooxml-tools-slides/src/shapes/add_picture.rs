@@ -15,7 +15,7 @@ use super::frames::{transform_of, whole};
 use super::moving::followed;
 use super::picture_fill::{picture_filled, Filled};
 use super::set_shape::kind_name;
-use super::{change_shape, emu, shape_at};
+use super::{change_shape, describe_shape, emu, shape_at};
 use crate::args::{AddPicture, AddPictureAnchor, AddPictureKeep};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
@@ -196,6 +196,7 @@ impl DeckEdit for PictureEdit<'_> {
             (None, Some(target)) => self.on_target(working, target, &mut warnings)?,
             (None, None) => return Err(ToolError::internal("neither slide nor target", WHERE)),
         };
+        describe_shape(working, &found.part, &found.local, self.args.alt_text.as_deref())?;
         if verb.ends_with("fill of") {
             return Ok(json!({ "address": address, "verb": verb, "warnings": warnings }));
         }

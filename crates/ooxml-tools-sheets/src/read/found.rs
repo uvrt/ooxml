@@ -19,7 +19,7 @@ use ooxml_sheets::address::{
 };
 use ooxml_sheets::book::SheetEntry;
 use ooxml_sheets::cells::{read_area, read_area_rows, SharedGroups, TypedCell, ValueType};
-use ooxml_sheets::source::{read_table, Region, Served, SourceError, SourceErrorKind, TableCells};
+use ooxml_sheets::source::{read_table, NamesRows, NearKey, Region, Served, SourceError, SourceErrorKind, TableCells};
 use ooxml_sheets::{Area, Cell};
 use ooxml_tools::{Refusal, ToolError, TryCall, WayOut};
 use serde_json::{Map, Value};
@@ -187,6 +187,7 @@ impl<'c> Found<'c> {
             (None, None) => region.columns.clone(),
         };
         let whole = region.whole_text();
+        notes.extend(near_note(region, &selected.near));
         let mut label = selected.address.clone();
         let mut rows = None;
         match address.selection().row() {
@@ -936,13 +937,34 @@ fn also(address: &TableAddress, columns: Option<Vec<String>>, name: String) -> O
 /// it too, and is refused as that).
 fn finds(call: &BookCall<'_>, address: &TableAddress, key: &str) -> bool {
     match read_table(call.tables(), address, Some(key)) {
-        Ok(_) => true,
+        // (a key near one of the column's is not in it)
+        Ok(cells) => cells.selected.near.is_empty(),
         Err(error) => match error.kind {
             SourceErrorKind::NotFound { .. } => false,
             SourceErrorKind::Region(code) => code != "no_key",
             _ => true,
         },
     }
+}
+
+/// What a read of `table` says of the keys of its address no row has, each read as the one
+/// near it: the rows, by position (never a key: cell content), the rest counted.
+pub(super) fn near_note(table: &dyn NamesRows, near: &[NearKey]) -> Option<String> {
+    const SHOWN: usize = 10;
+    if near.is_empty() {
+        return None;
+    }
+    let row = |k: &NearKey| table.row_text(Row::Position(u32::try_from(k.position).unwrap_or(u32::MAX)));
+    let rows: Vec<String> = near.iter().take(SHOWN).map(row).collect();
+    let more = match near.len().saturating_sub(SHOWN) {
+        0 => String::new(),
+        n => format!(" and {n} more"),
+    };
+    Some(format!(
+        "no row has {} target's keys as given: read {}{more}, the only row whose key differs by leading zeros or a letter prefix alone",
+        if near.len() == 1 { "one of" } else { "some of" },
+        rows.join(", ")
+    ))
 }
 
 /// The call made again without `field`, as the way out of a refusal at it.

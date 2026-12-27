@@ -92,6 +92,33 @@ fn workbook_of(calc: &str, [a, b]: [&str; 2], [x, y]: [&str; 2]) -> Vec<u8> {
 <row r="3"><c r="A3" t="inlineStr"><is><t>West</t></is></c><c r="B3"><v>15</v></c><c r="C3" s="1"><f>{b}</f><v>{y}</v></c></row>
 </sheetData><tableParts count="1"><tablePart r:id="rId1"/></tableParts></worksheet>"#
     );
+    zipped(book, sheet, TABLE.to_owned())
+}
+
+/// A workbook of one table `Sales`: each row a key (text), a number and a note.
+pub(crate) fn keyed_workbook(rows: &[(&str, u32, &str)]) -> Vec<u8> {
+    let text = |at: String, t: &str| format!(r#"<c r="{at}" t="inlineStr"><is><t>{t}</t></is></c>"#);
+    let mut sheet = format!(r#"<worksheet {NS}><sheetData><row r="1">"#);
+    for (column, name) in [("A", "Region"), ("B", "Units"), ("C", "Revenue")] {
+        sheet += &text(format!("{column}1"), name);
+    }
+    sheet += "</row>";
+    for (n, (key, units, note)) in (2..).zip(rows) {
+        sheet += &format!(
+            r#"<row r="{n}">{}<c r="B{n}"><v>{units}</v></c>{}</row>"#,
+            text(format!("A{n}"), key),
+            text(format!("C{n}"), note)
+        );
+    }
+    sheet += r#"</sheetData><tableParts count="1"><tablePart r:id="rId1"/></tableParts></worksheet>"#;
+    let book = format!(
+        r#"<workbook {NS}>{CURRENT}<sheets><sheet name="Data" sheetId="1" r:id="rId1"/></sheets>{CALC_FEATURES}</workbook>"#
+    );
+    zipped(book, sheet, TABLE.replace("A1:C3", &format!("A1:C{}", rows.len() + 1)))
+}
+
+/// The workbook's parts in one file.
+fn zipped(book: String, sheet: String, table: String) -> Vec<u8> {
     let parts = [
         ("[Content_Types].xml", TYPES.to_owned()),
         ("_rels/.rels", ROOT_RELS.to_owned()),
@@ -100,7 +127,7 @@ fn workbook_of(calc: &str, [a, b]: [&str; 2], [x, y]: [&str; 2]) -> Vec<u8> {
         ("xl/styles.xml", STYLES.to_owned()),
         ("xl/worksheets/sheet1.xml", sheet),
         ("xl/worksheets/_rels/sheet1.xml.rels", SHEET_RELS.to_owned()),
-        ("xl/tables/table1.xml", TABLE.to_owned()),
+        ("xl/tables/table1.xml", table),
     ];
     let mut w = Writer::new();
     for (name, data) in parts {
@@ -124,7 +151,7 @@ fn session(calc: &str) -> HostSession {
 }
 
 /// [`session`] with the workbook `book`.
-fn session_of(book: Vec<u8>) -> HostSession {
+pub(crate) fn session_of(book: Vec<u8>) -> HostSession {
     let host = Arc::new(
         HostBuilder::new(HostSettings::default())
             .deck(SlidesFormat::new(repo_office_tables()))
@@ -146,7 +173,7 @@ fn session_of(book: Vec<u8>) -> HostSession {
     s
 }
 
-fn call(s: &HostSession, name: &str, arguments: Value) -> Value {
+pub(crate) fn call(s: &HostSession, name: &str, arguments: Value) -> Value {
     Value::Object(s.call(name, arguments, &CallAs::default()).unwrap().to_json())
 }
 

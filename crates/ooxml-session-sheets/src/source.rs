@@ -26,7 +26,8 @@ use ooxml_sheets::cells::{CellData, ReadSettings};
 use ooxml_sheets::clean::UNMATCHED;
 use ooxml_sheets::source::{read_cached, Counted, SourceRows, TableReading, Uncalculable, Unverified};
 use ooxml_tools::datasets::{Cache, Dataset};
-use ooxml_tools::sources::Cell;
+use ooxml_tools::keys::near_note;
+use ooxml_tools::sources::{Cell, NearRead};
 use ooxml_tools::{Refusal, ToolError, WayOut};
 use ooxml_tools_sheets::source_error;
 use serde_json::{json, Map, Value};
@@ -105,6 +106,13 @@ fn to_dataset(rows: SourceRows) -> Result<Dataset, ToolError> {
         .into_iter()
         .chain(rows.warnings.iter().map(|w| format!("{CLEANED_WARNING}: {w}")))
         .collect();
+    let near = (!rows.near.is_empty()).then(|| NearRead {
+        address: rows.address.clone(),
+        note: near_note(
+            &rows.address,
+            rows.near.iter().map(|k| (k.asked.as_str(), k.used.as_str())),
+        ),
+    });
     let values = rows
         .rows
         .iter()
@@ -128,7 +136,8 @@ fn to_dataset(rows: SourceRows) -> Result<Dataset, ToolError> {
         .map_err(internal)?;
     let dataset = dataset
         .with_cache(Cache::new(&counts).map_err(internal)?)
-        .with_warnings(warnings);
+        .with_warnings(warnings)
+        .with_near(near);
     Ok(match detail {
         Some(detail) => dataset.with_detail(Arc::new(detail)),
         None => dataset,

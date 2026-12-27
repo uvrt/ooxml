@@ -78,6 +78,7 @@ pub(super) fn field_from(
         end: text.chars().count(),
         text: text.clone(),
         markdown: None,
+        note: None,
         brief,
         ..written.clone()
     };

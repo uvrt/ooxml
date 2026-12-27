@@ -20,7 +20,7 @@ pub enum Side {
 #[allow(missing_docs)]
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
 pub struct End {
-    /// Shape to attach to, or $ref.
+    /// Shape to attach to, or $ref; of a group, its member facing the other end.
     #[arg(refs)]
     pub shape: Option<String>,
     /// Default auto: facing the other end.
