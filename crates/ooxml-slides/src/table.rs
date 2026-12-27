@@ -1,7 +1,7 @@
 //! Owns: a deck's table (`a:tbl` in a graphic frame) as pptx-agent 0.1's `Table` reads and
 //! sizes it: its rows, grid columns and cells; each row's stored height and each column's
 //! width; its Table Design flags ([`Flags`]) and style id; its merged regions as PowerPoint
-//! spells them on the grid ([`regions`], [`region_at`]); a cell's text, and the labels of its
+//! spells them on the grid ([`regions`], [`region_at`], [`Merged`]); a cell's text, and the labels of its
 //! first column and header row; and the changes that size it -- a column's width
 //! ([`set_column_width`]), rows' heights ([`set_row_heights`]), every cell's text size
 //! ([`set_text_size`]); its look ([`format`]: style id, flags, cells' fill and borders); and
@@ -140,6 +140,8 @@ pub fn style_id(table: &Element) -> Option<String> {
 /// row.
 #[must_use]
 pub fn regions(table: &Element) -> Vec<Region> {
+    #[cfg(test)]
+    tests::READINGS.with(|n| n.set(n.get() + 1));
     let mut out = Vec::new();
     for (r, row) in rows(table).enumerate() {
         for (c, tc) in cells(row).enumerate() {
@@ -158,18 +160,56 @@ pub fn regions(table: &Element) -> Vec<Region> {
     out
 }
 
-/// The region covering `(row, column)`: its merge's, or the position alone.
+/// The regions over more than one position of a table, its cells read once: what covers any
+/// position of the table as it was then.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Merged(Vec<Region>);
+
+impl Merged {
+    /// `table`'s.
+    #[must_use]
+    pub fn of(table: &Element) -> Merged {
+        let mut regions = regions(table);
+        regions.retain(|r| (r.top, r.left) != (r.bottom, r.right));
+        Merged(regions)
+    }
+
+    /// The region covering `(row, column)`: the first merge's in the table's order (one from
+    /// another cell starts before the position), or the position alone.
+    #[must_use]
+    pub fn at(&self, row: usize, column: usize) -> Region {
+        self.0
+            .iter()
+            .find(|r| r.contains(row, column))
+            .copied()
+            .unwrap_or(Region {
+                top: row,
+                left: column,
+                bottom: row,
+                right: column,
+            })
+    }
+}
+
+/// The region covering `(row, column)`: its merge's, or the position alone. For more than one
+/// position of a table, [`Merged`].
 #[must_use]
 pub fn region_at(table: &Element, row: usize, column: usize) -> Region {
-    regions(table)
-        .into_iter()
-        .find(|r| r.contains(row, column))
-        .unwrap_or(Region {
-            top: row,
-            left: column,
-            bottom: row,
-            right: column,
-        })
+    Merged::of(table).at(row, column)
+}
+
+/// The cells of the grid that hold text of their own, row by row, each with its position: a
+/// position another cell's merge covers is passed over.
+pub fn own_cells(table: &Element) -> impl Iterator<Item = ((usize, usize), &Element)> {
+    let merged = Merged::of(table);
+    let columns = grid_columns(table).count();
+    let positions = rows(table)
+        .enumerate()
+        .flat_map(move |(r, row)| cells(row).take(columns).enumerate().map(move |(c, tc)| ((r, c), tc)));
+    positions.filter(move |((row, column), _)| {
+        let region = merged.at(*row, *column);
+        (region.top, region.left) == (*row, *column)
+    })
 }
 
 /// The cell `(row, column)`: the `column`th `a:tc` of the `row`th `a:tr`.
@@ -182,34 +222,59 @@ pub fn cell(table: &Element, row: usize, column: usize) -> Option<&Element> {
 /// it has none.
 #[must_use]
 pub fn cell_text(table: &Element, row: usize, column: usize) -> String {
-    cell(table, row, column)
-        .and_then(|tc| child(tc, "txBody"))
+    text_of(cell(table, row, column))
+}
+
+/// The text of a cell, as [`cell_text`]; empty where there is none.
+fn text_of(cell: Option<&Element>) -> String {
+    cell.and_then(|tc| child(tc, "txBody"))
         .map(|body| children(body, "p").map(paragraph_text).collect::<Vec<_>>().join("\n"))
         .unwrap_or_default()
+}
+
+/// The cell each row's label in `column` is read from, top to bottom: the row's own, or, where
+/// a merge covers it, its region's first.
+#[must_use]
+pub fn row_label_cells(table: &Element, column: usize) -> Vec<(usize, usize)> {
+    let merged = Merged::of(table);
+    let origin = |row| merged.at(row, column);
+    (0..rows(table).count())
+        .map(|row| (origin(row).top, origin(row).left))
+        .collect()
+}
+
+/// The cell each column's label in `row` is read from, left to right, as [`row_label_cells`].
+#[must_use]
+pub fn column_label_cells(table: &Element, row: usize) -> Vec<(usize, usize)> {
+    let merged = Merged::of(table);
+    let origin = |column| merged.at(row, column);
+    (0..grid_columns(table).count())
+        .map(|column| (origin(column).top, origin(column).left))
+        .collect()
+}
+
+/// The text of each of `cells`, as [`cell_text`], the table's rows found once.
+#[must_use]
+pub fn cell_texts(table: &Element, places: &[(usize, usize)]) -> Vec<String> {
+    let rows: Vec<&Element> = rows(table).collect();
+    places
+        .iter()
+        .map(|(row, column)| text_of(rows.get(*row).and_then(|r| cells(r).nth(*column))))
+        .collect()
 }
 
 /// The text of every row's cell in `column`, top to bottom, a position a merge covers read
 /// from its region's first cell (0.1's `row_labels`).
 #[must_use]
 pub fn row_labels(table: &Element, column: usize) -> Vec<String> {
-    (0..rows(table).count())
-        .map(|row| {
-            let origin = region_at(table, row, column);
-            cell_text(table, origin.top, origin.left)
-        })
-        .collect()
+    cell_texts(table, &row_label_cells(table, column))
 }
 
 /// The text of every column's cell in `row`, left to right, as [`row_labels`] (0.1's
 /// `column_labels`).
 #[must_use]
 pub fn column_labels(table: &Element, row: usize) -> Vec<String> {
-    (0..grid_columns(table).count())
-        .map(|column| {
-            let origin = region_at(table, row, column);
-            cell_text(table, origin.top, origin.left)
-        })
-        .collect()
+    cell_texts(table, &column_label_cells(table, row))
 }
 
 /// `table` (an `a:tbl`, opened) with the grid column `column` `width` EMU wide: the change in

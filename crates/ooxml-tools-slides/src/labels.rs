@@ -9,6 +9,7 @@ use ooxml_base::pyfmt::repr_str;
 use ooxml_base::pystr::py_flat;
 use ooxml_tools::fold::loose;
 use ooxml_tools::{Failure, ToolError, WayOut};
+use std::collections::{BTreeSet, HashMap};
 
 /// The one of `texts` (by position) that reads `label` (0.1's `find_label`; a hit shown as
 /// `shown` gives it, the refusal of a text 0.1 could read otherwise `tool`'s): matched with its
@@ -75,6 +76,57 @@ pub(crate) fn find_label(
         format!("{place}: no {what} {}; the {plural} are {listed}", repr_str(label)),
         &candidates,
     ))
+}
+
+/// The labels of a table's rows (or columns), each read from a cell: found by text as
+/// [`find_label`] finds them, and following the writes of those cells.
+#[derive(Debug, Default)]
+pub(crate) struct Labels {
+    texts: Vec<String>,
+    /// The positions each cell is the label of (a merged cell's: more than one).
+    of_cell: HashMap<(usize, usize), Vec<usize>>,
+    /// The positions of each text, its white space collapsed.
+    of_text: HashMap<String, BTreeSet<usize>>,
+}
+
+impl Labels {
+    /// The labels `texts`, each read from the cell of `cells` in its place.
+    pub(crate) fn new(cells: Vec<(usize, usize)>, texts: Vec<String>) -> Labels {
+        let mut out = Labels::default();
+        for (k, cell) in cells.into_iter().enumerate() {
+            out.of_cell.entry(cell).or_default().push(k);
+        }
+        for (k, text) in texts.iter().enumerate() {
+            out.of_text.entry(py_flat(text)).or_default().insert(k);
+        }
+        out.texts = texts;
+        out
+    }
+
+    /// `cell` reads `text` from now on.
+    pub(crate) fn written(&mut self, cell: (usize, usize), text: &str) {
+        for &k in self.of_cell.get(&cell).into_iter().flatten() {
+            let Some(held) = self.texts.get_mut(k) else { continue };
+            let old = std::mem::replace(held, text.to_owned());
+            if let Some(places) = self.of_text.get_mut(&py_flat(&old)) {
+                places.remove(&k);
+            }
+            self.of_text.entry(py_flat(text)).or_default().insert(k);
+        }
+    }
+
+    /// The position whose label reads `label`, as [`find_label`] says and refuses.
+    ///
+    /// # Errors
+    /// As [`find_label`].
+    pub(crate) fn find(&self, label: &str, what: &str, place: &str, tool: &str) -> Result<usize, ToolError> {
+        // (what its first pass answers; everything else is its to say)
+        let exact = self.of_text.get(&py_flat(label)).filter(|places| places.len() == 1);
+        match exact.and_then(BTreeSet::first) {
+            Some(only) => Ok(*only),
+            None => find_label(label, &self.texts, what, place, &|k| k.to_string(), tool),
+        }
+    }
 }
 
 /// A label naming nothing, or more than one thing: `label_not_found` with the labels there

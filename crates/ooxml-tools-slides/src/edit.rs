@@ -345,6 +345,8 @@ impl Working {
     /// An internal error where the package cannot read the part; a part it does not have
     /// is one too (an edit names only parts the deck has).
     pub fn tree(&mut self, part: &str) -> Result<Tree, ToolError> {
+        #[cfg(test)]
+        work::did(|w| w.part_reads += 1);
         let part = normalize(part);
         self.read(&part);
         match self.written.iter().find(|(name, _)| *name == part) {
@@ -549,6 +551,8 @@ impl Working {
     /// The relationships `part` refers to as `tree` (before a change), kept for the edit's
     /// end, where those it no longer refers to are released.
     pub(crate) fn watch(&mut self, part: &str, tree: &Tree) {
+        #[cfg(test)]
+        work::did(|w| w.reference_walks += 1);
         self.watched
             .entry(normalize(part))
             .or_default()
@@ -701,6 +705,39 @@ impl Working {
             drawn.shapes.entry(key.clone()).or_default().extend(ids.iter().copied());
         }
         drawn.slides.extend(seen.slides.iter().copied());
+    }
+}
+
+/// What edits did, counted for the tests that hold a call's work to its table's size.
+#[cfg(test)]
+pub(crate) mod work {
+    use std::cell::Cell;
+
+    /// The parts' trees asked for, the whole parts walked for their references, the tables'
+    /// labels read (each reads the merged regions once).
+    #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+    pub(crate) struct Work {
+        pub part_reads: usize,
+        pub reference_walks: usize,
+        pub label_readings: usize,
+    }
+
+    thread_local! {
+        static WORK: Cell<Work> = const { Cell::new(Work { part_reads: 0, reference_walks: 0, label_readings: 0 }) };
+    }
+
+    /// One more of what `count` counts.
+    pub(crate) fn did(count: impl FnOnce(&mut Work)) {
+        WORK.with(|held| {
+            let mut work = held.get();
+            count(&mut work);
+            held.set(work);
+        });
+    }
+
+    /// What was done since the last time this was asked, on this thread.
+    pub(crate) fn taken() -> Work {
+        WORK.take()
     }
 }
 

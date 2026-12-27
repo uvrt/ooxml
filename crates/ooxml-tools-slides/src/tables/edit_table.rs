@@ -1,6 +1,6 @@
 //! Owns: `ppt_edit_table` (pptx-agent 0.1's): the table found ([`found_table`]), the call's
 //! forms checked in 0.1's order, and its structure actions -- `set_cells` (each cell by
-//! position or by label, [`find_label`]; its text written as `ppt_set_text` writes a cell,
+//! position or by label, `crate::labels`; its text written as `ppt_set_text` writes a cell,
 //! the values written by reference kept, a cell's symbol a run before its text,
 //! `crate::text::symbol`), `insert_row`, `delete_row`, `insert_column`,
 //! `delete_column`, `merge` and `split` (`ooxml_slides::table::structure`) -- with the table's
@@ -31,10 +31,11 @@ use crate::edit::{DeckEdit, Working};
 use crate::read::compact::kind_word;
 use crate::read::sheet::pt;
 use crate::shapes::{change_shape, emu, fill_of, shape_at};
-use crate::text::facts::{placed, Spot};
+use crate::text::facts::{by_field, Spot};
 use crate::text::spec::{colour_refusal, deck_colour};
 use crate::text::symbol::Symbol;
-use crate::text::{shape_options, waiting_form, write_cell_symbol, write_cell_text, Found};
+use crate::text::table_text::TableText;
+use crate::text::{shape_options, waiting_form, Found};
 use ooxml_base::pyfmt::fixed6_trimmed;
 use ooxml_drawingml::shape_props::{Outline, OutlineColour};
 use ooxml_slides::provenance::tags::{FACTS_TAG, PROVENANCE_TAG};
@@ -48,6 +49,7 @@ use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, ToolResult, TryCall, WayOut
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::local;
 use serde_json::{json, Map, Value};
+use std::collections::BTreeSet;
 
 /// Where this module's internal errors say they came from.
 const WHERE: &str = "tools-slides:edit_table";
@@ -590,6 +592,7 @@ impl EditTableEdit<'_> {
         let found = self.found;
         working.reads_design(&found.part);
         let needs = table_needs(&working.deck_now()?, address, self.measuring).unwrap_or_default();
+        let chosen: BTreeSet<usize> = chosen.iter().copied().collect();
         let stated: Vec<i64> = before
             .iter()
             .enumerate()
@@ -620,11 +623,16 @@ impl EditTableEdit<'_> {
     ) -> Result<(Value, Value), ToolError> {
         let element = table_in(working, &self.found.part, &self.found.local)?;
         let table = table_of(&element).ok_or_else(|| ToolError::internal("the frame holds no table", WHERE))?;
-        let regions = model::regions(table);
+        let merged = model::Merged::of(table);
         let mut rows: Vec<usize> = Vec::new();
         for &(row, column) in written {
-            let region = regions.iter().find(|r| (r.top, r.left) == (row, column));
-            rows.extend(row..=region.map_or(row, |r| r.bottom));
+            let region = merged.at(row, column);
+            let last = if (region.top, region.left) == (row, column) {
+                region.bottom
+            } else {
+                row
+            };
+            rows.extend(row..=last);
         }
         rows.sort_unstable();
         rows.dedup();
@@ -797,14 +805,16 @@ impl EditTableEdit<'_> {
         let room = format!("the table has {} from row {top}", rows - top);
         fits(block, (rows - top, columns), Some(&room), &self.retry)?;
         let mut written = Vec::new();
+        let mut table = TableText::of(found);
         for (k, values) in block.texts()?.iter().enumerate() {
             for (column, text) in values.iter().enumerate() {
                 let row = top + k;
-                write_cell_text(working, found, (row, column), text)?;
+                table.write(working, (row, column), text)?;
                 changed.push(Value::from(format!("{address}/cell{row},{column}")));
                 written.push((row, column));
             }
         }
+        table.finish(working)?;
         let (need_rows, need_columns) = block.size;
         let mut acted = Acted::new(Some(block.record.clone()), Some(Moved::None), written.clone());
         acted.written = written;
@@ -834,13 +844,13 @@ impl EditTableEdit<'_> {
     ) -> Result<Vec<(usize, usize)>, ToolError> {
         let found = self.found;
         let address = address(found);
+        let size = self.table_size(working)?;
+        let by_field = by_field(self.written);
+        let mut table = TableText::of(found);
         let mut written = Vec::new();
         for (i, cell) in cells.iter().enumerate() {
-            let element = table_in(working, &found.part, &found.local)?;
-            let table = table_of(&element).ok_or_else(|| ToolError::internal("the frame holds no table", WHERE))?;
-            let (row, column) = cell_of(table, &address, cell, i)?;
-            let spot = Spot::of(found, Some((row, column)));
-            let before = spot.text(working)?;
+            let at = cell_of(&mut table, working, size, &address, cell, i)?;
+            let before = table.text(working, at)?;
             let field = format!("cells[{i}]");
             let symbol = match &cell.symbol {
                 Some(given) => Symbol::parse(given, &format!("{field}.symbol"))?,
@@ -849,40 +859,38 @@ impl EditTableEdit<'_> {
             match &symbol {
                 Some(symbol) => {
                     notes.extend(symbol.note(working.office(), &format!("{field}.symbol")));
-                    let text = format!("{}{}", symbol.ch, cell.text);
-                    write_cell_text(working, found, (row, column), &text)?;
-                    write_cell_symbol(working, found, (row, column), symbol.ch, &symbol.face())?;
+                    table.write(working, at, &format!("{}{}", symbol.ch, cell.text))?;
+                    table.write_symbol(working, at, symbol.ch, &symbol.face())?;
                 }
-                None => write_cell_text(working, found, (row, column), &cell.text)?,
+                None => table.write(working, at, &cell.text)?,
             }
             // a value written by reference starts after the symbol
             let shift = usize::from(symbol.is_some());
-            let placed: Vec<_> = placed(self.written, &field, None)
-                .into_iter()
-                .map(|(at, w)| (at + shift, w))
-                .collect();
-            spot.written(working, before.as_deref(), &placed)?;
-            changed.push(Value::from(format!("{address}/cell{row},{column}")));
-            written.push((row, column));
+            let placed = by_field.get(format!("{field}.text").as_str());
+            let placed: Vec<_> = placed.into_iter().flatten().map(|(at, w)| (at + shift, *w)).collect();
+            table.wrote(working, at, before.as_deref(), &placed)?;
+            changed.push(Value::from(format!("{address}/cell{},{}", at.0, at.1)));
+            written.push(at);
         }
+        table.finish(working)?;
         Ok(written)
     }
 }
 
-/// The cell `cell` (the `i`th of `set_cells`) names in `table`, as 0.1 finds it: each side by
-/// position or by label.
+/// The cell `cell` (the `i`th of `set_cells`) names in `table`, of `rows` and `columns`, as 0.1
+/// finds it: each side by position or by label.
 ///
 /// # Errors
 /// 0.1's: both or neither of a side; a position past the table; a label naming no row or
 /// column, or more than one.
 fn cell_of(
-    table: &ooxml_xml::Element,
+    table: &mut TableText<'_>,
+    working: &mut Working,
+    (rows, columns): (usize, usize),
     address: &str,
     cell: &EditTableCells,
     i: usize,
 ) -> Result<(usize, usize), ToolError> {
-    let rows = model::rows(table).count();
-    let columns = model::grid_columns(table).count();
     for (given, label, side) in [
         (cell.row, cell.row_label.as_ref(), "row"),
         (cell.col, cell.col_label.as_ref(), "col"),
@@ -921,29 +929,25 @@ fn cell_of(
     }
     let row = match (row, &cell.row_label) {
         (Some(row), _) => row,
-        (None, Some(label)) => crate::labels::find_label(
+        (None, Some(label)) => table.labelled(working, true)?.find(
             label,
-            &model::row_labels(table, 0),
             "row",
             &format!("{address} (labels in column 0)"),
-            &|k| k.to_string(),
             "ppt_edit_table",
         )?,
         (None, None) => 0,
     };
     let column = match (column, &cell.col_label) {
         (Some(column), _) => column,
-        (None, Some(label)) => crate::labels::find_label(
+        (None, Some(label)) => table.labelled(working, false)?.find(
             label,
-            &model::column_labels(table, 0),
             "column",
             &format!("{address} (labels in row 0)"),
-            &|k| k.to_string(),
             "ppt_edit_table",
         )?,
         (None, None) => 0,
     };
-    if model::cell(table, row, column).is_none() {
+    if table.text(working, (row, column))?.is_none() {
         return Err(ToolError::refusal(
             Refusal::NotFound,
             format!("{address}: no cell ({row},{column})"),
@@ -981,7 +985,7 @@ fn sized(values: &[f64], chosen: Option<&[i64]>, count: usize, what: &str) -> Re
             )
             .at(field));
         }
-        let unique: std::collections::BTreeSet<i64> = chosen.iter().copied().collect();
+        let unique: BTreeSet<i64> = chosen.iter().copied().collect();
         if unique.len() != chosen.len() {
             return Err(ToolError::refusal(
                 Refusal::InvalidArguments,

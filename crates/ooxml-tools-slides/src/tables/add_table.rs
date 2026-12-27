@@ -23,7 +23,8 @@ use crate::edit::{DeckEdit, Working};
 use crate::place::{host_at, Host};
 use crate::shapes::{change_shape, describe_shape, emu};
 use crate::text::facts::Spot;
-use crate::text::{waiting_form, write_cell_text, Found};
+use crate::text::table_text::TableText;
+use crate::text::{waiting_form, Found};
 use ooxml_base::pyfmt::{repr_float, round2};
 use ooxml_drawingml::shape_props::Transform;
 use ooxml_slides::new_parts::default_language;
@@ -462,13 +463,15 @@ pub(super) fn build(working: &mut Working, spec: &Spec, host: &Host, language: &
         local: id.to_string(),
     };
     describe_shape(working, &found.part, &found.local, spec.alt_text.as_deref())?;
+    let mut cells = TableText::of(&found);
     for (row, values) in spec.data.iter().take(spec.rows).enumerate() {
         for (column, text) in values.iter().take(spec.columns).enumerate() {
             if !text.is_empty() {
-                write_cell_text(working, &found, (row, column), text)?;
+                cells.write(working, (row, column), text)?;
             }
         }
     }
+    cells.finish(working)?;
     if spec.widths.is_some() || spec.size.is_some() {
         change_shape(working, &found.part, &found.local, |frame, _| {
             let mut grown = 0;
