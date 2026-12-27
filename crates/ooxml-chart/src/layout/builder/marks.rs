@@ -305,7 +305,7 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// A stock or line chart's high-low lines (a line chart's under its markers).
+    /// A stock chart's high-low lines.
     pub fn draw_hi_low_lines(&mut self, rect: Rect, series: &[Series], categories: &[String], scale: Scale) {
         let Some(lines) = &self.plot.hi_low_lines else { return };
         if series.len() < 2 || categories.is_empty() {

@@ -426,9 +426,6 @@ impl<'a> Builder<'a> {
         } else if self.is_area() {
             self.draw_areas(rect, series, categories, scale);
         } else if self.is_line() {
-            if !self.is_stock() {
-                self.draw_hi_low_lines(rect, series, categories, scale);
-            }
             self.draw_lines(rect, series, categories, scale);
             if self.is_stock() {
                 self.draw_hi_low_lines(rect, series, categories, scale);
