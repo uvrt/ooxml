@@ -137,8 +137,10 @@ fmt = docx_format(min_text_size={"body": 10, "table": 9, "footnote": 8, "caption
 toolbox = Toolbox(TOOLS, formats=[fmt], groups=GROUPS)
 ```
 
-- `assets`: an asset catalogue is not supported yet (0.2.0): `docx_format(assets=...)` raises
-  `ValueError`; give `word_drawings` `insert_picture` the picture as an image blob.
+- `assets`: an asset catalogue, a folder with its index (its path or an ooxml-edit
+  `FolderCatalogue`; any other object is refused with `ValueError`). With one the model gets
+  `word_find_asset`, and `word_drawings` `insert_picture` takes `asset`, an id it found
+  (ooxml-edit's `TOOLS.md`, "Asset catalogues").
 - `min_text_size`: one number, or points per kind (`body`, `table`, `footnote`,
   `endnote`, `header`, `footer`, `caption`; a kind left out is not checked). `check`
   reports `small_text` against it (as `check`'s `min_size` does). The tools that write

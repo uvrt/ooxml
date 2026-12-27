@@ -258,7 +258,9 @@ def test_the_rust_host_reads_a_folder_as_ooxml_edit_reads_it(tmp_path):
                 for limit in (1, 10):
                     rust = box.dispatch(session, "word_find_asset", {"query": query, "limit": limit})
                     assert rust.ok, rust.to_json()
-                    assert rust.data["assets"] == [a.to_json() for a in python.search(query, limit)], (kind, query)
+                    # (the tool also gives partial matches, after these; FolderCatalogue.search does not)
+                    whole = [a for a in rust.data["assets"] if "matched" not in a]
+                    assert whole == [a.to_json() for a in python.search(query, limit)], (kind, query)
             d = session.open(word_docs.blank(), "assets.docx")
             first = ids_of(session, d)[0]
             for asset in ("arrow-up", "arrows"):

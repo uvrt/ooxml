@@ -4,7 +4,7 @@ use super::*;
 use crate::recorder::{Parts, Recorder};
 use crate::shapes::one_stamp_prefix;
 use ooxml_opc::{Limits, Package};
-use ooxml_tools::assets::{Asset, Assets, Fetched};
+use ooxml_tools::assets::{Answer, Assets, Fetched, Wanted};
 use ooxml_tools::blobs::{Blob, BlobList};
 use ooxml_tools::{Outcome, ToolArgs};
 use serde_json::Map;
@@ -59,8 +59,8 @@ fn decoded(text: &str) -> Vec<u8> {
 struct Icons(Map<String, Value>);
 
 impl Assets for Icons {
-    fn find(&self, _query: &str, _limit: usize) -> Result<Vec<Asset>, ToolError> {
-        Ok(Vec::new())
+    fn find(&self, _wanted: &Wanted) -> Result<Answer, ToolError> {
+        Ok(Answer::default())
     }
 
     fn fetch(&self, id: &str, field: &str, search_tool: &str) -> Result<Fetched, ToolError> {

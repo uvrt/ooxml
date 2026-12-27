@@ -18,8 +18,8 @@ import os
 import shutil
 import subprocess
 import tempfile
-import time
 from pathlib import Path
+from time import sleep
 
 #: The ScreenCaptureKit window capture's source.
 SOURCE = Path(__file__).resolve().parent / "capture.swift"
@@ -51,7 +51,7 @@ def window(built: Path, bundle: str, width: str, height: str, staged: str, kept:
     if failed is not None and REFUSED in failed:
         # On a loaded machine macOS's capture service can check the permission of the helper that just
         # ended instead of this one's and answer "declined": one more try, a second refusal is real.
-        time.sleep(REFUSED_WAIT)
+        sleep(REFUSED_WAIT)
         failed = _taken(built, bundle, width, height, staged, kept)
     return failed
 

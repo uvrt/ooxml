@@ -7,7 +7,13 @@ tool and an ``asset`` argument (:attr:`~.session.DocumentFormat.tools`), so a to
 without one sends no definition for it.  The model sees ids, names and keywords; the bytes
 go from the catalogue straight into the document.
 
-Any object with these two methods is a catalogue (:class:`AssetCatalogue`)::
+The format libraries' ``assets`` setting takes a folder with its index, as a path or a
+:class:`FolderCatalogue`, and refuses any other object: their Rust host reads the folder itself
+and calls no application object.  Their search tools also find more than :meth:`FolderCatalogue.search`:
+partial matches, styles, the nearest words (``docs/TOOLS.md``, "Asset catalogues").
+
+For a tool of your own in Python, any object with these two methods is a catalogue
+(:class:`AssetCatalogue`; :func:`find` and :func:`fetch` use one)::
 
     class MyIcons:
         def search(self, query: str, limit: int) -> list[Asset]: ...   # best first
@@ -15,7 +21,7 @@ Any object with these two methods is a catalogue (:class:`AssetCatalogue`)::
 
 ``search`` returns :class:`Asset` objects (or mappings with ``id``, ``name`` and
 ``keywords``), best match first, at most ``limit``; ``get`` raises ``KeyError`` for an id it
-does not have.  :class:`FolderCatalogue` is a simple one over a folder and an index file.
+does not have.  :class:`FolderCatalogue` is one over a folder and an index file.
 
 The index (JSON or CSV, read once when the catalogue is made):
 
@@ -74,7 +80,8 @@ class Asset:
 
 @runtime_checkable
 class AssetCatalogue(Protocol):
-    """What a tool needs of an application's catalogue (see the module docstring)."""
+    """What a tool written in Python needs of a catalogue (see the module docstring); not what
+    a format library's ``assets`` setting takes."""
 
     def search(self, query: str, limit: int) -> Sequence[Any]: ...
 
@@ -97,7 +104,9 @@ class FolderCatalogue:
     Search: each word of the query is compared with each asset's keywords and the words of
     its name and id; a whole word scores 3, the start of one 2, a part of one 1 (no part
     under three letters).  An asset must match every word of the query; the highest scores
-    come first, then the names in order.
+    come first, then the names in order.  The format libraries' search tools find
+    more than this method: also the assets that match some of the words, by style, with the
+    nearest words of the catalogue when there is no match.
 
     For example::
 
