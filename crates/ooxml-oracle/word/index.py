@@ -164,6 +164,10 @@ OBSERVATIONS: dict[str, dict] = {
         "probe": "crates/ooxml-oracle/word/probes/word_crowded_names_probe.py",
         "readers": ["crates/ooxml-chart/src/layout/names_tests.rs"],
     },
+    "chart-lying-dots-word.json": {
+        "probe": "crates/ooxml-oracle/word/probes/word_lying_dots_probe.py",
+        "readers": ["crates/ooxml-chart/src/layout/dot_chart_tests.rs"],
+    },
     "contrast-word.json": {
         "probe": "crates/ooxml-oracle/word/probes/word_contrast_probe.py",
         "readers": ["crates/ooxml-oracle/word/tests/test_wf_recorded.py"],

@@ -132,6 +132,15 @@ impl GraphicEdit for ChartDataEdit {
     type Out = Warnings;
 
     fn edit(&self, package: &Package, part: &str) -> Result<GraphicParts<Warnings>, GraphicError> {
+        crate::dots::through(package, part, (&self.address, self.words.document), &|seen| {
+            self.edit_seen(seen, part)
+        })
+    }
+}
+
+impl ChartDataEdit {
+    /// The edit of the chart as a reader sees it ([`crate::dots`]).
+    fn edit_seen(&self, package: &Package, part: &str) -> Result<GraphicParts<Warnings>, GraphicError> {
         let tree = package.tree(part)?.ok_or_else(|| GraphicError::no_part(part))?;
         let mut edit = Edit {
             chart: ChartTree::new(Arc::clone(tree.root())),

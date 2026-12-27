@@ -79,6 +79,14 @@ id = "chart-line-default-width-2026-12-08"
 reason = "a chart's line that states no width is 0.75 pt, as PowerPoint draws it (powerpoint/observations/chart-line-default-width.json); lane ph4-ch, measured"
 
 [[decision]]
+id = "chart-line-high-low-2026-12-27"
+reason = "a line chart's c:hiLowLines are drawn, from a category's lowest to its highest point under the markers, and the title of the axis a scatter over lying bars has its numbers on, under them, as PowerPoint and Word 16.106 draw both (powerpoint/observations/chart-lying-dots.json, upright-range and titled; word/observations/chart-lying-dots-word.json); 0.3.10 drew high-low lines in stock charts only and left that title out; round 80, lane hdot-b, main's approval"
+
+[[decision]]
+id = "chart-lying-dots-2026-12-27"
+reason = "edit_chart add takes orientation horizontal for a dot chart (names down the side, the first on top) and connector, a line from the axis to each dot or from a category's lowest dot to its highest, on upright ones too; PowerPoint has no horizontal line chart, so it is a hidden lying bar series that carries the names, a scatter series a series of dots and error bars, their places and lengths formulas beside the table in the chart's workbook, as PowerPoint 16.106 draws and keeps it (powerpoint/observations/chart-lying-dots.json); every read, edit, scale and copy sees a dot chart (type dot, orientation, connector), one taken apart by hand reads as the bars and scatter it is and takes no edit of its parts; a document refuses horizontal; 0.1 had neither; round 80, lane hdot-b, main's approval"
+
+[[decision]]
 id = "chart-manual-layout-2026-12-09"
 reason = "a manual plot layout (inner, outer) places the plot as PowerPoint does, a side legend where the automatic layout puts it and the axis titles off the plot's labels (powerpoint/observations/chart-rules-powerpoint.json, layout-inner, layout-outer; observations/chart-layout-powerpoint.json, outer-*, inner-*, strip-*); lane ph4-r3, measured"
 

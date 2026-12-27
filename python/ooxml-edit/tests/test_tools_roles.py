@@ -98,6 +98,10 @@ def test_the_shared_tools_roles():
     assert chart.actions_for([REVIEW]) == ["read"]
     assert chart.role_of({"action": "read"}) == REVIEW
     assert chart.role_of({"action": "add"}) == EDIT
+    for name in ("orientation", "connector"):           # round 80: how a new chart is drawn
+        assert name in chart.schema["properties"]
+        assert name not in chart.for_roles([REVIEW]).schema["properties"]
+        assert name in chart.for_roles([REVIEW, EDIT]).schema["properties"]
 
 
 def test_a_definition_with_a_wrong_role_is_refused_when_made():

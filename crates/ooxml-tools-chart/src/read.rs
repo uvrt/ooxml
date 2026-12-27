@@ -15,6 +15,7 @@ use ooxml_chart::data::{
     series_look, ChartData, Look, Point, Said, Scale,
 };
 use ooxml_chart::data::{point_json, points_json};
+use ooxml_chart::dots::Connector;
 use ooxml_opc::Package;
 use ooxml_xml::Element;
 use serde_json::{json, Map, Value};
@@ -62,7 +63,18 @@ pub(crate) fn chart_json(id: &str, key: &str, root: &Element, data: &ChartData) 
     } else {
         data.types.first().map_or(Value::Null, |t| Value::from(t.as_str()))
     };
+    let dots = kind == "dot";
     out.insert("type".into(), kind);
+    if ooxml_chart::dots::lies(root) {
+        out.insert("orientation".into(), Value::from("horizontal"));
+    }
+    if let Some(connector) = ooxml_chart::dots::connector(root).filter(|_| dots) {
+        let said = match connector {
+            Connector::Axis => "axis",
+            Connector::Range => "range",
+        };
+        out.insert("connector".into(), Value::from(said));
+    }
     out.insert("title".into(), point_json(data.title.as_ref()));
     out.insert("categories".into(), categories(data));
     let series: Vec<Value> = data

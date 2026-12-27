@@ -37,6 +37,8 @@ pub enum NewValue {
     Text(String),
     /// A number, written as Excel writes it (`number_text`).
     Number(f64),
+    /// A formula (its text, without `=`) and its value.
+    Formula(String, f64),
 }
 
 /// A new cell: its column (1-based), its value and its style (`s`: 0 none, else the
@@ -105,6 +107,11 @@ impl NewBook {
                     NewValue::Number(number) => {
                         let value = ooxml_base::pyfmt::number_text(*number);
                         rows.push_str(&format!("<c r=\"{at}\"{style}><v>{value}</v></c>"));
+                    }
+                    NewValue::Formula(formula, number) => {
+                        let formula = ooxml_xml::escape::text(formula);
+                        let value = ooxml_base::pyfmt::number_text(*number);
+                        rows.push_str(&format!("<c r=\"{at}\"{style}><f>{formula}</f><v>{value}</v></c>"));
                     }
                 }
             }

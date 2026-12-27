@@ -9,6 +9,7 @@
 //!   `data::labels`);
 //! - a chart's data changed in its caches, point by point, for `edit_chart`'s data actions
 //!   ([`edit`]);
+//! - a dot chart that lies down, and the plain dot chart it stands for ([`dots`]);
 //! - where Word and PowerPoint differ ([`rules`]);
 //! - the layout, lowered to drawable elements ([`layout`]);
 //! - Python's number writing and arithmetic where the layout's text, paths and positions
@@ -20,6 +21,7 @@
 #![forbid(unsafe_code)]
 
 pub mod data;
+pub mod dots;
 pub mod edit;
 pub mod layout;
 pub mod model;
