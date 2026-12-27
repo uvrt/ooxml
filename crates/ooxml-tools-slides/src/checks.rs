@@ -279,8 +279,12 @@ struct Asked<'a> {
     /// Whether the charts' axes whose labels do not fit are told; `before`: the deck before the
     /// call, which showed some of them already.
     labels: bool,
-    before: Option<&'a Deck>,
+    before: Option<Before<'a>>,
 }
+
+/// The deck before a call, read where something has to be compared with it (`None`: it cannot be
+/// read).
+pub type Before<'a> = &'a dyn Fn() -> Option<Deck>;
 
 /// What a `check` asks of [`facts`]: the fit facts (`fit`), the collisions (`collisions`),
 /// and with them the text boxes whose boxes overlap though their text does not (`boxes`).
@@ -365,7 +369,6 @@ fn measure(
         sheet: &sheet,
     };
     let laid = told.map(|told| told.slide(shown));
-    let names = Names::new(deck, entry);
     let found = charts::charts(deck, &entry.part, entry.id);
     let defaults = deck.properties().default_text_style.as_ref();
     let pieces: Vec<(Vec<usize>, String, Vec<charts::PieceSize>)> = if asked.minimums.contains_key("chart") {
@@ -376,7 +379,7 @@ fn measure(
     } else {
         Vec::new()
     };
-    let small = text_below(&slide, &ids, &names, asked.minimums, &pieces);
+    let small = text_below(&slide, &ids, &Names::new(deck, entry), asked.minimums, &pieces);
     let titles = found
         .iter()
         .filter_map(|(_, address, chart)| charts::title_font_fix(address, chart))
@@ -615,7 +618,7 @@ pub struct Minimums<'a> {
     pub contrast: Option<ContrastAsked<'a>>,
     /// The deck before the call: what its charts showed already is not told again (`None`: all is
     /// told).
-    pub before: Option<&'a Deck>,
+    pub before: Option<Before<'a>>,
 }
 
 /// [`deck_checks`], with the text the call left hard to read (`contrast`), and the words cut in two (`broken_word`) told only of `wrote`: the shapes and cells

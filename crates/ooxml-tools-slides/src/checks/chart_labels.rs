@@ -7,7 +7,7 @@
 //! Must not: lay a chart out (`ooxml_slides_render::laid_charts`), or reckon what fits (the layout
 //! notes it: `ooxml_chart::layout::Crowded`).
 
-use super::Measuring;
+use super::{Before, Measuring};
 use crate::charts::frame_chart_part;
 use crate::check::contrast::Shown;
 use crate::read::sheet::{Shape, Sheet};
@@ -77,17 +77,22 @@ pub(super) fn of_slide(
     told.flatten().collect()
 }
 
-/// `found`, but for what the same charts of the deck `before` the call showed already.
-pub(super) fn new_since(found: Vec<ChartLabels>, before: Option<&Deck>, measuring: Measuring<'_>) -> Vec<ChartLabels> {
-    let Some(before) = before.filter(|_| !found.is_empty()) else {
+/// `found`, but for what the same charts of the deck `before` the call showed already; it is read
+/// only where there is anything to compare.
+pub(super) fn new_since(
+    found: Vec<ChartLabels>,
+    before: Option<Before<'_>>,
+    measuring: Measuring<'_>,
+) -> Vec<ChartLabels> {
+    let Some(before) = before.filter(|_| !found.is_empty()).and_then(|read| read()) else {
         return found;
     };
     let charts: HashSet<String> = found.iter().map(|told| told.target.clone()).collect();
     let then = || {
         let entry = before.slide(super::slide_id_of(charts.iter().next()?)?)?;
-        let slide = resolve_slide(before, measuring.office, entry).ok()??;
-        let context = SheetContext::new(before, measuring.office, &entry.part).ok()??;
-        let sheet = Sheet::of(before, &entry.part).ok()?;
+        let slide = resolve_slide(&before, measuring.office, entry).ok()??;
+        let context = SheetContext::new(&before, measuring.office, &entry.part).ok()??;
+        let sheet = Sheet::of(&before, &entry.part).ok()?;
         let of = Shown {
             entry,
             slide: &slide,
@@ -99,7 +104,7 @@ pub(super) fn new_since(found: Vec<ChartLabels>, before: Option<&Deck>, measurin
             layouts: None,
             ..measuring
         };
-        Some(of_slide(before, of, measuring, &|address| charts.contains(address)))
+        Some(of_slide(&before, of, measuring, &|address| charts.contains(address)))
     };
     let then = then().unwrap_or_default();
     found.into_iter().filter(|told| !then.contains(told)).collect()

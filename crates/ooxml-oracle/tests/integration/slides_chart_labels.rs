@@ -127,10 +127,11 @@ fn names_down_the_side_or_shorter_ones_are_a_way_out() {
     assert!(entry["skipped"].as_u64().unwrap() > 0, "{entry}");
     let note = many["checks"]["chart_labels_note"].as_str().unwrap();
     assert!(note.contains("orientation horizontal"), "{note}");
-    let few = ["Alpha", "Beta", "Internationalisation of studies"];
-    let (long, chart) = dots(&s, &few, (180, 160), json!({}));
+    // (a name with accents, which wraps at its spaces and is no fault)
+    let few = ["Réseau des élèves", "Beta", "Internationalisation of studies"];
+    let (long, chart) = dots(&s, &few, (200, 160), json!({}));
     assert_eq!(told(&long).len(), 1, "{long:#}");
-    let shorter = json!({"category": few[2], "text": "Abroad"});
+    let shorter = json!({"category": few[2], "text": "Études à l'étranger"});
     assert_eq!(told(&edit(&s, &chart, "rename_category", shorter)), Vec::<Value>::new());
 }
 
