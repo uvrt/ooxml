@@ -71,6 +71,10 @@ id = "chart-crowded-names-2026-12-27"
 reason = "the names along a chart's axis stand as PowerPoint and Word 16.106 stand them: along the bottom (or over the plot) for each skip in turn level and wrapped where the widest word fits, else at 45 degrees where the lines do, else at 90; cut at a word at half the chart's height; wrapped ones taller than that half on lines over each other; down the side wrapped to half the chart's width in the lines their row holds, the first skip whose lines fit; a stated rotation and skip kept; the plot moved in for the first and the last name (635 charts in powerpoint/observations/chart-crowded-names.json, 16 of them named there as not followed; 24 in word/observations/chart-crowded-names-word.json); chart text is measured with the face's own table where it has one; 0.3.10 turned names by 45 degrees at most, left none out, cut inside a word and let long names down the side take the plot; round 80, lane hdot-c"
 
 [[decision]]
+id = "chart-far-axis-2026-12-28"
+reason = "an automatic value axis leaves zero where its data's spread is over 0 and at most a sixth of the farther end, exact in doubles, and then starts half the spread nearer zero, as PowerPoint and Word 16.106 draw it on the Mac (powerpoint/observations/chart-far-axis.json, word/observations/chart-far-axis-word.json; those not followed are named in ooxml-chart's far_axis_tests.rs); every partial sum of a stack and a blank drawn as zero count; with a maximum alone the steps are counted down from it, and data of nothing but zeros has an axis to 1; bars and areas start at the axis' end where it does not hold zero; 0.3.10 kept zero for all but scatters; the goldens of case-16 and case-17 (malformed charts: no value, no x that is a number) follow the measured rule, neither chart was opened in Word; lane axis-far, main's approval"
+
+[[decision]]
 id = "chart-labels-told-2026-12-27"
 reason = "check (with fit) and a changing call's checks tell each axis of a chart whose names or numbers do not fit (chart_labels: rotated, cut, skipped, overlap, needs_width, needs_height, wider_than_slide, taller_than_slide), from the layout the chart is drawn by (chart-crowded-names-2026-12-27), a changing call of the charts it touched and only what was not so before it; the size told was tried on each of the measured charts that names one: nothing is wrong there; round 80, request 6, lane hdot-c, main's approval of the form"
 
@@ -125,10 +129,6 @@ reason = "axes and gridlines of a chart with c14:style are 898989, as PowerPoint
 [[decision]]
 id = "chart-ticks-2026-12-28"
 reason = "a value axis' numbers, tick marks and gridlines, major and minor, count from its minimum and none passes its maximum, as PowerPoint and Word 16.106 draw them on the Mac (135 charts in powerpoint/observations/chart-ticks.json, 36 in word/observations/chart-ticks-word.json; those not followed are named in ooxml-chart's ticks_tests.rs); an automatic end takes its room and its whole units from the end stated opposite it, and an automatic unit is chosen for the stated range; 0.3.10 rounded the number of steps, so a maximum of 37 by 10 wrote 40 over the chart, and worked the automatic ends and unit out from the data alone; the golden of case-18-a-hostile-major-unit follows the measured rule, that chart was not opened in Word; lane ticks, main's approval"
-
-[[decision]]
-id = "chart-far-axis-2026-12-28"
-reason = "an automatic value axis leaves zero where its data's spread is over 0 and at most a sixth of the farther end, exact in doubles, and then starts half the spread nearer zero, as PowerPoint and Word 16.106 draw it on the Mac (powerpoint/observations/chart-far-axis.json, word/observations/chart-far-axis-word.json; those not followed are named in ooxml-chart's far_axis_tests.rs); every partial sum of a stack and a blank drawn as zero count; with a maximum alone the steps are counted down from it, and data of nothing but zeros has an axis to 1; bars and areas start at the axis' end where it does not hold zero; 0.3.10 kept zero for all but scatters; lane axis-far, main's approval"
 
 [[decision]]
 id = "columns-balance-overflow-2026-12-02"
