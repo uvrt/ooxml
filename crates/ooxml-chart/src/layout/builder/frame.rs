@@ -349,9 +349,7 @@ impl<'a> Builder<'a> {
         if let Some(turn) = self.numbers_turn(self.value_axis()) {
             return (0.0, input.value_font.box_.line_height() * turn.to_radians().cos());
         }
-        if !(self.rules.end_labels_overhang && self.horizontal() && labels_shown(self.value_axis()))
-            || self.is_three_d()
-        {
+        if !(self.horizontal() && labels_shown(self.value_axis())) || self.is_three_d() {
             return (0.0, 0.0);
         }
         let width = |t: Option<&(f64, String)>| t.map_or(0.0, |(_, t)| input.value_font.width(t) / 2.0);
@@ -376,10 +374,15 @@ impl<'a> Builder<'a> {
     }
 
     /// How far the last value label overhangs the plot's right end beside a side legend
-    /// (chart-bar-axis-labels-2026-12-09).
+    /// (chart-bar-axis-labels-2026-12-09), Word's top-right column too (chart-negative-2026-12-28).
     fn legend_overhang(&self, input: &PlotRectInput<'_, 'a>) -> f64 {
-        let side = matches!(self.legend_position(), Some("r")) && !self.legend_overlays();
-        if side {
+        let column = self.rules.top_right_legend == TopRightLegendRule::Column;
+        let side = match self.legend_position() {
+            Some("r") => true,
+            Some("tr") => column,
+            _ => false,
+        };
+        if side && !self.legend_overlays() {
             self.end_label_halves(input).1
         } else {
             0.0
@@ -496,8 +499,9 @@ impl<'a> Builder<'a> {
                 - self.legend_side_width(&legend_font)
                 - (edges.second_band - EDGE_INSET_PT)
                 - edges.overhang_right;
-            let show_values = labels_shown(self.value_axis());
-            if self.rules.side_legend == SideLegendRule::Word && self.horizontal() && show_values {
+            // (three dimensions as fitted before: how the end numbers stand there was not measured)
+            let fitted = self.is_three_d() && self.rules.side_legend == SideLegendRule::Word;
+            if fitted && self.horizontal() && labels_shown(self.value_axis()) {
                 edges.right -= widest(input.value_font, texts(input.tick_texts)) / 2.0;
             }
         } else if legend == Some("l") {

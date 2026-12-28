@@ -44,16 +44,21 @@ CASES = (
     f"wrote-{app}{axes}" for app in ("no-part", "pptx-glimpse|12.0000", "Microsoft Office Word|12.0000", "Microsoft Office PowerPoint|11.0000",
                                      "Microsoft Office PowerPoint|14.0000", "Microsoft Macintosh Word|12.0000", "Microsoft Excel|12.0000", "LibreOffice|12.0000")
     for axes in ("", "-no-ticks", "-no-line"))
+#: Lying bars beside a legend, which Word stands in a column at the right for ``tr`` too.
+BESIDE = {f"legend-bar-{at}-{int(way)}": {"kind": "bar", "series": [[30, 20, 10, 8]], "legend": at, "reversed": way}
+          for at in ("r", "tr") for way in (False, True)}
+
+
 def main() -> int:
     names = pages.powerpoints()
     import chart_negative_probe as negative  # (after ``powerpoints``: its modules import PowerPoint's ``oracle``)
 
-    every, found, captures, p = negative.cases(), {}, [], negative.p
+    every, found, captures, p = negative.cases() | BESIDE, {}, [], negative.p
     names.chart = lambda case: negative.chart(case["ticks"])
     p.FRAMES = [tuple(round(v * 12700) for v in (pages.MARGIN, pages.MARGIN, *SIZE.values()))]
     groups = []
     for app in dict.fromkeys(every[name].get("app") for name in CASES):
-        names_of = [name for name in CASES if every[name].get("app") == app]
+        names_of = [name for name in (*CASES, *BESIDE) if every[name].get("app") == app]
         groups += [(names_of[i:i + pages.A_PAGE], app) for i in range(0, len(names_of), pages.A_PAGE)]
     with oracle.session("en_US") as word:
         for group, app in groups:

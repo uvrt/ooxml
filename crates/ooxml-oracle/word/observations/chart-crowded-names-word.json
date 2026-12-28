@@ -23,9 +23,7 @@
   "unit": null,
   "reversed": false
  },
- "stands_off": {
-  "negative-side": "Word stands lying bars' names at the axis, as PowerPoint does; ours at the plot's left"
- },
+ "stands_off": {},
  "cases": {
   "Aptos-12": {"spec": {"names": ["Region 1", "Region 2", "Region 3", "Region 4", "Region 5", "Region 6", "Region 7", "Region 8", "Region 9", "Region 10", "Region 11", "Region 12"], "w": 228, "h": 185, "face": "Aptos"}, "plot": [21.1, 11.1, 217.0, 129.9], "texts": [["Region 1", 90, 32.49, 173.04], ["Region 2", 90, 48.82, 173.04], ["Region 3", 90, 65.15, 173.04], ["Region 4", 90, 81.48, 173.04], ["Region 5", 90, 97.8, 173.04], ["Region 6", 90, 114.13, 173.04], ["Region 7", 90, 130.46, 173.04], ["Region 8", 90, 146.78, 173.04], ["Region 9", 90, 163.11, 173.04], ["Region 10", 90, 179.44, 178.56], ["Region 11", 90, 195.77, 178.56], ["Region 12", 90, 212.09, 178.56]]},
   "Arial-12": {"spec": {"names": ["Region 1", "Region 2", "Region 3", "Region 4", "Region 5", "Region 6", "Region 7", "Region 8", "Region 9", "Region 10", "Region 11", "Region 12"], "w": 228, "h": 185, "face": "Arial"}, "plot": [30.2, 11.0, 217.0, 132.3], "texts": [["Region 1", 45, 12.2, 173.04], ["Region 2", 45, 27.76, 173.04], ["Region 3", 45, 43.33, 173.04], ["Region 4", 45, 58.89, 173.04], ["Region 5", 45, 74.46, 173.04], ["Region 6", 45, 90.02, 173.04], ["Region 7", 45, 105.59, 173.04], ["Region 8", 45, 121.16, 173.04], ["Region 9", 45, 136.72, 173.04], ["Region 10", 45, 148.35, 177.12], ["Region 11", 45, 163.92, 177.12], ["Region 12", 45, 179.49, 177.12]]},

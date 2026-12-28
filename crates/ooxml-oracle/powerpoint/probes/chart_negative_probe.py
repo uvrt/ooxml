@@ -289,7 +289,8 @@ def chart(case: dict) -> str:
     if spec["axes"] == "no-line":
         axes = axes.replace(shape(line(CROSS, 6350)), "").replace(shape(line(AXIS, 6350)), "")
     view = '<c:view3D><c:rotX val="15"/><c:rotY val="20"/><c:rAngAx val="1"/></c:view3D>' if tag == "bar3D" else ""
-    legend = f'<c:legend><c:legendPos val="r"/><c:overlay val="0"/>{TEXT}</c:legend>' if spec["legend"] else ""
+    at = "r" if spec["legend"] is True else spec["legend"]
+    legend = f'<c:legend><c:legendPos val="{at}"/><c:overlay val="0"/>{TEXT}</c:legend>' if at else ""
     return (f'{HEAD}<c:chartSpace xmlns:c="{C}" xmlns:a="{A}" xmlns:r="{R}"><c:roundedCorners val="0"/><c:chart><c:autoTitleDeleted val="1"/>{view}'
             f'<c:plotArea><c:layout/>{plots}{axes}</c:plotArea>{legend}'
             f'<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>{shape(fill("FFFFFF"), NO_LINE)}</c:chartSpace>')

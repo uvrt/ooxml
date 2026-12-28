@@ -232,10 +232,12 @@ fn part(get: &dyn Fn(&str) -> Value) -> Option<String> {
         "0000FF",
         &more,
     );
-    let legend = if get("legend") == true {
-        format!(r#"<c:legend><c:legendPos val="r"/><c:overlay val="0"/>{TEXT}</c:legend>"#)
-    } else {
-        String::new()
+    let legend = match &get("legend") {
+        Value::Bool(false) => String::new(),
+        at => {
+            let at = at.as_str().unwrap_or("r");
+            format!(r#"<c:legend><c:legendPos val="{at}"/><c:overlay val="0"/>{TEXT}</c:legend>"#)
+        }
     };
     Some(format!(
         r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart><c:autoTitleDeleted val="1"/><c:plotArea><c:layout/><c:{tag}Chart>{before}<c:varyColors val="{}"/>{body}{after}<c:axId val="1"/><c:axId val="2"/></c:{tag}Chart>{names}{values}</c:plotArea>{legend}<c:dispBlanksAs val="gap"/></c:chart></c:chartSpace>"#,
@@ -339,7 +341,7 @@ fn wrong(case: &Value, get: &dyn Fn(&str) -> Value, rules: &ChartRules) -> Optio
         .filter(|(_, b)| b[2] - b[0] < 100.0 || b[3] - b[1] < 100.0);
     let ours = painted(bars);
     let kind = get("kind");
-    let near = if get("legend") == true { LEGEND_NEAR } else { NEAR };
+    let near = if get("legend") == false { NEAR } else { LEGEND_NEAR };
     let theirs = case["fills"].as_array()?.iter().map(|f| {
         (
             f[0].as_str().unwrap_or_default().to_owned(),
@@ -377,10 +379,6 @@ fn negative_values_are_drawn_as_office_draws_them() {
         let (mut unlike, mut laid_out) = (Vec::new(), 0);
         for (name, case) in cases {
             let get = |key: &str| said(&case["spec"], &observed["spec"], key).clone();
-            // (the end numbers of Word's lying bars overhang the plot, ours do not)
-            if rules.name == "word" && get("kind").as_str().is_some_and(|kind| kind.starts_with("bar")) {
-                continue;
-            }
             let Some(wrong) = wrong(case, &get, rules) else {
                 continue;
             };
@@ -474,4 +472,27 @@ fn an_inverted_fill_is_what_office_makes_of_it() {
     assert_eq!(turned(Fill::Solid(red()), None), (white, "000000 0.75".to_owned()));
     let green = Fill::solid("#00B050");
     assert_eq!(turned(Fill::Solid(red()), Some(green.clone())), (Some(green), none()));
+}
+
+/// Lying bars over nought: the numbers at the ends of their axis overhang the plot by half in
+/// Word too, which ours kept inside at one end only.
+#[test]
+fn the_end_numbers_of_words_lying_bars_overhang_the_plot() {
+    let observed: Value = serde_json::from_str(WORDS).unwrap_or_else(|e| panic!("{e}"));
+    for name in [
+        "names-bar-pos-nextTo-autoZero-0",
+        "names-bar-pos-nextTo-autoZero-1",
+        "names-bar-pos-high-autoZero-0",
+    ] {
+        let case = &observed["cases"][name];
+        let get = |key: &str| said(&case["spec"], &observed["spec"], key).clone();
+        let part = part(&get).unwrap_or_else(|| panic!("{name}"));
+        let laid = laid_as(&part, &WORD, SIZE, &ooxml_numfmt::EN_US, false);
+        let axis = super::ticks_tests::lines(&laid, "0000FF");
+        // (the observation's box holds half the line's width on every side)
+        for (ours, theirs) in [(axis[0][0], 0), (axis[0][0] + axis[0][2], 2)] {
+            let theirs = number(&case["axis"][theirs]) + if theirs == 0 { 0.5 } else { -0.5 };
+            assert!((ours - theirs).abs() < 0.6, "{name}: {ours} not {theirs}");
+        }
+    }
 }

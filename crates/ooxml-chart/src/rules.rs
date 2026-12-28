@@ -106,9 +106,6 @@ pub struct ChartRules {
     /// Whether a legend's manual layout (`c:legend/c:layout/c:manualLayout`) places a legend
     /// above or below the plot.
     pub manual_legend_layout: bool,
-    /// Whether a horizontal value axis' first and last labels each overhang the plot's end by
-    /// half their widths, beside a side legend too (else the widest label's half, at the right).
-    pub end_labels_overhang: bool,
     /// Whether axis titles are laid out and drawn.
     pub axis_titles: bool,
     /// Whether a short plot takes half the shortfall from the band under it.
@@ -145,7 +142,6 @@ pub const POWERPOINT: ChartRules = ChartRules {
     chart_style_line: "898989",
     manual_plot_layout: true,
     manual_legend_layout: true,
-    end_labels_overhang: true,
     axis_titles: true,
     short_plot: false,
     rich_title_fonts: true,
@@ -173,7 +169,6 @@ pub const WORD: ChartRules = ChartRules {
     chart_style_line: "898989",
     manual_plot_layout: false,
     manual_legend_layout: false,
-    end_labels_overhang: false,
     axis_titles: true,
     short_plot: true,
     rich_title_fonts: false,
