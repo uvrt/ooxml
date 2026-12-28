@@ -22,11 +22,11 @@ struct Many<'p> {
 /// The forms of a slide that run through more than [`EACH`] texts, in the order found.
 pub(super) struct Crossed<'p>(Vec<Many<'p>>);
 
-/// A line's or an edge's crossing: how, the form, the text, the length.
+/// A line's or an edge's crossing, or a text past its panel: how, the form, the text, the length.
 fn crossing(problem: &Problem) -> Option<(Overlap, &[usize], &[usize], i64)> {
     match problem {
         Problem::Overlap {
-            detail: detail @ (Overlap::Line | Overlap::Edge),
+            detail: detail @ (Overlap::Line | Overlap::Edge | Overlap::Past),
             shape,
             other,
             amount,
@@ -61,7 +61,7 @@ impl<'p> Crossed<'p> {
         crossing(problem).is_some_and(|(detail, form, ..)| self.0.iter().any(|m| m.detail == detail && m.form == form))
     }
 
-    /// The entries: `shape` the form, `others` its texts, `crossing` the longest (points).
+    /// The entries: `shape` the form, `others` its texts, `crossing` (or `past`) the longest (points).
     pub fn entries(&self, id: &dyn Fn(&[usize]) -> Value) -> Vec<Value> {
         let entry = |many: &Many<'p>| {
             let mut out = Map::new();
@@ -73,7 +73,15 @@ impl<'p> Crossed<'p> {
                 out.insert("more".into(), Value::from(many.texts.len() - LISTED));
             }
             #[allow(clippy::cast_precision_loss, reason = "a slide's EMU are far below 2^52")]
-            out.insert("crossing".into(), pt(many.crossing as f64));
+            out.insert(
+                if many.detail == Overlap::Past {
+                    "past"
+                } else {
+                    "crossing"
+                }
+                .into(),
+                pt(many.crossing as f64),
+            );
             Value::Object(out)
         };
         self.0.iter().map(entry).collect()

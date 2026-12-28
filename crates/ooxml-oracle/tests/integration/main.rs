@@ -36,6 +36,7 @@ mod slides_checked;
 mod slides_contrast_charts;
 mod slides_contrast_told;
 mod slides_diagrams;
+mod slides_drawn_text;
 mod slides_effects;
 mod slides_faces;
 mod slides_follow;

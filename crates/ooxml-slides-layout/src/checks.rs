@@ -114,6 +114,9 @@ pub enum Overlap {
     /// The edge of a filled shape runs through another shape's letters, which lie half on it and
     /// half off; the amount is the edge's length inside them, EMU.
     Edge,
+    /// A text that begins on a filled shape runs past it, over what that stands on, where its edge
+    /// is not told as [`Overlap::Edge`]; the amount is how far, EMU.
+    Past,
     /// Two text boxes' boxes overlap though their text does not (asked for with `boxes`);
     /// the amount is the area, EMU².
     Box,
@@ -127,7 +130,7 @@ impl Overlap {
             Overlap::Placeholder => "placeholder",
             Overlap::Text => "text",
             Overlap::Line => "line",
-            Overlap::Edge => "edge",
+            Overlap::Edge | Overlap::Past => "edge",
             Overlap::Box => "box",
         }
     }
@@ -400,7 +403,7 @@ pub fn slide_report_with(
     problems.extend(collisions(
         &items,
         boxes,
-        Some(&Forms::new(slide, sheet, &items, &texts)),
+        Some((&Forms::new(slide, sheet, &items, &texts), size)),
     ));
     for item in &items {
         let (_, y0, _, y1) = item.bounds;
@@ -500,8 +503,10 @@ impl Collisions {
 }
 
 /// The slide's collisions (0.1's `_collisions`), each pair once; with `boxes`, the text
-/// boxes whose boxes overlap though their text does not too.
-fn collisions(items: &[Item], boxes: bool, forms: Option<&Forms<'_>>) -> Vec<Problem> {
+/// boxes whose boxes overlap though their text does not too. With the slide's `drawn` forms and its
+/// size, what is turned or no box is judged where it is drawn.
+fn collisions(items: &[Item], boxes: bool, drawn: Option<(&Forms<'_>, (f64, f64))>) -> Vec<Problem> {
+    let forms = drawn.map(|(forms, _)| forms);
     let mut found = Collisions::default();
     // A shape over a title or another placeholder holding something.
     for anchor in items.iter().filter(|i| i.placeholder && holds_something(i)) {
@@ -520,7 +525,12 @@ fn collisions(items: &[Item], boxes: bool, forms: Option<&Forms<'_>>) -> Vec<Pro
             };
             let (dx, dy) = intersection(held, mine);
             if dx > TOLERANCE && dy > TOLERANCE && !layered(anchor, item) {
-                found.add(Overlap::Placeholder, item, anchor, dx * dy);
+                let (left, top) = (held.0.max(mine.0), held.1.max(mine.1));
+                let common = (left, top, left + dx, top + dy);
+                let area = forms.map_or(dx * dy, |f| f.shown_meet(anchor, item, common));
+                if area > 0.0 {
+                    found.add(Overlap::Placeholder, item, anchor, area);
+                }
             }
         }
     }
@@ -533,7 +543,10 @@ fn collisions(items: &[Item], boxes: bool, forms: Option<&Forms<'_>>) -> Vec<Pro
             };
             let (dx, dy) = intersection(a, b);
             if dx > CROSSING && dy > CROSSING && !layered(first, second) {
-                found.add(Overlap::Text, second, first, dx * dy);
+                let area = forms.map_or(dx * dy, |f| f.texts_meet(first, second, dx * dy));
+                if area > 0.0 {
+                    found.add(Overlap::Text, second, first, area);
+                }
             }
         }
     }
@@ -550,6 +563,15 @@ fn collisions(items: &[Item], boxes: bool, forms: Option<&Forms<'_>>) -> Vec<Pro
         }
     }
     lines_through(items, &texts, forms, &mut found);
+    if let Some((forms, size)) = drawn {
+        for (index, item) in items.iter().enumerate() {
+            if let Some((at, past)) = forms.past(index, size) {
+                if let Some(panel) = items.get(at) {
+                    found.add(Overlap::Past, panel, item, past);
+                }
+            }
+        }
+    }
     found.found
 }
 
@@ -567,19 +589,18 @@ fn lines_through(items: &[Item], texts: &[&Item], forms: Option<&Forms<'_>>, fou
             let Some(region) = region else {
                 continue;
             };
-            let hides = |f: &Forms<'_>| {
-                items
-                    .iter()
-                    .position(|i| std::ptr::eq(i, *item))
-                    .is_some_and(|at| f.stands_on_fill(at))
-            };
+            let hides = |f: &Forms<'_>| f.place(item).is_some_and(|at| f.stands_on_fill(at));
             if item.opaque && item.order > line.order && forms.is_none_or(hides) {
                 continue; // an opaque shape in front hides the line
             }
             let mut crossed = length_inside(route, region);
             if let Some(forms) = forms.filter(|_| crossed > CROSSING) {
                 // (what a form between them hides is no line through the text)
-                crossed = crossed.min(forms.shown(line, route, item, region));
+                crossed = crossed.min(
+                    forms
+                        .in_turned(line, route, item)
+                        .unwrap_or_else(|| forms.shown(line, route, item, region)),
+                );
             }
             if crossed > CROSSING {
                 found.add(Overlap::Line, line, item, crossed);
