@@ -222,6 +222,8 @@ pub struct Series {
     pub outline: Option<Outline>,
     /// `c:invertIfNegative`.
     pub invert_if_negative: Option<bool>,
+    /// `c14:invertSolidFillFmt`'s fill, of its bars turned white.
+    pub inverted_fill: Option<Fill>,
     /// `c:smooth`.
     pub smooth: Option<bool>,
     /// `c:marker`.

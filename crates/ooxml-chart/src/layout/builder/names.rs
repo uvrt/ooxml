@@ -12,10 +12,11 @@ use crate::layout::consts::{
     NAME_FIT_SLACK_PT, NAME_REACH_PT, SIDE_NAME_INSET_PT, VALUE_LABEL_GAP_EM,
 };
 use crate::layout::lines::{fill_name, level_name, widest_part, NameLine, MOST_LINES};
+use crate::layout::scale::Scale;
 use crate::layout::sources::labels_shown;
 use crate::layout::text::{ChartFont, FontBox};
 use crate::layout::three_d::Rect;
-use crate::model::Axis;
+use crate::model::{Axis, Crossing};
 use ooxml_base::pynum::{py_max, py_min};
 use ooxml_drawingml::drawable::{Element, Geometry, Shape, Transform};
 
@@ -105,6 +106,30 @@ impl Names {
 
 /// How names stand: their turn, their skip and the room of one.
 type Stood = (f64, usize, f64);
+
+/// Where an axis' names stand against the axis they cross.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct NamesStand {
+    /// The value they stand at.
+    pub at: f64,
+    /// Over it (at its right on lying bars), not under it (at its left).
+    pub forward: bool,
+    /// How much of the plot lies past it on their side, 0 to 1: room they need no band for.
+    pub inside: f64,
+}
+
+impl NamesStand {
+    /// Whether they stand outside the plot.
+    pub fn outside(self) -> bool {
+        self.inside <= 0.0
+    }
+
+    /// The plot's edge on the names' side that leaves their line at `line`, the plot's `other`
+    /// edge given; `None` where the whole plot is room for them.
+    pub fn edge(self, line: f64, other: f64) -> Option<f64> {
+        (self.inside < 1.0).then_some((line - self.inside * other) / (1.0 - self.inside))
+    }
+}
 
 /// The plot's left and right edges, and the bounds of its names.
 type Spans = ((f64, f64), (f64, f64));
@@ -355,28 +380,37 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// Whether the category axis' names stand over the plot rather than under or in it.
-    pub(super) fn names_over(&self, scale: crate::layout::scale::Scale) -> bool {
+    /// Where the names along the category axis stand: beside its line, on the side of the lower
+    /// values, unless they are asked at an end (chart-negative-2026-12-28).
+    pub(super) fn names_stand(&self, scale: Scale) -> NamesStand {
         let axis = self.category_axis();
-        if self.horizontal() || self.is_three_d() || !labels_shown(axis) {
-            return false;
-        }
-        let far = match (
-            axis.and_then(|a| a.tick_label_position.as_deref()),
-            axis.and_then(|a| a.crosses.as_deref()),
-        ) {
-            (Some("high"), _) => true,
-            (Some("low"), _) | (_, Some("min")) => false,
-            (_, Some("max")) => true,
-            _ => {
-                let at = axis.and_then(|a| a.crosses_at).unwrap_or(0.0);
-                if at > scale.minimum && at < scale.maximum {
-                    return false;
-                }
-                at >= scale.maximum
-            }
+        let (low, high) = ((scale.minimum, false), (scale.maximum, true));
+        let inside = |at: f64| (py_min(py_max(at, scale.minimum), scale.maximum), false);
+        let position = axis.and_then(|a| a.tick_label_position.as_deref());
+        let (at, upward) = match (position, axis.map_or(Crossing::Zero, Axis::crossing)) {
+            (Some("low"), _) => low,
+            (Some("high"), _) | (_, Crossing::Maximum) => high,
+            (_, Crossing::Minimum) => low,
+            // (so Office does where a reversed axis is crossed at its end, or past it)
+            (_, Crossing::At(at)) if scale.reversed && at >= scale.maximum => low,
+            (_, Crossing::At(at)) => inside(at),
+            (_, Crossing::Zero) => inside(0.0),
         };
-        far != scale.reversed
+        let span = scale.maximum - scale.minimum;
+        let further = if upward { scale.maximum - at } else { at - scale.minimum };
+        NamesStand {
+            at,
+            forward: upward != scale.reversed,
+            inside: if span > 0.0 { further / span } else { 0.0 },
+        }
+    }
+
+    /// Whether the names stand over the plot, or over the axis line in it, rather than under.
+    pub(super) fn names_over(&self, scale: Scale) -> bool {
+        !self.horizontal()
+            && !self.is_three_d()
+            && labels_shown(self.category_axis())
+            && self.names_stand(scale).forward
     }
 
     /// Names that are not turned, drawn along `run`.
@@ -395,7 +429,13 @@ impl<'a> Builder<'a> {
         for name in &standing.shown {
             self.nth_label(name.index);
             let middle = self.name_place(name.index, count);
-            for (index, line) in name.lines.iter().enumerate() {
+            // (over the line a name of fewer lines ends where the others do)
+            let above = if run.over {
+                standing.most_lines() - name.lines.len()
+            } else {
+                0
+            };
+            for (index, line) in (above..).zip(&name.lines) {
                 let (left, width) = if own {
                     let room = count_f(standing.skip);
                     (rect.left + (middle - room / 2.0) * step, room * step)
@@ -467,12 +507,13 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// A name of several lines down the side, its block ending off the axis at `edge`, its lines
-    /// centred on each other and the block on `y`.
-    pub(super) fn wrapped_name(&mut self, name: &Name, y: f64, edge: f64, font: &ChartFont) {
+    /// A name of several lines down the side, its block ending off the axis at `edge` (or, `right`
+    /// of it, starting there), its lines centred on each other and the block on `y`.
+    pub(super) fn wrapped_name(&mut self, name: &Name, y: f64, (edge, right): (f64, bool), font: &ChartFont) {
         let box_ = font.box_;
         let widest = name.width();
-        let left = edge - box_.descent - VALUE_LABEL_GAP_EM * box_.size - widest;
+        let gap = box_.descent + VALUE_LABEL_GAP_EM * box_.size;
+        let left = if right { edge + gap } else { edge - gap - widest };
         let first = y + box_.ink_centre() - count_f(name.lines.len() - 1) / 2.0 * box_.pitch();
         for (index, line) in name.lines.iter().enumerate() {
             let baseline = first + count_f(index) * box_.pitch();

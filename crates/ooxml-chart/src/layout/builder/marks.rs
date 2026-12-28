@@ -11,8 +11,7 @@ use super::series::{minor_tick_values, tick_values};
 use super::{at, blanks_as, percent_totals, Builder, Prism, Series};
 use crate::layout::consts::{
     DEFAULT_AREA_CROSS_BETWEEN, DEFAULT_AXIS_COLOR, DEFAULT_AXIS_LINE_EMU, DEFAULT_DOWN_BAR_FILL, DEFAULT_GAP_WIDTH,
-    DEFAULT_UP_BAR_FILL, DEFAULT_UP_DOWN_GAP_WIDTH, INVERTED_BAR_OUTLINE_EMU, MIN_BAR_SLOTS, TICK_MAJOR_ASCENT,
-    TICK_MINOR_ASCENT,
+    DEFAULT_UP_BAR_FILL, DEFAULT_UP_DOWN_GAP_WIDTH, MIN_BAR_SLOTS, TICK_MAJOR_ASCENT, TICK_MINOR_ASCENT,
 };
 use crate::layout::paths::{split_runs, Point};
 use crate::layout::scale::Scale;
@@ -454,22 +453,13 @@ impl<'a> Builder<'a> {
     }
 
     fn bar(&mut self, rect: Rect, item: &Series, bar: &Bar, scale: Scale, horizontal: bool) {
-        let key = i64::try_from(bar.point).unwrap_or(i64::MAX);
-        let mut fill = item
-            .point_fills
-            .get(&key)
-            .or_else(|| item.vary_fills.get(bar.point))
-            .cloned()
-            .or_else(|| item.fill.clone());
-        let mut outline = item.outline_at(bar.point);
-        if bar.end < bar.start && item.invert_if_negative && !item.has_point_fill(bar.point) {
-            fill = Some(Fill::solid("#FFFFFF"));
-            outline = outline.or_else(|| {
-                Some(Outline::solid(
-                    INVERTED_BAR_OUTLINE_EMU,
-                    Colour::opaque(DEFAULT_AXIS_COLOR),
-                ))
-            });
+        let (mut fill, mut outline) = (self.point_fill(item, bar.point), item.outline_at(bar.point));
+        let mut base = item.colour.clone();
+        if bar.end < self.crossing_value(scale) && item.inverts(bar.point) {
+            (fill, outline) = item.inverted(fill, outline);
+            if let Some(Fill::Solid(colour)) = &fill {
+                base = colour.clone();
+            }
         }
         let shape = if horizontal {
             let (x0, x1) = (
@@ -495,7 +485,7 @@ impl<'a> Builder<'a> {
                     rect: shape,
                     fill,
                     outline,
-                    base: item.colour.clone(),
+                    base,
                 });
             }
             return;
@@ -508,6 +498,11 @@ impl<'a> Builder<'a> {
         if self.draws_a_scene() {
             return 0.0;
         }
+        self.crossing_value(scale)
+    }
+
+    /// The value the category axis crosses at.
+    pub(super) fn crossing_value(&self, scale: Scale) -> f64 {
         let axis = self
             .axis_for(0)
             .or_else(|| self.axis_of_kind("catAx"))
@@ -518,6 +513,11 @@ impl<'a> Builder<'a> {
             Crossing::At(value) => value,
             Crossing::Zero => 0.0,
         }
+    }
+
+    /// Whether `value` lies under the category axis, wherever the value axis ends.
+    pub(super) fn under_axis(&self, value: f64) -> bool {
+        value < self.crossing_value(Scale::new(f64::NEG_INFINITY, f64::INFINITY, 1.0))
     }
 
     /// Where the category axis crosses the value axis.

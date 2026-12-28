@@ -4,6 +4,7 @@
 //!
 //! Must not: draw marks, axes or the legend.
 
+use super::names::{Names, NamesStand};
 use super::second::{Across, Beyond};
 use super::{Beside, Builder, Title};
 use crate::layout::consts::{
@@ -241,8 +242,12 @@ impl<'a> Builder<'a> {
             self.room_for_names(input, &mut edges, side);
         }
         if over {
-            edges.top +=
-                self.upright_names_band(input, edges.right - edges.left) - self.top_inset(&input.value_font.box_);
+            let band = self.upright_names_band(input, edges.right - edges.left);
+            let line = edges.top + band - self.top_inset(&input.value_font.box_);
+            let bottom = self.plot_bottom(input, &edges);
+            if let Some(top) = self.names_stand(input.scale).edge(line, bottom) {
+                edges.top = py_max(edges.top, top);
+            }
         }
         if edges.right - edges.left < 1.0 {
             edges.right = edges.left + 1.0;
@@ -381,24 +386,6 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// Whether horizontal bars' category labels stand at the plot's left end: `low`, or the
-    /// category axis crossing the value axis there (chart-bar-axis-labels-2026-12-09).
-    fn category_labels_at_left(&self, scale: Scale) -> bool {
-        let axis = self.category_axis();
-        if axis.is_some_and(|a| a.tick_label_position.as_deref() == Some("low")) {
-            return true;
-        }
-        let at_low_end = match axis.and_then(|a| a.crosses.as_deref()) {
-            Some("min") => true,
-            Some("max") => false,
-            _ => {
-                let value = axis.and_then(|a| a.crosses_at).unwrap_or(0.0);
-                value <= scale.minimum
-            }
-        };
-        at_low_end != scale.reversed
-    }
-
     /// The plot's left and right edges before the legend: the value (or category) labels'
     /// band, the overhang of labels standing on the end ticks, a secondary axis' band.
     fn plot_sides(&mut self, input: &PlotRectInput<'_, 'a>) -> Edges {
@@ -408,8 +395,9 @@ impl<'a> Builder<'a> {
         let tick_labels = texts(input.tick_texts);
         let categories: Vec<&str> = input.categories.iter().map(String::as_str).collect();
         let mut left = frame.left + EDGE_INSET_PT;
-        let category_band = show_categories
-            && (!self.rules.bar_labels_at_axis || self.is_three_d() || self.category_labels_at_left(input.scale));
+        // lying bars' names, beside the axis line (chart-bar-axis-labels-2026-12-09)
+        let stand = (horizontal && show_categories && !self.is_three_d()).then(|| self.names_stand(input.scale));
+        let category_band = show_categories && stand.is_none_or(|s| s.outside() && !s.forward);
         if (horizontal && category_band) || (!horizontal && show_values) {
             let (labels, font) = if horizontal {
                 (&categories, input.category_font)
@@ -441,10 +429,19 @@ impl<'a> Builder<'a> {
             left = py_max(left, frame.left + EDGE_INSET_PT + first);
             overhang_left = left - labelled;
         }
-        let second_band = match input.second {
+        let names_band = stand.map(|stand| {
+            let own = self.names.as_ref().map(Names::widest);
+            let wide = own.unwrap_or_else(|| widest(input.category_font, categories.iter().copied()));
+            (stand, Self::side_band(wide, input.category_font))
+        });
+        let mut second_band = match input.second {
             Some((second, font)) if !second.is_empty() => self.value_label_band(&texts(second), font),
             _ => EDGE_INSET_PT,
         };
+        if let Some((stand, band)) = names_band.filter(|(stand, _)| stand.forward) {
+            let right = stand.edge(frame.right - band, left);
+            second_band = py_max(second_band, right.map_or(0.0, |right| frame.right - right));
+        }
         let mut right = frame.right - second_band - overhang_right;
         // (the end labels' halves stand beside a second value axis' labels, not past them)
         let held = |right: f64, half: f64| py_min(right, frame.right - EDGE_INSET_PT - overhang_right - half);
@@ -458,6 +455,9 @@ impl<'a> Builder<'a> {
         if let Some((first, last)) = input.beyond.across.and_then(Across::end_halves) {
             left = py_max(left, frame.left + EDGE_INSET_PT + first);
             right = held(right, last);
+        }
+        if let Some((stand, band)) = names_band.filter(|(stand, _)| !stand.forward && !stand.outside()) {
+            left = py_max(left, stand.edge(frame.left + band, right).unwrap_or(left));
         }
         Edges {
             left,
@@ -512,6 +512,11 @@ impl<'a> Builder<'a> {
         let mut bottom = frame.bottom - edges.legend_bottom - self.bottom_band(input, edges.right - edges.left);
         bottom -= self.axis_title_band("b");
         let top = edges.top;
+        if let Some(stand) = self.names_in_plot(input.scale) {
+            let band = self.upright_names_band(input, edges.right - edges.left);
+            let line = frame.bottom - edges.legend_bottom - self.axis_title_band("b") - band;
+            bottom = py_min(bottom, stand.edge(line, top).unwrap_or(bottom));
+        }
         if self.rules.short_plot && !self.horizontal() && !self.is_three_d() {
             let shortfall = WORD_SHORT_PLOT_EM * input.value_font.size() - (bottom - top);
             if shortfall > 0.0 {
@@ -521,6 +526,15 @@ impl<'a> Builder<'a> {
             bottom = top + 1.0;
         }
         bottom
+    }
+
+    /// Where the names of upright bars, lines and areas stand, where that is under their line
+    /// inside the plot.
+    fn names_in_plot(&self, scale: Scale) -> Option<NamesStand> {
+        if self.horizontal() || self.is_three_d() || !labels_shown(self.category_axis()) {
+            return None;
+        }
+        Some(self.names_stand(scale)).filter(|stand| !stand.forward && !stand.outside())
     }
 
     /// The band the category names take beside a plot `width` wide, as they stand.
@@ -544,11 +558,13 @@ impl<'a> Builder<'a> {
         } else {
             labels_shown(category_axis)
         };
+        let low = || category_axis.is_some_and(|a| a.tick_label_position.as_deref() == Some("low"));
         let labels_under_plot = show_bottom
             && !self.names_over(input.scale)
-            && (horizontal
-                || input.scale.minimum >= 0.0
-                || category_axis.is_some_and(|a| a.tick_label_position.as_deref() == Some("low")));
+            && match self.is_three_d() {
+                true => horizontal || input.scale.minimum >= 0.0 || low(),
+                false => self.names_in_plot(input.scale).is_none(),
+            };
         let band = if labels_under_plot && !horizontal {
             self.upright_names_band(input, width)
         } else if labels_under_plot {

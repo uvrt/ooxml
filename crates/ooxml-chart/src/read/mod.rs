@@ -42,6 +42,12 @@ fn optional_flag(node: Option<&Element>) -> Option<bool> {
     node.map(|n| flag(Some(n), true))
 }
 
+/// A flag's `val`, `None` too where the element is there without one: what that means is up to
+/// who wrote the file.
+fn stated_flag(node: Option<&Element>) -> Option<bool> {
+    node.filter(|n| attr(n, "val").is_some()).map(|n| flag(Some(n), true))
+}
+
 /// An attribute read as `1`, `true` or `True`; `None` where absent.
 fn bool_attr(node: Option<&Element>, name: &str) -> Option<bool> {
     node.and_then(|n| attr(n, name))
@@ -302,7 +308,12 @@ fn series(ser: c::Series<'_>, fallback: usize) -> Series {
         category_point_format_codes: category_point_codes,
         fill: sp_fill(sp_pr),
         outline: sp_outline(sp_pr),
-        invert_if_negative: optional_flag(el(ser.invert_if_negative())),
+        invert_if_negative: stated_flag(el(ser.invert_if_negative())),
+        inverted_fill: sp_fill(
+            extension(Some(ser.element()), "invertSolidFillFmt")
+                .and_then(|f| child(f, "spPr"))
+                .map(c::Any::new),
+        ),
         smooth: optional_flag(el(ser.smooth())),
         marker: ser.marker().map(marker),
         explosion: num(ser.explosion()),
@@ -343,7 +354,7 @@ fn data_point(point: c::DataPoint<'_>) -> Option<DataPoint> {
         index,
         fill: sp_fill(sp_pr),
         outline: sp_outline(sp_pr),
-        invert_if_negative: optional_flag(el(point.invert_if_negative())),
+        invert_if_negative: stated_flag(el(point.invert_if_negative())),
         explosion: num(point.explosion()),
         marker: point.marker().map(marker),
         styled: sp_pr.is_some(),
