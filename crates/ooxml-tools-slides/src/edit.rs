@@ -11,6 +11,7 @@
 //! Must not: commit or know the store (the session's format runs an edit through the deck's
 //! store, `ooxml-session-slides`), or draw an id but from the ledger it is handed.
 
+use crate::checks::Told;
 use ooxml_fonts::OfficeTables;
 use ooxml_opc::name::{normalize, rels_for};
 use ooxml_opc::release::{extension_of, lasting_extensions, references, release, Released};
@@ -102,6 +103,7 @@ pub struct Working {
     /// The shapes of the tree indexed last, by its root: an edit of many shapes of a slide asks
     /// for each of them again and again ([`Working::index`]).
     indexed: Option<(Arc<ooxml_xml::Element>, Arc<ShapeIndex>)>,
+    told: Vec<Told>,
 }
 
 /// What an edit read, which its commit depends on.
@@ -165,6 +167,8 @@ pub struct Writes {
     /// The slide numbers by reference it kept current, as a reply lists them
     /// ([`crate::slide_refs::keep_current`]).
     pub renumbered: Vec<Value>,
+    /// What the edit's own reply tells ([`Working::tells`]).
+    pub told: Vec<Told>,
 }
 
 impl Writes {
@@ -200,7 +204,13 @@ impl Working {
             office,
             last: Mutex::new(None),
             indexed: None,
+            told: Vec::new(),
         }
+    }
+
+    /// The edit's own reply tells `told`: the checks of that reply, and of no other, leave them out.
+    pub fn tells(&mut self, told: Vec<Told>) {
+        self.told = told;
     }
 
     /// This, reading slides', layouts' and masters' parts by shape only where `on` (the
@@ -626,6 +636,7 @@ impl Working {
             drawn: self.drawn,
             reads: self.reads,
             renumbered,
+            told: self.told,
         })
     }
 

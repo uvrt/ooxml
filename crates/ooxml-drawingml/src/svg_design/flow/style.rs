@@ -73,6 +73,17 @@ pub(super) enum Way {
     Grid { columns: Vec<Track>, rows: Vec<Track> },
 }
 
+impl Way {
+    /// Whether a column, and whether a row, has a stated size.
+    pub(super) fn sized(&self) -> [bool; 2] {
+        let Way::Grid { columns, rows } = self else {
+            return [false; 2];
+        };
+        let stated = |t: &Track| matches!(t, Track::Size(Size::Points(_) | Size::Share(_)));
+        [columns, rows].map(|tracks| tracks.iter().any(stated))
+    }
+}
+
 /// What a group that places its children says of how.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Placing {

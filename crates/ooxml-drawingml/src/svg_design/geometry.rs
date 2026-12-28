@@ -6,7 +6,7 @@
 use super::affine::{Affine, Turned};
 use super::dash::Walk;
 use super::paint::Effect;
-use super::{Alt, Around, Form, Item, Made, Reader, Shape, Stroke};
+use super::{Alt, Around, Form, Item, Made, Place, Reader, Shape, Stroke};
 use crate::freeform::{Freeform, PathError, Point, Step, MAX_COORDINATE, MAX_STEPS};
 use svgtypes::PointsParser;
 
@@ -121,6 +121,7 @@ impl Reader<'_, '_> {
                         shadow,
                         soft_edge: blur.map(|deviation| deviation * SOFT_EDGE),
                     })),
+                    place: Place::default(),
                 });
             };
             match arc {

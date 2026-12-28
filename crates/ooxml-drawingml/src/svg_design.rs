@@ -27,7 +27,7 @@ use crate::shape_props::Dash;
 use crate::svg_picture::{native_size, SvgError};
 use affine::Affine;
 use flow::{Groups, Spot};
-pub use flow::{Measure, Measured, Overflow};
+pub use flow::{Measure, Measured, Overflow, Place};
 use geometry::taken;
 pub use geometry::turned_box;
 use ooxml_colour::spec::{scheme_colour, DECK_SCHEMES};
@@ -87,6 +87,8 @@ pub struct Item {
     pub alt: Alt,
     /// What it is.
     pub made: Made,
+    /// The groups that placed it.
+    pub place: Place,
 }
 
 /// What an element's own `title` and `desc` say of it.
@@ -710,6 +712,7 @@ impl<'a> Reader<'a, '_> {
             label,
             alt,
             made: Made::Group(items),
+            place: Place::default(),
         }]
     }
 

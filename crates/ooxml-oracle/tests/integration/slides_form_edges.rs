@@ -19,10 +19,9 @@ fn text(x: i32, y: i32, more: &str) -> String {
     format!("<text x='{x}' y='{y}' font-size='18' fill='#111827' {more}>{TEXT}</text>")
 }
 
-/// Each collision of the drawing's reply: how, and its length in points.
+/// Each collision of the drawing: how, and its length in points.
 fn told(inner: &str) -> Vec<(String, f64)> {
-    let reply = made(inner).1;
-    let found = reply["checks"]["collisions"].as_array().unwrap();
+    let found = crate::slides_drawn_text::told(inner);
     let one = |c: &Value| {
         (
             c["detail"].as_str().unwrap().to_owned(),

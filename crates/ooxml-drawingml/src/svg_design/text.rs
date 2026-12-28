@@ -7,7 +7,7 @@
 //! and how wide a line may be).
 
 use super::geometry::FAR;
-use super::{flow, Alt, Around, Item, Made, Reader, Run, TextBlock};
+use super::{flow, Alt, Around, Item, Made, Place, Reader, Run, TextBlock};
 use crate::freeform::MAX_COORDINATE;
 use ooxml_xml::Node;
 
@@ -113,6 +113,7 @@ impl Reader<'_, '_> {
                         degrees: if degrees.abs() < 0.005 { 0.0 } else { degrees },
                         lines: lines.into_iter().map(|l| l.runs).collect(),
                     })),
+                    place: Place::default(),
                 })
             })
             .collect()

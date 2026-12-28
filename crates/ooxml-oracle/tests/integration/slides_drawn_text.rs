@@ -23,16 +23,19 @@ fn card(fill: &str) -> String {
     format!("<rect id='card' x='100' y='100' width='200' height='80' fill='{fill}'/>")
 }
 
-/// The collisions of the drawing's reply, the same in a `check` of the deck.
-fn told(inner: &str) -> Vec<Value> {
+/// The collisions a `check` of the drawing's slide tells; its reply those that nothing else in it
+/// says (`slides_svg_once`).
+pub fn told(inner: &str) -> Vec<Value> {
     let (s, reply) = made(inner);
-    let found = reply["checks"]["collisions"].as_array().unwrap().clone();
-    let read = ok(&s, "check", json!({"doc": "d1", "include": ["collisions"]}));
-    for one in &found {
-        assert!(
-            read["data"]["collisions"].as_array().unwrap().contains(one),
-            "{inner}: {read:#}"
-        );
+    let read = ok(
+        &s,
+        "check",
+        json!({"doc": "d1", "slides": ["$s"], "include": ["collisions"]}),
+    );
+    let mut found = read["data"]["collisions"].as_array().unwrap().clone();
+    found.retain(|c| c["detail"] != "box");
+    for one in reply["checks"]["collisions"].as_array().unwrap() {
+        assert!(found.contains(one), "{inner}: {read:#}");
     }
     found
 }

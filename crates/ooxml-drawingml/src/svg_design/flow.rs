@@ -45,6 +45,32 @@ pub struct Overflow {
     pub needs: (f64, f64),
     /// Those it has: what it states, else to the slide's edge.
     pub has: (f64, f64),
+    /// Where on the slide that room is: left, top, right, bottom; `None` for a turned group.
+    pub room: Option<[f64; 4]>,
+}
+
+/// What the groups that place their children did with an item.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Place {
+    /// The group too small that places it, or something it is in: which of [`Design::overflow`](super::Design::overflow).
+    pub short: Option<usize>,
+    /// Whether it is that group's own background.
+    pub panel: bool,
+    /// The outermost group that places it: one of its cells that grows moves the others.
+    pub root: Option<usize>,
+    /// Whether a cell beside it may grow, across or down, and not move it: it has a place of its own,
+    /// is drawn as one with others, or the columns or the rows have stated sizes.
+    pub stays: [bool; 2],
+}
+
+/// Does `each` to `items` and all that is in them.
+fn everything(items: &mut [Item], each: &dyn Fn(&mut Place)) {
+    for item in items {
+        each(&mut item.place);
+        if let Made::Group(members) = &mut item.made {
+            everything(members, each);
+        }
+    }
 }
 
 /// What of an element's place its group found.
@@ -66,6 +92,8 @@ struct Placed {
     short: Option<[(f64, f64); 2]>,
     /// Whether the slide's edge gave it its width.
     guessed: bool,
+    /// Whether a column, and whether a row, of it has a stated size.
+    tracks: [bool; 2],
 }
 
 /// The groups that place their children, as far as they are read.
@@ -130,6 +158,7 @@ impl Groups {
                     cells,
                     short: group.short,
                     guessed,
+                    tracks: group.placing.way.sized(),
                 });
             }
         }
@@ -433,13 +462,20 @@ impl Reader<'_, '_> {
         let Some((placed, size)) = found.and_then(|(id, size)| Some((all.get(id)?.clone()?, size))) else {
             return self.children(at, own);
         };
+        let short = placed.short.map(|_| self.groups.overflow.len());
         if let Some([needs, has]) = placed.short {
             let id = self.said(at, "id").map(str::to_owned);
+            let k = own.matrix.scale().max(1e-9);
+            let corner = |x: f64, y: f64| own.matrix.at((x / k, y / k));
+            let ((left, top), (right, bottom)) = (corner(0.0, 0.0), corner(has.0, has.1));
+            // (unturned, its top edge is level and runs right)
+            let level = (corner(has.0, 0.0).1 - top).abs() < 0.01 && right > left && bottom > top;
             self.groups.overflow.push(Overflow {
                 label: label.to_owned(),
                 id,
                 needs,
                 has,
+                room: level.then_some([left, top, right, bottom]),
             });
         }
         if placed.guessed {
@@ -450,11 +486,18 @@ impl Reader<'_, '_> {
             );
         }
         let mut items = self.panel(at, own, size, label);
+        everything(&mut items, &|place| {
+            place.short = short;
+            place.panel = short.is_some();
+        });
         let children = self.document.node(at).map(|n| n.children.clone()).unwrap_or_default();
         let scale = own.matrix.scale().max(1e-9);
         for (child, cell) in children.into_iter().zip(placed.cells) {
             let mut around = own.clone();
             around.spot = None;
+            let placed_here = cell.is_some();
+            let alone = own.copied || !matches!(cell, Some((_, Some(_))));
+            let stays = placed.tracks.map(|stated| stated || alone);
             match cell {
                 Some(((x, y), spot)) => {
                     around.matrix = own.matrix.after(&Affine::moved(x / scale, y / scale));
@@ -470,7 +513,13 @@ impl Reader<'_, '_> {
                 }
                 None => {}
             }
-            items.extend(self.element(child, &around)?);
+            let mut made = self.element(child, &around)?;
+            everything(&mut made, &|place| {
+                place.root = Some(at);
+                place.short = place.short.or(short.filter(|_| placed_here));
+                place.stays = [place.stays[0] || stays[0], place.stays[1] || stays[1]];
+            });
+            items.append(&mut made);
         }
         Ok(items)
     }
