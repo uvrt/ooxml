@@ -57,7 +57,7 @@ pub const MAP: &[(&str, Place)] = &[
     ("ooxml-chart", Place::Layer(2, 1)),
     // The DrawingML painter: drawables (a chart's, a slide's, a document's) onto the scene.
     ("ooxml-render", Place::Layer(2, 1)),
-    // The scene's PNG adapter: the typed writer's SVG drawn by resvg (decision 11).
+    // The scene's PNG adapter: the typed writer's SVG drawn by resvg (ADR-010).
     ("ooxml-raster", Place::Layer(2, 1)),
     // A picture part prepared for a vision model: overview and tiles over the raster's
     // decoders and box means, metafiles drawn (round 71, P1).

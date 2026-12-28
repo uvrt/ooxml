@@ -132,7 +132,7 @@ ooxml-python-session = { path = "crates/ooxml-python-session" }
 ooxml-data = { path = "crates/ooxml-data" }
 ooxml-tools-data = { path = "crates/ooxml-tools-data" }
 read-fonts = { version = "0.47", default-features = false, features = ["std"] }
-# The versions resvg-py 0.5.0 links, so a PNG drawn here is the PNG Python draws (decision 7;
+# The versions resvg-py 0.5.0 links, so a PNG drawn here is the PNG Python draws (ADR-010;
 # DEPENDENCIES.md).  resvg-py's features less `svgz` (an SVG
 # reaches the rasteriser as text, never gzipped).
 # Both patched in the repository (third_party/PATCHES.md): path dependencies, so the module's

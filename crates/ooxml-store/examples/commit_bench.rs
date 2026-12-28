@@ -1,8 +1,8 @@
-//! Measures the commit critical section (design section 15, acceptance 3): a document of
+//! Measures the commit critical section (design section 5, ADR-006): a document of
 //! 70,273 blocks (the 3k document's block count) held as a persistent vector (three levels
 //! of 64-wide arrays: a clone shares everything, a change copies three arrays), writers that
 //! each read one block and set its text, 1 and 24 threads, on a hot set of 200 blocks and
-//! on all blocks, with no other work and (as spike 2) with 500 µs of preparing work per edit.
+//! on all blocks, with no other work and (as for ADR-006) with 500 µs of preparing work per edit.
 //! Prints JSON: per run, commits, conflicts, exclusive runs, and the time
 //! inside the commit lock per commit (p50, p99, max), best of `--rounds` (default 3).
 //!

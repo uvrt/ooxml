@@ -1,4 +1,4 @@
-//! The reference fact: list labels (design section 7, spike 3), kept with ooxml-derive's
+//! The reference fact: list labels (design section 7, ADR-008), kept with ooxml-derive's
 //! primitives. A made-up block has text, a list (0 for none) and a level; an item's label
 //! is its list's counters after it (a level counts up, deeper levels restart). Each block's
 //! (list, level) is memoised by the block's content; the order-dependent part is one

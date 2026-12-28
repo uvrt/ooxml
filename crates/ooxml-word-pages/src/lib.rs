@@ -1,4 +1,4 @@
-//! A Word document's pages held in Rust (docs/architecture/README.md, sections 6, 8 and 13;
+//! A Word document's pages held in Rust (docs/architecture/README.md, sections 6 and 8;
 //! layer 3, above the layout; phase PL, lane L4): one layout per version of a document,
 //! each laid out again from the version before, read through its facts, its pages' paint
 //! and its pages' SVG, made on demand.

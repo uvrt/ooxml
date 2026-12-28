@@ -7,7 +7,7 @@
 //! Two ways to the same labels: [`Counters`], from scratch in document order (the oracle),
 //! and [`Lists`], the counting as a monoid -- each item a transform of its list's counters,
 //! transforms composing associatively -- so that a story's labels are kept in a
-//! `ooxml_derive::MonoidTree` and an edit recounts O(log n) (design section 7, spike 3).
+//! `ooxml_derive::MonoidTree` and an edit recounts O(log n) (design section 7, ADR-008).
 //! Per level a transform leaves the count as it is, sets it, or "starts from `d` if unset, adds
 //! `k`"; an override's restart, which depends on whether its pair was used before, is kept
 //! as a condition resolved when segments compose.
