@@ -220,6 +220,10 @@ fn a_decks_table_from_a_workbook_places_its_saved_values() {
     assert_eq!(again["ok"], json!(true), "{again:#}");
     assert_eq!(again["data"]["cells"][1], json!(["North", "1260", "1260"]));
     assert_eq!(again["data"]["from"]["header_row"], Value::Null);
+    // every cell of the block is named, the texts being the same or not
+    let cells = ["cell1,0", "cell1,1", "cell2,0", "cell2,1"].map(|c| format!("{frame}/{c}"));
+    let named: Vec<String> = std::iter::once(frame.clone()).chain(cells).collect();
+    assert_eq!(again["changed"], json!(named), "{again:#}");
     let warned = again["warnings"].to_string();
     assert!(warned.contains("the other cells keep their text"), "{again:#}");
 }

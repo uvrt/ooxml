@@ -5,6 +5,46 @@ pptx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail.
 
+## 0.2.19 -- v2026.12.28
+
+### Added
+
+- `collisions` (every changing call, `check`, `save_document`'s `unresolved`) now tell text that lies
+  across any drawn form, not only a straight line or a connector: `line` for the outline of a shape
+  without a fill (curve, polyline, ring, arc, frame), `edge` for a text half on and half off a
+  filled shape (a ring segment, a chevron, a circle, a bar), each with `crossing`. Text wholly
+  inside a shape, a label with a fill of its own and pale panels are not told.
+- One shape through more than 3 texts is one entry, straight lines too: `others` (at most 12; `more`
+  counts the rest) in place of `other`, with the longest `crossing`.
+- `ppt_add_svg`'s description says how to turn a shape about a point and keep its text level.
+
+### Fixed
+
+- Charts write their numbers as PowerPoint does: `General` in full in labels (1234.5678, not 1234.57) and in nine characters along an
+  axis, dates in labels as dates, and an axis of shares in its own number format where it has one.
+
+- A long session on one deck keeps its memory: editing a slide again and again no longer leaves a
+  parsed copy of it for every edit until the deck is closed. Undo, answers and files are the same.
+
+- A line that a filled shape hides behind a text is no longer told as a collision; one half hidden is
+  told by the part that shows.
+
+- A character a slide's face does not have, such as an arrow (`→`) in Open Sans, no longer changes
+  the face of the whole line in rendered pictures. Only that character comes from another face,
+  upright and in the line's weight (slanted in an italic line), and the letters around it keep
+  their own. This holds for several such characters in one line and for text from right to left,
+  and does not depend on the order fonts are found on disk.
+- Such a character is now drawn in the face it is measured in, at the place the measured widths
+  give it. In Open Sans, in fonts of your own folders and in embedded fonts it used to be measured
+  at the font's average letter width; an arrow is now one em wide, so a line that holds one can
+  break or fit differently, in `check` too. Arrows, squares, triangles, circles and box lines are
+  taken from Times New Roman, as PowerPoint for the Mac does; PowerPoint for Windows is not measured
+  for them.
+
+- Large slide tables: `ppt_edit_table` `set_cells` and `ppt_add_table` with data find, open and
+  write the table once per call instead of once per cell, and read its row and column labels and its
+  values by reference once. Answers and files are the same.
+
 ## 0.2.18 -- v2026.12.26.1
 
 ### Added

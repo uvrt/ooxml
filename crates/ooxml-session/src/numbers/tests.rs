@@ -340,3 +340,31 @@ fn a_session_without_values_says_how_to_get_some() {
 }
 
 use serde_json::json;
+
+/// A value's text as a reference or a cell gives it now, and as they gave it earlier, is that
+/// value's; the text shown for a near one is the one written now.
+#[test]
+fn a_value_matches_as_it_is_written_now_and_as_it_was_earlier() {
+    let (third, half) = (1.0 / 3.0, 28.499_999_999_999_996);
+    let index = index(
+        &[json!(["a", third, half, 12_345_678.901_2, 1.0 / 7.0])],
+        Some(&[None, None, None, None, Some("percent")]),
+        None,
+    );
+    assert_eq!(
+        matches_in(&index, "0.333333333 and 0.333333333333333", &en()),
+        vec![vec![third], vec![third]]
+    );
+    assert_eq!(matches_in(&index, "29 and 28", &en()), vec![vec![half], vec![half]]);
+    assert_eq!(
+        matches_in(&index, "12345678,9012", &nl_be()),
+        vec![vec![12_345_678.901_2]]
+    );
+    assert_eq!(
+        matches_in(&index, "14.29% and 14.2857142857143%", &en()),
+        vec![vec![1.0 / 7.0], vec![1.0 / 7.0]]
+    );
+    let shown: Vec<String> = index.values.iter().map(|v| value_text(v, How::Plain, &en())).collect();
+    assert_eq!(shown, ["0.333333333", "28.5", "12345678.9012", "0.142857143"]);
+    assert_eq!(value_text(&index.values[3], How::Hundred, &en()), "14.29%");
+}

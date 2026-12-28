@@ -24,7 +24,7 @@ use crate::facts::quote;
 use ooxml_base::pyfmt::repr_float;
 use ooxml_base::pystr::casefold;
 use ooxml_numfmt::Locale;
-use ooxml_tools::sources::{label, Cell};
+use ooxml_tools::sources::{number_text, percent_text, Cell};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
@@ -233,7 +233,7 @@ pub trait NumbersEnv {
 }
 
 /// A value as a reader compares it with the text (`_value_text`): as its format shows it
-/// (or in General), a percentage when quoted as one.
+/// (or with its own digits), a percentage when quoted as one.
 fn value_text(value: &IndexedValue, how: How, locale: &Locale) -> String {
     if let Some((decimals, pct, divide)) = value.format {
         let mut format = "0".to_owned();
@@ -250,20 +250,9 @@ fn value_text(value: &IndexedValue, how: How, locale: &Locale) -> String {
         return crate::facts::number_text(&Cell::Float(shown), &format, locale).unwrap_or_default();
     }
     if how == How::Hundred {
-        let hundred = times_hundred(value.number);
-        return label(&Cell::Float(hundred), locale, None, None).unwrap_or_default() + "%";
+        return percent_text(value.number, locale);
     }
-    label(&Cell::Float(value.number), locale, None, None).unwrap_or_else(|| repr_float(value.number))
-}
-
-/// `float(Decimal(repr(number)) * 100)`.
-fn times_hundred(number: f64) -> f64 {
-    let repr = repr_float(number);
-    let scaled = match repr.split_once('e') {
-        Some((mantissa, exponent)) => format!("{mantissa}e{}", exponent.parse::<i64>().unwrap_or(0) + 2),
-        None => format!("{repr}e2"),
-    };
-    scaled.parse().unwrap_or(number * 100.0)
+    number_text(value.number, locale)
 }
 
 /// The reference of one value, as a model writes it (`_address`): its source, the row by its

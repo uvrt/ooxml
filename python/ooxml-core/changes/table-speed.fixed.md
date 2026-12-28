@@ -1,1 +1,0 @@
-- Large slide tables are filled and read without going through the whole slide for every cell.

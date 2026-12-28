@@ -6,7 +6,7 @@
 //! categories, series and values the action takes -- category labels as a cell's text, dates
 //! in `date_format` as dates (`DateCategory`), series values numbers (a blank a blank point,
 //! text never converted), the rows matched to an existing chart's categories by label
-//! ([`matched`]); the reply's `from` (where the values came from, never the values) and the
+//! ([`matched::matched`]); the reply's `from` (where the values came from, never the values) and the
 //! source rows of the series' blank points; and the record of the placement the chart part
 //! and its frame keep, merged with the chart's (`_keep`, `_merged`), and `blanks` set on the
 //! chart, both in the action's own edit ([`Then`], [`Placing`]).
@@ -14,6 +14,9 @@
 //! Must not: resolve a source (the host does), or change the document but through the
 //! writer.
 
+mod matched;
+
+use self::matched::matched;
 use crate::edit_chart::{planned, read_call, STYLE_ACTIONS};
 use crate::host::GraphicWriter;
 use crate::names::Stop;
@@ -21,7 +24,6 @@ use crate::read::{blank_runs, categories};
 use crate::record::entry_name;
 use crate::renames::{relabel, UNMATCHED};
 use crate::{ChartAction, ChartType, EditChart, SeriesArg, Warnings};
-use ooxml_base::pyfmt::repr_float;
 use ooxml_chart::data::ChartData;
 use ooxml_chart::edit::create::Labels;
 use ooxml_chart::edit::{record_text, with_record, ChartTree, GraphicEdit, GraphicError, GraphicParts};
@@ -30,11 +32,10 @@ use ooxml_numfmt::Locale;
 use ooxml_opc::Package;
 use ooxml_provenance::{dumps, placement_record, record};
 use ooxml_tools::pyfmt::str_of;
-use ooxml_tools::sources::{date_pattern, date_value, label, moment_key, runs, what, Cell, SourceRows};
+use ooxml_tools::sources::{date_pattern, date_value, label, what, what_or_blank, Cell, SourceRows};
 use ooxml_tools::{ArgEnum, IntOrStr, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_xml::{Element, Tree};
 use serde_json::{Map, Value};
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 /// The actions that take `from` (`FROM_ACTIONS`).
@@ -598,8 +599,10 @@ fn labels(source: &Source<'_>, column: usize, order: &[usize], field: &str) -> R
     order
         .iter()
         .map(|&row| {
-            label(rows.value(row, column), &source.locale, rows.type_of(column), None).ok_or_else(|| {
-                let message = format!("{} is blank: a category needs a label", rows.where_is(row, column));
+            let value = rows.value(row, column);
+            label(value, &source.locale, rows.type_of(column), None).ok_or_else(|| {
+                let (place, kind) = (rows.where_is(row, column), what_or_blank(value));
+                let message = format!("{place} is {kind}: a category needs a label");
                 invalid(message, field, source.read)
             })
         })
@@ -621,11 +624,7 @@ fn day_categories(
     for row in 0..rows.rows.len() {
         let value = rows.value(row, column);
         let Some(day) = date_value(value, rows.type_of(column)) else {
-            let shown = if matches!(value, Cell::Blank) || *value == Cell::Text(String::new()) {
-                "blank".to_owned()
-            } else {
-                what(value)
-            };
+            let shown = what_or_blank(value);
             let message = format!(
                 "{} is {shown}, not a date: date_format shows the category column's dates; choose a date column, or \
                  leave date_format out",
@@ -645,140 +644,6 @@ fn day_categories(
         serials.push(serial as f64);
     }
     Ok((labels, serials))
-}
-
-/// What a category is matched by (`_key`): with `moments` (the rows are a date column's) a
-/// date or time first, as its label writes it; else its number when it is or reads as one
-/// (the locale's decimal separator too), else its text.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-enum Key {
-    Number(u64),
-    Text(String),
-}
-
-fn key(value: &Cell, locale: &Locale, moments: bool) -> Key {
-    if moments {
-        if let Some(text) = moment_key(value, locale) {
-            return Key::Text(text);
-        }
-    }
-    let number = |n: f64| Key::Number(if n == 0.0 { 0.0f64.to_bits() } else { n.to_bits() });
-    match value {
-        Cell::Int(digits) => {
-            if let Ok(n) = digits.parse::<f64>() {
-                return number(n);
-            }
-        }
-        Cell::Float(n) if n.is_finite() => return number(*n),
-        Cell::Date(_) | Cell::DateTime(..) | Cell::Time(_) => {
-            return Key::Text(label(value, locale, None, None).unwrap_or_default());
-        }
-        _ => {}
-    }
-    let text = match value {
-        Cell::Text(text) => text.clone(),
-        Cell::Bool(b) => if *b { "True" } else { "False" }.to_owned(),
-        Cell::Blank => "None".to_owned(),
-        Cell::Float(n) => repr_float(*n),
-        Cell::Int(digits) => digits.clone(),
-        Cell::Other(kind) => kind.clone(),
-        Cell::Date(_) | Cell::DateTime(..) | Cell::Time(_) => String::new(),
-    };
-    let trimmed = text.trim();
-    let separator = locale.decimal_separator;
-    let swapped = (separator != '.').then(|| trimmed.replace(separator, "."));
-    for candidate in std::iter::once(trimmed.to_owned()).chain(swapped) {
-        if candidate.is_empty() || candidate.contains(['i', 'I', 'n', 'N']) {
-            continue;
-        }
-        if let Ok(n) = candidate.parse::<f64>() {
-            if n.is_finite() {
-                return number(n);
-            }
-        }
-    }
-    Key::Text(text)
-}
-
-/// A chart's category, as its read gives it, as a source value is.
-fn category_cell(value: &Value) -> Cell {
-    Cell::from_json(value).unwrap_or_else(|| Cell::Text(value.to_string()))
-}
-
-/// The row for each of the chart's categories `wanted`, matched by label (`_matched`): a
-/// number by value, a date column's by the date written ISO or in the locale; every
-/// category needs exactly one row, and every row a category.
-fn matched(source: &Source<'_>, column: usize, wanted: &[Value], field: &str) -> Result<Vec<usize>, ToolError> {
-    let (rows, locale, read) = (source.rows, &source.locale, source.read);
-    let moments = rows
-        .type_of(column)
-        .is_some_and(|t| matches!(t, "date" | "datetime" | "time"))
-        || rows
-            .rows
-            .iter()
-            .any(|r| matches!(r.get(column), Some(Cell::Date(_) | Cell::DateTime(..) | Cell::Time(_))));
-    let keys: Vec<Key> = wanted.iter().map(|c| key(&category_cell(c), locale, moments)).collect();
-    let mut distinct = keys.clone();
-    distinct.sort_by(|a, b| format!("{a:?}").cmp(&format!("{b:?}")));
-    distinct.dedup();
-    if distinct.len() != keys.len() {
-        let message = "the chart has two categories alike, so rows cannot be matched to them by label; set values by \
-                       position instead";
-        return Err(ToolError::refusal(Refusal::Ambiguous, message, WayOut::call(read.clone())).at("from"));
-    }
-    let mut found: HashMap<Key, usize> = HashMap::new();
-    for row in 0..rows.rows.len() {
-        let value = rows.value(row, column);
-        if label(value, locale, None, None).is_none() {
-            let message = format!(
-                "{} is blank: a row is matched to a category by its label",
-                rows.where_is(row, column)
-            );
-            return Err(invalid(message, field, read));
-        }
-        let k = key(value, locale, moments);
-        if let Some(first) = found.get(&k) {
-            let message = format!(
-                "rows {} and {} of {} have the same category",
-                first + 1,
-                row + 1,
-                rows.address
-            );
-            return Err(ToolError::refusal(Refusal::Ambiguous, message, WayOut::call(read.clone())).at(field));
-        }
-        found.insert(k, row);
-    }
-    let shown = str_of;
-    let missing: Vec<String> = wanted
-        .iter()
-        .zip(&keys)
-        .filter(|(_, k)| !found.contains_key(k))
-        .map(|(c, _)| shown(c))
-        .collect();
-    if !missing.is_empty() {
-        let message = format!(
-            "no row of {} for the chart's categor{} {}{}",
-            rows.address,
-            if missing.len() == 1 { "y" } else { "ies" },
-            missing.iter().take(5).cloned().collect::<Vec<_>>().join(", "),
-            if missing.len() > 5 { " and more" } else { "" }
-        );
-        let options = WayOut::names(wanted.iter().take(50).map(shown)).unwrap_or_else(|| WayOut::call(read.clone()));
-        return Err(ToolError::refusal(Refusal::NotFound, message, options).at(field));
-    }
-    let order: Vec<usize> = keys.iter().filter_map(|k| found.get(k).copied()).collect();
-    let mut extra: Vec<usize> = (0..rows.rows.len()).filter(|r| !order.contains(r)).collect();
-    extra.sort_unstable();
-    if !extra.is_empty() {
-        let message = format!(
-            "row{} {} of {} match no category of the chart: add_category first, or leave them out of the source",
-            if extra.len() > 1 { "s" } else { "" },
-            runs(&extra),
-            rows.address
-        );
-        return Err(ToolError::refusal(Refusal::Refused, message, WayOut::call(read.clone())).at("from"));
-    }
-    Ok(order)
 }
 
 /// `invalid_arguments` at `field`, reading the chart as the way out.

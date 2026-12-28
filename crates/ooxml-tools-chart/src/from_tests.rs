@@ -117,3 +117,102 @@ fn series_values_are_numbers_or_blank_points() {
         refused.message()
     );
 }
+
+/// Rows of `columns[0]`'s values `labels`, each with a number.
+fn labelled(labels: Vec<Cell>) -> SourceRows {
+    let mut rows = dated();
+    rows.types = None;
+    rows.rows = labels.into_iter().map(|l| vec![l, Cell::Int("1".to_owned())]).collect();
+    rows
+}
+
+/// The rows matched to `wanted`, or the refusal's code and message.
+fn rows_for(labels: Vec<Cell>, wanted: &[Value]) -> Result<Vec<usize>, String> {
+    let (rows, call) = (labelled(labels), read());
+    let source = Source {
+        rows: &rows,
+        locale: Locale::default(),
+        read: &call,
+    };
+    matched(&source, 0, wanted, "columns[0]").map_err(|e| e.message().to_owned())
+}
+
+/// A chart made from logical values finds their rows again, as it wrote them.
+#[test]
+fn logical_rows_match_the_categories_written_for_them() {
+    let labels = || vec![Cell::Bool(true), Cell::Bool(false)];
+    assert_eq!(rows_for(labels(), &[json!("FALSE"), json!("TRUE")]), Ok(vec![1, 0]));
+    assert_eq!(rows_for(labels(), &[json!("True"), json!("False")]), Ok(vec![0, 1]));
+}
+
+/// Calculated numbers match the text a category has now, the one written earlier (`%.15g`)
+/// and the whole number itself.
+#[test]
+fn calculated_rows_match_the_categories_written_now_and_earlier() {
+    let labels = || vec![Cell::Float(1.0 / 3.0), Cell::Float(0.1 + 0.2), Cell::Float(0.000_01)];
+    let rows = Ok(vec![0, 1, 2]);
+    assert_eq!(
+        rows_for(labels(), &[json!("0.333333333"), json!("0.3"), json!("0.00001")]),
+        rows
+    );
+    assert_eq!(
+        rows_for(labels(), &[json!("0.333333333333333"), json!("0.3"), json!("1e-05")]),
+        rows
+    );
+    assert_eq!(
+        rows_for(labels(), &[json!(1.0 / 3.0), json!(0.1 + 0.2), json!(0.000_01)]),
+        rows
+    );
+}
+
+/// Two values one label is written for: each category goes to the row it names exactly, never
+/// to the other's, and one that could be either row is refused.
+#[test]
+fn values_with_one_label_never_take_each_others_row() {
+    let (third, typed) = (Cell::Float(1.0 / 3.0), Cell::Float(0.333_333_333));
+    for (labels, rows) in [
+        (vec![third.clone(), typed.clone()], vec![0, 1]),
+        (vec![typed.clone(), third.clone()], vec![1, 0]),
+    ] {
+        let earlier = [json!("0.333333333333333"), json!("0.333333333")];
+        assert_eq!(rows_for(labels, &earlier), Ok(rows));
+    }
+    let twice = rows_for(
+        vec![third.clone(), typed],
+        &[json!("0.333333333"), json!("0.333333333")],
+    );
+    assert!(twice.unwrap_err().starts_with("the chart has two categories alike"));
+    // two calculated values, neither the label's own number
+    let near = Cell::Float(1.0 / 3.0 + 1e-12);
+    let either = rows_for(vec![third, near], &[json!("0.333333333"), json!("other")]);
+    assert_eq!(either.unwrap_err(), "rows 1 and 2 of d:dated have the same category");
+    // one row, the label of one category and the earlier label of another
+    let both = [json!("0.333333333"), json!("0.333333333333333")];
+    let one = rows_for(vec![Cell::Float(1.0 / 3.0), Cell::Float(0.5)], &both);
+    assert!(one
+        .unwrap_err()
+        .starts_with("row 1 of d:dated is two of the chart's categories"));
+}
+
+/// A category is a label: a blank gives none, nor does a number that is not finite.
+#[test]
+fn a_category_that_is_blank_or_not_finite_is_refused() {
+    for (value, kind) in [
+        (Cell::Blank, "blank"),
+        (Cell::Text(String::new()), "blank"),
+        (Cell::Float(f64::INFINITY), "a number that is not finite"),
+    ] {
+        let (rows, call) = (labelled(vec![value]), read());
+        let source = Source {
+            rows: &rows,
+            locale: Locale::default(),
+            read: &call,
+        };
+        let refused = labels(&source, 0, &[0], "columns[0]").unwrap_err();
+        let place = rows.where_is(0, 0);
+        assert_eq!(
+            refused.message(),
+            format!("{place} is {kind}: a category needs a label")
+        );
+    }
+}

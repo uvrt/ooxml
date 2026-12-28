@@ -5,6 +5,19 @@ docx2svg has not been released to PyPI. Each version that reaches `main` is tagg
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) records every measurement in detail.
 
+## 0.16.7 -- v2026.12.28
+
+### Fixed
+
+- Charts write their numbers as Word does: `General` in full in labels (1234.5678, not 1234.57) and in nine characters along an
+  axis, dates in labels as dates, and an axis of shares in its own number format where it has one.
+
+- A character a page's face does not have is drawn, in pictures and in text as outlines, in a face
+  chosen by Word's fallback order, then by the text's style and weight, not in the first face that
+  has it (which could be a slanted one). In a chart's or a text box's line only that character
+  changes face.
+- Text as outlines keeps its size where one line mixes faces with other units per em.
+
 ## 0.16.6 -- v2026.12.26
 
 ### Changed

@@ -71,6 +71,8 @@
 # Round 80 (the same release): xlsx-agent finds a row by a key without its leading zeros; pptx-agent sets
 # a deck's default text, tells contrast, room and crowded chart names with the call, and draws a dot
 # chart lying down.
+# v2026.12.28: pptx-agent draws only a character the text's face lacks in another face, and tells text
+# across a ring, a curve and a filled shape's edge.
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
 mode=page
@@ -1595,6 +1597,71 @@ with Toolbox(TOOLS, formats=[deck_format(min_contrast=4.5)], groups=GROUPS, work
     assert read["categories"] == names, read
 print("  round 80 ok: default text, contrast and room told by the call, a dot chart lying down read back,",
       "crowded names mended by the width told, a table sized by its data")
+PY
+    "$work/$agent/bin/python" - "$root" <<'PY'
+# pptx-agent: an arrow Open Sans lacks changes no other letter of its line, and text across a ring's
+# outline, across a filled shape's edge and on more than three texts of one curve is told (v2026.12.28)
+import struct, sys, zlib
+from ooxml_edit.tools import Toolbox
+from pptx_agent.tools import FORMAT, GROUPS, TOOLS
+sys.path.insert(0, f"{sys.argv[1]}/tools")
+import budgets
+def left(png, share):
+    """The pixels of a PNG's left `share`, its rows' filters undone."""
+    at, data = 8, b""
+    while at < len(png):
+        size, kind = struct.unpack(">I4s", png[at:at + 8])
+        body = png[at + 8:at + 8 + size]
+        if kind == b"IHDR":
+            width, height, depth, colour, *_ = struct.unpack(">IIBBBBB", body)
+            assert depth == 8 and colour in (2, 6), (depth, colour)
+            step = 3 if colour == 2 else 4
+        data += body if kind == b"IDAT" else b""
+        at += size + 12
+    raw, line, rows = zlib.decompress(data), width * step, []
+    above = bytearray(line)
+    for y in range(height):
+        filtered, row = raw[y * (line + 1)], bytearray(raw[y * (line + 1) + 1:(y + 1) * (line + 1)])
+        for x in range(line):
+            a, b, c = (row[x - step] if x >= step else 0), above[x], (above[x - step] if x >= step else 0)
+            nearest = min((abs(b - c), 0, a), (abs(a - c), 1, b), (abs(a + b - 2 * c), 2, c))[2]
+            row[x] = (row[x] + (0, a, b, (a + b) // 2, nearest)[filtered]) & 255
+        rows.append(bytes(row[:int(width * share) * step]))
+        above = row
+    return rows
+with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as tools:
+    session = tools.session()
+    doc = session.open(budgets.deck(1), "made-up-symbols.pptx")
+    def call(name, **arguments):
+        reply = tools.dispatch(session, name, arguments)
+        assert reply.ok, reply.to_json()
+        return reply
+    layout = next(l["name"] for l in call("describe", doc=doc).data["layouts"] if l["name"] == "Title Only")
+    def page():
+        return call("ppt_add_slide", doc=doc, layout=layout).created[0]
+    def drawn(words):
+        slide = page()
+        call("ppt_add_shape", doc=doc, slide=slide, items=[{"preset": "rect", "box": {"x": 60, "y": 200, "w": 800, "h": 80},
+            "paragraphs": [{"align": "left", "runs": [{"text": words, "size": 40, "bold": True, "font": "Open Sans"}]}]}])
+        return left(call("render", doc=doc, slides=[slide], width=960).images[0].data, 160 / 960)
+    alone, arrow, other = drawn("Plan"), drawn("Plan \u2192 delivery"), drawn("Ferry")
+    assert alone == arrow and alone != other, "an arrow changes the letters before it"
+    def told(inner):
+        svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">{inner}</svg>'
+        return call("ppt_add_svg", doc=doc, slide=page(), svg=svg).to_json()["checks"].get("collisions", [])
+    def words(x, y):
+        return f'<text x="{x}" y="{y}" font-size="18">Collect the forms</text>'
+    ring = '<circle cx="480" cy="300" r="150" fill="none" stroke="#156082" stroke-width="20"/>'
+    disc = '<circle cx="480" cy="300" r="60" fill="#156082"/>'
+    curve = '<path d="M150 150 C160 250 140 400 150 500" fill="none" stroke="#C00000" stroke-width="3"/>'
+    for form, detail in ((ring + words(560, 220), "line"), (disc + words(460, 305), "edge")):
+        found = told(form)
+        assert [c["detail"] for c in found] == [detail] and found[0]["crossing"] > 5, found
+    assert not told(disc.replace('r="60"', 'r="140"') + '<text x="400" y="305" font-size="18" fill="#FFFFFF">Inside it</text>')
+    found = told(curve + "".join(words(110, y) for y in range(180, 420, 40)))
+    assert len(found) == 1 and len(found[0]["others"]) == 6 and "other" not in found[0], found
+print("  symbols and forms ok: an arrow alone drawn in another face, text across a ring and a filled edge told,",
+      "text inside a disc not, a curve through six texts told once")
 PY
   fi
 done
