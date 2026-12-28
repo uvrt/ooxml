@@ -15,7 +15,12 @@ const POWERPOINTS: &str = include_str!("../../../ooxml-oracle/powerpoint/observa
 const WORDS: &str = include_str!("../../../ooxml-oracle/word/observations/chart-far-axis-word.json");
 const SHAPE: &str = r#"<c:spPr><a:solidFill><a:srgbClr val="DDDDDD"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr>"#;
 /// The cases drawn otherwise, and why.
-const NOT_FOLLOWED: [(&str, &str); 5] = [
+const NOT_FOLLOWED: [(&str, &str); 7] = [
+    (
+        "blank-scatter-zero",
+        "a scatter's point without an x is 0 along the bottom, ours is not there",
+    ),
+    ("blank-scatter-unsaid", "as blank-scatter-zero"),
     (
         "kept-34",
         "an area stands on the names' axis where that crosses at the minimum, ours on zero",
