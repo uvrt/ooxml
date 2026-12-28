@@ -4,6 +4,20 @@ Versions are those in `pyproject.toml`; none is published to PyPI yet. Each vers
 reaches `main` is tagged `v<version>` on the commit that brought it, from 0.62.0; the
 earlier ones were never tagged.
 
+## 0.131.11 -- v2026.12.28.2
+
+### Changed
+
+A toolbox warns once (`UserWarning`) when an application sets a field of `Limits` that nothing reads (`soft_deadline`, `block_tries`, `block_redo_cpu`, `snapshot_workers`, `render_cache_size`, `check_cache_size`, `font_cache_bytes`). The field is still accepted.
+
+`render`'s `fast` is no longer in its definition: it promised approximate pixels, and images are exact. A call that gives it is still answered.
+
+The descriptions of `Toolbox`, `Limits`, `Call` and the pool (`WorkerPool`, `SubprocessPool`, `InProcess`, `ThreadRunner`) say what is true today: the formats' work runs in the Rust host, in your process, and the pool runs only your own tools' slow work. docs/TOOLS.md, "Where the work runs", has an example of such a tool. Nothing in the code changed.
+
+### Fixed
+
+Security: the values an application gives `Limits.max_uncompressed_bytes` and `Limits.max_compression_ratio` are kept. They guard against zip bombs, and were ignored: the defaults (500 MB, 200 times) held. Now yours hold, lower or higher, for a document, a blob, another editor's version (`refresh`), a redline's base and the workbook inside a chart. If you set either one, a document that opened until now may be refused with the code `limit`, naming the setting. The defaults now hold for `refresh` too. A zip of data exports keeps the data tools' own limits (2 GiB, 1,000 times) unless you set another value than the default. docs/TOOLS.md, "What a package may expand to".
+
 ## 0.131.10 -- v2026.12.26.1
 
 ### Added
