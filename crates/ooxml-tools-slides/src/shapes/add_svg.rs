@@ -20,7 +20,7 @@ use crate::place::{host_at, Host};
 use crate::shapes::add_shape::theme_of;
 use crate::shapes::set_shape::nv_tag;
 use ooxml_drawingml::freeform::Freeform;
-use ooxml_drawingml::svg_design::{self, Alt, Design, Form, Item, Made, Note, Shape};
+use ooxml_drawingml::svg_design::{self, turned_box, Alt, Design, Form, Item, Made, Note, Overflow, Shape, TextBlock};
 use ooxml_drawingml::svg_picture::{looks_like_svg, parse_svg, SVG_NS};
 use ooxml_slides::new_parts::default_language;
 use ooxml_slides::new_shapes::{default_name, group, shape_name, with_shapes_added, FREEFORM_NAME, TEXT_BOX_NAME};
@@ -209,21 +209,31 @@ impl DeckEdit for SvgEdit<'_> {
             .flatten()
             .ok_or_else(|| ToolError::internal(format!("{} does not resolve", host.part), WHERE))?;
         let mut palette = Palette::new(&context, self.measuring.resolver(&deck), unnamed);
-        let Design { items, notes } = svg_design::read(self.tree.root(), area, &|spec| palette.look(spec))
-            .map_err(|e| refused(self.args, e.0))?;
         let before = working.tree(&host.part)?;
+        let trial = |working: &mut Working, nodes: &[Node]| self.laid(working, &host, &before, nodes);
+        let design = {
+            // (what is only measured is not told of)
+            let mut plain = palette.clone();
+            let (last, mut failed) = (last_id(before.root()), None);
+            let mut measure = |blocks: &[TextBlock]| {
+                let sized = words::sized(working, blocks, last, &mut |nodes| plain.dressed(nodes), &trial);
+                sized.map_err(|e| failed = Some(e)).ok()
+            };
+            let read = svg_design::read(self.tree.root(), area, &|spec| palette.look(spec), &mut measure);
+            read.map_err(|e| failed.take().unwrap_or_else(|| refused(self.args, e.0)))?
+        };
+        let Design { items, notes, overflow } = design;
         let mut ids = working.new_shape_ids(&host.key, &host.part, count(&items))?.into_iter();
         let mut names = Names::of(before.root());
         let nodes = numbered(items, &mut ids, &mut names);
         let nodes = palette.dressed(nodes);
-        let trial = |working: &mut Working, nodes: &[Node]| self.laid(working, &host, &before, nodes);
         let apart = self.args.text == Some(AddSvgText::Separate);
         let (nodes, stayed) = words::settled(working, nodes, slide, apart, &trial)?;
         self.put(working, &host, &before, &nodes)?;
         Ok(said(
             (&self.args.doc, &host),
             &nodes,
-            notes,
+            (notes, overflow),
             &palette,
             &names,
             stayed,
@@ -322,23 +332,10 @@ fn around(a: Box4, b: Box4) -> Box4 {
     [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]
 }
 
-/// The box a frame (left, top, width, height) turned by `degrees` takes.
-fn turned_box([x, y, w, h]: [f64; 4], degrees: f64) -> Box4 {
-    let (sin, cos) = degrees.to_radians().sin_cos();
-    let across = (w * cos.abs() + h * sin.abs()) / 2.0;
-    let down = (w * sin.abs() + h * cos.abs()) / 2.0;
-    let (x, y) = (x + w / 2.0, y + h / 2.0);
-    [x - across, y - down, x + across, y + down]
-}
-
 /// The box `node` takes on the slide, points.
 fn bounds(node: &Node) -> Box4 {
     match &node.kind {
-        Kind::Shape(shape, _) => match &shape.form {
-            Form::Preset { frame, degrees, .. } => turned_box(*frame, *degrees),
-            Form::Path(path) => extent(path),
-            Form::Line(p, q) => [p.0.min(q.0), p.1.min(q.1), p.0.max(q.0), p.1.max(q.1)],
-        },
+        Kind::Shape(shape, _) => shape.form.extent(),
         Kind::Text(words) => turned_box(words.frame(), words.block.degrees),
         Kind::Group(members) => members.iter().map(bounds).fold(NOWHERE, around),
     }
@@ -356,6 +353,14 @@ fn count(items: &[Item]) -> usize {
         _ => 0,
     };
     items.iter().map(|item| 1 + members(item)).sum()
+}
+
+/// The greatest id under `root`.
+fn last_id(root: &Element) -> u64 {
+    let own = (root.name().local() == "cNvPr").then(|| root.attribute(None, "id")?.parse().ok());
+    root.child_elements()
+        .map(|child| last_id(child))
+        .fold(own.flatten().unwrap_or(0), u64::max)
 }
 
 /// The names on the slide, and which of the SVG's ids are given to more than one shape.
@@ -525,7 +530,7 @@ fn tallied(all: &[&Node]) -> String {
 fn said(
     (doc, host): (&str, &Host),
     nodes: &[Node],
-    notes: Vec<Note>,
+    (notes, overflow): (Vec<Note>, Vec<Overflow>),
     palette: &Palette<'_>,
     names: &Names,
     stayed: words::Stayed,
@@ -567,6 +572,7 @@ fn said(
         "made_left_out": list.left_out(doc, &host.place()),
         "edges": list.edges(),
         "edges_left_out": list.edges_left_out(),
+        "overflow": listing::overflowing(&overflow, &refs),
         "fonts": palette.fonts_said(),
         "theme_colours": Some(palette.themed).filter(|n| *n > 0),
     });

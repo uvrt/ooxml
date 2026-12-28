@@ -56,6 +56,7 @@ impl Unnamed {
 }
 
 /// The slide's colours and fonts, and what of the drawing took them.
+#[derive(Clone)]
 pub(super) struct Palette<'d> {
     context: &'d SheetContext<'d>,
     slots: Vec<(&'static str, [u8; 3])>,

@@ -13,12 +13,21 @@ fn theme(spec: &str) -> Option<[u8; 3]> {
 }
 
 /// `inner` in an SVG 400 by 200, on a box as large.
-fn read_in(inner: &str) -> Result<Design, SvgError> {
+pub(super) fn read_in(inner: &str) -> Result<Design, SvgError> {
+    read_with(inner, &mut |blocks| Some(super::flow::tests::sized(blocks)))
+}
+
+pub(super) fn read_with(inner: &str, measure: Measure<'_>) -> Result<Design, SvgError> {
     let svg = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 400 \
          200\">{inner}</svg>"
     );
-    read(parse_svg(svg.as_bytes())?.root(), (0.0, 0.0, 400.0, 200.0), &theme)
+    read(
+        parse_svg(svg.as_bytes())?.root(),
+        (0.0, 0.0, 400.0, 200.0),
+        &theme,
+        measure,
+    )
 }
 
 pub(super) fn design(inner: &str) -> Design {

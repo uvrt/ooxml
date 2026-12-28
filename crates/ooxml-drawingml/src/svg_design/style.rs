@@ -27,7 +27,7 @@ const MATCH_LIMIT: u32 = 5_000_000;
 pub(super) struct Node<'a> {
     pub element: &'a Element,
     pub children: Vec<usize>,
-    parent: Option<usize>,
+    pub parent: Option<usize>,
     previous: Option<usize>,
     said: HashMap<String, String>,
 }
