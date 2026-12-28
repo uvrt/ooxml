@@ -10,4 +10,4 @@ ooxml-edit share.  Rendering and text measuring are the Rust core's (ooxml-core)
 Standard library only at runtime.  The ``[fonts]`` extra adds the OFL font files.
 """
 
-__version__ = "0.48.1"
+__version__ = "0.49.0"

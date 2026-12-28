@@ -5,6 +5,22 @@ pptx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail.
 
+## 0.2.21 -- v2026.12.28.2
+
+### Changed
+
+- `ppt_add_svg` tells a text that does not fit once in its reply. `overflow` names a group that is too small; the text past that
+  group's own background is then not also in `edges` and `checks.collisions`, nor is a text beside the group that a larger
+  group would move away. Where there is no such group, `edges` tells it and `checks.collisions` does not repeat it. A second,
+  different fault stays, and a later `check` tells every collision as before.
+
+### Fixed
+
+- A text that runs out of a very pale card (#FAFAFA, #F8FAFC, #FFFBEB on white, or a dark card on a dark page) is told too:
+  `{"detail": "edge", "shape", "other", "past"}` needed more contrast before. It is also told where the text runs across the
+  gap onto the next card; a label over the panels of a matrix is not.
+- A turned arrow in the empty part of a content placeholder is no longer told as lying over it.
+
 ## 0.2.20 -- v2026.12.28.1
 
 ### Added

@@ -5,6 +5,12 @@ docx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail of every phase.
 
+## 0.4.13 -- v2026.12.28.2
+
+### Changed
+
+`render`'s definition no longer has `fast`: it promised a quicker image with approximate pixels, and the image has been exact all along. A call that gives it is still answered.
+
 ## 0.4.12 -- v2026.12.28.1
 
 ### Fixed

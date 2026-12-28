@@ -75,6 +75,8 @@
 # across a ring, a curve and a filled shape's edge.
 # v2026.12.28.1: pptx-agent places the texts of an SVG group with display:flex, lists a repeated gap once,
 # tells text past its panel and no collision of turned lines apart; an axis leaves zero as PowerPoint's.
+# v2026.12.28.2: an application's own limits on what a package may expand to hold; pptx-agent tells an SVG
+# group too small once, and text past a very pale card; ooxml-common is without the measured tables.
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
 mode=page
@@ -1718,6 +1720,59 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as tools:
     assert pictures[0] == pictures[1] != pictures[2], "columns of 90 and 95 do not stand on an axis from 87 to 96"
 print("  groups ok: texts placed under each other with equal gaps, a small panel told twice, turned lines apart",
       "not told, one crowded gap seen among 16 alike, columns of 90 and 95 on an axis from 87")
+PY
+    "$work/$agent/bin/python" - "$root" <<'PY'
+# pptx-agent: an application's limits on a package hold, below and above the defaults; an SVG group too
+# small is told once by the reply and by check too, on a very pale card (v2026.12.28.2)
+import importlib.util, io, sys, zipfile
+from ooxml_edit.tools import Limits, Toolbox
+from ooxml_edit.tools.limits import LimitError
+from pptx_agent.tools import FORMAT, GROUPS, TOOLS
+sys.path.insert(0, f"{sys.argv[1]}/tools")
+import budgets
+deck = budgets.deck(1)
+with zipfile.ZipFile(io.BytesIO(deck)) as package:
+    size = sum(entry.file_size for entry in package.infolist())
+padded = io.BytesIO()
+with zipfile.ZipFile(io.BytesIO(deck)) as old, zipfile.ZipFile(padded, "w", zipfile.ZIP_DEFLATED) as new:
+    for entry in old.infolist():
+        new.writestr(entry, old.read(entry.filename))
+    new.writestr("customXml/padding.xml", b"<a>" + b" " * 3_000_000 + b"</a>")
+def opens(data, **limits):
+    with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0, limits=Limits(**limits)) as tools:
+        try:
+            tools.session().open(data, "made-up-limits.pptx")
+        except LimitError as error:
+            return error.setting
+    return "opened"
+got = [opens(deck), opens(deck, max_uncompressed_bytes=size - 1), opens(deck, max_uncompressed_bytes=size + 1),
+       opens(padded.getvalue()), opens(padded.getvalue(), max_compression_ratio=100_000)]
+assert got == ["opened", "max_uncompressed_bytes", "opened", "max_compression_ratio", "opened"], got
+for gone in ("ooxml_common.text", "ooxml_common.drawingml"):
+    assert importlib.util.find_spec(gone) is None, f"{gone} is still there"
+from ooxml_common.locales import EN_US, Locale
+assert isinstance(EN_US, Locale)
+with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as tools:
+    session = tools.session()
+    doc = session.open(deck, "made-up-pale.pptx")
+    def call(name, **arguments):
+        reply = tools.dispatch(session, name, arguments)
+        assert reply.ok, reply.to_json()
+        return reply
+    layout = next(l["name"] for l in call("describe", doc=doc).data["layouts"] if l["name"] == "Title Only")
+    slide = call("ppt_add_slide", doc=doc, layout=layout).created[0]
+    words = "Every room is open, clean and equipped, and the desk answers a question about a room on the same day."
+    reply = call("ppt_add_svg", doc=doc, slide=slide, svg=(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"><g id="card" transform="translate(60 130)" '
+        'style="display:flex; flex-direction:column; width:160px; height:60px; padding:8px; background:#F8FAFC">'
+        f'<text font-size="14">{words}</text></g></svg>')).to_json()
+    said = reply["data"]
+    assert len(said["overflow"]) == 1 and "edges" not in said, said
+    assert not reply.get("checks", {}).get("collisions"), reply["checks"]
+    past = call("check", doc=doc, slides=[slide]).data["collisions"]
+    assert len(past) == 1 and past[0]["detail"] == "edge" and past[0]["past"] > 2, past
+print("  limits ok: an application's own limits on an unpacked package hold, lower and higher; a card too small told",
+      "once by its reply and by check on #F8FAFC; ooxml-common without the measured tables")
 PY
   fi
 done

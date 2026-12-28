@@ -1,4 +1,0 @@
-- **The measured tables are no longer in the package:** `ooxml_common.text` (`metrics`, `kerning`, `fontmap`, `symbol_maps`, `symbol_fonts`, `recorded_symbol_faces`), `ooxml_common.drawingml` (`presets`, `preset_specs`, `preset_text_rects`, `pattern`) and the file `stylenames.json`. They are the sources the Rust core's data is generated from, and no released package read them. `ooxml_common.locales`, `raster`, `fonts`, `fonts.sfnt` and `units` stay as they are.
-
-  An application that imported one of these now gets `ModuleNotFoundError`. To find out, search your code: `grep -rnE "ooxml_common\.(text|drawingml)|ooxml_common import .*(text|drawingml)|stylenames\.json" <your code>`. No result means nothing changes for you.
-  Instead: none in Python. The Rust core measures text and draws shapes, patterns and symbols: use the agents' `render` and check tools, or docx2svg.
