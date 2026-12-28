@@ -45,6 +45,20 @@ it (`crates/ooxml-oracle/powerpoint/observations/text-spacing.json`, `end-l-unde
 - `usvg/src/text/layout.rs`: `collect_decoration_spans` adds the spacing to a decoration that ends
   with the chunk.
 
+### Only what a face lacks comes from another (round 81)
+
+Upstream draws a whole chunk in the fallback face where that face has all of its characters, gives
+up where the two faces shape other numbers of glyphs, and tries no later character once no face
+has the first one missing. Here each character a face lacks is asked for on its own, and only its
+cluster is taken from the face chosen for it (with its neighbours where the two faces join them
+into one); a character no face has keeps the text's own missing glyph.
+
+- `usvg/src/text/layout.rs`: `shape_text`'s loop, `missing_starts`, `missing_clusters`,
+  `replace_clusters`.
+- `usvg/src/text/mod.rs`, `parser/mod.rs`: `FallbackSelectionFn` is handed the text's `Font`, so a
+  selector can choose by the weight and style asked for. The default selector is upstream's;
+  `ooxml-raster`'s own (`crates/ooxml-raster/src/fallback.rs`) is the one used.
+
 ### Alpha-only blurs (Phase 4 R3, fix E)
 
 A blur whose colour channels are all zero (`in="SourceAlpha"`), or whose colour is not read

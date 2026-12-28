@@ -59,6 +59,11 @@ pub trait DrawingMeasure: Send + Sync {
     fn width(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>) -> f64;
     /// What kerning takes off the join of `left`'s last character and `right`'s first, px.
     fn kern_between(&self, left: &str, right: &str, size_pt: f64, style: Style, faces: Faces<'_>) -> f64;
+    /// The face `cluster` (`crate::script::clusters`) is measured in instead of the run's, which
+    /// lacks it: the face to draw it in. `None` where the run's own faces measure it.
+    fn fallback_face(&self, _cluster: &str, _faces: Faces<'_>) -> Option<&'static str> {
+        None
+    }
     /// The line box, in ems.
     fn line_height_ratio(&self, faces: Faces<'_>) -> f64;
     /// The first baseline's depth below the line box's top, in ems.

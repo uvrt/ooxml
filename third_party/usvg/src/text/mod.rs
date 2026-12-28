@@ -52,7 +52,8 @@ pub type FontSelectionFn<'a> =
 
 /// A shorthand for [FontResolver]'s fallback selection function.
 ///
-/// This function receives a specific character, a list of already used fonts,
+/// This function receives a specific character, the font specification of its text
+/// (patched in for ooxml), a list of already used fonts,
 /// and a font database. It should return the ID of a font that
 /// - is not any of the already used fonts
 /// - is as close as possible to the first already used font (if any)
@@ -62,7 +63,7 @@ pub type FontSelectionFn<'a> =
 /// fonts dynamically. See the documentation of [`FontSelectionFn`] for more
 /// details.
 pub type FallbackSelectionFn<'a> =
-    Box<dyn Fn(char, &[ID], &mut Arc<Database>) -> Option<ID> + Send + Sync + 'a>;
+    Box<dyn Fn(char, &Font, &[ID], &mut Arc<Database>) -> Option<ID> + Send + Sync + 'a>;
 
 /// A font resolver for `<text>` elements.
 ///
@@ -159,7 +160,7 @@ impl FontResolver<'_> {
     /// The default implementation searches through the entire `fontdb`
     /// to find a font that has the correct style and supports the character.
     pub fn default_fallback_selector() -> FallbackSelectionFn<'static> {
-        Box::new(|c, exclude_fonts, fontdb| {
+        Box::new(|c, _font, exclude_fonts, fontdb| {
             let base_font_id = exclude_fonts[0];
 
             // Iterate over fonts and check if any of them support the specified char.

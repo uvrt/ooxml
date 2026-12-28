@@ -159,6 +159,12 @@ impl TableMeasurer {
     /// the slot's face's coverage is unknown, the fallback has no row for the script or no
     /// measured advance, or the pack holds no advance for it.
     fn fallback(&self, cluster: &str, bold: bool, faces: Faces<'_>) -> Option<ScriptAdvance> {
+        self.answered(cluster, bold, faces).map(|(_, advance)| advance)
+    }
+
+    /// [`TableMeasurer::fallback`]'s advance, with the face the application falls back to
+    /// (`None`: the slot's own face has the cluster).
+    fn answered(&self, cluster: &str, bold: bool, faces: Faces<'_>) -> Option<(Option<&'static str>, ScriptAdvance)> {
         let order = self.glyph_fallback?;
         let script = fallback_cluster(cluster)?;
         let ch = cluster.chars().next()?;
@@ -169,7 +175,7 @@ impl TableMeasurer {
         let named = match script {
             FallbackScript::Emoji | FallbackScript::EmojiSequence | FallbackScript::EmojiFlag => {
                 // Windows draws emoji in Segoe UI Emoji in every face (emoji-probe.json)
-                return measured(order.for_script(script, Slot::Stated)?);
+                return fallen(order.for_script(script, Slot::Stated)?, ch, bold);
             }
             FallbackScript::Han | FallbackScript::Hangul => faces.east_asian,
             FallbackScript::Arabic | FallbackScript::Hebrew | FallbackScript::Thai | FallbackScript::Devanagari => {
@@ -179,17 +185,36 @@ impl TableMeasurer {
         };
         let slot = match named {
             None => Slot::Empty,
-            Some(face) => match covers(face, ch)? {
+            Some(face) => match covers(face, ch) {
                 // the face has it: its own advance (faces-scripts.bin), not its table's default
-                true => return script_advance(face, ch, bold),
-                false => Slot::Stated,
+                Some(true) => return script_advance(face, ch, bold).map(|advance| (None, advance)),
+                Some(false) => Slot::Stated,
+                // a face the pack has no row for, laid out from its file: the table read from it
+                None => match self.file_has(face, ch)? {
+                    true => return None,
+                    false => Slot::Stated,
+                },
             },
         };
-        match order.for_script(script, slot)? {
-            Fallback::Face(face) => script_advance(face, ch, bold),
-            other => measured(other),
-        }
+        fallen(order.for_script(script, slot)?, ch, bold)
     }
+
+    /// Whether the face laid out from a file for `family` (the bundle's, a deck's, an
+    /// application folder's) has `ch`, by the table read from the file once; `None` where the
+    /// name is not answered from a file.
+    fn file_has(&self, family: &str, ch: char) -> Option<bool> {
+        self.faces.as_ref()?.face(family).file_has(ch)
+    }
+}
+
+/// The face of `fallback` and its advance for `ch`, a cluster's first character; `None` where
+/// none is known.
+fn fallen(fallback: Fallback, ch: char, bold: bool) -> Option<(Option<&'static str>, ScriptAdvance)> {
+    let advance = match fallback {
+        Fallback::Face(face) => script_advance(face, ch, bold),
+        other => measured(other),
+    };
+    Some((Some(fallback.family()), advance?))
 }
 
 /// The advance a fallback gives a cluster outright ([`Fallback::Measured`]); bold unmeasured,
@@ -346,6 +371,10 @@ impl DrawingMeasure for TableMeasurer {
         }
     }
 
+    fn fallback_face(&self, cluster: &str, faces: Faces<'_>) -> Option<&'static str> {
+        self.answered(cluster, false, faces)?.0
+    }
+
     fn line_height_ratio(&self, _faces: Faces<'_>) -> f64 {
         DEFAULT_LINE_HEIGHT_RATIO
     }
@@ -457,6 +486,43 @@ mod tests {
         assert_eq!(em(&powerpoint, "🇳🇱", face("Calibri")), 0.975);
         assert!((em(&powerpoint, "☀", face("Calibri")) - 0.84375).abs() < 0.002);
         assert!((em(&powerpoint, "ж", face("Bauhaus 93")) - 0.725).abs() < 0.002);
+    }
+
+    /// `powerpoint/observations/symbol-fallback.json` (the Mac's): a line with an arrow its face
+    /// lacks is as wide as its own letters, kerned, and Times New Roman's arrow, one em, in every
+    /// style; a check mark is Segoe UI Symbol's. The face named is the one measured in, and none
+    /// where the run's face, laid out from its file, has the character.
+    #[test]
+    fn a_line_with_a_missing_character_is_its_own_width_and_the_fallback_glyphs() {
+        let powerpoint = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
+        let face = |latin| Faces {
+            latin: Some(latin),
+            ..Faces::default()
+        };
+        let em = 20.0 * PX_PER_PT;
+        for style in [Style::REGULAR, Style::BOLD, Style::ITALIC, Style::BOLD_ITALIC] {
+            for latin in ["Open Sans", "Raleway"] {
+                let width = |text: &str| powerpoint.width(text, 20.0, style, face(latin));
+                let own = width("Plan AV ") + width(" Two");
+                assert!((width("Plan AV → Two") - own - em).abs() < 1e-9, "{latin} {style:?}");
+                assert_eq!(powerpoint.fallback_face("→", face(latin)), Some("Times New Roman"));
+            }
+        }
+        let sans = face("Open Sans");
+        assert!((em * 0.75 - powerpoint.width("✓", 20.0, Style::REGULAR, sans)).abs() < em * 0.002);
+        assert_eq!(powerpoint.fallback_face("✓", sans), Some("Segoe UI Symbol"));
+        assert_eq!(powerpoint.fallback_face("😀", sans), Some("Segoe UI Emoji"));
+        // Yu Gothic is drawn from another face's file and measured by its own widths, bold too
+        let gothic = Faces {
+            east_asian: Some("Yu Gothic"),
+            ..sans
+        };
+        assert!((powerpoint.width("字", 20.0, Style::BOLD, gothic) - em).abs() < 1e-9);
+        for own in ["≤", "ж", "a"] {
+            assert_eq!(powerpoint.fallback_face(own, sans), None);
+        }
+        assert_eq!(powerpoint.fallback_face("→", face("Lato")), None);
+        assert_eq!(powerpoint.fallback_face("→", face("Calibri")), None);
     }
 
     /// `powerpoint/observations/symbol-font.json`: a private-use character is measured in the

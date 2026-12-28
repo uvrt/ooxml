@@ -1,7 +1,7 @@
 // Copyright 2022 the Resvg Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::num::NonZeroU16;
 use std::sync::Arc;
 
@@ -918,10 +918,10 @@ fn process_chunk(
         let tmp_glyphs = shape_text(
             &chunk.text,
             font,
+            &span.font,
             span.small_caps,
             span.apply_kerning,
             span.ligatures,
-            &span.font.variations,
             span.font_size.get(),
             span.font_optical_sizing,
             resolver,
@@ -1330,15 +1330,16 @@ impl DatabaseExt for Database {
 pub(crate) fn shape_text(
     text: &str,
     font: Arc<ResolvedFont>,
+    spec: &Font,
     small_caps: bool,
     apply_kerning: bool,
     ligatures: crate::Ligatures,
-    variations: &[crate::FontVariation],
     font_size: f32,
     font_optical_sizing: crate::FontOpticalSizing,
     resolver: &FontResolver,
     fontdb: &mut Arc<fontdb::Database>,
 ) -> Vec<Glyph> {
+    let variations = &spec.variations;
     let mut glyphs = shape_text_with_font(
         text,
         font.clone(),
@@ -1352,31 +1353,37 @@ pub(crate) fn shape_text(
     )
     .unwrap_or_default();
 
-    // Remember all fonts used for shaping.
-    let mut used_fonts = vec![font.id];
-
-    // Loop until all glyphs become resolved or until no more fonts are left.
-    'outer: loop {
-        let mut missing = None;
-        for glyph in &glyphs {
-            if glyph.is_missing() {
-                missing = Some(glyph.byte_idx.char_from(text));
-                break;
-            }
+    // patched in for ooxml: only the clusters the font lacks are taken from other fonts, each
+    // from the font chosen for the character it lacks; the others stay as they are. A character
+    // no font has keeps the font's missing glyph.
+    let mut pending: Vec<(char, Vec<ID>)> = Vec::new();
+    let mut missing = missing_clusters(&glyphs, text, font.id, fontdb);
+    for (_, c) in &missing {
+        if !pending.iter().any(|(p, _)| p == c) {
+            pending.push((*c, vec![font.id]));
         }
-
-        if let Some(c) = missing {
-            let fallback_font = match (resolver.select_fallback)(c, &used_fonts, fontdb)
-                .and_then(|id| fontdb.load_font(id, variations))
-            {
-                Some(v) => Arc::new(v),
-                None => break 'outer,
+    }
+    while !pending.is_empty() {
+        // The characters each font was chosen for.
+        let mut chosen: Vec<(ID, Vec<char>)> = Vec::new();
+        pending.retain_mut(|(c, tried)| {
+            let Some(id) = (resolver.select_fallback)(*c, spec, tried, fontdb) else {
+                return false;
             };
-
-            // Shape again, using a new font.
+            tried.push(id);
+            match chosen.iter_mut().find(|(other, _)| *other == id) {
+                Some((_, chars)) => chars.push(*c),
+                None => chosen.push((id, vec![*c])),
+            }
+            true
+        });
+        for (id, chars) in chosen {
+            let Some(fallback_font) = fontdb.load_font(id, variations) else {
+                continue;
+            };
             let fallback_glyphs = shape_text_with_font(
                 text,
-                fallback_font.clone(),
+                Arc::new(fallback_font),
                 small_caps,
                 apply_kerning,
                 ligatures,
@@ -1386,34 +1393,16 @@ pub(crate) fn shape_text(
                 fontdb,
             )
             .unwrap_or_default();
-
-            let all_matched = fallback_glyphs.iter().all(|g| !g.is_missing());
-            if all_matched {
-                // Replace all glyphs when all of them were matched.
-                glyphs = fallback_glyphs;
-                break 'outer;
-            }
-
-            // We assume, that shaping with an any font will produce the same amount of glyphs.
-            // This is incorrect, but good enough for now.
-            if glyphs.len() != fallback_glyphs.len() {
-                break 'outer;
-            }
-
-            // TODO: Replace clusters and not glyphs. This should be more accurate.
-
-            // Copy new glyphs.
-            for i in 0..glyphs.len() {
-                if glyphs[i].is_missing() && !fallback_glyphs[i].is_missing() {
-                    glyphs[i] = fallback_glyphs[i].clone();
-                }
-            }
-
-            // Remember this font.
-            used_fonts.push(fallback_font.id);
-        } else {
-            break 'outer;
+            let wanted: Vec<usize> = missing
+                .iter()
+                .filter(|(_, c)| chars.contains(c))
+                .map(|(start, _)| *start)
+                .collect();
+            replace_clusters(&mut glyphs, &fallback_glyphs, &wanted);
         }
+        let left: HashSet<usize> = missing_starts(&glyphs).collect();
+        missing.retain(|(start, _)| left.contains(start));
+        pending.retain(|(c, _)| missing.iter().any(|(_, m)| m == c));
     }
 
     // Warn about missing glyphs.
@@ -1430,6 +1419,84 @@ pub(crate) fn shape_text(
     }
 
     glyphs
+}
+
+/// Where the clusters of the missing glyphs start.
+fn missing_starts(glyphs: &[Glyph]) -> impl Iterator<Item = usize> + '_ {
+    glyphs
+        .iter()
+        .filter(|g| g.is_missing())
+        .map(|g| g.byte_idx.value())
+}
+
+/// Where the clusters with a missing glyph start, each with the character `font` lacks.
+///
+/// Patched in for ooxml.
+fn missing_clusters(
+    glyphs: &[Glyph],
+    text: &str,
+    font: ID,
+    fontdb: &Database,
+) -> Vec<(usize, char)> {
+    let missing: BTreeSet<usize> = missing_starts(glyphs).collect();
+    if missing.is_empty() {
+        return Vec::new();
+    }
+    let starts: BTreeSet<usize> = glyphs.iter().map(|g| g.byte_idx.value()).collect();
+    let mut asked: HashMap<char, bool> = HashMap::new();
+    let mut lacks = |c: char| *asked.entry(c).or_insert_with(|| !fontdb.has_char(font, c));
+    missing
+        .into_iter()
+        .filter_map(|start| {
+            let end = starts
+                .range(start + 1..)
+                .next()
+                .copied()
+                .unwrap_or(text.len());
+            let cluster = text.get(start..end)?;
+            let lacked = cluster.chars().find(|c| lacks(*c));
+            Some((start, lacked.or_else(|| cluster.chars().next())?))
+        })
+        .collect()
+}
+
+/// Puts `other`'s glyphs in place of `glyphs`' for the clusters starting at `wanted`: the same
+/// text shaped with two fonts, which may join it into other clusters, so what changes place is
+/// the least stretch of text around each that begins and ends a cluster in both. A stretch
+/// `other` lacks a glyph of stays.
+///
+/// Patched in for ooxml.
+fn replace_clusters(glyphs: &mut Vec<Glyph>, other: &[Glyph], wanted: &[usize]) {
+    let starts = |glyphs: &[Glyph]| -> BTreeSet<usize> {
+        glyphs.iter().map(|g| g.byte_idx.value()).collect()
+    };
+    let common: Vec<usize> = starts(glyphs)
+        .intersection(&starts(other))
+        .copied()
+        .collect();
+    let stretch = |start: usize| common.partition_point(|c| *c <= start);
+    let mut taken: BTreeMap<usize, Vec<Glyph>> =
+        wanted.iter().map(|w| (stretch(*w), Vec::new())).collect();
+    for glyph in other {
+        if let Some(stretch) = taken.get_mut(&stretch(glyph.byte_idx.value())) {
+            stretch.push(glyph.clone());
+        }
+    }
+    taken.retain(|_, stretch| !stretch.is_empty() && !stretch.iter().any(Glyph::is_missing));
+    let mut placed = BTreeSet::new();
+    let mut out = Vec::with_capacity(glyphs.len());
+    for glyph in glyphs.drain(..) {
+        let at = stretch(glyph.byte_idx.value());
+        match taken.get(&at) {
+            Some(stretch) => {
+                if placed.insert(at) {
+                    out.extend(stretch.iter().cloned());
+                }
+            }
+            None => out.push(glyph),
+        }
+    }
+    *glyphs = out;
 }
 
 /// Converts a text into a list of glyph IDs.

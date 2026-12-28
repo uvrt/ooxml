@@ -6,7 +6,8 @@
 //! `word-spacing` and `letter-spacing` as the layout says ([`Spread`]); a span in a face the
 //! drawing lacks drawn with each glyph at the layout's advance where the rules ask
 //! ([`GlyphPositions`]); a line's highlights; a run's private-use characters drawn in its
-//! symbol face ([`symbol_pieces`]).
+//! symbol face ([`symbol_pieces`]); a character the run's face lacks drawn in the face the
+//! layout measured it in, where the layout put it ([`by_face`]).
 //!
 //! Must not: decide where a line breaks, where it stands or how tall it is (the layout,
 //! `ooxml_drawingml::layout`, does).
@@ -21,7 +22,7 @@ use ooxml_drawingml::layout::{Dy, Spread};
 use ooxml_drawingml::text::TabStop;
 use ooxml_drawingml::units::PX_PER_PT;
 use ooxml_fonts::symbols::{symbol_face, translate, FALLBACK_FAMILIES};
-use ooxml_fonts::{bold_line_pt, font_family_value, CutName};
+use ooxml_fonts::{bold_line_pt, fallback_cluster, font_family_value, CutName, FallbackScript};
 use ooxml_scene::factor;
 use ooxml_scene::markup::{Attr, Element, Op, Sep, Tag, Value};
 use ooxml_text::letters;
@@ -374,7 +375,57 @@ fn measured<'a>(segment: &'a Segment<'_>, text: &'a str, painter: &Painter<'_>) 
     }
 }
 
-fn spans(segment: &Segment<'_>, scale: f64, painter: &Painter<'_>, default: f64) -> Vec<Span> {
+/// Whether a line holding `ch` is ordered from right to left somewhere: its letters are placed
+/// by the viewer, so it is not cut into chunks.
+fn right_to_left(ch: char) -> bool {
+    matches!(u32::from(ch), 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFE | 0x10800..=0x10FFF | 0x1E800..=0x1EFFF)
+}
+
+/// `text`, set in `p`, cut where the face its letters are measured in changes
+/// ([`ooxml_text::DrawingMeasure::fallback_face`]), each piece with that face (`None`: the run's
+/// own); East Asian text is left whole, its run names the face it falls back to
+/// (`ooxml_slides_render::lower::faces`).
+fn by_face(text: &str, p: &RunProperties, painter: &Painter<'_>) -> Vec<(Option<&'static str>, String)> {
+    let mut out: Vec<(Option<&'static str>, String)> = Vec::new();
+    for letter in letters(text) {
+        let face = clusters(letter)
+            .next()
+            .filter(|c| !matches!(fallback_cluster(c), Some(FallbackScript::Han | FallbackScript::Hangul)))
+            .and_then(|c| painter.measurer.fallback_face(c, faces(p)));
+        match out.last_mut() {
+            Some((last, piece)) if *last == face => piece.push_str(letter),
+            _ => out.push((face, letter.to_owned())),
+        }
+    }
+    out
+}
+
+/// The pieces of `text` by the face that draws them ([`by_face`]), each with the names it falls
+/// back through: the face it is measured in ahead of `chain`.
+fn pieces_by_face<'a>(
+    (chain, text): (Vec<Option<&'a str>>, String),
+    p: &RunProperties,
+    painter: &Painter<'_>,
+) -> Vec<(Vec<Option<&'a str>>, String)> {
+    if text.chars().all(plain_latin) {
+        return vec![(chain, text)];
+    }
+    let pieces = by_face(&text, p, painter);
+    if pieces.iter().all(|(face, _)| face.is_none()) {
+        return vec![(chain, text)];
+    }
+    pieces
+        .into_iter()
+        .map(|(face, piece)| {
+            let own = chain.iter().copied();
+            (face.map(Some).into_iter().chain(own).collect(), piece)
+        })
+        .collect()
+}
+
+/// `segment`'s spans; `whole`: its line is not cut where a face lacks a character
+/// ([`right_to_left`]).
+fn spans(segment: &Segment<'_>, scale: f64, painter: &Painter<'_>, default: f64, whole: bool) -> Vec<Span> {
     let p = segment.properties;
     let jpan = painter.jpan_fallback_font.as_deref();
     let stood_for = mapped_symbol_face(p.font_family.as_deref(), painter).is_some();
@@ -407,8 +458,15 @@ fn spans(segment: &Segment<'_>, scale: f64, painter: &Painter<'_>, default: f64)
     ];
     chains
         .into_iter()
-        .map(|(fonts, text)| {
-            let chain: Vec<Option<&str>> = fonts.unwrap_or_else(|| own.to_vec());
+        .map(|(fonts, text)| (fonts.unwrap_or_else(|| own.to_vec()), text))
+        .flat_map(|piece| {
+            if stood_for || whole {
+                vec![piece]
+            } else {
+                pieces_by_face(piece, p, painter)
+            }
+        })
+        .map(|(chain, text)| {
             let names: Vec<&str> = chain.iter().flatten().copied().collect();
             let family = if stood_for {
                 font_family_value(&names, &painter.font_mapping)
@@ -728,12 +786,13 @@ pub fn render_line(
     let honour_tabs = line.anchor == "start" && pieces.iter().any(Option::is_none);
     let last_tab = pieces.iter().rposition(Option::is_none);
     let end = pieces.len().saturating_sub(1);
+    let whole = segments.iter().any(|s| s.text.chars().any(right_to_left));
     let planned: Vec<Option<(Segment<'_>, Vec<Span>)>> = pieces
         .into_iter()
         .enumerate()
         .map(|(k, p)| {
             p.map(|s| {
-                let mut sp = spans(&s, line.scale, painter, line.default_size);
+                let mut sp = spans(&s, line.scale, painter, line.default_size, whole);
                 let spread = line.spread.filter(|_| last_tab.is_none_or(|t| k > t));
                 let spacing = s.properties.letter_spacing();
                 space_spans(&mut sp, spacing, spread);

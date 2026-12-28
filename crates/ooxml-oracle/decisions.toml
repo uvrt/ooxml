@@ -571,6 +571,10 @@ id = "svg-turns-told-2026-12-28"
 reason = "ppt_add_svg's definition says that rotate(angle cx cy) turns a shape or group about a point and that a text turned back in it stays level, which it did already; round 81, lane outlines, main's ruling"
 
 [[decision]]
+id = "symbol-fallback-2026-12-28"
+reason = "a character a slide's face lacks is drawn alone in the face it is measured in, in the run's weight and slant, where the layout put it; the characters around it keep their face (0.1 and later drew the whole line in the first face loaded that had them all). 56 symbols (arrows ← ↑ → ↓, squares, triangles, circles, box lines) fall back to Times New Roman, measured in PowerPoint for the Mac 16.106 only (powerpoint/observations/symbol-fallback.json); what Windows PowerPoint draws them in is open, so this is not a rule of Windows' and gives way to a Windows measurement (fallback-follows-windows-2026-12-03). Whether a face laid out from its file has a character is read from that file. Among other faces the raster takes the one in the text's style, then the nearest weight, then by name, whatever order they were loaded in; round 81, lane fallback, main's ruling"
+
+[[decision]]
 id = "symbol-font-sym-2026-12-15"
 reason = "a run's private-use characters are drawn in its a:sym face and only there (its own missing glyph where it lacks one; an absent a:sym face a missing box; without a:sym the latin face, no fallback); other characters ignore a:sym (powerpoint/observations/symbol-font.json, probes/symbol_font_probe.py, Mac PowerPoint 16.106; Windows unmeasured); check missing_glyphs and render warnings list a private-use character its face lacks; production round 66 T2, main's r66-sym ruling"
 

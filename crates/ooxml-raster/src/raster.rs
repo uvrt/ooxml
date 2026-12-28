@@ -238,10 +238,15 @@ fn usvg_options<'a>(
 ) -> Result<usvg::Options<'a>, RasterError> {
     let fit = options.fit;
     let database = fonts.database();
-    let font_resolver = options
-        .withheld
-        .as_ref()
-        .map_or_else(usvg::FontResolver::default, |w| w.resolver(&database));
+    let font_resolver = usvg::FontResolver {
+        select_font: options
+            .withheld
+            .as_ref()
+            .map_or_else(usvg::FontResolver::default_font_selector, |w| {
+                w.font_selector(&database)
+            }),
+        select_fallback: fonts.fallback().boxed(),
+    };
     Ok(usvg::Options {
         dpi: 0.0,
         font_family: fonts.default_family().to_owned(),

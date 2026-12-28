@@ -27,7 +27,7 @@
 //! And a drawing's text as the outlines resvg draws it ([`outlines`]), from the same parse.
 //!
 //! Must not: write SVG beyond the outlined texts, or rewrite it beyond those passes' pictures and the held pictures' ids, choose a face itself (resvg's database does, as in
-//! Python; a text docx2svg's drawing plan draws without some files is chosen for in the set
+//! Python; a character that face lacks is drawn as [`fonts::Families::fallback`] says; a text docx2svg's drawing plan draws without some files is chosen for in the set
 //! less those, [`Withheld`]), hold state between drawings beyond the [`FontSet`] its caller keeps, or depend
 //! on an interpreter lock: every value here is `Send + Sync`.
 #![forbid(unsafe_code)]
@@ -36,6 +36,10 @@ pub mod backdrop;
 pub mod budget;
 mod data_uri;
 mod error;
+mod fallback;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod fallback_tests;
 pub mod fonts;
 pub mod icc;
 pub mod inline;
