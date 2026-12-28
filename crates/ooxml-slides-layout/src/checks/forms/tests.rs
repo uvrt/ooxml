@@ -145,3 +145,22 @@ fn a_turned_shape_is_over_a_placeholder_only_where_it_is_drawn() {
         assert_eq!(told(under, bar(100, 120, fill)), 1, "through it");
     }
 }
+
+/// A turned arrow in the empty part of a content placeholder is not over its text; one at the letters is.
+#[test]
+fn a_turned_arrow_is_held_against_a_placeholders_letters() {
+    let words = "Copy the forms of the year";
+    let content = shape(2, "rect", [100, 100, 300, 80], "<a:noFill/>", words)
+        .replace("<p:nvPr/>", "<p:nvPr><p:ph idx=\"1\"/></p:nvPr>")
+        // (an empty paragraph after the text is part of its area)
+        .replace("</a:p></p:txBody>", "</a:p><a:p/><a:p/></p:txBody>");
+    let fill = "<a:solidFill><a:srgbClr val=\"156082\"/></a:solidFill>";
+    let told = |y: i64, turn: &str| {
+        let arrow = shape(3, "rightArrow", [230, y, 40, 24], fill, "").replace("<a:xfrm>", turn);
+        let found = crate::checks::tests::report(&deck("", &(content.clone() + &arrow)), 0);
+        found.0.problems.len()
+    };
+    let turned = "<a:xfrm rot=\"2700000\">";
+    // (an upright one is judged by the text's whole area, as before)
+    assert_eq!([told(128, turned), told(96, turned), told(128, "<a:xfrm>")], [0, 1, 1]);
+}
