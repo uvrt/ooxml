@@ -426,11 +426,11 @@ impl<'a> Builder<'a> {
                 start /= total;
                 value /= total;
             }
-            if !self.stacked("standard") {
-                start = self.bar_base(scale);
-                value -= start;
-            }
-            let end = start + value;
+            let (start, end) = if self.stacked("standard") {
+                (start, start + value)
+            } else {
+                (self.crossing_value(scale), value)
+            };
             let middle = (scale.foot(start, end) + end) / 2.0;
             return Some(((x, self.value_to_y(rect, middle, scale), "centre"), None));
         }

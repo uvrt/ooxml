@@ -47,7 +47,7 @@ impl Builder<'_> {
         let centre_y = (shape.top + shape.bottom) / 2.0;
         // the way the bar runs (chart-negative-2026-12-28): a stacked one from nought by its sign
         let stacked = self.stacked("clustered");
-        let from = if stacked { 0.0 } else { self.bar_base(scale) };
+        let from = if stacked { 0.0 } else { self.crossing_value(scale) };
         let forward = (value >= from) != scale.reversed;
         let position = match position.as_str() {
             // (Office changes these two of lying stacked bars under nought)
@@ -179,7 +179,7 @@ impl Builder<'_> {
             }
             (start, start + value)
         } else {
-            (self.bar_base(scale), value)
+            (self.crossing_value(scale), value)
         };
         let start = scale.foot(start, end);
         Some(if horizontal {

@@ -147,7 +147,7 @@ impl<'a> Builder<'a> {
         let cluster = bar_size + step * (slots_f - 1.0);
         let percent = grouping == "percentStacked";
         let totals = if percent { Some(percent_totals(series)) } else { None };
-        let base = self.bar_base(scale);
+        let base = self.crossing_value(scale);
         let mut spots: Vec<Vec<ErrorSpot>> = vec![Vec::new(); series.len()];
         if self.draws_a_scene() {
             self.group.prisms = Some(Vec::new());
@@ -220,7 +220,7 @@ impl<'a> Builder<'a> {
         let stacked = self.stacked("standard");
         let percent = self.grouping_or("standard") == "percentStacked";
         let totals = if percent { Some(percent_totals(series)) } else { None };
-        let foot = self.bar_base(scale);
+        let foot = self.crossing_value(scale);
         let mut bases = vec![0.0; categories.len()];
         let mut errors: Vec<Vec<ErrorSpot>> = Vec::new();
         for item in series {
@@ -493,15 +493,8 @@ impl<'a> Builder<'a> {
         self.rect(shape, fill, outline, "rect");
     }
 
-    /// Where bars start: the category axis' crossing value.
-    pub fn bar_base(&self, scale: Scale) -> f64 {
-        if self.draws_a_scene() {
-            return 0.0;
-        }
-        self.crossing_value(scale)
-    }
-
-    /// The value the category axis crosses at.
+    /// The value the category axis crosses at, where bars and areas start: in three dimensions too
+    /// (chart-negative-2026-12-28, `label-col3D-*` and `label-bar3D-*`).
     pub(super) fn crossing_value(&self, scale: Scale) -> f64 {
         let axis = self
             .axis_for(0)

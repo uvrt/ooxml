@@ -10,7 +10,7 @@ use super::Laid;
 use crate::rules::{ChartRules, FirstBaseline, POWERPOINT, WORD};
 use ooxml_drawingml::drawable::{Colour, Element, Fill, GradientFill, GradientStop, Shape};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const POWERPOINTS: &str = include_str!("../../../ooxml-oracle/powerpoint/observations/chart-negative.json");
 const WORDS: &str = include_str!("../../../ooxml-oracle/word/observations/chart-negative-word.json");
@@ -425,6 +425,25 @@ fn what_a_chart_leaves_out_is_read_by_who_wrote_the_file() {
         }
         assert!(writers >= least, "{writers} writers");
     }
+}
+
+/// Columns in three dimensions rise from where their axis crosses too (`label-col3D-None-0-min`):
+/// all from one line where that is the minimum.
+#[test]
+fn columns_in_three_dimensions_start_where_the_axis_crosses() {
+    let observed: Value = serde_json::from_str(POWERPOINTS).unwrap_or_else(|e| panic!("{e}"));
+    let feet = |crosses: &str| {
+        let case = serde_json::json!({ "crosses": crosses });
+        let get = |key: &str| said(&case, &observed["spec"], key).clone();
+        let flat = part(&get).unwrap_or_else(|| panic!("{crosses}"));
+        let view = r#"<c:view3D><c:rotX val="15"/><c:rotY val="20"/><c:rAngAx val="1"/></c:view3D><c:plotArea>"#;
+        let deep = flat.replace("barChart", "bar3DChart").replacen("<c:plotArea>", view, 1);
+        let laid = laid_as(&deep, &POWERPOINT, SIZE, &ooxml_numfmt::EN_US, false);
+        let fronts = shapes(&laid).filter(|s| hex(s.fill.as_ref()) == SERIES[0]);
+        let feet: BTreeSet<String> = fronts.map(|s| format!("{:.0}", edges(s)[3])).collect();
+        feet.len()
+    };
+    assert_eq!((feet("min"), feet("autoZero")), (1, 3));
 }
 
 /// Seen on the captures (`fill-gradient-*`, `fill-pattern-*`, `ext-*`): what a fill that is no
