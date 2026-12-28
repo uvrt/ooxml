@@ -241,12 +241,7 @@ fn numbers_are_powerpoints_for_each_region() {
                 .map(|t| tight(t))
                 .collect();
             assert!(ours.len() > 8, "{case} {region}: {ours:?}");
-            // -0.25 at one decimal: PowerPoint's -0.3, ours -0.2 (halves to even), in every locale
-            let halved = |t: &str| case == "one-decimal" && t.replace(',', ".") == "-0.2";
-            let other: Vec<_> = ours
-                .iter()
-                .filter(|t| !theirs.contains(t.as_str()) && !halved(t))
-                .collect();
+            let other: Vec<_> = ours.iter().filter(|t| !theirs.contains(t.as_str())).collect();
             assert!(other.is_empty(), "{case} {region}: {other:?} / {theirs}");
         }
     }

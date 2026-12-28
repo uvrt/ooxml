@@ -17,7 +17,7 @@ use ooxml_base::pynum::{py_max, py_min};
 use ooxml_drawingml::drawable::{Colour, Fill};
 use ooxml_drawingml::source;
 use ooxml_drawingml::text::TextBody;
-use ooxml_numfmt::{format_number, shows_date};
+use ooxml_numfmt::{format_axis_number, format_number, format_serial_in_region, shows_date};
 use std::sync::Arc;
 
 /// Whether an outline is stated as `a:noFill`.
@@ -207,9 +207,8 @@ impl<'a> Builder<'a> {
         // (a scatter's x, plain whatever format they state: chart-combined-plots-2026-12-26)
         if let (None, Some(xs)) = (&source.category_values, &source.x_values) {
             for (name, x) in names.iter_mut().zip(xs) {
-                let x = x.map(ooxml_numfmt::CellValue::Number);
-                if let Some(x) = x.and_then(|x| ooxml_numfmt::cell_text(x, None, self.locale, false)) {
-                    *name = x;
+                if let Some(x) = *x {
+                    *name = self.number_text(x, None);
                 }
             }
             return names;
@@ -229,23 +228,21 @@ impl<'a> Builder<'a> {
                 .flatten()
                 .filter(|c| !c.is_empty())
                 .or_else(|| source.category_format_code.clone());
-            let text = if shows_date(code.as_deref(), value) {
-                let written = match self.rules.region_dates {
-                    true => ooxml_numfmt::format_serial_in_region,
-                    false => ooxml_numfmt::format_serial,
-                };
-                match written(value, code.as_deref(), self.locale, self.chart.date1904) {
-                    Some(text) => text,
-                    None => continue,
-                }
-            } else {
-                format_number(value, code.as_deref(), self.locale)
-            };
             if let Some(name) = names.get_mut(index) {
-                *name = text;
+                *name = self.number_text(value, code.as_deref());
             }
         }
         names
+    }
+
+    /// `value` as a label or a name shows it through `code`: a date as the computer's region
+    /// writes it, where the document's rules say so.
+    pub fn number_text(&self, value: f64, code: Option<&str>) -> String {
+        let date1904 = self.chart.date1904;
+        let day = (self.rules.region_dates && shows_date(code, value))
+            .then(|| format_serial_in_region(value, code, self.locale, date1904))
+            .flatten();
+        day.unwrap_or_else(|| format_number(value, code, self.locale, date1904))
     }
 
     /// The axis the plot's `position`th `c:axId` names.
@@ -371,21 +368,22 @@ impl<'a> Builder<'a> {
 
     /// Each major tick's value and text.
     pub fn tick_texts(&self, scale: Scale, axis: Option<&Axis>) -> Vec<(f64, String)> {
-        let mut code = self.axis_format(axis);
-        if self.grouping_or("") == "percentStacked" {
-            code = Some("0%".into());
-        }
-        let values = tick_values(scale);
+        // shares are per cent, unless the axis has a code of its own
+        let own = axis.is_some_and(|a| a.number_format_source_linked == Some(false));
+        let code = if self.grouping_or("") == "percentStacked" && !own {
+            Some("0%".into())
+        } else {
+            self.axis_format(axis)
+        };
+        let mut values = tick_values(scale);
         if values.is_empty() {
-            return vec![(
-                scale.minimum,
-                format_number(scale.minimum, code.as_deref(), self.locale),
-            )];
+            values.push(scale.minimum);
         }
-        values
-            .into_iter()
-            .map(|v| (v, format_number(v, code.as_deref(), self.locale)))
-            .collect()
+        let text = |v: f64| {
+            let shown = rounded_tick(v, scale);
+            format_axis_number(shown, code.as_deref(), self.locale, self.chart.date1904)
+        };
+        values.into_iter().map(|v| (v, text(v))).collect()
     }
 
     fn axis_format(&self, axis: Option<&Axis>) -> Option<String> {
@@ -461,6 +459,19 @@ pub(crate) fn min_max(values: &[f64]) -> (f64, f64) {
         .iter()
         .skip(1)
         .fold((first, first), |(lo, hi), v| (py_min(lo, *v), py_max(hi, *v)))
+}
+
+/// A tick to the fifteen digits its scale's farther end has: steps of 0.2 from -1 meet 0, and
+/// steps of 123.456789 from -617.28395 end at -0.000005, as PowerPoint writes them.
+fn rounded_tick(value: f64, scale: Scale) -> f64 {
+    let reach = scale.minimum.abs().max(scale.maximum.abs());
+    #[allow(clippy::cast_possible_truncation)]
+    let digit = 10f64.powi(reach.log10().floor() as i32 - 14);
+    if digit.is_normal() {
+        (value / digit).round() * digit
+    } else {
+        value
+    }
 }
 
 /// The major ticks' values.

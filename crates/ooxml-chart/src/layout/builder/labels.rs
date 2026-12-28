@@ -19,7 +19,6 @@ use ooxml_base::pynum::{py_max, py_min};
 use ooxml_drawingml::drawable::{Fill, Paragraph, ParagraphProperties, RunProperties, TextBody, TextRun};
 use ooxml_drawingml::source;
 use ooxml_drawingml::text::RunProperties as SourceRun;
-use ooxml_numfmt::format_number;
 
 /// Where a data label stands: the point, and how it sits against it.
 pub(crate) type Anchor = (f64, f64, &'static str);
@@ -287,11 +286,11 @@ impl<'a> Builder<'a> {
         }
         if labels.show_value {
             let code = labels.number_format.as_deref().or(item.format_code.as_deref());
-            parts.push(format_number(value, code, self.locale));
+            parts.push(self.number_text(value, code));
         }
         if labels.show_bubble_size {
             if let Some(size) = bubble {
-                parts.push(format_number(size, labels.number_format.as_deref(), self.locale));
+                parts.push(self.number_text(size, labels.number_format.as_deref()));
             }
         }
         LabelText::plain(Self::with_range(labels, item, point, parts).join("\n"))
@@ -299,7 +298,7 @@ impl<'a> Builder<'a> {
 
     fn percent_text(&self, value: f64, point: usize, totals: &[f64]) -> String {
         let total = totals.get(point).copied().unwrap_or(0.0);
-        format_number(if total != 0.0 { value / total } else { 0.0 }, Some("0%"), self.locale)
+        self.number_text(if total != 0.0 { value / total } else { 0.0 }, Some("0%"))
     }
 
     /// The parts with the label range's text joined before them.
@@ -338,7 +337,7 @@ impl<'a> Builder<'a> {
             )]]));
         };
         let code = labels.number_format.as_deref().or(item.format_code.as_deref());
-        let value_text = value.map(|v| format_number(v, code, self.locale));
+        let value_text = value.map(|v| self.number_text(v, code));
         let category = categories.get(point).cloned();
         let field = |name: &str| -> Option<String> {
             match name {
@@ -347,7 +346,7 @@ impl<'a> Builder<'a> {
                 "SERIESNAME" => item.name.clone(),
                 "CATEGORYNAME" | "XVALUE" => category.clone(),
                 "PERCENTAGE" => percent.clone(),
-                "BUBBLESIZE" => bubble.map(|b| format_number(b, labels.number_format.as_deref(), self.locale)),
+                "BUBBLESIZE" => bubble.map(|b| self.number_text(b, labels.number_format.as_deref())),
                 _ => None,
             }
         };

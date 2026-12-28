@@ -15,6 +15,21 @@ fn deck() -> Deck {
     Deck::read(Package::open(Arc::from(SAMPLE), &Limits::default()).unwrap()).unwrap()
 }
 
+/// What `of` finds of the first slide, its bodies and tables fitted.
+pub(super) fn report_of<T>(
+    deck: &Deck,
+    of: impl Fn(&Fitting<'_>, &ResolvedSlide, &SheetContext<'_>, &[TextFit], &[TableFit]) -> T,
+) -> T {
+    let entry = &deck.slides()[0];
+    let office = ooxml_fonts::testing::repo_office();
+    let measure = deck_measure(&FaceMemo::default().resolver(deck, office), office);
+    let fitting = Fitting::new(deck, entry, Clock::from_unix(0), &measure, office);
+    let slide = resolve_slide(deck, office, entry).unwrap().unwrap();
+    let sheet = SheetContext::new(deck, office, &entry.part).unwrap().unwrap();
+    let (texts, tables) = fit_bodies_and_tables(&fitting, &slide);
+    of(&fitting, &slide, &sheet, &texts, &tables)
+}
+
 pub(super) fn report(deck: &Deck, at: usize) -> (SlideReport, Vec<EmptyPlaceholder>) {
     let entry = &deck.slides()[at];
     let measure = deck_measure(
@@ -78,7 +93,7 @@ fn item(path: usize, order: usize, bounds: Rect) -> Item {
 fn two_texts_that_overlap_collide_once_unless_one_sits_on_an_opaque_shape() {
     let a = item(0, 0, (0.0, 0.0, 200_000.0, 200_000.0));
     let b = item(1, 1, (100_000.0, 100_000.0, 300_000.0, 300_000.0));
-    let found = collisions(&[a.clone(), b.clone()], false);
+    let found = collisions(&[a.clone(), b.clone()], false, None);
     assert_eq!(
         found,
         [Problem::Overlap {
@@ -94,7 +109,7 @@ fn two_texts_that_overlap_collide_once_unless_one_sits_on_an_opaque_shape() {
         bounds: (0.0, 0.0, 400_000.0, 400_000.0),
         ..a
     };
-    assert!(collisions(&[banner, b], false).is_empty());
+    assert!(collisions(&[banner, b], false, None).is_empty());
 }
 
 #[test]
@@ -108,9 +123,9 @@ fn with_boxes_two_text_boxes_whose_boxes_overlap_where_their_text_does_not_colli
         region: Some((350_000.0, 0.0, 400_000.0, 100_000.0)),
         ..item(1, 1, (200_000.0, 0.0, 400_000.0, 100_000.0))
     };
-    assert!(collisions(&[a.clone(), b.clone()], false).is_empty());
+    assert!(collisions(&[a.clone(), b.clone()], false, None).is_empty());
     assert_eq!(
-        collisions(&[a, b], true),
+        collisions(&[a, b], true, None),
         [Problem::Overlap {
             detail: Overlap::Box,
             shape: vec![1],
@@ -142,7 +157,7 @@ fn a_shape_over_a_placeholder_holding_text_and_a_line_through_text_are_reported(
         route: Some(vec![(50_000.0, -10_000.0), (50_000.0, 300_000.0)]),
         ..item(2, 2, (50_000.0, -10_000.0, 50_000.0, 300_000.0))
     };
-    let found = collisions(&[title, picture, line], false);
+    let found = collisions(&[title, picture, line], false, None);
     assert_eq!(found.len(), 2, "{found:?}");
     assert!(
         matches!(&found[0], Problem::Overlap { detail: Overlap::Placeholder, shape, other, .. }

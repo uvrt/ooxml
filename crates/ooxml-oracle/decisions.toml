@@ -103,6 +103,10 @@ id = "chart-negative-bar-labels-2026-12-09"
 reason = "a negative horizontal bar's outside-end label stands left of the bar, as PowerPoint draws it (powerpoint/observations/chart-rules-powerpoint.json, labels-bar-default); lane ph4-r3, measured"
 
 [[decision]]
+id = "chart-numbers-2026-12-27"
+reason = "a chart's labels, names and axis numbers are written as PowerPoint and Word 16.106 write them (powerpoint/observations/chart-numbers.json; word/observations/chart-numbers-word.json): through a cell's formatter, commas and dates too, nothing where a cell shows ####; General in eleven characters, in nine with the sign along an axis; an axis of shares in its own code where that is not linked to the values, else per cent; 0.3.10 wrote General in six digits, a date's serial in labels and every axis of shares per cent; lane numfmt, main's approval"
+
+[[decision]]
 id = "chart-point-markers-2026-12-26"
 reason = "in line, scatter and radar charts a data point's c:marker draws its own marker and its c:spPr the line that ends at it, each taking from the series or the automatic look what it leaves out; the only series of a chart takes the accents by point unless varyColors is 0; a series' or point's line with a colour and no width has that line's automatic width, 1.5 pt, a marker's outline 0.5 pt, where a bar's outline, whose automatic look is no line, has a shape's 0.75 pt (chart-line-default-width-2026-12-08); an automatic marker is the series' accent, not its line's colour; a line chart's label stands where c:dLblPos says and off its own point's marker (powerpoint/observations/chart-point-markers.json; Word the same); 0.3.10 drew every point as its series and every line chart label at the right; round 80, lane markers, main's approval"
 
@@ -281,6 +285,10 @@ reason = "ppt_follow_sample: a restack that writes a copy is reported, the fewes
 [[decision]]
 id = "follow-revision-duplicate-2026-12-25"
 reason = "ppt_follow_sample follows a revision that is a duplicate of the slide the copies were made from: the duplicate's own record names it (UVRT_SAMPLE, with from: up to 16 slides the sample came from), and was names it where nothing does; told by the slides' ids, never by what is on them; the sample's other versions in the copies' deck are not taken for copies unless named (0.1 compared nothing and overwrote them; round 79); main's ruling 2026-12-25"
+
+[[decision]]
+id = "form-edge-collisions-2026-12-28"
+reason = "a deck's collisions tell a text's letters crossed by the drawn outline of any form without a fill (detail line, as a straight line's) or lying across a filled form's edge (detail edge), by the form's own path, stroke and turns; what an opaque shape between form and text hides is not told, of a straight line neither; a filled edge under 1.5:1 with what is behind it and a line under 1.1:1 are not told; one form across more than 3 texts is one entry with others and the longest crossing; round 81, lane outlines, main's ruling"
 
 [[decision]]
 id = "formulas-calculated-2026-12-22"
@@ -557,6 +565,10 @@ reason = "ppt_add_svg wraps text at its inline-size in a text box as wide, the f
 [[decision]]
 id = "svg-to-shapes-2026-12-25"
 reason = "ppt_add_svg makes a drawing written as SVG into a slide's own shapes: a rect, circle, line, path or text the preset, line, freeform or text box it is, a g with an id a group, text centred over a shape that shape's text, a hex equal to one theme colour that theme colour; each id names its shape and is a $ref for later ops, an id used twice none, and what is not made is said by element; 0.1 kept an SVG as a picture only, as ppt_add_picture still does; asked by the user 2026-12-24 (round 75)"
+
+[[decision]]
+id = "svg-turns-told-2026-12-28"
+reason = "ppt_add_svg's definition says that rotate(angle cx cy) turns a shape or group about a point and that a text turned back in it stays level, which it did already; round 81, lane outlines, main's ruling"
 
 [[decision]]
 id = "symbol-fallback-2026-12-28"

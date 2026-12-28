@@ -226,6 +226,15 @@ impl Placement {
         Some((a0, b0, a1, b1))
     }
 
+    /// Points of its frame (EMU from its top-left corner) as drawn on the slide: turned with it and
+    /// carried out through its groups.
+    #[must_use]
+    pub fn on_slide(&self, points: &[Point]) -> Option<Vec<Point>> {
+        let f = self.frame.as_ref()?;
+        let points: Vec<Point> = points.iter().map(|&(x, y)| (f.x + x, f.y + y)).collect();
+        Some(self.to_slide(turn(&points, f, self.own.as_ref())))
+    }
+
     /// A connector's or line's drawn path on the slide; `None` for any other member (a
     /// connector with no line preset draws its frame).
     #[must_use]

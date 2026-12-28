@@ -6,6 +6,8 @@
 //! - `number-text-excel-en_US.json`: Excel started in en_US and English for the run; the
 //!   formatter under its default locale (en-US), compared exactly.
 //! - `fraction-excel-en_US.json` (`fraction_probe.py`): fraction codes, the same way.
+//! - `number-commas-excel-en_US.json` (`number_commas_probe.py`): commas before the point, after
+//!   the last digit and among literals, and `General`, the same way.
 //! - `number-text-excel.json`: the machine's nl_BE; the formatter under nl-BE (its
 //!   separators, day-month-year, Dutch date names). Excel writes logical values and errors in
 //!   its interface language and the formatter in en-US (as Excel did under en_US), so the
@@ -13,7 +15,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::indexing_slicing)]
 
-use ooxml_numfmt::{cell_text, CellValue, Locale};
+use ooxml_numfmt::{cell_text, format_axis_number, format_number, CellValue, Locale, EN_US};
 use serde_json::Value;
 use std::path::Path;
 
@@ -48,10 +50,84 @@ fn fractions_show_what_excel_shows_in_en_us() {
     });
 }
 
+/// Commas by where they stand, and `General` over many sizes: `number_commas_probe.py`'s made-up
+/// values, Excel in en_US.
+#[test]
+fn commas_scale_as_excel_scales_them() {
+    compare("number-commas-excel-en_US.json", "en_US", &Locale::default(), |s| {
+        s.to_owned()
+    });
+}
+
 #[test]
 fn cell_text_shows_what_excel_shows_in_nl_be() {
     let locale = Locale::new(',', '.', "dmy", "nl-BE", ';').unwrap();
     compare("number-text-excel.json", "nl_BE", &locale, en_us);
+}
+
+/// PowerPoint's labels, names and numbers along axes (`chart_numbers_probe.py`, PowerPoint in
+/// en_US), read off its PDF: the spaces that only pad are not compared. Word's are the same.
+#[test]
+fn chart_numbers_show_what_powerpoint_and_word_show() {
+    let read = |name: &str| -> Value {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(name);
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    };
+    let observed = read("powerpoint/observations/chart-numbers.json");
+    let word = read("word/observations/chart-numbers-word.json");
+    let words = word["charts"].as_object().unwrap();
+    assert_eq!(words.len(), 6);
+    for (name, shown) in words {
+        assert_eq!(shown, &observed["charts"][name]["shown"], "{name}");
+    }
+    let texts = |of: &Value| -> Vec<String> {
+        of.as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t.as_str().unwrap().replace(' ', ""))
+            .collect()
+    };
+    let number = |v: &Value| v.as_f64().unwrap();
+    let mut wrong = Vec::new();
+    let (mut labels, mut ticks) = (0, 0);
+    // (their last step misses the axis' end by the doubles' last digits)
+    let unended = ["long-step-millions", "start-hundred-thousand"];
+    for (name, chart) in observed["charts"].as_object().unwrap() {
+        if unended.iter().any(|u| name.ends_with(u)) {
+            continue;
+        }
+        let label = |v: &Value, code: &str| format_number(number(v), Some(code), &EN_US, false);
+        let ours: Vec<String> = if let Some(rows) = chart["rows"].as_array() {
+            labels += rows.len();
+            rows.iter().map(|r| label(&r[0], r[1].as_str().unwrap())).collect()
+        } else if let (Some(points), Some(code)) = (chart["points"].as_array(), chart["code"].as_str()) {
+            let each = points.iter().map(|p| match p.as_array() {
+                Some(xy) => format!("{}|{}", label(&xy[0], code), label(&xy[1], code)),
+                None => format_number(number(p).abs(), Some(code), &EN_US, false),
+            });
+            each.collect()
+        } else if let Some([low, high, step]) = chart["limits"].as_array().map(Vec::as_slice) {
+            let (low, high, step) = (number(low), number(high), number(step));
+            let steps = ((high - low) / step + 1e-9).floor() as i32;
+            ticks += steps + 1;
+            // (to the fifteen digits of the farther end, as the chart's layout rounds its ticks)
+            let digit = 10f64.powi(low.abs().max(high.abs()).log10().floor() as i32 - 14);
+            let at = |i: i32| ((low + f64::from(i) * step) / digit).round() * digit;
+            let code = chart["code"].as_str();
+            (0..=steps)
+                .map(|i| format_axis_number(at(i), code, &EN_US, false))
+                .collect()
+        } else {
+            continue; // automatic, logarithmic or in shares: the chart's layout says the values
+        };
+        let ours: Vec<String> = ours.iter().map(|t| t.replace(' ', "")).collect();
+        let shown = texts(&chart["shown"]);
+        if ours != shown {
+            wrong.push(format!("{name}: PowerPoint {shown:?}, ours {ours:?}"));
+        }
+    }
+    assert!(labels > 700 && ticks > 500, "{labels} {ticks}");
+    assert!(wrong.is_empty(), "{} charts differ:\n{}", wrong.len(), wrong.join("\n"));
 }
 
 /// Every case of `file`, measured in `measured`, through `cell_text` under `locale`; Excel's
