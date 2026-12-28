@@ -32,7 +32,7 @@ use ooxml_numfmt::Locale;
 use ooxml_opc::Package;
 use ooxml_provenance::{dumps, placement_record, record};
 use ooxml_tools::pyfmt::str_of;
-use ooxml_tools::sources::{date_pattern, date_value, label, what, Cell, SourceRows};
+use ooxml_tools::sources::{date_pattern, date_value, label, what, what_or_blank, Cell, SourceRows};
 use ooxml_tools::{ArgEnum, IntOrStr, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_xml::{Element, Tree};
 use serde_json::{Map, Value};
@@ -599,8 +599,10 @@ fn labels(source: &Source<'_>, column: usize, order: &[usize], field: &str) -> R
     order
         .iter()
         .map(|&row| {
-            label(rows.value(row, column), &source.locale, rows.type_of(column), None).ok_or_else(|| {
-                let message = format!("{} is blank: a category needs a label", rows.where_is(row, column));
+            let value = rows.value(row, column);
+            label(value, &source.locale, rows.type_of(column), None).ok_or_else(|| {
+                let (place, kind) = (rows.where_is(row, column), what_or_blank(value));
+                let message = format!("{place} is {kind}: a category needs a label");
                 invalid(message, field, source.read)
             })
         })
@@ -622,11 +624,7 @@ fn day_categories(
     for row in 0..rows.rows.len() {
         let value = rows.value(row, column);
         let Some(day) = date_value(value, rows.type_of(column)) else {
-            let shown = if matches!(value, Cell::Blank) || *value == Cell::Text(String::new()) {
-                "blank".to_owned()
-            } else {
-                what(value)
-            };
+            let shown = what_or_blank(value);
             let message = format!(
                 "{} is {shown}, not a date: date_format shows the category column's dates; choose a date column, or \
                  leave date_format out",

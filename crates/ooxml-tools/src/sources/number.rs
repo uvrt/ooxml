@@ -47,21 +47,42 @@ fn scientific(digits: &str, exponent: i32) -> String {
     format!("{first}{point}{rest}E{sign}{:02}", exponent.unsigned_abs())
 }
 
+/// A calculated number in plain decimals where General shows it with an exponent for want of
+/// room (from 10^11, and under 0.0001 with more digits than fit): a large one rounded to a whole
+/// number, a small one to the six significant digits General shows. `None` where `general` has
+/// no exponent, or the number it shows is outside [`PLAIN`].
+fn without_exponent(magnitude: f64, general: &str) -> Option<String> {
+    if !general.contains('E') {
+        return None;
+    }
+    // what General shows: rounding may add a digit (99999999999.96)
+    let (digits, exponent) = digits_of(general.parse().ok()?);
+    if exponent < 0 {
+        return PLAIN.contains(&exponent).then(|| plain(&digits, exponent));
+    }
+    // a large one is rounded less, so its own digits say whether it is in the range
+    if !PLAIN.contains(&digits_of(magnitude).1) {
+        return None;
+    }
+    cell_text(CellValue::Number(magnitude), Some("0"), &EN_US, false)
+}
+
 /// A finite number with the digits it was written with: fewer than fifteen, all of them, in
 /// plain decimals from `0.000000001` up to 10^15 and with an exponent beyond; a whole number
 /// below 10^15 always its own digits; one that needs all fifteen (`1/3`), a calculated one, as
-/// the General format shows it. The decimal separator is the locale's.
+/// the General format shows it, but in that range never with an exponent
+/// ([`without_exponent`]). The decimal separator is the locale's.
 #[must_use]
 pub fn number_text(value: f64, locale: &Locale) -> String {
     let (digits, exponent) = digits_of(value);
     if digits.is_empty() {
         return "0".to_owned();
     }
-    let whole = value.fract() == 0.0 && PLAIN.contains(&exponent);
-    if digits.len() >= SIGNIFICANT && !whole {
-        return cell_text(CellValue::Number(value), None, locale, false).unwrap_or_default();
-    }
-    let text = if PLAIN.contains(&exponent) {
+    let in_range = PLAIN.contains(&exponent);
+    let text = if digits.len() >= SIGNIFICANT && !(in_range && value.fract() == 0.0) {
+        let general = cell_text(CellValue::Number(value.abs()), None, &EN_US, false).unwrap_or_default();
+        without_exponent(value.abs(), &general).unwrap_or(general)
+    } else if in_range {
         plain(&digits, exponent)
     } else {
         scientific(&digits, exponent)
@@ -71,18 +92,22 @@ pub fn number_text(value: f64, locale: &Locale) -> String {
 }
 
 /// A finite fraction times 100, with its percent sign: the decimals it was written with
-/// ([`number_text`]), a calculated one's at most two.
+/// ([`number_text`]); a calculated one's at most two, or as many as show two significant
+/// digits (`0.0033%`), so that only 0 is `0%`.
 #[must_use]
 pub fn percent_text(value: f64, locale: &Locale) -> String {
     // (times 100 on the digits: the product of doubles may differ in its last)
     let (digits, exponent) = digits_of(value);
+    let exponent = exponent + 2;
     let (first, rest) = digits.split_at(digits.len().min(1));
-    let magnitude: f64 = format!("{first}.{rest}e{}", exponent + 2).parse().unwrap_or(0.0);
+    let magnitude: f64 = format!("{first}.{rest}e{exponent}").parse().unwrap_or(0.0);
     let hundred = magnitude.copysign(value);
-    if digits.len() < SIGNIFICANT {
+    if digits.len() < SIGNIFICANT || !PLAIN.contains(&exponent) {
         return number_text(hundred, locale) + "%";
     }
-    let text = cell_text(CellValue::Number(hundred), Some("0.00"), &EN_US, false).unwrap_or_default();
+    let places = usize::try_from(1 - exponent).unwrap_or(0).max(2);
+    let format = format!("0.{}", "0".repeat(places));
+    let text = cell_text(CellValue::Number(hundred), Some(&format), &EN_US, false).unwrap_or_default();
     locale.number_text(text.trim_end_matches('0').trim_end_matches('.')) + "%"
 }
 
@@ -123,7 +148,7 @@ mod tests {
             (1.234_567_890_123_4, "1.2345678901234"),
             (1.234_567_890_123_45, "1.23456789"),
             (123_456_789_012.34, "123456789012.34"),
-            (123_456_789_012.345, "1.23457E+11"),
+            (123_456_789_012.345, "123456789012"),
             // a whole number keeps all fifteen
             (356_938_035_643_809.0, "356938035643809"),
             (-999_999_999_999_999.0, "-999999999999999"),
@@ -151,12 +176,52 @@ mod tests {
         }
     }
 
+    /// General shows eleven digits before the point, so it takes an exponent from 10^11, and
+    /// under 0.0001 where a number has more digits than fit.
+    #[test]
+    fn a_calculated_number_takes_no_exponent_in_the_plain_range() {
+        for (value, shown) in [
+            // where General shows plain decimals, as it does
+            (1_234_567_890.123_45, "1234567890"),
+            (12_345_678_901.234_5, "12345678901"),
+            (12_345_678_901.567_8, "12345678902"),
+            (99_999_999_999.456_7, "99999999999"),
+            (0.000_123_456_789_012_345, "0.000123457"),
+            // where it takes an exponent; a rounding may add a digit
+            (99_999_999_999.961_2, "100000000000"),
+            (100_000_000_000.123, "100000000000"),
+            (123_456_789_012.545, "123456789013"),
+            (999_999_999_999.961, "1000000000000"),
+            (99_999_999_999_999.4, "99999999999999"),
+            (99_999_999_999_999.9, "100000000000000"),
+            (999_999_999_999_999.4, "999999999999999"),
+            (999_999_999_999_998.6, "999999999999999"),
+            (0.000_099_999_912_345_678_9, "0.0000999999"),
+            (0.000_099_999_999_123_456_7, "0.0001"),
+            (0.000_012_345_678_901_234_5, "0.0000123457"),
+            (0.000_000_001_234_567_890_123_45, "0.00000000123457"),
+            (0.000_000_001_000_001_234_567_89, "0.000000001"),
+            // from just under the range, what is shown is in it
+            (9.999_999_991_234_56e-10, "0.000000001"),
+            // beyond
+            (9.876_543_210_123_45e-10, "9.87654E-10"),
+            (999_999_999_999_999.9, "1E+15"),
+            (1_234_567_890_123_456.0, "1.23457E+15"),
+        ] {
+            assert_eq!(text(value), shown, "{value:?}");
+            assert_eq!(text(-value), format!("-{shown}"), "{value:?}");
+        }
+    }
+
     #[test]
     fn the_decimal_separator_is_the_locales() {
         let dutch = Locale::new(',', '.', "dmy", "nl-BE", ';').unwrap();
         assert_eq!(number_text(1234.5, &dutch), "1234,5");
         assert_eq!(number_text(1.0 / 3.0, &dutch), "0,333333333");
         assert_eq!(number_text(1.5e15, &dutch), "1,5E+15");
+        assert_eq!(number_text(0.000_012_345_678_901_234_5, &dutch), "0,0000123457");
+        assert_eq!(number_text(-123_456_789_012.345, &dutch), "-123456789012");
+        assert_eq!(percent_text(1.0 / 30_000.0, &dutch), "0,0033%");
         assert_eq!(percent_text(1.0 / 3.0, &dutch), "33,33%");
         assert_eq!(
             earlier_label(&Cell::Float(1.0 / 3.0), &dutch).as_deref(),
@@ -177,8 +242,17 @@ mod tests {
             (0.123_456_789_012_345, "12.35%"),
             (1.0 / 3.0, "33.33%"),
             (-2.0 / 3.0, "-66.67%"),
-            (1.0 / 3_000_000.0, "0%"),
-            (-1.0 / 3_000_000.0, "0%"),
+            // at least two significant digits
+            (1.0 / 700.0, "0.14%"),
+            (1.0 / 1_300.0, "0.077%"),
+            (0.000_999_999_123_456_789, "0.1%"),
+            (1.0 / 30_000.0, "0.0033%"),
+            (-1.0 / 30_000.0, "-0.0033%"),
+            (1.0 / 3_000_000.0, "0.000033%"),
+            (1.0 / 90_000_000_000.0, "0.0000000011%"),
+            // beyond the plain range
+            (1.0 / 3e12, "3.33333E-11%"),
+            (12_345_678_901_234.5, "1.23457E+15%"),
         ] {
             assert_eq!(percent_text(value, &EN_US), shown, "{value:?}");
         }

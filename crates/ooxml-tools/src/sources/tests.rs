@@ -157,6 +157,43 @@ fn provenance_writes_a_run_of_sources_as_the_merge_does_each_once_first() {
     assert_eq!(rows.provenance(0, &[0, 1, 2], &Joined)["sources"], json!([]));
 }
 
+/// A cell takes no number that is not finite: the refusal names its place and says so.
+#[test]
+fn a_cell_takes_no_number_that_is_not_finite() {
+    let retry = TryCall {
+        tool: "ppt_edit_table".into(),
+        arguments: serde_json::Map::new(),
+        fill: Vec::new(),
+    };
+    for value in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+        let rows = SourceRows {
+            given: "d:x".into(),
+            address: "d:x".into(),
+            columns: vec!["share".into()],
+            types: None,
+            rows: vec![vec![Cell::Float(value)]],
+            sources: None,
+            doc: None,
+            name: None,
+            version: None,
+            stale: false,
+            cache: None,
+            warnings: Vec::new(),
+            near: None,
+        };
+        let block = placed(&rows, None, None, None, &EN_US, &retry).unwrap();
+        let refused = block.text(0, 0, &retry).unwrap_err();
+        assert_eq!(refused.field(), Some("from"));
+        assert_eq!(
+            refused.message(),
+            format!(
+                "{} is a number that is not finite: a cell takes text, a number, a logical value or a blank",
+                rows.where_is(0, 0)
+            )
+        );
+    }
+}
+
 #[test]
 fn row_ranges_are_written_as_ooxml_edit_writes_them() {
     assert_eq!(first_rows("t:sales", 9).as_deref(), Some("t:sales/#1:#9"));

@@ -21,7 +21,7 @@ mod placed;
 mod qualify;
 mod writes;
 
-pub use label::{date_value, label, moment_key, same_number, what};
+pub use label::{date_value, label, moment_key, same_number, what, what_or_blank};
 pub use number::{earlier_label, number_text, percent_text};
 pub use pattern::{date_pattern, pattern_problem, DatePattern, TOKENS, TOKENS_TEXT};
 pub use placed::{first_rows, placed, thousands, Placed};

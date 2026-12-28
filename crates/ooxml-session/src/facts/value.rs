@@ -372,6 +372,35 @@ mod tests {
         assert_eq!((whole("0").as_str(), whole("-2").as_str()), ("0%", "-200%"));
     }
 
+    /// A value that is not finite is written by no reference, with a format or without.
+    #[test]
+    fn a_number_that_is_not_finite_is_refused() {
+        let retry = ooxml_tools::TryCall {
+            tool: "t".into(),
+            arguments: serde_json::Map::new(),
+            fill: vec!["f".into()],
+        };
+        let said = |v: f64, how: (Option<&str>, Option<&str>)| {
+            let refused =
+                value_text(&Cell::Float(v), &EN_US, how, "d:x/#1/share", "items[0].text", &retry).unwrap_err();
+            assert_eq!(refused.field(), Some("items[0].text"));
+            refused.message().to_owned()
+        };
+        for v in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+            for kind in [None, Some("percent")] {
+                assert_eq!(
+                    said(v, (kind, None)),
+                    "d:x/#1/share is a number that is not finite: a reference writes text, a number, a logical value \
+                     or a date"
+                );
+            }
+            assert_eq!(
+                said(v, (None, Some("0.0"))),
+                "d:x/#1/share is a number that is not finite: a number format (:0.0) is for numbers; leave it out"
+            );
+        }
+    }
+
     #[test]
     fn a_date_is_read_from_iso_text() {
         let day = Day::new(2026, 3, 2);

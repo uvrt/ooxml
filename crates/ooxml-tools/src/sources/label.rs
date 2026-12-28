@@ -78,12 +78,22 @@ pub fn what(value: &Cell) -> String {
         Cell::Text(t) if t.trim().is_empty() => "empty text".to_owned(),
         Cell::Text(_) => "text".to_owned(),
         Cell::Int(_) => "a int".to_owned(),
+        Cell::Float(value) if !value.is_finite() => "a number that is not finite".to_owned(),
         Cell::Float(_) => "a float".to_owned(),
         Cell::Date(_) => "a date".to_owned(),
         Cell::DateTime(..) => "a datetime".to_owned(),
         Cell::Time(_) => "a time".to_owned(),
         Cell::Other(kind) => kind.clone(),
     }
+}
+
+/// [`what`], empty text as `blank` too: where a value is needed, both are none.
+#[must_use]
+pub fn what_or_blank(value: &Cell) -> String {
+    if value.is_blank() {
+        return "blank".to_owned();
+    }
+    what(value)
 }
 
 /// What a chart's category or a date column's value is matched by as a moment (ooxml-edit's

@@ -193,3 +193,26 @@ fn values_with_one_label_never_take_each_others_row() {
         .unwrap_err()
         .starts_with("row 1 of d:dated is two of the chart's categories"));
 }
+
+/// A category is a label: a blank gives none, nor does a number that is not finite.
+#[test]
+fn a_category_that_is_blank_or_not_finite_is_refused() {
+    for (value, kind) in [
+        (Cell::Blank, "blank"),
+        (Cell::Text(String::new()), "blank"),
+        (Cell::Float(f64::INFINITY), "a number that is not finite"),
+    ] {
+        let (rows, call) = (labelled(vec![value]), read());
+        let source = Source {
+            rows: &rows,
+            locale: Locale::default(),
+            read: &call,
+        };
+        let refused = labels(&source, 0, &[0], "columns[0]").unwrap_err();
+        let place = rows.where_is(0, 0);
+        assert_eq!(
+            refused.message(),
+            format!("{place} is {kind}: a category needs a label")
+        );
+    }
+}
