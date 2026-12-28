@@ -256,7 +256,7 @@ impl<'a> Builder<'a> {
     ) -> Scale {
         let (low, high) = span(numbers);
         let floating = NiceOptions {
-            anchor_zero: false,
+            even_room: true,
             stated: Stated::of(axis),
             ..NiceOptions::default()
         };

@@ -143,7 +143,9 @@ pub const RADIAL_AXIS_SLACK_EM: f64 = 0.875;
 pub const BOTTOM_AXIS_RUNG_EM: f64 = 4.0;
 pub const BOTTOM_AXIS_RESERVE_PT: f64 = 23.0;
 pub const BOTTOM_AXIS_LABEL_GAP_EM: f64 = 0.4;
-pub const AXIS_ZERO_ANCHOR_RATIO: f64 = 5.0 / 6.0;
+/// How many times its spread the farther end of data must be for its axis to leave zero
+/// (chart-far-axis-2026-12-28).
+pub const AXIS_FAR_SPREAD: f64 = 6.0;
 pub const EXTENT_SLACK: f64 = 1e-9;
 pub const DECADE_SLACK: f64 = 1e-12;
 pub const MAX_ARC_DEGREES: f64 = 90.0;
