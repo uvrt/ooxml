@@ -19,9 +19,9 @@ const OBSERVED_IN_WORD: &str = include_str!("../../../ooxml-oracle/word/observat
 const OBSERVED: &str = include_str!("../../../ooxml-oracle/powerpoint/observations/chart-crowded-names.json");
 
 /// What a case's spec says of `key`, or the observation's default.
-struct Spec<'v> {
-    case: &'v Value,
-    default: &'v Value,
+pub(super) struct Spec<'v> {
+    pub case: &'v Value,
+    pub default: &'v Value,
 }
 
 impl<'v> Spec<'v> {
@@ -33,7 +33,7 @@ impl<'v> Spec<'v> {
         self.get(key).as_str().unwrap_or("")
     }
 
-    fn number(&self, key: &str) -> Option<f64> {
+    pub fn number(&self, key: &str) -> Option<f64> {
         self.get(key).as_f64()
     }
 
@@ -73,7 +73,7 @@ fn axis(kind: &str, ids: (u8, u8), face: &str, own: (&str, &str, &str, f64, Opti
 }
 
 /// The chart part of a case, as `chart_crowded_names_probe.py` makes it.
-fn part(spec: &Spec<'_>) -> String {
+pub(super) fn part(spec: &Spec<'_>) -> String {
     let names: Vec<String> = spec
         .get("names")
         .as_array()
@@ -134,14 +134,14 @@ fn part(spec: &Spec<'_>) -> String {
 
 /// A text: what it says, its degrees read upwards, and where its baseline starts, points.
 #[derive(Debug, Clone, PartialEq)]
-struct Drawn {
-    text: String,
-    turn: f64,
-    at: (f64, f64),
+pub(super) struct Drawn {
+    pub text: String,
+    pub turn: f64,
+    pub at: (f64, f64),
 }
 
 /// The plot's box by its axis lines: left, top, right, bottom.
-fn plot_of(laid: &Laid) -> [f64; 4] {
+pub(super) fn plot_of(laid: &Laid) -> [f64; 4] {
     let mut plot = [0.0; 4];
     for element in &laid.elements {
         let Element::Connector(c) = element else { continue };
@@ -156,7 +156,7 @@ fn plot_of(laid: &Laid) -> [f64; 4] {
     plot
 }
 
-fn texts_of(laid: &Laid, spec: &Spec<'_>, plot: [f64; 4], rules: &ChartRules) -> Vec<Drawn> {
+pub(super) fn texts_of(laid: &Laid, spec: &Spec<'_>, plot: [f64; 4], rules: &ChartRules) -> Vec<Drawn> {
     let office = ooxml_fonts::testing::repo_office_tables();
     let mut out = Vec::new();
     for element in &laid.elements {

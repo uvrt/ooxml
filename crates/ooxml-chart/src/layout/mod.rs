@@ -17,6 +17,9 @@ pub mod data;
 mod dot_chart_tests;
 #[cfg(test)]
 mod far_axis_tests;
+pub mod lines;
+#[cfg(test)]
+mod name_spaces_tests;
 #[cfg(test)]
 mod names_tests;
 #[cfg(test)]
@@ -35,7 +38,7 @@ pub mod three_d;
 #[cfg(test)]
 mod ticks_tests;
 
-pub use builder::{chart_text_body, chart_wrapped_text_body, ChartInput, ChartStyle, Crowded, Laid, Resolve};
+pub use builder::{chart_text_body, ChartInput, ChartStyle, Crowded, Laid, Resolve};
 pub use data::{AxisScale, ChartData, ChartSeries};
 pub use office::{has_chart_style, office_2007, stated_text_size, title_defaults};
 

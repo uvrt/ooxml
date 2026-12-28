@@ -12,8 +12,9 @@ use crate::layout::consts::{
     LEGEND_WRAP_BAND_TRIM_PT, LINE_LEGEND_ENTRY_KEY_PT, LINE_LEGEND_KEY_GAP_PT, LINE_LEGEND_KEY_PT,
     WORD_LEGEND_LEAD_PT, WORD_LEGEND_LEFT_PT, WORD_LEGEND_TRAIL_PT,
 };
+use crate::layout::lines::wrapped;
 use crate::layout::parts::ChartPart;
-use crate::layout::text::{legend_wrap, ChartFont, FontBox};
+use crate::layout::text::{ChartFont, FontBox};
 use crate::layout::three_d::Rect;
 use crate::pymath;
 use crate::rules::{LegendOrderRule, SideLegendRule, TopRightLegendRule};
@@ -128,13 +129,13 @@ impl<'a> Builder<'a> {
         } else {
             key + key_gap + (LEGEND_SIDE_LEAD_EM + LEGEND_SIDE_TRAIL_EM) * font.size()
         };
-        let widest = super::frame::widest(font, names.iter().map(String::as_str));
+        let widest = super::frame::widest(font, names.iter().flat_map(|n| n.split('\n')));
         let cap = self.frame.width() * LEGEND_SIDE_MAX_FRACTION;
         if widest + pads <= cap {
             return (widest + pads, widest);
         }
         let column = py_max(cap - pads, font.size());
-        let lines: Vec<String> = names.iter().flat_map(|n| legend_wrap(n, font, column)).collect();
+        let lines: Vec<String> = names.iter().flat_map(|n| wrapped(n, font, column)).collect();
         let drawn = if lines.is_empty() {
             column
         } else {
@@ -193,7 +194,7 @@ impl<'a> Builder<'a> {
         let column = self.legend_side_metrics(&font).1;
         let lines = entries
             .iter()
-            .map(|e| legend_wrap(e.name.as_deref().unwrap_or(""), &font, column).len())
+            .map(|e| wrapped(e.name.as_deref().unwrap_or(""), &font, column).len())
             .max()
             .unwrap_or(1);
         let pitch = legend_row_pitch(&box_, lines);
@@ -415,27 +416,25 @@ impl<'a> Builder<'a> {
         }
         let left = x + swatch + entry.gap;
         let name = item.name.clone().unwrap_or_default();
-        let natural = font.width(&name) + box_.size;
         let edge = self.frame.right - FRAME_PADDING_PT - left;
-        let mut body = self.label_body(&name, font, "l", None);
-        let width = match entry.column {
-            None => {
-                if natural > edge && edge > box_.size {
-                    body.properties = super::primitives::chart_wrapped_text_body();
-                }
-                py_min(natural, py_max(edge, box_.size))
-            }
-            Some(column) if font.width(&name) > column => {
-                body.properties = super::primitives::chart_wrapped_text_body();
-                column
-            }
-            Some(_) => py_min(natural, py_max(edge, box_.size)),
+        let room = match entry.column {
+            Some(column) => column,
+            None if edge > box_.size => edge,
+            None => f64::INFINITY,
         };
+        let lines = wrapped(&name, font, room);
         let part = ChartPart::Legend {
             series: item.index,
             point: item.point,
         };
         let fill = self.box_fill(self.chart.legend.as_ref().and_then(|l| l.fill.as_ref()));
-        self.named(part, fill, |b| b.text(body, left, width, entry.baseline, &box_));
+        self.named(part, fill, |b| {
+            let mut baseline = entry.baseline;
+            for line in &lines {
+                let width = py_min(font.width(line) + box_.size, py_max(edge, box_.size));
+                b.text(b.label_body(line, font, "l", None), left, width, baseline, &box_);
+                baseline += box_.pitch();
+            }
+        });
     }
 }

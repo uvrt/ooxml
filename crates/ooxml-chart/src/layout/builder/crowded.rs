@@ -4,10 +4,11 @@
 //!
 //! Must not: choose how a label stands ([`super::names`] does), or draw one.
 
-use super::names::{lines_in, stated_skip, stated_turn, Names, MOST_LINES};
+use super::names::{lines_in, stated_skip, stated_turn, Names};
 use super::words::Words;
 use super::Builder;
 use crate::layout::consts::NAME_FIT_SLACK_PT;
+use crate::layout::lines::MOST_LINES;
 use crate::layout::text::ChartFont;
 use crate::layout::three_d::Rect;
 use crate::model::Axis;
@@ -155,11 +156,12 @@ impl<'a> Builder<'a> {
         let share = count_f(names.len()) / count_f(names.len().div_ceil(skip).max(1));
         let steps = self.name_step(names.len(), 1.0).recip();
         let largest = (standing.step + (LARGEST_PT - self.frame.width()) / steps) * share;
-        let word = standing.word;
+        let words = Words::of(font, names);
+        // (a piece no line ends inside may be wider than the widest word it is turned by)
+        let word = py_max(standing.word, words.widest());
         if word > largest {
             return Some(f64::INFINITY);
         }
-        let words = Words::of(font, names);
         let whole = py_max(word, words.whole());
         let most = self.lines_in_half(font, names);
         let stands = |room: f64| words.stand_in(room, most, skip);

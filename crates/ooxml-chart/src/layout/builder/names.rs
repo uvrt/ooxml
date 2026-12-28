@@ -11,19 +11,17 @@ use crate::layout::consts::{
     CATEGORY_LABEL_GAP_ASCENT, CATEGORY_LABEL_GAP_EM, EDGE_INSET_PT, EMU_PER_POINT, FRAME_PADDING_PT, LOOSE_NAMES,
     NAME_FIT_SLACK_PT, NAME_REACH_PT, SIDE_NAME_INSET_PT, VALUE_LABEL_GAP_EM,
 };
+use crate::layout::lines::{fill_name, level_name, widest_part, NameLine, MOST_LINES};
 use crate::layout::sources::labels_shown;
-use crate::layout::text::{fill_name, wrap_label, ChartFont, FontBox, NameLine};
+use crate::layout::text::{ChartFont, FontBox};
 use crate::layout::three_d::Rect;
 use crate::model::Axis;
 use ooxml_base::pynum::{py_max, py_min};
-use ooxml_base::pystr::py_space;
 use ooxml_drawingml::drawable::{Element, Geometry, Shape, Transform};
 
 /// `ST_Angle` units in a degree; past a quarter turn (`-60000000`) a rotation is automatic.
 const ANGLE_UNITS: f64 = 60_000.0;
 const QUARTER: f64 = 90.0;
-/// No name takes more lines than this (a font of no height would take any number).
-pub(super) const MOST_LINES: usize = 200;
 
 /// One name shown: its category's index and its lines.
 #[derive(Debug, Clone, PartialEq)]
@@ -53,6 +51,8 @@ pub(crate) struct Names {
     pub shown: Vec<Name>,
     /// Level on a line each though wider than their room, so they lie over each other.
     pub loose: bool,
+    /// Level with a line wider than its room, which no line may end inside of.
+    pub wide: bool,
     /// The first and the last category's widest line, shown or not: PowerPoint makes room for both.
     pub ends: (f64, f64),
     /// The room of one name along the axis, shown or not, points.
@@ -75,6 +75,7 @@ impl Names {
             spare: 0.0,
             word: 0.0,
             loose: false,
+            wide: false,
             ends: (width(names.first()), width(names.last())),
             shown: shown.map(|(index, n)| Name { index, lines: lines(n) }).collect(),
         }
@@ -82,7 +83,7 @@ impl Names {
 
     /// Whether every name stands level, on one line and in its own room.
     pub fn plain(&self) -> bool {
-        self.turn == 0.0 && self.skip == 1 && !self.loose && self.most_lines() <= 1 && self.cut() == 0
+        self.turn == 0.0 && self.skip == 1 && !self.loose && !self.wide && self.most_lines() <= 1 && self.cut() == 0
     }
 
     /// How many are cut, or broken inside a word.
@@ -136,8 +137,7 @@ pub(super) fn stated_skip(axis: Option<&Axis>) -> Option<usize> {
 /// The widest word of `names`.
 fn widest_word(font: &ChartFont, names: &[String]) -> f64 {
     let ruler = font.ruler();
-    let words = names.iter().flat_map(|name| name.split(py_space));
-    words.map(|word| ruler.width(word)).fold(0.0, py_max)
+    names.iter().map(|name| widest_part(&ruler, name)).fold(0.0, py_max)
 }
 
 /// The sine and cosine of a turn, whichever way it goes.
@@ -232,15 +232,11 @@ impl<'a> Builder<'a> {
             let turned = Names::of(names, (turn, skip, step), |text| fill_name(text, font, long, most));
             return Names { word, ..turned };
         }
-        let whole = |text: &str| {
-            wrap_label(text, font, room(skip))
-                .into_iter()
-                .map(|l| NameLine::whole(l, font))
-                .collect()
-        };
+        let whole = |text: &str| level_name(text, font, room(skip));
         if fits {
             let standing = Names::of(names, (turn, skip, step), whole);
-            let standing = Names { word, ..standing };
+            let wide = standing.widest() > room(skip) + NAME_FIT_SLACK_PT;
+            let standing = Names { word, wide, ..standing };
             if standing.most_lines() <= 1 || self.names_band(font, names, &standing) <= half {
                 return standing;
             }

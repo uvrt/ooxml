@@ -36,14 +36,6 @@ pub fn chart_text_body() -> BodyProperties {
     }
 }
 
-/// The same, wrapping (`CHART_WRAPPED_TEXT_BODY`).
-pub fn chart_wrapped_text_body() -> BodyProperties {
-    BodyProperties {
-        wrap: "square".into(),
-        ..chart_text_body()
-    }
-}
-
 /// The smallest and largest coordinates of `points` (Python's `min` and `max`).
 fn extent(points: &[Point]) -> (f64, f64, f64, f64) {
     let first = points.first().copied().unwrap_or_default();
