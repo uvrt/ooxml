@@ -1,0 +1,168 @@
+{
+  "ok": true,
+  "doc": "d1",
+  "version": 2,
+  "summary": "Ran 5 of 10 ops as one step: Replaced 1 occurrence(s) in 1 place(s); 0 fit/collision fact(s), 0 new validation problem(s); Added 1 shape(s) to s:256; Nothing written: items is empty; 1 match(es) for 'Details'. Not applied -- fix and resend only these: ops[0] (ppt_set_text): no ref $nowhere in d1; ops[1] (ppt_add_shape): 'items' is required; ops[2] (ppt_draw): no tool 'ppt_draw' that batch can run: it runs only the tools in valid_options; call ppt_draw on its own; ops[3] (stamp_depot): stamp_depot is the application's own tool, which cannot run inside a batch: call it alone; ops[9] (ppt_read_slides): no slide 's:999'",
+  "changed": [
+    "257.2"
+  ],
+  "created": [
+    "256.3"
+  ],
+  "removed": [],
+  "renamed": {},
+  "warnings": [
+    "ops[4]: expect not given: read as 'one'",
+    "ops[6]: items[0]: text and paragraphs say the same; paragraphs used -- give one of them",
+    "ops[7]: items is empty: nothing was written"
+  ],
+  "checks": {
+    "slides": [
+      "s:256",
+      "s:257"
+    ],
+    "overflows": [],
+    "off_slide": [],
+    "empty_placeholders": [
+      {
+        "shape": "257.3",
+        "type": "content",
+        "idx": 1
+      }
+    ],
+    "empty_placeholders_note": "empty_placeholders: PowerPoint shows 'Click to add ...' in an empty one while editing (a whitespace-only one shows a stray bullet, in the export too); fill them or delete them (ppt_manage_slides delete_empty_placeholders)",
+    "collisions": [],
+    "validate": {
+      "new": [],
+      "fixed": [],
+      "baseline": 0
+    }
+  },
+  "data": {
+    "applied": 5,
+    "failed": [
+      0,
+      1,
+      2,
+      3,
+      9
+    ],
+    "ops": [
+      {
+        "op": 0,
+        "tool": "ppt_set_text",
+        "error": {
+          "code": "not_found",
+          "message": "no ref $nowhere in d1",
+          "field": "arguments.items[0].target"
+        }
+      },
+      {
+        "op": 1,
+        "tool": "ppt_add_shape",
+        "error": {
+          "code": "invalid_arguments",
+          "message": "'items' is required",
+          "field": "arguments.items"
+        }
+      },
+      {
+        "op": 2,
+        "tool": "ppt_draw",
+        "error": {
+          "code": "invalid_arguments",
+          "message": "no tool 'ppt_draw' that batch can run: it runs only the tools in valid_options; call ppt_draw on its own",
+          "field": "tool",
+          "valid_options": [
+            "ppt_arrange",
+            "ppt_draft_slides",
+            "ppt_find_asset",
+            "ppt_edit_table",
+            "ppt_add_svg"
+          ]
+        }
+      },
+      {
+        "op": 3,
+        "tool": "stamp_depot",
+        "error": {
+          "code": "invalid_arguments",
+          "message": "stamp_depot is the application's own tool, which cannot run inside a batch: call it alone",
+          "field": "tool"
+        }
+      },
+      {
+        "op": 4,
+        "tool": "replace_text",
+        "summary": "Replaced 1 occurrence(s) in 1 place(s)",
+        "data": {
+          "count": 1
+        }
+      },
+      {
+        "op": 5,
+        "tool": "check",
+        "summary": "0 fit/collision fact(s), 0 new validation problem(s)",
+        "data": {
+          "slides": [
+            "s:256"
+          ],
+          "overflows": [],
+          "off_slide": [],
+          "collisions": [],
+          "validate": {
+            "new": [],
+            "fixed": [],
+            "baseline": 0,
+            "problems": []
+          },
+          "validation": {
+            "new": [],
+            "baseline": 0
+          }
+        }
+      },
+      {
+        "op": 6,
+        "tool": "ppt_add_shape",
+        "summary": "Added 1 shape(s) to s:256",
+        "created": [
+          "256.3"
+        ]
+      },
+      {
+        "op": 7,
+        "tool": "ppt_set_text",
+        "summary": "Nothing written: items is empty"
+      },
+      {
+        "op": 8,
+        "tool": "find_text",
+        "summary": "1 match(es) for 'Details'",
+        "data": [
+          {
+            "address": "257.2",
+            "kind": "title",
+            "slide": 2,
+            "context": "Details"
+          }
+        ]
+      },
+      {
+        "op": 9,
+        "tool": "ppt_read_slides",
+        "error": {
+          "code": "not_found",
+          "message": "no slide 's:999'",
+          "field": "slides[0]",
+          "valid_options": [
+            "s:256",
+            "s:257",
+            "s:258"
+          ]
+        }
+      }
+    ]
+  },
+  "next_cursor": null
+}
