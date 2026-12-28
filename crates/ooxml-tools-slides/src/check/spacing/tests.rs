@@ -17,6 +17,7 @@ fn at(address: &str, n: usize, (x, y, w, h): (f64, f64, f64, f64), container: bo
         container,
         frame: None,
         own_place: true,
+        text: false,
     }
 }
 
