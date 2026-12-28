@@ -32,7 +32,7 @@ mod series;
 mod words;
 
 pub use crowded::Crowded;
-pub use primitives::{chart_text_body, chart_wrapped_text_body};
+pub use primitives::chart_text_body;
 
 use self::errors::Errors;
 use self::lined::MarkerLook;

@@ -1,19 +1,18 @@
 //! Owns: a chart's names measured once, a word at a time ([`Words`]), and how many lines they take
 //! in a room and how wide: what is asked for many rooms of names that may be many or long.
 //!
-//! Must not: draw or cut a name (`layout::text` breaks the names drawn, in the same way).
+//! Must not: draw or cut a name, or say where a line may end ([`crate::layout::lines`] does).
 
+use crate::layout::lines::pieces;
 use crate::layout::text::ChartFont;
 use ooxml_base::pynum::py_max;
-use ooxml_base::pystr::py_space;
 
-/// The widths of the words of `names`, points: the words of all lines on end, where each line ends
-/// among them, and where each name's lines end among those.
+/// The widths of the words of `names` and of the spaces after each, points: the words of all lines
+/// on end, where each line ends among them, and where each name's lines end among those.
 pub(super) struct Words {
-    widths: Vec<f64>,
+    widths: Vec<(f64, f64)>,
     lines: Vec<usize>,
     names: Vec<usize>,
-    space: f64,
 }
 
 /// The stretch of `ends` number `index` is.
@@ -29,13 +28,13 @@ impl Words {
         let mut ends = Vec::with_capacity(names.len());
         for name in names {
             for part in name.split('\n').filter(|part| !part.is_empty()) {
-                let before = widths.len();
-                let words = part.split(py_space).filter(|word| !word.is_empty());
-                widths.extend(words.map(|word| ruler.width(word)));
-                if widths.len() == before {
-                    widths.push(ruler.width(part));
-                }
+                let words = pieces(part, false);
+                widths.extend(words.map(|piece| (ruler.width(piece.word), ruler.width(piece.gap))));
                 lines.push(widths.len());
+            }
+            // (the spaces that end a name count in its last line)
+            if let Some((word, gap)) = widths.last_mut() {
+                (*word, *gap) = (*word + *gap, 0.0);
             }
             ends.push(lines.len());
         }
@@ -43,24 +42,26 @@ impl Words {
             widths,
             lines,
             names: ends,
-            space: ruler.width(" "),
         }
     }
 
     /// The words' widths of each line of name `index`.
-    fn name(&self, index: usize) -> impl Iterator<Item = &[f64]> {
+    fn name(&self, index: usize) -> impl Iterator<Item = &[(f64, f64)]> {
         let lines = stretch(&self.names, index);
         lines.map(|line| self.widths.get(stretch(&self.lines, line)).unwrap_or_default())
     }
 
     /// The widest word.
     pub fn widest(&self) -> f64 {
-        self.widths.iter().copied().fold(0.0, py_max)
+        self.widths.iter().map(|(word, _)| *word).fold(0.0, py_max)
     }
 
     /// The widest name, each of its own lines whole.
     pub fn whole(&self) -> f64 {
-        let line = |words: &[f64]| words.iter().map(|w| w + self.space).sum::<f64>() - self.space;
+        let line = |words: &[(f64, f64)]| {
+            let last = words.last().map_or(0.0, |(_, gap)| *gap);
+            words.iter().map(|(word, gap)| word + gap).sum::<f64>() - last
+        };
         (0..self.names.len())
             .flat_map(|index| self.name(index))
             .map(line)
@@ -86,26 +87,25 @@ impl Words {
         laid.map_or(0.0, |(_, widest)| widest)
     }
 
-    /// The lines of `room` a name takes and the widest, broken as `text::wrap_label` breaks it;
+    /// The lines of `room` a name takes and the widest, broken as `lines::level_name` breaks it;
     /// `None` as soon as they are more than `most`.
     fn laid(&self, index: usize, room: f64, most: usize) -> Option<(usize, f64)> {
         let (mut lines, mut widest) = (0, 0.0);
         for words in self.name(index) {
-            let mut line: Option<f64> = None;
-            for word in words {
-                line = Some(match line {
-                    Some(line) if line + self.space + word <= room => line + self.space + word,
-                    before => {
-                        widest = py_max(widest, before.unwrap_or(0.0));
-                        lines += 1;
-                        if lines > most {
-                            return None;
-                        }
-                        *word
-                    }
+            // a line's width, and the spaces after it
+            let mut line: Option<(f64, f64)> = None;
+            for (word, gap) in words {
+                let longer = line.map(|(width, space)| width + space + word);
+                let width = longer.filter(|longer| *longer <= room).unwrap_or_else(|| {
+                    lines += 1;
+                    *word
                 });
+                if lines > most {
+                    return None;
+                }
+                widest = py_max(widest, width);
+                line = Some((width, *gap));
             }
-            widest = py_max(widest, line.unwrap_or(0.0));
         }
         Some((lines, widest))
     }

@@ -1,15 +1,11 @@
 //! Owns: chart text as the layout measures it -- a face's vertical metrics at a size
-//! ([`FontBox`]), a face with its East Asian partner and colour ([`ChartFont`]), a line's
-//! advance (a sum of upright advances with no kerning, GDI's `GetTextExtent`, measured), and
-//! the breaks the chart engine makes: category labels at white space, legend entries at
-//! spaces and between East Asian characters, and a name cut with an ellipsis.
+//! ([`FontBox`]), a face with its East Asian partner and colour ([`ChartFont`]) and a line's
+//! advance (a sum of upright advances with no kerning, GDI's `GetTextExtent`, measured).
 //!
-//! Must not: shape or kern (the renderer draws the text), or lay out a paragraph.
+//! Must not: shape or kern (the renderer draws the text), or break lines ([`super::lines`]).
 
-use super::consts::{
-    DEFAULT_LINE_HEIGHT_RATIO, FALLBACK_ASCENT, FALLBACK_DESCENT, LABEL_ELLIPSIS, LABEL_INK_CENTRE_EM,
-};
-use ooxml_base::pystr::{py_space, py_split, py_strip};
+use super::consts::{DEFAULT_LINE_HEIGHT_RATIO, FALLBACK_ASCENT, FALLBACK_DESCENT, LABEL_INK_CENTRE_EM};
+use ooxml_base::pystr::py_strip;
 use ooxml_base::Style;
 use ooxml_drawingml::drawable::Colour;
 use ooxml_fonts::substitutes::substitution_for;
@@ -137,6 +133,36 @@ thread_local! {
     pub(super) static MEASURED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+/// How wide a character is that a face has no glyph for.
+enum Rare {
+    /// A part of an em.
+    Em(f64),
+    /// As wide as another of the face's.
+    As(char),
+}
+
+/// The spaces and joiners Office draws from another face where the text's lacks them, as wide as
+/// measured (`powerpoint/observations/chart-name-spaces.json`, `fits-`, `side-` and `two-` cases); a
+/// tab is drawn as a space (Office draws the face's box for a missing glyph).
+fn rare(c: char) -> Option<Rare> {
+    Some(match c {
+        '\t' => Rare::As(' '),
+        '\u{2000}' | '\u{2002}' => Rare::Em(1.0 / 2.0),
+        '\u{2001}' | '\u{2003}' => Rare::Em(1.0),
+        '\u{2004}' => Rare::Em(1.0 / 3.0),
+        '\u{2005}' => Rare::Em(1.0 / 4.0),
+        '\u{2006}' => Rare::Em(1.0 / 6.0),
+        '\u{2007}' => Rare::As('0'),
+        '\u{2008}' => Rare::As('.'),
+        '\u{2009}' | '\u{202F}' => Rare::Em(1.0 / 5.0),
+        '\u{200A}' => Rare::Em(1.0 / 12.0),
+        '\u{200B}' | '\u{2060}' => Rare::Em(0.0),
+        '\u{2011}' => Rare::As('-'),
+        '\u{205F}' => Rare::Em(4.0 / 18.0),
+        _ => return None,
+    })
+}
+
 /// One line's advance, points: each character's upright advance from its face's table (the
 /// East Asian face's for an East Asian character), half an em without a table; the tables
 /// `office`'s.
@@ -186,251 +212,18 @@ impl<'t> Ruler<'t> {
         let Some(table) = table else {
             return 0.5 * self.size;
         };
-        let width = table.advance(c, Style::REGULAR).unwrap_or(if east_asian {
+        let own = table.advance(c, Style::REGULAR);
+        let own = match own.map_or_else(|| rare(c), |_| None) {
+            Some(Rare::Em(part)) => return part * self.size,
+            Some(Rare::As(other)) => table.advance(other, Style::REGULAR),
+            None => own,
+        };
+        let width = own.unwrap_or(if east_asian {
             table.cjk_width(Style::REGULAR)
         } else {
             table.default_width(Style::REGULAR)
         });
         f64::from(width) / f64::from(table.units_per_em) * self.size
-    }
-}
-
-/// One category label broken to its band at white space, greedily, and at its own line breaks.
-pub fn wrap_label(text: &str, font: &ChartFont, band: f64) -> Vec<String> {
-    let ruler = font.ruler();
-    let mut lines = Vec::new();
-    for part in text.split('\n') {
-        let tokens = py_split(part);
-        let Some((first, rest)) = tokens.split_first().filter(|_| band > 0.0) else {
-            if !part.is_empty() {
-                lines.push(part.to_owned());
-            }
-            continue;
-        };
-        let mut current = (*first).to_owned();
-        let mut width = ruler.width(first);
-        for token in rest {
-            let longer = ruler.widened(ruler.widened(width, " "), token);
-            if longer <= band {
-                current.push(' ');
-                current.push_str(token);
-                width = longer;
-            } else {
-                lines.push(std::mem::replace(&mut current, (*token).to_owned()));
-                width = ruler.width(token);
-            }
-        }
-        lines.push(current);
-    }
-    lines
-}
-
-/// One line of a name beside an axis.
-#[derive(Debug, Clone, PartialEq)]
-pub struct NameLine {
-    /// What is drawn.
-    pub text: String,
-    /// Its advance without the ellipsis of a cut one, points.
-    pub width: f64,
-    /// Whether the name was cut here.
-    pub cut: bool,
-    /// Whether it ends inside a word, which goes on in the next line.
-    pub broken: bool,
-}
-
-impl NameLine {
-    /// A line that is not cut.
-    pub fn whole(text: String, font: &ChartFont) -> NameLine {
-        NameLine {
-            width: font.width(&text),
-            text,
-            cut: false,
-            broken: false,
-        }
-    }
-}
-
-/// Where the longest start of `text` that is at most `room` wide ends, at least a character on.
-fn start_in(text: &str, font: &ChartFont, room: f64) -> usize {
-    let ruler = font.ruler();
-    let (mut kept, mut width) = (0, 0.0);
-    for (at, c) in text.char_indices() {
-        width = ruler.widened(width, c.encode_utf8(&mut [0; 4]));
-        if kept > 0 && width > room {
-            break;
-        }
-        kept = at + c.len_utf8();
-    }
-    kept
-}
-
-/// Whether `text` is at most `room` wide; no more of it is measured than the room holds.
-fn fits_in(text: &str, font: &ChartFont, room: f64) -> bool {
-    let (ruler, mut width) = (font.ruler(), 0.0);
-    text.chars().all(|c| {
-        width = ruler.widened(width, c.encode_utf8(&mut [0; 4]));
-        width <= room
-    })
-}
-
-/// `text` cut to `room` with an ellipsis: after the last word that fits, else in the first.
-fn cut_name(text: &str, font: &ChartFont, room: f64) -> NameLine {
-    let room = room - font.width(LABEL_ELLIPSIS);
-    let words = py_split(text);
-    let mut kept = String::new();
-    for word in &words {
-        let longer = if kept.is_empty() {
-            (*word).to_owned()
-        } else {
-            format!("{kept} {word}")
-        };
-        if font.width(&longer) > room {
-            break;
-        }
-        kept = longer;
-    }
-    if kept.is_empty() {
-        let word = words.first().copied().unwrap_or_default();
-        kept = word.get(..start_in(word, font, room)).unwrap_or(word).to_owned();
-    }
-    NameLine {
-        width: font.width(&kept),
-        text: format!("{kept}{LABEL_ELLIPSIS}"),
-        cut: true,
-        broken: false,
-    }
-}
-
-/// A name in at most `most` lines of `room`: broken at white space and at its own line breaks, a
-/// word wider than the room broken inside, and what is left cut in the last line.
-pub fn fill_name(text: &str, font: &ChartFont, room: f64, most: usize) -> Vec<NameLine> {
-    let mut lines = Vec::new();
-    let mut parts = text.split('\n').filter(|p| !p.is_empty()).peekable();
-    while let Some(part) = parts.next() {
-        let mut rest = part;
-        while !rest.is_empty() {
-            if fits_in(rest, font, room) {
-                if lines.len() + 1 >= most && parts.peek().is_some() {
-                    lines.push(cut_name(&format!("{rest} {}", parts.next().unwrap_or("")), font, room));
-                    return lines;
-                }
-                lines.push(NameLine::whole(rest.to_owned(), font));
-                break;
-            }
-            if lines.len() + 1 >= most {
-                lines.push(cut_name(rest, font, room));
-                return lines;
-            }
-            let trimmed = rest.trim_start_matches(py_space);
-            let mut end = trimmed.find(py_space).unwrap_or(trimmed.len());
-            let broken = trimmed.get(..end).is_some_and(|word| !fits_in(word, font, room));
-            if broken {
-                end = start_in(trimmed, font, room);
-            } else {
-                while let Some(more) = trimmed.get(end..).filter(|m| !m.is_empty()) {
-                    let word = more.trim_start_matches(py_space);
-                    let next = trimmed.len() - word.len() + word.find(py_space).unwrap_or(word.len());
-                    if trimmed.get(..next).is_none_or(|line| !fits_in(line, font, room)) {
-                        break;
-                    }
-                    end = next;
-                }
-            }
-            let (line, left) = trimmed.split_at(end);
-            if !line.is_empty() {
-                lines.push(NameLine {
-                    broken,
-                    ..NameLine::whole(line.to_owned(), font)
-                });
-            }
-            rest = left.trim_start_matches(py_space);
-        }
-    }
-    lines
-}
-
-/// `text` split where a legend entry may break: a space, and either side of an East Asian
-/// character.
-fn legend_tokens(text: &str) -> Vec<String> {
-    let mut tokens = Vec::new();
-    let mut word = String::new();
-    for c in text.chars() {
-        if c == ' ' || is_cjk(c) {
-            if !word.is_empty() {
-                tokens.push(std::mem::take(&mut word));
-            }
-            tokens.push(c.to_string());
-        } else {
-            word.push(c);
-        }
-    }
-    if !word.is_empty() {
-        tokens.push(word);
-    }
-    tokens
-}
-
-/// One legend entry broken greedily to `column`.
-pub fn legend_wrap(text: &str, font: &ChartFont, column: f64) -> Vec<String> {
-    if text.is_empty() {
-        return vec![String::new()];
-    }
-    if column <= 0.0 || font.width(text) <= column {
-        return vec![text.to_owned()];
-    }
-    let mut lines = Vec::new();
-    let mut current = String::new();
-    for token in legend_tokens(text) {
-        if token == " " {
-            if !current.is_empty() {
-                current.push(' ');
-            }
-            continue;
-        }
-        let candidate = format!("{current}{token}");
-        if !py_strip(&current).is_empty() && font.width(&candidate) > column {
-            lines.push(current.trim_end_matches(py_space).to_owned());
-            current = token;
-        } else {
-            current = candidate;
-        }
-    }
-    if !py_strip(&current).is_empty() {
-        lines.push(current.trim_end_matches(py_space).to_owned());
-    }
-    if lines.is_empty() {
-        vec![text.to_owned()]
-    } else {
-        lines
-    }
-}
-
-/// A line broken at single spaces to `cap` (`_wrap_to_width`).
-pub fn wrap_to_width(text: &str, font: &ChartFont, cap: f64) -> Vec<String> {
-    if text.is_empty() || cap <= 0.0 || font.width(text) <= cap {
-        return vec![text.to_owned()];
-    }
-    let mut lines = Vec::new();
-    let mut current = String::new();
-    for word in text.split(' ').filter(|w| !w.is_empty()) {
-        let candidate = if current.is_empty() {
-            word.to_owned()
-        } else {
-            format!("{current} {word}")
-        };
-        if !current.is_empty() && font.width(&candidate) > cap {
-            lines.push(std::mem::replace(&mut current, word.to_owned()));
-        } else {
-            current = candidate;
-        }
-    }
-    if !current.is_empty() {
-        lines.push(current);
-    }
-    if lines.is_empty() {
-        vec![text.to_owned()]
-    } else {
-        lines
     }
 }
 
