@@ -28,11 +28,38 @@ fn linear(ts: &Transform) -> [u32; 4] {
     [ts.sx.to_bits(), ts.kx.to_bits(), ts.ky.to_bits(), ts.sy.to_bits()]
 }
 
+/// Whether two glyphs neither turned nor skewed differ in scale: of faces with other units per
+/// em (a character drawn in a fallback face among its face's).
+fn scaled_apart(a: &Transform, b: &Transform) -> bool {
+    let upright = |t: &Transform| t.kx == 0.0 && t.ky == 0.0;
+    upright(a) && upright(b) && linear(a) != linear(b)
+}
+
+/// `piece` with its glyphs of one scale each a run of its own.
+fn by_scale(piece: Piece) -> Vec<Piece> {
+    match piece {
+        Piece::Run { paint, placed }
+            if placed
+                .windows(2)
+                .any(|w| matches!(w, [a, b] if scaled_apart(&a.1, &b.1))) =>
+        {
+            placed
+                .chunk_by(|a, b| !scaled_apart(&a.1, &b.1))
+                .map(|run| Piece::Run {
+                    paint: paint.clone(),
+                    placed: run.to_vec(),
+                })
+                .collect()
+        }
+        piece => vec![piece],
+    }
+}
+
 /// The pieces' markup, consecutive runs of one paint and one linear part joined.
 pub(crate) fn joined(pieces: Vec<Piece>) -> String {
     let mut out = String::new();
     let mut pending: Option<(String, Vec<(String, Transform)>)> = None;
-    for piece in pieces {
+    for piece in pieces.into_iter().flat_map(by_scale) {
         match piece {
             Piece::Run { placed, .. } if placed.is_empty() => {}
             Piece::Run { paint, placed } => {

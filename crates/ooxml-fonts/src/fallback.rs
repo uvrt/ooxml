@@ -38,6 +38,9 @@ pub enum FallbackScript {
     Cyrillic,
     /// Arrows, technical and geometric symbols, dingbats (measured: ★ ✓).
     Symbol,
+    /// The symbols among them that PowerPoint for the Mac takes from Times New Roman: ← ↑ → ↓,
+    /// squares, triangles, circles, box lines (`powerpoint/observations/symbol-fallback.json`).
+    TimesSymbol,
     /// An emoji: a pictographic character in emoji presentation, with its variation selector,
     /// skin tone or keycap mark (measured: 😀🎉👍; Windows: ❤️ 👍🏽 1️⃣ ✅ ⭐).
     Emoji,
@@ -46,6 +49,10 @@ pub enum FallbackScript {
     /// A flag: two regional indicators (Windows: 🇳🇱).
     EmojiFlag,
 }
+
+/// The symbols a text falls back to Times New Roman for, as PowerPoint for the Mac draws them
+/// ([`FallbackScript::TimesSymbol`]; `powerpoint/observations/symbol-fallback.json`).
+const TIMES_SYMBOLS: &str = "←↑→↓↨─═║╒╓╔╕╖╗╘╙╚╛╜╝╞╟╠╡╢╣╤╥╦╧╨╩╪╫╬▀▄█▌▐░▒▓■□▬▲►▼◄○◌●◘◙◦";
 
 /// The script a character falls back by, `None` for one the tables do not cover.
 #[must_use]
@@ -61,6 +68,7 @@ pub fn fallback_script(ch: char) -> Option<FallbackScript> {
         0x0900..=0x097F | 0xA8E0..=0xA8FF => FallbackScript::Devanagari,
         0x0E00..=0x0E7F => FallbackScript::Thai,
         0x1100..=0x11FF | 0x3130..=0x318F | 0xA960..=0xA97F | 0xAC00..=0xD7FF => FallbackScript::Hangul,
+        0x2190..=0x25FF if TIMES_SYMBOLS.contains(ch) => FallbackScript::TimesSymbol,
         0x2190..=0x23FF | 0x2460..=0x27BF | 0x2900..=0x2BFF => FallbackScript::Symbol,
         0x2E80..=0x2FDF
         | 0x3000..=0x303F
@@ -177,6 +185,16 @@ pub enum Fallback {
     Unmeasured(&'static str),
 }
 
+impl Fallback {
+    /// The face.
+    #[must_use]
+    pub const fn family(self) -> &'static str {
+        match self {
+            Fallback::Face(face) | Fallback::Measured { face, .. } | Fallback::Unmeasured(face) => face,
+        }
+    }
+}
+
 /// Where a row was measured.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Probe {
@@ -235,10 +253,30 @@ impl FallbackOrder {
     /// The face the application falls back to for `ch`, `None` where the table has no row.
     #[must_use]
     pub fn face(&self, ch: char, slot: Slot) -> Option<&'static str> {
-        match self.fallback(ch, slot)? {
-            Fallback::Face(face) => Some(face),
-            Fallback::Measured { face, .. } | Fallback::Unmeasured(face) => Some(face),
+        self.fallback(ch, slot).map(Fallback::family)
+    }
+
+    /// The families a rasteriser draws `ch` in, best first, in a text whose face lacks it: the
+    /// face the application falls back to, whether the run names one for the character's slot or
+    /// not, each followed by its substitute. Empty where the table has no row.
+    #[must_use]
+    pub fn drawn_families(&self, ch: char) -> Vec<&'static str> {
+        let Some(script) = fallback_cluster(ch.encode_utf8(&mut [0; 4])) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for slot in [Slot::Empty, Slot::Stated] {
+            let Some(face) = self.for_script(script, slot).map(Fallback::family) else {
+                continue;
+            };
+            let substitute = crate::substitutes::substitution_for(face).map(|row| row.substitute.as_str());
+            for name in [Some(face), substitute].into_iter().flatten() {
+                if !out.contains(&name) {
+                    out.push(name);
+                }
+            }
         }
+        out
     }
 
     /// The face `ch` is drawn in where the run names `named` for the character's slot (`None`:
@@ -326,6 +364,9 @@ pub const POWERPOINT: FallbackOrder = FallbackOrder {
         row(FallbackScript::Greek, None, "Aptos", Probe::Windows),
         row(FallbackScript::Cyrillic, None, "Aptos", Probe::Windows),
         row(FallbackScript::Symbol, None, "Segoe UI Symbol", Probe::Windows),
+        // measured on the Mac only (PowerPoint 16.106, `symbol-fallback.json`), in the run's
+        // weight and slant; what Windows PowerPoint draws them in is open
+        row(FallbackScript::TimesSymbol, None, "Times New Roman", Probe::Mac),
         emoji(FallbackScript::Emoji, 2200),
         emoji(FallbackScript::EmojiSequence, 2010),
         emoji(FallbackScript::EmojiFlag, 1560),
@@ -348,6 +389,8 @@ pub const WORD: FallbackOrder = FallbackOrder {
         row(FallbackScript::Greek, None, "Cambria", Probe::Mac),
         row(FallbackScript::Cyrillic, None, "Cambria", Probe::Mac),
         row(FallbackScript::Symbol, None, "Segoe UI Symbol", Probe::Mac),
+        // not measured in Word: as its other symbols
+        row(FallbackScript::TimesSymbol, None, "Segoe UI Symbol", Probe::Mac),
         emoji_unmeasured(FallbackScript::Emoji),
         emoji_unmeasured(FallbackScript::EmojiSequence),
         emoji_unmeasured(FallbackScript::EmojiFlag),
@@ -522,6 +565,17 @@ mod tests {
             assert_eq!(WORD.face(ch, Slot::Stated), Some("Cambria"));
         }
         assert_eq!(POWERPOINT.face('★', Slot::Empty), Some("Segoe UI Symbol"));
+        for ch in "→●▲■".chars() {
+            assert_eq!(POWERPOINT.face(ch, Slot::Stated), Some("Times New Roman"));
+            assert_eq!(WORD.face(ch, Slot::Stated), Some("Segoe UI Symbol"));
+        }
+        assert_eq!(POWERPOINT.face('⇒', Slot::Stated), Some("Segoe UI Symbol"));
+        assert_eq!(POWERPOINT.drawn_families('→'), ["Times New Roman", "Tinos"]);
+        assert_eq!(
+            POWERPOINT.drawn_families('漢'),
+            ["Yu Gothic", "Noto Sans JP", "MS Gothic"]
+        );
+        assert!(POWERPOINT.drawn_families('a').is_empty());
         let segoe = |advance| {
             Some(Fallback::Measured {
                 face: "Segoe UI Emoji",

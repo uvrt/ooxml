@@ -145,8 +145,8 @@ impl crate::Tree {
             #[cfg(feature = "text")]
             font_resolver: crate::FontResolver {
                 select_font: Box::new(|font, db| (opt.font_resolver.select_font)(font, db)),
-                select_fallback: Box::new(|c, used_fonts, db| {
-                    (opt.font_resolver.select_fallback)(c, used_fonts, db)
+                select_fallback: Box::new(|c, font, used_fonts, db| {
+                    (opt.font_resolver.select_fallback)(c, font, used_fonts, db)
                 }),
             },
             ..Options::default()

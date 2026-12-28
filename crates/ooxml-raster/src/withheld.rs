@@ -81,20 +81,17 @@ impl Withheld {
         out
     }
 
-    /// usvg's font resolver choosing each text's face in its narrower set.
-    pub(crate) fn resolver(&self, full: &fontdb::Database) -> usvg::FontResolver<'static> {
+    /// usvg's font selector choosing each text's face in its narrower set.
+    pub(crate) fn font_selector(&self, full: &fontdb::Database) -> usvg::FontSelectionFn<'static> {
         let databases = self.databases(full);
         let texts = self.texts.clone();
         let select = usvg::FontResolver::default_font_selector();
-        usvg::FontResolver {
-            select_font: Box::new(move |font, database| {
-                let narrower = texts.get(&query_of(font)).and_then(|files| databases.get(files));
-                match narrower {
-                    Some(narrower) => select(font, &mut Arc::clone(narrower)),
-                    None => select(font, database),
-                }
-            }),
-            select_fallback: usvg::FontResolver::default_fallback_selector(),
-        }
+        Box::new(move |font, database| {
+            let narrower = texts.get(&query_of(font)).and_then(|files| databases.get(files));
+            match narrower {
+                Some(narrower) => select(font, &mut Arc::clone(narrower)),
+                None => select(font, database),
+            }
+        })
     }
 }

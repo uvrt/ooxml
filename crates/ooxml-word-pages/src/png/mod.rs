@@ -258,6 +258,7 @@ impl PageRaster {
 /// `None` or empty).
 fn families(sans_serif: Option<&str>) -> Families {
     let mut families = Families::platform_default();
+    families.fallback = ooxml_fonts::fallback::WORD;
     if let Some(face) = sans_serif.filter(|f| !f.is_empty()) {
         face.clone_into(&mut families.sans_serif);
     }

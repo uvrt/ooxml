@@ -14,7 +14,9 @@
 //! Must not: choose a face (resvg's database does), rewrite a font, or be rebuilt per
 //! drawing: a set is built once and shared ([`FontSet`] is a cheap clone of an `Arc`).
 
-use ooxml_fonts::{FontError, FontStore};
+use crate::fallback::{Choices, Selector};
+use ooxml_fonts::fallback::POWERPOINT;
+use ooxml_fonts::{FallbackOrder, FontError, FontStore};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -34,12 +36,14 @@ pub struct Families {
     pub fantasy: String,
     /// `monospace`.
     pub monospace: String,
+    /// What the application falls back to for a character a text's face lacks.
+    pub fallback: FallbackOrder,
 }
 
 impl Families {
     /// resvg-py 0.5's defaults on this platform (`svg_to_bytes` where the caller names
     /// none): Microsoft's faces on macOS and Windows, the Liberation faces on Linux, the
-    /// generic names elsewhere.
+    /// generic names elsewhere; PowerPoint's fallback.
     pub fn platform_default() -> Families {
         let [default, serif, sans_serif, cursive, fantasy, monospace] =
             if cfg!(any(target_os = "macos", target_os = "windows")) {
@@ -70,6 +74,7 @@ impl Families {
             cursive: cursive.to_owned(),
             fantasy: fantasy.to_owned(),
             monospace: monospace.to_owned(),
+            fallback: POWERPOINT,
         }
     }
 }
@@ -85,6 +90,8 @@ impl Default for Families {
 pub struct FontSet {
     database: Arc<fontdb::Database>,
     default_family: String,
+    /// Which of its faces draws a character a text's face lacks.
+    fallback: Selector,
     /// How many of its faces came from the set it extends (the system's).
     extended: usize,
 }
@@ -161,6 +168,10 @@ impl FontSet {
             }
         }
         bytes
+    }
+
+    pub(crate) fn fallback(&self) -> Selector {
+        self.fallback.clone()
     }
 
     pub(crate) fn database(&self) -> Arc<fontdb::Database> {
@@ -324,6 +335,7 @@ impl FontLoader {
             cursive,
             fantasy,
             monospace,
+            fallback,
         } = self.families;
         let extended = self.extended;
         self.database.set_serif_family(serif);
@@ -334,6 +346,10 @@ impl FontLoader {
         FontSet {
             database: Arc::new(self.database),
             default_family: default,
+            fallback: Selector {
+                order: fallback,
+                choices: Arc::new(Choices::default()),
+            },
             extended,
         }
     }

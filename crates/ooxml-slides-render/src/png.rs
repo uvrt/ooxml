@@ -61,6 +61,7 @@ fn bundle_families() -> Families {
         cursive: "Tinos".into(),
         fantasy: "Arimo".into(),
         monospace: "Cousine".into(),
+        fallback: ooxml_fonts::fallback::POWERPOINT,
     }
 }
 

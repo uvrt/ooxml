@@ -19,7 +19,9 @@ use crate::folders::{has_own_table, style_slot, CutName, FolderTables};
 use crate::measured::recorded_symbol_metrics;
 use crate::office::{self, OfficeFace};
 use crate::substitutes::{family_key, peeled, substitution_for, OfficeSubstitution};
+use crate::symbols::symbol_face;
 use crate::tables::OfficeTables;
+use ooxml_base::Style;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, PoisonError, RwLock};
 
@@ -97,6 +99,17 @@ impl NamedFace {
             Table::Held(t) => t.as_ref(),
             Table::Office(t) => *t,
         })
+    }
+
+    /// Whether the file its table was read from has `ch` (every character a file maps is in its
+    /// table); `None` for a table measured from Office, and for a symbol face, whose table is by
+    /// its codes.
+    #[must_use]
+    pub fn file_has(&self, ch: char) -> Option<bool> {
+        match self.table.as_ref()? {
+            Table::Held(t) if symbol_face(&t.name).is_none() => Some(t.advance(ch, Style::REGULAR).is_some()),
+            _ => None,
+        }
     }
 
     /// How a drawing asks for a style of it.
