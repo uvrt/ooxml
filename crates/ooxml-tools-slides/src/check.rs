@@ -330,7 +330,7 @@ fn summary(data: &Map<String, Value>, asked: &Asked<'_>) -> String {
         said.push_str(&format!(", {n} shape(s) nearly aligned"));
     }
     if let Some(below) = asked.below {
-        let n = listed(data, "spacing");
+        let n = listed(data, "spacing") + spacing::repeats_more(data);
         said.push_str(&format!(", {n} spacing(s) below {} pt", fixed6_trimmed(below)));
     }
     if let Some(minimum) = asked.minimum {

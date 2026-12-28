@@ -150,8 +150,8 @@ fn a_documents_arguments_are_refused_with_the_way_out() {
 }
 
 #[test]
-fn spacing_lists_each_slides_nearest_and_counts_the_rest() {
-    // a row of 16 boxes 2 pt apart: 15 gaps, 12 listed, 3 counted (tool rule 4)
+fn spacing_lists_a_repeated_gap_once_and_the_summary_counts_each() {
+    // a row of 16 boxes 2 pt apart: 15 gaps, one entry
     let shapes: String = (0..16)
         .map(|i| {
             format!(
@@ -164,8 +164,9 @@ fn spacing_lists_each_slides_nearest_and_counts_the_rest() {
     let deck = with_first_slide(&shapes);
     let found = check_of(&deck, json!({"doc": "d1", "slides": [1], "include": [], "spacing": 8}));
     let data = &found["data"];
-    assert_eq!(data["spacing"].as_array().unwrap().len(), 12);
-    assert_eq!(data["spacing_left_out"], 3);
+    assert_eq!(data["spacing"].as_array().unwrap().len(), 1);
+    assert_eq!(data["spacing"][0]["count"], 15);
+    assert!(data.get("spacing_left_out").is_none());
     assert_eq!(data["spacing"][0]["gap"], 2.0);
     assert!(data["spacing_note"].as_str().unwrap().starts_with("spacing: measured"));
     assert!(found["summary"]
