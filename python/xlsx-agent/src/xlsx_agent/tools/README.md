@@ -646,7 +646,7 @@ cursor for the rest. The ones a workbook meets:
 
 | Limit | Default | Bounds |
 | --- | --- | --- |
-| `max_package_bytes`, `max_parts`, `max_uncompressed_bytes`, `max_compression_ratio` | 200 MB, 2,000, 500 MB, 200 | a workbook, checked from the zip's directory before it is unpacked |
+| `max_package_bytes`, `max_parts`, `max_uncompressed_bytes`, `max_compression_ratio` | 200 MB, 2,000, 500 MB, 200 | a workbook, a file that comes in beside it and a zip of data exports ([which](../../../../ooxml-edit/docs/TOOLS.md)), checked from the zip's directory before it is unpacked |
 | `max_documents` | 4 | open workbooks (and decks and documents) in a session |
 | `max_result_chars` | 24,000 | one result |
 | `max_list_items` | 50 | rows, matches, differences or problems on one page |
@@ -679,8 +679,8 @@ and `xlsx_query` cut a cell's text at 2,000 characters unless `text_chars` says 
 full, paged); `xlsx_derive` keeps
 at most 1,000 result rows and shows 50, with at most eight sources per value, counted in
 units -- a range, or one key of a key set (the rest through `xlsx_read`'s `sources`); `xlsx_validate_data` keeps 10,000 problems and
-counts the rest. The read tools do not check `Limits.soft_deadline` yet: a call on a very
-large sheet runs to the end (ROADMAP.md, design rule 6).
+counts the rest. Nothing reads `Limits.soft_deadline`: a call on a very large sheet runs to
+the end (ROADMAP.md, design rule 6).
 
 **Pages.** A page of `xlsx_read`, `xlsx_query` or a dataset read ends at a row's end: a
 row that does not fit after others starts the next page whole. Only a row alone wider than

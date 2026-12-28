@@ -7,11 +7,11 @@
 //!
 //! Must not: change the chart part, or decide which cells an edit moves (`block`).
 
-use crate::workbook::workbook_part;
+use crate::workbook::{past_limits, workbook_part};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_chart::edit::{GraphicError, PartWrite};
 use ooxml_chart::edit::{PointValue, SourceRef};
-use ooxml_opc::{Limits, Package};
+use ooxml_opc::Package;
 use ooxml_sheets::{parse_formula, Cell, SheetRange, SheetsError, Shift, WorkbookWriter, Write};
 use std::sync::Arc;
 
@@ -62,8 +62,14 @@ impl<'p> Keeper<'p> {
                 Ok(part) => {
                     let bytes = self.package.read(&part)?.ok_or_else(|| GraphicError::no_part(&part))?;
                     // ooxml-edit words a workbook it cannot open with the exception's text
-                    let writer = WorkbookWriter::open(bytes, &Limits::default())
-                        .map_err(|_| not_supported("an embedded workbook that cannot be read"))?;
+                    let writer = WorkbookWriter::open(bytes, self.package.limits()).map_err(|error| {
+                        if past_limits(&error) {
+                            return not_supported(
+                                "an embedded workbook past max_parts, max_uncompressed_bytes or max_compression_ratio",
+                            );
+                        }
+                        not_supported("an embedded workbook that cannot be read")
+                    })?;
                     self.workbook = Some((part, writer));
                 }
             }

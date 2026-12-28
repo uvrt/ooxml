@@ -58,7 +58,7 @@ from typing import TYPE_CHECKING, Any, Iterable, Iterator, Mapping, Sequence
 
 from ..errors import ArgumentError
 from .hosted_data import HostDatasets, tool_error
-from .limits import LimitError, Limits
+from .limits import LimitError, Limits, warn_unread
 from .logs import CallRecord, log_call, log_internal, logger
 from .results import Image, Result, ToolError
 from .session import (Blob, Output, RedlineSaved, SavedDocument, Session, SessionView, StateRefused,
@@ -135,6 +135,13 @@ def data_locales() -> tuple[list[tuple[str, str, str, str]], list[tuple[str, str
     import ooxml_core
 
     return ooxml_core.data_locales(), ooxml_core.data_languages()
+
+
+def limit_fields() -> tuple[str, ...]:
+    """The fields of :class:`~.limits.Limits` the Rust host reads."""
+    import ooxml_core
+
+    return tuple(ooxml_core.LIMIT_FIELDS)
 
 
 def redline_modes() -> tuple[str, str]:
@@ -491,6 +498,7 @@ class Hosting:
                                       "session any more; make a new Toolbox")
             found = self._hosts.get(key)
             if found is None:
+                warn_unread(limits, limit_fields())
                 found = self._hosts[key] = self.maker.make(settings, self.maker.pages(font_dirs, locale), font_dirs)
             return found
 
@@ -1189,7 +1197,8 @@ class HostedSession(Session):
         ``invalid_arguments`` for neither ``base`` nor ``base_data``, ``not_found`` for a
         ``base`` this session does not hold with no ``base_data``, each naming both ways;
         ``not_supported`` for a format that takes none; ``entangled`` where a step of this
-        session's cannot be taken back first, nothing changed)."""
+        session's cannot be taken back first, nothing changed; ``limit`` for a file past the
+        session's limits on a package, ``details.setting`` naming the one)."""
         with _viewing():
             text = self.rust.refresh(
                 self._named(doc_id),

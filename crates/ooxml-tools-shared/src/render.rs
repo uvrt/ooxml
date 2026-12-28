@@ -35,8 +35,7 @@ pub struct Render {
     /// Documents: blocks, spans p:A..t:B or sections s:2; their facts, pages.
     #[arg(kinds("docx"), single_as_list)]
     pub range: Option<Vec<String>>,
-    /// Quicker image while building: same layout, approximate pixels; the result says so.
-    /// Default false.
-    #[arg(kinds("docx"))]
+    /// Changes nothing: images are exact. Taken from calls written when it was sent.
+    #[arg(kinds("docx"), not_sent)]
     pub fast: Option<bool>,
 }

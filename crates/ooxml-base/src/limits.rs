@@ -62,6 +62,21 @@ impl Default for ZipLimits {
     }
 }
 
+impl ZipLimits {
+    /// No limit: for an archive whose directory alone is read (nothing inflated), and for one
+    /// this program has just written. Never for reading the parts of a file that comes in.
+    #[must_use]
+    pub fn unbounded() -> Self {
+        ZipLimits {
+            max_entries: usize::MAX,
+            max_entry_size: u64::MAX,
+            max_total_size: u64::MAX,
+            max_ratio: u64::MAX,
+            ratio_floor: u64::MAX,
+        }
+    }
+}
+
 /// Limits on one metafile (EMF, EMF+ or WMF) and the bitmaps it carries. The defaults are
 /// ooxml-common's metafile player's, whose output the Rust players reproduce: generous for
 /// real files (the largest metafile in a normal deck has a few thousand records and tens of

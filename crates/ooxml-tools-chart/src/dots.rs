@@ -78,7 +78,7 @@ pub(crate) fn through(
     let mut cleared = None;
     if let (Some(book), Some(sheet)) = (&book, &sheet) {
         let bytes = package.read(book)?.ok_or_else(|| GraphicError::no_part(book))?;
-        if let Some(bytes) = without_helpers(&bytes, sheet, &held)? {
+        if let Some(bytes) = without_helpers((&bytes, package.limits()), sheet, &held)? {
             edited = edited.with_bytes(book, Arc::clone(&bytes));
             cleared = Some(bytes);
         }
@@ -136,14 +136,15 @@ fn cells(columns: &[HelperColumn]) -> impl Iterator<Item = Cell> + '_ {
     })
 }
 
-/// The workbook without the helper cells `columns`; `None` where it cannot be opened (the
-/// edit then says so itself) or lacks the sheet.
+/// The workbook without the helper cells `columns`; `None` where it cannot be opened within
+/// `limits` (an edit of the data then says so itself, and one of the look leaves the workbook
+/// closed) or lacks the sheet.
 fn without_helpers(
-    bytes: &Arc<[u8]>,
+    (bytes, limits): (&Arc<[u8]>, &Limits),
     sheet: &str,
     columns: &[HelperColumn],
 ) -> Result<Option<Arc<[u8]>>, GraphicError> {
-    let Ok(mut writer) = WorkbookWriter::open(Arc::clone(bytes), &Limits::default()) else {
+    let Ok(mut writer) = WorkbookWriter::open(Arc::clone(bytes), limits) else {
         return Ok(None);
     };
     if !writer.has_sheet(sheet).map_err(sheets_error)? {
@@ -175,7 +176,14 @@ fn with_helpers(
     sheet: &str,
     columns: &[HelperColumn],
 ) -> Result<Arc<[u8]>, GraphicError> {
-    let mut writer = WorkbookWriter::open(Arc::clone(&bytes), &Limits::default()).map_err(sheets_error)?;
+    // Never a workbook as it came in and past the package's limits: the caller comes here only
+    // with what `without_helpers` opened within them (it gives `None` for any other, and then
+    // nothing is written), as it was or as this edit has written it since.
+    let own = Limits {
+        zip: ooxml_base::ZipLimits::unbounded(),
+        ..Limits::default()
+    };
+    let mut writer = WorkbookWriter::open(Arc::clone(&bytes), &own).map_err(sheets_error)?;
     for cell in cells(columns) {
         if !writer.is_empty(sheet, cell).map_err(sheets_error)? {
             return Err(in_the_way(address, cell));

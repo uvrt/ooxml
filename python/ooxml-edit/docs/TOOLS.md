@@ -1161,8 +1161,9 @@ nothing can stop. Where a deadline must stop the work, keep the default `WorkerP
 GIL on, threads would take turns, so `runner="threads"` uses the default pool then, with a
 warning once; a `ThreadRunner` made directly still runs, and warns once that the GIL is on.
 
-**Fast images.** `render`'s `fast` (documents only) draws the exact image today: in the Rust host
-that costs less than the approximate one it once chose. A call that gives it is answered as before.
+**Fast images.** `render` draws exact images only: in the Rust host they cost less than the
+approximate ones `fast` once chose. `fast` is no longer in the definition; a call that gives it
+is still answered, with the exact image.
 
 **Reads beside edits.** A read -- `render`, `check`, a read tool -- works on the version of the
 document it found, holds no lock while it does, and says that version in its result (`version`); an
@@ -1381,6 +1382,24 @@ out:
   since every edit changes the one body part and a scope would always be entangled. The
   parameter costs about 34 offline tokens in the core (deck core 3,386 estimated, about
   5,011 counted by the 1.48 proxy, within the 5,500 budget; Word core 2,417, about 3,577).
+
+**What a package may expand to.** `Limits.max_uncompressed_bytes` (500 MB) and
+`Limits.max_compression_ratio` (200, for a part over 1 MB) guard against a zip bomb. They are
+checked from the zip's directory, nothing unpacked, and hold for every package that comes in: a
+document or its blob, another editor's version and its base (`refresh`), a redline's base, and the
+workbook inside a chart. A value may be lower or higher than the default. A refusal has the code
+`limit` and names the setting (`details.setting`, or `LimitError.setting` for the application). Two
+readers differ:
+
+- A zip of data exports is streamed, never held whole. It has the data tools' own limits (2 GiB,
+  1,000 times) while the application leaves these two at their defaults; any other value holds for
+  it too.
+- The readers without a toolbox (`open_docx`, `open_pptx`, `open_xlsx`) take their own `limits`
+  (`max_total_size`, `max_ratio` and so on) and refuse a name they do not know.
+
+A toolbox given a value for a field nothing reads (`soft_deadline`, `block_tries`,
+`block_redo_cpu`, `snapshot_workers`, `render_cache_size`, `check_cache_size`,
+`font_cache_bytes`) warns once: it is accepted, and changes nothing.
 
 **The image budget.** Every image a tool returns counts against `Limits.image_budget`, 40
 per session by default (a 1280 px slide is about 1,200 tokens; 40 is about 48,000 of

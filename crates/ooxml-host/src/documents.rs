@@ -134,6 +134,10 @@ impl HostSession {
         check_package(&bytes, &self.host.settings.blobs, name).map_err(OpenRefused::Limit)?;
         let size = bytes.len() as u64;
         self.room_for_document(size)?;
+        if let Some(base) = how.redline_base {
+            self.within_limits(&Arc::from(base), "redline_base")
+                .map_err(OpenRefused::Limit)?;
+        }
         let redline = self.redline_of(how, kind)?;
         let id = self
             .session
@@ -165,6 +169,18 @@ impl HostSession {
             },
         );
         Ok(id)
+    }
+
+    /// `bytes`, a package that comes in beside an open document, held to the host's limits as
+    /// one opened is; bytes that are no package are left to what reads them to refuse.
+    ///
+    /// # Errors
+    /// The limit broken.
+    pub(crate) fn within_limits(&self, bytes: &Arc<[u8]>, name: &str) -> Result<(), LimitError> {
+        check_package(bytes, &self.host.settings.blobs, name).or_else(|error| match error.bound {
+            Some(_) => Err(error),
+            None => Ok(()),
+        })
     }
 
     /// The redline `how` asks for a document of `kind`: its own mode, else the host's

@@ -65,6 +65,21 @@ impl Default for BlobLimits {
     }
 }
 
+impl BlobLimits {
+    /// What a package's archive is held to wherever it is opened: a document, another editor's
+    /// version of one, and the packages inside them.
+    #[must_use]
+    pub fn zip(&self) -> ZipLimits {
+        ZipLimits {
+            max_entries: self.max_parts,
+            max_entry_size: self.max_uncompressed_bytes,
+            max_total_size: self.max_uncompressed_bytes,
+            max_ratio: self.max_compression_ratio,
+            ratio_floor: MB,
+        }
+    }
+}
+
 /// Bytes the application registered that break a limit or are not what they claim: raised
 /// to the application, which registered them. A broken limit says its numbers ([`Bound`]);
 /// bytes that are not what they claim have none.
@@ -271,14 +286,7 @@ pub fn check_package(data: &Arc<[u8]>, limits: &BlobLimits, name: &str) -> Resul
             format!("{label} is {} bytes; at most {}", data.len(), limits.max_package_bytes),
         );
     }
-    let open = ZipLimits {
-        max_entries: usize::MAX,
-        max_entry_size: u64::MAX,
-        max_total_size: u64::MAX,
-        max_ratio: u64::MAX,
-        ratio_floor: u64::MAX,
-    };
-    let archive = ooxml_zip::Archive::read(Arc::clone(data), &open)
+    let archive = ooxml_zip::Archive::read(Arc::clone(data), &ZipLimits::unbounded())
         .map_err(|e| LimitError::new(format!("{label} is not a readable ZIP package: {}", unreadable(&e))))?;
     let entries = archive.entries();
     if entries.len() > limits.max_parts {

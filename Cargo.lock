@@ -1422,6 +1422,7 @@ dependencies = [
  "ooxml-sheets",
  "ooxml-tools",
  "ooxml-xml",
+ "ooxml-zip",
  "serde_json",
 ]
 

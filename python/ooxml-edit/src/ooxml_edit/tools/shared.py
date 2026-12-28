@@ -435,14 +435,10 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
                        "Up to 30 in one labelled image; {} for defaults.", optional=True),
           # Round 35, R18: the pages some blocks fall on.
           "range": _BLOCK_RANGES,
-          # Round 39: cheaper pixels while building (the render pipeline's fast images); a
-          # library without them draws exactly, and the result then says nothing.
-          "fast": boolean("Quicker image while building: same layout, approximate pixels; "
-                          "the result says so. Default false.", optional=True)},
+          "fast": Param({**boolean("Changes nothing: images are exact. Taken from calls "
+                                   "written when it was sent.").schema, "notSent": True}, optional=True)},
          # Round 35, R20: in read_batch too, its images in the reply within its budget.
          batchable=False, read_batchable=True, refs=("slides[]",),
-         # Round 39: fast where a renderer has cheaper pixels (documents' pages); a deck's
-         # slides cost a fifth of a page each already.
          kind_fields={"slides": _SLIDES, "pages": _PAGES, "range": ("docx",), "fast": ("docx",)}),
     # S9
     Spec("check",

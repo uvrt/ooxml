@@ -167,7 +167,12 @@ fn has_vba_project(package: &Package, main: &str) -> bool {
 /// the calculation again: how many the session changed; `readback` otherwise.
 fn verify(call: &BookCall<'_>, saved: &SavedValues, bytes: &[u8], format: &str) -> Result<usize, ToolError> {
     let head = call.book;
-    let reopened = Package::open(Arc::from(bytes), &Limits::default())
+    // (our own file: the limits are on what comes in)
+    let own = Limits {
+        zip: ooxml_base::ZipLimits::unbounded(),
+        ..Limits::default()
+    };
+    let reopened = Package::open(Arc::from(bytes), &own)
         .map_err(|e| e.to_string())
         .and_then(|p| Workbook::from_package_checked(p).map_err(|e| e.to_string()))
         .map_err(|e| ToolError::internal(format!("the file saved does not open: {e}"), WHERE))?
