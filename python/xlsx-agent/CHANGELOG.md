@@ -5,6 +5,17 @@ reaches `main` is tagged `v<version>`, from 0.1.1, the first tagged. [`ROADMAP.m
 has the detail of every milestone. Why each dependency is needed at its version:
 [Dependencies](#dependencies), at the end.
 
+## 0.2.19 -- v2026.12.28
+
+### Fixed
+
+- A comma right before the decimal point of a number format divides by a thousand (`0,.0` shows 1234.5678 as 1.2), and commas
+  elsewhere show, group or do nothing as in Excel; `General` writes very small numbers, and powers of ten of three digits, as Excel does.
+- A column fitted to numbers with two commas between digits (`0,,0.0`) is wide enough for the number: it shows grouped
+  (`1,234.6`), where its last three digits were divided away before.
+- A number in a cell with a format of text shows without the format's words, as in Excel (12 in `"t:"@` is `12`), and its
+  column is fitted to that.
+
 ## 0.2.18 -- v2026.12.26.1
 
 ### Added
