@@ -480,6 +480,11 @@ fn to_column(ser: &mut Owned, make: &Make) {
     for at in ser.places("dPt") {
         if let Some(point) = ser.at(at) {
             remove_all(point, &["marker"]);
+            // (left out, a negative column would be white)
+            if point.place("invertIfNegative").is_none() {
+                let kept = make.c("invertIfNegative").with_attr("val", "0");
+                point.insert_ordered(Some(schema::DATA_POINT), kept);
+            }
         }
     }
     let fill = colour.unwrap_or_else(|| make.a("noFill"));
