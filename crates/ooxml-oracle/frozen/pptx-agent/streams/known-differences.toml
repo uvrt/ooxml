@@ -2783,3 +2783,14 @@ tool = "check"
 at = 7
 fields = ["result.data.chart_labels[0].axis", "result.data.chart_labels[0].cut", "result.data.chart_labels[0].needs_width", "result.data.chart_labels[0].rotated", "result.data.chart_labels[0].target", "result.data.chart_labels_note"]
 cause = "round 80, request 6 (decision chart-labels-told-2026-12-27): the segment slide's chart, 375 pt wide, has its four names turned by 45 degrees and one cut (Warehou…), in PowerPoint too; at the 401 pt told PowerPoint stands all four level and whole, at 391 not; 0.1 told nothing"
+
+# round 82, lane spacing: check lists a gap that repeats once.
+
+[[difference]]
+decision = "spacing-repeats-2026-12-28"
+stream = "tests/test_spacing"
+case = "test_spacing::test_check_lists_a_slides_nearest_and_counts_the_rest#1"
+tool = "check"
+at = 2
+fields = ["result.data.spacing", "result.data.spacing_left_out", "result.data.spacing_note"]
+cause = "round 82 (decision spacing-repeats-2026-12-28): the grid's gap of 2 pt is one entry on x and one on y, and the five shapes past the content area's top are one, each with its count; none is left out, and the note says what count is; 0.1 listed the nearest 12 one by one and left 24 out"

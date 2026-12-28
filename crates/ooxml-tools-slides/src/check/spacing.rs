@@ -10,6 +10,8 @@
 //! - **clearance**: the nearest content to each footer, slide-number and date placeholder,
 //!   and content passing the edge of the layout's content area (`gap` negative).
 //!
+//! A gap that repeats is one entry ([`repeats`]).
+//!
 //! What is drawn is the overlap check's measurement (`ooxml_slides_layout::measured_items`):
 //! a shape with text and neither fill nor outline is its text's region, anything else its
 //! box. Left out: overlaps (collisions), lines and connectors, shapes that draw nothing, a
@@ -18,6 +20,7 @@
 //!
 //! Must not: measure or judge a gap (a gap's meaning is the application's).
 
+use self::repeats::Caps;
 use crate::checks::{measured_slide, Measuring};
 use crate::read::describe::slide_content_area;
 use crate::read::sheet::Sheet;
@@ -30,14 +33,16 @@ use std::collections::HashMap;
 /// A rectangle on the slide, EMU: left, top, right, bottom.
 type Rect = (f64, f64, f64, f64);
 
-/// The spacings listed per slide, nearest first; `spacing_left_out` counts the rest.
-const PER_SLIDE: usize = 12;
-
 /// Said with the spacings: what an entry measures.
 const NOTE: &str = "spacing: measured, nearest first, pt: between two neighbours on an axis; \
 inside a filled or outlined shape, the content's padding to an edge; clearance to a footer, \
 slide_number or date, or past the layout's content_area (gap < 0). Text as drawn, not its box. \
 Overlaps are collisions; backgrounds, lines and connectors are left out. Cite the gap";
+/// Added where a repeated gap is listed.
+const REPEATED: &str = "; count: how often the same gap (within 0.25 pt) occurs, with its nearest pairs or shapes: \
+measured, not judged";
+/// Added where a check of several slides leaves some out.
+const MORE: &str = "; spacing_left_out: a check of one slide lists more";
 
 /// Below this (EMU, 0.1 pt) two edges touch: the collision measurement's noise.
 const TOUCH: f64 = 1270.0;
@@ -76,6 +81,8 @@ pub(crate) struct Boxed {
     pub frame: Option<&'static str>,
     /// Not a placeholder where its layout puts it.
     pub own_place: bool,
+    /// Holds text.
+    pub text: bool,
 }
 
 /// One spacing measured, EMU.
@@ -93,13 +100,20 @@ pub(crate) struct Spacing {
     frame: Option<&'static str>,
     /// Other content as near the edge.
     also: Vec<String>,
+    /// Of two neighbours, how many hold text.
+    texts: u8,
+}
+
+/// EMU as an entry says them: points, to a tenth.
+fn points(gap: i64) -> Value {
+    #[allow(clippy::cast_precision_loss, reason = "a slide's EMU are far below 2^52")]
+    Value::from(pyfmt::round(gap as f64 / EMU_PER_POINT, 1))
 }
 
 impl Spacing {
     /// The entry as the reply lists it, in points.
     fn to_json(&self) -> Value {
-        #[allow(clippy::cast_precision_loss, reason = "a slide's EMU are far below 2^52")]
-        let gap = Value::from(pyfmt::round(self.gap as f64 / EMU_PER_POINT, 1));
+        let gap = points(self.gap);
         let mut out = Map::new();
         match (self.kind, self.shapes.as_slice()) {
             ("between", _) => {
@@ -130,15 +144,17 @@ impl Spacing {
 }
 
 /// `check`'s `spacing` of slides `ids`: each slide's spacings below `below` points, nearest
-/// first, at most [`PER_SLIDE`] a slide (`spacing_left_out` the rest), with the note when
-/// any is listed.
+/// first, a repeated gap once, as many as [`Caps`] says (`spacing_left_out` the rest), with
+/// the note when any is listed.
 pub(crate) fn spacing_json(deck: &Deck, ids: &[u32], measuring: Measuring<'_>, below: f64) -> Map<String, Value> {
     let below = (below * EMU_PER_POINT).round_ties_even();
-    let (mut found, mut left_out) = (Vec::new(), 0);
+    let caps = Caps::of(ids.len());
+    let (mut found, mut left_out, mut repeated) = (Vec::new(), 0, false);
     for entry in ids.iter().filter_map(|id| deck.slide(*id)) {
-        let measured = slide_spacings(deck, entry, measuring, below);
-        left_out += measured.len().saturating_sub(PER_SLIDE);
-        found.extend(measured.iter().take(PER_SLIDE).map(Spacing::to_json));
+        let slide = repeats::listed(&slide_spacings(deck, entry, measuring, below), caps);
+        left_out += slide.left_out;
+        repeated |= slide.repeated;
+        found.extend(slide.entries);
     }
     let mut out = Map::new();
     let listed = !found.is_empty();
@@ -147,9 +163,28 @@ pub(crate) fn spacing_json(deck: &Deck, ids: &[u32], measuring: Measuring<'_>, b
         out.insert("spacing_left_out".into(), Value::from(left_out));
     }
     if listed {
-        out.insert("spacing_note".into(), Value::from(NOTE));
+        let mut note = NOTE.to_owned();
+        if repeated {
+            note.push_str(REPEATED);
+        }
+        if left_out > 0 && ids.len() > 1 {
+            note.push_str(MORE);
+        }
+        out.insert("spacing_note".into(), Value::from(note));
     }
     out
+}
+
+/// The spacings `data`'s repeated gaps hold beyond one an entry.
+pub(crate) fn repeats_more(data: &Map<String, Value>) -> usize {
+    let entries = data.get("spacing").and_then(Value::as_array);
+    let count = |e: &Value| e.get("count")?.as_u64().and_then(|n| usize::try_from(n).ok());
+    entries
+        .into_iter()
+        .flatten()
+        .filter_map(count)
+        .map(|n| n.saturating_sub(1))
+        .sum()
 }
 
 /// The spacings of the slide `entry` below `below` EMU; none where it cannot be resolved.
@@ -214,6 +249,7 @@ pub(crate) fn boxed(item: &Item, address: &str, frame: Option<&'static str>, own
         container: visible && matches!(item.kind, ItemKind::Shape | ItemKind::Picture),
         frame,
         own_place,
+        text: item.text,
     })
 }
 
@@ -307,7 +343,7 @@ type Side = (&'static str, i8);
 
 fn between(boxes: &[&Boxed], parents: &[Option<usize>], below: f64) -> Vec<Spacing> {
     // each pair once, at the place it was first found (0.1's dict)
-    let mut nearest: Vec<((String, String), Gap)> = Vec::new();
+    let mut nearest: Vec<((String, String), Gap, u8)> = Vec::new();
     for (i, (item, parent)) in boxes.iter().zip(parents).enumerate() {
         let mut best: Vec<(Side, (f64, &Boxed))> = Vec::new();
         for (j, (other, theirs)) in boxes.iter().zip(parents).enumerate() {
@@ -346,21 +382,22 @@ fn between(boxes: &[&Boxed], parents: &[Option<usize>], below: f64) -> Vec<Spaci
                 (*item, other)
             };
             let key = (first.address.clone(), second.address.clone());
-            match nearest.iter_mut().find(|(k, _)| *k == key) {
-                Some((_, held)) => *held = (axis, gap),
-                None => nearest.push((key, (axis, gap))),
+            match nearest.iter_mut().find(|(k, ..)| *k == key) {
+                Some((_, held, _)) => *held = (axis, gap),
+                None => nearest.push((key, (axis, gap), u8::from(first.text) + u8::from(second.text))),
             }
         }
     }
     nearest
         .into_iter()
-        .map(|((a, b), (axis, gap))| Spacing {
+        .map(|((a, b), (axis, gap), texts)| Spacing {
             kind: "between",
             shapes: vec![a, b],
             gap: whole(gap.max(0.0)),
             place: Some(axis),
             frame: None,
             also: Vec::new(),
+            texts,
         })
         .collect()
 }
@@ -411,6 +448,7 @@ fn padding(boxes: &[&Boxed], parents: &[Option<usize>], below: f64) -> Vec<Spaci
                 place: Some(edge),
                 frame: None,
                 also,
+                texts: 0,
             });
         }
     }
@@ -436,6 +474,7 @@ fn clearances(frames: &[&Boxed], content: &[&Boxed], below: f64) -> Vec<Spacing>
                 place: None,
                 frame: frame.frame,
                 also: Vec::new(),
+                texts: 0,
             });
         }
     }
@@ -463,6 +502,7 @@ fn past_area(content: &[&Boxed], parents: &[Option<usize>], area: Rect) -> Vec<S
                     place: Some(edge),
                     frame: Some("content_area"),
                     also: Vec::new(),
+                    texts: 0,
                 });
             }
         }
@@ -470,5 +510,6 @@ fn past_area(content: &[&Boxed], parents: &[Option<usize>], area: Rect) -> Vec<S
     out
 }
 
+mod repeats;
 #[cfg(test)]
 mod tests;

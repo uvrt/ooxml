@@ -38,18 +38,43 @@ impl Reader<'_, '_> {
         let data = if tag == "path" { "d" } else { "points" };
         self.outlines += self.said(at, data).map_or(0, str::len);
         let placed = self.drawn(at, tag, own).and_then(|drawn| match drawn {
-            Some(drawn) => Ok(Some((self.placed(at, &drawn, own)?, drawn))),
+            Some(drawn) => Ok(Some((self.placed_at(at, &drawn, own)?, drawn))),
             None => Ok(None),
         });
-        let (forms, drawn) = match placed {
-            Ok(Some(placed)) => placed,
+        match placed {
+            Ok(Some((forms, drawn))) => {
+                let effect = self.effect(at, own, label);
+                self.painted(at, (forms, &drawn), effect, own, label)
+            }
             other => {
                 self.note(label, other.err().map_or(FLAT, |e| wrong(&e)), true);
-                return Vec::new();
+                Vec::new()
             }
-        };
+        }
+    }
+
+    /// The rectangle `frame`, its corners `round`, behind what is in the group `at`; what the
+    /// group's shadow falls from is found with all that is in it.
+    pub(super) fn back(&mut self, at: usize, frame: [f64; 4], round: f64, own: &Around, label: &str) -> Vec<Item> {
+        let round = round.min(frame[2] / 2.0).min(frame[3] / 2.0);
+        let drawn = Drawn::Rect(frame, (round, round));
+        match self.placed_at(at, &drawn, own) {
+            Ok(forms) if frame[2] > 0.0 && frame[3] > 0.0 => self.painted(at, (forms, &drawn), None, own, label),
+            _ => Vec::new(),
+        }
+    }
+
+    /// `forms`, which are `drawn` on the slide, with their paint and `effect`.
+    fn painted(
+        &mut self,
+        at: usize,
+        (forms, drawn): (Vec<Form>, &Drawn),
+        effect: Option<Effect>,
+        own: &Around,
+        label: &str,
+    ) -> Vec<Item> {
         let filled = !matches!(drawn, Drawn::Line(..)) && own.get("fill") != Some("none");
-        let (shadow, blur) = match self.effect(at, own, label) {
+        let (shadow, blur) = match effect {
             Some(Effect::Shadow(shadow)) => (Some(shadow), None),
             Some(Effect::Blur(deviation)) if filled => {
                 self.note(
@@ -123,7 +148,8 @@ impl Reader<'_, '_> {
         Ok(match tag {
             "rect" => {
                 let (rx, ry) = (number("rx", across), number("ry", down));
-                sized([x("x"), y("y"), x("width"), y("height")]).map(|frame| {
+                let stated = [x("x"), y("y"), x("width"), y("height")];
+                sized(own.spot.map_or(stated, |spot| spot.frame(own))).map(|frame| {
                     let round = (rx.or(ry).unwrap_or(0.0), ry.or(rx).unwrap_or(0.0));
                     Drawn::Rect(
                         frame,
@@ -142,7 +168,15 @@ impl Reader<'_, '_> {
                 sized([x("cx") - rx, y("cy") - ry, 2.0 * rx, 2.0 * ry]).map(Drawn::Oval)
             }
             "line" => {
-                let (from, to) = ((x("x1"), y("y1")), (x("x2"), y("y2")));
+                let (mut from, mut to) = ((x("x1"), y("y1")), (x("x2"), y("y2")));
+                if let Some([_, _, w, h]) = own.spot.map(|spot| spot.frame(own)) {
+                    let back = to.0 < from.0 || to.1 < from.1;
+                    (from, to) = if back {
+                        ((w, h), (0.0, 0.0))
+                    } else {
+                        ((0.0, 0.0), (w, h))
+                    };
+                }
                 (from != to).then_some(Drawn::Line(from, to))
             }
             "path" => self.said(at, "d").map(Freeform::parse).transpose()?.map(recognised),
@@ -161,7 +195,7 @@ impl Reader<'_, '_> {
     }
 
     /// `drawn` where `own` puts it on the slide: one shape, or several that look like it.
-    fn placed(&self, at: usize, drawn: &Drawn, own: &Around) -> Result<Vec<Form>, PathError> {
+    fn placed_at(&self, at: usize, drawn: &Drawn, own: &Around) -> Result<Vec<Form>, PathError> {
         let map = |p: Point| own.matrix.at(p);
         if let Drawn::Line(from, to) = drawn {
             // (as a path too, for its limits)
@@ -258,6 +292,50 @@ fn wrong(error: &PathError) -> &'static str {
         "its path data cannot be read"
     } else {
         FLAT
+    }
+}
+
+/// The box a frame (left, top, width, height) turned by `degrees` takes: left, top, right, bottom.
+#[must_use]
+pub fn turned_box([x, y, w, h]: [f64; 4], degrees: f64) -> [f64; 4] {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let across = (w * cos.abs() + h * sin.abs()) / 2.0;
+    let down = (w * sin.abs() + h * cos.abs()) / 2.0;
+    let (x, y) = (x + w / 2.0, y + h / 2.0);
+    [x - across, y - down, x + across, y + down]
+}
+
+/// How much of the slide `item` takes, square points, about: its box, a text's by its letters.
+pub(super) fn taken(item: &Item) -> f64 {
+    match &item.made {
+        Made::Group(members) => members.iter().map(taken).sum(),
+        Made::Text(block) => {
+            let runs = block.lines.iter().flatten();
+            runs.map(|r| r.text.chars().map(|_| 0.6).sum::<f64>() * r.size * r.size)
+                .sum()
+        }
+        Made::Shape(shape) => match &shape.form {
+            Form::Preset {
+                frame: [_, _, w, h], ..
+            } => w * h,
+            Form::Path(path) => {
+                let (x0, y0, x1, y1) = path.extent();
+                (x1 - x0) * (y1 - y0)
+            }
+            Form::Line(p, q) => (p.0 - q.0).hypot(p.1 - q.1) * shape.stroke.as_ref().map_or(1.0, |s| s.width),
+        },
+    }
+}
+
+impl Form {
+    /// The box it takes on the slide: left, top, right, bottom.
+    #[must_use]
+    pub fn extent(&self) -> [f64; 4] {
+        match self {
+            Form::Preset { frame, degrees, .. } => turned_box(*frame, *degrees),
+            Form::Path(path) => path.extent().into(),
+            Form::Line(p, q) => [p.0.min(q.0), p.1.min(q.1), p.0.max(q.0), p.1.max(q.1)],
+        }
     }
 }
 

@@ -13,7 +13,7 @@ use super::paint::Unnamed;
 use super::{bounds, Box4, Kind, Node};
 use crate::edit::Working;
 use crate::text::spec::with_lines;
-use ooxml_drawingml::svg_design::{Alt, Form, Shape, TextBlock};
+use ooxml_drawingml::svg_design::{Alt, Form, Measured, Shape, TextBlock};
 use ooxml_drawingml::text_format::{FrameFormat, ParagraphFormat, RunFormat};
 use ooxml_slides::new_shapes::{text_box, Autofit, NewShape};
 use ooxml_slides_layout::fit::TextFit;
@@ -248,21 +248,7 @@ pub(super) fn settled(
     if !all.iter().any(|n| matches!(n.kind, Kind::Text(_))) {
         return Ok((nodes, Stayed::new()));
     }
-    let laid = trial(working, &nodes)?;
-    let mut spaced = false;
-    each_text(&mut nodes, &mut |id, words| {
-        words.laid = laid.get(&id).cloned().unwrap_or_default();
-        if let (Some(pitch), Some(natural)) = (words.block.pitch, words.laid.lines.get(1)) {
-            words.spacing = Some((pitch / natural * 1000.0).round() / 1000.0).filter(|s| *s != 1.0 && *s > 0.0);
-            spaced |= words.spacing.is_some();
-        }
-    });
-    if spaced {
-        let laid = trial(working, &nodes)?;
-        each_text(&mut nodes, &mut |id, words| {
-            words.laid = laid.get(&id).cloned().unwrap_or_default();
-        });
-    }
+    measured(working, &mut nodes, trial)?;
     if apart {
         return Ok((nodes, Stayed::new()));
     }
@@ -289,6 +275,56 @@ pub(super) fn settled(
         *stayed.entry(reason).or_default() += 1;
     }
     Ok((moved(nodes, &moves), stayed))
+}
+
+/// Lays the texts of `nodes` out as they are, their lines as far apart as the SVG says.
+fn measured(working: &mut Working, nodes: &mut [Node], trial: Trial<'_>) -> Result<(), ToolError> {
+    let laid = trial(working, nodes)?;
+    let mut spaced = false;
+    each_text(nodes, &mut |id, words| {
+        words.laid = laid.get(&id).cloned().unwrap_or_default();
+        if let (Some(pitch), Some(natural)) = (words.block.pitch, words.laid.lines.get(1)) {
+            words.spacing = Some((pitch / natural * 1000.0).round() / 1000.0).filter(|s| *s != 1.0 && *s > 0.0);
+            spaced |= words.spacing.is_some();
+        }
+    });
+    if spaced {
+        let laid = trial(working, nodes)?;
+        each_text(nodes, &mut |id, words| {
+            words.laid = laid.get(&id).cloned().unwrap_or_default();
+        });
+    }
+    Ok(())
+}
+
+/// Each of `blocks` laid out where it stands, for the groups of the drawing that place it: as what
+/// is made of it later is, in the faces it gets then (`dressed`), its shape's id above `last`, the
+/// slide's greatest.
+pub(super) fn sized(
+    working: &mut Working,
+    blocks: &[TextBlock],
+    last: u64,
+    dressed: &mut dyn FnMut(Vec<Node>) -> Vec<Node>,
+    trial: Trial<'_>,
+) -> Result<Vec<Measured>, ToolError> {
+    let node = |(id, block): (u64, &TextBlock)| Node {
+        id,
+        name: String::new(),
+        ids: Vec::new(),
+        alt: Alt::default(),
+        kind: Kind::Text(Words::new(block.clone())),
+    };
+    let mut nodes = dressed((last + 1..).zip(blocks).map(node).collect());
+    measured(working, &mut nodes, trial)?;
+    let mut out = Vec::new();
+    each_text(&mut nodes, &mut |_, words| {
+        out.push(Measured {
+            frame: words.frame(),
+            width: words.laid.width,
+            first: words.laid.first,
+        });
+    });
+    Ok(out)
 }
 
 /// How far a text may move as it goes into a shape: what an eye does not see.

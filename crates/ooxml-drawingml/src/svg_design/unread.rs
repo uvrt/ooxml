@@ -6,7 +6,7 @@
 //! Must not: read a property (its reader does), or say more of a value than whether it is the
 //! default or cannot be read.
 
-use super::Reader;
+use super::{flow, Reader};
 use std::borrow::Cow;
 use std::str::FromStr;
 use svgtypes::{Length, TransformListParser};
@@ -85,7 +85,7 @@ const LEFT: [(&str, &str, &str, bool); 26] = [
     (
         "onclick onload onmouseover animation animation-name",
         "none",
-        super::STILL,
+        STILL,
         true,
     ),
     ("word-spacing", "normal 0 0px 0em", "word-spacing is left out", false),
@@ -238,6 +238,23 @@ fn unreadable(name: &str, value: &str) -> bool {
     }
 }
 
+/// Why nothing moves.
+const STILL: &str = "scripts and animations are not made: the drawing stands still";
+
+/// Why an element `tag`, which no shape is like, is not made.
+pub(super) fn foreign(tag: &str) -> Cow<'static, str> {
+    match tag {
+        "image" => "pictures are not made: ppt_add_picture places one".into(),
+        "foreignObject" => "HTML is not made: use text and shapes".into(),
+        "script" | "set" | "animate" | "animateMotion" | "animateTransform" => STILL.into(),
+        _ => format!(
+            "{} is not an element made into a shape",
+            tag.chars().take(40).collect::<String>()
+        )
+        .into(),
+    }
+}
+
 impl Reader<'_, '_> {
     /// Notes what `at` states that is not read, or that no shape has.
     pub(super) fn unread(&mut self, at: usize, label: &str) {
@@ -249,7 +266,12 @@ impl Reader<'_, '_> {
                 if let Some(node) = self.document.node(at) {
                     let mut names: Vec<&str> = node.names().collect();
                     names.sort_unstable();
-                    let all = names.into_iter().filter_map(|n| said_of(node.tag(), n, node.get(n)?));
+                    let placed = node.parent.is_some_and(|p| flow::holds(&self.document, p));
+                    let roles = (flow::holds(&self.document, at), placed);
+                    let all = names.into_iter().filter_map(|n| {
+                        let value = node.get(n)?;
+                        flow::said_of(roles, n, value).unwrap_or_else(|| said_of(node.tag(), n, value))
+                    });
                     for said in all.take(NAMES) {
                         if !found.contains(&said) {
                             found.push(said);

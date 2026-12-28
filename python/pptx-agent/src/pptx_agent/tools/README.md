@@ -164,8 +164,10 @@ id, `$page/notes` the notes. A picture placed in a placeholder keeps its address
 gaps below 8 pt nearest first -- `{"between": ["257.3", "257.4"], "axis": "y", "gap": 4.0}`
 (a heading 4 pt under a panel), `{"inside": "257.5", "shape": "257.7", "edge": "bottom",
 "padding": 4.0}` (a chip 4 pt from its card's edge), `{"clearance": "footer", "shape":
-"257.5", "gap": 6.5}` -- text measured where it is drawn, not by its box. Measurements only:
-put the threshold in the house rules and have the reviewer cite the entry.
+"257.5", "gap": 6.5}` -- text measured where it is drawn, not by its box. A gap that repeats is
+one entry, `{"count": 16, "axis": "y", "gap": 3.0, "pairs": [["257.8", "257.9"], ...]}` (dots
+and their labels), so the gap that occurs once is seen beside it; check one slide for a longer
+list. Measurements only: put the threshold in the house rules and have the reviewer cite the entry.
 
 **Contrast in a review.** `{"doc": "d1", "slides": [3], "contrast": 4.5}` adds
 `contrast`, text below 4.5:1 against what is behind it, lowest first --
@@ -329,6 +331,38 @@ places an SVG as a picture.
   with a place of their own are line breaks in the same box. Its row in `made` gives its lines and its box:
   what comes below begins at top + height. Over a shape without room for it the row says
   `does not fit`; without those words it fits.
+- **Groups that place their children.** A `g` (or the `svg` itself) with `display:flex` or `display:grid`
+  measures its texts and places what is in it, so that a heading stands under a text of two lines or of three:
+
+  ```svg
+  <g id="floors" transform="translate(40 60)" style="display:flex; gap:24px; width:560px">
+    <g style="display:flex; flex-direction:column; gap:6px; flex:1; padding:14px; background:#EEF2F7">
+      <text font-size="14" font-weight="bold">Rooms</text>
+      <text font-size="12">Every room is open, clean and equipped.</text>
+    </g>
+    <g style="display:flex; flex-direction:column; gap:6px; flex:1; padding:14px; background:#EEF2F7">
+      <text font-size="14" font-weight="bold">Rules</text>
+      <text font-size="12">Nobody wrote down who goes first.</text>
+    </g>
+  </g>
+  ```
+
+  It is CSS, with CSS's defaults (a row, its cells as tall as the tallest). Read on the group: `flex-direction`,
+  `gap`, `padding`, `width`, `height`, `align-items` (`baseline` too), `justify-content`, `justify-items`,
+  `text-align`, `grid-template-columns` and `-rows` (lengths, `%`, `fr`, `auto`, `repeat()`); on a child: `flex` and
+  its parts, `width`, `height`, `margin` (`auto` too), `align-self`, `grid-column: span 2`. A width or height
+  includes padding and border, unless `box-sizing:content-box` says otherwise. The reply names any other
+  (`flex-wrap`, `order`, `max-width`, `box-shadow`, a border on one side) with what to write instead.
+  - A text wraps at the width of its cell; the top of its box is the cell's. A plain `g`, such as a circle with a
+    number in it, is one child, as large as what it draws. A `rect` without a width or height takes the room there
+    is, and so does a `line` with `x2="100%"` or `flex:1`: a divider, a timeline.
+  - `background`, `border` and `border-radius` make one rectangle behind the content, first in the group; so does a
+    `rect` with `width="100%" height="100%"`.
+  - A child with a place of its own (`x`, `y`, `cx`, `cy` away from the group's corner, a transform that moves, or
+    `position:absolute`) stays there, and the reply says so.
+  - `overflow` in the reply names each group with less room than it needs: `{"group": "$floors", "needs": [560,
+    140], "has": [560, 120]}`, points. The room is the width and height it states, else up to the slide's edge. A
+    word wider than its cell is not broken: the group needs more width.
 - **What was made.** `made` has a row per shape, in drawing order, a group before its members:
   `["Room bookings", "261.5", "text", [70, 236, 108, 20], "16 bold"]`. First its `$ref`, else the start of
   its text (in quotes where it begins with `$`), else `""`, as where another caller has the ref already; its

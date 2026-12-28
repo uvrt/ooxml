@@ -1,12 +1,13 @@
 //! Owns: what a drawing's reply lists of the shapes made: a row each (`made`: its ref or its
 //! text's start, its id, what it is, its box, its text's size), at most [`ROWS`], the texts first
-//! to stay; and the texts that run past, or nearly to, the edge of what they stand on (`edges`).
+//! to stay; and the texts that run past, or nearly to, the edge of what they stand on (`edges`), and the groups too small for what they place (`overflow`).
 //!
 //! Must not: lay text out (`words` holds what the layout said) or change what is made.
 
 use super::words::Words;
 use super::{bounds, Box4, Kind, Node};
-use ooxml_drawingml::svg_design::{Form, Shape};
+use ooxml_drawingml::svg_design::{Form, Overflow, Shape};
+use ooxml_tools::refs::fold_ref;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 
@@ -108,6 +109,25 @@ impl<'n> Listing<'n> {
         let mut row = vec![json!(name), json!(address), json!(kind), json!(frame.map(tenths))];
         row.extend(words.map(|w| json!(look(w))));
         Value::from(row)
+    }
+}
+
+/// Each group with less room than its content needs: the size it needs and the one it has, points;
+/// null where none is.
+pub(super) fn overflowing(groups: &[Overflow], refs: &Map<String, Value>) -> Value {
+    let size = |(w, h): (f64, f64)| json!([tenths(w), tenths(h)]);
+    let named = |g: &Overflow| {
+        let own = g.id.as_ref().map(|id| fold_ref(id).unwrap_or_else(|| id.clone()));
+        own.filter(|name| refs.contains_key(name))
+            .map_or_else(|| g.label.clone(), |name| format!("${name}"))
+    };
+    let each = groups.iter();
+    let each = each.map(|g| json!({"group": named(g), "needs": size(g.needs), "has": size(g.has)}));
+    let all: Vec<Value> = each.collect();
+    if all.is_empty() {
+        Value::Null
+    } else {
+        Value::from(all)
     }
 }
 

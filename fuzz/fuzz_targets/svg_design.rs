@@ -6,7 +6,7 @@
 use libfuzzer_sys::fuzz_target;
 use ooxml_drawingml::freeform::MAX_COORDINATE;
 use ooxml_drawingml::shape_props::Dash;
-use ooxml_drawingml::svg_design::{read, Fill, Form, Item, Made, Way, MAX_ELEMENTS};
+use ooxml_drawingml::svg_design::{read, Fill, Form, Item, Made, Measured, TextBlock, Way, MAX_ELEMENTS};
 use ooxml_drawingml::svg_picture::parse_svg;
 
 /// A gradient's stops are in order within it, its angle or its rings' box a number.
@@ -61,7 +61,18 @@ fn held(items: &[Item]) -> usize {
 
 fuzz_target!(|text: &str| {
     let Ok(tree) = parse_svg(text.as_bytes()) else { return };
-    match read(tree.root(), (0.0, 0.0, 960.0, 540.0), &|_| Some([1, 2, 3])) {
+    // (a text is as wide as it has letters, and its lines are as many as fill its width)
+    let mut measure = |blocks: &[TextBlock]| {
+        let one = |block: &TextBlock| {
+            let letters: usize = block.lines.iter().flatten().map(|r| r.text.len()).sum();
+            let width = letters as f64 * 5.0;
+            let own = block.width.unwrap_or(width);
+            let height = 12.0 * (width / own.max(1.0)).ceil();
+            Measured { frame: [block.at.0, block.at.1, own, height], width, first: 10.0 }
+        };
+        Some(blocks.iter().map(one).collect())
+    };
+    match read(tree.root(), (0.0, 0.0, 960.0, 540.0), &|_| Some([1, 2, 3]), &mut measure) {
         Ok(design) => {
             assert!(held(&design.items) <= MAX_ELEMENTS);
             let mut notes: Vec<_> = design.notes.iter().map(|n| (&n.label, &n.what)).collect();
@@ -69,6 +80,8 @@ fuzz_target!(|text: &str| {
             notes.dedup();
             assert_eq!(notes.len(), design.notes.len());
             assert!(design.notes.iter().all(|n| n.size.is_finite()));
+            let sized = |(w, h): (f64, f64)| w.is_finite() && h.is_finite();
+            assert!(design.overflow.iter().all(|o| sized(o.needs) && sized(o.has)));
         }
         Err(error) => assert!(!error.0.is_empty()),
     }
