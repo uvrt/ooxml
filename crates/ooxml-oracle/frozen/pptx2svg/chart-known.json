@@ -23,7 +23,7 @@
   "observation": "crates/ooxml-fonts/data/faces-office.txt",
   "case": "case-01-a-wrapped-side-legend-sits-where-powerpoint",
   "golden": "crates/ooxml-oracle/tests/data/chart-known/case-01-a-wrapped-side-legend-sits-where-powerpoint.svg",
-  "cause": "(also line-join-2026-12-25: round corners where no join is stated, a mitre cut off past 8) the chart's text in Aptos, a face the render holds no copy of, measured with its own table: each glyph drawn at the advance the layout measured, an x a glyph; 0.3.10 let it flow in Carlito at Carlito's advances"},
+  "cause": "(also chart-name-spaces-2026-12-28: a legend's entry is broken by the chart, each line a text of its own at the line distance of the chart's names, the second and third 0.3 and 0.5 px lower; the renderer broke it) (also line-join-2026-12-25: round corners where no join is stated, a mitre cut off past 8) the chart's text in Aptos, a face the render holds no copy of, measured with its own table: each glyph drawn at the advance the layout measured, an x a glyph; 0.3.10 let it flow in Carlito at Carlito's advances"},
  {"decision": "glyph-positions-absent-faces-2026-12-15",
   "observation": "crates/ooxml-fonts/data/faces-office.txt",
   "case": "case-06-a-file-controlled-number-does-not-powerpoint",
