@@ -4,7 +4,7 @@
 //! back as a [`Criterion`], passes exactly the rows Excel left shown; and a comparison as
 //! [`Condition::written`] writes it is what Excel wrote (a lone equality a value list).
 
-use ooxml_sheets::filter::{bool_text, serial_day, Condition, Criterion, Day, Op, Shown};
+use ooxml_sheets::filter::{bool_text, serial_day, Condition, Criterion, Day, Letters, Op, Shown};
 use serde_json::Value;
 
 const OBSERVED: &str = include_str!("../../../ooxml-oracle/excel/observations/filter-excel.json");
@@ -127,7 +127,7 @@ fn each_criterion_excel_wrote_keeps_the_rows_excel_kept() {
         assert_eq!(run["outcome"], "ok", "{run}");
         let (at, criterion) = written(filter);
         let hidden: Vec<u64> = (0..rows.len())
-            .filter(|&r| !criterion.passes(&shown(at, &rows[r][at as usize])))
+            .filter(|&r| criterion.passes(&shown(at, &rows[r][at as usize]), Letters::Plain) != Ok(true))
             .map(|r| r as u64 + 2)
             .collect();
         let excel: Vec<u64> = after["hidden_rows"]
@@ -213,3 +213,97 @@ fn a_comparison_is_written_as_excel_wrote_it() {
     assert!(compared >= 20, "{compared} comparisons");
     assert_eq!(bool_text(true), "TRUE");
 }
+
+const TEXTS: &str = include_str!("../../../ooxml-oracle/excel/observations/text-order-excel.json");
+
+/// What a cell of the probe's list shows: no value, a formula's empty text, or a value.
+fn cell_of(value: &Value) -> Shown {
+    match value {
+        Value::Null => Shown::Blank,
+        Value::Bool(b) => Shown::Bool(*b),
+        Value::Number(n) => Shown::Number {
+            value: n.as_f64().unwrap(),
+            text: n.to_string(),
+            day: None,
+        },
+        Value::String(t) if t == "=\"\"" => Shown::Text(String::new()),
+        Value::String(t) => Shown::Text(t.clone()),
+        other => panic!("cell {other}"),
+    }
+}
+
+/// The criterion of a step of the probe: `values <text>` or `custom <mark><value>`.
+fn step(text: &str) -> Criterion {
+    if let Some(value) = text.strip_prefix("values ") {
+        let blanks = value.trim().is_empty() || value == "=";
+        return Criterion::Values {
+            texts: if blanks { Vec::new() } else { vec![value.to_owned()] },
+            blanks,
+            days: Vec::new(),
+        };
+    }
+    let given = text.strip_prefix("custom ").unwrap();
+    let marks = [
+        (">=", Op::Gte),
+        ("<=", Op::Lte),
+        ("<>", Op::Ne),
+        (">", Op::Gt),
+        ("<", Op::Lt),
+        ("=", Op::Eq),
+    ];
+    let (mark, op) = marks.into_iter().find(|(mark, _)| given.starts_with(mark)).unwrap();
+    Criterion::Custom {
+        first: Condition {
+            op,
+            value: given[mark.len()..].to_owned(),
+        },
+        second: None,
+        or: false,
+    }
+}
+
+#[test]
+fn texts_are_kept_as_excel_keeps_them_or_in_doubt() {
+    let observed: Value = serde_json::from_str(TEXTS).unwrap();
+    let run = &observed["locales"]["en_US"];
+    let (mut counts, mut wrong) = (Vec::new(), Vec::new());
+    for (list, steps) in [
+        ("words", &run["words"]["filters"]),
+        ("singles", &run["singles"]["filters"]),
+        ("more", &run["more"]["filters"]),
+        ("others", &run["others"]["filters"]),
+        ("edges", &run["edges"]),
+    ] {
+        let cells: Vec<Shown> = observed[list].as_array().unwrap().iter().map(cell_of).collect();
+        let (mut known, mut doubt) = (0, 0);
+        for (given, shown) in steps.as_object().unwrap() {
+            let criterion = step(given);
+            for (cell, mark) in cells.iter().zip(shown.as_str().unwrap().chars()) {
+                if matches!(cell, Shown::Bool(_)) && given.starts_with("custom") {
+                    continue; // refused by the callers
+                }
+                match criterion.passes(cell, Letters::Plain) {
+                    Ok(passes) => {
+                        if passes != (mark == '1') {
+                            wrong.push(format!("{list}: {given:?} on {cell:?}"));
+                        }
+                        known += 1;
+                    }
+                    Err(_) => doubt += 1,
+                }
+            }
+        }
+        counts.push((list, known, doubt));
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert_eq!(counts, KEPT);
+}
+
+/// Of each list, the cells known to pass or not, and those in doubt.
+const KEPT: [(&str, u32, u32); 5] = [
+    ("words", 128_147, 4_653),
+    ("singles", 12_126, 3_572),
+    ("more", 289, 89),
+    ("others", 11_887, 203),
+    ("edges", 1_016, 13),
+];

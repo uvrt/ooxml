@@ -4,19 +4,28 @@
 //! each column's `filterColumn` element ([`column_element`]), and whether a cell passes it
 //! ([`Criterion::passes`]).
 //!
-//! What Excel compares (measured): a value list a cell's shown text, case aside (a number
-//! shown `1.50` is not matched by `1.5`; a boolean shown `TRUE` or `FALSE`); a day its date
-//! (a date given month first, `1/5/2026` is 5 January); a comparison of a number (or a date,
-//! written as its serial) a number cell's value, never a text cell nor a blank one; a
-//! comparison of text a text cell, case aside, `*` and `?` its wildcards (`~` escaping them);
-//! `notEqual` passes the blank cells, and "not blank" is written `notEqual` a space. Excel
-//! writes a lone equality without wildcards as a value list (the caller does,
-//! [`Condition::is_value`]): `=TRUE` too. A comparison of a boolean is not measured: no
-//! boolean passes one, and callers refuse it.
+//! What Excel compares (measured; text in excel/observations/text-order-excel.json): a value
+//! list a cell's shown text, case aside (a number shown `1.50` is not matched by `1.5`; a
+//! boolean shown `TRUE` or `FALSE`); a day its date (a date given month first, `1/5/2026` is 5
+//! January); a comparison of a number (or a date, written as its serial) a number cell's value,
+//! and an equality with one a text that spells it too; a comparison of text a text cell, an
+//! empty one too, in the order formulas have ([`ooxml_formula::collate`]), `*` and `?` its
+//! wildcards (`~` escaping them), which no number meets. The spaces around a cell's text do not
+//! count, nor those after a criterion's. `notEqual` passes the blank cells, a text of spaces
+//! only is blank to an equality, and "not blank" is written `notEqual` a space. Excel writes a
+//! lone equality without wildcards as a value list (the caller does, [`Condition::is_value`]):
+//! `=TRUE` too. A comparison of a boolean is not measured: no boolean passes one, and callers
+//! refuse it. Where the texts are not known to compare alike in every Excel, the answer is a
+//! [`Doubt`].
 //!
 //! Must not: read a cell (the caller gives what a cell shows, [`Shown`]), or write a part.
 
+use crate::book::fold_name;
 use ooxml_base::pystr::casefold;
+use ooxml_formula::collate::{equal, fits, like, order};
+pub use ooxml_formula::collate::{Doubt, Letters};
+use std::cmp::Ordering;
+use unicode_normalization::UnicodeNormalization;
 
 /// A custom condition's comparison.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,6 +121,18 @@ pub enum Shown {
     },
 }
 
+impl Shown {
+    /// Whether it is blank to an equality and a value list: no value, or spaces only.
+    #[must_use]
+    pub fn is_blank(&self) -> bool {
+        match self {
+            Shown::Blank => true,
+            Shown::Text(text) => text.bytes().all(|b| b == b' '),
+            _ => false,
+        }
+    }
+}
+
 /// The text a boolean shows (Excel in en_US, measured).
 #[must_use]
 pub fn bool_text(value: bool) -> &'static str {
@@ -180,89 +201,148 @@ impl Condition {
     }
 
     /// Whether `cell` meets the condition.
-    #[must_use]
-    pub fn passes(&self, cell: &Shown) -> bool {
+    ///
+    /// # Errors
+    /// [`Doubt`] where Excel is not known to answer one way.
+    pub fn passes(&self, cell: &Shown, letters: Letters) -> Result<bool, Doubt> {
         if self.value.trim().is_empty() && matches!(self.op, Op::Eq | Op::Ne) {
-            return (*cell == Shown::Blank) == (self.op == Op::Eq);
+            return Ok(cell.is_blank() == (self.op == Op::Eq));
         }
-        let (operator, val) = self.written();
         let operand = self.operand();
-        match operator {
-            None | Some("notEqual") => {
-                let equal = equals(&operand, &val, cell);
-                if operator.is_none() {
-                    equal
-                } else {
-                    !equal
-                }
+        let accept = match self.op {
+            Op::Gt => Ordering::is_gt,
+            Op::Gte => Ordering::is_ge,
+            Op::Lt => Ordering::is_lt,
+            Op::Lte => Ordering::is_le,
+            _ => {
+                let (operator, val) = self.written();
+                let equal = equals(&operand, val.trim_end_matches(' '), cell, operator.is_some())?;
+                return Ok(equal == operator.is_none());
             }
-            Some(op) => compare(op, &operand, cell),
-        }
+        };
+        Ok(match (&operand, cell) {
+            // more or less than nothing: no cell (measured)
+            (Operand::Text(t), _) if t.bytes().all(|b| b == b' ') => false,
+            (Operand::Number(n), Shown::Number { value, .. }) => value.partial_cmp(n).is_some_and(accept),
+            (Operand::Text(t), Shown::Text(text)) => {
+                accept(order(text.trim_matches(' '), t.trim_end_matches(' '), letters)?)
+            }
+            _ => false,
+        })
     }
 }
 
 /// Whether `cell` equals the condition's value: a number by value, or text as a pattern
-/// (wildcards, case aside) against a text or a number's shown text; blank never.
-fn equals(operand: &Operand, pattern: &str, cell: &Shown) -> bool {
+/// against a text; blank never. Under `not` no text is a number (measured: `<>5` keeps the
+/// text 5, which `=5` finds).
+fn equals(operand: &Operand, pattern: &str, cell: &Shown, not: bool) -> Result<bool, Doubt> {
+    let wild = pattern.contains(['*', '?']);
     match (operand, cell) {
-        (_, Shown::Blank | Shown::Bool(_)) => false,
-        (Operand::Number(n), Shown::Number { value, .. }) => value == n,
-        (Operand::Number(_), Shown::Text(text)) => wildcard(pattern, text),
-        (Operand::Text(_), Shown::Text(text)) => wildcard(pattern, text),
-        (Operand::Text(_), Shown::Number { text, .. }) => wildcard(pattern, text),
+        (Operand::Number(n), Shown::Number { value, .. }) => Ok(value == n),
+        (Operand::Number(_), Shown::Text(_)) if not => Ok(false),
+        (_, Shown::Text(text)) if wild || pattern.contains('~') => matches(pattern, text.trim_matches(' ')),
+        (_, Shown::Text(text)) => alike(pattern, text.trim_matches(' ')),
+        (Operand::Text(_), Shown::Number { text, .. }) if !wild => alike(pattern, text),
+        _ => Ok(false),
     }
 }
 
-/// An ordering comparison: numbers with numbers, text with text (case aside).
-fn compare(op: &str, operand: &Operand, cell: &Shown) -> bool {
-    let ordering = match (operand, cell) {
-        (Operand::Number(n), Shown::Number { value, .. }) => value.partial_cmp(n),
-        (Operand::Text(t), Shown::Text(text)) => Some(casefold(text).cmp(&casefold(t))),
-        _ => None,
+/// What a text is where characters that stand for others are those (`²` 2, a halfwidth `ｶ` カ),
+/// the two Japanese syllabaries one and the forms of an Arabic letter one: texts apart by this are apart to Excel (measured).
+fn loosest(text: &str) -> String {
+    let one = |c: char| match c {
+        'ぁ'..='ゖ' => char::from_u32(u32::from(c) + 0x60).unwrap_or(c),
+        // one to a filter where they are two to a formula (alef measured)
+        'آ' | 'أ' | 'إ' | 'ٱ' => 'ا',
+        'ى' => 'ي',
+        'ة' => 'ه',
+        c => c,
     };
-    let Some(ordering) = ordering else { return false };
-    match op {
-        "greaterThan" => ordering.is_gt(),
-        "greaterThanOrEqual" => ordering.is_ge(),
-        "lessThan" => ordering.is_lt(),
-        "lessThanOrEqual" => ordering.is_le(),
-        _ => false,
+    fold_name(text).chars().map(one).collect()
+}
+
+/// `text` with each letter and its marks one character, case folded.
+fn composed(text: &str) -> String {
+    casefold(&text.nfc().collect::<String>())
+}
+
+/// Whether two shown texts are one to a value list, case and the spaces around them aside.
+///
+/// # Errors
+/// [`Doubt`] where Excel is not known to answer one way.
+pub fn same(a: &str, b: &str) -> Result<bool, Doubt> {
+    alike(a.trim_matches(' '), b.trim_matches(' '))
+}
+
+/// Whether two texts are equal, their spaces too.
+fn alike(a: &str, b: &str) -> Result<bool, Doubt> {
+    match equal(a, b) {
+        Err(Doubt::Character(_)) if composed(a) == composed(b) => Ok(true),
+        Err(Doubt::Character(_)) if loosest(a) != loosest(b) => Ok(false),
+        answer => answer,
     }
+}
+
+/// Whether `text` matches the pattern `pattern` (`*` any run, `?` one character, `~` the
+/// next literally), case aside, whole.
+///
+/// # Errors
+/// [`Doubt`] where Excel is not known to answer one way.
+pub fn matches(pattern: &str, text: &str) -> Result<bool, Doubt> {
+    let steps = &mut 0;
+    let doubt = match like(pattern, text, steps) {
+        Err(doubt) => doubt,
+        answer => return answer,
+    };
+    // a mark written apart from its letter is a character of its own here (measured)
+    let plain = fits(pattern, text, steps);
+    // what `?` takes of a character of two halves is not measured
+    let halves = pattern.contains('?') && text.chars().any(|c| c.len_utf16() > 1);
+    if halves || plain != fits(&loosest(pattern), &loosest(text), steps) {
+        return Err(doubt);
+    }
+    Ok(plain)
 }
 
 impl Criterion {
     /// Whether `cell` passes.
-    #[must_use]
-    pub fn passes(&self, cell: &Shown) -> bool {
+    ///
+    /// # Errors
+    /// [`Doubt`] where Excel is not known to answer one way.
+    pub fn passes(&self, cell: &Shown, letters: Letters) -> Result<bool, Doubt> {
         match self {
             Criterion::Values { texts, blanks, days } => match cell {
-                Shown::Blank => *blanks,
-                Shown::Text(text) => {
-                    let folded = casefold(text);
-                    texts.iter().any(|t| casefold(t) == folded)
-                }
-                Shown::Bool(value) => {
-                    let folded = casefold(bool_text(*value));
-                    texts.iter().any(|t| casefold(t) == folded)
-                }
-                Shown::Number { text, day, .. } => match day {
-                    Some(day) => days.contains(day),
-                    None => {
-                        let folded = casefold(text);
-                        texts.iter().any(|t| casefold(t) == folded)
-                    }
-                },
+                _ if cell.is_blank() => Ok(*blanks),
+                Shown::Blank => Ok(*blanks),
+                Shown::Text(text) | Shown::Number { text, day: None, .. } => listed(texts, text),
+                Shown::Bool(value) => listed(texts, bool_text(*value)),
+                Shown::Number { day: Some(day), .. } => Ok(days.contains(day)),
             },
             Criterion::Custom { first, second, or } => {
-                let one = first.passes(cell);
-                match second {
-                    None => one,
-                    Some(second) if *or => one || second.passes(cell),
-                    Some(second) => one && second.passes(cell),
+                let one = first.passes(cell, letters);
+                let Some(second) = second else { return one };
+                // one answer may settle it without the other
+                match (one, second.passes(cell, letters)) {
+                    (Ok(met), _) | (_, Ok(met)) if met == *or => Ok(met),
+                    (Err(doubt), _) | (_, Err(doubt)) => Err(doubt),
+                    (Ok(met), Ok(_)) => Ok(met),
                 }
             }
         }
     }
+}
+
+/// Whether a value list holds `text`.
+fn listed(texts: &[String], text: &str) -> Result<bool, Doubt> {
+    let mut found = Ok(false);
+    for one in texts {
+        match same(one, text) {
+            Ok(false) => {}
+            Ok(true) => return Ok(true),
+            doubt => found = doubt,
+        }
+    }
+    found
 }
 
 /// `text` with Excel's wildcards (`*`, `?`) and its escape (`~`) escaped by `~`.
@@ -276,60 +356,6 @@ pub fn escape_wildcards(text: &str) -> String {
         out.push(c);
     }
     out
-}
-
-/// Whether `text` matches the pattern `pattern` (`*` any run, `?` one character, `~` the
-/// next literally), case aside, whole.
-#[must_use]
-pub fn wildcard(pattern: &str, text: &str) -> bool {
-    #[derive(Clone, Copy, PartialEq)]
-    enum Token {
-        Any,
-        One,
-        Char(char),
-    }
-    let mut tokens = Vec::new();
-    let mut chars = casefold(pattern).chars().collect::<Vec<_>>().into_iter();
-    while let Some(c) = chars.next() {
-        tokens.push(match c {
-            '*' => Token::Any,
-            '?' => Token::One,
-            '~' => match chars.next() {
-                Some(next) => Token::Char(next),
-                None => Token::Char('~'),
-            },
-            c => Token::Char(c),
-        });
-    }
-    let text: Vec<char> = casefold(text).chars().collect();
-    // the classic two-pointer match with one star to fall back to
-    let (mut t, mut p) = (0usize, 0usize);
-    let mut star: Option<(usize, usize)> = None;
-    while t < text.len() {
-        match tokens.get(p) {
-            Some(Token::Any) => {
-                star = Some((p, t));
-                p += 1;
-            }
-            Some(Token::One) => {
-                t += 1;
-                p += 1;
-            }
-            Some(Token::Char(c)) if Some(c) == text.get(t) => {
-                t += 1;
-                p += 1;
-            }
-            _ => match star {
-                Some((sp, st)) => {
-                    p = sp + 1;
-                    t = st + 1;
-                    star = Some((sp, st + 1));
-                }
-                None => return false,
-            },
-        }
-    }
-    tokens.iter().skip(p).all(|t| *t == Token::Any)
 }
 
 /// A date as a caller writes it (`2026-01-05`, or Excel's own `1/5/2026`) as Excel's serial
@@ -450,10 +476,13 @@ mod tests {
             blanks: false,
             days: Vec::new(),
         };
-        assert!(values(&["TRUE"]).passes(&Shown::Bool(true)));
-        assert!(!values(&["TRUE"]).passes(&Shown::Bool(false)));
-        assert!(values(&["false"]).passes(&Shown::Bool(false)));
-        assert!(!values(&["TRUE"]).passes(&Shown::Text("yes".into())));
+        assert_eq!(values(&["TRUE"]).passes(&Shown::Bool(true), Letters::Plain), Ok(true));
+        assert_eq!(values(&["TRUE"]).passes(&Shown::Bool(false), Letters::Plain), Ok(false));
+        assert_eq!(values(&["false"]).passes(&Shown::Bool(false), Letters::Plain), Ok(true));
+        assert_eq!(
+            values(&["TRUE"]).passes(&Shown::Text("yes".into()), Letters::Plain),
+            Ok(false)
+        );
         let equal = Condition {
             op: Op::Eq,
             value: "TRUE".into(),
@@ -463,11 +492,11 @@ mod tests {
 
     #[test]
     fn wildcards_match_whole_text_case_aside() {
-        assert!(wildcard("*am*", "Lamp"));
-        assert!(wildcard("l*", "Lampshade"));
-        assert!(!wildcard("*p", "Lampshade"));
-        assert!(wildcard("d?sk", "DESK"));
-        assert!(wildcard("~*x", "*X"));
-        assert!(!wildcard("~*x", "ax"));
+        assert_eq!(matches("*am*", "Lamp"), Ok(true));
+        assert_eq!(matches("l*", "Lampshade"), Ok(true));
+        assert_eq!(matches("*p", "Lampshade"), Ok(false));
+        assert_eq!(matches("d?sk", "DESK"), Ok(true));
+        assert_eq!(matches("~*x", "*X"), Ok(true));
+        assert_eq!(matches("~*x", "ax"), Ok(false));
     }
 }

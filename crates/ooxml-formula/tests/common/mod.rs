@@ -1,6 +1,7 @@
 //! Made-up sheets in memory: the `Cells` port the tests, the bench and the examples share.
 #![allow(dead_code)] // each test program uses its part
 
+use ooxml_formula::collate::Letters;
 use ooxml_formula::{
     Area, Calculation, Cell, Cells, Content, ExcelError, Formula, Formulas, Named, Reason, Setup, Value,
 };
@@ -29,6 +30,7 @@ pub const SETUP: Setup = Setup {
     cells: 50_000_000,
     bytes: usize::MAX,
     en_us: true,
+    letters: Letters::Plain,
     english: true,
     from_1904: false,
     clock: None,

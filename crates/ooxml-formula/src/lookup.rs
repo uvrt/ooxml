@@ -6,6 +6,7 @@
 //! the last of them, and nothing else is found but not calculated.
 
 use crate::arrays::{Array, Size, View};
+use crate::collate::Letters;
 use crate::columns::{at_line, kind, line, Column, Key, Want};
 use crate::evaluate::{Halt, Operand, Reader};
 use crate::functions::{area, number, truth};
@@ -333,23 +334,30 @@ fn find_in(reader: &mut dyn Reader, wanted: &Value, array: &Array, search: Searc
     };
     let as_range = Area { first, last };
     let mut column = Column::default();
-    let en_us = reader.setup().en_us;
+    let setup = reader.setup();
     reader.room(lines as usize * size_of::<u64>())?;
     for line in 0..lines {
         reader.elements(1)?;
         let value = get(line);
         if value != Value::Blank {
-            column.put(&as_range, at_line(&as_range, line), &value, Want::Order, en_us);
+            column.put(&as_range, at_line(&as_range, line), &value, Want::Order, &setup);
         }
     }
     let in_order = kind(wanted).is_none_or(|kind| column.ordered(kind, lines - 1).1);
     if tail && !in_order {
         return Err(Fault::Unmeasured("lookup_order").into()); // the halves fall among the rows not held
     }
-    let found = ordered(wanted, &column, rows.max(columns) - 1, search, &mut |line| {
-        reader.elements(1)?;
-        Ok(get(line))
-    })?;
+    let found = ordered(
+        wanted,
+        &column,
+        rows.max(columns) - 1,
+        search,
+        setup.letters,
+        &mut |line| {
+            reader.elements(1)?;
+            Ok(get(line))
+        },
+    )?;
     Ok(found.map(|line| if tail && line + 1 == lines { rows - 1 } else { line }))
 }
 
@@ -368,7 +376,8 @@ fn find(reader: &mut dyn Reader, wanted: &Value, area: &Area, search: Search) ->
         };
     }
     let column = reader.column(area, Want::Order)?;
-    ordered(wanted, &column, last, search, &mut |line| {
+    let letters = reader.setup().letters;
+    ordered(wanted, &column, last, search, letters, &mut |line| {
         reader.cell(at_line(area, line))
     })
 }
@@ -379,11 +388,12 @@ fn ordered(
     column: &Column,
     last: u32,
     search: Search,
+    letters: Letters,
     get: &mut dyn FnMut(u32) -> Result<Value, Halt>,
 ) -> Result<Option<u32>, Halt> {
     let Some(kind) = kind(wanted) else { return Ok(None) };
     let (lines, in_order) = column.ordered(kind, last);
-    let mut compared = |line: u32| Ok::<_, Halt>(text::ordered(&get(line)?, wanted)?);
+    let mut compared = |line: u32| Ok::<_, Halt>(text::ordered(&get(line)?, wanted, letters)?);
     if search == Search::Down {
         let mut best = None;
         for line in lines {
@@ -397,7 +407,7 @@ fn ordered(
     }
     if !in_order && lines.len() <= last as usize {
         if let Some(greatest) = column.greatest(kind, last) {
-            if text::ordered(&get(greatest)?, wanted) == Ok(Ordering::Less) {
+            if text::ordered(&get(greatest)?, wanted, letters) == Ok(Ordering::Less) {
                 return Ok(lines.last().copied());
             }
         }
@@ -561,12 +571,13 @@ fn sought_in(
 /// The places among `lines`, of one kind and going up, of those equal to `value`: the first, and
 /// the one past the last.
 fn among(reader: &mut dyn Reader, value: &Value, area: &Area, lines: &[u32]) -> Result<(usize, usize), Halt> {
+    let letters = reader.setup().letters;
     let mut before = |equal: bool| {
         let (mut from, mut to) = (0, lines.len());
         while from < to {
             let middle = (from + to) / 2;
             let Some(line) = lines.get(middle) else { break };
-            let order = text::ordered(&reader.cell(at_line(area, *line))?, value)?;
+            let order = text::ordered(&reader.cell(at_line(area, *line))?, value, letters)?;
             if order.is_lt() || (equal && order.is_eq()) {
                 from = middle + 1;
             } else {
@@ -602,9 +613,9 @@ fn nearest(
 }
 
 /// How two values stand, of whatever kinds: numbers before text before logical values.
-fn across_kinds(a: &Value, b: &Value) -> Result<Ordering, Fault> {
+fn across_kinds(a: &Value, b: &Value, letters: Letters) -> Result<Ordering, Fault> {
     match kind(a).cmp(&kind(b)) {
-        Ordering::Equal => text::ordered(a, b),
+        Ordering::Equal => text::ordered(a, b, letters),
         order => Ok(order),
     }
 }
@@ -618,7 +629,7 @@ fn may_be(reader: &mut dyn Reader, value: &Value, wanted: &Value, how: Option<Or
         (value, ..) if kind(value).is_none() => false,
         (value, wanted, Some(Ordering::Equal)) => kind(value) == kind(wanted) && text::same(value, wanted)?,
         (value, wanted, Some(how)) => {
-            let order = across_kinds(value, wanted)?;
+            let order = across_kinds(value, wanted, reader.setup().letters)?;
             order.is_eq() || order == how
         }
     })
@@ -627,6 +638,7 @@ fn may_be(reader: &mut dyn Reader, value: &Value, wanted: &Value, how: Option<Or
 /// The line `sought` of a row or column, by looking at each.
 fn each_line(reader: &mut dyn Reader, wanted: &Value, view: &View<'_>, sought: Sought) -> Result<Option<u32>, Halt> {
     let unknown = || Halt::from(Fault::Unmeasured("lookup_order"));
+    let letters = reader.setup().letters;
     let blank = *wanted == Value::Blank;
     let near = sought.how.filter(|how| how.is_ne() && !blank);
     if blank && sought.order.is_some() {
@@ -643,7 +655,9 @@ fn each_line(reader: &mut dyn Reader, wanted: &Value, view: &View<'_>, sought: S
         }
         let value = if across { view.get(0, line) } else { view.get(line, 0) };
         if let Some(order) = sought.order {
-            let found = before.as_ref().map_or(Ok(order), |b| text::ordered(b, &value))?;
+            let found = before
+                .as_ref()
+                .map_or(Ok(order), |b| text::ordered(b, &value, letters))?;
             if kind(&value).is_none() || kind(&value) != kind(wanted) || found == order.reverse() {
                 return Err(unknown());
             }
@@ -655,8 +669,8 @@ fn each_line(reader: &mut dyn Reader, wanted: &Value, view: &View<'_>, sought: S
         let nearer = match (&best, near) {
             (None, _) => Ordering::Less,
             (Some(_), None) => Ordering::Equal,
-            (Some(best), Some(Ordering::Less)) => across_kinds(best, &value)?,
-            (Some(best), Some(_)) => across_kinds(&value, best)?,
+            (Some(best), Some(Ordering::Less)) => across_kinds(best, &value, letters)?,
+            (Some(best), Some(_)) => across_kinds(&value, best, letters)?,
         };
         match nearer {
             Ordering::Less => (first, last, best) = (Some(line), Some(line), Some(value)),

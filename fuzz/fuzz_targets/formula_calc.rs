@@ -7,6 +7,7 @@
 #![no_main]
 
 use libfuzzer_sys::fuzz_target;
+use ooxml_formula::collate::Letters;
 use ooxml_formula::{tokens, Area, Calculation, Cell, Cells, Clock, Content, ExcelError, Formula, Formulas, Named, Reason, Setup, Value};
 use std::sync::Arc;
 
@@ -79,6 +80,7 @@ fuzz_target!(|data: &[u8]| {
         cells: 100_000,
         bytes: 1 << 26,
         en_us: data.len() % 5 != 0,
+        letters: Letters::Plain,
         english: data.len() % 11 != 0,
         from_1904: data.len() % 7 == 0,
         clock: (data.len() % 3 != 0).then_some(Clock { today: 46_380.0, now: 46_380.25 }),

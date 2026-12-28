@@ -4,8 +4,9 @@
 //! Must not: take a text for a number or date only some regions read as one: a cell or a
 //! criterion where that would matter is not calculated.
 
+use crate::collate::Letters;
 use crate::columns::{at_line, line, Column, Key, Want};
-use crate::evaluate::{Halt, Operand, Reader};
+use crate::evaluate::{Halt, Operand, Reader, Setup};
 use crate::functions::range;
 use crate::grid::{MAX_COLUMN, MAX_ROW};
 use crate::lookup::too_long;
@@ -70,10 +71,12 @@ struct Criterion {
     wanted: Wanted,
     /// As [`text::reading`] has it.
     point: bool,
+    letters: Letters,
 }
 
 impl Criterion {
-    fn of(value: Value, point: bool) -> Result<Criterion, Fault> {
+    fn of(value: Value, setup: Setup) -> Result<Criterion, Fault> {
+        let (point, letters) = (setup.en_us, setup.letters);
         let Value::Text(text) = value else {
             let value = if value == Value::Blank {
                 Value::Number(0.0)
@@ -84,6 +87,7 @@ impl Criterion {
                 is: Is::Equal,
                 wanted: Wanted::Value(value),
                 point,
+                letters,
             });
         };
         if too_long(&text) {
@@ -111,7 +115,12 @@ impl Criterion {
         } else {
             Wanted::Value(Value::Text(rest.into()))
         };
-        Ok(Criterion { is, wanted, point })
+        Ok(Criterion {
+            is,
+            wanted,
+            point,
+            letters,
+        })
     }
 
     /// The key of the cells that meet it, where one says it.
@@ -174,7 +183,7 @@ impl Criterion {
             (Value::Text(cell), is) => Ok(is.takes(if text::equal(cell, wanted)? {
                 Ordering::Equal
             } else {
-                text::order(cell, wanted)?
+                text::order(cell, wanted, self.letters)?
             })),
             _ => Ok(self.is == Is::Not),
         }
@@ -206,7 +215,7 @@ impl Conditions {
         }
         let mut conditions = Vec::with_capacity(ranges.len());
         for (area, criterion) in ranges.iter().zip(pairs.iter().skip(1).step_by(2)) {
-            let criterion = Criterion::of(reader.value(criterion)?, reader.setup().en_us)?;
+            let criterion = Criterion::of(reader.value(criterion)?, reader.setup())?;
             if ranges.first().map(size) != Some(size(area)) {
                 return Err(Fault::Error(ExcelError::Value).into());
             }
@@ -346,7 +355,7 @@ pub(crate) fn count_ifs(reader: &mut dyn Reader, arguments: &[Operand]) -> Resul
 
 pub(crate) fn count_blank(reader: &mut dyn Reader, arguments: &[Operand]) -> Result<Operand, Halt> {
     let area = range(arguments.first().unwrap_or(&Operand::Missing))?;
-    let blank = Criterion::of(Value::Text("".into()), true)?;
+    let blank = Criterion::of(Value::Text("".into()), reader.setup())?;
     let count = Conditions(vec![(area, blank)]).count(reader)?;
     Ok(Operand::Value(Value::Number(count)))
 }

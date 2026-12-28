@@ -819,6 +819,10 @@ id = "xlsx-template-ignores-properties-2026-12-09"
 reason = "new_document of a workbook from a template keeps the template's properties and ignores a title or author given, as 0.1 did, now with a warning naming them (main's ruling D4, lane ph4-xf PR3)"
 
 [[decision]]
+id = "xlsx-text-order-2026-12-28"
+reason = "a filter's comparisons and patterns on text, and the order formulas compare text in, are Excel's own as measured in Excel for Mac (excel/observations/text-order-excel.json): marks, digits, letters, an accent only between texts alike without it, ß as ss, the spaces around a filtered text aside, a pattern letter by letter and never met by a number, <>5 met by the text 5 (0.1 ordered by character code). Refused, with the value list as the way out, where Excel for Windows is known to order otherwise: a hyphen or apostrophe, two marks, accents alone, ae in one letter, and accented letters in languages other than English, Dutch, German, French, Italian and Portuguese; for that alone Microsoft's published Windows Sorting Weight Table (Windows 11, download 10921) was read, none of which is in the repository. Cleanup C1, lane filter, main's ruling"
+
+[[decision]]
 id = "xlsx-unfreeze-keeps-active-cell-2026-12-09"
 reason = "xlsx_format freeze none keeps the active pane's selection without its pane, as Excel for Mac 16.106 saves an unfrozen sheet (excel/observations/layout-excel.json); 0.1 dropped the selections; main's ruling, lane ph4-xf PR2"
 
