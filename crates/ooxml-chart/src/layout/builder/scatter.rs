@@ -641,7 +641,7 @@ impl<'a> Builder<'a> {
                 }
                 let geometry = beside_marker(centre, radius, &position);
                 self.named(item.label_at(point), labels.fill.clone(), |b| {
-                    b.place_label(&text, &labels, geometry, Some(side), Some(edge));
+                    b.place_label(&text, &labels, geometry, (Some(side), Some(edge)), None);
                 });
             }
         }

@@ -30,13 +30,7 @@ const ACCENTS: [[&str; 3]; 4] = [
     ["444444", "FFC000", "0F9ED5"],
 ];
 /// The cases drawn otherwise, by the start of their name, and why.
-const NOT_FOLLOWED: [(&str, &str); 10] = [
-    ("kept-", "some as short-"),
-    ("room-", "a label past the chart's edge is moved in"),
-    ("small-", "a label starts at the foot of a bar shorter than it"),
-    ("short-", "as small-"),
-    ("large-", "as room- and small-"),
-    ("way-", "as small-"),
+const NOT_FOLLOWED: [(&str, &str); 4] = [
     (
         "label-barStacked-inBase",
         "read as one text where two labels touch (-6v10v): the others stand where Office has them",

@@ -1,25 +1,40 @@
 //! Owns: where a bar's label stands -- against the end, the foot or the middle of its bar, the way
-//! the bar runs
+//! the bar runs, and held inside the chart and off the foot of a bar shorter than it
 //! (`powerpoint/observations/chart-negative.json`, chart-negative-2026-12-28; Word the same).
 //!
 //! Must not: write or draw a label ([`super::labels`] does).
 
 use super::labels::{Anchor, BarSpot};
 use super::{at, Builder, Series};
-use crate::layout::consts::{DEFAULT_GAP_WIDTH, MIN_BAR_SLOTS};
+use crate::layout::consts::{
+    DATA_LABEL_GAP_PT, DATA_LABEL_INNER_GAP_PT, DEFAULT_GAP_WIDTH, LABEL_BOTTOM_PT, LABEL_SIDE_PT, LABEL_TOP_PT,
+    MIN_BAR_SLOTS,
+};
 use crate::layout::scale::Scale;
 use crate::layout::three_d::Rect;
 use ooxml_base::pynum::{py_max, py_min};
 
+/// Where a bar's label is held (chart-negative-2026-12-28): inside the chart, and, `foot` given, off
+/// the foot of a bar shorter than the label.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Hold {
+    /// Where the bar starts, along the way it runs.
+    foot: Option<f64>,
+    /// Whether it runs down the page, or to the right.
+    onward: bool,
+    /// Whether it lies.
+    pub lying: bool,
+}
+
 impl Builder<'_> {
-    /// Where the label of the bar at `spot` stands.
+    /// Where the label of the bar at `spot` stands, and how it is held there.
     pub(super) fn bar_label_anchor(
         &self,
         rect: Rect,
         series: &[Series],
         spot: BarSpot,
         (scale, horizontal): (Scale, bool),
-    ) -> Option<Anchor> {
+    ) -> Option<(Anchor, Option<Hold>)> {
         let (item, value) = (series.get(spot.order)?, spot.value);
         let shape = self.bar_box(rect, series, spot, scale, horizontal)?;
         let position = item
@@ -46,6 +61,11 @@ impl Builder<'_> {
             (false, true) => (shape.top, shape.bottom),
             (false, false) => (shape.bottom, shape.top),
         };
+        let hold = Hold {
+            foot: (!stacked && matches!(position, "ctr" | "inEnd")).then_some(base),
+            onward: forward == horizontal,
+            lying: horizontal,
+        };
         let anchor = if position == "ctr" {
             (centre_x, centre_y, "centre")
         } else if horizontal {
@@ -67,7 +87,46 @@ impl Builder<'_> {
                 (_, false) => (centre_x, end, "below"),
             }
         };
-        Some(anchor)
+        // (not measured on a chart in three dimensions)
+        Some((anchor, (!self.is_three_d()).then_some(hold)))
+    }
+
+    /// How far a label moves along its bar to be held: its box from `left`, its text `width` wide
+    /// in it with `room` more, set by `align`, and from `top` down.
+    pub(super) fn held(
+        &self,
+        hold: Hold,
+        (left, width, align): (f64, f64, &str),
+        (top, height): (f64, f64),
+        room: f64,
+    ) -> f64 {
+        let (start, end) = if hold.lying {
+            let before = match align {
+                "l" => 0.0,
+                "r" => room,
+                _ => room / 2.0,
+            };
+            (left + before, left + before + width)
+        } else {
+            (top, top + height)
+        };
+        // (as far off the foot as a label asked there)
+        let gap = if hold.onward == hold.lying {
+            DATA_LABEL_GAP_PT
+        } else {
+            DATA_LABEL_INNER_GAP_PT
+        };
+        let moved = match hold.foot {
+            Some(foot) if hold.onward => py_max(foot + gap - start, 0.0),
+            Some(foot) => py_min(foot - gap - end, 0.0),
+            None => 0.0,
+        };
+        let (low, high) = if hold.lying {
+            (self.frame.left + LABEL_SIDE_PT, self.frame.right - LABEL_SIDE_PT)
+        } else {
+            (self.frame.top + LABEL_TOP_PT, self.frame.bottom - LABEL_BOTTOM_PT)
+        };
+        py_max(py_min(moved, high - end), low - start)
     }
 
     /// The box a bar's label is placed against (as `draw_bars` stands it).

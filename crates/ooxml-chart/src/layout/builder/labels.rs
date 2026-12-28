@@ -4,6 +4,7 @@
 //!
 //! Must not: draw the title or the legend.
 
+use super::bar_labels::Hold;
 use super::names::NameRun;
 use super::{at, percent_totals, Builder, LabelText, Labels, RichLine, Series};
 use crate::layout::consts::{
@@ -249,11 +250,11 @@ impl<'a> Builder<'a> {
                     value,
                     count: categories.len(),
                 };
-                let Some(geometry) = self.label_anchor(rect, series, spot, scale, horizontal) else {
+                let Some((geometry, hold)) = self.label_anchor(rect, series, spot, scale, horizontal) else {
                     continue;
                 };
                 self.named(item.label_at(point), labels.fill.clone(), |b| {
-                    b.place_label(&text, &labels, geometry, None, None);
+                    b.place_label(&text, &labels, geometry, (None, None), hold);
                 });
             }
         }
@@ -398,7 +399,7 @@ impl<'a> Builder<'a> {
         spot: BarSpot,
         scale: Scale,
         horizontal: bool,
-    ) -> Option<Anchor> {
+    ) -> Option<(Anchor, Option<Hold>)> {
         let BarSpot {
             order,
             point,
@@ -431,10 +432,10 @@ impl<'a> Builder<'a> {
             }
             let end = start + value;
             let middle = (scale.foot(start, end) + end) / 2.0;
-            return Some((x, self.value_to_y(rect, middle, scale), "centre"));
+            return Some(((x, self.value_to_y(rect, middle, scale), "centre"), None));
         }
         if self.is_line() {
-            return Some(self.line_label_anchor(rect, item, spot, scale));
+            return Some((self.line_label_anchor(rect, item, spot, scale), None));
         }
         self.bar_label_anchor(rect, series, spot, (scale, horizontal))
     }
@@ -463,8 +464,8 @@ impl<'a> Builder<'a> {
         text: &LabelText,
         labels: &Labels,
         geometry: Anchor,
-        side: Option<f64>,
-        edge: Option<f64>,
+        (side, edge): (Option<f64>, Option<f64>),
+        hold: Option<Hold>,
     ) {
         let (x, y, placement) = geometry;
         let Some(font) = labels.font.clone() else { return };
@@ -514,6 +515,16 @@ impl<'a> Builder<'a> {
             #[allow(clippy::cast_precision_loss)]
             let more = (lines.len() - 1) as f64;
             first -= box_.line_height() * more;
+        }
+        let (mut first, mut left) = (first, left);
+        if let Some(hold) = hold {
+            let along = (left, width - box_.size, align);
+            let moved = self.held(hold, along, (first - box_.ascent, block), box_.size);
+            if hold.lying {
+                left += moved;
+            } else {
+                first += moved;
+            }
         }
         for (index, line) in lines.iter().enumerate() {
             let body = match rich.and_then(|r| r.get(index)) {
