@@ -24,3 +24,7 @@ data plus styling in both formats -- the same `c:chartSpace` part -- and is lowe
 ordinary shapes, lines and text bodies; a SmartArt diagram carries the same cached
 `dsp:drawing` shape tree in both. So the chart reader and layout, the shape tree and text
 body readers, and the renderers that draw the result moved here too.
+
+Rendering is the Rust core's now, and so is measuring text. The renderers went with
+pptx2svg, and the measured tables, which only the generators of the Rust data still read,
+moved to [tools/office-tables](../../../tools/office-tables/README.md).
