@@ -104,7 +104,10 @@ pub fn run(root: &Path) -> Result<Vec<String>, String> {
 }
 
 /// Every `.rs` file under `dir` (none where it does not exist), `target` folders skipped.
-fn collect(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
+///
+/// # Errors
+/// A directory that cannot be read.
+pub fn collect(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
     if !dir.is_dir() {
         return Ok(());
     }

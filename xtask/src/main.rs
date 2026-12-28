@@ -7,12 +7,15 @@
 //!   map, or a crate the map does not place ([`layers`]).
 //! - `check-helpers`: fail on a private copy of a Python-behaviour helper, the CRC-32 or an
 //!   XML escape table, each kept in one home ([`helpers`]).
+//! - `check-file-length [--write]`: fail on a source file over the line limit, or a listed
+//!   one that grew ([`lengths`]); `--write` lowers the list's rows of files that shrank.
 //!
 //! Must not: depend on a crate it generates code for (it builds before them).
 
 mod codegen;
 mod helpers;
 mod layers;
+mod lengths;
 mod orders;
 
 use std::path::PathBuf;
@@ -57,7 +60,18 @@ fn main() -> ExitCode {
                 ))
             }
         }),
-        _ => Err("usage: cargo xtask codegen [--check] | cargo xtask check-layers | cargo xtask check-helpers".into()),
+        Some("check-file-length") => lengths::run(&root(), args.iter().any(|a| a == "--write")).and_then(|problems| {
+            if problems.is_empty() {
+                Ok(())
+            } else {
+                Err(format!("source files too long:\n  {}", problems.join("\n  ")))
+            }
+        }),
+        _ => Err(
+            "usage: cargo xtask codegen [--check] | cargo xtask check-layers | cargo xtask check-helpers | \
+             cargo xtask check-file-length [--write]"
+                .into(),
+        ),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
