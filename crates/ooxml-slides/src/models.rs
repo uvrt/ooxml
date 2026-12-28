@@ -2,7 +2,8 @@
 //! shapes' local ids ([`crate::ShapeIndex`]) and their relationships, kept by each part's
 //! content ([`PartIdentity`]; relationships by their relationships part's) within a cache
 //! budget: the versions of a deck share it, so a version after an edit reads again only the
-//! parts the edit wrote.
+//! parts the edit wrote; and of the contents a part had before, only the latest few stay
+//! ([`newest`], the one policy for it).
 //!
 //! Must not: keep what a part's relationships say under the part's own content (they change
 //! without it), or read a part another way than [`crate::model`] does.
@@ -15,14 +16,21 @@ use ooxml_drawingml::read::theme::{self, Theme};
 use ooxml_drawingml::table_styles::TableStyles;
 use ooxml_opc::name::{normalize, rels_for};
 use ooxml_opc::{OpcError, Package, PartIdentity, Relationships};
-use ooxml_xml::Element;
-use std::sync::{Arc, Mutex, PoisonError};
+use ooxml_xml::{Element, Node};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+mod newest;
+#[cfg(test)]
+mod tests;
+
+use newest::Newest;
 
 /// What a model costs when no session gives a budget: 64 MiB.
 const STANDALONE: usize = 64 << 20;
 
-/// A part read, with what it is counted as: the size of the part it was read from (a read
-/// part holds about what its XML does).
+/// A part read, with what it is counted as: the size of the XML it was read from, about where
+/// an edit wrote it. A slide's model holds more: 27 times its XML measured for a slide of a
+/// 10 x 4 table, 39 times for one of 200 x 8.
 #[derive(Debug, Clone)]
 struct Kept {
     read: Read,
@@ -43,14 +51,99 @@ enum Aspect {
     Rels,
 }
 
+impl Aspect {
+    const ALL: [Aspect; 3] = [Aspect::Model, Aspect::Ids, Aspect::Rels];
+}
+
 /// The parts of a deck read into the model, by content, shared by its versions.
-pub struct PartModels(Mutex<Memo<(PartIdentity, Aspect), Kept>>);
+pub struct PartModels(Mutex<Reads>);
+
+/// The reads kept, and which of them are worth keeping.
+struct Reads {
+    memo: Memo<(PartIdentity, Aspect), Kept>,
+    newest: Newest,
+}
+
+/// Reads let go, which the caller drops once it has let the lock go: freeing a large slide's
+/// model takes a while.
+type Gone = Vec<Kept>;
+
+impl Reads {
+    /// The read kept under `key`, a content of the part `name`, and the reads its asking lets go.
+    fn get(&mut self, name: &str, key: &(PartIdentity, Aspect)) -> (Option<Kept>, Gone) {
+        let found = self.memo.get(key);
+        let gone = if found.is_some() {
+            self.asked(name, &key.0)
+        } else {
+            Gone::new()
+        };
+        (found, gone)
+    }
+
+    /// Keep `kept` under `key`, a content of the part `name`: the reads that lets go.
+    fn insert(&mut self, name: &str, key: (PartIdentity, Aspect), kept: Kept) -> Gone {
+        let evicted = self.memo.stats().evictions;
+        let content = key.0.clone();
+        let inserted = self.memo.insert(key, kept);
+        if self.memo.stats().evictions != evicted {
+            let memo = &self.memo;
+            self.newest.retain(|content| weight_of(memo, content).is_some());
+        }
+        if inserted {
+            self.asked(name, &content)
+        } else {
+            Gone::new()
+        }
+    }
+
+    fn asked(&mut self, name: &str, content: &PartIdentity) -> Gone {
+        let memo = &self.memo;
+        let gone = self
+            .newest
+            .asked(name, content, |content| weight_of(memo, content).unwrap_or(0));
+        gone.iter().flat_map(|content| self.remove(content)).collect()
+    }
+
+    fn remove(&mut self, content: &PartIdentity) -> Gone {
+        let of = |aspect| self.memo.remove(&(content.clone(), aspect));
+        Aspect::ALL.into_iter().filter_map(of).collect()
+    }
+}
+
+/// What the reads kept of `content` count together; `None` where none is.
+fn weight_of(memo: &Memo<(PartIdentity, Aspect), Kept>, content: &PartIdentity) -> Option<usize> {
+    let of = |aspect| memo.peek(&(content.clone(), aspect)).map(|kept| kept.weight);
+    Aspect::ALL.into_iter().filter_map(of).reduce(usize::saturating_add)
+}
+
+/// The size of the XML of `element`, about (markup escaped as it is read).
+fn xml_size(element: &Element) -> usize {
+    let mut size = 0;
+    let mut open = vec![element];
+    while let Some(element) = open.pop() {
+        // <name></name> or <name/>, each attribute ` name="value"`
+        size += element.name().local().len() * 2 + 9;
+        for a in element.attributes() {
+            size += a.name.local().len() + a.value.len() + 4;
+        }
+        for child in element.children().iter() {
+            match child {
+                Node::Element(child) => open.push(child),
+                other => size += other.as_text().map_or(0, str::len),
+            }
+        }
+    }
+    size
+}
 
 impl PartModels {
     /// An empty memo reserving from `budget`.
     #[must_use]
     pub fn new(budget: Arc<dyn CacheBudget>) -> PartModels {
-        PartModels(Mutex::new(Memo::new(budget)))
+        PartModels(Mutex::new(Reads {
+            memo: Memo::new(budget),
+            newest: Newest::default(),
+        }))
     }
 
     /// An empty memo of its own budget, for a deck no session holds.
@@ -63,6 +156,10 @@ impl PartModels {
     #[must_use]
     pub fn within(bytes: usize) -> PartModels {
         PartModels::new(Arc::new(ooxml_derive::Limit::new(bytes)))
+    }
+
+    fn reads(&self) -> MutexGuard<'_, Reads> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Part `name` of `package` read by `read` and matched by `unwrap`, kept by its content;
@@ -90,7 +187,8 @@ impl PartModels {
             return Ok(None);
         };
         let identity = (version.identity(), aspect);
-        let held = self.0.lock().unwrap_or_else(PoisonError::into_inner).get(&identity);
+        let of = normalize(name);
+        let (held, _gone) = self.reads().get(&of, &identity);
         if let Some(found) = held.as_ref().and_then(|k| unwrap(&k.read)) {
             return Ok(Some(found));
         }
@@ -103,12 +201,9 @@ impl PartModels {
             Read::Ids(index) => index.weight(),
             _ => package
                 .size(name)
-                .map_or(0, |s| usize::try_from(s).unwrap_or(usize::MAX)),
+                .map_or_else(|| xml_size(tree.root()), |s| usize::try_from(s).unwrap_or(usize::MAX)),
         };
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(identity, Kept { read: made, weight });
+        let _gone = self.reads().insert(&of, identity, Kept { read: made, weight });
         Ok(found)
     }
 
@@ -238,20 +333,22 @@ impl PartModels {
     /// relationships. What a reader that reads a part once calls when it is done with it
     /// (the deck stream, after each slide), so that nothing of it stays.
     pub fn forget(&self, package: &Package, name: &str) {
-        let mut memo = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(version) = package.part(name) {
-            memo.remove(&(version.identity(), Aspect::Model));
-            memo.remove(&(version.identity(), Aspect::Ids));
+        let mut gone = Gone::new();
+        let mut reads = self.reads();
+        for name in [normalize(name), rels_for(&normalize(name))] {
+            if let Some(version) = package.part(&name) {
+                let content = version.identity();
+                reads.newest.forget(&name, &content);
+                gone.extend(reads.remove(&content));
+            }
         }
-        if let Some(version) = package.part(&rels_for(&normalize(name))) {
-            memo.remove(&(version.identity(), Aspect::Rels));
-        }
+        drop(reads);
     }
 
     /// The entries kept.
     #[must_use]
     pub fn held(&self) -> usize {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).stats().entries
+        self.reads().memo.stats().entries
     }
 
     /// The relationships of part `source` (`""`: the package's own), as
@@ -267,7 +364,7 @@ impl PartModels {
             return Ok(Arc::default());
         };
         let identity = (version.identity(), Aspect::Rels);
-        let held = self.0.lock().unwrap_or_else(PoisonError::into_inner).get(&identity);
+        let (held, _gone) = self.reads().get(&rels, &identity);
         if let Some(Kept {
             read: Read::Rels(found),
             ..
@@ -283,17 +380,14 @@ impl PartModels {
             read: Read::Rels(Arc::clone(&found)),
             weight,
         };
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(identity, kept);
+        let _gone = self.reads().insert(&rels, identity, kept);
         Ok(found)
     }
 
     /// How many part reads are kept now.
     #[must_use]
     pub fn kept(&self) -> usize {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).stats().entries
+        self.reads().memo.stats().entries
     }
 }
 

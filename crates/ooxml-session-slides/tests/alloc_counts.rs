@@ -117,6 +117,58 @@ fn steps(slides: u32) -> Vec<(&'static str, Made)> {
     out
 }
 
+/// The bytes live now.
+fn live() -> usize {
+    let stats = COUNTED.stats();
+    stats.bytes_allocated - stats.bytes_deallocated
+}
+
+/// What 60 edits of one slide (a made-up table of 40 cells, a text box) leave behind after the
+/// first 20, 20 of them taken back and made again among them, in bytes: undo's steps, and no
+/// model of the slide as each edit left it (12,606,484 bytes before those were let go).
+fn left_by_edits() -> usize {
+    let s = session();
+    let d = new_deck(&s);
+    let slide = ok(call(
+        &s,
+        "ppt_add_slide",
+        json!({"doc": d.to_string(), "layout": "Title Only"}),
+    ));
+    let slide = slide["created"][0].clone();
+    let data: Vec<Vec<String>> = (0..10)
+        .map(|r| (0..4).map(|c| format!("Item {r}.{c}")).collect())
+        .collect();
+    let place = json!({"x": 40, "y": 100, "w": 640, "h": 300});
+    let table = json!({"doc": d.to_string(), "slide": slide, "box": place, "data": data});
+    ok(call(&s, "ppt_add_table", table));
+    let item = json!({"preset": "textbox", "box": {"x": 40, "y": 40, "w": 200, "h": 30}, "text": "Box"});
+    let made = ok(call(
+        &s,
+        "ppt_add_shape",
+        json!({"doc": d.to_string(), "slide": slide, "items": [item]}),
+    ));
+    let target = made["created"][0].clone();
+    let edit = |k: usize| {
+        let item = json!({"target": target, "text": format!("Box {k}")});
+        ok(call(&s, "ppt_set_text", json!({"doc": d.to_string(), "items": [item]})));
+    };
+    (0..20).for_each(edit);
+    let before = live();
+    (20..60).for_each(edit);
+    ok(call(&s, "undo", json!({"doc": d.to_string(), "steps": 20})));
+    ok(call(
+        &s,
+        "undo",
+        json!({"doc": d.to_string(), "steps": 20, "redo": true}),
+    ));
+    let left = live().saturating_sub(before);
+    s.close(&d).unwrap();
+    left
+}
+
+/// The most those 40 edits leave, about 1.4 times what was measured (361,068 bytes, macOS).
+const LEFT_BY_EDITS: usize = 500_000;
+
 /// The slides of the small deck and of the big one (four times).
 const SLIDES: u32 = 10;
 
@@ -199,6 +251,15 @@ fn each_tool_allocates_within_its_bound_on_a_small_deck() {
         over.push(format!(
             "the second render: {second:?}, not below {BEFORE_SECOND_RENDER:?}"
         ));
+    }
+    let left = left_by_edits();
+    writeln!(
+        std::io::stderr(),
+        "40 edits of one slide, 20 undone and redone: {left} bytes left"
+    )
+    .unwrap();
+    if left > LEFT_BY_EDITS {
+        over.push(format!("40 edits of one slide left {left} bytes, past {LEFT_BY_EDITS}"));
     }
     assert!(over.is_empty(), "{}", over.join("\n"));
 }
