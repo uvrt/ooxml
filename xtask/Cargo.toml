@@ -1,7 +1,7 @@
 [package]
 name = "xtask"
 version = "0.1.0"
-description = "The workspace's tasks: typed views generated from schema descriptions, the layer check"
+description = "The workspace's tasks: typed views generated from schema descriptions, the layer, helper and file length checks"
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
