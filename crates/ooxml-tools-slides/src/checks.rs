@@ -30,7 +30,9 @@ use ooxml_render::TableMeasurer;
 use ooxml_slides::{Deck, SlideEntry, EMU_PER_POINT};
 use ooxml_slides_layout::checks::lines::LaidLines;
 use ooxml_slides_layout::checks::row_slack::RowSlack;
-use ooxml_slides_layout::checks::{empty_placeholders, slide_report_with, Autofit, FitFacts, Problem, SlideReport};
+use ooxml_slides_layout::checks::{
+    empty_placeholders, slide_report_with, Autofit, FitFacts, Overlap, Problem, SlideReport,
+};
 use ooxml_slides_layout::faces::{deck_measure, FaceMemo};
 use ooxml_slides_layout::fields::Clock;
 use ooxml_slides_layout::fit::{fit_table, Broken, OneTable};
@@ -844,7 +846,11 @@ impl Facts {
             entry.insert("idx".into(), placeholder.idx.map_or(Value::Null, Value::from));
             self.empty.push(Value::Object(entry));
         }
+        let crossed = crossed::Crossed::of(&measured.report.problems);
         for problem in &measured.report.problems {
+            if crossed.told(problem) {
+                continue;
+            }
             let mut entry = Map::new();
             match problem {
                 Problem::Overflow { path, fit } => {
@@ -863,7 +869,7 @@ impl Facts {
                     entry.insert("detail".into(), Value::from(detail.name()));
                     entry.insert("shape".into(), id(shape));
                     entry.insert("other".into(), id(other));
-                    if *detail == ooxml_slides_layout::checks::Overlap::Line {
+                    if matches!(detail, Overlap::Line | Overlap::Edge) {
                         entry.insert("crossing".into(), pt(*amount as f64));
                     } else {
                         let area = *amount as f64 / (EMU_PER_POINT * EMU_PER_POINT);
@@ -886,6 +892,7 @@ impl Facts {
                 }
             }
         }
+        self.collisions.extend(crossed.entries(&id));
         self.add_near(measured);
     }
 
@@ -1036,6 +1043,7 @@ mod broken;
 pub(crate) mod chart_labels;
 mod charts;
 mod contrast;
+mod crossed;
 pub(crate) mod glyphs;
 mod layout;
 mod no_bold;

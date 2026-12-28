@@ -44,6 +44,7 @@ mod slides_follow_found;
 mod slides_follow_revision;
 mod slides_follow_text;
 mod slides_foreign_refs;
+mod slides_form_edges;
 mod slides_from_workbook;
 mod slides_host;
 mod slides_lying_dots;

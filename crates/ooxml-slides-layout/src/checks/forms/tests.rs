@@ -1,0 +1,102 @@
+#![allow(clippy::unwrap_used, clippy::indexing_slicing)]
+
+use super::*;
+use crate::checks::tests::{report_of, SAMPLE};
+use crate::items::items_of;
+use ooxml_opc::{Limits, Package};
+use ooxml_slides::Deck;
+use std::sync::Arc;
+
+const PT: i64 = 12_700;
+
+/// A shape of `geometry` at `x`, `y`, `w` by `h` points, its look and body as given.
+fn shape(id: usize, geometry: &str, [x, y, w, h]: [i64; 4], look: &str, text: &str) -> String {
+    format!(
+        "<p:sp><p:nvSpPr><p:cNvPr id=\"{id}\" name=\"s{id}\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm>\
+         <a:off x=\"{}\" y=\"{}\"/><a:ext cx=\"{}\" cy=\"{}\"/></a:xfrm><a:prstGeom prst=\"{geometry}\"><a:avLst/>\
+         </a:prstGeom>{look}</p:spPr><p:txBody><a:bodyPr wrap=\"none\" lIns=\"0\" tIns=\"0\" rIns=\"0\" bIns=\"0\"/>\
+         <a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\" sz=\"1200\"><a:latin typeface=\"Calibri\"/></a:rPr>\
+         <a:t>{text}</a:t></a:r></a:p></p:txBody></p:sp>",
+        x * PT,
+        y * PT,
+        w * PT,
+        h * PT
+    )
+}
+
+/// The sample's first slide with `shapes` on it, over `background`.
+fn deck(background: &str, shapes: &str) -> Deck {
+    let slide = format!(
+        "<p:sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" \
+         xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"><p:cSld>{background}<p:spTree>\
+         <p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>{shapes}\
+         </p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"
+    );
+    let package = Package::open(Arc::from(SAMPLE), &Limits::default()).unwrap();
+    Deck::read(package.with_bytes("ppt/slides/slide1.xml", Arc::from(slide.into_bytes()))).unwrap()
+}
+
+fn outlined(colour: &str) -> String {
+    format!("<a:noFill/><a:ln w=\"25400\"><a:solidFill><a:srgbClr val=\"{colour}\"/></a:solidFill></a:ln>")
+}
+
+/// Fifty rings, each with a text across it: only the pairs that meet are looked at, and each once.
+#[test]
+fn many_forms_and_texts_are_held_against_each_other_only_where_they_meet() {
+    let mut shapes = String::new();
+    for n in 0..50 {
+        let (x, y) = ((n % 10) * 65 + 5, (n / 10) * 90 + 10);
+        let id = usize::try_from(n).unwrap();
+        shapes += &shape(id + 2, "ellipse", [x, y, 50, 50], &outlined("C00000"), "");
+        shapes += &shape(id + 102, "rect", [x + 5, y + 18, 40, 14], "<a:noFill/>", "Step names");
+    }
+    let deck = deck("", &shapes);
+    let (told, looked) = report_of(&deck, |fitting, slide, sheet, texts, tables| {
+        let items = items_of(fitting, slide, sheet, texts, tables);
+        let forms = Forms::new(slide, sheet, &items, texts);
+        let told: usize = (0..items.len()).map(|at| forms.through(at).len()).sum();
+        (told, forms.looked.get())
+    });
+    assert_eq!(told, 50);
+    // a ring is 65 points and more; every pair would be 160,000
+    assert!(looked <= 50 * 80, "{looked}");
+}
+
+/// What a line has behind it: a light one is told on white, one that cannot be seen is not; over a
+/// gradient it is told where it stands out from one of its colours, over a pattern (or a picture),
+/// whose colour is not known, always.
+#[test]
+fn a_line_is_told_unless_it_cannot_be_seen_on_what_is_behind_it() {
+    let told = |background: &str, colour: &str| {
+        let shapes = shape(2, "ellipse", [100, 100, 200, 200], &outlined(colour), "")
+            + &shape(3, "rect", [270, 190, 80, 14], "<a:noFill/>", "Collect the forms");
+        let found = crate::checks::tests::report(&deck(background, &shapes), 0).0.problems;
+        found
+            .iter()
+            .filter(|p| {
+                matches!(
+                    p,
+                    crate::checks::Problem::Overlap {
+                        detail: Overlap::Line,
+                        ..
+                    }
+                )
+            })
+            .count()
+    };
+    let page = |fill: &str| format!("<p:bg><p:bgPr>{fill}<a:effectLst/></p:bgPr></p:bg>");
+    let colour = |hex: &str| format!("<a:srgbClr val=\"{hex}\"/>");
+    let white = page(&format!("<a:solidFill>{}</a:solidFill>", colour("FFFFFF")));
+    assert_eq!([told(&white, "D9D9D9"), told(&white, "FAFAFA")], [1, 0]);
+    let gradient = page(&format!(
+        "<a:gradFill><a:gsLst><a:gs pos=\"0\">{}</a:gs><a:gs pos=\"100000\">{}</a:gs></a:gsLst><a:lin ang=\"0\"/></a:gradFill>",
+        colour("FFFFFF"),
+        colour("156082")
+    ));
+    assert_eq!(told(&gradient, "FAFAFA"), 1);
+    let pattern = page(&format!(
+        "<a:pattFill prst=\"pct5\"><a:fgClr>{0}</a:fgClr><a:bgClr>{0}</a:bgClr></a:pattFill>",
+        colour("FFFFFF")
+    ));
+    assert_eq!(told(&pattern, "FAFAFA"), 1);
+}
