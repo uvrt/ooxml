@@ -368,9 +368,8 @@ impl<'a> Builder<'a> {
             (Some("high"), _) => true,
             (Some("low"), _) | (_, Some("min")) => false,
             (_, Some("max")) => true,
-            (_, crosses) => {
-                let at = axis.filter(|_| crosses == Some("val")).and_then(|a| a.crosses_at);
-                let at = at.unwrap_or(0.0);
+            _ => {
+                let at = axis.and_then(|a| a.crosses_at).unwrap_or(0.0);
                 if at > scale.minimum && at < scale.maximum {
                     return false;
                 }

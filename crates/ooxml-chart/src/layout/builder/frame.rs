@@ -392,10 +392,7 @@ impl<'a> Builder<'a> {
             Some("min") => true,
             Some("max") => false,
             _ => {
-                let value = axis
-                    .filter(|a| a.crosses.as_deref() == Some("val"))
-                    .and_then(|a| a.crosses_at)
-                    .unwrap_or(0.0);
+                let value = axis.and_then(|a| a.crosses_at).unwrap_or(0.0);
                 value <= scale.minimum
             }
         };

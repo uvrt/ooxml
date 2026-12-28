@@ -19,7 +19,7 @@ use crate::layout::scale::Scale;
 use crate::layout::sources::{tick_marks, tick_span};
 use crate::layout::text::ChartFont;
 use crate::layout::three_d::Rect;
-use crate::model::{flat_chart_kind, Axis, Plot};
+use crate::model::{flat_chart_kind, Axis, Crossing, Plot};
 use ooxml_base::pynum::{py_max, py_min};
 use ooxml_drawingml::drawable::{Colour, Fill, Outline};
 
@@ -221,6 +221,7 @@ impl<'a> Builder<'a> {
         let stacked = self.stacked("standard");
         let percent = self.grouping_or("standard") == "percentStacked";
         let totals = if percent { Some(percent_totals(series)) } else { None };
+        let foot = self.bar_base(scale);
         let mut bases = vec![0.0; categories.len()];
         let mut errors: Vec<Vec<ErrorSpot>> = Vec::new();
         for item in series {
@@ -252,7 +253,7 @@ impl<'a> Builder<'a> {
                 } else {
                     (
                         self.value_to_y(rect, value, scale),
-                        self.value_to_y(rect, scale.foot(0.0, value), scale),
+                        self.value_to_y(rect, scale.foot(foot, value), scale),
                     )
                 };
                 let across = xs.get(index).copied().unwrap_or(0.0);
@@ -511,10 +512,11 @@ impl<'a> Builder<'a> {
             .axis_for(0)
             .or_else(|| self.axis_of_kind("catAx"))
             .or_else(|| self.axis_of_kind("dateAx"));
-        match axis.and_then(|a| a.crosses.as_deref()) {
-            Some("max") => scale.maximum,
-            Some("min") => scale.minimum,
-            _ => 0.0,
+        match axis.map_or(Crossing::Zero, Axis::crossing) {
+            Crossing::Maximum => scale.maximum,
+            Crossing::Minimum => scale.minimum,
+            Crossing::At(value) => value,
+            Crossing::Zero => 0.0,
         }
     }
 
@@ -532,16 +534,11 @@ impl<'a> Builder<'a> {
         if labels && axis.is_some_and(|a| a.tick_label_position.as_deref() == Some("low")) {
             return low;
         }
-        let crosses = axis.and_then(|a| a.crosses.as_deref());
-        match crosses {
-            Some("max") => return high,
-            Some("min") => return low,
-            _ => {}
-        }
-        let value = if crosses == Some("val") {
-            axis.and_then(|a| a.crosses_at).unwrap_or(0.0)
-        } else {
-            0.0
+        let value = match axis.map_or(Crossing::Zero, Axis::crossing) {
+            Crossing::Maximum => return high,
+            Crossing::Minimum => return low,
+            Crossing::At(value) => value,
+            Crossing::Zero => 0.0,
         };
         let along = if horizontal {
             self.value_to_x(rect, value, scale)
