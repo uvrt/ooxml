@@ -1,4 +1,4 @@
-//! The reference test of ooxml-derive (design section 15): list labels kept incrementally
+//! The reference test of ooxml-derive (design section 7): list labels kept incrementally
 //! equal a full recompute after every edit of randomized edit sequences -- text edits,
 //! level and list changes, paragraphs made list items and taken out, blocks inserted and
 //! removed -- on made-up documents.

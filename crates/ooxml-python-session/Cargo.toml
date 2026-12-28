@@ -9,7 +9,7 @@ publish.workspace = true
 
 [lib]
 # Registered into the one extension module, ooxml_core (crates/python's cdylib), until
-# that module is this crate's own (section 13: ooxml-python replaces crates/python).
+# that module is this crate's own (section 3: `crates/python`).
 # Linked into an extension module only: python/ooxml-core/tests tests it.
 test = false
 doctest = false

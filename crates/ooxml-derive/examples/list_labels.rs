@@ -1,6 +1,6 @@
-//! Times the reference fact (design section 15, acceptance 2): list labels kept with
+//! Times the reference fact (design section 7, ADR-008): list labels kept with
 //! ooxml-derive after one block edit, on a made-up document the size of the 3k report
-//! (70,273 blocks, about one in eight a list item), measured the way spike 3 was: an edit
+//! (70,273 blocks, about one in eight a list item), measured the way ADR-008's figures were: an edit
 //! after block 5,000, then the labels of 300 blocks read late in the document or at the
 //! edit. Each kind of edit is timed on 101 different blocks and every result is checked
 //! against a full recompute (untimed).

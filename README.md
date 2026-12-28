@@ -20,8 +20,8 @@ and dependencies), `CHANGELOG.md` (what changed in each version) and tests.
 | ooxml-core | `ooxml_core` | internal: the Rust core as a Python module. Reach it through ooxml-edit's `Toolbox` and docx2svg; never import it directly |
 | ooxml-fonts | `ooxml_fonts` | the open fonts (OFL) slides are drawn with, a dependency of ooxml-core |
 
-The [architecture](docs/architecture/README.md) gives the plan for which work moves into
-Rust. Each package's `CHANGELOG.md` records when a change shipped.
+What each part owns and how they fit together is in the
+[architecture](docs/architecture/README.md). Each package's `CHANGELOG.md` records when a change shipped.
 
 ## Installing
 
@@ -90,8 +90,8 @@ From a checkout, install what you need from `python/`, dependencies first. For e
 To keep the docs true without upkeep:
 
 - **No version numbers, release dates or progress ("not yet", "since 0.2", "phase N is
-  under way") in a README.** Versions are in `pyproject.toml`, changes in `CHANGELOG.md`,
-  and the plan in the architecture document.
+  under way") in a README.** Versions are in `pyproject.toml`, and changes in
+  `CHANGELOG.md`.
 - **Each fact has one home, and other docs link to it.** Installing is here. CI is
   `tools/ci.py`. The release process is `tools/changelog.py`. Fonts for Word layout are in
   docx2svg's README. A generator of measured or compiled data lives in `tools/` of the
@@ -120,4 +120,5 @@ as a merge commit.
 ## Architecture
 
 The design of the shared Rust core, with Python as a thin layer, and the decisions behind
-it: [docs/architecture/README.md](docs/architecture/README.md).
+it: [docs/architecture/README.md](docs/architecture/README.md) and its
+[decision records](docs/architecture/decisions/README.md).

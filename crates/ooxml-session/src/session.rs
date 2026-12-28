@@ -445,7 +445,7 @@ impl Session {
         Ok(saved)
     }
 
-    /// The save gate (section 13, P2): the document's bytes at its head version, refused
+    /// The save gate (design section 4): the document's bytes at its head version, refused
     /// when a Word document has validation problems it did not open with.
     ///
     /// # Errors

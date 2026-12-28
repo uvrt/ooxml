@@ -5,7 +5,7 @@
 //! a PNG is one more step after it, never a replacement: [`rasterise`] takes the writer's
 //! document as written. usvg 0.48 builds its tree only by parsing SVG (its node constructors
 //! are crate-private), so the document is parsed here, in memory -- the exception to section
-//! 8's "no SVG re-parse" that decision 11 records, until a usvg release with public
+//! 8's "no SVG re-parse" that ADR-010 records, until a usvg release with public
 //! constructors is the one resvg-py ships too. Anything resvg needs to be different is
 //! changed on the way in ([`FontSet`]'s database, [`RasterOptions`]), never in the SVG
 //! handed out.

@@ -1,5 +1,5 @@
 """Oracles from ooxml-edit 0.1's Python (frozen at REFERENCE) for the Rust core's phase 0 contracts
-(docs/architecture/README.md, section 15).
+(docs/architecture/README.md, section 12).
 
     python tools/rust_oracles.py xml-pairs OUT [PATH ...]
     python tools/rust_oracles.py touched-save OUT [PATH ...]
