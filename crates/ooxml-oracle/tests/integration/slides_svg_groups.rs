@@ -267,7 +267,7 @@ fn frame(all: &HashMap<String, [i64; 4]>, row: &Value) -> [i64; 4] {
     all[row[1].as_str().unwrap().split('.').nth(1).unwrap()]
 }
 
-fn drawing(name: &str) -> String {
+pub fn drawing(name: &str) -> String {
     let all = drawings().into_iter().chain(whole_slides());
     all.into_iter().find(|(n, _)| *n == name).unwrap().1
 }

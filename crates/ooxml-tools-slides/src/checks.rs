@@ -871,6 +871,8 @@ impl Facts {
                     entry.insert("other".into(), id(other));
                     if matches!(detail, Overlap::Line | Overlap::Edge) {
                         entry.insert("crossing".into(), pt(*amount as f64));
+                    } else if *detail == Overlap::Past {
+                        entry.insert("past".into(), pt(*amount as f64));
                     } else {
                         let area = *amount as f64 / (EMU_PER_POINT * EMU_PER_POINT);
                         entry.insert("area".into(), Value::from((area * 10.0).round_ties_even() / 10.0));

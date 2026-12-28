@@ -100,3 +100,48 @@ fn a_line_is_told_unless_it_cannot_be_seen_on_what_is_behind_it() {
     ));
     assert_eq!(told(&pattern, "FAFAFA"), 1);
 }
+
+/// A turned shape over a placeholder is told where it reaches it as drawn, a picture's frame
+/// included, and not where only its upright box does.
+#[test]
+fn a_turned_shape_is_over_a_placeholder_only_where_it_is_drawn() {
+    let title = shape(
+        2,
+        "rect",
+        [100, 100, 200, 60],
+        "<a:noFill/>",
+        "Collect the forms of the year",
+    )
+    .replace("<p:nvPr/>", "<p:nvPr><p:ph type=\"title\"/></p:nvPr>");
+    let picture = "<p:pic><p:nvPicPr><p:cNvPr id=\"2\" name=\"p\"/><p:cNvPicPr/><p:nvPr><p:ph idx=\"1\"/></p:nvPr></p:nvPicPr>\
+         <p:blipFill/><p:spPr><a:xfrm><a:off x=\"1270000\" y=\"1270000\"/><a:ext cx=\"2540000\" cy=\"762000\"/></a:xfrm>\
+         <a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic>";
+    let fill = "<a:solidFill><a:srgbClr val=\"156082\"/></a:solidFill>";
+    // a bar turned by 45 degrees, its upper left corner's box over the end of what it is held against
+    let bar = |x: i64, y: i64, look: &str| {
+        shape(3, "rect", [x, y, 200, 20], look, "").replace("<a:xfrm>", "<a:xfrm rot=\"2700000\">")
+    };
+    let told = |under: &str, bar: String| {
+        let found = crate::checks::tests::report(&deck("", &(under.to_owned() + &bar)), 0)
+            .0
+            .problems;
+        let placeholder = |p: &&crate::checks::Problem| {
+            matches!(
+                p,
+                crate::checks::Problem::Overlap {
+                    detail: Overlap::Placeholder,
+                    ..
+                }
+            )
+        };
+        found.iter().filter(placeholder).count()
+    };
+    for under in [title.as_str(), picture] {
+        assert_eq!(
+            told(under, bar(10, 180, fill)),
+            0,
+            "under the left end, its box over it"
+        );
+        assert_eq!(told(under, bar(100, 120, fill)), 1, "through it");
+    }
+}

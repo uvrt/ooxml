@@ -7,7 +7,8 @@
 //! grouped as its shape is, against each line's letters (from the capitals' top to the baseline,
 //! across what is written). Not told: what a filled form between the two hides, a form too much
 //! like what is behind it to be seen ([`EDGE_SEEN`], [`LINE_SEEN`]), and a text wholly on a stroke as
-//! wide as a band. What is behind is the slide's own shapes and its background: over a picture or a
+//! wide as a band. Where two texts meet and what turned shapes show is [`meet`]'s; a text past the
+//! panel it stands on [`past`]'s. What is behind is the slide's own shapes and its background: over a picture or a
 //! pattern a form counts as seen, over a gradient where it stands out from one of its colours.
 //!
 //! Must not: lay text out, or say what a reply carries.
@@ -89,6 +90,15 @@ fn shows(colours: Option<&[ResolvedColour]>) -> bool {
 }
 
 impl Form {
+    /// What it is drawn around: its fill's paths, else its outline's.
+    fn filled(&self) -> &[Vec<Point>] {
+        if self.rings.is_empty() {
+            &self.strokes
+        } else {
+            &self.rings
+        }
+    }
+
     /// Whether its fill hides what is behind it at `p`.
     fn covers(&self, p: Point) -> bool {
         let solid = |all: &Vec<ResolvedColour>| !all.is_empty() && all.iter().all(|c| c.alpha >= HIDES);
@@ -214,6 +224,12 @@ fn meets(a: Rect, b: Rect, by: f64) -> bool {
 /// The letters of each line of `fit` on the slide; none of a vertical text's, nor of a line with a
 /// gap in it (tabs, spaces in a row), where a form may stand.
 fn letters(fit: &TextFit, placement: &Placement) -> Vec<Letters> {
+    lines_of(fit, placement, 0.0, false)
+}
+
+/// The same with the lines that have a gap in them where `gaps`, down to `below` ems under the
+/// baseline.
+fn lines_of(fit: &TextFit, placement: &Placement, below: f64, gaps: bool) -> Vec<Letters> {
     let body = &fit.layout.body;
     let Some(own) = placement.frame.as_ref().filter(|_| body.properties.vert == "horz") else {
         return Vec::new();
@@ -228,7 +244,8 @@ fn letters(fit: &TextFit, placement: &Placement) -> Vec<Letters> {
                 continue;
             };
             let text: String = segments.iter().map(|s| s.text.as_str()).collect();
-            if text.trim().is_empty() || text.contains('\t') || text.trim().contains(GAP) {
+            let gap = text.contains('\t') || text.trim().contains(GAP);
+            if text.trim().is_empty() || (gap && !gaps) {
                 continue;
             }
             let runs = body.paragraphs.get(line.paragraph).map_or(&[][..], |p| &p.runs);
@@ -242,12 +259,12 @@ fn letters(fit: &TextFit, placement: &Placement) -> Vec<Letters> {
             };
             let base = column.y_start + line.baseline;
             let corner = |x: f64, y: f64| ((ox + px_to_emu(x)) / sx, (oy + px_to_emu(y)) / sy);
-            let (top, right) = (base - CAPITALS * size, left + width);
+            let (top, right, foot) = (base - CAPITALS * size, left + width, base + below * size);
             let corners = [
                 corner(left, top),
                 corner(right, top),
-                corner(right, base),
-                corner(left, base),
+                corner(right, foot),
+                corner(left, foot),
             ];
             if let Some(&[a, b, c, d]) = placement.on_slide(&corners).as_deref() {
                 out.push([a, b, c, d]);
@@ -273,6 +290,17 @@ impl<'a> Forms<'a> {
             #[cfg(test)]
             looked: std::cell::Cell::new(0),
         }
+    }
+
+    /// Where `item` is among the items.
+    pub fn place(&self, item: &Item) -> Option<usize> {
+        self.items.iter().position(|i| std::ptr::eq(i, item))
+    }
+
+    /// The laid-out text of `item` and where it is placed.
+    fn fit_of(&self, item: &Item) -> Option<(&TextFit, Placement)> {
+        let own = |t: &&TextFit| t.layer == Layer::Slide && t.path == item.path;
+        self.texts.iter().find(own).zip(self.sheet.placement(&item.path))
     }
 
     fn form(&self, at: usize) -> Option<&Form> {
@@ -420,11 +448,7 @@ impl<'a> Forms<'a> {
         let Some(item) = self.items.get(text).filter(|i| i.kind == ItemKind::Shape && i.text) else {
             return out;
         };
-        let fit = self
-            .texts
-            .iter()
-            .find(|t| t.layer == Layer::Slide && t.path == item.path);
-        let Some((fit, placement)) = fit.zip(self.sheet.placement(&item.path)) else {
+        let Some((fit, placement)) = self.fit_of(item) else {
             return out;
         };
         let lines = letters(fit, &placement);
@@ -483,5 +507,7 @@ fn apart(fill: &ResolvedColour, ink: &[ResolvedColour]) -> bool {
     ink.iter().any(|i| wcag::ratio(&hex(i), &hex(fill)) >= EDGE_SEEN)
 }
 
+mod meet;
+mod past;
 #[cfg(test)]
 mod tests;
