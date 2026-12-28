@@ -210,7 +210,7 @@ impl Format for SheetsFormat {
         if Self::excel_name(name) {
             return true;
         }
-        ooxml_zip::Archive::read(Arc::from(bytes), &ooxml_base::ZipLimits::default()).is_ok_and(|archive| {
+        ooxml_zip::Archive::read(Arc::from(bytes), &ooxml_base::ZipLimits::unbounded()).is_ok_and(|archive| {
             archive
                 .entries()
                 .iter()

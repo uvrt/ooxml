@@ -133,3 +133,13 @@ def test_stories_take_a_decks_layouts_and_masters_too():
 # -- what a call changed: Result.touched (round 13, R2) --------------------------------------------
 
 
+
+
+def test_every_limit_is_read_by_the_host_or_the_pool_or_named_as_read_by_nothing():
+    """A field added to ``Limits`` is given a reader, or its reason not to have one."""
+    from ooxml_edit.tools.hosted import limit_fields
+    from ooxml_edit.tools.limits import POOL_FIELDS, UNREAD_FIELDS, Limits
+
+    lists = [list(limit_fields()), list(POOL_FIELDS), list(UNREAD_FIELDS)]
+    assert sorted(name for names in lists for name in names) == sorted(f.name for f in dataclasses.fields(Limits))
+    assert all(UNREAD_FIELDS.values())

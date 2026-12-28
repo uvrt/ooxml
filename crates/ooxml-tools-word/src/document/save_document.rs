@@ -194,7 +194,12 @@ fn file(args: &SaveDocument, mut data: Vec<u8>, coverage: Value) -> Result<Done,
     let mut summary = format!("Saved {} for the application", args.name);
     let mut reply = Map::new();
     if args.clean.unwrap_or(false) {
-        let (cleaned, report) = clean(&data, &Limits::default()).map_err(internal)?;
+        // (our own file: the limits are on what comes in)
+        let own = Limits {
+            zip: ooxml_base::ZipLimits::unbounded(),
+            ..Limits::default()
+        };
+        let (cleaned, report) = clean(&data, &own).map_err(internal)?;
         data = cleaned;
         summary.push_str(&format!(
             ", cleaned: {} -> {} bytes",

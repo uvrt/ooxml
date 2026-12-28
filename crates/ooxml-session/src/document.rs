@@ -73,7 +73,7 @@ fn main_part(kind: DocKind) -> &'static str {
 #[must_use]
 pub fn package_has_part(bytes: &[u8], name: &str) -> bool {
     bytes.starts_with(b"PK")
-        && ooxml_zip::Archive::read(Arc::from(bytes), &ooxml_base::ZipLimits::default())
+        && ooxml_zip::Archive::read(Arc::from(bytes), &ooxml_base::ZipLimits::unbounded())
             .is_ok_and(|archive| archive.entries().iter().any(|e| e.meta().name == name))
 }
 

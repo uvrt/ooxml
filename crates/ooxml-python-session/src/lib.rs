@@ -65,6 +65,7 @@ pub use version::PyVersion;
 /// `PageSetup`, `LaidPages`, `LayoutSummary`, `MemoryBudget` and `BudgetAccount`; the machine's font
 /// folders (`user_font_dirs`, `word_font_folders`, `refresh_font_dirs`, `FONT_DIRS_ENV`); `PageRaster`,
 /// `REDLINE_MODES`, the modes an open's redline takes (the first on, the second off);
+/// `LIMIT_FIELDS`, the fields of ooxml-edit's `Limits` a `Host` reads;
 /// `drawing_plan`, `glyph_sheet`, `embed_glyphs` and `element_path` (docx2svg's drawing, text as
 /// outlines and paths); `chunk_file` with
 /// `FileChunks`, `FileChunk` and `ChunkDelta`; `PackageStream`, `MarkdownChunks` and `PartReader`
@@ -89,6 +90,7 @@ pub fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(tools::check_workbook_settings, m)?)?;
     m.add_function(wrap_pyfunction!(locale::data_locales, m)?)?;
     m.add("REDLINE_MODES", (ooxml_session::HIDDEN_SLIDES, ooxml_host::REDLINE_OFF))?;
+    m.add("LIMIT_FIELDS", ooxml_host::LIMIT_FIELDS.to_vec())?;
     m.add_function(wrap_pyfunction!(locale::data_languages, m)?)?;
     m.add_class::<PyWordFonts>()?;
     m.add_function(wrap_pyfunction!(fonts::user_font_dirs, m)?)?;

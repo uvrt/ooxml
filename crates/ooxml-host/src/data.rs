@@ -14,6 +14,7 @@ use crate::pipeline::At;
 use crate::session::HostSession;
 use ooxml_data::CancelToken;
 use ooxml_numfmt::Locale;
+use ooxml_session::blobs::BlobLimits;
 use ooxml_session::datasets::CallDatasets;
 use ooxml_tools::{Given, GivenCall, Refusal, ToolError, ToolResult};
 use ooxml_tools_data::{DataSession, ExportBrief, RegisterOptions};
@@ -82,6 +83,16 @@ impl HostSession {
         }
         let mut settings = settings.clone();
         settings.limits.max_field_bytes = self.host.settings.max_field_bytes;
+        // An export is streamed, never held whole, so a zip of them has the data tools' own,
+        // wider limits until the application sets one: then its value holds, higher or lower.
+        let (set, unset) = (self.host.settings.blobs, BlobLimits::default());
+        if set.max_uncompressed_bytes != unset.max_uncompressed_bytes {
+            settings.zip.max_entry_size = set.max_uncompressed_bytes;
+            settings.zip.max_total_size = set.max_uncompressed_bytes;
+        }
+        if set.max_compression_ratio != unset.max_compression_ratio {
+            settings.zip.max_ratio = set.max_compression_ratio;
+        }
         if settings.user_locale.is_none() {
             settings.user_locale.clone_from(&self.data.locale);
         }

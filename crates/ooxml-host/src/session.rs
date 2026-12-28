@@ -185,8 +185,9 @@ impl Host {
         &self.settings
     }
 
-    /// A new session with `context`'s ports and `config`, its limits bounding the images
-    /// stored and the decks read as the host's settings say ([`HostSettings::image_cache_bytes`],
+    /// A new session with `context`'s ports and `config`, its limits bounding the
+    /// packages opened, the images stored and the decks read as the host's settings say
+    /// ([`HostSettings::blobs`], [`HostSettings::image_cache_bytes`],
     /// [`HostSettings::version_cache_bytes`]).
     #[must_use]
     pub fn session(self: &Arc<Self>, config: SessionConfig, mut context: Context) -> HostSession {
@@ -196,6 +197,7 @@ impl Host {
         if let Some(bytes) = self.settings.version_cache_bytes {
             context.limits.version_cache_bytes = Some(bytes);
         }
+        context.limits.zip = self.settings.blobs.zip();
         let registry = Registry::of(&self.formats);
         let session = Session::with_registry(config, context, self.formats.clone(), registry);
         let settings = &self.settings;
@@ -478,7 +480,8 @@ impl HostSession {
     /// `from` names nothing; `not_found` for a token this session does not hold (another
     /// session's, past the head, or no longer kept) with no bytes beside it; both naming the
     /// two ways to name the base; `not_supported` naming the formats that take other
-    /// editors' versions (xlsx takes none); a file that is not one.
+    /// editors' versions (xlsx takes none); `limit` for a file past the host's limits on a
+    /// package; a file that is not one.
     pub fn refresh(
         &self,
         doc: &str,
@@ -490,7 +493,14 @@ impl HostSession {
             .ok_or_else(|| ToolError::failure(Failure::Internal, format!("no open document {doc}")).at("doc"))?;
         let start = std::time::Instant::now();
         let context = self.application_context();
-        let refreshed = self.session.refresh(&id, from, file, editor, &context);
+        let within = self.within_limits(&file, "their file").and_then(|()| match &from.data {
+            Some(base) => self.within_limits(base, "base_data"),
+            None => Ok(()),
+        });
+        let refreshed = match within {
+            Ok(()) => self.session.refresh(&id, from, file, editor, &context),
+            Err(error) => Err(SessionError::Refused(error.to_tool_error())),
+        };
         let (ok, code, summary, version) = match &refreshed {
             Ok(r) => (
                 true,

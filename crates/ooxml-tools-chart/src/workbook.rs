@@ -10,8 +10,8 @@
 
 use ooxml_chart::data::{series_references, Reference};
 use ooxml_chart::edit::create::WORKBOOK_RELATIONSHIP;
-use ooxml_opc::{Limits, Package};
-use ooxml_sheets::{parse_formula, Cell, SheetRange, Value as CellValue, Workbook};
+use ooxml_opc::{OpcError, Package};
+use ooxml_sheets::{parse_formula, Cell, SheetRange, SheetsError, Value as CellValue, Workbook};
 use ooxml_xml::view::{attr_ns, child};
 use ooxml_xml::Element;
 use serde_json::{json, Map, Value};
@@ -57,6 +57,14 @@ pub(crate) fn workbook_part(
     })
 }
 
+/// Whether an embedded workbook was not opened for the limits on its archive.
+pub(crate) fn past_limits(error: &SheetsError) -> bool {
+    matches!(
+        error,
+        SheetsError::Package(OpcError::Zip(ooxml_zip::ZipError::Limit { .. }))
+    )
+}
+
 /// `workbook_values`: `{"workbook", "sheet", "categories", "series"}`, or with `workbook`
 /// `null` and the reason under `missing` where there is no embedded workbook.
 ///
@@ -85,8 +93,15 @@ pub(crate) fn workbook_values(
         .ok()
         .flatten()
         .ok_or(Unreadable("edit_chart read: an embedded workbook that cannot be read"))?;
-    let workbook = Workbook::open(bytes, &Limits::default())
-        .map_err(|_| Unreadable("edit_chart read: an embedded workbook that cannot be read"))?;
+    // (a package within the package: held to the limits the document was opened with)
+    let workbook = Workbook::open(bytes, package.limits()).map_err(|error| {
+        Unreadable(if past_limits(&error) {
+            "edit_chart read: an embedded workbook past the application's limits (max_parts, \
+             max_uncompressed_bytes, max_compression_ratio)"
+        } else {
+            "edit_chart read: an embedded workbook that cannot be read"
+        })
+    })?;
     let reader = Reader { workbook: &workbook };
     let mut categories: Option<Value> = None;
     let mut fallback: Option<Value> = None;

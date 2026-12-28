@@ -78,7 +78,7 @@ pub(crate) fn through(
     let mut cleared = None;
     if let (Some(book), Some(sheet)) = (&book, &sheet) {
         let bytes = package.read(book)?.ok_or_else(|| GraphicError::no_part(book))?;
-        if let Some(bytes) = without_helpers(&bytes, sheet, &held)? {
+        if let Some(bytes) = without_helpers((&bytes, package.limits()), sheet, &held)? {
             edited = edited.with_bytes(book, Arc::clone(&bytes));
             cleared = Some(bytes);
         }
@@ -139,11 +139,11 @@ fn cells(columns: &[HelperColumn]) -> impl Iterator<Item = Cell> + '_ {
 /// The workbook without the helper cells `columns`; `None` where it cannot be opened (the
 /// edit then says so itself) or lacks the sheet.
 fn without_helpers(
-    bytes: &Arc<[u8]>,
+    (bytes, limits): (&Arc<[u8]>, &Limits),
     sheet: &str,
     columns: &[HelperColumn],
 ) -> Result<Option<Arc<[u8]>>, GraphicError> {
-    let Ok(mut writer) = WorkbookWriter::open(Arc::clone(bytes), &Limits::default()) else {
+    let Ok(mut writer) = WorkbookWriter::open(Arc::clone(bytes), limits) else {
         return Ok(None);
     };
     if !writer.has_sheet(sheet).map_err(sheets_error)? {
@@ -175,7 +175,12 @@ fn with_helpers(
     sheet: &str,
     columns: &[HelperColumn],
 ) -> Result<Arc<[u8]>, GraphicError> {
-    let mut writer = WorkbookWriter::open(Arc::clone(&bytes), &Limits::default()).map_err(sheets_error)?;
+    // (as this edit has just written it: the limits were on what came in)
+    let own = Limits {
+        zip: ooxml_base::ZipLimits::unbounded(),
+        ..Limits::default()
+    };
+    let mut writer = WorkbookWriter::open(Arc::clone(&bytes), &own).map_err(sheets_error)?;
     for cell in cells(columns) {
         if !writer.is_empty(sheet, cell).map_err(sheets_error)? {
             return Err(in_the_way(address, cell));

@@ -122,7 +122,7 @@ pub fn is_deck(bytes: &[u8], name: &str) -> bool {
     if [".pptx", ".potx", ".pptm", ".potm"].iter().any(|e| lower.ends_with(e)) {
         return true;
     }
-    ooxml_zip::Archive::read(Arc::from(bytes), &ooxml_base::ZipLimits::default())
+    ooxml_zip::Archive::read(Arc::from(bytes), &ooxml_base::ZipLimits::unbounded())
         .is_ok_and(|archive| archive.entries().iter().any(|e| e.meta().name == PRESENTATION))
 }
 

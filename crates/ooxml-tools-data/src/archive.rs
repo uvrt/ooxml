@@ -47,6 +47,22 @@ pub(crate) enum ArchiveError {
     Unreadable(String),
 }
 
+impl ArchiveError {
+    /// The host's setting that bounds what was refused (ooxml-edit's `Limits`, by its field's
+    /// name) and its value, where one does.
+    pub(crate) fn setting(&self) -> Option<(&'static str, u64)> {
+        let Self::Limit { what, limit, .. } = self else {
+            return None;
+        };
+        let setting = match *what {
+            "uncompressed size of an entry" | "uncompressed size of all entries" => "max_uncompressed_bytes",
+            "compression ratio of an entry" => "max_compression_ratio",
+            _ => return None,
+        };
+        Some((setting, *limit))
+    }
+}
+
 impl std::fmt::Display for ArchiveError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {

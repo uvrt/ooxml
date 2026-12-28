@@ -11,9 +11,10 @@ from __future__ import annotations
 import io
 import re
 import struct
+import warnings
 import zipfile
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, fields
 from typing import Any
 
 MB = 1024 * 1024
@@ -21,7 +22,12 @@ MB = 1024 * 1024
 
 @dataclass(frozen=True)
 class Limits:
-    """Every limit of a session; all configurable by the application."""
+    """Every limit of a session; all configurable by the application.
+
+    A field is read by the Rust host, by the pool of the application's own tools
+    (:data:`POOL_FIELDS`), or by nothing (:data:`UNREAD_FIELDS`: kept so that applications
+    setting it are not refused; a toolbox given one with another value than its default warns
+    once)."""
 
     # documents and inputs
     max_documents: int = 4
@@ -29,8 +35,14 @@ class Limits:
     #: Two packages of ``max_package_bytes`` (user ruling 2026-12-09).
     max_total_document_bytes: int = 400 * MB
     max_parts: int = 2000
+    #: What a package's parts may expand to, together: for a document, a blob, another
+    #: editor's version (``refresh``), a redline's base and a package inside a document.  A zip
+    #: of data exports is streamed, never held whole, so it has the data tools' own limits (2 GiB
+    #: and 1,000 times) while this and ``max_compression_ratio`` have their default values; any
+    #: other value holds for it too.
     max_uncompressed_bytes: int = 500 * MB
-    #: A part may expand at most this many times (checked on parts over 1 MB uncompressed).
+    #: A part may expand at most this many times (checked on parts over 1 MB uncompressed);
+    #: for the same packages.
     max_compression_ratio: int = 200
     #: A package of ``max_package_bytes`` is sent as a blob, and two of them fit (user ruling
     #: 2026-12-09).
@@ -158,6 +170,39 @@ class Limits:
                    "max_batch_ops": self.max_batch_ops,
                    "max_cells_per_write": self.max_cells_per_write}
         return {place: f"{number:,}" for place, number in numbers.items()}
+
+
+#: The fields the pool of the application's own tools reads (:mod:`.worker`,
+#: :meth:`~.dispatch.Call.run`); the Rust host reads every other field but
+#: :data:`UNREAD_FIELDS`.
+POOL_FIELDS = frozenset({"render_timeout", "worker_start_timeout", "worker_queue_timeout",
+                         "render_workers", "max_abandoned_threads"})
+
+#: The fields nothing reads any more, each with what holds instead.
+UNREAD_FIELDS: Mapping[str, str] = {
+    "soft_deadline": "a call has no soft deadline",
+    "block_tries": "the Rust host has its own rule for changes that meet",
+    "block_redo_cpu": "the Rust host has its own rule for changes that meet",
+    "snapshot_workers": "checks run on the Rust host",
+    "render_cache_size": "image_cache_bytes bounds what is kept",
+    "check_cache_size": "the Rust host keeps checks within its own budget",
+    "font_cache_bytes": "the Rust host keeps a document's fonts within its own budget",
+}
+
+_warned: set[str] = set()
+
+
+def warn_unread(limits: Limits, host_fields: Iterable[str]) -> None:
+    """Warn, once per field and process, of a value ``limits`` sets that nothing keeps: a
+    field of :data:`UNREAD_FIELDS`, or one neither the Rust host (``host_fields``) nor the pool
+    reads (an application's own subclass's)."""
+    read = POOL_FIELDS.union(host_fields)
+    for field in fields(limits):
+        if field.name in read or field.name in _warned or getattr(limits, field.name) == field.default:
+            continue
+        _warned.add(field.name)
+        why = UNREAD_FIELDS.get(field.name, "no such limit is known")
+        warnings.warn(f"Limits.{field.name} is set, and nothing reads it: {why}", UserWarning, stacklevel=2)
 
 
 #: The most rows one page of a read holds, whatever ``Limits.max_list_items``.

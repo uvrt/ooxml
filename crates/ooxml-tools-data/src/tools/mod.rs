@@ -280,7 +280,13 @@ impl Call<'_> {
                 .at(field)
             }
             OpenError::Archive(e @ crate::archive::ArchiveError::Limit { .. }) => {
-                ToolError::failure(Failure::Limit, e.to_string()).at(field)
+                let refused = ToolError::failure(Failure::Limit, e.to_string()).at(field);
+                match e.setting() {
+                    Some((setting, limit)) => refused
+                        .with_detail("limit", Value::from(limit))
+                        .with_detail("setting", Value::from(setting)),
+                    None => refused,
+                }
             }
             OpenError::Archive(crate::archive::ArchiveError::Unreadable(why)) => ToolError::refusal(
                 Refusal::Refused,
