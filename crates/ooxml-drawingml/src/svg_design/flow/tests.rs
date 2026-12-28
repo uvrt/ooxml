@@ -409,9 +409,44 @@ fn a_drawing_made_to_be_slow_or_wrong_is_no_matter() {
         "width:1e300px; gap:-1e300px; padding:1e300px",
         "flex:1e300 1e300 1e300px; width:NaN",
         "width:-5px; height:-5px; background:red; border:1e9px solid red",
+        "display:grid; grid-template-columns:repeat(999999999,1fr) 0fr -3fr",
     ] {
         let _ = read_in(&format!(
             "<g style='display:flex; {style}'><g style='{style}'>{BAR}<text>a</text></g></g>"
         ));
     }
+}
+
+#[test]
+fn a_grid_fills_its_columns_row_by_row() {
+    let grid = |more: &str, inner: &str| group(&format!("display:grid; {more}"), inner);
+    let bar = "<rect height='10'/>";
+    let three = grid("grid-template-columns:repeat(3,1fr); gap:10px", &bar.repeat(5));
+    assert_eq!(three[1], [80.0, 20.0, 60.0, 10.0]);
+    assert_eq!(three[4], [80.0, 40.0, 60.0, 10.0]);
+    let mixed = grid("grid-template-columns:50px 1fr 2fr; row-gap:4px", &bar.repeat(4));
+    assert_eq!(
+        mixed[..3].iter().map(|b| (b[0], b[2])).collect::<Vec<_>>(),
+        [(10.0, 50.0), (60.0, 50.0), (110.0, 100.0)]
+    );
+    assert_eq!(mixed[3][1], 34.0);
+    let auto = grid(
+        "grid-template-columns:auto 1fr",
+        &("<text font-size='10'>aaaa</text>".to_owned() + bar),
+    );
+    assert_eq!((auto[0][2], auto[1][0], auto[1][2]), (20.0, 30.0, 180.0));
+    // two columns wide, and the next row
+    let wide = "<rect height='10' style='grid-column:span 2'/>";
+    let span = grid(
+        "grid-template-columns:repeat(2,1fr); gap:10px",
+        &format!("{bar}{wide}{bar}"),
+    );
+    assert_eq!((span[1], span[2][1]), ([10.0, 40.0, 200.0, 10.0], 60.0));
+    // cells as tall as the tallest of their row, rows of a stated height share it
+    let tall = format!("<rect/>{}", bar.replace("10", "30"));
+    assert_eq!(grid("grid-template-columns:1fr 1fr", &tall)[0][3], 30.0);
+    let rows = grid("height:100px; grid-template-rows:1fr 3fr", "<rect/><rect/>");
+    assert_eq!((rows[0][3], rows[1][3]), (25.0, 75.0));
+    let centred = grid("grid-template-columns:1fr 1fr; height:50px; place-items:center", BAR);
+    assert_eq!(centred[0], [50.0, 40.0, 20.0, 10.0]);
 }

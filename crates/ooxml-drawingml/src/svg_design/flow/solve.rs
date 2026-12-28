@@ -8,7 +8,7 @@
 use super::super::affine::Affine;
 use super::super::geometry::turned_box;
 use super::super::TextBlock;
-use super::style::{Align, Child, Placing, Size, Way};
+use super::style::{Align, Child, Placing, Size, Track, Way};
 use super::{Measure, Measured};
 
 /// How much larger than its room a group may be before it is told, points: what an eye sees.
@@ -226,6 +226,12 @@ impl Cell {
         match &group.placing.way {
             Way::Row => cells.any(|c| c.child.grow > 0.0 || matches!(c.child.width, Size::Share(_))),
             Way::Column => cells.any(Cell::fills),
+            Way::Grid { columns, .. } => {
+                columns
+                    .iter()
+                    .any(|t| matches!(t, Track::Parts(_) | Track::Size(Size::Share(_))))
+                    || cells.any(Cell::fills)
+            }
         }
     }
 
@@ -420,6 +426,7 @@ impl Group {
                     self.placed().map(base).sum::<f64>() + Self::gaps(self.placing.gaps.0, self.placed().count())
                 }
                 Way::Column => self.placed().map(wide).fold(0.0, f64::max),
+                Way::Grid { columns, .. } => self.columns_wide(columns, most),
             }
     }
 
@@ -440,6 +447,7 @@ impl Group {
                     cell.set_width(cell.width_in(room, cell.child.align.unwrap_or(align)));
                 }
             }
+            Way::Grid { columns, .. } => self.set_columns(&columns, room),
         }
         for cell in self.cells.iter_mut().flatten().filter(|c| matches!(c.kind, Kind::Back)) {
             cell.set_width(w);
@@ -463,6 +471,7 @@ impl Group {
                     };
                     self.placed().map(base).sum::<f64>() + Self::gaps(self.placing.gaps.1, self.placed().count())
                 }
+                Way::Grid { columns, rows } => self.rows_tall(columns.len(), rows),
             }
     }
 
@@ -508,6 +517,7 @@ impl Group {
                 }
                 self.along(true, (from.1, room.1), justify);
             }
+            Way::Grid { columns, rows } => self.set_rows((&columns, &rows), from, room),
         }
         for cell in self.cells.iter_mut().flatten().filter(|c| matches!(c.kind, Kind::Back)) {
             cell.set_height(size.1);

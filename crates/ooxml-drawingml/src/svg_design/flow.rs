@@ -6,6 +6,7 @@
 //!
 //! Must not: measure text, or make anything the second read does not.
 
+mod grid;
 mod solve;
 mod style;
 

@@ -563,6 +563,10 @@ id = "svg-paint-2026-12-25"
 reason = "ppt_add_svg paints as PowerPoint draws what the SVG says, measured on screen (powerpoint/observations/svg-paint.json): one dash on a circle or ellipse an arc, other dashes a:custDash, a gradient on an outline, a radial gradient's middle, focus and radius by a:fillToRect and a:tileRect, a blur alone a soft edge on a larger shape; line.color of ppt_add_shape, ppt_set_shape and ppt_add_connector takes several colours, 'a > b', a gradient along the line, and reads back so; slides draw a path gradient's a:tileRect, and a soft edge on a small shape by moving its outline in first; production round 79, main's approval"
 
 [[decision]]
+id = "svg-places-children-2026-12-28"
+reason = "ppt_add_svg's g (or svg) with display:flex or display:grid measures its texts and places its children as CSS does, sizes including padding, a child with a place of its own left there and told; background, border and padding make one rectangle behind them; overflow names a group too small with the size it needs and has; its definition says so; round 82, lane layout, main's ruling"
+
+[[decision]]
 id = "svg-reply-lists-2026-12-26"
 reason = "ppt_add_svg's reply lists what it made (made: ref or text's start, id, kind, box, text's size, weight and lines; at most 60 rows, texts first to stay, made_left_out the rest) in place of wrapped, whose lines and room are in the row, and names in edges each text that runs past the form it stands on, or is within half its size and half its other margin of that form's or the slide's edge; its definition says how a row reads; round 80, lane r80-svg-reply, main's ruling"
 

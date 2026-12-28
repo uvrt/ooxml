@@ -12,6 +12,9 @@ use crate::freeform::MAX_COORDINATE;
 use std::str::FromStr;
 use svgtypes::{Length, LengthUnit};
 
+/// The most columns or rows a grid states.
+const TRACKS: usize = 100;
+
 /// A size as it is stated.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub(super) enum Size {
@@ -41,6 +44,14 @@ impl Size {
     }
 }
 
+/// A grid's column or row.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum Track {
+    Size(Size),
+    /// `fr`.
+    Parts(f64),
+}
+
 /// Where what is smaller than its room stands in it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Align {
@@ -59,6 +70,7 @@ pub(super) enum Align {
 pub(super) enum Way {
     Row,
     Column,
+    Grid { columns: Vec<Track>, rows: Vec<Track> },
 }
 
 /// What a group that places its children says of how.
@@ -71,6 +83,8 @@ pub(super) struct Placing {
     pub padding: [f64; 4],
     pub align: Align,
     pub justify: Align,
+    /// Across its column, of a grid.
+    pub items: Align,
 }
 
 /// What a child says of its place.
@@ -84,6 +98,8 @@ pub(super) struct Child {
     pub shrink: f64,
     pub basis: Size,
     pub align: Option<Align>,
+    /// How many columns of a grid it takes.
+    pub span: usize,
 }
 
 /// The border of a group: its width in the group's own units, its colour and its line.
@@ -95,7 +111,11 @@ pub(super) struct Border {
 
 /// Whether `node` is a group (or an `svg`) that places its children.
 pub(super) fn places(node: &Node<'_>) -> bool {
-    matches!(node.tag(), "g" | "svg") && matches!(node.get("display"), Some("flex" | "inline-flex"))
+    matches!(node.tag(), "g" | "svg")
+        && matches!(
+            node.get("display"),
+            Some("flex" | "inline-flex" | "grid" | "inline-grid")
+        )
 }
 
 /// Whether a `g` in such a group is a box as HTML has one, which stacks what is in it.
@@ -183,8 +203,33 @@ impl Look<'_, '_> {
         aligned(self.node.get(name)?.split(' ').next_back()?)
     }
 
+    fn tracks(&self, name: &str) -> Vec<Track> {
+        let mut out = Vec::new();
+        for word in self.node.get(name).map(words).unwrap_or_default() {
+            let repeated = word.strip_prefix("repeat(").and_then(|r| r.strip_suffix(')'));
+            let (times, each) = match repeated.and_then(|r| r.split_once(',')) {
+                Some((times, each)) => (times.trim().parse().unwrap_or(1), words(each)),
+                None => (1, vec![word]),
+            };
+            for each in (0..times.min(TRACKS)).flat_map(|_| &each) {
+                // (minmax(0, 1fr) is written for 1fr)
+                let most = each.strip_prefix("minmax(").and_then(|m| m.strip_suffix(')'));
+                let each = most
+                    .and_then(|m| m.split_once(','))
+                    .map_or(*each, |(_, most)| most.trim());
+                out.push(match each.strip_suffix("fr").and_then(|n| n.parse().ok()) {
+                    Some(parts) => Track::Parts(f64::clamp(parts, 0.0, 1e6)),
+                    None => Track::Size(self.size(each)),
+                });
+            }
+        }
+        out.truncate(TRACKS);
+        out
+    }
+
     /// How it places its children.
     pub(super) fn placing(&self) -> Placing {
+        let grid = self.node.get("display").is_some_and(|d| d.ends_with("grid"));
         let row = places(self.node) && !self.node.get("flex-direction").is_some_and(|d| d.starts_with("column"));
         let gaps: Vec<f64> = self.node.get("gap").map_or(Vec::new(), |v| {
             words(v).into_iter().filter_map(|w| self.size(w).points()).collect()
@@ -192,11 +237,19 @@ impl Look<'_, '_> {
         let gap = |name: &str, or: Option<&f64>| self.named(name).points().or(or.copied()).unwrap_or(0.0);
         let both = |name: &str| self.align(name).or_else(|| self.align("place-items"));
         Placing {
-            way: if row { Way::Row } else { Way::Column },
+            way: match (grid, row) {
+                (true, _) => Way::Grid {
+                    columns: self.tracks("grid-template-columns"),
+                    rows: self.tracks("grid-template-rows"),
+                },
+                (_, true) => Way::Row,
+                _ => Way::Column,
+            },
             gaps: (gap("column-gap", gaps.last()), gap("row-gap", gaps.first())),
             padding: self.padding(),
             align: both("align-items").unwrap_or(Align::Stretch),
             justify: self.align("justify-content").unwrap_or(Align::Start),
+            items: both("justify-items").unwrap_or(Align::Stretch),
         }
     }
 
@@ -230,6 +283,10 @@ impl Look<'_, '_> {
             "text" if self.node.get("width").is_none() => "inline-size",
             _ => "width",
         };
+        let span = self
+            .node
+            .get("grid-column")
+            .and_then(|c| c.rsplit_once("span ")?.1.trim().parse().ok());
         Child {
             width: size(width, left + right),
             height: size("height", top + bottom),
@@ -241,6 +298,7 @@ impl Look<'_, '_> {
                 stated => stated,
             },
             align: self.align("align-self"),
+            span: span.unwrap_or(1).clamp(1, TRACKS),
         }
     }
 
