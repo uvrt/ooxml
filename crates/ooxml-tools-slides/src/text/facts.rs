@@ -26,6 +26,7 @@ use ooxml_tools::ToolError;
 use ooxml_xml::view::{child, local};
 use ooxml_xml::Element;
 use serde_json::{Map, Value};
+use std::collections::HashMap;
 
 /// Where an internal error says it came from.
 const WHERE: &str = "tools-slides:facts";
@@ -208,7 +209,7 @@ pub(crate) fn replace_each<'s>(
 }
 
 /// The facts of `placed` as a record holds them, each with its place in `text`.
-fn facts_at(text: &str, placed: &[(usize, &Written)]) -> Vec<Value> {
+pub(super) fn facts_at(text: &str, placed: &[(usize, &Written)]) -> Vec<Value> {
     let fact = |(at, fact): &(usize, &Written)| {
         let (p, at) = place(text, *at);
         let mut record = fact.record.clone();
@@ -217,6 +218,15 @@ fn facts_at(text: &str, placed: &[(usize, &Written)]) -> Vec<Value> {
         Value::Object(record)
     };
     placed.iter().map(fact).collect()
+}
+
+/// The values of `written` by the field they were written into, for a call of many fields.
+pub(crate) fn by_field(written: &[Written]) -> HashMap<&str, Vec<(usize, &Written)>> {
+    let mut out: HashMap<&str, Vec<(usize, &Written)>> = HashMap::new();
+    for fact in written {
+        out.entry(&fact.field).or_default().push((fact.start, fact));
+    }
+    out
 }
 
 /// The values written into an item's text (`field`: `items[0]`), each with its offset in the

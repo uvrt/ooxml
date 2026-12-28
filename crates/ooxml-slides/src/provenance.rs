@@ -3,7 +3,7 @@
 //! text facts -- values written by reference, each an `ooxml_provenance` fact with its place
 //! (`p`, `at`) in the shape's or table cell's text (and the cell, `cell`), in one
 //! `{"v":1,"facts":[...],"labels":[...]}` record -- and how they follow a write of that text
-//! ([`facts_written`]) and a table's rows and columns put in or taken out
+//! ([`facts_written`], [`FactsFollowed`] for the cells of a table one after another) and a table's rows and columns put in or taken out
 //! ([`cells_moved`]); and how a table's source record follows a write of its cells without
 //! a source ([`after_cells`]) and a row or column put in or taken out ([`after_rows`],
 //! [`after_column_insert`], [`after_column_delete`]).
@@ -16,7 +16,7 @@ pub mod tags;
 use ooxml_provenance::facts::{facts_after_edit, facts_found, labels_after_edit, labels_found};
 use ooxml_provenance::VERSION;
 use serde_json::{Map, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 /// A table cell: `(row, column)`.
 pub type Cell = (usize, usize);
@@ -96,56 +96,114 @@ pub fn facts_written(
     after: &str,
     new: &[Value],
 ) -> Option<Option<Map<String, Value>>> {
-    let facts = listed(kept, "facts");
-    let (mine, others): (Vec<Value>, Vec<Value>) = facts.iter().cloned().partition(|f| cell_key(f) == cell);
-    let mine: Vec<Value> = mine.iter().map(without_cell).collect();
-    let labelled = labels_written(kept, cell, before, after);
-    if mine.is_empty() && new.is_empty() {
-        return labelled.map(|labels| facts_record(facts, labels));
-    }
-    let survivors = facts_after_edit(&mine, before, after);
-    let added = facts_found(new, after);
-    let places: BTreeSet<(u64, u64)> = added.iter().map(place_of).collect();
-    let mut merged: Vec<Value> = survivors
-        .into_iter()
-        .filter(|f| !places.contains(&place_of(f)))
-        .chain(added)
-        .collect();
-    merged.sort_by_key(place_of);
-    if let Some(cell) = cell {
-        merged = merged.iter().map(|f| with_cell(f, cell)).collect();
-    }
-    let labels = labelled.unwrap_or_else(|| listed(kept, "labels"));
-    Some(facts_record(others.into_iter().chain(merged).collect(), labels))
+    let mut followed = FactsFollowed::of(kept);
+    followed.written(cell, before, after, new).then(|| followed.record())
 }
 
-/// The labels after the text of the shape (or its `cell`) went from `before` to `after`
-/// (0.1's `_labels_written`: a label is the whole text, and stays it); `None` where it has
-/// none there.
-fn labels_written(
-    kept: Option<&Map<String, Value>>,
-    cell: Option<Cell>,
-    before: &str,
-    after: &str,
-) -> Option<Vec<Value>> {
-    let labels = listed(kept, "labels");
-    let mine: Vec<Value> = labels
-        .iter()
-        .filter(|l| cell_key(l) == cell)
-        .map(without_cell)
-        .collect();
-    if mine.is_empty() {
-        return None;
+/// A shape's facts record as it follows the writes of its text, one after another: a table's
+/// cells' each as [`facts_written`] would, the record's other cells not read again.
+#[derive(Debug, Clone)]
+pub struct FactsFollowed {
+    facts: ByCell,
+    labels: ByCell,
+}
+
+impl FactsFollowed {
+    /// The record `kept`, as its tag holds it.
+    #[must_use]
+    pub fn of(kept: Option<&Map<String, Value>>) -> FactsFollowed {
+        FactsFollowed {
+            facts: ByCell::of(listed(kept, "facts")),
+            labels: ByCell::of(listed(kept, "labels")),
+        }
     }
-    let others = labels.iter().filter(|l| cell_key(l) != cell).cloned();
-    // as it read before: edited elsewhere
-    let mine = labels_found(&mine, before, true);
-    let followed = labels_after_edit(&mine, before, after);
-    let followed = followed.iter().map(|l| match cell {
-        Some(cell) => with_cell(l, cell),
-        None => l.clone(),
-    });
-    Some(others.chain(followed).collect())
+
+    /// The text of the shape, or of its `cell`, went from `before` to `after`, `new` written
+    /// in it, as [`facts_written`] says; whether the record is to be stored (or dropped).
+    pub fn written(&mut self, cell: Option<Cell>, before: &str, after: &str, new: &[Value]) -> bool {
+        let labels = self.labels.take(cell);
+        let labelled = !labels.is_empty();
+        if labelled {
+            // (0.1's `_labels_written`: a label is the whole text, and stays it; as it read
+            // before: edited elsewhere)
+            let labels = labels_found(&labels, before, true);
+            self.labels.add(cell, labels_after_edit(&labels, before, after));
+        }
+        let mine = self.facts.take(cell);
+        if mine.is_empty() && new.is_empty() {
+            return labelled;
+        }
+        let added = facts_found(new, after);
+        let places: BTreeSet<(u64, u64)> = added.iter().map(place_of).collect();
+        let mut merged: Vec<Value> = facts_after_edit(&mine, before, after)
+            .into_iter()
+            .filter(|f| !places.contains(&place_of(f)))
+            .chain(added)
+            .collect();
+        merged.sort_by_key(place_of);
+        self.facts.add(cell, merged);
+        true
+    }
+
+    /// The record as it is now; `None`, nothing in it: the tag goes.
+    #[must_use]
+    pub fn record(&self) -> Option<Map<String, Value>> {
+        facts_record(self.facts.values(), self.labels.values())
+    }
+
+    /// Whether nothing is in it.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.facts.is_empty() && self.labels.is_empty()
+    }
+}
+
+/// A record's facts (or labels) in their order, those of each cell found by it.
+#[derive(Debug, Clone)]
+struct ByCell {
+    /// Each in its place; `None` where it was taken out.
+    items: Vec<Option<Value>>,
+    /// The places of each cell's (`None`: those that name none).
+    places: HashMap<Option<Cell>, Vec<usize>>,
+}
+
+impl ByCell {
+    fn of(items: Vec<Value>) -> ByCell {
+        let mut places: HashMap<Option<Cell>, Vec<usize>> = HashMap::new();
+        for (at, item) in items.iter().enumerate() {
+            places.entry(cell_key(item)).or_default().push(at);
+        }
+        ByCell {
+            items: items.into_iter().map(Some).collect(),
+            places,
+        }
+    }
+
+    /// `cell`'s taken out, each without its `cell`.
+    fn take(&mut self, cell: Option<Cell>) -> Vec<Value> {
+        let places = self.places.remove(&cell).unwrap_or_default();
+        let taken = places.into_iter().filter_map(|at| self.items.get_mut(at)?.take());
+        taken.map(|item| without_cell(&item)).collect()
+    }
+
+    /// `items` of `cell` put last.
+    fn add(&mut self, cell: Option<Cell>, items: Vec<Value>) {
+        for item in items {
+            self.places.entry(cell).or_default().push(self.items.len());
+            self.items.push(Some(match cell {
+                Some(cell) => with_cell(&item, cell),
+                None => item,
+            }));
+        }
+    }
+
+    fn values(&self) -> Vec<Value> {
+        self.items.iter().flatten().cloned().collect()
+    }
+
+    fn is_empty(&self) -> bool {
+        self.places.is_empty()
+    }
 }
 
 /// A table's source record after the text of `cells` was written without a source (0.1's
@@ -262,7 +320,8 @@ pub fn cells_moved(
     if facts.is_empty() && labels.is_empty() {
         return None;
     }
-    let follow = |items: &[Value]| -> Vec<Value> { items.iter().filter_map(|f| cell_moved(f, moved, gone)).collect() };
+    let gone: BTreeSet<Cell> = gone.iter().copied().collect();
+    let follow = |items: &[Value]| -> Vec<Value> { items.iter().filter_map(|f| cell_moved(f, moved, &gone)).collect() };
     let (out, out_labels) = (follow(&facts), follow(&labels));
     if out == facts && out_labels == labels {
         return None;
@@ -272,7 +331,7 @@ pub fn cells_moved(
 
 /// A fact or label after [`cells_moved`]: moved, as it was, or `None` -- gone with its cell
 /// (0.1's `_cell_moved`).
-fn cell_moved(fact: &Value, moved: Moved, gone: &[Cell]) -> Option<Value> {
+fn cell_moved(fact: &Value, moved: Moved, gone: &BTreeSet<Cell>) -> Option<Value> {
     let Some((mut row, mut column)) = cell_key(fact) else {
         return Some(fact.clone());
     };

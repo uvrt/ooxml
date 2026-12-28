@@ -41,6 +41,7 @@ use ooxml_xml::{Attribute, Element, Node, QName};
 use serde_json::{Map, Value};
 use spec::{write_spec, Spec};
 use std::sync::Arc;
+use table_text::TableText;
 
 pub(crate) mod cells;
 pub(crate) mod facts;
@@ -51,6 +52,7 @@ pub mod replace_text;
 pub(crate) mod spec;
 pub(crate) mod steps;
 pub(crate) mod symbol;
+pub(crate) mod table_text;
 
 /// Up to this many items, a call returns each target's own fit; beyond it (and in a batch)
 /// the checks' overflows say what does not fit.
@@ -812,7 +814,7 @@ pub(crate) fn notes_made(working: &mut Working, slide: u32, language: &str) -> R
 
 /// The cell `cell` of the table `found` written as `text` (0.1's `TableCell.set_text`): the
 /// table's id stamped on its first mutation, each surviving character's formatting kept, a
-/// cell with no text body given one.
+/// cell with no text body given one. More than one cell of a table: [`TableText`].
 ///
 /// # Errors
 /// As [`Working::tree`].
@@ -822,72 +824,48 @@ pub(crate) fn write_cell_text(
     cell: (usize, usize),
     text: &str,
 ) -> Result<(), ToolError> {
-    working.mutating(&found.part, &found.local)?;
-    let tree = working.tree(&found.part)?;
-    let root = with_shape(tree.root(), &found.local, |shape| {
-        cells::with_cells(shape, &[cell], |tc, _| cell_written(tc, text))
-    });
-    if let Some(root) = root {
-        working.put(&found.part, tree.with_root(Arc::new(root)));
-    }
-    Ok(())
+    let mut table = TableText::of(found);
+    table.write(working, cell, text)?;
+    table.finish(working)
 }
 
-/// The cell `cell`'s first paragraph cut so that its first character, `ch`, is a run of its
-/// own in symbol face `face` (`ppt_edit_table`'s `symbol`, written before the cell's text),
-/// the cell's formatting kept.
-///
-/// # Errors
-/// As [`Working::tree`].
-pub(crate) fn write_cell_symbol(
-    working: &mut Working,
-    found: &Found,
-    cell: (usize, usize),
-    ch: char,
-    face: &SymbolFace,
-) -> Result<(), ToolError> {
-    let tree = working.tree(&found.part)?;
+/// `tc`'s first paragraph cut so that its first character, `ch`, is a run of its own in symbol
+/// face `face` (`ppt_edit_table`'s `symbol`, written before the cell's text), the cell's
+/// formatting kept; whether it changed.
+fn cell_symbol_written(tc: &mut Owned, ch: char, face: &SymbolFace) -> bool {
     let format = RunFormat {
         symbol: Some(face.clone()),
         ..RunFormat::default()
     };
-    let root = with_shape(tree.root(), &found.local, |shape| {
-        cells::with_cells(shape, &[cell], |tc, _| {
-            let Some(body) = cell_body(tc, false) else {
-                return false;
-            };
-            let Some(paragraph) = paragraph_places(body).first().and_then(|at| body.at(*at)) else {
-                return false;
-            };
-            let text = paragraph_text(&paragraph.clone().close());
-            let Some(rest) = text.strip_prefix(ch) else {
-                return false;
-            };
-            let mut pieces = vec![ch.to_string()];
-            for (k, part) in rest.split('\u{b}').enumerate() {
-                if k > 0 {
-                    pieces.push('\u{b}'.to_string());
-                }
-                if !part.is_empty() {
-                    pieces.push(part.to_owned());
-                }
-            }
-            if let Some(cut) = resegment(&paragraph.clone().close(), &pieces) {
-                *paragraph = Owned::open(&cut);
-            }
-            match run_places(paragraph).first().and_then(|at| paragraph.at(*at)) {
-                Some(run) => {
-                    format_run(run, &format);
-                    true
-                }
-                None => false,
-            }
-        })
-    });
-    if let Some(root) = root {
-        working.put(&found.part, tree.with_root(Arc::new(root)));
+    let Some(body) = cell_body(tc, false) else {
+        return false;
+    };
+    let Some(paragraph) = paragraph_places(body).first().and_then(|at| body.at(*at)) else {
+        return false;
+    };
+    let text = paragraph_text(&paragraph.clone().close());
+    let Some(rest) = text.strip_prefix(ch) else {
+        return false;
+    };
+    let mut pieces = vec![ch.to_string()];
+    for (k, part) in rest.split('\u{b}').enumerate() {
+        if k > 0 {
+            pieces.push('\u{b}'.to_string());
+        }
+        if !part.is_empty() {
+            pieces.push(part.to_owned());
+        }
     }
-    Ok(())
+    if let Some(cut) = resegment(&paragraph.clone().close(), &pieces) {
+        *paragraph = Owned::open(&cut);
+    }
+    match run_places(paragraph).first().and_then(|at| paragraph.at(*at)) {
+        Some(run) => {
+            format_run(run, &format);
+            true
+        }
+        None => false,
+    }
 }
 
 /// `tc` (an `a:tc`) with its text `value`, each surviving character's formatting kept;

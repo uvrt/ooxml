@@ -14,6 +14,10 @@
 //!   columns with a totals row and a calculated column the rows leave blank (phase 5, A2; as
 //!   E5-4c timed it);
 //! - `set-cells`: 20 `xlsx_set_cells` calls of 5,000 cells each (phase 5, A3f);
+//! - `slide-table`: a slide table of 25 to 400 rows, 2 and 8 columns wide: added with its
+//!   text, every cell set in one `ppt_edit_table` call (with and without `fit_rows`, by
+//!   position, by label and by reference), read and checked, each call's time told (its `repeat`-th run);
+//!   `slide-table 1 200 8`: that size alone;
 //! - `setup`: the documents and the rows only, for the cost of the rest to be told apart.
 //!
 //! Prints one JSON line: the case, its calls, wall seconds. CPU time is the caller's to take
@@ -34,7 +38,10 @@ use ooxml_base::context::{FaceData, FaceRequest, Timestamp};
 use ooxml_base::{BaseError, CacheBudget, Cancel, Clock, Context, FontSource, Limits, Locale, PartStore};
 use ooxml_fonts::testing::repo_office_tables;
 use ooxml_host::{CallAs, HostBuilder, HostSession, HostSettings};
+use ooxml_session::datasets::DatasetEntry;
 use ooxml_session::{DocKind, SessionConfig};
+use ooxml_tools::datasets::Dataset;
+use ooxml_tools::sources::Cell;
 use serde_json::{json, Value};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -358,6 +365,115 @@ fn set_cells(s: &HostSession) -> usize {
     texts.len()
 }
 
+/// The `slide-table` case: each size's calls made `repeat` times, the last times told; the
+/// calls made. `only`: one size alone, its rows and columns. A table past `ppt_add_table`'s
+/// 200 rows grows by `insert_row`.
+fn slide_table(s: &HostSession, repeat: usize, only: &[String]) -> usize {
+    let size = |at: usize| only.get(at).and_then(|n| n.parse().ok());
+    let only: Option<(usize, usize)> = size(0).zip(size(1));
+    keep_items(s);
+    let mut calls = 0;
+    for columns in only.map_or(vec![2, 8], |(_, columns)| vec![columns]) {
+        for rows in only.map_or(vec![25, 50, 100, 200, 400], |(rows, _)| vec![rows]) {
+            let mut told = Vec::new();
+            for _ in 0..repeat {
+                told = slide_table_calls(s, rows, columns);
+                calls += told.len();
+            }
+            let told: Vec<String> = told.iter().map(|(what, ms)| format!("{what} {ms:.1}")).collect();
+            eprintln!("{rows}x{columns} (ms): {}", told.join(", "));
+        }
+    }
+    calls
+}
+
+/// The dataset `d:items` kept in the session: rows `r0` to `r399`, columns `c0` to `c7`.
+fn keep_items(s: &HostSession) {
+    let columns = std::iter::once("key".to_owned()).chain((0..8).map(|c| format!("c{c}")));
+    let row = |r: usize| {
+        let values = (0..8).map(|c| Cell::Text(format!("Kept {r}.{c}")));
+        std::iter::once(Cell::Text(format!("r{r}"))).chain(values).collect()
+    };
+    let rows = (0..400).map(row).collect();
+    let items = Dataset::new(columns.collect(), rows).unwrap().with_keys(1).unwrap();
+    s.keep_datasets(vec![DatasetEntry::new("items", Arc::new(items), None)])
+        .unwrap();
+}
+
+/// One size's calls of the `slide-table` case, each with its milliseconds.
+fn slide_table_calls(s: &HostSession, rows: usize, columns: usize) -> Vec<(&'static str, f64)> {
+    let doc = new_document(s, "pptx");
+    let added = call(
+        s,
+        "ppt_add_slide",
+        &json!({"doc": doc, "layout": "Title Only"}).to_string(),
+    );
+    let slide = added["created"][0].as_str().unwrap_or("1").to_owned();
+    let text = |round: &str, row: usize, column: usize| format!("{round} {row}.{column}");
+    let data: Vec<Vec<String>> = (0..rows.min(200))
+        .map(|r| (0..columns).map(|c| text("Item", r, c)).collect())
+        .collect();
+    let mut told = Vec::new();
+    let mut timed = |what: &'static str, tool: &str, arguments: Value| {
+        let arguments = arguments.to_string();
+        let begun = Instant::now();
+        let reply = call(s, tool, &arguments);
+        told.push((what, begun.elapsed().as_secs_f64() * 1000.0));
+        reply
+    };
+    let place = json!({"x": 40, "y": 100, "w": 640, "h": 300});
+    let added = timed(
+        "add",
+        "ppt_add_table",
+        json!({"doc": doc, "slide": slide, "box": place, "data": data}),
+    );
+    let table = added["created"][0].as_str().unwrap().to_owned();
+    for _ in data.len()..rows {
+        call(
+            s,
+            "ppt_edit_table",
+            &json!({"doc": doc, "target": table, "action": "insert_row"}).to_string(),
+        );
+    }
+    let cells = |round: &str, by_label: bool| -> Vec<Value> {
+        let positions = (0..rows).flat_map(|r| (0..columns).map(move |c| (r, c)));
+        positions
+            .filter(|(r, _)| !by_label || (1..data.len()).contains(r))
+            .map(|(r, c)| {
+                let mut cell = json!({"col": c, "text": text(round, r, c)});
+                if by_label {
+                    // (the first column keeps its text: it names the row)
+                    cell["row_label"] = json!(text("Fitted", r, 0));
+                    cell["text"] = json!(text(if c == 0 { "Fitted" } else { round }, r, c));
+                } else {
+                    cell["row"] = json!(r);
+                }
+                cell
+            })
+            .collect()
+    };
+    let set = |cells: Vec<Value>, fit: bool| json!({"doc": doc, "target": table, "action": "set_cells", "cells": cells, "fit_rows": fit});
+    timed("set", "ppt_edit_table", set(cells("Set", false), false));
+    timed(
+        "set one",
+        "ppt_edit_table",
+        set(vec![json!({"row": 1, "col": 1, "text": "One"})], false),
+    );
+    timed("set fitted", "ppt_edit_table", set(cells("Fitted", false), true));
+    timed("set by label", "ppt_edit_table", set(cells("Label", true), false));
+    let cells = (0..rows).flat_map(|r| (0..columns).map(move |c| (r, c)));
+    let cells = cells.map(|(r, c)| json!({"row": r, "col": c, "text": format!("{{{{d:items/r{r}/c{c}}}}}")}));
+    timed("set by reference", "ppt_edit_table", set(cells.collect(), false));
+    timed(
+        "read",
+        "ppt_read_slides",
+        json!({"doc": doc, "slides": [slide], "detail": "compact"}),
+    );
+    timed("check", "check", json!({"doc": doc}));
+    call(s, "close_document", &json!({"doc": doc}).to_string());
+    told
+}
+
 fn small(s: &HostSession, kind: &str) -> usize {
     let doc = new_document(s, kind);
     let mut calls = 0;
@@ -450,6 +566,7 @@ fn main() {
             eprintln!("appends: {:.3} s", begun.elapsed().as_secs_f64());
         }
         "set-cells" => calls += set_cells(&s),
+        "slide-table" => calls += slide_table(&s, repeat, args.get(2..).unwrap_or_default()),
         "read-large" => {
             let doc = new_document(&s, "xlsx");
             for text in &table_calls(&doc, &rows(10_000), 500) {

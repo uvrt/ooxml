@@ -22,6 +22,7 @@ use crate::shapes::change_shape;
 use crate::slides::empty_placeholders::emptied;
 use crate::slides::{new_slide_in, slide_title, top_placeholders};
 use crate::text::facts::Spot;
+use crate::text::table_text::TableText;
 use crate::text::{write_text, Found};
 use ooxml_slides::new_parts::default_language;
 use ooxml_slides::provenance::tags::PROVENANCE_TAG;
@@ -288,8 +289,9 @@ pub(super) fn keep_page_facts(
             }
         }
     }
+    let mut cells = TableText::of(found);
     for (cell, placed) in by_cell {
-        Spot::of(found, Some(cell)).written(working, Some(""), &placed)?;
+        cells.wrote(working, cell, Some(""), &placed)?;
     }
-    Ok(())
+    cells.finish(working)
 }

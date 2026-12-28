@@ -16,7 +16,7 @@
 
 use crate::read::sheet::Sheet;
 use ooxml_drawingml::read::text::paragraph_text;
-use ooxml_slides::table::{cell, region_at, rows, table_of};
+use ooxml_slides::table::{own_cells, table_of};
 use ooxml_slides::{Deck, SlideEntry, SlidesError};
 use ooxml_xml::view::{child, children, elements, local, text};
 use ooxml_xml::Element;
@@ -36,16 +36,9 @@ pub fn empty_paragraphs(deck: &Deck, entry: &SlideEntry) -> Result<Vec<Value>, S
         };
         let address = format!("{}.{local_id}", entry.id);
         if let Some(table) = table_of(shape.element) {
-            let columns = child(table, "tblGrid").map_or(0, |g| children(g, "gridCol").count());
-            for row in 0..rows(table).count() {
-                for column in 0..columns {
-                    let region = region_at(table, row, column);
-                    if (region.top, region.left) != (row, column) {
-                        continue;
-                    }
-                    if let Some(body) = cell(table, row, column).and_then(|tc| child(tc, "txBody")) {
-                        found.extend(runs(&format!("{address}/cell{row},{column}"), body));
-                    }
+            for ((row, column), tc) in own_cells(table) {
+                if let Some(body) = child(tc, "txBody") {
+                    found.extend(runs(&format!("{address}/cell{row},{column}"), body));
                 }
             }
         } else if local(shape.element) == "sp" {

@@ -159,3 +159,67 @@ fn structure_refusals_are_0_1s() {
     assert_eq!(cell_text(&t, 0, 0), "Head\nC\nRow\none\ntwo");
     assert_eq!(regions(&t).len(), 1);
 }
+
+thread_local! {
+    /// How often a table's regions were read on this thread ([`regions`]).
+    pub(super) static READINGS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// A table of `rows` x 3: its first two labels of column 1 merged, and row 0's first two.
+fn tall(rows: usize) -> Element {
+    let cell = |r: usize, c: usize| {
+        let merge = match (r, c) {
+            (0, 0) => r#" gridSpan="2""#,
+            (0, 1) => r#" hMerge="1""#,
+            (1, 1) => r#" rowSpan="2""#,
+            (2, 1) => r#" vMerge="1""#,
+            _ => "",
+        };
+        format!("<a:tc{merge}><a:txBody><a:p><a:r><a:t>{r}.{c}</a:t></a:r></a:p></a:txBody></a:tc>")
+    };
+    let row = |r: usize| format!("<a:tr>{}{}{}</a:tr>", cell(r, 0), cell(r, 1), cell(r, 2));
+    let rows: String = (0..rows).map(row).collect();
+    let xml = format!("<a:tbl {A}><a:tblGrid><a:gridCol/><a:gridCol/><a:gridCol/></a:tblGrid>{rows}</a:tbl>");
+    Element::clone(parse(xml.as_bytes(), &ooxml_xml::Limits::default()).unwrap().root())
+}
+
+#[test]
+fn every_position_is_covered_as_the_first_region_that_holds_it() {
+    let t = tall(5);
+    let merged = Merged::of(&t);
+    for row in 0..6 {
+        for column in 0..4 {
+            let first = regions(&t).into_iter().find(|r| r.contains(row, column));
+            let alone = Region {
+                top: row,
+                left: column,
+                bottom: row,
+                right: column,
+            };
+            assert_eq!(merged.at(row, column), first.unwrap_or(alone), "{row},{column}");
+        }
+    }
+    assert_eq!(row_labels(&t, 1), ["0.0", "1.1", "1.1", "3.1", "4.1"]);
+    assert_eq!(row_labels(&t, 2), ["0.2", "1.2", "2.2", "3.2", "4.2"]);
+    assert_eq!(column_labels(&t, 2), ["2.0", "1.1", "2.2"]);
+    let own: Vec<(usize, usize)> = own_cells(&t).map(|(at, _)| at).collect();
+    assert_eq!(own.len(), 13);
+    assert!(!own.contains(&(0, 1)) && !own.contains(&(2, 1)));
+}
+
+/// The regions are read once a reading, however tall the table.
+#[test]
+fn a_reading_reads_the_regions_once() {
+    for rows in [5, 50] {
+        let t = tall(rows);
+        for read in [
+            |t: &Element| row_labels(t, 0).len(),
+            |t: &Element| column_labels(t, 0).len(),
+            |t: &Element| own_cells(t).count(),
+        ] {
+            READINGS.set(0);
+            assert!(read(&t) > 0);
+            assert_eq!(READINGS.get(), 1, "{rows} rows");
+        }
+    }
+}
