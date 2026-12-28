@@ -109,11 +109,11 @@ def axis(own: int, other: int, side: str, spec: dict, colours) -> str:
     along, major, minor = (shape(line(colour, 6350)) for colour in colours)
     code = "0%" if spec["kind"] == "percent" else "General"
     return (f'<c:valAx><c:axId val="{own}"/><c:scaling><c:orientation val="{"maxMin" if spec["reversed"] else "minMax"}"/>{asked}'
-            f'</c:scaling><c:delete val="0"/><c:axPos val="{side}"/><c:majorGridlines>{major}</c:majorGridlines>'
+            f'</c:scaling><c:delete val="{spec.get("delete", 0)}"/><c:axPos val="{side}"/><c:majorGridlines>{major}</c:majorGridlines>'
             f'<c:minorGridlines>{minor}</c:minorGridlines><c:numFmt formatCode="{code}" sourceLinked="0"/>'
             f'<c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/>{along}'
-            '<c:txPr><a:bodyPr/><a:p><a:pPr><a:defRPr sz="800"><a:latin typeface="Arial"/></a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>'
-            f'<c:crossAx val="{other}"/><c:crosses val="min"/>{steps}</c:valAx>')
+            '<c:txPr><a:bodyPr/><a:p><a:pPr><a:defRPr sz="{}"><a:latin typeface="Arial"/></a:defRPr></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr>'.format(spec.get("sz", 800))
+            + f'<c:crossAx val="{other}"/><c:crosses val="min"/>{steps}</c:valAx>')
 
 
 def chart(case: dict) -> str:
@@ -152,8 +152,8 @@ def frames(names: list[str]) -> list[Frame]:
     return [(name, *(v / 12700 for v in box)) for name, box in zip(names, p.FRAMES)]
 
 
-def read(pdf: Path, number: int, placed: list[Frame], every: dict[str, dict]) -> dict[str, dict]:
-    """What the page ``number`` (from 0) of ``pdf`` shows of each case's value axes."""
+def read(pdf: Path, number: int, placed: list[Frame], every: dict[str, dict], base: dict = SPEC) -> dict[str, dict]:
+    """What the page ``number`` (from 0) of ``pdf`` shows of each case's value axes (``base``: a case's defaults)."""
     import pypdfium2 as pdfium
     import pypdfium2.raw as raw
     from chart_rules_probe import _rgb, subpaths
@@ -179,20 +179,45 @@ def read(pdf: Path, number: int, placed: list[Frame], every: dict[str, dict]) ->
             raw.FPDFPath_GetDrawMode(thing.raw, mode, stroked)
             if stroked.value:
                 painted[name].setdefault(_rgb(thing, raw.FPDFPageObj_GetStrokeColor), []).extend(subpaths(thing, height))
+            elif mode.value and _rgb(thing, raw.FPDFPageObj_GetFillColor) == "DDDDDD":
+                painted[name].setdefault("bars", []).extend(subpaths(thing, height))
     out = {}
     for name, found in painted.items():
-        spec = SPEC | every[name]
-        axes = [along(spec, found, COLOURS[0], spec["kind"] == "bar")]
-        if spec["kind"] == "scatter":
+        spec = base | every[name]
+        axes = [along(spec, found, COLOURS[0], spec["kind"] in ("bar", "barStacked", "bar3D"))]
+        if spec["kind"] in ("scatter", "bubble"):
             axes.append(along(spec, found, COLOURS[1], True))
+        elif spec.get("apart"):
+            axes.append(along(spec, found, COLOURS[1], False, right=True))
         out[name] = {"spec": every[name], "axes": axes}
     return out
 
 
-def along(spec: dict, found: dict, colours, lying: bool) -> dict:
-    """An axis' numbers, gridlines and tick marks, as shares of its length."""
-    own = found[colours[0]]
+def _joined(texts: list[list]) -> list[list]:
+    """The numbers of a page's pieces of text: those beside each other are one."""
+    numbers: list[list] = []
+    for text, left, middle, end, y in sorted(texts, key=lambda t: t[1]):
+        near = next((n for n in numbers if abs(n[4] - y) < 3 and left - n[3] < 2.5), None)
+        if near is None:
+            numbers.append([text, left, middle, end, y])
+        else:
+            near[0], near[3] = near[0] + text, end
+    return numbers
+
+
+def along(spec: dict, found: dict, colours, lying: bool, right: bool = False) -> dict:
+    """An axis' numbers, gridlines and tick marks, as shares of its length; ``right`` of the plot."""
+    radar = spec["kind"].startswith("radar")
     length, start = (2, 0) if lying else (3, 1)
+    own = found.get(colours[0])
+    if "3D" in spec["kind"]:  # (its line stands off its gridlines: from its first number to its last)
+        middles = sorted((a + b) / 2 if lying else y for _, a, _, b, y in _joined(found["texts"]))
+        found = {"texts": found["texts"]}
+        own = [[middles[0], 1e6, middles[-1] - middles[0], 0] if lying else [1e6, middles[0], 0, middles[-1] - middles[0]]]
+    elif own is None:  # (not shown: from the first gridline to the last)
+        lines = found[colours[1]]
+        first, last = min(b[start] for b in lines), max(b[start] for b in lines)
+        own = [[first, 0, last - first, 0] if lying else [0, first, 0, last - first]]
     longest = max(b[length] for b in own)
     # of a radar's spokes, the one that stands up: its numbers are along it
     whole = min((b for b in own if b[length] > longest - 0.3), key=lambda b: b[1])
@@ -204,23 +229,19 @@ def along(spec: dict, found: dict, colours, lying: bool) -> dict:
 
     def places(boxes) -> list[float]:
         # a ring's top is where it meets the axis
-        return sorted({share(b[start] + (0 if spec["kind"] == "radar" else b[length] / 2)) for b in boxes})
+        return sorted({share(b[start] + (0 if radar else b[length] / 2)) for b in boxes})
 
     if lying:
-        texts = sorted((t for t in found["texts"] if t[4] > whole[1] + 3), key=lambda t: t[1])
+        texts = [t for t in found["texts"] if t[4] > whole[1] + 3 or "3D" in spec["kind"]]
     else:
-        texts = [t for t in found["texts"] if t[3] < whole[0] + 1]
-    numbers: list[list] = []
-    for text, left, _, right, y in sorted(texts, key=lambda t: t[1]):
-        near = next((n for n in numbers if abs(n[3] - y) < 3 and left - n[2] < 2.5), None)
-        if near is None:
-            numbers.append([text, left, right, y])
-        else:
-            near[0], near[2] = near[0] + text, right
+        texts = [t for t in found["texts"] if (t[1] > whole[0] - 1 if right else t[3] < whole[0] + 1)]
+    numbers = [[text, left, end, y] for text, left, _, end, y in _joined(texts)]
     marks = [b for b in own if b[length] < 0.3 and b is not whole]
-    if spec["kind"] == "radar":
+    if radar:
         marks = [b for b in marks if b[0] < whole[0] + 0.3 < b[0] + b[2] + 0.6 and b[1] < first + size]
-    return {"numbers": sorted(([t, share((a + b) / 2 if lying else y)] for t, a, b, y in numbers), key=lambda n: n[1]),
+    bars = [[share(b[start] + b[length]), share(b[start])][::-1 if lying else 1] for b in found.get("bars", [])] if not right else []
+    return {**({"bars": bars} if bars and "series" in spec and not radar and "3D" not in spec["kind"] else {}),
+            "numbers": sorted(([t, share((a + b) / 2 if lying else y)] for t, a, b, y in numbers), key=lambda n: n[1]),
             "majors": places(found.get(colours[1], [])), "minors": places(found.get(colours[2], [])), "marks": places(marks)}
 
 

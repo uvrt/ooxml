@@ -5,7 +5,7 @@
 //!
 //! Must not: place or draw anything.
 
-use super::{at, Builder, Labels, Series};
+use super::{at, blanks_as, Builder, Labels, Series};
 use crate::layout::consts::{
     ACCENT_KEYS, AXIS_MAX_INTERVALS, MAX_MAJOR_TICKS, MAX_MINOR_TICKS, MINOR_TICKS_PER_MAJOR, TICK_SLACK,
 };
@@ -291,26 +291,39 @@ impl<'a> Builder<'a> {
         self.plot.series.iter().any(|s| !no_fill_outline(s.outline.as_ref()))
     }
 
-    /// The numbers a value axis must reach: each value, or stacked columns' sums, and the ends
-    /// of their error bars.
+    /// The numbers a value axis must reach: each value, or where each part of a stack ends, and the
+    /// ends of their error bars; a point without a value is 0 where it is drawn as one
+    /// (chart-far-axis-2026-12-28).
     pub fn axis_reach(&self, series: &[Series]) -> Vec<f64> {
         let ends = |item: &Series, index: usize, value: f64| -> Vec<f64> {
             let errors = item.errors.iter().filter(|e| !e.of_x);
             let reach = errors.filter_map(|e| e.reaches.get(index).copied());
             reach.flat_map(|r| r.ends().map(|end| value + end)).collect()
         };
+        let zero = blanks_as(self.chart.display_blanks_as.as_deref(), self.is_area()) == "zero";
+        let blank = zero.then_some(0.0);
         let mut numbers = Vec::new();
         if self.stacked("clustered") {
             let length = series.iter().map(|s| s.values.len()).max().unwrap_or(0);
             for index in 0..length {
                 let column: Vec<f64> = series.iter().filter_map(|s| at(&s.values, index)).collect();
-                numbers.push(pymath::sum(column.iter().copied().filter(|v| *v != 0.0 && *v > 0.0)));
-                numbers.push(pymath::sum(column.iter().copied().filter(|v| *v != 0.0 && *v < 0.0)));
+                let sides = [column.iter().any(|v| *v > 0.0), column.iter().any(|v| *v < 0.0)];
+                for (above, _) in [true, false].into_iter().zip(sides).filter(|(_, any)| *any) {
+                    let side = column
+                        .iter()
+                        .copied()
+                        .filter(|v| if above { *v > 0.0 } else { *v < 0.0 });
+                    numbers.push(pymath::sum(side));
+                }
                 let (mut above, mut below) = (0.0, 0.0);
                 for item in series {
-                    let Some(value) = at(&item.values, index) else { continue };
+                    let missing = blank.filter(|_| index < item.values.len());
+                    let Some(value) = at(&item.values, index).or(missing) else {
+                        continue;
+                    };
                     let top = if value >= 0.0 { &mut above } else { &mut below };
                     *top += value;
+                    numbers.push(*top);
                     numbers.extend(ends(item, index, *top));
                 }
             }
@@ -318,8 +331,7 @@ impl<'a> Builder<'a> {
         }
         for item in series {
             for (index, value) in item.values.iter().enumerate() {
-                let zero = self.chart.display_blanks_as.as_deref() == Some("zero") && !item.errors.is_empty();
-                let Some(value) = value.or(zero.then_some(0.0)) else {
+                let Some(value) = value.or(blank) else {
                     continue;
                 };
                 numbers.push(value);
@@ -342,7 +354,8 @@ impl<'a> Builder<'a> {
         }
         let mut numbers = numbers.unwrap_or_else(|| self.axis_reach(series));
         if numbers.is_empty() {
-            numbers = vec![0.0];
+            // (no value at all: an axis as for 0 and 1)
+            numbers = vec![0.0, 1.0];
         }
         let horizontal = self.horizontal();
         let (low, high) = min_max(&numbers);

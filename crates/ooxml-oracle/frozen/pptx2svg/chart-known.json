@@ -178,5 +178,15 @@
   "observation": "crates/ooxml-oracle/word/observations/chart-ticks-word.json",
   "case": "case-18-a-hostile-major-unit-cannot-generate-word",
   "golden": "crates/ooxml-oracle/tests/data/chart-known/case-18-a-hostile-major-unit-cannot-generate-word.svg",
-  "cause": "the unit is stated, so the automatic maximum is a whole number of it over the values and their room: 1.05e12; 0.3.10 took 1.2e12, whole in the automatic unit"}
+  "cause": "the unit is stated, so the automatic maximum is a whole number of it over the values and their room: 1.05e12; 0.3.10 took 1.2e12, whole in the automatic unit"},
+ {"decision": "chart-far-axis-2026-12-28",
+  "observation": "crates/ooxml-oracle/word/observations/chart-far-axis-word.json",
+  "case": "case-16-malformed-charts-lay-out-rather-than-word",
+  "golden": "crates/ooxml-oracle/tests/data/chart-known/case-16-malformed-charts-lay-out-rather-than-word.svg",
+  "cause": "three blanks drawn as zero: the axis to 1 has steps as other axes have, as for the zeros Word was measured with; 0.3.10 gave it one step of 1; this chart was not opened in Word"},
+ {"decision": "chart-far-axis-2026-12-28",
+  "observation": "crates/ooxml-oracle/word/observations/chart-far-axis-word.json",
+  "case": "case-17-malformed-charts-lay-out-rather-than-word",
+  "golden": "crates/ooxml-oracle/tests/data/chart-known/case-17-malformed-charts-lay-out-rather-than-word.svg",
+  "cause": "no x is a number: the axis along the bottom is that of zeros, to 1 with steps as other axes have; 0.3.10 gave it one step of 1; this chart was not opened in Word"}
 ]

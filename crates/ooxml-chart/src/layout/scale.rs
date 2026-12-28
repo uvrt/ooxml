@@ -6,7 +6,7 @@
 //! Must not: know which axis it scales, or place anything.
 
 use super::consts::{
-    AXIS_EDGE_RESERVE_PT, AXIS_END_LABEL_LINES, AXIS_HEADROOM, AXIS_MAX_INTERVALS, AXIS_ZERO_ANCHOR_RATIO,
+    AXIS_EDGE_RESERVE_PT, AXIS_END_LABEL_LINES, AXIS_FAR_SPREAD, AXIS_HEADROOM, AXIS_MAX_INTERVALS,
     BOTTOM_AXIS_LABEL_GAP_EM, BOTTOM_AXIS_RESERVE_PT, BOTTOM_AXIS_RUNG_EM, DECADE_SLACK, EXTENT_SLACK,
     RADIAL_AXIS_SLACK_EM,
 };
@@ -35,6 +35,17 @@ impl Scale {
             maximum,
             unit,
             reversed: false,
+        }
+    }
+
+    /// Where a bar or area from `start` to `end` starts on the axis: `start`, or the axis' end
+    /// towards it where the axis does not reach that far (one that does not hold zero); `end`
+    /// where nothing of it is on the axis from there.
+    pub fn foot(self, start: f64, end: f64) -> f64 {
+        if end >= start {
+            py_min(py_max(start, self.minimum), end)
+        } else {
+            py_max(py_min(start, self.maximum), end)
         }
     }
 
@@ -173,8 +184,9 @@ pub struct NiceOptions {
     pub intervals: i64,
     /// Whether the extent is padded by the headroom.
     pub strict: bool,
-    /// Whether zero is kept in the extent.
-    pub anchor_zero: bool,
+    /// Whether data far from zero has the headroom at both ends (a scatter's, a bubble's), not half
+    /// its spread at the end towards zero.
+    pub even_room: bool,
     /// The fraction of the extent kept free beyond the data.
     pub clearance: f64,
     /// What the axis states.
@@ -186,37 +198,52 @@ impl Default for NiceOptions {
         NiceOptions {
             intervals: AXIS_MAX_INTERVALS,
             strict: true,
-            anchor_zero: true,
+            even_room: false,
             clearance: 0.0,
             stated: Stated::default(),
         }
     }
 }
 
-/// A value axis' extent and unit for data from `data_minimum` to `data_maximum`. An automatic
-/// end takes its room from, and is a whole number of units from, the end stated opposite it
-/// (chart-ticks-2026-12-28); where that lies beyond all the data, only the unit is used of it
-/// ([`apply_axis_limits`]).
+/// A value axis' extent and unit for data from `data_minimum` to `data_maximum`. Data far from zero
+/// ([`leaves_zero`]) has half its spread free towards zero, and the headroom, measured from there,
+/// beyond it (chart-far-axis-2026-12-28); other data keeps zero. An automatic end takes its room
+/// from, and is a whole number of units from, the end stated opposite it (chart-ticks-2026-12-28);
+/// where that lies beyond all the data, only the unit is used of it ([`apply_axis_limits`]).
 pub fn nice_axis_scale(data_minimum: f64, data_maximum: f64, options: NiceOptions) -> Scale {
     let fallback = Scale::new(0.0, 1.0, 1.0);
-    let (mut low, mut high) = (py_min(0.0, data_minimum), py_max(0.0, data_maximum));
-    if !options.anchor_zero && floats_away_from_zero(data_minimum, data_maximum) {
-        (low, high) = (data_minimum, data_maximum);
-    }
     let mut stated = options.stated;
+    let far = leaves_zero(data_minimum, data_maximum, stated);
+    let (mut low, mut high) = if far {
+        (data_minimum, data_maximum)
+    } else {
+        (py_min(0.0, data_minimum), py_max(0.0, data_maximum))
+    };
     if stated.minimum.unwrap_or(low) >= stated.maximum.unwrap_or(high) {
         (stated.minimum, stated.maximum) = (None, None);
     }
-    let anchored = low <= 0.0 && 0.0 <= high;
-    let (at_zero_below, at_zero_above) = (anchored && low >= 0.0, anchored && high <= 0.0);
+    let (at_zero_below, at_zero_above) = (!far && low >= 0.0, !far && high <= 0.0);
     (low, high) = (stated.minimum.unwrap_or(low), stated.maximum.unwrap_or(high));
+    let mut headroom = if options.strict { AXIS_HEADROOM } else { 0.0 };
+    if low == 0.0 && high == 0.0 {
+        // (nothing but zeros)
+        (high, headroom) = (1.0, 0.0);
+    }
     let span = high - low;
     if span <= 0.0 || !span.is_finite() {
         return fallback;
     }
-    let headroom = if options.strict { AXIS_HEADROOM * span } else { 0.0 };
-    let padded_low = if at_zero_below { low } else { low - headroom };
-    let padded_high = if at_zero_above { high } else { high + headroom };
+    let (mut padded_low, mut padded_high) = if far && !options.even_room {
+        far_room((low, high), headroom, stated, data_minimum > 0.0)
+    } else {
+        (low - headroom * span, high + headroom * span)
+    };
+    if at_zero_below {
+        padded_low = low;
+    }
+    if at_zero_above {
+        padded_high = high;
+    }
     let (padded_low, padded_high) =
         clearance_extent(padded_low, padded_high, data_minimum, data_maximum, options.clearance);
     let (padded_low, padded_high) = (
@@ -231,19 +258,15 @@ pub fn nice_axis_scale(data_minimum: f64, data_maximum: f64, options: NiceOption
     if !unit.is_finite() || unit <= 0.0 {
         return fallback;
     }
-    let (ceiling, floor) = if options.strict {
-        (padded_high, padded_low)
-    } else {
-        (high, low)
-    };
-    let from = stated.minimum.unwrap_or(0.0);
-    let down_from = stated.maximum.filter(|_| !at_zero_below).unwrap_or(0.0);
+    let (from, down_from) = (stated.minimum.unwrap_or(0.0), stated.maximum.unwrap_or(0.0));
+    // (a whole number of units from a stated end may come to zero but for how doubles are kept)
+    let at_zero = |v: f64| if v.abs() < EXTENT_SLACK * unit { 0.0 } else { v };
     let mut maximum = stated
         .maximum
-        .unwrap_or_else(|| from + ((ceiling - from) / unit - EXTENT_SLACK).ceil() * unit);
+        .unwrap_or_else(|| at_zero(from + ((padded_high - from) / unit - EXTENT_SLACK).ceil() * unit));
     let mut minimum = stated
         .minimum
-        .unwrap_or_else(|| down_from + ((floor - down_from) / unit + EXTENT_SLACK).floor() * unit);
+        .unwrap_or_else(|| at_zero(down_from + ((padded_low - down_from) / unit + EXTENT_SLACK).floor() * unit));
     if !(minimum.is_finite() && maximum.is_finite() && maximum > minimum) {
         return fallback;
     }
@@ -286,18 +309,33 @@ fn nice_unit(value: f64) -> f64 {
     10.0 * decade
 }
 
-/// Whether data all on one side of zero sits far enough from it to float.
-fn floats_away_from_zero(data_minimum: f64, data_maximum: f64) -> bool {
-    if !(data_minimum.is_finite() && data_maximum.is_finite()) {
+/// The extent of data far from zero with its room: half its spread towards zero, and `headroom`
+/// beyond it of the way from there.
+fn far_room((low, high): (f64, f64), headroom: f64, stated: Stated, above_zero: bool) -> (f64, f64) {
+    let half = (high - low) / 2.0;
+    if above_zero {
+        let start = stated.minimum.unwrap_or(low - half);
+        (start, high + headroom * (high - start))
+    } else {
+        let start = stated.maximum.unwrap_or(high + half);
+        (low - headroom * (start - low), start)
+    }
+}
+
+/// Whether an automatic axis leaves zero: data all on one side of it, whose spread is at most a
+/// sixth of its farther end; an end stated on that side stands for the data's. The comparison has
+/// no slack and is made of these very doubles, as PowerPoint's was measured to be: 50 to 60 leaves
+/// zero, 3.5 to 4.2 does not (chart-far-axis-2026-12-28). Data without a spread keeps zero.
+fn leaves_zero(data_minimum: f64, data_maximum: f64, stated: Stated) -> bool {
+    let (near, far) = if data_minimum > 0.0 {
+        (data_minimum, stated.maximum.unwrap_or(data_maximum))
+    } else if data_maximum < 0.0 {
+        (-data_maximum, -stated.minimum.unwrap_or(data_minimum))
+    } else {
         return false;
-    }
-    if data_minimum > 0.0 && data_maximum > 0.0 {
-        return data_minimum > AXIS_ZERO_ANCHOR_RATIO * data_maximum;
-    }
-    if data_minimum < 0.0 && data_maximum < 0.0 {
-        return data_maximum < AXIS_ZERO_ANCHOR_RATIO * data_minimum;
-    }
-    false
+    };
+    let spread = far - near;
+    spread > 0.0 && spread <= far / AXIS_FAR_SPREAD
 }
 
 /// `float(f"1e{exponent}")`: the power of ten, correctly rounded.
@@ -349,7 +387,7 @@ pub fn apply_axis_limits(scale: Scale, axis: Option<&Axis>) -> Scale {
 mod tests {
     use super::{
         bottom_axis_intervals, decade, nice_axis_scale, radial_axis_intervals, side_axis_intervals, NiceOptions, Scale,
-        AXIS_MAX_INTERVALS,
+        Stated, AXIS_MAX_INTERVALS,
     };
 
     #[test]
@@ -362,6 +400,44 @@ mod tests {
             nice_axis_scale(3.0, 3.0, NiceOptions::default()),
             Scale::new(0.0, 3.5, 0.5)
         );
+    }
+
+    fn ends(low: f64, high: f64, options: NiceOptions) -> (f64, f64, f64) {
+        let scale = nice_axis_scale(low, high, options);
+        (scale.minimum, scale.maximum, scale.unit)
+    }
+
+    /// The border is exact in doubles: a sixth of the farther end itself, and a double on each side
+    /// (`chart-far-axis.json`: border-on, the edge-* cases), above zero and below.
+    #[test]
+    fn an_axis_leaves_zero_where_its_data_spreads_a_sixth() {
+        let plain = NiceOptions::default();
+        assert_eq!(ends(50.0, 60.0, plain), (44.0, 62.0, 2.0));
+        assert_eq!(ends(50f64.next_up(), 60.0, plain), (44.0, 62.0, 2.0));
+        assert_eq!(ends(50f64.next_down(), 60.0, plain), (0.0, 70.0, 10.0));
+        assert_eq!(ends(-60.0, -50.0, plain), (-62.0, -44.0, 2.0));
+        assert_eq!(ends(-60.0, -(50f64.next_up()), plain), (-62.0, -44.0, 2.0));
+        assert_eq!(ends(-60.0, -(50f64.next_down()), plain), (-70.0, 0.0, 10.0));
+        // a sixth in decimals, not in doubles
+        assert_eq!(ends(7.0, 8.4, plain), (0.0, 9.0, 1.0));
+        assert_eq!(ends(90.0, 90.0, plain), (0.0, 100.0, 10.0));
+        assert_eq!(ends(-90.0, -90.0, plain), (-100.0, 0.0, 10.0));
+    }
+
+    #[test]
+    fn a_maximum_alone_is_counted_down_from_and_zeros_have_an_axis_to_one() {
+        let maximum = |m: f64| NiceOptions {
+            stated: Stated {
+                maximum: Some(m),
+                ..Stated::default()
+            },
+            ..NiceOptions::default()
+        };
+        assert_eq!(ends(12.0, 30.0, maximum(37.0)), (-3.0, 37.0, 5.0));
+        assert_eq!(ends(12.0, 30.0, maximum(100.0)), (0.0, 100.0, 10.0));
+        // whole steps that miss zero in doubles start at zero
+        assert_eq!(ends(0.05, 0.2, maximum(0.3)).0, 0.0);
+        assert_eq!(ends(0.0, 0.0, NiceOptions::default()), (0.0, 1.0, 0.1));
     }
 
     /// The `chart_layout` fuzz find: a finite rung count past `i64` (a vast negative band over a

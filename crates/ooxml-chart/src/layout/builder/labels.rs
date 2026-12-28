@@ -417,7 +417,9 @@ impl<'a> Builder<'a> {
                 start /= total;
                 value /= total;
             }
-            return Some((x, self.value_to_y(rect, start + value / 2.0, scale), "centre"));
+            let end = start + value;
+            let middle = (scale.foot(start, end) + end) / 2.0;
+            return Some((x, self.value_to_y(rect, middle, scale), "centre"));
         }
         if self.is_line() {
             return Some(self.line_label_anchor(rect, item, spot, scale));
@@ -739,6 +741,7 @@ impl<'a> Builder<'a> {
         } else {
             (self.bar_base(scale), value)
         };
+        let start = scale.foot(start, end);
         Some(if horizontal {
             let (x0, x1) = (self.value_to_x(rect, start, scale), self.value_to_x(rect, end, scale));
             Rect::new(py_min(x0, x1), offset, py_max(x0, x1), offset + size)
