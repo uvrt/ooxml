@@ -133,6 +133,82 @@ def test_a_workbook_inside_a_chart_is_held_to_them(past):
                 assert "max_uncompressed_bytes" in result.error.message, result.error
 
 
+#: Every action of ``edit_chart`` that changes a chart, but ``add`` and the two a horizontal
+#: dot chart refuses (``set_series_type``, ``set_gap_width``): those of the data, which open its workbook, and those of
+#: its look, which do not.
+DATA_EDITS = [
+    {"action": "set_values", "series": "Sales", "values": [5, 6]},
+    {"action": "set_value", "series": "Sales", "category": "South", "value": 9},
+    {"action": "add_category", "text": "East", "values": [7]},
+    {"action": "remove_category", "category": "South"},
+    {"action": "rename_category", "category": "South", "text": "West"},
+    {"action": "add_series", "text": "Costs", "values": [1, 2]},
+    {"action": "rename_series", "series": "Sales", "text": "Turnover"},
+    {"action": "set_point_labels", "series": "Sales", "labels": ["a", "b"], "cells": True},
+]
+LOOK_EDITS = [
+    {"action": "set_title", "text": "Made up"},
+    {"action": "set_axis_title", "axis": "value", "text": "Number"},
+    {"action": "set_legend", "position": "bottom"},
+    {"action": "show_data_labels"},
+    {"action": "hide_data_labels"},
+    {"action": "set_axis_scale", "axis": "value", "scale": {"min": 1, "max": 20}},
+    {"action": "set_gridlines", "axis": "value", "gridlines": "none"},
+    {"action": "format_series", "series": "Sales", "style": {"marker_fill": "C00000"}},
+    {"action": "format_point", "series": "Sales", "category": "South", "style": {"marker_fill": "C00000"}},
+    {"action": "set_text_style", "style": {"size": 14}},
+    {"action": "set_point_labels", "series": "Sales", "labels": ["a", "b"]},
+]
+
+
+def _workbooks(data: bytes) -> list[bytes]:
+    with zipfile.ZipFile(io.BytesIO(data)) as package:
+        return [package.read(name) for name in package.namelist() if name.endswith(".xlsx")]
+
+
+@pytest.fixture(scope="module")
+def dots() -> tuple[bytes, str]:
+    """A deck of one horizontal dot chart, whose helper columns every edit takes out of its
+    workbook and writes back, the workbook padded; and the chart's address."""
+    with _box("pptx") as box:
+        session = box.session()
+        doc = box.dispatch(session, "new_document", {"kind": "pptx"}).doc
+        assert box.dispatch(session, "ppt_add_slide", {"doc": doc, "layout": "Blank"}).ok
+        made = box.dispatch(session, "edit_chart", {
+            "doc": doc, "target": "256", "action": "add", "chart_type": "dot", "orientation": "horizontal",
+            "connector": "axis", "categories": ["North", "South"], "data": [{"name": "Sales", "values": [3, 4]}],
+            "box": {"x": 60, "y": 60, "w": 400, "h": 260}})
+        assert made.ok, made.error
+        data = session.save(doc).data
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as source, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as copy:
+        for name in source.namelist():
+            text = source.read(name)
+            copy.writestr(name, _padded(text) if name.endswith(".xlsx") else text)
+    return out.getvalue(), made.data["address"]
+
+
+@pytest.mark.parametrize("edit", DATA_EDITS + LOOK_EDITS, ids=lambda edit: edit["action"] + "-cells" * ("cells" in edit))
+def test_no_edit_of_a_horizontal_dot_chart_opens_a_workbook_past_them(dots, edit):
+    data, target = dots
+    for past in ({"max_uncompressed_bytes": 3 * MB // 2}, {"max_compression_ratio": 300}):
+        with _box("pptx", **past) as box:
+            session = box.session()
+            doc = session.open(data, "dots.pptx")
+            result = box.dispatch(session, "edit_chart", {"doc": doc, "target": target, **edit})
+            assert result.ok is (edit in LOOK_EDITS), (edit, result.error or result.summary)
+            if not result.ok:
+                assert "max_uncompressed_bytes" in result.error.message, result.error
+            assert _workbooks(session.save(doc).data) == _workbooks(data)      # (as it came in)
+    with _box("pptx", max_compression_ratio=5000) as box:                      # within them: written
+        session = box.session()
+        doc = session.open(data, "dots.pptx")
+        result = box.dispatch(session, "edit_chart", {"doc": doc, "target": target, **edit})
+        assert result.ok, (edit, result.error)
+        if edit in DATA_EDITS:
+            assert _workbooks(session.save(doc).data) != _workbooks(data)
+
+
 @pytest.mark.parametrize("kind", FORMATS)
 def test_the_readers_without_a_toolbox_hold_their_own_and_refuse_another_name(kind):
     import docx_agent.convert

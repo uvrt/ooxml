@@ -136,8 +136,9 @@ fn cells(columns: &[HelperColumn]) -> impl Iterator<Item = Cell> + '_ {
     })
 }
 
-/// The workbook without the helper cells `columns`; `None` where it cannot be opened (the
-/// edit then says so itself) or lacks the sheet.
+/// The workbook without the helper cells `columns`; `None` where it cannot be opened within
+/// `limits` (an edit of the data then says so itself, and one of the look leaves the workbook
+/// closed) or lacks the sheet.
 fn without_helpers(
     (bytes, limits): (&Arc<[u8]>, &Limits),
     sheet: &str,
@@ -175,7 +176,9 @@ fn with_helpers(
     sheet: &str,
     columns: &[HelperColumn],
 ) -> Result<Arc<[u8]>, GraphicError> {
-    // (as this edit has just written it: the limits were on what came in)
+    // Never a workbook as it came in and past the package's limits: the caller comes here only
+    // with what `without_helpers` opened within them (it gives `None` for any other, and then
+    // nothing is written), as it was or as this edit has written it since.
     let own = Limits {
         zip: ooxml_base::ZipLimits::unbounded(),
         ..Limits::default()
