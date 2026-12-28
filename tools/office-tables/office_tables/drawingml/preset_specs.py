@@ -28,7 +28,7 @@ Each entry is ``name -> (adjustments, guides, paths)``, holding the shape's ``a:
   ``("C", ...)``, ``("Z",)``.
 
 Nothing here is evaluated: ``crates/ooxml-drawingml/data/generate.py`` writes it, through
-:data:`~ooxml_common.drawingml.presets.PRESETS`, into the Rust preset table.
+:data:`~office_tables.drawingml.presets.PRESETS`, into the Rust preset table.
 """
 
 # fmt: off

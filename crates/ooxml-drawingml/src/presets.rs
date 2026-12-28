@@ -1,6 +1,6 @@
 //! Owns: every ECMA-376 preset geometry as data -- its adjustments with their defaults, its
 //! guides in evaluation order, its paths as written and its text rectangle -- read once
-//! from `data/presets.tsv`, which `data/generate.py` writes from ooxml-common's tables (one
+//! from `data/presets.tsv`, which `data/generate.py` writes from `tools/office-tables` (one
 //! source: the specification's `presetShapeDefinitions.xml`, compiled and pinned there) --
 //! and its connection sites (`a:cxnLst`), from `data/sites.tsv`, which
 //! `data/generate_sites.py` writes from pptx-agent 0.1's table of the same source; a site's

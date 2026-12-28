@@ -1,5 +1,5 @@
 //! Owns: the measured tables PowerPoint's text is measured with -- the face packs
-//! `data/faces-common.bin` (ooxml-common's `text.metrics.METRICS` and its OpenType kern classes,
+//! `data/faces-common.bin` (`office_tables.text.metrics.METRICS` and its OpenType kern classes,
 //! with each face's italic cuts) and `data/faces-office.bin` (the faces PowerPoint has, measured
 //! from their files, italic cuts included), both written by `tools/extract_font_metrics.py`, each
 //! face decoded when first asked for -- each face's

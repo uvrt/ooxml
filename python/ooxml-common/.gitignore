@@ -20,8 +20,7 @@ venv/
 .DS_Store
 .claude/
 
-# Licensed fonts, and anything that points at them.  The metric tables in
-# ooxml_common.text record measurements of Office faces; the files themselves are not
+# Licensed fonts, and anything that points at them.  The files are not
 # ours to redistribute and never enter this repository in any form.
 /tests/local-fonts/
 *.ttf

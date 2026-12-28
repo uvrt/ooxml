@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Measure Word's display names of its built-in styles, and its list separator, in one
-interface language: ``src/ooxml_common/stylenames.json`` (:mod:`ooxml_common.stylenames`).
+interface language: ``office_tables/stylenames.json``.
 
 Word for Mac is started with the language and region given (``open -a "Microsoft Word"
 --args -AppleLanguages (fr) -AppleLocale fr_FR``), opening a made-up empty document so it
@@ -11,8 +11,8 @@ international information list separator`` and saves the document.  The saved
 ``styles.xml`` says, by each style's size, which stored name (``w:name``) every display
 name belongs to.  Every document is closed without saving its changes, whatever happens.
 
-    python3 tools/word_style_names.py fr fr_FR [nl nl_NL ...]
-    python3 tools/word_style_names.py --saved answer.txt saved.docx nl nl_BE
+    python3 tools/office-tables/word_style_names.py fr fr_FR [nl nl_NL ...]
+    python3 tools/office-tables/word_style_names.py --saved answer.txt saved.docx nl nl_BE
 
 (``--saved``: a run's answer and saved document kept from an earlier run of the same
 script, read again.)
@@ -36,8 +36,7 @@ import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "src" / "ooxml_common" / "stylenames.json"
+OUT = Path(__file__).resolve().parent / "office_tables" / "stylenames.json"
 APP = "/Applications/Microsoft Word.app"
 GROUP = Path.home() / "Library" / "Group Containers" / "UBF8T346G9.Office"
 LOCK = GROUP / "word-oracle.lock"
@@ -232,7 +231,7 @@ def main(argv: list[str]) -> None:
         print(language, data["languages"][language]["list_separator"], len(data["languages"][language]["names"]))
     data["languages"] = dict(sorted(data["languages"].items()))
     data["measured"] = dict(sorted(data["measured"].items()))
-    OUT.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    OUT.write_text(json.dumps(data, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

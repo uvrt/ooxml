@@ -28,7 +28,7 @@ name: Rust
 # - `oracles`: tools/rust_oracles.py -- the XML writer and the package save against
 #   ooxml-edit 0.1's Python (frozen at tools/rust_oracles.py's REFERENCE) on every document
 #   of the repository;
-# - `presets`: ooxml-drawingml's preset table against ooxml-common's PRESETS (the DrawingML
+# - `presets`: ooxml-drawingml's preset table against tools/office-tables' PRESETS (the DrawingML
 #   and chart differentials against ooxml-common were retired in Phase 4: Rust is the truth,
 #   the frozen gates hold the 0.1 comparison);
 # - `data-bench`: ooxml-data's benchmark on a made-up 1M x 12 store (open, resident memory
@@ -488,10 +488,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      # The preset table in ooxml-drawingml equals ooxml-common's PRESETS.
+      # The preset table in ooxml-drawingml equals the measured tables' PRESETS (tools/office-tables).
       - name: Preset table is current
-        env:
-          PYTHONPATH: python/ooxml-common/src
         run: python crates/ooxml-drawingml/data/generate.py --check
 
   cargo-deny:

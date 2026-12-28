@@ -1,12 +1,12 @@
-//! The table equals ooxml-common's `stylenames.json`, its one source.
+//! The table equals `tools/office-tables`' `stylenames.json`, its one source.
 
 use serde_json::Value;
 
 #[test]
-fn the_table_is_ooxml_commons() {
+fn the_table_is_the_measured_one() {
     let path = concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../python/ooxml-common/src/ooxml_common/stylenames.json"
+        "/../../tools/office-tables/office_tables/stylenames.json"
     );
     let Ok(text) = std::fs::read_to_string(path) else {
         return; // Built outside the repository: nothing to compare with.

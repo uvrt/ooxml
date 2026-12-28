@@ -16,7 +16,7 @@ and dependencies), `CHANGELOG.md` (what changed in each version) and tests.
 | xlsx-agent | `xlsx_agent` | tools for reading, querying and editing Excel workbooks, for a model |
 | ooxml-edit | `ooxml_edit` | the editing layer and the tool plumbing (`Toolbox`, sessions) the agents share |
 | docx2svg | `docx2svg` | Word documents to SVG and PNG, page by page |
-| ooxml-common | `ooxml_common` | shared OOXML reading, units, fonts and text metrics |
+| ooxml-common | `ooxml_common` | what the Python packages share: regional settings (`Locale`), the font bundle's folder, units |
 | ooxml-core | `ooxml_core` | internal: the Rust core as a Python module. Reach it through ooxml-edit's `Toolbox` and docx2svg; never import it directly |
 | ooxml-fonts | `ooxml_fonts` | the open fonts (OFL) slides are drawn with, a dependency of ooxml-core |
 
@@ -96,7 +96,8 @@ To keep the docs true without upkeep:
   `tools/ci.py`. The release process is `tools/changelog.py`. Fonts for Word layout are in
   docx2svg's README. A generator of measured or compiled data lives in `tools/` of the
   crate whose data it writes (`crates/ooxml-fonts/tools`, `crates/ooxml-drawingml/tools`),
-  and its docstring says how to run it.
+  and its docstring says how to run it. The measured tables those data files are written
+  from are in [tools/office-tables](tools/office-tables/README.md).
 - **A package README says what the package is and what it is for, with an example.** What
   it supports in detail goes in its `SUPPORTED.md` or `docs/`, next to the tests that
   check it.

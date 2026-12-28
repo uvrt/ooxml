@@ -1,7 +1,7 @@
 //! Owns: text in a Microsoft symbol face drawn without the face (ooxml-common's
 //! `text.symbol_fonts`): which families are symbol faces ([`symbol_face`]), what each of
 //! their codes stands for in Unicode ([`to_unicode`], from `data/symbol-maps.tsv`, which
-//! `data/generate.py` writes from ooxml-common's tables: Unicode's own identification of
+//! `data/generate.py` writes from `tools/office-tables`: Unicode's own identification of
 //! every glyph, under the measured drawing preferences), a text translated
 //! ([`translate`]), the families that draw the result ([`FALLBACK_FAMILIES`]), and whether
 //! Office's copy of a face has a code's glyph (`has_symbol_code`, asked through

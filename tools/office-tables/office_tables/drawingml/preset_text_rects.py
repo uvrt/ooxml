@@ -2,16 +2,15 @@
 
 **Generated file -- do not edit.**  Regenerate with::
 
-    python3 tools/derive_preset_text_rects.py --source presetShapeDefinitions.xml
+    python3 tools/office-tables/derive_preset_text_rects.py --source presetShapeDefinitions.xml
 
 Source: ECMA-376 Part 1, 5th edition (December 2016), electronic addendum
 ``OfficeOpenXML-DrawingMLGeometries.zip`` -> ``presetShapeDefinitions.xml``
 SHA-256 ``2f7c868d857c1e3c4b5a6068759fe0e07d77ad58377a6618d1b02ba3507b6939``.  A definition without an ``a:rect`` is its whole box; ``upArrow``, which
 that file does not define, mirrors ``downArrow``"s (``SUPPLEMENTS`` in the tool).
 
-Each entry is ``name -> (l, t, r, b)``, evaluated against the preset"s guides in
-:data:`~ooxml_common.drawingml.presets.PRESETS` by
-:func:`~ooxml_common.drawingml.geometry.text_rect`.
+Each entry is ``name -> (l, t, r, b)``, to be evaluated against the preset"s guides in
+:data:`~office_tables.drawingml.presets.PRESETS`.
 """
 
 # fmt: off

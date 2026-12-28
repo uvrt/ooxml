@@ -3,7 +3,7 @@
 Back to the [README](../README.md).
 
 The `[fonts]` extra is the **`ooxml-fonts`** distribution: the OFL-licensed font
-files the metric tables were measured from (`python/ooxml-fonts`), which ooxml-core depends
+files slides are drawn with (`python/ooxml-fonts`), which ooxml-core depends
 on. `ooxml_common.fonts` finds it by import name alone. It is not on PyPI; install it from
 the checkout:
 
@@ -13,8 +13,9 @@ pip install -e ../ooxml-fonts
 
 The tests that need the files skip with a reason when it is absent.
 
-No Microsoft font file enters this repository in any form. The tables record
-measurements of those designs, which are facts; the files are not ours to redistribute.
+No Microsoft font file enters this repository in any form. The measured tables
+([tools/office-tables](../../../tools/office-tables/README.md)) record measurements of those
+designs, which are facts; the files are not ours to redistribute.
 
 ## An application's own font folders
 

@@ -1,6 +1,6 @@
 """Which kern pairs a line is laid out with: the OpenType feature, or the legacy table.
 
-The measurements are :mod:`ooxml_common.text.kerning`'s: PowerPoint charges a static
+The measurements are :mod:`office_tables.text.kerning`'s: PowerPoint charges a static
 face's legacy ``kern`` table and a variable face's ``GPOS``; Word, where a run kerns, the
 legacy table alone.  The tables carry both; a :class:`KerningSource` picks.
 """
@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import pytest
 
-from ooxml_common.text.kerning import KernPairs
-from ooxml_common.text.metrics import METRICS
+from office_tables.text.kerning import KernPairs
+from office_tables.text.metrics import METRICS
 
 
 @pytest.mark.parametrize("key", ["Aptos", "Aptos Display", "Cambria"])

@@ -1,8 +1,7 @@
-"""The font bundle, and the tables about the machine's own fonts.
+"""The font bundle: where its files are, and which families it supplies.
 
 :func:`bundle_dir` is where the ``ooxml-fonts`` distribution keeps its files, or ``None``
-when it is not installed; :data:`BUNDLED_FAMILIES` names the families it supplies, which
-:data:`ooxml_common.text.fontmap.SUBSTITUTIONS` resolves to themselves.
+when it is not installed; :data:`BUNDLED_FAMILIES` names the families it supplies.
 
 What the bundle contains
 ------------------------
@@ -29,15 +28,13 @@ character: 0 of 191 differ), so a host with ``fonts-liberation2`` is equally cor
 
 The right-hand column is also a legal *left*-hand column.  A deck may name Carlito or
 Liberation Serif directly -- LibreOffice writes the first, and ``fonts-croscore`` /
-``fonts-liberation2`` put both in front of Linux authors -- so every family here, and the
-three Liberation aliases, resolves through :data:`ooxml_common.text.fontmap.SUBSTITUTIONS` to
-itself.  It did not always: those names fell past the table to a per-character width
-guess, which is the same silent-wrong-widths failure this module exists to prevent,
-arriving from the other direction.
+``fonts-liberation2`` put both in front of Linux authors -- so the Rust core draws every
+family here, and the three Liberation aliases, as itself.
 
 Aptos, Microsoft's Office default since 2023, has **no** metric-compatible open clone, and
 neither, despite the universal claim, does Cambria: Caladea's advance widths run 4.5%
-narrow.  See :mod:`ooxml_common.text.fontmap` for what happens to those two.
+narrow.  The Rust core measures both with their own widths and draws them with Carlito and
+Caladea.
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
 //! Owns: which face an absent face is laid out with, and how good that substitute is --
 //! Word's pairs measured to the same metrics ([`WORD_SUBSTITUTES`]), the Office substitution
-//! table shared with PowerPoint (`data/substitutions.tsv`, ooxml-common's
-//! `fontmap.SUBSTITUTIONS`), the generic class of a face and the faces of each class
+//! table shared with PowerPoint (`data/substitutions.tsv`, from
+//! `office_tables.text.fontmap.SUBSTITUTIONS`), the generic class of a face and the faces of each class
 //! ([`GENERIC_FALLBACKS`]); docx2svg's `default_substitutes`, `face_class` and ooxml-common's
 //! `family_key`, `substitution_for` and `generic_family`.
 //!

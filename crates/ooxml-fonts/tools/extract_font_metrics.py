@@ -59,8 +59,8 @@ Usage::
     python3 crates/ooxml-fonts/tools/extract_font_metrics.py --write     # rewrite them
     python3 crates/ooxml-fonts/tools/extract_font_metrics.py --check -j1 # serially (default: every core)
 
-Needs fontTools, ooxml-common and ooxml-fonts (``pip install fonttools -e python/ooxml-common
--e python/ooxml-fonts``).  Dev-only: no package reads a font file at runtime for these
+Needs fontTools (``pip install fonttools``); the tables (``tools/office-tables``) and the font
+files (``python/ooxml-fonts``) are this checkout's.  Dev-only: no package reads a font file at runtime for these
 tables.  The Office faces are read through the local profile, ``font_profile.py`` beside
 this file.
 """
@@ -77,28 +77,13 @@ HERE = Path(__file__).resolve().parent
 #: The repository root.
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE))  # font_profile
-# So a source checkout works without `pip install -e python/ooxml-fonts`.
+# The files and tables of this checkout, whatever is installed.
 sys.path.insert(0, str(ROOT / "python" / "ooxml-fonts" / "src"))
+TABLES = ROOT / "tools" / "office-tables"
+sys.path.insert(0, str(TABLES))
 
-
-
-def _shared_source(module: str) -> Path:
-    """The file a module of ooxml-common was loaded from.
-
-    The tool writes into whichever ooxml-common this interpreter imports -- this checkout's,
-    installed with ``pip install -e python/ooxml-common``, which is the only install worth
-    ``--write``-ing.
-    """
-    import importlib.util
-
-    spec = importlib.util.find_spec(module)
-    if spec is None or not spec.origin:
-        raise SystemExit(f"{module} is not importable; pip install -e python/ooxml-common")
-    return Path(spec.origin)
-
-
-TARGET = _shared_source("ooxml_common.text.metrics")
-KERN_TARGET = _shared_source("ooxml_common.text.kerning")
+TARGET = TABLES / "office_tables" / "text" / "metrics.py"
+KERN_TARGET = TABLES / "office_tables" / "text" / "kerning.py"
 
 BEGIN = "# --- BEGIN GENERATED METRICS (tools/extract_font_metrics.py) ---"
 END = "# --- END GENERATED METRICS ---"
@@ -541,7 +526,7 @@ def classify_kern(pairs: dict[tuple[str, str], int]):
 
 def verify_kern(key: str, pairs: dict[tuple[str, str], int], classified) -> None:
     """Assert the class matrix reproduces the pair list exactly, in both directions."""
-    from ooxml_common.text.kerning import KernTable
+    from office_tables.text.kerning import KernTable
 
     left, right, matrix = classified
     table = KernTable(left=left, right=right, matrix=matrix)
@@ -576,15 +561,8 @@ def read_kern(regular: Path, bold: Path, bold_weight: int | None, index: int = 0
 
 def source_faces() -> dict[str, tuple[Path, Path, int | None]]:
     """Metrics key -> (regular file, bold file, weight to instance the bold at)."""
-    from ooxml_common.fonts import bundle_dir
+    from ooxml_fonts import FILES_DIR as bundle
 
-    bundle = bundle_dir()
-    if bundle is None:
-        raise SystemExit(
-            "the ooxml-fonts distribution is not importable, so there are no font\n"
-            "files to measure.  Install it from this checkout with\n"
-            "    pip install -e ../ooxml-fonts"
-        )
     return {
         "Carlito": (bundle / "Carlito-Regular.ttf", bundle / "Carlito-Bold.ttf", None),
         "Arimo": (bundle / "Arimo[wght].ttf", bundle / "Arimo[wght].ttf", 700),
@@ -840,8 +818,8 @@ MEASURED_ONLY = (
 #: each face's licence or copyright holder, version and source.
 #:
 #: Only Rust reads these tables, so they go to the face pack ``crates/ooxml-fonts/data/
-#: faces-office.bin`` (:data:`OFFICE_PACK`, ``facepack.py``) and not to ooxml-common's
-#: modules, which only the Python renderer reads: measured and emitted as the measured-only
+#: faces-office.bin`` (:data:`OFFICE_PACK`, ``facepack.py``) and not to
+#: ``office_tables``: measured and emitted as the measured-only
 #: faces are, then turned into rows by ``generate.py``'s ``face_rows``.
 OBSERVATIONS = ROOT / "crates/ooxml-oracle/powerpoint/observations"
 OPEN_LICENCES = {"ofl": "SIL Open Font License", "ubuntu": "Ubuntu Font Licence", "apache": "Apache License 2.0"}
@@ -854,7 +832,7 @@ def _office_faces() -> dict[str, str]:
     """Family -> its provenance note, for the faces PowerPoint has (:data:`OBSERVATIONS`), sorted."""
     import json
 
-    from ooxml_common.text.fontmap import substitution_for
+    from office_tables.text.fontmap import substitution_for
 
     found: dict[str, list] = {}
     record = {}
@@ -1044,11 +1022,7 @@ def build_cap_heights() -> str:
         for line in CAP_HEIGHTS.read_text(encoding="utf-8").splitlines():
             if line and not line.startswith("#"):
                 rows[line.split("\t", 1)[0]] = line
-    files: dict[str, tuple[Path, int]] = {}
-    try:
-        files.update({key: (entry[0], 0) for key, entry in source_faces().items()})
-    except SystemExit:
-        pass  # no bundle: the checked-in rows stand
+    files: dict[str, tuple[Path, int]] = {key: (entry[0], 0) for key, entry in source_faces().items()}
     for key, entry in [*measured_only_faces().items(), *office_face_files().items()]:
         files[key] = (entry[0], entry[3])
     for key, (path, index) in files.items():
@@ -1470,7 +1444,7 @@ def _line_gap_for(key: str, measured: dict[str, int]) -> int | None:
         return measured[key]
     if key not in LINE_GAP_SOURCES:
         return None  # caller keeps the face's own gap; see LINE_GAP_SOURCES.
-    from ooxml_common.text.metrics import METRICS as CURRENT
+    from office_tables.text.metrics import METRICS as CURRENT
 
     existing = CURRENT.get(key)
     return existing.line_gap if existing is not None else None
@@ -1553,7 +1527,7 @@ def _variable_for(key: str, measured: dict | None) -> bool:
     found = _legacy(measured, key)
     if found is not None:
         return found["variable"]
-    from ooxml_common.text.metrics import METRICS as CURRENT
+    from office_tables.text.metrics import METRICS as CURRENT
 
     existing = CURRENT.get(key)
     return bool(existing is not None and existing.variable)
@@ -1595,7 +1569,7 @@ def build_block(measured: dict | None = None) -> str:
 
 
 def build_kern_block(measured: dict | None = None) -> str:
-    """The ``KERNING`` table for ooxml-common's ``text/kerning.py``.
+    """The ``KERNING`` table for ``office_tables/text/kerning.py``.
 
     Faces that do not kern are simply absent, which is what ``_KERN.get`` in the metrics
     table expects.  The emitted source is executed and compared against the data it came
@@ -1652,7 +1626,7 @@ def build_legacy_block(measured: dict | None = None) -> str:
 
 
 def _verify_kern_block(block: str, tables: dict[str, dict], name: str = "KERNING") -> None:
-    from ooxml_common.text.kerning import KernTable
+    from office_tables.text.kerning import KernTable
 
     namespace: dict = {"KernTable": KernTable}
     exec(compile(block, "<kerning>", "exec"), namespace)
@@ -1673,7 +1647,7 @@ def _checked_in_kern(key: str, table_name: str = "KERNING") -> str | None:
     ``len(left class) * len(right class)`` pairs) rather than guessed at, so ``--check``
     stays green on a machine with no Office.
     """
-    from ooxml_common.text import kerning
+    from office_tables.text import kerning
 
     table = getattr(kerning, table_name).get(key)
     if table is None:
@@ -1703,7 +1677,7 @@ def _kern_pair_count(left, right, matrix) -> int:
 
 
 def _checked_in(key: str) -> dict:
-    from ooxml_common.text.metrics import METRICS as CURRENT
+    from office_tables.text.metrics import METRICS as CURRENT
 
     existing = CURRENT.get(key)
     if existing is None:
@@ -1730,15 +1704,6 @@ def splice(text: str, block: str, begin: str = BEGIN, end: str = END) -> str:
     start = text.index(begin) + len(begin)
     stop = text.index(end)
     return text[:start] + "\n\n" + block + "\n\n" + text[stop:]
-
-
-def _shown(target: Path) -> Path:
-    """``target`` relative to this checkout where it is inside it: ooxml-common may be
-    installed from another one."""
-    try:
-        return target.relative_to(ROOT)
-    except ValueError:
-        return target
 
 
 # --------------------------------------------------------------------------------------
@@ -1920,8 +1885,8 @@ COMMON_PACK = ROOT / "crates/ooxml-fonts/data/faces-common.bin"
 def build_common_faces(blocks: list[str], measured: dict | None = None) -> dict[str, list[str]]:
     """:data:`COMMON_PACK`'s faces, name -> rows, from the ``KERNING``, ``LEGACY_KERNING`` and
     ``METRICS`` blocks this run built (``blocks``, in that order), each with its italic part."""
-    from ooxml_common.text.kerning import KernTable
-    from ooxml_common.text.metrics import FontMetrics
+    from office_tables.text.kerning import KernTable
+    from office_tables.text.metrics import FontMetrics
 
     modules = _generator_modules()
     kerning, legacy, metrics = blocks
@@ -1940,8 +1905,8 @@ def build_office_faces(measured: dict | None = None) -> dict[str, list[str]]:
     measured as a measured-only face is, emitted as this tool emits a table and turned into
     ``generate.py``'s rows under its provenance; the packed rows where the local profile cannot
     supply the face (CI)."""
-    from ooxml_common.text.kerning import KernTable
-    from ooxml_common.text.metrics import FontMetrics
+    from office_tables.text.kerning import KernTable
+    from office_tables.text.metrics import FontMetrics
 
     modules = _generator_modules()
     checked = modules["facepack"].read(OFFICE_PACK)
@@ -2002,31 +1967,31 @@ def main() -> int:
     names = build_face_names()
     if not FACE_NAMES.exists() or FACE_NAMES.read_text(encoding="utf-8") != names:
         if args.write:
-            FACE_NAMES.write_text(names, encoding="utf-8")
-            print(f"wrote {_shown(FACE_NAMES)}")
+            FACE_NAMES.write_text(names, encoding="utf-8", newline="\n")
+            print(f"wrote {FACE_NAMES.relative_to(ROOT)}")
         else:
-            stale.append(_shown(FACE_NAMES))
+            stale.append(FACE_NAMES.relative_to(ROOT))
     caps = build_cap_heights()
     if not CAP_HEIGHTS.exists() or CAP_HEIGHTS.read_text(encoding="utf-8") != caps:
         if args.write:
-            CAP_HEIGHTS.write_text(caps, encoding="utf-8")
-            print(f"wrote {_shown(CAP_HEIGHTS)}")
+            CAP_HEIGHTS.write_text(caps, encoding="utf-8", newline="\n")
+            print(f"wrote {CAP_HEIGHTS.relative_to(ROOT)}")
         else:
-            stale.append(_shown(CAP_HEIGHTS))
+            stale.append(CAP_HEIGHTS.relative_to(ROOT))
     scripts = build_script_faces()
     if not sys.modules["facepack"].holds(SCRIPTS_PACK, scripts):
         if args.write:
             sys.modules["facepack"].write(SCRIPTS_PACK, scripts)
-            print(f"wrote {_shown(SCRIPTS_PACK)}")
+            print(f"wrote {SCRIPTS_PACK.relative_to(ROOT)}")
         else:
-            stale.append(_shown(SCRIPTS_PACK))
+            stale.append(SCRIPTS_PACK.relative_to(ROOT))
     for pack, faces in ((OFFICE_PACK, office), (COMMON_PACK, common)):
         if not sys.modules["facepack"].holds(pack, faces):
             if args.write:
                 sys.modules["facepack"].write(pack, faces)
-                print(f"wrote {_shown(pack)}")
+                print(f"wrote {pack.relative_to(ROOT)}")
             else:
-                stale.append(_shown(pack))
+                stale.append(pack.relative_to(ROOT))
     for key, files in sorted(KEPT.items()):
         print(f"kept {key}'s packed rows: its files are not on this Mac: "
               + ", ".join(str(path) for path in files), file=sys.stderr)
@@ -2036,10 +2001,10 @@ def main() -> int:
         if updated == current:
             continue
         if args.write:
-            target.write_text(updated, encoding="utf-8")
-            print(f"wrote {_shown(target)}")
+            target.write_text(updated, encoding="utf-8", newline="\n")
+            print(f"wrote {target.relative_to(ROOT)}")
         else:
-            stale.append(_shown(target))
+            stale.append(target.relative_to(ROOT))
 
     if args.write:
         return 0

@@ -140,6 +140,22 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(ci.PACKAGES["docx-agent"]["also_tests"], "crates/ooxml-oracle")
         self.assertTrue((ci.ROOT / "crates" / "ooxml-oracle" / "pytest.ini").is_file())
 
+    def test_a_measured_table_selects_its_tests_and_the_rust_job(self) -> None:
+        """tools/office-tables' tests run in ooxml-common's legs; the Rust tests read what the
+        generators write from it (and stylenames.json itself)."""
+        for path in ("tools/office-tables/office_tables/text/metrics.py", "tools/office-tables/tests/test_fonts.py",
+                     "tools/office-tables/office_tables/stylenames.json"):
+            out = _plan("pull_request", [path])
+            self.assertEqual(out["packages"], ["ooxml-common"], path)
+            self.assertIs(out["rust"], True, path)
+            self.assertIs(out["rust_presets"], True, path)
+        for crate in ("ooxml-fonts", "ooxml-drawingml", "ooxml-render", "ooxml-style-names"):
+            self.assertIn("ooxml-common", ci.affected([f"crates/{crate}/data/generate.py"]), crate)
+        folder = ci.ROOT / ci.PACKAGES["ooxml-common"]["also_tests"]
+        self.assertEqual(folder, ci.ROOT / ci.TABLES_PREFIX)
+        for name in ("pytest.ini", "ruff.toml", "mypy.ini"):
+            self.assertTrue((folder / name).is_file(), name)
+
     def test_docs_and_other_tools_run_nothing(self) -> None:
         for changed in (["docs/architecture/README.md"], ["README.md"], [".github/workflows/gates.yml"],
                         ["tools/gates.py", "tools/test_gates.py"], [".github/workflows/release.yml"]):
@@ -387,7 +403,8 @@ class RustPlanTest(unittest.TestCase):
             "crates/ooxml-word-model/src/markdown/stream/mod.rs": set(),
             "python/docx2svg/src/docx2svg/rust.py": set(),
             "python/ooxml-edit/src/ooxml_edit/opc.py": set(),
-            "python/ooxml-common/src/ooxml_common/x.py": {"presets"},
+            "python/ooxml-common/src/ooxml_common/x.py": set(),
+            "tools/office-tables/office_tables/drawingml/presets.py": {"presets"},
             "DEPENDENCIES.md": {"deny"},
             "python/xlsx-agent/pyproject.toml": {"deny"},
             "tools/audit_requirements.py": {"deny"},

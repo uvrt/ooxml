@@ -36,22 +36,10 @@ def _imports(path: Path) -> list[tuple[str, int]]:
 def test_the_package_has_the_modules_it_claims():
     names = {module.name for module in pkgutil.walk_packages([str(PACKAGE_DIR)], "ooxml_common.")}
     assert {
-        "ooxml_common.drawingml",
-        "ooxml_common.drawingml.pattern",
-        "ooxml_common.drawingml.preset_specs",
-        "ooxml_common.drawingml.preset_text_rects",
-        "ooxml_common.drawingml.presets",
         "ooxml_common.fonts",
         "ooxml_common.fonts.sfnt",
         "ooxml_common.locales",
         "ooxml_common.raster",
-        "ooxml_common.text",
-        "ooxml_common.text.fontmap",
-        "ooxml_common.text.kerning",
-        "ooxml_common.text.metrics",
-        "ooxml_common.text.recorded_symbol_faces",
-        "ooxml_common.text.symbol_fonts",
-        "ooxml_common.text.symbol_maps",
         "ooxml_common.units",
     } == names
 
@@ -85,6 +73,6 @@ def test_every_module_imports_without_a_consumer_installed(monkeypatch):
 
 
 def test_no_font_file_is_in_the_package():
-    """The tables are measurements; the files they were measured from are not ours."""
+    """Font files are ooxml-fonts' (the open ones); Microsoft's are not ours."""
     for suffix in ("*.ttf", "*.ttc", "*.otf", "*.woff", "*.woff2", "*.eot"):
         assert not list(PACKAGE_DIR.rglob(suffix))

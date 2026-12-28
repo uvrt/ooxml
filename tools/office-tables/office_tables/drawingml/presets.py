@@ -4,7 +4,7 @@
 
     python3 crates/ooxml-drawingml/tools/derive_preset_geometry.py --source presetShapeDefinitions.xml
 
-which writes :mod:`~ooxml_common.drawingml.preset_specs` and this file together, and whose
+which writes :mod:`~office_tables.drawingml.preset_specs` and this file together, and whose
 ``--check`` fails when either has drifted from what the source compiles to.
 
 Source: ECMA-376 Part 1, 5th edition (December 2016), electronic addendum
@@ -12,7 +12,7 @@ Source: ECMA-376 Part 1, 5th edition (December 2016), electronic addendum
 SHA-256 ``2f7c868d857c1e3c4b5a6068759fe0e07d77ad58377a6618d1b02ba3507b6939``, plus ``upArrow``, which that file does not define (it holds
 ``upDownArrow`` twice instead): ``SUPPLEMENTS`` in the tool says how it was written.
 
-:data:`~ooxml_common.drawingml.preset_specs.PRESET_SPECS` holds the presets the frozen
+:data:`~office_tables.drawingml.preset_specs.PRESET_SPECS` holds the presets the frozen
 pptx2svg drew *from the specification*, and ``OTHER_PRESET_SPECS`` the rest.
 :data:`PRESETS` is both tables, every name ``ST_ShapeType`` allows, in the same
 ``name -> (adjustments, guides, paths)`` form: what ``crates/ooxml-drawingml/data/generate.py``

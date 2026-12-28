@@ -8,7 +8,7 @@ over ``sample-cjk``'s fifteen lines, and 1.5% for a string of nothing but kerned
 early and then does it again on the next line.  ``text/wrap.py``'s
 ``WRAP_TOLERANCE_RATIO`` existed only to absorb it.
 
-Like :mod:`ooxml_common.text.metrics`, this is *generated* -- by ``crates/ooxml-fonts/tools/extract_font_metrics.py``
+Like :mod:`office_tables.text.metrics`, this is *generated* -- by ``crates/ooxml-fonts/tools/extract_font_metrics.py``
 from the same font files the rasteriser is handed -- and for the same reason: a hand-kept
 table drifts from the face silently.  **A kern value is a measurement, not font
 software**, which is the footing the Office faces' advance widths already stand on; no
@@ -19,7 +19,7 @@ Why a class matrix rather than a list of pairs
 
 A face carries thousands of kern pairs and this is source code a human reads, so the
 representation was measured before it was chosen.  Over the twenty face-and-weight tables
-below, restricted to the characters :mod:`ooxml_common.text.metrics` stores advances for:
+below, restricted to the characters :mod:`office_tables.text.metrics` stores advances for:
 
 =================================  =========================  ==========
 representation                     entries                    source
@@ -62,7 +62,7 @@ What is *not* here
 * **Chart text** does not consult this table: PowerPoint's chart engine lays its text
   out with plain advances and draws it kerned, which is measured on its own export.
 * **Cross-face pairs.**  Kerning is a property of one face, so a pair that straddles the
-  Latin/East-Asian split in :func:`ooxml_common.text.measure.is_cjk` -- where the two
+  Latin/East-Asian split (``ooxml-text``'s) -- where the two
   characters are measured from *different* tables -- gets none.  That is what a shaper
   does too: it breaks the run at the font boundary.
 
@@ -101,8 +101,8 @@ So the tables carry both: :data:`KERNING` the feature, as it always has, and
 :data:`LEGACY_KERNING` the legacy table of the face each entry stands for -- Calibri's
 for Carlito, Arial's for Arimo, Times New Roman's for Tinos, read where Office installs
 them, on the same footing as the Office faces' advance widths and line gaps.  A
-:class:`KerningSource` says which an application takes, and
-:class:`~ooxml_common.drawingml.rules.DrawingRules` carries one per application.  The
+:class:`KerningSource` says which an application takes; the Rust core's drawing rules
+(``crates/ooxml-render``) carry one per application.  The
 feature stays the shared default (:data:`FEATURE`): a caller that asks for nothing gets
 exactly the layout it always got.
 """
@@ -126,7 +126,7 @@ class KernTable:
     matrix: dict = field(default_factory=dict)
     #: Bold equivalents.  Empty for a face whose bold cut we do not measure, in which case
     #: :meth:`adjustment` falls back to the upright classes -- the same rule
-    #: :class:`~ooxml_common.text.metrics.FontMetrics` uses for advance widths.
+    #: :class:`~office_tables.text.metrics.FontMetrics` uses for advance widths.
     bold_left: tuple[str, ...] = ()
     bold_right: tuple[str, ...] = ()
     bold_matrix: dict = field(default_factory=dict)
@@ -151,7 +151,7 @@ class KernTable:
         Built lazily and cached on the instance: a deck touches two or three faces and
         the tables run to a few hundred classes each.  ``frozen=True``, so the cache goes
         in through ``__dict__`` the same way
-        :meth:`~ooxml_common.text.metrics.FontMetrics.bold_is_indistinguishable` does.
+        :meth:`~office_tables.text.metrics.FontMetrics.bold_is_indistinguishable` does.
         """
         slot = "_bold_index" if bold and self.bold_left else "_index_cache"
         cached = self.__dict__.get(slot)
@@ -172,7 +172,7 @@ def _invert(classes: tuple[str, ...]) -> dict[str, int]:
 @dataclass(frozen=True)
 class KernPairs:
     """A face's kern pairs as a plain mapping, built at run time from a file read in
-    place -- a deck's embedded face, an installed one (:mod:`ooxml_common.fonts.office`)
+    place -- a deck's embedded face, an installed one
     -- where :class:`KernTable`'s class matrix is a representation for source code.
 
     ``pairs`` maps the two characters, concatenated, to the adjustment in font units;
@@ -199,7 +199,7 @@ class KerningSource:
     docstring has the measurements).
 
     ``static`` is the table for a static face and ``variable`` for a variable one (a face
-    with an ``fvar`` table, :attr:`~ooxml_common.text.metrics.FontMetrics.variable`):
+    with an ``fvar`` table, :attr:`~office_tables.text.metrics.FontMetrics.variable`):
     each ``"feature"``, ``"legacy"`` or ``"none"`` (:data:`KERNING_TABLES`).
     """
 

@@ -1,6 +1,6 @@
 //! Owns: the two symbol faces Word lays out from integers recorded from its own copies
 //! where the machine has neither the face nor an embedded copy -- Symbol and Wingdings
-//! (ooxml-common's `text.recorded_symbol_faces`, written into `data/recorded-faces.tsv` by
+//! (`office_tables.text.recorded_symbol_faces`, written into `data/recorded-faces.tsv` by
 //! `data/generate.py`): their metrics, decorations and advances.
 //!
 //! Must not: draw (a recorded face has no outlines), or record anything new: the data is

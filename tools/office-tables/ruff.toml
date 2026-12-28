@@ -1,0 +1,5 @@
+# `ruff check .`: the rules of the Python packages (python/ooxml-common/pyproject.toml says why).
+target-version = "py311"
+
+[lint]
+select = ["F", "E9", "B006", "B008", "B012", "B015", "PLE"]

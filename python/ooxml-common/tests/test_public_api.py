@@ -1,7 +1,7 @@
 """The names the siblings import from ooxml-common: renaming one fails here.
 
 The siblings are the Python packages (``python/*``: their ``src``, ``tests`` and ``tools``)
-and the crates' generators and harness scripts (``crates/*``, named by crate).
+and the crates' harness scripts (``crates/*``, named by crate).
 ``USED_BY`` is that surface, each name with the siblings that import it;
 docs/used-by.md documents it, and ``test_the_documented_names_are_these`` holds the two to
 the same names.
@@ -24,17 +24,8 @@ SECTION = None
 
 #: module -> {name: the siblings that import it}.
 USED_BY: dict[str, dict[str, str]] = {
-    "ooxml_common.drawingml.pattern": {
-        "PRESET_CELLS": "ooxml-render",
-    },
-    "ooxml_common.drawingml.preset_text_rects": {
-        "PRESET_TEXT_RECTS": "ooxml-drawingml",
-    },
-    "ooxml_common.drawingml.presets": {
-        "PRESETS": "ooxml-drawingml",
-    },
     "ooxml_common.fonts": {
-        "bundle_dir": "docx-agent, ooxml-fonts",
+        "bundle_dir": "docx-agent, docx2svg",
     },
     "ooxml_common.fonts.sfnt": {
         "relabel": "docx-agent",
@@ -45,29 +36,6 @@ USED_BY: dict[str, dict[str, str]] = {
     },
     "ooxml_common.raster": {
         "RasterizerNotAvailable": "docx2svg",
-    },
-    "ooxml_common.text.fontmap": {
-        "SUBSTITUTIONS": "ooxml-fonts",
-        "substitution_for": "ooxml-fonts",
-    },
-    "ooxml_common.text.kerning": {
-        "KernTable": "ooxml-fonts",
-    },
-    "ooxml_common.text.metrics": {
-        "FontMetrics": "ooxml-fonts",
-        "METRICS": "ooxml-fonts",
-    },
-    "ooxml_common.text.recorded_symbol_faces": {
-        "ADVANCES": "ooxml-fonts",
-        "DECORATIONS": "ooxml-fonts",
-        "METRICS": "ooxml-fonts",
-    },
-    "ooxml_common.text.symbol_fonts": {
-        "PREFERRED": "ooxml-fonts",
-        "SYMBOL_FACES": "ooxml-fonts",
-    },
-    "ooxml_common.text.symbol_maps": {
-        "MAPS": "ooxml-fonts",
     },
 }
 

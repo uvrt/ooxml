@@ -15,9 +15,8 @@ read their settings from pyproject.toml. A finding is fixed, not silenced: a `# 
 
 Tests that need the OFL font files (`ooxml-fonts`, from python/ooxml-fonts) or fonts
 installed by Microsoft Office skip with a reason when they are absent; CI runs without
-them. The oracle measurements behind the tables (PowerPoint and Word output) are taken on
-a local machine with Office (the generators under `crates/*/tools`, docx2svg's probes),
-never on CI.
+them. The measured tables and their tests are in
+[tools/office-tables](../../tools/office-tables/README.md).
 
 ## The goldens
 

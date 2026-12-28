@@ -1,6 +1,6 @@
 //! Word's built-in style names in the languages Word speaks, and a field's style name found
-//! by them (docs/architecture/README.md, section 3; layer 1): ooxml-common's `stylenames`,
-//! its measured table (`stylenames.json`) written into `data/style-names.tsv` by
+//! by them (docs/architecture/README.md, section 3; layer 1): the
+//! measured table (`tools/office-tables`, `stylenames.json`) written into `data/style-names.tsv` by
 //! `data/generate.py`.
 //!
 //! A field that names a style -- a table of contents' `\t "Kop 2;1"`, `STYLEREF "Titel"`
