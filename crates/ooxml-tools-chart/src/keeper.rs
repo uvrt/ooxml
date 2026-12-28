@@ -63,12 +63,12 @@ impl<'p> Keeper<'p> {
                     let bytes = self.package.read(&part)?.ok_or_else(|| GraphicError::no_part(&part))?;
                     // ooxml-edit words a workbook it cannot open with the exception's text
                     let writer = WorkbookWriter::open(bytes, self.package.limits()).map_err(|error| {
-                        not_supported(if past_limits(&error) {
-                            "an embedded workbook past the application's limits (max_parts, \
-                             max_uncompressed_bytes, max_compression_ratio)"
-                        } else {
-                            "an embedded workbook that cannot be read"
-                        })
+                        if past_limits(&error) {
+                            return not_supported(
+                                "an embedded workbook past max_parts, max_uncompressed_bytes or max_compression_ratio",
+                            );
+                        }
+                        not_supported("an embedded workbook that cannot be read")
                     })?;
                     self.workbook = Some((part, writer));
                 }

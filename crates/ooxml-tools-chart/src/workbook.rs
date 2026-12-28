@@ -95,12 +95,12 @@ pub(crate) fn workbook_values(
         .ok_or(Unreadable("edit_chart read: an embedded workbook that cannot be read"))?;
     // (a package within the package: held to the limits the document was opened with)
     let workbook = Workbook::open(bytes, package.limits()).map_err(|error| {
-        Unreadable(if past_limits(&error) {
-            "edit_chart read: an embedded workbook past the application's limits (max_parts, \
-             max_uncompressed_bytes, max_compression_ratio)"
-        } else {
-            "edit_chart read: an embedded workbook that cannot be read"
-        })
+        if past_limits(&error) {
+            return Unreadable(
+                "edit_chart read: an embedded workbook past max_parts, max_uncompressed_bytes or max_compression_ratio",
+            );
+        }
+        Unreadable("edit_chart read: an embedded workbook that cannot be read")
     })?;
     let reader = Reader { workbook: &workbook };
     let mut categories: Option<Value> = None;
