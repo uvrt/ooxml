@@ -18,6 +18,7 @@ use ooxml_opc::Package;
 use ooxml_session::{store_error, PartChange, PartContent};
 use ooxml_store::{Caller, Command, Error, OpTxn, Snapshot, Store, Txn};
 use ooxml_tools::{Meanwhile, ToolError};
+use ooxml_tools_slides::checks::Told;
 use ooxml_tools_slides::edit::Reads;
 use ooxml_tools_slides::edit::{Content, Working};
 use ooxml_tools_slides::{DeckEdit, DeckEditor, Edited};
@@ -30,6 +31,10 @@ use std::time::Duration;
 
 /// Where a deck's edit errors say they came from.
 const WHERE: &str = "session-slides:editor";
+
+/// What an edit says beside its out: the slide numbers by reference it kept current, and what its
+/// reply tells.
+type Beside = (Vec<Value>, Vec<Told>);
 
 /// The versions one call's edits made.
 #[derive(Debug, Clone)]
@@ -49,6 +54,8 @@ pub(crate) struct Made {
     /// The slide numbers by reference its edits kept current, as their net
     /// (`ooxml_tools_slides::slide_refs::merged`).
     pub(crate) renumbered: Vec<Value>,
+    /// What the call's reply tells itself (`ooxml_tools_slides::edit::Working::tells`).
+    pub(crate) told: Vec<Told>,
 }
 
 /// A deck's editor for one call.
@@ -110,7 +117,7 @@ impl CallEditor<'_> {
             Some(txn) => txn
                 .with::<DeckDoc, _>(|tx, current| {
                     let before = tx.len();
-                    let (out, renumbered) = tx.run_op(commit)?;
+                    let (out, beside) = tx.run_op(commit)?;
                     if tx.len() == before {
                         return Ok((out, None));
                     }
@@ -119,17 +126,17 @@ impl CallEditor<'_> {
                     let step = (previous, Arc::clone(current));
                     Ok((
                         out,
-                        Some(self.made(step, true, (Duration::ZERO, Duration::ZERO), renumbered)),
+                        Some(self.made(step, true, (Duration::ZERO, Duration::ZERO), beside)),
                     ))
                 })
                 .unwrap_or_else(|| Err(Refused::Store(Error::<DeckDoc>::NotHeld)))
                 .map_err(Refused::into_tool)?,
             None => {
                 let done = self.store.run(self.caller, commit).map_err(Refused::into_tool)?;
-                let (out, renumbered) = done.out;
+                let (out, beside) = done.out;
                 let made = done.previous.filter(|_| done.changed).map(|previous| {
                     let timing = (done.timing.held, done.timing.waited);
-                    self.made((previous, done.version), false, timing, renumbered)
+                    self.made((previous, done.version), false, timing, beside)
                 });
                 (out, made)
             }
@@ -142,13 +149,13 @@ impl CallEditor<'_> {
     }
 
     /// The call's versions with the edit that went from `previous` to `version` added
-    /// (`renumbered`: the slide numbers by reference it kept current).
+    /// (`renumbered`: the slide numbers by reference it kept current; `told`: what its reply tells).
     fn made(
         &self,
         (previous, version): (Snapshot<DeckDoc>, Snapshot<DeckDoc>),
         batch: bool,
         (held, waited): (Duration, Duration),
-        renumbered: Vec<Value>,
+        (renumbered, told): Beside,
     ) -> Made {
         let so_far = self
             .made
@@ -160,6 +167,7 @@ impl CallEditor<'_> {
         match so_far {
             Some(m) => Made {
                 last: version,
+                told: [m.told, told].concat(),
                 held: m.held + held,
                 waited: m.waited + waited,
                 renumbered: ooxml_tools_slides::slide_refs::merged(m.renumbered, renumbered),
@@ -173,6 +181,7 @@ impl CallEditor<'_> {
                 held,
                 waited,
                 renumbered,
+                told,
             },
         }
     }
@@ -216,15 +225,14 @@ impl Refused {
 }
 
 impl Command<DeckDoc> for Commit<'_> {
-    /// The edit's out and the slide numbers by reference it kept current.
-    type Out = (Value, Vec<Value>);
+    type Out = (Value, Beside);
     type Error = Refused;
 
     fn validate(&self, _doc: &DeckDoc) -> Result<(), Refused> {
         Ok(())
     }
 
-    fn prepare(&self, tx: &mut Txn<'_, DeckDoc>) -> Result<(Value, Vec<Value>), Refused> {
+    fn prepare(&self, tx: &mut Txn<'_, DeckDoc>) -> Result<(Value, Beside), Refused> {
         let doc = tx.doc();
         crate::addresses::in_flight(doc.given(), self.sent).map_err(Refused::Tool)?;
         // the parts as the edit reads them, which its patches are made on
@@ -278,7 +286,7 @@ impl Command<DeckDoc> for Commit<'_> {
             // kept should the call's batch be refused: an id drawn is never drawn again
             tx.keep(DeckChange::Seen(writes.drawn))?;
         }
-        Ok((out, writes.renumbered))
+        Ok((out, (writes.renumbered, writes.told)))
     }
 }
 

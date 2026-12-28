@@ -4,8 +4,10 @@
 //!
 //! Must not: lay text out (`words` holds what the layout said) or change what is made.
 
+use super::once::{self, Edge};
 use super::words::Words;
 use super::{bounds, Box4, Kind, Node};
+use crate::checks::Told;
 use ooxml_drawingml::svg_design::{Form, Overflow, Shape};
 use ooxml_tools::refs::fold_ref;
 use serde_json::{json, Map, Value};
@@ -18,7 +20,7 @@ const EDGES: usize = 12;
 /// The characters of a text that name it.
 const SHOWN: usize = 24;
 /// How far past an edge an eye sees, points.
-const SEEN: f64 = 0.5;
+pub(super) const SEEN: f64 = 0.5;
 
 /// The shapes made, a group before its members, and how the reply names them.
 pub(super) struct Listing<'n> {
@@ -26,7 +28,7 @@ pub(super) struct Listing<'n> {
     address: &'n dyn Fn(&Node) -> String,
     /// Each shape's ref, by its address.
     refs: HashMap<String, String>,
-    edges: Vec<Value>,
+    edges: Vec<Edge<'n>>,
 }
 
 impl<'n> Listing<'n> {
@@ -35,6 +37,7 @@ impl<'n> Listing<'n> {
         refs: &Map<String, Value>,
         address: &'n dyn Fn(&Node) -> String,
         slide: (f64, f64),
+        overflow: &[Overflow],
     ) -> Listing<'n> {
         let mut named = HashMap::new();
         for (name, at) in refs {
@@ -42,11 +45,13 @@ impl<'n> Listing<'n> {
                 named.entry(at.to_owned()).or_insert_with(|| format!("${name}"));
             }
         }
+        let mut edges = edges(all, slide, address);
+        edges.retain(|edge| !once::by_overflow(edge, overflow));
         Listing {
             all,
             address,
             refs: named,
-            edges: edges(all, slide, address),
+            edges,
         }
     }
 
@@ -75,7 +80,7 @@ impl<'n> Listing<'n> {
     }
 
     pub(super) fn edges(&self) -> Value {
-        let listed: Vec<Value> = self.edges.iter().take(EDGES).cloned().collect();
+        let listed: Vec<Value> = self.edges.iter().take(EDGES).map(|e| e.said.clone()).collect();
         if listed.is_empty() {
             Value::Null
         } else {
@@ -86,6 +91,16 @@ impl<'n> Listing<'n> {
     pub(super) fn edges_left_out(&self) -> Value {
         let more = self.edges.len().saturating_sub(EDGES);
         Some(more).filter(|n| *n > 0).map_or(Value::Null, Value::from)
+    }
+
+    /// The collisions that `overflow` and the edges listed tell.
+    pub(super) fn told(&self, overflow: &[Overflow]) -> Vec<Told> {
+        once::told(
+            self.all,
+            overflow,
+            self.edges.split_at(EDGES.min(self.edges.len())),
+            self.address,
+        )
     }
 
     fn row(&self, node: &Node) -> Value {
@@ -205,7 +220,7 @@ fn holds_text(shape: &Shape) -> bool {
 /// left, at its middle to the nearer. Near is within half a letter's size of the edge and half the
 /// margin the text has at its other side: a small margin that is the same on both sides is meant.
 /// Text that wraps grows down, and is told only once past. Past the slide is `checks.off_slide`.
-fn edges(all: &[&Node], slide: (f64, f64), address: &dyn Fn(&Node) -> String) -> Vec<Value> {
+fn edges<'n>(all: &[&'n Node], slide: (f64, f64), address: &dyn Fn(&Node) -> String) -> Vec<Edge<'n>> {
     let boxes: Vec<Box4> = all.iter().map(|n| bounds(n)).collect();
     let mut out = Vec::new();
     for (at, node) in all.iter().enumerate() {
@@ -260,7 +275,13 @@ fn edges(all: &[&Node], slide: (f64, f64), address: &dyn Fn(&Node) -> String) ->
             }
             entry.insert(said.0.to_owned(), tenths(said.1));
         }
-        out.push(entry);
+        out.push(Edge {
+            text: node,
+            form: form.map(|(form, _)| form),
+            down: wraps,
+            past: (said.0 == "past").then_some(said.1),
+            said: entry,
+        });
     }
     out
 }

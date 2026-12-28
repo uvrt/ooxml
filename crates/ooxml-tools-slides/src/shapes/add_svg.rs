@@ -9,18 +9,21 @@
 //! change anything the slide has.
 
 mod listing;
+mod once;
 mod paint;
 mod words;
 
 use crate::args::{AddSvg, AddSvgText};
 use crate::call::DeckCall;
-use crate::checks::Measuring;
+use crate::checks::{Measuring, Told};
 use crate::edit::{DeckEdit, Working};
 use crate::place::{host_at, Host};
 use crate::shapes::add_shape::theme_of;
 use crate::shapes::set_shape::nv_tag;
 use ooxml_drawingml::freeform::Freeform;
-use ooxml_drawingml::svg_design::{self, turned_box, Alt, Design, Form, Item, Made, Note, Overflow, Shape, TextBlock};
+use ooxml_drawingml::svg_design::{
+    self, turned_box, Alt, Design, Form, Item, Made, Note, Overflow, Place, Shape, TextBlock,
+};
 use ooxml_drawingml::svg_picture::{looks_like_svg, parse_svg, SVG_NS};
 use ooxml_slides::new_parts::default_language;
 use ooxml_slides::new_shapes::{default_name, group, shape_name, with_shapes_added, FREEFORM_NAME, TEXT_BOX_NAME};
@@ -167,6 +170,8 @@ struct Node {
     /// Its alternative text.
     alt: Alt,
     kind: Kind,
+    /// The groups that placed it.
+    place: Place,
 }
 
 #[derive(Debug, Clone)]
@@ -230,7 +235,7 @@ impl DeckEdit for SvgEdit<'_> {
         let apart = self.args.text == Some(AddSvgText::Separate);
         let (nodes, stayed) = words::settled(working, nodes, slide, apart, &trial)?;
         self.put(working, &host, &before, &nodes)?;
-        Ok(said(
+        let (out, told) = said(
             (&self.args.doc, &host),
             &nodes,
             (notes, overflow),
@@ -238,7 +243,9 @@ impl DeckEdit for SvgEdit<'_> {
             &names,
             stayed,
             slide,
-        ))
+        );
+        working.tells(told);
+        Ok(out)
     }
 }
 
@@ -434,6 +441,7 @@ fn numbered(items: Vec<Item>, ids: &mut impl Iterator<Item = u64>, names: &mut N
             ids: item.ids,
             alt: item.alt,
             kind,
+            place: item.place,
         });
     }
     out
@@ -526,7 +534,7 @@ fn tallied(all: &[&Node]) -> String {
     made
 }
 
-/// What the reply says of `nodes`, made on `host`.
+/// What the reply says of `nodes`, made on `host`, and the collisions that tells.
 fn said(
     (doc, host): (&str, &Host),
     nodes: &[Node],
@@ -535,7 +543,7 @@ fn said(
     names: &Names,
     stayed: words::Stayed,
     slide: (f64, f64),
-) -> Value {
+) -> (Value, Vec<Told>) {
     let mut all = Vec::new();
     every(nodes, &mut all);
     let made = tallied(&all);
@@ -559,7 +567,7 @@ fn said(
         ));
     }
     let apart: Map<String, Value> = stayed.into_iter().map(|(why, n)| (why.to_owned(), json!(n))).collect();
-    let list = listing::Listing::of(&all, &refs, &address, slide);
+    let list = listing::Listing::of(&all, &refs, &address, slide, &overflow);
     let mut out = json!({
         "tally": made,
         "created": all.iter().map(|n| address(n)).collect::<Vec<_>>(),
@@ -580,7 +588,7 @@ fn said(
     if let Some(object) = out.as_object_mut() {
         object.retain(|_, v| !v.is_null() && v.as_object().is_none_or(|o| !o.is_empty()));
     }
-    out
+    (out, list.told(&overflow))
 }
 
 /// The first of `each`, and how many more there are.

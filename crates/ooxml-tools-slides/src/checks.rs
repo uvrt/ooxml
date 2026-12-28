@@ -607,6 +607,7 @@ pub fn deck_checks(
         text: minimums,
         contrast: None,
         before: None,
+        told: &[],
     };
     deck_checks_of(deck, (touched, touched), measuring, minimums, checked)
 }
@@ -621,6 +622,8 @@ pub struct Minimums<'a> {
     /// The deck before the call: what its charts showed already is not told again (`None`: all is
     /// told).
     pub before: Option<Before<'a>>,
+    /// What the call's reply tells itself, not said again.
+    pub told: &'a [Told],
 }
 
 /// [`deck_checks`], with the text the call left hard to read (`contrast`), and the words cut in two (`broken_word`) told only of `wrote`: the shapes and cells
@@ -635,6 +638,7 @@ pub fn deck_checks_of(
         text: minimums,
         contrast,
         before,
+        told: said,
     }: Minimums<'_>,
     (validate, renumbered): (&Validation, &[Value]),
 ) -> Map<String, Value> {
@@ -687,7 +691,8 @@ pub fn deck_checks_of(
             labels: true,
             before,
         };
-        if let Some(measured) = measure(deck, entry, &asked, told.as_mut()) {
+        if let Some(mut measured) = measure(deck, entry, &asked, told.as_mut()) {
+            measured.leave_out(said);
             facts.add(&measured);
             facts.labels.add(&measured.labels, chart_labels::slide_size(deck));
             layout.push((entry.id, measured.layout));
@@ -1041,6 +1046,8 @@ fn row_slack_json(shape: Value, table: &RowSlack) -> Value {
     Value::Object(entry)
 }
 
+pub use told::Told;
+
 mod broken;
 pub(crate) mod chart_labels;
 mod charts;
@@ -1051,6 +1058,7 @@ mod layout;
 mod no_bold;
 pub(crate) mod room;
 mod text_facts;
+mod told;
 pub(crate) mod typefaces;
 
 #[cfg(test)]

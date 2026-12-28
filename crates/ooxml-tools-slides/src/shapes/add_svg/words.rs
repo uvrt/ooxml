@@ -13,7 +13,7 @@ use super::paint::Unnamed;
 use super::{bounds, Box4, Kind, Node};
 use crate::edit::Working;
 use crate::text::spec::with_lines;
-use ooxml_drawingml::svg_design::{Alt, Form, Measured, Shape, TextBlock};
+use ooxml_drawingml::svg_design::{Alt, Form, Measured, Place, Shape, TextBlock};
 use ooxml_drawingml::text_format::{FrameFormat, ParagraphFormat, RunFormat};
 use ooxml_slides::new_shapes::{text_box, Autofit, NewShape};
 use ooxml_slides_layout::fit::TextFit;
@@ -313,6 +313,7 @@ pub(super) fn sized(
         ids: Vec::new(),
         alt: Alt::default(),
         kind: Kind::Text(Words::new(block.clone())),
+        place: Place::default(),
     };
     let mut nodes = dressed((last + 1..).zip(blocks).map(node).collect());
     measured(working, &mut nodes, trial)?;

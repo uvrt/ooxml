@@ -571,6 +571,10 @@ id = "structured-problems-2026-11-25"
 reason = "one problems shape across the tools; the user's decision"
 
 [[decision]]
+id = "svg-overflow-told-once-2026-12-28"
+reason = "ppt_add_svg's reply tells one overflow once: overflow stays; an edges entry of a text past the own panel of that group, no further than the group is short, goes; so does a collision of a text with the edge that either tells, and with a text beside the group that a larger group would move away; what runs out another way, over a text placed by hand or past a round form stays, for a line too many costs less than a fault not seen; the pairs end with that reply: check, a batch's checks and the next call tell them; its definition is unchanged; lane once, main's ruling"
+
+[[decision]]
 id = "svg-paint-2026-12-25"
 reason = "ppt_add_svg paints as PowerPoint draws what the SVG says, measured on screen (powerpoint/observations/svg-paint.json): one dash on a circle or ellipse an arc, other dashes a:custDash, a gradient on an outline, a radial gradient's middle, focus and radius by a:fillToRect and a:tileRect, a blur alone a soft edge on a larger shape; line.color of ppt_add_shape, ppt_set_shape and ppt_add_connector takes several colours, 'a > b', a gradient along the line, and reads back so; slides draw a path gradient's a:tileRect, and a soft edge on a small shape by moving its outline in first; production round 79, main's approval"
 

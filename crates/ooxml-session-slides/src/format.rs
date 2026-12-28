@@ -39,7 +39,7 @@ use ooxml_store::{Caller, OpTxn, Store};
 use ooxml_tools::problems::Validation;
 use ooxml_tools::roles::HostFacts;
 use ooxml_tools::{CallEnv, Holding, OpEffects, Tool, ToolError, ToolResult};
-use ooxml_tools_slides::checks::slide_id_of;
+use ooxml_tools_slides::checks::{slide_id_of, Told};
 use ooxml_tools_slides::{clock_at, DeckEdit, DeckEditor, Edited, FIND_ASSET};
 use serde_json::{Map, Value};
 use std::any::Any;
@@ -477,6 +477,7 @@ impl SlidesDoc {
     /// tool: `ooxml_tools_slides::checks`), date fields laid out at the call's date (one for
     /// the whole call, #528; the epoch where the context names none, as a call's).
     /// `renumbered`: the slide numbers by reference the call kept current (`slide_numbers`);
+    /// `told`: what its reply tells already;
     /// `wrote`: the shapes, cells and new slides whose words cut in two are told (`broken_word`);
     /// `before`: the deck before the call and what the call changed of it, which its text's contrast
     /// is told against (`None`: it changed nothing, or there is no minimum); `earlier`: the version
@@ -484,7 +485,7 @@ impl SlidesDoc {
     fn checks_of(
         &self,
         deck: &Deck,
-        renumbered: &[Value],
+        (renumbered, told): (&[Value], &[Told]),
         (touched, wrote): (&[String], &[String]),
         before: Option<(&Deck, &[Entry])>,
         earlier: Option<&AnyVersion>,
@@ -514,6 +515,7 @@ impl SlidesDoc {
                 wide,
             }),
             before: Some(&earlier),
+            told,
         };
         ooxml_tools_slides::checks::deck_checks_of(deck, (touched, wrote), measuring, minimums, checked)
     }
@@ -527,6 +529,9 @@ struct Renumbered {
     slides: Vec<String>,
     /// The version before it.
     before: AnyVersion,
+    /// What its reply tells itself. It ends here: [`FormatDoc::checks`] reads it for this call's
+    /// reply, a batch's checks and a `check` measure all.
+    told: Vec<Told>,
 }
 
 /// The slides whose look `entries` changed -- their own, or a layout's, a master's or a theme's that
@@ -809,6 +814,7 @@ impl FormatDoc for SlidesDoc {
                 numbers: made.renumbered,
                 slides,
                 before: from,
+                told: made.told,
             })),
             lock: LockSpent {
                 held: made.held,
@@ -863,6 +869,7 @@ impl FormatDoc for SlidesDoc {
     ) -> Option<Map<String, Value>> {
         let made = made.and_then(|m| m.downcast_ref::<Renumbered>());
         let (numbers, slides) = made.map_or((&[][..], &[][..]), |m| (&m.numbers, &m.slides));
+        let told = made.map_or(&[][..], |m| &m.told);
         // a slide it only moved or styled holds words that were cut before it
         let wrote = touched.iter().filter(|a| !is_slide(a) || slides.contains(a));
         let wrote: Vec<String> = wrote.cloned().collect();
@@ -873,7 +880,7 @@ impl FormatDoc for SlidesDoc {
             Ok(deck) => {
                 let entries = before.as_ref().map(|then| ooxml_slides::touched::touched(then, &deck));
                 let before = before.as_ref().zip(entries.as_deref());
-                self.checks_of(&deck, numbers, (touched, &wrote), before, earlier, context)
+                self.checks_of(&deck, (numbers, told), (touched, &wrote), before, earlier, context)
             }
             Err(error) => self.unreadable_checks(&error),
         })
@@ -928,7 +935,7 @@ impl FormatDoc for SlidesDoc {
         let changed = then.as_ref().zip(entries.as_deref());
         Some(self.checks_of(
             &now,
-            renumbered.unwrap_or_default(),
+            (renumbered.unwrap_or_default(), &[]),
             (&touched, &wrote),
             changed,
             before,
@@ -948,6 +955,8 @@ impl FormatDoc for SlidesDoc {
                 numbers: ooxml_tools_slides::slide_refs::merged(earlier.numbers.clone(), now.numbers.clone()),
                 slides: earlier.slides.iter().chain(&now.slides).cloned().collect(),
                 before: earlier.before.clone(),
+                // (a later op may have moved what an earlier one told of)
+                told: Vec::new(),
             }),
             _ => later,
         }
