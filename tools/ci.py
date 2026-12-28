@@ -44,7 +44,8 @@ differences live here and nowhere else:
     python tools/ci.py build-check PACKAGE
         The build job's checks: the version agrees with CHANGELOG.md and the changelog
         fragments (tools/changelog.py check), then ruff, and mypy where the package type checks,
-        at the versions its dev extra pins (installed here).
+        at the versions its dev extra pins (installed here); the same for its ``also_tests``
+        folder where that has a ruff.toml (tools/office-tables).
 
 Standard library only, Python 3.11+.
 """
@@ -99,10 +100,14 @@ FONTS_PREFIX = "python/ooxml-fonts/"
 #: The Excel oracle's driver (Phase 4 F0: moved out of xlsx-agent's tests; the E lanes measure with it):
 #: a change to it, or to what it shares with the other Office oracles, is xlsx-agent's.
 EXCEL_ORACLE_PREFIXES = ("crates/ooxml-oracle/excel/", "crates/ooxml-oracle/shared/")
-#: The generators of ooxml-common's measured and compiled tables (crates/ooxml-fonts/tools,
-#: crates/ooxml-drawingml/tools) and the font crate's data they also write: ooxml-common's
-#: tests/test_generators.py re-runs them.
-GENERATOR_PREFIXES = ("crates/ooxml-fonts/tools/", "crates/ooxml-fonts/data/", "crates/ooxml-drawingml/tools/")
+#: The measured tables the crates' data is written from (tools/office-tables), the generators that
+#: write either, and what they write: the tables' tests re-run the generators, in ooxml-common's
+#: legs (its ``also_tests``), so a change to any of these selects those legs.
+TABLE_TESTS = "office-tables tests"
+TABLES_PREFIX = "tools/office-tables/"
+TABLE_TEST_PREFIXES = (TABLES_PREFIX, "crates/ooxml-fonts/tools/", "crates/ooxml-fonts/data/",
+                       "crates/ooxml-drawingml/tools/", "crates/ooxml-drawingml/data/",
+                       "crates/ooxml-render/data/", "crates/ooxml-style-names/data/")
 
 #: The Rust core's crates behind a facade package's tools: a change to their code (a module
 #: input, not their own tests) selects that package's suite on a pull request, beside the
@@ -122,10 +127,11 @@ FACADE_CRATES = {
 #: any event (_select).
 PACKAGES: dict[str, dict] = {
     "ooxml-common": {
-        # The font bundle (FONTS), for tests/test_fonts.py.  (ooxml-edit, which needs ooxml-core
-        # since Phase 3 E2, is not installed: ooxml-edit's own tests/test_dates_common.py holds
-        # it to this package's tables.)
-        "uses": ["ooxml-common", FONTS],
+        # The font bundle (FONTS), for tests/test_fonts.py.
+        "uses": ["ooxml-common", FONTS, TABLE_TESTS],
+        # The measured tables' tests (TABLE_TESTS), run after the suite, GIL legs only; its lint
+        # and type check run in the build job.
+        "also_tests": "tools/office-tables",
         "siblings": [FONTS],
         "extras": "dev",
         "pytest": [],
@@ -281,7 +287,7 @@ BINDING_PREFIXES = ("python/ooxml-core/", "crates/python/", "crates/ooxml-python
 #: (RUST_REFERENCE).  The lints, the dependency policy, the fuzz targets and xtask's code
 #: generation run rust.yml only.
 RUST_PREFIXES = RUST_WORKSPACE + ("crates/", "python/ooxml-core/", FONTS_PREFIX, "rustfmt.toml", "clippy.toml", "deny.toml",
-                                  "DEPENDENCIES.md", "fuzz/", "xtask/")
+                                  "DEPENDENCIES.md", "fuzz/", "xtask/", TABLES_PREFIX)
 RUST_REFERENCE = ("ooxml-common", "ooxml-edit", "docx2svg", "docx-agent")
 
 
@@ -299,8 +305,8 @@ def _units(path: str) -> set[str]:
         units.add(HOST_GOLDENS)
     if path.startswith(EXCEL_ORACLE_PREFIXES):
         units.add("xlsx-agent")
-    if path.startswith(GENERATOR_PREFIXES):
-        units.add("ooxml-common")
+    if path.startswith(TABLE_TEST_PREFIXES):
+        units.add(TABLE_TESTS)
     if path.startswith(FONTS_PREFIX) and not is_notes(path):
         units.add(FONTS)
     parts = path.split("/")
@@ -379,7 +385,7 @@ def crate_folders(manifest: str) -> tuple[str, ...]:
 #: - loom: ooxml-store's commit path, model-checked.
 #: - oracles: tools/rust_oracles.py -- the XML writer and the package save against ooxml-edit 0.1's
 #:   Python, installed from the commit it names (REFERENCE).
-#: - presets: ooxml-drawingml's preset table against ooxml-common's PRESETS
+#: - presets: ooxml-drawingml's preset table against the measured tables' PRESETS (TABLES_PREFIX)
 #:   (crates/ooxml-drawingml/data/generate.py --check).
 #: - deny: advisories.yml (cargo-deny over both locks, pip-audit) when a Cargo file, a
 #:   pyproject.toml, the dependency policy or the check itself changes.
@@ -400,7 +406,7 @@ RUST_JOBS: dict[str, dict] = {
     "loom": {"paths": (), "manifest": "crates/ooxml-store/Cargo.toml", "events": PR_EVENTS},
     "oracles": {"paths": ("tools/rust_oracles.py",),
                 "manifest": "crates/ooxml-opc/Cargo.toml", "events": PR_EVENTS},
-    "presets": {"paths": ("python/ooxml-common/", "crates/ooxml-drawingml/data/"), "events": PR_EVENTS},
+    "presets": {"paths": (TABLES_PREFIX, "crates/ooxml-drawingml/data/"), "events": PR_EVENTS},
     "deny": {"paths": ("deny.toml", "DEPENDENCIES.md", ".github/workflows/advisories.yml",
                        "tools/audit_requirements.py"), "suffixes": ("Cargo.toml", "Cargo.lock", "pyproject.toml"),
              "events": PR_EVENTS},
@@ -789,6 +795,10 @@ def build_check(name: str) -> None:
             # ooxml-core would be built here).
             _pip("--no-deps", *[_req(s) for s in siblings])
         subprocess.run(["mypy"], cwd=cwd, check=True)
+    also = ROOT / spec["also_tests"] if spec.get("also_tests") else None
+    if also and (also / "ruff.toml").is_file():
+        subprocess.run(["ruff", "check", "."], cwd=also, check=True)
+        subprocess.run(["mypy"], cwd=also, check=True)
 
 
 def main(argv: list[str] | None = None) -> int:

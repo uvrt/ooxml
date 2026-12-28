@@ -7,15 +7,11 @@ Office bullet libraries in each face, written as the code and as its private-use
 
 from __future__ import annotations
 
-import sys
 import unicodedata
-from pathlib import Path
 
+from office_tables.text.symbol_maps import MAPS
 
-from ooxml_common.text.symbol_maps import MAPS
-
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
-from derive_symbol_maps import proposal_entries  # noqa: E402
+from derive_symbol_maps import proposal_entries
 
 #: (face, code, the character drawn for PowerPoint's glyph).
 DRAWN = [

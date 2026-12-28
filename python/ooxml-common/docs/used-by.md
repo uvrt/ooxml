@@ -3,8 +3,7 @@
 Back to the [README](../README.md).
 
 docx2svg, docx-agent, pptx-agent and ooxml-edit (in their `src`, `tests` and `tools`), and
-the crates' generators and harness scripts (named by crate: ooxml-drawingml, ooxml-fonts,
-ooxml-oracle, ooxml-render), import these names from ooxml-common. Nothing else of it is
+the oracle's harness scripts (ooxml-oracle), import these names from ooxml-common. Nothing else of it is
 used: what no sibling imported was removed (`CHANGELOG.md`).
 `tests/test_public_api.py` lists the same names, each with the siblings that use it, and
 fails when one is gone -- or when this page and that list disagree.
@@ -15,16 +14,7 @@ adds it here and to the test.
 
 Each line is a module, then which siblings import what from it.
 
-- `ooxml_common.drawingml.pattern` -- ooxml-render: `PRESET_CELLS`
-- `ooxml_common.drawingml.preset_text_rects` -- ooxml-drawingml: `PRESET_TEXT_RECTS`
-- `ooxml_common.drawingml.presets` -- ooxml-drawingml: `PRESETS`
-- `ooxml_common.fonts` -- docx-agent, ooxml-fonts: `bundle_dir`
+- `ooxml_common.fonts` -- docx-agent, docx2svg: `bundle_dir`
 - `ooxml_common.fonts.sfnt` -- docx-agent: `relabel`
 - `ooxml_common.locales` -- docx-agent, docx2svg, ooxml-edit, ooxml-oracle: `EN_US`, `Locale`
 - `ooxml_common.raster` -- docx2svg: `RasterizerNotAvailable`
-- `ooxml_common.text.fontmap` -- ooxml-fonts: `SUBSTITUTIONS`, `substitution_for`
-- `ooxml_common.text.kerning` -- ooxml-fonts: `KernTable`
-- `ooxml_common.text.metrics` -- ooxml-fonts: `FontMetrics`, `METRICS`
-- `ooxml_common.text.recorded_symbol_faces` -- ooxml-fonts: `ADVANCES`, `DECORATIONS`, `METRICS`
-- `ooxml_common.text.symbol_fonts` -- ooxml-fonts: `PREFERRED`, `SYMBOL_FACES`
-- `ooxml_common.text.symbol_maps` -- ooxml-fonts: `MAPS`

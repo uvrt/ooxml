@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Write ooxml-drawingml's preset geometry table from the Python package that holds it (one
+"""Write ooxml-drawingml's preset geometry table from the measured tables that hold it (one
 source).
 
-``presets.tsv``: every ECMA-376 preset geometry, as ``ooxml_common.drawingml.presets.PRESETS``
+``presets.tsv``: every ECMA-376 preset geometry, as ``office_tables.drawingml.presets.PRESETS``
 holds it (compiled by ``crates/ooxml-drawingml/tools/derive_preset_geometry.py`` from the
 specification's ``presetShapeDefinitions.xml``, SHA-256 pinned there), with its text
-rectangle from ``ooxml_common.drawingml.preset_text_rects.PRESET_TEXT_RECTS``. One record a
+rectangle from ``office_tables.drawingml.preset_text_rects.PRESET_TEXT_RECTS``. One record a
 line, tab separated, in the Python tables' order:
 
 * ``preset`` name, then the text rectangle's ``l t r b`` (guide names or literals);
@@ -15,9 +15,9 @@ line, tab separated, in the Python tables' order:
   ``w h`` or ``-``;
 * ``cmd`` letter operands... -- a command of the path above (``M L A Q C Z``).
 
-Run from the repository root with ``python/ooxml-common/src`` importable::
+The tables are found in this checkout (``tools/office-tables``); nothing needs installing.  Run::
 
-    PYTHONPATH=python/ooxml-common/src python crates/ooxml-drawingml/data/generate.py [--check]
+    python crates/ooxml-drawingml/data/generate.py [--check]
 
 ``--check`` fails when the file differs from what the tables give. The crate reads the
 file with ``include_str!``.
@@ -28,8 +28,11 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from ooxml_common.drawingml.preset_text_rects import PRESET_TEXT_RECTS
-from ooxml_common.drawingml.presets import PRESETS
+TABLES = Path(__file__).resolve().parents[3] / "tools" / "office-tables"
+sys.path.insert(0, str(TABLES))
+
+from office_tables.drawingml.preset_text_rects import PRESET_TEXT_RECTS
+from office_tables.drawingml.presets import PRESETS
 
 HERE = Path(__file__).resolve().parent
 TABLE = HERE / "presets.tsv"
@@ -56,7 +59,7 @@ def main() -> int:
             print(f"{TABLE} differs from the Python tables; regenerate it", file=sys.stderr)
             return 1
         return 0
-    TABLE.write_text(text, encoding="utf-8")
+    TABLE.write_text(text, encoding="utf-8", newline="\n")
     return 0
 
 

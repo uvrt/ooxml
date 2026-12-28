@@ -11,7 +11,7 @@ questions at once:
 
 * *What do we measure with?*  :func:`metrics_for` -> ``METRICS[sub.metrics]``.
 * *What do we draw with?*  :func:`substitute_for` -> ``sub.substitute``, a family
-  :mod:`ooxml_common.fonts` actually ships.
+  ``ooxml-fonts`` actually ships.
 
 For every face with a metric-compatible clone those are the same family, which is the
 point: the two cannot drift apart because they are one field apart in one table, and
@@ -21,7 +21,7 @@ point: the two cannot drift apart because they are one field apart in one table,
 Aptos is the exception, and it is deliberate.  Microsoft's Office default since 2023 is
 proprietary and has no open metric-compatible clone -- not Carlito, not Arimo, nothing.
 We cannot both draw it correctly and measure it correctly, so we choose: measure with
-*Aptos's own* advance widths (see :mod:`ooxml_common.text.metrics` for how those were
+*Aptos's own* advance widths (see :mod:`office_tables.text.metrics` for how those were
 obtained without redistributing anything), draw with Carlito, whose widths sit closest of
 anything we ship (-3.6% on a representative sentence, against Arimo's +5.2%).  Line
 breaks then match PowerPoint's and each drawn line is a few percent short, which scores
@@ -36,7 +36,7 @@ were not names we accepted.  ``metrics_for("Carlito")`` returned ``None`` and th
 was laid out from the 0.6 em per-character guess, measuring identically to a face that
 does not exist.  Decks name them: Carlito and Caladea are LibreOffice's Calibri and
 Cambria substitutes, and Arimo/Tinos/Cousine are the Chrome OS core fonts.  The identity
-rows in :func:`_entries` now come from :data:`ooxml_common.fonts.BUNDLED_FAMILIES` itself, so
+rows in :func:`_entries` now come from :data:`ooxml_fonts.FAMILIES` itself, so
 the invariant is structural: *every family we can draw is a family we can be asked for,
 and it resolves to itself.*
 """
@@ -46,7 +46,7 @@ from __future__ import annotations
 import functools
 from dataclasses import dataclass
 
-from ..fonts import BUNDLED_FAMILIES
+from ooxml_fonts import FAMILIES
 from .metrics import METRICS, FontMetrics
 
 __all__ = [
@@ -70,9 +70,9 @@ class Substitution:
 
     #: Family the deck asks for, spelled as PowerPoint spells it.
     office: str
-    #: Family we hand the rasteriser.  Always one :mod:`ooxml_common.fonts` can supply.
+    #: Family we hand the rasteriser.  Always one ``ooxml-fonts`` can supply.
     substitute: str
-    #: Key into :data:`ooxml_common.text.metrics.METRICS`.  Equal to ``substitute`` unless
+    #: Key into :data:`office_tables.text.metrics.METRICS`.  Equal to ``substitute`` unless
     #: no clone exists and we knowingly measure one face while drawing another.
     metrics: str
     #: True when ``substitute`` was built to ``office``'s advance widths, so the
@@ -340,7 +340,7 @@ def _entries() -> list[Substitution]:
     #    families we ship, measure and draw with, which we did not recognise when a deck
     #    named one of them -- ``substitution_for("Carlito")`` returned ``None`` and the
     #    string fell through to the 0.6 em per-character guess in
-    #    :mod:`ooxml_common.text.measure`.  Measured at 18 pt on "Hamburgefonstiv 12345":
+    #    the measurer.  Measured at 18 pt on "Hamburgefonstiv 12345":
     #    Carlito, Arimo, Tinos, Cousine and Caladea each came back 280.800 px -- the same
     #    280.800 px as "Nonexistent Face" -- against the 235.055, 254.824, 233.965,
     #    302.449 and 231.312 px their own tables hold.  Cousine is the one that shows how
@@ -354,14 +354,14 @@ def _entries() -> list[Substitution]:
     #    through LibreOffice names them directly; Arimo, Tinos and Cousine are the Chrome
     #    OS core fonts, packaged on Debian as ``fonts-croscore``.
     #
-    #    Derived from :data:`ooxml_common.fonts.BUNDLED_FAMILIES` rather than listed by hand,
+    #    Derived from :data:`ooxml_fonts.FAMILIES` rather than listed by hand,
     #    so a ninth bundled family cannot ship without being reachable by its own name.
     #    The guard skips a family that already has a row, which is how Noto Sans JP keeps
     #    its ``has_italic_cut=False`` -- it is a weight-axis variable font with no slant
     #    axis.  The five added here each ship an italic cut in the bundle
     #    (``Carlito-Italic.ttf`` and siblings), so the default is right for them.
     spoken_for = {row.office for row in rows}
-    for family in sorted(BUNDLED_FAMILIES - spoken_for):
+    for family in sorted(FAMILIES - spoken_for):
         rows.append(Substitution(family, family, family))
 
     # -- Liberation.  The same three designs again under another name: Liberation 2.x is

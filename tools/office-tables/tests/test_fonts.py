@@ -6,20 +6,16 @@ substitutes silently, so the output looked exactly like correct output.  Every t
 is really the same assertion from a different angle -- *we draw with what we measured
 with, and where we cannot, we say so out loud*.
 
-The ones here need only the tables, the font map and the bundle.
+The ones here need only the tables, the font map and the bundle's list of families; the
+files themselves are ooxml-common's tests/test_fonts.py's.
 """
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import pytest
+from ooxml_fonts import FAMILIES
 
-from ooxml_common.fonts import (
-    BUNDLED_FAMILIES,
-    bundle_dir,
-)
-from ooxml_common.text.fontmap import (
+from office_tables.text.fontmap import (
     SUBSTITUTIONS,
     font_family_value,
     generic_family,
@@ -27,14 +23,7 @@ from ooxml_common.text.fontmap import (
     substitution_for,
     typographic_family,
 )
-from ooxml_common.text.metrics import FROM_FILE, METRICS
-
-
-def _bundle() -> Path:
-    directory = bundle_dir()
-    if directory is None:
-        pytest.skip("ooxml-fonts is not importable; run `pip install -e ../ooxml-fonts`")
-    return directory
+from office_tables.text.metrics import FROM_FILE, METRICS
 
 
 # --------------------------------------------------------------------------------------
@@ -56,7 +45,7 @@ def test_a_metric_compatible_substitute_is_also_what_we_measure_with():
 
 def test_every_substitution_points_at_a_family_we_can_draw():
     for substitution in SUBSTITUTIONS.values():
-        assert substitution.substitute in BUNDLED_FAMILIES, substitution.office
+        assert substitution.substitute in FAMILIES, substitution.office
 
 
 def test_every_substitution_points_at_a_metrics_table_that_exists():
@@ -92,7 +81,7 @@ def test_a_bundled_family_is_named_first_in_its_own_font_stack():
     resvg resolves per text chunk, so the two halves have to be checked separately: the
     measurement can be right while the stack sends the chunk somewhere else entirely.
     """
-    for family in sorted(BUNDLED_FAMILIES):
+    for family in sorted(FAMILIES):
         names = font_family_value([family]).split(", ")
         assert names[0].strip("'") == family, family
         assert names[-1] in ("sans-serif", "serif", "monospace"), family
@@ -118,9 +107,9 @@ def test_the_generic_behind_a_bundled_family_matches_its_design():
     assert generic_family("cousine") == "monospace"
     # Hand-written, unlike the identity rows, so it needs a guard against drift: a ninth
     # bundled family would otherwise fall back to reading its name.
-    from ooxml_common.text.fontmap import _BUNDLED_GENERICS
+    from office_tables.text.fontmap import _BUNDLED_GENERICS
 
-    assert set(_BUNDLED_GENERICS) == {family.lower() for family in BUNDLED_FAMILIES}
+    assert set(_BUNDLED_GENERICS) == {family.lower() for family in FAMILIES}
 
 
 def test_a_family_name_resolves_however_the_deck_spells_it():
@@ -138,7 +127,7 @@ def test_a_family_name_resolves_however_the_deck_spells_it():
 
 def test_every_family_we_can_draw_is_a_family_we_can_be_asked_for():
     """The invariant, stated once.  A ninth bundled family cannot ship without a row."""
-    for family in BUNDLED_FAMILIES:
+    for family in FAMILIES:
         substitution = substitution_for(family)
         assert substitution is not None, family
         assert substitution.substitute == family, family
@@ -197,8 +186,8 @@ def test_measuring_and_drawing_diverge_only_where_it_is_declared():
 
 
 def test_metrics_tables_exist_only_for_families_we_ship_or_deliberately_measure():
-    assert set(METRICS) == (set(BUNDLED_FAMILIES) - FROM_FILE) | MEASURED_ONLY
-    assert FROM_FILE <= set(BUNDLED_FAMILIES)
+    assert set(METRICS) == (set(FAMILIES) - FROM_FILE) | MEASURED_ONLY
+    assert FROM_FILE <= set(FAMILIES)
 
 
 def test_the_proportional_japanese_faces_are_measured_as_proportional():
@@ -299,35 +288,6 @@ def test_the_localised_spellings_reach_the_same_tables():
         ("DotumChe", "돋움체"), ("GungsuhChe", "궁서체"),
     ):
         assert metrics_for(native) is METRICS[latin], native
-
-
-# --------------------------------------------------------------------------------------
-# The bundle on disk
-# --------------------------------------------------------------------------------------
-
-
-def test_every_declared_family_resolves_to_a_readable_file():
-    """A wheel that declares nine families and ships none is the failure mode."""
-    directory = _bundle()
-    files = list(directory.glob("*.ttf"))
-    assert files, f"no font files in {directory}"
-    stems = " ".join(path.stem for path in files).replace(" ", "")
-    for family in BUNDLED_FAMILIES:
-        # File names drop the spaces ("NotoSansJP"), so compare without them.
-        assert family.replace(" ", "") in stems, family
-    for path in files:
-        assert path.stat().st_size > 1024, path
-
-
-def test_every_font_ships_its_licence():
-    """SIL OFL 1.1 requires the licence to travel with the font."""
-    directory = _bundle()
-    licenses = directory.parent / "licenses"
-    assert licenses.is_dir()
-    for family in BUNDLED_FAMILIES:
-        path = licenses / f"{family.replace(' ', '')}-OFL.txt"
-        assert path.is_file(), path
-        assert "SIL OPEN FONT LICENSE Version 1.1" in path.read_text(encoding="utf-8")
 
 
 # --------------------------------------------------------------------------------------

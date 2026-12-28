@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from ooxml_common.text import fontmap
+from office_tables.text import fontmap
 
 
 def test_mapped_font_finds_what_the_scan_found():

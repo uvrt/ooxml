@@ -8,13 +8,13 @@ drawing commands written in terms of those guides -- the vocabulary a renderer a
 evaluates for ``a:custGeom``.
 
 So the geometry does not have to be re-derived by hand.  This script transcribes the
-:data:`SPEC_DRIVEN` presets into ``ooxml_common.drawingml.preset_specs`` and **every other
-preset** into ``ooxml_common.drawingml.presets``, whose ``PRESETS`` is the whole table:
+:data:`SPEC_DRIVEN` presets into ``office_tables.drawingml.preset_specs`` and **every other
+preset** into ``office_tables.drawingml.presets``, whose ``PRESETS`` is the whole table:
 and ``crates/ooxml-drawingml/data/generate.py`` writes the crate's ``presets.tsv`` from it.
 The split is frozen pptx2svg's: it drew the other presets with hand-written generators
 where an approximation was the better trade (a ``rect`` as ``<rect>``).
 
-Run from the repository root, with ``python/ooxml-common`` installed editable::
+It writes into this checkout's ``tools/office-tables``; nothing needs installing.  Run::
 
     python3 crates/ooxml-drawingml/tools/derive_preset_geometry.py --source presetShapeDefinitions.xml
     python3 crates/ooxml-drawingml/tools/derive_preset_geometry.py --check --source ...   # exit 1 if stale
@@ -46,23 +46,7 @@ import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-
-
-def _shared_source(module: str) -> Path:
-    """The file a module of ooxml-common was loaded from.
-
-    The tool writes into whichever ooxml-common this interpreter imports -- this checkout's,
-    installed with ``pip install -e python/ooxml-common``.
-    """
-    import importlib.util
-
-    spec = importlib.util.find_spec(module)
-    if spec is None or not spec.origin:
-        raise SystemExit(f"{module} is not importable; pip install -e python/ooxml-common")
-    return Path(spec.origin)
-
-
-TARGET = _shared_source("ooxml_common.drawingml.preset_specs")
+TARGET = HERE.parents[2] / "tools" / "office-tables" / "office_tables" / "drawingml" / "preset_specs.py"
 
 #: The rest of the specification's presets -- those :data:`SPEC_DRIVEN` does not name --
 #: beside it, so that ``PRESETS`` there is every preset without a second copy of any.
@@ -292,7 +276,7 @@ Each entry is ``name -> (adjustments, guides, paths)``, holding the shape's ``a:
   ``("C", ...)``, ``("Z",)``.
 
 Nothing here is evaluated: ``crates/ooxml-drawingml/data/generate.py`` writes it, through
-:data:`~ooxml_common.drawingml.presets.PRESETS`, into the Rust preset table.
+:data:`~office_tables.drawingml.presets.PRESETS`, into the Rust preset table.
 """
 
 # fmt: off
@@ -307,7 +291,7 @@ REST_HEADER = '''"""Every ECMA-376 preset geometry, the whole table.
 
     python3 crates/ooxml-drawingml/tools/derive_preset_geometry.py --source presetShapeDefinitions.xml
 
-which writes :mod:`~ooxml_common.drawingml.preset_specs` and this file together, and whose
+which writes :mod:`~office_tables.drawingml.preset_specs` and this file together, and whose
 ``--check`` fails when either has drifted from what the source compiles to.
 
 Source: ECMA-376 Part 1, 5th edition (December 2016), electronic addendum
@@ -315,7 +299,7 @@ Source: ECMA-376 Part 1, 5th edition (December 2016), electronic addendum
 SHA-256 ``{sha}``, plus ``upArrow``, which that file does not define (it holds
 ``upDownArrow`` twice instead): ``SUPPLEMENTS`` in the tool says how it was written.
 
-:data:`~ooxml_common.drawingml.preset_specs.PRESET_SPECS` holds the presets the frozen
+:data:`~office_tables.drawingml.preset_specs.PRESET_SPECS` holds the presets the frozen
 pptx2svg drew *from the specification*, and ``OTHER_PRESET_SPECS`` the rest.
 :data:`PRESETS` is both tables, every name ``ST_ShapeType`` allows, in the same
 ``name -> (adjustments, guides, paths)`` form: what ``crates/ooxml-drawingml/data/generate.py``
@@ -547,7 +531,7 @@ def main() -> int:
         return 1 if stale else 0
 
     for target, generated, count in outputs:
-        target.write_text(generated, encoding="utf-8")
+        target.write_text(generated, encoding="utf-8", newline="\n")
         print(f"wrote {target} ({count} presets)")
     return 0
 

@@ -40,7 +40,7 @@ def write(path: Path, faces: dict[str, list[str]]) -> None:
         rows = faces[name]
         note = " / ".join(row[2:] for row in rows if row.startswith("# "))
         summary.append(f"{name}\t{len(blob)}\t{len(chr(10).join(rows)) + 1}\t{note}")
-    summary_path(path).write_text("\n".join(summary) + "\n", encoding="utf-8")
+    summary_path(path).write_text("\n".join(summary) + "\n", encoding="utf-8", newline="\n")
 
 
 def read(path: Path) -> dict[str, list[str]]:
