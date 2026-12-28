@@ -20,6 +20,8 @@ const BOXY: f64 = 0.93;
 const SQUARE: f64 = CROSSING / 2.0;
 /// The most squares along a side.
 const SQUARES: f64 = 400.0;
+/// The same where only how much of its box a form fills is asked.
+const FEW: f64 = 40.0;
 
 fn corners_of((left, top, right, bottom): Rect) -> Letters {
     [(left, top), (right, top), (right, bottom), (left, bottom)]
@@ -27,11 +29,11 @@ fn corners_of((left, top, right, bottom): Rect) -> Letters {
 
 /// The area of `on` inside `quad`, EMU², counted in squares; none where it is no wider than a
 /// point along either side.
-fn area_in(quad: &Letters, on: &dyn Fn(Point) -> bool) -> f64 {
+fn area_in(quad: &Letters, most: f64, on: &dyn Fn(Point) -> bool) -> f64 {
     let &[a, b, c, d] = quad;
     let (width, height) = (length(a, b), length(a, d));
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "400 at most")]
-    let count = |side: f64| (side / SQUARE).ceil().clamp(1.0, SQUARES) as u32;
+    let count = |side: f64| (side / SQUARE).ceil().clamp(1.0, most) as u32;
     let (across, down) = (count(width), count(height));
     let (wide, high) = (width / f64::from(across), height / f64::from(down));
     let mut found = 0_u32;
@@ -76,7 +78,7 @@ impl Forms<'_> {
         (item.opaque || item.outlined)
             && self.form(at).is_some_and(|form| {
                 let quad = corners_of(item.bounds);
-                area_in(&quad, &|p| holds(form.filled(), p)) < BOXY * whole
+                area_in(&quad, FEW, &|p| holds(form.filled(), p)) < BOXY * whole
             })
     }
 
@@ -115,7 +117,11 @@ impl Forms<'_> {
         let over = self.lines(front, HANGING);
         let fill = self.form(front_at).filter(|_| front.opaque);
         let covered = |p: Point| within(&over, p) || fill.is_some_and(|f| holds(&f.rings, p));
-        let met: f64 = self.lines(rear, HANGING).iter().map(|l| area_in(l, &covered)).sum();
+        let met: f64 = self
+            .lines(rear, HANGING)
+            .iter()
+            .map(|l| area_in(l, SQUARES, &covered))
+            .sum();
         if turned || met == 0.0 {
             met
         } else {
@@ -148,7 +154,7 @@ impl Forms<'_> {
             return (common.2 - common.0) * (common.3 - common.1);
         }
         // (an upright one is all over `common`, which is of its box)
-        area_in(&corners_of(common), &|p| {
+        area_in(&corners_of(common), SQUARES, &|p| {
             shown.iter().flatten().all(|paths| holds(paths, p))
         })
     }

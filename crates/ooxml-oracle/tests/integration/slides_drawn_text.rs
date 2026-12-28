@@ -5,6 +5,7 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use crate::slides_add_svg::made;
+use crate::slides_svg_groups::drawing;
 use crate::slides_tiles::ok;
 use serde_json::{json, Value};
 
@@ -171,4 +172,14 @@ fn what_is_meant_to_stand_over_a_panels_edge_is_not_told() {
         found.retain(|c| c["detail"] != "placeholder");
         assert_eq!(found, [] as [Value; 0], "{what}");
     }
+}
+
+/// A card of `ppt_add_svg` too small for its text, and one turned with all it holds.
+#[test]
+fn a_placed_card_is_told_where_its_text_runs_out_and_a_turned_one_is_not() {
+    let small = told(&drawing("too large"));
+    let past: Vec<f64> = small.iter().filter_map(|c| c["past"].as_f64()).collect();
+    assert_eq!((small.len(), past.len()), (1, 1), "{small:?}");
+    assert!((8.0..16.0).contains(&past[0]), "{small:?}");
+    assert_eq!(told(&drawing("faces and a turn")), [] as [Value; 0]);
 }
