@@ -37,7 +37,7 @@ from .png import RasterizerNotAvailable, available_backends, svg_to_png
 if TYPE_CHECKING:
     from .coverage import Coverage
 
-__version__ = "0.16.7"
+__version__ = "0.16.8"
 
 __all__ = [
     "Conversion",

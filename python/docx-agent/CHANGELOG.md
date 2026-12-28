@@ -5,6 +5,33 @@ docx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail of every phase.
 
+## 0.4.12 -- v2026.12.28.1
+
+### Fixed
+
+- A chart's automatic value axis leaves zero where Word does. Columns of 90 and 95 stand on an axis from 87 to 96, not from 0 to 100, so their
+  difference shows. It is so for every chart type where the values lie within a sixth of the farthest one. State a minimum of 0 to keep
+  zero. With only a maximum stated the steps are counted down from it, and values that are all 0 have an axis from 0 to 1 by 0.1.
+
+- The names along a chart's axis and in its legend end their lines where Word (measured on a Mac) draws them ending, and
+  keep their spaces. Two spaces stay two. A narrow no-break space (U+202F, as in French numbers: 10 000) and a figure space hold a
+  name together, where they broke it. A long name may break after a dash (2019-/2020). A name with its own line break is cut at that
+  break. In a legend, a word wider than the legend is broken, where it ran on.
+
+- A chart's value axis is drawn as Word draws it where its minimum, maximum or major unit is stated. The numbers, tick marks and
+  gridlines stop at the stated maximum: from 0 to 37 by 10 ends at 30, where a 40 was written outside the chart. What is not stated
+  fits what is: from 3 by 10 for values up to 41 ends at 43, and with a minimum of 50 for values up to 95 the step is 5.
+
+- A number placed from a source without a format is written as people read it: with the digits it was written with, in plain
+  decimals (0.00001, not 1e-05), and a calculated one shorter (0.333333333, not 0.333333333333333; 123456789012, not
+  123456789012.345). An exponent is written only from 1E+15 and under 0.000000001. This holds for table cells, chart categories
+  and references; a calculated value of a percent column has at most two decimals (33.33%), and a very small one two
+  significant digits (0.0033%).
+- A number that is not finite is refused as a table cell, a chart category or a reference, and the message says so.
+- A reference with a number format rounds as Excel does: 0.285 * 100 through `0` is 29, not 28.
+- `edit_chart` finds the rows of categories that were made from logical values (TRUE) or fractions (1/3), which it refused.
+- `word_edit_table` `sync` leaves a number written the earlier way as it is: only a changed value is a change.
+
 ## 0.4.11 -- v2026.12.28
 
 ### Fixed

@@ -5,6 +5,53 @@ pptx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail.
 
+## 0.2.20 -- v2026.12.28.1
+
+### Added
+
+- `ppt_add_svg` places the children of a `g` (or of the `svg`) with `display:flex` or `display:grid`: it measures their texts, so
+  a heading stands under a text of two lines or of three, and cards in a row are as tall as the tallest. `gap`, `padding`,
+  `flex:1`, `align-items`, `justify-content`, `margin` and `grid-template-columns` are read as CSS has them; `background`,
+  `border` and `border-radius` make the panel behind them. The new `overflow` in the reply names a group with less room than
+  it needs. A drawing without such a group is made as before.
+
+### Changed
+
+- `check` with `spacing` lists a gap that repeats once. The same gap three times or more on a slide, such as 3 pt between each dot and
+  its label, is one entry with `count` and its nearest three `pairs` (`shapes` for a clearance), so it no longer fills the list before
+  the one crowded gap. Gaps that occur once or twice are listed as before.
+- A slide lists up to 12 gaps that do not repeat and 6 that do; a check of one slide lists up to 40 and 20.
+
+### Fixed
+
+- A chart's automatic value axis leaves zero where PowerPoint does. Columns of 90 and 95 stand on an axis from 87 to 96, not from 0 to 100, so their
+  difference shows. It is so for every chart type where the values lie within a sixth of the farthest one. State a minimum of 0 to keep
+  zero. With only a maximum stated the steps are counted down from it, and values that are all 0 have an axis from 0 to 1 by 0.1.
+
+- The names along a chart's axis and in its legend end their lines where PowerPoint (measured on a Mac) draws them ending, and
+  keep their spaces. Two spaces stay two. A narrow no-break space (U+202F, as in French numbers: 10 000) and a figure space hold a
+  name together, where they broke it. A long name may break after a dash (2019-/2020). A name with its own line break is cut at that
+  break. In a legend, a word wider than the legend is broken, where it ran on.
+
+- A chart's value axis is drawn as PowerPoint draws it where its minimum, maximum or major unit is stated. The numbers, tick marks and
+  gridlines stop at the stated maximum: from 0 to 37 by 10 ends at 30, where a 40 was written outside the chart. What is not stated
+  fits what is: from 3 by 10 for values up to 41 ends at 43, and with a minimum of 50 for values up to 95 the step is 5.
+
+- A number placed from a source without a format is written as people read it: with the digits it was written with, in plain
+  decimals (0.00001, not 1e-05), and a calculated one shorter (0.333333333, not 0.333333333333333; 123456789012, not
+  123456789012.345). An exponent is written only from 1E+15 and under 0.000000001. This holds for table cells, chart categories
+  and references; a calculated value of a percent column has at most two decimals (33.33%), and a very small one two
+  significant digits (0.0033%).
+- A number that is not finite is refused as a table cell, a chart category or a reference, and the message says so.
+- A reference with a number format rounds as Excel does: 0.285 * 100 through `0` is 29, not 28.
+- `edit_chart` finds the rows of categories that were made from logical values (TRUE) or fractions (1/3), which it refused.
+
+- `check` and every changing call tell two texts as colliding only where their letters do, when one is turned or stands in a
+  chevron or a circle: lines turned with their group, and the names in a row of chevrons, were told though they did not touch.
+  A line past a turned text, and a turned shape beside a title, are no longer told either.
+- A text that begins on a filled shape and runs 2 points or more out of it is told where the shape's edge was too pale to be, or
+  ran between two lines: `{"detail": "edge", "shape", "other", "past"}`, `past` in points.
+
 ## 0.2.19 -- v2026.12.28
 
 ### Added
