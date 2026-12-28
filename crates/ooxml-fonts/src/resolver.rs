@@ -102,12 +102,14 @@ impl NamedFace {
     }
 
     /// Whether the file its table was read from has `ch` (every character a file maps is in its
-    /// table); `None` for a table measured from Office, and for a symbol face, whose table is by
-    /// its codes.
+    /// table); `None` where the file is not the face's own (a stand-in's), for a table measured
+    /// from Office, and for a symbol face, whose table is by its codes.
     #[must_use]
     pub fn file_has(&self, ch: char) -> Option<bool> {
         match self.table.as_ref()? {
-            Table::Held(t) if symbol_face(&t.name).is_none() => Some(t.advance(ch, Style::REGULAR).is_some()),
+            Table::Held(t) if self.standing == Standing::Own && symbol_face(&t.name).is_none() => {
+                Some(t.advance(ch, Style::REGULAR).is_some())
+            }
             _ => None,
         }
     }

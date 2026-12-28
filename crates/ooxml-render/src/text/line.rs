@@ -22,7 +22,7 @@ use ooxml_drawingml::layout::{Dy, Spread};
 use ooxml_drawingml::text::TabStop;
 use ooxml_drawingml::units::PX_PER_PT;
 use ooxml_fonts::symbols::{symbol_face, translate, FALLBACK_FAMILIES};
-use ooxml_fonts::{bold_line_pt, font_family_value, CutName};
+use ooxml_fonts::{bold_line_pt, fallback_cluster, font_family_value, CutName, FallbackScript};
 use ooxml_scene::factor;
 use ooxml_scene::markup::{Attr, Element, Op, Sep, Tag, Value};
 use ooxml_text::letters;
@@ -390,7 +390,7 @@ fn by_face(text: &str, p: &RunProperties, painter: &Painter<'_>) -> Vec<(Option<
     for letter in letters(text) {
         let face = clusters(letter)
             .next()
-            .filter(|c| !c.chars().all(is_cjk))
+            .filter(|c| !matches!(fallback_cluster(c), Some(FallbackScript::Han | FallbackScript::Hangul)))
             .and_then(|c| painter.measurer.fallback_face(c, faces(p)));
         match out.last_mut() {
             Some((last, piece)) if *last == face => piece.push_str(letter),

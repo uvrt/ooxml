@@ -185,13 +185,13 @@ impl TableMeasurer {
         };
         let slot = match named {
             None => Slot::Empty,
-            Some(face) => match self.file_has(face, ch) {
-                // the face is laid out from its file, which has it: the table read from it
-                Some(true) => return None,
+            Some(face) => match covers(face, ch) {
+                // the face has it: its own advance (faces-scripts.bin), not its table's default
+                Some(true) => return script_advance(face, ch, bold).map(|advance| (None, advance)),
                 Some(false) => Slot::Stated,
-                None => match covers(face, ch)? {
-                    // the face has it: its own advance (faces-scripts.bin), not its table's default
-                    true => return script_advance(face, ch, bold).map(|advance| (None, advance)),
+                // a face the pack has no row for, laid out from its file: the table read from it
+                None => match self.file_has(face, ch)? {
+                    true => return None,
                     false => Slot::Stated,
                 },
             },
@@ -512,6 +512,12 @@ mod tests {
         assert!((em * 0.75 - powerpoint.width("✓", 20.0, Style::REGULAR, sans)).abs() < em * 0.002);
         assert_eq!(powerpoint.fallback_face("✓", sans), Some("Segoe UI Symbol"));
         assert_eq!(powerpoint.fallback_face("😀", sans), Some("Segoe UI Emoji"));
+        // Yu Gothic is drawn from another face's file and measured by its own widths, bold too
+        let gothic = Faces {
+            east_asian: Some("Yu Gothic"),
+            ..sans
+        };
+        assert!((powerpoint.width("字", 20.0, Style::BOLD, gothic) - em).abs() < 1e-9);
         for own in ["≤", "ж", "a"] {
             assert_eq!(powerpoint.fallback_face(own, sans), None);
         }
