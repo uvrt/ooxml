@@ -523,6 +523,10 @@ id = "slide-placeholder-refs-2026-12-24"
 reason = "where a deck's tool takes a shape's address, s:257/title names the slide's placeholder by type, then idx, then name, and s:257.2 its shape, so an op can write $page/title or $page.2 of a slide an earlier op made; none or several is not_found with the slide's placeholders; ppt_add_slide's reply gives idx and name also where a type repeats, and ppt_add_slide's and a deck's batch's definitions say the form (0.1 took only a shape's id); main's ruling 2026-12-24 (round 77)"
 
 [[decision]]
+id = "source-number-text-2026-12-28"
+reason = "a source's number without a format keeps the digits it was written with, counted after rounding to fifteen: fewer than fifteen, all of them, in plain decimals from 1e-9 up to 1e15 (0.00001, 123456789.95) and with an exponent beyond (1.5E+15); a whole number below 1e15 always its own; a calculated one (1/3) as General shows it (0.333333333); a percent column's calculated value at most two decimals (33.33%), its source's own text not being kept; with a format it is rounded from its fifteen digits as Excel 16.106 rounds (28.499999999999996 through 0 is 29; excel/observations/number-text-excel-en_US.json, number-text-excel.json); table sync, a chart's rows and a row's key take the text written earlier too; 0.1 wrote Python's %.15g (1e-05, 0.333333333333333) and rounded the decimal of repr; main's rulings, cleanup C1, lane numbers"
+
+[[decision]]
 id = "sst-compact-on-save-2026-12-05"
 reason = "a session's save of a workbook whose shared strings an edit wrote compacts them as Excel's save does (unused items dropped, cells renumbered, counts brought up to date; excel/observations/shared-strings-excel.json), where 0.1 kept every item; main's ruling (C), E5-1a"
 

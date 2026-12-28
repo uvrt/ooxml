@@ -65,6 +65,16 @@ fn heads(doc: &str) -> Option<u64> {
     (doc == "d2").then_some(VERSION)
 }
 
+/// Rows keyed by a number: a third and what General shows of it, two thirds, 0.00001.
+fn shares() -> Dataset {
+    let keys = [1.0 / 3.0, 0.333_333_333, 2.0 / 3.0, 0.000_01];
+    let rows = (1..)
+        .zip(keys)
+        .map(|(n, key)| vec![Cell::Float(key), Cell::Int(n.to_string())])
+        .collect();
+    Dataset::new(vec!["share".into(), "count".into()], rows).unwrap()
+}
+
 fn columns() -> Vec<String> {
     checks().0.iter().map(|c| (*c).to_owned()).collect()
 }
@@ -120,6 +130,18 @@ impl Toy {
             call.define(
                 "odd",
                 Arc::new(odd),
+                Of::Nothing,
+                None,
+                &[],
+                &store,
+                "now",
+                "id",
+                &retry,
+            )
+            .unwrap();
+            call.define(
+                "shares",
+                Arc::new(shares()),
                 Of::Nothing,
                 None,
                 &[],
@@ -338,8 +360,34 @@ fn nl_be_writes_a_decimal_comma_and_its_own_grouping() {
 fn without_a_format_a_number_is_written_as_a_table_cell_gets_it() {
     assert_eq!(
         said(&["{{d:by_item/N-1/rating}} {{d:by_item/N-1/rating:0}}"]),
-        "2.16666666666667 2"
+        "2.166666667 2"
     );
+}
+
+/// A row's key is taken as a number is written now and as it was earlier, each value's own
+/// digits first: a reference made earlier still names its row.
+#[test]
+fn a_rows_key_is_taken_as_written_now_and_earlier() {
+    let toy = Toy {
+        with_table: false,
+        odd: true,
+    };
+    let count = |key: &str| {
+        let text = format!("{{{{d:shares/{key}/count}}}}");
+        let (arguments, _) = say_in(&EN_US, &toy, &[&text], None).unwrap();
+        arguments["items"][0]["text"].as_str().unwrap().to_owned()
+    };
+    for (key, row) in [
+        ("0.333333333333333", "1"),
+        ("0.3333333333333333", "1"),
+        ("0.333333333", "2"),
+        ("0.666666666666667", "3"),
+        ("0.666666667", "3"),
+        ("1e-05", "4"),
+        ("0.00001", "4"),
+    ] {
+        assert_eq!(count(key), row, "{key}");
+    }
 }
 
 /// `test_a_table_value_of_another_document_is_read_by_its_row`.

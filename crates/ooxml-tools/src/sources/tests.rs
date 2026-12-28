@@ -14,7 +14,7 @@ fn values_are_written_as_a_category_label_is() {
     assert_eq!(label(&Cell::Float(1.5), &dutch(), None, None).as_deref(), Some("1,5"));
     assert_eq!(text(Cell::Float(2024.0), None).as_deref(), Some("2024"));
     assert_eq!(text(Cell::Float(0.1 + 0.2), None).as_deref(), Some("0.3"));
-    assert_eq!(text(Cell::Float(1e20), None).as_deref(), Some("1e+20"));
+    assert_eq!(text(Cell::Float(1e20), None).as_deref(), Some("1E+20"));
     assert_eq!(text(Cell::Int("12".into()), None).as_deref(), Some("12"));
     assert_eq!(text(Cell::Bool(true), None).as_deref(), Some("TRUE"));
     assert_eq!(text(Cell::Text(String::new()), None), None);

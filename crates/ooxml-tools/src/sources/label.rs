@@ -1,6 +1,6 @@
 //! Owns: a source value as a cell's text (ooxml-edit's `sources.label`, as a chart's
-//! category label writes it): text as it is; a number as the General format writes it with
-//! the locale's decimal separator; a logical value `TRUE` or `FALSE`; a date, a datetime or
+//! category label writes it): text as it is; a number with the digits it was written with
+//! ([`super::number_text`]); a logical value `TRUE` or `FALSE`; a date, a datetime or
 //! a time -- and the ISO 8601 text of a `date`, `datetime` or `time` column -- in the
 //! locale's day order (`moment_text`); a date in a pattern where one is given; and a value's
 //! kind for a message (`what`).
@@ -44,29 +44,12 @@ pub fn label(value: &Cell, locale: &Locale, kind: Option<&str>, pattern: Option<
         Cell::DateTime(day, clock) => Some(moment_text(Moment::DateTime(*day, *clock), locale)),
         Cell::Time(clock) => Some(moment_text(Moment::Time(*clock), locale)),
         Cell::Int(digits) => Some(digits.clone()),
-        Cell::Float(value) => Some(number_text(*value, locale)),
+        Cell::Float(value) => value.is_finite().then(|| super::number_text(*value, locale)),
         Cell::Blank | Cell::Other(_) => None,
     }
 }
 
-/// A finite number as `label` writes it: a whole one as an integer, else to 15 significant
-/// digits, the locale's decimal separator for `.`.
-fn number_text(value: f64, locale: &Locale) -> String {
-    #[allow(clippy::cast_possible_truncation)]
-    let text = if value.fract() == 0.0 && value.abs() < 1e15 {
-        format!("{}", value as i64)
-    } else {
-        ooxml_base::pyfmt::general(value, 15)
-    };
-    if locale.decimal_separator == '.' {
-        text
-    } else {
-        text.replace('.', &locale.decimal_separator.to_string())
-    }
-}
-
-/// Whether two numbers are the same to the 15 significant digits Excel shows and [`label`]
-/// writes: a value calculated here may differ from Excel's saved one in its last bits.
+/// Whether two numbers are the same to the 15 significant digits Excel keeps: a value calculated here may differ from Excel's saved one in its last bits.
 #[must_use]
 pub fn same_number(a: f64, b: f64) -> bool {
     a == b || ooxml_base::pyfmt::general(a, 15) == ooxml_base::pyfmt::general(b, 15)

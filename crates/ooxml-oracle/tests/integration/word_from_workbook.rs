@@ -287,6 +287,50 @@ fn a_sync_after_an_edit_shows_changed_values_and_no_last_bits() {
     assert!(text.contains("| Pens | 3 | 0.3 |\n| Pads | 6 | 24 |\n"), "{text}");
 }
 
+/// A document made when a calculated number was written with fifteen digits: a sync leaves its
+/// cells as they are, those of the key column too, and says nothing changed; so does one of
+/// the texts written now.
+#[test]
+fn a_sync_leaves_numbers_as_they_were_written_earlier() {
+    let formulas = ["1/3", "0.00001", "B4*4"];
+    let saved = ["<v>0.33333333333333331</v>", "<v>1.0000000000000001E-5</v>", "<v>8</v>"];
+    let s = session(workbook_of(&formulas, &saved));
+    let reply = insert(&s);
+    let table = reply["data"]["id"].clone();
+    let edit = |more: Value| {
+        let mut arguments = json!({"doc": "d1", "table": table});
+        arguments
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        let reply = call(&s, "word_edit_table", arguments);
+        assert_eq!(reply["ok"], json!(true), "{reply:#}");
+        reply
+    };
+    let now = table_text(&s, &reply);
+    assert!(
+        now.contains("| Pens | 3 | 0.333333333 |\n| Pads | 5 | 0.00001 |\n"),
+        "{now}"
+    );
+    let unchanged = |text: &str| {
+        for key in ["Item", "Total"] {
+            let synced = edit(json!({"action": "sync", "from": "t:Orders", "key": key, "remove": true}));
+            assert_eq!(synced["changed"], json!([]), "{synced:#}");
+            assert_eq!(synced["data"]["unchanged"], json!(3), "{synced:#}");
+            assert_eq!(table_text(&s, &reply), text, "{synced:#}");
+        }
+    };
+    unchanged(&now);
+    edit(json!({"action": "set_cells", "cells": [
+        {"row": 1, "col": 2, "text": "0.333333333333333"}, {"row": 2, "col": 2, "text": "1e-05"}]}));
+    let earlier = table_text(&s, &reply);
+    assert!(
+        earlier.contains("| Pens | 3 | 0.333333333333333 |\n| Pads | 5 | 1e-05 |\n"),
+        "{earlier}"
+    );
+    unchanged(&earlier);
+}
+
 #[test]
 fn a_workbook_excel_last_saved_says_nothing() {
     let s = session(workbook("<v>8</v>"));

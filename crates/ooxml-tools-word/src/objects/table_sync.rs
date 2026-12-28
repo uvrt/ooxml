@@ -27,7 +27,9 @@ use crate::review::Editing;
 use crate::sources::{block_lines, placed, SourceRows};
 use crate::structure::common::{policy, refused};
 use ooxml_base::pyfmt::repr_str;
+use ooxml_numfmt::Locale;
 use ooxml_store::Txn;
+use ooxml_tools::sources::earlier_label;
 use ooxml_tools::{Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_word_edit::{CellAxis, CellWrite, EditError, PlaceRows, RowsBeside, RowsPlaced, WordDoc};
 use ooxml_word_model::docx::Docx;
@@ -89,9 +91,35 @@ pub(super) struct Taken<'r> {
     pub(super) merge: &'r dyn ooxml_tools::sources::SourceMerge,
     pub(super) fields: Vec<usize>,
     pub(super) texts: Vec<Vec<String>>,
+    /// The texts' numbers' decimal separator is this locale's.
+    pub(super) locale: Locale,
 }
 
 impl Taken<'_> {
+    /// Whether a cell's `text` is source row `i`'s value at `pick`: as it is written, or as
+    /// it was written earlier ([`earlier_label`]), which is no change of the value.
+    pub(super) fn is(&self, i: usize, pick: usize, text: &str) -> bool {
+        text == self.text(i, pick) || self.earlier(i, pick).is_some_and(|e| e == text)
+    }
+
+    /// Source row `i`'s text at `pick` as it was written earlier, where that is another.
+    fn earlier(&self, i: usize, pick: usize) -> Option<String> {
+        earlier_label(self.rows.value(i, *self.fields.get(pick)?), &self.locale)
+    }
+
+    /// Each row's key at `pick` as it was written in `table` earlier, where it was: that text
+    /// tells apart values the one written now may not.
+    fn keys_as_written(&mut self, pick: usize, table: &HashMap<String, usize>) {
+        for i in 0..self.texts.len() {
+            let Some(earlier) = self.earlier(i, pick).filter(|e| table.contains_key(e)) else {
+                continue;
+            };
+            if let Some(text) = self.texts.get_mut(i).and_then(|line| line.get_mut(pick)) {
+                *text = earlier;
+            }
+        }
+    }
+
     /// Source row `i`'s text at `pick`.
     pub(super) fn text(&self, i: usize, pick: usize) -> &str {
         self.texts
@@ -386,16 +414,18 @@ fn read<'r>(
         .into_iter()
         .map(|line| line.into_iter().map(|lines| lines.join("\u{b}")).collect())
         .collect();
-    let taken = Taken {
+    let mut taken = Taken {
         rows,
         merge: editing.others.merge(),
         fields,
         texts,
+        locale,
     };
     key_column(&mut plan, args.key.as_deref(), &grid, header, &taken, retry)?;
     body(view, &mut plan, &grid, (header, height), &taken);
     let deleted = super::edit_table::deleted_rows(&view.table);
     table_keys(&mut plan, &grid, &deleted, &view.table.id, retry)?;
+    taken.keys_as_written(plan.key_pick, &plan.by_key);
     Ok((plan, grid, taken))
 }
 
@@ -629,7 +659,7 @@ fn compare(
             let new = taken.text(i, *pick);
             let cell = grid.get(row).and_then(|l| l.get(*col)).and_then(Option::as_ref);
             let Some(cell) = cell.filter(|c| (c.row, c.column) == (row, *col)) else {
-                if cell.is_some_and(|c| c.text == new) {
+                if cell.is_some_and(|c| taken.is(i, *pick, &c.text)) {
                     continue;
                 }
                 if cell.is_some_and(|c| c.row == row) {
@@ -648,7 +678,7 @@ fn compare(
                     retry,
                 ));
             };
-            if cell.text != new && (*col != plan.key_col || norm(&cell.text) != *found) {
+            if !taken.is(i, *pick, &cell.text) && (*col != plan.key_col || norm(&cell.text) != *found) {
                 out.writes.push(Write {
                     row,
                     col: *col,

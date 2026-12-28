@@ -54,7 +54,7 @@ crates/ooxml-slides/src/new_shapes.rs 820
 crates/ooxml-slides/src/touched.rs 1003
 crates/ooxml-store/src/history.rs 931
 crates/ooxml-store/src/store.rs 1261
-crates/ooxml-tools-chart/src/from.rs 973
+crates/ooxml-tools-chart/src/from.rs 840
 crates/ooxml-tools-chart/src/style.rs 816
 crates/ooxml-tools-data/src/tools/mod.rs 892
 crates/ooxml-tools-sheets/src/edit/format/filter.rs 1044
