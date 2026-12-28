@@ -61,6 +61,7 @@ mod slides_shared_offsets;
 mod slides_spacing;
 mod slides_superscript;
 mod slides_svg;
+mod slides_svg_groups;
 mod slides_svg_listing;
 mod slides_targets;
 mod slides_text;

@@ -15,6 +15,7 @@
 
 mod affine;
 mod dash;
+mod flow;
 mod geometry;
 mod paint;
 mod style;
@@ -25,6 +26,10 @@ use crate::freeform::{Freeform, Point};
 use crate::shape_props::Dash;
 use crate::svg_picture::{native_size, SvgError};
 use affine::Affine;
+use flow::{Groups, Spot};
+pub use flow::{Measure, Measured, Overflow};
+use geometry::taken;
+pub use geometry::turned_box;
 use ooxml_colour::spec::{scheme_colour, DECK_SCHEMES};
 use ooxml_xml::Element;
 use std::borrow::Cow;
@@ -32,6 +37,7 @@ use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 use style::Document;
 use svgtypes::{Align, AspectRatio, Length, LengthUnit, ViewBox};
+use unread::foreign;
 
 /// The most elements read, one drawn by `use` counted each time.
 pub const MAX_ELEMENTS: usize = 2_000;
@@ -47,7 +53,7 @@ pub const MAX_DEPTH: usize = 32;
 /// What each element has from the one that holds it, where it says nothing itself.
 const INHERITED: &str = "color dominant-baseline fill fill-opacity fill-rule font-family font-size font-style \
                          font-weight letter-spacing line-height marker-end marker-mid marker-start paint-order space stroke \
-                         stroke-dasharray stroke-dashoffset stroke-linecap stroke-linejoin stroke-opacity stroke-width text-anchor \
+                         stroke-dasharray stroke-dashoffset stroke-linecap stroke-linejoin stroke-opacity stroke-width text-align text-anchor \
                          text-decoration text-transform visibility white-space writing-mode";
 
 /// The elements that draw nothing where they stand.
@@ -65,6 +71,8 @@ pub struct Design {
     pub items: Vec<Item>,
     /// What was not made, or not exactly.
     pub notes: Vec<Note>,
+    /// The groups too small for what they place.
+    pub overflow: Vec<Overflow>,
 }
 
 /// One thing the drawing has.
@@ -306,9 +314,15 @@ struct Around {
     opacity: f64,
     /// The size percentages are of.
     view: (f64, f64),
+    /// Where the view begins.
+    corner: Point,
     depth: usize,
     /// Drawn by a `use`: the ids inside are of the element it draws.
     copied: bool,
+    /// The place its group gives it.
+    spot: Option<Spot>,
+    /// What holds it has no place yet: the slide's edge bounds nothing in it.
+    loose: bool,
 }
 
 impl Around {
@@ -373,6 +387,9 @@ struct Reader<'a, 't> {
     outlines: usize,
     made: usize,
     counts: HashMap<String, usize>,
+    groups: Groups,
+    /// Where the slide's box for the drawing ends.
+    edge: Point,
 }
 
 /// The drawing `root` (an `svg` element) in the box `(x, y, w, h)` of a slide, in points: its
@@ -380,8 +397,29 @@ struct Reader<'a, 't> {
 ///
 /// # Errors
 /// More than the limits allow, no size, or nothing in it a slide can show.
-pub fn read(root: &Element, area: (f64, f64, f64, f64), theme: Theme<'_>) -> Result<Design, SvgError> {
+pub fn read(
+    root: &Element,
+    area: (f64, f64, f64, f64),
+    theme: Theme<'_>,
+    measure: Measure<'_>,
+) -> Result<Design, SvgError> {
     let document = Document::read(root, MAX_ELEMENTS)?;
+    if !flow::any(&document) {
+        return Ok(read_once(root, area, theme, document, Groups::default())?.0);
+    }
+    let (_, document, groups) = read_once(root, area, theme, document, Groups::default())?;
+    let groups = groups.solved(measure);
+    let groups = groups.ok_or_else(|| SvgError("the text of the SVG cannot be laid out".to_owned()))?;
+    Ok(read_once(root, area, theme, document, groups)?.0)
+}
+
+fn read_once<'a>(
+    root: &'a Element,
+    area: (f64, f64, f64, f64),
+    theme: Theme<'_>,
+    document: Document<'a>,
+    groups: Groups,
+) -> Result<(Design, Document<'a>, Groups), SvgError> {
     let size = native_size(root);
     let (x, y, w, h) = area;
     let own = root.attribute(None, "viewBox").and_then(|v| ViewBox::from_str(v).ok());
@@ -401,14 +439,19 @@ pub fn read(root: &Element, area: (f64, f64, f64, f64), theme: Theme<'_>) -> Res
         outlines: 0,
         made: 0,
         counts: HashMap::new(),
+        groups,
+        edge: (x + w, y + h),
     };
     let around = Around {
         said: HashMap::new(),
         matrix: Affine::moved(x, y).after(&fitted(view, root.attribute(None, "preserveAspectRatio"), (w, h))),
         opacity: 1.0,
         view: (view.w, view.h),
+        corner: (view.x, view.y),
         depth: 0,
         copied: false,
+        spot: None,
+        loose: false,
     };
     let around = reader.within(0, &around);
     let label = reader.label(0);
@@ -422,14 +465,14 @@ pub fn read(root: &Element, area: (f64, f64, f64, f64), theme: Theme<'_>) -> Res
     }
     reader.resources();
     let before = reader.notes.len();
-    let items = reader.children(0, &around)?;
-    if items.is_empty() && reader.notes.len() == before {
+    let items = reader.held(0, &around, &label)?;
+    let first = flow::any(&reader.document) && reader.groups.first();
+    if items.is_empty() && reader.notes.len() == before && !first {
         return Err(SvgError("the SVG draws nothing".to_owned()));
     }
-    Ok(Design {
-        items,
-        notes: reader.notes,
-    })
+    let overflow = std::mem::take(&mut reader.groups.overflow);
+    let notes = reader.notes;
+    Ok((Design { items, notes, overflow }, reader.document, reader.groups))
 }
 
 /// The map of `view` into a box `(w, h)` at the corner.
@@ -565,6 +608,7 @@ impl<'a> Reader<'a, '_> {
     /// What the elements in `at` make.
     fn children(&mut self, at: usize, around: &Around) -> Result<Vec<Item>, SvgError> {
         let children = self.document.node(at).map(|n| n.children.clone()).unwrap_or_default();
+        let around = &around.free();
         let mut items = Vec::new();
         for child in children {
             items.extend(self.element(child, around)?);
@@ -613,11 +657,11 @@ impl<'a> Reader<'a, '_> {
                 if tag == "a" {
                     self.note(&label, "a link is not made: ppt_format_text links text", true);
                 }
-                self.children(at, &own)?
+                self.held(at, &own, &label)?
             }
             "svg" => {
                 let inner = self.view(at, &own, None);
-                self.children(at, &inner)?
+                self.held(at, &inner, &label)?
             }
             "use" => self.copy(at, &own, &label)?,
             _ if hidden => return Ok(Vec::new()),
@@ -698,6 +742,7 @@ impl<'a> Reader<'a, '_> {
         let mut inner = own.clone();
         let number = |name: &str, whole: f64| self.said(at, name).and_then(|v| own.length(v, whole));
         let (w, h) = own.view;
+        inner.corner = (0.0, 0.0);
         inner.view = size.unwrap_or_else(|| (number("width", w).unwrap_or(w), number("height", h).unwrap_or(h)));
         if size.is_none() {
             let corner = Affine::moved(number("x", w).unwrap_or(0.0), number("y", h).unwrap_or(0.0));
@@ -707,7 +752,7 @@ impl<'a> Reader<'a, '_> {
             inner.matrix = inner
                 .matrix
                 .after(&fitted(view, self.said(at, "preserveAspectRatio"), inner.view));
-            inner.view = (view.w, view.h);
+            (inner.view, inner.corner) = ((view.w, view.h), (view.x, view.y));
         }
         inner
     }
@@ -723,6 +768,7 @@ impl<'a> Reader<'a, '_> {
         let (x, y) = (length("x", own.view.0), length("y", own.view.1));
         let mut inner = own.clone();
         inner.copied = true;
+        inner.spot = None;
         inner.matrix = inner.matrix.after(&Affine::moved(x.unwrap_or(0.0), y.unwrap_or(0.0)));
         if self.document.node(target).is_some_and(|n| n.tag() == "symbol") {
             let size = (
@@ -747,45 +793,6 @@ impl Around {
         };
         self.said
             .insert("font-size", size.unwrap_or_else(|| outside.font_size()).to_string());
-    }
-}
-
-/// Why nothing moves.
-const STILL: &str = "scripts and animations are not made: the drawing stands still";
-
-/// Why an element `tag`, which no shape is like, is not made.
-fn foreign(tag: &str) -> Cow<'static, str> {
-    match tag {
-        "image" => "pictures are not made: ppt_add_picture places one".into(),
-        "foreignObject" => "HTML is not made: use text and shapes".into(),
-        "script" | "set" | "animate" | "animateMotion" | "animateTransform" => STILL.into(),
-        _ => format!(
-            "{} is not an element made into a shape",
-            tag.chars().take(40).collect::<String>()
-        )
-        .into(),
-    }
-}
-
-/// How much of the slide `item` takes, square points, about: its box, a text's by its letters.
-fn taken(item: &Item) -> f64 {
-    match &item.made {
-        Made::Group(members) => members.iter().map(taken).sum(),
-        Made::Text(block) => {
-            let runs = block.lines.iter().flatten();
-            runs.map(|r| r.text.chars().map(|_| 0.6).sum::<f64>() * r.size * r.size)
-                .sum()
-        }
-        Made::Shape(shape) => match &shape.form {
-            Form::Preset {
-                frame: [_, _, w, h], ..
-            } => w * h,
-            Form::Path(path) => {
-                let (x0, y0, x1, y1) = path.extent();
-                (x1 - x0) * (y1 - y0)
-            }
-            Form::Line(p, q) => (p.0 - q.0).hypot(p.1 - q.1) * shape.stroke.as_ref().map_or(1.0, |s| s.width),
-        },
     }
 }
 

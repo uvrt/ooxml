@@ -7,7 +7,7 @@
 //! and how wide a line may be).
 
 use super::geometry::FAR;
-use super::{Alt, Around, Item, Made, Reader, Run, TextBlock};
+use super::{flow, Alt, Around, Item, Made, Reader, Run, TextBlock};
 use crate::freeform::MAX_COORDINATE;
 use ooxml_xml::Node;
 
@@ -83,8 +83,20 @@ impl Reader<'_, '_> {
         }
         let width = self.width(at, own);
         // (`line-height` sets how far wrapped lines are apart; SVG reads it in no others)
-        let leading = width.and_then(|_| leading(own)).map(|l| l * own.matrix.scale());
-        blocks(pen.lines, width.is_some())
+        let leading = width
+            .or(own.spot.map(|_| 0.0))
+            .and_then(|_| leading(own))
+            .map(|l| l * own.matrix.scale());
+        let mut lines = blocks(pen.lines, width.is_some());
+        if own.spot.is_some() && lines.len() > 1 {
+            self.note(
+                label,
+                "a line's own place is not kept in a text its group places",
+                false,
+            );
+            lines = flow::one_block(lines);
+        }
+        lines
             .into_iter()
             .filter_map(|lines| {
                 let first = lines.first()?;
@@ -93,14 +105,14 @@ impl Reader<'_, '_> {
                     ids: Vec::new(),
                     label: label.to_owned(),
                     alt: Alt::default(),
-                    made: Made::Text(TextBlock {
+                    made: Made::Text(own.held(TextBlock {
                         side: first.side,
                         at: own.matrix.at((first.x, first.y)),
                         pitch: leading.or(second),
                         width,
                         degrees: if degrees.abs() < 0.005 { 0.0 } else { degrees },
                         lines: lines.into_iter().map(|l| l.runs).collect(),
-                    }),
+                    })),
                 })
             })
             .collect()
@@ -147,6 +159,15 @@ impl Reader<'_, '_> {
                 Node::Element(_) => {
                     let Some(at) = children.next() else { continue };
                     let tag = self.document.node(at).map_or("", |n| n.tag()).to_owned();
+                    // (HTML's line breaks, which are written in a text its group places)
+                    let block = matches!(self.said(at, "display"), Some("block"));
+                    if own.spot.is_some() && (tag == "br" || block) && !pen.lines.is_empty() {
+                        pen.y += leading(own).unwrap_or(1.2 * size);
+                        pen.going = false;
+                    }
+                    if tag == "br" && own.spot.is_some() {
+                        continue;
+                    }
                     if !matches!(tag.as_str(), "tspan" | "a") {
                         if matches!(tag.as_str(), "title" | "desc") {
                             if part {

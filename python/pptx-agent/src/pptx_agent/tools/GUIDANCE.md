@@ -291,3 +291,6 @@ system = toolbox.system_prompt(extra=HOUSE_RULES)
   learns of uneven gaps only from `checks.layout` afterwards, a turn per row; models did
   not call separate layout tools unprompted, which is why these are `ppt_arrange` actions
   and the rule says when to use them.
+- **For slides drawn with `ppt_add_svg`**, the rule is: "Put text that stands above, below or beside
+  other text in a `g` with `display:flex` (or `grid`), without `x` and `y`; type positions only for what
+  no text can push." A typed place is a guess at how many lines the text before it takes.
