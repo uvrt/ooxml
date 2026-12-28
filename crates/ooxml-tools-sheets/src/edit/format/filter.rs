@@ -27,6 +27,9 @@
 //!
 //! Must not: change a cell's value.
 
+mod judge;
+
+use self::judge::{judge, Judged};
 use super::{guard, internal, label, targets, Part, Problems, TablePick, Target};
 use crate::args::{FilterOp, FormatAutofilter, FormatFilter, XlsxFormat};
 use crate::call::BookCall;
@@ -35,9 +38,7 @@ use ooxml_base::pystr::casefold;
 use ooxml_numfmt::{CellFormat, CellValue};
 use ooxml_sheets::address::{column_index, column_letters, format_range, Span};
 use ooxml_sheets::book::{BuiltinFormats, Cache, FormatKind, Styles, Table};
-use ooxml_sheets::filter::{
-    bool_text, parse_day, same, serial_day, Condition, Criterion, Day, Doubt, Letters, Op, Shown,
-};
+use ooxml_sheets::filter::{serial_day, Condition, Criterion, Letters, Op, Shown};
 use ooxml_sheets::{Area, Cell, Value as CellData, WorkbookWriter, MAX_ROW};
 use ooxml_tools::ToolError;
 use serde_json::{Map, Value};
@@ -47,8 +48,6 @@ const LEFT_SHOWN: &str = "the criteria are saved and no row was hidden: Excel sh
                           Data > Reapply, which hides the would_hide rows (measured)";
 /// The most runs of rows, values or cells a reply or refusal lists; the rest are counted.
 const MAX_LISTED: usize = 50;
-/// The most cells a refusal of a comparison names.
-const MAX_NAMED: usize = 3;
 /// The most rows one filter reads.
 const MAX_FILTER_ROWS: u32 = 1_000_000;
 /// What a reply says hid the rows.
@@ -127,112 +126,12 @@ pub(super) fn autofilter(
     }
     let reading = read_columns(head, writer, &place, &name, &wanted, &mut problems)?;
     problems.refuse_any(call)?;
-    let (columns, unmatched) = criteria(&wanted, &reading);
-    let kept = judged(
-        &place,
-        &columns,
-        &reading,
-        Letters::of(head.settings.locale.primary_language()),
-        &mut problems,
-    );
+    let letters = Letters::of(head.settings.locale.primary_language());
+    let judged = judge(&place, &wanted, &reading, letters, &mut problems);
     problems.refuse_any(call)?;
-    let judged = Judged {
-        columns,
-        unmatched,
-        kept,
-    };
     let mut part = turn_on(writer, &place, &name, judged, args.hide_rows != Some(false))?;
     part.notes.extend(unused);
     Ok(part)
-}
-
-/// The criteria to write, and what they keep.
-struct Judged {
-    columns: Vec<(u32, Criterion)>,
-    /// The values given that no cell shows, by header.
-    unmatched: Map<String, Value>,
-    /// Whether each row below the header passes.
-    kept: Vec<bool>,
-}
-
-/// Which rows the criteria keep. A row is in doubt only where a criterion Excel is not known to
-/// answer one way decides it, not where another column's leaves it out: those are refused
-/// together, with how many there are and the way that works.
-fn judged(
-    place: &Place<'_>,
-    columns: &[(u32, Criterion)],
-    reading: &Reading,
-    letters: Letters,
-    problems: &mut Problems,
-) -> Vec<bool> {
-    let rows = place.area.rows().saturating_sub(1) as usize;
-    let mut kept = Vec::with_capacity(rows);
-    let mut unsure: Vec<(u32, usize)> = Vec::new();
-    let mut first = None;
-    for (row, at) in (place.area.first.row + 1..).zip(0..rows) {
-        let mut passes = true;
-        let mut doubt = None;
-        for ((column, criterion), read) in columns.iter().zip(&reading.columns) {
-            match read
-                .cells
-                .get(at)
-                .map_or(Ok(false), |cell| criterion.passes(cell, letters))
-            {
-                Ok(true) => {}
-                Ok(false) => {
-                    passes = false;
-                    break;
-                }
-                Err(why) => doubt = doubt.or(Some((*column, why))),
-            }
-        }
-        if let Some((column, why)) = doubt.filter(|_| passes) {
-            unsure.push((row, column as usize));
-            first = first.or(Some((column, why)));
-        }
-        kept.push(passes);
-    }
-    if let Some((column, why)) = first {
-        let sheet = label(place.target.sheet);
-        let named: Vec<String> = unsure
-            .iter()
-            .take(MAX_NAMED)
-            .map(|(row, at)| {
-                let column = place.area.first.column + u32::try_from(*at).unwrap_or(0);
-                ooxml_sheets::address::format_cell(&sheet, *row, column)
-            })
-            .collect();
-        let header = header_of_column(place, column);
-        problems.add(
-            "filter_unmeasured",
-            named.first().map_or("target", String::as_str),
-            format!(
-                "{} of {rows} rows ({}{}) are not known to be kept or hidden alike in every Excel: {}. Give the texts to keep as the cells hold them: {}",
-                unsure.len(),
-                named.join(", "),
-                if unsure.len() > named.len() { ", ..." } else { "" },
-                doubted(why),
-                serde_json::json!({"column": header, "values": ["...", "..."]})
-            ),
-        );
-    }
-    kept
-}
-
-/// Why a comparison is in doubt, as a refusal says it.
-fn doubted(why: Doubt) -> String {
-    match why {
-        Doubt::Character(c) => format!("Excel's order for the character {c:?} is not measured"),
-        Doubt::Marks => "two different marks decide, which Excel for Windows and for Mac order differently".into(),
-        Doubt::Hyphen => "a hyphen, dash or apostrophe decides, which Excel for Windows passes over".into(),
-        Doubt::Accents => {
-            "an accented letter decides, whose place in the order depends on the language and the system Excel runs in"
-                .into()
-        }
-        Doubt::Alike => {
-            "the texts are alike but for two letters written as one (ae, th, aa), or a no-break space".into()
-        }
-    }
 }
 
 /// The header of the area's column `at`, or its letters.
@@ -336,21 +235,6 @@ fn turn_on(
         notes.push("the AutoFilter is already so".into());
     }
     Ok(Part { out, changed, notes })
-}
-
-/// Each column's criterion as written, and the values given that no cell of it shows (by
-/// header).
-fn criteria(wanted: &[Wanted], reading: &Reading) -> (Vec<(u32, Criterion)>, Map<String, Value>) {
-    let mut columns = Vec::new();
-    let mut unmatched = Map::new();
-    for (want, read) in wanted.iter().zip(&reading.columns) {
-        let (criterion, missing) = written(want, read);
-        if !missing.is_empty() {
-            unmatched.insert(want.header.clone(), Value::from(missing));
-        }
-        columns.push((want.at, criterion));
-    }
-    (columns, unmatched)
 }
 
 /// The sheet `name`'s filter's area, if it has one.
@@ -963,69 +847,6 @@ fn shown(
             Read::Shown(Shown::Number { value, text, day })
         }
     })
-}
-
-/// The criterion written for `want` over its column's cells, and the values no cell matched:
-/// a value list's texts as given (as Excel writes them), a day where the value is a date and
-/// the column holds dates.
-fn written(want: &Wanted, read: &Column) -> (Criterion, Vec<Value>) {
-    if let Some((first, second, or)) = &want.custom {
-        return (
-            Criterion::Custom {
-                first: first.clone(),
-                second: second.clone(),
-                or: *or,
-            },
-            Vec::new(),
-        );
-    }
-    let values = want.values.clone().unwrap_or_default();
-    let has_dates = read
-        .cells
-        .iter()
-        .any(|c| matches!(c, Shown::Number { day: Some(_), .. }));
-    let mut texts: Vec<String> = Vec::new();
-    let mut days: Vec<Day> = Vec::new();
-    let mut blanks = false;
-    let mut missing = Vec::new();
-    for value in values {
-        if value.trim().is_empty() {
-            blanks = true;
-            if !read.cells.iter().any(Shown::is_blank) {
-                missing.push(Value::from(value));
-            }
-            continue;
-        }
-        if has_dates {
-            if let Some(day) = parse_day(&value) {
-                if !days.contains(&day) {
-                    days.push(day);
-                }
-                if !read
-                    .cells
-                    .iter()
-                    .any(|c| matches!(c, Shown::Number { day: Some(d), .. } if *d == day))
-                {
-                    missing.push(Value::from(value));
-                }
-                continue;
-            }
-        }
-        let seen = read.cells.iter().any(|c| match c {
-            Shown::Text(t) => same(t, &value) == Ok(true),
-            Shown::Bool(b) => same(bool_text(*b), &value) == Ok(true),
-            Shown::Number { text, day: None, .. } => same(text, &value) == Ok(true),
-            _ => false,
-        });
-        if !seen {
-            missing.push(Value::from(value.clone()));
-        }
-        // written as given, as Excel writes a value list (measured)
-        if !texts.iter().any(|t| same(t, &value) == Ok(true)) {
-            texts.push(value);
-        }
-    }
-    (Criterion::Values { texts, blanks, days }, missing)
 }
 
 /// The reply's `autofilter`.
