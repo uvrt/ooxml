@@ -17,6 +17,7 @@
 
 mod alike;
 mod arrays;
+pub mod collate;
 mod columns;
 mod criteria;
 mod dates;

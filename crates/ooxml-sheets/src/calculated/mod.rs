@@ -45,6 +45,7 @@ use grid::{filling, Block, Found, Grid};
 use names::Names;
 use ooxml_base::pystr::py_space;
 use ooxml_base::{Cancel, LocalMoment, Resting};
+use ooxml_formula::collate::Letters;
 use ooxml_formula::{
     tokens, Calculation, Cells, Clock, Content, Formula, Formulas, Named, NotCalculated, Reached, Results, Setup,
     TokenKind,
@@ -91,6 +92,8 @@ impl Default for Limits {
 pub struct Host {
     /// It writes numbers with `.` before the decimals.
     point: bool,
+    /// Where its alphabet has accented letters.
+    letters: Letters,
     /// It is English and writes numbers as en-US does ([`Setup::english`]).
     english: bool,
 }
@@ -99,6 +102,7 @@ impl Host {
     /// Of en-US.
     pub const EN_US: Host = Host {
         point: true,
+        letters: Letters::Plain,
         english: true,
     };
 
@@ -108,6 +112,7 @@ impl Host {
         let point = locale.decimal_separator == '.';
         Host {
             point,
+            letters: Letters::of(locale.primary_language()),
             english: point && locale.thousands_separator == ',' && locale.primary_language() == "en",
         }
     }
@@ -351,6 +356,7 @@ impl Values {
             cells: reading.limits.cells,
             bytes: reading.limits.bytes,
             en_us: reading.host.point,
+            letters: reading.host.letters,
             english: reading.host.english,
             from_1904: reading.workbook.date1904(),
         };

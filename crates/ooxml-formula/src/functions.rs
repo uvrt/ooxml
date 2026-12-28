@@ -5,6 +5,7 @@
 //! an argument that is not calculated never reaches a function (`evaluate`).
 
 use crate::arrays::{self, Size};
+use crate::collate::Letters;
 use crate::evaluate::{Halt, Operand, Reader};
 use crate::number::{self, compare, counting, directed, kept, round, settled};
 use crate::value::{Area, ExcelError, Fault, Value};
@@ -697,7 +698,7 @@ fn choose_switch(read: Option<(u8, &Operand)>, first: &Operand, count: u8) -> Re
             let equal = match value {
                 Value::Error(e) => return Err(Fault::Error(*e)),
                 _ if rank(value) == rank(wanted) => {
-                    compared(wanted, value, Ordering::is_eq, false)? == Value::Bool(true)
+                    compared(wanted, value, Ordering::is_eq, None)? == Value::Bool(true)
                 }
                 _ => false,
             };
@@ -709,15 +710,15 @@ fn choose_switch(read: Option<(u8, &Operand)>, first: &Operand, count: u8) -> Re
 
 /// Whether two values stand as `accept` says; a blank is the other's 0, empty text or
 /// `FALSE`, and numbers come before text before logical values.
-pub(crate) fn compared(a: &Value, b: &Value, accept: fn(Ordering) -> bool, ordered: bool) -> Outcome {
+pub(crate) fn compared(a: &Value, b: &Value, accept: fn(Ordering) -> bool, ordered: Option<Letters>) -> Outcome {
     let order = match (a, b) {
         (Value::Error(e), _) | (_, Value::Error(e)) => return Err(Fault::Error(*e)),
         (Value::Text(_) | Value::Blank, Value::Text(_)) | (Value::Text(_), Value::Blank) => {
             let (a, b) = (plain(a), plain(b));
             if text::equal(a, b)? {
                 Ordering::Equal
-            } else if ordered {
-                text::order(a, b)?
+            } else if let Some(letters) = ordered {
+                text::order(a, b, letters)?
             } else {
                 Ordering::Less // than which of the two does not matter
             }

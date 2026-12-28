@@ -17,6 +17,7 @@
 //! Must not: keep a value of a run that was stopped, or recurse.
 
 use crate::arrays::{self, Array, Charge, Size, View, A_CELL};
+use crate::collate::Letters;
 use crate::columns::{element, Column, Want};
 use crate::formatted::Codes;
 use crate::functions::{self, number, Choice, Function, In, Kind, Outcome, Read};
@@ -71,6 +72,8 @@ pub struct Setup {
     /// Whether numbers are written as en-US writes them (`.` before decimals): in another
     /// region a number with decimals joined to text is not calculated.
     pub en_us: bool,
+    /// Where the host's alphabet has its accented letters: texts are ordered by it.
+    pub letters: Letters,
     /// Whether the host's application is an English one that writes numbers as en-US does: in
     /// another the letters of a format code are others (`jjjj` for `yyyy`), so `TEXT` is not
     /// calculated.
@@ -658,7 +661,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
             Node::Map(count) => return self.map(frame, usize::from(count)),
             Node::Two { operator, last } => match self.settle(2, frame)? {
                 Step::Next => {
-                    let result = two(operator, last, self.top(1), self.top(0), self.setup.en_us);
+                    let result = two(operator, last, self.top(1), self.top(0), &self.setup);
                     self.finish(2, result, frame.at)
                 }
                 wait => wait,
@@ -919,7 +922,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
             return Ok(Step::Next);
         }
         let operands = self.stack.split_off(from);
-        let en_us = self.setup.en_us;
+        let setup = self.setup;
         let reading = &mut Reading { run: self, frame };
         let value = |outcome: Outcome| Ok(Operand::Value(outcome?));
         let done = match node {
@@ -929,7 +932,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
             }),
             Some(Node::Two { operator, last }) => {
                 arrays::each(reading, &operands, within, true, &mut made, |_, v| match v {
-                    [a, b] => value(two(operator, last, a.value(), b.value(), en_us)),
+                    [a, b] => value(two(operator, last, a.value(), b.value(), &setup)),
                     _ => value(Ok(Value::Blank)),
                 })
             }
@@ -990,7 +993,7 @@ impl<'c, C: Cells + ?Sized> Calculation<'c, C> {
             match looked {
                 Ok(value) => {
                     self.count_value(&value)?;
-                    column.put(area, cell, &value, want, self.setup.en_us);
+                    column.put(area, cell, &value, want, &self.setup);
                 }
                 // named for its reader where it is withheld: not the same for the next one
                 Err(Step::Done(value)) if !withheld => {
@@ -1283,10 +1286,10 @@ fn one(operator: Operator, value: &Value) -> Outcome {
     })
 }
 
-fn two(operator: Operator, last: bool, a: &Value, b: &Value, en_us: bool) -> Outcome {
-    let compared = |accept, ordered| functions::compared(a, b, accept, ordered);
+fn two(operator: Operator, last: bool, a: &Value, b: &Value, setup: &Setup) -> Outcome {
+    let compared = |accept, ordered: bool| functions::compared(a, b, accept, ordered.then_some(setup.letters));
     match operator {
-        Operator::Join => return join(a, b, en_us),
+        Operator::Join => return join(a, b, setup.en_us),
         Operator::Equal => return compared(|o| o.is_eq(), false),
         Operator::NotEqual => return compared(|o| o.is_ne(), false),
         Operator::Less => return compared(|o| o.is_lt(), true),

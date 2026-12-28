@@ -27,6 +27,9 @@
 //!
 //! Must not: change a cell's value.
 
+mod judge;
+
+use self::judge::{judge, Judged};
 use super::{guard, internal, label, targets, Part, Problems, TablePick, Target};
 use crate::args::{FilterOp, FormatAutofilter, FormatFilter, XlsxFormat};
 use crate::call::BookCall;
@@ -35,7 +38,7 @@ use ooxml_base::pystr::casefold;
 use ooxml_numfmt::{CellFormat, CellValue};
 use ooxml_sheets::address::{column_index, column_letters, format_range, Span};
 use ooxml_sheets::book::{BuiltinFormats, Cache, FormatKind, Styles, Table};
-use ooxml_sheets::filter::{bool_text, parse_day, serial_day, Condition, Criterion, Day, Op, Shown};
+use ooxml_sheets::filter::{serial_day, Condition, Criterion, Letters, Op, Shown};
 use ooxml_sheets::{Area, Cell, Value as CellData, WorkbookWriter, MAX_ROW};
 use ooxml_tools::ToolError;
 use serde_json::{Map, Value};
@@ -69,10 +72,10 @@ pub(super) fn autofilter(
     writer: &mut WorkbookWriter,
     args: &XlsxFormat,
 ) -> Result<Part, ToolError> {
-    let (given, mode, criteria) = (&args.target, args.autofilter, args.filter.as_deref());
+    let (given, mode, asked) = (&args.target, args.autofilter, args.filter.as_deref());
     let mut problems = Problems::default();
     let off = mode == Some(FormatAutofilter::None);
-    if off && criteria.is_some_and(|c| !c.is_empty()) {
+    if off && asked.is_some_and(|c| !c.is_empty()) {
         problems.add(
             "bad_filter",
             "filter",
@@ -110,7 +113,7 @@ pub(super) fn autofilter(
     let wanted = if off {
         Vec::new()
     } else {
-        parsed(criteria.unwrap_or_default(), &place, &mut problems)
+        parsed(asked.unwrap_or_default(), &place, &mut problems)
     };
     problems.refuse_any(call)?;
     let name = place.target.sheet.stored_name().to_owned();
@@ -123,12 +126,23 @@ pub(super) fn autofilter(
     }
     let reading = read_columns(head, writer, &place, &name, &wanted, &mut problems)?;
     problems.refuse_any(call)?;
-    let mut part = turn_on(writer, &place, &name, &wanted, &reading, args.hide_rows != Some(false))?;
+    let letters = Letters::of(head.settings.locale.primary_language());
+    let judged = judge(&place, &wanted, &reading, letters, &mut problems);
+    problems.refuse_any(call)?;
+    let mut part = turn_on(writer, &place, &name, judged, args.hide_rows != Some(false))?;
     part.notes.extend(unused);
     Ok(part)
 }
 
-/// The filter set with `wanted`'s criteria over the cells read, and the rows it excludes
+/// The header of the area's column `at`, or its letters.
+fn header_of_column(place: &Place<'_>, at: u32) -> String {
+    let given = place.headers.get(at as usize).filter(|h| !h.is_empty());
+    given
+        .cloned()
+        .unwrap_or_else(|| column_letters(place.area.first.column + at).unwrap_or_default())
+}
+
+/// The filter set with the criteria over the cells read, and the rows it excludes
 /// hidden (the others shown); with `hide` false (`hide_rows: false`) every row's hidden state
 /// left as it is and the rows the criteria exclude listed as `would_hide`: Excel shows every
 /// row of such a file until Data > Reapply hides them (measured, filter-excel.json
@@ -137,11 +151,14 @@ fn turn_on(
     writer: &mut WorkbookWriter,
     place: &Place<'_>,
     name: &str,
-    wanted: &[Wanted],
-    reading: &Reading,
+    judged: Judged,
     hide: bool,
 ) -> Result<Part, ToolError> {
-    let (columns, unmatched) = criteria(wanted, reading);
+    let Judged {
+        columns,
+        unmatched,
+        kept,
+    } = judged;
     let mut out = Map::new();
     let mut notes = Vec::new();
     let mut changed = 0u64;
@@ -180,11 +197,7 @@ fn turn_on(
         }
     }
     let mut rows_changed = !shown_rows.is_empty();
-    for (offset, row) in (first..=place.area.last.row).enumerate() {
-        let passes = columns
-            .iter()
-            .zip(&reading.columns)
-            .all(|((_, criterion), read)| read.cells.get(offset).is_some_and(|c| criterion.passes(c)));
+    for (row, passes) in (first..=place.area.last.row).zip(kept) {
         if !passes {
             hidden_rows.push(row);
         }
@@ -222,21 +235,6 @@ fn turn_on(
         notes.push("the AutoFilter is already so".into());
     }
     Ok(Part { out, changed, notes })
-}
-
-/// Each column's criterion as written, and the values given that no cell of it shows (by
-/// header).
-fn criteria(wanted: &[Wanted], reading: &Reading) -> (Vec<(u32, Criterion)>, Map<String, Value>) {
-    let mut columns = Vec::new();
-    let mut unmatched = Map::new();
-    for (want, read) in wanted.iter().zip(&reading.columns) {
-        let (criterion, missing) = written(want, read);
-        if !missing.is_empty() {
-            unmatched.insert(want.header.clone(), Value::from(missing));
-        }
-        columns.push((want.at, criterion));
-    }
-    (columns, unmatched)
 }
 
 /// The sheet `name`'s filter's area, if it has one.
@@ -589,12 +587,7 @@ fn parsed_item(item: &FormatFilter, place: &Place<'_>, out: &[Wanted], problems:
         );
         return None;
     }
-    let header = place
-        .headers
-        .get(at as usize)
-        .filter(|h| !h.is_empty())
-        .cloned()
-        .unwrap_or_else(|| column_letters(place.area.first.column + at).unwrap_or_default());
+    let header = header_of_column(place, at);
     let (Some(custom), Some(second)) = (condition(item.op, &item.value), condition(item.op2, &item.value2)) else {
         problems.add(
             "bad_filter",
@@ -835,7 +828,6 @@ fn shown(
             let _ = text;
             Read::Unmeasured("an error")
         }
-        Some(CellData::Text(text)) if text.is_empty() => Read::Shown(Shown::Blank),
         Some(CellData::Text(text)) => Read::Shown(Shown::Text(text)),
         Some(CellData::Bool(value)) => Read::Shown(Shown::Bool(value)),
         Some(CellData::Number(value) | CellData::Integer(value)) => {
@@ -855,70 +847,6 @@ fn shown(
             Read::Shown(Shown::Number { value, text, day })
         }
     })
-}
-
-/// The criterion written for `want` over its column's cells, and the values no cell matched:
-/// a value list's texts as given (as Excel writes them), a day where the value is a date and
-/// the column holds dates.
-fn written(want: &Wanted, read: &Column) -> (Criterion, Vec<Value>) {
-    if let Some((first, second, or)) = &want.custom {
-        return (
-            Criterion::Custom {
-                first: first.clone(),
-                second: second.clone(),
-                or: *or,
-            },
-            Vec::new(),
-        );
-    }
-    let values = want.values.clone().unwrap_or_default();
-    let has_dates = read
-        .cells
-        .iter()
-        .any(|c| matches!(c, Shown::Number { day: Some(_), .. }));
-    let mut texts: Vec<String> = Vec::new();
-    let mut days: Vec<Day> = Vec::new();
-    let mut blanks = false;
-    let mut missing = Vec::new();
-    for value in values {
-        if value.trim().is_empty() {
-            blanks = true;
-            if !read.cells.contains(&Shown::Blank) {
-                missing.push(Value::from(value));
-            }
-            continue;
-        }
-        if has_dates {
-            if let Some(day) = parse_day(&value) {
-                if !days.contains(&day) {
-                    days.push(day);
-                }
-                if !read
-                    .cells
-                    .iter()
-                    .any(|c| matches!(c, Shown::Number { day: Some(d), .. } if *d == day))
-                {
-                    missing.push(Value::from(value));
-                }
-                continue;
-            }
-        }
-        let folded = casefold(&value);
-        let seen = read.cells.iter().any(|c| match c {
-            Shown::Text(t) => casefold(t) == folded,
-            Shown::Bool(value) => casefold(bool_text(*value)) == folded,
-            Shown::Number { text, day: None, .. } => casefold(text) == folded,
-            _ => false,
-        });
-        if !seen {
-            missing.push(Value::from(value.clone()));
-        }
-        // written as given, as Excel writes a value list (measured)
-        if !texts.iter().any(|t| casefold(t) == folded) {
-            texts.push(value);
-        }
-    }
-    (Criterion::Values { texts, blanks, days }, missing)
 }
 
 /// The reply's `autofilter`.
@@ -941,13 +869,7 @@ fn reply(
     if !columns.is_empty() {
         let mut criteria = Map::new();
         for (at, criterion) in columns {
-            let header = place
-                .headers
-                .get(*at as usize)
-                .filter(|h| !h.is_empty())
-                .cloned()
-                .unwrap_or_else(|| column_letters(place.area.first.column + at).unwrap_or_default());
-            criteria.insert(header, describe(criterion));
+            criteria.insert(header_of_column(place, *at), describe(criterion));
         }
         out.insert("criteria".into(), Value::Object(criteria));
     }

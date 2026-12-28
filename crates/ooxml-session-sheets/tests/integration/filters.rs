@@ -389,3 +389,71 @@ fn a_boolean_column_filters_by_its_shown_true_or_false() {
     let message = done["error"].to_string();
     assert!(message.contains(r#"[\"TRUE\"]"#), "{message}");
 }
+
+/// A workbook with the texts under the header `Name` in Sheet1!A1 (`locale` its session's).
+fn names(s: &Session, texts: &[&str]) -> (DocId, String) {
+    let (id, d) = register(s);
+    let mut rows = vec![json!([{"text": "Name"}, {"text": "Kind"}])];
+    rows.extend(texts.iter().map(|t| json!([{"text": t}, {"text": "x"}])));
+    let done = call(
+        s,
+        "xlsx_write_table",
+        json!({"doc": d, "at": "Sheet1!H1", "rows": rows}),
+    );
+    assert_eq!(done["ok"], json!(true), "{done}");
+    (id, d)
+}
+
+fn filtered(s: &Session, d: &str, filter: Value) -> Value {
+    call(
+        s,
+        "xlsx_format",
+        json!({"doc": d, "target": ["Sheet1!H1:I1"], "filter": filter}),
+    )
+}
+
+#[test]
+fn text_is_ordered_as_excel_orders_it() {
+    let s = session();
+    let (_, d) = names(&s, &["Émile", "Öl", "Nina", "Zoë", "Straße", " Olga"]);
+    // n < nina < öl < olga < straße < zoë, the space before Olga aside
+    let done = filtered(&s, &d, json!([{"column": "Name", "op": "gt", "value": "n"}]));
+    assert_eq!(done["data"]["autofilter"]["hidden"], json!(["2"]), "{done}");
+    let done = filtered(&s, &d, json!([{"column": "Name", "op": "eq", "value": "stra?e"}]));
+    assert_eq!(done["data"]["autofilter"]["hidden"], json!(["2:5", "7"]), "{done}");
+    let done = filtered(&s, &d, json!([{"column": "Name", "values": ["strasse", "olga"]}]));
+    assert_eq!(done["data"]["autofilter"]["hidden"], json!(["2:5"]), "{done}");
+    assert!(done["data"]["autofilter"].get("unmatched").is_none(), "{done}");
+}
+
+#[test]
+fn a_comparison_windows_answers_otherwise_is_refused_once_with_the_call_that_works() {
+    let s = session();
+    let (id, d) = names(&s, &["co-op", "coop", "Jean-Luc", "co-opa", "n", "co-oz", "co-ou"]);
+    let before = part(&s, &id, "xl/worksheets/sheet1.xml");
+    let done = filtered(&s, &d, json!([{"column": "Name", "op": "gte", "value": "coop"}]));
+    assert_eq!(refused_code(&done), "filter_unmeasured", "{done}");
+    let said = done.to_string();
+    for part in [
+        "4 of 7 rows",
+        "Sheet1!H2, Sheet1!H5, Sheet1!H7, ...",
+        "hyphen",
+        r#"\"column\":\"Name\""#,
+    ] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+    assert_eq!(part(&s, &id, "xl/worksheets/sheet1.xml"), before);
+    // the call it names
+    let done = filtered(&s, &d, json!([{"column": "Name", "values": ["co-op", "coop"]}]));
+    assert_eq!(done["data"]["autofilter"]["hidden"], json!(["4:8"]), "{done}");
+    // each cell is compared with the value only: no hyphen decides here
+    let done = filtered(&s, &d, json!([{"column": "Name", "op": "lt", "value": "k"}]));
+    assert_eq!(done["data"]["autofilter"]["hidden"], json!(["6"]), "{done}");
+    // and a row another column leaves out is not asked about
+    let done = filtered(
+        &s,
+        &d,
+        json!([{"column": "Name", "op": "gte", "value": "coop"}, {"column": "Kind", "values": ["y"]}]),
+    );
+    assert_eq!(done["data"]["autofilter"]["hidden_rows"], json!(7), "{done}");
+}

@@ -8,6 +8,7 @@
 //! Must not: say what a formula finds beyond what [`Key`] takes for the same value.
 
 use crate::arrays::Elements;
+use crate::evaluate::Setup;
 use crate::number::rounded;
 use crate::text::{self, Reading};
 use crate::value::{Area, Cell, ExcelError, On, Value};
@@ -180,11 +181,11 @@ impl Column {
     }
 
     /// The next stored cell of `area`.
-    pub(crate) fn put(&mut self, area: &Area, at: Cell, value: &Value, want: Want, point: bool) {
+    pub(crate) fn put(&mut self, area: &Area, at: Cell, value: &Value, want: Want, setup: &Setup) {
         self.seen = Some(at);
         match want {
             Want::Cells => {}
-            Want::Keys => self.put_key(line(area, at), value, point),
+            Want::Keys => self.put_key(line(area, at), value, setup.en_us),
             Want::Values | Want::Ranks => {
                 self.values.fill(element(area, at));
                 self.values.push(value.clone());
@@ -197,7 +198,7 @@ impl Column {
                     return;
                 };
                 let line = line(area, at);
-                let order = ordered.before.as_ref().map(|b| text::ordered(b, value));
+                let order = ordered.before.as_ref().map(|b| text::ordered(b, value, setup.letters));
                 let goes_on = order.is_none_or(|order| order.is_ok_and(std::cmp::Ordering::is_le));
                 if !goes_on {
                     if ordered.broken.is_none() {

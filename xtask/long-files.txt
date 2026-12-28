@@ -57,7 +57,7 @@ crates/ooxml-store/src/store.rs 1261
 crates/ooxml-tools-chart/src/from.rs 838
 crates/ooxml-tools-chart/src/style.rs 816
 crates/ooxml-tools-data/src/tools/mod.rs 892
-crates/ooxml-tools-sheets/src/edit/format/filter.rs 1044
+crates/ooxml-tools-sheets/src/edit/format/filter.rs 966
 crates/ooxml-tools-sheets/src/edit/format/mod.rs 1145
 crates/ooxml-tools-sheets/src/edit/set_cells.rs 2110
 crates/ooxml-tools-sheets/src/read/compare/diff.rs 893

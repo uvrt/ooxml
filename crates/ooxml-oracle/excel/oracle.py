@@ -110,6 +110,9 @@ WIDTHS_SCRIPT = SCRIPT.with_name("excel_widths.applescript")
 #: The script that enters formulas as a person does (Range.Formula2), trying texts in turn, before
 #: saving (lane fx-f11).
 TYPED_SCRIPT = SCRIPT.with_name("excel_typed.applescript")
+#: The script that filters or sorts a column of texts step by step, reading one cell after each
+#: (cleanup C1: the order of texts).
+TEXT_ORDER_SCRIPT = SCRIPT.with_name("excel_text_order.applescript")
 
 GROUP_CONTAINER = Path.home() / "Library" / "Group Containers" / "UBF8T346G9.Office"
 #: The machine-wide Excel lock.
