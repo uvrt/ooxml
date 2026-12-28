@@ -183,3 +183,105 @@ fn a_placed_card_is_told_where_its_text_runs_out_and_a_turned_one_is_not() {
     assert!((8.0..16.0).contains(&past[0]), "{small:?}");
     assert_eq!(told(&drawing("faces and a turn")), [] as [Value; 0]);
 }
+
+/// How far (`past`) each text of `inner` is told to run out of its card; nothing else may be told.
+fn out(inner: &str) -> Vec<f64> {
+    let found = told(inner);
+    let past: Vec<f64> = found.iter().filter_map(|c| c["past"].as_f64()).collect();
+    assert_eq!(past.len(), found.len(), "{inner}: {found:?}");
+    past
+}
+
+/// The palest cards models draw, and a dark theme's.
+#[test]
+fn a_pale_or_a_dark_card_is_a_panel() {
+    let long = "A text that runs past the panel it stands on";
+    for fill in ["#F8FAFC", "#F4F6F8", "#F5F5F5", "#FAFAFA", "#FFFBEB"] {
+        one(&(card(fill) + &text(110, 140, long)), "edge", "past", 40.0..80.0);
+    }
+    let dark = |ground: &str, fill: &str| {
+        let words = text(110, 140, long).replace("#111827", "#FFFFFF");
+        let page = format!("<rect x='40' y='40' width='600' height='400' fill='{ground}'/>");
+        out(&(page + &card(fill) + &words)).len()
+    };
+    assert_eq!(dark("#121212", "#1E1E1E"), 1);
+    assert_eq!(dark("#121212", "#161616"), 1);
+    assert_eq!(dark("#0F172A", "#1E293B"), 1);
+    assert_eq!(dark("#121212", "#131313"), 0);
+}
+
+/// Cards as `ppt_add_svg` places them: `count` in a grid of three columns, each `tall`, the first
+/// with a long text.
+fn cards(count: usize, gap: u32, tall: u32, long: &str) -> String {
+    let one = |n: usize| {
+        let words = if n == 0 { long } else { "Short." };
+        format!(
+            "<g style='display:flex; flex-direction:column; gap:6px; padding:12px; height:{tall}px; \
+             background:#F8FAFC'><text font-size='14'>Card {n}</text><text font-size='12'>{words}</text></g>"
+        )
+    };
+    format!(
+        "<g transform='translate(60 60)' style='display:grid; grid-template-columns:repeat(3,1fr); gap:{gap}px; \
+         width:600px'>{}</g>",
+        (0..count).map(one).collect::<String>()
+    )
+}
+
+#[test]
+fn a_placed_cards_text_is_told_in_a_row_and_in_a_grid() {
+    let words = |n: usize| "Every room is open and clean. ".repeat(n);
+    for gap in [8, 24] {
+        assert_eq!(out(&cards(6, gap, 90, "Short.")), [] as [f64; 0], "{gap}");
+        // a row: out at the foot, over the slide
+        let row = out(&cards(3, gap, 60, &words(5)));
+        assert!(row.len() == 1 && row[0] > 10.0, "{gap}: {row:?}");
+        // a grid: down under the card of the next row, drawn after it, and its texts
+        let found = told(&cards(6, gap, 60, &words(7)));
+        let grid: Vec<f64> = found.iter().filter_map(|c| c["past"].as_f64()).collect();
+        assert!(
+            found.iter().all(|c| c["detail"] == "text" || c["past"].is_f64()),
+            "{found:?}"
+        );
+        assert!(grid.len() == 1 && grid[0] > f64::from(gap), "{gap}: {grid:?}");
+    }
+}
+
+#[test]
+fn a_text_that_runs_onto_the_next_card_is_told_and_a_matrix_label_is_not() {
+    let two = |gap: i32| {
+        format!(
+            "<rect x='100' y='100' width='200' height='80' fill='#EEF1F5'/>\
+             <rect x='{}' y='100' width='200' height='80' fill='#E3F6FA'/>",
+            300 + gap
+        )
+    };
+    let long = "A sentence that runs out of its own card and on";
+    let set = |x: i32, anchor: &str, words: &str| {
+        text(x, 140, words).replace("<text", &format!("<text text-anchor='{anchor}'"))
+    };
+    for gap in [8, 24] {
+        let own = [
+            set(112, "start", long),
+            // from the right end of the second card back onto the first
+            set(490 + gap, "end", long),
+            // about its middle, wider than its card and the gaps
+            set(200, "middle", &format!("{long}, over both of its ends")),
+        ];
+        for words in &own {
+            assert_eq!(out(&(two(gap) + words)).len(), 1, "{gap}: {words}");
+        }
+        let labels = [
+            set(250, "start", "Steel reinforcement"),
+            set(270, "middle", "Steel reinforcement"),
+            set(330 + gap, "end", "Steel reinforcement"),
+        ];
+        for label in &labels {
+            assert_eq!(out(&(two(gap) + label)), [] as [f64; 0], "{gap}: {label}");
+        }
+    }
+    // panels that touch are a matrix's, whatever begins on them
+    assert_eq!(out(&(two(0) + &set(112, "start", long))), [] as [f64; 0]);
+    // onto a badge on the next card
+    let badge = "<rect x='330' y='120' width='100' height='30' fill='#FFE08A'/>";
+    assert_eq!(out(&(two(16) + badge + &set(112, "start", long))).len(), 1);
+}

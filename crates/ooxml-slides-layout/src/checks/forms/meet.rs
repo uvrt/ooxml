@@ -153,9 +153,13 @@ impl Forms<'_> {
         if shown.iter().all(Option::is_none) {
             return (common.2 - common.0) * (common.3 - common.1);
         }
-        // (an upright one is all over `common`, which is of its box)
+        // (an upright one is all over `common`, which is of its box, but a bare text only at its letters)
+        let bare = shown[0].is_none() && held.kind == ItemKind::Shape && held.text && !held.opaque && !held.outlined;
+        let letters = bare
+            .then(|| self.lines(held, HANGING))
+            .filter(|lines| !lines.is_empty());
         area_in(&corners_of(common), SQUARES, &|p| {
-            shown.iter().flatten().all(|paths| holds(paths, p))
+            shown.iter().flatten().all(|paths| holds(paths, p)) && letters.as_ref().is_none_or(|lines| within(lines, p))
         })
     }
 
