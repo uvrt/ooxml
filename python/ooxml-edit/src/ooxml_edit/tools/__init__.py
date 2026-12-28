@@ -38,10 +38,11 @@ What is here:
 * :mod:`.datasets` -- :class:`Dataset`, a table of values with the sources of each, kept in
   the session under ``d:<id>`` and named by later calls on any document;
 * :mod:`.limits` -- size limits, magic-byte checks and the zip-bomb guard;
-* :mod:`.worker` -- worker processes whose deadlines are kept by killing the worker
+* :mod:`.worker` -- the pool an application's own tool gives slow Python work to
+  (:meth:`Call.run`): worker processes whose deadlines are kept by killing the worker
   (subprocess workers in a process that may not start multiprocessing children), as many
-  by default as the process's CPUs and container quota allow, warmed before their first
-  task, several tasks at once (:func:`run_all`);
+  by default as the process's CPUs and container quota allow, several tasks at once
+  (:func:`run_all`); the formats' tools run on the Rust host and never in it;
 * :mod:`.logs` -- call records with argument digests, not content;
 * :mod:`.hints` -- what a name that is no tool means: a tool, and an action of it;
 * :mod:`.prompts` -- the shared system-prompt fragment: mechanics, no house style;

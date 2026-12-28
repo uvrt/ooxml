@@ -6,8 +6,8 @@ in the model's JSON) with the same keys whichever runs it:
 * ``total`` -- the call, as :attr:`~.results.Result.duration`;
 * ``lock_wait`` -- waiting for its documents' locks;
 * ``work`` -- the rest: ``total - lock_wait``;
-* ``cpu`` -- the thread's own CPU in that time (``time.thread_time``), so ``work - cpu`` is
-  what the call worked without running: waiting for a worker process's answer, for files, or
+* ``cpu`` -- the thread's own CPU in that time (``time.thread_time``), so ``work - cpu`` is what
+  the call worked without running: waiting for the pool's answer (:mod:`.worker`), for files, or
   for the interpreter while other threads held it;
 * ``held`` -- how long the call held its documents' locks: what it made other edits of them
   wait for.

@@ -1,96 +1,107 @@
-"""Worker processes for CPU-bound work -- rendering, layout -- with deadlines that are kept.
+"""A pool for an application's own tools: slow Python work, with deadlines that are kept.
 
-Rendering and text layout are pure Python, or native code that holds the GIL (resvg-py's
-rasterise does, for the whole of it), so threads would serialize on the GIL and a runaway
-render could not be stopped.  Each task runs in a worker process instead; the caller waits
-at most its deadline, and a worker still busy when the deadline passes is killed and
-replaced, and the call reports ``timeout``.  The document is passed as bytes
-(``document.to_bytes()``): the libraries render from bytes, and nothing in a worker can
-touch the live document.
+**What it runs.**  Only what an application's own tool hands it (:meth:`~.dispatch.Call.run`,
+:meth:`~.dispatch.Call.run_all`, or ``toolbox.pool`` itself).  The formats' documents are read,
+laid out, rendered and checked by the Rust host, in this process and with the GIL let go
+(:mod:`.hosted`): none of that work comes here.  A toolbox whose tools never ask for the pool
+makes none and starts no worker.
+
+**When a tool needs it.**  When its handler does work in Python that takes long, or that may
+never end.  In a thread such work takes turns with every other thread at the GIL, and nothing
+can stop it.  Here each task runs in a worker process; the caller waits at most its deadline,
+and a worker still busy when the deadline passes is killed and replaced, and the call reports
+``timeout``::
+
+    @worker_task                          # a module-level function: a worker imports it
+    def count_words(text):
+        return dict(collections.Counter(text.lower().split()))
+
+    @tool("word_counts", "Count how often each word is used.", {"text": string("The text.")})
+    def word_counts(call, text):
+        counts = call.run(count_words, text, timeout=10)
+        return Result(summary=f"{len(counts)} different words", data=counts)
+
+A worker sees neither the session nor a document: a task gets what it needs as arguments (a
+document's bytes: ``session.save(doc).data``).
 
 Workers are few and persistent -- a worker serves task after task -- because starting a
-process and importing a renderer costs more than most renders (measured for one page: 0.14 s
-for the interpreter, 0.25-0.4 s for the imports and 0.35 s more for the first render's font
-scan, against 0.33 s for a warm render).
+process and importing what a task needs costs more than a short task.
 
 **Starting is not the call's time.**  A new worker first runs the pool's ``warm_up`` tasks
--- a format's imports and font index -- and only then takes work; starting and warming are
-bounded by ``start_timeout``, apart from any task's deadline, and waiting for a worker that
-is starting does not count against a deadline either.  So a cold pool, or a worker replaced
-after a kill, cannot make a call time out, nor a slow start kill a worker again and again.
-:meth:`WorkerPool.warm` starts the workers ahead of the first call, in the background.
+and only then takes work.  They are an application's own pool's
+(``WorkerPool(4, warm_up=[load_index])``, given to the toolbox as ``runner=``): the pool a
+toolbox makes has none.  Starting and warming are bounded by ``start_timeout``, apart from any
+task's deadline, and waiting for a worker that is starting does not count against a deadline
+either.  So a cold pool, or a worker replaced after a kill, cannot make a call time out, nor a
+slow start kill a worker again and again.  :meth:`WorkerPool.warm` starts the workers ahead of
+the first call, in the background.
 
-**A worker that exits as it starts fails the call at once.**  A starting worker is waited
-for on its pipe and on its process together, so one that exits before it is ready is seen
-at once, not at ``start_timeout``; the error names the cause -- its exit code, or the
-signal that stopped it.  The usual cause under ``spawn`` is the program's own main module:
-a worker imports it again before its loop runs, and a script with no
-``if __name__ == "__main__":`` guard runs its work there once more -- a render (and the
-script's work after it) in every worker, the parent waiting the while.  A worker that gets
-that far -- a :class:`WorkerPool`'s ``run`` or a toolbox's ``dispatch``, while the worker
-is still being started -- stops at once instead, saying so on stderr, with exit code
-:data:`UNGUARDED_EXIT`, and the parent's error says plainly what to do: put the work under
-the guard, or use ``workers=0`` or a :class:`SubprocessPool`, whose workers never import
-the main module.  An exit with a code as a worker starts (that one, an import error, a
-``sys.exit`` in the main module) happens again for every worker, so the pool does not try
-again: a :class:`WorkerPool` falls back as it does where multiprocessing may not start
-children (below; the warning names the cause), and with ``fallback=False`` every later call
-fails at once with the same error.  A worker stopped by a signal as it starts (killed) is
-not remembered: the next call starts another.  A worker that is alive keeps its whole
-``start_timeout``, however slowly it starts.  A failure met by :meth:`WorkerPool.warm`, in
-the background, is the one the call that needs a worker then gets.
+**A worker that exits as it starts fails the call at once.**  A starting worker is waited for on
+its pipe and on its process together, so one that exits before it is ready is seen at once, not at
+``start_timeout``; the error names the cause -- its exit code, or the signal that stopped it.  The
+usual cause under ``spawn`` is the program's own main module: a worker imports it again before its
+loop runs, and a script with no ``if __name__ == "__main__":`` guard runs its work there once more,
+in every worker, the parent waiting the while.  A worker that gets that far -- a
+:class:`WorkerPool`'s ``run`` or a toolbox's ``dispatch``, while the worker is still being started
+-- stops at once instead, saying so on stderr, with exit code :data:`UNGUARDED_EXIT`, and the
+parent's error says plainly what to do: put the work under the guard, or use ``workers=0`` or a
+:class:`SubprocessPool`, whose workers never import the main module.  An exit with a code as a
+worker starts (that one, an import error, a ``sys.exit`` in the main module) happens again for
+every worker, so the pool does not try again: a :class:`WorkerPool` falls back as it does where
+multiprocessing may not start children (below; the warning names the cause), and with
+``fallback=False`` every later call fails at once with the same error.  A worker stopped by a
+signal as it starts (killed) is not remembered: the next call starts another.  A worker that is
+alive keeps its whole ``start_timeout``, however slowly it starts.  A failure met by
+:meth:`WorkerPool.warm`, in the background, is the one the call that needs a worker then gets.
 
 **How many.**  :func:`default_workers` is what this process may use -- the CPUs it may run
 on and its container's CPU quota (cgroup v2 ``cpu.max``, v1 ``cpu.cfs_quota_us``), never
 ``os.cpu_count()`` alone, which counts the host's -- capped at
 :data:`MAX_DEFAULT_WORKERS`.  :func:`run_all` runs several tasks at once over a pool's
-workers, results in order: one call's views, in chunks.
+workers, results in order: one call's work, in chunks.
 
-**Affinity: a task to the worker that holds its state.**  A worker serves task after task,
-so what one task leaves in its process -- a format's layout of a document, what its text
-measured -- is there for the next task in that worker, and nowhere else.  ``run(...,
-affinity=key)`` names such state: the pool remembers which worker took the last task with
-``key`` (:data:`AFFINITY_KEYS` keys, the oldest forgotten first; a worker that is killed,
-dies or is stopped takes its keys with it) and sends the next task with ``key`` there --
-at once when it is idle; when it is busy, the task waits for it at most ``affinity_wait``
-seconds (the caller's rule: the time the work would take done afresh, without the state,
-so waiting never costs more than going elsewhere would; ``None``, the default, waits as
-long as the task's deadline allows, ``0`` not at all), then takes any idle worker, or a
-new one.  Tasks waiting for one holder take it in the order they came, and no other task
-takes a worker that tasks are waiting for.  A key no worker holds goes to any idle worker.  Work without a key prefers the
-idle workers that hold no key, or held one longest ago, so that the holders stay free for
-their keys.  Affinity only chooses the worker: a task must give the same result on any
-worker (state it does not find, it makes again), and the pool counts where its keyed
-tasks went (:attr:`_Pool.affinity_counts`).  :class:`InProcess` and
-:class:`ThreadRunner` take ``affinity`` and need it not: their tasks share one process.
+**Affinity: a task to the worker that holds its state.**  A worker serves task after task, so what
+one task leaves in its process -- an index it built of a long text, say -- is there for the next
+task in that worker, and nowhere else.  ``run(..., affinity=key)`` names such state: the pool
+remembers which worker took the last task with ``key`` (:data:`AFFINITY_KEYS` keys, the oldest
+forgotten first; a worker that is killed, dies or is stopped takes its keys with it) and sends the
+next task with ``key`` there -- at once when it is idle; when it is busy, the task waits for it at
+most ``affinity_wait`` seconds (the caller's rule: the time the work would take done afresh,
+without the state, so waiting never costs more than going elsewhere would; ``None``, the default,
+waits as long as the task's deadline allows, ``0`` not at all), then takes any idle worker, or a
+new one.  Tasks waiting for one holder take it in the order they came, and no other task takes a
+worker that tasks are waiting for.  A key no worker holds goes to any idle worker.  Work without a
+key prefers the idle workers that hold no key, or held one longest ago, so that the holders stay
+free for their keys.  Affinity only chooses the worker: a task must give the same result on any
+worker (state it does not find, it makes again), and the pool counts where its keyed tasks went
+(:attr:`_Pool.affinity_counts`).  :class:`InProcess` and :class:`ThreadRunner` take ``affinity``
+and need it not: their tasks share one process.
 
-**Lanes: rendering yields to the rest.**  ``run(..., lane="render")`` marks a task as
-drawing images (:data:`RENDER_LANE`): rasterising a view of a document, which takes long and
-which no other call waits on.  Such a task takes a worker only while no other task is
-waiting for one -- a layout, a check -- so a turn of images never starves the layouts
-behind them, and at most :attr:`_Pool.render_workers` of them hold a worker at once
+**Lanes: slow work that yields to the rest.**  ``run(..., lane="render")``
+(:data:`RENDER_LANE`) marks a task as long work that no other call waits on: an application
+drawing images of its own, say, which the lane is named after.  Such a task takes a worker only
+while no other task is waiting for one, so a turn of them never starves the short tasks behind
+them, and at most :attr:`_Pool.render_workers` of them hold a worker at once
 (``None``, the default: all of them; the CPUs used are the pool's either way).  Among idle
 workers it prefers those holding no affinity key, as other work without a key does.  And it
 is not stopped at its deadline: the caller gets ``timeout`` then, and the worker goes on
 with it for at most as long again (:data:`OVERRUN`; ``run(..., overrun=True)`` asks the same
-for other work, a render's layout) -- an image that is slow, not stuck,
-is finished, handed to ``on_late`` (the caller keeps it for the next call) and the worker
-kept, with its warm state and its layouts; only one still busy then is stopped.  Starting
-a worker again costs more than most images (its imports, its fonts, its first layout).
+for a task without the lane) -- a task that is slow, not stuck, is
+finished, its result handed to ``on_late`` (the caller keeps it for the next call) and the
+worker kept, with its warm state; only one still busy then is stopped.
 
-**Messages to every worker** (round 58).  What a task left in a worker -- a document's
-layouts -- may be let go of before the worker needs the room: ``broadcast(fn, *args)``
-runs ``fn(*args)`` once in every worker the pool has, the idle ones at once and the busy
-ones as their task ends, before they take another (a worker started later has nothing to
-let go of, and is not told).  A note that fails is logged; a worker that does not answer
-one within :data:`TELL_TIMEOUT` is stopped.  ``later=True`` only queues the note, without
-taking a lock -- what a finalizer, run wherever the garbage collector runs, may do -- and
-the workers run it as they come back from their next task, or at the next ``broadcast``.
-``wait=False`` (round 59) tells the idle workers in background threads, one each, and
-returns at once: they are out of the idle list until they have run it, so no task takes one
-before -- a task after the call finds every worker told, as with the default, without the
-caller waiting for the note itself (a closed document's: the collection of its layouts in
-the worker).  In-process runners run it in the caller's thread.
+**Messages to every worker** (round 58; an application's to send: no package of ours does). What a
+task left in a worker may be let go of before the worker needs the room: ``broadcast(fn, *args)``
+runs ``fn(*args)`` once in every worker the pool has, the idle ones at once and the busy ones as
+their task ends, before they take another (a worker started later has nothing to let go of, and is
+not told).  A note that fails is logged; a worker that does not answer one within
+:data:`TELL_TIMEOUT` is stopped.  ``later=True`` only queues the note, without taking a lock --
+what a finalizer, run wherever the garbage collector runs, may do -- and the workers run it as they
+come back from their next task, or at the next ``broadcast``. ``wait=False`` (round 59) tells the
+idle workers in background threads, one each, and returns at once: they are out of the idle list
+until they have run it, so no task takes one before -- a task after the call finds every worker
+told, as with the default, without the caller waiting for the note itself.  In-process runners run
+it in the caller's thread.
 
 **Three runners** (and a fourth, below).
 
@@ -115,7 +126,7 @@ the worker).  In-process runners run it in the caller's thread.
   holds the GIL stops the threads serving other calls while it runs.
 
 **A fourth, opt-in: threads with the GIL off.**  On a free-threaded Python with the GIL off
-(``python3.15t``, ``PYTHON_GIL=0``, lxml 7: :func:`gil_enabled`), threads of one process
+(``python3.15t``, ``PYTHON_GIL=0``: :func:`gil_enabled`), threads of one process
 run side by side, so :class:`ThreadRunner` (``Toolbox(runner="threads")``) runs the work
 there: no worker to start, warm-up once per process (:func:`warm_once`), nothing pickled
 across but the arguments that could change.  Its deadlines are :class:`InProcess`'s -- a
@@ -158,8 +169,8 @@ TASK_MARK = "__ooxml_edit_task__"
 ENTRY_POINT = "ooxml_edit.tools.subworker"
 
 
-#: The most workers :func:`default_workers` gives: each is a process with its own renderer
-#: and font index (a few hundred MB), and a call's chunks rarely gain past eight.
+#: The most workers :func:`default_workers` gives: each is a process with an interpreter and
+#: the tasks' imports of its own.
 MAX_DEFAULT_WORKERS = 8
 #: How many affinity keys a pool remembers (each, the worker that took its last task):
 #: the oldest is forgotten first, and then goes to any idle worker.
@@ -169,7 +180,7 @@ AFFINITY_KEYS = 256
 #: ``elsewhere``, it was busy longer and another worker took the task; ``unheld``, no worker
 #: held the key (a first task, or one whose holder was killed, died or forgot it).
 AFFINITY_OUTCOMES = ("hit", "waited", "elsewhere", "unheld")
-#: The lane of a task that draws images (the module's notes): it yields to other work, and
+#: The lane of long work no other call waits on (the module's notes): it yields to other work, and
 #: its worker is not stopped at its deadline unless it is still busy :data:`OVERRUN` times
 #: the deadline later.
 RENDER_LANE = "render"
@@ -1332,13 +1343,12 @@ class SubprocessPool(_Pool):
     :class:`InProcess` of the same size; a warning is logged once per function), as it did
     before this pool existed.
 
-    The worker gets this process's environment and ``sys.path`` as it starts, and nothing
-    later: whatever a task needs that may differ -- font folders above all -- goes in its
-    arguments.  Its stdin and stdout carry the protocol only: it moves them to private file
-    descriptors first, so what a library prints goes to stderr (shared with this process).
-    It stops when this pool is closed, at this interpreter's exit, or when this process is
-    gone (its pipe closes; a busy worker notices within half a second on POSIX, at once on
-    Windows).
+    The worker gets this process's environment and ``sys.path`` as it starts, and nothing later:
+    whatever a task needs that may differ goes in its arguments.  Its stdin and stdout carry the
+    protocol only: it moves them to private file descriptors first, so what a library prints goes
+    to stderr (shared with this process). It stops when this pool is closed, at this interpreter's
+    exit, or when this process is gone (its pipe closes; a busy worker notices within half a second
+    on POSIX, at once on Windows).
     """
 
     def __init__(self, size: int = 2, *, executable: str | None = None,
@@ -1617,7 +1627,7 @@ class InProcess(_Threads):
 def gil_enabled() -> bool:
     """Whether this interpreter runs with the GIL: always on a regular build; on a
     free-threaded one (``python3.15t``) unless it was turned back on -- ``PYTHON_GIL=1``,
-    or an extension module imported that needs it (lxml before 7 does), which Python
+    or an extension module imported that needs it (lxml before 7 is one), which Python
     announces with a ``RuntimeWarning``."""
     enabled = getattr(sys, "_is_gil_enabled", None)
     return True if enabled is None else bool(enabled())
@@ -1672,7 +1682,7 @@ def _own_copy(value: Any) -> Any:
 
 class ThreadRunner(_Threads):
     """Tasks in threads of this process, side by side, for a free-threaded Python with the
-    GIL off (``python3.15t``, lxml 7): opt in with ``Toolbox(runner="threads")``.
+    GIL off (``python3.15t``, ``PYTHON_GIL=0``): opt in with ``Toolbox(runner="threads")``.
 
     The same ``run``, ``warm`` and ``close`` as :class:`WorkerPool`: at most ``size`` tasks
     run at once, each waited for at most its deadline; ``queue_timeout`` bounds the wait for
@@ -1684,16 +1694,16 @@ class ThreadRunner(_Threads):
     saying why) rather than queueing it behind work nothing can stop.  Where deadlines
     must stop the work, use the default :class:`WorkerPool`.
 
-    Warm-up runs once per process, not per worker (:func:`warm_once`): the formats'
-    imports and font scans are shared by every task, and there is no worker to start, no
-    module to import again and nothing to pickle across.  Each task still gets its own
-    arguments: those that could change (a list, a dict, an object) are copied for it as a
-    worker process would get them (pickled), so no two tasks share one; bytes, strings and
-    numbers are handed over as they are.  Results are not copied.
+    ``warm_up`` runs once per process, not per worker (:func:`warm_once`; a runner of the
+    application's own may be given it, the one a toolbox makes has none): what it loads is shared
+    by every task, and there is no worker to start, no module to import again and nothing to pickle
+    across.  Each task still gets its own arguments: those that could change (a list, a dict, an
+    object) are copied for it as a worker process would get them (pickled), so no two tasks share
+    one; bytes, strings and numbers are handed over as they are.  Results are not copied.
 
-    With the GIL on, threads take turns: the runner works, but no faster than one thread,
-    and a task that holds the GIL (resvg's rasterise) stops every other.  It warns once
-    when it finds the GIL on; ``Toolbox(runner="threads")`` does not use it then."""
+    With the GIL on, threads take turns: the runner works, but tasks in Python go no faster than in
+    one thread.  It warns once when it finds the GIL on; ``Toolbox(runner="threads")`` does not use
+    it then."""
 
     _thread_name = "ooxml-edit-tools-thread"
 
@@ -1929,10 +1939,10 @@ class WorkerPool(_Pool):
         ``affinity`` (hashable) sends the task to the worker that took the last task with
         the same key, waiting for it at most ``affinity_wait`` s while it is busy (``None``:
         as long as the deadline allows; the module's notes); ``None``, any worker.
-        ``lane``: :data:`RENDER_LANE` for a task that draws images -- it yields to other
-        work, and past its deadline its worker goes on with it a while, its result then
+        ``lane``: :data:`RENDER_LANE` for long work no other call waits on -- it yields to
+        other work, and past its deadline its worker goes on with it a while, its result then
         handed to ``on_late`` (the module's notes).  ``overrun``: that last for a task of
-        the other lane too (a render's layout: its worker holds layouts worth keeping)."""
+        the other lane too, whose worker holds state worth keeping."""
         if self._closed:
             raise RuntimeError("the worker pool is closed")
         refuse_while_bootstrapping()

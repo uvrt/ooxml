@@ -1,0 +1,1 @@
+The descriptions of `Toolbox`, `Limits`, `Call` and the pool (`WorkerPool`, `SubprocessPool`, `InProcess`, `ThreadRunner`) say what is true today: the formats' work runs in the Rust host, in your process, and the pool runs only your own tools' slow work. docs/TOOLS.md, "Where the work runs", has an example of such a tool. Nothing in the code changed.

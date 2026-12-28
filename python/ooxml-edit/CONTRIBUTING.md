@@ -35,9 +35,8 @@ A `# noqa` or `# type: ignore[code]` says why on its line.
 - No format vocabulary in the core: `tests/test_neutrality.py` must keep passing.
 - No copy of ooxml-common's logic. ooxml-edit may import ooxml-common; ooxml-common never
   imports ooxml-edit (its `tests/test_independence.py`). What both need read the same way
-  -- a number format code, the measured date names, the locale, the package's path rule
-  -- is ooxml-common's, and ooxml-edit re-exports it under its own names where siblings
-  import them. Nothing else third-party but lxml (`tests/test_neutrality.py`).
+  -- the locale -- is ooxml-common's; how a document is read is the Rust core's. Nothing
+  third-party (`tests/test_neutrality.py`).
 
 ## Pull requests
 
