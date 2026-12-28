@@ -172,6 +172,10 @@ OBSERVATIONS: dict[str, dict] = {
         "probe": "crates/ooxml-oracle/word/probes/word_chart_numbers_probe.py",
         "readers": ["crates/ooxml-oracle/tests/integration/number_text.rs"],
     },
+    "chart-ticks-word.json": {
+        "probe": "crates/ooxml-oracle/word/probes/word_ticks_probe.py",
+        "readers": ["crates/ooxml-chart/src/layout/ticks_tests.rs"],
+    },
     "contrast-word.json": {
         "probe": "crates/ooxml-oracle/word/probes/word_contrast_probe.py",
         "readers": ["crates/ooxml-oracle/word/tests/test_wf_recorded.py"],

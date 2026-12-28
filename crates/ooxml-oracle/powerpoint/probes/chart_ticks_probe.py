@@ -3,9 +3,9 @@
 number of steps apart: does the last one pass the maximum, and do they start at the minimum or at
 a multiple of the step?
 
-Every case (``CASES``) is a made-up chart given as what differs from ``SPEC``; an end or a step
-that is ``None`` is left to PowerPoint. Six stand on a slide. PowerPoint (en_US) draws the deck
-through the oracle Session: every slide's window at 100 % is captured, the reference, and the PDF,
+Every case (``cases``) is a made-up chart given as what differs from ``SPEC``; an end or a step
+that is ``None`` is left to PowerPoint. Six stand on a slide, the slides in one deck a chart height.
+PowerPoint (en_US) draws each deck through the oracle Session: every slide's window at 100 % is captured, the reference, and the PDF,
 which agrees with it, gives the places. The observation keeps for each case its spec and, for each
 of its value axes, the numbers with their places, the major and minor gridlines and the tick marks,
 each as a share of the way from the axis' minimum (0) to its maximum (1).
@@ -31,7 +31,7 @@ import chart_point_markers_probe as p  # noqa: E402
 from chart_point_markers_probe import A, C, HEAD, NO_LINE, R, fill, line, literal, shape  # noqa: E402
 
 NAME = "chart-ticks"
-SPEC = {"kind": "col", "min": 0, "max": 37, "unit": 10, "minor": None, "reversed": False, "values": [12, 30]}
+SPEC = {"kind": "col", "min": 0, "max": 37, "unit": 10, "minor": None, "reversed": False, "values": [12, 30], "h": 2350000 / 12700}
 #: The value axis' colours (its line and tick marks, major and minor gridlines); a scatter's x axis has the second.
 COLOURS = (("0000FF", "FF0000", "00AA00"), ("000080", "FF00FF", "00AAAA"))
 
@@ -96,6 +96,8 @@ def cases() -> dict[str, dict]:
         "scatter-max-38": {"kind": "scatter", "max": 38, "unit": None},
         **{name: {"kind": kind, "min": low, "max": high, "unit": unit, "values": list(values)}
            for name, (kind, low, high, unit, *values) in LEFT.items()},
+        # little room: which step between stated ends (a slide's six are equally high)
+        **{f"high-{h}-{top}": {"h": h, "max": top, "unit": None, "values": [top / 3, top / 2]} for h in (40, 50, 60, 80, 110, 150) for top in (4, 6, 8, 37, 60, 100)},
     }
 
 
@@ -222,8 +224,13 @@ def along(spec: dict, found: dict, colours, lying: bool) -> dict:
             "majors": places(found.get(colours[1], [])), "minors": places(found.get(colours[2], [])), "marks": places(marks)}
 
 
-def deck(every: dict[str, dict]) -> bytes:
-    p.CASES = {name: chart(case) for name, case in every.items()}
+FRAMES = p.FRAMES
+
+
+def deck(every: dict[str, dict], height: float) -> bytes:
+    """The deck of the cases ``height`` points high; ``p.slides`` then names its slides' cases."""
+    p.CASES = {name: chart(case) for name, case in every.items() if (SPEC | case)["h"] == height}
+    p.FRAMES = [(x, y, w, round(height * 12700)) for x, y, w, _ in FRAMES]
     return p.deck()
 
 
@@ -235,20 +242,21 @@ def written(head: dict, found: dict[str, dict]) -> str:
 
 def main() -> int:
     every, found, captures = cases(), {}, []
-    data = deck(every)
     with p.oracle.session() as ppt:
         ppt.launch()
-        made = ppt.export_pdf(data, name=NAME)
-        if not made:
-            print(made.outcome, made.detail)
-            return 1
-        for number, names in enumerate(p.slides()):
-            found |= read(made.path, number, frames(names), every)
-            shot = ppt.capture_window(p.SHOW, data, name=NAME, args=[str(number + 1)])
-            if not shot:
-                print(number, shot.outcome, shot.detail)
+        for height in dict.fromkeys((SPEC | case)["h"] for case in every.values()):
+            data = deck(every, height)
+            made = ppt.export_pdf(data, name=NAME)
+            if not made:
+                print(height, made.outcome, made.detail)
                 return 1
-            captures.append(shot.path.name)
+            for number, names in enumerate(p.slides()):
+                found |= read(made.path, number, frames(names), every)
+                shot = ppt.capture_window(p.SHOW, data, name=NAME, args=[str(number + 1)])
+                if not shot:
+                    print(height, number, shot.outcome, shot.detail)
+                    return 1
+                captures.append(shot.path.name)
     for name, case in found.items():
         print(name, *case["axes"], sep="\n   ")
     version = plistlib.loads(p.APP.read_bytes()).get("CFBundleShortVersionString")

@@ -15,8 +15,9 @@ const WORDS: &str = include_str!("../../../ooxml-oracle/word/observations/chart-
 const EMU: f64 = 12_700.0;
 /// A value axis' colours: its line and tick marks, major and minor gridlines; a scatter's x axis has the second.
 const COLOURS: [[&str; 3]; 2] = [["0000FF", "FF0000", "00AA00"], ["000080", "FF00FF", "00AAAA"]];
-/// How far apart two places may be, of the axis' length.
-const NEAR: f64 = 0.025;
+/// How far apart two lines may be, of the axis' length, and two numbers' middles, points.
+const NEAR: f64 = 0.01;
+const NUMBER_NEAR: f64 = 3.0;
 /// The cases drawn otherwise, and why.
 const NOT_FOLLOWED: [(&str, &str); 11] = [
     (
@@ -152,6 +153,8 @@ fn lines(laid: &Laid, colour: &str) -> Vec<Box4> {
 struct Read {
     numbers: Vec<(String, f64)>,
     lines: [Vec<f64>; 3],
+    /// Its length, points.
+    length: f64,
     /// Where the other axis crosses if nothing says otherwise: no gridline of ours is drawn there.
     crossing: f64,
 }
@@ -205,6 +208,7 @@ fn read(laid: &Laid, colours: [&str; 3], lying: bool, reversed: bool, radar: boo
             places(&lines(laid, colours[2])),
             marks,
         ],
+        length: whole[length],
         crossing: (0f64.clamp(ends.minimum, ends.maximum) - ends.minimum) / (ends.maximum - ends.minimum),
     }
 }
@@ -217,7 +221,7 @@ fn against(ours: &Read, theirs: &Value, radar: bool) -> Option<String> {
             .numbers
             .iter()
             .zip(&numbers)
-            .all(|(a, b)| a.0 == b.0 && (a.1 - b.1).abs() < NEAR);
+            .all(|(a, b)| a.0 == b.0 && (a.1 - b.1).abs() * ours.length < NUMBER_NEAR);
     if !same {
         return Some(format!("numbers {:?}, not {numbers:?}", ours.numbers));
     }
@@ -244,7 +248,8 @@ fn unlike(observed: &str, rules: &ChartRules) -> (BTreeMap<String, String>, usiz
     let mut out = BTreeMap::new();
     for (name, case) in cases {
         let get = |key: &str| said(&case["spec"], &observed["spec"], key).clone();
-        let laid = laid_sized(&part(&get), rules, (2_900_000.0 / EMU, 2_350_000.0 / EMU));
+        let high = get("h").as_f64().unwrap_or(2_350_000.0 / EMU);
+        let laid = laid_sized(&part(&get), rules, (2_900_000.0 / EMU, high));
         let (radar, reversed) = (get("kind") == "radar", get("reversed") == true);
         for ((theirs, colours), across) in case["axes"]
             .as_array()
@@ -264,13 +269,13 @@ fn unlike(observed: &str, rules: &ChartRules) -> (BTreeMap<String, String>, usiz
 
 #[test]
 fn every_measured_axis_has_its_numbers_and_lines_where_office_drew_them() {
-    for (observed, rules, least) in [(POWERPOINTS, &POWERPOINT, 90), (WORDS, &WORD, 30)] {
+    for (observed, rules, least) in [(POWERPOINTS, &POWERPOINT, 135), (WORDS, &WORD, 30)] {
         let (unlike, count) = unlike(observed, rules);
         assert!(count >= least, "{count} cases");
         let known: BTreeSet<&str> = NOT_FOLLOWED.iter().map(|(name, _)| *name).collect();
         let wrong: Vec<_> = unlike.iter().filter(|(n, _)| !known.contains(n.as_str())).collect();
         assert!(wrong.is_empty(), "{wrong:#?}");
-        if least == 90 {
+        if least == 135 {
             let followed: Vec<_> = known.iter().filter(|n| !unlike.contains_key(**n)).collect();
             assert!(followed.is_empty(), "followed now: {followed:?}");
         }
