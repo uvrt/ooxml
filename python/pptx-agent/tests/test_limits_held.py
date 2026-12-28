@@ -1,5 +1,5 @@
-"""``Limits.max_uncompressed_bytes`` and ``max_compression_ratio`` held for the real formats,
-through the facade: a document opened, opened from a blob, another editor's version of it, and
+"""``Limits.max_uncompressed_bytes`` and ``max_compression_ratio`` held for decks and Word
+documents (workbooks: xlsx-agent's test of this name), through the facade: a document opened, opened from a blob, another editor's version of it, and
 the workbook inside a chart; refused past the value (naming the setting), taken within it, also
 where the value is above its default.  The Rust host's tests hold the same on a made-up format,
 and for a zip of data exports.  Made-up documents, a few KB each."""
@@ -19,10 +19,9 @@ from ooxml_edit.tools import limits as limits_module
 from ooxml_edit.tools.results import ToolError
 
 docx = pytest.importorskip("docx_agent.tools")
-xlsx = pytest.importorskip("xlsx_agent.tools")
 
 MB = 1 << 20
-FORMATS = {"docx": docx, "pptx": deck, "xlsx": xlsx}
+FORMATS = {"docx": docx, "pptx": deck}
 #: The part that makes a package past a limit: zeros, about 1,000 times their size in the file.
 PADDING = "customXml/padding.xml"
 
@@ -83,7 +82,7 @@ def test_a_document_and_its_blob_are_held_to_the_applications_limits(kind, setti
 
 
 @pytest.mark.parametrize("setting, within, past, others", CASES)
-@pytest.mark.parametrize("kind", ["docx", "pptx"])
+@pytest.mark.parametrize("kind", FORMATS)
 def test_another_editors_version_is_held_to_them(kind, setting, within, past, others):
     ours = _new(kind)
     theirs = _padded(ours)
@@ -138,10 +137,8 @@ def test_a_workbook_inside_a_chart_is_held_to_them(past):
 def test_the_readers_without_a_toolbox_hold_their_own_and_refuse_another_name(kind):
     import docx_agent.convert
     import pptx_agent.convert
-    import xlsx_agent.convert
 
-    opened = {"docx": docx_agent.convert.open_docx, "pptx": pptx_agent.convert.open_pptx,
-              "xlsx": xlsx_agent.convert.open_xlsx}[kind]
+    opened = {"docx": docx_agent.convert.open_docx, "pptx": pptx_agent.convert.open_pptx}[kind]
     data = _padded(_new(kind))
 
     def read(**limits):
