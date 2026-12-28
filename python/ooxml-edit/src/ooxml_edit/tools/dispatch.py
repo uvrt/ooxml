@@ -190,16 +190,15 @@ class Call:
 
     @property
     def font_dirs(self) -> tuple[str, ...] | None:
-        """The session's font folders (:attr:`Session.font_dirs`): pass them to work run in
-        a worker process, which does not see the session."""
+        """The session's font folders (:attr:`Session.font_dirs`): pass them to work of the
+        tool's own run in a worker process, which does not see the session."""
         return self.session.font_dirs
 
     @property
     def locale(self) -> Any:
         """The session's regional settings (:attr:`Session.locale`, an
         :class:`ooxml_common.locales.Locale`; en-US unless the application gave one): pass
-        it to work run in a worker process -- a renderer's ``ConvertOptions(locale=...)`` --
-        which does not see the session."""
+        it to work of the tool's own run in a worker process, which does not see the session."""
         return self.session.locale
 
     def now(self) -> Any:
@@ -229,16 +228,17 @@ class Call:
             affinity: Any = None, affinity_wait: float | None = None, lane: Any = None,
             on_late: "Callable[[Any], Any] | None" = None, queued: bool = False,
             **kwargs: Any) -> Any:
-        """Run ``fn`` in a worker process (or in-process: :mod:`.worker`); ``timeout`` (s)
-        defaults to the render deadline.  ``affinity``: to the worker that took the last
+        """Run ``fn``, a module-level function of the application's, in a worker process (or
+        in-process: :mod:`.worker`) and return what it returns; ``timeout`` (s) defaults to
+        :attr:`~.limits.Limits.render_timeout`.  Mark it
+        :func:`~.worker.worker_task`, so that subprocess workers run it too.  ``affinity``: to the worker that took the last
         task with that key, waited for at most ``affinity_wait`` s while busy (the
         :mod:`.worker` module's notes; an application's runner that does not say it takes
-        them is not handed them).  ``lane``: :data:`~.worker.RENDER_LANE` for a task that
-        draws images (:meth:`_lane`).  ``queued``: the wait for a worker bounded on its own
+        them is not handed them).  ``lane``: :data:`~.worker.RENDER_LANE` for long
+        work no other call waits on (:meth:`_lane`).  ``queued``: the wait for a worker bounded on its own
         (:attr:`~.limits.Limits.worker_queue_timeout`), ``timeout`` counting from when one
         takes the task, and past its deadline its worker finishes it rather than being stopped,
-        as the render lane's (a render's layout, round 39: the worker holds the document's
-        layouts, which a stop would lose)."""
+        as the render lane's (round 39: for a worker holding state a stop would lose)."""
         pool = self.toolbox.pool
         if affinity is not None and takes_affinity(pool):
             kwargs = {**kwargs, "affinity": affinity, "affinity_wait": affinity_wait}
@@ -254,8 +254,8 @@ class Call:
                 on_late: "Sequence[Callable[[Any], Any] | None] | None" = None) -> list[Any]:
         """``fn(*args)`` for each ``args`` in ``calls``, at once over the pool's workers, each
         with its own deadline; the results in order, an exception in its place (none is
-        raised: the handler keeps what succeeded, then raises).  The chunks of one render
-        (:func:`~.worker.run_all`); give each a deadline by its size
+        raised: the handler keeps what succeeded, then raises).  The chunks of one long
+        piece of work (:func:`~.worker.run_all`); give each a deadline by its size
         (:meth:`~.limits.Limits.render_timeout_for`).  ``lane`` and each call's
         ``on_late``: :meth:`run`'s."""
         pool = self.toolbox.pool
@@ -269,7 +269,7 @@ class Call:
         deadline unless it is still busy as long again -- ``on_late`` (what to do with a
         result that came after it), and its wait for a worker bounded on its own
         (:attr:`~.limits.Limits.worker_queue_timeout`), so its deadline counts from when a
-        worker takes it: a render that waited behind layouts is not stopped half drawn.
+        worker takes it: a task that waited behind others is not stopped half done.
         Nothing for other work, or a runner that does not take them."""
         if lane is None or not takes_lane(pool):
             return {}
@@ -369,28 +369,28 @@ class Toolbox:
                  roles: str | Iterable[str] | None = None, prewarm: bool = True,
                  numbers: Any = None, data_dir: Any = None, redline: str = "off",
                  time_zone: Any = None) -> None:
-        """``workers`` worker processes render and lay out (:class:`~.worker.WorkerPool`);
-        ``None`` (the default) is what this process may use -- its CPUs and its container's
-        CPU quota, at most eight (:func:`~.worker.default_workers`).  One call's views
-        are drawn over all of them at once, in chunks.  In a daemonic process, which
-        may not start multiprocessing children, the pool uses ``workers`` subprocess
-        workers instead (:class:`~.worker.SubprocessPool`), by itself; ``0`` runs the work
-        in-process, in threads, whose deadlines bound the wait but cannot stop the work.
-        ``runner`` replaces the pool: anything with ``run(fn, *args, timeout=...,
-        **kwargs)`` and ``close()`` -- a :class:`~.worker.SubprocessPool`, an
-        :class:`~.worker.InProcess`, a ``WorkerPool(fallback=...)`` of the application's
-        choice, or its own executor (with a ``size``, its work is spread over that many).
-        ``runner="threads"`` opts in to :class:`~.worker.ThreadRunner`: ``workers``
-        threads of this process instead of processes, for a free-threaded Python with the
-        GIL off (``python3.15t``, ``PYTHON_GIL=0``, lxml 7) -- warmed once per process, no
-        worker to start, but a task past its deadline is abandoned, not stopped.  With the
-        GIL on, threads would take turns, so the default pool runs the work instead, with a
-        warning once.  ``runner="processes"`` is the default pool by name.
+        """``workers`` worker processes run the slow work of the application's own tools
+        (:meth:`Call.run`; :class:`~.worker.WorkerPool`), and nothing else: the formats' tools run
+        on the Rust host, in this process, whatever ``workers`` is.  The pool is made, and the
+        workers started, when an own tool first asks (or :meth:`warm`). ``None`` (the default) is
+        what this process may use -- its CPUs and its container's CPU quota, at most eight
+        (:func:`~.worker.default_workers`).  :meth:`Call.run_all` spreads one call's work over
+        them.  In a daemonic process, which may not start multiprocessing children, the pool uses
+        ``workers`` subprocess workers instead (:class:`~.worker.SubprocessPool`), by itself; ``0``
+        runs the work in-process, in threads, whose deadlines bound the wait but cannot stop the
+        work. ``runner`` replaces the pool: anything with ``run(fn, *args, timeout=..., **kwargs)``
+        and ``close()`` -- a :class:`~.worker.SubprocessPool`, an :class:`~.worker.InProcess`, a
+        ``WorkerPool(fallback=...)`` of the application's choice, or its own executor (with a
+        ``size``, its work is spread over that many). ``runner="threads"`` opts in to
+        :class:`~.worker.ThreadRunner`: ``workers`` threads of this process instead of processes,
+        for a free-threaded Python with the GIL off (``python3.15t``, ``PYTHON_GIL=0``) -- no
+        worker to start, but a task past its deadline is abandoned, not stopped.  With the GIL on,
+        threads would take turns, so the default pool runs the work instead, with a warning once.
+        ``runner="processes"`` is the default pool by name.
 
         ``prewarm`` starts every worker in the background when the pool is first needed;
         :meth:`warm` does it at once (at the application's start).  Starting never counts
-        against a call's deadline.  The pool runs an application's own tools' work
-        (:meth:`Call.run`); a format's work runs on the Rust host.
+        against a call's deadline.
 
         ``formats``: each a :class:`~.session.DocumentFormat` whose documents the Rust host
         holds (its ``host``); one without is refused (``ArgumentError``).
@@ -403,11 +403,11 @@ class Toolbox:
 
         ``locale`` -- the regional settings documents are drawn and edited in, an
         :class:`ooxml_common.locales.Locale` (decimal and thousands separators, date order,
-        language, list separator) -- is likewise the default of the sessions this toolbox
-        makes, forwarded to every format and to the work run in worker processes.  ``None``
-        is en-US (:data:`~.session.DEFAULT_LOCALE`, which is
-        :data:`ooxml_common.locales.EN_US`), always: never the operating system's.  Not a
-        tool argument either.
+        language, list separator) -- is likewise the default of the sessions this toolbox makes,
+        handed to the Rust host with every format's work (an own tool's handler reads
+        :attr:`Call.locale`).  ``None`` is en-US (:data:`~.session.DEFAULT_LOCALE`, which is
+        :data:`ooxml_common.locales.EN_US`), always: never the operating system's.  Not a tool
+        argument either.
 
         ``roles`` -- what the model may do: any of ``review`` (read, find, render, check,
         compare; add and reply to comments), ``resolve`` (resolve, reopen and delete
@@ -827,8 +827,8 @@ class Toolbox:
 
     @property
     def pool(self) -> Any:
-        """What runs CPU-bound work: the :class:`~.worker.WorkerPool`, made when first
-        needed, or the ``runner`` the application gave."""
+        """What runs the slow work of the application's own tools (:meth:`Call.run`): the
+        :class:`~.worker.WorkerPool`, made when first needed, or the ``runner`` the application gave."""
         with self._pool_lock:
             if self._pool is None:
                 if self._runner_name == "threads" and not gil_enabled():

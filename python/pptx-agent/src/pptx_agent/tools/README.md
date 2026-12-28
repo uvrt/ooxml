@@ -59,7 +59,7 @@ session = toolbox.session()                          # the toolbox's folders
 other = toolbox.session(font_dirs=["/srv/b/fonts"])  # or a session's own
 ```
 
-Every render (in the worker process too) and every measurement of text -- `check`'s fit,
+Every render and every measurement of text -- `check`'s fit,
 overflow and near-wrap, a table's row heights, the facts each changing call and
 `save_document` return, the design facts -- then finds those faces: a family's regular and
 bold, and each weight by its own name (`Open Sans Light`, `Semibold` or `SemiBold`), from a file

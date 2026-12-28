@@ -11,15 +11,15 @@ length outside the range it can take, or not finite, raises :class:`UnitError`: 
 
 The tool layer's dispatcher says ``invalid_arguments`` for an :class:`ArgumentError` and
 ``unit`` for a :class:`UnitError` (:data:`~ooxml_edit.tools.ERROR_CODES`), in every
-format; a format's own ``DocumentFormat.errors`` may name a subclass otherwise.  A plain
+format; an application's ``Toolbox(error_map=...)`` may name a subclass otherwise.  A plain
 ``ValueError`` -- one Python raises itself, or one of a library's own subclasses that is
 none of these -- keeps the dispatcher's fallback, ``unit``.  A format library derives its
 own argument errors from these, so a refusal is one class family whichever library raised
 it.
 
 What stays a plain ``ValueError``: a broken document (a part the package should have and
-does not) and a mistake in the code that uses the library (two tools of one name, a
-renderer that returns no PNG) -- neither is the caller's value to change.
+does not) and a mistake in the code that uses the library (two tools of one
+name) -- neither is the caller's value to change.
 """
 
 from __future__ import annotations

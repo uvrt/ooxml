@@ -200,7 +200,7 @@ class Output:
     data: bytes = field(repr=False)
     doc: str | None = None
     validate: dict[str, Any] | None = None
-    #: The document's state beside these bytes (:attr:`DocumentFormat.state`), when the
+    #: The document's state beside these bytes (:attr:`SavedDocument.state`), when the
     #: output is the document itself and its format keeps one: store it with the bytes and
     #: pass it to :meth:`Session.open` (``state=``) to open them again.  Never in
     #: :meth:`describe`: the model does not see it.
@@ -227,15 +227,15 @@ class RedlineSaved:
 @dataclass(frozen=True)
 class SavedDocument:
     """An open document's bytes and the state to open them again with, taken at one
-    version under its lock (:meth:`Session.save`)."""
+    version (:meth:`~.hosted.HostedSession.save`)."""
 
     doc: str
     name: str
     kind: str
     version: int
     data: bytes = field(repr=False)
-    #: :attr:`DocumentFormat.state` of the document at :attr:`version`; ``None`` when the
-    #: format keeps none.  Opaque: store it as it is, beside :attr:`data`.
+    #: What the format keeps beside the bytes at :attr:`version`, for what the file cannot
+    #: hold; ``None`` when it keeps nothing.  Opaque: store it as it is, beside :attr:`data`.
     state: Any = field(default=None, repr=False)
     #: What its redline wrote (a document opened with one, ``Session.open``'s ``redline``); ``None``
     #: when it has none.

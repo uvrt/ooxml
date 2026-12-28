@@ -75,9 +75,9 @@ batch defines its ops' datasets only if every op succeeds.
 which needs no room) and ``Limits.max_dataset_cells`` (rows times columns) per dataset;
 sources are not counted.
 
-**Workers.**  Datasets live in the session.  Nothing sends them to worker processes; a
-handler that needs one there passes the :class:`Dataset` itself, which pickles when its
-``detail`` does.
+**Workers.**  Datasets live in the session.  Nothing sends them to the pool's worker processes
+(:mod:`.worker`); an own tool's task that needs one there passes the :class:`Dataset` itself, which
+pickles when its ``detail`` does.
 """
 
 from __future__ import annotations

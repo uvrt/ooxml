@@ -82,47 +82,45 @@ class Limits:
     #: column, and this setting (round 65, L1).  An application raises or lowers it.
     max_field_bytes: int = 2 * MB
     # deadlines, in seconds
-    #: A render of up to :data:`RENDER_ITEMS` views; a task of more gets this per
-    #: :data:`RENDER_ITEMS` begun (:meth:`render_timeout_for`).  Starting a worker and
-    #: warming it never counts against it (``worker_start_timeout`` bounds that).
+    #: The deadline of an application's own task in the pool (:meth:`~.dispatch.Call.run`)
+    #: that is given none; :meth:`render_timeout_for` gives a task of many items more.
+    #: Starting a worker and warming it never counts against it (``worker_start_timeout``
+    #: bounds that).  The Rust host does not read it: a format's ``render`` runs there.
     render_timeout: float = 20.0
+    #: How long laying a document out may take in one call, from the call's start: past it,
+    #: what reads the layout says so and the call goes on (the Rust host's).
     layout_timeout: float = 30.0
+    #: Not read by anything.  Kept so that applications setting it are not refused.
     soft_deadline: float = 10.0
     #: The whole of one ``batch`` call: its ops and the checks after them.
     batch_timeout: float = 120.0
-    #: Round 45 (lane B): how many times a changing call is prepared on a draft of its
-    #: document (:mod:`.blocks`) when another call's change comes first, before it runs on
-    #: the document under its lock for its whole run -- which then always ends.
+    #: Not read by anything, nor is ``block_redo_cpu``: the Rust host has its own rule for a
+    #: change another call's change came before.  Kept so that applications setting them are
+    #: not refused.
     block_tries: int = 3
-    #: Round 45 (lane B): a draft whose preparation took more than this many seconds of its
-    #: thread's CPU is not prepared again after a conflict: the call takes the document's
-    #: lock at once, so what it costs again is one run, not ``block_tries`` of them.  2 s is
-    #: about ten times a usual edit's preparation (0.1-0.2 s of CPU on a 60-page report);
-    #: a fill of hundreds of rows or a long Markdown passes it.
-    #: The same seconds make a draft in flight *long* for a call that takes the document's
-    #: lock: it waits for such a draft to be applied first, so a whole-document change does
-    #: not make it run again (the Rust host's drafts).
     block_redo_cpu: float = 2.0
-    #: Starting one worker process and warming it (its imports, the renderers' font
-    #: index), apart from any call's deadline.
+    #: Starting one worker process of the pool and running its ``warm_up``, apart from any
+    #: call's deadline.
     worker_start_timeout: float = 120.0
-    #: Waiting for a free worker, for work whose own deadline counts from when a worker takes
-    #: it (:meth:`~.dispatch.Call.on_snapshot`: a check), so a busy pool does not time out
-    #: work that never started.
+    #: Waiting for a free worker, for a task whose own deadline counts from when a worker takes
+    #: it (:meth:`~.dispatch.Call.run` with ``queued=True`` or in the render lane), so a busy
+    #: pool does not time out work that never started.
     worker_queue_timeout: float = 300.0
-    #: Workers :meth:`~.dispatch.Call.on_snapshot` tasks (checks) may hold at once; ``None``:
-    #: all of the pool's but one, so a render need not queue behind a turn of checks.
+    #: Not read by anything: checks run on the Rust host.  Kept so that applications setting it
+    #: are not refused.
     snapshot_workers: int | None = None
-    #: Workers drawing images (rasterising: the pool's render lane, :mod:`.worker`'s notes)
-    #: may hold at once; ``None``: all of them.  Render tasks already yield to every other
-    #: task waiting for a worker; a number keeps that many workers free of them, at the cost
-    #: of slower renders.
+    #: How many workers the pool's render lane (an application's own long tasks,
+    #: :mod:`.worker`'s notes) may hold at once; ``None``: all of them.  Its tasks already
+    #: yield to every other task waiting for a worker; a number keeps the other workers free
+    #: of them.  The Rust host's renders are not counted.
     render_workers: int | None = None
     #: Tasks past their deadline a ``runner="threads"`` toolbox lets run on before it refuses
     #: new work (:class:`~.worker.ThreadRunner`'s ``max_abandoned``); ``None``: its size.
     max_abandoned_threads: int | None = None
     # caches, in entries per document
-    #: Per document: SVG reads, contact images and other derived views by version.
+    #: Not read by anything, nor is ``check_cache_size``: the Rust host keeps what it draws and
+    #: checks within its own budgets, by bytes.  Kept so that applications setting them are
+    #: not refused.
     render_cache_size: int = 16
     check_cache_size: int = 16
     #: Rendered images (PNG) kept in memory by their content, per open document, in bytes:
@@ -145,9 +143,9 @@ class Limits:
     version_cache_bytes: int = 32 * MB
 
     def render_timeout_for(self, count: int) -> float:
-        """The deadline of one task rendering ``count`` views: ``render_timeout``
-        per :data:`RENDER_ITEMS` begun, so a long task -- or a cold one, decoding a document's
-        embedded fonts -- is not killed for its length."""
+        """A deadline for one own task of ``count`` items (images it draws, say):
+        ``render_timeout`` per :data:`RENDER_ITEMS` begun, so a long task is not killed for
+        its length."""
         return self.render_timeout * max(1, -(-int(count) // RENDER_ITEMS))
 
     def stated(self) -> dict[str, str]:
@@ -180,7 +178,7 @@ def in_places(value: Any, numbers: Mapping[str, str]) -> Any:
     return value
 
 
-#: The views one ``render_timeout`` covers.
+#: The items one ``render_timeout`` covers (:meth:`Limits.render_timeout_for`).
 RENDER_ITEMS = 4
 
 

@@ -217,7 +217,7 @@ class Tool:
     batchable: bool = True
     #: Whether a tool ``batch`` refuses may run inside ``read_batch`` (round 35, R20):
     #: ``render``, whose images come back in the reply within its budget, each op's work
-    #: as the same call alone (its locks let go while it draws).
+    #: as the same call alone.
     read_batchable: bool = False
     #: A tool whose arguments are other calls (``batch``): the dispatcher runs it itself.
     composite: bool = False
@@ -312,14 +312,10 @@ class Tool:
     #: :attr:`kind_fields` apply to it too.  ``None``: every kind.
     #: Not part of the definition (:meth:`same_definition`).
     kinds_served: tuple[str, ...] | None = None
-    #: Round 33 (R16c): work a changing call does *ahead* of its change, per document kind
-    #: as :attr:`handlers`: ``ahead(call, **arguments)``, run before the call's undo step
-    #: with :attr:`~.dispatch.Call.may_unlock` true outside a batch, so that slow reading
-    #: work -- laying the document out -- runs with the locks let go
-    #: (:meth:`~.dispatch.Call.unlocked`) and the handler, run after, finds it done.  It
-    #: changes nothing (it may fill caches); another call may change the document while it
-    #: runs, so the handler reads the document as it finds it.  Not part of the definition
-    #: (:meth:`same_definition`).
+    #: ``tool(..., ahead=...)``, per document kind as :attr:`handlers`: work to do before a
+    #: changing call's change.  Nothing runs it: the format tools run on the Rust host, and an
+    #: application's own tool takes no document's lock to work ahead of -- do such work at the
+    #: start of the handler.  Not part of the definition (:meth:`same_definition`).
     aheads: dict[str | None, Handler] = field(default_factory=dict)
     #: The document kind of the format library that offers this tool (:func:`offered_by`: a
     #: library's tools are its kind's), whatever kinds its handlers serve; ``None``: the
@@ -516,7 +512,7 @@ class Tool:
         return self.handlers.get(kind) or self.handlers.get(None)
 
     def ahead_for(self, kind: str | None) -> Handler | None:
-        """The work a changing call of ``kind`` does ahead of its change (:attr:`aheads`)."""
+        """The ``ahead`` given for ``kind`` (:attr:`aheads`: kept, not run)."""
         return self.aheads.get(kind) or self.aheads.get(None)
 
     def for_kind(self, kind: str) -> Callable[[Handler], Handler]:
@@ -790,21 +786,19 @@ def tool(name: str, description: str, params: Mapping[str, Param] | None = None,
          ahead: Handler | None = None,
          defaults: Mapping[str, Any] | None = None,
          retry_key: bool = True) -> Callable[[Handler], Tool]:
-    """Make a :class:`Tool` of a handler.  ``kind`` restricts it to one document kind;
-    ``reads`` marks the calls of a changing tool that only read (:attr:`Tool.reads`);
-    ``aliases`` the argument names read as its own (:attr:`Tool.aliases`);
-    ``refs`` and ``datasets`` declare the arguments that may hold a ref or a dataset;
-    ``sources`` and ``facts`` are the Rust host's tools' (:attr:`Tool.sources`): a toolbox
-    refuses an application's own tool that declares them; ``role``, ``action_roles`` and
-    ``call_role`` the roles its calls need (:attr:`Tool.role`; by default ``edit`` for a
-    changing tool, ``review`` for a reading one); ``review_core`` puts it in a reviewer's
-    core (:attr:`Tool.review_core`); ``action_fields`` the parameters only some actions
-    take, left out for a role set offered none of them (:attr:`Tool.action_fields`);
-    ``ahead`` the work a changing call does before its change, which may let the locks go
-    (:attr:`Tool.aheads`); ``read_batchable`` lets ``read_batch`` run a tool ``batch``
-    refuses (:attr:`Tool.read_batchable`); ``defaults`` the value a required argument left
-    out is read as (:attr:`Tool.defaults`); ``retry_key=False`` a ``key`` argument that is
-    not a retry key (:attr:`Tool.retry_key`)."""
+    """Make a :class:`Tool` of a handler.  ``kind`` restricts it to one document kind; ``reads``
+    marks the calls of a changing tool that only read (:attr:`Tool.reads`); ``aliases`` the
+    argument names read as its own (:attr:`Tool.aliases`); ``refs`` and ``datasets`` declare the
+    arguments that may hold a ref or a dataset; ``sources`` and ``facts`` are the Rust host's
+    tools' (:attr:`Tool.sources`): a toolbox refuses an application's own tool that declares them;
+    ``role``, ``action_roles`` and ``call_role`` the roles its calls need (:attr:`Tool.role`; by
+    default ``edit`` for a changing tool, ``review`` for a reading one); ``review_core`` puts it in
+    a reviewer's core (:attr:`Tool.review_core`); ``action_fields`` the parameters only some
+    actions take, left out for a role set offered none of them (:attr:`Tool.action_fields`);
+    ``ahead`` is kept and not run (:attr:`Tool.aheads`); ``read_batchable`` lets ``read_batch`` run
+    a tool ``batch`` refuses (:attr:`Tool.read_batchable`); ``defaults`` the value a required
+    argument left out is read as (:attr:`Tool.defaults`); ``retry_key=False`` a ``key`` argument
+    that is not a retry key (:attr:`Tool.retry_key`)."""
 
     def make(handler: Handler) -> Tool:
         return Tool(name=name, description=description, schema=build_schema(params or {}),

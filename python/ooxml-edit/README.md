@@ -7,8 +7,8 @@ same way. What a `.pptx`, a `.docx` and an `.xlsx` agent all need, and nothing a
 them needs alone.
 
 Depends on **ooxml-core** (the Rust host: the package, its XML, undo and save) and
-**[ooxml-common](../ooxml-common)** (standard library only: the reading of number format
-codes, the measured date names and the locale that every library shares).
+**[ooxml-common](../ooxml-common)** (standard library only: the locale that every library
+shares).
 
 ## Install
 
@@ -20,16 +20,17 @@ See [Installing](../../README.md#installing) in the repository README. From a ch
 - **Core** (`ooxml_edit.errors`, `.chunks`): the libraries' refusals, and a saved file's
   chunks for a co-authoring host.
   See [docs/CORE.md](docs/CORE.md).
-- **`ooxml_edit.tools`**: the plumbing of an agent tool layer -- the
-  `Toolbox` and its sessions, tool definitions for the Anthropic and OpenAI APIs, refs and
-  batches. Every format's documents are held by the Rust core and served through it, so
-  applications reach the core only through this facade.
-  See [docs/TOOLS.md](docs/TOOLS.md) and [docs/TOOLS-ROADMAP.md](docs/TOOLS-ROADMAP.md).
+- **`ooxml_edit.tools`**: the plumbing of an agent tool layer -- the `Toolbox` and its sessions,
+  tool definitions for the Anthropic and OpenAI APIs, refs and batches. Every format's documents
+  are held by the Rust core and served through it, so applications reach the core only through this
+  facade. An application's own tools run beside them in Python, with a pool of worker processes for
+  slow work of theirs (docs/TOOLS.md, "Where the work runs"). See [docs/TOOLS.md](docs/TOOLS.md)
+  and [docs/TOOLS-ROADMAP.md](docs/TOOLS-ROADMAP.md).
 
 Not in it: any one format's vocabulary in the core (no PresentationML, WordprocessingML or
-SpreadsheetML outside the optional subpackages -- `tests/test_neutrality.py` checks this), rendering (that is
-[ooxml-common](../ooxml-common)'s), and any one format's tools.
-Why, and how it relates to ooxml-common: [docs/DESIGN.md](docs/DESIGN.md).
+SpreadsheetML outside the optional subpackages -- `tests/test_neutrality.py` checks this), layout
+and rendering (the Rust core's), and any one format's tools. Why, and how it relates to
+ooxml-common: [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Changes
 

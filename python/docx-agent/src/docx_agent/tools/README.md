@@ -61,8 +61,7 @@ other = toolbox.session(font_dirs=["/srv/b/fonts"])  # or a session's own
 
 Every layout and render -- the reflow in each edit's checks and in `check`, the
 `coverage` that `render`, `check` and `save_document` report, field and TOC page numbers,
-the PNGs -- then finds those faces, in the worker process too (the folders are resolved
-where the toolbox runs and handed over). They are added to the folders Word uses and
+the PNGs -- then finds those faces. They are added to the folders Word uses and
 searched after them. Without `font_dirs` the environment variable `OOXML_FONT_DIRS`
 (folders separated by `os.pathsep`) is read; `font_dirs=[]` reads neither. No tool
 definition or prompt changes.
@@ -79,12 +78,11 @@ toolbox = Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, locale=dutch)
 other = toolbox.session(locale=None)                 # en-US
 ```
 
-Every layout and render (in the worker process too, where the locale is handed over and
-keys the render cache) passes it to the layout -- the separator a decimal tab stop aligns
-on, a chart's decimal and thousands separators -- and the document edits in it: a new
-chart's language where the document states none, and `new_document`'s language and number
-separators (`w:decimalSymbol`, `w:listSeparator`). Without one it is en-US, never the
-server's own. No tool definition or prompt changes.
+Every layout and render reads it -- the separator a decimal tab stop aligns on, a chart's decimal
+and thousands separators -- and the document edits in it: a new chart's language where the document
+states none, and `new_document`'s language and number separators (`w:decimalSymbol`,
+`w:listSeparator`). Without one it is en-US, never the server's own. No tool definition or prompt
+changes.
 
 **Roles: a reviewer's tools.** A toolbox or session loads roles, additive toolsets
 (ooxml-edit 0.45.0, [TOOLS.md, "Roles"](https://github.com/uvrt/ooxml-edit/blob/main/docs/TOOLS.md)):

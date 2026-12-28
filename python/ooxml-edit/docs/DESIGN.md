@@ -19,22 +19,20 @@ how it came to be, from the commit that first separated it.
 
 ## How it relates to ooxml-common
 
-[ooxml-common](https://github.com/uvrt/ooxml-common) and ooxml-edit are both format-neutral
-OOXML packages, and they do different jobs:
+[ooxml-common](../../ooxml-common) and ooxml-edit are both format-neutral, and they do
+different jobs:
 
 | | ooxml-common | ooxml-edit |
 | --- | --- | --- |
-| Does | **reads and renders**: the OPC container read, units, fonts and text metrics, DrawingML and charts drawn as SVG | **edits losslessly**: parts and relationships changed, written back byte for byte where untouched, every change undoable |
-| Used by | the renderers, [pptx2svg](https://github.com/uvrt/pptx2svg) and [docx2svg](https://github.com/uvrt/docx2svg) | the editors, pptx-agent and docx-agent |
+| Holds | what the Python packages must say the same way: the locale (`ooxml_common.locales.Locale`; a session given none has `EN_US`), above all | the **tool layer** the agents share: `Toolbox`, sessions, definitions and results for each provider, the pool for an application's own tools, and the facade to the Rust host |
+| Used by | ooxml-edit, docx-agent and [docx2svg](../../docx2svg) | pptx-agent, docx-agent and xlsx-agent |
 | Runtime dependencies | none: the standard library only | ooxml-common, ooxml-core |
 
-**ooxml-common never imports ooxml-edit; ooxml-edit may import ooxml-common.** A renderer
-never needs this package (ooxml-common's `tests/test_independence.py` holds that), and an
-editor installs both. What a reader and an editor must answer the same way is written once:
-the locale (`ooxml_common.locales.Locale`; a session given none has `EN_US`) and units in
-ooxml-common; number format codes, dates written through them and the month and day names
-measured per locale in the Rust core (`crates/ooxml-numfmt`, held to Excel's and
-PowerPoint's answers in its `tests/data`).
+**ooxml-common never imports ooxml-edit; ooxml-edit may import ooxml-common** (ooxml-common's
+`tests/test_independence.py` holds that). Neither reads, lays out, renders or edits a document:
+the Rust core does (ooxml-core), and number format codes, dates written through them and the
+month and day names measured per locale are there too (`crates/ooxml-numfmt`, held to Excel's
+and PowerPoint's answers in its `tests/data`).
 
 ooxml-common being standard library only, the dependency costs an install nothing more.
 
@@ -46,6 +44,7 @@ ooxml-common being standard library only, the dependency costs an install nothin
 - **DrawingML and charts, in the core.** A deck and a Word document carry the same chart
   parts and the same DrawingML, but editing them is a vocabulary, not a package operation.
   Charts are edited by the Rust core's `edit_chart` tool.
-- **Rendering.** That is the renderers', on ooxml-common.
+- **Layout and rendering.** The Rust core does both, in the application's process. The pool in
+  `ooxml_edit.tools.worker` is not for them: it runs the slow work of an application's own tools.
 - **Any one format's tools.** `ooxml_edit.tools` is plumbing only; pptx-agent and
   docx-agent define their tools on it, in their own packages.

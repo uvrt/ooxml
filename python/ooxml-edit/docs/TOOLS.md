@@ -21,7 +21,7 @@ what the host does.
 | `tools.hosted` | the Rust host's session (`HostedSession`) and the routing of a toolbox with a format: every format tool runs on the host, the application's own tools here (decision D1); documents opened from bytes (`d1`), versions, undo, `batch` and `read_batch` |
 | `tools.datasets` | `Dataset` (columns, rows, opaque sources per value) and `DatasetEntry` (its id, source document and version, `stale`): what a call keeps for the session under `d:<id>` (below) |
 | `tools.limits` | size limits, magic-byte checks, image sizes read from headers, and a zip-bomb guard |
-| `tools.worker` | worker processes for rendering and layout whose deadlines are kept: a worker past its deadline is killed and the call reports `timeout`; multiprocessing workers by default, subprocess workers where multiprocessing may not start children, in-process on request (below) |
+| `tools.worker` | the pool an application's own tool gives slow Python work to (`call.run`), and nothing else does: worker processes whose deadlines are kept -- a worker past its deadline is killed and the call reports `timeout`; multiprocessing workers by default, subprocess workers where multiprocessing may not start children, in-process on request ("Where the work runs", below) |
 | `tools.logs`, `tools.prompts` | call records with argument digests, not content; the shared system-prompt fragment (mechanics only, no house style) and a reviewer's role line |
 | `tools.shared` | the one definition of each tool every format shares (open, new, save, close, undo, find, replace, render, check, charts, SmartArt, properties, reading an input's text) and the generic `batch`; a library offers it for its kind with `shared.handler("render", kind=...)(on_host)` and lists `shared.SESSION_TOOLS`, one tool each for every kind; every call of one runs on the Rust host. A parameter that only some kinds take is named in the spec's `kind_fields`, an enum value in its `kind_values`, and a parameter whose description names every kind's case has one per kind in `kind_descriptions` (`Tool.kind_fields`, `kind_values`, `kind_descriptions`, 0.70.0): a toolbox is sent the tool without the parameters and values of kinds its handlers do not serve, a one-kind toolbox each parameter described for its kind -- a Word toolbox's `check` has no `slides`, `boxes`, `spacing` or `contrast` and offers `include` `validate`, `reflow`, `fields`, `layout`, `app`; its `find_text`, `replace_text` and `render` no `slides`, and `stories` only `body` and `all`; a deck toolbox's no `pages`, `min_size`, `styles` or `range`; a workbook's `find_text` no `slides` or `stories`; `save_document`'s `clean` a document's alone; `undo`'s `scope` a deck's and a workbook's (a tool whose handler serves every kind, as `undo`'s does, serves the kinds its toolbox's libraries serve: `Tool.kinds_served`); a toolbox of several kinds all of them -- while a call is still validated against them all, so one that passes another kind's reaches the handler and its answer, as before -- unless the value asks nothing of that kind (0.77.0, `Tool.ignored_for`): `false`, `""`, `[]`, `{}` or one of the spec's `kind_neutral` (`find_text`'s `stories` `body` and `all` for a workbook) is left out with a warning (`stories ignored: it applies to pptx and docx, not to this xlsx document`), since a strict decoder writes every optional field. The one module that names formats, in its descriptions only |
 
@@ -43,13 +43,12 @@ for out in session.take_outputs():                             # files a tool sa
 
 Ids count up in open order (`d1`, `d2`, ...) and are never handed out twice. An application
 resuming a run from its saved state reopens each document under the id its saved conversation
-names, in any order: `session.open(data, name, doc_id="d1")` (also `adopt` and `open_blob`;
-round 35, R23, 0.82.0). An id that is open is refused (an `ArgumentError` naming the
-document that has it and saying to close it, or to open without `doc_id`), and so is one not
-of the session's form (`d` and a whole number from 1, no leading zero); closing a document
-frees its id for this. The counter skips every id given so: after `open(..., doc_id="d3")`
-the counted ids are `d1`, `d2`, `d4`. The `open_document` tool takes no id: a model opens a
-blob under the next one.
+names, in any order: `session.open(data, name, doc_id="d1")` (round 35, R23, 0.82.0). An id that is
+open is refused (an `ArgumentError` naming the document that has it and saying to close it, or to
+open without `doc_id`), and so is one not of the session's form (`d` and a whole number from 1, no
+leading zero); closing a document frees its id for this. The counter skips every id given so: after
+`open(..., doc_id="d3")` the counted ids are `d1`, `d2`, `d4`. The `open_document` tool takes no
+id: a model opens a blob under the next one.
 
 Some formats keep a state beside the bytes, for what the file cannot hold without changing
 what Office reads (docx-agent: which ids a Word document has had, so none is given to another
@@ -63,7 +62,7 @@ store(saved.doc, saved.data, saved.state)
 session.open(data, "report.docx", doc_id="d1", state=state)
 ```
 
-`Session.save` takes both at one version under the document's lock; a save tool's output
+`session.save` takes both at one version; a save tool's output
 carries its own (`Output.state`; the model never sees it). The state is opaque: store it as
 it is. A state of other bytes, or one for a format that keeps none, is refused
 (`StateRefused`, an `ArgumentError`, saying what to pass instead); `None` opens the bytes
@@ -90,25 +89,13 @@ changes nothing. A deck call whose targets already had every value given is no s
 is empty, `unchanged` lists the targets by the properties (`[{"set": ["fill"], "targets": [...]}]`),
 and the summary says no undo step was made.
 
-**Reads of the committed version (round 45, R64, 0.97.0).** Where a format copies its
-documents (docx-agent's Word documents), the Rust host keeps the version a changing call
-leaves as committed before it lets the document go, and a reading call -- `check`,
-`render`, a read tool, a `read_batch` -- works on the last committed version: it never
-waits for an edit in flight, and an edit never waits for it. Several agents on one document
-each see their own changes (committed before their call returns) and the others' committed
-ones. A changing call's checks run on the version it made once the document is let go, so
-the next edit does not wait for them. Results, ids, versions and cache keys are those the
-same calls give one after another; edits of one document still run one at a time. Saving refuses new validation problems unless the application (never the
-model) passes `allow_new_problems=True`.
-
-**A read served by its format's own work (0.116.0).** A format may have a reading call wait
-for work of its own on the document first and read the committed version that work is of
-(`DocumentFormat.read_version`, asked before the read's locks, none held; not for a
-`read_batch`): docx-agent's `check` waits for its document's next layout -- laid out once
-for every check waiting, of the newest committed version -- and reads that version, so many
-writers' checks cost one layout, not one each. The result is the one a check of that
-version gives; a version newer than the one at the call is said in a warning (`of version
-13: 1 commit(s) newer than at the call (version 12), ...`).
+**Reads of the committed version (round 45, R64, 0.97.0).** The host keeps each document as
+versions. A reading call -- `check`, `render`, a read tool, a `read_batch` -- works on the
+last committed one: it never waits for an edit in flight, and an edit never waits for it.
+Several agents on one document each see their own changes (committed before their call
+returns) and the others' committed ones. A changing call's checks run on the version it made.
+Saving refuses new validation problems unless the application (never the model) passes
+`allow_new_problems=True`.
 
 **Check before save (round 53, R109, 0.111.0).** Every `check` result of a kind with
 `problems` carries `validation`: the problems `save_document` would refuse as new
@@ -117,117 +104,73 @@ version gives; a version newer than the one at the call is said in a warning (`o
 whatever the check's `include`, `pages`, `slides` or `range` -- and its summary says
 "saving would refuse N new validation problem(s)". It is the gate's own comparison, one
 code path (the Rust host's since phase 5):
-the format's problems now against the baseline by its `problem_key`. The problems are kept
-per document version in the entry's `check_cache` (versions are never reused; the baseline
-found at open is the first version's), so a check,
-the facts after a changing call and the next check of the version find them once; never
-inside a `batch`, whose ops change the document before its version moves. The gate itself
-finds them afresh and keeps them for the checks after. A library's own `validate` section
-compares through `validation` too.
+the format's problems now against those the document opened with.
 
-**The application's own edits (round 48, R84, 0.104.0).** An application that changes a
-document through the library itself (a paragraph added, a style set, between the model's
-calls) holds `session.lock([doc])` while it does. Letting the lock go counts that change --
-as one change of every part, since which parts is not known -- and keeps the version it left
-as committed, as a changing call does; `session.commit(doc)` does the same while the lock is
-still held (and returns the version). Detection is the history's version against the one
-the last counted change left: two integers, nothing serialized. The change shows as the
-history's own versions (a step per library edit, one for a `document.batch()`); a lock held
-with nothing changed keeps the version and the committed copy. Reads after it
-(`read_lock`, `read_refs`) see it without taking the lock; the next edit on a draft drafts
-on it at once (a draft in flight then is prepared again once); the refs as they are are kept
-as the new version's, so an undo back to it keeps them. In undo it is what it was: steps
-with no caller, which the session's undo takes back one per step and a caller's own undo
-does not take (an earlier change of its own under it is refused, naming a change made
-outside the tools). A change made without the lock stays unsupported: it is counted at the
-next lock let go, `session.commit`, or read that commits, and a call running meanwhile may
-see it half made.
+**Only calls change an open document.** The host holds it, and the session hands out no
+object of it. An application changes one as the model does, with a call of its own
+(`toolbox.dispatch(session, "replace_text", {...})`, with a `context` that says it is the
+application's). Work the tools do not do goes on the bytes: `session.save("d1").data`, then
+`session.close("d1")` and `session.open(changed, name, doc_id="d1")`, which starts a new
+history. Where a format takes one, `session.refresh(doc, data, editor=...)` brings in another
+editor's version of the file as one step (co-authoring).
 
-**Edits of different blocks at the same time (round 45, R64, 0.100.0).** Where a format says
-how (the Rust host's, since phase 5; docx-agent's Word documents), a
-changing call it admits, made while another call edits the same document (or one the format
-says may run long), runs on a draft --
-an editable copy of the last committed version -- without the document's lock, and its
-change is applied under the lock, briefly, when what it read and changed is as it was;
-else it is prepared again (at most `Limits.block_tries` times) and then runs under the lock.
-Each committed call's result and change are those of the same call run alone when it
-committed, so the commit order is a serial order. Whole-document calls, session tools and
-calls a format does not admit hold the lock for their whole run, as before; so does every
-other call made with no other edit of the document in flight (the host's `auto`:
-reads and checks never wait for an edit, so a draft beside them alone would spare nothing).
-A call that takes the lock first waits for any draft in flight for longer than
-`Limits.block_redo_cpu` seconds to be applied, so it does not make a long fill run again.
-`Result.block` tells the application how a call ran on a draft, and how long a call waited
-for one. Round 50 (0.107.0): a call that takes rows from another open document (a `t:`
-table, as `from` or as `{{t:...}}` in its text) drafts too: that document is read as a read
-reads it (`Session.read_lock`: its committed version, or under its lock where its format
-makes no copy), and the change is applied under both documents' locks only while it is at
-the version read -- else the call is prepared again (`conflicts: ["d2 changed"]`). Round 51
-(0.108.0): a batch whose changes are all of one document drafts too when its other ops,
-before its last change, only read other documents -- deriving a dataset from one, say, then
-writing a table from that dataset: each such op holds the locks of what it reads only while
-it runs (one read again at another version prepares the batch again), the datasets it derives
-are its later ops' on the draft and the session's when the change is applied, under the same
-locks and only while every document read is at the version read. Its answer is the same
-batch's under all the locks: it names the document its ops name first, at the version read,
-with that document's checks. Reads after its last change, a read of the document drafted
-before it, and a dataset derived from that document keep the locks, as before.
+**Edits of one document at the same time (round 45, R64, 0.100.0).** Changing calls on one
+document may run at once: each is prepared on the version it found and committed, briefly,
+when what it read and changed is as it was; else it is prepared again, and after a few such
+conflicts it runs with the document to itself. Each committed call's result and change are
+those of the same call run alone when it committed, so the commit order is a serial order.
+`result.timing` tells the application how long a call waited for its documents
+(`lock_wait`) and held them (`held`). `Limits.block_tries` and `Limits.block_redo_cpu` are not
+read, and `result.block` is always `None`: they are kept so that code naming them still runs.
 
 **What a call changed (round 13, R2, 0.57.0).** Every result carries `result.touched`, for
 the application and never in what the model reads (`to_json`, `to_text`): what the call
 changed, one entry per thing, each with its `"doc"` and the rest in the format's own
-addresses. It is derived from the parts whose bytes changed -- the history's own snapshots,
-compared part by part (`History.watch`, a `history.Change`) -- so every tool is covered,
-undo and redo included, and a tool written tomorrow without saying anything; addresses a
-call only read never appear. A format maps the parts to its addresses with
-`DocumentFormat.touched(document, change)` (decks: slides and shape ids, layouts, masters
-and the slides built on them; pptx-agent's `pptx_agent.edit.touched`); without one each
-changed part is `{"doc": "d1", "part": "word/document.xml"}` (`tools.part_entries`). A
+addresses. It is derived from the parts whose bytes changed, as the host records the step, so
+every tool is covered, undo and redo included; addresses a call only read never appear. The
+addresses are the format's (decks: slides and shape ids, layouts, masters and the slides built
+on them); a changed part with none is `{"doc": "d1", "part": "word/document.xml"}`. A
 `batch` reports the union in `touched` and each op's in `result.touched_by_op` (`{op index:
 entries}`; an op that changed nothing, or failed and was rolled back, has no key); an
 error, a read and a repeat that changed no bytes report `[]`. A live view re-renders what
 `touched` names after each call.
 
-**The parts a call changed.** Beside `touched`, `result.changed_parts` lists the zip parts
-the call changed, `{"doc": "d1", "part": "ppt/slides/slide1.xml"}` each, by document and
-name: the change's own parts (`history.Change.parts`; an owner's `parts_between` the step's
-heads), never a diff of saved files. It is what a co-authoring client uploads after the call
-and checks an incoming change against; a part a save derives (`docProps/app.xml`'s counts)
-is the save's, and a save writes it only when its bytes differ. A `batch` has the union.
-A save copies every entry whose bytes did not change as it read it, byte for byte -- its local header, data, data descriptor if it has one, and central directory record -- so a package saved without an edit is the bytes it was opened from, and each saved entry keeps its MS-FSSHTTPD chunk signature; entries keep their order, and a part written anew has no data descriptor and no ZIP64 record where no size needs one.
+**The parts a call changed.** Beside `touched`, `result.changed_parts` lists the zip parts the call
+changed, `{"doc": "d1", "part": "ppt/slides/slide1.xml"}` each, by document and name: the parts of
+the step as the host records it, never a diff of saved files. It is what a co-authoring client
+uploads after the call and checks an incoming change against; a part a save derives
+(`docProps/app.xml`'s counts) is the save's, and a save writes it only when its bytes differ. A
+`batch` has the union. A save copies every entry whose bytes did not change as it read it, byte for
+byte -- its local header, data, data descriptor if it has one, and central directory record -- so a
+package saved without an edit is the bytes it was opened from, and each saved entry keeps its
+MS-FSSHTTPD chunk signature; entries keep their order, and a part written anew has no data
+descriptor and no ZIP64 record where no size needs one.
 
 ```python
 result = toolbox.dispatch(session, "ppt_set_text", {"doc": "d1", "items": [...]})
 result.touched     # [{"doc": "d1", "slide": "s:258", "shapes": ["258.7"]}]
 ```
 
-**Refs and batches.** A creating call may name what it makes (`"ref": "step1"`); a later
-call writes `$step1` wherever its tool takes a target, and the dispatcher puts the address
-in. The `batch` tool runs many calls in one round trip -- in order, one undo step per
-document, the facts (`checks`) computed once at the end. Each op applies on its own: one
-that fails (an unknown tool, arguments its schema refuses, an address or document that
-names nothing, an error while it runs) is rolled back alone and reported, and the ops after
-it still run. What applied is one undo step and one version. The result's `data` is
-`{"ops": [...]}` when every op applied, as before, and `{"applied": n, "failed": [indexes],
-"ops": [...]}` when one failed: an outcome per op in order -- `op`,
-`tool`, and its `summary`, `created` and `data`, or its `error` (`code`, `message`, and
-`field` -- `tool` or `arguments.<path>` -- `valid_options` and `details` when it has them);
-the summary names the failed ops to fix and resend. A `$ref` a failed op would have made
-fails naming that op (`details.op`). Only when no op applied is the result an error, whose
-`details` hold the same outcomes (`field` and `valid_options` are the first failure's).
-`atomic: true` makes it all or none instead: every op is validated before any runs, and the
-first failing op rolls the batch back and is named, with its valid options. An op may name
-any tool the toolbox has that is not marked `batchable=False` -- the application's own too,
-when it is registered with the libraries' (`Toolbox(TOOLS + [add_note])`, made with `tool`):
-its schema is checked, its `refs` resolved, its result and errors reported like any op's.
-A tool the application keeps outside the toolbox, dispatching it itself, cannot run inside a
-batch; with no tool name near it, the op's error says to call it on its own. An atomic
-batch rolls back documents only: what an application's tool did elsewhere stays done. The rollback of
-one op is `DocumentEntry.savepoint()` -- the document's `savepoint()`, else its history's
-(`History.savepoint`) -- after which the format's `restored` hook is called; a document
-with neither keeps what a failing op did. Its ops' arguments are free-form objects, so
-`batch` is the one tool never sent strict: each op is validated by the dispatcher against
-its own tool's schema instead of by constrained decoding.
+**Refs and batches.** A creating call may name what it makes (`"ref": "step1"`); a later call
+writes `$step1` wherever its tool takes a target, and the dispatcher puts the address in. The
+`batch` tool runs many calls in one round trip -- in order, one undo step per document, the facts
+(`checks`) computed once at the end. Each op applies on its own: one that fails (an unknown tool,
+arguments its schema refuses, an address or document that names nothing, an error while it runs) is
+rolled back alone and reported, and the ops after it still run. What applied is one undo step and
+one version. The result's `data` is `{"ops": [...]}` when every op applied, as before, and
+`{"applied": n, "failed": [indexes], "ops": [...]}` when one failed: an outcome per op in order --
+`op`, `tool`, and its `summary`, `created` and `data`, or its `error` (`code`, `message`, and
+`field` -- `tool` or `arguments.<path>` -- `valid_options` and `details` when it has them); the
+summary names the failed ops to fix and resend. A `$ref` a failed op would have made fails naming
+that op (`details.op`). Only when no op applied is the result an error, whose `details` hold the
+same outcomes (`field` and `valid_options` are the first failure's). `atomic: true` makes it all or
+none instead: every op is validated before any runs, and the first failing op rolls the batch back
+and is named, with its valid options. An op may name any of the libraries' tools the toolbox has
+that is not marked `batchable=False`. An application's own tool cannot run inside a `batch` or a
+`read_batch`, registered with the libraries' (`Toolbox(TOOLS + [add_note])`) or not: its op is
+refused, saying to call it alone. Its ops' arguments are free-form objects, so `batch` is the one
+tool never sent strict: each op is validated by the dispatcher against its own tool's schema
+instead of by constrained decoding.
 
 *Reading many things in one call* (0.78.0, round 32, R15). `read_batch`
 (`shared.READ_BATCH`) takes the same `ops`, every one a reading call -- `describe`,
@@ -254,8 +197,7 @@ and R19). `check` and `render` take `range`, a document's block ranges (blocks, 
 `A..B`, sections) as its read tools take them: `check` reports the facts about those blocks
 on the pages they fall on, `render` draws those pages. `check` also takes `copies`, each a
 copy's `blocks` and the `reference` it was made from (`block`, and `doc` when it is in
-another open document): `check`'s `documents` is a function naming `doc` and every such
-`doc`, so the dispatcher locks them all. The three are docx-only (`kind_fields`): a deck's
+another open document). The three are docx-only (`kind_fields`): a deck's
 or a workbook's call that gives one is refused by the host, naming it.
 `range` takes one string as a list of one: `orSingle`, a validation keyword
 (`array(..., or_single=True)`), never sent to a provider.
@@ -264,74 +206,59 @@ copies' numbered lists count on from one copy to the next (never inferred: in Wo
 such a copy looks the same as one that should have begun again), `sample` the default.
 `runs_on`, `run on`, `run-on` and `continue` are read as `run_on` (aliases, never sent).
 
-*Renders in a read_batch* (0.80.0, round 35, R20). A reviewer's round -- pages or slides
-drawn, a check, a few reads -- was four turns: `read_batch` refused `render` ("call it on
-its own"), because `render` is `batchable=False` (it has no place among a batch's changes).
-`Tool.read_batchable` (`tool(..., read_batchable=True)`, `Spec(...)`) lets `read_batch` run
-a tool `batch` refuses; the shared `render` has it, so every library's render runs there
-with no change of its own. `batch` still refuses it, now with the way out (`valid_options`
-`read_batch` and `render`). A render op runs as the same call alone: its images counted
-against the session's and round's image budgets and `max_images_per_call` (per op), its
-locks let go while it draws. Its answer lists its images as alone (`images`: label, size,
-tokens); the images themselves follow the reply's text, in op order, each with a
-`caption` (`Image.caption`: `ops[2] d1 page 3`) that every adapter sends just before it --
-a text block in an Anthropic `tool_result`, an `input_text` in a Responses
-`function_call_output` (or in the user message with `images="message"`), a `text` part in
-the Chat Completions user message. A lone call's images have no caption: its result is
-sent as before. The summary says how many images follow. **Budget:** an image counts
-toward `max_read_batch_chars` as its tokens would (`dispatch.image_chars`: the larger of
-Claude's and OpenAI's count for its size, times 4, the rate the 96,000 characters are set
-at): a 1280 x 720 slide 4,784, a 1000 x 1414 page 7,344, so a round of four pages, a check
-and reads fits, and a render that does not fit what is left is in `not_returned` (its
-`why` says what its images count) and in `resend`, its images given back to the session's
-budget (`Session.release_images`). Its pixels are kept by content as always, so the
-resend draws nothing again. Several images in one tool result are what each provider
-documents: Claude's `tool_result` content holds text and image blocks (above 20 images in
-one request each must be at most 3,000 px a side, which `max_image_edge` 2,576 keeps);
-OpenAI's `function_call_output` takes an array of `input_text` and `input_image`.
-Why a tool of its own and not `batch` reading when all its ops read: what a tool is -- its
-`mutates`, its role, its description -- is fixed, so an application's reader list and a
-model reading the description see a tool that changes nothing; and its reply keeps a budget
-per op, which a batch of changes, answered as one step, does not.
+*Renders in a read_batch* (0.80.0, round 35, R20). A reviewer's round -- pages or slides drawn, a
+check, a few reads -- was four turns: `read_batch` refused `render` ("call it on its own"), because
+`render` is `batchable=False` (it has no place among a batch's changes). `Tool.read_batchable`
+(`tool(..., read_batchable=True)`, `Spec(...)`) lets `read_batch` run a tool `batch` refuses; the
+shared `render` has it, so every library's render runs there with no change of its own. `batch`
+still refuses it, now with the way out (`valid_options` `read_batch` and `render`). A render op
+runs as the same call alone: its images counted against the session's and round's image budgets and
+`max_images_per_call` (per op). Its answer lists its images as alone (`images`: label, size,
+tokens); the images themselves follow the reply's text, in op order, each with a `caption`
+(`Image.caption`: `ops[2] d1 page 3`) that every adapter sends just before it -- a text block in an
+Anthropic `tool_result`, an `input_text` in a Responses `function_call_output` (or in the user
+message with `images="message"`), a `text` part in the Chat Completions user message. A lone call's
+images have no caption: its result is sent as before. The summary says how many images follow.
+**Budget:** an image counts toward `max_read_batch_chars` as its tokens would (the larger of
+Claude's and OpenAI's count for its size, times 4, the rate the 96,000 characters are set at): a
+1280 x 720 slide 4,784, a 1000 x 1414 page 7,344, so a round of four pages, a check and reads fits,
+and a render that does not fit what is left is in `not_returned` (its `why` says what its images
+count) and in `resend`, its images given back to the session's budget (`Session.release_images`).
+Its pixels are kept by content as always, so the resend draws nothing again. Several images in one
+tool result are what each provider documents: Claude's `tool_result` content holds text and image
+blocks (above 20 images in one request each must be at most 3,000 px a side, which `max_image_edge`
+2,576 keeps); OpenAI's `function_call_output` takes an array of `input_text` and `input_image`. Why
+a tool of its own and not `batch` reading when all its ops read: what a tool is -- its `mutates`,
+its role, its description -- is fixed, so an application's reader list and a model reading the
+description see a tool that changes nothing; and its reply keeps a budget per op, which a batch of
+changes, answered as one step, does not.
 
 *Refs outside a call* (0.70.0, round 23, V5). The application reads a document's refs with
-`session.refs("d1")` -- `{name: address}`, a copy taken under the document's lock, as they
-are now (an undo takes back the refs of what it undoes) -- and resolves one with
-`session.resolve_ref("d1", "$intro")` (`$name/rest` too; any other value as given;
-`not_found`, the document's refs as `valid_options`, for a name it has not), as a handler
-does with `call.resolve_ref`. From 0.71.0 (round 24, W5) it folds names as a call does: a
-camelCase or hyphenated `$recNow` is `$rec_now` when that ref exists (silently: outside a
-call no warning can be given), and `$REC_NOW` for a ref `rec_now` is `not_found` asking
-whether `$rec_now` was meant. `fold_ref` is importable from `ooxml_edit.tools`. A view
-(`session.view(...)`) reads the same refs.
+`session.refs("d1")` -- `{name: address}`, a copy of those of the committed version, as they are
+now (an undo takes back the refs of what it undoes) -- and resolves one with
+`session.resolve_ref("d1", "$intro")` (`$name/rest` too; any other value as given; `not_found`, the
+document's refs as `valid_options`, for a name it has not). From 0.71.0 (round 24, W5) it folds
+names as a call does: a camelCase or hyphenated `$recNow` is `$rec_now` when that ref exists
+(silently: outside a call no warning can be given), and `$REC_NOW` for a ref `rec_now` is
+`not_found` asking whether `$rec_now` was meant. `fold_ref` is importable from `ooxml_edit.tools`.
+A view (`session.view(...)`) reads the same refs.
 
-*Refs at the committed version* (0.102.0, round 47). `session.refs` and
-`session.resolve_ref` take the document's lock, so they wait for an edit in flight;
-`session.read_refs("d1")` and `session.read_resolve_ref("d1", "$intro")` read the refs of
-the committed version instead, as `Session.read_lock` reads the document: without the
-lock, never waiting for an edit, whose refs are the document's once its call has ended. A
-document whose committed version is not the one now (a format that does not copy its
-documents, or a change the application made through the library) takes its lock, as a read
-does, and keeps the version now as committed. A call that only names something, changing
-nothing else, is committed too (`DocumentEntry.commit` keeps the same version with its new
-refs, sharing the copy already made of it), so refs read at the committed version are never
-behind.
+`session.read_refs` and `session.read_resolve_ref` are the same two under a second name
+(0.102.0): neither waits for an edit in flight.
 
-*Refs by caller* (0.102.0, round 47). A ref belongs to the caller that defined it: the
-context of its call (`Call.caller`, a view's `context`; `DocumentEntry.ref_owners`, kept
-by name and address, so undo and redo bring back each ref with its owner). A call with a
-context that would point another caller's ref elsewhere is refused (`invalid_arguments`,
-field `ref`) naming the ref, its address and a free name to give instead (`valid_options`,
-`table_2`; `details` holds the ref and its address) -- never the owner's context, which is the
-application's and never shown to the model -- before its handler runs
-when the name is in its `ref` argument, or in `ref` of the objects of a list argument
-(`items[].ref`): what a creating call makes is somewhere new, so nothing is made and no
-id is drawn; else when the handler names it (`Call.define_ref`). Using another caller's
-ref, or naming the address it has, is fine. A ref defined by a call with no context is
-shared, as before: a caller that points it elsewhere owns it from then on; and a call with
-no context (the application's own) may point any ref. A call on a draft that used or made a
-ref is prepared again when the document's refs changed before its change is applied (round
-45), so it never lands where a ref pointed before.
+*Refs by caller* (0.102.0, round 47). A ref belongs to the caller that defined it: the context of
+its call (a view's `context`; undo and redo bring back each ref with its owner). A call with a
+context that would point another caller's ref elsewhere is refused (`invalid_arguments`, field
+`ref`) naming the ref, its address and a free name to give instead (`valid_options`, `table_2`;
+`details` holds the ref and its address) -- never the owner's context, which is the application's
+and never shown to the model -- before its handler runs when the name is in its `ref` argument, or
+in `ref` of the objects of a list argument (`items[].ref`): what a creating call makes is somewhere
+new, so nothing is made and no id is drawn; else when the tool names it. Using another caller's
+ref, or naming the address it has, is fine. A ref defined by a call with no context is shared, as
+before: a caller that points it elsewhere owns it from then on; and a call with no context (the
+application's own) may point any ref. A call on a draft that used or made a ref is prepared again
+when the document's refs changed before its change is applied (round 45), so it never lands where a
+ref pointed before.
 
 **Aliases and refusals.** What a model naturally writes for an argument or a value is read
 as the tool's own before validation, never sent, so it costs no tokens: a string's
@@ -355,14 +282,13 @@ An unknown key that is a property one level up or down says where it belongs
 (`items[4].box.preset_name`: "preset_name belongs one level up, on items[4], not in box";
 `items[0].w`: "w belongs one level down: items[0].box.w") instead of "did you mean".
 
-Round 6 reads three more of a model's small mistakes, each with a warning. A ref name in
-camelCase or with hyphens (`recNow`, `scale-note`) is kept as the name it folds to
-(`rec_now`, `scale_note`; `ooxml_edit.tools.fold_ref`), and `$recNow` in a target, or in
-`call.resolve_ref`, is read as `$rec_now` when that ref exists -- a name with no lowercase
-letter (`$A1`) stays an address. A folded name that already names another address is
-refused rather than moved. A tool name with a namespace before it
-(`functions.ppt_set_text`, `charts.edit_chart`: no tool name has a dot) is read as the
-tool's, in a call and in a batch's `ops[i].tool` alike (`Toolbox.tool_named`).
+Round 6 reads three more of a model's small mistakes, each with a warning. A ref name in camelCase
+or with hyphens (`recNow`, `scale-note`) is kept as the name it folds to (`rec_now`, `scale_note`;
+`ooxml_edit.tools.fold_ref`), and `$recNow` in a target is read as `$rec_now` when that ref exists
+-- a name with no lowercase letter (`$A1`) stays an address. A folded name that already names
+another address is refused rather than moved. A tool name with a namespace before it
+(`functions.ppt_set_text`, `charts.edit_chart`: no tool name has a dot) is read as the tool's, in a
+call and in a batch's `ops[i].tool` alike (`Toolbox.tool_named`).
 
 Round 9 (0.47.0). *A batch op's comment* (N4): an op may carry `comment` or `note` beside
 `tool` and `arguments` (`{"tool": "...", "arguments": {...}, "comment": "fix title"}`) --
@@ -436,8 +362,8 @@ not one, a legend position it has no word for -- raises an `ArgumentError` (a
 `ValueError`); a value of the wrong type an `ArgumentTypeError` (an `ArgumentError` and a
 `TypeError`); a number, date or length out of its range, or not finite, a `UnitError` (an
 `ArgumentError`). The dispatcher gives the model `invalid_arguments` for an
-`ArgumentError` and `unit` for a `UnitError` (`BASE_ERRORS`), in every format; a format's
-`DocumentFormat.errors`, or the application's `error_map`, may give one of their
+`ArgumentError` and `unit` for a `UnitError` (`BASE_ERRORS`), in every format; the
+application's `Toolbox(error_map={...})` may give one of their
 subclasses another code, the closest class in the exception's MRO winning. A format
 library derives its own refusals from these (pptx-agent's `ArgumentError` is one), so a
 refusal is one class family whichever library raised it. A plain `ValueError` -- Python's
@@ -457,19 +383,19 @@ dispatcher checks the id first -- an unknown one is `not_found` with the known i
 ```python
 from ooxml_edit.tools import Dataset, Result, string, tool
 
-@tool("lib_derive", "...", {"doc": string("..."), "id": string("...")})
-def derive(call, doc, id):
-    figures = compute(call.document)          # the library's own work
-    address = call.define_dataset(id, Dataset(
+@tool("region_totals", "Keep the sales per region as d:<id>.", {"id": string("The id to keep it under.")})
+def region_totals(call, id):
+    address = call.define_dataset(id, Dataset(          # an own tool's own figures
         ("region", "total"), [("North", 3.68), ("South", 0.13)],
         sources=[[("A2:A3",), ("C2:C3",)], [("A4",), ("C4",)]], keys=1))
     return Result(summary=f"Derived {address}")   # the result lists "datasets": ["d:..."]
 
-@tool("lib_table", "...", {"doc": string("..."), "from": string("A dataset, d:<id>.")},
-      mutates=True, datasets=("from",))
-def table(call, doc, **arguments):
+@tool("best_region", "The region that sold most.", {"from": string("A dataset, d:<id>.")},
+      datasets=("from",))
+def best_region(call, **arguments):
     entry = call.dataset(arguments["from"])   # entry.dataset, entry.stale, entry.doc
-    ...
+    region, total = max(entry.dataset.rows, key=lambda row: row[1])
+    return Result(summary=f"{region} sold most: {total}")
 ```
 
 A dataset made in Python -- figures an application computed itself -- comes from records,
@@ -500,7 +426,7 @@ read as dates on its own. A labelled column's ISO text -- what a workbook's date
 or document never mixes `1/3/2026` and `2026-01-20`; unlabelled ISO text, and text in a
 date column that is not ISO 8601, is written as it is. A chart's categories are matched to
 a date column's rows by the date, whether they were written ISO (an older file) or in the
-session's locale (`sources.moment_of`). A provenance record names sources, never values,
+session's locale. A provenance record names sources, never values,
 so it is unchanged.
 
 A dataset is session state, not document content: it outlives `close_document`, undo never
@@ -535,8 +461,8 @@ A dataset derived from another (`define_dataset(..., source=entry)`) inherits th
 source and version, and goes stale with it. `Limits.max_datasets` (50) bounds a session and
 `Limits.max_dataset_cells` (50,000 values; sources not counted) one dataset; the
 application may forget one with `session.drop_dataset(address)` (no tool does). Datasets
-stay in the session and are never sent to worker processes; a handler that needs one there
-passes the `Dataset`, which pickles when its `detail` does.
+stay in the session and are never sent to the pool's worker processes; an own tool's task that
+needs one is handed the `Dataset`, which pickles when its `detail` does.
 
 `describe` lists the session's datasets, whichever document it describes (datasets are the
 session's, and a figure in a deck placed from one is then seen to have a source; there is
@@ -962,7 +888,7 @@ tools = reviewer.definitions("anthropic")             # the review tools only
 system = reviewer.system_prompt(extra=HOUSE_RULES)    # with the reviewer's role line
 session = reviewer.session()                          # a call outside review is refused
 
-# or one toolbox (one worker pool) for every agent, roles per session:
+# or one toolbox (one Rust host) for every agent, roles per session:
 session = toolbox.session(roles=["review", "resolve"])
 tools = toolbox.definitions("anthropic", roles=["review", "resolve"])
 ```
@@ -1068,18 +994,72 @@ in `action_roles` too: a comment's text edit).
 A changing tool's reading mode that is not an action (`ppt_add_shape`'s `measure`) stays
 with its tool, `edit`.
 
-**Where the work runs: three runners.** Rendering and layout run in worker processes so
-that a deadline can be kept by killing one, and so that work holding the GIL -- resvg-py's
-native rasterise holds it for all of its 0.7 s on a slide -- does not stop the threads
-serving other calls. There are three runners, all with `run(fn, *args, timeout=...,
-**kwargs)` and `close()`:
+**Where the work runs.** Every format's documents are the Rust host's: it reads, lays out, renders,
+checks and saves them in the application's own process, with the GIL let go, and starts no worker
+process. The pool below is for one thing only: slow Python work of an application's *own* tools. If
+you have no such tool, there is nothing here to set: a toolbox makes its pool, and starts its
+workers, when an own tool first asks for it (or at `toolbox.warm()`), so `workers`, `runner` and
+`prewarm` cost nothing until then and change nothing about the formats' tools.
+
+An own tool needs the pool when its handler does work in Python that takes long, or that may
+never end. In the handler's own thread such work takes turns with every other thread at the
+GIL, and nothing can stop it. `call.run(fn, *args, timeout=...)` runs it in a worker process
+instead: the call waits at most `timeout` seconds, and a worker still busy then is killed and
+replaced, and the call reports `timeout`. The tools go in a module of their own:
+
+```python
+# my_tools.py
+import collections
+import re
+
+from ooxml_edit.tools import Result, integer, string, tool, worker_task
+
+
+@worker_task                        # a module-level function: the worker imports this module
+def count_words(text: str) -> dict:
+    return dict(collections.Counter(re.findall(r"\w+", text.lower())))
+
+
+@tool("word_counts", "The words a text uses most, with how often it uses each.",
+      {"text": string("The text to count."), "top": integer("How many words.", minimum=1)})
+def word_counts(call, text, top):
+    counts = call.run(count_words, text, timeout=10)
+    most = sorted(counts, key=lambda word: (-counts[word], word))[:top]
+    return Result(summary=f"{len(counts)} different words",
+                  data={word: counts[word] for word in most})
+```
+
+```python
+# app.py
+from ooxml_edit.tools import Toolbox
+
+from my_tools import word_counts
+
+if __name__ == "__main__":          # a worker imports the main module again (below)
+    with Toolbox([word_counts], workers=2) as toolbox:      # or Toolbox(TOOLS + [word_counts], formats=[FORMAT])
+        session = toolbox.session()
+        result = toolbox.dispatch(session, "word_counts", {"text": "to be or not to be", "top": 2})
+        print(result.summary, result.data)      # 4 different words {'be': 2, 'to': 2}
+```
+
+A worker sees neither the session nor a document, so a task gets all it needs as arguments:
+a document's bytes (`call.session.save("d1").data`), `call.font_dirs`, `call.locale`. The
+function is a module-level one, and its arguments and result pickle; an exception it raises comes
+back as itself. `call.run_all(fn, [(a,), (b,)], timeouts=[10, 10])` runs several tasks at once
+(`call.parallelism` says how many the pool runs), results in order, an exception in its place.
+Without `timeout` a task has `Limits.render_timeout` (20 s; the name is from when the pool drew
+pages). A worker is persistent, serving task after task, since starting a process and
+importing what a task needs costs more than a short task.
+
+There are four runners, all with `run(fn, *args, timeout=..., **kwargs)` and `close()`; an
+application may pass one of its own too:
 
 | Runner | Used | A deadline |
 | --- | --- | --- |
-| `WorkerPool(n)`: `n` multiprocessing workers (`spawn`) | the default (`Toolbox(workers=None)`: the CPUs the process may use, its container's CPU quota included, at most 8; warmed before their first task, the warm-up no call's time) | kills the worker and replaces it; the call reports `timeout` |
+| `WorkerPool(n)`: `n` multiprocessing workers (`spawn`) | the default (`Toolbox(workers=None)`: the CPUs the process may use, its container's CPU quota included, at most 8) | kills the worker and replaces it; the call reports `timeout` |
 | `SubprocessPool(n)`: `n` workers started with `subprocess` | by itself, in a daemonic process (below); or `Toolbox(runner=SubprocessPool(n))` anywhere | the same: the worker is killed and replaced |
 | `InProcess(n)`: threads of this process | `Toolbox(workers=0)`, `runner=InProcess(n)`, `WorkerPool(fallback="in-process")`, or where no subprocess can be started either | bounds the *wait* only: the call reports `timeout`, the task runs on to its end in the background, keeping its slot |
-| `ThreadRunner(n)`: `n` threads of this process, side by side | opted in: `Toolbox(runner="threads")` on a free-threaded Python with the GIL off (`python3.15t`, `PYTHON_GIL=0`, lxml 7); with the GIL on, the default pool instead, with a warning once | as `InProcess`: the call reports `timeout`, the task runs on in its slot and its result is thrown away; past `max_abandoned` (default `n`) such tasks still running, new work is refused at once (`limit`) |
+| `ThreadRunner(n)`: `n` threads of this process, side by side | opted in: `Toolbox(runner="threads")` on a free-threaded Python with the GIL off (`python3.15t`, `PYTHON_GIL=0`); with the GIL on, the default pool instead, with a warning once | as `InProcess`: the call reports `timeout`, the task runs on in its slot and its result is thrown away; past `max_abandoned` (default `n`) such tasks still running, new work is refused at once (`limit`) |
 
 A daemonic process may not start multiprocessing children -- a Celery prefork worker's child
 is one, and `Process.start` fails there with "daemonic processes are not allowed to have
@@ -1087,228 +1067,113 @@ children" -- but it may start subprocesses. The pool notices
 (`multiprocessing.current_process().daemon`, or that failure on the first start), logs a
 warning once and hands the work to a `SubprocessPool` of the same size; `pool.runner` says
 which runs it (`"processes"`, `"subprocesses"`, `"in-process"`). `WorkerPool(fallback=...)`
-chooses: `True` (the default) or `"subprocess"`, `"in-process"` (the behaviour before
-0.17), or `False` (no fallback: the start fails as multiprocessing makes it fail). Measured
-in a daemonic process with work that holds the GIL for 1 s: two such renders at once took
-1.08 s with subprocess workers and 2.08 s in-process, and an edit asked for during a render
-returned in 8 ms with subprocess workers and 831 ms in-process.
+chooses: `True` (the default) or `"subprocess"`, `"in-process"`, or `False` (no fallback: the
+start fails as multiprocessing makes it fail).
 
-**Affinity: a task to the worker holding its state (0.90.0, production round 38).** A
-worker serves task after task, so what a task leaves in its process -- docx-agent's layout of
-a document and what its text measured -- is there for the next task in that worker, and only
-there. `pool.run(fn, ..., affinity=key, affinity_wait=s)` (also `Call.run`, and the render
-pipeline's `draw(..., affinity=, affinity_wait=)` for a whole-document layout task) sends the
-task to the worker that took the last task with `key`: at once when it is idle; while it is
-busy the task waits for it at most `affinity_wait` s (`None`, the default: as long as the
-deadline allows; `0`: not at all), then takes any idle worker (or starts one). Tasks
-waiting for one holder take it in the order they came, and no other task takes a worker
-tasks are waiting for. The wait is the caller's rule: the time the work would take done afresh, without the
-state, so waiting never costs more than going elsewhere would (at most twice the best
-choice). A key no worker holds goes to any idle worker. Work without a key -- the rasterising
-of a render, say -- prefers the idle workers that hold no key, or held one longest ago, so
-the holders stay free for their keys. A worker killed at a deadline, dead or stopped takes
-its keys with it; the pool remembers `AFFINITY_KEYS` (256) keys, the oldest forgotten first.
-The pool only chooses: a task must give the same result on any worker, making what it does
-not find there. `pool.affinity_counts` counts where keyed tasks went (`hit`, `waited`,
-`elsewhere`, `unheld`); `pool.holder(key)` is the holder's process id. `InProcess` and
-`ThreadRunner` take the keywords and need them not (one process). An application's own
-runner is handed them only with `takes_affinity = True`.
-
-**The render lane, and fast images (0.92.0, round 39).** Rasterising an image is long
-work no other call waits for, and on a pool of two it took the workers from the layouts and
-checks behind it: on an 11-writer report, renders and checks queued past their 20 s
-deadline ("no worker was free") or were stopped half drawn, each stopped worker starting
-again (1.3-1.5 s, then 0.75 s for its first layout, and the layouts it held gone). Now:
-
-- `pool.run(fn, ..., lane="render")` (`worker.RENDER_LANE`; also `Call.run` and
-  `Call.run_all`, and every task the render pipeline runs to draw: `rasterise_views`,
-  `render_views`, `rasterise_tiles`) yields: it takes a worker only while no other task waits
-  for one (a task waiting for its affinity holder does not count until its wait is over),
-  and prefers the workers holding no key. `pool.render_workers` (a toolbox's
-  `Limits.render_workers`; `None`, the default: all) caps how many workers draw at once.
-  The pool's size, and so its CPUs, are unchanged.
-- Its wait for a worker has its own bound (`Limits.worker_queue_timeout`, 300 s), its
-  deadline (`render_timeout` per 4 views) counting from when a worker takes it, as a
-  check's does; a render's layout task is queued, and finished past its deadline, the same way
-  (`Call.run(..., queued=True)`; `pool.run(..., overrun=True)`): its worker holds the
-  document's layouts, which stopping it would lose.
-- Past its deadline a render task's worker is not stopped: the call reports `timeout` ("its
-  worker finishes it in the background") and the worker goes on for at most as long again
-  (`worker.OVERRUN`), then is kept -- the images handed to `on_late`, which the pipeline
-  keeps in the store, so the next call finds them -- or, still busy, stopped.
-  `pool.overruns` counts both (`finished`, `stopped`).
-- A whole document's views are rasterised a view a task (up to 4; more in tasks of at most 4),
-  so a layout waits at most one view behind them.
-
-`render`'s `fast` (documents; `kind_fields`): `draw(..., fast=True)` asks a renderer for
-cheaper pixels of the same SVG where it has them (`Renderer.fast`,
-`Renderer.rasterise_fast`; `RendererBase.fast` is false, and a fast render is then the exact
-one). The layout, page breaks and positions are the same; only the pixels are approximate.
-A fast image is kept under its own key (`render.fast_key`), never served for an exact
-render; a fast render of a view whose exact image is held gets the exact one. `draw`'s
-values are `(png, meta, cached, approximate)`; the worker tasks' tuples are as before, the
-approximate views listed beside them (`"approximate"`). A kind without fast images does
-without `fast`: its images are exact.
-
-**Threads with the GIL off (free threading, 0.76.0).** On a free-threaded Python with the
-GIL off (`ooxml_edit.tools.gil_enabled()` false: `python3.15t`, `PYTHON_GIL=0`, and lxml 7,
-since lxml 6 turns the GIL back on), threads of one process run side by side, so the work
-need not cross to worker processes. `Toolbox(runner="threads")` opts in to `ThreadRunner`:
-`workers` threads, the same `run`, `warm` and `close`, `queue_timeout` and the snapshot
-slots (`on_snapshot`, `Limits.snapshot_workers`) as with the pool. Warm-up -- the formats'
-imports and font scans -- runs once per process (`worker.warm_once`), not once per worker;
-there is no worker to start or to replace after a timeout, and nothing to pickle across but
-a task's arguments that could change, which each task gets its own copy of (bytes, strings
-and numbers are handed over as they are), so no two tasks share one. A deadline cannot stop a thread: a
-task past it is reported as `timeout` and its result thrown away when it ends, and it keeps
-its slot until then, so a runaway task makes the runner smaller, never busier. While
-`max_abandoned` such tasks (by default as many as the runner has threads;
-`Limits(max_abandoned_threads=N)` sets a toolbox's) are still running, new work is refused at once with a `limit` error saying why, rather than queued
-behind work nothing can stop. Where a deadline must stop the work, keep the default
-`WorkerPool`: it stays the default. With the GIL on, threads would take turns, so
-`runner="threads"` uses the default pool then, with a warning once; a `ThreadRunner` made
-directly still runs (one task at a time in effect), and warns once that the GIL is on.
-
-Measured on 3.15t with lxml 7 (a 2-core laptop, 4 threads against 4 worker processes; warm,
-cold, memory): a docx-agent render of 20 pages 24.5 s / 24.6 s / 287 MB with threads against
-24.9 s / 27.1 s / 590 MB with processes; a pptx-agent render of 17 slides 0.61 / 1.19 s /
-147 MB against 0.62 / 2.92 s / 434 MB; eight documents laid out 0.86 / 1.69 s / 130 MB against
-0.81 / 3.00 s / 315 MB. Warm, threads and processes are even (on two cores both stop at the
-same ceiling); cold, threads are 1.1-2.5 times faster, and they take 1.4-3 times less memory.
-The images and layouts are the same, byte for byte.
+A subprocess worker is `python -m ooxml_edit.tools.subworker` (the same `sys.executable`),
+long-lived like a multiprocessing worker. It speaks length-prefixed pickles over its stdin and
+stdout, which it first moves to private file descriptors: what a library prints, from Python or
+native code, goes to stderr (shared with the parent), and nothing reads the protocol but the
+worker. The entry point is fixed and takes no code: a message names a task by module and qualified
+name, and the worker runs it only if it is registered with `@worker_task`
+(`ooxml_edit.tools.worker_task`; the mark is the attribute `__ooxml_edit_task__ = True`, which a
+module that should not import the tool layer may set itself) -- checked before its arguments are
+even unpickled. A function without the mark, or one of the main module, runs in-process there
+instead, with a warning once, so its deadline bounds the wait only: mark every task. An exception
+comes back as itself, or as a `RuntimeError` with its text when it does not unpickle. The worker
+gets the parent's environment and `sys.path` as it starts and nothing later, so everything a task
+needs that may change goes in its arguments. It stops at `Toolbox.close()` (or the pool's
+`close()`), at the parent interpreter's exit, and when the parent dies: an idle worker sees its
+input end; a busy one notices within half a second on POSIX (its parent pid changes) and at once on
+Windows (it waits on the parent's handle).
 
 **A worker that exits as it starts** (round 13, R6, 0.58.0). Under `spawn` a worker first
 imports the program's main module again, so a script with no `if __name__ == "__main__":`
-guard ran its work once more in every worker -- its renders failing there, its work after
-them going on -- while the parent waited the whole `worker_start_timeout` for each: 120 s a
-call, 240 s for the first (measured: it waited for the two workers being warmed, then
-started its own). Now a starting worker is waited for on its pipe and its process at once,
-so an exit ends the wait, and the error names the cause: its exit code, or the signal that
-stopped it. A worker that reaches a `WorkerPool.run` or a `Toolbox.dispatch` while it is
-still starting stops at once (exit code 86, `worker.UNGUARDED_EXIT`) and says why on stderr;
-the parent's error says: put that work under the guard, or use `workers=0` or a
-`SubprocessPool`, whose workers never import the main module. Measured with a guardless
-script rendering a deck three times: 240, 120 and 120 s, each `"the worker process did not
-start within 120 s"`, before; 1.5, 0.0 and 0.0 s after, rendered by subprocess workers.
+guard would run its work once more in every worker. A worker that reaches a `WorkerPool.run`
+or a `Toolbox.dispatch` while it is still starting stops at once (exit code 86,
+`worker.UNGUARDED_EXIT`) and says why on stderr; the parent's error says: put that work under
+the guard, or use `workers=0` or a `SubprocessPool`, whose workers never import the main
+module. A starting worker is waited for on its pipe and its process at once, so any exit ends
+the wait, and the error names the cause: its exit code, or the signal that stopped it.
 
-An exit with a code as a worker starts -- that one, an import error, a `sys.exit` in the
-main module -- would happen to every worker, so the pool does not try again: a
-`WorkerPool` falls back as in a daemonic process (subprocess workers, then in-process; the
-warning names the cause), and with `fallback=False` every later call fails at once with the
-same error (`pool.failed`). A worker stopped by a signal as it starts is not remembered: the
-next call starts another. A worker that is alive keeps its whole start timeout, however
-slowly it starts and warms. A failure met while warming in the background (`warm()`, the
-toolbox's prewarm) is the one the call needing a worker gets. A `SubprocessPool` worker
-that exits before it is ready is remembered the same way.
+An exit with a code as a worker starts -- that one, an import error, a `sys.exit` in the main
+module -- would happen to every worker, so the pool does not try again: a `WorkerPool` falls back
+as in a daemonic process (subprocess workers, then in-process; the warning names the cause), and
+with `fallback=False` every later call fails at once with the same error (`pool.failed`). A worker
+stopped by a signal as it starts is not remembered: the next call starts another. A worker that is
+alive keeps its whole start timeout (`Limits.worker_start_timeout`), however slowly it starts and
+warms, and that is no task's time. A failure met while warming in the background (`warm()`, the
+toolbox's prewarm) is the one the call needing a worker gets. A `SubprocessPool` worker that exits
+before it is ready is remembered the same way.
 
-A subprocess worker is `python -m ooxml_edit.tools.subworker` (the same `sys.executable`),
-long-lived like a multiprocessing worker: starting one costs about 0.25 s to its first
-reply, and a renderer's imports and first font scan another 0.6 s -- more than a warm render
-(0.33 s on a slide), so a worker serves task after task. It speaks length-prefixed pickles
-over its stdin and stdout, which it first moves to private file descriptors: what a library
-prints, from Python or native code, goes to stderr (shared with the parent), and nothing
-reads the protocol but the worker. The entry point is fixed and takes no code: a message
-names a task by module and qualified name, and the worker runs it only if it is registered
-with `@worker_task` (`ooxml_edit.tools.worker_task`; the mark is the attribute
-`__ooxml_edit_task__ = True`, which a module that should not import the tool layer may set
-itself) -- checked before its arguments are even unpickled. The libraries register their render and layout functions; an application's
-own unregistered function given to `call.run` runs in-process instead, with a warning once.
-Arguments and results follow the multiprocessing pool's rules: a module-level function,
-arguments and result that pickle; an exception comes back as itself, or as a
-`RuntimeError` with its text when it does not unpickle. The worker gets the parent's
-environment and `sys.path` as it starts and nothing later, so everything a task needs that
-may change -- the font folders above all, below -- goes in its arguments. It stops at
-`Toolbox.close()` (or the pool's `close()`), at the parent interpreter's exit, and when the
-parent dies: an idle worker sees its input end; a busy one notices within half a second on
-POSIX (its parent pid changes) and at once on Windows (it waits on the parent's handle).
+**An application's own pool.** The rest is for an application that makes its pool itself
+(`Toolbox(runner=WorkerPool(4, ...))`) or gives it work of several kinds. Nothing in the
+libraries uses these options.
 
-**Rendering without holding the document.** A call holds its documents' locks while its
-handler runs, so calls on one document run one at a time. A render used to hold them while
-it rasterised -- one to three seconds a slide -- and parallel loops on one deck waited for
-each other's renders. Now `render` takes a snapshot under the lock -- the document's bytes,
-its version (`History.version`), the ids and numbers it labels the images with -- lets the
-lock go while the worker (or, with `workers=0` or in the in-process fallback, a thread)
-rasterises those bytes, and takes the lock back to cache each image under the snapshot's
-version. `check` does the same for its slow part: a deck's fit and collision facts and
-validation are measured on a copy opened from the snapshot's bytes, a Word document's
-reflow is laid out from them (its `validate` and `fields` are read under the lock, from
-the same version). So an edit to slide 2 does not wait for a render of slide 1. The
-result describes the snapshot: its `version` is the one drawn or checked, which an edit
-made meanwhile has moved past; a later render or check of the new version draws afresh,
-while one of a version undone back to is a cache hit. Undo and history are untouched: a
-render or check makes no step. Inside a `batch` the lock stays held (a check there is one
-op of the run), as in any changing call -- except for the reads after the batch's last
-change (0.79.0, below). A handler does this with `call.unlocked()` (a
-context manager; it yields whether the locks were let go, `call.may_unlock` says so in
-advance, and `call.version_used` is the version the result then reports) or
-`call.run_unlocked(fn, *args)`, and must read nothing from the live document inside. One
-limit is the rasteriser's: resvg-py holds the GIL for the whole of its native rasterise
-(measured: no other thread ran for 0.7 s of a 0.8 s slide), so in-process (`workers=0`) an
-edit no longer waits for the lock but still waits for that call to return; with worker
-processes, multiprocessing or subprocess, it waits for neither.
+- *Warm-up.* `WorkerPool(4, warm_up=[load_index])` runs each function, of no arguments, in every new
+  worker before its first task; the time is no task's. The pool a toolbox makes has no
+  warm-up tasks.
+- *Affinity: a task to the worker holding its state* (0.90.0). What a task leaves in its
+  process -- an index of a long text, say -- is there for the next task in that worker, and
+  only there. `call.run(fn, ..., affinity=key, affinity_wait=s)` (`pool.run` too) sends the task
+  to the worker that took the last task with `key`: at once when it is idle; while it is busy
+  the task waits for it at most `affinity_wait` s (`None`, the default: as long as the
+  deadline allows; `0`: not at all), then takes any idle worker (or starts one). A good wait is
+  the time the work would take afresh, without the state. Tasks waiting for one holder take it
+  in the order they came, and no other task takes a worker tasks are waiting for. Work without
+  a key prefers the idle workers that hold no key, or held one longest ago. A worker killed at
+  a deadline, dead or stopped takes its keys with it; the pool remembers `AFFINITY_KEYS` (256)
+  keys, the oldest forgotten first. The pool only chooses: a task must give the same result on
+  any worker. `pool.affinity_counts` counts where keyed tasks went (`hit`, `waited`,
+  `elsewhere`, `unheld`); `pool.holder(key)` is the holder's process id. `InProcess` and
+  `ThreadRunner` take the keywords and need them not (one process). A runner of the
+  application's own class is handed them only with `takes_affinity = True`.
+- *The render lane: long work that yields* (0.92.0). `call.run(fn, ..., lane="render")`
+  (`worker.RENDER_LANE`; `call.run_all` and `pool.run` too) is for long tasks no other call waits
+  for, such as images the application draws itself. Such a task takes a worker only while no
+  other task waits for one, and at most `pool.render_workers` of them (a toolbox's
+  `Limits.render_workers`; `None`, the default: all) hold a worker at once. Given through `call`,
+  its wait for a worker has its own bound (`Limits.worker_queue_timeout`, 300 s) and its
+  deadline counts from when a worker takes it. Past the deadline the call reports `timeout`,
+  but the worker goes on for at most as long again (`worker.OVERRUN`): a result that comes
+  then is handed to `on_late` and the worker kept; a worker still busy after that is stopped.
+  `pool.overruns` counts both (`finished`, `stopped`). `call.run(..., queued=True)` gives a task
+  without the lane the same wait and the same extra time (`pool.run(..., queue_timeout=s,
+  overrun=True)`). An own runner class is handed the lane only with `takes_lane = True`.
+- *A message to every worker* (`pool.broadcast(fn, *args)`): runs `fn` once in each worker the pool
+  has, the idle ones now and the busy ones as their task ends, to let go of what tasks left there,
+  say. `later=True` only queues it, `wait=False` does not wait for the idle ones.
 
-**No layout under the lock (0.79.0, round 33, R16c).** Two ways a slow read still held a
-document's lock -- and every other call on it waited, up to minutes on a long report:
+**Threads with the GIL off (free threading, 0.76.0).** On a free-threaded Python with the
+GIL off (`ooxml_edit.tools.gil_enabled()` false: `python3.15t` with `PYTHON_GIL=0`, and no
+extension module that turns the GIL back on, as lxml before 7 does), threads of one process
+run side by side, so own tools' work need not cross to worker processes.
+`Toolbox(runner="threads")` opts in to `ThreadRunner`: `workers` threads, with the same `run`,
+`warm` and `close`. There is no worker to start or to replace after a timeout; `warm_up`, where
+a runner is made with it, runs once per process (`worker.warm_once`). A task's arguments that
+could change are copied for it (bytes, strings and numbers are handed over as they are), so no
+two tasks share one. A deadline cannot stop a thread: a task past it is reported as `timeout`
+and its result thrown away when it ends, and it keeps its slot until then, so a runaway task
+makes the runner smaller, never busier. While `max_abandoned` such tasks (by default as many as
+the runner has threads; `Limits(max_abandoned_threads=N)` sets a toolbox's) are still running,
+new work is refused at once with a `limit` error saying why, rather than queued behind work
+nothing can stop. Where a deadline must stop the work, keep the default `WorkerPool`. With the
+GIL on, threads would take turns, so `runner="threads"` uses the default pool then, with a
+warning once; a `ThreadRunner` made directly still runs, and warns once that the GIL is on.
 
-* *A batch's reads after its last change* -- `[edit, edit, check]` -- run once the batch's
-  undo step is closed, its checks done and its refs and datasets kept, each as the same
-  call alone (as `read_batch` runs its ops): so a check there lets the locks go while it
-  lays out, and answers of the batch's version. A read *before* the batch's last change
-  still runs inside the batch, on the state between its ops. The ops are told apart before
-  any runs (`Tool.changes` of each op's validated arguments; one that cannot be validated
-  changes nothing). Semantic change: such a read that fails cannot undo the batch, atomic
-  or not -- the changes applied; it is its op's `error` in `data.ops`, listed in
-  `data.failed` (with `data.applied`) and in the summary to resend on its own. When
-  another call changes the document while such a read works, the read warns as alone
-  (`moved_on`), and a later read that starts on a newer version says its own `version` in
-  its outcome. The batch's `version` is the one its changes made. A batch of reads only
-  runs every op this way (its summary starts `Read:`); `read_batch` remains the tool for
-  reads, sent to readers and with a budget per op.
-* *Every lock of a batch let go, not the op's alone* (0.80.0, round 35). An op of a
-  `read_batch`, or a batch's read after its last change, held the locks of every document
-  the batch names, and `call.unlocked()` let go of its own document's only: taking that one
-  back while still holding another's waited on any call that held the one and wanted the
-  other -- two `read_batch`es checking `d1` and `d2` in opposite orders, or a batch ending
-  with checks of both beside a `read_batch` of both, hung for good. Now such an op lets
-  every lock the batch holds go (`_run(..., holding=...)`, `Call.held`) and takes them back
-  in document order, as a lone call does; the other documents may move on meanwhile, and
-  each later op answers of the version it reads (its `version`, or a `moved_on` warning).
-* *A changing call's work ahead of its change.* `tool(..., ahead=fn)` (`Tool.aheads`, per
-  kind as `handlers`; `Tool.ahead_for(kind)`): `fn(call, **arguments)` runs before the
-  call's undo step, its arguments as given (refs not resolved), with `call.may_unlock`
-  true outside a batch, so it can lay the document out with the locks let go
-  (`call.unlocked()`, `call.ahead` is true) and leave the layout in a cache. It changes
-  nothing. Then the call goes on as if it had just taken its locks: its refs, retry key,
-  undo step, version and `touched` are of the document as it is then -- another call may
-  have changed it meanwhile, so the handler reads it afresh (and finds the work done when
-  nothing moved). Its warnings go to the call's result; an exception it raises ends the
-  call, which changed nothing. Inside a batch it does not run (the locks stay held, the
-  handler does the work). Word's `word_fields` `update` uses it (docx-agent 0.1.39).
+**Fast images.** `render`'s `fast` (documents only) draws the exact image today: in the Rust host
+that costs less than the approximate one it once chose. A call that gives it is answered as before.
 
-**Checks side by side (round 28, P2).** A slow read that is pure Python -- a deck's check
-measures text for seconds a slide -- gained nothing from letting the lock go while it ran in
-a thread of this process: concurrent ones took turns at the GIL. `call.on_snapshot(fn,
-*args)` runs it in a worker process instead: the bytes are taken under the lock
-(`DocumentEntry.snapshot`, made once per version, so concurrent reads of one version share
-them), the locks are let go, `fn(data, *args)` runs in the pool, and the result reports the
-snapshot's version. Each worker opens its own copy and drops it with the task, so there are
-no more copies than workers; these tasks hold all the workers but one
-(`Toolbox.snapshot_slots`), so a render does not queue behind a turn of checks.
-`Limits(snapshot_workers=N)` sets how many workers such tasks may hold at once (default: all but one).
-A task's deadline counts from when a worker takes it; the wait for a worker has its own
-bound, `Limits.worker_queue_timeout` (300 s). In process (`workers=0`, an `InProcess` runner, the fallback)
-`fn` runs in the calling thread, unlocked, without a deadline, as the work did before. When
-the document changed before an unlocked read ended, the result warns, naming both versions
-(`moved_on`): it stands for the version it read. A read that says what it covered
-(`call.read_scope`, round 47: a ranged check's blocks) is warned only when a change made
-meanwhile touched that, as the format's `BlockEdits.touches` tells. A change made by a later call of the same
-`dispatch_many` turn alone is not warned about, since the turn's order already says so. And `dispatch_many` no longer queues one
-turn's reads of a document behind each other: a call that only reads (a reading tool of no
-role of its own -- not `undo`, `close_document`, `save_document` -- taking no datasets,
-sources or text facts) waits for the turn's earlier edits of its documents only; an edit
-waits for the earlier edits to end and for the earlier reads to hold their locks, so it
-runs while a read works on its snapshot, and the read's result is still of the document
-before the edit.
+**Reads beside edits.** A read -- `render`, `check`, a read tool -- works on the version of the
+document it found, holds no lock while it does, and says that version in its result (`version`); an
+edit made meanwhile neither waits for it nor changes it. `dispatch_many` runs one turn's reads of a
+document side by side; an edit in the turn waits for the calls before it that name its document,
+and the calls after it wait for the edit, so every result is the one the calls in the order given
+would have. A call that names no document, as an own tool's, waits for every call before it, and
+those after it wait for it. In a batch, the reads after the last change run once the batch is
+applied, each as the same call alone (it says its `version` where another call changed the document
+meanwhile): such a read that fails cannot undo the batch, atomic or not (its error is its op's, in
+`data.ops`, listed in `data.failed`, and in the summary to resend on its own).
 
 **Slides by id.** `render`'s and `check`'s `slides` take what every other deck address
 takes: a slide number from 1, the slide's id (`s:257`), or a `$ref` to one -- so a loop
@@ -1333,15 +1198,9 @@ configuration: no tool takes it and no definition or prompt mentions it, so the 
 budget is unchanged. `None` (the default) leaves the renderers' own default, which reads
 `OOXML_FONT_DIRS` (`os.pathsep`-separated) and then the system's folders; `[]` means no
 folders of the application's, the variable not read either. The session keeps it as
-`session.font_dirs` (path strings), copies it to each document's entry
-(`entry.font_dirs`), and offers it to handlers as `call.font_dirs`: a format passes it to
-the work it runs in a worker process -- which does not see the session, nor an environment
-variable set after the pool started -- and keys its render and check caches with it. A
-format applies it to a document as the document joins the session
-(`DocumentFormat.configure(document, session)`, called for opened, created and adopted
-documents alike). The renderers walk the folders once per process and check them with one
-stat per folder per measurement (ooxml-common 0.10, `refresh_font_dirs()` for what a
-folder's time does not show): a slow mount no longer costs a walk per measurement.
+`session.font_dirs` (path strings), the host lays out and draws the session's documents with it,
+and an own tool's handler reads it as `call.font_dirs`: it passes it to work of its own in a worker
+process, which sees neither the session nor an environment variable set after the pool started.
 
 **Locale.** The regional settings documents are drawn and edited in -- decimal and
 thousands separators, date order, language, list separator -- are named the same way:
@@ -1350,18 +1209,15 @@ client), the default of every session the toolbox makes, or `toolbox.session(loc
 for one session. Not given (`None`), it is en-US, always -- never the operating system's,
 so a server draws the same file the same way wherever it runs. Like `font_dirs` it is
 application configuration: no tool takes it, no definition or prompt mentions it, the
-token budget is unchanged. The session keeps it as `session.locale`, copies it to each
-document's entry (`entry.locale`), gives it to `DocumentFormat.configure(document,
-session)`, and offers it to handlers as `call.locale`, which a format passes to the work
-it runs in a worker process -- a renderer's `ConvertOptions(locale=call.locale)` -- and
-keys its caches with. ooxml-edit keeps the object it is given (a `Locale` is frozen and
+token budget is unchanged. The session keeps it as `session.locale`, the host
+draws and edits the session's documents in it, and an own tool's handler reads it as
+`call.locale`. ooxml-edit keeps the object it is given (a `Locale` is frozen and
 pickles into a worker), and checks only that it has the five fields as strings
 (`tools.locale_of`, `tools.LOCALE_FIELDS`; `TypeError` otherwise -- a bare language tag is
 not a locale). The default is `tools.DEFAULT_LOCALE`, which is `ooxml_common.locales.EN_US`
 itself (0.64.0; before, ooxml-edit kept a copy of its values, `tools.DefaultLocale`, now an
 alias of `Locale` for one release). A new chart's
-language falls back to the locale's (`add_chart(..., locale=call.locale)`) when the
-format names none; with the default the chart is byte-identical to before.
+language falls back to the locale's when the format names none.
 
 **Time zone.** `Toolbox(..., time_zone="Europe/Amsterdam")` or `toolbox.session(time_zone=...)`
 (an IANA name or a `datetime.tzinfo`; `session.time_zone`) is where a workbook's `TODAY()` and
@@ -1502,8 +1358,7 @@ out:
   caller's undo is the next one to redo, or once its parts changed). Two callers are the
   same when their contexts are equal, so keep per-call extras (a request id) out of the
   context a loop undoes by: they would make every call a caller of its own, and its undo
-  refused. Who made each step is `DocumentEntry.owners` (`StepOwner`: context and tool, by
-  the version the step made). Why taking out only that much is sound: undo restores
+  refused. Why taking out only that much is sound: undo restores
   snapshots of parts, not inverse operations, so a change can be taken out of the middle
   only where no later change touched its parts; a deck's slide parts are each slide's own,
   a Word document's body is everyone's. The definition is unchanged: the refusals say

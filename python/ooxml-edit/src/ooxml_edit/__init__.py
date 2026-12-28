@@ -1,9 +1,9 @@
 """The format-neutral half of the OOXML agents: their tool layer, and what every format reads
 the same way.
 
-* :mod:`.tools` -- the plumbing of an agent tool layer: tool definitions for Claude and the
-  OpenAI APIs from one schema, a validating dispatcher, in-memory sessions, a worker pool
-  with deadlines, and the facade to the Rust host that holds every document
+* :mod:`.tools` -- the plumbing of an agent tool layer: tool definitions for Claude and the OpenAI
+  APIs from one schema, a validating dispatcher, in-memory sessions, a worker pool with deadlines
+  for an application's own tools, and the facade to the Rust host that holds every document
   (:mod:`.tools.hosted`).  The format libraries build their tools on it.
 * :mod:`.errors`, :mod:`.chunks` -- the libraries' refusals, and a saved file's chunks for a
   co-authoring host.

@@ -88,17 +88,14 @@ More: [docs/tools.md](docs/tools.md).
 
 ## Memory on Linux
 
-A document's undo history, read copy and layouts live in the process that opened it, and
-its layouts in the toolbox's workers. `Session.close` lets go of all of it, in both, and
-hands the freed pages back to the system (`malloc_trim` on glibc). Two settings matter for
-an application that keeps running:
+A document, its undo history and its layouts live in the process that opened it, in the Rust
+host; no worker process holds any of it. `session.close(doc)` lets go of them. Two things
+matter for an application that keeps running:
 
 - **`MALLOC_ARENA_MAX=2`** for a process whose threads edit documents (several writers and
   readers on one document, a live view beside them). glibc gives each thread an arena of
   its own (up to eight per core) and keeps what is freed in each; with two the process
-  stays smaller. Measured on a made-up 340-page report (0.1.x, CHANGELOG.md; 12 writers, 2 readers, a live view, about 160 edits, Python 3.15): the calling process
-  peaked at 1.84 GB with glibc's default arenas (31 of them) and at 1.35 GB with
-  `MALLOC_ARENA_MAX=2` (6). Set it in the environment before Python starts.
+  stays smaller. Set it in the environment before Python starts.
 - **Close documents you are done with** (`session.close(doc)`). What a closed document
   leaves is the allocators' free space: Python's own (`pymalloc`) keeps a 1 MB arena while
   any object in it lives, so the process does not shrink back to where it started; it

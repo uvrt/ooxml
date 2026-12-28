@@ -116,13 +116,12 @@ class Result:
     total: int | None = None
     error: ToolError | None = None
     images: list[Image] = field(default_factory=list)
-    #: Set by the dispatcher, for the application -- never in :meth:`to_json`, so the model
-    #: reads none of it: what the call changed, one entry per thing, each with its
-    #: ``"doc"`` and the rest in the format's own addresses (``DocumentFormat.touched``;
-    #: a format without its own mapping, ``{"doc": "d1", "part": <part name>}``).  Derived from the parts
-    #: whose bytes changed (the Rust host's record of the step), so every tool is
-    #: covered, undo and redo included; empty when nothing changed.  A batch's is the union
-    #: over its ops.
+    #: Set by the dispatcher, for the application -- never in :meth:`to_json`, so the model reads
+    #: none of it: what the call changed, one entry per thing, each with its ``"doc"`` and the rest
+    #: in the format's own addresses (a format without its own, ``{"doc": "d1", "part": <part
+    #: name>}``).  Derived from the parts whose bytes changed (the Rust host's record of the step),
+    #: so every tool is covered, undo and redo included; empty when nothing changed.  A batch's is
+    #: the union over its ops.
     touched: list[dict[str, Any]] = field(default_factory=list)
     #: A batch's :attr:`touched` per op, by the op's index; an op that changed nothing
     #: (or failed and was rolled back) has no key.
@@ -147,22 +146,14 @@ class Result:
     #: where it cuts the data (round 70, B3).  ``None``: the cut says to ask for less.
     #: Never in :meth:`to_json`.
     ask: dict[str, Any] | None = None
-    #: Set by the dispatcher, for the application (round 45, lane B) -- never in
-    #: :meth:`to_json`: how a changing call ran on a draft of its document
-    #: (the Rust host's drafts): ``tries`` (drafts prepared), ``cpu`` (their preparation's CPU, s), ``conflicts`` (why each draft that
-    #: did not apply did not: another call's change came first) and, when it ran on the
-    #: document under its lock after all, ``lock`` (why); and, for a call that takes the
-    #: document's lock, ``waited`` (s) when it first waited for a long draft in flight to
-    #: be applied (the host waits for it); ``held`` (s, 0.120.0)
-    #: how long the call held the document's lock to check and apply its change.  ``None``:
-    #: neither.
-    #: A result with ``data.timing`` also says ``redo`` there, from one up.
+    #: Always ``None``: the Rust host reports no drafts (how long a call held its document is
+    #: :attr:`timing`'s ``held``).  Kept so that applications reading it do not fail.
     block: dict[str, Any] | None = None
     #: Set by the dispatcher, for the application (round 58) -- never in :meth:`to_json`:
     #: where the call's time went, in seconds (:mod:`.timing`): ``total``; ``lock_wait``, waiting
     #: for its documents (an edit in flight; a read, the copy of the version it reads);
-    #: ``work``, the rest; ``cpu``, the thread's own (``work - cpu``: waiting for a worker
-    #: process or for the interpreter while other threads held it); ``held``, how long it
+    #: ``work``, the rest; ``cpu``, the thread's own (``work - cpu``: waiting for the pool's
+    #: answer or for the interpreter while other threads held it); ``held``, how long it
     #: held its documents' locks (an own tool takes none: 0 for both).  ``None`` for a result
     #: the dispatcher did not make.
     timing: dict[str, float] | None = None
