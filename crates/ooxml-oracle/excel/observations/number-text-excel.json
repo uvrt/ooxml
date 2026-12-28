@@ -2,6 +2,7 @@
  "_about": "What Excel for Mac shows of a cell's value through its number format (X1, a workbook source's formatted text): each case a cell holding the value with the code as its number format, its column wide enough for every number, read as Excel shows it (string value, Range.Text). Numbers use the machine's separators and dates its language's names: 'locale' is the system locale measured under. Regenerate with python crates/ooxml-oracle/excel/probes/number_text_probe.py.",
  "excel": "16.106",
  "locale": "nl_BE",
+ "launched": false,
  "cases": [
   {
    "kind": "number",
@@ -4580,6 +4581,222 @@
    "value": 123456.5,
    "code": "??/??",
    "shown": "246913/2 "
+  },
+  {
+   "kind": "number",
+   "value": 0.1499999999999999,
+   "code": "General",
+   "shown": "0,15"
+  },
+  {
+   "kind": "number",
+   "value": -0.1499999999999999,
+   "code": "General",
+   "shown": "-0,15"
+  },
+  {
+   "kind": "number",
+   "value": 28.499999999999996,
+   "code": "General",
+   "shown": "28,5"
+  },
+  {
+   "kind": "number",
+   "value": -28.499999999999996,
+   "code": "General",
+   "shown": "-28,5"
+  },
+  {
+   "kind": "number",
+   "value": 125.49999999999999,
+   "code": "General",
+   "shown": "125,5"
+  },
+  {
+   "kind": "number",
+   "value": -125.49999999999999,
+   "code": "General",
+   "shown": "-125,5"
+  },
+  {
+   "kind": "number",
+   "value": 0.1499999999999999,
+   "code": "0",
+   "shown": "0"
+  },
+  {
+   "kind": "number",
+   "value": -0.1499999999999999,
+   "code": "0",
+   "shown": "0"
+  },
+  {
+   "kind": "number",
+   "value": 28.499999999999996,
+   "code": "0",
+   "shown": "29"
+  },
+  {
+   "kind": "number",
+   "value": -28.499999999999996,
+   "code": "0",
+   "shown": "-29"
+  },
+  {
+   "kind": "number",
+   "value": 125.49999999999999,
+   "code": "0",
+   "shown": "126"
+  },
+  {
+   "kind": "number",
+   "value": -125.49999999999999,
+   "code": "0",
+   "shown": "-126"
+  },
+  {
+   "kind": "number",
+   "value": 0.1499999999999999,
+   "code": "0.0",
+   "shown": "0,2"
+  },
+  {
+   "kind": "number",
+   "value": -0.1499999999999999,
+   "code": "0.0",
+   "shown": "-0,2"
+  },
+  {
+   "kind": "number",
+   "value": 28.499999999999996,
+   "code": "0.0",
+   "shown": "28,5"
+  },
+  {
+   "kind": "number",
+   "value": -28.499999999999996,
+   "code": "0.0",
+   "shown": "-28,5"
+  },
+  {
+   "kind": "number",
+   "value": 125.49999999999999,
+   "code": "0.0",
+   "shown": "125,5"
+  },
+  {
+   "kind": "number",
+   "value": -125.49999999999999,
+   "code": "0.0",
+   "shown": "-125,5"
+  },
+  {
+   "kind": "number",
+   "value": 0.1499999999999999,
+   "code": "#,##0",
+   "shown": "0"
+  },
+  {
+   "kind": "number",
+   "value": -0.1499999999999999,
+   "code": "#,##0",
+   "shown": "0"
+  },
+  {
+   "kind": "number",
+   "value": 28.499999999999996,
+   "code": "#,##0",
+   "shown": "29"
+  },
+  {
+   "kind": "number",
+   "value": -28.499999999999996,
+   "code": "#,##0",
+   "shown": "-29"
+  },
+  {
+   "kind": "number",
+   "value": 125.49999999999999,
+   "code": "#,##0",
+   "shown": "126"
+  },
+  {
+   "kind": "number",
+   "value": -125.49999999999999,
+   "code": "#,##0",
+   "shown": "-126"
+  },
+  {
+   "kind": "number",
+   "value": 0.1499999999999999,
+   "code": "0%",
+   "shown": "15%"
+  },
+  {
+   "kind": "number",
+   "value": -0.1499999999999999,
+   "code": "0%",
+   "shown": "-15%"
+  },
+  {
+   "kind": "number",
+   "value": 28.499999999999996,
+   "code": "0%",
+   "shown": "2850%"
+  },
+  {
+   "kind": "number",
+   "value": -28.499999999999996,
+   "code": "0%",
+   "shown": "-2850%"
+  },
+  {
+   "kind": "number",
+   "value": 125.49999999999999,
+   "code": "0%",
+   "shown": "12550%"
+  },
+  {
+   "kind": "number",
+   "value": -125.49999999999999,
+   "code": "0%",
+   "shown": "-12550%"
+  },
+  {
+   "kind": "number",
+   "value": 0.1499999999999999,
+   "code": "0.0%",
+   "shown": "15,0%"
+  },
+  {
+   "kind": "number",
+   "value": -0.1499999999999999,
+   "code": "0.0%",
+   "shown": "-15,0%"
+  },
+  {
+   "kind": "number",
+   "value": 28.499999999999996,
+   "code": "0.0%",
+   "shown": "2850,0%"
+  },
+  {
+   "kind": "number",
+   "value": -28.499999999999996,
+   "code": "0.0%",
+   "shown": "-2850,0%"
+  },
+  {
+   "kind": "number",
+   "value": 125.49999999999999,
+   "code": "0.0%",
+   "shown": "12550,0%"
+  },
+  {
+   "kind": "number",
+   "value": -125.49999999999999,
+   "code": "0.0%",
+   "shown": "-12550,0%"
   }
  ]
 }

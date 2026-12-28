@@ -35,7 +35,7 @@ use ooxml_base::pyfmt::repr_str;
 use ooxml_base::pystr::{casefold, py_strip};
 use ooxml_numfmt::Locale;
 use ooxml_tools::keys::{near, near_note};
-use ooxml_tools::sources::{label, NearRead, SourceMerge, SourceRows};
+use ooxml_tools::sources::{earlier_label, label, NearRead, SourceMerge, SourceRows};
 use ooxml_tools::{ErrorCode, GivenCall, Refusal, ToolError, WayOut};
 use serde_json::{Map, Value};
 
@@ -425,8 +425,8 @@ fn near_row(
 }
 
 /// The row `part` names: `#3`, or the row whose key -- its first column's value as a table
-/// cell writes it, else Python's text of it, else one equal case aside, else the only one near
-/// it ([`near`]: its key given too) -- is `part` (`_row`).
+/// cell writes it (or wrote it earlier), else Python's text of it, else one equal case aside,
+/// else the only one near it ([`near`]: its key given too) -- is `part` (`_row`).
 fn row_of(
     rows: &SourceRows,
     part: &str,
@@ -456,12 +456,17 @@ fn row_of(
     let keys: Vec<Option<String>> = (0..count)
         .map(|i| label(rows.value(i, 0), env.locale, rows.type_of(0), None))
         .collect();
-    let mut found: Vec<usize> = (0..count)
-        .filter(|i| {
-            keys.get(*i).is_some_and(|k| k.as_deref() == Some(part))
-                || ooxml_tools::pyfmt::cell_str(rows.value(*i, 0)).as_deref() == Some(part)
-        })
-        .collect();
+    let key = |i: usize| keys.get(i).and_then(Option::as_deref);
+    // the texts that tell every value apart first: two may have one key (1/3 and 0.333333333)
+    let exact = |i: &usize| {
+        let value = rows.value(*i, 0);
+        let earlier = earlier_label(value, env.locale);
+        earlier.as_deref().or(key(*i)) == Some(part) || ooxml_tools::pyfmt::cell_str(value).as_deref() == Some(part)
+    };
+    let mut found: Vec<usize> = (0..count).filter(exact).collect();
+    if found.is_empty() {
+        found = (0..count).filter(|i| key(*i) == Some(part)).collect();
+    }
     if found.is_empty() {
         let folded = casefold(part);
         found = (0..count)

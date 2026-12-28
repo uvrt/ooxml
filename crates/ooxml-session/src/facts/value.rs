@@ -1,7 +1,6 @@
-//! Owns: one value as a reference writes it (ooxml-edit's `textfacts.value_text`,
-//! `number_text` and `_general`, ported exactly): text, a number, a logical value or a date
+//! Owns: one value as a reference writes it (ooxml-edit's `textfacts.value_text`): text, a number, a logical value or a date
 //! as a table cell gets it ([`label`]); a number in a number format, rounded half away from
-//! zero on the decimal Python shows for it, the locale's separators ([`number_text`]); a
+//! zero on its fifteen digits as Excel rounds, the locale's separators ([`number_text`]); a
 //! `percent` column's value as a percent; a date in a date pattern with the locale's
 //! measured names; and the refusals of a blank, of a value no reference writes, of a
 //! format on the wrong kind of value.
@@ -9,14 +8,12 @@
 //! Must not: write a value's own text into a message (it may be private).
 
 use super::address::{is_date_pattern, number_format};
-use ooxml_base::pyfmt::{general, repr_float};
 use ooxml_base::pystr::py_strip;
 use ooxml_numfmt::Locale;
-use ooxml_tools::sources::{date_pattern, label, what, Cell, Day, TOKENS_TEXT};
+use ooxml_tools::sources::{date_pattern, label, percent_text, what, Cell, Day, TOKENS_TEXT};
 use ooxml_tools::{GivenCall, Refusal, ToolError};
 
-/// A decimal number exactly as Python's `Decimal(repr(value))` holds it: its sign, its
-/// coefficient's digits and its exponent.
+/// A decimal number: its sign, its coefficient's digits and its exponent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Decimal {
     negative: bool,
@@ -87,44 +84,6 @@ impl Decimal {
         }
         digits
     }
-
-    /// Whether it is a whole number (`value == value.to_integral()`).
-    fn is_integral(&self) -> bool {
-        if self.exponent >= 0 {
-            return true;
-        }
-        let cut = usize::try_from(-self.exponent).unwrap_or(usize::MAX);
-        self.digits.iter().rev().take(cut).all(|d| *d == 0)
-    }
-
-    /// Its exact text in fixed notation (`format(value, "f")`).
-    fn fixed(&self) -> String {
-        let sign = if self.negative { "-" } else { "" };
-        let text: String = self.digits.iter().map(|d| char::from(b'0' + d)).collect();
-        if self.exponent >= 0 {
-            let zeros = "0".repeat(usize::try_from(self.exponent).unwrap_or(0));
-            return format!("{sign}{text}{zeros}");
-        }
-        let point = usize::try_from(-self.exponent).unwrap_or(0);
-        let padded = if text.len() <= point {
-            format!("{}{text}", "0".repeat(point + 1 - text.len()))
-        } else {
-            text
-        };
-        let (whole, fraction) = padded.split_at(padded.len() - point);
-        format!("{sign}{whole}.{fraction}")
-    }
-
-    /// Its value as a float (`float(value)`).
-    fn to_f64(&self) -> f64 {
-        let text: String = self.digits.iter().map(|d| char::from(b'0' + d)).collect();
-        let value: f64 = format!("{text}e{}", self.exponent).parse().unwrap_or(0.0);
-        if self.negative {
-            -value
-        } else {
-            value
-        }
-    }
 }
 
 /// `digits` plus one in its last place.
@@ -140,11 +99,13 @@ fn round_up(digits: &mut Vec<u8>) {
     digits.insert(0, 1);
 }
 
-/// The decimal a number cell holds, as Python's `repr` writes it; `None` for any other.
+/// The decimal a number cell holds: a whole number's own digits, any other's fifteen
+/// significant ones, as Excel rounds a number (measured: `28.499999999999996` through `0` is
+/// `29`, number-text-excel-en_US.json); `None` for any other value.
 fn decimal_of(value: &Cell) -> Option<Decimal> {
     match value {
         Cell::Int(digits) => Decimal::parse(digits),
-        Cell::Float(f) if f.is_finite() => Decimal::parse(&repr_float(*f)),
+        Cell::Float(f) if f.is_finite() => Decimal::parse(&format!("{f:.14e}")),
         _ => None,
     }
 }
@@ -156,7 +117,7 @@ pub fn is_number(value: &Cell) -> bool {
 }
 
 /// `value` in a number format a reference takes (`0.0`, `#,##0`, `0%`), rounded half away
-/// from zero on the decimal Python shows for it, separators the locale's (`number_text`);
+/// from zero on its fifteen digits as Excel rounds, separators the locale's (`number_text`);
 /// `None` for a format that is none or a value that is no number.
 #[must_use]
 pub fn number_text(value: &Cell, format: &str, locale: &Locale) -> Option<String> {
@@ -199,25 +160,15 @@ fn grouped(whole: &str, group: char) -> String {
     out
 }
 
-/// A percent column's value times 100 as `_general` writes it: a whole number as itself,
-/// else to 15 significant digits, the exact decimal where that would take an exponent.
-fn general_percent(value: Decimal, locale: &Locale) -> String {
-    let text = if value.is_integral() {
-        let fixed = value.fixed();
-        // `normalize()` then `f`: the whole number, no point
-        fixed
-            .split_once('.')
-            .map_or(fixed.clone(), |(whole, _)| whole.to_owned())
-    } else {
-        general(value.to_f64(), 15)
-    };
-    let text = if text.contains(['e', 'E']) { value.fixed() } else { text };
-    let text = if text.contains('.') {
-        text.trim_end_matches('0').trim_end_matches('.').to_owned()
-    } else {
-        text
-    };
-    text.replace('.', &locale.decimal_separator.to_string())
+/// A percent column's value times 100: a whole number's own digits, else as
+/// [`percent_text`] writes a fraction.
+fn percent_of(value: &Cell, locale: &Locale) -> Option<String> {
+    match value {
+        Cell::Int(digits) if digits.trim_start_matches(['-', '0']).is_empty() => Some("0%".to_owned()),
+        Cell::Int(digits) => Some(format!("{digits}00%")),
+        Cell::Float(number) if number.is_finite() => Some(percent_text(*number, locale)),
+        _ => None,
+    }
 }
 
 /// The date a value is or names, for a date pattern (`dates.date_of`): a date or a
@@ -317,8 +268,8 @@ pub fn value_text(
         });
     }
     if kind == Some("percent") {
-        if let Some(exact) = decimal_of(value) {
-            return Ok(general_percent(exact.percent(), locale) + "%");
+        if let Some(text) = percent_of(value, locale) {
+            return Ok(text);
         }
     }
     label(value, locale, kind, None).ok_or_else(|| {
@@ -357,6 +308,39 @@ mod tests {
         assert_eq!(text(0.000_15, "0.000"), "0.000");
         assert_eq!(text(9.995, "0.00"), "10.00");
         assert_eq!(text(99.95, "0.0"), "100.0");
+        assert_eq!(text(1_234_567_890_123_456_789.0, "0"), "1234567890123460000");
+    }
+
+    /// Values a calculation leaves just under a half, and many simple sums and products, are
+    /// rounded as `ooxml_numfmt` rounds a cell, which is held to Excel's.
+    #[test]
+    fn a_format_rounds_as_a_cell_with_it() {
+        for a in 1..2000 {
+            for b in [1.0, 3.0, 7.0, 8.0, 10.0] {
+                let (a, sign) = (f64::from(a), if a % 2 == 0 { 1.0 } else { -1.0 });
+                for v in [
+                    a / 100.0 - b / 10.0,
+                    a / 100.0 * b,
+                    a / 1000.0 * b,
+                    0.285 * a,
+                    1.255 * a,
+                ] {
+                    for format in ["0", "0.0", "0.00", "#,##0", "0%", "0.0%"] {
+                        let cell = ooxml_numfmt::cell_text(
+                            ooxml_numfmt::CellValue::Number(sign * v),
+                            Some(format),
+                            &EN_US,
+                            false,
+                        );
+                        assert_eq!(
+                            number_text(&Cell::Float(sign * v), format, &EN_US),
+                            cell,
+                            "{v:?} {format}"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -372,6 +356,49 @@ mod tests {
         assert_eq!(percent(0.5, &EN_US), "50%");
         assert_eq!(percent(1.0, &EN_US), "100%");
         assert_eq!(percent(1e-7, &EN_US), "0.00001%");
+        assert_eq!(percent(0.001_25, &EN_US), "0.125%");
+        assert_eq!(percent(1.0 / 3.0, &nl_be()), "33,33%");
+        let whole = |digits: &str| {
+            value_text(
+                &Cell::Int(digits.into()),
+                &EN_US,
+                (Some("percent"), None),
+                "x",
+                "f",
+                &retry,
+            )
+            .unwrap()
+        };
+        assert_eq!((whole("0").as_str(), whole("-2").as_str()), ("0%", "-200%"));
+    }
+
+    /// A value that is not finite is written by no reference, with a format or without.
+    #[test]
+    fn a_number_that_is_not_finite_is_refused() {
+        let retry = ooxml_tools::TryCall {
+            tool: "t".into(),
+            arguments: serde_json::Map::new(),
+            fill: vec!["f".into()],
+        };
+        let said = |v: f64, how: (Option<&str>, Option<&str>)| {
+            let refused =
+                value_text(&Cell::Float(v), &EN_US, how, "d:x/#1/share", "items[0].text", &retry).unwrap_err();
+            assert_eq!(refused.field(), Some("items[0].text"));
+            refused.message().to_owned()
+        };
+        for v in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+            for kind in [None, Some("percent")] {
+                assert_eq!(
+                    said(v, (kind, None)),
+                    "d:x/#1/share is a number that is not finite: a reference writes text, a number, a logical value \
+                     or a date"
+                );
+            }
+            assert_eq!(
+                said(v, (None, Some("0.0"))),
+                "d:x/#1/share is a number that is not finite: a number format (:0.0) is for numbers; leave it out"
+            );
+        }
     }
 
     #[test]

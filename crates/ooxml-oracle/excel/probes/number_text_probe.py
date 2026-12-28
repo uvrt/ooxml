@@ -60,12 +60,18 @@ FRACTION_NUMBERS = (2047.0, 2048.0, 4095.0, 4096.0, 8191.0, 8192.0, 9999.0, 1234
                     1234.5, 12345.5, 99999.5, 123456.5)
 FRACTION_CODES = ("?/8", "?/16", "?/2", "?/?", "??/??")
 
+#: Values a calculation left just under a half (1.15 - 1, 0.285 * 100, 1.255 * 100), and their
+#: negatives: whether Excel rounds the double or its fifteen digits.
+UNDER_HALVES = tuple(sign * value for value in (1.15 - 1, 0.285 * 100, 1.255 * 100) for sign in (1, -1))
+UNDER_HALF_CODES = ("General", "0", "0.0", "#,##0", "0%", "0.0%")
+
 
 def cases() -> list[tuple[str, object, str]]:
     """Each row: the kind of value, the value, the code."""
     out = [("number", value, code) for code in CODES for value in NUMBERS]
     out += [(kind, value, code) for code in OTHER_CODES for kind, value in OTHERS]
     out += [("number", value, code) for code in FRACTION_CODES for value in FRACTION_NUMBERS]
+    out += [("number", value, code) for code in UNDER_HALF_CODES for value in UNDER_HALVES]
     return out
 
 
