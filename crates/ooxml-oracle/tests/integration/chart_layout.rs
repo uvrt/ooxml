@@ -23,7 +23,12 @@ use std::io::Read;
 /// The cases laid out as PowerPoint and Word were measured to: the file's name, the chart's part in a deck, its rules and
 /// the decision.
 const MEASURED: [(&str, Option<&str>, &str, &str); 18] = [
-    ("case-01-a-wrapped-side-legend-sits-where.xml", None, "powerpoint", NAME_SPACES),
+    (
+        "case-01-a-wrapped-side-legend-sits-where.xml",
+        None,
+        "powerpoint",
+        NAME_SPACES,
+    ),
     (
         "case-16-malformed-charts-lay-out-rather-than.xml",
         None,
