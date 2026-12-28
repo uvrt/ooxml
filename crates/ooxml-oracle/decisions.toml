@@ -531,6 +531,10 @@ id = "source-number-text-2026-12-28"
 reason = "a source's number without a format keeps the digits it was written with, counted after rounding to fifteen: fewer than fifteen, all of them, in plain decimals from 1e-9 up to 1e15 (0.00001, 123456789.95) and with an exponent beyond (1.5E+15); a whole number below 1e15 always its own; a calculated one (1/3) as General shows it (0.333333333), but never with an exponent in that range, where General takes one from 1e11 and under 0.0001: a large one is rounded to a whole number (123456789012.345 is 123456789012), a small one to six significant digits (0.0000123457); a percent column's calculated value at most two decimals (33.33%), or as many as show two significant digits (0.0033%), so that only 0 is 0%, its source's own text not being kept; a value that is not finite is refused; with a format it is rounded from its fifteen digits as Excel 16.106 rounds (28.499999999999996 through 0 is 29; excel/observations/number-text-excel-en_US.json, number-text-excel.json); table sync, a chart's rows and a row's key take the text written earlier too; 0.1 wrote Python's %.15g (1e-05, 0.333333333333333) and rounded the decimal of repr; main's rulings, cleanup C1, lane numbers"
 
 [[decision]]
+id = "spacing-repeats-2026-12-28"
+reason = "check's spacing lists a gap that occurs three times or more on a slide once (count, the smallest, its nearest three pairs or shapes): same kind and axis, edge or frame, within 0.25 pt of the smallest, and between neighbours of the same make (both with text, one, none), so a crowded gap between two texts is never counted with a dot's to its label; at most 12 gaps that do not repeat and 6 that do a slide, 40 and 20 in a check of one slide; one or two keep 0.1's entries (0.1 listed the nearest 12, each alone); round 82, lane spacing, main's ruling"
+
+[[decision]]
 id = "sst-compact-on-save-2026-12-05"
 reason = "a session's save of a workbook whose shared strings an edit wrote compacts them as Excel's save does (unused items dropped, cells renumbered, counts brought up to date; excel/observations/shared-strings-excel.json), where 0.1 kept every item; main's ruling (C), E5-1a"
 

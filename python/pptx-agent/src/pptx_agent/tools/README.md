@@ -164,8 +164,10 @@ id, `$page/notes` the notes. A picture placed in a placeholder keeps its address
 gaps below 8 pt nearest first -- `{"between": ["257.3", "257.4"], "axis": "y", "gap": 4.0}`
 (a heading 4 pt under a panel), `{"inside": "257.5", "shape": "257.7", "edge": "bottom",
 "padding": 4.0}` (a chip 4 pt from its card's edge), `{"clearance": "footer", "shape":
-"257.5", "gap": 6.5}` -- text measured where it is drawn, not by its box. Measurements only:
-put the threshold in the house rules and have the reviewer cite the entry.
+"257.5", "gap": 6.5}` -- text measured where it is drawn, not by its box. A gap that repeats is
+one entry, `{"count": 16, "axis": "y", "gap": 3.0, "pairs": [["257.8", "257.9"], ...]}` (dots
+and their labels), so the gap that occurs once is seen beside it; check one slide for a longer
+list. Measurements only: put the threshold in the house rules and have the reviewer cite the entry.
 
 **Contrast in a review.** `{"doc": "d1", "slides": [3], "contrast": 4.5}` adds
 `contrast`, text below 4.5:1 against what is behind it, lowest first --
