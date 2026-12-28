@@ -66,11 +66,20 @@ fn cell_text_shows_what_excel_shows_in_nl_be() {
 }
 
 /// PowerPoint's labels, names and numbers along axes (`chart_numbers_probe.py`, PowerPoint in
-/// en_US), read off its PDF: the spaces that only pad are not compared.
+/// en_US), read off its PDF: the spaces that only pad are not compared. Word's are the same.
 #[test]
-fn chart_numbers_show_what_powerpoint_shows() {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("powerpoint/observations/chart-numbers.json");
-    let observed: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+fn chart_numbers_show_what_powerpoint_and_word_show() {
+    let read = |name: &str| -> Value {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(name);
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    };
+    let observed = read("powerpoint/observations/chart-numbers.json");
+    let word = read("word/observations/chart-numbers-word.json");
+    let words = word["charts"].as_object().unwrap();
+    assert_eq!(words.len(), 6);
+    for (name, shown) in words {
+        assert_eq!(shown, &observed["charts"][name]["shown"], "{name}");
+    }
     let texts = |of: &Value| -> Vec<String> {
         of.as_array()
             .unwrap()
