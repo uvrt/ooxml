@@ -1,10 +1,8 @@
 # ooxml-common
 
-What Word's Python packages (docx2svg, docx-agent) and ooxml-edit share: the regional
-settings, the font bundle's folder and SFNT writing -- and the measured tables the Rust
-crates' data is generated from (text metrics, kerning, symbol faces, preset geometry, fill
-patterns, Word's style names). Rendering is the Rust
-core's (ooxml-core).
+What the Python packages share: the regional settings (`Locale`), the font bundle's folder,
+SFNT reading and writing, the error for a missing rasteriser, and the EMU and point
+constants. An application mostly needs it for `Locale`.
 
 Standard library only at runtime.
 
@@ -23,10 +21,10 @@ print(EN_US.decimal_separator, EN_US.date_order)   # ". mdy"
 
 ## What is in it, and what is not
 
-- **In:** the modules the siblings import ([docs/used-by.md](docs/used-by.md)) and the
-  tables the generators read. The full module table: [docs/modules.md](docs/modules.md).
-- **Not in it:** rendering, and the metric generators, which live beside the crates whose
-  data they write. Details in
+- **In:** five small modules, listed in [docs/modules.md](docs/modules.md). Which sibling
+  imports what: [docs/used-by.md](docs/used-by.md).
+- **Not in it:** rendering, text measuring and the measured tables. The Rust core
+  (ooxml-core) does the first two; where the tables are is in
   [docs/modules.md](docs/modules.md#what-is-deliberately-not-in-it).
 
 ## Locale
@@ -53,7 +51,7 @@ PowerPoint showed: its `tests/data`).
 ## Font files
 
 The `[fonts]` extra is the **`ooxml-fonts`** distribution, the OFL-licensed font files
-the metric tables were measured from (`python/ooxml-fonts`). The tests that need the files skip with a reason when it is
+slides are drawn with (`python/ooxml-fonts`). The tests that need the files skip with a reason when it is
 absent. No Microsoft font file enters this repository in any form. More:
 [docs/fonts.md](docs/fonts.md).
 

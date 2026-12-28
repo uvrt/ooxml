@@ -13,7 +13,9 @@ sha = "a512c9019eef9497ecbc85fc624730d10b561a85"
 # `git archive` of that commit into an environment of their own (`reference_packages.py install
 # phase4`): the docx reference above runs older ooxml-common and ooxml-edit, and the two cannot
 # share one.  Neither ooxml-core nor docx-agent is installed: a toolbox of decks and workbooks
-# alone runs in Python.  Their frozen streams are frozen/<package>/ (frozen_streams.py), their
+# alone runs in Python.  The scripts that record from them (frozen_faces.py, frozen_text.py,
+# powerpoint/probes/font_embedded_probe.py) import modules of that ooxml-common which main's no longer
+# has, its measured tables among them (now tools/office-tables): they stay as they are.  Their frozen streams are frozen/<package>/ (frozen_streams.py), their
 # renders frozen/pptx2svg/ (frozen_renders.py).
 [phase4.pptx-agent]
 sha = "2441c66ddc2aa4f2cf80c8901842dc6284f37b44"

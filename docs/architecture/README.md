@@ -89,7 +89,8 @@ Rules marked *reviewed* have no automatic check.
      `ooxml-tools-sheets`, `ooxml-tools-slides` and `ooxml-tools-word`. Do not add to them.
 10. **Generated code** is checked in, and a test fails when `cargo xtask codegen` would write something else
     ([ADR-005](decisions/005-generated-views.md)). Measured Office data is generated into data files and compiled in,
-    never typed into Rust source.
+    never typed into Rust source. The tables of fonts, preset shapes, patterns and style names they are written from are in
+    [`tools/office-tables`](../../tools/office-tables/README.md).
 11. **No switches that choose a code path** (*reviewed*). A second way of computing something is a test's oracle and
     lives in the tests.
 
