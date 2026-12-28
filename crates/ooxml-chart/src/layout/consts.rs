@@ -116,6 +116,9 @@ pub const DEFAULT_UP_BAR_FILL: &str = "#F9F9F9";
 pub const DEFAULT_DOWN_BAR_FILL: &str = "#3F3F3F";
 pub const MIN_BAR_SLOTS: f64 = 0.01;
 pub const MAX_MAJOR_TICKS: usize = 1000;
+/// How far past the maximum a tick may stand and still be on it, of the axis' farther end: what
+/// a whole number of steps comes to in doubles.
+pub const TICK_SLACK: f64 = 4.0 * f64::EPSILON;
 pub const DEFAULT_GAP_WIDTH: f64 = 150.0;
 pub const ACCENT_KEYS: [&str; 6] = ["accent1", "accent2", "accent3", "accent4", "accent5", "accent6"];
 pub const VARY_COLOR_CYCLE_SHADE: f64 = 0.76;

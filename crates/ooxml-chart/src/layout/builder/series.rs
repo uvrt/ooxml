@@ -6,9 +6,11 @@
 //! Must not: place or draw anything.
 
 use super::{at, Builder, Labels, Series};
-use crate::layout::consts::{ACCENT_KEYS, AXIS_MAX_INTERVALS, MAX_MAJOR_TICKS, MAX_MINOR_TICKS, MINOR_TICKS_PER_MAJOR};
+use crate::layout::consts::{
+    ACCENT_KEYS, AXIS_MAX_INTERVALS, MAX_MAJOR_TICKS, MAX_MINOR_TICKS, MINOR_TICKS_PER_MAJOR, TICK_SLACK,
+};
 use crate::layout::paths::cycle_shift;
-use crate::layout::scale::{apply_axis_limits, nice_axis_scale, NiceOptions, Scale};
+use crate::layout::scale::{apply_axis_limits, nice_axis_scale, NiceOptions, Scale, Stated};
 use crate::layout::sources::{default_run, text_size, text_typeface, text_typeface_ea};
 use crate::layout::text::{east_asian_family, font_box, ChartFont};
 use crate::model::{Axis, DataLabels, Plot};
@@ -352,6 +354,7 @@ impl<'a> Builder<'a> {
                 NiceOptions {
                     intervals,
                     strict,
+                    stated: Stated::of(axis),
                     ..NiceOptions::default()
                 },
             )
@@ -476,36 +479,31 @@ fn rounded_tick(value: f64, scale: Scale) -> f64 {
 
 /// The major ticks' values.
 pub(crate) fn tick_values(scale: Scale) -> Vec<f64> {
-    let span = scale.maximum - scale.minimum;
-    if scale.unit <= 0.0 || !span.is_finite() || !scale.unit.is_finite() {
-        return Vec::new();
-    }
-    let steps = span / scale.unit;
-    #[allow(clippy::cast_precision_loss)]
-    if !steps.is_finite() || steps <= 0.0 || steps > MAX_MAJOR_TICKS as f64 {
-        return Vec::new();
-    }
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let count = crate::pyfmt::round_half_even(steps) as usize;
-    #[allow(clippy::cast_precision_loss)]
-    (0..=count).map(|i| scale.minimum + i as f64 * scale.unit).collect()
+    steps_along(scale, scale.unit, MAX_MAJOR_TICKS)
 }
 
 /// The minor ticks' values.
 pub(crate) fn minor_tick_values(scale: Scale, axis: Option<&Axis>) -> Vec<f64> {
     let stated = axis.and_then(|a| a.minor_unit).filter(|u| *u > 0.0);
-    let minor = stated.unwrap_or(scale.unit / MINOR_TICKS_PER_MAJOR);
-    let span = scale.maximum - scale.minimum;
-    if minor <= 0.0 || !span.is_finite() || !minor.is_finite() {
-        return Vec::new();
-    }
-    let steps = span / minor;
+    steps_along(
+        scale,
+        stated.unwrap_or(scale.unit / MINOR_TICKS_PER_MAJOR),
+        MAX_MINOR_TICKS,
+    )
+}
+
+/// The minimum and every whole `step` from it that is not past the maximum
+/// (chart-ticks-2026-12-28); none where there would be more than `most`.
+fn steps_along(scale: Scale, step: f64, most: usize) -> Vec<f64> {
+    let steps = (scale.maximum - scale.minimum) / step;
     #[allow(clippy::cast_precision_loss)]
-    if !steps.is_finite() || steps <= 0.0 || steps > MAX_MINOR_TICKS as f64 {
+    if step <= 0.0 || !step.is_finite() || !steps.is_finite() || steps <= 0.0 || steps > most as f64 {
         return Vec::new();
     }
+    let end = scale.maximum + TICK_SLACK * scale.minimum.abs().max(scale.maximum.abs());
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let count = (steps + 1e-9).floor() as usize;
+    let nearest = steps.round() as usize;
     #[allow(clippy::cast_precision_loss)]
-    (0..=count).map(|i| scale.minimum + i as f64 * minor).collect()
+    let at = |i: usize| scale.minimum + i as f64 * step;
+    (0..=nearest).map(at).filter(|v| *v <= end).collect()
 }

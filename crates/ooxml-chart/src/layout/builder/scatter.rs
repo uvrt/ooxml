@@ -19,7 +19,7 @@ use crate::layout::consts::{
 };
 use crate::layout::data::ChartData;
 use crate::layout::paths::{split_runs, Point};
-use crate::layout::scale::{apply_axis_limits, nice_axis_scale, NiceOptions, Scale};
+use crate::layout::scale::{apply_axis_limits, nice_axis_scale, NiceOptions, Scale, Stated};
 use crate::layout::sources::labels_shown;
 use crate::layout::text::ChartFont;
 use crate::layout::three_d::Rect;
@@ -257,6 +257,7 @@ impl<'a> Builder<'a> {
         let (low, high) = span(numbers);
         let floating = NiceOptions {
             anchor_zero: false,
+            stated: Stated::of(axis),
             ..NiceOptions::default()
         };
         let base = horizontal.then(|| nice_axis_scale(low, high, floating));

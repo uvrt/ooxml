@@ -144,6 +144,28 @@ fn clearance_extent(low: f64, high: f64, data_minimum: f64, data_maximum: f64, c
     best.unwrap_or((low, high))
 }
 
+/// What an axis states of its scale; the rest is automatic.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Stated {
+    /// The minimum.
+    pub minimum: Option<f64>,
+    /// The maximum.
+    pub maximum: Option<f64>,
+    /// The major unit, over zero.
+    pub unit: Option<f64>,
+}
+
+impl Stated {
+    /// What `axis` states.
+    pub fn of(axis: Option<&Axis>) -> Stated {
+        axis.map_or_else(Stated::default, |a| Stated {
+            minimum: a.minimum,
+            maximum: a.maximum,
+            unit: a.major_unit.filter(|u| *u > 0.0),
+        })
+    }
+}
+
 /// `nice_axis_scale`'s options.
 #[derive(Debug, Clone, Copy)]
 pub struct NiceOptions {
@@ -155,6 +177,8 @@ pub struct NiceOptions {
     pub anchor_zero: bool,
     /// The fraction of the extent kept free beyond the data.
     pub clearance: f64,
+    /// What the axis states.
+    pub stated: Stated,
 }
 
 impl Default for NiceOptions {
@@ -164,30 +188,46 @@ impl Default for NiceOptions {
             strict: true,
             anchor_zero: true,
             clearance: 0.0,
+            stated: Stated::default(),
         }
     }
 }
 
-/// A value axis' extent and unit for data from `data_minimum` to `data_maximum`.
+/// A value axis' extent and unit for data from `data_minimum` to `data_maximum`. An automatic
+/// end takes its room from, and is a whole number of units from, the end stated opposite it
+/// (chart-ticks-2026-12-28); where that lies beyond all the data, only the unit is used of it
+/// ([`apply_axis_limits`]).
 pub fn nice_axis_scale(data_minimum: f64, data_maximum: f64, options: NiceOptions) -> Scale {
     let fallback = Scale::new(0.0, 1.0, 1.0);
     let (mut low, mut high) = (py_min(0.0, data_minimum), py_max(0.0, data_maximum));
     if !options.anchor_zero && floats_away_from_zero(data_minimum, data_maximum) {
         (low, high) = (data_minimum, data_maximum);
     }
+    let mut stated = options.stated;
+    if stated.minimum.unwrap_or(low) >= stated.maximum.unwrap_or(high) {
+        (stated.minimum, stated.maximum) = (None, None);
+    }
     let anchored = low <= 0.0 && 0.0 <= high;
+    let (at_zero_below, at_zero_above) = (anchored && low >= 0.0, anchored && high <= 0.0);
+    (low, high) = (stated.minimum.unwrap_or(low), stated.maximum.unwrap_or(high));
     let span = high - low;
     if span <= 0.0 || !span.is_finite() {
         return fallback;
     }
     let headroom = if options.strict { AXIS_HEADROOM * span } else { 0.0 };
-    let padded_low = if anchored && low >= 0.0 { low } else { low - headroom };
-    let padded_high = if anchored && high <= 0.0 { high } else { high + headroom };
+    let padded_low = if at_zero_below { low } else { low - headroom };
+    let padded_high = if at_zero_above { high } else { high + headroom };
     let (padded_low, padded_high) =
         clearance_extent(padded_low, padded_high, data_minimum, data_maximum, options.clearance);
+    let (padded_low, padded_high) = (
+        stated.minimum.unwrap_or(padded_low),
+        stated.maximum.unwrap_or(padded_high),
+    );
     #[allow(clippy::cast_precision_loss)]
     let intervals = options.intervals.max(1) as f64;
-    let unit = nice_unit((padded_high - padded_low) / intervals);
+    let unit = stated
+        .unit
+        .unwrap_or_else(|| nice_unit((padded_high - padded_low) / intervals));
     if !unit.is_finite() || unit <= 0.0 {
         return fallback;
     }
@@ -196,8 +236,14 @@ pub fn nice_axis_scale(data_minimum: f64, data_maximum: f64, options: NiceOption
     } else {
         (high, low)
     };
-    let mut maximum = (ceiling / unit - EXTENT_SLACK).ceil() * unit;
-    let mut minimum = (floor / unit + EXTENT_SLACK).floor() * unit;
+    let from = stated.minimum.unwrap_or(0.0);
+    let down_from = stated.maximum.filter(|_| !at_zero_below).unwrap_or(0.0);
+    let mut maximum = stated
+        .maximum
+        .unwrap_or_else(|| from + ((ceiling - from) / unit - EXTENT_SLACK).ceil() * unit);
+    let mut minimum = stated
+        .minimum
+        .unwrap_or_else(|| down_from + ((floor - down_from) / unit + EXTENT_SLACK).floor() * unit);
     if !(minimum.is_finite() && maximum.is_finite() && maximum > minimum) {
         return fallback;
     }
@@ -206,8 +252,8 @@ pub fn nice_axis_scale(data_minimum: f64, data_maximum: f64, options: NiceOption
             let extent = maximum - minimum;
             let room = py_min(options.clearance, 0.45) * extent;
             let slack = EXTENT_SLACK * py_max(extent, 1.0);
-            let below = data_minimum - room < minimum - slack;
-            let above = data_maximum + room > maximum + slack;
+            let below = stated.minimum.is_none() && data_minimum - room < minimum - slack;
+            let above = stated.maximum.is_none() && data_maximum + room > maximum + slack;
             if !(below || above) {
                 break;
             }
