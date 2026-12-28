@@ -140,7 +140,11 @@ impl<'a> Builder<'a> {
             .map(|column| {
                 column
                     .iter()
-                    .map(|v| v.map_or_else(String::new, |v| format_number(v, None, &ooxml_numfmt::EN_US)))
+                    .map(|v| {
+                        v.map_or_else(String::new, |v| {
+                            format_number(v, None, &ooxml_numfmt::EN_US, self.chart.date1904)
+                        })
+                    })
                     .collect()
             })
             .collect();
@@ -576,8 +580,7 @@ impl<'a> Builder<'a> {
         // each x in the format of its point's label
         let text = |(item, xs): (&Series, &Vec<Option<f64>>)| -> Vec<String> {
             let code = |point: usize| item.labels_at(point).and_then(|l| l.number_format.as_deref());
-            let shown =
-                |(i, x): (usize, &Option<f64>)| x.map_or_else(String::new, |x| format_number(x, code(i), self.locale));
+            let shown = |(i, x): (usize, &Option<f64>)| x.map_or_else(String::new, |x| self.number_text(x, code(i)));
             xs.iter().enumerate().map(shown).collect()
         };
         let categories: Vec<Vec<String>> = series.iter().zip(x_values).map(text).collect();

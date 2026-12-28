@@ -17,7 +17,6 @@ use crate::layout::three_d::Rect;
 use crate::pymath;
 use ooxml_base::pynum::{py_max, py_min};
 use ooxml_drawingml::drawable::Fill;
-use ooxml_numfmt::format_number;
 use std::collections::BTreeSet;
 
 /// Slice label lines and their place.
@@ -247,7 +246,7 @@ impl<'a> Builder<'a> {
         if labels.show_value {
             if let Some(value) = value {
                 let code = labels.number_format.as_deref().or(item.format_code.as_deref());
-                parts.push(format_number(value, code, self.locale));
+                parts.push(self.number_text(value, code));
             }
         }
         Self::with_range(labels, item, point, parts)

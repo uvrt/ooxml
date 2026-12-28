@@ -168,6 +168,10 @@ OBSERVATIONS: dict[str, dict] = {
         "probe": "crates/ooxml-oracle/word/probes/word_lying_dots_probe.py",
         "readers": ["crates/ooxml-chart/src/layout/dot_chart_tests.rs"],
     },
+    "chart-numbers-word.json": {
+        "probe": "crates/ooxml-oracle/word/probes/word_chart_numbers_probe.py",
+        "readers": ["crates/ooxml-oracle/tests/integration/number_text.rs"],
+    },
     "contrast-word.json": {
         "probe": "crates/ooxml-oracle/word/probes/word_contrast_probe.py",
         "readers": ["crates/ooxml-oracle/word/tests/test_wf_recorded.py"],

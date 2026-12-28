@@ -7,8 +7,9 @@
 //! an error as Excel writes it in en-US.
 //!
 //! Measured in Excel 16.106 Mac (crates/ooxml-oracle/excel/observations/number-text-excel.json,
-//! 2026-12-02): each case a cell's text as Excel shows it (Range.Text) in a column wide
-//! enough for every number. A colour and a fill character are not printed: text has no
+//! 2026-12-02; its commas and `General` by number-commas-excel-en_US.json, 2026-12-27): each
+//! case a cell's text as Excel shows it (Range.Text) in a column wide enough for every number.
+//! PowerPoint and Word write a chart's numbers the same way ([`crate::number`]). A colour and a fill character are not printed: text has no
 //! colour, and a fill depends on the column's width.
 //!
 //! Must not: decide a cell's format code or value (the workbook does), or know a column's
@@ -33,8 +34,25 @@ pub enum CellValue<'a> {
     Error(&'a str),
 }
 
-/// The most characters `General` writes a number in (Excel's cell width for it).
-const GENERAL_WIDTH: usize = 11;
+/// The most characters `General` writes a number in, by where it stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum GeneralWidth {
+    /// Eleven, a sign beside them: a cell, a chart's label or name.
+    Cell,
+    /// Nine, a sign among them: a number along a chart's axis.
+    Axis,
+}
+
+impl GeneralWidth {
+    /// The characters `value`'s magnitude has.
+    fn room(self, value: f64) -> usize {
+        match self {
+            GeneralWidth::Cell => 11,
+            GeneralWidth::Axis => 9 - usize::from(value < 0.0),
+        }
+    }
+}
+
 /// The significant digits Excel keeps of a number.
 const SIGNIFICANT: usize = 15;
 /// The last serial Excel shows as a date (9999-12-31), in the 1900 system.
@@ -55,7 +73,7 @@ pub fn cell_text(value: CellValue<'_>, code: Option<&str>, locale: &Locale, date
 /// it writes, to show many values through it.
 #[derive(Debug, Clone)]
 pub struct CellFormat {
-    sections: Vec<Vec<Token>>,
+    sections: Vec<Section>,
     names: crate::DateNames,
     locale: Locale,
 }
@@ -66,7 +84,7 @@ impl CellFormat {
     pub fn new(code: Option<&str>, locale: &Locale) -> CellFormat {
         let code = code.filter(|c| !c.is_empty()).unwrap_or("General");
         CellFormat {
-            sections: sections(code).iter().map(|s| tokens(s)).collect(),
+            sections: sections(code).iter().map(|s| Section::read(tokens(s))).collect(),
             names: code_names(code, locale),
             locale: locale.clone(),
         }
@@ -75,6 +93,11 @@ impl CellFormat {
     /// `value` as Excel shows it through this code ([`cell_text`]).
     #[must_use]
     pub fn text(&self, value: CellValue<'_>, date1904: bool) -> Option<String> {
+        self.text_in(value, date1904, GeneralWidth::Cell)
+    }
+
+    /// [`CellFormat::text`], `General` in `width`.
+    pub(crate) fn text_in(&self, value: CellValue<'_>, date1904: bool, width: GeneralWidth) -> Option<String> {
         let all = &self.sections;
         match value {
             CellValue::Error(code) => Some(code.to_owned()),
@@ -85,28 +108,36 @@ impl CellFormat {
                 let (section, signed) = section_of(n, all);
                 // A section stated empty among several shows nothing: `;;;` hides every
                 // number (Excel for Mac 16.106, 2026-10-25, xlsx-agent 0.1's measured table).
-                if section.is_empty() && all.len() > 1 && !all.iter().take(3).any(|s| condition(s).is_some()) {
+                if section.tokens.is_empty() && all.len() > 1 && !all.iter().take(3).any(|s| Condition::of(s).is_some())
+                {
                     return Some(String::new());
                 }
-                number_through(n, section, signed, &self.names, &self.locale, date1904)
+                self.number(n, section, signed, date1904, width)
             }
         }
     }
 }
 
-/// A text through the code's text section: the fourth, or a lone section holding `@`; as
-/// it is otherwise.
-fn text_through(text: &str, all: &[Vec<Token>]) -> String {
-    let section = match all {
-        [_, _, _, fourth, ..] => Some(fourth),
-        [only] if only.iter().any(|t| t.kind == TokenKind::Text) => Some(only),
-        _ => None,
-    };
+/// The code's sections for numbers, and the one for text: the fourth, else the last where it
+/// holds `@` (measured: `0;"t:"@` shows a text through its second section, a number through its
+/// first, and one through `"t:"@` as it is).
+fn parted(all: &[Section]) -> (&[Section], Option<&Section>) {
+    let text = |s: &Section| s.tokens.iter().any(|t| t.kind == TokenKind::Text) && !s.tokens.iter().any(is_digit);
+    match all {
+        [_, _, _, fourth, ..] => (all.get(..3).unwrap_or_default(), Some(fourth)),
+        [numbers @ .., last] if text(last) => (numbers, Some(last)),
+        _ => (all, None),
+    }
+}
+
+/// A text through the code's text section; as it is without one.
+fn text_through(text: &str, all: &[Section]) -> String {
+    let (_, section) = parted(all);
     let Some(section) = section else {
         return text.to_owned();
     };
     let mut out = String::new();
-    for token in section {
+    for token in &section.tokens {
         match token.kind {
             TokenKind::Text => out.push_str(text),
             _ => push_literal(&mut out, token),
@@ -127,100 +158,185 @@ fn push_literal(out: &mut String, token: &Token) {
     }
 }
 
-/// A section's condition (`[>=100]`), as a test of a number.
-fn condition(section: &[Token]) -> Option<Box<dyn Fn(f64) -> bool>> {
-    let inner = &section.iter().find(|t| t.kind == TokenKind::Condition)?.text;
-    let (op, rest) = ["<=", ">=", "<>", "<", ">", "="]
-        .iter()
-        .find_map(|op| inner.strip_prefix(op).map(|rest| (*op, rest)))?;
-    let bound: f64 = rest.trim().parse().ok()?;
-    Some(match op {
-        "<=" => Box::new(move |v| v <= bound),
-        ">=" => Box::new(move |v| v >= bound),
-        "<>" => Box::new(move |v| v != bound),
-        "<" => Box::new(move |v| v < bound),
-        ">" => Box::new(move |v| v > bound),
-        _ => Box::new(move |v| v == bound),
-    })
+/// A section's condition (`[>=100]`): its comparison and what it compares with.
+struct Condition<'t> {
+    op: &'t str,
+    bound: f64,
 }
 
-/// The section a number shows through, and whether its sign is written (a section chosen
-/// by sign writes none: its own literals say it).
-fn section_of(value: f64, all: &[Vec<Token>]) -> (&[Token], bool) {
-    let empty: &[Token] = &[];
-    let numeric: Vec<&Vec<Token>> = all.iter().take(3).collect();
-    if let Some(first) = numeric.first().copied().and_then(|s| condition(s).map(|c| (s, c))) {
-        let (section, test) = first;
-        if test(value) {
-            return (section, true);
-        }
-        if let Some(second) = numeric.get(1) {
-            match condition(second) {
-                Some(test) if test(value) => return (second, true),
-                Some(_) => return (numeric.get(2).map_or(empty, |s| s.as_slice()), true),
-                None => return (second, true),
-            }
-        }
-        return (empty, true);
+impl Condition<'_> {
+    fn of(section: &Section) -> Option<Condition<'_>> {
+        let inner = &section.tokens.iter().find(|t| t.kind == TokenKind::Condition)?.text;
+        let op = ["<=", ">=", "<>", "<", ">", "="]
+            .iter()
+            .find(|op| inner.starts_with(**op))?;
+        let bound = inner.get(op.len()..)?.trim().parse().ok()?;
+        Some(Condition { op, bound })
     }
-    match numeric.as_slice() {
-        [] => (empty, true),
-        [only] => (only, true),
-        [positive, negative] => {
-            if value < 0.0 {
-                (negative, false)
-            } else {
-                (positive, true)
-            }
+
+    fn holds(&self, value: f64) -> bool {
+        match self.op {
+            "<=" => value <= self.bound,
+            ">=" => value >= self.bound,
+            "<>" => value != self.bound,
+            "<" => value < self.bound,
+            ">" => value > self.bound,
+            _ => value == self.bound,
         }
-        [positive, negative, zero, ..] => {
-            if value < 0.0 {
-                (negative, false)
-            } else if value == 0.0 {
-                (zero, true)
-            } else {
-                (positive, true)
-            }
-        }
+    }
+
+    /// Whether it takes negative numbers alone, whose section says their sign itself.
+    fn takes_negatives(&self) -> bool {
+        matches!((self.op, self.bound), ("<", b) if b <= 0.0)
+            || matches!((self.op, self.bound), ("<=" | "=", b) if b < 0.0)
+    }
+
+    /// Whether it leaves no number over zero.
+    fn leaves_negatives(&self) -> bool {
+        matches!(self.op, ">" | ">=") && self.bound <= 0.0
     }
 }
 
-/// A number through one section.
-fn number_through(
-    value: f64,
-    section: &[Token],
-    signed: bool,
-    names: &crate::DateNames,
-    locale: &Locale,
-    date1904: bool,
-) -> Option<String> {
-    let is = |k: TokenKind| section.iter().any(|t| t.kind == k);
-    if is(TokenKind::Date) || is(TokenKind::Time) || is(TokenKind::Elapsed) || is(TokenKind::AmPm) {
-        return moment(value, section, names, locale, date1904);
+/// The section a number shows through, and whether its sign is written (a section for negative
+/// numbers alone writes none: its own literals say it).
+fn section_of(value: f64, all: &[Section]) -> (&Section, bool) {
+    let numeric = parted(all).0;
+    if let Some((first, condition)) = numeric.first().and_then(|s| Some((s, Condition::of(s)?))) {
+        if condition.holds(value) {
+            return (first, !condition.takes_negatives());
+        }
+        return match numeric.get(1).map(|second| (second, Condition::of(second))) {
+            None => (&NOTHING, true),
+            Some((second, None)) => (second, !condition.leaves_negatives()),
+            Some((second, Some(own))) if own.holds(value) => (second, !own.takes_negatives()),
+            Some(_) => (numeric.get(2).unwrap_or(&NOTHING), true),
+        };
     }
-    let sign = if signed && value < 0.0 { "-" } else { "" };
-    if !is(TokenKind::Digit) {
-        // General (or `@`, which shows a number as General), or literals alone
-        let mut out = String::new();
+    match numeric {
+        [] => (&NOTHING, true),
+        [_, negative, ..] if value < 0.0 => (negative, false),
+        [_, _, zero, ..] if value == 0.0 => (zero, true),
+        [positive, ..] => (positive, true),
+    }
+}
+
+impl CellFormat {
+    /// A number through one section.
+    fn number(
+        &self,
+        value: f64,
+        section: &Section,
+        signed: bool,
+        date1904: bool,
+        width: GeneralWidth,
+    ) -> Option<String> {
+        let (tokens, locale) = (section.tokens.as_slice(), &self.locale);
+        let is = |k: TokenKind| tokens.iter().any(|t| t.kind == k);
+        if section.is_moment() {
+            return moment(value, tokens, &self.names, locale, date1904);
+        }
+        if is(TokenKind::Digit) {
+            return match fraction_slash(tokens) {
+                Some(slash) => fraction(value, section, slash, signed, locale),
+                None => Some(digits(value, section, signed, locale)),
+            };
+        }
+        // General, or literals alone
+        let mut out = String::from(if signed && value < 0.0 { "-" } else { "" });
+        let number = || locale.number_text(&general(value, width.room(value)));
         let mut placed = false;
-        for token in section {
+        for token in tokens {
             match token.kind {
-                TokenKind::General | TokenKind::Text if !placed => {
-                    out.push_str(&locale.number_text(&general(value.abs())));
+                TokenKind::General if !placed => {
+                    out.push_str(&number());
                     placed = true;
                 }
                 _ => push_literal(&mut out, token),
             }
         }
-        if section.is_empty() {
-            out = locale.number_text(&general(value.abs()));
+        if tokens.is_empty() {
+            out.push_str(&number());
         }
-        return Some(format!("{}{out}", if placed || section.is_empty() { sign } else { "" }));
+        Some(out)
     }
-    if let Some(slash) = fraction_slash(section) {
-        return fraction(value, section, slash, signed);
+}
+
+// -- sections -----------------------------------------------------------------------------
+
+/// A section as a number shows through it: its tokens without the commas that do not show, and
+/// what those do.
+#[derive(Debug, Clone)]
+struct Section {
+    tokens: Vec<Token>,
+    /// Thousands are written apart.
+    grouping: bool,
+    /// The thousands the number is divided by.
+    scale: i32,
+    /// Commas end it after a digit.
+    ends_in_commas: bool,
+}
+
+/// A section that shows nothing of its own.
+static NOTHING: Section = Section {
+    tokens: Vec::new(),
+    grouping: false,
+    scale: 0,
+    ends_in_commas: false,
+};
+
+impl Section {
+    /// `tokens` with each run of commas read by what stands beside it (measured,
+    /// number-commas-excel-en_US.json).  After a digit or the point a run does not show: between
+    /// two digits before the point it groups; right before the point and a digit, or with no digit
+    /// or point after it but one right there, it divides by a thousand a comma, but not beside an exponent; elsewhere it does
+    /// nothing.  After anything else it is one comma of the text.
+    fn read(tokens: Vec<Token>) -> Section {
+        let mut section = Section {
+            tokens,
+            ..NOTHING.clone()
+        };
+        let has = |k: TokenKind| section.tokens.iter().any(|t| t.kind == k);
+        if section.is_moment() || !has(TokenKind::Digit) {
+            return section;
+        }
+        let exponent = has(TokenKind::Exponent);
+        let read = std::mem::take(&mut section.tokens);
+        let last = read.iter().rposition(|t| is_digit(t) || is_point(t)).unwrap_or(0);
+        let mut pointed = false;
+        let mut index = 0;
+        while let Some(token) = read.get(index) {
+            let run = read.iter().skip(index).take_while(|t| is_comma(t)).count();
+            if run == 0 {
+                pointed |= is_point(token);
+                section.tokens.push(token.clone());
+                index += 1;
+                continue;
+            }
+            let after = index + run;
+            let at_point = read.get(after).is_some_and(is_point);
+            let rest = after + usize::from(at_point);
+            if !section.tokens.last().is_some_and(|t| is_digit(t) || is_point(t)) {
+                section.tokens.push(token.clone());
+            } else if read.get(after).is_some_and(is_digit) {
+                section.grouping |= !pointed;
+            } else if rest > last || (at_point && read.get(rest).is_some_and(is_digit)) {
+                section.ends_in_commas |= after == read.len();
+                if !exponent {
+                    section.scale = section.scale.saturating_add(i32::try_from(run).unwrap_or(i32::MAX));
+                }
+            }
+            index = after;
+        }
+        section
     }
-    Some(digits(value, section, signed, locale))
+
+    /// Whether it shows a date or a time.
+    fn is_moment(&self) -> bool {
+        use TokenKind::{AmPm, Date, Elapsed, Time};
+        self.tokens
+            .iter()
+            .any(|t| matches!(t.kind, Date | Time | Elapsed | AmPm))
+    }
 }
 
 // -- numbers ------------------------------------------------------------------------------
@@ -304,78 +420,56 @@ fn text_of(digits: &[u8]) -> String {
     digits.iter().map(|d| char::from(b'0' + d)).collect()
 }
 
-/// `General`: the number in at most eleven characters, its decimals rounded to fit, else
-/// in scientific form with at most five decimals.
-#[must_use]
-pub fn general(magnitude: f64) -> String {
+/// `General`: `value`'s magnitude in at most `room` characters.  With the decimals that fit where
+/// they hold every digit it has, or as many as the scientific form would; else in that form, its
+/// decimals as many as fit (measured, number-commas-excel-en_US.json, and chart-numbers.json for
+/// an axis' nine).
+fn general(value: f64, room: usize) -> String {
+    let magnitude = value.abs();
     if magnitude == 0.0 {
         return "0".into();
     }
-    let (_, exponent) = significant(magnitude);
-    if (-10..GENERAL_WIDTH as i32).contains(&exponent) {
-        let whole_width = if exponent >= 0 {
-            usize::try_from(exponent).unwrap_or(0) + 1
+    let (digits, exponent) = significant(magnitude);
+    let power = usize::try_from(exponent.unsigned_abs()).unwrap_or(usize::MAX);
+    let mark = if power < 100 { "E+00".len() } else { "E+000".len() };
+    let scientific_places = room.saturating_sub("0.".len() + mark);
+    let (whole, zeros) = if exponent < 0 { (1, power) } else { (power + 1, 0) };
+    if whole <= room {
+        let places = room.saturating_sub(whole + 1);
+        // the digits shown, from the first that is not a zero
+        let kept = if exponent < 0 {
+            (places + 1).saturating_sub(zeros)
         } else {
-            1
+            whole + places
         };
-        let room = GENERAL_WIDTH.saturating_sub(whole_width + 1);
-        let (whole, decimals) = rounded(magnitude, room);
-        let decimals = text_of(&decimals);
-        let decimals = decimals.trim_end_matches('0');
-        let whole = text_of(&whole);
-        let shown = if decimals.is_empty() {
-            whole
-        } else {
-            format!("{whole}.{decimals}")
-        };
-        if shown != "0" && shown.len() <= GENERAL_WIDTH {
-            return shown;
+        let own = digits.iter().rposition(|d| *d != 0).map_or(0, |last| last + 1);
+        if own <= kept || kept > scientific_places {
+            let (whole, decimals) = rounded(magnitude, places);
+            let shown = format!("{}.{}", text_of(&whole), text_of(&decimals));
+            let shown = shown.trim_end_matches('0').trim_end_matches('.');
+            if shown.len() <= room {
+                return shown.to_owned();
+            }
         }
     }
-    scientific(magnitude, 5, true, 2, true)
+    scientific(magnitude, scientific_places)
 }
 
-/// `magnitude` as `d.dddddE+xx`: `places` decimals (trailing zeros dropped where `trim`),
-/// the exponent in at least `width` digits, its plus sign written where `plus`.
-fn scientific(magnitude: f64, places: usize, trim: bool, width: usize, plus: bool) -> String {
+/// `magnitude` as `d.dddE+xx`: at most `places` decimals, the exponent in two digits or more.
+fn scientific(magnitude: f64, places: usize) -> String {
     let (digits, mut exponent) = significant(magnitude);
-    let scaled = if magnitude == 0.0 {
-        0.0
-    } else {
-        let text = format!(
-            "{}.{}e0",
-            digits.first().copied().unwrap_or(0),
-            text_of(digits.get(1..).unwrap_or(&[]))
-        );
-        text.parse::<f64>().unwrap_or(0.0)
-    };
+    let (first, rest) = digits.split_first().unwrap_or((&0, &[]));
+    let scaled: f64 = format!("{first}.{}", text_of(rest)).parse().unwrap_or(0.0);
     let (mut whole, mut decimals) = rounded(scaled, places);
     if whole.len() > 1 {
         // 9.99999 rounded up to 10
         exponent += 1;
-        let (w, d) = rounded(scaled / 10.0, places);
-        whole = w;
-        decimals = d;
+        (whole, decimals) = rounded(scaled / 10.0, places);
     }
-    let mut mantissa = text_of(&whole);
-    let decimals = text_of(&decimals);
-    let decimals = if trim {
-        decimals.trim_end_matches('0').to_owned()
-    } else {
-        decimals
-    };
-    if !decimals.is_empty() {
-        mantissa.push('.');
-        mantissa.push_str(&decimals);
-    }
-    let sign = if exponent < 0 {
-        "-"
-    } else if plus {
-        "+"
-    } else {
-        ""
-    };
-    format!("{mantissa}E{sign}{:0width$}", exponent.unsigned_abs())
+    let mantissa = format!("{}.{}", text_of(&whole), text_of(&decimals));
+    let mantissa = mantissa.trim_end_matches('0').trim_end_matches('.');
+    let sign = if exponent < 0 { '-' } else { '+' };
+    format!("{mantissa}E{sign}{:02}", exponent.unsigned_abs())
 }
 
 /// A digits section's parts: the integer placeholders and what lies between them, the
@@ -394,10 +488,6 @@ struct Pattern<'t> {
     exponent: Option<(&'t Token, Vec<&'t Token>)>,
     /// After the last placeholder.
     suffix: Vec<&'t Token>,
-    /// Commas between integer placeholders: grouping.
-    grouping: bool,
-    /// Thousands the number is divided by (commas right after the last placeholder).
-    scale: i32,
     /// `%` signs.
     percents: i32,
 }
@@ -410,73 +500,38 @@ fn is_comma(t: &Token) -> bool {
     t.kind == TokenKind::Literal && t.text == ","
 }
 
-/// For each token, whether nothing but commas stands from it to the next digit placeholder or the
-/// end: read once from the end, as a code may be one long run of commas.
-fn commas_to_digit(section: &[Token]) -> Vec<bool> {
-    let mut only_commas = true;
-    let mut out: Vec<bool> = section
-        .iter()
-        .rev()
-        .map(|token| {
-            only_commas = is_digit(token) || (only_commas && is_comma(token));
-            only_commas
-        })
-        .collect();
-    out.reverse();
-    out
+fn is_point(t: &Token) -> bool {
+    t.kind == TokenKind::Literal && t.text == "."
 }
 
 fn pattern(section: &[Token]) -> Pattern<'_> {
     let mut p = Pattern::default();
-    let first = section.iter().position(is_digit).unwrap_or(section.len());
     let last = section.iter().rposition(is_digit).unwrap_or(0);
-    let point = section
-        .iter()
-        .enumerate()
-        .position(|(i, t)| i >= first && i <= last + 1 && t.kind == TokenKind::Literal && t.text == ".");
+    let point = section.iter().take(last + 2).position(is_point);
+    let first = section.iter().position(is_digit).unwrap_or(section.len());
+    // (a point before every digit is the number's own: `"a". 0` shows 12 as `a12. 0`)
+    let first = point.map_or(first, |point| point.min(first));
     let exponent = section.iter().position(|t| t.kind == TokenKind::Exponent);
     p.percents = i32::try_from(section.iter().filter(|t| t.kind == TokenKind::Percent).count()).unwrap_or(0);
-    let mantissa_end = exponent.unwrap_or(last + 1);
     let mantissa_last = section
-        .get(..mantissa_end)
+        .get(..exponent.unwrap_or(last + 1))
         .and_then(|s| s.iter().rposition(is_digit))
         .unwrap_or(last);
-    let commas_to_digit = commas_to_digit(section);
     for (i, token) in section.iter().enumerate() {
         if i < first {
             p.prefix.push(token);
         } else if exponent.is_some_and(|e| i >= e) {
-            if exponent == Some(i) {
-                p.exponent = Some((token, Vec::new()));
-            } else if let Some((_, digits)) = p.exponent.as_mut() {
-                if is_digit(token) {
-                    digits.push(token);
-                } else {
-                    p.suffix.push(token);
-                }
-            }
-        } else if i > mantissa_last && !(point == Some(i)) {
-            if is_comma(token) && p.suffix.is_empty() {
-                p.scale += 1;
-            } else {
-                p.suffix.push(token);
+            match p.exponent.as_mut() {
+                None => p.exponent = Some((token, Vec::new())),
+                Some((_, digits)) if is_digit(token) => digits.push(token),
+                Some(_) => p.suffix.push(token),
             }
         } else if point == Some(i) {
             p.point = true;
-        } else if point.is_some_and(|pt| i > pt) {
-            if !is_comma(token) {
-                p.decimals.push(token);
-            }
-        } else if is_comma(token) {
-            let next_digit = section.get(i + 1).is_some_and(is_digit);
-            if next_digit {
-                p.grouping = true;
-            } else {
-                // commas before the point that end the integer part scale it
-                if commas_to_digit.get(i) == Some(&true) && point.is_some_and(|pt| pt > i) {
-                    p.scale += 1;
-                }
-            }
+        } else if i > mantissa_last {
+            p.suffix.push(token);
+        } else if point.is_some_and(|point| i > point) {
+            p.decimals.push(token);
         } else {
             p.integer.push(token);
         }
@@ -564,22 +619,13 @@ fn grouped(text: &str, separator: char) -> String {
 /// Decimal placeholders filled from the left: `0` keeps a zero, `#` drops trailing zeros,
 /// `?` turns them into spaces.
 fn fill_decimals(tokens: &[&Token], digits: &[u8]) -> String {
-    let places: Vec<&&Token> = tokens.iter().filter(|t| is_digit(t)).collect();
-    // the last digit that shows: past it, optional placeholders show nothing (or a space)
-    let mut shown = digits.len();
-    while shown > 0 {
-        let place = places.get(shown - 1).map_or("0", |t| t.text.as_str());
-        if digits.get(shown - 1) == Some(&0) && place != "0" {
-            shown -= 1;
-        } else {
-            break;
-        }
-    }
+    // past the last digit that is not a zero, optional placeholders show nothing (or a space)
+    let shown = digits.iter().rposition(|d| *d != 0).map_or(0, |last| last + 1);
     let mut out = String::new();
     let mut k = 0;
     for token in tokens {
         if is_digit(token) {
-            if k < shown {
+            if k < shown || token.text == "0" {
                 out.push(char::from(b'0' + digits.get(k).copied().unwrap_or(0)));
             } else if token.text == "?" {
                 out.push(' ');
@@ -601,39 +647,46 @@ fn literals(tokens: &[&Token]) -> String {
 }
 
 /// A number through a digits section.
-fn digits(value: f64, section: &[Token], signed: bool, locale: &Locale) -> String {
-    let p = pattern(section);
-    let mut magnitude = value.abs() * 100f64.powi(p.percents) / 1000f64.powi(p.scale);
+fn digits(value: f64, section: &Section, signed: bool, locale: &Locale) -> String {
+    let p = pattern(&section.tokens);
+    let mut magnitude = value.abs() * 100f64.powi(p.percents) / 1000f64.powi(section.scale);
     let places = p.decimals.iter().filter(|t| is_digit(t)).count();
-    let group = p.grouping.then_some(locale.thousands_separator);
+    let group = section.grouping.then_some(locale.thousands_separator);
     let (body, nonzero) = if let Some((mark, exponent_digits)) = &p.exponent {
-        let integer_places = p.integer.iter().filter(|t| is_digit(t)).count().max(1);
+        let integer_places = p.integer.iter().filter(|t| is_digit(t)).count();
         let (_, mut power) = significant(magnitude);
         if magnitude == 0.0 {
             power = 0;
         }
         let step = i32::try_from(integer_places).unwrap_or(1);
-        let mut shift = if step > 1 { power.div_euclid(step) * step } else { power };
+        // (a mantissa without an integer part is under one)
+        let mut shift = match step {
+            0 if magnitude != 0.0 => power + 1,
+            0 | 1 => power,
+            _ => power.div_euclid(step) * step,
+        };
         let mut mantissa = magnitude / 10f64.powi(shift);
         let (mut whole, mut decimals) = rounded(mantissa, places);
-        if whole.len() > integer_places.max(1) && magnitude != 0.0 {
-            shift += step;
+        let full = if step == 0 {
+            whole != [0]
+        } else {
+            whole.len() > integer_places
+        };
+        if full && magnitude != 0.0 {
+            shift += step.max(1);
             mantissa = magnitude / 10f64.powi(shift);
             let (w, d) = rounded(mantissa, places);
             whole = w;
             decimals = d;
         }
         magnitude = mantissa;
-        let whole_text = if magnitude == 0.0 {
+        let mut out = if magnitude == 0.0 {
             // a zero fills every integer placeholder
-            "0".repeat(integer_places)
+            let zeros = "0".repeat(integer_places);
+            group.map_or(zeros.clone(), |separator| grouped(&zeros, separator))
         } else {
-            text_of(&whole)
+            fill_integer(&p.integer, &text_of(&whole), group)
         };
-        let mut out = fill_integer(&p.integer, &whole_text, group);
-        if magnitude == 0.0 {
-            out = "0".repeat(integer_places);
-        }
         if p.point {
             out.push(locale.decimal_separator);
         }
@@ -851,9 +904,13 @@ fn fraction_pattern(section: &[Token], slash: usize) -> FractionPattern<'_> {
 
 /// A number through a fraction section (`# ?/?`, `# ??/??`, `?/8`); `None` where Excel
 /// shows `####` (a numerator past [`FIXED_NUMERATOR_MOST`] over a fixed denominator, or past
-/// [`CHOSEN_NUMERATOR_MOST`] over one it chooses).
-fn fraction(value: f64, section: &[Token], slash: usize, signed: bool) -> Option<String> {
-    let p = fraction_pattern(section, slash);
+/// [`CHOSEN_NUMERATOR_MOST`] over one it chooses; commas after the denominator).
+fn fraction(value: f64, section: &Section, slash: usize, signed: bool, locale: &Locale) -> Option<String> {
+    if section.ends_in_commas && value != 0.0 {
+        return None;
+    }
+    let p = fraction_pattern(&section.tokens, slash);
+    let group = section.grouping.then_some(locale.thousands_separator);
     let magnitude = value.abs();
     let has_integer = !p.integer.is_empty();
     let mut whole = if has_integer { magnitude.trunc() } else { 0.0 };
@@ -877,7 +934,7 @@ fn fraction(value: f64, section: &[Token], slash: usize, signed: bool) -> Option
     let mut out = literals(&p.prefix);
     if has_integer && n == 0 {
         // a whole number: the integer, the fraction's place blank
-        let integer = fill_integer(&p.integer, &whole_digits(whole), None).replace(' ', "");
+        let integer = fill_integer(&p.integer, &whole_digits(whole), group).replace(' ', "");
         out.push_str(if integer.is_empty() { "0" } else { &integer });
         let width = p.numerator.len() + 1 + p.denominator.len() + literals(&p.between).chars().count();
         out.push_str(&" ".repeat(width));
@@ -888,7 +945,8 @@ fn fraction(value: f64, section: &[Token], slash: usize, signed: bool) -> Option
             } else {
                 whole_digits(whole)
             };
-            out.push_str(&fill_right(&p.integer, &text));
+            let text = fill_right(&p.integer, &text);
+            out.push_str(&group.map_or(text.clone(), |separator| grouped(&text, separator)));
             out.push_str(&literals(&p.between));
             out.push_str(&fill_right(&p.numerator, &n.to_string()));
         } else {
@@ -1233,7 +1291,7 @@ mod tests {
             done.send(written).unwrap();
         });
         let written = wait.recv_timeout(std::time::Duration::from_secs(60));
-        assert_eq!(written.unwrap(), [Some("1.5".into()), Some("00.0".into())]);
+        assert_eq!(written.unwrap(), [Some("0.0".into()), Some("01.5".into())]);
     }
 
     /// `format!` takes a width of at most 65,535.
@@ -1258,7 +1316,7 @@ mod tests {
             n(1.5, &format!("0.{}", zeros(places))),
             format!("1.5{}", zeros(places - 1))
         );
-        let chart = |code: &str| crate::format_number(1200.0, Some(code), &EN_US);
+        let chart = |code: &str| crate::format_number(1200.0, Some(code), &EN_US, false);
         assert_eq!(
             chart(&format!("0.0E+{}", zeros(places))),
             format!("1.2E+{}3", zeros(places - 1))

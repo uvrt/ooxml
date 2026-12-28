@@ -4,8 +4,8 @@
 
 use ooxml_fonts::testing::repo_office_tables;
 use ooxml_sheets::widths::{
-    column_pixels, digit_width, fit_padding, fit_text, fitted_width, measurable, sheet_default_width, shown_width,
-    stored_width, text_pixels, Face,
+    column_pixels, digit_width, fit_padding, fit_text, fitted_width, measurable, number_pixels, sheet_default_width,
+    shown_width, stored_width, text_pixels, Face,
 };
 use serde_json::Value;
 
@@ -195,4 +195,68 @@ fn widths_replay_excel_for_mac() {
         wrong.len(),
         wrong.join("\n")
     );
+}
+
+/// A width is fitted to the text Excel shows, commas and all: every cell measured
+/// (`number-commas-excel-en_US.json`) whose form is in the domain.
+#[test]
+fn fit_text_is_what_excel_shows_of_commas() {
+    let data: Value = serde_json::from_str(include_str!(
+        "../../../ooxml-oracle/excel/observations/number-commas-excel-en_US.json"
+    ))
+    .unwrap();
+    let mut fitted = 0;
+    for case in data["cases"].as_array().unwrap() {
+        let (Some(number), Some(code)) = (case["value"].as_f64(), case["code"].as_str()) else {
+            continue; // a text
+        };
+        if let Some(text) = fit_text(number, Some(code), &ooxml_numfmt::EN_US) {
+            fitted += 1;
+
+            assert_eq!(text, case["shown"].as_str().unwrap(), "{number} {code:?}");
+        }
+    }
+    assert!(fitted > 50, "{fitted}");
+}
+
+/// Two commas between digits group, and `0,,0.0` is fitted as `#,##0.0` is for the same text, by
+/// Excel (`number_commas_fit_probe.py`) and by us; no column is narrower than Excel's.
+///
+/// Open, not accepted: Excel fits a `.` or `,` of a number format 3 px wide here, and one of
+/// `General` a digit's 6 px; ours are all a digit wide, so 3 px too many for each of a format's.
+/// `number_pixels` rests on xlsx-agent 0.1's 258 columns; the one number with a separator that
+/// 0.1's tests kept of them is in `General`.
+#[test]
+fn a_column_is_fitted_to_a_grouped_number() {
+    let data: Value = serde_json::from_str(include_str!(
+        "../../../ooxml-oracle/excel/observations/number-commas-fit-excel.json"
+    ))
+    .unwrap();
+    let (office, calibri) = (repo_office_tables(), face("Calibri", 11.0, false));
+    let digit = digit_width(&office, &calibri);
+    // each case's text, and its column as Excel and as we fit it
+    let columns = |code: &str| -> Vec<(String, f64, f64)> {
+        let cases = data["cases"].as_array().unwrap().iter().filter(|c| c["code"] == code);
+        cases
+            .map(|case| {
+                let text = fit_text(case["value"].as_f64().unwrap(), Some(code), &ooxml_numfmt::EN_US).unwrap();
+                let pixels = number_pixels(&office, &calibri, &text, digit);
+                let ours = fitted_width(pixels, digit, fit_padding(&office, &calibri));
+                (text, case["width"].as_f64().unwrap(), ours)
+            })
+            .collect()
+    };
+    let [twice, once, plain] = ["0,,0.0", "#,##0.0", "00.0"].map(columns);
+    for (text, excel, ours) in twice.iter().chain(&once).chain(&plain) {
+        assert!(ours >= excel, "{text}: Excel {excel}, ours {ours}");
+    }
+    // a number in a format of text shows alone
+    for code in ["\"t:\"@", "@\"x\"", "@ @"] {
+        let shown = columns(code);
+        assert_eq!(shown[0], ("12".to_owned(), shown[0].1, shown[0].1), "{code}");
+        assert_eq!(shown[1], ("999.5".to_owned(), 5.664_062_5, 6.164_062_5), "{code}");
+    }
+    assert!(columns("General").iter().all(|(_, excel, ours)| excel == ours));
+    let same = twice.iter().zip(&once).filter(|(a, b)| a.0 == b.0);
+    assert_eq!(same.map(|(a, b)| assert_eq!(a, b)).count(), 5);
 }

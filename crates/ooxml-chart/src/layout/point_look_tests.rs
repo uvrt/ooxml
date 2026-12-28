@@ -105,6 +105,11 @@ pub(super) fn laid_by(xml: &str, rules: &ChartRules) -> Laid {
 
 /// The same in a frame of `size`, points.
 pub(super) fn laid_sized(xml: &str, rules: &ChartRules, size: (f64, f64)) -> Laid {
+    laid_in(xml, rules, size, &ooxml_numfmt::EN_US)
+}
+
+/// The same, its numbers written for `locale`.
+pub(super) fn laid_in(xml: &str, rules: &ChartRules, size: (f64, f64), locale: &ooxml_numfmt::Locale) -> Laid {
     let tree = ooxml_xml::parse(xml.as_bytes(), &ooxml_xml::Limits::default()).unwrap_or_else(|e| panic!("{e:?}"));
     let chart = crate::chart_space(tree.root()).unwrap_or_else(|| panic!("no chart"));
     let plots = drawable_plots(&chart);
@@ -125,7 +130,7 @@ pub(super) fn laid_sized(xml: &str, rules: &ChartRules, size: (f64, f64)) -> Lai
         },
         resolve: &Stated,
         rules,
-        locale: &ooxml_numfmt::Locale::default(),
+        locale,
         default_title: None,
         office: ooxml_fonts::testing::repo_office_tables(),
     })

@@ -20,7 +20,6 @@ use crate::layout::three_d::Rect;
 use crate::model::Axis;
 use ooxml_base::pynum::{py_max, py_min};
 use ooxml_drawingml::drawable::Fill;
-use ooxml_numfmt::format_number;
 
 impl<'a> Builder<'a> {
     /// A radar chart.
@@ -345,7 +344,7 @@ impl<'a> Builder<'a> {
                 }
                 if labels.show_value {
                     let code = labels.number_format.as_deref().or(item.format_code.as_deref());
-                    parts.push(format_number(value, code, self.locale));
+                    parts.push(self.number_text(value, code));
                 }
                 let parts = Self::with_range(labels, item, index, parts);
                 if parts.is_empty() && own.is_none() {

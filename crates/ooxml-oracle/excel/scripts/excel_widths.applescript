@@ -8,6 +8,8 @@
 -- <steps> is one or more steps joined by ";", each "kind|sheet|argument|value":
 --   set|F|H|8.43              column H of sheet F given the column width 8.43 (Format >
 --                             Column > Width, in characters)
+--   fit|F|A1:Z1|              the columns of A1:Z1 of sheet F fitted to what they hold (Format > Column >
+--                             AutoFit Selection)
 --   read|F|A:Z|/path/w.txt    each column of A:Z, one line each: its number, a tab, its
 --                             column width (`column width`, characters), a tab, its width in
 --                             points (`width`); then "standard" and the sheet's standard
@@ -45,6 +47,11 @@ on run argv
 					tell application "Microsoft Excel"
 						set ws to worksheet (item 2 of stepParts) of wb
 						set column width of (range ((item 3 of stepParts) & ":" & (item 3 of stepParts)) of ws) to ((item 4 of stepParts) as real)
+					end tell
+				else if stepKind is "fit" then
+					tell application "Microsoft Excel"
+						set ws to worksheet (item 2 of stepParts) of wb
+						autofit (entire column of (range (item 3 of stepParts) of ws))
 					end tell
 				else if stepKind is "read" then
 					set report to ""
