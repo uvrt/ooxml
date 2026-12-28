@@ -30,6 +30,8 @@ pub mod scale;
 pub mod sources;
 pub mod text;
 pub mod three_d;
+#[cfg(test)]
+mod ticks_tests;
 
 pub use builder::{chart_text_body, chart_wrapped_text_body, ChartInput, ChartStyle, Crowded, Laid, Resolve};
 pub use data::{AxisScale, ChartData, ChartSeries};

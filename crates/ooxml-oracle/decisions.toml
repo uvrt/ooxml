@@ -123,6 +123,10 @@ id = "chart-style-line-2026-12-09"
 reason = "axes and gridlines of a chart with c14:style are 898989, as PowerPoint draws them (powerpoint/observations/chart-rules-powerpoint.json, bare-c14-102); lane ph4-r3, measured"
 
 [[decision]]
+id = "chart-ticks-2026-12-28"
+reason = "a value axis' numbers, tick marks and gridlines, major and minor, count from its minimum and none passes its maximum, as PowerPoint and Word 16.106 draw them on the Mac (135 charts in powerpoint/observations/chart-ticks.json, 36 in word/observations/chart-ticks-word.json; those not followed are named in ooxml-chart's ticks_tests.rs); an automatic end takes its room and its whole units from the end stated opposite it, and an automatic unit is chosen for the stated range; 0.3.10 rounded the number of steps, so a maximum of 37 by 10 wrote 40 over the chart, and worked the automatic ends and unit out from the data alone; the golden of case-18-a-hostile-major-unit follows the measured rule, that chart was not opened in Word; lane ticks, main's approval"
+
+[[decision]]
 id = "columns-balance-overflow-2026-12-02"
 reason = "a body that overflows its columns is shared out by lines, as PowerPoint does (observations/text-columns-overflow-mixed.json); lane ph4-r1, main's ruling"
 

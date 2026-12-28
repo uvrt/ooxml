@@ -22,7 +22,14 @@ use std::io::Read;
 
 /// The cases laid out as PowerPoint and Word were measured to: the file's name, the chart's part in a deck, its rules and
 /// the decision.
-const MEASURED: [(&str, Option<&str>, &str, &str); 13] = [
+const MEASURED: [(&str, Option<&str>, &str, &str); 15] = [
+    ("case-18-a-hostile-major-unit-cannot-generate.xml", None, "word", TICKS),
+    (
+        "case-26-a-file-controlled-number-does-not.xml",
+        None,
+        "powerpoint",
+        TICKS,
+    ),
     (
         "case-21-a-radar-ticks-to-the-left.xml",
         None,
@@ -67,6 +74,7 @@ const MEASURED: [(&str, Option<&str>, &str, &str); 13] = [
         NAMES,
     ),
 ];
+const TICKS: &str = "chart-ticks-2026-12-28";
 const NAMES: &str = "chart-crowded-names-2026-12-27";
 const COMBINED: &str = "chart-combined-plots-2026-12-26";
 

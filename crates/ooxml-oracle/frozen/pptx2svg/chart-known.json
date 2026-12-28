@@ -68,7 +68,7 @@
   "observation": "crates/ooxml-fonts/data/faces-office.txt",
   "case": "case-26-a-file-controlled-number-does-not-powerpoint",
   "golden": "crates/ooxml-oracle/tests/data/chart-known/case-26-a-file-controlled-number-does-not-powerpoint.svg",
-  "cause": "(also line-join-2026-12-25: round corners where no join is stated, a mitre cut off past 8) the chart's text in Aptos, a face the render holds no copy of, measured with its own table: each glyph drawn at the advance the layout measured, an x a glyph; 0.3.10 let it flow in Carlito at Carlito's advances"},
+  "cause": "(also chart-ticks-2026-12-28: the unit is chosen for the stated 0 to 6 and 0 to 4, which a chart of 1 point leaves one interval) (also line-join-2026-12-25: round corners where no join is stated, a mitre cut off past 8) the chart's text in Aptos, a face the render holds no copy of, measured with its own table: each glyph drawn at the advance the layout measured, an x a glyph; 0.3.10 let it flow in Carlito at Carlito's advances"},
  {"decision": "glyph-positions-absent-faces-2026-12-15",
   "observation": "crates/ooxml-fonts/data/faces-office.txt",
   "case": "case-27-two-value-axes-on-one-side-powerpoint",
@@ -173,5 +173,10 @@
   "observation": "crates/ooxml-oracle/word/observations/chart-crowded-names-word.json",
   "case": "gallery-01-barChart-word",
   "golden": "crates/ooxml-oracle/tests/data/chart-known/gallery-01-barChart-word.svg",
-  "cause": "the names turned by 45 degrees end where Word ends them; 0.3.10 stood them 5 pt further along their own direction, nearer the axis"}
+  "cause": "the names turned by 45 degrees end where Word ends them; 0.3.10 stood them 5 pt further along their own direction, nearer the axis"},
+ {"decision": "chart-ticks-2026-12-28",
+  "observation": "crates/ooxml-oracle/word/observations/chart-ticks-word.json",
+  "case": "case-18-a-hostile-major-unit-cannot-generate-word",
+  "golden": "crates/ooxml-oracle/tests/data/chart-known/case-18-a-hostile-major-unit-cannot-generate-word.svg",
+  "cause": "the unit is stated, so the automatic maximum is a whole number of it over the values and their room: 1.05e12; 0.3.10 took 1.2e12, whole in the automatic unit"}
 ]
