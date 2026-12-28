@@ -12,7 +12,7 @@ use crate::layout::consts::{
     RADAR_LABEL_RESERVE_LINES, RADAR_LABEL_RESERVE_PT, RADAR_VALUE_LABEL_DIGITS, TICK_MAJOR_ASCENT, TICK_MINOR_ASCENT,
 };
 use crate::layout::data::ChartData;
-use crate::layout::lines::wrapped;
+use crate::layout::lines::radar_name;
 use crate::layout::paths::{rotate_past_blank, split_runs, Point};
 use crate::layout::scale::Scale;
 use crate::layout::sources::{labels_shown, tick_marks, tick_span};
@@ -85,7 +85,7 @@ impl<'a> Builder<'a> {
             return Vec::new();
         }
         let cap = region.width() * RADAR_LABEL_MAX_FRACTION;
-        categories.iter().map(|name| wrapped(name, font, cap)).collect()
+        categories.iter().map(|name| radar_name(name, font, cap)).collect()
     }
 
     fn radar_geometry(&self, region: Rect, labels: &[Vec<String>], font: &ChartFont, count: usize) -> (Point, f64) {

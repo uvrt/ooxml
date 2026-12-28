@@ -11,7 +11,7 @@ use super::consts::LABEL_ELLIPSIS;
 use super::text::{ChartFont, Ruler};
 use ooxml_base::pynum::py_max;
 use ooxml_text::breaks::BREAK_AFTER;
-use ooxml_text::script::is_cjk;
+use ooxml_text::script::{is_cjk, kinsoku_allows};
 
 /// No text takes more lines than this (a font of no height would take any number).
 pub(super) const MOST_LINES: usize = 200;
@@ -93,7 +93,7 @@ pub(super) struct Piece<'t> {
 }
 
 /// The pieces of one line of a file's text, its first spaces part of the first; `east_asian`:
-/// a line may end on either side of an East Asian character too.
+/// a line may end on either side of an East Asian character too, where Japanese lets it.
 pub(super) fn pieces(text: &str, east_asian: bool) -> impl Iterator<Item = Piece<'_>> {
     let mut rest = text;
     std::iter::from_fn(move || {
@@ -107,7 +107,7 @@ pub(super) fn pieces(text: &str, east_asian: bool) -> impl Iterator<Item = Piece
             let Some(&(next, after)) = chars.peek() else { break };
             let ends = dropped(after)
                 || (rule(c).0 == Line::EndsAfter && rule(after).0 != Line::EndsAfter)
-                || (east_asian && (is_cjk(c) || is_cjk(after)));
+                || (east_asian && (is_cjk(c) || is_cjk(after)) && kinsoku_allows(Some(c), Some(after)));
             if ends && next > at {
                 end = next;
                 break;
@@ -275,7 +275,17 @@ pub fn level_name(text: &str, font: &ChartFont, band: f64) -> Vec<NameLine> {
     fill(text, font, if band > 0.0 { band } else { f64::INFINITY }, how)
 }
 
-/// A legend's entry, or a radar's name, broken to `column`; an empty one is one empty line.
+/// A radar's name broken to `room`, every piece whole; an empty one is one empty line. (Office breaks
+/// a wider piece inside and cuts the name, by the lines its place holds: not followed.)
+pub fn radar_name(text: &str, font: &ChartFont, room: f64) -> Vec<String> {
+    let lines = level_name(text, font, room);
+    if lines.is_empty() {
+        return vec![String::new()];
+    }
+    lines.into_iter().map(|line| line.text).collect()
+}
+
+/// A legend's entry broken to `column`; an empty one is one empty line.
 pub fn wrapped(text: &str, font: &ChartFont, column: f64) -> Vec<String> {
     let how = Filling {
         most: MOST_LINES,

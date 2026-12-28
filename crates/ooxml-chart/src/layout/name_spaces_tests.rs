@@ -2,7 +2,7 @@
 //! and Word (`powerpoint/observations/chart-name-spaces.json`, `word/observations/chart-name-spaces-word.json`,
 //! chart-name-spaces-2026-12-28).
 
-use super::lines::{pieces, wrapped};
+use super::lines::{pieces, radar_name, wrapped};
 use super::names_tests::{part, plot_of, texts_of, Spec};
 use super::point_look_tests::laid_sized;
 use super::text::text_width;
@@ -14,8 +14,8 @@ const OBSERVED_IN_WORD: &str = include_str!("../../../ooxml-oracle/word/observat
 /// How far a line's start, or a word in it, may stand off, points (`names_tests`' own).
 const NEAR: f64 = 1.4;
 /// The kinds of case whose places are not compared: we draw a title and a data label on one line,
-/// give a legend and a radar's names less and more room than Office (their lines are compared at
-/// Office's: `a_legend_and_a_radar_break_where_office_does`), and a tab as a space. A character
+/// give a legend less room than Office (its lines are compared at Office's:
+/// `a_legend_breaks_where_office_does`), do not break inside a radar's word or cut it, and draw a tab as a space. A character
 /// Office draws from a face of other heights moves its line, and the PDF is read a word at a time,
 /// which a hair space and names half a point apart do not end.
 const NOT_COMPARED: [&str; 9] = [
@@ -135,7 +135,7 @@ fn shown(text: &str) -> String {
 }
 
 #[test]
-fn a_legend_and_a_radar_break_where_office_does() {
+fn a_legend_breaks_where_office_does() {
     let office = ooxml_fonts::testing::repo_office_tables();
     let font = super::text::ChartFont {
         family: Some("Arial".to_owned()),
@@ -174,15 +174,17 @@ fn a_legend_and_a_radar_break_where_office_does() {
         }
     }
     assert!(legends >= 50 && wrong.is_empty(), "{legends}: {wrong:#?}");
-    // a radar's, which Office cuts after three lines: 50 pt holds "Alpha Brav", and not one more
-    let lines = |text: &str| wrapped(text, &font, 50.0);
+    // a radar's, whose pieces we leave whole
+    let lines = |text: &str| radar_name(text, &font, 50.0);
     assert_eq!(lines("Alpha\u{A0}Bravo Delta"), ["Alpha", "Bravo", "Delta"]);
     assert_eq!(
-        lines("Alpha\u{202F}Bravo\u{202F}Delta\u{202F}Gamma"),
-        ["Alpha\u{202F}Brav", "o\u{202F}Delta\u{202F}Ga", "mma"]
+        lines("Alpha\u{202F}Bravo\u{202F}Delta Gamma"),
+        ["Alpha\u{202F}Bravo\u{202F}Delta", "Gamma"]
     );
     assert_eq!(lines("Alpha\u{2013}Bravo"), ["Alpha\u{2013}", "Bravo"]);
     assert_eq!(lines(""), [""]);
+    // Japanese lets no line start with a closing mark
+    assert_eq!(wrapped("実績時点（あ）", &font, 60.0), ["実績時点", "（あ）"]);
 }
 
 #[test]

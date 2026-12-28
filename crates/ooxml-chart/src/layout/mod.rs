@@ -15,11 +15,11 @@ pub mod consts;
 pub mod data;
 #[cfg(test)]
 mod dot_chart_tests;
+#[cfg(test)]
+mod far_axis_tests;
 pub mod lines;
 #[cfg(test)]
 mod name_spaces_tests;
-#[cfg(test)]
-mod far_axis_tests;
 #[cfg(test)]
 mod names_tests;
 #[cfg(test)]
