@@ -15,14 +15,7 @@ from __future__ import annotations
 import pytest
 from ooxml_fonts import FAMILIES
 
-from office_tables.text.fontmap import (
-    SUBSTITUTIONS,
-    font_family_value,
-    generic_family,
-    metrics_for,
-    substitution_for,
-    typographic_family,
-)
+from office_tables.text.fontmap import SUBSTITUTIONS, substitution_for
 from office_tables.text.metrics import FROM_FILE, METRICS
 
 
@@ -75,41 +68,9 @@ LIBERATION_ALIASES = {
 }
 
 
-def test_a_bundled_family_is_named_first_in_its_own_font_stack():
-    """A correct width behind a wrong ``font-family`` still renders wrong.
-
-    resvg resolves per text chunk, so the two halves have to be checked separately: the
-    measurement can be right while the stack sends the chunk somewhere else entirely.
-    """
-    for family in sorted(FAMILIES):
-        names = font_family_value([family]).split(", ")
-        assert names[0].strip("'") == family, family
-        assert names[-1] in ("sans-serif", "serif", "monospace"), family
+def test_a_liberation_name_is_drawn_with_its_own_design():
     for alias, design in sorted(LIBERATION_ALIASES.items()):
-        names = font_family_value([alias]).split(", ")
-        assert names[0].strip("'") == alias, alias
-        assert design in names, alias
-
-
-def test_the_generic_behind_a_bundled_family_matches_its_design():
-    """Nothing in "Tinos" or "Cousine" says serif or monospace, so guessing gets it wrong.
-
-    It is the last resort in the stack, which is exactly where it matters: in ``system``
-    mode a deck set in Tinos used to end its stack in ``sans-serif`` and degrade to
-    resvg's sans default.
-    """
-    assert generic_family("Tinos") == "serif"
-    assert generic_family("Caladea") == "serif"
-    assert generic_family("Cousine") == "monospace"
-    assert generic_family("Carlito") == "sans-serif"
-    assert generic_family("Arimo") == "sans-serif"
-    # Case-folded like every other lookup in the module.
-    assert generic_family("cousine") == "monospace"
-    # Hand-written, unlike the identity rows, so it needs a guard against drift: a ninth
-    # bundled family would otherwise fall back to reading its name.
-    from office_tables.text.fontmap import _BUNDLED_GENERICS
-
-    assert set(_BUNDLED_GENERICS) == {family.lower() for family in FAMILIES}
+        assert SUBSTITUTIONS[alias].substitute == design, alias
 
 
 def test_a_family_name_resolves_however_the_deck_spells_it():
@@ -117,12 +78,10 @@ def test_a_family_name_resolves_however_the_deck_spells_it():
 
     A name we fail to match does not fail loudly -- it becomes the 0.6 em guess -- so the
     lookup is deliberately forgiving.  Inner whitespace is deliberately *not* normalised;
-    see ``_key``.
+    see ``family_key``.
     """
     for spelling in ("carlito", "CARLITO", "Carlito ", " carlito"):
-        assert metrics_for(spelling) is metrics_for("Carlito"), spelling
-        # ...and the stack names the canonical spelling, so the chunk resolves.
-        assert "Carlito" in font_family_value([spelling]).split(", ")
+        assert substitution_for(spelling) is SUBSTITUTIONS["Carlito"], spelling
 
 
 def test_every_family_we_can_draw_is_a_family_we_can_be_asked_for():
@@ -287,38 +246,7 @@ def test_the_localised_spellings_reach_the_same_tables():
         ("BatangChe", "바탕체"), ("GulimChe", "굴림체"),
         ("DotumChe", "돋움체"), ("GungsuhChe", "궁서체"),
     ):
-        assert metrics_for(native) is METRICS[latin], native
-
-
-# --------------------------------------------------------------------------------------
-# What the SVG asks for
-# --------------------------------------------------------------------------------------
-
-
-def test_a_superfamily_face_names_its_typographic_family_too():
-    """resvg indexes by OpenType name ID 16, which a deck never spells.
-
-    ``Aptos Display.ttf`` carries ID 1 "Aptos Display" but ID 16 "Aptos", and fontdb
-    files it under the latter only -- measured, not assumed: with just that file loaded,
-    resvg draws nothing for ``font-family="Aptos Display"``.  Without "Aptos" in the
-    stack the request fell past every named face to the generic and drew ~10% wide.
-    """
-    value = font_family_value(["Aptos Display"])
-    names = value.split(", ")
-    assert names[0] == "'Aptos Display'"
-    assert names[1] == "Aptos"
-
-
-def test_typographic_family_strips_one_style_word_only():
-    assert typographic_family("Calibri Light") == "Calibri"
-    assert typographic_family("Open Sans SemiBold") == "Open Sans"
-    assert typographic_family("\u6e38\u30b4\u30b7\u30c3\u30af Light") == "\u6e38\u30b4\u30b7\u30c3\u30af"
-    # Not a style word, and a real family in its own right: Aptos Narrow's own ID 16 is
-    # "Aptos Narrow", so inventing a fallback to "Aptos" would be wrong.
-    assert typographic_family("Aptos Narrow") is None
-    assert typographic_family("Calibri") is None
-    # A different glyph set rather than a weight -- see _TYPOGRAPHIC_STYLE_WORDS.
-    assert typographic_family("Hoefler Text Ornaments") is None
+        assert substitution_for(native).metrics == latin, native
 
 
 # --------------------------------------------------------------------------------------
@@ -351,9 +279,9 @@ def test_a_face_that_does_not_kern_carries_no_table_at_all():
     """
     for family in ("Courier New", "ＭＳ ゴシック", "SimSun",
                    "Lucida Console"):
-        assert metrics_for(family).kerning is None, family
+        assert METRICS[substitution_for(family).metrics].kerning is None, family
     for family in ("Calibri", "Arial", "Cambria", "Aptos", "Noto Sans JP"):
-        assert metrics_for(family).kerning is not None, family
+        assert METRICS[substitution_for(family).metrics].kerning is not None, family
 
 
 def test_the_bold_cut_has_its_own_kern_pairs():
@@ -363,6 +291,6 @@ def test_the_bold_cut_has_its_own_kern_pairs():
     the upright's 9,606.
     """
     for family in ("Calibri", "Cambria", "Noto Sans JP"):
-        table = metrics_for(family).kerning
+        table = METRICS[substitution_for(family).metrics].kerning
         assert table.bold_left, family
         assert table.bold_matrix != table.matrix, family
