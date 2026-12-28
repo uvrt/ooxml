@@ -10,8 +10,8 @@
 //! [`super::media`]'s).
 
 use ooxml_drawingml::drawable::{
-    self, ArrowEnd, BlipEffects, Colour, Effects, Fill, Geometry, Glow, GradientFill, GradientStop, ImageTile,
-    InnerShadow, Insets, OuterShadow, Outline, ThreeD,
+    ArrowEnd, BlipEffects, Colour, Effects, Fill, Geometry, Glow, GradientFill, GradientStop, ImageTile, InnerShadow,
+    Insets, OuterShadow, Outline, ThreeD,
 };
 use ooxml_drawingml::resolve::{Resolved, ResolvedBlipEffects, ResolvedEffects, ResolvedOutline, ResolvedThreeD};
 use ooxml_drawingml::source::{self, GradientKind, LineEnd};
@@ -127,24 +127,7 @@ pub fn three_d(resolved: &ResolvedThreeD) -> ThreeD {
 /// A geometry as the painter takes it.
 #[must_use]
 pub fn geometry(geometry: &source::Geometry) -> Geometry {
-    match geometry {
-        source::Geometry::Preset { name, adjust } => Geometry::Preset {
-            name: name.clone(),
-            adjust: adjust.clone(),
-        },
-        source::Geometry::Custom(paths) => Geometry::Custom(
-            paths
-                .iter()
-                .map(|p| drawable::CustomPath {
-                    width: p.width,
-                    height: p.height,
-                    commands: p.commands.clone(),
-                    no_fill: p.no_fill,
-                    no_stroke: p.no_stroke,
-                })
-                .collect(),
-        ),
-    }
+    Geometry::from(geometry)
 }
 
 /// A picture's effects as the painter takes them.

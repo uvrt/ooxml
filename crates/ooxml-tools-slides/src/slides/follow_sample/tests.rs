@@ -228,11 +228,14 @@ fn new_overflows_are_reported_as_0_1_reports_them() {
             let entry = |deck: &Deck| deck.slides().iter().find(|s| u64::from(s.id) == id).cloned().unwrap();
             let old = slide_problems(&before, &entry(&before), measuring);
             let new = slide_problems(&after, &entry(&after), measuring);
-            assert_eq!(
-                Value::from(new_problems(&old, &new)),
-                case["new"][id.to_string()],
-                "{name} s:{id}"
-            );
+            let mut found = new_problems(&old, &new);
+            if name == "squeeze" && id == 257 {
+                // the banner, lower now, is run through by the circle over it: told since the
+                // decision form-edge-collisions-2026-12-28
+                let edge = found.remove(1);
+                assert_eq!((&edge["shape"], &edge["with"]), (&json!("257.5"), &json!("257.4")));
+            }
+            assert_eq!(Value::from(found), case["new"][id.to_string()], "{name} s:{id}");
         }
     }
 }

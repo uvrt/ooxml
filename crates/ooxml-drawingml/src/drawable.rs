@@ -244,6 +244,29 @@ pub enum Geometry {
     Custom(Vec<CustomPath>),
 }
 
+impl From<&crate::source::Geometry> for Geometry {
+    fn from(stated: &crate::source::Geometry) -> Geometry {
+        match stated {
+            crate::source::Geometry::Preset { name, adjust } => Geometry::Preset {
+                name: name.clone(),
+                adjust: adjust.clone(),
+            },
+            crate::source::Geometry::Custom(paths) => Geometry::Custom(
+                paths
+                    .iter()
+                    .map(|p| CustomPath {
+                        width: p.width,
+                        height: p.height,
+                        commands: p.commands.clone(),
+                        no_fill: p.no_fill,
+                        no_stroke: p.no_stroke,
+                    })
+                    .collect(),
+            ),
+        }
+    }
+}
+
 impl Default for Geometry {
     fn default() -> Self {
         Geometry::preset("rect")

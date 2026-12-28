@@ -195,7 +195,7 @@ fn fitted(tables: &[TableFit], path: &[usize], table: &ooxml_drawingml::tree::Ta
 }
 
 /// The slide's own member at `path` as shown (`None`: hidden).
-fn shown<'e>(elements: &'e [Element], path: &[usize]) -> Option<&'e Element> {
+pub(crate) fn shown<'e>(elements: &'e [Element], path: &[usize]) -> Option<&'e Element> {
     for element in elements {
         if element.layer != Layer::Slide {
             continue;

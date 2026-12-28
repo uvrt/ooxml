@@ -3,7 +3,7 @@
 //! it needs and has, its lines per paragraph, the allowance of the last line box, how close
 //! a line comes to wrapping, the words cut in two), and the slide's problems ([`Problem`]): text taller than its
 //! frame, shapes that collide (a shape over a placeholder holding something, two shapes'
-//! text, a line through text), shapes drawn past the slide's edge (a table's rows past its
+//! text, a line, a drawn outline or a filled form's edge through text), shapes drawn past the slide's edge (a table's rows past its
 //! bottom, with how many fit); and the placeholders that hold nothing ([`empty_placeholders`]).
 //!
 //! Shapes are named by their index path in the slide's shape tree; lengths are EMU.
@@ -16,6 +16,7 @@ use crate::items::{items_of, tallest_line, Item, ItemKind, Rect};
 use crate::resolve::geometry::length_inside;
 use crate::resolve::{Kind, Layer, ResolvedSlide, SheetContext};
 use crate::room::{text_room, Height, NoRoom, Room};
+use forms::Forms;
 use ooxml_drawingml::layout::{dims, LineContent};
 use ooxml_drawingml::tree::Node;
 use ooxml_drawingml::units::{emu_to_px, px_to_emu};
@@ -107,9 +108,12 @@ pub enum Overlap {
     Placeholder,
     /// Two shapes' text overlaps; the amount is the area, EMU².
     Text,
-    /// A line or connector crosses another shape's text area; the amount is its length
-    /// inside, EMU.
+    /// A line or connector crosses another shape's text area, or the outline of any other form
+    /// without a fill its letters; the amount is its length inside, EMU.
     Line,
+    /// The edge of a filled shape runs through another shape's letters, which lie half on it and
+    /// half off; the amount is the edge's length inside them, EMU.
+    Edge,
     /// Two text boxes' boxes overlap though their text does not (asked for with `boxes`);
     /// the amount is the area, EMU².
     Box,
@@ -123,6 +127,7 @@ impl Overlap {
             Overlap::Placeholder => "placeholder",
             Overlap::Text => "text",
             Overlap::Line => "line",
+            Overlap::Edge => "edge",
             Overlap::Box => "box",
         }
     }
@@ -392,7 +397,11 @@ pub fn slide_report_with(
             fit: fit.clone(),
         })
         .collect();
-    problems.extend(collisions(&items, boxes));
+    problems.extend(collisions(
+        &items,
+        boxes,
+        Some(&Forms::new(slide, sheet, &items, &texts)),
+    ));
     for item in &items {
         let (_, y0, _, y1) = item.bounds;
         let beyond = |(x0, y0, x1, y1): Rect| (-x0).max(-y0).max(x1 - size.0).max(y1 - size.1);
@@ -467,24 +476,33 @@ fn holds_something(item: &Item) -> bool {
     item.kind != ItemKind::Shape || item.text
 }
 
-/// The slide's collisions (0.1's `_collisions`), each pair once; with `boxes`, the text
-/// boxes whose boxes overlap though their text does not too.
-fn collisions(items: &[Item], boxes: bool) -> Vec<Problem> {
-    let mut out = Vec::new();
-    let mut reported: Vec<(Vec<usize>, Vec<usize>)> = Vec::new();
-    let mut report = |detail: Overlap, shape: &Item, other: &Item, amount: f64, out: &mut Vec<Problem>| {
+/// Collisions as they are found, each pair of shapes once.
+#[derive(Default)]
+struct Collisions {
+    found: Vec<Problem>,
+    pairs: Vec<(Vec<usize>, Vec<usize>)>,
+}
+
+impl Collisions {
+    fn add(&mut self, detail: Overlap, shape: &Item, other: &Item, amount: f64) {
         let (a, b) = (&shape.path, &other.path);
-        if reported.iter().any(|(x, y)| (x == a && y == b) || (x == b && y == a)) {
+        if self.pairs.iter().any(|(x, y)| (x == a && y == b) || (x == b && y == a)) {
             return;
         }
-        reported.push((a.clone(), b.clone()));
-        out.push(Problem::Overlap {
+        self.pairs.push((a.clone(), b.clone()));
+        self.found.push(Problem::Overlap {
             detail,
             shape: shape.path.clone(),
             other: other.path.clone(),
             amount: amount.round_ties_even() as i64,
         });
-    };
+    }
+}
+
+/// The slide's collisions (0.1's `_collisions`), each pair once; with `boxes`, the text
+/// boxes whose boxes overlap though their text does not too.
+fn collisions(items: &[Item], boxes: bool, forms: Option<&Forms<'_>>) -> Vec<Problem> {
+    let mut found = Collisions::default();
     // A shape over a title or another placeholder holding something.
     for anchor in items.iter().filter(|i| i.placeholder && holds_something(i)) {
         for item in items {
@@ -502,7 +520,7 @@ fn collisions(items: &[Item], boxes: bool) -> Vec<Problem> {
             };
             let (dx, dy) = intersection(held, mine);
             if dx > TOLERANCE && dy > TOLERANCE && !layered(anchor, item) {
-                report(Overlap::Placeholder, item, anchor, dx * dy, &mut out);
+                found.add(Overlap::Placeholder, item, anchor, dx * dy);
             }
         }
     }
@@ -515,7 +533,7 @@ fn collisions(items: &[Item], boxes: bool) -> Vec<Problem> {
             };
             let (dx, dy) = intersection(a, b);
             if dx > CROSSING && dy > CROSSING && !layered(first, second) {
-                report(Overlap::Text, second, first, dx * dy, &mut out);
+                found.add(Overlap::Text, second, first, dx * dy);
             }
         }
     }
@@ -526,17 +544,22 @@ fn collisions(items: &[Item], boxes: bool) -> Vec<Problem> {
             for second in texts.iter().skip(index + 1) {
                 let (dx, dy) = intersection(first.bounds, second.bounds);
                 if dx > CROSSING && dy > CROSSING && !layered(first, second) {
-                    report(Overlap::Box, second, first, dx * dy, &mut out);
+                    found.add(Overlap::Box, second, first, dx * dy);
                 }
             }
         }
     }
-    // Lines through text.
+    lines_through(items, &texts, forms, &mut found);
+    found.found
+}
+
+/// The lines through `texts`, then every other form whose outline or edge runs through a text.
+fn lines_through(items: &[Item], texts: &[&Item], forms: Option<&Forms<'_>>, found: &mut Collisions) {
     for line in items {
         let Some(route) = &line.route else {
             continue;
         };
-        for item in &texts {
+        for item in texts {
             if std::ptr::eq(*item, line) {
                 continue;
             }
@@ -544,16 +567,34 @@ fn collisions(items: &[Item], boxes: bool) -> Vec<Problem> {
             let Some(region) = region else {
                 continue;
             };
-            if item.opaque && item.order > line.order {
+            let hides = |f: &Forms<'_>| {
+                items
+                    .iter()
+                    .position(|i| std::ptr::eq(i, *item))
+                    .is_some_and(|at| f.stands_on_fill(at))
+            };
+            if item.opaque && item.order > line.order && forms.is_none_or(hides) {
                 continue; // an opaque shape in front hides the line
             }
-            let crossed = length_inside(route, region);
+            let mut crossed = length_inside(route, region);
+            if let Some(forms) = forms.filter(|_| crossed > CROSSING) {
+                // (what a form between them hides is no line through the text)
+                crossed = crossed.min(forms.shown(line, route, item, region));
+            }
             if crossed > CROSSING {
-                report(Overlap::Line, line, item, crossed, &mut out);
+                found.add(Overlap::Line, line, item, crossed);
             }
         }
     }
-    out
+    if let Some(forms) = forms {
+        for (index, item) in items.iter().enumerate() {
+            for (at, detail, amount) in forms.through(index) {
+                if let Some(form) = items.get(at) {
+                    found.add(detail, form, item, amount);
+                }
+            }
+        }
+    }
 }
 
 /// The placeholders of the slide `sheet` is the context of that hold nothing, in document
@@ -595,6 +636,7 @@ fn walk_empty(nodes: &[Node], at: &mut Vec<usize>, out: &mut Vec<EmptyPlaceholde
     }
 }
 
+mod forms;
 pub mod lines;
 pub mod row_slack;
 

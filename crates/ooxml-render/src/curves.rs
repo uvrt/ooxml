@@ -130,6 +130,24 @@ impl Subpath {
         !self.closed && self.ends().is_some_and(|(a, b)| far(a, b) > SAME)
     }
 
+    /// The points it is drawn through: its corners, and each curve cut in `pieces`; back at its
+    /// start where it is closed.
+    pub fn points(&self, pieces: u32) -> Vec<Point> {
+        let mut out: Vec<Point> = self.segments.first().map(Segment::from).into_iter().collect();
+        for segment in &self.segments {
+            match segment {
+                Segment::Line(_, to) => out.push(*to),
+                Segment::Curve(_) => {
+                    out.extend((1..=pieces).map(|n| segment.at(f64::from(n) / f64::from(pieces))));
+                }
+            }
+        }
+        if let (true, Some(first)) = (self.closed, out.first().copied()) {
+            out.push(first);
+        }
+        out
+    }
+
     /// It from its end to its start.
     #[must_use]
     pub fn reversed(&self) -> Subpath {
@@ -329,6 +347,67 @@ fn number(element: &Element, name: &str) -> f64 {
 pub fn without(element: &Element, paint: &str) -> bool {
     let none = |value: &Value| matches!(value, Value::Word(w) if w == "none");
     element.attrs.iter().any(|a| a.name == paint && none(&a.value))
+}
+
+/// An ellipse, or a rectangle whose corners are quarters of one, as a closed subpath: `frame` its
+/// box (left, top, right, bottom), `radii` its corners'.
+fn rounded((x0, y0, x1, y1): Box4, (rx, ry): Point) -> Subpath {
+    let (rx, ry) = (rx.min((x1 - x0) / 2.0), ry.min((y1 - y0) / 2.0));
+    let corners = [
+        ((x0, y0 + ry), (x0 + rx, y0)),
+        ((x1 - rx, y0), (x1, y0 + ry)),
+        ((x1, y1 - ry), (x1 - rx, y1)),
+        ((x0 + rx, y1), (x0, y1 - ry)),
+    ];
+    let mut segments = Vec::new();
+    for (n, (from, to)) in corners.into_iter().enumerate() {
+        segments.extend(arc(from, (rx, ry), (false, true), to));
+        let next = corners.get((n + 1) % 4).map_or(to, |c| c.0);
+        if far(to, next) > SAME {
+            segments.push(Segment::Line(to, next));
+        }
+    }
+    Subpath { segments, closed: true }
+}
+
+/// The subpaths a geometry paints with `paint` (`fill` or `stroke`), without the parts that say
+/// they have none.
+pub fn painted(element: &Element, paint: &str) -> Vec<Subpath> {
+    if without(element, paint) {
+        return Vec::new();
+    }
+    let at = |name| number(element, name);
+    let mut out = match element.tag {
+        Tag::Rect => {
+            let (x, y) = (at("x"), at("y"));
+            vec![rounded((x, y, x + at("width"), y + at("height")), (at("rx"), at("ry")))]
+        }
+        Tag::Ellipse => {
+            let (x, y, rx, ry) = (at("cx"), at("cy"), at("rx"), at("ry"));
+            vec![rounded((x - rx, y - ry, x + rx, y + ry), (rx, ry))]
+        }
+        Tag::Polygon => element
+            .attrs
+            .iter()
+            .filter_map(|a| match &a.value {
+                Value::Points(p) => Some(Subpath {
+                    segments: p
+                        .windows(2)
+                        .filter_map(|w| Some(Segment::Line(*w.first()?, *w.last()?)))
+                        .collect(),
+                    closed: true,
+                }),
+                _ => None,
+            })
+            .collect(),
+        _ => subpaths(&path_data(element).unwrap_or_default()),
+    };
+    for child in element.children.iter().flatten() {
+        if let Child::Element(child) = child {
+            out.extend(painted(child, paint));
+        }
+    }
+    out
 }
 
 /// The box around what a geometry paints with `paint` (`fill` or `stroke`): its outline's exact box,
