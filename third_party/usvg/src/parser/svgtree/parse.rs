@@ -239,6 +239,8 @@ pub(crate) fn parse_svg_element<'input>(
 
         let aid = match AId::from_str(attr.name()) {
             Some(v) => v,
+            // patched in for ooxml
+            None if tag_name == EId::Tspan && attr.name() == "data-advance" => AId::DataAdvance,
             None => continue,
         };
 

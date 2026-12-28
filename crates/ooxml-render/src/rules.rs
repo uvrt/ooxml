@@ -173,9 +173,10 @@ pub enum GlyphPositions {
     Never,
     /// Plain Latin text in a face the drawing holds no copy of, laid out with that face's own
     /// measured table and drawn in another face with other advances: not underlined or struck
-    /// through (a decoration is drawn per positioned glyph), not a symbol face drawn as
-    /// Unicode, not a face whose substitute is measured to its very advances (Calibri,
-    /// Arial), and not a face measured by a stand-in's table.
+    /// through (a decoration is drawn per positioned glyph), not a face whose substitute is
+    /// measured to its very advances (Calibri, Arial), and not a face measured by a stand-in's
+    /// table. And every symbol another face draws than the one it was measured in, centred on
+    /// its advance (`text::symbols`, decision symbol-widths-2026-12-29).
     AbsentFaces,
 }
 

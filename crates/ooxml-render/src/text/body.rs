@@ -7,7 +7,7 @@
 //!
 //! Must not: lay text out, or draw the shape the text belongs to.
 
-use super::bullet::{bullet_span, picture_element};
+use super::bullet::{bullet_spans, picture_element};
 use super::ligatures::apart;
 use super::line::{leading, line_highlights, render_line, Highlight, LineContext, Oblique, Segment};
 use crate::context::Painter;
@@ -248,7 +248,7 @@ fn draw_line(layout: &TextLayout<'_>, column: &Column, line: &LaidLine, painter:
             .first_run
             .and_then(|r| paragraph.runs.get(r))
             .map_or(&empty, |r| &r.properties);
-        spans.push(bullet_span(props, b.text_size, first, &b.text, b.x, line.dy, painter));
+        spans.extend(bullet_spans(props, b.text_size, first, &b.text, b.x, line.dy, painter));
     }
     let context = LineContext {
         x: line.x,

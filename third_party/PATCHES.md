@@ -59,6 +59,22 @@ into one); a character no face has keeps the text's own missing glyph.
   selector can choose by the weight and style asked for. The default selector is upstream's;
   `ooxml-raster`'s own (`crates/ooxml-raster/src/fallback.rs`) is the one used.
 
+### A glyph within the advance it was laid out with (round 83)
+
+A slide's symbol is often drawn by another face than the one it was measured in, with other
+advances. Its `tspan` stands at the middle of the measured advance (`text-anchor="middle"`), which
+any viewer honours, and says that advance (`data-advance`, user units: one for each character with
+a place of its own, the last for those after it). Here the text takes that advance whatever font
+draws it: its glyphs stand in the middle of it, a line under them runs from one end of it to the
+other, and they are drawn smaller, about their own middle, where their ink and at most a tenth of
+an em beside it are wider than it. Text without the attribute is laid out as before; a browser
+ignores it and draws its own glyph, at its own size, in the same place.
+
+- `usvg/src/parser/svgtree/names.rs`, `parse.rs`: `AId::DataAdvance`, read on a `tspan` alone. The
+  name is not in the generated table, whose hash would have to be made again.
+- `usvg/src/parser/text.rs`, `tree/text.rs`: `TextSpan::laid_advance`; `writer.rs` writes it back.
+- `usvg/src/text/layout.rs`: `apply_laid_advance` and `ink_of`, before spacing and anchors.
+
 ### Alpha-only blurs (Phase 4 R3, fix E)
 
 A blur whose colour channels are all zero (`in="SourceAlpha"`), or whose colour is not read

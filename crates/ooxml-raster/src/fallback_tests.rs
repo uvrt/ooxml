@@ -22,7 +22,7 @@ fn set_of(files: &[PathBuf]) -> FontSet {
     loader.build()
 }
 
-fn fonts() -> &'static FontSet {
+pub(crate) fn fonts() -> &'static FontSet {
     static FONTS: OnceLock<FontSet> = OnceLock::new();
     FONTS.get_or_init(|| set_of(&files()))
 }

@@ -183,6 +183,8 @@ pub enum AId {
     Cx,
     Cy,
     D,
+    // patched in for ooxml: `data-advance`, which `ATTRIBUTES` lacks (`parse_svg_element`)
+    DataAdvance,
     DiffuseConstant,
     Direction,
     Display,
@@ -646,6 +648,10 @@ impl AId {
     /// Returns the original string.
     #[inline(never)]
     pub fn to_str(self) -> &'static str {
+        // patched in for ooxml
+        if self == AId::DataAdvance {
+            return "data-advance";
+        }
         ATTRIBUTES.key(&self)
     }
 }
