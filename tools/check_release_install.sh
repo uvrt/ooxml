@@ -73,6 +73,8 @@
 # chart lying down.
 # v2026.12.28: pptx-agent draws only a character the text's face lacks in another face, and tells text
 # across a ring, a curve and a filled shape's edge.
+# v2026.12.28.1: pptx-agent places the texts of an SVG group with display:flex, lists a repeated gap once,
+# tells text past its panel and no collision of turned lines apart; an axis leaves zero as PowerPoint's.
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
 mode=page
@@ -1662,6 +1664,60 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as tools:
     assert len(found) == 1 and len(found[0]["others"]) == 6 and "other" not in found[0], found
 print("  symbols and forms ok: an arrow alone drawn in another face, text across a ring and a filled edge told,",
       "text inside a disc not, a curve through six texts told once")
+PY
+    "$work/$agent/bin/python" - "$root" <<'PY'
+# pptx-agent: an SVG group that places its texts, a panel too small told by the reply and by check, one
+# crowded gap among many alike, turned lines apart, a chart axis that leaves zero (v2026.12.28.1)
+import sys
+from ooxml_edit.tools import Toolbox
+from pptx_agent.tools import FORMAT, GROUPS, TOOLS
+sys.path.insert(0, f"{sys.argv[1]}/tools")
+import budgets
+with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as tools:
+    session = tools.session()
+    doc = session.open(budgets.deck(1), "made-up-groups.pptx")
+    def call(name, **arguments):
+        reply = tools.dispatch(session, name, arguments)
+        assert reply.ok, reply.to_json()
+        return reply
+    layout = next(l["name"] for l in call("describe", doc=doc).data["layouts"] if l["name"] == "Title Only")
+    def drawn(inner):
+        slide = call("ppt_add_slide", doc=doc, layout=layout).created[0]
+        svg = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540">{inner}</svg>'
+        return slide, call("ppt_add_svg", doc=doc, slide=slide, svg=svg).data
+    def text(words, more=""):
+        return f'<text font-size="14" {more}>{words}</text>'
+    def column(style, inner):
+        return f'<g id="card" transform="translate(60 130)" style="display:flex; flex-direction:column; gap:6px; {style}">{inner}</g>'
+    long = "Every room is open, clean and equipped, and the desk answers a question about a room on the same day."
+    _, made = drawn(column("width:260px", text("Rooms") + text(long) + text("Rules") + text("Nobody wrote it down.")))
+    boxes = [row[3] for row in made["made"] if row[2] == "text"]
+    assert len(boxes) == 4 and "overflow" not in made, made
+    gaps = [round(b[1] - a[1] - a[3], 1) for a, b in zip(boxes, boxes[1:])]
+    assert gaps == [6, 6, 6] and boxes[1][3] > 2 * boxes[0][3], (gaps, boxes)
+    slide, small = drawn(column("width:160px; height:60px; padding:8px; background:#E3E9F0", text(long)))
+    (short,) = small["overflow"]
+    assert short["group"] == "$card" and short["needs"][1] > short["has"][1] == 60, small
+    past = call("check", doc=doc, slides=[slide]).data["collisions"]
+    assert [c["detail"] for c in past] == ["edge"] and past[0].get("past", 0) > 2, past
+    lines = "".join(text(f"{n} line of words here", f'x="400" y="{y}"') for n, y in (("First", 250), ("Second", 272)))
+    slide, _ = drawn(f'<g transform="rotate(12 480 270)">{lines}</g>')
+    assert not call("check", doc=doc, slides=[slide]).data["collisions"], "turned lines apart are told as a collision"
+    dots = "".join(f'<circle cx="{66 + c * 220}" cy="{200 + r * 80}" r="6" fill="#444"/>' + text(f"Room {r * 4 + c + 1}",
+                   f'x="{60 + c * 220}" y="{220 + r * 80}"') for r in range(4) for c in range(4))
+    slide, _ = drawn(text("A filled dot is a room with a sensor.", 'x="60" y="150"') + text("First floor", 'x="60" y="168"') + dots)
+    found = call("check", doc=doc, slides=[slide], spacing=8).data["spacing"]
+    between = [e for e in found if "axis" in e]
+    assert any(e.get("count") == 16 for e in between) and any("between" in e for e in between), found
+    pictures = []
+    for scale in ({}, {"scale": {"min": 87, "max": 96, "major_unit": 1}}, {"scale": {"min": 0}}):
+        slide = call("ppt_add_slide", doc=doc, layout=layout).created[0]
+        call("edit_chart", doc=doc, target=slide, action="add", chart_type="column", categories=["North", "South"],
+             data=[{"name": "2026", "values": [90, 95]}], box={"x": 60, "y": 130, "w": 400, "h": 300}, **scale)
+        pictures.append(call("render", doc=doc, slides=[slide], width=640, fast=True).images[0].data)
+    assert pictures[0] == pictures[1] != pictures[2], "columns of 90 and 95 do not stand on an axis from 87 to 96"
+print("  groups ok: texts placed under each other with equal gaps, a small panel told twice, turned lines apart",
+      "not told, one crowded gap seen among 16 alike, columns of 90 and 95 on an axis from 87")
 PY
   fi
 done

@@ -5,6 +5,23 @@ docx2svg has not been released to PyPI. Each version that reaches `main` is tagg
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) records every measurement in detail.
 
+## 0.16.8 -- v2026.12.28.1
+
+### Fixed
+
+- A chart's automatic value axis leaves zero where Word does. Columns of 90 and 95 stand on an axis from 87 to 96, not from 0 to 100, so their
+  difference shows. It is so for every chart type where the values lie within a sixth of the farthest one. State a minimum of 0 to keep
+  zero. With only a maximum stated the steps are counted down from it, and values that are all 0 have an axis from 0 to 1 by 0.1.
+
+- The names along a chart's axis and in its legend end their lines where Word (measured on a Mac) draws them ending, and
+  keep their spaces. Two spaces stay two. A narrow no-break space (U+202F, as in French numbers: 10 000) and a figure space hold a
+  name together, where they broke it. A long name may break after a dash (2019-/2020). A name with its own line break is cut at that
+  break. In a legend, a word wider than the legend is broken, where it ran on.
+
+- A chart's value axis is drawn as Word draws it where its minimum, maximum or major unit is stated. The numbers, tick marks and
+  gridlines stop at the stated maximum: from 0 to 37 by 10 ends at 30, where a 40 was written outside the chart. What is not stated
+  fits what is: from 3 by 10 for values up to 41 ends at 43, and with a minimum of 50 for values up to 95 the step is 5.
+
 ## 0.16.7 -- v2026.12.28
 
 ### Fixed
