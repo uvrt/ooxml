@@ -198,7 +198,7 @@ impl<'a> Builder<'a> {
                         point,
                         offset,
                         size: bar_size,
-                        start,
+                        start: scale.foot(start, end),
                         end,
                     },
                     scale,
@@ -221,7 +221,6 @@ impl<'a> Builder<'a> {
         let stacked = self.stacked("standard");
         let percent = self.grouping_or("standard") == "percentStacked";
         let totals = if percent { Some(percent_totals(series)) } else { None };
-        let zero = self.value_to_y(rect, 0.0, scale);
         let mut bases = vec![0.0; categories.len()];
         let mut errors: Vec<Vec<ErrorSpot>> = Vec::new();
         for item in series {
@@ -248,10 +247,13 @@ impl<'a> Builder<'a> {
                     }
                     (
                         self.value_to_y(rect, start + value, scale),
-                        self.value_to_y(rect, start, scale),
+                        self.value_to_y(rect, scale.foot(start, start + value), scale),
                     )
                 } else {
-                    (self.value_to_y(rect, value, scale), zero)
+                    (
+                        self.value_to_y(rect, value, scale),
+                        self.value_to_y(rect, scale.foot(0.0, value), scale),
+                    )
                 };
                 let across = xs.get(index).copied().unwrap_or(0.0);
                 let total = totals.as_ref().and_then(|t| t.get(index)).copied();

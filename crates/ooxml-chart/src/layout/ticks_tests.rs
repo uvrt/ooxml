@@ -12,14 +12,16 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const POWERPOINTS: &str = include_str!("../../../ooxml-oracle/powerpoint/observations/chart-ticks.json");
 const WORDS: &str = include_str!("../../../ooxml-oracle/word/observations/chart-ticks-word.json");
-const EMU: f64 = 12_700.0;
+pub(super) const EMU: f64 = 12_700.0;
 /// A value axis' colours: its line and tick marks, major and minor gridlines; a scatter's x axis has the second.
-const COLOURS: [[&str; 3]; 2] = [["0000FF", "FF0000", "00AA00"], ["000080", "FF00FF", "00AAAA"]];
+pub(super) const COLOURS: [[&str; 3]; 2] = [["0000FF", "FF0000", "00AA00"], ["000080", "FF00FF", "00AAAA"]];
+/// The charts' width, points.
+const WIDE: f64 = 2_900_000.0 / EMU;
 /// How far apart two lines may be, of the axis' length, and two numbers' middles, points.
 const NEAR: f64 = 0.01;
-const NUMBER_NEAR: f64 = 3.0;
+pub(super) const NUMBER_NEAR: f64 = 3.0;
 /// The cases drawn otherwise, and why.
-const NOT_FOLLOWED: [(&str, &str); 11] = [
+const NOT_FOLLOWED: [(&str, &str); 6] = [
     (
         "noise-ends",
         "whole steps in decimals whose last is over by 3 units in the last place: PowerPoint leaves it out",
@@ -32,20 +34,12 @@ const NOT_FOLLOWED: [(&str, &str); 11] = [
     ("percent-0.75-0.1", "as percent-0.9-0.2"),
     ("percent-1-0.3", "as percent-0.9-0.2"),
     (
-        "unit-far",
-        "columns and lines of data far from zero do not leave zero yet",
-    ),
-    ("max-far", "as unit-far"),
-    ("max-far-3", "as unit-far"),
-    ("far", "as unit-far"),
-    ("line-far", "as unit-far"),
-    (
         "min-over",
         "a minimum over all the data: PowerPoint's maximum was not explained",
     ),
 ];
 
-fn literal(kind: &str, values: &[String]) -> String {
+pub(super) fn literal(kind: &str, values: &[String]) -> String {
     let points: String = (0..)
         .zip(values)
         .map(|(i, v)| format!(r#"<c:pt idx="{i}"><c:v>{v}</c:v></c:pt>"#))
@@ -53,16 +47,16 @@ fn literal(kind: &str, values: &[String]) -> String {
     format!(r#"<c:{kind}><c:ptCount val="{}"/>{points}</c:{kind}>"#, values.len())
 }
 
-fn line(colour: &str) -> String {
+pub(super) fn line(colour: &str) -> String {
     format!(r#"<c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="{colour}"/></a:solidFill></a:ln></c:spPr>"#)
 }
 
 /// What a case says of `key`, or the observation's default.
-fn said<'v>(case: &'v Value, default: &'v Value, key: &str) -> &'v Value {
+pub(super) fn said<'v>(case: &'v Value, default: &'v Value, key: &str) -> &'v Value {
     case.get(key).unwrap_or(&default[key])
 }
 
-fn value_axis(ids: (u8, u8), side: &str, get: &dyn Fn(&str) -> Value, colours: [&str; 3]) -> String {
+pub(super) fn value_axis(ids: (u8, u8), side: &str, get: &dyn Fn(&str) -> Value, colours: [&str; 3]) -> String {
     let asked = |tag: &str, key: &str| {
         let value = get(key);
         value
@@ -125,14 +119,14 @@ fn part(get: &dyn Fn(&str) -> Value) -> String {
 }
 
 /// A box: left, top, width, height, points.
-type Box4 = [f64; 4];
+pub(super) type Box4 = [f64; 4];
 
-fn box_of(t: &Transform) -> Box4 {
+pub(super) fn box_of(t: &Transform) -> Box4 {
     [t.offset_x, t.offset_y, t.extent_width, t.extent_height].map(|v| v / EMU)
 }
 
 /// The lines of `colour`, straight or closed.
-fn lines(laid: &Laid, colour: &str) -> Vec<Box4> {
+pub(super) fn lines(laid: &Laid, colour: &str) -> Vec<Box4> {
     let of = |outline: Option<&Outline>| match outline.and_then(|o| o.fill.as_ref()) {
         Some(Fill::Solid(c)) => c.hex.trim_start_matches('#').eq_ignore_ascii_case(colour),
         _ => false,
@@ -150,8 +144,8 @@ fn lines(laid: &Laid, colour: &str) -> Vec<Box4> {
 /// An axis as the probe reads it: its numbers, and its major and minor gridlines and tick marks,
 /// each as a share of the way from the minimum to the maximum.
 #[derive(Debug, Default)]
-struct Read {
-    numbers: Vec<(String, f64)>,
+pub(super) struct Read {
+    pub(super) numbers: Vec<(String, f64)>,
     lines: [Vec<f64>; 3],
     /// Its length, points.
     length: f64,
@@ -159,7 +153,7 @@ struct Read {
     crossing: f64,
 }
 
-fn read(laid: &Laid, colours: [&str; 3], lying: bool, reversed: bool, radar: bool) -> Read {
+pub(super) fn read(laid: &Laid, colours: [&str; 3], lying: bool, reversed: bool, radar: bool) -> Read {
     let own = lines(laid, colours[0]);
     let (length, start) = if lying { (2, 0) } else { (3, 1) };
     let longest = own.iter().map(|b| b[length]).fold(0.0, f64::max);
@@ -192,12 +186,19 @@ fn read(laid: &Laid, colours: [&str; 3], lying: bool, reversed: bool, radar: boo
         let text: String = runs.map(|r| r.text.as_str()).collect();
         let b = box_of(&shape.transform);
         let (x, y) = (b[0] + b[2] / 2.0, b[1] + b[3] / 2.0);
-        let along = if lying { y > whole[1] + 3.0 } else { x < whole[0] };
+        // (a second axis' numbers are right of it)
+        let beside = if whole[0] > WIDE / 2.0 && !radar {
+            x > whole[0]
+        } else {
+            x < whole[0]
+        };
+        let along = if lying { y > whole[1] + 3.0 } else { beside };
         if !text.is_empty() && along {
             numbers.push((text, share(if lying { x } else { y })));
         }
     }
     numbers.sort_by(|a, b| a.1.total_cmp(&b.1));
+    // (a second axis' is its own; its gridline at the crossing is drawn)
     let ends = laid.data.value_axis.as_ref().unwrap_or_else(|| panic!("no scale"));
     let marks: Vec<Box4> = own.iter().filter(|b| b[length] < 0.3).copied().collect();
     let marks = if radar { Vec::new() } else { places(&marks) };
@@ -213,7 +214,9 @@ fn read(laid: &Laid, colours: [&str; 3], lying: bool, reversed: bool, radar: boo
     }
 }
 
-fn against(ours: &Read, theirs: &Value, radar: bool) -> Option<String> {
+/// What of an axis is not as Office's, its numbers' middles at most `near` points off. `whole`: every gridline
+/// counts but one where the other axis crosses by itself; else none at that place or at an end.
+pub(super) fn against(ours: &Read, theirs: &Value, radar: bool, near: f64, whole: bool) -> Option<String> {
     let numbers: Vec<(String, f64)> =
         serde_json::from_value(theirs["numbers"].clone()).unwrap_or_else(|e| panic!("{e}"));
     let same = ours.numbers.len() == numbers.len()
@@ -221,14 +224,26 @@ fn against(ours: &Read, theirs: &Value, radar: bool) -> Option<String> {
             .numbers
             .iter()
             .zip(&numbers)
-            .all(|(a, b)| a.0 == b.0 && (a.1 - b.1).abs() * ours.length < NUMBER_NEAR);
+            .all(|(a, b)| a.0 == b.0 && (a.1 - b.1).abs() * ours.length < near);
     if !same {
         return Some(format!("numbers {:?}, not {numbers:?}", ours.numbers));
     }
     for (kind, places) in ["majors", "minors", "marks"].iter().zip(&ours.lines) {
         let mut wanted: Vec<f64> = serde_json::from_value(theirs[kind].clone()).unwrap_or_else(|e| panic!("{e}"));
+        let mut places = places.clone();
         if *kind != "marks" {
             wanted.retain(|at| (at - ours.crossing).abs() > 0.003);
+            if !whole {
+                let own: Vec<f64> = serde_json::from_value(theirs["majors"].clone()).unwrap_or_else(|e| panic!("{e}"));
+                let minors = *kind == "minors";
+                // (Office draws a minor line over a major one where they are not the same double)
+                let counts = |at: &f64| {
+                    let aside = [0.0, 1.0, ours.crossing].iter().all(|end| (at - end).abs() > 0.003);
+                    aside && !(minors && own.iter().any(|major| (at - major).abs() < 0.003))
+                };
+                wanted.retain(counts);
+                places.retain(counts);
+            }
         }
         if radar && *kind == "minors" {
             continue; // a radar's minor rings are not drawn yet
@@ -259,7 +274,7 @@ fn unlike(observed: &str, rules: &ChartRules) -> (BTreeMap<String, String>, usiz
             .zip([false, true])
         {
             let ours = read(&laid, colours, across || get("kind") == "bar", reversed, radar);
-            if let Some(wrong) = against(&ours, theirs, radar) {
+            if let Some(wrong) = against(&ours, theirs, radar, NUMBER_NEAR, true) {
                 out.insert(name.clone(), wrong);
             }
         }
