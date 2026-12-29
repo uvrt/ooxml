@@ -651,9 +651,9 @@ class HostResult(Result):
     the host wrote, key for key (``try_call`` included), so :meth:`~.results.Result.to_text`
     and the adapters send exactly it; what only the application reads is the reply's
     application part, and :attr:`record` the host's record of the call (its fields as
-    ``HostSession.call`` gives them).  Where the reply is short (a deck's ``batch``), its
-    summary and its ids changed, created and removed are the whole reply's here, and the
-    envelope's are what the model reads."""
+    ``HostSession.call`` gives them).  Where a ``batch`` answered short, its summary and its
+    ids changed, created and removed are the whole reply's here, and the envelope's are what
+    the model reads."""
 
     envelope: dict[str, Any] = dataclasses.field(default_factory=dict)
     record: tuple | None = dataclasses.field(default=None, repr=False)
