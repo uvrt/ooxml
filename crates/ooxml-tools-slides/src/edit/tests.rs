@@ -31,7 +31,7 @@ fn a_mutated_shape_is_stamped_once_and_its_part_written() {
     let mut working = working();
     working.mutating(SLIDE, "2").unwrap();
     working.mutating(SLIDE, "2").unwrap();
-    let writes = working.finish().unwrap();
+    let writes = working.finish(crate::recorder::still()).unwrap();
     let trees = writes.trees();
     assert_eq!(trees.len(), 1);
     assert_eq!(trees[0].0, SLIDE);
@@ -52,7 +52,7 @@ fn draws_avoid_the_part_as_written_and_the_edits_own_earlier_draws() {
     assert_eq!(second, [9]);
     let slide = working.new_slide_id().unwrap().unwrap();
     assert!(slide > 256);
-    let writes = working.finish().unwrap();
+    let writes = working.finish(crate::recorder::still()).unwrap();
     assert!(writes.parts.is_empty(), "a draw writes no part");
     assert!(writes.drawn.shapes[&key].is_superset(&[7, 8, 9].into_iter().collect()));
     assert_eq!(writes.drawn.slides.iter().copied().collect::<Vec<_>>(), [slide]);
@@ -93,7 +93,7 @@ fn a_change_runs_once_on_the_stamped_shape_and_is_written_with_its_stamp() {
     assert_eq!(answer.as_deref(), Some("Renamed once"));
     let xml = shape_xml(&mut working, "2");
     assert!(xml.contains(r#"name="Renamed once""#), "{xml}");
-    let writes = working.finish().unwrap();
+    let writes = working.finish(crate::recorder::still()).unwrap();
     let trees = writes.trees();
     assert_eq!(trees.len(), 1);
     assert_eq!(
@@ -115,7 +115,7 @@ fn a_change_that_changes_nothing_writes_nothing_not_even_the_stamp() {
     assert_eq!((runs, answer), (1, Some("unchanged")));
     let refused = crate::shapes::change_shape(&mut working, SLIDE, "2", |_, _| None::<()>).unwrap();
     assert_eq!(refused, None);
-    let writes = working.finish().unwrap();
+    let writes = working.finish(crate::recorder::still()).unwrap();
     assert!(writes.parts.is_empty(), "no stamp without a change");
 }
 

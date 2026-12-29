@@ -12,7 +12,7 @@ use super::change_shape;
 use crate::edit::Working;
 use crate::text::Found;
 use ooxml_drawingml::shape_props::put_fill;
-use ooxml_slides::pictures::{media_kind, picture_fill, refilled, with_image_relationship, with_media};
+use ooxml_slides::pictures::{media_kind, picture_fill, refilled};
 use ooxml_tools::{Refusal, ToolError, TryCall, WayOut};
 use serde_json::Value;
 use std::sync::Arc;
@@ -80,11 +80,7 @@ pub(crate) fn picture_filled(
         .at(field));
     };
     working.mutating(&found.part, &found.local)?;
-    let internal = |e: ooxml_opc::OpcError| ToolError::internal(e.to_string(), WHERE);
-    let package = working.package_now()?;
-    let (package, stored) = with_media(&package, data, media).map_err(internal)?;
-    let (package, embed) = with_image_relationship(&package, &found.part, &stored).map_err(internal)?;
-    working.adopt(&package)?;
+    let embed = working.show_image(&found.part, data, Some(media))?;
     let filled = change_shape(working, &found.part, &found.local, |shape, a| {
         let properties = shape.child("spPr")?;
         if let Some(at) = properties.place("blipFill") {

@@ -13,6 +13,7 @@ const BOND: CellBond = CellBond {
     anchor: "left",
     at: (-12_700, 254_000),
     table_at: (0, 127_000),
+    nudge: (0, 0),
 };
 /// What [`BOND`]'s record on the picture 9 says.
 const SAID: &str =
@@ -59,7 +60,11 @@ fn a_bond_is_read_as_it_was_written_and_taken_away() {
     let made = with_bond(&plain, Some(&BOND)).unwrap();
     assert_eq!(CellBond::of(&made), Some(BOND));
     assert_eq!(with_bond(&made, Some(&BOND)), None, "it has it");
-    let moved = CellBond { at: (1, 2), ..BOND };
+    let moved = CellBond {
+        at: (1, 2),
+        nudge: (0, -38_100),
+        ..BOND
+    };
     let again = with_bond(&made, Some(&moved)).unwrap();
     assert_eq!(CellBond::of(&again), Some(moved));
     assert_eq!(with_bond(&again, None), Some(plain), "it had one record");
@@ -68,8 +73,10 @@ fn a_bond_is_read_as_it_was_written_and_taken_away() {
 #[test]
 fn a_record_that_says_no_cell_is_no_bond() {
     let read = |said: &str| CellBond::of(&element(&icon(said)));
-    // (and what a later version may say more)
-    assert_eq!(read(&format!(r#"{SAID} dx="3" other="x""#)), Some(BOND));
+    // (and what a later version may say more; a nudge is said where there is one)
+    let nudged = CellBond { nudge: (3, 0), ..BOND };
+    assert_eq!(read(&format!(r#"{SAID} dx="3" other="x""#)), Some(nudged));
+    assert_eq!(read(SAID), Some(BOND), "as written before there were nudges");
     assert_eq!(read(&SAID.replace(r#" anchor="left""#, "")).unwrap().anchor, "center");
     for (was, is) in [
         (r#"icon="9""#, r#"icon="3""#),

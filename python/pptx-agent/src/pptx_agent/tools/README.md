@@ -146,6 +146,13 @@ is on the icon and on the group, which PowerPoint's reading order lists as one o
            {"asset": "boat", "target": "$t/cell2,0", "fill": "bg1", "tile": {"fill": "accent1"}}]}
 ```
 
+The icon stays with its cell. It moves along when a text makes a row taller, when rows or columns are
+put in, taken out or sized, and when the table moves, whichever tool did it and in the same undo step,
+and it goes when its row, column or table is deleted. The reply says so in `checks.icons`. One moved by
+hand inside its cell keeps its distance from where the cell puts it; one moved out of it is let go. What
+a person changes in PowerPoint it follows at the next edit of that table, and until then `check` tells
+it (`icons`, with a `fix`). In a group with other shapes it is not moved.
+
 A row, a column or a whole table as `target` is refused with its cells, the empty ones first. A call
 of one picture without `items` (`image` and `slide` or `target`), which the definition no longer
 shows, is taken as before.
