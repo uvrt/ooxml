@@ -69,7 +69,7 @@ fn set(
         repo_office_tables(),
     );
     edit.prepare(&mut working).unwrap();
-    let writes = working.finish().unwrap();
+    let writes = working.finish(crate::recorder::still()).unwrap();
     let mut out = package.clone();
     let mut names = Vec::new();
     for (part, content) in writes.parts {

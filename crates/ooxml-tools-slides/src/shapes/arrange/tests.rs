@@ -84,7 +84,7 @@ fn run_on(package: Package, arguments: Value) -> Result<(Value, Vec<(String, Opt
     }
     .prepare(&mut working)?;
     let parts = working
-        .finish()
+        .finish(crate::recorder::still())
         .unwrap()
         .parts
         .into_iter()
