@@ -8,14 +8,15 @@ otherwise than its whole one, or leaves out that it may not (:func:`unheld`).  T
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 #: The envelope's fields a short reply gives as the whole one does, but for one with nothing in it.
-SAME = ("ok", "doc", "version", "renamed", "warnings", "checks", "refs", "datasets", "images", "app")
-#: The fields only a short reply has: what the whole answer tells in its summary, or not at all, and what a layout's
-#: slides share.
+SAME = ("ok", "doc", "version", "renamed", "warnings", "refs", "datasets", "images", "app")
+#: The fields only a short reply has: what the whole answer tells in its summary, or not at all, what a layout's
+#: slides share, and what an edit of a chart did beside.
 OWN = frozenset(("row_h", "frame_h", "rows_left_out", "boxes_left_out", "note", "cell", "columns", "rows", "name",
-                 "layouts"))
+                 "layouts", "matched", "values", "second_axis", "data_labels", "gone"))
 
 
 def asked_whole(event: dict) -> dict:
@@ -33,6 +34,24 @@ def _part(short: Any, whole: Any, top: bool = False) -> bool:
     return short == whole
 
 
+def _checks(short: dict, whole: dict, ops: list[dict]) -> list[str]:
+    """What the checks ``short`` tell of ``whole`` neither here nor in the ops they name, or in both; and what else
+    they say otherwise than they may: each document's own."""
+    if whole and "slides" not in whole:
+        return [f"{doc}.{name}" for doc, own in whole.items() for name in _checks(short.get(doc) or {}, own, ops)]
+    here = json.dumps(short)
+    there = json.dumps([op for op in ops if op["op"] in (short.get("told_by_ops") or [])])
+    lists = {name: sum((held for held in value.values() if isinstance(held, list)), []) if isinstance(value, dict)
+             else value for name, value in whole.items() if name not in ("slides", "affects") and value}
+    found = {name: value for name, value in lists.items() if isinstance(value, list) and value}
+    out = [name for name, facts in found.items()
+           if any((json.dumps(fact) in here) == (json.dumps(fact) in there) for fact in facts)]
+    slides = len(whole.get("slides") or [])
+    said = {"slides": slides, "found": None if found else 0} if slides or found else {"slides": None, "found": None}
+    return out + [name for name, value in said.items() if short.get(name) != value] + (
+        ["a field with nothing in it"] if [] in short.values() or {} in short.values() else [])
+
+
 def unheld(short: dict, whole: dict) -> list[str]:
     """What the reply ``short`` says otherwise than ``whole``, or leaves out that it may not: a failed or
     stopped op, a warning, a check, an id made.  Both the same: no op has a short form."""
@@ -40,6 +59,8 @@ def unheld(short: dict, whole: dict) -> list[str]:
         return []
     told, every = short.get("data") or {}, whole.get("data") or {}
     out = [key for key in SAME if (short.get(key) or None) != (whole.get(key) or None)]
+    checks = _checks(short.get("checks") or {}, whole.get("checks") or {}, told.get("ops") or [])
+    out += [f"checks: {name}" for name in checks]
     out += [f"data.{key}" for key in ("applied", "failed", "not_run") if told.get(key) != every.get(key)]
     entries = {entry["op"]: entry for entry in told.get("ops") or []}
     pages = [page for entry in entries.values() if "tool" not in entry
