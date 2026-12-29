@@ -31,7 +31,7 @@ use ooxml_drawingml::drawable::{
     Colour, Element, Fill, Group, Outline, Paragraph, ParagraphProperties, RunProperties, TextBody, TextRun, Transform,
 };
 use ooxml_drawingml::source;
-use ooxml_drawingml::text::{Capitals, TextBody as SourceBody};
+use ooxml_drawingml::text::{Capitals, Kern, TextBody as SourceBody};
 use ooxml_drawingml::tree::Node;
 use ooxml_opc::Package;
 use ooxml_slides_layout::chart::ChartScope;
@@ -91,9 +91,10 @@ impl Resolve for SlideChart<'_> {
         let mut body = self.lowering.fitting.drawable(&self.scope.text(rich), self.layer);
         for paragraph in &mut body.paragraphs {
             paragraph.properties.alignment = Some(align.to_owned());
-            // the chart's layout measured the letters typed
+            // the chart's layout measured the letters typed, at their face's own advances
             for run in &mut paragraph.runs {
                 run.properties.capitals = Capitals::None;
+                run.properties.kern = Kern::Always;
             }
         }
         body.properties = chart_text_body();

@@ -11,7 +11,8 @@
 //! table that changed is laid out, and only on a slide that has such an icon.
 //!
 //! A bond that named no cell before the edit (a person deleted the row in PowerPoint) stays as it is,
-//! for `check` to name, until the edit gives a row that id again.
+//! for `check` to name, until the edit gives a row that id again. A new icon the edit left to its cell
+//! ([`Working::leaves_to_cell`]) is put there too, and not told: the edit's reply lists it as new.
 //!
 //! Must not: lay a table out, or know which tool made the edit.
 
@@ -70,7 +71,8 @@ impl Tied {
     }
 }
 
-fn close(frame: Frame, (x, y): (i64, i64)) -> bool {
+/// Whether the left and top of `frame` are `(x, y)`, as far as anybody sees.
+pub(crate) fn close(frame: Frame, (x, y): (i64, i64)) -> bool {
     (frame.0 - x).abs() <= SAME && (frame.1 - y).abs() <= SAME
 }
 
@@ -184,6 +186,7 @@ pub(crate) fn follow(working: &mut Working, measuring: Measuring<'_>) -> Result<
     let mut told = Vec::new();
     for touched in working.slides_touched()? {
         let (slide, part) = (&touched.slide, touched.slide.part.as_str());
+        let at = (slide, measuring);
         let was = working.deck().package().tree(part).ok().flatten();
         // (a slide the edit made stands for itself before it)
         let new = was.is_none();
@@ -197,21 +200,42 @@ pub(crate) fn follow(working: &mut Working, measuring: Measuring<'_>) -> Result<
         if any_bond(tree.root()) {
             let deck = working.deck_now()?;
             let before = if new { deck.clone() } else { working.deck().clone() };
-            let sheets = (Shapes::of(&before, part), Shapes::of(&deck, part));
-            let (Ok(was), Ok(now)) = (&sheets.0, &sheets.1) else {
-                continue;
-            };
-            let (was, now) = (
-                Side::of((&before, slide), was, measuring),
-                Side::of((&deck, slide), now, measuring),
-            );
-            if let (Some(was), Some(now)) = (was, now) {
-                let edited = Edited { was, now, measuring };
-                told.extend(edited.follow(working, (new, touched.anew))?);
-            }
+            told.extend(kept(working, at, (&before, &deck), (new, touched.anew, None))?);
+        }
+        let left = working.left_to_cells(part);
+        if !left.is_empty() {
+            // (each stands for itself before the edit)
+            let deck = working.deck_now()?;
+            kept(working, at, (&deck, &deck), (true, false, Some(&left)))?;
         }
     }
     Ok(told)
+}
+
+/// How a slide is looked at: whether the edit made it, whether it may have laid its text out otherwise,
+/// and which of its icons alone are kept with their cells.
+type How<'h> = (bool, bool, Option<&'h BTreeSet<String>>);
+
+/// The icons of `slide`, as `before` and `deck`, the deck now, have it, kept with their cells.
+///
+/// # Errors
+/// As [`Working::tree`].
+fn kept(
+    working: &mut Working,
+    (slide, measuring): (&SlideEntry, Measuring<'_>),
+    (before, deck): (&Deck, &Deck),
+    how: How<'_>,
+) -> Result<Vec<Followed>, ToolError> {
+    let sheets = (Shapes::of(before, &slide.part), Shapes::of(deck, &slide.part));
+    let (Ok(was), Ok(now)) = (&sheets.0, &sheets.1) else {
+        return Ok(Vec::new());
+    };
+    let was = Side::of((before, slide), was, measuring);
+    let (Some(was), Some(now)) = (was, Side::of((deck, slide), now, measuring)) else {
+        return Ok(Vec::new());
+    };
+    let edited = Edited { was, now, measuring };
+    edited.follow(working, how)
 }
 
 /// A slide before and after an edit.
@@ -235,13 +259,15 @@ enum Outcome {
 type Pair<'i> = (&'i Tied, &'i Tied);
 
 impl Edited<'_, '_> {
-    /// The icons as their tables now have them; on a slide the edit made (`new`), and one whose text it
-    /// may have laid out otherwise (`anew`), those of every table.
-    fn follow(&self, working: &mut Working, (new, anew): (bool, bool)) -> Result<Vec<Followed>, ToolError> {
+    /// The icons (`only` these, where given) as their tables now have them; on a slide the edit made
+    /// (`new`), and one whose text it may have laid out otherwise (`anew`), those of every table.
+    fn follow(&self, working: &mut Working, (new, anew, only): How<'_>) -> Result<Vec<Followed>, ToolError> {
         let (mut told, part) = (Vec::new(), &self.was.slide.part);
-        let tables: BTreeSet<u64> = self.was.icons.iter().map(|icon| icon.bond.table).collect();
+        let meant = |icon: &&Tied| only.is_none_or(|only| only.contains(&icon.local));
+        let icons = || self.was.icons.iter().filter(meant);
+        let tables: BTreeSet<u64> = icons().map(|icon| icon.bond.table).collect();
         for id in tables {
-            let icons = self.was.icons.iter().filter(|icon| icon.bond.table == id);
+            let icons = icons().filter(|icon| icon.bond.table == id);
             // (one the edit deleted, or tied itself, is its own)
             let own = |icon: &Tied| {
                 self.now

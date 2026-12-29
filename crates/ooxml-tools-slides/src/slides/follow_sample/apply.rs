@@ -6,7 +6,8 @@
 //! (`renumber_copy`), every connector glue taken off, a placeholder going to another layout
 //! made a plain shape in its box (`_drop_placeholder`, `_write_frame`), put just above the
 //! copy's shape named as the nearest shape below it on the sample, else at the bottom
-//! (`_add`).
+//! (`_add`); an icon tied to a table's cell on the sample tied to the copy's own ([`tied`]), which
+//! puts it in its row there.
 //!
 //! Must not: decide what follows (the engine and the pair do), or word the reply.
 
@@ -15,16 +16,17 @@ use crate::edit::Working;
 use crate::shapes::arrange::delete::let_go;
 use crate::shapes::glued::raw_ids_within;
 use ooxml_schema::orders::local::{SHAPE, SHAPE_PROPERTIES, XFRM};
-use ooxml_slides::copies::{renumbered, shape_count};
+use ooxml_slides::cell_bond::{with_bond, CellBond};
+use ooxml_slides::copies::{new_ids, renumbered_beside, shape_count};
 use ooxml_slides::matching::Frame;
-use ooxml_slides::reshape::{node_path, with_shape};
+use ooxml_slides::reshape::{node_path, shape_at, with_shape};
 use ooxml_slides::{LedgerKey, ShapeIndex, SlideEntry};
 use ooxml_tools::ToolError;
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, local};
 use ooxml_xml::{Children, Element, Node};
 use serde_json::{json, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 /// DrawingML's namespace.
@@ -108,9 +110,15 @@ pub(super) fn apply(working: &mut Working, entry: &SlideEntry, plan: Plan) -> Re
     }
     working.put(part, tree.with_root(root));
     let mut added = Added::default();
-    for add in plan.adds {
+    // (a table and its icons that come together stay tied)
+    let (mut drawn, mut beside) = (Vec::new(), HashMap::new());
+    for add in &plan.adds {
         let ids = working.new_shape_ids(&key, part, shape_count(&add.element))?;
-        let mut copy = without_glue(&renumbered(&add.element, &ids));
+        beside.extend(new_ids(&add.element, &ids));
+        drawn.push(ids);
+    }
+    for (add, ids) in plan.adds.into_iter().zip(drawn) {
+        let mut copy = without_glue(&renumbered_beside(&add.element, &ids, &beside));
         let (mut theirs, mut mine) = (Vec::new(), Vec::new());
         shape_ids(&add.element, &mut theirs);
         shape_ids(&copy, &mut mine);
@@ -120,6 +128,13 @@ pub(super) fn apply(working: &mut Working, entry: &SlideEntry, plan: Plan) -> Re
             copy = loose(&copy, frame);
         }
         let tree = working.tree(part)?;
+        if CellBond::of(&copy).is_none() {
+            let bond = CellBond::of(&add.element);
+            copy = bond.and_then(|bond| tied(tree.root(), &copy, bond)).unwrap_or(copy);
+        }
+        if let (Some(_), Some(id)) = (CellBond::of(&copy), ids.first()) {
+            working.leaves_to_cell(part, &id.to_string());
+        }
         let root = placed(tree.root(), copy, &add.below);
         working.put(part, tree.with_root(Arc::new(root)));
         added.said.push(json!({
@@ -129,6 +144,28 @@ pub(super) fn apply(working: &mut Working, entry: &SlideEntry, plan: Plan) -> Re
         }));
     }
     Ok(added)
+}
+
+/// `icon`, new on the slide `root`, tied by `bond`, the sample's, to the cell of the slide's own table that
+/// has its ids (a duplicated slide keeps them), where the two stand; `None` where it has none.
+fn tied(root: &Element, icon: &Element, bond: CellBond) -> Option<Element> {
+    let index = ShapeIndex::of_part(root);
+    let cell = bond.cell(root, &index)?;
+    let table = shape_at(root, &index.find(&cell.table)?.path)?;
+    let (at, table_at) = (offset(icon)?, offset(table)?);
+    with_bond(icon, Some(&CellBond { at, table_at, ..bond }))
+}
+
+/// The left and top `shape` states, EMU.
+fn offset(shape: &Element) -> Option<(i64, i64)> {
+    let holder = match local(shape) {
+        "graphicFrame" => shape,
+        "grpSp" => child(shape, "grpSpPr")?,
+        _ => child(shape, "spPr")?,
+    };
+    let offset = child(child(holder, "xfrm")?, "off")?;
+    let side = |name: &str| attr(offset, name)?.parse::<i64>().ok();
+    Some((side("x")?, side("y")?))
 }
 
 /// The shape tree's children, and `root` with them replaced by `nodes`.

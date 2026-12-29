@@ -200,7 +200,7 @@ id, `$page/notes` the notes. A picture placed in a placeholder keeps its address
 | `ppt_edit_table`, `ppt_set_text` | `row_changes`; what `fit_rows` set (`fit`); `frame_h` from and to, where rows changed it |
 | `ppt_add_shape`, `ppt_add_connector` | `heights` of `fit_height`, the `boxes` of a `path`, the member of a group an end was `joined` to |
 | `ppt_set_shape`, `ppt_add_picture` | a box that is not as sent; a picture's `native_px` where it is not in its proportions; of `items`, one entry for each with news, by its place in the call (`item`), with the `tile` and `icon` of a group that has no ref |
-| `ppt_arrange` | the `boxes` that moved (`align`, `distribute`, `flow`); a grid's `cell`, `columns` or `rows`, and the boxes of what does not fill its cell; the `area` where the call gave none |
+| `ppt_arrange` | the `boxes` that moved (`align`, `distribute`, `flow`); with a table's row as `to` the `cells` each shape is tied to, and what is `not_tied`; a grid's `cell`, `columns` or `rows`, and the boxes of what does not fill its cell; the `area` where the call gave none |
 | `ppt_manage_slides`, `ppt_edit_master` | an import's layout, theme and lost links, the placeholders kept, a new layout's name and `shapes`, the slides `moved` off a deleted one |
 | `edit_smartart`, `set_properties` | the `nodes` after one was added or removed; what `clear` took out (`cleared`) |
 | `edit_chart` | with `from`, what the source gave: a new chart's `categories`, `series` and `blank_points`; of a series its `values`, and its `name` where the call gave none. `matched`, what the chart calls a series or a category the call named by number or in other letters (`{"category 3": "August"}`). What the library made of the call: the end of an axis it left out (`scales`; null: automatic), the format of labels given none (`number_formats`), the look of a series drawn as another kind, a colour the chart writes otherwise (`tx2` for `Text 2`), the points that kept their own (`series_format`). And what a series took besides, its place on the `second_axis` or `data_labels`, or lost (`gone`: `{"second_axis": ["South"]}`, `{"point_labels": ["North"]}`) |
@@ -812,7 +812,8 @@ of its own rows (`first_row` is the table row of the page's first source row):
 `ppt_set_shape` and `ppt_format_text` take `targets`, a list: the item's change for each of
 them, all or none. (`ppt_set_shape`'s definition shows `targets` alone, one shape a list of
 one; a call with `target` is still read. `ppt_format_text` shows both.) `ppt_arrange` makes `count` copies of its targets (at most 200
-a call), copy k offset by k times `dx`, `dy`, and moves shapes with `move`:
+a call), copy k offset by k times `dx`, `dy`, and moves shapes with `move` (a table and its icons
+copied in one call stay tied):
 
 ```json
 {"items": [{"targets": ["256.3", "256.9", "256.14"], "fill": "F4B183"}]}

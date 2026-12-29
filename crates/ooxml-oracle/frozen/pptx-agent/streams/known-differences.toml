@@ -2864,3 +2864,312 @@ tool = "ppt_read_slides"
 at = 4
 fields = ["result.data[11].table.column_x[0]", "result.data[11].table.column_x[1]", "result.data[11].table.column_x[2]", "result.data[11].table.column_x[3]", "result.data[11].table.row_y[0]", "result.data[11].table.row_y[1]", "result.data[11].table.row_y[2]", "result.data[11].table.row_y[3]", "result.data[11].table.row_y[4]"]
 cause = "round 84 (decision table-places-2026-12-29): geometry gives where each row of the table begins and the last ends, as drawn, and each column (row_y, column_x), points on the slide; 0.1 gave its size only"
+
+# round 85, lane lines (text-eighths-2026-12-29): a text's width in whole eighths of a point, and what is told from it. Each
+# case with its exact fields; no overflow, collision or line count is another.
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_check_snapshot"
+case = "test_check_snapshot::test_a_check_on_a_snapshot_reports_what_the_check_on_the_deck_does[in-process-default]#1"
+tool = "check"
+at = 2
+fields = ["result.data.collisions[1].area", "result.data.collisions[4].area"]
+cause = "round 85 (decision text-eighths-2026-12-29): how far over another it lies of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_check_snapshot"
+case = "test_check_snapshot::test_a_check_on_a_snapshot_reports_what_the_check_on_the_deck_does[in-process-default]#2"
+tool = "batch"
+at = 2
+fields = ["result.data.ops[0].data.collisions[1].area", "result.data.ops[0].data.collisions[4].area"]
+cause = "round 85 (decision text-eighths-2026-12-29): how far over another it lies of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_check_snapshot"
+case = "test_check_snapshot::test_a_check_on_a_snapshot_reports_what_the_check_on_the_deck_does[in-process-everything]#1"
+tool = "check"
+at = 2
+fields = ["result.data.collisions[1].area", "result.data.collisions[4].area", "result.data.facts[0].design.empty[1].box.w", "result.data.facts[0].design.empty[1].box.x", "result.data.facts[0].wrap_margins[0].margin", "result.data.facts[1].design.empty[1].box.w", "result.data.facts[1].design.empty[1].box.x", "result.data.facts[1].wrap_margins[0].margin"]
+cause = "round 85 (decision text-eighths-2026-12-29): how far over another it lies and the empty room beside it and what is left of a line of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_check_snapshot"
+case = "test_check_snapshot::test_a_check_on_a_snapshot_reports_what_the_check_on_the_deck_does[in-process-everything]#2"
+tool = "batch"
+at = 2
+fields = ["result.data.ops[0].data.collisions[1].area", "result.data.ops[0].data.collisions[4].area", "result.data.ops[0].data.facts[0].design.empty[1].box.w", "result.data.ops[0].data.facts[0].design.empty[1].box.x", "result.data.ops[0].data.facts[0].wrap_margins[0].margin", "result.data.ops[0].data.facts[1].design.empty[1].box.w", "result.data.ops[0].data.facts[1].design.empty[1].box.x", "result.data.ops[0].data.facts[1].wrap_margins[0].margin"]
+cause = "round 85 (decision text-eighths-2026-12-29): how far over another it lies and the empty room beside it and what is left of a line of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_check_snapshot"
+case = "test_check_snapshot::test_a_check_on_a_snapshot_reports_what_the_check_on_the_deck_does[workers-default]#1"
+tool = "check"
+at = 2
+fields = ["result.data.collisions[1].area", "result.data.collisions[4].area"]
+cause = "round 85 (decision text-eighths-2026-12-29): how far over another it lies of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_check_snapshot"
+case = "test_check_snapshot::test_a_check_on_a_snapshot_reports_what_the_check_on_the_deck_does[workers-default]#2"
+tool = "batch"
+at = 2
+fields = ["result.data.ops[0].data.collisions[1].area", "result.data.ops[0].data.collisions[4].area"]
+cause = "round 85 (decision text-eighths-2026-12-29): how far over another it lies of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_check_snapshot"
+case = "test_check_snapshot::test_a_check_on_a_snapshot_reports_what_the_check_on_the_deck_does[workers-everything]#1"
+tool = "check"
+at = 2
+fields = ["result.data.collisions[1].area", "result.data.collisions[4].area", "result.data.facts[0].design.empty[1].box.w", "result.data.facts[0].design.empty[1].box.x", "result.data.facts[0].wrap_margins[0].margin", "result.data.facts[1].design.empty[1].box.w", "result.data.facts[1].design.empty[1].box.x", "result.data.facts[1].wrap_margins[0].margin"]
+cause = "round 85 (decision text-eighths-2026-12-29): how far over another it lies and the empty room beside it and what is left of a line of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_check_snapshot"
+case = "test_check_snapshot::test_a_check_on_a_snapshot_reports_what_the_check_on_the_deck_does[workers-everything]#2"
+tool = "batch"
+at = 2
+fields = ["result.data.ops[0].data.collisions[1].area", "result.data.ops[0].data.collisions[4].area", "result.data.ops[0].data.facts[0].design.empty[1].box.w", "result.data.ops[0].data.facts[0].design.empty[1].box.x", "result.data.ops[0].data.facts[0].wrap_margins[0].margin", "result.data.ops[0].data.facts[1].design.empty[1].box.w", "result.data.ops[0].data.facts[1].design.empty[1].box.x", "result.data.ops[0].data.facts[1].wrap_margins[0].margin"]
+cause = "round 85 (decision text-eighths-2026-12-29): how far over another it lies and the empty room beside it and what is left of a line of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_design_facts"
+case = "test_design_facts::test_check_reports_facts_and_design#1"
+tool = "check"
+at = 2
+fields = ["result.data.facts[0].wrap_margins[0].margin"]
+cause = "round 85 (decision text-eighths-2026-12-29): what is left of a line of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_empty_paragraphs"
+case = "test_empty_paragraphs::test_applying_the_fixes_leaves_nothing_and_keeps_the_text_and_its_formatting#1"
+tool = "ppt_set_text"
+at = 3
+fields = ["result.checks.collisions[0].area"]
+cause = "round 85 (decision text-eighths-2026-12-29): how far over another it lies of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_empty_paragraphs"
+case = "test_empty_paragraphs::test_only_on_request_and_only_on_the_slides_asked_for#1"
+tool = "check"
+at = 2
+fields = ["result.data.collisions[0].area"]
+cause = "round 85 (decision text-eighths-2026-12-29): how far over another it lies of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[m1]#1"
+tool = "check"
+at = 5
+fields = ["result.data.facts[0].design.empty[0].box.w", "result.data.facts[0].design.empty[0].box.x", "result.data.facts[0].design.empty[1].box.w", "result.data.facts[0].design.empty[2].box.w", "result.data.facts[0].wrap_margins[0].margin"]
+cause = "round 85 (decision text-eighths-2026-12-29): the empty room beside it and what is left of a line of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[o1]#1"
+tool = "check"
+at = 5
+fields = ["result.data.facts[0].wrap_margins[0].margin"]
+cause = "round 85 (decision text-eighths-2026-12-29): what is left of a line of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p3]#1"
+tool = "ppt_add_shape"
+at = 4
+fields = ["result.data.measured[0].margin_to_wrap", "result.data.measured[0].widest"]
+cause = "round 85 (decision text-eighths-2026-12-29): the width and what is left of the line of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p4]#1"
+tool = "ppt_add_shape"
+at = 3
+fields = ["result.data.measured[0].margin_to_wrap", "result.data.measured[0].widest", "result.data.measured[1].margin_to_wrap", "result.data.measured[1].widest"]
+cause = "round 85 (decision text-eighths-2026-12-29): the width and what is left of the line of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p7]#1"
+tool = "ppt_add_shape"
+at = 3
+fields = ["result.data.measured[0].margin_to_wrap", "result.data.measured[0].widest"]
+cause = "round 85 (decision text-eighths-2026-12-29): the width and what is left of the line of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p7]#1"
+tool = "check"
+at = 6
+fields = ["result.data.facts[0].design.empty[0].box.w", "result.data.facts[0].design.empty[0].box.x", "result.data.facts[0].wrap_margins[0].margin"]
+cause = "round 85 (decision text-eighths-2026-12-29): the empty room beside it and what is left of a line of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p8]#1"
+tool = "check"
+at = 5
+fields = ["result.data.facts[0].wrap_margins[0].margin"]
+cause = "round 85 (decision text-eighths-2026-12-29): what is left of a line of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_group"
+case = "test_group::test_what_is_measured_of_a_slide_is_measured_once_per_shape_grouped_or_not#1"
+tool = "check"
+at = 2
+fields = ["result.data.collisions[0].area", "result.data.collisions[1].area", "result.data.facts[0].design.empty[1].box.w", "result.data.facts[0].design.empty[1].box.x", "result.data.facts[0].wrap_margins[0].margin"]
+cause = "round 85 (decision text-eighths-2026-12-29): how far over another it lies and the empty room beside it and what is left of a line of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_group"
+case = "test_group::test_what_is_measured_of_a_slide_is_measured_once_per_shape_grouped_or_not#2"
+tool = "check"
+at = 2
+fields = ["result.data.collisions[0].area", "result.data.collisions[1].area", "result.data.facts[0].design.empty[1].box.w", "result.data.facts[0].design.empty[1].box.x", "result.data.facts[0].wrap_margins[0].margin"]
+cause = "round 85 (decision text-eighths-2026-12-29): how far over another it lies and the empty room beside it and what is left of a line of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_set_layout"
+case = "test_set_layout::test_the_tool_reports_orphans_and_dropped_boxes#1"
+tool = "ppt_manage_slides"
+at = 2
+fields = ["result.checks.collisions[0].area"]
+cause = "round 85 (decision text-eighths-2026-12-29): how far over another it lies of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_tools"
+case = "test_tools::test_measure_then_build_agree#1"
+tool = "ppt_add_shape"
+at = 5
+fields = ["result.data.measured[0].margin_to_wrap", "result.data.measured[0].widest"]
+cause = "round 85 (decision text-eighths-2026-12-29): the width and what is left of the line of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_tools"
+case = "test_tools::test_measuring_checks_a_height_measures_like_a_shape_and_needs_text#1"
+tool = "ppt_add_shape"
+at = 3
+fields = ["result.data.measured[0].margin_to_wrap", "result.data.measured[0].widest", "result.data.measured[1].margin_to_wrap", "result.data.measured[1].widest"]
+cause = "round 85 (decision text-eighths-2026-12-29): the width and what is left of the line of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_tools"
+case = "test_tools::test_arrange_grid_in_a_box_keeps_pictures_aspect_and_reports_boxes#1"
+tool = "ppt_arrange"
+at = 7
+fields = ["result.checks.collisions[1].area"]
+cause = "round 85 (decision text-eighths-2026-12-29): how far over another it lies of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_tools"
+case = "test_tools::test_arrange_flow_wraps_shapes_at_their_size#1"
+tool = "ppt_arrange"
+at = 4
+fields = ["result.checks.collisions[1].area"]
+cause = "round 85 (decision text-eighths-2026-12-29): how far over another it lies of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_tools"
+case = "test_tools::test_save_lists_the_fit_and_collision_facts_left_as_facts_not_a_refusal#1"
+tool = "ppt_add_shape"
+at = 4
+fields = ["result.checks.collisions[0].area"]
+cause = "round 85 (decision text-eighths-2026-12-29): how far over another it lies of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_tools"
+case = "test_tools::test_save_lists_the_fit_and_collision_facts_left_as_facts_not_a_refusal#1"
+tool = "check"
+at = 5
+fields = ["result.data.collisions[0].area"]
+cause = "round 85 (decision text-eighths-2026-12-29): how far over another it lies of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_tools"
+case = "test_tools::test_save_lists_the_fit_and_collision_facts_left_as_facts_not_a_refusal#1"
+tool = "save_document"
+at = 6
+fields = ["result.data.unresolved.collisions[0].area"]
+cause = "round 85 (decision text-eighths-2026-12-29): how far over another it lies of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_tools"
+case = "test_tools::test_text_and_paragraphs_that_say_the_same_use_the_paragraphs#1"
+tool = "ppt_add_shape"
+at = 4
+fields = ["result.data.measured[0].margin_to_wrap", "result.data.measured[0].widest"]
+cause = "round 85 (decision text-eighths-2026-12-29): the width and what is left of the line of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_touched"
+case = "test_touched::test_a_copy_reports_what_it_made_never_what_it_read#1"
+tool = "ppt_arrange"
+at = 2
+fields = ["result.checks.collisions[0].area"]
+cause = "round 85 (decision text-eighths-2026-12-29): how far over another it lies of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_touched"
+case = "test_touched::test_a_copy_reports_what_it_made_never_what_it_read#1"
+tool = "ppt_add_shape"
+at = 3
+fields = ["result.data.measured[0].margin_to_wrap", "result.data.measured[0].widest"]
+cause = "round 85 (decision text-eighths-2026-12-29): the width and what is left of the line of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_touched"
+case = "test_touched::test_shapes_grouped_reordered_and_deleted#1"
+tool = "ppt_add_shape"
+at = 2
+fields = ["result.checks.collisions[1].area"]
+cause = "round 85 (decision text-eighths-2026-12-29): how far over another it lies of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_touched"
+case = "test_touched::test_shapes_grouped_reordered_and_deleted#1"
+tool = "ppt_arrange"
+at = 3
+fields = ["result.checks.collisions[0].area"]
+cause = "round 85 (decision text-eighths-2026-12-29): how far over another it lies of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "tests/test_touched"
+case = "test_touched::test_shapes_grouped_reordered_and_deleted#1"
+tool = "ppt_arrange"
+at = 4
+fields = ["result.checks.collisions[0].area"]
+cause = "round 85 (decision text-eighths-2026-12-29): how far over another it lies of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"

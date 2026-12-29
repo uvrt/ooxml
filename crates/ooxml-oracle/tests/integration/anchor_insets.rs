@@ -200,7 +200,7 @@ fn slide_text_says_it_takes_no_ligature_and_joined_scripts_keep_theirs() {
     let latin = drawn(&deck(&shape(2, "rect", "", body, &paragraph("titan office", 18))));
     assert_eq!(latin.matches("<text ").count(), 1);
     assert_eq!(
-        latin.matches(r#"style="font-variant-ligatures:none""#).count(),
+        latin.matches(r#"style="font-variant-ligatures:none"#).count(),
         1,
         "{latin}"
     );

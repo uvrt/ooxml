@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
 use super::*;
-use crate::copies::renumbered;
+use crate::copies::{new_ids, renumbered, renumbered_beside};
 use crate::table::grid_ids::tests::numbered;
 use ooxml_xml::{parse, Limits};
 
@@ -119,4 +119,10 @@ fn a_copy_without_its_table_loses_the_bond_and_one_with_it_names_the_tables_copy
     let both = copy(&[table(4), icon(&said)], &[20, 21, 22]);
     let said = said.replace(r#"icon="9" table="4""#, r#"icon="22" table="21""#);
     assert!(both.contains(&said), "{both}");
+    // (copied beside it, not in one group)
+    let table = element(&table(4).replacen("<p:graphicFrame>", &format!("<p:graphicFrame {NS}>"), 1));
+    let beside = new_ids(&table, &[31]);
+    let icon = renumbered_beside(&element(&icon(SAID)), &[30], &beside);
+    let bond = CellBond::of(&icon).map(|bond| bond.table);
+    assert_eq!(bond, Some(31));
 }

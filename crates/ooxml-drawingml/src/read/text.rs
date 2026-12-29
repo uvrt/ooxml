@@ -230,6 +230,7 @@ pub fn run_properties(r: Option<a::RunProperties<'_>>) -> Option<RunProperties> 
         baseline: r.baseline().map(|b| b / 1000.0),
         capitals: r.capitals().and_then(capitals),
         spacing: r.spacing().map(|s| s / 100.0),
+        kern: r.kern().map(|k| k / 100.0),
         size: r.size().map(|s| s / 100.0),
         latin: face(r.latin()),
         east_asian: face(r.east_asian()),
