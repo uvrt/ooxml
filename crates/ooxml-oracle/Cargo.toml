@@ -14,15 +14,11 @@ ooxml-fonts = { workspace = true, features = ["testing"] }
 ooxml-text.workspace = true
 ooxml-zip.workspace = true
 ooxml-derive.workspace = true
-ooxml-word-model.workspace = true
-ooxml-word-edit.workspace = true
 ooxml-store.workspace = true
 ooxml-tools.workspace = true
-ooxml-tools-word.workspace = true
 ooxml-session.workspace = true
-ooxml-session-word.workspace = true
+# The formats it holds are the features' below.
 ooxml-host.workspace = true
-ooxml-word-layout.workspace = true
 ooxml-colour.workspace = true
 ooxml-drawingml.workspace = true
 ooxml-chart.workspace = true
@@ -33,23 +29,56 @@ ooxml-metafile.workspace = true
 ooxml-render.workspace = true
 ooxml-scene.workspace = true
 ooxml-raster.workspace = true
-ooxml-word-pages.workspace = true
 ooxml-markdown.workspace = true
+# In every build: the chart tools of each format read a chart's workbook with it.
 ooxml-sheets.workspace = true
-ooxml-tools-sheets.workspace = true
-ooxml-slides.workspace = true
-ooxml-slides-layout.workspace = true
-ooxml-slides-render.workspace = true
 tiny-skia.workspace = true
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 regex.workspace = true
 fancy-regex.workspace = true
 flate2.workspace = true
+# One format's (the features below).
+ooxml-session-slides = { workspace = true, optional = true }
+ooxml-slides = { workspace = true, optional = true }
+ooxml-slides-layout = { workspace = true, optional = true }
+ooxml-slides-render = { workspace = true, optional = true }
+ooxml-tools-slides = { workspace = true, optional = true }
+ooxml-session-word = { workspace = true, optional = true }
+ooxml-tools-word = { workspace = true, optional = true }
+ooxml-word-edit = { workspace = true, optional = true }
+ooxml-word-layout = { workspace = true, optional = true }
+ooxml-word-model = { workspace = true, optional = true }
+ooxml-word-pages = { workspace = true, optional = true }
+ooxml-session-sheets = { workspace = true, optional = true }
+ooxml-tools-sheets = { workspace = true, optional = true }
 
-[dev-dependencies]
-ooxml-session-slides.workspace = true
-ooxml-session-sheets.workspace = true
-ooxml-tools-slides.workspace = true
+[features]
+# The formats whose tests and programs are compiled: all of them, but in a build for the work on
+# one (README.md, "Building one format").  The module lists say which module is which format's
+# (src/lib.rs, src/bin/ooxml-oracle/main.rs, tests/integration/main.rs).
+default = ["slides", "word", "sheets"]
+slides = [
+    "ooxml-host/slides",
+    "dep:ooxml-session-slides",
+    "dep:ooxml-slides",
+    "dep:ooxml-slides-layout",
+    "dep:ooxml-slides-render",
+    "dep:ooxml-tools-slides",
+]
+word = [
+    "ooxml-host/word",
+    "dep:ooxml-session-word",
+    "dep:ooxml-tools-word",
+    "dep:ooxml-word-edit",
+    "dep:ooxml-word-layout",
+    "dep:ooxml-word-model",
+    "dep:ooxml-word-pages",
+]
+sheets = ["ooxml-host/sheets", "dep:ooxml-session-sheets", "dep:ooxml-tools-sheets"]
+
+[[example]]
+name = "host_call_bench"
+required-features = ["slides", "word", "sheets"]
 
 [lints]
 workspace = true

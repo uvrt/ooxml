@@ -1,7 +1,8 @@
 name: Rust
 
 # The Rust workspace (crates/) and its Python module ooxml-core (python/ooxml-core):
-# - `lint`: cargo fmt --check, cargo clippy -D warnings; `test`: cargo test --workspace in
+# - `lint`: cargo fmt --check, cargo clippy -D warnings, of the workspace and of each format
+#   alone; `test`: cargo test --workspace in
 #   four shards, running beside each other; each with a build cache; `replay`:
 #   the host replay of every case (release);
 # - `test-aarch64`: `test`'s shards on Linux aarch64, which releases ship a wheel for (NEON code,
@@ -114,6 +115,13 @@ jobs:
         run: cargo fmt --all --check
       - name: cargo clippy -D warnings
         run: cargo clippy --workspace --all-targets -- -D warnings
+      # Every other job builds all formats together, so only this step sees a use of one format in
+      # another's module (README.md, "Building one format").
+      - name: Each format alone compiles
+        run: |
+          for format in slides word sheets; do
+            cargo clippy -p ooxml-host -p ooxml-oracle --all-targets --no-default-features --features "$format" -- -D warnings
+          done
       # The fuzz job runs nightly; a pull request that changes its targets or their crates
       # checks here that they still build (without the coverage instrumentation).
       - name: The fuzz targets build

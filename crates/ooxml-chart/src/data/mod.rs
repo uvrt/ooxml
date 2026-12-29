@@ -47,7 +47,7 @@ pub(crate) use look::{axis_named, axis_named_at};
 pub use references::{series_elements, series_indices, series_references, Reference, SeriesReferences};
 pub use serial::iso_of_serial;
 pub(crate) use shows::outlined_apart;
-pub use shows::{point_colour, series_plots, series_shows, shown_as_percentages, Shows};
+pub use shows::{labelled, point_colour, second_axis, series_plots, series_shows, shown_as_percentages, Shows};
 pub use source::{decode_number, Point, Unreadable};
 
 use crate::model::{AXIS_ELEMENTS, CHART_GROUP_ELEMENTS};

@@ -1,9 +1,10 @@
 //! What a deck's batch answers (made-up batches, `../data/batch-replies/`): whole, with
 //! `detail: "full"`, as v2026.12.28.2 answered (`batches.json`, each reply in `<batch>.json`,
-//! character by character: `every_tool` holds an op of each of the 15 tools with a short form, the
+//! character by character: `every_tool` holds an op of each of the 15 tools with a short form,
+//! `charts` one of each action of `edit_chart`, `checked` checks before and after its last change, the
 //! others one that failed, was refused, was not run or changed nothing, and tools without one);
 //! and short, by default (decision short-batch-replies-2026-12-29): every short reply held to the whole
-//! one of the same batch, and what each tool tells in it (`short.json`).
+//! one of the same batch, and what each tool and the checks tell in it (`short.json`).
 //!
 //! A tool's whole answer that changes on purpose is recorded again with
 //! `BATCH_REPLIES_WRITE=1 cargo test -p ooxml-oracle --test integration slides_batch_replies`.
@@ -22,7 +23,7 @@ use ooxml_session_slides::SlidesFormat;
 use ooxml_tools::assets::Asset;
 use ooxml_tools::datasets::Dataset;
 use ooxml_tools::sources::Cell;
-use ooxml_tools::ToolResult;
+use ooxml_tools::{Limits, ToolResult, MAX_RESULT_CHARS};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -45,8 +46,8 @@ const PNG: &[u8] = include_bytes!("../../../ooxml-tools-slides/src/slides/draft-
 const ICON: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#333" d="M9 16 5 12l-1 1 5 6L21 8l-1-1z"/></svg>"##;
 
 /// The fields only a short reply has: a size or a count the whole answer tells in its summary, or
-/// not at all, and what a layout's slides share.
-const OWN: [&str; 10] = [
+/// not at all, what a layout's slides share, and what an edit of a chart did beside.
+const OWN: [&str; 15] = [
     "row_h",
     "frame_h",
     "rows_left_out",
@@ -57,6 +58,11 @@ const OWN: [&str; 10] = [
     "rows",
     "name",
     "layouts",
+    "matched",
+    "values",
+    "second_axis",
+    "data_labels",
+    "gone",
 ];
 
 /// A clock that stands still until something moves it.
@@ -88,11 +94,20 @@ impl AssetCatalogue for Slow {
     }
 }
 
-/// A host with both decks open, the picture, a dataset `d:depots` of three rows and the first
-/// slide of `d2` imported as s:258; the application's own tool `stamp_depot`.
+/// A host with both decks open, the picture, the datasets `d:depots` and `d:trips` (one value blank) of
+/// three rows and the first slide of `d2` imported as s:258; the application's own tool `stamp_depot`.
 fn session() -> HostSession {
+    session_of(MAX_RESULT_CHARS)
+}
+
+/// [`session`], whose replies are sent in at most `chars` characters.
+fn session_of(chars: usize) -> HostSession {
     let clock = Arc::new(Moved::default());
     let settings = HostSettings {
+        limits: Limits {
+            result_chars: chars,
+            ..Limits::DEFAULT
+        },
         assets: Some(Arc::new(Slow(Arc::clone(&clock)))),
         own_tools: vec!["stamp_depot".into()],
         batch_timeout: Duration::from_secs(60),
@@ -110,8 +125,19 @@ fn session() -> HostSession {
     let row = |name: &str, vans: i64| vec![Cell::Text(name.into()), Cell::Int(vans.to_string())];
     let rows = vec![row("North", 12), row("South", 9), row("East", 15)];
     let depots = Dataset::new(vec!["Depot".into(), "Vans".into()], rows).unwrap();
-    s.keep_datasets(vec![DatasetEntry::new("depots", Arc::new(depots), None)])
-        .unwrap();
+    let year = |name: &str, before: Cell, now: i64| vec![Cell::Text(name.into()), before, Cell::Int(now.to_string())];
+    let number = |n: i64| Cell::Int(n.to_string());
+    let rows = vec![
+        year("North", number(120), 140),
+        year("South", Cell::Blank, 121),
+        year("East", number(150), 166),
+    ];
+    let trips = Dataset::new(vec!["Depot".into(), "2025".into(), "2026".into()], rows).unwrap();
+    s.keep_datasets(vec![
+        DatasetEntry::new("depots", Arc::new(depots), None),
+        DatasetEntry::new("trips", Arc::new(trips), None),
+    ])
+    .unwrap();
     let import = json!({"doc": "d1", "action": "import", "source_doc": "d2", "slide": "s:256", "layout": "source"});
     assert_eq!(call(&s, "ppt_manage_slides", import)["created"], json!(["s:258"]));
     s
@@ -123,6 +149,24 @@ fn file(name: &str) -> PathBuf {
 
 fn read(name: &str) -> Value {
     serde_json::from_str(&std::fs::read_to_string(file(name)).unwrap()).unwrap()
+}
+
+/// A reply, `deep` in the file it is kept in: a field a line, and in its `data` an op a line.
+fn lines(value: &Value, name: &str, deep: usize) -> String {
+    let indent = " ".repeat(deep);
+    let within: Vec<String> = match value {
+        Value::Object(fields) if name == "data" => {
+            let line = |(name, value): (&String, &Value)| format!("{}: {}", json!(name), lines(value, name, deep + 1));
+            fields.iter().map(line).collect()
+        }
+        Value::Array(ops) if name == "ops" => ops.iter().map(Value::to_string).collect(),
+        _ => return value.to_string(),
+    };
+    let (open, close) = if value.is_array() { ('[', ']') } else { ('{', '}') };
+    format!(
+        "{open}\n{indent} {}\n{indent}{close}",
+        within.join(&format!(",\n{indent} "))
+    )
 }
 
 /// `batch` called with `case`'s ops, each `[tool, arguments]` on `d1`, whole or short.
@@ -190,12 +234,11 @@ fn held(name: &str, short: &Value, whole: &Value) {
         Value::Object(fields) if fields.is_empty() => Value::Null,
         value => value.clone(),
     };
-    for key in [
-        "ok", "doc", "version", "renamed", "warnings", "checks", "refs", "datasets",
-    ] {
+    for key in ["ok", "doc", "version", "renamed", "warnings", "refs", "datasets"] {
         assert_eq!(said(&short[key]), said(&whole[key]), "{name}: {key}");
     }
     let (told, all) = (&short["data"], &whole["data"]);
+    checks_held(name, &short["checks"], &whole["checks"], list(told, "ops"));
     for key in ["applied", "failed", "not_run"] {
         assert_eq!(told.get(key), all.get(key), "{name}: {key}");
     }
@@ -267,16 +310,59 @@ fn held(name: &str, short: &Value, whole: &Value) {
     assert!(entries.is_empty(), "{name}: {entries:?}");
 }
 
+/// The checks `short` tell each fact of `whole` once, here or in the ops of `ops` they name; they count the
+/// slides, say so where nothing was found, and have no field with nothing in it.
+fn checks_held(name: &str, short: &Value, whole: &Value, ops: &[Value]) {
+    if whole.get("slides").is_none() {
+        for (doc, whole) in whole.as_object().unwrap() {
+            checks_held(name, &short[doc], whole, ops);
+        }
+        return;
+    }
+    let by = list(short, "told_by_ops");
+    let by = Value::from_iter(ops.iter().filter(|entry| by.contains(&entry["op"])).cloned()).to_string();
+    let said = short.to_string();
+    let entries = |(_, value): (&String, &Value)| match value {
+        Value::Object(fields) => fields.values().filter_map(Value::as_array).flatten().cloned().collect(),
+        value => value.as_array().cloned().unwrap_or_default(),
+    };
+    let found = whole.as_object().unwrap().iter();
+    let found: Vec<Value> = found
+        .filter(|(field, _)| !["slides", "affects"].contains(&field.as_str()))
+        .flat_map(entries)
+        .collect();
+    for fact in &found {
+        let (here, there) = (said.contains(&fact.to_string()), by.contains(&fact.to_string()));
+        assert!(here != there, "{name}: {fact} once in {short}");
+    }
+    let slides = list(whole, "slides").len();
+    if slides == 0 && found.is_empty() {
+        assert!(short.is_null(), "{name}: {short}");
+        return;
+    }
+    assert_eq!(short["slides"], json!(slides), "{name}: {short}");
+    assert_eq!(short.get("found").is_some(), found.is_empty(), "{name}: {short}");
+    let empty = |value: &Value| *value == json!([]) || *value == json!({});
+    assert!(!short.as_object().unwrap().values().any(empty), "{name}: {short}");
+}
+
 #[test]
 fn a_batchs_whole_reply_is_as_it_was() {
     let write = std::env::var_os("BATCH_REPLIES_WRITE").is_some();
     for (name, case) in read("batches").as_object().unwrap() {
         let reply = batch(&session(), case, true).to_text(None);
-        if write {
-            let read: Value = serde_json::from_str(&reply).unwrap();
-            std::fs::write(file(name), format!("{read:#}\n")).unwrap();
+        let kept = || {
+            if file(name).exists() {
+                read(name).to_string()
+            } else {
+                String::new()
+            }
+        };
+        if write && kept() != reply {
+            let reply = lines(&serde_json::from_str(&reply).unwrap(), "data", 0);
+            std::fs::write(file(name), reply + "\n").unwrap();
         }
-        let kept = read(name).to_string();
+        let kept = kept();
         let same = reply.chars().zip(kept.chars()).take_while(|(a, b)| a == b).count();
         let near = |text: &str| -> String { text.chars().skip(same.saturating_sub(60)).take(160).collect() };
         assert!(
@@ -295,19 +381,58 @@ fn a_short_reply_leaves_out_only_what_it_may() {
     }
 }
 
-/// `short.json`: what each batch says, its data and the ids it created, changed and removed.
+/// `short.json`: what each batch says (its own ops, or those of a batch of `batches.json`): its data, the
+/// ids it created, changed and removed, and its checks where the case has any.
 #[test]
 fn a_short_reply_tells_what_its_calls_do_not_say() {
+    let batches = read("batches");
     for (name, case) in read("short").as_object().unwrap() {
-        let (short, _) = both(name, case);
-        let mut says = short["data"].clone();
+        let (short, _) = both(name, batches.get(name).unwrap_or(case));
+        if let Some(checks) = case.get("checks") {
+            assert_eq!(short["checks"], *checks, "{name}");
+        }
+        let (mut says, mut wanted) = (short["data"].clone(), case["says"].clone());
         for key in ["created", "changed", "removed"] {
             if let Some(ids) = short.get(key) {
                 says[key] = ids.clone();
             }
         }
-        assert_eq!(says, case["says"], "{name}: {short}");
+        // (an op told whole is held to the whole reply: that it is there is enough)
+        for entry in [&mut says, &mut wanted]
+            .map(|of| of["ops"].as_array_mut().unwrap())
+            .into_iter()
+            .flatten()
+        {
+            if entry.get("tool").is_some() {
+                *entry = json!({"op": entry["op"], "tool": entry["tool"]});
+            }
+        }
+        assert_eq!(says, wanted, "{name}: {short}");
     }
+}
+
+/// What the model reads of a reply too long to be sent has no data: the faults that a `check` in it
+/// tells are in its own checks then.
+#[test]
+fn a_fault_is_told_where_the_data_is_cut() {
+    let text = "Depot north opens an hour earlier from April, so its first tour leaves before seven";
+    let shape =
+        |n: i32| json!({"preset": "rect", "box": {"x": 60 + 130 * n, "y": 150, "w": 120, "h": 30}, "text": text});
+    let items: Vec<Value> = (0..6).map(shape).collect();
+    let case =
+        json!({"ops": [["ppt_add_shape", {"slide": "s:256", "items": items}], ["check", {"slides": ["s:256"]}]]});
+    let sent = |chars: usize| -> Value {
+        let reply = batch(&session_of(chars), &case, false);
+        serde_json::from_str(&reply.to_text(Some(chars))).unwrap()
+    };
+    let whole = sent(MAX_RESULT_CHARS);
+    assert_eq!(whole["checks"], json!({"slides": 1, "told_by_ops": [1]}));
+    let cut = sent(1_800);
+    assert!(cut["data"].is_null() && cut["truncated"].is_string(), "{cut}");
+    assert_eq!(
+        cut["checks"]["overflows"], whole["data"]["ops"][0]["data"]["overflows"],
+        "{cut}"
+    );
 }
 
 /// Of 45 stretched pictures of one op 40 are told, as in the whole reply.
@@ -323,10 +448,10 @@ fn of_many_pictures_in_one_op_forty_are_told() {
     assert_eq!((list(told, "items").len(), &told["items_left_out"]), (40, &json!(5)));
 }
 
-/// Sixteen slides with a table each: the batches whose replies said the table again for every op.
-/// What the model does not read is still the application's.
+/// Sixteen slides with a table and a chart each: the batches whose replies said the table or the chart again
+/// for every op. What the model does not read is still the application's.
 #[test]
-fn sixteen_tables_are_answered_in_few_characters() {
+fn sixteen_tables_and_charts_are_answered_in_few_characters() {
     let s = session();
     let ran = |tool: &str, of: &dyn Fn(usize) -> Value, most: usize| {
         let ops: Vec<Value> = (0..16).map(|n| json!([tool, of(n)])).collect();
@@ -340,7 +465,7 @@ fn sixteen_tables_are_answered_in_few_characters() {
         reply
     };
     let slide = |n| json!({"layout": "Title Only", "title": format!("Depot {n}"), "ref": format!("page{n}")});
-    ran("ppt_add_slide", &slide, 1_200);
+    ran("ppt_add_slide", &slide, 1_000);
     let row = |name: &str, n: usize| json!([name, n.to_string(), (12 * n).to_string()]);
     let table = |n| {
         let data = json!([
@@ -352,11 +477,12 @@ fn sixteen_tables_are_answered_in_few_characters() {
         ]);
         json!({"slide": format!("$page{n}"), "box": {"x": 60, "y": 130, "w": 600, "h": 300}, "data": data})
     };
-    let made = ran("ppt_add_table", &table, 1_500).app.whole.unwrap().created;
+    let made = ran("ppt_add_table", &table, 1_100).app.whole.unwrap().created;
     assert_eq!(made.len(), 16);
     let flags = |n: usize| json!({"target": made[n], "action": "set_flags", "flags": {"banded_rows": false}});
-    let whole = ran("ppt_edit_table", &flags, 500).app.whole.unwrap();
+    let whole = ran("ppt_edit_table", &flags, 200).app.whole.unwrap();
     assert_eq!(whole.changed, made);
+    assert_eq!(whole.checks["slides"].as_array().unwrap().len(), 16);
     assert!(
         whole.summary.contains(&format!("set_flags on table {}", made[4])),
         "{}",
@@ -364,5 +490,13 @@ fn sixteen_tables_are_answered_in_few_characters() {
     );
     assert_eq!(s.log().last().unwrap().summary, whole.summary);
     let cell = |n: usize| json!({"items": [{"target": format!("{}/cell1,1", made[n]), "text": n.to_string()}]});
-    ran("ppt_set_text", &cell, 500);
+    ran("ppt_set_text", &cell, 200);
+    let chart = |n| {
+        let data = json!([{"name": "Trips", "values": [12 + n, 14, 13]}]);
+        json!({"target": format!("$page{n}"), "action": "add", "chart_type": "column", "data": data,
+            "box": {"x": 60, "y": 300, "w": 600, "h": 200}, "categories": ["May", "June", "July"]})
+    };
+    let made = ran("edit_chart", &chart, 400).app.whole.unwrap().created;
+    let title = |n: usize| json!({"target": made[n], "action": "set_title", "text": format!("Trips {n}")});
+    ran("edit_chart", &title, 200);
 }

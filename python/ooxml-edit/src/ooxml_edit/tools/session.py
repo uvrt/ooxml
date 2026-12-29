@@ -138,7 +138,9 @@ class DocumentFormat:
     detect: Callable[[bytes, str], bool]
     #: Warning categories the library raises; collected into results, never printed.
     warnings: tuple[type[Warning], ...] = ()
-    #: The format's system-prompt fragment, appended after the shared one.
+    #: The format's system-prompt fragment, appended after the shared one: a
+    #: :class:`~.prompts.Fragment`, which prints each sentence where its tools are there, or a
+    #: plain string, printed as it is.
     prompt: str = ""
     #: The format's tools in the order they should get ``strict: true`` on Claude, whose
     #: per-request limits (20 tools, 24 optional parameters) allow only some: its most-used

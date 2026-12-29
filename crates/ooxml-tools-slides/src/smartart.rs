@@ -20,6 +20,7 @@ use crate::shapes::shape_at;
 use crate::text::Found;
 use ooxml_drawingml::diagram::{diagram_nodes, DiagramNode};
 use ooxml_drawingml::diagram_edit::{drawing_relationship, Diagram, DiagramEdit, DiagramError, Drawing};
+use ooxml_drawingml::text_edit::NewText;
 use ooxml_opc::release::release;
 use ooxml_opc::Package;
 use ooxml_slides::new_parts::default_language;
@@ -253,8 +254,8 @@ impl Opened {
 }
 
 /// The text of node `node` (numbered depth first, from 0) of the SmartArt in the frame
-/// `shape` set to `text` as `edit_smartart` sets it (`replace_text` in a SmartArt node, round
-/// 61): the data model written, the cached drawing patched or dropped.
+/// `shape` rewritten as `new` says (`replace_text` in a SmartArt node, round 61): the data model
+/// written, the cached drawing patched or dropped.
 ///
 /// # Errors
 /// A diagram gone or too deep, a node it does not have.
@@ -262,7 +263,7 @@ pub(crate) fn set_node_text(
     working: &mut Working,
     shape: &Found,
     node: usize,
-    text: &str,
+    new: &NewText<'_>,
     language: &str,
 ) -> Result<(), ToolError> {
     let address = format!("{}.{}", shape.sheet, shape.local);
@@ -271,7 +272,7 @@ pub(crate) fn set_node_text(
     let Some(chosen) = nodes.get(node) else {
         return Err(ToolError::internal(format!("{address} has no node {node}"), WHERE));
     };
-    let made = opened.diagram(language).set_text(chosen, text).map_err(|error| {
+    let made = opened.diagram(language).rewrite(chosen, new).map_err(|error| {
         ToolError::refusal(
             Refusal::Refused,
             format!("{address}: {error}"),

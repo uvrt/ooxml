@@ -17,6 +17,10 @@
 //! host adds to a format tool's reply (`save_document`'s output behind the save gate,
 //! `check`'s validation, `describe`'s problems) and does around one (`check`'s numbers).
 //!
+//! Each format is a feature, all on by default (`slides`, `word`, `sheets`): it puts itself on
+//! a host in a module of its own, and with its feature off its session and tools are not
+//! compiled.
+//!
 //! Must not: know a format past putting it together (a call reaches each as an
 //! [`ooxml_session::Format`]), hand a handler a document's head (the format runs it on the
 //! version the call reads), or hold the stores' lock while a handler runs.
@@ -25,11 +29,11 @@
 mod admit;
 mod assembly;
 mod batch;
+mod batch_checks;
 mod catalogue;
 mod check_values;
 mod data;
 mod documents;
-mod fonts;
 pub mod hints;
 pub mod images;
 mod own;
@@ -44,10 +48,21 @@ mod values;
 mod whole_cells;
 mod wrap;
 
-pub use assembly::HostBuilder;
+// Each format's place on a host, and what only its host needs.
+#[cfg(feature = "slides")]
+mod deck;
+#[cfg(feature = "slides")]
+mod fonts;
+#[cfg(feature = "word")]
+mod word;
+#[cfg(feature = "sheets")]
+mod workbook;
+
+pub use assembly::{HostBuilder, HostPlan};
 pub use catalogue::{Catalogue, Entry, Own, Seamed};
 pub use check_values::KeptIndex;
 pub use documents::{DocumentLimits, Held, KeptDataset, OpenRefused, Opening, Saved, REDLINE_OFF};
+#[cfg(feature = "slides")]
 pub use fonts::{DeckFontCache, DeckFontCounts, DeckFontDirs, DeckFonts};
 pub use own::{Batch, BatchDetail, CloseDocument, NewDocument, NewKind, OpenDocument, OwnCall, ReadBlob, SessionTools};
 pub use pipeline::{caller_key, NotRun};

@@ -12,10 +12,10 @@ use ooxml_base::context::{FaceData, FaceRequest, Timestamp};
 use ooxml_base::{BaseError, CacheBudget, Cancel, Clock, Context, FontSource, PartStore};
 use ooxml_fonts::FontBundle;
 use ooxml_host::{CallAs, DeckFontCache, DeckFontDirs, Host, HostBuilder, HostSession, HostSettings};
+use ooxml_raster::DiskFonts;
 use ooxml_session::{DocKind, SessionConfig};
 use ooxml_session_slides::SlidesFormat;
 use ooxml_store::StoreConfig;
-use ooxml_word_pages::DiskFonts;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -101,8 +101,11 @@ fn deck_host(cache: &Arc<DeckFontCache>) -> Host {
         bundle: bundle(),
     };
     HostBuilder::new(HostSettings::default())
-        .deck(SlidesFormat::new(ooxml_fonts::testing::repo_office_tables()))
-        .deck_fonts(dirs, cache)
+        .deck_with_fonts(
+            SlidesFormat::new(ooxml_fonts::testing::repo_office_tables()),
+            dirs,
+            cache,
+        )
         .build()
 }
 
