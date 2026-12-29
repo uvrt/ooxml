@@ -210,6 +210,23 @@ Its `checks` say how many slides they looked at and what they found: `{"slides":
 ([GUIDANCE.md](GUIDANCE.md)) and no field that is empty. What a `check` later in the batch tells is not told
 twice: `{"slides": 3, "told_by_ops": [4]}`.
 
+**Texts a copy still has.** One agent makes the first slide of a kind, others fill its copies, and a
+sentence of the first slide stays behind on one of them. `ppt_compare_slides` with `texts` finds it:
+`{"doc": "d1", "slides": ["s:260", "s:261", "s:262"], "texts": true}`. It compares with the slide the
+copies were made from, which each copy keeps in the file, or with the `reference` you give, in another
+open deck too. It reads shapes and groups, table cells, diagrams, charts, alternative texts and speaker
+notes, and leaves out footers, dates and slide numbers. Capitals and spaces make no difference.
+
+| List | What it holds |
+|---|---|
+| `unfilled` | a copy on which nothing was changed (`untouched`), or on which three quarters of the texts that other copies changed are `old`; its texts are not listed again |
+| `left` | a text that some copies still have and another copy changed, with its places; a whole table column or row (`262.7/col2`), shape or chart is one entry |
+| `maybe` | the same for up to three words ("Open", "3 days"), which may be right: the rarest first, at most 8 (`maybe_more` counts the others) |
+| `on_all` | a text that no copy changed, by its place on the first slide: a label, or a text nobody filled. The tool cannot tell which, so read this list |
+
+`from` names the copy a text comes from, where a slide was copied from an already filled one. Asked for
+one copy alone, `on_all` holds everything it still has of the first slide.
+
 **Spacing in a review.** A reviewer judging gaps by eye passes the tight ones; `check` with
 `spacing` measures them. `{"doc": "d1", "slides": [1], "spacing": 8}` adds `spacing`, the
 gaps below 8 pt nearest first -- `{"between": ["257.3", "257.4"], "axis": "y", "gap": 4.0}`
@@ -506,6 +523,30 @@ so and there is no undo step.
 ```json
 {"doc": "d1", "targets": ["256.4", "256.5"], "from": "d:areas/#1:#2", "text": "{name}\n{score}"}
 ```
+
+### New text over old
+
+`text` keeps the formatting by words. A word that stays keeps its format, a new one takes that of the words it
+replaces, and a format ends where it did: at its colon, dash, bracket or line break. **Open points:** two keys with the
+text `Open points today: Two locks` is **Open points today:** Two locks. A line added is like the last one, its label and
+the space between lines too. Where the old text does not say which new words are bold, a `warnings` line does
+(`256.3: nothing is bold now ('Open points:' was); send paragraphs to set it`).
+
+`paragraphs` states the formatting. What it leaves out comes from the shape, cell or placeholder, but for what all of the
+old text had:
+
+| Left out | Taken of the old text |
+|---|---|
+| a run's `size`, `font`, `color` | where every part of the old paragraph has one of its own: that one, or, where they differ, that of its plain text |
+| `bold`, `italic`, `underline`, `hyperlink` | the same, where no run of the item states it |
+| a paragraph's `align` | what the old paragraphs of its kind (level, bullet, format) all have |
+| its `level`, `bullet` and spacing | the same, where no paragraph of the item states it |
+
+A line break (`\v`) has the format of the run it is in; between two breaks its size is the empty line's height. A paragraph without text is as tall as its empty run says
+(`{"text": "", "size": 6}`). A link or bullets kept without being stated are named in `warnings`.
+
+`replace_text` changes the matches alone: each takes the format of its first character, every other character stays as it
+was.
 
 ### How much text fits
 

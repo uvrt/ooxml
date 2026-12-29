@@ -39,6 +39,7 @@ the deck as PowerPoint will show it, with shape addresses:
 | `unresolved` | `save_document` | the overflows, collisions, off-slide shapes and empty placeholders still in the deck when it was saved (the save goes ahead) |
 | copies follow a revised sample | `ppt_follow_sample` | the sample's design on every copy (found by what duplicated slides keep, or listed): boxes, shapes added or removed, fills, outlines, tables, text formatting; each copy's text, values, pictures and own colours, sizes and places kept; per copy what changed, what could not follow and why, new overflows; preview; one undo step |
 | like slides compared | `ppt_compare_slides` | per corresponding shape on a run of slides: name, box, text size, colour, font, text layout (alignment, line spacing, space before and after, bullets, anchor, insets, autofit, direction; as drawn, inherited values resolved), fill, outline and tables against the majority or a `reference` slide (a sample, another open deck's too); near-misses and every layout difference with a fix, larger differences, shapes missing or only on some (a shape renamed on one slide is matched by kind and place, its name listed as a difference). A difference several shapes have alike is one entry: `shapes` (12; `more` counts the others) and one `fix` a tool that names them all. A shape with text against one without, or with other paragraph levels, is one line (`text`) |
+| texts copies still have from their first slide | `ppt_compare_slides` with `texts` | `unfilled`, `left`, `maybe` and `on_all`, each text with its places, notes and alternative texts too (README.md, "Texts a copy still has") |
 | design facts | `ppt_design_facts`, `check` with `design` | palette and theme roles, sets of like shapes with their colours and whether a legend covers them, the largest empty regions, alignment lines and near-misses, shape vocabulary, text sizes, lines over text |
 | problem facts | `check` with `facts` | colours that are not theme colours; wrap margins of titles and text boxes |
 
@@ -177,6 +178,11 @@ mark, a placeholder's prompt -- lives on the slide master or a layout, not on th
   import` from a deck of samples) are compared with `reference: {"doc": "d2", "slide":
   "s:300"}`: the sample's values are the expected ones, so two copies drifting the same way
   are reported, not the copy left alone.
+- **After the copies of a slide are filled** (by one agent or several), `ppt_compare_slides` with their
+  ids and `texts: true` says which texts are still the first slide's. Fill what `unfilled` and `left`
+  name. Read `on_all`: "Cause" on every slide is a label, "Three findings in the north depot" on the
+  south depot's slide is a text nobody filled. A reviewer looking at renders sees neither this nor an old
+  speaker note.
 - **After the sample of a run of copies is revised**, `ppt_follow_sample` with the sample
   (and `copies`, or none for every slide made from it) gives every copy the sample's design
   in one call and keeps each copy's text, values and pictures, and the colours, sizes, places
