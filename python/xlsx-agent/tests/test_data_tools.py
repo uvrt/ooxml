@@ -312,18 +312,22 @@ def test_the_workbook_prompt_comes_with_the_workbook_tools_only(tmp_path):
                  data_dir=tmp_path / "cache") as box:
         both = box.system_prompt()
         data_only = box.system_prompt(tools=[tool.name for tool in DATA_TOOLS])
-        with_describe = box.system_prompt(tools=["describe", "data_open", "data_query"])
+        with_describe = box.system_prompt(tools=["describe", *(tool.name for tool in DATA_TOOLS)])
+        without_join = box.system_prompt(tools=["data_open", "data_query"])
         workbook_only = box.system_prompt(tools=["describe", "xlsx_read"])
     with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as plain:
-        unchanged = plain.system_prompt()
+        without_data = plain.system_prompt()
     assert WORKBOOK.strip() in both and PROMPT.strip() in both
     assert both.startswith(prompts.SYSTEM.split("\n")[0])
     # shared tools (describe) are no workbook tool: the data agent's prompt still
-    assert data_only == with_describe and WORKBOOK.strip() not in data_only
-    assert PROMPT.strip() not in workbook_only and WORKBOOK.strip() in workbook_only
-    # a workbook toolbox without the data tools is as before: the shared fragment and Excel's
-    assert unchanged == prompts.system_prompt(WORKBOOK, reads=True)
-    assert PROMPT.strip() not in unchanged
+    assert data_only == with_describe and "Excel workbooks" not in data_only
+    assert PROMPT.strip() in data_only
+    # each fragment for the tools that are there (round 84)
+    assert "data_join" not in without_join and "- data_open lists each table" in without_join
+    assert "Data exports" not in workbook_only and "Excel workbooks" in workbook_only
+    assert "xlsx_read reads cells by any address, paged." in workbook_only and "xlsx_query" not in workbook_only
+    # a workbook toolbox without the data tools: the shared fragment and Excel's
+    assert WORKBOOK.strip() in without_data and "Data exports" not in without_data
 
 
 def test_the_known_locales_are_the_tables_own():

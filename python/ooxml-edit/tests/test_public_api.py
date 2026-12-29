@@ -128,6 +128,17 @@ USED_BY: dict[str, dict[str, str]] = {
     "ooxml_edit.tools.limits": {
         "Limits": "xlsx-agent",
     },
+    "ooxml_edit.tools.prompts": {
+        "CHANGER": "docx-agent",
+        "EDITOR": "docx-agent, pptx-agent, xlsx-agent",
+        "Fragment": "docx-agent, pptx-agent, xlsx-agent",
+        "bullet": "docx-agent, pptx-agent, xlsx-agent",
+        "either": "docx-agent, pptx-agent, xlsx-agent",
+        "fragment_problems": "docx-agent, pptx-agent, xlsx-agent",
+        "part": "docx-agent, pptx-agent, xlsx-agent",
+        "section": "docx-agent, pptx-agent, xlsx-agent",
+        "tools_named": "docx-agent, pptx-agent, xlsx-agent",
+    },
     "ooxml_edit.tools.results": {
         "ToolError": "docx-agent, xlsx-agent",
     },

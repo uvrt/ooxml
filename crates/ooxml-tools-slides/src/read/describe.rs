@@ -123,7 +123,7 @@ fn layouts(
             .find(|(m, _)| Some(&m.part) == layout.master.as_ref())
             .map(|(_, s)| s.shapes())
             .unwrap_or_default();
-        let (found, frames) = layout_area(&shapes, &master);
+        let (found, frames) = layout_area(&sheet, &master);
         let key = layout.key.to_string();
         let mut item = Map::new();
         item.insert("id".into(), Value::from(key.clone()));
@@ -167,17 +167,26 @@ fn layouts(
     Ok((items, facts))
 }
 
-/// What a content area reads of a layout: its placeholders over its `master`'s, and every
-/// shape's frame.
-fn layout_area(shapes: &[Shape<'_>], master: &[Shape<'_>]) -> (Vec<Placeholder>, Vec<Frame>) {
-    let frames = shapes
-        .iter()
-        .filter_map(|s| {
-            let inherited = s.placeholder.and_then(|_| master_frame(master, s.placeholder_type()));
-            s.bounds(inherited)
-        })
-        .collect();
-    (placeholders(shapes, master), frames)
+/// What a content area reads of a layout: its placeholders over its `master`'s, every shape's
+/// frame, and those of the texts of the master that show on it.
+fn layout_area(layout: &Sheet, master: &[Shape<'_>]) -> (Vec<Placeholder>, Vec<Frame>) {
+    let shapes = layout.shapes();
+    let own = shapes.iter().filter_map(|s| {
+        let inherited = s.placeholder.and_then(|_| master_frame(master, s.placeholder_type()));
+        s.bounds(inherited)
+    });
+    let hides = layout
+        .root()
+        .and_then(|root| ooxml_xml::view::attr(root, "showMasterSp"));
+    let shown = !matches!(hides, Some("0" | "false"));
+    let texts = master.iter().filter(|s| shown && draws_text(s) && !s.hidden());
+    let frames = own.chain(texts.filter_map(|s| s.bounds(None))).collect();
+    (placeholders(&shapes, master), frames)
+}
+
+/// Whether a layout's or master's shape is text of its own, not a placeholder's.
+fn draws_text(shape: &Shape<'_>) -> bool {
+    shape.placeholder.is_none() && shape.kind() == "sp" && !shape.text().trim().is_empty()
 }
 
 /// The content area of the slide `entry` (0.1's `Slide.content_area`), from its layout.
@@ -192,7 +201,7 @@ pub(crate) fn slide_content_area(deck: &Deck, entry: &SlideEntry) -> Result<Fram
     let sheet = Sheet::of(deck, &layout.part)?;
     let master = layout.master.as_ref().map(|m| Sheet::of(deck, m)).transpose()?;
     let master_shapes = master.as_ref().map(Sheet::shapes).unwrap_or_default();
-    let (found, frames) = layout_area(&sheet.shapes(), &master_shapes);
+    let (found, frames) = layout_area(&sheet, &master_shapes);
     Ok(content_area(deck.size(), &found, &frames))
 }
 
@@ -375,16 +384,12 @@ const BUILTIN_NAMES: &str = "No Style, No Grid; No Style, Table Grid; Themed Sty
 fn own_text(sheet: &str, shapes: &[crate::read::sheet::Shape<'_>]) -> Vec<Value> {
     shapes
         .iter()
-        .filter(|s| s.placeholder.is_none() && s.kind() == "sp")
-        .filter_map(|s| {
-            let text = s.text();
-            if text.trim().is_empty() {
-                return None;
-            }
+        .filter(|s| draws_text(s))
+        .map(|s| {
             let mut entry = Map::new();
             entry.insert("id".into(), address(sheet, s.local.as_deref()));
-            entry.insert("text".into(), Value::from(text));
-            Some(Value::Object(entry))
+            entry.insert("text".into(), Value::from(s.text()));
+            Value::Object(entry)
         })
         .collect()
 }
@@ -392,8 +397,8 @@ fn own_text(sheet: &str, shapes: &[crate::read::sheet::Shape<'_>]) -> Vec<Value>
 /// A slide's content area, EMU (0.1's `content_area`):
 /// - the union of its layout's body and content placeholders, where it has any;
 /// - else the title's left and right edges, from 0.15 in below the title (or below a rule
-///   drawn under it) down to 0.08 in above the highest layout shape in the bottom fifth of
-///   the slide, or 0.4 in above the slide's foot;
+///   drawn under it) down to 0.08 in above the highest layout shape, or text of its master, in
+///   the bottom fifth of the slide, or 0.4 in above the slide's foot;
 /// - without a title, 0.4 in in from each side, from 1.2 in down.
 pub(crate) fn content_area(size: (i64, i64), placeholders: &[Placeholder], frames: &[Frame]) -> Frame {
     let (width, height) = size;
