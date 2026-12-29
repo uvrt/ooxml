@@ -38,7 +38,7 @@ use std::sync::Arc;
 pub(crate) const MISSING_GLYPHS_LISTED: usize = 10;
 
 /// What `check` says beside `missing_glyphs`.
-pub(crate) const MISSING_GLYPHS_NOTE: &str = "missing_glyphs: a private-use character (U+F0xx, a symbol font's \
+const MISSING_GLYPHS_NOTE: &str = "missing_glyphs: a private-use character (U+F0xx, a symbol font's \
 code) whose face has no glyph for it: PowerPoint draws it in the run's symbol font (a:sym), else its latin font, \
 and nowhere else, so it shows an empty box. Give the run the symbol font the character was written in (e.g. \
 Wingdings 2 for a circle at U+F098).";
@@ -93,6 +93,20 @@ impl MissingGlyph {
             self.slot,
         )
     }
+}
+
+/// `missing_glyphs` of `found` in `out`: at most [`MISSING_GLYPHS_LISTED`], their total where there
+/// are more, and what it means; nothing of none.
+pub(super) fn list(found: &[MissingGlyph], out: &mut Map<String, Value>) {
+    if found.is_empty() {
+        return;
+    }
+    let listed = found.iter().take(MISSING_GLYPHS_LISTED).map(MissingGlyph::json);
+    out.insert("missing_glyphs".into(), Value::from(listed.collect::<Vec<_>>()));
+    if found.len() > MISSING_GLYPHS_LISTED {
+        out.insert("missing_glyphs_total".into(), Value::from(found.len()));
+    }
+    out.insert("missing_glyphs_note".into(), Value::from(MISSING_GLYPHS_NOTE));
 }
 
 /// The slide's characters PowerPoint has no glyph for, by shape or cell in the slide's

@@ -1,5 +1,5 @@
 {
- "_about": "Characters that show nothing, in fonts that lack them, and the ways to keep a term on one line (round 84), in Open Sans, Calibri and Aptos: * ``characters``: U+2060, 200B, 200D, FEFF, 00AD, 2011 and 2212 (and ``-`` and the en dash, which the fonts have) at 40 pt, read from the window at 100 % (two pixels a point). ``room``: three of each between two H, in one run with them and in a run of its own: what one adds to the distance of the H, em. ``ink``: the marks three of them make, and the size of the first, em (a box, a dash, nothing). ``pitch``: how far a line with one stands from the lines above and below it, in all, less that of a line without, em. ``face``: the one the PDF export names (``null``: none drawn). * ``terms``: ``Delivery takes 0\u20133 months`` at 20 pt, a no-break space before ``months``, in boxes from 118 to 226 pt wide, the dash written in seven ways: for each the widths at which PowerPoint's object model ends a line inside the term, and the lines at the first of them. Every width holds the term on a line of its own. ``looks``: the window with each on one line, kept in the oracle folder and looked at by eye. Seen in the windows (29 December 2026, PowerPoint 16.106): U+2011 is the font's own hyphen, as wide and as long as ``-`` (``face`` is ``null``: the PDF's text gives ``-`` for it). U+FEFF in Aptos is a small dot of Courier New. U+200D shows nothing inside a run, but in Open Sans the letter after it is drawn in Times New Roman; three in a run of their own show the joiner's sign, a stroke with a cross. A soft hyphen at a line's end is not measured. Made-up decks from the frozen ``sample.pptx``. The Mac is measured, not Windows. Writes ``observations/no-room.json``. python crates/ooxml-oracle/powerpoint/probes/no_room_probe.py Regenerate with the probe.",
+ "_about": "Characters that show nothing, in fonts that lack them, and the ways to keep a term on one line (round 84), in Open Sans, Calibri and Aptos: * ``characters``: U+2060, 200B, 200D, FEFF, 00AD, 2011 and 2212 (and ``-`` and the en dash, which the fonts have) at 40 pt, read from the window at 100 % (two pixels a point). ``room``: three of each between two H, in one run with them and in a run of its own: what one adds to the distance of the H, em. ``ink``: the marks three of them make, and the size of the first, em (a box, a dash, nothing). ``pitch``: how far a line with one stands from the lines above and below it, in all, less that of a line without, em. ``face``: the one the PDF export names (``null``: none drawn). * ``terms``: ``Delivery takes 0\u20133 months`` at 20 pt, a no-break space before ``months``, in boxes from 118 to 226 pt wide, the dash written in seven ways: for each the widths at which PowerPoint's object model ends a line inside the term, and the lines at the first of them. Every width holds the term on a line of its own. ``looks``: the window with each on one line, kept in the oracle folder and looked at by eye. * ``dots``: ``characters`` of U+FEFF alone, with ``-``, in six more fonts: a dot of Courier New where the font lacks it, nothing where it has it. * ``soft_hyphen``: ``Delivery inter<U+00AD>national`` at 20 pt in boxes as wide as ``Delivery inter`` and up to 12 pt more: the lines at each width, and where the first line's ink ends, pt. Seen in the windows (29 December 2026, PowerPoint 16.106): U+2011 is the font's own hyphen, as wide and as long as ``-`` (``face`` is ``null``: the PDF's text gives ``-`` for it). U+FEFF in Aptos is a small dot of Courier New. U+200D shows nothing inside a run, but in Open Sans the letter after it is drawn in Times New Roman; three in a run of their own show the joiner's sign, a stroke with a cross. A soft hyphen at a line's end is drawn as the hyphen, and the line ends there only where it fits. Made-up decks from the frozen ``sample.pptx``. The Mac is measured, not Windows. Writes ``observations/no-room.json``. python crates/ooxml-oracle/powerpoint/probes/no_room_probe.py Regenerate with the probe.",
  "platform": "PowerPoint for the Mac; Windows PowerPoint is not measured",
  "powerpoint": "16.106",
  "date": "2026-12-29",
@@ -26,7 +26,7 @@
    "U+200D": {
     "room": {
      "in the run": 0.021,
-     "a run of its own": 0.0
+     "a run of its own": -0.0
     },
     "ink": {
      "marks": 1,
@@ -599,6 +599,364 @@
      "takes 0\u2060\u2013",
      "\u20603\u00a0months"
     ]
+   }
+  }
+ },
+ "dots": {
+  "Arial": {
+   "U+FEFF": {
+    "room": {
+     "in the run": 0.6,
+     "a run of its own": 0.6
+    },
+    "ink": {
+     "marks": 3,
+     "size": [
+      0.107,
+      0.112
+     ]
+    },
+    "face": "CourierNewPSMT"
+   },
+   "U+002D": {
+    "room": {
+     "in the run": 0.338,
+     "a run of its own": 0.338
+    },
+    "ink": {
+     "marks": 3,
+     "size": [
+      0.277,
+      0.096
+     ]
+    },
+    "face": "ArialMT"
+   }
+  },
+  "Georgia": {
+   "U+FEFF": {
+    "room": {
+     "in the run": 0.6,
+     "a run of its own": 0.6
+    },
+    "ink": {
+     "marks": 3,
+     "size": [
+      0.107,
+      0.112
+     ]
+    },
+    "face": "CourierNewPSMT"
+   },
+   "U+002D": {
+    "room": {
+     "in the run": 0.375,
+     "a run of its own": 0.375
+    },
+    "ink": {
+     "marks": 3,
+     "size": [
+      0.298,
+      0.084
+     ]
+    },
+    "face": "Georgia"
+   }
+  },
+  "Times New Roman": {
+   "U+FEFF": {
+    "room": {
+     "in the run": 0.6,
+     "a run of its own": 0.6
+    },
+    "ink": {
+     "marks": 3,
+     "size": [
+      0.107,
+      0.112
+     ]
+    },
+    "face": "CourierNewPSMT"
+   },
+   "U+002D": {
+    "room": {
+     "in the run": 0.338,
+     "a run of its own": 0.338
+    },
+    "ink": {
+     "marks": 3,
+     "size": [
+      0.259,
+      0.081
+     ]
+    },
+    "face": "TimesNewRomanPSMT"
+   }
+  },
+  "Verdana": {
+   "U+FEFF": {
+    "room": {
+     "in the run": 0.6,
+     "a run of its own": 0.6
+    },
+    "ink": {
+     "marks": 3,
+     "size": [
+      0.107,
+      0.112
+     ]
+    },
+    "face": "CourierNewPSMT"
+   },
+   "U+002D": {
+    "room": {
+     "in the run": 0.45,
+     "a run of its own": 0.45
+    },
+    "ink": {
+     "marks": 3,
+     "size": [
+      0.312,
+      0.095
+     ]
+    },
+    "face": "Verdana"
+   }
+  },
+  "Tahoma": {
+   "U+FEFF": {
+    "room": {
+     "in the run": 0.0,
+     "a run of its own": 0.0
+    },
+    "ink": null,
+    "face": null
+   },
+   "U+002D": {
+    "room": {
+     "in the run": 0.362,
+     "a run of its own": 0.362
+    },
+    "ink": {
+     "marks": 3,
+     "size": [
+      0.283,
+      0.095
+     ]
+    },
+    "face": "Tahoma"
+   }
+  },
+  "Segoe UI": {
+   "U+FEFF": {
+    "room": {
+     "in the run": 0.0,
+     "a run of its own": 0.0
+    },
+    "ink": null,
+    "face": null
+   },
+   "U+002D": {
+    "room": {
+     "in the run": 0.4,
+     "a run of its own": 0.4
+    },
+    "ink": {
+     "marks": 3,
+     "size": [
+      0.274,
+      0.07
+     ]
+    },
+    "face": "SegoeUI"
+   }
+  }
+ },
+ "soft_hyphen": {
+  "Open Sans": {
+   "head": 124.3,
+   "hyphen": 6.44,
+   "more": {
+    "-1.5": {
+     "lines": [
+      "Delivery ",
+      "inter\u00adnational"
+     ],
+     "first_line_ends": 74.96
+    },
+    "0.5": {
+     "lines": [
+      "Delivery ",
+      "inter\u00adnational"
+     ],
+     "first_line_ends": 74.96
+    },
+    "2.5": {
+     "lines": [
+      "Delivery ",
+      "inter\u00adnational"
+     ],
+     "first_line_ends": 74.96
+    },
+    "4.5": {
+     "lines": [
+      "Delivery ",
+      "inter\u00adnational"
+     ],
+     "first_line_ends": 74.96
+    },
+    "6": {
+     "lines": [
+      "Delivery ",
+      "inter\u00adnational"
+     ],
+     "first_line_ends": 74.96
+    },
+    "7": {
+     "lines": [
+      "Delivery inter\u00ad",
+      "national"
+     ],
+     "first_line_ends": 129.76
+    },
+    "8.5": {
+     "lines": [
+      "Delivery inter\u00ad",
+      "national"
+     ],
+     "first_line_ends": 129.76
+    },
+    "12": {
+     "lines": [
+      "Delivery inter\u00ad",
+      "national"
+     ],
+     "first_line_ends": 129.76
+    }
+   }
+  },
+  "Calibri": {
+   "head": 109.69,
+   "hyphen": 6.12,
+   "more": {
+    "-1.5": {
+     "lines": [
+      "Delivery ",
+      "inter\u00adnational"
+     ],
+     "first_line_ends": 65.8
+    },
+    "0.5": {
+     "lines": [
+      "Delivery ",
+      "inter\u00adnational"
+     ],
+     "first_line_ends": 65.8
+    },
+    "2.5": {
+     "lines": [
+      "Delivery ",
+      "inter\u00adnational"
+     ],
+     "first_line_ends": 65.8
+    },
+    "4.5": {
+     "lines": [
+      "Delivery ",
+      "inter\u00adnational"
+     ],
+     "first_line_ends": 65.8
+    },
+    "6": {
+     "lines": [
+      "Delivery inter\u00ad",
+      "national"
+     ],
+     "first_line_ends": 114.0
+    },
+    "7": {
+     "lines": [
+      "Delivery inter\u00ad",
+      "national"
+     ],
+     "first_line_ends": 114.0
+    },
+    "8.5": {
+     "lines": [
+      "Delivery inter\u00ad",
+      "national"
+     ],
+     "first_line_ends": 114.0
+    },
+    "12": {
+     "lines": [
+      "Delivery inter\u00ad",
+      "national"
+     ],
+     "first_line_ends": 114.0
+    }
+   }
+  },
+  "Arial": {
+   "head": 116.7,
+   "hyphen": 6.66,
+   "more": {
+    "-1.5": {
+     "lines": [
+      "Delivery ",
+      "inter\u00adnational"
+     ],
+     "first_line_ends": 71.88
+    },
+    "0.5": {
+     "lines": [
+      "Delivery ",
+      "inter\u00adnational"
+     ],
+     "first_line_ends": 71.87
+    },
+    "2.5": {
+     "lines": [
+      "Delivery ",
+      "inter\u00adnational"
+     ],
+     "first_line_ends": 71.88
+    },
+    "4.5": {
+     "lines": [
+      "Delivery ",
+      "inter\u00adnational"
+     ],
+     "first_line_ends": 71.87
+    },
+    "6": {
+     "lines": [
+      "Delivery ",
+      "inter\u00adnational"
+     ],
+     "first_line_ends": 71.88
+    },
+    "7": {
+     "lines": [
+      "Delivery inter\u00ad",
+      "national"
+     ],
+     "first_line_ends": 122.65
+    },
+    "8.5": {
+     "lines": [
+      "Delivery inter\u00ad",
+      "national"
+     ],
+     "first_line_ends": 122.65
+    },
+    "12": {
+     "lines": [
+      "Delivery inter\u00ad",
+      "national"
+     ],
+     "first_line_ends": 122.65
+    }
    }
   }
  }
