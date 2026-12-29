@@ -19,10 +19,10 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 
 /// Row 1 made three lines tall: 50.4 pt, 28.8 more.
-const GROWN: &str = r#"
+pub const GROWN: &str = r#"
     ppt_edit_table {"target": "259.4", "action": "set_cells", "cells": [{"row": 1, "col": 1, "text": "Plan\nthe\nroute"}]}"#;
 /// Where the icons of [`MARKS`] stand before and after it.
-const PUT: &str = "1,0 101 103.4 | 2,0 101 125 | 3,0 101 146.6";
+pub const PUT: &str = "1,0 101 103.4 | 2,0 101 125 | 3,0 101 146.6";
 const ALONG: &str = "1,0 101 117.8 | 2,0 101 153.8 | 3,0 101 175.4";
 const SLIDE: &str = "/ppt/slides/slide4.xml";
 
@@ -32,7 +32,7 @@ fn saved(s: &HostSession) -> Package {
 }
 
 /// Each icon tied to a cell of the last slide as the deck is saved: the cell, and its left and top.
-fn icons(s: &HostSession) -> String {
+pub fn icons(s: &HostSession) -> String {
     fn offset(shape: &Element) -> Option<(f64, f64)> {
         let of = |e: &Element, name: &str| attr(e, name)?.parse::<f64>().ok().map(|emu| emu / 12_700.0);
         let own = (local(shape) == "off")
@@ -225,7 +225,7 @@ fn a_new_row_under_the_id_of_one_a_person_took_out_has_not_its_icon() {
     // the second taken out: the third stayed where it was
     let s = person(&after(DECK, &[TABLE, MARKS]), without(2));
     let gone = json!({"icon": "259.8", "gone": true, "fix": "ppt_arrange delete 259.8"});
-    let stayed = json!({"icon": "259.11", "cell": "259.4/cell2,0", "off": 21.6, "fix": "ppt_set_shape 259.11 y=125"});
+    let stayed = json!({"icon": "259.11", "cell": "259.4/cell2,0", "off": 21.6, "fix": "ppt_arrange align 259.11 to 259.4/cell2,0"});
     assert_eq!(icons_told(&s), json!([gone, stayed]));
     fixed(&s, &icons_told(&s));
     assert_eq!(
@@ -249,7 +249,18 @@ fn fixed(s: &HostSession, told: &Value) {
             item[name] = serde_json::from_str(value).unwrap_or_default();
         }
         let arguments = match tool {
-            "ppt_arrange" => json!({"doc": "d1", "action": "delete", "targets": [given]}),
+            "ppt_arrange" => {
+                let words: Vec<&str> = given.split(' ').collect();
+                let mut arguments = json!({"doc": "d1", "action": target, "targets": [words[0]]});
+                for word in &words[1..] {
+                    match word.split_once('=') {
+                        Some((name, value)) => arguments[name] = json!(value),
+                        None if *word != "to" => arguments["to"] = json!(word),
+                        None => {}
+                    }
+                }
+                arguments
+            }
             "ppt_set_shape" => json!({"doc": "d1", "items": [item]}),
             _ => {
                 let insets: Value = serde_json::from_str(given.trim_start_matches("insets=")).unwrap();
@@ -310,29 +321,37 @@ fn check_tells_icons_off_their_rows_with_the_call_that_puts_them_right() {
         )
     };
     // four nobody tied, in the middle of their rows as those were; then the first row grows
-    let by_hand = |top: f64| {
+    let by_hand = |left: f64| {
         let item = |row: usize| {
-            let y = top + 21.6 * row as f64;
-            json!({"image": "b1", "box": {"x": 104, "y": y, "w": 12, "h": 12}})
+            let y = 84.8 + 21.6 * row as f64;
+            json!({"image": "b1", "box": {"x": left, "y": y, "w": 12, "h": 12}})
         };
         let items: Vec<Value> = (1..4).map(item).collect();
         format!("ppt_add_picture {}", json!({"slide": "$s", "items": items}))
     };
-    let s = after(DECK, &[TABLE, &by_hand(84.8)]);
+    let s = after(DECK, &[TABLE, &by_hand(104.0)]);
     assert_eq!(told(&s).0, Value::Null);
     run(&s, GROWN);
-    let off = |icon: u32, row: usize, off: f64, y: f64| json!({"icon": format!("259.{icon}"), "cell": format!("259.4/cell{row},0"), "off": off, "fix": format!("ppt_set_shape 259.{icon} y={y}")});
+    let off = |icon: u32, row: usize, off: f64| {
+        let (icon, cell) = (format!("259.{icon}"), format!("259.4/cell{row},0"));
+        let fix = format!("ppt_arrange align {icon} to {cell}");
+        json!({"icon": icon, "cell": cell, "off": off, "fix": fix})
+    };
     let (found, _) = told(&s);
-    assert_eq!(
-        found,
-        json!([
-            off(5, 1, -14.4, 120.8),
-            off(6, 2, -28.8, 156.8),
-            off(7, 3, -28.8, 178.4)
-        ])
-    );
+    assert_eq!(found, json!([off(5, 1, -14.4), off(6, 2, -28.8), off(7, 3, -28.8)]));
     fixed(&s, &found);
     assert_eq!(told(&s).0, Value::Null);
+    // (tied by it: they follow the row back)
+    run(&s, &GROWN.replace("Plan\\nthe\\nroute", "Plan"));
+    assert_eq!(icons(&s), "1,0 104 106.4 | 2,0 104 128 | 3,0 104 149.6");
+    // at the left of their cells they stay there
+    let s = after(DECK, &[TABLE, &by_hand(84.0), GROWN]);
+    let (found, _) = told(&s);
+    let fix = json!("ppt_arrange align 259.5 to 259.4/cell1,0 edge=middle");
+    assert_eq!(said(&found, "/0/fix"), &fix);
+    fixed(&s, &found);
+    assert_eq!(told(&s).0, Value::Null);
+    assert_eq!(icons(&s), "1,0 84 120.8 | 2,0 84 156.8 | 3,0 84 178.4");
     // as high as the first line of each row is a choice, and so is a picture over the table
     let choice = r#"
     ppt_add_picture {"slide": "$s", "items": [{"image": "b1", "box": {"x": 180, "y": 90, "w": 90, "h": 90}}]}"#;
@@ -342,7 +361,7 @@ fn check_tells_icons_off_their_rows_with_the_call_that_puts_them_right() {
     ppt_set_shape {"items": [{"targets": ["$go2"], "y": 128}]}"#;
     let s = after(DECK, &[TABLE, MARKS, moved]);
     let (found, misaligned) = told(&s);
-    assert_eq!((&found, &misaligned), (&json!([off(8, 2, 3.0, 125.0)]), &Value::Null));
+    assert_eq!((&found, &misaligned), (&json!([off(8, 2, 3.0)]), &Value::Null));
     fixed(&s, &found);
     assert_eq!(told(&s).0, Value::Null);
     let large = r#"
@@ -376,7 +395,7 @@ fn an_icon_in_a_group_with_other_shapes_stays_and_is_told_where_that_is_wrong() 
     let along = json!([{"table": "259.4", "moved_along": ["259.5", "259.8"]}]);
     assert_eq!(said(&reply, "/checks/icons"), &along);
     let found = told(&s);
-    let fix = "ppt_set_shape 259.11 y=175.4";
+    let fix = "ppt_arrange align 259.11 to 259.4/cell3,0";
     assert_eq!(
         found,
         json!([{"icon": "259.11", "cell": "259.4/cell3,0", "off": -28.8, "fix": fix}])
@@ -403,6 +422,15 @@ fn a_copy_that_follows_its_sample_keeps_its_icons_in_its_own_rows() {
     let moved = r#"
     ppt_arrange {"action": "move", "targets": ["$t"], "dx": 40, "dy": 10}"#;
     run(&s, moved);
-    run(&s, r#"ppt_follow_sample {"sample": "$s", "copies": ["$copy"]}"#);
+    let follow = r#"
+    ppt_follow_sample {"sample": "$s", "copies": ["$copy"]}"#;
+    run(&s, follow);
     assert_eq!(icons(&s), "1,0 141 127.8 | 2,0 141 163.8 | 3,0 141 185.4");
+    // icons the sample gets after its copy was made, whose first row is taller already
+    let s = after(DECK, &[TABLE, copy, &GROWN.replace("259.4", "260.4"), MARKS]);
+    let reply = run(&s, follow);
+    assert_eq!(icons(&s), ALONG);
+    assert_eq!(said(&reply, "/checks/icons"), &Value::Null, "they are listed as added");
+    run(&s, follow);
+    assert_eq!(icons(&s), ALONG, "and stay there");
 }

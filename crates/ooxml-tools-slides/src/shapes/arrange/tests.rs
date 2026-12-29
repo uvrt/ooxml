@@ -80,6 +80,7 @@ fn run_on(package: Package, arguments: Value) -> Result<(Value, Vec<(String, Opt
     let out = ArrangeEdit {
         judged: Mutex::default(),
         args: &args,
+        arguments: &Map::new(),
         measuring: crate::checks::Measuring::at(crate::call::clock_at("2026-10-07"), repo_office()),
     }
     .prepare(&mut working)?;

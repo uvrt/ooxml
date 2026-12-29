@@ -7,6 +7,7 @@ mod common;
 mod body_lines_reads;
 mod chart_target;
 mod control_delete;
+mod copied_files;
 mod copy_writers;
 mod cross_references;
 mod delta_differential;

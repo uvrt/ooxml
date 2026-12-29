@@ -3,7 +3,8 @@
 //! (its first mutation), the copy's shapes under fresh ids from the sheet's ledger, without
 //! the original's identity, glued inside to their copies, and with the parts they use
 //! carried (`ooxml_slides::copies`: pictures and media shared; a chart, a diagram or a tags
-//! part copied for the copy).
+//! part copied for the copy). Shapes copied together know one another's ids ([`Copies`]): the
+//! copy of an icon tied to a table's cell is tied to that of the table.
 //!
 //! Cost: a copy changes which shapes the slide holds, so the slide is indexed again for each,
 //! and searched for connectors glued to it: many copies grow with copies times shapes. Measured
@@ -15,15 +16,18 @@
 use super::boxes::library;
 use super::ledger;
 use crate::edit::Working;
+use crate::shapes::element_now;
 use crate::shapes::fit::inherited_frame;
 use crate::shapes::moving::{offset_by, placement};
 use crate::text::Found;
 use ooxml_drawingml::shape_props::Transform;
-use ooxml_slides::copies::{renumbered, shape_count, with_relationships_carried};
+use ooxml_slides::copies::{new_ids, renumbered_beside, shape_count, with_relationships_carried};
 use ooxml_slides::new_shapes::with_shape_beside;
 use ooxml_slides::SlidesError;
 use ooxml_slides_layout::resolve::geometry::Placement;
 use ooxml_tools::ToolError;
+use ooxml_xml::Element;
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// Where its internal errors say they came from.
@@ -53,28 +57,78 @@ impl<'a> Original<'a> {
     }
 }
 
-/// A copy of `original` beside it, offset by `dx`, `dy` EMU in its parent's space: the copy.
+/// The ids of one copy of each of several shapes, drawn before the first is made.
+pub(super) struct Copies {
+    /// Each original's copy's, as [`renumbered_beside`] takes them.
+    ids: Vec<Vec<u64>>,
+    /// By part, the id of each shape copied and its copy's.
+    beside: HashMap<String, HashMap<String, String>>,
+}
+
+impl Copies {
+    /// Those of the next copy of each of `originals`.
+    ///
+    /// # Errors
+    /// As [`Working::new_shape_ids`].
+    pub(super) fn of(working: &mut Working, originals: &[Original<'_>]) -> Result<Copies, ToolError> {
+        let (mut ids, mut beside) = (Vec::new(), HashMap::<String, HashMap<String, String>>::new());
+        for Original { shape, .. } in originals {
+            let element = element_of(working, shape)?;
+            let own = working.new_shape_ids(&ledger(shape), &shape.part, shape_count(&element))?;
+            let of_part = beside.entry(shape.part.clone()).or_default();
+            of_part.extend(new_ids(&element, &own));
+            ids.push(own);
+        }
+        Ok(Copies { ids, beside })
+    }
+
+    /// The ids of each original's copy, in order.
+    pub(super) fn ids(&self) -> &[Vec<u64>] {
+        &self.ids
+    }
+
+    /// The ids of what is copied with `original` on its sheet, and of their copies.
+    pub(super) fn beside(&self, original: &Original<'_>) -> Option<&HashMap<String, String>> {
+        self.beside.get(&original.shape.part)
+    }
+}
+
+/// `shape` as the edit has left it.
+///
+/// # Errors
+/// As [`Working::tree`]; one that is gone, as an internal error.
+fn element_of(working: &mut Working, shape: &Found) -> Result<Element, ToolError> {
+    element_now(working, shape)?
+        .ok_or_else(|| ToolError::internal(format!("{}.{} went missing", shape.sheet, shape.local), WHERE))
+}
+
+/// A copy of `original` beside it under `ids`, those of what is copied with it `beside`, offset by `dx`,
+/// `dy` EMU in its parent's space: the copy.
 ///
 /// # Errors
 /// A shape using a relationship a copy cannot carry (`invalid_arguments`); as
 /// [`Working::tree`].
-pub(super) fn duplicate(working: &mut Working, original: &Original<'_>, by: (i64, i64)) -> Result<Found, ToolError> {
+pub(super) fn duplicate(
+    working: &mut Working,
+    original: &Original<'_>,
+    (ids, beside): (&[u64], Option<&HashMap<String, String>>),
+    by: (i64, i64),
+) -> Result<Found, ToolError> {
     let shape = original.shape;
-    let tree = working.tree(&shape.part)?;
-    let element = working
-        .index(&tree)
-        .find(&shape.local)
-        .and_then(|e| ooxml_slides::reshape::shape_at(tree.root(), &e.path))
-        .cloned()
-        .ok_or_else(|| ToolError::internal(format!("{}.{} went missing", shape.sheet, shape.local), WHERE))?;
-    let ids = working.new_shape_ids(&ledger(shape), &shape.part, shape_count(&element))?;
+    let element = element_of(working, shape)?;
+    let count = shape_count(&element);
+    let ids = match ids.len() == count {
+        true => ids.to_vec(),
+        // (a group that got the copy of a member just before)
+        false => working.new_shape_ids(&ledger(shape), &shape.part, count)?,
+    };
     let Some(&first) = ids.first() else {
         return Err(ToolError::internal(
             format!("{}.{} holds no shape", shape.sheet, shape.local),
             WHERE,
         ));
     };
-    let copy = renumbered(&element, &ids);
+    let copy = renumbered_beside(&element, &ids, beside.unwrap_or(&HashMap::new()));
     let package = working.package_now()?;
     let carried = match with_relationships_carried(&package, &shape.part, &copy) {
         Ok(carried) => carried,

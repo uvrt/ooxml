@@ -14,11 +14,15 @@
 //! - either covers the text of its cell;
 //! - its row, column or table is gone.
 //!
+//! The `fix` of one off its place is `ppt_arrange` align to its cell where that puts it there: it ties the
+//! picture too, which then moves with its row. One that is larger, or stands elsewhere than in the middle, is
+//! put right by its box.
+//!
 //! Must not: tell what an edit did with an icon (`crate::followed`), or move one.
 
 use crate::checks::Measuring;
 use crate::read::sheet::{Frame, Sheet as Shapes};
-use crate::shapes::bonded::{nudged, Placed, Side, Tied};
+use crate::shapes::bonded::{close, nudged, Placed, Side, Tied};
 use crate::shapes::frames::whole;
 use crate::tables::cell_places::{holds, margins, CellPlaces};
 use crate::text::text_address;
@@ -43,7 +47,8 @@ const PER_SLIDE: usize = 12;
 /// Said with the entries.
 const NOTE: &str = "icons: pictures that stand wrong in a table's cells. off: pt below where the cell puts it \
 (negative: above), off_x: right of it; larger: than its cell; over_text: pt of the cell's text it covers; gone: its \
-row, column or table is deleted. fix ends the entry";
+row, column or table is deleted. fix ends the entry: call every one, as icons not tied to a cell are told only where \
+three or more are alike";
 
 /// A picture of the slide: its local id and its frame.
 type Picture = (String, Frame);
@@ -332,6 +337,19 @@ impl Icon<'_> {
     fn off_place(&self, (icon, cell): (String, String)) -> Value {
         let (frame, to) = (self.frame, self.to);
         let larger = (to.2, to.3) != (frame.2, frame.3);
+        let middle = |from: f64, to: f64, size: i64| whole((from + to - emu(size)) / 2.0);
+        let (x, y) = (
+            middle(self.place.0, self.place.2, to.2),
+            middle(self.place.1, self.place.3, to.3),
+        );
+        // (the call that ties it to the cell too, where it puts it in the same place)
+        let align = match larger {
+            false if close(to, (x, y)) => Some(format!("ppt_arrange align {icon} to {cell}")),
+            false if to.0 == frame.0 && close(to, (to.0, y)) => {
+                Some(format!("ppt_arrange align {icon} to {cell} edge=middle"))
+            }
+            _ => None,
+        };
         let mut fix = format!("ppt_set_shape {icon}");
         let mut entry = Map::from_iter([("icon".to_owned(), json!(icon)), ("cell".to_owned(), json!(cell))]);
         if larger {
@@ -348,7 +366,7 @@ impl Icon<'_> {
         if larger {
             fix.push_str(&format!(" w={} h={}", said(emu(to.2)), said(emu(to.3))));
         }
-        entry.insert("fix".into(), Value::from(fix));
+        entry.insert("fix".into(), Value::from(align.unwrap_or(fix)));
         Value::Object(entry)
     }
 
