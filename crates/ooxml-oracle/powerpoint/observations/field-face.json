@@ -1,0 +1,5436 @@
+{
+ "_about": "field-face: the face PowerPoint's PDF export draws each stretch of characters in (pdfium's name), per deck and shape of crates/ooxml-oracle/powerpoint/probes/field_face_probe.py. 'decks': the styles each deck states; 'slide', 'relationships': the slide they all show. 'windows': captures at 100 % (kept in the oracle folder), checked by eye. Regenerate with the probe.",
+ "platform": "PowerPoint for the Mac",
+ "powerpoint": "16.106",
+ "date": "2026-12-29",
+ "decks": {
+  "none": {
+   "otherStyle": "<a:lvl1pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/></a:defRPr></a:lvl1pPr>"
+  },
+  "impact": {
+   "otherStyle": "<a:lvl1pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl1pPr>"
+  },
+  "impact-no-latin": {
+   "otherStyle": "<a:lvl1pPr><a:defRPr sz=\"1800\"><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl1pPr>"
+  },
+  "impact-latin-georgia": {
+   "otherStyle": "<a:lvl1pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"Georgia\"/><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl1pPr>"
+  },
+  "wingdings": {
+   "otherStyle": "<a:lvl1pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Wingdings\"/></a:defRPr></a:lvl1pPr>"
+  },
+  "absent": {
+   "otherStyle": "<a:lvl1pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Nosuch Probe Face\"/></a:defRPr></a:lvl1pPr>"
+  },
+  "theme-name": {
+   "otherStyle": "<a:lvl1pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"Georgia\"/><a:sym typeface=\"+mj-lt\"/></a:defRPr></a:lvl1pPr>"
+  },
+  "levels": {
+   "otherStyle": "<a:defPPr><a:defRPr><a:sym typeface=\"Verdana\"/></a:defRPr></a:defPPr><a:lvl1pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl1pPr><a:lvl2pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Trebuchet MS\"/></a:defRPr></a:lvl2pPr>"
+  },
+  "default-only": {
+   "otherStyle": "<a:defPPr><a:defRPr><a:sym typeface=\"Verdana\"/></a:defRPr></a:defPPr><a:lvl1pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/></a:defRPr></a:lvl1pPr>"
+  },
+  "presentation": {
+   "otherStyle": "<a:lvl1pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/></a:defRPr></a:lvl1pPr>",
+   "defaultTextStyle": "<a:lvl1pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl1pPr>"
+  },
+  "title-body": {
+   "otherStyle": "<a:lvl1pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/></a:defRPr></a:lvl1pPr>",
+   "titleStyle": "<a:lvl1pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl1pPr>",
+   "bodyStyle": "<a:lvl1pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Trebuchet MS\"/></a:defRPr></a:lvl1pPr>"
+  },
+  "latin-other": {
+   "otherStyle": "<a:lvl1pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"Georgia\"/></a:defRPr></a:lvl1pPr>"
+  },
+  "latin-presentation": {
+   "otherStyle": "<a:lvl1pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/></a:defRPr></a:lvl1pPr>",
+   "defaultTextStyle": "<a:lvl1pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"Georgia\"/></a:defRPr></a:lvl1pPr>"
+  },
+  "latin-both": {
+   "otherStyle": "<a:lvl1pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"Georgia\"/></a:defRPr></a:lvl1pPr>",
+   "defaultTextStyle": "<a:lvl1pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"Verdana\"/></a:defRPr></a:lvl1pPr>"
+  },
+  "no-other": {
+   "otherStyle": ""
+  },
+  "everywhere": {
+   "otherStyle": "<a:defPPr><a:defRPr><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Impact\"/></a:defRPr></a:defPPr><a:lvl1pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl1pPr><a:lvl2pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl2pPr><a:lvl3pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl3pPr><a:lvl4pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl4pPr><a:lvl5pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl5pPr><a:lvl6pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl6pPr><a:lvl7pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl7pPr><a:lvl8pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl8pPr><a:lvl9pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl9pPr>",
+   "defaultTextStyle": "<a:defPPr><a:defRPr><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Impact\"/></a:defRPr></a:defPPr><a:lvl1pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl1pPr><a:lvl2pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl2pPr><a:lvl3pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl3pPr><a:lvl4pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl4pPr><a:lvl5pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl5pPr><a:lvl6pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl6pPr><a:lvl7pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl7pPr><a:lvl8pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl8pPr><a:lvl9pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl9pPr>"
+  },
+  "everywhere-no-latin": {
+   "otherStyle": "<a:defPPr><a:defRPr><a:sym typeface=\"Impact\"/></a:defRPr></a:defPPr><a:lvl1pPr><a:defRPr sz=\"1800\"><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl1pPr><a:lvl2pPr><a:defRPr sz=\"1800\"><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl2pPr><a:lvl3pPr><a:defRPr sz=\"1800\"><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl3pPr><a:lvl4pPr><a:defRPr sz=\"1800\"><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl4pPr><a:lvl5pPr><a:defRPr sz=\"1800\"><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl5pPr><a:lvl6pPr><a:defRPr sz=\"1800\"><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl6pPr><a:lvl7pPr><a:defRPr sz=\"1800\"><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl7pPr><a:lvl8pPr><a:defRPr sz=\"1800\"><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl8pPr><a:lvl9pPr><a:defRPr sz=\"1800\"><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl9pPr>",
+   "defaultTextStyle": "<a:defPPr><a:defRPr><a:sym typeface=\"Impact\"/></a:defRPr></a:defPPr><a:lvl1pPr><a:defRPr sz=\"1800\"><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl1pPr><a:lvl2pPr><a:defRPr sz=\"1800\"><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl2pPr><a:lvl3pPr><a:defRPr sz=\"1800\"><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl3pPr><a:lvl4pPr><a:defRPr sz=\"1800\"><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl4pPr><a:lvl5pPr><a:defRPr sz=\"1800\"><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl5pPr><a:lvl6pPr><a:defRPr sz=\"1800\"><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl6pPr><a:lvl7pPr><a:defRPr sz=\"1800\"><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl7pPr><a:lvl8pPr><a:defRPr sz=\"1800\"><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl8pPr><a:lvl9pPr><a:defRPr sz=\"1800\"><a:sym typeface=\"Impact\"/></a:defRPr></a:lvl9pPr>"
+  },
+  "on-placeholder": {
+   "otherStyle": "<a:lvl1pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/></a:defRPr></a:lvl1pPr>",
+   "placeholder": "<a:sym typeface=\"Impact\"/>"
+  },
+  "on-placeholder-latin": {
+   "otherStyle": "<a:lvl1pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/></a:defRPr></a:lvl1pPr>",
+   "placeholder": "<a:latin typeface=\"Georgia\"/>"
+  },
+  "loud-other": {
+   "otherStyle": "<a:lvl1pPr algn=\"ctr\"><a:defRPr sz=\"3000\" b=\"1\" i=\"1\"><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill><a:latin typeface=\"Georgia\"/></a:defRPr></a:lvl1pPr>",
+   "bare": "yes"
+  },
+  "loud-presentation": {
+   "otherStyle": "<a:lvl1pPr><a:defRPr sz=\"1800\"><a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/><a:cs typeface=\"+mn-cs\"/></a:defRPr></a:lvl1pPr>",
+   "defaultTextStyle": "<a:lvl1pPr algn=\"ctr\"><a:defRPr sz=\"3000\" b=\"1\" i=\"1\"><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill><a:latin typeface=\"Georgia\"/></a:defRPr></a:lvl1pPr>",
+   "bare": "yes"
+  },
+  "loud-other-no-presentation": {
+   "otherStyle": "<a:lvl1pPr algn=\"ctr\"><a:defRPr sz=\"3000\" b=\"1\" i=\"1\"><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill><a:latin typeface=\"Georgia\"/></a:defRPr></a:lvl1pPr>",
+   "defaultTextStyle": "",
+   "bare": "yes"
+  }
+ },
+ "slide": "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<p:sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"number\"/><p:cNvSpPr/><p:nvPr><p:ph type=\"sldNum\" idx=\"12\"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"254000\" y=\"63500\"/><a:ext cx=\"2794000\" cy=\"711200\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap=\"square\" anchor=\"t\"><a:noAutofit/></a:bodyPr><a:lstStyle></a:lstStyle><a:p><a:fld id=\"{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}\" type=\"slidenum\"><a:rPr lang=\"en-US\"></a:rPr><a:t>1234</a:t></a:fld></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"number-no-rpr\"/><p:cNvSpPr/><p:nvPr><p:ph type=\"sldNum\" idx=\"12\"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"3200400\" y=\"63500\"/><a:ext cx=\"2794000\" cy=\"711200\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap=\"square\" anchor=\"t\"><a:noAutofit/></a:bodyPr><a:lstStyle></a:lstStyle><a:p><a:fld id=\"{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}\" type=\"slidenum\"><a:t>1234</a:t></a:fld></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"4\" name=\"number-after-digits\"/><p:cNvSpPr/><p:nvPr><p:ph type=\"sldNum\" idx=\"12\"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"6146800\" y=\"63500\"/><a:ext cx=\"2794000\" cy=\"711200\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap=\"square\" anchor=\"t\"><a:noAutofit/></a:bodyPr><a:lstStyle></a:lstStyle><a:p><a:r><a:rPr lang=\"en-US\"></a:rPr><a:t>5678 </a:t></a:r><a:fld id=\"{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}\" type=\"slidenum\"><a:rPr lang=\"en-US\"></a:rPr><a:t>1234</a:t></a:fld></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"5\" name=\"number-level-2\"/><p:cNvSpPr/><p:nvPr><p:ph type=\"sldNum\" idx=\"12\"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"9093200\" y=\"63500\"/><a:ext cx=\"2794000\" cy=\"711200\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap=\"square\" anchor=\"t\"><a:noAutofit/></a:bodyPr><a:lstStyle></a:lstStyle><a:p><a:pPr lvl=\"1\"/><a:fld id=\"{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}\" type=\"slidenum\"><a:rPr lang=\"en-US\"></a:rPr><a:t>1234</a:t></a:fld></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"6\" name=\"number-own-latin\"/><p:cNvSpPr/><p:nvPr><p:ph type=\"sldNum\" idx=\"12\"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"254000\" y=\"1028700\"/><a:ext cx=\"2794000\" cy=\"711200\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap=\"square\" anchor=\"t\"><a:noAutofit/></a:bodyPr><a:lstStyle></a:lstStyle><a:p><a:fld id=\"{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}\" type=\"slidenum\"><a:rPr lang=\"en-US\"><a:latin typeface=\"Georgia\"/></a:rPr><a:t>1234</a:t></a:fld></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"7\" name=\"number-own-sym\"/><p:cNvSpPr/><p:nvPr><p:ph type=\"sldNum\" idx=\"12\"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"3200400\" y=\"1028700\"/><a:ext cx=\"2794000\" cy=\"711200\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap=\"square\" anchor=\"t\"><a:noAutofit/></a:bodyPr><a:lstStyle></a:lstStyle><a:p><a:fld id=\"{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}\" type=\"slidenum\"><a:rPr lang=\"en-US\"><a:sym typeface=\"Courier New\"/></a:rPr><a:t>1234</a:t></a:fld></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"8\" name=\"number-list-sym\"/><p:cNvSpPr/><p:nvPr><p:ph type=\"sldNum\" idx=\"12\"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"6146800\" y=\"1028700\"/><a:ext cx=\"2794000\" cy=\"711200\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap=\"square\" anchor=\"t\"><a:noAutofit/></a:bodyPr><a:lstStyle><a:lvl1pPr><a:defRPr sz=\"1800\"><a:sym typeface=\"Arial Black\"/></a:defRPr></a:lvl1pPr></a:lstStyle><a:p><a:fld id=\"{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}\" type=\"slidenum\"><a:rPr lang=\"en-US\"></a:rPr><a:t>1234</a:t></a:fld></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"9\" name=\"typed-in-number\"/><p:cNvSpPr/><p:nvPr><p:ph type=\"sldNum\" idx=\"12\"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"9093200\" y=\"1028700\"/><a:ext cx=\"2794000\" cy=\"711200\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap=\"square\" anchor=\"t\"><a:noAutofit/></a:bodyPr><a:lstStyle></a:lstStyle><a:p><a:r><a:rPr lang=\"en-US\"></a:rPr><a:t>5678</a:t></a:r></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"10\" name=\"date-field\"/><p:cNvSpPr/><p:nvPr><p:ph type=\"dt\" idx=\"10\"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"254000\" y=\"1993900\"/><a:ext cx=\"2794000\" cy=\"711200\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap=\"square\" anchor=\"t\"><a:noAutofit/></a:bodyPr><a:lstStyle></a:lstStyle><a:p><a:fld id=\"{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}\" type=\"datetime1\"><a:rPr lang=\"en-US\"></a:rPr><a:t>12/29/2026</a:t></a:fld></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"11\" name=\"date-typed\"/><p:cNvSpPr/><p:nvPr><p:ph type=\"dt\" idx=\"10\"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"3200400\" y=\"1993900\"/><a:ext cx=\"2794000\" cy=\"711200\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap=\"square\" anchor=\"t\"><a:noAutofit/></a:bodyPr><a:lstStyle></a:lstStyle><a:p><a:r><a:rPr lang=\"en-US\"></a:rPr><a:t>5678</a:t></a:r></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"12\" name=\"footer\"/><p:cNvSpPr/><p:nvPr><p:ph type=\"ftr\" idx=\"11\"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"6146800\" y=\"1993900\"/><a:ext cx=\"2794000\" cy=\"711200\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap=\"square\" anchor=\"t\"><a:noAutofit/></a:bodyPr><a:lstStyle></a:lstStyle><a:p><a:r><a:rPr lang=\"en-US\"></a:rPr><a:t>Depot 5678</a:t></a:r></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"13\" name=\"number-in-footer\"/><p:cNvSpPr/><p:nvPr><p:ph type=\"ftr\" idx=\"11\"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"9093200\" y=\"1993900\"/><a:ext cx=\"2794000\" cy=\"711200\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap=\"square\" anchor=\"t\"><a:noAutofit/></a:bodyPr><a:lstStyle></a:lstStyle><a:p><a:fld id=\"{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}\" type=\"slidenum\"><a:rPr lang=\"en-US\"></a:rPr><a:t>1234</a:t></a:fld></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"14\" name=\"box\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"254000\" y=\"2959100\"/><a:ext cx=\"2794000\" cy=\"711200\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap=\"square\" anchor=\"t\"><a:noAutofit/></a:bodyPr><a:lstStyle></a:lstStyle><a:p><a:fld id=\"{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}\" type=\"slidenum\"><a:rPr lang=\"en-US\"></a:rPr><a:t>1234</a:t></a:fld></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"15\" name=\"box-after-digits\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"3200400\" y=\"2959100\"/><a:ext cx=\"2794000\" cy=\"711200\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap=\"square\" anchor=\"t\"><a:noAutofit/></a:bodyPr><a:lstStyle></a:lstStyle><a:p><a:r><a:rPr lang=\"en-US\"></a:rPr><a:t>5678 </a:t></a:r><a:fld id=\"{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}\" type=\"slidenum\"><a:rPr lang=\"en-US\"></a:rPr><a:t>1234</a:t></a:fld></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"16\" name=\"box-own-sym\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"6146800\" y=\"2959100\"/><a:ext cx=\"2794000\" cy=\"711200\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap=\"square\" anchor=\"t\"><a:noAutofit/></a:bodyPr><a:lstStyle></a:lstStyle><a:p><a:fld id=\"{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}\" type=\"slidenum\"><a:rPr lang=\"en-US\"><a:sym typeface=\"Courier New\"/></a:rPr><a:t>1234</a:t></a:fld></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"17\" name=\"box-list-sym\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"9093200\" y=\"2959100\"/><a:ext cx=\"2794000\" cy=\"711200\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap=\"square\" anchor=\"t\"><a:noAutofit/></a:bodyPr><a:lstStyle><a:lvl1pPr><a:defRPr sz=\"1800\"><a:sym typeface=\"Arial Black\"/></a:defRPr></a:lvl1pPr></a:lstStyle><a:p><a:fld id=\"{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}\" type=\"slidenum\"><a:rPr lang=\"en-US\"></a:rPr><a:t>1234</a:t></a:fld></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"18\" name=\"box-typed-own-sym\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"254000\" y=\"3924300\"/><a:ext cx=\"2794000\" cy=\"711200\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap=\"square\" anchor=\"t\"><a:noAutofit/></a:bodyPr><a:lstStyle></a:lstStyle><a:p><a:r><a:rPr lang=\"en-US\"><a:sym typeface=\"Courier New\"/></a:rPr><a:t>5678</a:t></a:r></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"19\" name=\"box-date\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"3200400\" y=\"3924300\"/><a:ext cx=\"2794000\" cy=\"711200\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap=\"square\" anchor=\"t\"><a:noAutofit/></a:bodyPr><a:lstStyle></a:lstStyle><a:p><a:fld id=\"{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}\" type=\"datetime1\"><a:rPr lang=\"en-US\"></a:rPr><a:t>12/29/2026</a:t></a:fld></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"20\" name=\"box-date-own-sym\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"6146800\" y=\"3924300\"/><a:ext cx=\"2794000\" cy=\"711200\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap=\"square\" anchor=\"t\"><a:noAutofit/></a:bodyPr><a:lstStyle></a:lstStyle><a:p><a:fld id=\"{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}\" type=\"datetime1\"><a:rPr lang=\"en-US\"><a:sym typeface=\"Courier New\"/></a:rPr><a:t>12/29/2026</a:t></a:fld></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"21\" name=\"number-as-saved\"/><p:cNvSpPr/><p:nvPr><p:ph type=\"sldNum\" idx=\"12\"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"9093200\" y=\"3924300\"/><a:ext cx=\"2794000\" cy=\"711200\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap=\"square\" anchor=\"t\"><a:noAutofit/></a:bodyPr><a:lstStyle></a:lstStyle><a:p><a:fld id=\"{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}\" type=\"slidenum\"><a:rPr lang=\"en-US\"></a:rPr><a:t>‹#›</a:t></a:fld></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"22\" name=\"number-sym-charset\"/><p:cNvSpPr/><p:nvPr><p:ph type=\"sldNum\" idx=\"12\"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"254000\" y=\"4889500\"/><a:ext cx=\"2794000\" cy=\"711200\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap=\"square\" anchor=\"t\"><a:noAutofit/></a:bodyPr><a:lstStyle></a:lstStyle><a:p><a:fld id=\"{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}\" type=\"slidenum\"><a:rPr lang=\"en-US\"><a:sym typeface=\"Wingdings\" pitchFamily=\"2\" charset=\"2\"/></a:rPr><a:t>1234</a:t></a:fld></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"23\" name=\"title\"/><p:cNvSpPr/><p:nvPr><p:ph type=\"title\"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"3200400\" y=\"4889500\"/><a:ext cx=\"2794000\" cy=\"711200\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap=\"square\" anchor=\"t\"><a:noAutofit/></a:bodyPr><a:lstStyle></a:lstStyle><a:p><a:fld id=\"{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}\" type=\"slidenum\"><a:rPr lang=\"en-US\"></a:rPr><a:t>1234</a:t></a:fld></a:p></p:txBody></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"24\" name=\"body\"/><p:cNvSpPr/><p:nvPr><p:ph type=\"body\" idx=\"1\"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"6146800\" y=\"4889500\"/><a:ext cx=\"2794000\" cy=\"711200\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr wrap=\"square\" anchor=\"t\"><a:noAutofit/></a:bodyPr><a:lstStyle></a:lstStyle><a:p><a:fld id=\"{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}\" type=\"slidenum\"><a:rPr lang=\"en-US\"></a:rPr><a:t>1234</a:t></a:fld></a:p></p:txBody></p:sp><p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"25\" name=\"cell\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x=\"9093200\" y=\"4889500\"/><a:ext cx=\"2794000\" cy=\"711200\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr/><a:tblGrid><a:gridCol w=\"2794000\"/></a:tblGrid><a:tr h=\"711200\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"en-US\"></a:rPr><a:t>5678 </a:t></a:r><a:fld id=\"{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}\" type=\"slidenum\"><a:rPr lang=\"en-US\"></a:rPr><a:t>1234</a:t></a:fld></a:p></a:txBody><a:tcPr/></a:tc></a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>",
+ "relationships": "<?xml version='1.0' encoding='UTF-8' standalone='yes'?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout\" Target=\"../slideLayouts/slideLayout2.xml\"/></Relationships>",
+ "drawn": {
+  "none": {
+   "number": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "number-no-rpr": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 645.5
+    }
+   ],
+   "number-level-2": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 760.7
+    }
+   ],
+   "number-own-latin": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 208.2
+    }
+   ],
+   "number-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "898989",
+     "x": 661.7
+    }
+   ],
+   "typed-in-number": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 904.8
+    }
+   ],
+   "date-field": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 28.2
+    }
+   ],
+   "date-typed": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 259.8
+    }
+   ],
+   "footer": [
+    {
+     "text": "Depot5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 566.4
+    }
+   ],
+   "number-in-footer": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 814.8
+    }
+   ],
+   "box": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "box-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.1
+    }
+   ],
+   "box-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "box-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.7
+    }
+   ],
+   "box-typed-own-sym": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.1
+    }
+   ],
+   "box-date": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ],
+   "box-date-own-sym": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "number-as-saved": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 905.2
+    }
+   ],
+   "number-sym-charset": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "title": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 44.0,
+     "colour": "000000",
+     "x": 321.2
+    }
+   ],
+   "body": [
+    {
+     "text": "•",
+     "face": "ArialMT",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 492.9
+    },
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 520.9
+    }
+   ],
+   "cell": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.1
+    }
+   ],
+   "on-master": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "on-layout": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ]
+  },
+  "impact": {
+   "number": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "number-no-rpr": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 645.5
+    }
+   ],
+   "number-level-2": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 760.7
+    }
+   ],
+   "number-own-latin": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 208.2
+    }
+   ],
+   "number-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "898989",
+     "x": 661.7
+    }
+   ],
+   "typed-in-number": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 904.8
+    }
+   ],
+   "date-field": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 28.2
+    }
+   ],
+   "date-typed": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 259.8
+    }
+   ],
+   "footer": [
+    {
+     "text": "Depot5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 566.4
+    }
+   ],
+   "number-in-footer": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 814.8
+    }
+   ],
+   "box": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "box-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.1
+    }
+   ],
+   "box-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "box-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.7
+    }
+   ],
+   "box-typed-own-sym": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.1
+    }
+   ],
+   "box-date": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ],
+   "box-date-own-sym": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "number-as-saved": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 905.2
+    }
+   ],
+   "number-sym-charset": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "title": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 44.0,
+     "colour": "000000",
+     "x": 321.2
+    }
+   ],
+   "body": [
+    {
+     "text": "•",
+     "face": "ArialMT",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 492.9
+    },
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 520.9
+    }
+   ],
+   "cell": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.1
+    }
+   ],
+   "on-master": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "on-layout": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ]
+  },
+  "impact-no-latin": {
+   "number": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "number-no-rpr": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 645.5
+    }
+   ],
+   "number-level-2": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 760.7
+    }
+   ],
+   "number-own-latin": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 208.2
+    }
+   ],
+   "number-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "898989",
+     "x": 661.7
+    }
+   ],
+   "typed-in-number": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 904.8
+    }
+   ],
+   "date-field": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 28.2
+    }
+   ],
+   "date-typed": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 259.8
+    }
+   ],
+   "footer": [
+    {
+     "text": "Depot5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 566.4
+    }
+   ],
+   "number-in-footer": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 814.8
+    }
+   ],
+   "box": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "box-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.1
+    }
+   ],
+   "box-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "box-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.7
+    }
+   ],
+   "box-typed-own-sym": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.1
+    }
+   ],
+   "box-date": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ],
+   "box-date-own-sym": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "number-as-saved": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 905.2
+    }
+   ],
+   "number-sym-charset": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "title": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 44.0,
+     "colour": "000000",
+     "x": 321.2
+    }
+   ],
+   "body": [
+    {
+     "text": "•",
+     "face": "ArialMT",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 492.9
+    },
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 520.9
+    }
+   ],
+   "cell": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.1
+    }
+   ],
+   "on-master": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "on-layout": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ]
+  },
+  "impact-latin-georgia": {
+   "number": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "number-no-rpr": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 645.5
+    }
+   ],
+   "number-level-2": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 760.7
+    }
+   ],
+   "number-own-latin": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 208.2
+    }
+   ],
+   "number-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "898989",
+     "x": 661.7
+    }
+   ],
+   "typed-in-number": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 904.8
+    }
+   ],
+   "date-field": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 28.2
+    }
+   ],
+   "date-typed": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 259.8
+    }
+   ],
+   "footer": [
+    {
+     "text": "Depot5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 566.4
+    }
+   ],
+   "number-in-footer": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 814.8
+    }
+   ],
+   "box": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "box-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.1
+    }
+   ],
+   "box-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "box-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.7
+    }
+   ],
+   "box-typed-own-sym": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.1
+    }
+   ],
+   "box-date": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ],
+   "box-date-own-sym": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "number-as-saved": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 905.2
+    }
+   ],
+   "number-sym-charset": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "title": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 44.0,
+     "colour": "000000",
+     "x": 321.2
+    }
+   ],
+   "body": [
+    {
+     "text": "•",
+     "face": "ArialMT",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 492.9
+    },
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 520.9
+    }
+   ],
+   "cell": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.1
+    }
+   ],
+   "on-master": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "on-layout": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ]
+  },
+  "wingdings": {
+   "number": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "number-no-rpr": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 645.5
+    }
+   ],
+   "number-level-2": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 760.7
+    }
+   ],
+   "number-own-latin": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 208.2
+    }
+   ],
+   "number-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "898989",
+     "x": 661.7
+    }
+   ],
+   "typed-in-number": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 904.8
+    }
+   ],
+   "date-field": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 28.2
+    }
+   ],
+   "date-typed": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 259.8
+    }
+   ],
+   "footer": [
+    {
+     "text": "Depot5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 566.4
+    }
+   ],
+   "number-in-footer": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 814.8
+    }
+   ],
+   "box": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "box-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.1
+    }
+   ],
+   "box-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "box-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.7
+    }
+   ],
+   "box-typed-own-sym": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.1
+    }
+   ],
+   "box-date": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ],
+   "box-date-own-sym": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "number-as-saved": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 905.2
+    }
+   ],
+   "number-sym-charset": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "title": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 44.0,
+     "colour": "000000",
+     "x": 321.2
+    }
+   ],
+   "body": [
+    {
+     "text": "•",
+     "face": "ArialMT",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 492.9
+    },
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 520.9
+    }
+   ],
+   "cell": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.1
+    }
+   ],
+   "on-master": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "on-layout": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ]
+  },
+  "absent": {
+   "number": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "number-no-rpr": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 645.5
+    }
+   ],
+   "number-level-2": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 760.7
+    }
+   ],
+   "number-own-latin": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 208.2
+    }
+   ],
+   "number-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "898989",
+     "x": 661.7
+    }
+   ],
+   "typed-in-number": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 904.8
+    }
+   ],
+   "date-field": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 28.2
+    }
+   ],
+   "date-typed": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 259.8
+    }
+   ],
+   "footer": [
+    {
+     "text": "Depot5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 566.4
+    }
+   ],
+   "number-in-footer": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 814.8
+    }
+   ],
+   "box": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "box-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.1
+    }
+   ],
+   "box-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "box-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.7
+    }
+   ],
+   "box-typed-own-sym": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.1
+    }
+   ],
+   "box-date": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ],
+   "box-date-own-sym": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "number-as-saved": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 905.2
+    }
+   ],
+   "number-sym-charset": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "title": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 44.0,
+     "colour": "000000",
+     "x": 321.2
+    }
+   ],
+   "body": [
+    {
+     "text": "•",
+     "face": "ArialMT",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 492.9
+    },
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 520.9
+    }
+   ],
+   "cell": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.1
+    }
+   ],
+   "on-master": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "on-layout": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ]
+  },
+  "theme-name": {
+   "number": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "number-no-rpr": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 645.5
+    }
+   ],
+   "number-level-2": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 760.7
+    }
+   ],
+   "number-own-latin": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 208.2
+    }
+   ],
+   "number-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "898989",
+     "x": 661.7
+    }
+   ],
+   "typed-in-number": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 904.8
+    }
+   ],
+   "date-field": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 28.2
+    }
+   ],
+   "date-typed": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 259.8
+    }
+   ],
+   "footer": [
+    {
+     "text": "Depot5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 566.4
+    }
+   ],
+   "number-in-footer": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 814.8
+    }
+   ],
+   "box": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "box-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.1
+    }
+   ],
+   "box-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "box-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.7
+    }
+   ],
+   "box-typed-own-sym": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.1
+    }
+   ],
+   "box-date": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ],
+   "box-date-own-sym": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "number-as-saved": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 905.2
+    }
+   ],
+   "number-sym-charset": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "title": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 44.0,
+     "colour": "000000",
+     "x": 321.2
+    }
+   ],
+   "body": [
+    {
+     "text": "•",
+     "face": "ArialMT",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 492.9
+    },
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 520.9
+    }
+   ],
+   "cell": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.1
+    }
+   ],
+   "on-master": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "on-layout": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ]
+  },
+  "levels": {
+   "number": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "number-no-rpr": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 645.5
+    }
+   ],
+   "number-level-2": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 760.7
+    }
+   ],
+   "number-own-latin": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 208.2
+    }
+   ],
+   "number-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "898989",
+     "x": 661.7
+    }
+   ],
+   "typed-in-number": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 904.8
+    }
+   ],
+   "date-field": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 28.2
+    }
+   ],
+   "date-typed": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 259.8
+    }
+   ],
+   "footer": [
+    {
+     "text": "Depot5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 566.4
+    }
+   ],
+   "number-in-footer": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 814.8
+    }
+   ],
+   "box": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "box-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.1
+    }
+   ],
+   "box-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "box-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.7
+    }
+   ],
+   "box-typed-own-sym": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.1
+    }
+   ],
+   "box-date": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ],
+   "box-date-own-sym": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "number-as-saved": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 905.2
+    }
+   ],
+   "number-sym-charset": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "title": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 44.0,
+     "colour": "000000",
+     "x": 321.2
+    }
+   ],
+   "body": [
+    {
+     "text": "•",
+     "face": "ArialMT",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 492.9
+    },
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 520.9
+    }
+   ],
+   "cell": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.1
+    }
+   ],
+   "on-master": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "on-layout": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ]
+  },
+  "default-only": {
+   "number": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "number-no-rpr": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 645.5
+    }
+   ],
+   "number-level-2": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 760.7
+    }
+   ],
+   "number-own-latin": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 208.2
+    }
+   ],
+   "number-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "898989",
+     "x": 661.7
+    }
+   ],
+   "typed-in-number": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 904.8
+    }
+   ],
+   "date-field": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 28.2
+    }
+   ],
+   "date-typed": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 259.8
+    }
+   ],
+   "footer": [
+    {
+     "text": "Depot5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 566.4
+    }
+   ],
+   "number-in-footer": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 814.8
+    }
+   ],
+   "box": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "box-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.1
+    }
+   ],
+   "box-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "box-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.7
+    }
+   ],
+   "box-typed-own-sym": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.1
+    }
+   ],
+   "box-date": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ],
+   "box-date-own-sym": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "number-as-saved": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 905.2
+    }
+   ],
+   "number-sym-charset": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "title": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 44.0,
+     "colour": "000000",
+     "x": 321.2
+    }
+   ],
+   "body": [
+    {
+     "text": "•",
+     "face": "ArialMT",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 492.9
+    },
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 520.9
+    }
+   ],
+   "cell": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.1
+    }
+   ],
+   "on-master": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "on-layout": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ]
+  },
+  "presentation": {
+   "number": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "number-no-rpr": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 645.5
+    }
+   ],
+   "number-level-2": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 725.2
+    }
+   ],
+   "number-own-latin": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 208.2
+    }
+   ],
+   "number-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "898989",
+     "x": 661.7
+    }
+   ],
+   "typed-in-number": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 904.8
+    }
+   ],
+   "date-field": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 28.2
+    }
+   ],
+   "date-typed": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 259.8
+    }
+   ],
+   "footer": [
+    {
+     "text": "Depot5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 566.4
+    }
+   ],
+   "number-in-footer": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 814.8
+    }
+   ],
+   "box": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "box-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.1
+    }
+   ],
+   "box-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "box-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.7
+    }
+   ],
+   "box-typed-own-sym": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.1
+    }
+   ],
+   "box-date": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ],
+   "box-date-own-sym": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "number-as-saved": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 905.2
+    }
+   ],
+   "number-sym-charset": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "title": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 44.0,
+     "colour": "000000",
+     "x": 321.2
+    }
+   ],
+   "body": [
+    {
+     "text": "•",
+     "face": "ArialMT",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 492.9
+    },
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 520.9
+    }
+   ],
+   "cell": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.1
+    }
+   ],
+   "on-master": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "on-layout": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ]
+  },
+  "title-body": {
+   "number": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "number-no-rpr": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 645.5
+    }
+   ],
+   "number-level-2": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 760.7
+    }
+   ],
+   "number-own-latin": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 208.2
+    }
+   ],
+   "number-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "898989",
+     "x": 661.7
+    }
+   ],
+   "typed-in-number": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 904.8
+    }
+   ],
+   "date-field": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 28.2
+    }
+   ],
+   "date-typed": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 259.8
+    }
+   ],
+   "footer": [
+    {
+     "text": "Depot5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 566.4
+    }
+   ],
+   "number-in-footer": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 814.8
+    }
+   ],
+   "box": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "box-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.1
+    }
+   ],
+   "box-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "box-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.7
+    }
+   ],
+   "box-typed-own-sym": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.1
+    }
+   ],
+   "box-date": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ],
+   "box-date-own-sym": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "number-as-saved": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 905.2
+    }
+   ],
+   "number-sym-charset": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "title": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ],
+   "body": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "cell": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.1
+    }
+   ],
+   "on-master": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "on-layout": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ]
+  },
+  "latin-other": {
+   "number": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "number-no-rpr": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 645.5
+    }
+   ],
+   "number-level-2": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 760.7
+    }
+   ],
+   "number-own-latin": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 208.2
+    }
+   ],
+   "number-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "898989",
+     "x": 661.7
+    }
+   ],
+   "typed-in-number": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 904.8
+    }
+   ],
+   "date-field": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 28.2
+    }
+   ],
+   "date-typed": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 259.8
+    }
+   ],
+   "footer": [
+    {
+     "text": "Depot5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 566.4
+    }
+   ],
+   "number-in-footer": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 814.8
+    }
+   ],
+   "box": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "box-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.1
+    }
+   ],
+   "box-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "box-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.7
+    }
+   ],
+   "box-typed-own-sym": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.1
+    }
+   ],
+   "box-date": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ],
+   "box-date-own-sym": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "number-as-saved": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 905.2
+    }
+   ],
+   "number-sym-charset": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "title": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 44.0,
+     "colour": "000000",
+     "x": 321.2
+    }
+   ],
+   "body": [
+    {
+     "text": "•",
+     "face": "ArialMT",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 492.9
+    },
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 520.9
+    }
+   ],
+   "cell": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.1
+    }
+   ],
+   "on-master": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "on-layout": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ]
+  },
+  "latin-presentation": {
+   "number": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 208.2
+    }
+   ],
+   "number-no-rpr": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 440.2
+    }
+   ],
+   "number-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 642.7
+    }
+   ],
+   "number-level-2": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 725.2
+    }
+   ],
+   "number-own-latin": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 208.2
+    }
+   ],
+   "number-own-sym": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 440.2
+    }
+   ],
+   "number-list-sym": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 18.0,
+     "colour": "898989",
+     "x": 660.1
+    }
+   ],
+   "typed-in-number": [
+    {
+     "text": "5678",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 902.8
+    }
+   ],
+   "date-field": [
+    {
+     "text": "12/29/26",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 28.0
+    }
+   ],
+   "date-typed": [
+    {
+     "text": "5678",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 259.5
+    }
+   ],
+   "footer": [
+    {
+     "text": "Depot5678",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 563.9
+    }
+   ],
+   "number-in-footer": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 814.1
+    }
+   ],
+   "box": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.4
+    }
+   ],
+   "box-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Georgia",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 259.7
+    }
+   ],
+   "box-own-sym": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.4
+    }
+   ],
+   "box-list-sym": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.4
+    }
+   ],
+   "box-typed-own-sym": [
+    {
+     "text": "5678",
+     "face": "Georgia",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 27.7
+    }
+   ],
+   "box-date": [
+    {
+     "text": "12/29/26",
+     "face": "Georgia",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.4
+    }
+   ],
+   "box-date-own-sym": [
+    {
+     "text": "12/29/26",
+     "face": "Georgia",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.4
+    }
+   ],
+   "number-as-saved": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 904.2
+    }
+   ],
+   "number-sym-charset": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 208.2
+    }
+   ],
+   "title": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 44.0,
+     "colour": "000000",
+     "x": 321.2
+    }
+   ],
+   "body": [
+    {
+     "text": "•",
+     "face": "ArialMT",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 492.9
+    },
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 520.9
+    }
+   ],
+   "cell": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.1
+    }
+   ],
+   "on-master": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.4
+    }
+   ],
+   "on-layout": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.4
+    }
+   ]
+  },
+  "latin-both": {
+   "number": [
+    {
+     "text": "1234",
+     "face": "Verdana",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 203.8
+    }
+   ],
+   "number-no-rpr": [
+    {
+     "text": "1234",
+     "face": "Verdana",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 435.8
+    }
+   ],
+   "number-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Verdana",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 632.5
+    }
+   ],
+   "number-level-2": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 725.2
+    }
+   ],
+   "number-own-latin": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 208.2
+    }
+   ],
+   "number-own-sym": [
+    {
+     "text": "1234",
+     "face": "Verdana",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 435.8
+    }
+   ],
+   "number-list-sym": [
+    {
+     "text": "1234",
+     "face": "Verdana",
+     "size": 18.0,
+     "colour": "898989",
+     "x": 653.1
+    }
+   ],
+   "typed-in-number": [
+    {
+     "text": "5678",
+     "face": "Verdana",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 899.3
+    }
+   ],
+   "date-field": [
+    {
+     "text": "12/29/26",
+     "face": "Verdana",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 28.8
+    }
+   ],
+   "date-typed": [
+    {
+     "text": "5678",
+     "face": "Verdana",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 260.3
+    }
+   ],
+   "footer": [
+    {
+     "text": "Depot5678",
+     "face": "Verdana",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 559.9
+    }
+   ],
+   "number-in-footer": [
+    {
+     "text": "1234",
+     "face": "Verdana",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 812.4
+    }
+   ],
+   "box": [
+    {
+     "text": "1234",
+     "face": "Verdana",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 29.6
+    }
+   ],
+   "box-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Verdana",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.8
+    }
+   ],
+   "box-own-sym": [
+    {
+     "text": "1234",
+     "face": "Verdana",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 493.6
+    }
+   ],
+   "box-list-sym": [
+    {
+     "text": "1234",
+     "face": "Verdana",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 725.6
+    }
+   ],
+   "box-typed-own-sym": [
+    {
+     "text": "5678",
+     "face": "Verdana",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.8
+    }
+   ],
+   "box-date": [
+    {
+     "text": "12/29/26",
+     "face": "Verdana",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 261.6
+    }
+   ],
+   "box-date-own-sym": [
+    {
+     "text": "12/29/26",
+     "face": "Verdana",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 493.6
+    }
+   ],
+   "number-as-saved": [
+    {
+     "text": "1234",
+     "face": "Verdana",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 899.8
+    }
+   ],
+   "number-sym-charset": [
+    {
+     "text": "1234",
+     "face": "Verdana",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 203.8
+    }
+   ],
+   "title": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 44.0,
+     "colour": "000000",
+     "x": 321.2
+    }
+   ],
+   "body": [
+    {
+     "text": "•",
+     "face": "ArialMT",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 492.9
+    },
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 520.9
+    }
+   ],
+   "cell": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.1
+    }
+   ],
+   "on-master": [
+    {
+     "text": "1234",
+     "face": "Verdana",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 29.6
+    }
+   ],
+   "on-layout": [
+    {
+     "text": "1234",
+     "face": "Verdana",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 261.6
+    }
+   ]
+  },
+  "no-other": {
+   "number": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "number-no-rpr": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 645.5
+    }
+   ],
+   "number-level-2": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 760.7
+    }
+   ],
+   "number-own-latin": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 208.2
+    }
+   ],
+   "number-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "898989",
+     "x": 661.7
+    }
+   ],
+   "typed-in-number": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 904.8
+    }
+   ],
+   "date-field": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 28.2
+    }
+   ],
+   "date-typed": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 259.8
+    }
+   ],
+   "footer": [
+    {
+     "text": "Depot5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 566.4
+    }
+   ],
+   "number-in-footer": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 814.8
+    }
+   ],
+   "box": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "box-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.1
+    }
+   ],
+   "box-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "box-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.7
+    }
+   ],
+   "box-typed-own-sym": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.1
+    }
+   ],
+   "box-date": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ],
+   "box-date-own-sym": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "number-as-saved": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 905.2
+    }
+   ],
+   "number-sym-charset": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "title": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 44.0,
+     "colour": "000000",
+     "x": 321.2
+    }
+   ],
+   "body": [
+    {
+     "text": "•",
+     "face": "ArialMT",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 492.9
+    },
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 520.9
+    }
+   ],
+   "cell": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.1
+    }
+   ],
+   "on-master": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "on-layout": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ]
+  },
+  "everywhere": {
+   "number": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "number-no-rpr": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 645.5
+    }
+   ],
+   "number-level-2": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.7
+    }
+   ],
+   "number-own-latin": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 208.2
+    }
+   ],
+   "number-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "898989",
+     "x": 661.7
+    }
+   ],
+   "typed-in-number": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 904.8
+    }
+   ],
+   "date-field": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 28.2
+    }
+   ],
+   "date-typed": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 259.8
+    }
+   ],
+   "footer": [
+    {
+     "text": "Depot5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 566.4
+    }
+   ],
+   "number-in-footer": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 814.8
+    }
+   ],
+   "box": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "box-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.1
+    }
+   ],
+   "box-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "box-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.7
+    }
+   ],
+   "box-typed-own-sym": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.1
+    }
+   ],
+   "box-date": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ],
+   "box-date-own-sym": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "number-as-saved": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 905.2
+    }
+   ],
+   "number-sym-charset": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "title": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 44.0,
+     "colour": "000000",
+     "x": 321.2
+    }
+   ],
+   "body": [
+    {
+     "text": "•",
+     "face": "ArialMT",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 492.9
+    },
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 520.9
+    }
+   ],
+   "cell": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.1
+    }
+   ],
+   "on-master": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "on-layout": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ]
+  },
+  "everywhere-no-latin": {
+   "number": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 207.5
+    }
+   ],
+   "number-no-rpr": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 439.5
+    }
+   ],
+   "number-after-digits": [
+    {
+     "text": "56781234",
+     "face": "ArialMT",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 640.8
+    }
+   ],
+   "number-level-2": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 725.2
+    }
+   ],
+   "number-own-latin": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 208.2
+    }
+   ],
+   "number-own-sym": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 439.5
+    }
+   ],
+   "number-list-sym": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "898989",
+     "x": 658.7
+    }
+   ],
+   "typed-in-number": [
+    {
+     "text": "5678",
+     "face": "ArialMT",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 902.7
+    }
+   ],
+   "date-field": [
+    {
+     "text": "12/29/26",
+     "face": "ArialMT",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 28.5
+    }
+   ],
+   "date-typed": [
+    {
+     "text": "5678",
+     "face": "ArialMT",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 259.7
+    }
+   ],
+   "footer": [
+    {
+     "text": "Depot5678",
+     "face": "ArialMT",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 564.0
+    }
+   ],
+   "number-in-footer": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 814.1
+    }
+   ],
+   "box": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 29.2
+    }
+   ],
+   "box-after-digits": [
+    {
+     "text": "56781234",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.0
+    }
+   ],
+   "box-own-sym": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 493.2
+    }
+   ],
+   "box-list-sym": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 725.2
+    }
+   ],
+   "box-typed-own-sym": [
+    {
+     "text": "5678",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.0
+    }
+   ],
+   "box-date": [
+    {
+     "text": "12/29/26",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 261.2
+    }
+   ],
+   "box-date-own-sym": [
+    {
+     "text": "12/29/26",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 493.2
+    }
+   ],
+   "number-as-saved": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 903.5
+    }
+   ],
+   "number-sym-charset": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 207.5
+    }
+   ],
+   "title": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 44.0,
+     "colour": "000000",
+     "x": 321.2
+    }
+   ],
+   "body": [
+    {
+     "text": "•",
+     "face": "ArialMT",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 492.9
+    },
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 520.9
+    }
+   ],
+   "cell": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.1
+    }
+   ],
+   "on-master": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 29.2
+    }
+   ],
+   "on-layout": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 261.2
+    }
+   ]
+  },
+  "on-placeholder": {
+   "number": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "number-no-rpr": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 645.5
+    }
+   ],
+   "number-level-2": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 760.7
+    }
+   ],
+   "number-own-latin": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 208.2
+    }
+   ],
+   "number-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 441.2
+    }
+   ],
+   "number-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "898989",
+     "x": 661.7
+    }
+   ],
+   "typed-in-number": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 904.8
+    }
+   ],
+   "date-field": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 28.2
+    }
+   ],
+   "date-typed": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 259.8
+    }
+   ],
+   "footer": [
+    {
+     "text": "Depot5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 566.4
+    }
+   ],
+   "number-in-footer": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 814.8
+    }
+   ],
+   "box": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "box-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.1
+    }
+   ],
+   "box-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "box-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.7
+    }
+   ],
+   "box-typed-own-sym": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.1
+    }
+   ],
+   "box-date": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ],
+   "box-date-own-sym": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "number-as-saved": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 905.2
+    }
+   ],
+   "number-sym-charset": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 209.2
+    }
+   ],
+   "title": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 44.0,
+     "colour": "000000",
+     "x": 321.2
+    }
+   ],
+   "body": [
+    {
+     "text": "•",
+     "face": "ArialMT",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 492.9
+    },
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 520.9
+    }
+   ],
+   "cell": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.1
+    }
+   ],
+   "on-master": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "on-layout": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ]
+  },
+  "on-placeholder-latin": {
+   "number": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 208.2
+    }
+   ],
+   "number-no-rpr": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 440.2
+    }
+   ],
+   "number-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 642.7
+    }
+   ],
+   "number-level-2": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 760.7
+    }
+   ],
+   "number-own-latin": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 208.2
+    }
+   ],
+   "number-own-sym": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 440.2
+    }
+   ],
+   "number-list-sym": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 18.0,
+     "colour": "898989",
+     "x": 660.1
+    }
+   ],
+   "typed-in-number": [
+    {
+     "text": "5678",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 902.8
+    }
+   ],
+   "date-field": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 28.2
+    }
+   ],
+   "date-typed": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 259.8
+    }
+   ],
+   "footer": [
+    {
+     "text": "Depot5678",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 566.4
+    }
+   ],
+   "number-in-footer": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 814.8
+    }
+   ],
+   "box": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "box-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.1
+    }
+   ],
+   "box-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "box-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.7
+    }
+   ],
+   "box-typed-own-sym": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.1
+    }
+   ],
+   "box-date": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ],
+   "box-date-own-sym": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "number-as-saved": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 904.2
+    }
+   ],
+   "number-sym-charset": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 12.0,
+     "colour": "898989",
+     "x": 208.2
+    }
+   ],
+   "title": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 44.0,
+     "colour": "000000",
+     "x": 321.2
+    }
+   ],
+   "body": [
+    {
+     "text": "•",
+     "face": "ArialMT",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 492.9
+    },
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 520.9
+    }
+   ],
+   "cell": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.1
+    }
+   ],
+   "on-master": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "on-layout": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ]
+  },
+  "loud-other": {
+   "number": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "number-no-rpr": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ],
+   "number-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.1
+    }
+   ],
+   "number-level-2": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 760.7
+    }
+   ],
+   "number-own-latin": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.4
+    }
+   ],
+   "number-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ],
+   "number-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "typed-in-number": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.1
+    }
+   ],
+   "date-field": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "date-typed": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.1
+    }
+   ],
+   "footer": [
+    {
+     "text": "Depot5678",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "number-in-footer": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.7
+    }
+   ],
+   "box": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "box-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.1
+    }
+   ],
+   "box-own-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "box-list-sym": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.7
+    }
+   ],
+   "box-typed-own-sym": [
+    {
+     "text": "5678",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.1
+    }
+   ],
+   "box-date": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ],
+   "box-date-own-sym": [
+    {
+     "text": "12/29/26",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.7
+    }
+   ],
+   "number-as-saved": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.7
+    }
+   ],
+   "number-sym-charset": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "title": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 44.0,
+     "colour": "000000",
+     "x": 321.2
+    }
+   ],
+   "body": [
+    {
+     "text": "•",
+     "face": "ArialMT",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 492.9
+    },
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 520.9
+    }
+   ],
+   "cell": [
+    {
+     "text": "56781234",
+     "face": "Calibri-BoldItalic",
+     "size": 30.0,
+     "colour": "000000",
+     "x": 762.0
+    }
+   ],
+   "on-master": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.7
+    }
+   ],
+   "on-layout": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.7
+    }
+   ]
+  },
+  "loud-presentation": {
+   "number": [
+    {
+     "text": "1234",
+     "face": "Georgia-BoldItalic",
+     "size": 30.0,
+     "colour": "FF0000",
+     "x": 94.1
+    }
+   ],
+   "number-no-rpr": [
+    {
+     "text": "1234",
+     "face": "Georgia-BoldItalic",
+     "size": 30.0,
+     "colour": "FF0000",
+     "x": 326.1
+    }
+   ],
+   "number-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Georgia-BoldItalic",
+     "size": 30.0,
+     "colour": "FF0000",
+     "x": 516.4
+    }
+   ],
+   "number-level-2": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 725.2
+    }
+   ],
+   "number-own-latin": [
+    {
+     "text": "1234",
+     "face": "Georgia-BoldItalic",
+     "size": 30.0,
+     "colour": "FF0000",
+     "x": 94.1
+    }
+   ],
+   "number-own-sym": [
+    {
+     "text": "1234",
+     "face": "Georgia-BoldItalic",
+     "size": 30.0,
+     "colour": "FF0000",
+     "x": 326.1
+    }
+   ],
+   "number-list-sym": [
+    {
+     "text": "1234",
+     "face": "Georgia-BoldItalic",
+     "size": 18.0,
+     "colour": "FF0000",
+     "x": 572.4
+    }
+   ],
+   "typed-in-number": [
+    {
+     "text": "5678",
+     "face": "Georgia-BoldItalic",
+     "size": 30.0,
+     "colour": "FF0000",
+     "x": 788.1
+    }
+   ],
+   "date-field": [
+    {
+     "text": "12/29/26",
+     "face": "Georgia-BoldItalic",
+     "size": 30.0,
+     "colour": "FF0000",
+     "x": 60.9
+    }
+   ],
+   "date-typed": [
+    {
+     "text": "5678",
+     "face": "Georgia-BoldItalic",
+     "size": 30.0,
+     "colour": "FF0000",
+     "x": 324.1
+    }
+   ],
+   "footer": [
+    {
+     "text": "Depot5678",
+     "face": "Georgia-BoldItalic",
+     "size": 30.0,
+     "colour": "FF0000",
+     "x": 505.4
+    }
+   ],
+   "number-in-footer": [
+    {
+     "text": "1234",
+     "face": "Georgia-BoldItalic",
+     "size": 30.0,
+     "colour": "FF0000",
+     "x": 790.1
+    }
+   ],
+   "box": [
+    {
+     "text": "1234",
+     "face": "Georgia-BoldItalic",
+     "size": 30.0,
+     "colour": "FF0000",
+     "x": 94.1
+    }
+   ],
+   "box-after-digits": [
+    {
+     "text": "56781234",
+     "face": "Georgia-BoldItalic",
+     "size": 30.0,
+     "colour": "FF0000",
+     "x": 284.4
+    }
+   ],
+   "box-own-sym": [
+    {
+     "text": "1234",
+     "face": "Georgia-BoldItalic",
+     "size": 30.0,
+     "colour": "FF0000",
+     "x": 558.1
+    }
+   ],
+   "box-list-sym": [
+    {
+     "text": "1234",
+     "face": "Georgia-BoldItalic",
+     "size": 18.0,
+     "colour": "FF0000",
+     "x": 804.4
+    }
+   ],
+   "box-typed-own-sym": [
+    {
+     "text": "5678",
+     "face": "Georgia-BoldItalic",
+     "size": 30.0,
+     "colour": "FF0000",
+     "x": 92.1
+    }
+   ],
+   "box-date": [
+    {
+     "text": "12/29/26",
+     "face": "Georgia-BoldItalic",
+     "size": 30.0,
+     "colour": "FF0000",
+     "x": 292.9
+    }
+   ],
+   "box-date-own-sym": [
+    {
+     "text": "12/29/26",
+     "face": "Georgia-BoldItalic",
+     "size": 30.0,
+     "colour": "FF0000",
+     "x": 524.9
+    }
+   ],
+   "number-as-saved": [
+    {
+     "text": "1234",
+     "face": "Georgia-BoldItalic",
+     "size": 30.0,
+     "colour": "FF0000",
+     "x": 790.1
+    }
+   ],
+   "number-sym-charset": [
+    {
+     "text": "1234",
+     "face": "Georgia-BoldItalic",
+     "size": 30.0,
+     "colour": "FF0000",
+     "x": 94.1
+    }
+   ],
+   "title": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 44.0,
+     "colour": "000000",
+     "x": 321.2
+    }
+   ],
+   "body": [
+    {
+     "text": "•",
+     "face": "ArialMT",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 492.9
+    },
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 520.9
+    }
+   ],
+   "cell": [
+    {
+     "text": "56781234",
+     "face": "Calibri",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.1
+    }
+   ],
+   "on-master": [
+    {
+     "text": "1234",
+     "face": "Georgia-BoldItalic",
+     "size": 30.0,
+     "colour": "FF0000",
+     "x": 94.1
+    }
+   ],
+   "on-layout": [
+    {
+     "text": "1234",
+     "face": "Georgia-BoldItalic",
+     "size": 30.0,
+     "colour": "FF0000",
+     "x": 326.1
+    }
+   ]
+  },
+  "loud-other-no-presentation": {
+   "number": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 29.2
+    }
+   ],
+   "number-no-rpr": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 261.2
+    }
+   ],
+   "number-after-digits": [
+    {
+     "text": "56781234",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.0
+    }
+   ],
+   "number-level-2": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 725.2
+    }
+   ],
+   "number-own-latin": [
+    {
+     "text": "1234",
+     "face": "Georgia",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.4
+    }
+   ],
+   "number-own-sym": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 261.2
+    }
+   ],
+   "number-list-sym": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 493.2
+    }
+   ],
+   "typed-in-number": [
+    {
+     "text": "5678",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 724.0
+    }
+   ],
+   "date-field": [
+    {
+     "text": "12/29/26",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 29.2
+    }
+   ],
+   "date-typed": [
+    {
+     "text": "5678",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.0
+    }
+   ],
+   "footer": [
+    {
+     "text": "Depot5678",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 492.6
+    }
+   ],
+   "number-in-footer": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 725.2
+    }
+   ],
+   "box": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 29.2
+    }
+   ],
+   "box-after-digits": [
+    {
+     "text": "56781234",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 260.0
+    }
+   ],
+   "box-own-sym": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 493.2
+    }
+   ],
+   "box-list-sym": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 725.2
+    }
+   ],
+   "box-typed-own-sym": [
+    {
+     "text": "5678",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 28.0
+    }
+   ],
+   "box-date": [
+    {
+     "text": "12/29/26",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 261.2
+    }
+   ],
+   "box-date-own-sym": [
+    {
+     "text": "12/29/26",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 493.2
+    }
+   ],
+   "number-as-saved": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 725.2
+    }
+   ],
+   "number-sym-charset": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 29.2
+    }
+   ],
+   "title": [
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 44.0,
+     "colour": "000000",
+     "x": 321.2
+    }
+   ],
+   "body": [
+    {
+     "text": "•",
+     "face": "ArialMT",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 492.9
+    },
+    {
+     "text": "1234",
+     "face": "Calibri",
+     "size": 32.0,
+     "colour": "000000",
+     "x": 520.9
+    }
+   ],
+   "cell": [
+    {
+     "text": "56781234",
+     "face": "Calibri-BoldItalic",
+     "size": 30.0,
+     "colour": "000000",
+     "x": 762.0
+    }
+   ],
+   "on-master": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 29.2
+    }
+   ],
+   "on-layout": [
+    {
+     "text": "1234",
+     "face": "ArialMT",
+     "size": 18.0,
+     "colour": "000000",
+     "x": 261.2
+    }
+   ]
+  }
+ },
+ "windows": {
+  "none": "field-face-none-a717a028174df75e-window.png",
+  "impact": "field-face-impact-25f1818bacfb108d-window.png",
+  "wingdings": "field-face-wingdings-eff46e2aa057d274-window.png"
+ }
+}

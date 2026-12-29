@@ -35,6 +35,7 @@ cfg_select! {
         mod slides_drawn_text;
         mod slides_effects;
         mod slides_faces;
+        mod slides_field_face;
         mod slides_follow;
         mod slides_follow_boxes;
         mod slides_follow_found;
