@@ -84,6 +84,7 @@ fn item(path: usize, order: usize, bounds: Rect) -> Item {
         region: Some(bounds),
         area: Some(bounds),
         ink: None,
+        line_boxes: None,
         route: None,
         placeholder: false,
     }
