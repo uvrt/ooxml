@@ -12,7 +12,7 @@ use crate::edit::{DeckEdit, Working};
 use crate::read::compact::kind_word;
 use crate::text::{prompted, resolve_at, Found, HEADER_FOOTER};
 use ooxml_drawingml::read::text::paragraph_text;
-use ooxml_drawingml::text_edit::{paragraph_like, rebuild_paragraph};
+use ooxml_drawingml::text_edit::replace_body_text;
 use ooxml_slides::new_parts::a;
 use ooxml_slides::{Deck, Sheet};
 use ooxml_tools::news::News;
@@ -117,38 +117,12 @@ fn with_prompt(shape: &Element, text: &str) -> (Element, String) {
         .and_then(|i| nodes.get(i))
         .and_then(Node::as_element)
         .map_or_else(empty_body, |b| (**b).clone());
-    let mut children: Vec<Node> = body.children().to_vec();
-    for (index, line) in text.split('\n').enumerate() {
-        let places: Vec<usize> = (0..children.len())
-            .filter(|&i| {
-                children
-                    .get(i)
-                    .and_then(Node::as_element)
-                    .is_some_and(|e| local(e) == "p")
-            })
-            .collect();
-        let read = |i: usize| children.get(i).and_then(Node::as_element).map(Arc::clone);
-        match places.get(index).copied() {
-            Some(place) => {
-                if let Some(new) = read(place).map(|p| rebuild_paragraph(&p, line)) {
-                    if let Some(node) = children.get_mut(place) {
-                        *node = Node::Element(Arc::new(new));
-                    }
-                }
-            }
-            None => {
-                let last = places.last().copied();
-                let template = last.and_then(read).unwrap_or_else(|| Arc::new(a("p").close()));
-                let new = Node::Element(Arc::new(paragraph_like(&template, line)));
-                children.insert(last.map_or(children.len(), |l| l + 1), new);
-            }
-        }
-    }
-    let body = body.with_children(Children::from_vec(children));
-    let prompt: Vec<String> = elements(&body)
-        .filter(|e| local(e) == "p")
-        .map(paragraph_text)
-        .collect();
+    // (a level past the lines given keeps its prompt)
+    let old = elements(&body).filter(|e| local(e) == "p").map(paragraph_text);
+    let old = old.skip(text.split('\n').count());
+    let prompt: Vec<String> = text.split('\n').map(str::to_owned).chain(old).collect();
+    let prompt = prompt.join("\n");
+    let body = replace_body_text(&body, &prompt);
     let body = Node::Element(Arc::new(body));
     match at.and_then(|i| nodes.get_mut(i)) {
         Some(slot) => *slot = body,
@@ -157,7 +131,7 @@ fn with_prompt(shape: &Element, text: &str) -> (Element, String) {
     if let Some(marked) = prompted(&nodes) {
         nodes = marked;
     }
-    (shape.with_children(Children::from_vec(nodes)), prompt.join("\n"))
+    (shape.with_children(Children::from_vec(nodes)), prompt)
 }
 
 /// A text body with no paragraph (0.1's `_text_body(True)` of a shape without one).

@@ -11,9 +11,10 @@
 
 use super::cells::table_of;
 use super::facts::{body_text, facts_at, Spot};
-use super::{cell_symbol_written, cell_written, Found};
+use super::{cell_symbol_written, cell_written, text_address, told, Found, Made};
 use crate::edit::Working;
 use crate::labels::Labels;
+use ooxml_drawingml::text_edit::{NewText, Told};
 use ooxml_drawingml::text_format::SymbolFace;
 use ooxml_slides::provenance::tags::FACTS_TAG;
 use ooxml_slides::provenance::{Cell, FactsFollowed};
@@ -33,6 +34,8 @@ pub(crate) struct TableText<'f> {
     /// Whether the edit stamped the table (its first write does).
     stamped: bool,
     facts: Facts,
+    /// What is told of the texts written, by cell.
+    told: Vec<(String, Told)>,
     /// The labels of the rows and of the columns, once one was asked for.
     rows: Option<Labels>,
     columns: Option<Labels>,
@@ -112,6 +115,7 @@ impl<'f> TableText<'f> {
             open: None,
             stamped: false,
             facts: Facts::default(),
+            told: Vec::new(),
             rows: None,
             columns: None,
         }
@@ -174,13 +178,30 @@ impl<'f> TableText<'f> {
         Ok(())
     }
 
-    /// `cell` written as `text` (0.1's `TableCell.set_text`): each surviving character's
-    /// formatting kept, a cell with no text body given one.
+    /// `cell`'s text rewritten as `new` says ([`super::rewrite`]), a cell with no text body given one.
+    ///
+    /// # Errors
+    /// As [`Working::tree`].
+    pub(crate) fn rewrite(&mut self, working: &mut Working, cell: Cell, new: &NewText<'_>) -> Result<Made, ToolError> {
+        let mut made = Made::default();
+        self.change(working, cell, |tc| cell_written(tc, new, &mut made))?;
+        Ok(made)
+    }
+
+    /// `cell` written as the plain `text`, what is told of it kept ([`Self::said`]).
     ///
     /// # Errors
     /// As [`Working::tree`].
     pub(crate) fn write(&mut self, working: &mut Working, cell: Cell, text: &str) -> Result<(), ToolError> {
-        self.change(working, cell, |tc| cell_written(tc, text))
+        let made = self.rewrite(working, cell, &NewText::Plain(text))?;
+        let address = text_address(self.found, Some(cell));
+        self.told.extend(made.told.into_iter().map(|t| (address.clone(), t)));
+        Ok(())
+    }
+
+    /// What a reply says of the texts written ([`told::said`]).
+    pub(crate) fn said(&self) -> Vec<String> {
+        told::said(&self.told)
     }
 
     /// `cell`'s first character, `ch`, made a run of its own in symbol face `face`
