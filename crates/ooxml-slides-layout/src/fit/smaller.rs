@@ -5,13 +5,11 @@
 //!
 //! Must not: decide how much smaller, or write the file (the tools do).
 
-use super::{OneTable, TableFit};
+use super::OneTable;
 use crate::text_chain::DEFAULT_SIZE;
 use ooxml_drawingml::drawable::{Paragraph, RunProperties, Table, TableRow, TextBody, TextRun};
 use ooxml_drawingml::layout::metrics::{default_font_size, paragraph_font_size, size_or};
-use ooxml_drawingml::layout::table::TableNeeds;
 use ooxml_drawingml::text::Spacing;
-use ooxml_render::POWERPOINT;
 
 /// How much smaller a table's text is made.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -35,8 +33,9 @@ impl Less {
 }
 
 impl<'f> OneTable<'f> {
-    /// This table with its text made smaller. Its needs are those its rows' heights depend on
-    /// ([`TableNeeds::of_tallest`]).
+    /// This table with its text made smaller, every cell laid out again: one can need more than it did,
+    /// and than its row's tallest now. Each line is as high as its largest text, so a cell of several sizes
+    /// grows where a large word moves up to a line of its own (decision text-line-count-2026-12-29).
     #[must_use]
     pub fn smaller(&self, less: Less) -> OneTable<'f> {
         let mut table = self.table.clone();
@@ -45,15 +44,8 @@ impl<'f> OneTable<'f> {
             texts.for_each(|text| make_smaller(text, less));
             empty_as_row(row);
         }
-        let rules = POWERPOINT.layout();
-        let needs = TableNeeds::of_tallest(&table, rules, self.measure, self.scale, &self.fit.needs);
         let place = (self.fit.layer, self.fit.path.clone());
-        OneTable {
-            fit: TableFit::of(place, &self.stated(), needs),
-            table,
-            scale: self.scale,
-            measure: self.measure,
-        }
+        OneTable::new(place, table, self.scale, self.measure)
     }
 
     /// The sizes of the text it shows, points, each with its number of characters, the largest first; of

@@ -144,14 +144,14 @@ impl<'a> StyleChain<'a> {
 }
 
 /// What resolving needs beside the chain: the colours, the theme's faces, whether the body
-/// is a plain text box (no placeholder, no `fontRef`, no table cell: its unstated face is
-/// Arial), and a run's hyperlink by relationship id.
+/// is a plain text box (no placeholder but a date, a footer or a number, no `fontRef`, no table
+/// cell: its unstated face is Arial), and a run's hyperlink by relationship id.
 pub struct Resolving<'c> {
     /// The slide's colours.
     pub colours: &'c ColourContext,
     /// The theme's font scheme (`None`: no theme).
     pub fonts: Option<&'c FontScheme>,
-    /// Whether the body is a plain text box.
+    /// Whether the body is a plain text box, or a date, a footer or a number.
     pub plain: bool,
     /// A hyperlink by relationship id, in the part being resolved.
     pub link: &'c dyn Fn(&str) -> Option<String>,
@@ -674,8 +674,8 @@ pub fn typeface(fonts: Option<&FontScheme>, name: Option<&str>) -> Option<String
     }
 }
 
-/// The face of a run that names none anywhere: Arial in a plain text box (measured), else
-/// the theme's body face, else its heading face.
+/// The face of a run that names none anywhere: Arial in a plain text box, a date, a footer
+/// and a number (measured), else the theme's body face, else its heading face.
 fn body_latin(at: &Resolving<'_>) -> Option<String> {
     if at.plain {
         return Some("Arial".into());

@@ -108,42 +108,6 @@ impl TableNeeds {
         }
     }
 
-    /// [`TableNeeds::of`] as far as its rows' [`heights`](Self::heights) depend on it, where `most` is
-    /// what the same table with larger text needs: never less, as a line holds no less of a smaller text.
-    /// Of the cells of one row only those that can be its tallest are laid out, the one that was tallest
-    /// first.
-    #[must_use]
-    pub fn of_tallest(
-        table: &Table,
-        rules: LayoutRules,
-        measure: &dyn DrawingMeasure,
-        group_scale: (f64, f64),
-        most: &TableNeeds,
-    ) -> Self {
-        let mut order: Vec<&CellNeed> = most.cells.iter().collect();
-        order.sort_by(|a, b| b.height.total_cmp(&a.height));
-        let mut tallest = vec![0.0_f64; table.rows.len()];
-        let mut cells = Vec::new();
-        for cell in order {
-            let Some(row) = tallest.get_mut(cell.row) else {
-                continue;
-            };
-            // (a cell over several rows counts against what they are together: it is always laid out)
-            if cell.rows == 1 && cell.height <= *row {
-                continue;
-            }
-            let need = CellNeed::of(table, (cell.row, cell.column), rules, measure, group_scale);
-            if let Some(need) = need {
-                if need.rows == 1 {
-                    *row = row.max(need.height);
-                }
-                cells.push(need);
-            }
-        }
-        cells.sort_by_key(|cell| (cell.row, cell.column));
-        TableNeeds { cells }
-    }
-
     /// Each row's height as PowerPoint draws it, the rows stated `stated` EMU tall (a minimum):
     /// a row grows to what its tallest cell of one row needs, then the last row a cell spans by
     /// what its rows together still lack, the cells that end first before those that end below

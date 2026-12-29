@@ -287,6 +287,12 @@ fn collect_text_chunks_impl(
         // patched in for ooxml: one for each character that starts a chunk, the last for those
         // after it
         let laid_advances: Vec<f32> = parent.attribute(AId::DataAdvance).unwrap_or_default();
+        // four numbers for each of them
+        let laid_inks: Vec<f32> = parent.attribute(AId::DataInk).unwrap_or_default();
+        let laid_inks: Vec<[f32; 4]> = laid_inks
+            .chunks_exact(4)
+            .filter_map(|edges| edges.try_into().ok())
+            .collect();
 
         let visibility: Visibility = parent.find_attribute(AId::Visibility).unwrap_or_default();
 
@@ -314,6 +320,7 @@ fn collect_text_chunks_impl(
             text_length,
             length_adjust: parent.find_attribute(AId::LengthAdjust).unwrap_or_default(),
             laid_advance: None,
+            laid_ink: None,
         };
 
         let mut is_new_span = true;
@@ -340,6 +347,7 @@ fn collect_text_chunks_impl(
                 span2.end = char_len;
                 // patched in for ooxml
                 span2.laid_advance = laid_advances.get(i).or(laid_advances.last()).copied();
+                span2.laid_ink = laid_inks.get(i).or(laid_inks.last()).copied();
 
                 iter_state.chunks.push(TextChunk {
                     x: pos_list[iter_state.chars_count].x,

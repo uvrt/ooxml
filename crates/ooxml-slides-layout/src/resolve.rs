@@ -27,7 +27,7 @@
 use crate::naming;
 use crate::placeholder::{self, Chain};
 use crate::text::{self, Inherited, ResolvedBody, Resolving, StyleChain};
-use crate::text_chain::Holder;
+use crate::text_chain::{is_footer, Holder};
 use ooxml_colour::{effective_colour_map, ColourContext, SourceColour, UnroundedColour, POWERPOINT};
 use ooxml_drawingml::diagram::drawing::{CachedDrawing, DrawingGap};
 use ooxml_drawingml::drawable::Transform;
@@ -909,7 +909,9 @@ impl<'d> SheetContext<'d> {
         let at = Resolving {
             colours,
             fonts: self.theme.as_ref().map(|(t, _)| &t.fonts),
-            plain: kind.is_none() && extra.is_none() && holder != Holder::TableCell,
+            plain: (kind.is_none() || (holder == Holder::Placeholder && is_footer(kind)))
+                && extra.is_none()
+                && holder != Holder::TableCell,
             link: &link,
         };
         let inherited_bodies = [

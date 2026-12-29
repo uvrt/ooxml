@@ -1057,10 +1057,63 @@ const LAID_ROOM: f32 = 0.1;
 /// no number, one past what a glyph's place can be worked out from) is not taken.
 const LAID_ADVANCES: std::ops::RangeInclusive<f32> = 0.01..=100.0;
 
+/// How far past a stated box's side ([`fill`]) a glyph of another shape may be drawn.
+const LAID_EXCESS: f32 = 1.15;
+
+/// How a span's glyphs are drawn: scaled, and moved from where they stand.
+#[derive(Clone, Copy)]
+struct Placed {
+    scale: f32,
+    x: f32,
+    y: f32,
+}
+
+impl Placed {
+    /// How far `ink`, drawn so, is from `wanted` at the edge where it is furthest.
+    fn off(self, ink: Rect, wanted: Rect) -> f32 {
+        let x = |v: f32| v * self.scale + self.x;
+        let y = |v: f32| v * self.scale + self.y;
+        [
+            x(ink.left()) - wanted.left(),
+            y(ink.top()) - wanted.top(),
+            x(ink.right()) - wanted.right(),
+            y(ink.bottom()) - wanted.bottom(),
+        ]
+        .into_iter()
+        .fold(0.0, |most, edge| edge.abs().max(most))
+    }
+}
+
+/// `ink` drawn about the middle of `wanted` in its own shape: as much of a box as `wanted`, but no
+/// side over [`LAID_EXCESS`] times its.
+fn fill(ink: Rect, wanted: Rect) -> Placed {
+    let across = wanted.width() / ink.width();
+    let up = wanted.height() / ink.height();
+    let scale = (across * up).sqrt().min(LAID_EXCESS * across.min(up));
+    Placed {
+        scale,
+        x: (wanted.left() + wanted.right() - scale * (ink.left() + ink.right())) / 2.0,
+        y: (wanted.top() + wanted.bottom() - scale * (ink.top() + ink.bottom())) / 2.0,
+    }
+}
+
+/// The box a span of `size` states (`data-ink`), where it can be a glyph's: no side is thinner
+/// than the least of [`LAID_ADVANCES`] and no edge further away than the most.
+fn wanted_ink([left, top, right, bottom]: [f32; 4], size: f32) -> Option<Rect> {
+    let far = LAID_ADVANCES.end() * size;
+    let near = [left, top, right, bottom].iter().all(|v| v.abs() <= far);
+    let thick = |side: f32| side >= LAID_ADVANCES.start() * size;
+    if !near || !thick(right - left) || !thick(bottom - top) {
+        return None;
+    }
+    Rect::from_ltrb(left, top, right, bottom)
+}
+
 /// Gives each span that states the advance its text was laid out with (`data-advance`) that
 /// advance, whatever font draws it: its glyphs centred on it, and drawn smaller, about their own
-/// middle, where their ink and at most [`LAID_ROOM`] beside it are wider than it. A span that
-/// states none of [`LAID_ADVANCES`] stays as it is.
+/// middle, where their ink and at most [`LAID_ROOM`] beside it are wider than it. Where it states
+/// the box of the glyph it was laid out with too (`data-ink`), its glyphs [`fill`] that box, unless
+/// they are further from it so. A span that states none of [`LAID_ADVANCES`] stays as it is.
 ///
 /// Patched in for ooxml.
 fn apply_laid_advance(chunk: &TextChunk, clusters: &mut [GlyphCluster], fontdb: &Database) {
@@ -1083,7 +1136,23 @@ fn apply_laid_advance(chunk: &TextChunk, clusters: &mut [GlyphCluster], fontdb: 
         } else {
             1.0
         };
-        let side = (laid - own * scale) / 2.0;
+        let centred = Placed {
+            scale,
+            x: (laid - own * scale) / 2.0,
+            y: (1.0 - scale) * middle,
+        };
+        let wanted = span.laid_ink.and_then(|edges| wanted_ink(edges, size));
+        let filled = ink
+            .filter(|ink| ink.width() > 0.0 && ink.height() > 0.0)
+            .zip(wanted)
+            .map(|(ink, wanted)| (fill(ink, wanted), ink, wanted));
+        let placed = match filled {
+            Some((filled, ink, wanted)) if filled.off(ink, wanted) <= centred.off(ink, wanted) => {
+                filled
+            }
+            _ => centred,
+        };
+        let Placed { scale, x, y } = placed;
         let mut last = None;
         for (i, cluster) in clusters.iter_mut().enumerate() {
             if !span_contains(span, cluster.byte_idx) {
@@ -1093,7 +1162,7 @@ fn apply_laid_advance(chunk: &TextChunk, clusters: &mut [GlyphCluster], fontdb: 
                 glyph.font_size *= scale;
                 // its place in the cluster is in units of its font
                 let unit = glyph.font_size / glyph.units_per_em as f32;
-                let moved = Transform::from_translate(side / unit, (1.0 - scale) * middle / unit);
+                let moved = Transform::from_translate(x / unit, y / unit);
                 glyph.glyph_ts = moved.pre_concat(glyph.glyph_ts);
             }
             cluster.width *= scale;
@@ -1101,8 +1170,9 @@ fn apply_laid_advance(chunk: &TextChunk, clusters: &mut [GlyphCluster], fontdb: 
             last = Some(i);
         }
         if let Some(cluster) = last.and_then(|i| clusters.get_mut(i)) {
-            cluster.width += 2.0 * side;
-            cluster.advance += 2.0 * side;
+            let rest = laid - own * scale;
+            cluster.width += rest;
+            cluster.advance += rest;
         }
     }
 }
