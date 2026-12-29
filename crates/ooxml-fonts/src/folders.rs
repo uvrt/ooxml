@@ -320,6 +320,15 @@ impl FolderTables {
                 out.push((slot, f, f.at.or_else(|| f.face.nearest(400))));
             }
         }
+        // a weight one side has as a file of its own and the other as a variable face's
+        for (name, italic) in [(key.clone(), false), (format!("{key} italic"), true)] {
+            let other = self.by(&name, By::Cut).next();
+            let mixed = |f: &&Located| out.iter().any(|(_, o, _)| o.face.package != f.face.package);
+            if let Some(f) = other.filter(|f| !seen.contains(&(false, italic)) && mixed(f)) {
+                seen.insert((false, italic));
+                out.push(((false, italic), f, f.at));
+            }
+        }
         let mut bold: Vec<Chosen<'_>> = Vec::new();
         for &f in &faces {
             let (is_bold, italic) = (f.face.found.bold, f.face.found.italic);

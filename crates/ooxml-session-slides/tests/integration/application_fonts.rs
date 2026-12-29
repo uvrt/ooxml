@@ -10,7 +10,7 @@ use ooxml_fonts::testing::{font_folder, MadeCut};
 use ooxml_fonts::FaceResolver;
 use ooxml_opc::{Limits, Package};
 use ooxml_session::{CallContext, DocKind, Session};
-use serde_json::json;
+use serde_json::{json, Value};
 use std::sync::Arc;
 
 const NAME: &str = "Open Sans";
@@ -54,7 +54,7 @@ fn chart_deck() -> Arc<[u8]> {
 }
 
 /// What a session says of a line in a box and of a chart: the ink's width, whether the check finds
-/// that it does not fit, and the chart's slide as SVG and as PNG.
+/// that it does not fit, and where the chart's texts stand and its PNG.
 #[derive(Debug, PartialEq)]
 struct Seen {
     ink: f64,
@@ -64,23 +64,32 @@ struct Seen {
     png: Vec<u8>,
 }
 
+/// The places of a drawing's texts and lines, its session's own ids left out.
+fn texts(svg: &str) -> String {
+    let places = svg
+        .split(['<', '>'])
+        .filter(|part| part.starts_with("text ") || part.starts_with("tspan "));
+    places.collect::<Vec<_>>().join("\n")
+}
+
 /// The line is 530 pt long in the package's Open Sans.
 const LINE: [Box; 1] = [(NAME, false, [20, 20, 680, 30])];
 const NARROW: [Box; 1] = [(NAME, false, [20, 20, 560, 20])];
 
 fn seen(s: &Session) -> Seen {
-    let open = |bytes| s.open(bytes, DocKind::Pptx, "deck.pptx").unwrap().to_string();
+    let opened = |bytes| s.open(bytes, DocKind::Pptx, "deck.pptx").unwrap();
+    let open = |bytes| opened(bytes).to_string();
     let line = open(deck(&LINE, "none"));
     let narrow = open(deck(&NARROW, "square"));
     let checked = call(s, "check", json!({"doc": narrow}));
     let (_, ink) = drawn(s, &line, &LINE)[0];
     let (lines, _) = drawn(s, &narrow, &[(NAME, false, [20, 20, 560, 60])])[0];
-    let chart = open(chart_deck());
-    let svg = call(
-        s,
-        "ppt_read_slides",
-        json!({"doc": chart, "detail": "svg", "slides": [1]}),
-    );
+    let id = opened(chart_deck());
+    // the live view's drawing: `ppt_read_slides` draws a chart as its frame
+    let fed = s.feed(&id, None, true, &CallContext::default()).unwrap().changes;
+    let svg = Value::Object(fed).to_string();
+    assert!(svg.contains("Chart contract"), "the chart is drawn: {svg}");
+    let chart = id.to_string();
     let png = s.call(
         "render",
         json!({"doc": chart, "slides": [1], "width": 960}),
@@ -90,7 +99,7 @@ fn seen(s: &Session) -> Seen {
         ink,
         lines,
         overflows: checked["data"]["overflows"].as_array().map_or(0, Vec::len),
-        svg: svg["data"].to_string(),
+        svg: texts(&svg),
         png: png.app.files.first().expect("one image").bytes.to_vec(),
     }
 }

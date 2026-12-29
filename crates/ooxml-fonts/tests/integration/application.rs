@@ -138,6 +138,11 @@ fn a_static_cut_takes_one_weight_of_a_variable_file() {
     );
     assert!(!found.cut(true, false).thickened);
     assert_eq!(wider(&office, "Raleway Light", Style::REGULAR), 1.0);
+    // a weight supplied without its italic has the variable file's
+    let light = made("OpenSans-Light.ttf", ("Raleway", "Light"), 300);
+    let (thin, _) = supplied("static-light", &[("light.ttf", light.file())]);
+    let italic = face(&thin, "Raleway Light").cut(false, true);
+    assert_eq!((italic.weight, italic.slanted), (300, false));
     let rest = package(&office);
     let filed = |name: &str| rest.iter().find(|f| f.path == name).unwrap().filed.clone();
     assert_eq!(
