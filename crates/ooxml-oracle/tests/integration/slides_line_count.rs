@@ -140,8 +140,11 @@ fn a_break_at_the_end_opens_a_line() {
         ];
         let column = laid(paragraphs, 90.0, "t", &measure);
         let above = column.text_height / PX - 14.0 * 1.2;
-        let theirs = number(&case["after"]) - baseline;
-        assert!((above - theirs).abs() < 0.6, "{case}: {above:.1}, not {theirs:.1}");
+        // (the Mac's PDF puts a baseline on about a whole point)
+        for (of, near) in [("windows", 0.15), ("mac", 0.6)] {
+            let theirs = number(&case[of]) - baseline;
+            assert!((above - theirs).abs() < near, "{case}: {above:.1}, not {theirs:.1}");
+        }
     }
 }
 
