@@ -882,6 +882,9 @@ their text's height; frame 310 -> 208.8 pt`, with `fit` listing each row changed
 height at the rows' sum as drawn, as PowerPoint writes it: rows set to 0 draw at their
 text's height and the frame takes that, not 0.
 
+`ppt_read_slides` `geometry` says where a table's rows and columns are, as drawn: `row_y` and `column_x` in
+the entry's `table`, each with the end of the last, so a line or a marker goes there without arithmetic.
+
 To place fewer rows, name them: a row range of the source, `t:items/#1:#9` (rows 1 to 9,
 from 1, the last included) or `d:by_region/#10:` (row 10 to the last); each value keeps
 its sources. `rows` smaller than the source is refused saying so: nothing is cut.
