@@ -66,7 +66,7 @@ fn powerpoint(texts: &[&str], first: f64, rest: f64) -> Vec<String> {
     wrapped_text(wrap_lines(
         &runs(texts),
         LineWidths { first, rest },
-        WordBreaks::AfterDashes,
+        WordBreaks::PowerPoint,
         None,
         &Mono,
     ))
@@ -214,7 +214,7 @@ fn a_mark_alone_in_its_run_hangs_as_its_own_language_lets_it() {
         wrapped_text(wrap_lines(
             &cut,
             LineWidths::all(75.0),
-            WordBreaks::AfterDashes,
+            WordBreaks::PowerPoint,
             None,
             &Mono,
         ))
@@ -251,7 +251,7 @@ fn a_space_beside_a_no_break_space_ends_no_line() {
 /// The lines of `texts` in `width` px under PowerPoint's rules, with those with nothing on them.
 fn blank(texts: &[&str], width: f64) -> (Vec<String>, Vec<(usize, Vec<usize>)>) {
     let all = LineWidths::all(width);
-    let wrapped = wrap_lines(&runs(texts), all, WordBreaks::AfterDashes, None, &Mono);
+    let wrapped = wrap_lines(&runs(texts), all, WordBreaks::PowerPoint, None, &Mono);
     (joined(wrapped.lines), wrapped.blank)
 }
 
@@ -296,7 +296,7 @@ fn a_line_ends_after_a_soft_hyphen_where_its_hyphen_fits() {
         let wrapped = wrap_lines(&runs(&[text]), LineWidths::all(width), breaks, None, &Soft);
         (joined(wrapped.lines), wrapped.hyphens)
     };
-    let slide = |text: &str, width: f64| of(text, width, WordBreaks::AfterDashes);
+    let slide = |text: &str, width: f64| of(text, width, WordBreaks::PowerPoint);
     let lines = |lines: &[&str]| lines.iter().map(|l| (*l).to_owned()).collect::<Vec<_>>();
     let text = "aa inter\u{ad}nat";
     // "aa inter" takes 80 px, its hyphen 10 more
@@ -427,7 +427,7 @@ fn an_emoji_sequence_is_one_cluster() {
 /// wide it is and its place.
 fn broken(texts: &[&str], first: f64, rest: f64) -> Vec<(usize, String, f64, usize)> {
     let widths = LineWidths { first, rest };
-    let wrapped = wrap_lines(&runs(texts), widths, WordBreaks::AfterDashes, None, &Mono);
+    let wrapped = wrap_lines(&runs(texts), widths, WordBreaks::PowerPoint, None, &Mono);
     let told = wrapped.broken.into_iter();
     told.map(|(line, b)| (line, b.word, b.over, b.place)).collect()
 }

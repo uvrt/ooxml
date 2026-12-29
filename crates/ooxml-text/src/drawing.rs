@@ -3,14 +3,14 @@
 //! computes them, and the port it measures through ([`DrawingMeasure`]):
 //! - a paragraph's pieces are its break units: a run of spaces, a Latin word, each East
 //!   Asian character ([`crate::script::is_cjk`]), and a line break; under
-//!   [`WordBreaks::AfterDashes`] a word also ends after a dash inside it ([`DASHES`]);
-//! - under [`WordBreaks::AfterDashes`] a word that changes run is one word
+//!   [`WordBreaks::PowerPoint`] a word also ends after a dash inside it ([`DASHES`]);
+//! - under [`WordBreaks::PowerPoint`] a word that changes run is one word
 //!   (`powerpoint/observations/text-word-across-runs.json`, decision
 //!   text-word-across-runs-2026-12-26): where a line may end is told by the characters on both
 //!   sides, never by the runs. Its pieces, one or more a run, are [`Unit::joined`] and placed as
 //!   one; too wide for a line of its own, they fill the line and the piece past the edge is
 //!   broken by character;
-//! - under [`WordBreaks::AfterDashes`] a space beside a no-break space is no place to end a line:
+//! - under [`WordBreaks::PowerPoint`] a space beside a no-break space is no place to end a line:
 //!   it is of the word there, and so is the word after it; a line ends after a soft hyphen only
 //!   where the hyphen drawn for it fits ([`Wrapped::hyphens`]); and a line break that ends the
 //!   text opens one more line (`powerpoint/observations/text-line-count.json`, decision
@@ -23,7 +23,7 @@
 //!   least two, else just before the unit past the edge;
 //! - a unit past the edge (a sliver of tolerance allowed) ends the line; a run of spaces past
 //!   the edge is dropped; the units carried to the next line, and the one past the edge,
-//!   start it whatever their width; under [`WordBreaks::AfterDashes`] a word among them does
+//!   start it whatever their width; under [`WordBreaks::PowerPoint`] a word among them does
 //!   not run past the edge but is broken by character (decision
 //!   text-word-too-wide-2026-12-26);
 //! - a unit that alone is too wide for its line is broken by character, with no tolerance
@@ -167,7 +167,7 @@ pub enum WordBreaks {
     /// letter and a digit alike, at both widths measured); a word goes on in the next run, and
     /// over a space beside a no-break space. Which lines there are is PowerPoint's too: one more
     /// after a line break that ends the text.
-    AfterDashes,
+    PowerPoint,
 }
 
 /// The dashes PowerPoint ends a line after inside a word: hyphen-minus, soft hyphen, en dash
@@ -233,7 +233,7 @@ fn units(text: &str, breaks: WordBreaks, tabs: bool, joined: bool) -> Vec<String
     let mut current = String::new();
     let mut kind: Option<Kind> = None;
     for ch in text.chars() {
-        if breaks == WordBreaks::AfterDashes
+        if breaks == WordBreaks::PowerPoint
             && kind == Some(Kind::Latin)
             && current.chars().last().is_some_and(|last| DASHES.contains(&last))
             && (current.chars().any(|c| !DASHES.contains(&c)) || (joined && out.is_empty()))
@@ -394,7 +394,7 @@ impl DrawingLines<'_> {
     /// What the hyphen drawn for the soft hyphen unit `j` ends in takes more than the soft hyphen
     /// was measured at, px; `None` where the unit ends in none.
     fn hyphen(&self, j: usize) -> Option<f64> {
-        let ends = |u: &&Unit| self.breaks == WordBreaks::AfterDashes && u.text.ends_with(SOFT_HYPHEN);
+        let ends = |u: &&Unit| self.breaks == WordBreaks::PowerPoint && u.text.ends_with(SOFT_HYPHEN);
         let run = self.runs.get(self.units.get(j).filter(ends)?.run)?;
         let width = |ch: char| run.setting.width(ch.encode_utf8(&mut [0; 4]), self.measure);
         Some((width('-') - width(SOFT_HYPHEN)).max(0.0))
@@ -416,7 +416,7 @@ impl DrawingLines<'_> {
     /// word of one run; `text-word-across-runs.json`: `one-after`), not left to run past the
     /// edge, as 0.3.10 leaves it.
     fn is_cut(&self, j: usize) -> bool {
-        self.breaks == WordBreaks::AfterDashes
+        self.breaks == WordBreaks::PowerPoint
             && self
                 .units
                 .get(j)
@@ -689,7 +689,7 @@ fn pieces(runs: &[DrawRun<'_>], breaks: WordBreaks, tabs: bool, measure: &dyn Dr
             }
             let last = pieces.last().and_then(|u| u.text.chars().last());
             let joined = part == 0
-                && breaks == WordBreaks::AfterDashes
+                && breaks == WordBreaks::PowerPoint
                 && last
                     .zip(text.chars().next())
                     .is_some_and(|(last, first)| joins(last, first));
@@ -716,7 +716,7 @@ fn pieces(runs: &[DrawRun<'_>], breaks: WordBreaks, tabs: bool, measure: &dyn Dr
             }
         }
     }
-    if breaks == WordBreaks::AfterDashes && runs.iter().any(|run| run.text.contains(NO_BREAK_SPACE)) {
+    if breaks == WordBreaks::PowerPoint && runs.iter().any(|run| run.text.contains(NO_BREAK_SPACE)) {
         join_spaces(&mut pieces);
     }
     pieces
@@ -757,7 +757,7 @@ pub fn wrap_lines(
     let mut out = Wrapped::default();
     let mut i = 0;
     // whether a line opened by a line break is one with nothing on it too
-    let opens = breaks == WordBreaks::AfterDashes;
+    let opens = breaks == WordBreaks::PowerPoint;
     let mut opened = false;
     while i < rules.len() {
         let line = fill_line(&mut rules, i, i == 0, 0);

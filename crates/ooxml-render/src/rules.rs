@@ -339,7 +339,7 @@ pub const POWERPOINT: DrawingRules = DrawingRules {
     first_line: FirstLine::Indented,
     // Measured (observations/line-breaks.json): a line may end after - U+00AD U+2013 U+2014
     // inside a word.
-    word_breaks: WordBreaks::AfterDashes,
+    word_breaks: WordBreaks::PowerPoint,
     // Measured (observations/text-line-count.json, `heights`): each line by its largest text.
     line_heights: LineHeights::Own,
     // Measured (observations/paragraph-indents.json): a tab advances to the next stop, and

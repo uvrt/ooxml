@@ -1275,7 +1275,7 @@ mod column_tests {
         word_art_vert: WordArtVert::Turned,
         auto_numbers: AutoNumbers::PowerPoint,
         first_line: FirstLine::Indented,
-        word_breaks: WordBreaks::AfterDashes,
+        word_breaks: WordBreaks::PowerPoint,
         line_heights: LineHeights::Own,
         tabs: TabAdvance::Stops,
         hanging_punctuation: true,
