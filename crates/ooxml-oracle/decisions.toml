@@ -7,6 +7,10 @@
 # every id a known-differences file uses registered here, and every temporary id still used.
 
 [[decision]]
+id = "align-to-cell-2026-12-29"
+reason = "ppt_arrange align takes a table's cell (256.7/cell2,0) or row (256.7/row2) as to, beside shapes, slide and content_area, so to is a string: the shape goes to the middle of the cell without an edge, in a row to the middle of that in its own column, and is tied to the cell its middle is then in, as an icon ppt_add_picture puts there is (cell-icons-2026-12-29). Not tied, and told as not_tied: a table, a connector, a placeholder, a member of a group. check's fix for an icon off its place is this call where it puts it there. ppt_read_slides geometry names the cell of a tied shape. Copies stay tied: icons and their table duplicated as targets of their own, and the icons a sample gives its copies, each put in its row there (round 83, lane arrange; main's rulings 2026-12-29)"
+
+[[decision]]
 id = "alternate-content-requires-2026-12-03"
 reason = "an mc:AlternateContent choice is taken only where PowerPoint understands what it requires (observations/alternate-content.json); main's R3b-1 ruling"
 

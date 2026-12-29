@@ -5,7 +5,7 @@
 //! `fit_tables`), its fill and outline (the colour as written with the colour it resolves to), its gradient,
 //! shadow and soft edge (`effects`),
 //! its text's sizes, weight and colours and its symbols (`symbols`), its connections, its picture's pixels
-//! and its table's cells; a freeform's outline as the path data `ppt_add_shape` takes
+//! and its table's cells, and the table's cell it is tied to ([`tied_to`]); a freeform's outline as the path data `ppt_add_shape` takes
 //! ([`outline`]), in the points of its `box`; a preset's stated adjustments ([`adjusted`]).
 //!
 //! What a shape looks like is the resolver's (`SheetContext`): the kind of fill drawn, the
@@ -32,6 +32,7 @@ use ooxml_drawingml::read::geometry::geometry_spec;
 use ooxml_drawingml::resolve::Resolved;
 use ooxml_drawingml::source::Fill;
 use ooxml_schema::a::ShapeProperties;
+use ooxml_slides::cell_bond::CellBond;
 use ooxml_slides::{Deck, SlidesError};
 use ooxml_slides_layout::text::ResolvedBody;
 use ooxml_slides_layout::{fit_tables, resolve_slide, Element as Resolution, FillSource, Kind, SheetContext};
@@ -106,6 +107,9 @@ pub(crate) fn entries(
             if let Some(g) = group {
                 entry.insert("group".into(), Value::from(format!("{prefix}.{g}")));
             }
+            if let Some(cell) = tied_to(&at, &sheet, shape.element) {
+                entry.insert("cell".into(), Value::from(cell));
+            }
             let mut ordered = Map::new();
             ordered.insert("slide".into(), Value::from(placed.place.clone()));
             ordered.extend(entry);
@@ -113,6 +117,14 @@ pub(crate) fn entries(
         }
     }
     Ok(out)
+}
+
+/// The table's cell `shape`, an icon or its group, is tied to and moves with, by address.
+fn tied_to(at: &At<'_, '_>, sheet: &Sheet, shape: &Element) -> Option<String> {
+    let bond = CellBond::of(shape)?;
+    let index = at.deck.shape_index(at.part).ok()?;
+    let cell = bond.cell(sheet.root()?, &index)?;
+    Some(format!("{}.{}/cell{},{}", at.prefix, cell.table, cell.row, cell.column))
 }
 
 /// A shape, its members' addresses (a group's), and its group's local id.

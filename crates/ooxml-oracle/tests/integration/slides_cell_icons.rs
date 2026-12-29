@@ -231,14 +231,18 @@ fn one_batch_makes_the_table_and_its_icons_and_changes_them_and_one_undo_takes_a
 }
 
 #[test]
-fn an_icon_a_sample_gives_its_copies_is_tied_to_nothing() {
+fn icons_a_sample_gives_its_copies_are_tied_to_the_cells_of_their_tables() {
     let copy = r#"
     ppt_manage_slides {"action": "duplicate", "slide": "$s", "ref": "copy"}"#;
     let follow = r#"
     ppt_follow_sample {"sample": "$s", "copies": ["$copy"]}"#;
     let s = after(DECK, &[TABLE, copy, MARKS, follow]);
     assert_eq!(part(&s, "ppt/slides/slide").matches(r#"name="Group "#).count(), 6);
-    assert_eq!(cells(&s), "", "on the copy, the last slide");
+    assert_eq!(cells(&s), "1,0 2,0 3,0", "on the copy, the last slide");
+    // the table new to the copy as well
+    let first = TABLE.replace("ppt_add_table", &format!("{copy}\n    ppt_add_table"));
+    let s = after(DECK, &[&first, MARKS, follow]);
+    assert_eq!(cells(&s), "1,0 2,0 3,0");
 }
 
 #[test]

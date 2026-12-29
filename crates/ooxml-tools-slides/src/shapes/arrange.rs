@@ -1,8 +1,8 @@
 //! Owns: `ppt_arrange` (pptx-agent 0.1's): its targets resolved and its options checked
 //! against the action they are for, then the action -- the z-order ([`order`]: front, back,
 //! forward, backward), moving ([`shift`]), grouping ([`grouping`]: group, ungroup), duplicating ([`duplicate`]),
-//! deleting ([`delete`]), aligning and distributing ([`line_up`]), laying out in a grid or a
-//! flow ([`layout`]), on what the shapes draw ([`boxes`]) -- and its reply: the shapes it
+//! deleting ([`delete`]), aligning and distributing ([`line_up`]), aligning to a table's cell, which ties the
+//! shape to it ([`to_cell`]), laying out in a grid or a flow ([`layout`]), on what the shapes draw ([`boxes`]) -- and its reply: the shapes it
 //! created, removed and changed, a new group's or copy's ref, and what lining up or laying
 //! out did.
 //!
@@ -16,6 +16,7 @@ pub(crate) mod layout;
 mod line_up;
 mod order;
 mod shift;
+mod to_cell;
 
 use super::{nothing_changed, shape_at, with_kept};
 use crate::args::{Arrange, ArrangeAction};
@@ -43,6 +44,7 @@ pub fn arrange(args: &Arrange, call: &DeckCall<'_>) -> ToolResult {
     };
     let edit = ArrangeEdit {
         args,
+        arguments: call.arguments,
         judged: Mutex::default(),
         measuring: call.measuring(),
     };
@@ -99,6 +101,8 @@ pub fn arrange(args: &Arrange, call: &DeckCall<'_>) -> ToolResult {
 /// The edit: the targets found, the options checked, the action taken.
 struct ArrangeEdit<'a> {
     args: &'a Arrange,
+    /// The call's arguments as the host took them, for a refusal's way out.
+    arguments: &'a Map<String, Value>,
     /// What a move did to each shape, on the version the edit was last prepared on.
     judged: Mutex<Judged>,
     /// How the call measures (a table's rows drawn with their text).
@@ -110,8 +114,8 @@ impl DeckEdit for ArrangeEdit<'_> {
     /// - the z-order: the members of the element holding each (the sheet's, where it is not
     ///   in a group), which it steps past or goes in front of or behind;
     /// - align: what each draws, the layout, master and theme its frame, its content area and
-    ///   a table's text inherit from, and the connectors glued to each moved
-    ///   ([`super::glued::reroute`]);
+    ///   a table's text inherit from, the table whose cell or row it is lined up with, and the
+    ///   connectors glued to each moved ([`super::glued::reroute`]);
     /// - move: its frame, and what that follows from, as `ppt_set_shape` reads it;
     /// - group: their frames as they inherit them, a new id from the members, its place
     ///   theirs; ungroup: its members, put in its place.
@@ -180,7 +184,7 @@ impl DeckEdit for ArrangeEdit<'_> {
                 }
                 answer
             }
-            ArrangeAction::Align => line_up::align(working, &mover, args, &shapes)?,
+            ArrangeAction::Align => line_up::align(working, &mover, (args, self.arguments), &shapes)?,
             ArrangeAction::Distribute => line_up::distribute(working, &mover, args, &shapes)?,
             ArrangeAction::Grid | ArrangeAction::Flow => layout::lay_out(working, &mover, args, &shapes)?,
         };
@@ -214,8 +218,8 @@ struct Answer {
 }
 
 /// The copies of `shapes` a duplicate makes, set by set as the call made that often would (a
-/// card's box and label stay one above the other), copy k at k times the offset: their
-/// addresses.
+/// card's box and label stay one above the other), copy k at k times the offset, the icons of
+/// a set tied to the cells of its own table ([`duplicate::Copies`]): their addresses.
 ///
 /// # Errors
 /// As [`copies`] and [`duplicate::duplicate`]; a `ref` for the copies of several targets.
@@ -229,8 +233,10 @@ fn copied(working: &mut Working, args: &Arrange, shapes: &[Found]) -> Result<Vec
     for copy in 1..=count {
         #[allow(clippy::cast_precision_loss, reason = "at most 200 copies")]
         let by = |d: Option<f64>| emu(d.unwrap_or(0.0) * copy as f64);
-        for original in &originals {
-            let made = duplicate::duplicate(working, original, (by(args.dx), by(args.dy)))?;
+        let copies = duplicate::Copies::of(working, &originals)?;
+        let by = (by(args.dx), by(args.dy));
+        for (original, ids) in originals.iter().zip(copies.ids()) {
+            let made = duplicate::duplicate(working, original, (ids.as_slice(), copies.beside(original)), by)?;
             created.push(address(&made));
         }
     }
@@ -287,7 +293,7 @@ fn owners_check(args: &Arrange) -> Result<(), ToolError> {
     use ArrangeAction::{Align, Distribute, Duplicate, Flow, Grid};
     let given: [(&str, bool, &[ArrangeAction]); 10] = [
         ("edge", args.edge.is_some(), &[Align]),
-        ("to", args.to.is_some(), &[Align]),
+        ("to", args.to.as_ref().is_some_and(|to| !to.trim().is_empty()), &[Align]),
         ("axis", args.axis.is_some(), &[Distribute]),
         ("within", args.within.is_some(), &[Distribute]),
         ("gap", args.gap.is_some(), &[Distribute, Grid, Flow]),
