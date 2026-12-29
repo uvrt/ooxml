@@ -58,8 +58,10 @@ pub(super) enum Kind {
     },
     /// A rectangle or a straight line, whose sides may be the room's.
     Bar,
-    /// A rectangle behind the others, as large as the group.
+    /// A rectangle (or a picture) behind the others, as large as the group.
     Back,
+    /// A picture, with its own size: a side it does not state is by its proportions.
+    Picture((f64, f64)),
     Group(Box<Group>),
 }
 
@@ -197,10 +199,17 @@ impl Cell {
 
     /// How wide it is where nothing bounds it (`most`), or at its narrowest.
     pub(super) fn wide(&self, most: bool) -> f64 {
+        if !most && self.yields(self.child.width) {
+            return 0.0;
+        }
         if let Some(stated) = self.child.width.points() {
             return stated;
         }
         match &self.kind {
+            Kind::Picture((w, h)) => match self.child.height.points() {
+                Some(tall) if *h > 0.0 => tall * w / h,
+                _ => *w,
+            },
             Kind::Text(text) if most || text.words.is_none() => text.natural.frame[2],
             Kind::Text(text) => text.longest,
             Kind::Drawn { whole, .. } => whole[2] - whole[0],
@@ -211,7 +220,13 @@ impl Cell {
 
     /// Whether it takes the room it is given where it states no size.
     fn stretches(&self) -> bool {
-        !matches!(self.kind, Kind::Drawn { .. })
+        !matches!(self.kind, Kind::Drawn { .. } | Kind::Picture(_))
+    }
+
+    /// Whether it is a picture with a share of the room, `stated` its size there: it gets as small as
+    /// that makes it, under its own size too.
+    fn yields(&self, stated: Size) -> bool {
+        matches!(self.kind, Kind::Picture(_)) && (self.child.grow > 0.0 || matches!(stated, Size::Share(_)))
     }
 
     /// Whether what it holds shares a width that nothing states.
@@ -238,13 +253,14 @@ impl Cell {
     /// Its part in a row (or, `down`, a column) with `room` for all.
     fn sharing(&self, down: bool, room: f64) -> Sharing {
         let stated = if down { self.child.height } else { self.child.width };
+        let yields = self.yields(stated);
         let (own, least) = if down {
-            (self.tall(), self.least_tall())
+            (self.tall(), if yields { 0.0 } else { self.least_tall() })
         } else {
             (self.wide(true), self.wide(false))
         };
         let stated = stated.of(room);
-        let bends = matches!(self.kind, Kind::Text(_) | Kind::Group(_));
+        let bends = yields || matches!(self.kind, Kind::Text(_) | Kind::Group(_));
         Sharing {
             base: self.child.basis.of(room).or(stated).unwrap_or(own),
             floor: if bends {
@@ -297,6 +313,8 @@ impl Cell {
             Kind::Drawn { whole, .. } => whole[3] - whole[1],
             Kind::Bar => self.child.height.points().unwrap_or(0.0),
             Kind::Back => 0.0,
+            Kind::Picture((w, h)) if *w > 0.0 => self.size.0 * h / w,
+            Kind::Picture(_) => 0.0,
             Kind::Group(group) => group.tall(),
         }
     }
@@ -304,8 +322,19 @@ impl Cell {
     /// Gives it the height `h`, and what is in it theirs, and their places.
     fn set_height(&mut self, h: f64) {
         self.size.1 = whole(h, false);
-        if let Kind::Group(group) = &mut self.kind {
-            group.set_heights(self.size);
+        match &mut self.kind {
+            Kind::Group(group) => group.set_heights(self.size),
+            // (it needs no more than it has got, which is what its group is told by)
+            Kind::Picture(_) => {
+                let [width, height] = [self.size.0, self.size.1].map(Size::Points);
+                self.child = Child {
+                    width,
+                    height,
+                    grow: 0.0,
+                    ..self.child.clone()
+                };
+            }
+            _ => {}
         }
     }
 
@@ -313,6 +342,8 @@ impl Cell {
     fn baseline(&self) -> Option<f64> {
         match &self.kind {
             Kind::Text(text) => Some(text.laid.first),
+            // (it stands on the line)
+            Kind::Picture(_) => Some(self.tall()),
             Kind::Group(group) => {
                 let first = group.cells.iter().flatten().find(|c| !matches!(c.kind, Kind::Back))?;
                 Some(group.placing.padding[0] + first.child.margins[0].unwrap_or(0.0) + first.baseline()?)
@@ -345,7 +376,7 @@ impl Cell {
             Kind::Text(text) => each(text, true),
             Kind::Drawn { texts, .. } => texts.iter_mut().for_each(|t| each(t, false)),
             Kind::Group(group) => group.cells.iter_mut().flatten().for_each(|c| c.texts(each)),
-            Kind::Bar | Kind::Back => {}
+            Kind::Bar | Kind::Back | Kind::Picture(_) => {}
         }
     }
 

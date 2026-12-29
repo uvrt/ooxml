@@ -114,6 +114,7 @@ impl<'n> Listing<'n> {
                 (kind, frame, words.as_ref())
             }
             Kind::Text(words) => ("text", words.frame(), Some(words)),
+            Kind::Picture(picture, _) => ("picture", picture.frame, None),
             Kind::Group(_) => ("group", sized(bounds(node)), None),
         };
         let address = (self.address)(node);
@@ -234,6 +235,8 @@ fn edges<'n>(all: &[&'n Node], slide: (f64, f64), address: &dyn Fn(&Node) -> Str
             let mut under = below.filter(|(_, b)| b[0] <= x && x <= b[2] && b[1] <= y && y <= b[3]);
             under.find_map(|(n, b)| match &n.kind {
                 Kind::Shape(shape, _) if holds_text(shape) => Some((*n, *b)),
+                // (an SVG is mostly see-through: a text over one stands on what is behind it)
+                Kind::Picture(picture, _) if !picture.vector && picture.degrees == 0.0 => Some((*n, *b)),
                 _ => None,
             })
         };

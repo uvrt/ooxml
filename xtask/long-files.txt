@@ -7,7 +7,6 @@ crates/ooxml-data/src/import/mod.rs 1627
 crates/ooxml-data/src/query/join.rs 1067
 crates/ooxml-drawingml/src/drawable.rs 894
 crates/ooxml-drawingml/src/layout/mod.rs 1226
-crates/ooxml-drawingml/src/svg_design.rs 804
 crates/ooxml-drawingml/src/svg_recolour.rs 801
 crates/ooxml-fonts/src/mtx.rs 1049
 crates/ooxml-formula/src/evaluate.rs 1318

@@ -2,7 +2,8 @@
 //! shapes, in one undo step. `ooxml_drawingml::svg_design` says what the SVG draws; here each
 //! thing gets its id, its name (the SVG's id) and its ref, its colours the theme's where they
 //! are the same ([`paint`]), its text laid out, put where the SVG has it and moved into the
-//! shape it stands in ([`words`]), its `title` and `desc` the alternative text; and the reply says
+//! shape it stands in ([`words`]), the images it names found and placed as pictures ([`pictures`]), its
+//! `title` and `desc` the alternative text; and the reply says
 //! what was made and where ([`listing`]), what was not, and which text stayed apart, with why.
 //!
 //! Must not: read SVG, write DrawingML itself (`ooxml_slides::new_shapes`, `shape_props`), or
@@ -11,6 +12,7 @@
 mod listing;
 mod once;
 mod paint;
+mod pictures;
 mod words;
 
 use crate::args::{AddSvg, AddSvgText};
@@ -18,11 +20,12 @@ use crate::call::DeckCall;
 use crate::checks::{Measuring, Told};
 use crate::edit::{DeckEdit, Working};
 use crate::place::{host_at, Host};
+use crate::shapes::add_picture::Related;
 use crate::shapes::add_shape::theme_of;
 use crate::shapes::set_shape::nv_tag;
 use ooxml_drawingml::freeform::Freeform;
 use ooxml_drawingml::svg_design::{
-    self, turned_box, Alt, Design, Form, Item, Made, Note, Overflow, Place, Shape, TextBlock,
+    self, turned_box, Alt, Design, Form, Item, Made, Note, Overflow, Picture, Place, Shape, TextBlock,
 };
 use ooxml_drawingml::svg_picture::{looks_like_svg, parse_svg, SVG_NS};
 use ooxml_slides::new_parts::default_language;
@@ -31,10 +34,11 @@ use ooxml_slides::{ShapeIndex, Sheet};
 use ooxml_slides_layout::SheetContext;
 use ooxml_tools::refs::{fold_ref, is_ref_name};
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
-use ooxml_tools_pictures::image_blob;
+use ooxml_tools_pictures::{image_blob, PictureInputs};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::{Element, Tree};
 use paint::{Palette, Unnamed};
+use pictures::Shown;
 use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -70,10 +74,13 @@ fn added(args: &AddSvg, call: &DeckCall<'_>) -> Result<Done, ToolError> {
         .at("slide"));
     }
     let tree = source(args, call)?;
+    let images = Shown::of(tree.root(), call, field(args))?;
     let language = default_language(call.deck.package(), call.deck.presentation(), Some(call.language));
     let edit = SvgEdit {
         args,
         tree,
+        images,
+        pictures: call.pictures,
         language: &language,
         measuring: call.measuring(),
     };
@@ -101,10 +108,18 @@ fn added(args: &AddSvg, call: &DeckCall<'_>) -> Result<Done, ToolError> {
     Ok(done)
 }
 
+/// The argument that gives the SVG.
+fn field(args: &AddSvg) -> &'static str {
+    if args.svg.is_some() {
+        "svg"
+    } else {
+        "image"
+    }
+}
+
 /// A refusal of the SVG, at the argument that gave it.
 fn refused(args: &AddSvg, message: impl Into<String>) -> ToolError {
-    let field = if args.svg.is_some() { "svg" } else { "image" };
-    ToolError::refusal(Refusal::InvalidArguments, message, WayOut::one(Value::from(EXAMPLE))).at(field)
+    ToolError::refusal(Refusal::InvalidArguments, message, WayOut::one(Value::from(EXAMPLE))).at(field(args))
 }
 
 /// The SVG the call gives, read as untrusted data. Its namespaces are written in where the
@@ -155,6 +170,10 @@ fn source(args: &AddSvg, call: &DeckCall<'_>) -> Result<Tree, ToolError> {
 struct SvgEdit<'a> {
     args: &'a AddSvg,
     tree: Tree,
+    /// The images it names.
+    images: Shown,
+    /// What an SVG's fallback is drawn with.
+    pictures: PictureInputs<'a>,
     /// The language new text takes.
     language: &'a str,
     measuring: Measuring<'a>,
@@ -179,6 +198,8 @@ enum Kind {
     /// A shape, with the text in it.
     Shape(Box<Shape>, Option<Words>),
     Text(Words),
+    /// A picture, and what it shows once that is stored.
+    Picture(Box<Picture>, Option<Related>),
     Group(Vec<Node>),
 }
 
@@ -224,14 +245,22 @@ impl DeckEdit for SvgEdit<'_> {
                 let sized = words::sized(working, blocks, last, &mut |nodes| plain.dressed(nodes), &trial);
                 sized.map_err(|e| failed = Some(e)).ok()
             };
-            let read = svg_design::read(self.tree.root(), area, &|spec| palette.look(spec), &mut measure);
+            let known = |address: &str| self.images.known(address);
+            let read = svg_design::read(self.tree.root(), area, &|spec| palette.look(spec), &mut measure, &known);
             read.map_err(|e| failed.take().unwrap_or_else(|| refused(self.args, e.0)))?
         };
-        let Design { items, notes, overflow } = design;
+        let Design {
+            items,
+            mut notes,
+            overflow,
+        } = design;
         let mut ids = working.new_shape_ids(&host.key, &host.part, count(&items))?.into_iter();
         let mut names = Names::of(before.root());
-        let nodes = numbered(items, &mut ids, &mut names);
-        let nodes = palette.dressed(nodes);
+        let mut nodes = palette.dressed(numbered(items, &mut ids, &mut names));
+        // (before the texts are settled: what is on the slide while they are laid out is what stays)
+        let place = (host.part.as_str(), field(self.args));
+        self.images
+            .stored(working, place, self.pictures, &mut nodes, &mut notes)?;
         let apart = self.args.text == Some(AddSvgText::Separate);
         let (nodes, stayed) = words::settled(working, nodes, slide, apart, &trial)?;
         self.put(working, &host, &before, &nodes)?;
@@ -292,7 +321,8 @@ impl SvgEdit<'_> {
     /// it has as the text PowerPoint shows.
     fn element(&self, node: &Node) -> Result<Element, ToolError> {
         let made = self.undescribed(node)?;
-        let (title, text) = match (&node.alt.title, &node.alt.desc) {
+        let alt = pictures::alt_of(node);
+        let (title, text) = match (&alt.title, &alt.desc) {
             (Some(title), Some(desc)) => (Some(title), desc),
             (Some(one), None) | (None, Some(one)) => (None, one),
             (None, None) => return Ok(made),
@@ -320,6 +350,10 @@ impl SvgEdit<'_> {
                 }
             }
             Kind::Text(words) => words.text_box(node, self.language).ok_or_else(lost),
+            Kind::Picture(picture, related) => {
+                let related = related.as_ref().ok_or_else(lost)?;
+                Ok(pictures::element(node, picture, related))
+            }
             Kind::Group(members) => {
                 let [x, y, right, bottom] = members.iter().map(bounds).fold(NOWHERE, around);
                 let (x, y, right, bottom) = (super::emu(x), super::emu(y), super::emu(right), super::emu(bottom));
@@ -344,6 +378,7 @@ fn bounds(node: &Node) -> Box4 {
     match &node.kind {
         Kind::Shape(shape, _) => shape.form.extent(),
         Kind::Text(words) => turned_box(words.frame(), words.block.degrees),
+        Kind::Picture(picture, _) => picture.extent(),
         Kind::Group(members) => members.iter().map(bounds).fold(NOWHERE, around),
     }
 }
@@ -424,6 +459,8 @@ fn numbered(items: Vec<Item>, ids: &mut impl Iterator<Item = u64>, names: &mut N
                 Form::Line(..) => "Straight Connector",
             },
             Made::Text(_) => TEXT_BOX_NAME,
+            Made::Picture(picture) if picture.vector => "Graphic",
+            Made::Picture(_) => "Picture",
             Made::Group(_) => "Group",
         };
         let name = match item.ids.first() {
@@ -433,6 +470,7 @@ fn numbered(items: Vec<Item>, ids: &mut impl Iterator<Item = u64>, names: &mut N
         let kind = match item.made {
             Made::Shape(shape) => Kind::Shape(shape, None),
             Made::Text(block) => Kind::Text(Words::new(block)),
+            Made::Picture(picture) => Kind::Picture(picture, None),
             Made::Group(members) => Kind::Group(numbered(members, ids, names)),
         };
         out.push(Node {
@@ -495,7 +533,7 @@ fn referred(all: &[&Node], address: &dyn Fn(&Node) -> String, warnings: &mut Vec
 
 /// How many of each kind `all` are, in words.
 fn tallied(all: &[&Node]) -> String {
-    let mut counts = [0usize; 5];
+    let mut counts = [0usize; 6];
     let mut inside = 0;
     for node in all {
         let place = match &node.kind {
@@ -508,13 +546,22 @@ fn tallied(all: &[&Node]) -> String {
                 }
             }
             Kind::Text(_) => 3,
-            Kind::Group(_) => 4,
+            Kind::Picture(..) => 4,
+            Kind::Group(_) => 5,
         };
         if let Some(count) = counts.get_mut(place) {
             *count += 1;
         }
     }
-    let made: Vec<String> = ["shape(s)", "freeform(s)", "line(s)", "text box(es)", "group(s)"]
+    let kinds = [
+        "shape(s)",
+        "freeform(s)",
+        "line(s)",
+        "text box(es)",
+        "picture(s)",
+        "group(s)",
+    ];
+    let made: Vec<String> = kinds
         .iter()
         .zip(counts)
         .filter(|(_, n)| *n > 0)

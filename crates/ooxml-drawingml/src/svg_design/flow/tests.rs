@@ -1,7 +1,7 @@
 //! Groups that place their children, each letter half its size wide and each line 1.2 times its
 //! size tall.
 
-use super::super::tests::{design as reading, read_in, read_with};
+use super::super::tests::{design as reading, images, read_in, read_with};
 use super::super::{Design, Form, Item, Made, TextBlock};
 use super::Measured;
 
@@ -59,6 +59,7 @@ fn boxes(design: &Design) -> Vec<(String, [f64; 4])> {
                     };
                     (name.to_owned(), shape.form.extent())
                 }
+                Made::Picture(picture) => (picture.image.clone(), picture.extent()),
             };
             let tenth = |v: f64| (v * 10.0).round() / 10.0;
             out.push((name, [x, y, right - x, bottom - y].map(tenth)));
@@ -359,7 +360,7 @@ fn slips_of_the_pen_are_followed() {
                justify-content:center; align-items:center'><rect width='20' height='10'/></svg>";
     let tree = crate::svg_picture::parse_svg(own.as_bytes()).unwrap();
     let area = (0.0, 0.0, 400.0, 200.0);
-    let made = super::super::read(tree.root(), area, &|_| None, &mut |b| Some(sized(b))).unwrap();
+    let made = super::super::read(tree.root(), area, &|_| None, &mut |b| Some(sized(b)), &images).unwrap();
     assert_eq!(boxes(&made)[0].1, [190.0, 95.0, 20.0, 10.0]);
     assert_eq!((made.notes.len(), made.overflow.len()), (0, 0));
     // line breaks: HTML's, a span as a block, a span with a place on the next line

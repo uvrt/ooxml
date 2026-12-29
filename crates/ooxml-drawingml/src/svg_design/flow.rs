@@ -11,6 +11,7 @@ mod solve;
 mod style;
 
 use super::affine::Affine;
+use super::picture::is_image;
 use super::style::{Document, Node};
 use super::{Around, Item, Made, Reader, Run, SvgError, TextBlock, UNDRAWN};
 use crate::freeform::Point;
@@ -144,7 +145,7 @@ impl Groups {
                     match cell.kind {
                         Kind::Drawn { whole, .. } => ((cell.at.0 - whole[0], cell.at.1 - whole[1]), None),
                         Kind::Text(text) => (cell.at, Some(spot(solve::line(&text), None))),
-                        Kind::Bar | Kind::Back => (cell.at, Some(spot((0.0, None), None))),
+                        Kind::Bar | Kind::Back | Kind::Picture(_) => (cell.at, Some(spot((0.0, None), None))),
                         Kind::Group(inner) => {
                             let own = spot((0.0, None), Some(inner.id));
                             placed(*inner, false, out);
@@ -232,6 +233,7 @@ fn extent(items: Vec<Item>, all: &mut Option<Box4>, texts: &mut Vec<Text>) {
                 continue;
             }
             Made::Shape(shape) => shape.form.extent(),
+            Made::Picture(picture) => picture.extent(),
         };
         *all = Some(all.map_or(own, |a| {
             [a[0].min(own[0]), a[1].min(own[1]), a[2].max(own[2]), a[3].max(own[3])]
@@ -252,7 +254,7 @@ impl Reader<'_, '_> {
         let tag = self.document.node(at).map_or("", Node::tag);
         let radius = |name: &str| if tag == "circle" { number("r") } else { number(name) };
         match tag {
-            "text" | "rect" | "use" | "svg" => moved(number("x")) || moved(number("y")),
+            "text" | "rect" | "use" | "svg" | "image" | "img" => moved(number("x")) || moved(number("y")),
             "circle" | "ellipse" => {
                 let begins = |middle: f64, radius: f64| !moved(middle) || !moved(middle - radius);
                 !(begins(number("cx"), radius("rx")) && begins(number("cy"), radius("ry")))
@@ -298,6 +300,22 @@ impl Reader<'_, '_> {
         Some(Kind::Text(Box::new(Text::new(block, words))))
     }
 
+    /// The rectangle or picture `at` as what a cell holds, in a group whose own size is `stated`: behind
+    /// the others where it is as large as the group. `None` for a picture that is not made.
+    fn box_cell(&mut self, at: usize, own: &Around, child: &Child, stated: (Size, Size)) -> Option<Kind> {
+        let whole = |s: Size| matches!(s, Size::Share(share) if share >= 1.0);
+        let same = (child.width, child.height) == stated && child.width.points().is_some();
+        let back = whole(child.width) && whole(child.height) || same && child.height.points().is_some();
+        let kind = if self.document.node(at).is_some_and(|n| is_image(n.tag())) {
+            self.seen += 1;
+            let ((w, h), scale) = (self.own_size(at)?, own.matrix.scale());
+            Kind::Picture((w * scale, h * scale))
+        } else {
+            Kind::Bar
+        };
+        Some(if back { Kind::Back } else { kind })
+    }
+
     /// The cell of the element `at` in a group drawn with `around`, whose own size is `stated`;
     /// `None` where it is not placed. Read in points of the slide, as if its corner lay at nothing.
     fn cell(&mut self, at: usize, around: &Around, stated: (Size, Size)) -> Result<Option<Cell>, SvgError> {
@@ -329,15 +347,10 @@ impl Reader<'_, '_> {
                 self.limited(around.depth)?;
                 Kind::Group(Box::new(self.group(at, &own, placing, &child)?))
             }
-            "rect" if level => {
-                let whole = |s: Size| matches!(s, Size::Share(share) if share >= 1.0);
-                let same = (child.width, child.height) == stated && child.width.points().is_some();
-                if whole(child.width) && whole(child.height) || same && child.height.points().is_some() {
-                    Kind::Back
-                } else {
-                    Kind::Bar
-                }
-            }
+            "rect" | "image" | "img" if level => match self.box_cell(at, &own, &child, stated) {
+                Some(kind) => kind,
+                None => return Ok(None),
+            },
             "text" if level => match self.text_cell(at, &own) {
                 Some(kind) => kind,
                 None => return Ok(None),
