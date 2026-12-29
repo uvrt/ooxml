@@ -4,7 +4,7 @@
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
-use crate::slides_cell_icons::{run, said};
+use crate::slides_cell_icons::{self, run, said};
 use crate::slides_host::{call, session, session_with};
 use crate::slides_table_places::grid;
 use crate::slides_tiles::{ok, part, DECK};
@@ -308,4 +308,38 @@ fn a_call_that_cannot_be_is_refused_with_one_that_can() {
     let turned = edit(&s, r#"{"end": 354}"#)["error"].clone();
     ok(&s, "ppt_set_shape", turned["try_call"]["arguments"].clone());
     assert_eq!(edit(&s, r#"{"end": 354}"#)["ok"], json!(true));
+}
+
+/// Icons tied to cells stand in the middle of their rows after the table is made to end somewhere, and one
+/// undo takes rows and icons back.
+#[test]
+fn icons_stay_in_the_middle_of_the_rows_that_share_the_room() {
+    let s = slides_cell_icons::after(DECK, &[slides_cell_icons::TABLE, slides_cell_icons::MARKS]);
+    // each icon's middle against its row's, points: the entries of a geometry read with a box, by their order
+    let off = |s: &HostSession| -> Vec<f64> {
+        let read = run(s, r#"ppt_read_slides {"slides": ["$s"], "detail": "geometry"}"#);
+        let shapes = read["data"].as_array().unwrap();
+        let rows = numbers(&grid(s, 0)["row_y"]);
+        let groups = shapes.iter().filter(|shape| shape["kind"] == "group");
+        let middles = groups.map(|g| g["box"]["y"].as_f64().unwrap() + g["box"]["h"].as_f64().unwrap() / 2.0);
+        middles
+            .zip(rows.windows(2).skip(1))
+            .map(|(y, row)| (y - (row[0] + row[1]) / 2.0).abs())
+            .collect()
+    };
+    let before = part(&s, "slides/slide4");
+    let told = edit(&s, r#"{"end": 300}"#);
+    assert_eq!(told["data"]["heights"], json!([21.6, 66.1, 66.1, 66.1]));
+    assert!(
+        off(&s).len() == 3 && off(&s).iter().all(|off| *off < 0.02),
+        "{:?}",
+        off(&s)
+    );
+    assert_eq!(
+        said(&told, "/checks/icons/0/moved_along").as_array().map(Vec::len),
+        Some(3),
+        "{told:#}"
+    );
+    run(&s, "undo {}");
+    assert!(part(&s, "slides/slide4") == before, "rows and icons in one step");
 }
