@@ -2814,3 +2814,14 @@ tool = "check"
 at = 2
 fields = ["result.data.spacing", "result.data.spacing_left_out", "result.data.spacing_note"]
 cause = "round 82 (decision spacing-repeats-2026-12-28): the grid's gap of 2 pt is one entry on x and one on y, and the five shapes past the content area's top are one, each with its count; none is left out, and the note says what count is; 0.1 listed the nearest 12 one by one and left 24 out"
+
+# round 84, lane tables: geometry says where a table's rows and columns are.
+
+[[difference]]
+decision = "table-places-2026-12-29"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p5]#1"
+tool = "ppt_read_slides"
+at = 4
+fields = ["result.data[11].table.column_x[0]", "result.data[11].table.column_x[1]", "result.data[11].table.column_x[2]", "result.data[11].table.column_x[3]", "result.data[11].table.row_y[0]", "result.data[11].table.row_y[1]", "result.data[11].table.row_y[2]", "result.data[11].table.row_y[3]", "result.data[11].table.row_y[4]"]
+cause = "round 84 (decision table-places-2026-12-29): geometry gives where each row of the table begins and the last ends, as drawn, and each column (row_y, column_x), points on the slide; 0.1 gave its size only"

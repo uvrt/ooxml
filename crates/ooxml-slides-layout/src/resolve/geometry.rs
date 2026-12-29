@@ -166,6 +166,14 @@ fn local_route(name: &str, [a1, a2, a3]: [f64; 3], w: f64, h: f64) -> Vec<Point>
 }
 
 impl Placement {
+    /// Whether it is drawn turned or mirrored, by its own frame or a group's.
+    #[must_use]
+    pub fn turned(&self) -> bool {
+        let groups = self.groups.iter().map(|(frame, _)| frame);
+        let mut frames = self.own.iter().chain(groups);
+        frames.any(|frame| frame.rotation % 21_600_000.0 != 0.0 || frame.flip_h || frame.flip_v)
+    }
+
     /// Points in the member's parent space carried out through its groups onto the slide.
     fn to_slide(&self, mut points: Vec<Point>) -> Vec<Point> {
         for (frame, child) in self.groups.iter().rev() {

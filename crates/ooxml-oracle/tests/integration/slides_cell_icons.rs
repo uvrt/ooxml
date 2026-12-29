@@ -45,7 +45,7 @@ fn after(deck: &[u8], calls: &[&str]) -> HostSession {
 }
 
 /// The calls `calls` says, each a tool's name and its arguments but the document.
-fn read(mut calls: &str) -> Vec<(&str, Value)> {
+pub fn read(mut calls: &str) -> Vec<(&str, Value)> {
     let mut read = Vec::new();
     while let Some((tool, rest)) = calls.trim_start().split_once(' ') {
         let mut given = serde_json::Deserializer::from_str(rest).into_iter::<Value>();
@@ -58,13 +58,13 @@ fn read(mut calls: &str) -> Vec<(&str, Value)> {
 }
 
 /// The calls of `calls` made in turn, every one done; the last reply.
-fn run(s: &HostSession, calls: &str) -> Value {
+pub fn run(s: &HostSession, calls: &str) -> Value {
     let replies = read(calls).into_iter().map(|(tool, arguments)| ok(s, tool, arguments));
     replies.last().unwrap()
 }
 
 /// What `reply` says at `path`.
-fn said<'r>(reply: &'r Value, path: &str) -> &'r Value {
+pub fn said<'r>(reply: &'r Value, path: &str) -> &'r Value {
     reply.pointer(path).unwrap_or(&Value::Null)
 }
 
