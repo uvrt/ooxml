@@ -17,8 +17,8 @@ use crate::pyfmt::fixed;
 use crate::rules::FirstBaseline;
 use ooxml_base::pynum::{py_max, py_min};
 use ooxml_drawingml::drawable::{
-    BodyProperties, Colour, Connector, CustomPath, Element, Fill, Geometry, Outline, Paragraph, ParagraphProperties,
-    RunProperties, Shape, TextBody, TextRun, Transform,
+    BodyProperties, Colour, Connector, CustomPath, Element, Fill, Geometry, LineShare, Outline, Paragraph,
+    ParagraphProperties, RunProperties, Shape, TextBody, TextRun, Transform,
 };
 use ooxml_drawingml::source;
 use std::sync::Arc;
@@ -32,6 +32,7 @@ pub fn chart_text_body() -> BodyProperties {
         margin_top: 0.0,
         margin_bottom: 0.0,
         wrap: "none".into(),
+        line_share: LineShare::Descender,
         ..BodyProperties::default()
     }
 }

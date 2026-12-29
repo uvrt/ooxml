@@ -268,6 +268,14 @@ fn a_line_break_at_the_end_opens_a_line() {
     assert_eq!(of(&["a", "\n", " "]), (lines(&["a", ""]), vec![(1, vec![2])]));
     assert_eq!(of(&["a", "\n", " ", "\n", "b"]).1, [(1, vec![2])]);
     assert_eq!(of(&["  "]), (lines(&[""]), vec![(0, vec![0])]));
+    // which break ends a line with something on it: what stands on the line beside its text
+    let breaks = |texts: &[&str]| {
+        let all = LineWidths::all(100.0);
+        wrap_lines(&runs(texts), all, WordBreaks::PowerPoint, None, &Mono).breaks
+    };
+    assert_eq!(breaks(&["a", "\n", "\n", "b"]), [(0, 1)]);
+    assert_eq!(breaks(&["a ", "\n", "b"]), [(0, 1)]);
+    assert_eq!(breaks(&["\n", "a"]), []);
     // spaces past the edge open none
     assert_eq!(blank(&["aaaa   "], 40.0).0, ["aaaa"]);
 }

@@ -321,6 +321,9 @@ pub struct Wrapped {
     /// those of its white space, else that of the line break that ends it; none for the line a
     /// break at the text's end opens, which is as high as the paragraph's end.
     pub blank: Vec<(usize, Vec<usize>)>,
+    /// Each line with something on it that a line break ends (its index in `lines`), and the run
+    /// that break is of.
+    pub breaks: Vec<(usize, usize)>,
     /// The lines that end after a soft hyphen, which is then drawn, by index in `lines`.
     pub hyphens: Vec<usize>,
 }
@@ -775,6 +778,9 @@ pub fn wrap_lines(
             }
             if on_line.is_empty() {
                 out.blank.push((index, rules.blank_runs(line.start..line.end)));
+            } else if line.forced {
+                let ended = rules.units.get(line.start..line.end).and_then(<[Unit]>::last);
+                out.breaks.extend(ended.map(|unit| (index, unit.run)));
             }
             if !line.forced && line.end < rules.len() && rules.hyphen(line.end - 1).is_some() {
                 out.hyphens.push(index);

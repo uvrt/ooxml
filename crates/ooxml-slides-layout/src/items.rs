@@ -16,7 +16,7 @@
 use crate::fit::{fit_bodies_and_tables, fit_slide_bodies, Fitting, TableFit, TextFit};
 use crate::resolve::geometry::{Placement, Point};
 use crate::resolve::{Element, Kind, Layer, ResolvedSlide, SheetContext};
-use ooxml_drawingml::layout::{Anchor, Column, LineContent, TextLayout};
+use ooxml_drawingml::layout::{Anchor, Column, LaidLine, LineContent, TextLayout};
 use ooxml_drawingml::resolve::Resolved;
 use ooxml_drawingml::text::TextBody;
 use ooxml_drawingml::tree::Node;
@@ -312,8 +312,9 @@ pub(crate) fn ink(layout: &TextLayout<'_>) -> Option<[Option<Rect>; 2]> {
         }
         let shows = bullet.is_some() || segments.iter().any(|s| !s.text.trim().is_empty());
         if shows {
-            above.get_or_insert(line.baseline - column.lines.first()?.baseline);
-            below = column.lines.last()?.baseline - line.baseline;
+            let foot = |line: &LaidLine| line.top() + line.height;
+            above.get_or_insert(line.top() - column.lines.first()?.top());
+            below = foot(column.lines.last()?) - foot(line);
         }
         let margin = body
             .paragraphs

@@ -178,10 +178,11 @@ fn stacked_letters_stand_aside() {
     assert!((glyphs(-25.0).1 + 9.0).abs() < 1e-9);
 }
 
-/// A sheared italic is drawn as a text of its own, at its raised baseline, sheared about it.
+/// A sheared italic is drawn as a text of its own, at its raised baseline, sheared about it: 12 pt
+/// above the line's, which its face moves less at two thirds of the size.
 #[test]
 fn a_sheared_superscript_stands_on_its_own_baseline() {
-    let y = |baseline: f64| {
+    let rise = |baseline: f64| {
         let mut one = run("H", 40.0, baseline);
         one.properties.italic = true;
         one.properties.font_family = Some("Meiryo".into());
@@ -189,7 +190,8 @@ fn a_sheared_superscript_stands_on_its_own_baseline() {
         let at = drawn.find("skewX").expect("sheared");
         let start = drawn[..at].rfind("<text").unwrap();
         assert!(!drawn[start..].contains("baseline-shift"));
-        numbers(&drawn[start..], "y")[0]
+        // (a slide's text begins with its line's baseline)
+        numbers(&drawn, "y")[0] - numbers(&drawn[start..], "y")[0]
     };
-    assert!((y(0.0) - y(30.0) - 12.0 * PX).abs() < 0.01);
+    assert!(rise(0.0).abs() < 0.01 && (rise(30.0) - 12.0 * PX).abs() < 0.01);
 }

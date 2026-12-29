@@ -66,9 +66,9 @@ const BORDER: &str = "#6d6d6d";
 /// The text's origin from the frame's left, points.
 const TEXT_LEFT: f64 = 27.0;
 /// The text box's top inset, points: PowerPoint's baseline at the frame's top + 18.36 pt, less
-/// the first baseline of Segoe UI 10.5 pt below a box's top as PowerPoint lays it out (9.96 pt,
-/// from the measured face tables).
-const TEXT_TOP: f64 = 8.4;
+/// the first baseline of Segoe UI 10.5 pt below a box's top as PowerPoint lays it out (10.22 pt,
+/// by the face's ascender and descender).
+const TEXT_TOP: f64 = 8.142;
 /// The text's size, points.
 const TEXT_SIZE: f64 = 10.5;
 

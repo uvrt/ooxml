@@ -7,8 +7,8 @@
 
 use crate::bevel::Bevels;
 use ooxml_drawingml::layout::{
-    AnchorRoom, AutoNumbers, Autofit, BlankParagraphs, ColumnFlow, FirstBaseline, FirstLine, Justify, LayoutRules,
-    LineHeights, TabAdvance, WordArtVert,
+    AnchorRoom, AutoNumbers, Autofit, BlankParagraphs, ColumnFlow, FirstLine, Justify, LayoutRules, LineHeights,
+    TabAdvance, WordArtVert,
 };
 use ooxml_drawingml::source::UnstatedPatternColours;
 use ooxml_fonts::FallbackOrder;
@@ -119,8 +119,6 @@ pub struct DrawingRules {
     pub custom_path_overlaps: CustomPathOverlaps,
     /// The resolution a run's glyphs are drawn on, dots an inch.
     pub text_size_grid: Option<u32>,
-    /// The first baseline.
-    pub first_baseline: FirstBaseline,
     /// Autofit.
     pub autofit: Autofit,
     /// Which kern pairs a line is laid out with.
@@ -147,7 +145,7 @@ pub struct DrawingRules {
     pub first_line: FirstLine,
     /// Where a line may end inside a word.
     pub word_breaks: WordBreaks,
-    /// How high a paragraph's lines are.
+    /// How high a paragraph's lines are, and where their baselines stand.
     pub line_heights: LineHeights,
     /// How far a tab advances in wrapping.
     pub tabs: TabAdvance,
@@ -233,7 +231,6 @@ impl DrawingRules {
     /// The rules text is laid out by.
     pub fn layout(&self) -> LayoutRules {
         LayoutRules {
-            first_baseline: self.first_baseline,
             autofit: self.autofit,
             blank_paragraphs: self.blank_paragraphs,
             columns: self.columns,
@@ -303,7 +300,6 @@ pub const POWERPOINT: DrawingRules = DrawingRules {
     text_outline_inset: 0.0,
     custom_path_overlaps: CustomPathOverlaps::Holes,
     text_size_grid: None,
-    first_baseline: FirstBaseline::Box,
     autofit: Autofit::Stored,
     kerning: KerningSource::POWERPOINT,
     synthetic_bold: SyntheticBold::Stroke,
@@ -340,7 +336,8 @@ pub const POWERPOINT: DrawingRules = DrawingRules {
     // Measured (observations/line-breaks.json): a line may end after - U+00AD U+2013 U+2014
     // inside a word.
     word_breaks: WordBreaks::PowerPoint,
-    // Measured (observations/text-line-count.json, `heights`): each line by its largest text.
+    // Measured (observations/text-line-count.json, `heights`; text-baselines.json): each line by
+    // its largest text, its baseline by the faces on it.
     line_heights: LineHeights::Own,
     // Measured (observations/paragraph-indents.json): a tab advances to the next stop, and
     // on a first line in the hang to the margin first.
@@ -386,7 +383,6 @@ pub const WORD: DrawingRules = DrawingRules {
     text_outline_inset: 0.5,
     custom_path_overlaps: CustomPathOverlaps::Filled,
     text_size_grid: Some(300),
-    first_baseline: FirstBaseline::Descent,
     autofit: Autofit::Fit,
     kerning: KerningSource::WORD,
     synthetic_bold: SyntheticBold::Ask,
