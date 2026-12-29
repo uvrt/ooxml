@@ -39,6 +39,7 @@ use ooxml_drawingml::text::{ListStyle, TextBody};
 use ooxml_drawingml::tree::{Connector, Frame, Node, NodeInfo, Shape, Table, TableRow, TextRect};
 use ooxml_fonts::OfficeTables;
 use ooxml_slides::model::{Background, LayoutPart, MasterPart, NotesPart, Sheet, SlidePart};
+use ooxml_slides::table::format::Side;
 use ooxml_slides::{Deck, PartKind, SlideEntry, SlidesError};
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -237,7 +238,18 @@ pub struct TableRowLook {
     pub cells: Vec<TableCellLook>,
 }
 
-/// A table cell's edges, each its own line or its style's.
+/// A part of a merged cell's side with a line of its own.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PartLine {
+    /// The side.
+    pub side: Side,
+    /// The grid column it lies along (of a left or right side the row).
+    pub at: usize,
+    /// The line.
+    pub line: ResolvedOutline,
+}
+
+/// A table cell's edges as they are drawn: an edge two cells share is the same in both.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct TableBorderLook {
     /// Top.
@@ -248,6 +260,8 @@ pub struct TableBorderLook {
     pub left: Option<ResolvedOutline>,
     /// Right.
     pub right: Option<ResolvedOutline>,
+    /// Of a merged cell, the sides whose parts have different lines (none above).
+    pub parts: Vec<PartLine>,
 }
 
 /// A table cell.

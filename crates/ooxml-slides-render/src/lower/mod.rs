@@ -36,13 +36,14 @@ pub mod paint;
 pub mod placeholder;
 
 use ooxml_drawingml::drawable::{
-    self, CellBorders, Colour, Connector, Element, Fill, Group, Hyperlink, Image, Meta, Shape, Table, TableCell,
-    TableRow, TextRect,
+    self, CellBorders, CellSide, Colour, Connector, Element, Fill, Group, Hyperlink, Image, Meta, PartBorder, Shape,
+    Table, TableCell, TableRow, TextRect,
 };
 use ooxml_drawingml::resolve::{Resolved as ResolvedFill, ResolvedImage};
 use ooxml_drawingml::source::{Geometry, GeometrySpec};
 use ooxml_drawingml::tree::Node;
 use ooxml_slides::model::{LayoutPart, MasterPart, SlidePart};
+use ooxml_slides::table::format::Side;
 use ooxml_slides::{Deck, Sheet, SlidesError};
 use ooxml_slides_layout::resolve::{
     Element as Resolved, Kind, Layer, Paint, ResolvedSlide, ShapeLook, TableCellLook, TableLook,
@@ -345,6 +346,18 @@ impl Lowering<'_> {
                 bottom: c.borders.bottom.as_ref().map(paint::outline),
                 left: c.borders.left.as_ref().map(paint::outline),
                 right: c.borders.right.as_ref().map(paint::outline),
+                parts: (c.borders.parts.iter())
+                    .map(|part| PartBorder {
+                        side: match part.side {
+                            Side::Top => CellSide::Top,
+                            Side::Bottom => CellSide::Bottom,
+                            Side::Left => CellSide::Left,
+                            Side::Right => CellSide::Right,
+                        },
+                        at: part.at,
+                        line: paint::outline(&part.line),
+                    })
+                    .collect(),
             }),
             grid_span: c.grid_span,
             row_span: c.row_span,

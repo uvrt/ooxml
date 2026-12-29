@@ -65,6 +65,7 @@ cfg_select! {
         mod slides_svg_listing;
         mod slides_svg_once;
         mod slides_svg_pictures;
+        mod slides_table_lines;
         mod slides_table_places;
         mod slides_targets;
         mod slides_template_text;

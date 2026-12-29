@@ -30,6 +30,7 @@ pub mod measure;
 pub mod paths;
 pub mod rules;
 pub mod shape;
+pub mod table;
 pub mod text;
 pub mod units;
 pub mod width;
