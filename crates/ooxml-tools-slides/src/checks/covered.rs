@@ -114,7 +114,7 @@ pub(super) fn list(deck: &Deck, collisions: Vec<Value>, covered: &[Covered], out
         all.chunks(together).filter_map(|all| entry(other, all))
     });
     out.insert("collisions".into(), entries.chain(collisions).collect());
-    if !covered.is_empty() {
+    if !texts.is_empty() {
         out.insert("collisions_note".into(), Value::from(NOTE));
     }
 }

@@ -84,7 +84,12 @@ fn a_table_over_the_layouts_copyright_line_is_told_by_the_call_by_check_and_by_a
     );
     let save = json!({"doc": "d1", "name": "a.pptx", "format": "pptx"});
     let saved = ok(&s, "save_document", save);
-    assert_eq!(told(&saved["data"]["unresolved"]["collisions"]), found, "{saved:#}");
+    let left = &saved["data"]["unresolved"];
+    assert_eq!(
+        (told(&left["collisions"]), &left["collisions_note"]),
+        (found, &json!(note)),
+        "{saved:#}"
+    );
     // a row less: it ends above the line
     let fewer = json!({"doc": "d1", "target": reply["created"][0], "action": "delete_row", "index": 12});
     let after = ok(&s, "ppt_edit_table", fewer);
