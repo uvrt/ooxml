@@ -9,7 +9,7 @@ use crate::foreign::png;
 use ooxml_base::Limits;
 use ooxml_opc::Package;
 use ooxml_store::Snapshot;
-use ooxml_word_edit::{CopySource, Editor, WordDoc};
+use ooxml_word_edit::{ChartParts, CopySource, Editor, InsertChart, RevisionPolicy, WordDoc};
 use std::sync::Arc;
 
 fn received(ours: &Editor, base: &Snapshot<WordDoc>, edit: impl Fn(&Editor)) -> usize {
@@ -163,4 +163,87 @@ fn a_file_moved_out_of_the_way_moves_once() {
     assert_eq!(names(&ours), first);
     assert_eq!(dangling(&ours), Vec::<String>::new());
     assert_eq!(images(&ours, "word/header1.xml"), [new]);
+}
+
+/// A made-up chart: `name` as its content and its workbook's.
+struct Chart(&'static str);
+
+impl ChartParts for Chart {
+    fn parts(&self, _part: &str, workbook_rel: &str) -> ooxml_word_edit::Result<(ooxml_xml::Tree, Arc<[u8]>)> {
+        let r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        let xml = format!(
+            r#"<c xmlns:r="{r}" name="{}"><data r:id="{workbook_rel}"/></c>"#,
+            self.0
+        );
+        let tree = ooxml_xml::parse(xml.as_bytes(), &ooxml_xml::Limits::default()).unwrap();
+        Ok((tree, Arc::from(self.0.as_bytes())))
+    }
+}
+
+/// Another editor's version shows a chart again that was taken away here: it comes with its workbook, whether or not a
+/// new chart took its name here; the new one keeps its own.
+#[test]
+fn a_chart_of_theirs_comes_back_past_a_new_one_of_ours() {
+    let chart = |name, at: &str| InsertChart {
+        at: ooxml_word_model::address::Address::from(at.to_owned()),
+        chart: Chart(name),
+        size: (100.0, 80.0),
+        policy: RevisionPolicy::Untracked,
+    };
+    for replaced in [false, true] {
+        let ours = destination();
+        run(&ours, &chart("old", "p:1A2B3C08@0"));
+        let base = ours.store().snapshot();
+        // theirs moves the chart's text to the header, with a relationship of its own to the same part
+        let saved = Package::open(base.doc().package().save().unwrap().into(), &Limits::default()).unwrap();
+        let text = |part: &str| String::from_utf8(saved.read(part).unwrap().unwrap().to_vec()).unwrap();
+        let header = text("word/header1.xml");
+        let body = text(BODY);
+        let from = body.find("<c:chart").unwrap();
+        let shown = &body[from..from + body[from..].find("/>").unwrap() + 2];
+        let id = shown.split("r:id=\"").nth(1).unwrap().split('"').next().unwrap();
+        let header = header.replacen("</w:r>", &format!("{}</w:r>", shown.replace(id, "rIdTheirs")), 1);
+        let rel = r#"<Relationship Id="rIdTheirs" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="charts/chart1.xml"/></Relationships>"#;
+        let rels = text("word/_rels/header1.xml.rels").replace("</Relationships>", rel);
+        let theirs = [("word/header1.xml", header), ("word/_rels/header1.xml.rels", rels)]
+            .into_iter()
+            .fold(saved.clone(), |p, (part, text)| {
+                p.with_bytes(part, Arc::from(text.into_bytes()))
+            });
+        let theirs = Package::open(theirs.save().unwrap().into(), &Limits::default()).unwrap();
+        run(&ours, &delete("p:1A2B3C08"));
+        if replaced {
+            run(&ours, &chart("new", "p:1A2B3C08"));
+        }
+        let arrived = ours.receive("Ada", base.seq(), theirs).unwrap();
+        assert_eq!(arrived.handed_back.len(), 0);
+        assert_eq!(dangling(&ours), Vec::<String>::new());
+        let head = ours.store().snapshot();
+        let package = head.doc().package();
+        // each chart a place shows, with its workbook
+        let charts = |part: &str| -> Vec<(String, String)> {
+            let of = |part: &str, kind: &str| -> Vec<String> {
+                let rels = package.relationships(part).unwrap();
+                let found = rels.iter().filter(|r| r.rel_type.ends_with(kind));
+                found.filter_map(|r| r.target_part.clone()).collect()
+            };
+            let read = |part: &str| String::from_utf8(package.read(part).unwrap().unwrap().to_vec()).unwrap();
+            let one = |chart: &String| {
+                let named = read(chart)
+                    .split("name=\"")
+                    .nth(1)
+                    .unwrap()
+                    .split('"')
+                    .next()
+                    .unwrap()
+                    .to_owned();
+                (named, read(&of(chart, "/package")[0]))
+            };
+            of(part, "/chart").iter().map(one).collect()
+        };
+        let same = |name: &str| (name.to_owned(), name.to_owned());
+        assert_eq!(charts("word/header1.xml"), [same("old")]);
+        let new = if replaced { vec![same("new")] } else { Vec::new() };
+        assert_eq!(charts(BODY), new);
+    }
 }

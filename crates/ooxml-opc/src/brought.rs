@@ -3,7 +3,7 @@
 //! entry and asks no more): [`brought`] weighs three packages -- the base, ours now, theirs -- and says which of
 //! their entries stay out (ours took them away, and their text uses them no more than it did), which parts
 //! come from their version with what those lead to (a picture they show again, whose file went here), which
-//! file of ours moves to a name of its own first (one put since under the name of a file they show), and
+//! file of ours moves to a name of its own first (a picture or chart put since under the name of one they show), and
 //! which entries of ours are kept though the base had them (an edit of ours uses one they took away, or gave
 //! its id to another).
 //!
@@ -57,9 +57,11 @@ fn uses(package: &Package, part: &str, id: &str) -> Result<usize, OpcError> {
     Ok(package.tree(part)?.map_or(0, |tree| walk(tree.root(), id)))
 }
 
-/// Whether `part` is a file no edit changes in place but by giving it other bytes (a picture, a sound).
-fn is_media(part: &str) -> bool {
-    directory(part).rsplit('/').next() == Some("media")
+/// Whether `part` is something shown, its place in the text apart from it (a picture, a chart, its workbook, a
+/// diagram): two may stand beside each other, where a header or the styles are one for all that relate to them.
+fn is_shown(part: &str) -> bool {
+    let folder = directory(part).rsplit('/').next().unwrap_or_default();
+    ["media", "charts", "embeddings", "diagrams"].contains(&folder)
 }
 
 /// What `from`, another editor's version made from `base`, needs where it lands on `ours`.
@@ -71,7 +73,7 @@ pub fn brought(base: &Package, ours: &Package, from: &Package) -> Result<Brought
     let here = ours.changed_parts(base);
     let taken = here
         .iter()
-        .any(|name| base.has_part(name) && (!ours.has_part(name) || is_media(name)));
+        .any(|name| base.has_part(name) && (!ours.has_part(name) || is_shown(name)));
     let links = weighed(base, ours, from, (&here, taken))?;
     let removed = |now: &[Relationship], links: &Links| !links.base.iter().all(|b| now.iter().any(|e| same_link(e, b)));
     if !taken && !links.values().any(|l| removed(&l.ours, l) || removed(&l.theirs, l)) {
@@ -187,27 +189,31 @@ fn weighed(
 }
 
 /// `target`, which theirs shows more than the base did, and what it leads to: brought where this side took it
-/// away; a file of ours under its name since moved first.
+/// away; one of ours under its name with other content (put there since, or changed) moved first, so that each
+/// place keeps what it showed.
 fn need(out: &mut Brought, (base, ours, from): (&Package, &Package, &Package), target: &str) -> Result<(), OpcError> {
     // (a part of theirs the base had not lands with their version)
     if !base.has_part(target) || !from.has_part(target) || out.parts.contains(target) {
         return Ok(());
     }
+    let rels = rels_for(target);
     if ours.has_part(target) {
-        if is_media(target) && ours.read(target)? != from.read(target)? {
-            // (past the names given to the files moved before it)
-            let given = out
-                .moved
-                .values()
-                .fold(ours.clone(), |p, to| p.with_bytes(to, Arc::from([])));
-            let to = merge::fresh_name(&given, from, target);
-            out.moved.insert(target.to_owned(), to);
-            out.parts.insert(target.to_owned());
+        let here = ours.read(target)?;
+        if !is_shown(target) || here == base.read(target)? || here == from.read(target)? {
+            return Ok(());
         }
-        return Ok(());
+        // (past the names given to the files moved before it)
+        let given = out
+            .moved
+            .values()
+            .fold(ours.clone(), |p, to| p.with_bytes(to, Arc::from([])));
+        let to = merge::fresh_name(&given, from, target);
+        if ours.has_part(&rels) {
+            out.moved.insert(rels.clone(), rels_for(&to));
+        }
+        out.moved.insert(target.to_owned(), to);
     }
     out.parts.insert(target.to_owned());
-    let rels = rels_for(target);
     if from.has_part(&rels) {
         out.parts.insert(rels);
     }
