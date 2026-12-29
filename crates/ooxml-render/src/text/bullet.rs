@@ -13,7 +13,7 @@ use ooxml_drawingml::layout::bullet::bullet_size_pt;
 use ooxml_drawingml::layout::{Dy, PictureBullet};
 use ooxml_drawingml::units::PX_PER_PT;
 use ooxml_fonts::font_family_value;
-use ooxml_fonts::symbols::{self, FALLBACK_FAMILIES};
+use ooxml_fonts::symbols::FALLBACK_FAMILIES;
 use ooxml_scene::markup::{Attr, Element, Tag, Value};
 use ooxml_text::{Faces, Setting, Style};
 
@@ -125,8 +125,7 @@ pub(super) fn bullet_spans(
             faces,
             spacing,
         };
-        let drawn = |mark: &str| face.map_or_else(|| mark.to_owned(), |face| symbols::translate(face, mark).0);
-        return tspans(&cells(text, &set, None, painter.measurer, drawn), x, Some(dy), &styles);
+        return tspans(&cells(text, &set, None, painter.measurer, face), x, Some(dy), &styles);
     }
     styles.extend(letter_spacing(spacing));
     let mut span = Element::open(Tag::Tspan);

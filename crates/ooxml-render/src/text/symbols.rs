@@ -8,7 +8,9 @@
 //! for them: each is centred on the advance the layout gave it (its `x` the middle of it), and a
 //! row of them is as long as it was laid out. `data-advance` tells our raster that advance; the
 //! raster knows the glyph it draws and draws one that is too wide smaller
-//! (`third_party/PATCHES.md`). Characters made to meet ([`meets`]) fill their advance instead,
+//! (`third_party/PATCHES.md`). Where the face it was measured in is a symbol face, `data-ink`
+//! tells it the box PowerPoint's glyph fills, and it draws the stand-in as large and as high
+//! (decision symbol-sizes-2026-12-29). Characters made to meet ([`meets`]) fill their advance instead,
 //! by SVG's `textLength`.
 //!
 //! Must not: measure a symbol, or choose the face that draws it.
@@ -18,7 +20,8 @@ use crate::context::Painter;
 use crate::rules::GlyphPositions;
 use ooxml_drawingml::drawable::RunProperties;
 use ooxml_drawingml::layout::{Dy, Spread};
-use ooxml_fonts::symbols::symbol_face;
+use ooxml_drawingml::units::PX_PER_PT;
+use ooxml_fonts::symbols::{ink, symbol_face, translate, InkBox};
 use ooxml_fonts::FallbackScript;
 use ooxml_scene::markup::{Attr, Element, Tag, Value};
 use ooxml_text::script::is_private_use;
@@ -120,6 +123,9 @@ pub(super) struct Cell {
     at: f64,
     /// Its advance as the layout measured it, px, without the run's spacing.
     advance: f64,
+    /// What the glyph of the symbol face it was measured in draws, px from the start of its
+    /// advance on the baseline, y down: left, top, right, bottom.
+    ink: Option<[f64; 4]>,
 }
 
 /// Whether `text` is block elements or box drawing, made to fill its advance and meet the next:
@@ -139,27 +145,32 @@ impl Cell {
         };
         match (meets(&self.text), meets(&next.text)) {
             (true, true) => self.advance == next.advance && (self.at + self.advance - next.at).abs() < 1e-6,
-            (false, false) => single(self) && single(next),
+            (false, false) => single(self) && single(next) && self.ink.is_some() == next.ink.is_some(),
             _ => false,
         }
     }
 }
 
 /// The symbols of `text`, set as `set` says and spread by `spread`, each where the layout
-/// measured it; `drawn`: what one is drawn as.
+/// measured it; `face`: the symbol face they are codes of ([`mapped_symbol_face`]), drawn as the
+/// Unicode they stand for.
 pub(super) fn cells(
     text: &str,
     set: &Setting<'_>,
     spread: Option<Spread>,
     measure: &dyn DrawingMeasure,
-    drawn: impl Fn(&str) -> String,
+    face: Option<&str>,
 ) -> Vec<Cell> {
+    let em = set.size * PX_PER_PT;
+    let place = |b: InkBox| [b.left * em, -b.top * em, b.right * em, -b.bottom * em];
+    let ink_of = |letter: &str| ink(face?, letter.chars().next()?).map(place);
     letters(text)
         .zip(offsets(letters(text), set, spread, measure))
         .map(|(letter, at)| Cell {
-            text: drawn(letter),
+            text: face.map_or_else(|| letter.to_owned(), |face| translate(face, letter).0),
             at,
             advance: measure.width(letter, set.size, set.style, set.faces),
+            ink: ink_of(letter),
         })
         .collect()
 }
@@ -178,8 +189,9 @@ pub(super) fn tspans(cells: &[Cell], left: f64, mut dy: Option<Dy>, styles: &[At
                 span.attrs.push(word("lengthAdjust", "spacingAndGlyphs"));
             } else {
                 let middles = group.iter().map(|c| left + c.at + c.advance / 2.0).collect();
-                let alike = group.iter().all(|c| c.advance == first.advance);
+                let alike = group.iter().all(|c| c.advance == first.advance && c.ink == first.ink);
                 let advances = group.iter().take(if alike { 1 } else { group.len() });
+                let inks: Vec<f64> = advances.clone().filter_map(|c| c.ink).flatten().collect();
                 let advances = advances.map(|c| c.advance).collect();
                 let numbers = |name, values| Attr {
                     name,
@@ -189,6 +201,9 @@ pub(super) fn tspans(cells: &[Cell], left: f64, mut dy: Option<Dy>, styles: &[At
                 span.attrs.extend(dy.take().map(dy_attr));
                 span.attrs.push(word("text-anchor", "middle"));
                 span.attrs.push(numbers("data-advance", advances));
+                if !inks.is_empty() {
+                    span.attrs.push(numbers("data-ink", inks));
+                }
             }
             span.attrs.extend(styles.iter().cloned());
             span.push_text(&group.iter().map(|c| c.text.as_str()).collect::<String>());

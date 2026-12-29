@@ -52,11 +52,11 @@ PLAN_SEEDS = tuple(
 #: jpeg_stream's leading bytes: the scale (1/1) and a progressive JPEG's pass budget (2^12
 #: bytes, so that a test photo is read in several passes).
 JPEG_LEAD = b"\x00\x0c"
-#: svg_design's own seed: a text as our slides' SVG writes it, a place for each symbol and the
-#: advance it was laid out with, stretched lines after them.
+#: svg_design's own seed: a text as our slides' SVG writes it, a place for each symbol the
+#: advance it was laid out with and the box it fills, stretched lines after them.
 SVG_SEEDS = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"><text x="0" y="40" font-size="24">'
-    '<tspan x="8.959 26.877 44.795" text-anchor="middle" data-advance="17.918 1e39 -5">■■✓</tspan>'
+    '<tspan x="8.959 26.877 44.795" text-anchor="middle" data-advance="17.918 1e39 -5" data-ink="2 -16 16 -2 3 3 1 1 0 -1e38 1e38 9">■■✓</tspan>'
     '<tspan x="60" textLength="48" lengthAdjust="spacingAndGlyphs">━━━</tspan></text></svg>'.encode(),
     # (the target's images are an SVG without a size or a bitmap by how long their address is)
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"><g transform="translate(90 9) rotate(9) scale(-1 1)" '

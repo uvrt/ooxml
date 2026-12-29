@@ -594,9 +594,8 @@ fn position(
     let set = setting(p, size_or(p, line.default_size) * line.scale);
     span.places = if matches!(span.places, Places::Symbols) {
         let face = mapped_symbol_face(p.font_family.as_deref(), painter);
-        let drawn = |letter: &str| face.map_or_else(|| letter.to_owned(), |face| translate(face, letter).0);
         let text = measured(segment, &span.text, painter);
-        Places::Cells(symbols::cells(text, &set, spread, painter.measurer, drawn))
+        Places::Cells(symbols::cells(text, &set, spread, painter.measurer, face))
     } else if positioned(segment, span, painter) || stopped(segment, span, line, painter) {
         Places::Offsets(offsets(clusters(&span.text), &set, spread, painter.measurer))
     } else {

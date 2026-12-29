@@ -3,7 +3,9 @@
 //! their codes stands for in Unicode ([`to_unicode`], from `data/symbol-maps.tsv`, which
 //! `data/generate.py` writes from `tools/office-tables`: Unicode's own identification of
 //! every glyph, under the measured drawing preferences), a text translated
-//! ([`translate`]), the families that draw the result ([`FALLBACK_FAMILIES`]), and whether
+//! ([`translate`]), the families that draw the result ([`FALLBACK_FAMILIES`]), where the face
+//! itself draws each code ([`ink`], from `data/symbol-boxes.tsv`, measured by
+//! `tools/extract_symbol_boxes.py`), and whether
 //! Office's copy of a face has a code's glyph (`has_symbol_code`, asked through
 //! [`crate::OfficeTables::has_symbol_code`]).
 //!
@@ -115,6 +117,56 @@ pub fn to_unicode(face: &str, ch: char) -> Option<String> {
     char::from_u32(*point).map(String::from)
 }
 
+/// The box of what a glyph draws, in ems from its pen on the baseline, y up.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct InkBox {
+    /// Its left edge.
+    pub left: f64,
+    /// Its lower edge.
+    pub bottom: f64,
+    /// Its right edge.
+    pub right: f64,
+    /// Its upper edge.
+    pub top: f64,
+}
+
+/// Each face's codes and their boxes.
+fn boxes() -> &'static HashMap<&'static str, HashMap<u32, InkBox>> {
+    static BOXES: OnceLock<HashMap<&'static str, HashMap<u32, InkBox>>> = OnceLock::new();
+    BOXES.get_or_init(|| {
+        let rows = include_str!("../data/symbol-boxes.tsv").lines();
+        rows.filter_map(|row| row.split_once('\t'))
+            .map(|(face, cells)| {
+                (
+                    face,
+                    pairs(cells)
+                        .filter_map(|(c, edges)| Some((c, ink_box(edges)?)))
+                        .collect(),
+                )
+            })
+            .collect()
+    })
+}
+
+/// `left,bottom,right,top`, thousandths of an em.
+fn ink_box(edges: &str) -> Option<InkBox> {
+    let mut edges = edges.split(',').map(|v| v.parse::<f64>().ok().map(|v| v / 1000.0));
+    let mut next = || edges.next().flatten();
+    Some(InkBox {
+        left: next()?,
+        bottom: next()?,
+        right: next()?,
+        top: next()?,
+    })
+}
+
+/// Where symbol face `face` (a [`symbol_face`] name) draws `ch`; `None` where it draws nothing or
+/// [`to_unicode`] has no equivalent.
+#[must_use]
+pub fn ink(face: &str, ch: char) -> Option<InkBox> {
+    boxes().get(face)?.get(&code_of(ch)?).copied()
+}
+
 /// `text` in `face` as the Unicode it stands for, and the characters that have no
 /// equivalent (left as they are). Characters outside the face's codes pass through.
 pub fn translate(face: &str, text: &str) -> (String, String) {
@@ -184,6 +236,38 @@ mod tests {
         assert_eq!(to_unicode("symbol", 'a').as_deref(), Some("\u{3b1}"));
         let (text, unmapped) = translate("wingdings", "\u{fc}\t");
         assert_eq!((text.as_str(), unmapped.as_str()), ("\u{2713}\t", ""));
+    }
+
+    /// `powerpoint/observations/symbol-widths.json`: how large, and how high above the baseline,
+    /// PowerPoint draws a square, a tick, a small square and a bullet, to its half pixel (0.0125 em).
+    #[test]
+    fn a_symbols_box_is_the_one_powerpoint_draws() {
+        let drawn = [
+            ("wingdings", '\u{f06e}', [0.586, 0.586, 0.075]),
+            ("wingdings", 'ü', [0.683, 0.645, 0.129]),
+            ("wingdings", '\u{f0a7}', [0.294, 0.296, 0.22]),
+            ("symbol", '\u{f0b7}', [0.362, 0.364, 0.107]),
+        ];
+        for (face, ch, powerpoint) in drawn {
+            let ink = ink(face, ch).unwrap();
+            let ours = [ink.right - ink.left, ink.top - ink.bottom, ink.bottom];
+            for (a, b) in ours.into_iter().zip(powerpoint) {
+                assert!(
+                    (a - b).abs() < 0.0125,
+                    "{face} {ch:?}: {ours:?}, PowerPoint {powerpoint:?}"
+                );
+            }
+        }
+        assert_eq!(ink("wingdings", ' '), None);
+        assert_eq!(ink("calibri", 'n'), None);
+        // every code that is drawn as another character, but for a few that draw nothing
+        for (face, map) in &tables().maps {
+            let without = map
+                .keys()
+                .filter(|code| !boxes()[face.as_str()].contains_key(code))
+                .count();
+            assert!(without <= 3, "{face}: {without}");
+        }
     }
 
     /// `powerpoint/observations/symbol-font.json`: Wingdings 2 draws U+F098, Symbol and
