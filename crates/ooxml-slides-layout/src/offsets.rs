@@ -114,8 +114,9 @@ pub fn in_line(a: Rect, b: Rect, across: bool) -> bool {
     }
 }
 
-/// Whether two widths or heights are alike.
-pub(crate) fn close(p: f64, q: f64) -> bool {
+/// Whether two widths or heights are alike: to within 12% of the larger.
+#[must_use]
+pub fn close(p: f64, q: f64) -> bool {
     (p - q).abs() <= LIKE * p.max(q)
 }
 

@@ -144,7 +144,7 @@ ENCODING_FIELDS = {"save_document": frozenset({"size"})}
 #: The tool design rules a known difference may give (decision D4: rule 1, acceptance).
 ALLOWED_RULES = frozenset({1})
 #: The user decisions a known difference may give instead, each with its reason: the one list,
-#: decisions.toml (src/host_replay.rs reads it too).
+#: decisions.toml (src/decisions.rs reads it too).
 DECISIONS = ORACLE / "decisions.toml"
 #: Repository folders whose files an input may name instead of a copy in host/inputs.
 REPOSITORY_INPUTS = (ORACLE / "fixtures", ORACLE / "corpus", ORACLE / "cases" / "inputs",

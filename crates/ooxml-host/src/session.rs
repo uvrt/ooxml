@@ -58,7 +58,7 @@ pub struct HostSettings {
     /// their context's limits; `None`: the context's own.
     pub image_cache_bytes: Option<u64>,
     /// The bytes of decoded pictures the host's deck raster keeps across slides and renders
-    /// (`Limits.picture_cache_bytes`, [`ooxml_slides_render::PICTURE_CACHE_BYTES`] by default): one
+    /// (`Limits.picture_cache_bytes`, [`ooxml_raster::PICTURE_CACHE_BYTES`] by default): one
     /// cache for the host, every session's decks together, dropped with the host.
     pub picture_cache_bytes: usize,
     /// The bytes each open deck keeps of its versions read as decks (`Limits.version_cache_bytes`),
@@ -115,7 +115,7 @@ impl Default for HostSettings {
             image_budget_per_round: None,
             image_cache_bytes: None,
             version_cache_bytes: None,
-            picture_cache_bytes: ooxml_slides_render::PICTURE_CACHE_BYTES,
+            picture_cache_bytes: ooxml_raster::PICTURE_CACHE_BYTES,
             max_batch_ops: 200,
             batch_timeout: std::time::Duration::from_secs(120),
             layout_timeout: Some(Duration::from_secs(30)),
