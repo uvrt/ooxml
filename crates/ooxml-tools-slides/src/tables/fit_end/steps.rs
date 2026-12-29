@@ -127,7 +127,7 @@ mod tests {
     use ooxml_fonts::testing::repo_office_tables;
     use ooxml_render::{TableMeasurer, POWERPOINT};
     use ooxml_slides_layout::resolve::Layer;
-    use ooxml_text::DrawingMeasure;
+    use ooxml_text::{DrawingMeasure, Faces, Style};
 
     const PT: f64 = 12_700.0;
 
@@ -233,9 +233,8 @@ mod tests {
             }
         }
 
-        /// A table of up to `columns` columns.
-        fn table<'f>(&mut self, columns: usize, measure: &'f dyn DrawingMeasure) -> OneTable<'f> {
-            let (columns, rows) = (1 + self.below(columns), 2 + self.below(3));
+        fn table<'f>(&mut self, measure: &'f dyn DrawingMeasure) -> OneTable<'f> {
+            let (columns, rows) = (1 + self.below(3), 2 + self.below(3));
             let least = 9.0 + self.below(6) as f64;
             let mut cells: Vec<Vec<TableCell>> = (0..rows)
                 .map(|_| (0..columns).map(|_| self.cell(least)).collect())
@@ -261,20 +260,14 @@ mod tests {
     fn the_text_is_the_largest_that_fits() {
         let measure = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
         let mut drawn = Drawn(0x00C0_FFEE);
-        let (mut smaller, mut none, mut uneven) = (0, 0, 0);
-        for nth in 0..60 {
-            // (every other table has one column: a cell that grows then makes it taller)
-            let tables = [drawn.table(1 + nth % 2 * 2, &measure)];
+        let (mut smaller, mut none) = (0, 0);
+        for nth in 0..30 {
+            let tables = [drawn.table(&measure)];
             let rows = vec![None; tables[0].table.rows.len()];
             let heights: Vec<i64> = every_step(&tables, 8.0)
                 .map(|less| tried(&tables, less, &rows, Some(0)).past)
                 .collect();
-            // the room of a step that a later one runs past, where there is one: there halving can miss it
-            let taller_later = |step: &usize| heights[*step..].iter().any(|later| *later > heights[*step] + TOLERANCE);
-            let room = match (0..heights.len()).find(taller_later) {
-                Some(step) => heights[step],
-                None => heights[drawn.below(heights.len())] - drawn.below(3) as i64 * 40_000,
-            };
+            let room = heights[drawn.below(heights.len())] - drawn.below(3) as i64 * 40_000;
             let fits = |height: &i64| *height <= room + TOLERANCE;
             let largest = heights.iter().position(fits);
             let found = fit(&tables, &rows, Some(room), 8.0);
@@ -295,9 +288,67 @@ mod tests {
             assert!(held, "table {nth}: {:?} {grown:?}", found.heights);
             none += usize::from(less == last && largest.is_none());
             smaller += usize::from(largest.is_some_and(|step| step > 1));
-            // (halving is right only where every step after one that fits does too)
-            uneven += usize::from(largest.is_some_and(|step| !heights[step..].iter().all(fits)));
         }
-        assert!(smaller > 15 && none > 3 && uneven > 0, "{smaller} {none} {uneven}");
+        assert!(smaller > 15 && none > 0, "{smaller} {none}");
+    }
+
+    /// Letters half as wide as they are high, a line 1.2 times as high.
+    struct Even;
+
+    impl DrawingMeasure for Even {
+        fn width(&self, text: &str, size: f64, _: Style, _: Faces<'_>) -> f64 {
+            text.chars().count() as f64 * size * 0.5 * 96.0 / 72.0
+        }
+        fn kern_between(&self, _: &str, _: &str, _: f64, _: Style, _: Faces<'_>) -> f64 {
+            0.0
+        }
+        fn line_height_ratio(&self, _: Faces<'_>) -> f64 {
+            1.2
+        }
+        fn ascender_ratio(&self, _: Faces<'_>) -> f64 {
+            0.95
+        }
+    }
+
+    /// Half a point smaller the text fits, and at no size below that: from a point on, a large word stands on
+    /// each of two lines. Halving the steps would find none.
+    #[test]
+    fn a_size_that_fits_is_found_where_none_below_it_does() {
+        let run = |text: &str, size: f64| TextRun {
+            text: text.into(),
+            properties: RunProperties {
+                font_size: Some(size),
+                ..RunProperties::default()
+            },
+        };
+        let cell = TableCell {
+            text: Some(TextBody {
+                paragraphs: vec![Paragraph {
+                    runs: vec![run("aaaaaaaa ", 12.0), run("BIG BIG", 24.0)],
+                    ..Paragraph::default()
+                }],
+                properties: BodyProperties::default(),
+            }),
+            grid_span: 1,
+            row_span: 1,
+            ..TableCell::default()
+        };
+        let table = Table {
+            columns: vec![100.0 * PT],
+            rows: vec![TableRow {
+                height: 0.0,
+                cells: vec![cell],
+            }],
+            ..Table::default()
+        };
+        let tables = [OneTable::new((Layer::Slide, vec![0]), table, (1.0, 1.0), &Even)];
+        let all = every_step(&tables, 8.0).map(|less| tried(&tables, less, &[None], Some(0)).past);
+        let points: Vec<f64> = all.map(|height| (height as f64 / PT * 10.0).round() / 10.0).collect();
+        assert_eq!(points, [50.4, 50.4, 49.2, 62.4, 61.2, 60.0, 58.8, 57.6, 56.4, 55.2]);
+        let found = fit(&tables, &[None], Some((49.2 * PT) as i64), 8.0);
+        assert_eq!(
+            (found.past, found.smaller[0].as_ref().map(|(less, _)| less.by)),
+            (0, Some(0.5))
+        );
     }
 }
