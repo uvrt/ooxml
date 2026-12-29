@@ -16,8 +16,8 @@ fn observed(json: &str) -> Value {
     serde_json::from_str(json).unwrap()
 }
 
-/// Text of `size` points in `latin`, kerned from `kern_from`.
-fn set(latin: &str, size: f64, style: Style, kern_from: Option<f64>) -> Setting<'_> {
+/// Text of `size` points in `latin`, `kerned` or not.
+fn set(latin: &str, size: f64, style: Style, kerned: bool) -> Setting<'_> {
     Setting {
         size,
         style,
@@ -26,7 +26,7 @@ fn set(latin: &str, size: f64, style: Style, kern_from: Option<f64>) -> Setting<
             ..Faces::default()
         },
         spacing: 0.0,
-        advances: Advances::Eighths { kern_from },
+        advances: Advances::Eighths { kerned },
     }
 }
 
@@ -55,7 +55,7 @@ fn lines_are_as_wide_as_powerpoints() {
     for (case, one) in seen["cases"].as_object().unwrap() {
         let look = one["style"].as_str().unwrap();
         let style = Style::new(look.starts_with("bold"), look.ends_with("italic"));
-        let set = set(one["family"].as_str().unwrap(), number(&one["size"]), style, Some(12.0));
+        let set = set(one["family"].as_str().unwrap(), number(&one["size"]), style, true);
         for line in one["lines"].as_array().unwrap() {
             let text = line["text"].as_str().unwrap();
             if text.ends_with(' ') {
@@ -81,7 +81,7 @@ fn the_size_drawn_says_whether_letters_are_kerned() {
         for shape in observed(json)["model"].as_array().unwrap() {
             let line = &shape["lines"][0];
             let (text, size) = (line["text"].as_str().unwrap(), number(&line["size"]));
-            let set = set("Calibri", size, Style::REGULAR, Some(12.0));
+            let set = set("Calibri", size, Style::REGULAR, size >= 12.0);
             let (ours, theirs) = (width(text, &set, &measure), number(&line["width"]));
             assert!(
                 (ours - theirs).abs() < 0.02,
@@ -134,7 +134,7 @@ fn raised_and_small_letters_are_rounded_at_their_own_size() {
             let Some(size) = drawn_size(case) else { continue };
             for (i, (letter, step)) in letters.iter().zip(steps(&one["letters"])).enumerate() {
                 let size = if i == 0 { size } else { size * share };
-                let ours = width(letter, &set(face, size, Style::REGULAR, None), &measure);
+                let ours = width(letter, &set(face, size, Style::REGULAR, false), &measure);
                 // (60 pt: the PDF's places are two hundredths off)
                 assert!((ours - step).abs() < 0.03, "{face} {case} {i}: {ours:.3} {step:.3}");
             }
@@ -151,10 +151,10 @@ fn letters_are_kerned_only_where_the_file_says_so() {
         measure(),
         observed(include_str!("../../powerpoint/observations/text-spacing.json")),
     );
-    for (case, kern_from) in [("kern-1200@300", 12.0), ("kern-none@300", 12.0), ("kern-0@300", 0.0)] {
+    for (case, kerned) in [("kern-1200@300", true), ("kern-none@300", true), ("kern-0@300", false)] {
         let line = &seen["cases"][case]["C"]["lines"][0];
         let (text, places) = (line["text"].as_str().unwrap(), line["x"].as_array().unwrap());
-        let set = set("Calibri", 24.0, Style::REGULAR, Some(kern_from));
+        let set = set("Calibri", 24.0, Style::REGULAR, kerned);
         for (i, (at, _)) in text.char_indices().enumerate().skip(1) {
             let through = width(&text[..=at], &set, &measure) - width(&text[at..=at], &set, &measure);
             let theirs = number(&places[i]);

@@ -275,13 +275,12 @@ fn kerning_is_inherited_as_the_size_is() {
             ..Inherited::default()
         };
         let own = own.map(|points| style(&[(0, kerned(points))], None));
-        resolve_one(Holder::Placeholder, Some("title"), own.as_ref(), &inherited, 0).advances
+        resolve_one(Holder::Placeholder, Some("title"), own.as_ref(), &inherited, 0).kern
     };
-    let from = |kern_from| Advances::Eighths { kern_from };
-    assert_eq!(title(Some(12.0), None), from(Some(12.0)));
-    assert_eq!(title(Some(12.0), Some(0.0)), from(Some(0.0)));
-    assert_eq!(title(None, None), from(None));
-    assert_eq!(title(None, Some(18.0)), from(Some(18.0)));
+    assert_eq!(title(Some(12.0), None), Kern::From(Some(12.0)));
+    assert_eq!(title(Some(12.0), Some(0.0)), Kern::From(Some(0.0)));
+    assert_eq!(title(None, None), Kern::From(None));
+    assert_eq!(title(None, Some(18.0)), Kern::From(Some(18.0)));
 }
 
 /// `layers` of text-caps.json: a title takes the master's capitals, the layout's before them,

@@ -7,11 +7,12 @@ use ooxml_drawingml::drawable::{
     BodyProperties, Paragraph, ParagraphProperties, RunProperties, TextBody, TextRun, Transform,
 };
 use ooxml_drawingml::layout::{lay_out, Anchor};
+use ooxml_drawingml::text::Kern;
 use ooxml_fonts::testing::repo_office_tables;
 use ooxml_render::text::body::render_text_body;
 use ooxml_render::{Painter, TableMeasurer, POWERPOINT};
 use ooxml_scene::markup::write_element;
-use ooxml_text::{Advances, DrawingMeasure, Faces, Style};
+use ooxml_text::{DrawingMeasure, Faces, Style};
 use std::path::PathBuf;
 
 const PX: f64 = 4.0 / 3.0;
@@ -21,10 +22,10 @@ const WIDTH: f64 = 700.0;
 /// Pairs both faces kern, and rounding that adds up.
 const TEXT: &str = "AVATo Wavy Tomato Yaks To Two";
 
-const UNKERNED: Advances = Advances::Eighths { kern_from: None };
-const KERNED: Advances = Advances::Eighths { kern_from: Some(12.0) };
+const UNKERNED: Kern = Kern::From(None);
+const KERNED: Kern = Kern::From(Some(12.0));
 
-fn body(text: &str, alignment: &str, size: f64, advances: Advances, underline: bool) -> TextBody {
+fn body(text: &str, alignment: &str, size: f64, kern: Kern, underline: bool) -> TextBody {
     TextBody {
         paragraphs: vec![Paragraph {
             runs: vec![TextRun {
@@ -32,7 +33,7 @@ fn body(text: &str, alignment: &str, size: f64, advances: Advances, underline: b
                 properties: RunProperties {
                     font_size: Some(size),
                     font_family: Some("Calibri".into()),
-                    advances,
+                    kern,
                     underline,
                     ..RunProperties::default()
                 },
@@ -188,10 +189,32 @@ fn underlined_text_starts_and_ends_where_it_was_laid_out() {
     }
 }
 
+/// The run's size says whether a superscript is kerned, not the two thirds it is set at (lines-a:
+/// `kern-super|Calibri|14|1200`): at 14 pt from 12 on it is.
+#[test]
+fn a_superscript_is_kerned_by_its_runs_size() {
+    let width = |size, baseline| {
+        let mut text = body("AVA", "l", size, KERNED, false);
+        text.paragraphs[0].runs[0].properties.baseline = baseline;
+        laid(&text).1 / PX
+    };
+    // PowerPoint for Mac: the third letter starts at 9.778 pt; an A at 9.33 pt is 5.375 wide
+    assert!(
+        (width(14.0, 30.0) - 9.778 - 5.375).abs() < 0.01,
+        "{}",
+        width(14.0, 30.0)
+    );
+    assert!(
+        (width(11.0, 0.0) - 2.0 * 6.375 - 6.25).abs() < 0.01,
+        "{}",
+        width(11.0, 0.0)
+    );
+}
+
 /// Text of no slide flows in its face, one `x` a line.
 #[test]
 fn other_text_flows_as_before() {
-    let markup = svg(&body(TEXT, "l", 28.0, Advances::Fluid, false));
+    let markup = svg(&body(TEXT, "l", 28.0, Kern::Always, false));
     assert!(!markup.contains("font-kerning"), "{markup}");
     assert!(markup.contains(r#"<tspan x="0" "#), "{markup}");
 }

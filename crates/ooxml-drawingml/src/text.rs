@@ -7,6 +7,7 @@
 //! placeholders, a chart's text), lay text out, or read XML (`crate::read`).
 
 use ooxml_colour::SourceColour;
+use ooxml_text::Advances;
 
 /// A paragraph's spacing: points (1/100 pt) or a percentage (1/1000 percent).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -54,6 +55,31 @@ pub enum Capitals {
     All,
     /// `small`: lower-case letters as smaller capitals.
     Small,
+}
+
+/// From which size a run's letters are kerned.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub enum Kern {
+    /// At every size: Word's text, a chart's, a diagram's we size.
+    #[default]
+    Always,
+    /// A slide's (`kern`, inherited as the size is): from this size on, points; `None` and 0: never.
+    From(Option<f64>),
+}
+
+impl Kern {
+    /// How the advances of a run's letters add up where the run is drawn at `size` points, an
+    /// autofit's scale counted: that size says whether they are kerned, also a superscript's and
+    /// a small capital's, which are set smaller (decision text-eighths-2026-12-29).
+    #[must_use]
+    pub fn advances(self, size: f64) -> Advances {
+        match self {
+            Kern::Always => Advances::Fluid,
+            Kern::From(from) => Advances::Eighths {
+                kerned: from.is_some_and(|from| from > 0.0 && size >= from),
+            },
+        }
+    }
 }
 
 /// `a:rPr`, `a:defRPr`, `a:endParaRPr` (at least one property stated).

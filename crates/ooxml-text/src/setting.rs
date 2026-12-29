@@ -40,9 +40,8 @@ pub enum Advances {
     /// superscript's two thirds, a small capital's four fifths, an autofit's whole points).
     /// Kerning is added as it is, not rounded.
     Eighths {
-        /// The size, points, letters are kerned from (`a:rPr@kern`, inherited as the size is):
-        /// the size they are set at, an autofit's scale counted. `None` and 0: never.
-        kern_from: Option<f64>,
+        /// Whether its letters are kerned at all.
+        kerned: bool,
     },
 }
 
@@ -85,8 +84,7 @@ impl Setting<'_> {
     pub fn kerned(&self) -> bool {
         match self.advances {
             Advances::Fluid => true,
-            // (a sliver: two thirds of 18 are 12)
-            Advances::Eighths { kern_from } => kern_from.is_some_and(|from| from > 0.0 && self.size >= from - 1e-6),
+            Advances::Eighths { kerned } => kerned,
         }
     }
 
@@ -222,8 +220,7 @@ mod tests {
         setting.width(text, &Plain)
     }
 
-    /// text-eighths-2026-12-29: each advance alone is rounded, halves up; the kerning is not;
-    /// below the size it starts from, or with none or 0 stated, there is none.
+    /// text-eighths-2026-12-29: each advance alone is rounded, halves up; the kerning is not.
     #[test]
     fn a_slides_letters_advance_by_whole_eighths_of_a_point() {
         // (an eighth of a point is a sixth of a pixel)
@@ -237,28 +234,24 @@ mod tests {
         ] {
             assert!((eighths(advance) - want).abs() < 1e-12, "{advance}");
         }
-        let set = |size, kern_from| Setting {
-            size,
+        let set = |kerned| Setting {
+            size: 11.0,
             style: Style::REGULAR,
             faces: Faces::default(),
             spacing: 0.0,
-            advances: Advances::Eighths { kern_from },
+            advances: Advances::Eighths { kerned },
         };
-        let kerned = |size, from| set(size, from).kerned();
-        assert_eq!([kerned(12.0, Some(12.0)), kerned(11.0, Some(12.0))], [true, false]);
-        assert_eq!([kerned(40.0, None), kerned(40.0, Some(0.0))], [false, false]);
-        assert!(kerned(18.0 * 2.0 / 3.0, Some(12.0)));
         // Plain's letters are 10 px: whole eighths already; its AV is kerned by 3
-        assert!((set(12.0, Some(12.0)).width("AVA", &Plain) - 27.0).abs() < 1e-9);
-        assert!((set(11.0, Some(12.0)).width("AVA", &Plain) - 30.0).abs() < 1e-9);
-        assert_eq!(set(11.0, Some(12.0)).kern("A", "V", &Plain), 0.0);
-        assert!(set(11.0, Some(12.0)).drift("AVA", &Plain).abs() < 1e-9);
+        assert!((set(true).width("AVA", &Plain) - 27.0).abs() < 1e-9);
+        assert!((set(false).width("AVA", &Plain) - 30.0).abs() < 1e-9);
+        assert_eq!(
+            (set(true).kern("A", "V", &Plain), set(false).kern("A", "V", &Plain)),
+            (-3.0, 0.0)
+        );
+        assert!(set(false).drift("AVA", &Plain).abs() < 1e-9);
         // a piece is as wide alone as in its run
-        let whole = set(11.0, None).width("ai a", &Plain);
-        let parts: f64 = ["a", "i", " ", "a"]
-            .iter()
-            .map(|t| set(11.0, None).width(t, &Plain))
-            .sum();
+        let whole = set(false).width("ai a", &Plain);
+        let parts: f64 = ["a", "i", " ", "a"].iter().map(|t| set(false).width(t, &Plain)).sum();
         assert!((whole - parts).abs() < 1e-9);
     }
 

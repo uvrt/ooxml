@@ -12,6 +12,7 @@ use super::ligatures::{joins, unkerned};
 use super::line::{drawn_apart, letter_spacing, plain_latin, right_to_left, Span};
 use crate::context::Painter;
 use ooxml_drawingml::drawable::RunProperties;
+use ooxml_drawingml::text::Kern;
 use ooxml_text::script::{clusters, kept_joined};
 use ooxml_text::{letters, Advances, Setting};
 
@@ -19,7 +20,7 @@ use ooxml_text::{letters, Advances, Setting};
 /// slide's, of letters that stand alone, each one place in a viewer's count (no mark on a letter,
 /// no character past U+FFFF).
 pub(super) fn letter_by_letter(p: &RunProperties, text: &str) -> bool {
-    matches!(p.advances, Advances::Eighths { .. })
+    p.kern != Kern::Always
         && !p.underline
         && !p.strikethrough
         && !text.is_empty()

@@ -23,12 +23,11 @@ use ooxml_colour::{ColourContext, SourceColour};
 use ooxml_drawingml::drawable::{self, Colour, Hyperlink};
 use ooxml_drawingml::read::theme::FontScheme;
 use ooxml_drawingml::text::{
-    Autofit, BodyProperties, Bullet, Capitals, ListStyle, ParagraphProperties, RunProperties, Spacing, TextBody,
+    Autofit, BodyProperties, Bullet, Capitals, Kern, ListStyle, ParagraphProperties, RunProperties, Spacing, TextBody,
     TextFill,
 };
 use ooxml_fonts::symbols::symbol_face;
 use ooxml_slides::model::TextStyles;
-use ooxml_text::Advances;
 
 /// One layer's list style, as the chain walks it.
 #[derive(Debug, Clone, Copy)]
@@ -626,7 +625,7 @@ fn run(
         colour: colour(at, m.colour.as_ref()),
         baseline: m.baseline.unwrap_or(0.0),
         spacing: m.spacing.unwrap_or(0.0),
-        advances: Advances::Eighths { kern_from: m.kern },
+        kern: Kern::From(m.kern),
         capitals: capitals(m.capitals, family.as_deref()),
         small: false,
         hyperlink: m.hyperlink.as_deref().and_then(|rel| {
