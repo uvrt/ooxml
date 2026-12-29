@@ -175,7 +175,7 @@ fn squares_a_call_wrote_are_one_entry_and_told_once() {
     let legend = |x: i32, colour: &str, count: i32| {
         let one = |i: i32| {
             json!({"preset": "rect", "box": {"x": x, "y": 200 + 30 * i, "w": 200, "h": 28}, "fill": "#FFFFFF",
-                   "paragraphs": [{"runs": [{"symbol": "Wingdings F06E", "color": colour, "size": 12},
+                   "paragraphs": [{"runs": [{"text": "", "symbol": "Wingdings F06E", "color": colour, "size": 12},
                                             {"text": " North depot", "color": "#000000", "size": 12}]}]})
         };
         let items: Vec<Value> = (0..count).map(one).collect();
