@@ -343,7 +343,7 @@ fn each_text(nodes: &mut [Node], change: &mut dyn FnMut(u64, &mut Words)) {
         match &mut node.kind {
             Kind::Text(words) => change(node.id, words),
             Kind::Group(members) => each_text(members, change),
-            Kind::Shape(..) => {}
+            Kind::Shape(..) | Kind::Picture(..) => {}
         }
     }
 }
@@ -372,7 +372,7 @@ fn moves(nodes: &[Node], slide: (f64, f64)) -> (HashMap<u64, u64>, Vec<&'static 
         }
         let between = below
             .take_while(|(n, _)| *n > place)
-            .any(|(_, (other, o))| matches!(other.kind, Kind::Shape(..)) && meet(o, own));
+            .any(|(_, (other, o))| matches!(other.kind, Kind::Shape(..) | Kind::Picture(..)) && meet(o, own));
         let turned =
             words.block.degrees != 0.0 || matches!(&look.form, Form::Preset { degrees, .. } if *degrees != 0.0);
         let texts = |n: &Node| n.id != node.id && matches!(n.kind, Kind::Text(_));
@@ -444,7 +444,7 @@ fn moved(mut nodes: Vec<Node>, moves: &HashMap<u64, u64>) -> Vec<Node> {
                         *node = only;
                     }
                 }
-                Kind::Text(_) => {}
+                Kind::Text(_) | Kind::Picture(..) => {}
             }
         }
     }

@@ -58,6 +58,11 @@ SVG_SEEDS = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"><text x="0" y="40" font-size="24">'
     '<tspan x="8.959 26.877 44.795" text-anchor="middle" data-advance="17.918 1e39 -5">■■✓</tspan>'
     '<tspan x="60" textLength="48" lengthAdjust="spacingAndGlyphs">━━━</tspan></text></svg>'.encode(),
+    # (the target's images are an SVG without a size or a bitmap by how long their address is)
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"><g transform="translate(90 9) rotate(9) scale(-1 1)" '
+    'style="display:flex; gap:8px; width:90px"><image href="icon" width="24" style="flex:1; border-radius:50%"/>'
+    '<image href="key" width="9" height="9" fill="red" preserveAspectRatio="xMidYMid slice"/><text font-size="14">Access</text>'
+    '</g><image href="icon" x="9" height="40%" opacity=".5"/></svg>'.encode(),
 )
 #: freeform_path's seeds: every command of SVG path data, absolute, relative, repeated and compact.
 PATH_SEEDS = (

@@ -5,7 +5,7 @@
 //! decks ([`register`]); the call a handler is handed ([`DeckCall`], the format's
 //! [`Slides`] types); what a host holds of the tools beside their specs ([`host_facts`],
 //! [`TOOL_HINTS`]); and `ppt_add_picture`'s definition with and without an asset catalogue
-//! ([`picture_with_assets`]); the application's minimum text size for decks
+//! ([`picture_with_assets`], [`svg_with_assets`]); the application's minimum text size for decks
 //! ([`text_minimums`]); and a deck's problems in the session's shape ([`problems`]).
 //!
 //! Also owns a deck edit as a handler makes one ([`edit`]: what it writes on the version it
@@ -62,7 +62,7 @@ pub use call::{
     SmallPictures, SERVED,
 };
 pub use edit::{DeckEdit, DeckEditor, Edited, Working};
-pub use host_facts::{host_facts, picture_with_assets, FIND_ASSET, TOOL_HINTS};
+pub use host_facts::{host_facts, picture_with_assets, svg_with_assets, FIND_ASSET, TOOL_HINTS};
 pub use minimum::{text_minimums, MinContrast, TextMinimums, TEXT_KINDS};
 pub use register::register;
 pub use render::{DeckDrawing, DrawnSlide, SlideAsk};

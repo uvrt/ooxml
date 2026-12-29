@@ -67,6 +67,7 @@ mod slides_svg;
 mod slides_svg_groups;
 mod slides_svg_listing;
 mod slides_svg_once;
+mod slides_svg_pictures;
 mod slides_targets;
 mod slides_text;
 mod slides_tiles;

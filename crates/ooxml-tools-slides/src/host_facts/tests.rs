@@ -1,5 +1,5 @@
 use super::*;
-use crate::args::AddPicture;
+use crate::args::{AddPicture, AddSvg};
 use ooxml_tools::ToolArgs;
 use serde_json::json;
 
@@ -18,6 +18,17 @@ fn golden(name: &str) -> Value {
 fn the_picture_tool_is_pptx_agents_with_and_without_a_catalogue() {
     assert_eq!(export(false), golden("ppt_add_picture"));
     assert_eq!(export(true), golden("ppt_add_picture.assets"));
+}
+
+#[test]
+fn an_svgs_pictures_are_assets_where_there_is_a_catalogue() {
+    let export = |assets: bool| {
+        let mut spec = AddSvg::spec();
+        svg_with_assets(&mut spec, assets);
+        spec.export(Some(&["pptx"]))
+    };
+    assert_eq!(export(false), golden("ppt_add_svg"));
+    assert_eq!(export(true), golden("ppt_add_svg.assets"));
 }
 
 #[test]
