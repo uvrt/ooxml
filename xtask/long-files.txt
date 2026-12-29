@@ -16,7 +16,7 @@ crates/ooxml-host/src/pipeline.rs 1068
 crates/ooxml-host/src/values.rs 878
 crates/ooxml-numfmt/src/cell.rs 1142
 crates/ooxml-opc/src/package.rs 1144
-crates/ooxml-oracle/src/host_replay.rs 1561
+crates/ooxml-oracle/src/host_replay.rs 1498
 crates/ooxml-oracle/src/slides_svg.rs 1260
 crates/ooxml-prepare/src/jpegdec.rs 1647
 crates/ooxml-prepare/src/lib.rs 802
