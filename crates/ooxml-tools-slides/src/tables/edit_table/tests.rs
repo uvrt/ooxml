@@ -100,7 +100,7 @@ fn as_tall(name: &str, written: &str) -> String {
 }
 
 /// 0.1's frame with its lines as PowerPoint draws them (decision table-lines-written-2026-12-29):
-/// one of width 0 no line, one without a colour the text's, and none on the covered cell.
+/// one of width 0 no line, one without a colour the text's, and none on a covered cell.
 fn as_drawn(written: &str) -> String {
     let text = r#"<a:solidFill><a:schemeClr val="tx1"/></a:solidFill>"#;
     let mut out = written.to_owned();
@@ -112,13 +112,11 @@ fn as_drawn(written: &str) -> String {
             out = out.replace(&format!(r#"<a:{tag} w="{width}"/>"#), &line);
         }
     }
-    let Some(covered) = out.find("<a:tc hMerge=") else {
-        return out;
+    let bare = |cell: &str| match cell.find("<a:tcPr>") {
+        Some(at) if cell.contains(r#"Merge="1""#) => format!("{}<a:tcPr/>", &cell[..at]),
+        _ => cell.to_owned(),
     };
-    let from = covered + out[covered..].find("<a:tcPr>").unwrap();
-    let to = from + out[from..].find("</a:tcPr>").unwrap() + "</a:tcPr>".len();
-    out.replace_range(from..to, "<a:tcPr/>");
-    out
+    out.split("</a:tc>").map(bare).collect::<Vec<_>>().join("</a:tc>")
 }
 
 /// The cases whose text makes a row taller.
