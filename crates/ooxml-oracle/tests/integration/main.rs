@@ -1,82 +1,109 @@
 //! ooxml-oracle's integration tests as one program: each module is a group of tests. New tests go in
-//! a module here, not in a new file in tests/ (each file there is a program of its own, linked
-//! again after every change; docs/architecture/README.md, section 12).
+//! a module here, among those of its format, not in a new file in tests/ (each file there is a
+//! program of its own, linked again after every change; docs/architecture/README.md, section 12).
 
-mod anchor_insets;
-mod arguments_as_meant;
-mod builtin_formats;
-mod chart_goldens;
+// Every format's.
 mod chart_layout;
-mod frozen_numbers;
-mod frozen_values;
-mod grid_values;
-mod host_batch_bench;
-mod host_batch_tracking;
-mod host_goldens;
-mod host_min_text_size;
-mod host_read_batch;
-mod host_read_cells;
-mod host_typed_fields;
 mod italic_cuts;
 mod metafile_cases;
 mod named_cuts;
 mod number_text;
 mod open_sans;
 mod pull_parts;
-mod scene_goldens;
-mod slides_add_svg;
-mod slides_add_svg_text;
-mod slides_agent;
-mod slides_batch_refs;
-mod slides_batch_replies;
-mod slides_broken_word;
-mod slides_caps;
-mod slides_cell_icons;
-mod slides_chart_labels;
-mod slides_chart_scale;
-mod slides_checked;
-mod slides_contrast_charts;
-mod slides_contrast_told;
-mod slides_diagrams;
-mod slides_drawn_text;
-mod slides_effects;
-mod slides_faces;
-mod slides_follow;
-mod slides_follow_boxes;
-mod slides_follow_found;
-mod slides_follow_revision;
-mod slides_follow_text;
-mod slides_foreign_refs;
-mod slides_form_edges;
-mod slides_from_workbook;
-mod slides_host;
-mod slides_lying_dots;
-mod slides_many;
-mod slides_model;
-mod slides_old_texts;
-mod slides_paths;
-mod slides_placeholder_refs;
-mod slides_repeated_gaps;
-mod slides_room;
-mod slides_row_heights;
-mod slides_same;
-mod slides_scales;
-mod slides_shared_offsets;
-mod slides_spacing;
-mod slides_superscript;
-mod slides_svg;
-mod slides_svg_groups;
-mod slides_svg_listing;
-mod slides_svg_once;
-mod slides_svg_pictures;
-mod slides_targets;
-mod slides_template_text;
-mod slides_text;
-mod slides_tiles;
-mod slides_word_runs;
 mod synthetic_bold;
-mod text_dates;
+
+cfg_select! {
+    feature = "slides" => {
+        mod anchor_insets;
+        mod chart_goldens;
+        mod scene_goldens;
+        mod slides_add_svg;
+        mod slides_add_svg_text;
+        mod slides_agent;
+        mod slides_batch_refs;
+        mod slides_batch_replies;
+        mod slides_broken_word;
+        mod slides_caps;
+        mod slides_cell_icons;
+        mod slides_chart_labels;
+        mod slides_chart_scale;
+        mod slides_checked;
+        mod slides_contrast_charts;
+        mod slides_contrast_told;
+        mod slides_diagrams;
+        mod slides_drawn_text;
+        mod slides_effects;
+        mod slides_faces;
+        mod slides_follow;
+        mod slides_follow_boxes;
+        mod slides_follow_found;
+        mod slides_follow_revision;
+        mod slides_follow_text;
+        mod slides_foreign_refs;
+        mod slides_form_edges;
+        mod slides_host;
+        mod slides_lying_dots;
+        mod slides_many;
+        mod slides_model;
+        mod slides_old_texts;
+        mod slides_paths;
+        mod slides_placeholder_refs;
+        mod slides_repeated_gaps;
+        mod slides_room;
+        mod slides_row_heights;
+        mod slides_same;
+        mod slides_scales;
+        mod slides_shared_offsets;
+        mod slides_spacing;
+        mod slides_superscript;
+        mod slides_svg;
+        mod slides_svg_groups;
+        mod slides_svg_listing;
+        mod slides_svg_once;
+        mod slides_svg_pictures;
+        mod slides_targets;
+        mod slides_template_text;
+        mod slides_text;
+        mod slides_tiles;
+        mod slides_word_runs;
+    }
+    _ => {}
+}
+
+cfg_select! {
+    feature = "word" => {
+        mod frozen_numbers;
+        mod grid_values;
+        mod host_batch_bench;
+        mod host_batch_tracking;
+        mod host_goldens;
+        mod host_min_text_size;
+        mod word_observed;
+    }
+    _ => {}
+}
+
+cfg_select! {
+    feature = "sheets" => {
+        mod builtin_formats;
+        mod host_read_cells;
+        mod text_dates;
+        mod xlsx_edits;
+        mod xlsx_reads;
+    }
+    _ => {}
+}
+
+// What takes something from one format to another needs each of them.
+#[cfg(all(feature = "slides", feature = "sheets"))]
+mod arguments_as_meant;
+#[cfg(all(feature = "slides", feature = "word"))]
+mod frozen_values;
+#[cfg(all(feature = "slides", feature = "word"))]
+mod host_read_batch;
+#[cfg(all(feature = "slides", feature = "word", feature = "sheets"))]
+mod host_typed_fields;
+#[cfg(all(feature = "slides", feature = "sheets"))]
+mod slides_from_workbook;
+#[cfg(all(feature = "word", feature = "sheets"))]
 mod word_from_workbook;
-mod word_observed;
-mod xlsx_edits;
-mod xlsx_reads;

@@ -181,7 +181,8 @@ fn a_known_differences_case_is_exact_and_its_glob_is_its_own_key() {
 
 #[test]
 fn every_decision_used_is_registered_and_every_temporary_one_still_used() {
-    use ooxml_oracle::host_replay::{decisions, known_entries, DECISIONS_FILE};
+    use ooxml_oracle::decisions::{decisions, DECISIONS_FILE};
+    use ooxml_oracle::host_replay::known_entries;
     let registered = decisions(DECISIONS_FILE).unwrap();
     // the known differences of the host and frozen streams, and the frozen pptx2svg ones
     let mut used: Vec<(String, String)> = Vec::new();

@@ -1,5 +1,5 @@
 # The user and main decisions a known difference may give instead of a tool design rule: the one
-# list, read by src/host_replay.rs (include_str!) and python/host_goldens.py (tomllib).
+# list, read by src/decisions.rs (include_str!) and python/host_goldens.py (tomllib).
 #
 # One [[decision]] block an id, sorted by id, a blank line between blocks (so parallel PRs adding
 # ids rarely touch the same lines). Each block: `id`, a one-line `reason` (who ruled, and where the
@@ -676,7 +676,7 @@ reason = "a deck's collisions are judged where the text is drawn: two texts whos
 
 [[decision]]
 id = "text-letters-apart-2026-12-24"
-reason = "each text of a slide says style font-variant-ligatures:none, a span of a script whose letters join normal, and the raster (third_party/PATCHES.md) obeys it: PowerPoint draws no ligature in any face (powerpoint/observations/text-ligatures.json), where 0.3.10 drew the faces' own; every slide's SVG gains the style and PNGs change where a face joins letters; the comparisons with 0.3.10 leave the style out (slides_svg::letters_joined); a WordArt text path of a Word page states the property already and is drawn a letter at a time, so its drawing stays; round 76, lane r76-text, main's approval"
+reason = "each text of a slide says style font-variant-ligatures:none, a span of a script whose letters join normal, and the raster (third_party/PATCHES.md) obeys it: PowerPoint draws no ligature in any face (powerpoint/observations/text-ligatures.json), where 0.3.10 drew the faces' own; every slide's SVG gains the style and PNGs change where a face joins letters; the comparisons with 0.3.10 leave the style out (drawing::letters_joined); a WordArt text path of a Word page states the property already and is drawn a letter at a time, so its drawing stays; round 76, lane r76-text, main's approval"
 
 [[decision]]
 id = "text-off-slide-2026-12-24"
