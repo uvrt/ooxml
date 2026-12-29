@@ -25,6 +25,7 @@
 mod admit;
 mod assembly;
 mod batch;
+mod batch_checks;
 mod catalogue;
 mod check_values;
 mod data;

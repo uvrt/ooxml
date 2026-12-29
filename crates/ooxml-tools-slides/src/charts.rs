@@ -11,6 +11,9 @@
 //! A new chart (`add`): its chart part and embedded workbook added as ooxml-edit's `add_chart`
 //! adds them, in a graphic frame as PowerPoint inserts one, finished in the same step.
 //!
+//! In a batch, what the answer says that the call does not (`ooxml_tools_chart::news()`): the chart kept
+//! as an edit found it and as it left it.
+//!
 //! Must not: plan a chart edit or word its reply (the chart tools do), or change the deck
 //! but through the editor the call is handed.
 
@@ -40,10 +43,10 @@ use ooxml_slides::reshape;
 use ooxml_slides::Deck;
 use ooxml_slides::{LedgerKey, ShapeIndex};
 use ooxml_tools::sources::{SourceMerge, SourceRows};
-use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
+use ooxml_tools::{Done, Outcome, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_tools_chart::{
     graphic_refusal, ChartWords, Colour, EditChart, FinishGraphic, Found, Graphic, GraphicHost, GraphicWriter,
-    Inserted, NewGraphic, NoChart, Placed, Placement, Summaries, Warnings, WorkbookShape, Written,
+    Inserted, NewGraphic, NoChart, Placed, Placement, Seen, Summaries, Warnings, WorkbookShape, Written,
 };
 use ooxml_xml::view::{child, local};
 use ooxml_xml::Element;
@@ -77,18 +80,35 @@ pub const DECK_CHARTS: ChartWords = ChartWords {
 /// The shape not found; a shape that is not a chart; a chart the model cannot read, refused
 /// as not supported yet.
 pub fn edit_chart_read(args: &EditChart, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done, ToolError> {
-    ooxml_tools_chart::edit_chart_read(args, &DeckCharts { call })
+    ooxml_tools_chart::edit_chart_read(args, &DeckCharts::of(call))
 }
 
 /// `edit_chart`'s actions that change the chart, and `add`.
 #[must_use]
 pub fn edit_chart(args: &EditChart, call: &DeckCall<'_>) -> ToolResult {
-    ooxml_tools_chart::edit_chart(args, &DeckCharts { call })
+    let charts = DeckCharts::of(call);
+    let mut result = ooxml_tools_chart::edit_chart(args, &charts);
+    if let (true, Outcome::Done(done)) = (call.batch, &mut result.outcome) {
+        let seen = charts.seen.into_inner().unwrap_or_else(PoisonError::into_inner);
+        done.news = Some(ooxml_tools_chart::news(args, call.arguments, seen.as_ref(), done).into());
+    }
+    result
 }
 
 /// A deck's charts: found on the version the call reads, changed through its editor.
 struct DeckCharts<'a, 'c> {
     call: &'a DeckCall<'c>,
+    /// The chart it changed.
+    seen: Mutex<Option<Seen>>,
+}
+
+impl<'a, 'c> DeckCharts<'a, 'c> {
+    fn of(call: &'a DeckCall<'c>) -> DeckCharts<'a, 'c> {
+        DeckCharts {
+            call,
+            seen: Mutex::new(None),
+        }
+    }
 }
 
 impl GraphicHost for DeckCharts<'_, '_> {
@@ -129,15 +149,19 @@ impl GraphicWriter for DeckCharts<'_, '_> {
             read,
             plan,
             lang: &language,
-            after: Mutex::new(None),
+            made: Mutex::new(None),
         };
         let edited = self.call.editor()?.run(&edit)?;
         let warnings = warnings_of(&edited.out);
-        let after = edit
-            .after
+        let (before, after) = edit
+            .made
             .into_inner()
             .unwrap_or_else(PoisonError::into_inner)
             .ok_or_else(|| ToolError::internal("the chart edit left no chart", WHERE))?;
+        if let (true, Ok(graphic)) = (edited.changed, &after) {
+            let after = Arc::clone(&graphic.root);
+            *self.seen.lock().unwrap_or_else(PoisonError::into_inner) = Some(Seen { before, after });
+        }
         Ok(Written {
             warnings,
             changed: edited.changed,
@@ -226,8 +250,8 @@ struct ChartEditing<'a, E> {
     read: &'a TryCall,
     plan: &'a (dyn Fn(&Found, &str) -> Result<E, ToolError> + Sync),
     lang: &'a str,
-    /// The chart as the edit's last run left it.
-    after: Mutex<Option<Found>>,
+    /// The chart as the edit's last run found it and as it left it.
+    made: Mutex<Option<(Arc<Element>, Found)>>,
 }
 
 impl<E: GraphicEdit<Out = Warnings>> DeckEdit for ChartEditing<'_, E> {
@@ -247,13 +271,13 @@ impl<E: GraphicEdit<Out = Warnings>> DeckEdit for ChartEditing<'_, E> {
         let package = working.package_now()?;
         let found = frame_graphic(&package, shape, self.address)?;
         let edit = (self.plan)(&found, self.lang)?;
-        let chart = match &found {
-            Ok(graphic) => graphic.chart.clone(),
+        let (chart, before) = match &found {
+            Ok(graphic) => (graphic.chart.clone(), Arc::clone(&graphic.root)),
             Err(why) => return Err(ToolError::internal(why.said("edit"), WHERE)),
         };
         let warnings = applied(working, &edit, &chart, (&shape.part, &shape.local), self.read)?;
         let after = frame_graphic(&working.package_now()?, shape, self.address)?;
-        *self.after.lock().unwrap_or_else(PoisonError::into_inner) = Some(after);
+        *self.made.lock().unwrap_or_else(PoisonError::into_inner) = Some((before, after));
         Ok(Value::from(warnings))
     }
 }

@@ -353,5 +353,6 @@ def test_a_batch_answered_short_keeps_its_whole_lists_for_the_application():
     read = short.to_json()
     assert read["summary"].startswith("Ran 2 of 3 ops as one step; an op not in data.ops did as asked. Not applied")
     assert not {"created", "changed", "removed"} & set(read)
+    assert read["checks"] == {"slides": 1, "found": 0} and short.checks["slides"] == ["s:256"]
     assert read["data"]["failed"] == [2] and read["data"]["ops"] == whole.data["ops"][2:]
     assert "call it alone" in read["data"]["ops"][0]["error"]["message"]

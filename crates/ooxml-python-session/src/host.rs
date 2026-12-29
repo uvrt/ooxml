@@ -471,7 +471,7 @@ type Reply = (String, Vec<(String, String, Py<PyBytes>)>, AppPart);
 /// changed_parts, timing, memory, budget, ask, record, whole)` -- the lists as JSON text, `None`
 /// where empty; `timing` `(total, lock_wait, work, held, cpu)` in seconds; `ask` the call
 /// that asks for what does not fit the budget (`Done::ask`, JSON text), which a cut names;
-/// the record ([`RecordRow`]); `whole` the summary and ids of a reply that is short
+/// the record ([`RecordRow`]); `whole` the summary, ids and checks of a reply that is short
 /// (`AppOnly::whole`), as an object's JSON text.
 type AppPart = (
     Option<String>,
@@ -1360,8 +1360,9 @@ fn app_part(result: &ooxml_tools::ToolResult, record: ooxml_host::CallRecord) ->
         ooxml_tools::Outcome::Failed(_) => None,
     };
     let whole = app.whole.as_ref().map(|w| {
-        serde_json::json!({"summary": w.summary, "changed": w.changed, "created": w.created, "removed": w.removed})
-            .to_string()
+        serde_json::json!({"summary": w.summary, "changed": w.changed, "created": w.created, "removed": w.removed,
+            "checks": w.checks})
+        .to_string()
     });
     let row: RecordRow = (
         record.tool,

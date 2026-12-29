@@ -23,6 +23,8 @@ use ooxml_slides_layout::placeholder::master_type_matches;
 use ooxml_xml::view::{attr, child, elements, local};
 use ooxml_xml::{Element, Tree};
 use serde_json::{Map, Value};
+use std::collections::HashMap;
+use std::fmt::Display;
 use std::sync::Arc;
 
 /// Each shape element and the element its `p:nvPr` is under.
@@ -61,6 +63,13 @@ impl Shape<'_> {
     /// Its placeholder type as stated (`None`: a content placeholder).
     pub fn placeholder_type(&self) -> Option<&str> {
         self.placeholder.and_then(|ph| attr(ph, "type"))
+    }
+
+    /// Whether it is hidden (`cNvPr@hidden`).
+    pub fn hidden(&self) -> bool {
+        let holder = KINDS.iter().find(|(tag, _)| *tag == self.kind());
+        let own = holder.and_then(|(_, holder)| child(child(self.element, holder)?, "cNvPr"));
+        matches!(own.and_then(|own| attr(own, "hidden")), Some("1" | "true"))
     }
 
     /// Its own preset geometry (0.1's `Shape.preset`): the preset's name, `custom` for a
@@ -165,6 +174,14 @@ impl Sheet {
         let mut out = Vec::new();
         flatten(self.members(), &mut out);
         out
+    }
+
+    /// The addresses of its shapes by index path, `of` before the dot (`257.3`, `L7.3`).
+    pub fn addresses(&self, of: impl Display) -> HashMap<Vec<usize>, String> {
+        let shapes = self.shapes().into_iter();
+        shapes
+            .filter_map(|s| Some((s.path.clone(), format!("{of}.{}", s.local?))))
+            .collect()
     }
 
     /// The tree's own shapes, each group with its members.
