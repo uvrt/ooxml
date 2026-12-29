@@ -223,6 +223,7 @@ fn aligned_lines_and_mixed_sizes_stand_as_measured() {
     for (alignment, left) in [("l", 0.0), ("ctr", (WIDTH - total) / 2.0), ("r", WIDTH - total)] {
         let runs = sizes.iter().flat_map(|s| marks(0x6E, 1, *s)).collect();
         let drawn = middles(&spans(&SLIDE.svg(paragraph(alignment, runs))));
+        assert_eq!(drawn.len(), sizes.len());
         let mut at = left;
         for ((middle, told), size) in drawn.iter().zip(sizes) {
             assert!(near(*told, SQUARE * size * PX), "{alignment} {drawn:?}");

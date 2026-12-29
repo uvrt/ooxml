@@ -87,21 +87,21 @@ fn a_symbol_wider_than_its_advance_is_drawn_smaller() {
     assert!(near(middle(plain).0, 100.0) && near(plain.width(), own.width()));
 }
 
-/// The room beside a glyph counts up to a tenth of an em: ↑, half an em of ink in an advance of
-/// one in the face that draws it here, is not drawn at half its size on half its advance.
+/// The room beside a glyph counts up to a tenth of an em: ↑, 0.46 em of ink in an advance of one
+/// in the face that draws it here, is drawn at nine tenths of its size on half its advance.
 #[test]
 fn wide_sides_do_not_make_a_symbol_smaller() {
     let jp = r#"font-family="'Noto Sans JP'""#;
     let own = one(&format!(r#"<tspan x="100" {jp}>↑</tspan>"#)).ink;
     let held = one(&format!(
-        r#"<tspan x="100" {jp} text-anchor="middle" data-advance="22.4">↑</tspan>"#
+        r#"<tspan x="100" {jp} text-anchor="middle" data-advance="20">↑</tspan>"#
     ))
     .ink;
     assert!(
-        near(held.width() / own.width(), 22.4 / (own.width() + 4.0)),
+        near(held.width(), own.width() * 20.0 / (own.width() + 4.0)),
         "{held:?} {own:?}"
     );
-    assert!(held.width() / own.width() > 0.95);
+    assert!(held.width() < own.width() && held.width() > own.width() * 0.85);
     assert!(near(middle(held).0, 100.0));
 }
 
@@ -171,6 +171,7 @@ fn outlines_are_drawn_on_the_advance_too() {
     let tree = parse(&out.svg, None, &Ledger::default(), fonts(), &RasterOptions::default()).unwrap();
     let ink = tree.root().abs_bounding_box();
     let text = one(r#"<tspan x="100" text-anchor="middle" data-advance="20">■</tspan>"#).ink;
+    assert!(text.width() < 20.0, "{text:?}");
     assert!(
         near(ink.left(), text.left()) && near(ink.right(), text.right()),
         "{ink:?} {text:?}"
