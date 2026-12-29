@@ -1,7 +1,7 @@
 //! Where the lines of a slide's text stand, against PowerPoint (decision
 //! text-baselines-2026-12-29): two made-up decks as PowerPoint for Windows saved them, box by box
 //! (`powerpoint/observations/windows/lines.json`), and what else on a line moves it, in PowerPoint
-//! for the Mac (`text-baselines.json`).
+//! for the Mac and, exact spacing, for Windows (`text-baselines.json`).
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
@@ -160,7 +160,10 @@ fn paragraph(stated: &Value) -> Paragraph {
     Paragraph {
         runs: runs.collect(),
         properties: ParagraphProperties {
-            line_spacing: stated["spacing"].as_f64().map(|v| Spacing::Percent(v * 1000.0)),
+            line_spacing: match (stated["spacing"].as_f64(), stated["exactly"].as_f64()) {
+                (Some(percent), _) => Some(Spacing::Percent(percent * 1000.0)),
+                (None, points) => points.map(|v| Spacing::Points(v * 100.0)),
+            },
             bullet: stated["bullet"].as_str().map(|_| Bullet::Char("•".into())),
             bullet_font: stated["bullet"].as_str().map(Into::into),
             ..ParagraphProperties::default()
@@ -170,7 +173,7 @@ fn paragraph(stated: &Value) -> Paragraph {
 }
 
 /// `text-baselines.json`: the paragraph's end and a break count as text of the last text's size in
-/// their own face, a bullet for nothing; spacing; superscript alone.
+/// their own face, a bullet for nothing; spacing; superscript alone. `windows`: exact spacing.
 #[test]
 fn what_ends_a_line_counts_in_where_it_stands() {
     let seen: Value = serde_json::from_str(include_str!("../../powerpoint/observations/text-baselines.json")).unwrap();
@@ -181,7 +184,15 @@ fn what_ends_a_line_counts_in_where_it_stands() {
         ..Transform::default()
     };
     let mut wrong = Vec::new();
-    for case in seen["cases"].as_array().unwrap() {
+    let all = |of: &str| {
+        seen[of]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|case| (of.to_owned(), case))
+            .collect::<Vec<_>>()
+    };
+    for (of, case) in all("cases").into_iter().chain(all("windows")) {
         let mut text = TextBody {
             paragraphs: case["paragraphs"].as_array().unwrap().iter().map(paragraph).collect(),
             ..TextBody::default()
@@ -190,12 +201,18 @@ fn what_ends_a_line_counts_in_where_it_stands() {
         let layout = lay_out(&text, &frame, POWERPOINT.layout(), &measure);
         let ours: Vec<f64> = lines(&layout).iter().map(|(_, l)| l.2).collect();
         let theirs: Vec<f64> = case["baselines"].as_array().unwrap().iter().map(number).collect();
-        // (this PDF has baselines on whole points, a subscript's a point too high)
+        // (the Mac's PDF has baselines on whole points, a subscript's a point too high; a line exactly
+        // 0.18 pt high seems to take none on Windows)
         let name = case["case"].as_str().unwrap();
-        let near = if name.contains("sub-") { 1.7 } else { 0.75 };
+        let near = match of.as_str() {
+            "windows" if name.ends_with("exactly 0.18") => 0.3,
+            "windows" => NEAR,
+            _ if name.contains("sub-") => 1.7,
+            _ => 0.75,
+        };
         let same = ours.len() == theirs.len() && ours.iter().zip(&theirs).all(|(a, b)| (a - b).abs() < near);
         if !same {
-            wrong.push(format!("{name}: {ours:.1?}, not {theirs:.1?}"));
+            wrong.push(format!("{name}: {ours:.2?}, not {theirs:.2?}"));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
