@@ -30,7 +30,8 @@
 //! versions come in by shape, the writers' steps on the slide's other shapes kept. Since
 //! CF-D2 PR3 both mixes spread over the tools that read by shape: text formatted or written as
 //! paragraphs, shapes moved or filled, restacked, aligned, grouped and ungrouped, tables'
-//! rows and cells changed, and new shapes with a paragraph or fitted to their text. Since
+//! rows and cells changed, icons put in their cells (each let go with its row), and new shapes with
+//! a paragraph or fitted to their text. Since
 //! CF-D3 the other editor also comments ([`comment_call`]: a thread on a slide or a shape, or
 //! a reply), and the writers reply as well as comment: both sides' comments merge by comment;
 //! both sides also add and duplicate layouts ([`layout_call`]), which merge by layout, and add
@@ -318,10 +319,16 @@ fn shape_change(rng: &mut Rng, d: &str, target: &str) -> (&'static str, Value) {
     ("ppt_set_shape", serde_json::json!({"doc": d, "items": [item]}))
 }
 
-/// A table's rows, cells or sizes changed: a row inserted, its cells filled, its rows fitted.
+/// A table's rows, cells or sizes changed: a row inserted or deleted, its cells filled, its rows
+/// fitted; or an icon put in a cell of it.
 fn table_call(rng: &mut Rng, d: &str, table: &str) -> (&'static str, Value) {
-    let arguments = match rng.below(3) {
+    let arguments = match rng.below(6) {
         0 => serde_json::json!({"doc": d, "target": table, "action": "insert_row", "index": rng.below(2)}),
+        2 => serde_json::json!({"doc": d, "target": table, "action": "delete_row", "index": rng.below(2)}),
+        3 | 4 => {
+            let icon = serde_json::json!({"image": "b1", "target": format!("{table}/cell{},0", rng.below(2))});
+            return ("ppt_add_picture", serde_json::json!({"doc": d, "items": [icon]}));
+        }
         1 => serde_json::json!({"doc": d, "target": table, "action": "format_cells", "fill": "accent2", "rows": [0]}),
         _ => serde_json::json!({"doc": d, "target": table, "action": "fit_rows"}),
     };
@@ -560,6 +567,7 @@ fn same_content(a: &Package, b: &Package) -> bool {
 fn context(writer: &str) -> CallContext {
     CallContext {
         caller: Caller::named(writer),
+        blobs: Some(crate::common::dot()),
         ..CallContext::default()
     }
 }

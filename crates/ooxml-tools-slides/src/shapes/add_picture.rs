@@ -15,6 +15,7 @@ use super::frames::{transform_of, whole};
 use super::moving::followed;
 use super::picture_fill::{picture_filled, Filled};
 use super::set_shape::kind_name;
+use super::set_shape::recolour::{self, Graphic};
 use super::{change_shape, describe_shape, emu, shape_at};
 use crate::args::{AddPicture, AddPictureAnchor, AddPictureKeep};
 use crate::call::DeckCall;
@@ -22,7 +23,7 @@ use crate::edit::{DeckEdit, Working};
 use crate::place::{host_at, Host};
 use crate::read::describe::{content_area, slide_content_area};
 use crate::read::geometry::media_of;
-use crate::read::sheet::box_pt;
+use crate::read::sheet::{box_pt, Frame};
 use crate::shapes::fit::resolved_frame;
 use crate::text::Found;
 use crate::FIND_ASSET;
@@ -44,6 +45,8 @@ use ooxml_xml::Element;
 use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
+mod items;
+
 /// Where its internal errors say they came from.
 const WHERE: &str = "tools-slides:add_picture";
 /// The resolution an SVG's fallback is drawn at, at its placed size (0.1's `fallback_dpi`).
@@ -57,12 +60,34 @@ const FORMATS: &str = "bmp, gif, jpeg, jpg, png, tif, tiff";
 
 /// `ppt_add_picture`.
 pub fn add_picture(args: &AddPicture, call: &DeckCall<'_>) -> ToolResult {
+    let items = args.items.as_deref().unwrap_or_default();
+    if !items.is_empty() {
+        return items::placed(args, items, call).map_or_else(ToolResult::failed, ToolResult::done);
+    }
+    one_picture(args, call)
+}
+
+/// The call of one picture, as `ppt_add_picture` took it before `items`.
+fn one_picture(args: &AddPicture, call: &DeckCall<'_>) -> ToolResult {
+    let places = [("slide", args.slide.is_some()), ("target", args.target.is_some())];
+    let images = [("image", args.image.is_some()), ("asset", args.asset.is_some())];
+    // (with a catalogue 0.1's words stay: `image` or `asset`)
+    let bare = call.pictures.assets.is_none() || !places.iter().any(|(_, given)| *given);
+    if bare && !images.iter().any(|(_, given)| *given) {
+        return match args.items {
+            Some(_) => ToolResult::nothing_given("placed", "items"),
+            None => ToolResult::failed(no_items(call)),
+        };
+    }
+    if let Err(error) = one_of(places).and_then(|()| one_of(images)) {
+        return ToolResult::failed(error);
+    }
     let retry = TryCall {
         tool: call.tool.to_owned(),
         arguments: call.arguments.clone(),
         fill: vec!["image".to_owned()],
     };
-    let image = match source(args, call, &retry) {
+    let image = match source_of((args.asset.as_deref(), args.image.as_deref()), call, &retry) {
         Ok(image) => image,
         Err(error) => return ToolResult::failed(error),
     };
@@ -135,6 +160,32 @@ impl Image {
         self.svg.is_some()
     }
 
+    /// This image in the colour `fill` on the sheet `part`, where `ppt_set_shape`'s fill colours the
+    /// image itself: an SVG's shapes, by a colour. `None` where it is the fill of the picture around
+    /// it (a bitmap's; `none`).
+    ///
+    /// # Errors
+    /// A colour that is not one; an SVG that cannot be recoloured (`ppt_set_shape`'s refusals).
+    pub(crate) fn coloured(&self, working: &mut Working, part: &str, fill: &str) -> Result<Option<Image>, ToolError> {
+        if !self.is_svg() || Graphic::of(Some(fill), None, None).fill.is_none() {
+            return Ok(None);
+        }
+        let svg = recolour::filled(working, part, &self.data, fill)?;
+        Ok(Some(Image::read(Arc::from(svg))))
+    }
+
+    /// Its own size, pixels; `None` where it states none.
+    ///
+    /// # Errors
+    /// An SVG that is none.
+    pub(crate) fn own_size(&self) -> Result<Option<(f64, f64)>, ToolError> {
+        let size = match self.svg_size()? {
+            Some(native) => native,
+            None => image_pixel_size(&self.data).map(|(w, h)| (f64::from(w), f64::from(h))),
+        };
+        Ok(size.filter(|(w, h)| *w > 0.0 && *h > 0.0))
+    }
+
     /// For an SVG, its own size (`Some(None)`: it states none); `None` for a bitmap.
     ///
     /// # Errors
@@ -148,10 +199,53 @@ impl Image {
     }
 }
 
+/// The refusal of a call that gives no picture at all, with one that would do.
+fn no_items(call: &DeckCall<'_>) -> ToolError {
+    let mut arguments = call.arguments.clone();
+    let mut fill = vec!["items[0].image".to_owned()];
+    arguments.insert("items".into(), json!([{"image": "b1"}]));
+    if !["slide", "target"].iter().any(|place| arguments.contains_key(*place)) {
+        arguments.insert("slide".into(), Value::from("s:256"));
+        fill.insert(0, "slide".to_owned());
+    }
+    items::in_items(&mut arguments);
+    let tool = call.tool.to_owned();
+    let way_out = WayOut::call(TryCall { tool, arguments, fill });
+    ToolError::refusal(Refusal::InvalidArguments, "give items, the pictures to place", way_out).at("items")
+}
+
+/// Of the two arguments `either`, each with whether it is given, one is.
+///
+/// # Errors
+/// Neither, or both.
+fn one_of(either: [(&'static str, bool); 2]) -> Result<(), ToolError> {
+    let names = either.map(|(name, _)| name);
+    let given: Vec<&str> = either
+        .iter()
+        .filter(|(_, given)| *given)
+        .map(|(name, _)| *name)
+        .collect();
+    let at = match given.as_slice() {
+        [_] => return Ok(()),
+        [] => names[0],
+        _ => names[1],
+    };
+    let mut message = format!("give exactly one of {}", names.join(", "));
+    if !given.is_empty() {
+        message.push_str(&format!("; got {}", given.join(", ")));
+    }
+    let way_out = WayOut::names(names).unwrap_or_else(|| WayOut::one(Value::from(at)));
+    Err(ToolError::refusal(Refusal::InvalidArguments, message, way_out).at(at))
+}
+
 /// The bytes of the asset or the image blob the call names (0.1 reads them first), an SVG
 /// among them read as untrusted data.
-fn source(args: &AddPicture, call: &DeckCall<'_>, retry: &TryCall) -> Result<Image, ToolError> {
-    let data = match args.asset.as_deref() {
+fn source_of(
+    (asset, image): (Option<&str>, Option<&str>),
+    call: &DeckCall<'_>,
+    retry: &TryCall,
+) -> Result<Image, ToolError> {
+    let data = match asset {
         Some(asset) => {
             let Some(assets) = call.pictures.assets else {
                 let what = "ppt_add_picture asset without the application's catalogue";
@@ -164,7 +258,7 @@ fn source(args: &AddPicture, call: &DeckCall<'_>, retry: &TryCall) -> Result<Ima
                 let what = "ppt_add_picture without the session's blobs";
                 return Err(ToolError::not_supported(what, WayOut::call(retry.clone())).at("image"));
             };
-            image_blob(blobs, args.image.as_deref().unwrap_or_default(), retry)?
+            image_blob(blobs, image.unwrap_or_default(), retry)?
         }
     };
     Ok(Image::read(data))
@@ -277,6 +371,27 @@ impl PictureEdit<'_> {
     }
 }
 
+/// The relationships of the image a picture shows, and of the SVG it is, where it is one.
+pub(crate) type Related = (String, Option<String>);
+
+/// The picture `id` filling `frame` (left, top, width, height, EMU) with the image `related`.
+pub(crate) fn pictured(id: u64, (x, y, cx, cy): Frame, (embed, svg): &Related) -> Element {
+    picture(&NewPicture {
+        id,
+        name: &picture_name(id, svg.is_some()),
+        description: None,
+        frame: Transform {
+            x,
+            y,
+            cx,
+            cy,
+            ..Transform::default()
+        },
+        embed,
+        svg: svg.as_deref(),
+    })
+}
+
 /// A picture placed as 0.1's `add_picture` places one: the image (an SVG with its drawn
 /// fallback) stored and related, its id drawn (`ppt_add_picture`, and `ppt_draft_slides`'s
 /// pictures).
@@ -295,61 +410,44 @@ impl Placing<'_> {
         (x, y): (i64, i64),
         size: Option<(i64, i64)>,
     ) -> Result<Placed, ToolError> {
-        let (png, size) = match self.image.svg_size()? {
-            Some(native) => {
-                let size = match (size, native) {
-                    (Some(size), _) => size,
-                    (None, Some((w, h))) => (natural(w), natural(h)),
-                    (None, None) => {
-                        return Err(library(
-                            "the SVG states no size (width, height or viewBox): pass width and height",
-                            "box",
-                        ))
-                    }
-                };
-                (self.drawn(size)?, Some(size))
+        let (cx, cy) = match (self.image.svg_size()?, size) {
+            (_, Some(size)) => size,
+            (Some(Some((w, h))), None) => (natural(w), natural(h)),
+            (Some(None), None) => {
+                return Err(library(
+                    "the SVG states no size (width, height or viewBox): pass width and height",
+                    "box",
+                ))
             }
-            None => (Arc::clone(&self.image.data), size),
-        };
-        let (cx, cy) = match size {
-            Some(size) => size,
-            None => match image_pixel_size(&png).filter(|(w, h)| *w > 0 && *h > 0) {
+            (None, None) => match image_pixel_size(&self.image.data).filter(|(w, h)| *w > 0 && *h > 0) {
                 Some((w, h)) => (i64::from(w) * EMU_PER_PIXEL, i64::from(h) * EMU_PER_PIXEL),
                 None => return Err(library("cannot read this image's size; pass width and height", "box")),
             },
         };
-        let (embed, svg) = self.stored(working, &host.part, &png)?;
+        let related = self.related(working, &host.part, (cx, cy))?;
         let id = working
             .new_shape_ids(&host.key, &host.part, 1)?
             .first()
             .copied()
             .ok_or_else(|| ToolError::internal("the ledger drew no id", WHERE))?;
-        let name = picture_name(id, svg.is_some());
-        let element = picture(&NewPicture {
-            id,
-            name: &name,
-            description: None,
-            frame: Transform {
-                x,
-                y,
-                cx,
-                cy,
-                ..Transform::default()
-            },
-            embed: &embed,
-            svg: svg.as_deref(),
-        });
+        let element = pictured(id, (x, y, cx, cy), &related);
         Ok(Placed { id, element })
+    }
+
+    /// The image as a picture of `size` EMU on `part` shows it, an SVG's fallback drawn, stored and
+    /// related from there.
+    pub(crate) fn related(&self, working: &mut Working, part: &str, size: (i64, i64)) -> Result<Related, ToolError> {
+        let png = if self.image.is_svg() {
+            self.drawn(size)?
+        } else {
+            Arc::clone(&self.image.data)
+        };
+        self.stored(working, part, &png)
     }
 
     /// `png` (the image shown) stored and related from `part`, then the SVG where it is one:
     /// their relationships (0.1's order: the image's first).
-    fn stored(
-        &self,
-        working: &mut Working,
-        part: &str,
-        png: &Arc<[u8]>,
-    ) -> Result<(String, Option<String>), ToolError> {
+    fn stored(&self, working: &mut Working, part: &str, png: &Arc<[u8]>) -> Result<Related, ToolError> {
         let Some(kind) = media_kind(png) else {
             return Err(library(
                 format!("unsupported image format; expected one of {FORMATS}"),

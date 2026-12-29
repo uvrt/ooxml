@@ -27,7 +27,7 @@ mod set_theme;
 mod tiles;
 
 pub use add_connector::{AddConnector, AddConnectorItem, AddConnectorKind};
-pub use add_picture::{AddPicture, AddPictureAnchor, AddPictureKeep};
+pub use add_picture::{AddPicture, AddPictureAlign, AddPictureAnchor, AddPictureItem, AddPictureKeep, AddPictureTile};
 pub use add_shape::{AddShape, AddShapeItem, AddShapePreset};
 pub use add_slide::AddSlide;
 pub use add_svg::{AddSvg, AddSvgText};

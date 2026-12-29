@@ -134,3 +134,15 @@ fn every_reference_of_ours_follows_and_theirs_stays() {
     assert_eq!(made.matches(&naming(5)).count(), 1, "theirs: {made}");
     assert_eq!(made.matches(&naming(2)).count(), 1, "the base's: {made}");
 }
+
+#[test]
+fn an_icon_renumbered_with_its_table_stays_tied_and_keeps_its_stamp() {
+    let bond = |icon: u32, table: u32| format!(r#"<a:ext uri="bond"><onCell icon="{icon}" table="{table}"/></a:ext>"#);
+    let icon = |id: u32| shape(id, Some("6")).replace("</a:extLst>", &(bond(id, 5) + "</a:extLst>"));
+    let here = slide(&[shape(2, None), shape(5, Some("5")), icon(6)].concat());
+    let made = met(&here, &[shape(5, Some("5")), icon(6)].concat()).unwrap().root;
+    let expected = [("2", "2"), ("7", "7"), ("8", "8"), ("5", "5"), ("6", "6")];
+    assert_eq!(ids(&made), pairs(&expected));
+    let made = text(made);
+    assert!(made.contains(&bond(8, 7)) && made.contains(&bond(6, 5)), "{made}");
+}

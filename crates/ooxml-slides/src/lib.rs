@@ -27,6 +27,7 @@
 //! once under `ppt/media`, an SVG beside its PNG, a picture's image replaced, an empty picture
 //! placeholder filled), and a shape copied within its deck ([`copies`]:
 //! fresh ids, the parts it uses carried), and a slide of another deck copied in ([`importing`]);
+//! and what ties an icon to a cell of a table ([`cell_bond`]);
 //! and which shapes of like slides correspond ([`matching`]) and which slides are copies of a
 //! sample ([`copies_of`]);
 //! and the records it keeps of
@@ -44,6 +45,7 @@
 pub mod app;
 pub mod arrived_ids;
 pub mod background_change;
+pub mod cell_bond;
 pub mod comments;
 pub mod compare;
 pub mod copies;

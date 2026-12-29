@@ -1,90 +1,129 @@
 {
- "description": "Insert a picture from an image blob on a slide, or replace a picture's image (target), keeping its frame, height or width. An SVG stays vector, with a PNG fallback made for it; ppt_set_shape fill and line recolour it. Returns its address and native size.",
+ "description": "Insert pictures from an image blob on a slide or in a table's cells, or replace a picture's image (target), keeping its frame, height or width. An SVG stays vector, with a PNG fallback made for it; ppt_set_shape fill and line recolour it. Returns addresses, boxes and native sizes.",
  "input_schema": {
   "additionalProperties": false,
   "properties": {
-   "alt_text": {
-    "description": "Alt text.",
-    "type": "string"
-   },
-   "anchor": {
-    "description": "Replacing: the point that stays put. Default top_left.",
-    "enum": [
-     "top_left",
-     "top",
-     "top_right",
-     "left",
-     "center",
-     "right",
-     "bottom_left",
-     "bottom",
-     "bottom_right"
-    ],
-    "type": "string"
-   },
-   "box": {
-    "additionalProperties": false,
-    "description": "Default: native size at the content area's top left.",
-    "properties": {
-     "h": {
-      "type": "number"
-     },
-     "w": {
-      "type": "number"
-     },
-     "x": {
-      "type": "number"
-     },
-     "y": {
-      "type": "number"
-     }
-    },
-    "required": [
-     "x",
-     "y",
-     "w",
-     "h"
-    ],
-    "type": "object"
-   },
    "doc": {
     "description": "Document id.",
     "type": "string"
    },
-   "image": {
-    "description": "Image blob handle, e.g. b2.",
-    "type": "string"
-   },
-   "keep": {
-    "description": "Replacing: what of the frame stays. Default frame.",
-    "enum": [
-     "frame",
-     "height",
-     "width",
-     "none"
-    ],
-    "type": "string"
+   "items": {
+    "description": "The pictures.",
+    "items": {
+     "additionalProperties": false,
+     "properties": {
+      "alt_text": {
+       "type": "string"
+      },
+      "anchor": {
+       "description": "Where in the cell or box. Default center. Replacing: the point that stays put, default top_left.",
+       "enum": [
+        "top_left",
+        "top",
+        "top_right",
+        "left",
+        "center",
+        "right",
+        "bottom_left",
+        "bottom",
+        "bottom_right"
+       ],
+       "type": "string"
+      },
+      "box": {
+       "additionalProperties": false,
+       "description": "Or its place on slide. Default native size at the content area's top left.",
+       "properties": {
+        "h": {
+         "type": "number"
+        },
+        "w": {
+         "type": "number"
+        },
+        "x": {
+         "type": "number"
+        },
+        "y": {
+         "type": "number"
+        }
+       },
+       "required": [
+        "x",
+        "y",
+        "w",
+        "h"
+       ],
+       "type": "object"
+      },
+      "fill": {
+       "description": "An SVG's colour, e.g. bg1.",
+       "type": "string"
+      },
+      "image": {
+       "description": "Image blob handle, e.g. b2.",
+       "type": "string"
+      },
+      "keep": {
+       "description": "Replacing: what of the frame stays. Default frame.",
+       "enum": [
+        "frame",
+        "height",
+        "width",
+        "none"
+       ],
+       "type": "string"
+      },
+      "ref": {
+       "description": "Ref name: later arguments write $name; with a tile also $name_icon and $name_tile.",
+       "type": "string"
+      },
+      "size": {
+       "description": "Longer side in the cell or box, points. Default the table's text size, or the box.",
+       "type": "number"
+      },
+      "target": {
+       "description": "The table cell it stands in, e.g. $t/cell2,0; or the picture to replace or placeholder to fill.",
+       "type": "string"
+      },
+      "tile": {
+       "additionalProperties": false,
+       "description": "A shape behind it, one group with it.",
+       "properties": {
+        "fill": {
+         "description": "Colour. Default accent1.",
+         "type": "string"
+        },
+        "preset": {
+         "description": "As in ppt_add_shape. Default roundRect.",
+         "type": "string"
+        },
+        "size": {
+         "description": "Its side, points. Default 1.5 times the icon; a box is filled.",
+         "type": "number"
+        }
+       },
+       "type": "object"
+      }
+     },
+     "required": [
+      "image"
+     ],
+     "type": "object"
+    },
+    "type": "array"
    },
    "key": {
     "description": "Retry key: a repeat with the same key makes nothing new.",
     "type": "string"
    },
-   "ref": {
-    "description": "Ref name (a-z, 0-9, _): later arguments write $name.",
-    "type": "string"
-   },
    "slide": {
-    "description": "Slide to insert on, s:256 or $ref.",
-    "type": "string"
-   },
-   "target": {
-    "description": "Or the picture to replace or placeholder to fill.",
+    "description": "Slide of the boxes, s:256 or $ref.",
     "type": "string"
    }
   },
   "required": [
    "doc",
-   "image"
+   "items"
   ],
   "type": "object"
  },
