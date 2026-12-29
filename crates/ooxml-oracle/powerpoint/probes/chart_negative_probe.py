@@ -5,12 +5,13 @@ stand when the axis lies above the bars, and where a value's label stands agains
 A case (``cases``) is what differs from ``SPEC``. ``look`` is a key of ``LOOKS``, ``inv`` the series'
 ``c:invertIfNegative`` (``None``: not in the file, ``""``: without a ``val``), ``points`` a data point's
 ``c:dPt`` by its index (its own ``c:invertIfNegative`` and look), ``app`` the application and the
-``AppVersion`` the deck's ``docProps/app.xml`` states. Six charts stand on a slide. PowerPoint (en_US) draws them through the
-oracle Session; every slide's window at 100 % is captured, the reference, and the PDF, which agrees
-with it, gives the places, in points from the chart's left top: ``axis`` the values' axis line,
-``cross`` the names' one, ``texts`` each text's middle and baseline, ``fills`` and ``lines`` what is
-painted beside them (a line's width before its box). The cases ``kept-*`` were made by ``kept`` after
-the rule was stated, to test it.
+``AppVersion`` the deck's ``docProps/app.xml`` states, ``axes`` what the axes leave out (``no-ticks``,
+``no-line``), ``size`` the values' labels' size. Six charts stand on a slide. PowerPoint (en_US) draws
+them through the oracle Session; every slide's window at 100 % is captured, the reference, and the
+PDF, which agrees with it, gives the places, in points from the chart's left top: ``axis`` the values'
+axis line, ``cross`` the names' one, ``texts`` each text's middle and baseline, ``fills`` and ``lines``
+what is painted beside them (a line's width before its box). The cases ``kept-*`` were made by ``kept``
+after the rule was stated, to test it.
 
     <a python with pypdfium2> crates/ooxml-oracle/powerpoint/probes/chart_negative_probe.py
 """

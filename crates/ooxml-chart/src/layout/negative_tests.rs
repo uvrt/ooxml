@@ -16,8 +16,9 @@ const POWERPOINTS: &str = include_str!("../../../ooxml-oracle/powerpoint/observa
 const WORDS: &str = include_str!("../../../ooxml-oracle/word/observations/chart-negative-word.json");
 /// The charts' size, points.
 const SIZE: (f64, f64) = (2_900_000.0 / EMU, 2_350_000.0 / EMU);
-/// How far a text or an edge of a bar may stand off, points: a label's gap to its bar was fitted
-/// before, to larger texts than these charts'.
+/// How far an edge of a bar may stand off, points.
+const BAR_NEAR: f64 = 1.2;
+/// How far a text may: a label's gap to its bar was fitted before, to larger texts than these charts'.
 const NEAR: f64 = 2.2;
 /// A side legend's band, which other observations fitted, is up to this much off beside texts this small.
 const LEGEND_NEAR: f64 = 4.0;
@@ -341,7 +342,7 @@ fn wrong(case: &Value, get: &dyn Fn(&str) -> Value, rules: &ChartRules) -> Optio
         .filter(|(_, b)| b[2] - b[0] < 100.0 || b[3] - b[1] < 100.0);
     let ours = painted(bars);
     let kind = get("kind");
-    let near = if get("legend") == false { NEAR } else { LEGEND_NEAR };
+    let near = |plain: f64| if get("legend") == false { plain } else { LEGEND_NEAR };
     let theirs = case["fills"].as_array()?.iter().map(|f| {
         (
             f[0].as_str().unwrap_or_default().to_owned(),
@@ -350,7 +351,7 @@ fn wrong(case: &Value, get: &dyn Fn(&str) -> Value, rules: &ChartRules) -> Optio
     });
     let theirs = painted(theirs);
     if kind != "line" && kind != "area" {
-        if let Some(wrong) = unlike(&ours, &theirs, near) {
+        if let Some(wrong) = unlike(&ours, &theirs, near(BAR_NEAR)) {
             return Some(Some(format!("bars: {wrong}")));
         }
     }
@@ -368,7 +369,7 @@ fn wrong(case: &Value, get: &dyn Fn(&str) -> Value, rules: &ChartRules) -> Optio
         .map(read)
         .filter(|t| own(&t.0))
         .collect();
-    Some(unlike(&ours, &wanted, near).map(|wrong| format!("texts: {wrong}")))
+    Some(unlike(&ours, &wanted, near(NEAR)).map(|wrong| format!("texts: {wrong}")))
 }
 
 #[test]
@@ -428,11 +429,11 @@ fn what_a_chart_leaves_out_is_read_by_who_wrote_the_file() {
 }
 
 /// Columns in three dimensions rise from where their axis crosses too (`label-col3D-None-0-min`):
-/// all from one line where that is the minimum.
+/// all from one line where that is the minimum, their names whole under it.
 #[test]
 fn columns_in_three_dimensions_start_where_the_axis_crosses() {
     let observed: Value = serde_json::from_str(POWERPOINTS).unwrap_or_else(|e| panic!("{e}"));
-    let feet = |crosses: &str| {
+    let drawn = |crosses: &str| {
         let case = serde_json::json!({ "crosses": crosses });
         let get = |key: &str| said(&case, &observed["spec"], key).clone();
         let flat = part(&get).unwrap_or_else(|| panic!("{crosses}"));
@@ -441,9 +442,22 @@ fn columns_in_three_dimensions_start_where_the_axis_crosses() {
         let laid = laid_as(&deep, &POWERPOINT, SIZE, &ooxml_numfmt::EN_US, false);
         let fronts = shapes(&laid).filter(|s| hex(s.fill.as_ref()) == SERIES[0]);
         let feet: BTreeSet<String> = fronts.map(|s| format!("{:.0}", edges(s)[3])).collect();
-        feet.len()
+        let name = texts(&laid, &POWERPOINT).into_iter().find(|t| t.0 == "A");
+        (feet.len(), name.map_or(f64::NAN, |t| t.1[1]))
     };
-    assert_eq!((feet("min"), feet("autoZero")), (1, 3));
+    let (minimum, zero) = (drawn("min"), drawn("autoZero"));
+    assert_eq!((minimum.0, zero.0), (1, 3));
+    for (name, ours) in [
+        ("label-col3D-None-0-min", minimum.1),
+        ("label-col3D-None-0-autoZero", zero.1),
+    ] {
+        let texts = observed["cases"][name]["texts"].as_array();
+        let theirs = texts.into_iter().flatten().find(|t| t[0] == "A").map(|t| number(&t[2]));
+        assert!(
+            theirs.is_some_and(|theirs| (ours - theirs).abs() < NEAR),
+            "{name}: {ours}, not {theirs:?}"
+        );
+    }
 }
 
 /// Seen on the captures (`fill-gradient-*`, `fill-pattern-*`, `ext-*`): what a fill that is no

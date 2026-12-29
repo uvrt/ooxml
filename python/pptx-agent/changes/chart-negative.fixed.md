@@ -4,7 +4,8 @@
   the side of the lower values, at the right of lying bars too, and take room only where they stand outside the plot. A value's label follows
   the way its bar runs.
 - An axis crossed at a stated value (`c:crossesAt`) is drawn at that value, and bars and areas start from it, in charts of positive values too.
-  Before, it was drawn at zero. Bars in three dimensions start where their axis crosses as well. Scatter charts still do not read the value.
+  Before, it was drawn at zero. Scatter charts still do not read the value.
+- Bars in three dimensions start where their axis crosses, and the names under a plot crossed at its minimum are no longer cut off.
 - A bar's label is moved in where it would pass the chart's edge, and one by the end or in the middle of a bar shorter than it starts at the
   bar's foot. This also moves labels of positive values.
 - Turning a line back into columns (`edit_chart`, `set_series_type`) no longer leaves out `c:invertIfNegative` on the points that were

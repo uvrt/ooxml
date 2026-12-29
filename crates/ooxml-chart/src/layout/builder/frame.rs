@@ -21,7 +21,7 @@ use crate::layout::sources::{
 };
 use crate::layout::text::{font_box, ChartFont, FontBox};
 use crate::layout::three_d::{camera, scene, Rect, Scene, SceneSpec};
-use crate::model::{Axis, ManualLayout, View3D};
+use crate::model::{Axis, Crossing, ManualLayout, View3D};
 use crate::rules::{AutoTitleRule, SideLegendRule, TitleRule, TopRightLegendRule};
 use ooxml_base::pynum::{py_max, py_min};
 use ooxml_drawingml::drawable::{Element, Fill, Geometry, Outline, Shape, Transform};
@@ -562,11 +562,12 @@ impl<'a> Builder<'a> {
         } else {
             labels_shown(category_axis)
         };
-        let low = || category_axis.is_some_and(|a| a.tick_label_position.as_deref() == Some("low"));
+        // (in three dimensions, whose plot is not divided so: whether they are asked at its foot)
+        let foot = |a: &Axis| a.tick_label_position.as_deref() == Some("low") || a.crossing() == Crossing::Minimum;
         let labels_under_plot = show_bottom
             && !self.names_over(input.scale)
             && match self.is_three_d() {
-                true => horizontal || input.scale.minimum >= 0.0 || low(),
+                true => horizontal || input.scale.minimum >= 0.0 || category_axis.is_some_and(foot),
                 false => self.names_in_plot(input.scale).is_none(),
             };
         let band = if labels_under_plot && !horizontal {
