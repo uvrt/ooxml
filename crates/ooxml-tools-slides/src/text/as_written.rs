@@ -22,7 +22,6 @@ use ooxml_slides::new_parts::notes;
 use ooxml_slides::reshape::shape_at;
 use ooxml_tools::ToolError;
 use ooxml_xml::view::child;
-use ooxml_xml::Element;
 use std::sync::Arc;
 
 /// What a link that is no address is called.
