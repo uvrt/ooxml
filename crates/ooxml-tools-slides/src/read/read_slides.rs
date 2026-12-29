@@ -4,7 +4,8 @@
 //! shape (`crate::read::compact`); `geometry` as entries paged by shape
 //! (`crate::read::geometry`); `svg` as each slide's agent view (`ooxml_slides_render::agent`),
 //! addressed by the tools' shape ids (`data-id`), paged by slide ([`svg`]); `room` as how much text
-//! each target holds (`crate::read::room`).
+//! each target holds (`crate::read::room`); `write` as the texts in the form `ppt_set_text` takes
+//! (`crate::read::write`).
 //!
 //! Must not: change the deck.
 
@@ -15,6 +16,7 @@ use crate::read::compact::{self, Listed};
 use crate::read::geometry::{self, Placed};
 use crate::read::outline::{outline, ReadError};
 use crate::read::room::{ignored, room};
+use crate::read::write::write;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::Cancel;
 use ooxml_slides::{Deck, SlideEntry, SlidesError};
@@ -26,7 +28,7 @@ use ooxml_tools::{Done, Failure, IntOrStr, Refusal, ToolError, TryCall, WayOut};
 use serde_json::{json, Map, Value};
 
 /// The room a reply's envelope keeps (0.1's `max_result_chars - 2000`).
-const MARGIN: usize = 2000;
+pub(super) const MARGIN: usize = 2000;
 
 /// A slide by its number from 1, or a layout's or master's key.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,12 +46,15 @@ pub fn read_slides(args: &ReadSlides, call: &DeckCall<'_>, _: &dyn Cancel) -> Re
     if args.detail == ReadSlidesDetail::Room {
         return room(args, call);
     }
-    let mut done = read(args, call)?;
+    let mut done = match args.detail {
+        ReadSlidesDetail::Write => write(args, call)?,
+        _ => read(args, call)?,
+    };
     done.warnings.extend(ignored(args));
     Ok(done)
 }
 
-/// Every detail but `room`.
+/// Every detail but `room` and `write`.
 fn read(args: &ReadSlides, call: &DeckCall<'_>) -> Result<Done, ToolError> {
     let deck = call.deck;
     let chosen = match &args.slides {
@@ -69,6 +74,7 @@ fn read(args: &ReadSlides, call: &DeckCall<'_>) -> Result<Done, ToolError> {
         ReadSlidesDetail::Compact => "compact",
         ReadSlidesDetail::Geometry => "geometry",
         ReadSlidesDetail::Room => "room",
+        ReadSlidesDetail::Write => "write",
     };
     if !templates.is_empty() && matches!(args.detail, ReadSlidesDetail::Outline | ReadSlidesDetail::Svg) {
         let way_out = WayOut::names(["compact", "geometry"]).unwrap_or_else(|| WayOut::one(Value::from("compact")));
@@ -156,7 +162,7 @@ fn compact(args: &ReadSlides, call: &DeckCall<'_>, chosen: &[Target], templates:
 }
 
 /// The sheets `chosen` names, each with its part and its shapes' address prefix.
-fn listed(deck: &Deck, chosen: &[Target]) -> Result<Vec<Listed>, ToolError> {
+pub(super) fn listed(deck: &Deck, chosen: &[Target]) -> Result<Vec<Listed>, ToolError> {
     let internal = |e: SlidesError| ToolError::internal(e.to_string(), "ppt_read_slides");
     let mut sheets = Vec::new();
     for target in chosen {
@@ -333,7 +339,7 @@ pub(crate) fn read_error(error: ReadError) -> ToolError {
 }
 
 /// `1-4` for a run of more than three slides, else the slides and keys listed.
-fn span(chosen: &[Target]) -> String {
+pub(super) fn span(chosen: &[Target]) -> String {
     let numbers: Vec<usize> = chosen
         .iter()
         .filter_map(|t| match t {

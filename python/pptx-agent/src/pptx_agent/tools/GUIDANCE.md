@@ -206,6 +206,11 @@ mark, a placeholder's prompt -- lives on the slide master or a layout, not on th
   A revision made otherwise (PowerPoint's Duplicate Slide, a rebuilt slide) needs, once,
   `was: "s:256"`: the slide of the sample's deck the copies were made from. Name a filled copy as
   `sample` only to pass its values' sizes on too: they count as its revision.
+- **A page like a finished one takes two calls.** `ppt_read_slides` `detail: "write"` gives the page's texts
+  with every format, in the form `ppt_set_text` takes; one `batch` duplicates the slide and writes the
+  copy. Say so in your prompt where your users have example pages: without it, an agent finds out by
+  trying which words are bold and how large each line is. The system prompt has the sentence where all
+  four tools are sent.
 - **A slide from another open deck is `ppt_manage_slides import`** (`source_doc`, `slide`,
   `to`): it comes with its pictures, charts, SmartArt and notes (`notes` replaces them, as on
   a duplicate), on this deck's layout of the same name (`layout: "source"` copies a missing

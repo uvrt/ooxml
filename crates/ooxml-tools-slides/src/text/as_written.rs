@@ -1,8 +1,8 @@
 //! Owns: a text as the deck has it, in the form `ppt_set_text` writes it ([`Said`], from
 //! `ooxml_drawingml::text_edit::stated`): formats as the tools' arguments name them ([`Format`]), a
 //! link by its address, a symbol by its face and code; and what else the text has, for which that
-//! form has no word (`kept`). `ppt_set_text` leaves a text alone that is sent as it is there
-//! ([`is_there`]), so what has no word is not lost.
+//! form has no word (`kept`). `ppt_read_slides`' `write` gives it, and `ppt_set_text`
+//! leaves a text alone that is sent as it is there ([`is_there`]), so what has no word is not lost.
 //!
 //! Must not: write a text, name a format for a reply, or resolve what the place gives.
 
@@ -25,6 +25,8 @@ use ooxml_tools::ToolError;
 use ooxml_xml::view::child;
 use ooxml_xml::Element;
 use std::sync::Arc;
+
+mod kept;
 
 /// What a link that is no address is called.
 const JUMP: &str = "a link within the deck";
@@ -136,6 +138,11 @@ impl Line {
 }
 
 impl Said {
+    /// The text of `body`, whose part has the relationships `links`.
+    pub(crate) fn of(body: &Element, links: &Relationships) -> Said {
+        Said::read(stated(body), links)
+    }
+
     /// The text read as `lines`, whose part has the relationships `links`.
     pub(super) fn read(lines: Vec<Stated>, links: &Relationships) -> Said {
         Said {

@@ -28,7 +28,7 @@ def box():
 def test_the_whole_text_is_the_one_applications_cache(box):
     """Applications cache the whole text, and tune their agents on it.  Changed on purpose?
     Put the new digest here."""
-    assert hashlib.sha256(box.system_prompt().encode()).hexdigest()[:16] == "b893fccaf0964630"
+    assert hashlib.sha256(box.system_prompt().encode()).hexdigest()[:16] == "72264d2b814df914"
 
 
 def test_a_reviewer_reads_of_the_editing_tools_it_is_to_name(box):
@@ -36,7 +36,7 @@ def test_a_reviewer_reads_of_the_editing_tools_it_is_to_name(box):
     would fix" each finding, and names no tool.  What the application says it sends counts."""
     reviewer = box.system_prompt(roles=["review"])
     assert reviewer.startswith(box.system_prompt().rstrip()) and "the call that would fix it" in reviewer
-    assert hashlib.sha256(reviewer.encode()).hexdigest()[:16] == "7715724c5ae54691"
+    assert hashlib.sha256(reviewer.encode()).hexdigest()[:16] == "c42e40b571df0791"
     sent = box.definitions("anthropic", roles=["review"])
     assert "ppt_add_shape" in reviewer and "ppt_add_shape" not in box.system_prompt(roles=["review"], tools=sent)
 
@@ -69,6 +69,14 @@ def test_nothing_tells_an_agent_that_only_reads_to_change_or_save(box):
     assert "Then ppt_read_slides for the slides the task touches." in text
     for word in ("save", "saving", "fix", "apply", "resolve", "you edit", "items[]", "ref:", "text tools"):
         assert word not in text.lower(), word
+
+
+def test_an_agent_is_told_to_fill_a_copy_where_it_has_the_four_tools(box):
+    four = ["ppt_read_slides", "ppt_manage_slides", "ppt_set_text", "batch"]
+    line = "To make a page like a finished one: ppt_read_slides detail write on it"
+    assert line in box.system_prompt(tools=four)
+    for out in four:
+        assert line not in box.system_prompt(tools=[name for name in four if name != out]), out
 
 
 def test_an_agent_without_save_document_checks_before_it_finishes(box):
