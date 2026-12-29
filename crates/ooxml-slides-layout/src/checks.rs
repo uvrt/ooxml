@@ -4,7 +4,8 @@
 //! a line comes to wrapping, the words cut in two), and the slide's problems ([`Problem`]): text taller than its
 //! frame, shapes that collide (a shape over a placeholder holding something, two shapes'
 //! text, a line, a drawn outline or a filled form's edge through text), shapes drawn past the slide's edge (a table's rows past its
-//! bottom, with how many fit); and the placeholders that hold nothing ([`empty_placeholders`]).
+//! bottom, with how many fit); the shapes over a text its layout or master draws ([`OnTemplate`]);
+//! and the placeholders that hold nothing ([`empty_placeholders`]).
 //!
 //! Shapes are named by their index path in the slide's shape tree; lengths are EMU.
 //!
@@ -17,6 +18,7 @@ use crate::resolve::geometry::length_inside;
 use crate::resolve::{Kind, Layer, ResolvedSlide, SheetContext};
 use crate::room::{text_room, Height, NoRoom, Room};
 use forms::Forms;
+pub use forms::OnTemplate;
 use ooxml_drawingml::layout::{dims, LineContent};
 use ooxml_drawingml::tree::Node;
 use ooxml_drawingml::units::{emu_to_px, px_to_emu};
@@ -190,6 +192,8 @@ pub type BrokenCell = (Vec<usize>, (usize, usize), Vec<Broken>);
 pub struct SlideReport {
     /// Its problems: overflows, then collisions, then shapes off the slide.
     pub problems: Vec<Problem>,
+    /// Its shapes over the texts its layout and master draw.
+    pub on_template: Vec<OnTemplate>,
     /// The fit of each shape holding text, back to front.
     pub fits: Vec<(Vec<usize>, FitFacts)>,
     /// Its tables whose rows are stored taller than their text with uneven gaps
@@ -400,11 +404,9 @@ pub fn slide_report_with(
             fit: fit.clone(),
         })
         .collect();
-    problems.extend(collisions(
-        &items,
-        boxes,
-        Some((&Forms::new(slide, sheet, &items, &texts), size)),
-    ));
+    let forms = Forms::new(slide, sheet, &items, &texts);
+    problems.extend(collisions(&items, boxes, Some((&forms, size))));
+    let on_template = forms.over_template(fitting, size);
     for item in &items {
         let (_, y0, _, y1) = item.bounds;
         let beyond = |(x0, y0, x1, y1): Rect| (-x0).max(-y0).max(x1 - size.0).max(y1 - size.1);
@@ -430,6 +432,7 @@ pub fn slide_report_with(
         .collect();
     SlideReport {
         problems,
+        on_template,
         fits,
         row_slack,
         broken_cells,

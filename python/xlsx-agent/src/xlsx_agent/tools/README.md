@@ -189,11 +189,11 @@ CLDR), and the session's stays its documents'. The tags known, each with its dec
 mark and date order, are `ooxml_edit.tools.data.LOCALES` (a bare language's tag:
 `ooxml_edit.tools.data.LANGUAGES`).
 
-`toolbox.system_prompt()` follows the tools offered: the data tools' fragment
-(`ooxml_edit.tools.data.PROMPT`) wherever one of them is offered, and the workbook fragment, with the
-shared lines about documents, checks and saving, only where a workbook tool of this library's own is
-(`describe` and the other shared tools do not count). An agent of the data tools alone is told nothing
-about workbooks.
+`toolbox.system_prompt()` prints a sentence when its tools are there (TOOLS.md, "The prompt follows the
+tools"): the data tools' fragment (`ooxml_edit.tools.data.PROMPT`) wherever one of them is offered, and the
+workbook fragment, with the shared lines about documents and saving, only where a workbook tool of this
+library's own is (`describe` and the other shared tools do not count). An agent of the data tools alone is
+told nothing about workbooks.
 
 **Which key is which.** A reply's `key` (`from.key`, and each export's in `data_open`) is the first 16
 hex digits of the store's content key: the BLAKE3 hash of how the export was read (format, header,
@@ -325,6 +325,9 @@ system = toolbox.system_prompt(extra=HOUSE_RULES)           # your guidance afte
 task = ("In d1, total the revenue by region as the dataset by_region, "
         "then report each figure with its address.")
 ```
+
+If you send an agent only some of the tools, give `system_prompt(tools=[...])` the same ones: it then names no
+other (TOOLS.md, "The prompt follows the tools").
 
 A workbook can also come in as an input the model opens itself:
 `b1 = session.add_blob(xlsx_bytes, name="sales.xlsx")`, then `open_document` with

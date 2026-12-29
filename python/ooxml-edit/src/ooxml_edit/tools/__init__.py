@@ -45,7 +45,8 @@ What is here:
   (:func:`run_all`); the formats' tools run on the Rust host and never in it;
 * :mod:`.logs` -- call records with argument digests, not content;
 * :mod:`.hints` -- what a name that is no tool means: a tool, and an action of it;
-* :mod:`.prompts` -- the shared system-prompt fragment: mechanics, no house style;
+* :mod:`.prompts` -- the shared system-prompt fragment, each sentence with the tools it
+  needs: mechanics, no house style;
 * :mod:`.assets` -- an application's asset catalogue (brand icons...) that a format's
   configured tools search and place by id: the :class:`AssetCatalogue` protocol and
   :class:`FolderCatalogue`, a folder with a JSON or CSV index;

@@ -28,6 +28,7 @@ Each line is a module, then which siblings import what from it.
 - `ooxml_edit.tools.hosted` -- docx-agent, pptx-agent, xlsx-agent: `host_tools`, `on_host`, `tool_of`, `tool_specs`; docx-agent: `HostResult`, `HostedSession`; xlsx-agent: `check_settings`, `tool_error`
 - `ooxml_edit.tools.hosted_data` -- docx-agent: `HostDatasets`, `OtherValue`
 - `ooxml_edit.tools.limits` -- xlsx-agent: `Limits`
+- `ooxml_edit.tools.prompts` -- docx-agent, pptx-agent, xlsx-agent: `EDITOR`, `Fragment`, `bullet`, `either`, `fragment_problems`, `part`, `section`, `tools_named`; docx-agent: `CHANGER`
 - `ooxml_edit.tools.results` -- docx-agent, xlsx-agent: `ToolError`
 - `ooxml_edit.tools.schema` -- docx-agent: `CallError`, `example_arguments`, `is_path_name`, `subset_problems`, `validate_call`, `walk_properties`
 - `ooxml_edit.tools.session` -- docx-agent: `Output`

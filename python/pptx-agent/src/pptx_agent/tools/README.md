@@ -50,6 +50,9 @@ system = toolbox.system_prompt(extra=HOUSE_RULES)          # your guidance after
 task = "In d1, make the title of slide 1 read 'Q3 review', then save it as q3.pptx."
 ```
 
+If you send an agent only some of the tools, give `system_prompt(tools=[...])` the same ones: it then names no
+other (TOOLS.md, "The prompt follows the tools").
+
 **Your own fonts.** Faces kept in a folder of the application's own (licensed fonts the
 system does not search) are named once, as configuration -- never by the model:
 
@@ -193,7 +196,12 @@ id, `$page/notes` the notes. A picture placed in a placeholder keeps its address
 | `ppt_arrange` | the `boxes` that moved (`align`, `distribute`, `flow`); a grid's `cell`, `columns` or `rows`, and the boxes of what does not fill its cell; the `area` where the call gave none |
 | `ppt_manage_slides`, `ppt_edit_master` | an import's layout, theme and lost links, the placeholders kept, a new layout's name and `shapes`, the slides `moved` off a deleted one |
 | `edit_smartart`, `set_properties` | the `nodes` after one was added or removed; what `clear` took out (`cleared`) |
+| `edit_chart` | with `from`, what the source gave: a new chart's `categories`, `series` and `blank_points`; of a series its `values`, and its `name` where the call gave none. `matched`, what the chart calls a series or a category the call named by number or in other letters (`{"category 3": "August"}`). What the library made of the call: the end of an axis it left out (`scales`; null: automatic), the format of labels given none (`number_formats`), the look of a series drawn as another kind, a colour the chart writes otherwise (`tx2` for `Text 2`), the points that kept their own (`series_format`). And what a series took besides, its place on the `second_axis` or `data_labels`, or lost (`gone`: `{"second_axis": ["South"]}`, `{"point_labels": ["North"]}`) |
 | `ppt_format_text`, `ppt_comments` | nothing of their own |
+
+Its `checks` say how many slides they looked at and what they found: `{"slides": 16, "found": 0}`, or the facts
+([GUIDANCE.md](GUIDANCE.md)) and no field that is empty. What a `check` later in the batch tells is not told
+twice: `{"slides": 3, "told_by_ops": [4]}`.
 
 **Texts a copy still has.** One agent makes the first slide of a kind, others fill its copies, and a
 sentence of the first slide stays behind on one of them. `ppt_compare_slides` with `texts` finds it:
@@ -246,7 +254,7 @@ reviewer = session.view(roles=["review"], context={"agent": "reviewer-1"})
 writer = session.view(roles=["review", "edit"], context={"agent": "writer-1"})
 toolbox.dispatch(reviewer, "ppt_set_text", args)   # refused: needs the edit role
 sent = toolbox.definitions("anthropic", roles=["review"])
-system = toolbox.system_prompt(roles=["review"], tools=sent)   # the line follows `sent`
+system = toolbox.system_prompt(roles=["review"], tools=sent)   # the prompt follows `sent`
 ```
 
 **What a call changed, for a live view.** Every result carries `result.touched`

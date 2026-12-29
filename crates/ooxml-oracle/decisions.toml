@@ -528,7 +528,7 @@ reason = "ppt_add_shape takes path, SVG path data in slide points, written as a 
 
 [[decision]]
 id = "short-batch-replies-2026-12-29"
-reason = "a deck's batch answers short by default: of an op of a changing deck tool only what its call does not say (new ids, computed sizes, what grew or does not fit), an op with nothing to say left out, failures, warnings and checks whole; detail: \"full\" is the whole reply as before, byte for byte, and what the recorded batches are replayed with; batch's definition gains detail for decks; main's ruling (round 83, lane replies)"
+reason = "a deck's batch answers short by default: of an op of a changing deck tool only what its call does not say (new ids, computed sizes, what grew or does not fit), an op with nothing to say left out, failures and warnings whole; its checks count the slides and tell only what they found, found: 0 where that is nothing, and what a check after the last change tells is told there; detail: \"full\" is the whole reply as before, byte for byte, and what the recorded batches are replayed with; batch's definition gains detail for decks; main's rulings (round 83, lanes replies and checks)"
 
 [[decision]]
 id = "slide-background-all-2026-12-15"
@@ -657,6 +657,10 @@ reason = "a cell merged over rows whose text needs more than they give makes the
 [[decision]]
 id = "table-style-def-2026-12-04"
 reason = "a new table takes the deck's tableStyles def, as PowerPoint gives one (observations/table-insert.json); 0.1 always took Medium Style 2 - Accent 1; used by ooxml-tools-slides add_table since its measurement, registered with its first known difference (T5e-1)"
+
+[[decision]]
+id = "template-text-covered-2026-12-29"
+reason = "a deck's collisions tell a slide's shape over a text its layout or master draws (other L2.5 or M0.7): detail text, the area of its letters under a fill, a picture, a table, what a chart draws, a diagram's shape or other letters, or line, with other_box, where the text is; judged by each line's letters, from the capitals' measured top to the baseline, not by the blocks two slide shapes are held to; more than 3 shapes over one text, on however many slides, are one entry (shape, also, more). Not told: letters the template hides itself, hardly seen (under 1.5:1) or covered already by a shape further back; a fill less than half opaque; a text wholly under a picture or panel that is nearly the whole slide, or a quarter of it or more from edge to edge; what a placeholder shows but its letters where the template puts it over the text; a watermark or large quotation mark where content goes. A slide's content_area ends above its master's texts in the last fifth too, as it did above its layout's shapes. 0.1 held only the slide's own shapes against each other. Round 83, lane covered, main's ruling"
 
 [[decision]]
 id = "text-anchor-insets-2026-12-24"
