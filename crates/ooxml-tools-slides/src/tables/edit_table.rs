@@ -823,10 +823,12 @@ impl EditTableEdit<'_> {
                 written.push((row, column));
             }
         }
+        let said = table.said();
         table.finish(working)?;
         let (need_rows, need_columns) = block.size;
         let mut acted = Acted::new(Some(block.record.clone()), Some(Moved::None), written.clone());
         acted.written = written;
+        acted.warnings.extend(said);
         if top + need_rows < rows || need_columns < columns {
             acted.warnings.push(format!(
                 "from filled rows {top}-{}, columns 0-{} of a {rows}x{columns} table; the other cells keep their text",
@@ -881,6 +883,7 @@ impl EditTableEdit<'_> {
             changed.push(Value::from(format!("{address}/cell{},{}", at.0, at.1)));
             written.push(at);
         }
+        notes.extend(table.said());
         table.finish(working)?;
         Ok(written)
     }

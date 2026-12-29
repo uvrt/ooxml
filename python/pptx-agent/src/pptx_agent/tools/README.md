@@ -520,6 +520,30 @@ so and there is no undo step.
 {"doc": "d1", "targets": ["256.4", "256.5"], "from": "d:areas/#1:#2", "text": "{name}\n{score}"}
 ```
 
+### New text over old
+
+`text` keeps the formatting by words. A word that stays keeps its format, a new one takes that of the words it
+replaces, and a format ends where it did: at its colon, dash, bracket or line break. **Open points:** two keys with the
+text `Open points today: Two locks` is **Open points today:** Two locks. A line added is like the last one, its label and
+the space between lines too. Where the old text does not say which new words are bold, a `warnings` line does
+(`256.3: nothing is bold now ('Open points:' was); send paragraphs to set it`).
+
+`paragraphs` states the formatting. What it leaves out comes from the shape, cell or placeholder, but for what all of the
+old text had:
+
+| Left out | Taken of the old text |
+|---|---|
+| a run's `size`, `font`, `color` | where every part of the old paragraph has one of its own: that one, or, where they differ, that of its plain text |
+| `bold`, `italic`, `underline`, `hyperlink` | the same, where no run of the item states it |
+| a paragraph's `align` | what the old paragraphs of its kind (level, bullet, format) all have |
+| its `level`, `bullet` and spacing | the same, where no paragraph of the item states it |
+
+A line break (`\v`) has the format of the run it is in; between two breaks its size is the empty line's height. A paragraph without text is as tall as its empty run says
+(`{"text": "", "size": 6}`). A link or bullets kept without being stated are named in `warnings`.
+
+`replace_text` changes the matches alone: each takes the format of its first character, every other character stays as it
+was.
+
 ### How much text fits
 
 A text that overflows says how much of it fits, in `checks`' `overflows`, in `check` and in

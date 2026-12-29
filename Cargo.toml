@@ -247,7 +247,8 @@ codegen-units = 4
 [profile.lane]
 inherits = "release"
 opt-level = 1
-codegen-units = 16
+# Small units: an edit builds again only the units it touches, and in a big crate one of 16 is large.
+codegen-units = 256
 incremental = true
 
 [profile.lane.package."*"]
