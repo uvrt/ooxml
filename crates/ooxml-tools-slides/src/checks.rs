@@ -579,7 +579,7 @@ pub(crate) fn measured_table<T>(
 }
 
 /// The slide of the shape `address` names, and the shape's index path.
-fn place_of<'d>(deck: &'d Deck, address: &str) -> Option<(&'d SlideEntry, Vec<usize>)> {
+pub(crate) fn place_of<'d>(deck: &'d Deck, address: &str) -> Option<(&'d SlideEntry, Vec<usize>)> {
     let entry = deck.slide(slide_id_of(address)?)?;
     if address.contains('/') || !address.contains('.') {
         return None;
