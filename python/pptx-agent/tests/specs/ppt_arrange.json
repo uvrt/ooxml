@@ -112,12 +112,7 @@
     "type": "array"
    },
    "to": {
-    "description": "align: to the targets' bounds (default), slide or content area.",
-    "enum": [
-     "shapes",
-     "slide",
-     "content_area"
-    ],
+    "description": "align: shapes (their bounds, default), slide, content_area, or a table's cell or row, $t/cell2,0 or $t/row2: in its middle without edge; the shape then moves with its cell.",
     "type": "string"
    },
    "within": {

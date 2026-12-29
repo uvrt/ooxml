@@ -2,7 +2,8 @@
 //! its subtree without the original's identity (`_strip_identity`: the tools' stamp and
 //! PowerPoint's `a16:creationId` of every shape in it), each of its shapes under a fresh id
 //! and each connector in it glued to a shape in it glued to that shape's copy
-//! (`renumber_copy`) -- [`renumbered`], for as many ids as [`shape_count`] says; and the
+//! (`renumber_copy`) -- [`renumbered`], for as many ids as [`shape_count`] says, or as one of
+//! several copied together ([`renumbered_beside`]); and the
 //! relationships the copy uses carried to its part ([`with_relationships_carried`], 0.1's
 //! `_carry_relationships` within one package): a picture, media, a hyperlink or a slide link
 //! shared, a chart, a diagram or a tags part copied for the copy (with what it relates to,
@@ -63,17 +64,42 @@ pub fn shared_on_duplicate(relationship: &Relationship) -> bool {
     is_one_of(&relationship.rel_type, &SHARED)
 }
 
+/// The `p:cNvPr@id` of each shape `shape` holds, itself first, in document order; `None` for one
+/// without.
+fn own_ids(shape: &Element) -> Vec<Option<&str>> {
+    fn collect<'e>(
+        element: &'e Element,
+        (grandparent, parent): (Option<&str>, Option<&str>),
+        out: &mut Vec<Option<&'e str>>,
+    ) {
+        if local(element) == "cNvPr" && grandparent.is_some_and(|g| SHAPE_TAGS.contains(&g)) {
+            out.push(attr(element, "id"));
+        }
+        for child in element.child_elements() {
+            collect(child, (parent, Some(local(element))), out);
+        }
+    }
+    let mut out = Vec::new();
+    collect(shape, (None, None), &mut out);
+    out
+}
+
 /// How many shapes `shape` holds, itself included: the ids [`renumbered`] takes.
 #[must_use]
 pub fn shape_count(shape: &Element) -> usize {
-    fn count(element: &Element, grandparent: Option<&str>, parent: Option<&str>) -> usize {
-        let own = usize::from(local(element) == "cNvPr" && grandparent.is_some_and(|g| SHAPE_TAGS.contains(&g)));
-        own + element
-            .child_elements()
-            .map(|c| count(c, parent, Some(local(element))))
-            .sum::<usize>()
+    own_ids(shape).len()
+}
+
+/// The id each shape in `shape` has, and the one of `ids` its copy gets ([`renumbered`]).
+#[must_use]
+pub fn new_ids(shape: &Element, ids: &[u64]) -> HashMap<String, String> {
+    let mut new = HashMap::new();
+    for (own, id) in own_ids(shape).into_iter().zip(ids) {
+        if let Some(own) = own {
+            new.entry(own.to_owned()).or_insert_with(|| id.to_string());
+        }
     }
-    count(shape, None, None)
+    new
 }
 
 /// `shape` as its copy is: every `p:cNvPr` in it without the original's identity, each shape's
@@ -82,8 +108,18 @@ pub fn shape_count(shape: &Element) -> usize {
 /// an icon's bond to a cell does; one to a table outside it goes ([`crate::cell_bond`]).
 #[must_use]
 pub fn renumbered(shape: &Element, ids: &[u64]) -> Element {
+    renumbered_beside(shape, ids, &HashMap::new())
+}
+
+/// [`renumbered`], where other shapes of its sheet are copied with it: `beside` has the ids of all of
+/// them and of their copies ([`new_ids`]), and a bond to the cell of a table among them names the
+/// table's copy. A connector's glue follows within `shape` alone, as 0.1's.
+#[must_use]
+pub fn renumbered_beside(shape: &Element, ids: &[u64], beside: &HashMap<String, String>) -> Element {
     let mut fresh = ids.iter();
-    let mut mapping: HashMap<String, String> = HashMap::new();
+    let mapping = new_ids(shape, ids);
+    let mut bonded = beside.clone();
+    bonded.extend(mapping.iter().map(|(own, new)| (own.clone(), new.clone())));
     let mut ancestors: Vec<String> = Vec::new();
     let copy = rebuilt(shape, &mut ancestors, &mut |element, ancestors| {
         if local(element) != "cNvPr" {
@@ -97,11 +133,7 @@ pub fn renumbered(shape: &Element, ids: &[u64]) -> Element {
             .is_some_and(|g| SHAPE_TAGS.contains(&g.as_str()));
         if is_shape {
             if let Some(number) = fresh.next() {
-                let number = number.to_string();
-                if let Some(old) = attr(&new, "id") {
-                    mapping.entry(old.to_owned()).or_insert_with(|| number.clone());
-                }
-                new = with_attribute(&new, "id", &number);
+                new = with_attribute(&new, "id", &number.to_string());
             }
         }
         Some(new)
@@ -109,7 +141,7 @@ pub fn renumbered(shape: &Element, ids: &[u64]) -> Element {
     let mut ancestors = Vec::new();
     rebuilt(&copy, &mut ancestors, &mut |element, _| {
         if !matches!(local(element), "stCxn" | "endCxn") {
-            return crate::cell_bond::copied(element, &mapping);
+            return crate::cell_bond::copied(element, &bonded);
         }
         let new = mapping.get(attr(element, "id")?)?;
         Some(with_attribute(element, "id", new))

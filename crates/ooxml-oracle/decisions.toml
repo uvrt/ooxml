@@ -7,6 +7,10 @@
 # every id a known-differences file uses registered here, and every temporary id still used.
 
 [[decision]]
+id = "align-to-cell-2026-12-29"
+reason = "ppt_arrange align takes a table's cell (256.7/cell2,0) or row (256.7/row2) as to, beside shapes, slide and content_area, so to is a string: the shape goes to the middle of the cell without an edge, in a row to the middle of that in its own column, and is tied to the cell its middle is then in, as an icon ppt_add_picture puts there is (cell-icons-2026-12-29). Not tied, and told as not_tied: a table, a connector, a placeholder, a member of a group. check's fix for an icon off its place is this call where it puts it there. ppt_read_slides geometry names the cell of a tied shape. Copies stay tied: icons and their table duplicated as targets of their own, and the icons a sample gives its copies, each put in its row there (round 83, lane arrange; main's rulings 2026-12-29)"
+
+[[decision]]
 id = "alternate-content-requires-2026-12-03"
 reason = "an mc:AlternateContent choice is taken only where PowerPoint understands what it requires (observations/alternate-content.json); main's R3b-1 ruling"
 
@@ -52,7 +56,7 @@ reason = "case-insensitive matches fold as Python's str.casefold everywhere (Wor
 
 [[decision]]
 id = "cell-icons-2026-12-29"
-reason = "ppt_add_picture takes its pictures as items, each in a table's cell, in a box, or in a picture's or placeholder's place, with a size, a colour and a tile behind it that is one group with it; an icon in a cell keeps which cell in an extension of its p:cNvPr, as PowerPoint keeps it (powerpoint/observations/cell-icons.json), and its table gets row and column ids where another program wrote none, as PowerPoint gives them. The definition shows items alone; one picture's arguments are taken as before (round 83; main's OK 2026-12-29)"
+reason = "ppt_add_picture takes its pictures as items, each in a table's cell, in a box, or in a picture's or placeholder's place, with a size, a colour and a tile behind it that is one group with it; an icon in a cell keeps which cell in an extension of its p:cNvPr, as PowerPoint keeps it (powerpoint/observations/cell-icons.json), and its table gets row and column ids where another program wrote none, as PowerPoint gives them. It stays with its cell through every edit, in the same undo step: moved along with its row, its column and its table, at the distance a person moved it inside the cell, and deleted where the edit deletes the cell; a reply says so in checks.icons, and check names the icons that stand wrong in a table (icons), each with the call that puts it right. The definition shows items alone; one picture's arguments are taken as before (round 83; main's OK 2026-12-29)"
 
 [[decision]]
 id = "centred-no-near-miss-2026-12-29"
@@ -165,6 +169,10 @@ reason = "a deck's contrast (check with contrast, a render's facts, a changing c
 [[decision]]
 id = "contrast-over-pictures-2026-12-23"
 reason = "a deck's check and render facts hold text over a PNG or JPEG picture to the picture's colours behind it (an estimate, `sampled`), and list text whose background cannot be told under contrast_unknown, counted apart; 0.1 listed it in contrast with behind unknown and counted it below the ratio, and its contrast_note said so; production round 74, request 6, main's approval of the plan"
+
+[[decision]]
+id = "contrast-symbols-2026-12-29"
+reason = "a deck's contrast holds a run of symbols alone (a character of a symbol face, an arrow, a shape, a dingbat, a bullet typed as text) to 3:1, WCAG 1.4.11's ratio for a graphic, or to the ratio asked where that is lower; its entry names the symbol (symbol, as) and the words beside it (beside; none where the symbol is all its shape or cell holds), and one symbol in one colour on one ground is one entry a slide (more); an emoji, drawn in its own colours, is not weighed. A text's entry quotes the words drawn in its colour, where 0.1 quoted the first words of the shape whatever their colour; round 84, lane texts, main's ruling"
 
 [[decision]]
 id = "contrast-table-cells-2026-12-26"
@@ -653,6 +661,10 @@ reason = "a table cell's text takes nothing of the presentation's defaultTextSty
 [[decision]]
 id = "table-merged-width-2026-12-26"
 reason = "the text of a table cell merged over columns is wrapped and drawn in the width of those columns together, as PowerPoint does (powerpoint/observations/table-row-heights.json: merged-narrow-first, merged-wide-first, merged-inside, merged-even; probes/table_row_heights_probe.py), where 0.3.10 took the first column's width times the number of columns; a row's height, its lines and what check and fit_rows say of it follow; round 80, lane r80-room, main's ruling"
+
+[[decision]]
+id = "table-places-2026-12-29"
+reason = "ppt_read_slides geometry gives where a table's rows and columns are on the slide, points, as drawn: row_y and column_x in the entry's table, each with the end of the last, for the rows and columns whose cells it gives; none for a table drawn turned, whose rows are at no one y (round 84; main's OK 2026-12-29)"
 
 [[decision]]
 id = "table-row-spans-2026-12-26"

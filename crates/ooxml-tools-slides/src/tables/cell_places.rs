@@ -1,21 +1,26 @@
 //! Owns: where a table's cells stand on its slide, as PowerPoint draws them ([`CellPlaces`]): the
 //! columns as the grid has them, the rows as tall as their text makes them, a merged cell with all
-//! it covers; the size of each row's text; and where in a cell an icon of a size stands
-//! ([`standing`]), and how large one can be ([`room`]).
+//! it covers; the size of each row's text, and where a cell's lines are ([`CellPlaces::inks`]); and where
+//! in a cell an icon of a size stands ([`standing`]), one tied to it too ([`CellPlaces::put`]), and how
+//! large one can be ([`room`]).
 //!
 //! Must not: lay a row out (`ooxml_slides_layout::fit`), or change the slide.
 
-use crate::checks::{measured_shape, Measuring};
+use crate::args::AddPictureAnchor;
+use crate::checks::{measured_table, Measuring};
 use crate::edit::Working;
 use crate::read::sheet::Frame;
+use crate::shapes::add_picture::anchor_point;
 use crate::shapes::frames::whole;
 use crate::text::{text_address, Found};
+use ooxml_drawingml::tree::Table;
+use ooxml_slides::reshape::shape_at;
 use ooxml_slides::table::{column_widths, table_of, Merged, Region};
-use ooxml_slides::EMU_PER_POINT;
-use ooxml_slides_layout::fit::fit_table;
+use ooxml_slides::{Deck, EMU_PER_POINT};
 use ooxml_slides_layout::items::Rect;
 use ooxml_slides_layout::resolve::geometry::Placement;
-use ooxml_tools::ToolError;
+use ooxml_slides_layout::{OnlyCells, SheetContext};
+use ooxml_tools::{ArgEnum, ToolError};
 
 /// A table's cells on its slide.
 pub(crate) struct CellPlaces {
@@ -41,31 +46,47 @@ impl CellPlaces {
     ) -> Result<Option<CellPlaces>, ToolError> {
         working.reads_shape(&found.part, &found.local);
         working.reads_design(&found.part);
-        let deck = working.deck_now()?;
-        let frame = found.element(&deck);
-        let Some(table) = frame.as_deref().and_then(table_of) else {
-            return Ok(None);
+        Ok(CellPlaces::on(&working.deck_now()?, found, measuring))
+    }
+
+    /// The cells of the table `found` of `deck`, as [`CellPlaces::of`]; nothing else of the slide is laid
+    /// out.
+    pub(crate) fn on(deck: &Deck, found: &Found, measuring: Measuring<'_>) -> Option<CellPlaces> {
+        let (tree, index) = (
+            deck.package().tree(&found.part).ok()??,
+            deck.shape_index(&found.part).ok()?,
+        );
+        let path = &index.find(&found.local)?.path;
+        let table = table_of(shape_at(tree.root(), path)?)?;
+        let every = |table: &Table| OnlyCells {
+            cells: table
+                .rows
+                .iter()
+                .enumerate()
+                .flat_map(|(r, row)| (0..row.cells.len()).map(move |c| (r, c)))
+                .collect(),
+            rows: Vec::new(),
         };
+        let (heights, sizes) = measured_table(deck, &text_address(found, None), every, measuring, |laid| {
+            let rows = 0..laid.fit.row_heights.len();
+            Some((
+                laid.fit.row_heights.clone(),
+                rows.map(|row| laid.text_size(row)).collect(),
+            ))
+        })?;
+        let placement = SheetContext::new(deck, measuring.office, &found.part)
+            .ok()??
+            .placement(path)?;
+        placement.rect_on_slide((0.0, 0.0, 0.0, 0.0), (1.0, 1.0))?;
         #[allow(clippy::cast_precision_loss, reason = "EMU are far below 2^52")]
         let widths = column_widths(table).into_iter().map(|w| w as f64);
-        let address = text_address(found, None);
-        Ok(measured_shape(
-            &deck,
-            &address,
-            measuring,
-            |fitting, slide, sheet, path| {
-                let laid = fit_table(fitting, slide, path)?;
-                let placement = sheet.placement(path)?;
-                placement.rect_on_slide((0.0, 0.0, 0.0, 0.0), (1.0, 1.0))?;
-                Some(CellPlaces {
-                    columns: edges(widths),
-                    rows: edges(laid.fit.row_heights.iter().copied()),
-                    merged: Merged::of(table),
-                    sizes: (0..laid.fit.row_heights.len()).map(|row| laid.text_size(row)).collect(),
-                    placement,
-                })
-            },
-        ))
+        Some(CellPlaces {
+            columns: edges(widths),
+            rows: edges(heights.into_iter()),
+            merged: Merged::of(table),
+            sizes,
+            placement,
+        })
     }
 
     /// The cell at `(row, column)` with all it covers: its own place, or the merged cell's over it.
@@ -84,6 +105,74 @@ impl CellPlaces {
             at(&self.rows, region.bottom + 1),
         );
         self.placement.rect_on_slide(rect, (1.0, 1.0)).unwrap_or(rect)
+    }
+
+    /// The whole table's place on the slide.
+    pub(crate) fn whole(&self) -> Rect {
+        let last = |edges: &[f64]| edges.len().saturating_sub(2);
+        self.rect(&Region {
+            top: 0,
+            left: 0,
+            bottom: last(&self.rows),
+            right: last(&self.columns),
+        })
+    }
+
+    /// The whole of row `row`.
+    pub(crate) fn row(&self, row: usize) -> Region {
+        Region {
+            top: row,
+            left: 0,
+            bottom: row,
+            right: self.columns.len().saturating_sub(2),
+        }
+    }
+
+    /// The cell the middle of `icon` is in, a merged one by its first.
+    pub(crate) fn under(&self, icon: Frame) -> Option<(usize, usize)> {
+        let cells =
+            (1..self.rows.len()).flat_map(|row| (1..self.columns.len()).map(move |column| (row - 1, column - 1)));
+        let mut own = cells.filter(|at| {
+            let region = self.region(*at);
+            (region.top, region.left) == *at && holds(self.rect(&region), icon)
+        });
+        own.next()
+    }
+
+    /// The cell at `at`, and where in it an icon as large as `icon` stands at `anchor`, a bond's word for
+    /// it; `tiled`: with its tile.
+    pub(crate) fn put(&self, at: (usize, usize), anchor: &str, icon: Frame, tiled: bool) -> (Rect, Frame) {
+        let cell = self.rect(&self.region(at));
+        let anchor = AddPictureAnchor::from_str_value(anchor).unwrap_or(AddPictureAnchor::Center);
+        #[allow(clippy::cast_precision_loss, reason = "EMU are far below 2^52")]
+        let size = (icon.2 as f64 / EMU_PER_POINT, icon.3 as f64 / EMU_PER_POINT);
+        (cell, standing(size, cell, anchor_point(anchor), margins(cell, tiled)))
+    }
+
+    /// Where the text of each of `cells` is on the slide, these being the places of the table `found` of
+    /// `deck`; `None` for a cell with none that shows.
+    pub(crate) fn inks(
+        &self,
+        (deck, found): (&Deck, &Found),
+        cells: &[(usize, usize)],
+        measuring: Measuring<'_>,
+    ) -> Vec<Option<Rect>> {
+        let only = |_: &_| OnlyCells {
+            cells: cells.iter().copied().collect(),
+            rows: Vec::new(),
+        };
+        let inks = measured_table(deck, &text_address(found, None), only, measuring, |table| {
+            let ink = |at: &(usize, usize)| {
+                let region = self.region(*at);
+                let edge = |edges: &[f64], at: usize| edges.get(at).copied().unwrap_or_default();
+                let (left, top) = (edge(&self.columns, region.left), edge(&self.rows, region.top));
+                let (x0, y0, x1, y1) = table.ink(*at, edge(&self.rows, region.bottom + 1) - top)?;
+                let ink = (left + x0, top + y0, left + x1, top + y1);
+                self.placement.rect_on_slide(ink, (1.0, 1.0))
+            };
+            Some(cells.iter().map(ink).collect())
+        });
+        inks.unwrap_or_default()
     }
 
     /// The size of the text in the first row of `region`, points.
@@ -131,4 +220,11 @@ pub(crate) fn standing(size: (f64, f64), rect: Rect, anchor: (f64, f64), margins
     let x = along(rect.0, rect.2, w, margins.0, anchor.0);
     let y = along(rect.1, rect.3, h, margins.1, anchor.1);
     (x, y, whole(w), whole(h))
+}
+
+/// Whether the middle of `icon` is in `cell`.
+#[allow(clippy::cast_precision_loss, reason = "EMU are far below 2^52")]
+pub(crate) fn holds(cell: Rect, icon: Frame) -> bool {
+    let (x, y) = ((2 * icon.0 + icon.2) as f64 / 2.0, (2 * icon.1 + icon.3) as f64 / 2.0);
+    (cell.0..=cell.2).contains(&x) && (cell.1..=cell.3).contains(&y)
 }

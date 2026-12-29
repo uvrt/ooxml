@@ -146,6 +146,13 @@ is on the icon and on the group, which PowerPoint's reading order lists as one o
            {"asset": "boat", "target": "$t/cell2,0", "fill": "bg1", "tile": {"fill": "accent1"}}]}
 ```
 
+The icon stays with its cell. It moves along when a text makes a row taller, when rows or columns are
+put in, taken out or sized, and when the table moves, whichever tool did it and in the same undo step,
+and it goes when its row, column or table is deleted. The reply says so in `checks.icons`. One moved by
+hand inside its cell keeps its distance from where the cell puts it; one moved out of it is let go. What
+a person changes in PowerPoint it follows at the next edit of that table, and until then `check` tells
+it (`icons`, with a `fix`). In a group with other shapes it is not moved.
+
 A row, a column or a whole table as `target` is refused with its cells, the empty ones first. A call
 of one picture without `items` (`image` and `slide` or `target`), which the definition no longer
 shows, is taken as before.
@@ -193,7 +200,7 @@ id, `$page/notes` the notes. A picture placed in a placeholder keeps its address
 | `ppt_edit_table`, `ppt_set_text` | `row_changes`; what `fit_rows` set (`fit`); `frame_h` from and to, where rows changed it |
 | `ppt_add_shape`, `ppt_add_connector` | `heights` of `fit_height`, the `boxes` of a `path`, the member of a group an end was `joined` to |
 | `ppt_set_shape`, `ppt_add_picture` | a box that is not as sent; a picture's `native_px` where it is not in its proportions; of `items`, one entry for each with news, by its place in the call (`item`), with the `tile` and `icon` of a group that has no ref |
-| `ppt_arrange` | the `boxes` that moved (`align`, `distribute`, `flow`); a grid's `cell`, `columns` or `rows`, and the boxes of what does not fill its cell; the `area` where the call gave none |
+| `ppt_arrange` | the `boxes` that moved (`align`, `distribute`, `flow`); with a table's row as `to` the `cells` each shape is tied to, and what is `not_tied`; a grid's `cell`, `columns` or `rows`, and the boxes of what does not fill its cell; the `area` where the call gave none |
 | `ppt_manage_slides`, `ppt_edit_master` | an import's layout, theme and lost links, the placeholders kept, a new layout's name and `shapes`, the slides `moved` off a deleted one |
 | `edit_smartart`, `set_properties` | the `nodes` after one was added or removed; what `clear` took out (`cleared`) |
 | `edit_chart` | with `from`, what the source gave: a new chart's `categories`, `series` and `blank_points`; of a series its `values`, and its `name` where the call gave none. `matched`, what the chart calls a series or a category the call named by number or in other letters (`{"category 3": "August"}`). What the library made of the call: the end of an axis it left out (`scales`; null: automatic), the format of labels given none (`number_formats`), the look of a series drawn as another kind, a colour the chart writes otherwise (`tx2` for `Text 2`), the points that kept their own (`series_format`). And what a series took besides, its place on the `second_axis` or `data_labels`, or lost (`gone`: `{"second_axis": ["South"]}`, `{"point_labels": ["North"]}`) |
@@ -235,7 +242,10 @@ list. Measurements only: put the threshold in the house rules and have the revie
 `{"shape": "258.7", "text": "Hello", "color": "#FFFFFF", "behind": "#FFFFFF", "ratio":
 1.0, "source": "defaultTextStyle lvl1", "over": "background"}` -- the colour as PowerPoint
 draws it and where it comes from (the same as `ppt_read_slides`' `text_color` and
-`color_source`). Over a picture an entry carries `sampled` (`"7 of 18 cells below"`): an
+`color_source`). `text` is the words drawn in that colour, not the whole shape's. A run of symbols
+alone (a coloured square, a check mark) is a graphic, held to 3:1: its entry has `symbol` and `as`
+in place of `text`, `beside` where words stand by it, and is one a slide for alike ones (`more`).
+Over a picture an entry carries `sampled` (`"7 of 18 cells below"`): an
 estimate from the picture's colours behind the text's lines. Text over a chart, a table or a
 picture that cannot be sampled is under `contrast_unknown` instead, counted apart: not
 measured, not known to be low. Measurements only. A table cell is an entry of its own
@@ -802,7 +812,8 @@ of its own rows (`first_row` is the table row of the page's first source row):
 `ppt_set_shape` and `ppt_format_text` take `targets`, a list: the item's change for each of
 them, all or none. (`ppt_set_shape`'s definition shows `targets` alone, one shape a list of
 one; a call with `target` is still read. `ppt_format_text` shows both.) `ppt_arrange` makes `count` copies of its targets (at most 200
-a call), copy k offset by k times `dx`, `dy`, and moves shapes with `move`:
+a call), copy k offset by k times `dx`, `dy`, and moves shapes with `move` (a table and its icons
+copied in one call stay tied):
 
 ```json
 {"items": [{"targets": ["256.3", "256.9", "256.14"], "fill": "F4B183"}]}
@@ -871,6 +882,9 @@ their text's height; frame 310 -> 208.8 pt`, with `fit` listing each row changed
 `frame_h`; rows that already fit are no change. Any row height change keeps the frame's
 height at the rows' sum as drawn, as PowerPoint writes it: rows set to 0 draw at their
 text's height and the frame takes that, not 0.
+
+`ppt_read_slides` `geometry` says where a table's rows and columns are, as drawn: `row_y` and `column_x` in
+the entry's `table`, each with the end of the last, so a line or a marker goes there without arithmetic.
 
 To place fewer rows, name them: a row range of the source, `t:items/#1:#9` (rows 1 to 9,
 from 1, the last included) or `d:by_region/#10:` (row 10 to the last); each value keeps

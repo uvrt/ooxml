@@ -65,6 +65,9 @@ fn points(given: &Value) -> Result<f64, String> {
         })
 }
 
+/// The ratio WCAG 2 holds a graphic to, of any size (1.4.11).
+const GRAPHIC: f64 = 3.0;
+
 /// The contrast ratio a text is held to: `text`:1, and `large`:1 for WCAG's large text (18 pt,
 /// or 14 pt bold: [`is_large`]).
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -121,6 +124,13 @@ impl MinContrast {
         } else {
             self.text
         }
+    }
+
+    /// The ratio symbols are held to, which are graphics and no text: WCAG 1.4.11's 3, or the
+    /// text's own minimum where that is lower.
+    #[must_use]
+    pub fn graphic(self) -> f64 {
+        self.text.min(GRAPHIC)
     }
 
     /// What a note says large text is held to.
