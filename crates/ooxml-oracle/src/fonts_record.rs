@@ -6,8 +6,8 @@
 //!
 //! Must not: lay out or measure.
 
-use crate::disk::DiskFonts;
 use ooxml_fonts::{EmbeddedPart, Folder, FontTable, FontTableEntry, Location, WordFontOptions, WordFonts};
+use ooxml_raster::DiskFonts;
 use serde_json::Value;
 use std::sync::Arc;
 

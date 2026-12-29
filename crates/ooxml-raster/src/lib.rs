@@ -24,6 +24,9 @@
 //! than as `data:` URIs, held across drawings and handed to usvg as bytes ([`HeldPictures`]), those drawn much
 //! smaller than their pixels halved first where a caller asks ([`PictureScaling`], [`scaling`]).
 //!
+//! And the font files themselves, for whoever measures with them ([`DiskFonts`]: the fonts layer's
+//! store port over the file system).
+//!
 //! And a drawing's text as the outlines resvg draws it ([`outlines`]), from the same parse.
 //!
 //! Must not: write SVG beyond the outlined texts, or rewrite it beyond those passes' pictures and the held pictures' ids, choose a face itself (resvg's database does, as in
@@ -35,6 +38,7 @@
 pub mod backdrop;
 pub mod budget;
 mod data_uri;
+mod disk;
 mod error;
 mod fallback;
 #[cfg(test)]
@@ -57,6 +61,7 @@ pub mod withheld;
 
 pub use backdrop::Backdrops;
 pub use budget::{parts_of, picture_digest, refused_by_header, Outcome, PictureNote, Refusal, BUDGETS};
+pub use disk::DiskFonts;
 pub use error::RasterError;
 pub use fonts::{Families, FontLoader, FontSet};
 pub use pictures::{Held, HeldPictures, Prepared, PICTURE_CACHE_BYTES};

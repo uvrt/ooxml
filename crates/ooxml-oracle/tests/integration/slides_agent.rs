@@ -12,7 +12,7 @@
 
 use ooxml_fonts::testing::repo_office;
 use ooxml_opc::{Limits, Package};
-use ooxml_oracle::host_replay::{decisions, DECISIONS_FILE};
+use ooxml_oracle::decisions::{decisions, DECISIONS_FILE};
 use ooxml_oracle::slides_text::CLOCK;
 use ooxml_slides::Deck;
 use ooxml_slides_layout::{resolve_slide, Fitting};
