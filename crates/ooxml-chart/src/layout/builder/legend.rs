@@ -4,7 +4,7 @@
 //!
 //! Must not: lay out the plot (it gives the plot its bands' sizes).
 
-use super::{Builder, Series};
+use super::{at, flat_chart_kind, Builder, Series};
 use crate::layout::consts::{
     EDGE_INSET_PT, FRAME_PADDING_PT, LEGEND_BAND_MAX_FRACTION, LEGEND_BAND_PAD_PT, LEGEND_ENTRY_KEY_EM,
     LEGEND_ENTRY_SLACK, LEGEND_HORIZONTAL_OFFSET_PT, LEGEND_ROW_PITCH_PT, LEGEND_ROW_PITCH_RATIO, LEGEND_SIDE_LEAD_EM,
@@ -19,6 +19,7 @@ use crate::layout::three_d::Rect;
 use crate::pymath;
 use crate::rules::{LegendOrderRule, SideLegendRule, TopRightLegendRule};
 use ooxml_base::pynum::{py_max, py_min};
+use ooxml_drawingml::drawable::{Fill, Outline};
 
 /// A legend row's pitch for entries of `lines` lines.
 pub(crate) fn legend_row_pitch(box_: &FontBox, lines: usize) -> f64 {
@@ -223,6 +224,19 @@ impl<'a> Builder<'a> {
         }
     }
 
+    /// The fill and the line of point `index` in a legend of points, and whether they are an
+    /// inverted bar's, whose key has its line.
+    fn legend_point_look(&self, item: &Series, index: usize) -> (Option<Fill>, Option<Outline>, bool) {
+        let look = (self.point_fill(item, index), item.outline_at(index));
+        let bars = flat_chart_kind(&self.plot.kind) == "barChart";
+        let under = at(&item.values, index).is_some_and(|value| self.under_axis(value));
+        if !(bars && under && item.inverts(index)) {
+            return (look.0, item.outline.clone(), false);
+        }
+        let (fill, outline) = item.inverted(look.0, look.1);
+        (fill, outline, true)
+    }
+
     /// The series a legend lists: each named point of the first series (per point), or each
     /// named series, less the deleted entries, in the legend's order.
     fn legend_entries(&self, series: &[Series]) -> Vec<Series> {
@@ -242,10 +256,13 @@ impl<'a> Builder<'a> {
                 .into_iter()
                 .enumerate()
                 .filter(|(index, name)| !name.is_empty() && !gone(*index))
-                .map(|(index, name)| Series {
+                .map(|(index, name)| (index, name, self.legend_point_look(first, index)))
+                .map(|(index, name, (fill, outline, inverted))| Series {
                     name: Some(name),
                     point: Some(index),
-                    fill: self.point_fill(first, index),
+                    fill,
+                    outline,
+                    keyed_outline: inverted,
                     line: first.line_at(index).cloned(),
                     marker: first.marker_at(index).clone(),
                     ..first.clone()
@@ -402,7 +419,7 @@ impl<'a> Builder<'a> {
             }
         } else {
             let half = LEGEND_SWATCH_EM * font.size() / 2.0;
-            let outline = if item.fill.is_none() || self.rules.legend_key_outlines {
+            let outline = if item.fill.is_none() || item.keyed_outline || self.rules.legend_key_outlines {
                 item.outline.clone()
             } else {
                 None

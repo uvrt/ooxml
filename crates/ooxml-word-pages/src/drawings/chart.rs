@@ -245,6 +245,8 @@ pub struct ChartJob<'a> {
     pub fonts: Option<&'a FontScheme>,
     /// The locale numbers are written in.
     pub locale: &'a ooxml_numfmt::Locale,
+    /// Whether Office 2007 or older wrote the document.
+    pub office_2007: bool,
 }
 
 /// The chart's colours (its `c:clrMapOvr` over the document's map) and its text and
@@ -284,7 +286,7 @@ fn chart_style<'a>(job: &ChartJob<'a>, chart: &Chart, said: &mut Said) -> (WordC
         colour: text_colour,
         accents,
         font_family_ea: minor.map(|m| m.east_asian.to_string()).filter(|s| !s.is_empty()),
-        office_2007: false,
+        office_2007: job.office_2007,
         line_colour: styled.then(|| format!("#{}", ooxml_chart::rules::WORD.chart_style_line)),
     };
     (colours, style)

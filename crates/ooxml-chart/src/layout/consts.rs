@@ -62,6 +62,11 @@ pub const NAMED_MARKER_SIZE_PT: f64 = 5.0;
 pub const DATA_LABEL_GAP_PT: f64 = 4.85;
 pub const DATA_LABEL_INNER_GAP_PT: f64 = 4.05;
 pub const DATA_LABEL_LINE_GAP_EM: f64 = 0.6;
+/// How near the chart's edges a bar's label is moved in to (chart-negative-2026-12-28): the
+/// sides, the top and the bottom.
+pub const LABEL_SIDE_PT: f64 = 3.0;
+pub const LABEL_TOP_PT: f64 = 2.3;
+pub const LABEL_BOTTOM_PT: f64 = 1.0;
 /// How much a name (or a row of them) may pass its room and still fit: more than a
 /// size in EMU or a sum is rounded by, and less than the 0.0125 pt PowerPoint was seen to tell
 /// apart (chart-crowded-names-2026-12-27).
