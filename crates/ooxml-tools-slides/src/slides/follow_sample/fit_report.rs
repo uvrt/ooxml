@@ -5,7 +5,7 @@
 //!
 //! Must not: measure (`crate::checks`) or follow.
 
-use crate::checks::{measured_slide, Measuring};
+use crate::checks::{covered, measured_slide, Measuring};
 use crate::read::sheet::Sheet;
 use ooxml_base::pyfmt::round2;
 use ooxml_slides::{Deck, SlideEntry, EMU_PER_POINT};
@@ -27,10 +27,6 @@ pub fn slide_problems(deck: &Deck, entry: &SlideEntry, measuring: Measuring<'_>)
     let (width, height) = deck.size();
     #[allow(clippy::cast_precision_loss, reason = "a deck's EMU are far below 2^52")]
     let size = (width as f64, height as f64);
-    let found = measured_slide(deck, entry, measuring, |fitting, slide, context| {
-        slide_report_with(fitting, slide, context, size, false).problems
-    })
-    .unwrap_or_default();
     let ids: HashMap<Vec<usize>, String> = Sheet::of(deck, &entry.part)
         .map(|sheet| {
             sheet
@@ -40,10 +36,23 @@ pub fn slide_problems(deck: &Deck, entry: &SlideEntry, measuring: Measuring<'_>)
                 .collect()
         })
         .unwrap_or_default();
+    let found = measured_slide(deck, entry, measuring, |fitting, slide, context| {
+        let report = slide_report_with(fitting, slide, context, size, false);
+        let covered = covered::of_slide((deck, entry), (slide, context), fitting, &report, &ids);
+        (report.problems, covered)
+    });
+    let (problems, covered) = found.unwrap_or_default();
     let id = |path: &Vec<usize>| ids.get(path).cloned().unwrap_or_default();
     let mut out: Vec<(Key, Value)> = Vec::new();
-    for problem in &found {
-        let (key, entry) = match problem {
+    let mut add = |(key, entry): (Key, Value)| {
+        // a key met again keeps its place with the later problem, as a dict does
+        match out.iter_mut().find(|(k, _)| *k == key) {
+            Some(slot) => slot.1 = entry,
+            None => out.push((key, entry)),
+        }
+    };
+    for problem in &problems {
+        add(match problem {
             Problem::Overflow { path, fit } => (
                 ("text", id(path), None, None),
                 json!({"shape": id(path), "kind": "text", "by": points(fit.overflow),
@@ -61,12 +70,12 @@ pub fn slide_problems(deck: &Deck, entry: &SlideEntry, measuring: Measuring<'_>)
                 json!({"shape": id(path), "kind": "off_slide", "by": points(*past),
                        "why": "it runs past the slide's edge after following"}),
             ),
-        };
-        // a key met again keeps its place with the later problem, as a dict does
-        match out.iter_mut().find(|(k, _)| *k == key) {
-            Some(slot) => slot.1 = entry,
-            None => out.push((key, entry)),
-        }
+        });
+    }
+    for on in covered {
+        let entry = json!({"shape": on.shape, "kind": "overlap", "with": on.other,
+                           "why": "it lies over a text of its layout or master after following"});
+        add((("overlap", on.shape, Some(on.other), Some(on.detail.name())), entry));
     }
     Problems(out)
 }

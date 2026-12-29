@@ -63,6 +63,13 @@ impl Shape<'_> {
         self.placeholder.and_then(|ph| attr(ph, "type"))
     }
 
+    /// Whether it is hidden (`cNvPr@hidden`).
+    pub fn hidden(&self) -> bool {
+        let holder = KINDS.iter().find(|(tag, _)| *tag == self.kind());
+        let own = holder.and_then(|(_, holder)| child(child(self.element, holder)?, "cNvPr"));
+        matches!(own.and_then(|own| attr(own, "hidden")), Some("1" | "true"))
+    }
+
     /// Its own preset geometry (0.1's `Shape.preset`): the preset's name, `custom` for a
     /// freeform, `None` without geometry of its own.
     pub fn preset(&self) -> Option<&str> {

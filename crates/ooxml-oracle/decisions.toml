@@ -635,6 +635,10 @@ id = "table-style-def-2026-12-04"
 reason = "a new table takes the deck's tableStyles def, as PowerPoint gives one (observations/table-insert.json); 0.1 always took Medium Style 2 - Accent 1; used by ooxml-tools-slides add_table since its measurement, registered with its first known difference (T5e-1)"
 
 [[decision]]
+id = "template-text-covered-2026-12-29"
+reason = "a deck's collisions tell a slide's shape over a text its layout or master draws (other L2.5 or M0.7): detail text, the area of its letters under a fill, picture, table, chart, diagram's shape or other letters, or line, with other_box, where the text is; judged by each line's letters, from the capitals' measured top to the baseline, not by the blocks two slide shapes are held to; more than 3 shapes over one text, on however many slides, are one entry (shape, also, more). Not told: letters the template hides itself, hardly seen (under 1.5:1) or covered already by a shape further back; a text wholly under a picture or panel that is nearly the whole slide, or a quarter of it or more from edge to edge; what a placeholder shows but its letters where the template puts it over the text; a watermark or large quotation mark where content goes. A slide's content_area ends above its master's texts in the last fifth too, as it did above its layout's shapes. 0.1 held only the slide's own shapes against each other. Round 83, lane covered, main's ruling"
+
+[[decision]]
 id = "text-anchor-insets-2026-12-24"
 reason = "a slide's text anchored ctr -- in a shape, a table cell, a group, columns, vertical or turned -- is centred between its insets, past them both ways where it is taller, and insets that cross leave t, ctr and b at their middle (powerpoint/observations/text-anchor-insets.json, probes/anchor_insets_probe.py), where 0.3.10 centred it in the whole box; check's text boxes take the same top; Word's SmartArt, unmeasured, stays (rules AnchorRoom::Box); round 76, lane r76-text, main's approval"
 

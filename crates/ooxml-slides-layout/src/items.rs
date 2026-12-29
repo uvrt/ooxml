@@ -255,7 +255,11 @@ pub fn text_inks(fitting: &Fitting<'_>, slide: &ResolvedSlide, sheet: &SheetCont
 /// A laid-out body's text area on the slide, and its ink: of all its lines, and from the first
 /// to the last line that shows something. Each is a rectangle in the shape's frame (at its
 /// groups' scale) mapped through its placement.
-fn text_rects(fit: &TextFit, placement: &Placement, fitting: &Fitting<'_>) -> Option<(Rect, [Option<Rect>; 2])> {
+pub(crate) fn text_rects(
+    fit: &TextFit,
+    placement: &Placement,
+    fitting: &Fitting<'_>,
+) -> Option<(Rect, [Option<Rect>; 2])> {
     let own = placement.frame.as_ref()?;
     let ratio = |outer: f64, own: f64| if own == 0.0 || outer == 0.0 { 1.0 } else { outer / own };
     let scale = (ratio(fit.outer.0, own.width), ratio(fit.outer.1, own.height));

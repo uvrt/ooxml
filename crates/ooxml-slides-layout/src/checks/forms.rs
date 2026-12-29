@@ -8,7 +8,8 @@
 //! across what is written). Not told: what a filled form between the two hides, a form too much
 //! like what is behind it to be seen ([`EDGE_SEEN`], [`LINE_SEEN`]), and a text wholly on a stroke as
 //! wide as a band. Where two texts meet and what turned shapes show is [`meet`]'s; a text past the
-//! panel it stands on [`past`]'s. What is behind is the slide's own shapes and its background: over a picture or a
+//! panel it stands on [`past`]'s; the slide's shapes over the texts of its layout and master
+//! [`template`]'s. What is behind is the slide's own shapes and its background: over a picture or a
 //! pattern a form counts as seen, over a gradient where it stands out from one of its colours.
 //!
 //! Must not: lay text out, or say what a reply carries.
@@ -19,9 +20,9 @@ use crate::items::{shown, Item, ItemKind, Rect};
 use crate::resolve::geometry::{Placement, Point};
 use crate::resolve::{Kind, Layer, ResolvedSlide, SheetContext};
 use ooxml_colour::{wcag, ResolvedColour};
-use ooxml_drawingml::drawable;
+use ooxml_drawingml::drawable::{self, TextRun};
 use ooxml_drawingml::layout::metrics::line_font_size;
-use ooxml_drawingml::layout::{Anchor, LineContent};
+use ooxml_drawingml::layout::{Anchor, Column, LineContent, Segment};
 use ooxml_drawingml::resolve::Resolved;
 use ooxml_drawingml::units::{emu_to_px, px_to_emu};
 use ooxml_render::curves::painted;
@@ -90,6 +91,48 @@ fn shows(colours: Option<&[ResolvedColour]>) -> bool {
 }
 
 impl Form {
+    /// What a shape or a connector drawn as `kind` and placed as `placement` draws; `None` for
+    /// another member.
+    fn of(kind: &Kind, placement: &Placement) -> Option<Form> {
+        let (geometry, fill, outline) = match kind {
+            Kind::Shape(look) => (&look.geometry, look.fill.as_ref(), look.outline.as_ref()),
+            Kind::Connector { geometry, outline, .. } => (geometry, None, outline.as_ref()),
+            _ => return None,
+        };
+        let frame = placement.frame.as_ref()?;
+        let (width, height) = (emu_to_px(frame.width), emu_to_px(frame.height));
+        let element = render_geometry(&drawable::Geometry::from(geometry), width, height, None);
+        let paths = |paint: &str| -> Vec<Vec<Point>> {
+            let place = |points: Vec<Point>| {
+                let points: Vec<Point> = points.iter().map(|p| (px_to_emu(p.0), px_to_emu(p.1))).collect();
+                placement.on_slide(&points)
+            };
+            painted(&element, paint)
+                .iter()
+                .filter_map(|s| place(s.points(PIECES)))
+                .collect()
+        };
+        let fill = fill.map_or(Some(Vec::new()), |paint| colours(&paint.fill));
+        let ink = outline.and_then(|o| colours(o.fill.as_ref()?)).unwrap_or_default();
+        let width = outline.map_or(0.0, |o| o.width);
+        let strokes = if shows(Some(&ink)) { paths("stroke") } else { Vec::new() };
+        let rings = if shows(fill.as_deref()) {
+            paths("fill")
+        } else {
+            Vec::new()
+        };
+        let (left, top, right, bottom) = around(strokes.iter().chain(&rings).flatten());
+        let half = width / 2.0;
+        Some(Form {
+            around: (left - half, top - half, right + half, bottom + half),
+            strokes,
+            width,
+            ink,
+            rings,
+            fill,
+        })
+    }
+
     /// What it is drawn around: its fill's paths, else its outline's.
     fn filled(&self) -> &[Vec<Point>] {
         if self.rings.is_empty() {
@@ -230,48 +273,95 @@ fn letters(fit: &TextFit, placement: &Placement) -> Vec<Letters> {
 /// The same with the lines that have a gap in them where `gaps`, down to `below` ems under the
 /// baseline.
 fn lines_of(fit: &TextFit, placement: &Placement, below: f64, gaps: bool) -> Vec<Letters> {
-    let body = &fit.layout.body;
-    let Some(own) = placement.frame.as_ref().filter(|_| body.properties.vert == "horz") else {
+    if fit.layout.body.properties.vert != "horz" {
         return Vec::new();
-    };
-    let scale = |outer: f64, own: f64| if own == 0.0 || outer == 0.0 { 1.0 } else { outer / own };
-    let (sx, sy) = (scale(fit.outer.0, own.width), scale(fit.outer.1, own.height));
-    let (ox, oy) = fit.area_offset;
+    }
+    let asked = rows(fit).into_iter().filter(|row| gaps || !row.has_gap());
+    asked
+        .filter_map(|row| {
+            let (top, foot) = (row.base - CAPITALS * row.size, row.base + below * row.size);
+            letters_at(fit, placement, (row.left, top, row.right, foot))
+        })
+        .collect()
+}
+
+/// A line of a text that shows something, as laid out in its frame, px.
+struct Row<'t> {
+    column: &'t Column,
+    /// The runs of its paragraph, and its part of each.
+    runs: &'t [TextRun],
+    segments: &'t [Segment],
+    anchor: Anchor,
+    left: f64,
+    right: f64,
+    /// Its baseline, and the size of its letters.
+    base: f64,
+    size: f64,
+}
+
+impl Row<'_> {
+    fn text(&self) -> String {
+        self.segments.iter().map(|s| s.text.as_str()).collect()
+    }
+
+    fn has_gap(&self) -> bool {
+        let text = self.text();
+        text.contains('\t') || text.trim().contains(GAP)
+    }
+}
+
+/// The lines of `fit` that show something.
+fn rows(fit: &TextFit) -> Vec<Row<'_>> {
     let mut out = Vec::new();
     for column in &fit.layout.columns {
         for line in &column.lines {
             let LineContent::Text { segments, .. } = &line.content else {
                 continue;
             };
-            let text: String = segments.iter().map(|s| s.text.as_str()).collect();
-            let gap = text.contains('\t') || text.trim().contains(GAP);
-            if text.trim().is_empty() || (gap && !gaps) {
+            if segments.iter().all(|s| s.text.trim().is_empty()) {
                 continue;
             }
-            let runs = body.paragraphs.get(line.paragraph).map_or(&[][..], |p| &p.runs);
-            let runs = segments.iter().filter_map(|s| runs.get(s.run)).map(|r| &r.properties);
-            let size = line_font_size(runs, column.default_size) * column.scale * 96.0 / 72.0;
+            let paragraph = fit.layout.body.paragraphs.get(line.paragraph);
+            let runs = paragraph.map_or(&[][..], |p| &p.runs);
+            let own = segments.iter().filter_map(|s| runs.get(s.run)).map(|r| &r.properties);
             let width = line.drawn_width();
             let left = match line.anchor {
                 Anchor::Start => line.x,
                 Anchor::Middle => line.x - width / 2.0,
                 Anchor::End => line.x - width,
             };
-            let base = column.y_start + line.baseline;
-            let corner = |x: f64, y: f64| ((ox + px_to_emu(x)) / sx, (oy + px_to_emu(y)) / sy);
-            let (top, right, foot) = (base - CAPITALS * size, left + width, base + below * size);
-            let corners = [
-                corner(left, top),
-                corner(right, top),
-                corner(right, foot),
-                corner(left, foot),
-            ];
-            if let Some(&[a, b, c, d]) = placement.on_slide(&corners).as_deref() {
-                out.push([a, b, c, d]);
-            }
+            out.push(Row {
+                column,
+                runs,
+                segments,
+                anchor: line.anchor,
+                left,
+                right: left + width,
+                base: column.y_start + line.baseline,
+                size: line_font_size(own, column.default_size) * column.scale * 96.0 / 72.0,
+            });
         }
     }
     out
+}
+
+/// The rectangle left, top, right, bottom of `fit`'s frame (px) on the slide, its corners in turn.
+fn letters_at(fit: &TextFit, placement: &Placement, (left, top, right, foot): Rect) -> Option<Letters> {
+    let own = placement.frame.as_ref()?;
+    let scale = |outer: f64, own: f64| if own == 0.0 || outer == 0.0 { 1.0 } else { outer / own };
+    let (sx, sy) = (scale(fit.outer.0, own.width), scale(fit.outer.1, own.height));
+    let (ox, oy) = fit.area_offset;
+    let corner = |x: f64, y: f64| ((ox + px_to_emu(x)) / sx, (oy + px_to_emu(y)) / sy);
+    let corners = [
+        corner(left, top),
+        corner(right, top),
+        corner(right, foot),
+        corner(left, foot),
+    ];
+    match placement.on_slide(&corners).as_deref() {
+        Some(&[a, b, c, d]) => Some([a, b, c, d]),
+        _ => None,
+    }
 }
 
 impl<'a> Forms<'a> {
@@ -310,44 +400,8 @@ impl<'a> Forms<'a> {
     }
 
     fn make(&self, item: &Item) -> Option<Form> {
-        let (geometry, fill, outline) = match &shown(&self.slide.elements, &item.path)?.kind {
-            Kind::Shape(look) => (&look.geometry, look.fill.as_ref(), look.outline.as_ref()),
-            Kind::Connector { geometry, outline, .. } => (geometry, None, outline.as_ref()),
-            _ => return None,
-        };
-        let placement = self.sheet.placement(&item.path)?;
-        let frame = placement.frame.as_ref()?;
-        let (width, height) = (emu_to_px(frame.width), emu_to_px(frame.height));
-        let element = render_geometry(&drawable::Geometry::from(geometry), width, height, None);
-        let paths = |paint: &str| -> Vec<Vec<Point>> {
-            let place = |points: Vec<Point>| {
-                let points: Vec<Point> = points.iter().map(|p| (px_to_emu(p.0), px_to_emu(p.1))).collect();
-                placement.on_slide(&points)
-            };
-            painted(&element, paint)
-                .iter()
-                .filter_map(|s| place(s.points(PIECES)))
-                .collect()
-        };
-        let fill = fill.map_or(Some(Vec::new()), |paint| colours(&paint.fill));
-        let ink = outline.and_then(|o| colours(o.fill.as_ref()?)).unwrap_or_default();
-        let width = outline.map_or(0.0, |o| o.width);
-        let strokes = if shows(Some(&ink)) { paths("stroke") } else { Vec::new() };
-        let rings = if shows(fill.as_deref()) {
-            paths("fill")
-        } else {
-            Vec::new()
-        };
-        let (left, top, right, bottom) = around(strokes.iter().chain(&rings).flatten());
-        let half = width / 2.0;
-        Some(Form {
-            around: (left - half, top - half, right + half, bottom + half),
-            strokes,
-            width,
-            ink,
-            rings,
-            fill,
-        })
+        let element = shown(&self.slide.elements, &item.path)?;
+        Form::of(&element.kind, &self.sheet.placement(&item.path)?)
     }
 
     /// Whether a shape in front of `of` and no further to the front than the text `text` hides `of`
@@ -375,38 +429,18 @@ impl<'a> Forms<'a> {
             // (a picture, a table or a chart has no one colour)
             there.then(|| self.form(at).and_then(|f| f.fill.clone()))
         });
+        let behind = behind.unwrap_or_else(|| self.page());
+        behind.is_none_or(|behind| seen_on(ink, &behind, by))
+    }
+
+    /// The colours of the slide's background (`None`: a picture's or a pattern's).
+    fn page(&self) -> Option<Vec<ResolvedColour>> {
         let white = ResolvedColour {
             rgb: [255; 3],
             alpha: 1.0,
         };
-        let page = || {
-            self.slide
-                .background
-                .as_ref()
-                .map_or(Some(vec![white]), |b| colours(&b.fill))
-        };
-        let Some(behind) = behind.unwrap_or_else(page) else {
-            return true;
-        };
-        #[allow(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            reason = "a level, 0 to 255"
-        )]
-        let hex = |rgb: [f64; 3]| {
-            let [r, g, b] = rgb.map(|v| format!("{:02X}", v.round().clamp(0.0, 255.0) as u8));
-            r + &g + &b
-        };
-        ink.iter().any(|ink| {
-            behind.iter().any(|under| {
-                let under = under.rgb.map(f64::from);
-                let mut over = ink.rgb.map(f64::from);
-                for (o, u) in over.iter_mut().zip(under) {
-                    *o = *o * ink.alpha + u * (1.0 - ink.alpha);
-                }
-                wcag::ratio(&hex(over), &hex(under)) >= by
-            })
-        })
+        let stated = self.slide.background.as_ref();
+        stated.map_or(Some(vec![white]), |b| colours(&b.fill))
     }
 
     /// Whether the text of the shape `text`, in front of `line`, stands on a fill that hides it.
@@ -501,13 +535,41 @@ impl<'a> Forms<'a> {
     }
 }
 
+/// Whether one of `ink`, laid over one of `behind`, has a contrast of `by` with it.
+fn seen_on(ink: &[ResolvedColour], behind: &[ResolvedColour], by: f64) -> bool {
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a level, 0 to 255"
+    )]
+    let hex = |rgb: [f64; 3]| {
+        let [r, g, b] = rgb.map(|v| format!("{:02X}", v.round().clamp(0.0, 255.0) as u8));
+        r + &g + &b
+    };
+    ink.iter().any(|ink| {
+        behind.iter().any(|under| {
+            let under = under.rgb.map(f64::from);
+            let mut over = ink.rgb.map(f64::from);
+            for (o, u) in over.iter_mut().zip(under) {
+                *o = *o * ink.alpha + u * (1.0 - ink.alpha);
+            }
+            wcag::ratio(&hex(over), &hex(under)) >= by
+        })
+    })
+}
+
 /// Whether one of `ink` stands out from `fill`.
 fn apart(fill: &ResolvedColour, ink: &[ResolvedColour]) -> bool {
     let hex = |c: &ResolvedColour| c.rgb.map(|v| format!("{v:02X}")).concat();
     ink.iter().any(|i| wcag::ratio(&hex(i), &hex(fill)) >= EDGE_SEEN)
 }
 
+pub use template::OnTemplate;
+
 mod meet;
 mod past;
+mod template;
+#[cfg(test)]
+mod template_tests;
 #[cfg(test)]
 mod tests;

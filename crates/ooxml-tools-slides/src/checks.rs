@@ -258,6 +258,8 @@ struct Measured {
     broken: Vec<(String, Broken)>,
     /// The charts' axes whose labels do not fit.
     labels: Vec<ChartLabels>,
+    /// Its shapes over a text its layout or master draws.
+    covered: Vec<covered::Covered>,
 }
 
 impl Measured {
@@ -364,6 +366,7 @@ fn measure(
         .into_iter()
         .filter_map(|s| Some((s.path.clone(), format!("{}.{}", entry.id, s.local?))))
         .collect();
+    let covered = covered::of_slide((deck, entry), (&slide, &context), &fitting, &report, &ids);
     let shown = Shown {
         entry,
         slide: &slide,
@@ -429,6 +432,7 @@ fn measure(
         boldless,
         broken,
         labels,
+        covered,
     })
 }
 
@@ -824,6 +828,7 @@ struct Facts {
     /// The slide numbers written by reference whose slide is gone (`missing_slides`).
     gone: Vec<Value>,
     labels: chart_labels::Told,
+    covered: Vec<covered::Covered>,
     minimums: TextMinimums,
 }
 
@@ -837,6 +842,7 @@ impl Facts {
         self.typed.extend(measured.typed.iter().cloned());
         self.boldless.extend(measured.boldless.iter().cloned());
         self.broken.extend(measured.broken.iter().cloned());
+        self.covered.extend(measured.covered.iter().cloned());
         let id = |path: &[usize]| measured.id(path);
         for table in &measured.slack {
             self.slack.push(row_slack_json(id(&table.path), table));
@@ -879,8 +885,7 @@ impl Facts {
                     } else if *detail == Overlap::Past {
                         entry.insert("past".into(), pt(*amount as f64));
                     } else {
-                        let area = *amount as f64 / (EMU_PER_POINT * EMU_PER_POINT);
-                        entry.insert("area".into(), Value::from((area * 10.0).round_ties_even() / 10.0));
+                        entry.insert("area".into(), covered::area(*amount));
                     }
                     self.collisions.push(Value::Object(entry));
                 }
@@ -926,11 +931,12 @@ impl Facts {
     /// The facts `wanted` asks for, as the reply lists them.
     fn into(mut self, out: &mut Map<String, Value>, wanted: Wanted) {
         let collisions = std::mem::take(&mut self.collisions);
+        let covered = std::mem::take(&mut self.covered);
         if wanted.fit {
             self.fit_into(out);
         }
         if wanted.collisions {
-            out.insert("collisions".into(), Value::Array(collisions));
+            covered::list(collisions, &covered, out);
         }
     }
 
@@ -1052,6 +1058,7 @@ mod broken;
 pub(crate) mod chart_labels;
 mod charts;
 mod contrast;
+pub(crate) mod covered;
 mod crossed;
 pub(crate) mod glyphs;
 mod layout;
