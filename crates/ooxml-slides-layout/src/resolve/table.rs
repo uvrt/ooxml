@@ -10,11 +10,13 @@
 //!   (the header and total rows and the first and last columns outside the banding), the last
 //!   and first column, the total and header row, a corner; each laid over the one before,
 //!   its four sides at its own boundary and its inside lines within it;
-//! - an edge two single cells share drawn as the region of higher precedence states it,
-//!   whichever side it is on (measured on PowerPoint's PDF export of "Themed Style 1");
-//! - each cell's own fill and borders over its style's; a border as its line, or the theme
-//!   line style its `a:lnRef` names, black where it states no colour; a fill as stated, else
-//!   the theme fill style its `a:fillRef` names;
+//! - an edge two cells share drawn as one of them says of its own, the one PowerPoint asks
+//!   ([`ooxml_slides::table::edges`]: the cell before the edge, never the one behind it); where
+//!   that cell says nothing, as the style's region of higher precedence states it, whichever side
+//!   it is on (measured on PowerPoint's PDF export of "Themed Style 1");
+//! - a border as its line, or the theme line style its `a:lnRef` names: a cell's own that states
+//!   no fill is not drawn, a style's is black; a fill as stated, the cell's own over its style's,
+//!   else the theme fill style its `a:fillRef` names;
 //! - each cell's text through its chain, the regions' `a:tcTxStyle`s as its table-style layer,
 //!   with the cell's own margins and anchor (`a:tcPr`);
 //! - the style's background (`a:tblBg`): a fill or a theme fill style, effects or a theme
@@ -23,7 +25,7 @@
 //! Must not: lay out a row or paint (the painter's), or hold a built-in style's data
 //! (ooxml-drawingml's catalogue).
 
-use super::{OnlyCells, Paint, SheetContext, TableBorderLook, TableCellLook, TableLook, TableRowLook};
+use super::{OnlyCells, Paint, PartLine, SheetContext, TableBorderLook, TableCellLook, TableLook, TableRowLook};
 use crate::text_chain::Holder;
 use ooxml_colour::ResolvedColour;
 use ooxml_drawingml::resolve::{Resolved, ResolvedEffects, ResolvedOutline};
@@ -31,19 +33,11 @@ use ooxml_drawingml::source::{Fill, Outline, StyleRef};
 use ooxml_drawingml::table_styles::{self, Border, Region, RegionStyle, RegionText, TableStyle};
 use ooxml_drawingml::text::{ListStyle, ParagraphProperties, RunProperties};
 use ooxml_drawingml::tree::{self, TableCell};
+use ooxml_slides::table::edges::{Lines, Segment};
+use ooxml_slides::table::format::Side;
+use ooxml_slides::table::{Merged, Region as Area};
 use std::borrow::Cow;
 use std::collections::HashSet;
-
-/// The edges of a cell, as [`CellStyle`] and [`TableBorderLook`] hold them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Edge {
-    Top,
-    Bottom,
-    Left,
-    Right,
-}
-
-const EDGES: [Edge; 4] = [Edge::Top, Edge::Bottom, Edge::Left, Edge::Right];
 
 /// A table style laid onto one cell, under the cell's own formatting.
 #[derive(Debug, Clone, Default)]
@@ -65,21 +59,21 @@ type Placed<'s> = (&'s Border, usize);
 type Covering<'s> = (Region, &'s RegionStyle, (usize, usize), (usize, usize));
 
 impl<'s> CellStyle<'s> {
-    fn edge(&self, edge: Edge) -> Option<Placed<'s>> {
+    fn edge(&self, edge: Side) -> Option<Placed<'s>> {
         match edge {
-            Edge::Top => self.top,
-            Edge::Bottom => self.bottom,
-            Edge::Left => self.left,
-            Edge::Right => self.right,
+            Side::Top => self.top,
+            Side::Bottom => self.bottom,
+            Side::Left => self.left,
+            Side::Right => self.right,
         }
     }
 
-    fn edge_mut(&mut self, edge: Edge) -> &mut Option<Placed<'s>> {
+    fn edge_mut(&mut self, edge: Side) -> &mut Option<Placed<'s>> {
         match edge {
-            Edge::Top => &mut self.top,
-            Edge::Bottom => &mut self.bottom,
-            Edge::Left => &mut self.left,
-            Edge::Right => &mut self.right,
+            Side::Top => &mut self.top,
+            Side::Bottom => &mut self.bottom,
+            Side::Left => &mut self.left,
+            Side::Right => &mut self.right,
         }
     }
 }
@@ -236,10 +230,10 @@ impl Grid<'_> {
             }
             let b = &r.borders;
             for (edge, at_boundary, outer, inner) in [
-                (Edge::Top, row == first_row, &b.top, &b.inside_h),
-                (Edge::Bottom, row_end == last_row, &b.bottom, &b.inside_h),
-                (Edge::Left, column == first_col, &b.left, &b.inside_v),
-                (Edge::Right, column_end == last_col, &b.right, &b.inside_v),
+                (Side::Top, row == first_row, &b.top, &b.inside_h),
+                (Side::Bottom, row_end == last_row, &b.bottom, &b.inside_h),
+                (Side::Left, column == first_col, &b.left, &b.inside_v),
+                (Side::Right, column_end == last_col, &b.right, &b.inside_v),
             ] {
                 if let Some(line) = if at_boundary { outer } else { inner } {
                     *merged.edge_mut(edge) = Some((line, region.rank()));
@@ -249,48 +243,87 @@ impl Grid<'_> {
         merged
     }
 
-    /// Whether the cell at `(row, column)` exists and is single: no span, no merge.
-    fn single(&self, row: usize, column: usize) -> bool {
-        self.table
-            .rows
-            .get(row)
-            .and_then(|r| r.cells.get(column))
-            .is_some_and(|c| span(c.grid_span) == 1 && span(c.row_span) == 1 && !c.h_merge && !c.v_merge)
+    fn cell(&self, (row, column): (usize, usize)) -> Option<&TableCell> {
+        self.table.rows.get(row)?.cells.get(column)
     }
 
-    /// Two single neighbours given one line on the edge they share: the one the region of
-    /// higher precedence states (a merged cell keeps its own edges).
-    fn settle_shared_edges<'s>(&self, styles: &mut [Vec<CellStyle<'s>>]) {
-        fn at<'s>(styles: &[Vec<CellStyle<'s>>], r: usize, c: usize, edge: Edge) -> Option<Placed<'s>> {
-            styles.get(r).and_then(|row| row.get(c)).and_then(|s| s.edge(edge))
-        }
-        for row in 0..styles.len() {
-            for column in 0..styles.get(row).map_or(0, Vec::len) {
-                if !self.single(row, column) {
-                    continue;
-                }
-                for ((r, c), own, theirs) in [
-                    ((row + 1, column), Edge::Bottom, Edge::Top),
-                    ((row, column + 1), Edge::Right, Edge::Left),
-                ] {
-                    if !self.single(r, c) {
-                        continue;
-                    }
-                    let here = at(styles, row, column, own);
-                    let there = at(styles, r, c, theirs);
-                    let rank = |e: Option<Placed<'s>>| e.map(|(_, rank)| rank);
-                    if rank(here) == rank(there) {
-                        continue;
-                    }
-                    let winner = if rank(here) > rank(there) { here } else { there };
-                    for (r, c, edge) in [(row, column, own), (r, c, theirs)] {
-                        if let Some(cell) = styles.get_mut(r).and_then(|row| row.get_mut(c)) {
-                            *cell.edge_mut(edge) = winner;
-                        }
-                    }
+    /// The grid with its merges.
+    fn lines(&self) -> Lines {
+        let mut merges = Vec::new();
+        for (top, row) in self.table.rows.iter().enumerate() {
+            for (left, cell) in row.cells.iter().enumerate() {
+                let (rows, columns) = (span(cell.row_span), span(cell.grid_span));
+                if !cell.h_merge && !cell.v_merge && (rows > 1 || columns > 1) {
+                    merges.push(Area {
+                        top,
+                        left,
+                        bottom: top + rows - 1,
+                        right: left + columns - 1,
+                    });
                 }
             }
         }
+        Lines::new(self.rows, self.columns, Merged::new(merges))
+    }
+}
+
+/// `cell`'s own line on `side`.
+fn own_line(cell: &TableCell, side: Side) -> Option<&Outline> {
+    match side {
+        Side::Top => cell.border_top.as_ref(),
+        Side::Bottom => cell.border_bottom.as_ref(),
+        Side::Left => cell.border_left.as_ref(),
+        Side::Right => cell.border_right.as_ref(),
+    }
+}
+
+/// A line as stated: a cell's own, or its style's.
+enum Stated<'t, 's> {
+    Own(&'t Outline),
+    Style(&'s Border),
+}
+
+/// A table's edges, each with the one line it is drawn with.
+struct Edges<'t, 's> {
+    grid: Grid<'t>,
+    lines: Lines,
+    styles: Vec<Vec<CellStyle<'s>>>,
+}
+
+impl<'t, 's> Edges<'t, 's> {
+    fn of(grid: Grid<'t>, style: Option<&'s TableStyle>) -> Edges<'t, 's> {
+        let row = |(r, row): (usize, &tree::TableRow)| {
+            let cells = row.cells.iter().enumerate();
+            cells.map(|(c, cell)| grid.cell_style(style, (r, c), cell)).collect()
+        };
+        let styles = grid.table.rows.iter().enumerate().map(row).collect();
+        Edges {
+            lines: grid.lines(),
+            styles,
+            grid,
+        }
+    }
+
+    /// The line of `segment`: the own line of the cell PowerPoint asks; without one, of the
+    /// lines the style gives the cells on either side the one of the region of higher
+    /// precedence, of two alike the one before the edge.
+    fn stated(&self, segment: Segment) -> Option<Stated<'t, 's>> {
+        let (asked, side) = self.lines.decides(segment)?;
+        let table: &'t tree::Table = self.grid.table;
+        let cell = table.rows.get(asked.0)?.cells.get(asked.1)?;
+        if let Some(own) = own_line(cell, side) {
+            return Some(Stated::Own(own));
+        }
+        let mut found: Option<Placed<'s>> = None;
+        for ((row, column), side) in self.lines.neighbours(segment) {
+            let style = self.styles.get(row).and_then(|row| row.get(column));
+            if let Some((line, rank)) = style.and_then(|s| s.edge(side)) {
+                if found.is_none_or(|(_, known)| rank > known) {
+                    found = Some((line, rank));
+                }
+            }
+        }
+        found.map(|(line, _)| Stated::Style(line))
     }
 }
 
@@ -354,33 +387,14 @@ impl SheetContext<'_> {
         if let Some(only) = &self.only {
             return self.only_cells((&grid, style), only, part);
         }
-        let mut styles: Vec<Vec<CellStyle<'_>>> = table
-            .rows
-            .iter()
-            .enumerate()
-            .map(|(r, row)| {
-                row.cells
-                    .iter()
-                    .enumerate()
-                    .map(|(c, cell)| grid.cell_style(style, (r, c), cell))
-                    .collect()
-            })
-            .collect();
-        grid.settle_shared_edges(&mut styles);
-        let rows = table
-            .rows
-            .iter()
-            .zip(&styles)
-            .map(|(row, styles)| TableRowLook {
-                height: row.height,
-                cells: row
-                    .cells
-                    .iter()
-                    .zip(styles)
-                    .map(|(cell, style)| self.table_cell(cell, style, part))
-                    .collect(),
-            })
-            .collect();
+        let edges = Edges::of(grid, style);
+        let row = |(r, (row, styles)): (usize, (&tree::TableRow, &Vec<CellStyle<'_>>))| TableRowLook {
+            height: row.height,
+            cells: (row.cells.iter().zip(styles).enumerate())
+                .map(|(c, (cell, style))| self.table_cell(cell, style, self.borders(&edges, (r, c)), part))
+                .collect(),
+        };
+        let rows = table.rows.iter().zip(&edges.styles).enumerate().map(row).collect();
         let (background, effects) = style
             .and_then(|s| s.background.as_ref())
             .map_or((None, None), |b| self.table_background(b, part));
@@ -394,11 +408,17 @@ impl SheetContext<'_> {
     }
 
     /// The table of `grid` with the cells `only` names, each as [`SheetContext::table`] resolves
-    /// it but its edges as its own regions state them; of their neighbours in a row the spans.
+    /// it but without its edges, which are drawn with the whole; of their neighbours in a row the
+    /// spans.
     fn only_cells(&self, (grid, style): (&Grid<'_>, Option<&TableStyle>), only: &OnlyCells, part: &str) -> TableLook {
         let asked: HashSet<usize> = only.cells.iter().map(|at| at.0).collect();
         let cell = |at: (usize, usize), cell: &TableCell| match only.cells.contains(&at) {
-            true => self.table_cell(cell, &grid.cell_style(style, at, cell), part),
+            true => self.table_cell(
+                cell,
+                &grid.cell_style(style, at, cell),
+                TableBorderLook::default(),
+                part,
+            ),
             false => TableCellLook {
                 text: None,
                 fill: None,
@@ -442,7 +462,49 @@ impl SheetContext<'_> {
         table_styles::builtin(&id)
     }
 
-    fn table_cell(&self, cell: &TableCell, style: &CellStyle<'_>, part: &str) -> TableCellLook {
+    /// The edges of the cell `at` as they are drawn: a side with one line for all of its length,
+    /// or, on a merged cell, the lines of its parts. A cell a merge covers has none.
+    fn borders(&self, edges: &Edges<'_, '_>, at: (usize, usize)) -> TableBorderLook {
+        let mut look = TableBorderLook::default();
+        if edges.grid.cell(at).is_none_or(|cell| cell.h_merge || cell.v_merge) {
+            return look;
+        }
+        let region = edges.lines.region(at);
+        for (side, slot) in [
+            (Side::Top, &mut look.top),
+            (Side::Bottom, &mut look.bottom),
+            (Side::Left, &mut look.left),
+            (Side::Right, &mut look.right),
+        ] {
+            let line = |segment: &Segment| match edges.stated(*segment)? {
+                Stated::Own(line) => self.own_table_line(line),
+                Stated::Style(line) => self.table_border(line),
+            };
+            let segments = edges.lines.edge(region, side);
+            let mut lines: Vec<Option<ResolvedOutline>> = segments.iter().map(line).collect();
+            if lines.windows(2).all(|pair| pair.first() == pair.last()) {
+                *slot = lines.pop().flatten();
+                continue;
+            }
+            let parts = segments.iter().zip(lines);
+            look.parts.extend(parts.filter_map(|(segment, line)| {
+                Some(PartLine {
+                    side,
+                    at: segment.at,
+                    line: line?,
+                })
+            }));
+        }
+        look
+    }
+
+    fn table_cell(
+        &self,
+        cell: &TableCell,
+        style: &CellStyle<'_>,
+        borders: TableBorderLook,
+        part: &str,
+    ) -> TableCellLook {
         let extra = style.text.as_ref().map(text_layer);
         let text = cell.text.as_ref().map(|body| {
             let mut text = self.held_text(
@@ -470,16 +532,6 @@ impl SheetContext<'_> {
             }
             text
         });
-        let own = |edge| match edge {
-            Edge::Top => cell.border_top.as_ref(),
-            Edge::Bottom => cell.border_bottom.as_ref(),
-            Edge::Left => cell.border_left.as_ref(),
-            Edge::Right => cell.border_right.as_ref(),
-        };
-        let [top, bottom, left, right] = EDGES.map(|edge| match own(edge) {
-            Some(line) => self.table_line(line),
-            None => style.edge(edge).and_then(|(line, _)| self.table_border(line)),
-        });
         let stated = cell.fill.as_ref().or(style.fill);
         let mut fill = stated.and_then(|f| self.fill(f, None, None, part));
         if fill.is_none() && cell.fill.is_none() {
@@ -490,12 +542,7 @@ impl SheetContext<'_> {
         TableCellLook {
             text,
             fill,
-            borders: TableBorderLook {
-                top,
-                bottom,
-                left,
-                right,
-            },
+            borders,
             grid_span: cell.grid_span,
             row_span: cell.row_span,
             h_merge: cell.h_merge,
@@ -512,7 +559,14 @@ impl SheetContext<'_> {
         }
     }
 
-    /// A cell's own or its style's line, black where it states no colour it can draw.
+    /// A cell's own line: none where it states no fill (measured, decision
+    /// table-lines-2026-12-29), black where it states one this cannot draw.
+    fn own_table_line(&self, line: &Outline) -> Option<ResolvedOutline> {
+        line.fill.as_ref()?;
+        self.table_line(line)
+    }
+
+    /// A line, black where it states no colour it can draw.
     fn table_line(&self, line: &Outline) -> Option<ResolvedOutline> {
         let mut resolved = self.outline(line, None)?;
         resolved.fill.get_or_insert(Resolved::Solid(ResolvedColour::BLACK));
