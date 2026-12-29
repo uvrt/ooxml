@@ -107,5 +107,28 @@
   {"op": 2, "data": {"native_px": [64, 32]}},
   {"op": 4, "data": {"box": {"x": 408.13, "y": 77.75, "w": 486.0, "h": 383.75}, "native_px": [64, 32]}},
   {"op": 5, "data": {"box": {"x": 60.0, "y": 150.0, "w": 96.0, "h": 48.0}}}
+ ]}},
+ "several pictures in one op": {"ops": [
+  ["ppt_add_table", {"slide": "s:256", "box": {"x": 60, "y": 130, "w": 300, "h": 86.4}, "widths": [60, 240], "data": [["", "Depot"], ["", "North"], ["", "South"]], "ref": "t"}],
+  ["ppt_add_picture", {"slide": "s:256", "items": [
+   {"image": "b2", "target": "$t/cell0,0", "tile": {}, "ref": "go"},
+   {"image": "b2", "target": "$t/cell1,0", "tile": {}},
+   {"image": "b2", "target": "$t/cell2,0"},
+   {"image": "b2", "box": {"x": 500, "y": 150, "w": 60, "h": 60}, "tile": {}, "ref": "filled"},
+   {"image": "b2", "box": {"x": 600, "y": 150, "w": 60, "h": 60}, "tile": {}, "ref": "the_sign_at_the_gate_by_the_quay"},
+   {"image": "b2", "box": {"x": 700, "y": 150, "w": 60, "h": 60}, "size": 24},
+   {"image": "b1", "box": {"x": 500, "y": 250, "w": 96, "h": 48}},
+   {"image": "b1", "box": {"x": 700, "y": 250, "w": 96, "h": 96}, "ref": "wide"}]}],
+  ["ppt_add_picture", {"items": [{"image": "b1", "target": "$wide", "alt_text": "A van"}]}]
+ ], "says": {"created": ["256.7", "256.10", "256.17", "256.18"], "ops": [
+  {"op": 0, "data": {"row_h": 28.8}},
+  {"op": 1, "data": {"items": [
+   {"item": 0, "box": {"x": 77.4, "y": 131.8, "w": 25.2, "h": 25.2}},
+   {"item": 1, "tile": "256.8", "icon": "256.9", "box": {"x": 77.4, "y": 160.6, "w": 25.2, "h": 25.2}},
+   {"item": 2, "box": {"x": 81.6, "y": 193.6, "w": 16.8, "h": 16.8}},
+   {"item": 4, "tile": "256.15", "icon": "256.16"},
+   {"item": 5, "box": {"x": 718.0, "y": 168.0, "w": 24.0, "h": 24.0}},
+   {"item": 7, "native_px": [64, 32]}]}},
+  {"op": 2, "data": {"items": [{"item": 0, "box": {"x": 700.0, "y": 250.0, "w": 96.0, "h": 96.0}, "native_px": [64, 32]}]}}
  ]}}
 }

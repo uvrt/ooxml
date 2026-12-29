@@ -15,7 +15,8 @@
   - A table's address, style, flags, labels, cells and size, its rows' heights where an edit did not change them, and where each
     cell came from; `fits` of `ppt_set_text`. A new slide's place and its placeholders' boxes, and with a ref its placeholders
     (`$page/title` reaches them). The boxes of shapes and pictures that did not move or are where the call put them, `moved`,
-    a picture's `svg`. The slide order. The list of layouts, a prompt and its note. A diagram's nodes after a text was set. A
-    deck's title, author and language.
+    a picture's `svg`. Of several pictures in one call those with nothing to tell, and the `address` of the others: find one by
+    its `item`. The slide order. The list of layouts, a prompt and its note. A diagram's nodes after a text was set. A deck's
+    title, author and language.
 
   `result.summary`, `created`, `changed` and `removed` stay whole for your code, whichever reply the model reads.

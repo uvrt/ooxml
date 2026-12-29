@@ -159,10 +159,16 @@ fn list<'v>(value: &'v Value, key: &str) -> &'v [Value] {
 }
 
 /// Whether `short` says nothing `whole` does not: each of its fields there with the same value, or
-/// with one it is part of; at the `top`, or one of its own.
+/// with one it is part of; at the `top`, or one of its own, and of `items` some, each by its place.
 fn part(short: &Value, whole: &Value, top: bool) -> bool {
     match (short, whole) {
         (Value::Object(short), Value::Object(whole)) => short.iter().all(|(key, value)| match whole.get(key) {
+            Some(said) if top && key == "items" => value.as_array().unwrap().iter().all(|entry| {
+                let mut entry = entry.clone();
+                let place = entry.as_object_mut().unwrap().shift_remove("item").unwrap();
+                let whole = said.get(usize::try_from(place.as_u64().unwrap()).unwrap());
+                whole.is_some_and(|whole| part(&entry, whole, false))
+            }),
             Some(said) => part(value, said, false),
             None => top && OWN.contains(&key.as_str()),
         }),
@@ -199,7 +205,9 @@ fn held(name: &str, short: &Value, whole: &Value) {
         .and_then(Value::as_object)
         .cloned()
         .unwrap_or_default();
-    let mut ids: Vec<&Value> = list(short, "created").iter().chain(refs.values()).collect();
+    // (a ref can name a group's member, which is not in `created`)
+    let named = refs.values().filter(|id| list(whole, "created").contains(id));
+    let mut ids: Vec<&Value> = list(short, "created").iter().chain(named).collect();
     for page in list(told, "ops").iter().flat_map(|op| list(&op["data"], "pages")) {
         // (a ref names the first page's)
         ids.extend((!refs.values().any(|id| *id == page["table"])).then_some(&page["table"]));
@@ -209,6 +217,19 @@ fn held(name: &str, short: &Value, whole: &Value) {
     made.sort_by_key(|id| id.to_string());
     ids.sort_by_key(|id| id.to_string());
     assert_eq!(ids, made, "{name}: the new ids");
+    // and each member of a group of a picture's: by its ref, or beside the picture's place
+    let members = |data: &Value| -> Vec<Value> {
+        let pictures = list(data, "ops").iter().flat_map(|op| list(&op["data"], "items"));
+        let ids = pictures.flat_map(|picture| [picture["tile"].clone(), picture["icon"].clone()]);
+        ids.filter(|id| !id.is_null()).collect()
+    };
+    let shown = members(told);
+    for id in members(all) {
+        assert!(
+            refs.values().any(|named| *named == id) != shown.contains(&id),
+            "{name}: {id} once"
+        );
+    }
     for key in ["changed", "removed"] {
         assert!(
             list(short, key).iter().all(|id| list(whole, key).contains(id)),
@@ -287,6 +308,19 @@ fn a_short_reply_tells_what_its_calls_do_not_say() {
         }
         assert_eq!(says, case["says"], "{name}: {short}");
     }
+}
+
+/// Of 45 stretched pictures of one op 40 are told, as in the whole reply.
+#[test]
+fn of_many_pictures_in_one_op_forty_are_told() {
+    let square = |n: i32| json!({"image": "b1", "box": {"x": 10 * n, "y": 20, "w": 8, "h": 8}});
+    let items: Vec<Value> = (0..45).map(square).collect();
+    let (short, _) = both(
+        "45 pictures",
+        &json!({"ops": [["ppt_add_picture", {"slide": "s:256", "items": items}]]}),
+    );
+    let told = &short["data"]["ops"][0]["data"];
+    assert_eq!((list(told, "items").len(), &told["items_left_out"]), (40, &json!(5)));
 }
 
 /// Sixteen slides with a table each: the batches whose replies said the table again for every op.

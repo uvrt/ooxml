@@ -45,6 +45,7 @@ use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
 mod items;
+mod news;
 
 /// Where its internal errors say they came from.
 const WHERE: &str = "tools-slides:add_picture";
@@ -776,6 +777,5 @@ fn reply_data(working: &Working, found: &Found, address: &str) -> Result<Value, 
 /// Relationships' namespace.
 const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
-mod news;
 #[cfg(test)]
 mod tests;

@@ -41,7 +41,7 @@ const WHERE: &str = "tools-slides:add_picture items";
 const TILE_FOR_ICON: f64 = 1.5;
 /// How many cells a refusal lists, and how many pictures the reply says the place of.
 const CELLS: usize = 20;
-const LISTED: usize = 40;
+pub(super) const LISTED: usize = 40;
 
 /// A table an icon goes in: its cells on the slide, and its sheet with its rows and columns numbered,
 /// before the icons.
@@ -108,6 +108,7 @@ pub(super) fn placed(args: &AddPicture, items: &[AddPictureItem], call: &DeckCal
             .extend(members.filter_map(|(name, address)| Some((name, address?))));
         done.refs.extend(address("address").map(|address| (name, address)));
     }
+    done.news = Some(super::news::each(items, &done, &said).into());
     let mut data = Map::new();
     data.insert("items".into(), said.iter().take(LISTED).cloned().collect());
     if said.len() > LISTED {
