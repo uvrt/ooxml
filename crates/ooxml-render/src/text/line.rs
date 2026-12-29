@@ -1071,16 +1071,13 @@ pub fn line_highlights(
         "end" => x - total,
         _ => x,
     };
+    let share = match painter.rules.line_heights {
+        LineHeights::Own => LineShare::Faces,
+        LineHeights::Paragraph => LineShare::Descender,
+    };
     let extent = |p: &RunProperties| {
         let size = p.line_size(size_or(p, default)) * scale * PX_PER_PT;
-        let (above, below) = match painter.rules.line_heights {
-            LineHeights::Own => split(faces(p), LineShare::Faces, painter.measurer),
-            LineHeights::Paragraph => {
-                let ascent = painter.measurer.ascender_ratio(faces(p));
-                let line = painter.measurer.line_height_ratio(faces(p));
-                (ascent, (line - ascent).max(0.0))
-            }
-        };
+        let (above, below) = split(faces(p), share, painter.measurer);
         (size * above, size * below)
     };
     let mut out = Vec::new();

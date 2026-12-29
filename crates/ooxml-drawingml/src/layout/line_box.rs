@@ -33,7 +33,7 @@ pub fn split(faces: Faces<'_>, share: LineShare, m: &dyn DrawingMeasure) -> (f64
         }
         _ => m.ascender_ratio(faces),
     };
-    (above, line - above)
+    (above, (line - above).max(0.0))
 }
 
 /// A line's box before `a:lnSpc`, points.
