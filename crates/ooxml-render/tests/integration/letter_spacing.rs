@@ -264,12 +264,13 @@ fn the_raster_draws_a_line_on_under_the_last_spacing() {
 /// the soft hyphen is no hyphen.
 #[test]
 fn a_soft_hyphen_is_drawn_where_a_line_ends_after_it() {
-    let word = "Wide\u{ad}spread ".repeat(12);
-    let picture = svg(&body("l", vec![run(&word, 0.0)]));
-    let broken = picture.matches("Wide-").count();
-    assert!(broken > 0 && broken < 12, "{picture}");
+    let picture = svg(&body("l", vec![run(&"Wide\u{ad}".repeat(40), 0.0)]));
+    let lines = picture.matches(" dy=").count();
+    assert!(lines > 2, "{picture}");
+    // every line but the last ends in one, and it stands nowhere else
+    assert_eq!(picture.matches("Wide-</tspan>").count(), lines - 1, "{picture}");
     assert!(
-        !picture.contains("-spread") && picture.contains("\u{ad}spread"),
+        !picture.contains("-Wide") && picture.contains("\u{ad}Wide"),
         "{picture}"
     );
 }
