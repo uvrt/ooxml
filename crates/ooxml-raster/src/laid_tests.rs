@@ -150,22 +150,7 @@ fn only_an_advance_a_text_can_have_is_taken() {
         a.iter().map(parts).eq(b.iter().map(parts))
     };
     let plain = row("");
-    for value in [
-        "1e39",
-        "-1e39",
-        "1e38",
-        "1e-40",
-        "1e-3",
-        "nan",
-        "inf",
-        "-5",
-        "0",
-        "",
-        " ",
-        "x",
-        "20 x",
-        "1e39 1e-40",
-    ] {
+    for value in "1e39|-1e39|1e38|1e-40|1e-3|nan|inf|-5|0|| |x|20 x|1e39 1e-40".split('|') {
         assert!(same(&row(&format!(r#" data-advance="{value}""#)), &plain), "{value:?}");
     }
     let told = |value: &str| row(&format!(r#" data-advance="{value}""#));
@@ -175,10 +160,8 @@ fn only_an_advance_a_text_can_have_is_taken() {
     assert!(same(&told("20"), &told("20 20")), "a shorter one");
     // one that is taken beside one that is not
     let half = told("20 1e39");
-    assert!(
-        same(&half[..1], &pair[..1]) && same(&half[1..], &plain[1..]),
-        "{half:?}"
-    );
+    assert!(same(&half[..1], &pair[..1]), "{half:?}");
+    assert!(same(&half[1..], &plain[1..]), "{half:?}");
 }
 
 /// The advance is of a character with a place of its own: text that flows is drawn as without it.
