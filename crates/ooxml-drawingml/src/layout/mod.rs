@@ -24,6 +24,7 @@ use crate::units::{emu_to_px, px_to_emu, PX_PER_PT};
 pub use bullet::AutoNumbers;
 use bullet::{bullet_size_pt, bullet_text, is_picture, Counters};
 use columns::{line_top, shares};
+use justify::alignment;
 pub use justify::{Justify, Spread};
 use line_box::{LineBox, LineBoxes};
 pub use metrics::LineHeights;
@@ -820,14 +821,6 @@ struct Flow<'m> {
     above: f64,
 }
 
-fn alignment(alignment: Option<&str>, left: f64, width: f64, d: &Dims) -> (f64, Anchor) {
-    match alignment {
-        Some("ctr") => (left + width / 2.0, Anchor::Middle),
-        Some("r") => (d.width - d.right, Anchor::End),
-        _ => (left, Anchor::Start),
-    }
-}
-
 /// A paragraph's first line as white space is text to PowerPoint: its runs' text up to the
 /// first line break (an empty segment of the run that breaks where nothing comes before).
 fn first_line_whitespace(paragraph: &Paragraph) -> Vec<Segment> {
@@ -916,6 +909,24 @@ impl Flow<'_> {
         let natural = line_natural_height(runs.clone(), default, scale, self.m);
         let height = line_height_px(paragraph, natural, self.sizes.reduction);
         (height, line_descent(runs, default, scale, self.m))
+    }
+
+    /// The same of a wrapped line of `segments`, by its `own` box where it has one.
+    fn standing(&self, paragraph: &Paragraph, segments: &[Segment], own: Option<&LineBox>) -> (f64, f64) {
+        let Sizes {
+            default,
+            scale,
+            reduction,
+            line_ratio,
+        } = self.sizes;
+        match own {
+            Some(own) => self.stand(paragraph, *own),
+            None if segments.is_empty() => (
+                line_height_px(paragraph, default * scale * line_ratio, reduction),
+                paragraph_descent(paragraph, default, scale, self.m),
+            ),
+            None => self.tallest(paragraph, segment_properties(paragraph, segments)),
+        }
     }
 
     fn push(
@@ -1046,18 +1057,7 @@ impl Flow<'_> {
         for (line_index, segments) in wrapped.lines.into_iter().enumerate() {
             let line_gap = if line_index == 0 { gap } else { 0.0 };
             let own = boxes.as_ref().and_then(|boxes| boxes.get(line_index));
-            let (height, descent) = match own {
-                Some(own) => self.stand(paragraph, *own),
-                None if segments.is_empty() => (
-                    line_height_px(
-                        paragraph,
-                        sizes.default * sizes.scale * sizes.line_ratio,
-                        sizes.reduction,
-                    ),
-                    paragraph_descent(paragraph, sizes.default, sizes.scale, m),
-                ),
-                None => self.tallest(paragraph, segment_properties(paragraph, &segments)),
-            };
+            let (height, descent) = self.standing(paragraph, &segments, own);
             let dy = self.dy(height, descent, line_gap);
             if segments.is_empty() {
                 self.push(

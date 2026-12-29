@@ -27,6 +27,7 @@
 //! (text-justify.json: `dist-thai`, `thaiDist-thai`, `just-rtl`).
 
 use super::metrics::{setting, size_or};
+use super::{Anchor, Dims};
 use crate::drawable::Paragraph;
 use ooxml_text::script::is_cjk;
 use ooxml_text::{DrawSegment, DrawingMeasure, TabStops};
@@ -73,6 +74,16 @@ pub fn is_space(ch: char) -> bool {
 fn counts(text: &str) -> (usize, usize) {
     text.chars()
         .fold((0, 0), |(c, s), ch| (c + 1, s + usize::from(is_space(ch))))
+}
+
+/// The anchor point of a line aligned `alignment`, px from the box's left, `left` and `width` its
+/// room.
+pub(super) fn alignment(alignment: Option<&str>, left: f64, width: f64, d: &Dims) -> (f64, Anchor) {
+    match alignment {
+        Some("ctr") => (left + width / 2.0, Anchor::Middle),
+        Some("r") => (d.width - d.right, Anchor::End),
+        _ => (left, Anchor::Start),
+    }
 }
 
 /// Where a body stands for its stated `anchor`: `just` and `dist` at the bottom under
