@@ -228,7 +228,7 @@
   "observation": "crates/ooxml-oracle/powerpoint/observations/windows/lines.json",
   "case": "handmade-text-powerpoint",
   "golden": "crates/ooxml-oracle/tests/data/scene-known/handmade-text-powerpoint.svg",
-  "cause": "each line of a slide's text stands where PowerPoint stands it, by the ascender and descender of the faces on it and of its end; 0.3.10 stood the first by the first face's descender alone and each other its own height lower"},
+  "cause": "each line of a slide's text stands where PowerPoint stands it, by the ascender and descender of the faces on it and of its end; 0.3.10 stood the first by the first face's descender alone and each other its own height lower. One line moves 3.46 px down: the scene states its line spacing as 18 hundredths of a point, so its 10 pt text stands on a line 0.18 pt high, three quarters down it as on every line made that much lower than its text, below all of the line above; 0.3.10 let it stand 0.18 pt under that line's own baseline and the space before it"},
  {"decision": "text-baselines-2026-12-29",
   "observation": "crates/ooxml-oracle/powerpoint/observations/windows/lines.json",
   "case": "handmade-groups-powerpoint",
