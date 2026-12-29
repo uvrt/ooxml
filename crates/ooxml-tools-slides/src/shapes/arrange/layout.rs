@@ -11,10 +11,12 @@ use super::boxes::{content_area, one_slide, outermost, Mover};
 use super::{address, Answer};
 use crate::args::{Arrange, ArrangeAction};
 use crate::edit::Working;
-use crate::read::sheet::{box_pt, Frame};
+use crate::read::sheet::{box_pt, pt, Frame};
 use crate::shapes::emu;
+use crate::shapes::frames::whole;
 use crate::text::Found;
 use ooxml_base::pyfmt::general;
+use ooxml_tools::news::News;
 use ooxml_tools::{Refusal, ToolError, WayOut};
 use serde_json::{json, Map, Value};
 
@@ -22,6 +24,14 @@ use serde_json::{json, Map, Value};
 const PT: f64 = 12_700.0;
 /// What a box may be short by and still fit (0.1's `_PT / 100`).
 const SLACK: f64 = PT / 100.0;
+
+/// The shapes laid out, in their order.
+struct Laid {
+    /// Each one's drawn box, and whether it fills its cell.
+    placed: Vec<(Frame, bool)>,
+    /// The cells, as far as the call does not say them.
+    cells: News,
+}
 
 /// The area, the gutters and the cells' sizes being laid out in.
 struct Cells {
@@ -85,16 +95,21 @@ pub(super) fn lay_out(
         given: args.box_.is_some(),
     };
     let shapes = outermost(working, targets)?;
-    let placed = if args.action == ArrangeAction::Grid {
+    let laid = if args.action == ArrangeAction::Grid {
         grid(working, mover, &cells, &shapes, args)?
     } else {
         flow(working, mover, &cells, &shapes, args)?
     };
     let changed: Vec<String> = shapes.iter().map(address).collect();
-    let mut boxes = Map::new();
-    for (shape, frame) in shapes.iter().zip(placed) {
+    let (mut boxes, mut unlike) = (Map::new(), Map::new());
+    for (shape, (frame, fills)) in shapes.iter().zip(laid.placed) {
         boxes.insert(address(shape), box_pt(Some(frame)));
+        if !fills {
+            unlike.insert(address(shape), box_pt(Some(frame)));
+        }
     }
+    let news = laid.cells.with("boxes", unlike);
+    let news = news.with("area", (!cells.given).then(|| box_pt(Some(area))));
     let action = if args.action == ArrangeAction::Grid {
         "grid"
     } else {
@@ -104,20 +119,22 @@ pub(super) fn lay_out(
     Ok(Answer {
         summary: Some(format!("{action}: {} shape(s) laid out in the {where_}", changed.len())),
         data: Some(json!({ "area": box_pt(Some(area)), "boxes": boxes })),
+        told: news.data,
         changed,
         ..Answer::default()
     })
 }
 
 /// `shapes` in `rows` x `columns` equal cells filling the area, row by row, each sized to its
-/// cell, a picture scaled to fit it (0.1's `grid(fit="fill")`): their drawn boxes.
+/// cell, a picture scaled to fit it (0.1's `grid(fit="fill")`): their drawn boxes; one that is not
+/// its cell (a picture, a table whose text needs more) told apart.
 fn grid(
     working: &mut Working,
     mover: &Mover,
     cells: &Cells,
     shapes: &[Found],
     args: &Arrange,
-) -> Result<Vec<Frame>, ToolError> {
+) -> Result<Laid, ToolError> {
     let count = i64::try_from(shapes.len()).unwrap_or(i64::MAX);
     #[allow(
         clippy::cast_precision_loss,
@@ -180,9 +197,17 @@ fn grid(
         } else {
             mover.place(working, shape, (x, y), (width, height))?;
         }
-        placed.push(mover.drawn(working, shape)?);
+        let drawn = mover.drawn(working, shape)?;
+        #[allow(clippy::cast_precision_loss, reason = "EMU are far below 2^52")]
+        let near = |drawn: i64, cell: f64| (drawn as f64 - cell).abs() <= SLACK;
+        let fills = near(drawn.0, x) && near(drawn.1, y) && near(drawn.2, width) && near(drawn.3, height);
+        placed.push((drawn, fills));
     }
-    Ok(placed)
+    let cells = News::default()
+        .with("cell", json!({"w": pt(whole(width)), "h": pt(whole(height))}))
+        .with("columns", args.columns.is_none().then_some(columns))
+        .with("rows", args.rows.is_none().then_some(rows));
+    Ok(Laid { placed, cells })
 }
 
 /// `shapes` at their own size, left to right in cells as large as the largest, wrapping
@@ -194,7 +219,7 @@ fn flow(
     cells: &Cells,
     shapes: &[Found],
     args: &Arrange,
-) -> Result<Vec<Frame>, ToolError> {
+) -> Result<Laid, ToolError> {
     let (x0, y0, w0, h0) = cells.area;
     let (gx, gy) = cells.gutter;
     let mut sizes = Vec::new();
@@ -245,9 +270,10 @@ fn flow(
             (y0 + row * (height + gy)) as f64 + (height - h) as f64 / 2.0,
         );
         mover.move_to(working, shape, Some(left), Some(top))?;
-        placed.push(mover.drawn(working, shape)?);
+        placed.push((mover.drawn(working, shape)?, false));
     }
-    Ok(placed)
+    let cells = News::default();
+    Ok(Laid { placed, cells })
 }
 
 /// Whether `shape` is a picture (0.1's `kind == "picture"`).

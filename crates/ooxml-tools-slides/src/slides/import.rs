@@ -20,6 +20,7 @@ use ooxml_base::pyfmt::repr_str;
 use ooxml_slides::importing::{layout_by_name, with_import_listed, with_imported, ByName, SlideImport};
 use ooxml_slides::new_parts::default_language;
 use ooxml_slides::{Deck, ShapeIndex, SlideEntry};
+use ooxml_tools::news::News;
 use ooxml_tools::{Done, Refusal, ToolError, WayOut};
 use serde_json::{json, Map, Value};
 
@@ -67,7 +68,17 @@ pub(super) fn import(
         .collect();
     let before = source.slide_theme(&entry).map_err(|e| internal(&e))?;
     let before = json!({"colours": before.colours, "fonts": [before.fonts.0, before.fonts.1]});
-    done.data = Some(Value::Object(reply(out, address, &name, &master, &before)).into());
+    let data = Value::Object(reply(out, address, &name, &master, &before));
+    let told = [
+        "layout",
+        "brought",
+        "theme_differs",
+        "theme_changes",
+        "dropped_links",
+        "note",
+    ];
+    done.news = Some(News::made(&done.created).of(&data, &told).into());
+    done.data = Some(data.into());
     Ok(done)
 }
 

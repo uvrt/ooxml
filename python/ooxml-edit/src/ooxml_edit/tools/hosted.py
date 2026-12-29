@@ -651,14 +651,16 @@ class HostResult(Result):
     the host wrote, key for key (``try_call`` included), so :meth:`~.results.Result.to_text`
     and the adapters send exactly it; what only the application reads is the reply's
     application part, and :attr:`record` the host's record of the call (its fields as
-    ``HostSession.call`` gives them)."""
+    ``HostSession.call`` gives them).  Where a ``batch`` answered short, its summary and its
+    ids changed, created and removed are the whole reply's here, and the envelope's are what
+    the model reads."""
 
     envelope: dict[str, Any] = dataclasses.field(default_factory=dict)
     record: tuple | None = dataclasses.field(default=None, repr=False)
 
     @classmethod
     def of(cls, text: str, files: Sequence[tuple[str, str, bytes]], app: tuple) -> "HostResult":
-        touched, by_op, changed_parts, timing, memory, budget, ask, record = app
+        touched, by_op, changed_parts, timing, memory, budget, ask, record, whole = app
         envelope = json.loads(text)
         fields: dict[str, Any] = {key: envelope[key] for key in _ENVELOPE_FIELDS if key in envelope}
         error = envelope.get("error")
@@ -689,6 +691,8 @@ class HostResult(Result):
             fields["memory"] = json.loads(memory)
         if ask is not None:
             fields["ask"] = json.loads(ask)
+        if whole is not None:
+            fields.update(json.loads(whole))
         return cls(envelope=envelope, record=record, ok=envelope["ok"] is True, tool=record[0], budget=budget,
                    **fields)
 

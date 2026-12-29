@@ -16,6 +16,7 @@ use crate::slides::set_layout::chosen;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_slides::layout_list::{with_layout_added, with_layout_duplicated, with_layout_renamed, without_layout};
 use ooxml_slides::{Deck, Sheet, SlideEntry, Template};
+use ooxml_tools::news::News;
 use ooxml_tools::{Done, Refusal, ToolError, WayOut};
 use serde_json::{json, Map, Value};
 
@@ -50,6 +51,9 @@ pub(super) fn add_layout(args: &EditMaster, call: &DeckCall<'_>) -> Result<Done,
     let key = field(&out, "layout").as_str().unwrap_or_default().to_owned();
     let mut done = Done::new(format!("Added layout {key} {}", repr_str(&name)));
     done.created.push(key);
+    let unnamed = args.text.as_deref().is_none_or(str::is_empty);
+    let news = News::made(&done.created).with("name", unnamed.then(|| name.clone()));
+    done.news = Some(news.of(&out, &["shapes"]).into());
     done.data = Some(out.into());
     Ok(done)
 }
@@ -71,6 +75,8 @@ pub(super) fn duplicate_layout(args: &EditMaster, call: &DeckCall<'_>) -> Result
     let key = field(&out, "layout").as_str().unwrap_or_default().to_owned();
     let mut done = Done::new(format!("Duplicated {} as {key} {}", layout.key, repr_str(&name)));
     done.created.push(key);
+    let numbered = args.text.is_none().then(|| name.clone());
+    done.news = Some(News::made(&done.created).with("name", numbered).into());
     done.data = Some(out.into());
     Ok(done)
 }
@@ -91,6 +97,7 @@ pub(super) fn rename_layout(args: &EditMaster, call: &DeckCall<'_>) -> Result<Do
     let out = call.editor()?.run(&edit)?.out;
     let mut done = Done::new(format!("Renamed {} to {}", layout.key, repr_str(&name)));
     done.changed.push(layout.key.to_string());
+    done.news = Some(News::default().into());
     done.data = Some(json!({"layouts": field(&out, "layouts")}).into());
     Ok(done)
 }
@@ -130,7 +137,9 @@ pub(super) fn delete_layout(args: &EditMaster, call: &DeckCall<'_>) -> Result<Do
         done.checked.extend(moved.iter().cloned());
         data.insert("moved".into(), Value::from(moved));
     }
-    done.data = Some(Value::Object(data).into());
+    let data = Value::Object(data);
+    done.news = Some(News::default().of(&data, &["moved"]).into());
+    done.data = Some(data.into());
     Ok(done)
 }
 

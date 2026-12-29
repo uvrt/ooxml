@@ -25,9 +25,10 @@ use crate::edit::{DeckEdit, Working};
 use crate::shapes::emu;
 use crate::text::Found;
 use ooxml_slides::{LedgerKey, Sheet};
+use ooxml_tools::news::News;
 use ooxml_tools::unchanged::Judged;
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, WayOut};
-use serde_json::{json, Value};
+use serde_json::{json, Map, Value};
 use std::sync::{Mutex, PoisonError};
 
 /// The most shapes one duplicate with a `count` makes: what a reply names and a person looks
@@ -77,6 +78,16 @@ pub fn arrange(args: &Arrange, call: &DeckCall<'_>) -> ToolResult {
     done.unchanged = judged.unchanged();
     done.warnings = strings("warnings");
     done.data = edited.out.get("data").filter(|d| !d.is_null()).cloned().map(Into::into);
+    let told = edited.out.get("told").and_then(Value::as_object).cloned();
+    let mut news = News {
+        data: told.unwrap_or_default(),
+        ..News::made(&done.created)
+    };
+    if args.action == ArrangeAction::Ungroup {
+        // (the members, which the call names by their group)
+        news.changed.clone_from(&done.changed);
+    }
+    done.news = Some(news.into());
     if let (Some(name), Some(group)) = (args.ref_.as_ref().filter(|r| !r.is_empty()), done.created.first()) {
         done.refs = vec![(name.clone(), group.clone())];
     }
@@ -181,6 +192,7 @@ impl DeckEdit for ArrangeEdit<'_> {
             "changed": answer.changed,
             "summary": answer.summary,
             "data": answer.data,
+            "told": answer.told,
         }))
     }
 }
@@ -194,6 +206,8 @@ struct Answer {
     changed: Vec<String>,
     summary: Option<String>,
     data: Option<Value>,
+    /// What of its data the call does not say, or says of its cells.
+    told: Map<String, Value>,
     warnings: Vec<String>,
     /// What a move did to each shape.
     judged: Judged,

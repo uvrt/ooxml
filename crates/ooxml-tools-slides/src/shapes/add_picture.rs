@@ -45,6 +45,7 @@ use serde_json::{json, Map, Value};
 use std::sync::Arc;
 
 mod items;
+mod news;
 
 /// Where its internal errors say they came from.
 const WHERE: &str = "tools-slides:add_picture";
@@ -134,7 +135,9 @@ fn one_picture(args: &AddPicture, call: &DeckCall<'_>) -> ToolResult {
     if let Some(name) = args.ref_.clone().filter(|r| !r.is_empty()) {
         done.refs = vec![(name, address)];
     }
-    done.data = edited.out.get("data").cloned().map(Into::into);
+    let data = edited.out.get("data");
+    done.news = Some(news::placed(args, &done.created, data.unwrap_or(&Value::Null)).into());
+    done.data = data.cloned().map(Into::into);
     ToolResult::done(done)
 }
 

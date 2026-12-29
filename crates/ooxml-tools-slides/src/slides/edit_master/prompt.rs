@@ -15,6 +15,7 @@ use ooxml_drawingml::read::text::paragraph_text;
 use ooxml_drawingml::text_edit::{paragraph_like, rebuild_paragraph};
 use ooxml_slides::new_parts::a;
 use ooxml_slides::{Deck, Sheet};
+use ooxml_tools::news::News;
 use ooxml_tools::{Done, ToolError};
 use ooxml_xml::view::{attr, elements, local};
 use ooxml_xml::{Children, Element, Node};
@@ -41,6 +42,7 @@ pub(super) fn set_prompt(args: &EditMaster, call: &DeckCall<'_>) -> Result<Done,
     let edited = call.editor()?.run(&edit)?;
     let mut done = Done::new(format!("Set the prompt of {label}"));
     done.changed.push(label);
+    done.news = Some(News::default().into());
     done.data = Some(json!({"prompt": edited.out, "note": NOTE}).into());
     Ok(done)
 }

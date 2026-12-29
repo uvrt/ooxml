@@ -1,0 +1,1432 @@
+{
+  "ok": true,
+  "doc": "d1",
+  "version": 2,
+  "summary": "Ran 33 op(s) as one step: Added slide s:259 (Two Content); Added slide s:260 (Two Content); Added slide s:261 (Title Only); Set the text of 2 target(s); Added 4 shape(s) to s:261; and 28 more",
+  "changed": [
+    "259.3",
+    "259.4",
+    "261.7",
+    "261.6",
+    "261.3",
+    "261.12",
+    "261.12/cell4,0",
+    "261.12/cell4,1",
+    "261.4",
+    "d1",
+    "258.3",
+    "s:259",
+    "261.11"
+  ],
+  "created": [
+    "s:259",
+    "s:260",
+    "s:261",
+    "261.3",
+    "261.4",
+    "261.5",
+    "261.6",
+    "261.7",
+    "261.8",
+    "261.9",
+    "261.10",
+    "261.11",
+    "256.3",
+    "261.12",
+    "c:78B33D77",
+    "L14",
+    "L15",
+    "s:262",
+    "257.4",
+    "s:263",
+    "263.4",
+    "s:264",
+    "264.4",
+    "261.13",
+    "261.16",
+    "261.19",
+    "261.20"
+  ],
+  "removed": [
+    "260.3",
+    "260.4",
+    "261.7"
+  ],
+  "renamed": {},
+  "warnings": [],
+  "checks": {
+    "slides": [
+      "s:259",
+      "s:256",
+      "s:257",
+      "s:263",
+      "s:264",
+      "s:258",
+      "s:260",
+      "s:261",
+      "s:262"
+    ],
+    "affects": {
+      "L15": [],
+      "L14": []
+    },
+    "overflows": [],
+    "off_slide": [
+      {
+        "shape": "261.12",
+        "past": 11.61,
+        "rows_past": [
+          5,
+          5
+        ],
+        "rows_fit": 4
+      }
+    ],
+    "rows_note": "rows_past: a table's rows grow to fit their text and PowerPoint cuts off what passes the slide's bottom; keep rows_fit rows and move the rest to a table on the next slide, or shorten the text",
+    "empty_placeholders": [
+      {
+        "shape": "257.3",
+        "type": "content",
+        "idx": 1
+      }
+    ],
+    "empty_placeholders_note": "empty_placeholders: PowerPoint shows 'Click to add ...' in an empty one while editing (a whitespace-only one shows a stray bullet, in the export too); fill them or delete them (ppt_manage_slides delete_empty_placeholders)",
+    "row_slack": [
+      {
+        "shape": "261.12",
+        "rows": [
+          {
+            "row": 4,
+            "h": 102.84,
+            "text": 93.6
+          }
+        ],
+        "fix": {
+          "tool": "ppt_edit_table",
+          "target": "261.12",
+          "action": "fit_rows"
+        }
+      }
+    ],
+    "row_slack_note": "row_slack: table rows stored taller than their text (h, a minimum PowerPoint keeps when text gets shorter: rows copied from a sample keep its height), so gaps differ row to row; fix is the call that sets them to their text's height. Ignore if the heights are meant",
+    "collisions": [
+      {
+        "detail": "text",
+        "shape": "261.12",
+        "other": "261.4",
+        "area": 7151.4
+      },
+      {
+        "detail": "line",
+        "shape": "261.8",
+        "other": "261.3",
+        "crossing": 58.6
+      },
+      {
+        "detail": "line",
+        "shape": "261.8",
+        "other": "261.4",
+        "crossing": 12.38
+      },
+      {
+        "detail": "edge",
+        "shape": "261.6",
+        "other": "261.5",
+        "crossing": 73.33
+      }
+    ],
+    "validate": {
+      "new": [],
+      "fixed": [],
+      "baseline": 0
+    }
+  },
+  "data": {
+    "ops": [
+      {
+        "op": 0,
+        "tool": "ppt_add_slide",
+        "summary": "Added slide s:259 (Two Content)",
+        "created": [
+          "s:259"
+        ],
+        "data": {
+          "content_area": {
+            "x": 66.0,
+            "y": 143.75,
+            "w": 828.0,
+            "h": 342.63
+          },
+          "n": 4,
+          "placeholders": [
+            {
+              "id": "259.2",
+              "type": "title",
+              "box": {
+                "x": 66.0,
+                "y": 28.75,
+                "w": 828.0,
+                "h": 104.38
+              }
+            },
+            {
+              "id": "259.3",
+              "type": "content",
+              "box": {
+                "x": 66.0,
+                "y": 143.75,
+                "w": 408.0,
+                "h": 342.63
+              },
+              "idx": 1,
+              "name": "Content Placeholder 2"
+            },
+            {
+              "id": "259.4",
+              "type": "content",
+              "box": {
+                "x": 486.0,
+                "y": 143.75,
+                "w": 408.0,
+                "h": 342.63
+              },
+              "idx": 2,
+              "name": "Content Placeholder 3"
+            }
+          ],
+          "slide": "s:259"
+        }
+      },
+      {
+        "op": 1,
+        "tool": "ppt_add_slide",
+        "summary": "Added slide s:260 (Two Content)",
+        "created": [
+          "s:260"
+        ],
+        "data": {
+          "content_area": {
+            "x": 66.0,
+            "y": 143.75,
+            "w": 828.0,
+            "h": 342.63
+          },
+          "n": 5,
+          "placeholders": [
+            {
+              "id": "260.2",
+              "type": "title",
+              "box": {
+                "x": 66.0,
+                "y": 28.75,
+                "w": 828.0,
+                "h": 104.38
+              }
+            },
+            {
+              "id": "260.3",
+              "type": "content",
+              "box": {
+                "x": 66.0,
+                "y": 143.75,
+                "w": 408.0,
+                "h": 342.63
+              },
+              "idx": 1,
+              "name": "Content Placeholder 2"
+            },
+            {
+              "id": "260.4",
+              "type": "content",
+              "box": {
+                "x": 486.0,
+                "y": 143.75,
+                "w": 408.0,
+                "h": 342.63
+              },
+              "idx": 2,
+              "name": "Content Placeholder 3"
+            }
+          ],
+          "slide": "s:260"
+        }
+      },
+      {
+        "op": 2,
+        "tool": "ppt_add_slide",
+        "summary": "Added slide s:261 (Title Only)",
+        "created": [
+          "s:261"
+        ],
+        "data": {
+          "content_area": {
+            "x": 66.0,
+            "y": 143.93,
+            "w": 828.0,
+            "h": 367.27
+          },
+          "n": 6,
+          "placeholders": [
+            {
+              "id": "261.2",
+              "type": "title",
+              "box": {
+                "x": 66.0,
+                "y": 28.75,
+                "w": 828.0,
+                "h": 104.38
+              }
+            }
+          ],
+          "slide": "s:261"
+        }
+      },
+      {
+        "op": 3,
+        "tool": "ppt_set_text",
+        "summary": "Set the text of 2 target(s)",
+        "data": {
+          "fits": {}
+        }
+      },
+      {
+        "op": 4,
+        "tool": "ppt_add_shape",
+        "summary": "Added 4 shape(s) to s:261",
+        "created": [
+          "261.3",
+          "261.4",
+          "261.5",
+          "261.6"
+        ],
+        "data": {
+          "heights": {
+            "261.5": {
+              "h": 115.2
+            }
+          },
+          "boxes": {
+            "261.6": {
+              "x": 320.0,
+              "y": 300.0,
+              "w": 160.0,
+              "h": 80.0
+            }
+          }
+        }
+      },
+      {
+        "op": 5,
+        "tool": "ppt_arrange",
+        "summary": "group: 2 shape(s)",
+        "created": [
+          "261.7"
+        ]
+      },
+      {
+        "op": 6,
+        "tool": "ppt_add_connector",
+        "summary": "Added 2 connector(s)",
+        "created": [
+          "261.8",
+          "261.9"
+        ],
+        "data": {
+          "joined": [
+            {
+              "end": "from",
+              "group": "261.7",
+              "shape": "261.4",
+              "connector": "261.8"
+            }
+          ]
+        }
+      },
+      {
+        "op": 7,
+        "tool": "ppt_arrange",
+        "summary": "align: 1 of 2 shape(s) moved, bottom of the shapes",
+        "data": {
+          "moved": [
+            "261.7"
+          ],
+          "boxes": {
+            "261.6": {
+              "x": 320.0,
+              "y": 300.0,
+              "w": 160.0,
+              "h": 80.0
+            },
+            "261.7": {
+              "x": 60.0,
+              "y": 220.0,
+              "w": 160.0,
+              "h": 160.0
+            }
+          }
+        }
+      },
+      {
+        "op": 8,
+        "tool": "ppt_set_shape",
+        "summary": "Changed 2 shape(s)",
+        "unchanged": [
+          {
+            "set": [
+              "fill"
+            ],
+            "targets": [
+              "261.6"
+            ]
+          }
+        ],
+        "data": {
+          "boxes": {
+            "261.6": {
+              "x": 330.0,
+              "y": 300.0,
+              "w": 160.0,
+              "h": 80.0
+            },
+            "261.3": {
+              "x": 60.0,
+              "y": 220.0,
+              "w": 160.0,
+              "h": 60.0
+            }
+          }
+        }
+      },
+      {
+        "op": 9,
+        "tool": "ppt_add_picture",
+        "summary": "Inserted picture 261.10",
+        "created": [
+          "261.10"
+        ],
+        "data": {
+          "address": "261.10",
+          "box": {
+            "x": 66.0,
+            "y": 143.93,
+            "w": 48.0,
+            "h": 24.0
+          },
+          "native_px": [
+            64,
+            32
+          ]
+        }
+      },
+      {
+        "op": 10,
+        "tool": "ppt_add_picture",
+        "summary": "Inserted picture 261.11",
+        "created": [
+          "261.11"
+        ],
+        "data": {
+          "address": "261.11",
+          "box": {
+            "x": 640.0,
+            "y": 420.0,
+            "w": 240.0,
+            "h": 40.0
+          },
+          "native_px": [
+            64,
+            32
+          ]
+        }
+      },
+      {
+        "op": 11,
+        "tool": "ppt_add_table",
+        "summary": "Added a 5x3 table 256.3: it takes 120 pt, 60 pt past the 60 pt box, each row its text's height; continue: true goes on over the next slides",
+        "created": [
+          "256.3"
+        ],
+        "data": {
+          "address": "256.3",
+          "rows": 5,
+          "columns": 3,
+          "style": "Medium Style 2 - Accent 1",
+          "flags": [
+            "first_row",
+            "banded_rows"
+          ],
+          "heights": [
+            24.0,
+            24.0,
+            24.0,
+            24.0,
+            24.0
+          ],
+          "column_labels": [
+            "Depot",
+            "Vans",
+            "Trips a day"
+          ],
+          "row_labels": [
+            "Depot",
+            "Depot 1",
+            "Depot 2",
+            "Depot 3",
+            "Depot 4"
+          ],
+          "cells": [
+            [
+              "Depot",
+              "Vans",
+              "Trips a day"
+            ],
+            [
+              "Depot 1",
+              "10",
+              "123"
+            ],
+            [
+              "Depot 2",
+              "11",
+              "126"
+            ],
+            [
+              "Depot 3",
+              "12",
+              "129"
+            ],
+            [
+              "Depot 4",
+              "13",
+              "132"
+            ]
+          ]
+        }
+      },
+      {
+        "op": 12,
+        "tool": "ppt_add_table",
+        "summary": "Added a 4x2 table 261.12 from d:depots: it takes 115.2 pt of the 200 pt box, each row its text's height (header row 28.8 pt); fill_box: true shares the rest among the body rows",
+        "created": [
+          "261.12"
+        ],
+        "data": {
+          "address": "261.12",
+          "rows": 4,
+          "columns": 2,
+          "style": "Medium Style 2 - Accent 1",
+          "flags": [
+            "first_row",
+            "banded_rows"
+          ],
+          "heights": [
+            28.8,
+            28.8,
+            28.8,
+            28.8
+          ],
+          "column_labels": [
+            "Depot",
+            "Vans"
+          ],
+          "row_labels": [
+            "Depot",
+            "North",
+            "South",
+            "East"
+          ],
+          "cells": [
+            [
+              "Depot",
+              "Vans"
+            ],
+            [
+              "North",
+              "12"
+            ],
+            [
+              "South",
+              "9"
+            ],
+            [
+              "East",
+              "15"
+            ]
+          ],
+          "from": {
+            "source": "d:depots",
+            "doc": null,
+            "version": null,
+            "header_row": 0,
+            "first_row": 1,
+            "columns": [
+              {
+                "col": 0,
+                "column": "Depot",
+                "rows": "1-3"
+              },
+              {
+                "col": 1,
+                "column": "Vans",
+                "rows": "1-3"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "op": 13,
+        "tool": "ppt_edit_table",
+        "summary": "set_flags on table 261.12",
+        "data": {
+          "address": "261.12",
+          "rows": 4,
+          "columns": 2,
+          "style": "Medium Style 2 - Accent 1",
+          "flags": [
+            "first_row"
+          ],
+          "heights": [
+            28.8,
+            28.8,
+            28.8,
+            28.8
+          ],
+          "column_labels": [
+            "Depot",
+            "Vans"
+          ],
+          "row_labels": [
+            "Depot",
+            "North",
+            "South",
+            "East"
+          ],
+          "cells": [
+            [
+              "Depot",
+              "Vans"
+            ],
+            [
+              "North",
+              "12"
+            ],
+            [
+              "South",
+              "9"
+            ],
+            [
+              "East",
+              "15"
+            ]
+          ]
+        }
+      },
+      {
+        "op": 14,
+        "tool": "ppt_edit_table",
+        "summary": "insert_row on table 261.12",
+        "data": {
+          "address": "261.12",
+          "rows": 5,
+          "columns": 2,
+          "style": "Medium Style 2 - Accent 1",
+          "flags": [
+            "first_row"
+          ],
+          "heights": [
+            28.8,
+            28.8,
+            28.8,
+            28.8,
+            28.8
+          ],
+          "column_labels": [
+            "Depot",
+            "Vans"
+          ],
+          "row_labels": [
+            "Depot",
+            "North",
+            "South",
+            "East",
+            ""
+          ],
+          "cells": [
+            [
+              "Depot",
+              "Vans"
+            ],
+            [
+              "North",
+              "12"
+            ],
+            [
+              "South",
+              "9"
+            ],
+            [
+              "East",
+              "15"
+            ],
+            [
+              "",
+              ""
+            ]
+          ]
+        }
+      },
+      {
+        "op": 15,
+        "tool": "ppt_set_text",
+        "summary": "Set the text of 2 target(s)",
+        "data": {
+          "fits": {},
+          "row_changes": {
+            "261.12": [
+              {
+                "row": 4,
+                "height": 158.4,
+                "was": 28.8,
+                "set_by": "cell4,0",
+                "next": 28.8,
+                "cut": 72
+              }
+            ]
+          }
+        }
+      },
+      {
+        "op": 16,
+        "tool": "ppt_edit_table",
+        "summary": "fit_rows on table 261.12: 1 row(s) set to their text's height; frame 144 -> 273.6 pt",
+        "data": {
+          "address": "261.12",
+          "rows": 5,
+          "columns": 2,
+          "style": "Medium Style 2 - Accent 1",
+          "flags": [
+            "first_row"
+          ],
+          "heights": [
+            28.8,
+            28.8,
+            28.8,
+            28.8,
+            158.4
+          ],
+          "column_labels": [
+            "Depot",
+            "Vans"
+          ],
+          "row_labels": [
+            "Depot",
+            "North",
+            "South",
+            "East",
+            "Depot north opens an hour earlier from April, so its first tour leaves before seven"
+          ],
+          "cells": [
+            [
+              "Depot",
+              "Vans"
+            ],
+            [
+              "North",
+              "12"
+            ],
+            [
+              "South",
+              "9"
+            ],
+            [
+              "East",
+              "15"
+            ],
+            [
+              "Depot north opens an hour earlier from April, so its first tour leaves before seven",
+              "7"
+            ]
+          ],
+          "fit": [
+            {
+              "row": 4,
+              "from": 28.8,
+              "to": 158.4
+            }
+          ],
+          "frame_h": {
+            "from": 144.0,
+            "to": 273.6
+          }
+        }
+      },
+      {
+        "op": 17,
+        "tool": "ppt_format_text",
+        "summary": "Formatted 2 target(s)"
+      },
+      {
+        "op": 18,
+        "tool": "ppt_comments",
+        "summary": "add: 1 comment(s)",
+        "created": [
+          "c:78B33D77"
+        ]
+      },
+      {
+        "op": 19,
+        "tool": "set_properties",
+        "summary": "Set the deck's properties",
+        "data": {
+          "title": "Depots 2026",
+          "author": null,
+          "language": "en-US",
+          "cleared": [
+            "core"
+          ]
+        }
+      },
+      {
+        "op": 20,
+        "tool": "edit_smartart",
+        "summary": "add_node on SmartArt 258.3",
+        "data": {
+          "nodes": [
+            {
+              "n": 0,
+              "text": "Plan",
+              "level": 0
+            },
+            {
+              "n": 1,
+              "text": "Build",
+              "level": 0
+            },
+            {
+              "n": 2,
+              "text": "Ship",
+              "level": 0
+            },
+            {
+              "n": 3,
+              "text": "Review",
+              "level": 0
+            }
+          ]
+        }
+      },
+      {
+        "op": 21,
+        "tool": "edit_smartart",
+        "summary": "set_text on SmartArt 258.3",
+        "data": {
+          "nodes": [
+            {
+              "n": 0,
+              "text": "Plans",
+              "level": 0
+            },
+            {
+              "n": 1,
+              "text": "Build",
+              "level": 0
+            },
+            {
+              "n": 2,
+              "text": "Ship",
+              "level": 0
+            },
+            {
+              "n": 3,
+              "text": "Review",
+              "level": 0
+            }
+          ]
+        }
+      },
+      {
+        "op": 22,
+        "tool": "ppt_edit_master",
+        "summary": "Added layout L14 'Depot page'",
+        "created": [
+          "L14"
+        ],
+        "data": {
+          "layout": "L14",
+          "shapes": [
+            {
+              "id": "L14.2",
+              "placeholder": "title"
+            },
+            {
+              "id": "L14.3",
+              "placeholder": "dt"
+            },
+            {
+              "id": "L14.4",
+              "placeholder": "ftr"
+            },
+            {
+              "id": "L14.5",
+              "placeholder": "sldNum"
+            }
+          ],
+          "layouts": [
+            {
+              "id": "L1",
+              "name": "Title Slide",
+              "slides": 0
+            },
+            {
+              "id": "L2",
+              "name": "Title and Content",
+              "slides": 1
+            },
+            {
+              "id": "L3",
+              "name": "Section Header",
+              "slides": 0
+            },
+            {
+              "id": "L4",
+              "name": "Two Content",
+              "slides": 2
+            },
+            {
+              "id": "L5",
+              "name": "Comparison",
+              "slides": 0
+            },
+            {
+              "id": "L6",
+              "name": "Title Only",
+              "slides": 2
+            },
+            {
+              "id": "L7",
+              "name": "Blank",
+              "slides": 0
+            },
+            {
+              "id": "L8",
+              "name": "Content with Caption",
+              "slides": 0
+            },
+            {
+              "id": "L9",
+              "name": "Picture with Caption",
+              "slides": 0
+            },
+            {
+              "id": "L10",
+              "name": "Title and Vertical Text",
+              "slides": 0
+            },
+            {
+              "id": "L11",
+              "name": "Vertical Title and Text",
+              "slides": 0
+            },
+            {
+              "id": "L14",
+              "name": "Depot page",
+              "slides": 0
+            },
+            {
+              "id": "L13",
+              "name": "Authoring Contract Layout",
+              "slides": 1
+            }
+          ]
+        }
+      },
+      {
+        "op": 23,
+        "tool": "ppt_edit_master",
+        "summary": "Duplicated L6 as L15 '1_Title Only'",
+        "created": [
+          "L15"
+        ],
+        "data": {
+          "layout": "L15",
+          "layouts": [
+            {
+              "id": "L1",
+              "name": "Title Slide",
+              "slides": 0
+            },
+            {
+              "id": "L2",
+              "name": "Title and Content",
+              "slides": 1
+            },
+            {
+              "id": "L3",
+              "name": "Section Header",
+              "slides": 0
+            },
+            {
+              "id": "L4",
+              "name": "Two Content",
+              "slides": 2
+            },
+            {
+              "id": "L5",
+              "name": "Comparison",
+              "slides": 0
+            },
+            {
+              "id": "L6",
+              "name": "Title Only",
+              "slides": 2
+            },
+            {
+              "id": "L15",
+              "name": "1_Title Only",
+              "slides": 0
+            },
+            {
+              "id": "L7",
+              "name": "Blank",
+              "slides": 0
+            },
+            {
+              "id": "L8",
+              "name": "Content with Caption",
+              "slides": 0
+            },
+            {
+              "id": "L9",
+              "name": "Picture with Caption",
+              "slides": 0
+            },
+            {
+              "id": "L10",
+              "name": "Title and Vertical Text",
+              "slides": 0
+            },
+            {
+              "id": "L11",
+              "name": "Vertical Title and Text",
+              "slides": 0
+            },
+            {
+              "id": "L14",
+              "name": "Depot page",
+              "slides": 0
+            },
+            {
+              "id": "L13",
+              "name": "Authoring Contract Layout",
+              "slides": 1
+            }
+          ]
+        }
+      },
+      {
+        "op": 24,
+        "tool": "ppt_manage_slides",
+        "summary": "Duplicated s:261 as s:262",
+        "created": [
+          "s:262"
+        ],
+        "data": {
+          "slide": "s:262",
+          "order": [
+            "s:256",
+            "s:257",
+            "s:258",
+            "s:259",
+            "s:260",
+            "s:261",
+            "s:262"
+          ]
+        }
+      },
+      {
+        "op": 25,
+        "tool": "ppt_manage_slides",
+        "summary": "Moved s:259 to 1",
+        "data": {
+          "order": [
+            "s:259",
+            "s:256",
+            "s:257",
+            "s:258",
+            "s:260",
+            "s:261",
+            "s:262"
+          ]
+        }
+      },
+      {
+        "op": 26,
+        "tool": "ppt_manage_slides",
+        "summary": "Deleted 2 empty placeholder(s) on s:260",
+        "data": {
+          "slide": "s:260",
+          "deleted": [
+            "260.3",
+            "260.4"
+          ]
+        }
+      },
+      {
+        "op": 27,
+        "tool": "ppt_arrange",
+        "summary": "grid: 3 shape(s) laid out in the content area",
+        "data": {
+          "area": {
+            "x": 66.0,
+            "y": 143.93,
+            "w": 828.0,
+            "h": 367.27
+          },
+          "boxes": {
+            "261.6": {
+              "x": 66.0,
+              "y": 143.93,
+              "w": 408.0,
+              "h": 177.64
+            },
+            "261.11": {
+              "x": 486.0,
+              "y": 198.74,
+              "w": 408.0,
+              "h": 68.0
+            },
+            "261.12": {
+              "x": 66.0,
+              "y": 333.56,
+              "w": 408.0,
+              "h": 218.04
+            }
+          }
+        }
+      },
+      {
+        "op": 28,
+        "tool": "ppt_arrange",
+        "summary": "ungroup: 1 shape(s)"
+      },
+      {
+        "op": 29,
+        "tool": "ppt_set_shape",
+        "summary": "Nothing changed: 2 shape(s) already have what was given",
+        "unchanged": [
+          {
+            "set": [
+              "fill"
+            ],
+            "targets": [
+              "261.6",
+              "261.3"
+            ]
+          }
+        ],
+        "data": {
+          "boxes": {
+            "261.6": {
+              "x": 66.0,
+              "y": 143.93,
+              "w": 408.0,
+              "h": 177.64
+            },
+            "261.3": {
+              "x": 60.0,
+              "y": 220.0,
+              "w": 160.0,
+              "h": 60.0
+            }
+          }
+        }
+      },
+      {
+        "op": 30,
+        "tool": "ppt_add_table",
+        "summary": "Added a table of 30 rows on 3 slide(s), the header on each: rows 1-11, 12-22, 23-30; new slides s:263, s:264",
+        "created": [
+          "257.4",
+          "s:263",
+          "263.4",
+          "s:264",
+          "264.4"
+        ],
+        "data": {
+          "address": "257.4",
+          "rows": 12,
+          "columns": 3,
+          "style": "Medium Style 2 - Accent 1",
+          "flags": [
+            "first_row",
+            "banded_rows"
+          ],
+          "heights": [
+            28.8,
+            28.8,
+            28.8,
+            28.8,
+            28.8,
+            28.8,
+            28.8,
+            28.8,
+            28.8,
+            28.8,
+            28.8,
+            28.8
+          ],
+          "column_labels": [
+            "Depot",
+            "Vans",
+            "Trips a day"
+          ],
+          "row_labels": [
+            "Depot",
+            "Depot 1",
+            "Depot 2",
+            "Depot 3",
+            "Depot 4",
+            "Depot 5",
+            "Depot 6",
+            "Depot 7",
+            "Depot 8",
+            "Depot 9",
+            "Depot 10",
+            "Depot 11"
+          ],
+          "cells": [
+            [
+              "Depot",
+              "Vans",
+              "Trips a day"
+            ],
+            [
+              "Depot 1",
+              "10",
+              "123"
+            ],
+            [
+              "Depot 2",
+              "11",
+              "126"
+            ],
+            [
+              "Depot 3",
+              "12",
+              "129"
+            ],
+            [
+              "Depot 4",
+              "13",
+              "132"
+            ],
+            [
+              "Depot 5",
+              "14",
+              "135"
+            ],
+            [
+              "Depot 6",
+              "15",
+              "138"
+            ],
+            [
+              "Depot 7",
+              "9",
+              "141"
+            ],
+            [
+              "Depot 8",
+              "10",
+              "144"
+            ],
+            [
+              "Depot 9",
+              "11",
+              "147"
+            ],
+            [
+              "Depot 10",
+              "12",
+              "150"
+            ],
+            [
+              "Depot 11",
+              "13",
+              "153"
+            ]
+          ],
+          "pages": [
+            {
+              "slide": "s:257",
+              "table": "257.4",
+              "rows": "1-11",
+              "h": 345.6
+            },
+            {
+              "slide": "s:263",
+              "table": "263.4",
+              "rows": "12-22",
+              "h": 345.6
+            },
+            {
+              "slide": "s:264",
+              "table": "264.4",
+              "rows": "23-30",
+              "h": 259.2
+            }
+          ]
+        }
+      },
+      {
+        "op": 31,
+        "tool": "ppt_edit_table",
+        "summary": "insert_column on table 261.12",
+        "data": {
+          "address": "261.12",
+          "rows": 5,
+          "columns": 3,
+          "style": "Medium Style 2 - Accent 1",
+          "flags": [
+            "first_row"
+          ],
+          "heights": [
+            18.7,
+            18.7,
+            18.7,
+            18.7,
+            102.84
+          ],
+          "column_labels": [
+            "",
+            "Depot",
+            "Vans"
+          ],
+          "row_labels": [
+            "",
+            "",
+            "",
+            "",
+            ""
+          ],
+          "cells": [
+            [
+              "",
+              "Depot",
+              "Vans"
+            ],
+            [
+              "",
+              "North",
+              "12"
+            ],
+            [
+              "",
+              "South",
+              "9"
+            ],
+            [
+              "",
+              "East",
+              "15"
+            ],
+            [
+              "",
+              "Depot north opens an hour earlier from April, so its first tour leaves before seven",
+              "7"
+            ]
+          ]
+        }
+      },
+      {
+        "op": 32,
+        "tool": "ppt_add_picture",
+        "summary": "Placed 5 picture(s)",
+        "created": [
+          "261.13",
+          "261.16",
+          "261.19",
+          "261.20"
+        ],
+        "data": {
+          "items": [
+            {
+              "address": "261.13",
+              "tile": "261.14",
+              "icon": "261.15",
+              "box": {
+                "x": 155.4,
+                "y": 364.16,
+                "w": 25.2,
+                "h": 25.2
+              }
+            },
+            {
+              "address": "261.16",
+              "tile": "261.17",
+              "icon": "261.18",
+              "box": {
+                "x": 155.4,
+                "y": 392.96,
+                "w": 25.2,
+                "h": 25.2
+              }
+            },
+            {
+              "address": "261.19",
+              "box": {
+                "x": 159.6,
+                "y": 425.96,
+                "w": 16.8,
+                "h": 16.8
+              }
+            },
+            {
+              "address": "261.20",
+              "box": {
+                "x": 640.0,
+                "y": 20.0,
+                "w": 96.0,
+                "h": 48.0
+              },
+              "native_px": [
+                64,
+                32
+              ]
+            },
+            {
+              "address": "261.11",
+              "box": {
+                "x": 486.0,
+                "y": 198.74,
+                "w": 408.0,
+                "h": 68.0
+              },
+              "native_px": [
+                64,
+                32
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "next_cursor": null,
+  "refs": {
+    "page": "s:259",
+    "vans": "s:261",
+    "north": "261.3",
+    "south": "261.4",
+    "wedge": "261.6",
+    "pair": "261.7",
+    "road": "261.8",
+    "van": "261.11",
+    "fleet": "261.12",
+    "go": "261.13",
+    "stop": "261.19",
+    "go_icon": "261.15",
+    "go_tile": "261.14"
+  }
+}

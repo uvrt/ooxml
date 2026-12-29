@@ -12,6 +12,7 @@
 //! or describe images (their descriptors come from the renderer, as opaque JSON).
 
 use crate::error::{ToolError, TryCall};
+use crate::news::News;
 use crate::unchanged::Unchanged;
 use crate::Data;
 use serde_json::{Map, Value};
@@ -65,6 +66,9 @@ pub struct Done {
     /// What the model is warned of (an argument read otherwise than given);
     /// [`ToolResult::done`] moves them into [`ToolResult::warnings`].
     pub warnings: Vec<String>,
+    /// What of it the caller could not say itself, for a batch's short reply; `None`: the tool
+    /// has no short form of this answer.
+    pub news: Option<Box<News>>,
 }
 
 /// A file a call gives the application, its bytes beside the reply (tool design rule 6:
@@ -102,6 +106,7 @@ impl Done {
             ask: None,
             files: Vec::new(),
             warnings: Vec::new(),
+            news: None,
         }
     }
 
@@ -173,10 +178,27 @@ pub struct AppOnly {
     /// the application's refs of the document follow); empty for any other call.
     pub scoped: Vec<ScopedStep>,
     /// The envelope leaves out the fields that say nothing (the data tools', which name no
-    /// document and change none: round 62, S1): `doc` and `version` when none,
+    /// document and change none: round 62, S1; a batch's short reply): `doc` and `version` when none,
     /// `changed`, `created`, `removed`, `renamed`, `warnings` and `checks` when empty,
     /// `next_cursor` when there is no next page.
     pub lean: bool,
+    /// What the whole reply says of the call where this one is short (a batch's); `None`: it is
+    /// whole.
+    pub whole: Option<Box<Whole>>,
+}
+
+/// A call's summary, and the ids it changed, created and removed, as its whole reply has them: the
+/// application's, whichever reply its model reads.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Whole {
+    /// [`Done::summary`].
+    pub summary: String,
+    /// [`Done::changed`].
+    pub changed: Vec<String>,
+    /// [`Done::created`].
+    pub created: Vec<String>,
+    /// [`Done::removed`].
+    pub removed: Vec<String>,
 }
 
 /// What a scoped undo or redo did to a document's states (ooxml-edit's `ScopedStep`): the

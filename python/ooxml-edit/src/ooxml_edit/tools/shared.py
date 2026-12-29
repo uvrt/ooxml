@@ -662,9 +662,14 @@ SPECS: dict[str, Spec] = {spec.name: spec for spec in [
                             "arguments": free_object("That tool's arguments.")}),
                        "The calls in order, at most {max_batch_ops}; later ops may use "
                        "earlier refs.", min_items=1),
-          "atomic": boolean("All or none.", optional=True)},
+          "atomic": boolean("All or none.", optional=True),
+          "detail": string("full: every op's whole answer. Default short: only what its call did "
+                           "not say (new ids, sizes, faults); an op not listed did as asked.",
+                           enum=["short", "full"], optional=True)},
          documents=_no_documents, mutates=True, strict=False, batchable=False,
          composite=True, role=ANY_ROLE,
+         # Round 83: the deck tools alone have a short form.
+         kind_fields={"detail": ("pptx",)},
          # Round 77: a new slide's placeholders, before the reply that lists their ids.
          kind_descriptions={"ops": {
              "pptx": "The calls in order, at most {max_batch_ops}; later ops may use earlier "

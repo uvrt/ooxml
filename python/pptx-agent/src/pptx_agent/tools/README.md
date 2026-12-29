@@ -178,6 +178,23 @@ kind); `describe` lists each layout's types and idx. One word for several placeh
 none, is refused with the slide's placeholders and their addresses. `$page.2` is a shape by
 id, `$page/notes` the notes. A picture placed in a placeholder keeps its address.
 
+**What a batch tells.** A batch with an op of one of these tools answers with what its calls did not say;
+`detail: "full"` gives every op's whole answer. (The rule, and what your own code reads: ooxml-edit's
+[TOOLS.md](https://github.com/uvrt/ooxml/blob/main/python/ooxml-edit/docs/TOOLS.md), "Refs and batches".)
+
+| Op | What it tells besides new ids, where there is any |
+|---|---|
+| any of them | `unchanged`, the targets that had some of what was given already; `facts`, the values its references wrote |
+| `ppt_add_slide` | without a ref, its placeholders' ids; for each layout used, once in `data.layouts`, the content area and what follows `$page/` (`title`, `1`, `2`) |
+| `ppt_add_table` | `frame_h`, its height, unless it is the box's; `row_h`, or `heights` where the rows differ; `note`, how far it passes its box; its text and size from a `from`; with `continue` its `pages` |
+| `ppt_edit_table`, `ppt_set_text` | `row_changes`; what `fit_rows` set (`fit`); `frame_h` from and to, where rows changed it |
+| `ppt_add_shape`, `ppt_add_connector` | `heights` of `fit_height`, the `boxes` of a `path`, the member of a group an end was `joined` to |
+| `ppt_set_shape`, `ppt_add_picture` | a box that is not as sent; a picture's `native_px` where it is not in its proportions; of `items`, one entry for each with news, by its place in the call (`item`), with the `tile` and `icon` of a group that has no ref |
+| `ppt_arrange` | the `boxes` that moved (`align`, `distribute`, `flow`); a grid's `cell`, `columns` or `rows`, and the boxes of what does not fill its cell; the `area` where the call gave none |
+| `ppt_manage_slides`, `ppt_edit_master` | an import's layout, theme and lost links, the placeholders kept, a new layout's name and `shapes`, the slides `moved` off a deleted one |
+| `edit_smartart`, `set_properties` | the `nodes` after one was added or removed; what `clear` took out (`cleared`) |
+| `ppt_format_text`, `ppt_comments` | nothing of their own |
+
 **Spacing in a review.** A reviewer judging gaps by eye passes the tight ones; `check` with
 `spacing` measures them. `{"doc": "d1", "slides": [1], "spacing": 8}` adds `spacing`, the
 gaps below 8 pt nearest first -- `{"between": ["257.3", "257.4"], "axis": "y", "gap": 4.0}`

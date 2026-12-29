@@ -1,0 +1,49 @@
+{
+  "ok": true,
+  "doc": "d1",
+  "version": 2,
+  "summary": "Ran 1 op(s) as one step: Replaced 1 occurrence(s) in 1 place(s)",
+  "changed": [
+    "257.2"
+  ],
+  "created": [],
+  "removed": [],
+  "renamed": {},
+  "warnings": [
+    "ops[0]: expect not given: read as 'one'"
+  ],
+  "checks": {
+    "slides": [
+      "s:257"
+    ],
+    "overflows": [],
+    "off_slide": [],
+    "empty_placeholders": [
+      {
+        "shape": "257.3",
+        "type": "content",
+        "idx": 1
+      }
+    ],
+    "empty_placeholders_note": "empty_placeholders: PowerPoint shows 'Click to add ...' in an empty one while editing (a whitespace-only one shows a stray bullet, in the export too); fill them or delete them (ppt_manage_slides delete_empty_placeholders)",
+    "collisions": [],
+    "validate": {
+      "new": [],
+      "fixed": [],
+      "baseline": 0
+    }
+  },
+  "data": {
+    "ops": [
+      {
+        "op": 0,
+        "tool": "replace_text",
+        "summary": "Replaced 1 occurrence(s) in 1 place(s)",
+        "data": {
+          "count": 1
+        }
+      }
+    ]
+  },
+  "next_cursor": null
+}

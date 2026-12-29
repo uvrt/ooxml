@@ -20,7 +20,7 @@ from typing import Any
 
 import pytest
 
-from ooxml_edit.tools import Toolbox
+from ooxml_edit.tools import Result, Toolbox, string, tool
 
 from pptx_agent.tools import FORMAT, GROUPS, TOOLS, deck_format
 
@@ -326,3 +326,31 @@ def test_a_sessions_font_folders_reach_an_svg_fallback(monkeypatch):
             return png
 
     assert fallback([str(probe)]) != fallback([])
+
+
+@tool("stamp_depot", "Test only: an application's own tool.", {"depot": string("Its name.")}, documents=())
+def stamp_depot(call, depot):
+    return Result(summary=f"stamped {depot}")
+
+
+def test_a_batch_answered_short_keeps_its_whole_lists_for_the_application():
+    """Round 83: the model reads what its calls did not say; the application's fields say it all, and an op of
+    its own tool, which no batch runs, is answered whole."""
+    ops = [{"tool": "ppt_add_slide", "arguments": {"doc": "d1", "layout": "Title Only", "title": "Depots", "ref": "page"}},
+           {"tool": "ppt_set_text", "arguments": {"doc": "d1", "items": [{"target": "$page/title", "text": "Vans"}]}},
+           {"tool": "stamp_depot", "arguments": {"depot": "North"}}]
+    with Toolbox([*TOOLS, stamp_depot], formats=[FORMAT], groups=GROUPS, workers=0) as box:
+        replies = []
+        for more in ({}, {"detail": "full"}):
+            session = box.session()
+            box.dispatch(session, "new_document", {"kind": "pptx"})
+            replies.append(box.dispatch(session, "batch", {"ops": ops, **more}))
+            assert session.log[-1].summary == replies[0].summary
+    short, whole = replies
+    for field in ("ok", "summary", "created", "changed", "removed", "refs", "warnings", "checks", "touched_by_op"):
+        assert getattr(short, field) == getattr(whole, field), field
+    read = short.to_json()
+    assert read["summary"].startswith("Ran 2 of 3 ops as one step; an op not in data.ops did as asked. Not applied")
+    assert not {"created", "changed", "removed"} & set(read)
+    assert read["data"]["failed"] == [2] and read["data"]["ops"] == whole.data["ops"][2:]
+    assert "call it alone" in read["data"]["ops"][0]["error"]["message"]

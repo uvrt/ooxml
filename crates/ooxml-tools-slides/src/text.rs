@@ -33,6 +33,7 @@ use ooxml_fonts::OfficeTables;
 use ooxml_slides::new_parts::{default_language, notes};
 use ooxml_slides::reshape::with_shape;
 use ooxml_slides::{Deck, PartKind, ShapeId, Sheet};
+use ooxml_tools::news::News;
 use ooxml_tools::written::Written;
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_xml::owned::Owned;
@@ -115,6 +116,7 @@ pub fn set_text(args: &SetText, call: &DeckCall<'_>) -> ToolResult {
     if let Some(Value::Array(said)) = out.as_object_mut().and_then(|o| o.remove("warnings")) {
         warnings.extend(said.iter().filter_map(Value::as_str).map(str::to_owned));
     }
+    done.news = Some(News::default().of(&out, &["fits", "row_changes"]).into());
     done.data = Some(out.into());
     done.warnings = warnings;
     ToolResult::done(done)

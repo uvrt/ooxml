@@ -24,6 +24,7 @@ use ooxml_fonts::OfficeTables;
 use ooxml_slides::new_parts::{default_language, slide as new_slide};
 use ooxml_slides::sample_colours::Sample;
 use ooxml_slides::{comments, reshape, slide_list, Deck, LedgerKey, ShapeIndex, Sheet, SlideEntry};
+use ooxml_tools::news::News;
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, elements, local};
@@ -72,6 +73,7 @@ fn added(args: &AddSlide, call: &DeckCall<'_>) -> Result<Done, ToolError> {
     if let Some(data) = data.as_object_mut() {
         data.insert("slide".into(), Value::from(address));
     }
+    done.news = Some(news::added(args, &data, &done.created).into());
     done.data = Some(data.into());
     Ok(done)
 }
@@ -482,6 +484,7 @@ fn managed(args: &ManageSlides, call: &DeckCall<'_>) -> Result<Done, ToolError> 
             let edited = call.editor()?.run(&edit)?;
             let mut done = Done::new(format!("Moved {address} to {to}"));
             done.changed.push(address);
+            done.news = Some(News::default().into());
             done.data = Some(json!({"order": edited.out.get("order").cloned()}).into());
             Ok(done)
         }
@@ -492,6 +495,7 @@ fn managed(args: &ManageSlides, call: &DeckCall<'_>) -> Result<Done, ToolError> 
             let edited = call.editor()?.run(&edit)?;
             let mut done = Done::new(format!("Deleted {address}"));
             done.removed.push(address);
+            done.news = Some(News::default().into());
             done.data = Some(json!({"order": edited.out.get("order").cloned()}).into());
             Ok(done)
         }
@@ -521,6 +525,7 @@ fn duplicated(args: &ManageSlides, call: &DeckCall<'_>, target: &SlideEntry, add
         done.refs.push((name, copy.clone()));
     }
     done.created.push(copy.clone());
+    done.news = Some(News::made(&done.created).into());
     done.data = Some(json!({"slide": copy, "order": edited.out.get("order").cloned()}).into());
     Ok(done)
 }
@@ -743,6 +748,7 @@ pub use edit_master::edit_master;
 pub(crate) mod empty_placeholders;
 pub mod follow_sample;
 mod import;
+mod news;
 mod set_layout;
 mod set_theme;
 pub use set_theme::set_theme;
