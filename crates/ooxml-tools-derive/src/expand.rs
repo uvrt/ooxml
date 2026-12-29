@@ -42,7 +42,13 @@ pub fn tool_args(input: &DeriveInput) -> syn::Result<TokenStream> {
         readers.push(quote! { #name: ::ooxml_tools::support::field_taken::<#ty>(map, typed, #written, at)? });
         nested.push(quote! { <#ty as ::ooxml_tools::ArgType>::definition_problems() });
     }
-    let tool = match tool_attrs(&input.attrs)? {
+    let attrs = tool_attrs(&input.attrs)?;
+    // (strict decoding alone needs the required properties first)
+    let never_strict = attrs
+        .as_ref()
+        .is_some_and(|a| a.flags.iter().any(|(flag, value)| flag == "strict" && !value));
+    let order = format_ident!("{}", if never_strict { "as_declared" } else { "new" });
+    let tool = match attrs {
         Some(attrs) => tool_impl(ident, &attrs, &readers)?,
         None => TokenStream::new(),
     };
@@ -51,7 +57,7 @@ pub fn tool_args(input: &DeriveInput) -> syn::Result<TokenStream> {
             fn schema() -> ::ooxml_tools::schema::Schema {
                 let properties = [#(#made),*].into_iter().map(|(property, _)| property).collect();
                 ::ooxml_tools::schema::Schema::new(::ooxml_tools::schema::Kind::Object(
-                    ::ooxml_tools::schema::ObjectNode::new(properties),
+                    ::ooxml_tools::schema::ObjectNode::#order(properties),
                 ))
             }
 

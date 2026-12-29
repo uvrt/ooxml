@@ -16,7 +16,7 @@
 //! Must not: check the deck after the edit (the format's checks, [`crate::checks`]) or commit
 //! (its editor does).
 
-use crate::args::{Paragraph, SetText, SetTextItem};
+use crate::args::{Paragraph as GivenParagraph, SetText, SetTextItem};
 use crate::call::{DeckCall, SERVED};
 use crate::checks::Measuring;
 use crate::checks::{fit_json, shape_fit, slide_id_of};
@@ -43,6 +43,7 @@ use ooxml_xml::{Attribute, Element, Node, QName};
 use serde_json::{Map, Value};
 use spec::{write_spec, Spec};
 use std::sync::Arc;
+use styles::{resolved, unused, Paragraph, Styles};
 use table_text::TableText;
 
 pub(crate) mod cells;
@@ -53,6 +54,7 @@ pub(crate) mod links;
 pub mod replace_text;
 pub(crate) mod spec;
 pub(crate) mod steps;
+pub(crate) mod styles;
 pub(crate) mod symbol;
 pub(crate) mod table_text;
 pub(crate) mod told;
@@ -92,7 +94,7 @@ pub fn set_text(args: &SetText, call: &DeckCall<'_>) -> ToolResult {
     let mut warnings = Vec::new();
     let mut items = Vec::new();
     for (index, given) in args.items.iter().enumerate() {
-        match item(call, given, index, &mut warnings) {
+        match item(call, (given, args.styles.as_ref()), index, &mut warnings) {
             Ok(item) => items.push(item),
             Err(error) => return ToolResult::failed(error),
         }
@@ -118,6 +120,8 @@ pub fn set_text(args: &SetText, call: &DeckCall<'_>) -> ToolResult {
     if let Some(Value::Array(said)) = out.as_object_mut().and_then(|o| o.remove("warnings")) {
         warnings.extend(said.iter().filter_map(Value::as_str).map(str::to_owned));
     }
+    let paragraphs = args.items.iter().filter_map(|i| i.paragraphs.as_ref()).flatten();
+    warnings.extend(unused(args.styles.as_ref(), paragraphs));
     done.news = Some(News::default().of(&out, &["fits", "row_changes"]).into());
     done.data = Some(out.into());
     done.warnings = warnings;
@@ -137,9 +141,14 @@ pub(crate) fn waiting_form(tool: &str, form: &str) -> ToolError {
 }
 
 /// An item checked, as 0.1 checks it before resolving its target (`one_text`).
-fn item(call: &DeckCall<'_>, given: &SetTextItem, index: usize, warnings: &mut Vec<String>) -> Result<Item, ToolError> {
+fn item(
+    call: &DeckCall<'_>,
+    (given, styles): (&SetTextItem, Option<&Styles>),
+    index: usize,
+    warnings: &mut Vec<String>,
+) -> Result<Item, ToolError> {
     let field = &format!("items[{index}]");
-    let (text, paragraphs) = given_text(given, call.office, field, warnings)?;
+    let (text, paragraphs) = given_text((given, styles), call.office, field, warnings)?;
     let target = given.target.clone();
     let (head, steps) = target
         .split_once('/')
@@ -291,7 +300,7 @@ fn whole_text_only(call: &DeckCall<'_>, index: usize, target: &str, holder: &str
 
 /// The item's `text` and `paragraphs` as they are written ([`one_text`]); neither is refused.
 fn given_text(
-    given: &SetTextItem,
+    (given, styles): (&SetTextItem, Option<&Styles>),
     office: &Arc<OfficeTables>,
     field: &str,
     warnings: &mut Vec<String>,
@@ -299,7 +308,7 @@ fn given_text(
     let (text, paragraphs) = one_text(
         given.text.as_deref(),
         office,
-        given.paragraphs.as_deref(),
+        (given.paragraphs.as_deref(), styles),
         field,
         warnings,
     )?;
@@ -320,15 +329,14 @@ fn given_text(
 pub(crate) fn one_text(
     text: Option<&str>,
     office: &Arc<OfficeTables>,
-    paragraphs: Option<&[Paragraph]>,
+    (paragraphs, styles): (Option<&[GivenParagraph]>, Option<&Styles>),
     field: &str,
     warnings: &mut Vec<String>,
 ) -> Result<(Option<String>, Option<Vec<Paragraph>>), ToolError> {
     let mut text = text.map(str::to_owned);
-    let mut paragraphs = paragraphs.map(<[Paragraph]>::to_vec);
-    if let Some(given) = paragraphs.as_mut() {
-        symbol::symbol_runs(given, office, field, warnings)?;
-    }
+    let mut paragraphs = paragraphs
+        .map(|given| resolved(given, styles, office, field, warnings))
+        .transpose()?;
     // an empty one beside the other says nothing (0.1's `given_text`)
     if text.is_some() && paragraphs.is_some() {
         if paragraphs.as_ref().is_some_and(Vec::is_empty) {
