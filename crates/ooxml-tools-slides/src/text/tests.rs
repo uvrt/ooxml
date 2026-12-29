@@ -629,3 +629,41 @@ fn a_value_in_a_paragraphs_text_or_a_repeated_run_is_found_in_what_is_written() 
     // "ababab42", a paragraph's end, "42 vans"
     assert_eq!(places, [6, 9]);
 }
+
+/// An item that states the text that is there writes nothing, not even the shape's id; one that
+/// states another format of it does.
+#[test]
+fn an_item_that_states_what_is_there_writes_nothing() {
+    let (deck, _) = table_deck();
+    let found = resolve(&deck, "257.c8060F849-39B1-F422-EA22-77B9CEA0B107", "items[0]").unwrap();
+    let frame = found.element(&deck).unwrap();
+    let body = holder::cell_text_body(cells::table_of(&frame).unwrap(), (1, 0)).unwrap();
+    let said = as_written::Said::read(
+        ooxml_drawingml::text_edit::stated(&body),
+        &ooxml_opc::Relationships::default(),
+    );
+    let mut given: Vec<Paragraph> = said.lines.iter().map(as_written::Line::given).collect();
+    let mut written = || {
+        let (deck, package) = table_deck();
+        let item = Item {
+            cell: Some((1, 0)),
+            shape: "257.c8060F849-39B1-F422-EA22-77B9CEA0B107".into(),
+            spec: Spec::of(Some(&given), None).unwrap(),
+            ..made(
+                "257.c8060F849-39B1-F422-EA22-77B9CEA0B107/cell1,0",
+                &facts::body_text(Some(&body)),
+            )
+        };
+        given[0].align = Some(crate::args::Align::Right);
+        let edit = SetTextEdit {
+            items: std::slice::from_ref(&item),
+            fits: false,
+            measuring: crate::checks::Measuring::at(ooxml_slides_layout::fields::Clock::from_unix(0), repo_office()),
+            language: "en-US",
+        };
+        let mut working = Working::new(deck, SeenIds::opened(package), repo_office_tables());
+        edit.prepare(&mut working).unwrap();
+        working.finish(edit.measuring).unwrap().trees().len()
+    };
+    assert_eq!((written(), written()), (0, 1));
+}

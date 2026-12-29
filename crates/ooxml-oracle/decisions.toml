@@ -395,6 +395,10 @@ id = "max-chars-in-words-2026-12-24"
 reason = "xlsx_read's and xlsx_trace's max_chars say to leave it out for the largest page, not its number (0.1: 'Default and at most 24000', untrue of an application with another Limits.max_result_chars); every other limit an application sets stands in the texts as a place its toolbox fills; main's ruling 2026-12-24 (round 77)"
 
 [[decision]]
+id = "missing-characters-2026-12-29"
+reason = "a deck's check tells the characters the fonts of its texts lack (missing_characters), each once for a font, or once for a script (East Asian, Greek, Cyrillic, complex scripts, emoji: PowerPoint draws them in another font by design), with the place of the first, how many, and what PowerPoint does where that was measured or the fallback's table knows the font it takes; 0.1 said nothing of them. A fact, no fault: not counted in the summary, not among a render's facts, and a changing call tells only one that shows and should not in what it wrote (U+FEFF in Aptos or Arial, a dot; U+200D in Open Sans, which changes the next letter's font). A font answers by its own file or by faces-scripts.bin (signs: soft hyphen, general punctuation, minus, U+FEFF; coverage only), never by its stand-in's. Not looked at: charts, SmartArt, the layout's and master's own texts, notes; round 84, lane chars, main's ruling"
+
+[[decision]]
 id = "missing-face-calibri-2026-12-02"
 reason = "PowerPoint draws a family it does not have in Calibri, under an Aptos theme too (observations/missing-face.json); lane ph4-r1, main's ruling"
 
@@ -413,6 +417,10 @@ reason = "a reference, a source or a read that names a row by a key no row has t
 [[decision]]
 id = "no-bold-fact-2026-12-26"
 reason = "bold text in a face that has no bold of its own is told as no_bold, each face with the shapes and tables it is in: of every shape by check, of the shapes a changing call touched, and in one line of a render's warnings; from what decides how such text is drawn (bold-without-cut-2026-12-25). Not told: a face not known, and one of weight class 600 or more, which looks bold as it is; 0.1 had no such fact; round 80, lane r80-svg-reply, main's ruling"
+
+[[decision]]
+id = "no-room-characters-2026-12-29"
+reason = "a slide's word joiner, zero width space, zero width joiner, zero width no-break space and soft hyphen take no room, and a no-break hyphen is measured and drawn as the font's hyphen, whatever the font holds; U+FEFF in Aptos, Arial, Georgia, Times New Roman and Verdana, which lack it, is 0.6 em, Courier New's dot (powerpoint/observations/no-room.json: Open Sans, Calibri and Aptos, U+FEFF in six fonts more, in PowerPoint for the Mac 16.106; other fonts and Windows are not measured and taken to be the same, without the dot). 0.3.10 and later gave each the font's mean lower-case width, about half an em, where its table lacked it, so check told words cut in two and overflows that PowerPoint has not. Not done yet: a soft hyphen at a line's end is drawn as the hyphen and takes its room (soft_hyphen there); here it takes none. Not changed: Word's drawn text, charts (measured before, chart-name-spaces.json); round 84, lane chars, main's ruling"
 
 [[decision]]
 id = "old-texts-of-copies-2026-12-29"
