@@ -15,6 +15,7 @@
 //! content (the painter's).
 
 use crate::fields::{evaluate, Clock, FieldContext};
+use crate::items::{ink, Rect};
 use crate::laid::KeptLayouts;
 use crate::resolve::template::{ResolvedTemplate, TemplateKind};
 use crate::resolve::{Element, Kind, Layer, ResolvedSlide, ShapeLook, TableLook};
@@ -601,6 +602,26 @@ impl OneTable<'_> {
     pub fn width_of(&self, (row, column): (usize, usize)) -> f64 {
         let span = self.cell((row, column)).map_or(1, |c| c.grid_span);
         self.table.cell_width(column, span) * self.scale.0
+    }
+
+    /// Where the visible lines of the cell's text are, its rows `height` EMU tall together (in the table's
+    /// own space): left, top, right and bottom from the cell's corner, EMU; `None` where it has none, or
+    /// they are turned or in columns.
+    #[must_use]
+    pub fn ink(&self, at: (usize, usize), height: f64) -> Option<Rect> {
+        let text = self.text(at)?;
+        let frame = Transform {
+            extent_width: self.width_of(at),
+            extent_height: height * self.scale.1,
+            ..Transform::default()
+        };
+        let level = text.properties.vert == "horz" && text.properties.columns <= 1;
+        let layout = level.then(|| lay_out(text, &frame, POWERPOINT.layout(), self.measure))?;
+        let [_, seen] = ink(&layout, self.measure)?;
+        let (left, top, right, bottom) = seen?;
+        let (sx, sy) = self.scale;
+        let emu = |px: f64, scale: f64| px_to_emu(px) / if scale == 0.0 { 1.0 } else { scale };
+        Some((emu(left, sx), emu(top, sy), emu(right, sx), emu(bottom, sy)))
     }
 
     /// How much of `text` in the cell keeps it no taller than `height` EMU (in the table's own

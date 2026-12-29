@@ -401,6 +401,7 @@ fn table(v: &J) -> Table {
             bottom: ooutline(x, "bottom"),
             left: ooutline(x, "left"),
             right: ooutline(x, "right"),
+            parts: Vec::new(),
         })
     };
     Table {

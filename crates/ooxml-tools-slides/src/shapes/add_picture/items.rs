@@ -1,9 +1,8 @@
 //! Owns: `ppt_add_picture`'s `items`: where each goes and how large it is. One in a table's cell, or
 //! of a size or with a tile in a box, is an icon ([`crate::shapes::icon`]); in a cell it is bonded to
-//! it (`ooxml_slides::cell_bond`), the table's rows and columns given ids first where another
-//! program wrote none. Any other is placed as a call of that one picture places it.
+//! it ([`CellTable`]). Any other is placed as a call of that one picture places it.
 //!
-//! Must not: lay a table out ([`CellPlaces`]), or make a picture itself.
+//! Must not: lay a table out ([`CellTable`]), or make a picture itself.
 
 use super::{anchor_point, one_of, source_of, Image, PictureEdit, Placing};
 use crate::args::{AddPicture, AddPictureAnchor, AddPictureItem, AddPictureTile};
@@ -14,23 +13,22 @@ use crate::read::sheet::{box_pt, Frame};
 use crate::shapes::arrange::ledger;
 use crate::shapes::frames::whole;
 use crate::shapes::icon::{Colour, Icon, Tile};
-use crate::shapes::{change_properties, change_shape, fill_of, shape_at};
-use crate::tables::cell_places::{extent, margins, room, standing, CellPlaces};
-use crate::tables::with_table;
+use crate::shapes::{change_properties, fill_of, shape_at};
+use crate::tables::cell_places::{extent, margins, room, standing};
+use crate::tables::cell_table::{cells_for, CellTable};
 use crate::targets::ItemOf;
 use crate::text::cells::{cell_step, table_of};
 use crate::text::{resolve_shape_of, text_address, Found};
 use ooxml_base::pyfmt::{fixed6_trimmed, round2};
 use ooxml_drawingml::shape_props::{is_preset, preset_names, set_fill};
-use ooxml_slides::cell_bond::{with_bond, Bonded, CellBond};
+use ooxml_slides::cell_bond::with_bond;
 use ooxml_slides::new_parts::default_language;
 use ooxml_slides::new_shapes::with_shape_added;
-use ooxml_slides::table::{cell_texts, grid_ids, own_cells};
-use ooxml_slides::{ShapeIndex, Sheet, EMU_PER_POINT};
+use ooxml_slides::EMU_PER_POINT;
 use ooxml_slides_layout::items::Rect;
 use ooxml_tools::refs::is_ref_name;
 use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, TryCall, WayOut};
-use ooxml_xml::{Element, Tree};
+use ooxml_xml::Element;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -39,23 +37,13 @@ use std::sync::Arc;
 const WHERE: &str = "tools-slides:add_picture items";
 /// A tile's side for one of its icon's.
 const TILE_FOR_ICON: f64 = 1.5;
-/// How many cells a refusal lists, and how many pictures the reply says the place of.
-const CELLS: usize = 20;
+/// How many pictures the reply says the place of.
 pub(super) const LISTED: usize = 40;
-
-/// A table an icon goes in: its cells on the slide, and its sheet with its rows and columns numbered,
-/// before the icons.
-struct Table {
-    found: Found,
-    places: CellPlaces,
-    tree: Tree,
-    index: Arc<ShapeIndex>,
-}
 
 /// A cell: its table, by its place among those measured, its row and its column.
 type CellAt = (usize, (usize, usize));
 /// The same, with the table.
-type InCell<'t> = (&'t Table, (usize, usize));
+type InCell<'t> = (&'t CellTable, (usize, usize));
 
 /// The pictures of `items` placed.
 ///
@@ -255,7 +243,7 @@ impl DeckEdit for Pictures<'_> {
 /// their rows, the smallest, or as goes into the least of the cells, with its tile.
 fn common_size(items: &[AddPictureItem], cells: &[Option<InCell<'_>>]) -> f64 {
     let sizes = items.iter().zip(cells).filter_map(|(item, cell)| {
-        let (Table { places, .. }, at) = cell.filter(|_| stated(item).is_none())?;
+        let (CellTable { places, .. }, at) = cell.filter(|_| stated(item).is_none())?;
         let (region, tiled) = (places.region(at), item.tile.is_some());
         let room = room(places.rect(&region), tiled) / if tiled { TILE_FOR_ICON } else { 1.0 };
         Some(places.text_size(&region).min(room))
@@ -272,7 +260,7 @@ impl Pictures<'_> {
         &self,
         working: &mut Working,
         (index, item): (usize, &AddPictureItem),
-        tables: &mut Vec<Table>,
+        tables: &mut Vec<CellTable>,
     ) -> Result<Option<CellAt>, ToolError> {
         let Some(target) = item.target.as_deref() else {
             return Ok(None);
@@ -289,23 +277,9 @@ impl Pictures<'_> {
         if let Some(known) = tables.iter().position(|known| known.found == found) {
             return Ok(Some((known, at)));
         }
-        // (a layout's table is not laid out)
-        let on_slide = matches!(found.sheet, Sheet::Slide(_));
-        let places = CellPlaces::of(working, &found, self.measuring)?.filter(|_| on_slide);
         let message = format!("{target} is in no table of a slide");
-        let places = places.ok_or_else(|| refused(message, &["box"]).at("target"))?;
-        change_shape(working, &found.part, &found.local, |frame, _| {
-            with_table(frame, grid_ids::give);
-            Some(())
-        })?;
-        let tree = working.tree(&found.part)?;
-        let index = working.index(&tree);
-        tables.push(Table {
-            found,
-            places,
-            tree,
-            index,
-        });
+        let table = CellTable::of(working, found, self.measuring)?;
+        tables.push(table.ok_or_else(|| refused(message, &["box"]).at("target"))?);
         Ok(Some((tables.len() - 1, at)))
     }
 
@@ -313,16 +287,7 @@ impl Pictures<'_> {
     /// ones first, and the call with the first.
     fn no_cell(&self, index: usize, target: &str, (found, table): (&Found, &Element)) -> ToolError {
         let step = target.split_once('/').map_or("", |(_, step)| step);
-        let of = |what: &str| step.strip_prefix(what).and_then(|at| at.parse::<usize>().ok());
-        let (row, column) = (cell_step(step).map(|(row, _)| row).or(of("row")), of("col"));
-        let cells: Vec<(usize, usize)> = own_cells(table).map(|(at, _)| at).collect();
-        let mut there = cells.clone();
-        there.retain(|(r, c)| row.is_none_or(|row| row == *r) && column.is_none_or(|column| column == *c));
-        let there = if there.is_empty() { cells } else { there };
-        let mut listed: Vec<_> = cell_texts(table, &there).into_iter().zip(there).collect();
-        listed.sort_by_key(|(text, _)| !text.trim().is_empty());
-        let listed = listed.iter().take(CELLS).map(|(_, at)| text_address(found, Some(*at)));
-        let listed: Vec<String> = listed.collect();
+        let listed = cells_for((found, table), step);
         let of = ItemOf {
             tool: self.tool.0,
             arguments: self.tool.1,
@@ -355,7 +320,7 @@ impl Pictures<'_> {
         };
         let icon = item.size.is_some() || item.tile.is_some();
         let (host, rect) = match (cell, &item.target, &item.box_, self.slide) {
-            (Some((Table { found, places, .. }, at)), _, None, _) => {
+            (Some((CellTable { found, places, .. }, at)), _, None, _) => {
                 let (part, sheet) = (found.part.clone(), found.sheet.clone());
                 let key = ledger(found);
                 (Host { part, sheet, key }, places.rect(&places.region(at)))
@@ -393,7 +358,7 @@ impl Pictures<'_> {
         let ids = working.new_shape_ids(&host.key, &host.part, icon.shapes())?;
         let mut made = icon.element(working, &host.part, &ids)?;
         if let Some((table, at)) = cell {
-            made = with_bond(&made, bond(table, at, (anchor, icon.around())).as_ref()).unwrap_or(made);
+            made = with_bond(&made, table.bond(at, (anchor.as_str(), icon.around())).as_ref()).unwrap_or(made);
             let ((w, h), (_, _, cx, cy)) = (extent(rect), icon.around());
             #[allow(clippy::cast_precision_loss, reason = "EMU are far below 2^52")]
             let over = |emu: i64, points: f64| emu as f64 / EMU_PER_POINT > points + 0.05;
@@ -520,19 +485,6 @@ fn tile<'t>(given: &'t AddPictureTile, frame: Frame, language: &'t str) -> Resul
         frame,
         language,
     })
-}
-
-/// What ties an icon in the frame `icon`, at `anchor` of the cell `at` of `table`, to it.
-fn bond(table: &Table, at: (usize, usize), (anchor, icon): (AddPictureAnchor, Frame)) -> Option<CellBond> {
-    let region = table.places.region(at);
-    let cell = Bonded {
-        table: table.found.local.clone(),
-        row: region.top,
-        column: region.left,
-    };
-    let (x, y, _, _) = table.places.rect(&table.places.region((0, 0)));
-    let stand = ((icon.0, icon.1), (whole(x), whole(y)));
-    CellBond::to(&cell, (table.tree.root(), &table.index), anchor.as_str(), stand)
 }
 
 fn points(value: f64) -> String {

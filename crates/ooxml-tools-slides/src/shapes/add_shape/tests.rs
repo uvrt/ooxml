@@ -40,7 +40,7 @@ fn run_on(arguments: Value, part: &str) -> Result<(Value, String), ToolError> {
         measuring: crate::checks::Measuring::at(crate::call::clock_at("2026-01-05T09:00:00Z"), repo_office()),
     };
     let out = edit.prepare(&mut working)?;
-    let trees = working.finish().unwrap().trees();
+    let trees = working.finish(crate::recorder::still()).unwrap().trees();
     let tree = &trees.iter().find(|(name, _)| name == part).unwrap().1;
     Ok((out, String::from_utf8(tree.write()).unwrap()))
 }
@@ -192,7 +192,7 @@ fn fitted(arguments: &Value) -> Result<(Value, String), ToolError> {
         measuring: crate::checks::Measuring::at(crate::call::clock_at("2026-01-05T09:00:00Z"), repo_office()),
     };
     let out = edit.prepare(&mut working)?;
-    let trees = working.finish().unwrap().trees();
+    let trees = working.finish(crate::recorder::still()).unwrap().trees();
     let tree = &trees.iter().find(|(name, _)| name == SLIDE).unwrap().1;
     Ok((out["heights"].clone(), String::from_utf8(tree.write()).unwrap()))
 }

@@ -55,5 +55,6 @@ pub use items::{measured_items, text_inks, Item, ItemKind};
 pub use resolve::template::{resolve_template, ResolvedTemplate, TemplateKind};
 pub use resolve::{
     resolve_shape, resolve_slide, resolve_table, DiagramLook, Element, FillSource, Kind, Layer, OnlyCells, Paint,
-    ResolvedSlide, ShapeLook, SheetContext, SlideContext, TableBorderLook, TableCellLook, TableLook, TableRowLook,
+    PartLine, ResolvedSlide, ShapeLook, SheetContext, SlideContext, TableBorderLook, TableCellLook, TableLook,
+    TableRowLook,
 };

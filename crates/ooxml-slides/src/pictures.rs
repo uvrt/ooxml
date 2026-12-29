@@ -307,6 +307,8 @@ pub fn reimaged(pic: &Element, embed: &str, svg: Option<&str>) -> Option<Element
 /// were pointed at a copy of the original.
 #[derive(Debug, Clone)]
 pub struct Rewritten {
+    /// The part rewritten: only the source related to it.
+    pub media: String,
     /// The package with the part rewritten (and the copy stored and related).
     pub package: Package,
     /// The source part's root with its other references retargeted at the copy, where
@@ -368,6 +370,7 @@ pub fn rewritten_own(
         }
     }
     Ok(Some(Rewritten {
+        media: part.clone(),
         package: package.with_bytes(&part, Arc::clone(data)),
         root: retargeted,
     }))

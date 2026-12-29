@@ -49,7 +49,7 @@ fn run(items: &[Item], fits: bool) -> (Value, Vec<(String, ooxml_xml::Tree)>) {
         language: "en-US",
     };
     let out = edit.prepare(&mut working).unwrap();
-    (out, working.finish().unwrap().trees())
+    (out, working.finish(crate::recorder::still()).unwrap().trees())
 }
 
 fn made(target: &str, text: &str) -> Item {
@@ -101,7 +101,7 @@ fn a_cell_is_written_keeping_its_formatting_and_the_table_stamped() {
         (&row["row"], &row["set_by"], &row["was"]),
         (&json!(1), &json!("cell1,0"), &json!(29.2))
     );
-    let parts = working.finish().unwrap().trees();
+    let parts = working.finish(crate::recorder::still()).unwrap().trees();
     let written = xml(&parts[0].1);
     assert!(
         written.contains(r#"<a:p><a:r><a:rPr lang="nl-BE" dirty="0"/><a:t>Title</a:t></a:r></a:p><a:p><a:r><a:rPr lang="nl-BE" dirty="0"/><a:t>Body text</a:t></a:r></a:p>"#),
@@ -329,7 +329,7 @@ fn run_on(package: &Package, items: &[Item]) -> (Value, crate::edit::Writes) {
         language: "en-US",
     };
     let out = edit.prepare(&mut working).unwrap();
-    (out, working.finish().unwrap())
+    (out, working.finish(crate::recorder::still()).unwrap())
 }
 
 #[test]
