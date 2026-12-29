@@ -27,11 +27,11 @@ const RUN: Order = &[&["rPr"], &["t"]];
 /// `a:fld`'s children.
 const FIELD: Order = &[&["rPr"], &["pPr"], &["t"]];
 /// The members of a paragraph's bullet choice.
-const BULLETS: [&str; 4] = ["buNone", "buChar", "buAutoNum", "buBlip"];
+pub(crate) const BULLETS: [&str; 4] = ["buNone", "buChar", "buAutoNum", "buBlip"];
 /// The members of a body's autofit choice.
 const AUTOFITS: [&str; 3] = ["noAutofit", "normAutofit", "spAutoFit"];
 /// The members of a run's fill choice (`FILL_TAGS`).
-const FILLS: [&str; 6] = ["noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"];
+pub(crate) const FILLS: [&str; 6] = ["noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"];
 /// The officeDocument relationships namespace (`r:id`).
 const R_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 /// EMU per point.
@@ -333,6 +333,21 @@ pub fn map_run_text(run: &mut Owned, mut map: impl FnMut(char) -> Option<char>) 
     run.remove(place);
     run.insert(place, Owned::like(&like, "t").with_text(&after));
     true
+}
+
+/// `run`'s first character taken out of it, as a run of its own formatted alike; `None` where it has
+/// no more than that one.
+pub fn first_apart(run: &mut Owned) -> Option<Owned> {
+    let text = run.read_child("t").map(|t| ooxml_xml::view::text(&t))?;
+    let rest: String = text.chars().skip(1).collect();
+    let first = text.chars().next().filter(|_| !rest.is_empty())?;
+    let mut apart = run.clone();
+    for (run, text) in [(run, rest), (&mut apart, first.to_string())] {
+        let (at, like) = (run.place("t")?, run.name().clone());
+        run.remove(at);
+        run.insert(at, Owned::like(&like, "t").with_text(&text));
+    }
+    Some(apart)
 }
 
 /// The faces a run's properties type for its text, taken out: `a:latin`, `a:ea` and `a:cs`
