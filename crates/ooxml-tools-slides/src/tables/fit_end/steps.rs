@@ -233,8 +233,9 @@ mod tests {
             }
         }
 
-        fn table<'f>(&mut self, measure: &'f dyn DrawingMeasure) -> OneTable<'f> {
-            let (columns, rows) = (1 + self.below(3), 2 + self.below(3));
+        /// A table of up to `columns` columns.
+        fn table<'f>(&mut self, columns: usize, measure: &'f dyn DrawingMeasure) -> OneTable<'f> {
+            let (columns, rows) = (1 + self.below(columns), 2 + self.below(3));
             let least = 9.0 + self.below(6) as f64;
             let mut cells: Vec<Vec<TableCell>> = (0..rows)
                 .map(|_| (0..columns).map(|_| self.cell(least)).collect())
@@ -262,12 +263,18 @@ mod tests {
         let mut drawn = Drawn(0x00C0_FFEE);
         let (mut smaller, mut none, mut uneven) = (0, 0, 0);
         for nth in 0..60 {
-            let tables = [drawn.table(&measure)];
+            // (every other table has one column: a cell that grows then makes it taller)
+            let tables = [drawn.table(1 + nth % 2 * 2, &measure)];
             let rows = vec![None; tables[0].table.rows.len()];
             let heights: Vec<i64> = every_step(&tables, 8.0)
                 .map(|less| tried(&tables, less, &rows, Some(0)).past)
                 .collect();
-            let room = heights[drawn.below(heights.len())] - drawn.below(3) as i64 * 40_000;
+            // the room of a step that a later one runs past, where there is one: there halving can miss it
+            let taller_later = |step: &usize| heights[*step..].iter().any(|later| *later > heights[*step] + TOLERANCE);
+            let room = match (0..heights.len()).find(taller_later) {
+                Some(step) => heights[step],
+                None => heights[drawn.below(heights.len())] - drawn.below(3) as i64 * 40_000,
+            };
             let fits = |height: &i64| *height <= room + TOLERANCE;
             let largest = heights.iter().position(fits);
             let found = fit(&tables, &rows, Some(room), 8.0);
