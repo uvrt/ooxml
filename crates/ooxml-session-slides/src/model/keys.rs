@@ -4,13 +4,13 @@
 //!
 //! Must not: apply a change.
 
-use super::{DeckChange, DeckKey, Landing};
+use super::{DeckChange, DeckKey, Landing, Merge};
 use ooxml_opc::name::normalize;
 use ooxml_opc::{Package, Relationships};
 use ooxml_session::{PartChange, PartContent};
 use ooxml_slides::cell_bond::{bonds_on, CellBond};
 use ooxml_store::KeySet;
-use ooxml_xml::Tree;
+use ooxml_xml::{Limits, Tree};
 
 /// The parts of `package` named with `extension` ([`DeckKey::Named`]).
 pub(super) fn named(package: &Package, extension: &str) -> Vec<String> {
@@ -94,7 +94,7 @@ pub(super) fn referenced(change: &DeckChange, into: &mut KeySet<DeckKey>) {
         DeckChange::Part(PartChange::Put { part, content }) => match content {
             PartContent::Tree(tree) => relates(part, None, Some(tree)),
             PartContent::Bytes(bytes) => {
-                if let Ok(tree) = ooxml_xml::parse(bytes, &XmlLimits::default()) {
+                if let Ok(tree) = ooxml_xml::parse(bytes, &Limits::default()) {
                     relates(part, None, Some(&tree));
                 }
             }

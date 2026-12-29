@@ -26,7 +26,7 @@ use ooxml_slides::comments::merge::{authors_merged, merged, Kind, Renames};
 use ooxml_slides::given::Given;
 use ooxml_slides::{LedgerKey, Seen, SeenIds};
 use ooxml_store::{DocModel, First, KeySet, Store};
-use ooxml_xml::{Limits as XmlLimits, Patch, PatchError, Tree};
+use ooxml_xml::{Patch, PatchError, Tree};
 use std::sync::Arc;
 
 mod keys;
