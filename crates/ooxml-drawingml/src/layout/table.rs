@@ -99,35 +99,48 @@ impl TableNeeds {
     /// `table`'s, its text laid out by `rules`.
     #[must_use]
     pub fn of(table: &Table, rules: LayoutRules, measure: &dyn DrawingMeasure, group_scale: (f64, f64)) -> Self {
+        let rows = table.rows.iter().enumerate();
+        let places = rows.flat_map(|(r, row)| (0..row.cells.len()).map(move |c| (r, c)));
+        TableNeeds {
+            cells: places
+                .filter_map(|at| CellNeed::of(table, at, rules, measure, group_scale))
+                .collect(),
+        }
+    }
+
+    /// [`TableNeeds::of`] as far as its rows' [`heights`](Self::heights) depend on it, where `most` is
+    /// what the same table with larger text needs: never less, as a line holds no less of a smaller text.
+    /// Of the cells of one row only those that can be its tallest are laid out, the one that was tallest
+    /// first.
+    #[must_use]
+    pub fn of_tallest(
+        table: &Table,
+        rules: LayoutRules,
+        measure: &dyn DrawingMeasure,
+        group_scale: (f64, f64),
+        most: &TableNeeds,
+    ) -> Self {
+        let mut order: Vec<&CellNeed> = most.cells.iter().collect();
+        order.sort_by(|a, b| b.height.total_cmp(&a.height));
+        let mut tallest = vec![0.0_f64; table.rows.len()];
         let mut cells = Vec::new();
-        for (r, row) in table.rows.iter().enumerate() {
-            for (c, cell) in row.cells.iter().enumerate() {
-                let Some(body) = &cell.text else { continue };
-                if cell.h_merge || cell.v_merge || c >= table.columns.len() {
-                    continue;
+        for cell in order {
+            let Some(row) = tallest.get_mut(cell.row) else {
+                continue;
+            };
+            // (a cell over several rows counts against what they are together: it is always laid out)
+            if cell.rows == 1 && cell.height <= *row {
+                continue;
+            }
+            let need = CellNeed::of(table, (cell.row, cell.column), rules, measure, group_scale);
+            if let Some(need) = need {
+                if need.rows == 1 {
+                    *row = row.max(need.height);
                 }
-                let width = table.cell_width(c, cell.grid_span);
-                let mut words = Vec::new();
-                let text = with_empty_lines(body);
-                let rows = usize::try_from(cell.row_span).unwrap_or(1).max(1);
-                // turned text runs along the stated height, and needs it
-                let along = if text.properties.vert == "horz" {
-                    0.0
-                } else {
-                    table.rows.iter().skip(r).take(rows).map(|row| row.height).sum()
-                };
-                let height = needed(&text, width, along, rules, measure, group_scale, &mut words);
-                if let Some(height) = height.or((along > 0.0).then_some(along)) {
-                    cells.push(CellNeed {
-                        row: r,
-                        column: c,
-                        rows,
-                        height,
-                        words,
-                    });
-                }
+                cells.push(need);
             }
         }
+        cells.sort_by_key(|cell| (cell.row, cell.column));
         TableNeeds { cells }
     }
 
@@ -175,6 +188,39 @@ impl TableNeeds {
 }
 
 impl CellNeed {
+    /// What the cell at `(row, column)` needs; `None` where another cell's merge covers it.
+    fn of(
+        table: &Table,
+        (row, column): (usize, usize),
+        rules: LayoutRules,
+        measure: &dyn DrawingMeasure,
+        group_scale: (f64, f64),
+    ) -> Option<CellNeed> {
+        let cell = table.rows.get(row)?.cells.get(column)?;
+        let body = cell.text.as_ref()?;
+        if cell.h_merge || cell.v_merge || column >= table.columns.len() {
+            return None;
+        }
+        let width = table.cell_width(column, cell.grid_span);
+        let mut words = Vec::new();
+        let text = with_empty_lines(body);
+        let rows = usize::try_from(cell.row_span).unwrap_or(1).max(1);
+        // turned text runs along the stated height, and needs it
+        let along = if text.properties.vert == "horz" {
+            0.0
+        } else {
+            table.rows.iter().skip(row).take(rows).map(|row| row.height).sum()
+        };
+        let height = needed(&text, width, along, rules, measure, group_scale, &mut words);
+        Some(CellNeed {
+            row,
+            column,
+            rows,
+            height: height.or((along > 0.0).then_some(along))?,
+            words,
+        })
+    }
+
     /// The last row it stands in, in a table of `rows`.
     fn last(&self, rows: usize) -> usize {
         (self.row + self.rows).min(rows).saturating_sub(1)
