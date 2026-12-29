@@ -21,7 +21,7 @@ arrow-schema.workspace = true
 ooxml-base.workspace = true
 ooxml-store.workspace = true
 ooxml-session.workspace = true
-ooxml-host.workspace = true
+ooxml-host = { workspace = true, features = ["slides", "word", "sheets"] }
 ooxml-session-word.workspace = true
 ooxml-session-slides.workspace = true
 ooxml-session-sheets.workspace = true
