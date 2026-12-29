@@ -80,6 +80,9 @@ fn an_image_is_as_large_as_it_says_and_fitted() {
         <image href='photo' width='100' height='100' preserveAspectRatio='xMinYMid slice'/> => photo 0 0 100 100 cut 0 0 50 0
         <image href='photo' width='100' height='100' style='object-fit:cover'/> => photo 0 0 100 100 cut 25 0 25 0");
     assert_eq!(read("<image href='b1' x='1e9'/>"), FAR);
+    // (a text that its group places so far out is not made either)
+    let far = design("<g transform='scale(1 1e9)' style='display:flex'><text>a</text></g>");
+    assert!(far.items.is_empty() && far.notes.iter().any(|n| n.what == FAR && n.missing));
 }
 
 /// Half a turn shows, unlike a rectangle's.

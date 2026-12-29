@@ -593,7 +593,7 @@ impl Reader<'_, '_> {
             _ if drawn.get("fill") == Some("none") => "arrow",
             _ => "triangle",
         };
-        let number = |name: &str| marker.get(name).and_then(|v| v.parse::<f64>().ok());
+        let number = |name: &str| marker.get(name)?.parse::<f64>().ok().filter(|v| v.is_finite());
         let unit = if marker.get("markerUnits") == Some("userSpaceOnUse") {
             1.0
         } else {

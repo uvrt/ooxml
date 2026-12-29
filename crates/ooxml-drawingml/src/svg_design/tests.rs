@@ -262,6 +262,9 @@ fn outlines_have_dashes_ends_and_arrowheads() {
     let dots = "<path d='M0 0H90L50 9' fill='none' stroke='red' stroke-width='3' stroke-dasharray='0 6' stroke-linecap='round'/>";
     let dots = shape(dots).stroke.unwrap();
     assert_eq!((dots.dash, dots.cap), (dash("sysDot"), Some("rnd")));
+    // (what is no number says nothing)
+    let odd = "<marker id='n' refX='NaN'><path d='M0 0h9'/></marker><line x2='9' stroke='red' marker-end='url(#n)'/>";
+    assert!(matches!(shape(odd).form, Form::Line(_, (x, _)) if x.is_finite()));
 }
 
 #[test]
