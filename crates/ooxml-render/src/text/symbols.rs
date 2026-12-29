@@ -89,8 +89,7 @@ pub(super) fn symbol_pieces<'a>(
 
 /// Whether a character of `script` is a symbol another face draws than the one the layout
 /// measured it in -- `fallback` where the run's own face `own` lacks it --: the drawing has
-/// neither that face nor one with its advances. The letters of a script flow as text does, and so
-/// does what is measured by a guess, in a face nothing is known of.
+/// neither that face nor one with its advances. The letters of a script flow as text does.
 pub(super) fn stand_in(
     script: Option<FallbackScript>,
     fallback: Option<&str>,

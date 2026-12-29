@@ -1,5 +1,5 @@
 {
- "_about": "How far apart, how large and how high PowerPoint draws symbols (round 83, decision symbol-widths-2026-12-29), read from its window at 100 % (two pixels a point): * ``symbols``: a row of three of each symbol at 40 pt after an H: the distance from one to the next, the ink's width and height, and where it begins and ends above the baseline, all in em. Wingdings, Wingdings 2 and 3, Webdings and Symbol through ``a:sym``, and symbols Open Sans and Calibri lack, which the Mac draws in Segoe UI Symbol, Cambria Math and Times New Roman. * ``counts``: 1, 4, 9 and 18 Wingdings squares, a run each, and a letter after them, at 12 and 18 pt: the distance, the square's width, where the last ends and where the letter begins, points. * ``meeting``: five of each block element and box drawing character in a row, in four faces: which make one stretch of ink, and which stand apart. Made-up decks from the frozen ``sample.pptx``; three green squares on each slide say where it is in the window. Writes ``observations/symbol-widths.json``. python crates/ooxml-oracle/powerpoint/probes/symbol_widths_probe.py Regenerate with the probe.",
+ "_about": "How far apart, how large and how high PowerPoint draws symbols (round 83, decision symbol-widths-2026-12-29), read from its window at 100 % (two pixels a point): * ``symbols``: a row of three of each symbol at 40 pt after an H: the distance from one to the next, the ink's width and height, and where it begins and ends above the baseline, all in em. Wingdings, Wingdings 2 and 3, Webdings and Symbol through ``a:sym``, and symbols Open Sans and Calibri lack, which the Mac draws in Segoe UI Symbol, Cambria Math and Times New Roman. * ``counts``: 1, 4, 9 and 18 Wingdings squares, a run each, and a letter after them, at 12 and 18 pt: the distance, the square's width, where the last ends and where the letter begins, points. * ``meeting``: five of each block element and box drawing character in a row, in four faces: which make one stretch of ink, and which stand apart. * ``unknown_font``: a text of Cyrillic, of Greek, of symbols, of a mix and of Latin between two H at 24 pt, in two fonts PowerPoint does not have and in Calibri: the text's width, em. Made-up decks from the frozen ``sample.pptx``; three green squares on each slide say where it is in the window. Writes ``observations/symbol-widths.json``. python crates/ooxml-oracle/powerpoint/probes/symbol_widths_probe.py Regenerate with the probe.",
  "decision": "symbol-widths-2026-12-29",
  "platform": "PowerPoint for the Mac; Windows PowerPoint is not measured",
  "powerpoint": "16.106",
@@ -450,6 +450,38 @@
   "Aptos": {
    "one": "█▉▒▓▀▄▆─━═┼┬▬",
    "apart": "▌▐░▁│┃║╬┌┐└┘├┤╱╭■"
+  }
+ },
+ "unknown_font": {
+  "ж": {
+   "Calibri": 0.689,
+   "Inter": 0.689,
+   "Nosuch Sans": 0.689
+  },
+  "Жаба и щит": {
+   "Calibri": 4.939,
+   "Inter": 4.939,
+   "Nosuch Sans": 4.939
+  },
+  "λόγος αβδ": {
+   "Calibri": 4.21,
+   "Inter": 4.21,
+   "Nosuch Sans": 4.21
+  },
+  "⇒★✓■●→": {
+   "Calibri": 4.564,
+   "Inter": 4.564,
+   "Nosuch Sans": 4.564
+  },
+  "5 ★ из 5": {
+   "Calibri": 3.481,
+   "Inter": 3.481,
+   "Nosuch Sans": 3.481
+  },
+  "naïve": {
+   "Calibri": 2.169,
+   "Inter": 2.169,
+   "Nosuch Sans": 2.169
   }
  }
 }

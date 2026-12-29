@@ -355,8 +355,9 @@ fn symbols_the_face_lacks_stand_as_measured() {
 }
 
 /// A symbol an absent face has of its own (Aptos' →, 0.6 em, drawn by Carlito's of 0.905) stands on
-/// that face's advance, and the words beside it where Aptos' letters stand. One in a face nothing
-/// is known of (Inter), whose width is a guess, flows with its words.
+/// that face's advance, and the words beside it where Aptos' letters stand. In a font nothing is
+/// known of (Inter) symbols stand as in Calibri, which stands in for it: → flows, Carlito's is as
+/// wide, and ★ stands on Segoe UI Symbol's advance.
 #[test]
 fn a_symbol_of_an_absent_face_stands_on_its_advance() {
     let set = |family: &str| {
@@ -378,6 +379,10 @@ fn a_symbol_of_an_absent_face_stands_on_its_advance() {
     );
     let inter = set("Inter");
     assert_eq!((inter.len(), inter[0].text.as_str()), (1, "go → on"));
+    let mut stars = run("★★", 30.0);
+    stars.properties.font_family = Some("Inter".into());
+    let drawn = middles(&spans(&SLIDE.svg(paragraph("l", vec![stars, run(" 5", 30.0)]))));
+    assert!((drawn[1].0 - 1.5 * STAR * 40.0).abs() < 0.03, "{drawn:?}");
 }
 
 /// An italic run in a face without an italic is drawn slanted, a text of its own for each piece: a

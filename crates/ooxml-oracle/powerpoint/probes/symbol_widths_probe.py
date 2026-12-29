@@ -10,6 +10,8 @@ symbol-widths-2026-12-29), read from its window at 100 % (two pixels a point):
   18 pt: the distance, the square's width, where the last ends and where the letter begins, points.
 * ``meeting``: five of each block element and box drawing character in a row, in four faces:
   which make one stretch of ink, and which stand apart.
+* ``unknown_font``: a text of Cyrillic, of Greek, of symbols, of a mix and of Latin between two H
+  at 24 pt, in two fonts PowerPoint does not have and in Calibri: the text's width, em.
 
 Made-up decks from the frozen ``sample.pptx``; three green squares on each slide say where it is
 in the window. Writes ``observations/symbol-widths.json``.
@@ -40,6 +42,8 @@ SYMBOLS = {"Wingdings": (0x6E, 0x6C, 0xA7, 0x6F, 0xA8, 0x71, 0x75, 0x76, 0xFC, 0
 LACKED = {"Open Sans": "⇒✓★■●→▲", "Calibri": "⇒✓★"}
 MEETING = "█▉▌▐░▒▓▀▄▁▆─━═│┃║┼╬┌┐└┘├┤┬╱╭■▬"
 FACES = ("Calibri", "Open Sans", "Arial", "Aptos")
+UNKNOWN = ("Calibri", "Inter", "Nosuch Sans")
+TEXTS = ("ж", "Жаба и щит", "λόγος αβδ", "⇒★✓■●→", "5 ★ из 5", "naïve")
 COUNTS = [(size, x, n) for size, x in ((12, 12), (18, 300)) for n in (1, 4, 9, 18)]
 #: Where the green squares stand, points.
 MARKS = ((2, 2), (800, 2), (2, 525))
@@ -167,6 +171,19 @@ def meeting(ppt) -> dict[str, dict]:
     return out
 
 
+def unknown_font(ppt) -> dict[str, dict[str, float]]:
+    cases = [(face, text) for text in TEXTS for face in UNKNOWN]
+    h = run("H", 24)
+    boxes = [box(i, *place(i), h + run(text, 24, face, RED) + h) for i, (face, text) in enumerate(cases)]
+    screen, out = shown(ppt, "unknown-font", boxes), {}
+    for i, (face, text) in enumerate(cases):
+        letters = screen.stretches(screen.part(screen.blue, *place(i), WIDTH - 8, HEIGHT - 2).max(0))
+        # from the one H to the other: the first's advance, then the text's
+        assert len(letters) == 2, (face, text, letters)
+        out.setdefault(text, {})[face] = round((letters[1][0] - letters[0][0]) / screen.scale / 24 - H, 3)
+    return out
+
+
 def shown(ppt, name: str, boxes: list[str]) -> Screen:
     shot = ppt.capture_window(WINDOW, slide(boxes), name=f"symbol-widths-{name}")
     if not shot:
@@ -177,7 +194,8 @@ def shown(ppt, name: str, boxes: list[str]) -> Screen:
 def main() -> int:
     with oracle.session() as ppt:
         ppt.launch("en_US", "en-US")
-        found = {"symbols": symbols(ppt), "counts": counts(ppt), "meeting": meeting(ppt)}
+        found = {"symbols": symbols(ppt), "counts": counts(ppt), "meeting": meeting(ppt),
+                 "unknown_font": unknown_font(ppt)}
     version = __import__("plistlib").loads(tp.APP.read_bytes()).get("CFBundleShortVersionString")
     record = {"_about": " ".join(__doc__.split()) + " Regenerate with the probe.", "decision": "symbol-widths-2026-12-29",
               "platform": "PowerPoint for the Mac; Windows PowerPoint is not measured", "powerpoint": version,
