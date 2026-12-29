@@ -17,7 +17,7 @@ use super::Dims;
 use crate::drawable::{RunProperties, TextBody};
 use crate::units::PX_PER_PT;
 use ooxml_text::script::{is_cjk, HangingMarks};
-use ooxml_text::{wrap, DrawRun, DrawingMeasure, Faces, Setting, Style};
+use ooxml_text::{wrap, Advances, DrawRun, DrawingMeasure, Faces, Setting, Style};
 
 /// The cell a stacked character takes, as a share of its face's ascender and descender.
 pub const STACKED_CELL: f64 = 7.0 / 6.0;
@@ -194,6 +194,7 @@ pub fn stack(body: &TextBody, d: Dims, scale: f64, m: &dyn DrawingMeasure) -> St
                 // (stacked letters gain no spacing: text-spacing.json, wordArtVert@600)
                 setting: Setting {
                     spacing: 0.0,
+                    advances: Advances::Fluid,
                     ..setting(&r.properties, size_or(&r.properties, default) * scale)
                 },
                 // unmeasured for stacked (vertical) text: nothing hangs, as before

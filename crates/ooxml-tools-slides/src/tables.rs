@@ -4,13 +4,14 @@
 //! found in the deck ([`style_id`]), a table as the reply reads it ([`table_json`]), the
 //! size limits ([`MAX_ROWS`], [`MAX_COLUMNS`], [`MAX_CELLS`]), a placed table's rows
 //! set to their text's height ([`fit_rows`]), and where its cells stand on the slide
-//! ([`cell_places`]).
+//! ([`cell_places`]), with what ties a shape to one ([`cell_table`]).
 //!
 //! Must not: lay a row out (ooxml-slides-layout's, through [`crate::checks::table_text_heights`]),
 //! or know a table's XML beyond `ooxml_slides::table` and `ooxml_slides::new_shapes`.
 
 mod add_table;
 pub(crate) mod cell_places;
+pub(crate) mod cell_table;
 mod continued;
 mod edit_table;
 mod fit_end;

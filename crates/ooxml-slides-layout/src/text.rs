@@ -23,7 +23,7 @@ use ooxml_colour::{ColourContext, SourceColour};
 use ooxml_drawingml::drawable::{self, Colour, Hyperlink};
 use ooxml_drawingml::read::theme::FontScheme;
 use ooxml_drawingml::text::{
-    Autofit, BodyProperties, Bullet, Capitals, ListStyle, ParagraphProperties, RunProperties, Spacing, TextBody,
+    Autofit, BodyProperties, Bullet, Capitals, Kern, ListStyle, ParagraphProperties, RunProperties, Spacing, TextBody,
     TextFill,
 };
 use ooxml_fonts::symbols::symbol_face;
@@ -258,6 +258,8 @@ pub struct RunSources {
     pub size: Option<Source>,
     /// The character spacing.
     pub spacing: Option<Source>,
+    /// The size its letters are kerned from.
+    pub kern: Option<Source>,
     /// Whether it is shown in capitals.
     pub capitals: Option<Source>,
     /// The Latin face.
@@ -549,6 +551,14 @@ fn capitals(stated: Option<Capitals>, family: Option<&str>) -> Capitals {
     }
 }
 
+/// The outline of letters `m` states: none of no width, or of a colour that names nothing.
+fn outline(m: &RunProperties, at: &Resolving<'_>) -> Option<drawable::TextOutline> {
+    Some(drawable::TextOutline {
+        width: m.outline_width.filter(|w| *w != 0.0)?,
+        colour: colour(at, m.outline_colour.as_ref())?,
+    })
+}
+
 /// A run's properties over `defaults` (its paragraph's `defRPr` first, then each level
 /// style's, each with whether its decorations reach the run), with where each comes from.
 fn run(
@@ -576,6 +586,7 @@ fn run(
         under!(
             size,
             spacing,
+            kern,
             capitals,
             latin,
             east_asian,
@@ -596,12 +607,7 @@ fn run(
             from.outline = Some(source);
         }
     }
-    let outline = m.outline_width.filter(|w| *w != 0.0).and_then(|width| {
-        Some(drawable::TextOutline {
-            width,
-            colour: colour(at, m.outline_colour.as_ref())?,
-        })
-    });
+    let outline = outline(&m, at);
     let underline = m.underline.unwrap_or(false);
     let family = typeface(at.fonts, m.latin.as_deref()).or_else(|| body_latin(at));
     let properties = drawable::RunProperties {
@@ -622,6 +628,7 @@ fn run(
         colour: colour(at, m.colour.as_ref()),
         baseline: m.baseline.unwrap_or(0.0),
         spacing: m.spacing.unwrap_or(0.0),
+        kern: Kern::From(m.kern),
         capitals: capitals(m.capitals, family.as_deref()),
         small: false,
         hyperlink: m.hyperlink.as_deref().and_then(|rel| {
