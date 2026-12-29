@@ -5,6 +5,7 @@
 //!
 //! Must not: find a style by name (the deck's `table_styles`), parse a colour, or stamp ids.
 
+use super::edges::Axis;
 use super::FLAGS;
 use ooxml_drawingml::shape_props::{set_fill_in, set_line, Fill, Outline};
 use ooxml_schema::orders::local as schema;
@@ -29,6 +30,15 @@ pub enum Side {
 }
 
 impl Side {
+    /// Whether its edges lie between rows or between columns.
+    #[must_use]
+    pub fn axis(self) -> Axis {
+        match self {
+            Side::Top | Side::Bottom => Axis::Rows,
+            Side::Left | Side::Right => Axis::Columns,
+        }
+    }
+
     /// Its `a:tcPr` line element.
     fn tag(self) -> &'static str {
         match self {
