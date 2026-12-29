@@ -20,7 +20,7 @@ fn patterns() -> &'static Patterns {
         Patterns {
             span: re(r"(</tspan>)?<tspan\b([^>]*)>"),
             place: re(r#" (x|text-anchor)="([^" ]*)[^"]*""#),
-            spacing: re(r#" (letter-spacing="[^"]*"|style="(font-variant-ligatures:normal;)?font-kerning:none")"#),
+            spacing: re(r#" (letter-spacing="[^"]*"|style="(font-variant-ligatures:[a-z]+;)?font-kerning:none")"#),
         }
     })
 }
@@ -30,15 +30,16 @@ fn patterns() -> &'static Patterns {
 pub(crate) fn one_place_a_line(element: &str) -> String {
     let p = patterns();
     let mut open = String::new();
+    let element = p.spacing.replace_all(element, "");
     p.span
-        .replace_all(element, |m: &Captures<'_>| {
-            let says = p.spacing.replace_all(&m[2], "");
+        .replace_all(&element, |m: &Captures<'_>| {
+            let says = &m[2];
             let first = says.contains(" dy=");
             let place = |m: &Captures<'_>| match first {
                 true => format!(" {}=\"{}\"", &m[1], &m[2]),
                 false => String::new(),
             };
-            let says = p.place.replace_all(&says, place).into_owned();
+            let says = p.place.replace_all(says, place).into_owned();
             // (what a span says beside where its line stands)
             let look = says.split_once(" text-anchor=").map_or(says.as_str(), |(_, rest)| {
                 rest.trim_start_matches('"')

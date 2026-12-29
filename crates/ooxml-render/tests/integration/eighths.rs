@@ -258,6 +258,22 @@ fn an_underline_runs_from_the_first_letter_to_the_last() {
     }
 }
 
+/// A text with nothing kerned in it says so once; where a run is kerned, each that is not says it.
+#[test]
+fn unkerned_text_says_so_once() {
+    let words = |kern| svg(&body(PROSE, "l", 18.0, kern, false));
+    assert_eq!(words(UNKERNED).matches("font-kerning:none").count(), 1);
+    assert_eq!(words(KERNED).matches("font-kerning:none").count(), 0);
+    let mut both = body("AVATo ", "l", 18.0, KERNED, false);
+    let mut plain = both.paragraphs[0].runs[0].clone();
+    plain.properties.kern = UNKERNED;
+    both.paragraphs[0].runs.push(plain);
+    let markup = svg(&both);
+    let first = markup.find("AVATo ").unwrap();
+    assert_eq!(markup.matches("font-kerning:none").count(), 1, "{markup}");
+    assert!(!markup[..first].contains("font-kerning"), "{markup}");
+}
+
 /// Text of no slide flows in its face, one `x` a line.
 #[test]
 fn other_text_flows_as_before() {

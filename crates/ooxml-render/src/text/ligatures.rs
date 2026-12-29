@@ -10,7 +10,7 @@
 //! by one).
 
 use crate::rules::DrawingRules;
-use ooxml_scene::markup::{Attr, Element, Value};
+use ooxml_scene::markup::{Attr, Child, Element, Tag, Value};
 
 /// Whether `ch` belongs to a script written with joined or stacked letters (Hebrew and
 /// Arabic to the Indic scripts, Thai, Tibetan, Myanmar, Khmer and Mongolian), or joins an
@@ -23,16 +23,69 @@ pub(super) fn joins(ch: char) -> bool {
         | 0x1E800..=0x1EFFF | 0x1F1E6..=0x1F1FF | 0x1F3FB..=0x1F3FF)
 }
 
-/// `text`, a `<text>` element, taking no ligatures where `rules` say so.
-pub fn apart(text: Element, rules: &DrawingRules) -> Element {
-    if rules.no_ligatures {
-        text.word("style", "font-variant-ligatures:none")
-    } else {
-        text
+const KEPT: &str = "font-variant-ligatures:normal";
+const NONE: &str = "font-variant-ligatures:none";
+const UNKERNED: &str = "font-kerning:none";
+
+/// `text`, a `<text>` element, taking no ligatures where `rules` say so; and where no span of it is
+/// kerned ([`unkerned`]) saying so once, in their place.
+pub fn apart(mut text: Element, rules: &DrawingRules) -> Element {
+    if !rules.no_ligatures {
+        return text;
+    }
+    let (mut unkerned, mut other) = (false, false);
+    each_span(&mut text, &mut |span| {
+        let says = span.attrs.iter().any(|a| says_unkerned(a).is_some());
+        unkerned |= says;
+        // (one character, or characters with a place each, are not kerned whatever is said)
+        other |= !says && flows(span);
+    });
+    if !unkerned || other {
+        return text.word("style", NONE);
+    }
+    each_span(&mut text, &mut |span| {
+        for attr in &mut span.attrs {
+            if let Some(rest) = says_unkerned(attr) {
+                attr.value = Value::Word(rest);
+            }
+        }
+        span.attrs
+            .retain(|a| !matches!(&a.value, Value::Word(w) if a.name == "style" && w.is_empty()));
+    });
+    text.word("style", &format!("{NONE};{UNKERNED}"))
+}
+
+/// `each` done to every span under `element`, in a link too.
+fn each_span(element: &mut Element, each: &mut dyn FnMut(&mut Element)) {
+    for child in element.children.iter_mut().flatten() {
+        if let Child::Element(child) = child {
+            if child.tag == Tag::Tspan {
+                each(child);
+            }
+            each_span(child, each);
+        }
     }
 }
 
-const KEPT: &str = "font-variant-ligatures:normal";
+/// What `attr` says beside that its span is not kerned, where it says that.
+fn says_unkerned(attr: &Attr) -> Option<String> {
+    let Value::Word(word) = &attr.value else { return None };
+    let rest = word.strip_suffix(UNKERNED).filter(|_| attr.name == "style")?;
+    Some(rest.trim_end_matches(';').to_owned())
+}
+
+/// Whether `span` holds two characters or more that a viewer sets one after the other.
+fn flows(span: &Element) -> bool {
+    let placed = span
+        .attrs
+        .iter()
+        .any(|a| a.name == "x" && matches!(a.value, Value::Nums(_)));
+    let mut characters = span.children.iter().flatten().map(|child| match child {
+        Child::Text(text) => text.chars().count(),
+        Child::Element(_) => 0,
+    });
+    !placed && characters.any(|n| n > 1)
+}
 
 /// What a span of `text` says to keep the ligatures its script needs.
 pub fn kept(text: &str, rules: &DrawingRules) -> Option<Attr> {
@@ -48,9 +101,9 @@ pub(super) fn unkerned(styles: &mut Vec<Attr>) {
     let keeps = styles.iter().any(|a| a.name == "style");
     styles.retain(|a| a.name != "style");
     let value = if keeps {
-        format!("{KEPT};font-kerning:none")
+        format!("{KEPT};{UNKERNED}")
     } else {
-        "font-kerning:none".to_owned()
+        UNKERNED.to_owned()
     };
     styles.push(Attr {
         name: "style",
