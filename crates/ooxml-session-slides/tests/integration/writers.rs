@@ -989,7 +989,7 @@ fn writers_on_one_deck_equal_their_serial_order() {
 }
 
 /// Rows put in, taken out and made taller in the tables of one slide while others put icons in their
-/// cells: an icon put in beside such an edit goes with its row or moves along, as when one follows the
+/// cells, or align one there is to a cell, which ties it to that: an icon put in beside such an edit goes with its row or moves along, as when one follows the
 /// other. An edit that moves an icon looks at every shape of the slide, for the connectors glued to it; one
 /// of a table without icons does not, so each writer makes a table, whose first icon comes in beside. (It
 /// fails where the patch that ties an icon leaves out the table's key: `sheet_patch`.)
@@ -1013,6 +1013,14 @@ fn writers_of_tables_rows_and_icons_equal_their_serial_order() {
         let tables = tables.filter(|s| shape_at(tree.root(), &s.path).and_then(table_of).is_some());
         let tables: Vec<String> = tables.map(|s| format!("256.{}", s.local)).collect();
         let table = &tables[rng.below(tables.len())];
+        let pictures = index.shapes().iter();
+        let pictures = pictures.filter(|s| shape_at(tree.root(), &s.path).is_some_and(|s| local(s) == "pic"));
+        let icons: Vec<String> = pictures.map(|s| format!("256.{}", s.local)).collect();
+        if !icons.is_empty() && rng.below(4) == 0 {
+            let (icon, to) = (&icons[rng.below(icons.len())], format!("{table}/cell{},0", rng.below(2)));
+            let align = serde_json::json!({"doc": d, "targets": [icon], "action": "align", "to": to});
+            return Op("ppt_arrange".into(), align);
+        }
         let (name, arguments) = table_call(rng, &d, table);
         Op(name.into(), arguments)
     };

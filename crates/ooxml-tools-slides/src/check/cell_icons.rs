@@ -47,7 +47,8 @@ const PER_SLIDE: usize = 12;
 /// Said with the entries.
 const NOTE: &str = "icons: pictures that stand wrong in a table's cells. off: pt below where the cell puts it \
 (negative: above), off_x: right of it; larger: than its cell; over_text: pt of the cell's text it covers; gone: its \
-row, column or table is deleted. fix ends the entry";
+row, column or table is deleted. fix ends the entry: call every one, as icons not tied to a cell are told only where \
+three or more are alike";
 
 /// A picture of the slide: its local id and its frame.
 type Picture = (String, Frame);
