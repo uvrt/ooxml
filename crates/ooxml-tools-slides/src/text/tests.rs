@@ -663,7 +663,7 @@ fn an_item_that_states_what_is_there_writes_nothing() {
         };
         let mut working = Working::new(deck, SeenIds::opened(package), repo_office_tables());
         edit.prepare(&mut working).unwrap();
-        working.finish().unwrap().trees().len()
+        working.finish(edit.measuring).unwrap().trees().len()
     };
     assert_eq!((written(), written()), (0, 1));
 }
