@@ -178,10 +178,14 @@ them. An agent reads its whole conversation again on every turn, so of an op of 
 id the library drew, a size it computed, a row that grew, what does not fit. `data.ops` lists the ops that
 have such news, `{"op": 3, "data": {...}}` with the fields of the whole outcome; `data.unchanged` the ops that
 changed nothing; and the summary says that an op not listed did as asked. `created` has the new ids no ref
-names, `changed` and `removed` only ids no call named, and a list with nothing in it is left out. Failed ops
-and those not run, warnings, `checks`, and the ops of any other tool are never shortened, and a batch without
-an op of those tools (a document's, a workbook's, reads alone) answers whole. For your code `result.summary`,
-`created`, `changed` and `removed` are the whole reply's either way; `result.data` is what the model reads.
+names, `changed` and `removed` only ids no call named, and a list with nothing in it is left out. `checks`
+counts the slides it looked at (`slides`) and tells every fact it found with its note, no field with nothing in
+it; `found: 0` says that it found none, and a batch that changed no slide has no `checks`. A fact that a `check`
+after the last change tells in the same words is not told twice: `told_by_ops` names the op. (Where the reply
+would be too long for its `data` to be sent, the facts stay in `checks`.) Failed ops and those not run,
+warnings, and the ops of any other tool are never shortened, and a batch without an op of those tools (a
+document's, a workbook's, reads alone) answers whole. For your code `result.summary`, `created`, `changed`,
+`removed` and `checks` are the whole reply's either way; `result.data` is what the model reads.
 Code that reads `data["ops"]` finds an op by its `op`, never by its place, or adds `"detail": "full"` to the
 arguments it dispatches.
 

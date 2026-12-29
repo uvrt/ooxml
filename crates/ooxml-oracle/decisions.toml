@@ -524,7 +524,7 @@ reason = "ppt_add_shape takes path, SVG path data in slide points, written as a 
 
 [[decision]]
 id = "short-batch-replies-2026-12-29"
-reason = "a deck's batch answers short by default: of an op of a changing deck tool only what its call does not say (new ids, computed sizes, what grew or does not fit), an op with nothing to say left out, failures, warnings and checks whole; detail: \"full\" is the whole reply as before, byte for byte, and what the recorded batches are replayed with; batch's definition gains detail for decks; main's ruling (round 83, lane replies)"
+reason = "a deck's batch answers short by default: of an op of a changing deck tool only what its call does not say (new ids, computed sizes, what grew or does not fit), an op with nothing to say left out, failures and warnings whole; its checks count the slides and tell only what they found, found: 0 where that is nothing, and what a check after the last change tells is told there; detail: \"full\" is the whole reply as before, byte for byte, and what the recorded batches are replayed with; batch's definition gains detail for decks; main's rulings (round 83, lanes replies and checks)"
 
 [[decision]]
 id = "slide-background-all-2026-12-15"
