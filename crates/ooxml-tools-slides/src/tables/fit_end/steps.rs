@@ -282,11 +282,10 @@ mod tests {
             assert_eq!(found.past > 0, largest.is_none(), "table {nth}");
             let now = found.smaller[0].as_ref().map_or(&tables[0], |(_, table)| table);
             let anew = OneTable::new((Layer::Slide, vec![0]), now.table.clone(), (1.0, 1.0), &measure);
-            let least = row_heights(&anew.fit.needs, &vec![0; rows.len()]);
-            assert!(
-                found.heights.iter().zip(&least).all(|(has, needs)| has >= needs),
-                "table {nth}"
-            );
+            // no text makes a row taller than it was made (but for a rounded EMU)
+            let grown = row_heights(&anew.fit.needs, &found.heights);
+            let held = found.heights.iter().zip(&grown).all(|(made, drawn)| drawn - made <= 1);
+            assert!(held, "table {nth}: {:?} {grown:?}", found.heights);
             none += usize::from(less == last && largest.is_none());
             smaller += usize::from(largest.is_some_and(|step| step > 1));
             // (halving is right only where every step after one that fits does too)
