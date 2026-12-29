@@ -13,6 +13,7 @@
 //! OPC's own.
 #![forbid(unsafe_code)]
 
+pub mod brought;
 pub mod compound;
 mod content_types;
 mod error;
