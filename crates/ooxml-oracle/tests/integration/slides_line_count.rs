@@ -178,7 +178,7 @@ fn a_line_ends_after_a_soft_hyphen_where_its_hyphen_fits() {
     let seen: Value = serde_json::from_str(include_str!("../../powerpoint/observations/no-room.json")).unwrap();
     let mut drawn = 0;
     for (face, case) in seen["soft_hyphen"].as_object().unwrap() {
-        let (head, hyphen) = (number(&case["head"]), number(&case["hyphen"]));
+        let head = number(&case["head"]);
         for (more, theirs) in case["more"].as_object().unwrap() {
             let text = [("Delivery inter\u{ad}national", 20.0)];
             let width = head + more.parse::<f64>().unwrap();
@@ -187,18 +187,16 @@ fn a_line_ends_after_a_soft_hyphen_where_its_hyphen_fits() {
                 LineContent::Text { segments, .. } => segments.iter().map(|s| s.text.as_str()).collect(),
                 LineContent::Blank => String::new(),
             });
+            let ink = number(&theirs["first_line_ends"]);
             let theirs = theirs["lines"].as_array().unwrap().iter();
             let theirs: Vec<&str> = theirs.map(|l| l.as_str().unwrap().trim_end()).collect();
             assert_eq!(lines.collect::<Vec<_>>(), theirs, "{face} {more}");
             let first = &column.lines[0];
             assert_eq!(first.hyphen, theirs[0].ends_with('\u{ad}'), "{face} {more}");
             if first.hyphen {
-                // (`head` and `hyphen` are the font's widths; laid out, each letter is whole eighths)
-                assert!(
-                    (first.width / PX - head - hyphen).abs() < 0.5,
-                    "{face}: {}",
-                    first.width / PX
-                );
+                // a hyphen's ink ends a little before its advance does
+                let past = first.width / PX - ink;
+                assert!((0.4..1.2).contains(&past), "{face} {more}: {past}");
                 drawn += 1;
             }
         }
