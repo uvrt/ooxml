@@ -11,7 +11,9 @@
 //!   a number ([`format_paragraph`]);
 //! - a body's frame (`a:bodyPr`): insets, anchor, wrapping and autofit with its stored font
 //!   scale ([`format_frame`]); a table cell's, whose insets and anchor are its `a:tcPr`'s
-//!   margins and anchor ([`format_cell_frame`]).
+//!   margins and anchor ([`format_cell_frame`]);
+//! - a paragraph's sizes, run by run, and its spacing in points, of a text made smaller
+//!   ([`size_paragraph`]).
 //!
 //! Must not: find the body's holder (a slide's shape, a cell, a chart title: the caller's), resolve
 //! what a paragraph inherits (the caller hands a bullet's hanging indent in), read a colour
@@ -21,6 +23,9 @@
 use ooxml_colour::spec::ColourSpec;
 use ooxml_schema::orders::local as schema;
 use ooxml_xml::owned::{Order, Owned};
+
+mod sizes;
+pub use sizes::size_paragraph;
 
 /// `a:r`'s children (ooxml-schema's `ORDERS`).
 const RUN: Order = &[&["rPr"], &["t"]];
@@ -33,7 +38,7 @@ const AUTOFITS: [&str; 3] = ["noAutofit", "normAutofit", "spAutoFit"];
 /// The members of a run's fill choice (`FILL_TAGS`).
 pub(crate) const FILLS: [&str; 6] = ["noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"];
 /// The officeDocument relationships namespace (`r:id`).
-const R_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+pub(crate) const R_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 /// EMU per point.
 const EMU_PER_POINT: f64 = 12_700.0;
 

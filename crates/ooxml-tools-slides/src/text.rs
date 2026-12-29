@@ -46,6 +46,7 @@ use std::sync::Arc;
 use styles::{resolved, unused, Paragraph, Styles};
 use table_text::TableText;
 
+pub(crate) mod as_written;
 pub(crate) mod cells;
 pub(crate) mod facts;
 pub mod format_text;
