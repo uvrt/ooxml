@@ -233,6 +233,11 @@ fn cut(body: &TextBody, mut characters: usize) -> TextBody {
         }
         characters -= 1;
     }
+    // (a line break left last goes too)
+    let last = out.paragraphs.last_mut().and_then(|p| p.runs.last_mut());
+    if let Some(run) = last.filter(|r| r.text.ends_with('\n')) {
+        run.text.pop();
+    }
     out
 }
 

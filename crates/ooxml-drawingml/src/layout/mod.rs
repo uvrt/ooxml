@@ -22,13 +22,14 @@ use crate::units::{emu_to_px, px_to_emu, PX_PER_PT};
 pub use bullet::AutoNumbers;
 use bullet::{bullet_size_pt, bullet_text, is_picture, Counters};
 pub use justify::{Justify, Spread};
+pub use metrics::LineHeights;
 use metrics::{
     default_ascender_ratio, default_font_size, default_line_ratio, estimate_height, estimate_height_telling,
-    first_baseline_px, line_descent, line_font_size, line_height_px, line_natural_height, line_starts,
-    paragraph_descent, paragraph_font_size, paragraph_natural_height, run_properties, setting, shrink_to_fit, size_or,
-    spacing_px, stored_autofit, wrap_paragraph, ParagraphTabs, Wrapping,
+    first_baseline_px, hyphenated, line_descent, line_font_size, line_height_px, line_natural_height, line_starts,
+    natural_heights, paragraph_descent, paragraph_font_size, paragraph_natural_height, run_properties, setting,
+    shrink_to_fit, size_or, spacing_px, stored_autofit, wrap_paragraph, ParagraphTabs, Wrapping,
 };
-use ooxml_text::{BrokenWord, DrawSegment, DrawingMeasure, LineWidths, TabStops, WordBreaks, Wrapped};
+use ooxml_text::{BrokenWord, DrawSegment, DrawingMeasure, LineWidths, TabStops, WordBreaks};
 use std::borrow::Cow;
 
 /// Where a text body's first baseline stands at or below single spacing.
@@ -132,6 +133,8 @@ pub struct LayoutRules {
     pub first_line: FirstLine,
     /// Where a line may end inside a word.
     pub word_breaks: WordBreaks,
+    /// How high a paragraph's lines are.
+    pub line_heights: LineHeights,
     /// How far a tab advances in wrapping.
     pub tabs: TabAdvance,
     /// Whether punctuation may hang past a line's edge (`hangingPunct`, by the run's language).
@@ -317,6 +320,8 @@ pub struct LaidLine {
     pub dy: Dy,
     /// Its baseline below the column's first, px.
     pub baseline: f64,
+    /// Its height, px, `a:lnSpc` applied.
+    pub height: f64,
     /// Its advance, px, without a bullet or indent: each segment's text measured whole at
     /// its run's size (the scale applied), boldness, faces and spacing, as ooxml-common's
     /// `MeasuredLine.width` (kerning within a segment included; the white space wrapping
@@ -332,6 +337,8 @@ pub struct LaidLine {
     pub spread: Option<Spread>,
     /// The word it ends inside, as typed, broken by character: no line was wide enough for it.
     pub broken: Option<BrokenWord>,
+    /// It ends after a soft hyphen, which is drawn ([`hyphenated`]).
+    pub hyphen: bool,
 }
 
 impl LaidLine {
@@ -926,7 +933,7 @@ impl Flow<'_> {
         &mut self,
         (index, paragraph): (usize, &Paragraph),
         (place, first): (&Place, bool),
-        dy: Dy,
+        (dy, height): (Dy, f64),
         (content, spread): (LineContent, Option<Spread>),
     ) {
         self.baseline += dy.value();
@@ -941,10 +948,12 @@ impl Flow<'_> {
             anchor: place.anchor,
             dy,
             baseline: self.baseline,
+            height,
             width,
             content,
             spread,
             broken: None,
+            hyphen: false,
         });
         self.first_line = false;
     }
@@ -999,7 +1008,12 @@ impl Flow<'_> {
             let height = line_height_px(paragraph, natural, self.sizes.reduction);
             let descent = paragraph_descent(paragraph, self.sizes.default, self.sizes.scale, m);
             let dy = self.dy(height, descent, gap);
-            self.push((index, paragraph), (&place, true), dy, (LineContent::Blank, None));
+            self.push(
+                (index, paragraph),
+                (&place, true),
+                (dy, height),
+                (LineContent::Blank, None),
+            );
         } else if self.wraps {
             self.wrapped(index, paragraph, &place, gap);
         } else {
@@ -1015,7 +1029,7 @@ impl Flow<'_> {
             rules: self.rules,
             default_tab: self.default_tab,
         };
-        let Wrapped { mut lines, broken } = wrap_paragraph(
+        let mut wrapped = wrap_paragraph(
             paragraph,
             (place.starts, place.widths),
             wrapping,
@@ -1023,35 +1037,35 @@ impl Flow<'_> {
             sizes.scale,
             m,
         );
+        let naturals = natural_heights(paragraph, &wrapped, sizes.default, sizes.scale, m);
         if self.rules.blank_paragraphs == BlankParagraphs::Text {
-            if let Some(first) = lines.first_mut().filter(|l| l.is_empty()) {
+            if let Some(first) = wrapped.lines.first_mut().filter(|l| l.is_empty()) {
                 *first = first_line_whitespace(paragraph);
             }
         }
         let props = &paragraph.properties;
         let tabs = (self.rules.tabs == TabAdvance::Stops)
             .then(|| ParagraphTabs::new(paragraph, place.starts, self.default_tab));
-        let count = lines.len();
+        let count = wrapped.lines.len();
         let above = self.lines.len();
-        for (line_index, segments) in lines.into_iter().enumerate() {
+        for (line_index, (segments, natural)) in wrapped.lines.into_iter().zip(naturals).enumerate() {
             let line_gap = if line_index == 0 { gap } else { 0.0 };
             if segments.is_empty() {
-                let height = line_height_px(
-                    paragraph,
-                    sizes.default * sizes.scale * sizes.line_ratio,
-                    sizes.reduction,
-                );
+                let natural = match self.rules.line_heights {
+                    LineHeights::Paragraph => sizes.default * sizes.scale * sizes.line_ratio,
+                    LineHeights::Own => natural,
+                };
+                let height = line_height_px(paragraph, natural, sizes.reduction);
                 let descent = paragraph_descent(paragraph, sizes.default, sizes.scale, m);
                 let dy = self.dy(height, descent, line_gap);
                 self.push(
                     (index, paragraph),
                     (place, line_index == 0),
-                    dy,
+                    (dy, height),
                     (LineContent::Blank, None),
                 );
                 continue;
             }
-            let natural = line_natural_height(segment_properties(paragraph, &segments), sizes.default, sizes.scale, m);
             let height = line_height_px(paragraph, natural, sizes.reduction);
             let descent = line_descent(segment_properties(paragraph, &segments), sizes.default, sizes.scale, m);
             let dy = self.dy(height, descent, line_gap);
@@ -1070,15 +1084,20 @@ impl Flow<'_> {
                     None
                 }
             };
-            let spread = self.spread(paragraph, place, &segments, (line_index, count), tabs.as_ref());
+            let hyphenated = wrapped.hyphens.contains(&line_index).then(|| hyphenated(&segments));
+            let shown = hyphenated.as_deref().unwrap_or(&segments);
+            let spread = self.spread(paragraph, place, shown, (line_index, count), tabs.as_ref());
             self.push(
                 (index, paragraph),
                 (place, line_index == 0),
-                dy,
+                (dy, height),
                 (LineContent::Text { segments, bullet }, spread),
             );
+            if let (Some(shown), Some(line)) = (hyphenated, self.lines.last_mut()) {
+                (line.hyphen, line.width) = (true, line_width(paragraph, &shown, sizes, m));
+            }
         }
-        for (line, word) in broken {
+        for (line, word) in wrapped.broken {
             if let Some(line) = self.lines.get_mut(above + line) {
                 line.broken = Some(word);
             }
@@ -1159,7 +1178,7 @@ impl Flow<'_> {
         self.push(
             (index, paragraph),
             (place, true),
-            dy,
+            (dy, height),
             (LineContent::Text { segments, bullet }, None),
         );
     }
@@ -1257,6 +1276,7 @@ mod column_tests {
         auto_numbers: AutoNumbers::PowerPoint,
         first_line: FirstLine::Indented,
         word_breaks: WordBreaks::AfterDashes,
+        line_heights: LineHeights::Own,
         tabs: TabAdvance::Stops,
         hanging_punctuation: true,
         anchor_centre: true,

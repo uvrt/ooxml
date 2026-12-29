@@ -274,7 +274,7 @@ pub fn fit_facts(fit: &TextFit, measure: &dyn DrawingMeasure) -> FitFacts {
     let needed = if any_text { emu(text + insets) } else { 0 };
     let available = emu(available);
     let overflow = (needed - available).max(0);
-    let tallest = tallest_line(fit, measure) * 72.0 / 96.0;
+    let tallest = tallest_line(fit) * 72.0 / 96.0;
     let slack = (TOLERANCE as i64).max((0.2 * tallest * 12700.0).round_ties_even() as i64);
     let autofit = autofit_of(&body.properties.auto_fit);
     let height = Height {

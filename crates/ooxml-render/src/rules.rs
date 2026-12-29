@@ -8,7 +8,7 @@
 use crate::bevel::Bevels;
 use ooxml_drawingml::layout::{
     AnchorRoom, AutoNumbers, Autofit, BlankParagraphs, ColumnFlow, FirstBaseline, FirstLine, Justify, LayoutRules,
-    TabAdvance, WordArtVert,
+    LineHeights, TabAdvance, WordArtVert,
 };
 use ooxml_drawingml::source::UnstatedPatternColours;
 use ooxml_fonts::FallbackOrder;
@@ -147,6 +147,8 @@ pub struct DrawingRules {
     pub first_line: FirstLine,
     /// Where a line may end inside a word.
     pub word_breaks: WordBreaks,
+    /// How high a paragraph's lines are.
+    pub line_heights: LineHeights,
     /// How far a tab advances in wrapping.
     pub tabs: TabAdvance,
     /// Whether punctuation may hang past a line's edge (`hangingPunct`, by the run's language).
@@ -239,6 +241,7 @@ impl DrawingRules {
             auto_numbers: self.auto_numbers,
             first_line: self.first_line,
             word_breaks: self.word_breaks,
+            line_heights: self.line_heights,
             tabs: self.tabs,
             hanging_punctuation: self.hanging_punctuation,
             anchor_centre: self.anchor_centre,
@@ -337,6 +340,8 @@ pub const POWERPOINT: DrawingRules = DrawingRules {
     // Measured (observations/line-breaks.json): a line may end after - U+00AD U+2013 U+2014
     // inside a word.
     word_breaks: WordBreaks::AfterDashes,
+    // Measured (observations/text-line-count.json, `heights`): each line by its largest text.
+    line_heights: LineHeights::Own,
     // Measured (observations/paragraph-indents.json): a tab advances to the next stop, and
     // on a first line in the hang to the margin first.
     tabs: TabAdvance::Stops,
@@ -403,6 +408,8 @@ pub const WORD: DrawingRules = DrawingRules {
     // own text engine breaks after hyphens). Open item: measure through the Word oracle.
     first_line: FirstLine::Margin,
     word_breaks: WordBreaks::Nowhere,
+    // Unmeasured in Word: kept as today (byte-equality).
+    line_heights: LineHeights::Paragraph,
     tabs: TabAdvance::Glyph,
     // Unmeasured for Word's DrawingML text: kept as today (nothing hangs).
     hanging_punctuation: false,

@@ -617,7 +617,7 @@ impl OneTable<'_> {
         };
         let level = text.properties.vert == "horz" && text.properties.columns <= 1;
         let layout = level.then(|| lay_out(text, &frame, POWERPOINT.layout(), self.measure))?;
-        let [_, seen] = ink(&layout, self.measure)?;
+        let [_, seen] = ink(&layout)?;
         let (left, top, right, bottom) = seen?;
         let (sx, sy) = self.scale;
         let emu = |px: f64, scale: f64| px_to_emu(px) / if scale == 0.0 { 1.0 } else { scale };
