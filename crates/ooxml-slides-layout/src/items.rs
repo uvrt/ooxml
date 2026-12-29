@@ -81,12 +81,11 @@ pub struct Item {
 #[must_use]
 pub fn measured_items(fitting: &Fitting<'_>, slide: &ResolvedSlide, sheet: &SheetContext<'_>) -> Vec<Item> {
     let (texts, tables) = fit_bodies_and_tables(fitting, slide);
-    items_of(fitting, slide, sheet, &texts, &tables)
+    items_of(slide, sheet, &texts, &tables)
 }
 
 /// [`measured_items`] with the slide's bodies and tables fitted already.
 pub(crate) fn items_of(
-    fitting: &Fitting<'_>,
     slide: &ResolvedSlide,
     sheet: &SheetContext<'_>,
     texts: &[TextFit],
