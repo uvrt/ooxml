@@ -387,6 +387,10 @@ id = "missing-face-calibri-2026-12-02"
 reason = "PowerPoint draws a family it does not have in Calibri, under an Aptos theme too (observations/missing-face.json); lane ph4-r1, main's ruling"
 
 [[decision]]
+id = "named-formats-2026-12-29"
+reason = "ppt_set_text and ppt_add_shape take styles, formats the call names once, which a run or a paragraph names as style (its own fields first, then the run's style, the paragraph's; they last for the call, and nothing of them is written into the deck as a style); a run takes repeat, its symbol or text 0 to 200 times in one run, and no longer needs a text beside a symbol; a paragraph of one format takes text instead of runs. A map of free names cannot be strict, so both tools are never sent strict: the dispatcher validates each call, reads as meant what it can (a number as text, a list of named formats, a format in the name's place, a run's fields on a paragraph) and refuses the rest with what works. 0.1 had none of these; round 84, lane spec, main's ruling"
+
+[[decision]]
 id = "named-weights-drawn-2026-12-24"
 reason = "slide text in a family name that carries a weight (Open Sans Light, Semibold or SemiBold) is laid out, checked and drawn in one face, which one resolver answers (ooxml_fonts::FaceResolver): the deck's embedded face, the bundle's file or variable instance, the application's folder, the Office tables, the family's regular, Calibri; 0.1 measured such a name in one face and drew it in another. A run set bold in a weight with no bold of its own stays that cut; a family nobody holds is drawn in Calibri's stand-in, as it is measured; of two copies the bundle's draws; render and check say the stand-ins in one line; measured: powerpoint/observations/named-weight-files.json; production round 76"
 

@@ -4,7 +4,7 @@
 //! Owns: the walk over the arguments (unknown names with "did you mean" and "belongs one
 //! level up/down", required ones, types, enums, bounds, formats), the schema-level intent
 //! rules applied on the way (`orSingle`, `orMap`, `orInteger`, `orNumber`, `orNull`,
-//! `orText`, `valueAliases`, a `null` optional read as absent, `3.0` read as `3`, and the declared
+//! `orText`, `orObject`, `orNumeric`, `valueAliases`, a `null` optional read as absent, `3.0` read as `3`, and the declared
 //! `empty_is_absent`), the notes they add, and for each problem the way out
 //! ([`CallError::retry`]: the options, or a value that would do at the field).
 //!
@@ -17,6 +17,8 @@ use crate::pyfmt::{number, repr_str};
 use crate::schema::{ArrayNode, Bound, Format, Kind, NumberNode, ObjectNode, Schema, StringNode};
 use serde_json::{json, Map, Value};
 use std::borrow::Cow;
+
+mod meant;
 
 /// What is wrong with a call; every refusal site of the tool contract is one of these, so
 /// a test can walk them all ([`Problem::ALL`]).
@@ -295,6 +297,7 @@ fn check<'s>(
             Value::Object(_) => Ok(Checked::Same),
             _ => Err(type_error(Problem::NotObject, "must be an object", schema, at)),
         },
+        Kind::Named(values) => meant::named(values, schema, value, at, notes),
         Kind::Array(node) => array(node, schema, value, at, notes, outer),
         Kind::String(node) => string(node, schema, value, at, notes, outer),
         Kind::Boolean => match value {
@@ -654,18 +657,21 @@ fn array<'s>(
 }
 
 fn string<'s>(
-    node: &StringNode,
+    node: &'s StringNode,
     schema: &Schema,
     value: &Value,
     at: ArgPath<'_>,
     notes: &mut Vec<String>,
     outer: Outer<'_>,
 ) -> Result<Checked<'s>, Box<CallError>> {
+    if let (Some(object), Value::Object(_)) = (&node.or_object, value) {
+        return check(object, value, at, notes, outer);
+    }
     if let Value::Number(_) = value {
         if let Some(least) = node.or_integer {
             let whole = NumberNode {
                 minimum: Some(Bound::Int(least)),
-                maximum: None,
+                ..NumberNode::default()
             };
             return numeric(&whole, true, &Schema::new(Kind::Integer(whole.clone())), value, at);
         }
@@ -763,6 +769,12 @@ fn numeric<'s>(
     value: &Value,
     at: ArgPath<'_>,
 ) -> Result<Checked<'s>, Box<CallError>> {
+    if let (true, Value::String(text)) = (node.or_numeric, value) {
+        if let Some(read) = meant::number_text(text).map(Value::Number) {
+            let checked = numeric(node, whole, schema, &read, at)?;
+            return Ok(Checked::New(checked.apply(read)));
+        }
+    }
     let Value::Number(n) = value else {
         return Err(type_error(Problem::NotNumber, "must be a number", schema, at));
     };
@@ -838,5 +850,6 @@ pub fn example(schema: &Schema, where_: &str) -> Value {
                 .collect(),
         ),
         Kind::Free => Value::Object(Map::new()),
+        Kind::Named(values) => json!({"<name>": example(values, where_)}),
     }
 }
