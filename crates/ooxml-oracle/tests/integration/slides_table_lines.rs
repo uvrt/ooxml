@@ -10,7 +10,7 @@ use ooxml_slides::table::format::Side;
 use ooxml_slides::Deck;
 use ooxml_slides_layout::resolve::{Kind, TableLook};
 use ooxml_slides_layout::resolve_slide;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
