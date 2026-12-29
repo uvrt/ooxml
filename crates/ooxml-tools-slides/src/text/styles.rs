@@ -54,7 +54,7 @@ const REPEATED: usize = 20;
 pub(crate) type Styles = Named<Format>;
 
 /// `first`'s fields, and `then`'s where it says nothing.
-fn over(first: &Format, then: &Format) -> Format {
+pub(crate) fn over(first: &Format, then: &Format) -> Format {
     let text = |a: &Option<String>, b: &Option<String>| a.as_ref().or(b.as_ref()).cloned();
     Format {
         bold: first.bold.or(then.bold),

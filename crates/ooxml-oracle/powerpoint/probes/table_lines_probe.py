@@ -254,10 +254,14 @@ def main() -> int:
     if what == "measure":
         measure(where, sys.argv[3:])
     else:
+        kept = ti.OBSERVATIONS / "table-lines.json"
         told = observation(where)
-        lines = ",\n".join(f"  {json.dumps(name)}: {json.dumps(case)}" for name, case in told.pop("cases").items())
-        head = json.dumps(told, indent=1, ensure_ascii=False)[:-2]
-        (ti.OBSERVATIONS / "table-lines.json").write_text(f'{head},\n "cases": {{\n{lines}\n }}\n}}\n')
+        before = json.loads(kept.read_text())  # what PowerPoint for Windows drew, measured by hand: kept as it is
+        lists = {"windows": before["windows"], "cases": told.pop("cases")}
+        head = json.dumps({**told, "windows_about": before["windows_about"]}, indent=1, ensure_ascii=False)[:-2]
+        for key, answers in lists.items():
+            head += f',\n "{key}": {{\n' + ",\n".join(f"  {json.dumps(n)}: {json.dumps(a)}" for n, a in answers.items()) + "\n }"
+        kept.write_text(head + "\n}\n")
     return 0
 
 

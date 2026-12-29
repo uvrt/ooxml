@@ -16,6 +16,8 @@
 //! Must not: decide which steps are handed back (the store does, by [`Arrival::touches`]), or
 //! refuse a change because of this session's steps: the other editor's version is the truth.
 
+mod brought;
+
 use crate::doc::{Change, Key, Setup, WordDoc};
 use crate::pool::IdsChange;
 use crate::{EditError, Editor};
@@ -231,7 +233,12 @@ impl Arrival {
         theirs: &WordDoc,
     ) -> bool {
         conditions.iter().any(|condition| {
-            self.parts.iter().flat_map(|p| p.keys.iter()).any(|key| {
+            // (what is merged entry by entry, ours kept, answers no condition: `touches`)
+            let weighed = self
+                .parts
+                .iter()
+                .filter(|p| !matches!(p.how, How::Rels(..) | How::Types(..)));
+            weighed.flat_map(|p| p.keys.iter()).any(|key| {
                 matches!(key, Key::Block { .. } | Key::Part(_))
                     && (condition.depends(base, key) || condition.depends(theirs, key))
             })
@@ -383,14 +390,16 @@ impl Arrival {
     /// since `base`; what the store or the document refused.
     pub fn prepare(&self, tx: &mut Txn<'_, WordDoc>, base: &WordDoc) -> Result<(), ArrivalError> {
         let mut trees = Vec::new();
+        let brought = self.made_room(tx, base)?;
         // the bookkeeping last, merged over the parts as they land
         let last = |p: &&ArrivedPart| matches!(p.how, How::Rels(..) | How::Types(..));
-        let ordered = self
-            .parts
-            .iter()
-            .filter(|p| !last(p))
-            .chain(self.parts.iter().filter(last));
+        let landing = self.parts.iter().filter(|p| !last(p)).map(Some);
+        let ordered = landing.chain([None]).chain(self.parts.iter().filter(last).map(Some));
         for part in ordered {
+            let Some(part) = part else {
+                self.bring(tx, &brought)?;
+                continue;
+            };
             let keys = part.written_on(tx.doc())?;
             for key in &keys {
                 tx.read(key.clone());
@@ -410,13 +419,21 @@ impl Arrival {
                 }
                 How::Removed if !tx.doc().package().has_part(&name) => continue,
                 How::Removed => Change::Remove { part: name },
-                How::Rels(base, theirs) => Change::Relinked {
-                    part: name,
-                    base: base.clone(),
-                    theirs: theirs.clone(),
-                    from: self.from.clone(),
-                    keys,
-                },
+                How::Rels(base, theirs) => {
+                    let (base, theirs) = brought
+                        .links
+                        .get(&*name)
+                        .cloned()
+                        .unwrap_or((base.clone(), theirs.clone()));
+                    let from = self.from.clone();
+                    Change::Relinked {
+                        part: name,
+                        base,
+                        theirs,
+                        from,
+                        keys,
+                    }
+                }
                 How::Types(base, theirs) => Change::Typed {
                     base: base.clone(),
                     theirs: theirs.clone(),
@@ -440,6 +457,7 @@ impl Arrival {
             }
             tx.write(change)?;
         }
+        self.declared(tx, &brought)?;
         let trees: Vec<&Tree> = trees.iter().collect();
         if let Some(ledger) = ledger_of(tx.doc(), &trees) {
             tx.write(ledger)?;

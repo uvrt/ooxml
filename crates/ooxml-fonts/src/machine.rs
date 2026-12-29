@@ -1,8 +1,8 @@
 //! Owns: which font folders Word's layout finds faces in on a machine, in Word's order
-//! ([`FolderWalks::word_folders`]): the operating system's folders, Word's own bundle and
-//! Office's cloud-font cache ([`WordPlaces`], from a [`Machine`]), then the application's own
-//! folders (`font_dirs`, else [`FONT_DIRS_ENV`]: [`Machine::user_font_dirs`]) with the
-//! folders under them. And the walks of those folders, kept while no folder of them changed
+//! ([`FolderWalks::word_folders`]): the application's own folders (`font_dirs`, else
+//! [`FONT_DIRS_ENV`]: [`Machine::user_font_dirs`]) with the folders under them, then the
+//! operating system's folders, Word's own bundle and Office's cloud-font cache
+//! ([`WordPlaces`], from a [`Machine`]). And the walks of those folders, kept while no folder of them changed
 //! ([`FolderWalks`]).
 //!
 //! Where the places are, as measured against Word for Mac:
@@ -72,7 +72,7 @@ pub struct Machine {
     pub font_dirs: Option<String>,
 }
 
-/// Where Word's layout finds faces before an application's own folders, in its order.
+/// Where Word's layout finds faces after an application's own folders, in its order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WordPlaces {
     /// The operating system's folders.
@@ -264,16 +264,23 @@ impl FolderWalks {
         families
     }
 
-    /// Every folder Word's layout searches, in its order: `places`' system folders (each with
-    /// the folders under it where [`WordPlaces::walk_system`]), Word's bundle, the cloud
-    /// cache's families, then `user` (an application's own folders) with the folders under
-    /// them. Word's bundle is [`Location::WordBundle`], every other a [`Location::Folder`].
+    /// Every folder Word's layout searches, in its order: `user` (an application's own folders,
+    /// [`Location::Application`]) with the folders under them, before what happens to be
+    /// installed (decision application-fonts-first-2026-12-29); then `places`' system folders
+    /// (each with the folders under it where [`WordPlaces::walk_system`]), Word's bundle
+    /// ([`Location::WordBundle`]) and the cloud cache's families.
     pub fn word_folders(&self, store: &dyn FontStore, places: &WordPlaces, user: &[String]) -> Vec<Folder> {
         let folder = |path: String| Folder {
             location: Location::Folder,
             path,
         };
-        let mut out: Vec<Folder> = Vec::new();
+        let own = self.with_subfolders(store, user).into_iter();
+        let mut out: Vec<Folder> = own
+            .map(|path| Folder {
+                location: Location::Application,
+                path,
+            })
+            .collect();
         for root in &places.system {
             if places.walk_system {
                 out.extend(self.folders_under(store, root).into_iter().map(folder));
@@ -288,7 +295,6 @@ impl FolderWalks {
         if let Some(cloud) = &places.cloud {
             out.extend(self.cloud_families(store, cloud).into_iter().map(folder));
         }
-        out.extend(self.with_subfolders(store, user).into_iter().map(folder));
         out
     }
 }
@@ -411,7 +417,7 @@ mod tests {
     }
 
     #[test]
-    fn words_order_marks_the_bundle_and_ends_with_the_applications_folders() {
+    fn words_order_starts_with_the_applications_folders_and_marks_the_bundle() {
         let tree = Tree::of(&[
             "/s1",
             "/s1/deep",
@@ -434,21 +440,21 @@ mod tests {
         assert_eq!(
             paths,
             [
+                "/app",
+                "/app/sub",
                 "/s1",
                 "/s2",
                 "/bundle",
                 "/cloud/Aptos Display",
-                "/cloud/Lato",
-                "/app",
-                "/app/sub"
+                "/cloud/Lato"
             ]
         );
-        let bundles: Vec<&str> = found
-            .iter()
-            .filter(|f| f.location == Location::WordBundle)
-            .map(|f| f.path.as_str())
-            .collect();
-        assert_eq!(bundles, ["/bundle"]);
+        let of = |location| -> Vec<&str> {
+            let found = found.iter().filter(|f| f.location == location);
+            found.map(|f| f.path.as_str()).collect()
+        };
+        assert_eq!(of(Location::WordBundle), ["/bundle"]);
+        assert_eq!(of(Location::Application), ["/app", "/app/sub"]);
         let linux = WordPlaces {
             system: strings(&["/s1", "/s2"]),
             walk_system: true,

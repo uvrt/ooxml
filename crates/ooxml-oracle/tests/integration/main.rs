@@ -21,6 +21,7 @@ cfg_select! {
         mod slides_add_svg_text;
         mod slides_agent;
         mod slides_align_to_cell;
+        mod slides_as_written;
         mod slides_baselines;
         mod slides_batch_refs;
         mod slides_batch_replies;

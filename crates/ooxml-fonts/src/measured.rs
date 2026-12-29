@@ -255,6 +255,9 @@ enum Reading {
     /// The font bundle's own files (decision from-file-faces-2026-12-17): each cut's `GPOS`
     /// `kern` feature per glyph, no legacy `kern` table, and the `hhea` line gap.
     Bundle,
+    /// An application's own file of a face the font package has, or that a table measured from
+    /// Office is of: [`Reading::InPlace`], with the `hhea` line gap those say.
+    Supplied,
 }
 
 /// A face a family's table is built from: its `(bold, italic)` slot, its file, its table
@@ -301,6 +304,15 @@ pub fn metrics_from_sources(name: &str, faces: &[Source<'_>]) -> Result<OfficeFa
     build(name, faces, Reading::InPlace)
 }
 
+/// [`metrics_from_sources`] of a family measured from an application's file in place of the font
+/// package's or of a table measured from Office, its line gap with it.
+///
+/// # Errors
+/// [`FontError`] where no slot is given or a face cannot be read.
+pub(crate) fn metrics_supplied(name: &str, faces: &[Source<'_>]) -> Result<OfficeFace, FontError> {
+    build(name, faces, Reading::Supplied)
+}
+
 /// The measure table of a family the font bundle lays out from its own files, one per
 /// `(bold, italic)` slot ([`metrics_from_faces`]' slots): every character each cut maps at
 /// its `hmtx` advance, the `hhea` line metrics, each cut's `GPOS` `kern` pairs per glyph and
@@ -325,7 +337,7 @@ fn build(name: &str, faces: &[Source<'_>], reading: Reading) -> Result<OfficeFac
         units_per_em: u32::from(face.units_per_em),
         ascender: i32::from(face.ascender),
         descender: i32::from(face.descender),
-        line_gap: (reading == Reading::Bundle).then_some(i32::from(face.line_gap)),
+        line_gap: (reading != Reading::InPlace).then_some(i32::from(face.line_gap)),
         variable: face.variable,
         ..OfficeFace::default()
     };
@@ -335,7 +347,7 @@ fn build(name: &str, faces: &[Source<'_>], reading: Reading) -> Result<OfficeFac
             *out.rows_mut(cut) = cut_rows(&read(f.data, f.at, f.weight, reading)?, face.units_per_em, reading);
         }
     }
-    if reading == Reading::InPlace {
+    if reading != Reading::Bundle {
         // a legacy table is the upright's where any cut has pairs (empty where only another
         // cut kerns), another cut's only where it has pairs of its own
         let any = out.cuts.iter().any(|rows| rows.legacy_kerning.is_some());
@@ -365,7 +377,7 @@ fn cut_rows(face: &Read, units: u16, reading: Reading) -> CutRows {
         cjk_width: width(cjk_width),
         ..CutRows::default()
     };
-    if reading == Reading::InPlace {
+    if reading != Reading::Bundle {
         let pairs: CharPairs = legacy_pairs(face)
             .into_iter()
             .map(|(k, v)| (k, i32::try_from(rescale(i64::from(v))).unwrap_or(0)))

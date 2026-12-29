@@ -61,7 +61,7 @@ class WordHosting:
         import docx2svg
         from docx2svg import rust
 
-        dirs = list(rust.core().user_font_dirs(list(font_dirs) if font_dirs else None))
+        dirs = list(rust.core().user_font_dirs(None if font_dirs is None else list(font_dirs)))
         if locale is None:
             from ooxml_common.locales import EN_US
 

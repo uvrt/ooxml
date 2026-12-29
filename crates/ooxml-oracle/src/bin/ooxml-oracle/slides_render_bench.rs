@@ -152,10 +152,7 @@ fn bench(
         let deck = Deck::read(package).map_err(|e| e.to_string())?;
         let faces = deck_faces(&deck, None);
         let office = ooxml_fonts::testing::repo_office();
-        let fonts = SlideFonts::of_faces(
-            &Arc::new(FaceResolver::new(faces.tables(), office.clone(), None)),
-            office,
-        );
+        let fonts = SlideFonts::of_faces(&Arc::new(FaceResolver::new(faces.tables(), office.clone())), office);
         let faces = KeptFaces::of(&faces);
         let opened = start.elapsed().as_secs_f64() * 1000.0;
         let start = Instant::now();

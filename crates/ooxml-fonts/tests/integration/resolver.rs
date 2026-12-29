@@ -7,9 +7,8 @@
 #![allow(clippy::unwrap_used)]
 
 use ooxml_base::Style;
-use ooxml_fonts::testing::{font_folder, repo_office, repo_office_tables, MadeCut, RepoDisk};
-use ooxml_fonts::{FaceResolver, FolderTables, NamedFace, Standing};
-use std::sync::Arc;
+use ooxml_fonts::testing::{font_folder, repo_office, repo_office_tables, repo_office_with, MadeCut};
+use ooxml_fonts::{FaceResolver, NamedFace, Standing};
 
 fn resolver(name: &str, cuts: &[MadeCut<'_>]) -> FaceResolver {
     let files: Vec<(String, Vec<u8>)> = cuts
@@ -18,9 +17,8 @@ fn resolver(name: &str, cuts: &[MadeCut<'_>]) -> FaceResolver {
         .collect();
     let files: Vec<(&str, Vec<u8>)> = files.iter().map(|(n, f)| (n.as_str(), f.clone())).collect();
     let folder = font_folder(name, &files);
-    let tables = FolderTables::application(Arc::new(RepoDisk), std::slice::from_ref(&folder));
     // the files are read when asked for: ask before the folder goes
-    let resolver = FaceResolver::new(Default::default(), repo_office_tables(), Some(Arc::new(tables)));
+    let resolver = FaceResolver::new(Default::default(), repo_office_with(std::slice::from_ref(&folder)));
     for cut in cuts {
         let full = format!("{} {}", cut.names.0, cut.names.1);
         let postscript = format!("{}-{}", cut.names.0.replace(' ', ""), cut.names.1);
@@ -33,7 +31,7 @@ fn resolver(name: &str, cuts: &[MadeCut<'_>]) -> FaceResolver {
 }
 
 fn bare() -> FaceResolver {
-    FaceResolver::new(Default::default(), repo_office_tables(), None)
+    FaceResolver::new(Default::default(), repo_office_tables())
 }
 
 fn width(face: &NamedFace, style: Style) -> u32 {
@@ -160,11 +158,10 @@ fn a_variable_faces_named_instances_are_its_weights() {
 }
 
 /// The bundle's static weights (decision open-sans-weights-2026-12-24): each found by its own
-/// name however it is spelt, with its own italic; a bold run stays the weight's own cut. A
-/// folder's other copy of one is not used.
+/// name however it is spelt, with its own italic; a bold run stays the weight's own cut.
 #[test]
 fn the_bundles_static_weights_are_found_by_their_names() {
-    let r = resolver("bundled", &[open_sans("Light", 300, 1500)]);
+    let r = bare();
     let regular = width(&r.face("Open Sans"), Style::REGULAR);
     for (name, weight) in [
         ("Open Sans Light", 300),
@@ -262,25 +259,14 @@ fn a_known_cut_is_drawn_apart_in_the_nearest_held() {
     }
 }
 
-#[test]
-fn the_bundles_copy_wins_over_a_folders_that_differs() {
-    let made = open_sans("Regular", 400, 1500);
-    let r = resolver("copies", &[made]);
-    let own = repo_office().bundle_faces()["open sans"].as_ref();
-    assert!(std::ptr::eq(r.face("Open Sans").table().unwrap(), own));
-}
-
 /// The names of a folder are read once, with many decks asking at the same time.
 #[test]
 fn a_folders_names_are_read_once_for_every_deck() {
     let folder = font_folder("shared", &[("light.ttf", open_sans("Medium", 500, 960).file())]);
-    let tables = Arc::new(FolderTables::application(
-        Arc::new(RepoDisk),
-        std::slice::from_ref(&folder),
-    ));
+    let office = repo_office_with(std::slice::from_ref(&folder));
     let answers: Vec<_> = std::thread::scope(|s| {
         let ask = || {
-            let r = FaceResolver::new(Default::default(), repo_office_tables(), Some(Arc::clone(&tables)));
+            let r = FaceResolver::new(Default::default(), office.clone());
             r.face("Open Sans Medium")
         };
         let threads: Vec<_> = (0..8).map(|_| s.spawn(ask)).collect();

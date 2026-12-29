@@ -1,12 +1,14 @@
 //! Owns: the repository's font bundle opened as [`OfficeTables`], for tests, harnesses and fuzz
 //! targets built from this checkout (feature `testing`): [`repo_office_tables`] (and
-//! [`repo_office`], borrowed for the process), over a plain
+//! [`repo_office`], borrowed for the process; [`repo_office_with`]: with an application's font
+//! folders), over a plain
 //! file-system store of its own ([`RepoDisk`]: a test adapter of the [`FontStore`] port); and
 //! made-up cuts of the bundle's faces, for a test's font folder ([`MadeCut`]).
 //!
 //! Must not: be compiled into a release build (only the `testing` feature brings it), or open a
 //! folder other than the repository's bundle.
 
+use crate::folders::FolderTables;
 use crate::names::name_records;
 use crate::relabel::{read_tables, write_sfnt};
 use crate::store::{FileStamp, FontFile, FontStore};
@@ -86,6 +88,14 @@ pub fn repo_office() -> &'static Arc<OfficeTables> {
 #[must_use]
 pub fn repo_office_tables() -> Arc<OfficeTables> {
     Arc::clone(repo_office())
+}
+
+/// [`repo_office_tables`] with the application's font folders `roots` before the bundle.
+#[must_use]
+pub fn repo_office_with(roots: &[String]) -> Arc<OfficeTables> {
+    let office = repo_office();
+    let own = FolderTables::application(Arc::new(RepoDisk), roots);
+    Arc::new(office.with_application(office.application(own)))
 }
 
 /// A made-up cut: one of the bundle's files under other names, at another weight class, its

@@ -7,8 +7,8 @@
 //! that cannot be used is kept with why ([`Problem`]), for the caller to report.
 //!
 //! The measure a deck's text is laid out with ([`deck_measure`]) and what answers its face names
-//! ([`FaceMemo::resolver`]): its own faces, the bundle's, the application's font folders'
-//! (`font_dirs`, `OOXML_FONT_DIRS`) and the Office tables, in `ooxml_fonts::FaceResolver`'s order.
+//! ([`FaceMemo::resolver`]): its own faces, the application's font folders' (`font_dirs`,
+//! `OOXML_FONT_DIRS`), the bundle's and the Office tables, in `ooxml_fonts::FaceResolver`'s order.
 //!
 //! A deck's embedded faces kept across its versions ([`FaceMemo`], [`KeptFaces`]: what they
 //! measure and which families they draw): by the typefaces and cuts the deck lists and each cut's
@@ -24,8 +24,8 @@ use ooxml_base::{Digest, DigestKey, Digester};
 use ooxml_drawingml::drawable::RunProperties;
 use ooxml_fonts::substitutes::family_key;
 use ooxml_fonts::{
-    decode_eot, embedding_refusal, face_fs_type, metrics_from_faces, relabel, EotError, FaceResolver, FolderTables,
-    OfficeFace, OfficeTables,
+    decode_eot, embedding_refusal, face_fs_type, metrics_from_faces, relabel, EotError, FaceResolver, OfficeFace,
+    OfficeTables,
 };
 use ooxml_opc::PartIdentity;
 use ooxml_render::{TableMeasurer, POWERPOINT};
@@ -267,30 +267,19 @@ fn faces_key(deck: &Deck) -> FacesKey {
 /// that changed neither (a text edit) reads them without decoding a face. One version's at a
 /// time, so what it holds is bounded by the deck's own font parts, decoded.
 ///
-/// And what answers its face names ([`FaceMemo::resolver`]): these faces with the application's
-/// font folders, the one its text is measured, checked and drawn by.
+/// And what answers its face names ([`FaceMemo::resolver`]), the one its text is measured, checked
+/// and drawn by.
 #[derive(Debug, Default)]
 pub struct FaceMemo {
     kept: Mutex<Option<(FacesKey, Arc<KeptFaces>)>>,
-    /// The application's font folders (`font_dirs`, `OOXML_FONT_DIRS`).
-    folders: Option<Arc<FolderTables>>,
     resolver: Mutex<Option<Arc<FaceResolver>>>,
 }
 
 impl FaceMemo {
-    /// No faces read yet, of a deck measured and drawn with `folders` too (`None`: none).
-    #[must_use]
-    pub fn with_folders(folders: Option<Arc<FolderTables>>) -> FaceMemo {
-        FaceMemo {
-            folders,
-            ..FaceMemo::default()
-        }
-    }
-
-    /// What answers `deck`'s face names: its faces, the font bundle's and the Office tables
-    /// (`office`'s), and the folders'; the same one from version to version while its faces are.
+    /// What answers `deck`'s face names: its faces, then the application's, the font bundle's and
+    /// the Office tables (`office`'s); the same one from version to version while its faces are.
     pub fn resolver(&self, deck: &Deck, office: &Arc<OfficeTables>) -> Arc<FaceResolver> {
-        let made = FaceResolver::new(self.tables(deck), Arc::clone(office), self.folders.clone());
+        let made = FaceResolver::new(self.tables(deck), Arc::clone(office));
         let mut kept = self.resolver.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(kept) = kept.as_ref().filter(|kept| ***kept == made) {
             return Arc::clone(kept);

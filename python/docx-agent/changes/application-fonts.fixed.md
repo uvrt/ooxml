@@ -1,0 +1,1 @@
+- `font_dirs=[]` now means no folder for Word documents too. The environment variable `OOXML_FONT_DIRS` was still read.
