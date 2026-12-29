@@ -7,7 +7,8 @@
 //! call's editor), each a function of the typed arguments and the host; what a chart
 //! holds and how it looks as the reply gives it; the data and style actions planned on a
 //! chart's data and applied to its parts, its embedded workbook kept in step and its record
-//! of where its values came from kept true; and a new chart made and finished.
+//! of where its values came from kept true; a new chart made and finished; and what of an answer
+//! its call does not say ([`news()`]).
 //!
 //! Must not: know a format's model, frames or store (each format's tools crate implements
 //! the hosts and registers the tool), hold sessions, or keep state between calls.
@@ -24,6 +25,7 @@ mod from;
 mod host;
 mod keeper;
 mod names;
+mod news;
 mod read;
 mod record;
 mod renames;
@@ -43,6 +45,7 @@ pub use data::{ChartDataEdit, DataAction};
 pub use edit_chart::{edit_chart, edit_chart_read, graphic_refusal, planned, planner, read_call};
 pub use host::{FinishGraphic, Found, Graphic, GraphicHost, GraphicWriter, Inserted, NewGraphic, NoChart, Written};
 pub use names::{category_names, series_names, Stop};
+pub use news::{news, Seen};
 pub use scale::{coloured, coloured_series, scale_points, Colour, PointValue};
 pub use style::ChartStyleEdit;
 pub use words::{ChartWords, Placed, Placement, Summaries, WorkbookShape};

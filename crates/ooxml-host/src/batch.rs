@@ -14,6 +14,7 @@
 //! an op runs, or run a session tool, `read_batch` or `undo` as an op.
 
 use crate::admit::Admit;
+use crate::batch_checks::Checks;
 use crate::catalogue::{Own, Seamed};
 use crate::pipeline::At;
 use crate::pipeline::{caller_key, Going};
@@ -275,8 +276,10 @@ impl HostSession {
             return ToolResult::failed(error);
         }
         let mut done = Done::new(String::new());
+        let mut checks = Checks::default();
         if run.split > 0 && !published.is_empty() {
-            self.batch_checks(named, published, &attempt.op_made, &context, &mut done);
+            checks = self.batch_checks(named, published, &attempt.op_made, &context);
+            done.checks = checks.whole();
         }
         let mut result = ToolResult::done(done);
         self.batch_touched(named, published, &attempt.op_made, &mut result);
@@ -291,10 +294,16 @@ impl HostSession {
         let mut warnings = notes;
         warnings.append(&mut attempt.warnings);
         result.warnings = warnings;
-        match answer(run, attempt, run.planned, result) {
+        let mut result = match answer(run, attempt, run.planned, result) {
             Ok(result) => shows(result, attempt),
-            Err(error) => ToolResult::failed(error),
+            Err(error) => return ToolResult::failed(error),
+        };
+        if result.app.whole.is_some() {
+            let reads = attempt.outcomes.range(run.split..);
+            let reads = reads.filter_map(|(op, read)| Some((*op, run.planned.get(*op)?.docs.first()?, read)));
+            checks.tell(&mut result, reads, self.host.settings.limits.result_chars);
         }
+        result
     }
 
     /// The ops before the last change run: in no transaction where they change no document,
@@ -550,19 +559,17 @@ impl HostSession {
     }
 
     /// The checks of each document the batch names, of the version it published, with what
-    /// its ops made there merged in op order ([`ooxml_session::FormatDoc::merged_made`]): one
-    /// document's as they are, several's by document.
+    /// its ops made there merged in op order ([`ooxml_session::FormatDoc::merged_made`]).
     fn batch_checks(
         &self,
         named: &[String],
         published: &BTreeMap<String, Published>,
         op_made: &[(usize, String, CallMade)],
         context: &CallContext,
-        done: &mut Done,
-    ) {
+    ) -> Checks {
         let ports = self.session.context();
         let cancel = ooxml_session::CallCancel::new(context, &*ports.cancel, &*ports.clock);
-        let mut found: Vec<(String, Map<String, Value>)> = Vec::new();
+        let mut found = Checks::default();
         for doc in named {
             let Some(id) = DocId::parse(doc) else { continue };
             let Ok(format) = self.session.format_doc(&id) else {
@@ -578,13 +585,10 @@ impl HostSession {
                 .filter_map(|(_, _, made)| made.format.clone())
                 .reduce(|earlier, later| format.merged_made(earlier, later));
             if let Some(checks) = format.batch_checks(before, &at, made.as_deref(), context, &cancel) {
-                found.push((doc.clone(), checks));
+                found.push(doc, checks, self.session.kind_of(&id).ok());
             }
         }
-        done.checks = match found.len() {
-            1 => found.pop().map(|(_, c)| c).unwrap_or_default(),
-            _ => found.into_iter().map(|(d, c)| (d, Value::Object(c))).collect(),
-        };
+        found
     }
 
     /// What the batch touched on each document it changed, from the head it was published

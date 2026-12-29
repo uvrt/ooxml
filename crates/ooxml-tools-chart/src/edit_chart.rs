@@ -306,7 +306,7 @@ pub fn planned(
 }
 
 /// The data actions that name one category.
-fn takes_category(action: ChartAction) -> bool {
+pub(crate) fn takes_category(action: ChartAction) -> bool {
     matches!(
         action,
         ChartAction::SetValue | ChartAction::RenameCategory | ChartAction::RemoveCategory

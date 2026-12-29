@@ -187,8 +187,8 @@ pub struct AppOnly {
     pub whole: Option<Box<Whole>>,
 }
 
-/// A call's summary, and the ids it changed, created and removed, as its whole reply has them: the
-/// application's, whichever reply its model reads.
+/// A call's summary, the ids it changed, created and removed, and its checks, as its whole reply has
+/// them: the application's, whichever reply its model reads.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Whole {
     /// [`Done::summary`].
@@ -199,6 +199,8 @@ pub struct Whole {
     pub created: Vec<String>,
     /// [`Done::removed`].
     pub removed: Vec<String>,
+    /// [`Done::checks`].
+    pub checks: Map<String, Value>,
 }
 
 /// What a scoped undo or redo did to a document's states (ooxml-edit's `ScopedStep`): the
