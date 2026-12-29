@@ -70,9 +70,7 @@ impl PyWordFonts {
         };
         let office = crate::host::office_tables(py)?;
         let inner = py.detach(|| Arc::new(FontSetup::new(Arc::new(DiskFonts), &folders, options, office)));
-        if let Some(folders) = inner.application() {
-            tell(py, folders)?;
-        }
+        tell(py, inner.application().map(AsRef::as_ref))?;
         Ok(Self { inner })
     }
 
@@ -99,8 +97,12 @@ const INFO: u8 = 20;
 
 /// Say on the `ooxml_core.fonts` logger, each once per process, which files of an application's
 /// folders cannot be used (warnings), and which of its faces are used in place of the font
-/// package's or an Office table, with their files and versions (information).
-pub(crate) fn tell(py: Python<'_>, folders: &FolderTables) -> PyResult<()> {
+/// package's or an Office table, with their files and versions (information). `None`: it named no
+/// folder.
+pub(crate) fn tell(py: Python<'_>, folders: Option<&FolderTables>) -> PyResult<()> {
+    let Some(folders) = folders else {
+        return Ok(());
+    };
     let new = |line: &String| TOLD.lock().unwrap_or_else(PoisonError::into_inner).insert(line.clone());
     let logger = py.import("logging")?.call_method1("getLogger", ("ooxml_core.fonts",))?;
     for file in folders.unusable().into_iter().filter(new) {

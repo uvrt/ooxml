@@ -184,13 +184,6 @@ fn deck_dirs(py: Python<'_>, own: Option<Vec<PathBuf>>) -> PyResult<DeckFontDirs
     })
 }
 
-/// Say what there is to say of the application's folders of `dirs` ([`crate::fonts::tell`]), where
-/// a host holds them.
-fn tell_deck_fonts(py: Python<'_>, dirs: &DeckFontDirs) -> PyResult<()> {
-    let held = deck_font_cache().held(dirs);
-    held.map_or(Ok(()), |folders| crate::fonts::tell(py, &folders))
-}
-
 /// The bytes the process's caches hold now, by kind of cache (`ooxml_base::held`): a deck's
 /// pictures (as read, prepared and halved), its backdrops, its pictures' passes, the fonts
 /// decks draw with, decks' embedded faces kept, and what sessions' documents keep against
@@ -413,7 +406,7 @@ impl PyHost {
         }
         // (the deck's fonts are read here, only where the toolbox offers decks)
         let host = py.detach(|| made.build());
-        tell_deck_fonts(py, &dirs)?;
+        crate::fonts::tell(py, deck_font_cache().held(&dirs).as_deref())?;
         Ok(Self { inner: Arc::new(host) })
     }
 
