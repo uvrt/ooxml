@@ -178,9 +178,10 @@ pub fn blank_like(template: &Element) -> Element {
     blank_with(template, line.properties(run))
 }
 
-/// `template` with no text, its end with `properties` (none: as it is) but for a link, in its own
-/// language where they name none.
+/// `template` with no text, its end with `properties` (none that show: as it is) but for a link, in
+/// its own language where they name none.
 fn blank_with(template: &Element, properties: Option<&Element>) -> Element {
+    let properties = properties.filter(|p| Look::of(Some(p)) != Look::default());
     let old = a_child(template, "endParaRPr");
     let mut end = properties.map(|p| Owned::open(&renamed(p, "endParaRPr")));
     if let Some(end) = &mut end {
@@ -368,9 +369,10 @@ impl<'p> Inline<'p> {
             looks: &looks.of,
             plain: looks.plain.unwrap_or(0),
         };
-        let mut carried = carried(&old, &new);
-        let guess = carried.guessed.take();
-        let told = guess.and_then(|was| looks.told(&self.chars, was, &new, &carried.origins));
+        let carried = carried(&old, &new);
+        // (the first a reader has a word for: a raised figure that went is none)
+        let mut guessed = carried.guessed.iter();
+        let told = guessed.find_map(|was| looks.told(&self.chars, was.clone(), &new, &carried.origins));
         (self.with(&new, &carried.origins, false), told)
     }
 }

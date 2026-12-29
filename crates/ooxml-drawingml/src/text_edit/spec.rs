@@ -9,13 +9,14 @@
 //!   one.
 //! - struck through, raised, capitals, letter spacing, language, and whatever else a run has no word
 //!   for: the same, but words that stay keep their own. A symbol that stays keeps its face.
-//! - a line break is as tall as the run it is in.
+//! - a line break has the format of the run it is in (its size shows on a line without text).
 //!
 //! What a paragraph leaves out:
 //! - level, bullet and its indents, alignment, line spacing, space before and after, if no paragraph
 //!   of the spec states it: what all old paragraphs of that one's kind have (its level, bullet and
 //!   plain look), the commonest; else the place gives it. The space before the first and after the
-//!   last is not counted: nobody sees it.
+//!   last is not counted: nobody sees it. An alignment stays also where another paragraph states
+//!   one: what centres the text of a shape is on its paragraphs alone.
 //! - tabs, direction, and whatever else it has no word for: that paragraph's.
 //!
 //! So a text sent back with every property of its own stated is as it was: what a read leaves out,
@@ -63,7 +64,6 @@ fn said(new: &[SpecParagraph]) -> Vec<&'static str> {
         ("u", runs(|f| f.underline.is_some())),
         (LINK, runs(|f| f.hyperlink.is_some())),
         ("lvl", lines(|f| f.level.is_some())),
-        ("algn", lines(|f| f.align.is_some())),
         (BULLET, lines(|f| f.bullet.is_some())),
         ("lnSpc", lines(|f| f.line_spacing.is_some())),
         ("spcBef", space),
@@ -204,7 +204,7 @@ fn silent_paragraph(old: &[OfKind<'_>], like: usize, said: &[&str], format: &mut
     }
     if format.align.is_none() {
         let align = usual(old, like, None, |p| p.attribute(None, "algn").map(str::to_owned));
-        match align.filter(|_| !said.contains(&"algn")) {
+        match align {
             Some(align) => out.set_attr("algn", &align),
             None => out.remove_attr("algn"),
         }

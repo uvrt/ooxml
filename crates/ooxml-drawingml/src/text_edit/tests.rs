@@ -162,6 +162,7 @@ const GUESSES: &str = "\
 **Monday** 9–17 => Tuesday 8–16 => **Tuesday** 8–16 => Monday => Tuesday
 **Q1** Order the lamps => Q2 Hang the lamps => **Q2** Hang the lamps => Q1 => Q2
 The **blue** door is the shop => Please ring twice for the lamps => Please ring twice for the lamps => blue
+CO^2^ of **Ann Lee** in May => Vans at the gate => Vans at the gate => Ann Lee
 **Note:** a key => Bring the key Ann gave you last week: it is the only one => Bring the key Ann gave you last week: it is the only one => Note:";
 
 #[test]

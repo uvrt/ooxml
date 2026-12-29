@@ -58,8 +58,8 @@ pub(super) struct Origin {
 pub(super) struct Carried {
     /// Each new character's origin; a line break has one only where it stays.
     pub origins: Vec<Option<Origin>>,
-    /// The first of the old words whose format only a guess placed, or nothing did.
-    pub guessed: Option<Range<usize>>,
+    /// The old words whose format only a guess placed, or nothing did.
+    pub guessed: Vec<Range<usize>>,
 }
 
 /// An old line: its stretches in one look, white space between them left out, and whether half of
@@ -77,7 +77,7 @@ pub(super) fn carried(old: &Old<'_>, new: &[char]) -> Carried {
         old,
         new,
         origins: vec![None; new.len()],
-        guessed: None,
+        guessed: Vec::new(),
     };
     let texts = |all: &[char], lines: &[Range<usize>]| -> Vec<String> {
         lines.iter().map(|line| cut(all, line).iter().collect()).collect()
@@ -120,7 +120,7 @@ struct Carry<'a> {
     old: &'a Old<'a>,
     new: &'a [char],
     origins: Vec<Option<Origin>>,
-    guessed: Option<Range<usize>>,
+    guessed: Vec<Range<usize>>,
 }
 
 impl Carry<'_> {
@@ -378,9 +378,10 @@ impl Carry<'_> {
         }
     }
 
-    /// Only a guess placed the format of `marked`: of the first of them with letters.
+    /// Only a guess placed the format of `marked`: of those of them with letters.
     fn guess(&mut self, marked: &[Range<usize>]) {
-        let first = marked.iter().find(|p| letters(self.was(p)) > 0).cloned();
-        self.guessed = self.guessed.take().or(first);
+        let with_letters = marked.iter().filter(|p| letters(self.was(p)) > 0).cloned();
+        let told: Vec<Range<usize>> = with_letters.collect();
+        self.guessed.extend(told);
     }
 }

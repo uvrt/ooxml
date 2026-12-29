@@ -170,7 +170,14 @@ fn parts_as_0_1_left_them(name: &str, package: &Package, parts: &Value) {
                 assert_eq!(Value::from(listed), *want, "{at}");
             }
             p => {
-                let bytes = package.read(p).unwrap().unwrap();
+                let mut bytes = package.read(p).unwrap().unwrap().to_vec();
+                if name == "set_text_empty" && p.starts_with("ppt/diagrams/drawing") {
+                    // the emptied text keeps its size on its end, which 0.1 left out
+                    let end = r#"<a:endParaRPr lang="en-US" sz="6500" kern="1200"/>"#;
+                    let text = String::from_utf8(bytes).unwrap();
+                    assert_eq!(text.matches(end).count(), 1, "{at}");
+                    bytes = text.replace(end, "").into_bytes();
+                }
                 if sha(&bytes) != *want {
                     panic!("{at}: {}", String::from_utf8_lossy(&bytes));
                 }

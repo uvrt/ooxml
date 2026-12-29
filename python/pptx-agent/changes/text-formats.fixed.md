@@ -5,6 +5,6 @@
 - In `paragraphs`, what a run or paragraph leaves out is no longer taken from one old letter or line: a run is not bold, linked or in the
   accent colour because a part of the old text was, and three lines are spaced alike. All of the old text's size, font and colour still
   stay. The tools README, "New text over old", has the rule.
-- A line break is as tall as the text it stands in. Three lines of 12 pt joined by `\v` took the height of three lines of 18 pt. An emptied
+- A line break has the size of the text it stands in. Three lines of 12 pt joined by `\v` were measured as three lines of 18 pt. An emptied
   text and a blank line keep their size, and an empty run's `size` sets a blank line's.
 - `replace_text` changes the matches alone, in a SmartArt node too; every other letter keeps its format.

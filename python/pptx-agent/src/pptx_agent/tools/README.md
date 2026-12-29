@@ -515,9 +515,10 @@ old text had:
 |---|---|
 | a run's `size`, `font`, `color` | where every part of the old paragraph has one of its own: that one, or, where they differ, that of its plain text |
 | `bold`, `italic`, `underline`, `hyperlink` | the same, where no run of the item states it |
-| a paragraph's `level`, `bullet`, `align` and spacing | what the old paragraphs of its kind (level, bullet, format) all have, where no paragraph of the item states it |
+| a paragraph's `align` | what the old paragraphs of its kind (level, bullet, format) all have |
+| its `level`, `bullet` and spacing | the same, where no paragraph of the item states it |
 
-A line break (`\v`) is as tall as the run it is in. A paragraph without text is as tall as its empty run says
+A line break (`\v`) has the format of the run it is in; between two breaks its size is the empty line's height. A paragraph without text is as tall as its empty run says
 (`{"text": "", "size": 6}`). A link or bullets kept without being stated are named in `warnings`.
 
 `replace_text` changes the matches alone: each takes the format of its first character, every other character stays as it
