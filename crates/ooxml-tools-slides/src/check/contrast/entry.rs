@@ -20,6 +20,8 @@ pub(crate) struct Contrast {
     /// What it shows, where it is no text but symbols: a graphic.
     pub symbol: Option<Symbol>,
     pub colour: String,
+    /// How many more colours of its words are below the ratio, this one being the worst.
+    pub other_colours: usize,
     pub behind: String,
     pub ratio: Option<f64>,
     pub source: String,
@@ -66,7 +68,8 @@ impl Contrast {
     }
 
     /// Whether `other` is this text, as hard to read for the same reason (of a chart's or a
-    /// diagram's, whatever it says now; a symbol's, whatever stands beside it).
+    /// diagram's, whatever it says now; a symbol's, whatever stands beside it), whatever other
+    /// colours it has: one that is new to it is told when it is the worst.
     pub fn same(&self, other: &Contrast) -> bool {
         if self.scope.is_some() || other.scope.is_some() {
             return self.shape == other.shape && self.alike(other);
@@ -107,6 +110,9 @@ impl Contrast {
         if !self.colour.is_empty() {
             out.insert("color".into(), Value::from(self.colour.clone()));
         }
+        if self.other_colours > 0 {
+            out.insert("other_colors".into(), Value::from(self.other_colours));
+        }
         out.insert("behind".into(), Value::from(self.behind.clone()));
         if let Some(ratio) = self.ratio {
             out.insert("ratio".into(), Value::from(ratio));
@@ -129,6 +135,15 @@ impl Contrast {
             out.insert("more".into(), Value::from(self.count - 1));
         }
         out
+    }
+}
+
+/// What a note says where one of the `listed` entries has other colours; nothing where none has.
+pub(crate) fn others_note<'c>(listed: impl IntoIterator<Item = &'c Contrast>) -> &'static str {
+    if listed.into_iter().any(|c| c.other_colours > 0) {
+        "; other_colors: so many more colors of the same text's words are too low: change those too"
+    } else {
+        ""
     }
 }
 

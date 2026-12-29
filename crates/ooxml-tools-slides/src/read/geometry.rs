@@ -52,7 +52,7 @@ const FILLS: [&str; 6] = ["noFill", "solidFill", "gradFill", "blipFill", "pattFi
 /// The fills an outline may state.
 const LINE_FILLS: [&str; 4] = ["noFill", "solidFill", "gradFill", "pattFill"];
 /// Colour transforms 0.1 writes as a percentage.
-const PERCENT: [&str; 20] = [
+pub(crate) const PERCENT: [&str; 20] = [
     "lumMod", "lumOff", "tint", "shade", "alpha", "alphaMod", "alphaOff", "satMod", "satOff", "sat", "lum", "red",
     "green", "blue", "redMod", "greenMod", "blueMod", "redOff", "greenOff", "blueOff",
 ];

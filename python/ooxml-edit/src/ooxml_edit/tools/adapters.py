@@ -9,7 +9,8 @@ One canonical schema per tool (see :mod:`.schema`) becomes:
   dispatcher validates every call anyway.  Optionally ``defer_loading`` on the non-core tools
   with the BM25 tool-search tool, and ``cache_control`` on the last tool that is not deferred.
 * **OpenAI Responses** (:func:`to_openai_responses`): every property required, an optional
-  one made nullable and listed after the ones the tool requires, ``strict: true`` everywhere; optionally each group as a ``namespace``
+  one made nullable and listed after the ones the tool requires, ``strict: true`` on every tool but
+  those never sent strict (``Tool(strict=False)``); optionally each group as a ``namespace``
   with ``defer_loading`` and the ``tool_search`` tool.
 * **OpenAI Chat Completions** (:func:`to_openai_chat`), the fallback: the same parameters,
   nested under ``function``.
@@ -98,6 +99,13 @@ def free_strings(schema: Mapping[str, Any]) -> int:
                if node.get("type") == "string" and "enum" not in node)
 
 
+def _listed(tool: Tool) -> dict[str, Any]:
+    """The schema sent as written: the required properties first, which strict decoding needs;
+    a tool never sent strict keeps its own order (``styles`` before the ``items`` that name
+    them)."""
+    return required_first(tool.canonical) if tool.strict else dict(tool.canonical)
+
+
 def _ordered(tools: Iterable[Tool]) -> list[Tool]:
     """Core tools first, the rest after, each in registration order."""
     tools = list(tools)
@@ -158,7 +166,7 @@ def to_anthropic(tools: Iterable[Tool], *, defer: bool = False, cache: bool = Tr
     definitions: list[dict[str, Any]] = [dict(ANTHROPIC_TOOL_SEARCH)] if deferring else []
     for tool in tools:
         definition: dict[str, Any] = {"name": tool.name, "description": tool.description,
-                                      "input_schema": required_first(tool.canonical)}
+                                      "input_schema": _listed(tool)}
         definition["strict"] = bool(plan.get(tool.name, False))
         if deferring and not tool.core:
             definition["defer_loading"] = True
@@ -316,7 +324,7 @@ def _function(tool: Tool) -> dict[str, Any]:
         # Sent as written, ``strict: false`` stated: omitted, the Responses API would
         # normalise it into strict mode, which a free-form object cannot take.
         return {"type": "function", "name": tool.name, "description": tool.description,
-                "parameters": required_first(tool.canonical), "strict": False}
+                "parameters": _listed(tool), "strict": False}
     return {"type": "function", "name": tool.name, "description": tool.description,
             "parameters": openai_strict_schema(tool.canonical, tool.schema), "strict": True}
 

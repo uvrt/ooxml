@@ -6,8 +6,12 @@
 //! run's East Asian face, kerned from the table the application's [`KerningSource`] names; a
 //! slide's text with each advance a whole number of eighths of a point.
 //!
+//! A character that shows nothing has PowerPoint's room, not its face's ([`unseen`]); which
+//! characters a text's face lacks is [`lacking`]'s.
+//!
 //! Must not: read a font file, or break lines (the text layout does).
 
+use ooxml_fonts::invisible::{unseen, NO_BREAK_HYPHEN};
 use ooxml_fonts::symbols::{code_of, symbol_face};
 use ooxml_fonts::{
     covers, fallback_cluster, script_advance, FaceResolver, Fallback, FallbackOrder, FallbackScript, KerningSource,
@@ -20,6 +24,10 @@ use std::sync::Arc;
 
 use crate::rules::{BoldWithoutCut, DrawingRules, FaceNames};
 use ooxml_drawingml::units::PX_PER_PT;
+
+mod lacking;
+pub use lacking::Lacked;
+
 /// A face's line box, in ems, whatever the face (`DEFAULT_LINE_HEIGHT_RATIO`).
 pub const DEFAULT_LINE_HEIGHT_RATIO: f64 = 1.2;
 /// The first baseline's depth, in ems, with no measured face.
@@ -148,6 +156,8 @@ impl TableMeasurer {
 
     /// A cluster's advance (`ooxml_text::script::clusters`: a character, or an emoji
     /// sequence) where the application's fallback (`ooxml_fonts::fallback`) answers for it:
+    /// - a character that shows nothing at the room PowerPoint gives it, nearly always none
+    ///   ([`unseen`]), whether the face has it or not;
     /// - an emoji, whatever the run's faces, at the advance the fallback gives it (Segoe UI
     ///   Emoji's, measured on Windows);
     /// - a character of the other scripts at the advance of the face of its slot (East Asian
@@ -168,8 +178,11 @@ impl TableMeasurer {
     /// (`None`: the slot's own face has the cluster).
     fn answered(&self, cluster: &str, bold: bool, faces: Faces<'_>) -> Option<(Option<&'static str>, ScriptAdvance)> {
         let order = self.glyph_fallback?;
-        let script = fallback_cluster(cluster)?;
         let ch = cluster.chars().next()?;
+        if let Some(nothing) = unseen(ch, faces.latin) {
+            return Some(nothing);
+        }
+        let script = fallback_cluster(cluster)?;
         if faces.symbol.is_some() && is_private_use(ch) {
             // the run's symbol face draws it, or its missing glyph: no fallback
             return None;
@@ -202,6 +215,15 @@ impl TableMeasurer {
             },
         };
         fallen(order.for_script(script, slot)?, ch, bold)
+    }
+
+    /// The character `ch` is set as: PowerPoint sets the no-break hyphen as the face's hyphen.
+    fn set_as(&self, ch: char) -> char {
+        if ch == NO_BREAK_HYPHEN && self.glyph_fallback.is_some() {
+            '-'
+        } else {
+            ch
+        }
     }
 
     /// The face text in `family` is drawn in where nothing is known of it.
@@ -358,6 +380,7 @@ impl TableMeasurer {
             // without a fallback: character by character, from the tables
             for (nth, ch) in cluster.chars().enumerate() {
                 let cjk = is_cjk(ch);
+                let ch = self.set_as(ch);
                 let face = Self::table_for(ch, &run);
                 if let (Some(f), Some((prev, prev_face)), Some(source)) = (face, previous, adding.kerning) {
                     if same(Some(f), prev_face) {
@@ -444,6 +467,7 @@ impl DrawingMeasure for TableMeasurer {
             return 0.0;
         }
         let run = self.run_tables(faces);
+        let (first, second) = (self.set_as(first), self.set_as(second));
         let table = |ch: char| Self::table_for(ch, &run);
         let face = table(first);
         match face {
