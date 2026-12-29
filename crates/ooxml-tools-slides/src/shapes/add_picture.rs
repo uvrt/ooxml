@@ -110,7 +110,9 @@ pub fn add_picture(args: &AddPicture, call: &DeckCall<'_>) -> ToolResult {
     if let Some(name) = args.ref_.clone().filter(|r| !r.is_empty()) {
         done.refs = vec![(name, address)];
     }
-    done.data = edited.out.get("data").cloned().map(Into::into);
+    let data = edited.out.get("data");
+    done.news = Some(news::placed(args, &done.created, data.unwrap_or(&Value::Null)).into());
+    done.data = data.cloned().map(Into::into);
     ToolResult::done(done)
 }
 
@@ -691,5 +693,6 @@ fn reply_data(working: &Working, found: &Found, address: &str) -> Result<Value, 
 /// Relationships' namespace.
 const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
+mod news;
 #[cfg(test)]
 mod tests;

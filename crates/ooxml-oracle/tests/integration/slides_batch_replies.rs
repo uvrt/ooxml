@@ -283,3 +283,47 @@ fn a_short_reply_tells_what_its_calls_do_not_say() {
         assert_eq!(says, case["says"], "{name}: {short}");
     }
 }
+
+/// Sixteen slides with a table each: the batches whose replies said the table again for every op.
+/// What the model does not read is still the application's.
+#[test]
+fn sixteen_tables_are_answered_in_few_characters() {
+    let s = session();
+    let ran = |tool: &str, of: &dyn Fn(usize) -> Value, most: usize| {
+        let ops: Vec<Value> = (0..16).map(|n| json!([tool, of(n)])).collect();
+        let reply = batch(&s, &json!({ "ops": ops }), false);
+        let size = reply.to_text(None).chars().count();
+        assert!(
+            !reply.is_error() && size <= most,
+            "{tool}: {size} characters: {}",
+            reply.to_text(None)
+        );
+        reply
+    };
+    let slide = |n| json!({"layout": "Title Only", "title": format!("Depot {n}"), "ref": format!("page{n}")});
+    ran("ppt_add_slide", &slide, 1_200);
+    let row = |name: &str, n: usize| json!([name, n.to_string(), (12 * n).to_string()]);
+    let table = |n| {
+        let data = json!([
+            ["Depot", "Vans", "Trips a day"],
+            row("North", 12 + n),
+            row("South", 9 + n),
+            row("East", n),
+            row("All", 21 + 3 * n)
+        ]);
+        json!({"slide": format!("$page{n}"), "box": {"x": 60, "y": 130, "w": 600, "h": 300}, "data": data})
+    };
+    let made = ran("ppt_add_table", &table, 1_500).app.whole.unwrap().created;
+    assert_eq!(made.len(), 16);
+    let flags = |n: usize| json!({"target": made[n], "action": "set_flags", "flags": {"banded_rows": false}});
+    let whole = ran("ppt_edit_table", &flags, 500).app.whole.unwrap();
+    assert_eq!(whole.changed, made);
+    assert!(
+        whole.summary.contains(&format!("set_flags on table {}", made[4])),
+        "{}",
+        whole.summary
+    );
+    assert_eq!(s.log().last().unwrap().summary, whole.summary);
+    let cell = |n: usize| json!({"items": [{"target": format!("{}/cell1,1", made[n]), "text": n.to_string()}]});
+    ran("ppt_set_text", &cell, 500);
+}

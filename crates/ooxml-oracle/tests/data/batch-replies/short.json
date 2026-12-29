@@ -92,5 +92,20 @@
  ], "says": {"created": ["c:FC4EDDAE", "L14"], "changed": ["c:78B33D77"], "ops": [
   {"op": 5, "data": {"nodes": [{"n": 0, "text": "Build", "level": 0}, {"n": 1, "text": "Ship", "level": 0}]}},
   {"op": 7, "data": {"name": "Custom Layout", "shapes": [{"id": "L14.2", "placeholder": "title"}, {"id": "L14.3", "placeholder": "dt"}, {"id": "L14.4", "placeholder": "ftr"}, {"id": "L14.5", "placeholder": "sldNum"}]}}
+ ]}},
+ "pictures": {"ops": [
+  ["ppt_add_picture", {"slide": "s:256", "image": "b1", "box": {"x": 60, "y": 150, "w": 96, "h": 48}, "ref": "van"}],
+  ["ppt_add_picture", {"slide": "s:256", "image": "b1"}],
+  ["ppt_add_picture", {"slide": "s:256", "image": "b1", "box": {"x": 60, "y": 250, "w": 96, "h": 96}}],
+  ["ppt_add_slide", {"layout": "Picture with Caption", "ref": "page"}],
+  ["ppt_add_picture", {"target": "$page/pic", "image": "b1"}],
+  ["ppt_add_picture", {"target": "$van", "image": "b1", "alt_text": "A van"}],
+  ["ppt_add_shape", {"slide": "s:256", "items": [{"preset": "ellipse", "box": {"x": 300, "y": 150, "w": 60, "h": 60}, "ref": "dot"}]}],
+  ["ppt_add_picture", {"target": "$dot", "image": "b1"}]
+ ], "says": {"created": ["256.4", "256.5"], "layouts": {"Picture with Caption": {"content_area": {"x": 66.13, "y": 162.0, "w": 309.62, "h": 300.13}, "placeholders": ["title", "pic", "body"]}}, "ops": [
+  {"op": 1, "data": {"box": {"x": 66.0, "y": 143.93, "w": 48.0, "h": 24.0}}},
+  {"op": 2, "data": {"native_px": [64, 32]}},
+  {"op": 4, "data": {"box": {"x": 408.13, "y": 77.75, "w": 486.0, "h": 383.75}, "native_px": [64, 32]}},
+  {"op": 5, "data": {"box": {"x": 60.0, "y": 150.0, "w": 96.0, "h": 48.0}}}
  ]}}
 }
