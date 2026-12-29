@@ -101,6 +101,8 @@ fn known(name: &str) -> f64 {
         "kpi-row" => 0.015,
         // its marker is larger than PowerPoint's largest head; two lines a point lower in a pill
         "process-arrows" => 0.015,
+        // its numbers go into their cards and stand in the cards' middle, three points lower
+        "cards-numbers" => 0.015,
         _ => 0.01,
     }
 }
