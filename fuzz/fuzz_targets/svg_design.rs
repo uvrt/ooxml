@@ -6,7 +6,7 @@
 use libfuzzer_sys::fuzz_target;
 use ooxml_drawingml::freeform::MAX_COORDINATE;
 use ooxml_drawingml::shape_props::Dash;
-use ooxml_drawingml::svg_design::{read, Fill, Form, Item, Made, Measured, TextBlock, Way, MAX_ELEMENTS};
+use ooxml_drawingml::svg_design::{read, Fill, Form, Item, Known, Made, Measured, TextBlock, Way, MAX_ELEMENTS};
 use ooxml_drawingml::svg_picture::parse_svg;
 
 /// A gradient's stops are in order within it, its angle or its rings' box a number.
@@ -38,6 +38,14 @@ fn held(items: &[Item]) -> usize {
             assert!(block.pitch.is_none_or(f64::is_finite));
             1
         }
+        Made::Picture(picture) => {
+            picture.frame.iter().chain(&picture.extent()).for_each(|v| near(v / 3.0));
+            assert!(picture.frame[2] > 0.0 && picture.frame[3] > 0.0 && picture.degrees.abs() <= 180.0);
+            assert!((0.0..=1.0).contains(&picture.alpha) && picture.corner.is_none_or(|c| (1..=50_000).contains(&c)));
+            let [left, top, right, bottom] = picture.cut;
+            assert!(picture.cut.iter().all(|c| *c >= 0.0) && left + right < 1.0 && top + bottom < 1.0);
+            1
+        }
         Made::Shape(shape) => {
             match &shape.form {
                 Form::Preset { frame, .. } => assert!(frame.iter().all(|v| v.is_finite())),
@@ -59,6 +67,12 @@ fn held(items: &[Item]) -> usize {
     items.iter().map(one).sum()
 }
 
+/// The image at `address`: an SVG without a size, a bitmap, or none, by how long that is.
+fn image(address: &str) -> Result<Known, std::borrow::Cow<'static, str>> {
+    let size = (address.len() % 3 == 1).then_some((address.len() as f64, 30.0));
+    (address.len() % 3 < 2).then_some(Known { size, vector: size.is_none() }).ok_or("no such image".into())
+}
+
 fuzz_target!(|text: &str| {
     let Ok(tree) = parse_svg(text.as_bytes()) else { return };
     // (a text is as wide as it has letters, and its lines are as many as fill its width)
@@ -72,7 +86,7 @@ fuzz_target!(|text: &str| {
         };
         Some(blocks.iter().map(one).collect())
     };
-    match read(tree.root(), (0.0, 0.0, 960.0, 540.0), &|_| Some([1, 2, 3]), &mut measure) {
+    match read(tree.root(), (0.0, 0.0, 960.0, 540.0), &|_| Some([1, 2, 3]), &mut measure, &image) {
         Ok(design) => {
             assert!(held(&design.items) <= MAX_ELEMENTS);
             let mut notes: Vec<_> = design.notes.iter().map(|n| (&n.label, &n.what)).collect();

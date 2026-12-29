@@ -6,6 +6,7 @@
 //! Must not: read a property (its reader does), or say more of a value than whether it is the
 //! default or cannot be read.
 
+use super::picture::is_image;
 use super::{flow, Reader};
 use std::borrow::Cow;
 use std::str::FromStr;
@@ -18,7 +19,7 @@ pub(super) type Said = Cow<'static, str>;
 const NAMES: usize = 30;
 
 /// What is read, by the elements it is read on (`""`: every one).
-const READ: [(&str, &str); 17] = [
+const READ: [(&str, &str); 18] = [
     ("", super::INHERITED),
     ("", "id style class transform opacity display filter href"),
     ("rect", "x y width height rx ry vector-effect pathLength"),
@@ -32,6 +33,10 @@ const READ: [(&str, &str); 17] = [
     ("tspan", "x y dx dy"),
     ("svg", "x y width height viewBox preserveAspectRatio"),
     ("use", "x y width height"),
+    (
+        "image",
+        "x y width height preserveAspectRatio object-fit src alt border-radius",
+    ),
     (
         "linearGradient",
         "x1 y1 x2 y2 gradientUnits gradientTransform spreadMethod",
@@ -183,6 +188,11 @@ fn among(names: &str, name: &str) -> bool {
 
 /// What is said of `name`, which an element `tag` states as `value`; `None` for nothing.
 pub(super) fn said_of(tag: &str, name: &str, value: &str) -> Option<(Said, bool)> {
+    let tag = if is_image(tag) { "image" } else { tag };
+    if (tag, name) == ("image", "clip-path") && value != "none" {
+        let round = "clip-path is not made on a picture: border-radius rounds one, 50% to an ellipse";
+        return Some((round.into(), true));
+    }
     // (what is inherited is read, and left out in part: its row is looked at first)
     if let Some((_, plain, words, missing)) = LEFT.iter().find(|(names, ..)| among(names, name)) {
         let own = name == "rotate" && matches!(tag, "text" | "tspan");
@@ -244,7 +254,6 @@ const STILL: &str = "scripts and animations are not made: the drawing stands sti
 /// Why an element `tag`, which no shape is like, is not made.
 pub(super) fn foreign(tag: &str) -> Cow<'static, str> {
     match tag {
-        "image" => "pictures are not made: ppt_add_picture places one".into(),
         "foreignObject" => "HTML is not made: use text and shapes".into(),
         "script" | "set" | "animate" | "animateMotion" | "animateTransform" => STILL.into(),
         _ => format!(

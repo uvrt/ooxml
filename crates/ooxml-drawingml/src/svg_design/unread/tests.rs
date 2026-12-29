@@ -1,6 +1,6 @@
 //! Every attribute and property SVG 2 names, and what becomes of each.
 
-use super::super::tests::{design, notes};
+use super::super::tests::{design, images, notes};
 use super::*;
 
 /// What SVG 2's and CSS's own lists name that an element drawn may state, by what becomes of it:
@@ -145,12 +145,12 @@ fn a_name_nobody_knows_is_said() {
     // the svg element's own
     let own = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9' style='background:#eee'><rect width='9' height='9'/></svg>";
     let tree = crate::svg_picture::parse_svg(own.as_bytes()).unwrap();
-    let read = super::super::read(tree.root(), (0.0, 0.0, 9.0, 9.0), &|_| None, &mut |_| None).unwrap();
+    let read = super::super::read(tree.root(), (0.0, 0.0, 9.0, 9.0), &|_| None, &mut |_| None, &images).unwrap();
     assert_eq!(read.notes[0].what, "a background is not made: draw a rect first");
     // (which alone draws nothing)
     let own = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 9 9' style='background:#eee'/>";
     let tree = crate::svg_picture::parse_svg(own.as_bytes()).unwrap();
-    assert!(super::super::read(tree.root(), (0.0, 0.0, 9.0, 9.0), &|_| None, &mut |_| None).is_err());
+    assert!(super::super::read(tree.root(), (0.0, 0.0, 9.0, 9.0), &|_| None, &mut |_| None, &images).is_err());
 }
 
 /// The elements that take most of the slide are said to do so.

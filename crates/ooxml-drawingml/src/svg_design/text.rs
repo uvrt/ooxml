@@ -8,7 +8,7 @@
 
 use super::geometry::FAR;
 use super::{flow, Alt, Around, Item, Made, Place, Reader, Run, TextBlock};
-use crate::freeform::MAX_COORDINATE;
+use crate::freeform::{Point, MAX_COORDINATE};
 use ooxml_xml::Node;
 
 /// How far below a baseline each `dominant-baseline` lies, times the font size.
@@ -63,10 +63,8 @@ impl Reader<'_, '_> {
         if self.shadow(at, own, label).is_some() {
             self.note(label, "text is made without a shadow", true);
         }
-        let far = |l: &Line| {
-            let at = own.matrix.at((l.x, l.y));
-            !(at.0.abs() <= MAX_COORDINATE && at.1.abs() <= MAX_COORDINATE)
-        };
+        let out = |at: Point| !(at.0.abs() <= MAX_COORDINATE && at.1.abs() <= MAX_COORDINATE);
+        let far = |l: &Line| out(own.matrix.at((l.x, l.y)));
         if pen.lines.iter().any(far) {
             self.note(label, FAR, true);
             pen.lines.retain(|l| !far(l));
@@ -101,18 +99,24 @@ impl Reader<'_, '_> {
             .filter_map(|lines| {
                 let first = lines.first()?;
                 let second = lines.get(1).map(|l| (l.y - first.y) * own.matrix.scale());
+                let block = own.held(TextBlock {
+                    side: first.side,
+                    at: own.matrix.at((first.x, first.y)),
+                    pitch: leading.or(second),
+                    width,
+                    degrees: if degrees.abs() < 0.005 { 0.0 } else { degrees },
+                    lines: lines.into_iter().map(|l| l.runs).collect(),
+                });
+                // (where its group puts it too)
+                if out(block.at) {
+                    self.note(label, FAR, true);
+                    return None;
+                }
                 Some(Item {
                     ids: Vec::new(),
                     label: label.to_owned(),
                     alt: Alt::default(),
-                    made: Made::Text(own.held(TextBlock {
-                        side: first.side,
-                        at: own.matrix.at((first.x, first.y)),
-                        pitch: leading.or(second),
-                        width,
-                        degrees: if degrees.abs() < 0.005 { 0.0 } else { degrees },
-                        lines: lines.into_iter().map(|l| l.runs).collect(),
-                    })),
+                    made: Made::Text(block),
                     place: Place::default(),
                 })
             })

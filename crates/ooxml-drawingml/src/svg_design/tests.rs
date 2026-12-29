@@ -12,6 +12,18 @@ fn theme(spec: &str) -> Option<[u8; 3]> {
     }
 }
 
+/// The images there are: `b1`, a square icon, `photo`, a bitmap twice as wide as high, and `bare`, an
+/// SVG that states no size.
+pub(super) fn images(address: &str) -> Result<Known, Cow<'static, str>> {
+    let known = |size, vector| Ok(Known { size, vector });
+    match address {
+        "b1" => known(Some((24.0, 24.0)), true),
+        "photo" => known(Some((200.0, 100.0)), false),
+        "bare" => known(None, true),
+        _ => Err("no such image".into()),
+    }
+}
+
 /// `inner` in an SVG 400 by 200, on a box as large.
 pub(super) fn read_in(inner: &str) -> Result<Design, SvgError> {
     read_with(inner, &mut |blocks| Some(super::flow::tests::sized(blocks)))
@@ -27,6 +39,7 @@ pub(super) fn read_with(inner: &str, measure: Measure<'_>) -> Result<Design, Svg
         (0.0, 0.0, 400.0, 200.0),
         &theme,
         measure,
+        &images,
     )
 }
 
@@ -78,7 +91,7 @@ fn texts(inner: &str) -> Vec<TextBlock> {
             match item.made {
                 Made::Text(block) => out.push(block),
                 Made::Group(members) => all(members, out),
-                Made::Shape(_) => {}
+                Made::Shape(_) | Made::Picture(_) => {}
             }
         }
     }
@@ -249,6 +262,9 @@ fn outlines_have_dashes_ends_and_arrowheads() {
     let dots = "<path d='M0 0H90L50 9' fill='none' stroke='red' stroke-width='3' stroke-dasharray='0 6' stroke-linecap='round'/>";
     let dots = shape(dots).stroke.unwrap();
     assert_eq!((dots.dash, dots.cap), (dash("sysDot"), Some("rnd")));
+    // (what is no number says nothing)
+    let odd = "<marker id='n' refX='NaN'><path d='M0 0h9'/></marker><line x2='9' stroke='red' marker-end='url(#n)'/>";
+    assert!(matches!(shape(odd).form, Form::Line(_, (x, _)) if x.is_finite()));
 }
 
 #[test]
@@ -385,14 +401,7 @@ fn ids_name_what_they_are_given_to() {
 fn what_is_not_made_is_said_by_element() {
     let said =
         notes("<image id='logo' width='9' height='9'/><rect id='r' width='9' height='9' clip-path='url(#c)'/><rect/>");
-    assert_eq!(
-        said[0],
-        (
-            "logo".to_owned(),
-            "pictures are not made: ppt_add_picture places one".to_owned(),
-            true
-        )
-    );
+    assert_eq!(said[0], ("logo".to_owned(), "no such image".to_owned(), true));
     assert_eq!(
         said[1],
         (

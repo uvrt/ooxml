@@ -129,6 +129,11 @@ impl<'d> Palette<'d> {
             let taken = matches!(node.kind, Kind::Shape(..)).then(|| super::bounds(node));
             match &mut node.kind {
                 Kind::Group(members) => self.dress(members, light, under),
+                Kind::Picture(picture, _) => {
+                    if let Some(colour) = &mut picture.fill {
+                        self.themed(colour);
+                    }
+                }
                 Kind::Shape(shape, _) => {
                     let line = shape.stroke.as_mut().map(|stroke| &mut stroke.paint);
                     for paint in shape.fill.iter_mut().chain(line) {
@@ -221,18 +226,23 @@ fn generic(family: &str) -> bool {
     matches!(family, "serif" | "monospace" | "cursive" | "fantasy")
 }
 
-/// `colour` as DrawingML takes it.
-pub(super) fn spec(colour: &Colour) -> Result<ColourSpec, ToolError> {
+/// `colour` as a colour argument takes it.
+pub(super) fn written(colour: &Colour) -> String {
     let [r, g, b] = colour.rgb;
     let mut text = colour.theme.clone().unwrap_or_else(|| format!("{r:02X}{g:02X}{b:02X}"));
     if colour.alpha < 0.9995 {
         text.push_str(&format!(" alpha={:.1}%", colour.alpha * 100.0));
     }
-    deck_colour(&text).map_err(colour_refusal)
+    text
+}
+
+/// `colour` as DrawingML takes it.
+pub(super) fn spec(colour: &Colour) -> Result<ColourSpec, ToolError> {
+    deck_colour(&written(colour)).map_err(colour_refusal)
 }
 
 #[allow(clippy::cast_possible_truncation, reason = "shares and angles")]
-fn whole(value: f64) -> i64 {
+pub(super) fn whole(value: f64) -> i64 {
     value.round() as i64
 }
 
