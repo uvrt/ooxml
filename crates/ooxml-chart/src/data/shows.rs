@@ -1,13 +1,14 @@
 //! Owns: what a chart's series show their points as ([`Shows`]: filled shapes, markers with a
 //! line or without, a line alone, an area), so that a point's colour is written where it is
-//! seen, and whether a series' values are shown as percentages.
+//! seen, whether a series' values are shown as percentages, which series show labels and which are
+//! on a second pair of axes.
 //!
 //! Must not: change the part, or decide how a series is drawn (`crate::layout`).
 
-use super::look::{look, series, Said};
+use super::look::{look, plots, series, Said};
 use super::Ser;
 use ooxml_numfmt::{classify, Kind};
-use ooxml_xml::view::{attr, child, local, text};
+use ooxml_xml::view::{attr, child, children, local, text};
 use ooxml_xml::Element;
 
 /// What a series shows its points as.
@@ -112,6 +113,33 @@ pub fn shown_as_percentages(root: &Element) -> Vec<bool> {
                 .unwrap_or(false)
         })
         .collect()
+}
+
+/// What a label may show of its point.
+const LABELS: [&str; 5] = ["showVal", "showPercent", "showCatName", "showSerName", "showBubbleSize"];
+
+/// Whether each series' points show labels: as its own say, else as its plot's do.
+#[must_use]
+pub fn labelled(root: &Element) -> Vec<bool> {
+    let on = |labels: &Element, part: &str| child(labels, part).is_some_and(super::on);
+    let show = |labels: &Element| !on(labels, "delete") && LABELS.iter().any(|part| on(labels, part));
+    let labels = |(plot, ser): (_, _)| child(ser, "dLbls").or_else(|| child(plot, "dLbls"));
+    series(root)
+        .into_iter()
+        .map(|of| labels(of).is_some_and(show))
+        .collect()
+}
+
+/// Whether each series is drawn on other axes than the first plot's.
+#[must_use]
+pub fn second_axis(root: &Element) -> Vec<bool> {
+    let axes = |plot: &Element| -> Vec<String> {
+        let ids = children(plot, "axId").filter_map(|id| attr(id, "val"));
+        ids.map(str::to_owned).collect()
+    };
+    let first = plots(root).first().map(|plot| axes(plot)).unwrap_or_default();
+    let apart = |plot: &Element| axes(plot).iter().any(|id| !first.contains(id));
+    series(root).into_iter().map(|(plot, _)| apart(plot)).collect()
 }
 
 /// The colour (`RRGGBB`) the point `index` of a series `ser` that shows `shows` is stated to
