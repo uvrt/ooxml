@@ -12,12 +12,12 @@ ooxml-base.workspace = true
 ooxml-store.workspace = true
 ooxml-tools.workspace = true
 ooxml-session.workspace = true
-ooxml-session-word.workspace = true
-ooxml-session-slides.workspace = true
-ooxml-session-sheets.workspace = true
-ooxml-slides-render.workspace = true
+ooxml-session-word = { workspace = true, optional = true }
+ooxml-session-slides = { workspace = true, optional = true }
+ooxml-session-sheets = { workspace = true, optional = true }
+ooxml-slides-render = { workspace = true, optional = true }
 ooxml-fonts.workspace = true
-ooxml-word-pages.workspace = true
+ooxml-raster.workspace = true
 ooxml-numfmt.workspace = true
 ooxml-data.workspace = true
 ooxml-tools-data.workspace = true
@@ -27,8 +27,19 @@ thiserror.workspace = true
 [dev-dependencies]
 ooxml-fonts = { workspace = true, features = ["testing"] }
 ooxml-opc.workspace = true
-ooxml-raster.workspace = true
 ooxml-zip.workspace = true
+
+[features]
+# The formats a host can hold: all of them, but in a build for the work on one (README.md,
+# "Building one format"), which leaves the others' sessions and tools out.
+default = ["slides", "word", "sheets"]
+slides = ["dep:ooxml-session-slides", "dep:ooxml-slides-render"]
+word = ["dep:ooxml-session-word"]
+sheets = ["dep:ooxml-session-sheets"]
+
+[[test]]
+name = "owned"
+required-features = ["slides"]
 
 [lints]
 workspace = true
