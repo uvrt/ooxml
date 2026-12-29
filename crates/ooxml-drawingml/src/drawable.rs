@@ -781,6 +781,30 @@ pub struct Image {
     pub meta: Meta,
 }
 
+/// A side of a table cell.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CellSide {
+    /// Top.
+    Top,
+    /// Bottom.
+    Bottom,
+    /// Left.
+    Left,
+    /// Right.
+    Right,
+}
+
+/// A line along a part of a merged cell's side.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PartBorder {
+    /// The side.
+    pub side: CellSide,
+    /// The grid column it lies along (of a left or right side the row).
+    pub at: usize,
+    /// The line.
+    pub line: Outline,
+}
+
 /// A table cell's borders.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct CellBorders {
@@ -792,6 +816,8 @@ pub struct CellBorders {
     pub left: Option<Outline>,
     /// Right.
     pub right: Option<Outline>,
+    /// The sides that have a line for each part of their length instead.
+    pub parts: Vec<PartBorder>,
 }
 
 /// A table cell.

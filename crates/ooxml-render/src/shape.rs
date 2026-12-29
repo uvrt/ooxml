@@ -17,7 +17,8 @@ use crate::rules::{CustomPathOverlaps, EffectShapes, Gradients, LineEnds};
 use crate::text::{render_text_body, sp_autofit_height};
 use crate::units::{emu_to_px, DPI};
 use ooxml_drawingml::drawable::{
-    CellBorders, Connector, Effects, Fill, Geometry, Image, Outline, Shape, Table, TextBody, ThreeD, Transform,
+    CellBorders, CellSide, Connector, Effects, Fill, Geometry, Image, Outline, Shape, Table, TextBody, ThreeD,
+    Transform,
 };
 use ooxml_drawingml::layout::table::row_heights;
 use ooxml_drawingml::layout::Autofit;
@@ -649,21 +650,23 @@ fn borders(b: &CellBorders, cell: (f64, f64, f64, f64), painter: &mut Painter<'_
         (&b.left, (x, y, x, y + h)),
         (&b.right, (x + w, y, x + w, y + h)),
     ];
-    let mut out = Vec::new();
-    for (outline, (x1, y1, x2, y2)) in edges {
-        let Some(outline) = outline.as_ref().filter(|o| o.fill.is_some()) else {
-            continue;
-        };
-        let mut line = Element::empty(Tag::Line)
-            .num("x1", x1)
-            .num("y1", y1)
-            .num("x2", x2)
-            .num("y2", y2);
-        let styles = line_attrs(Some(outline), &line, &Transform::default(), painter);
-        line.attrs.extend(styles);
-        out.push(line);
-    }
-    out
+    edges
+        .into_iter()
+        .filter_map(|(outline, ends)| border(outline.as_ref()?, ends, painter))
+        .collect()
+}
+
+/// A border from one end to the other; none where it draws nothing.
+fn border(outline: &Outline, (x1, y1, x2, y2): (f64, f64, f64, f64), painter: &mut Painter<'_>) -> Option<Element> {
+    outline.fill.as_ref()?;
+    let mut line = Element::empty(Tag::Line)
+        .num("x1", x1)
+        .num("y1", y1)
+        .num("x2", x2)
+        .num("y2", y2);
+    let styles = line_attrs(Some(outline), &line, &Transform::default(), painter);
+    line.attrs.extend(styles);
+    Some(line)
 }
 
 fn offsets(sizes: impl Iterator<Item = f64>) -> Vec<f64> {
@@ -711,6 +714,17 @@ pub fn render_table(table: &Table, painter: &mut Painter<'_>) -> Element {
                 .min(rows.len() - 1);
             let (w, h) = (at(&columns, end_c) - x, at(&rows, end_r) - y);
             cell_contents(table, (r, c), (x, y, w, h), &heights, painter, &mut g, &mut lines);
+            for part in cell.borders.iter().flat_map(|b| &b.parts) {
+                let across = (at(&columns, part.at), at(&columns, part.at + 1));
+                let down = (at(&rows, part.at), at(&rows, part.at + 1));
+                let ends = match part.side {
+                    CellSide::Top => (across.0, y, across.1, y),
+                    CellSide::Bottom => (across.0, y + h, across.1, y + h),
+                    CellSide::Left => (x, down.0, x, down.1),
+                    CellSide::Right => (x + w, down.0, x + w, down.1),
+                };
+                lines.extend(border(&part.line, ends, painter));
+            }
         }
     }
     for line in lines {
