@@ -119,6 +119,25 @@ fn a_count_of_squares_ends_before_its_text() {
     }
 }
 
+/// The square of Wingdings is as wide as PowerPoint draws it (`symbol-widths.json`: 0.586 em, which
+/// is 11.7 points at 20), as a run and as a list's marker.
+#[test]
+fn a_square_is_as_large_as_powerpoints() {
+    let marker = format!(
+        r#"<a:p><a:pPr marL="{0}" indent="-{0}"><a:buClr><a:srgbClr val="FF0000"/></a:buClr><a:buFont typeface="Wingdings" charset="2"/><a:buChar char="n"/></a:pPr>{1}</a:p>"#,
+        27 * EMU,
+        run("Load the van", 20, "0000FF")
+    );
+    let shapes = text_box(2, 0, 400, &row('\u{F06E}', 1, " van", 20)) + &text_box(3, 40, 400, &marker);
+    for drawn in columns(&slide(&shapes), &[(0, 30), (40, 70)]) {
+        let [(left, right)] = drawn.red[..] else {
+            panic!("{:?}", drawn.red)
+        };
+        let points = (right - left) as f64 / SCALE as f64;
+        assert!((points - 11.7).abs() < 0.6, "{points}");
+    }
+}
+
 /// Ticks, crosses and arrows in a table's cells, centred too, and a list's Wingdings marker, end
 /// before the text beside them; forty squares wrapped stay within their box.
 #[test]

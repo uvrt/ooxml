@@ -183,8 +183,10 @@ pub enum AId {
     Cx,
     Cy,
     D,
-    // patched in for ooxml: `data-advance`, which `ATTRIBUTES` lacks (`parse_svg_element`)
+    // patched in for ooxml: `data-advance` and `data-ink`, which `ATTRIBUTES` lacks
+    // (`parse_svg_element`)
     DataAdvance,
+    DataInk,
     DiffuseConstant,
     Direction,
     Display,
@@ -651,6 +653,9 @@ impl AId {
         // patched in for ooxml
         if self == AId::DataAdvance {
             return "data-advance";
+        }
+        if self == AId::DataInk {
+            return "data-ink";
         }
         ATTRIBUTES.key(&self)
     }

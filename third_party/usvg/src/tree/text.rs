@@ -372,6 +372,7 @@ pub struct TextSpan {
     pub(crate) text_length: Option<f32>,
     pub(crate) length_adjust: LengthAdjust,
     pub(crate) laid_advance: Option<f32>,
+    pub(crate) laid_ink: Option<[f32; 4]>,
 }
 
 impl TextSpan {
@@ -493,6 +494,13 @@ impl TextSpan {
     /// patched in for ooxml).
     pub fn laid_advance(&self) -> Option<f32> {
         self.laid_advance
+    }
+
+    /// The box what it draws is to fill -- left, top, right, bottom, in user units from the start
+    /// of its advance on the baseline, y down -- whatever font draws it (`data-ink`; patched in for
+    /// ooxml).
+    pub fn laid_ink(&self) -> Option<[f32; 4]> {
+        self.laid_ink
     }
 }
 
