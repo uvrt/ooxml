@@ -122,6 +122,37 @@ pub fn natural_heights(
     heights
 }
 
+/// A paragraph's first line as white space is text to PowerPoint: its runs' text up to the
+/// first line break (an empty segment of the run that breaks where nothing comes before).
+pub(super) fn first_line_whitespace(paragraph: &Paragraph) -> Vec<DrawSegment> {
+    let mut out = Vec::new();
+    for (run, r) in paragraph.runs.iter().enumerate() {
+        if r.text.is_empty() {
+            continue;
+        }
+        let (head, newline) = match r.text.split_once('\n') {
+            Some((head, _)) => (head, true),
+            None => (r.text.as_str(), false),
+        };
+        if !head.is_empty() {
+            out.push(DrawSegment {
+                run,
+                text: head.to_owned(),
+            });
+        }
+        if newline {
+            if out.is_empty() {
+                out.push(DrawSegment {
+                    run,
+                    text: String::new(),
+                });
+            }
+            break;
+        }
+    }
+    out
+}
+
 /// `segments`, of a line that ends after a soft hyphen, as they are drawn: a hyphen in its place.
 pub fn hyphenated(segments: &[DrawSegment]) -> Vec<DrawSegment> {
     let mut shown = segments.to_vec();

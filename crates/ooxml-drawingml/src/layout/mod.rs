@@ -25,9 +25,10 @@ pub use justify::{Justify, Spread};
 pub use metrics::LineHeights;
 use metrics::{
     default_ascender_ratio, default_font_size, default_line_ratio, estimate_height, estimate_height_telling,
-    first_baseline_px, height_of_lines, hyphenated, line_descent, line_font_size, line_height_px, line_natural_height,
-    line_starts, natural_heights, paragraph_descent, paragraph_font_size, paragraph_natural_height, run_properties,
-    setting, shrink_to_fit, size_or, spacing_px, stored_autofit, wrap_paragraph, ParagraphTabs, Wrapping,
+    first_baseline_px, first_line_whitespace, height_of_lines, hyphenated, line_descent, line_font_size,
+    line_height_px, line_natural_height, line_starts, natural_heights, paragraph_descent, paragraph_font_size,
+    paragraph_natural_height, run_properties, setting, shrink_to_fit, size_or, spacing_px, stored_autofit,
+    wrap_paragraph, ParagraphTabs, Wrapping,
 };
 use ooxml_text::{BrokenWord, DrawSegment, DrawingMeasure, LineWidths, TabStops, WordBreaks};
 use std::borrow::Cow;
@@ -869,37 +870,6 @@ fn alignment(alignment: Option<&str>, left: f64, width: f64, d: &Dims) -> (f64, 
         Some("r") => (d.width - d.right, Anchor::End),
         _ => (left, Anchor::Start),
     }
-}
-
-/// A paragraph's first line as white space is text to PowerPoint: its runs' text up to the
-/// first line break (an empty segment of the run that breaks where nothing comes before).
-fn first_line_whitespace(paragraph: &Paragraph) -> Vec<Segment> {
-    let mut out = Vec::new();
-    for (run, r) in paragraph.runs.iter().enumerate() {
-        if r.text.is_empty() {
-            continue;
-        }
-        let (head, newline) = match r.text.split_once('\n') {
-            Some((head, _)) => (head, true),
-            None => (r.text.as_str(), false),
-        };
-        if !head.is_empty() {
-            out.push(Segment {
-                run,
-                text: head.to_owned(),
-            });
-        }
-        if newline {
-            if out.is_empty() {
-                out.push(Segment {
-                    run,
-                    text: String::new(),
-                });
-            }
-            break;
-        }
-    }
-    out
 }
 
 /// A line's advance, px: each segment's text measured whole at its run's size (`size *
