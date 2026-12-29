@@ -6,7 +6,7 @@
 //! Must not: place or number a bullet (the layout, `ooxml_drawingml::layout`, does).
 
 use super::ligatures::unkerned;
-use super::line::{by_face, leading, letter_spacing, weight_attr};
+use super::line::{by_face, colour_attrs, leading, letter_spacing, weight_attr};
 use super::symbols::{cells, mapped_symbol_face, tspans};
 use crate::context::Painter;
 use ooxml_drawingml::drawable::{Bullet, ParagraphProperties, RunProperties};
@@ -99,16 +99,7 @@ pub(super) fn bullet_spans(
         styles.extend(weight_attr(cut.weight));
     }
     if let Some(c) = &props.bullet_colour {
-        styles.push(Attr {
-            name: "fill",
-            value: Value::Word(c.hex.clone()),
-        });
-        if c.alpha < 1.0 {
-            styles.push(Attr {
-                name: "fill-opacity",
-                value: Value::Num(c.alpha),
-            });
-        }
+        colour_attrs(&mut styles, "fill", "fill-opacity", c);
     } else if let Some(c) = &first.colour {
         styles.push(Attr {
             name: "fill",

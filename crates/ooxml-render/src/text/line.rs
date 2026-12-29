@@ -287,7 +287,7 @@ pub(super) fn num(name: &'static str, value: f64) -> Attr {
     }
 }
 
-fn colour_attrs(out: &mut Vec<Attr>, name: &'static str, opacity: &'static str, c: &Colour) {
+pub(super) fn colour_attrs(out: &mut Vec<Attr>, name: &'static str, opacity: &'static str, c: &Colour) {
     out.push(word(name, &c.hex));
     if c.alpha < 1.0 {
         out.push(num(opacity, c.alpha));
