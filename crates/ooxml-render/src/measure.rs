@@ -4,6 +4,7 @@
 //! faces answer it with ([`FaceResolver`]), else the Office tables `ooxml-fonts` holds (the
 //! [`OfficeTables`] it is handed), East Asian characters from the
 //! run's East Asian face, kerned from the table the application's [`KerningSource`] names.
+//!
 //! A character that shows nothing has PowerPoint's room, not its face's ([`unseen`]); which
 //! characters a text's face lacks is [`lacking`]'s.
 //!
