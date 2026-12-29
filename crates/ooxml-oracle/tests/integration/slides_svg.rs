@@ -93,12 +93,70 @@ fn the_bold_line_eraser_erases_only_its_limit() {
     assert_eq!(erased("rect", limit), line("rect", limit));
 }
 
-/// Marked for an editor (`edit_marks`), every slide that paints byte for byte as 0.3.10 painted
-/// it also paints byte for byte as 0.3.10 marked it (`frozen/pptx2svg/svg-marks/`): each
+/// `svg`, fingerprinted, its text without the places of its letters (text-eighths-2026-12-29): what
+/// a slide painted alike is compared by.
+fn alike_but_for_places(svg: &str) -> String {
+    use ooxml_oracle::slides_svg::{erase, fingerprinted};
+    erase("letter-places-anchored", &fingerprinted(svg))
+}
+
+/// The erasers of a slide's letters (text-eighths-2026-12-29) leave out where its letters stand and
+/// no more: not where a line starts, unless it is anchored, nor its text, size or advance.
+#[test]
+fn the_letter_erasers_erase_only_places() {
+    use ooxml_oracle::slides_svg::erase;
+    let line = |first: &str, second: &str, words: &str| {
+        format!("<text x=\"0\" y=\"9\"><tspan{first} dy=\"0\" text-anchor=\"start\">{words}</tspan><tspan{second} fill=\"#FF0000\">b</tspan></text>")
+    };
+    let before = line(" x=\"4.5\"", "", "AV");
+    let placed = line(
+        " x=\"4.5 12\"",
+        " x=\"20\" text-anchor=\"start\" style=\"font-kerning:none\"",
+        "AV",
+    );
+    let places = |unit: &str| erase("letter-places", unit);
+    assert_eq!(places(&placed), places(&before));
+    assert_eq!(places(&before), before);
+    assert_ne!(
+        places(&line(" x=\"5 12\"", "", "AV")),
+        before,
+        "a line that starts elsewhere"
+    );
+    assert_ne!(places(&line(" x=\"4.5 12\"", "", "AW")), before, "another text");
+    // a run cut in two and spaced is one again, another look is not
+    let look = " font-size=\"9\" fill=\"#000000\"";
+    let run = |inside: &str| {
+        format!("<text x=\"0\" y=\"9\"><tspan x=\"4\" dy=\"0\" text-anchor=\"start\"{look}>{inside}</tspan></text>")
+    };
+    let cut = |more: &str| {
+        run(&format!(
+            "A line</tspan><tspan x=\"30\" text-anchor=\"start\"{more} letter-spacing=\"0.01\"> of text"
+        ))
+    };
+    assert_eq!(places(&cut(look)), places(&run("A line of text")));
+    assert_ne!(
+        places(&cut(" font-size=\"9\" fill=\"#FF0000\"")),
+        places(&run("A line of text"))
+    );
+    let anchored = |unit: &str| erase("letter-places-anchored", unit);
+    let middle = before.replace("\"start\"", "\"middle\"").replace("4.5", "40");
+    assert_ne!(places(&placed), places(&middle));
+    assert_eq!(anchored(&placed), anchored(&middle));
+    assert_ne!(
+        anchored(&line(" x=\"4.5 12\"", "", "AW")),
+        anchored(&middle),
+        "another text"
+    );
+    let shape = "<path x=\"1 2\" d=\"M 0 0\"/>";
+    assert_eq!((places(shape), anchored(shape)), (shape.to_owned(), shape.to_owned()));
+}
+
+/// Marked for an editor (`edit_marks`), every slide that paints as 0.3.10 painted it but for the
+/// places of its letters also paints so as 0.3.10 marked it (`frozen/pptx2svg/svg-marks/`): each
 /// member's resources scoped to it, its source layer beside its id, the size in points.
 #[test]
 fn every_slide_painted_alike_is_marked_alike() {
-    use ooxml_oracle::slides_svg::{deck_svgs, deck_svgs_with, fingerprinted};
+    use ooxml_oracle::slides_svg::{deck_svgs, deck_svgs_with};
     use ooxml_oracle::slides_text::CLOCK;
     use ooxml_slides_render::RenderOptions;
 
@@ -125,11 +183,12 @@ fn every_slide_painted_alike_is_marked_alike() {
             );
             for (n, (plain, marked)) in plain.iter().zip(&marked).enumerate() {
                 let file = format!("{set}/{stem}/slide-{:02}.svg", n + 1);
-                let read = |kind: &str| fingerprinted(&std::fs::read_to_string(frozen.join(kind).join(&file)).unwrap());
-                if fingerprinted(plain) != read("svg") {
+                let read =
+                    |kind: &str| alike_but_for_places(&std::fs::read_to_string(frozen.join(kind).join(&file)).unwrap());
+                if alike_but_for_places(plain) != read("svg") {
                     continue;
                 }
-                if fingerprinted(marked) == read("svg-marks") {
+                if alike_but_for_places(marked) == read("svg-marks") {
                     alike += 1;
                 } else {
                     differ.push(file);
@@ -147,8 +206,9 @@ fn every_slide_painted_alike_is_marked_alike() {
 
 /// Drawn as PNG (the deck's embedded faces, then the ooxml-fonts bundle read where it is, no
 /// system font, as 0.3.10 handed them to resvg), every slide
-/// that paints byte for byte as 0.3.10 painted it draws pixel for pixel as 0.3.10 drew it
-/// (`frozen/pptx2svg/png/`), its pixels compared decoded (a slide's PNG is compressed
+/// that paints as 0.3.10 painted it but for the places of its letters draws pixel for pixel as 0.3.10
+/// drew it (`frozen/pptx2svg/png/`) from 0.3.10's own SVG (its letters stand elsewhere in ours: the
+/// same SVG is what says that the raster draws alike), and ours the same by either way in; its pixels compared decoded (a slide's PNG is compressed
 /// otherwise than 0.3.10's); or, where it halves a picture drawn much smaller than its pixels
 /// as PowerPoint does (decision picture-scaling-2026-12-04), draws as 0.3.10 drew it with its
 /// pictures sampled directly, as 0.3.10 sampled them. An unoptimised build (resvg takes seconds a slide there) draws
@@ -157,7 +217,7 @@ fn every_slide_painted_alike_is_marked_alike() {
 fn every_slide_painted_alike_draws_alike() {
     let most = if cfg!(debug_assertions) { 3 } else { usize::MAX };
     use ooxml_oracle::pixels::png_pixels;
-    use ooxml_oracle::slides_svg::{deck_svgs, fingerprinted};
+    use ooxml_oracle::slides_svg::deck_svgs;
     use ooxml_slides_render::SlideRaster;
 
     let oracle = Path::new(env!("CARGO_MANIFEST_DIR"));
@@ -182,7 +242,9 @@ fn every_slide_painted_alike_draws_alike() {
             for (n, svg) in deck_svgs(&deck).unwrap().iter().enumerate() {
                 let file = format!("{set}/{stem}/slide-{:02}", n + 1);
                 let frozen_svg = std::fs::read_to_string(frozen.join("svg").join(format!("{file}.svg"))).unwrap();
-                if fingerprinted(svg) != fingerprinted(&frozen_svg) || alike + halved.len() + differ.len() >= most {
+                if alike_but_for_places(svg) != alike_but_for_places(&frozen_svg)
+                    || alike + halved.len() + differ.len() >= most
+                {
                     continue;
                 }
                 let by_reference = ooxml_slides_render::RenderOptions {
@@ -213,9 +275,12 @@ fn every_slide_painted_alike_draws_alike() {
                     "{file} drawn with its notes"
                 );
                 let want = std::fs::read(frozen.join("png").join(format!("{file}.png"))).unwrap();
-                if png_pixels(&png) == png_pixels(&want) {
+                let frozen_png = |by: &SlideRaster| {
+                    png_pixels(&by.png(&frozen_svg, ooxml_raster::Fit::Original).unwrap()) == png_pixels(&want)
+                };
+                if frozen_png(&raster) {
                     alike += 1;
-                } else if png_pixels(&direct.png(svg, ooxml_raster::Fit::Original).unwrap()) == png_pixels(&want) {
+                } else if frozen_png(&direct) {
                     halved.push(file);
                 } else {
                     differ.push(file);

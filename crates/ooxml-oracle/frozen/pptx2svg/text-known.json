@@ -3,7 +3,7 @@
   "observation": "crates/ooxml-oracle/powerpoint/observations/text-anchorctr-horizontal.json",
   "field": "columns.lines.x",
   "python": 9.600000000000001,
-  "rust": 37.84374999999995,
+  "rust": 37.74999999999992,
   "cause": "anchorCtr: PowerPoint moves the lines across the box as a block as wide as the widest line, to the middle of the insets; 0.3.10 did not read anchorCtr"},
  {"decision": "named-weights-drawn-2026-12-24", "observation": "crates/ooxml-oracle/powerpoint/observations/named-weight-files.json",
   "field": "columns.lines.runs",

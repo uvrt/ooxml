@@ -169,7 +169,7 @@ pub(super) fn cells(
         .map(|(letter, at)| Cell {
             text: face.map_or_else(|| letter.to_owned(), |face| translate(face, letter).0),
             at,
-            advance: measure.width(letter, set.size, set.style, set.faces),
+            advance: set.unspaced(letter, measure),
             ink: ink_of(letter),
         })
         .collect()

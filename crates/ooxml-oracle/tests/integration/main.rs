@@ -35,6 +35,7 @@ cfg_select! {
         mod slides_diagrams;
         mod slides_drawn_text;
         mod slides_effects;
+        mod slides_eighths;
         mod slides_faces;
         mod slides_field_face;
         mod slides_follow;
@@ -65,6 +66,7 @@ cfg_select! {
         mod slides_svg_listing;
         mod slides_svg_once;
         mod slides_svg_pictures;
+        mod slides_table_lines;
         mod slides_table_places;
         mod slides_targets;
         mod slides_template_text;

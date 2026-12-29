@@ -4,13 +4,15 @@
 //! spells them on the grid ([`regions`], [`region_at`], [`Merged`]); a cell's text, and the labels of its
 //! first column and header row; and the changes that size it -- a column's width
 //! ([`set_column_width`]), rows' heights ([`set_row_heights`]), every cell's text size
-//! ([`set_text_size`]); its look ([`format`]: style id, flags, cells' fill and borders); and
+//! ([`set_text_size`]); its look ([`format`]: style id, flags, cells' fill and borders); which
+//! cell's line an edge shows ([`edges`]); and
 //! its structure ([`structure`]: rows and columns inserted and deleted, cells merged and split);
 //! and the ids that name its rows and columns ([`grid_ids`]).
 //!
 //! Must not: lay a row out (a row's height as drawn is the layout's), find the frame that
 //! holds the table, or stamp ids.
 
+pub mod edges;
 pub mod format;
 pub mod grid_ids;
 pub mod structure;
@@ -173,6 +175,12 @@ impl Merged {
     pub fn of(table: &Element) -> Merged {
         let mut regions = regions(table);
         regions.retain(|r| (r.top, r.left) != (r.bottom, r.right));
+        Merged(regions)
+    }
+
+    /// Of the merges `regions`, in the table's order.
+    #[must_use]
+    pub fn new(regions: Vec<Region>) -> Merged {
         Merged(regions)
     }
 

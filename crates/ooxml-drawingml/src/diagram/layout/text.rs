@@ -22,7 +22,7 @@
 use crate::read::text::paragraph_text;
 use crate::units::PX_PER_PT;
 use ooxml_text::script::HangingMarks;
-use ooxml_text::{wrap, DrawRun, DrawingMeasure, Faces, Setting, Style};
+use ooxml_text::{wrap, Advances, DrawRun, DrawingMeasure, Faces, Setting, Style};
 use ooxml_xml::view::{attr, child, elements, local};
 use ooxml_xml::Element;
 
@@ -250,6 +250,7 @@ pub fn needed(
                 style: p.style,
                 faces,
                 spacing: 0.0,
+                advances: Advances::Fluid,
             },
             hanging: HangingMarks::None,
         };
