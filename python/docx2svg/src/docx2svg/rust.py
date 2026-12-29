@@ -40,10 +40,10 @@ def core() -> Any:
 
 def font_dirs(options) -> tuple[tuple[str, str], ...]:
     """The folders a layout with ``options`` finds faces in, in Word's order, as ``(location,
-    path)`` pairs (``"bundle"`` for Word's own bundle, else ``"folder"``): Word's own (macOS:
-    the system's, Word's bundle, Office's cloud fonts; elsewhere the system's), then the
-    application's (``options.font_dirs``, else ``OOXML_FONT_DIRS``) with the folders under
-    them -- ``ooxml_core.word_font_folders``, ooxml-fonts' policy."""
+    path)`` pairs (``"application"``, ``"bundle"`` for Word's own bundle, else ``"folder"``):
+    the application's (``options.font_dirs``, else ``OOXML_FONT_DIRS``) with the folders under
+    them, then Word's own (macOS: the system's, Word's bundle, Office's cloud fonts; elsewhere
+    the system's) -- ``ooxml_core.word_font_folders``, ooxml-fonts' policy."""
     return tuple(core().word_font_folders(options.font_dirs))
 
 
@@ -64,8 +64,8 @@ def _fonts_key(options) -> tuple:
 
 
 def word_fonts(options) -> Any:
-    """The machine's fonts as ``options`` find them (an ``ooxml_core.WordFonts``: Word's
-    folders, then the application's), scanned once per set of folders and substitutes."""
+    """The machine's fonts as ``options`` find them (an ``ooxml_core.WordFonts``: the
+    application's folders, then Word's), scanned once per set of folders and substitutes."""
     key = _fonts_key(options)
     with _FONTS_LOCK:
         found = _FONTS.get(key)

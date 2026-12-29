@@ -1233,11 +1233,11 @@ counted by the 1.48 proxy, within the 5,500 budget; Word 2,429, about 3,595).
 **Fonts.** An application that keeps licensed faces in a folder of its own names it once:
 `Toolbox(..., font_dirs=["/srv/app/fonts"])`, the default of every session the toolbox
 makes, or `toolbox.session(font_dirs=[...])` for one session. The folders are searched
-before the operating system's, for every render and every measurement of text -- `render`,
+before the font package's faces (decks) and before the installed ones (Word), for every render and every measurement of text -- `render`,
 `check`, the facts `save_document` and each changing call return. It is application
 configuration: no tool takes it and no definition or prompt mentions it, so the token
 budget is unchanged. `None` (the default) leaves the renderers' own default, which reads
-`OOXML_FONT_DIRS` (`os.pathsep`-separated) and then the system's folders; `[]` means no
+`OOXML_FONT_DIRS` (`os.pathsep`-separated); `[]` means no
 folders of the application's, the variable not read either. The session keeps it as
 `session.font_dirs` (path strings), the host lays out and draws the session's documents with it,
 and an own tool's handler reads it as `call.font_dirs`: it passes it to work of its own in a worker

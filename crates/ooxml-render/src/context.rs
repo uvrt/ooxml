@@ -56,7 +56,7 @@ impl<'m> Painter<'m> {
     /// A pass under `rules`, measuring with `measurer`, the Office tables `office`'s.
     pub fn new(rules: DrawingRules, measurer: &'m dyn DrawingMeasure, office: Arc<OfficeTables>) -> Painter<'m> {
         let faces = (rules.face_names == FaceNames::Resolved)
-            .then(|| Arc::new(FaceResolver::new(BTreeMap::new(), Arc::clone(&office), None)));
+            .then(|| Arc::new(FaceResolver::new(BTreeMap::new(), Arc::clone(&office))));
         Painter {
             measurer,
             office,

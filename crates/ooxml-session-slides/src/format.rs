@@ -20,7 +20,7 @@ use crate::model::DeckDoc;
 use crate::redline::Redline;
 use crate::small_pictures::SmallMemo;
 use ooxml_base::pyfmt::round2;
-use ooxml_fonts::{FolderTables, OfficeTables};
+use ooxml_fonts::OfficeTables;
 use ooxml_opc::{OpcError, Package};
 use ooxml_session::assets::AssetSearch;
 use ooxml_session::problems::Problem;
@@ -68,19 +68,17 @@ pub struct SlidesFormat {
     /// handed): the faces an SVG picture's PNG fallback is drawn with. `None`: none (an
     /// SVG's text is then not drawn in its fallback).
     pub raster: Option<Arc<SlideRaster>>,
-    /// The application's own font folders (`font_dirs`, `OOXML_FONT_DIRS`), as the host reads
-    /// them once: every measure of a deck's text (its checks' fit facts, a fitted height, a
-    /// table's rows) reads their faces ahead of the Office tables, as 0.1 measured. `None`: no
-    /// folder.
-    pub folders: Option<Arc<FolderTables>>,
-    /// The Office tables every measure and drawing of a deck's text reads (the font
-    /// bundle's), after the deck's own faces.
+    /// The Office tables every measure and drawing of a deck's text reads, after the deck's own
+    /// faces: the font bundle's, the faces of the application's own font folders (`font_dirs`,
+    /// `OOXML_FONT_DIRS`) before them where the host has any
+    /// ([`OfficeTables::with_application`]) -- its checks' fit facts, a fitted height, a table's
+    /// rows, a chart, a metafile.
     pub office: Arc<OfficeTables>,
 }
 
 impl SlidesFormat {
-    /// The format with no asset catalogue, no minimum text size or contrast, no raster and no font
-    /// folder, its text measured with `office`.
+    /// The format with no asset catalogue, no minimum text size or contrast, and no raster, its text
+    /// measured with `office`.
     #[must_use]
     pub fn new(office: Arc<OfficeTables>) -> SlidesFormat {
         SlidesFormat {
@@ -88,7 +86,6 @@ impl SlidesFormat {
             min_text_size: ooxml_tools_slides::TextMinimums::default(),
             min_contrast: None,
             raster: None,
-            folders: None,
             office,
         }
     }
@@ -147,7 +144,7 @@ impl SlidesFormat {
             .version_cache_bytes
             .unwrap_or(ooxml_base::VERSION_CACHE_BYTES);
         let decks = Arc::new(DeckReads::new(models, budget));
-        let faces = Arc::new(FaceMemo::with_folders(self.folders.clone()));
+        let faces = Arc::new(FaceMemo::default());
         let feed = DeckFeed::new(
             Arc::clone(&env.context.budget),
             Arc::clone(&decks),

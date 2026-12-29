@@ -66,8 +66,10 @@ Every render and every measurement of text -- `check`'s fit,
 overflow and near-wrap, a table's row heights, the facts each changing call and
 `save_document` return, the design facts -- then finds those faces: a family's regular and
 bold, and each weight by its own name (`Open Sans Light`, `Semibold` or `SemiBold`), from a file
-of its own or a variable font. A face the font package has too is read from the package. Where
-neither has a face, `render` and `check` say in one line what stands in for it. Without `font_dirs` the environment variable `OOXML_FONT_DIRS` (folders
+of its own or a variable font. Your file of a face goes before the font package's copy of it, face
+by face: with only the regular in your folder, the bold is still the package's. Fonts that are only
+installed on the computer are not used. Where neither has a face, `render` and `check` say in one
+line what stands in for it ([more](../../../../ooxml-common/docs/fonts.md)). Without `font_dirs` the environment variable `OOXML_FONT_DIRS` (folders
 separated by `os.pathsep`) is read where the toolbox runs; `font_dirs=[]` reads neither.
 No tool definition or prompt changes.
 
@@ -148,6 +150,35 @@ one, cannot change them, and nothing of them is in the saved deck. `repeat` writ
 to 200 times in one run (a text of 20 characters at most). PowerPoint breaks a line after the dash of `0–3 months` whatever is put around it;
 U+2011 or U+2212 typed for the dash keeps the two together, but a search for the dash then misses it. Since the names are the model's own, both tools are never sent strict on any
 provider; every call is checked by the host as before.
+
+**A page like this one.** `ppt_read_slides` with `detail: "write"` gives the texts of slides, shapes,
+tables, cells (`targets`) and notes with their formats, as `ppt_set_text` takes them:
+
+```json
+{"styles": {"a": {"bold": true, "size": 13, "space_after": 3}, "b": {"size": 10.5, "color": "#595959"}},
+ "items": [{"target": "256.2", "text": "Three depots need a van"},
+  {"target": "256.7/cell1,0", "paragraphs": [{"style": "a", "text": "Two vans came late."},
+   {"runs": [{"text": "Risk: ", "bold": true, "size": 10.5}, {"symbol": "Wingdings F06E", "repeat": 3, "size": 10, "color": "accent2"},
+    {"style": "b", "text": " 40 m2"}]}]}],
+ "kept": {"256.7/cell1,0": ["'2' raised"]}, "empty": ["256.7/cell2,0"], "elsewhere": {"256.9": "a chart: edit_chart"}}
+```
+
+One batch then fills a copy: `ppt_manage_slides` `duplicate` with `ref: "copy"`, and `ppt_set_text` with
+those styles and items, other words in them, and `$copy.7/cell1,0` for `256.7/cell1,0` (a copy keeps the
+shapes' numbers).
+
+- **Formats** are those the text states itself, also where its place gives the same; colours as the deck
+  names them. What is left out comes from the place. A format is in `styles` where that is shorter, by one
+  name on every page of the reply.
+- **`text`** alone means the text states no format. It keeps the look in the same place or its copy only:
+  elsewhere the other place's formats hold.
+- **`kept`** is what a text has and an item has no word for (raised, in capitals, a field, a bullet of its
+  own; `p1` is the second paragraph). An item sent back as it was read writes nothing, so all of it stays.
+  With other words in it, the words that stay keep it, but not space in percent of a line, a colour of
+  another kind or a link's tip.
+- **`empty`** lists the cells and placeholders that wait for words. The page's number, date and footer are
+  given only where `targets` names them.
+- **`elsewhere`** are texts `ppt_set_text` does not write, with the tool that does.
 
 **Icons in a table.** `ppt_add_picture` takes its pictures as `items`, each on a slide (`box`), in
 a table's cell (`target: "$t/cell2,0"`), or in place of a picture or in a placeholder (`target`). In

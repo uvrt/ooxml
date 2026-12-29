@@ -1,5 +1,5 @@
 //! Owns: `ppt_read_slides`'s definition (pptx-agent 0.1.27's, with geometry's `symbols`: decision
-//! symbol-write-2026-12-15).
+//! symbol-write-2026-12-15; `room`: text-room-2026-12-26; `write`: texts-as-written-2026-12-29).
 //!
 //! Must not: hold a handler.
 
@@ -13,6 +13,7 @@ pub enum ReadSlidesDetail {
     Compact,
     Svg,
     Room,
+    Write,
 }
 
 /// `ppt_read_slides`'s arguments.
@@ -29,7 +30,7 @@ pub struct ReadSlides {
     /// Slide numbers from 1, or ids (s:256, $ref); layouts L2, masters M0. Default all.
     #[arg(refs)]
     pub slides: Option<Vec<IntOrStr<1>>>,
-    /// room: shapes (256.5), cells (256.7/cell1,1) or columns (256.7/col2).
+    /// room, write: shapes (256.5), cells (256.7/cell1,1) or columns (256.7/col2); write: notes (256/notes).
     #[arg(refs)]
     pub targets: Option<Vec<String>>,
     /// room: at this text size, points. Default the place's own.

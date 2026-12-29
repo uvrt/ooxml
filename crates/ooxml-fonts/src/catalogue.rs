@@ -27,17 +27,20 @@ use std::sync::{Arc, Mutex, PoisonError};
 pub const WORD_PREFER_BUNDLE: [&str; 1] = ["symbol"];
 
 /// The file suffixes a folder's font files have (any case).
-const FONT_SUFFIXES: [&str; 3] = [".ttf", ".otf", ".ttc"];
+const FONT_SUFFIXES: [&str; 4] = [".ttf", ".otf", ".ttc", ".otc"];
 
 /// The key the fonts epoch is digested under: the epoch names fonts the machine has, not
 /// content an author writes.
 pub(crate) const EPOCH_KEY: DigestKey = DigestKey::new(0x6f6f_786d_6c2d_666f, 0x6e74_7365_706f_6368);
 
-/// What kind of folder a font folder is: only Word's bundle is treated apart.
+/// What kind of folder a font folder is: Word's bundle and an application's are treated apart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Location {
-    /// The operating system's, the user's, the cloud cache's or an application's folder.
+    /// The operating system's, the user's or the cloud cache's folder.
     Folder,
+    /// A folder the application named (`font_dirs`, `OOXML_FONT_DIRS`): its faces are laid out
+    /// and drawn with before the machine's.
+    Application,
     /// Word's own bundle (`Microsoft Word.app/Contents/Resources/DFonts`).
     WordBundle,
 }
@@ -85,6 +88,24 @@ pub struct FontScan {
     loaded: Loaded,
 }
 
+/// The font files in `folder`, sorted by name; `None` where it is not a folder.
+fn font_files_in(store: &dyn FontStore, folder: &str) -> Option<Vec<String>> {
+    let mut names = store.entries(folder)?;
+    names.retain(|name| FONT_SUFFIXES.iter().any(|s| name.to_lowercase().ends_with(s)));
+    names.sort();
+    Some(names.into_iter().map(|name| store.join(folder, &name)).collect())
+}
+
+/// The font files under an application's own folders (`roots`), in the order its faces are
+/// chosen in: the folders as given, each before the folders under it
+/// ([`crate::with_subfolders`]), each folder's files by name.
+#[must_use]
+pub fn application_files(store: &dyn FontStore, roots: &[String]) -> Vec<String> {
+    let folders = crate::with_subfolders(store, roots);
+    let files = folders.iter().filter_map(|folder| font_files_in(store, folder));
+    files.flatten().collect()
+}
+
 impl FontScan {
     /// Every font file of `folders`, read through `store`.
     pub fn read(store: &dyn FontStore, folders: &[Folder]) -> FontScan {
@@ -93,14 +114,7 @@ impl FontScan {
             if out.listings.contains_key(&folder.path) {
                 continue;
             }
-            let listing = store.entries(&folder.path).map(|mut names| {
-                names.retain(|name| FONT_SUFFIXES.iter().any(|s| name.to_lowercase().ends_with(s)));
-                names.sort();
-                names
-                    .into_iter()
-                    .map(|name| store.join(&folder.path, &name))
-                    .collect::<Vec<String>>()
-            });
+            let listing = font_files_in(store, &folder.path);
             for path in listing.iter().flatten() {
                 if out.files.contains_key(path) {
                     continue;
@@ -127,6 +141,19 @@ impl FontScan {
             let faces = self.files.get(path).map_or(&[][..], |f| &f.faces[..]);
             faces.iter().map(move |face| (path.as_str(), face))
         })
+    }
+
+    /// `folder`'s font files, sorted; none where it is not a folder or was not scanned.
+    pub(crate) fn listed<'s>(&'s self, folder: &str) -> impl Iterator<Item = &'s str> + 's {
+        let paths = self.listings.get(folder).and_then(Option::as_ref);
+        paths.into_iter().flatten().map(String::as_str)
+    }
+
+    /// Whether `face` of the file at `path` can be measured with: it has the tables for it, and
+    /// the file is not cut short.
+    pub(crate) fn whole(&self, path: &str, face: &ScannedFace) -> bool {
+        let size = self.files.get(path).map_or(0, |f| f.stamp.size);
+        face.measurable && face.found_by.is_some() && face.summary.is_some() && (size == 0 || face.end <= size)
     }
 }
 
@@ -157,7 +184,12 @@ impl Catalogue {
         let mut found: Vec<Found> = Vec::new();
         for (rank, folder) in folders.iter().enumerate() {
             digest.update(folder.path.as_bytes());
-            digest.update(&[0, u8::from(folder.location == Location::WordBundle)]);
+            let kind = match folder.location {
+                Location::Folder => 0,
+                Location::WordBundle => 1,
+                Location::Application => 2,
+            };
+            digest.update(&[0, kind]);
             let Some(Some(paths)) = scan.listings.get(&folder.path) else {
                 continue;
             };
@@ -189,14 +221,14 @@ impl Catalogue {
                             weight: named.weight,
                             at,
                             rank,
-                            bundle: folder.location == Location::WordBundle,
+                            location: folder.location,
                         });
                     }
                 }
             }
         }
         heavy_regular_is_bold(&mut found);
-        let mut chosen: HashMap<Key, (usize, u16)> = HashMap::new();
+        let mut chosen: HashMap<Key, Standing> = HashMap::new();
         for face in found {
             index_face(&mut out.index, &mut chosen, face);
         }
@@ -268,8 +300,17 @@ struct Found {
     at: FaceLoc,
     /// Its folder's place in the search order.
     rank: usize,
-    /// Whether its folder is Word's bundle.
-    bundle: bool,
+    /// What kind of folder it is in.
+    location: Location,
+}
+
+/// A key's face so far: its folder's place in the search order, its weight, and whether the
+/// application named its folder.
+#[derive(Debug, Clone, Copy)]
+struct Standing {
+    rank: usize,
+    weight: u16,
+    application: bool,
 }
 
 /// The weight from which a face is bold: CSS's and the platforms' `600`, semibold.
@@ -301,26 +342,31 @@ fn heavy_regular_is_bold(found: &mut [Found]) {
     }
 }
 
-/// Index `face` under its key (`chosen`: each key's face so far, its folder's place in the
-/// search order and its weight): the first folder's face wins, and among one folder's faces
-/// the one whose weight is nearest the style's (400, or 700 for bold), the first found of
-/// equals -- except a family Word prefers from its bundle, whose last bundle face wins.
-fn index_face(index: &mut HashMap<Key, FaceLoc>, chosen: &mut HashMap<Key, (usize, u16)>, face: Found) {
-    let preferred = face.bundle && WORD_PREFER_BUNDLE.contains(&face.key.0.as_str());
+/// Index `face` under its key (`chosen`: each key's face so far): the first folder's face wins,
+/// and among one folder's faces the one whose weight is nearest the style's (400, or 700 for
+/// bold), the first found of equals -- except a family Word prefers from its bundle, whose last
+/// bundle face wins, but over a face the application named.
+fn index_face(index: &mut HashMap<Key, FaceLoc>, chosen: &mut HashMap<Key, Standing>, face: Found) {
+    let preferred = face.location == Location::WordBundle && WORD_PREFER_BUNDLE.contains(&face.key.0.as_str());
+    let standing = Standing {
+        rank: face.rank,
+        weight: face.weight,
+        application: face.location == Location::Application,
+    };
     match index.get_mut(&face.key) {
         None => {
             index.insert(face.key.clone(), face.at);
-            chosen.insert(face.key, (face.rank, face.weight));
+            chosen.insert(face.key, standing);
         }
         Some(at) => {
             let Some(chosen) = chosen.get_mut(&face.key) else {
                 return;
             };
             let nominal = if face.key.1 { 700 } else { 400 };
-            let nearer = face.rank == chosen.0 && face.weight.abs_diff(nominal) < chosen.1.abs_diff(nominal);
-            if preferred || nearer {
+            let nearer = face.rank == chosen.rank && face.weight.abs_diff(nominal) < chosen.weight.abs_diff(nominal);
+            if (preferred && !chosen.application) || nearer {
                 *at = face.at;
-                *chosen = (face.rank, face.weight);
+                *chosen = standing;
             }
         }
     }

@@ -119,7 +119,7 @@ class ConvertOptions:
     #: What glyph outlines are scaled to: ``device`` (the size rounded to whole 1/300-inch
     #: pixels, as Word draws its ink) or ``exact``.  Pen positions are the same either way.
     glyph_size: str = "device"
-    #: The application's own font folders (and the folders under them), searched after the
+    #: The application's own font folders (and the folders under them), searched before the
     #: ones Word uses, for layout and drawing alike.  ``None`` (the default) reads the
     #: ``OOXML_FONT_DIRS`` environment variable (``os.pathsep``-separated, shared with
     #: pptx2svg); an empty list means none, the variable not read.

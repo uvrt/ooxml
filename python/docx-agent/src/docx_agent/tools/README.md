@@ -65,7 +65,8 @@ other = toolbox.session(font_dirs=["/srv/b/fonts"])  # or a session's own
 Every layout and render -- the reflow in each edit's checks and in `check`, the
 `coverage` that `render`, `check` and `save_document` report, field and TOC page numbers,
 the PNGs -- then finds those faces. They are added to the folders Word uses and
-searched after them. Without `font_dirs` the environment variable `OOXML_FONT_DIRS`
+searched before them, face by face, so your own version of a font goes before an installed one
+([more](../../../../ooxml-common/docs/fonts.md)). Without `font_dirs` the environment variable `OOXML_FONT_DIRS`
 (folders separated by `os.pathsep`) is read; `font_dirs=[]` reads neither. No tool
 definition or prompt changes.
 
