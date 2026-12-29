@@ -1,0 +1,14 @@
+{
+ "measure_ellipse": {"/data/measured/0/widest": 85.89, "/data/measured/0/margin_to_wrap": 4.49},
+ "measure_roundRect": {"/data/measured/0/widest": 130.64, "/data/measured/0/margin_to_wrap": 2.59},
+ "measure_diamond": {"/data/measured/0/widest": 64.06, "/data/measured/0/margin_to_wrap": 1.33, "/data/measured/0/broken_word/0/over": 62.69, "/data/measured/0/broken_word/1/over": 77.59},
+ "measure_homePlate": {"/data/measured/0/widest": 91.89, "/data/measured/0/margin_to_wrap": 23.01},
+ "measure_plain": {"/data/measured/0/widest": 43.25, "/data/measured/0/margin_to_wrap": 142.35, "/data/measured/1/widest": 41.75, "/data/measured/1/margin_to_wrap": 143.85},
+ "measure_like_title": {"/data/measured/0/widest": 280.87, "/data/measured/0/margin_to_wrap": 4.73},
+ "measure_like_other_slide": {"/data/measured/0/widest": 21.5, "/data/measured/0/margin_to_wrap": 164.1},
+ "measure_frame": {"/data/measured/0/widest": 565.42},
+ "measure_vbreak": {"/data/measured/0/widest": 80.5, "/data/measured/0/margin_to_wrap": 105.1},
+ "measure_near": {"/data/measured/0/widest": 76.93, "/data/measured/0/margin_to_wrap": 12.67},
+ "measure_empty_para": {"/data/measured/0/widest": 16.87, "/data/measured/0/margin_to_wrap": 168.72},
+ "measure_spacing": {"/data/measured/0/widest": 10.13, "/data/measured/0/margin_to_wrap": 175.47}
+}

@@ -33,6 +33,7 @@ const PLAIN: Setting<'_> = Setting {
         symbol: None,
     },
     spacing: 0.0,
+    advances: ooxml_text::Advances::Fluid,
 };
 
 fn lines(texts: &[&str], width: f64) -> Vec<String> {

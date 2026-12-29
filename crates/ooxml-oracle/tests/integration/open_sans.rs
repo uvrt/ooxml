@@ -38,6 +38,8 @@ fn body(family: &str, text: &str, size: f64, bold: bool, italic: bool) -> TextBo
             runs: vec![TextRun {
                 text: text.into(),
                 properties: RunProperties {
+                    // as the probes' deck states it: kern 1200
+                    kern: ooxml_drawingml::text::Kern::From(Some(12.0)),
                     font_size: Some(size),
                     font_family: Some(family.into()),
                     bold,
@@ -125,8 +127,8 @@ fn open_sans_breaks_where_powerpoint_breaks_it() {
 }
 
 /// Open Sans Light and SemiBold, the bundle's own cuts, set bold or not, break into PowerPoint's
-/// lines but for four near ties (decision open-sans-weights-2026-12-24, `powerpoint/probes/open_sans_weights_probe.py`),
-/// each line within a point of PowerPoint's width.
+/// lines but for one near tie (decision open-sans-weights-2026-12-24, `powerpoint/probes/open_sans_weights_probe.py`);
+/// each upright line that ends in a blank is as wide as PowerPoint's, a bold one within a point.
 #[test]
 fn open_sans_weights_break_where_powerpoint_breaks_them() {
     let observed: serde_json::Value =
@@ -161,24 +163,19 @@ fn open_sans_weights_break_where_powerpoint_breaks_them() {
         for line in seen["lines"].as_array().expect("lines") {
             // the line's last blank included
             let text = line["text"].as_str().expect("line text");
-            let ours = measure.width(text, size, Style::new(bold, false), faces) * 0.75;
+            let ours = measure.width_in_eighths(text, size, Style::new(bold, false), faces, true) * 0.75;
             let theirs = line["width"].as_f64().expect("line width");
-            assert!((ours - theirs).abs() < 1.0, "{case} {text}: {ours:.2} {theirs:.2}");
+            let miss = if bold || !text.ends_with(' ') { 1.0 } else { 0.02 };
+            assert!((ours - theirs).abs() < miss, "{case} {text}: {ours:.2} {theirs:.2}");
         }
         checked += 1;
     }
     assert_eq!(checked, 32, "every box");
-    // Four near ties: by the files' advances the line PowerPoint keeps whole is 0.1 to 0.43 pt
-    // wider than its box ("units; WAVY Kites," is 190.41 pt in 190; PowerPoint's own width for it
-    // is 0.4 pt less), so its last word goes to the next line here. Cause not found.
+    // PowerPoint does not widen the bold of a face that is heavy enough already; ours widens it
+    // as a light one's (1.0013 times), by 0.6 pt in this line.
     assert_eq!(
         misses,
-        [
-            "Open Sans Light|prose-bold-24@190",
-            "Open Sans Light|mixed-regular-24@190",
-            "Open Sans SemiBold|mixed-regular-14@190",
-            "Open Sans SemiBold|mixed-bold-14@190"
-        ],
+        ["Open Sans SemiBold|mixed-bold-14@190"],
         "boxes that break otherwise than PowerPoint"
     );
 }

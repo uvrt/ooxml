@@ -933,6 +933,15 @@ tool = "edit_chart"
 fields = ["result.changed", "result.changed[0]", "result.checks.slides", "result.checks.slides[0]", "result.summary", "result.warnings", "result.warnings[0]"]
 cause = "ph4-ch (decision chart-legend-moves-2026-12-10): set_values from a source to the values the chart holds makes no version and says nothing changed (no changed shape, no slide checked, a note); 0.1 wrote nothing and said changed"
 
+# text-eighths-2026-12-29: a text over the placed table is a little wider, its letters in whole eighths of a point (#1094).
+[[difference]]
+decision = "text-eighths-2026-12-29"
+stream = "frozen/pptx-agent/values"
+case_glob = "*test_numbers.py::test_text_by_reference_and_a_table_placed_from_data_are_left_out"
+tool = "ppt_add_table"
+fields = ["result.checks.collisions[0].area"]
+cause = "round 85 (decision text-eighths-2026-12-29): how far the text lies over the table, 1734.5 square points, where 0.1 measured it at the face's own advances, 1732.0"
+
 # word-check-contrast-2026-12-06: a document's check takes contrast (W-facts WF1); 0.1 refused it as a deck's.
 [[difference]]
 decision = "word-check-contrast-2026-12-06"

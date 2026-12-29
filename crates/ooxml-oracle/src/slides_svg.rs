@@ -31,6 +31,7 @@
 
 use crate::drawing::letters_joined;
 use crate::slides_attribute::LocalKnown;
+use crate::slides_letters::one_place_a_line;
 use crate::slides_model::{compare_deck as compare_models, deck_json as model_json, Known};
 use crate::slides_text::{compare_deck as compare_texts, deck_json as text_json, CLOCK};
 use ooxml_fonts::fallback::{fallback_script, FallbackScript};
@@ -209,6 +210,8 @@ pub const ERASERS: &[&str] = &[
     "east-asian-fallback",
     "alternate-choice",
     "glyph-positions",
+    "letter-places",
+    "letter-places-anchored",
     "custom-path-scale",
     "line-corners",
 ];
@@ -449,6 +452,10 @@ fn flowed(element: &str) -> String {
 ///   anchor and spread (`word-spacing`, `letter-spacing`) left out: where each glyph stands is
 ///   what the decision changes (a span that flowed on from the one before it now starts at its
 ///   own `x`); the spans, their text, faces, sizes, colours and line advances stay compared.
+/// - `letter-places`: every text line's places but its first, the spacing of its letters and that it is
+///   not kerned left out ([`one_place_a_line`]); where a line starts stays compared.
+/// - `letter-places-anchored`: a centred, right-aligned or underlined line's places, anchor and
+///   spread left out: `slides_text` compares where it stands.
 /// - `alternate-choice`: a unit that is one picture (a `g` holding one `image` and no text)
 ///   written without its label, its `data-pptx-id` and its picture's payload: which
 ///   `mc:AlternateContent` member is drawn is what the decision changes; the frame, size,
@@ -476,6 +483,8 @@ pub fn erase(name: &str, unit: &str) -> String {
             },
         ),
         "glyph-positions" => each_text(unit, names_a_face_measured_apart, |e| flowed(&unplaced(e))),
+        "letter-places" => each_text(unit, |_| true, one_place_a_line),
+        "letter-places-anchored" => each_text(unit, |_| true, |e| flowed(&unplaced(&one_place_a_line(e)))),
         "alternate-choice" => one_picture(unit),
         "custom-path-scale" => p
             .path

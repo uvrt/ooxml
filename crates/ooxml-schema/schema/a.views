@@ -406,6 +406,7 @@ view RunProperties * | `a:rPr`, `a:defRPr`, `a:endParaRPr`: character formatting
   attr baseline num baseline
   attr capitals str cap
   attr spacing num spc
+  attr kern num kern
   attr size num sz
   attr lang str lang
   attr alt_lang str altLang
