@@ -38,7 +38,7 @@ use ooxml_slides::pictures::{
 use ooxml_slides::reshape::with_shape;
 use ooxml_slides::{Deck, LedgerKey, ShapeIndex, Sheet};
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
-use ooxml_tools_pictures::{fallback, fallback_pixels, image_blob, PictureInputs};
+use ooxml_tools_pictures::{fallback, fallback_pixels, image_blob, PictureInputs, FALLBACK_MAX_PX};
 use ooxml_xml::view::{child, local};
 use ooxml_xml::Element;
 use serde_json::{json, Map, Value};
@@ -249,6 +249,14 @@ fn source_of(
     Ok(Image::read(data))
 }
 
+/// The size in pixels an SVG's fallback is drawn at for a frame of `(cx, cy)` EMU: [`FALLBACK_DPI`], less
+/// where that is more than a fallback may have ([`FALLBACK_MAX_PX`]); and how much less.
+pub(crate) fn drawn_pixels((cx, cy): (i64, i64)) -> ((u32, u32), f64) {
+    #[allow(clippy::cast_precision_loss, reason = "EMU are far below 2^52")]
+    let [w, h] = [cx, cy].map(|emu| emu as f64 * FALLBACK_DPI / EMU_PER_INCH);
+    (fallback_pixels((w, h), 1.0), (FALLBACK_MAX_PX / w.max(h)).min(1.0))
+}
+
 /// A refusal of 0.1's library (`ArgumentError`, `invalid_arguments` with no field): its words,
 /// and the argument to look at.
 fn library(message: impl Into<String>, option: &str) -> ToolError {
@@ -454,18 +462,9 @@ impl Placing<'_> {
         Ok((embed, svg))
     }
 
-    /// The SVG's PNG fallback for a frame of `size` EMU, at [`FALLBACK_DPI`] (0.1's
-    /// `svgpicture.rasterise`).
-    fn drawn(&self, (cx, cy): (i64, i64)) -> Result<Arc<[u8]>, ToolError> {
-        #[allow(clippy::cast_precision_loss, reason = "EMU are far below 2^52")]
-        let pixels = fallback_pixels(
-            (
-                cx as f64 * FALLBACK_DPI / EMU_PER_INCH,
-                cy as f64 * FALLBACK_DPI / EMU_PER_INCH,
-            ),
-            1.0,
-        );
-        fallback(&self.image.data, pixels, &self.pictures).map_err(|m| library(m, "image"))
+    /// The SVG's PNG fallback for a frame of `size` EMU (0.1's `svgpicture.rasterise`).
+    fn drawn(&self, size: (i64, i64)) -> Result<Arc<[u8]>, ToolError> {
+        fallback(&self.image.data, drawn_pixels(size).0, &self.pictures).map_err(|m| library(m, "image"))
     }
 }
 

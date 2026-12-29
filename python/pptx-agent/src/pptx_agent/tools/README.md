@@ -111,7 +111,8 @@ toolbox = Toolbox(TOOLS, formats=[deck_format(assets=icons)], groups=GROUPS)
 With it the model gets `ppt_find_asset` (deferred, in `ppt_objects`), described in ooxml-edit's
 `TOOLS.md`, "Asset catalogues": `query`, or up to 12 `queries` in one call, and a `style` such as
 `line`; `{id, name, keywords}` out, best first; and `ppt_add_picture` takes `asset`, one of those
-ids, in place of `image` -- to insert, or with `target` to replace a picture's image.
+ids, in place of `image` -- to insert, or with `target` to replace a picture's image; a drawing of
+`ppt_add_svg` names one as `<image href="asset:arrow-up"/>`.
 The bytes go from the catalogue into the deck; the model never sees a path. Without a
 catalogue neither is sent (with one: about 210 estimated tokens more, all deferred). The
 index is a JSON list, `[{"id": "arrow-up", "file": "arrows/arrow-up.svg", "name": "Arrow
@@ -325,7 +326,7 @@ for `arc`, `pie`, `chord` and `blockArc`, `adj1` is the start and `adj2` the end
 A model writes SVG well, so a first design can be one call: the drawing becomes the slide's own
 shapes, to be edited like any other. A `rect` is a rectangle (rounded with `rx`), a `circle` an
 ellipse, a `line` a line with its arrowheads, a `path` a freeform (or the rectangle, diamond or
-line it draws), `text` text, a `g` with an id a group. Fills, gradients, outlines, dashes,
+line it draws), `text` text, an `image` a picture, a `g` with an id a group. Fills, gradients, outlines, dashes,
 opacity, drop shadows, blurs, transforms, `use` and CSS in `<style>` are read. `ppt_add_picture` still
 places an SVG as a picture.
 
@@ -375,23 +376,45 @@ places an SVG as a picture.
     number in it, is one child, as large as what it draws. A `rect` without a width or height takes the room there
     is, and so does a `line` with `x2="100%"` or `flex:1`: a divider, a timeline.
   - `background`, `border` and `border-radius` make one rectangle behind the content, first in the group; so does a
-    `rect` with `width="100%" height="100%"`.
+    `rect` with `width="100%" height="100%"`, and an `image` so large is the picture behind it.
   - A child with a place of its own (`x`, `y`, `cx`, `cy` away from the group's corner, a transform that moves, or
     `position:absolute`) stays there, and the reply says so.
   - `overflow` in the reply names each group with less room than it needs: `{"group": "$floors", "needs": [560,
     140], "has": [560, 120]}`, points. The room is the width and height it states, else up to the slide's edge. A
     word wider than its cell is not broken: the group needs more width.
+- **Pictures.** An `image` is a picture of an image blob (`href="b1"`, or the blob's name) or of an asset of your
+  catalogue (`href="asset:key"`), so an icon and its text are one card in one call:
+
+  ```svg
+  <g id="card" transform="translate(40 130)" style="display:flex; gap:8px; align-items:center">
+    <image id="mark" href="asset:key" width="24" height="24" fill="var(--accent1)"/>
+    <text font-size="14">Access</text>
+  </g>
+  ```
+
+  - Its size is in the drawing's units. A side left out follows the image's proportions; without either it is the image's
+    own size: an icon of 24 pixels is 24 points where the `viewBox` is the slide, where `ppt_add_picture` makes it 18. The
+    image is fitted, never stretched; `preserveAspectRatio` with `slice` (or `object-fit:cover`) fills the frame and
+    crops, `none` stretches.
+  - No row or column stretches it. With `width="100%"` or `flex:1` it takes the room there is, and may get narrower than
+    its own size, which CSS does not allow.
+  - `fill` colours an SVG where the `image` itself states it; a group's `fill` leaves a logo in it alone. `opacity`, turned
+    and mirrored groups and `border-radius` (50%: an ellipse) are PowerPoint's own.
+  - Its alternative text is its `title`, else `aria-label` or `alt`. A `g` of a tile and a picture alone has it too.
+  - A name that is not there refuses the call, with those nearest it. A web address, a file and `data:` are not opened:
+    `not_made` says so, and the rest is made.
 - **What was made.** `made` has a row per shape, in drawing order, a group before its members:
   `["Room bookings", "261.5", "text", [70, 236, 108, 20], "16 bold"]`. First its `$ref`, else the start of
   its text (in quotes where it begins with `$`), else `""`, as where another caller has the ref already; its
-  id; what it is (a preset's name, `freeform`, `line`, `text`, `group`); its box (left, top, width, height;
+  id; what it is (a preset's name, `freeform`, `line`, `text`, `picture`, `group`); its box (left, top, width, height;
   before it is turned) in points of the slide, whatever the `viewBox`; and for a shape with text its size
   (`11/14` where it has several), `bold` or `part bold`, and its lines where it wraps or has several. At most 60 rows: the texts stay first, then the shapes with an id;
   `made_left_out` counts the rest and gives the call that reads them.
 - **Text at an edge.** `edges` names a text that runs `past` the filled or outlined shape it is set on (`of`),
   or has little to `spare` there or before the slide's edge, in points. The edge is the one it grows towards:
   right, else `side` says `left` (text that ends at its place) or `bottom` (text that wraps). Little is less
-  than half its size and half its margin at the other side, so an even, small margin is not named. A freeform
+  than half its size and half its margin at the other side, so an even, small margin is not named. A text over a
+  photo is judged by the photo, one over an SVG picture by what is behind that. A freeform
   or an ellipse is judged by its box, and shapes that were on the slide before are not looked at. At most
   12; `edges_left_out` counts the rest. Text past the slide's edge is in `checks.off_slide`.
 - **Letter spacing.** `letter-spacing` is PowerPoint's own character spacing, in points of the slide:
@@ -411,12 +434,13 @@ places an SVG as a picture.
   same batch (`boxA` is `$box_a`). An id used twice has no ref; one a shape of the slide is named
   by already gives `card 2`, and `$card` is the new shape. A ref another caller has stays theirs.
   The reply says each of these.
-- **What is not made** is in `not_made` and `approximated`, by element: pictures, HTML, clips,
+- **What is not made** is in `not_made` and `approximated`, by element: HTML, clips,
   masks, patterns, filters other than a drop shadow or a blur, `word-spacing`, and any attribute or CSS
   property nothing here reads, by its name. Each names its five largest elements and counts the rest.
   Nothing outside the SVG is read.
 - **Limits:** 1 MiB, 2,000 elements (each one a `use` draws counted), 32 deep, 400 shapes,
-  100,000 bytes of text, 500 style rules. Past one the call is refused and changes nothing.
+  100,000 bytes of text, 500 style rules; the PNGs behind its SVG pictures, drawn once for each image, colour and
+  size, 64 million pixels in all. Past one the call is refused and changes nothing.
 
 ### A shape per row: `ppt_tiles`
 

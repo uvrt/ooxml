@@ -228,8 +228,8 @@ def deck_format(*, min_text_size: "float | dict[str, float] | None" = None, min_
     index (``index.json`` or ``index.csv`` in it; :class:`ooxml_edit.tools.FolderCatalogue`'s
     format), given as the folder's path or as a ``FolderCatalogue``.  With one the toolbox
     offers ``ppt_find_asset`` (deferred, in ``ppt_objects``: ids, names and keywords for words)
-    and ``ppt_add_picture`` takes ``asset``, an id, in place of ``image``; without one neither
-    is sent.  One host reads one catalogue for every format that offers it::
+    and ``ppt_add_picture`` takes ``asset``, an id, in place of ``image``, and ``ppt_add_svg`` one as
+    an image's address; without one neither is sent.  One host reads one catalogue for every format that offers it::
 
         toolbox = Toolbox(TOOLS, formats=[deck_format(assets="brand-icons")], groups=GROUPS)
     """
@@ -242,7 +242,8 @@ def deck_format(*, min_text_size: "float | dict[str, float] | None" = None, min_
         from ooxml_edit.tools.hosted import tool_of
 
         specs = _specs(assets=True)
-        tools = (_deck_tool(specs["ppt_add_picture"]), tool_of(specs[FIND_ASSET], KIND))
+        placing = (_deck_tool(specs[name]) for name in ("ppt_add_picture", "ppt_add_svg"))
+        tools = (*placing, tool_of(specs[FIND_ASSET], KIND))
     return dataclasses.replace(FORMAT, host=host, tools=tools)
 
 

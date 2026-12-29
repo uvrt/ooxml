@@ -587,6 +587,10 @@ id = "structured-problems-2026-11-25"
 reason = "one problems shape across the tools; the user's decision"
 
 [[decision]]
+id = "svg-images-2026-12-29"
+reason = "ppt_add_svg makes an image a native picture: href names an image blob or a catalogue asset (asset:ID), its size is in the drawing's units, the image is fitted or cropped as preserveAspectRatio says and placed in a flex or grid group as any child, never stretched by it and with a share of the room narrower than its own size, unlike CSS; fill, stated on the image itself, colours an SVG; turn, mirror, crop, opacity and round corners are PowerPoint's own, as it draws them (powerpoint/observations/svg-pictures.json); a name that is not there refuses the call with those nearest, an address on the web, a file or data: is told; the fallbacks of a call come to at most 64 million pixels. Its definition says so, in two versions, with a catalogue and without (round 83, lane svgicon; main's OK 2026-12-29)"
+
+[[decision]]
 id = "svg-overflow-told-once-2026-12-28"
 reason = "ppt_add_svg's reply tells one overflow once: overflow stays; an edges entry of a text past the own panel of that group, no further than the group is short, goes; so does a collision of a text with the edge that either tells, and with a text beside the group that a larger group would move away; what runs out another way, over a text placed by hand or past a round form stays, for a line too many costs less than a fault not seen; the pairs end with that reply: check, a batch's checks and the next call tell them; its definition is unchanged; lane once, main's ruling"
 

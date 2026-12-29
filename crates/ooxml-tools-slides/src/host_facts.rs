@@ -3,10 +3,10 @@
 //! comment reply that resolves its thread needs, the calls of a changing tool that only read,
 //! a reviewer's main tools, the fields only some actions take ([`host_facts`]); the names a
 //! model writes that the host's reading of names does not settle ([`TOOL_HINTS`]); and
-//! `ppt_add_picture` with and without the application's asset catalogue
-//! ([`picture_with_assets`]).
+//! `ppt_add_picture` and `ppt_add_svg` with and without the application's asset catalogue
+//! ([`picture_with_assets`], [`svg_with_assets`]).
 //!
-//! Must not: change a definition but `ppt_add_picture`'s for the catalogue, or run a tool.
+//! Must not: change a definition but those two's for the catalogue, or run a tool.
 
 use ooxml_tools::roles::{HostFacts, Needs, Role};
 use ooxml_tools::schema::{Kind, ObjectNode};
@@ -209,6 +209,16 @@ pub fn picture_with_assets(spec: &mut ToolSpec, assets: bool) {
             property.required |= property.name == "image";
         }
         *item = ObjectNode::new(properties);
+    }
+}
+
+/// `ppt_add_svg`'s definition as the application's catalogue leaves it: with one, its `image` names an
+/// asset too.
+pub fn svg_with_assets(spec: &mut ToolSpec, assets: bool) {
+    if assets {
+        let said = &spec.description;
+        let said = said.replacen("<image href=\"b1\"", "<image href=\"asset:ID\"", 1);
+        spec.description = said.replacen("an image blob,", "an asset of ppt_find_asset or an image blob (b1),", 1);
     }
 }
 

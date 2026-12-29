@@ -20,7 +20,7 @@ pub(super) const FAR: &str = "it lies more than 10,000 points out: use a viewBox
 /// Why a blur is not made.
 pub(super) const UNBLURRED: &str = "blur is made on filled shapes only";
 /// Why what has no size is not made.
-const FLAT: &str = "draws nothing: it has no size";
+pub(super) const FLAT: &str = "draws nothing: it has no size";
 
 /// A basic shape in the element's own units.
 enum Drawn {
@@ -310,6 +310,7 @@ pub fn turned_box([x, y, w, h]: [f64; 4], degrees: f64) -> [f64; 4] {
 pub(super) fn taken(item: &Item) -> f64 {
     match &item.made {
         Made::Group(members) => members.iter().map(taken).sum(),
+        Made::Picture(picture) => picture.frame[2] * picture.frame[3],
         Made::Text(block) => {
             let runs = block.lines.iter().flatten();
             runs.map(|r| r.text.chars().map(|_| 0.6).sum::<f64>() * r.size * r.size)

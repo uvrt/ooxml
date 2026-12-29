@@ -54,7 +54,7 @@ const GIVEN: &str = "given";
 #[derive(Debug, Clone)]
 pub struct SlidesFormat {
     /// The application configured an asset catalogue (`deck_format(assets=...)`):
-    /// `ppt_find_asset` is offered and `ppt_add_picture` takes `asset`.
+    /// `ppt_find_asset` is offered, `ppt_add_picture` takes `asset` and `ppt_add_svg` names one.
     pub assets: bool,
     /// The application's minimum text size by kind of deck text (`deck_format(min_text_size=...)`,
     /// read with [`ooxml_tools_slides::text_minimums`]; never a tool argument): what the
@@ -94,13 +94,16 @@ impl SlidesFormat {
     }
 }
 
-/// The deck tools, registered on `tools`, `ppt_add_picture` taking `asset` where `assets`
-/// (what [`SlidesFormat`] serves).
+/// The deck tools, registered on `tools`, `ppt_add_picture` taking `asset` and `ppt_add_svg` naming one
+/// where `assets` (what [`SlidesFormat`] serves).
 pub(crate) fn register(tools: &mut Registry, assets: bool) {
     ooxml_tools_slides::register(&mut tools.registrar(DocKind::Pptx));
     tools.undo_by_scope(DocKind::Pptx, "slide's (256)");
     tools.respecify(DocKind::Pptx, "ppt_add_picture", |spec| {
         ooxml_tools_slides::picture_with_assets(spec, assets);
+    });
+    tools.respecify(DocKind::Pptx, "ppt_add_svg", |spec| {
+        ooxml_tools_slides::svg_with_assets(spec, assets);
     });
 }
 
