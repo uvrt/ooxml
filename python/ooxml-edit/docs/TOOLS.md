@@ -22,7 +22,7 @@ what the host does.
 | `tools.datasets` | `Dataset` (columns, rows, opaque sources per value) and `DatasetEntry` (its id, source document and version, `stale`): what a call keeps for the session under `d:<id>` (below) |
 | `tools.limits` | size limits, magic-byte checks, image sizes read from headers, and a zip-bomb guard |
 | `tools.worker` | the pool an application's own tool gives slow Python work to (`call.run`), and nothing else does: worker processes whose deadlines are kept -- a worker past its deadline is killed and the call reports `timeout`; multiprocessing workers by default, subprocess workers where multiprocessing may not start children, in-process on request ("Where the work runs", below) |
-| `tools.logs`, `tools.prompts` | call records with argument digests, not content; the shared system-prompt fragment (mechanics only, no house style) and a reviewer's role line |
+| `tools.logs`, `tools.prompts` | call records with argument digests, not content; the shared system-prompt fragment (mechanics only, no house style), each sentence with the tools it needs, and a reviewer's role line |
 | `tools.shared` | the one definition of each tool every format shares (open, new, save, close, undo, find, replace, render, check, charts, SmartArt, properties, reading an input's text) and the generic `batch`; a library offers it for its kind with `shared.handler("render", kind=...)(on_host)` and lists `shared.SESSION_TOOLS`, one tool each for every kind; every call of one runs on the Rust host. A parameter that only some kinds take is named in the spec's `kind_fields`, an enum value in its `kind_values`, and a parameter whose description names every kind's case has one per kind in `kind_descriptions` (`Tool.kind_fields`, `kind_values`, `kind_descriptions`, 0.70.0): a toolbox is sent the tool without the parameters and values of kinds its handlers do not serve, a one-kind toolbox each parameter described for its kind -- a Word toolbox's `check` has no `slides`, `boxes`, `spacing` or `contrast` and offers `include` `validate`, `reflow`, `fields`, `layout`, `app`; its `find_text`, `replace_text` and `render` no `slides`, and `stories` only `body` and `all`; a deck toolbox's no `pages`, `min_size`, `styles` or `range`; a workbook's `find_text` no `slides` or `stories`; `save_document`'s `clean` a document's alone; `undo`'s `scope` a deck's and a workbook's (a tool whose handler serves every kind, as `undo`'s does, serves the kinds its toolbox's libraries serve: `Tool.kinds_served`); a toolbox of several kinds all of them -- while a call is still validated against them all, so one that passes another kind's reaches the handler and its answer, as before -- unless the value asks nothing of that kind (0.77.0, `Tool.ignored_for`): `false`, `""`, `[]`, `{}` or one of the spec's `kind_neutral` (`find_text`'s `stories` `body` and `all` for a workbook) is left out with a warning (`stories ignored: it applies to pptx and docx, not to this xlsx document`), since a strict decoder writes every optional field. The one module that names formats, in its descriptions only |
 
 ```python
@@ -944,18 +944,32 @@ delete them.` with `resolve`, `You may also accept and reject tracked changes.` 
 `accept` where a tool settles them; a set without `review` is told only what it may do),
 one with `edit` none. The libraries list each format's role sets' token counts.
 
-*The prompt follows the tools sent* (0.46.0, round 8, M2). Whether the role line says a
-reviewer may comment, and may accept and reject tracked changes, is decided over the
-tools the application sends: `system_prompt(roles=..., tools=[...])` takes them as names,
-`Tool` objects or the definitions themselves (any provider's, tool search and namespaces
-included; a name the toolbox does not have says nothing), or `groups=` -- the same as the
-`definitions(groups=...)` call's, with the same `roles` (one or the other). Without either
-it is decided over the whole toolbox, as before.
+*The prompt follows the tools* (0.46.0, round 8, M2; every sentence since round 84).
+`system_prompt` prints a sentence when its tools are there: among those the application
+sends -- `tools=[...]`, names, `Tool` objects or the definitions themselves (any provider's,
+namespaces included; a name the toolbox does not have says nothing), or `groups=`, the same
+as the `definitions(groups=...)` call's (one or the other) -- and with neither, among those
+the toolbox has. So an agent with writing tools alone is not told to describe, render, check
+or save, and is told that the document's state is in its task and in the replies; one with
+reading tools alone is told to change and save nothing.
 
 ```python
 sent = toolbox.definitions("anthropic", groups="core", roles=["review"])
 system = toolbox.system_prompt(roles=["review"], tools=sent)    # or groups="core"
 ```
+
+- *Tools loaded on demand* are there: their definitions are sent too. An application that lets
+  the model search for tools passes the definitions, not the names: only they say that there
+  is a search, and with names the line about searching is left out.
+- *Roles*: of those tools, the ones `definitions(roles=...)` sends. A reviewer given by its
+  roles alone (`review` without `edit`, no `tools=` or `groups=`) gets the whole text: its
+  role line asks it to name the call that would fix a finding.
+- *A tool that only `batch` or `read_batch` would run* is not there: the model was never sent
+  its arguments.
+- *A fragment is written in parts*, each a sentence with the tools it needs beside it
+  (`tools.prompts.Fragment`). `tools.prompts.part` says how to add one, and
+  `fragment_problems`, which a test of each library calls, what a new one forgot. An
+  application's own format may give a plain string as its `prompt`, printed as it is.
 
 *Several agents on one session* (0.46.0, round 8, M1). Agents working on the same
 documents at once share one `Session` -- documents, undo history, refs, datasets,

@@ -50,6 +50,9 @@ system = toolbox.system_prompt(extra=HOUSE_RULES)          # your guidance after
 task = "In d1, make the title of slide 1 read 'Q3 review', then save it as q3.pptx."
 ```
 
+If you send an agent only some of the tools, give `system_prompt(tools=[...])` the same ones: it then names no
+other (TOOLS.md, "The prompt follows the tools").
+
 **Your own fonts.** Faces kept in a folder of the application's own (licensed fonts the
 system does not search) are named once, as configuration -- never by the model:
 
@@ -229,7 +232,7 @@ reviewer = session.view(roles=["review"], context={"agent": "reviewer-1"})
 writer = session.view(roles=["review", "edit"], context={"agent": "writer-1"})
 toolbox.dispatch(reviewer, "ppt_set_text", args)   # refused: needs the edit role
 sent = toolbox.definitions("anthropic", roles=["review"])
-system = toolbox.system_prompt(roles=["review"], tools=sent)   # the line follows `sent`
+system = toolbox.system_prompt(roles=["review"], tools=sent)   # the prompt follows `sent`
 ```
 
 **What a call changed, for a live view.** Every result carries `result.touched`
