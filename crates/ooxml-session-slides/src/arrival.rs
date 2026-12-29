@@ -373,15 +373,8 @@ impl Arrival {
     pub(crate) fn prepare(&mut self, tx: &mut Txn<'_, DeckDoc>, base: &DeckDoc) -> Result<(), Unlanded> {
         let on = base.package();
         let before = tx.doc().clone();
-        let mut landed = given::Landed::default();
         // ours moved out of the way first, the bookkeeping last, merged over the parts as they land
-        for (name, how) in &self.parts {
-            if *how == How::Added {
-                if let Some(to) = self.moved_ours(tx, name)? {
-                    landed.moved.insert(name.clone(), to);
-                }
-            }
-        }
+        let mut landed = self.added_apart(tx)?;
         let brought = self.made_room(tx, on)?;
         self.comments_apart(tx, on)?;
         let order = [
@@ -574,6 +567,18 @@ impl Arrival {
             }
             _ => Ok(None),
         }
+    }
+
+    /// Each part of ours made since the base under the name of one theirs added moved
+    /// ([`Arrival::moved_ours`]): where to.
+    fn added_apart(&self, tx: &mut Txn<'_, DeckDoc>) -> Result<given::Landed, Unlanded> {
+        let mut landed = given::Landed::default();
+        for (name, _) in self.parts.iter().filter(|(_, how)| *how == How::Added) {
+            if let Some(to) = self.moved_ours(tx, name)? {
+                landed.moved.insert(name.clone(), to);
+            }
+        }
+        Ok(landed)
     }
 
     /// A part of ours made since the base under the name of one theirs added (other bytes),
