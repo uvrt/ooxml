@@ -67,8 +67,9 @@ any viewer honours, and says that advance (`data-advance`, user units: one for e
 a place of its own, the last for those after it). Here the text takes that advance whatever font
 draws it: its glyphs stand in the middle of it, a line under them runs from one end of it to the
 other, and they are drawn smaller, about their own middle, where their ink and at most a tenth of
-an em beside it are wider than it. Text without the attribute is laid out as before; a browser
-ignores it and draws its own glyph, at its own size, in the same place.
+an em beside it are wider than it. Text without the attribute is laid out as before, and so is text
+with a value under a hundredth of its font size, over a hundred times it, or no number (any drawing
+can state one); a browser ignores it and draws its own glyph, at its own size, in the same place.
 
 - `usvg/src/parser/svgtree/names.rs`, `parse.rs`: `AId::DataAdvance`, read on a `tspan` alone. The
   name is not in the generated table, whose hash would have to be made again.

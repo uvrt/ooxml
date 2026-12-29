@@ -135,6 +135,52 @@ fn a_sequence_shares_one_advance() {
     assert!((middle(held).0 - 100.0).abs() < 1.0, "{held:?}");
 }
 
+/// A picture from outside can state anything: what is no advance a text can have been laid out
+/// with leaves the text as it is without the attribute, and stops nothing. A list may be longer than
+/// the text, or shorter: the last one's holds for the rest.
+#[test]
+fn only_an_advance_a_text_can_have_is_taken() {
+    let row = |attribute: &str| {
+        drawn(&format!(
+            r#"<tspan x="60 160" text-anchor="middle" text-decoration="underline"{attribute}>■✓</tspan>"#
+        ))
+    };
+    let same = |a: &[Drawn], b: &[Drawn]| {
+        let parts = |d: &Drawn| (d.text.clone(), d.ink, d.under);
+        a.iter().map(parts).eq(b.iter().map(parts))
+    };
+    let plain = row("");
+    for value in [
+        "1e39",
+        "-1e39",
+        "1e38",
+        "1e-40",
+        "1e-3",
+        "nan",
+        "inf",
+        "-5",
+        "0",
+        "",
+        " ",
+        "x",
+        "20 x",
+        "1e39 1e-40",
+    ] {
+        assert!(same(&row(&format!(r#" data-advance="{value}""#)), &plain), "{value:?}");
+    }
+    let told = |value: &str| row(&format!(r#" data-advance="{value}""#));
+    let pair = told("20 30");
+    assert!(!same(&pair, &plain));
+    assert!(same(&told("20 30 40 50"), &pair), "a longer list");
+    assert!(same(&told("20"), &told("20 20")), "a shorter one");
+    // one that is taken beside one that is not
+    let half = told("20 1e39");
+    assert!(
+        same(&half[..1], &pair[..1]) && same(&half[1..], &plain[1..]),
+        "{half:?}"
+    );
+}
+
 /// The advance is of a character with a place of its own: text that flows is drawn as without it.
 #[test]
 fn an_advance_without_a_place_changes_nothing() {

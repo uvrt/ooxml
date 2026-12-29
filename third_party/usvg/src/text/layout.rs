@@ -1053,15 +1053,21 @@ fn apply_length_adjust(chunk: &TextChunk, clusters: &mut [GlyphCluster]) {
 
 /// The room, in ems, a glyph drawn within a laid out advance keeps of what it has at its sides.
 const LAID_ROOM: f32 = 0.1;
+/// The advances a text can have been laid out with, in ems: any other a drawing states (nought,
+/// no number, one past what a glyph's place can be worked out from) is not taken.
+const LAID_ADVANCES: std::ops::RangeInclusive<f32> = 0.01..=100.0;
 
 /// Gives each span that states the advance its text was laid out with (`data-advance`) that
 /// advance, whatever font draws it: its glyphs centred on it, and drawn smaller, about their own
-/// middle, where their ink and at most [`LAID_ROOM`] beside it are wider than it.
+/// middle, where their ink and at most [`LAID_ROOM`] beside it are wider than it. A span that
+/// states none of [`LAID_ADVANCES`] stays as it is.
 ///
 /// Patched in for ooxml.
 fn apply_laid_advance(chunk: &TextChunk, clusters: &mut [GlyphCluster], fontdb: &Database) {
     for span in &chunk.spans {
-        let Some(laid) = span.laid_advance.filter(|a| *a > 0.0) else {
+        let size = span.font_size.get();
+        let taken = |advance: &f32| LAID_ADVANCES.contains(&(advance / size));
+        let Some(laid) = span.laid_advance.filter(taken) else {
             continue;
         };
         let own: f32 = clusters
@@ -1071,7 +1077,7 @@ fn apply_laid_advance(chunk: &TextChunk, clusters: &mut [GlyphCluster], fontdb: 
             .sum();
         let ink = ink_of(span, clusters, fontdb);
         let (wide, middle) = ink.map_or((own, 0.0), |r| (r.width(), (r.top() + r.bottom()) / 2.0));
-        let room = (own - wide).clamp(0.0, LAID_ROOM * span.font_size.get());
+        let room = (own - wide).clamp(0.0, LAID_ROOM * size);
         let scale = if wide + room > laid {
             laid / (wide + room)
         } else {
