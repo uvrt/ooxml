@@ -8,7 +8,8 @@
 //! - bold, italic, underline, link: the same, if no run of the spec states it; a link only if it is
 //!   one.
 //! - struck through, raised, capitals, letter spacing, language, and whatever else a run has no word
-//!   for: the same, but words that stay keep their own. A symbol that stays keeps its face.
+//!   for: the same, but words that stay keep their own. A symbol that stays keeps its face, and
+//!   words that all stay a link within the deck, which a spec cannot state.
 //! - a line break has the format of the run it is in (its size shows on a line without text).
 //!
 //! What a paragraph leaves out:
@@ -25,6 +26,7 @@
 //! Must not: relate a link, or work out how far a bullet hangs (the caller does).
 
 use super::look::{is_unseen, Look, LINK};
+use super::stated::within_deck;
 use super::{a_child, blank_with, is_a, make_break, make_run, places, Inline, Made, Origin, Told, LINE_BREAK};
 use crate::text_format::{format_paragraph, format_run, replace_choice, BULLETS};
 use crate::text_format::{BulletFormat, ParagraphFormat, RunFormat};
@@ -164,7 +166,8 @@ fn silent_run(line: &Inline<'_>, said: &[&str]) -> Option<Element> {
 }
 
 /// `silent` for the words `text`, which are the old ones `from` as far as they stay: where all do,
-/// with what a run has no word for of theirs, if it is one; a symbol that stays with its face.
+/// with what a run has no word for of theirs, if it is one, a link within the deck among it; a symbol
+/// that stays with its face.
 fn staying(line: &Inline<'_>, silent: Option<&Element>, text: &str, from: &[Option<Origin>]) -> Option<Element> {
     let unworded = |p: &Element| only(p, |name| !WORDED.contains(&name) && name != "sym").close();
     let of = |o: &Option<Origin>| o.and_then(|o| line.properties(line.run_at(o.at)));
@@ -184,6 +187,12 @@ fn staying(line: &Inline<'_>, silent: Option<&Element>, text: &str, from: &[Opti
                 out.insert_ordered(Some(RUN_PROPERTIES), Owned::open(child));
             }
         }
+    }
+    let within = |p| a_child(p, LINK).filter(|link| within_deck(link));
+    let mut links: Vec<_> = words().map(|(_, o)| of(o).and_then(within)).collect();
+    links.dedup();
+    if let ([Some(link)], None) = (links.as_slice(), out.place(LINK)) {
+        out.insert_ordered(Some(RUN_PROPERTIES), Owned::open(link));
     }
     let symbol = words().find(|(c, _)| is_private_use(*c)).and_then(|(_, o)| of(o));
     if let Some(face) = symbol.and_then(|p| a_child(p, "sym")) {

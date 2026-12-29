@@ -282,11 +282,18 @@
             "italic": {
              "type": "boolean"
             },
+            "repeat": {
+             "description": "Times to write it, 0-200.",
+             "type": "integer"
+            },
             "size": {
              "type": "number"
             },
+            "style": {
+             "type": "string"
+            },
             "symbol": {
-             "description": "Symbol-font character as font and hex code, e.g. Wingdings 2 F098; text \"\".",
+             "description": "Symbol-font character as font and hex code, e.g. Wingdings 2 F098, instead of text.",
              "type": "string"
             },
             "text": {
@@ -297,9 +304,6 @@
              "type": "boolean"
             }
            },
-           "required": [
-            "text"
-           ],
            "type": "object"
           },
           "type": "array"
@@ -309,11 +313,16 @@
          },
          "space_before": {
           "type": "number"
+         },
+         "style": {
+          "description": "Also for its runs.",
+          "type": "string"
+         },
+         "text": {
+          "description": "One run, instead of runs.",
+          "type": "string"
          }
         },
-        "required": [
-         "runs"
-        ],
         "type": "object"
        },
        "type": "array"
@@ -414,6 +423,11 @@
    "slide": {
     "description": "Slide, s:256 or $ref.",
     "type": "string"
+   },
+   "styles": {
+    "additionalProperties": true,
+    "description": "As in ppt_set_text: {\"head\": {\"bold\": true, \"size\": 13}}.",
+    "type": "object"
    }
   },
   "required": [

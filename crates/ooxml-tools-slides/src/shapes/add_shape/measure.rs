@@ -18,6 +18,7 @@ use crate::place::{host_at, Host};
 use crate::read::sheet::pt;
 use crate::shapes::emu;
 use crate::shapes::fit::{converged_height, inherited_frame, laid, not_a_slide, set_width, stored_height, Fitted};
+use crate::text::styles::Styles;
 use crate::text::{one_text, resolve_at, Found};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_base::Cancel;
@@ -50,7 +51,14 @@ pub fn measure(args: &AddShape, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<D
     let mut measured = Vec::new();
     for (index, item) in args.items.iter().enumerate() {
         let field = format!("items[{index}]");
-        measured.push(measure_item(call, &host, item, &language, &field, &mut warnings)?);
+        measured.push(measure_item(
+            call,
+            &host,
+            (item, args.styles.as_ref()),
+            &language,
+            &field,
+            &mut warnings,
+        )?);
     }
     let heights: Vec<String> = measured.iter().take(10).map(|m| m["box_height"].to_string()).collect();
     let mut done = Done::new(format!(
@@ -67,7 +75,7 @@ pub fn measure(args: &AddShape, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<D
 fn measure_item(
     call: &DeckCall<'_>,
     host: &Host,
-    item: &AddShapeItem,
+    (item, styles): (&AddShapeItem, Option<&Styles>),
     language: &str,
     field: &str,
     warnings: &mut Vec<String>,
@@ -75,7 +83,7 @@ fn measure_item(
     let (text, paragraphs) = one_text(
         item.text.as_deref(),
         call.office,
-        item.paragraphs.as_deref(),
+        (item.paragraphs.as_deref(), styles),
         field,
         warnings,
     )?;

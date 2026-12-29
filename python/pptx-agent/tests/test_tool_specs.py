@@ -60,6 +60,19 @@ def test_the_tools_with_one_change_for_many_shapes_are_strict_for_every_provider
             assert strict_problems(sent) == [], provider
 
 
+def test_the_text_tools_are_never_strict_and_what_is_stays_within_the_limits() -> None:
+    # a map of free names (`styles`) cannot be strict; another tool takes the place (round 84)
+    six = {"ppt_set_text", "ppt_format_text", "ppt_add_shape", "ppt_set_shape", "ppt_edit_table", "batch"}
+    sets = {("ppt_set_shape",): [tool for tool in TOOLS if tool.name in six],
+            ("replace_text",): [tool for tool in TOOLS if tool.core]}
+    for strict, chosen in sets.items():
+        sent = to_anthropic(chosen, strict_first=FORMAT.strict_first)
+        assert tuple(d["name"] for d in sent if d["strict"]) == strict
+        assert anthropic_problems(sent) == []
+        (text,) = (d for d in sent if d["name"] == "ppt_set_text")
+        assert list(text["input_schema"]["properties"]) == ["doc", "styles", "items"]
+
+
 def test_what_a_definition_no_longer_shows_is_still_read() -> None:
     # `target` made room for `shadow` under the 24: not sent, taken as before (round 75)
     (tool,) = (tool for tool in TOOLS if tool.name == "ppt_set_shape")

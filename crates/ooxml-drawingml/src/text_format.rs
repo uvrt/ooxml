@@ -33,7 +33,7 @@ const AUTOFITS: [&str; 3] = ["noAutofit", "normAutofit", "spAutoFit"];
 /// The members of a run's fill choice (`FILL_TAGS`).
 pub(crate) const FILLS: [&str; 6] = ["noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"];
 /// The officeDocument relationships namespace (`r:id`).
-const R_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+pub(crate) const R_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 /// EMU per point.
 const EMU_PER_POINT: f64 = 12_700.0;
 
