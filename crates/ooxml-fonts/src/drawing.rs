@@ -177,7 +177,8 @@ pub(crate) fn css_stretch(width: u16) -> &'static str {
     CSS_STRETCH.get(at).copied().unwrap_or("normal")
 }
 
-/// Every installed face as Word draws with it -- its bundle searched first -- and, read
+/// Every installed face as Word draws with it -- the application's folders searched first, then
+/// its bundle -- and, read
 /// when first asked for, by the family a rasteriser files it under: what does not depend on
 /// a document, shared by a session's documents.
 pub struct DrawingIndex {
@@ -193,7 +194,7 @@ impl std::fmt::Debug for DrawingIndex {
 }
 
 impl DrawingIndex {
-    /// The faces of `folders` (in Word's order; its bundle is searched first here).
+    /// The faces of `folders` (in Word's order; an application's, then its bundle first here).
     pub fn new(store: Arc<dyn FontStore>, folders: &[Folder]) -> DrawingIndex {
         let scan = Arc::new(FontScan::read(store.as_ref(), folders));
         DrawingIndex::with_scan(store, &scan, folders)
@@ -202,12 +203,12 @@ impl DrawingIndex {
     /// As [`DrawingIndex::new`], over `scan` (which covers `folders`): a session's layout
     /// and drawing index share one scan.
     pub fn with_scan(store: Arc<dyn FontStore>, scan: &Arc<FontScan>, folders: &[Folder]) -> DrawingIndex {
-        let mut ordered: Vec<Folder> = folders
-            .iter()
-            .filter(|f| f.location == Location::WordBundle)
-            .cloned()
-            .collect();
-        ordered.extend(folders.iter().filter(|f| f.location != Location::WordBundle).cloned());
+        let mut ordered: Vec<Folder> = folders.to_vec();
+        ordered.sort_by_key(|f| match f.location {
+            Location::Application => 0,
+            Location::WordBundle => 1,
+            Location::Folder => 2,
+        });
         let catalogue = Catalogue::of(scan, &ordered);
         DrawingIndex {
             store,

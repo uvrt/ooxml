@@ -14,7 +14,7 @@ pub mod faces;
 pub mod sized;
 
 use ooxml_fonts::plan::{text_queries, DrawingPlan, FacePool};
-use ooxml_fonts::FontStore;
+use ooxml_fonts::{application_files, FontStore};
 pub use ooxml_raster::{Fit, Rgba};
 
 use faces::{RasterFaces, RasterFile};
@@ -33,14 +33,34 @@ pub fn drawing_plan(store: &dyn FontStore, svg: &str, (files, folders): (&[Strin
     if files.is_empty() && folders.is_empty() || !svg.contains("<text") {
         return None;
     }
-    let paths: Vec<&Path> = files.iter().map(Path::new).collect();
-    let dirs: Vec<&Path> = folders.iter().map(Path::new).collect();
-    let handed = FontLoader::resvg_py(None, &paths, &dirs, Families::platform_default()).handed_files();
+    let handed = handed(store, None, (files, folders), Families::platform_default()).handed_files();
     let queries = text_queries(svg);
     if queries.is_empty() {
         return None;
     }
     FacePool::read(store, &handed)?.plan(&queries)
+}
+
+/// The faces of `files`, then of the files under `folders` (the application's own), with
+/// `system`'s: before them where no folder is given, as resvg-py loads them, else after them, so
+/// that an installed copy of a face never draws in the place of the application's
+/// ([`FontLoader::application_first`]).
+fn handed(
+    store: &dyn FontStore,
+    system: Option<&FontSet>,
+    (files, folders): (&[String], &[String]),
+    families: Families,
+) -> FontSet {
+    let paths: Vec<&Path> = files.iter().map(Path::new).collect();
+    if folders.is_empty() {
+        return FontLoader::resvg_py(system, &paths, &[], families);
+    }
+    let mut loader = FontLoader::new(families);
+    for path in paths {
+        // resvg-py logs a file it cannot read and goes on.
+        let _ = loader.file(path);
+    }
+    loader.application_first(&application_files(store, folders), system)
 }
 
 /// A page drawn as PNG ([`PageRaster::drawn`]).
@@ -80,8 +100,9 @@ impl PageRaster {
         &self.fonts
     }
 
-    /// The faces resvg-py is handed: `system` (the system's fonts, read once by the caller,
-    /// or none), then `files`, then `folders`; `sans_serif` the face the generic family
+    /// The faces of `files`, then of `folders`, the application's own; `system` (the system's
+    /// fonts, read once by the caller, or none) before them where there is no folder, else after
+    /// them; `sans_serif` the face the generic family
     /// names (the platform's default where `None`). `store` reads the handed files for the
     /// plan.
     pub fn new(
@@ -90,9 +111,7 @@ impl PageRaster {
         (files, folders): (&[String], &[String]),
         sans_serif: Option<&str>,
     ) -> PageRaster {
-        let paths: Vec<&Path> = files.iter().map(Path::new).collect();
-        let dirs: Vec<&Path> = folders.iter().map(Path::new).collect();
-        let fonts = FontLoader::resvg_py(system, &paths, &dirs, families(sans_serif));
+        let fonts = handed(store, system, (files, folders), families(sans_serif));
         let pool = FacePool::read(store, &fonts.handed_files());
         PageRaster {
             fonts,
@@ -105,15 +124,18 @@ impl PageRaster {
 
     /// The raster that draws a document's pages as docx2svg's `convert_docx_to_png` draws
     /// them, made from this one's system fonts and folders: `faces`' files, each read where
-    /// it is (an embedded face from its bytes), after the system's fonts only where a face
-    /// is missing (or as `faces` asks), then the files and the folders this one was handed;
+    /// it is (an embedded face from its bytes), then the files and the folders this one was
+    /// handed, with the system's fonts only where a face is missing (or as `faces` asks): first,
+    /// or last where this one was handed folders, the application's ([`PageRaster::new`]);
     /// `sans-serif` the face `faces` names. `store` reads the files for the drawing plan.
     #[must_use]
     pub fn for_faces(&self, store: &dyn FontStore, faces: &RasterFaces) -> PageRaster {
         let families = families(faces.sans_serif.as_deref());
-        let mut loader = match self.system.as_ref().filter(|_| !faces.skip_system()) {
-            Some(set) => FontLoader::extending(set, families),
-            None => FontLoader::new(families),
+        let system = self.system.as_ref().filter(|_| !faces.skip_system());
+        let last = system.filter(|_| !self.folders.is_empty());
+        let mut loader = match system {
+            Some(set) if last.is_none() => FontLoader::extending(set, families),
+            _ => FontLoader::new(families),
         };
         for file in &faces.files {
             match file {
@@ -129,10 +151,7 @@ impl PageRaster {
         for path in &self.files {
             let _ = loader.file(Path::new(path));
         }
-        for folder in &self.folders {
-            loader.folder(Path::new(folder));
-        }
-        let fonts = loader.build();
+        let fonts = loader.application_first(&application_files(store, &self.folders), last);
         let pool = FacePool::read(store, &fonts.handed_files());
         PageRaster {
             fonts,

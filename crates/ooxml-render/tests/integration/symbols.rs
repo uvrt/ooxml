@@ -85,7 +85,7 @@ impl Drawing<'_> {
         let office = repo_office_tables();
         let table = &office.bundle_faces()["lato"];
         let embedded = self.held.iter().map(|h| ((*h).to_owned(), Arc::clone(table))).collect();
-        let faces = Arc::new(FaceResolver::new(embedded, Arc::clone(&office), None));
+        let faces = Arc::new(FaceResolver::new(embedded, Arc::clone(&office)));
         let measure = TableMeasurer::for_rules(&self.rules, Arc::clone(&office)).with_faces(Arc::clone(&faces));
         let mut painter = Painter::new(self.rules, &measure, Arc::clone(&office));
         painter.faces = Some(faces);

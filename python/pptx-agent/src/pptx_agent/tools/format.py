@@ -39,6 +39,10 @@ PROMPT = Fragment(section(
     bullet("Positions and sizes are points from the slide's top-left corner."),
     bullet(part("Text: text keeps the formatting of what it replaces; paragraphs (the text spec) states "
                 "runs, bullets and frame.", EDITOR),
+           part("To make a page like a finished one: ppt_read_slides detail write on it, then in one batch "
+                "ppt_manage_slides duplicate with a ref and ppt_set_text with those items, other words in "
+                "them, targets $ref.7/cell1,0.",
+                "ppt_read_slides", "batch", "ppt_manage_slides duplicate", "ppt_set_text"),
            part("To size a box, measure first: ppt_add_shape with measure true and the spec and preset "
                 "(or like) the shape will get adds nothing and returns box_height; or set fit_height "
                 "when adding.", "ppt_add_shape")),
