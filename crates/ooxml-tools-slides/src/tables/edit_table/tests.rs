@@ -94,8 +94,31 @@ fn as_tall(name: &str, written: &str) -> String {
         "insert_in_merge" => written.replace("cy=\"2103120\"", "cy=\"2194560\""),
         "insert_at_merge_top" => written.replace("cy=\"2103120\"", "cy=\"2560320\""),
         "heights_merged" => written.replace("cy=\"1737360\"", "cy=\"2194560\""),
+        "format_border_side" | "format_both" => as_drawn(&written),
         _ => written,
     }
+}
+
+/// 0.1's frame with its lines as PowerPoint draws them (decision table-lines-written-2026-12-29):
+/// one of width 0 no line, one without a colour the text's, and none on the covered cell.
+fn as_drawn(written: &str) -> String {
+    let text = r#"<a:solidFill><a:schemeClr val="tx1"/></a:solidFill>"#;
+    let mut out = written.to_owned();
+    for tag in ["lnL", "lnR", "lnT", "lnB"] {
+        let none = format!("<a:{tag}><a:noFill/></a:{tag}>");
+        out = out.replace(&format!(r#"<a:{tag} w="0">{text}</a:{tag}>"#), &none);
+        for width in [12_700, 25_400] {
+            let line = format!(r#"<a:{tag} w="{width}">{text}</a:{tag}>"#);
+            out = out.replace(&format!(r#"<a:{tag} w="{width}"/>"#), &line);
+        }
+    }
+    let Some(covered) = out.find("<a:tc hMerge=") else {
+        return out;
+    };
+    let from = covered + out[covered..].find("<a:tcPr>").unwrap();
+    let to = from + out[from..].find("</a:tcPr>").unwrap() + "</a:tcPr>".len();
+    out.replace_range(from..to, "<a:tcPr/>");
+    out
 }
 
 /// The cases whose text makes a row taller.
