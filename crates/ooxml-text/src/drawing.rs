@@ -32,8 +32,8 @@
 
 use crate::breaks::Line;
 use crate::fill::{fill_line, LineRules, Placement};
-use crate::script::{breaks_inside_words, is_cjk, kinsoku_allows, HangingMarks};
-use crate::setting::{letters, Setting};
+use crate::script::{breaks_inside_words, clusters, is_cjk, kinsoku_allows, HangingMarks};
+use crate::setting::{letters, whole_eighths, Setting};
 use ooxml_base::Style;
 
 /// A sliver of tolerance on the available width, as a ratio of it.
@@ -53,10 +53,57 @@ pub struct Faces<'a> {
     pub symbol: Option<&'a str>,
 }
 
+/// Whose advances [`DrawingMeasure::starts`] adds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Whose {
+    /// The layout's: whole eighths of a point.
+    Layout,
+    /// Those of a viewer that lets the text flow in the same face: the face's own, and its OpenType
+    /// kerning, which can differ from the kerning the layout counts.
+    Viewer,
+}
+
 /// What DrawingML's layout asks of a text measure, pixels.
 pub trait DrawingMeasure: Send + Sync {
     /// The width of `text` at `size_pt` in `style`, px.
     fn width(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>) -> f64;
+    /// The width of `text` set as a slide's, px: each cluster's advance a whole number of
+    /// eighths of a point ([`crate::setting::whole_eighths`]), and, where `kerned`, the kerning
+    /// between them as it is.
+    fn width_in_eighths(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>, kerned: bool) -> f64 {
+        let mut previous: Option<&str> = None;
+        clusters(text)
+            .map(|cluster| {
+                let join = previous
+                    .filter(|_| kerned)
+                    .map_or(0.0, |p| self.kern_between(p, cluster, size_pt, style, faces));
+                previous = Some(cluster);
+                join + whole_eighths(self.width(cluster, size_pt, style, faces))
+            })
+            .sum()
+    }
+
+    /// Where each cluster of `text`, set as a slide's, starts, px from its start, the kerning before
+    /// it counted where `kerned`, and last where the text ends: as `whose` has it.
+    fn starts(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>, kerned: bool, whose: Whose) -> Vec<f64> {
+        let (mut at, mut previous) = (0.0, None);
+        let mut out = Vec::new();
+        for cluster in clusters(text) {
+            if let Some(before) = previous.filter(|_| kerned) {
+                at += self.kern_between(before, cluster, size_pt, style, faces);
+            }
+            out.push(at);
+            let advance = self.width(cluster, size_pt, style, faces);
+            at += match whose {
+                Whose::Layout => whole_eighths(advance),
+                Whose::Viewer => advance,
+            };
+            previous = Some(cluster);
+        }
+        out.push(at);
+        out
+    }
+
     /// What kerning takes off the join of `left`'s last character and `right`'s first, px.
     fn kern_between(&self, left: &str, right: &str, size_pt: f64, style: Style, faces: Faces<'_>) -> f64;
     /// The face `cluster` (`crate::script::clusters`) is measured in instead of the run's, which

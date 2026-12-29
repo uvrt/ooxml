@@ -13,12 +13,16 @@
   object model ends a line inside the term, and the lines at the first of them. Every width holds
   the term on a line of its own. ``looks``: the window with each on one line, kept in the oracle
   folder and looked at by eye.
+* ``dots``: ``characters`` of U+FEFF alone, with ``-``, in six more fonts: a dot of Courier New where
+  the font lacks it, nothing where it has it.
+* ``soft_hyphen``: ``Delivery inter<U+00AD>national`` at 20 pt in boxes as wide as ``Delivery inter``
+  and up to 12 pt more: the lines at each width, and where the first line's ink ends, pt.
 
 Seen in the windows (29 December 2026, PowerPoint 16.106): U+2011 is the font's own hyphen, as wide
 and as long as ``-`` (``face`` is ``null``: the PDF's text gives ``-`` for it). U+FEFF in Aptos is a
 small dot of Courier New. U+200D shows nothing inside a run, but in Open Sans the letter after it is
 drawn in Times New Roman; three in a run of their own show the joiner's sign, a stroke with a cross.
-A soft hyphen at a line's end is not measured.
+A soft hyphen at a line's end is drawn as the hyphen, and the line ends there only where it fits.
 
 Made-up decks from the frozen ``sample.pptx``. The Mac is measured, not Windows. Writes
 ``observations/no-room.json``.
@@ -63,6 +67,14 @@ LINES = tp.DUMP[:tp.DUMP.index("        set report to report & \"shape\"")] + ''
 ''' + tp.DUMP[tp.DUMP.index("      close opened saving no"):]
 
 
+#: Fonts for ``dots``; the files ``soft_hyphen``'s widths are counted from; what is added to them.
+DOTS = ("Arial", "Georgia", "Times New Roman", "Verdana", "Tahoma", "Segoe UI")
+HYPHENED = {"Open Sans": HERE.parents[3] / "python/ooxml-fonts/src/ooxml_fonts/files/OpenSans-Regular.ttf",
+            "Calibri": oracle.POWERPOINT_APP / "Contents/Resources/DFonts/Calibri.ttf",
+            "Arial": Path("/System/Library/Fonts/Supplemental/Arial.ttf")}
+HEAD, TAIL, MORE = "Delivery inter", "national", (-1.5, 0.5, 2.5, 4.5, 6, 7, 8.5, 12)
+
+
 def run(text: str, face: str, colour: str = sw.BLUE, size: int = SIZE) -> str:
     return sw.run(text, size, face, colour)
 
@@ -77,10 +89,10 @@ def term(way: str, face: str) -> str:
     return words(BEFORE + FIRST + dash + LAST)
 
 
-def rooms(ppt, face: str) -> dict[str, dict]:
+def rooms(ppt, face: str, characters: dict[str, str] = CHARACTERS) -> dict[str, dict]:
     """``room`` and ``ink``: rows of an H, the characters and an H; red, where a run of their own."""
     rows = {"none": run("HH", face)}
-    for name, ch in CHARACTERS.items():
+    for name, ch in characters.items():
         rows[f"{name} in"] = run(f"H{ch * COUNT}H", face)
         rows[f"{name} own"] = run("H", face) + run(ch * COUNT, face, sw.RED) + run("H", face)
     screen = sw.shown(ppt, f"no-room-{face.replace(' ', '')}",
@@ -94,7 +106,7 @@ def rooms(ppt, face: str) -> dict[str, dict]:
         return (last - first) / em
 
     out = {}
-    for name in CHARACTERS:
+    for name in characters:
         red = screen.part(screen.red, *frames[f"{name} own"])
         marks = screen.stretches(red.max(0))
         rows_of = screen.ends(red.max(1))
@@ -124,22 +136,18 @@ def pitches(ppt, face: str) -> dict[str, float | None]:
             for name in CHARACTERS}
 
 
-def faces(ppt, face: str) -> dict[str, str | None]:
-    chars = "".join(CHARACTERS.values())
+def faces(ppt, face: str, characters: dict[str, str] = CHARACTERS) -> dict[str, str | None]:
+    chars = "".join(characters.values())
     pdf = ppt.export_pdf(sw.slide([sw.box(0, 12, 20, run("H" + "n".join(chars) + "H", face), 700, 60)]),
                          name=f"no-room-{face.replace(' ', '')}")
     if not pdf:
         raise SystemExit(f"{pdf.outcome}: {pdf.detail}")
-    return dict(zip(CHARACTERS, fallback.drawn_with(pdf.path, chars)))
+    return dict(zip(characters, fallback.drawn_with(pdf.path, chars)))
 
 
-def terms(ppt, face: str) -> dict[str, dict]:
-    """The lines of each way at each width, by the object model; and the window of all on one line."""
-    cases = [(way, width) for way in WAYS for width in WIDTHS]
-    wrapped = [sw.box(k, 5 + k % 4 * 235, 5 + k % 90 * 5, term(way, face), width, 60).replace(
-        'wrap="none"', 'wrap="square"') for k, (way, width) in enumerate(cases)]
-    done = ppt.run_script(LINES, tp.deck(tp.slide("".join(wrapped))), name=f"no-room-terms-{face.replace(' ', '')}",
-                          tag="model", suffix=".txt", timeout=240)
+def lines_of(ppt, boxes: list[str], name: str) -> dict[int, list[str]]:
+    """Each box's lines, by the object model."""
+    done = ppt.run_script(LINES, tp.deck(tp.slide("".join(boxes))), name=name, tag="model", suffix=".txt", timeout=240)
     if not done:
         raise SystemExit(f"{done.outcome}: {done.detail}")
     lines: dict[int, list[str]] = {}
@@ -149,6 +157,15 @@ def terms(ppt, face: str) -> dict[str, dict]:
             lines[k := int(f[1][1:])] = []
         elif f[0] == "line" and len(f) > 1:
             lines[k].append(f[1].rstrip("\r\v\n"))
+    return lines
+
+
+def terms(ppt, face: str) -> dict[str, dict]:
+    """The lines of each way at each width, by the object model; and the window of all on one line."""
+    cases = [(way, width) for way in WAYS for width in WIDTHS]
+    wrapped = [sw.box(k, 5 + k % 4 * 235, 5 + k % 90 * 5, term(way, face), width, 60).replace(
+        'wrap="none"', 'wrap="square"') for k, (way, width) in enumerate(cases)]
+    lines = lines_of(ppt, wrapped, f"no-room-terms-{face.replace(' ', '')}")
     out: dict[str, dict] = {way: {"broken_at": [], "lines": None} for way in WAYS}
     for k, (way, width) in enumerate(cases):
         if not lines.get(k):
@@ -167,6 +184,34 @@ def terms(ppt, face: str) -> dict[str, dict]:
     return out
 
 
+def dots(ppt, face: str) -> dict[str, dict]:
+    characters = {name: CHARACTERS[name] for name in ("U+FEFF", "U+002D")}
+    room, drawn = rooms(ppt, face, characters), faces(ppt, face, characters)
+    return {name: {**room[name], "face": drawn[name]} for name in characters}
+
+
+def soft_hyphen(ppt) -> dict[str, dict]:
+    from fontTools.ttLib import TTFont
+
+    def advance(face: str, text: str) -> float:
+        font = TTFont(HYPHENED[face], lazy=True)
+        cmap, hmtx = font.getBestCmap(), font["hmtx"]
+        return sum(hmtx[cmap[ord(ch)]][0] for ch in text) / font["head"].unitsPerEm * TERM_SIZE
+
+    cases = [(face, more) for face in HYPHENED for more in MORE]
+    at = lambda k: (12 + k % 4 * 200, 14 + k // 4 * 84)  # noqa: E731
+    boxes = [sw.box(k, *at(k), run(HEAD + "\u00ad" + TAIL, face, size=TERM_SIZE), round(advance(face, HEAD) + more, 2),
+                    80).replace('wrap="none"', 'wrap="square"') for k, (face, more) in enumerate(cases)]
+    lines = lines_of(ppt, boxes, "soft-hyphen")
+    screen = sw.shown(ppt, "soft-hyphen", boxes)
+    out: dict[str, dict] = {}
+    for k, (face, more) in enumerate(cases):
+        ink = screen.ends(screen.part(screen.blue, *at(k), 180, 24).max(0))
+        row = out.setdefault(face, {"head": round(advance(face, HEAD), 2), "hyphen": round(advance(face, "-"), 2), "more": {}})
+        row["more"][str(more)] = {"lines": lines[k], "first_line_ends": round(ink[1] / screen.scale, 2)}
+    return out
+
+
 def main() -> int:
     characters, kept = {}, {}
     with oracle.session() as ppt:
@@ -175,10 +220,12 @@ def main() -> int:
             found, pitch, drawn = rooms(ppt, face), pitches(ppt, face), faces(ppt, face)
             characters[face] = {name: {**found[name], "pitch": pitch[name], "face": drawn[name]} for name in CHARACTERS}
             kept[face] = terms(ppt, face)
+        dotted, soft = {face: dots(ppt, face) for face in DOTS}, soft_hyphen(ppt)
     version = __import__("plistlib").loads(tp.APP.read_bytes()).get("CFBundleShortVersionString")
     record = {"_about": " ".join(__doc__.split()) + " Regenerate with the probe.",
               "platform": "PowerPoint for the Mac; Windows PowerPoint is not measured", "powerpoint": version,
-              "date": date.today().isoformat(), "characters": characters, "terms": kept}
+              "date": date.today().isoformat(), "characters": characters, "terms": kept,
+              "dots": dotted, "soft_hyphen": soft}
     (tp.OBSERVATIONS / "no-room.json").write_text(json.dumps(record, indent=1, ensure_ascii=True) + "\n")
     for face in FACES:
         for name, row in characters[face].items():

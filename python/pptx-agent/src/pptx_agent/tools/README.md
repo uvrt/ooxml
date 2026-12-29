@@ -132,6 +132,23 @@ An inserted SVG icon is recoloured with `ppt_set_shape`'s `fill` (`"accent2"`, `
 Graphics Fill and Outline do it (`Shape.recolor`); on a bitmap picture `fill` and `line` stay
 its background fill and border, as in PowerPoint.
 
+**Formats named once.** A page with one look in many places gives its formats once a call
+(`ppt_set_text`, `ppt_add_shape`), and each paragraph or run names one:
+
+```json
+{"styles": {"head": {"bold": true, "size": 13, "space_after": 3}, "note": {"size": 10.5, "color": "#595959"}},
+ "items": [{"target": "256.7/cell1,0", "paragraphs": [
+   {"style": "head", "text": "Late vans."},
+   {"style": "note", "runs": [{"text": "Risk: ", "bold": true}, {"symbol": "Wingdings F06E", "repeat": 3, "color": "accent2"}]}]}]}
+```
+
+A style holds any field of a run or a paragraph. A run's format comes from the run, then its style, then
+its paragraph's style. The names last for the call: another agent on the deck, or a call beside this
+one, cannot change them, and nothing of them is in the saved deck. `repeat` writes a symbol or a text 0
+to 200 times in one run (a text of 20 characters at most). PowerPoint breaks a line after the dash of `0–3 months` whatever is put around it;
+U+2011 or U+2212 typed for the dash keeps the two together, but a search for the dash then misses it. Since the names are the model's own, both tools are never sent strict on any
+provider; every call is checked by the host as before.
+
 **Icons in a table.** `ppt_add_picture` takes its pictures as `items`, each on a slide (`box`), in
 a table's cell (`target: "$t/cell2,0"`), or in place of a picture or in a placeholder (`target`). In
 a cell an icon stands in the middle, or where `anchor` says, by the row as PowerPoint draws it; a
@@ -200,7 +217,7 @@ id, `$page/notes` the notes. A picture placed in a placeholder keeps its address
 | `ppt_edit_table`, `ppt_set_text` | `row_changes`; what `fit_rows` set (`fit`); `frame_h` from and to, where rows changed it |
 | `ppt_add_shape`, `ppt_add_connector` | `heights` of `fit_height`, the `boxes` of a `path`, the member of a group an end was `joined` to |
 | `ppt_set_shape`, `ppt_add_picture` | a box that is not as sent; a picture's `native_px` where it is not in its proportions; of `items`, one entry for each with news, by its place in the call (`item`), with the `tile` and `icon` of a group that has no ref |
-| `ppt_arrange` | the `boxes` that moved (`align`, `distribute`, `flow`); a grid's `cell`, `columns` or `rows`, and the boxes of what does not fill its cell; the `area` where the call gave none |
+| `ppt_arrange` | the `boxes` that moved (`align`, `distribute`, `flow`); with a table's row as `to` the `cells` each shape is tied to, and what is `not_tied`; a grid's `cell`, `columns` or `rows`, and the boxes of what does not fill its cell; the `area` where the call gave none |
 | `ppt_manage_slides`, `ppt_edit_master` | an import's layout, theme and lost links, the placeholders kept, a new layout's name and `shapes`, the slides `moved` off a deleted one |
 | `edit_smartart`, `set_properties` | the `nodes` after one was added or removed; what `clear` took out (`cleared`) |
 | `edit_chart` | with `from`, what the source gave: a new chart's `categories`, `series` and `blank_points`; of a series its `values`, and its `name` where the call gave none. `matched`, what the chart calls a series or a category the call named by number or in other letters (`{"category 3": "August"}`). What the library made of the call: the end of an axis it left out (`scales`; null: automatic), the format of labels given none (`number_formats`), the look of a series drawn as another kind, a colour the chart writes otherwise (`tx2` for `Text 2`), the points that kept their own (`series_format`). And what a series took besides, its place on the `second_axis` or `data_labels`, or lost (`gone`: `{"second_axis": ["South"]}`, `{"point_labels": ["North"]}`) |
@@ -812,7 +829,8 @@ of its own rows (`first_row` is the table row of the page's first source row):
 `ppt_set_shape` and `ppt_format_text` take `targets`, a list: the item's change for each of
 them, all or none. (`ppt_set_shape`'s definition shows `targets` alone, one shape a list of
 one; a call with `target` is still read. `ppt_format_text` shows both.) `ppt_arrange` makes `count` copies of its targets (at most 200
-a call), copy k offset by k times `dx`, `dy`, and moves shapes with `move`:
+a call), copy k offset by k times `dx`, `dy`, and moves shapes with `move` (a table and its icons
+copied in one call stay tied):
 
 ```json
 {"items": [{"targets": ["256.3", "256.9", "256.14"], "fill": "F4B183"}]}
@@ -881,6 +899,9 @@ their text's height; frame 310 -> 208.8 pt`, with `fit` listing each row changed
 `frame_h`; rows that already fit are no change. Any row height change keeps the frame's
 height at the rows' sum as drawn, as PowerPoint writes it: rows set to 0 draw at their
 text's height and the frame takes that, not 0.
+
+`ppt_read_slides` `geometry` says where a table's rows and columns are, as drawn: `row_y` and `column_x` in
+the entry's `table`, each with the end of the last, so a line or a marker goes there without arithmetic.
 
 To place fewer rows, name them: a row range of the source, `t:items/#1:#9` (rows 1 to 9,
 from 1, the last included) or `d:by_region/#10:` (row 10 to the last); each value keeps

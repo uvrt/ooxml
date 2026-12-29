@@ -7,6 +7,10 @@
 # every id a known-differences file uses registered here, and every temporary id still used.
 
 [[decision]]
+id = "align-to-cell-2026-12-29"
+reason = "ppt_arrange align takes a table's cell (256.7/cell2,0) or row (256.7/row2) as to, beside shapes, slide and content_area, so to is a string: the shape goes to the middle of the cell without an edge, in a row to the middle of that in its own column, and is tied to the cell its middle is then in, as an icon ppt_add_picture puts there is (cell-icons-2026-12-29). Not tied, and told as not_tied: a table, a connector, a placeholder, a member of a group. check's fix for an icon off its place is this call where it puts it there. ppt_read_slides geometry names the cell of a tied shape. Copies stay tied: icons and their table duplicated as targets of their own, and the icons a sample gives its copies, each put in its row there (round 83, lane arrange; main's rulings 2026-12-29)"
+
+[[decision]]
 id = "alternate-content-requires-2026-12-03"
 reason = "an mc:AlternateContent choice is taken only where PowerPoint understands what it requires (observations/alternate-content.json); main's R3b-1 ruling"
 
@@ -391,8 +395,16 @@ id = "max-chars-in-words-2026-12-24"
 reason = "xlsx_read's and xlsx_trace's max_chars say to leave it out for the largest page, not its number (0.1: 'Default and at most 24000', untrue of an application with another Limits.max_result_chars); every other limit an application sets stands in the texts as a place its toolbox fills; main's ruling 2026-12-24 (round 77)"
 
 [[decision]]
+id = "missing-characters-2026-12-29"
+reason = "a deck's check tells the characters the fonts of its texts lack (missing_characters), each once for a font, or once for a script (East Asian, Greek, Cyrillic, complex scripts, emoji: PowerPoint draws them in another font by design), with the place of the first, how many, and what PowerPoint does where that was measured or the fallback's table knows the font it takes; 0.1 said nothing of them. A fact, no fault: not counted in the summary, not among a render's facts, and a changing call tells only one that shows and should not in what it wrote (U+FEFF in Aptos or Arial, a dot; U+200D in Open Sans, which changes the next letter's font). A font answers by its own file or by faces-scripts.bin (signs: soft hyphen, general punctuation, minus, U+FEFF; coverage only), never by its stand-in's. Not looked at: charts, SmartArt, the layout's and master's own texts, notes; round 84, lane chars, main's ruling"
+
+[[decision]]
 id = "missing-face-calibri-2026-12-02"
 reason = "PowerPoint draws a family it does not have in Calibri, under an Aptos theme too (observations/missing-face.json); lane ph4-r1, main's ruling"
+
+[[decision]]
+id = "named-formats-2026-12-29"
+reason = "ppt_set_text and ppt_add_shape take styles, formats the call names once, which a run or a paragraph names as style (its own fields first, then the run's style, the paragraph's; they last for the call, and nothing of them is written into the deck as a style); a run takes repeat, its symbol or text 0 to 200 times in one run, and no longer needs a text beside a symbol; a paragraph of one format takes text instead of runs. A map of free names cannot be strict, so both tools are never sent strict: the dispatcher validates each call, reads as meant what it can (a number as text, a list of named formats, a format in the name's place, a run's fields on a paragraph) and refuses the rest with what works. 0.1 had none of these; round 84, lane spec, main's ruling"
 
 [[decision]]
 id = "named-weights-drawn-2026-12-24"
@@ -405,6 +417,10 @@ reason = "a reference, a source or a read that names a row by a key no row has t
 [[decision]]
 id = "no-bold-fact-2026-12-26"
 reason = "bold text in a face that has no bold of its own is told as no_bold, each face with the shapes and tables it is in: of every shape by check, of the shapes a changing call touched, and in one line of a render's warnings; from what decides how such text is drawn (bold-without-cut-2026-12-25). Not told: a face not known, and one of weight class 600 or more, which looks bold as it is; 0.1 had no such fact; round 80, lane r80-svg-reply, main's ruling"
+
+[[decision]]
+id = "no-room-characters-2026-12-29"
+reason = "a slide's word joiner, zero width space, zero width joiner, zero width no-break space and soft hyphen take no room, and a no-break hyphen is measured and drawn as the font's hyphen, whatever the font holds; U+FEFF in Aptos, Arial, Georgia, Times New Roman and Verdana, which lack it, is 0.6 em, Courier New's dot (powerpoint/observations/no-room.json: Open Sans, Calibri and Aptos, U+FEFF in six fonts more, in PowerPoint for the Mac 16.106; other fonts and Windows are not measured and taken to be the same, without the dot). 0.3.10 and later gave each the font's mean lower-case width, about half an em, where its table lacked it, so check told words cut in two and overflows that PowerPoint has not. Not done yet: a soft hyphen at a line's end is drawn as the hyphen and takes its room (soft_hyphen there); here it takes none. Not changed: Word's drawn text, charts (measured before, chart-name-spaces.json); round 84, lane chars, main's ruling"
 
 [[decision]]
 id = "old-texts-of-copies-2026-12-29"
@@ -655,8 +671,16 @@ id = "table-cell-default-text-2026-12-25"
 reason = "a table cell's text takes nothing of the presentation's defaultTextStyle, its paragraph properties neither, with a table style or none, with the master's otherStyle or none; where nothing else states them it is 18 pt, in the theme's body face and text colour (powerpoint/observations/text-superscript.json, cells), where 0.3.10 ended its chain with defaultTextStyle. Not changed, seen beside it: a cell without a table style takes neither the face nor the colour otherStyle states, ours both; round 79, lane r79-super, main's ruling"
 
 [[decision]]
+id = "table-lines-2026-12-29"
+reason = "an edge that two cells of a deck's table share is drawn with one line, as PowerPoint draws it on screen (powerpoint/observations/table-lines.json, probes/table_lines_probe.py, 86 tables): the line of the cell before the edge (its bottom or right), its style's where that cell states none (the line of the region of higher precedence, for the full length of a merged header too), never the line of the cell behind it (its top or left); where the cell before is merged along the edge, a cell behind it that starts further along is asked from there on; on the table's outer edges a merged cell's first cell speaks for all of its length; a covered cell is never asked; a cell's own line that states no fill is not drawn, in a style that draws a grid either. (0.1 and pptx2svg 0.3.10 drew the lines of both cells over each other, and one without a fill black.) Measured on the Mac; Windows has yet to confirm all of it, first that a line stated only on the lower or right cell is not drawn (ar6, ac6), and what a border of width 0 with a colour looks like (e1: none on the Mac's screen, a hairline is reported from Windows; drawn as before, not at all)"
+
+[[decision]]
 id = "table-merged-width-2026-12-26"
 reason = "the text of a table cell merged over columns is wrapped and drawn in the width of those columns together, as PowerPoint does (powerpoint/observations/table-row-heights.json: merged-narrow-first, merged-wide-first, merged-inside, merged-even; probes/table_row_heights_probe.py), where 0.3.10 took the first column's width times the number of columns; a row's height, its lines and what check and fit_rows say of it follow; round 80, lane r80-room, main's ruling"
+
+[[decision]]
+id = "table-places-2026-12-29"
+reason = "ppt_read_slides geometry gives where a table's rows and columns are on the slide, points, as drawn: row_y and column_x in the entry's table, each with the end of the last, for the rows and columns whose cells it gives; none for a table drawn turned, whose rows are at no one y (round 84; main's OK 2026-12-29)"
 
 [[decision]]
 id = "table-row-spans-2026-12-26"
@@ -681,6 +705,10 @@ reason = "a slide's text whose run is in capitals (a:rPr@cap all or small, inher
 [[decision]]
 id = "text-drawn-collisions-2026-12-28"
 reason = "a deck's collisions are judged where the text is drawn: two texts whose boxes overlap, one of them turned or in a form that is not its box (a chevron, a circle), are told only where the letters behind are under the other's letters or fill (area: of those letters where one is turned, else the boxes' as before); a straight line by its length in a turned text's letters; a turned shape over a placeholder where it is drawn; a text that begins on a filled panel at least 1.1:1 with what is behind it and ends 2 pt or more past it, over what the panel stands on, is detail edge with past in points, where the panel's edge is not told already; 0.1 compared upright boxes; round 82, lane turned, main's ruling"
+
+[[decision]]
+id = "text-eighths-2026-12-29"
+reason = "each letter of a slide's text advances by a whole number of eighths of a point, halves up, at the size it is set at (a superscript's two thirds, a small capital's four fifths, an autofit's whole points; what bold without a cut adds counted before), and is kerned only where a:rPr@kern, inherited as the size is, states a size above 0 that the run is drawn at or above (an autofit's scale counted; a superscript and a small capital by their run's size, not their own); kerning and spacing are not rounded. Measured by PowerPoint for Mac 16.106 in its own layout, not only its PDF, in what earlier probes wrote down (powerpoint/observations/: italic-cuts, open-sans, open-sans-weights, text-autofit-sizes and -ties, text-superscript, text-caps, text-spacing; 1 to 60 pt), and reported by a user of PowerPoint for Windows from its PDFs; 0.3.10 took the faces' own advances and kerned at every size. It explains the four boxes of open-sans-weights and the one of italic-cuts whose cause was not found. The picture starts and ends each run on a line where it was laid out and shares what the rounding adds out over its letters, unkerned where the layout does not kern; a run is cut where a letter would then stand more than 0.4 px off (a place for every letter tripled a slide full of text); joined scripts and lines ordered from right to left flow. Not changed: Word, charts, the sizing of SmartArt we make, stacked letters. Open: Windows is not measured by us yet (its PDFs of the lane's decks are to come: a space after a no-break space, a break at a paragraph's end and baselines wait for them); the bold of a face heavy enough already is still widened 1.0013 times; round 85, lane lines, main's ruling"
 
 [[decision]]
 id = "text-letters-apart-2026-12-24"

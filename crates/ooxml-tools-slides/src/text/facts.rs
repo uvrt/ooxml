@@ -11,8 +11,8 @@
 //! `ooxml_slides::provenance::tags`.
 
 use super::cells::table_of;
+use super::styles::Paragraph;
 use super::Found;
-use crate::args::Paragraph;
 use crate::edit::Working;
 use ooxml_drawingml::read::text::paragraph_text;
 use ooxml_opc::name::rels_for;
@@ -231,7 +231,7 @@ pub(crate) fn by_field(written: &[Written]) -> HashMap<&str, Vec<(usize, &Writte
 
 /// The values written into an item's text (`field`: `items[0]`), each with its offset in the
 /// text the item writes: `text` as it is, `paragraphs` joined by `\n`, each paragraph its
-/// runs' texts one after another (0.1's `placed`).
+/// runs' texts one after another (0.1's `placed`), or the `text` given in their place.
 pub(crate) fn placed<'w>(
     written: &'w [Written],
     field: &str,
@@ -242,10 +242,14 @@ pub(crate) fn placed<'w>(
     let mut start = 0;
     for (j, paragraph) in paragraphs.unwrap_or_default().iter().enumerate() {
         let mut offset = start;
+        let before = out.len();
         for (k, run) in paragraph.runs.iter().enumerate() {
             let name = format!("{field}.paragraphs[{j}].runs[{k}].text");
             out.extend(at(name).map(|w| (offset + w.start, w)));
             offset += run.text.chars().count();
+        }
+        if out.len() == before {
+            out.extend(at(format!("{field}.paragraphs[{j}].text")).map(|w| (start + w.start, w)));
         }
         start = offset + 1;
     }

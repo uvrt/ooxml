@@ -3,22 +3,31 @@
 //! `text.measure.DefaultTextMeasurer`), which measures each face name with the table a deck's
 //! faces answer it with ([`FaceResolver`]), else the Office tables `ooxml-fonts` holds (the
 //! [`OfficeTables`] it is handed), East Asian characters from the
-//! run's East Asian face, kerned from the table the application's [`KerningSource`] names.
+//! run's East Asian face, kerned from the table the application's [`KerningSource`] names; a
+//! slide's text with each advance a whole number of eighths of a point.
+//!
+//! A character that shows nothing has PowerPoint's room, not its face's ([`unseen`]); which
+//! characters a text's face lacks is [`lacking`]'s.
 //!
 //! Must not: read a font file, or break lines (the text layout does).
 
+use ooxml_fonts::invisible::{unseen, NO_BREAK_HYPHEN};
 use ooxml_fonts::symbols::{code_of, symbol_face};
 use ooxml_fonts::{
     covers, fallback_cluster, script_advance, FaceResolver, Fallback, FallbackOrder, FallbackScript, KerningSource,
     NamedFace, OfficeFace, OfficeTables, ScriptAdvance, Slot,
 };
 use ooxml_text::script::{clusters, is_cjk, is_private_use};
-use ooxml_text::{DrawingMeasure, Faces, Style};
+use ooxml_text::{whole_eighths, DrawingMeasure, Faces, Style, Whose};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::rules::{BoldWithoutCut, DrawingRules, FaceNames};
 use ooxml_drawingml::units::PX_PER_PT;
+
+mod lacking;
+pub use lacking::Lacked;
+
 /// A face's line box, in ems, whatever the face (`DEFAULT_LINE_HEIGHT_RATIO`).
 pub const DEFAULT_LINE_HEIGHT_RATIO: f64 = 1.2;
 /// The first baseline's depth, in ems, with no measured face.
@@ -147,6 +156,8 @@ impl TableMeasurer {
 
     /// A cluster's advance (`ooxml_text::script::clusters`: a character, or an emoji
     /// sequence) where the application's fallback (`ooxml_fonts::fallback`) answers for it:
+    /// - a character that shows nothing at the room PowerPoint gives it, nearly always none
+    ///   ([`unseen`]), whether the face has it or not;
     /// - an emoji, whatever the run's faces, at the advance the fallback gives it (Segoe UI
     ///   Emoji's, measured on Windows);
     /// - a character of the other scripts at the advance of the face of its slot (East Asian
@@ -167,8 +178,11 @@ impl TableMeasurer {
     /// (`None`: the slot's own face has the cluster).
     fn answered(&self, cluster: &str, bold: bool, faces: Faces<'_>) -> Option<(Option<&'static str>, ScriptAdvance)> {
         let order = self.glyph_fallback?;
-        let script = fallback_cluster(cluster)?;
         let ch = cluster.chars().next()?;
+        if let Some(nothing) = unseen(ch, faces.latin) {
+            return Some(nothing);
+        }
+        let script = fallback_cluster(cluster)?;
         if faces.symbol.is_some() && is_private_use(ch) {
             // the run's symbol face draws it, or its missing glyph: no fallback
             return None;
@@ -201,6 +215,15 @@ impl TableMeasurer {
             },
         };
         fallen(order.for_script(script, slot)?, ch, bold)
+    }
+
+    /// The character `ch` is set as: PowerPoint sets the no-break hyphen as the face's hyphen.
+    fn set_as(&self, ch: char) -> char {
+        if ch == NO_BREAK_HYPHEN && self.glyph_fallback.is_some() {
+            '-'
+        } else {
+            ch
+        }
     }
 
     /// The face text in `family` is drawn in where nothing is known of it.
@@ -245,18 +268,17 @@ fn same(a: Option<&OfficeFace>, b: Option<&OfficeFace>) -> bool {
     matches!((a, b), (Some(x), Some(y)) if std::ptr::eq(x, y))
 }
 
-impl TableMeasurer {
-    fn kern_px(&self, first: char, second: char, base: f64, face: &OfficeFace, style: Style) -> f64 {
-        if !face.kerns_from(self.kerning) {
-            return 0.0;
-        }
-        let style = Style::new(style.bold && face.has_bold_widths(), style.italic);
-        let units = face.kern_from(self.kerning, first, second, style);
-        if units == 0 {
-            return 0.0;
-        }
-        f64::from(units) / f64::from(face.units_per_em) * base
+/// What `source`'s table of `face` takes off the join of two characters set at `base` px an em.
+fn kern_px(source: KerningSource, (first, second): (char, char), base: f64, face: &OfficeFace, style: Style) -> f64 {
+    if !face.kerns_from(source) {
+        return 0.0;
     }
+    let style = Style::new(style.bold && face.has_bold_widths(), style.italic);
+    let units = face.kern_from(source, first, second, style);
+    if units == 0 {
+        return 0.0;
+    }
+    f64::from(units) / f64::from(face.units_per_em) * base
 }
 
 /// `ch`'s advance in `face`'s table in `style`: a symbol face's private-use alias
@@ -291,12 +313,50 @@ fn heuristic(ch: char) -> f64 {
     }
 }
 
-impl DrawingMeasure for TableMeasurer {
-    fn width(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>) -> f64 {
+/// How a text's advances are added.
+#[derive(Clone, Copy)]
+struct Adding {
+    /// Each a whole number of eighths of a point ([`whole_eighths`]).
+    eighths: bool,
+    /// With the kerning between them, from the table this names.
+    kerning: Option<KerningSource>,
+    /// What bold adds to the advances of a face with no bold cut.
+    bold: BoldWithoutCut,
+}
+
+impl TableMeasurer {
+    /// The layout's own way of adding.
+    fn adding(&self, eighths: bool, kerned: bool) -> Adding {
+        Adding {
+            eighths,
+            kerning: kerned.then_some(self.kerning),
+            bold: self.bold_without_cut,
+        }
+    }
+
+    /// The width of `text`, px, its advances added as `adding` says: each as it is laid out
+    /// (what bold without a cut adds counted) and then rounded, the kerning never.
+    /// `start` is told where each cluster starts.
+    fn added(
+        &self,
+        text: &str,
+        size_pt: f64,
+        style: Style,
+        faces: Faces<'_>,
+        adding: Adding,
+        mut start: impl FnMut(f64),
+    ) -> f64 {
+        let set = |advance: f64| {
+            if adding.eighths {
+                whole_eighths(advance)
+            } else {
+                advance
+            }
+        };
         let bold = style.bold;
         let base = size_pt * PX_PER_PT;
         let run = self.run_tables(faces);
-        let (bold_factor, east_asian_pt, east_asian_from_pt) = self.bold_without_cut.widening();
+        let (bold_factor, east_asian_pt, east_asian_from_pt) = adding.bold.widening();
         let synthetic = if bold && size_pt >= east_asian_from_pt {
             east_asian_pt * PX_PER_PT
         } else {
@@ -306,24 +366,29 @@ impl DrawingMeasure for TableMeasurer {
         let mut previous: Option<(char, Option<&OfficeFace>)> = None;
         for cluster in clusters(text) {
             if let Some(found) = self.fallback(cluster, bold, faces) {
+                start(total);
                 let cjk = cluster.chars().next().is_some_and(is_cjk);
                 let w = f64::from(found.advance) / f64::from(found.units_per_em) * base;
-                total += match (bold && !found.bold_cut, cjk) {
+                total += set(match (bold && !found.bold_cut, cjk) {
                     (true, false) => w * bold_factor,
                     (true, true) => w + synthetic,
                     (false, _) => w,
-                };
+                });
                 previous = None;
                 continue;
             }
             // without a fallback: character by character, from the tables
-            for ch in cluster.chars() {
+            for (nth, ch) in cluster.chars().enumerate() {
                 let cjk = is_cjk(ch);
+                let ch = self.set_as(ch);
                 let face = Self::table_for(ch, &run);
-                if let (Some(f), Some((prev, prev_face))) = (face, previous) {
+                if let (Some(f), Some((prev, prev_face)), Some(source)) = (face, previous, adding.kerning) {
                     if same(Some(f), prev_face) {
-                        total += self.kern_px(prev, ch, base, f, style);
+                        total += kern_px(source, (prev, ch), base, f, style);
                     }
+                }
+                if nth == 0 {
+                    start(total);
                 }
                 previous = Some((ch, face));
                 let width = match face {
@@ -354,10 +419,40 @@ impl DrawingMeasure for TableMeasurer {
                         }
                     }
                 };
-                total += width;
+                total += set(width);
             }
         }
         total
+    }
+}
+
+impl DrawingMeasure for TableMeasurer {
+    fn width(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>) -> f64 {
+        self.added(text, size_pt, style, faces, self.adding(false, true), |_| {})
+    }
+
+    fn width_in_eighths(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>, kerned: bool) -> f64 {
+        self.added(text, size_pt, style, faces, self.adding(true, kerned), |_| {})
+    }
+
+    fn starts(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>, kerned: bool, whose: Whose) -> Vec<f64> {
+        let adding = match whose {
+            Whose::Layout => self.adding(true, kerned),
+            // (a viewer draws letters that are thickened as wide as they are)
+            Whose::Viewer => Adding {
+                eighths: false,
+                kerning: kerned.then_some(KerningSource::FEATURE),
+                bold: BoldWithoutCut::Measured {
+                    latin_ratio: 1.0,
+                    east_asian_pt: 0.0,
+                    east_asian_from_pt: 0.0,
+                },
+            },
+        };
+        let mut starts = Vec::with_capacity(text.len() + 1);
+        let end = self.added(text, size_pt, style, faces, adding, |at| starts.push(at));
+        starts.push(end);
+        starts
     }
 
     fn kern_between(&self, left: &str, right: &str, size_pt: f64, style: Style, faces: Faces<'_>) -> f64 {
@@ -372,10 +467,13 @@ impl DrawingMeasure for TableMeasurer {
             return 0.0;
         }
         let run = self.run_tables(faces);
+        let (first, second) = (self.set_as(first), self.set_as(second));
         let table = |ch: char| Self::table_for(ch, &run);
         let face = table(first);
         match face {
-            Some(f) if same(face, table(second)) => self.kern_px(first, second, size_pt * PX_PER_PT, f, style),
+            Some(f) if same(face, table(second)) => {
+                kern_px(self.kerning, (first, second), size_pt * PX_PER_PT, f, style)
+            }
             _ => 0.0,
         }
     }
@@ -470,6 +568,45 @@ mod tests {
             TableMeasurer::for_rules(&WORD, repo_office_tables()).glyph_fallback,
             None
         );
+    }
+
+    /// The tables' sum in eighths is the one the port defines, letter by letter.
+    #[test]
+    fn eighths_are_added_as_the_port_says() {
+        struct Port<'m>(&'m TableMeasurer);
+        impl DrawingMeasure for Port<'_> {
+            fn width(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>) -> f64 {
+                self.0.width(text, size_pt, style, faces)
+            }
+            fn kern_between(&self, left: &str, right: &str, size_pt: f64, style: Style, faces: Faces<'_>) -> f64 {
+                self.0.kern_between(left, right, size_pt, style, faces)
+            }
+            fn line_height_ratio(&self, faces: Faces<'_>) -> f64 {
+                self.0.line_height_ratio(faces)
+            }
+            fn ascender_ratio(&self, faces: Faces<'_>) -> f64 {
+                self.0.ascender_ratio(faces)
+            }
+        }
+        let powerpoint = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
+        for family in ["Calibri", "Open Sans", "Calibri Light", "No Such Face"] {
+            let faces = Faces {
+                latin: Some(family),
+                ..Faces::default()
+            };
+            for text in ["AVATo Wavy, 14.7%", "жук 漢字 😀 ✓ ก"] {
+                for style in [Style::REGULAR, Style::BOLD, Style::ITALIC] {
+                    for (size, kerned) in [(9.0, false), (10.5, true), (18.0, true), (20.0 / 3.0, false)] {
+                        let own = powerpoint.width_in_eighths(text, size, style, faces, kerned);
+                        let port = Port(&powerpoint).width_in_eighths(text, size, style, faces, kerned);
+                        assert!(
+                            (own - port).abs() < 1e-9,
+                            "{family} {text} {size} {kerned}: {own} {port}"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     /// `powerpoint/observations/windows/emoji-probe.json` (fallback-follows-windows-2026-12-03):

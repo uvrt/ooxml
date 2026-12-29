@@ -15,8 +15,8 @@ mode, so one definition serves Claude and the OpenAI APIs alike:
   one that repeats the name is cost without information;
 * nesting at most :data:`MAX_DEPTH` levels below the root, no ``$ref``, no recursion.
 
-One exception: a tool that is never sent strict (``Tool(strict=False)``, the generic
-``batch`` tool) may hold a *free-form* object, ``{"type": "object", "additionalProperties":
+One exception: a tool that is never sent strict (``Tool(strict=False)``: the generic
+``batch``, ``ppt_set_text`` with its named formats) may hold a *free-form* object, ``{"type": "object", "additionalProperties":
 true}`` with no properties, whose content the dispatcher checks against another schema.
 
 What the subset cannot say -- numeric bounds, string and array lengths, "exactly one of" --
@@ -89,11 +89,19 @@ SUBSET_KEYWORDS = frozenset({
 #: ``shadow: "none"`` for ``{color: "none"}``.  Never sent.
 #: ``sentRequired`` (``true``, on an optional property) lists the property as required in the
 #: canonical schema only: a model always writes it, a call without it is taken all the same.
+#: ``orObject`` (on a string, an object's schema) lets the dispatcher take that object in the
+#: string's place: a style's name, or the formats it would name.  Never sent.
+#: ``orNumeric`` (``true``, on a number) lets the dispatcher read a text that writes a number
+#: as it (``"13"``).  Never sent.
+#: ``eachValue`` (on a free-form object, a schema) is what each of its values must be: named
+#: values of one kind (``ppt_set_text``'s ``styles``), also taken as a list of ``{name, ...}``.
+#: Never sent: the provider sees a free-form object, so only a tool never sent strict has one.
 #: ``notSent`` (``true``, on an optional property) leaves the property out of the canonical
 #: schema: a call that gives it is taken as before another property said it (round 75).
 BOUND_KEYWORDS = frozenset({"minimum", "maximum", "minLength", "maxLength", "maxItems",
                             "orInteger", "orNumber", "orBool", "valueAliases", "orNull",
-                            "orSingle", "orMap", "orText", "sentRequired", "notSent"})
+                            "orSingle", "orMap", "orText", "orObject", "orNumeric",
+                            "eachValue", "sentRequired", "notSent"})
 
 #: Words that make a property name a file-system path.  The tool layer has no paths: inputs
 #: are blob handles, outputs go to the application.
@@ -162,7 +170,12 @@ def _check_node(node: Any, where: str, depth: int, problems: list[str], enum_tot
         problems.append(f"{where}: not a schema object")
         return
     if allow_free and not is_root and is_free(node):
-        if set(node) - {"type", "description", "additionalProperties"}:
+        each = node.get("eachValue") if allow_bounds else None
+        if each is not None:
+            _check_node(each, f"{where}.*", depth + 1, problems, enum_total, allow_bounds,
+                        allow_free=allow_free)
+        if set(node) - {"type", "description", "additionalProperties"} - (
+                {"eachValue"} if allow_bounds else set()):
             problems.append(f"{where}: a free-form object takes no other keywords")
         if not str(node.get("description") or "").strip():
             problems.append(f"{where}: no description")
@@ -214,6 +227,12 @@ def _check_node(node: Any, where: str, depth: int, problems: list[str], enum_tot
         problems.append(f"{where}: orNumber must be true, on a string without orInteger")
     if "orBool" in node and (node["orBool"] is not True or kind != "string"):
         problems.append(f"{where}: orBool must be true, on a string")
+    if "orNumeric" in node and (node["orNumeric"] is not True or kind not in ("integer", "number")):
+        problems.append(f"{where}: orNumeric must be true, on a number")
+    if "orObject" in node and (kind != "string" or (node["orObject"] or {}).get("type") != "object"):
+        problems.append(f"{where}: orObject must be an object's schema, on a string")
+    if "eachValue" in node:
+        problems.append(f"{where}: eachValue belongs on a free-form object")
     if "orNull" in node and node["orNull"] is not True:
         problems.append(f"{where}: orNull must be true")
     if "orSingle" in node and (node["orSingle"] is not True or kind != "array"):
@@ -559,8 +578,16 @@ def _validate(node: Mapping[str, Any], value: Any, where: str, notes: list[str],
         if node.get("orText") and isinstance(value, str):
             notes.append(f"{label}: {value!r} read as {({node['orText']: value})!r}")
             value = {node["orText"]: value}
+        each = node.get("eachValue")
+        if each and isinstance(value, list) and all(
+                isinstance(item, Mapping) and isinstance(item.get("name"), str) for item in value):
+            value = {item["name"]: {k: v for k, v in item.items() if k != "name"} for item in value}
+            notes.append(f"{label} given as a list: read by its names")
         if not isinstance(value, Mapping):
             raise CallError(f"{label} must be an object", where or None)
+        if each:
+            return {name: _validate(each, item, _join(where, name), notes)
+                    for name, item in value.items() if item is not None}
         if is_free(node):
             return dict(value)
         properties = node.get("properties") or {}
@@ -602,6 +629,8 @@ def _validate(node: Mapping[str, Any], value: Any, where: str, notes: list[str],
         return [_validate(items, item, f"{where}[{index}]", notes, outer)
                 for index, item in enumerate(value)]
     if kind == "string":
+        if node.get("orObject") and isinstance(value, Mapping):
+            return _validate(node["orObject"], value, where, notes, outer)
         if node.get("orBool") and isinstance(value, bool):
             return value
         if "orInteger" in node and not isinstance(value, (str, bool)) and isinstance(value, (int, float)):
@@ -643,6 +672,11 @@ def _validate(node: Mapping[str, Any], value: Any, where: str, notes: list[str],
             raise CallError(f"{label} must be true or false", where)
         return value
     if kind in ("integer", "number"):
+        if node.get("orNumeric") and isinstance(value, str):
+            try:
+                value = int(value) if value.strip().lstrip("+-").isdigit() else float(value)
+            except ValueError:
+                pass        # no number: refused as one below
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise CallError(f"{label} must be a number", where)
         if kind == "integer":

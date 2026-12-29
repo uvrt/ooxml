@@ -876,10 +876,12 @@ def _office_faces() -> dict[str, str]:
 #: its units per em and its advances over those blocks, upright and bold where it has a bold cut (``widths``,
 #: ``bold-widths``: ``first-last:advance`` runs: every covered code point from first to last
 #: has the advance, so a block of one width -- Han, kana, Hangul -- is one run and any
-#: character of another width its own). Only measurements are shipped, never a file or an outline.
+#: character of another width its own), and what its ``cmap`` covers of :data:`SIGN_BLOCKS`
+#: (``signs``: ranges, no advances). Only measurements are shipped, never a file or an outline.
 #: Where none of the fallback faces is installed (CI), the packed rows stand.
 SCRIPTS_PACK = ROOT / "crates/ooxml-fonts/data/faces-scripts.bin"
-#: The blocks ``ooxml_fonts::fallback::fallback_script`` answers for (the same ranges).
+#: The blocks ``ooxml_fonts::fallback::fallback_script`` answers for (the same ranges, but for
+#: U+FEFF, which is no Arabic).
 FALLBACK_BLOCKS = (
     (0x0370, 0x03FF), (0x1F00, 0x1FFF), (0x0400, 0x052F), (0x1C80, 0x1C8F), (0x2DE0, 0x2DFF),
     (0xA640, 0xA69F), (0x0590, 0x05FF), (0xFB1D, 0xFB4F), (0x0600, 0x06FF), (0x0750, 0x077F),
@@ -889,6 +891,10 @@ FALLBACK_BLOCKS = (
     (0x3040, 0x30FF), (0x31F0, 0x31FF), (0x3400, 0x4DBF), (0x4E00, 0x9FFF), (0xF900, 0xFAFF),
     (0xFF00, 0xFFEF), (0x1F300, 0x1FAFF), (0x20000, 0x2FA1F),
 )
+#: The characters ``ooxml_fonts::fallback::has_sign`` answers for: the soft hyphen, general
+#: punctuation (spaces, dashes, joiners), the minus sign and the zero width no-break space. Apart
+#: from :data:`FALLBACK_BLOCKS`, whose characters are measured by what a face covers of them.
+SIGN_BLOCKS = ((0x00AD, 0x00AD), (0x2000, 0x206F), (0x2212, 0x2212), (0xFEFF, 0xFEFF))
 #: The faces ``ooxml_fonts::fallback``'s tables name (``glyph-fallback.json``, PowerPoint's and
 #: Word's), whose advances the pack holds.
 FALLBACK_FACES = ("MS Gothic", "MS Mincho", "Malgun Gothic", "Arial", "Times New Roman", "Angsana New",
@@ -980,6 +986,7 @@ def build_script_faces() -> dict[str, list[str]]:
             lines.append(f"# bold: {styles['bold'][0].name} {styles['bold'][2]}")
             lines.append("bold-widths\t" + _advance_runs(
                 [(c, bold_hmtx[bold_cmap[c]][0]) for c in covered if c in bold_cmap]))
+        lines.append("signs\t" + _ranges([c for a, b in SIGN_BLOCKS for c in range(a, b + 1) if c in cmap]))
         out[family] = lines
     missing = [f for f in FALLBACK_FACES if f not in out]
     if len(missing) == len(FALLBACK_FACES):
