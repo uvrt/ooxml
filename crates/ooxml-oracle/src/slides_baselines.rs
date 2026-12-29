@@ -92,7 +92,10 @@ fn patterns() -> &'static Patterns {
             y: re(r#"^(<text x="[^"]*") y="[^"]*""#),
             step: re(r#" dy="(?:[^"0]|0\.)[^"]*""#),
             about: re(r"translate\(([^,()]*),[^()]*\)"),
-            bullet: re(r#"(</text><image x="[^"]*") y="[^"]*""#),
+            // (any other picture fills its box: preserveAspectRatio none)
+            bullet: re(
+                r#"(<image x="[^"]*") y="[^"]*"( width="[^"]*" height="[^"]*" preserveAspectRatio="xMidYMid meet")"#,
+            ),
         }
     })
 }
@@ -107,7 +110,7 @@ pub(crate) fn undropped(unit: &str) -> String {
         let text = p.step.replace_all(&text, " dy=\"\"");
         p.about.replace_all(&text, "translate($1,)").into_owned()
     });
-    p.bullet.replace_all(&unit, "$1").into_owned()
+    p.bullet.replace_all(&unit, "$1$2").into_owned()
 }
 
 #[cfg(test)]
@@ -139,6 +142,12 @@ mod tests {
             format!(r#"<text x="7" y="{y}" transform="translate(7,{y}) skewX(-18.77) translate(-7,-{y})">a</text>"#)
         };
         assert_eq!(undropped(&slanted("12.5")), undropped(&slanted("13.1")));
+        let picture = |y: &str, fit: &str| {
+            format!(r#"<image x="9" y="{y}" width="21" height="21" preserveAspectRatio="{fit}"/>"#).repeat(2)
+        };
+        let bullets = |y: &str| undropped(&picture(y, "xMidYMid meet"));
+        assert_eq!(bullets("4.5"), bullets("4.2"));
+        assert_eq!(undropped(&picture("4.5", "none")), picture("4.5", "none"));
         let label = r#"<text x="7" y="12.5">a</text>"#;
         assert_eq!(undropped(label), label);
     }
