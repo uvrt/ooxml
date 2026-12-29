@@ -37,14 +37,16 @@ enum Place {
     Column(usize),
 }
 
-/// The warning for `targets` or `size` given with another detail than `room`; `None` where none is.
-pub(super) fn ignored(args: &ReadSlides) -> Option<String> {
-    let given: Vec<&str> = [("targets", args.targets.is_some()), ("size", args.size.is_some())]
-        .into_iter()
-        .filter_map(|(name, given)| given.then_some(name))
-        .collect();
-    let asked = args.detail != ReadSlidesDetail::Room && !given.is_empty();
-    asked.then(|| format!("{} ignored: only detail room takes them", given.join(" and ")))
+/// The warnings for `targets` or `size` given with a detail that does not take them.
+pub(super) fn ignored(args: &ReadSlides) -> Vec<String> {
+    let (room, write) = (
+        args.detail == ReadSlidesDetail::Room,
+        args.detail == ReadSlidesDetail::Write,
+    );
+    let targets = args.targets.is_some() && !room && !write;
+    let targets = targets.then_some("targets ignored: only details room and write take them");
+    let size = (args.size.is_some() && !room).then_some("size ignored: only detail room takes it");
+    targets.into_iter().chain(size).map(str::to_owned).collect()
 }
 
 /// `room`: each target's.

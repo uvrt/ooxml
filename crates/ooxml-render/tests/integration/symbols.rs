@@ -85,7 +85,7 @@ impl Drawing<'_> {
         let office = repo_office_tables();
         let table = &office.bundle_faces()["lato"];
         let embedded = self.held.iter().map(|h| ((*h).to_owned(), Arc::clone(table))).collect();
-        let faces = Arc::new(FaceResolver::new(embedded, Arc::clone(&office), None));
+        let faces = Arc::new(FaceResolver::new(embedded, Arc::clone(&office)));
         let measure = TableMeasurer::for_rules(&self.rules, Arc::clone(&office)).with_faces(Arc::clone(&faces));
         let mut painter = Painter::new(self.rules, &measure, Arc::clone(&office));
         painter.faces = Some(faces);
@@ -213,6 +213,51 @@ fn a_run_of_symbols_is_one_span() {
     let crosses = row(&[0xFB, 0xFB]);
     let texts: Vec<&str> = crosses.iter().map(|s| s.text.as_str()).collect();
     assert_eq!(texts, ["\u{1F5F6}", "\u{1F5F6}"]);
+}
+
+/// Each symbol of a symbol face says the box Wingdings' own glyph fills, from the start of its
+/// advance on the baseline, y down, at its size: once for a row of one symbol, else for each.
+/// A symbol its text's font lacks says none, and neither does a deck that holds the face.
+#[test]
+fn a_symbol_says_the_box_its_own_face_fills() {
+    let boxes = |svg: &str| -> Vec<Vec<f64>> {
+        svg.split(" data-ink=\"")
+            .skip(1)
+            .map(|rest| {
+                rest.split('"')
+                    .next()
+                    .unwrap()
+                    .split(' ')
+                    .map(|n| n.parse().unwrap())
+                    .collect()
+            })
+            .collect()
+    };
+    let em = 20.0 * PX;
+    let square = [0.084, -0.65, 0.663, -0.072].map(|v| v * em);
+    let same = |found: &[f64], wanted: &[f64]| {
+        assert_eq!(found.len(), wanted.len(), "{found:?}");
+        assert!(
+            found.iter().zip(wanted).all(|(a, b)| near(*a, *b)),
+            "{found:?} {wanted:?}"
+        );
+    };
+    let mut row = marks(0x6E, 1, 20.0);
+    row[0].text = "\u{F06E}\u{F06E}".into();
+    let found = boxes(&SLIDE.svg(paragraph("l", row.clone())));
+    assert_eq!(found.len(), 1);
+    same(&found[0], &square);
+    row[0].text = "\u{F06E}\u{F0A7}".into();
+    let found = boxes(&SLIDE.svg(paragraph("l", row.clone())));
+    let small = ooxml_fonts::symbols::ink("wingdings", '\u{F0A7}').unwrap();
+    let small = [small.left, -small.top, small.right, -small.bottom].map(|v| v * em);
+    same(&found[0], &[square, small].concat());
+    assert!(boxes(&SLIDE.svg(paragraph("l", vec![run("a⇒★", 20.0)]))).is_empty());
+    let held = Drawing {
+        rules: POWERPOINT,
+        held: &["wingdings"],
+    };
+    assert!(boxes(&held.svg(paragraph("l", row))).is_empty());
 }
 
 /// Right-aligned and centred lines start where the measured widths put them, in every size.

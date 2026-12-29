@@ -23,7 +23,6 @@ use crate::room::{per_line, text_room, Height, NoRoom, Room};
 use crate::text::{ResolvedBody, ResolvedParagraph};
 use crate::text_chain::DEFAULT_SIZE;
 use ooxml_drawingml::drawable::{self, Paragraph, TextBody, TextRect, TextRun, Transform};
-use ooxml_drawingml::layout::metrics::paragraph_font_size;
 use ooxml_drawingml::layout::table::TableNeeds;
 use ooxml_drawingml::layout::{lay_out, vertical, LineContent, TextLayout};
 use ooxml_drawingml::source::{Geometry, GeometrySpec};
@@ -207,6 +206,22 @@ pub struct TableFit {
 }
 
 impl TableFit {
+    /// The fit of the table at `path` on `layer`, its rows stated `stated` EMU tall, whose cells need
+    /// `needs`.
+    fn of((layer, path): (Layer, Vec<usize>), stated: &[f64], needs: TableNeeds) -> TableFit {
+        let broken = needs.cells.iter().map(|cell| {
+            let words = cell.words.iter().map(|(p, word)| (*p, word));
+            ((cell.row, cell.column), broken::told(words, |need| need))
+        });
+        TableFit {
+            layer,
+            path,
+            row_heights: needs.heights(stated).iter().map(|h| h.height).collect(),
+            broken: broken.filter(|(_, words)| !words.is_empty()).collect(),
+            needs,
+        }
+    }
+
     /// The rows' heights added up, EMU: the table's drawn height.
     pub fn height(&self) -> f64 {
         self.row_heights.iter().sum()
@@ -361,7 +376,9 @@ fn custom_rect(look: &ShapeLook) -> Option<TextRect> {
 }
 
 mod broken;
+mod smaller;
 pub use broken::Broken;
+pub use smaller::Less;
 
 struct Walk<'a, 'f> {
     fitting: &'f Fitting<'a>,
@@ -432,17 +449,8 @@ impl Walk<'_, '_> {
         };
         let needs = TableNeeds::of(&table, self.rules.layout(), self.fitting.measure, scale);
         let stated: Vec<f64> = table.rows.iter().map(|r| r.height).collect();
-        let broken = needs.cells.iter().map(|cell| {
-            let words = cell.words.iter().map(|(p, word)| (*p, word));
-            ((cell.row, cell.column), broken::told(words, |need| need))
-        });
-        self.tables.push(TableFit {
-            layer: element.layer,
-            path: element.path.clone(),
-            row_heights: needs.heights(&stated).iter().map(|h| h.height).collect(),
-            broken: broken.filter(|(_, words)| !words.is_empty()).collect(),
-            needs,
-        });
+        let place = (element.layer, element.path.clone());
+        self.tables.push(TableFit::of(place, &stated, needs));
         if self.only.is_some() {
             self.table = Some((table, scale));
         }
@@ -545,9 +553,29 @@ pub struct OneTable<'f> {
     /// Its rows as drawn and what its cells need.
     pub fit: TableFit,
     /// The table as measured, a cell not resolved ([`crate::resolve::resolve_table`]) without its text.
-    table: drawable::Table,
+    pub table: drawable::Table,
     scale: (f64, f64),
     measure: &'f dyn DrawingMeasure,
+}
+
+impl<'f> OneTable<'f> {
+    /// `table`, the frame at `place` (its layer and path), laid out by `measure` at its groups' `scale`.
+    #[must_use]
+    pub fn new(
+        place: (Layer, Vec<usize>),
+        table: drawable::Table,
+        scale: (f64, f64),
+        measure: &'f dyn DrawingMeasure,
+    ) -> Self {
+        let stated: Vec<f64> = table.rows.iter().map(|r| r.height).collect();
+        let needs = TableNeeds::of(&table, POWERPOINT.layout(), measure, scale);
+        OneTable {
+            fit: TableFit::of(place, &stated, needs),
+            table,
+            scale,
+            measure,
+        }
+    }
 }
 
 impl OneTable<'_> {
@@ -578,14 +606,7 @@ impl OneTable<'_> {
     /// without any, the largest its cells give what is typed in them.
     #[must_use]
     pub fn text_size(&self, row: usize) -> f64 {
-        let cells = self.table.rows.get(row).map_or(&[][..], |r| &r.cells);
-        let paragraphs = || cells.iter().filter_map(|c| c.text.as_ref()).flat_map(|t| &t.paragraphs);
-        let written = |p: &Paragraph| p.runs.iter().any(|run| !run.text.trim().is_empty());
-        let largest = |all: bool| {
-            let sizes = paragraphs().filter(|p| all || written(p));
-            sizes.map(|p| paragraph_font_size(p, DEFAULT_SIZE)).reduce(f64::max)
-        };
-        largest(false).or_else(|| largest(true)).unwrap_or(DEFAULT_SIZE)
+        self.table.rows.get(row).map_or(DEFAULT_SIZE, smaller::row_size)
     }
 
     /// The rows the cell stands in: its own and those it spans.
@@ -617,7 +638,7 @@ impl OneTable<'_> {
         };
         let level = text.properties.vert == "horz" && text.properties.columns <= 1;
         let layout = level.then(|| lay_out(text, &frame, POWERPOINT.layout(), self.measure))?;
-        let [_, seen] = ink(&layout, self.measure)?;
+        let [_, seen] = ink(&layout)?;
         let (left, top, right, bottom) = seen?;
         let (sx, sy) = self.scale;
         let emu = |px: f64, scale: f64| px_to_emu(px) / if scale == 0.0 { 1.0 } else { scale };

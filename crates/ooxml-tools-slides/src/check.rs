@@ -23,7 +23,7 @@ mod slide_facts;
 pub(crate) mod spacing;
 
 use crate::call::DeckCall;
-use crate::checks::{facts, Wanted};
+use crate::checks::{facts, lacked, Wanted};
 use crate::minimum::MinContrast;
 use crate::read::read_slides::slide_numbers;
 use ooxml_base::pyfmt::fixed6_trimmed;
@@ -42,13 +42,14 @@ pub use slide_facts::slide_facts;
 const DECK_FACTS: [CheckInclude; 3] = [CheckInclude::Fit, CheckInclude::Collisions, CheckInclude::Validate];
 
 /// The facts the summary counts (0.1's count).
-const COUNTED: [&str; 8] = [
+const COUNTED: [&str; 9] = [
     "overflows",
     "collisions",
     "off_slide",
     "small_text",
     "chart_title_font",
     "chart_labels",
+    "hidden_lines",
     "missing_glyphs",
     "missing_slides",
 ];
@@ -153,7 +154,8 @@ pub(crate) fn image_facts(
     let mut facts = Map::new();
     for (name, value) in found.iter() {
         let (name, value) = match name.as_str() {
-            "slides" => continue,
+            // (what the fonts lack is no fault: a check tells it)
+            "slides" | lacked::NAME | lacked::NOTE_NAME | lacked::LEFT_OUT => continue,
             // the problems this session's edits brought, not the deck's own
             "validate" => match value.get("new") {
                 Some(new) => ("new_problems", new),

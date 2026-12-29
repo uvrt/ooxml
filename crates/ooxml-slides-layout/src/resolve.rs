@@ -27,7 +27,7 @@
 use crate::naming;
 use crate::placeholder::{self, Chain};
 use crate::text::{self, Inherited, ResolvedBody, Resolving, StyleChain};
-use crate::text_chain::Holder;
+use crate::text_chain::{is_footer, Holder};
 use ooxml_colour::{effective_colour_map, ColourContext, SourceColour, UnroundedColour, POWERPOINT};
 use ooxml_drawingml::diagram::drawing::{CachedDrawing, DrawingGap};
 use ooxml_drawingml::drawable::Transform;
@@ -909,7 +909,9 @@ impl<'d> SheetContext<'d> {
         let at = Resolving {
             colours,
             fonts: self.theme.as_ref().map(|(t, _)| &t.fonts),
-            plain: kind.is_none() && extra.is_none() && holder != Holder::TableCell,
+            plain: (kind.is_none() || (holder == Holder::Placeholder && is_footer(kind)))
+                && extra.is_none()
+                && holder != Holder::TableCell,
             link: &link,
         };
         let inherited_bodies = [
@@ -978,7 +980,9 @@ impl<'d> SheetContext<'d> {
     /// DrawingML default (measured in PowerPoint: `line-default-width-2026-12-02`; pptx2svg
     /// 0.3.10 drew 1 pt).
     fn outline(&self, outline: &Outline, reference: Option<UnroundedColour>) -> Option<ResolvedOutline> {
-        resolve::outline(&self.colours, outline, reference).ok().flatten()
+        let mut resolved = resolve::outline(&self.colours, outline, reference).ok().flatten()?;
+        resolved.width = stroke::drawn(resolved.width);
+        Some(resolved)
     }
 
     /// A shape's own line over the theme line its `lnRef` names, attribute by attribute; an
@@ -1017,7 +1021,7 @@ impl<'d> SheetContext<'d> {
             name = own_name(own);
         }
         if let Some(width) = own.width {
-            merged.width = width;
+            merged.width = stroke::drawn(width);
         }
         if let Some(dash) = &own.dash {
             merged.dash.clone_from(dash);
@@ -1327,6 +1331,7 @@ fn transform_of(xfrm: Option<&Xfrm>) -> Transform {
 }
 
 pub mod geometry;
+mod stroke;
 mod table;
 pub mod template;
 

@@ -1,13 +1,14 @@
 //! Owns: `ppt_add_shape`'s definition (pptx-agent 0.1.27's, with a run's `symbol`: decision
 //! symbol-write-2026-12-15; a gradient, a shadow and a soft edge, decision
 //! shape-effects-2026-12-24; a shape of one's own from a `path`, decision
-//! shape-from-path-2026-12-24, for which `preset` and `box` are no longer required).
+//! shape-from-path-2026-12-24, for which `preset` and `box` are no longer required; formats
+//! named once, for which it is never sent strict, decision named-formats-2026-12-29).
 //!
 //! Must not: hold a handler.
 
-use super::common::{Adjustment, Bounds, Line, Paragraph, TextFrame};
+use super::common::{Adjustment, Bounds, Format, Line, Paragraph, TextFrame};
 use super::look::{Gradient, Shadow};
-use ooxml_tools::{ArgEnum, ReadsWhen, ToolArgs};
+use ooxml_tools::{ArgEnum, Named, ReadsWhen, ToolArgs};
 
 #[allow(missing_docs)]
 #[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,7 +104,8 @@ pub struct AddShapeItem {
     name = "ppt_add_shape",
     description = include_str!("add_shape.md"),
     group = "ppt_graphics",
-    mutates
+    mutates,
+    strict = false
 )]
 pub struct AddShape {
     /// Document id.
@@ -111,6 +113,9 @@ pub struct AddShape {
     /// Slide, s:256 or $ref.
     #[arg(refs)]
     pub slide: String,
+    /// As in ppt_set_text: {"head": {"bold": true, "size": 13}}.
+    #[arg(empty_is_absent)]
+    pub styles: Option<Named<Format>>,
     /// The shapes, back to front.
     pub items: Vec<AddShapeItem>,
     /// Measure the items' text only; add nothing. Default false.

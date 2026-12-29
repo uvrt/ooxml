@@ -11,7 +11,10 @@ use crate::drawable::{Paragraph, RunProperties, TextBody};
 use crate::text::Spacing;
 use crate::units::{emu_to_px, PX_PER_PT};
 use ooxml_text::script::HangingMarks;
-use ooxml_text::{wrap_lines, BrokenWord, DrawRun, DrawingMeasure, Faces, LineWidths, Setting, TabStops, Wrapped};
+use ooxml_text::{
+    wrap_lines, BrokenWord, DrawRun, DrawSegment, DrawingMeasure, Faces, LineWidths, Setting, TabStops, Wrapped,
+    SOFT_HYPHEN,
+};
 
 /// A body's size where no run states one, points.
 pub const DEFAULT_FONT_SIZE_PT: f64 = 18.0;
@@ -77,6 +80,58 @@ pub fn line_font_size<'p>(runs: impl IntoIterator<Item = &'p RunProperties>, def
     runs.into_iter()
         .find_map(|p| p.font_size.filter(|v| *v != 0.0))
         .unwrap_or(default)
+}
+
+/// How high the lines of a paragraph are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LineHeights {
+    /// In the height a text needs, each as high as the paragraph's largest run; one with nothing on
+    /// it is drawn as high as the body's default size (0.3.10's, Word's as docx2svg drew it).
+    Paragraph,
+    /// Each by what is on it, in the picture and in the height the text needs: PowerPoint's
+    /// ([`natural_heights`]).
+    Own,
+}
+
+/// The natural height, points, of each line of `paragraph` as PowerPoint has it
+/// (`powerpoint/observations/text-line-count.json`, `heights`): that of the largest text on it, a
+/// line break beside text counting for nothing; with nothing on it, that of the line break that
+/// ends it; opened by a break at the paragraph's end, that of the paragraph's end.
+pub fn natural_heights(
+    paragraph: &Paragraph,
+    wrapped: &Wrapped,
+    default: f64,
+    scale: f64,
+    m: &dyn DrawingMeasure,
+) -> Vec<f64> {
+    let of = |runs: &mut dyn Iterator<Item = usize>| {
+        let properties = runs.filter_map(|run| paragraph.runs.get(run)).map(|r| &r.properties);
+        line_natural_height(properties, default, scale, m)
+    };
+    let lines = wrapped.lines.iter();
+    let mut heights: Vec<f64> = lines.map(|line| of(&mut line.iter().map(|s| s.run))).collect();
+    for (line, runs) in &wrapped.blank {
+        if let Some(height) = heights.get_mut(*line) {
+            *height = if runs.is_empty() {
+                line_natural_height(paragraph.end_properties.iter(), default, scale, m)
+            } else {
+                of(&mut runs.iter().copied())
+            };
+        }
+    }
+    heights
+}
+
+/// `segments`, of a line that ends after a soft hyphen, as they are drawn: a hyphen in its place.
+pub fn hyphenated(segments: &[DrawSegment]) -> Vec<DrawSegment> {
+    let mut shown = segments.to_vec();
+    if let Some(text) = shown.last_mut().map(|last| &mut last.text) {
+        if text.ends_with(SOFT_HYPHEN) {
+            text.pop();
+            text.push('-');
+        }
+    }
+    shown
 }
 
 /// A line is as tall as its tallest run, points: superscript and subscript at the size they are
@@ -393,33 +448,44 @@ pub fn estimate_height_telling(
     broken: &mut Vec<(usize, BrokenWord)>,
 ) -> f64 {
     let (_, scale) = spacing;
-    height_of_lines(paragraphs, default, spacing, m, |index, paragraph| {
+    height_of_lines(paragraphs, default, spacing, m, |index, paragraph, natural| {
         let has_text = paragraph.runs.iter().any(|r| !r.text.is_empty());
         if !(wraps && has_text) {
-            return 1;
+            return vec![natural];
         }
-        let lines = line_starts(paragraph, width, wrapping.rules.first_line);
-        let wrapped = wrap_paragraph(paragraph, lines, wrapping, default * scale, scale, m);
+        let starts = line_starts(paragraph, width, wrapping.rules.first_line);
+        let wrapped = wrap_paragraph(paragraph, starts, wrapping, default * scale, scale, m);
+        let lines = match wrapping.rules.line_heights {
+            LineHeights::Paragraph => vec![natural; wrapped.lines.len()],
+            LineHeights::Own => natural_heights(paragraph, &wrapped, default, scale, m),
+        };
         broken.extend(wrapped.broken.into_iter().map(|(_, word)| (index, word)));
-        wrapped.lines.len()
+        lines
     })
 }
 
-/// The height `paragraphs` take, px, each on as many lines as `lines` says of it and its index:
-/// [`estimate_height`] of paragraphs that are broken into lines already.
+/// The height `paragraphs` take, px, each on the lines whose natural heights `lines` gives for it, from
+/// its index and its own ([`paragraph_natural_height`]): [`estimate_height`] of paragraphs that are
+/// broken into lines already.
 pub(super) fn height_of_lines(
     paragraphs: &[Paragraph],
     default: f64,
     (reduction, scale): (f64, f64),
     m: &dyn DrawingMeasure,
-    mut lines: impl FnMut(usize, &Paragraph) -> usize,
+    mut lines: impl FnMut(usize, &Paragraph, f64) -> Vec<f64>,
 ) -> f64 {
     let mut total = 0.0;
     let ratio = default_line_ratio(paragraphs, m);
     let mut previous_after = 0.0;
     for (index, paragraph) in paragraphs.iter().enumerate() {
         let natural = paragraph_natural_height(paragraph, default, scale, ratio, m);
-        total += lines(index, paragraph) as f64 * line_height_px(paragraph, natural, reduction);
+        // (lines alike multiplied, not added one by one: a sum rounds at each step)
+        for alike in lines(index, paragraph, natural).chunk_by(|a, b| a == b) {
+            let height = alike
+                .first()
+                .map_or(0.0, |line| line_height_px(paragraph, *line, reduction));
+            total += alike.len() as f64 * height;
+        }
         if index > 0 {
             total += previous_after + spacing_px(paragraph.properties.space_before, natural);
         }

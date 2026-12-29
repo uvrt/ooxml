@@ -128,6 +128,8 @@ impl Selector {
             })
             .collect();
         found.sort_by(|a, b| a.0.cmp(&b.0));
+        // a variable face filed at several weights is one face
+        found.dedup_by(|a, b| !a.0.file.is_empty() && (&a.0.file, a.0.index) == (&b.0.file, b.0.index));
         found.into_iter().take(LISTED).map(|(_, id)| id).collect()
     }
 }

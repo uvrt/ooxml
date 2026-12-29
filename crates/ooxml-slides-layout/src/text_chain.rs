@@ -8,6 +8,10 @@
 //! - a placeholder walks its own list style, its layout's and its master's placeholders',
 //!   the master's `titleStyle`, `bodyStyle` or `otherStyle` (by its type) and
 //!   `defaultTextStyle`;
+//! - a date, a footer and a slide number ([`is_footer`]) take nothing of the master's
+//!   `otherStyle`: after their placeholders comes `defaultTextStyle`, and where nothing states a
+//!   face Arial, as in a plain text box (`powerpoint/observations/field-face.json`; decision
+//!   footer-text-style-2026-12-29);
 //! - a table cell walks its own list style, its table style's `a:tcTxStyle` and the master's
 //!   `otherStyle`; `defaultTextStyle` is not on its way, its paragraph properties neither
 //!   (`powerpoint/observations/text-superscript.json`, `cells`; decision
@@ -134,6 +138,12 @@ impl Layer {
     }
 }
 
+/// Whether a placeholder of type `kind` is one of a slide's footer: a date, a footer or a number.
+#[must_use]
+pub fn is_footer(kind: Option<&str>) -> bool {
+    matches!(kind, Some("dt" | "ftr" | "sldNum"))
+}
+
 /// The layers below the run and its paragraph, nearest first, for text held by `holder`
 /// (a placeholder of type `kind`).
 #[must_use]
@@ -145,6 +155,9 @@ pub fn layers(holder: Holder, kind: Option<&str>) -> Vec<Layer> {
             Layer::TableStyle,
             Layer::MasterText(MasterStyle::Other),
         ],
+        Holder::Placeholder if is_footer(kind) => {
+            vec![Layer::ListStyle, Layer::Layout, Layer::Master, Layer::DefaultTextStyle]
+        }
         Holder::Placeholder => vec![
             Layer::ListStyle,
             Layer::Layout,
@@ -231,9 +244,15 @@ mod tests {
             Layer::MasterText(MasterStyle::Body)
         );
         assert_eq!(
-            layers(Holder::Placeholder, Some("dt"))[3],
+            layers(Holder::Placeholder, Some("pic"))[3],
             Layer::MasterText(MasterStyle::Other)
         );
+        for kind in ["dt", "ftr", "sldNum"] {
+            assert_eq!(
+                layers(Holder::Placeholder, Some(kind)),
+                [Layer::ListStyle, Layer::Layout, Layer::Master, Layer::DefaultTextStyle]
+            );
+        }
         assert!(!layers(Holder::Shape, None).contains(&Layer::MasterText(MasterStyle::Other)));
         assert!(!default_paragraph_fallback(Holder::Shape));
         assert_eq!(Layer::DefaultTextStyle.source_name(0), "defaultTextStyle lvl1");

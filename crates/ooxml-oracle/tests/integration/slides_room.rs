@@ -336,7 +336,10 @@ fn room_and_its_options_go_together() {
     );
     assert_eq!(
         other["warnings"],
-        json!(["targets and size ignored: only detail room takes them"])
+        json!([
+            "targets ignored: only details room and write take them",
+            "size ignored: only detail room takes it"
+        ])
     );
     for targets in [
         Value::Null,

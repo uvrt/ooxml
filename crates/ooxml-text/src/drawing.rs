@@ -3,13 +3,18 @@
 //! computes them, and the port it measures through ([`DrawingMeasure`]):
 //! - a paragraph's pieces are its break units: a run of spaces, a Latin word, each East
 //!   Asian character ([`crate::script::is_cjk`]), and a line break; under
-//!   [`WordBreaks::AfterDashes`] a word also ends after a dash inside it ([`DASHES`]);
-//! - under [`WordBreaks::AfterDashes`] a word that changes run is one word
+//!   [`WordBreaks::PowerPoint`] a word also ends after a dash inside it ([`DASHES`]);
+//! - under [`WordBreaks::PowerPoint`] a word that changes run is one word
 //!   (`powerpoint/observations/text-word-across-runs.json`, decision
 //!   text-word-across-runs-2026-12-26): where a line may end is told by the characters on both
 //!   sides, never by the runs. Its pieces, one or more a run, are [`Unit::joined`] and placed as
 //!   one; too wide for a line of its own, they fill the line and the piece past the edge is
 //!   broken by character;
+//! - under [`WordBreaks::PowerPoint`] a space beside a no-break space is no place to end a line:
+//!   it is of the word there, and so is the word after it; a line ends after a soft hyphen only
+//!   where the hyphen drawn for it fits ([`Wrapped::hyphens`]); and a line break that ends the
+//!   text opens one more line (`powerpoint/observations/text-line-count.json`, decision
+//!   text-line-count-2026-12-29);
 //! - a paragraph's first line may have its own width ([`LineWidths`]);
 //! - a tab is its own unit; with [`TabStops`] it advances to the next left-aligned stop,
 //!   else (and before a centred, right or decimal stop) it is as wide as its glyph (0.3.10's);
@@ -18,7 +23,7 @@
 //!   least two, else just before the unit past the edge;
 //! - a unit past the edge (a sliver of tolerance allowed) ends the line; a run of spaces past
 //!   the edge is dropped; the units carried to the next line, and the one past the edge,
-//!   start it whatever their width; under [`WordBreaks::AfterDashes`] a word among them does
+//!   start it whatever their width; under [`WordBreaks::PowerPoint`] a word among them does
 //!   not run past the edge but is broken by character (decision
 //!   text-word-too-wide-2026-12-26);
 //! - a unit that alone is too wide for its line is broken by character, with no tolerance
@@ -30,10 +35,13 @@
 //! Must not: know a paragraph's properties or styles (its input is runs and how each is
 //! set, [`Setting`]), or find a face (it reads widths through [`DrawingMeasure`]).
 
+mod no_break;
+
 use crate::breaks::Line;
 use crate::fill::{fill_line, LineRules, Placement};
 use crate::script::{breaks_inside_words, clusters, is_cjk, kinsoku_allows, HangingMarks};
 use crate::setting::{letters, whole_eighths, Setting};
+use no_break::{join_spaces, NO_BREAK_SPACE};
 use ooxml_base::Style;
 
 /// A sliver of tolerance on the available width, as a ratio of it.
@@ -162,13 +170,17 @@ pub enum WordBreaks {
     Nowhere,
     /// After a dash ([`DASHES`]) that follows a character of the word, as PowerPoint
     /// breaks (`powerpoint/observations/line-breaks.json`: between letters, digits, or a
-    /// letter and a digit alike, at both widths measured); a word goes on in the next run.
-    AfterDashes,
+    /// letter and a digit alike, at both widths measured); a word goes on in the next run, and
+    /// over a space beside a no-break space. Which lines there are is PowerPoint's too: one more
+    /// after a line break that ends the text.
+    PowerPoint,
 }
 
 /// The dashes PowerPoint ends a line after inside a word: hyphen-minus, soft hyphen, en dash
 /// and em dash. (It does not after U+2010 HYPHEN or U+2011 NON-BREAKING HYPHEN.)
-pub const DASHES: [char; 4] = ['-', '\u{ad}', '\u{2013}', '\u{2014}'];
+pub const DASHES: [char; 4] = ['-', SOFT_HYPHEN, '\u{2013}', '\u{2014}'];
+/// Drawn as a hyphen where a line ends after it, and not at all elsewhere.
+pub const SOFT_HYPHEN: char = '\u{ad}';
 
 /// Where a tab on a line advances to.
 pub trait TabStops {
@@ -210,10 +222,14 @@ enum Kind {
     Latin,
 }
 
+/// Whether `ch` is of a word that no line may end inside.
+fn in_word(ch: char) -> bool {
+    !(is_space(ch) || is_cjk(ch) || breaks_inside_words(ch))
+}
+
 /// Whether the word that ends a run in `last` goes on with the next run's `first`: no line may
 /// end between them (`text-word-across-runs.json`; after a dash one may, before it not).
 fn joins(last: char, first: char) -> bool {
-    let in_word = |ch| !(is_space(ch) || is_cjk(ch) || breaks_inside_words(ch));
     in_word(last) && in_word(first) && !DASHES.contains(&last)
 }
 
@@ -223,7 +239,7 @@ fn units(text: &str, breaks: WordBreaks, tabs: bool, joined: bool) -> Vec<String
     let mut current = String::new();
     let mut kind: Option<Kind> = None;
     for ch in text.chars() {
-        if breaks == WordBreaks::AfterDashes
+        if breaks == WordBreaks::PowerPoint
             && kind == Some(Kind::Latin)
             && current.chars().last().is_some_and(|last| DASHES.contains(&last))
             && (current.chars().any(|c| !DASHES.contains(&c)) || (joined && out.is_empty()))
@@ -267,17 +283,25 @@ struct Unit {
     tab: bool,
     /// The width of its last character where that is a mark that may hang past the edge.
     hang: f64,
-    /// It goes on with the word of the unit before it, of another run.
+    /// It goes on with the word of the unit before it: of another run, or over a no-break space.
     joined: bool,
     /// The word it is of, by its first unit's place among the paragraph's: its joined pieces and,
     /// broken by character, its characters share one.
     word: usize,
 }
 
+impl Unit {
+    /// Whether it is spaces and nothing else.
+    fn is_spaces(&self) -> bool {
+        !self.text.is_empty() && self.text.chars().all(is_space)
+    }
+}
+
 /// A word no line was wide enough for, broken by character.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BrokenWord {
-    /// The word as the runs have it, from white space to white space (or an East Asian character).
+    /// The word as the runs have it, from white space to white space (or an East Asian character),
+    /// a space beside a no-break space being of the word.
     pub word: String,
     /// How much wider it is, px, than the line it starts on: of a word with dashes, the widest
     /// part no line may end inside.
@@ -293,6 +317,12 @@ pub struct Wrapped {
     pub lines: Vec<Vec<DrawSegment>>,
     /// Each line that ends inside a word (its index in `lines`), and that word.
     pub broken: Vec<(usize, BrokenWord)>,
+    /// Each line with nothing on it (its index in `lines`), and the runs that say how high it is:
+    /// those of its white space, else that of the line break that ends it; none for the line a
+    /// break at the text's end opens, which is as high as the paragraph's end.
+    pub blank: Vec<(usize, Vec<usize>)>,
+    /// The lines that end after a soft hyphen, which is then drawn, by index in `lines`.
+    pub hyphens: Vec<usize>,
 }
 
 /// The running state of one DrawingML line.
@@ -307,6 +337,13 @@ pub struct State {
     split: f64,
     /// The last unit on the line that is not dropped.
     last: Option<usize>,
+}
+
+impl State {
+    /// Whether `end` lies past the line's edge.
+    fn is_past(&self, end: f64) -> bool {
+        end > self.available + self.available * WRAP_TOLERANCE_RATIO
+    }
 }
 
 struct DrawingLines<'a> {
@@ -344,18 +381,48 @@ impl DrawingLines<'_> {
         self.units.get(j + 1).is_some_and(|u| u.joined)
     }
 
-    /// What the word starting at unit `j` takes after that unit, px, and what of its end may
-    /// hang past the edge.
+    /// What the word starting at unit `j` takes after that unit, px, spaces at its end left out,
+    /// and what of its end may hang past the edge.
     fn rest_of_word(&self, j: usize) -> (f64, f64) {
-        let rest = self.units.get(j + 1..).unwrap_or(&[]).iter().take_while(|u| u.joined);
-        rest.fold((0.0, 0.0), |(width, _), u| (width + u.width, u.hang))
+        let (mut width, mut spaces) = (0.0, 0.0);
+        let mut hang = self.units.get(j).map_or(0.0, |u| u.hang);
+        for unit in self.units.get(j + 1..).unwrap_or(&[]).iter().take_while(|u| u.joined) {
+            if unit.is_spaces() {
+                spaces += unit.width;
+            } else {
+                width += spaces + unit.width;
+                (spaces, hang) = (0.0, unit.hang);
+            }
+        }
+        (width, hang)
+    }
+
+    /// What the hyphen drawn for the soft hyphen unit `j` ends in takes more than the soft hyphen
+    /// was measured at, px; `None` where the unit ends in none.
+    fn hyphen(&self, j: usize) -> Option<f64> {
+        let ends = |u: &&Unit| self.breaks == WordBreaks::PowerPoint && u.text.ends_with(SOFT_HYPHEN);
+        let run = self.runs.get(self.units.get(j).filter(ends)?.run)?;
+        let width = |ch: char| run.setting.width(ch.encode_utf8(&mut [0; 4]), self.measure);
+        Some((width('-') - width(SOFT_HYPHEN)).max(0.0))
+    }
+
+    /// The runs that say how high a line of the units `on` is, which has nothing on it
+    /// ([`Wrapped::blank`]).
+    fn blank_runs(&self, on: std::ops::Range<usize>) -> Vec<usize> {
+        let units = self.units.get(on).unwrap_or(&[]);
+        let mut runs: Vec<usize> = units.iter().filter(|u| !u.forced).map(|u| u.run).collect();
+        if runs.is_empty() {
+            runs.extend(units.last().map(|u| u.run));
+        }
+        runs.dedup();
+        runs
     }
 
     /// Whether unit `j`, carried to a line it is too wide for, is broken by character there (a
     /// word of one run; `text-word-across-runs.json`: `one-after`), not left to run past the
     /// edge, as 0.3.10 leaves it.
     fn is_cut(&self, j: usize) -> bool {
-        self.breaks == WordBreaks::AfterDashes
+        self.breaks == WordBreaks::PowerPoint
             && self
                 .units
                 .get(j)
@@ -385,7 +452,7 @@ impl DrawingLines<'_> {
         let available = if first { self.given.first } else { self.given.rest };
         let hang = pieces().next_back().map_or(0.0, |u| u.hang);
         let over = pieces().map(|u| u.width).sum::<f64>() - hang - available;
-        let inside = |u: &&Unit| !u.forced && !u.text.chars().any(|c| is_space(c) || is_cjk(c));
+        let inside = |u: &&Unit| !u.forced && (u.joined || !u.text.chars().any(|c| is_space(c) || is_cjk(c)));
         let (before, after) = self.units.split_at(j);
         let start = j - before.iter().rev().take_while(inside).count();
         let end = j + after.iter().take_while(inside).count();
@@ -465,18 +532,23 @@ impl LineRules for DrawingLines<'_> {
         self.units.get(j).is_some_and(|u| u.forced)
     }
 
-    fn may_break(&self, _state: &State, start: usize, before: usize) -> bool {
+    fn may_break(&self, state: &State, start: usize, before: usize) -> bool {
         let Some(after) = self.units.get(before + 1).filter(|u| !u.dropped && !u.joined) else {
             return false;
         };
+        let hyphen = self.hyphen(before);
+        if hyphen.is_some_and(|hyphen| state.is_past(state.x + hyphen)) {
+            return false;
+        }
         // A line keeps at least two units where it ends anywhere but just before the unit
-        // past the edge (which ends it when nothing else may); a word's pieces are one.
+        // past the edge (which ends it when nothing else may) or after a soft hyphen (which may
+        // be the only one whose hyphen fits); a word's pieces are one.
         let on_line = |k: usize| self.units.get(k).filter(|u| !u.dropped);
         let Some(previous) = (start..=before).rev().find_map(on_line) else {
             return false;
         };
         let begins = |&k: &usize| on_line(k).is_some_and(|u| k == start || !u.joined || u.strict);
-        if (start..=before).rev().filter(begins).nth(1).is_none() {
+        if hyphen.is_none() && (start..=before).rev().filter(begins).nth(1).is_none() {
             return false;
         }
         kinsoku_allows(previous.text.chars().last(), after.text.chars().next())
@@ -493,7 +565,7 @@ impl LineRules for DrawingLines<'_> {
         if unit.dropped {
             return Placement::Fits;
         }
-        let (strict, spaces, hang) = (unit.strict, unit.text.chars().all(is_space), unit.hang);
+        let (strict, spaces, hang) = (unit.strict, unit.is_spaces(), unit.hang);
         let (width, join) = match self.tabs.filter(|_| unit.tab) {
             Some(tabs) => match tabs.next(s.x, s.first) {
                 Some(stop) => (stop - s.x, 0.0),
@@ -508,19 +580,22 @@ impl LineRules for DrawingLines<'_> {
         } else {
             (0.0, hang)
         };
-        let past = |end: f64| end > s.available + s.available * WRAP_TOLERANCE_RATIO;
+        let line = *s;
+        let past = |end: f64| line.is_past(end);
         if strict && !carried {
             if s.last.is_some() && s.split + join + width > s.available {
                 return Placement::OverHere;
             }
             s.split += join + width;
         } else if past(s.x + join + width + rest - hang) && (!carried || joined || goes_on || self.is_cut(j)) {
-            if joined {
+            if joined && !spaces {
                 // Its word is too wide for a line of its own.
                 return self.cut(s, j);
             }
-            if s.last.is_none() || carried {
-                if spaces {
+            // (units carried here past a soft hyphen whose hyphen did not fit: it may fit here)
+            let hyphened = s.last.is_some_and(|last| self.hyphen(last).is_some());
+            if joined || s.last.is_none() || (carried && !hyphened) {
+                if spaces && (joined || !goes_on || past(s.x + join + width)) {
                     if let Some(u) = self.units.get_mut(j) {
                         u.dropped = true;
                     }
@@ -620,7 +695,7 @@ fn pieces(runs: &[DrawRun<'_>], breaks: WordBreaks, tabs: bool, measure: &dyn Dr
             }
             let last = pieces.last().and_then(|u| u.text.chars().last());
             let joined = part == 0
-                && breaks == WordBreaks::AfterDashes
+                && breaks == WordBreaks::PowerPoint
                 && last
                     .zip(text.chars().next())
                     .is_some_and(|(last, first)| joins(last, first));
@@ -647,6 +722,9 @@ fn pieces(runs: &[DrawRun<'_>], breaks: WordBreaks, tabs: bool, measure: &dyn Dr
             }
         }
     }
+    if breaks == WordBreaks::PowerPoint && runs.iter().any(|run| run.text.contains(NO_BREAK_SPACE)) {
+        join_spaces(&mut pieces);
+    }
     pieces
 }
 
@@ -664,6 +742,7 @@ pub fn wrap_lines(
     if pieces.is_empty() {
         return Wrapped {
             lines: vec![Vec::new()],
+            blank: vec![(0, Vec::new())],
             ..Wrapped::default()
         };
     }
@@ -681,21 +760,37 @@ pub fn wrap_lines(
         carried_until: None,
         broken: Vec::new(),
     };
-    let (mut lines, mut broken) = (Vec::new(), Vec::new());
+    let mut out = Wrapped::default();
     let mut i = 0;
+    // whether a line opened by a line break is one with nothing on it too
+    let opens = breaks == WordBreaks::PowerPoint;
+    let mut opened = false;
     while i < rules.len() {
         let line = fill_line(&mut rules, i, i == 0, 0);
         let on_line = segments(rules.units.get(line.start..line.end).unwrap_or(&[]));
-        if line.forced || !on_line.is_empty() {
+        if line.forced || !on_line.is_empty() || opened {
+            let index = out.lines.len();
             if let Some(word) = rules.broken_before(line.end) {
-                broken.push((lines.len(), word.clone()));
+                out.broken.push((index, word.clone()));
             }
-            lines.push(on_line);
+            if on_line.is_empty() {
+                out.blank.push((index, rules.blank_runs(line.start..line.end)));
+            }
+            if !line.forced && line.end < rules.len() && rules.hyphen(line.end - 1).is_some() {
+                out.hyphens.push(index);
+            }
+            out.lines.push(on_line);
         }
+        opened = opens && line.forced;
         i = line.end;
     }
-    if lines.is_empty() {
-        lines.push(Vec::new());
+    if opened {
+        out.blank.push((out.lines.len(), Vec::new()));
+        out.lines.push(Vec::new());
     }
-    Wrapped { lines, broken }
+    if out.lines.is_empty() {
+        out.blank.push((0, rules.blank_runs(0..rules.len())));
+        out.lines.push(Vec::new());
+    }
+    out
 }

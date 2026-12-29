@@ -21,6 +21,7 @@ use crate::shapes::fit::{converged_height, not_a_slide, Fitted};
 use crate::text::facts::{placed, Spot};
 use crate::text::holder::Place;
 use crate::text::spec::{write_spec, Spec};
+use crate::text::styles::{unused, Paragraph, Styles};
 use crate::text::{one_text, Found};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_drawingml::shape_props::{adjustment_values, is_preset, preset_names, Fill, Transform};
@@ -52,6 +53,7 @@ pub fn add_shape(args: &AddShape, call: &DeckCall<'_>) -> ToolResult {
     let edit = AddShapeEdit {
         slide: &args.slide,
         items: &args.items,
+        styles: args.styles.as_ref(),
         written: call.written,
         language: &language,
         measuring: call.measuring(),
@@ -78,6 +80,9 @@ pub fn add_shape(args: &AddShape, call: &DeckCall<'_>) -> ToolResult {
         .collect();
     done.created = created;
     done.warnings = strings("warnings");
+    // (not said while measuring: the call that adds says it)
+    let paragraphs = args.items.iter().filter_map(|i| i.paragraphs.as_ref()).flatten();
+    done.warnings.extend(unused(args.styles.as_ref(), paragraphs));
     let said: Map<String, Value> = ["heights", "boxes"]
         .into_iter()
         .filter_map(|key| {
@@ -107,6 +112,8 @@ struct AddShapeEdit<'a> {
     /// refused before any id is drawn.
     slide: &'a str,
     items: &'a [AddShapeItem],
+    /// The formats the call names.
+    styles: Option<&'a Styles>,
     written: &'a [Written],
     /// The language new text takes.
     language: &'a str,
@@ -169,7 +176,7 @@ impl AddShapeEdit<'_> {
         let (text, paragraphs) = one_text(
             item.text.as_deref(),
             working.office(),
-            item.paragraphs.as_deref(),
+            (item.paragraphs.as_deref(), self.styles),
             field,
             warnings,
         )?;
@@ -243,7 +250,7 @@ impl AddShapeEdit<'_> {
         found: &Found,
         item: &AddShapeItem,
         text: Option<String>,
-        paragraphs: Option<&[crate::args::Paragraph]>,
+        paragraphs: Option<&[Paragraph]>,
         field: &str,
     ) -> Result<(), ToolError> {
         write_item_text(working, found, item, text, paragraphs)?;
@@ -279,7 +286,7 @@ fn write_item_text(
     found: &Found,
     item: &AddShapeItem,
     text: Option<String>,
-    paragraphs: Option<&[crate::args::Paragraph]>,
+    paragraphs: Option<&[Paragraph]>,
 ) -> Result<(), ToolError> {
     let spec = Spec::of(paragraphs, item.frame.as_ref())?;
     let place = Place::Shape { found, cells: &[] };

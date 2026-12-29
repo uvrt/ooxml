@@ -1,0 +1,1 @@
+- `ppt_read_slides` has `detail: "write"`: texts with their formats in the form `ppt_set_text` takes (see pptx-agent).

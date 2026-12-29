@@ -1,10 +1,11 @@
 //! Owns: the argument types several deck tools share (a text run, a paragraph, a frame, a
 //! line, a box...), each as pptx-agent 0.1.27 defines it for every tool that takes it; a run's
-//! symbol font character (`symbol`) is new (decision symbol-write-2026-12-15).
+//! symbol font character (`symbol`: decision symbol-write-2026-12-15), its `repeat`, and formats
+//! named once a call (`style`, [`Format`]: decision named-formats-2026-12-29) are new.
 //!
 //! Must not: hold a handler.
 
-use ooxml_tools::{ArgEnum, ToolArgs};
+use ooxml_tools::{ArgEnum, NameOr, ToolArgs};
 
 #[allow(missing_docs)]
 #[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,24 +90,54 @@ pub struct Bounds {
     pub h: f64,
 }
 
-/// A run of text and its formatting.
+/// A format a call names once (`styles`): what a run and a paragraph may say of theirs. A word
+/// for the call alone: nothing of it is written into the deck as a style.
 #[allow(missing_docs)]
-#[derive(ToolArgs, Debug, Clone, PartialEq)]
-pub struct Run {
-    /// \v breaks the line.
-    #[arg(facts)]
-    pub text: String,
+#[derive(ToolArgs, Debug, Clone, Default, PartialEq)]
+pub struct Format {
     pub bold: Option<bool>,
     pub italic: Option<bool>,
     pub underline: Option<bool>,
-    #[arg(minimum = 1, maximum = 400)]
+    #[arg(minimum = 1, maximum = 400, numeric_text)]
+    pub size: Option<f64>,
+    pub font: Option<String>,
+    pub color: Option<String>,
+    pub hyperlink: Option<String>,
+    pub symbol: Option<String>,
+    pub align: Option<Align>,
+    pub bullet: Option<Bullet>,
+    #[arg(minimum = 0, maximum = 8, numeric_text)]
+    pub level: Option<i64>,
+    #[arg(minimum = 0, maximum = 1000, numeric_text)]
+    pub space_before: Option<f64>,
+    #[arg(minimum = 0, maximum = 1000, numeric_text)]
+    pub space_after: Option<f64>,
+    #[arg(minimum = 0.1, maximum = 10, numeric_text)]
+    pub line_spacing: Option<f64>,
+}
+
+/// A run of text and its formatting.
+#[allow(missing_docs)]
+#[derive(ToolArgs, Debug, Clone, Default, PartialEq)]
+pub struct Run {
+    /// \v breaks the line.
+    #[arg(facts)]
+    pub text: Option<String>,
+    pub style: Option<NameOr<Format>>,
+    pub bold: Option<bool>,
+    pub italic: Option<bool>,
+    pub underline: Option<bool>,
+    #[arg(minimum = 1, maximum = 400, numeric_text)]
     pub size: Option<f64>,
     pub font: Option<String>,
     pub color: Option<String>,
     /// URL.
     pub hyperlink: Option<String>,
-    /// Symbol-font character as font and hex code, e.g. Wingdings 2 F098; text "".
+    /// Symbol-font character as font and hex code, e.g. Wingdings 2 F098, instead of text.
     pub symbol: Option<String>,
+    /// Times to write it, 0-200.
+    #[arg(minimum = 0, maximum = 200, numeric_text)]
+    pub repeat: Option<i64>,
 }
 
 #[allow(missing_docs)]
@@ -128,21 +159,41 @@ pub enum Bullet {
 
 /// A paragraph: its runs and formatting (the text spec).
 #[allow(missing_docs)]
-#[derive(ToolArgs, Debug, Clone, PartialEq)]
+#[derive(ToolArgs, Debug, Clone, Default, PartialEq)]
 pub struct Paragraph {
-    pub runs: Vec<Run>,
+    pub runs: Option<Vec<Run>>,
+    /// One run, instead of runs.
+    #[arg(facts)]
+    pub text: Option<String>,
+    /// Also for its runs.
+    pub style: Option<NameOr<Format>>,
     pub align: Option<Align>,
     pub bullet: Option<Bullet>,
     /// 0-8.
-    #[arg(minimum = 0, maximum = 8)]
+    #[arg(minimum = 0, maximum = 8, numeric_text)]
     pub level: Option<i64>,
-    #[arg(minimum = 0, maximum = 1000)]
+    #[arg(minimum = 0, maximum = 1000, numeric_text)]
     pub space_before: Option<f64>,
-    #[arg(minimum = 0, maximum = 1000)]
+    #[arg(minimum = 0, maximum = 1000, numeric_text)]
     pub space_after: Option<f64>,
     /// Times single.
-    #[arg(minimum = 0.1, maximum = 10)]
+    #[arg(minimum = 0.1, maximum = 10, numeric_text)]
     pub line_spacing: Option<f64>,
+    // a run's formats given here, beside `text` above all, are its runs'
+    #[arg(not_sent)]
+    pub bold: Option<bool>,
+    #[arg(not_sent)]
+    pub italic: Option<bool>,
+    #[arg(not_sent)]
+    pub underline: Option<bool>,
+    #[arg(not_sent, minimum = 1, maximum = 400, numeric_text)]
+    pub size: Option<f64>,
+    #[arg(not_sent)]
+    pub font: Option<String>,
+    #[arg(not_sent)]
+    pub color: Option<String>,
+    #[arg(not_sent)]
+    pub hyperlink: Option<String>,
 }
 
 /// A text frame's insets, in points.

@@ -23,6 +23,7 @@ use ooxml_drawingml::layout::metrics::{faces, setting, size_or};
 use ooxml_drawingml::layout::{Dy, Spread};
 use ooxml_drawingml::text::TabStop;
 use ooxml_drawingml::units::PX_PER_PT;
+use ooxml_fonts::invisible::NO_BREAK_HYPHEN;
 use ooxml_fonts::symbols::{translate, FALLBACK_FAMILIES};
 use ooxml_fonts::{bold_line_pt, fallback_cluster, font_family_value, CutName, FallbackScript};
 use ooxml_scene::factor;
@@ -465,6 +466,15 @@ fn pieces_by_face<'a>(
         .collect()
 }
 
+/// `text` as it is drawn: PowerPoint draws the face's own hyphen for a no-break one, as it is measured
+/// (decision no-room-characters-2026-12-29).
+fn as_drawn(text: &str, painter: &Painter<'_>) -> String {
+    match painter.rules.glyph_fallback {
+        Some(_) => text.replace(NO_BREAK_HYPHEN, "-"),
+        None => text.to_owned(),
+    }
+}
+
 /// `segment`'s spans; `whole`: its line is not cut where a face lacks a character
 /// ([`right_to_left`]).
 fn spans(segment: &Segment<'_>, scale: f64, painter: &Painter<'_>, default: f64, whole: bool) -> Vec<Span> {
@@ -478,7 +488,7 @@ fn spans(segment: &Segment<'_>, scale: f64, painter: &Painter<'_>, default: f64,
             let fallbacks = FALLBACK_FAMILIES.iter().map(|f| Some(*f)).collect();
             vec![(Some(fallbacks), translate(face, &segment.text).0)]
         } else if needs_script_split(p) {
-            split_by_script(&segment.text)
+            split_by_script(&as_drawn(&segment.text, painter))
                 .into_iter()
                 .map(|(text, ea)| {
                     let mut chain = if ea {
@@ -491,7 +501,7 @@ fn spans(segment: &Segment<'_>, scale: f64, painter: &Painter<'_>, default: f64,
                 })
                 .collect()
         } else {
-            vec![(None, segment.text.clone())]
+            vec![(None, as_drawn(&segment.text, painter))]
         };
     let own = [
         p.font_family.as_deref(),
@@ -620,9 +630,8 @@ fn position(
     let set = setting(p, size_or(p, line.default_size) * line.scale);
     span.places = if matches!(span.places, Places::Symbols) {
         let face = mapped_symbol_face(p.font_family.as_deref(), painter);
-        let drawn = |letter: &str| face.map_or_else(|| letter.to_owned(), |face| translate(face, letter).0);
         let text = measured(segment, &span.text, painter);
-        Places::Cells(symbols::cells(text, &set, spread, painter.measurer, drawn))
+        Places::Cells(symbols::cells(text, &set, spread, painter.measurer, face))
     } else if positioned(segment, &span, painter) || stopped(segment, &span, line, painter) {
         Places::Offsets(offsets(clusters(&span.text), &set, spread, painter.measurer))
     } else {

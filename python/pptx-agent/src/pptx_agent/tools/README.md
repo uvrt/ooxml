@@ -66,8 +66,10 @@ Every render and every measurement of text -- `check`'s fit,
 overflow and near-wrap, a table's row heights, the facts each changing call and
 `save_document` return, the design facts -- then finds those faces: a family's regular and
 bold, and each weight by its own name (`Open Sans Light`, `Semibold` or `SemiBold`), from a file
-of its own or a variable font. A face the font package has too is read from the package. Where
-neither has a face, `render` and `check` say in one line what stands in for it. Without `font_dirs` the environment variable `OOXML_FONT_DIRS` (folders
+of its own or a variable font. Your file of a face goes before the font package's copy of it, face
+by face: with only the regular in your folder, the bold is still the package's. Fonts that are only
+installed on the computer are not used. Where neither has a face, `render` and `check` say in one
+line what stands in for it ([more](../../../../ooxml-common/docs/fonts.md)). Without `font_dirs` the environment variable `OOXML_FONT_DIRS` (folders
 separated by `os.pathsep`) is read where the toolbox runs; `font_dirs=[]` reads neither.
 No tool definition or prompt changes.
 
@@ -131,6 +133,52 @@ An inserted SVG icon is recoloured with `ppt_set_shape`'s `fill` (`"accent2"`, `
 `"accent2 alpha=50%"`) and outlined with its `line` colour and width, as PowerPoint's
 Graphics Fill and Outline do it (`Shape.recolor`); on a bitmap picture `fill` and `line` stay
 its background fill and border, as in PowerPoint.
+
+**Formats named once.** A page with one look in many places gives its formats once a call
+(`ppt_set_text`, `ppt_add_shape`), and each paragraph or run names one:
+
+```json
+{"styles": {"head": {"bold": true, "size": 13, "space_after": 3}, "note": {"size": 10.5, "color": "#595959"}},
+ "items": [{"target": "256.7/cell1,0", "paragraphs": [
+   {"style": "head", "text": "Late vans."},
+   {"style": "note", "runs": [{"text": "Risk: ", "bold": true}, {"symbol": "Wingdings F06E", "repeat": 3, "color": "accent2"}]}]}]}
+```
+
+A style holds any field of a run or a paragraph. A run's format comes from the run, then its style, then
+its paragraph's style. The names last for the call: another agent on the deck, or a call beside this
+one, cannot change them, and nothing of them is in the saved deck. `repeat` writes a symbol or a text 0
+to 200 times in one run (a text of 20 characters at most). PowerPoint breaks a line after the dash of `0–3 months` whatever is put around it;
+U+2011 or U+2212 typed for the dash keeps the two together, but a search for the dash then misses it. Since the names are the model's own, both tools are never sent strict on any
+provider; every call is checked by the host as before.
+
+**A page like this one.** `ppt_read_slides` with `detail: "write"` gives the texts of slides, shapes,
+tables, cells (`targets`) and notes with their formats, as `ppt_set_text` takes them:
+
+```json
+{"styles": {"a": {"bold": true, "size": 13, "space_after": 3}, "b": {"size": 10.5, "color": "#595959"}},
+ "items": [{"target": "256.2", "text": "Three depots need a van"},
+  {"target": "256.7/cell1,0", "paragraphs": [{"style": "a", "text": "Two vans came late."},
+   {"runs": [{"text": "Risk: ", "bold": true, "size": 10.5}, {"symbol": "Wingdings F06E", "repeat": 3, "size": 10, "color": "accent2"},
+    {"style": "b", "text": " 40 m2"}]}]}],
+ "kept": {"256.7/cell1,0": ["'2' raised"]}, "empty": ["256.7/cell2,0"], "elsewhere": {"256.9": "a chart: edit_chart"}}
+```
+
+One batch then fills a copy: `ppt_manage_slides` `duplicate` with `ref: "copy"`, and `ppt_set_text` with
+those styles and items, other words in them, and `$copy.7/cell1,0` for `256.7/cell1,0` (a copy keeps the
+shapes' numbers).
+
+- **Formats** are those the text states itself, also where its place gives the same; colours as the deck
+  names them. What is left out comes from the place. A format is in `styles` where that is shorter, by one
+  name on every page of the reply.
+- **`text`** alone means the text states no format. It keeps the look in the same place or its copy only:
+  elsewhere the other place's formats hold.
+- **`kept`** is what a text has and an item has no word for (raised, in capitals, a field, a bullet of its
+  own; `p1` is the second paragraph). An item sent back as it was read writes nothing, so all of it stays.
+  With other words in it, the words that stay keep it, but not space in percent of a line, a colour of
+  another kind or a link's tip.
+- **`empty`** lists the cells and placeholders that wait for words. The page's number, date and footer are
+  given only where `targets` names them.
+- **`elsewhere`** are texts `ppt_set_text` does not write, with the tool that does.
 
 **Icons in a table.** `ppt_add_picture` takes its pictures as `items`, each on a slide (`box`), in
 a table's cell (`target: "$t/cell2,0"`), or in place of a picture or in a placeholder (`target`). In
@@ -197,7 +245,7 @@ id, `$page/notes` the notes. A picture placed in a placeholder keeps its address
 | any of them | `unchanged`, the targets that had some of what was given already; `facts`, the values its references wrote |
 | `ppt_add_slide` | without a ref, its placeholders' ids; for each layout used, once in `data.layouts`, the content area and what follows `$page/` (`title`, `1`, `2`) |
 | `ppt_add_table` | `frame_h`, its height, unless it is the box's; `row_h`, or `heights` where the rows differ; `note`, how far it passes its box; its text and size from a `from`; with `continue` its `pages` |
-| `ppt_edit_table`, `ppt_set_text` | `row_changes`; what `fit_rows` set (`fit`); `frame_h` from and to, where rows changed it |
+| `ppt_edit_table`, `ppt_set_text` | `row_changes`; what `fit_rows` set (`fit`), or with `end` its whole answer; `frame_h` from and to, where rows changed it |
 | `ppt_add_shape`, `ppt_add_connector` | `heights` of `fit_height`, the `boxes` of a `path`, the member of a group an end was `joined` to |
 | `ppt_set_shape`, `ppt_add_picture` | a box that is not as sent; a picture's `native_px` where it is not in its proportions; of `items`, one entry for each with news, by its place in the call (`item`), with the `tile` and `icon` of a group that has no ref |
 | `ppt_arrange` | the `boxes` that moved (`align`, `distribute`, `flow`); with a table's row as `to` the `cells` each shape is tied to, and what is `not_tied`; a grid's `cell`, `columns` or `rows`, and the boxes of what does not fill its cell; the `area` where the call gave none |
@@ -875,13 +923,37 @@ when its text gets shorter (measured, round 54: `tools/table_fit_probe.py`), so 
 item leaves a wider gap than a long one. `check`, and the checks after a changing call,
 name such a table in `row_slack` -- its rows stored taller than their text, when the gaps
 differ from row to row -- with the fixing call: `{"tool": "ppt_edit_table", "target":
-"256.3", "action": "fit_rows"}`. `fit_rows` sets every row (or those `rows` names) to its
-text's height and the frame to the rows' sum: `fit_rows on table 256.3: 5 row(s) set to
+"256.3", "action": "fit_rows"}`. Rows of one height under a header as tall as its text, taller
+only where a text needs it, are a design and are not named. `fit_rows` sets every row (or those
+`rows` names) to its text's height and the frame to the rows' sum: `fit_rows on table 256.3: 5 row(s) set to
 their text's height; frame 310 -> 208.8 pt`, with `fit` listing each row changed
 (`{"row": 0, "from": 62.0, "to": 28.8}`, up to 40; `rows_left_out` counts the rest) and
 `frame_h`; rows that already fit are no change. Any row height change keeps the frame's
 height at the rows' sum as drawn, as PowerPoint writes it: rows set to 0 draw at their
 text's height and the frame takes that, not 0.
+
+**A table that ends at a line.** With `end`, `fit_rows` makes the last row end at that y on the slide:
+
+```json
+{"doc": "d1", "target": "256.7", "action": "fit_rows", "end": 262}
+{"heights": [19.8, 57.6, 26.1, 32.4, 26.1], "end": 262.0, "text": "10.5 pt, 1.5 smaller"}
+```
+
+The header keeps its text's height; the other rows (or those `rows` names) share the rest, alike but for one
+whose text needs more. Text that does not fit gets smaller by half points, all of it by as much and with the
+space around its paragraphs, as little as it must: not below `deck_format(min_text_size=...)` for tables, or
+8 pt without one. It never gets larger than it was, and a later, larger `end` does not bring it back: the deck
+does not say what it was. Where the smallest text is still too tall, the rows are as low as it allows, `past`
+says by how much, and `note` which cell to shorten by how many characters. `targets` gives tables side by side
+the same rows and one text size: `{"targets": ["256.7", "256.9"], "action": "fit_rows", "end": 420}`; they must
+start at one height and have as many rows.
+
+A line that `format_cells` asks for is seen along the whole edge, whichever cell of a merge is
+named: PowerPoint draws what the upper (left) cell states, beside a merged cell sometimes what the
+cells across the edge state, and never asks a covered cell (measured, decision
+table-lines-2026-12-29), so the line is written on all it may ask. `check`, and the checks after a
+changing call, name a line that only a cell PowerPoint does not ask states in `hidden_lines`, with the
+`format_cells` call that draws it.
 
 `ppt_read_slides` `geometry` says where a table's rows and columns are, as drawn: `row_y` and `column_x` in
 the entry's `table`, each with the end of the last, so a line or a marker goes there without arithmetic.

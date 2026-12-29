@@ -86,6 +86,9 @@ pub struct StringNode {
     /// `orBool`: `true` or `false` is taken in the string's place, kept a boolean. Never
     /// sent.
     pub or_bool: bool,
+    /// `orObject`: an object of this schema is taken in the string's place
+    /// ([`crate::NameOr`]). Never sent.
+    pub or_object: Option<Box<Schema>>,
 }
 
 /// An integer or number node.
@@ -95,6 +98,8 @@ pub struct NumberNode {
     pub minimum: Option<Bound>,
     /// `maximum` (never sent).
     pub maximum: Option<Bound>,
+    /// `orNumeric`: a text that writes a number is read as it (`"13"`). Never sent.
+    pub or_numeric: bool,
 }
 
 /// An array node.
@@ -233,6 +238,17 @@ impl ObjectNode {
         }
     }
 
+    /// An object of `properties` in the order given: a tool never sent strict, whose definition
+    /// may list an optional property where a model is to write it (`styles` before the `items`
+    /// that name them).
+    #[must_use]
+    pub fn as_declared(properties: Vec<Property>) -> Self {
+        Self {
+            properties,
+            text_as: None,
+        }
+    }
+
     /// The properties, in schema order.
     #[must_use]
     pub fn properties(&self) -> &[Property] {
@@ -273,6 +289,9 @@ pub enum Kind {
     Object(ObjectNode),
     /// A free-form object (`additionalProperties: true`), only in a tool never sent strict.
     Free,
+    /// An object of free names, each value of this schema ([`crate::Named`]): sent as a
+    /// free-form object, so only in a tool never sent strict.
+    Named(Box<Schema>),
 }
 
 /// One schema node.
@@ -334,7 +353,7 @@ impl Schema {
             Kind::Number(_) => "number",
             Kind::Boolean => "boolean",
             Kind::Array(_) => "array",
-            Kind::Object(_) | Kind::Free => "object",
+            Kind::Object(_) | Kind::Free | Kind::Named(_) => "object",
         }
     }
 
@@ -371,6 +390,7 @@ impl Schema {
                 if bounds {
                     put(&mut out, "minimum", node.minimum.map(Bound::to_json));
                     put(&mut out, "maximum", node.maximum.map(Bound::to_json));
+                    put(&mut out, "orNumeric", node.or_numeric.then_some(Value::Bool(true)));
                 }
             }
             Kind::Boolean => {}
@@ -378,6 +398,12 @@ impl Schema {
             Kind::Object(node) => object_keys(node, bounds, &mut out),
             Kind::Free => {
                 out.insert("additionalProperties".into(), Value::Bool(true));
+            }
+            Kind::Named(values) => {
+                out.insert("additionalProperties".into(), Value::Bool(true));
+                if bounds {
+                    out.insert("eachValue".into(), values.to_json(true));
+                }
             }
         }
         if bounds && self.or_null {
@@ -414,6 +440,7 @@ fn string_keys(node: &StringNode, bounds: bool, out: &mut Map<String, Value>) {
         put(out, "orInteger", node.or_integer.map(Value::from));
         put(out, "orNumber", node.or_number.then_some(Value::Bool(true)));
         put(out, "orBool", node.or_bool.then_some(Value::Bool(true)));
+        put(out, "orObject", node.or_object.as_ref().map(|o| o.to_json(true)));
     }
 }
 

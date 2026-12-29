@@ -7,8 +7,8 @@
 //!
 //! Also owns the script data the fallback measures with (`data/faces-scripts.bin`, written by
 //! `crates/ooxml-fonts/tools/extract_font_metrics.py`): what each face PowerPoint has covers of
-//! the fallback's blocks ([`covers`]), and the fallback faces' advances over them
-//! ([`script_advance`]), each face decoded the first time it is asked for.
+//! the fallback's blocks ([`covers`]) and of punctuation ([`has_sign`]), and the fallback faces'
+//! advances over the blocks ([`script_advance`]), each face decoded the first time it is asked for.
 //!
 //! Must not: load a font file, or know about runs.
 
@@ -71,7 +71,7 @@ pub fn fallback_script(ch: char) -> Option<FallbackScript> {
         0x0370..=0x03FF | 0x1F00..=0x1FFF => FallbackScript::Greek,
         0x0400..=0x052F | 0x1C80..=0x1C8F | 0x2DE0..=0x2DFF | 0xA640..=0xA69F => FallbackScript::Cyrillic,
         0x0590..=0x05FF | 0xFB1D..=0xFB4F => FallbackScript::Hebrew,
-        0x0600..=0x06FF | 0x0750..=0x077F | 0x08A0..=0x08FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF => {
+        0x0600..=0x06FF | 0x0750..=0x077F | 0x08A0..=0x08FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFE => {
             FallbackScript::Arabic
         }
         0x0900..=0x097F | 0xA8E0..=0xA8FF => FallbackScript::Devanagari,
@@ -416,6 +416,8 @@ pub const WORD: FallbackOrder = FallbackOrder {
 #[derive(Debug, Default)]
 struct ScriptFace {
     covers: Vec<(u32, u32)>,
+    /// What it covers of [`has_sign`]'s characters; `None` where the pack does not say.
+    signs: Option<Vec<(u32, u32)>>,
     units_per_em: Option<u32>,
     widths: Vec<(u32, u32, u32)>,
     bold_widths: Vec<(u32, u32, u32)>,
@@ -482,6 +484,7 @@ fn parse(rows: &str) -> ScriptFace {
         };
         match kind {
             "covers" => face.covers = field.split(' ').filter_map(range).collect(),
+            "signs" => face.signs = Some(field.split(' ').filter_map(range).collect()),
             "upem" => face.units_per_em = field.parse().ok(),
             "widths" => face.widths = runs(field),
             "bold-widths" => face.bold_widths = runs(field),
@@ -511,6 +514,18 @@ pub fn covers(family: &str, ch: char) -> Option<bool> {
     fallback_script(ch)?;
     let face = script_face(family)?;
     Some(in_ranges(&face.covers, u32::from(ch)))
+}
+
+/// Whether the face `family` names has `ch`, a soft hyphen, a character of general punctuation
+/// (spaces, dashes, joiners), a minus sign or a zero width no-break space; `None` for any other, and
+/// where the pack does not say. Apart from [`covers`], by which text is measured: these are
+/// measured from a face's table ([`crate::invisible`]).
+#[must_use]
+pub fn has_sign(family: &str, ch: char) -> Option<bool> {
+    let c = u32::from(ch);
+    matches!(c, 0x00AD | 0x2000..=0x206F | 0x2212 | 0xFEFF)
+        .then(|| Some(in_ranges(script_face(family)?.signs.as_ref()?, c)))
+        .flatten()
 }
 
 /// `ch`'s advance in the fallback face `family` and its units per em, bold from its bold cut

@@ -41,7 +41,7 @@ pub mod units;
 pub use breaks::{break_from, break_line, break_pieces, Line, WordLines};
 pub use drawing::{
     wrap, wrap_lines, BrokenWord, DrawRun, DrawSegment, DrawingMeasure, Faces, LineWidths, Places, TabStops,
-    WordBreaks, Wrapped, DASHES,
+    WordBreaks, Wrapped, DASHES, SOFT_HYPHEN,
 };
 pub use error::TextError;
 pub use fill::{fill_line, LineRules, Placement};

@@ -11,6 +11,7 @@ mod copied_files;
 mod copy_writers;
 mod cross_references;
 mod delta_differential;
+mod files_brought;
 mod first_find;
 mod foreign;
 mod history;

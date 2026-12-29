@@ -397,3 +397,118 @@ fn a_text_sent_back_with_all_it_has_stated_is_as_it_was() {
         assert_eq!((made.told, made.bullets), (Vec::new(), Vec::new()), "{all:?}");
     }
 }
+
+/// `body` as it is read, given back as a spec: each line break apart, in its run's format.
+fn sent(body: &Element) -> Vec<SpecParagraph> {
+    let pieces = |piece: StatedPiece| -> Vec<(String, RunFormat)> {
+        let bare = RunFormat {
+            hyperlink: None,
+            symbol: None,
+            ..piece.format.clone()
+        };
+        let mut out = Vec::new();
+        for (n, text) in piece.text.split(LINE_BREAK).enumerate() {
+            out.extend((n > 0).then(|| (LINE_BREAK.to_string(), bare.clone())));
+            out.extend((!text.is_empty()).then(|| (text.to_owned(), piece.format.clone())));
+        }
+        out
+    };
+    let paragraph = |read: Stated| SpecParagraph {
+        pieces: read.pieces.into_iter().flat_map(pieces).collect(),
+        format: read.format,
+    };
+    stated(body).into_iter().map(paragraph).collect()
+}
+
+/// The read is what the writing needs: every mark here, a break, raised figures, colours.
+#[test]
+fn a_text_read_and_sent_back_is_as_it_was() {
+    let mut dice = Dice(2026);
+    for _ in 0..1000 {
+        let mut one = || {
+            let before = ["", "[-] ", "[6] ", "[- 6] ", "[L1] ", "[- 6 L1] "][dice.below(6)];
+            let mut text = format!("{before}@{}:", 12 + dice.below(2));
+            for _ in 0..1 + dice.below(4) {
+                let mark = ["", "**", "__", "~", "°", "^"][dice.below(6)];
+                let end = ["", ":", "|", " –"][dice.below(4)];
+                text += &format!("{mark}{}{mark}{end}", dice.words(3));
+                text += ["", " ", "@9:", "@16:"][dice.below(4)];
+            }
+            text + "a"
+        };
+        let all: Vec<String> = (0..4).map(|_| one()).collect();
+        let all: Vec<&str> = all.iter().map(String::as_str).take(1 + dice.below(4)).collect();
+        let old = body(&all);
+        let made = rewrite_body(&old, &NewText::Spec(&sent(&old)));
+        assert_eq!(shown(&made.body), shown(&old), "{all:?}");
+        assert_eq!((made.told, made.bullets), (Vec::new(), Vec::new()), "{all:?}");
+    }
+}
+
+/// `<a:p>`s `inner` as a body.
+fn parsed(inner: &str) -> Element {
+    let r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    let xml = format!(r#"<a:txBody xmlns:a="{A}" xmlns:r="{r}"><a:bodyPr/>{inner}</a:txBody>"#);
+    let tree = ooxml_xml::parse(xml.as_bytes(), &Limits::default()).unwrap();
+    Element::clone(tree.root())
+}
+
+#[test]
+fn what_a_spec_has_no_word_for_is_named() {
+    let run = |properties: &str, text: &str| format!("<a:r><a:rPr{properties}</a:rPr><a:t>{text}</a:t></a:r>");
+    let square = r#" sz="1000"><a:solidFill><a:schemeClr val="tx1"><a:lumMod val="75000"/></a:schemeClr></a:solidFill><a:sym typeface="Wingdings" charset="2"/>"#;
+    let read = stated(&parsed(&format!(
+        r#"<a:p><a:pPr algn="dist"><a:lnSpc><a:spcPts val="1200"/></a:lnSpc><a:spcAft><a:spcPct val="0"/></a:spcAft><a:buAutoNum type="alphaLcPeriod"/></a:pPr>{}{}{}{}{}{}</a:p>"#,
+        run(r#" b="0" cap="all">"#, "Depot"),
+        run(r#" baseline="30000" lang="en-GB">"#, "2"),
+        run(square, "Lamp \u{f06e}\u{f06e}"),
+        run(square, "\u{f06e}\u{f0fc}"),
+        r#"<a:fld id="{1}" type="slidenum"><a:rPr lang="nl-NL"/><a:t>3</a:t></a:fld>"#,
+        r#"<a:r><a:rPr sz="50000"><a:gradFill/></a:rPr><a:t>Shop</a:t></a:r>"#,
+    )));
+    let [line] = &read[..] else { panic!("{read:?}") };
+    assert_eq!(
+        line.kept,
+        [
+            "another alignment",
+            "line spacing in points",
+            "numbers of the kind alphaLcPeriod"
+        ]
+    );
+    assert_eq!((line.format.space_after, line.format.line_spacing), (Some(0.0), None));
+    let told: Vec<(&str, String)> = line.pieces.iter().map(|p| (&*p.text, p.kept.join(", "))).collect();
+    let want = [
+        ("Depot", "in capitals"),
+        ("2", "raised"),
+        ("Lamp ", ""),
+        ("\u{f06e}\u{f06e}\u{f06e}", ""),
+        ("\u{f0fc}", ""),
+        ("3", "a field"),
+        ("Shop", "500 pt, a gradient for its colour"),
+    ];
+    assert_eq!(told, want.map(|(text, kept)| (text, kept.to_owned())));
+    assert_eq!(line.pieces[0].format.bold, Some(false));
+    let symbols: Vec<bool> = line.pieces.iter().map(|p| p.format.symbol.is_some()).collect();
+    assert_eq!(symbols, [false, false, false, true, true, false, false]);
+    let colour = line.pieces[3].format.colour.as_ref().unwrap();
+    assert_eq!(
+        (colour.value(), colour.modifiers()),
+        ("tx1", &[("lumMod", Some(75_000))][..])
+    );
+}
+
+/// A link to a slide, which a spec cannot state, stays on words that all stay, also beside a stated
+/// address; not on new ones.
+#[test]
+fn a_link_within_the_deck_stays_on_its_words() {
+    let old = parsed(
+        r#"<a:p><a:r><a:rPr/><a:t>See </a:t></a:r><a:r><a:rPr><a:hlinkClick r:id="rId4" action="ppaction://hlinksldjump"/></a:rPr><a:t>the depots</a:t></a:r><a:r><a:rPr/><a:t> or </a:t></a:r><a:r><a:rPr><a:hlinkClick r:id="rId5"/></a:rPr><a:t>the site</a:t></a:r></a:p>"#,
+    );
+    let mut spec = sent(&old);
+    let made = rewrite_body(&old, &NewText::Spec(&spec));
+    assert_eq!((shown(&made.body), made.told), (shown(&old), Vec::new()));
+    let depots = spec[0].pieces.iter_mut().find(|(text, _)| text == "the depots");
+    depots.unwrap().0 = "the shops".to_owned();
+    let made = written(&rewrite_body(&old, &NewText::Spec(&spec)).body);
+    assert!(!made.contains("rId4") && made.contains("rId5"), "{made}");
+}

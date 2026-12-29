@@ -34,6 +34,7 @@ fn run_on(arguments: Value, part: &str) -> Result<(Value, String), ToolError> {
     let edit = AddShapeEdit {
         slide: &args.slide,
         items: &args.items,
+        styles: args.styles.as_ref(),
         written: &[],
         language: "en-US",
         measuring: crate::checks::Measuring::at(crate::call::clock_at("2026-01-05T09:00:00Z"), repo_office()),
@@ -201,6 +202,7 @@ fn fitted(arguments: &Value) -> Result<(Value, String), ToolError> {
     let edit = AddShapeEdit {
         slide: &args.slide,
         items: &args.items,
+        styles: args.styles.as_ref(),
         written: &[],
         language: "en-US",
         measuring: crate::checks::Measuring::at(crate::call::clock_at("2026-01-05T09:00:00Z"), repo_office()),

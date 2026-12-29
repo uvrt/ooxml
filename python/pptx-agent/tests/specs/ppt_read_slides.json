@@ -1,5 +1,5 @@
 {
- "description": "Read slides with shape ids. outline: Markdown, each block under its shape id (escaped; never paste it back as text). geometry: each shape's kind, box, z-order, fill, line, adjustments and a freeform's path (as ppt_add_shape takes them), text, font sizes, bold, italic and drawn text colour with its source, symbols (symbol-font characters). compact: id, kind, box, fill, text size and colour, first words per shape. svg: an SVG per slide, data-id per shape. room: about how much text fits, before you write: characters and lines per target, and in a table what keeps a row's height.",
+ "description": "Read slides with shape ids. outline: Markdown, each block under its shape id (escaped; never paste it back as text). geometry: each shape's kind, box, z-order, fill, line, adjustments and a freeform's path (as ppt_add_shape takes them), text, font sizes, bold, italic and drawn text colour with its source, symbols (symbol-font characters). compact: id, kind, box, fill, text size and colour, first words per shape. svg: an SVG per slide, data-id per shape. room: about how much text fits, before you write: characters and lines per target, and in a table what keeps a row's height. write: the texts with their formats as ppt_set_text takes them (styles, items), to fill a copy of a page like this one: change the words and send it.",
  "input_schema": {
   "additionalProperties": false,
   "properties": {
@@ -14,7 +14,8 @@
      "geometry",
      "compact",
      "svg",
-     "room"
+     "room",
+     "write"
     ],
     "type": "string"
    },
@@ -34,7 +35,7 @@
     "type": "array"
    },
    "targets": {
-    "description": "room: shapes (256.5), cells (256.7/cell1,1) or columns (256.7/col2).",
+    "description": "room, write: shapes (256.5), cells (256.7/cell1,1) or columns (256.7/col2); write: notes (256/notes).",
     "items": {
      "type": "string"
     },

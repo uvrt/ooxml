@@ -36,6 +36,7 @@ the deck as PowerPoint will show it, with shape addresses:
 | `layout.empty_paragraphs` | `check` with `include: ["layout"]` | per text box or table cell (`at`), the empty paragraphs (no text but spaces, no break or field) between two paragraphs of text: blank lines used for spacing (`paragraphs`, 0-based as `/p1` counts). Leading and trailing ones are not listed. `fix` is the `ppt_set_text` call that writes the text back without them; the other paragraphs keep their formatting |
 | `validate` | every changing call, `check` | validation problems the call added (`new`) or removed (`fixed`) against the deck as opened |
 | `latin_symbols` | changing calls that touched shapes, `check` (with `fit`, the default) | runs set in a symbol font (Symbol, Wingdings 1-3, Webdings) as their latin font without `a:sym` (`at`, `face`, `text`, `as`: the Unicode the codes stand for). PowerPoint draws the symbols, so they are not counted as problems, but the text reads as letters and a font change turns them into letters. `fix` holds the `ppt_format_text` items (`symbol_font`) that write them as Insert Symbol does; if the text was meant as words, use `font: "theme"` |
+| `missing_characters` | `check` (with `fit`, the default); a changing call only what shows and should not | characters the text's font lacks, each once for a font (`at`: the first, `char`, `font`, `count`; `script`: one entry for all of that script), and what PowerPoint does instead (`powerpoint`, left out where not known). Where another font draws it that is a fact, not a problem, and it is not counted. U+2060 and U+FEFF do not keep a line whole in PowerPoint; U+2011 (looks like the hyphen) and U+2212 do, but a search for the plain character does not find them |
 | `missing_glyphs` | `render` | text the image leaves out because the renderer has no font for it (`face`, `script`, `sample`); the deck is unchanged and PowerPoint draws it (`missing_glyphs_note`): add a face that has the text to the session's `font_dirs` (the open faces, ooxml-fonts, come with ooxml-core) |
 | `unresolved` | `save_document` | the overflows, collisions, off-slide shapes and empty placeholders still in the deck when it was saved (the save goes ahead) |
 | copies follow a revised sample | `ppt_follow_sample` | the sample's design on every copy (found by what duplicated slides keep, or listed): boxes, shapes added or removed, fills, outlines, tables, text formatting; each copy's text, values, pictures and own colours, sizes and places kept; per copy what changed, what could not follow and why, new overflows; preview; one undo step |
@@ -209,6 +210,11 @@ mark, a placeholder's prompt -- lives on the slide master or a layout, not on th
   A revision made otherwise (PowerPoint's Duplicate Slide, a rebuilt slide) needs, once,
   `was: "s:256"`: the slide of the sample's deck the copies were made from. Name a filled copy as
   `sample` only to pass its values' sizes on too: they count as its revision.
+- **A page like a finished one takes two calls.** `ppt_read_slides` `detail: "write"` gives the page's texts
+  with every format, in the form `ppt_set_text` takes; one `batch` duplicates the slide and writes the
+  copy. Say so in your prompt where your users have example pages: without it, an agent finds out by
+  trying which words are bold and how large each line is. The system prompt has the sentence where all
+  four tools are sent.
 - **A slide from another open deck is `ppt_manage_slides import`** (`source_doc`, `slide`,
   `to`): it comes with its pictures, charts, SmartArt and notes (`notes` replaces them, as on
   a duplicate), on this deck's layout of the same name (`layout: "source"` copies a missing

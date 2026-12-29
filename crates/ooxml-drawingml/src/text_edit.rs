@@ -10,6 +10,8 @@
 //!
 //! A paragraph left without text keeps its format on its end, as PowerPoint keeps it.
 //!
+//! And a body read as a text spec states it ([`stated`]), to be sent back or written elsewhere.
+//!
 //! Must not: know what the body belongs to (a chart title, a slide shape), or word what is told of
 //! the new text ([`Told`]).
 
@@ -25,10 +27,12 @@ use std::ops::Range;
 use std::sync::Arc;
 
 pub use spec::SpecParagraph;
+pub use stated::{stated, Stated, StatedPiece, EQUATION};
 
 mod carry;
 mod look;
 mod spec;
+mod stated;
 
 /// A line break in a paragraph's text (`LINE_BREAK`).
 const LINE_BREAK: char = '\u{b}';

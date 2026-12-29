@@ -77,6 +77,17 @@ impl Field {
         self
     }
 
+    /// `numeric_text`: a number given as its text is read as it
+    /// ([`crate::schema::NumberNode::or_numeric`]).
+    #[must_use]
+    pub fn numeric_text(mut self) -> Self {
+        match &mut self.scalar().kind {
+            Kind::Integer(node) | Kind::Number(node) => node.or_numeric = true,
+            _ => self.misfit("numeric_text"),
+        }
+        self
+    }
+
     /// `minLength`.
     #[must_use]
     pub fn min_length(mut self, length: u64) -> Self {
