@@ -1,17 +1,40 @@
 //! Owns: how a reply says what the old text did not settle of texts written over it
 //! ([`ooxml_drawingml::text_edit::Told`]): a format only a guess placed, or none did; a link and
 //! bullets kept that a spec does not state. A few words for each target, the first [`NAMED`] of
-//! them, the others counted.
+//! them, the others counted. And how `ppt_set_text`'s reply begins ([`outcome`]): which targets it
+//! changed, and how many were so already.
 //!
 //! Must not: decide what is told.
 
+use crate::shapes::{nothing_changed, with_kept};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_drawingml::text_edit::Told;
+use ooxml_tools::unchanged::Judged;
+use ooxml_tools::Done;
 
 /// The targets (and paragraphs of one) a warning names.
 const NAMED: usize = 3;
 /// The most characters of a text it quotes.
 const QUOTED: usize = 30;
+
+/// The reply to a call that did what `judged` says. The targets that were so already are named beside
+/// others that changed; where all were, their number says it. Their slides are checked all the same: a
+/// text sent again may still run out of its box.
+pub(crate) fn outcome(judged: &Judged, batch: bool) -> Done {
+    let (changed, kept) = judged.split();
+    let mut done = if changed.is_empty() {
+        Done::new(nothing_changed(kept.len(), "target", batch))
+    } else {
+        let summary = format!("Set the text of {} target(s)", changed.len());
+        Done::new(with_kept(summary, kept.len()))
+    };
+    if !changed.is_empty() {
+        done.unchanged = judged.unchanged();
+    }
+    done.changed = changed;
+    done.checked = kept;
+    done
+}
 
 /// The warnings for `told`, each with its target's address: one for what is marked no more, one
 /// for the guesses, one for what a spec keeps.

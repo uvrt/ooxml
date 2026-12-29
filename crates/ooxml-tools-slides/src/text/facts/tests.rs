@@ -62,6 +62,7 @@ fn set(
         fits: false,
         measuring: crate::checks::Measuring::at(ooxml_slides_layout::fields::Clock::from_unix(0), repo_office()),
         language: "en-US",
+        judged: std::sync::Mutex::default(),
     };
     let mut working = Working::new(
         Deck::read(package.clone()).unwrap(),

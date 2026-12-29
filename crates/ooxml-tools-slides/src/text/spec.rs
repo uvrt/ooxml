@@ -20,9 +20,12 @@ use crate::edit::Working;
 use ooxml_colour::spec::{self, ColourSpec, SpecError, DECK_SCHEMES};
 use ooxml_drawingml::text_edit::{rewrite_body, NewText, SpecParagraph, Told};
 use ooxml_drawingml::text_format::{format_frame, AutofitMode, BulletFormat, FrameFormat, ParagraphFormat, RunFormat};
+use ooxml_tools::unchanged::Judged;
 use ooxml_tools::{Refusal, ToolError, WayOut};
 use ooxml_xml::owned::Owned;
+use ooxml_xml::Tree;
 use serde_json::Value;
+use std::sync::Arc;
 
 /// EMU per point.
 const EMU_PER_POINT: f64 = 12_700.0;
@@ -244,24 +247,56 @@ fn frame_format(frame: &TextFrame) -> FrameFormat {
     }
 }
 
-/// `text`, or the paragraphs `spec` states, written on `place`, then its frame; what is told of them.
+/// What an item wrote.
+pub(crate) struct Wrote {
+    /// What is told of its text.
+    pub told: Vec<Told>,
+    /// Whether its text changed.
+    pub text: bool,
+    /// Whether its frame did, where it states one.
+    pub frame: Option<bool>,
+}
+
+impl Wrote {
+    /// `judged` told what changed of `target`; `more`: what goes with its text did. Whether anything.
+    pub(crate) fn note(&self, judged: &mut Judged, target: &str, more: bool) -> bool {
+        judged.note(target, "text", self.text || more);
+        if let Some(frame) = self.frame {
+            judged.note(target, "frame", frame);
+        }
+        self.text || more || self.frame == Some(true)
+    }
+}
+
+/// `text`, or the paragraphs `spec` states, written on `place` where they are not there yet, then its
+/// frame; what they changed.
 ///
 /// # Errors
 /// As [`Working::tree`].
-pub(crate) fn write_spec(
-    working: &mut Working,
-    place: Place<'_>,
-    text: &str,
-    spec: &Spec,
-) -> Result<Vec<Told>, ToolError> {
+pub(crate) fn write_spec(working: &mut Working, place: Place<'_>, text: &str, spec: &Spec) -> Result<Wrote, ToolError> {
+    let part = part_of(&place);
+    // (a part nothing is written in keeps its tree)
+    let first = working.tree(part)?;
+    let told = if is_there(working, &place, text, spec)? {
+        Vec::new()
+    } else {
+        write_words(working, place, text, spec)?
+    };
+    let then = working.tree(part)?;
+    frame_pass(working, place, &spec.frame)?;
+    let last = working.tree(part)?;
+    let same = |a: &Tree, b: &Tree| Arc::ptr_eq(a.root(), b.root());
+    Ok(Wrote {
+        told,
+        text: !same(&first, &then),
+        frame: (!spec.frame.is_empty()).then(|| !same(&then, &last)),
+    })
+}
+
+/// [`write_spec`]'s text; what is told of it.
+fn write_words(working: &mut Working, place: Place<'_>, text: &str, spec: &Spec) -> Result<Vec<Told>, ToolError> {
     if !spec.has_paragraphs() {
-        let made = rewrite(working, place, &NewText::Plain(text))?;
-        frame_pass(working, place, &spec.frame)?;
-        return Ok(made.told);
-    }
-    if is_there(working, &place, spec)? {
-        frame_pass(working, place, &spec.frame)?;
-        return Ok(Vec::new());
+        return Ok(rewrite(working, place, &NewText::Plain(text))?.told);
     }
     let part = part_of(&place);
     // each run's link related in run order, as 0.1's runs link one by one
@@ -285,7 +320,6 @@ pub(crate) fn write_spec(
     for index in made.bullets {
         char_bullets(working, place, Scope::Paragraph(index))?;
     }
-    frame_pass(working, place, &spec.frame)?;
     Ok(made.told)
 }
 

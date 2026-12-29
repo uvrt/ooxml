@@ -47,6 +47,7 @@ fn run(items: &[Item], fits: bool) -> (Value, Vec<(String, ooxml_xml::Tree)>) {
         fits,
         measuring: crate::checks::Measuring::at(ooxml_slides_layout::fields::Clock::from_unix(0), repo_office()),
         language: "en-US",
+        judged: Mutex::default(),
     };
     let out = edit.prepare(&mut working).unwrap();
     (out, working.finish(crate::recorder::still()).unwrap().trees())
@@ -92,6 +93,7 @@ fn a_cell_is_written_keeping_its_formatting_and_the_table_stamped() {
         fits: true,
         measuring: crate::checks::Measuring::at(ooxml_slides_layout::fields::Clock::from_unix(0), repo_office()),
         language: "en-US",
+        judged: Mutex::default(),
     };
     // a cell gets no fit of its own (0.1's `_fit_of` fits shapes only), its row its height
     let told = edit.prepare(&mut working).unwrap();
@@ -191,15 +193,16 @@ fn a_shape_emptied_still_gets_its_fit() {
     );
 }
 
+/// 0.1 stamped the shape all the same (decision set-text-already-so-2026-12-29); its fit is told as before.
 #[test]
-fn the_same_text_writes_only_the_stamp() {
-    let before = deck();
-    let tree = before.package().tree(SLIDE).unwrap().unwrap();
-    let (_, parts) = run(&[made("256.2", "md-pptx サンプル")], false);
-    let written = xml(&parts[0].1);
-    assert!(written.contains("md-pptx サンプル"));
-    assert!(written.contains(r#"val="2"/></a:ext>"#), "stamped: {written}");
-    assert_ne!(xml(&tree), written);
+fn the_same_text_writes_nothing() {
+    let (out, parts) = run(&[made("256.2", "md-pptx サンプル")], true);
+    assert_eq!((&out["fits"]["256.2"]["fits"], parts.len()), (&json!(true), 0), "{out}");
+    let (_, parts) = run(&[made("256.2", "md-pptx")], false);
+    assert!(
+        xml(&parts[0].1).contains(r#"val="2"/></a:ext>"#),
+        "stamped where it is written"
+    );
 }
 
 #[test]
@@ -327,6 +330,7 @@ fn run_on(package: &Package, items: &[Item]) -> (Value, crate::edit::Writes) {
         fits: true,
         measuring: crate::checks::Measuring::at(ooxml_slides_layout::fields::Clock::from_unix(0), repo_office()),
         language: "en-US",
+        judged: Mutex::default(),
     };
     let out = edit.prepare(&mut working).unwrap();
     (out, working.finish(crate::recorder::still()).unwrap())
@@ -660,6 +664,7 @@ fn an_item_that_states_what_is_there_writes_nothing() {
             fits: false,
             measuring: crate::checks::Measuring::at(ooxml_slides_layout::fields::Clock::from_unix(0), repo_office()),
             language: "en-US",
+            judged: Mutex::default(),
         };
         let mut working = Working::new(deck, SeenIds::opened(package), repo_office_tables());
         edit.prepare(&mut working).unwrap();

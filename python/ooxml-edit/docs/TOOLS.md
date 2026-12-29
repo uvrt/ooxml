@@ -87,7 +87,8 @@ Calls on one document run one at a time in the order the model emitted them; cal
 different documents run concurrently. A mutating call is one undo step, and a failed one
 changes nothing. A deck call whose targets already had every value given is no step either: `changed`
 is empty, `unchanged` lists the targets by the properties (`[{"set": ["fill"], "targets": [...]}]`),
-and the summary says no undo step was made.
+and the summary says no undo step was made. `ppt_set_text` gives only their number there, and names them
+where others of the call changed.
 
 **Reads of the committed version (round 45, R64, 0.97.0).** The host keeps each document as
 versions. A reading call -- `check`, `render`, a read tool, a `read_batch` -- works on the

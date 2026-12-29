@@ -201,6 +201,68 @@ fn an_item_sent_back_writes_nothing() {
     assert!(saved == save(&s), "the deck is as it was");
 }
 
+/// The reply says what was written: nothing, or which items were so already; those have changed no row.
+#[test]
+fn items_that_are_so_already_are_said_to_be() {
+    let s = session(DECK);
+    let table = page(&s);
+    let data = read(&s, json!({"targets": [table]}))["data"].clone();
+    let again = set(&s, sent(&data));
+    let said = "Nothing changed: 8 target(s) already have what was given; no undo step was made";
+    assert_eq!(
+        (&again["summary"], &again["changed"]),
+        (&json!(said), &json!([])),
+        "{again}"
+    );
+    assert_eq!(
+        (again.get("unchanged"), &again["data"]),
+        (None, &json!({"fits": {}})),
+        "{again}"
+    );
+    // (its slide is checked: a text sent again may still run out of its box)
+    assert_eq!(again["checks"]["slides"], json!(["s:257"]), "{again}");
+    let version = again["version"].clone();
+
+    // two of eight, and a text alone as one of them
+    let mut two = sent(&data);
+    two["items"][1] = json!({"target": two["items"][1]["target"], "text": "Four lamps"});
+    two["items"][4]["paragraphs"][0]["text"] = json!("New keys");
+    let reply = set(&s, two.clone());
+    assert_eq!(
+        reply["summary"],
+        json!("Set the text of 2 target(s); 6 already had what was given")
+    );
+    assert_eq!(
+        reply["changed"],
+        json!([two["items"][1]["target"], two["items"][4]["target"]])
+    );
+    let kept: Vec<&Value> = [0, 2, 3, 5, 6, 7].iter().map(|n| &two["items"][*n]["target"]).collect();
+    assert_eq!(
+        reply["unchanged"],
+        json!([{"set": ["text"], "targets": kept}]),
+        "{reply}"
+    );
+    assert_ne!(reply["version"], version);
+
+    // the same plain text; then its frame alone
+    let target = &two["items"][1]["target"];
+    let plain = json!({"doc": "d1", "items": [{"target": target, "text": "Four lamps"}]});
+    assert_eq!(set(&s, plain.clone())["version"], reply["version"]);
+    let mut framed = plain.clone();
+    framed["items"][0]["frame"] = json!({"anchor": "bottom"});
+    let reply = set(&s, framed.clone());
+    assert_eq!(
+        reply["unchanged"],
+        json!([{"set": ["text"], "targets": [target]}]),
+        "{reply}"
+    );
+    assert_eq!(reply["changed"], json!([target]));
+    assert_eq!(set(&s, framed)["changed"], json!([]));
+
+    let batch = json!({"ops": [{"tool": "ppt_set_text", "arguments": plain}]});
+    assert_eq!(call(&s, "batch", batch)["data"]["unchanged"], json!([0]));
+}
+
 /// A slide gives its texts, names the empty places and who writes the others; a target gets what it
 /// names. (The deck's own slides are empty: what is on the page is put there.)
 #[test]

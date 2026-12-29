@@ -110,7 +110,7 @@ impl Spot {
 
     /// The target's text was written (`before`, the whole text it had): the facts `placed`
     /// (each with its offset in the target's text) kept, beside what the edit left of the
-    /// old ones (0.1's `Spot.written`).
+    /// old ones (0.1's `Spot.written`); whether that changed the record.
     ///
     /// # Errors
     /// As [`Working::tree`]; a tags part that cannot be written, as an internal error.
@@ -119,16 +119,17 @@ impl Spot {
         working: &mut Working,
         before: Option<&str>,
         placed: &[(usize, &Written)],
-    ) -> Result<(), ToolError> {
+    ) -> Result<bool, ToolError> {
         let (Some(before), Some(after)) = (before, self.text(working)?) else {
-            return Ok(());
+            return Ok(false);
         };
         let new = facts_at(&after, placed);
         let kept = self.record(working, FACTS_TAG)?;
-        if let Some(record) = facts_written(kept.as_ref(), self.cell, before, &after, &new) {
+        let record = facts_written(kept.as_ref(), self.cell, before, &after, &new).filter(|record| *record != kept);
+        if let Some(record) = &record {
             self.store(working, FACTS_TAG, record.as_ref())?;
         }
-        Ok(())
+        Ok(record.is_some())
     }
 
     /// The record the tag `name` of the shape holds; `None` where it holds none (or an

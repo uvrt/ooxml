@@ -255,7 +255,7 @@ impl AddShapeEdit<'_> {
     ) -> Result<(), ToolError> {
         write_item_text(working, found, item, text, paragraphs)?;
         let placed = placed(self.written, field, paragraphs);
-        Spot::of(found, None).written(working, Some(""), &placed)
+        Spot::of(found, None).written(working, Some(""), &placed).map(drop)
     }
 }
 
