@@ -57,9 +57,6 @@ const NEAR_WRAP_NOTE: &str = "near_wrap: a line has under 0.16 pt to spare; Powe
 const EMPTY_PLACEHOLDERS_NOTE: &str = "empty_placeholders: PowerPoint shows 'Click to add ...' in an empty one while editing (a whitespace-only one shows a stray bullet, in the export too); fill them or delete them (ppt_manage_slides delete_empty_placeholders)";
 const OVERRIDES_NOTE: &str = "overrides: a placeholder's text whose slide sets a size other than the one its layout (or master) gives: set is the slide's, layout the inherited, unscaled; levels when its levels differ. A fact, not a fault: like slides drift where some set it and some inherit. Each fix is a ppt_format_text item: size 0 removes every size the shape sets, so the layout's apply";
 const CHART_TITLE_FONT_NOTE: &str = "chart_title_font: chart title states no font: PowerPoint draws it in Arial 18 pt (at its own size where it states one), not the theme's font. Run each fix (edit_chart): font +mn-lt is the theme's body font; bold false, or PowerPoint draws the restyled title bold; size 18.62 is what edit_chart add writes for a new title, given where the title states none";
-const ROW_SLACK_NOTE: &str = "row_slack: table rows stored taller than their text (h, a minimum PowerPoint keeps when text gets shorter: rows copied from a sample keep its height), so gaps differ row to row; fix is the call that sets them to their text's height. Ignore if the heights are meant";
-/// At most this many rows listed per table in `row_slack`; `more` counts the rest.
-const ROW_SLACK_ROWS: usize = 10;
 const SMALL_TABLE_NOTE: &str = "A table is one entry: how many cells are below its min, the smallest size and where it comes from; format the cells (<table>/cell1,1).";
 const SMALL_CHART_NOTE: &str =
     "A chart is one entry, each part's smallest size: edit_chart set_text_style with that part and style.size.";
@@ -848,7 +845,7 @@ impl Facts {
         self.hidden.extend(measured.hidden.iter().cloned());
         let id = |path: &[usize]| measured.id(path);
         for table in &measured.slack {
-            self.slack.push(row_slack_json(id(&table.path), table));
+            self.slack.push(row_slack::entry(id(&table.path), table));
         }
         for placeholder in &measured.empty {
             let mut entry = Map::new();
@@ -976,10 +973,7 @@ impl Facts {
             out.insert("chart_title_font".into(), Value::Array(self.titles));
             out.insert("chart_title_font_note".into(), Value::from(CHART_TITLE_FONT_NOTE));
         }
-        if !self.slack.is_empty() {
-            out.insert("row_slack".into(), Value::Array(self.slack));
-            out.insert("row_slack_note".into(), Value::from(ROW_SLACK_NOTE));
-        }
+        row_slack::list(self.slack, out);
         hidden_lines::list(self.hidden, out);
         if !self.overrides.is_empty() {
             out.insert("overrides".into(), Value::from(size_overrides_json(&self.overrides)));
@@ -1027,35 +1021,6 @@ impl Facts {
     }
 }
 
-/// `row_slack`'s entry for a table (0.1's `row_slack_json`): its rows stored taller than their
-/// text, points, at most [`ROW_SLACK_ROWS`], and the `fit_rows` call that fits them.
-fn row_slack_json(shape: Value, table: &RowSlack) -> Value {
-    let rows: Vec<Value> = table
-        .rows
-        .iter()
-        .take(ROW_SLACK_ROWS)
-        .map(|(row, stored, text)| {
-            let mut entry = Map::new();
-            entry.insert("row".into(), Value::from(*row));
-            entry.insert("h".into(), pt(*stored));
-            entry.insert("text".into(), pt(*text));
-            Value::Object(entry)
-        })
-        .collect();
-    let mut fix = Map::new();
-    fix.insert("tool".into(), Value::from("ppt_edit_table"));
-    fix.insert("target".into(), shape.clone());
-    fix.insert("action".into(), Value::from("fit_rows"));
-    let mut entry = Map::new();
-    entry.insert("shape".into(), shape);
-    entry.insert("rows".into(), Value::from(rows));
-    entry.insert("fix".into(), Value::Object(fix));
-    if table.rows.len() > ROW_SLACK_ROWS {
-        entry.insert("more".into(), Value::from(table.rows.len() - ROW_SLACK_ROWS));
-    }
-    Value::Object(entry)
-}
-
 pub use told::Told;
 
 mod broken;
@@ -1069,6 +1034,7 @@ mod hidden_lines;
 mod layout;
 mod no_bold;
 pub(crate) mod room;
+mod row_slack;
 mod text_facts;
 mod told;
 pub(crate) mod typefaces;
