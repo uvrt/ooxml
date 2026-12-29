@@ -29,10 +29,10 @@ pub use justify::{Justify, Spread};
 use line_box::{LineBox, LineBoxes};
 pub use metrics::LineHeights;
 use metrics::{
-    default_font_size, default_line_ratio, estimate_height, estimate_height_telling, first_ascent, hyphenated,
-    line_descent, line_font_size, line_height_px, line_natural_height, line_starts, paragraph_descent,
-    paragraph_natural_height, run_properties, setting, shrink_to_fit, size_or, spacing_px, stored_autofit,
-    wrap_paragraph, ParagraphTabs, Wrapping,
+    default_font_size, default_line_ratio, estimate_height, estimate_height_telling, first_ascent,
+    first_line_whitespace, height_of_lines, hyphenated, line_descent, line_font_size, line_height_px,
+    line_natural_height, line_starts, paragraph_descent, paragraph_natural_height, run_properties, setting,
+    shrink_to_fit, size_or, spacing_px, stored_autofit, wrap_paragraph, ParagraphTabs, Wrapping,
 };
 use ooxml_text::{BrokenWord, DrawSegment, DrawingMeasure, LineWidths, TabStops, WordBreaks};
 use std::borrow::Cow;
@@ -747,6 +747,7 @@ fn column(
         share: props.line_share,
         m,
         lines: Vec::new(),
+        heights: Vec::new(),
         pictures: Vec::new(),
         baseline: 0.0,
         first_line: true,
@@ -756,7 +757,10 @@ fn column(
     for (index, paragraph) in range.clone().zip(paragraphs) {
         previous_after = flow.paragraph(index, paragraph, previous_after, counters);
     }
-    let total = estimate_height(paragraphs, default, wraps, text_width, (reduction, scale), wrapping, m);
+    let mut heights = std::mem::take(&mut flow.heights).into_iter();
+    let total = height_of_lines(paragraphs, default, (reduction, scale), m, |_, _, _| {
+        heights.next().unwrap_or_default()
+    });
     let anchor = justify::vertical_anchor(&props.anchor, rules.justify);
     let mut y_start = d.block_top(anchor, total, rules.anchor_room);
     y_start += match (rules.line_heights, flow.lines.first()) {
@@ -814,42 +818,13 @@ struct Flow<'m> {
     share: LineShare,
     m: &'m dyn DrawingMeasure,
     lines: Vec<LaidLine>,
+    /// Each paragraph's lines' natural heights, points, as the text's height counts them.
+    heights: Vec<Vec<f64>>,
     pictures: Vec<PictureBullet>,
     baseline: f64,
     first_line: bool,
     /// What the line before goes below its baseline, px.
     above: f64,
-}
-
-/// A paragraph's first line as white space is text to PowerPoint: its runs' text up to the
-/// first line break (an empty segment of the run that breaks where nothing comes before).
-fn first_line_whitespace(paragraph: &Paragraph) -> Vec<Segment> {
-    let mut out = Vec::new();
-    for (run, r) in paragraph.runs.iter().enumerate() {
-        if r.text.is_empty() {
-            continue;
-        }
-        let (head, newline) = match r.text.split_once('\n') {
-            Some((head, _)) => (head, true),
-            None => (r.text.as_str(), false),
-        };
-        if !head.is_empty() {
-            out.push(Segment {
-                run,
-                text: head.to_owned(),
-            });
-        }
-        if newline {
-            if out.is_empty() {
-                out.push(Segment {
-                    run,
-                    text: String::new(),
-                });
-            }
-            break;
-        }
-    }
-    out
 }
 
 /// A line's advance, px: each segment's text measured whole at its run's size (`size *
@@ -1006,6 +981,7 @@ impl Flow<'_> {
         );
         let gap = previous_after + spacing_px(props.space_before, natural);
         if !has_text {
+            self.heights.push(vec![natural]);
             let (height, descent) = match self.boxes(paragraph) {
                 Some(boxes) => self.stand(paragraph, boxes.empty(natural)),
                 None => (
@@ -1021,14 +997,14 @@ impl Flow<'_> {
                 (LineContent::Blank, None),
             );
         } else if self.wraps {
-            self.wrapped(index, paragraph, &place, gap);
+            self.wrapped((index, natural), paragraph, &place, gap);
         } else {
-            self.unwrapped(index, paragraph, &place, gap);
+            self.unwrapped((index, natural), paragraph, &place, gap);
         }
         spacing_px(props.space_after, natural)
     }
 
-    fn wrapped(&mut self, index: usize, paragraph: &Paragraph, place: &Place, gap: f64) {
+    fn wrapped(&mut self, (index, natural): (usize, f64), paragraph: &Paragraph, place: &Place, gap: f64) {
         let m = self.m;
         let sizes = self.sizes;
         let wrapping = Wrapping {
@@ -1044,6 +1020,10 @@ impl Flow<'_> {
             m,
         );
         let boxes = self.boxes(paragraph).map(|boxes| boxes.wrapped(&wrapped));
+        self.heights.push(match &boxes {
+            Some(boxes) => boxes.iter().map(|line| line.height).collect(),
+            None => vec![natural; wrapped.lines.len()],
+        });
         if self.rules.blank_paragraphs == BlankParagraphs::Text {
             if let Some(first) = wrapped.lines.first_mut().filter(|l| l.is_empty()) {
                 *first = first_line_whitespace(paragraph);
@@ -1140,10 +1120,12 @@ impl Flow<'_> {
         });
     }
 
-    fn unwrapped(&mut self, index: usize, paragraph: &Paragraph, place: &Place, gap: f64) {
+    fn unwrapped(&mut self, (index, natural): (usize, f64), paragraph: &Paragraph, place: &Place, gap: f64) {
         let sizes = self.sizes;
-        let (height, descent) = match self.boxes(paragraph) {
-            Some(boxes) => self.stand(paragraph, boxes.single()),
+        let own = self.boxes(paragraph).map(|boxes| boxes.single());
+        self.heights.push(vec![own.map_or(natural, |line| line.height)]);
+        let (height, descent) = match own {
+            Some(line) => self.stand(paragraph, line),
             None => self.tallest(paragraph, run_properties(paragraph)),
         };
         let dy = self.dy(height, descent, gap);

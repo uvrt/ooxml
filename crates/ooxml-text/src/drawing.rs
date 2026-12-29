@@ -36,6 +36,7 @@
 //! set, [`Setting`]), or find a face (it reads widths through [`DrawingMeasure`]).
 
 mod no_break;
+mod places;
 
 use crate::breaks::Line;
 use crate::fill::{fill_line, LineRules, Placement};
@@ -43,6 +44,7 @@ use crate::script::{breaks_inside_words, clusters, is_cjk, kinsoku_allows, Hangi
 use crate::setting::{letters, whole_eighths, Setting};
 use no_break::{join_spaces, NO_BREAK_SPACE};
 use ooxml_base::Style;
+pub use places::Places;
 
 /// A sliver of tolerance on the available width, as a ratio of it.
 pub const WRAP_TOLERANCE_RATIO: f64 = 1e-6;
@@ -59,16 +61,6 @@ pub struct Faces<'a> {
     /// The symbol face (`a:sym`): its private-use characters' face
     /// ([`crate::script::is_private_use`]).
     pub symbol: Option<&'a str>,
-}
-
-/// Whose advances [`DrawingMeasure::starts`] adds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Whose {
-    /// The layout's: whole eighths of a point.
-    Layout,
-    /// Those of a viewer that lets the text flow in the same face: the face's own, and its OpenType
-    /// kerning, which can differ from the kerning the layout counts.
-    Viewer,
 }
 
 /// What DrawingML's layout asks of a text measure, pixels.
@@ -91,25 +83,13 @@ pub trait DrawingMeasure: Send + Sync {
             .sum()
     }
 
-    /// Where each cluster of `text`, set as a slide's, starts, px from its start, the kerning before
-    /// it counted where `kerned`, and last where the text ends: as `whose` has it.
-    fn starts(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>, kerned: bool, whose: Whose) -> Vec<f64> {
-        let (mut at, mut previous) = (0.0, None);
-        let mut out = Vec::new();
-        for cluster in clusters(text) {
-            if let Some(before) = previous.filter(|_| kerned) {
-                at += self.kern_between(before, cluster, size_pt, style, faces);
-            }
-            out.push(at);
-            let advance = self.width(cluster, size_pt, style, faces);
-            at += match whose {
-                Whose::Layout => whole_eighths(advance),
-                Whose::Viewer => advance,
-            };
-            previous = Some(cluster);
-        }
-        out.push(at);
-        out
+    /// Where each cluster of `text`, set as a slide's, starts: laid out, and flowing in a viewer;
+    /// `kerned`: the layout counts the kerning between them.
+    fn places(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>, kerned: bool) -> Places {
+        places::by_cluster(text, kerned, &|left, right| match left {
+            Some(left) => self.kern_between(left, right, size_pt, style, faces),
+            None => self.width(right, size_pt, style, faces),
+        })
     }
 
     /// What kerning takes off the join of `left`'s last character and `right`'s first, px.

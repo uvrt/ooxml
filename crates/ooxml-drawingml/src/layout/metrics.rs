@@ -106,6 +106,37 @@ impl LineHeights {
     }
 }
 
+/// A paragraph's first line as white space is text to PowerPoint: its runs' text up to the
+/// first line break (an empty segment of the run that breaks where nothing comes before).
+pub(super) fn first_line_whitespace(paragraph: &Paragraph) -> Vec<DrawSegment> {
+    let mut out = Vec::new();
+    for (run, r) in paragraph.runs.iter().enumerate() {
+        if r.text.is_empty() {
+            continue;
+        }
+        let (head, newline) = match r.text.split_once('\n') {
+            Some((head, _)) => (head, true),
+            None => (r.text.as_str(), false),
+        };
+        if !head.is_empty() {
+            out.push(DrawSegment {
+                run,
+                text: head.to_owned(),
+            });
+        }
+        if newline {
+            if out.is_empty() {
+                out.push(DrawSegment {
+                    run,
+                    text: String::new(),
+                });
+            }
+            break;
+        }
+    }
+    out
+}
+
 /// `segments`, of a line that ends after a soft hyphen, as they are drawn: a hyphen in its place.
 pub fn hyphenated(segments: &[DrawSegment]) -> Vec<DrawSegment> {
     let mut shown = segments.to_vec();
@@ -453,36 +484,50 @@ pub fn estimate_height_telling(
     m: &dyn DrawingMeasure,
     broken: &mut Vec<(usize, BrokenWord)>,
 ) -> f64 {
-    let (reduction, scale) = spacing;
-    let mut total = 0.0;
-    let ratio = default_line_ratio(paragraphs, m);
-    let mut previous_after = 0.0;
-    let scaled_default = default * scale;
-    for (index, paragraph) in paragraphs.iter().enumerate() {
+    let (_, scale) = spacing;
+    height_of_lines(paragraphs, default, spacing, m, |index, paragraph, natural| {
         let has_text = paragraph.runs.iter().any(|r| !r.text.is_empty());
-        let natural = paragraph_natural_height(paragraph, default, scale, ratio, m);
-        let boxes = LineBoxes {
+        let boxes = || LineBoxes {
             paragraph,
             default,
             scale,
             share: LineShare::default(), // (a line is as high whatever its share)
             measure: m,
         };
-        let mut lines = vec![match wrapping.rules.line_heights {
-            LineHeights::Own if has_text && !wraps => boxes.single().height,
-            _ => natural,
-        }];
-        if wraps && has_text {
-            let starts = line_starts(paragraph, width, wrapping.rules.first_line);
-            let wrapped = wrap_paragraph(paragraph, starts, wrapping, scaled_default, scale, m);
-            lines = match wrapping.rules.line_heights {
-                LineHeights::Paragraph => vec![natural; wrapped.lines.len()],
-                LineHeights::Own => boxes.wrapped(&wrapped).iter().map(|line| line.height).collect(),
-            };
-            broken.extend(wrapped.broken.into_iter().map(|(_, word)| (index, word)));
+        if !(wraps && has_text) {
+            return vec![match wrapping.rules.line_heights {
+                LineHeights::Own if has_text => boxes().single().height,
+                _ => natural,
+            }];
         }
+        let starts = line_starts(paragraph, width, wrapping.rules.first_line);
+        let wrapped = wrap_paragraph(paragraph, starts, wrapping, default * scale, scale, m);
+        let lines = match wrapping.rules.line_heights {
+            LineHeights::Paragraph => vec![natural; wrapped.lines.len()],
+            LineHeights::Own => boxes().wrapped(&wrapped).iter().map(|line| line.height).collect(),
+        };
+        broken.extend(wrapped.broken.into_iter().map(|(_, word)| (index, word)));
+        lines
+    })
+}
+
+/// The height `paragraphs` take, px, each on the lines whose natural heights `lines` gives for it, from
+/// its index and its own ([`paragraph_natural_height`]): [`estimate_height`] of paragraphs that are
+/// broken into lines already.
+pub(super) fn height_of_lines(
+    paragraphs: &[Paragraph],
+    default: f64,
+    (reduction, scale): (f64, f64),
+    m: &dyn DrawingMeasure,
+    mut lines: impl FnMut(usize, &Paragraph, f64) -> Vec<f64>,
+) -> f64 {
+    let mut total = 0.0;
+    let ratio = default_line_ratio(paragraphs, m);
+    let mut previous_after = 0.0;
+    for (index, paragraph) in paragraphs.iter().enumerate() {
+        let natural = paragraph_natural_height(paragraph, default, scale, ratio, m);
         // (lines alike multiplied, not added one by one: a sum rounds at each step)
-        for alike in lines.chunk_by(|a, b| a == b) {
+        for alike in lines(index, paragraph, natural).chunk_by(|a, b| a == b) {
             let height = alike
                 .first()
                 .map_or(0.0, |line| line_height_px(paragraph, *line, reduction));
