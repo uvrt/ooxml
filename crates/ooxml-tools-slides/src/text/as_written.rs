@@ -7,6 +7,7 @@
 //! Must not: write a text, name a format for a reply, or resolve what the place gives.
 
 use super::cells::table_of;
+use super::facts::body_text;
 use super::holder::{cell_text_body, Place};
 use super::links::part_of;
 use super::spec::Spec;
@@ -20,6 +21,7 @@ use ooxml_drawingml::text_format::BulletFormat;
 use ooxml_opc::Relationships;
 use ooxml_slides::new_parts::notes;
 use ooxml_slides::reshape::shape_at;
+use ooxml_slides::PartKind;
 use ooxml_tools::ToolError;
 use ooxml_xml::view::child;
 use ooxml_xml::Element;
@@ -167,12 +169,16 @@ fn colour_said(colour: &ColourSpec) -> String {
     out
 }
 
-/// Whether `spec` states the text `place` has now, as it is read: then there is nothing to write.
+/// Whether `place` has the plain `text`, or what `spec` states, now: then there is nothing to write. A
+/// layout's text is always written, which marks it as its placeholder's prompt.
 ///
 /// # Errors
 /// As [`Working::tree`].
-pub(crate) fn is_there(working: &mut Working, place: &Place<'_>, spec: &Spec) -> Result<bool, ToolError> {
+pub(crate) fn is_there(working: &mut Working, place: &Place<'_>, text: &str, spec: &Spec) -> Result<bool, ToolError> {
     let part = part_of(place);
+    if working.deck().kind_of(part) == Some(PartKind::Layout) {
+        return Ok(false);
+    }
     if let Place::Shape { found, .. } = place {
         working.reads_shape(part, &found.local);
     }
@@ -192,6 +198,9 @@ pub(crate) fn is_there(working: &mut Working, place: &Place<'_>, spec: &Spec) ->
     let Some(body) = body else {
         return Ok(false);
     };
+    if !spec.has_paragraphs() {
+        return Ok(body_text(Some(&body)) == text);
+    }
     let lines = stated(&body);
     let mut pieces = lines.iter().flat_map(|line| &line.pieces);
     let links = if pieces.any(|piece| piece.format.hyperlink.is_some()) {

@@ -1,0 +1,1 @@
+- `ppt_set_text` lists only the targets it changed, and names those that were so already (see pptx-agent).

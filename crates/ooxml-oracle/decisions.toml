@@ -539,6 +539,10 @@ id = "set-cells-format-way-out-2026-12-06"
 reason = "xlsx_set_cells' format given without a date is refused with the call that gives one (rule 2); main's E5-1b ruling"
 
 [[decision]]
+id = "set-text-already-so-2026-12-29"
+reason = "ppt_set_text says what it wrote: an item whose text (and frame) are there already is in neither changed nor the number of the summary, it is told as ppt_set_shape and ppt_format_text tell theirs (unchanged, by target; where all are so, their number in the summary alone), and gets no check, fit or row_changes; a call of such items alone makes no version and no undo step. A plain text equal to the one there is such an item; a layout's text is still written, which marks it as a prompt. 0.1 listed every target; round 84, lane write, main's ruling"
+
+[[decision]]
 id = "shape-angles-2026-12-24"
 reason = "an adjustment of ppt_add_shape and ppt_set_shape takes unit: degrees for an angle, raw (as without it) for the file's own number, now up to a full turn in 60000ths of a degree either way where 1,000,000 was the most and a quarter circle was refused; which adjustments are angles, and the range a preset pins one to, are worked out from its guides (ooxml-drawingml's adjustments); a value outside that range is written with a warning, an angle left at its default is named; ppt_read_slides geometry gives a preset's stated adjustments in the form the tools take; production round 78, main's approval"
 

@@ -25,24 +25,26 @@ use crate::read::markdown::escape_warning;
 use crate::read::sheet::Sheet as Shapes;
 use facts::{forget_cells, placed, Spot};
 use holder::Place;
+pub(crate) use notes_page::{notes_made, notes_page, notes_text, write_notes};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_drawingml::read::text::paragraph_text;
 use ooxml_drawingml::text_edit::{rewrite_body, NewText, Told};
 use ooxml_drawingml::text_format::{cell_body, first_apart, format_run, paragraph_places, run_places};
 use ooxml_drawingml::text_format::{RunFormat, SymbolFace};
 use ooxml_fonts::OfficeTables;
-use ooxml_slides::new_parts::{default_language, notes};
+use ooxml_slides::new_parts::notes;
 use ooxml_slides::reshape::with_shape;
 use ooxml_slides::{Deck, PartKind, ShapeId, Sheet};
 use ooxml_tools::news::News;
+use ooxml_tools::unchanged::Judged;
 use ooxml_tools::written::Written;
-use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
+use ooxml_tools::{Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, local};
 use ooxml_xml::{Attribute, Element, Node, QName};
 use serde_json::{Map, Value};
 use spec::{write_spec, Spec};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use styles::{resolved, unused, Paragraph, Styles};
 use table_text::TableText;
 
@@ -52,6 +54,7 @@ pub(crate) mod facts;
 pub mod format_text;
 pub(crate) mod holder;
 pub(crate) mod links;
+mod notes_page;
 pub mod replace_text;
 pub(crate) mod spec;
 pub(crate) mod steps;
@@ -109,13 +112,14 @@ pub fn set_text(args: &SetText, call: &DeckCall<'_>) -> ToolResult {
         fits: items.len() <= MAX_ITEM_FITS && !call.batch,
         measuring: call.measuring(),
         language: call.language,
+        judged: Mutex::default(),
     };
     let edited = match editor.run(&edit) {
         Ok(edited) => edited,
         Err(error) => return ToolResult::failed(error),
     };
-    let mut done = Done::new(format!("Set the text of {} target(s)", items.len()));
-    done.changed = args.items.iter().map(|i| i.target.clone()).collect();
+    let judged = edit.judged.into_inner().unwrap_or_else(PoisonError::into_inner);
+    let mut done = told::outcome(&judged, call.batch);
     let mut out = edited.out;
     // the text written that holds the outline's Markdown, said as 0.1 says it while writing
     if let Some(Value::Array(said)) = out.as_object_mut().and_then(|o| o.remove("warnings")) {
@@ -126,7 +130,10 @@ pub fn set_text(args: &SetText, call: &DeckCall<'_>) -> ToolResult {
     done.news = Some(News::default().of(&out, &["fits", "row_changes"]).into());
     done.data = Some(out.into());
     done.warnings = warnings;
-    ToolResult::done(done)
+    let unchanged = done.changed.is_empty();
+    let mut result = ToolResult::done(done);
+    result.app.unchanged = unchanged;
+    result
 }
 
 /// The refusal of a form of `ppt_set_text` not ported yet.
@@ -640,6 +647,8 @@ struct SetTextEdit<'a> {
     measuring: Measuring<'a>,
     /// The language new text takes where the deck states none.
     language: &'a str,
+    /// What each item did on the version the edit was last prepared on.
+    judged: Mutex<Judged>,
 }
 
 impl DeckEdit for SetTextEdit<'_> {
@@ -654,19 +663,23 @@ impl DeckEdit for SetTextEdit<'_> {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let mut cells_written = Vec::new();
         let (mut warnings, mut told) = (Vec::new(), Vec::new());
+        let (mut judged, mut fitted) = (Judged::default(), Vec::new());
         let before = if self.items.iter().any(|item| item.cell.is_some()) {
             Some(working.deck_now()?)
         } else {
             None
         };
         for item in self.items {
+            judged.target(&item.target);
             if let Some(slide) = item.notes {
+                let new = notes_page(working, slide)?.is_none();
                 let old = notes_text(working, slide)?;
                 warnings.extend(escape_warning(&item.text, &old, &format!("{slide}/notes")));
                 // the notes take the values but keep no facts
                 let part = notes_made(working, slide, self.language)?;
-                let said = write_spec(working, Place::Notes(&part), &item.text, &item.spec)?;
-                told.extend(said.into_iter().map(|t| (item.target.clone(), t)));
+                let wrote = write_spec(working, Place::Notes(&part), &item.text, &item.spec)?;
+                wrote.note(&mut judged, &item.target, new);
+                told.extend(wrote.told.into_iter().map(|t| (item.target.clone(), t)));
                 continue;
             }
             let found = resolve(working.deck(), &item.shape, &item.field)?;
@@ -683,12 +696,15 @@ impl DeckEdit for SetTextEdit<'_> {
                 found: &found,
                 cells: item.cell.as_slice(),
             };
-            let said = write_spec(working, place, &item.text, &item.spec)?;
-            told.extend(said.into_iter().map(|t| (address.clone(), t)));
+            let wrote = write_spec(working, place, &item.text, &item.spec)?;
             let placed: Vec<(usize, &Written)> = item.placed.iter().map(|(at, w)| (*at, w)).collect();
-            spot.written(working, before.as_deref(), &placed)?;
-            if let Some(cell) = item.cell {
-                cells_written.push((found, cell));
+            let kept = spot.written(working, before.as_deref(), &placed)?;
+            let changed = wrote.note(&mut judged, &item.target, kept);
+            told.extend(wrote.told.into_iter().map(|t| (address.clone(), t)));
+            match item.cell {
+                _ if !changed => {}
+                Some(cell) => cells_written.push((found, cell)),
+                None => fitted.push(&item.shape),
             }
         }
         let written: Vec<(&Found, (usize, usize))> = cells_written.iter().map(|(f, c)| (f, *c)).collect();
@@ -696,16 +712,16 @@ impl DeckEdit for SetTextEdit<'_> {
         let mut fits = Map::new();
         if self.fits {
             let deck = working.deck_now()?;
-            for item in self.items.iter().filter(|i| i.cell.is_none() && i.notes.is_none()) {
-                let Some(slide) = slide_id_of(&item.shape) else {
+            for shape in fitted {
+                let Some(slide) = slide_id_of(shape) else {
                     continue;
                 };
                 // the fit inherits from the slide's layout, master and theme
                 if let Some(part) = working.deck().slide(slide).map(|s| s.part.clone()) {
                     working.reads_design(&part);
                 }
-                if let Some(fit) = shape_fit(&deck, &item.shape, self.measuring) {
-                    fits.insert(item.shape.clone(), fit_json(&fit));
+                if let Some(fit) = shape_fit(&deck, shape, self.measuring) {
+                    fits.insert(shape.clone(), fit_json(&fit));
                 }
             }
         }
@@ -718,6 +734,8 @@ impl DeckEdit for SetTextEdit<'_> {
             }
         }
         warnings.extend(told::said(&told));
+        // (worked out again where another commit came first: the last one's stands)
+        *self.judged.lock().unwrap_or_else(PoisonError::into_inner) = judged;
         out.insert("warnings".into(), Value::from(warnings));
         Ok(Value::Object(out))
     }
@@ -730,27 +748,6 @@ pub(crate) fn text_address(found: &Found, cell: Option<(usize, usize)>) -> Strin
         Some((row, column)) => format!("{}.{}/cell{row},{column}", found.sheet, found.local),
         None => format!("{}.{}", found.sheet, found.local),
     }
-}
-
-/// The text of the speaker notes of `slide` as the edit has left them (0.1's notes
-/// `TextFrame.text`): empty where it has no notes page.
-///
-/// # Errors
-/// As [`Working::tree`].
-pub(crate) fn notes_text(working: &mut Working, slide: u32) -> Result<String, ToolError> {
-    let deck = working.deck_now()?;
-    let Some(slide_part) = deck.slide(slide).map(|s| s.part.clone()) else {
-        return Ok(String::new());
-    };
-    let Some(part) = notes::notes_part(deck.package(), &slide_part) else {
-        return Ok(String::new());
-    };
-    let tree = working.tree(&part)?;
-    let root = tree.root();
-    Ok(notes::body_path(root)
-        .and_then(|path| ooxml_slides::reshape::shape_at(root, &path))
-        .map(|shape| facts::body_text(child(shape, "txBody")))
-        .unwrap_or_default())
 }
 
 /// What is told of a text rewritten, and its paragraphs with a character bullet to hang.
@@ -801,56 +798,6 @@ pub(crate) fn rewrite(working: &mut Working, place: Place<'_>, new: &NewText<'_>
 pub(crate) fn write_text(working: &mut Working, found: &Found, text: &str) -> Result<(), ToolError> {
     let place = Place::Shape { found, cells: &[] };
     rewrite(working, place, &NewText::Plain(text)).map(drop)
-}
-
-/// The speaker notes of `slide` written as `text` (0.1's notes host): its notes page made
-/// first where it has none, with the deck's notes master where it has none
-/// (`ooxml_slides::new_parts::notes`). Its notes page's part.
-///
-/// # Errors
-/// As [`Working::tree`]; a notes page without a notes placeholder, as 0.1 refuses it.
-pub(crate) fn write_notes(working: &mut Working, slide: u32, text: &str, language: &str) -> Result<String, ToolError> {
-    let part = notes_made(working, slide, language)?;
-    rewrite(working, Place::Notes(&part), &NewText::Plain(text))?;
-    Ok(part)
-}
-
-/// The notes page of `slide`, made first where it has none (with the deck's notes master
-/// where it has none).
-///
-/// # Errors
-/// As [`write_notes`].
-pub(crate) fn notes_made(working: &mut Working, slide: u32, language: &str) -> Result<String, ToolError> {
-    let deck = working.deck_now()?;
-    let package = deck.package();
-    let Some(number) = deck.slides().iter().position(|s| s.id == slide) else {
-        // (another writer took the slide out since the call read the deck)
-        return Err(missing_slide(
-            &deck,
-            &slide.to_string(),
-            &format!("s:{slide}"),
-            "target",
-        ));
-    };
-    let slide_part = deck.slides().get(number).map(|s| s.part.clone()).unwrap_or_default();
-    let language = default_language(package, deck.presentation(), Some(language));
-    let (after, part) = notes::add_notes(
-        package,
-        deck.presentation(),
-        &slide_part,
-        number + 1,
-        &language,
-        deck.size(),
-    )
-    .map_err(|e| {
-        ToolError::refusal(
-            Refusal::InvalidArguments,
-            e.to_string(),
-            WayOut::one(Value::from("describe")),
-        )
-    })?;
-    working.adopt(&after)?;
-    Ok(part)
 }
 
 /// The cell `cell` of the table `found` written as the plain `text` ([`rewrite`]); more than one
