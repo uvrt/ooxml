@@ -558,6 +558,26 @@ pub struct OneTable<'f> {
     measure: &'f dyn DrawingMeasure,
 }
 
+impl<'f> OneTable<'f> {
+    /// `table`, the frame at `place` (its layer and path), laid out by `measure` at its groups' `scale`.
+    #[must_use]
+    pub fn new(
+        place: (Layer, Vec<usize>),
+        table: drawable::Table,
+        scale: (f64, f64),
+        measure: &'f dyn DrawingMeasure,
+    ) -> Self {
+        let stated: Vec<f64> = table.rows.iter().map(|r| r.height).collect();
+        let needs = TableNeeds::of(&table, POWERPOINT.layout(), measure, scale);
+        OneTable {
+            fit: TableFit::of(place, &stated, needs),
+            table,
+            scale,
+            measure,
+        }
+    }
+}
+
 impl OneTable<'_> {
     /// Each row's stored height, EMU.
     #[must_use]
