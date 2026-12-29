@@ -3,7 +3,7 @@
 //! characters of the text end there; or why no such number holds ([`NoRoom`]).
 //!
 //! What is promised: the text cut at or before `characters`, between any two letters, fits (an
-//! end of a paragraph left last cut too). A line
+//! end of a paragraph or a line break left last cut too). A line
 //! breaks where it does whatever text follows it, so the lines of a text cut short are the first
 //! lines of the whole, and never taller. Not promised: that other words of as many characters fit.
 //!
@@ -17,8 +17,7 @@
 use crate::checks::TOLERANCE;
 use ooxml_drawingml::drawable::Paragraph;
 use ooxml_drawingml::layout::metrics::{
-    default_font_size, default_line_ratio, line_height_px, line_natural_height, paragraph_natural_height, size_or,
-    spacing_px,
+    default_font_size, default_line_ratio, line_natural_height, paragraph_natural_height, size_or, spacing_px,
 };
 use ooxml_drawingml::layout::{LineContent, TextLayout};
 use ooxml_drawingml::units::px_to_emu;
@@ -86,8 +85,8 @@ pub(crate) fn whole(text: &[char], mut end: usize) -> usize {
     end
 }
 
-/// What the paragraphs' heights are added up from, as the layout does (`estimate_height`).
-struct Heights<'l> {
+/// What the space between paragraphs is, as the layout has it (`estimate_height`).
+struct Gaps<'l> {
     layout: &'l TextLayout<'l>,
     default: f64,
     ratio: f64,
@@ -95,10 +94,10 @@ struct Heights<'l> {
     measure: &'l dyn DrawingMeasure,
 }
 
-impl<'l> Heights<'l> {
+impl<'l> Gaps<'l> {
     fn of(layout: &'l TextLayout<'l>, measure: &'l dyn DrawingMeasure) -> Self {
         let paragraphs = &layout.body.paragraphs;
-        Heights {
+        Gaps {
             layout,
             default: default_font_size(paragraphs),
             ratio: default_line_ratio(paragraphs, measure),
@@ -107,12 +106,13 @@ impl<'l> Heights<'l> {
         }
     }
 
-    /// A line of paragraph `index` cut after `at` characters, and the space between the
-    /// paragraph before and its first line, px.
-    fn line(&self, index: usize, at: usize) -> (f64, f64) {
+    /// The space between the first line of paragraph `index`, cut after `at` characters, and the
+    /// paragraph before, px.
+    fn before(&self, index: usize, at: usize) -> f64 {
         let paragraphs = &self.layout.body.paragraphs;
-        let Some(paragraph) = paragraphs.get(index) else {
-            return (0.0, 0.0);
+        let above = index.checked_sub(1).and_then(|i| paragraphs.get(i));
+        let (Some(above), Some(paragraph)) = (above, paragraphs.get(index)) else {
+            return 0.0;
         };
         let natural = |p: &Paragraph| paragraph_natural_height(p, self.default, self.scale, self.ratio, self.measure);
         let mut before = 0;
@@ -125,14 +125,7 @@ impl<'l> Heights<'l> {
             tall if at > 0 => tall,
             _ => natural(paragraph),
         };
-        let above = index.checked_sub(1).and_then(|i| paragraphs.get(i));
-        let gap = above.map_or(0.0, |p| {
-            spacing_px(p.properties.space_after, natural(p)) + spacing_px(paragraph.properties.space_before, tall)
-        });
-        (
-            line_height_px(paragraph, tall, self.layout.body.properties.line_reduction),
-            gap,
-        )
+        spacing_px(above.properties.space_after, natural(above)) + spacing_px(paragraph.properties.space_before, tall)
     }
 }
 
@@ -145,10 +138,13 @@ fn letters(paragraph: Option<&Paragraph>) -> Vec<char> {
 }
 
 /// A line's place in the text: its paragraph, and how many characters of it stand before the
-/// line's end.
+/// line's end; and its height, px.
 struct End {
     paragraph: usize,
     at: usize,
+    height: f64,
+    /// Whether nothing is on it.
+    blank: bool,
 }
 
 /// Where each line ends (a letter drawn is one letter typed: `layout::capitals`), the white
@@ -162,19 +158,30 @@ fn ends(layout: &TextLayout<'_>) -> Vec<End> {
                 (paragraph, at) = (line.paragraph, 0);
                 text = letters(layout.body.paragraphs.get(paragraph));
             }
+            let blank = line.content == LineContent::Blank;
+            if blank {
+                // it stands after the line break that ends the line before it
+                let ended = text.iter().skip(at).position(|c| *c == '\n');
+                at = ended.map_or(at, |n| at + n + 1);
+            }
             if let LineContent::Text { segments, .. } = &line.content {
                 let on_line: Vec<char> = segments.iter().flat_map(|s| s.text.chars()).collect();
                 let from = (at..=text.len()).find(|&i| text.get(i..).is_some_and(|rest| rest.starts_with(&on_line)));
                 at = from.map_or(at, |i| i + on_line.len());
             }
-            End { paragraph, at }
+            End {
+                paragraph,
+                at,
+                height: line.height,
+                blank,
+            }
         })
         .collect()
 }
 
 /// How many of the lines at `ends` fit `height`, in a body of `columns` columns filled one after
 /// the other with whole lines; `None` where the first does not.
-fn fitting(ends: &[End], heights: &Heights<'_>, height: Height, columns: usize) -> Option<usize> {
+fn fitting(ends: &[End], gaps: &Gaps<'_>, height: Height, columns: usize) -> Option<usize> {
     let fits = |used: f64, tallest: f64| {
         // (`FitFacts::slack`, of the lines so far; a column's lines are shared out within it)
         let slack = if height.allowance && columns == 1 {
@@ -184,26 +191,25 @@ fn fitting(ends: &[End], heights: &Heights<'_>, height: Height, columns: usize) 
         };
         (emu(used + height.insets) - height.available) as f64 <= slack
     };
-    // the paragraphs above the line's in its column and the tallest line of those, then the
-    // line's paragraph: its lines so far in the column
-    let (mut above, mut tallest, mut lines) = (0.0, 0.0_f64, 0.0);
-    let (mut column, mut paragraph, mut last) = (1, None, (0.0, 0.0));
+    // the paragraphs above the line's in its column, the line's own lines so far there, the space
+    // between them, and the tallest line with text
+    let (mut above, mut lines, mut gap, mut tallest) = (0.0, 0.0, 0.0, 0.0_f64);
+    let (mut column, mut paragraph) = (1, None);
     let mut count = 0;
     for end in ends {
         if paragraph != Some(end.paragraph) {
-            above += last.1 + lines * last.0;
-            tallest = tallest.max(last.0);
+            above += gap + lines;
             (paragraph, lines) = (Some(end.paragraph), 0.0);
         }
-        last = heights.line(end.paragraph, end.at);
-        lines += 1.0;
-        let (line, gap) = last;
-        if !fits(above + gap + lines * line, tallest.max(line)) {
-            if column == columns || !fits(gap + line, line) {
+        gap = gaps.before(end.paragraph, end.at);
+        lines += end.height;
+        tallest = tallest.max(if end.blank { 0.0 } else { end.height });
+        if !fits(above + gap + lines, tallest) {
+            if column == columns || !fits(gap + end.height, end.height) {
                 break;
             }
             column += 1;
-            (above, lines) = (0.0, 1.0);
+            (above, lines) = (0.0, end.height);
         }
         count += 1;
     }
@@ -256,10 +262,9 @@ pub(crate) fn text_room(layout: &TextLayout<'_>, height: Height, measure: &dyn D
     } else {
         1
     };
-    let heights = Heights::of(layout, measure);
     let ends = ends(layout);
-    let Some(lines) = fitting(&ends, &heights, height, columns) else {
-        let first = ends.first().map_or(0.0, |end| heights.line(end.paragraph, end.at).0);
+    let Some(lines) = fitting(&ends, &Gaps::of(layout, measure), height, columns) else {
+        let first = ends.first().map_or(0.0, |end| end.height);
         return Err(NoRoom::NotOneLine(emu(first + height.insets)));
     };
     let typed = if layout.typed.is_empty() {

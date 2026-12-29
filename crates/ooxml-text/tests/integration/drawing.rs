@@ -66,7 +66,7 @@ fn powerpoint(texts: &[&str], first: f64, rest: f64) -> Vec<String> {
     wrapped_text(wrap_lines(
         &runs(texts),
         LineWidths { first, rest },
-        WordBreaks::AfterDashes,
+        WordBreaks::PowerPoint,
         None,
         &Mono,
     ))
@@ -214,13 +214,108 @@ fn a_mark_alone_in_its_run_hangs_as_its_own_language_lets_it() {
         wrapped_text(wrap_lines(
             &cut,
             LineWidths::all(75.0),
-            WordBreaks::AfterDashes,
+            WordBreaks::PowerPoint,
             None,
             &Mono,
         ))
     };
     assert_eq!(wrapped(HangingMarks::Closing), ["ab cdef|)", "gh"]);
     assert_eq!(wrapped(HangingMarks::None), ["ab", "cdef|)", "gh"]);
+}
+
+/// `text-line-count.json`, `no_break`: a space beside a no-break space, on either side and in
+/// whatever run, is of the word there, and so is the word after it.
+#[test]
+fn a_space_beside_a_no_break_space_ends_no_line() {
+    for text in ["aa bb\u{a0} cc dd", "aa bb \u{a0}cc dd"] {
+        // whole where a line holds it, else on a line of its own and broken by character
+        assert_eq!(powerpoint(&[text], 90.0, 90.0).len(), 2, "{text:?}");
+        assert_eq!(powerpoint(&[text], 60.0, 60.0)[0], "aa", "{text:?}");
+        assert_eq!(
+            broken(&[text], 50.0, 50.0),
+            [(1, text[3..].trim_end_matches(" dd").to_owned(), 10.0, 3)]
+        );
+        // Word's rules are 0.3.10's: the space is a place
+        assert_eq!(lines(&[text], 60.0)[0].trim_end(), "aa bb");
+    }
+    let cut = powerpoint(&["bb\u{a0}", " ", "cc dd"], 60.0, 60.0);
+    assert_eq!(cut, ["bb\u{a0}| |cc", "dd"]);
+    // spaces after the last word are of no width for it, and a narrow no-break space holds nothing
+    assert_eq!(powerpoint(&["aa bb\u{a0} "], 60.0, 60.0), ["aa bb"]);
+    assert_eq!(powerpoint(&["bb\u{202f} cc"], 40.0, 40.0), ["bb", "cc"]);
+    // with no word before them the spaces begin it, and stay on its line
+    assert_eq!(powerpoint(&[" \u{a0}abcd"], 40.0, 40.0), [" \u{a0}ab", "cd"]);
+    assert_eq!(powerpoint(&["\u{65e5} \u{a0}cc"], 40.0, 40.0), ["\u{65e5}", "\u{a0}cc"]);
+}
+
+/// The lines of `texts` in `width` px under PowerPoint's rules, with those with nothing on them.
+fn blank(texts: &[&str], width: f64) -> (Vec<String>, Vec<(usize, Vec<usize>)>) {
+    let all = LineWidths::all(width);
+    let wrapped = wrap_lines(&runs(texts), all, WordBreaks::PowerPoint, None, &Mono);
+    (joined(wrapped.lines), wrapped.blank)
+}
+
+/// `text-line-count.json`, `breaks`: a line break at the end opens a line, as high as the
+/// paragraph's end; every other line with nothing on it is as high as its white space or its break.
+#[test]
+fn a_line_break_at_the_end_opens_a_line() {
+    let of = |texts: &[&str]| blank(texts, 100.0);
+    let lines = |lines: &[&str]| lines.iter().map(|l| (*l).to_owned()).collect::<Vec<_>>();
+    assert_eq!(of(&["a", "\n"]), (lines(&["a", ""]), vec![(1, vec![])]));
+    assert_eq!(of(&["\n"]), (lines(&["", ""]), vec![(0, vec![0]), (1, vec![])]));
+    assert_eq!(of(&["a", "\n", "\n"]).1, [(1, vec![2]), (2, vec![])]);
+    assert_eq!(of(&["\n", "a"]), (lines(&["", "a"]), vec![(0, vec![0])]));
+    assert_eq!(of(&["a", "\n", " "]), (lines(&["a", ""]), vec![(1, vec![2])]));
+    assert_eq!(of(&["a", "\n", " ", "\n", "b"]).1, [(1, vec![2])]);
+    assert_eq!(of(&["  "]), (lines(&[""]), vec![(0, vec![0])]));
+    // spaces past the edge open none
+    assert_eq!(blank(&["aaaa   "], 40.0).0, ["aaaa"]);
+}
+
+/// `no-room.json`, `soft_hyphen`: a line ends after a soft hyphen only where the hyphen drawn
+/// there fits.
+#[test]
+fn a_line_ends_after_a_soft_hyphen_where_its_hyphen_fits() {
+    /// [`Mono`], a soft hyphen taking no room.
+    struct Soft;
+    impl DrawingMeasure for Soft {
+        fn width(&self, text: &str, _: f64, _: Style, _: Faces<'_>) -> f64 {
+            10.0 * text.chars().filter(|c| *c != '\u{ad}').count() as f64
+        }
+        fn kern_between(&self, _: &str, _: &str, _: f64, _: Style, _: Faces<'_>) -> f64 {
+            0.0
+        }
+        fn line_height_ratio(&self, _: Faces<'_>) -> f64 {
+            1.2
+        }
+        fn ascender_ratio(&self, _: Faces<'_>) -> f64 {
+            1.0
+        }
+    }
+    let of = |text: &str, width: f64, breaks: WordBreaks| {
+        let wrapped = wrap_lines(&runs(&[text]), LineWidths::all(width), breaks, None, &Soft);
+        (joined(wrapped.lines), wrapped.hyphens)
+    };
+    let slide = |text: &str, width: f64| of(text, width, WordBreaks::PowerPoint);
+    let lines = |lines: &[&str]| lines.iter().map(|l| (*l).to_owned()).collect::<Vec<_>>();
+    let text = "aa inter\u{ad}nat";
+    // "aa inter" takes 80 px, its hyphen 10 more
+    assert_eq!(slide(text, 90.0), (lines(&["aa inter\u{ad}", "nat"]), vec![0]));
+    assert_eq!(slide(text, 80.0), (lines(&["aa", "inter\u{ad}nat"]), vec![]));
+    assert_eq!(slide(text, 110.0), (lines(&["aa inter\u{ad}nat"]), vec![]));
+    // carried to a line that does not hold it whole, it ends there
+    assert_eq!(slide(text, 70.0), (lines(&["aa", "inter\u{ad}", "nat"]), vec![1]));
+    assert_eq!(
+        slide("a bb\u{ad}cccc", 40.0),
+        (lines(&["a", "bb\u{ad}", "cccc"]), vec![1])
+    );
+    // the last one that fits
+    let many = "ab\u{ad}cd\u{ad}ef";
+    assert_eq!(slide(many, 50.0), (lines(&["ab\u{ad}cd\u{ad}", "ef"]), vec![0]));
+    assert_eq!(slide(many, 40.0), (lines(&["ab\u{ad}", "cd\u{ad}ef"]), vec![0]));
+    // at the text's end none is drawn; under Word's rules none is told
+    assert_eq!(slide("ab\u{ad}", 40.0).1, []);
+    assert_eq!(of(text, 80.0, WordBreaks::Nowhere).1, []);
 }
 
 #[test]
@@ -332,7 +427,7 @@ fn an_emoji_sequence_is_one_cluster() {
 /// wide it is and its place.
 fn broken(texts: &[&str], first: f64, rest: f64) -> Vec<(usize, String, f64, usize)> {
     let widths = LineWidths { first, rest };
-    let wrapped = wrap_lines(&runs(texts), widths, WordBreaks::AfterDashes, None, &Mono);
+    let wrapped = wrap_lines(&runs(texts), widths, WordBreaks::PowerPoint, None, &Mono);
     let told = wrapped.broken.into_iter();
     told.map(|(line, b)| (line, b.word, b.over, b.place)).collect()
 }
