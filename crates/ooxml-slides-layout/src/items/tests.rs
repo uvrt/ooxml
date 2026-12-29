@@ -81,5 +81,10 @@ fn each_shape_is_measured_back_to_front_with_where_its_text_shows() {
         assert!(region.0 >= area.0 && region.2 <= area.2 && region.1 >= area.1 && region.3 <= area.3);
         assert!(area.0 >= bounds.0 && area.2 <= bounds.2 && area.1 >= bounds.1 && area.3 <= bounds.3);
         assert!(region.2 - region.0 < bounds.2 - bounds.0);
+        // its one line's box goes on below the ink by the fifth no letter reaches
+        let (ink, line) = (item.ink.unwrap(), item.line_boxes.unwrap());
+        assert_eq!((line.0, line.1, line.2), (ink.0, ink.1, ink.2));
+        let foot = (line.3 - ink.3) / (line.3 - line.1);
+        assert!((foot - 0.2).abs() < 1e-6, "{foot}");
     }
 }
