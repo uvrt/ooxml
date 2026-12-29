@@ -130,5 +130,61 @@
    {"item": 5, "box": {"x": 718.0, "y": 168.0, "w": 24.0, "h": 24.0}},
    {"item": 7, "native_px": [64, 32]}]}},
   {"op": 2, "data": {"items": [{"item": 0, "box": {"x": 700.0, "y": 250.0, "w": 96.0, "h": 96.0}, "native_px": [64, 32]}]}}
- ]}}
+ ]}},
+ "charts": {"says": {"applied": 35, "failed": [34], "unchanged": [33], "created": ["257.5"], "ops": [
+  {"op": 1, "data": {"categories": ["North", "South", "East"], "series": [{"name": "2025", "values": [120, null, 150]}, {"name": "2026", "values": [140, 121, 166]}], "blank_points": {"2025": "1 blank point (row 2)"}}},
+  {"op": 2, "data": {"categories": ["North", "South", "East"], "series": [{"name": "Vans", "values": [12, 9, 15]}]}},
+  {"op": 3, "data": {"values": [140, 121, 166]}},
+  {"op": 4, "data": {"name": "Vans", "values": [12, 9, 15]}},
+  {"op": 5, "data": {"values": [120, null, 150], "blank_points": {"A year before": "1 blank point (row 2)"}}},
+  {"op": 7, "data": {"matched": {"series north": "North", "category MAY": "May"}}},
+  {"op": 11, "data": {"matched": {"category 3": "August"}}},
+  {"op": 12, "data": {"matched": {"category june": "June"}}},
+  {"op": 13, "data": {"matched": {"series 2": "West"}}},
+  {"op": 14, "data": {"matched": {"category 0": "May"}}},
+  {"op": 20, "data": {"scales": {"value": {"maximum": null}}}},
+  {"op": 22, "data": {"scales": {"value": {"minimum": 0, "major_unit": 10}}, "number_formats": {"value_axis": "General"}}},
+  {"op": 26, "data": {"series_format": {"North": {"fill": "tx2", "points": {"1": {"fill": "C00000"}}}}}},
+  {"op": 29, "data": {"number_formats": {"data_labels": "General"}, "gone": {"point_labels": ["North"]}}},
+  {"op": 30, "data": {"series_format": {"South": {"line": "accent3", "line_width": 2.25, "marker": "none"}}}},
+  {"op": 32, "data": {"series_format": {"South": {"fill": "accent3", "line": null}}, "gone": {"second_axis": ["South"]}}},
+  {"op": 34, "tool": "edit_chart"},
+  {"op": 35, "tool": "edit_chart"}
+ ]}},
+ "checked": {"says": {"unchanged": [0], "layouts": {"Title and Content": {"content_area": {"x": 66.0, "y": 143.75, "w": 828.0, "h": 342.63}, "placeholders": ["title", "content"]}}, "ops": [
+  {"op": 2, "tool": "check"},
+  {"op": 5, "tool": "check"},
+  {"op": 6, "tool": "find_text"}
+ ]}, "checks": {
+  "slides": 2,
+  "overflows": [{"shape": "259.4", "fits": false, "needed": 93.6, "available": 60.0, "lines": [4], "overflow": 33.6, "room": {"characters": 4, "lines": 2, "at": 18.0}, "cut": 3, "broken_word": [{"word": "Harbour", "over": 38.82}]}],
+  "broken_word": [{"shape": "259.4", "word": "Harbour", "over": 38.82}],
+  "broken_word_note": "broken_word: a word too wide for its line is cut in two; make the box or the column at least over pt wider (turned text: taller), or the text smaller",
+  "empty_placeholders": [{"shape": "259.3", "type": "content", "idx": 1}],
+  "empty_placeholders_note": "empty_placeholders: PowerPoint shows 'Click to add ...' in an empty one while editing (a whitespace-only one shows a stray bullet, in the export too); fill them or delete them (ppt_manage_slides delete_empty_placeholders)",
+  "collisions": [{"detail": "text", "shape": "259.5", "other": "259.4", "area": 800.0}],
+  "told_by_ops": [5]
+ }},
+ "a check of one kind": {"ops": [
+  ["ppt_add_shape", {"slide": "s:256", "items": [{"preset": "rect", "box": {"x": 60, "y": 150, "w": 120, "h": 30}, "text": "Depot north opens an hour earlier from April, so its first tour leaves before seven", "ref": "full"}, {"preset": "rect", "box": {"x": 100, "y": 170, "w": 200, "h": 60}, "text": "South", "ref": "over"}]}],
+  ["check", {"include": ["fit"]}]
+ ], "says": {"ops": [
+  {"op": 1, "tool": "check"}
+ ]}, "checks": {"slides": 1, "collisions": [{"detail": "text", "shape": "256.4", "other": "256.3", "area": 800.0}], "told_by_ops": [1]}},
+ "a check that failed": {"ops": [
+  ["ppt_add_shape", {"slide": "s:256", "items": [{"preset": "rect", "box": {"x": 60, "y": 150, "w": 120, "h": 30}, "text": "Depot north opens an hour earlier from April, so its first tour leaves before seven", "ref": "full"}, {"preset": "rect", "box": {"x": 100, "y": 170, "w": 200, "h": 60}, "text": "South", "ref": "over"}]}],
+  ["check", {"slides": ["s:999"]}]
+ ], "says": {"applied": 1, "failed": [1], "ops": [
+  {"op": 1, "tool": "check"}
+ ]}, "checks": {
+  "slides": 1,
+  "overflows": [{"shape": "256.3", "fits": false, "needed": 158.4, "available": 30.0, "lines": [7], "overflow": 128.4, "room": {"characters": 11, "lines": 1, "at": 18.0}, "cut": 72}],
+  "collisions": [{"detail": "text", "shape": "256.4", "other": "256.3", "area": 800.0}]
+ }},
+ "a layout": {"ops": [
+  ["ppt_format_text", {"items": [{"targets": ["L6.2"], "bold": true}]}]
+ ], "says": {"ops": []}, "checks": {"slides": 1, "affects": {"L6": ["s:256"]}, "found": 0}},
+ "no slide": {"ops": [
+  ["set_properties", {"title": "Depots 2026"}]
+ ], "says": {"ops": []}, "checks": null}
 }

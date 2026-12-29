@@ -123,6 +123,8 @@ def review(toolbox, session, doc, numbers, house_rules, model_call):
   Production writers made 40-90 reads a run, a model turn each, before it.
 - **A `batch` tells what its calls did not say.** Code of yours that reads `data.ops` finds an op by its
   `op`: one with nothing to tell is not there. `detail: "full"` lists them all (README.md, "What a batch tells").
+  Its `checks` have no empty fields: `found: 0` says that the slides were checked and nothing was found. A batch
+  that ends with a `check` tells each fact there, once.
 - `check`'s `include: ["app"]` is reserved for a critique hook the application registers;
   no hook is registered for decks today (`check` says so in its `notes`). Run the pass
   yourself as above.
