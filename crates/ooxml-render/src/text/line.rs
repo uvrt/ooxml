@@ -17,11 +17,11 @@ use super::symbols::{self, mapped_symbol_face, symbol_pieces, symbol_properties,
 use crate::context::Painter;
 use crate::rules::{GlyphPositions, SyntheticBold};
 use crate::units::emu_to_px;
-use ooxml_drawingml::drawable::{Colour, LineShare, RunProperties};
+use ooxml_drawingml::drawable::{Colour, RunProperties};
 use ooxml_drawingml::layout::justify::is_space;
 use ooxml_drawingml::layout::line_box::split;
 use ooxml_drawingml::layout::metrics::{faces, setting, size_or};
-use ooxml_drawingml::layout::{Dy, LineHeights, Spread};
+use ooxml_drawingml::layout::{Dy, Spread};
 use ooxml_drawingml::text::TabStop;
 use ooxml_drawingml::units::PX_PER_PT;
 use ooxml_fonts::invisible::NO_BREAK_HYPHEN;
@@ -1071,13 +1071,9 @@ pub fn line_highlights(
         "end" => x - total,
         _ => x,
     };
-    let share = match painter.rules.line_heights {
-        LineHeights::Own => LineShare::Faces,
-        LineHeights::Paragraph => LineShare::Descender,
-    };
     let extent = |p: &RunProperties| {
         let size = p.line_size(size_or(p, default)) * scale * PX_PER_PT;
-        let (above, below) = split(faces(p), share, painter.measurer);
+        let (above, below) = split(faces(p), painter.rules.line_heights.share(), painter.measurer);
         (size * above, size * below)
     };
     let mut out = Vec::new();

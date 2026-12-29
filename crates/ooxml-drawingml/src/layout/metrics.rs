@@ -95,6 +95,17 @@ pub enum LineHeights {
     Own,
 }
 
+impl LineHeights {
+    /// How a text's line box is shared above and below its baseline.
+    #[must_use]
+    pub fn share(self) -> LineShare {
+        match self {
+            LineHeights::Paragraph => LineShare::Descender,
+            LineHeights::Own => LineShare::Faces,
+        }
+    }
+}
+
 /// `segments`, of a line that ends after a soft hyphen, as they are drawn: a hyphen in its place.
 pub fn hyphenated(segments: &[DrawSegment]) -> Vec<DrawSegment> {
     let mut shown = segments.to_vec();
