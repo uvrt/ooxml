@@ -22,19 +22,19 @@ const ICONS: [&str; 2] = [
 ];
 /// The table `$t` on the blank slide `$s`: a header and three rows of 12 pt text, 21.6 pt high from
 /// 80 down; the first column empty, from 80 to 140 across.
-const TABLE: &str = r#"
+pub const TABLE: &str = r#"
     ppt_add_slide {"layout": "Blank", "ref": "s"}
     ppt_add_table {"slide": "$s", "box": {"x": 80, "y": 80, "w": 360, "h": 80}, "widths": [60, 300], "size": 12,
      "data": [["", "Step"], ["", "Plan"], ["", "Book"], ["", "Load"]], "ref": "t"}"#;
 /// White icons on tiles, in its three rows.
-const MARKS: &str = r#"
+pub const MARKS: &str = r#"
     ppt_add_picture {"items": [{"image": "b1", "target": "$t/cell1,0", "fill": "bg1", "tile": {}, "ref": "go1"},
      {"image": "b1", "target": "$t/cell2,0", "fill": "bg1", "tile": {}, "ref": "go2"},
      {"image": "b1", "target": "$t/cell3,0", "fill": "bg1", "tile": {"preset": "ellipse", "fill": "accent2"},
       "alt_text": "Done", "ref": "go3"}]}"#;
 
 /// A session on `deck` with the blobs, after the calls `calls`.
-fn after(deck: &[u8], calls: &[&str]) -> HostSession {
+pub fn after(deck: &[u8], calls: &[&str]) -> HostSession {
     let s = session(deck);
     for (svg, name) in ICONS.iter().zip(["b1", "b2"]) {
         let blob = s.add_blob(Arc::from(svg.as_bytes()), "icon.svg", Some("image/svg+xml"));
@@ -58,7 +58,7 @@ pub fn read(mut calls: &str) -> Vec<(&str, Value)> {
 }
 
 /// The calls of `calls` made in turn, every one done; the last reply.
-pub(crate) fn run(s: &HostSession, calls: &str) -> Value {
+pub fn run(s: &HostSession, calls: &str) -> Value {
     let replies = read(calls).into_iter().map(|(tool, arguments)| ok(s, tool, arguments));
     replies.last().unwrap()
 }
@@ -79,7 +79,7 @@ fn boxes(reply: &Value) -> String {
 }
 
 /// The cell each bond on the last slide names, as the deck is saved.
-fn cells(s: &HostSession) -> String {
+pub fn cells(s: &HostSession) -> String {
     let saved = s.save(&DocId::parse("d1").unwrap()).unwrap().data;
     let deck = Deck::read(Package::open(Arc::from(saved), &Limits::default()).unwrap()).unwrap();
     let last = &deck.slides().last().unwrap().part;

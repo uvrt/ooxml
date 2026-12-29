@@ -52,7 +52,7 @@ reason = "case-insensitive matches fold as Python's str.casefold everywhere (Wor
 
 [[decision]]
 id = "cell-icons-2026-12-29"
-reason = "ppt_add_picture takes its pictures as items, each in a table's cell, in a box, or in a picture's or placeholder's place, with a size, a colour and a tile behind it that is one group with it; an icon in a cell keeps which cell in an extension of its p:cNvPr, as PowerPoint keeps it (powerpoint/observations/cell-icons.json), and its table gets row and column ids where another program wrote none, as PowerPoint gives them. The definition shows items alone; one picture's arguments are taken as before (round 83; main's OK 2026-12-29)"
+reason = "ppt_add_picture takes its pictures as items, each in a table's cell, in a box, or in a picture's or placeholder's place, with a size, a colour and a tile behind it that is one group with it; an icon in a cell keeps which cell in an extension of its p:cNvPr, as PowerPoint keeps it (powerpoint/observations/cell-icons.json), and its table gets row and column ids where another program wrote none, as PowerPoint gives them. It stays with its cell through every edit, in the same undo step: moved along with its row, its column and its table, at the distance a person moved it inside the cell, and deleted where the edit deletes the cell; a reply says so in checks.icons, and check names the icons that stand wrong in a table (icons), each with the call that puts it right. The definition shows items alone; one picture's arguments are taken as before (round 83; main's OK 2026-12-29)"
 
 [[decision]]
 id = "centred-no-near-miss-2026-12-29"

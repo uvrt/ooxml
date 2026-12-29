@@ -58,7 +58,7 @@ fn run(arguments: Value) -> Result<(Value, Vec<(String, String)>), ToolError> {
         .unwrap()
         .extend(kept.into_iter().map(Value::from));
     let parts = working
-        .finish()
+        .finish(crate::recorder::still())
         .unwrap()
         .trees()
         .into_iter()

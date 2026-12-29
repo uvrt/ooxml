@@ -41,7 +41,7 @@ fn run(arguments: Value) -> Result<(Vec<String>, String), ToolError> {
         return Ok((created, String::new()));
     };
     let part = part_of(first);
-    let trees = working.finish().unwrap().trees();
+    let trees = working.finish(crate::recorder::still()).unwrap().trees();
     let written = String::from_utf8(trees.iter().find(|(name, _)| name == part).unwrap().1.write()).unwrap();
     let before = String::from_utf8(package.tree(part).unwrap().unwrap().write()).unwrap();
     let from = before.find("</p:spTree>").unwrap();

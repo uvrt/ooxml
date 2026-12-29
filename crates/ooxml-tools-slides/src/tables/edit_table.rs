@@ -389,8 +389,6 @@ impl EditTableEdit<'_> {
             }
             EditTableAction::DeleteRow => {
                 let at = index(*need(self.args.action, "index", self.args.index.as_ref())?);
-                // (an icon put in it beside the edit: `shapes::bonded`)
-                working.reads_members(&self.found.part);
                 self.structure(working, |table| structure::delete_row(table, &address, at))?;
                 self.frame_to_rows(working)?;
                 Acted::new(after_rows(record, at, -1), Some(Moved::RowOut(at)), Vec::new())
@@ -404,7 +402,6 @@ impl EditTableEdit<'_> {
             }
             EditTableAction::DeleteColumn => {
                 let at = index(*need(self.args.action, "index", self.args.index.as_ref())?);
-                working.reads_members(&self.found.part);
                 let width = self.structure(working, |table| structure::delete_column(table, &address, at))?;
                 self.grow_frame(working, -width)?;
                 Acted::new(after_column_delete(record, at), Some(Moved::ColumnOut(at)), Vec::new())
