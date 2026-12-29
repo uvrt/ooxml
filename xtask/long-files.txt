@@ -5,7 +5,7 @@ crates/ooxml-chart/src/layout/builder/frame.rs 988
 crates/ooxml-data/src/import/infer.rs 1168
 crates/ooxml-data/src/import/mod.rs 1627
 crates/ooxml-data/src/query/join.rs 1067
-crates/ooxml-drawingml/src/drawable.rs 894
+crates/ooxml-drawingml/src/drawable.rs 815
 crates/ooxml-drawingml/src/layout/mod.rs 1226
 crates/ooxml-drawingml/src/svg_recolour.rs 801
 crates/ooxml-fonts/src/mtx.rs 1049
@@ -27,7 +27,6 @@ crates/ooxml-render/src/fill.rs 837
 crates/ooxml-render/src/text/line.rs 1086
 crates/ooxml-session-slides/src/arrival.rs 829
 crates/ooxml-session-slides/src/format.rs 1146
-crates/ooxml-session-slides/src/model.rs 866
 crates/ooxml-session-word/src/word.rs 913
 crates/ooxml-session/src/datasets.rs 965
 crates/ooxml-session/src/refs.rs 804
@@ -66,9 +65,9 @@ crates/ooxml-tools-sheets/src/read/found.rs 1035
 crates/ooxml-tools-sheets/src/read/query/filter.rs 848
 crates/ooxml-tools-sheets/src/read/record/engine.rs 939
 crates/ooxml-tools-sheets/src/stream.rs 801
-crates/ooxml-tools-slides/src/check/contrast.rs 976
+crates/ooxml-tools-slides/src/check/contrast.rs 904
 crates/ooxml-tools-slides/src/checks.rs 1055
-crates/ooxml-tools-slides/src/read/geometry.rs 988
+crates/ooxml-tools-slides/src/read/geometry.rs 932
 crates/ooxml-tools-slides/src/read/outline.rs 1086
 crates/ooxml-tools-slides/src/shapes/set_shape.rs 842
 crates/ooxml-tools-slides/src/tables/edit_table.rs 1043

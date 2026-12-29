@@ -18,21 +18,22 @@ pub(super) struct Alikes {
 }
 
 impl Alikes {
-    /// A text of `scope`, found hard to read or not.
-    pub fn add(&mut self, scope: Scope, found: Option<Contrast>) {
+    /// A text of `scope`, what of it is `low`: its words, symbols of its, nothing.
+    pub fn add(&mut self, scope: Scope, low: Vec<Contrast>) {
         match self.all.iter_mut().find(|(other, _)| *other == scope) {
             Some((_, count)) => *count += 1,
             None => self.all.push((scope, 1)),
         }
-        let Some(found) = found else { return };
-        let found = Contrast {
-            scope: Some(scope),
-            count: 1,
-            ..found
-        };
-        match self.low.iter_mut().find(|other| other.alike(&found)) {
-            Some(first) => first.count += 1,
-            None => self.low.push(found),
+        for found in low {
+            let found = Contrast {
+                scope: Some(scope),
+                count: 1,
+                ..found
+            };
+            match self.low.iter_mut().find(|other| other.alike(&found)) {
+                Some(first) => first.count += 1,
+                None => self.low.push(found),
+            }
         }
     }
 

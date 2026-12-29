@@ -13,14 +13,15 @@
 use crate::deck_reads::DeckReads;
 use crate::model::{DeckChange, DeckDoc, DeckKey};
 use crate::sheet_patch;
-use ooxml_fonts::OfficeTables;
 use ooxml_opc::Package;
 use ooxml_session::{store_error, PartChange, PartContent};
+use ooxml_slides::ShapeIndex;
 use ooxml_store::{Caller, Command, Error, OpTxn, Snapshot, Store, Txn};
-use ooxml_tools::{Meanwhile, ToolError};
-use ooxml_tools_slides::checks::Told;
+use ooxml_tools::{Meanwhile, Outcome, ToolError, ToolResult};
+use ooxml_tools_slides::checks::{Measuring, Told};
 use ooxml_tools_slides::edit::Reads;
 use ooxml_tools_slides::edit::{Content, Working};
+use ooxml_tools_slides::followed::{self, Followed};
 use ooxml_tools_slides::{DeckEdit, DeckEditor, Edited};
 use ooxml_xml::Tree;
 use serde_json::Value;
@@ -32,9 +33,42 @@ use std::time::Duration;
 /// Where a deck's edit errors say they came from.
 const WHERE: &str = "session-slides:editor";
 
-/// What an edit says beside its out: the slide numbers by reference it kept current, and what its
-/// reply tells.
-type Beside = (Vec<Value>, Vec<Told>);
+/// What an edit says beside its out, and the edits of a call.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Beside {
+    /// The slide numbers by reference it kept current; of several edits, their net
+    /// (`ooxml_tools_slides::slide_refs::merged`).
+    pub(crate) renumbered: Vec<Value>,
+    /// What the call's reply tells itself (`ooxml_tools_slides::edit::Working::tells`).
+    pub(crate) told: Vec<Told>,
+    /// What became of the icons tied to the tables it changed; of several edits, in the end.
+    pub(crate) followed: Vec<Followed>,
+}
+
+impl Beside {
+    /// This edit's, then `later`'s.
+    pub(crate) fn then(self, later: Beside) -> Beside {
+        Beside {
+            renumbered: ooxml_tools_slides::slide_refs::merged(self.renumbered, later.renumbered),
+            told: [self.told, later.told].concat(),
+            followed: followed::merged(self.followed, later.followed),
+        }
+    }
+}
+
+/// `result` with the icons its call's edits (`made`) deleted with their cells among what it removed:
+/// ids the call did not name.
+pub(crate) fn with_gone(made: &Mutex<Option<Box<dyn Any + Send>>>, result: &mut ToolResult) {
+    let made = made.lock().unwrap_or_else(PoisonError::into_inner);
+    let made = made.as_ref().and_then(|made| made.downcast_ref::<Made>());
+    if let (Some(made), Outcome::Done(done)) = (made, &mut result.outcome) {
+        let gone = || made.beside.followed.iter().flat_map(|table| table.gone.iter().cloned());
+        done.removed.extend(gone());
+        if let Some(news) = &mut done.news {
+            news.removed.extend(gone());
+        }
+    }
+}
 
 /// The versions one call's edits made.
 #[derive(Debug, Clone)]
@@ -51,11 +85,7 @@ pub(crate) struct Made {
     pub(crate) held: Duration,
     /// How long they waited for it and the deck's gate.
     pub(crate) waited: Duration,
-    /// The slide numbers by reference its edits kept current, as their net
-    /// (`ooxml_tools_slides::slide_refs::merged`).
-    pub(crate) renumbered: Vec<Value>,
-    /// What the call's reply tells itself (`ooxml_tools_slides::edit::Working::tells`).
-    pub(crate) told: Vec<Told>,
+    pub(crate) beside: Beside,
 }
 
 /// A deck's editor for one call.
@@ -71,8 +101,8 @@ pub(crate) struct CallEditor<'a> {
     pub(crate) sent: &'a [(String, String)],
     /// The call's `made` (the session's): the versions its edits made, set as each is made.
     pub(crate) made: &'a Mutex<Option<Box<dyn Any + Send>>>,
-    /// The Office tables its edits measure the deck's text with.
-    pub(crate) office: &'a Arc<OfficeTables>,
+    /// How its edits measure the deck's text.
+    pub(crate) measuring: Measuring<'a>,
 }
 
 impl DeckEditor for CallEditor<'_> {
@@ -80,7 +110,7 @@ impl DeckEditor for CallEditor<'_> {
         self.commit(&Commit {
             edit,
             decks: self.decks,
-            office: self.office,
+            measuring: self.measuring,
             sent: self.sent,
             preview: false,
         })
@@ -90,7 +120,7 @@ impl DeckEditor for CallEditor<'_> {
         let commit = Commit {
             edit,
             decks: self.decks,
-            office: self.office,
+            measuring: self.measuring,
             sent: self.sent,
             preview: true,
         };
@@ -148,14 +178,14 @@ impl CallEditor<'_> {
         Ok(Edited { out, changed })
     }
 
-    /// The call's versions with the edit that went from `previous` to `version` added
-    /// (`renumbered`: the slide numbers by reference it kept current; `told`: what its reply tells).
+    /// The call's versions with the edit that went from `previous` to `version` added, and what it says
+    /// `beside`.
     fn made(
         &self,
         (previous, version): (Snapshot<DeckDoc>, Snapshot<DeckDoc>),
         batch: bool,
         (held, waited): (Duration, Duration),
-        (renumbered, told): Beside,
+        beside: Beside,
     ) -> Made {
         let so_far = self
             .made
@@ -167,10 +197,9 @@ impl CallEditor<'_> {
         match so_far {
             Some(m) => Made {
                 last: version,
-                told: [m.told, told].concat(),
                 held: m.held + held,
                 waited: m.waited + waited,
-                renumbered: ooxml_tools_slides::slide_refs::merged(m.renumbered, renumbered),
+                beside: m.beside.then(beside),
                 ..m
             },
             None => Made {
@@ -180,8 +209,7 @@ impl CallEditor<'_> {
                 batch,
                 held,
                 waited,
-                renumbered,
-                told,
+                beside,
             },
         }
     }
@@ -191,7 +219,7 @@ impl CallEditor<'_> {
 struct Commit<'e> {
     edit: &'e dyn DeckEdit,
     decks: &'e DeckReads,
-    office: &'e Arc<OfficeTables>,
+    measuring: Measuring<'e>,
     /// The addresses its call sent.
     sent: &'e [(String, String)],
     /// A preview: nothing it wrote is kept, only the ids it drew.
@@ -245,8 +273,8 @@ impl Command<DeckDoc> for Commit<'_> {
         }
         .map_err(|e| Refused::Tool(ToolError::internal(e.to_string(), WHERE)))?;
         let presentation = deck.presentation().to_owned();
-        let mut working =
-            Working::new(deck, doc.seen().clone(), Arc::clone(self.office)).shapes_only(self.edit.reads_shapes_only());
+        let mut working = Working::new(deck, doc.seen().clone(), Arc::clone(self.measuring.office))
+            .shapes_only(self.edit.reads_shapes_only());
         let out = match self.edit.prepare(&mut working) {
             Ok(out) => out,
             Err(error) => {
@@ -266,7 +294,7 @@ impl Command<DeckDoc> for Commit<'_> {
             }
             return Err(Refused::Previewed(out));
         }
-        let mut writes = working.finish().map_err(Refused::Tool)?;
+        let mut writes = working.finish(self.measuring).map_err(Refused::Tool)?;
         read_keys(tx, &on, &writes.reads);
         for key in writes.reads.seen {
             tx.read(DeckKey::Seen(key));
@@ -286,7 +314,12 @@ impl Command<DeckDoc> for Commit<'_> {
             // kept should the call's batch be refused: an id drawn is never drawn again
             tx.keep(DeckChange::Seen(writes.drawn))?;
         }
-        Ok((out, (writes.renumbered, writes.told)))
+        let beside = Beside {
+            renumbered: writes.renumbered,
+            told: writes.told,
+            followed: writes.followed,
+        };
+        Ok((out, beside))
     }
 }
 
@@ -360,6 +393,12 @@ fn read_keys(tx: &mut Txn<'_, DeckDoc>, on: &Package, reads: &Reads) {
     for part in reads.sheets.difference(&reads.parts) {
         tx.read(DeckKey::Part(part.clone()));
     }
+    for part in &reads.there {
+        tx.read(DeckKey::Part(part.clone()));
+    }
+    for part in &reads.tied {
+        tx.read(DeckKey::Tied(part.clone()));
+    }
     for part in &reads.referenced {
         tx.read(DeckKey::Referenced(part.clone()));
     }
@@ -375,12 +414,15 @@ fn read_keys(tx: &mut Txn<'_, DeckDoc>, on: &Package, reads: &Reads) {
     for part in reads.members.difference(&reads.parts) {
         tx.read(DeckKey::Sheet(part.clone()));
     }
+    // (the shapes of one part after another)
+    let mut indexed: Option<(&String, Option<ShapeIndex>)> = None;
     for (part, local) in reads.shapes.iter().filter(|(part, _)| !reads.parts.contains(part)) {
-        let member = on
-            .tree(part)
-            .ok()
-            .flatten()
-            .and_then(|tree| sheet_patch::member_of(tree.root(), local));
+        if indexed.as_ref().is_none_or(|(of, _)| *of != part) {
+            let tree = on.tree(part).ok().flatten();
+            indexed = Some((part, tree.map(|tree| ShapeIndex::of_part(tree.root()))));
+        }
+        let index = indexed.as_ref().and_then(|(_, index)| index.as_ref());
+        let member = index.and_then(|index| sheet_patch::member_of(index, local));
         // (a shape the edit added itself, its members read: by its own key)
         let added = || reads.members.contains(part) && !local.contains('#');
         tx.read(match member {

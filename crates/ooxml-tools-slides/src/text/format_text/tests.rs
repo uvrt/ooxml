@@ -65,7 +65,7 @@ fn formatted(items: &[FormatTextItem]) -> String {
     }
     .prepare(&mut working)
     .unwrap();
-    let parts = working.finish().unwrap().trees();
+    let parts = working.finish(crate::recorder::still()).unwrap().trees();
     let (_, tree) = parts.iter().find(|(p, _)| p == SLIDE).unwrap();
     String::from_utf8(tree.write()).unwrap()
 }
@@ -261,7 +261,7 @@ fn table_formatted(items: &[FormatTextItem]) -> Result<String, Value> {
     }
     .prepare(&mut working)
     .unwrap();
-    let parts = working.finish().unwrap().trees();
+    let parts = working.finish(crate::recorder::still()).unwrap().trees();
     Ok(String::from_utf8(parts[0].1.write()).unwrap())
 }
 
@@ -371,7 +371,7 @@ fn formatted_body(package: &Package, items: &[FormatTextItem], part: &str, marke
     }
     .prepare(&mut working)
     .unwrap();
-    let parts = working.finish().unwrap().trees();
+    let parts = working.finish(crate::recorder::still()).unwrap().trees();
     let (_, tree) = parts.iter().find(|(p, _)| p == part).unwrap();
     let written = String::from_utf8(tree.write()).unwrap();
     let shape = written.split("<p:sp>").find(|s| s.contains(marker)).unwrap();
@@ -442,7 +442,7 @@ fn notes_are_formatted_as_0_1_formats_them() {
     }
     .prepare(&mut working)
     .unwrap();
-    assert!(working.finish().unwrap().parts.is_empty());
+    assert!(working.finish(crate::recorder::still()).unwrap().parts.is_empty());
 }
 
 /// A deck with a table (256.5, two rows of two cells).
@@ -478,7 +478,7 @@ fn a_whole_table_is_found_again_on_the_version_the_edit_runs_on() {
     }
     .prepare(&mut working)
     .unwrap();
-    let parts = working.finish().unwrap().trees();
+    let parts = working.finish(crate::recorder::still()).unwrap().trees();
     let (_, tree) = parts.iter().find(|(p, _)| p == SLIDE).unwrap();
     let written = String::from_utf8(tree.write()).unwrap();
     assert_eq!(written.matches("<a:rPr b=\"1\"").count(), 6, "{written}");
@@ -503,7 +503,7 @@ fn formatted_with_notes(items: &[FormatTextItem]) -> (String, Value) {
     }
     .prepare(&mut working)
     .unwrap();
-    let parts = working.finish().unwrap().trees();
+    let parts = working.finish(crate::recorder::still()).unwrap().trees();
     let (_, tree) = parts.iter().find(|(p, _)| p == SLIDE).unwrap();
     (String::from_utf8(tree.write()).unwrap(), notes)
 }

@@ -8,14 +8,14 @@
 //!
 //! One entry per shape or cell, lowest first, at most [`LISTED`] a reply; alike cells of one table,
 //! and alike texts of slides made or drawn anew by a layout, a master or a theme, are one entry that
-//! counts the others (`more`). A chart's or a diagram's alike texts are one already (`count`).
+//! counts the others (`more`); so is one symbol in one colour on one ground, slide by slide. A chart's or a diagram's alike texts are one already (`count`).
 //!
 //! Must not: weigh a text ([`crate::check::contrast`] does).
 
 use super::chart_labels::ChartLabels;
 use super::Measuring;
 use crate::call::SmallPictures;
-use crate::check::contrast::{Contrast, Found, Scope, Shown, Weigher, CHARTED};
+use crate::check::contrast::{symbols, Contrast, Found, Scope, Shown, Weigher, CHARTED};
 use crate::minimum::MinContrast;
 use crate::read::outline::{related, REL};
 use ooxml_base::pyfmt::fixed6_trimmed;
@@ -67,6 +67,11 @@ struct Texts(Vec<(Alike, Contrast, usize)>);
 
 impl Texts {
     fn add(&mut self, contrast: Contrast, wide: bool) {
+        // a symbol: one entry a slide for alike ones, which counts them itself
+        if let Some((_, first, _)) = self.0.iter_mut().find(|(_, c, _)| symbols::alike(c, &contrast, wide)) {
+            first.count += contrast.count;
+            return;
+        }
         let whose = match contrast.shape.split_once("/cell") {
             _ if wide => String::new(),
             Some((table, _)) => table.to_owned(),
@@ -99,7 +104,14 @@ impl Texts {
         }
         let ratio = |of: &Contrast| of.ratio.unwrap_or(0.0);
         self.0.sort_by(|a, b| ratio(&a.1).total_cmp(&ratio(&b.1)));
-        let left_out: usize = self.0.iter().skip(most).map(|(.., more)| more + 1).sum();
+        let stood = |c: &Contrast| {
+            if c.symbol.is_some() && c.scope.is_none() {
+                c.count
+            } else {
+                1
+            }
+        };
+        let left_out: usize = self.0.iter().skip(most).map(|(_, c, more)| more + stood(c)).sum();
         let listed = self.0.iter().take(most).map(|(_, contrast, more)| {
             let mut entry = contrast.to_json();
             if *more > 0 {
@@ -239,9 +251,10 @@ impl<'a> Told<'a> {
     pub fn into(self, out: &mut Map<String, Value>) {
         let MinContrast { text, large } = self.asked.minimum;
         let charted = self.low.0.iter().any(|(_, c, _)| c.scope.is_some());
+        let graphics = symbols::note(self.low.0.iter().map(|(_, c, _)| c), self.asked.minimum);
         let note = || {
             format!(
-                "contrast: text this call left hard to read, lowest first: the ratio of its colour to what is behind it (over) is below the application's {}:1 ({}:1 for 18 pt, or 14 pt bold). Change the text's colour, or its shape's fill; more: others alike{}",
+                "contrast: text this call left hard to read, lowest first: the ratio of its colour to what is behind it (over) is below the application's {}:1 ({}:1 for 18 pt, or 14 pt bold). Change the text's colour, or its shape's fill; more: others alike{}{graphics}",
                 fixed6_trimmed(text),
                 fixed6_trimmed(large),
                 if charted { CHARTED } else { "" }

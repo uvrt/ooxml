@@ -10,7 +10,8 @@
 use crate::context::Painter;
 use crate::effect::{around, render_effects};
 use crate::rules::GroupScale;
-use crate::shape::{render_connector, render_image, render_shape, render_table};
+use crate::shape::{render_connector, render_image, render_shape};
+use crate::table::render_table;
 use crate::units::emu_to_px;
 use ooxml_drawingml::drawable::{Element as Drawable, Group, Meta, Transform};
 use ooxml_scene::markup::{Attr, Element, Op, Sep, Tag, Value};

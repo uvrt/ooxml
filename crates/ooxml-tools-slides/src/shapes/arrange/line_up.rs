@@ -1,14 +1,15 @@
 //! Owns: `ppt_arrange`'s align and distribute (pptx-agent 0.1's `_line_up` over
 //! `edit/arrange.py`'s `align` and `distribute`): the targets lined up on an edge or centre of
-//! their bounds, the slide or the content area, or spaced evenly (or a fixed gap apart) along
-//! one axis between the outermost two or across the content area; by what they draw, a group
+//! their bounds, the slide, the content area or a table's cell or row ([`super::to_cell`]), or
+//! spaced evenly (or a fixed gap apart) along one axis between the outermost two or across the content area; by what they draw, a group
 //! as one. The answer names the shapes moved and the drawn boxes of the first twenty.
 //!
 //! Must not: check the deck after the edit or commit.
 
 use super::boxes::{content_area, library, one_slide, outermost, Mover};
+use super::to_cell::To;
 use super::{address, Answer};
-use crate::args::{Arrange, ArrangeAxis, ArrangeEdge, ArrangeTo, ArrangeWithin};
+use crate::args::{Arrange, ArrangeAxis, ArrangeEdge, ArrangeWithin};
 use crate::edit::Working;
 use crate::read::sheet::{box_pt, Frame};
 use crate::shapes::emu;
@@ -18,7 +19,7 @@ use ooxml_tools::{Refusal, ToolError, WayOut};
 use serde_json::{json, Map, Value};
 
 /// How many shapes the answer gives the drawn box of.
-const BOXES: usize = 20;
+pub(super) const BOXES: usize = 20;
 /// EMU per point.
 const PT: f64 = 12_700.0;
 
@@ -31,37 +32,42 @@ enum Reference {
     Selection,
     /// The slide.
     Slide,
-    /// A box: the content area.
+    /// A box: the content area, a table's cell or row.
     Box(Frame),
 }
 
-/// align: the targets lined up on `args.edge` (0.1's `align`).
+/// align: the targets lined up on `args.edge` (0.1's `align`); in a table's cell or row in the middle
+/// without one, and tied to it. `arguments`: the call's, as it gave them.
 ///
 /// # Errors
 /// No edge (`invalid_arguments`, at `edge`, the edges its options); targets on more than one
-/// slide; one target against its own bounds; a shape with no position.
+/// slide; one target against its own bounds; a shape with no position; as [`To::of`].
 pub(super) fn align(
     working: &mut Working,
     mover: &Mover,
-    args: &Arrange,
+    (args, arguments): (&Arrange, &Map<String, Value>),
     targets: &[Found],
 ) -> Result<Answer, ToolError> {
     let host = one_slide(targets)?;
-    let Some(edge) = args.edge else {
+    let to = To::of(working, mover, (args, arguments), host)?;
+    if args.edge.is_none() && !matches!(to, To::Cells(_)) {
         return Err(ToolError::refusal(
             Refusal::InvalidArguments,
             "align needs an edge",
             WayOut::names(EDGES).unwrap_or_else(|| WayOut::one(Value::from("left"))),
         )
         .at("edge"));
-    };
-    let to = args.to.unwrap_or(ArrangeTo::Shapes);
-    let reference = match to {
-        ArrangeTo::Shapes => Reference::Selection,
-        ArrangeTo::Slide => Reference::Slide,
-        ArrangeTo::ContentArea => Reference::Box(content_area(working, host)?),
+    }
+    let reference = match &to {
+        To::Shapes => Reference::Selection,
+        To::Slide => Reference::Slide,
+        To::ContentArea => Reference::Box(content_area(working, host)?),
+        To::Cells(cells) => Reference::Box(cells.area()),
     };
     let shapes = outermost(working, targets)?;
+    if let To::Cells(cells) = &to {
+        cells.refuse_own(working, &shapes)?;
+    }
     let mut moved = Vec::new();
     if !shapes.is_empty() {
         if matches!(reference, Reference::Selection) && shapes.len() < 2 {
@@ -72,35 +78,38 @@ pub(super) fn align(
         }
         let at = bounds(working, mover, &shapes, &reference)?;
         for shape in &shapes {
-            let (_, _, w, h) = mover.drawn(working, shape)?;
-            #[allow(clippy::cast_precision_loss, reason = "EMU are far below 2^52")]
-            let (x0, y0, x1, y1, w, h) = (at.0 as f64, at.1 as f64, at.2 as f64, at.3 as f64, w as f64, h as f64);
-            let (left, top) = match edge {
-                ArrangeEdge::Left => (Some(x0), None),
-                ArrangeEdge::Center => (Some(x0 + (x1 - w) / 2.0), None),
-                ArrangeEdge::Right => (Some(x0 + x1 - w), None),
-                ArrangeEdge::Top => (None, Some(y0)),
-                ArrangeEdge::Middle => (None, Some(y0 + (y1 - h) / 2.0)),
-                ArrangeEdge::Bottom => (None, Some(y0 + y1 - h)),
+            let drawn = mover.drawn(working, shape)?;
+            let (left, top) = match (&to, args.edge) {
+                (To::Cells(cells), edge) => cells.stand(edge, at, drawn),
+                (_, edge) => edge.map_or((None, None), |edge| at_edge(edge, at, (drawn.2, drawn.3))),
             };
             if mover.move_to(working, shape, left, top)? {
                 moved.push(address(shape));
             }
         }
     }
-    let where_ = match to {
-        ArrangeTo::Shapes => "shapes",
-        ArrangeTo::Slide => "slide",
-        ArrangeTo::ContentArea => "content area",
-    };
-    answer(
-        working,
-        mover,
-        "align",
-        &shapes,
-        moved,
-        &format!("{} of the {where_}", edge_name(edge)),
-    )
+    let how = format!("{} of {}", args.edge.map_or("middle", edge_name), to.name());
+    let mut answer = answer(working, mover, "align", &shapes, moved, &how)?;
+    if let To::Cells(cells) = &to {
+        cells.tie_all(working, &shapes, &mut answer)?;
+    }
+    Ok(answer)
+}
+
+/// Where a shape that draws `size` starts on `edge` of the box `at`: its left or its top, the other as it
+/// is.
+#[allow(clippy::cast_precision_loss, reason = "EMU are far below 2^52")]
+pub(super) fn at_edge(edge: ArrangeEdge, at: Frame, size: (i64, i64)) -> (Option<f64>, Option<f64>) {
+    let (x, y, width, height) = (at.0 as f64, at.1 as f64, at.2 as f64, at.3 as f64);
+    let (w, h) = (size.0 as f64, size.1 as f64);
+    match edge {
+        ArrangeEdge::Left => (Some(x), None),
+        ArrangeEdge::Center => (Some(x + (width - w) / 2.0), None),
+        ArrangeEdge::Right => (Some(x + width - w), None),
+        ArrangeEdge::Top => (None, Some(y)),
+        ArrangeEdge::Middle => (None, Some(y + (height - h) / 2.0)),
+        ArrangeEdge::Bottom => (None, Some(y + height - h)),
+    }
 }
 
 /// distribute: the targets spaced evenly along `args.axis` (0.1's `distribute`).

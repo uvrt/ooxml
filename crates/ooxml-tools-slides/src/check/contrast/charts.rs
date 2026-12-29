@@ -123,15 +123,15 @@ impl<'w, 'd> Charts<'w, 'd> {
         };
         let mut alike = Alikes::default();
         for piece in &chart.texts {
-            let found = weigh(piece, None).map(|found| Contrast {
-                part: piece.part.clone(),
-                ..found
-            });
+            let mut found = weigh(piece, None);
+            for contrast in &mut found {
+                contrast.part.clone_from(&piece.part);
+            }
             alike.add(piece.scope, found);
         }
         let mut found = alike.into_found();
         chart.mend(address, &mut found, &|piece, colour| {
-            weigh(piece, Some(colour)).is_none()
+            weigh(piece, Some(colour)).is_empty()
         });
         Some(found.into_iter().map(|(_, contrast)| contrast).collect())
     }
