@@ -222,6 +222,8 @@ pub struct Series {
     pub outline: Option<Outline>,
     /// `c:invertIfNegative`.
     pub invert_if_negative: Option<bool>,
+    /// `c14:invertSolidFillFmt`'s fill, of its bars turned white.
+    pub inverted_fill: Option<Fill>,
     /// `c:smooth`.
     pub smooth: Option<bool>,
     /// `c:marker`.
@@ -326,6 +328,31 @@ pub struct Axis {
     pub text_properties: Option<TextBody>,
     /// `c:spPr`'s outline.
     pub outline: Option<Outline>,
+}
+
+/// Where an axis crosses the one it stands on.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Crossing {
+    /// At its minimum.
+    Minimum,
+    /// At its maximum.
+    Maximum,
+    /// At nought, or the end nearest to it.
+    Zero,
+    /// At a value the file states.
+    At(f64),
+}
+
+impl Axis {
+    /// `c:crosses` or `c:crossesAt`, of which a file has one.
+    pub fn crossing(&self) -> Crossing {
+        match (self.crosses.as_deref(), self.crosses_at) {
+            (Some("min"), _) => Crossing::Minimum,
+            (Some("max"), _) => Crossing::Maximum,
+            (_, Some(at)) => Crossing::At(at),
+            _ => Crossing::Zero,
+        }
+    }
 }
 
 /// One `c:barChart` / `c:lineChart` / ... group inside `c:plotArea`.

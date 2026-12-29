@@ -50,6 +50,15 @@ pub enum FallbackScript {
     EmojiFlag,
 }
 
+impl FallbackScript {
+    /// Whether its characters are letters, set in words; else each is a symbol of its own.
+    #[must_use]
+    pub const fn writes_words(self) -> bool {
+        use FallbackScript::{Emoji, EmojiFlag, EmojiSequence, Symbol, TimesSymbol};
+        !matches!(self, Symbol | TimesSymbol | Emoji | EmojiSequence | EmojiFlag)
+    }
+}
+
 /// The symbols a text falls back to Times New Roman for, as PowerPoint for the Mac draws them
 /// ([`FallbackScript::TimesSymbol`]; `powerpoint/observations/symbol-fallback.json`).
 const TIMES_SYMBOLS: &str = "←↑→↓↨─═║╒╓╔╕╖╗╘╙╚╛╜╝╞╟╠╡╢╣╤╥╦╧╨╩╪╫╬▀▄█▌▐░▒▓■□▬▲►▼◄○◌●◘◙◦";

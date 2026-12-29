@@ -41,6 +41,9 @@ const DIAGRAMS: &[u8] = include_bytes!(
 /// `b1`: a small picture, 64 by 32 pixels.
 const PNG: &[u8] = include_bytes!("../../../ooxml-tools-slides/src/slides/draft-marker.png");
 
+/// `b2`: a made-up icon, a square one.
+const ICON: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#333" d="M9 16 5 12l-1 1 5 6L21 8l-1-1z"/></svg>"##;
+
 /// The fields only a short reply has: a size or a count the whole answer tells in its summary, or
 /// not at all, and what a layout's slides share.
 const OWN: [&str; 10] = [
@@ -102,6 +105,8 @@ fn session() -> HostSession {
     let s = opened(DECK, format, settings, clock);
     s.open(Arc::from(DIAGRAMS), DocKind::Pptx, "steps.pptx").unwrap();
     s.add_blob(Arc::from(PNG), "van.png", None).unwrap();
+    s.add_blob(Arc::from(ICON.as_bytes()), "go.svg", Some("image/svg+xml"))
+        .unwrap();
     let row = |name: &str, vans: i64| vec![Cell::Text(name.into()), Cell::Int(vans.to_string())];
     let rows = vec![row("North", 12), row("South", 9), row("East", 15)];
     let depots = Dataset::new(vec!["Depot".into(), "Vans".into()], rows).unwrap();

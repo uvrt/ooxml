@@ -1,7 +1,7 @@
 //! Owns: what Word and PowerPoint both read off a chart part and its package before laying it
 //! out: whether the chart states Office's chart style (`c14:style`), the text size its
 //! `c:txPr` states, which title paragraphs state their own defaults, and whether the package
-//! was written by Office 2007 (`docProps/app.xml`'s `AppVersion`).
+//! was written by Office 2007 or older (`docProps/app.xml`'s `Application` and `AppVersion`).
 //!
 //! Must not: resolve colours or faces, or lay anything out.
 
@@ -55,15 +55,16 @@ pub fn title_defaults(owner: Option<&Element>) -> Vec<bool> {
     .unwrap_or_default()
 }
 
-/// Whether `package` was written by Office 2007: its extended properties' `AppVersion`,
-/// found through the package's own relationship, is 12.
+/// Whether `package` was written by Office 2007 or older, by its extended properties, found
+/// through the package's own relationship.
 #[must_use]
 pub fn office_2007(package: &Package) -> bool {
-    super::written_by_office_2007(app_version(package).as_deref())
+    let (application, version) = written_by(package).unwrap_or_default();
+    super::written_by_office_2007(application.as_deref(), version.as_deref())
 }
 
-/// `AppVersion` from the package's extended properties (`read_app_version`).
-fn app_version(package: &Package) -> Option<String> {
+/// `Application` and `AppVersion` from the package's extended properties.
+fn written_by(package: &Package) -> Option<(Option<String>, Option<String>)> {
     let rels = package.relationships("").ok()?;
     let part = rels
         .iter()
@@ -71,8 +72,8 @@ fn app_version(package: &Package) -> Option<String> {
         .target_part
         .clone()?;
     let tree = package.tree(&part).ok()??;
-    let node = child(tree.root(), "AppVersion")?;
-    Some(view::text(node).trim().to_owned()).filter(|t| !t.is_empty())
+    let said = |name: &str| child(tree.root(), name).map(|node| view::text(node).trim().to_owned());
+    Some((said("Application"), said("AppVersion")))
 }
 
 #[cfg(test)]
@@ -96,5 +97,29 @@ mod tests {
         );
         assert!(!has_chart_style(plain.root()));
         assert!(title_defaults(Some(plain.root())).is_empty());
+    }
+
+    #[test]
+    fn who_wrote_a_package_is_read_from_its_own_properties() {
+        const PROPERTIES: &str = "docProps/app.xml";
+        let data: &[u8] = include_bytes!("../../../ooxml-oracle/fixtures/generated/charts/charts.docx");
+        let package = Package::open(data.into(), &ooxml_base::Limits::default()).unwrap_or_else(|e| panic!("{e:?}"));
+        let says = |properties: &str| {
+            let xml = format!(
+                r#"<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">{properties}</Properties>"#
+            );
+            office_2007(&package.with_bytes(PROPERTIES, xml.as_bytes().into()))
+        };
+        let word = "<Application>Microsoft Office Word</Application>";
+        assert!(!office_2007(&package), "Word 16 wrote it");
+        assert!(says(&format!("{word}<AppVersion>12.0000</AppVersion>")));
+        assert!(!says(&format!("{word}<AppVersion>14.0000</AppVersion>")));
+        // nothing said, a program that is not Office's, or no such part: as a later Office's
+        assert!(!says(word));
+        assert!(!says(
+            "<Application>Impress</Application><AppVersion>12.0000</AppVersion>"
+        ));
+        let without = package.without(PROPERTIES).unwrap_or_else(|e| panic!("{e:?}"));
+        assert!(!office_2007(&without));
     }
 }

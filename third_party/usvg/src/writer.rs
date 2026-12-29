@@ -1513,6 +1513,11 @@ fn write_span(
         xml.write_svg_attribute(AId::LengthAdjust, "spacingAndGlyphs");
     }
 
+    // patched in for ooxml
+    if let Some(advance) = span.laid_advance {
+        xml.write_svg_attribute(AId::DataAdvance, &advance);
+    }
+
     if span.small_caps {
         xml.write_svg_attribute(AId::FontVariant, "small-caps");
     }

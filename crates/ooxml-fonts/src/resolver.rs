@@ -120,6 +120,13 @@ impl NamedFace {
         self.cuts.get(style_slot(bold, italic)).copied().unwrap_or(PLAIN[0])
     }
 
+    /// The face its text is drawn in where nothing is known of the family (`None`: a face or a
+    /// cut of its own, or its substitute): the characters it has are that face's.
+    #[must_use]
+    pub fn stand_in(&self) -> Option<&'static str> {
+        (self.standing == Standing::Missing).then_some(STAND_IN)
+    }
+
     /// Whether its text is laid out with the widths of the face named, or its substitute's.
     #[must_use]
     pub fn known(&self) -> bool {

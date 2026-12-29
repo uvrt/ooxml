@@ -111,7 +111,7 @@ toolbox = Toolbox(TOOLS, formats=[deck_format(assets=icons)], groups=GROUPS)
 With it the model gets `ppt_find_asset` (deferred, in `ppt_objects`), described in ooxml-edit's
 `TOOLS.md`, "Asset catalogues": `query`, or up to 12 `queries` in one call, and a `style` such as
 `line`; `{id, name, keywords}` out, best first; and `ppt_add_picture` takes `asset`, one of those
-ids, in place of `image` -- to insert, or on `target` to replace a picture's image.
+ids, in place of `image` -- to insert, or with `target` to replace a picture's image.
 The bytes go from the catalogue into the deck; the model never sees a path. Without a
 catalogue neither is sent (with one: about 210 estimated tokens more, all deferred). The
 index is a JSON list, `[{"id": "arrow-up", "file": "arrows/arrow-up.svg", "name": "Arrow
@@ -127,6 +127,24 @@ An inserted SVG icon is recoloured with `ppt_set_shape`'s `fill` (`"accent2"`, `
 `"accent2 alpha=50%"`) and outlined with its `line` colour and width, as PowerPoint's
 Graphics Fill and Outline do it (`Shape.recolor`); on a bitmap picture `fill` and `line` stay
 its background fill and border, as in PowerPoint.
+
+**Icons in a table.** `ppt_add_picture` takes its pictures as `items`, each on a slide (`box`), in
+a table's cell (`target: "$t/cell2,0"`), or in place of a picture or in a placeholder (`target`). In
+a cell an icon stands in the middle, or where `anchor` says, by the row as PowerPoint draws it; a
+merged cell is one place. Without a `size` it is as large as the text of its row, the same for all
+icons of a call. `fill` colours an SVG as it is placed. `tile` puts a shape behind it (`preset` and
+`fill` as in `ppt_add_shape`), 1.5 times as large, or as large as the `box`; the two are one group,
+and with `ref: "go"` the group is `$go`, its members `$go_icon` and `$go_tile`. The alternative text
+is on the icon and on the group, which PowerPoint's reading order lists as one object:
+
+```json
+{"items": [{"asset": "route", "target": "$t/cell1,0", "fill": "bg1", "tile": {"fill": "accent1"}},
+           {"asset": "boat", "target": "$t/cell2,0", "fill": "bg1", "tile": {"fill": "accent1"}}]}
+```
+
+A row, a column or a whole table as `target` is refused with its cells, the empty ones first. A call
+of one picture without `items` (`image` and `slide` or `target`), which the definition no longer
+shows, is taken as before.
 
 **Roles: a reviewer's tools.** A toolbox or session loads roles, additive toolsets
 (ooxml-edit 0.45.0, [TOOLS.md, "Roles"](https://github.com/uvrt/ooxml-edit/blob/main/docs/TOOLS.md)):

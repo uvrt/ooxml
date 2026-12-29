@@ -47,7 +47,7 @@ def test_the_definitions_are_the_committed_specs() -> None:
 
 def test_the_tools_with_one_change_for_many_shapes_are_strict_for_every_provider() -> None:
     # ppt_set_shape has the 24 optional fields Claude's strict mode allows, and none left
-    optional = {"ppt_set_shape": 24, "ppt_format_text": 22, "ppt_arrange": 13}
+    optional = {"ppt_set_shape": 24, "ppt_format_text": 22, "ppt_arrange": 13, "ppt_add_picture": 14}
     chosen = [tool for tool in TOOLS if tool.name in optional]
     assert {tool.name: len(tool.optional_parameters()) for tool in chosen} == optional
     for tool in chosen:

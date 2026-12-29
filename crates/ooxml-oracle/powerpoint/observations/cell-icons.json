@@ -1,0 +1,702 @@
+{
+ "probe": "cell-icons",
+ "date": "2026-12-29",
+ "locale": "en_US",
+ "powerpoint": "16.106",
+ "given": {
+  "slide1.xml": [
+   {
+    "name": "Table",
+    "id": 2,
+    "stamp": "2",
+    "creation_id": false,
+    "box": [ 100.0, 100.0, 360.0, 120.0 ],
+    "bond": null,
+    "rows": [ 10001, 10002, 10003 ],
+    "columns": [ 10001, 10002 ]
+   },
+   {
+    "name": "Icon",
+    "id": 3,
+    "stamp": "3",
+    "creation_id": false,
+    "box": [ 124.0, 154.0, 12.0, 12.0 ],
+    "bond": { "icon": "3", "table": "2", "row": "10002", "column": "10001", "anchor": "center", "x": "1574800", "y": "1955800", "tableX": "1270000", "tableY": "1270000" }
+   },
+   {
+    "name": "Mark",
+    "id": 4,
+    "stamp": "4",
+    "creation_id": false,
+    "box": [ 121.0, 191.0, 18.0, 18.0 ],
+    "bond": { "icon": "4", "table": "2", "row": "10003", "column": "10001", "anchor": "center", "x": "1536700", "y": "2425700", "tableX": "1270000", "tableY": "1270000" }
+   }
+  ]
+ },
+ "cases": {
+  "saved": {
+   "slide1.xml": [
+    {
+     "name": "Table",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": false,
+     "box": [ 100.0, 100.0, 360.0, 120.0 ],
+     "bond": null,
+     "rows": [ 10001, 10002, 10003 ],
+     "columns": [ 10001, 10002 ]
+    },
+    {
+     "name": "Icon",
+     "id": 3,
+     "stamp": "3",
+     "creation_id": false,
+     "box": [ 124.0, 154.0, 12.0, 12.0 ],
+     "bond": { "icon": "3", "table": "2", "row": "10002", "column": "10001", "anchor": "center", "x": "1574800", "y": "1955800", "tableX": "1270000", "tableY": "1270000" }
+    },
+    {
+     "name": "Mark",
+     "id": 4,
+     "stamp": "4",
+     "creation_id": false,
+     "box": [ 121.0, 191.0, 18.0, 18.0 ],
+     "bond": { "icon": "4", "table": "2", "row": "10003", "column": "10001", "anchor": "center", "x": "1536700", "y": "2425700", "tableX": "1270000", "tableY": "1270000" }
+    }
+   ]
+  },
+  "text": {
+   "slide1.xml": [
+    {
+     "name": "Table",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": false,
+     "box": [ 100.0, 100.0, 360.0, 154.4 ],
+     "bond": null,
+     "rows": [ 10001, 10002, 10003 ],
+     "columns": [ 10001, 10002 ]
+    },
+    {
+     "name": "Icon",
+     "id": 3,
+     "stamp": "3",
+     "creation_id": false,
+     "box": [ 124.0, 154.0, 12.0, 12.0 ],
+     "bond": { "icon": "3", "table": "2", "row": "10002", "column": "10001", "anchor": "center", "x": "1574800", "y": "1955800", "tableX": "1270000", "tableY": "1270000" }
+    },
+    {
+     "name": "Mark",
+     "id": 4,
+     "stamp": "4",
+     "creation_id": false,
+     "box": [ 121.0, 191.0, 18.0, 18.0 ],
+     "bond": { "icon": "4", "table": "2", "row": "10003", "column": "10001", "anchor": "center", "x": "1536700", "y": "2425700", "tableX": "1270000", "tableY": "1270000" }
+    }
+   ]
+  },
+  "row added": {
+   "slide1.xml": [
+    {
+     "name": "Table",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": false,
+     "box": [ 100.0, 100.0, 360.0, 160.0 ],
+     "bond": null,
+     "rows": [ 10001, 10002, 10003, 2937835909 ],
+     "columns": [ 10001, 10002 ]
+    },
+    {
+     "name": "Icon",
+     "id": 3,
+     "stamp": "3",
+     "creation_id": false,
+     "box": [ 124.0, 154.0, 12.0, 12.0 ],
+     "bond": { "icon": "3", "table": "2", "row": "10002", "column": "10001", "anchor": "center", "x": "1574800", "y": "1955800", "tableX": "1270000", "tableY": "1270000" }
+    },
+    {
+     "name": "Mark",
+     "id": 4,
+     "stamp": "4",
+     "creation_id": false,
+     "box": [ 121.0, 191.0, 18.0, 18.0 ],
+     "bond": { "icon": "4", "table": "2", "row": "10003", "column": "10001", "anchor": "center", "x": "1536700", "y": "2425700", "tableX": "1270000", "tableY": "1270000" }
+    }
+   ]
+  },
+  "row added first": {
+   "slide1.xml": [
+    {
+     "name": "Table",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": false,
+     "box": [ 100.0, 100.0, 360.0, 160.0 ],
+     "bond": null,
+     "rows": [ 3880685095, 10001, 10002, 10003 ],
+     "columns": [ 10001, 10002 ]
+    },
+    {
+     "name": "Icon",
+     "id": 3,
+     "stamp": "3",
+     "creation_id": false,
+     "box": [ 124.0, 154.0, 12.0, 12.0 ],
+     "bond": { "icon": "3", "table": "2", "row": "10002", "column": "10001", "anchor": "center", "x": "1574800", "y": "1955800", "tableX": "1270000", "tableY": "1270000" }
+    },
+    {
+     "name": "Mark",
+     "id": 4,
+     "stamp": "4",
+     "creation_id": false,
+     "box": [ 121.0, 191.0, 18.0, 18.0 ],
+     "bond": { "icon": "4", "table": "2", "row": "10003", "column": "10001", "anchor": "center", "x": "1536700", "y": "2425700", "tableX": "1270000", "tableY": "1270000" }
+    }
+   ]
+  },
+  "row deleted": {
+   "slide1.xml": [
+    {
+     "name": "Table",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": false,
+     "box": [ 100.0, 100.0, 360.0, 80.0 ],
+     "bond": null,
+     "rows": [ 10001, 10003 ],
+     "columns": [ 10001, 10002 ]
+    },
+    {
+     "name": "Icon",
+     "id": 3,
+     "stamp": "3",
+     "creation_id": false,
+     "box": [ 124.0, 154.0, 12.0, 12.0 ],
+     "bond": { "icon": "3", "table": "2", "row": "10002", "column": "10001", "anchor": "center", "x": "1574800", "y": "1955800", "tableX": "1270000", "tableY": "1270000" }
+    },
+    {
+     "name": "Mark",
+     "id": 4,
+     "stamp": "4",
+     "creation_id": false,
+     "box": [ 121.0, 191.0, 18.0, 18.0 ],
+     "bond": { "icon": "4", "table": "2", "row": "10003", "column": "10001", "anchor": "center", "x": "1536700", "y": "2425700", "tableX": "1270000", "tableY": "1270000" }
+    }
+   ]
+  },
+  "column added": {
+   "slide1.xml": [
+    {
+     "name": "Table",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": false,
+     "box": [ 100.0, 100.0, 360.0, 120.0 ],
+     "bond": null,
+     "rows": [ 10001, 10002, 10003 ],
+     "columns": [ 10001, 10002, 1835232832 ]
+    },
+    {
+     "name": "Icon",
+     "id": 3,
+     "stamp": "3",
+     "creation_id": false,
+     "box": [ 124.0, 154.0, 12.0, 12.0 ],
+     "bond": { "icon": "3", "table": "2", "row": "10002", "column": "10001", "anchor": "center", "x": "1574800", "y": "1955800", "tableX": "1270000", "tableY": "1270000" }
+    },
+    {
+     "name": "Mark",
+     "id": 4,
+     "stamp": "4",
+     "creation_id": false,
+     "box": [ 121.0, 191.0, 18.0, 18.0 ],
+     "bond": { "icon": "4", "table": "2", "row": "10003", "column": "10001", "anchor": "center", "x": "1536700", "y": "2425700", "tableX": "1270000", "tableY": "1270000" }
+    }
+   ]
+  },
+  "column deleted": {
+   "slide1.xml": [
+    {
+     "name": "Table",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": false,
+     "box": [ 100.0, 100.0, 60.0, 120.0 ],
+     "bond": null,
+     "rows": [ 10001, 10002, 10003 ],
+     "columns": [ 10001 ]
+    },
+    {
+     "name": "Icon",
+     "id": 3,
+     "stamp": "3",
+     "creation_id": false,
+     "box": [ 124.0, 154.0, 12.0, 12.0 ],
+     "bond": { "icon": "3", "table": "2", "row": "10002", "column": "10001", "anchor": "center", "x": "1574800", "y": "1955800", "tableX": "1270000", "tableY": "1270000" }
+    },
+    {
+     "name": "Mark",
+     "id": 4,
+     "stamp": "4",
+     "creation_id": false,
+     "box": [ 121.0, 191.0, 18.0, 18.0 ],
+     "bond": { "icon": "4", "table": "2", "row": "10003", "column": "10001", "anchor": "center", "x": "1536700", "y": "2425700", "tableX": "1270000", "tableY": "1270000" }
+    }
+   ]
+  },
+  "cells merged": {
+   "slide1.xml": [
+    {
+     "name": "Table",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": false,
+     "box": [ 100.0, 100.0, 360.0, 120.0 ],
+     "bond": null,
+     "rows": [ 10001, 10002, 10003 ],
+     "columns": [ 10001, 10002 ]
+    },
+    {
+     "name": "Icon",
+     "id": 3,
+     "stamp": "3",
+     "creation_id": false,
+     "box": [ 124.0, 154.0, 12.0, 12.0 ],
+     "bond": { "icon": "3", "table": "2", "row": "10002", "column": "10001", "anchor": "center", "x": "1574800", "y": "1955800", "tableX": "1270000", "tableY": "1270000" }
+    },
+    {
+     "name": "Mark",
+     "id": 4,
+     "stamp": "4",
+     "creation_id": false,
+     "box": [ 121.0, 191.0, 18.0, 18.0 ],
+     "bond": { "icon": "4", "table": "2", "row": "10003", "column": "10001", "anchor": "center", "x": "1536700", "y": "2425700", "tableX": "1270000", "tableY": "1270000" }
+    }
+   ]
+  },
+  "cell split": {
+   "slide1.xml": [
+    {
+     "name": "Table",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": false,
+     "box": [ 100.0, 100.0, 360.0, 137.6 ],
+     "bond": null,
+     "rows": [ 10001, 10002, 2616048121, 10003 ],
+     "columns": [ 10001, 10002 ]
+    },
+    {
+     "name": "Icon",
+     "id": 3,
+     "stamp": "3",
+     "creation_id": false,
+     "box": [ 124.0, 154.0, 12.0, 12.0 ],
+     "bond": { "icon": "3", "table": "2", "row": "10002", "column": "10001", "anchor": "center", "x": "1574800", "y": "1955800", "tableX": "1270000", "tableY": "1270000" }
+    },
+    {
+     "name": "Mark",
+     "id": 4,
+     "stamp": "4",
+     "creation_id": false,
+     "box": [ 121.0, 191.0, 18.0, 18.0 ],
+     "bond": { "icon": "4", "table": "2", "row": "10003", "column": "10001", "anchor": "center", "x": "1536700", "y": "2425700", "tableX": "1270000", "tableY": "1270000" }
+    }
+   ]
+  },
+  "table moved": {
+   "slide1.xml": [
+    {
+     "name": "Table",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": false,
+     "box": [ 200.0, 100.0, 360.0, 120.0 ],
+     "bond": null,
+     "rows": [ 10001, 10002, 10003 ],
+     "columns": [ 10001, 10002 ]
+    },
+    {
+     "name": "Icon",
+     "id": 3,
+     "stamp": "3",
+     "creation_id": false,
+     "box": [ 124.0, 154.0, 12.0, 12.0 ],
+     "bond": { "icon": "3", "table": "2", "row": "10002", "column": "10001", "anchor": "center", "x": "1574800", "y": "1955800", "tableX": "1270000", "tableY": "1270000" }
+    },
+    {
+     "name": "Mark",
+     "id": 4,
+     "stamp": "4",
+     "creation_id": false,
+     "box": [ 121.0, 191.0, 18.0, 18.0 ],
+     "bond": { "icon": "4", "table": "2", "row": "10003", "column": "10001", "anchor": "center", "x": "1536700", "y": "2425700", "tableX": "1270000", "tableY": "1270000" }
+    }
+   ]
+  },
+  "table sized": {
+   "slide1.xml": [
+    {
+     "name": "Table",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": false,
+     "box": [ 100.0, 100.0, 360.0, 300.0 ],
+     "bond": null,
+     "rows": [ 10001, 10002, 10003 ],
+     "columns": [ 10001, 10002 ]
+    },
+    {
+     "name": "Icon",
+     "id": 3,
+     "stamp": "3",
+     "creation_id": false,
+     "box": [ 124.0, 154.0, 12.0, 12.0 ],
+     "bond": { "icon": "3", "table": "2", "row": "10002", "column": "10001", "anchor": "center", "x": "1574800", "y": "1955800", "tableX": "1270000", "tableY": "1270000" }
+    },
+    {
+     "name": "Mark",
+     "id": 4,
+     "stamp": "4",
+     "creation_id": false,
+     "box": [ 121.0, 191.0, 18.0, 18.0 ],
+     "bond": { "icon": "4", "table": "2", "row": "10003", "column": "10001", "anchor": "center", "x": "1536700", "y": "2425700", "tableX": "1270000", "tableY": "1270000" }
+    }
+   ]
+  },
+  "table duplicated": {
+   "slide1.xml": [
+    {
+     "name": "Table",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": false,
+     "box": [ 100.0, 100.0, 360.0, 120.0 ],
+     "bond": null,
+     "rows": [ 10001, 10002, 10003 ],
+     "columns": [ 10001, 10002 ]
+    },
+    {
+     "name": "Icon",
+     "id": 3,
+     "stamp": "3",
+     "creation_id": false,
+     "box": [ 124.0, 154.0, 12.0, 12.0 ],
+     "bond": { "icon": "3", "table": "2", "row": "10002", "column": "10001", "anchor": "center", "x": "1574800", "y": "1955800", "tableX": "1270000", "tableY": "1270000" }
+    },
+    {
+     "name": "Mark",
+     "id": 4,
+     "stamp": "4",
+     "creation_id": false,
+     "box": [ 121.0, 191.0, 18.0, 18.0 ],
+     "bond": { "icon": "4", "table": "2", "row": "10003", "column": "10001", "anchor": "center", "x": "1536700", "y": "2425700", "tableX": "1270000", "tableY": "1270000" }
+    },
+    {
+     "name": "Table",
+     "id": 7,
+     "stamp": "2",
+     "creation_id": true,
+     "box": [ 112.0, 112.0, 360.0, 120.0 ],
+     "bond": null,
+     "rows": [ 10001, 10002, 10003 ],
+     "columns": [ 10001, 10002 ]
+    }
+   ]
+  },
+  "picture duplicated": {
+   "slide1.xml": [
+    {
+     "name": "Table",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": false,
+     "box": [ 100.0, 100.0, 360.0, 120.0 ],
+     "bond": null,
+     "rows": [ 10001, 10002, 10003 ],
+     "columns": [ 10001, 10002 ]
+    },
+    {
+     "name": "Icon",
+     "id": 3,
+     "stamp": "3",
+     "creation_id": false,
+     "box": [ 124.0, 154.0, 12.0, 12.0 ],
+     "bond": { "icon": "3", "table": "2", "row": "10002", "column": "10001", "anchor": "center", "x": "1574800", "y": "1955800", "tableX": "1270000", "tableY": "1270000" }
+    },
+    {
+     "name": "Mark",
+     "id": 4,
+     "stamp": "4",
+     "creation_id": false,
+     "box": [ 121.0, 191.0, 18.0, 18.0 ],
+     "bond": { "icon": "4", "table": "2", "row": "10003", "column": "10001", "anchor": "center", "x": "1536700", "y": "2425700", "tableX": "1270000", "tableY": "1270000" }
+    },
+    {
+     "name": "Icon",
+     "id": 7,
+     "stamp": "3",
+     "creation_id": true,
+     "box": [ 136.0, 166.0, 12.0, 12.0 ],
+     "bond": { "icon": "3", "table": "2", "row": "10002", "column": "10001", "anchor": "center", "x": "1574800", "y": "1955800", "tableX": "1270000", "tableY": "1270000" }
+    }
+   ]
+  },
+  "group duplicated": {
+   "slide1.xml": [
+    {
+     "name": "Table",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": false,
+     "box": [ 100.0, 100.0, 360.0, 120.0 ],
+     "bond": null,
+     "rows": [ 10001, 10002, 10003 ],
+     "columns": [ 10001, 10002 ]
+    },
+    {
+     "name": "Icon",
+     "id": 3,
+     "stamp": "3",
+     "creation_id": false,
+     "box": [ 124.0, 154.0, 12.0, 12.0 ],
+     "bond": { "icon": "3", "table": "2", "row": "10002", "column": "10001", "anchor": "center", "x": "1574800", "y": "1955800", "tableX": "1270000", "tableY": "1270000" }
+    },
+    {
+     "name": "Mark",
+     "id": 4,
+     "stamp": "4",
+     "creation_id": false,
+     "box": [ 121.0, 191.0, 18.0, 18.0 ],
+     "bond": { "icon": "4", "table": "2", "row": "10003", "column": "10001", "anchor": "center", "x": "1536700", "y": "2425700", "tableX": "1270000", "tableY": "1270000" }
+    },
+    {
+     "name": "Mark",
+     "id": 7,
+     "stamp": "4",
+     "creation_id": true,
+     "box": [ 133.0, 203.0, 18.0, 18.0 ],
+     "bond": { "icon": "4", "table": "2", "row": "10003", "column": "10001", "anchor": "center", "x": "1536700", "y": "2425700", "tableX": "1270000", "tableY": "1270000" }
+    }
+   ]
+  },
+  "picture moved": {
+   "slide1.xml": [
+    {
+     "name": "Table",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": false,
+     "box": [ 100.0, 100.0, 360.0, 120.0 ],
+     "bond": null,
+     "rows": [ 10001, 10002, 10003 ],
+     "columns": [ 10001, 10002 ]
+    },
+    {
+     "name": "Icon",
+     "id": 3,
+     "stamp": "3",
+     "creation_id": false,
+     "box": [ 124.0, 20.0, 12.0, 12.0 ],
+     "bond": { "icon": "3", "table": "2", "row": "10002", "column": "10001", "anchor": "center", "x": "1574800", "y": "1955800", "tableX": "1270000", "tableY": "1270000" }
+    },
+    {
+     "name": "Mark",
+     "id": 4,
+     "stamp": "4",
+     "creation_id": false,
+     "box": [ 121.0, 191.0, 18.0, 18.0 ],
+     "bond": { "icon": "4", "table": "2", "row": "10003", "column": "10001", "anchor": "center", "x": "1536700", "y": "2425700", "tableX": "1270000", "tableY": "1270000" }
+    }
+   ]
+  },
+  "group sized": {
+   "slide1.xml": [
+    {
+     "name": "Table",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": false,
+     "box": [ 100.0, 100.0, 360.0, 120.0 ],
+     "bond": null,
+     "rows": [ 10001, 10002, 10003 ],
+     "columns": [ 10001, 10002 ]
+    },
+    {
+     "name": "Icon",
+     "id": 3,
+     "stamp": "3",
+     "creation_id": false,
+     "box": [ 124.0, 154.0, 12.0, 12.0 ],
+     "bond": { "icon": "3", "table": "2", "row": "10002", "column": "10001", "anchor": "center", "x": "1574800", "y": "1955800", "tableX": "1270000", "tableY": "1270000" }
+    },
+    {
+     "name": "Mark",
+     "id": 4,
+     "stamp": "4",
+     "creation_id": false,
+     "box": [ 121.0, 191.0, 60.0, 18.0 ],
+     "bond": { "icon": "4", "table": "2", "row": "10003", "column": "10001", "anchor": "center", "x": "1536700", "y": "2425700", "tableX": "1270000", "tableY": "1270000" }
+    }
+   ]
+  },
+  "picture copied to slide 2": {
+   "slide1.xml": [
+    {
+     "name": "Table",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": false,
+     "box": [ 100.0, 100.0, 360.0, 120.0 ],
+     "bond": null,
+     "rows": [ 10001, 10002, 10003 ],
+     "columns": [ 10001, 10002 ]
+    },
+    {
+     "name": "Icon",
+     "id": 3,
+     "stamp": "3",
+     "creation_id": false,
+     "box": [ 124.0, 154.0, 12.0, 12.0 ],
+     "bond": { "icon": "3", "table": "2", "row": "10002", "column": "10001", "anchor": "center", "x": "1574800", "y": "1955800", "tableX": "1270000", "tableY": "1270000" }
+    },
+    {
+     "name": "Mark",
+     "id": 4,
+     "stamp": "4",
+     "creation_id": false,
+     "box": [ 121.0, 191.0, 18.0, 18.0 ],
+     "bond": { "icon": "4", "table": "2", "row": "10003", "column": "10001", "anchor": "center", "x": "1536700", "y": "2425700", "tableX": "1270000", "tableY": "1270000" }
+    }
+   ],
+   "slide2.xml": [
+    {
+     "name": "Icon",
+     "id": 4,
+     "stamp": "3",
+     "creation_id": true,
+     "box": [ 124.0, 154.0, 12.0, 12.0 ],
+     "bond": { "icon": "3", "table": "2", "row": "10002", "column": "10001", "anchor": "center", "x": "1574800", "y": "1955800", "tableX": "1270000", "tableY": "1270000" }
+    }
+   ]
+  },
+  "slide copied": {
+   "slide1.xml": [
+    {
+     "name": "Table",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": false,
+     "box": [ 100.0, 100.0, 360.0, 120.0 ],
+     "bond": null,
+     "rows": [ 10001, 10002, 10003 ],
+     "columns": [ 10001, 10002 ]
+    },
+    {
+     "name": "Icon",
+     "id": 3,
+     "stamp": "3",
+     "creation_id": false,
+     "box": [ 124.0, 154.0, 12.0, 12.0 ],
+     "bond": { "icon": "3", "table": "2", "row": "10002", "column": "10001", "anchor": "center", "x": "1574800", "y": "1955800", "tableX": "1270000", "tableY": "1270000" }
+    },
+    {
+     "name": "Mark",
+     "id": 4,
+     "stamp": "4",
+     "creation_id": false,
+     "box": [ 121.0, 191.0, 18.0, 18.0 ],
+     "bond": { "icon": "4", "table": "2", "row": "10003", "column": "10001", "anchor": "center", "x": "1536700", "y": "2425700", "tableX": "1270000", "tableY": "1270000" }
+    }
+   ],
+   "slide7.xml": [
+    {
+     "name": "Table",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": true,
+     "box": [ 100.0, 100.0, 360.0, 120.0 ],
+     "bond": null,
+     "rows": [ 10001, 10002, 10003 ],
+     "columns": [ 10001, 10002 ]
+    },
+    {
+     "name": "Icon",
+     "id": 3,
+     "stamp": "3",
+     "creation_id": true,
+     "box": [ 124.0, 154.0, 12.0, 12.0 ],
+     "bond": { "icon": "3", "table": "2", "row": "10002", "column": "10001", "anchor": "center", "x": "1574800", "y": "1955800", "tableX": "1270000", "tableY": "1270000" }
+    },
+    {
+     "name": "Mark",
+     "id": 4,
+     "stamp": "4",
+     "creation_id": true,
+     "box": [ 121.0, 191.0, 18.0, 18.0 ],
+     "bond": { "icon": "4", "table": "2", "row": "10003", "column": "10001", "anchor": "center", "x": "1536700", "y": "2425700", "tableX": "1270000", "tableY": "1270000" }
+    }
+   ]
+  },
+  "unnumbered": {
+   "slide1.xml": [
+    {
+     "name": "Table",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": false,
+     "box": [ 100.0, 100.0, 360.0, 120.0 ],
+     "bond": null,
+     "rows": [ 10000, 10001, 10002 ],
+     "columns": [ 20000, 20001 ]
+    },
+    {
+     "name": "Icon",
+     "id": 3,
+     "stamp": "3",
+     "creation_id": false,
+     "box": [ 124.0, 154.0, 12.0, 12.0 ],
+     "bond": { "icon": "3", "table": "2", "row": "10002", "column": "10001", "anchor": "center", "x": "1574800", "y": "1955800", "tableX": "1270000", "tableY": "1270000" }
+    },
+    {
+     "name": "Mark",
+     "id": 4,
+     "stamp": "4",
+     "creation_id": false,
+     "box": [ 121.0, 191.0, 18.0, 18.0 ],
+     "bond": { "icon": "4", "table": "2", "row": "10003", "column": "10001", "anchor": "center", "x": "1536700", "y": "2425700", "tableX": "1270000", "tableY": "1270000" }
+    }
+   ]
+  },
+  "repeated": {
+   "slide1.xml": [
+    {
+     "name": "Table",
+     "id": 2,
+     "stamp": "2",
+     "creation_id": false,
+     "box": [ 100.0, 100.0, 360.0, 120.0 ],
+     "bond": null,
+     "rows": [ 10001, 10002, 1327705010 ],
+     "columns": [ 10001, 2090842435 ]
+    },
+    {
+     "name": "Icon",
+     "id": 3,
+     "stamp": "3",
+     "creation_id": false,
+     "box": [ 124.0, 154.0, 12.0, 12.0 ],
+     "bond": { "icon": "3", "table": "2", "row": "10002", "column": "10001", "anchor": "center", "x": "1574800", "y": "1955800", "tableX": "1270000", "tableY": "1270000" }
+    },
+    {
+     "name": "Mark",
+     "id": 4,
+     "stamp": "4",
+     "creation_id": false,
+     "box": [ 121.0, 191.0, 18.0, 18.0 ],
+     "bond": { "icon": "4", "table": "2", "row": "10003", "column": "10001", "anchor": "center", "x": "1536700", "y": "2425700", "tableX": "1270000", "tableY": "1270000" }
+    }
+   ]
+  }
+ }
+}

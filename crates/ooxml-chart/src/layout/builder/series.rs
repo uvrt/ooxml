@@ -50,7 +50,10 @@ impl<'a> Builder<'a> {
             item.index = Some(source.index);
             item.values = source.values.clone();
             item.format_code = source.format_code.clone();
-            item.invert_if_negative = source.invert_if_negative == Some(true);
+            // (what a file leaves out: Office 2007 meant no by it, the later ones read it as yes)
+            let unsaid = !self.style.office_2007;
+            item.inverts = source.invert_if_negative.unwrap_or(unsaid);
+            item.inverted_fill = self.resolve.fill(source.inverted_fill.as_ref());
             if self.vary_colors() && source.fill.is_none() && !self.style.accents.is_empty() {
                 let count = self.point_colour_count(item.values.len());
                 item.vary_fills = (0..item.values.len())
@@ -74,6 +77,8 @@ impl<'a> Builder<'a> {
                 }
             }
             for point in &source.data_points {
+                let inverts = point.invert_if_negative.unwrap_or(unsaid);
+                item.point_inverts.insert(point.index, inverts);
                 if let Some(f) = self.resolve.fill(point.fill.as_ref()) {
                     item.point_fills.insert(point.index, f);
                 }

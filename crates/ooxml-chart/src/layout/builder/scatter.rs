@@ -220,7 +220,7 @@ impl<'a> Builder<'a> {
                 .collect();
             self.note_heights(y_axis, y_font, &placed);
             self.named(self.labels_of(y_axis), None, |b| {
-                b.labels_down_left(rect, &placed, y_font, Some(cross_x));
+                b.labels_down_left(cross_x, &placed, y_font);
             });
         }
         if labels_shown(x_axis) {
@@ -641,7 +641,7 @@ impl<'a> Builder<'a> {
                 }
                 let geometry = beside_marker(centre, radius, &position);
                 self.named(item.label_at(point), labels.fill.clone(), |b| {
-                    b.place_label(&text, &labels, geometry, Some(side), Some(edge));
+                    b.place_label(&text, &labels, geometry, (Some(side), Some(edge)), None);
                 });
             }
         }

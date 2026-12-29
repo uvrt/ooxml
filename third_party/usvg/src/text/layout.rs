@@ -13,7 +13,7 @@ use skrifa::Tag;
 use skrifa::prelude::Size;
 use skrifa::raw::TableProvider;
 use strict_num::NonZeroPositiveF32;
-use tiny_skia_path::{NonZeroRect, Transform};
+use tiny_skia_path::{NonZeroRect, Rect, Transform};
 use unicode_script::UnicodeScript;
 
 use crate::tree::{BBox, IsValidLength};
@@ -234,6 +234,8 @@ pub(crate) fn layout_text(
             char_offset += chunk.text.chars().count();
             continue;
         }
+
+        apply_laid_advance(chunk, &mut clusters, fontdb);
 
         apply_writing_mode(text_node.writing_mode, &mut clusters);
         apply_letter_spacing(chunk, &mut clusters);
@@ -1047,6 +1049,96 @@ fn apply_length_adjust(chunk: &TextChunk, clusters: &mut [GlyphCluster]) {
             }
         }
     }
+}
+
+/// The room, in ems, a glyph drawn within a laid out advance keeps of what it has at its sides.
+const LAID_ROOM: f32 = 0.1;
+/// The advances a text can have been laid out with, in ems: any other a drawing states (nought,
+/// no number, one past what a glyph's place can be worked out from) is not taken.
+const LAID_ADVANCES: std::ops::RangeInclusive<f32> = 0.01..=100.0;
+
+/// Gives each span that states the advance its text was laid out with (`data-advance`) that
+/// advance, whatever font draws it: its glyphs centred on it, and drawn smaller, about their own
+/// middle, where their ink and at most [`LAID_ROOM`] beside it are wider than it. A span that
+/// states none of [`LAID_ADVANCES`] stays as it is.
+///
+/// Patched in for ooxml.
+fn apply_laid_advance(chunk: &TextChunk, clusters: &mut [GlyphCluster], fontdb: &Database) {
+    for span in &chunk.spans {
+        let size = span.font_size.get();
+        let taken = |advance: &f32| LAID_ADVANCES.contains(&(advance / size));
+        let Some(laid) = span.laid_advance.filter(taken) else {
+            continue;
+        };
+        let own: f32 = clusters
+            .iter()
+            .filter(|c| span_contains(span, c.byte_idx))
+            .map(|c| c.advance)
+            .sum();
+        let ink = ink_of(span, clusters, fontdb);
+        let (wide, middle) = ink.map_or((own, 0.0), |r| (r.width(), (r.top() + r.bottom()) / 2.0));
+        let room = (own - wide).clamp(0.0, LAID_ROOM * size);
+        let scale = if wide + room > laid {
+            laid / (wide + room)
+        } else {
+            1.0
+        };
+        let side = (laid - own * scale) / 2.0;
+        let mut last = None;
+        for (i, cluster) in clusters.iter_mut().enumerate() {
+            if !span_contains(span, cluster.byte_idx) {
+                continue;
+            }
+            for glyph in &mut cluster.glyphs {
+                glyph.font_size *= scale;
+                // its place in the cluster is in units of its font
+                let unit = glyph.font_size / glyph.units_per_em as f32;
+                let moved = Transform::from_translate(side / unit, (1.0 - scale) * middle / unit);
+                glyph.glyph_ts = moved.pre_concat(glyph.glyph_ts);
+            }
+            cluster.width *= scale;
+            cluster.advance *= scale;
+            last = Some(i);
+        }
+        if let Some(cluster) = last.and_then(|i| clusters.get_mut(i)) {
+            cluster.width += 2.0 * side;
+            cluster.advance += 2.0 * side;
+        }
+    }
+}
+
+/// The box of what `span`'s glyphs draw, from its text's start on the baseline, y down; `None`
+/// where they have no outline.
+///
+/// Patched in for ooxml.
+fn ink_of(span: &TextSpan, clusters: &[GlyphCluster], fontdb: &Database) -> Option<Rect> {
+    use super::flatten::DatabaseExt as _;
+
+    let mut x = 0.0;
+    let mut ink: Option<Rect> = None;
+    for cluster in clusters {
+        if !span_contains(span, cluster.byte_idx) {
+            continue;
+        }
+        for glyph in &cluster.glyphs {
+            let outline = fontdb.outline(glyph.font, glyph.id, &span.font.variations);
+            let bounds = outline.and_then(|o| {
+                let placed = o.bounds().transform(glyph.outline_transform())?;
+                Rect::from_xywh(placed.x() + x, placed.y(), placed.width(), placed.height())
+            });
+            ink = match (ink, bounds) {
+                (Some(a), Some(b)) => Rect::from_ltrb(
+                    a.left().min(b.left()),
+                    a.top().min(b.top()),
+                    a.right().max(b.right()),
+                    a.bottom().max(b.bottom()),
+                ),
+                (a, b) => b.or(a),
+            };
+        }
+        x += cluster.advance;
+    }
+    ink
 }
 
 /// Rotates clusters according to

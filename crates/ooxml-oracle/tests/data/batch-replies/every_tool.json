@@ -2,7 +2,7 @@
   "ok": true,
   "doc": "d1",
   "version": 2,
-  "summary": "Ran 31 op(s) as one step: Added slide s:259 (Two Content); Added slide s:260 (Two Content); Added slide s:261 (Title Only); Set the text of 2 target(s); Added 4 shape(s) to s:261; and 26 more",
+  "summary": "Ran 33 op(s) as one step: Added slide s:259 (Two Content); Added slide s:260 (Two Content); Added slide s:261 (Title Only); Set the text of 2 target(s); Added 4 shape(s) to s:261; and 28 more",
   "changed": [
     "259.3",
     "259.4",
@@ -41,7 +41,11 @@
     "s:263",
     "263.4",
     "s:264",
-    "264.4"
+    "264.4",
+    "261.13",
+    "261.16",
+    "261.19",
+    "261.20"
   ],
   "removed": [
     "260.3",
@@ -1274,6 +1278,138 @@
             }
           ]
         }
+      },
+      {
+        "op": 31,
+        "tool": "ppt_edit_table",
+        "summary": "insert_column on table 261.12",
+        "data": {
+          "address": "261.12",
+          "rows": 5,
+          "columns": 3,
+          "style": "Medium Style 2 - Accent 1",
+          "flags": [
+            "first_row"
+          ],
+          "heights": [
+            18.7,
+            18.7,
+            18.7,
+            18.7,
+            102.84
+          ],
+          "column_labels": [
+            "",
+            "Depot",
+            "Vans"
+          ],
+          "row_labels": [
+            "",
+            "",
+            "",
+            "",
+            ""
+          ],
+          "cells": [
+            [
+              "",
+              "Depot",
+              "Vans"
+            ],
+            [
+              "",
+              "North",
+              "12"
+            ],
+            [
+              "",
+              "South",
+              "9"
+            ],
+            [
+              "",
+              "East",
+              "15"
+            ],
+            [
+              "",
+              "Depot north opens an hour earlier from April, so its first tour leaves before seven",
+              "7"
+            ]
+          ]
+        }
+      },
+      {
+        "op": 32,
+        "tool": "ppt_add_picture",
+        "summary": "Placed 5 picture(s)",
+        "created": [
+          "261.13",
+          "261.16",
+          "261.19",
+          "261.20"
+        ],
+        "data": {
+          "items": [
+            {
+              "address": "261.13",
+              "tile": "261.14",
+              "icon": "261.15",
+              "box": {
+                "x": 155.4,
+                "y": 364.16,
+                "w": 25.2,
+                "h": 25.2
+              }
+            },
+            {
+              "address": "261.16",
+              "tile": "261.17",
+              "icon": "261.18",
+              "box": {
+                "x": 155.4,
+                "y": 392.96,
+                "w": 25.2,
+                "h": 25.2
+              }
+            },
+            {
+              "address": "261.19",
+              "box": {
+                "x": 159.6,
+                "y": 425.96,
+                "w": 16.8,
+                "h": 16.8
+              }
+            },
+            {
+              "address": "261.20",
+              "box": {
+                "x": 640.0,
+                "y": 20.0,
+                "w": 96.0,
+                "h": 48.0
+              },
+              "native_px": [
+                64,
+                32
+              ]
+            },
+            {
+              "address": "261.11",
+              "box": {
+                "x": 486.0,
+                "y": 198.74,
+                "w": 408.0,
+                "h": 68.0
+              },
+              "native_px": [
+                64,
+                32
+              ]
+            }
+          ]
+        }
       }
     ]
   },
@@ -1287,6 +1423,10 @@
     "pair": "261.7",
     "road": "261.8",
     "van": "261.11",
-    "fleet": "261.12"
+    "fleet": "261.12",
+    "go": "261.13",
+    "stop": "261.19",
+    "go_icon": "261.15",
+    "go_tile": "261.14"
   }
 }

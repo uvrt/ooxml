@@ -405,14 +405,8 @@ fn checks_of_a_version_that_cannot_be_read_say_they_did_not_run_naming_its_part_
 fn a_picture_added_stays_undoable_by_its_slide_after_a_slide_is_added() {
     let s = session();
     let d = s.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap().to_string();
-    let png: Arc<[u8]> = Arc::from(&b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x02\0\0\0\x90wS\xde\0\0\0\x0cIDATx\x9cc\xf8\xcf\xc0\0\0\x03\x01\x01\0\xc9\xfe\x92\xef\0\0\0\0IEND\xaeB`\x82"[..]);
     let context = ooxml_session::CallContext {
-        blobs: Some(Arc::new(ooxml_tools::blobs::BlobList(vec![ooxml_tools::blobs::Blob {
-            handle: "b1".into(),
-            name: "dot.png".into(),
-            mime: "image/png".into(),
-            data: png,
-        }]))),
+        blobs: Some(crate::common::dot()),
         ..ooxml_session::CallContext::default()
     };
     let arguments = json!({"doc": d, "image": "b1", "slide": "s:256", "box": {"x": 100, "y": 120, "w": 50, "h": 50}});

@@ -43,7 +43,7 @@ use serde_json::{json, Map, Value};
 use std::sync::{Arc, Mutex, PoisonError};
 
 mod background;
-mod recolour;
+pub(super) mod recolour;
 mod unlike;
 
 /// The relationships namespace (`r:id`).

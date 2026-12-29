@@ -11,15 +11,14 @@ use super::series::{minor_tick_values, tick_values};
 use super::{at, blanks_as, percent_totals, Builder, Prism, Series};
 use crate::layout::consts::{
     DEFAULT_AREA_CROSS_BETWEEN, DEFAULT_AXIS_COLOR, DEFAULT_AXIS_LINE_EMU, DEFAULT_DOWN_BAR_FILL, DEFAULT_GAP_WIDTH,
-    DEFAULT_UP_BAR_FILL, DEFAULT_UP_DOWN_GAP_WIDTH, INVERTED_BAR_OUTLINE_EMU, MIN_BAR_SLOTS, TICK_MAJOR_ASCENT,
-    TICK_MINOR_ASCENT,
+    DEFAULT_UP_BAR_FILL, DEFAULT_UP_DOWN_GAP_WIDTH, MIN_BAR_SLOTS, TICK_MAJOR_ASCENT, TICK_MINOR_ASCENT,
 };
 use crate::layout::paths::{split_runs, Point};
 use crate::layout::scale::Scale;
 use crate::layout::sources::{tick_marks, tick_span};
 use crate::layout::text::ChartFont;
 use crate::layout::three_d::Rect;
-use crate::model::{flat_chart_kind, Axis, Plot};
+use crate::model::{flat_chart_kind, Axis, Crossing, Plot};
 use ooxml_base::pynum::{py_max, py_min};
 use ooxml_drawingml::drawable::{Colour, Fill, Outline};
 
@@ -148,7 +147,7 @@ impl<'a> Builder<'a> {
         let cluster = bar_size + step * (slots_f - 1.0);
         let percent = grouping == "percentStacked";
         let totals = if percent { Some(percent_totals(series)) } else { None };
-        let base = self.bar_base(scale);
+        let base = self.crossing_value(scale);
         let mut spots: Vec<Vec<ErrorSpot>> = vec![Vec::new(); series.len()];
         if self.draws_a_scene() {
             self.group.prisms = Some(Vec::new());
@@ -221,6 +220,7 @@ impl<'a> Builder<'a> {
         let stacked = self.stacked("standard");
         let percent = self.grouping_or("standard") == "percentStacked";
         let totals = if percent { Some(percent_totals(series)) } else { None };
+        let foot = self.crossing_value(scale);
         let mut bases = vec![0.0; categories.len()];
         let mut errors: Vec<Vec<ErrorSpot>> = Vec::new();
         for item in series {
@@ -252,7 +252,7 @@ impl<'a> Builder<'a> {
                 } else {
                     (
                         self.value_to_y(rect, value, scale),
-                        self.value_to_y(rect, scale.foot(0.0, value), scale),
+                        self.value_to_y(rect, scale.foot(foot, value), scale),
                     )
                 };
                 let across = xs.get(index).copied().unwrap_or(0.0);
@@ -453,22 +453,13 @@ impl<'a> Builder<'a> {
     }
 
     fn bar(&mut self, rect: Rect, item: &Series, bar: &Bar, scale: Scale, horizontal: bool) {
-        let key = i64::try_from(bar.point).unwrap_or(i64::MAX);
-        let mut fill = item
-            .point_fills
-            .get(&key)
-            .or_else(|| item.vary_fills.get(bar.point))
-            .cloned()
-            .or_else(|| item.fill.clone());
-        let mut outline = item.outline_at(bar.point);
-        if bar.end < bar.start && item.invert_if_negative && !item.has_point_fill(bar.point) {
-            fill = Some(Fill::solid("#FFFFFF"));
-            outline = outline.or_else(|| {
-                Some(Outline::solid(
-                    INVERTED_BAR_OUTLINE_EMU,
-                    Colour::opaque(DEFAULT_AXIS_COLOR),
-                ))
-            });
+        let (mut fill, mut outline) = (self.point_fill(item, bar.point), item.outline_at(bar.point));
+        let mut base = item.colour.clone();
+        if bar.end < self.crossing_value(scale) && item.inverts(bar.point) {
+            (fill, outline) = item.inverted(fill, outline);
+            if let Some(Fill::Solid(colour)) = &fill {
+                base = colour.clone();
+            }
         }
         let shape = if horizontal {
             let (x0, x1) = (
@@ -494,7 +485,7 @@ impl<'a> Builder<'a> {
                     rect: shape,
                     fill,
                     outline,
-                    base: item.colour.clone(),
+                    base,
                 });
             }
             return;
@@ -502,20 +493,24 @@ impl<'a> Builder<'a> {
         self.rect(shape, fill, outline, "rect");
     }
 
-    /// Where bars start: the category axis' crossing value.
-    pub fn bar_base(&self, scale: Scale) -> f64 {
-        if self.draws_a_scene() {
-            return 0.0;
-        }
+    /// The value the category axis crosses at, where bars and areas start: in three dimensions too
+    /// (chart-negative-2026-12-28, `label-col3D-*` and `label-bar3D-*`).
+    pub(super) fn crossing_value(&self, scale: Scale) -> f64 {
         let axis = self
             .axis_for(0)
             .or_else(|| self.axis_of_kind("catAx"))
             .or_else(|| self.axis_of_kind("dateAx"));
-        match axis.and_then(|a| a.crosses.as_deref()) {
-            Some("max") => scale.maximum,
-            Some("min") => scale.minimum,
-            _ => 0.0,
+        match axis.map_or(Crossing::Zero, Axis::crossing) {
+            Crossing::Maximum => scale.maximum,
+            Crossing::Minimum => scale.minimum,
+            Crossing::At(value) => value,
+            Crossing::Zero => 0.0,
         }
+    }
+
+    /// Whether `value` lies under the category axis, wherever the value axis ends.
+    pub(super) fn under_axis(&self, value: f64) -> bool {
+        value < self.crossing_value(Scale::new(f64::NEG_INFINITY, f64::INFINITY, 1.0))
     }
 
     /// Where the category axis crosses the value axis.
@@ -532,16 +527,11 @@ impl<'a> Builder<'a> {
         if labels && axis.is_some_and(|a| a.tick_label_position.as_deref() == Some("low")) {
             return low;
         }
-        let crosses = axis.and_then(|a| a.crosses.as_deref());
-        match crosses {
-            Some("max") => return high,
-            Some("min") => return low,
-            _ => {}
-        }
-        let value = if crosses == Some("val") {
-            axis.and_then(|a| a.crosses_at).unwrap_or(0.0)
-        } else {
-            0.0
+        let value = match axis.map_or(Crossing::Zero, Axis::crossing) {
+            Crossing::Maximum => return high,
+            Crossing::Minimum => return low,
+            Crossing::At(value) => value,
+            Crossing::Zero => 0.0,
         };
         let along = if horizontal {
             self.value_to_x(rect, value, scale)

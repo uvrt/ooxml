@@ -4,18 +4,18 @@
 //!
 //! Must not: draw the title or the legend.
 
+use super::bar_labels::Hold;
 use super::names::NameRun;
 use super::{at, percent_totals, Builder, LabelText, Labels, RichLine, Series};
 use crate::layout::consts::{
-    CATEGORY_LABEL_GAP_ASCENT, DATA_LABEL_GAP_PT, DATA_LABEL_INNER_GAP_PT, DATA_LABEL_LINE_GAP_EM, DEFAULT_GAP_WIDTH,
-    MIN_BAR_SLOTS, VALUE_LABEL_GAP_EM,
+    CATEGORY_LABEL_GAP_ASCENT, DATA_LABEL_GAP_PT, DATA_LABEL_INNER_GAP_PT, DATA_LABEL_LINE_GAP_EM, VALUE_LABEL_GAP_EM,
 };
 use crate::layout::scale::Scale;
 use crate::layout::sources::{labels_shown, merged_run};
 use crate::layout::text::{font_box, text_width, ChartFont, FontBox};
 use crate::layout::three_d::Rect;
 use crate::model::Axis;
-use ooxml_base::pynum::{py_max, py_min};
+use ooxml_base::pynum::py_max;
 use ooxml_drawingml::drawable::{Fill, Paragraph, ParagraphProperties, RunProperties, TextBody, TextRun};
 use ooxml_drawingml::source;
 use ooxml_drawingml::text::RunProperties as SourceRun;
@@ -83,7 +83,7 @@ impl<'a> Builder<'a> {
                     .collect();
                 self.note_heights(value_axis, value_font, &placed);
                 self.named(self.labels_of(value_axis), None, |b| {
-                    b.labels_down_left(rect, &placed, value_font, None);
+                    b.labels_down_left(rect.left, &placed, value_font);
                 });
             }
         }
@@ -99,8 +99,12 @@ impl<'a> Builder<'a> {
             #[allow(clippy::cast_precision_loss)]
             let band = rect.height() / count as f64;
             // beside the category axis where it crosses (chart-bar-axis-labels-2026-12-09)
-            let axis_x = (self.rules.bar_labels_at_axis && !self.is_three_d())
-                .then(|| self.category_axis_position(rect, scale, category_axis, true));
+            let stand = self.names_stand(scale);
+            let (axis_x, right) = if self.is_three_d() {
+                (rect.left, false)
+            } else {
+                (self.value_to_x(rect, stand.at, scale), stand.forward)
+            };
             self.note_names_down(category_axis, category_font, categories, &standing);
             self.named(self.labels_of(category_axis), None, |b| {
                 for name in &standing.shown {
@@ -108,8 +112,10 @@ impl<'a> Builder<'a> {
                     #[allow(clippy::cast_precision_loss)]
                     let y = rect.bottom - (b.category_slot(name.index, count) as f64 + 0.5) * band;
                     match name.lines.as_slice() {
-                        [line] if !line.cut => b.label_down_left(rect, (y, &line.text), category_font, axis_x),
-                        _ => b.wrapped_name(name, y, axis_x.unwrap_or(rect.left), category_font),
+                        [] => {}
+                        [line] if !line.cut && right => b.label_down_right(axis_x, (y, &line.text), category_font),
+                        [line] if !line.cut => b.label_down_left((axis_x, y), &line.text, category_font),
+                        _ => b.wrapped_name(name, y, (axis_x, right), category_font),
                     }
                 }
             });
@@ -120,10 +126,10 @@ impl<'a> Builder<'a> {
         let over = self.names_over(scale);
         let run = NameRun {
             font: category_font,
-            axis_y: if over {
-                rect.top
-            } else {
+            axis_y: if self.is_three_d() {
                 self.category_axis_position(rect, scale, category_axis, true)
+            } else {
+                self.value_to_y(rect, self.names_stand(scale).at, scale)
             },
             over,
         };
@@ -152,22 +158,20 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// Labels down the left of the plot (or of `axis_x`), right-aligned, each centred on its
-    /// position.
-    pub fn labels_down_left(&mut self, rect: Rect, labels: &[(f64, String)], font: &ChartFont, axis_x: Option<f64>) {
+    /// Labels down the left of `edge`, right-aligned, each centred on its position.
+    pub fn labels_down_left(&mut self, edge: f64, labels: &[(f64, String)], font: &ChartFont) {
         for (index, (y, text)) in labels.iter().enumerate() {
             if text.is_empty() {
                 continue;
             }
             self.nth_label(index);
-            self.label_down_left(rect, (*y, text), font, axis_x);
+            self.label_down_left((edge, *y), text, font);
         }
     }
 
-    /// One of them, at `y`.
-    fn label_down_left(&mut self, rect: Rect, (y, text): (f64, &str), font: &ChartFont, axis_x: Option<f64>) {
+    /// One of them, left of `edge` at `y`.
+    fn label_down_left(&mut self, (edge, y): (f64, f64), text: &str, font: &ChartFont) {
         let box_ = font.box_;
-        let edge = axis_x.unwrap_or(rect.left);
         let width = edge - self.frame.left - box_.descent - VALUE_LABEL_GAP_EM * box_.size;
         let body = self.label_body(text, font, "r", None);
         self.text(body, self.frame.left, width, y + box_.ink_centre(), &box_);
@@ -175,17 +179,22 @@ impl<'a> Builder<'a> {
 
     /// Labels down the right of the plot (a secondary axis'), left-aligned.
     pub fn labels_down_right(&mut self, rect: Rect, labels: &[(f64, String)], font: &ChartFont) {
-        let box_ = font.box_;
-        let left = rect.right + box_.descent + VALUE_LABEL_GAP_EM * box_.size;
-        let width = py_max(self.frame.right - left, box_.size);
         for (index, (y, text)) in labels.iter().enumerate() {
             if text.is_empty() {
                 continue;
             }
             self.nth_label(index);
-            let body = self.label_body(text, font, "l", None);
-            self.text(body, left, width, y + box_.ink_centre(), &box_);
+            self.label_down_right(rect.right, (*y, text), font);
         }
+    }
+
+    /// One of them, right of `edge`.
+    fn label_down_right(&mut self, edge: f64, (y, text): (f64, &str), font: &ChartFont) {
+        let box_ = font.box_;
+        let left = edge + box_.descent + VALUE_LABEL_GAP_EM * box_.size;
+        let width = py_max(self.frame.right - left, box_.size);
+        let body = self.label_body(text, font, "l", None);
+        self.text(body, left, width, y + box_.ink_centre(), &box_);
     }
 
     /// How far under a line the baseline of the labels along it stands.
@@ -241,11 +250,11 @@ impl<'a> Builder<'a> {
                     value,
                     count: categories.len(),
                 };
-                let Some(geometry) = self.label_anchor(rect, series, spot, scale, horizontal) else {
+                let Some((geometry, hold)) = self.label_anchor(rect, series, spot, scale, horizontal) else {
                     continue;
                 };
                 self.named(item.label_at(point), labels.fill.clone(), |b| {
-                    b.place_label(&text, &labels, geometry, None, None);
+                    b.place_label(&text, &labels, geometry, (None, None), hold);
                 });
             }
         }
@@ -390,7 +399,7 @@ impl<'a> Builder<'a> {
         spot: BarSpot,
         scale: Scale,
         horizontal: bool,
-    ) -> Option<Anchor> {
+    ) -> Option<(Anchor, Option<Hold>)> {
         let BarSpot {
             order,
             point,
@@ -417,60 +426,18 @@ impl<'a> Builder<'a> {
                 start /= total;
                 value /= total;
             }
-            let end = start + value;
+            let (start, end) = if self.stacked("standard") {
+                (start, start + value)
+            } else {
+                (self.crossing_value(scale), value)
+            };
             let middle = (scale.foot(start, end) + end) / 2.0;
-            return Some((x, self.value_to_y(rect, middle, scale), "centre"));
+            return Some(((x, self.value_to_y(rect, middle, scale), "centre"), None));
         }
         if self.is_line() {
-            return Some(self.line_label_anchor(rect, item, spot, scale));
+            return Some((self.line_label_anchor(rect, item, spot, scale), None));
         }
-        let shape = self.bar_box(rect, series, spot, scale, horizontal)?;
-        let position = item
-            .labels
-            .as_ref()
-            .and_then(|l| l.position.clone())
-            .filter(|p| !p.is_empty());
-        let position = position.unwrap_or_else(|| self.label_default().to_owned());
-        let centre_x = (shape.left + shape.right) / 2.0;
-        let centre_y = (shape.top + shape.bottom) / 2.0;
-        let position = position.as_str();
-        if scale.reversed && value >= 0.0 {
-            return Some(match (position, horizontal) {
-                ("ctr", _) => (centre_x, centre_y, "centre"),
-                ("inEnd", true) => (shape.left, centre_y, "outside-x-flip"),
-                ("inBase", true) => (shape.right, centre_y, "inside-x"),
-                (_, true) => (shape.left, centre_y, "outside-x-left"),
-                ("inEnd", false) => (centre_x, shape.bottom, "inside-base-y"),
-                ("inBase", false) => (centre_x, shape.top, "inside-y"),
-                (_, false) => (centre_x, shape.bottom, "below"),
-            });
-        }
-        if horizontal {
-            let (end, base) = if value >= 0.0 {
-                (shape.right, shape.left)
-            } else {
-                (shape.left, shape.right)
-            };
-            return Some(match position {
-                "ctr" => (centre_x, centre_y, "centre"),
-                "inEnd" => (end, centre_y, "inside-x"),
-                "inBase" => (base, centre_y, "outside-x-flip"),
-                // past a negative bar's end, at its left (chart-negative-bar-labels-2026-12-09)
-                _ if value < 0.0 && self.rules.negative_bar_labels_left => (end, centre_y, "outside-x-left"),
-                _ => (end, centre_y, "outside-x"),
-            });
-        }
-        let (end, base) = if value >= 0.0 {
-            (shape.top, shape.bottom)
-        } else {
-            (shape.bottom, shape.top)
-        };
-        Some(match position {
-            "ctr" => (centre_x, centre_y, "centre"),
-            "inEnd" => (centre_x, end, "inside-y"),
-            "inBase" => (centre_x, base, "inside-base-y"),
-            _ => (centre_x, end, "outside-y"),
-        })
+        self.bar_label_anchor(rect, series, spot, (scale, horizontal))
     }
 
     /// Where a data label defaults to.
@@ -497,8 +464,8 @@ impl<'a> Builder<'a> {
         text: &LabelText,
         labels: &Labels,
         geometry: Anchor,
-        side: Option<f64>,
-        edge: Option<f64>,
+        (side, edge): (Option<f64>, Option<f64>),
+        hold: Option<Hold>,
     ) {
         let (x, y, placement) = geometry;
         let Some(font) = labels.font.clone() else { return };
@@ -548,6 +515,16 @@ impl<'a> Builder<'a> {
             #[allow(clippy::cast_precision_loss)]
             let more = (lines.len() - 1) as f64;
             first -= box_.line_height() * more;
+        }
+        let (mut first, mut left) = (first, left);
+        if let Some(hold) = hold {
+            let along = (left, width - box_.size, align);
+            let moved = self.held(hold, along, (first - box_.ascent, block), box_.size);
+            if hold.lying {
+                left += moved;
+            } else {
+                first += moved;
+            }
         }
         for (index, line) in lines.iter().enumerate() {
             let body = match rich.and_then(|r| r.get(index)) {
@@ -687,67 +664,5 @@ impl<'a> Builder<'a> {
             }],
             properties: super::primitives::chart_text_body(),
         }
-    }
-
-    /// The box a bar's label is placed against (as `draw_bars` stands it).
-    fn bar_box(&self, rect: Rect, series: &[Series], spot: BarSpot, scale: Scale, horizontal: bool) -> Option<Rect> {
-        let BarSpot {
-            order,
-            point,
-            value,
-            count: categories,
-        } = spot;
-        if categories == 0 {
-            return None;
-        }
-        let stacked = self.stacked("clustered");
-        #[allow(clippy::cast_precision_loss)]
-        let band = (if horizontal { rect.height() } else { rect.width() }) / categories as f64;
-        let gap_width = self.plot.gap_width.unwrap_or(DEFAULT_GAP_WIDTH);
-        let slots = if stacked { 1 } else { series.len() };
-        #[allow(clippy::cast_precision_loss)]
-        let slots_f = slots as f64;
-        let overlap = self.plot.overlap.unwrap_or(0.0);
-        let size = band
-            / py_max(
-                slots_f + gap_width / 100.0 - (slots_f - 1.0) * overlap / 100.0,
-                MIN_BAR_SLOTS,
-            );
-        let step = size * (1.0 - overlap / 100.0);
-        let cluster = size + step * (slots_f - 1.0);
-        let place = self.category_slot(point, categories);
-        let index = if horizontal { categories - 1 - place } else { place };
-        #[allow(clippy::cast_precision_loss)]
-        let band_start = (if horizontal { rect.top } else { rect.left }) + index as f64 * band;
-        let centre = band_start + band / 2.0;
-        let mut slot = if stacked { 0 } else { order };
-        if !stacked && horizontal && self.rules.bars_upward {
-            slot = slots - 1 - order;
-        }
-        #[allow(clippy::cast_precision_loss)]
-        let mut offset = centre - cluster / 2.0 + slot as f64 * step;
-        if self.categories_reversed() {
-            offset = 2.0 * centre - offset - size;
-        }
-        let (start, end) = if stacked {
-            let mut start = 0.0;
-            for earlier in series.iter().take(order) {
-                let earlier_value = at(&earlier.values, point).filter(|v| *v != 0.0).unwrap_or(0.0);
-                if (earlier_value >= 0.0) == (value >= 0.0) {
-                    start += earlier_value;
-                }
-            }
-            (start, start + value)
-        } else {
-            (self.bar_base(scale), value)
-        };
-        let start = scale.foot(start, end);
-        Some(if horizontal {
-            let (x0, x1) = (self.value_to_x(rect, start, scale), self.value_to_x(rect, end, scale));
-            Rect::new(py_min(x0, x1), offset, py_max(x0, x1), offset + size)
-        } else {
-            let (y0, y1) = (self.value_to_y(rect, start, scale), self.value_to_y(rect, end, scale));
-            Rect::new(offset, py_min(y0, y1), offset + size, py_max(y0, y1))
-        })
     }
 }

@@ -382,7 +382,7 @@ fn local_id(properties: &Element, path: &[usize], repeated: bool) -> String {
 }
 
 /// `p:cNvPr`'s `a:ext` elements with URI `uri`.
-fn extensions<'a>(properties: &'a Element, uri: &'a str) -> impl Iterator<Item = &'a Element> + 'a {
+pub(crate) fn extensions<'a>(properties: &'a Element, uri: &'a str) -> impl Iterator<Item = &'a Element> + 'a {
     child(properties, "extLst")
         .into_iter()
         .flat_map(|list| children(list, "ext"))
