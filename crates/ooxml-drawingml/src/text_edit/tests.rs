@@ -398,11 +398,23 @@ fn a_text_sent_back_with_all_it_has_stated_is_as_it_was() {
     }
 }
 
-/// `body` as it is read, given back as a spec.
+/// `body` as it is read, given back as a spec: each line break apart, in its run's format.
 fn sent(body: &Element) -> Vec<SpecParagraph> {
-    let piece = |piece: StatedPiece| (piece.text, piece.format);
+    let pieces = |piece: StatedPiece| -> Vec<(String, RunFormat)> {
+        let bare = RunFormat {
+            hyperlink: None,
+            symbol: None,
+            ..piece.format.clone()
+        };
+        let mut out = Vec::new();
+        for (n, text) in piece.text.split(LINE_BREAK).enumerate() {
+            out.extend((n > 0).then(|| (LINE_BREAK.to_string(), bare.clone())));
+            out.extend((!text.is_empty()).then(|| (text.to_owned(), piece.format.clone())));
+        }
+        out
+    };
     let paragraph = |read: Stated| SpecParagraph {
-        pieces: read.pieces.into_iter().map(piece).collect(),
+        pieces: read.pieces.into_iter().flat_map(pieces).collect(),
         format: read.format,
     };
     stated(body).into_iter().map(paragraph).collect()
