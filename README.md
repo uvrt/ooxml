@@ -71,6 +71,13 @@ From a checkout, install what you need from `python/`, dependencies first. For e
 
 - **Tests.** Rust: `cargo test --workspace`. A Python package: `cd python/<package> &&
   python -m pytest`.
+- **Building one format.** `slides`, `word` and `sheets` are features of `ooxml-oracle`, all on by
+  default. With one alone the other formats are not compiled.
+  - A format's tests: `cargo test -p ooxml-oracle --no-default-features --features slides --test integration`.
+    What goes from one format to another needs both: `--features slides,sheets`.
+  - A program run over many files: `cargo run --profile lane -p ooxml-oracle --no-default-features --features slides -- <command>`.
+    `lane` is optimised, but quick to build again after an edit.
+  - A speed number: `--release`, never `--profile lane`.
 - **CI.** `tools/ci.py` decides which packages and Rust jobs a change runs, and on which
   platforms and Pythons. Its docstring explains the rules, and
   `python tools/ci.py affected <paths>` shows what a change selects. The workflows are in

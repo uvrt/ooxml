@@ -1,7 +1,10 @@
 //! What a series shows its points as, by plot, by its own marker and line and by what it
-//! leaves to its plot; the format its values are shown in; and a point's colour now.
+//! leaves to its plot; the format its values are shown in; its labels and its axes; and a point's
+//! colour now.
 
-use super::{outlined_apart, point_colour, series_plots, series_shows, shown_as_percentages, Shows};
+use super::{
+    labelled, outlined_apart, point_colour, second_axis, series_plots, series_shows, shown_as_percentages, Shows,
+};
 use crate::data::series_elements;
 use ooxml_xml::view::child;
 use ooxml_xml::Tree;
@@ -78,6 +81,31 @@ fn values_are_percentages_as_their_labels_or_axis_show_them() {
     assert_eq!(percent(ser(&labels("0%", "1"), "General")), [true]);
     assert_eq!(percent(ser(&labels("0%", "0"), "General")), [false], "labels not shown");
     assert_eq!(percent(format!("{}{axis}", ser(&labels("0.0", "1"), "0%"))), [false]);
+}
+
+#[test]
+fn a_series_shows_labels_as_its_own_say_or_else_its_plots() {
+    let labels = |part: &str, on: u8| format!(r#"<c:dLbls><c:{part} val="{on}"/></c:dLbls>"#);
+    let ser = |labels: &str| format!("<c:ser>{labels}</c:ser>");
+    let (shown, not) = (labels("showVal", 1), labels("showVal", 0));
+    let own = [
+        ser(""),
+        ser(&not),
+        ser(&labels("showPercent", 1)),
+        ser(&labels("delete", 1)),
+    ]
+    .concat();
+    let show = |plot: &str| labelled(chart(&format!("<c:barChart>{own}{plot}</c:barChart>")).root());
+    assert_eq!(show(&shown), [true, false, true, false]);
+    assert_eq!(show(&not), [false, false, true, false]);
+    assert_eq!(show(""), [false, false, true, false]);
+}
+
+#[test]
+fn a_series_on_other_axes_than_the_first_plots_is_on_the_second() {
+    let plot = |kind: &str, axis: u8| format!(r#"<c:{kind}><c:ser/><c:axId val="{axis}"/></c:{kind}>"#);
+    let second = |axis| second_axis(chart(&(plot("barChart", 1) + &plot("lineChart", axis))).root());
+    assert_eq!((second(1), second(3)), (vec![false, false], vec![false, true]));
 }
 
 #[test]

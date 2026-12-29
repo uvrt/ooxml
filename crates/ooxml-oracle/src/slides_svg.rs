@@ -29,6 +29,7 @@
 //!
 //! Must not: be used by any library; it is a test instrument.
 
+use crate::drawing::letters_joined;
 use crate::slides_attribute::LocalKnown;
 use crate::slides_model::{compare_deck as compare_models, deck_json as model_json, Known};
 use crate::slides_text::{compare_deck as compare_texts, deck_json as text_json, CLOCK};
@@ -93,14 +94,6 @@ fn base64_decode(text: &str) -> Option<Vec<u8>> {
         }
     }
     Some(out)
-}
-
-/// `svg` without what each text of a slide says of ligatures, as 0.3.10 wrote it (decision
-/// text-letters-apart-2026-12-24; `tests/integration/anchor_insets.rs` holds what is said).
-#[must_use]
-pub fn letters_joined(svg: &str) -> String {
-    svg.replace(" style=\"font-variant-ligatures:none\"", "")
-        .replace(" style=\"font-variant-ligatures:normal\"", "")
 }
 
 /// `svg` ([`letters_joined`]) with every embedded `data:<mime>;base64,` payload written as

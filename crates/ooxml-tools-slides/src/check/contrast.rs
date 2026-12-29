@@ -44,7 +44,7 @@
 
 mod alike;
 mod charts;
-mod covers;
+pub(crate) mod covers;
 mod diagrams;
 mod tables;
 mod templates;

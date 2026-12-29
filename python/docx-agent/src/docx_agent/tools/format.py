@@ -10,43 +10,64 @@ import io
 import zipfile
 
 from ooxml_edit.tools import DocumentFormat
+from ooxml_edit.tools.prompts import CHANGER, EDITOR, Fragment, bullet, either, part, section
 
 from .hosting import HOSTING, TemplateOpened
 
 KIND = "docx"
 EXTENSIONS = (".docx", ".docm", ".dotx", ".dotm")
 
-PROMPT = """\
-Word documents
-- describe first: headings with ids, sections, styles, comments, revisions, fields, \
-tables, pages. word_read gives Markdown with an id comment before each block; pass a range \
-to read part of it. Several reads go in one read_batch.
-- Addresses: p:3B212964 a paragraph; p:3B212964@4:11 characters 4-11 of it; p:A@5 a \
-position; p:A..t:B the blocks from A through B; h:p:A a heading with every block under it \
-(to the next heading of its level or higher), wherever a span is taken; t: table, \
-c: comment, rev: revision, fn:/en: note, d: drawing, cc: content control, fld: field, \
-s:2 a section (s:body the last), \
-header1/footer1 stories. A paragraph's id can change when it is edited: the result's \
-renamed maps old to new; the old id keeps working.
-- Never paste word_read's Markdown into a text tool: it is escaped. Pass plain text.
-- A figure from a dataset or table goes into text as {{d:<id>/<key>/<column>}} or \
-{{t:<table>/<key>/<column>}}, :0.0 after it to round, a date pattern such as :d mmmm yyyy \
-for a date: the tool writes the value in the \
-locale and reports its source. A text value too, verbatim: in word_insert_markdown its \
-Markdown (from: d:<id>/#12/<column>, or each {{...}} alone between blank lines); never retype it.
-- To change words inside a paragraph, prefer replace_text with expect one, or \
-word_insert_text and word_delete with find; word_set_text rewrites a whole paragraph. \
-word_format sets styles and run or paragraph formatting. A new table is a Markdown \
-table through word_insert_markdown.
-- Tracked changes: word_set_tracking on makes every later edit a revision by its author; \
-word_changes lists, accepts and rejects them. \
-Comments, replies and resolving are never revisions.
-- Fields (TOC, page numbers, cross-references) are caches: after changing headings or \
-moving text, word_fields update.
-- Renders show the final view (revisions accepted, comments hidden); read markup with \
-word_read view markup.
-- Before saving: check with include validate, reflow and fields; update stale fields.
-"""
+_WORDS = "To change words inside a paragraph, prefer"
+_FIELDS = "check with include validate, reflow and fields;"
+
+#: The Word fragment: each sentence with the tools it needs (:func:`ooxml_edit.tools.prompts.part`
+#: says how to add one).
+PROMPT = Fragment(section(
+    "Word documents",
+    bullet(part("describe first: headings with ids, sections, styles, comments, revisions, fields, "
+                "tables, pages.", "describe"),
+           part("word_read gives Markdown with an id comment before each block; pass a range to read part "
+                "of it.", "word_read"),
+           part("Several reads go in one read_batch.", "read_batch")),
+    bullet("Addresses: p:3B212964 a paragraph; p:3B212964@4:11 characters 4-11 of it; p:A@5 a position; "
+           "p:A..t:B the blocks from A through B; h:p:A a heading with every block under it (to the next "
+           "heading of its level or higher), wherever a span is taken; t: table, c: comment, rev: revision, "
+           "fn:/en: note, d: drawing, cc: content control, fld: field, s:2 a section (s:body the last), "
+           "header1/footer1 stories. A paragraph's id can change when it is edited: the result's renamed "
+           "maps old to new; the old id keeps working."),
+    bullet(part("Never paste word_read's Markdown into a text tool: it is escaped. Pass plain text.",
+                "word_read", CHANGER)),
+    bullet(part("A figure from a dataset or table goes into text as {{d:<id>/<key>/<column>}} or "
+                "{{t:<table>/<key>/<column>}}, :0.0 after it to round, a date pattern such as :d mmmm yyyy "
+                "for a date: the tool writes the value in the locale and reports its source.", EDITOR),
+           either(part("A text value too, verbatim: in word_insert_markdown its Markdown (from: "
+                       "d:<id>/#12/<column>, or each {{...}} alone between blank lines); never retype it.",
+                       "word_insert_markdown"),
+                  part("A text value too, verbatim; never retype it.", EDITOR))),
+    bullet(either(part(f"{_WORDS} replace_text with expect one, or word_insert_text and word_delete with "
+                       "find;", "replace_text", "word_insert_text", "word_delete"),
+                  part(f"{_WORDS} replace_text with expect one;", "replace_text"),
+                  part(f"{_WORDS} word_insert_text and word_delete with find;", "word_insert_text",
+                       "word_delete")),
+           part("word_set_text rewrites a whole paragraph.", "word_set_text"),
+           part("word_format sets styles and run or paragraph formatting.", "word_format"),
+           part("A new table is a Markdown table through word_insert_markdown.", "word_insert_markdown")),
+    bullet(part("Tracked changes: word_set_tracking on makes every later edit a revision by its author;",
+                "word_set_tracking"),
+           either(part("word_changes lists, accepts and rejects them.", "word_set_tracking",
+                       "word_changes accept"),
+                  part("word_changes lists them.", "word_set_tracking", "word_changes"),
+                  part("Tracked changes: word_changes lists, accepts and rejects them.",
+                       "word_changes accept"),
+                  part("Tracked changes: word_changes lists them.", "word_changes")),
+           part("Comments, replies and resolving are never revisions.", "word_comments")),
+    bullet(part("Fields (TOC, page numbers, cross-references) are caches: after changing headings or "
+                "moving text, word_fields update.", "word_fields update")),
+    bullet(part("Renders show the final view (revisions accepted, comments hidden);", "render"),
+           part("read markup with word_read view markup.", "word_read")),
+    bullet(either(part(f"Before saving: {_FIELDS}", "check", "save_document", EDITOR),
+                  part(f"Before you finish: {_FIELDS}", "check", EDITOR)),
+           part("update stale fields.", "check", "word_fields update"))))
 
 #: Claude's strict mode fits only some tools (20 tools, 24 optional parameters and, measured,
 #: about 32 free-text strings per request): the writing tools the reference transcripts

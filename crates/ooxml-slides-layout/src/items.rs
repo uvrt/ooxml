@@ -69,6 +69,9 @@ pub struct Item {
     pub area: Option<Rect>,
     /// Where its visible lines are, for a shape's horizontal text in one column.
     pub ink: Option<Rect>,
+    /// Where those lines' boxes are, whole, as an anchor centres them (`ink` stops a fifth of a line
+    /// above the last one's foot): of a text drawn with neither fill nor outline.
+    pub line_boxes: Option<Rect>,
     /// A connector's or line's route.
     pub route: Option<Vec<Point>>,
     /// Whether it is a placeholder (`p:ph`, a graphic frame's included).
@@ -124,6 +127,7 @@ pub(crate) fn items_of(
         };
         let text = holds_text(node);
         let (mut region, mut area, mut seen) = (None, None, None);
+        let mut line_boxes = None;
         if text {
             let laid = (kind == ItemKind::Shape)
                 .then(|| texts.iter().find(|t| t.layer == Layer::Slide && t.path == path))
@@ -137,6 +141,10 @@ pub(crate) fn items_of(
                 lines.unwrap_or(bounds)
             });
             area = Some(rects.map_or(bounds, |(a, _)| a));
+            line_boxes = laid.zip(seen).filter(|_| !opaque && !outlined).map(|(fit, ink)| {
+                let foot = px_to_emu(0.2 * tallest_line(fit, fitting.measure));
+                (ink.0, ink.1, ink.2, ink.3 + foot)
+            });
         }
         out.push(Item {
             path,
@@ -149,6 +157,7 @@ pub(crate) fn items_of(
             region,
             area,
             ink: seen,
+            line_boxes,
             route: placement.route(),
             placeholder: match node {
                 Node::Shape(shape) => shape.placeholder.is_some(),
@@ -255,7 +264,11 @@ pub fn text_inks(fitting: &Fitting<'_>, slide: &ResolvedSlide, sheet: &SheetCont
 /// A laid-out body's text area on the slide, and its ink: of all its lines, and from the first
 /// to the last line that shows something. Each is a rectangle in the shape's frame (at its
 /// groups' scale) mapped through its placement.
-fn text_rects(fit: &TextFit, placement: &Placement, fitting: &Fitting<'_>) -> Option<(Rect, [Option<Rect>; 2])> {
+pub(crate) fn text_rects(
+    fit: &TextFit,
+    placement: &Placement,
+    fitting: &Fitting<'_>,
+) -> Option<(Rect, [Option<Rect>; 2])> {
     let own = placement.frame.as_ref()?;
     let ratio = |outer: f64, own: f64| if own == 0.0 || outer == 0.0 { 1.0 } else { outer / own };
     let scale = (ratio(fit.outer.0, own.width), ratio(fit.outer.1, own.height));

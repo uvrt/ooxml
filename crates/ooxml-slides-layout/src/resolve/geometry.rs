@@ -15,7 +15,7 @@
 //!
 //! Must not: measure text (a table's drawn rows are the caller's, from `fit_tables`).
 
-use super::{xfrm_of, SheetContext};
+use super::{xfrm_of, Layer, SheetContext};
 use crate::placeholder;
 use ooxml_drawingml::source::{Geometry, Xfrm};
 use ooxml_drawingml::tree::Node;
@@ -49,8 +49,40 @@ impl SheetContext<'_> {
     /// path leads to nothing.
     #[must_use]
     pub fn placement(&self, path: &[usize]) -> Option<Placement> {
+        self.placed(self.own.shapes(), path)
+    }
+
+    /// The shape tree of the slide's layout or master, as `layer` says; none for the slide's own.
+    pub(crate) fn template_shapes(&self, layer: Layer) -> &[Node] {
+        match layer {
+            Layer::Layout => self.layout.as_ref().map_or(&[], |(l, _)| &l.sheet.shapes),
+            Layer::Master => self.master.as_ref().map_or(&[], |(m, _)| &m.sheet.shapes),
+            Layer::Slide | Layer::Notes => &[],
+        }
+    }
+
+    /// [`SheetContext::placement`] of a member of the slide's layout or master.
+    pub(crate) fn template_placement(&self, layer: Layer, path: &[usize]) -> Option<Placement> {
+        self.placed(self.template_shapes(layer), path)
+    }
+
+    /// The box in which the layout, else the master, puts the slide's placeholder at `path`: where it
+    /// stands until the slide gives it a frame of its own. `None` for any other member.
+    pub(crate) fn given_box(&self, path: &[usize]) -> Option<Bounds> {
+        let stated = match self.node(path)? {
+            Node::Table(table) => table.placeholder.as_ref(),
+            Node::Frame(frame) => frame.placeholder.as_ref(),
+            node => placeholder::of(node),
+        };
+        let (chain, ..) = self.chain(Some(stated?));
+        let on = |layer: Layer, at: Option<usize>| self.template_placement(layer, &[at?])?.drawn_bounds(None);
+        on(Layer::Layout, chain.layout).or_else(|| on(Layer::Master, chain.master))
+    }
+
+    /// Where the member at index `path` of the shape tree `shapes` is placed.
+    fn placed(&self, shapes: &[Node], path: &[usize]) -> Option<Placement> {
         let (&first, rest) = path.split_first()?;
-        let mut node = self.own.shapes().get(first)?;
+        let mut node = shapes.get(first)?;
         let mut groups = Vec::new();
         for &index in rest {
             let Node::Group(group) = node else {
