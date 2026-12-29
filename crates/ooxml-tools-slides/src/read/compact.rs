@@ -210,6 +210,13 @@ fn body_of(resolved: &Resolution) -> Option<&ResolvedBody> {
 
 /// A run as the colour and size columns weigh it.
 pub(crate) struct Drawn<'e> {
+    /// Its text.
+    pub text: &'e str,
+    /// Its paragraph in its body, from 0.
+    pub paragraph: usize,
+    /// Its Latin face and its symbol face (`a:sym`), where it has them.
+    pub latin: Option<&'e str>,
+    pub symbol: Option<&'e str>,
     /// Its characters but surrounding white space.
     pub weight: usize,
     /// Whether it has any text at all.
@@ -228,12 +235,12 @@ pub(crate) struct Drawn<'e> {
 
 /// The runs of `body` (fields and line breaks among them) with their XML, each weighed;
 /// `shape` is on a sheet of `sheet` (a slide, or a layout or master read as one).
-pub(crate) fn drawn_runs<'e>(shape: &Shape<'e>, sheet: Layer, body: &ResolvedBody) -> Vec<Drawn<'e>> {
+pub(crate) fn drawn_runs<'e>(shape: &Shape<'e>, sheet: Layer, body: &'e ResolvedBody) -> Vec<Drawn<'e>> {
     body_runs(child(shape.element, "txBody"), sheet, body)
 }
 
 /// [`drawn_runs`] of a text body `stated` (a shape's, a table cell's) resolved as `body`.
-pub(crate) fn body_runs<'e>(stated: Option<&'e Element>, sheet: Layer, body: &ResolvedBody) -> Vec<Drawn<'e>> {
+pub(crate) fn body_runs<'e>(stated: Option<&'e Element>, sheet: Layer, body: &'e ResolvedBody) -> Vec<Drawn<'e>> {
     let xml: Vec<&Element> = stated.into_iter().flat_map(|b| children(b, "p")).collect();
     let mut out = Vec::new();
     for (index, paragraph) in body.paragraphs.iter().enumerate() {
@@ -267,6 +274,10 @@ pub(crate) fn body_runs<'e>(stated: Option<&'e Element>, sheet: Layer, body: &Re
                     })
                 });
             out.push(Drawn {
+                text: &run.text,
+                paragraph: index,
+                latin: run.properties.font_family.as_deref(),
+                symbol: run.properties.font_family_sym.as_deref().filter(|f| !f.is_empty()),
                 weight,
                 has_text: !is_break && !run.text.is_empty(),
                 size: run.properties.font_size,

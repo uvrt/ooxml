@@ -78,7 +78,7 @@ fn run_on(data: &[u8], items: Value, image: bool) -> Result<(Value, Vec<(String,
         arguments: &map,
     };
     let out = edit.prepare(&mut working)?;
-    Ok((out, working.finish().unwrap().parts))
+    Ok((out, working.finish(crate::recorder::still()).unwrap().parts))
 }
 
 fn run(items: Value) -> Result<(Value, Vec<(String, Content)>), ooxml_tools::ToolError> {
