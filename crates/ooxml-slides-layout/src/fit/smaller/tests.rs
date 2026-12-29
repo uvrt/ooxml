@@ -3,6 +3,8 @@
 use super::*;
 use crate::resolve::Layer;
 use ooxml_drawingml::drawable::{BodyProperties, TableCell};
+use ooxml_fonts::testing::repo_office_tables;
+use ooxml_render::TableMeasurer;
 use ooxml_text::{DrawingMeasure, Faces, Style};
 
 const PT: f64 = 12_700.0;
@@ -150,4 +152,108 @@ fn only_the_cells_that_can_be_a_rows_tallest_are_laid_out_again() {
     assert_eq!(less.fit.needs.cells.len(), 20);
     let all = TableNeeds::of(&less.table, POWERPOINT.layout(), &Even, (1.0, 1.0));
     assert_eq!(all.heights(&[0.0; 20]), less.fit.needs.heights(&[0.0; 20]));
+}
+
+/// Numbers that look drawn at random, the same at every run (xorshift64*).
+struct Drawn(u64);
+
+impl Drawn {
+    /// One below `most`.
+    fn below(&mut self, most: usize) -> usize {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        (self.0.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 33) as usize % most
+    }
+
+    fn of<T: Copy>(&mut self, all: &[T]) -> T {
+        all[self.below(all.len())]
+    }
+
+    /// A text of up to `words` words, one in six of them wider than many a column.
+    fn text(&mut self, words: usize) -> String {
+        let mut text = String::new();
+        for _ in 0..self.below(words + 1) {
+            let long = if self.below(6) == 0 { 40 } else { 9 };
+            for _ in 0..=self.below(long) {
+                text.push(self.of(&['a', 'e', 'i', 'm', 'W', 'r', 'T', 'o', '-', '\u{e9}']));
+            }
+            text.push(self.of(&[' ', ' ', ' ', '\u{a0}']));
+        }
+        text
+    }
+
+    /// A cell of up to three paragraphs of up to three sizes each, their lines set apart in points, in parts of
+    /// their size or not at all.
+    fn cell(&mut self) -> TableCell {
+        let mut runs: Vec<Vec<(String, f64)>> = Vec::new();
+        for _ in 0..=self.below(3) {
+            let several = 1 + self.below(3);
+            runs.push(
+                (0..several)
+                    .map(|_| (self.text(8), 8.0 + self.below(33) as f64 * 0.5))
+                    .collect(),
+            );
+        }
+        let borrowed: Vec<Vec<(&str, f64)>> = (runs.iter())
+            .map(|runs| runs.iter().map(|(text, size)| (text.as_str(), *size)).collect())
+            .collect();
+        let mut cell = cell(&borrowed.iter().map(Vec::as_slice).collect::<Vec<_>>());
+        for paragraph in &mut cell.text.as_mut().unwrap().paragraphs {
+            let lines = [None, Some(Spacing::Points(1300.0)), Some(Spacing::Percent(90_000.0))];
+            paragraph.properties.line_spacing = lines[self.below(3)].clone();
+            paragraph.properties.space_after = Spacing::Points(self.below(9) as f64 * 100.0);
+            paragraph
+                .runs
+                .iter_mut()
+                .for_each(|run| run.properties.bold = self.below(4) == 0);
+        }
+        cell
+    }
+
+    fn table<'f>(&mut self, measure: &'f dyn DrawingMeasure) -> OneTable<'f> {
+        let columns = 1 + self.below(4);
+        let rows = 2 + self.below(4);
+        let mut table = laid(
+            (0..rows).map(|_| (0..columns).map(|_| self.cell()).collect()).collect(),
+            measure,
+        );
+        let widths = (0..columns).map(|_| (24 + self.below(180)) as f64 * PT);
+        table.table.columns = widths.collect();
+        if self.below(2) == 0 {
+            // the first cell of a row over the one below it
+            let row = self.below(rows - 1);
+            table.table.rows[row].cells[0].row_span = 2;
+            table.table.rows[row + 1].cells[0].v_merge = true;
+        }
+        table.fit.needs = TableNeeds::of(&table.table, POWERPOINT.layout(), measure, (1.0, 1.0));
+        table
+    }
+}
+
+/// What the search for a size rests on: a smaller text never needs more, whatever its words, widths and
+/// spacing, and leaving out the cells that cannot be a row's tallest changes no row.
+#[test]
+fn a_smaller_text_never_needs_more_and_its_rows_are_those_of_all_its_cells() {
+    let faces = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
+    let mut drawn = Drawn(0x00C0_FFEE);
+    for nth in 0..300 {
+        let measure: &dyn DrawingMeasure = if nth % 2 == 0 { &faces } else { &Even };
+        let table = drawn.table(measure);
+        let none = vec![0.0; table.table.rows.len()];
+        let mut before = table.fit.needs.clone();
+        for step in 0..=20_u32 {
+            let less = table.smaller(Less {
+                by: f64::from(step) * 0.5,
+                least: 8.0,
+            });
+            let all = TableNeeds::of(&less.table, POWERPOINT.layout(), measure, (1.0, 1.0));
+            let height = |needs: &TableNeeds| needs.heights(&none).iter().map(|row| row.height).collect::<Vec<_>>();
+            assert_eq!(height(&less.fit.needs), height(&all), "table {nth}, step {step}");
+            for (now, was) in all.cells.iter().zip(&before.cells) {
+                assert!(now.height <= was.height, "table {nth}, step {step}: {was:?} {now:?}");
+            }
+            before = all;
+        }
+    }
 }

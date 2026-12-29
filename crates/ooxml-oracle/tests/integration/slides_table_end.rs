@@ -52,12 +52,15 @@ fn numbers(value: &Value) -> Vec<f64> {
     value.as_array().unwrap().iter().map(|n| n.as_f64().unwrap()).collect()
 }
 
-/// Where the rows of the `nth` table begin and the last ends, which `told`, the heights of a reply, are to a
-/// tenth of a point.
+/// Where the rows of the `nth` table begin and the last ends: to a tenth of a point what `told`, a reply's data,
+/// says of their heights and their end.
 fn drawn(s: &HostSession, nth: usize, told: &Value) -> Vec<f64> {
     let rows = numbers(&grid(s, nth)["row_y"]);
     let heights: Vec<f64> = rows.windows(2).map(|pair| pair[1] - pair[0]).collect();
-    let told = numbers(told);
+    if let Some(end) = told["end"].as_f64() {
+        assert!((end - rows.last().unwrap()).abs() < 0.06, "{end} {rows:?}");
+    }
+    let told = numbers(&told["heights"]);
     let alike = told
         .iter()
         .zip(&heights)
@@ -73,7 +76,7 @@ fn a_table_ends_where_it_is_asked_to() {
     // the heights, the end and the text, and nothing more of the table
     let data = json!({"heights": [21.6, 64.8, 55.9, 55.9, 55.9], "end": 354.0, "text": "12 pt, unchanged"});
     assert_eq!((&told["data"], &told["warnings"]), (&data, &json!([])));
-    let rows = drawn(&s, 0, &data["heights"]);
+    let rows = drawn(&s, 0, &data);
     assert_eq!((rows[0], rows[5]), (100.0, 354.0));
     // equal rows are a design, not rows that lost their text: here, and in a check
     assert_eq!(said(&told, "/checks/row_slack"), &Value::Null);
@@ -100,7 +103,7 @@ fn text_gets_smaller_as_little_as_it_must_and_one_undo_takes_all_of_it_back() {
     let told = edit(&s, r#"{"end": 262}"#);
     let data = json!({"heights": [19.8, 57.6, 26.1, 32.4, 26.1], "end": 262.0, "text": "10.5 pt, 1.5 smaller"});
     assert_eq!(told["data"], data);
-    drawn(&s, 0, &data["heights"]);
+    drawn(&s, 0, &data);
     assert!(part(&s, "slides/slide").contains(r#"sz="1050""#));
     run(&s, "undo {}");
     assert!(
@@ -122,18 +125,21 @@ fn several_sizes_go_down_together_with_the_space_around_them() {
     let told = edit(&s, r#"{"end": 260}"#);
     let text = said(&told, "/data/text").as_str().unwrap();
     assert_eq!(text, "12.5, 10.5, 9.5 and 7 pt, up to 1.5 smaller");
-    drawn(&s, 0, &told["data"]["heights"]);
+    drawn(&s, 0, &told["data"]);
     assert!(part(&s, "slides/slide4").contains(r#"<a:spcAft><a:spcPts val="518"/>"#));
 }
 
-/// With an application's least size of 10 pt for tables.
-#[test]
-fn what_does_not_fit_says_by_how_much_and_what_to_shorten() {
-    let format = SlidesFormat {
+/// An application's least size of 10 pt for tables.
+fn least_ten() -> SlidesFormat {
+    SlidesFormat {
         min_text_size: text_minimums(&json!({"table": 10})).unwrap(),
         ..SlidesFormat::new(repo_office_tables())
-    };
-    let s = after(session_with(DECK, format), TABLE);
+    }
+}
+
+#[test]
+fn what_does_not_fit_says_by_how_much_and_what_to_shorten() {
+    let s = after(session_with(DECK, least_ten()), TABLE);
     let told = edit(&s, r#"{"end": 225}"#);
     let mut data = told["data"].clone();
     let note = data.as_object_mut().unwrap().remove("note").unwrap();
@@ -163,6 +169,30 @@ fn what_does_not_fit_says_by_how_much_and_what_to_shorten() {
     );
 }
 
+/// The smallest text stops the others, so that the differences stay: the note says so.
+#[test]
+fn the_size_that_stops_the_others_is_told() {
+    let s = after(session_with(DECK, least_ten()), TABLE);
+    let sizes = r#"
+    ppt_format_text {"items": [{"target": "$t", "size": 13}, {"target": "$t/cell4,0", "size": 10.5}]}"#;
+    run(&s, sizes);
+    let data = edit(&s, r#"{"end": 225}"#)["data"].clone();
+    assert_eq!(
+        data["text"],
+        json!("12.5 and 10 pt, each 0.5 smaller, the smallest allowed")
+    );
+    let note = data["note"].as_str().unwrap();
+    let stops = "the 10 pt text can get no smaller: make the larger text smaller first (ppt_format_text), shorten cell";
+    let end = format!(" characters, or give end {}", data["end"]);
+    assert!(
+        note.starts_with(stops) && note.ends_with(end.trim_end_matches(".0")),
+        "{note}"
+    );
+    // what it says to do first is enough here
+    run(&s, r#"ppt_format_text {"items": [{"target": "$t", "size": 10}]}"#);
+    drawn(&s, 0, &edit(&s, r#"{"end": 235}"#)["data"]);
+}
+
 /// One row that needs more than all the room there is: nothing the others do can help.
 #[test]
 fn a_row_taller_than_the_whole_room_is_told() {
@@ -182,7 +212,7 @@ fn a_row_taller_than_the_whole_room_is_told() {
         data["note"].as_str().unwrap().starts_with("shorten cell1,1 by"),
         "{data}"
     );
-    drawn(&s, 0, &data["heights"]);
+    drawn(&s, 0, &data);
 }
 
 /// A cell merged over two rows needs no more than they have together.
@@ -193,10 +223,10 @@ fn a_cell_merged_over_rows_has_the_room_of_both() {
     let told = edit(&s, r#"{"end": 354}"#);
     // its text (four lines, and one of the other cell) needs less than its two rows have
     assert_eq!(told["data"]["heights"], json!([21.6, 58.1, 58.1, 58.1, 58.1]));
-    drawn(&s, 0, &told["data"]["heights"]);
+    drawn(&s, 0, &told["data"]);
     let tight = edit(&s, r#"{"end": 230}"#);
     assert_eq!(said(&tight, "/data/past"), &Value::Null, "{tight:#}");
-    assert_eq!(drawn(&s, 0, &tight["data"]["heights"])[5], 230.0);
+    assert_eq!(drawn(&s, 0, &tight["data"])[5], 230.0);
 }
 
 #[test]
@@ -216,17 +246,14 @@ fn tables_side_by_side_get_the_same_rows_and_one_text_size() {
     assert_eq!(data["tables"].as_array().map(Vec::len), Some(2));
     // the larger text is made the smaller one's size
     assert_eq!(data["text"], json!("11 pt, up to 1 smaller"));
-    assert_eq!(drawn(&s, 0, &data["heights"]), drawn(&s, 1, &data["heights"]));
+    assert_eq!(drawn(&s, 0, &data), drawn(&s, 1, &data));
     // without an end: each row as tall as the taller of the two texts, which stay as they are
     let same = edit(&s, r#"{"targets": ["$u"]}"#);
     assert_eq!(
         (said(&same, "/data/end"), said(&same, "/data/text")),
         (&Value::Null, &Value::Null)
     );
-    assert_eq!(
-        drawn(&s, 0, &same["data"]["heights"]),
-        drawn(&s, 1, &same["data"]["heights"])
-    );
+    assert_eq!(drawn(&s, 0, &same["data"]), drawn(&s, 1, &same["data"]));
     // of another number of rows: refused, with a call for one of them
     edit(&s, r#"{"target": "$u", "action": "delete_row", "index": 4}"#);
     let refused = edit(&s, r#"{"targets": ["$u"], "end": 460}"#)["error"].clone();
@@ -242,7 +269,7 @@ fn only_the_rows_named_share_the_room() {
     let s = one();
     let told = edit(&s, r#"{"end": 354, "rows": [2, 4]}"#);
     assert_eq!(told["data"]["heights"], json!([21.6, 64.8, 58.6, 50.4, 58.6]));
-    drawn(&s, 0, &told["data"]["heights"]);
+    drawn(&s, 0, &told["data"]);
     // they cannot make the room the others keep: refused, with the call that can
     edit(&s, r#"{"action": "set_heights", "rows": [1], "sizes": [240]}"#);
     let refused = edit(&s, r#"{"end": 354, "rows": [2, 4]}"#);

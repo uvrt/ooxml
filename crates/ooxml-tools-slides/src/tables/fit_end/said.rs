@@ -32,17 +32,21 @@ pub(super) fn answer(asked: &Asked, tables: &[OneTable<'_>], found: &Found<'_>) 
     if found.past > 0 {
         data.insert("past".into(), Value::from(tenth(on_slide(found.past))));
     }
-    let sizes = tables.iter().zip(&found.smaller).flat_map(|(table, smaller)| {
-        let now = |size: f64| smaller.as_ref().map_or(size, |(less, _)| less.of(size));
-        table.sizes().into_iter().map(move |(size, _)| (size, now(size)))
-    });
-    data.insert(
-        "text".into(),
-        Value::from(text(&sizes.collect::<Vec<_>>(), found.past > 0)),
-    );
+    let sizes: Vec<(f64, f64)> = (tables.iter().zip(&found.smaller))
+        .flat_map(|(table, smaller)| {
+            let now = |size: f64| smaller.as_ref().map_or(size, |(less, _)| less.of(size));
+            table.sizes().into_iter().map(move |(size, _)| (size, now(size)))
+        })
+        .collect();
+    data.insert("text".into(), Value::from(text(&sizes, found.past > 0)));
     if found.past > 0 {
         let shorten = shorten(asked, found, room).unwrap_or_else(|| "shorten the texts of the tallest rows".into());
-        let note = format!("{shorten}, or give end {}", fixed6_trimmed(end));
+        let or_end = format!("or give end {}", fixed6_trimmed(end));
+        let least = found.smaller.iter().flatten().map(|(less, _)| less.least).next();
+        let note = match least.and_then(|least| stopped(&sizes, least)) {
+            Some(stops) => format!("{stops}, {shorten}, {or_end}"),
+            None => format!("{shorten}, {or_end}"),
+        };
         data.insert("note".into(), Value::from(note));
     }
     data
@@ -66,6 +70,16 @@ fn text(sizes: &[(f64, f64)], lowest: bool) -> String {
     let now: Vec<String> = now.into_iter().map(fixed6_trimmed).collect();
     let lowest = if lowest { ", the smallest allowed" } else { "" };
     format!("{} pt, {how}{lowest}", list(&now))
+}
+
+/// Which size, the `least` allowed, keeps the larger ones of a text of `sizes`, points, as they were and are,
+/// from getting smaller, and what to do about that; `None` where none is larger.
+fn stopped(sizes: &[(f64, f64)], least: f64) -> Option<String> {
+    let larger = sizes.iter().any(|(_, now)| *now > least);
+    larger.then(|| {
+        let least = fixed6_trimmed(least);
+        format!("the {least} pt text can get no smaller: make the larger text smaller first (ppt_format_text)")
+    })
 }
 
 /// `words` as a sentence lists them: `13, 12 and 10.5`.
