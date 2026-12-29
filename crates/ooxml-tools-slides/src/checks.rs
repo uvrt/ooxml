@@ -373,21 +373,8 @@ fn measure(
         sheet: &sheet,
     };
     let laid = told.map(|told| told.slide(shown));
-    let found = charts::charts(deck, &entry.part, entry.id);
-    let defaults = deck.properties().default_text_style.as_ref();
-    let pieces: Vec<(Vec<usize>, String, Vec<charts::PieceSize>)> = if asked.minimums.contains_key("chart") {
-        found
-            .iter()
-            .map(|(path, address, chart)| (path.clone(), address.clone(), charts::chart_text(chart, defaults)))
-            .collect()
-    } else {
-        Vec::new()
-    };
-    let small = text_below(&slide, &ids, &Names::new(deck, entry), asked.minimums, &pieces);
-    let titles = found
-        .iter()
-        .filter_map(|(_, address, chart)| charts::title_font_fix(address, chart))
-        .collect();
+    let texts = charts::texts(deck, entry, asked.minimums.contains_key("chart"));
+    let small = text_below(&slide, &ids, &Names::new(deck, entry), asked.minimums, &texts.pieces);
     let overrides = size_overrides(&slide, &ids);
     let glyphs = glyphs::missing_glyphs(&slide, asked.measuring.office, &ids);
     let lacked = lacked::of_slide(&slide, &measure.measure, &ids, asked.wrote);
@@ -423,7 +410,7 @@ fn measure(
         empty,
         ids,
         small,
-        titles,
+        titles: texts.titles,
         slack,
         overrides,
         layout,
