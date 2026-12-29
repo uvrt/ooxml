@@ -831,6 +831,13 @@ their text's height; frame 310 -> 208.8 pt`, with `fit` listing each row changed
 height at the rows' sum as drawn, as PowerPoint writes it: rows set to 0 draw at their
 text's height and the frame takes that, not 0.
 
+A line that `format_cells` asks for is seen along the whole edge, whichever cell of a merge is
+named: PowerPoint draws what the upper (left) cell states, beside a merged cell sometimes what the
+cells across the edge state, and never asks a covered cell (measured, decision
+table-lines-2026-12-29), so the line is written on all it may ask. `check`, and the checks after a
+changing call, name a line that only a covered cell states in `hidden_lines`, with the
+`format_cells` call that draws it.
+
 To place fewer rows, name them: a row range of the source, `t:items/#1:#9` (rows 1 to 9,
 from 1, the last included) or `d:by_region/#10:` (row 10 to the last); each value keeps
 its sources. `rows` smaller than the source is refused saying so: nothing is cut.

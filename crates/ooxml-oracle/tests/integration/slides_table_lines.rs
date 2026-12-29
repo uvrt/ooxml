@@ -1,11 +1,16 @@
-//! A table's lines drawn as PowerPoint draws them (`powerpoint/observations/table-lines.json`,
-//! decision table-lines-2026-12-29).
+//! A table's lines: drawn as PowerPoint draws them (`powerpoint/observations/table-lines.json`,
+//! decision table-lines-2026-12-29), written by `ppt_edit_table` so that it draws them, and told by
+//! `check` where it does not.
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
+use crate::slides_host::session;
+use crate::slides_tiles::{ok, part, DECK};
 use ooxml_drawingml::resolve::{Resolved, ResolvedOutline};
 use ooxml_fonts::testing::repo_office;
+use ooxml_host::HostSession;
 use ooxml_opc::{Limits, Package};
+use ooxml_session::DocId;
 use ooxml_slides::table::format::Side;
 use ooxml_slides::Deck;
 use ooxml_slides_layout::resolve::{Kind, TableLook};
@@ -20,6 +25,18 @@ const TABLE_GRID: &str = "{5940675A-B579-460E-94D1-54222C63F5DA}";
 
 /// The lines drawn: between rows or columns, which, beside which column (row): the colour.
 type Drawn = BTreeMap<(String, usize, usize), String>;
+
+/// The tables of the slide in `part` of the deck `bytes`, as they are drawn.
+fn looks(bytes: &[u8], part: &str) -> Vec<TableLook> {
+    let deck = Deck::read(Package::open(Arc::from(bytes), &Limits::default()).unwrap()).unwrap();
+    let entry = deck.slides().iter().find(|e| e.part.ends_with(part)).unwrap();
+    let slide = resolve_slide(&deck, repo_office(), entry).unwrap().unwrap();
+    let tables = slide.elements.into_iter().filter_map(|e| match e.kind {
+        Kind::Table(look) => Some(*look),
+        _ => None,
+    });
+    tables.collect()
+}
 
 /// The colour a line is drawn in; none for no line, and for one of width 0.
 fn ink(line: Option<&ResolvedOutline>) -> Option<String> {
@@ -139,4 +156,98 @@ fn every_measured_table_has_the_lines_powerpoint_draws() {
         });
         assert_eq!(drawn(look.unwrap()), wanted.collect::<Drawn>(), "{name}");
     }
+}
+
+/// A session with a slide `$s` and the table `$t`, a header and three rows of three columns, its
+/// style without lines.
+fn made() -> (HostSession, Value) {
+    let s = session(DECK);
+    let slide = ok(&s, "ppt_add_slide", json!({"doc": "d1", "layout": "Blank"}))["data"]["slide"].clone();
+    let data = [
+        ["Crate", "Bay", "Due"],
+        ["Pears", "4", "Mon"],
+        ["Plums", "4", "Tue"],
+        ["Figs", "7", "Wed"],
+    ];
+    let table = json!({"doc": "d1", "slide": slide, "box": {"x": 80, "y": 80, "w": 360, "h": 120}, "data": data, "style": NO_GRID});
+    let table = ok(&s, "ppt_add_table", table)["data"]["address"].clone();
+    (s, table)
+}
+
+/// `ppt_edit_table` of `table` with `more`; its reply.
+fn edit(s: &HostSession, table: &Value, mut more: Value) -> Value {
+    more["doc"] = json!("d1");
+    more["target"] = table.clone();
+    ok(s, "ppt_edit_table", more)
+}
+
+/// The lines of the one table of the deck's last slide.
+fn lines(s: &HostSession, slide: &Value) -> Drawn {
+    let saved = s.save(&DocId::parse("d1").unwrap()).unwrap();
+    let deck = Deck::read(Package::open(Arc::from(saved.data.as_slice()), &Limits::default()).unwrap()).unwrap();
+    let id = slide.as_str().unwrap().split('.').next().unwrap();
+    let entry = deck.slides().iter().find(|e| e.id.to_string() == id).unwrap();
+    drawn(&looks(&saved.data, &entry.part)[0])
+}
+
+#[test]
+fn width_0_writes_no_fill_and_a_width_alone_a_colour() {
+    let (s, t) = made();
+    let below = |border: Value| json!({"action": "format_cells", "rows": [1], "columns": [0], "borders": [border]});
+    edit(&s, &t, below(json!({"side": "bottom", "width": 2})));
+    let own = |tag: &str, inner: &str| format!(r#"<a:{tag} w="25400">{inner}</a:{tag}>"#);
+    let text = r#"<a:solidFill><a:schemeClr val="tx1"/></a:solidFill>"#;
+    let xml = part(&s, "slides/slide");
+    assert!(
+        xml.contains(&own("lnB", text)) && xml.contains(&own("lnT", text)),
+        "{xml}"
+    );
+    edit(&s, &t, below(json!({"side": "bottom", "width": 0, "color": "C00000"})));
+    let xml = part(&s, "slides/slide");
+    assert!(
+        xml.contains(&own("lnB", "<a:noFill/>")) && xml.contains(&own("lnT", "<a:noFill/>")),
+        "{xml}"
+    );
+    assert!(lines(&s, &t).is_empty());
+}
+
+#[test]
+fn check_names_a_line_on_a_covered_cell_and_its_fix_draws_it() {
+    let (s, t) = made();
+    edit(
+        &s,
+        &t,
+        json!({"action": "merge", "span": {"row": 2, "col": 0, "to_row": 3, "to_col": 0}}),
+    );
+    // as another program left it: the line on the covered cell alone
+    let saved = s.save(&DocId::parse("d1").unwrap()).unwrap();
+    let package = Package::open(Arc::from(saved.data.as_slice()), &Limits::default()).unwrap();
+    let names = package.part_names();
+    let read = |name: &str| String::from_utf8(package.read(name).unwrap().unwrap().to_vec()).unwrap();
+    let name = names
+        .iter()
+        .find(|n| n.contains("slides/slide") && !n.contains("_rels") && read(n).contains("vMerge"));
+    let name = name.unwrap().to_string();
+    let xml = read(&name);
+    let covered = xml.find("vMerge").unwrap();
+    let line = r#"<a:lnB w="12700"><a:solidFill><a:srgbClr val="C00000"/></a:solidFill></a:lnB>"#;
+    let (head, tail) = xml.split_at(covered);
+    let tail = match tail.find("<a:tcPr/>").filter(|at| *at < tail.find("</a:tc>").unwrap()) {
+        Some(_) => tail.replacen("<a:tcPr/>", &format!("<a:tcPr>{line}</a:tcPr>"), 1),
+        None => tail.replacen("</a:tc>", &format!("<a:tcPr>{line}</a:tcPr></a:tc>"), 1),
+    };
+    let deck = package.with_bytes(&name, Arc::from(format!("{head}{tail}").into_bytes()));
+    let s = session(&deck.save().unwrap());
+
+    let check = || ok(&s, "check", json!({"doc": "d1"}))["data"].clone();
+    let told = check()["hidden_lines"].clone();
+    let fix = json!({"tool": "ppt_edit_table", "target": t, "action": "format_cells", "rows": [3], "columns": [0],
+                     "borders": [{"side": "bottom", "width": 1.0, "color": "#C00000"}]});
+    assert_eq!(told, json!([{"shape": t, "cell": "3,0", "side": "bottom", "fix": fix}]));
+    assert!(lines(&s, &t).is_empty());
+    let mut call = fix;
+    call.as_object_mut().unwrap().remove("tool");
+    edit(&s, &t, call);
+    assert_eq!(lines(&s, &t).len(), 1);
+    assert!(check().get("hidden_lines").is_none());
 }

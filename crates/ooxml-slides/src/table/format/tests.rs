@@ -41,8 +41,13 @@ fn a_cells_properties_come_in_the_schemas_order_lines_then_fill() {
         Border {
             side: Side::Bottom,
             line: line.clone(),
+            bare: None,
         },
-        Border { side: Side::Left, line },
+        Border {
+            side: Side::Left,
+            line,
+            bare: None,
+        },
     ];
     format_cells(&mut owned, &[(0, 0)], Some(&Fill::Solid(hex("00FF00"))), &borders);
     let xml = written(owned.close());

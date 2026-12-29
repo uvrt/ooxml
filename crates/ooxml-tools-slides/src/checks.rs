@@ -260,6 +260,9 @@ struct Measured {
     labels: Vec<ChartLabels>,
     /// Its shapes over a text its layout or master draws.
     covered: Vec<covered::Covered>,
+    /// The lines of its tables' cells that PowerPoint does not draw: of every table on a check, of
+    /// those the call touched after a change.
+    hidden: Vec<Value>,
 }
 
 impl Measured {
@@ -402,6 +405,7 @@ fn measure(
     };
     let told = (!asked.touched.is_empty()).then_some(on_slide.as_slice());
     let boldless = no_bold::no_bold(&slide, &asked.measuring.resolver(deck), &ids, told);
+    let hidden = hidden_lines::hidden_lines(&sheet, &ids, told);
     let mut broken = broken_words(&report, &ids);
     if let Some(wrote) = asked.wrote {
         broken.retain(|(at, _)| wrote_at(wrote, at));
@@ -429,6 +433,7 @@ fn measure(
         broken,
         labels,
         covered,
+        hidden,
     })
 }
 
@@ -825,6 +830,7 @@ struct Facts {
     gone: Vec<Value>,
     labels: chart_labels::Told,
     covered: Vec<covered::Covered>,
+    hidden: Vec<Value>,
     minimums: TextMinimums,
 }
 
@@ -839,6 +845,7 @@ impl Facts {
         self.boldless.extend(measured.boldless.iter().cloned());
         self.broken.extend(measured.broken.iter().cloned());
         self.covered.extend(measured.covered.iter().cloned());
+        self.hidden.extend(measured.hidden.iter().cloned());
         let id = |path: &[usize]| measured.id(path);
         for table in &measured.slack {
             self.slack.push(row_slack_json(id(&table.path), table));
@@ -973,6 +980,7 @@ impl Facts {
             out.insert("row_slack".into(), Value::Array(self.slack));
             out.insert("row_slack_note".into(), Value::from(ROW_SLACK_NOTE));
         }
+        hidden_lines::list(self.hidden, out);
         if !self.overrides.is_empty() {
             out.insert("overrides".into(), Value::from(size_overrides_json(&self.overrides)));
             out.insert("overrides_note".into(), Value::from(OVERRIDES_NOTE));
@@ -1057,6 +1065,7 @@ mod contrast;
 pub(crate) mod covered;
 mod crossed;
 pub(crate) mod glyphs;
+mod hidden_lines;
 mod layout;
 mod no_bold;
 pub(crate) mod room;

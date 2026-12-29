@@ -556,15 +556,21 @@ impl EditTableEdit<'_> {
             .at("columns"));
         }
         let fill = args.fill.as_deref().map(fill_of).transpose()?;
+        let solid = |given: &str| -> Result<OutlineColour, ToolError> {
+            Ok(OutlineColour::Solid(deck_colour(given).map_err(colour_refusal)?))
+        };
+        let bare = Some(solid("tx1")?);
         let mut lines = Vec::with_capacity(borders.len());
         for border in borders {
-            let colour = match border.color.as_deref() {
-                Some(given) => Some(OutlineColour::Solid(deck_colour(given).map_err(colour_refusal)?)),
-                None => None,
+            let given = border.color.as_deref().map(solid).transpose()?;
+            // no line is no fill: one of width 0 with a colour is still a line to PowerPoint
+            let (colour, width) = match emu(border.width) {
+                0 => (Some(OutlineColour::Hidden), None),
+                width => (given, Some(width)),
             };
             let line = Outline {
                 colour,
-                width: Some(emu(border.width)),
+                width,
                 ..Outline::default()
             };
             let sides: &[Side] = match border.side {
@@ -577,6 +583,7 @@ impl EditTableEdit<'_> {
             lines.extend(sides.iter().map(|side| Border {
                 side: *side,
                 line: line.clone(),
+                bare: bare.clone(),
             }));
         }
         let cells: Vec<(usize, usize)> = row_list

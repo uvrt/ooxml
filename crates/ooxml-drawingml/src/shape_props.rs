@@ -317,6 +317,19 @@ pub fn set_outline(properties: &mut Owned, a: &Name, outline: &Outline) {
     set_line(properties, a, "ln", schema::SHAPE_PROPERTIES, outline);
 }
 
+/// The fill `line` (an `a:ln`, a table cell's border) states, whichever it is.
+#[must_use]
+pub fn line_fill(line: &Element) -> Option<&Arc<Element>> {
+    line.child_elements()
+        .find(|c| LINE_FILLS.contains(&ooxml_xml::view::local(c)))
+}
+
+/// `line` with `fill` (an element of the fill choice, as another line states it) in place of
+/// whichever fill it had.
+pub fn put_line_fill(line: &mut Owned, fill: Owned) {
+    replace_choice(line, &LINE_FILLS, Some(fill), schema::LINE);
+}
+
 /// `container` (whose children come in `order`) with its line `tag` changed by `outline`,
 /// made where it has none: a shape's `a:ln` ([`set_outline`]), a table cell's border
 /// (`a:lnL`, `a:lnR`, `a:lnT`, `a:lnB` of its `a:tcPr`).
