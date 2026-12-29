@@ -1017,7 +1017,10 @@ fn writers_of_tables_rows_and_icons_equal_their_serial_order() {
         let pictures = pictures.filter(|s| shape_at(tree.root(), &s.path).is_some_and(|s| local(s) == "pic"));
         let icons: Vec<String> = pictures.map(|s| format!("256.{}", s.local)).collect();
         if !icons.is_empty() && rng.below(4) == 0 {
-            let (icon, to) = (&icons[rng.below(icons.len())], format!("{table}/cell{},0", rng.below(2)));
+            let (icon, to) = (
+                &icons[rng.below(icons.len())],
+                format!("{table}/cell{},0", rng.below(2)),
+            );
             let align = serde_json::json!({"doc": d, "targets": [icon], "action": "align", "to": to});
             return Op("ppt_arrange".into(), align);
         }
