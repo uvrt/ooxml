@@ -71,6 +71,17 @@ fn an_edge_of_a_cell_keeps_the_other_way_where_the_shape_is_in_the_cell() {
     assert_eq!(align("left", "cell2,0"), "2,0 80 128", "it was in no row of the table");
     assert_eq!(align("middle", "cell3,0"), "3,0 80 149.6");
     assert_eq!(align("bottom", "row1"), "1,0 80 111.2");
+    // an icon `ppt_add_picture` put there is left as it is: no version, no step to undo
+    let s = after(DECK, &[TABLE, MARKS]);
+    let (before, last) = (part(&s, ""), run(&s, r#"check {"slides": ["$s"]}"#));
+    let same = r#"
+    ppt_arrange {"action": "align", "targets": ["$go2"], "to": "$t/cell2,0"}"#;
+    let reply = run(&s, same);
+    assert_eq!(
+        (said(&reply, "/changed"), said(&reply, "/version")),
+        (&json!([]), said(&last, "/version"))
+    );
+    assert!(part(&s, "") == before);
     // one that stands at a side of its cell stands there still when it is put right
     let left = r#"
     ppt_add_picture {"items": [{"image": "b1", "target": "$t/cell1,0", "anchor": "left", "ref": "a"}]}

@@ -358,14 +358,18 @@ impl Cells {
             nudge: from(anchor),
             ..bond
         };
-        working.change_shape(&shape.part, &shape.local, |shape| {
-            Some((with_bond(shape, Some(&bond))?, ()))
-        })?;
+        let new = was != Some(bond);
+        if new {
+            // (one tied so already is not even stamped: a call that changes nothing makes no version)
+            working.change_shape(&shape.part, &shape.local, |shape| {
+                Some((with_bond(shape, Some(&bond))?, ()))
+            })?;
+        }
         let region = places.region(at);
         Ok(Some(Tie {
             cell: text_address(&self.table.found, Some((region.top, region.left))),
             frame,
-            new: was != Some(bond),
+            new,
         }))
     }
 }
