@@ -130,8 +130,8 @@ pub fn save_document(args: &SaveDocument, call: &DeckCall<'_>, cancel: &dyn Canc
 }
 
 /// The facts still in the deck, every slide (0.1's `unresolved`): each kind's first
-/// [`LISTED`], its total beside it where there are more, and the chart title fonts' note,
-/// in `deck` (the call's, renumbered).
+/// [`LISTED`], its total beside it where there are more, and the notes of the collisions and the
+/// chart title fonts, in `deck` (the call's, renumbered).
 fn unresolved(call: &DeckCall<'_>, deck: &Deck, cancel: &dyn Cancel) -> Result<Map<String, Value>, ToolError> {
     let ids: Vec<u32> = deck.slides().iter().map(|s| s.id).collect();
     let wanted = Wanted {
@@ -171,9 +171,10 @@ fn unresolved(call: &DeckCall<'_>, deck: &Deck, cancel: &dyn Cancel) -> Result<M
             left.insert("contrast".into(), Value::from(entries));
         }
     }
-    if left.contains_key("chart_title_font") {
-        if let Some(note) = found.get("chart_title_font_note") {
-            left.insert("chart_title_font_note".into(), note.clone());
+    for kind in ["collisions", "chart_title_font"] {
+        let note = format!("{kind}_note");
+        if let Some(said) = found.get(&note).filter(|_| left.contains_key(kind)) {
+            left.insert(note, said.clone());
         }
     }
     Ok(left)

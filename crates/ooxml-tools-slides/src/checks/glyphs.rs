@@ -130,11 +130,7 @@ pub(crate) fn slide_missing_glyphs(deck: &Deck, office: &Arc<OfficeTables>, entr
     let (Ok(Some(slide)), Ok(sheet)) = (resolve_slide(deck, office, entry), Sheet::of(deck, &entry.part)) else {
         return Vec::new();
     };
-    let ids: HashMap<Vec<usize>, String> = sheet
-        .shapes()
-        .into_iter()
-        .filter_map(|s| Some((s.path.clone(), format!("{}.{}", entry.id, s.local?))))
-        .collect();
+    let ids = sheet.addresses(entry.id);
     missing_glyphs(&slide, office, &ids)
 }
 
