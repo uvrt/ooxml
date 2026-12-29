@@ -709,6 +709,16 @@ struct Show {
     svg: bool,
 }
 
+/// [`Show`] of a bitmap of its own, from the slide.
+struct ShowOwn(&'static [u8]);
+
+impl DeckEdit for ShowOwn {
+    fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
+        let shown = working.show_image(SLIDE, &Arc::from(self.0), Some(("png", "image/png")));
+        shown.map(Value::from)
+    }
+}
+
 impl DeckEdit for Show {
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let (data, kind) = if self.svg {
@@ -784,4 +794,26 @@ fn an_image_shown_from_a_file_that_goes_beside_the_edit_is_prepared_again() {
         edit(&Show { part: SLIDE, svg });
         assert_eq!(dangling(deck.head().doc().package()), Vec::<String>::new());
     }
+}
+
+/// Two images of their own shown from one slide at once: both write its relationships, so the second is
+/// prepared again, as it always was, and both are in the deck.
+#[test]
+fn two_images_of_their_own_shown_from_one_slide_are_both_there() {
+    let (models, caller) = (models(), Caller::named("w"));
+    let deck = stored();
+    let (one, two) = (ShowOwn(b"\x89PNG one"), ShowOwn(b"\x89PNG two"));
+    let first = prepared(&deck, &models, &one);
+    let second = prepared(&deck, &models, &two);
+    assert!(deck.store().commit(&caller, first).is_some());
+    assert!(deck.store().commit(&caller, second).is_none());
+    let made = Mutex::new(None);
+    editor(&deck, &models, &caller, &made, None).run(&two).unwrap();
+    let package = deck.head().doc().package().clone();
+    let images = package
+        .part_names()
+        .into_iter()
+        .filter(|part| part.starts_with("ppt/media/"));
+    assert_eq!(images.count(), 3, "the slide's own beside them");
+    assert_eq!(dangling(&package), Vec::<String>::new());
 }
