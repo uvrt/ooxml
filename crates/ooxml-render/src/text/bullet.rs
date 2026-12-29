@@ -124,7 +124,7 @@ pub(super) fn bullet_spans(
         style: Style::REGULAR,
         faces,
         spacing,
-        advances: first.advances(text_size),
+        advances: first.kern.advances(text_size),
     };
     if stand_in {
         let drawn = |mark: &str| face.map_or_else(|| mark.to_owned(), |face| symbols::translate(face, mark).0);

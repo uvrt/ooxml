@@ -33,7 +33,7 @@ pub fn setting(p: &RunProperties, size: f64) -> Setting<'_> {
         style: p.style(),
         faces: faces(p),
         spacing: p.letter_spacing(),
-        advances: p.advances(size),
+        advances: p.kern.advances(size),
     }
 }
 

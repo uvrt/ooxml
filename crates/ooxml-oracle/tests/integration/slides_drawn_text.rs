@@ -268,7 +268,7 @@ fn a_text_that_runs_onto_the_next_card_is_told_and_a_matrix_label_is_not() {
             // from the right end of the second card back onto the first
             set(490 + gap, "end", long),
             // about its middle, wider than its card and the gaps
-            set(200, "middle", &format!("{long}, over both of its ends")),
+            set(200, "middle", &format!("{long}, over both ends")),
         ];
         for words in &own {
             assert_eq!(out(&(two(gap) + words)).len(), 1, "{gap}: {words}");

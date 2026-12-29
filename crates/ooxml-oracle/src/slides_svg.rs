@@ -209,6 +209,8 @@ pub const ERASERS: &[&str] = &[
     "east-asian-fallback",
     "alternate-choice",
     "glyph-positions",
+    "letter-places",
+    "letter-places-anchored",
     "custom-path-scale",
     "line-corners",
 ];
@@ -368,6 +370,9 @@ struct Patterns {
     path: regex::Regex,
     scale: regex::Regex,
     corners: regex::Regex,
+    unkerned: regex::Regex,
+    span: regex::Regex,
+    places: regex::Regex,
 }
 
 fn patterns() -> &'static Patterns {
@@ -389,6 +394,9 @@ fn patterns() -> &'static Patterns {
             path: re(r#"<path\b[^>]*>"#),
             scale: re(r#" transform="scale\(([0-9.]+),? ([0-9.]+)\)""#),
             corners: re(r#" (stroke-linejoin="round"|stroke-miterlimit="[0-9.]+")"#),
+            unkerned: re(r#" style="(?:font-variant-ligatures:normal;)?font-kerning:none""#),
+            span: re(r"<tspan\b[^>]*>"),
+            places: re(r#" x="([^" ]*)[^"]*""#),
         }
     })
 }
@@ -436,6 +444,22 @@ fn flowed(element: &str) -> String {
     patterns().flow.replace_all(element, "").into_owned()
 }
 
+/// `element` with one place a line, its first span's (the one with a line advance), and no word of
+/// its kerning.
+fn one_place_a_line(element: &str) -> String {
+    let p = patterns();
+    let element = p.unkerned.replace_all(element, "");
+    p.span
+        .replace_all(&element, |m: &regex::Captures<'_>| {
+            if m[0].contains(" dy=") {
+                p.places.replace(&m[0], " x=\"$1\"").into_owned()
+            } else {
+                p.places.replace(&m[0], "").replace(" text-anchor=\"start\"", "")
+            }
+        })
+        .into_owned()
+}
+
 /// `unit` without the effect of the eraser `name`:
 /// - `bold-line-limit`: the miter limit of 10 on the line round a span's letters left out; the
 ///   line, its width and its colour stay compared.
@@ -449,6 +473,10 @@ fn flowed(element: &str) -> String {
 ///   anchor and spread (`word-spacing`, `letter-spacing`) left out: where each glyph stands is
 ///   what the decision changes (a span that flowed on from the one before it now starts at its
 ///   own `x`); the spans, their text, faces, sizes, colours and line advances stay compared.
+/// - `letter-places`: every text line's places but its first, and that it is not kerned, left out:
+///   what the decision changes; where a line starts stays compared.
+/// - `letter-places-anchored`: a centred, right-aligned or underlined line's places, anchor and
+///   spread left out: `slides_text` compares where it stands.
 /// - `alternate-choice`: a unit that is one picture (a `g` holding one `image` and no text)
 ///   written without its label, its `data-pptx-id` and its picture's payload: which
 ///   `mc:AlternateContent` member is drawn is what the decision changes; the frame, size,
@@ -476,6 +504,8 @@ pub fn erase(name: &str, unit: &str) -> String {
             },
         ),
         "glyph-positions" => each_text(unit, names_a_face_measured_apart, |e| flowed(&unplaced(e))),
+        "letter-places" => each_text(unit, |_| true, one_place_a_line),
+        "letter-places-anchored" => each_text(unit, |_| true, |e| flowed(&unplaced(&one_place_a_line(e)))),
         "alternate-choice" => one_picture(unit),
         "custom-path-scale" => p
             .path
