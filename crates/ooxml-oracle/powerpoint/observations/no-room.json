@@ -1,0 +1,605 @@
+{
+ "_about": "Characters that show nothing, in fonts that lack them, and the ways to keep a term on one line (round 84), in Open Sans, Calibri and Aptos: * ``characters``: U+2060, 200B, 200D, FEFF, 00AD, 2011 and 2212 (and ``-`` and the en dash, which the fonts have) at 40 pt, read from the window at 100 % (two pixels a point). ``room``: three of each between two H, in one run with them and in a run of its own: what one adds to the distance of the H, em. ``ink``: the marks three of them make, and the size of the first, em (a box, a dash, nothing). ``pitch``: how far a line with one stands from the lines above and below it, in all, less that of a line without, em. ``face``: the one the PDF export names (``null``: none drawn). * ``terms``: ``Delivery takes 0\u20133 months`` at 20 pt, a no-break space before ``months``, in boxes from 118 to 226 pt wide, the dash written in nine ways (the two with a field in a deck of their own, asked last; ``--no-fields`` leaves them out): for each the widths at which PowerPoint's object model ends a line inside the term, and the lines at the first of them. Every width holds the term on a line of its own. ``looks``: the window with each on one line, kept in the oracle folder and looked at by eye. Seen in the windows (29 December 2026, PowerPoint 16.106): U+2011 is the font's own hyphen, as wide and as long as ``-`` (``face`` is ``null``: the PDF's text gives ``-`` for it). U+FEFF in Aptos is a small dot of Courier New. U+200D shows nothing inside a run, but in Open Sans the letter after it is drawn in Times New Roman; three in a run of their own show the joiner's sign, a stroke with a cross. A soft hyphen at a line's end is not measured, nor are the fields. Made-up decks from the frozen ``sample.pptx``. The Mac is measured, not Windows. Writes ``observations/no-room.json``. python crates/ooxml-oracle/powerpoint/probes/no_room_probe.py [--no-fields] Regenerate with the probe.",
+ "platform": "PowerPoint for the Mac; Windows PowerPoint is not measured",
+ "powerpoint": "16.106",
+ "date": "2026-12-29",
+ "characters": {
+  "Open Sans": {
+   "U+2060": {
+    "room": {
+     "in the run": 0.0,
+     "a run of its own": 0.0
+    },
+    "ink": null,
+    "pitch": 0.0,
+    "face": null
+   },
+   "U+200B": {
+    "room": {
+     "in the run": 0.0,
+     "a run of its own": 0.0
+    },
+    "ink": null,
+    "pitch": 0.0,
+    "face": null
+   },
+   "U+200D": {
+    "room": {
+     "in the run": 0.021,
+     "a run of its own": 0.0
+    },
+    "ink": {
+     "marks": 1,
+     "size": [
+      0.199,
+      0.83
+     ]
+    },
+    "pitch": 0.0,
+    "face": null
+   },
+   "U+FEFF": {
+    "room": {
+     "in the run": 0.0,
+     "a run of its own": 0.0
+    },
+    "ink": null,
+    "pitch": 0.0,
+    "face": null
+   },
+   "U+00AD": {
+    "room": {
+     "in the run": 0.0,
+     "a run of its own": 0.0
+    },
+    "ink": null,
+    "pitch": 0.0,
+    "face": null
+   },
+   "U+2011": {
+    "room": {
+     "in the run": 0.321,
+     "a run of its own": 0.321
+    },
+    "ink": {
+     "marks": 3,
+     "size": [
+      0.248,
+      0.08
+     ]
+    },
+    "pitch": 0.0,
+    "face": null
+   },
+   "U+2212": {
+    "room": {
+     "in the run": 0.571,
+     "a run of its own": 0.571
+    },
+    "ink": {
+     "marks": 3,
+     "size": [
+      0.478,
+      0.074
+     ]
+    },
+    "pitch": 0.0,
+    "face": "OpenSans-Regular"
+   },
+   "U+002D": {
+    "room": {
+     "in the run": 0.321,
+     "a run of its own": 0.321
+    },
+    "ink": {
+     "marks": 3,
+     "size": [
+      0.248,
+      0.08
+     ]
+    },
+    "pitch": 0.0,
+    "face": "OpenSans-Regular"
+   },
+   "U+2013": {
+    "room": {
+     "in the run": 0.5,
+     "a run of its own": 0.5
+    },
+    "ink": {
+     "marks": 3,
+     "size": [
+      0.425,
+      0.08
+     ]
+    },
+    "pitch": 0.0,
+    "face": "OpenSans-Regular"
+   }
+  },
+  "Calibri": {
+   "U+2060": {
+    "room": {
+     "in the run": 0.0,
+     "a run of its own": 0.0
+    },
+    "ink": null,
+    "pitch": 0.0,
+    "face": null
+   },
+   "U+200B": {
+    "room": {
+     "in the run": 0.0,
+     "a run of its own": 0.0
+    },
+    "ink": null,
+    "pitch": 0.0,
+    "face": null
+   },
+   "U+200D": {
+    "room": {
+     "in the run": 0.0,
+     "a run of its own": 0.0
+    },
+    "ink": {
+     "marks": 1,
+     "size": [
+      0.216,
+      1.058
+     ]
+    },
+    "pitch": 0.0,
+    "face": null
+   },
+   "U+FEFF": {
+    "room": {
+     "in the run": 0.0,
+     "a run of its own": 0.0
+    },
+    "ink": null,
+    "pitch": 0.0,
+    "face": null
+   },
+   "U+00AD": {
+    "room": {
+     "in the run": 0.0,
+     "a run of its own": 0.0
+    },
+    "ink": null,
+    "pitch": 0.0,
+    "face": null
+   },
+   "U+2011": {
+    "room": {
+     "in the run": 0.308,
+     "a run of its own": 0.308
+    },
+    "ink": {
+     "marks": 3,
+     "size": [
+      0.245,
+      0.074
+     ]
+    },
+    "pitch": 0.0,
+    "face": null
+   },
+   "U+2212": {
+    "room": {
+     "in the run": 0.5,
+     "a run of its own": 0.5
+    },
+    "ink": {
+     "marks": 3,
+     "size": [
+      0.428,
+      0.077
+     ]
+    },
+    "pitch": 0.0,
+    "face": "Calibri"
+   },
+   "U+002D": {
+    "room": {
+     "in the run": 0.308,
+     "a run of its own": 0.308
+    },
+    "ink": {
+     "marks": 3,
+     "size": [
+      0.245,
+      0.074
+     ]
+    },
+    "pitch": 0.0,
+    "face": "Calibri"
+   },
+   "U+2013": {
+    "room": {
+     "in the run": 0.5,
+     "a run of its own": 0.5
+    },
+    "ink": {
+     "marks": 1,
+     "size": [
+      1.513,
+      0.078
+     ]
+    },
+    "pitch": 0.0,
+    "face": "Calibri"
+   }
+  },
+  "Aptos": {
+   "U+2060": {
+    "room": {
+     "in the run": 0.0,
+     "a run of its own": 0.0
+    },
+    "ink": null,
+    "pitch": 0.0,
+    "face": null
+   },
+   "U+200B": {
+    "room": {
+     "in the run": 0.0,
+     "a run of its own": 0.0
+    },
+    "ink": null,
+    "pitch": 0.0,
+    "face": null
+   },
+   "U+200D": {
+    "room": {
+     "in the run": 0.0,
+     "a run of its own": 0.0
+    },
+    "ink": {
+     "marks": 1,
+     "size": [
+      0.172,
+      0.897
+     ]
+    },
+    "pitch": 0.0,
+    "face": null
+   },
+   "U+FEFF": {
+    "room": {
+     "in the run": 0.6,
+     "a run of its own": 0.6
+    },
+    "ink": {
+     "marks": 3,
+     "size": [
+      0.107,
+      0.112
+     ]
+    },
+    "pitch": 0.0,
+    "face": "CourierNewPSMT"
+   },
+   "U+00AD": {
+    "room": {
+     "in the run": 0.0,
+     "a run of its own": 0.0
+    },
+    "ink": null,
+    "pitch": 0.0,
+    "face": null
+   },
+   "U+2011": {
+    "room": {
+     "in the run": 0.342,
+     "a run of its own": 0.342
+    },
+    "ink": {
+     "marks": 3,
+     "size": [
+      0.251,
+      0.08
+     ]
+    },
+    "pitch": 0.0,
+    "face": null
+   },
+   "U+2212": {
+    "room": {
+     "in the run": 0.533,
+     "a run of its own": 0.533
+    },
+    "ink": {
+     "marks": 3,
+     "size": [
+      0.43,
+      0.078
+     ]
+    },
+    "pitch": 0.0,
+    "face": "Aptos"
+   },
+   "U+002D": {
+    "room": {
+     "in the run": 0.342,
+     "a run of its own": 0.342
+    },
+    "ink": {
+     "marks": 3,
+     "size": [
+      0.251,
+      0.08
+     ]
+    },
+    "pitch": 0.0,
+    "face": "Aptos"
+   },
+   "U+2013": {
+    "room": {
+     "in the run": 0.458,
+     "a run of its own": 0.458
+    },
+    "ink": {
+     "marks": 1,
+     "size": [
+      1.391,
+      0.08
+     ]
+    },
+    "pitch": 0.0,
+    "face": "Aptos"
+   }
+  }
+ },
+ "terms": {
+  "Open Sans": {
+   "plain": {
+    "broken_at": [
+     118,
+     170,
+     184,
+     198,
+     212,
+     226
+    ],
+    "lines": [
+     "Delivery ",
+     "takes 0\u2013",
+     "3\u00a0months"
+    ]
+   },
+   "word joiners": {
+    "broken_at": [
+     118,
+     170,
+     184,
+     198,
+     212,
+     226
+    ],
+    "lines": [
+     "Delivery ",
+     "takes 0\u2060\u2013",
+     "\u20603\u00a0months"
+    ]
+   },
+   "no-break hyphen": {
+    "broken_at": [],
+    "lines": null
+   },
+   "minus": {
+    "broken_at": [],
+    "lines": null
+   },
+   "zero width no-break spaces": {
+    "broken_at": [
+     118,
+     170,
+     184,
+     198,
+     212,
+     226
+    ],
+    "lines": [
+     "Delivery ",
+     "takes 0\ufeff\u2013",
+     "3\u00a0months"
+    ]
+   },
+   "own run": {
+    "broken_at": [
+     118,
+     170,
+     184,
+     198,
+     212,
+     226
+    ],
+    "lines": [
+     "Delivery ",
+     "takes 0\u2013",
+     "3\u00a0months"
+    ]
+   },
+   "own run, word joiners": {
+    "broken_at": [
+     118,
+     170,
+     184,
+     198,
+     212,
+     226
+    ],
+    "lines": [
+     "Delivery ",
+     "takes 0\u2060\u2013",
+     "\u20603\u00a0months"
+    ]
+   }
+  },
+  "Calibri": {
+   "plain": {
+    "broken_at": [
+     142,
+     156,
+     170,
+     184,
+     198,
+     212
+    ],
+    "lines": [
+     "Delivery takes 0\u2013",
+     "3\u00a0months"
+    ]
+   },
+   "word joiners": {
+    "broken_at": [
+     142,
+     156,
+     170,
+     184,
+     198,
+     212
+    ],
+    "lines": [
+     "Delivery takes 0\u2060\u2013",
+     "\u20603\u00a0months"
+    ]
+   },
+   "no-break hyphen": {
+    "broken_at": [],
+    "lines": null
+   },
+   "minus": {
+    "broken_at": [],
+    "lines": null
+   },
+   "zero width no-break spaces": {
+    "broken_at": [
+     142,
+     156,
+     170,
+     184,
+     198,
+     212
+    ],
+    "lines": [
+     "Delivery takes 0\ufeff\u2013",
+     "3\u00a0months"
+    ]
+   },
+   "own run": {
+    "broken_at": [
+     142,
+     156,
+     170,
+     184,
+     198,
+     212
+    ],
+    "lines": [
+     "Delivery takes 0\u2013",
+     "3\u00a0months"
+    ]
+   },
+   "own run, word joiners": {
+    "broken_at": [
+     142,
+     156,
+     170,
+     184,
+     198,
+     212
+    ],
+    "lines": [
+     "Delivery takes 0\u2060\u2013",
+     "\u20603\u00a0months"
+    ]
+   }
+  },
+  "Aptos": {
+   "plain": {
+    "broken_at": [
+     118,
+     156,
+     170,
+     184,
+     198,
+     212
+    ],
+    "lines": [
+     "Delivery ",
+     "takes 0\u2013",
+     "3\u00a0months"
+    ]
+   },
+   "word joiners": {
+    "broken_at": [
+     118,
+     156,
+     170,
+     184,
+     198,
+     212
+    ],
+    "lines": [
+     "Delivery ",
+     "takes 0\u2060\u2013",
+     "\u20603\u00a0months"
+    ]
+   },
+   "no-break hyphen": {
+    "broken_at": [],
+    "lines": null
+   },
+   "minus": {
+    "broken_at": [],
+    "lines": null
+   },
+   "zero width no-break spaces": {
+    "broken_at": [
+     118,
+     170,
+     184,
+     198,
+     212,
+     226
+    ],
+    "lines": [
+     "Delivery ",
+     "takes 0\ufeff\u2013",
+     "3\u00a0months"
+    ]
+   },
+   "own run": {
+    "broken_at": [
+     118,
+     156,
+     170,
+     184,
+     198,
+     212
+    ],
+    "lines": [
+     "Delivery ",
+     "takes 0\u2013",
+     "3\u00a0months"
+    ]
+   },
+   "own run, word joiners": {
+    "broken_at": [
+     118,
+     156,
+     170,
+     184,
+     198,
+     212
+    ],
+    "lines": [
+     "Delivery ",
+     "takes 0\u2060\u2013",
+     "\u20603\u00a0months"
+    ]
+   }
+  }
+ }
+}
