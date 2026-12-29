@@ -65,7 +65,7 @@ crates/ooxml-tools-sheets/src/read/found.rs 1035
 crates/ooxml-tools-sheets/src/read/query/filter.rs 848
 crates/ooxml-tools-sheets/src/read/record/engine.rs 939
 crates/ooxml-tools-sheets/src/stream.rs 801
-crates/ooxml-tools-slides/src/check/contrast.rs 976
+crates/ooxml-tools-slides/src/check/contrast.rs 904
 crates/ooxml-tools-slides/src/checks.rs 1055
 crates/ooxml-tools-slides/src/read/geometry.rs 988
 crates/ooxml-tools-slides/src/read/outline.rs 1086

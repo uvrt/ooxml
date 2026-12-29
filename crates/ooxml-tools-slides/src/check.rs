@@ -342,8 +342,15 @@ fn summary(data: &Map<String, Value>, asked: &Asked<'_>) -> String {
     }
     if let Some(minimum) = asked.minimum {
         let n = listed(data, "contrast");
+        let symbol = |entries: &Vec<Value>| entries.iter().any(|e| e.get("symbol").is_some());
+        let (what, held) = if data.get("contrast").and_then(Value::as_array).is_some_and(symbol) {
+            let held = format!(" (symbols {}:1)", fixed6_trimmed(minimum.graphic()));
+            ("text(s) or symbol(s)", held)
+        } else {
+            ("text(s)", String::new())
+        };
         said.push_str(&format!(
-            ", {n} text(s) below {}:1 contrast",
+            ", {n} {what} below {}:1 contrast{held}",
             fixed6_trimmed(minimum.text)
         ));
         let unmeasured = listed(data, "contrast_unknown");

@@ -259,3 +259,30 @@ fn a_diagrams_texts_are_held_to_its_stored_drawing_and_one_without_is_unknown() 
     let unknown = found(&undrawn).unknown;
     assert_eq!((unknown.len(), unknown[0].over.as_str()), (1, "diagram"));
 }
+
+/// A label of three runs in three colours: its entry quotes the run it is about; one of a symbol
+/// alone names the symbol.
+#[test]
+fn a_label_of_several_colours_quotes_the_run_that_cannot_be_read() {
+    let run = |words: &str, hex: &str| {
+        format!(
+            r#"<a:r><a:rPr lang="en-US" sz="1000">{}</a:rPr><a:t>{words}</a:t></a:r>"#,
+            solid(hex)
+        )
+    };
+    let label = |i: usize, runs: &str| {
+        format!(
+            r#"<c:dLbl><c:idx val="{i}"/><c:tx><c:rich><a:bodyPr/><a:p>{runs}</a:p></c:rich></c:tx><c:dLblPos val="ctr"/><c:showVal val="1"/></c:dLbl>"#
+        )
+    };
+    let three = run("Up ", BLACK) + &run("by ", "404040") + &run("nine", "F0F0F0");
+    let boxed = label(0, &three) + &label(1, &run("▲", "F0F0F0"));
+    let bars = series(0, &filled(PALE), Some(("ctr", BLACK, &boxed)), &VALUES);
+    let found = found(&deck(&columns(&bars, &axes(BLACK), "", ""), WHITE));
+    let json: Vec<Value> = found.measured.iter().map(|c| Value::Object(c.to_json())).collect();
+    assert_eq!(json.len(), 2, "{json:?}");
+    let part = |name: &str| json.iter().find(|e| e["part"] == name).unwrap();
+    assert_eq!(part("label:0/0")["text"], "nine", "{json:?}");
+    assert_eq!(part("label:0/1")["symbol"], "▲", "{json:?}");
+    assert_eq!(part("label:0/1").get("text"), None);
+}

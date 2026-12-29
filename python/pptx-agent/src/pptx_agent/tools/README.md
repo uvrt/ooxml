@@ -242,7 +242,10 @@ list. Measurements only: put the threshold in the house rules and have the revie
 `{"shape": "258.7", "text": "Hello", "color": "#FFFFFF", "behind": "#FFFFFF", "ratio":
 1.0, "source": "defaultTextStyle lvl1", "over": "background"}` -- the colour as PowerPoint
 draws it and where it comes from (the same as `ppt_read_slides`' `text_color` and
-`color_source`). Over a picture an entry carries `sampled` (`"7 of 18 cells below"`): an
+`color_source`). `text` is the words drawn in that colour, not the whole shape's. A run of symbols
+alone (a coloured square, a check mark) is a graphic, held to 3:1: its entry has `symbol` and `as`
+in place of `text`, `beside` where words stand by it, and is one a slide for alike ones (`more`).
+Over a picture an entry carries `sampled` (`"7 of 18 cells below"`): an
 estimate from the picture's colours behind the text's lines. Text over a chart, a table or a
 picture that cannot be sampled is under `contrast_unknown` instead, counted apart: not
 measured, not known to be low. Measurements only. A table cell is an entry of its own

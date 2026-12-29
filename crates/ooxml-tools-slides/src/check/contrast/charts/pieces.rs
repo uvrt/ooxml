@@ -22,8 +22,17 @@ use serde_json::Value;
 /// The parts of a text's height it is cut in.
 const DOWN: f64 = 3.0;
 
-/// A run's colour, size, boldness and length.
-type Run = (String, Option<f64>, bool, usize);
+/// A run of a chart's text.
+struct Run {
+    text: String,
+    /// The line of its text it is on.
+    line: usize,
+    latin: Option<String>,
+    symbol: Option<String>,
+    colour: String,
+    size: Option<f64>,
+    bold: bool,
+}
 
 /// One text of a chart, ready to weigh in its colour or in another.
 pub(crate) struct Piece {
@@ -42,17 +51,25 @@ pub(crate) struct Piece {
 
 impl Piece {
     /// Its runs as they are weighed, in `colour` where one is given.
-    pub fn runs(&self, colour: Option<&str>) -> Vec<Drawn<'static>> {
-        let run = |(own, size, bold, weight): &Run| Drawn {
-            weight: *weight,
-            has_text: *weight > 0,
-            size: *size,
-            bold: *bold,
-            italic: false,
-            colour: Some((colour.unwrap_or(own).to_owned(), String::new())),
-            written: None,
-        };
-        self.runs.iter().map(run).collect()
+    pub fn runs(&self, colour: Option<&str>) -> Vec<Drawn<'_>> {
+        let mut out = Vec::with_capacity(self.runs.len());
+        for run in &self.runs {
+            let weight = run.text.trim().chars().count();
+            out.push(Drawn {
+                text: &run.text,
+                paragraph: run.line,
+                latin: run.latin.as_deref(),
+                symbol: run.symbol.as_deref(),
+                weight,
+                has_text: weight > 0,
+                size: run.size,
+                bold: run.bold,
+                italic: false,
+                colour: Some((colour.unwrap_or(&run.colour).to_owned(), String::new())),
+                written: None,
+            });
+        }
+        out
     }
 }
 
@@ -70,7 +87,7 @@ impl Pieces {
     /// The one size, points, all text `styled` so is drawn at, where it is one.
     pub fn size(&self, styled: &str) -> Option<Value> {
         let runs = self.texts.iter().filter(|p| p.styled == styled).flat_map(|p| &p.runs);
-        let mut sizes = runs.map(|(_, size, ..)| *size);
+        let mut sizes = runs.map(|run| run.size);
         let first = sizes.next()??;
         #[allow(clippy::cast_possible_truncation, reason = "a whole number of points")]
         let whole = first as i64;
@@ -140,7 +157,7 @@ fn piece(
 ) -> Option<Piece> {
     let elements = &chart.laid.elements;
     let (mut words, mut runs, mut ink) = (Vec::new(), Vec::new(), None::<Rect>);
-    for line in lines {
+    for (at, line) in lines.iter().enumerate() {
         let Some(Drawable::Shape(shape)) = elements.get(line.element) else {
             continue;
         };
@@ -149,8 +166,15 @@ fn piece(
         for run in text {
             said.push_str(&run.text);
             let look = &run.properties;
-            let colour = look.colour.as_ref().map_or_else(String::new, |c| c.hex.to_uppercase());
-            runs.push((colour, look.font_size, look.bold, run.text.trim().chars().count()));
+            runs.push(Run {
+                text: run.text.clone(),
+                line: at,
+                latin: look.font_family.clone(),
+                symbol: look.font_family_sym.clone().filter(|f| !f.is_empty()),
+                colour: look.colour.as_ref().map_or_else(String::new, |c| c.hex.to_uppercase()),
+                size: look.font_size,
+                bold: look.bold,
+            });
         }
         words.push(said);
         if let Some(own) = text_ink(office, &POWERPOINT, shape) {
