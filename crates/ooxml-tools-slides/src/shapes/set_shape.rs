@@ -42,7 +42,7 @@ use serde_json::{json, Map, Value};
 use std::sync::{Arc, Mutex, PoisonError};
 
 mod background;
-mod recolour;
+pub(super) mod recolour;
 
 /// The relationships namespace (`r:id`).
 const RELATIONSHIPS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";

@@ -284,6 +284,10 @@ fn collect_text_chunks_impl(
             }
         }
 
+        // patched in for ooxml: one for each character that starts a chunk, the last for those
+        // after it
+        let laid_advances: Vec<f32> = parent.attribute(AId::DataAdvance).unwrap_or_default();
+
         let visibility: Visibility = parent.find_attribute(AId::Visibility).unwrap_or_default();
 
         let span = TextSpan {
@@ -309,10 +313,11 @@ fn collect_text_chunks_impl(
             word_spacing: parent.resolve_length(AId::WordSpacing, state, 0.0),
             text_length,
             length_adjust: parent.find_attribute(AId::LengthAdjust).unwrap_or_default(),
+            laid_advance: None,
         };
 
         let mut is_new_span = true;
-        for c in child.text().chars() {
+        for (i, c) in child.text().chars().enumerate() {
             let char_len = c.len_utf8();
 
             // Create a new chunk if:
@@ -333,6 +338,8 @@ fn collect_text_chunks_impl(
                 let mut span2 = span.clone();
                 span2.start = 0;
                 span2.end = char_len;
+                // patched in for ooxml
+                span2.laid_advance = laid_advances.get(i).or(laid_advances.last()).copied();
 
                 iter_state.chunks.push(TextChunk {
                     x: pos_list[iter_state.chars_count].x,

@@ -1,0 +1,487 @@
+{
+ "_about": "How far apart, how large and how high PowerPoint draws symbols (round 83, decision symbol-widths-2026-12-29), read from its window at 100 % (two pixels a point): * ``symbols``: a row of three of each symbol at 40 pt after an H: the distance from one to the next, the ink's width and height, and where it begins and ends above the baseline, all in em. Wingdings, Wingdings 2 and 3, Webdings and Symbol through ``a:sym``, and symbols Open Sans and Calibri lack, which the Mac draws in Segoe UI Symbol, Cambria Math and Times New Roman. * ``counts``: 1, 4, 9 and 18 Wingdings squares, a run each, and a letter after them, at 12 and 18 pt: the distance, the square's width, where the last ends and where the letter begins, points. * ``meeting``: five of each block element and box drawing character in a row, in four faces: which make one stretch of ink, and which stand apart. * ``unknown_font``: a text of Cyrillic, of Greek, of symbols, of a mix and of Latin between two H at 24 pt, in two fonts PowerPoint does not have and in Calibri: the text's width, em. Made-up decks from the frozen ``sample.pptx``; three green squares on each slide say where it is in the window. Writes ``observations/symbol-widths.json``. python crates/ooxml-oracle/powerpoint/probes/symbol_widths_probe.py Regenerate with the probe.",
+ "decision": "symbol-widths-2026-12-29",
+ "platform": "PowerPoint for the Mac; Windows PowerPoint is not measured",
+ "powerpoint": "16.106",
+ "date": "2026-12-29",
+ "symbols": {
+  "Wingdings 6E": {
+   "distance": 0.75,
+   "ink": [
+    0.586,
+    0.586
+   ],
+   "left": 0.07,
+   "foot": 0.075,
+   "top": 0.661
+  },
+  "Wingdings 6C": {
+   "distance": 0.75,
+   "ink": [
+    0.585,
+    0.585
+   ],
+   "left": 0.071,
+   "foot": 0.075,
+   "top": 0.661
+  },
+  "Wingdings A7": {
+   "distance": 0.456,
+   "ink": [
+    0.294,
+    0.296
+   ],
+   "left": 0.07,
+   "foot": 0.22,
+   "top": 0.515
+  },
+  "Wingdings 6F": {
+   "distance": 0.894,
+   "ink": [
+    0.73,
+    0.73
+   ],
+   "left": 0.07,
+   "foot": 0.003,
+   "top": 0.733
+  },
+  "Wingdings A8": {
+   "distance": 0.894,
+   "ink": [
+    0.73,
+    0.73
+   ],
+   "left": 0.07,
+   "foot": 0.003,
+   "top": 0.733
+  },
+  "Wingdings 71": {
+   "distance": 0.894,
+   "ink": [
+    0.73,
+    0.73
+   ],
+   "left": 0.07,
+   "foot": 0.003,
+   "top": 0.733
+  },
+  "Wingdings 75": {
+   "distance": 0.988,
+   "ink": [
+    0.822,
+    0.822
+   ],
+   "left": 0.072,
+   "foot": -0.044,
+   "top": 0.778
+  },
+  "Wingdings 76": {
+   "distance": 0.894,
+   "ink": [
+    0.727,
+    0.728
+   ],
+   "left": 0.072,
+   "foot": 0.004,
+   "top": 0.732
+  },
+  "Wingdings FC": {
+   "distance": 0.788,
+   "ink": [
+    0.683,
+    0.645
+   ],
+   "left": 0.06,
+   "foot": 0.129,
+   "top": 0.774
+  },
+  "Wingdings FB": {
+   "distance": 0.638,
+   "ink": [
+    0.49,
+    0.46
+   ],
+   "left": 0.061,
+   "foot": 0.147,
+   "top": 0.607
+  },
+  "Wingdings FE": {
+   "distance": 0.894,
+   "ink": [
+    0.786,
+    0.769
+   ],
+   "left": 0.07,
+   "foot": 0.003,
+   "top": 0.772
+  },
+  "Wingdings D8": {
+   "distance": 0.794,
+   "ink": [
+    0.627,
+    0.722
+   ],
+   "left": 0.073,
+   "foot": 0.006,
+   "top": 0.728
+  },
+  "Wingdings E0": {
+   "distance": 0.981,
+   "ink": [
+    0.817,
+    0.73
+   ],
+   "left": 0.07,
+   "foot": 0.003,
+   "top": 0.733
+  },
+  "Wingdings E8": {
+   "distance": 1.069,
+   "ink": [
+    0.905,
+    0.73
+   ],
+   "left": 0.07,
+   "foot": 0.003,
+   "top": 0.733
+  },
+  "Wingdings F0": {
+   "distance": 0.894,
+   "ink": [
+    0.729,
+    0.616
+   ],
+   "left": 0.07,
+   "foot": 0.06,
+   "top": 0.675
+  },
+  "Wingdings AB": {
+   "distance": 0.894,
+   "ink": [
+    0.68,
+    0.656
+   ],
+   "left": 0.094,
+   "foot": 0.075,
+   "top": 0.732
+  },
+  "Wingdings 4A": {
+   "distance": 0.844,
+   "ink": [
+    0.766,
+    0.766
+   ],
+   "left": 0.028,
+   "foot": -0.015,
+   "top": 0.751
+  },
+  "Wingdings 9F": {
+   "distance": 0.456,
+   "ink": [
+    0.294,
+    0.296
+   ],
+   "left": 0.071,
+   "foot": 0.22,
+   "top": 0.515
+  },
+  "Symbol B7": {
+   "distance": 0.462,
+   "ink": [
+    0.362,
+    0.364
+   ],
+   "left": 0.039,
+   "foot": 0.107,
+   "top": 0.47
+  },
+  "Symbol AE": {
+   "distance": 0.988,
+   "ink": [
+    0.921,
+    0.519
+   ],
+   "left": 0.022,
+   "foot": -0.01,
+   "top": 0.509
+  },
+  "Symbol DE": {
+   "distance": 0.988,
+   "ink": [
+    0.92,
+    0.518
+   ],
+   "left": 0.023,
+   "foot": -0.01,
+   "top": 0.508
+  },
+  "Wingdings 2 98": {
+   "distance": 0.894,
+   "ink": [
+    0.73,
+    0.73
+   ],
+   "left": 0.071,
+   "foot": 0.003,
+   "top": 0.733
+  },
+  "Wingdings 2 50": {
+   "distance": 0.769,
+   "ink": [
+    0.662,
+    0.638
+   ],
+   "left": 0.06,
+   "foot": 0.135,
+   "top": 0.773
+  },
+  "Wingdings 2 A2": {
+   "distance": 0.894,
+   "ink": [
+    0.73,
+    0.73
+   ],
+   "left": 0.07,
+   "foot": 0.003,
+   "top": 0.733
+  },
+  "Wingdings 3 7D": {
+   "distance": 0.531,
+   "ink": [
+    0.367,
+    0.718
+   ],
+   "left": 0.07,
+   "foot": 0.008,
+   "top": 0.726
+  },
+  "Webdings 6E": {
+   "distance": null,
+   "ink": [
+    3.007,
+    1.007
+   ],
+   "left": -0.014,
+   "foot": -0.197,
+   "top": 0.81
+  },
+  "Webdings 67": {
+   "distance": null,
+   "ink": [
+    3.007,
+    1.008
+   ],
+   "left": -0.014,
+   "foot": -0.197,
+   "top": 0.811
+  },
+  "Open Sans ⇒": {
+   "distance": 0.869,
+   "ink": [
+    0.757,
+    0.515
+   ],
+   "left": 0.045,
+   "foot": 0.034,
+   "top": 0.549
+  },
+  "Open Sans ✓": {
+   "distance": 0.75,
+   "ink": [
+    0.664,
+    0.752
+   ],
+   "left": 0.032,
+   "foot": -0.002,
+   "top": 0.75
+  },
+  "Open Sans ★": {
+   "distance": 0.838,
+   "ink": [
+    0.729,
+    0.703
+   ],
+   "left": 0.042,
+   "foot": 0.005,
+   "top": 0.708
+  },
+  "Open Sans ■": {
+   "distance": 0.606,
+   "ink": [
+    0.468,
+    0.468
+   ],
+   "left": 0.057,
+   "foot": 0.003,
+   "top": 0.471
+  },
+  "Open Sans ●": {
+   "distance": 0.606,
+   "ink": [
+    0.437,
+    0.436
+   ],
+   "left": 0.073,
+   "foot": 0.07,
+   "top": 0.507
+  },
+  "Open Sans →": {
+   "distance": 1.0,
+   "ink": [
+    0.928,
+    0.359
+   ],
+   "left": 0.024,
+   "foot": 0.08,
+   "top": 0.438
+  },
+  "Open Sans ▲": {
+   "distance": 0.994,
+   "ink": [
+    0.698,
+    0.699
+   ],
+   "left": 0.136,
+   "foot": 0.003,
+   "top": 0.702
+  },
+  "Calibri ⇒": {
+   "distance": 0.869,
+   "ink": [
+    0.757,
+    0.515
+   ],
+   "left": 0.045,
+   "foot": 0.034,
+   "top": 0.549
+  },
+  "Calibri ✓": {
+   "distance": 0.75,
+   "ink": [
+    0.664,
+    0.752
+   ],
+   "left": 0.032,
+   "foot": -0.002,
+   "top": 0.75
+  },
+  "Calibri ★": {
+   "distance": 0.838,
+   "ink": [
+    0.729,
+    0.703
+   ],
+   "left": 0.042,
+   "foot": 0.005,
+   "top": 0.708
+  }
+ },
+ "counts": {
+  "1 at 12 pt": {
+   "squares": 1,
+   "distance": 0.0,
+   "width": 7.0,
+   "last_ends": 8.0,
+   "letter_begins": 10.0
+  },
+  "4 at 12 pt": {
+   "squares": 4,
+   "distance": 9.0,
+   "width": 7.0,
+   "last_ends": 35.0,
+   "letter_begins": 37.0
+  },
+  "9 at 12 pt": {
+   "squares": 9,
+   "distance": 9.0,
+   "width": 7.0,
+   "last_ends": 80.0,
+   "letter_begins": 82.0
+  },
+  "18 at 12 pt": {
+   "squares": 18,
+   "distance": 9.0,
+   "width": 7.0,
+   "last_ends": 161.0,
+   "letter_begins": 163.0
+  },
+  "1 at 18 pt": {
+   "squares": 1,
+   "distance": 0.0,
+   "width": 10.63,
+   "last_ends": 12.0,
+   "letter_begins": 14.91
+  },
+  "4 at 18 pt": {
+   "squares": 4,
+   "distance": 13.5,
+   "width": 10.63,
+   "last_ends": 52.5,
+   "letter_begins": 55.41
+  },
+  "9 at 18 pt": {
+   "squares": 9,
+   "distance": 13.5,
+   "width": 10.63,
+   "last_ends": 120.0,
+   "letter_begins": 122.91
+  },
+  "18 at 18 pt": {
+   "squares": 18,
+   "distance": 13.5,
+   "width": 10.63,
+   "last_ends": 241.5,
+   "letter_begins": 244.41
+  }
+ },
+ "meeting": {
+  "Calibri": {
+   "one": "█▉▒▓▀▄▆─━═┼┬▬",
+   "apart": "▌▐░▁│┃║╬┌┐└┘├┤╱╭■"
+  },
+  "Open Sans": {
+   "one": "█▉▒▓▀▄▆─━═┼┬▬",
+   "apart": "▌▐░▁│┃║╬┌┐└┘├┤╱╭■"
+  },
+  "Arial": {
+   "one": "█▉▒▓▀▄▆─━═┼┬▬",
+   "apart": "▌▐░▁│┃║╬┌┐└┘├┤╱╭■"
+  },
+  "Aptos": {
+   "one": "█▉▒▓▀▄▆─━═┼┬▬",
+   "apart": "▌▐░▁│┃║╬┌┐└┘├┤╱╭■"
+  }
+ },
+ "unknown_font": {
+  "ж": {
+   "Calibri": 0.689,
+   "Inter": 0.689,
+   "Nosuch Sans": 0.689
+  },
+  "Жаба и щит": {
+   "Calibri": 4.939,
+   "Inter": 4.939,
+   "Nosuch Sans": 4.939
+  },
+  "λόγος αβδ": {
+   "Calibri": 4.21,
+   "Inter": 4.21,
+   "Nosuch Sans": 4.21
+  },
+  "⇒★✓■●→": {
+   "Calibri": 4.564,
+   "Inter": 4.564,
+   "Nosuch Sans": 4.564
+  },
+  "5 ★ из 5": {
+   "Calibri": 3.481,
+   "Inter": 3.481,
+   "Nosuch Sans": 3.481
+  },
+  "naïve": {
+   "Calibri": 2.169,
+   "Inter": 2.169,
+   "Nosuch Sans": 2.169
+  }
+ }
+}

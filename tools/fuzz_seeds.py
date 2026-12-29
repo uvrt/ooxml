@@ -13,7 +13,7 @@ media part of them, for png_rows), DIR/jpeg (each JPEG of them and ooxml-prepare
 progressive ones included, after JPEG_LEAD, for jpeg_stream), DIR/tiff (ooxml-prepare's test
 TIFFs and any TIFF media part, for tiff_prepare), DIR/plan (PLAN_SEEDS, for prepare_plan and jpeg_encode)
 DIR/formula (the formulas Excel was measured with and FORMULA_SEEDS, for formula_calc) and DIR/path (PATH_SEEDS, for freeform_path)
-and DIR/svg (ooxml-oracle's made-up drawings, for svg_design), every distinct
+and DIR/svg (ooxml-oracle's made-up drawings and SVG_SEEDS, for svg_design), every distinct
 file once, none over 1 MiB.  Prints the count per kind as JSON.
 
 Standard library only, Python 3.11+.
@@ -52,6 +52,13 @@ PLAN_SEEDS = tuple(
 #: jpeg_stream's leading bytes: the scale (1/1) and a progressive JPEG's pass budget (2^12
 #: bytes, so that a test photo is read in several passes).
 JPEG_LEAD = b"\x00\x0c"
+#: svg_design's own seed: a text as our slides' SVG writes it, a place for each symbol and the
+#: advance it was laid out with, stretched lines after them.
+SVG_SEEDS = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 540"><text x="0" y="40" font-size="24">'
+    '<tspan x="8.959 26.877 44.795" text-anchor="middle" data-advance="17.918 1e39 -5">■■✓</tspan>'
+    '<tspan x="60" textLength="48" lengthAdjust="spacingAndGlyphs">━━━</tspan></text></svg>'.encode(),
+)
 #: freeform_path's seeds: every command of SVG path data, absolute, relative, repeated and compact.
 PATH_SEEDS = (
     b"M 60 200 C 200 200 260 240 400 240 L 400 280 Z",
@@ -200,6 +207,8 @@ def fuzz_seeds(out: Path) -> dict[str, int]:
         keep("tiff", path.read_bytes())
     for path in sorted((ROOT / "crates" / "ooxml-oracle" / "tests" / "data" / "svg").glob("*.svg")):
         keep("svg", path.read_bytes())
+    for seed in SVG_SEEDS:
+        keep("svg", seed)
     return counts
 
 

@@ -51,6 +51,10 @@ id = "casefold-everywhere-2026-12-15"
 reason = "case-insensitive matches fold as Python's str.casefold everywhere (Word style names, keys, column names, numbers phrases, hyphenation, language detection): one ooxml_base::pystr::casefold, CPython 3.12's full folding over every code point, replaces ten private copies with three behaviours (lower case + ss; partial tables); 0.1 used str.casefold; arch review item 1, main's approval of lane p5-g1"
 
 [[decision]]
+id = "cell-icons-2026-12-29"
+reason = "ppt_add_picture takes its pictures as items, each in a table's cell, in a box, or in a picture's or placeholder's place, with a size, a colour and a tile behind it that is one group with it; an icon in a cell keeps which cell in an extension of its p:cNvPr, as PowerPoint keeps it (powerpoint/observations/cell-icons.json), and its table gets row and column ids where another program wrote none, as PowerPoint gives them. The definition shows items alone; one picture's arguments are taken as before (round 83; main's OK 2026-12-29)"
+
+[[decision]]
 id = "chart-auto-title-2026-12-09"
 reason = "a chart's automatic title as PowerPoint shows it: none unless autoTitleDeleted=0 (a sole series' name) or an empty c:title ('Chart Title'), 10 pt bold without c14:style (powerpoint/observations/chart-rules-powerpoint.json), 18 pt bold with it, 1.2 times a stated text size (observations/chart-layout-powerpoint.json, title-c14-*); lane ph4-r3, measured"
 
@@ -105,6 +109,10 @@ reason = "a legend's manual layout places it in its box, its entries in rows cen
 [[decision]]
 id = "chart-name-spaces-2026-12-28"
 reason = "where a line of a chart's names and legend ends is a table of characters (ooxml-chart layout/lines.rs), as PowerPoint and Word for Mac 16.106 end one: at a space, a no-break space (U+00A0), a tab, an en, em or ideographic space and after a hyphen, an en or an em dash; never at a narrow no-break (U+202F), figure, thin or other narrow space, a zero-width space, a slash or a non-breaking hyphen; spaces are kept as written but for those a line ends at, and those at a name's ends count in its width; names stand level by their widest part between spaces, the narrow ones too (powerpoint/observations/chart-name-spaces.json, 489 charts; word/observations/chart-name-spaces-word.json, 128). Measured on the Mac only: it gives way to a Windows measurement. before, every white space ended a line and words were joined by one space; cleanup C1, main's OK"
+
+[[decision]]
+id = "chart-negative-2026-12-28"
+reason = "a chart's negative values are drawn as PowerPoint and Word 16.106 draw them on the Mac (powerpoint/observations/chart-negative.json, word/observations/chart-negative-word.json; those not followed are named in ooxml-chart's negative_tests.rs): a bar that ends under the value the category axis crosses at is inverted where the series, or the point's own c:dPt, says c:invertIfNegative or leaves it out, but for files of Office 2007 and older, told by Application and AppVersion together, as their tick marks and axis colour are; inverted, a colour is white in a thin black line or c14:invertSolidFillFmt's, a gradient runs the other way, a pattern swaps its colours; the names stand beside the axis line towards the lower values, or outside an end asked for, at the right of lying bars too, with a band only for what the plot does not hold; labels follow the way the bar runs, lying stacked bars under nought with inEnd and inBase changed; a label is moved in at the chart's edge and off the foot of an unstacked bar shorter than it; c:crossesAt is followed, and bars and areas start there; in Word a lying chart's end numbers overhang the plot by half as in PowerPoint; 0.3.10 inverted only where the file said so and left a point's own fill, ignored c:crossesAt, and stood names over the plot where nought is at its top; lane negative, main's approval"
 
 [[decision]]
 id = "chart-negative-bar-labels-2026-12-09"
@@ -615,6 +623,10 @@ id = "symbol-font-sym-2026-12-15"
 reason = "a run's private-use characters are drawn in its a:sym face and only there (its own missing glyph where it lacks one; an absent a:sym face a missing box; without a:sym the latin face, no fallback); other characters ignore a:sym (powerpoint/observations/symbol-font.json, probes/symbol_font_probe.py, Mac PowerPoint 16.106; Windows unmeasured); check missing_glyphs and render warnings list a private-use character its face lacks; production round 66 T2, main's r66-sym ruling"
 
 [[decision]]
+id = "symbol-widths-2026-12-29"
+reason = "a symbol drawn by another face than the one the layout measured it in stands where it was measured: centred on its advance, a place of its own for each (SVG x and text-anchor middle, so in any viewer's face), and in our raster drawn smaller where its ink and a tenth of an em beside it do not fit that advance (data-advance, third_party/PATCHES.md), never larger; about its own middle, which ends 0.057 em from the middle of PowerPoint's on the mean, about the baseline 0.077 em. PowerPoint for the Mac 16.106 draws 38 symbols, and counts of 1 to 18 squares, at the advances measured (powerpoint/observations/symbol-widths.json, probes/symbol_widths_probe.py); 0.3.10 and later drew them at the stand-in's advances, so a row of 18 Wingdings squares at 12 pt ended 18 pt past its measured end, over the text after it. Which symbols: those the drawing has no face with the measured advances for -- runs and list markers in an absent Symbol, Wingdings 1-3 or Webdings, symbols and emoji the run's face lacks, and an absent face's own (Aptos' arrow) -- in text boxes, table cells, charts and SmartArt. An emoji sequence, a keycap and a flag are one symbol. Block elements and box drawing (U+2500-U+259F), which PowerPoint draws without a gap, are stretched over their advance (SVG textLength), wider or narrower. Not changed: letters of a script, right-to-left lines, symbols Times New Roman draws (Tinos has its advances), the character that stands in, Word. Windows PowerPoint is not measured; round 83, lane symbols, main's ruling"
+
+[[decision]]
 id = "symbol-write-2026-12-15"
 reason = "ppt_set_text and ppt_add_shape runs and ppt_edit_table set_cells take symbol \"<font> <hex code>\" (one string: a run's object would nest past the schema's six levels), written as Insert Symbol writes it (the code's U+F0xx alias under a:sym, charset 2 for Symbol, Wingdings 1-3 and Webdings; another face as given, with a note); a symbol with other text in one run is refused with the two runs; ppt_read_slides geometry lists each shape's symbols as {font, char, as}; 0.1 had neither; production round 66 T2, main's r66-symb design"
 
@@ -697,6 +709,10 @@ reason = "touched is judged against each op's own version; 0.1 judged earlier op
 [[decision]]
 id = "typed-face-fact-2026-12-15"
 reason = "check facts and changing calls list text in faces the slide types off the theme (non_theme_fonts), fixed by ppt_format_text font theme; an empty font is ignored; main's ruling on production round 66 T1"
+
+[[decision]]
+id = "unknown-font-scripts-2026-12-29"
+reason = "a run in a font PowerPoint does not have, which it draws in Calibri (missing-face-calibri-2026-12-02), is measured as one in Calibri in every script: Greek, Cyrillic and the symbols Calibri has at Calibri's advances, the symbols it lacks in the face Calibri's fall back to (powerpoint/observations/symbol-widths.json, unknown_font: Inter and a made-up name as wide as Calibri in six texts, PowerPoint for the Mac 16.106). 0.3.10 and later took Calibri's mean lower-case width, 0.456 em, for each such character (PowerPoint: 0.689 for a Cyrillic zhe, 0.838 for a star), so what followed on the line lay over it; such lines are wider now and can break elsewhere. Not changed: Latin text, East Asian and complex scripts (their slots), Word; round 83, lane symbols, main's ruling"
 
 [[decision]]
 id = "upload-limits-raised-2026-12-09"

@@ -37,7 +37,7 @@ CASES = ("Aptos-12", "Arial-12", "Arial-30", "team-300-160", "cutw90-180", "side
          "negative-side", "legendr-side", "shown-a", "numbers-180", "over-long", "value-rot-45")
 MARGIN, A_PAGE = 36, 6
 #: The cases ``ooxml-chart`` puts elsewhere than Word: its names are the same.
-STANDS_OFF = {"negative-side": "Word stands lying bars' names at the axis, as PowerPoint does; ours at the plot's left"}
+STANDS_OFF = {}
 
 
 def powerpoints():

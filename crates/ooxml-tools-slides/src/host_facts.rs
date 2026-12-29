@@ -9,7 +9,7 @@
 //! Must not: change a definition but `ppt_add_picture`'s for the catalogue, or run a tool.
 
 use ooxml_tools::roles::{HostFacts, Needs, Role};
-use ooxml_tools::schema::ObjectNode;
+use ooxml_tools::schema::{Kind, ObjectNode};
 use ooxml_tools::ToolSpec;
 use serde_json::{Map, Value};
 
@@ -190,8 +190,8 @@ pub fn host_facts() -> Vec<(String, HostFacts)> {
 }
 
 /// `ppt_add_picture`'s definition as the application's catalogue leaves it: with one, the
-/// picture from an image blob or a catalogue asset (`image` or `asset`, exactly one); without,
-/// from an image blob alone (`image` required, no `asset`).
+/// pictures from an image blob or a catalogue asset (`image` or `asset`, one of them); without,
+/// from an image blob alone (an item's `image` required, no `asset`).
 pub fn picture_with_assets(spec: &mut ToolSpec, assets: bool) {
     if assets {
         spec.description = spec
@@ -199,19 +199,17 @@ pub fn picture_with_assets(spec: &mut ToolSpec, assets: bool) {
             .replacen("from an image blob", "from an image blob or catalogue asset", 1);
         return;
     }
-    spec.exactly_one.retain(|group| !group.iter().any(|f| f == "asset"));
-    let properties = spec
-        .arguments
-        .properties()
-        .iter()
-        .filter(|p| p.name != "asset")
-        .cloned()
-        .map(|mut p| {
-            p.required |= p.name == "image";
-            p
-        })
-        .collect();
-    spec.arguments = ObjectNode::new(properties);
+    spec.arguments.remove("asset");
+    let items = spec.arguments.property_mut("items").map(|items| &mut items.schema.kind);
+    let Some(Kind::Array(items)) = items else { return };
+    if let Kind::Object(item) = &mut items.items.kind {
+        item.remove("asset");
+        let mut properties = item.properties().to_vec();
+        for property in &mut properties {
+            property.required |= property.name == "image";
+        }
+        *item = ObjectNode::new(properties);
+    }
 }
 
 #[cfg(test)]

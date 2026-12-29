@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Does Word draw a chart's negative values as PowerPoint does (``powerpoint/observations/chart-negative.json``):
+white bars, the names under the axis line, a label past its bar's end?
+
+``CASES`` are charts of ``powerpoint/probes/chart_negative_probe.py``, each alone on a page of a
+made-up document, at most six pages a document, written by the application the case names.
+Word exports each as PDF, read as that probe reads PowerPoint's; every document's first page is
+captured on screen. ``crates/ooxml-chart/src/layout/negative_tests.rs`` lays every case out and compares.
+
+    <a python with pypdfium2> crates/ooxml-oracle/word/probes/word_negative_probe.py
+    # writes crates/ooxml-oracle/word/observations/chart-negative-word.json
+"""
+
+from __future__ import annotations
+
+import json
+import plistlib
+import sys
+from datetime import date
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import probe_paths  # noqa: E402
+
+import oracle  # noqa: E402  (Word's)
+import word_crowded_names_probe as pages  # noqa: E402
+from word_contrast_probe import SHOW  # noqa: E402
+from word_ticks_probe import SIZE  # noqa: E402
+
+NAME = "chart-negative-word"
+CASES = (
+    "fill-bare-None", "fill-lined-None", "fill-gradient-None", "fill-pattern-None", "fill-bubble-0", "fill-col3D-None",
+    "fill-auto-1", "fill-bare-0", "fill-no-fill-1", "vary-legend-None", "ext-solid-None", "legend-neg-1",
+    "point-0-None-own", "point-0-1-same", "point-None-0-same", "point-1-None-own", "fill-barStacked-None", "way-col-min-1",
+    "names-col-neg-nextTo-autoZero-0", "names-col-neg-nextTo-autoZero-1", "names-col-both-nextTo-autoZero-1", "names-col-neg-low-autoZero-0",
+    "names-col-neg-high-autoZero-1", "names-col-neg-nextTo-max-0", "names-bar-neg-nextTo-autoZero-0", "names-bar-neg-nextTo-autoZero-1",
+    "names-bar-both-nextTo-autoZero-0", "names-bar-both-low-autoZero-1", "names-bar-neg-high-autoZero-0", "names-line-neg-nextTo-autoZero-0",
+    "at-col-40-1", "at-col-15-0", "at-bar-40-1", "near-col--2-0", "wrapped-neg-min-1", "long-neg-1",
+    "label-col-outEnd-0-autoZero", "label-col-inEnd-0-autoZero", "label-col-inBase-1-autoZero", "label-bar-outEnd-0-autoZero", "label-bar-inEnd-1-autoZero",
+    "label-bar-inBase-0-autoZero", "label-barStacked-inEnd-0-autoZero", "label-barStacked-inBase-1-autoZero", "label-colStacked-inEnd-0-autoZero",
+    "room-col-neg-0", "room-bar-neg-0", "lines-col-outEnd",
+    "names-bar-pos-nextTo-autoZero-0", "names-bar-pos-nextTo-autoZero-1", "names-bar-pos-high-autoZero-0", "stated-col-15-0", "stated-line-25-1",
+    "stated-area-15-0", "app-point-None-None", "app-point-1-None") + tuple(
+    f"wrote-{app}{axes}" for app in ("no-part", "pptx-glimpse|12.0000", "Microsoft Office Word|12.0000", "Microsoft Office PowerPoint|11.0000",
+                                     "Microsoft Office PowerPoint|14.0000", "Microsoft Macintosh Word|12.0000", "Microsoft Excel|12.0000", "LibreOffice|12.0000")
+    for axes in ("", "-no-ticks", "-no-line"))
+#: Lying bars beside a legend, which Word stands in a column at the right for ``tr`` too.
+BESIDE = {f"legend-bar-{at}-{int(way)}": {"kind": "bar", "series": [[30, 20, 10, 8]], "legend": at, "reversed": way}
+          for at in ("r", "tr") for way in (False, True)}
+
+
+def main() -> int:
+    names = pages.powerpoints()
+    import chart_negative_probe as negative  # (after ``powerpoints``: its modules import PowerPoint's ``oracle``)
+
+    every, found, captures, p = negative.cases() | BESIDE, {}, [], negative.p
+    names.chart = lambda case: negative.chart(case["ticks"])
+    p.FRAMES = [tuple(round(v * 12700) for v in (pages.MARGIN, pages.MARGIN, *SIZE.values()))]
+    groups = []
+    for app in dict.fromkeys(every[name].get("app") for name in CASES):
+        names_of = [name for name in (*CASES, *BESIDE) if every[name].get("app") == app]
+        groups += [(names_of[i:i + pages.A_PAGE], app) for i in range(0, len(names_of), pages.A_PAGE)]
+    with oracle.session("en_US") as word:
+        for group, app in groups:
+            data = pages.document([SIZE | {"ticks": every[name]} for name in group])
+            data = negative.written_by(data, app) if app else data
+            p.CASES, p.slides = dict.fromkeys(group), lambda group=group: [[name] for name in group]
+            made = word.export_pdf(data, name=NAME)
+            if not made:
+                print(group, made.outcome, made.detail)
+                return 1
+            found |= negative.read(made.path)
+            shot = word.capture_window(SHOW, data, name=NAME)
+            if not shot:
+                print(group, shot.outcome, shot.detail)
+                return 1
+            captures.append(shot.path.name)
+    version = plistlib.loads(Path("/Applications/Microsoft Word.app/Contents/Info.plist").read_bytes())
+    head = {"_about": " ".join(__doc__.split("\n\n")[0].split()) + f" Generated by probes/{Path(__file__).name}.",
+            "observation": f"{NAME}-2026-12-28", "word": version["CFBundleShortVersionString"], "platform": "macOS",
+            "locale": "en_US", "date": date.today().isoformat(), "captures": captures, "spec": negative.SPEC}
+    (probe_paths.OBSERVATIONS / f"{NAME}.json").write_text(negative.written(head, every, found))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -609,8 +609,17 @@ impl Working {
         }))
     }
 
+    /// The slides' parts the edit has written.
+    pub(crate) fn slides_written(&self) -> Vec<String> {
+        let slides = self.written.iter().filter(|(part, content)| {
+            matches!(content, Content::Tree(_)) && self.deck.kind_of(part) == Some(PartKind::Slide)
+        });
+        slides.map(|(part, _)| part.clone()).collect()
+    }
+
     /// What the edit made, its parts settled: the slide numbers written by reference kept
-    /// current where it changed the slide order ([`crate::slide_refs::keep_current`]); the
+    /// current where it changed the slide order ([`crate::slide_refs::keep_current`]); an icon
+    /// bonded to a table's cell that is gone let go ([`crate::shapes::bonded`]); the
     /// relationships a part it mutated referred
     /// to before and no longer does released, and the parts only they led to removed (0.1's
     /// `_settle`, `OpcPackage.release`).
@@ -626,6 +635,7 @@ impl Working {
         } else {
             Vec::new()
         };
+        crate::shapes::bonded::let_go(&mut self)?;
         self.settle()?;
         let base = self.deck.package().clone();
         self.written

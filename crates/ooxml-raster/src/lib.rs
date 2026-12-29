@@ -43,6 +43,9 @@ mod fallback_tests;
 pub mod fonts;
 pub mod icc;
 pub mod inline;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod laid_tests;
 pub mod outlines;
 pub mod pictures;
 pub mod pixel;

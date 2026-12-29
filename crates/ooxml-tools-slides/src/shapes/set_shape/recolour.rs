@@ -44,7 +44,7 @@ const EMU_PER_INCH: f64 = 914_400.0;
 
 /// What of `fill` and `line` recolours an SVG picture (0.1's `_graphic`).
 #[derive(Debug, Default)]
-pub(super) struct Graphic {
+pub(in crate::shapes) struct Graphic {
     /// The Graphics Fill colour.
     pub fill: Option<String>,
     /// The Graphics Outline colour.
@@ -61,7 +61,7 @@ impl Graphic {
 
     /// Read from an item's `fill` and `line` (points): `none` and `inherit` left to the
     /// picture's own fill and line.
-    pub fn of(fill: Option<&str>, colour: Option<&str>, width: Option<f64>) -> Graphic {
+    pub(in crate::shapes) fn of(fill: Option<&str>, colour: Option<&str>, width: Option<f64>) -> Graphic {
         Graphic {
             fill: fill
                 .filter(|f| !matches!(f.trim().to_ascii_lowercase().as_str(), "none" | "inherit"))
@@ -146,6 +146,26 @@ pub(super) fn recoloured(
     write(working, found, Holder::Svg, &svg)?;
     write(working, found, Holder::Image, &png)?;
     Ok(())
+}
+
+/// The Graphics Fill `fill` as the sheet `part` shows it, for SVGs still to be placed there: what
+/// [`recoloured`] draws a picture's in.
+///
+/// # Errors
+/// A colour that is not one, or a transparency other than `alpha`, at no argument.
+pub(in crate::shapes) fn fill_on(working: &mut Working, part: &str, fill: &str) -> Result<Recolour, ToolError> {
+    working.depends_on(part);
+    working.reads_design(part);
+    let deck = working.deck_now()?;
+    let context = SheetContext::new(&deck, working.office(), part)
+        .map_err(|e| ToolError::internal(e.to_string(), WHERE))?
+        .ok_or_else(|| ToolError::internal(format!("{part} is no sheet"), WHERE))?;
+    Ok(Recolour {
+        fill: Some(graphic_colour(fill, false, &context)?),
+        stroke: None,
+        stroke_width: None,
+        default_stroke: (String::new(), None),
+    })
 }
 
 /// A Graphics Fill or Outline colour (0.1's `_graphic_color`): `#RRGGBB` resolved against

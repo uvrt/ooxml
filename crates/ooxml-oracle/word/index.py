@@ -172,6 +172,10 @@ OBSERVATIONS: dict[str, dict] = {
         "probe": "crates/ooxml-oracle/word/probes/word_far_axis_probe.py",
         "readers": ["crates/ooxml-chart/src/layout/far_axis_tests.rs"],
     },
+    "chart-negative-word.json": {
+        "probe": "crates/ooxml-oracle/word/probes/word_negative_probe.py",
+        "readers": ["crates/ooxml-chart/src/layout/negative_tests.rs"],
+    },
     "chart-numbers-word.json": {
         "probe": "crates/ooxml-oracle/word/probes/word_chart_numbers_probe.py",
         "readers": ["crates/ooxml-oracle/tests/integration/number_text.rs"],

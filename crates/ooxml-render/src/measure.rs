@@ -153,7 +153,8 @@ impl TableMeasurer {
     ///   for Han and Hangul, complex script for Arabic, Hebrew, Thai and Devanagari, else
     ///   Latin) where that face has it (`ooxml_fonts::covers`), its own; where the slot names
     ///   no face, or one that lacks it, the face the application falls back to (the script
-    ///   pack's advance).
+    ///   pack's advance). A Latin face nothing is known of has the characters of the face that
+    ///   stands in for it (`powerpoint/observations/symbol-widths.json`, `unknown_font`).
     ///
     /// `None` (measured from the tables as without a fallback, character by character) where
     /// the slot's face's coverage is unknown, the fallback has no row for the script or no
@@ -181,7 +182,10 @@ impl TableMeasurer {
             FallbackScript::Arabic | FallbackScript::Hebrew | FallbackScript::Thai | FallbackScript::Devanagari => {
                 faces.complex
             }
-            _ => Some(faces.latin?),
+            _ => {
+                let latin = faces.latin?;
+                Some(self.stand_in(latin).unwrap_or(latin))
+            }
         };
         let slot = match named {
             None => Slot::Empty,
@@ -197,6 +201,11 @@ impl TableMeasurer {
             },
         };
         fallen(order.for_script(script, slot)?, ch, bold)
+    }
+
+    /// The face text in `family` is drawn in where nothing is known of it.
+    fn stand_in(&self, family: &str) -> Option<&'static str> {
+        self.faces.as_ref()?.face(family).stand_in()
     }
 
     /// Whether the face laid out from a file for `family` (the bundle's, a deck's, an
@@ -523,6 +532,38 @@ mod tests {
         }
         assert_eq!(powerpoint.fallback_face("→", face("Lato")), None);
         assert_eq!(powerpoint.fallback_face("→", face("Calibri")), None);
+    }
+
+    /// `powerpoint/observations/symbol-widths.json`, `unknown_font`: PowerPoint draws a run in a font
+    /// it does not have as wide as one in Calibri, in Cyrillic, in Greek and in symbols as in Latin;
+    /// the widths, in ems, are its own, off its window, where a pixel is a 48th of an em. A symbol
+    /// falls back to the face it does in Calibri.
+    #[test]
+    fn a_font_nothing_is_known_of_is_measured_as_its_stand_in_in_every_script() {
+        let powerpoint = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
+        let face = |latin| Faces {
+            latin: Some(latin),
+            ..Faces::default()
+        };
+        let em = 24.0 * PX_PER_PT;
+        let drawn = [
+            ("ж", 0.689),
+            ("Жаба и щит", 4.939),
+            ("λόγος αβδ", 4.21),
+            ("⇒★✓■●→", 4.564),
+            ("5 ★ из 5", 3.481),
+            ("naïve", 2.169),
+        ];
+        for latin in ["Inter", "Nosuch Sans", "Calibri"] {
+            for (text, ems) in drawn {
+                let width = powerpoint.width(text, 24.0, Style::REGULAR, face(latin)) / em;
+                assert!((width - ems).abs() < 0.03, "{latin}: {text} {width}, PowerPoint {ems}");
+            }
+            for symbol in ["★", "■", "ж", "→"] {
+                let fallback = |latin| powerpoint.fallback_face(symbol, face(latin));
+                assert_eq!(fallback(latin), fallback("Calibri"), "{latin}: {symbol}");
+            }
+        }
     }
 
     /// `powerpoint/observations/symbol-font.json`: a private-use character is measured in the

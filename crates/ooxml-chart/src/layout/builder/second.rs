@@ -260,7 +260,7 @@ impl<'a> Builder<'a> {
             });
         } else {
             self.named(self.labels_of(Some(axis)), None, |b| {
-                b.labels_down_left(rect, &placed, font, Some(at));
+                b.labels_down_left(at, &placed, font);
             });
         }
     }

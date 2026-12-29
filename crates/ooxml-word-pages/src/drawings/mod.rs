@@ -75,6 +75,8 @@ pub struct WordDrawings {
     formats: Option<FormatScheme>,
     fonts: Option<Arc<FontScheme>>,
     locale: ooxml_numfmt::Locale,
+    /// Whether Office 2007 or older wrote the document: what its charts leave out means otherwise.
+    office_2007: bool,
     inks: Option<Arc<dyn Inks>>,
 }
 
@@ -110,6 +112,7 @@ impl WordDrawings {
             formats,
             fonts: document.context.font_scheme.clone(),
             locale: numbers,
+            office_2007: ooxml_chart::layout::office_2007(package),
             inks,
             pictures,
         }
@@ -351,6 +354,7 @@ impl Frames for PartFrames<'_> {
             colours: self.colours,
             fonts: self.drawings.fonts.as_deref(),
             locale: &self.drawings.locale,
+            office_2007: self.drawings.office_2007,
         };
         chart::draw(&job, tree.root(), (at, path), painter, said)
     }

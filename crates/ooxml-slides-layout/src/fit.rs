@@ -20,7 +20,9 @@ use crate::resolve::template::{ResolvedTemplate, TemplateKind};
 use crate::resolve::{Element, Kind, Layer, ResolvedSlide, ShapeLook, TableLook};
 use crate::room::{per_line, text_room, Height, NoRoom, Room};
 use crate::text::{ResolvedBody, ResolvedParagraph};
+use crate::text_chain::DEFAULT_SIZE;
 use ooxml_drawingml::drawable::{self, Paragraph, TextBody, TextRect, TextRun, Transform};
+use ooxml_drawingml::layout::metrics::paragraph_font_size;
 use ooxml_drawingml::layout::table::TableNeeds;
 use ooxml_drawingml::layout::{lay_out, vertical, LineContent, TextLayout};
 use ooxml_drawingml::source::{Geometry, GeometrySpec};
@@ -569,6 +571,20 @@ impl OneTable<'_> {
 
     fn cell(&self, (row, column): (usize, usize)) -> Option<&drawable::TableCell> {
         self.table.rows.get(row)?.cells.get(column)
+    }
+
+    /// The size of the text of row `row`, points: the largest of its paragraphs with text; of a row
+    /// without any, the largest its cells give what is typed in them.
+    #[must_use]
+    pub fn text_size(&self, row: usize) -> f64 {
+        let cells = self.table.rows.get(row).map_or(&[][..], |r| &r.cells);
+        let paragraphs = || cells.iter().filter_map(|c| c.text.as_ref()).flat_map(|t| &t.paragraphs);
+        let written = |p: &Paragraph| p.runs.iter().any(|run| !run.text.trim().is_empty());
+        let largest = |all: bool| {
+            let sizes = paragraphs().filter(|p| all || written(p));
+            sizes.map(|p| paragraph_font_size(p, DEFAULT_SIZE)).reduce(f64::max)
+        };
+        largest(false).or_else(|| largest(true)).unwrap_or(DEFAULT_SIZE)
     }
 
     /// The rows the cell stands in: its own and those it spans.

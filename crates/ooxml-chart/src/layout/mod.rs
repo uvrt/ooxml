@@ -23,6 +23,8 @@ mod name_spaces_tests;
 #[cfg(test)]
 mod names_tests;
 #[cfg(test)]
+mod negative_tests;
+#[cfg(test)]
 mod numbers_tests;
 pub mod office;
 pub mod parts;
@@ -60,11 +62,24 @@ pub fn accent_colours(resolve: impl Fn(&str) -> Option<Colour>) -> Vec<Colour> {
     ACCENT_KEYS.iter().filter_map(|key| resolve(key)).collect()
 }
 
-/// Whether a part was written by Office 2007 (its `AppVersion` is 12).
-pub fn written_by_office_2007(app_version: Option<&str>) -> bool {
-    app_version
-        .filter(|v| !v.is_empty())
-        .is_some_and(|v| ooxml_base::pystr::py_strip(v).split('.').next() == Some("12"))
+/// The names Office 2007 and older gave themselves (`Application`), as Office knows them: "Microsoft
+/// Word" and "Microsoft Office Excel" are not among them.
+const OFFICE_2007_NAMES: [&str; 7] = [
+    "Microsoft Office PowerPoint",
+    "Microsoft Macintosh PowerPoint",
+    "Microsoft PowerPoint",
+    "Microsoft Office Word",
+    "Microsoft Macintosh Word",
+    "Microsoft Excel",
+    "Microsoft Macintosh Excel",
+];
+
+/// Whether a file was written by Office 2007 or older, whose charts leave out what later ones
+/// state: its `Application` is an Office program and its `AppVersion` at most 12. A file that says
+/// neither, or was written by another program, is read as a later one's (chart-negative-2026-12-28).
+pub fn written_by_office_2007(application: Option<&str>, app_version: Option<&str>) -> bool {
+    let major = app_version.and_then(|v| ooxml_base::pystr::py_strip(v).split('.').next()?.parse::<u32>().ok());
+    application.is_some_and(|name| OFFICE_2007_NAMES.contains(&name)) && major.is_some_and(|major| major <= 12)
 }
 
 /// One chart laid out.

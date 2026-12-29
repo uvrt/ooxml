@@ -15,6 +15,7 @@
 //! Must not: know the ledger (the ids taken are the caller's), or change a shape of theirs or
 //! one the base had.
 
+use crate::cell_bond;
 use crate::copies::{with_attribute, without_extensions};
 use crate::ids::{creation_id, stamp, Indexed, ShapeIndex, STAMP_URI};
 use crate::reshape::{element_at, replaced_at};
@@ -90,10 +91,10 @@ pub fn copies_unstamped(base: Option<&Element>, theirs: &Element) -> Option<Elem
 
 /// What names a shape of a sheet by its `cNvPr@id` in the sheet's own part, each with the
 /// attribute that does: a connector's ends, an animation's or media's target (a shape's, an ink
-/// drawing's), a build entry. An event of a recorded show (`p14:playEvt@objId` and the like) is
-/// told by its name's end ([`reference`]). (A VML id, `p:oleObj@spid` or `p:control@spid`, is no
-/// `cNvPr@id`.)
-const REFERENCES: [(&str, &str); 8] = [
+/// drawing's), a build entry, an icon's bond to a table's cell (the icon and the table). An event of
+/// a recorded show (`p14:playEvt@objId` and the like) is told by its name's end ([`references`]). (A
+/// VML id, `p:oleObj@spid` or `p:control@spid`, is no `cNvPr@id`.)
+const REFERENCES: [(&str, &str); 10] = [
     ("stCxn", "id"),
     ("endCxn", "id"),
     ("spTgt", "spid"),
@@ -102,13 +103,19 @@ const REFERENCES: [(&str, &str); 8] = [
     ("bldDgm", "spid"),
     ("bldOleChart", "spid"),
     ("bldGraphic", "spid"),
+    (cell_bond::RECORD, cell_bond::ICON),
+    (cell_bond::RECORD, cell_bond::TABLE),
 ];
 
-/// The attribute by which `element` names a shape, where it is one that does.
-fn reference(element: &Element) -> Option<&'static str> {
+/// The attributes by which `element` names a shape, its own `p:cNvPr` among them.
+fn references(element: &Element) -> impl Iterator<Item = &'static str> + '_ {
     let name = local(element);
-    let listed = REFERENCES.iter().find(|(tag, _)| *tag == name).map(|(_, at)| *at);
-    listed.or_else(|| name.ends_with("Evt").then_some("objId"))
+    let listed = REFERENCES
+        .iter()
+        .filter(move |(tag, _)| *tag == name)
+        .map(|(_, at)| *at);
+    let event = name.ends_with("Evt").then_some("objId");
+    listed.chain(event).chain((name == "cNvPr").then_some("id"))
 }
 
 /// The shapes a version of a sheet's part has: their local ids, and their `cNvPr@id`s.
@@ -264,34 +271,40 @@ struct Renaming {
 impl Renaming {
     /// `element`, at the child-node places `at`, renamed; `None` where nothing in it is.
     fn of(&self, element: &Element, at: &mut Vec<usize>) -> Option<Element> {
-        let mut made = self.shapes.get(at).cloned().or_else(|| self.referring(element));
+        let made = self.shapes.get(at).cloned().or_else(|| self.referring(element));
+        // (a shape's new `p:cNvPr` has a stamp of its own, and an icon's bond in it)
+        let children = made.as_ref().unwrap_or(element).children();
         let mut nodes: Option<Vec<Node>> = None;
-        for (k, node) in element.children().iter().enumerate() {
+        for (k, node) in children.iter().enumerate() {
             let Some(child) = node.as_element() else { continue };
             at.push(k);
             let renamed = self.of(child, at);
             at.pop();
             if let Some(renamed) = renamed {
-                let nodes = nodes.get_or_insert_with(|| element.children().to_vec());
+                let nodes = nodes.get_or_insert_with(|| children.to_vec());
                 if let Some(slot) = nodes.get_mut(k) {
                     *slot = Node::Element(Arc::new(renamed));
                 }
             }
         }
-        if let Some(nodes) = nodes {
-            let with = made.as_ref().unwrap_or(element);
-            made = Some(with.with_children(Children::from_vec(nodes)));
+        match nodes {
+            Some(nodes) => Some(
+                made.as_ref()
+                    .unwrap_or(element)
+                    .with_children(Children::from_vec(nodes)),
+            ),
+            None => made,
         }
-        made
     }
 
     /// `element` naming what it named under its new id, where it is ours and names one
     /// renumbered: a reference, or the same shape in a branch that is not drawn.
     fn referring(&self, element: &Element) -> Option<Element> {
-        let name = reference(element).or_else(|| (local(element) == "cNvPr").then_some("id"))?;
-        let id = self.ids.get(attr(element, name)?)?;
-        let own = self.own.contains(&std::ptr::from_ref(element));
-        own.then(|| with_attribute(element, name, &id.to_string()))
+        let ids = references(element).filter_map(|name| Some((name, self.ids.get(attr(element, name)?)?)));
+        let named = ids.fold(None, |made: Option<Element>, (name, id)| {
+            Some(with_attribute(made.as_ref().unwrap_or(element), name, &id.to_string()))
+        });
+        named.filter(|_| self.own.contains(&std::ptr::from_ref(element)))
     }
 }
 

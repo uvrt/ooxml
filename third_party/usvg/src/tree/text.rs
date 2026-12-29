@@ -371,6 +371,7 @@ pub struct TextSpan {
     pub(crate) word_spacing: f32,
     pub(crate) text_length: Option<f32>,
     pub(crate) length_adjust: LengthAdjust,
+    pub(crate) laid_advance: Option<f32>,
 }
 
 impl TextSpan {
@@ -486,6 +487,12 @@ impl TextSpan {
     /// A length adjust property.
     pub fn length_adjust(&self) -> LengthAdjust {
         self.length_adjust
+    }
+
+    /// The advance its text takes, in user units, whatever font draws it (`data-advance`;
+    /// patched in for ooxml).
+    pub fn laid_advance(&self) -> Option<f32> {
+        self.laid_advance
     }
 }
 
