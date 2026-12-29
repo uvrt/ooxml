@@ -172,6 +172,19 @@ refused, saying to call it alone. Its ops' arguments are free-form objects, so `
 tool never sent strict: each op is validated by the dispatcher against its own tool's schema
 instead of by constrained decoding.
 
+*A deck's batch answers short* unless it is given `detail: "full"`, which gives the outcomes above, all of
+them. An agent reads its whole conversation again on every turn, so of an op of a deck's changing tools
+(pptx-agent's tools README lists them, with what each tells) the reply has only what the call did not say: an
+id the library drew, a size it computed, a row that grew, what does not fit. `data.ops` lists the ops that
+have such news, `{"op": 3, "data": {...}}` with the fields of the whole outcome; `data.unchanged` the ops that
+changed nothing; and the summary says that an op not listed did as asked. `created` has the new ids no ref
+names, `changed` and `removed` only ids no call named, and a list with nothing in it is left out. Failed ops
+and those not run, warnings, `checks`, and the ops of any other tool are never shortened, and a batch without
+an op of those tools (a document's, a workbook's, reads alone) answers whole. For your code `result.summary`,
+`created`, `changed` and `removed` are the whole reply's either way; `result.data` is what the model reads.
+Code that reads `data["ops"]` finds an op by its `op`, never by its place, or adds `"detail": "full"` to the
+arguments it dispatches.
+
 *Reading many things in one call* (0.78.0, round 32, R15). `read_batch`
 (`shared.READ_BATCH`) takes the same `ops`, every one a reading call -- `describe`,
 `find_text`, `check`, a library's read and query tools, a mixed tool's reading action
