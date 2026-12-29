@@ -1,8 +1,9 @@
 //! Owns: diffs at word boundaries ([`by_words`]): the texts cut into tokens by a
 //! [`Tokenizer`], the tokens diffed by [`super::opcodes`] (its work bound included), and white
 //! space alone between two changes folded into them; offsets are characters. The one home of
-//! this fold: Word's tracked replacements ([`Tokenizer::PyWords`]) and the marked-up slide text
-//! ([`Tokenizer::ByScript`]) both call it.
+//! this fold: Word's tracked replacements ([`Tokenizer::PyWords`]), the marked-up slide text and a
+//! slide's text written over another ([`Tokenizer::ByScript`]) call it. And the words a reader
+//! counts ([`whole_words`]).
 //!
 //! Must not: know what the texts belong to (a run, a paragraph, a shape).
 
@@ -100,6 +101,26 @@ pub fn tokens(text: &[char], by: Tokenizer) -> Vec<Range<usize>> {
         }
         out.push(at..end);
         at = end;
+    }
+    out
+}
+
+/// `text`'s words as a reader counts them: its stretches without white space (`e-mail`, `0–3` and
+/// `Q1/Q2` are one each), and in a script written without spaces each character with its
+/// combining marks. Ranges of character indexes, in order.
+#[must_use]
+pub fn whole_words(text: &[char]) -> Vec<Range<usize>> {
+    let mut out: Vec<Range<usize>> = Vec::new();
+    let mut goes_on = false;
+    for token in tokens(text, Tokenizer::ByScript) {
+        let first = text.get(token.start).copied().unwrap_or(' ');
+        let joins = !py_space(first) && !unspaced(first);
+        match out.last_mut().filter(|_| goes_on && joins) {
+            Some(last) => last.end = token.end,
+            None if py_space(first) => {}
+            None => out.push(token),
+        }
+        goes_on = joins;
     }
     out
 }
@@ -212,6 +233,23 @@ mod tests {
             changes("red green blue", "one two blue", Tokenizer::ByScript),
             [("red green".to_owned(), "one two".to_owned())]
         );
+    }
+
+    #[test]
+    fn a_whole_word_has_no_white_space_in_it() {
+        let words = |s: &str| {
+            let text = chars(s);
+            let cut = whole_words(&text);
+            cut.into_iter()
+                .map(|r| text.get(r).unwrap_or_default().iter().collect::<String>())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            words(" An e-mail, 0–3 months: Q1/Q2 "),
+            ["An", "e-mail,", "0–3", "months:", "Q1/Q2"]
+        );
+        assert_eq!(words("Q3売上 は"), ["Q3", "売", "上", "は"]);
+        assert_eq!(words(" \u{b} "), Vec::<String>::new());
     }
 
     #[test]

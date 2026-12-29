@@ -1,5 +1,5 @@
 {
- "description": "Compare a run of like slides shape by shape: where name, box, text size, colour, font, text layout (alignment, spacing, bullets, anchor, insets, autofit), fill, outline, table rows, widths or borders differ from the majority or a reference; near-misses, layout and tables with a fix. Measures only.",
+ "description": "Compare a run of like slides shape by shape: where name, box, text size, colour, font, text layout (alignment, spacing, bullets, anchor, insets, autofit), fill, outline, table rows, widths or borders differ from the majority or a reference; near-misses, layout and tables with a fix. texts: only which texts copies still have from their first slide, notes, alternative texts and charts too. Measures only.",
  "input_schema": {
   "additionalProperties": false,
   "properties": {
@@ -35,6 +35,10 @@
      "type": "string"
     },
     "type": "array"
+   },
+   "texts": {
+    "description": "Compare only the texts. Default reference: the slide the others were made from.",
+    "type": "boolean"
    }
   },
   "required": [

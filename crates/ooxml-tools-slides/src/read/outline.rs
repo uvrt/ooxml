@@ -339,7 +339,7 @@ fn group_label(on: &On<'_>, group: &Shape<'_>) -> String {
 }
 
 /// A shape's `p:cNvPr`.
-fn non_visual(element: &Element) -> Option<&Element> {
+pub(crate) fn non_visual(element: &Element) -> Option<&Element> {
     elements(element)
         .find(|e| local(e).starts_with("nv"))
         .and_then(|nv| child(nv, "cNvPr"))
@@ -950,21 +950,10 @@ fn sheet_blocks(
                     for (row, column, text) in table_cells(table) {
                         out.push(block(format!("{}/cell{row},{column}", address(shape)), "cell", text));
                     }
-                } else if let Some(ids) = data.and_then(|d| child(d, "relIds")) {
-                    let part_name = sheet_part(deck, key);
-                    let data_part = part_name
-                        .as_deref()
-                        .and_then(|p| related(deck.package(), p, ids.attribute(Some(REL), "dm")));
-                    let tree = data_part.and_then(|p| deck.package().tree(&p).ok().flatten());
-                    let nodes = tree.and_then(|t| diagram_nodes(t.root()).ok()).unwrap_or_default();
-                    for (n, node) in nodes.iter().enumerate() {
-                        if !node.text.is_empty() {
-                            out.push(block(
-                                format!("{}/node{n}", address(shape)),
-                                "smartart",
-                                node.text.clone(),
-                            ));
-                        }
+                } else if let Some(part_name) = sheet_part(deck, key) {
+                    let nodes = node_texts(deck, &part_name, shape.element).into_iter();
+                    for (n, text) in nodes.enumerate().filter(|(_, text)| !text.is_empty()) {
+                        out.push(block(format!("{}/node{n}", address(shape)), "smartart", text));
                     }
                 }
             }
@@ -972,6 +961,18 @@ fn sheet_blocks(
         }
     }
     out
+}
+
+/// The texts of the nodes of the diagram the graphic frame `frame` of `part` shows, in order, the
+/// empty ones too; none for any other shape.
+pub(crate) fn node_texts(deck: &Deck, part: &str, frame: &Element) -> Vec<String> {
+    let ids = child(frame, "graphic")
+        .and_then(|g| child(g, "graphicData"))
+        .and_then(|d| child(d, "relIds"));
+    let data = ids.and_then(|ids| related(deck.package(), part, ids.attribute(Some(REL), "dm")));
+    let tree = data.and_then(|p| deck.package().tree(&p).ok().flatten());
+    let nodes = tree.and_then(|t| diagram_nodes(t.root()).ok()).unwrap_or_default();
+    nodes.into_iter().map(|node| node.text).collect()
 }
 
 /// The part a sheet key names.
@@ -1044,8 +1045,8 @@ pub(crate) fn visible_cells(table: &Element) -> Vec<(usize, usize, String)> {
     out
 }
 
-/// Whether a shape's text is all fields (a date, a slide number), with no run of its own.
-fn fields_only(shape: &Element) -> bool {
+/// Whether a shape's or a paragraph's text is all fields (a date, a slide number), with no run of its own.
+pub(crate) fn fields_only(shape: &Element) -> bool {
     let mut fields = false;
     let mut own = false;
     every(shape, &mut |node| match local(node) {
@@ -1070,7 +1071,7 @@ fn every<'a>(root: &'a Element, visit: &mut impl FnMut(&'a Element)) {
 }
 
 /// A slide's speaker notes, raw; empty without.
-fn notes_text(deck: &Deck, entry: &SlideEntry) -> Result<String, SlidesError> {
+pub(crate) fn notes_text(deck: &Deck, entry: &SlideEntry) -> Result<String, SlidesError> {
     let Some(part) = entry.notes.as_deref() else {
         return Ok(String::new());
     };
