@@ -52,7 +52,7 @@ from .hints import action_hints, tool_alias, tool_hints
 from .datasets import DATASET_PREFIX, Dataset, DatasetEntry, check_dataset_id, dataset_id
 from .limits import LimitError, Limits
 from .logs import CallRecord, digest, log_call, log_internal, logger, shape
-from .registry import (ACCEPT, ANY_ROLE, CORE, EDIT, RESOLVE, ROLES, Tool, ToolGroup,
+from .registry import (ACCEPT, ANY_ROLE, CORE, EDIT, RESOLVE, REVIEW, ROLES, Tool, ToolGroup,
                        merge_tools, role_set)
 from .results import Image, Result, ToolError
 from .schema import CallError, validate_call
@@ -732,62 +732,68 @@ class Toolbox:
         where a tool places comments, :func:`.prompts.role_line`; one with ``edit`` gets no
         line), then the application's ``extra``.
 
-        Where a tool places comments, or settles tracked changes, is decided over the tools
-        sent: ``tools`` -- what the application sends, as names, :class:`Tool` objects or
-        the definitions themselves (any provider's; a name the toolbox does not have, an
-        application's own tool or a tool search, says nothing) -- or ``groups``, the
-        same as :meth:`definitions`' with the same ``roles`` (one or the other).  Neither:
-        over the whole toolbox, as before.
+        **A sentence is printed when its tools are there** (round 84, :mod:`.prompts`): of
+        ``tools``, what the application sends -- names, :class:`Tool` objects or the
+        definitions themselves (any provider's; a name the toolbox does not have, an
+        application's own tool, says nothing) -- or of ``groups``, the same as
+        :meth:`definitions`' (one or the other); with neither, of all the toolbox has.  Of
+        these, the ones in the toolsets of ``roles``, as :meth:`definitions` sends them; but a
+        reviewer (``review`` without ``edit``) given by its roles alone is told of every tool,
+        for it names the call that would fix a finding.
+        A tool loaded on demand is there: its definition is sent too.  A tool that only
+        ``batch`` or ``read_batch`` would run is not: the model never saw its arguments.
 
-        So are the fragments (round 64, F1): a format's, and the shared fragment's lines about
-        documents (:data:`.prompts.SYSTEM`), only where a tool of the format's own is sent --
-        one with a handler for its kind that is no shared tool; without any, the shared
-        fragment is :data:`.prompts.GENERAL`.  The data tools' fragment
-        (:data:`.prompts.DATA`) where a data tool is sent."""
+        The line about searching for tools stays with neither argument, with ``groups="all"``,
+        and where ``tools`` holds a provider's tool search or a definition marked
+        ``defer_loading``: names alone do not say that there is a search, so an application
+        that lets the model search passes the definitions.
+
+        So the fragments follow the tools too (round 64, F1): a format's, and the shared
+        lines about documents (:data:`.prompts.SHARED`), where a tool of the format's own is
+        there -- one with a handler for its kind that is no shared tool; without any, the
+        shared fragment is :data:`.prompts.GENERAL`.  The data tools' fragment
+        (:data:`.prompts.DATA`) where a data tool is."""
         roles = self.roles if roles is _TOOLBOX_DEFAULT else role_set(roles)
-        if tools is not None and groups is not None:
+        if tools is None:
+            # A reviewer reports each finding with the call that would fix it: it must know them all.
+            reports = groups is None and REVIEW in roles and EDIT not in roles
+            there = self.select(groups, roles=ROLES if reports else roles)
+            search = groups is None or groups == "all"
+        elif groups is None:
+            entries = list(_entries(tools))
+            there = [tool for tool in (tool.for_roles(roles) for tool in self._sent(entries))
+                     if tool is not None]
+            search = any(_loads_on_demand(entry) for entry in entries)
+        else:
             raise ArgumentError("system_prompt takes tools or groups, not both: groups for the "
                                 "definitions(groups=...) sent, tools for any other set")
-        if groups is not None:
-            sent = [self.tools[tool.name] for tool in self.select(groups, roles=roles)]
-        elif tools is not None:
-            sent = self._sent(tools)
-        else:
-            sent = list(self.tools.values())
         # Comments are what a resolver acts on, tracked changes what accept settles: a tool
         # with a resolve (accept) action has them.
-        comments = any(_needs(tool, RESOLVE) for tool in sent)
-        tracked = any(_needs(tool, ACCEPT) for tool in sent)
-        # read_batch is named where it is sent, and a role set has it (round 32, R15).
-        reads = any(tool.name == "read_batch" and tool.roles & set(roles) for tool in sent)
-        # Round 64 (F1): a format's fragment, and the shared fragment's document lines, only
-        # where one of the format's own tools is sent; the data tools' where one of them is.
-        fragments = [fmt.prompt for fmt in self.formats.values() if _offers_own(sent, fmt.kind)]
-        named = [tool.name for tool in sent if tool.name.startswith("data_")]
-        if named and set(named) & set(hosted.data_tool_names()):
+        comments = any(_needs(tool, RESOLVE) for tool in there)
+        tracked = any(_needs(tool, ACCEPT) for tool in there)
+        fragments = [fmt.prompt for fmt in self.formats.values() if _offers_own(there, fmt.kind)]
+        documents = bool(fragments)
+        named = {tool.name for tool in there}
+        if any(name.startswith("data_") for name in named) and named & set(hosted.data_tool_names()):
             fragments.append(prompts.DATA)
-        documents = any(_offers_own(sent, kind) for kind in self.formats)
         return prompts.system_prompt(*fragments, extra=extra, roles=roles, comments=comments,
-                                     tracked=tracked, reads=reads, documents=documents)
+                                     tracked=tracked, documents=documents,
+                                     offered=prompts.offered(there, search=search))
 
     def _sent(self, tools: Iterable[Any]) -> list[Tool]:
         """The toolbox's tools among ``tools``: names, :class:`Tool` objects (an
         application's own, not in the toolbox, as it is) or provider definitions -- an
         Anthropic or Responses function, a Chat Completions ``function``, a Responses
-        ``namespace`` of them.  What names none of the toolbox's tools is left out."""
-        if isinstance(tools, (str, Mapping, Tool)):
-            tools = [tools]
+        ``namespace`` of them.  What names none of the toolbox's tools is left out.  An OpenAI
+        tool search that the application runs itself may load any tool: then all of them."""
         found: dict[str, Tool] = {}
-        stack = list(tools)[::-1]
-        while stack:
-            item = stack.pop()
+        for item in _entries(tools):
             if isinstance(item, Tool):
                 found.setdefault(item.name, self.tools.get(item.name, item))
                 continue
             if isinstance(item, Mapping):
-                if item.get("type") == "namespace":
-                    stack.extend(list(item.get("tools") or [])[::-1])
-                    continue
+                if item.get("type") == "tool_search" and item.get("execution") == "client":
+                    return list(self.tools.values())
                 function = item.get("function")
                 item = function.get("name") if isinstance(function, Mapping) \
                     else item.get("name")
@@ -1247,6 +1253,23 @@ def _offers_own(sent: Iterable[Tool], kind: str) -> bool:
 def _needs(tool: Tool, role: str) -> bool:
     """Whether some call of ``tool`` needs ``role`` itself (not every role's)."""
     return tool.base_role == role or role in tool.action_roles.values()
+
+
+def _entries(tools: Any) -> Iterator[Any]:
+    """What an application says it sends, one by one: names, :class:`Tool` objects and
+    provider definitions, those in a Responses ``namespace`` in its place."""
+    for item in [tools] if isinstance(tools, (str, Mapping, Tool)) else tools:
+        if isinstance(item, Mapping) and item.get("type") == "namespace":
+            yield from _entries(item.get("tools") or [])
+        else:
+            yield item
+
+
+def _loads_on_demand(entry: Any) -> bool:
+    """Whether an entry of the tools sent says the model can search for tools: a provider's
+    tool search, or a definition only a search loads."""
+    return isinstance(entry, Mapping) and (bool(entry.get("defer_loading"))
+                                           or str(entry.get("type")).startswith("tool_search"))
 
 
 def _check_role(tool: Tool, arguments: Mapping[str, Any] | None, roles: Sequence[str], *,

@@ -143,11 +143,7 @@ pub(crate) fn slide_typefaces(deck: &Deck, office: &Arc<OfficeTables>, entry: &S
     ) else {
         return Vec::new();
     };
-    let ids: HashMap<Vec<usize>, String> = sheet
-        .shapes()
-        .into_iter()
-        .filter_map(|s| Some((s.path.clone(), format!("{}.{}", entry.id, s.local?))))
-        .collect();
+    let ids = sheet.addresses(entry.id);
     typefaces((deck, entry, &sheet), &slide, context.fonts(), &ids)
 }
 

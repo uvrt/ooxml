@@ -29,7 +29,7 @@ fn corners_of((left, top, right, bottom): Rect) -> Letters {
 
 /// The area of `on` inside `quad`, EMU², counted in squares; none where it is no wider than a
 /// point along either side.
-fn area_in(quad: &Letters, most: f64, on: &dyn Fn(Point) -> bool) -> f64 {
+pub(super) fn area_in(quad: &Letters, most: f64, on: &dyn Fn(Point) -> bool) -> f64 {
     let &[a, b, c, d] = quad;
     let (width, height) = (length(a, b), length(a, d));
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "400 at most")]

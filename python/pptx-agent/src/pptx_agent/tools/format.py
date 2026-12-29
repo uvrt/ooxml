@@ -9,6 +9,7 @@ import io
 import zipfile
 
 from ooxml_edit.tools import DocumentFormat
+from ooxml_edit.tools.prompts import EDITOR, Fragment, bullet, either, part, section
 
 from .hosting import HOSTING
 
@@ -18,37 +19,54 @@ KIND = "pptx"
 #: (:func:`pptx_agent.tools.deck_format`'s ``assets``).
 FIND_ASSET = "ppt_find_asset"
 
-PROMPT = """\
-PowerPoint decks
-- describe first: slides with ids and content areas, theme colours and fonts, layouts \
-and their placeholders. Then ppt_read_slides for the slides the task touches; several \
-reads go in one read_batch.
-- Addresses: s:256 a slide (its id; it never changes; slide numbers 1, 2... are \
-positions). 256.5 a shape (256.5#2 when the deck numbered two shapes alike), 256.5/p1 a \
-paragraph, 256.5/p1/r0 a run, 256.7/cell1,2 a table cell (row, column from 0), 256/notes \
-the speaker notes. L2.5, M0.7: a layout's or master's shape; an edit there shows on every \
-slide built on it (checks.affects). The text tools take all of these.
-- Positions and sizes are points from the slide's top-left corner.
-- Text: text keeps the formatting of what it replaces; paragraphs (the text spec) states \
-runs, bullets and frame. To size a box, measure first: ppt_add_shape with measure true \
-and the spec and preset (or like) the shape will get adds nothing and returns box_height; \
-or set fit_height when adding.
-- A figure from a dataset or table goes into text as {{d:<id>/<key>/<column>}} or \
-{{t:<table>/<key>/<column>}}, :0.0 after it to round, a date pattern such as :d mmmm yyyy \
-for a date: the tool writes the value in the \
-locale and keeps its source. {{slide:s:<id>}} writes that slide's number, kept current as \
-slides are added, moved or deleted.
-- checks name shapes: overflows, collisions, off_slide. within_allowance is not an \
-overflow. A line behind an opaque shape is not a collision: send a marker line behind \
-bars rather than splitting it. checks.layout: shapes you touched that almost line up, \
-space or size like their neighbours but not quite, each with the exact fix; apply it \
-unless the difference is intended.
-- Before saving: check (fit, collisions, validate) and resolve the overflows and \
-collisions the task does not intend; save_document lists any left. For slides with \
-graphics, ppt_design_facts reports what the application's guidance may ask about. After \
-building a run of like slides, ppt_compare_slides lists where they differ; after \
-revising their sample, ppt_follow_sample makes the copies follow it.
-"""
+_FIT = "check (fit, collisions, validate) and resolve the overflows and collisions the task does not intend;"
+
+#: The deck fragment: each sentence with the tools it needs (:func:`ooxml_edit.tools.prompts.part`
+#: says how to add one).
+PROMPT = Fragment(section(
+    "PowerPoint decks",
+    bullet(part("describe first: slides with ids and content areas, theme colours and fonts, layouts "
+                "and their placeholders.", "describe"),
+           either(part("Then ppt_read_slides for the slides the task touches;", "describe", "ppt_read_slides"),
+                  part("ppt_read_slides reads the slides the task touches;", "ppt_read_slides")),
+           part("several reads go in one read_batch.", "read_batch")),
+    bullet("Addresses: s:256 a slide (its id; it never changes; slide numbers 1, 2... are "
+           "positions). 256.5 a shape (256.5#2 when the deck numbered two shapes alike), 256.5/p1 a "
+           "paragraph, 256.5/p1/r0 a run, 256.7/cell1,2 a table cell (row, column from 0), 256/notes "
+           "the speaker notes. L2.5, M0.7: a layout's or master's shape;",
+           part("an edit there shows on every slide built on it (checks.affects). The text tools take "
+                "all of these.", EDITOR)),
+    bullet("Positions and sizes are points from the slide's top-left corner."),
+    bullet(part("Text: text keeps the formatting of what it replaces; paragraphs (the text spec) states "
+                "runs, bullets and frame.", EDITOR),
+           part("To size a box, measure first: ppt_add_shape with measure true and the spec and preset "
+                "(or like) the shape will get adds nothing and returns box_height; or set fit_height "
+                "when adding.", "ppt_add_shape")),
+    bullet(part("A figure from a dataset or table goes into text as {{d:<id>/<key>/<column>}} or "
+                "{{t:<table>/<key>/<column>}}, :0.0 after it to round, a date pattern such as :d mmmm yyyy "
+                "for a date: the tool writes the value in the locale and keeps its source. "
+                "{{slide:s:<id>}} writes that slide's number, kept current as slides are added, moved or "
+                "deleted.", EDITOR)),
+    bullet("checks name shapes: overflows, collisions, off_slide. within_allowance is not an overflow.",
+           either(part("A line behind an opaque shape is not a collision: send a marker line behind bars "
+                       "rather than splitting it.", EDITOR),
+                  "A line behind an opaque shape is not a collision."),
+           part("checks.layout: shapes you touched that almost line up, space or size like their "
+                "neighbours but not quite, each with the exact fix; apply it unless the difference is "
+                "intended.", EDITOR)),
+    bullet(either(part(f"Before saving: {_FIT}", "check", "save_document", EDITOR),
+                  part(f"Before you finish: {_FIT}", "check", EDITOR)),
+           either(part("save_document lists any left.", "check", "save_document", EDITOR),
+                  part("save_document lists the overflows and collisions left.", "save_document")),
+           part("For slides with graphics, ppt_design_facts reports what the application's guidance may "
+                "ask about.", "ppt_design_facts"),
+           either(part("After building a run of like slides, ppt_compare_slides lists where they differ;",
+                       "ppt_compare_slides", EDITOR),
+                  part("ppt_compare_slides lists where a run of like slides differs;", "ppt_compare_slides")),
+           either(part("after revising their sample, ppt_follow_sample makes the copies follow it.",
+                       "ppt_compare_slides", "ppt_follow_sample"),
+                  part("after revising the sample of a run of like slides, ppt_follow_sample makes the "
+                       "copies follow it.", "ppt_follow_sample")))))
 
 
 #: Claude's strict mode fits only some tools (20 tools, 24 optional parameters and, measured,
