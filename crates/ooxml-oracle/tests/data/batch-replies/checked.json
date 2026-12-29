@@ -2,8 +2,8 @@
  "ok": true,
  "doc": "d1",
  "version": 2,
- "summary": "Ran 7 op(s) as one step: Set the text of 1 target(s); Added 2 shape(s) to s:256; 2 fit/collision fact(s), 0 new validation problem(s); Added slide s:259 (Title and Content); Added 2 shape(s) to s:259; and 2 more",
- "changed": ["256.2"],
+ "summary": "Ran 7 op(s) as one step: Nothing changed: 1 target(s) already have what was given; Added 2 shape(s) to s:256; 2 fit/collision fact(s), 0 new validation problem(s); Added slide s:259 (Title and Content); Added 2 shape(s) to s:259; and 2 more",
+ "changed": [],
  "created": ["256.3","256.4","s:259","259.4","259.5"],
  "removed": [],
  "renamed": {},
@@ -11,7 +11,7 @@
  "checks": {"slides":["s:256","s:259"],"overflows":[{"shape":"256.3","fits":false,"needed":158.4,"available":30.0,"lines":[7],"overflow":128.4,"room":{"characters":11,"lines":1,"at":18.0},"cut":72},{"shape":"259.4","fits":false,"needed":93.6,"available":60.0,"lines":[4],"overflow":33.6,"room":{"characters":4,"lines":2,"at":18.0},"cut":3,"broken_word":[{"word":"Harbour","over":38.78}]}],"off_slide":[{"shape":"256.4","past":60.0}],"broken_word":[{"shape":"259.4","word":"Harbour","over":38.78}],"broken_word_note":"broken_word: a word too wide for its line is cut in two; make the box or the column at least over pt wider (turned text: taller), or the text smaller","empty_placeholders":[{"shape":"259.3","type":"content","idx":1}],"empty_placeholders_note":"empty_placeholders: PowerPoint shows 'Click to add ...' in an empty one while editing (a whitespace-only one shows a stray bullet, in the export too); fill them or delete them (ppt_manage_slides delete_empty_placeholders)","collisions":[{"detail":"text","shape":"259.5","other":"259.4","area":800.0}],"validate":{"new":[],"fixed":[],"baseline":0}},
  "data": {
   "ops": [
-   {"op":0,"tool":"ppt_set_text","summary":"Set the text of 1 target(s)","data":{"fits":{}}},
+   {"op":0,"tool":"ppt_set_text","summary":"Nothing changed: 1 target(s) already have what was given","data":{"fits":{}}},
    {"op":1,"tool":"ppt_add_shape","summary":"Added 2 shape(s) to s:256","created":["256.3","256.4"]},
    {"op":2,"tool":"check","summary":"2 fit/collision fact(s), 0 new validation problem(s)","data":{"slides":["s:256"],"overflows":[{"shape":"256.3","fits":false,"needed":158.4,"available":30.0,"lines":[7],"overflow":128.4,"room":{"characters":11,"lines":1,"at":18.0},"cut":72}],"off_slide":[{"shape":"256.4","past":60.0}],"collisions":[],"validate":{"new":[],"fixed":[],"baseline":0,"problems":[]},"validation":{"new":[],"baseline":0}}},
    {"op":3,"tool":"ppt_add_slide","summary":"Added slide s:259 (Title and Content)","created":["s:259"],"data":{"content_area":{"x":66.0,"y":143.75,"w":828.0,"h":342.63},"n":4,"placeholders":[{"id":"259.2","type":"title","box":{"x":66.0,"y":28.75,"w":828.0,"h":104.38}},{"id":"259.3","type":"content","box":{"x":66.0,"y":143.75,"w":828.0,"h":342.63}}],"slide":"s:259"}},

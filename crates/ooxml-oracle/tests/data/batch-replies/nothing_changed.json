@@ -1,62 +1,19 @@
 {
-  "ok": true,
-  "doc": "d1",
-  "version": 1,
-  "summary": "Ran 2 op(s) as one step: Set the text of 1 target(s); Nothing changed: 1 shape(s) already have what was given. No undo step was made",
-  "changed": [
-    "256.2"
-  ],
-  "created": [],
-  "removed": [],
-  "renamed": {},
-  "warnings": [],
-  "checks": {
-    "slides": [],
-    "overflows": [],
-    "off_slide": [],
-    "collisions": [],
-    "validate": {
-      "new": [],
-      "fixed": [],
-      "baseline": 0
-    }
-  },
-  "data": {
-    "ops": [
-      {
-        "op": 0,
-        "tool": "ppt_set_text",
-        "summary": "Set the text of 1 target(s)",
-        "data": {
-          "fits": {}
-        }
-      },
-      {
-        "op": 1,
-        "tool": "ppt_set_shape",
-        "summary": "Nothing changed: 1 shape(s) already have what was given",
-        "unchanged": [
-          {
-            "set": [
-              "name"
-            ],
-            "targets": [
-              "256.2"
-            ]
-          }
-        ],
-        "data": {
-          "boxes": {
-            "256.2": {
-              "x": 66.0,
-              "y": 28.75,
-              "w": 828.0,
-              "h": 104.38
-            }
-          }
-        }
-      }
-    ]
-  },
-  "next_cursor": null
+ "ok": true,
+ "doc": "d1",
+ "version": 1,
+ "summary": "Ran 2 op(s) as one step: Nothing changed: 1 target(s) already have what was given; Nothing changed: 1 shape(s) already have what was given. No undo step was made",
+ "changed": [],
+ "created": [],
+ "removed": [],
+ "renamed": {},
+ "warnings": [],
+ "checks": {"slides":[],"overflows":[],"off_slide":[],"collisions":[],"validate":{"new":[],"fixed":[],"baseline":0}},
+ "data": {
+  "ops": [
+   {"op":0,"tool":"ppt_set_text","summary":"Nothing changed: 1 target(s) already have what was given","data":{"fits":{}}},
+   {"op":1,"tool":"ppt_set_shape","summary":"Nothing changed: 1 shape(s) already have what was given","unchanged":[{"set":["name"],"targets":["256.2"]}],"data":{"boxes":{"256.2":{"x":66.0,"y":28.75,"w":828.0,"h":104.38}}}}
+  ]
+ },
+ "next_cursor": null
 }
