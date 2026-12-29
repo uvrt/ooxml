@@ -293,6 +293,11 @@ fn a_line_is_hidden_only_where_it_is_missed() {
     // stated by the cell behind the edge alone
     assert_eq!(hidden(&[(below, Side::Top, RED)]), [(below, Side::Top)]);
     assert!(hidden(&[(below, Side::Top, RED), (first, Side::Bottom, RED)]).is_empty());
+    // stated on both sides of the edge, it is one line
+    assert_eq!(
+        hidden(&[(covered, Side::Bottom, RED), (below, Side::Top, RED)]),
+        [(covered, Side::Bottom)]
+    );
     // the cell before the edge says otherwise: its line, or its none, is what was asked for
     assert!(hidden(&[(below, Side::Top, RED), (first, Side::Bottom, BLUE)]).is_empty());
     // past the first column of a merged cell the cells behind it are asked

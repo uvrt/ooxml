@@ -278,6 +278,8 @@ pub fn hidden_lines(table: &Element) -> Vec<HiddenLine> {
         let Some(asked) = lines.decides(segment) else { continue };
         let before = line.checked_sub(1).map(|main| (axis.cell(main, at), axis.far()));
         let behind = (line < lines.count(axis)).then(|| (axis.cell(line, at), axis.near()));
+        // (a line both sides state is one line: told once, of the cell before the edge)
+        let mut here: Option<&Element> = None;
         for place in before.into_iter().chain(behind) {
             let (cell, side) = place;
             let Some(stated) = own.at(place).filter(|stated| draws(stated)) else {
@@ -289,8 +291,11 @@ pub fn hidden_lines(table: &Element) -> Vec<HiddenLine> {
                 None => true,
                 Some(told) => covered && !alike(told, stated),
             };
-            let told = out.iter().any(|h| h.side == side && lines.region(h.cell) == region);
-            if place != asked && missed && !told {
+            if place == asked || !missed || here.is_some_and(|line| alike(line, stated)) {
+                continue;
+            }
+            here = Some(stated);
+            if !out.iter().any(|h| h.side == side && lines.region(h.cell) == region) {
                 out.push(HiddenLine {
                     cell,
                     side,
