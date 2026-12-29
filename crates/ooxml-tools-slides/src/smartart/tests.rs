@@ -141,6 +141,9 @@ fn smartart_is_edited_on_a_deck_as_0_1_does() {
     }
 }
 
+/// The cases that empty a text the drawing shows.
+const EMPTIED: [&str; 3] = ["set_text_empty", "set_text_none", "placeholder_empty"];
+
 /// The parts a case's last step left, as the reference lists them.
 fn parts_as_0_1_left_them(name: &str, package: &Package, parts: &Value) {
     for (part, want) in parts.as_object().unwrap() {
@@ -171,8 +174,8 @@ fn parts_as_0_1_left_them(name: &str, package: &Package, parts: &Value) {
             }
             p => {
                 let mut bytes = package.read(p).unwrap().unwrap().to_vec();
-                if name == "set_text_empty" && p == "ppt/diagrams/drawing1.xml" {
-                    // the emptied text keeps its size on its end, which 0.1 left out
+                if EMPTIED.contains(&name) && p == "ppt/diagrams/drawing1.xml" {
+                    // it keeps its size on its end, which 0.1 left out; the rest is 0.1's
                     let end = r#"<a:endParaRPr lang="en-US" sz="6500" kern="1200"/>"#;
                     let text = String::from_utf8(bytes).unwrap();
                     assert_eq!(text.matches(end).count(), 1, "{at}");
