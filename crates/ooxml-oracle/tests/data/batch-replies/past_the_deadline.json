@@ -1,0 +1,91 @@
+{
+  "ok": true,
+  "doc": "d1",
+  "version": 2,
+  "summary": "Ran 2 of 4 ops as one step: Set the text of 1 target(s); Inserted picture 256.3. Not run: 2 op(s), ops[2]..ops[3], after the batch passed its 60 s deadline (2 op(s) ran in 120.0 s); resend them as batches of at most 1 ops (about 60.00 s an op so far)",
+  "changed": [
+    "256.2"
+  ],
+  "created": [
+    "256.3"
+  ],
+  "removed": [],
+  "renamed": {},
+  "warnings": [],
+  "checks": {
+    "slides": [
+      "s:256"
+    ],
+    "overflows": [],
+    "off_slide": [],
+    "collisions": [],
+    "validate": {
+      "new": [],
+      "fixed": [],
+      "baseline": 0
+    }
+  },
+  "data": {
+    "applied": 2,
+    "failed": [
+      2,
+      3
+    ],
+    "ops": [
+      {
+        "op": 0,
+        "tool": "ppt_set_text",
+        "summary": "Set the text of 1 target(s)",
+        "data": {
+          "fits": {}
+        }
+      },
+      {
+        "op": 1,
+        "tool": "ppt_add_picture",
+        "summary": "Inserted picture 256.3",
+        "created": [
+          "256.3"
+        ],
+        "data": {
+          "address": "256.3",
+          "box": {
+            "x": 60.0,
+            "y": 200.0,
+            "w": 90.0,
+            "h": 90.0
+          },
+          "native_px": [
+            64,
+            32
+          ]
+        }
+      },
+      {
+        "op": 2,
+        "tool": "ppt_set_text",
+        "error": {
+          "code": "timeout",
+          "message": "not run: the batch passed its 60 s deadline"
+        }
+      },
+      {
+        "op": 3,
+        "tool": "ppt_format_text",
+        "error": {
+          "code": "timeout",
+          "message": "not run: the batch passed its 60 s deadline"
+        }
+      }
+    ],
+    "not_run": {
+      "count": 2,
+      "first": 2,
+      "last": 3,
+      "ran": 2,
+      "seconds": 120.0,
+      "batch_size": 1
+    }
+  },
+  "next_cursor": null
+}
