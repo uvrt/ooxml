@@ -75,11 +75,7 @@ impl EditSink<'_, '_> {
                 name
             }
         };
-        let (made, id) = crate::new_part::add_internal(self.doc().package(), part, &target, REL_IMAGE)?;
-        if let Some(made) = made {
-            self.put_from(&made, &ooxml_opc::name::rels_for(part))?;
-        }
-        Ok(id)
+        self.relate_part(part, &target, REL_IMAGE)
     }
 
     /// Put `made`'s tree of `name` into the edit.

@@ -11,7 +11,9 @@
 //!   a number ([`format_paragraph`]);
 //! - a body's frame (`a:bodyPr`): insets, anchor, wrapping and autofit with its stored font
 //!   scale ([`format_frame`]); a table cell's, whose insets and anchor are its `a:tcPr`'s
-//!   margins and anchor ([`format_cell_frame`]).
+//!   margins and anchor ([`format_cell_frame`]);
+//! - a paragraph's sizes, run by run, and its spacing in points, of a text made smaller
+//!   ([`size_paragraph`]).
 //!
 //! Must not: find the body's holder (a slide's shape, a cell, a chart title: the caller's), resolve
 //! what a paragraph inherits (the caller hands a bullet's hanging indent in), read a colour
@@ -21,6 +23,9 @@
 use ooxml_colour::spec::ColourSpec;
 use ooxml_schema::orders::local as schema;
 use ooxml_xml::owned::{Order, Owned};
+
+mod sizes;
+pub use sizes::size_paragraph;
 
 /// `a:r`'s children (ooxml-schema's `ORDERS`).
 const RUN: Order = &[&["rPr"], &["t"]];

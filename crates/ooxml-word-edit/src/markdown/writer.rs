@@ -365,14 +365,8 @@ impl<'m> Writer<'m> {
             let name = work.qname(W, "anchor", "w");
             work.set(link, name, &super::percent_decode(anchor));
         } else {
-            let (package, rid) = crate::new_part::add_external(sink.doc().package(), &self.part, HYPERLINK, href)?;
-            if let Some(package) = package {
-                let rels = ooxml_opc::name::rels_for(&self.part);
-                if let Some(tree) = package.tree(&rels)? {
-                    sink.put(&rels, tree)?;
-                }
-                self.linked = true;
-            }
+            let (rid, new) = sink.relate_address(&self.part, href, HYPERLINK)?;
+            self.linked |= new;
             let root = work.root();
             let name = if work.has_prefix_for(root, R) {
                 work.qname(R, "id", "r")

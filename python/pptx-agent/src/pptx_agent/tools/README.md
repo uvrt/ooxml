@@ -216,7 +216,7 @@ id, `$page/notes` the notes. A picture placed in a placeholder keeps its address
 | any of them | `unchanged`, the targets that had some of what was given already; `facts`, the values its references wrote |
 | `ppt_add_slide` | without a ref, its placeholders' ids; for each layout used, once in `data.layouts`, the content area and what follows `$page/` (`title`, `1`, `2`) |
 | `ppt_add_table` | `frame_h`, its height, unless it is the box's; `row_h`, or `heights` where the rows differ; `note`, how far it passes its box; its text and size from a `from`; with `continue` its `pages` |
-| `ppt_edit_table`, `ppt_set_text` | `row_changes`; what `fit_rows` set (`fit`); `frame_h` from and to, where rows changed it |
+| `ppt_edit_table`, `ppt_set_text` | `row_changes`; what `fit_rows` set (`fit`), or with `end` its whole answer; `frame_h` from and to, where rows changed it |
 | `ppt_add_shape`, `ppt_add_connector` | `heights` of `fit_height`, the `boxes` of a `path`, the member of a group an end was `joined` to |
 | `ppt_set_shape`, `ppt_add_picture` | a box that is not as sent; a picture's `native_px` where it is not in its proportions; of `items`, one entry for each with news, by its place in the call (`item`), with the `tile` and `icon` of a group that has no ref |
 | `ppt_arrange` | the `boxes` that moved (`align`, `distribute`, `flow`); with a table's row as `to` the `cells` each shape is tied to, and what is `not_tied`; a grid's `cell`, `columns` or `rows`, and the boxes of what does not fill its cell; the `area` where the call gave none |
@@ -894,13 +894,30 @@ when its text gets shorter (measured, round 54: `tools/table_fit_probe.py`), so 
 item leaves a wider gap than a long one. `check`, and the checks after a changing call,
 name such a table in `row_slack` -- its rows stored taller than their text, when the gaps
 differ from row to row -- with the fixing call: `{"tool": "ppt_edit_table", "target":
-"256.3", "action": "fit_rows"}`. `fit_rows` sets every row (or those `rows` names) to its
-text's height and the frame to the rows' sum: `fit_rows on table 256.3: 5 row(s) set to
+"256.3", "action": "fit_rows"}`. Rows of one height under a header as tall as its text, taller
+only where a text needs it, are a design and are not named. `fit_rows` sets every row (or those
+`rows` names) to its text's height and the frame to the rows' sum: `fit_rows on table 256.3: 5 row(s) set to
 their text's height; frame 310 -> 208.8 pt`, with `fit` listing each row changed
 (`{"row": 0, "from": 62.0, "to": 28.8}`, up to 40; `rows_left_out` counts the rest) and
 `frame_h`; rows that already fit are no change. Any row height change keeps the frame's
 height at the rows' sum as drawn, as PowerPoint writes it: rows set to 0 draw at their
 text's height and the frame takes that, not 0.
+
+**A table that ends at a line.** With `end`, `fit_rows` makes the last row end at that y on the slide:
+
+```json
+{"doc": "d1", "target": "256.7", "action": "fit_rows", "end": 262}
+{"heights": [19.8, 57.6, 26.1, 32.4, 26.1], "end": 262.0, "text": "10.5 pt, 1.5 smaller"}
+```
+
+The header keeps its text's height; the other rows (or those `rows` names) share the rest, alike but for one
+whose text needs more. Text that does not fit gets smaller by half points, all of it by as much and with the
+space around its paragraphs, as little as it must: not below `deck_format(min_text_size=...)` for tables, or
+8 pt without one. It never gets larger than it was, and a later, larger `end` does not bring it back: the deck
+does not say what it was. Where the smallest text is still too tall, the rows are as low as it allows, `past`
+says by how much, and `note` which cell to shorten by how many characters. `targets` gives tables side by side
+the same rows and one text size: `{"targets": ["256.7", "256.9"], "action": "fit_rows", "end": 420}`; they must
+start at one height and have as many rows.
 
 `ppt_read_slides` `geometry` says where a table's rows and columns are, as drawn: `row_y` and `column_x` in
 the entry's `table`, each with the end of the last, so a line or a marker goes there without arithmetic.
