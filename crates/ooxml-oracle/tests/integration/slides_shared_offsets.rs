@@ -25,7 +25,7 @@ fn labelled(offsets: &[i64]) -> Value {
 }
 
 /// What `check` says of the slide's own shapes (its layout's placeholders left out).
-fn misaligned(s: &HostSession, slide: &str, ids: &[String]) -> Vec<Value> {
+pub(crate) fn misaligned(s: &HostSession, slide: &str, ids: &[String]) -> Vec<Value> {
     let found = ok(s, "check", json!({"slides": [slide]}));
     let told = found["data"]["misaligned"].as_array().cloned().unwrap_or_default();
     told.into_iter()
