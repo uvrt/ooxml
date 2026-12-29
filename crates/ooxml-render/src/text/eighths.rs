@@ -70,16 +70,19 @@ pub(super) fn flow(
         let m = painter.measurer;
         m.starts(&span.text, set.size, set.style, set.faces, kerned, whose)
     };
+    let alone = |c: char| !joins(c) && !kept_joined(c) && !right_to_left(c);
+    let own_face = p.font_family.as_deref().is_some_and(|f| !drawn_apart(f, painter));
+    if whole || !own_face || !span.text.chars().all(alone) {
+        if !set.kerned() {
+            unkerned(&mut span.styles);
+        }
+        return vec![span];
+    }
     let laid = starts(set.kerned(), Whose::Layout);
     // a face the layout has no kerning of is not kerned by a viewer either
     let kerned = set.kerned() && laid != starts(false, Whose::Layout);
     if !kerned {
         unkerned(&mut span.styles);
-    }
-    let alone = |c: char| !joins(c) && !kept_joined(c) && !right_to_left(c);
-    let own_face = p.font_family.as_deref().is_some_and(|f| !drawn_apart(f, painter));
-    if whole || !own_face || !span.text.chars().all(alone) {
-        return vec![span];
     }
     let off: Vec<f64> = laid
         .iter()

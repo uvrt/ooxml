@@ -106,7 +106,7 @@ fn alike_but_for_places(svg: &str) -> String {
 fn the_letter_erasers_erase_only_places() {
     use ooxml_oracle::slides_svg::erase;
     let line = |first: &str, second: &str, words: &str| {
-        format!("<text x=\"0\" y=\"9\"><tspan{first} dy=\"0\" text-anchor=\"start\">{words}</tspan><tspan{second}>b</tspan></text>")
+        format!("<text x=\"0\" y=\"9\"><tspan{first} dy=\"0\" text-anchor=\"start\">{words}</tspan><tspan{second} fill=\"#FF0000\">b</tspan></text>")
     };
     let before = line(" x=\"4.5\"", "", "AV");
     let placed = line(

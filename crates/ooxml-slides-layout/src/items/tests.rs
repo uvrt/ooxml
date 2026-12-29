@@ -45,7 +45,10 @@ fn a_line_is_as_wide_as_its_letters_eighths() {
     let widths = [title.width, subtitle.width];
     // (the subtitle by the face's own advances, as ooxml-common 0.38 measured it: 483.4375 px)
     let near = |(width, want): (&f64, f64)| (width - want).abs() < 1e-9;
-    assert!(widths.iter().zip([289.6875, 483.583_333_333_333_4]).all(near), "{widths:?}");
+    assert!(
+        widths.iter().zip([289.6875, 483.583_333_333_333_4]).all(near),
+        "{widths:?}"
+    );
 }
 
 #[test]
