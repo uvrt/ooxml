@@ -20,6 +20,7 @@ cfg_select! {
         mod slides_add_svg;
         mod slides_add_svg_text;
         mod slides_agent;
+        mod slides_align_to_cell;
         mod slides_batch_refs;
         mod slides_batch_replies;
         mod slides_broken_word;
@@ -63,6 +64,8 @@ cfg_select! {
         mod slides_svg_listing;
         mod slides_svg_once;
         mod slides_svg_pictures;
+        mod slides_table_lines;
+        mod slides_table_places;
         mod slides_targets;
         mod slides_template_text;
         mod slides_text;
