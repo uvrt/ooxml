@@ -73,7 +73,7 @@ fn powerpoint_s_faces_are_thickened_as_it_thickens_them() {
     let observed: serde_json::Value =
         serde_json::from_str(include_str!("../../powerpoint/observations/bold-without-cut.json"))
             .expect("bold-without-cut.json");
-    let resolver = FaceResolver::new(Default::default(), repo_office_tables(), None);
+    let resolver = FaceResolver::new(Default::default(), repo_office_tables());
     // symbol faces are drawn as Unicode, by a rule of the drawing's own
     let drawn_otherwise = ["Wingdings", "Symbol"];
     let mut checked = 0;

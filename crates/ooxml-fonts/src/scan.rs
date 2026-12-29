@@ -34,6 +34,10 @@ pub struct ScannedFace {
     /// What PowerPoint finds it by, or `None` where it has no `name` table or no family name
     /// (ooxml-common's `faces_in`).
     pub found_by: Option<FoundBy>,
+    /// Whether it has every table its text is measured with ([`MEASURED_TABLES`]).
+    pub measurable: bool,
+    /// Where its last table ends in the file: past the end of a file cut short.
+    pub end: u64,
 }
 
 /// A face's style and the family names Word finds it by.
@@ -78,6 +82,8 @@ pub struct FoundBy {
     /// A variable face's named instances, each as a family key ("raleway light") with its
     /// weight.
     pub instances: Vec<(String, u16)>,
+    /// Its version as it says it (name ID 5).
+    pub version: Option<String>,
 }
 
 /// A face as a rasteriser files it, from its header tables: what
@@ -96,6 +102,8 @@ pub struct FaceSummary {
 }
 
 const SCAN_TABLES: [&Tag; 4] = [b"name", b"OS/2", b"head", b"fvar"];
+/// The tables a face's text is measured with ([`crate::measured`]).
+const MEASURED_TABLES: [&Tag; 5] = [b"head", b"hhea", b"maxp", b"hmtx", b"cmap"];
 
 fn short() -> FontError {
     FontError::Malformed {
@@ -186,8 +194,12 @@ pub fn scan_face(file: &dyn FontFile, number: usize, offset: u64) -> Result<Scan
             .map(|r| r.text.to_lowercase())
             .collect(),
     });
-    let found_by = tables.iter().any(|(t, _, _)| t == b"name").then(|| {
-        let variable = tables.iter().any(|(t, _, _)| t == b"fvar");
+    let has = |tag: &Tag| tables.iter().any(|(t, _, _)| t == tag);
+    let units = table(b"head").filter(|h| h.len() >= 54).and_then(|h| u16_at(h, 18));
+    let measurable = MEASURED_TABLES.into_iter().all(has) && units.is_some_and(|u| u > 0);
+    let end = tables.iter().map(|(_, at, len)| at + *len as u64).max();
+    let found_by = has(b"name").then(|| {
+        let variable = has(b"fvar");
         found_by(
             offset,
             table(b"head"),
@@ -201,6 +213,8 @@ pub fn scan_face(file: &dyn FontFile, number: usize, offset: u64) -> Result<Scan
         named: named(table(b"head"), table(b"OS/2"), &names),
         summary,
         found_by: found_by.flatten(),
+        measurable,
+        end: end.unwrap_or_default(),
     })
 }
 
@@ -258,6 +272,7 @@ fn found_by(
         full,
         axis,
         instances,
+        version: own(5).map(|r| r.text.trim().to_owned()),
     })
 }
 

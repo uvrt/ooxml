@@ -7,7 +7,7 @@
 //! a process-wide static holds counters or weak references only), or read a set again while
 //! a host still holds it.
 
-use ooxml_fonts::{FolderTables, FontBundle};
+use ooxml_fonts::{FolderTables, FontBundle, OfficeTables};
 use ooxml_raster::DiskFonts;
 use ooxml_slides_render::RasterFonts;
 use std::path::PathBuf;
@@ -28,27 +28,32 @@ pub struct DeckFontDirs {
 /// What a host's decks draw and measure with, read from one [`DeckFontDirs`].
 #[derive(Clone)]
 pub struct DeckFonts {
-    /// What they draw with ([`RasterFonts::folders`]): the bundle's folder, then the
-    /// application's; no system font. Each host draws with its own raster made of them
-    /// (`SlideRaster::with_fonts`), its picture caches its own.
+    /// What they draw with: the application's faces, then the bundle's others
+    /// ([`RasterFonts::merged`]); no system font. Each host draws with its own raster made of
+    /// them (`SlideRaster::with_fonts`), its picture caches its own.
     pub raster: Arc<RasterFonts>,
-    /// The application's folders' measure tables (`None`: no folder): 0.1 measured with them,
-    /// not with the bundle's or the system's faces.
-    pub folders: Option<Arc<FolderTables>>,
+    /// What they measure with: the same faces, then the tables measured from Office
+    /// ([`OfficeTables::with_application`]).
+    pub office: Arc<OfficeTables>,
 }
 
 impl DeckFonts {
     /// The fonts of `dirs`, read from disk: every font file of the folders held in memory.
+    /// `office` holds the bundle of `dirs`.
     #[must_use]
-    pub fn read(dirs: &DeckFontDirs) -> DeckFonts {
-        // of two copies of a face the first draws: the bundle's, as its text is laid out
-        // (from-file-faces-2026-12-17)
-        let bundle = [PathBuf::from(dirs.bundle.folder())];
-        let drawn: Vec<PathBuf> = bundle.into_iter().chain(dirs.own.iter().cloned()).collect();
+    pub fn read(dirs: &DeckFontDirs, office: &Arc<OfficeTables>) -> DeckFonts {
+        if dirs.own.is_empty() {
+            let bundle = PathBuf::from(dirs.bundle.folder());
+            return DeckFonts {
+                raster: Arc::new(RasterFonts::folders(&[bundle], false)),
+                office: Arc::clone(office),
+            };
+        }
         let roots: Vec<String> = dirs.own.iter().map(|p| p.to_string_lossy().into_owned()).collect();
+        let folders = office.application(FolderTables::application(Arc::new(DiskFonts), &roots));
         DeckFonts {
-            raster: Arc::new(RasterFonts::folders(&drawn, false)),
-            folders: (!roots.is_empty()).then(|| Arc::new(FolderTables::application(Arc::new(DiskFonts), &roots))),
+            raster: Arc::new(RasterFonts::merged(&folders.drawn())),
+            office: Arc::new(office.with_application(folders)),
         }
     }
 
@@ -63,7 +68,7 @@ impl std::fmt::Debug for DeckFonts {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("DeckFonts")
             .field("bytes", &self.bytes())
-            .field("folders", &self.folders.is_some())
+            .field("folders", &self.office.folders().is_some())
             .finish_non_exhaustive()
     }
 }
@@ -104,14 +109,14 @@ struct Kept {
 }
 
 impl Kept {
-    /// Its fonts, where a host still holds them.
-    fn alive(&self) -> Option<DeckFonts> {
+    /// Its fonts with `office`, where a host still holds them.
+    fn alive(&self, office: &Arc<OfficeTables>) -> Option<DeckFonts> {
         let raster = self.raster.upgrade()?;
-        let folders = match &self.folders {
-            Some(folders) => Some(folders.upgrade()?),
-            None => None,
+        let office = match &self.folders {
+            Some(folders) => Arc::new(office.with_application(folders.upgrade()?)),
+            None => Arc::clone(office),
         };
-        Some(DeckFonts { raster, folders })
+        Some(DeckFonts { raster, office })
     }
 }
 
@@ -122,26 +127,45 @@ impl DeckFontCache {
         DeckFontCache::default()
     }
 
-    /// The fonts of `dirs`: the set a host still holds, else read ([`DeckFonts::read`]); the
-    /// sets no host holds any more forgotten.
-    pub fn fonts(&self, dirs: &DeckFontDirs) -> DeckFonts {
-        self.fonts_with(dirs, DeckFonts::read)
+    /// The fonts of `dirs`, measured with after `office`'s bundle, the one of `dirs`: the set a
+    /// host still holds, else read ([`DeckFonts::read`]); the sets no host holds any more
+    /// forgotten.
+    pub fn fonts(&self, dirs: &DeckFontDirs, office: &Arc<OfficeTables>) -> DeckFonts {
+        self.fonts_with(dirs, office, DeckFonts::read)
     }
 
-    fn fonts_with(&self, dirs: &DeckFontDirs, read: impl FnOnce(&DeckFontDirs) -> DeckFonts) -> DeckFonts {
+    /// The application's folders of `dirs`, where a host holds them.
+    #[must_use]
+    pub fn held(&self, dirs: &DeckFontDirs) -> Option<Arc<FolderTables>> {
+        let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
+        let kept = state.kept.iter().find(|k| k.dirs == *dirs)?;
+        kept.folders.as_ref()?.upgrade()
+    }
+
+    fn fonts_with(
+        &self,
+        dirs: &DeckFontDirs,
+        office: &Arc<OfficeTables>,
+        read: impl FnOnce(&DeckFontDirs, &Arc<OfficeTables>) -> DeckFonts,
+    ) -> DeckFonts {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         state.kept.retain(|k| k.raster.strong_count() > 0);
-        if let Some(fonts) = state.kept.iter().find(|k| k.dirs == *dirs).and_then(Kept::alive) {
+        if let Some(fonts) = state
+            .kept
+            .iter()
+            .find(|k| k.dirs == *dirs)
+            .and_then(|k| k.alive(office))
+        {
             state.hits += 1;
             return fonts;
         }
         state.kept.retain(|k| k.dirs != *dirs);
-        let fonts = read(dirs);
+        let fonts = read(dirs, office);
         state.misses += 1;
         state.kept.push(Kept {
             dirs: dirs.clone(),
             raster: Arc::downgrade(&fonts.raster),
-            folders: fonts.folders.as_ref().map(Arc::downgrade),
+            folders: fonts.office.folders().map(Arc::downgrade),
         });
         fonts
     }
@@ -161,7 +185,7 @@ impl DeckFontCache {
 #[cfg(test)]
 mod tests {
     use super::{DeckFontCache, DeckFontDirs, DeckFonts};
-    use ooxml_fonts::testing::{font_folder, MadeCut};
+    use ooxml_fonts::testing::{font_folder, repo_office, MadeCut};
     use ooxml_fonts::{bundle_pin, FontBundle};
     use ooxml_raster::DiskFonts;
     use ooxml_slides_render::SlideRaster;
@@ -211,28 +235,38 @@ mod tests {
         }
     }
 
+    fn size_in(dir: &Path, face: &str) -> usize {
+        usize::try_from(std::fs::metadata(dir.join(face)).unwrap().len()).unwrap()
+    }
+
     fn size(face: &str) -> usize {
-        usize::try_from(std::fs::metadata(bundled(face)).unwrap().len()).unwrap()
+        size_in(&files(), face)
     }
 
     #[test]
     fn a_folder_set_is_read_once_while_a_host_holds_it() {
         let dir = folder("Caladea-Regular.ttf");
         let cache = DeckFontCache::new();
-        let first = cache.fonts(&own(&dir));
-        let again = cache.fonts(&own(&dir));
+        let first = cache.fonts(&own(&dir), repo_office());
+        let again = cache.fonts(&own(&dir), repo_office());
         assert!(Arc::ptr_eq(&first.raster, &again.raster));
-        assert!(first.folders.is_some());
-        assert_eq!(first.bytes(), size("Caladea-Regular.ttf") + bundle_bytes());
+        assert!(first.office.folders().is_some() && first.office == again.office);
+        assert!(Arc::ptr_eq(
+            &cache.held(&own(&dir)).unwrap(),
+            first.office.folders().unwrap()
+        ));
+        // the application's copy is held in the place of the bundle's
+        assert_eq!(first.bytes(), bundle_bytes());
+        assert_eq!(size("Caladea-Regular.ttf"), size_in(&dir, "Caladea-Regular.ttf"));
         let counts = cache.counts();
         assert_eq!((counts.hits, counts.misses, counts.entries), (1, 1, 1));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    /// A folder's other copy of a face the bundle has -- here made half as wide -- draws no
-    /// text, as it measures none.
+    /// An application's own copy of a face the bundle has -- here made half as wide -- draws the
+    /// text, as it measures it (decision application-fonts-first-2026-12-29).
     #[test]
-    fn the_bundles_copy_of_a_face_draws_before_a_folders() {
+    fn an_applications_copy_of_a_face_draws_before_the_bundles() {
         let cut = MadeCut {
             from: "OpenSans-Regular.ttf",
             names: ("Open Sans", "Regular"),
@@ -243,17 +277,14 @@ mod tests {
         let empty = PathBuf::from(font_folder("host-empty", &[]));
         let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="300" height="40"><text x="5" y="30" font-size="24" font-family="Open Sans">Harbour</text></svg>"#;
         let drawn = |dirs: &DeckFontDirs| {
-            let fonts = SlideRaster::with_fonts(DeckFonts::read(dirs).raster, 0);
+            let fonts = SlideRaster::with_fonts(DeckFonts::read(dirs, repo_office()).raster, 0);
             let drawn = ooxml_raster::rasterise(svg, fonts.fonts(), &ooxml_raster::RasterOptions::default());
             drawn.unwrap().premultiplied().to_vec()
         };
         let folder_alone = SlideRaster::folders(std::slice::from_ref(&theirs), false);
         let alone = ooxml_raster::rasterise(svg, folder_alone.fonts(), &ooxml_raster::RasterOptions::default());
-        assert_eq!(drawn(&own(&theirs)), drawn(&own(&empty)));
-        assert!(
-            alone.unwrap().premultiplied() != drawn(&own(&theirs)),
-            "the copies differ"
-        );
+        assert_eq!(drawn(&own(&theirs)), alone.unwrap().premultiplied());
+        assert!(drawn(&own(&theirs)) != drawn(&own(&empty)), "the copies differ");
     }
 
     #[test]
@@ -263,18 +294,21 @@ mod tests {
             .map(|f| folder(f))
             .collect();
         let cache = DeckFontCache::new();
-        let a = cache.fonts(&own(&dirs[0]));
-        let b = cache.fonts(&own(&dirs[1]));
+        let a = cache.fonts(&own(&dirs[0]), repo_office());
+        let b = cache.fonts(&own(&dirs[1]), repo_office());
         assert_eq!(cache.counts().entries, 2);
         let weak = Arc::downgrade(&b.raster);
         drop(b);
         // the cache kept no strong reference: the set went with its last holder
         assert!(weak.upgrade().is_none());
         assert_eq!(cache.counts().entries, 1);
-        let again = cache.fonts(&own(&dirs[1]));
+        let again = cache.fonts(&own(&dirs[1]), repo_office());
         assert_eq!((cache.counts().misses, cache.counts().hits), (3, 0));
         // one still held is shared
-        assert!(Arc::ptr_eq(&cache.fonts(&own(&dirs[0])).raster, &a.raster));
+        assert!(Arc::ptr_eq(
+            &cache.fonts(&own(&dirs[0]), repo_office()).raster,
+            &a.raster
+        ));
         assert_eq!(cache.counts().hits, 1);
         drop((a, again));
         assert_eq!(cache.counts().entries, 0);
@@ -291,11 +325,11 @@ mod tests {
         };
         let cache = DeckFontCache::new();
         let read = std::cell::Cell::new(0);
-        let fonts = cache.fonts_with(&dirs, |dirs| {
+        let fonts = cache.fonts_with(&dirs, repo_office(), |dirs, office| {
             read.set(read.get() + 1);
-            DeckFonts::read(dirs)
+            DeckFonts::read(dirs, office)
         });
-        assert!(fonts.folders.is_none());
+        assert!(fonts.office.folders().is_none());
         assert_eq!(fonts.bytes(), bundle_bytes());
         assert_eq!(read.get(), 1);
     }

@@ -44,8 +44,8 @@ def svg_to_png(
 
     ``width``/``height`` set the output size in pixels (give one and the aspect ratio is
     kept); ``scale`` multiplies the SVG's own size instead.  ``font_files`` and the files
-    under ``font_dirs`` are handed over after the host's fonts, which ``skip_system_fonts``
-    leaves out; ``sans_serif_family`` names the face the generic ``sans-serif`` means (the
+    under ``font_dirs`` are handed over with the host's fonts, which ``skip_system_fonts``
+    leaves out: before them where a folder is given, so that its copy of a face draws; ``sans_serif_family`` names the face the generic ``sans-serif`` means (the
     placeholders' labels use it).  ``font_dirs`` left out reads ``OOXML_FONT_DIRS``
     (``os.pathsep``-separated); an empty list means none.  ``backend``: ``"auto"`` or
     ``"resvg"``; another is refused.

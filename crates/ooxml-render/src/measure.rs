@@ -71,7 +71,7 @@ impl TableMeasurer {
         TableMeasurer {
             kerning: rules.kerning,
             faces: (rules.face_names == FaceNames::Resolved)
-                .then(|| Arc::new(FaceResolver::new(BTreeMap::new(), Arc::clone(&office), None))),
+                .then(|| Arc::new(FaceResolver::new(BTreeMap::new(), Arc::clone(&office)))),
             office,
             bold_without_cut: rules.bold_without_cut,
             glyph_fallback: rules.glyph_fallback,
@@ -203,7 +203,9 @@ impl TableMeasurer {
         };
         let slot = match named {
             None => Slot::Empty,
-            Some(face) => match covers(face, ch) {
+            Some(face) => match self.supplied_has(face, ch).or_else(|| covers(face, ch)) {
+                // the application's own file of the face has it, or a table read from it
+                Some(true) if self.supplied(face) => return None,
                 // the face has it: its own advance (faces-scripts.bin), not its table's default
                 Some(true) => return script_advance(face, ch, bold).map(|advance| (None, advance)),
                 Some(false) => Slot::Stated,
@@ -229,6 +231,18 @@ impl TableMeasurer {
     /// The face text in `family` is drawn in where nothing is known of it.
     fn stand_in(&self, family: &str) -> Option<&'static str> {
         self.faces.as_ref()?.face(family).stand_in()
+    }
+
+    /// Whether `family` is answered from the application's own file of it.
+    fn supplied(&self, family: &str) -> bool {
+        self.faces.as_ref().is_some_and(|faces| faces.face(family).supplied)
+    }
+
+    /// Whether the application's own file of `family` has `ch`, whatever is known of the family;
+    /// `None` where it supplies none.
+    fn supplied_has(&self, family: &str, ch: char) -> Option<bool> {
+        let face = self.faces.as_ref()?.face(family);
+        face.supplied.then(|| face.file_has(ch)).flatten()
     }
 
     /// Whether the face laid out from a file for `family` (the bundle's, a deck's, an

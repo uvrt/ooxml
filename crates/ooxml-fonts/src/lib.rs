@@ -9,8 +9,9 @@
 //! ([`css`]), Word's font lookup order as data ([`lookup`]) and PowerPoint's as the one answer to a deck's
 //! face name ([`FaceResolver`]), Word's substitution grades
 //! ([`WordFonts`], [`Grade`]), embedded faces -- Word's obfuscated ones and PowerPoint's EOT
-//! containers ([`eot`], [`mtx`]) -- the measure table built at run time from a face or from
-//! recorded advances ([`measured`]), the tables a set of font folders gives, built per
+//! containers ([`eot`], [`mtx`]) -- which of an application's own faces and the font package's is
+//! used (`application`: decided once, for measuring and drawing) -- the measure table built at
+//! run time from a face or from recorded advances ([`measured`]), the tables a set of font folders gives, built per
 //! family as asked ([`FolderTables`]), which font folders Word's layout searches on a machine
 //! ([`machine`]) and whether one is on a slow file system ([`slowfs`]), the fonts epoch a cached measure is keyed by
 //! ([`WordFonts::epoch`]), and the font bundle a build is pinned to, opened only where its
@@ -23,6 +24,7 @@
 //! Not here yet: the keys a rasteriser files faces under -- they come with the render phase.
 #![forbid(unsafe_code)]
 
+mod application;
 mod be;
 mod bold;
 pub mod bundle;
@@ -63,9 +65,10 @@ mod tables;
 pub mod testing;
 pub mod word;
 
+pub use application::{DrawnFile, Filing};
 pub use bold::{bold_line_pt, BOLD_LINE_HUNDREDTHS};
 pub use bundle::{bundle_pin, BundleError, BundlePin, FontBundle, PinnedFile};
-pub use catalogue::{Catalogue, FaceLoc, Folder, FontScan, Location, WORD_PREFER_BUNDLE};
+pub use catalogue::{application_files, Catalogue, FaceLoc, Folder, FontScan, Location, WORD_PREFER_BUNDLE};
 pub use css::{font_family_names, font_family_value, FontMapping};
 pub use drawing::{DrawingFonts, DrawingIndex, DrawingName};
 pub use embedded::{deobfuscate, embedded_face, EmbeddedPart};

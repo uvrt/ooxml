@@ -229,7 +229,7 @@ def _skip_if_the_host_laid_a_face_absent(session, doc) -> None:
 
     base = getattr(session, "session", session)
     given = getattr(base, "font_dirs", None)
-    dirs = list(rust.core().user_font_dirs(list(given) if given else None))
+    dirs = list(rust.core().user_font_dirs(None if given is None else list(given)))
     engine = rust.word_pages(docx2svg.ConvertOptions(font_dirs=dirs))
     _skip_if_laid_with_a_face_absent(engine.lay_out(base.save(doc).data))
 

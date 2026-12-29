@@ -90,14 +90,14 @@ fn an_application_folder_is_measured_as_0_1_measured_it() {
     }
     // built once per family, whatever its spelling
     assert!(Arc::ptr_eq(&tables.cuts("LATO").unwrap().table, &found["lato"]));
-    // the bundle's Lato wins over the folder's (from-file-faces-2026-12-17)
+    // the folder's Lato is used before the bundle's (application-fonts-first-2026-12-29), its
+    // italic, which the folder has not, the bundle's
     let office = ooxml_fonts::testing::repo_office_tables();
-    let resolver = FaceResolver::new(Default::default(), Arc::clone(&office), Some(Arc::new(tables)));
+    let office = Arc::new(office.with_application(office.application(tables)));
+    let resolver = FaceResolver::new(Default::default(), Arc::clone(&office));
     let lato = resolver.face("Lato");
-    assert!(std::ptr::eq(
-        lato.table().unwrap(),
-        office.bundle_faces()["lato"].as_ref()
-    ));
+    assert!(lato.supplied && lato.table().unwrap().has_cut(Style::ITALIC));
+    assert!(!found["lato"].has_cut(Style::ITALIC));
     let _ = std::fs::remove_dir_all(root.parent().unwrap());
 }
 
