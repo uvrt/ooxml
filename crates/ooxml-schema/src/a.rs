@@ -3761,6 +3761,11 @@ impl<'a> RunProperties<'a> {
         xmlread::attr_num(self.0, "spc")
     }
 
+    /// `@kern` (num).
+    pub fn kern(self) -> Option<f64> {
+        xmlread::attr_num(self.0, "kern")
+    }
+
     /// `@sz` (num).
     pub fn size(self) -> Option<f64> {
         xmlread::attr_num(self.0, "sz")

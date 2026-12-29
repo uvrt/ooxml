@@ -6,6 +6,7 @@ mod bevel;
 mod bold_line;
 mod capitals;
 mod effects;
+mod eighths;
 mod fallback_faces;
 mod glyph_positions;
 mod justify_raster;

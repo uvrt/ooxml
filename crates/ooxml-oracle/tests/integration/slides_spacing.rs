@@ -46,6 +46,7 @@ fn spaced_lines_break_where_powerpoint_breaks_them() {
                         ..Faces::default()
                     },
                     spacing: spacing / 0.75,
+                    advances: ooxml_text::Advances::Eighths { kerned: true },
                 },
                 hanging: ooxml_text::script::HangingMarks::None,
             };
