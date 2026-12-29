@@ -37,6 +37,7 @@ What such a folder holds is used first, for line breaks and for pictures alike:
 - **Decks**: the application's face, then the font package's, then PowerPoint's measured
   widths. A font that is only installed on the computer is never used.
 - **Word**: the application's face, then the ones installed where Word looks for them.
+  Naming the system's own font folder makes all its fonts the application's, so they go first.
 - **Charts and drawings** in either, as the text around them. Workbooks take no folder: a
   column's width is measured with the font package's faces and Office's widths.
 

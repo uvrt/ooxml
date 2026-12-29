@@ -133,6 +133,7 @@ def test_the_toolbox_reaches_the_layout_and_the_worker(folder, monkeypatch):
     monkeypatch.setenv(FONT_DIRS_ENV, str(folder))
     with _box(workers=1) as from_env:
         assert all(_complete(facts) for facts in _facts(from_env))
+        assert all(_absent(facts) for facts in _facts(from_env, font_dirs=[]))
 
 
 def test_in_process_the_render_draws_with_the_folder(folder):
