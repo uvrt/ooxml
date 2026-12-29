@@ -42,9 +42,10 @@ struct Links {
     theirs: Vec<Relationship>,
 }
 
-/// Whether two entries are one link: the same type to the same target.
+/// Whether two entries are one link: the same type to the same part (however its name is spelt) or address.
 fn same_link(a: &Relationship, b: &Relationship) -> bool {
-    a.rel_type == b.rel_type && a.external == b.external && a.target == b.target
+    let target = |r: &'_ Relationship| r.target_part.as_deref().map_or_else(|| r.target.clone(), normalize);
+    a.rel_type == b.rel_type && a.external == b.external && target(a) == target(b)
 }
 
 /// How often `part`'s content names the relationship `id`.
@@ -84,11 +85,14 @@ pub fn brought(base: &Package, ours: &Package, from: &Package) -> Result<Brought
     let mut again: BTreeSet<(&str, &str)> = BTreeSet::new();
     for (rels, l) in &links {
         for e in &l.theirs {
-            let had = l.base.iter().find(|b| same_link(b, e));
-            let more = match had {
-                Some(b) => uses(from, &l.source, &e.id)? > uses(base, &l.source, &b.id)?,
-                None => true,
+            // (a part may have two entries that are one link: their uses count together)
+            let counted = |package: &Package, all: &[Relationship]| {
+                let ids = all.iter().filter(|r| same_link(r, e)).map(|r| &r.id);
+                ids.map(|id| uses(package, &l.source, id))
+                    .sum::<Result<usize, OpcError>>()
             };
+            let had = l.base.iter().any(|b| same_link(b, e));
+            let more = !had || counted(from, &l.theirs)? > counted(base, &l.base)?;
             if more {
                 again.insert((rels, &e.id));
                 if let Some(target) = &e.target_part {
@@ -114,7 +118,12 @@ pub fn brought(base: &Package, ours: &Package, from: &Package) -> Result<Brought
             let given = !same_link(b, o) || (moved && again.contains(&(rels.as_str(), o.id.as_str())));
             let gone = !l.theirs.iter().any(|t| same_link(t, b));
             let used = uses(ours, &l.source, &o.id)?;
-            if (given && used > 0) || (gone && used > uses(base, &l.source, &b.id)?) {
+            // (one no content names, a slide's layout, is ours where the base's stays out)
+            let out = l
+                .theirs
+                .iter()
+                .any(|t| same_link(t, b) && left.contains(&(rels.as_str(), t.id.as_str())));
+            if (given && (used > 0 || out)) || (gone && used > uses(base, &l.source, &b.id)?) {
                 own.insert(&o.id);
             }
         }

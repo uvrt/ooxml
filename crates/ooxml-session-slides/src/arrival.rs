@@ -42,6 +42,7 @@
 //! Must not: decide which steps are handed back (the store does, by [`Arrival::touches`]), or
 //! refuse a version because of this session's steps: the other editor's version is the truth.
 
+mod brought;
 mod comments;
 mod given;
 pub(crate) mod presentation;
@@ -381,6 +382,7 @@ impl Arrival {
                 }
             }
         }
+        let brought = self.made_room(tx, on)?;
         self.comments_apart(tx, on)?;
         let order = [
             How::Removed,
@@ -393,6 +395,9 @@ impl Arrival {
             How::Types,
         ];
         for kind in order {
+            if kind == How::Rels {
+                self.bring(tx, &brought)?;
+            }
             for (name, _) in self.parts.iter().filter(|(_, how)| *how == kind) {
                 let here = tx.doc().package().part(name);
                 let unchanged = matches!((on.part(name), here), (Some(on), Some(here)) if on.same(here));
@@ -415,6 +420,7 @@ impl Arrival {
                         tx.write(DeckChange::AppBase(self.raw.clone()))?;
                         None
                     }
+                    How::Rels if brought.links.contains_key(name) => self.relinked(&brought, name),
                     How::Presentation | How::Rels | How::Types if unchanged || here.is_none() => None,
                     How::Presentation => Some(Merge::Presentation {
                         part: name.clone(),
@@ -447,6 +453,7 @@ impl Arrival {
                 tx.write(change)?;
             }
         }
+        self.declared(tx, &brought)?;
         self.bookkeeping_landed(tx, on, &landed)?;
         self.given_landed(tx, &before, on, &landed)
     }

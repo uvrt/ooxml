@@ -254,3 +254,121 @@ fn masters_both_added_are_both_kept_theirs_first_and_adding_one_meets_nothing() 
     // a master added is not a change that meets
     assert!(presentation::changed(Some(&base), Some(&theirs)).is_empty());
 }
+
+struct Still;
+
+impl ooxml_store::Clock for Still {
+    fn monotonic(&self) -> std::time::Duration {
+        std::time::Duration::ZERO
+    }
+}
+
+const LAYOUT: &str = "ppt/slideLayouts/slideLayout1.xml";
+const PNG: (&str, &str) = ("png", "image/png");
+
+/// `package` with `part` related to the made-up picture `data` (its file found or stored); the relationship's id.
+fn showing(package: &Package, part: &str, data: &str) -> (Package, String) {
+    let data = Arc::from(format!("\u{89}PNG {data}").into_bytes());
+    let (stored, media) = ooxml_slides::pictures::with_media(package, &data, PNG).unwrap();
+    ooxml_slides::pictures::with_image_relationship(&stored, part, &media).unwrap()
+}
+
+/// `package` with the relationship `id` of `part`, which nothing names, let go, and the file only it led to.
+fn let_go(package: &Package, part: &str, id: &str) -> Package {
+    ooxml_opc::release::release(package, part, &[id.to_owned()])
+        .unwrap()
+        .package
+}
+
+/// The deck after `theirs`, made from `base`, came in on `ours`; no relationship of it leads to a missing part.
+fn taken_in(base: &Package, ours: &Package, theirs: &Package) -> Package {
+    let theirs = Package::open(Arc::from(theirs.save().unwrap()), &ooxml_base::Limits::default()).unwrap();
+    let store = Store::new(
+        DeckDoc::opened(ours.clone()),
+        ooxml_store::StoreConfig::default(),
+        Arc::new(Still),
+    );
+    let mut tx = store.begin(&Default::default());
+    let base = DeckDoc::opened(base.clone());
+    assert!(Arrival::plan(&base, theirs).prepare(&mut tx, &base).is_ok());
+    let now = tx.doc().package().clone();
+    for source in now.part_names().iter().filter_map(|n| ooxml_opc::name::rels_owner(n)) {
+        let related = now.relationships(&source).unwrap();
+        for target in related.iter().filter_map(|r| r.target_part.as_deref()) {
+            assert!(now.has_part(target), "{source} -> {target}");
+        }
+    }
+    now
+}
+
+/// The pictures `part` relates to, by their content.
+fn shown(package: &Package, part: &str) -> Vec<String> {
+    let rels = package.relationships(part).unwrap();
+    let images = rels.iter().filter(|r| r.rel_type.ends_with("/image"));
+    let read = |target: &str| package.read(target).unwrap().unwrap();
+    let mut out: Vec<String> = images
+        .map(|r| String::from_utf8_lossy(&read(r.target_part.as_deref().unwrap())).into_owned())
+        .collect();
+    out.sort();
+    out
+}
+
+/// The content of the made-up picture `name`, as [`shown`] reads it.
+fn picture(name: &str) -> String {
+    String::from_utf8_lossy(format!("\u{89}PNG {name}").as_bytes()).into_owned()
+}
+
+/// A picture theirs shows from a file taken away here comes with it.
+#[test]
+fn a_picture_of_theirs_brings_its_file() {
+    let before = shown(&opened(), SLIDE).len();
+    let (base, id) = showing(&opened(), LAYOUT, "old");
+    let gone = let_go(&base, LAYOUT, &id);
+    let theirs = showing(&base, SLIDE, "old").0;
+    let now = taken_in(&base, &gone, &theirs);
+    assert!(shown(&now, SLIDE).contains(&picture("old")));
+    assert_eq!(shown(&now, SLIDE).len(), before + 1);
+}
+
+/// The same where a picture put here since took the file's name: each place shows its own.
+#[test]
+fn a_picture_of_theirs_never_shows_one_of_ours_under_its_name() {
+    let (base, id) = showing(&opened(), LAYOUT, "old");
+    let theirs = showing(&base, SLIDE, "old").0;
+    let ours = showing(&let_go(&base, LAYOUT, &id), LAYOUT, "new").0;
+    let now = taken_in(&base, &ours, &theirs);
+    assert!(shown(&now, SLIDE).contains(&picture("old")), "{:?}", shown(&now, SLIDE));
+    assert!(shown(&now, LAYOUT).contains(&picture("new")));
+    assert!(!shown(&now, LAYOUT).contains(&picture("old")));
+}
+
+/// A picture taken away here stays away where theirs changes its part's relationships for something else.
+#[test]
+fn a_picture_taken_away_here_stays_away() {
+    let (base, id) = showing(&opened(), LAYOUT, "old");
+    let mut expected = shown(&opened(), LAYOUT);
+    expected.push(picture("beside"));
+    expected.sort();
+    let theirs = showing(&base, LAYOUT, "beside").0;
+    let now = taken_in(&base, &let_go(&base, LAYOUT, &id), &theirs);
+    assert_eq!(shown(&now, LAYOUT), expected);
+}
+
+/// A slide put on another layout here stays on it, and on that one alone, where theirs adds a picture to it.
+#[test]
+fn a_slide_keeps_the_layout_given_here() {
+    let (base, new) = ooxml_opc::write::with_copy(&opened(), LAYOUT).unwrap();
+    let rels = "ppt/slides/_rels/slide1.xml.rels";
+    let layouts = |package: &Package| -> Vec<String> {
+        let related = package.relationships(SLIDE).unwrap();
+        let found = related.iter().filter(|r| r.rel_type.ends_with("/slideLayout"));
+        found.filter_map(|r| r.target_part.clone()).collect()
+    };
+    let file = |part: &str| part.rsplit('/').next().unwrap().to_owned();
+    let text = String::from_utf8(base.read(rels).unwrap().unwrap().to_vec()).unwrap();
+    let moved = text.replace(&file(LAYOUT), &file(&new));
+    let tree = ooxml_xml::parse(moved.as_bytes(), &ooxml_xml::Limits::default()).unwrap();
+    let ours = base.with_tree(rels, tree).unwrap();
+    let now = taken_in(&base, &ours, &showing(&base, SLIDE, "theirs").0);
+    assert_eq!(layouts(&now), [new]);
+}
