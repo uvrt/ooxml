@@ -497,7 +497,7 @@ fn a_people_part_of_ours_folds_into_theirs_under_their_name() {
 }
 
 /// A one-pixel PNG of the colour `rgb`.
-fn png(rgb: [u8; 3]) -> Arc<[u8]> {
+pub fn png(rgb: [u8; 3]) -> Arc<[u8]> {
     fn chunk(out: &mut Vec<u8>, kind: &[u8], data: &[u8]) {
         out.extend_from_slice(&u32::try_from(data.len()).unwrap().to_be_bytes());
         let mut body = kind.to_vec();
