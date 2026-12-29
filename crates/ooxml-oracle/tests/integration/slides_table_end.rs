@@ -1,0 +1,291 @@
+//! `ppt_edit_table`'s `fit_rows` to an `end`, through a host, on made-up tables: where the rows end, what
+//! becomes of the text, two tables side by side, what does not fit and what then helps, and the refusals
+//! (decision table-end-2026-12-29).
+
+#![allow(clippy::unwrap_used, clippy::indexing_slicing)]
+
+use crate::slides_cell_icons::{run, said};
+use crate::slides_host::{call, session, session_with};
+use crate::slides_table_places::grid;
+use crate::slides_tiles::{ok, part, DECK};
+use ooxml_fonts::testing::repo_office_tables;
+use ooxml_host::HostSession;
+use ooxml_session_slides::SlidesFormat;
+use ooxml_tools_slides::text_minimums;
+use serde_json::{json, Value};
+
+const KEYS: &str = "Two of the nine keys were not in the box when the depot opened, and no one had written down who \
+                    took them home the evening before";
+/// On the blank slide `$s` the table `$t`, a header and four rows of 12 pt from 100 down, 640 pt wide. (KEYS
+/// stands for the text above.)
+const TABLE: &str = r#"
+    ppt_add_slide {"layout": "Blank", "ref": "s"}
+    ppt_add_table {"slide": "$s", "box": {"x": 40, "y": 100, "w": 640, "h": 0}, "size": 12, "ref": "t",
+     "data": [["Point", "What we saw", "What we do"], ["Keys", "KEYS", "Write each key down when it leaves"],
+      ["Lamps", "All lamps work", "None"],
+      ["Doors", "The north door closes slowly in cold weather and stays open for about a minute",
+       "Oil the hinge before winter, then look again in March"],
+      ["Bins", "Emptied late on Mondays", "Ask for an earlier round"]]}"#;
+
+/// `s` after the calls `calls`.
+fn after(s: HostSession, calls: &str) -> HostSession {
+    run(&s, &calls.replace("KEYS", KEYS));
+    s
+}
+
+fn one() -> HostSession {
+    after(session(DECK), TABLE)
+}
+
+/// `ppt_edit_table` with `given`: `fit_rows`, on `$t`, where that says no other action or table.
+fn edit(s: &HostSession, given: &str) -> Value {
+    let mut arguments = json!({"doc": "d1", "action": "fit_rows", "target": "$t"});
+    let given: Value = serde_json::from_str(given).unwrap();
+    arguments
+        .as_object_mut()
+        .unwrap()
+        .extend(given.as_object().unwrap().clone());
+    call(s, "ppt_edit_table", arguments)
+}
+
+fn numbers(value: &Value) -> Vec<f64> {
+    value.as_array().unwrap().iter().map(|n| n.as_f64().unwrap()).collect()
+}
+
+/// Where the rows of the `nth` table begin and the last ends, which `told`, the heights of a reply, are to a
+/// tenth of a point.
+fn drawn(s: &HostSession, nth: usize, told: &Value) -> Vec<f64> {
+    let rows = numbers(&grid(s, nth)["row_y"]);
+    let heights: Vec<f64> = rows.windows(2).map(|pair| pair[1] - pair[0]).collect();
+    let told = numbers(told);
+    let alike = told
+        .iter()
+        .zip(&heights)
+        .all(|(told, drawn)| (told - drawn).abs() < 0.06);
+    assert!(told.len() == heights.len() && alike, "{told:?} {heights:?}");
+    rows
+}
+
+#[test]
+fn a_table_ends_where_it_is_asked_to() {
+    let s = one();
+    let told = edit(&s, r#"{"end": 354}"#);
+    // the heights, the end and the text, and nothing more of the table
+    let data = json!({"heights": [21.6, 64.8, 55.9, 55.9, 55.9], "end": 354.0, "text": "12 pt, unchanged"});
+    assert_eq!((&told["data"], &told["warnings"]), (&data, &json!([])));
+    let rows = drawn(&s, 0, &data["heights"]);
+    assert_eq!((rows[0], rows[5]), (100.0, 354.0));
+    // equal rows are a design, not rows that lost their text: here, and in a check
+    assert_eq!(said(&told, "/checks/row_slack"), &Value::Null);
+    let check = run(&s, r#"check {"slides": ["$s"]}"#);
+    assert_eq!(said(&check, "/data/row_slack"), &Value::Null);
+    // asked again, in the words an agent may choose too, it has nothing to do
+    for (words, note) in [
+        (r#"{"end": 354}"#, ""),
+        (r#"{"bottom": 354}"#, "bottom read as end"),
+        (r#"{"end": 354, "action": "set_heights"}"#, "read as fit_rows"),
+    ] {
+        let again = edit(&s, words);
+        assert_eq!((&again["data"], &again["changed"]), (&data, &json!([])), "{words}");
+        assert_eq!(again["version"], told["version"], "{words}");
+        let said = said(&again, "/warnings/0").as_str().unwrap_or_default();
+        assert!(said.contains(note) && said.is_empty() == note.is_empty(), "{said}");
+    }
+}
+
+#[test]
+fn text_gets_smaller_as_little_as_it_must_and_one_undo_takes_all_of_it_back() {
+    let s = one();
+    let before = (grid(&s, 0), part(&s, "slides/slide"));
+    let told = edit(&s, r#"{"end": 262}"#);
+    let data = json!({"heights": [19.8, 57.6, 26.1, 32.4, 26.1], "end": 262.0, "text": "10.5 pt, 1.5 smaller"});
+    assert_eq!(told["data"], data);
+    drawn(&s, 0, &data["heights"]);
+    assert!(part(&s, "slides/slide").contains(r#"sz="1050""#));
+    run(&s, "undo {}");
+    assert!(
+        (grid(&s, 0), part(&s, "slides/slide")) == before,
+        "heights and sizes in one step"
+    );
+    // a larger end later gives the rows room; the text does not grow
+    edit(&s, r#"{"end": 262}"#);
+    assert_eq!(said(&edit(&s, r#"{"end": 354}"#), "/data/text"), "10.5 pt, unchanged");
+}
+
+#[test]
+fn several_sizes_go_down_together_with_the_space_around_them() {
+    let s = one();
+    let sizes = r#"
+    ppt_format_text {"items": [{"target": "$t/row0", "size": 14}, {"target": "$t/cell2,1", "size": 7},
+     {"target": "$t/col2", "size": 11, "space_after": 6}]}"#;
+    run(&s, sizes);
+    let told = edit(&s, r#"{"end": 260}"#);
+    let text = said(&told, "/data/text").as_str().unwrap();
+    assert_eq!(text, "12.5, 10.5, 9.5 and 7 pt, up to 1.5 smaller");
+    drawn(&s, 0, &told["data"]["heights"]);
+    assert!(part(&s, "slides/slide4").contains(r#"<a:spcAft><a:spcPts val="518"/>"#));
+}
+
+/// With an application's least size of 10 pt for tables.
+#[test]
+fn what_does_not_fit_says_by_how_much_and_what_to_shorten() {
+    let format = SlidesFormat {
+        min_text_size: text_minimums(&json!({"table": 10})).unwrap(),
+        ..SlidesFormat::new(repo_office_tables())
+    };
+    let s = after(session_with(DECK, format), TABLE);
+    let told = edit(&s, r#"{"end": 225}"#);
+    let mut data = told["data"].clone();
+    let note = data.as_object_mut().unwrap().remove("note").unwrap();
+    assert_eq!(
+        data,
+        json!({"heights": [19.2, 43.2, 19.2, 31.2, 19.2], "end": 232.0, "past": 7.0,
+            "text": "10 pt, 2 smaller, the smallest allowed"})
+    );
+    assert_eq!(said(&told, "/checks/small_text"), &Value::Null);
+    // what the note says to do does it
+    let cut = note.as_str().unwrap().strip_prefix("shorten cell1,1 by ").unwrap();
+    let cut: usize = cut
+        .strip_suffix(" characters, or give end 232")
+        .unwrap()
+        .parse()
+        .unwrap();
+    let kept: String = KEYS.chars().take(KEYS.chars().count() - cut).collect();
+    ok(
+        &s,
+        "ppt_set_text",
+        json!({"doc": "d1", "items": [{"target": "$t/cell1,1", "text": kept}]}),
+    );
+    let shorter = edit(&s, r#"{"end": 225}"#);
+    assert_eq!(
+        (said(&shorter, "/data/end"), said(&shorter, "/data/past")),
+        (&json!(225.0), &Value::Null)
+    );
+}
+
+/// One row that needs more than all the room there is: nothing the others do can help.
+#[test]
+fn a_row_taller_than_the_whole_room_is_told() {
+    let table = r#"
+    ppt_add_slide {"layout": "Blank", "ref": "s"}
+    ppt_add_table {"slide": "$s", "box": {"x": 40, "y": 100, "w": 200, "h": 0}, "size": 12, "ref": "t",
+     "data": [["Point", "What we saw"], ["Keys", "KEYS KEYS KEYS KEYS KEYS KEYS"], ["Lamps", "All lamps work"]]}"#;
+    let s = after(session(DECK), table);
+    let told = edit(&s, r#"{"end": 180}"#);
+    let data = &told["data"];
+    assert!(
+        numbers(&data["heights"])[1] > 80.0 && data["past"].as_f64().unwrap() > 0.0,
+        "{data}"
+    );
+    assert_eq!(data["text"], json!("8 pt, 4 smaller, the smallest allowed"));
+    assert!(
+        data["note"].as_str().unwrap().starts_with("shorten cell1,1 by"),
+        "{data}"
+    );
+    drawn(&s, 0, &data["heights"]);
+}
+
+/// A cell merged over two rows needs no more than they have together.
+#[test]
+fn a_cell_merged_over_rows_has_the_room_of_both() {
+    let s = one();
+    edit(&s, r#"{"action": "merge", "span": {"row": 1, "col": 1, "to_row": 2}}"#);
+    let told = edit(&s, r#"{"end": 354}"#);
+    // its text (four lines, and one of the other cell) needs less than its two rows have
+    assert_eq!(told["data"]["heights"], json!([21.6, 58.1, 58.1, 58.1, 58.1]));
+    drawn(&s, 0, &told["data"]["heights"]);
+    let tight = edit(&s, r#"{"end": 230}"#);
+    assert_eq!(said(&tight, "/data/past"), &Value::Null, "{tight:#}");
+    assert_eq!(drawn(&s, 0, &tight["data"]["heights"])[5], 230.0);
+}
+
+#[test]
+fn tables_side_by_side_get_the_same_rows_and_one_text_size() {
+    let other = r#"
+    ppt_edit_table {"target": "$t", "action": "set_widths", "sizes": [70, 210, 140]}
+    ppt_add_table {"slide": "$s", "box": {"x": 480, "y": 100, "w": 200, "h": 0}, "size": 11, "ref": "u",
+     "data": [["Point", "Cost"], ["Keys", "12"], ["Lamps", "0"], ["Doors", "KEYS"], ["Bins", "4"]]}"#;
+    let s = after(one(), other);
+    let told = edit(&s, r#"{"targets": ["$t", "$u"], "action": "fit_rows", "end": 460}"#);
+    let data = &told["data"];
+    assert_eq!(
+        (&data["tables"], &data["end"]),
+        (&json!([left, right]), &json!(460.0)),
+        "{data}"
+    );
+    // the larger text is made the smaller one's size
+    assert_eq!(
+        data["text"],
+        json!(format!("{left}: 11 pt, 1 smaller; {right}: 11 pt, unchanged"))
+    );
+    assert_eq!(drawn(&s, 0, &data["heights"]), drawn(&s, 1, &data["heights"]));
+    // without an end: each row as tall as the taller of the two texts, which stay as they are
+    let same = edit(&s, r#"{"targets": ["$u"]}"#);
+    assert_eq!(
+        (said(&same, "/data/end"), said(&same, "/data/text")),
+        (&Value::Null, &Value::Null)
+    );
+    assert_eq!(
+        drawn(&s, 0, &same["data"]["heights"]),
+        drawn(&s, 1, &same["data"]["heights"])
+    );
+    // of another number of rows: refused, with a call for one of them
+    edit(&s, r#"{"target": "$u", "action": "delete_row", "index": 4}"#);
+    let refused = edit(&s, r#"{"targets": ["$u"], "end": 460}"#)["error"].clone();
+    assert!(
+        refused["message"].as_str().unwrap().contains("have 5 and 4 rows"),
+        "{refused}"
+    );
+    ok(&s, "ppt_edit_table", refused["try_call"]["arguments"].clone());
+}
+
+#[test]
+fn only_the_rows_named_share_the_room() {
+    let s = one();
+    let told = edit(&s, r#"{"end": 354, "rows": [2, 4]}"#);
+    assert_eq!(told["data"]["heights"], json!([21.6, 64.8, 58.6, 50.4, 58.6]));
+    drawn(&s, 0, &told["data"]["heights"]);
+    // they cannot make the room the others keep: refused, with the call that can
+    edit(&s, r#"{"action": "set_heights", "rows": [1], "sizes": [240]}"#);
+    let refused = edit(&s, r#"{"end": 354, "rows": [2, 4]}"#);
+    assert_eq!(said(&refused, "/error/field"), "rows", "{refused:#}");
+    let done = ok(&s, "ppt_edit_table", refused["error"]["try_call"]["arguments"].clone());
+    assert_eq!(done["data"]["end"], json!(354.0));
+}
+
+#[test]
+fn a_call_that_cannot_be_is_refused_with_one_that_can() {
+    let s = one();
+    for (given, field) in [
+        (r#"{"end": 90}"#, "end"),
+        (r#"{"end": 354, "rows": [9]}"#, "rows"),
+        (r#"{"end": 354, "target": ""}"#, "target"),
+        (
+            r#"{"targets": ["256.2"], "action": "set_flags", "flags": {"last_row": true}}"#,
+            "targets",
+        ),
+    ] {
+        let refused = edit(&s, given);
+        assert_eq!(said(&refused, "/error/field"), field, "{refused:#}");
+    }
+    let above = edit(&s, r#"{"end": 90}"#)["error"].clone();
+    assert!(
+        above["try_call"]["arguments"]["end"].as_f64().unwrap() > 100.0,
+        "{above}"
+    );
+    // an end another action has no use for is told
+    let told = edit(
+        &s,
+        r#"{"action": "set_flags", "flags": {"last_row": true}, "end": 354}"#,
+    );
+    let warning = said(&told, "/warnings/0").as_str().unwrap();
+    assert!(
+        warning.starts_with("end is for fit_rows; set_flags ignored it"),
+        "{warning}"
+    );
+    // turned, no y is its last row's end; the call it is told turns it back
+    run(&s, r#"ppt_set_shape {"items": [{"targets": ["$t"], "rotation": 30}]}"#);
+    let turned = edit(&s, r#"{"end": 354}"#)["error"].clone();
+    ok(&s, "ppt_set_shape", turned["try_call"]["arguments"].clone());
+    assert_eq!(edit(&s, r#"{"end": 354}"#)["ok"], json!(true));
+}

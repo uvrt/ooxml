@@ -4,9 +4,9 @@
 //! spells them on the grid ([`regions`], [`region_at`], [`Merged`]); a cell's text, and the labels of its
 //! first column and header row; and the changes that size it -- a column's width
 //! ([`set_column_width`]), rows' heights ([`set_row_heights`]), every cell's text size
-//! ([`set_text_size`]); its look ([`format`]: style id, flags, cells' fill and borders); and
-//! its structure ([`structure`]: rows and columns inserted and deleted, cells merged and split);
-//! and the ids that name its rows and columns ([`grid_ids`]).
+//! ([`set_text_size`]), or each run its own ([`resize_texts`]); its look ([`format`]: style id,
+//! flags, cells' fill and borders); and its structure ([`structure`]: rows and columns inserted and
+//! deleted, cells merged and split); and the ids that name its rows and columns ([`grid_ids`]).
 //!
 //! Must not: lay a row out (a row's height as drawn is the layout's), find the frame that
 //! holds the table, or stamp ids.
@@ -16,7 +16,9 @@ pub mod grid_ids;
 pub mod structure;
 
 use ooxml_base::pystr::py_int;
+use ooxml_drawingml::drawable::Table;
 use ooxml_drawingml::read::text::paragraph_text;
+use ooxml_drawingml::text_format::{cell_body, paragraph_places, size_paragraph};
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{attr, child, children, local};
 use ooxml_xml::Element;
@@ -336,6 +338,29 @@ pub fn set_text_size(table: &mut Owned, size: u32) {
                 }
                 if let Some(end) = paragraph.child("endParaRPr") {
                     end.set_attr("sz", &value);
+                }
+            }
+        }
+    }
+}
+
+/// `table`, whose cells' texts are `was`'s, given the sizes and the spacing they have in `now`
+/// ([`size_paragraph`]).
+pub fn resize_texts(table: &mut Owned, was: &Table, now: &Table) {
+    for ((at, was), now) in table.places("tr").into_iter().zip(&was.rows).zip(&now.rows) {
+        let Some(row) = table.at(at) else { continue };
+        for ((at, was), now) in row.places("tc").into_iter().zip(&was.cells).zip(&now.cells) {
+            let (Some(was), Some(now)) = (&was.text, &now.text) else {
+                continue;
+            };
+            let cell = row.at(at).filter(|_| was != now);
+            let Some(body) = cell.and_then(|cell| cell_body(cell, false)) else {
+                continue;
+            };
+            let paragraphs = was.paragraphs.iter().zip(&now.paragraphs);
+            for (at, (was, now)) in paragraph_places(body).into_iter().zip(paragraphs) {
+                if let Some(paragraph) = body.at(at) {
+                    size_paragraph(paragraph, was, now);
                 }
             }
         }

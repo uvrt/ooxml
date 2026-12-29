@@ -643,6 +643,10 @@ id = "table-cell-default-text-2026-12-25"
 reason = "a table cell's text takes nothing of the presentation's defaultTextStyle, its paragraph properties neither, with a table style or none, with the master's otherStyle or none; where nothing else states them it is 18 pt, in the theme's body face and text colour (powerpoint/observations/text-superscript.json, cells), where 0.3.10 ended its chain with defaultTextStyle. Not changed, seen beside it: a cell without a table style takes neither the face nor the colour otherStyle states, ours both; round 79, lane r79-super, main's ruling"
 
 [[decision]]
+id = "table-end-2026-12-29"
+reason = "ppt_edit_table fit_rows takes end, the y on the slide where the last row ends: the header keeps its text's height, the other rows are alike but for one whose text needs more; text that does not fit is made smaller by half points, all of it by as much, with the space around its paragraphs in points, never below the application's least size for tables (8 pt without one) and never larger than it was: the file does not say what it was. A cell without text then takes no more than a line of its row's. targets: tables side by side, alike in top and number of rows, get the same rows and one text size. The reply tells the heights, the end and the text, and of a table still too tall by how much and what to shorten. row_slack takes rows made alike for a design (a tight header, one height, no row that needs just that height: those were copied from it), or check would undo it (round 84; main's OK 2026-12-29)"
+
+[[decision]]
 id = "table-merged-width-2026-12-26"
 reason = "the text of a table cell merged over columns is wrapped and drawn in the width of those columns together, as PowerPoint does (powerpoint/observations/table-row-heights.json: merged-narrow-first, merged-wide-first, merged-inside, merged-even; probes/table_row_heights_probe.py), where 0.3.10 took the first column's width times the number of columns; a row's height, its lines and what check and fit_rows say of it follow; round 80, lane r80-room, main's ruling"
 

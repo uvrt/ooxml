@@ -8,10 +8,10 @@
 //! frame kept in step with the grid (a row's height as drawn, through the layout; a column's
 //! width), and the table as the reply reads it.
 //!
-//! Its look and sizes too: `set_widths` and `set_heights` (each column or row given its size,
-//! the frame following), `fit_rows` (rows set to their text's height, the rows changed
-//! listed), `format_cells` (fill and borders, `ooxml_slides::table::format`), `set_style` and
-//! `set_flags`.
+//! Its look and sizes too: `set_widths` and `set_heights` (each column or row given its size, the frame
+//! following), `fit_rows` (rows set to their text's height, the rows changed listed; with an `end` it is
+//! `super::fit_end`'s), `format_cells` (fill and borders, `ooxml_slides::table::format`), `set_style`
+//! and `set_flags`.
 //!
 //! `set_cells` from a source too (`from`, `super::from`): the block written from a row, the
 //! table's record that of the block. A slide's number by reference in a cell's text (T5),
@@ -22,7 +22,7 @@
 
 use super::add_table::again_without;
 use super::from::{again, block, fits, Block};
-use super::{set_frame_extent, style_id, table_in, table_json, with_table};
+use super::{fit_end, set_frame_extent, style_id, table_in, table_json, with_table};
 use crate::args::{EditTable, EditTableAction, EditTableCells, EditTableSide};
 use crate::call::DeckCall;
 use crate::checks::room::row_changes;
@@ -56,7 +56,12 @@ const WHERE: &str = "tools-slides:edit_table";
 
 /// `ppt_edit_table`.
 pub fn edit_table(args: &EditTable, call: &DeckCall<'_>) -> ToolResult {
-    let found = match found_table(call.deck, &args.target) {
+    let target = match fit_end::tables(args, call) {
+        Ok(tables) if fit_end::is_for(args, &tables) => return fit_end::fit_end(args, &tables, call),
+        Ok(tables) => tables.into_iter().next().unwrap_or_default(),
+        Err(error) => return ToolResult::failed(error),
+    };
+    let found = match found_table(call.deck, &target) {
         Ok(found) => found,
         Err(error) => return ToolResult::failed(error),
     };
@@ -81,6 +86,7 @@ pub fn edit_table(args: &EditTable, call: &DeckCall<'_>) -> ToolResult {
     };
     let edit = EditTableEdit {
         args,
+        target: &target,
         written: call.written,
         found: &found,
         measuring: call.measuring(),
@@ -121,6 +127,7 @@ pub fn edit_table(args: &EditTable, call: &DeckCall<'_>) -> ToolResult {
             args.action.as_str()
         ));
     }
+    done.warnings.extend(fit_end::ignored(args));
     ToolResult::done(done)
 }
 
@@ -134,7 +141,7 @@ fn address(found: &Found) -> String {
 /// # Errors
 /// 0.1's: the shape not found; a shape that holds no table, `invalid_arguments` at `target`
 /// offering the sheet's graphic frames.
-fn found_table(deck: &Deck, target: &str) -> Result<Found, ToolError> {
+pub(super) fn found_table(deck: &Deck, target: &str) -> Result<Found, ToolError> {
     let found = shape_at(deck, target, "target")?;
     let element = found.element(deck);
     if element.as_deref().and_then(table_of).is_some() {
@@ -160,7 +167,7 @@ fn found_table(deck: &Deck, target: &str) -> Result<Found, ToolError> {
 ///
 /// # Errors
 /// As 0.1 refuses them; the waiting forms as not supported.
-fn forms(args: &EditTable, call: &DeckCall<'_>) -> Result<(), ToolError> {
+pub(super) fn forms(args: &EditTable, call: &DeckCall<'_>) -> Result<(), ToolError> {
     let action = args.action;
     if args.from_.is_some() {
         if action != EditTableAction::SetCells {
@@ -218,6 +225,7 @@ fn index(value: i64) -> usize {
 /// The edit: the action taken, the records followed, the table read.
 struct EditTableEdit<'a> {
     args: &'a EditTable,
+    target: &'a str,
     /// The values the host wrote into the cells' text by reference.
     written: &'a [Written],
     /// The table: as the call found it, then as each prepare finds it again on the version
@@ -240,7 +248,7 @@ impl DeckEdit for EditTableEdit<'_> {
     }
 
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
-        let found = found_table(working.deck(), &self.args.target)?;
+        let found = found_table(working.deck(), self.target)?;
         let this = EditTableEdit {
             found: &found,
             retry: self.retry.clone(),
@@ -661,25 +669,7 @@ impl EditTableEdit<'_> {
         address: &str,
     ) -> Result<Acted, ToolError> {
         let found = self.found;
-        let (count, _) = self.table_size(working)?;
-        let rows: Option<Vec<usize>> = match &self.args.rows {
-            Some(rows) => {
-                if let Some(row) = rows.iter().map(|r| index(*r)).find(|r| *r >= count) {
-                    return Err(ToolError::refusal(
-                        Refusal::NotFound,
-                        format!(
-                            "no row {row}; the table has {count} (rows 0-{})",
-                            count.saturating_sub(1)
-                        ),
-                        WayOut::one(json!({"rows": count})),
-                    )
-                    .at("rows"));
-                }
-                // [] as strict mode fills it: every row
-                (!rows.is_empty()).then(|| rows.iter().map(|r| index(*r)).collect())
-            }
-            None => None,
-        };
+        let rows = named_rows(self.args, self.table_size(working)?.0)?;
         if !matches!(found.sheet, Sheet::Slide(_)) {
             return Err(waiting_form(
                 "ppt_edit_table",
@@ -969,8 +959,27 @@ fn cell_of(
 /// At most this many rows listed in a `fit_rows` reply; `rows_left_out` counts the rest.
 const FIT_LISTED: usize = 40;
 
+/// The rows `fit_rows` is given, of a table of `count`: `None` for every row (`[]`, as strict mode fills
+/// it, too).
+///
+/// # Errors
+/// A row the table does not have.
+pub(super) fn named_rows(args: &EditTable, count: usize) -> Result<Option<Vec<usize>>, ToolError> {
+    let rows: Vec<usize> = args.rows.iter().flatten().map(|row| index(*row)).collect();
+    if let Some(row) = rows.iter().find(|row| **row >= count) {
+        let last = count.saturating_sub(1);
+        return Err(ToolError::refusal(
+            Refusal::NotFound,
+            format!("no row {row}; the table has {count} (rows 0-{last})"),
+            WayOut::one(json!({"rows": count})),
+        )
+        .at("rows"));
+    }
+    Ok((!rows.is_empty()).then_some(rows))
+}
+
 /// A frame's stored height (`p:xfrm/a:ext@cy`), EMU; 0 where it states none.
-fn frame_height(frame: &ooxml_xml::Element) -> i64 {
+pub(super) fn frame_height(frame: &ooxml_xml::Element) -> i64 {
     ooxml_xml::view::child(frame, "xfrm")
         .and_then(|x| ooxml_xml::view::child(x, "ext"))
         .and_then(|e| ooxml_xml::view::attr(e, "cy"))
