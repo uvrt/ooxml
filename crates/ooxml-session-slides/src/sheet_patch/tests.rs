@@ -140,10 +140,16 @@ fn an_icon_put_in_a_cell_or_taken_out_of_it_writes_its_tables_key() {
         sheet(Some(icon(9, false)), "a"),
         sheet(Some(icon(9, true)), "a"),
     );
-    let put = vec![shape_key("4"), shape_key("9"), DeckKey::Sheet(PART.into())];
+    let ties = DeckKey::Tied(PART.into());
+    let put = vec![
+        shape_key("4"),
+        shape_key("9"),
+        DeckKey::Sheet(PART.into()),
+        ties.clone(),
+    ];
     assert_eq!(writes(&none, &tied), put);
     assert_eq!(writes(&tied, &none), put);
-    assert_eq!(writes(&loose, &tied), [shape_key("4"), shape_key("9")]);
+    assert_eq!(writes(&loose, &tied), [shape_key("4"), shape_key("9"), ties]);
     // no other shape does, nor the icon where it stays tied
     assert_eq!(writes(&none, &loose), [shape_key("9"), DeckKey::Sheet(PART.into())]);
     assert_eq!(writes(&tied, &sheet(Some(icon(9, true)), "b")), [shape_key("5")]);

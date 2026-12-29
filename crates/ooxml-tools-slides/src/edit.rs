@@ -126,6 +126,9 @@ pub struct Reads {
     /// shape: which shapes the shape tree holds, their ids and order (a new shape's id drawn,
     /// its place at the end), not what is in each.
     pub members: BTreeSet<String>,
+    /// The slides an edit of their design looked for icons tied to a table's cell on: which there are,
+    /// and nothing else of the slide ([`crate::shapes::bonded`]).
+    pub tied: BTreeSet<String>,
     /// Parts the edit decided nothing (else) relates to (a part reaped, a slide removed):
     /// the commit depends on every relationship to each (the session's
     /// `DeckKey::Referenced`).

@@ -960,6 +960,25 @@ fn an_own_undo_taken_out_comes_back_unless_what_it_changed_changed_since() {
     assert!(message.contains("cannot come back"), "{message}");
 }
 
+/// A writer's change of a table stays its own to take back after another writer added a layout: that
+/// lays out no slide otherwise.
+#[test]
+fn a_table_edit_is_undone_beside_a_layout_added_later() {
+    let shared = session();
+    let doc = shared.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();
+    let d = doc.to_string();
+    let call = |writer: &str, name: &str, arguments: Value| {
+        let reply = Value::Object(shared.call(name, arguments, &context(writer)).to_json());
+        assert_eq!(reply["ok"], Value::Bool(true), "{name}: {reply}");
+    };
+    let cell = serde_json::json!([{"row": 1, "col": 1, "text": "Plan"}]);
+    let edit = serde_json::json!({"doc": d, "target": "256.5", "action": "set_cells", "cells": cell});
+    call("a", "ppt_edit_table", edit);
+    let layout = serde_json::json!({"doc": d, "action": "add_layout", "text": "Wide"});
+    call("b", "ppt_edit_master", layout);
+    call("a", "undo", serde_json::json!({"doc": d}));
+}
+
 #[test]
 fn writers_on_one_deck_equal_their_serial_order() {
     for seed in [31u64, 32] {

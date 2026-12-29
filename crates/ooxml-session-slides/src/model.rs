@@ -67,6 +67,11 @@ pub enum DeckKey {
     /// did too (a release reaping a part, a slide removed). Derived, as
     /// [`DeckKey::Content`] is.
     Referenced(String),
+    /// Which shapes of a slide are tied to the cells of its tables (`ooxml_slides::cell_bond`): written
+    /// by a patch that ties or unties one; read by an edit of the slide's design, which moves those
+    /// there are along with their rows, and reads nothing else of a slide that has none. Derived, so
+    /// two that each tie one neither conflict nor entangle.
+    Tied(String),
     /// Which parts are named with an extension (lower case): written by every change that
     /// puts, removes, restores or takes in a part so named (theirs, an undo's or another
     /// editor's included); read by an edit that decided whether the extension's `Default` is
@@ -90,9 +95,11 @@ impl DeckKey {
     #[must_use]
     pub fn part(&self) -> Option<&str> {
         match self {
-            DeckKey::Part(part) | DeckKey::Sheet(part) | DeckKey::Content(part) | DeckKey::Shape { part, .. } => {
-                Some(part)
-            }
+            DeckKey::Part(part)
+            | DeckKey::Sheet(part)
+            | DeckKey::Content(part)
+            | DeckKey::Tied(part)
+            | DeckKey::Shape { part, .. } => Some(part),
             DeckKey::Seen(_)
             | DeckKey::SlideIds
             | DeckKey::Referenced(_)
@@ -450,6 +457,11 @@ impl DocModel for DeckDoc {
                     }
                 }
                 DeckKey::Part(part) | DeckKey::Sheet(part) | DeckKey::Content(part) => parts.push(part.clone()),
+                DeckKey::Tied(part) => {
+                    if ties(self.package(), part) != ties(other.package(), part) {
+                        return false;
+                    }
+                }
                 DeckKey::Referenced(part) => {
                     let sources = |package: &Package| ooxml_opc::release::relationship_sources(package, part);
                     if sources(self.package()) != sources(other.package()) {
@@ -525,7 +537,12 @@ impl DocModel for DeckDoc {
     fn derived(key: &DeckKey) -> bool {
         matches!(
             key,
-            DeckKey::Content(_) | DeckKey::Referenced(_) | DeckKey::Named(_) | DeckKey::NamedGone(_) | DeckKey::Tags
+            DeckKey::Content(_)
+                | DeckKey::Referenced(_)
+                | DeckKey::Tied(_)
+                | DeckKey::Named(_)
+                | DeckKey::NamedGone(_)
+                | DeckKey::Tags
         )
     }
 
@@ -571,6 +588,14 @@ fn named(package: &Package, extension: &str) -> Vec<String> {
         .into_iter()
         .filter(|p| ooxml_opc::release::extension_of(p).as_deref() == Some(extension))
         .collect()
+}
+
+/// The cells `part`'s shapes are tied to, by table, row and column ([`DeckKey::Tied`]).
+fn ties(package: &Package, part: &str) -> Vec<(u64, u64, u64)> {
+    let tree = package.tree(part).ok().flatten();
+    let bonds = tree.map(|tree| ooxml_slides::cell_bond::bonds_on(tree.root()));
+    let cell = |bond: ooxml_slides::cell_bond::CellBond| (bond.table, bond.row, bond.column);
+    bonds.into_iter().flatten().map(cell).collect()
 }
 
 /// Whether `part` is a tags part ([`DeckKey::Tags`]), or a tags part's relationships.

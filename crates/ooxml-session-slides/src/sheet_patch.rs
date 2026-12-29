@@ -13,7 +13,8 @@
 //!
 //! An icon tied to a table's cell (`ooxml_slides::cell_bond`), put in, taken out or tied otherwise,
 //! writes the table's key too: an edit of that table, which moves its icons along, meets one it did
-//! not see, and no edit of another shape does.
+//! not see, and no edit of another shape does. It writes [`DeckKey::Tied`] for an edit of the slide's
+//! design, which does the same for every table.
 //!
 //! A part whose change cannot be told by member (no shape tree, its root's head changed, a
 //! changed member without a durable local id: none, or one made of a path) is `None`: the
@@ -99,6 +100,13 @@ fn tree_patches(part: &str, before: &Members, after: &Members) -> Option<Vec<Key
         part: part.to_owned(),
         local,
     };
+    // (an icon tied to these tables, or to them no longer)
+    let tie_keys = |tables: BTreeSet<String>| {
+        let ties = (!tables.is_empty()).then(|| DeckKey::Tied(part.to_owned()));
+        ties.into_iter()
+            .chain(tables.into_iter().map(&shape))
+            .collect::<Vec<_>>()
+    };
     let mut out = Vec::new();
     let mut ends = (old.len(), new.len());
     // each pair, last first, then the start: the run between it and the pair after it spliced
@@ -109,7 +117,7 @@ fn tree_patches(part: &str, before: &Members, after: &Members) -> Option<Vec<Key
             let mut keys = vec![DeckKey::Sheet(part.to_owned())];
             let tied = (run_old.clone().map(|k| before.tied(old.get(k))))
                 .chain(run_new.clone().map(|k| after.tied(new.get(k))));
-            keys.extend(tied.flatten().map(&shape));
+            keys.extend(tie_keys(tied.flatten().collect()));
             for tok in run_old
                 .clone()
                 .map(|k| token(before, k))
@@ -135,8 +143,8 @@ fn tree_patches(part: &str, before: &Members, after: &Members) -> Option<Vec<Key
         {
             if !Arc::ptr_eq(x, y) && x != y {
                 let (was, is) = (before.tied(old.get(i)), after.tied(new.get(j)));
-                let tied = (was != is).then(|| was.union(&is).cloned().collect::<Vec<_>>());
-                let keys: Vec<DeckKey> = tied.into_iter().flatten().chain([local]).map(shape).collect();
+                let tied = if was == is { BTreeSet::new() } else { &was | &is };
+                let keys: Vec<DeckKey> = tie_keys(tied).into_iter().chain([shape(local)]).collect();
                 let patches = inside(x, y, &before.path, i).into_iter();
                 out.extend(patches.map(|patch| (patch, keys.clone())));
             }

@@ -171,9 +171,16 @@ fn record_in(extension: &Element) -> Option<&Element> {
 /// Whether any shape on the sheet `root` has a bond, in a group too.
 #[must_use]
 pub fn any_bond(root: &Element) -> bool {
-    child(root, "cSld")
-        .and_then(|common| child(common, "spTree"))
-        .is_some_and(|tree| tree.child_elements().any(|shape| !bonds_in(shape).is_empty()))
+    let tree = child(root, "cSld").and_then(|common| child(common, "spTree"));
+    tree.is_some_and(|tree| tree.child_elements().any(|shape| !bonds_in(shape).is_empty()))
+}
+
+/// The bonds on the sheet `root`, in document order.
+#[must_use]
+pub fn bonds_on(root: &Element) -> Vec<CellBond> {
+    let tree = child(root, "cSld").and_then(|common| child(common, "spTree"));
+    let shapes = tree.into_iter().flat_map(|tree| tree.child_elements());
+    shapes.flat_map(|shape| bonds_in(shape)).collect()
 }
 
 /// The bond of `shape` and those of the shapes in it, where it is a group.

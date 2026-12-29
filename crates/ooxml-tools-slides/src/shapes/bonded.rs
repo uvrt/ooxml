@@ -190,6 +190,10 @@ pub(crate) fn follow(working: &mut Working, measuring: Measuring<'_>) -> Result<
         let Some(tree) = was.map_or_else(|| working.peek(part), |was| Ok(Some(was)))? else {
             continue;
         };
+        if touched.anew && !new {
+            // (an icon tied beside the edit is one it did not see)
+            working.reads_tied(part);
+        }
         if any_bond(tree.root()) {
             let deck = working.deck_now()?;
             let before = if new { deck.clone() } else { working.deck().clone() };
@@ -204,14 +208,6 @@ pub(crate) fn follow(working: &mut Working, measuring: Measuring<'_>) -> Result<
             if let (Some(was), Some(now)) = (was, now) {
                 let edited = Edited { was, now, measuring };
                 told.extend(edited.follow(working, (new, touched.anew))?);
-            }
-        } else if touched.anew && !new {
-            // (an icon tied to one of its tables beside the edit is one it did not see)
-            let shapes = Shapes::of(working.deck(), part);
-            let shapes = shapes.iter().flat_map(Shapes::shapes);
-            let tables = shapes.filter(|shape| table_of(shape.element).is_some());
-            for table in tables.filter_map(|shape| shape.local).collect::<Vec<_>>() {
-                working.reads_alone(part, &table);
             }
         }
     }

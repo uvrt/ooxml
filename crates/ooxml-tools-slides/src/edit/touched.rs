@@ -9,8 +9,10 @@ use super::{Content, Working};
 use ooxml_opc::name::normalize;
 use ooxml_slides::{PartKind, SlideEntry};
 use ooxml_tools::ToolError;
-use ooxml_xml::Tree;
+use ooxml_xml::view::local;
+use ooxml_xml::{Element, Tree};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// A slide an edit may have changed the tables of.
 pub(crate) struct Touched {
@@ -27,7 +29,7 @@ impl Working {
     /// # Errors
     /// As [`Working::deck_now`].
     pub(crate) fn slides_touched(&self) -> Result<Vec<Touched>, ToolError> {
-        let wrote = |part: &str| self.written.iter().any(|(name, _)| name == part);
+        let wrote = |part: &str| self.written.iter().any(|(name, _)| name == part) && !self.only_listed(part);
         let slides = |part: &str| self.deck.kind_of(part) == Some(PartKind::Slide);
         // (as a rule an edit writes slides alone)
         let others = self.written.iter().any(|(part, _)| !slides(part));
@@ -62,6 +64,23 @@ impl Working {
         Ok(touched.collect())
     }
 
+    /// Whether the edit changed nothing of the master `part` but the list of its layouts, which lays out no
+    /// slide otherwise.
+    fn only_listed(&self, part: &str) -> bool {
+        if self.deck.kind_of(part) != Some(PartKind::Master) {
+            return false;
+        }
+        let was = self.deck.package().tree(part).ok().flatten();
+        let (Some(was), Ok(Some(now))) = (was, self.peek(part)) else {
+            return false;
+        };
+        let rest = |tree: &Tree| -> Vec<Arc<Element>> {
+            let own = tree.root().child_elements();
+            own.filter(|e| local(e) != "sldLayoutIdLst").cloned().collect()
+        };
+        rest(&was) == rest(&now)
+    }
+
     /// `part` as the edit has left it, which its commit does not come to depend on; `None` where there is
     /// none, or it is not XML.
     ///
@@ -73,6 +92,11 @@ impl Working {
             Some(_) => Ok(self.deck_now()?.package().tree(part).ok().flatten()),
             None => Ok(self.deck.package().tree(part).ok().flatten()),
         }
+    }
+
+    /// The edit read which icons of the slide `part` are tied to a cell.
+    pub(crate) fn reads_tied(&mut self, part: &str) {
+        self.reads.tied.insert(part.to_owned());
     }
 
     /// The edit read the shape `local` of the slide `part`, and nothing else of it, also where it reads

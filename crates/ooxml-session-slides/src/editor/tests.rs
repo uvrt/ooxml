@@ -614,3 +614,87 @@ fn an_equal_write_beside_their_shape_makes_no_version_and_keeps_it() {
     assert_eq!(stored.head().seq(), theirs);
     assert!(slide_text(&stored).contains(r#"name="Theirs""#));
 }
+
+/// The made-up edit that names the deck's theme, a part every slide's text is laid out from.
+struct NameTheme;
+
+impl DeckEdit for NameTheme {
+    fn reads_shapes_only(&self) -> bool {
+        true
+    }
+
+    fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
+        let deck = working.deck();
+        let master = deck.slides().first().and_then(|slide| slide.master.clone()).unwrap();
+        let theme = deck.theme_of(&master).unwrap().to_owned();
+        let tree = working.tree(&theme)?;
+        let mut root = ooxml_xml::owned::Owned::open(tree.root());
+        root.set_attr("name", "Coast");
+        working.put(&theme, tree.with_root(Arc::new(root.close())));
+        Ok(Value::Null)
+    }
+}
+
+/// The made-up edit of one shape of the slide: tied to a cell of its table, as an icon is, or named.
+struct Tie {
+    local: &'static str,
+    tied: bool,
+}
+
+impl DeckEdit for Tie {
+    fn reads_shapes_only(&self) -> bool {
+        true
+    }
+
+    fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
+        let bond = ooxml_slides::cell_bond::CellBond {
+            table: 5,
+            row: 1,
+            column: 1,
+            anchor: "center",
+            at: (0, 0),
+            table_at: (0, 0),
+            nudge: (0, 0),
+        };
+        let bond = self.tied.then_some(&bond);
+        // (without a bond the shape is stamped alone)
+        working.mutating(SLIDE, self.local)?;
+        working.change_shape(SLIDE, self.local, |shape| {
+            Some((ooxml_slides::cell_bond::with_bond(shape, bond)?, ()))
+        })?;
+        Ok(Value::Null)
+    }
+}
+
+/// An edit of the theme moves the icons in tables along. Prepared before another writer ties one it is
+/// prepared again; beside a change of the table alone it is not, and that can be undone after it.
+#[test]
+fn a_theme_changed_beside_an_icon_tied_is_prepared_again_and_beside_a_table_it_is_not() {
+    let (models, caller) = (models(), Caller::named("w"));
+    let edit = |stored: &Stored<DeckDoc>, edit: &dyn DeckEdit| {
+        let made = Mutex::new(None);
+        editor(stored, &models, &caller, &made, None).run(edit).unwrap();
+        stored.head().seq()
+    };
+    let deck = stored();
+    let theme = prepared(&deck, &models, &NameTheme);
+    let table = edit(
+        &deck,
+        &Tie {
+            local: "5",
+            tied: false,
+        },
+    );
+    assert!(deck.store().commit(&caller, theme).is_some(), "the table is not read");
+    assert!(deck.store().undo_step(table, &KeySet::new()).is_ok());
+    let deck = stored();
+    let theme = prepared(&deck, &models, &NameTheme);
+    edit(
+        &deck,
+        &Tie {
+            local: TITLE,
+            tied: true,
+        },
+    );
+    assert!(deck.store().commit(&caller, theme).is_none(), "prepared again");
+}
