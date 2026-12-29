@@ -1,24 +1,83 @@
-//! Owns: a DrawingML text body given new text with its formatting kept character by
-//! character, as ooxml-edit's `charts/dmltext.py` gives it (`replace_body_text`): the
-//! paragraphs diffed by their text (`difflib`'s opcodes), each paired paragraph rebuilt from
-//! its old runs (`rebuild_paragraph`: characters kept, replaced or put in take the
-//! properties of what they keep, replace or follow; a field left whole stays a field; a line
-//! break is `\v`), new paragraphs made like their neighbour (`paragraph_like`) and the rest
-//! taken out. The one home of this rewrite: a chart's titles and a slide shape's text both
-//! call it.
+//! Owns: a DrawingML text body given new text with its formatting kept ([`rewrite_body`]): the one
+//! home of this rewrite, for a chart's title, a SmartArt node and a slide's shape or cell alike.
+//! What the text becomes ([`NewText`]):
+//! - a plain text: its paragraphs paired with the old ones ([`places`]), each word in the format of
+//!   the one it is or replaces (`carry`); a line break (`\v`) is as tall as the text before it, a
+//!   field left whole stays a field, a line added is spaced as those of its kind are;
+//! - the old text with some characters replaced: those in the format of the first of them, every
+//!   other as it was, byte for byte;
+//! - a text spec: what its runs and paragraphs state, and what their silence means (`spec`).
 //!
-//! Must not: know what the body belongs to (a chart title, an axis title, a slide shape).
+//! A paragraph left without text keeps its format on its end, as PowerPoint keeps it.
+//!
+//! Must not: know what the body belongs to (a chart title, a slide shape), or word what is told of
+//! the new text ([`Told`]).
 
 use crate::read::text::paragraph_text;
-use ooxml_base::difflib::{coarse, opcodes, Tag};
+use carry::{carried, Old, Origin};
+use look::{plain, Look};
+use ooxml_base::difflib::{opcodes, Tag};
+use ooxml_base::pystr::py_space;
+use ooxml_xml::owned::Owned;
 use ooxml_xml::view::{local, text};
-use ooxml_xml::{Atom, Element, Node, QName};
+use ooxml_xml::{Atom, Children, Element, Node, QName};
+use std::ops::Range;
 use std::sync::Arc;
+
+pub use spec::SpecParagraph;
+
+mod carry;
+mod look;
+mod spec;
 
 /// A line break in a paragraph's text (`LINE_BREAK`).
 const LINE_BREAK: char = '\u{b}';
 /// DrawingML's namespace.
 pub(crate) const A: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
+
+/// What a body's text becomes.
+#[derive(Debug, Clone, Copy)]
+pub enum NewText<'a> {
+    /// This text: `\n` between paragraphs, `\v` a line break.
+    Plain(&'a str),
+    /// This text, which is the old one with these characters replaced, in order.
+    Replaced(&'a str, &'a [Replacement]),
+    /// These paragraphs.
+    Spec(&'a [SpecParagraph]),
+}
+
+/// Characters of a text, its paragraphs joined by `\n`, and what comes in their place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Replacement {
+    /// Where they are.
+    pub at: Range<usize>,
+    /// What comes there.
+    pub with: String,
+}
+
+/// What a reader of the new text should hear of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Told {
+    /// The old text does not say which new words are marked as some of the old ones were: how
+    /// (`bold`, `coloured`), those words, and the first of the new ones that are now, if any.
+    Guessed(Vec<&'static str>, String, Option<String>),
+    /// These new words have the link all the old ones had, which their spec does not state.
+    Linked(String),
+    /// These paragraphs (from 0) have a bullet of the old text's and the others none, which their
+    /// spec does not state.
+    Bulleted(Vec<usize>),
+}
+
+/// A body with its new text.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Rewritten {
+    /// The body.
+    pub body: Element,
+    /// What is told of it.
+    pub told: Vec<Told>,
+    /// The paragraphs (from 0) given a character bullet, which the caller hangs.
+    pub bullets: Vec<usize>,
+}
 
 fn is_a(element: &Element, name: &str) -> bool {
     element.name().namespace() == Some(A) && local(element) == name
@@ -108,77 +167,235 @@ pub fn paragraph_like(template: &Element, value: &str) -> Element {
     like(template, "p", Vec::new(), children)
 }
 
-/// A new paragraph with no text formatted like `template`: its `a:pPr`, and its last run's
-/// properties on its end, as PowerPoint keeps them of a line emptied, so the line keeps its
-/// height and text put there later its format (`paragraph_like`, 0.1's, leaves them out).
+/// `template` with no text: its properties, and those of its plain text on its end, as PowerPoint
+/// keeps them of a line that was emptied, so the line keeps its height and text put there later
+/// its format (`paragraph_like`, 0.1's, leaves them out).
 #[must_use]
 pub fn blank_like(template: &Element) -> Element {
-    let Some(run) = template.child_elements().filter(|e| is_run(e)).last() else {
-        return paragraph_like(template, "");
-    };
-    let properties = a_child(template, "pPr").map(|p| Node::Element(Arc::clone(p)));
-    let end = a_child(run, "rPr").map(|p| Node::Element(Arc::new(renamed(p, "endParaRPr"))));
-    like(template, "p", Vec::new(), properties.into_iter().chain(end).collect())
+    let line = Inline::read(template);
+    let run = line.looks().plain.and_then(|at| line.run_at(at));
+    let run = run.or_else(|| line.items.iter().rposition(|i| !is_a(i.element, "br")));
+    blank_with(template, line.properties(run))
 }
 
-/// A run, field or break of a paragraph (`_Item`).
+/// `template` with no text, its end with `properties` (none: as it is) but for a link, in its own
+/// language where they name none.
+fn blank_with(template: &Element, properties: Option<&Element>) -> Element {
+    let old = a_child(template, "endParaRPr");
+    let mut end = properties.map(|p| Owned::open(&renamed(p, "endParaRPr")));
+    if let Some(end) = &mut end {
+        if let Some(at) = end.place(look::LINK) {
+            end.remove(at);
+        }
+        if let (None, Some(language)) = (end.attr("lang"), old.and_then(|e| e.attribute(None, "lang"))) {
+            end.set_attr("lang", language);
+        }
+    }
+    let end = end.map(|end| Arc::new(end.close())).or_else(|| old.cloned());
+    let children = a_child(template, "pPr").cloned().into_iter().chain(end);
+    template.with_children(children.map(Node::Element).collect())
+}
+
+/// A run, field or break of a paragraph (`_Item`), and where its text is in the paragraph's.
 struct Item<'p> {
     element: &'p Arc<Element>,
-    is_break: bool,
-    is_field: bool,
-    start: usize,
-    text: Vec<char>,
+    at: Range<usize>,
 }
 
-/// `inline_items`: the runs, fields and breaks, and the other inline elements by offset.
-fn inline_items(paragraph: &Element) -> (Vec<Item<'_>>, Vec<(usize, Arc<Element>)>) {
-    let (mut items, mut others) = (Vec::new(), Vec::new());
-    let mut offset = 0;
-    for child in paragraph.child_elements() {
-        if is_run(child) {
-            let text: Vec<char> = run_text(child).chars().collect();
-            let length = text.len();
-            items.push(Item {
-                element: child,
-                is_break: false,
-                is_field: is_a(child, "fld"),
-                start: offset,
-                text,
-            });
-            offset += length;
-        } else if is_a(child, "br") {
-            items.push(Item {
-                element: child,
-                is_break: true,
-                is_field: false,
-                start: offset,
-                text: vec![LINE_BREAK],
-            });
-            offset += 1;
-        } else if !is_a(child, "pPr") && !is_a(child, "endParaRPr") {
-            others.push((offset, Arc::clone(child)));
-        }
-    }
-    (items, others)
+/// A paragraph read (`inline_items`): its runs, fields and breaks, its other inline elements by
+/// offset, and its text.
+struct Inline<'p> {
+    paragraph: &'p Element,
+    items: Vec<Item<'p>>,
+    others: Vec<(usize, &'p Arc<Element>)>,
+    chars: Vec<char>,
 }
 
-/// `_text_properties`: the run properties for text from item `index` (none: the end's).
-fn text_properties<'p>(paragraph: &'p Element, items: &[Item<'p>], index: Option<usize>) -> Option<&'p Element> {
-    let Some(index) = index else {
-        return a_child(paragraph, "endParaRPr").map(|e| &**e);
-    };
-    let properties = |i: usize| items.get(i).and_then(|item| a_child(item.element, "rPr")).map(|e| &**e);
-    let item = items.get(index)?;
-    if !item.is_break {
-        return properties(index);
-    }
-    let nearest = (0..index).rev().chain(index + 1..items.len());
-    for step in nearest {
-        if items.get(step).is_some_and(|i| !i.is_break) {
-            return properties(step);
+/// The looks of a paragraph's text.
+struct Looks {
+    all: Vec<Look>,
+    /// The number of each character's.
+    of: Vec<usize>,
+    /// The numbers of those its words have.
+    used: Vec<usize>,
+    /// The first character in the plain one; `None` where no text shows.
+    plain: Option<usize>,
+}
+
+impl<'p> Inline<'p> {
+    fn read(paragraph: &'p Element) -> Inline<'p> {
+        let (mut items, mut others, mut chars) = (Vec::new(), Vec::new(), Vec::new());
+        for element in paragraph.child_elements() {
+            let start = chars.len();
+            if is_run(element) {
+                chars.extend(run_text(element).chars());
+            } else if is_a(element, "br") {
+                chars.push(LINE_BREAK);
+            } else if is_a(element, "pPr") || is_a(element, "endParaRPr") {
+                continue;
+            } else {
+                others.push((start, element));
+                continue;
+            }
+            let at = start..chars.len();
+            items.push(Item { element, at });
+        }
+        Inline {
+            paragraph,
+            items,
+            others,
+            chars,
         }
     }
-    properties(index)
+
+    fn looks(&self) -> Looks {
+        let (mut all, mut of): (Vec<Look>, Vec<usize>) = (Vec::new(), Vec::new());
+        for (k, item) in self.items.iter().enumerate() {
+            let look = Look::of(self.properties(Some(k)));
+            let number = all.iter().position(|l| *l == look).unwrap_or(all.len());
+            if number == all.len() {
+                all.push(look);
+            }
+            of.resize(item.at.end, number);
+        }
+        let shown = |n: usize| {
+            let chars = self.chars.iter().zip(&of).enumerate();
+            chars.filter(move |(_, (c, of))| **of == n && !py_space(**c))
+        };
+        let used: Vec<usize> = (0..all.len()).filter(|n| shown(*n).next().is_some()).collect();
+        let letters = |n: usize| shown(n).filter(|(_, (c, _))| c.is_alphanumeric()).count();
+        let counted: Vec<(&Look, usize)> = used.iter().filter_map(|n| Some((all.get(*n)?, letters(*n)))).collect();
+        let plain = plain(&counted).and_then(|k| shown(*used.get(k)?).next());
+        let plain = plain.map(|(at, _)| at);
+        Looks { all, of, used, plain }
+    }
+
+    fn item_at(&self, at: usize) -> Option<usize> {
+        self.items.iter().position(|i| i.at.contains(&at))
+    }
+
+    /// The run or field the old character `at` is in; for a break the nearest before it, else after.
+    fn run_at(&self, at: usize) -> Option<usize> {
+        let here = self.item_at(at)?;
+        let mut near = (0..=here).rev().chain(here + 1..self.items.len());
+        near.find(|k| self.items.get(*k).is_some_and(|i| !is_a(i.element, "br")))
+    }
+
+    /// The properties of the text in the item `run`; of none, those of the paragraph's end.
+    fn properties(&self, run: Option<usize>) -> Option<&'p Element> {
+        let (of, name) = match run.and_then(|k| self.items.get(k)) {
+            Some(item) => (&**item.element, "rPr"),
+            None => (self.paragraph, "endParaRPr"),
+        };
+        a_child(of, name).map(|e| &**e)
+    }
+
+    /// The paragraph with the text `new`, each character as its origin says: a run for each stretch
+    /// like one old run, that run itself where the stretch is all of it; a break that stays itself,
+    /// another like the text before it, else after it. So is one without a size of its own, which is
+    /// as tall as the place's text, but where the paragraph is left `exact`.
+    fn with(&self, new: &[char], origins: &[Option<Origin>], exact: bool) -> Element {
+        let origin = |k: usize| origins.get(k).copied().flatten();
+        let run = |k: usize| origin(k).and_then(|o| self.run_at(o.at));
+        let is_break = |k: &usize| new.get(*k) == Some(&LINE_BREAK);
+        let sized = |p: Option<&Element>| p.is_some_and(|p| p.attribute(None, "sz").is_some());
+        let mut built = Vec::new();
+        let mut at = 0;
+        while at < new.len() {
+            let mut near = (0..=at).rev().chain(at..new.len());
+            let like = self.properties(near.find(|k| !is_break(k)).and_then(run));
+            let end = (at + 1..new.len()).find(|k| is_break(&at) || is_break(k) || run(*k) != run(at));
+            let end = end.unwrap_or(new.len());
+            let of = origin(at).and_then(|o| self.item_at(o.at));
+            let whole = of.and_then(|k| self.items.get(k)).filter(|item| {
+                let kept = (at..end).map(|k| origin(k).filter(|o| o.kept).map(|o| o.at));
+                let low = !exact && is_break(&at) && !sized(self.properties(of)) && sized(like);
+                !low && kept.eq(item.at.clone().map(Some))
+            });
+            let text: String = new.get(at..end).unwrap_or_default().iter().collect();
+            let element = match whole {
+                Some(item) => Element::clone(item.element),
+                None if is_break(&at) => make_break(self.paragraph, like),
+                None => make_run(self.paragraph, &text, like),
+            };
+            built.push((at, element));
+            at = end;
+        }
+        self.assembled(built, origins)
+    }
+
+    /// The paragraph with `built` (each with its offset in the new text) for its runs and breaks,
+    /// its other elements after the text they came after.
+    fn assembled(&self, built: Vec<(usize, Element)>, origins: &[Option<Origin>]) -> Element {
+        let others = self.others.iter().map(|(offset, element)| {
+            let stays = |o: &Option<Origin>| o.is_some_and(|o| o.kept && o.at < *offset);
+            let after = origins.iter().rposition(stays).map_or(0, |k| k + 1);
+            let last = *offset >= self.chars.len();
+            (if last { origins.len() } else { after }, Element::clone(element))
+        });
+        let mut all: Vec<(usize, Element)> = others.chain(built).collect();
+        all.sort_by_key(|(at, _)| *at); // stable: another element before the text at its offset
+        replace_inline(self.paragraph, all)
+    }
+
+    /// The paragraph with the characters `edits` name replaced, the others as they are.
+    fn replaced(&self, edits: &[(Range<usize>, &str)]) -> Element {
+        let end = self.chars.len();
+        let (mut new, mut origins, mut from) = (Vec::new(), Vec::new(), 0);
+        for (at, with) in edits.iter().chain(&[(end..end, "")]) {
+            new.extend(self.chars.get(from..at.start).unwrap_or_default());
+            origins.extend((from..at.start).map(|at| Some(Origin { at, kept: true })));
+            new.extend(with.chars());
+            let (at, kept) = (at.clone(), false);
+            origins.resize(new.len(), Some(Origin { at: at.start, kept }));
+            from = at.end;
+        }
+        if new.is_empty() {
+            return blank_like(self.paragraph);
+        }
+        self.with(&new, &origins, true)
+    }
+
+    /// The paragraph with the text `value`, and what is told of it.
+    fn over(&self, value: &str) -> (Element, Option<Told>) {
+        let new: Vec<char> = value.chars().collect();
+        if new.is_empty() {
+            return (blank_like(self.paragraph), None);
+        }
+        let looks = self.looks();
+        let old = Old {
+            chars: &self.chars,
+            looks: &looks.of,
+            plain: looks.plain.unwrap_or(0),
+        };
+        let mut carried = carried(&old, &new);
+        let guess = carried.guessed.take();
+        let told = guess.and_then(|was| looks.told(&self.chars, was, &new, &carried.origins));
+        (self.with(&new, &carried.origins, false), told)
+    }
+}
+
+impl Looks {
+    /// What is told where only a guess placed the format of the old words `was`: how they stood out
+    /// beside the plain text, and which of the `new` words do.
+    fn told(&self, old: &[char], was: Range<usize>, new: &[char], origins: &[Option<Origin>]) -> Option<Told> {
+        let number = self.of.get(was.start)?;
+        let plain = self.all.get(*self.of.get(self.plain?)?)?;
+        let marks = self.all.get(*number)?.beside(plain);
+        let marked = |k: &usize| {
+            let origin = origins.get(*k).copied().flatten();
+            origin.is_some_and(|o| self.of.get(o.at) == Some(number))
+        };
+        let words = |all: &[char], at: Range<usize>| -> String {
+            let words: String = all.get(at).unwrap_or_default().iter().collect();
+            words.trim().to_owned()
+        };
+        let now = (0..new.len()).find(marked).map(|start| {
+            let end = (start..new.len()).find(|k| !marked(k)).unwrap_or(new.len());
+            words(new, start..end)
+        });
+        (!marks.is_empty()).then(|| Told::Guessed(marks, words(old, was), now))
+    }
 }
 
 /// `_replace_inline`: the paragraph's inline content swapped for `built`, before its
@@ -207,154 +424,6 @@ fn replace_inline(paragraph: &Element, built: Vec<(usize, Element)>) -> Element 
     let at = end_at.unwrap_or(kept.len());
     kept.splice(at..at, new);
     paragraph.with_children(ooxml_xml::Children::from_vec(kept))
-}
-
-/// `paragraph`'s text, unchanged, cut into the runs and breaks `pieces` spell (`resegment`,
-/// pptx-agent 0.1's `Paragraph.segment`): each piece a run formatted like the character it
-/// starts with, `\v` a break, a field whose text is one piece where it was kept whole; other
-/// inline content keeps its place. `None` where the pieces do not join to the paragraph's
-/// text, or a piece is empty or holds a paragraph break (or a line break with more); the
-/// paragraph as it is where it is cut so already.
-#[must_use]
-pub fn resegment(paragraph: &Element, pieces: &[String]) -> Option<Element> {
-    let (items, others) = inline_items(paragraph);
-    let text: String = items.iter().flat_map(|i| i.text.iter()).collect();
-    let fit =
-        |p: &String| !p.is_empty() && !p.contains('\n') && (!p.contains(LINE_BREAK) || p.chars().eq([LINE_BREAK]));
-    if !pieces.iter().all(fit) || pieces.concat() != text {
-        return None;
-    }
-    let held: Vec<String> = items.iter().map(|i| i.text.iter().collect()).collect();
-    if held == pieces {
-        return Some(paragraph.clone());
-    }
-    let owner: Vec<usize> = items
-        .iter()
-        .enumerate()
-        .flat_map(|(index, item)| std::iter::repeat_n(index, item.text.len()))
-        .collect();
-    let mut built: Vec<(usize, Element)> = Vec::new();
-    let mut offset = 0;
-    for piece in pieces {
-        let index = *owner.get(offset)?;
-        let item = items.get(index)?;
-        let element = if piece.chars().eq([LINE_BREAK]) {
-            if item.is_break {
-                (**item.element).clone()
-            } else {
-                make_break(paragraph, text_properties(paragraph, &items, Some(index)))
-            }
-        } else if item.is_field && item.start == offset && item.text.iter().copied().eq(piece.chars()) {
-            (**item.element).clone()
-        } else {
-            make_run(paragraph, piece, text_properties(paragraph, &items, Some(index)))
-        };
-        built.push((offset, element));
-        offset += piece.chars().count();
-    }
-    built.extend(others.into_iter().map(|(at, e)| (at, (*e).clone())));
-    built.sort_by_key(|(at, _)| *at);
-    Some(replace_inline(paragraph, built))
-}
-
-/// For each new character its source item and the old character it keeps, and where each
-/// old character went (`rebuild_paragraph`'s first pass over the coarse opcodes).
-#[allow(clippy::type_complexity)]
-fn sources_of(
-    old: &[char],
-    new: &[char],
-    owner: &[usize],
-) -> (
-    Vec<(Option<usize>, Option<usize>)>,
-    std::collections::HashMap<usize, usize>,
-) {
-    // for each new character: its source item, and the old character it keeps
-    let mut sources: Vec<(Option<usize>, Option<usize>)> = Vec::new();
-    let mut new_offset_of_old: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
-    for op in coarse(old, new) {
-        if op.tag == Tag::Equal {
-            for k in 0..op.i2 - op.i1 {
-                sources.push((owner.get(op.i1 + k).copied(), Some(op.i1 + k)));
-                new_offset_of_old.insert(op.i1 + k, op.j1 + k);
-            }
-            continue;
-        }
-        let source = if op.i1 < op.i2 {
-            owner.get(op.i1).copied()
-        } else if op.i1 > 0 {
-            owner.get(op.i1 - 1).copied()
-        } else {
-            owner.first().copied()
-        };
-        for _ in op.j1..op.j2 {
-            sources.push((source, None));
-        }
-        for k in op.i1..op.i2 {
-            new_offset_of_old.insert(k, op.j1);
-        }
-    }
-    (sources, new_offset_of_old)
-}
-
-/// `rebuild_paragraph`: `paragraph` with the text `value`, its formatting kept character by
-/// character.
-#[must_use]
-pub fn rebuild_paragraph(paragraph: &Element, value: &str) -> Element {
-    let (items, others) = inline_items(paragraph);
-    let old: Vec<char> = items.iter().flat_map(|i| i.text.iter().copied()).collect();
-    let new: Vec<char> = value.chars().collect();
-    if old == new {
-        return paragraph.clone();
-    }
-    let owner: Vec<usize> = items
-        .iter()
-        .enumerate()
-        .flat_map(|(index, item)| std::iter::repeat_n(index, item.text.len()))
-        .collect();
-    let (sources, new_offset_of_old) = sources_of(&old, &new, &owner);
-    let mut built: Vec<(usize, Element)> = Vec::new();
-    let mut position = 0;
-    while position < new.len() {
-        let (source, kept) = sources.get(position).copied().unwrap_or((None, None));
-        let item = source.and_then(|s| items.get(s));
-        if new.get(position) == Some(&LINE_BREAK) {
-            let element = match item {
-                Some(item) if item.is_break && kept.is_some() => (**item.element).clone(),
-                _ => make_break(paragraph, text_properties(paragraph, &items, source)),
-            };
-            built.push((position, element));
-            position += 1;
-            continue;
-        }
-        let mut end = position;
-        while end < new.len() && new.get(end) != Some(&LINE_BREAK) && sources.get(end).map(|s| s.0) == Some(source) {
-            end += 1;
-        }
-        let piece: String = new.get(position..end).unwrap_or_default().iter().collect();
-        let kept_span: Vec<Option<usize>> = (position..end).map(|k| sources.get(k).and_then(|s| s.1)).collect();
-        let whole_field = item.is_some_and(|field| {
-            field.is_field
-                && kept_span
-                    .iter()
-                    .copied()
-                    .eq((field.start..field.start + field.text.len()).map(Some))
-        });
-        let element = match item {
-            Some(field) if whole_field => (**field.element).clone(),
-            _ => make_run(paragraph, &piece, text_properties(paragraph, &items, source)),
-        };
-        built.push((position, element));
-        position = end;
-    }
-    for (old_offset, element) in others {
-        let mapped = new_offset_of_old
-            .get(&old_offset)
-            .copied()
-            .unwrap_or(if old_offset >= old.len() { new.len() } else { 0 });
-        built.push((mapped, (*element).clone()));
-    }
-    built.sort_by_key(|(offset, _)| *offset); // stable: objects before text at one offset
-    replace_inline(paragraph, built)
 }
 
 /// An empty body (`c:rich`) given an `a:bodyPr`, an `a:lstStyle` (in its sequence) and a
@@ -389,133 +458,139 @@ fn give_paragraph(nodes: &mut Vec<Node>, prefix: Option<&str>) {
     nodes.push(Node::Element(Arc::new(a_like("p"))));
 }
 
-/// `replace_body_text`: the body `body` (`c:rich`, `a:txBody`) with the text `value` (`\n`
-/// between paragraphs), its formatting kept; an empty body gets an `a:bodyPr`, an
-/// `a:lstStyle` and a paragraph.
+/// The old paragraph a new one takes the place of (`own`), or is one more like.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Place {
+    like: usize,
+    own: bool,
+}
+
+/// The place of each of the texts `new` among the `old`: those that stay first (`difflib`'s
+/// opcodes), the others between them in order, text for text and blank for blank; one more is
+/// like the nearest of its sort before it.
+fn places(old: &[String], new: &[String]) -> Vec<Place> {
+    let blank = |text: &str| text.chars().all(py_space);
+    let mut out = Vec::new();
+    for op in opcodes(old, new) {
+        let mut free = op.i1;
+        for text in new.get(op.j1..op.j2).unwrap_or_default() {
+            let same = |at: &usize| old.get(*at).is_some_and(|o| blank(o) == blank(text));
+            let near = (0..free).rev().chain(free..old.len()).find(same);
+            // (none of its sort anywhere: whichever is free)
+            let any = op.tag == Tag::Equal || near.is_none();
+            let own = if any { Some(free) } else { (free..op.i2).find(same) };
+            let own = own.filter(|at| *at < op.i2);
+            let like = own.or(near).unwrap_or(free.saturating_sub(1));
+            let own = own.is_some();
+            out.push(Place { like, own });
+            free = if own { like + 1 } else { free };
+        }
+    }
+    out
+}
+
+/// A new paragraph and its place.
+type Made = (Place, Arc<Element>);
+
+/// The text `value` over the paragraphs `old`, whose texts are `texts`.
+fn plain_text(old: &[Arc<Element>], texts: &[String], value: &str) -> (Vec<Made>, Vec<Told>) {
+    let new: Vec<String> = value.split('\n').map(str::to_owned).collect();
+    let (mut made, mut told) = (Vec::new(), Vec::new());
+    for (k, (place, text)) in places(texts, &new).into_iter().zip(&new).enumerate() {
+        let Some(like) = old.get(place.like) else { continue };
+        let mut paragraph = Arc::clone(like);
+        if texts.get(place.like) != Some(text) {
+            let (written, guess) = Inline::read(like).over(text);
+            told.extend(guess);
+            paragraph = Arc::new(written);
+        }
+        // an old end between other lines now: spaced as those of its kind are
+        if place.like + 1 == old.len() && k + 1 < new.len() {
+            paragraph = spec::spaced(old, place.like, "spcAft", paragraph);
+        }
+        if place.like == 0 && k > 0 {
+            paragraph = spec::spaced(old, place.like, "spcBef", paragraph);
+        }
+        made.push((place, paragraph));
+    }
+    (made, told)
+}
+
+/// The paragraphs `old` with the characters `edits` name replaced; `None` where one holds the end
+/// of a paragraph, or puts one in.
+fn replaced(old: &[Arc<Element>], texts: &[String], edits: &[Replacement]) -> Option<Vec<Made>> {
+    let mut made = Vec::new();
+    let mut edits = edits.iter().peekable();
+    let mut start = 0;
+    for (like, (paragraph, text)) in old.iter().zip(texts).enumerate() {
+        let end = start + text.chars().count();
+        let mut here = Vec::new();
+        while let Some(edit) = edits.next_if(|edit| edit.at.start <= end) {
+            if edit.at.end > end || edit.with.contains('\n') {
+                return None;
+            }
+            here.push((edit.at.start - start..edit.at.end - start, edit.with.as_str()));
+        }
+        let new = (!here.is_empty()).then(|| Arc::new(Inline::read(paragraph).replaced(&here)));
+        made.push((Place { like, own: true }, new.unwrap_or_else(|| Arc::clone(paragraph))));
+        start = end + 1;
+    }
+    Some(made)
+}
+
+/// The body `body` (`c:rich`, `a:txBody`) with its text what `new` makes it, its formatting kept;
+/// an empty body gets an `a:bodyPr`, an `a:lstStyle` and a paragraph.
 #[must_use]
-pub fn replace_body_text(body: &Element, value: &str) -> Element {
+pub fn rewrite_body(body: &Element, new: &NewText<'_>) -> Rewritten {
     let mut nodes: Vec<Node> = body.children().to_vec();
-    let prefix = nodes
-        .iter()
-        .find_map(|n| n.as_element().filter(|e| e.name().namespace() == Some(A)))
-        .map_or(Some("a".to_owned()), |e| e.name().prefix().map(str::to_owned));
-    let places = |nodes: &[Node]| -> Vec<usize> {
-        nodes
-            .iter()
-            .enumerate()
-            .filter(|(_, n)| n.as_element().is_some_and(|e| is_a(e, "p")))
-            .map(|(i, _)| i)
-            .collect()
-    };
-    if places(&nodes).is_empty() {
+    let paragraph = |n: &Node| n.as_element().filter(|e| is_a(e, "p")).cloned();
+    if nodes.iter().all(|n| paragraph(n).is_none()) {
+        let mut named = nodes.iter().filter_map(Node::as_element);
+        let named = named.find(|e| e.name().namespace() == Some(A));
+        let prefix = named.map_or(Some("a".to_owned()), |e| e.name().prefix().map(str::to_owned));
         give_paragraph(&mut nodes, prefix.as_deref());
     }
-    let paragraphs = places(&nodes);
-    let old: Vec<String> = paragraphs
-        .iter()
-        .filter_map(|&at| nodes.get(at).and_then(Node::as_element))
-        .map(|p| paragraph_text(p))
-        .collect();
-    let new: Vec<String> = value.split('\n').map(str::to_owned).collect();
-    for op in opcodes(&old, &new).into_iter().rev() {
-        if op.tag == Tag::Equal {
-            continue;
-        }
-        let old_block: Vec<usize> = paragraphs.get(op.i1..op.i2).unwrap_or_default().to_vec();
-        let new_block = new.get(op.j1..op.j2).unwrap_or_default();
-        let paired = old_block.len().min(new_block.len());
-        for (at, value) in old_block.iter().zip(new_block) {
-            if let Some(p) = nodes.get(*at).and_then(Node::as_element).map(Arc::clone) {
-                if let Some(slot) = nodes.get_mut(*at) {
-                    *slot = Node::Element(Arc::new(rebuild_paragraph(&p, value)));
-                }
-            }
-        }
-        if new_block.len() > paired {
-            let (template, anchor, after) = match (old_block.last(), op.i1.checked_sub(1)) {
-                (Some(&last), _) => (last, last, true),
-                (None, Some(before)) => {
-                    let at = paragraphs.get(before).copied().unwrap_or(0);
-                    (at, at, true)
-                }
-                (None, None) => {
-                    let at = paragraphs.first().copied().unwrap_or(0);
-                    (at, at, false)
-                }
-            };
-            let Some(template) = nodes.get(template).and_then(Node::as_element).map(Arc::clone) else {
-                continue;
-            };
-            let extras: Vec<Node> = new_block
-                .get(paired..)
-                .unwrap_or_default()
-                .iter()
-                .map(|v| Node::Element(Arc::new(paragraph_like(&template, v))))
-                .collect();
-            let at = if after {
-                // after the anchor and its tail (lxml's `addnext`)
-                (anchor + 1..nodes.len())
-                    .find(|&i| !matches!(nodes.get(i), Some(Node::Text(_))))
-                    .unwrap_or(nodes.len())
-            } else {
-                anchor
-            };
-            nodes.splice(at..at, extras);
-        }
-        // the paragraphs left over go, last first so the places stay true (their text stays)
-        for &at in old_block.get(paired..).unwrap_or_default().iter().rev() {
-            nodes.remove(at);
+    let old: Vec<Arc<Element>> = nodes.iter().filter_map(paragraph).collect();
+    let texts: Vec<String> = old.iter().map(|p| paragraph_text(p)).collect();
+    let mut bullets = Vec::new();
+    let (made, told) = match new {
+        NewText::Plain(value) => plain_text(&old, &texts, value),
+        NewText::Replaced(value, edits) => match replaced(&old, &texts, edits) {
+            Some(made) => (made, Vec::new()),
+            None => plain_text(&old, &texts, value),
+        },
+        NewText::Spec(paragraphs) => spec::specified(&old, &texts, paragraphs, &mut bullets),
+    };
+    // each where its old one stood, one more after the one before it, before them all where none is
+    let mut there: Vec<Vec<Node>> = vec![Vec::new(); old.len()];
+    let (mut first, mut last) = (Vec::new(), None);
+    for (place, paragraph) in made {
+        last = if place.own { Some(place.like) } else { last };
+        let there = last.and_then(|k| there.get_mut(k)).unwrap_or(&mut first);
+        there.push(Node::Element(paragraph));
+    }
+    let mut there = there.into_iter();
+    let mut out = Vec::new();
+    for node in nodes {
+        if paragraph(&node).is_some() {
+            out.append(&mut first);
+            out.extend(there.next().unwrap_or_default());
+        } else {
+            out.push(node);
         }
     }
-    body.with_children(ooxml_xml::Children::from_vec(nodes))
+    Rewritten {
+        body: body.with_children(Children::from_vec(out)),
+        told,
+        bullets,
+    }
+}
+
+/// `replace_body_text`: `body` with the plain text `value` ([`rewrite_body`]).
+#[must_use]
+pub fn replace_body_text(body: &Element, value: &str) -> Element {
+    rewrite_body(body, &NewText::Plain(value)).body
 }
 
 #[cfg(test)]
-mod tests {
-    //! Against ooxml-edit's `replace_body_text` on the same body (worked out with it,
-    //! 2026-11-21): unchanged, a word replaced in a bold run, a word in an italic run, a
-    //! paragraph added like the last, a paragraph taken out, all text replaced, emptied.
-    use super::replace_body_text;
-    use ooxml_xml::Limits;
-
-    const HEAD: &str = r#"<c:rich xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:bodyPr/><a:lstStyle/>"#;
-    const FIRST: &str = r#"<a:p><a:pPr/><a:r><a:rPr b="1"/><a:t>Sales </a:t></a:r><a:r><a:rPr i="1"/><a:t>by region</a:t></a:r><a:br><a:rPr/></a:br><a:fld id="{1}" type="x"><a:rPr/><a:t>2024</a:t></a:fld><a:endParaRPr lang="en-GB"/></a:p>"#;
-
-    fn rewritten(value: &str) -> String {
-        let body = format!("{HEAD}{FIRST}<a:p><a:r><a:t>Second</a:t></a:r></a:p></c:rich>");
-        let tree = ooxml_xml::parse(body.as_bytes(), &Limits::default()).unwrap_or_else(|e| panic!("{e}"));
-        let written = replace_body_text(tree.root(), value);
-        let out = ooxml_xml::Tree::from_root(std::sync::Arc::new(written)).write();
-        let out = String::from_utf8(out).unwrap_or_default();
-        out.split_once("?>\n").map_or(out.clone(), |(_, rest)| rest.to_owned())
-    }
-
-    #[test]
-    fn text_is_written_with_its_formatting_kept() {
-        let second = "<a:p><a:r><a:t>Second</a:t></a:r></a:p>";
-        assert_eq!(
-            rewritten("Sales by region\u{b}2024\nSecond"),
-            format!("{HEAD}{FIRST}{second}</c:rich>")
-        );
-        let revenue = FIRST.replace("Sales ", "Revenue ");
-        assert_eq!(
-            rewritten("Revenue by region\u{b}2024"),
-            format!("{HEAD}{revenue}</c:rich>")
-        );
-        let country = FIRST.replace("by region", "by country");
-        assert_eq!(
-            rewritten("Sales by country\u{b}2024\nSecond\nThird"),
-            format!("{HEAD}{country}{second}<a:p><a:r><a:t>Third</a:t></a:r></a:p></c:rich>")
-        );
-        assert_eq!(
-            rewritten("New"),
-            format!(
-                r#"{HEAD}<a:p><a:pPr/><a:r><a:rPr b="1"/><a:t>New</a:t></a:r><a:endParaRPr lang="en-GB"/></a:p></c:rich>"#
-            )
-        );
-        assert_eq!(
-            rewritten(""),
-            format!(r#"{HEAD}<a:p><a:pPr/><a:endParaRPr lang="en-GB"/></a:p></c:rich>"#)
-        );
-    }
-}
+mod tests;
