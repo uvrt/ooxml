@@ -6,6 +6,7 @@ use ooxml_base::{BaseError, CacheBudget, Cancel, Clock, Context, FontSource, Lim
 use ooxml_fonts::testing::repo_office_tables;
 use ooxml_session::{CallContext, DocId, DocKind, Format, NewDocument, Session, SessionConfig};
 use ooxml_session_slides::SlidesFormat;
+use ooxml_tools::blobs::{Blob, BlobList};
 use ooxml_tools::TryCall;
 use serde_json::{json, Value};
 use std::sync::Arc;
@@ -88,6 +89,17 @@ pub fn context() -> Context {
         limits: Limits::default(),
         locale: Locale::default(),
     }
+}
+
+/// The blob `b1`, a PNG of one pixel.
+pub fn dot() -> Arc<BlobList> {
+    let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x02\0\0\0\x90wS\xde\0\0\0\x0cIDATx\x9cc\xf8\xcf\xc0\0\0\x03\x01\x01\0\xc9\xfe\x92\xef\0\0\0\0IEND\xaeB`\x82";
+    Arc::new(BlobList(vec![Blob {
+        handle: "b1".into(),
+        name: "dot.png".into(),
+        mime: "image/png".into(),
+        data: Arc::from(&png[..]),
+    }]))
 }
 
 /// `name` called with `arguments` in `context`, its reply as JSON.

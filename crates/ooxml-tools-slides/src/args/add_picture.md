@@ -1,1 +1,1 @@
-Insert a picture from an image blob on a slide, or replace a picture's image (target), keeping its frame, height or width. An SVG stays vector, with a PNG fallback made for it; ppt_set_shape fill and line recolour it. Returns its address and native size.
+Insert pictures from an image blob on a slide or in a table's cells, or replace a picture's image (target), keeping its frame, height or width. An SVG stays vector, with a PNG fallback made for it; ppt_set_shape fill and line recolour it. Returns addresses, boxes and native sizes.

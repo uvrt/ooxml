@@ -78,7 +78,8 @@ pub fn shape_count(shape: &Element) -> usize {
 
 /// `shape` as its copy is: every `p:cNvPr` in it without the original's identity, each shape's
 /// id the next of `ids` in document order, and each connector glue (`a:stCxn`, `a:endCxn`)
-/// naming a shape in it naming that shape's copy (0.1's `_strip_identity`, `renumber_copy`).
+/// naming a shape in it naming that shape's copy (0.1's `_strip_identity`, `renumber_copy`), as
+/// an icon's bond to a cell does; one to a table outside it goes ([`crate::cell_bond`]).
 #[must_use]
 pub fn renumbered(shape: &Element, ids: &[u64]) -> Element {
     let mut fresh = ids.iter();
@@ -108,7 +109,7 @@ pub fn renumbered(shape: &Element, ids: &[u64]) -> Element {
     let mut ancestors = Vec::new();
     rebuilt(&copy, &mut ancestors, &mut |element, _| {
         if !matches!(local(element), "stCxn" | "endCxn") {
-            return None;
+            return crate::cell_bond::copied(element, &mapping);
         }
         let new = mapping.get(attr(element, "id")?)?;
         Some(with_attribute(element, "id", new))

@@ -539,6 +539,26 @@ at = 8
 fields = ["result.error.valid_options", "result.error.valid_options[0]"]
 cause = "Phase 4 T3e-1 (ooxml-tools-slides add_picture): an SVG 0.1's library refuses names the argument to give again, image, as its option (rule 2's way out; 0.1 offered none)"
 
+# cell-icons-2026-12-29: image and asset are arguments of one picture beside `items`, so the
+# definition no longer asks for exactly one of them; the tool does, in 0.1's words.
+[[difference]]
+decision = "cell-icons-2026-12-29"
+stream = "tests/test_recolor_and_assets"
+case = "test_recolor_and_assets::test_a_catalogue_is_searched_and_its_assets_placed_by_id#1"
+tool = "ppt_add_picture"
+at = 8
+fields = ["result.doc", "result.version"]
+cause = "round 83 (decision cell-icons-2026-12-29): image and asset both given: refused in the same words by the tool, which has the document, not by the definition, whose rule of one of the two no call with items would meet; so the refusal names the document and its version"
+
+[[difference]]
+decision = "cell-icons-2026-12-29"
+stream = "tests/test_recolor_and_assets"
+case = "test_recolor_and_assets::test_a_catalogue_is_searched_and_its_assets_placed_by_id#1"
+tool = "ppt_add_picture"
+at = 9
+fields = ["result.doc", "result.version"]
+cause = "round 83 (decision cell-icons-2026-12-29): neither image nor asset given: refused in the same words by the tool, which has the document, not by the definition, whose rule of one of the two no call with items would meet; so the refusal names the document and its version"
+
 # ppt_set_shape's refusal of an SVG picture's outline with a dash (T3e-2): 0.1 offered no options;
 # it names the outline's arguments an SVG picture takes, color and width (tool design rule 2's way out).
 [[difference]]

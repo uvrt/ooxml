@@ -5,12 +5,14 @@
 //! first column and header row; and the changes that size it -- a column's width
 //! ([`set_column_width`]), rows' heights ([`set_row_heights`]), every cell's text size
 //! ([`set_text_size`]); its look ([`format`]: style id, flags, cells' fill and borders); and
-//! its structure ([`structure`]: rows and columns inserted and deleted, cells merged and split).
+//! its structure ([`structure`]: rows and columns inserted and deleted, cells merged and split);
+//! and the ids that name its rows and columns ([`grid_ids`]).
 //!
 //! Must not: lay a row out (a row's height as drawn is the layout's), find the frame that
 //! holds the table, or stamp ids.
 
 pub mod format;
+pub mod grid_ids;
 pub mod structure;
 
 use ooxml_base::pystr::py_int;

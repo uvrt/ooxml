@@ -30,7 +30,8 @@
 //! versions come in by shape, the writers' steps on the slide's other shapes kept. Since
 //! CF-D2 PR3 both mixes spread over the tools that read by shape: text formatted or written as
 //! paragraphs, shapes moved or filled, restacked, aligned, grouped and ungrouped, tables'
-//! rows and cells changed, and new shapes with a paragraph or fitted to their text. Since
+//! rows and cells changed, icons put in their cells (each let go with its row), and new shapes with
+//! a paragraph or fitted to their text. Since
 //! CF-D3 the other editor also comments ([`comment_call`]: a thread on a slide or a shape, or
 //! a reply), and the writers reply as well as comment: both sides' comments merge by comment;
 //! both sides also add and duplicate layouts ([`layout_call`]), which merge by layout, and add
@@ -318,10 +319,16 @@ fn shape_change(rng: &mut Rng, d: &str, target: &str) -> (&'static str, Value) {
     ("ppt_set_shape", serde_json::json!({"doc": d, "items": [item]}))
 }
 
-/// A table's rows, cells or sizes changed: a row inserted, its cells filled, its rows fitted.
+/// A table's rows, cells or sizes changed: a row inserted or deleted, its cells filled, its rows
+/// fitted; or an icon put in a cell of it.
 fn table_call(rng: &mut Rng, d: &str, table: &str) -> (&'static str, Value) {
-    let arguments = match rng.below(3) {
+    let arguments = match rng.below(6) {
         0 => serde_json::json!({"doc": d, "target": table, "action": "insert_row", "index": rng.below(2)}),
+        2 => serde_json::json!({"doc": d, "target": table, "action": "delete_row", "index": rng.below(2)}),
+        3 | 4 => {
+            let icon = serde_json::json!({"image": "b1", "target": format!("{table}/cell{},0", rng.below(2))});
+            return ("ppt_add_picture", serde_json::json!({"doc": d, "items": [icon]}));
+        }
         1 => serde_json::json!({"doc": d, "target": table, "action": "format_cells", "fill": "accent2", "rows": [0]}),
         _ => serde_json::json!({"doc": d, "target": table, "action": "fit_rows"}),
     };
@@ -560,6 +567,7 @@ fn same_content(a: &Package, b: &Package) -> bool {
 fn context(writer: &str) -> CallContext {
     CallContext {
         caller: Caller::named(writer),
+        blobs: Some(crate::common::dot()),
         ..CallContext::default()
     }
 }
@@ -633,6 +641,17 @@ impl Counts {
 /// `foreign_versions` beside them; each committed version's ledger against the serial
 /// replay's.
 fn writers_run(seed: u64, writers: usize, per_writer: usize, foreign_versions: usize) -> Counts {
+    writers_calling(real_call, seed, writers, per_writer, foreign_versions)
+}
+
+/// [`writers_run`] of writers that each draw their ops by `call`.
+fn writers_calling(
+    call: fn(&Session, &DocId, &mut Rng, &str, usize) -> Op,
+    seed: u64,
+    writers: usize,
+    per_writer: usize,
+    foreign_versions: usize,
+) -> Counts {
     let shared = session();
     let doc = shared.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();
     let mut records: Vec<((u64, u64), Made)> = Vec::new();
@@ -657,7 +676,7 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize, foreign_versions: u
                     let name = format!("writer {w}");
                     let mut out = Vec::new();
                     for n in 0..per_writer {
-                        let op = real_call(shared, doc, &mut rng, &name, n);
+                        let op = call(shared, doc, &mut rng, &name, n);
                         if let Some(made) = run(shared, &name, &op) {
                             out.push((made, Made::Call(name.clone(), op)));
                         }
@@ -942,6 +961,20 @@ fn writers_on_one_deck_equal_their_serial_order() {
         // compared with the serial replay's in the run)
         writers_run(seed, 4, 8, 0);
     }
+}
+
+/// Rows put in and taken out of one table while others put icons in its cells: an icon whose row
+/// goes beside it is let go, as when one follows the other.
+#[test]
+fn writers_of_one_tables_rows_and_icons_equal_their_serial_order() {
+    let on_the_table = |_: &Session, doc: &DocId, rng: &mut Rng, _: &str, _: usize| {
+        let (name, arguments) = table_call(rng, &doc.to_string(), "256.5");
+        Op(name.into(), arguments)
+    };
+    let all = (400..412u64).fold(Counts::default(), |all, seed| {
+        all.add(writers_calling(on_the_table, seed, 6, 8, 0))
+    });
+    assert!(all.committed > 200, "{}", all.committed);
 }
 
 #[test]

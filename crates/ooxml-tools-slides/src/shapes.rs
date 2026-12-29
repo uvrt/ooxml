@@ -6,8 +6,9 @@
 //! [`outline_of`]), a new or changed shape's `spPr` rewritten in an edit
 //! ([`change_properties`]) or the shape itself ([`change_shape`]), where a shape is on its
 //! slide (`frames`), a shape moved and sized as 0.1 moves and sizes one (`moving`), and what
-//! follows a change of its geometry (`glued`), and a shape's fill and effects written in one
-//! place for every tool ([`look`]).
+//! follows a change of its geometry (`glued`), a shape's fill and effects written in one
+//! place for every tool ([`look`]), an icon made for a place, with a tile behind it ([`icon`]), and
+//! what an edit does to the icons bonded to a table's cells ([`bonded`]).
 //!
 //! Must not: write DrawingML itself (`shape_props`, `ooxml_slides::new_shapes`), lay out or
 //! draw, or commit (the call's editor does).
@@ -18,9 +19,11 @@ pub mod add_shape;
 pub mod add_svg;
 mod adjust;
 pub mod arrange;
+pub(crate) mod bonded;
 pub(crate) mod fit;
 pub(crate) mod frames;
 pub(crate) mod glued;
+pub(crate) mod icon;
 pub(crate) mod look;
 pub(crate) mod moving;
 pub(crate) mod picture_fill;
