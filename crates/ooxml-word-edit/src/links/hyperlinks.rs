@@ -25,7 +25,6 @@ use crate::text_range::{range, range_id, Span};
 use crate::work::{scope_above, Id, Work};
 use crate::{EditError, Result, WordDoc};
 use ooxml_base::pyfmt::repr_str;
-use ooxml_opc::name::rels_for;
 use ooxml_store::{Command, Txn};
 use ooxml_word_model::address::bookmark;
 use ooxml_word_model::address::Address;
@@ -130,14 +129,7 @@ impl AddHyperlink {
     /// has none to it), or its bookmark.
     fn target(&self, sink: &mut EditSink<'_, '_>, part: &str) -> Result<Target> {
         if let Some(url) = &self.url {
-            let (package, rid) = crate::new_part::add_external(sink.doc().package(), part, HYPERLINK, url)?;
-            if let Some(package) = package {
-                let rels = rels_for(part);
-                if let Some(tree) = package.tree(&rels)? {
-                    sink.put(&rels, tree)?;
-                }
-            }
-            return Ok(Target::Relationship(rid));
+            return Ok(Target::Relationship(sink.relate_address(part, url, HYPERLINK)?.0));
         }
         Ok(Target::Bookmark(self.anchor.clone().unwrap_or_default()))
     }
