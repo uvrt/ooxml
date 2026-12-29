@@ -28,6 +28,7 @@ use ooxml_drawingml::text::{
 };
 use ooxml_fonts::symbols::symbol_face;
 use ooxml_slides::model::TextStyles;
+use ooxml_text::Advances;
 
 /// One layer's list style, as the chain walks it.
 #[derive(Debug, Clone, Copy)]
@@ -258,6 +259,8 @@ pub struct RunSources {
     pub size: Option<Source>,
     /// The character spacing.
     pub spacing: Option<Source>,
+    /// The size its letters are kerned from.
+    pub kern: Option<Source>,
     /// Whether it is shown in capitals.
     pub capitals: Option<Source>,
     /// The Latin face.
@@ -576,6 +579,7 @@ fn run(
         under!(
             size,
             spacing,
+            kern,
             capitals,
             latin,
             east_asian,
@@ -622,6 +626,7 @@ fn run(
         colour: colour(at, m.colour.as_ref()),
         baseline: m.baseline.unwrap_or(0.0),
         spacing: m.spacing.unwrap_or(0.0),
+        advances: Advances::Eighths { kern_from: m.kern },
         capitals: capitals(m.capitals, family.as_deref()),
         small: false,
         hyperlink: m.hyperlink.as_deref().and_then(|rel| {

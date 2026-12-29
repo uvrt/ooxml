@@ -18,6 +18,7 @@ use ooxml_drawingml::drawable::{BodyProperties, RunProperties, TextBody, Transfo
 use ooxml_drawingml::layout::stacked::Stacked;
 use ooxml_drawingml::layout::{lay_out, sp_autofit_needed, vertical, Column, LaidLine, LineContent, TextLayout};
 use ooxml_scene::markup::{Element, Op, Sep, Tag, Value};
+use ooxml_text::Advances;
 
 fn translate(x: f64, y: f64) -> Op {
     Op::Translate(x, y, Sep::CommaSpace)
@@ -181,6 +182,7 @@ fn render_stacked(layout: &TextLayout<'_>, stacked: &Stacked, painter: &Painter<
                 baseline: 0.0,
                 small: false,
                 spacing: 0.0,
+                advances: Advances::Fluid,
                 ..run.properties.clone()
             };
             let context = LineContext {

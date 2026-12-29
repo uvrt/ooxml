@@ -19,6 +19,8 @@ fn table(case: &Value, stored: f64, marker: f64) -> Table {
     let run = |text: &str| TextRun {
         text: text.into(),
         properties: RunProperties {
+            // as the probes' deck states it: kern 1200
+            advances: ooxml_text::Advances::Eighths { kern_from: Some(12.0) },
             font_size: Some(12.0),
             font_family: Some("Arial".into()),
             ..RunProperties::default()

@@ -15,6 +15,8 @@ fn run(text: &str, size: f64, baseline: f64) -> TextRun {
     TextRun {
         text: text.into(),
         properties: RunProperties {
+            // as the probes' deck states it: kern 1200
+            advances: ooxml_text::Advances::Eighths { kern_from: Some(12.0) },
             font_size: Some(size),
             font_family: Some("Calibri".into()),
             baseline,

@@ -75,6 +75,8 @@ pub struct RunProperties {
     pub capitals: Option<Capitals>,
     /// `spc`, points: what each letter gains.
     pub spacing: Option<f64>,
+    /// `kern`, points: the size its letters are kerned from (0: never).
+    pub kern: Option<f64>,
     /// `sz`, points.
     pub size: Option<f64>,
     /// `a:latin@typeface`.

@@ -32,8 +32,8 @@
 
 use crate::breaks::Line;
 use crate::fill::{fill_line, LineRules, Placement};
-use crate::script::{breaks_inside_words, is_cjk, kinsoku_allows, HangingMarks};
-use crate::setting::{letters, Setting};
+use crate::script::{breaks_inside_words, clusters, is_cjk, kinsoku_allows, HangingMarks};
+use crate::setting::{letters, whole_eighths, Setting};
 use ooxml_base::Style;
 
 /// A sliver of tolerance on the available width, as a ratio of it.
@@ -57,6 +57,22 @@ pub struct Faces<'a> {
 pub trait DrawingMeasure: Send + Sync {
     /// The width of `text` at `size_pt` in `style`, px.
     fn width(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>) -> f64;
+    /// The width of `text` set as a slide's, px: each cluster's advance a whole number of
+    /// eighths of a point ([`crate::setting::whole_eighths`]), and, where `kerned`, the kerning
+    /// between them as it is.
+    fn width_in_eighths(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>, kerned: bool) -> f64 {
+        let mut previous: Option<&str> = None;
+        clusters(text)
+            .map(|cluster| {
+                let join = previous
+                    .filter(|_| kerned)
+                    .map_or(0.0, |p| self.kern_between(p, cluster, size_pt, style, faces));
+                previous = Some(cluster);
+                join + whole_eighths(self.width(cluster, size_pt, style, faces))
+            })
+            .sum()
+    }
+
     /// What kerning takes off the join of `left`'s last character and `right`'s first, px.
     fn kern_between(&self, left: &str, right: &str, size_pt: f64, style: Style, faces: Faces<'_>) -> f64;
     /// The face `cluster` (`crate::script::clusters`) is measured in instead of the run's, which

@@ -5,6 +5,7 @@
 //!
 //! Must not: place or number a bullet (the layout, `ooxml_drawingml::layout`, does).
 
+use super::ligatures::unkerned;
 use super::line::{by_face, leading, letter_spacing, weight_attr};
 use super::symbols::{cells, mapped_symbol_face, tspans};
 use crate::context::Painter;
@@ -118,17 +119,21 @@ pub(super) fn bullet_spans(
     // bullet-short@600)
     let several = text.chars().nth(1).is_some();
     let spacing = if several { first.letter_spacing() } else { 0.0 };
+    let set = Setting {
+        size,
+        style: Style::REGULAR,
+        faces,
+        spacing,
+        advances: first.advances,
+    };
     if stand_in {
-        let set = Setting {
-            size,
-            style: Style::REGULAR,
-            faces,
-            spacing,
-        };
         let drawn = |mark: &str| face.map_or_else(|| mark.to_owned(), |face| symbols::translate(face, mark).0);
         return tspans(&cells(text, &set, None, painter.measurer, drawn), x, Some(dy), &styles);
     }
     styles.extend(letter_spacing(spacing));
+    if several && !set.kerned() {
+        unkerned(&mut styles);
+    }
     let mut span = Element::open(Tag::Tspan);
     span.attrs = leading(x, Some(dy), "start");
     span.attrs.extend(styles);

@@ -5,13 +5,14 @@
 //! whichever span comes first; a justified line's text after its last tab spread by SVG's
 //! `word-spacing` and `letter-spacing` as the layout says ([`Spread`]); a span in a face the
 //! drawing lacks drawn with each glyph at the layout's advance where the rules ask
-//! ([`GlyphPositions`]); a line's highlights; a character the run's face lacks drawn in the face
-//! the layout measured it in, where the layout put it ([`by_face`]); a run's symbols as
+//! ([`GlyphPositions`]), and a slide's text always ([`super::eighths`]); a line's highlights; a
+//! character the run's face lacks drawn in the face the layout measured it in, where the layout put it ([`by_face`]); a run's symbols as
 //! [`super::symbols`] draws them.
 //!
 //! Must not: decide where a line breaks, where it stands or how tall it is (the layout,
 //! `ooxml_drawingml::layout`, does).
 
+use super::eighths::{self, letter_by_letter};
 use super::symbols::{self, mapped_symbol_face, symbol_pieces, symbol_properties, Cell};
 use crate::context::Painter;
 use crate::rules::{GlyphPositions, SyntheticBold};
@@ -85,7 +86,7 @@ enum Key {
     Face(Option<String>),
 }
 
-fn plain_latin(ch: char) -> bool {
+pub(super) fn plain_latin(ch: char) -> bool {
     let c = u32::from(ch);
     c < 0x0370 || (0x1E00..=0x1EFF).contains(&c) || (0x2000..=0x206F).contains(&c) || (0x20A0..=0x20CF).contains(&c)
 }
@@ -101,12 +102,16 @@ fn chunk_key(family: Option<&String>, text: &str) -> Key {
 /// One span of a run: its face stack, styles, text, whether it is sheared, what a justified
 /// line's spread adds to its advance (its own spacing is in its width), and, where it is drawn
 /// at the layout's advances, where each character stands.
-struct Span {
+pub(super) struct Span {
     family: Option<String>,
-    styles: Vec<Attr>,
-    text: String,
+    pub(super) styles: Vec<Attr>,
+    pub(super) text: String,
     oblique: bool,
     extra: f64,
+    /// Its `letter-spacing`, px.
+    pub(super) letter: f64,
+    /// Whether that makes its letters end where the layout has them end.
+    pub(super) stretched: bool,
     places: Places,
 }
 
@@ -123,9 +128,10 @@ enum Places {
 }
 
 impl Span {
-    /// Whether its characters stand where the layout put them, one by one.
+    /// Whether it stands where the layout put it: its characters one by one, or its ends. Its
+    /// line is then drawn from its left edge.
     fn placed(&self) -> bool {
-        matches!(self.places, Places::Offsets(_) | Places::Cells(_))
+        self.stretched || matches!(self.places, Places::Offsets(_) | Places::Cells(_))
     }
 }
 
@@ -150,7 +156,8 @@ fn space_spans(spans: &mut [Span], spacing: f64, spread: Option<Spread>) {
     let (space, letter) = spread.map_or((0.0, 0.0), |s| (s.space, s.letter));
     for span in spans {
         span.styles.extend(exact("word-spacing", space));
-        span.styles.extend(letter_spacing(spacing + letter));
+        span.letter = spacing + letter;
+        span.styles.extend(letter_spacing(span.letter));
         span.extra = spread.map_or(0.0, |s| s.extra(&span.text));
     }
 }
@@ -181,6 +188,8 @@ fn end_decoration(spans: &mut Vec<Span>, p: &RunProperties, spacing: f64, spread
         text: span.text.split_off(at),
         oblique: span.oblique,
         extra: 0.0,
+        letter: spacing,
+        stretched: false,
         places: Places::Flowing,
     };
     span.extra = spread.extra(&span.text);
@@ -388,7 +397,7 @@ fn measured<'a>(segment: &'a Segment<'_>, text: &'a str, painter: &Painter<'_>) 
 
 /// Whether a line holding `ch` is ordered from right to left somewhere: its letters are placed
 /// by the viewer, so it is not cut into chunks.
-fn right_to_left(ch: char) -> bool {
+pub(super) fn right_to_left(ch: char) -> bool {
     matches!(u32::from(ch), 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFE | 0x10800..=0x10FFF | 0x1E800..=0x1EFFF)
 }
 
@@ -517,6 +526,8 @@ fn spans(segment: &Segment<'_>, scale: f64, painter: &Painter<'_>, default: f64,
                 text,
                 oblique,
                 extra: 0.0,
+                letter: 0.0,
+                stretched: false,
                 places: if stand_in { Places::Symbols } else { Places::Flowing },
             }
         })
@@ -525,7 +536,7 @@ fn spans(segment: &Segment<'_>, scale: f64, painter: &Painter<'_>, default: f64,
 
 /// Whether `family`'s text is drawn at the layout's advances: in a face with others than those
 /// it was laid out with ([`ooxml_fonts::NamedFace::apart`]).
-fn drawn_apart(family: &str, painter: &Painter<'_>) -> bool {
+pub(super) fn drawn_apart(family: &str, painter: &Painter<'_>) -> bool {
     painter.faces.as_ref().is_some_and(|faces| faces.face(family).apart)
 }
 
@@ -587,7 +598,7 @@ fn position(
     segment: &Segment<'_>,
     span: &mut Span,
     line: &LineContext<'_>,
-    spread: Option<Spread>,
+    (spread, whole): (Option<Spread>, bool),
     painter: &Painter<'_>,
 ) {
     let p = segment.properties;
@@ -597,9 +608,13 @@ fn position(
         let drawn = |letter: &str| face.map_or_else(|| letter.to_owned(), |face| translate(face, letter).0);
         let text = measured(segment, &span.text, painter);
         Places::Cells(symbols::cells(text, &set, spread, painter.measurer, drawn))
-    } else if positioned(segment, span, painter) || stopped(segment, span, line, painter) {
+    } else if positioned(segment, span, painter)
+        || stopped(segment, span, line, painter)
+        || (!whole && letter_by_letter(p, &span.text))
+    {
         Places::Offsets(offsets(clusters(&span.text), &set, spread, painter.measurer))
     } else {
+        eighths::flow(p, span, &set, whole, painter);
         return;
     };
     span.styles
@@ -788,7 +803,7 @@ pub fn render_line(
                     end_decoration(&mut sp, s.properties, spacing, spread);
                 }
                 for span in &mut sp {
-                    position(&s, span, line, spread, painter);
+                    position(&s, span, line, (spread, whole), painter);
                 }
                 (s, sp)
             })

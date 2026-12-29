@@ -15,7 +15,7 @@ use ooxml_scene::markup::{Attr, Element, Value};
 /// Whether `ch` belongs to a script written with joined or stacked letters (Hebrew and
 /// Arabic to the Indic scripts, Thai, Tibetan, Myanmar, Khmer and Mongolian), or joins an
 /// emoji sequence.
-fn joins(ch: char) -> bool {
+pub(super) fn joins(ch: char) -> bool {
     matches!(u32::from(ch),
         0x0590..=0x109F | 0x1200..=0x137F | 0x1700..=0x18AF | 0x1900..=0x1AFF | 0x1B00..=0x1C7F
         | 0x1CD0..=0x1CFF | 0x200C..=0x200D | 0xA800..=0xA95F | 0xA980..=0xAAFF | 0xABC0..=0xABFF
@@ -32,10 +32,28 @@ pub fn apart(text: Element, rules: &DrawingRules) -> Element {
     }
 }
 
+const KEPT: &str = "font-variant-ligatures:normal";
+
 /// What a span of `text` says to keep the ligatures its script needs.
 pub fn kept(text: &str, rules: &DrawingRules) -> Option<Attr> {
     (rules.no_ligatures && text.chars().any(joins)).then(|| Attr {
         name: "style",
-        value: Value::Word("font-variant-ligatures:normal".to_owned()),
+        value: Value::Word(KEPT.to_owned()),
     })
+}
+
+/// `styles`, a span's, saying that its letters are not kerned (in `style` too: browsers and the
+/// raster read the property from no attribute of its own).
+pub(super) fn unkerned(styles: &mut Vec<Attr>) {
+    let keeps = styles.iter().any(|a| a.name == "style");
+    styles.retain(|a| a.name != "style");
+    let value = if keeps {
+        format!("{KEPT};font-kerning:none")
+    } else {
+        "font-kerning:none".to_owned()
+    };
+    styles.push(Attr {
+        name: "style",
+        value: Value::Word(value),
+    });
 }

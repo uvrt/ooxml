@@ -40,6 +40,7 @@ mod slides_contrast_told;
 mod slides_diagrams;
 mod slides_drawn_text;
 mod slides_effects;
+mod slides_eighths;
 mod slides_faces;
 mod slides_follow;
 mod slides_follow_boxes;

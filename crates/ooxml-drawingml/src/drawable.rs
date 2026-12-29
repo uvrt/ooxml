@@ -10,6 +10,7 @@
 //! or know where an element came from.
 
 use crate::text::{Capitals, Spacing, TabStop};
+use ooxml_text::Advances;
 use std::sync::Arc;
 
 /// A concrete colour: `#rrggbb` as written, and an opacity 0-1.
@@ -331,6 +332,9 @@ pub struct RunProperties {
     pub baseline: f64,
     /// What each letter gains (`spc`), points; [`Self::letter_spacing`] is what is drawn.
     pub spacing: f64,
+    /// How its letters' advances add up: a slide's text states its own rule, any other text
+    /// (Word's, a chart's, a diagram's we size) the default.
+    pub advances: Advances,
     /// Whether it is shown in capitals (`cap`): [`crate::layout::capitals`] makes the letters
     /// drawn of the text typed.
     pub capitals: Capitals,

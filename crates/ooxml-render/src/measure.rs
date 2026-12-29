@@ -3,7 +3,8 @@
 //! `text.measure.DefaultTextMeasurer`), which measures each face name with the table a deck's
 //! faces answer it with ([`FaceResolver`]), else the Office tables `ooxml-fonts` holds (the
 //! [`OfficeTables`] it is handed), East Asian characters from the
-//! run's East Asian face, kerned from the table the application's [`KerningSource`] names.
+//! run's East Asian face, kerned from the table the application's [`KerningSource`] names; a
+//! slide's text with each advance a whole number of eighths of a point.
 //!
 //! Must not: read a font file, or break lines (the text layout does).
 
@@ -13,7 +14,7 @@ use ooxml_fonts::{
     NamedFace, OfficeFace, OfficeTables, ScriptAdvance, Slot,
 };
 use ooxml_text::script::{clusters, is_cjk, is_private_use};
-use ooxml_text::{DrawingMeasure, Faces, Style};
+use ooxml_text::{whole_eighths, DrawingMeasure, Faces, Style};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -291,8 +292,26 @@ fn heuristic(ch: char) -> f64 {
     }
 }
 
-impl DrawingMeasure for TableMeasurer {
-    fn width(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>) -> f64 {
+/// How a text's advances are added.
+#[derive(Clone, Copy)]
+struct Adding {
+    /// Each a whole number of eighths of a point ([`whole_eighths`]).
+    eighths: bool,
+    /// With the kerning between them.
+    kerned: bool,
+}
+
+impl TableMeasurer {
+    /// The width of `text`, px, its advances added as `adding` says: each as it is laid out
+    /// (what bold without a cut adds counted) and then rounded, the kerning never.
+    fn added(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>, adding: Adding) -> f64 {
+        let set = |advance: f64| {
+            if adding.eighths {
+                whole_eighths(advance)
+            } else {
+                advance
+            }
+        };
         let bold = style.bold;
         let base = size_pt * PX_PER_PT;
         let run = self.run_tables(faces);
@@ -308,11 +327,11 @@ impl DrawingMeasure for TableMeasurer {
             if let Some(found) = self.fallback(cluster, bold, faces) {
                 let cjk = cluster.chars().next().is_some_and(is_cjk);
                 let w = f64::from(found.advance) / f64::from(found.units_per_em) * base;
-                total += match (bold && !found.bold_cut, cjk) {
+                total += set(match (bold && !found.bold_cut, cjk) {
                     (true, false) => w * bold_factor,
                     (true, true) => w + synthetic,
                     (false, _) => w,
-                };
+                });
                 previous = None;
                 continue;
             }
@@ -320,7 +339,7 @@ impl DrawingMeasure for TableMeasurer {
             for ch in cluster.chars() {
                 let cjk = is_cjk(ch);
                 let face = Self::table_for(ch, &run);
-                if let (Some(f), Some((prev, prev_face))) = (face, previous) {
+                if let (Some(f), Some((prev, prev_face)), true) = (face, previous, adding.kerned) {
                     if same(Some(f), prev_face) {
                         total += self.kern_px(prev, ch, base, f, style);
                     }
@@ -354,10 +373,24 @@ impl DrawingMeasure for TableMeasurer {
                         }
                     }
                 };
-                total += width;
+                total += set(width);
             }
         }
         total
+    }
+}
+
+impl DrawingMeasure for TableMeasurer {
+    fn width(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>) -> f64 {
+        let adding = Adding {
+            eighths: false,
+            kerned: true,
+        };
+        self.added(text, size_pt, style, faces, adding)
+    }
+
+    fn width_in_eighths(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>, kerned: bool) -> f64 {
+        self.added(text, size_pt, style, faces, Adding { eighths: true, kerned })
     }
 
     fn kern_between(&self, left: &str, right: &str, size_pt: f64, style: Style, faces: Faces<'_>) -> f64 {
@@ -470,6 +503,45 @@ mod tests {
             TableMeasurer::for_rules(&WORD, repo_office_tables()).glyph_fallback,
             None
         );
+    }
+
+    /// The tables' sum in eighths is the one the port defines, letter by letter.
+    #[test]
+    fn eighths_are_added_as_the_port_says() {
+        struct Port<'m>(&'m TableMeasurer);
+        impl DrawingMeasure for Port<'_> {
+            fn width(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>) -> f64 {
+                self.0.width(text, size_pt, style, faces)
+            }
+            fn kern_between(&self, left: &str, right: &str, size_pt: f64, style: Style, faces: Faces<'_>) -> f64 {
+                self.0.kern_between(left, right, size_pt, style, faces)
+            }
+            fn line_height_ratio(&self, faces: Faces<'_>) -> f64 {
+                self.0.line_height_ratio(faces)
+            }
+            fn ascender_ratio(&self, faces: Faces<'_>) -> f64 {
+                self.0.ascender_ratio(faces)
+            }
+        }
+        let powerpoint = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
+        for family in ["Calibri", "Open Sans", "Calibri Light", "No Such Face"] {
+            let faces = Faces {
+                latin: Some(family),
+                ..Faces::default()
+            };
+            for text in ["AVATo Wavy, 14.7%", "жук 漢字 😀 ✓ ก"] {
+                for style in [Style::REGULAR, Style::BOLD, Style::ITALIC] {
+                    for (size, kerned) in [(9.0, false), (10.5, true), (18.0, true), (20.0 / 3.0, false)] {
+                        let own = powerpoint.width_in_eighths(text, size, style, faces, kerned);
+                        let port = Port(&powerpoint).width_in_eighths(text, size, style, faces, kerned);
+                        assert!(
+                            (own - port).abs() < 1e-9,
+                            "{family} {text} {size} {kerned}: {own} {port}"
+                        );
+                    }
+                }
+            }
+        }
     }
 
     /// `powerpoint/observations/windows/emoji-probe.json` (fallback-follows-windows-2026-12-03):
