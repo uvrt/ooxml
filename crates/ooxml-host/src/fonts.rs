@@ -8,8 +8,8 @@
 //! a host still holds it.
 
 use ooxml_fonts::{FolderTables, FontBundle};
+use ooxml_raster::DiskFonts;
 use ooxml_slides_render::RasterFonts;
-use ooxml_word_pages::DiskFonts;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
@@ -163,8 +163,8 @@ mod tests {
     use super::{DeckFontCache, DeckFontDirs, DeckFonts};
     use ooxml_fonts::testing::{font_folder, MadeCut};
     use ooxml_fonts::{bundle_pin, FontBundle};
+    use ooxml_raster::DiskFonts;
     use ooxml_slides_render::SlideRaster;
-    use ooxml_word_pages::DiskFonts;
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, OnceLock};
