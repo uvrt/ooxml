@@ -1,31 +1,43 @@
 //! Owns: how a [`Host`] is put together, the one way every embedder makes one (the Python
 //! binding, the host replay, the benches, an application's own server): the formats in the
-//! order given, each kind the toolbox does not offer held as packages with no tools, the asset
-//! catalogue offered by the formats of the kinds named, a deck's fonts read through the
-//! embedder's [`DeckFontCache`] only where decks are offered -- drawn with by a raster of the
-//! host's own, its picture caches within [`HostSettings::picture_cache_bytes`] and dropped with
-//! the host --, and the session tools.
+//! order given, each made when the host is built, for what that host is to be ([`HostPlan`]),
+//! each kind the toolbox does not offer held as packages with no tools, the asset catalogue
+//! offered by the formats of the kinds named, and the session tools.
 //!
-//! Must not: read an embedder's own settings' form (JSON, Python keywords): each comes typed.
+//! Must not: read an embedder's own settings' form (JSON, Python keywords): each comes typed; or
+//! know a format: each puts itself on a host in a module of its own (`word`, `deck`,
+//! `workbook`), compiled with its feature.
 
-use crate::fonts::{DeckFontCache, DeckFontDirs};
 use crate::session::{Host, HostSettings};
 use crate::tools::HostTools;
 use crate::SessionTools;
 use ooxml_session::{DocKind, Format, PackageFormat};
-use ooxml_session_sheets::SheetsFormat;
-use ooxml_session_slides::SlidesFormat;
-use ooxml_session_word::WordFormat;
-use ooxml_slides_render::SlideRaster;
 use std::sync::Arc;
 
-/// One format of the host, in the order given.
-enum Slot {
-    Word(Box<WordFormat>),
-    Deck(Box<SlidesFormat>),
-    Workbook(SheetsFormat),
-    Other(Arc<dyn Format>),
+/// The host being built, as a format made for it reads it ([`HostBuilder::format_with`]).
+pub struct HostPlan<'a> {
+    /// The host's settings.
+    pub settings: &'a HostSettings,
+    kinds: Option<&'a [DocKind]>,
+    asset_kinds: Option<&'a [DocKind]>,
 }
+
+impl HostPlan<'_> {
+    /// Whether the toolbox offers `kind`'s tools ([`HostBuilder::kinds`]).
+    #[must_use]
+    pub fn offers(&self, kind: DocKind) -> bool {
+        self.kinds.is_none_or(|k| k.contains(&kind))
+    }
+
+    /// Whether `kind`'s format offers the settings' asset catalogue ([`HostBuilder::asset_kinds`]).
+    #[must_use]
+    pub fn offers_assets(&self, kind: DocKind) -> bool {
+        self.settings.assets.is_some() && self.asset_kinds.is_none_or(|k| k.contains(&kind))
+    }
+}
+
+/// One format of the host, in the order given: made when the host is built.
+type Slot = Box<dyn FnOnce(&HostPlan<'_>) -> Arc<dyn Format> + Send>;
 
 /// A [`Host`] being put together: [`HostBuilder::new`] with the host's settings, its formats
 /// in order, then [`HostBuilder::build`].
@@ -34,7 +46,6 @@ pub struct HostBuilder {
     slots: Vec<Slot>,
     kinds: Option<Vec<DocKind>>,
     asset_kinds: Option<Vec<DocKind>>,
-    deck_fonts: Option<(DeckFontDirs, Arc<DeckFontCache>)>,
     own: Arc<dyn SessionTools>,
 }
 
@@ -47,37 +58,21 @@ impl HostBuilder {
             slots: Vec::new(),
             kinds: None,
             asset_kinds: None,
-            deck_fonts: None,
             own: Arc::new(HostTools),
         }
     }
 
-    /// Word's format, next. Its `assets` is set at [`HostBuilder::build`] ([`HostBuilder::asset_kinds`]).
+    /// Any format, next, as it is (a package format, a replay's frozen one, a test's).
     #[must_use]
-    pub fn word(mut self, format: WordFormat) -> HostBuilder {
-        self.slots.push(Slot::Word(Box::new(format)));
-        self
+    pub fn format(self, format: Arc<dyn Format>) -> HostBuilder {
+        self.format_with(move |_| format)
     }
 
-    /// The deck format, next. Its `assets` is set at [`HostBuilder::build`], and its `raster` and
-    /// `folders` too where [`HostBuilder::deck_fonts`] names folders.
+    /// A format, next, made by `make` when the host is built, for the host it is to be: how each
+    /// of the library's formats takes its place (`word`, `deck`, `workbook`).
     #[must_use]
-    pub fn deck(mut self, format: SlidesFormat) -> HostBuilder {
-        self.slots.push(Slot::Deck(Box::new(format)));
-        self
-    }
-
-    /// The workbook format, next.
-    #[must_use]
-    pub fn workbook(mut self, format: SheetsFormat) -> HostBuilder {
-        self.slots.push(Slot::Workbook(format));
-        self
-    }
-
-    /// Any other format, next, as it is (a package format, a replay's frozen one, a test's).
-    #[must_use]
-    pub fn format(mut self, format: Arc<dyn Format>) -> HostBuilder {
-        self.slots.push(Slot::Other(format));
+    pub fn format_with(mut self, make: impl FnOnce(&HostPlan<'_>) -> Arc<dyn Format> + Send + 'static) -> HostBuilder {
+        self.slots.push(Box::new(make));
         self
     }
 
@@ -98,14 +93,6 @@ impl HostBuilder {
         self
     }
 
-    /// The folders the deck format draws and measures with, read through `cache` (once per
-    /// set of folders while the cache keeps it) when the host is built and decks are offered.
-    #[must_use]
-    pub fn deck_fonts(mut self, dirs: DeckFontDirs, cache: &Arc<DeckFontCache>) -> HostBuilder {
-        self.deck_fonts = Some((dirs, Arc::clone(cache)));
-        self
-    }
-
     /// What runs the session tools ([`HostTools`] unless given).
     #[must_use]
     pub fn own(mut self, own: Arc<dyn SessionTools>) -> HostBuilder {
@@ -113,8 +100,8 @@ impl HostBuilder {
         self
     }
 
-    /// The host. Reads a deck's fonts where [`HostBuilder::deck_fonts`] names them and decks
-    /// are offered (blocking: the folders' files are read unless the cache keeps them).
+    /// The host, each format made (blocking where one reads files for it, as decks with font
+    /// folders of the embedder's do).
     #[must_use]
     pub fn build(self) -> Host {
         let HostBuilder {
@@ -122,35 +109,19 @@ impl HostBuilder {
             slots,
             kinds,
             asset_kinds,
-            deck_fonts,
             own,
         } = self;
-        let offered = |kind: DocKind| kinds.as_ref().is_none_or(|k| k.contains(&kind));
-        let assets =
-            |kind: DocKind| settings.assets.is_some() && asset_kinds.as_ref().is_none_or(|k| k.contains(&kind));
+        let plan = HostPlan {
+            settings: &settings,
+            kinds: kinds.as_deref(),
+            asset_kinds: asset_kinds.as_deref(),
+        };
         let formats: Vec<Arc<dyn Format>> = slots
             .into_iter()
             .map(|slot| -> Arc<dyn Format> {
-                let format: Arc<dyn Format> = match slot {
-                    Slot::Word(mut word) => {
-                        word.assets = assets(DocKind::Docx);
-                        Arc::new(*word)
-                    }
-                    Slot::Deck(mut deck) => {
-                        deck.assets = assets(DocKind::Pptx);
-                        if let (Some((dirs, cache)), true) = (&deck_fonts, offered(DocKind::Pptx)) {
-                            let fonts = cache.fonts(dirs);
-                            let raster = SlideRaster::with_fonts(fonts.raster, settings.picture_cache_bytes);
-                            deck.raster = Some(Arc::new(raster));
-                            deck.folders = fonts.folders;
-                        }
-                        Arc::new(*deck)
-                    }
-                    Slot::Workbook(book) => Arc::new(book),
-                    Slot::Other(format) => format,
-                };
+                let format = slot(&plan);
                 let kind = format.kind();
-                if offered(kind) {
+                if plan.offers(kind) {
                     format
                 } else {
                     Arc::new(PackageFormat(kind))
@@ -162,18 +133,19 @@ impl HostBuilder {
 }
 
 #[cfg(test)]
+#[cfg(all(feature = "slides", feature = "word", feature = "sheets"))]
 mod tests {
     use super::HostBuilder;
     use crate::fonts::{DeckFontCache, DeckFontDirs};
     use crate::session::{Host, HostSettings};
     use ooxml_fonts::FontBundle;
+    use ooxml_raster::DiskFonts;
     use ooxml_session::assets::{AssetCatalogue, CatalogueError};
     use ooxml_session::DocKind;
     use ooxml_session_sheets::SheetsFormat;
     use ooxml_session_slides::SlidesFormat;
     use ooxml_session_word::WordFormat;
     use ooxml_tools::assets::Asset;
-    use ooxml_word_pages::DiskFonts;
     use std::path::PathBuf;
     use std::sync::Arc;
 
@@ -201,6 +173,18 @@ mod tests {
             .workbook(SheetsFormat::new(ooxml_fonts::testing::repo_office_tables()))
     }
 
+    /// The same, its decks drawn with the fonts of `dirs`, read through `cache`.
+    fn with_fonts(dirs: &DeckFontDirs, cache: &Arc<DeckFontCache>) -> HostBuilder {
+        HostBuilder::new(HostSettings::default())
+            .word(WordFormat::default())
+            .deck_with_fonts(
+                SlidesFormat::new(ooxml_fonts::testing::repo_office_tables()),
+                dirs.clone(),
+                cache,
+            )
+            .workbook(SheetsFormat::new(ooxml_fonts::testing::repo_office_tables()))
+    }
+
     /// The repository's font bundle.
     fn bundle() -> FontBundle {
         let files = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../python/ooxml-fonts/src/ooxml_fonts/files");
@@ -217,27 +201,20 @@ mod tests {
             own: Vec::new(),
             bundle: bundle(),
         };
-        let word_only = all_three(HostSettings::default())
-            .kinds(vec![DocKind::Docx])
-            .deck_fonts(dirs.clone(), &cache)
-            .build();
+        let word_only = with_fonts(&dirs, &cache).kinds(vec![DocKind::Docx]).build();
         let offered = names(&word_only);
         assert!(offered.iter().any(|n| n.starts_with("word_")));
         assert!(!offered.iter().any(|n| n.starts_with("ppt_")));
         assert_eq!(cache.counts().misses, 0);
         // offered: read once, then shared by the next host with the same folders while the
         // first holds them; each host's pictures its own
-        let first = all_three(HostSettings::default())
-            .deck_fonts(dirs.clone(), &cache)
-            .build();
-        let second = all_three(HostSettings::default())
-            .deck_fonts(dirs.clone(), &cache)
-            .build();
+        let first = with_fonts(&dirs, &cache).build();
+        let second = with_fonts(&dirs, &cache).build();
         let counts = cache.counts();
         assert_eq!((counts.misses, counts.hits, counts.entries), (1, 1, 1));
         drop((first, second));
         assert_eq!(cache.counts().entries, 0, "the fonts went with their hosts");
-        let _third = all_three(HostSettings::default()).deck_fonts(dirs, &cache).build();
+        let _third = with_fonts(&dirs, &cache).build();
         assert_eq!(cache.counts().misses, 2);
     }
 

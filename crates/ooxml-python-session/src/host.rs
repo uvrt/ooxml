@@ -383,15 +383,15 @@ impl PyHost {
         let office = office_tables(py)?;
         let mut made = HostBuilder::new(host)
             .word(word)
-            .deck(deck_format(deck_min_text_size, deck_min_contrast, &office)?)
-            .workbook(workbook_format(workbook, &office)?)
-            .deck_fonts(
+            .deck_with_fonts(
+                deck_format(deck_min_text_size, deck_min_contrast, &office)?,
                 DeckFontDirs {
                     own: deck_font_dirs.unwrap_or_default(),
                     bundle: font_bundle(py)?,
                 },
                 deck_font_cache(),
-            );
+            )
+            .workbook(workbook_format(workbook, &office)?);
         if let Some(names) = &kinds {
             made = made.kinds(kinds_of(names));
         }

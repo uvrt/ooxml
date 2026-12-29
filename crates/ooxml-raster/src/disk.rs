@@ -1,5 +1,5 @@
 //! Owns: [`DiskFonts`], the font store over the file system: how a layout in production
-//! reads the machine's font files (lane L4; the harnesses in `ooxml-oracle` use it too).
+//! reads the font files a drawing is then drawn with (the harnesses in `ooxml-oracle` use it too).
 //!
 //! Must not: cache file contents beyond what the fonts layer asks it to read.
 

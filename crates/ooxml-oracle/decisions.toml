@@ -1,5 +1,5 @@
 # The user and main decisions a known difference may give instead of a tool design rule: the one
-# list, read by src/host_replay.rs (include_str!) and python/host_goldens.py (tomllib).
+# list, read by src/decisions.rs (include_str!) and python/host_goldens.py (tomllib).
 #
 # One [[decision]] block an id, sorted by id, a blank line between blocks (so parallel PRs adding
 # ids rarely touch the same lines). Each block: `id`, a one-line `reason` (who ruled, and where the
@@ -53,6 +53,10 @@ reason = "case-insensitive matches fold as Python's str.casefold everywhere (Wor
 [[decision]]
 id = "cell-icons-2026-12-29"
 reason = "ppt_add_picture takes its pictures as items, each in a table's cell, in a box, or in a picture's or placeholder's place, with a size, a colour and a tile behind it that is one group with it; an icon in a cell keeps which cell in an extension of its p:cNvPr, as PowerPoint keeps it (powerpoint/observations/cell-icons.json), and its table gets row and column ids where another program wrote none, as PowerPoint gives them. The definition shows items alone; one picture's arguments are taken as before (round 83; main's OK 2026-12-29)"
+
+[[decision]]
+id = "centred-no-near-miss-2026-12-29"
+reason = "check's misaligned leaves out the edges of two shapes centred on each other (an icon and its title, a dot and its label): their middles within 0.8 pt and a quarter of the size difference, their letters' within 2 pt, and one a text without fill or outline or the sizes apart by over 12%. Of 72 such pairs looked at in some 1,950 slides 38 with a text were meant and 4 not (left-aligned in a wide frame), and no pair of boxes under 0.88 was a fault. A shape that strayed from the middle its likes share is told by the middle, with the fix (round 83, lane middle; main's OK 2026-12-29)"
 
 [[decision]]
 id = "chart-auto-title-2026-12-09"
@@ -676,7 +680,7 @@ reason = "a deck's collisions are judged where the text is drawn: two texts whos
 
 [[decision]]
 id = "text-letters-apart-2026-12-24"
-reason = "each text of a slide says style font-variant-ligatures:none, a span of a script whose letters join normal, and the raster (third_party/PATCHES.md) obeys it: PowerPoint draws no ligature in any face (powerpoint/observations/text-ligatures.json), where 0.3.10 drew the faces' own; every slide's SVG gains the style and PNGs change where a face joins letters; the comparisons with 0.3.10 leave the style out (slides_svg::letters_joined); a WordArt text path of a Word page states the property already and is drawn a letter at a time, so its drawing stays; round 76, lane r76-text, main's approval"
+reason = "each text of a slide says style font-variant-ligatures:none, a span of a script whose letters join normal, and the raster (third_party/PATCHES.md) obeys it: PowerPoint draws no ligature in any face (powerpoint/observations/text-ligatures.json), where 0.3.10 drew the faces' own; every slide's SVG gains the style and PNGs change where a face joins letters; the comparisons with 0.3.10 leave the style out (drawing::letters_joined); a WordArt text path of a Word page states the property already and is drawn a letter at a time, so its drawing stays; round 76, lane r76-text, main's approval"
 
 [[decision]]
 id = "text-off-slide-2026-12-24"
