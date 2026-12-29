@@ -201,7 +201,7 @@ fn an_item_sent_back_writes_nothing() {
     assert!(saved == save(&s), "the deck is as it was");
 }
 
-/// The reply says what was written: nothing, or which items were so already; those need no fit.
+/// The reply says what was written: nothing, or which items were so already; those get no fit.
 #[test]
 fn items_that_are_so_already_are_said_to_be() {
     let s = session(DECK);
@@ -219,6 +219,8 @@ fn items_that_are_so_already_are_said_to_be() {
         (None, &json!({"fits": {}})),
         "{again}"
     );
+    // (its slide is checked: a text sent again may still run out of its box)
+    assert_eq!(again["checks"]["slides"], json!(["s:257"]), "{again}");
     let version = again["version"].clone();
 
     // two of eight, and a text alone as one of them

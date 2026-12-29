@@ -18,18 +18,21 @@ const NAMED: usize = 3;
 const QUOTED: usize = 30;
 
 /// The reply to a call that did what `judged` says. The targets that were so already are named beside
-/// others that changed; where all were, their number says it.
+/// others that changed; where all were, their number says it. Their slides are checked all the same: a
+/// text sent again may still run out of its box.
 pub(crate) fn outcome(judged: &Judged, batch: bool) -> Done {
     let (changed, kept) = judged.split();
-    if changed.is_empty() {
-        return Done::new(nothing_changed(kept.len(), "target", batch));
+    let mut done = if changed.is_empty() {
+        Done::new(nothing_changed(kept.len(), "target", batch))
+    } else {
+        let summary = format!("Set the text of {} target(s)", changed.len());
+        Done::new(with_kept(summary, kept.len()))
+    };
+    if !changed.is_empty() {
+        done.unchanged = judged.unchanged();
     }
-    let mut done = Done::new(with_kept(
-        format!("Set the text of {} target(s)", changed.len()),
-        kept.len(),
-    ));
     done.changed = changed;
-    done.unchanged = judged.unchanged();
+    done.checked = kept;
     done
 }
 

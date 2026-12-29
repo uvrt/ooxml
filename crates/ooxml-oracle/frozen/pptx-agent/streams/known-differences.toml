@@ -3193,3 +3193,14 @@ tool = "ppt_set_text"
 at = 3
 fields = ["result.error.valid_options[2]"]
 cause = "round 84 (decision named-formats-2026-12-29): the refusal of an unknown argument lists what ppt_set_text takes, `styles` now among them; 0.1 had doc and items"
+
+# set-text-already-so-2026-12-29: a text sent a second time is there already: nothing is written, so
+# nothing is in `changed` (0.1 listed every target of the call). Its slide is checked as before.
+[[difference]]
+decision = "set-text-already-so-2026-12-29"
+stream = "tests/test_touched"
+case = "test_touched::test_a_text_edit_names_its_slide_and_shape_and_the_model_reads_none_of_it#1"
+tool = "ppt_set_text"
+at = 3
+fields = ["result.changed", "result.changed[0]"]
+cause = "round 84, lane write (decision set-text-already-so-2026-12-29): ppt_set_text lists the targets it changed; this call writes the text the shape has"
