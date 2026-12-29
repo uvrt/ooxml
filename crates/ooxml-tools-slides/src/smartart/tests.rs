@@ -171,7 +171,7 @@ fn parts_as_0_1_left_them(name: &str, package: &Package, parts: &Value) {
             }
             p => {
                 let mut bytes = package.read(p).unwrap().unwrap().to_vec();
-                if name == "set_text_empty" && p.starts_with("ppt/diagrams/drawing") {
+                if name == "set_text_empty" && p == "ppt/diagrams/drawing1.xml" {
                     // the emptied text keeps its size on its end, which 0.1 left out
                     let end = r#"<a:endParaRPr lang="en-US" sz="6500" kern="1200"/>"#;
                     let text = String::from_utf8(bytes).unwrap();
