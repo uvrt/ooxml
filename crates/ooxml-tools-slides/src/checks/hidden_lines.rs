@@ -1,6 +1,6 @@
 //! Owns: the lines of a table's cells that PowerPoint does not draw, as the checks state them
-//! (`hidden_lines`, decision table-lines-written-2026-12-29): each with the call that puts it where it is
-//! seen.
+//! (`hidden_lines`, decision table-lines-written-2026-12-29): each edge's with the call that draws
+//! them.
 //!
 //! Must not: know which cell PowerPoint asks (`ooxml_slides::table::edges`).
 
@@ -8,22 +8,16 @@ use crate::read::geometry::colour_text;
 use crate::read::sheet::{pt, Sheet};
 use crate::text::spec::deck_colour;
 use ooxml_drawingml::shape_props::line_fill;
-use ooxml_slides::table::edges::{hidden_lines as hidden, HiddenLine, Unseen};
+use ooxml_slides::table::edges::{alike, hidden_lines as hidden, HiddenLine};
 use ooxml_slides::table::table_of;
 use ooxml_xml::view::{attr, elements, local};
+use ooxml_xml::Element;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 
-const NOTE: &str = "hidden_lines: PowerPoint does not draw this line: the cell is covered by a merge, whose first cell it asks. fix puts it on the merged cell";
+const NOTE: &str = "hidden_lines: PowerPoint does not draw a line these cells state: for an edge it asks the cell above or to the left, and of a merged cell the first. fix is the call that draws it";
 /// At most this many in one result; `hidden_lines_total` counts them all.
 const LISTED: usize = 10;
-
-/// Whether a line hidden so is told. One that only the cell behind an edge states
-/// ([`Unseen::Behind`]) is not yet: it is not drawn on the Mac, and Windows is still to be asked
-/// (cases ar6 and ac6 of decision table-lines-2026-12-29).
-fn is_told(line: &HiddenLine) -> bool {
-    matches!(line.why, Unseen::Covered)
-}
 
 /// The hidden lines of the tables on `sheet`, a slide's, each as the reply lists it (addresses by
 /// `ids`); of the shapes `told` only, where given.
@@ -34,43 +28,62 @@ pub(super) fn hidden_lines(sheet: &Sheet, ids: &HashMap<Vec<usize>, String>, tol
             continue;
         };
         if told.is_none_or(|told| told.contains(id)) {
-            out.extend(hidden(table).iter().filter(|l| is_told(l)).map(|l| entry(id, l)));
+            out.extend(hidden(table).chunk_by(one_line).filter_map(|line| entry(id, line)));
         }
     }
     out
 }
 
-/// One line: its table, cell and side, and the call that draws it, where the tool can say its
-/// colour.
-fn entry(table: &str, line: &HiddenLine) -> Value {
-    let (row, column) = line.cell;
+/// Whether two cells side by side state the same line on the same edge.
+fn one_line(a: &HiddenLine, b: &HiddenLine) -> bool {
+    let along = |line: &HiddenLine| line.side.axis().cell(line.cell.0, line.cell.1).0;
+    a.side == b.side && along(a) == along(b) && alike(&a.line, &b.line)
+}
+
+/// One line: its table, the cells that state it and the side, and the call that draws it, where
+/// the tool can say its colour.
+fn entry(table: &str, line: &[HiddenLine]) -> Option<Value> {
+    let first = line.first()?;
+    let cells: Vec<String> = line.iter().map(|l| format!("{},{}", l.cell.0, l.cell.1)).collect();
     let mut out = Map::new();
     out.insert("shape".into(), Value::from(table));
-    out.insert("cell".into(), Value::from(format!("{row},{column}")));
-    out.insert("side".into(), Value::from(line.side.name()));
-    let solid = line_fill(&line.line).filter(|fill| local(fill) == "solidFill");
-    let colour = solid.and_then(|fill| elements(fill).next().map(colour_text));
-    if let Some(colour) = colour.filter(|c| deck_colour(c).is_ok()) {
-        // a line that states no width is 0.75 pt
-        let width = attr(&line.line, "w").and_then(|w| w.parse().ok()).unwrap_or(9_525);
-        let border = json!({"side": line.side.name(), "width": pt(width), "color": colour});
+    out.insert("cells".into(), Value::from(cells));
+    out.insert("side".into(), Value::from(first.side.name()));
+    if let Some(border) = border(first.side.name(), &first.line) {
+        let mut rows: Vec<usize> = line.iter().map(|l| l.cell.0).collect();
+        let mut columns: Vec<usize> = line.iter().map(|l| l.cell.1).collect();
+        rows.dedup();
+        columns.dedup();
         out.insert(
             "fix".into(),
             json!({"tool": "ppt_edit_table", "target": table, "action": "format_cells",
-                   "rows": [row], "columns": [column], "borders": [border]}),
+                   "rows": rows, "columns": columns, "borders": [border]}),
         );
     }
-    Value::Object(out)
+    Some(Value::Object(out))
+}
+
+/// `line` as `format_cells` takes it on `side`: none for a gradient or a pattern, a colour the tool
+/// does not take, or a width of 0 (which takes a line away).
+fn border(side: &str, line: &Element) -> Option<Value> {
+    let fill = line_fill(line).filter(|fill| local(fill) == "solidFill")?;
+    let colour = elements(fill).next().map(colour_text)?;
+    deck_colour(&colour).ok()?;
+    // a line that states no width is 0.75 pt
+    let width: i64 = attr(line, "w")
+        .map_or(Some(9_525), |w| w.parse().ok())
+        .filter(|w| *w > 0)?;
+    Some(json!({"side": side, "width": pt(width), "color": colour}))
 }
 
 /// `hidden_lines` of `found` in `out`, at most [`LISTED`]; nothing of none.
-pub(super) fn list(found: Vec<Value>, out: &mut Map<String, Value>) {
+pub(super) fn list(mut found: Vec<Value>, out: &mut Map<String, Value>) {
     if found.is_empty() {
         return;
     }
     let total = found.len();
-    let listed: Vec<Value> = found.into_iter().take(LISTED).collect();
-    out.insert("hidden_lines".into(), Value::from(listed));
+    found.truncate(LISTED);
+    out.insert("hidden_lines".into(), Value::from(found));
     if total > LISTED {
         out.insert("hidden_lines_total".into(), Value::from(total));
     }

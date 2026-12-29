@@ -7,8 +7,9 @@
 //! the cell before is merged along the edge, from its second column (row) on a cell behind it
 //! that starts later than it does is the one asked, for as far as that one goes.
 //!
-//! A cell that a merge covers is never asked. (Measured on screen in PowerPoint 16.106 for Mac:
-//! `powerpoint/observations/table-lines.json`, decision table-lines-2026-12-29.)
+//! A cell that a merge covers is never asked. (Measured on screen in PowerPoint 16.106 for
+//! Mac and in the PDFs of 2612 for Windows: `powerpoint/observations/table-lines.json`, decision
+//! table-lines-2026-12-29.)
 //!
 //! Must not: resolve a style or a colour (the layout's), or write a line ([`super::format`],
 //! [`super::structure`]).
@@ -238,25 +239,18 @@ impl<'t> OwnLines<'t> {
     }
 }
 
-/// Whether `line` draws anything: it states a fill that is not none, and a width that is not 0.
+/// Whether `line` draws anything: it states a fill that is not none. (One of width 0 is drawn as a
+/// hairline on Windows.)
 #[must_use]
 pub fn draws(line: &Element) -> bool {
-    line_fill(line).is_some_and(|fill| local(fill) != "noFill") && attr(line, "w") != Some("0")
+    line_fill(line).is_some_and(|fill| local(fill) != "noFill")
 }
 
 /// Whether two lines look alike: width and fill.
-fn alike(a: &Element, b: &Element) -> bool {
+#[must_use]
+pub fn alike(a: &Element, b: &Element) -> bool {
     let look = |line: &Element| (attr(line, "w").map(str::to_owned), line_fill(line).map(|f| f.write()));
     look(a) == look(b)
-}
-
-/// Why a line a cell states is not drawn.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Unseen {
-    /// A merge covers the cell: its first cell is asked.
-    Covered,
-    /// The cell is behind the edge: the cell before it is asked.
-    Behind,
 }
 
 /// A line a cell states that no edge shows.
@@ -266,15 +260,14 @@ pub struct HiddenLine {
     pub cell: (usize, usize),
     /// The side it is stated on.
     pub side: Side,
-    /// Why it is not drawn.
-    pub why: Unseen,
     /// The line.
     pub line: Element,
 }
 
-/// The lines `table`'s cells state on an edge that is drawn otherwise, where the difference
-/// shows; once for each side of a merged cell. A line that the edge has anyway is missed by
-/// nobody and is not listed, nor is one inside a merge.
+/// The lines `table`'s cells state where PowerPoint does not ask and that somebody misses, edge by
+/// edge, once for each side of a merged cell: one on a cell that a merge covers, where the edge
+/// has another line or none, and one on the cell behind an edge of which the cell before it says
+/// nothing.
 #[must_use]
 pub fn hidden_lines(table: &Element) -> Vec<HiddenLine> {
     let own = OwnLines::of(table);
@@ -290,20 +283,17 @@ pub fn hidden_lines(table: &Element) -> Vec<HiddenLine> {
             let Some(stated) = own.at(place).filter(|stated| draws(stated)) else {
                 continue;
             };
-            if place == asked || own.at(asked).is_some_and(|told| alike(told, stated)) {
-                continue;
-            }
             let region = lines.region(cell);
-            let why = if (region.top, region.left) == cell {
-                Unseen::Behind
-            } else {
-                Unseen::Covered
+            let covered = (region.top, region.left) != cell;
+            let missed = match own.at(asked) {
+                None => true,
+                Some(told) => covered && !alike(told, stated),
             };
-            if !out.iter().any(|h| h.side == side && lines.region(h.cell) == region) {
+            let told = out.iter().any(|h| h.side == side && lines.region(h.cell) == region);
+            if place != asked && missed && !told {
                 out.push(HiddenLine {
                     cell,
                     side,
-                    why,
                     line: stated.clone(),
                 });
             }

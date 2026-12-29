@@ -39,9 +39,10 @@ fn looks(bytes: &[u8], part: &str) -> Vec<TableLook> {
     tables.collect()
 }
 
-/// The colour a line is drawn in; none for no line, and for one of width 0.
+/// The colour a line is drawn in; none for no line.
 fn ink(line: Option<&ResolvedOutline>) -> Option<String> {
-    let line = line.filter(|line| line.width > 0.0)?;
+    let line = line?;
+    assert!(line.width > 0.0, "a line without a width is not seen");
     match line.fill.as_ref()? {
         Resolved::Solid(colour) => Some(colour.hex().to_uppercase()),
         _ => None,
@@ -157,13 +158,34 @@ fn every_measured_table_has_the_lines_powerpoint_draws() {
             "green" => "#008000",
             _ => "#000000",
         };
-        let wanted = case["drawn"].as_array().unwrap().iter().map(|d| {
+        // Windows is followed where it was asked
+        let answer = seen["windows"].get(name).unwrap_or(&case["drawn"]);
+        let wanted = answer.as_array().unwrap().iter().map(|d| {
             let at = |i: usize| d[i].as_u64().unwrap() as usize;
             let axis = d[0].as_str().unwrap().to_owned();
             ((axis, at(1), at(2)), hex(d[3].as_str().unwrap()).to_owned())
         });
         assert_eq!(drawn(look.unwrap()), wanted.collect::<Drawn>(), "{name}");
     }
+}
+
+/// Slide 47 of the deck PowerPoint for Windows drew: a rectangle whose red outline states width 0.
+#[test]
+fn an_outline_of_width_0_is_a_hairline_too() {
+    let red = r#"<a:solidFill><a:srgbClr val="C00000"/></a:solidFill>"#;
+    let shape = format!(
+        r#"<p:sp><p:nvSpPr><p:cNvPr id="9" name="Box"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1397000" cy="558800"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:noFill/><a:ln w="0">{red}</a:ln></p:spPr></p:sp></p:spTree>"#
+    );
+    let xml = slide(&json!({"merges": [], "states": [], "grid": false})).replace("</p:spTree>", &shape);
+    let sample = Package::open(Arc::from(SAMPLE), &Limits::default()).unwrap();
+    let deck = Deck::read(sample.with_bytes("ppt/slides/slide1.xml", Arc::from(xml.into_bytes()))).unwrap();
+    let shown = resolve_slide(&deck, repo_office(), &deck.slides()[0]).unwrap().unwrap();
+    let outline = shown.elements.iter().find_map(|e| match &e.kind {
+        Kind::Shape(look) => look.outline.as_ref(),
+        _ => None,
+    });
+    assert_eq!(outline.map(|line| line.width), Some(1_778.0));
+    assert_eq!(ink(outline).as_deref(), Some("#C00000"));
 }
 
 /// A session with a slide `$s` and the table `$t`, a header and three rows of three columns, its
@@ -219,43 +241,65 @@ fn width_0_writes_no_fill_and_a_width_alone_a_colour() {
     assert!(lines(&s, &t).is_empty());
 }
 
+/// A session on the deck of `s` with the table's slide as another program left it: `change`d.
+fn left(s: &HostSession, change: impl Fn(&str) -> String) -> HostSession {
+    let saved = s.save(&DocId::parse("d1").unwrap()).unwrap();
+    let package = Package::open(Arc::from(saved.data.as_slice()), &Limits::default()).unwrap();
+    let read = |name: &str| String::from_utf8(package.read(name).unwrap().unwrap().to_vec()).unwrap();
+    let names = package.part_names();
+    let slide = |n: &&String| n.contains("slides/slide") && !n.contains("_rels") && read(n).contains("Plums");
+    let name = names.iter().find(slide).unwrap();
+    let changed = change(&read(name));
+    let deck = package.with_bytes(name, Arc::from(changed.into_bytes()));
+    session(&deck.save().unwrap())
+}
+
+/// `check` names one hidden line, `cells` on `side`, and its fix draws it along `seen` columns.
+fn told_and_mended(s: &HostSession, t: &Value, cells: Value, side: &str, seen: usize) {
+    let check = || ok(s, "check", json!({"doc": "d1"}))["data"].clone();
+    let told = check()["hidden_lines"].clone();
+    assert_eq!(told.as_array().unwrap().len(), 1, "{told}");
+    assert_eq!((&told[0]["shape"], &told[0]["cells"]), (t, &cells));
+    assert_eq!(told[0]["side"], json!(side));
+    assert!(lines(s, t).is_empty());
+    let mut call = told[0]["fix"].clone();
+    assert_eq!(
+        call["borders"],
+        json!([{"side": side, "width": 1.0, "color": "#C00000"}])
+    );
+    assert_eq!(
+        call.as_object_mut().unwrap().remove("tool"),
+        Some(json!("ppt_edit_table"))
+    );
+    edit(s, t, call);
+    assert_eq!(lines(s, t).len(), seen);
+    assert!(check().get("hidden_lines").is_none());
+}
+
 #[test]
-fn check_names_a_line_on_a_covered_cell_and_its_fix_draws_it() {
+fn check_names_a_line_only_a_covered_or_a_lower_cell_states_and_its_fix_draws_it() {
+    let red = json!([{"side": "bottom", "width": 1, "color": "C00000"}]);
+    let line = r#"<a:lnB w="12700"><a:solidFill><a:srgbClr val="C00000"/></a:solidFill></a:lnB>"#;
+    // below a cell merged over rows 2 and 3, on its covered cell
     let (s, t) = made();
     edit(
         &s,
         &t,
         json!({"action": "merge", "span": {"row": 2, "col": 0, "to_row": 3, "to_col": 0}}),
     );
-    // as another program left it: the line on the covered cell alone
-    let saved = s.save(&DocId::parse("d1").unwrap()).unwrap();
-    let package = Package::open(Arc::from(saved.data.as_slice()), &Limits::default()).unwrap();
-    let names = package.part_names();
-    let read = |name: &str| String::from_utf8(package.read(name).unwrap().unwrap().to_vec()).unwrap();
-    let name = names
-        .iter()
-        .find(|n| n.contains("slides/slide") && !n.contains("_rels") && read(n).contains("vMerge"));
-    let name = name.unwrap().to_string();
-    let xml = read(&name);
-    let covered = xml.find("vMerge").unwrap();
-    let line = r#"<a:lnB w="12700"><a:solidFill><a:srgbClr val="C00000"/></a:solidFill></a:lnB>"#;
-    let (head, tail) = xml.split_at(covered);
-    let tail = match tail.find("<a:tcPr/>").filter(|at| *at < tail.find("</a:tc>").unwrap()) {
-        Some(_) => tail.replacen("<a:tcPr/>", &format!("<a:tcPr>{line}</a:tcPr>"), 1),
-        None => tail.replacen("</a:tc>", &format!("<a:tcPr>{line}</a:tcPr></a:tc>"), 1),
-    };
-    let deck = package.with_bytes(&name, Arc::from(format!("{head}{tail}").into_bytes()));
-    let s = session(&deck.save().unwrap());
-
-    let check = || ok(&s, "check", json!({"doc": "d1"}))["data"].clone();
-    let told = check()["hidden_lines"].clone();
-    let fix = json!({"tool": "ppt_edit_table", "target": t, "action": "format_cells", "rows": [3], "columns": [0],
-                     "borders": [{"side": "bottom", "width": 1.0, "color": "#C00000"}]});
-    assert_eq!(told, json!([{"shape": t, "cell": "3,0", "side": "bottom", "fix": fix}]));
-    assert!(lines(&s, &t).is_empty());
-    let mut call = fix;
-    call.as_object_mut().unwrap().remove("tool");
-    edit(&s, &t, call);
-    assert_eq!(lines(&s, &t).len(), 1);
-    assert!(check().get("hidden_lines").is_none());
+    let format = json!({"action": "format_cells", "rows": [3], "columns": [0], "borders": red});
+    edit(&s, &t, format);
+    let s = left(&s, |xml| {
+        let bare = xml.replace(line, "");
+        let (head, tail) = bare.split_at(bare.find("vMerge").unwrap());
+        let (body, rest) = tail.split_at(tail.find("</a:tc>").unwrap());
+        let body = body.split("<a:tcPr").next().unwrap();
+        format!("{head}{body}<a:tcPr>{line}</a:tcPr>{rest}")
+    });
+    told_and_mended(&s, &t, json!(["3,0"]), "bottom", 1);
+    // below the header, on the cells of the row under it: one line, one call
+    let (s, t) = made();
+    edit(&s, &t, json!({"action": "format_cells", "rows": [0], "borders": red}));
+    let s = left(&s, |xml| xml.replace(line, ""));
+    told_and_mended(&s, &t, json!(["1,0", "1,1", "1,2"]), "top", 3);
 }

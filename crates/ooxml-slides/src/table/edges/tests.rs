@@ -276,10 +276,10 @@ fn a_line_is_hidden_only_where_it_is_missed() {
             stating(&mut t, *at, *side, hex);
         }
         let found = hidden_lines(&t.close());
-        found.into_iter().map(|h| (h.cell, h.side, h.why)).collect::<Vec<_>>()
+        found.into_iter().map(|h| (h.cell, h.side)).collect::<Vec<_>>()
     };
     let (first, covered, below) = ((0, 0), (1, 0), (2, 0));
-    let told = vec![(covered, Side::Bottom, Unseen::Covered)];
+    let told = vec![(covered, Side::Bottom)];
     assert_eq!(hidden(&[(covered, Side::Bottom, RED)]), told);
     assert_eq!(
         hidden(&[(covered, Side::Bottom, RED), (first, Side::Bottom, BLUE)]),
@@ -289,13 +289,12 @@ fn a_line_is_hidden_only_where_it_is_missed() {
     assert!(hidden(&[(covered, Side::Bottom, RED), (first, Side::Bottom, RED)]).is_empty());
     assert!(hidden(&[(covered, Side::Top, RED)]).is_empty());
     // the covered cell's left side is the table's edge: its first cell speaks for it
-    assert_eq!(
-        hidden(&[(covered, Side::Left, RED)]),
-        [(covered, Side::Left, Unseen::Covered)]
-    );
+    assert_eq!(hidden(&[(covered, Side::Left, RED)]), [(covered, Side::Left)]);
     // stated by the cell behind the edge alone
-    assert_eq!(hidden(&[(below, Side::Top, RED)]), [(below, Side::Top, Unseen::Behind)]);
+    assert_eq!(hidden(&[(below, Side::Top, RED)]), [(below, Side::Top)]);
     assert!(hidden(&[(below, Side::Top, RED), (first, Side::Bottom, RED)]).is_empty());
+    // the cell before the edge says otherwise: its line, or its none, is what was asked for
+    assert!(hidden(&[(below, Side::Top, RED), (first, Side::Bottom, BLUE)]).is_empty());
     // past the first column of a merged cell the cells behind it are asked
     let mut wide = table(2, &[area(0, 0, 0, 1)]);
     stating(&mut wide, (0, 1), Side::Bottom, RED);

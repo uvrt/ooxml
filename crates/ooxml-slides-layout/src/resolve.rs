@@ -978,7 +978,9 @@ impl<'d> SheetContext<'d> {
     /// DrawingML default (measured in PowerPoint: `line-default-width-2026-12-02`; pptx2svg
     /// 0.3.10 drew 1 pt).
     fn outline(&self, outline: &Outline, reference: Option<UnroundedColour>) -> Option<ResolvedOutline> {
-        resolve::outline(&self.colours, outline, reference).ok().flatten()
+        let mut resolved = resolve::outline(&self.colours, outline, reference).ok().flatten()?;
+        resolved.width = stroke::drawn(resolved.width);
+        Some(resolved)
     }
 
     /// A shape's own line over the theme line its `lnRef` names, attribute by attribute; an
@@ -1017,7 +1019,7 @@ impl<'d> SheetContext<'d> {
             name = own_name(own);
         }
         if let Some(width) = own.width {
-            merged.width = width;
+            merged.width = stroke::drawn(width);
         }
         if let Some(dash) = &own.dash {
             merged.dash.clone_from(dash);
@@ -1327,6 +1329,7 @@ fn transform_of(xfrm: Option<&Xfrm>) -> Transform {
 }
 
 pub mod geometry;
+mod stroke;
 mod table;
 pub mod template;
 
