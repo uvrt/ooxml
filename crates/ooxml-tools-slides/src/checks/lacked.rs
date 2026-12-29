@@ -45,6 +45,20 @@ pub(super) struct Lacking {
     font: String,
     count: usize,
     powerpoint: Option<String>,
+    matters: Matters,
+}
+
+/// How much an agent may have to do about it, the most first: the order of the list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Matters {
+    /// It shows and should not.
+    Seen,
+    /// What PowerPoint does is not known.
+    Unknown,
+    /// Another font draws it.
+    Drawn,
+    /// Nothing is seen of it, or the font's own hyphen.
+    Harmless,
 }
 
 impl Lacking {
@@ -146,7 +160,13 @@ fn of_run(run: &ResolvedRun, at: &str, measure: &TableMeasurer, seen: bool, out:
         let Some(lacked) = measure.lacked(cluster, faces) else {
             continue;
         };
-        if seen && !lacked.does.is_some_and(|does| does.seen) {
+        let matters = match (lacked.does, lacked.drawn_in) {
+            (Some(does), _) if does.seen => Matters::Seen,
+            (Some(_), _) => Matters::Harmless,
+            (None, Some(_)) => Matters::Drawn,
+            (None, None) => Matters::Unknown,
+        };
+        if seen && matters != Matters::Seen {
             continue;
         }
         let drawn = || lacked.drawn_in.map(|face| format!("drawn in {face}"));
@@ -157,18 +177,22 @@ fn of_run(run: &ResolvedRun, at: &str, measure: &TableMeasurer, seen: bool, out:
             font: lacked.font.to_owned(),
             count: 1,
             powerpoint: lacked.does.map(|does| does.does.to_owned()).or_else(drawn),
+            matters,
         };
         add_all(out, std::slice::from_ref(&item));
     }
 }
 
-/// `missing_characters` of `found` in `out`: at most [`LISTED`], how many more there are, and what
+/// `missing_characters` of `found` in `out`: what matters most first ([`Matters`]), else in the slides'
+/// order, at most [`LISTED`], how many more there are, and what
 /// it means; nothing of none.
 pub(super) fn list(found: &[Lacking], out: &mut Map<String, Value>) {
     if found.is_empty() {
         return;
     }
-    let listed: Vec<Value> = found.iter().take(LISTED).map(Lacking::json).collect();
+    let mut found: Vec<&Lacking> = found.iter().collect();
+    found.sort_by_key(|item| item.matters);
+    let listed: Vec<Value> = found.iter().take(LISTED).map(|item| item.json()).collect();
     out.insert(NAME.into(), Value::from(listed));
     if found.len() > LISTED {
         out.insert(LEFT_OUT.into(), Value::from(found.len() - LISTED));

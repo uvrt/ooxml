@@ -71,9 +71,9 @@ fn a_character_is_told_once_for_its_font_with_what_powerpoint_does() {
     assert_eq!(
         found[NAME],
         json!([
+            {"at": "256.3", "char": "U+2192", "font": "Open Sans", "powerpoint": "drawn in Times New Roman"},
             {"at": "256.2", "char": "U+2060", "font": "Open Sans", "count": 240, "powerpoint": "shows nothing, takes no room"},
             {"at": "256.3", "char": "U+2011", "font": "Open Sans", "powerpoint": "draws the font's own hyphen"},
-            {"at": "256.3", "char": "U+2192", "font": "Open Sans", "powerpoint": "drawn in Times New Roman"},
             {"at": "257.3", "char": "U+2060", "font": "Calibri", "powerpoint": "shows nothing, takes no room"},
         ])
     );
@@ -125,6 +125,27 @@ fn a_call_tells_only_what_shows_in_what_it_wrote() {
                      "powerpoint": "shows nothing for it, but draws the next letter in Times New Roman"}]))
     );
     assert_eq!(told("256.4"), None);
+}
+
+/// What an agent should act on comes first: a dot does not fall behind twelve arrows.
+#[test]
+fn what_shows_and_should_not_is_told_first() {
+    let texts = [
+        ("Open Sans", "non\u{2011}stop"),
+        ("Open Sans", "⇐⇑⇒⇓⇔⇕⇖⇗⇘⇙⇚⇛"),
+        ("Aptos", "a\u{2009}b"),
+        ("Aptos", "a\u{FEFF}b"),
+    ];
+    let found = checked(&deck(&[&texts]), 1);
+    let listed = found[NAME].as_array().unwrap();
+    let char = |at: usize| listed[at]["char"].as_str().unwrap();
+    assert_eq!(
+        (char(0), char(1), char(2)),
+        ("U+FEFF", "U+2009", "U+21D0"),
+        "{listed:?}"
+    );
+    assert!(listed[1].get("powerpoint").is_none());
+    assert_eq!((listed.len(), &found[LEFT_OUT]), (LISTED, &json!(3)));
 }
 
 /// At most twelve, the rest counted.

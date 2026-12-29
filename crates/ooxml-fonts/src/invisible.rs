@@ -1,7 +1,7 @@
 //! Owns: the characters PowerPoint gives no room (word joiner, zero width space, joiner and
 //! no-break space, soft hyphen) and the no-break hyphen it sets as the hyphen, whatever a face's
 //! table says ([`unseen`], [`NO_BREAK_HYPHEN`]); and what PowerPoint does with those of them a face
-//! lacks, in words ([`measured`]). Measured in Open Sans, Calibri and Aptos
+//! lacks, in words ([`measured`]). Measured in Open Sans, Calibri and Aptos, U+FEFF in six more
 //! (`crates/ooxml-oracle/powerpoint/observations/no-room.json`: PowerPoint for the Mac 16.106;
 //! decision no-room-characters-2026-12-29).
 //!
@@ -21,11 +21,16 @@ const SOFT_HYPHEN: char = '\u{AD}';
 const ZERO_WIDTH_SPACE: char = '\u{200B}';
 const ZERO_WIDTH_JOINER: char = '\u{200D}';
 
-/// The face whose text shows U+FEFF: it lacks the character, and Courier New has a dot for it.
-const DOTTED: &str = "Aptos";
+/// The faces measured whose text shows U+FEFF: they lack the character, and Courier New has a dot
+/// for it (`characters` and `dots`; none of the faces that have it shows one).
+const DOTTED: [&str; 5] = ["Aptos", "Arial", "Georgia", "Times New Roman", "Verdana"];
 
 fn is(family: &str, name: &str) -> bool {
     family.trim().eq_ignore_ascii_case(name)
+}
+
+fn is_dotted(ch: char, family: &str) -> bool {
+    ch == NO_BREAK_SPACE && DOTTED.iter().any(|name| is(family, name))
 }
 
 /// Whether PowerPoint shows nothing for `ch`, and gives it no room.
@@ -45,7 +50,7 @@ pub fn unseen(ch: char, family: Option<&str>) -> Option<(Option<&'static str>, S
         units_per_em: 10,
         bold_cut: true,
     };
-    if ch == NO_BREAK_SPACE && family.is_some_and(|f| is(f, DOTTED)) {
+    if family.is_some_and(|f| is_dotted(ch, f)) {
         return Some((Some("Courier New"), advance(6)));
     }
     shows_nothing(ch).then(|| (None, advance(0)))
@@ -66,12 +71,14 @@ pub struct Measured {
 pub fn measured(ch: char, family: &str) -> Option<Measured> {
     let quiet = |does| Some(Measured { does, seen: false });
     let seen = |does| Some(Measured { does, seen: true });
+    if is_dotted(ch, family) {
+        return seen("draws a small dot of Courier New, 0.6 em wide");
+    }
     if !["Open Sans", "Calibri", "Aptos"].iter().any(|name| is(family, name)) {
         return None;
     }
     match ch {
         NO_BREAK_HYPHEN => quiet("draws the font's own hyphen"),
-        NO_BREAK_SPACE if is(family, DOTTED) => seen("draws a small dot of Courier New, 0.6 em wide"),
         ZERO_WIDTH_JOINER if is(family, "Open Sans") => {
             seen("shows nothing for it, but draws the next letter in Times New Roman")
         }
@@ -85,14 +92,15 @@ mod tests {
     use super::*;
     use crate::fallback::{covers, fallback_script, has_sign};
 
-    /// `no-room.json`, `characters`: no room in any of the three faces, but for Aptos' U+FEFF.
+    /// `no-room.json`, `characters`: no room in any of the three faces, but for U+FEFF
+    /// where the face lacks it (`dots`).
     #[test]
     fn what_shows_nothing_takes_no_room() {
-        for family in ["Open Sans", "Calibri", "Aptos", "Georgia"] {
+        for family in ["Open Sans", "Calibri", "Aptos", "Georgia", "Tahoma"] {
             for ch in ['\u{2060}', '\u{200B}', '\u{200D}', '\u{AD}', '\u{FEFF}'] {
                 let (face, room) = unseen(ch, Some(family)).unwrap();
                 let em = f64::from(room.advance) / f64::from(room.units_per_em);
-                let dot = family == "Aptos" && ch == '\u{FEFF}';
+                let dot = matches!(family, "Aptos" | "Georgia") && ch == '\u{FEFF}';
                 assert_eq!((face, em), if dot { (Some("Courier New"), 0.6) } else { (None, 0.0) });
             }
             for ch in ['-', '\u{2011}', '\u{2212}', '\u{A0}', '\u{2009}'] {
@@ -109,6 +117,10 @@ mod tests {
         assert_eq!(seen('\u{2060}', "Calibri"), Some(false));
         assert_eq!(seen('\u{2011}', "open sans"), Some(false));
         assert_eq!(seen('\u{FEFF}', "Aptos"), Some(true));
+        assert_eq!(
+            (seen('\u{FEFF}', "Arial"), seen('\u{FEFF}', "Tahoma")),
+            (Some(true), None)
+        );
         assert_eq!(seen('\u{200D}', "Open Sans"), Some(true));
         assert_eq!(seen('\u{200D}', "Calibri"), Some(false));
         assert_eq!((seen('\u{2060}', "Georgia"), seen('\u{2009}', "Aptos")), (None, None));
