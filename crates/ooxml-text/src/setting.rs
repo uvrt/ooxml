@@ -5,7 +5,9 @@
 //! - each letter ([`letters`]: a base with its marks, a space too) gains the spacing, the last
 //!   of a line as well: it counts where a line breaks and in where an aligned line stands;
 //! - kerning stays, and the left letter's run says what lies between two runs;
-//! - a negative spacing takes a letter's advance to 0 at the least.
+//! - a negative spacing takes a letter's advance to 0 at the least;
+//! - a slide's letters advance by whole eighths of a point, and are kerned only from the size
+//!   the run states ([`Advances::Eighths`], decision text-eighths-2026-12-29).
 //!
 //! Must not: find a face or a glyph (it reads widths through [`DrawingMeasure`]), or know what
 //! a run's properties are (the caller resolves the spacing).
@@ -13,6 +15,35 @@
 use crate::drawing::{DrawingMeasure, Faces};
 use crate::script::{clusters, joins_next, takes_no_space, Clusters};
 use ooxml_base::Style;
+
+/// An eighth of a point, px.
+const EIGHTH: f64 = 1.0 / 6.0;
+
+/// `advance`, px, as a whole number of eighths of a point, halves up.
+#[must_use]
+pub fn whole_eighths(advance: f64) -> f64 {
+    // the sliver: a half computed a rounding error low is still a half. An advance is never
+    // negative, so the cast is `floor`, without its call where a processor has no instruction
+    #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+    let eighths = (advance / EIGHTH + 0.5 + 1e-9) as i64 as f64;
+    eighths * EIGHTH
+}
+
+/// How the advances of a run's letters add up.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub enum Advances {
+    /// Each as wide as its face has it at the size, always kerned: Word's text, a chart's, and
+    /// a diagram's we size.
+    #[default]
+    Fluid,
+    /// A slide's: each a whole number of eighths of a point at the size it is set at (a
+    /// superscript's two thirds, a small capital's four fifths, an autofit's whole points).
+    /// Kerning is added as it is, not rounded.
+    Eighths {
+        /// Whether its letters are kerned at all.
+        kerned: bool,
+    },
+}
 
 /// How a run's text is set.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -25,21 +56,43 @@ pub struct Setting<'a> {
     pub faces: Faces<'a>,
     /// What each letter gains, px.
     pub spacing: f64,
+    /// How its letters' advances add up.
+    pub advances: Advances,
 }
 
 impl Setting<'_> {
     /// What `text` takes of a line, px: its letters' advances, the kerning between them and the
     /// spacing after each, the last included.
     pub fn width(&self, text: &str, m: &dyn DrawingMeasure) -> f64 {
-        let width = m.width(text, self.size, self.style, self.faces);
+        let width = self.unspaced(text, m);
         if self.spacing == 0.0 {
             return width;
         }
         width + self.gains(text, m).sum::<f64>()
     }
 
+    /// [`Self::width`] without the spacing.
+    pub fn unspaced(&self, text: &str, m: &dyn DrawingMeasure) -> f64 {
+        match self.advances {
+            Advances::Fluid => m.width(text, self.size, self.style, self.faces),
+            Advances::Eighths { .. } => m.width_in_eighths(text, self.size, self.style, self.faces, self.kerned()),
+        }
+    }
+
+    /// Whether its letters are kerned.
+    #[must_use]
+    pub fn kerned(&self) -> bool {
+        match self.advances {
+            Advances::Fluid => true,
+            Advances::Eighths { kerned } => kerned,
+        }
+    }
+
     /// What kerning takes off the join of `left` and `right`, both of this run, px.
     pub fn kern(&self, left: &str, right: &str, m: &dyn DrawingMeasure) -> f64 {
+        if !self.kerned() {
+            return 0.0;
+        }
         m.kern_between(left, right, self.size, self.style, self.faces)
     }
 
@@ -51,7 +104,7 @@ impl Setting<'_> {
             letters(text).any(|letter| {
                 let kern = previous.map_or(0.0, |p| self.kern(p, letter, m));
                 previous = Some(letter);
-                m.width(letter, self.size, self.style, self.faces) + kern.min(0.0) + self.spacing <= 0.0
+                self.unspaced(letter, m) + kern.min(0.0) + self.spacing <= 0.0
             })
         }
     }
@@ -62,7 +115,7 @@ impl Setting<'_> {
             .skip_while(|letter| letter.chars().next().is_some_and(takes_no_space))
             .map(|letter| {
                 if self.spacing < 0.0 {
-                    self.spacing.max(-m.width(letter, self.size, self.style, self.faces))
+                    self.spacing.max(-self.unspaced(letter, m))
                 } else {
                     self.spacing
                 }
@@ -145,8 +198,43 @@ mod tests {
             style: Style::REGULAR,
             faces: Faces::default(),
             spacing,
+            advances: Advances::Fluid,
         };
         setting.width(text, &Plain)
+    }
+
+    /// text-eighths-2026-12-29: each advance alone is rounded, halves up; the kerning is not.
+    #[test]
+    fn a_slides_letters_advance_by_whole_eighths_of_a_point() {
+        // (an eighth of a point is a sixth of a pixel)
+        let eighths = |advance: f64| whole_eighths(advance) * 6.0;
+        for (advance, want) in [
+            (0.0, 0.0),
+            (1.0, 6.0),
+            (0.5 / 6.0, 1.0),
+            (0.49 / 6.0, 0.0),
+            (2.51 / 6.0, 3.0),
+        ] {
+            assert!((eighths(advance) - want).abs() < 1e-12, "{advance}");
+        }
+        let set = |kerned| Setting {
+            size: 11.0,
+            style: Style::REGULAR,
+            faces: Faces::default(),
+            spacing: 0.0,
+            advances: Advances::Eighths { kerned },
+        };
+        // Plain's letters are 10 px: whole eighths already; its AV is kerned by 3
+        assert!((set(true).width("AVA", &Plain) - 27.0).abs() < 1e-9);
+        assert!((set(false).width("AVA", &Plain) - 30.0).abs() < 1e-9);
+        assert_eq!(
+            (set(true).kern("A", "V", &Plain), set(false).kern("A", "V", &Plain)),
+            (-3.0, 0.0)
+        );
+        // a piece is as wide alone as in its run
+        let whole = set(false).width("ai a", &Plain);
+        let parts: f64 = ["a", "i", " ", "a"].iter().map(|t| set(false).width(t, &Plain)).sum();
+        assert!((whole - parts).abs() < 1e-9);
     }
 
     /// end-l-plain, tiny@-600: each letter gains it, the last and the spaces too; no advance

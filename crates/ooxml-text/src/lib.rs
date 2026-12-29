@@ -40,7 +40,7 @@ pub mod units;
 
 pub use breaks::{break_from, break_line, break_pieces, Line, WordLines};
 pub use drawing::{
-    wrap, wrap_lines, BrokenWord, DrawRun, DrawSegment, DrawingMeasure, Faces, LineWidths, TabStops, WordBreaks,
+    wrap, wrap_lines, BrokenWord, DrawRun, DrawSegment, DrawingMeasure, Faces, LineWidths, TabStops, Whose, WordBreaks,
     Wrapped, DASHES,
 };
 pub use error::TextError;
@@ -54,6 +54,6 @@ pub use input::{
 pub use measure::{measure, pieces, MeasureKey, Measured, Measurer};
 pub use ooxml_base::Style;
 pub use pieces::{Piece, PieceKind};
-pub use setting::{letters, Setting};
+pub use setting::{letters, whole_eighths, Advances, Setting};
 pub use table::{measure_width, MeasuredFace};
 pub use units::{twips, twips_to_units, Units};

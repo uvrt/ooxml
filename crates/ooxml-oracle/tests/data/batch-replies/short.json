@@ -157,8 +157,8 @@
   {"op": 6, "tool": "find_text"}
  ]}, "checks": {
   "slides": 2,
-  "overflows": [{"shape": "259.4", "fits": false, "needed": 93.6, "available": 60.0, "lines": [4], "overflow": 33.6, "room": {"characters": 4, "lines": 2, "at": 18.0}, "cut": 3, "broken_word": [{"word": "Harbour", "over": 38.82}]}],
-  "broken_word": [{"shape": "259.4", "word": "Harbour", "over": 38.82}],
+  "overflows": [{"shape": "259.4", "fits": false, "needed": 93.6, "available": 60.0, "lines": [4], "overflow": 33.6, "room": {"characters": 4, "lines": 2, "at": 18.0}, "cut": 3, "broken_word": [{"word": "Harbour", "over": 38.78}]}],
+  "broken_word": [{"shape": "259.4", "word": "Harbour", "over": 38.78}],
   "broken_word_note": "broken_word: a word too wide for its line is cut in two; make the box or the column at least over pt wider (turned text: taller), or the text smaller",
   "empty_placeholders": [{"shape": "259.3", "type": "content", "idx": 1}],
   "empty_placeholders_note": "empty_placeholders: PowerPoint shows 'Click to add ...' in an empty one while editing (a whitespace-only one shows a stray bullet, in the export too); fill them or delete them (ppt_manage_slides delete_empty_placeholders)",

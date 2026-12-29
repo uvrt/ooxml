@@ -9,7 +9,7 @@
 //! Must not: lay text out, write SVG or paint (the render crates lower these to a scene),
 //! or know where an element came from.
 
-use crate::text::{Capitals, Spacing, TabStop};
+use crate::text::{Capitals, Kern, Spacing, TabStop};
 use std::sync::Arc;
 
 mod table;
@@ -334,6 +334,8 @@ pub struct RunProperties {
     pub baseline: f64,
     /// What each letter gains (`spc`), points; [`Self::letter_spacing`] is what is drawn.
     pub spacing: f64,
+    /// How its letters are kerned, and with it how their advances add up ([`Kern::advances`]).
+    pub kern: Kern,
     /// Whether it is shown in capitals (`cap`): [`crate::layout::capitals`] makes the letters
     /// drawn of the text typed.
     pub capitals: Capitals,
