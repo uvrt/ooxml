@@ -101,6 +101,26 @@ fn what_is_not_tied_is_moved_and_told_and_a_group_is_tied_as_one() {
     ppt_arrange {"action": "align", "targets": ["$pair"], "to": "$t/cell1,1"}"#;
     run(&s, whole);
     assert_eq!(icons(&s), "1,1 275 107.4");
+    // shapes one call puts on each other
+    let row = r#"
+    ppt_arrange {"action": "align", "targets": ["$b", "$c", "$a"], "to": "$t/row3"}"#;
+    let on = |at: [u32; 3]| {
+        let moved =
+            json!([{"targets": ["$a"], "x": at[0]}, {"targets": ["$b"], "x": at[1]}, {"targets": ["$c"], "x": at[2]}]);
+        let s = after(
+            DECK,
+            &[TABLE, LOOSE, &format!("ppt_set_shape {}", json!({ "items": moved }))],
+        );
+        (
+            said(&run(&s, row), "/warnings").clone(),
+            said(&run(&s, row), "/warnings").clone(),
+        )
+    };
+    let told = json!(["3 shapes lie on each other in 259.4/cell3,1: 259.6, 259.7, 259.5"]);
+    assert_eq!(on([300, 300, 306]), (told, json!([])), "once");
+    let told = json!(["2 shapes lie on each other in 259.4/cell3,0: 259.6, 259.5"]);
+    assert_eq!(on([104, 104, 300]).0, told);
+    assert_eq!(on([84, 96, 300]).0, json!([]), "beside each other in one cell");
     // a row of which the shape is in no column
     let s = after(DECK, &[TABLE, LOOSE]);
     let beside = r#"

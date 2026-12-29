@@ -63,8 +63,45 @@ pub(super) struct Cells {
 struct Tie {
     /// The cell it is tied to, by address.
     cell: String,
+    /// Where it stands on the slide.
+    frame: Frame,
     /// Whether it was not so tied before.
     new: bool,
+}
+
+/// The shapes a warning names.
+const NAMED: usize = 10;
+
+/// A warning for each cell where shapes the call lined up (`tied`) lie on each other, by their boxes, and
+/// it moved or tied one of them (`changed`).
+fn piled(tied: &[(String, Tie)], changed: &[String]) -> Vec<String> {
+    let mut cells: Vec<&str> = Vec::new();
+    for (_, tie) in tied {
+        if !cells.contains(&tie.cell.as_str()) {
+            cells.push(&tie.cell);
+        }
+    }
+    let on = |a: Frame, b: Frame| a.0 < b.0 + b.2 && b.0 < a.0 + a.2 && a.1 < b.1 + b.3 && b.1 < a.1 + a.3;
+    let warning = |cell: &str| {
+        let own: Vec<&(String, Tie)> = tied.iter().filter(|(_, tie)| tie.cell == cell).collect();
+        let on_another = |(name, tie): &(String, Tie)| own.iter().any(|(n, t)| n != name && on(t.frame, tie.frame));
+        let piled: Vec<&str> = own
+            .iter()
+            .filter(|shape| on_another(shape))
+            .map(|(name, _)| name.as_str())
+            .collect();
+        if !piled.iter().any(|name| changed.iter().any(|own| own == name)) {
+            return None;
+        }
+        let named: Vec<&str> = piled.iter().take(NAMED).copied().collect();
+        let more = match piled.len() - named.len() {
+            0 => String::new(),
+            more => format!(" and {more} more"),
+        };
+        let (count, named) = (piled.len(), named.join(", "));
+        Some(format!("{count} shapes lie on each other in {cell}: {named}{more}"))
+    };
+    cells.into_iter().filter_map(warning).collect()
 }
 
 /// A refusal of what `to` says.
@@ -215,7 +252,8 @@ impl Cells {
     }
 
     /// `shapes`, where they now stand, tied to the cells their middles are in, and `answer` told: the cell of
-    /// each, those not tied, and a shape tied that did not move among the changed.
+    /// each, those not tied, those that lie on each other, and a shape tied that did not move among the
+    /// changed.
     ///
     /// # Errors
     /// As [`Working::tree`].
@@ -225,7 +263,7 @@ impl Cells {
         shapes: &[Found],
         answer: &mut Answer,
     ) -> Result<(), ToolError> {
-        let (mut cells, mut loose) = (Map::new(), Vec::new());
+        let (mut tied, mut loose) = (Vec::new(), Vec::new());
         for shape in shapes {
             let name = address(shape);
             let Some(tie) = self.tie(working, shape)? else {
@@ -235,13 +273,20 @@ impl Cells {
             if tie.new && !answer.changed.contains(&name) {
                 answer.changed.push(name.clone());
             }
-            cells.insert(name, Value::from(tie.cell));
+            tied.push((name, tie));
         }
+        answer.warnings.extend(piled(&tied, &answer.changed));
+        let cells = tied.into_iter().map(|(name, tie)| (name, Value::from(tie.cell)));
+        let cells: Map<String, Value> = cells.collect();
         let mut said = Map::new();
         if !cells.is_empty() {
             let more = cells.len().saturating_sub(BOXES);
             let summary = answer.summary.take().unwrap_or_default();
-            answer.summary = Some(format!("{summary}; {} tied to the cell, to move with it", cells.len()));
+            let to = match cells.len() {
+                1 => "1 tied to its cell, to move with it".to_owned(),
+                count => format!("{count} tied to their cells, to move with them"),
+            };
+            answer.summary = Some(format!("{summary}; {to}"));
             said.insert("cells".into(), Value::Object(cells.into_iter().take(BOXES).collect()));
             if more > 0 {
                 said.insert("cells_left_out".into(), Value::from(more));
@@ -319,6 +364,7 @@ impl Cells {
         let region = places.region(at);
         Ok(Some(Tie {
             cell: text_address(&self.table.found, Some((region.top, region.left))),
+            frame,
             new: was != Some(bond),
         }))
     }
