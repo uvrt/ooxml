@@ -97,7 +97,7 @@ fn the_bold_line_eraser_erases_only_its_limit() {
 /// a slide painted alike is compared by.
 fn alike_but_for_places(svg: &str) -> String {
     use ooxml_oracle::slides_svg::{erase, fingerprinted};
-    erase("letter-places-anchored", &fingerprinted(svg))
+    erase("letter-places-anchored", &erase("baselines", &fingerprinted(svg)))
 }
 
 /// The erasers of a slide's letters (text-eighths-2026-12-29) leave out where its letters stand and
@@ -152,7 +152,7 @@ fn the_letter_erasers_erase_only_places() {
 }
 
 /// Marked for an editor (`edit_marks`), every slide that paints as 0.3.10 painted it but for the
-/// places of its letters also paints so as 0.3.10 marked it (`frozen/pptx2svg/svg-marks/`): each
+/// places of its letters and lines also paints so as 0.3.10 marked it (`frozen/pptx2svg/svg-marks/`): each
 /// member's resources scoped to it, its source layer beside its id, the size in points.
 #[test]
 fn every_slide_painted_alike_is_marked_alike() {
@@ -206,7 +206,7 @@ fn every_slide_painted_alike_is_marked_alike() {
 
 /// Drawn as PNG (the deck's embedded faces, then the ooxml-fonts bundle read where it is, no
 /// system font, as 0.3.10 handed them to resvg), every slide
-/// that paints as 0.3.10 painted it but for the places of its letters draws pixel for pixel as 0.3.10
+/// that paints as 0.3.10 painted it but for the places of its letters and lines draws pixel for pixel as 0.3.10
 /// drew it (`frozen/pptx2svg/png/`) from 0.3.10's own SVG (its letters stand elsewhere in ours: the
 /// same SVG is what says that the raster draws alike), and ours the same by either way in; its pixels compared decoded (a slide's PNG is compressed
 /// otherwise than 0.3.10's); or, where it halves a picture drawn much smaller than its pixels

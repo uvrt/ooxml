@@ -98,13 +98,14 @@ fn patterns() -> &'static Patterns {
 }
 
 /// `unit`, of a drawn slide, without how far down the lines of its texts stand: where a line starts
-/// across, and that one starts, stay.
+/// across, and that one starts, stay. (The entry that names it stands first in `svg-known.json`: the
+/// erasers of places leave out the `x` it knows a slide's text by.)
 pub(crate) fn undropped(unit: &str) -> String {
     let p = patterns();
     let unit = p.text.replace_all(unit, |m: &Captures<'_>| {
         let text = p.y.replace(&m[0], "$1");
         let text = p.step.replace_all(&text, " dy=\"\"");
-        p.about.replace_all(&text, "translate($1)").into_owned()
+        p.about.replace_all(&text, "translate($1,)").into_owned()
     });
     p.bullet.replace_all(&unit, "$1").into_owned()
 }
