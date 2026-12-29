@@ -511,6 +511,18 @@ pub struct Paragraph {
     pub end_properties: Option<RunProperties>,
 }
 
+/// How a line's height is shared above and below its baseline, where each line has its own box
+/// ([`crate::layout::line_box`]).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum LineShare {
+    /// As the faces on it and what ends it have it: a slide's text.
+    #[default]
+    Faces,
+    /// Its texts' descenders below, the rest above, and what ends it left out: a chart's text, whose
+    /// box its layout places by that.
+    Descender,
+}
+
 /// A body's resolved properties.
 #[derive(Debug, Clone, PartialEq)]
 pub struct BodyProperties {
@@ -544,6 +556,8 @@ pub struct BodyProperties {
     pub rotation: f64,
     /// The default tab size, EMU.
     pub default_tab_size: f64,
+    /// How its lines are shared above and below their baselines.
+    pub line_share: LineShare,
 }
 
 impl Default for BodyProperties {
@@ -564,6 +578,7 @@ impl Default for BodyProperties {
             vert: "horz".into(),
             rotation: 0.0,
             default_tab_size: 914_400.0,
+            line_share: LineShare::Faces,
         }
     }
 }

@@ -3,8 +3,8 @@
 //! its insets; `normAutofit` stored ([`metrics::stored_autofit`]) or fitted; columns;
 //! each paragraph's lines wrapped by the text engine's DrawingML rule set, placed by
 //! alignment and indent, spaced, and its bullet (a character, an automatic number or a
-//! picture), and how a justified line is spread ([`justify`]); the first baseline under the
-//! body's anchor; and `spAutoFit`'s height ([`sp_autofit_needed`]). Under the application's
+//! picture), and how a justified line is spread ([`justify`]); each line's baseline
+//! ([`line_box`]), the first under the body's anchor; and `spAutoFit`'s height ([`sp_autofit_needed`]). Under the application's
 //! rules as data ([`LayoutRules`]).
 //!
 //! Must not: draw (the painter draws a [`TextLayout`]), choose the face a run or bullet is
@@ -12,34 +12,30 @@
 
 pub mod bullet;
 pub mod capitals;
+mod columns;
 pub mod justify;
+pub mod line_box;
 pub mod metrics;
 pub mod stacked;
 pub mod table;
 
-use crate::drawable::{BodyProperties, Paragraph, RunProperties, TextBody, Transform};
+use crate::drawable::{BodyProperties, LineShare, Paragraph, RunProperties, TextBody, Transform};
 use crate::units::{emu_to_px, px_to_emu, PX_PER_PT};
 pub use bullet::AutoNumbers;
 use bullet::{bullet_size_pt, bullet_text, is_picture, Counters};
+use columns::{line_top, shares};
+use justify::alignment;
 pub use justify::{Justify, Spread};
+use line_box::{LineBox, LineBoxes};
 pub use metrics::LineHeights;
 use metrics::{
-    default_ascender_ratio, default_font_size, default_line_ratio, estimate_height, estimate_height_telling,
-    first_baseline_px, hyphenated, line_descent, line_font_size, line_height_px, line_natural_height, line_starts,
-    natural_heights, paragraph_descent, paragraph_font_size, paragraph_natural_height, run_properties, setting,
-    shrink_to_fit, size_or, spacing_px, stored_autofit, wrap_paragraph, ParagraphTabs, Wrapping,
+    default_font_size, default_line_ratio, estimate_height, estimate_height_telling, first_ascent, hyphenated,
+    line_descent, line_font_size, line_height_px, line_natural_height, line_starts, paragraph_descent,
+    paragraph_natural_height, run_properties, setting, shrink_to_fit, size_or, spacing_px, stored_autofit,
+    wrap_paragraph, ParagraphTabs, Wrapping,
 };
 use ooxml_text::{BrokenWord, DrawSegment, DrawingMeasure, LineWidths, TabStops, WordBreaks};
 use std::borrow::Cow;
-
-/// Where a text body's first baseline stands at or below single spacing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FirstBaseline {
-    /// The measurer's ascent ratio, scaled with the line.
-    Box,
-    /// The spaced line box less the face's descent.
-    Descent,
-}
 
 /// What a text body's autofit does when the file is drawn as it stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -117,8 +113,6 @@ pub enum AnchorRoom {
 /// The rules an application lays text out by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LayoutRules {
-    /// The first baseline.
-    pub first_baseline: FirstBaseline,
     /// Autofit.
     pub autofit: Autofit,
     /// Blank paragraphs.
@@ -133,7 +127,7 @@ pub struct LayoutRules {
     pub first_line: FirstLine,
     /// Where a line may end inside a word.
     pub word_breaks: WordBreaks,
-    /// How high a paragraph's lines are.
+    /// How high a paragraph's lines are, and where their baselines stand.
     pub line_heights: LineHeights,
     /// How far a tab advances in wrapping.
     pub tabs: TabAdvance,
@@ -322,6 +316,8 @@ pub struct LaidLine {
     pub baseline: f64,
     /// Its height, px, `a:lnSpc` applied.
     pub height: f64,
+    /// How far its baseline is below its top, px.
+    pub ascent: f64,
     /// Its advance, px, without a bullet or indent: each segment's text measured whole at
     /// its run's size (the scale applied), boldness, faces and spacing, as ooxml-common's
     /// `MeasuredLine.width` (kerning within a segment included; the white space wrapping
@@ -342,6 +338,11 @@ pub struct LaidLine {
 }
 
 impl LaidLine {
+    /// Its top, px below the column's first baseline (above it where negative).
+    pub fn top(&self) -> f64 {
+        self.baseline - self.ascent
+    }
+
     /// Its advance as drawn, px: [`width`](Self::width) and what its spread adds.
     pub fn drawn_width(&self) -> f64 {
         self.width + self.spread.map_or(0.0, |s| s.added)
@@ -621,37 +622,6 @@ fn balanced(
         .collect()
 }
 
-/// A line's top below the first line's (its baseline less the first's), the text's height
-/// past the last.
-fn line_top(whole: &Column, i: usize) -> f64 {
-    whole.lines.get(i).map_or(whole.text_height, |l| l.baseline)
-}
-
-/// The lines each of `count` columns takes from `whole`, a column `available` px high: as
-/// many as fit, or its even share where they overflow, the last column the rest.
-fn shares(whole: &Column, available: f64, count: usize) -> Vec<std::ops::Range<usize>> {
-    let total = whole.lines.len();
-    let target = total.div_ceil(count.max(1));
-    let mut out = Vec::new();
-    let mut first = 0;
-    for c in 0..count {
-        if first >= total {
-            break;
-        }
-        let fit = (first..total)
-            .take_while(|&j| line_top(whole, j + 1) - line_top(whole, first) <= available)
-            .count();
-        let end = if c + 1 == count {
-            total
-        } else {
-            (first + fit.max(target)).min(total)
-        };
-        out.push(first..end);
-        first = end;
-    }
-    out
-}
-
 /// What placing a balanced body's columns needs.
 struct Placing<'w> {
     whole: &'w Column,
@@ -668,8 +638,11 @@ impl Placing<'_> {
     fn column(&self, c: usize, range: std::ops::Range<usize>) -> Column {
         let (whole, d) = (self.whole, self.d);
         let shift = c as f64 * self.pitch;
-        let base = line_top(whole, range.start);
-        let height = line_top(whole, range.end) - base;
+        let height = line_top(whole, range.end) - line_top(whole, range.start);
+        let (base, ascent) = whole
+            .lines
+            .get(range.start)
+            .map_or((0.0, 0.0), |l| (l.baseline, l.ascent));
         let placed: Vec<LaidLine> = whole
             .lines
             .get(range.clone())
@@ -709,7 +682,6 @@ impl Placing<'_> {
                 ..p.clone()
             })
             .collect();
-        let ascent = whole.y_start - d.block_top("t", 0.0, self.room);
         let y_start = d.block_top(self.anchor, height, self.room) + ascent;
         Column {
             dims: Dims {
@@ -765,7 +737,6 @@ fn column(
         reduction,
         line_ratio: default_line_ratio(paragraphs, m),
     };
-    let ascender = default_ascender_ratio(paragraphs, m);
     let mut flow = Flow {
         dims: d,
         text_width,
@@ -773,12 +744,13 @@ fn column(
         wraps,
         sizes,
         rules,
+        share: props.line_share,
         m,
         lines: Vec::new(),
         pictures: Vec::new(),
         baseline: 0.0,
         first_line: true,
-        previous_descent: None,
+        above: 0.0,
     };
     let mut previous_after = 0.0;
     for (index, paragraph) in range.clone().zip(paragraphs) {
@@ -787,21 +759,11 @@ fn column(
     let total = estimate_height(paragraphs, default, wraps, text_width, (reduction, scale), wrapping, m);
     let anchor = justify::vertical_anchor(&props.anchor, rules.justify);
     let mut y_start = d.block_top(anchor, total, rules.anchor_room);
-    if let Some(first) = paragraphs.first() {
-        let mut size = paragraph_font_size(first, default) * scale;
-        // a first line of superscript or subscript alone stands as text of its size
-        let line = flow.lines.first().map(|l| &l.content);
-        if let Some(LineContent::Text { segments, .. }) = line {
-            let mut runs = segment_properties(first, segments);
-            if let Some(small) = runs
-                .next()
-                .filter(|p| p.raised().is_some() && runs.all(|p| p.raised().is_some()))
-            {
-                size = small.set_size(size);
-            }
-        }
-        y_start += first_baseline_px(first, size, ascender, reduction, rules.first_baseline, m);
-    }
+    y_start += match (rules.line_heights, flow.lines.first()) {
+        (LineHeights::Own, Some(line)) => line.ascent,
+        (LineHeights::Paragraph, Some(line)) => first_ascent(paragraphs, line, (default, scale), reduction, m),
+        _ => 0.0,
+    };
     Some(Column {
         dims: d,
         paragraphs: range,
@@ -849,20 +811,14 @@ struct Flow<'m> {
     wraps: bool,
     sizes: Sizes,
     rules: LayoutRules,
+    share: LineShare,
     m: &'m dyn DrawingMeasure,
     lines: Vec<LaidLine>,
     pictures: Vec<PictureBullet>,
     baseline: f64,
     first_line: bool,
-    previous_descent: Option<f64>,
-}
-
-fn alignment(alignment: Option<&str>, left: f64, width: f64, d: &Dims) -> (f64, Anchor) {
-    match alignment {
-        Some("ctr") => (left + width / 2.0, Anchor::Middle),
-        Some("r") => (d.width - d.right, Anchor::End),
-        _ => (left, Anchor::Start),
-    }
+    /// What the line before goes below its baseline, px.
+    above: f64,
 }
 
 /// A paragraph's first line as white space is text to PowerPoint: its runs' text up to the
@@ -909,23 +865,67 @@ fn line_width(paragraph: &Paragraph, segments: &[Segment], sizes: Sizes, m: &dyn
 fn segment_properties<'p>(
     paragraph: &'p Paragraph,
     segments: &'p [Segment],
-) -> impl Iterator<Item = &'p RunProperties> {
+) -> impl Iterator<Item = &'p RunProperties> + Clone {
     segments
         .iter()
         .filter_map(|s| paragraph.runs.get(s.run).map(|r| &r.properties))
 }
 
 impl Flow<'_> {
+    /// The step to the baseline of a line `height` px high that goes `descent` px below it.
     fn dy(&mut self, height: f64, descent: f64, gap: f64) -> Dy {
-        let mut height = height;
-        if let (FirstBaseline::Descent, Some(previous)) = (self.rules.first_baseline, self.previous_descent) {
-            height += previous - descent;
-        }
-        self.previous_descent = Some(descent);
+        let above = std::mem::replace(&mut self.above, descent);
         if self.first_line {
             Dy::Zero
         } else {
-            Dy::Step(height + gap)
+            Dy::Step(height + (above - descent) + gap)
+        }
+    }
+
+    /// The boxes of the lines of `paragraph`, where each has its own.
+    fn boxes<'p>(&self, paragraph: &'p Paragraph) -> Option<LineBoxes<'p>>
+    where
+        Self: 'p,
+    {
+        (self.rules.line_heights == LineHeights::Own).then_some(LineBoxes {
+            paragraph,
+            default: self.sizes.default,
+            scale: self.sizes.scale,
+            share: self.share,
+            measure: self.m,
+        })
+    }
+
+    /// The height, px, `a:lnSpc` applied, of a line with a box of its `own`, and what it goes below
+    /// its baseline.
+    fn stand(&self, paragraph: &Paragraph, own: LineBox) -> (f64, f64) {
+        let height = line_height_px(paragraph, own.height, self.sizes.reduction);
+        (height, height - own.baseline(height))
+    }
+
+    /// The same of a line of `runs` under [`LineHeights::Paragraph`]: its tallest run's.
+    fn tallest<'p>(&self, paragraph: &Paragraph, runs: impl Iterator<Item = &'p RunProperties> + Clone) -> (f64, f64) {
+        let Sizes { default, scale, .. } = self.sizes;
+        let natural = line_natural_height(runs.clone(), default, scale, self.m);
+        let height = line_height_px(paragraph, natural, self.sizes.reduction);
+        (height, line_descent(runs, default, scale, self.m))
+    }
+
+    /// The same of a wrapped line of `segments`, by its `own` box where it has one.
+    fn standing(&self, paragraph: &Paragraph, segments: &[Segment], own: Option<&LineBox>) -> (f64, f64) {
+        let Sizes {
+            default,
+            scale,
+            reduction,
+            line_ratio,
+        } = self.sizes;
+        match own {
+            Some(own) => self.stand(paragraph, *own),
+            None if segments.is_empty() => (
+                line_height_px(paragraph, default * scale * line_ratio, reduction),
+                paragraph_descent(paragraph, default, scale, self.m),
+            ),
+            None => self.tallest(paragraph, segment_properties(paragraph, segments)),
         }
     }
 
@@ -933,7 +933,7 @@ impl Flow<'_> {
         &mut self,
         (index, paragraph): (usize, &Paragraph),
         (place, first): (&Place, bool),
-        (dy, height): (Dy, f64),
+        (dy, height, descent): (Dy, f64, f64),
         (content, spread): (LineContent, Option<Spread>),
     ) {
         self.baseline += dy.value();
@@ -949,6 +949,7 @@ impl Flow<'_> {
             dy,
             baseline: self.baseline,
             height,
+            ascent: height - descent,
             width,
             content,
             spread,
@@ -1005,13 +1006,18 @@ impl Flow<'_> {
         );
         let gap = previous_after + spacing_px(props.space_before, natural);
         if !has_text {
-            let height = line_height_px(paragraph, natural, self.sizes.reduction);
-            let descent = paragraph_descent(paragraph, self.sizes.default, self.sizes.scale, m);
+            let (height, descent) = match self.boxes(paragraph) {
+                Some(boxes) => self.stand(paragraph, boxes.empty(natural)),
+                None => (
+                    line_height_px(paragraph, natural, self.sizes.reduction),
+                    paragraph_descent(paragraph, self.sizes.default, self.sizes.scale, m),
+                ),
+            };
             let dy = self.dy(height, descent, gap);
             self.push(
                 (index, paragraph),
                 (&place, true),
-                (dy, height),
+                (dy, height, descent),
                 (LineContent::Blank, None),
             );
         } else if self.wraps {
@@ -1037,7 +1043,7 @@ impl Flow<'_> {
             sizes.scale,
             m,
         );
-        let naturals = natural_heights(paragraph, &wrapped, sizes.default, sizes.scale, m);
+        let boxes = self.boxes(paragraph).map(|boxes| boxes.wrapped(&wrapped));
         if self.rules.blank_paragraphs == BlankParagraphs::Text {
             if let Some(first) = wrapped.lines.first_mut().filter(|l| l.is_empty()) {
                 *first = first_line_whitespace(paragraph);
@@ -1048,27 +1054,20 @@ impl Flow<'_> {
             .then(|| ParagraphTabs::new(paragraph, place.starts, self.default_tab));
         let count = wrapped.lines.len();
         let above = self.lines.len();
-        for (line_index, (segments, natural)) in wrapped.lines.into_iter().zip(naturals).enumerate() {
+        for (line_index, segments) in wrapped.lines.into_iter().enumerate() {
             let line_gap = if line_index == 0 { gap } else { 0.0 };
+            let own = boxes.as_ref().and_then(|boxes| boxes.get(line_index));
+            let (height, descent) = self.standing(paragraph, &segments, own);
+            let dy = self.dy(height, descent, line_gap);
             if segments.is_empty() {
-                let natural = match self.rules.line_heights {
-                    LineHeights::Paragraph => sizes.default * sizes.scale * sizes.line_ratio,
-                    LineHeights::Own => natural,
-                };
-                let height = line_height_px(paragraph, natural, sizes.reduction);
-                let descent = paragraph_descent(paragraph, sizes.default, sizes.scale, m);
-                let dy = self.dy(height, descent, line_gap);
                 self.push(
                     (index, paragraph),
                     (place, line_index == 0),
-                    (dy, height),
+                    (dy, height, descent),
                     (LineContent::Blank, None),
                 );
                 continue;
             }
-            let height = line_height_px(paragraph, natural, sizes.reduction);
-            let descent = line_descent(segment_properties(paragraph, &segments), sizes.default, sizes.scale, m);
-            let dy = self.dy(height, descent, line_gap);
             let size = line_font_size(segment_properties(paragraph, &segments), sizes.default) * sizes.scale;
             let bullet = match (line_index, place.bullet.as_ref(), segments.first()) {
                 (0, Some(text), Some(first)) => Some(LaidBullet {
@@ -1090,7 +1089,7 @@ impl Flow<'_> {
             self.push(
                 (index, paragraph),
                 (place, line_index == 0),
-                (dy, height),
+                (dy, height, descent),
                 (LineContent::Text { segments, bullet }, spread),
             );
             if let (Some(shown), Some(line)) = (hyphenated, self.lines.last_mut()) {
@@ -1142,11 +1141,11 @@ impl Flow<'_> {
     }
 
     fn unwrapped(&mut self, index: usize, paragraph: &Paragraph, place: &Place, gap: f64) {
-        let m = self.m;
         let sizes = self.sizes;
-        let natural = line_natural_height(run_properties(paragraph), sizes.default, sizes.scale, m);
-        let height = line_height_px(paragraph, natural, sizes.reduction);
-        let descent = line_descent(run_properties(paragraph), sizes.default, sizes.scale, m);
+        let (height, descent) = match self.boxes(paragraph) {
+            Some(boxes) => self.stand(paragraph, boxes.single()),
+            None => self.tallest(paragraph, run_properties(paragraph)),
+        };
         let dy = self.dy(height, descent, gap);
         let props = &paragraph.properties;
         let first_run = paragraph.runs.iter().position(|r| !r.text.is_empty());
@@ -1178,7 +1177,7 @@ impl Flow<'_> {
         self.push(
             (index, paragraph),
             (place, true),
-            (dy, height),
+            (dy, height, descent),
             (LineContent::Text { segments, bullet }, None),
         );
     }
@@ -1268,7 +1267,6 @@ mod column_tests {
     }
 
     const RULES: LayoutRules = LayoutRules {
-        first_baseline: FirstBaseline::Box,
         autofit: Autofit::Stored,
         blank_paragraphs: BlankParagraphs::Text,
         columns: ColumnFlow::Balanced,

@@ -362,6 +362,7 @@ fn body_properties(v: Option<&J>) -> BodyProperties {
         vert: s(v, "vert", &d.vert),
         rotation: f(v, "rotation", d.rotation),
         default_tab_size: f(v, "default_tab_size", d.default_tab_size),
+        line_share: d.line_share,
     }
 }
 

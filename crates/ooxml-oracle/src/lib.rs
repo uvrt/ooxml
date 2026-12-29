@@ -39,6 +39,7 @@ pub mod scene_data;
 cfg_select! {
     feature = "slides" => {
         pub mod slides_attribute;
+        mod slides_baselines;
         pub mod slides_diagram_drawing;
         pub mod slides_diagram_geometry;
         pub mod slides_diagrams;

@@ -19,6 +19,7 @@ use crate::rules::{GlyphPositions, SyntheticBold};
 use crate::units::emu_to_px;
 use ooxml_drawingml::drawable::{Colour, RunProperties};
 use ooxml_drawingml::layout::justify::is_space;
+use ooxml_drawingml::layout::line_box::split;
 use ooxml_drawingml::layout::metrics::{faces, setting, size_or};
 use ooxml_drawingml::layout::{Dy, Spread};
 use ooxml_drawingml::text::TabStop;
@@ -1071,9 +1072,8 @@ pub fn line_highlights(
     };
     let extent = |p: &RunProperties| {
         let size = p.line_size(size_or(p, default)) * scale * PX_PER_PT;
-        let ascent = painter.measurer.ascender_ratio(faces(p));
-        let line = painter.measurer.line_height_ratio(faces(p));
-        (size * ascent, size * (line - ascent).max(0.0))
+        let (above, below) = split(faces(p), painter.rules.line_heights.share(), painter.measurer);
+        (size * above, size * below)
     };
     let mut out = Vec::new();
     for (s, width) in segments.iter().zip(widths) {
