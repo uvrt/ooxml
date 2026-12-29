@@ -874,9 +874,9 @@ when its text gets shorter (measured, round 54: `tools/table_fit_probe.py`), so 
 item leaves a wider gap than a long one. `check`, and the checks after a changing call,
 name such a table in `row_slack` -- its rows stored taller than their text, when the gaps
 differ from row to row -- with the fixing call: `{"tool": "ppt_edit_table", "target":
-"256.3", "action": "fit_rows"}`. Rows of one height under a header as tall as its text are a design and
-are not named, unless a row's text needs just that height: then they are copies of it. `fit_rows` sets every row (or those `rows` names) to its
-text's height and the frame to the rows' sum: `fit_rows on table 256.3: 5 row(s) set to
+"256.3", "action": "fit_rows"}`. Rows of one height under a header as tall as its text, taller
+only where a text needs it, are a design and are not named. `fit_rows` sets every row (or those
+`rows` names) to its text's height and the frame to the rows' sum: `fit_rows on table 256.3: 5 row(s) set to
 their text's height; frame 310 -> 208.8 pt`, with `fit` listing each row changed
 (`{"row": 0, "from": 62.0, "to": 28.8}`, up to 40; `rows_left_out` counts the rest) and
 `frame_h`; rows that already fit are no change. Any row height change keeps the frame's

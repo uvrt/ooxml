@@ -71,9 +71,10 @@ CASES = {
 HEIGHTS = r'''
 on run argv
   set report to ""
+  set inFile to POSIX file (item 1 of argv)
   with timeout of 200 seconds
     tell application "Microsoft PowerPoint"
-      open POSIX file (item 1 of argv)
+      open inFile
       delay 3
       set opened to active presentation
       repeat with n from 1 to count of shapes of slide 1 of opened
@@ -91,16 +92,18 @@ end run
 '''
 SIZED = r'''
 on run argv
+  set inFile to POSIX file (item 1 of argv)
+  set outFile to POSIX file (item 2 of argv)
   with timeout of 200 seconds
     tell application "Microsoft PowerPoint"
-      open POSIX file (item 1 of argv)
+      open inFile
       delay 3
       set opened to active presentation
       set t to table object of shape 1 of slide 1 of opened
       repeat with c from 1 to 2
         set font size of font of text range of text frame of shape of (get cell from t row 1 column c) to 12
       end repeat
-      save opened in POSIX file (item 2 of argv) as save as Open XML presentation
+      save opened in outFile as save as Open XML presentation
       close opened saving no
     end tell
   end timeout

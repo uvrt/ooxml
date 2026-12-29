@@ -343,3 +343,40 @@ fn icons_stay_in_the_middle_of_the_rows_that_share_the_room() {
     run(&s, "undo {}");
     assert!(part(&s, "slides/slide4") == before, "rows and icons in one step");
 }
+
+/// PowerPoint draws the rows of the tables our tools fitted as tall as the reply told: its object model's
+/// heights, to a tenth of a point, and the table ends where it was asked to.
+#[test]
+fn powerpoint_ends_the_tables_where_they_are_told_to() {
+    let observed = include_str!("../../powerpoint/observations/table-end.json");
+    let observed: Value = serde_json::from_str(observed).unwrap();
+    let mut asked = 0;
+    for (name, case) in observed["cases"].as_object().unwrap() {
+        let Some(calls) = case["calls"].as_array() else {
+            continue;
+        };
+        let s = session(DECK);
+        ok(&s, "new_document", json!({"kind": "pptx", "name": "table-end.pptx"}));
+        let made = |call: &Value| {
+            let mut arguments = call[1].clone();
+            arguments["doc"] = json!("d2");
+            ok(&s, call[0].as_str().unwrap(), arguments)
+        };
+        made(&json!(["ppt_add_slide", {"layout": "Blank", "ref": "s"}]));
+        let told = calls.iter().map(made).last().unwrap();
+        assert_eq!(told["data"], case["told"], "{name}: what it told then");
+        for heights in case["model"].as_array().unwrap() {
+            let (ours, theirs) = (numbers(&told["data"]["heights"]), numbers(heights));
+            let alike = ours
+                .iter()
+                .zip(&theirs)
+                .all(|(ours, theirs)| (ours - theirs).abs() < 0.11);
+            assert!(
+                ours.len() == theirs.len() && alike,
+                "{name}: {ours:?} is not {theirs:?}"
+            );
+        }
+        asked += 1;
+    }
+    assert_eq!(asked, 8);
+}

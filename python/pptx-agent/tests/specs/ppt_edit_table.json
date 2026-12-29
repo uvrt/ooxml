@@ -105,6 +105,10 @@
     "description": "Document id.",
     "type": "string"
    },
+   "end": {
+    "description": "fit_rows: y where the last row ends. Rows share the room; text gets smaller if it must, never larger.",
+    "type": "number"
+   },
    "fill": {
     "description": "format_cells: colour or none.",
     "type": "string"
@@ -210,11 +214,17 @@
    "target": {
     "description": "The table, e.g. 256.7 or $ref.",
     "type": "string"
+   },
+   "targets": {
+    "description": "fit_rows: tables side by side that get the same rows and text size.",
+    "items": {
+     "type": "string"
+    },
+    "type": "array"
    }
   },
   "required": [
    "doc",
-   "target",
    "action"
   ],
   "type": "object"

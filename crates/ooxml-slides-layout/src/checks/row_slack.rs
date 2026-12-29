@@ -77,18 +77,19 @@ pub fn row_slack(tables: &[TableFit], slide: &ResolvedSlide) -> Vec<RowSlack> {
 
 /// Whether rows stored `stored` tall, `slack` of it more than their texts need, are alike by design, as
 /// `fit_rows` with an `end` makes them (decision table-end-2026-12-29): the header as tall as its text, the
-/// others of one height, but for those whose text needs more. Where a row without room to spare has that
-/// very height, the others were copied from it, or it was never fitted.
+/// others of one height, but for those whose text needs more. A row without room to spare that is as low as
+/// that height or lower says otherwise: the tall ones were copied, or their text got shorter.
 fn alike(stored: &[f64], slack: &[f64], header: bool) -> bool {
     if header && slack.first().is_some_and(|slack| *slack > TOLERANCE) {
         return false;
     }
-    let (spare, tight): (Vec<_>, Vec<_>) = stored.iter().zip(slack).partition(|(_, slack)| **slack > TOLERANCE);
+    let body = stored.iter().zip(slack).skip(usize::from(header));
+    let (spare, tight): (Vec<_>, Vec<_>) = body.partition(|(_, slack)| **slack > TOLERANCE);
     let Some((level, _)) = spare.first() else {
         return true;
     };
     let same = |(height, _): &(&f64, &f64)| (**height - **level).abs() <= TOLERANCE;
-    spare.iter().all(same) && !tight.iter().any(same)
+    spare.iter().all(same) && tight.iter().all(|(height, _)| **height > **level + TOLERANCE)
 }
 
 /// The table whose frame is at `path` among `elements`, groups looked into.
@@ -126,6 +127,8 @@ mod tests {
         assert!(!rows(&[(19.2, 19.2), (64.2, 64.2), (64.2, 19.2), (64.2, 19.2)], true));
         // a row whose text needs more than that height, never fitted
         assert!(!rows(&[(28.8, 28.8), (40.0, 72.0), (40.0, 28.8)], true));
+        // one tall row among low ones: its text was longer once
+        assert!(!rows(&[(28.8, 28.8), (18.7, 28.8), (18.7, 28.8), (102.8, 93.6)], true));
         // a header with room to spare, and rows of two heights
         assert!(!rows(&[(62.0, 28.8), (70.0, 28.8), (70.0, 50.4)], true));
         assert!(!rows(&[(21.6, 21.6), (60.0, 21.6), (50.0, 21.6)], true));
