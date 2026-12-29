@@ -1,0 +1,55 @@
+{
+  "ok": false,
+  "doc": "d1",
+  "version": 1,
+  "error": {
+    "code": "not_found",
+    "message": "none of the 2 ops applied: ops[0] (ppt_set_text): no ref $x in d1; ops[1] (ppt_add_shape): no slide 's:999'",
+    "field": "ops[0].arguments.items[0].target",
+    "valid_options": [],
+    "try_call": {
+      "tool": "ppt_set_text",
+      "arguments": {
+        "doc": "d1",
+        "items": [
+          {
+            "target": "$x",
+            "text": "Lost"
+          }
+        ]
+      }
+    },
+    "details": {
+      "applied": 0,
+      "failed": [
+        0,
+        1
+      ],
+      "ops": [
+        {
+          "op": 0,
+          "tool": "ppt_set_text",
+          "error": {
+            "code": "not_found",
+            "message": "no ref $x in d1",
+            "field": "arguments.items[0].target"
+          }
+        },
+        {
+          "op": 1,
+          "tool": "ppt_add_shape",
+          "error": {
+            "code": "not_found",
+            "message": "no slide 's:999'",
+            "field": "arguments.slide",
+            "valid_options": [
+              "s:256",
+              "s:257",
+              "s:258"
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

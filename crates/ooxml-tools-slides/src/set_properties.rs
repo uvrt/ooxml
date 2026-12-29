@@ -15,6 +15,7 @@ use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
 use ooxml_slides::new_parts::default_language;
 use ooxml_slides::properties::{core_text, with_core, with_language, without_properties};
+use ooxml_tools::news::News;
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_tools_shared::SetProperties;
 use serde_json::{json, Value};
@@ -64,6 +65,7 @@ fn properties_set(args: &SetProperties, call: &DeckCall<'_>) -> Result<Done, Too
         done.warnings
             .push("clear: the deck had no properties naming people or origin; nothing was cleared".to_owned());
     }
+    done.news = Some(News::default().of(&out, &["cleared"]).into());
     done.data = Some(out.into());
     Ok(done)
 }

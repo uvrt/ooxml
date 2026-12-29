@@ -1,0 +1,77 @@
+{
+ "every_tool": {"ops": [
+  ["ppt_add_slide", {"layout": "Two Content", "title": "Three depots", "ref": "page"}],
+  ["ppt_add_slide", {"layout": "Two Content", "title": "What comes next"}],
+  ["ppt_add_slide", {"layout": "Title Only", "title": "Depots by vans", "ref": "vans"}],
+  ["ppt_set_text", {"items": [{"target": "$page/1", "text": "Vans"}, {"target": "$page/2", "text": "Trips"}]}],
+  ["ppt_add_shape", {"slide": "$vans", "items": [{"preset": "roundRect", "box": {"x": 60, "y": 150, "w": 160, "h": 60}, "text": "North", "ref": "north"}, {"preset": "roundRect", "box": {"x": 60, "y": 250, "w": 160, "h": 60}, "text": "South", "ref": "south"}, {"preset": "rect", "box": {"x": 320, "y": 150, "w": 160, "h": 10}, "text": "Depot north opens an hour earlier from April, so its first tour leaves before seven", "fit_height": true}, {"path": "M 320 300 L 480 300 L 400 380 Z", "fill": "accent2", "ref": "wedge"}]}],
+  ["ppt_arrange", {"targets": ["$north", "$south"], "action": "group", "ref": "pair"}],
+  ["ppt_add_connector", {"slide": "$vans", "items": [{"kind": "straight", "from": {"shape": "$pair"}, "to": {"shape": "$wedge"}, "line": {"end": "triangle"}, "ref": "road"}, {"kind": "elbow", "from": {"x": 500, "y": 200}, "to": {"x": 600, "y": 300}}]}],
+  ["ppt_arrange", {"targets": ["$wedge", "$pair"], "action": "align", "edge": "bottom"}],
+  ["ppt_set_shape", {"items": [{"targets": ["$wedge"], "x": 330, "alt_text": "The depot in the east"}, {"targets": ["$wedge", "$north"], "fill": "accent2"}]}],
+  ["ppt_add_picture", {"slide": "$vans", "image": "b1", "alt_text": "A van"}],
+  ["ppt_add_picture", {"slide": "$vans", "image": "b1", "box": {"x": 640, "y": 420, "w": 240, "h": 40}, "ref": "van"}],
+  ["ppt_add_table", {"slide": "s:256", "box": {"x": 60, "y": 130, "w": 600, "h": 60}, "data": [["Depot", "Vans", "Trips a day"], ["Depot 1", "10", "123"], ["Depot 2", "11", "126"], ["Depot 3", "12", "129"], ["Depot 4", "13", "132"]], "size": 14}],
+  ["ppt_add_table", {"slide": "$vans", "box": {"x": 640, "y": 150, "w": 260, "h": 200}, "from": "d:depots", "ref": "fleet"}],
+  ["ppt_edit_table", {"target": "$fleet", "action": "set_flags", "flags": {"banded_rows": false}}],
+  ["ppt_edit_table", {"target": "$fleet", "action": "insert_row"}],
+  ["ppt_set_text", {"items": [{"target": "$fleet/cell4,0", "text": "Depot north opens an hour earlier from April, so its first tour leaves before seven"}, {"target": "$fleet/cell4,1", "text": "7"}]}],
+  ["ppt_edit_table", {"target": "$fleet", "action": "fit_rows"}],
+  ["ppt_format_text", {"items": [{"targets": ["$north", "$south"], "bold": true}]}],
+  ["ppt_comments", {"action": "add", "author": "Dana Reviewer", "items": [{"target": "s:256", "text": "Counted in May?"}]}],
+  ["set_properties", {"title": "Depots 2026", "clear": true}],
+  ["edit_smartart", {"target": "258.3", "action": "add_node", "text": "Review"}],
+  ["edit_smartart", {"target": "258.3", "action": "set_text", "node": 0, "text": "Plans"}],
+  ["ppt_edit_master", {"action": "add_layout", "text": "Depot page"}],
+  ["ppt_edit_master", {"action": "duplicate_layout", "target": "Title Only"}],
+  ["ppt_manage_slides", {"action": "duplicate", "slide": "$vans"}],
+  ["ppt_manage_slides", {"action": "move", "slide": "$page", "to": 1}],
+  ["ppt_manage_slides", {"action": "delete_empty_placeholders", "slide": "s:260"}],
+  ["ppt_arrange", {"targets": ["$wedge", "$van", "$fleet"], "action": "grid", "gap": 12}],
+  ["ppt_arrange", {"targets": ["$pair"], "action": "ungroup"}],
+  ["ppt_set_shape", {"items": [{"targets": ["$wedge", "$north"], "fill": "accent2"}]}],
+  ["ppt_add_table", {"slide": "s:257", "box": {"x": 60, "y": 130, "w": 600, "h": 360}, "data": [["Depot", "Vans", "Trips a day"], ["Depot 1", "10", "123"], ["Depot 2", "11", "126"], ["Depot 3", "12", "129"], ["Depot 4", "13", "132"], ["Depot 5", "14", "135"], ["Depot 6", "15", "138"], ["Depot 7", "9", "141"], ["Depot 8", "10", "144"], ["Depot 9", "11", "147"], ["Depot 10", "12", "150"], ["Depot 11", "13", "153"], ["Depot 12", "14", "156"], ["Depot 13", "15", "159"], ["Depot 14", "9", "162"], ["Depot 15", "10", "165"], ["Depot 16", "11", "168"], ["Depot 17", "12", "171"], ["Depot 18", "13", "174"], ["Depot 19", "14", "177"], ["Depot 20", "15", "180"], ["Depot 21", "9", "183"], ["Depot 22", "10", "186"], ["Depot 23", "11", "189"], ["Depot 24", "12", "192"], ["Depot 25", "13", "195"], ["Depot 26", "14", "198"], ["Depot 27", "15", "201"], ["Depot 28", "9", "204"], ["Depot 29", "10", "207"], ["Depot 30", "11", "210"]], "continue": true}],
+  ["ppt_edit_table", {"target": "$fleet", "action": "insert_column", "index": 0}],
+  ["ppt_add_picture", {"slide": "$vans", "items": [{"image": "b2", "target": "$fleet/cell1,0", "fill": "bg1", "tile": {}, "alt_text": "North", "ref": "go"}, {"image": "b2", "target": "$fleet/cell2,0", "fill": "bg1", "tile": {"preset": "ellipse", "fill": "accent2"}}, {"image": "b2", "target": "$fleet/cell3,0", "ref": "stop"}, {"image": "b1", "box": {"x": 640, "y": 20, "w": 96, "h": 48}}, {"image": "b1", "target": "$van"}]}]
+ ]},
+ "two_decks": {"ops": [
+  ["ppt_manage_slides", {"action": "import", "source_doc": "d2", "slide": "s:257", "ref": "goals"}],
+  ["ppt_manage_slides", {"action": "import", "source_doc": "d2", "slide": "s:257", "to": 1, "notes": "Say which goal is new."}],
+  ["ppt_edit_master", {"action": "delete_layout", "target": "Title Only", "reassign_to": "Title and Content"}],
+  ["ppt_edit_master", {"action": "rename_layout", "target": "Blank", "text": "Empty"}],
+  ["ppt_manage_slides", {"action": "delete", "slide": "s:257"}]
+ ]},
+ "some_failed": {"ops": [
+  ["ppt_set_text", {"items": [{"target": "$nowhere", "text": "Lost"}]}],
+  ["ppt_add_shape", {"slide": "s:256"}],
+  ["ppt_draw", {}],
+  ["stamp_depot", {"depot": "North"}],
+  ["replace_text", {"find": "Detail", "replace": "Details"}],
+  ["check", {"slides": ["s:256"]}],
+  ["ppt_add_shape", {"slide": "s:256", "items": [{"preset": "rect", "box": {"x": 60, "y": 150, "w": 200, "h": 60}, "text": "North", "paragraphs": [{"runs": [{"text": "North"}]}]}]}],
+  ["ppt_set_text", {"items": []}],
+  ["find_text", {"text": "Details"}],
+  ["ppt_read_slides", {"slides": ["s:999"], "detail": "outline"}]
+ ]},
+ "past_the_deadline": {"ops": [
+  ["ppt_set_text", {"items": [{"target": "256.2", "text": "Late"}]}],
+  ["ppt_add_picture", {"slide": "s:256", "asset": "van", "box": {"x": 60, "y": 200, "w": 90, "h": 90}}],
+  ["ppt_set_text", {"items": [{"target": "256.2", "text": "Later"}]}],
+  ["ppt_format_text", {"items": [{"targets": ["256.2"], "bold": true}]}]
+ ]},
+ "read_not_answered": {"atomic": true, "ops": [
+  ["ppt_set_text", {"items": [{"target": "256.2", "text": "Read"}]}],
+  ["ppt_read_slides", {"slides": ["s:999"], "detail": "outline"}]
+ ]},
+ "nothing_changed": {"ops": [
+  ["ppt_set_text", {"items": [{"target": "256.2", "text": "Plan"}]}],
+  ["ppt_set_shape", {"items": [{"targets": ["256.2"], "name": "Title 1"}]}]
+ ]},
+ "no_short_form": {"ops": [
+  ["replace_text", {"find": "Detail", "replace": "Details"}]
+ ]},
+ "all_refused": {"ops": [
+  ["ppt_set_text", {"items": [{"target": "$x", "text": "Lost"}]}],
+  ["ppt_add_shape", {"slide": "s:999", "items": []}]
+ ]}
+}

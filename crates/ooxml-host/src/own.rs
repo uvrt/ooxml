@@ -103,6 +103,15 @@ pub struct BatchOp {
     pub arguments: Map<String, Value>,
 }
 
+/// How much of its ops' answers `batch` gives.
+#[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BatchDetail {
+    /// What an op's call does not say.
+    Short,
+    /// Each op's whole answer.
+    Full,
+}
+
 /// `batch`'s arguments.
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
 #[tool(
@@ -126,6 +135,9 @@ pub struct Batch {
     pub ops: Vec<BatchOp>,
     /// All or none.
     pub atomic: Option<bool>,
+    /// full: every op's whole answer. Default short: only what its call did not say (new ids, sizes, faults); an op not listed did as asked.
+    #[arg(kinds("pptx"))]
+    pub detail: Option<BatchDetail>,
 }
 
 /// One call of a session tool, as the host hands it to the seam: its arguments taken as

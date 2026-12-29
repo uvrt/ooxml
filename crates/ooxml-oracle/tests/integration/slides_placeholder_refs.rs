@@ -78,9 +78,9 @@ fn say(target: &str, text: &str) -> Value {
     op("ppt_set_text", json!({"items": [{"target": target, "text": text}]}))
 }
 
-/// The batch's ops' outcomes: each shape changed or the refusal's message.
+/// The batch's ops' outcomes, whole: each shape changed or the refusal's message.
 fn ran(s: &HostSession, ops: &[Value]) -> Vec<Value> {
-    let reply = call(s, "batch", json!({"ops": ops}));
+    let reply = call(s, "batch", json!({"ops": ops, "detail": "full"}));
     assert_eq!(reply["ok"], json!(true), "{reply:#}");
     reply["data"]["ops"].as_array().unwrap().clone()
 }

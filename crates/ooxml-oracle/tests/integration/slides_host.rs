@@ -75,7 +75,8 @@ pub fn session_at(deck: &[u8], clock: Arc<dyn Clock>) -> HostSession {
     opened(deck, format, HostSettings::default(), clock)
 }
 
-fn opened(deck: &[u8], format: SlidesFormat, settings: HostSettings, clock: Arc<dyn Clock>) -> HostSession {
+/// [`session_of`] by `clock`.
+pub fn opened(deck: &[u8], format: SlidesFormat, settings: HostSettings, clock: Arc<dyn Clock>) -> HostSession {
     let host = Arc::new(HostBuilder::new(settings).deck(format).build());
     let context = Context {
         fonts: Arc::new(NoFonts),

@@ -15,6 +15,7 @@
 //! Must not: check the deck after the edit (the format's checks) or commit (its editor does).
 
 use super::from::{again, block, fits, table_limits, too_few_rows};
+use super::news::added;
 use super::{fit_rows, grow_frame_width, style_id, table_in, table_json, with_table, MAX_CELLS, MAX_COLUMNS, MAX_ROWS};
 use crate::args::AddTable;
 use crate::call::DeckCall;
@@ -32,6 +33,7 @@ use ooxml_slides::new_shapes::{default_name, table, with_shape_added, NewShape, 
 use ooxml_slides::provenance::tags::PROVENANCE_TAG;
 use ooxml_slides::table::{self as model, table_of};
 use ooxml_slides::{Sheet, EMU_PER_POINT};
+use ooxml_tools::news::News;
 use ooxml_tools::sources::thousands;
 use ooxml_tools::written::Written;
 use ooxml_tools::{Done, Failure, Refusal, ToolError, ToolResult, TryCall, WayOut};
@@ -371,6 +373,12 @@ pub fn add_table(args: &AddTable, call: &DeckCall<'_>) -> ToolResult {
     {
         data.insert("from".into(), Value::Object(from.said.clone()));
     }
+    let table = done.data.as_ref().map(ooxml_tools::Data::to_value).unwrap_or_default();
+    let news = News {
+        created: done.created.clone(),
+        ..added(&spec, &heights, &table)
+    };
+    done.news = Some(news.into());
     ToolResult::done(done)
 }
 
@@ -511,10 +519,6 @@ pub(super) fn data_cell(field: &str) -> Option<(usize, usize)> {
 /// `heights` (EMU, as stored), the box's height `box_h` (EMU; 0: none) and whether its body
 /// rows share the box.
 pub(super) fn taken(heights: &[i64], header: bool, box_h: i64, fill: bool) -> String {
-    let points = |emu: i64| {
-        #[allow(clippy::cast_precision_loss, reason = "a deck's EMU are far below 2^52")]
-        round2(emu as f64 / EMU_PER_POINT)
-    };
     let taken = points(heights.iter().sum());
     let room = points(box_h);
     let header = match heights.first() {
@@ -542,6 +546,12 @@ pub(super) fn taken(heights: &[i64], header: bool, box_h: i64, fill: bool) -> St
         number(taken),
         number(room)
     )
+}
+
+/// `emu` in points, to a hundredth.
+pub(super) fn points(emu: i64) -> f64 {
+    #[allow(clippy::cast_precision_loss, reason = "a deck's EMU are far below 2^52")]
+    round2(emu as f64 / EMU_PER_POINT)
 }
 
 /// A number of points as 0.1's `_number` prints it: whole as an integer, else as a float.
