@@ -38,6 +38,7 @@ pub mod fallback;
 pub mod folders;
 mod gpos;
 pub mod ink;
+pub mod invisible;
 mod kern;
 pub mod lookup;
 pub mod machine;

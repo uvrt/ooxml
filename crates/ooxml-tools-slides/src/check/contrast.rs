@@ -79,7 +79,7 @@ use symbols::{is_words, reads, words_of, Marks, Reads};
 use templates::Templates;
 
 pub(crate) use alike::Scope;
-pub(crate) use entry::{quoted, Contrast};
+pub(crate) use entry::{others_note, quoted, Contrast};
 
 /// The texts listed per slide, lowest first; `contrast_left_out` counts the rest.
 const PER_SLIDE: usize = 12;
@@ -140,6 +140,7 @@ pub(crate) fn contrast_json(
     let (mut measured, mut unknown) = (Listed::default(), Listed::default());
     let (mut sampled, mut charted) = (false, false);
     let mut graphics: Vec<Contrast> = Vec::new();
+    let mut others = "";
     let mut labels = chart_labels::Told::default();
     for entry in ids.iter().filter_map(|id| call.deck.slide(*id)) {
         let mut found = weigher.slide(entry);
@@ -150,12 +151,13 @@ pub(crate) fn contrast_json(
         sampled |= found.measured.iter().take(PER_SLIDE).any(|c| c.sampled.is_some());
         charted |= found.measured.iter().take(PER_SLIDE).any(|c| c.scope.is_some());
         let listed = found.measured.iter().take(PER_SLIDE);
+        others = others.max(others_note(listed.clone()));
         graphics.extend(listed.filter(|c| c.symbol.is_some()).cloned());
         measured.add(&found.measured, PER_SLIDE);
         unknown.add(&found.unknown, UNKNOWN_PER_SLIDE);
     }
     let note = format!(
-        "{NOTE}{}{}{}{}",
+        "{NOTE}{}{others}{}{}{}",
         minimum.large_said(),
         symbols::note(&graphics, minimum),
         if sampled { SAMPLED } else { "" },
@@ -432,6 +434,8 @@ impl<'d> Weigher<'d> {
         };
         let (under, over) = behind(&weighed, &look_at);
         let mut worst: Option<((f64, u8), Contrast)> = None;
+        // the colours of its words below the ratio
+        let mut low: Vec<&str> = Vec::new();
         let mut marks = Marks::default();
         for (at, run) in text.runs.iter().enumerate().filter(|(_, r)| r.weight > 0) {
             let Some((colour, source)) = &run.colour else {
@@ -447,6 +451,9 @@ impl<'d> Weigher<'d> {
             let Some(held) = held(&under, &over, colour, threshold) else {
                 continue;
             };
+            if what == Reads::Words && held.ratio.is_some() && !low.contains(&colour.as_str()) {
+                low.push(colour);
+            }
             let key = held.rank;
             let least = worst.as_ref().map(|(least, _)| *least);
             if what == Reads::Words && least.is_some_and(|l| key.0 > l.0 || (key.0 == l.0 && key.1 >= l.1)) {
@@ -471,6 +478,7 @@ impl<'d> Weigher<'d> {
         }
         let words = worst.map(|(_, found)| Contrast {
             text: Self::drawn_as(text, &found),
+            other_colours: low.iter().filter(|c| **c != found.colour).count(),
             ..found
         });
         marks.with(words)

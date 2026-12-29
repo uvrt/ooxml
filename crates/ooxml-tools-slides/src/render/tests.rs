@@ -422,3 +422,15 @@ fn a_private_use_character_its_face_lacks_is_said() {
         ])
     );
 }
+
+/// A symbol another font draws is no fault: a check tells it, a render's facts do not.
+#[test]
+fn a_character_its_font_lacks_is_not_among_a_renders_facts() {
+    let deck = with_runs(&run_of(1800, "", "Rated ★ and \u{2060}more"));
+    let reply = render_with(&deck, json!({"doc": "d1", "slides": [1]}), Some(&Asked::default()));
+    assert!(
+        reply["summary"].as_str().unwrap().contains("check: no issues"),
+        "{reply}"
+    );
+    assert!(reply["data"]["check"]["missing_characters"].is_null(), "{reply}");
+}

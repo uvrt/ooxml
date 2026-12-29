@@ -23,7 +23,7 @@ mod slide_facts;
 pub(crate) mod spacing;
 
 use crate::call::DeckCall;
-use crate::checks::{facts, Wanted};
+use crate::checks::{facts, lacked, Wanted};
 use crate::minimum::MinContrast;
 use crate::read::read_slides::slide_numbers;
 use ooxml_base::pyfmt::fixed6_trimmed;
@@ -153,7 +153,8 @@ pub(crate) fn image_facts(
     let mut facts = Map::new();
     for (name, value) in found.iter() {
         let (name, value) = match name.as_str() {
-            "slides" => continue,
+            // (what the fonts lack is no fault: a check tells it)
+            "slides" | lacked::NAME | lacked::NOTE_NAME | lacked::LEFT_OUT => continue,
             // the problems this session's edits brought, not the deck's own
             "validate" => match value.get("new") {
                 Some(new) => ("new_problems", new),
