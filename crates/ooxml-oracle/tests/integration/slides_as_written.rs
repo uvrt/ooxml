@@ -47,6 +47,25 @@ fn looks(s: &HostSession, slide: &str) -> Value {
     json!([geometry["data"], read(s, json!({"slides": [slide]}))["data"]])
 }
 
+/// The paragraphs of `data`'s item `at`, each format in the place of its name.
+fn spelled(data: &Value, at: usize) -> Value {
+    let whole = |value: &mut Value| {
+        let own = value.as_object_mut().unwrap();
+        if let Some(name) = own.remove("style") {
+            let style = data["styles"][name.as_str().unwrap()].as_object().unwrap();
+            own.extend(style.clone());
+        }
+    };
+    let mut paragraphs = data["items"][at]["paragraphs"].clone();
+    for paragraph in paragraphs.as_array_mut().unwrap() {
+        whole(paragraph);
+        if let Some(runs) = paragraph.get_mut("runs") {
+            runs.as_array_mut().unwrap().iter_mut().for_each(whole);
+        }
+    }
+    paragraphs
+}
+
 /// A page with a table of eight cells, each a bold line, a plain one, and squares with a grey note.
 fn page(s: &HostSession) -> String {
     let added = call(
@@ -148,15 +167,14 @@ fn a_reply_changed_by_hand_is_taken_as_it_stands() {
     let unused = format!("styles not used: {}", note.as_str().unwrap());
     assert_eq!(reply["warnings"], json!([unused]), "{reply}");
 
-    let copied = read(&s, json!({"targets": [own]}))["data"]["items"].clone();
-    let count = |item: usize| copied[item]["paragraphs"].as_array().unwrap().len();
+    let copied = read(&s, json!({"targets": [own]}))["data"].clone();
+    let items = &copied["items"];
+    let count = |item: usize| items[item]["paragraphs"].as_array().unwrap().len();
     assert_eq!((count(0), count(1), count(7)), (2, 3, 3), "{copied}");
-    assert_eq!(copied[1]["paragraphs"][1]["runs"][0]["size"], json!(11), "{copied}");
-    assert!(copied[2]["paragraphs"][0].to_string().contains("center"), "{copied}");
-    assert_eq!(
-        copied[7]["paragraphs"], data["items"][7]["paragraphs"],
-        "what was left out is as it was"
-    );
+    assert_eq!(items[1]["paragraphs"][1]["runs"][0]["size"], json!(11), "{copied}");
+    assert!(items[2]["paragraphs"][0].to_string().contains("center"), "{copied}");
+    // (a format used once now is not named, so with the names put in place)
+    assert_eq!(spelled(&copied, 7), spelled(&data, 7), "what was left out is as it was");
 }
 
 /// What an item cannot say is named beside it and stays while the item says what is there.
@@ -183,18 +201,27 @@ fn an_item_sent_back_writes_nothing() {
     assert!(saved == save(&s), "the deck is as it was");
 }
 
-/// A slide gives its texts without the page's number and date, names the empty places and who writes
-/// the others; a target gets what it names.
+/// A slide gives its texts, names the empty places and who writes the others; a target gets what it
+/// names. (The deck's own slides are empty: what is on the page is put there.)
 #[test]
 fn a_page_says_what_waits_and_what_other_tools_write() {
     let s = session(DECK);
+    assert_eq!(read(&s, json!({}))["data"], json!({"items": []}));
+    let table = page(&s);
+    let chart = json!({"doc": "d1", "target": "s:257", "action": "add", "chart_type": "bar",
+        "box": {"x": 40, "y": 420, "w": 300, "h": 100}, "categories": ["North", "South"],
+        "series": [{"name": "Vans", "values": [3, 5]}]});
+    let chart = call(&s, "edit_chart", chart)["created"][0].as_str().unwrap().to_owned();
     let slides = read(&s, json!({}));
     let data = &slides["data"];
+    let count = |key: &str| data[key].as_array().map(Vec::len);
     assert_eq!(
-        slides["total"].as_u64(),
-        data["items"].as_array().map(|items| items.len() as u64)
+        (slides["total"].as_u64(), count("items"), count("empty")),
+        (Some(8), Some(8), Some(4))
     );
+    assert_eq!(data["elsewhere"], json!({chart: "a chart: edit_chart"}));
     let first = data["items"][0]["target"].as_str().unwrap();
+    assert_eq!(first, format!("{table}/cell1,0"));
     for (more, count) in [
         (json!({"targets": [first]}), 1),
         (json!({"targets": [first, first]}), 1),
