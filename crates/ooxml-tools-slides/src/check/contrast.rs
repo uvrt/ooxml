@@ -79,7 +79,7 @@ use symbols::{is_words, reads, words_of, Marks, Reads};
 use templates::Templates;
 
 pub(crate) use alike::Scope;
-pub(crate) use entry::Contrast;
+pub(crate) use entry::{quoted, Contrast};
 
 /// The texts listed per slide, lowest first; `contrast_left_out` counts the rest.
 const PER_SLIDE: usize = 12;

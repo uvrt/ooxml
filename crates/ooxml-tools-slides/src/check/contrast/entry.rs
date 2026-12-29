@@ -133,7 +133,7 @@ impl Contrast {
 }
 
 /// The first [`WORDS`] words of `text`.
-fn quoted(text: &str) -> String {
+pub(crate) fn quoted(text: &str) -> String {
     let mut words = text.split_whitespace();
     let first = words.by_ref().take(WORDS).collect::<Vec<_>>().join(" ");
     first + if words.next().is_some() { "…" } else { "" }

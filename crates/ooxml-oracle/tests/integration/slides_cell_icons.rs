@@ -58,7 +58,7 @@ fn read(mut calls: &str) -> Vec<(&str, Value)> {
 }
 
 /// The calls of `calls` made in turn, every one done; the last reply.
-fn run(s: &HostSession, calls: &str) -> Value {
+pub(crate) fn run(s: &HostSession, calls: &str) -> Value {
     let replies = read(calls).into_iter().map(|(tool, arguments)| ok(s, tool, arguments));
     replies.last().unwrap()
 }

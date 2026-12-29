@@ -124,7 +124,8 @@ pub struct Left {
 
 impl Left {
     /// Whether at least half are left, at least one.
-    fn is_copy(self) -> bool {
+    #[must_use]
+    pub fn is_copy(self) -> bool {
         self.there > 0 && 2 * self.there >= self.of
     }
 }
