@@ -192,7 +192,12 @@ id, `$page/notes` the notes. A picture placed in a placeholder keeps its address
 | `ppt_arrange` | the `boxes` that moved (`align`, `distribute`, `flow`); a grid's `cell`, `columns` or `rows`, and the boxes of what does not fill its cell; the `area` where the call gave none |
 | `ppt_manage_slides`, `ppt_edit_master` | an import's layout, theme and lost links, the placeholders kept, a new layout's name and `shapes`, the slides `moved` off a deleted one |
 | `edit_smartart`, `set_properties` | the `nodes` after one was added or removed; what `clear` took out (`cleared`) |
+| `edit_chart` | with `from`, what the source gave: a new chart's `categories`, `series` and `blank_points`; of a series its `values`, and its `name` where the call gave none. `matched`, what the chart calls a series or a category the call named by number or in other letters (`{"category 3": "August"}`). What the library made of the call: the end of an axis it left out (`scales`; null: automatic), the format of labels given none (`number_formats`), the look of a series drawn as another kind, a colour the chart writes otherwise (`tx2` for `Text 2`), the points that kept their own (`series_format`). And what a series took besides, its place on the `second_axis` or `data_labels`, or lost (`gone`: `{"second_axis": ["South"]}`, `{"point_labels": ["North"]}`) |
 | `ppt_format_text`, `ppt_comments` | nothing of their own |
+
+Its `checks` say how many slides they looked at and what they found: `{"slides": 16, "found": 0}`, or the facts
+([GUIDANCE.md](GUIDANCE.md)) and no field that is empty. What a `check` later in the batch tells is not told
+twice: `{"slides": 3, "told_by_ops": [4]}`.
 
 **Spacing in a review.** A reviewer judging gaps by eye passes the tight ones; `check` with
 `spacing` measures them. `{"doc": "d1", "slides": [1], "spacing": 8}` adds `spacing`, the
