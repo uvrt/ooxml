@@ -151,6 +151,35 @@ to 200 times in one run (a text of 20 characters at most). PowerPoint breaks a l
 U+2011 or U+2212 typed for the dash keeps the two together, but a search for the dash then misses it. Since the names are the model's own, both tools are never sent strict on any
 provider; every call is checked by the host as before.
 
+**A page like this one.** `ppt_read_slides` with `detail: "write"` gives the texts of slides, shapes,
+tables, cells (`targets`) and notes with their formats, as `ppt_set_text` takes them:
+
+```json
+{"styles": {"a": {"bold": true, "size": 13, "space_after": 3}, "b": {"size": 10.5, "color": "#595959"}},
+ "items": [{"target": "256.2", "text": "Three depots need a van"},
+  {"target": "256.7/cell1,0", "paragraphs": [{"style": "a", "text": "Two vans came late."},
+   {"runs": [{"text": "Risk: ", "bold": true, "size": 10.5}, {"symbol": "Wingdings F06E", "repeat": 3, "size": 10, "color": "accent2"},
+    {"style": "b", "text": " 40 m2"}]}]}],
+ "kept": {"256.7/cell1,0": ["'2' raised"]}, "empty": ["256.7/cell2,0"], "elsewhere": {"256.9": "a chart: edit_chart"}}
+```
+
+One batch then fills a copy: `ppt_manage_slides` `duplicate` with `ref: "copy"`, and `ppt_set_text` with
+those styles and items, other words in them, and `$copy.7/cell1,0` for `256.7/cell1,0` (a copy keeps the
+shapes' numbers).
+
+- **Formats** are those the text states itself, also where its place gives the same; colours as the deck
+  names them. What is left out comes from the place. A format is in `styles` where that is shorter, by one
+  name on every page of the reply.
+- **`text`** alone means the text states no format. It keeps the look in the same place or its copy only:
+  elsewhere the other place's formats hold.
+- **`kept`** is what a text has and an item has no word for (raised, in capitals, a field, a bullet of its
+  own; `p1` is the second paragraph). An item sent back as it was read writes nothing, so all of it stays.
+  With other words in it, the words that stay keep it, but not space in percent of a line, a colour of
+  another kind or a link's tip.
+- **`empty`** lists the cells and placeholders that wait for words. The page's number, date and footer are
+  given only where `targets` names them.
+- **`elsewhere`** are texts `ppt_set_text` does not write, with the tool that does.
+
 **Icons in a table.** `ppt_add_picture` takes its pictures as `items`, each on a slide (`box`), in
 a table's cell (`target: "$t/cell2,0"`), or in place of a picture or in a placeholder (`target`). In
 a cell an icon stands in the middle, or where `anchor` says, by the row as PowerPoint draws it; a
