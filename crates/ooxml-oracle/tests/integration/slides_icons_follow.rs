@@ -391,3 +391,18 @@ fn an_icon_in_a_group_with_other_shapes_stays_and_is_told_where_that_is_wrong() 
     assert_eq!(said(&reply, "/removed"), &json!(["259.11"]));
     assert!(part(&s, "slides/slide4.xml").contains(r#"prst="ellipse""#));
 }
+
+#[test]
+fn a_copy_that_follows_its_sample_keeps_its_icons_in_its_own_rows() {
+    let copy = r#"
+    ppt_manage_slides {"action": "duplicate", "slide": "$s", "ref": "copy"}"#;
+    let s = after(DECK, &[TABLE, MARKS, copy]);
+    run(&s, &GROWN.replace("259.4", "260.4"));
+    assert_eq!(icons(&s), ALONG, "on the copy, the last slide");
+    // the sample's table goes 40 pt right and 10 down with its icons, whose rows are lower than the copy's
+    let moved = r#"
+    ppt_arrange {"action": "move", "targets": ["$t"], "dx": 40, "dy": 10}"#;
+    run(&s, moved);
+    run(&s, r#"ppt_follow_sample {"sample": "$s", "copies": ["$copy"]}"#);
+    assert_eq!(icons(&s), "1,0 141 127.8 | 2,0 141 163.8 | 3,0 141 185.4");
+}
