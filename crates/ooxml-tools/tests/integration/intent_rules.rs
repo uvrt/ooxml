@@ -5,7 +5,7 @@
 
 use crate::ported;
 
-use ooxml_tools::{ArgEnum, IntOrStr, NumOrStr, ToolArgs};
+use ooxml_tools::{ArgEnum, IntOrStr, NameOr, Named, NumOrStr, ToolArgs};
 use ported::{Expect, ReplaceText, Stories, WordFormat, WordSetText};
 use serde_json::{json, Map, Value};
 
@@ -472,4 +472,87 @@ fn a_definition_may_show_less_and_require_more_than_a_call_needs() {
         refused.contains("targets") && !refused.contains("\"target\""),
         "{refused}"
     );
+}
+
+/// A look, named once and used often.
+#[derive(ToolArgs, Debug, PartialEq)]
+struct Look {
+    #[arg(minimum = 1, numeric_text)]
+    size: Option<f64>,
+    #[arg(numeric_text)]
+    level: Option<i64>,
+    color: Option<String>,
+}
+
+/// A tool whose call names its looks: never strict, so its own order stands.
+#[derive(ToolArgs, Debug, PartialEq)]
+#[tool(name = "toy_named", description = "Exercise named values.", mutates, strict = false)]
+struct Looks {
+    /// Document id.
+    doc: String,
+    /// Looks by name.
+    looks: Option<Named<Look>>,
+    /// The look taken.
+    look: NameOr<Look>,
+}
+
+/// The same in a tool that may be sent strict: a problem of its definition.
+#[derive(ToolArgs, Debug, PartialEq)]
+#[tool(name = "toy_strict", description = "Named values, strict.", mutates)]
+struct StrictLooks {
+    /// Document id.
+    doc: String,
+    /// Looks by name.
+    looks: Option<Named<Look>>,
+}
+
+/// `Named`, `NameOr`, `numeric_text`: what is sent, and what is read as what.
+#[test]
+fn values_are_named_once_and_each_is_checked_by_its_path() {
+    assert_eq!(Looks::problems(), [""; 0]);
+    assert_eq!(StrictLooks::problems(), ["$.looks: named values in a strict tool"]);
+    let sent = Looks::spec().canonical_for(None);
+    let names: Vec<&String> = sent["properties"].as_object().unwrap().keys().collect();
+    assert_eq!(names, ["doc", "looks", "look"]);
+    assert_eq!(
+        sent["properties"]["looks"],
+        json!({"type": "object", "description": "Looks by name.", "additionalProperties": true})
+    );
+    assert_eq!(sent["properties"]["look"]["type"], "string");
+
+    let look = || Look {
+        size: Some(13.0),
+        level: Some(2),
+        color: None,
+    };
+    let list = "looks given as a list: read by its names";
+    for (looks, said) in [
+        (json!({"head": {"size": 13, "level": 2}}), None),
+        (json!({"head": {"size": " 13.0", "level": "2"}, "gone": null}), None),
+        (json!([{"name": "head", "size": 13, "level": 2}]), Some(list)),
+    ] {
+        let (read, notes) = Looks::accept(json!({"doc": "d1", "looks": looks, "look": "head"}), None).unwrap();
+        assert_eq!(read.looks, Some(Named(vec![("head".to_owned(), look())])), "{looks}");
+        assert_eq!(read.look, NameOr::Name("head".to_owned()));
+        assert_eq!(notes.first().map(String::as_str), said);
+    }
+    let itself = json!({"doc": "d1", "look": {"size": "13", "level": 2}});
+    let (read, _) = Looks::accept(itself, None).unwrap();
+    assert_eq!(read.look, NameOr::Given(Box::new(look())));
+
+    for (looks, field) in [
+        (json!({"head": {"colour": "red"}}), "looks.head.colour"),
+        (json!({"head": {"size": "big"}}), "looks.head.size"),
+        (json!({"head": {"level": "1.5"}}), "looks.head.level"),
+        (json!([{"name": "head", "size": 0}]), "looks[0].size"),
+        (json!("head"), "looks"),
+        (json!(["head"]), "looks"),
+    ] {
+        let refused = Looks::accept(json!({"doc": "d1", "looks": looks, "look": "head"}), None).unwrap_err();
+        assert_eq!(refused.field(), Some(field), "{looks}");
+        // what the refusal gives works
+        if let Some(call) = refused.to_json().get("try_call") {
+            assert!(Looks::accept(call["arguments"].clone(), None).is_ok(), "{call}");
+        }
+    }
 }

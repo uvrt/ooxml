@@ -295,7 +295,7 @@ impl ToolSpec {
             };
             let array = match property.schema.kind {
                 Kind::Array(_) => true,
-                Kind::Object(_) | Kind::Free => false,
+                Kind::Object(_) | Kind::Free | Kind::Named(_) => false,
                 _ => continue,
             };
             let Value::String(text) = value else { continue };

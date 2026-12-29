@@ -1,10 +1,11 @@
 //! Owns: `ppt_set_text`'s definition (pptx-agent 0.1.27's, with a run's `symbol`: decision
-//! symbol-write-2026-12-15).
+//! symbol-write-2026-12-15; `styles`, `style`, `repeat` and a paragraph's `text`, for which it
+//! is never sent strict: decision named-formats-2026-12-29).
 //!
 //! Must not: hold a handler.
 
-use super::common::{Paragraph, TextFrame};
-use ooxml_tools::ToolArgs;
+use super::common::{Format, Paragraph, TextFrame};
+use ooxml_tools::{Named, ToolArgs};
 
 /// Part of `ppt_set_text`'s arguments.
 #[derive(ToolArgs, Debug, Clone, PartialEq)]
@@ -26,11 +27,15 @@ pub struct SetTextItem {
 #[tool(
     name = "ppt_set_text",
     description = include_str!("set_text.md"),
-    mutates
+    mutates,
+    strict = false
 )]
 pub struct SetText {
     /// Document id.
     pub doc: String,
+    /// Named formats of this call, each with fields of a run or paragraph: {"head": {"bold": true, "size": 13, "space_after": 3}}. A run or paragraph names one as style; its own fields go first.
+    #[arg(empty_is_absent)]
+    pub styles: Option<Named<Format>>,
     /// Targets and their text.
     pub items: Vec<SetTextItem>,
 }

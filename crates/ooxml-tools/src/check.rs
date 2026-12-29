@@ -202,6 +202,8 @@ impl ToolSpec {
                 self.node_problems(&array.items, &format!("{at}[]"), depth + 1, enums, out);
             }
             Kind::Object(object) => self.object_problems(object, at, depth, enums, out),
+            Kind::Named(_) if self.flags.strict => out.push(format!("{at}: named values in a strict tool")),
+            Kind::Named(values) => self.node_problems(values, &format!("{at}.*"), depth + 1, enums, out),
             Kind::Free if self.flags.strict => out.push(format!("{at}: a free-form object in a strict tool")),
             Kind::Integer(_) | Kind::Number(_) | Kind::Boolean | Kind::Free => {}
         }

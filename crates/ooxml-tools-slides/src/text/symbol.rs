@@ -6,12 +6,12 @@
 //! Symbol stores it -- the code's private-use alias U+F020-U+F0FF in a run whose `a:sym` names
 //! the face (`powerpoint/observations/symbol-font.json`: PowerPoint draws such a character in
 //! the run's symbol face and only there) -- with `charset="2"` for the symbol faces Office ships
-//! ([`Symbol::face`]); a text spec's symbol runs made ready to write ([`symbol_runs`]).
+//! ([`Symbol::face`]); a text spec's symbol run made ready to write ([`symbol_run`]).
 //!
 //! Must not: write DrawingML (`ooxml_drawingml::text_format::format_run` does), or decide a
 //! symbol face's glyphs (`ooxml_fonts::symbols` does).
 
-use crate::args::Paragraph;
+use super::styles::Run;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_drawingml::text_format::SymbolFace;
 use ooxml_fonts::symbols::{code_of, symbol_face as known_face, to_unicode};
@@ -142,39 +142,37 @@ pub(crate) fn as_unicode(font: &str, ch: char) -> Option<String> {
     to_unicode(known_face(font)?, ch)
 }
 
-/// `paragraphs`' symbol runs (at `field`) made ready to write: each one's text its character,
-/// an empty symbol dropped; a note where its font is unknown or lacks the glyph.
+/// `run`'s symbol (the run at `at`) made ready to write: its text the symbol's character, an
+/// empty symbol dropped; a note where its font is unknown or lacks the glyph. A text that only
+/// writes the character (or several of it) says nothing more than the symbol.
 ///
 /// # Errors
 /// [`Symbol::parse`]'s; `invalid_arguments` for a run holding a symbol and other text, its way
 /// out the two runs that say it.
-pub(crate) fn symbol_runs(
-    paragraphs: &mut [Paragraph],
+pub(crate) fn symbol_run(
+    run: &mut Run,
     office: &Arc<OfficeTables>,
-    field: &str,
+    at: &str,
     warnings: &mut Vec<String>,
 ) -> Result<(), ToolError> {
-    for (j, paragraph) in paragraphs.iter_mut().enumerate() {
-        for (k, run) in paragraph.runs.iter_mut().enumerate() {
-            let Some(given) = run.symbol.clone() else {
-                continue;
-            };
-            let at = format!("{field}.paragraphs[{j}].runs[{k}]");
-            let Some(symbol) = Symbol::parse(&given, &format!("{at}.symbol"))? else {
-                run.symbol = None;
-                continue;
-            };
-            if !run.text.is_empty() && run.text != symbol.ch.to_string() {
-                return Err(ToolError::refusal(
-                    Refusal::InvalidArguments,
-                    "a run holds a symbol or text, not both: give the symbol its own run with text \"\"",
-                    WayOut::one(json!([{"text": "", "symbol": given}, {"text": run.text}])),
-                )
-                .at(format!("{at}.text")));
-            }
-            warnings.extend(symbol.note(office, &format!("{at}.symbol")));
-            run.text = symbol.ch.to_string();
-        }
+    let Some(given) = run.symbol.clone() else {
+        return Ok(());
+    };
+    let Some(symbol) = Symbol::parse(&given, &format!("{at}.symbol"))? else {
+        run.symbol = None;
+        return Ok(());
+    };
+    if !run.text.chars().all(|c| c == symbol.ch) {
+        return Err(ToolError::refusal(
+            Refusal::InvalidArguments,
+            "a run holds a symbol or text, not both: give the symbol its own run",
+            WayOut::one(json!([{"symbol": given}, {"text": run.text}])),
+        )
+        .at(format!("{at}.text")));
+    }
+    warnings.extend(symbol.note(office, &format!("{at}.symbol")));
+    if run.text.is_empty() {
+        run.text = symbol.ch.to_string();
     }
     Ok(())
 }
