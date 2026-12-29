@@ -1517,6 +1517,12 @@ fn write_span(
     if let Some(advance) = span.laid_advance {
         xml.write_svg_attribute(AId::DataAdvance, &advance);
     }
+    if let Some([left, top, right, bottom]) = span.laid_ink {
+        xml.write_attribute_fmt(
+            AId::DataInk.to_str(),
+            format_args!("{left} {top} {right} {bottom}"),
+        );
+    }
 
     if span.small_caps {
         xml.write_svg_attribute(AId::FontVariant, "small-caps");

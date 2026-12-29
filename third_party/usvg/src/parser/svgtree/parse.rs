@@ -241,6 +241,7 @@ pub(crate) fn parse_svg_element<'input>(
             Some(v) => v,
             // patched in for ooxml
             None if tag_name == EId::Tspan && attr.name() == "data-advance" => AId::DataAdvance,
+            None if tag_name == EId::Tspan && attr.name() == "data-ink" => AId::DataInk,
             None => continue,
         };
 

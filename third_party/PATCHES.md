@@ -71,10 +71,19 @@ an em beside it are wider than it. Text without the attribute is laid out as bef
 with a value under a hundredth of its font size, over a hundred times it, or no number (any drawing
 can state one); a browser ignores it and draws its own glyph, at its own size, in the same place.
 
-- `usvg/src/parser/svgtree/names.rs`, `parse.rs`: `AId::DataAdvance`, read on a `tspan` alone. The
-  name is not in the generated table, whose hash would have to be made again.
-- `usvg/src/parser/text.rs`, `tree/text.rs`: `TextSpan::laid_advance`; `writer.rs` writes it back.
-- `usvg/src/text/layout.rs`: `apply_laid_advance` and `ink_of`, before spacing and anchors.
+A `tspan` can also say the box that the glyph it was laid out with fills (`data-ink`, round 85: left,
+top, right and bottom for each such character, user units from the start of its advance on the
+baseline, y down). The glyph drawn is then scaled, larger or smaller but never distorted, about the
+middle of that box: as much of an area, no side over 1.15 times the box's. It stays as without the
+box where its edges are further from it so. A box with a side under a hundredth of the font size, or
+an edge over a hundred times it away, is not taken. The advance and its line are the same with it.
+
+- `usvg/src/parser/svgtree/names.rs`, `parse.rs`: `AId::DataAdvance` and `AId::DataInk`, read on a
+  `tspan` alone. The names are not in the generated table, whose hash would have to be made again.
+- `usvg/src/parser/text.rs`, `tree/text.rs`: `TextSpan::laid_advance`, `laid_ink`; `writer.rs` writes
+  them back.
+- `usvg/src/text/layout.rs`: `apply_laid_advance`, `fill`, `wanted_ink` and `ink_of`, before spacing
+  and anchors.
 
 ### Alpha-only blurs (Phase 4 R3, fix E)
 
