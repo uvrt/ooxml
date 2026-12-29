@@ -17,6 +17,7 @@ use ooxml_drawingml::tree::Node;
 use ooxml_slides::{Deck, SlideEntry, EMU_PER_POINT};
 use ooxml_slides_layout::checks::{OnTemplate, Overlap, SlideReport};
 use ooxml_slides_layout::items::Rect;
+use ooxml_slides_layout::resolve::Layer;
 use ooxml_slides_layout::{Fitting, ResolvedSlide, SheetContext};
 use ooxml_slides_render::laid_charts;
 use serde_json::{Map, Value};
@@ -24,14 +25,23 @@ use std::collections::HashMap;
 
 const NOTE: &str = "other L2.5 or M0.7: text the layout or master draws on each of its slides, at other_box (pt). Move or shrink the shape, not the text";
 
-/// A slide's shape over a text of its layout or master, both by address.
+/// A slide's shape, by address, over a text of its layout or master.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Covered {
     pub detail: Overlap,
     pub shape: String,
-    pub other: String,
+    slide: u32,
+    layer: Layer,
+    text: Vec<usize>,
     amount: i64,
     at: Rect,
+}
+
+impl Covered {
+    /// The address of the text (`L2.5`, `M0.7`) in the deck of `templates`.
+    pub fn other(&self, deck: &Deck, templates: &TemplateIds<'_>) -> Option<String> {
+        templates.address(deck.slide(self.slide)?, self.layer, &self.text)
+    }
 }
 
 /// Those that `report` holds of the slide `entry` of `deck`, resolved as `slide` and laid out by
@@ -55,28 +65,26 @@ pub(crate) fn of_slide(
         .collect();
     let laid = (!framed.is_empty()).then(|| laid_charts(deck, entry, slide, fitting, &|path| framed.contains(&path)));
     let laid = laid.and_then(Result::ok).unwrap_or_default();
-    // (one that is not laid out counts by its frame)
     let shows = |on: &OnTemplate| {
-        let Some((chart, placement)) = laid.get(&on.shape).zip(context.placement(&on.shape)) else {
-            return true;
+        let chart = laid.get(&on.shape).zip(context.placement(&on.shape));
+        let placed = chart.and_then(|(chart, at)| Some((chart, at.drawn_bounds(None)?, at.frame?)));
+        let Some((chart, (x, y, w, h), own)) = placed else {
+            return true; // (one that is not laid out counts by its frame)
         };
-        let own = placement.frame.as_ref().map(|frame| (frame.width, frame.height));
-        let Some(((x, y, w, h), own)) = placement.drawn_bounds(None).zip(own) else {
-            return true;
-        };
-        let (across, down) = (own.0 / w, own.1 / h);
+        let (across, down) = (own.width / w, own.height / h);
         on.letters.iter().any(|(left, top, right, bottom)| {
             let (left, right) = ((left - x) * across, (right - x) * across);
             let letters = (left, (top - y) * down, right, (bottom - y) * down);
-            charts::shows(chart, own, letters, fitting.office)
+            charts::shows(chart, (own.width, own.height), letters, fitting.office)
         })
     };
-    let templates = TemplateIds::new(deck);
     let covered = report.on_template.iter().filter(|on| shows(on)).filter_map(|on| {
         Some(Covered {
             detail: on.detail,
             shape: ids.get(&on.shape)?.clone(),
-            other: templates.address(entry, on.layer, &on.text)?,
+            slide: entry.id,
+            layer: on.layer,
+            text: on.text.clone(),
             amount: on.amount,
             at: on.at,
         })
@@ -84,22 +92,26 @@ pub(crate) fn of_slide(
     covered.collect()
 }
 
-/// Those `covered` and after them `collisions` into `out`, with the note where there is one.
-pub(super) fn list(collisions: Vec<Value>, covered: &[Covered], out: &mut Map<String, Value>) {
-    let mut texts: Vec<Vec<&Covered>> = Vec::new();
+/// Those `covered` on the slides of `deck` and after them `collisions` into `out`, with the note where
+/// there is one.
+pub(super) fn list(deck: &Deck, collisions: Vec<Value>, covered: &[Covered], out: &mut Map<String, Value>) {
+    let templates = TemplateIds::new(deck);
+    let mut texts: Vec<(String, Overlap, Vec<&Covered>)> = Vec::new();
     for one in covered {
-        let same = |all: &&mut Vec<&Covered>| {
-            all.first()
-                .is_some_and(|first| first.other == one.other && first.detail == one.detail)
+        let Some(other) = one.other(deck, &templates) else {
+            continue;
         };
-        match texts.iter_mut().find(same) {
-            Some(all) => all.push(one),
-            None => texts.push(vec![one]),
+        match texts
+            .iter_mut()
+            .find(|(text, how, _)| *text == other && *how == one.detail)
+        {
+            Some((.., all)) => all.push(one),
+            None => texts.push((other, one.detail, vec![one])),
         }
     }
-    let entries = texts.iter().flat_map(|all| {
+    let entries = texts.iter().flat_map(|(other, _, all)| {
         let together = if all.len() > EACH { all.len() } else { 1 };
-        all.chunks(together).filter_map(entry)
+        all.chunks(together).filter_map(|all| entry(other, all))
     });
     out.insert("collisions".into(), entries.chain(collisions).collect());
     if !covered.is_empty() {
@@ -107,8 +119,8 @@ pub(super) fn list(collisions: Vec<Value>, covered: &[Covered], out: &mut Map<St
     }
 }
 
-/// The entry of the shapes `all` over one text, the first of them its `shape`, the amount the largest.
-fn entry(all: &[&Covered]) -> Option<Value> {
+/// The entry of the shapes `all` over the text `other`: the first is its `shape`, the amount the largest.
+fn entry(other: &str, all: &[&Covered]) -> Option<Value> {
     let (first, others) = all.split_first()?;
     let mut out = Map::new();
     out.insert("detail".into(), Value::from(first.detail.name()));
@@ -120,7 +132,7 @@ fn entry(all: &[&Covered]) -> Option<Value> {
     if all.len() > LISTED {
         out.insert("more".into(), Value::from(all.len() - LISTED));
     }
-    out.insert("other".into(), Value::from(first.other.as_str()));
+    out.insert("other".into(), Value::from(other));
     let amount = all.iter().map(|one| one.amount).max()?;
     if first.detail == Overlap::Line {
         #[allow(clippy::cast_precision_loss, reason = "a slide's EMU are far below 2^52")]

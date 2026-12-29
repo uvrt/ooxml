@@ -704,7 +704,7 @@ pub fn deck_checks_of(
     }
     facts.minimums = minimums.clone();
     facts.gone = missing_slides(deck, &wanted);
-    facts.into(&mut out, Wanted::CHECKS);
+    facts.into(deck, &mut out, Wanted::CHECKS);
     if let Some(mut told) = told {
         told.others(&wanted);
         told.into(&mut out);
@@ -796,7 +796,7 @@ pub fn facts(
         facts.gone = missing_slides(deck, ids);
     }
     let mut out = Map::new();
-    facts.into(&mut out, wanted);
+    facts.into(deck, &mut out, wanted);
     out
 }
 
@@ -929,14 +929,14 @@ impl Facts {
     }
 
     /// The facts `wanted` asks for, as the reply lists them.
-    fn into(mut self, out: &mut Map<String, Value>, wanted: Wanted) {
+    fn into(mut self, deck: &Deck, out: &mut Map<String, Value>, wanted: Wanted) {
         let collisions = std::mem::take(&mut self.collisions);
         let covered = std::mem::take(&mut self.covered);
         if wanted.fit {
             self.fit_into(out);
         }
         if wanted.collisions {
-            covered::list(collisions, &covered, out);
+            covered::list(deck, collisions, &covered, out);
         }
     }
 

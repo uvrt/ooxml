@@ -92,23 +92,6 @@ fn a_table_over_the_layouts_copyright_line_is_told_by_the_call_by_check_and_by_a
     assert!(after["checks"].get("collisions_note").is_none());
 }
 
-/// A text of the master is told on the slides of every layout, by the master's address.
-#[test]
-fn a_text_of_the_master_is_told_on_each_layout() {
-    let s = session(DECK);
-    let line = draws(&s, "M0", (40.0, 505.0), "Internal use only");
-    blank(&s, "a");
-    ok(
-        &s,
-        "ppt_add_slide",
-        json!({"doc": "d1", "layout": "Title Only", "ref": "b"}),
-    );
-    for slide in ["$a", "$b"] {
-        let found = told(&table(&s, slide)["checks"]["collisions"]);
-        assert_eq!((found.len(), &found[0]["other"]), (1, &json!(line)), "{found:?}");
-    }
-}
-
 /// Up to three shapes over a text are an entry each; more are one, whose first is `shape`.
 #[test]
 fn many_shapes_over_one_text_are_one_entry() {

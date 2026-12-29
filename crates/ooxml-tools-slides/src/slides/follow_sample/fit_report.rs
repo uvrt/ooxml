@@ -7,6 +7,7 @@
 
 use crate::checks::{covered, measured_slide, Measuring};
 use crate::read::sheet::Sheet;
+use crate::read::template_ids::TemplateIds;
 use ooxml_base::pyfmt::round2;
 use ooxml_slides::{Deck, SlideEntry, EMU_PER_POINT};
 use ooxml_slides_layout::checks::{slide_report_with, Problem};
@@ -72,10 +73,12 @@ pub fn slide_problems(deck: &Deck, entry: &SlideEntry, measuring: Measuring<'_>)
             ),
         });
     }
+    let templates = TemplateIds::new(deck);
     for on in covered {
-        let entry = json!({"shape": on.shape, "kind": "overlap", "with": on.other,
+        let other = on.other(deck, &templates);
+        let entry = json!({"shape": on.shape, "kind": "overlap", "with": other,
                            "why": "it lies over a text of its layout or master after following"});
-        add((("overlap", on.shape, Some(on.other), Some(on.detail.name())), entry));
+        add((("overlap", on.shape, other, Some(on.detail.name())), entry));
     }
     Problems(out)
 }
