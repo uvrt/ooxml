@@ -32,8 +32,7 @@ use ooxml_drawingml::svg_picture::{self, looks_like_svg};
 use ooxml_drawingml::transform::{set_extent, set_offset};
 use ooxml_slides::new_shapes::with_shape_added;
 use ooxml_slides::pictures::{
-    crop, filling, has_blip, media_kind, picture, picture_name, reimaged, stilled, with_image_relationship, with_media,
-    with_svg_media, NewPicture,
+    crop, filling, has_blip, media_kind, picture, picture_name, reimaged, stilled, NewPicture,
 };
 use ooxml_slides::reshape::with_shape;
 use ooxml_slides::{Deck, LedgerKey, ShapeIndex, Sheet};
@@ -450,18 +449,11 @@ impl Placing<'_> {
                 "image",
             ));
         };
-        let internal = |e: ooxml_opc::OpcError| ToolError::internal(e.to_string(), WHERE);
-        let package = working.package_now()?;
-        let (package, media) = with_media(&package, png, kind).map_err(internal)?;
-        let (mut package, embed) = with_image_relationship(&package, part, &media).map_err(internal)?;
-        let mut svg = None;
-        if self.image.is_svg() {
-            let (stored, media) = with_svg_media(&package, &self.image.data).map_err(internal)?;
-            let (related, rel) = with_image_relationship(&stored, part, &media).map_err(internal)?;
-            package = related;
-            svg = Some(rel);
-        }
-        working.adopt(&package)?;
+        let embed = working.show_image(part, png, Some(kind))?;
+        let svg = match self.image.is_svg() {
+            true => Some(working.show_image(part, &self.image.data, None)?),
+            false => None,
+        };
         Ok((embed, svg))
     }
 

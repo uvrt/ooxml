@@ -129,6 +129,9 @@ pub struct Reads {
     /// The slides an edit of their design looked for icons tied to a table's cell on: which there are,
     /// and nothing else of the slide ([`crate::shapes::bonded`]).
     pub tied: BTreeSet<String>,
+    /// Parts the edit relates to and did not make: the commit depends on each not being taken away or
+    /// written whole ([`Working::show_image`], and every relationship it added).
+    pub there: BTreeSet<String>,
     /// Parts the edit decided nothing (else) relates to (a part reaped, a slide removed):
     /// the commit depends on every relationship to each (the session's
     /// `DeckKey::Referenced`).
@@ -635,6 +638,7 @@ impl Working {
         };
         let followed = follow(&mut self, measuring)?;
         self.settle()?;
+        self.rely_on_related()?;
         let base = self.deck.package().clone();
         self.written
             .retain(|(part, content)| !matches!(content, Content::Removed) || base.has_part(part));
@@ -728,6 +732,7 @@ impl Working {
     }
 }
 
+mod related;
 mod touched;
 
 /// What edits did, counted for the tests that hold a call's work to its table's size.

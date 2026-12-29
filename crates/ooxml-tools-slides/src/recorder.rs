@@ -9,6 +9,7 @@ use crate::edit::{Content, DeckEdit, DeckEditor, Edited, Working};
 use ooxml_opc::Package;
 use ooxml_slides::{Deck, Seen, SeenIds};
 use ooxml_tools::ToolError;
+use std::collections::BTreeSet;
 use std::sync::Mutex;
 
 /// How a test's edit measures: at one moment, with no folder of fonts.
@@ -24,6 +25,7 @@ pub(crate) struct Recorder {
     package: Package,
     parts: Mutex<Parts>,
     drawn: Mutex<Seen>,
+    there: Mutex<BTreeSet<String>>,
 }
 
 impl Recorder {
@@ -33,12 +35,18 @@ impl Recorder {
             package,
             parts: Mutex::new(Vec::new()),
             drawn: Mutex::new(Seen::default()),
+            there: Mutex::new(BTreeSet::new()),
         }
     }
 
     /// The ids the last edit drew, kept by the ledger also where it was refused.
     pub(crate) fn drawn(&self) -> Seen {
         self.drawn.lock().map(|d| d.clone()).unwrap_or_default()
+    }
+
+    /// The parts the last edit relates to and did not make, which its commit depends on.
+    pub(crate) fn there(&self) -> BTreeSet<String> {
+        self.there.lock().map(|t| t.clone()).unwrap_or_default()
     }
 
     /// The parts the last edit wrote.
@@ -67,6 +75,9 @@ impl DeckEditor for Recorder {
         let writes = working.finish(still())?;
         if let Ok(mut drawn) = self.drawn.lock() {
             *drawn = writes.drawn;
+        }
+        if let Ok(mut there) = self.there.lock() {
+            *there = writes.reads.there;
         }
         let parts = writes
             .parts

@@ -698,3 +698,90 @@ fn a_theme_changed_beside_an_icon_tied_is_prepared_again_and_beside_a_table_it_i
     );
     assert!(deck.store().commit(&caller, theme).is_none(), "prepared again");
 }
+
+const MASTER: &str = "ppt/slideMasters/slideMaster1.xml";
+const PNG: &[u8] = b"\x89PNG another picture";
+const SVG: &[u8] = b"<svg xmlns='http://www.w3.org/2000/svg'/>";
+
+/// The made-up edit that shows an image, a bitmap or an SVG, from `part`.
+struct Show {
+    part: &'static str,
+    svg: bool,
+}
+
+impl DeckEdit for Show {
+    fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
+        let (data, kind) = if self.svg {
+            (SVG, None)
+        } else {
+            (PNG, Some(("png", "image/png")))
+        };
+        working.show_image(self.part, &Arc::from(data), kind).map(Value::from)
+    }
+}
+
+/// The made-up edit that lets go of the image the layout shows, and so of its file.
+struct Hide {
+    id: String,
+}
+
+impl DeckEdit for Hide {
+    fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
+        let package = working.package_now()?;
+        let released = ooxml_opc::release::release(&package, LAYOUT, std::slice::from_ref(&self.id));
+        working.adopt_released(&released.map_err(|e| ToolError::internal(e.to_string(), "test"))?)?;
+        Ok(Value::Null)
+    }
+}
+
+/// The relationships of `package`, saved and opened again, to a part it has not.
+fn dangling(package: &Package) -> Vec<String> {
+    let saved = Package::open(Arc::from(package.save().unwrap()), &Limits::default()).unwrap();
+    let sources = saved
+        .part_names()
+        .into_iter()
+        .filter_map(|name| ooxml_opc::name::rels_owner(&name));
+    let targets = sources.flat_map(|source| {
+        saved
+            .relationships(&source)
+            .unwrap()
+            .iter()
+            .cloned()
+            .collect::<Vec<_>>()
+    });
+    let targets = targets.filter(|r| !r.external).filter_map(|r| r.target_part.clone());
+    targets.filter(|target| !saved.has_part(target)).collect()
+}
+
+/// An edit that shows an image from a file the deck has, prepared before that file's last picture goes
+/// beside it, is prepared again, and the saved deck relates to no part that is gone; two that show it at
+/// once do not meet.
+#[test]
+fn an_image_shown_from_a_file_that_goes_beside_the_edit_is_prepared_again() {
+    let (models, caller) = (models(), Caller::named("w"));
+    for svg in [false, true] {
+        let deck = stored();
+        let edit = |edit: &dyn DeckEdit| {
+            let made = Mutex::new(None);
+            editor(&deck, &models, &caller, &made, None).run(edit).unwrap().out
+        };
+        let id = edit(&Show { part: LAYOUT, svg });
+        let first = prepared(&deck, &models, &Show { part: SLIDE, svg });
+        let second = prepared(&deck, &models, &Show { part: MASTER, svg });
+        assert!(deck.store().commit(&caller, first).is_some());
+        assert!(deck.store().commit(&caller, second).is_some(), "both show the file");
+        let deck = stored();
+        let edit = |edit: &dyn DeckEdit| {
+            let made = Mutex::new(None);
+            editor(&deck, &models, &caller, &made, None).run(edit).unwrap().out
+        };
+        assert_eq!(edit(&Show { part: LAYOUT, svg }), id);
+        let show = prepared(&deck, &models, &Show { part: SLIDE, svg });
+        edit(&Hide {
+            id: id.as_str().unwrap().to_owned(),
+        });
+        assert!(deck.store().commit(&caller, show).is_none(), "prepared again");
+        edit(&Show { part: SLIDE, svg });
+        assert_eq!(dangling(deck.head().doc().package()), Vec::<String>::new());
+    }
+}
