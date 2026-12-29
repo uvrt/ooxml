@@ -270,7 +270,7 @@ impl Carry<'_> {
             self.by_character(&from, &to);
             return;
         }
-        let (ended, to) = self.to_separators(inside, to);
+        let (ended, to) = self.until_separators(inside, to);
         let rest = inside.get(ended..).unwrap_or_default();
         let (Some(first), true) = (rest.first(), letters(self.now(&to)) > 0) else {
             // (white space, a mark)
@@ -324,7 +324,7 @@ impl Carry<'_> {
 
     /// Each part of `inside` that ends at a separator given the new words up to it, and the white
     /// space there unless plain text follows: how many did, and what is left of `to`.
-    fn to_separators(&mut self, inside: &[Range<usize>], mut to: Range<usize>) -> (usize, Range<usize>) {
+    fn until_separators(&mut self, inside: &[Range<usize>], mut to: Range<usize>) -> (usize, Range<usize>) {
         let mut ended = 0;
         while let (Some(a), Some(b)) = (inside.get(ended), inside.get(ended + 1)) {
             let edge = self.edge(a, b);
