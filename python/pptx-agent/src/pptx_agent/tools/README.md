@@ -145,7 +145,7 @@ its background fill and border, as in PowerPoint.
 A style holds any field of a run or a paragraph. A run's format comes from the run, then its style, then
 its paragraph's style. The names last for the call: another agent on the deck, or a call beside this
 one, cannot change them, and nothing of them is in the saved deck. `repeat` writes a symbol or a text 0
-to 200 times in one run. PowerPoint breaks a line after the dash of `0–3 months` whatever is put around it;
+to 200 times in one run (a text of 20 characters at most). PowerPoint breaks a line after the dash of `0–3 months` whatever is put around it;
 U+2011 or U+2212 typed for the dash keeps the two together, but a search for the dash then misses it. Since the names are the model's own, both tools are never sent strict on any
 provider; every call is checked by the host as before.
 

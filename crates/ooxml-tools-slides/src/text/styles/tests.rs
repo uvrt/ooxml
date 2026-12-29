@@ -96,6 +96,39 @@ fn a_symbol_or_a_text_is_written_as_often_as_repeat_says() {
         .ends_with("repeat is 201; at most 200"));
 }
 
+#[test]
+fn a_long_text_is_not_repeated() {
+    let run = |text: &str, times: i64| json!([{"runs": [{"text": text, "repeat": times}]}]);
+    let (short, long) = ("x".repeat(20), "x".repeat(21));
+    let (out, _) = read(&Value::Null, &run(&short, 200)).unwrap();
+    assert_eq!(out[0].runs[0].text.len(), 4000);
+    let error = refused(&Value::Null, &run(&long, 2));
+    assert_eq!(
+        error["message"],
+        "repeat is for a symbol or a text of at most 20 characters; this one has 21"
+    );
+    assert_eq!(error["field"], "items[0].paragraphs[0].runs[0].repeat");
+    assert_eq!(error["valid_options"], json!([1]));
+    // once, or not at all, is no repetition
+    assert_eq!(read(&Value::Null, &run(&long, 1)).unwrap().0[0].runs[0].text, long);
+    assert_eq!(read(&Value::Null, &run(&long, 0)).unwrap().0[0].runs[0].text, "");
+}
+
+#[test]
+fn the_styles_nothing_names_are_told_in_one_line() {
+    let said = |paragraphs: Value| {
+        let items = json!([{"target": "256.2", "paragraphs": paragraphs}, {"target": "256.3", "text": "x"}]);
+        let arguments = json!({"doc": "d1", "styles": styles(), "items": items});
+        let (args, _) = SetText::accept(arguments, Some("pptx")).unwrap();
+        let paragraphs = args.items.iter().filter_map(|i| i.paragraphs.as_ref()).flatten();
+        unused(args.styles.as_ref(), paragraphs)
+    };
+    let one = json!([{"style": "Head", "text": "Late"}]);
+    assert_eq!(said(one).as_deref(), Some("styles not used: note, square"));
+    let all = json!([{"style": "head", "runs": [{"style": "square"}, {"style": "note", "text": "Late"}]}]);
+    assert_eq!(said(all), None);
+}
+
 /// Rule 1, and what strict decoding would have kept a model from (both tools are never strict):
 /// read as meant.
 #[test]

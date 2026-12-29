@@ -10,4 +10,4 @@
   "head", "text": "Late vans."}]}]}`. What a run or a paragraph says itself goes first. Styles last for one call, and nothing of them
   is written into the deck. A paragraph of one format takes `text` instead of `runs`.
 - **A symbol repeated.** `{"symbol": "Wingdings F06E", "repeat": 14}` writes fourteen squares in one run; `repeat` works for text too
-  (0 to 200 times).
+  (0 to 200 times, up to 20 characters).

@@ -21,7 +21,7 @@ use crate::shapes::fit::{converged_height, not_a_slide, Fitted};
 use crate::text::facts::{placed, Spot};
 use crate::text::holder::Place;
 use crate::text::spec::{write_spec, Spec};
-use crate::text::styles::{Paragraph, Styles};
+use crate::text::styles::{unused, Paragraph, Styles};
 use crate::text::{one_text, Found};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_drawingml::shape_props::{adjustment_values, is_preset, preset_names, Fill, Transform};
@@ -80,6 +80,9 @@ pub fn add_shape(args: &AddShape, call: &DeckCall<'_>) -> ToolResult {
         .collect();
     done.created = created;
     done.warnings = strings("warnings");
+    // (not said while measuring: the call that adds says it)
+    let paragraphs = args.items.iter().filter_map(|i| i.paragraphs.as_ref()).flatten();
+    done.warnings.extend(unused(args.styles.as_ref(), paragraphs));
     let said: Map<String, Value> = ["heights", "boxes"]
         .into_iter()
         .filter_map(|key| {

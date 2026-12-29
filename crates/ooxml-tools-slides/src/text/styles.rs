@@ -46,6 +46,10 @@ pub(crate) struct Paragraph {
     pub line_spacing: Option<f64>,
 }
 
+/// The longest text `repeat` repeats, in characters: it is for a symbol or a few characters, and a
+/// long text a few hundred times would be millions in one run.
+const REPEATED: usize = 20;
+
 /// The formats a call names.
 pub(crate) type Styles = Named<Format>;
 
@@ -114,6 +118,34 @@ fn folded(name: &str) -> String {
         .collect()
 }
 
+/// The format of `styles` that `name` names: as it is written, else the one alike but for what
+/// [`folded`] leaves out.
+fn known<'s>(styles: Option<&'s Styles>, name: &str) -> Option<&'s (String, Format)> {
+    let given = styles.map(|s| s.0.as_slice()).unwrap_or_default();
+    let mut alike = given.iter().filter(|(n, _)| folded(n) == folded(name));
+    let one = alike.next().filter(|_| alike.next().is_none());
+    given.iter().find(|(n, _)| n == name).or(one)
+}
+
+/// What a reply says of the formats of `styles` that none of `paragraphs` (a call's, all items')
+/// names: a slip in a name, or one left over.
+pub(crate) fn unused<'p>(
+    styles: Option<&Styles>,
+    paragraphs: impl Iterator<Item = &'p GivenParagraph>,
+) -> Option<String> {
+    let mut left: Vec<&String> = styles?.0.iter().map(|(name, _)| name).collect();
+    for paragraph in paragraphs {
+        let runs = paragraph.runs.iter().flatten().map(|run| &run.style);
+        for style in runs.chain([&paragraph.style]).flatten() {
+            if let NameOr::Name(name) = style {
+                left.retain(|n| known(styles, name).is_none_or(|(used, _)| used != *n));
+            }
+        }
+    }
+    let names: Vec<&str> = left.into_iter().map(String::as_str).collect();
+    (!names.is_empty()).then(|| format!("styles not used: {}", names.join(", ")))
+}
+
 /// The format `style` (at `at`) names or is; none for no style.
 ///
 /// # Errors
@@ -131,13 +163,8 @@ fn format_of(
         Some(NameOr::Name(name)) if name.trim().is_empty() => return Ok(Format::default()),
         Some(NameOr::Name(name)) => name,
     };
-    let given = styles.map(|s| s.0.as_slice()).unwrap_or_default();
-    let exact = given.iter().find(|(n, _)| n == name);
-    let alike = || {
-        let mut alike = given.iter().filter(|(n, _)| folded(n) == folded(name));
-        alike.next().filter(|_| alike.next().is_none())
-    };
-    let Some((known, format)) = exact.or_else(alike) else {
+    let Some((known, format)) = known(styles, name) else {
+        let given = styles.map(|s| s.0.as_slice()).unwrap_or_default();
         let (message, way_out) = match WayOut::names(given.iter().map(|(n, _)| n.clone())) {
             Some(names) => (format!("no style {} in this call's styles", repr_str(name)), names),
             None => (
@@ -165,7 +192,7 @@ fn format_of(
 /// `paragraphs` (an item's, at `field`) as they are written.
 ///
 /// # Errors
-/// [`format_of`]'s; a symbol's ([`symbol_run`]); a paragraph whose `text` and `runs` say
+/// [`format_of`]'s; a symbol's ([`symbol_run`]); a long text repeated; a paragraph whose `text` and `runs` say
 /// different things.
 pub(crate) fn resolved(
     paragraphs: &[GivenParagraph],
@@ -266,6 +293,15 @@ fn written(
             Some(_) => out.text.chars().take(1).collect(),
             None => out.text,
         };
+        let length = one.chars().count();
+        if times > 1 && length > REPEATED {
+            return Err(ToolError::refusal(
+                Refusal::InvalidArguments,
+                format!("repeat is for a symbol or a text of at most {REPEATED} characters; this one has {length}"),
+                WayOut::one(Value::from(1)),
+            )
+            .at(format!("{at}.repeat")));
+        }
         out.text = one.repeat(times);
     }
     Ok(out)

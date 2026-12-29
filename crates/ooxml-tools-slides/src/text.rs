@@ -43,7 +43,7 @@ use ooxml_xml::{Attribute, Element, Node, QName};
 use serde_json::{Map, Value};
 use spec::{write_spec, Spec};
 use std::sync::Arc;
-use styles::{resolved, Paragraph, Styles};
+use styles::{resolved, unused, Paragraph, Styles};
 use table_text::TableText;
 
 pub(crate) mod cells;
@@ -120,6 +120,8 @@ pub fn set_text(args: &SetText, call: &DeckCall<'_>) -> ToolResult {
     if let Some(Value::Array(said)) = out.as_object_mut().and_then(|o| o.remove("warnings")) {
         warnings.extend(said.iter().filter_map(Value::as_str).map(str::to_owned));
     }
+    let paragraphs = args.items.iter().filter_map(|i| i.paragraphs.as_ref()).flatten();
+    warnings.extend(unused(args.styles.as_ref(), paragraphs));
     done.news = Some(News::default().of(&out, &["fits", "row_changes"]).into());
     done.data = Some(out.into());
     done.warnings = warnings;
