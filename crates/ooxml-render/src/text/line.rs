@@ -190,23 +190,11 @@ fn end_decoration(spans: &mut Vec<Span>, p: &RunProperties, spacing: f64, spread
     let at = letters(&span.text)
         .last()
         .map_or(0, |last| span.text.len() - last.len());
-    let last = Span {
-        family: span.family.clone(),
-        styles: span
-            .styles
-            .iter()
-            .filter(|a| a.name != "letter-spacing")
-            .cloned()
-            .chain(letter_spacing(spacing))
-            .collect(),
-        text: span.text.split_off(at),
-        oblique: span.oblique,
-        extra: 0.0,
-        advance: None,
-        letter: spacing,
-        stretched: false,
-        places: Places::Flowing,
-    };
+    let text = span.text.split_off(at);
+    let mut last = span.with_text(text);
+    last.styles.retain(|a| a.name != "letter-spacing");
+    last.styles.extend(letter_spacing(spacing));
+    (last.extra, last.letter) = (0.0, spacing);
     span.extra = spread.extra(&span.text);
     if !span.text.is_empty() {
         spans.push(span);
