@@ -245,6 +245,9 @@ struct Measured {
     overrides: Vec<SizeOverride>,
     layout: Vec<LayoutFact>,
     glyphs: Vec<glyphs::MissingGlyph>,
+    /// The characters its texts' fonts lack: every one on a check, after a change those that show in
+    /// what the call wrote.
+    lacked: Vec<lacked::Lacking>,
     /// The symbols typed as text: of every shape on a check, of the shapes the call touched
     /// after a change.
     latin: Vec<glyphs::LatinSymbols>,
@@ -387,6 +390,7 @@ fn measure(
         .collect();
     let overrides = size_overrides(&slide, &ids);
     let glyphs = glyphs::missing_glyphs(&slide, asked.measuring.office, &ids);
+    let lacked = lacked::of_slide(&slide, &measure.measure, &ids, asked.wrote);
     let on_slide = shapes_on(entry, asked.touched);
     let labels = labels_told(deck, shown, asked, laid);
     let mut latin = glyphs::latin_symbols(&slide, asked.measuring.office, &ids);
@@ -423,6 +427,7 @@ fn measure(
         overrides,
         layout,
         glyphs,
+        lacked,
         latin,
         typed,
         boldless,
@@ -817,6 +822,7 @@ struct Facts {
     slack: Vec<Value>,
     overrides: Vec<SizeOverride>,
     glyphs: Vec<glyphs::MissingGlyph>,
+    lacked: Vec<lacked::Lacking>,
     latin: Vec<glyphs::LatinSymbols>,
     typed: Vec<Typed>,
     boldless: Vec<(String, String)>,
@@ -834,6 +840,7 @@ impl Facts {
         self.titles.extend(measured.titles.iter().cloned());
         self.overrides.extend(measured.overrides.iter().cloned());
         self.glyphs.extend(measured.glyphs.iter().cloned());
+        lacked::add_all(&mut self.lacked, &measured.lacked);
         self.latin.extend(measured.latin.iter().cloned());
         self.typed.extend(measured.typed.iter().cloned());
         self.boldless.extend(measured.boldless.iter().cloned());
@@ -977,18 +984,8 @@ impl Facts {
             out.insert("overrides".into(), Value::from(size_overrides_json(&self.overrides)));
             out.insert("overrides_note".into(), Value::from(OVERRIDES_NOTE));
         }
-        if !self.glyphs.is_empty() {
-            let listed = self
-                .glyphs
-                .iter()
-                .take(glyphs::MISSING_GLYPHS_LISTED)
-                .map(glyphs::MissingGlyph::json);
-            out.insert("missing_glyphs".into(), Value::from(listed.collect::<Vec<_>>()));
-            if self.glyphs.len() > glyphs::MISSING_GLYPHS_LISTED {
-                out.insert("missing_glyphs_total".into(), Value::from(self.glyphs.len()));
-            }
-            out.insert("missing_glyphs_note".into(), Value::from(glyphs::MISSING_GLYPHS_NOTE));
-        }
+        glyphs::list(&self.glyphs, out);
+        lacked::list(&self.lacked, out);
         if !self.latin.is_empty() {
             let listed = self
                 .latin
@@ -1057,6 +1054,7 @@ mod contrast;
 pub(crate) mod covered;
 mod crossed;
 pub(crate) mod glyphs;
+pub(crate) mod lacked;
 mod layout;
 mod no_bold;
 pub(crate) mod room;

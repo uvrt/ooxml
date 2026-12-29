@@ -132,6 +132,23 @@ An inserted SVG icon is recoloured with `ppt_set_shape`'s `fill` (`"accent2"`, `
 Graphics Fill and Outline do it (`Shape.recolor`); on a bitmap picture `fill` and `line` stay
 its background fill and border, as in PowerPoint.
 
+**Formats named once.** A page with one look in many places gives its formats once a call
+(`ppt_set_text`, `ppt_add_shape`), and each paragraph or run names one:
+
+```json
+{"styles": {"head": {"bold": true, "size": 13, "space_after": 3}, "note": {"size": 10.5, "color": "#595959"}},
+ "items": [{"target": "256.7/cell1,0", "paragraphs": [
+   {"style": "head", "text": "Late vans."},
+   {"style": "note", "runs": [{"text": "Risk: ", "bold": true}, {"symbol": "Wingdings F06E", "repeat": 3, "color": "accent2"}]}]}]}
+```
+
+A style holds any field of a run or a paragraph. A run's format comes from the run, then its style, then
+its paragraph's style. The names last for the call: another agent on the deck, or a call beside this
+one, cannot change them, and nothing of them is in the saved deck. `repeat` writes a symbol or a text 0
+to 200 times in one run (a text of 20 characters at most). PowerPoint breaks a line after the dash of `0–3 months` whatever is put around it;
+U+2011 or U+2212 typed for the dash keeps the two together, but a search for the dash then misses it. Since the names are the model's own, both tools are never sent strict on any
+provider; every call is checked by the host as before.
+
 **Icons in a table.** `ppt_add_picture` takes its pictures as `items`, each on a slide (`box`), in
 a table's cell (`target: "$t/cell2,0"`), or in place of a picture or in a placeholder (`target`). In
 a cell an icon stands in the middle, or where `anchor` says, by the row as PowerPoint draws it; a

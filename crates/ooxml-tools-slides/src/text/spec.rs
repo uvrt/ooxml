@@ -3,6 +3,7 @@
 //! state related, the text written with what they and its paragraphs state, and what their silence
 //! means (`ooxml_drawingml::text_edit`), a new character bullet hung as PowerPoint hangs it, then the
 //! frame; a symbol run's symbol face (its character made ready by `one_text`, `super::symbol`).
+//! The names a call gives its formats are resolved before (`super::styles`).
 //!
 //! Must not: resolve a target, say what silence means, or write DrawingML itself (`text_format`
 //! and `text_edit` do).
@@ -11,7 +12,8 @@ use super::format_text::{char_bullets, frame_pass};
 use super::holder::{Place, Scope};
 use super::links::{no_address, part_of, related, unused_dropped};
 use super::rewrite;
-use crate::args::{Align, Anchor, Autofit, Bullet, Paragraph, Run, TextFrame};
+use super::styles::{Paragraph, Run};
+use crate::args::{Align, Anchor, Autofit, Bullet, TextFrame};
 use crate::edit::Working;
 use ooxml_colour::spec::{self, ColourSpec, SpecError, DECK_SCHEMES};
 use ooxml_drawingml::text_edit::{rewrite_body, NewText, SpecParagraph, Told};
@@ -43,7 +45,11 @@ impl Spec {
     /// A refusal for a run's colour that is not one ([`deck_colour`]) or an empty hyperlink.
     pub(crate) fn of(paragraphs: Option<&[Paragraph]>, frame: Option<&TextFrame>) -> Result<Spec, ToolError> {
         let given = paragraphs.unwrap_or_default();
-        let read = given.iter().map(paragraph).collect::<Result<Vec<_>, _>>()?;
+        let read = given
+            .iter()
+            .flat_map(lines)
+            .map(|p| paragraph(&p))
+            .collect::<Result<Vec<_>, _>>()?;
         let (mut written, links): (Vec<_>, Vec<_>) = read.into_iter().unzip();
         if paragraphs.is_some() && written.is_empty() {
             written.push(SpecParagraph::default());
@@ -68,6 +74,30 @@ impl Spec {
     pub(crate) fn has_paragraphs(&self) -> bool {
         !self.paragraphs.is_empty()
     }
+}
+
+/// The paragraphs `given` writes: a line feed in a run's text ends one, and what follows is in
+/// another of the same formatting.
+fn lines(given: &Paragraph) -> Vec<Paragraph> {
+    let another = || Paragraph {
+        runs: Vec::new(),
+        ..given.clone()
+    };
+    let mut out = vec![another()];
+    for run in &given.runs {
+        for (n, text) in run.text.split('\n').enumerate() {
+            if n > 0 {
+                out.push(another());
+            }
+            if let Some(last) = out.last_mut() {
+                last.runs.push(Run {
+                    text: text.to_owned(),
+                    ..run.clone()
+                });
+            }
+        }
+    }
+    out
 }
 
 /// A paragraph argument as it is written, its runs cut at line breaks (0.1's `apply_spec`), and the

@@ -1,5 +1,5 @@
 {
- "description": "Replace the text of shapes, table cells or speaker notes (256/notes): text keeps the formatting, paragraphs (the text spec) states it. Returns each target's fit.",
+ "description": "Replace the text of shapes, table cells or speaker notes (256/notes): text keeps the formatting, paragraphs (the text spec) states it, a format used often once in styles. Returns each target's fit.",
  "input_schema": {
   "additionalProperties": false,
   "properties": {
@@ -115,11 +115,18 @@
             "italic": {
              "type": "boolean"
             },
+            "repeat": {
+             "description": "Times to write it, 0-200.",
+             "type": "integer"
+            },
             "size": {
              "type": "number"
             },
+            "style": {
+             "type": "string"
+            },
             "symbol": {
-             "description": "Symbol-font character as font and hex code, e.g. Wingdings 2 F098; text \"\".",
+             "description": "Symbol-font character as font and hex code, e.g. Wingdings 2 F098, instead of text.",
              "type": "string"
             },
             "text": {
@@ -130,9 +137,6 @@
              "type": "boolean"
             }
            },
-           "required": [
-            "text"
-           ],
            "type": "object"
           },
           "type": "array"
@@ -142,11 +146,16 @@
          },
          "space_before": {
           "type": "number"
+         },
+         "style": {
+          "description": "Also for its runs.",
+          "type": "string"
+         },
+         "text": {
+          "description": "One run, instead of runs.",
+          "type": "string"
          }
         },
-        "required": [
-         "runs"
-        ],
         "type": "object"
        },
        "type": "array"
@@ -166,6 +175,11 @@
      "type": "object"
     },
     "type": "array"
+   },
+   "styles": {
+    "additionalProperties": true,
+    "description": "Named formats of this call, each with fields of a run or paragraph: {\"head\": {\"bold\": true, \"size\": 13, \"space_after\": 3}}. A run or paragraph names one as style; its own fields go first.",
+    "type": "object"
    }
   },
   "required": [
