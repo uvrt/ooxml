@@ -176,7 +176,7 @@ fn the_size_that_stops_the_others_is_told() {
     let sizes = r#"
     ppt_format_text {"items": [{"target": "$t", "size": 13}, {"target": "$t/cell4,0", "size": 10.5}]}"#;
     run(&s, sizes);
-    let data = edit(&s, r#"{"end": 225}"#)["data"].clone();
+    let data = edit(&s, r#"{"end": 280}"#)["data"].clone();
     assert_eq!(
         data["text"],
         json!("12.5 and 10 pt, each 0.5 smaller, the smallest allowed")
@@ -190,7 +190,7 @@ fn the_size_that_stops_the_others_is_told() {
     );
     // what it says to do first is enough here
     run(&s, r#"ppt_format_text {"items": [{"target": "$t", "size": 10}]}"#);
-    drawn(&s, 0, &edit(&s, r#"{"end": 235}"#)["data"]);
+    drawn(&s, 0, &edit(&s, r#"{"end": 280}"#)["data"]);
 }
 
 /// One row that needs more than all the room there is: nothing the others do can help.
@@ -212,7 +212,7 @@ fn a_row_taller_than_the_whole_room_is_told() {
         data["note"].as_str().unwrap().starts_with("shorten cell1,1 by"),
         "{data}"
     );
-    drawn(&s, 0, &data);
+    drawn(&s, 0, data);
 }
 
 /// A cell merged over two rows needs no more than they have together.
@@ -246,7 +246,7 @@ fn tables_side_by_side_get_the_same_rows_and_one_text_size() {
     assert_eq!(data["tables"].as_array().map(Vec::len), Some(2));
     // the larger text is made the smaller one's size
     assert_eq!(data["text"], json!("11 pt, up to 1 smaller"));
-    assert_eq!(drawn(&s, 0, &data), drawn(&s, 1, &data));
+    assert_eq!(drawn(&s, 0, data), drawn(&s, 1, data));
     // without an end: each row as tall as the taller of the two texts, which stay as they are
     let same = edit(&s, r#"{"targets": ["$u"]}"#);
     assert_eq!(

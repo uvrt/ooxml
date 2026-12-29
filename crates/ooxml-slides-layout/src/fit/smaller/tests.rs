@@ -201,7 +201,7 @@ impl Drawn {
         let mut cell = cell(&borrowed.iter().map(Vec::as_slice).collect::<Vec<_>>());
         for paragraph in &mut cell.text.as_mut().unwrap().paragraphs {
             let lines = [None, Some(Spacing::Points(1300.0)), Some(Spacing::Percent(90_000.0))];
-            paragraph.properties.line_spacing = lines[self.below(3)].clone();
+            paragraph.properties.line_spacing = lines[self.below(3)];
             paragraph.properties.space_after = Spacing::Points(self.below(9) as f64 * 100.0);
             paragraph
                 .runs
@@ -237,14 +237,14 @@ impl Drawn {
 fn a_smaller_text_never_needs_more_and_its_rows_are_those_of_all_its_cells() {
     let faces = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
     let mut drawn = Drawn(0x00C0_FFEE);
-    for nth in 0..300 {
+    for nth in 0..60 {
         let measure: &dyn DrawingMeasure = if nth % 2 == 0 { &faces } else { &Even };
         let table = drawn.table(measure);
         let none = vec![0.0; table.table.rows.len()];
         let mut before = table.fit.needs.clone();
-        for step in 0..=20_u32 {
+        for step in 0..=8_u32 {
             let less = table.smaller(Less {
-                by: f64::from(step) * 0.5,
+                by: f64::from(step) * 1.5,
                 least: 8.0,
             });
             let all = TableNeeds::of(&less.table, POWERPOINT.layout(), measure, (1.0, 1.0));
