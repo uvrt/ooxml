@@ -23,7 +23,7 @@
 use super::add_table::again_without;
 use super::from::{again, block, fits, Block};
 use super::{fit_end, set_frame_extent, style_id, table_in, table_json, with_table};
-use crate::args::{EditTable, EditTableAction, EditTableCells, EditTableSide};
+use crate::args::{EditTable, EditTableAction, EditTableCells};
 use crate::call::DeckCall;
 use crate::checks::room::row_changes;
 use crate::checks::{row_heights, table_needs, Measuring};
@@ -32,15 +32,13 @@ use crate::read::compact::kind_word;
 use crate::read::sheet::pt;
 use crate::shapes::{change_shape, emu, fill_of, shape_at};
 use crate::text::facts::{by_field, Spot};
-use crate::text::spec::{colour_refusal, deck_colour};
 use crate::text::symbol::Symbol;
 use crate::text::table_text::TableText;
 use crate::text::{shape_options, waiting_form, Found};
 use ooxml_base::pyfmt::fixed6_trimmed;
-use ooxml_drawingml::shape_props::{Outline, OutlineColour};
 use ooxml_slides::provenance::tags::{FACTS_TAG, PROVENANCE_TAG};
 use ooxml_slides::provenance::{after_cells, after_column_delete, after_column_insert, after_rows, cells_moved, Moved};
-use ooxml_slides::table::format::{self, Border, Side};
+use ooxml_slides::table::format;
 use ooxml_slides::table::structure::{self, StructureError};
 use ooxml_slides::table::{self as model, table_of, Region};
 use ooxml_slides::{Deck, Sheet};
@@ -561,36 +559,7 @@ impl EditTableEdit<'_> {
             .at("columns"));
         }
         let fill = args.fill.as_deref().map(fill_of).transpose()?;
-        let solid = |given: &str| -> Result<OutlineColour, ToolError> {
-            Ok(OutlineColour::Solid(deck_colour(given).map_err(colour_refusal)?))
-        };
-        let bare = Some(solid("tx1")?);
-        let mut lines = Vec::with_capacity(borders.len());
-        for border in borders {
-            let given = border.color.as_deref().map(solid).transpose()?;
-            // no line is no fill: one of width 0 with a colour is still a line to PowerPoint
-            let (colour, width) = match emu(border.width) {
-                0 => (Some(OutlineColour::Hidden), None),
-                width => (given, Some(width)),
-            };
-            let line = Outline {
-                colour,
-                width,
-                ..Outline::default()
-            };
-            let sides: &[Side] = match border.side {
-                EditTableSide::All => &[Side::Top, Side::Bottom, Side::Left, Side::Right],
-                EditTableSide::Top => &[Side::Top],
-                EditTableSide::Bottom => &[Side::Bottom],
-                EditTableSide::Left => &[Side::Left],
-                EditTableSide::Right => &[Side::Right],
-            };
-            lines.extend(sides.iter().map(|side| Border {
-                side: *side,
-                line: line.clone(),
-                bare: bare.clone(),
-            }));
-        }
+        let lines = borders::read(borders)?;
         let cells: Vec<(usize, usize)> = row_list
             .iter()
             .flat_map(|row| column_list.iter().map(move |column| (*row, *column)))
@@ -1064,5 +1033,6 @@ fn refused(error: StructureError, table: Option<&ooxml_xml::Element>) -> ToolErr
     }
 }
 
+mod borders;
 #[cfg(test)]
 mod tests;
