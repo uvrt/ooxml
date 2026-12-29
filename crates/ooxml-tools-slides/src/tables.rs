@@ -12,6 +12,7 @@ mod continued;
 mod edit_table;
 pub(crate) mod from;
 mod measure;
+mod news;
 
 pub use add_table::add_table;
 pub use edit_table::edit_table;

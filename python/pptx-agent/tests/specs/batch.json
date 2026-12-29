@@ -7,6 +7,14 @@
     "description": "All or none.",
     "type": "boolean"
    },
+   "detail": {
+    "description": "full: every op's whole answer. Default short: only what its call did not say (new ids, sizes, faults); an op not listed did as asked.",
+    "enum": [
+     "short",
+     "full"
+    ],
+    "type": "string"
+   },
    "ops": {
     "description": "The calls in order, at most 200; later ops may use earlier refs ($page/title: a new slide's title).",
     "items": {

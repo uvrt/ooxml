@@ -34,6 +34,7 @@ use ooxml_drawingml::text_format::{
 };
 use ooxml_slides::new_parts::notes::notes_part;
 use ooxml_slides::Deck;
+use ooxml_tools::news::News;
 use ooxml_tools::unchanged::Judged;
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, WayOut};
 use ooxml_xml::owned::Owned;
@@ -107,6 +108,7 @@ pub fn format_text(args: &FormatText, call: &DeckCall<'_>) -> ToolResult {
     done.changed = changed;
     done.checked = kept;
     done.unchanged = judged.unchanged();
+    done.news = Some(News::default().into());
     done.warnings = notes;
     let said: Vec<String> = serde_json::from_value(edited.out).unwrap_or_default();
     done.warnings.extend(said);

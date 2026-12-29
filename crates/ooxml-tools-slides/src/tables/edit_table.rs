@@ -111,6 +111,10 @@ pub fn edit_table(args: &EditTable, call: &DeckCall<'_>) -> ToolResult {
         .and_then(Value::as_array)
         .map(|w| w.iter().filter_map(Value::as_str).map(str::to_owned).collect())
         .unwrap_or_default();
+    let table = edited.out.get("table").unwrap_or(&Value::Null);
+    let side = |at: usize| edited.out.pointer(&format!("/frame/{at}")).and_then(Value::as_i64);
+    let frame = (side(0).unwrap_or_default(), side(1).unwrap_or_default());
+    done.news = Some(super::news::edited(table, frame, args.from_.is_some()).into());
     if args.fit_rows == Some(true) && args.action != EditTableAction::SetCells {
         done.warnings.push(format!(
             "fit_rows is for set_cells; {} ignored it: call the action fit_rows",
@@ -259,6 +263,7 @@ impl EditTableEdit<'_> {
         let on_slide = matches!(found.sheet, Sheet::Slide(_));
         let writes = self.args.action == EditTableAction::SetCells && on_slide;
         let before = if writes { Some(working.deck_now()?) } else { None };
+        let was = frame_height(&table_in(working, &found.part, &found.local)?);
         let Acted {
             after,
             moved,
@@ -304,6 +309,7 @@ impl EditTableEdit<'_> {
             "changed": changed,
             "summary": summary,
             "table": data,
+            "frame": [was, frame_height(&element)],
             "warnings": warnings,
         }))
     }

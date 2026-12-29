@@ -21,6 +21,7 @@ use ooxml_drawingml::connectors::{bent_frame, route, straight_frame, End, Frame,
 use ooxml_fonts::OfficeTables;
 use ooxml_slides::new_shapes::{connector, connector_name, default_name, with_shape_added, Glued};
 use ooxml_slides::Deck;
+use ooxml_tools::news::News;
 use ooxml_tools::{Done, ErrorCode, Refusal, ToolError, ToolResult, WayOut};
 use serde_json::{json, Map, Value};
 use sites::Side;
@@ -54,6 +55,7 @@ pub fn add_connector(args: &AddConnector, call: &DeckCall<'_>) -> ToolResult {
         .zip(&created)
         .filter_map(|(item, address)| Some((item.ref_.clone().filter(|r| !r.is_empty())?, address.clone())))
         .collect();
+    done.news = Some(News::made(&created).of(&edited.out, &["joined"]).into());
     done.created = created;
     if let Some(joined) = edited
         .out

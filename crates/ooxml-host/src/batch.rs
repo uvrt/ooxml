@@ -19,6 +19,7 @@ use crate::pipeline::At;
 use crate::pipeline::{caller_key, Going};
 use crate::read_batch::{passed, seconds};
 use crate::session::HostSession;
+use crate::short::{Told, REST};
 use crate::values::OwnRefs;
 use ooxml_base::LocalMoment;
 use ooxml_session::datasets::CallDatasets;
@@ -98,6 +99,8 @@ impl Failed {
 struct Attempt {
     /// Each op's outcome as the reply lists it, by index.
     outcomes: BTreeMap<usize, Map<String, Value>>,
+    /// What each applied op says for the short reply.
+    told: Told,
     /// The failed ops.
     errors: BTreeMap<usize, Failed>,
     /// The refs the ops defined so far, the failed ops' names.
@@ -138,6 +141,8 @@ struct Run<'h> {
     /// The ops before this run once each attempt (the reads after the last change after).
     split: usize,
     atomic: bool,
+    /// Whether the reply is asked for whole (`detail: "full"`).
+    full: bool,
     caller: Option<&'h Map<String, Value>>,
     owner: Option<RefOwner>,
     /// When the batch began, and its deadline.
@@ -216,6 +221,7 @@ impl HostSession {
             planned: &planned,
             split,
             atomic,
+            full: arguments.get("detail").and_then(Value::as_str) == Some("full"),
             caller,
             owner: caller.map(|c| Arc::from(caller_key(c).as_str())),
             started: self.session.context().clock.monotonic(),
@@ -1097,6 +1103,8 @@ impl Run<'_> {
             .extend(warnings.iter().map(|w| format!("ops[{index}]: {w}")));
         attempt.ends.insert(index, attempt.warnings.len());
         attempt.outcomes.insert(index, outcome(index, &planned.tool, done));
+        let made = inner.as_ref().is_some_and(|inner| inner.made.is_some());
+        attempt.told.op(index, done, planned.changes && !made);
         if let Some(inner) = inner {
             if !inner.deferred.is_empty() {
                 attempt.deferred.push((index, inner.deferred));
@@ -1109,15 +1117,11 @@ impl Run<'_> {
     }
 }
 
-/// A batch's reply with its ops' images, in op order, its summary saying they follow, and
+/// A batch's reply with its ops' images, in op order (its summary says they follow), and
 /// their files for the application.
 fn shows(mut result: ToolResult, attempt: &mut Attempt) -> ToolResult {
     if let Outcome::Done(done) = &mut result.outcome {
         done.images.append(&mut attempt.shown);
-        if !done.images.is_empty() {
-            done.summary
-                .push_str(&format!(". {} image(s) follow, in op order", done.images.len()));
-        }
     }
     result.app.files.append(&mut attempt.files);
     result
@@ -1263,7 +1267,9 @@ fn atomic_refusal(planned: &[Planned], attempt: &Attempt, index: usize) -> ToolE
     out
 }
 
-/// The batch's reply: its ops' outcomes in order, what failed, what the deadline stopped.
+/// The batch's reply: its ops' outcomes in order, what failed, what the deadline stopped; the
+/// short one ([`crate::short`]) where an op's tool has a short form, unless the call asks for the
+/// whole.
 fn answer(
     run: &Run<'_>,
     attempt: &Attempt,
@@ -1279,67 +1285,69 @@ fn answer(
         return Err(none_applied(&outcomes, &errors, not_run.as_ref()));
     }
     let done_ops: Vec<&Map<String, Value>> = outcomes.iter().copied().filter(|o| !o.contains_key("error")).collect();
-    let listed = Value::Array(outcomes.iter().map(|o| Value::Object((*o).clone())).collect());
-    let lead = if run.split > 0 {
-        format!("Ran {} op(s) as one step: ", done_ops.len())
-    } else {
-        "Read: ".to_owned()
+    // (an atomic batch's ops all applied: only a read after them failed)
+    let ran = match (errors.is_empty() || run.atomic, run.split) {
+        (true, 0) => "Read".to_owned(),
+        (true, _) => format!("Ran {} op(s) as one step", done_ops.len()),
+        (false, _) => format!("Ran {} of {} ops as one step", done_ops.len(), outcomes.len()),
     };
+    // what the summary says after its ops
+    let mut rest = String::new();
     let mut data = Map::new();
-    let summary = if errors.is_empty() {
-        data.insert("ops".into(), listed);
-        // (its ops found everything so already: an undo now would take back an earlier step)
-        let stepless = attempt.op_made.is_empty() && done_ops.iter().any(|o| o.contains_key("unchanged"));
-        let none = if stepless { ". No undo step was made" } else { "" };
-        format!("{lead}{}{none}", summaries(&done_ops))
-    } else {
+    if !errors.is_empty() {
         let stopped = attempt.stopped.map(|(first, _)| first);
         let failures: Vec<(usize, ToolError)> = errors
             .iter()
             .filter(|(i, _)| stopped.is_none_or(|first| *i < first))
             .cloned()
             .collect();
-        let (mut said, applied) = if run.atomic {
-            // (an atomic batch's ops all applied: only a read after them failed)
-            let mut said = vec![format!("{lead}{}", summaries(&done_ops))];
-            if !failures.is_empty() {
-                said.push(format!(
-                    "Not answered, the batch applied -- resend only these on their own: {}",
-                    failures_said(&outcomes, &failures)
-                ));
-            }
-            (said, run.split)
+        let (lead, applied) = if run.atomic {
+            (
+                "Not answered, the batch applied -- resend only these on their own",
+                run.split,
+            )
         } else {
-            let mut said = vec![format!(
-                "Ran {} of {} ops as one step: {}",
-                done_ops.len(),
-                outcomes.len(),
-                summaries(&done_ops)
-            )];
-            if !failures.is_empty() {
-                said.push(format!(
-                    "Not applied -- fix and resend only these: {}",
-                    failures_said(&outcomes, &failures)
-                ));
-            }
-            (said, done_ops.len())
+            ("Not applied -- fix and resend only these", done_ops.len())
         };
+        if !failures.is_empty() {
+            rest.push_str(&format!(". {lead}: {}", failures_said(&outcomes, &failures)));
+        }
         data.insert("applied".into(), Value::from(applied));
         data.insert(
             "failed".into(),
             Value::Array(errors.iter().map(|(i, _)| Value::from(*i)).collect()),
         );
-        data.insert("ops".into(), listed);
-        if let Some((note, not_run)) = &not_run {
-            said.push(format!("Not run: {note}"));
-            data.insert("not_run".into(), not_run.clone());
+    }
+    let mut short = attempt.told.short(&attempt.outcomes).filter(|_| !run.full);
+    match &mut short {
+        Some(short) => short.list(&mut data),
+        None => {
+            let listed = outcomes.iter().map(|o| Value::Object((*o).clone())).collect();
+            data.insert("ops".into(), Value::Array(listed));
         }
-        said.join(". ")
-    };
+    }
+    if let Some((note, not_run)) = &not_run {
+        rest.push_str(&format!(". Not run: {note}"));
+        data.insert("not_run".into(), not_run.clone());
+    }
+    if !attempt.shown.is_empty() {
+        rest.push_str(&format!(". {} image(s) follow, in op order", attempt.shown.len()));
+    }
+    // (its ops found everything so already: an undo now would take back an earlier step)
+    let stepless = errors.is_empty() && attempt.op_made.is_empty();
+    let step = |none: bool| if none { ". No undo step was made" } else { "" };
+    let none = stepless && done_ops.iter().any(|o| o.contains_key("unchanged"));
+    let whole = format!("{ran}: {}{}{rest}", summaries(&done_ops), step(none));
     if let Outcome::Done(done) = &mut result.outcome {
-        done.summary = summary;
+        done.summary = match &short {
+            Some(_) => format!("{ran}{REST}{}{rest}", step(stepless)),
+            None => whole.clone(),
+        };
         done.data = Some(Value::Object(data).into());
         merged_into(done, attempt);
+    }
+    if let Some(short) = short {
+        short.names(&mut result, whole);
     }
     Ok(result)
 }

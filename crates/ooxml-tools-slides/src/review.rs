@@ -28,6 +28,7 @@ use ooxml_slides::comments::{
 };
 use ooxml_slides::new_parts::default_language;
 use ooxml_slides::{Deck, ShapeIndex, SlideEntry, SlidesError};
+use ooxml_tools::news::News;
 use ooxml_tools::paging::page_list;
 use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use serde_json::{json, Map, Value};
@@ -178,6 +179,16 @@ fn edited(
     editor.run(&edit)?;
     let made = edit.made.into_inner().unwrap_or_else(PoisonError::into_inner);
     let mut done = Done::new(format!("{}: {} comment(s)", args.action.as_str(), items.len()));
+    // (a thread named by one of its replies)
+    let named = |id: &String| items.iter().any(|item| item.comment.as_ref() == Some(id));
+    let changed = made.changed.iter().filter(|id| !named(id)).cloned().collect();
+    done.news = Some(
+        News {
+            changed,
+            ..News::made(&made.created)
+        }
+        .into(),
+    );
     done.created = made.created;
     done.changed = made.changed;
     done.removed = made.removed;

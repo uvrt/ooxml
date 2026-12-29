@@ -32,6 +32,7 @@ use ooxml_drawingml::shape_props::{is_preset, preset_names, set_adjustments, set
 use ooxml_drawingml::table_grid::Axis;
 use ooxml_drawingml::transform::{ensure_frame, rotation_of, set_flip, set_rotation};
 use ooxml_slides::reshape::shape_at as element_at;
+use ooxml_tools::news::News;
 use ooxml_tools::unchanged::Judged;
 use ooxml_tools::{Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_tools_pictures::{image_blob, PictureInputs};
@@ -43,6 +44,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 mod background;
 mod recolour;
+mod unlike;
 
 /// The relationships namespace (`r:id`).
 const RELATIONSHIPS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -122,6 +124,8 @@ pub fn set_shape(args: &SetShape, call: &DeckCall<'_>) -> ToolResult {
         data.insert("boxes_left_out".into(), Value::from(left_out));
     }
     done.data = Some(Value::Object(data).into());
+    let unlike = edited.out.get("unlike").unwrap_or(&Value::Null);
+    done.news = Some(News::default().of(unlike, &["boxes", "boxes_left_out"]).into());
     let mut result = ToolResult::done(done);
     result.app.unchanged = unchanged;
     result
@@ -225,11 +229,13 @@ impl DeckEdit for SetShapeEdit<'_> {
         let mut judged = Judged::default();
         let mut warnings = Vec::new();
         let mut shapes: Vec<String> = Vec::new();
+        let mut sent = unlike::Sent::default();
         for (index, (item, targets)) in self.items.iter().zip(self.targets).enumerate() {
             let field = format!("items[{index}]");
             for target in targets {
                 let applied = self.apply(working, (index, item), &target.address, (&mut judged, &mut warnings));
                 if let Some(shape) = applied.map_err(|error| target.at(error, &field))? {
+                    sent.note(&shape, item);
                     shapes.push(shape);
                 }
             }
@@ -247,7 +253,8 @@ impl DeckEdit for SetShapeEdit<'_> {
         let changed = judged.split().0;
         *self.judged.lock().unwrap_or_else(PoisonError::into_inner) = judged;
         let left_out = shapes.len().saturating_sub(BOXES);
-        Ok(json!({ "changed": changed, "warnings": warnings, "boxes": boxes, "left_out": left_out }))
+        let unlike = sent.unlike((working.deck(), &deck), working.office());
+        Ok(json!({ "changed": changed, "warnings": warnings, "boxes": boxes, "left_out": left_out, "unlike": unlike }))
     }
 }
 

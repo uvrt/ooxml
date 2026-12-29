@@ -346,7 +346,7 @@ impl HostSession {
 
 /// The values a call wrote for references, in its reply's `data.facts` where its tool said
 /// none of its own (ooxml-edit's `_report_facts`): each reference, the text written and its
-/// sources.
+/// sources; news too, as the call names a value by its reference alone.
 pub(crate) fn report_facts(result: &mut ooxml_tools::ToolResult, written: &[Written]) {
     if written.is_empty() {
         return;
@@ -355,6 +355,9 @@ pub(crate) fn report_facts(result: &mut ooxml_tools::ToolResult, written: &[Writ
         return;
     };
     let said: Vec<Value> = written.iter().map(|w| Value::Object(w.brief.clone())).collect();
+    if let Some(news) = &mut done.news {
+        news.data.insert("facts".into(), Value::from(said.clone()));
+    }
     match done.data.as_mut().map(ooxml_tools::Data::json_mut) {
         None => {
             let mut data = Map::new();

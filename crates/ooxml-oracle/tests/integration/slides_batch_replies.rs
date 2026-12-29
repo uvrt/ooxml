@@ -1,7 +1,9 @@
-//! What a deck's batch answers, whole: the replies of made-up batches as v2026.12.28.2 gave
-//! them (`../data/batch-replies/<batch>.json`), character by character. `every_tool` holds an
-//! op of each of the 15 tools whose short form says less than its whole answer; the others an
-//! op that failed, was refused, was not run or changed nothing, and tools without a short form.
+//! What a deck's batch answers (made-up batches, `../data/batch-replies/`): whole, with
+//! `detail: "full"`, as v2026.12.28.2 answered (`batches.json`, each reply in `<batch>.json`,
+//! character by character: `every_tool` holds an op of each of the 15 tools with a short form, the
+//! others one that failed, was refused, was not run or changed nothing, and tools without one);
+//! and short, by default (decision short-batch-replies-2026-12-29): every short reply held to the whole
+//! one of the same batch, and what each tool tells in it (`short.json`).
 //!
 //! A tool's whole answer that changes on purpose is recorded again with
 //! `BATCH_REPLIES_WRITE=1 cargo test -p ooxml-oracle --test integration slides_batch_replies`.
@@ -15,12 +17,14 @@ use ooxml_fonts::testing::repo_office_tables;
 use ooxml_host::{CallAs, HostSession, HostSettings};
 use ooxml_session::assets::{AssetCatalogue, CatalogueError};
 use ooxml_session::datasets::DatasetEntry;
-use ooxml_session::DocKind;
+use ooxml_session::{DocId, DocKind};
 use ooxml_session_slides::SlidesFormat;
 use ooxml_tools::assets::Asset;
 use ooxml_tools::datasets::Dataset;
 use ooxml_tools::sources::Cell;
+use ooxml_tools::ToolResult;
 use serde_json::{json, Value};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
@@ -34,8 +38,23 @@ const DECK: &[u8] = include_bytes!(
 const DIAGRAMS: &[u8] = include_bytes!(
     "../../frozen/pptx-agent/streams/inputs/e1258408478858ac17395b476a206a3b81bc83a2f77531076c4e5cd3a9009fe5.pptx"
 );
-/// `b1`: a small picture.
+/// `b1`: a small picture, 64 by 32 pixels.
 const PNG: &[u8] = include_bytes!("../../../ooxml-tools-slides/src/slides/draft-marker.png");
+
+/// The fields only a short reply has: a size or a count the whole answer tells in its summary, or
+/// not at all, and what a layout's slides share.
+const OWN: [&str; 10] = [
+    "row_h",
+    "frame_h",
+    "rows_left_out",
+    "boxes_left_out",
+    "note",
+    "cell",
+    "columns",
+    "rows",
+    "name",
+    "layouts",
+];
 
 /// A clock that stands still until something moves it.
 #[derive(Default)]
@@ -68,7 +87,7 @@ impl AssetCatalogue for Slow {
 
 /// A host with both decks open, the picture, a dataset `d:depots` of three rows and the first
 /// slide of `d2` imported as s:258; the application's own tool `stamp_depot`.
-pub fn session() -> HostSession {
+fn session() -> HostSession {
     let clock = Arc::new(Moved::default());
     let settings = HostSettings {
         assets: Some(Arc::new(Slow(Arc::clone(&clock)))),
@@ -93,264 +112,145 @@ pub fn session() -> HostSession {
     s
 }
 
-/// An op of `tool` on `d1`.
-pub fn op(tool: &str, mut arguments: Value) -> Value {
-    arguments["doc"] = json!("d1");
-    json!({"tool": tool, "arguments": arguments})
-}
-
-fn boxed(x: i64, y: i64, w: i64, h: i64) -> Value {
-    json!({"x": x, "y": y, "w": w, "h": h})
-}
-
-/// The rows of a table of `count` depots under its header.
-fn depots(count: usize) -> Vec<Vec<String>> {
-    let header = ["Depot", "Vans", "Trips a day"].map(str::to_owned).to_vec();
-    let row = |n: usize| {
-        vec![
-            format!("Depot {n}"),
-            format!("{}", 9 + n % 7),
-            format!("{}", 120 + 3 * n),
-        ]
-    };
-    std::iter::once(header).chain((1..=count).map(row)).collect()
-}
-
-/// A slide built, edited and followed by others: every tool with a short form, each of its
-/// actions that has something to say.
-fn every_tool() -> Value {
-    let shape = |preset: &str, place: Value, text: &str, name: &str| json!({"preset": preset, "box": place, "text": text, "ref": name});
-    let line = "Depot north opens an hour earlier from April, so its first tour leaves before seven";
-    json!([
-        op(
-            "ppt_add_slide",
-            json!({"layout": "Two Content", "title": "Three depots", "ref": "page"})
-        ),
-        op(
-            "ppt_add_slide",
-            json!({"layout": "Two Content", "title": "What comes next"})
-        ),
-        op(
-            "ppt_add_slide",
-            json!({"layout": "Title Only", "title": "Depots by vans", "ref": "vans"})
-        ),
-        op(
-            "ppt_set_text",
-            json!({"items": [{"target": "$page/1", "text": "Vans"}, {"target": "$page/2", "text": "Trips"}]})
-        ),
-        op(
-            "ppt_add_shape",
-            json!({"slide": "$vans", "items": [
-                shape("roundRect", boxed(60, 150, 160, 60), "North", "north"),
-                shape("roundRect", boxed(60, 250, 160, 60), "South", "south"),
-                {"preset": "rect", "box": boxed(320, 150, 160, 10), "text": line, "fit_height": true},
-                {"path": "M 320 300 L 480 300 L 400 380 Z", "fill": "accent2", "ref": "wedge"}]})
-        ),
-        op(
-            "ppt_arrange",
-            json!({"targets": ["$north", "$south"], "action": "group", "ref": "pair"})
-        ),
-        op(
-            "ppt_add_connector",
-            json!({"slide": "$vans", "items": [
-                {"kind": "straight", "from": {"shape": "$pair"}, "to": {"shape": "$wedge"}, "line": {"end": "triangle"}, "ref": "road"},
-                {"kind": "elbow", "from": {"x": 500, "y": 200}, "to": {"x": 600, "y": 300}}]})
-        ),
-        op(
-            "ppt_arrange",
-            json!({"targets": ["$wedge", "$pair"], "action": "align", "edge": "bottom"})
-        ),
-        op(
-            "ppt_set_shape",
-            json!({"items": [{"targets": ["$wedge"], "x": 330, "alt_text": "The depot in the east"},
-                {"targets": ["$wedge", "$north"], "fill": "accent2"}]})
-        ),
-        op(
-            "ppt_add_picture",
-            json!({"slide": "$vans", "image": "b1", "alt_text": "A van"})
-        ),
-        op(
-            "ppt_add_picture",
-            json!({"slide": "$vans", "image": "b1", "box": boxed(640, 420, 240, 40), "ref": "van"})
-        ),
-        op(
-            "ppt_add_table",
-            json!({"slide": "s:256", "box": boxed(60, 130, 600, 60), "data": depots(4), "size": 14})
-        ),
-        op(
-            "ppt_add_table",
-            json!({"slide": "$vans", "box": boxed(640, 150, 260, 200), "from": "d:depots", "ref": "fleet"})
-        ),
-        op(
-            "ppt_edit_table",
-            json!({"target": "$fleet", "action": "set_flags", "flags": {"banded_rows": false}})
-        ),
-        op("ppt_edit_table", json!({"target": "$fleet", "action": "insert_row"})),
-        op(
-            "ppt_set_text",
-            json!({"items": [{"target": "$fleet/cell4,0", "text": line}, {"target": "$fleet/cell4,1", "text": "7"}]})
-        ),
-        op("ppt_edit_table", json!({"target": "$fleet", "action": "fit_rows"})),
-        op(
-            "ppt_format_text",
-            json!({"items": [{"targets": ["$north", "$south"], "bold": true}]})
-        ),
-        op(
-            "ppt_comments",
-            json!({"action": "add", "author": "Dana Reviewer", "items": [{"target": "s:256", "text": "Counted in May?"}]})
-        ),
-        op("set_properties", json!({"title": "Depots 2026", "clear": true})),
-        op(
-            "edit_smartart",
-            json!({"target": "258.3", "action": "add_node", "text": "Review"})
-        ),
-        op(
-            "edit_smartart",
-            json!({"target": "258.3", "action": "set_text", "node": 0, "text": "Plans"})
-        ),
-        op("ppt_edit_master", json!({"action": "add_layout", "text": "Depot page"})),
-        op(
-            "ppt_edit_master",
-            json!({"action": "duplicate_layout", "target": "Title Only"})
-        ),
-        op("ppt_manage_slides", json!({"action": "duplicate", "slide": "$vans"})),
-        op(
-            "ppt_manage_slides",
-            json!({"action": "move", "slide": "$page", "to": 1})
-        ),
-        op(
-            "ppt_manage_slides",
-            json!({"action": "delete_empty_placeholders", "slide": "s:260"})
-        ),
-        op(
-            "ppt_arrange",
-            json!({"targets": ["$wedge", "$van", "$fleet"], "action": "grid", "gap": 12})
-        ),
-        op("ppt_arrange", json!({"targets": ["$pair"], "action": "ungroup"})),
-        op(
-            "ppt_set_shape",
-            json!({"items": [{"targets": ["$wedge", "$north"], "fill": "accent2"}]})
-        ),
-        op(
-            "ppt_add_table",
-            json!({"slide": "s:257", "box": boxed(60, 130, 600, 360), "data": depots(30), "continue": true})
-        ),
-    ])
-}
-
-/// An op that applied beside each kind that did not, a warning, and tools without a short form
-/// before the batch's last change and after it.
-fn some_failed() -> Value {
-    json!([
-        op(
-            "ppt_set_text",
-            json!({"items": [{"target": "$nowhere", "text": "Lost"}]})
-        ),
-        op("ppt_add_shape", json!({"slide": "s:256"})),
-        json!({"tool": "ppt_draw", "arguments": {"doc": "d1"}}),
-        op("stamp_depot", json!({"depot": "North"})),
-        op("replace_text", json!({"find": "Detail", "replace": "Details"})),
-        op("check", json!({"slides": ["s:256"]})),
-        op(
-            "ppt_add_shape",
-            json!({"slide": "s:256", "items": [{"preset": "rect", "box": boxed(60, 150, 200, 60),
-                "text": "North", "paragraphs": [{"runs": [{"text": "North"}]}]}]})
-        ),
-        op("ppt_set_text", json!({"items": []})),
-        op("find_text", json!({"text": "Details"})),
-        op("ppt_read_slides", json!({"slides": ["s:999"], "detail": "outline"})),
-    ])
-}
-
-/// Slides brought from the other deck, a layout deleted, a slide deleted.
-fn two_decks() -> Value {
-    let import = |more: Value| {
-        let mut arguments = json!({"action": "import", "source_doc": "d2", "slide": "s:257"});
-        arguments
-            .as_object_mut()
-            .unwrap()
-            .extend(more.as_object().unwrap().clone());
-        op("ppt_manage_slides", arguments)
-    };
-    json!([
-        import(json!({"ref": "goals"})),
-        import(json!({"to": 1, "notes": "Say which goal is new."})),
-        op(
-            "ppt_edit_master",
-            json!({"action": "delete_layout", "target": "Title Only", "reassign_to": "Title and Content"})
-        ),
-        op(
-            "ppt_edit_master",
-            json!({"action": "rename_layout", "target": "Blank", "text": "Empty"})
-        ),
-        op("ppt_manage_slides", json!({"action": "delete", "slide": "s:257"})),
-    ])
-}
-
-/// Each batch by name.
-fn batches() -> Vec<(&'static str, Value)> {
-    let title = |text: &str| op("ppt_set_text", json!({"items": [{"target": "256.2", "text": text}]}));
-    let read = op("ppt_read_slides", json!({"slides": ["s:999"], "detail": "outline"}));
-    let slow = op(
-        "ppt_add_picture",
-        json!({"slide": "s:256", "asset": "van", "box": boxed(60, 200, 90, 90)}),
-    );
-    let bold = op(
-        "ppt_format_text",
-        json!({"items": [{"targets": ["256.2"], "bold": true}]}),
-    );
-    let named = op(
-        "ppt_set_shape",
-        json!({"items": [{"targets": ["256.2"], "name": "Title 1"}]}),
-    );
-    let nowhere = op("ppt_set_text", json!({"items": [{"target": "$x", "text": "Lost"}]}));
-    let detail = op("replace_text", json!({"find": "Detail", "replace": "Details"}));
-    vec![
-        ("every_tool", json!({ "ops": every_tool() })),
-        ("two_decks", json!({ "ops": two_decks() })),
-        ("some_failed", json!({ "ops": some_failed() })),
-        (
-            "past_the_deadline",
-            json!({"ops": [title("Late"), slow, title("Later"), bold]}),
-        ),
-        (
-            "read_not_answered",
-            json!({"atomic": true, "ops": [title("Read"), read]}),
-        ),
-        ("nothing_changed", json!({"ops": [title("Plan"), named]})),
-        ("no_short_form", json!({ "ops": [detail] })),
-        (
-            "all_refused",
-            json!({"ops": [nowhere, op("ppt_add_shape", json!({"slide": "s:999", "items": []}))]}),
-        ),
-    ]
-}
-
-/// The text a batch answers, as the model reads it.
-fn text(s: &HostSession, arguments: Value) -> String {
-    s.call("batch", arguments, &CallAs::default()).unwrap().to_text(None)
-}
-
-fn recorded(name: &str) -> PathBuf {
+fn file(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("tests/data/batch-replies/{name}.json"))
+}
+
+fn read(name: &str) -> Value {
+    serde_json::from_str(&std::fs::read_to_string(file(name)).unwrap()).unwrap()
+}
+
+/// `batch` called with `case`'s ops, each `[tool, arguments]` on `d1`, whole or short.
+fn batch(s: &HostSession, case: &Value, full: bool) -> ToolResult {
+    let op = |op: &Value| {
+        let mut arguments = op[1].clone();
+        arguments["doc"] = json!("d1");
+        json!({"tool": op[0], "arguments": arguments})
+    };
+    let mut arguments = json!({"ops": case["ops"].as_array().unwrap().iter().map(op).collect::<Vec<_>>()});
+    if let Some(atomic) = case.get("atomic") {
+        arguments["atomic"] = atomic.clone();
+    }
+    if full {
+        arguments["detail"] = json!("full");
+    }
+    s.call("batch", arguments, &CallAs::default()).unwrap()
+}
+
+/// `case`'s short reply and its whole one, each in a session of its own, the short one held to
+/// the whole; both left the deck the same.
+fn both(name: &str, case: &Value) -> (Value, Value) {
+    let (one, other) = (session(), session());
+    let (short, whole) = (batch(&one, case, false), batch(&other, case, true));
+    let saved = |s: &HostSession| s.save(&DocId::parse("d1").unwrap()).unwrap().data;
+    assert!(saved(&one) == saved(&other), "{name}: the decks differ");
+    let (short, whole) = (Value::Object(short.to_json()), Value::Object(whole.to_json()));
+    held(name, &short, &whole);
+    (short, whole)
+}
+
+fn list<'v>(value: &'v Value, key: &str) -> &'v [Value] {
+    value.get(key).and_then(Value::as_array).map_or(&[], Vec::as_slice)
+}
+
+/// Whether `short` says nothing `whole` does not: each of its fields there with the same value, or
+/// with one it is part of; at the `top`, or one of its own.
+fn part(short: &Value, whole: &Value, top: bool) -> bool {
+    match (short, whole) {
+        (Value::Object(short), Value::Object(whole)) => short.iter().all(|(key, value)| match whole.get(key) {
+            Some(said) => part(value, said, false),
+            None => top && OWN.contains(&key.as_str()),
+        }),
+        (Value::Array(short), Value::Array(whole)) => {
+            short.len() == whole.len() && short.iter().zip(whole).all(|(a, b)| part(a, b, false))
+        }
+        _ => short == whole,
+    }
+}
+
+/// The batch `name`'s reply `short` leaves out of `whole` only what it may.
+fn held(name: &str, short: &Value, whole: &Value) {
+    if short.get("data").is_none_or(|data| *data == whole["data"]) {
+        assert_eq!(short, whole, "{name}: no op has a short form");
+        return;
+    }
+    let said = |value: &Value| match value {
+        Value::Array(items) if items.is_empty() => Value::Null,
+        Value::Object(fields) if fields.is_empty() => Value::Null,
+        value => value.clone(),
+    };
+    for key in [
+        "ok", "doc", "version", "renamed", "warnings", "checks", "refs", "datasets",
+    ] {
+        assert_eq!(said(&short[key]), said(&whole[key]), "{name}: {key}");
+    }
+    let (told, all) = (&short["data"], &whole["data"]);
+    for key in ["applied", "failed", "not_run"] {
+        assert_eq!(told.get(key), all.get(key), "{name}: {key}");
+    }
+    // each new id once: by its ref, in `created`, or by the page it is on
+    let refs = whole
+        .get("refs")
+        .and_then(Value::as_object)
+        .cloned()
+        .unwrap_or_default();
+    let mut ids: Vec<&Value> = list(short, "created").iter().chain(refs.values()).collect();
+    for page in list(told, "ops").iter().flat_map(|op| list(&op["data"], "pages")) {
+        // (a ref names the first page's)
+        ids.extend((!refs.values().any(|id| *id == page["table"])).then_some(&page["table"]));
+        ids.extend(list(whole, "created").iter().filter(|id| **id == page["slide"]));
+    }
+    let mut made: Vec<&Value> = list(whole, "created").iter().collect();
+    made.sort_by_key(|id| id.to_string());
+    ids.sort_by_key(|id| id.to_string());
+    assert_eq!(ids, made, "{name}: the new ids");
+    for key in ["changed", "removed"] {
+        assert!(
+            list(short, key).iter().all(|id| list(whole, key).contains(id)),
+            "{name}: {key}"
+        );
+    }
+    let mut entries: BTreeMap<u64, &Value> = list(told, "ops")
+        .iter()
+        .map(|e| (e["op"].as_u64().unwrap(), e))
+        .collect();
+    for outcome in list(all, "ops") {
+        let failed = outcome.get("error").is_some();
+        let same = list(told, "unchanged").contains(&outcome["op"]);
+        assert!(!(failed && same), "{name}: {outcome}");
+        match entries.remove(&outcome["op"].as_u64().unwrap()) {
+            None => assert!(!failed, "{name}: left out {outcome}"),
+            Some(entry) if failed || entry.get("tool").is_some() => assert_eq!(entry, outcome, "{name}"),
+            Some(entry) => {
+                let empty = json!({});
+                let (news, answer) = (
+                    entry.get("data").unwrap_or(&empty),
+                    outcome.get("data").unwrap_or(&empty),
+                );
+                assert!(part(news, answer, true), "{name}: {entry} of {outcome}");
+                assert!(entry
+                    .get("unchanged")
+                    .is_none_or(|kept| Some(kept) == outcome.get("unchanged")));
+                assert!(
+                    entry.as_object().unwrap().len() > 1,
+                    "{name}: an entry with nothing in it: {entry}"
+                );
+            }
+        }
+    }
+    assert!(entries.is_empty(), "{name}: {entries:?}");
 }
 
 #[test]
 fn a_batchs_whole_reply_is_as_it_was() {
     let write = std::env::var_os("BATCH_REPLIES_WRITE").is_some();
-    for (name, arguments) in batches() {
-        let reply = text(&session(), arguments);
+    for (name, case) in read("batches").as_object().unwrap() {
+        let reply = batch(&session(), case, true).to_text(None);
         if write {
             let read: Value = serde_json::from_str(&reply).unwrap();
-            std::fs::create_dir_all(recorded(name).parent().unwrap()).unwrap();
-            std::fs::write(
-                recorded(name),
-                format!("{}\n", serde_json::to_string_pretty(&read).unwrap()),
-            )
-            .unwrap();
+            std::fs::write(file(name), format!("{read:#}\n")).unwrap();
         }
-        let kept: Value = serde_json::from_str(&std::fs::read_to_string(recorded(name)).unwrap()).unwrap();
-        let kept = kept.to_string();
+        let kept = read(name).to_string();
         let same = reply.chars().zip(kept.chars()).take_while(|(a, b)| a == b).count();
         let near = |text: &str| -> String { text.chars().skip(same.saturating_sub(60)).take(160).collect() };
         assert!(
@@ -359,5 +259,27 @@ fn a_batchs_whole_reply_is_as_it_was() {
             near(&reply),
             near(&kept)
         );
+    }
+}
+
+#[test]
+fn a_short_reply_leaves_out_only_what_it_may() {
+    for (name, case) in read("batches").as_object().unwrap() {
+        both(name, case);
+    }
+}
+
+/// `short.json`: what each batch says, its data and the ids it created, changed and removed.
+#[test]
+fn a_short_reply_tells_what_its_calls_do_not_say() {
+    for (name, case) in read("short").as_object().unwrap() {
+        let (short, _) = both(name, case);
+        let mut says = short["data"].clone();
+        for key in ["created", "changed", "removed"] {
+            if let Some(ids) = short.get(key) {
+                says[key] = ids.clone();
+            }
+        }
+        assert_eq!(says, case["says"], "{name}: {short}");
     }
 }
