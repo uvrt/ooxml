@@ -124,6 +124,9 @@ fn a_slide_is_named_as_0_1_reads_it() {
 /// summary, data and warnings with the slide part it left, or its refusal (recorded by
 /// ph4-t2/t3/ref/ref_measure.py).
 const MEASURED: &str = include_str!("measure-0.1.json");
+/// The widths among them that are others with letters of whole eighths of a point (decision
+/// text-eighths-2026-12-29), by case and place in the reply: a fifth of a point at most.
+const EIGHTHS: &str = include_str!("measure-eighths.json");
 
 /// `case` of 0.1's as it is answered now: a word too wide for its box is broken over the lines
 /// PowerPoint breaks it over, where 0.1 counted one and let it run past the edge (decision
@@ -154,6 +157,19 @@ fn by_decision(mut case: Value) -> Value {
             case["slide"] = json!(slide.replace("cy=\"2541031\"", "cy=\"2543710\""));
         }
         _ => {}
+    }
+    let eighths: Value = serde_json::from_str(EIGHTHS).unwrap();
+    for (place, width) in eighths[case["case"].as_str().unwrap()]
+        .as_object()
+        .into_iter()
+        .flatten()
+    {
+        let was = case.pointer_mut(place).unwrap();
+        assert!(
+            (was.as_f64().unwrap() - width.as_f64().unwrap()).abs() < 0.205,
+            "{place}"
+        );
+        *was = width.clone();
     }
     case
 }

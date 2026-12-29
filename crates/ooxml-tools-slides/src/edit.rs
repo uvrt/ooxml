@@ -105,6 +105,9 @@ pub struct Working {
     /// for each of them again and again ([`Working::index`]).
     indexed: Option<(Arc<ooxml_xml::Element>, Arc<ShapeIndex>)>,
     told: Vec<Told>,
+    /// The new icons, by part and local id, that their cells put in their places once the edit is done
+    /// ([`Working::leaves_to_cell`]).
+    left_to_cells: BTreeSet<(String, String)>,
 }
 
 /// What an edit read, which its commit depends on.
@@ -214,6 +217,7 @@ impl Working {
             last: Mutex::new(None),
             indexed: None,
             told: Vec::new(),
+            left_to_cells: BTreeSet::new(),
         }
     }
 

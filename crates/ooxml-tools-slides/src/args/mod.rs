@@ -32,7 +32,7 @@ pub use add_shape::{AddShape, AddShapeItem, AddShapePreset};
 pub use add_slide::AddSlide;
 pub use add_svg::{AddSvg, AddSvgText};
 pub use add_table::AddTable;
-pub use arrange::{Arrange, ArrangeAction, ArrangeAxis, ArrangeEdge, ArrangeTo, ArrangeWithin};
+pub use arrange::{Arrange, ArrangeAction, ArrangeAxis, ArrangeEdge, ArrangeWithin};
 pub use comments::{Comments, CommentsAction, CommentsItem};
 pub use common::{
     Adjustment, AdjustmentUnit, Align, Anchor, Arrowhead, Autofit, Bounds, Bullet, Dash, End, Insets, Line, Paragraph,

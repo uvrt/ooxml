@@ -14,6 +14,7 @@ mod heads;
 mod kept;
 mod media;
 mod numbering;
+mod related;
 mod stand_ins;
 mod stretch;
 mod style_use;
@@ -171,7 +172,17 @@ impl<'t, 's> EditSink<'t, 's> {
             },
             _ => change,
         };
-        self.tx.write(change).map_err(EditError::from)
+        let put = match &change {
+            Change::Put { part, .. } | Change::Bytes { part, .. } => Some(Arc::clone(part)),
+            _ => None,
+        };
+        self.tx.write(change).map_err(EditError::from)?;
+        if let Some(part) = put {
+            for key in related::related(self.base().package(), self.doc().package(), &part)? {
+                self.tx.read(key);
+            }
+        }
+        Ok(())
     }
 
     /// `count` new ids of `seed`: stand-ins, the values this version gives, drawn again

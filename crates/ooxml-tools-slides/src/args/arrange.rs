@@ -1,5 +1,5 @@
 //! Owns: `ppt_arrange`'s definition (pptx-agent 0.1.27's; `move` and `count`: decision
-//! one-change-many-shapes-2026-12-23).
+//! one-change-many-shapes-2026-12-23; a cell or a row as `to`: align-to-cell-2026-12-29).
 //!
 //! Must not: hold a handler.
 
@@ -33,14 +33,6 @@ pub enum ArrangeEdge {
     Top,
     Middle,
     Bottom,
-}
-
-#[allow(missing_docs)]
-#[derive(ArgEnum, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ArrangeTo {
-    Shapes,
-    Slide,
-    ContentArea,
 }
 
 #[allow(missing_docs)]
@@ -87,8 +79,9 @@ pub struct Arrange {
     pub ref_: Option<String>,
     /// align.
     pub edge: Option<ArrangeEdge>,
-    /// align: to the targets' bounds (default), slide or content area.
-    pub to: Option<ArrangeTo>,
+    /// align: shapes (their bounds, default), slide, content_area, or a table's cell or row, $t/cell2,0 or $t/row2: in its middle without edge; the shape then moves with its cell.
+    #[arg(refs)]
+    pub to: Option<String>,
     /// distribute.
     pub axis: Option<ArrangeAxis>,
     /// distribute: between the outermost targets (default) or across the content area.

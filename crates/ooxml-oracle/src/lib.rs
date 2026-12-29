@@ -43,6 +43,7 @@ cfg_select! {
         pub mod slides_diagram_geometry;
         pub mod slides_diagrams;
         pub mod slides_faces;
+        mod slides_letters;
         pub mod slides_model;
         pub mod slides_svg;
         pub mod slides_text;

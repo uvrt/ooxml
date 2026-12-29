@@ -229,7 +229,7 @@ fn check_sees_the_text_that_is_drawn() {
     }
 }
 
-/// Text past the edge of the 720 pt wide slide: 503 pt long in its own cut, 530 in the regular.
+/// Text past the edge of the 720 pt wide slide: 503.6 pt long in its own cut, 530 in the regular.
 #[test]
 fn text_past_the_slides_edge_is_off_slide() {
     let name = "Open Sans Medium";
@@ -243,8 +243,8 @@ fn text_past_the_slides_edge_is_off_slide() {
         let by = |found: &Value| found[0]["past"].as_f64().unwrap().round();
         // out of its box to the right, to the left, and (centred) past the left edge
         for (align, x, expected) in [
-            ("l", 300, (83.0, 110.0)),
-            ("r", 100, (103.0, 130.0)),
+            ("l", 300, (84.0, 110.0)),
+            ("r", 100, (104.0, 130.0)),
             ("ctr", 60, (42.0, 55.0)),
         ] {
             let found = one([x, 20, 300, 30], "none", align);
