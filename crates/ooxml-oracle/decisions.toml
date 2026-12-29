@@ -171,6 +171,10 @@ id = "contrast-over-pictures-2026-12-23"
 reason = "a deck's check and render facts hold text over a PNG or JPEG picture to the picture's colours behind it (an estimate, `sampled`), and list text whose background cannot be told under contrast_unknown, counted apart; 0.1 listed it in contrast with behind unknown and counted it below the ratio, and its contrast_note said so; production round 74, request 6, main's approval of the plan"
 
 [[decision]]
+id = "contrast-symbols-2026-12-29"
+reason = "a deck's contrast holds a run of symbols alone (a character of a symbol face, an arrow, a shape, a dingbat, a bullet typed as text) to 3:1, WCAG 1.4.11's ratio for a graphic, or to the ratio asked where that is lower; its entry names the symbol (symbol, as) and the words beside it (beside; none where the symbol is all its shape or cell holds), and one symbol in one colour on one ground is one entry a slide (more); an emoji, drawn in its own colours, is not weighed. A text's entry quotes the words drawn in its colour, where 0.1 quoted the first words of the shape whatever their colour; round 84, lane texts, main's ruling"
+
+[[decision]]
 id = "contrast-table-cells-2026-12-26"
 reason = "a deck's check with contrast, and a render's facts, hold a table cell's text to what is drawn behind it: the cell's fill, else its table style's (banding, header, first and last row and column), then the table's background, then what is beneath the table; one entry a cell (256.7/cell1,0), a cell filled with a picture under contrast_unknown. 0.1 left cells out and said nothing of them; round 80, lane contrast, main's ruling"
 

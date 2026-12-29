@@ -35,7 +35,9 @@
 //!   ([`alike`]); a chart that is not laid out and a diagram without a stored drawing are one
 //!   entry each among those not measured.
 //!
-//! One entry per shape or cell, its worst run. Text whose background cannot be told is not among
+//! One entry per shape or cell for its words, its worst run, quoting the words drawn as that run;
+//! and one for each of its symbols ([`symbols`]: a run of symbols alone is a graphic, held to
+//! 3:1), a slide's alike ones one entry. Text whose background cannot be told is not among
 //! the measured: it is listed and counted apart (`contrast_unknown`).
 //! Left out: what a chart's layout does not draw (a data table, a second pair's axis titles), a
 //! text colour's own transparency.
@@ -46,6 +48,8 @@ mod alike;
 mod charts;
 pub(crate) mod covers;
 mod diagrams;
+mod entry;
+pub(crate) mod symbols;
 mod tables;
 mod templates;
 
@@ -71,9 +75,11 @@ use serde_json::{Map, Value};
 use std::cell::{Cell as Flag, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
+use symbols::{is_words, reads, words_of, Marks, Reads};
 use templates::Templates;
 
 pub(crate) use alike::Scope;
+pub(crate) use entry::{quoted, Contrast};
 
 /// The texts listed per slide, lowest first; `contrast_left_out` counts the rest.
 const PER_SLIDE: usize = 12;
@@ -100,8 +106,6 @@ behind these or move the labels. No tool colours a diagram's text";
 const UNKNOWN_NOTE: &str = "contrast_unknown: not measured, not known to be low: over names a chart, \
 table, diagram or picture that cannot be sampled; look at the render, or give the text's shape a fill";
 
-/// Words of the shape's text an entry quotes.
-const WORDS: usize = 8;
 /// A line's height in its text's size, for the size of the cells text over a picture is cut in.
 const LINE: f64 = 1.2;
 /// One cell in this many is left out, the worst first.
@@ -115,115 +119,6 @@ const SLIDE_BASE: &str = "#FFFFFF";
 
 /// A colour that may be drawn, `#RRGGBB`, with its opacity.
 pub(crate) type Candidate = (String, f64);
-
-/// One shape's or cell's text at its least contrast.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub(crate) struct Contrast {
-    pub shape: String,
-    /// All its words.
-    pub text: String,
-    pub colour: String,
-    pub behind: String,
-    pub ratio: Option<f64>,
-    pub source: String,
-    pub over: String,
-    pub large: bool,
-    /// The cells below the threshold and the cells there are, for text over a picture.
-    pub sampled: Option<(usize, usize)>,
-    /// A chart's text: which it is (`label:0/2`).
-    pub part: String,
-    /// A chart's or a diagram's text: what it is alike others by.
-    pub scope: Option<Scope>,
-    /// How many alike ones it stands for, and how many texts their part has.
-    pub count: usize,
-    pub of: usize,
-    /// The call that makes it read.
-    pub fix: Option<Value>,
-    /// Whether it stands for all the text of a chart or a diagram that is not measured.
-    pub whole: bool,
-}
-
-impl Contrast {
-    /// The text of the chart or diagram (`what`) at `address`, none of it measured.
-    pub fn unmeasured(address: String, what: &str) -> Contrast {
-        Contrast {
-            shape: address,
-            text: format!("the {what}'s own text"),
-            behind: UNKNOWN.to_owned(),
-            over: what.to_owned(),
-            whole: true,
-            ..Contrast::default()
-        }
-    }
-
-    /// Whether `other`, of the same chart or diagram, is as hard to read for the same reason.
-    pub fn alike(&self, other: &Contrast) -> bool {
-        self.scope == other.scope
-            && self.colour == other.colour
-            && self.behind == other.behind
-            && self.over == other.over
-            && self.large == other.large
-            && self.ratio == other.ratio
-    }
-
-    /// Whether `other` is this text, as hard to read for the same reason (of a chart's or a
-    /// diagram's, whatever it says now).
-    pub fn same(&self, other: &Contrast) -> bool {
-        if self.scope.is_some() || other.scope.is_some() {
-            return self.shape == other.shape && self.alike(other);
-        }
-        let what = |c: &Contrast| (c.ratio, c.large, c.ratio.is_none().then(|| c.over.clone()));
-        self.shape == other.shape
-            && self.text == other.text
-            && self.colour == other.colour
-            && self.behind == other.behind
-            && what(self) == what(other)
-    }
-
-    pub fn to_json(&self) -> Map<String, Value> {
-        let mut out = Map::new();
-        out.insert("shape".into(), Value::from(self.shape.clone()));
-        if !self.part.is_empty() {
-            out.insert("part".into(), Value::from(self.part.clone()));
-        }
-        if self.of > 1 {
-            out.insert("count".into(), Value::from(self.count));
-        }
-        if self.of > self.count {
-            out.insert("of".into(), Value::from(self.of));
-        }
-        out.insert("text".into(), Value::from(quoted(&self.text)));
-        // (a chart or diagram that is not measured has no one colour)
-        if !self.colour.is_empty() {
-            out.insert("color".into(), Value::from(self.colour.clone()));
-        }
-        out.insert("behind".into(), Value::from(self.behind.clone()));
-        if let Some(ratio) = self.ratio {
-            out.insert("ratio".into(), Value::from(ratio));
-        }
-        if !self.source.is_empty() {
-            out.insert("source".into(), Value::from(self.source.clone()));
-        }
-        out.insert("over".into(), Value::from(self.over.clone()));
-        if self.large {
-            out.insert("large".into(), Value::from(true));
-        }
-        if let Some((below, all)) = self.sampled {
-            out.insert("sampled".into(), Value::from(format!("{below} of {all} cells below")));
-        }
-        if let Some(fix) = &self.fix {
-            out.insert("fix".into(), fix.clone());
-        }
-        out
-    }
-}
-
-/// The first [`WORDS`] words of `text`.
-pub(crate) fn quoted(text: &str) -> String {
-    let mut words = text.split_whitespace();
-    let first = words.by_ref().take(WORDS).collect::<Vec<_>>().join(" ");
-    first + if words.next().is_some() { "…" } else { "" }
-}
 
 /// `check`'s `contrast` of slides `ids`: each slide's text below `minimum`, lowest first, at
 /// most [`PER_SLIDE`] a slide (`contrast_left_out` the rest), with the note when any is
@@ -244,19 +139,25 @@ pub(crate) fn contrast_json(
     let weigher = Weigher::new(call.deck, call.measuring(), minimum, call.checking.pictures, cancel);
     let (mut measured, mut unknown) = (Listed::default(), Listed::default());
     let (mut sampled, mut charted) = (false, false);
+    let mut graphics: Vec<Contrast> = Vec::new();
     let mut labels = chart_labels::Told::default();
     for entry in ids.iter().filter_map(|id| call.deck.slide(*id)) {
-        let found = weigher.slide(entry);
+        let mut found = weigher.slide(entry);
+        found.measured = symbols::grouped(found.measured);
+        found.unknown = symbols::grouped(found.unknown);
         super::stopped(cancel, "check")?;
         labels.add(&found.labels, chart_labels::slide_size(call.deck));
         sampled |= found.measured.iter().take(PER_SLIDE).any(|c| c.sampled.is_some());
         charted |= found.measured.iter().take(PER_SLIDE).any(|c| c.scope.is_some());
+        let listed = found.measured.iter().take(PER_SLIDE);
+        graphics.extend(listed.filter(|c| c.symbol.is_some()).cloned());
         measured.add(&found.measured, PER_SLIDE);
         unknown.add(&found.unknown, UNKNOWN_PER_SLIDE);
     }
     let note = format!(
-        "{NOTE}{}{}{}",
+        "{NOTE}{}{}{}{}",
         minimum.large_said(),
+        symbols::note(&graphics, minimum),
         if sampled { SAMPLED } else { "" },
         if charted { CHARTED } else { "" }
     );
@@ -475,7 +376,7 @@ impl<'d> Weigher<'d> {
                             _ => None,
                         };
                         let low = low.unwrap_or_else(|| vec![Contrast::unmeasured(address.clone(), graphic)]);
-                        low.into_iter().for_each(|contrast| found.add(Some(contrast)));
+                        found.add(low);
                     }
                 }
                 _ => {}
@@ -499,9 +400,10 @@ impl<'d> Weigher<'d> {
         )
     }
 
-    /// `text`'s worst run against what is behind it: its own, then what is `beneath` it, then the
-    /// `background`; `None` where every run reads.
-    fn weigh(&self, text: &Text<'_>, beneath: &[Layered], background: &Beneath) -> Option<Contrast> {
+    /// `text`'s worst run of words against what is behind it, and each of its symbols that is hard
+    /// to see: its own, then what is `beneath` it, then the `background`; none where every run
+    /// reads.
+    fn weigh(&self, text: &Text<'_>, beneath: &[Layered], background: &Beneath) -> Vec<Contrast> {
         let (cut, pictured) = (OnceCell::new(), Flag::new(false));
         let look_at = |picture: &Placed| {
             let cells = cut.get_or_init(|| {
@@ -530,24 +432,28 @@ impl<'d> Weigher<'d> {
         };
         let (under, over) = behind(&weighed, &look_at);
         let mut worst: Option<((f64, u8), Contrast)> = None;
-        for run in text.runs.iter().filter(|r| r.weight > 0) {
+        let mut marks = Marks::default();
+        for (at, run) in text.runs.iter().enumerate().filter(|(_, r)| r.weight > 0) {
             let Some((colour, source)) = &run.colour else {
                 continue;
             };
             let size = drawn_size(run, text.scale);
-            let Some(held) = held(&under, &over, colour, self.minimum.held_to(size, run.bold)) else {
+            let what = reads(run);
+            let threshold = match what {
+                Reads::Emoji => continue,
+                Reads::Symbols => self.minimum.graphic(),
+                Reads::Words => self.minimum.held_to(size, run.bold),
+            };
+            let Some(held) = held(&under, &over, colour, threshold) else {
                 continue;
             };
             let key = held.rank;
-            if worst
-                .as_ref()
-                .is_some_and(|(held, _)| key.0 > held.0 || (key.0 == held.0 && key.1 >= held.1))
-            {
+            let least = worst.as_ref().map(|(least, _)| *least);
+            if what == Reads::Words && least.is_some_and(|l| key.0 > l.0 || (key.0 == l.0 && key.1 >= l.1)) {
                 continue;
             }
             let found = Contrast {
                 shape: text.address.clone(),
-                text: text.words.clone(),
                 colour: colour.clone(),
                 behind: held.behind.to_owned(),
                 ratio: held.ratio,
@@ -557,15 +463,37 @@ impl<'d> Weigher<'d> {
                 sampled: held.sampled.filter(|_| pictured.get()),
                 ..Contrast::default()
             };
-            worst = Some((key, found));
+            if what == Reads::Symbols {
+                marks.add(&text.runs, at, found);
+            } else {
+                worst = Some((key, found));
+            }
         }
-        worst.map(|(_, found)| found)
+        let words = worst.map(|(_, found)| Contrast {
+            text: Self::drawn_as(text, &found),
+            ..found
+        });
+        marks.with(words)
+    }
+
+    /// The words of `text` drawn as `found`, its worst run: in its colour, large or not as it is;
+    /// where all of it is, or none is measured, the text as its shape or cell gives it.
+    fn drawn_as(text: &Text<'_>, found: &Contrast) -> String {
+        let so = |run: &Drawn<'_>| {
+            let colour = run.colour.as_ref().map(|(colour, _)| colour);
+            let large = ooxml_colour::wcag::is_large(drawn_size(run, text.scale), run.bold);
+            is_words(run) && colour == Some(&found.colour) && large == found.large
+        };
+        if found.ratio.is_none() || text.runs.iter().filter(|r| r.weight > 0).all(so) {
+            return text.words.clone();
+        }
+        words_of(&text.runs, so)
     }
 }
 
 impl Found {
-    fn add(&mut self, contrast: Option<Contrast>) {
-        if let Some(contrast) = contrast {
+    fn add(&mut self, low: Vec<Contrast>) {
+        for contrast in low {
             let kind = if contrast.ratio.is_some() {
                 &mut self.measured
             } else {
@@ -578,11 +506,11 @@ impl Found {
 
 /// The words of `shape`, drawn as `element`, with its runs and its stored autofit scale, given to
 /// `weigh`; nothing where it holds no word.
-fn shape_text<'t>(
-    shape: &Shape<'t>,
+fn shape_text(
+    shape: &Shape<'_>,
     element: Option<&Element>,
     context: &SheetContext<'_>,
-    weigh: &mut dyn FnMut(String, Vec<Drawn<'t>>, f64),
+    weigh: &mut dyn FnMut(String, Vec<Drawn<'_>>, f64),
 ) {
     let words = shape.text();
     if words.trim().is_empty() {
