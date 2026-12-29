@@ -1,5 +1,5 @@
 //! Owns: `ppt_edit_table`'s definition (pptx-agent 0.1.27's, with a cell's `symbol`: decision
-//! symbol-write-2026-12-15).
+//! symbol-write-2026-12-15; and `fit_rows` to an `end`, over `targets`: table-end-2026-12-29).
 //!
 //! Must not: hold a handler.
 
@@ -105,7 +105,10 @@ pub struct EditTable {
     pub doc: String,
     /// The table, e.g. 256.7 or $ref.
     #[arg(refs)]
-    pub target: String,
+    pub target: Option<String>,
+    /// fit_rows: tables side by side that get the same rows and text size.
+    #[arg(refs)]
+    pub targets: Option<Vec<String>>,
     /// What to do.
     pub action: EditTableAction,
     /// set_cells: the cells.
@@ -132,6 +135,9 @@ pub struct EditTable {
     pub sizes: Option<Vec<f64>>,
     /// set_cells: also fit the written rows to their text; the table is then not returned.
     pub fit_rows: Option<bool>,
+    /// fit_rows: y where the last row ends. Rows share the room; text gets smaller if it must, never larger.
+    #[arg(minimum = 0, maximum = 10000, alias = "bottom")]
+    pub end: Option<f64>,
     /// format_cells, set_heights, fit_rows: rows from 0. Default all.
     #[arg(minimum = 0, maximum = 10000)]
     pub rows: Option<Vec<i64>>,

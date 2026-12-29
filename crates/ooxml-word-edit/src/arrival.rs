@@ -231,7 +231,12 @@ impl Arrival {
         theirs: &WordDoc,
     ) -> bool {
         conditions.iter().any(|condition| {
-            self.parts.iter().flat_map(|p| p.keys.iter()).any(|key| {
+            // (what is merged entry by entry, ours kept, answers no condition: `touches`)
+            let weighed = self
+                .parts
+                .iter()
+                .filter(|p| !matches!(p.how, How::Rels(..) | How::Types(..)));
+            weighed.flat_map(|p| p.keys.iter()).any(|key| {
                 matches!(key, Key::Block { .. } | Key::Part(_))
                     && (condition.depends(base, key) || condition.depends(theirs, key))
             })
