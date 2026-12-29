@@ -132,10 +132,7 @@ impl<P: ChartParts> InsertChart<P> {
         if let Some(made) = related {
             put_from(sink, &made, &rels_for(&chart))?;
         }
-        let (made, rid) = crate::new_part::add_internal(sink.doc().package(), part, &chart, CHART_RELATIONSHIP)?;
-        if let Some(made) = made {
-            put_from(sink, &made, &rels_for(part))?;
-        }
+        let rid = sink.relate_part(part, &chart, CHART_RELATIONSHIP)?;
         Ok((chart, rid))
     }
 
