@@ -8,17 +8,14 @@ use ooxml_slides::{Deck, SlideEntry, Template};
 use ooxml_slides_layout::resolve::Layer;
 use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
-use std::rc::Rc;
 
-/// The local ids of a part's members, by index path.
-type Locals = HashMap<Vec<usize>, String>;
-
-/// A deck's layouts and masters with their members' ids, each read the first time it is asked for.
+/// A deck's layouts and masters with their members' addresses, each read the first time it is asked for.
 pub(crate) struct TemplateIds<'d> {
     deck: &'d Deck,
     /// The layouts, then the masters.
     listed: OnceCell<[Vec<Template>; 2]>,
-    locals: RefCell<HashMap<String, Rc<Locals>>>,
+    /// By part, each member's by its index path.
+    addresses: RefCell<HashMap<String, HashMap<Vec<usize>, String>>>,
 }
 
 impl<'d> TemplateIds<'d> {
@@ -26,7 +23,7 @@ impl<'d> TemplateIds<'d> {
         TemplateIds {
             deck,
             listed: OnceCell::new(),
-            locals: RefCell::default(),
+            addresses: RefCell::default(),
         }
     }
 
@@ -49,17 +46,11 @@ impl<'d> TemplateIds<'d> {
     /// The address of the member at index `path` of the layout or master of the slide `entry`.
     pub fn address(&self, entry: &SlideEntry, layer: Layer, path: &[usize]) -> Option<String> {
         let of = self.of(entry, layer)?;
-        Some(format!("{}.{}", of.key, self.locals(&of.part).get(path)?))
-    }
-
-    fn locals(&self, part: &str) -> Rc<Locals> {
-        let read = || {
-            let sheet = Sheet::of(self.deck, part).ok()?;
-            let shapes = sheet.shapes().into_iter();
-            Some(shapes.filter_map(|s| Some((s.path.clone(), s.local?))).collect())
-        };
-        let mut kept = self.locals.borrow_mut();
-        let locals = kept.entry(part.to_owned());
-        Rc::clone(locals.or_insert_with(|| Rc::new(read().unwrap_or_default())))
+        let mut kept = self.addresses.borrow_mut();
+        let read = || Sheet::of(self.deck, &of.part).map(|sheet| sheet.addresses(&of.key));
+        let addresses = kept
+            .entry(of.part.clone())
+            .or_insert_with(|| read().unwrap_or_default());
+        addresses.get(path).cloned()
     }
 }

@@ -9,6 +9,7 @@
 //! Not told, for nobody sees it or it is meant:
 //! - letters off the slide, behind what the template draws in front of them, or hardly unlike what is
 //!   behind them ([`EDGE_SEEN`]), and those a shape further back covers already (a label on a card);
+//! - a fill that leaves them to be read ([`VEIL`]);
 //! - a picture or a fill over the whole text that is the ground of that part of the slide
 //!   ([`is_ground`]);
 //! - a placeholder where the template itself puts it over the text, but for its letters;
@@ -19,8 +20,8 @@
 use super::meet::area_in;
 use super::past::GROUND;
 use super::{
-    along, around, colours, holds, letters_at, meets, rows, seen_on, shows, through, Form, Forms, Letters, Row,
-    CAPITALS, EDGE_SEEN, GAP, LINE_SEEN, REACH,
+    along, around, colours, holds, letters_at, meets, rows, seen_on, through, Form, Forms, Letters, Row, CAPITALS,
+    EDGE_SEEN, GAP, LINE_SEEN, REACH,
 };
 use crate::checks::{Overlap, CROSSING};
 use crate::fit::{Fitting, TextFit};
@@ -46,6 +47,8 @@ const LARGE: f64 = 0.05;
 const PART: f64 = 0.25;
 /// How far from the slide's edge, as a part of its width or height, a shape still reaches it.
 const EDGE: f64 = 0.02;
+/// A fill less opaque than this leaves the letters under it to be read.
+const VEIL: f64 = 0.5;
 /// The most squares a line of letters is cut in along a side ([`area_in`]).
 const SQUARES: f64 = 400.0;
 
@@ -198,6 +201,11 @@ fn leaves<'e>(elements: &'e [Element], out: &mut Vec<&'e Element>) {
     }
 }
 
+/// Whether a fill of `colours` (`None`: a picture's or a pattern's) is over the letters under it.
+fn is_over(colours: Option<&[ResolvedColour]>) -> bool {
+    colours.is_none_or(|all| all.iter().any(|c| c.alpha >= VEIL))
+}
+
 fn corners_of((left, top, right, bottom): Rect) -> Vec<Point> {
     vec![(left, top), (right, top), (right, bottom), (left, bottom)]
 }
@@ -223,7 +231,7 @@ fn diagram(look: &DiagramLook, (left, top, right, bottom): Rect) -> Vec<Vec<Vec<
     let shape = |child: &Element| {
         let Kind::Shape(look) = &child.kind else { return None };
         let mut runs = look.text.iter().flat_map(|t| &t.paragraphs).flat_map(|p| &p.runs);
-        let filled = look.fill.as_ref().is_some_and(|p| shows(colours(&p.fill).as_deref()));
+        let filled = look.fill.as_ref().is_some_and(|p| is_over(colours(&p.fill).as_deref()));
         let shown = filled || runs.any(|run| !run.text.trim().is_empty());
         let t = &child.transform;
         let (x, y) = (
@@ -407,7 +415,7 @@ impl Forms<'_> {
             _ => {}
         }
         Over {
-            fill: self.form(at),
+            fill: self.form(at).filter(|form| is_over(form.fill.as_deref())),
             areas,
         }
     }

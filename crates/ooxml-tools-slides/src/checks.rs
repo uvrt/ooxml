@@ -361,11 +361,7 @@ fn measure(
     let slack = std::mem::take(&mut report.row_slack);
     let empty = empty_placeholders(&context);
     let sheet = Sheet::of(deck, &entry.part).ok()?;
-    let ids: HashMap<Vec<usize>, String> = sheet
-        .shapes()
-        .into_iter()
-        .filter_map(|s| Some((s.path.clone(), format!("{}.{}", entry.id, s.local?))))
-        .collect();
+    let ids = sheet.addresses(entry.id);
     let covered = covered::of_slide((deck, entry), (&slide, &context), &fitting, &report, &ids);
     let shown = Shown {
         entry,

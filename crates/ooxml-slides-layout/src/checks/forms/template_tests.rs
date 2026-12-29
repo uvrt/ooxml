@@ -66,6 +66,12 @@ fn card(at: At) -> String {
     filled(at, "156082")
 }
 
+/// The card `part` percent opaque.
+fn tint(at: At, part: i64) -> String {
+    let alpha = format!("><a:alpha val=\"{part}000\"/></a:srgbClr></a:solidFill>");
+    card(at).replacen("/></a:solidFill>", &alpha, 1)
+}
+
 fn picture(at: At) -> String {
     format!(
         "<p:pic><p:nvPicPr><p:cNvPr id=\"9\" name=\"p\"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill/><p:spPr>{}\
@@ -271,6 +277,7 @@ fn what_nobody_sees_and_what_is_meant_is_not_told() {
         ("a picture on half of it", on_line(&picture([0, 0, 480, 540]))),
         ("a panel along its side", on_line(&card([0, 0, 288, 540]))),
         ("what stands on such a picture", on_line(&(whole.clone() + &small))),
+        ("a tint it is read through", on_line(&tint([30, 500, 120, 20], 20))),
         ("a picture where the layout has its prompt", made(&photo, &prompt, "")),
         ("a text on its quotation mark", made(&content(&said), &quote, "")),
         (
@@ -292,6 +299,7 @@ fn what_nobody_sees_and_what_is_meant_is_not_told() {
         ("the master's", made(&small, "", &line)),
         ("the layout's panel elsewhere", made(&small, &band(0, "FFFFFF"), &line)),
         ("grey on white", made(&small, &hue("A6A6A6"), "")),
+        ("a panel hardly see-through", on_line(&tint([30, 500, 120, 20], 80))),
         (
             "white on a dark band",
             made(&small, &(band(480, "156082") + &hue("FFFFFF")), ""),

@@ -12,7 +12,6 @@ use ooxml_base::pyfmt::round2;
 use ooxml_slides::{Deck, SlideEntry, EMU_PER_POINT};
 use ooxml_slides_layout::checks::{slide_report_with, Problem};
 use serde_json::{json, Value};
-use std::collections::HashMap;
 
 /// What tells one problem from another: its kind, shape, other shape and detail.
 type Key = (&'static str, String, Option<String>, Option<&'static str>);
@@ -28,15 +27,8 @@ pub fn slide_problems(deck: &Deck, entry: &SlideEntry, measuring: Measuring<'_>)
     let (width, height) = deck.size();
     #[allow(clippy::cast_precision_loss, reason = "a deck's EMU are far below 2^52")]
     let size = (width as f64, height as f64);
-    let ids: HashMap<Vec<usize>, String> = Sheet::of(deck, &entry.part)
-        .map(|sheet| {
-            sheet
-                .shapes()
-                .into_iter()
-                .filter_map(|s| Some((s.path.clone(), format!("{}.{}", entry.id, s.local?))))
-                .collect()
-        })
-        .unwrap_or_default();
+    let ids = Sheet::of(deck, &entry.part).map(|sheet| sheet.addresses(entry.id));
+    let ids = ids.unwrap_or_default();
     let found = measured_slide(deck, entry, measuring, |fitting, slide, context| {
         let report = slide_report_with(fitting, slide, context, size, false);
         let covered = covered::of_slide((deck, entry), (slide, context), fitting, &report, &ids);
