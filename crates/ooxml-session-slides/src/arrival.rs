@@ -42,6 +42,7 @@
 //! Must not: decide which steps are handed back (the store does, by [`Arrival::touches`]), or
 //! refuse a version because of this session's steps: the other editor's version is the truth.
 
+mod brought;
 mod comments;
 mod given;
 pub(crate) mod presentation;
@@ -372,15 +373,9 @@ impl Arrival {
     pub(crate) fn prepare(&mut self, tx: &mut Txn<'_, DeckDoc>, base: &DeckDoc) -> Result<(), Unlanded> {
         let on = base.package();
         let before = tx.doc().clone();
-        let mut landed = given::Landed::default();
         // ours moved out of the way first, the bookkeeping last, merged over the parts as they land
-        for (name, how) in &self.parts {
-            if *how == How::Added {
-                if let Some(to) = self.moved_ours(tx, name)? {
-                    landed.moved.insert(name.clone(), to);
-                }
-            }
-        }
+        let mut landed = self.added_apart(tx)?;
+        let brought = self.made_room(tx, on)?;
         self.comments_apart(tx, on)?;
         let order = [
             How::Removed,
@@ -393,6 +388,9 @@ impl Arrival {
             How::Types,
         ];
         for kind in order {
+            if kind == How::Rels {
+                self.bring(tx, &brought)?;
+            }
             for (name, _) in self.parts.iter().filter(|(_, how)| *how == kind) {
                 let here = tx.doc().package().part(name);
                 let unchanged = matches!((on.part(name), here), (Some(on), Some(here)) if on.same(here));
@@ -415,6 +413,7 @@ impl Arrival {
                         tx.write(DeckChange::AppBase(self.raw.clone()))?;
                         None
                     }
+                    How::Rels if brought.links.contains_key(name) => self.relinked(&brought, name),
                     How::Presentation | How::Rels | How::Types if unchanged || here.is_none() => None,
                     How::Presentation => Some(Merge::Presentation {
                         part: name.clone(),
@@ -447,6 +446,7 @@ impl Arrival {
                 tx.write(change)?;
             }
         }
+        self.declared(tx, &brought)?;
         self.bookkeeping_landed(tx, on, &landed)?;
         self.given_landed(tx, &before, on, &landed)
     }
@@ -567,6 +567,18 @@ impl Arrival {
             }
             _ => Ok(None),
         }
+    }
+
+    /// Each part of ours made since the base under the name of one theirs added moved
+    /// ([`Arrival::moved_ours`]): where to.
+    fn added_apart(&self, tx: &mut Txn<'_, DeckDoc>) -> Result<given::Landed, Unlanded> {
+        let mut landed = given::Landed::default();
+        for (name, _) in self.parts.iter().filter(|(_, how)| *how == How::Added) {
+            if let Some(to) = self.moved_ours(tx, name)? {
+                landed.moved.insert(name.clone(), to);
+            }
+        }
+        Ok(landed)
     }
 
     /// A part of ours made since the base under the name of one theirs added (other bytes),

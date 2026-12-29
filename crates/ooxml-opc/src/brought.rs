@@ -42,9 +42,13 @@ struct Links {
     theirs: Vec<Relationship>,
 }
 
-/// Whether two entries are one link: the same type to the same target.
+/// Entries, each by its relationships part and its id.
+type Entries<'a> = BTreeSet<(&'a str, &'a str)>;
+
+/// Whether two entries are one link: the same type to the same part (however its name is spelt) or address.
 fn same_link(a: &Relationship, b: &Relationship) -> bool {
-    a.rel_type == b.rel_type && a.external == b.external && a.target == b.target
+    let target = |r: &'_ Relationship| r.target_part.as_deref().map_or_else(|| r.target.clone(), normalize);
+    a.rel_type == b.rel_type && a.external == b.external && target(a) == target(b)
 }
 
 /// How often `part`'s content names the relationship `id`.
@@ -80,15 +84,18 @@ pub fn brought(base: &Package, ours: &Package, from: &Package) -> Result<Brought
         return Ok(out);
     }
     // the entries of theirs that stay out, and those that show a file more than the base did
-    let mut left: BTreeSet<(&str, &str)> = BTreeSet::new();
-    let mut again: BTreeSet<(&str, &str)> = BTreeSet::new();
+    let mut left: Entries<'_> = BTreeSet::new();
+    let mut again: Entries<'_> = BTreeSet::new();
     for (rels, l) in &links {
         for e in &l.theirs {
-            let had = l.base.iter().find(|b| same_link(b, e));
-            let more = match had {
-                Some(b) => uses(from, &l.source, &e.id)? > uses(base, &l.source, &b.id)?,
-                None => true,
+            // (a part may have two entries that are one link: their uses count together)
+            let counted = |package: &Package, all: &[Relationship]| {
+                let ids = all.iter().filter(|r| same_link(r, e)).map(|r| &r.id);
+                ids.map(|id| uses(package, &l.source, id))
+                    .sum::<Result<usize, OpcError>>()
             };
+            let had = l.base.iter().any(|b| same_link(b, e));
+            let more = !had || counted(from, &l.theirs)? > counted(base, &l.base)?;
             if more {
                 again.insert((rels, &e.id));
                 if let Some(target) = &e.target_part {
@@ -100,24 +107,7 @@ pub fn brought(base: &Package, ours: &Package, from: &Package) -> Result<Brought
         }
     }
     for (rels, l) in &links {
-        // the base's entries whose id ours gave another link, or whose link they took away, that an edit of
-        // ours uses: ours are entries added here, for the merge
-        let mut own: BTreeSet<&str> = BTreeSet::new();
-        for o in &l.ours {
-            let Some(b) = l.base.iter().find(|b| b.id == o.id) else {
-                continue;
-            };
-            let moved = o
-                .target_part
-                .as_deref()
-                .is_some_and(|t| out.moved.contains_key(&normalize(t)));
-            let given = !same_link(b, o) || (moved && again.contains(&(rels.as_str(), o.id.as_str())));
-            let gone = !l.theirs.iter().any(|t| same_link(t, b));
-            let used = uses(ours, &l.source, &o.id)?;
-            if (given && used > 0) || (gone && used > uses(base, &l.source, &b.id)?) {
-                own.insert(&o.id);
-            }
-        }
+        let own = own_entries(&out, (base, ours), (rels, l), (&left, &again))?;
         let retargeted = |e: &Element| {
             let id = e.attribute(None, "Id").unwrap_or_default();
             let entry = l.theirs.iter().find(|t| t.id == id)?;
@@ -154,6 +144,39 @@ pub fn brought(base: &Package, ours: &Package, from: &Package) -> Result<Brought
         }
     }
     Ok(out)
+}
+
+/// The ids of the base's entries of `l` (the relationships part `rels`) that ours gave another link, or whose
+/// link theirs took away and an edit of ours uses: ours are entries added here, for the merge. `left`, `again`:
+/// the entries of theirs that stay out, and those that show more than the base did.
+fn own_entries<'l>(
+    out: &Brought,
+    (base, ours): (&Package, &Package),
+    (rels, l): (&str, &'l Links),
+    (left, again): (&Entries<'_>, &Entries<'_>),
+) -> Result<BTreeSet<&'l str>, OpcError> {
+    let mut own: BTreeSet<&str> = BTreeSet::new();
+    for o in &l.ours {
+        let Some(b) = l.base.iter().find(|b| b.id == o.id) else {
+            continue;
+        };
+        let moved = o
+            .target_part
+            .as_deref()
+            .is_some_and(|t| out.moved.contains_key(&normalize(t)));
+        let given = !same_link(b, o) || (moved && again.contains(&(rels, o.id.as_str())));
+        let gone = !l.theirs.iter().any(|t| same_link(t, b));
+        let used = uses(ours, &l.source, &o.id)?;
+        // (one no content names, a slide's layout, is ours where the base's stays out)
+        let out = l
+            .theirs
+            .iter()
+            .any(|t| same_link(t, b) && left.contains(&(rels, t.id.as_str())));
+        if (given && (used > 0 || out)) || (gone && used > uses(base, &l.source, &b.id)?) {
+            own.insert(&o.id);
+        }
+    }
+    Ok(own)
 }
 
 /// The relationships parts either side changed since `base` (`here`: the parts ours did), and where ours took a

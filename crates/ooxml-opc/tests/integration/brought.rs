@@ -140,3 +140,38 @@ fn a_file_shown_again_by_an_entry_both_keep_moves_ours() {
     let again = brought(&base, &related(&merged, BODY_RELS, &entries), &theirs).unwrap();
     assert!(again.moved.is_empty() && again.parts.is_empty() && again.links.is_empty());
 }
+
+/// An ordinary edit of a chart here, while theirs changed only the text of the part that shows it and their program wrote
+/// its relationships anew (other ids, the part named from the root): one chart, and nothing moves.
+#[test]
+fn a_chart_edited_here_stays_one_where_theirs_changed_the_text() {
+    let base = base();
+    let ours = with(&with(&base, CHART, "<c edited='1'/>"), BOOK, "an edited workbook");
+    let text = format!(r#"<h xmlns:r="{R}">Other words<c r:id="rId9"/></h>"#);
+    let theirs = related(
+        &with(&base, "word/header1.xml", &text),
+        HEADER_RELS,
+        &[("rId9", "/word/charts/chart1.xml")],
+    );
+    let found = brought(&base, &ours, &theirs).unwrap();
+    assert!(
+        found.moved.is_empty() && found.parts.is_empty() && found.links.is_empty(),
+        "{found:?}"
+    );
+}
+
+/// Two entries of one part to one file, the first used nowhere: theirs shows the file no more than the base did, so the
+/// one edited here stays one.
+#[test]
+fn two_entries_to_one_file_count_as_one() {
+    let twice = [("rId1", "charts/chart1.xml"), ("rId2", "charts/chart1.xml")];
+    let text = |words: &str| format!(r#"<h xmlns:r="{R}">{words}<c r:id="rId2"/></h>"#);
+    let base = related(&with(&base(), "word/header1.xml", &text("")), HEADER_RELS, &twice);
+    let ours = with(&base, CHART, "<c edited='1'/>");
+    let theirs = with(&base, "word/header1.xml", &text("Other words"));
+    let found = brought(&base, &ours, &theirs).unwrap();
+    assert!(
+        found.moved.is_empty() && found.parts.is_empty() && found.links.is_empty(),
+        "{found:?}"
+    );
+}
