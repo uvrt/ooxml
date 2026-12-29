@@ -795,7 +795,7 @@ pub(crate) mod tests {
             let office = ooxml_fonts::testing::repo_office();
             let table = Arc::clone(&office.bundle_faces()["lato"]);
             let embedded = [("wingdings 2".to_owned(), table)].into();
-            let faces = ooxml_fonts::FaceResolver::new(embedded, Arc::clone(office), None);
+            let faces = ooxml_fonts::FaceResolver::new(embedded, Arc::clone(office));
             fonts = SlideFonts::of_faces(&Arc::new(faces), office);
         }
         let options = RenderOptions::at(Clock::from_unix(1_769_850_000));

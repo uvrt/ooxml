@@ -27,9 +27,10 @@ impl HostBuilder {
     }
 
     /// The deck format, next, as [`HostBuilder::deck`], drawing and measuring with the folders
-    /// `dirs` names: its `raster` and `folders` are set when the host is built and decks are
-    /// offered, the folders read through `cache` (once per set of folders while the cache keeps
-    /// it; blocking: their files are read unless the cache keeps them).
+    /// `dirs` names, their faces before the font bundle's: its `raster` is set, and its `office`
+    /// given them, when the host is built and decks are offered, the folders read through
+    /// `cache` (once per set of folders while the cache keeps it; blocking: their files are read
+    /// unless the cache keeps them).
     #[must_use]
     pub fn deck_with_fonts(
         self,
@@ -41,10 +42,10 @@ impl HostBuilder {
         self.format_with(move |plan| {
             format.assets = plan.offers_assets(DocKind::Pptx);
             if plan.offers(DocKind::Pptx) {
-                let fonts = cache.fonts(&dirs);
+                let fonts = cache.fonts(&dirs, &format.office);
                 let raster = SlideRaster::with_fonts(fonts.raster, plan.settings.picture_cache_bytes);
                 format.raster = Some(Arc::new(raster));
-                format.folders = fonts.folders;
+                format.office = fonts.office;
             }
             Arc::new(format)
         })

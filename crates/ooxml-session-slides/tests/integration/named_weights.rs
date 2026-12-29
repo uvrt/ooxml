@@ -7,14 +7,13 @@
 
 use crate::common::{call, session_of, DECK};
 use ooxml_base::Style;
-use ooxml_fonts::testing::{font_folder, repo_office_tables, MadeCut, RepoDisk, REPO_BUNDLE};
-use ooxml_fonts::{FaceResolver, FolderTables};
+use ooxml_fonts::testing::{font_folder, repo_office_with, MadeCut};
+use ooxml_fonts::FaceResolver;
 use ooxml_opc::{Limits, Package};
 use ooxml_session::{CallContext, DocKind, Session};
 use ooxml_session_slides::SlidesFormat;
-use ooxml_slides_render::SlideRaster;
+use ooxml_slides_render::{RasterFonts, SlideRaster};
 use serde_json::{json, Value};
-use std::path::PathBuf;
 use std::sync::Arc;
 
 const TEXT: &str = "The harbour committee reviews the new ferry timetable before the season opens";
@@ -23,9 +22,9 @@ const TEXT: &str = "The harbour committee reviews the new ferry timetable before
 const CUTS: [(&str, u16, u32); 2] = [("Medium", 500, 950), ("ExtraBold", 800, 1050)];
 
 /// A text box: its face, bold, and its left, top, width and height in points.
-type Box = (&'static str, bool, [i64; 4]);
+pub(crate) type Box = (&'static str, bool, [i64; 4]);
 
-fn deck(boxes: &[Box], wrap: &str) -> Arc<[u8]> {
+pub(crate) fn deck(boxes: &[Box], wrap: &str) -> Arc<[u8]> {
     aligned(boxes, wrap, "l")
 }
 
@@ -82,27 +81,24 @@ fn opened(name: &str, held: bool) -> (Session, FaceResolver) {
     .concat();
     let files: Vec<(&str, Vec<u8>)> = files.iter().map(|(n, f)| (n.as_str(), f.clone())).collect();
     let folder = font_folder(name, if held { &files } else { &[] });
-    let tables = Arc::new(FolderTables::application(
-        Arc::new(RepoDisk),
-        std::slice::from_ref(&folder),
-    ));
+    opened_with(&folder)
+}
+
+/// A session with the application's font folder `folder` before the bundle, as a host makes one;
+/// and what answers its face names.
+pub(crate) fn opened_with(folder: &str) -> (Session, FaceResolver) {
+    let office = repo_office_with(&[folder.to_owned()]);
+    let fonts = RasterFonts::merged(&office.folders().unwrap().drawn());
     let format = SlidesFormat {
-        raster: Some(Arc::new(SlideRaster::folders(
-            &[PathBuf::from(REPO_BUNDLE), PathBuf::from(&folder)],
-            false,
-        ))),
-        folders: Some(Arc::clone(&tables)),
-        ..SlidesFormat::new(repo_office_tables())
+        raster: Some(Arc::new(SlideRaster::with_fonts(Arc::new(fonts), 0))),
+        ..SlidesFormat::new(Arc::clone(&office))
     };
-    (
-        session_of(format),
-        FaceResolver::new([].into(), repo_office_tables(), Some(tables)),
-    )
+    (session_of(format), FaceResolver::new([].into(), office))
 }
 
 /// The text's width in points, as laid out: its face's advances (the made-up cuts have no
 /// kerning).
-fn laid_out(faces: &FaceResolver, face: &str, bold: bool) -> f64 {
+pub(crate) fn laid_out(faces: &FaceResolver, face: &str, bold: bool) -> f64 {
     let face = faces.face(face);
     let table = face.table().unwrap();
     let units: u32 = TEXT
@@ -113,7 +109,7 @@ fn laid_out(faces: &FaceResolver, face: &str, bold: bool) -> f64 {
 }
 
 /// The first slide drawn: for each box, the lines of ink in it and the widest's width, points.
-fn drawn(s: &Session, doc: &str, boxes: &[Box]) -> Vec<(usize, f64)> {
+pub(crate) fn drawn(s: &Session, doc: &str, boxes: &[Box]) -> Vec<(usize, f64)> {
     let ask = json!({"doc": doc, "slides": [1], "width": 1600});
     let result = s.call("render", ask, &CallContext::default());
     let png = &result.app.files.first().expect("one image").bytes;

@@ -4,18 +4,21 @@
 //! font folders for Python (`user_font_dirs`, `word_font_folders`, `refresh_font_dirs`,
 //! `FONT_DIRS_ENV`): ooxml-fonts' policy ([`ooxml_fonts::machine`]) handed this process's
 //! environment, its folder walks kept once per process, and the slow-file-system warnings
-//! ([`ooxml_fonts::slowfs`]) said on the `ooxml_core.fonts` logger.
+//! ([`ooxml_fonts::slowfs`]) said on the `ooxml_core.fonts` logger -- as are, once per process,
+//! the application's font files that cannot be used (a warning each) and which of its faces are
+//! used in place of the font package's ([`tell`]).
 //!
 //! Must not: lay out, read a font file beyond the scan, or decide which folders Word searches
 //! (ooxml-fonts does).
 
 use ooxml_fonts::slowfs::{mounts, Mount, SlowChecks};
 use ooxml_fonts::substitutes::WORD_SUBSTITUTES;
-use ooxml_fonts::{Folder, FolderWalks, Location, Machine, Platform, WordFontOptions};
+use ooxml_fonts::{Folder, FolderTables, FolderWalks, Location, Machine, Platform, WordFontOptions};
 use ooxml_word_pages::{DiskFonts, FontSetup};
 use pyo3::prelude::*;
+use std::collections::HashSet;
 use std::path::PathBuf;
-use std::sync::{Arc, LazyLock, OnceLock};
+use std::sync::{Arc, LazyLock, Mutex, OnceLock, PoisonError};
 
 /// A machine's fonts for one set of folders (Word's order) and options, scanned once and
 /// shared by every document laid out with them.
@@ -33,8 +36,9 @@ impl PyWordFonts {
 
 #[pymethods]
 impl PyWordFonts {
-    /// `folders`: `(location, path)` pairs, `location` `"bundle"` for Word's own bundle, else
-    /// `"folder"`; `substitutes`: face (lowercased) -> the face used in its place.
+    /// `folders`: `(location, path)` pairs, `location` `"bundle"` for Word's own bundle,
+    /// `"application"` for a folder the application named, else `"folder"`; `substitutes`: face
+    /// (lowercased) -> the face used in its place.
     ///
     /// # Errors
     /// `ValueError` where the font bundle is missing or is not the ooxml-fonts release this
@@ -51,10 +55,10 @@ impl PyWordFonts {
         let folders: Vec<Folder> = folders
             .into_iter()
             .map(|(location, path)| Folder {
-                location: if location == "bundle" {
-                    Location::WordBundle
-                } else {
-                    Location::Folder
+                location: match location.as_str() {
+                    "bundle" => Location::WordBundle,
+                    "application" => Location::Application,
+                    _ => Location::Folder,
                 },
                 path,
             })
@@ -66,6 +70,9 @@ impl PyWordFonts {
         };
         let office = crate::host::office_tables(py)?;
         let inner = py.detach(|| Arc::new(FontSetup::new(Arc::new(DiskFonts), &folders, options, office)));
+        if let Some(folders) = inner.application() {
+            tell(py, folders)?;
+        }
         Ok(Self { inner })
     }
 
@@ -83,6 +90,32 @@ impl PyWordFonts {
     fn default_substitutes() -> Vec<(&'static str, &'static str)> {
         WORD_SUBSTITUTES.to_vec()
     }
+}
+
+/// What was said of an application's fonts already, each once per process.
+static TOLD: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Mutex::default);
+/// Python's `logging.INFO`.
+const INFO: u8 = 20;
+
+/// Say on the `ooxml_core.fonts` logger, each once per process, which files of an application's
+/// folders cannot be used (warnings), and which of its faces are used in place of the font
+/// package's or an Office table, with their files and versions (information).
+pub(crate) fn tell(py: Python<'_>, folders: &FolderTables) -> PyResult<()> {
+    let new = |line: &String| TOLD.lock().unwrap_or_else(PoisonError::into_inner).insert(line.clone());
+    let logger = py.import("logging")?.call_method1("getLogger", ("ooxml_core.fonts",))?;
+    for file in folders.unusable().into_iter().filter(new) {
+        let line = format!(
+            "the application's font file {file} cannot be used: it is damaged, cut short or no font. \
+             Its faces are left out; the font package's, or an installed copy, are used where there are any"
+        );
+        logger.call_method1("warning", ("%s", line))?;
+    }
+    if logger.call_method1("isEnabledFor", (INFO,))?.extract::<bool>()? {
+        for line in folders.said().into_iter().filter(new) {
+            logger.call_method1("info", ("%s", line))?;
+        }
+    }
+    Ok(())
 }
 
 /// The process's folder walks: every lookup of the machine's folders reuses them while no
@@ -192,11 +225,11 @@ pub fn user_font_dirs(py: Python<'_>, font_dirs: Option<&Bound<'_, PyAny>>) -> P
 }
 
 /// Every folder Word's layout finds faces in on this machine, in Word's order, as
-/// `(location, path)` pairs -- what `WordFonts` takes: the operating system's folders (macOS:
-/// its four, then Word's bundle as `"bundle"`, then Office's cloud-font families; elsewhere
-/// the usual folders with the folders under them), then the application's own
-/// (`user_font_dirs(font_dirs)`) with the folders under them. The walks are kept while no
-/// folder changed.
+/// `(location, path)` pairs -- what `WordFonts` takes: the application's own
+/// (`user_font_dirs(font_dirs)`) with the folders under them, as `"application"`, then the
+/// operating system's folders (macOS: its four, then Word's bundle as `"bundle"`, then Office's
+/// cloud-font families; elsewhere the usual folders with the folders under them). The walks are
+/// kept while no folder changed.
 #[pyfunction]
 #[pyo3(signature = (font_dirs = None))]
 pub fn word_font_folders(py: Python<'_>, font_dirs: Option<&Bound<'_, PyAny>>) -> PyResult<Vec<(String, String)>> {
@@ -206,10 +239,10 @@ pub fn word_font_folders(py: Python<'_>, font_dirs: Option<&Bound<'_, PyAny>>) -
     Ok(folders
         .into_iter()
         .map(|folder| {
-            let location = if folder.location == Location::WordBundle {
-                "bundle"
-            } else {
-                "folder"
+            let location = match folder.location {
+                Location::WordBundle => "bundle",
+                Location::Application => "application",
+                Location::Folder => "folder",
             };
             (location.to_owned(), folder.path)
         })

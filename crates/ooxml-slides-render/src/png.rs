@@ -21,6 +21,7 @@
 
 use crate::SlideSvg;
 use ooxml_base::held::{Charge, DECK_FONTS};
+use ooxml_fonts::DrawnFile;
 use ooxml_opc::Package;
 use ooxml_raster::inline::Metafile;
 use ooxml_raster::srgb::srgb_picture;
@@ -122,9 +123,26 @@ impl RasterFonts {
             // a file that cannot be read is left out, as resvg-py leaves it out
             let _ = loader.file(&file);
         }
+        RasterFonts::of(system, loader.build(), families)
+    }
+
+    /// The faces of an application's font folders merged with the ooxml-fonts bundle
+    /// (`ooxml_fonts::FolderTables::drawn`: each face from the file its text is measured with, in
+    /// that order), no system font, the generic families pointed at the bundle.
+    #[must_use]
+    pub fn merged(files: &[DrawnFile]) -> RasterFonts {
+        let mut loader = FontLoader::new(bundle_families());
+        for file in files {
+            // a file that cannot be read is left out, as resvg-py leaves it out
+            let _ = loader.filed(file);
+        }
+        RasterFonts::of(None, loader.build(), bundle_families())
+    }
+
+    fn of(system: Option<FontSet>, folders: FontSet, families: Families) -> RasterFonts {
         let sources = FontSources {
             system,
-            folders: loader.build(),
+            folders,
             families,
         };
         let fonts = sources.set(&[]);

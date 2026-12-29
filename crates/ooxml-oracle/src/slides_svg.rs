@@ -417,7 +417,7 @@ fn unplaced(element: &str) -> String {
 /// What answers a face name with no deck's faces and no folder's.
 fn faces() -> &'static FaceResolver {
     static FACES: OnceLock<FaceResolver> = OnceLock::new();
-    FACES.get_or_init(|| FaceResolver::new([].into(), Arc::clone(repo_office()), None))
+    FACES.get_or_init(|| FaceResolver::new([].into(), Arc::clone(repo_office())))
 }
 
 /// Whether a span of `element` is in a face whose text the painter positions glyph by glyph

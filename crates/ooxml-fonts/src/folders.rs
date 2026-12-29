@@ -8,19 +8,23 @@
 //! faces) built the first time it is asked for and kept. And the folders under a folder, as a
 //! rasteriser walks them ([`with_subfolders`]).
 //!
+//! An application's folders are merged with the font package's ([`FolderTables::before`]):
+//! which of the two has each face is [`crate::application`]'s to say, and everything here --
+//! the tables, the cuts, the files drawn -- follows it.
+//!
 //! Must not: choose between the folders' faces and a document's or the Office tables (that is
 //! [`crate::resolver`]'s), or read a font file beyond the faces of a name asked for.
 
+use crate::application::{drawn, merged, said, DrawnFile, Entry};
 use crate::bold::thickened;
 use crate::catalogue::{Folder, FontScan, Location};
 use crate::drawing::{css_match, css_stretch, reaching_weight, CssFace};
-use crate::measured::{metrics_from_sources, Source};
+use crate::measured::{metrics_from_sources, metrics_supplied, Source};
 use crate::office::OfficeFace;
-use crate::scan::{FaceSummary, FoundBy};
 use crate::store::FontStore;
 use crate::substitutes::{family_key, substitution_for};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, OnceLock};
 
 /// What of a face's names a name is, first to last as they are searched.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,15 +37,21 @@ enum By {
     Cut,
 }
 
-/// One indexed face: its file, what of its names it is indexed by, and the weight that name
-/// gives a variable face (`None`: the style's, 400 or 700).
+/// One indexed face: what of its names it is indexed by, and the weight that name gives a
+/// variable face (`None`: the style's, 400 or 700).
 #[derive(Debug, Clone)]
 struct Located {
-    path: Arc<str>,
-    found: Arc<FoundBy>,
-    filed: Arc<FaceSummary>,
+    face: Arc<Entry>,
     by: By,
     at: Option<u16>,
+}
+
+/// What a name finds: its faces, in the folders' order, and what they give, built when first
+/// asked for (`None`: none readable, or none the application's).
+#[derive(Debug, Default)]
+struct Named {
+    faces: Vec<Located>,
+    built: OnceLock<Option<Arc<FileCuts>>>,
 }
 
 /// How a drawing asks for one cut of a family: its CSS weight and stretch, whether the face
@@ -86,10 +96,20 @@ pub struct FolderTables {
     store: Arc<dyn FontStore>,
     folders: Vec<Folder>,
     scan: Arc<FontScan>,
-    /// Family key -> the faces found by it, in the folders' order.
-    index: OnceLock<HashMap<String, Vec<Located>>>,
-    /// Family key -> its cuts (`None`: no face, or none readable), as built.
-    built: Mutex<HashMap<String, Option<Arc<FileCuts>>>>,
+    /// The font package's, of an application's folders merged with it.
+    package: Option<Package>,
+    /// The faces used, in the folders' order.
+    faces: OnceLock<Vec<Arc<Entry>>>,
+    /// Family key -> what it finds.
+    index: OnceLock<HashMap<String, Named>>,
+}
+
+/// The font package's side of an application's folders.
+struct Package {
+    store: Arc<dyn FontStore>,
+    /// The families, by key, that the application has some face of and the package has too, or
+    /// stands in for.
+    replaced: HashSet<String>,
 }
 
 impl std::fmt::Debug for FolderTables {
@@ -105,12 +125,18 @@ impl FolderTables {
     /// scanned once (a few kilobytes of each), no face read yet.
     pub fn new(store: Arc<dyn FontStore>, folders: &[Folder]) -> FolderTables {
         let scan = Arc::new(FontScan::read(store.as_ref(), folders));
+        FolderTables::with_scan(store, scan, folders)
+    }
+
+    /// As [`FolderTables::new`], over `scan` (which covers `folders`).
+    pub fn with_scan(store: Arc<dyn FontStore>, scan: Arc<FontScan>, folders: &[Folder]) -> FolderTables {
         FolderTables {
             store,
             folders: folders.to_vec(),
             scan,
+            package: None,
+            faces: OnceLock::new(),
             index: OnceLock::new(),
-            built: Mutex::new(HashMap::new()),
         }
     }
 
@@ -120,11 +146,62 @@ impl FolderTables {
         let folders: Vec<Folder> = with_subfolders(store.as_ref(), roots)
             .into_iter()
             .map(|path| Folder {
-                location: Location::Folder,
+                location: Location::Application,
                 path,
             })
             .collect();
         FolderTables::new(store, &folders)
+    }
+
+    /// These, an application's, before `package`'s, the font package's: each face the
+    /// application's where it has it, else the package's ([`merged`]). A file of the
+    /// application's that cannot be measured with is left out ([`FolderTables::unusable`]), so
+    /// that the package's face stays. A name none of whose faces is the application's finds
+    /// nothing here ([`FolderTables::cuts`]): the package answers it.
+    #[must_use]
+    pub fn before(self, package: &FolderTables) -> FolderTables {
+        let own = self.entries(true);
+        let (faces, replaced) = merged(own, package.faces());
+        FolderTables {
+            package: Some(Package {
+                store: Arc::clone(&package.store),
+                replaced,
+            }),
+            faces: OnceLock::from(faces),
+            index: OnceLock::new(),
+            ..self
+        }
+    }
+
+    /// The font files of the folders none of whose faces can be measured with: damaged, cut
+    /// short or no font.
+    #[must_use]
+    pub fn unusable(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for folder in &self.folders {
+            let whole: HashSet<&str> = self
+                .scan
+                .faces_in(&folder.path)
+                .filter(|(path, face)| self.scan.whole(path, face))
+                .map(|(path, _)| path)
+                .collect();
+            let bad = self.scan.listed(&folder.path).filter(|path| !whole.contains(path));
+            out.extend(bad.map(str::to_owned));
+        }
+        out
+    }
+
+    /// The files a rasteriser is handed to draw with the faces these measure with, in order.
+    #[must_use]
+    pub fn drawn(&self) -> Vec<DrawnFile> {
+        drawn(self.faces())
+    }
+
+    /// A line for each family these answer in place of the font package or an Office table.
+    #[must_use]
+    pub fn said(&self) -> Vec<String> {
+        let none = HashSet::new();
+        said(self.faces(), self.package.as_ref().map_or(&none, |p| &p.replaced))
     }
 
     /// The scan of the folders, for a catalogue of them in any order.
@@ -137,38 +214,67 @@ impl FolderTables {
         &self.folders
     }
 
-    fn index(&self) -> &HashMap<String, Vec<Located>> {
+    /// The faces of the folders, in order; those that can be measured with alone where `whole`.
+    fn entries(&self, whole: bool) -> Vec<Arc<Entry>> {
+        let mut out = Vec::new();
+        for folder in &self.folders {
+            for (path, face) in self.scan.faces_in(&folder.path) {
+                let (Some(found), Some(filed)) = (&face.found_by, &face.summary) else {
+                    continue;
+                };
+                if whole && !self.scan.whole(path, face) {
+                    continue;
+                }
+                out.push(Arc::new(Entry {
+                    path: Arc::from(path),
+                    number: face.number,
+                    found: Arc::new(found.clone()),
+                    filed: Arc::new(filed.clone()),
+                    package: false,
+                    weights: None,
+                    stands_for: None,
+                }));
+            }
+        }
+        out
+    }
+
+    fn faces(&self) -> &[Arc<Entry>] {
+        self.faces.get_or_init(|| self.entries(false))
+    }
+
+    fn index(&self) -> &HashMap<String, Named> {
         self.index.get_or_init(|| {
-            let mut out: HashMap<String, Vec<Located>> = HashMap::new();
-            for folder in &self.folders {
-                for (path, face) in self.scan.faces_in(&folder.path) {
-                    let (Some(found), Some(filed)) = (&face.found_by, &face.summary) else {
-                        continue;
-                    };
-                    let (path, found, filed) = (Arc::from(path), Arc::new(found.clone()), Arc::new(filed.clone()));
-                    let mut add = |key: &str, by: By, at: Option<u16>| {
-                        out.entry(key.to_owned()).or_default().push(Located {
-                            path: Arc::clone(&path),
-                            found: Arc::clone(&found),
-                            filed: Arc::clone(&filed),
+            let mut out: HashMap<String, Named> = HashMap::new();
+            for face in self.faces() {
+                let mut add = |key: &str, by: By, at: Option<u16>| {
+                    // a weight another file has is that file's
+                    if at.is_none_or(|w| face.used_at(w)) {
+                        out.entry(key.to_owned()).or_default().faces.push(Located {
+                            face: Arc::clone(face),
                             by,
                             at,
                         });
-                    };
-                    // name ID 1 of a variable face with a name ID 16 is its default instance's
-                    let default = found.axis.filter(|_| !found.typographic.is_empty()).map(|a| a.1);
-                    for key in &found.families {
-                        add(key, By::Family, default);
                     }
-                    for key in &found.typographic {
-                        add(key, By::Typographic, None);
-                    }
-                    for key in &found.full {
-                        add(key, By::Cut, found.axis.map(|a| a.1));
-                    }
-                    for (key, weight) in &found.instances {
-                        add(key, By::Cut, Some(*weight));
-                    }
+                };
+                if let Some(family) = &face.stands_for {
+                    add(&family_key(family), By::Family, None);
+                    continue;
+                }
+                let found = &face.found;
+                // name ID 1 of a variable face with a name ID 16 is its default instance's
+                let default = found.axis.filter(|_| !found.typographic.is_empty()).map(|a| a.1);
+                for key in &found.families {
+                    add(key, By::Family, default);
+                }
+                for key in &found.typographic {
+                    add(key, By::Typographic, None);
+                }
+                for key in &found.full {
+                    add(key, By::Cut, found.axis.map(|a| a.1));
+                }
+                for (key, weight) in &found.instances {
+                    add(key, By::Cut, Some(*weight));
                 }
             }
             out
@@ -176,7 +282,7 @@ impl FolderTables {
     }
 
     fn by<'a>(&'a self, key: &str, by: By) -> impl Iterator<Item = &'a Located> {
-        let found = self.index().get(key).map_or(&[][..], |f| &f[..]);
+        let found = self.index().get(key).map_or(&[][..], |f| &f.faces[..]);
         found.iter().filter(move |f| f.by == by)
     }
 
@@ -184,17 +290,19 @@ impl FolderTables {
     /// whose name ID 1 is the family, else those found by their English name ID 16, nearest
     /// the style's weight first (400, or 700 for bold), the first of each style winning; else
     /// the one cut the name is, with its italic. A variable face gives its bold at 700 where
-    /// no face of the family is bold. Empty for a theme's pointer (`+mn-lt`) or a name no face
-    /// answers to.
+    /// no face of the family is bold. Of a family that is the application's in part, a style the
+    /// first names give no face is looked for among the second, whichever side has it. Empty for
+    /// a theme's pointer (`+mn-lt`) or a name no face answers to.
     fn find(&self, family: &str) -> Vec<Chosen<'_>> {
         if family.is_empty() || family.starts_with('+') {
             return Vec::new();
         }
         let key = family_key(family);
         let mut faces: Vec<&Located> = self.by(&key, By::Family).collect();
-        if faces.is_empty() {
-            faces = self.by(&key, By::Typographic).collect();
-            faces.sort_by_key(|f| (i32::from(f.found.weight) - if f.found.bold { 700 } else { 400 }).abs());
+        if faces.is_empty() || self.shared(&key) {
+            let mut more: Vec<&Located> = self.by(&key, By::Typographic).collect();
+            more.sort_by_key(|f| f.face.distance(if f.face.found.bold { 700 } else { 400 }));
+            faces.extend(more);
         }
         if faces.is_empty() {
             let italic = self.by(&format!("{key} italic"), By::Cut).next();
@@ -206,36 +314,56 @@ impl FolderTables {
         }
         let mut seen = HashSet::new();
         let mut out: Vec<Chosen<'_>> = Vec::new();
-        for f in faces {
-            let slot = (f.found.bold, f.found.italic);
+        for &f in &faces {
+            let slot = (f.face.found.bold, f.face.found.italic);
             if seen.insert(slot) {
-                let regular = f.found.axis.map(|(least, _, most)| 400.clamp(least, most));
-                out.push((slot, f, f.at.or(regular)));
+                out.push((slot, f, f.at.or_else(|| f.face.nearest(400))));
             }
         }
-        let bold: Vec<Chosen<'_>> = out
-            .iter()
-            .filter(|((bold, italic), f, _)| !bold && f.at.is_none() && !seen.contains(&(true, *italic)))
-            .filter_map(|((_, italic), f, at)| {
-                let weight = f.found.axis.map(|(least, _, most)| 700.clamp(least, most))?;
-                (Some(weight) > *at).then_some(((true, *italic), *f, Some(weight)))
-            })
-            .collect();
+        let mut bold: Vec<Chosen<'_>> = Vec::new();
+        for &f in &faces {
+            let (is_bold, italic) = (f.face.found.bold, f.face.found.italic);
+            let Some(weight) = f.face.nearest(700).filter(|_| !is_bold && f.at.is_none()) else {
+                continue;
+            };
+            // the face that is the style's regular at a heavier weight, else one whose regular
+            // is another file's
+            let enough = if out.iter().any(|(_, chosen, _)| std::ptr::eq(*chosen, f)) {
+                Some(weight) > f.face.nearest(400)
+            } else {
+                f.face.weights.is_some() && weight >= 600
+            };
+            if enough && seen.insert((true, italic)) {
+                bold.push(((true, italic), f, Some(weight)));
+            }
+        }
         out.extend(bold);
         out
     }
 
+    /// Whether some of the faces found by `key` are the application's and some the package's.
+    fn shared(&self, key: &str) -> bool {
+        let faces = self.index().get(key).map_or(&[][..], |f| &f.faces[..]);
+        faces.iter().any(|f| f.face.package) && faces.iter().any(|f| !f.face.package)
+    }
+
     /// What `family` gives from these folders' faces, read the first time any spelling of it
-    /// is asked for and kept; `None` where no face answers to it or its faces cannot be read.
+    /// is asked for and kept; `None` where no face answers to it or its faces cannot be read,
+    /// and, of an application's folders merged with the font package's, where none of its faces
+    /// is the application's.
     pub fn cuts(&self, family: &str) -> Option<Arc<FileCuts>> {
-        let key = family_key(family);
-        let built = || self.built.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(found) = built().get(&key) {
-            return found.clone();
-        }
-        let faces = self.find(family);
-        let cuts = (!faces.is_empty()).then(|| self.build(family, &faces)).flatten();
-        built().entry(key).or_insert(cuts).clone()
+        self.kept(family).cloned()
+    }
+
+    /// [`FolderTables::cuts`], where it is kept.
+    pub(crate) fn kept(&self, family: &str) -> Option<&Arc<FileCuts>> {
+        let named = self.index().get(&family_key(family))?;
+        let build = || {
+            let faces = self.find(family);
+            let own = faces.iter().any(|(_, f, _)| !f.face.package);
+            own.then(|| self.build(family, &faces)).flatten()
+        };
+        named.built.get_or_init(build).as_ref()
     }
 
     /// [`FolderTables::cuts`] of a name that is a weight's own, other than the regular's and the
@@ -244,9 +372,9 @@ impl FolderTables {
     pub(crate) fn weight(&self, name: &str) -> Option<Arc<FileCuts>> {
         let found = self.find(name);
         let (_, face, at) = found.iter().find(|(slot, ..)| *slot == (false, false))?;
-        let own = match face.found.axis {
+        let own = match face.face.found.axis {
             Some(_) => face.at.is_some() && !matches!(at, Some(400 | 700)),
-            None => face.by != By::Typographic && !face.found.typographic.is_empty(),
+            None => face.by != By::Typographic && !face.face.found.typographic.is_empty(),
         };
         own.then(|| self.cuts(name)).flatten()
     }
@@ -255,34 +383,43 @@ impl FolderTables {
     /// weight than its regular (Raleway's and Noto Sans JP's are Thin).
     pub(crate) fn unlike_default(&self, family: &str) -> Option<Arc<FileCuts>> {
         let mut own = self.by(&family_key(family), By::Typographic);
-        let other = own.any(|f| f.found.axis.is_some_and(|(_, default, _)| default != 400));
+        let other = own.any(|f| f.face.found.axis.is_some_and(|(_, default, _)| default != 400));
         other.then(|| self.cuts(family)).flatten()
     }
 
     fn build(&self, family: &str, faces: &[Chosen<'_>]) -> Option<Arc<FileCuts>> {
         let mut files: BTreeMap<&str, Arc<[u8]>> = BTreeMap::new();
-        for (_, face, _) in faces {
+        for (_, Located { face, .. }, _) in faces {
             if !files.contains_key(&*face.path) {
-                files.insert(&face.path, self.store.read(&face.path).ok()?);
+                let package = self.package.as_ref().filter(|_| face.package);
+                let store = package.map_or(&self.store, |p| &p.store);
+                files.insert(&face.path, store.read(&face.path).ok()?);
             }
         }
         let sources: Vec<Source<'_>> = faces
             .iter()
             .map(|(slot, f, weight)| Source {
                 slot: *slot,
-                data: files.get(&*f.path).map_or(&[][..], |d| &d[..]),
-                at: f.filed.offset,
+                data: files.get(&*f.face.path).map_or(&[][..], |d| &d[..]),
+                at: f.face.filed.offset,
                 weight: *weight,
             })
             .collect();
-        let table = Arc::new(metrics_from_sources(family, &sources).ok()?);
+        // the line gap of a face whose table or whose package's copy says one
+        let gap = |p: &Package| p.replaced.contains(&family_key(family)) || has_own_table(family);
+        let metrics = if self.package.as_ref().is_some_and(gap) {
+            metrics_supplied
+        } else {
+            metrics_from_sources
+        };
+        let table = Arc::new(metrics(family, &sources).ok()?);
         let of = |bold: bool, italic: bool| {
             let order = [(bold, italic), (false, italic), (bold, false), (false, false)];
             let exact = order.iter().find_map(|s| faces.iter().find(|(slot, ..)| slot == s));
             exact.or(faces.first())
         };
         let name = |bold: bool, italic: bool| {
-            let ((own_bold, _), face, at) = of(bold, italic)?;
+            let ((own_bold, _), Located { face, .. }, at) = of(bold, italic)?;
             let class = at.unwrap_or(face.filed.css.0);
             Some(CutName {
                 weight: at.map_or_else(|| self.asked_for(face), |w| reaching_weight(w, |_| true)),
@@ -298,29 +435,29 @@ impl FolderTables {
             name(true, false)?,
             name(true, true)?,
         ];
-        let family = of(false, false)?.1.filed.families.first()?.clone();
+        let family = of(false, false)?.1.face.families().next()?.to_owned();
         Some(Arc::new(FileCuts { table, family, cuts }))
     }
 
     /// The faces a rasteriser files under `family`, in the folders' order.
-    fn filed<'a>(&'a self, family: &'a str) -> impl Iterator<Item = (&'a str, &'a FoundBy, &'a FaceSummary)> {
-        let faces = self.folders.iter().flat_map(|f| self.scan.faces_in(&f.path));
-        faces.filter_map(move |(path, face)| {
-            let (found, filed) = (face.found_by.as_ref()?, face.summary.as_ref()?);
-            let under = filed.families.iter().any(|f| f.eq_ignore_ascii_case(family));
-            under.then_some((path, found, filed))
-        })
+    fn filed<'a>(&'a self, family: &'a str) -> impl Iterator<Item = &'a Arc<Entry>> {
+        let faces = self.faces().iter();
+        faces.filter(move |face| face.families().any(|f| f.eq_ignore_ascii_case(family)))
     }
 
     /// The weight that finds a static `face` among those filed under its family.
-    fn asked_for(&self, face: &Located) -> u16 {
-        let family = face.filed.families.first().map_or("", String::as_str);
+    fn asked_for(&self, face: &Entry) -> u16 {
+        let family = face.families().next().unwrap_or_default();
         let pool: Vec<CssFace> = self
             .filed(family)
-            .map(|(path, _, filed)| CssFace {
-                source: path.to_owned(),
-                offset: filed.offset,
-                css: filed.css,
+            .flat_map(|f| {
+                let (class, width, style) = f.filed.css;
+                let classes = f.weights.as_deref().map_or_else(|| vec![class], <[u16]>::to_vec);
+                classes.into_iter().map(move |class| CssFace {
+                    source: f.path.to_string(),
+                    offset: f.filed.offset,
+                    css: (class, width, style),
+                })
             })
             .collect();
         let (class, width, style) = face.filed.css;
@@ -333,11 +470,15 @@ impl FolderTables {
     }
 
     /// The weights of the upright faces a rasteriser files under `family`, each a range (a
-    /// variable face's axis).
+    /// variable face's axis, or one weight it is used at).
     pub(crate) fn weights(&self, family: &str) -> Vec<(u16, u16)> {
-        self.filed(family)
-            .filter(|(_, found, _)| !found.italic)
-            .map(|(_, found, _)| found.axis.map_or((found.weight, found.weight), |a| (a.0, a.2)))
+        let upright = self.filed(family).filter(|f| !f.found.italic);
+        upright
+            .flat_map(|f| match (&f.weights, f.found.axis) {
+                (Some(weights), _) => weights.iter().map(|w| (*w, *w)).collect::<Vec<_>>(),
+                (None, Some((least, _, most))) => vec![(least, most)],
+                (None, None) => vec![(f.found.weight, f.found.weight)],
+            })
             .collect()
     }
 }

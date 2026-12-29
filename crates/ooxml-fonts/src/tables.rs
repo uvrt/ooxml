@@ -5,16 +5,22 @@
 //! the bundle lays out from its own files ([`OfficeTables::bundle_faces`]), else from the
 //! measured tables compiled in ([`crate::office`]).
 //!
-//! Must not: choose between the bundle's faces and a document's or a folder's (the lookup order
-//! is [`crate::resolver`]'s), or read a file other than the bundle's, through its store.
+//! An application's font folders come with it ([`OfficeTables::with_application`]): a face they
+//! have is answered from their file before the bundle's and before a measured table, whoever asks
+//! -- so a text, a chart and a drawing of one session are measured with the same file. Two
+//! sessions with other folders have other tables, and are told apart by them ([`PartialEq`]).
+//!
+//! Must not: choose between the bundle's faces and an application's ([`crate::application`]
+//! does), or a document's (the lookup order is [`crate::resolver`]'s), or read a file other than
+//! theirs, through their stores.
 
 use crate::bundle::{BundleError, FontBundle};
 use crate::catalogue::{Folder, Location};
-use crate::folders::FolderTables;
+use crate::folders::{FileCuts, FolderTables};
 use crate::measured::metrics_from_files;
 use crate::office::{self, OfficeFace};
 use crate::store::FontStore;
-use crate::substitutes::family_key;
+use crate::substitutes::{family_key, peeled};
 use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 
@@ -49,8 +55,15 @@ pub(crate) const FROM_FILE: [FileFamily; 2] = [
     ),
 ];
 
-/// The Office tables a measure reads: the bundle's own faces, then the measured tables.
+/// The Office tables a measure reads: an application's faces, the bundle's own, then the
+/// measured tables.
 pub struct OfficeTables {
+    package: Arc<Package>,
+    application: Option<Arc<FolderTables>>,
+}
+
+/// The font bundle's side, shared by the tables of every application's folders.
+struct Package {
     bundle: FontBundle,
     store: Arc<dyn FontStore>,
     /// The faces read from the bundle's files, by family key, built when first asked for.
@@ -62,15 +75,22 @@ pub struct OfficeTables {
 impl std::fmt::Debug for OfficeTables {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("OfficeTables")
-            .field("bundle", &self.bundle)
+            .field("bundle", &self.package.bundle)
+            .field("application", &self.application)
             .finish_non_exhaustive()
     }
 }
 
-/// Two are the same tables where their bundles are.
+/// Two are the same tables where their bundles are and they hold the same reading of an
+/// application's folders, or none: a text measured with one version of a face is never taken for
+/// a text measured with another.
 impl PartialEq for OfficeTables {
     fn eq(&self, other: &OfficeTables) -> bool {
-        self.bundle == other.bundle
+        let same = match (&self.application, &other.application) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (a, b) => a.is_none() && b.is_none(),
+        };
+        same && self.package.bundle == other.package.bundle
     }
 }
 
@@ -91,41 +111,87 @@ impl OfficeTables {
     #[must_use]
     pub fn new(bundle: FontBundle, store: Arc<dyn FontStore>) -> OfficeTables {
         OfficeTables {
-            bundle,
-            store,
-            from_file: OnceLock::new(),
-            files: OnceLock::new(),
+            package: Arc::new(Package {
+                bundle,
+                store,
+                from_file: OnceLock::new(),
+                files: OnceLock::new(),
+            }),
+            application: None,
         }
+    }
+
+    /// These tables with an application's font folders (`own`, [`FolderTables::application`])
+    /// before the bundle ([`FolderTables::before`]).
+    #[must_use]
+    pub fn application(&self, own: FolderTables) -> Arc<FolderTables> {
+        Arc::new(own.before(self.files()))
+    }
+
+    /// These tables, the application's faces (`folders`: [`OfficeTables::application`]) first.
+    #[must_use]
+    pub fn with_application(&self, folders: Arc<FolderTables>) -> OfficeTables {
+        OfficeTables {
+            package: Arc::clone(&self.package),
+            application: Some(folders),
+        }
+    }
+
+    /// The application's folders, merged with the bundle (`None`: it named none).
+    #[must_use]
+    pub fn folders(&self) -> Option<&Arc<FolderTables>> {
+        self.application.as_ref()
+    }
+
+    /// The faces of `family` as the application supplies them, with the bundle's for the cuts it
+    /// does not; `None` where no face of that name is the application's.
+    pub(crate) fn supplied(&self, family: &str) -> Option<&Arc<FileCuts>> {
+        self.application.as_ref()?.kept(family)
+    }
+
+    fn supplied_table(&self, family: &str) -> Option<&OfficeFace> {
+        self.supplied(family).map(|cuts| cuts.table.as_ref())
+    }
+
+    /// The weights of the upright faces a rasteriser finds under `family`.
+    pub(crate) fn weights(&self, family: &str) -> Vec<(u16, u16)> {
+        let faces = self.application.as_deref().unwrap_or_else(|| self.files());
+        faces.weights(family)
     }
 
     /// The bundle's files by the names they answer to.
     pub(crate) fn files(&self) -> &FolderTables {
-        self.files.get_or_init(|| {
+        self.package.files.get_or_init(|| {
             let folder = Folder {
                 location: Location::Folder,
-                path: self.bundle.folder().to_owned(),
+                path: self.package.bundle.folder().to_owned(),
             };
-            FolderTables::new(Arc::clone(&self.store), &[folder])
+            FolderTables::new(Arc::clone(&self.package.store), &[folder])
         })
     }
 
     /// The bundle.
     #[must_use]
     pub fn bundle(&self) -> &FontBundle {
-        &self.bundle
+        &self.package.bundle
     }
 
     /// The store the bundle's files are read through.
     #[must_use]
     pub fn store(&self) -> &Arc<dyn FontStore> {
-        &self.store
+        &self.package.store
     }
 
     /// The faces the bundle lays out from its own files, by family key; a family whose files cannot be read is left
     /// out (its files were checked when the bundle was opened).
     pub fn bundle_faces(&self) -> &BTreeMap<String, Arc<OfficeFace>> {
-        self.from_file
-            .get_or_init(|| read_faces(&self.bundle, self.store.as_ref(), &FROM_FILE))
+        let Package {
+            bundle,
+            store,
+            from_file,
+            ..
+        } = self.package.as_ref();
+        from_file.get_or_init(|| read_faces(bundle, store.as_ref(), &FROM_FILE))
     }
 
     /// The bundle's face of `family`. Asked for on every measure of a run, so an ASCII name
@@ -143,25 +209,48 @@ impl OfficeTables {
         faces.get(&family_key(family)).map(AsRef::as_ref)
     }
 
-    /// The table `family` is measured with: the bundle's face of that family, else its
-    /// substitution row's measured table; `None` when nothing is known of it.
+    /// The table `family` is measured with: the application's face of that family, else the
+    /// bundle's, else its substitution row's measured table; `None` when nothing is known of it.
     pub fn metrics_for(&self, family: &str) -> Option<&OfficeFace> {
+        self.supplied_table(family).or_else(|| self.known_metrics(family))
+    }
+
+    /// [`OfficeTables::metrics_for`] without the application's faces.
+    fn known_metrics(&self, family: &str) -> Option<&OfficeFace> {
         self.bundle_face(family).or_else(|| office::office_metrics_for(family))
     }
 
     /// The table of the very face `family` names (weight qualifiers peeled, or its English
     /// name), including the faces no substitution row points at ([`office::office_own_face`]).
+    /// An application's face of the family without the weight comes before a table of it, as it
+    /// is what draws the text, and after a table of the very cut named.
     pub fn own_face(&self, family: &str) -> Option<&OfficeFace> {
+        self.supplied_table(family)
+            .or_else(|| self.bundle_face(family))
+            .or_else(|| {
+                self.application.as_ref()?;
+                office::office_cut(family).or_else(|| peeled(family, |key| self.supplied_table(key)))
+            })
+            .or_else(|| office::office_own_face(family))
+    }
+
+    /// [`OfficeTables::own_face`] without the application's faces.
+    fn known_face(&self, family: &str) -> Option<&OfficeFace> {
         self.bundle_face(family).or_else(|| office::office_own_face(family))
     }
 
     /// The table of the cut `family` names by its own name alone ([`office::office_cut`]).
     pub fn cut(&self, family: &str) -> Option<&OfficeFace> {
+        self.supplied_table(family).or_else(|| self.known_cut(family))
+    }
+
+    fn known_cut(&self, family: &str) -> Option<&OfficeFace> {
         self.bundle_face(family).or_else(|| office::office_cut(family))
     }
 
     /// The table of the very face `family` names, for a caller that must know that face's own
-    /// widths or say it cannot ([`office::own_metrics`]: a sheet's fitted column widths).
+    /// widths or say it cannot ([`office::own_metrics`]: a sheet's fitted column widths). An
+    /// application's folders are not asked: a workbook takes none.
     pub fn own_metrics(&self, family: &str) -> Option<&OfficeFace> {
         if family.is_empty() {
             return None;
@@ -174,14 +263,17 @@ impl OfficeTables {
     #[must_use]
     pub fn has_symbol_code(&self, family: &str, ch: char) -> Option<bool> {
         crate::symbols::has_symbol_code(family, ch, |f| {
-            self.own_face(f).or_else(|| self.cut(f)).or_else(|| self.metrics_for(f))
+            self.known_face(f)
+                .or_else(|| self.known_cut(f))
+                .or_else(|| self.known_metrics(f))
         })
     }
 
-    /// The cap-height ratio of the face `family` is drawn with ([`crate::cap`]).
+    /// The cap-height ratio of the face `family` is drawn with ([`crate::cap`]), as measured of the
+    /// bundle's and Office's faces, whoever supplies the face.
     #[must_use]
     pub fn cap_ratio(&self, family: &str) -> Option<f64> {
-        crate::cap::cap_ratio(family, |f| self.metrics_for(f), |f| self.own_face(f))
+        crate::cap::cap_ratio(family, |f| self.known_metrics(f), |f| self.known_face(f))
     }
 }
 

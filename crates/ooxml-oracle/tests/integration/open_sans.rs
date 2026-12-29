@@ -224,6 +224,6 @@ fn open_sans_draws_itself_and_its_italic_cuts() {
     let row = ooxml_fonts::substitutes::substitution_for("Open Sans").expect("a row");
     assert_eq!(row.substitute, "Open Sans");
     assert!(row.same_metrics && row.has_italic_cut);
-    let faces = ooxml_fonts::FaceResolver::new([].into(), repo_office_tables(), None);
+    let faces = ooxml_fonts::FaceResolver::new([].into(), repo_office_tables());
     assert!(!faces.face("Open Sans").apart);
 }

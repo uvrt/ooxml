@@ -16,7 +16,7 @@
 
 use crate::fallback::{Choices, Selector};
 use ooxml_fonts::fallback::POWERPOINT;
-use ooxml_fonts::{FallbackOrder, FontError, FontStore};
+use ooxml_fonts::{DrawnFile, FallbackOrder, FontError, FontStore};
 use std::path::Path;
 use std::sync::Arc;
 
@@ -92,8 +92,8 @@ pub struct FontSet {
     default_family: String,
     /// Which of its faces draws a character a text's face lacks.
     fallback: Selector,
-    /// How many of its faces came from the set it extends (the system's).
-    extended: usize,
+    /// Which of its faces, by place, came from the system's set.
+    system: std::ops::Range<usize>,
 }
 
 impl FontSet {
@@ -178,11 +178,14 @@ impl FontSet {
         Arc::clone(&self.database)
     }
 
-    /// The files of the faces added to the set it extends (the files and folders handed
-    /// over, not the system's), each once, in load order.
+    /// The files of its faces that are not the system's (the files and folders handed over),
+    /// each once, in load order.
     pub fn handed_files(&self) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
-        for face in self.database.faces().skip(self.extended) {
+        for (at, face) in self.database.faces().enumerate() {
+            if self.system.contains(&at) {
+                continue;
+            }
             if let Some(path) = crate::withheld::source_path(&face.source) {
                 if !out.iter().any(|p| p == path) {
                     out.push(path.to_owned());
@@ -198,7 +201,7 @@ impl FontSet {
 pub struct FontLoader {
     database: fontdb::Database,
     families: Families,
-    extended: usize,
+    system: std::ops::Range<usize>,
 }
 
 impl FontLoader {
@@ -207,7 +210,7 @@ impl FontLoader {
         FontLoader {
             database: fontdb::Database::new(),
             families,
-            extended: 0,
+            system: 0..0,
         }
     }
 
@@ -217,7 +220,7 @@ impl FontLoader {
         FontLoader {
             database: (*set.database).clone(),
             families,
-            extended: set.database.len(),
+            system: 0..set.database.len(),
         }
     }
 
@@ -237,6 +240,56 @@ impl FontLoader {
             loader.folder(folder);
         }
         loader.build()
+    }
+
+    /// The set a page is drawn with where an application names font folders of its own: `files`
+    /// (the faces a layout chose, then those handed over), then its folders' files in the order
+    /// `folders` gives them, then the system's fonts, so that of two copies of a face the
+    /// application's draws, as its text is laid out (decision
+    /// application-fonts-first-2026-12-29). What cannot be read is left out.
+    pub fn application_first(mut self, folders: &[String], system: Option<&FontSet>) -> FontSet {
+        for file in folders {
+            let _ = self.file(Path::new(file));
+        }
+        if let Some(system) = system {
+            let from = self.database.len();
+            self.set(system);
+            self.system = from..self.database.len();
+        }
+        self.build()
+    }
+
+    /// The faces of `file` filed as it says (`ooxml_fonts::DrawnFile`): each under its own names
+    /// and weight, or under the family and once for each of the weights given, the file's bytes
+    /// read once.
+    ///
+    /// # Errors
+    /// The file cannot be read.
+    pub fn filed(&mut self, file: &DrawnFile) -> std::io::Result<&mut FontLoader> {
+        if file.filed.is_empty() {
+            return self.file(Path::new(&file.path));
+        }
+        let mut alone = FontLoader::new(self.families.clone());
+        alone.file(Path::new(&file.path))?;
+        for filing in &file.filed {
+            let number = |face: &&fontdb::FaceInfo| usize::try_from(face.index) == Ok(filing.number);
+            let Some(face) = alone.database.faces().find(number) else {
+                continue;
+            };
+            let mut face = face.clone();
+            if let Some(family) = &filing.family {
+                face.families = vec![(family.clone(), fontdb::Language::English_UnitedStates)];
+            }
+            if filing.weights.is_empty() {
+                self.database.push_face_info(face);
+                continue;
+            }
+            for weight in &filing.weights {
+                face.weight = fontdb::Weight(*weight);
+                self.database.push_face_info(face.clone());
+            }
+        }
+        Ok(self)
     }
 
     /// The system's fonts (fontdb's `load_system_fonts`: the platform's font folders, or
@@ -337,7 +390,7 @@ impl FontLoader {
             monospace,
             fallback,
         } = self.families;
-        let extended = self.extended;
+        let system = self.system;
         self.database.set_serif_family(serif);
         self.database.set_sans_serif_family(sans_serif);
         self.database.set_cursive_family(cursive);
@@ -350,7 +403,7 @@ impl FontLoader {
                 order: fallback,
                 choices: Arc::new(Choices::default()),
             },
-            extended,
+            system,
         }
     }
 }

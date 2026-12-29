@@ -15,6 +15,10 @@ id = "anchor-centre-2026-12-04"
 reason = "anchorCtr moves a body's lines across the box as a block (observations/text-anchorctr-horizontal.json); main's ruling"
 
 [[decision]]
+id = "application-fonts-first-2026-12-29"
+reason = "a face in a folder the application names (font_dirs, else OOXML_FONT_DIRS) is measured and drawn before the same face in the font package, before a table measured from Office, and in Word before an installed copy; a face merely installed never goes before the package's. By face: a static file takes one cut, a variable one every weight on its axis, and the package's other cuts stay (its Carlito's for a Calibri supplied in part); of two copies the first folder's first file; a damaged file is warned about and left out. It takes the place of the clause of from-file-faces-2026-12-17 by which the package's copy won over an application folder's. The user's ruling, 2026-12-29; round 85, lane fonts. PowerPoint thickens the regular of a family supplied without a bold (bold-without-cut-2026-12-25): the package's bold is used instead, main's ruling"
+
+[[decision]]
 id = "arguments-as-meant-2026-12-26"
 reason = "ppt_add_shape, ppt_add_picture and ppt_add_table take alt_text, written as ppt_set_shape writes it; ppt_add_table takes rows and columns from data where left out, and refuses more data than the size given (0.1 dropped the rest unsaid); ppt_add_connector glues an end on a group to the member facing the other end, or leaves a free end at the edge of a group without sites, as data.joined says (0.1 refused a group: PowerPoint moves a line with the member it is glued to, not with a group it names, powerpoint/observations/connector-group.json); round 80, args"
 
@@ -324,7 +328,7 @@ reason = "a save after an edit writes into each formula cell the value a read gi
 
 [[decision]]
 id = "from-file-faces-2026-12-17"
-reason = "Lato and Open Sans are laid out from the font bundle's own files, all four cuts (every character a cut maps at its hmtx advance, hhea line metrics, each cut's GPOS kern feature kept per glyph, no legacy kern table, so PowerPoint and Word still lay them out unkerned), instead of from compiled-in tables of the Regular and Bold over a sample of characters; the bundle's copy wins over an application folder's or the host's (the folder clause that measured a bundled family from a folder's copy is gone); upright and bold advances equal the old tables' on every character they held and the GPOS pairs every Lato pair they held; user rulings 2026-12-17, lane p5-f5h"
+reason = "Lato and Open Sans are laid out from the font bundle's own files, all four cuts (every character a cut maps at its hmtx advance, hhea line metrics, each cut's GPOS kern feature kept per glyph, no legacy kern table, so PowerPoint and Word still lay them out unkerned), instead of from compiled-in tables of the Regular and Bold over a sample of characters; the bundle's copy wins over the host's (and won over an application folder's until application-fonts-first-2026-12-29); upright and bold advances equal the old tables' on every character they held and the GPOS pairs every Lato pair they held; user rulings 2026-12-17, lane p5-f5h"
 
 [[decision]]
 id = "glyph-positions-absent-faces-2026-12-15"

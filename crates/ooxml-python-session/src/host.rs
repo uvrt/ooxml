@@ -381,14 +381,15 @@ impl PyHost {
             ..WordFormat::default()
         };
         let office = office_tables(py)?;
+        let dirs = DeckFontDirs {
+            own: deck_font_dirs.unwrap_or_default(),
+            bundle: font_bundle(py)?,
+        };
         let mut made = HostBuilder::new(host)
             .word(word)
             .deck_with_fonts(
                 deck_format(deck_min_text_size, deck_min_contrast, &office)?,
-                DeckFontDirs {
-                    own: deck_font_dirs.unwrap_or_default(),
-                    bundle: font_bundle(py)?,
-                },
+                dirs.clone(),
                 deck_font_cache(),
             )
             .workbook(workbook_format(workbook, &office)?);
@@ -400,6 +401,9 @@ impl PyHost {
         }
         // (the deck's fonts are read here, only where the toolbox offers decks)
         let host = py.detach(|| made.build());
+        if let Some(folders) = deck_font_cache().held(&dirs) {
+            crate::fonts::tell(py, &folders)?;
+        }
         Ok(Self { inner: Arc::new(host) })
     }
 
