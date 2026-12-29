@@ -34,7 +34,7 @@ fn attribute<'e>(e: &'e Element, local: &str) -> Option<&'e str> {
 }
 
 /// `e` with its attribute `local` (no namespace) set to `value`.
-fn with_attribute(e: &Element, local: &str, value: &str) -> Element {
+pub(crate) fn with_attribute(e: &Element, local: &str, value: &str) -> Element {
     let mut head: Head = (**e.head()).clone();
     let mut attributes = head.attributes.to_vec();
     match attributes.iter_mut().find(|a| a.name.is(None, local)) {

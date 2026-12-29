@@ -18,19 +18,19 @@ use ooxml_word_edit::{
 use std::sync::Arc;
 use std::time::Instant;
 
-const FILE: &str = "word/media/image1.png";
-const HEADER: &str = "header1/p:4D5E6F03";
+pub const FILE: &str = "word/media/image1.png";
+pub const HEADER: &str = "header1/p:4D5E6F03";
 
-fn shown() -> Arc<[u8]> {
+pub fn shown() -> Arc<[u8]> {
     png([200, 10, 10])
 }
 
-fn open(package: Package) -> Editor {
+pub fn open(package: Package) -> Editor {
     let clock = Arc::new(Monotonic(Instant::now()));
     Editor::open(package, StoreConfig::default(), clock, Arc::new(Unlimited)).unwrap()
 }
 
-fn run<C: Command<WordDoc, Error = EditError>>(editor: &Editor, command: &C) {
+pub fn run<C: Command<WordDoc, Error = EditError>>(editor: &Editor, command: &C) {
     editor.store().run(&Caller::anonymous(), command).unwrap();
 }
 
@@ -45,7 +45,7 @@ fn commits(editor: &Editor, tx: Txn<'static, WordDoc>) -> bool {
     editor.store().commit(&Caller::anonymous(), tx).is_some()
 }
 
-fn picture(target: &str, image: Arc<[u8]>) -> InsertPicture {
+pub fn picture(target: &str, image: Arc<[u8]>) -> InsertPicture {
     InsertPicture {
         at: ooxml_word_model::address::Address::from(format!("{target}@0")),
         image,
@@ -57,7 +57,7 @@ fn picture(target: &str, image: Arc<[u8]>) -> InsertPicture {
 }
 
 /// The whole text of `target`, its pictures with it, deleted.
-fn delete(target: &str) -> DeleteText {
+pub fn delete(target: &str) -> DeleteText {
     DeleteText {
         range: ooxml_word_model::address::Address::from(target.to_owned()),
         policy: RevisionPolicy::Untracked,
@@ -70,7 +70,7 @@ fn plain() -> Package {
 
 /// A document whose header alone shows [`shown`], in a paragraph of its own; the body shows another PNG, so the
 /// content types keep their `Default` when the header's goes.
-fn destination() -> Editor {
+pub fn destination() -> Editor {
     let package = plain();
     let header = String::from_utf8(package.read("word/header1.xml").unwrap().unwrap().to_vec()).unwrap();
     let more = r#"<w:p w14:paraId="4D5E6F03" w14:textId="77777777"><w:r><w:t>Logo</w:t></w:r></w:p></w:hdr>"#;
@@ -83,7 +83,7 @@ fn destination() -> Editor {
 }
 
 /// A copy to `at` of a paragraph of another document that shows [`shown`].
-fn copy(at: &str) -> CopyBlocks {
+pub fn copy(at: &str) -> CopyBlocks {
     let source = open(plain());
     run(&source, &picture("p:1A2B3C02", shown()));
     CopyBlocks {
@@ -101,7 +101,7 @@ fn copy(at: &str) -> CopyBlocks {
 
 /// What the document, saved and opened again, points at and has not: each relationship to a missing part, each
 /// reference to a missing relationship.
-fn dangling(editor: &Editor) -> Vec<String> {
+pub fn dangling(editor: &Editor) -> Vec<String> {
     let bytes = editor.store().snapshot().doc().package().save().unwrap();
     let saved = Package::open(Arc::from(bytes), &Limits::default()).unwrap();
     let mut out = Vec::new();
@@ -176,7 +176,7 @@ fn two_copies_of_one_picture_do_not_meet_in_its_file() {
     assert!(commits(&editor, tx), "the file is still there");
 }
 
-fn link(target: &str, url: &str) -> AddHyperlink {
+pub fn link(target: &str, url: &str) -> AddHyperlink {
     AddHyperlink {
         range: ooxml_word_model::address::Address::from(target.to_owned()),
         url: Some(url.to_owned()),
