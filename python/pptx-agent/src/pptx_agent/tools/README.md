@@ -410,9 +410,9 @@ places an SVG as a picture.
   ```
 
   - Its size is in the drawing's units. A side left out follows the image's proportions; without either it is the image's
-    own size: an icon of 24 pixels is 24 points where the `viewBox` is the slide, where `ppt_add_picture` makes it 18. The
-    image is fitted, never stretched; `preserveAspectRatio` with `slice` (or `object-fit:cover`) fills the frame and
-    crops, `none` stretches.
+    own size. With a `viewBox` as large as the slide an icon of 24 pixels is then 24 points (`ppt_add_picture` makes it
+    18). The image is fitted, never stretched; `preserveAspectRatio` with `slice` (or `object-fit:cover`) fills the frame
+    and crops, `none` stretches.
   - No row or column stretches it. With `width="100%"` or `flex:1` it takes the room there is, and may get narrower than
     its own size, which CSS does not allow.
   - `fill` colours an SVG where the `image` itself states it; a group's `fill` leaves a logo in it alone. `opacity`, turned

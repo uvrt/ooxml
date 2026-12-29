@@ -229,7 +229,7 @@ def deck_format(*, min_text_size: "float | dict[str, float] | None" = None, min_
     format), given as the folder's path or as a ``FolderCatalogue``.  With one the toolbox
     offers ``ppt_find_asset`` (deferred, in ``ppt_objects``: ids, names and keywords for words)
     and ``ppt_add_picture`` takes ``asset``, an id, in place of ``image``, and ``ppt_add_svg`` one as
-    an image's address; without one neither is sent.  One host reads one catalogue for every format that offers it::
+    an image's address; without one none of this is sent.  One host reads one catalogue for every format that offers it::
 
         toolbox = Toolbox(TOOLS, formats=[deck_format(assets="brand-icons")], groups=GROUPS)
     """
