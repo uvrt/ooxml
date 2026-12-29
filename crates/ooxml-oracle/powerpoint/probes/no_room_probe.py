@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Characters that show nothing, in fonts that lack them, and the ways to keep a term on one line
+(round 84), in Open Sans, Calibri and Aptos:
+
+* ``characters``: U+2060, 200B, 200D, FEFF, 00AD, 2011 and 2212 (and ``-`` and the en dash, which
+  the fonts have) at 40 pt, read from the window at 100 % (two pixels a point). ``room``: three of
+  each between two H, in one run with them and in a run of its own: what one adds to the distance
+  of the H, em. ``ink``: the marks three of them make, and the size of the first, em (a box, a dash,
+  nothing). ``pitch``: how far a line with one stands from the lines above and below it, in all,
+  less that of a line without, em. ``face``: the one the PDF export names (``null``: none drawn).
+* ``terms``: ``Delivery takes 0–3 months`` at 20 pt, a no-break space before ``months``, in boxes
+  from 114 to 234 pt wide, the dash written in nine ways: for each the widths at which PowerPoint's
+  object model ends a line inside the term, and the lines at the first of them. Every width holds
+  the term on a line of its own. ``looks``: the window with each on one line, kept in the oracle
+  folder and looked at by eye.
+
+Made-up decks from the frozen ``sample.pptx``. The Mac is measured, not Windows. Writes
+``observations/no-room.json``.
+
+    python crates/ooxml-oracle/powerpoint/probes/no_room_probe.py
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from datetime import date
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE))
+import glyph_fallback_probe as fallback  # noqa: E402
+import oracle  # noqa: E402
+import symbol_widths_probe as sw  # noqa: E402
+import text_probe as tp  # noqa: E402
+
+FACES = ("Open Sans", "Calibri", "Aptos")
+CHARACTERS = {"U+2060": "\u2060", "U+200B": "\u200b", "U+200D": "\u200d", "U+FEFF": "\ufeff", "U+00AD": "\u00ad",
+              "U+2011": "\u2011", "U+2212": "\u2212", "U+002D": "-", "U+2013": "\u2013"}
+SIZE, COUNT = 40, 3
+TERM_SIZE = 20
+#: The words before the term, what the term starts and ends with.
+BEFORE, FIRST, LAST = "Delivery takes ", "0", "3\u00a0months"
+WAYS = ("plain", "word joiners", "no-break hyphen", "minus", "zero width no-break spaces", "own run",
+        "own run, word joiners", "field", "field, the dash alone")
+WIDTHS = tuple(range(114, 235, 4))
+FIELD = '<a:fld id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}" type="term">'
+
+
+def run(text: str, face: str, colour: str = sw.BLUE, size: int = SIZE) -> str:
+    return sw.run(text, size, face, colour)
+
+
+def field(text: str, face: str) -> str:
+    return run(text, face, size=TERM_SIZE).replace("<a:r>", FIELD).replace("</a:r>", "</a:fld>")
+
+
+def term(way: str, face: str) -> str:
+    """The sentence, its term written in this way."""
+    dash = {"word joiners": "\u2060–\u2060", "no-break hyphen": "\u2011", "minus": "\u2212",
+            "zero width no-break spaces": "\ufeff–\ufeff", "own run, word joiners": "\u2060–\u2060"}.get(way, "–")
+    words = lambda text: run(text, face, size=TERM_SIZE)  # noqa: E731
+    if way.startswith("own run"):
+        return words(BEFORE + FIRST) + words(dash) + words(LAST)
+    if way == "field":
+        return words(BEFORE) + field(FIRST + dash + LAST, face)
+    if way.startswith("field"):
+        return words(BEFORE + FIRST) + field(dash, face) + words(LAST)
+    return words(BEFORE + FIRST + dash + LAST)
+
+
+def rooms(ppt, face: str) -> dict[str, dict]:
+    """``room`` and ``ink``: rows of an H, the characters and an H; red, where a run of their own."""
+    rows = {"none": run("HH", face)}
+    for name, ch in CHARACTERS.items():
+        rows[f"{name} in"] = run(f"H{ch * COUNT}H", face)
+        rows[f"{name} own"] = run("H", face) + run(ch * COUNT, face, sw.RED) + run("H", face)
+    screen = sw.shown(ppt, f"no-room-{face.replace(' ', '')}",
+                      [sw.box(i, *sw.place(i), row) for i, row in enumerate(rows.values())])
+    em = SIZE * screen.scale
+    frames = {name: (*sw.place(i), sw.WIDTH - 8, sw.HEIGHT - 2) for i, name in enumerate(rows)}
+
+    def span(name: str) -> float:
+        """From the start of the row's ink to its end: the two H and what stands between them."""
+        first, last = screen.ends(screen.part(screen.blue, *frames[name]).max(0))
+        return (last - first) / em
+
+    out = {}
+    for name in CHARACTERS:
+        red = screen.part(screen.red, *frames[f"{name} own"])
+        marks = screen.stretches(red.max(0))
+        rows_of = screen.ends(red.max(1))
+        out[name] = {"room": {"in the run": round((span(f"{name} in") - span("none")) / COUNT, 3),
+                              "a run of its own": round((span(f"{name} own") - span("none")) / COUNT, 3)},
+                     "ink": {"marks": len(marks), "size": [round((marks[0][1] - marks[0][0]) / em, 3),
+                                                           round((rows_of[1] - rows_of[0]) / em, 3)]}
+                     if marks else None}
+    return out
+
+
+def pitches(ppt, face: str) -> dict[str, float]:
+    """``pitch``: three lines, the middle one with the character: from the first's foot to the last's."""
+    size, texts = 20, {"none": "HH", **{name: f"H{ch}H" for name, ch in CHARACTERS.items()}}
+    boxes = []
+    for i, text in enumerate(texts.values()):
+        lines = "</a:p><a:p>".join(run(line, face, size=size) for line in ("H", text, "H"))
+        boxes.append(sw.box(i, 12 + i % 5 * 150, 20 + i // 5 * 200, lines, 140, 180))
+    screen = sw.shown(ppt, f"no-room-pitch-{face.replace(' ', '')}", boxes)
+    feet = {}
+    for i, name in enumerate(texts):
+        ink = screen.part(screen.blue, 12 + i % 5 * 150, 20 + i // 5 * 200, 140, 180)
+        lines = screen.stretches(ink.max(1))
+        if len(lines) != 3:
+            raise SystemExit(f"{face} {name}: {len(lines)} lines")
+        feet[name] = lines[2][1] - lines[0][1]
+    return {name: round((feet[name] - feet["none"]) / size / screen.scale, 3) for name in CHARACTERS}
+
+
+def faces(ppt, face: str) -> dict[str, str | None]:
+    chars = "".join(CHARACTERS.values())
+    pdf = ppt.export_pdf(sw.slide([sw.box(0, 12, 20, run("H" + "n".join(chars) + "H", face), 700, 60)]),
+                         name=f"no-room-{face.replace(' ', '')}")
+    if not pdf:
+        raise SystemExit(f"{pdf.outcome}: {pdf.detail}")
+    return dict(zip(CHARACTERS, fallback.drawn_with(pdf.path, chars)))
+
+
+def terms(ppt, face: str) -> dict[str, dict]:
+    """The lines of each way at each width, by the object model; and the window of all on one line."""
+    cases = [(way, width) for way in WAYS for width in WIDTHS]
+    wrapped = [sw.box(k, 5 + k % 4 * 235, 5 + k % 90 * 5, term(way, face), width, 60).replace(
+        'wrap="none"', 'wrap="square"') for k, (way, width) in enumerate(cases)]
+    done = ppt.run_script(tp.DUMP, tp.deck(tp.slide("".join(wrapped))), name=f"no-room-terms-{face.replace(' ', '')}",
+                          tag="model", suffix=".txt", timeout=600)
+    if not done:
+        raise SystemExit(f"{done.outcome}: {done.detail}")
+    lines: dict[int, list[str]] = {}
+    for row in done.path.read_text().splitlines():
+        f = row.split("\t")
+        if f[0] == "shape":
+            lines[k := int(f[1][1:])] = []
+        elif f[0] == "line" and len(f) > 7:
+            lines[k].append(f[7].rstrip("\r\v\n"))
+    out: dict[str, dict] = {way: {"broken_at": [], "lines": None} for way in WAYS}
+    for k, (way, width) in enumerate(cases):
+        if not lines.get(k):
+            raise SystemExit(f"{face}, {way} at {width}: no lines read")
+        # the term is whole where one line holds its first digit and its last word
+        if any(FIRST in line and "months" in line for line in lines[k]):
+            continue
+        out[way]["broken_at"].append(width)
+        out[way]["lines"] = out[way]["lines"] or lines[k]
+    shot = ppt.capture_window(sw.WINDOW, sw.slide([sw.box(i, 12, 14 + i * 40, term(way, face), 500, 36)
+                                                   for i, way in enumerate(WAYS)]),
+                              name=f"no-room-looks-{face.replace(' ', '')}")
+    if not shot:
+        raise SystemExit(f"{shot.outcome}: {shot.detail}")
+    print(f"look at {shot.path}: {', '.join(WAYS)}, from the top")
+    return out
+
+
+def main() -> int:
+    characters, kept = {}, {}
+    with oracle.session() as ppt:
+        ppt.launch("en_US", "en-US")
+        for face in FACES:
+            found, pitch, drawn = rooms(ppt, face), pitches(ppt, face), faces(ppt, face)
+            characters[face] = {name: {**found[name], "pitch": pitch[name], "face": drawn[name]} for name in CHARACTERS}
+            kept[face] = terms(ppt, face)
+    version = __import__("plistlib").loads(tp.APP.read_bytes()).get("CFBundleShortVersionString")
+    record = {"_about": " ".join(__doc__.split()) + " Regenerate with the probe.",
+              "platform": "PowerPoint for the Mac; Windows PowerPoint is not measured", "powerpoint": version,
+              "date": date.today().isoformat(), "characters": characters, "terms": kept}
+    (tp.OBSERVATIONS / "no-room.json").write_text(json.dumps(record, indent=1, ensure_ascii=True) + "\n")
+    for face in FACES:
+        for name, row in characters[face].items():
+            print(face, name, json.dumps(row))
+        for way, row in kept[face].items():
+            print(face, way, json.dumps(row))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

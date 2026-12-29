@@ -167,6 +167,38 @@ fn large_text_is_held_to_its_own_ratio() {
     assert_eq!(told(&grey(18.0)), []);
 }
 
+/// Orange squares before black words (2.53:1): one entry for those a call wrote, none again for
+/// the ones before it, and none of a colour a graphic may have.
+#[test]
+fn squares_a_call_wrote_are_one_entry_and_told_once() {
+    let s = held();
+    let legend = |x: i32, colour: &str, count: i32| {
+        let one = |i: i32| {
+            json!({"preset": "rect", "box": {"x": x, "y": 200 + 30 * i, "w": 200, "h": 28}, "fill": "#FFFFFF",
+                   "paragraphs": [{"runs": [{"symbol": "Wingdings F06E", "color": colour, "size": 12},
+                                            {"text": " North depot", "color": "#000000", "size": 12}]}]})
+        };
+        let items: Vec<Value> = (0..count).map(one).collect();
+        ok(
+            &s,
+            "ppt_add_shape",
+            json!({"doc": "d1", "slide": "s:257", "items": items}),
+        )
+    };
+    let first = legend(40, "#ED8B00", 4);
+    assert_eq!(told(&first).len(), 1, "{first:#}");
+    let entry = &first["checks"]["contrast"][0];
+    assert_eq!(
+        (&entry["symbol"], &entry["as"], &entry["beside"], &entry["more"]),
+        (&json!("Wingdings F06E"), &json!("■"), &json!("North depot"), &json!(3))
+    );
+    let note = first["checks"]["contrast_note"].as_str().unwrap();
+    assert!(note.contains("a graphic, no text, held to 3:1"), "{note}");
+    let more = legend(300, "#ED8B00", 1);
+    assert_eq!(more["checks"]["contrast"][0].get("more"), None, "{more:#}");
+    assert_eq!(told(&legend(560, "#8A8A8A", 2)), []);
+}
+
 #[test]
 fn a_batch_tells_what_it_left_and_a_copied_slide_its_text() {
     let s = held();
