@@ -222,6 +222,7 @@ def test_deck_format_takes_the_settings_and_a_catalogue_adds_its_tools(tmp_path)
     fmt = deck_format(min_text_size=12, assets=tmp_path)
     assert [tool.name for tool in fmt.tools] == ["ppt_add_picture", "ppt_add_svg", "ppt_find_asset"]
     assert 'href="asset:ID"' in fmt.tools[1].description
+    assert "place one with ppt_add_picture asset, or in a drawing with ppt_add_svg." in fmt.tools[2].description
     picture = fmt.tools[0].canonical["properties"]["items"]["items"]
     assert {"image", "asset"} <= set(picture["properties"]) and not picture.get("required")
     with Toolbox(TOOLS, formats=[fmt], groups=GROUPS, workers=0) as box:

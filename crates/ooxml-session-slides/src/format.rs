@@ -112,7 +112,7 @@ pub(crate) fn asset_search(assets: bool) -> Option<AssetSearch> {
     assets.then_some(AssetSearch {
         name: FIND_ASSET,
         group: "ppt_objects",
-        places_with: "ppt_add_picture asset",
+        places_with: "ppt_add_picture asset, or in a drawing with ppt_add_svg",
     })
 }
 

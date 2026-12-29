@@ -72,7 +72,7 @@ impl Picture {
     }
 }
 
-/// Whether `tag` is a picture's: SVG's, or HTML's, which models write for it.
+/// Whether `tag` is a picture's: SVG's, or HTML's, which says the same.
 pub(super) fn is_image(tag: &str) -> bool {
     matches!(tag, "image" | "img")
 }
