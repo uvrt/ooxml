@@ -917,6 +917,13 @@ says by how much, and `note` which cell to shorten by how many characters. `targ
 the same rows and one text size: `{"targets": ["256.7", "256.9"], "action": "fit_rows", "end": 420}`; they must
 start at one height and have as many rows.
 
+A line that `format_cells` asks for is seen along the whole edge, whichever cell of a merge is
+named: PowerPoint draws what the upper (left) cell states, beside a merged cell sometimes what the
+cells across the edge state, and never asks a covered cell (measured, decision
+table-lines-2026-12-29), so the line is written on all it may ask. `check`, and the checks after a
+changing call, name a line that only a cell PowerPoint does not ask states in `hidden_lines`, with the
+`format_cells` call that draws it.
+
 `ppt_read_slides` `geometry` says where a table's rows and columns are, as drawn: `row_y` and `column_x` in
 the entry's `table`, each with the end of the last, so a line or a marker goes there without arithmetic.
 

@@ -15,7 +15,7 @@ use ooxml_chart::layout::sources::{powerpoint_auto_title_size, title_states_no_f
 use ooxml_chart::model::{Chart, ChartText, DataLabels};
 use ooxml_chart::read::chart_space;
 use ooxml_drawingml::text::{ListStyle, TextBody};
-use ooxml_slides::Deck;
+use ooxml_slides::{Deck, SlideEntry};
 use ooxml_xml::Element;
 use serde_json::{json, Map, Value};
 
@@ -36,10 +36,35 @@ pub(super) struct PieceSize {
     pub source: String,
 }
 
+/// What the checks say of the text in a slide's charts.
+pub(super) struct ChartTexts {
+    /// Each chart's path, address and the size of each piece of its text; none where no size is
+    /// asked.
+    pub pieces: Vec<(Vec<usize>, String, Vec<PieceSize>)>,
+    /// The titles that state no font, each with the call that states it.
+    pub titles: Vec<Value>,
+}
+
+/// The texts of the charts on the slide `entry`; their sizes where `sized`.
+pub(super) fn texts(deck: &Deck, entry: &SlideEntry, sized: bool) -> ChartTexts {
+    let found = charts(deck, &entry.part, entry.id);
+    let defaults = deck.properties().default_text_style.as_ref();
+    let titles = found
+        .iter()
+        .filter_map(|(_, address, chart)| title_font_fix(address, chart))
+        .collect();
+    let pieces = found
+        .into_iter()
+        .filter(|_| sized)
+        .map(|(path, address, chart)| (path, address, chart_text(&chart, defaults)))
+        .collect();
+    ChartTexts { pieces, titles }
+}
+
 /// The charts of `part` (a slide), groups looked into: each frame's index path, its address
 /// and its chart as the model reads it (a frame whose chart part is missing or unreadable
 /// left out).
-pub(super) fn charts(deck: &Deck, part: &str, slide: u32) -> Vec<(Vec<usize>, String, Chart)> {
+fn charts(deck: &Deck, part: &str, slide: u32) -> Vec<(Vec<usize>, String, Chart)> {
     let Ok(sheet) = Sheet::of(deck, part) else {
         return Vec::new();
     };
@@ -65,7 +90,7 @@ fn chart_of(deck: &Deck, part: &str, frame: &Element) -> Option<Chart> {
 /// `chart_title_font`'s entry for a chart: the `edit_chart` call that states the font of its
 /// shown rich title that states no face (0.1's `title_font_fix`), or `None`. The size is
 /// stated where the title's runs state none: what `edit_chart add` writes for a new title.
-pub(super) fn title_font_fix(address: &str, chart: &Chart) -> Option<Value> {
+fn title_font_fix(address: &str, chart: &Chart) -> Option<Value> {
     let title = chart.title.as_ref()?;
     if chart.auto_title_deleted || title.plain().is_none() || !title_states_no_font(chart) {
         return None;
@@ -101,7 +126,7 @@ fn stated(body: Option<&TextBody>) -> Option<f64> {
 /// The text `chart` shows, one piece per part's place, in [`PARTS`] order (0.1's
 /// `chart_text`); `defaults` the presentation's default text style, which a title falls back
 /// to as a text box does.
-pub(super) fn chart_text(chart: &Chart, defaults: Option<&ListStyle>) -> Vec<PieceSize> {
+fn chart_text(chart: &Chart, defaults: Option<&ListStyle>) -> Vec<PieceSize> {
     let wide = stated(chart.text_properties.as_ref());
     let labels = |bodies: &[(Option<&TextBody>, &str)]| label_size(bodies, wide);
     let piece = |part: &'static str, (size, source): (f64, String)| PieceSize { part, size, source };
