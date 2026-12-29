@@ -49,7 +49,7 @@ fn run_on(package: Package, args: &ReplaceText, scope: Scope) -> (Value, Vec<(St
         written: &[],
     };
     match edit.prepare(&mut working) {
-        Ok(out) => (out, working.finish().unwrap().trees()),
+        Ok(out) => (out, working.finish(crate::recorder::still()).unwrap().trees()),
         Err(error) => (ToolResult::failed(error).to_json()["error"].clone(), Vec::new()),
     }
 }

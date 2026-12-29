@@ -11,6 +11,10 @@
 //! patch. [`member_of`]: the top-level member a shape's local id is in (what a reader of the
 //! shape reads).
 //!
+//! An icon tied to a table's cell (`ooxml_slides::cell_bond`), put in, taken out or tied otherwise,
+//! writes the table's key too: an edit of that table, which moves its icons along, meets one it did
+//! not see, and no edit of another shape does.
+//!
 //! A part whose change cannot be told by member (no shape tree, its root's head changed, a
 //! changed member without a durable local id: none, or one made of a path) is `None`: the
 //! part is written whole.
@@ -19,9 +23,11 @@
 
 use crate::model::DeckKey;
 use ooxml_drawingml::read::tree::Compatibility;
+use ooxml_slides::cell_bond::bonds_in;
 use ooxml_slides::{tree_members, ShapeIndex};
 use ooxml_xml::view::{child, local};
 use ooxml_xml::{diff, Element, Node, NodePath, Patch, Tree};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// The tags of the shape tree's members that are shapes.
@@ -39,6 +45,24 @@ struct Members {
     tree: Arc<Element>,
     /// Each child as a member or not, by its place among the tree's children.
     tokens: Vec<Token>,
+    /// The part's shapes.
+    index: ShapeIndex,
+}
+
+impl Members {
+    /// The members that are, or hold, the tables the icons in `shape` are tied to, by local id.
+    fn tied(&self, shape: Option<&Node>) -> BTreeSet<String> {
+        let bonds = shape
+            .and_then(Node::as_element)
+            .map(|e| bonds_in(e))
+            .unwrap_or_default();
+        let shapes = bonds.iter().filter_map(|bond| {
+            let named = |id: &Option<String>| id.as_deref().and_then(|id| id.parse().ok()) == Some(bond.table);
+            self.index.shapes().iter().find(|shape| named(&shape.cnv_id))
+        });
+        let members = shapes.filter_map(|shape| self.index.local_at(shape.path.get(..1)?));
+        members.map(str::to_owned).collect()
+    }
 }
 
 /// The patches that make `new` of `old`, both trees of the sheet part `part`, in the order
@@ -83,6 +107,9 @@ fn tree_patches(part: &str, before: &Members, after: &Members) -> Option<Vec<Key
         let (run_old, run_new) = (starts.0..ends.0, starts.1..ends.1);
         if !run_old.is_empty() || !run_new.is_empty() {
             let mut keys = vec![DeckKey::Sheet(part.to_owned())];
+            let tied = (run_old.clone().map(|k| before.tied(old.get(k))))
+                .chain(run_new.clone().map(|k| after.tied(new.get(k))));
+            keys.extend(tied.flatten().map(&shape));
             for tok in run_old
                 .clone()
                 .map(|k| token(before, k))
@@ -107,12 +134,11 @@ fn tree_patches(part: &str, before: &Members, after: &Members) -> Option<Vec<Key
             (token(before, i), old.get(i), new.get(j))
         {
             if !Arc::ptr_eq(x, y) && x != y {
-                let key = shape(local);
-                out.extend(
-                    inside(x, y, &before.path, i)
-                        .into_iter()
-                        .map(|patch| (patch, vec![key.clone()])),
-                );
+                let (was, is) = (before.tied(old.get(i)), after.tied(new.get(j)));
+                let tied = (was != is).then(|| was.union(&is).cloned().collect::<Vec<_>>());
+                let keys: Vec<DeckKey> = tied.into_iter().flatten().chain([local]).map(shape).collect();
+                let patches = inside(x, y, &before.path, i).into_iter();
+                out.extend(patches.map(|patch| (patch, keys.clone())));
             }
         }
     }
@@ -270,6 +296,7 @@ fn members(root: &Element) -> Option<Members> {
         path: NodePath::root().child(c).child(t),
         tree: Arc::clone(tree),
         tokens,
+        index,
     })
 }
 
@@ -282,11 +309,10 @@ fn element_child<'a>(parent: &'a Element, name: &str) -> Option<(usize, &'a Arc<
         .find_map(|(k, node)| node.as_element().filter(|e| local(e) == name).map(|e| (k, e)))
 }
 
-/// The local id of the top-level member of `root`'s shape tree that the shape `local` is or
-/// is in (a group's member reads the group); `None` where the part has no such shape or the
-/// member has no durable local id.
-pub(crate) fn member_of(root: &Element, local: &str) -> Option<String> {
-    let index = ShapeIndex::of_part(root);
+/// The local id of the top-level member of a part's shape tree, whose shapes are `index`, that the
+/// shape `local` is or is in (a group's member reads the group); `None` where the part has no such
+/// shape or the member has no durable local id.
+pub(crate) fn member_of(index: &ShapeIndex, local: &str) -> Option<String> {
     let first = *index.find(local)?.path.first()?;
     let member = index.local_at(&[first])?;
     (!member.contains('#')).then(|| member.to_owned())

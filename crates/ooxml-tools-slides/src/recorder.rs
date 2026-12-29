@@ -4,11 +4,17 @@
 //!
 //! Must not: commit anything, or be built outside the tests.
 
+use crate::checks::Measuring;
 use crate::edit::{Content, DeckEdit, DeckEditor, Edited, Working};
 use ooxml_opc::Package;
 use ooxml_slides::{Deck, Seen, SeenIds};
 use ooxml_tools::ToolError;
 use std::sync::Mutex;
+
+/// How a test's edit measures: at one moment, with no folder of fonts.
+pub(crate) fn still() -> Measuring<'static> {
+    Measuring::at(crate::clock_at(""), ooxml_fonts::testing::repo_office())
+}
 
 /// What an edit wrote: each part, `None` where it removed it.
 pub(crate) type Parts = Vec<(String, Option<Vec<u8>>)>;
@@ -58,7 +64,7 @@ impl DeckEditor for Recorder {
                 return Err(error);
             }
         };
-        let writes = working.finish()?;
+        let writes = working.finish(still())?;
         if let Ok(mut drawn) = self.drawn.lock() {
             *drawn = writes.drawn;
         }

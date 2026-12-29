@@ -108,7 +108,45 @@ fn a_group_member_reads_its_group() {
         shape(8, "in")
     );
     let tree = slide(&[shape(2, "a"), group], "");
-    assert_eq!(member_of(tree.root(), "8").as_deref(), Some("7"));
-    assert_eq!(member_of(tree.root(), "2").as_deref(), Some("2"));
+    let index = ShapeIndex::of_part(tree.root());
+    assert_eq!(member_of(&index, "8").as_deref(), Some("7"));
+    assert_eq!(member_of(&index, "2").as_deref(), Some("2"));
     assert!(member(tree.root(), "7").is_some());
+}
+
+/// An icon tied to a row of the table 4 (`cell_bond`), or to none.
+fn icon(id: u32, tied: bool) -> String {
+    let bond = ooxml_slides::cell_bond::BOND_URI;
+    let record = format!(
+        r#"<a:extLst><a:ext uri="{bond}"><b:onCell xmlns:b="{bond}" icon="{id}" table="4" row="1" column="1" x="0" y="0" tableX="0" tableY="0"/></a:ext></a:extLst>"#
+    );
+    let record = if tied { &record } else { "" };
+    format!(r#"<p:pic><p:nvPicPr><p:cNvPr id="{id}" name="I">{record}</p:cNvPr></p:nvPicPr></p:pic>"#)
+}
+
+#[test]
+fn an_icon_put_in_a_cell_or_taken_out_of_it_writes_its_tables_key() {
+    let sheet = |icon: Option<String>, text: &str| {
+        let own = shapes(&[(4, "table"), (5, text)]);
+        slide(&[own, icon.into_iter().collect()].concat(), "")
+    };
+    let writes = |old: &Tree, new: &Tree| {
+        let patches = patched(PART, old, new).unwrap();
+        assert_eq!(applied(old, &patches), *new);
+        keys(&patches)
+    };
+    let (none, loose, tied) = (
+        sheet(None, "a"),
+        sheet(Some(icon(9, false)), "a"),
+        sheet(Some(icon(9, true)), "a"),
+    );
+    let put = vec![shape_key("4"), shape_key("9"), DeckKey::Sheet(PART.into())];
+    assert_eq!(writes(&none, &tied), put);
+    assert_eq!(writes(&tied, &none), put);
+    assert_eq!(writes(&loose, &tied), [shape_key("4"), shape_key("9")]);
+    // no other shape does, nor the icon where it stays tied
+    assert_eq!(writes(&none, &loose), [shape_key("9"), DeckKey::Sheet(PART.into())]);
+    assert_eq!(writes(&tied, &sheet(Some(icon(9, true)), "b")), [shape_key("5")]);
+    let renamed = sheet(Some(icon(9, true).replace("\"I\"", "\"J\"")), "a");
+    assert_eq!(writes(&tied, &renamed), [shape_key("9")]);
 }

@@ -9,7 +9,8 @@
 //! placeholders that both stand where their layout puts them (no frame of their own on the
 //! slide) is the template's geometry, not the author's, and is left out; so is one between
 //! shapes that are not neighbours on the line (side by side in a row for top, middle and
-//! bottom; one above the other in a column for left, centre and right).
+//! bottom; one above the other in a column for left, centre and right), and an icon tied to a table's
+//! cell, which stands by its row.
 //!
 //! An offset that three or more alike siblings share ([`ooxml_slides_layout::offsets`]: labels
 //! all 4 pt in from their boxes) is one entry that counts the others (`more`); an alike shape
@@ -28,6 +29,7 @@ use crate::checks::Measuring;
 use crate::read::design_facts::leaves;
 use crate::read::sheet::Sheet;
 use ooxml_base::pyfmt;
+use ooxml_slides::cell_bond::CellBond;
 use ooxml_slides::{Deck, EMU_PER_POINT};
 use ooxml_slides_layout::facts::{alignment, Leaf, NearMiss};
 use ooxml_slides_layout::offsets::{across, in_line, Offsets};
@@ -67,12 +69,19 @@ fn axis_of(edge: &str) -> &'static str {
 pub(crate) fn misaligned_json(deck: &Deck, ids: &[u32], measuring: Measuring<'_>) -> Map<String, Value> {
     let (mut found, mut left_out) = (Vec::new(), 0);
     for entry in ids.iter().filter_map(|id| deck.slide(*id)) {
-        let Ok(all) = leaves(deck, entry, measuring) else {
+        let Ok(mut all) = leaves(deck, entry, measuring) else {
             continue;
         };
         let Ok(sheet) = Sheet::of(deck, &entry.part) else {
             continue;
         };
+        // (an icon in a table's cell stands by its row: `cell_icons`)
+        let shapes = sheet.shapes().into_iter();
+        let icons: Vec<Vec<usize>> = shapes
+            .filter(|s| CellBond::of(s.element).is_some())
+            .map(|s| s.path)
+            .collect();
+        all.retain(|leaf| !icons.iter().any(|icon| leaf.item.path.starts_with(icon)));
         // the placeholders that stand where their layout or master puts them
         let inherited: Vec<String> = sheet
             .shapes()

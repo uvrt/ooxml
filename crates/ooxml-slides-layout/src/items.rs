@@ -17,7 +17,7 @@ use crate::fit::{fit_bodies_and_tables, fit_slide_bodies, Fitting, TableFit, Tex
 use crate::resolve::geometry::{Placement, Point};
 use crate::resolve::{Element, Kind, Layer, ResolvedSlide, SheetContext};
 use ooxml_drawingml::layout::metrics::{default_line_ratio, line_height_px, paragraph_natural_height};
-use ooxml_drawingml::layout::{Anchor, Column, LineContent};
+use ooxml_drawingml::layout::{Anchor, Column, LineContent, TextLayout};
 use ooxml_drawingml::resolve::Resolved;
 use ooxml_drawingml::text::TextBody;
 use ooxml_drawingml::tree::Node;
@@ -271,7 +271,10 @@ fn text_rects(fit: &TextFit, placement: &Placement, fitting: &Fitting<'_>) -> Op
     let area = placement.rect_on_slide(area, scale)?;
     let body = &fit.layout.body;
     let horizontal = body.properties.vert == "horz" && body.properties.columns <= 1;
-    let inks = horizontal.then(|| ink(fit, fitting)).flatten().unwrap_or_default();
+    let inks = horizontal
+        .then(|| ink(&fit.layout, fitting.measure))
+        .flatten()
+        .unwrap_or_default();
     let inks = inks.map(|rect| {
         let (l, t, r, b) = rect?;
         let rect = (
@@ -289,9 +292,9 @@ fn text_rects(fit: &TextFit, placement: &Placement, fitting: &Fitting<'_>) -> Op
 /// leftmost start to the rightmost end; down, its block placed by the anchor (0.1's `ink`).
 /// Then the same of the lines from the first to the last with a visible character or a drawn
 /// bullet: blank lines around them are left out.
-fn ink(fit: &TextFit, fitting: &Fitting<'_>) -> Option<[Option<Rect>; 2]> {
-    let column = fit.layout.columns.first()?;
-    let body = &fit.layout.body;
+pub(crate) fn ink(layout: &TextLayout<'_>, measure: &dyn DrawingMeasure) -> Option<[Option<Rect>; 2]> {
+    let column = layout.columns.first()?;
+    let body = &layout.body;
     let d = &column.dims;
     let wraps = body.properties.wrap != "none";
     let text_width = d.width - d.left - d.right;
@@ -333,7 +336,7 @@ fn ink(fit: &TextFit, fitting: &Fitting<'_>) -> Option<[Option<Rect>; 2]> {
     if !left.is_finite() {
         return None;
     }
-    let tallest = column_tallest(fit, column, fitting.measure);
+    let tallest = column_tallest(layout, column, measure);
     let text = column.text_height;
     let anchor = ooxml_drawingml::layout::justify::vertical_anchor(&body.properties.anchor, POWERPOINT.justify);
     let top = d.block_top(anchor, text, POWERPOINT.anchor_room);
@@ -343,8 +346,8 @@ fn ink(fit: &TextFit, fitting: &Fitting<'_>) -> Option<[Option<Rect>; 2]> {
 }
 
 /// The tallest line of `column`'s paragraphs that hold text, px, `a:lnSpc` applied.
-fn column_tallest(fit: &TextFit, column: &Column, measure: &dyn DrawingMeasure) -> f64 {
-    let body = &fit.layout.body;
+fn column_tallest(layout: &TextLayout<'_>, column: &Column, measure: &dyn DrawingMeasure) -> f64 {
+    let body = &layout.body;
     let paragraphs = body.paragraphs.get(column.paragraphs.clone()).unwrap_or_default();
     let ratio = default_line_ratio(paragraphs, measure);
     paragraphs
@@ -363,7 +366,7 @@ pub(crate) fn tallest_line(fit: &TextFit, measure: &dyn DrawingMeasure) -> f64 {
     fit.layout
         .columns
         .iter()
-        .map(|column| column_tallest(fit, column, measure))
+        .map(|column| column_tallest(&fit.layout, column, measure))
         .fold(0.0, f64::max)
 }
 

@@ -669,7 +669,7 @@ fn kept_frame(bounds: &Transform, (pw, ph): (f64, f64), keep: AddPictureKeep, an
 }
 
 /// Where in the frame an anchor is, as fractions of its width and height (0.1's `_ANCHORS`).
-fn anchor_point(anchor: AddPictureAnchor) -> (f64, f64) {
+pub(crate) fn anchor_point(anchor: AddPictureAnchor) -> (f64, f64) {
     match anchor {
         AddPictureAnchor::TopLeft => (0.0, 0.0),
         AddPictureAnchor::Top => (0.5, 0.0),

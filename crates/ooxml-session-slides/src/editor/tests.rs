@@ -23,6 +23,11 @@ impl Clock for Still {
     }
 }
 
+/// How an edit measures: at one moment, with no folder of fonts.
+fn still() -> Measuring<'static> {
+    Measuring::at(ooxml_tools_slides::clock_at(""), ooxml_fonts::testing::repo_office())
+}
+
 fn stored() -> Stored<DeckDoc> {
     stored_from(Package::open(Arc::from(DECK), &Limits::default()).unwrap())
 }
@@ -71,7 +76,7 @@ fn editor<'a>(
         caller,
         txn,
         made,
-        office: ooxml_fonts::testing::repo_office(),
+        measuring: still(),
     }
 }
 
@@ -240,7 +245,7 @@ fn prepared(stored: &Stored<DeckDoc>, models: &DeckReads, edit: &dyn DeckEdit) -
         sent: &[],
         edit,
         decks: models,
-        office: ooxml_fonts::testing::repo_office(),
+        measuring: still(),
         preview: false,
     };
     assert!(commit.prepare(&mut tx).is_ok(), "prepared");

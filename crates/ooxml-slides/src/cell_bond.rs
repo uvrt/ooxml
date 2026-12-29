@@ -9,8 +9,8 @@
 //!   icon is tied to nothing, and that of a table has no icons;
 //! - the cell by the ids of its row and column ([`crate::table::grid_ids`]), which stay while
 //!   others are put in and taken out;
-//! - where in the cell the icon stands, and where it and the table stood when it was put there,
-//!   by which one moved since is told.
+//! - where in the cell the icon stands, how far from there where a person moved it, and where it and
+//!   the table stood when it was put there, by which one moved since is told.
 //!
 //! Where an edit of ours gives a shape another `p:cNvPr@id`, the bond follows it as a connector's
 //! glue does ([`crate::arrived_ids`], [`crate::copies`]). The record comes from a file: what it says
@@ -58,6 +58,8 @@ pub struct CellBond {
     pub at: (i64, i64),
     /// Where the table's frame was then.
     pub table_at: (i64, i64),
+    /// How far that was from where the cell puts it at `anchor`, EMU: a place chosen by hand.
+    pub nudge: (i64, i64),
 }
 
 /// The cell a bond names, as its sheet has it.
@@ -90,6 +92,7 @@ impl CellBond {
             anchor: ANCHORS.split(' ').find(|word| *word == anchor)?,
             at,
             table_at,
+            nudge: (0, 0),
         };
         (bond.cell(root, index).as_ref() == Some(cell)).then_some(bond)
     }
@@ -114,6 +117,8 @@ impl CellBond {
             anchor: ANCHORS.split(' ').find(|word| *word == anchor)?,
             at: (place("x")?, place("y")?),
             table_at: (place("tableX")?, place("tableY")?),
+            // (left out where there is none)
+            nudge: (place("dx").unwrap_or(0), place("dy").unwrap_or(0)),
         })
     }
 
@@ -138,7 +143,7 @@ impl CellBond {
     /// The record on the icon whose id is `icon`.
     fn record(&self, icon: &str) -> Owned {
         let record = Owned::named(Some(PREFIX), RECORD, Some(BOND_URI)).declaring(PREFIX, BOND_URI);
-        record
+        let mut record = record
             .with_attr(ICON, icon)
             .with_attr(TABLE, &self.table.to_string())
             .with_attr("row", &self.row.to_string())
@@ -147,7 +152,13 @@ impl CellBond {
             .with_attr("x", &self.at.0.to_string())
             .with_attr("y", &self.at.1.to_string())
             .with_attr("tableX", &self.table_at.0.to_string())
-            .with_attr("tableY", &self.table_at.1.to_string())
+            .with_attr("tableY", &self.table_at.1.to_string());
+        for (name, by) in [("dx", self.nudge.0), ("dy", self.nudge.1)] {
+            if by != 0 {
+                record.set_attr(name, &by.to_string());
+            }
+        }
+        record
     }
 }
 
@@ -160,15 +171,19 @@ fn record_in(extension: &Element) -> Option<&Element> {
 /// Whether any shape on the sheet `root` has a bond, in a group too.
 #[must_use]
 pub fn any_bond(root: &Element) -> bool {
-    fn within(container: &Element) -> bool {
-        let shapes = container.child_elements();
-        shapes
-            .filter(|e| properties_of(e).is_some())
-            .any(|shape| CellBond::of(shape).is_some() || local(shape) == "grpSp" && within(shape))
-    }
     child(root, "cSld")
         .and_then(|common| child(common, "spTree"))
-        .is_some_and(within)
+        .is_some_and(|tree| tree.child_elements().any(|shape| !bonds_in(shape).is_empty()))
+}
+
+/// The bond of `shape` and those of the shapes in it, where it is a group.
+#[must_use]
+pub fn bonds_in(shape: &Element) -> Vec<CellBond> {
+    let mut found: Vec<CellBond> = CellBond::of(shape).into_iter().collect();
+    if local(shape) == "grpSp" {
+        found.extend(shape.child_elements().flat_map(|member| bonds_in(member)));
+    }
+    found
 }
 
 /// `shape` with `bond` in place of the one it had (`None`: without one); `None` where that changes
