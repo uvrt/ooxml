@@ -1,6 +1,7 @@
 //! A character the run's face lacks, drawn in the face it is measured in
 //! (`powerpoint/observations/symbol-fallback.json`): which spans a line has, their faces and
-//! where they start.
+//! where they stand: a symbol no face of the drawing has the advance of in the middle of its own
+//! (`symbols`), the others from their start.
 
 use ooxml_drawingml::drawable::{BodyProperties, Paragraph, RunProperties, TextBody, TextRun, Transform};
 use ooxml_fonts::testing::repo_office_tables;
@@ -81,7 +82,7 @@ fn a_missing_character_is_a_span_of_its_own_where_the_layout_put_it() {
             ("Open Sans", "AV ", 0.0),
             ("Times New Roman", "→", width("AV ")),
             ("Open Sans", " To ", width("AV →")),
-            ("Segoe UI Symbol", "✓", width("AV → To ")),
+            ("Segoe UI Symbol", "✓", width("AV → To ") + width("✓") / 2.0),
         ];
         assert_eq!(found.len(), expected.len(), "{found:?}");
         for ((x, face, text), (own, letters, at)) in found.iter().zip(expected) {

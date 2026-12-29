@@ -5,13 +5,14 @@
 //! whichever span comes first; a justified line's text after its last tab spread by SVG's
 //! `word-spacing` and `letter-spacing` as the layout says ([`Spread`]); a span in a face the
 //! drawing lacks drawn with each glyph at the layout's advance where the rules ask
-//! ([`GlyphPositions`]); a line's highlights; a run's private-use characters drawn in its
-//! symbol face ([`symbol_pieces`]); a character the run's face lacks drawn in the face the
-//! layout measured it in, where the layout put it ([`by_face`]).
+//! ([`GlyphPositions`]); a line's highlights; a character the run's face lacks drawn in the face
+//! the layout measured it in, where the layout put it ([`by_face`]); a run's symbols as
+//! [`super::symbols`] draws them.
 //!
 //! Must not: decide where a line breaks, where it stands or how tall it is (the layout,
 //! `ooxml_drawingml::layout`, does).
 
+use super::symbols::{self, mapped_symbol_face, symbol_pieces, symbol_properties, Cell};
 use crate::context::Painter;
 use crate::rules::{GlyphPositions, SyntheticBold};
 use crate::units::emu_to_px;
@@ -21,12 +22,12 @@ use ooxml_drawingml::layout::metrics::{faces, setting, size_or};
 use ooxml_drawingml::layout::{Dy, Spread};
 use ooxml_drawingml::text::TabStop;
 use ooxml_drawingml::units::PX_PER_PT;
-use ooxml_fonts::symbols::{symbol_face, translate, FALLBACK_FAMILIES};
+use ooxml_fonts::symbols::{translate, FALLBACK_FAMILIES};
 use ooxml_fonts::{bold_line_pt, fallback_cluster, font_family_value, CutName, FallbackScript};
 use ooxml_scene::factor;
 use ooxml_scene::markup::{Attr, Element, Op, Sep, Tag, Value};
-use ooxml_text::letters;
-use ooxml_text::script::{clusters, is_cjk, is_private_use, kept_joined};
+use ooxml_text::script::{clusters, is_cjk, kept_joined};
+use ooxml_text::{letters, DrawingMeasure, Faces, Setting};
 
 /// The shear PowerPoint gives an italic it has to fake, `dx/dy`.
 const SYNTHETIC_OBLIQUE_SHEAR: f64 = 0.33984;
@@ -99,14 +100,33 @@ fn chunk_key(family: Option<&String>, text: &str) -> Key {
 
 /// One span of a run: its face stack, styles, text, whether it is sheared, what a justified
 /// line's spread adds to its advance (its own spacing is in its width), and, where it is drawn
-/// at the layout's advances, each character's offset from its start.
+/// at the layout's advances, where each character stands.
 struct Span {
     family: Option<String>,
     styles: Vec<Attr>,
     text: String,
     oblique: bool,
     extra: f64,
-    offsets: Option<Vec<f64>>,
+    places: Places,
+}
+
+/// Where a span's characters stand.
+enum Places {
+    /// Where the face it is drawn in puts them.
+    Flowing,
+    /// Symbols another face draws than the one they were measured in ([`symbols`]), not placed yet.
+    Symbols,
+    /// Each at an offset from the span's start.
+    Offsets(Vec<f64>),
+    /// Each symbol on the advance the layout gave it.
+    Cells(Vec<Cell>),
+}
+
+impl Span {
+    /// Whether its characters stand where the layout put them, one by one.
+    fn placed(&self) -> bool {
+        matches!(self.places, Places::Offsets(_) | Places::Cells(_))
+    }
 }
 
 /// A spacing written to ten significant digits, not the drawing's three decimals: each
@@ -141,7 +161,8 @@ fn space_spans(spans: &mut [Span], spacing: f64, spread: Option<Spread>) {
 /// (it is drawn without a gap).
 fn end_decoration(spans: &mut Vec<Span>, p: &RunProperties, spacing: f64, spread: Spread) {
     let ends_joined = |s: &Span| s.text.chars().next_back().is_some_and(kept_joined);
-    if spread.letter == 0.0 || !(p.underline || p.strikethrough) || spans.last().is_none_or(ends_joined) {
+    let uncut = |s: &Span| ends_joined(s) || matches!(s.places, Places::Symbols);
+    if spread.letter == 0.0 || !(p.underline || p.strikethrough) || spans.last().is_none_or(uncut) {
         return;
     }
     let Some(mut span) = spans.pop() else { return };
@@ -160,7 +181,7 @@ fn end_decoration(spans: &mut Vec<Span>, p: &RunProperties, spacing: f64, spread
         text: span.text.split_off(at),
         oblique: span.oblique,
         extra: 0.0,
-        offsets: None,
+        places: Places::Flowing,
     };
     span.extra = spread.extra(&span.text);
     if !span.text.is_empty() {
@@ -232,14 +253,14 @@ fn underline_style(style: Option<&str>) -> Option<&'static str> {
     })
 }
 
-fn word(name: &'static str, value: &str) -> Attr {
+pub(super) fn word(name: &'static str, value: &str) -> Attr {
     Attr {
         name,
         value: Value::Word(value.to_owned()),
     }
 }
 
-fn num(name: &'static str, value: f64) -> Attr {
+pub(super) fn num(name: &'static str, value: f64) -> Attr {
     Attr {
         name,
         value: Value::Num(value),
@@ -354,16 +375,6 @@ fn decorations(p: &RunProperties, rise: f64, wider: f64, styles: &mut Vec<Attr>)
     }
 }
 
-/// The symbol face `family` names where the drawing has no copy of it
-/// ([`Painter::mapped_symbol_faces`]), else `None`.
-pub fn mapped_symbol_face(family: Option<&str>, painter: &Painter<'_>) -> Option<&'static str> {
-    if painter.mapped_symbol_faces.is_empty() {
-        return None;
-    }
-    let face = symbol_face(family?)?;
-    painter.mapped_symbol_faces.contains(face).then_some(face)
-}
-
 /// The text a span's width is measured from: its own, except a symbol face drawn as
 /// Unicode, whose one span is laid out at the face's advances for the codes it was
 /// written in.
@@ -381,44 +392,52 @@ fn right_to_left(ch: char) -> bool {
     matches!(u32::from(ch), 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFE | 0x10800..=0x10FFF | 0x1E800..=0x1EFFF)
 }
 
-/// `text`, set in `p`, cut where the face its letters are measured in changes
-/// ([`ooxml_text::DrawingMeasure::fallback_face`]), each piece with that face (`None`: the run's
-/// own); East Asian text is left whole, its run names the face it falls back to
+/// What letters of a text have in common: the face they are measured in where the run's own
+/// lacks them ([`DrawingMeasure::fallback_face`]), and whether they are symbols another face
+/// draws ([`symbols::stand_in`]).
+pub(super) type Drawn = (Option<&'static str>, bool);
+
+/// `text`, set in `faces`, cut where the face its letters are measured in, or drawn by, changes;
+/// East Asian text is left whole, its run names the face it falls back to
 /// (`ooxml_slides_render::lower::faces`).
-fn by_face(text: &str, p: &RunProperties, painter: &Painter<'_>) -> Vec<(Option<&'static str>, String)> {
-    let mut out: Vec<(Option<&'static str>, String)> = Vec::new();
+pub(super) fn by_face(text: &str, faces: Faces<'_>, painter: &Painter<'_>) -> Vec<(Drawn, String)> {
+    let mut out: Vec<(Drawn, String)> = Vec::new();
     for letter in letters(text) {
-        let face = clusters(letter)
-            .next()
-            .filter(|c| !matches!(fallback_cluster(c), Some(FallbackScript::Han | FallbackScript::Hangul)))
-            .and_then(|c| painter.measurer.fallback_face(c, faces(p)));
+        let cluster = clusters(letter).next().unwrap_or_default();
+        let script = fallback_cluster(cluster);
+        let face = match script {
+            Some(FallbackScript::Han | FallbackScript::Hangul) => None,
+            _ => painter.measurer.fallback_face(cluster, faces),
+        };
+        let drawn = (face, symbols::stand_in(script, face, faces.latin, painter));
         match out.last_mut() {
-            Some((last, piece)) if *last == face => piece.push_str(letter),
-            _ => out.push((face, letter.to_owned())),
+            Some((last, piece)) if *last == drawn => piece.push_str(letter),
+            _ => out.push((drawn, letter.to_owned())),
         }
     }
     out
 }
 
+/// A piece of a run: the names it falls back through, its text, and whether it is symbols another
+/// face draws than the one they were measured in.
+type Piece<'a> = (Vec<Option<&'a str>>, String, bool);
+
 /// The pieces of `text` by the face that draws them ([`by_face`]), each with the names it falls
 /// back through: the face it is measured in ahead of `chain`.
 fn pieces_by_face<'a>(
-    (chain, text): (Vec<Option<&'a str>>, String),
+    chain: Vec<Option<&'a str>>,
+    text: String,
     p: &RunProperties,
     painter: &Painter<'_>,
-) -> Vec<(Vec<Option<&'a str>>, String)> {
+) -> Vec<Piece<'a>> {
     if text.chars().all(plain_latin) {
-        return vec![(chain, text)];
+        return vec![(chain, text, false)];
     }
-    let pieces = by_face(&text, p, painter);
-    if pieces.iter().all(|(face, _)| face.is_none()) {
-        return vec![(chain, text)];
-    }
-    pieces
+    by_face(&text, faces(p), painter)
         .into_iter()
-        .map(|(face, piece)| {
+        .map(|((face, stand_in), piece)| {
             let own = chain.iter().copied();
-            (face.map(Some).into_iter().chain(own).collect(), piece)
+            (face.map(Some).into_iter().chain(own).collect(), piece, stand_in)
         })
         .collect()
 }
@@ -459,14 +478,14 @@ fn spans(segment: &Segment<'_>, scale: f64, painter: &Painter<'_>, default: f64,
     chains
         .into_iter()
         .map(|(fonts, text)| (fonts.unwrap_or_else(|| own.to_vec()), text))
-        .flat_map(|piece| {
+        .flat_map(|(chain, text)| {
             if stood_for || whole {
-                vec![piece]
+                vec![(chain, text, stood_for && !whole)]
             } else {
-                pieces_by_face(piece, p, painter)
+                pieces_by_face(chain, text, p, painter)
             }
         })
-        .map(|(chain, text)| {
+        .map(|(chain, text, stand_in)| {
             let names: Vec<&str> = chain.iter().flatten().copied().collect();
             let family = if stood_for {
                 font_family_value(&names, &painter.font_mapping)
@@ -498,7 +517,7 @@ fn spans(segment: &Segment<'_>, scale: f64, painter: &Painter<'_>, default: f64,
                 text,
                 oblique,
                 extra: 0.0,
-                offsets: None,
+                places: if stand_in { Places::Symbols } else { Places::Flowing },
             }
         })
         .collect()
@@ -534,41 +553,36 @@ fn stopped(segment: &Segment<'_>, span: &Span, line: &LineContext<'_>, painter: 
         && setting(p, size_or(p, line.default_size) * line.scale).swallows(&span.text, painter.measurer)
 }
 
-/// Each character's offset from the start of `text`, px, as the layout measured the run: the
-/// advances before it, the kerning up to it (summed in the measure's order), and what
-/// `spread` adds after each character before it.
-fn offsets(
-    text: &str,
-    p: &RunProperties,
-    line: &LineContext<'_>,
+/// The offset of each of `pieces`, a run's text cut into its characters, from the start of the
+/// text, px, as the layout measured the run set as `set` says: the advances before it, the
+/// kerning up to it (summed in the measure's order), and what `spread` adds after each piece
+/// before it.
+pub(super) fn offsets<'t>(
+    pieces: impl Iterator<Item = &'t str>,
+    set: &Setting<'_>,
     spread: Option<Spread>,
-    painter: &Painter<'_>,
+    measure: &dyn DrawingMeasure,
 ) -> Vec<f64> {
-    let set = setting(p, size_or(p, line.default_size) * line.scale);
     let (mut total, mut added) = (0.0, 0.0);
     let mut previous: Option<&str> = None;
     let mut out = Vec::new();
-    for cluster in clusters(text) {
+    for piece in pieces {
         if let Some(previous) = previous {
-            total += set.kern(previous, cluster, painter.measurer);
+            total += set.kern(previous, piece, measure);
         }
         out.push(total + added);
-        total += set.width(cluster, painter.measurer);
+        total += set.width(piece, measure);
         if let Some(spread) = spread {
-            added += spread.letter
-                + if cluster.chars().all(is_space) {
-                    spread.space
-                } else {
-                    0.0
-                };
+            added += spread.letter + if piece.chars().all(is_space) { spread.space } else { 0.0 };
         }
-        previous = Some(cluster);
+        previous = Some(piece);
     }
     out
 }
 
-/// `span` drawn at the layout's advances where the rules ask: its offsets, its spread's
-/// `word-spacing` and `letter-spacing` dropped (the offsets carry them).
+/// `span` drawn at the layout's advances where the rules ask, and its symbols where another face
+/// draws them: each character's place, its spread's `word-spacing` and `letter-spacing` dropped
+/// (the places carry them).
 fn position(
     segment: &Segment<'_>,
     span: &mut Span,
@@ -576,11 +590,20 @@ fn position(
     spread: Option<Spread>,
     painter: &Painter<'_>,
 ) {
-    if positioned(segment, span, painter) || stopped(segment, span, line, painter) {
-        span.styles
-            .retain(|a| a.name != "word-spacing" && a.name != "letter-spacing");
-        span.offsets = Some(offsets(&span.text, segment.properties, line, spread, painter));
-    }
+    let p = segment.properties;
+    let set = setting(p, size_or(p, line.default_size) * line.scale);
+    span.places = if matches!(span.places, Places::Symbols) {
+        let face = mapped_symbol_face(p.font_family.as_deref(), painter);
+        let drawn = |letter: &str| face.map_or_else(|| letter.to_owned(), |face| translate(face, letter).0);
+        let text = measured(segment, &span.text, painter);
+        Places::Cells(symbols::cells(text, &set, spread, painter.measurer, drawn))
+    } else if positioned(segment, span, painter) || stopped(segment, span, line, painter) {
+        Places::Offsets(offsets(clusters(&span.text), &set, spread, painter.measurer))
+    } else {
+        return;
+    };
+    span.styles
+        .retain(|a| a.name != "word-spacing" && a.name != "letter-spacing");
 }
 
 /// A positioned span's attributes: an `x` for each character from `left`, the advance where
@@ -654,8 +677,7 @@ pub struct Oblique {
     /// Each character's x where it is drawn at the layout's advances.
     positions: Option<Vec<f64>>,
     baseline: f64,
-    styles: Vec<Attr>,
-    text: String,
+    spans: Vec<Element>,
 }
 
 impl Oblique {
@@ -679,8 +701,27 @@ impl Oblique {
                 ]),
             )
             .word("xml:space", "preserve");
-        text.push(tspan(Vec::new(), &self.styles, &self.text));
+        for span in &self.spans {
+            text.push(span.clone());
+        }
         text
+    }
+}
+
+/// `span` of `segment`, which starts at `x`, sheared about its own baseline.
+fn oblique(segment: &Segment<'_>, span: &Span, x: f64, line: &LineContext<'_>) -> Oblique {
+    let styles = span.styles.iter().filter(|a| a.name != "baseline-shift");
+    let styles: Vec<Attr> = styles.cloned().collect();
+    let (positions, spans) = match &span.places {
+        Places::Cells(cells) => (None, symbols::tspans(cells, x, None, &styles)),
+        Places::Offsets(offsets) => (Some(offsets), vec![tspan(Vec::new(), &styles, &span.text)]),
+        _ => (None, vec![tspan(Vec::new(), &styles, &span.text)]),
+    };
+    Oblique {
+        x,
+        positions: positions.map(|o| o.iter().map(|o| x + o).collect()),
+        baseline: line.baseline - rise(segment.properties, line.default_size, line.scale),
+        spans,
     }
 }
 
@@ -706,59 +747,6 @@ pub struct LineContext<'a> {
     pub baseline: f64,
     /// How its text after its last tab is spread (a justified line).
     pub spread: Option<Spread>,
-}
-
-/// A run's properties for its private-use characters where it names a symbol face (`a:sym`):
-/// that face alone, as Latin face (so a symbol face the drawing has no copy of is drawn as the
-/// Unicode it stands for, [`mapped_symbol_face`]); `None` where it names none.
-fn symbol_properties(p: &RunProperties) -> Option<RunProperties> {
-    let face = p.font_family_sym.as_ref().filter(|f| !f.is_empty())?;
-    Some(RunProperties {
-        font_family: Some(face.clone()),
-        font_family_ea: None,
-        font_family_cs: None,
-        font_family_sym: None,
-        ..p.clone()
-    })
-}
-
-/// `text` (a run's, between tabs) as segments: where the run has `symbol` properties
-/// ([`symbol_properties`]), its private-use characters apart, in them -- PowerPoint draws them
-/// in the symbol face and nowhere else (symbol-font-sym-2026-12-15) -- and the rest in the
-/// run's own; else one segment.
-fn symbol_pieces<'a>(
-    text: &str,
-    own: &'a RunProperties,
-    symbol: Option<&'a RunProperties>,
-    out: &mut Vec<Option<Segment<'a>>>,
-) {
-    if text.is_empty() {
-        return;
-    }
-    let Some(symbol) = symbol.filter(|_| text.chars().any(is_private_use)) else {
-        out.push(Some(Segment {
-            text: text.to_owned(),
-            properties: own,
-        }));
-        return;
-    };
-    let mut start = 0;
-    let mut private = None;
-    for (at, ch) in text.char_indices() {
-        let this = is_private_use(ch);
-        if private.is_some_and(|p| p != this) {
-            out.push(Some(Segment {
-                text: text[start..at].to_owned(),
-                properties: if private == Some(true) { symbol } else { own },
-            }));
-            start = at;
-        }
-        private = Some(this);
-    }
-    out.push(Some(Segment {
-        text: text[start..].to_owned(),
-        properties: if private == Some(true) { symbol } else { own },
-    }));
 }
 
 /// One line's spans, starting a chunk at every tab and at a change of face.
@@ -820,7 +808,7 @@ pub fn render_line(
         }
     }
     let any_oblique = all().any(|(_, s)| s.oblique);
-    let any_positioned = all().any(|(_, s)| s.offsets.is_some());
+    let any_positioned = all().any(|(_, s)| s.placed());
     // Viewers part on whether a centred or right-aligned line's last letter keeps its spacing
     // (browsers count it, resvg does not): a spaced one starts at its left edge.
     let spaced = line.anchor != "start" && planned.iter().flatten().any(|(s, _)| drawn_spaced(s));
@@ -915,7 +903,7 @@ fn chunked(
     let positioned = planned
         .iter()
         .flatten()
-        .any(|(segment, spans)| drawn_spaced(segment) || spans.iter().any(|s| s.offsets.is_some()));
+        .any(|(segment, spans)| drawn_spaced(segment) || spans.iter().any(Span::placed));
     for (k, entry) in planned.iter().enumerate() {
         let Some((segment, spans)) = entry else {
             cursor = chunk_end(chunk_start, chunk_width, chunk_anchor);
@@ -936,16 +924,14 @@ fn chunked(
         let mut content = Vec::new();
         for span in spans {
             let width = span_width(segment, span, line, painter);
-            if span.oblique && chunk_anchor == "start" {
-                // sheared about its own baseline
-                let styles = span.styles.iter().filter(|a| a.name != "baseline-shift");
-                obliques.push(Oblique {
-                    x: cursor,
-                    positions: span.offsets.as_ref().map(|o| o.iter().map(|o| cursor + o).collect()),
-                    baseline: line.baseline - rise(segment.properties, line.default_size, line.scale),
-                    styles: styles.cloned().collect(),
-                    text: span.text.clone(),
-                });
+            let sheared = span.oblique && chunk_anchor == "start";
+            if sheared {
+                obliques.push(oblique(segment, span, cursor, line));
+            } else if let Places::Cells(cells) = &span.places {
+                content.extend(symbols::tspans(cells, cursor, advance.take(), &span.styles));
+            }
+            if sheared || matches!(span.places, Places::Cells(_)) {
+                // what follows starts a chunk of its own
                 pending = None;
                 previous = Key::Nothing;
                 cursor += width;
@@ -953,7 +939,7 @@ fn chunked(
                 continue;
             }
             let key = chunk_key(span.family.as_ref(), &span.text);
-            let prefix = if let (Some(offsets), "start") = (&span.offsets, chunk_anchor) {
+            let prefix = if let (Places::Offsets(offsets), "start") = (&span.places, chunk_anchor) {
                 // its own x for each glyph, and for the span after it
                 pending = None;
                 previous = Key::Nothing;

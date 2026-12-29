@@ -412,6 +412,10 @@ fn prepared(mime: &str, bytes: &[u8]) -> Prepared {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::indexing_slicing)]
+mod symbol_tests;
+
+#[cfg(test)]
 mod tests {
     #![allow(clippy::unwrap_used)]
 

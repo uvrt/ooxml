@@ -615,6 +615,10 @@ id = "symbol-font-sym-2026-12-15"
 reason = "a run's private-use characters are drawn in its a:sym face and only there (its own missing glyph where it lacks one; an absent a:sym face a missing box; without a:sym the latin face, no fallback); other characters ignore a:sym (powerpoint/observations/symbol-font.json, probes/symbol_font_probe.py, Mac PowerPoint 16.106; Windows unmeasured); check missing_glyphs and render warnings list a private-use character its face lacks; production round 66 T2, main's r66-sym ruling"
 
 [[decision]]
+id = "symbol-widths-2026-12-29"
+reason = "a symbol drawn by another face than the one the layout measured it in stands where it was measured: centred on its advance, a place of its own for each (SVG x and text-anchor middle, so in any viewer's face), and in our raster drawn smaller where its ink and a tenth of an em beside it do not fit that advance (data-advance, third_party/PATCHES.md), never larger; about its own middle, which ends 0.057 em from the middle of PowerPoint's on the mean, about the baseline 0.077 em. PowerPoint for the Mac 16.106 draws 38 symbols, and counts of 1 to 18 squares, at the advances measured (powerpoint/observations/symbol-widths.json, probes/symbol_widths_probe.py); 0.3.10 and later drew them at the stand-in's advances, so a row of 18 Wingdings squares at 12 pt ended 18 pt past its measured end, over the text after it. Which symbols: those the drawing has no face with the measured advances for -- runs and list markers in an absent Symbol, Wingdings 1-3 or Webdings, symbols and emoji the run's face lacks, and an absent face's own (Aptos' arrow) -- in text boxes, table cells, charts and SmartArt. An emoji sequence, a keycap and a flag are one symbol. Block elements and box drawing (U+2500-U+259F), which PowerPoint draws without a gap, are stretched over their advance (SVG textLength), wider or narrower. Not changed: letters of a script, right-to-left lines, symbols Times New Roman draws (Tinos has its advances), the character that stands in, Word. Windows PowerPoint is not measured; round 83, lane symbols, main's ruling"
+
+[[decision]]
 id = "symbol-write-2026-12-15"
 reason = "ppt_set_text and ppt_add_shape runs and ppt_edit_table set_cells take symbol \"<font> <hex code>\" (one string: a run's object would nest past the schema's six levels), written as Insert Symbol writes it (the code's U+F0xx alias under a:sym, charset 2 for Symbol, Wingdings 1-3 and Webdings; another face as given, with a note); a symbol with other text in one run is refused with the two runs; ppt_read_slides geometry lists each shape's symbols as {font, char, as}; 0.1 had neither; production round 66 T2, main's r66-symb design"
 
@@ -693,6 +697,10 @@ reason = "touched is judged against each op's own version; 0.1 judged earlier op
 [[decision]]
 id = "typed-face-fact-2026-12-15"
 reason = "check facts and changing calls list text in faces the slide types off the theme (non_theme_fonts), fixed by ppt_format_text font theme; an empty font is ignored; main's ruling on production round 66 T1"
+
+[[decision]]
+id = "unknown-font-scripts-2026-12-29"
+reason = "a run in a font PowerPoint does not have, which it draws in Calibri (missing-face-calibri-2026-12-02), is measured as one in Calibri in every script: Greek, Cyrillic and the symbols Calibri has at Calibri's advances, the symbols it lacks in the face Calibri's fall back to (powerpoint/observations/symbol-widths.json, unknown_font: Inter and a made-up name as wide as Calibri in six texts, PowerPoint for the Mac 16.106). 0.3.10 and later took Calibri's mean lower-case width, 0.456 em, for each such character (PowerPoint: 0.689 for a Cyrillic zhe, 0.838 for a star), so what followed on the line lay over it; such lines are wider now and can break elsewhere. Not changed: Latin text, East Asian and complex scripts (their slots), Word; round 83, lane symbols, main's ruling"
 
 [[decision]]
 id = "upload-limits-raised-2026-12-09"
