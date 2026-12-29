@@ -17,8 +17,7 @@ fn deck() -> Deck {
 }
 
 #[test]
-fn a_line_is_as_wide_as_ooxml_common_measures_it() {
-    // ooxml-common 0.38 `measure_shape_text` on the subtitle: 483.43750000000006 px
+fn a_line_is_as_wide_as_its_letters_eighths() {
     let deck = deck();
     let entry = &deck.slides()[0];
     let measure = deck_measure(
@@ -38,16 +37,15 @@ fn a_line_is_as_wide_as_ooxml_common_measures_it() {
     let fits = fit_slide(&fitting, &slide);
     // The title (28 pt bold, en-US, its East Asian face the theme's empty +mj-ea): its kana in
     // the face Windows PowerPoint falls back to, Yu Gothic (`ooxml_fonts::fallback`,
-    // fallback-follows-windows-2026-12-03), in its bold cut: 289.625 px. The Mac falls back to
-    // MS Gothic, synthetically bold: 0.38's 290.2917 px, the Mac's line 217.77 pt (290.36 px)
+    // fallback-follows-windows-2026-12-03), in its bold cut, each letter a whole number of eighths of a point
+    // (text-eighths-2026-12-29; the faces' own advances: 289.625 px). The Mac falls back to MS
+    // Gothic, synthetically bold: 217.77 pt (290.36 px)
     let title = &fits[0].layout.columns[0].lines[0];
-    assert!((title.width - 289.625).abs() < 1e-9, "{}", title.width);
     let subtitle = &fits[1].layout.columns[0].lines[0];
-    assert!(
-        (subtitle.width - 483.437_500_000_000_06).abs() < 1e-9,
-        "{}",
-        subtitle.width
-    );
+    let widths = [title.width, subtitle.width];
+    // (the subtitle by the face's own advances, as ooxml-common 0.38 measured it: 483.4375 px)
+    let near = |(width, want): (&f64, f64)| (width - want).abs() < 1e-9;
+    assert!(widths.iter().zip([289.6875, 483.583_333_333_333_4]).all(near), "{widths:?}");
 }
 
 #[test]

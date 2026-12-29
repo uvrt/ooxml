@@ -371,8 +371,8 @@ struct Patterns {
     scale: regex::Regex,
     corners: regex::Regex,
     unkerned: regex::Regex,
-    span: regex::Regex,
-    places: regex::Regex,
+    first_place: regex::Regex,
+    later_place: regex::Regex,
 }
 
 fn patterns() -> &'static Patterns {
@@ -395,8 +395,8 @@ fn patterns() -> &'static Patterns {
             scale: re(r#" transform="scale\(([0-9.]+),? ([0-9.]+)\)""#),
             corners: re(r#" (stroke-linejoin="round"|stroke-miterlimit="[0-9.]+")"#),
             unkerned: re(r#" style="(?:font-variant-ligatures:normal;)?font-kerning:none""#),
-            span: re(r"<tspan\b[^>]*>"),
-            places: re(r#" x="([^" ]*)[^"]*""#),
+            first_place: re(r#"(<tspan x="[^" ]*)[^"]*(" dy=)"#),
+            later_place: re(r#"(<tspan) x="[^"]*" text-anchor="start""#),
         }
     })
 }
@@ -449,15 +449,8 @@ fn flowed(element: &str) -> String {
 fn one_place_a_line(element: &str) -> String {
     let p = patterns();
     let element = p.unkerned.replace_all(element, "");
-    p.span
-        .replace_all(&element, |m: &regex::Captures<'_>| {
-            if m[0].contains(" dy=") {
-                p.places.replace(&m[0], " x=\"$1\"").into_owned()
-            } else {
-                p.places.replace(&m[0], "").replace(" text-anchor=\"start\"", "")
-            }
-        })
-        .into_owned()
+    let element = p.first_place.replace_all(&element, "$1$2");
+    p.later_place.replace_all(&element, "$1").into_owned()
 }
 
 /// `unit` without the effect of the eraser `name`:
