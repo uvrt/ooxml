@@ -23,6 +23,8 @@ const WIDTH: f64 = 700.0;
 /// Pairs both faces kern, and rounding that adds up.
 const TEXT: &str = "AVATo Wavy Tomato Yaks To Two";
 
+type Pairs = Vec<(f64, f64)>;
+
 /// Several lines at most sizes.
 const PROSE: &str = "Every depot keeps its own list of open orders, and each evening the planners in Tolworth compare \
                      the lists, move Vans between Wavy Lane and Ayton; AVG 14.7% of 2,816 To follow.";
@@ -82,7 +84,7 @@ fn svg(text: &TextBody) -> String {
 }
 
 /// Each glyph's x and y, blanks left out, and each underline's left and right end.
-fn drawn(svg: &str) -> (Vec<(f64, f64)>, Vec<(f64, f64)>) {
+fn drawn(svg: &str) -> (Pairs, Pairs) {
     let files = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../python/ooxml-fonts/src/ooxml_fonts/files");
     static FACES: std::sync::OnceLock<std::sync::Arc<usvg::fontdb::Database>> = std::sync::OnceLock::new();
     let faces = FACES.get_or_init(|| {
@@ -112,7 +114,7 @@ fn drawn(svg: &str) -> (Vec<(f64, f64)>, Vec<(f64, f64)>) {
     (glyphs, lines)
 }
 
-fn collect(group: &usvg::Group, glyphs: &mut Vec<(f64, f64)>, lines: &mut Vec<(f64, f64)>) {
+fn collect(group: &usvg::Group, glyphs: &mut Pairs, lines: &mut Pairs) {
     for node in group.children() {
         match node {
             usvg::Node::Group(g) => collect(g, glyphs, lines),
