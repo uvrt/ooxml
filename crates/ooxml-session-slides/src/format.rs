@@ -14,7 +14,7 @@ use crate::call::SlidesCall;
 use crate::check_memo::CheckMemos;
 use crate::deck_reads::DeckReads;
 use crate::drawing::{DeckRaster, SlideDrawing, SlideImages};
-use crate::editor::{CallEditor, Made};
+use crate::editor::{with_gone, Beside, CallEditor, Made};
 use crate::feed::DeckFeed;
 use crate::model::DeckDoc;
 use crate::redline::Redline;
@@ -39,7 +39,7 @@ use ooxml_store::{Caller, OpTxn, Store};
 use ooxml_tools::problems::Validation;
 use ooxml_tools::roles::HostFacts;
 use ooxml_tools::{CallEnv, Holding, OpEffects, Tool, ToolError, ToolResult};
-use ooxml_tools_slides::checks::{slide_id_of, Told};
+use ooxml_tools_slides::checks::{slide_id_of, Measuring};
 use ooxml_tools_slides::{clock_at, DeckEdit, DeckEditor, Edited, FIND_ASSET};
 use serde_json::{Map, Value};
 use std::any::Any;
@@ -384,7 +384,7 @@ impl SlidesDoc {
             txn: None,
             sent: &[],
             made: &made,
-            office: &self.office,
+            measuring: self.measuring("", None),
         };
         let edited = editor.run(edit)?;
         let last = made
@@ -476,8 +476,8 @@ impl SlidesDoc {
     /// The checks of `deck` after a call that touched `touched` (one home for every deck
     /// tool: `ooxml_tools_slides::checks`), date fields laid out at the call's date (one for
     /// the whole call, #528; the epoch where the context names none, as a call's).
-    /// `renumbered`: the slide numbers by reference the call kept current (`slide_numbers`);
-    /// `told`: what its reply tells already;
+    /// `beside`: what its edits say beside its reply (`slide_numbers`, `icons`), and what that tells
+    /// already;
     /// `wrote`: the shapes, cells and new slides whose words cut in two are told (`broken_word`);
     /// `before`: the deck before the call and what the call changed of it, which its text's contrast
     /// is told against (`None`: it changed nothing, or there is no minimum); `earlier`: the version
@@ -485,21 +485,15 @@ impl SlidesDoc {
     fn checks_of(
         &self,
         deck: &Deck,
-        (renumbered, told): (&[Value], &[Told]),
+        beside: &Beside,
         (touched, wrote): (&[String], &[String]),
         before: Option<(&Deck, &[Entry])>,
         earlier: Option<&AnyVersion>,
         context: &CallContext,
     ) -> Map<String, Value> {
-        let clock = clock_at(context.date.as_deref().unwrap_or_default());
-        let measuring = ooxml_tools_slides::checks::Measuring {
-            clock,
-            faces: Some(&self.faces),
-            layouts: Some(&self.layouts),
-            numbers: context.locale.as_ref().unwrap_or(&ooxml_numfmt::EN_US),
-            office: &self.office,
-        };
-        let checked = (&self.validation_of(deck), renumbered);
+        let date = context.date.as_deref().unwrap_or_default();
+        let measuring = self.measuring(date, context.locale.as_ref());
+        let checked = (&self.validation_of(deck), &beside.renumbered[..]);
         let contrast = self.min_contrast.zip(before);
         let earlier = || self.read(earlier?).ok();
         let (slides, wide) = contrast
@@ -515,23 +509,35 @@ impl SlidesDoc {
                 wide,
             }),
             before: Some(&earlier),
-            told,
+            told: &beside.told,
         };
-        ooxml_tools_slides::checks::deck_checks_of(deck, (touched, wrote), measuring, minimums, checked)
+        let mut checks =
+            ooxml_tools_slides::checks::deck_checks_of(deck, (touched, wrote), measuring, minimums, checked);
+        ooxml_tools_slides::followed::into_checks(&beside.followed, &mut checks);
+        checks
+    }
+
+    /// How the deck's text is measured at `date`, its charts' numbers drawn as `locale` writes them.
+    fn measuring<'a>(&'a self, date: &str, locale: Option<&'a ooxml_numfmt::Locale>) -> Measuring<'a> {
+        Measuring {
+            clock: clock_at(date),
+            faces: Some(&self.faces),
+            layouts: Some(&self.layouts),
+            numbers: locale.unwrap_or(&ooxml_numfmt::EN_US),
+            office: &self.office,
+        }
     }
 }
 
 /// What a call's checks ask of it beside what it touched ([`Finished::format`]).
 struct Renumbered {
-    /// The slide numbers by reference it kept current.
-    numbers: Vec<Value>,
+    /// What its edits say beside its reply. What that `told` itself ends here: [`FormatDoc::checks`]
+    /// reads it for this call's reply, a batch's checks and a `check` measure all.
+    beside: Beside,
     /// The slides it made (`s:257`).
     slides: Vec<String>,
     /// The version before it.
     before: AnyVersion,
-    /// What its reply tells itself. It ends here: [`FormatDoc::checks`] reads it for this call's
-    /// reply, a batch's checks and a `check` measure all.
-    told: Vec<Told>,
 }
 
 /// The slides whose look `entries` changed -- their own, or a layout's, a master's or a theme's that
@@ -750,7 +756,7 @@ impl FormatDoc for SlidesDoc {
             txn: run.txn,
             sent: &sent,
             made: run.made,
-            office: &self.office,
+            measuring: self.measuring(run.date, run.locale),
         };
         let others = others_of(run);
         let drawing = self.drawing(run);
@@ -796,6 +802,7 @@ impl FormatDoc for SlidesDoc {
         };
         let mut result = run_named(&deck, tool, arguments, &mut env);
         effects.give_to(&mut result);
+        with_gone(run.made, &mut result);
         crate::addresses::said(&given, &mut result);
         result
     }
@@ -811,10 +818,9 @@ impl FormatDoc for SlidesDoc {
             last,
             batch: made.batch,
             format: Some(Arc::new(Renumbered {
-                numbers: made.renumbered,
+                beside: made.beside,
                 slides,
                 before: from,
-                told: made.told,
             })),
             lock: LockSpent {
                 held: made.held,
@@ -868,8 +874,8 @@ impl FormatDoc for SlidesDoc {
         context: &CallContext,
     ) -> Option<Map<String, Value>> {
         let made = made.and_then(|m| m.downcast_ref::<Renumbered>());
-        let (numbers, slides) = made.map_or((&[][..], &[][..]), |m| (&m.numbers, &m.slides));
-        let told = made.map_or(&[][..], |m| &m.told);
+        let slides = made.map_or(&[][..], |m| &m.slides);
+        let beside = made.map_or_else(Beside::default, |m| m.beside.clone());
         // a slide it only moved or styled holds words that were cut before it
         let wrote = touched.iter().filter(|a| !is_slide(a) || slides.contains(a));
         let wrote: Vec<String> = wrote.cloned().collect();
@@ -880,7 +886,7 @@ impl FormatDoc for SlidesDoc {
             Ok(deck) => {
                 let entries = before.as_ref().map(|then| ooxml_slides::touched::touched(then, &deck));
                 let before = before.as_ref().zip(entries.as_deref());
-                self.checks_of(&deck, (numbers, told), (touched, &wrote), before, earlier, context)
+                self.checks_of(&deck, &beside, (touched, &wrote), before, earlier, context)
             }
             Err(error) => self.unreadable_checks(&error),
         })
@@ -929,22 +935,16 @@ impl FormatDoc for SlidesDoc {
                 _ => None,
             })
             .collect();
-        let renumbered = made
-            .and_then(|m| m.downcast_ref::<Renumbered>())
-            .map(|r| r.numbers.as_slice());
+        let made = made.and_then(|m| m.downcast_ref::<Renumbered>());
+        let beside = Beside {
+            told: Vec::new(),
+            ..made.map_or_else(Beside::default, |m| m.beside.clone())
+        };
         let changed = then.as_ref().zip(entries.as_deref());
-        Some(self.checks_of(
-            &now,
-            (renumbered.unwrap_or_default(), &[]),
-            (&touched, &wrote),
-            changed,
-            before,
-            context,
-        ))
+        Some(self.checks_of(&now, &beside, (&touched, &wrote), changed, before, context))
     }
 
-    /// Two ops' slide numbers by reference as one list: their net
-    /// (`ooxml_tools_slides::slide_refs::merged`).
+    /// What two ops say beside, as one ([`Beside::then`]).
     fn merged_made(
         &self,
         earlier: Arc<dyn Any + Send + Sync>,
@@ -952,11 +952,9 @@ impl FormatDoc for SlidesDoc {
     ) -> Arc<dyn Any + Send + Sync> {
         match (earlier.downcast_ref::<Renumbered>(), later.downcast_ref::<Renumbered>()) {
             (Some(earlier), Some(now)) => Arc::new(Renumbered {
-                numbers: ooxml_tools_slides::slide_refs::merged(earlier.numbers.clone(), now.numbers.clone()),
+                beside: earlier.beside.clone().then(now.beside.clone()),
                 slides: earlier.slides.iter().chain(&now.slides).cloned().collect(),
                 before: earlier.before.clone(),
-                // (a later op may have moved what an earlier one told of)
-                told: Vec::new(),
             }),
             _ => later,
         }

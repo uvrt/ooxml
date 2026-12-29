@@ -20,7 +20,7 @@ use ooxml_drawingml::svg_picture::{ASVG_NS, SVG_CONTENT_TYPE};
 use ooxml_drawingml::svg_recolour::{recolour, stroke_units, theme_class, Paint, Recolour};
 use ooxml_opc::name::rels_for;
 use ooxml_opc::OpcError;
-use ooxml_slides::pictures::{rewritten_own, with_image_relationship, with_media, with_svg_media, Rewritten};
+use ooxml_slides::pictures::{rewritten_own, Rewritten};
 use ooxml_slides::reshape::shape_at;
 use ooxml_slides::ShapeIndex;
 use ooxml_slides_layout::SheetContext;
@@ -281,20 +281,17 @@ fn write(working: &mut Working, found: &Found, holder: Holder, data: &Arc<[u8]>)
         template,
     )
     .map_err(internal)?;
-    if let Some(Rewritten { package, root }) = rewritten {
+    if let Some(Rewritten { package, media, root }) = rewritten {
+        // (another picture that shows it since would change with this one)
+        working.depends_on_references([], [&media]);
         working.adopt(&package)?;
         if let Some(root) = root {
             working.put(&found.part, tree.with_root(Arc::new(root)));
         }
         return Ok(());
     }
-    let (stored, media) = match holder {
-        Holder::Svg => with_svg_media(&package, data),
-        Holder::Image => with_media(&package, data, ("png", "image/png")),
-    }
-    .map_err(internal)?;
-    let (related, id) = with_image_relationship(&stored, &found.part, &media).map_err(internal)?;
-    working.adopt(&related)?;
+    let bitmap = (!svg).then_some(("png", "image/png"));
+    let id = working.show_image(&found.part, data, bitmap)?;
     let tree = working.tree(&found.part)?;
     let root = ooxml_slides::pictures::with_embed(tree.root(), &found.local, svg, &id)
         .ok_or_else(|| ToolError::internal("the picture went missing", WHERE))?;

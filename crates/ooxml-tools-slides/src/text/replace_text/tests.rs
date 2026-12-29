@@ -49,7 +49,7 @@ fn run_on(package: Package, args: &ReplaceText, scope: Scope) -> (Value, Vec<(St
         written: &[],
     };
     match edit.prepare(&mut working) {
-        Ok(out) => (out, working.finish().unwrap().trees()),
+        Ok(out) => (out, working.finish(crate::recorder::still()).unwrap().trees()),
         Err(error) => (ToolResult::failed(error).to_json()["error"].clone(), Vec::new()),
     }
 }
@@ -140,14 +140,16 @@ fn a_regular_expression_replaces_with_its_groups_expanded() {
     let mut regex = args(r"md-(pptx) (サンプル)", r"\2 of \1");
     regex.regex = Some(true);
     let pattern = Pattern::of(&regex).unwrap();
+    let replaced =
+        |pattern: &Pattern, args: &ReplaceText, text: &str| edited(text, &pattern.edits(args, text).unwrap());
     assert_eq!(
-        pattern.replaced(&regex, "A md-pptx サンプル B").unwrap(),
+        replaced(&pattern, &regex, "A md-pptx サンプル B"),
         "A サンプル of pptx B"
     );
     let literal = args("a.b", "x");
     let pattern = Pattern::of(&literal).unwrap();
     assert_eq!(pattern.spans(&literal, "a.b aXb a.b").unwrap(), vec![(0, 3), (8, 11)]);
-    assert_eq!(pattern.replaced(&literal, "a.b aXb a.b").unwrap(), "x aXb x");
+    assert_eq!(replaced(&pattern, &literal, "a.b aXb a.b"), "x aXb x");
     // a pattern not matched as Python matches it is refused, with the literal call
     let mut empty = args("a*", "x");
     empty.regex = Some(true);

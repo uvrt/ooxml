@@ -43,9 +43,11 @@ cfg_select! {
         mod slides_foreign_refs;
         mod slides_form_edges;
         mod slides_host;
+        mod slides_icons_follow;
         mod slides_lying_dots;
         mod slides_many;
         mod slides_model;
+        mod slides_old_texts;
         mod slides_paths;
         mod slides_placeholder_refs;
         mod slides_repeated_gaps;
