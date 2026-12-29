@@ -5,13 +5,14 @@
 //! whichever span comes first; a justified line's text after its last tab spread by SVG's
 //! `word-spacing` and `letter-spacing` as the layout says ([`Spread`]); a span in a face the
 //! drawing lacks drawn with each glyph at the layout's advance where the rules ask
-//! ([`GlyphPositions`]); a line's highlights; a character the run's face lacks drawn in the face
-//! the layout measured it in, where the layout put it ([`by_face`]); a run's symbols as
+//! ([`GlyphPositions`]), and a slide's text always ([`super::eighths`]); a line's highlights; a
+//! character the run's face lacks drawn in the face the layout measured it in, where the layout put it ([`by_face`]); a run's symbols as
 //! [`super::symbols`] draws them.
 //!
 //! Must not: decide where a line breaks, where it stands or how tall it is (the layout,
 //! `ooxml_drawingml::layout`, does).
 
+use super::eighths;
 use super::symbols::{self, mapped_symbol_face, symbol_pieces, symbol_properties, Cell};
 use crate::context::Painter;
 use crate::rules::{GlyphPositions, SyntheticBold};
@@ -102,12 +103,16 @@ fn chunk_key(family: Option<&String>, text: &str) -> Key {
 /// One span of a run: its face stack, styles, text, whether it is sheared, what a justified
 /// line's spread adds to its advance (its own spacing is in its width), and, where it is drawn
 /// at the layout's advances, where each character stands.
-struct Span {
+pub(super) struct Span {
     family: Option<String>,
-    styles: Vec<Attr>,
-    text: String,
+    pub(super) styles: Vec<Attr>,
+    pub(super) text: String,
     oblique: bool,
-    extra: f64,
+    pub(super) extra: f64,
+    /// Its `letter-spacing`, px.
+    pub(super) letter: f64,
+    /// Whether that makes it end where the layout has it end: it starts there too.
+    pub(super) stretched: bool,
     places: Places,
 }
 
@@ -124,9 +129,21 @@ enum Places {
 }
 
 impl Span {
-    /// Whether its characters stand where the layout put them, one by one.
+    /// Another span of its run, `text`, set alike.
+    pub(super) fn with_text(&self, text: String) -> Span {
+        Span {
+            family: self.family.clone(),
+            styles: self.styles.clone(),
+            text,
+            places: Places::Flowing,
+            ..*self
+        }
+    }
+
+    /// Whether it stands where the layout put it: its characters one by one, or its ends. Its
+    /// line is then drawn from its left edge.
     fn placed(&self) -> bool {
-        matches!(self.places, Places::Offsets(_) | Places::Cells(_))
+        self.stretched || matches!(self.places, Places::Offsets(_) | Places::Cells(_))
     }
 }
 
@@ -151,7 +168,8 @@ fn space_spans(spans: &mut [Span], spacing: f64, spread: Option<Spread>) {
     let (space, letter) = spread.map_or((0.0, 0.0), |s| (s.space, s.letter));
     for span in spans {
         span.styles.extend(exact("word-spacing", space));
-        span.styles.extend(letter_spacing(spacing + letter));
+        span.letter = spacing + letter;
+        span.styles.extend(letter_spacing(span.letter));
         span.extra = spread.map_or(0.0, |s| s.extra(&span.text));
     }
 }
@@ -182,6 +200,8 @@ fn end_decoration(spans: &mut Vec<Span>, p: &RunProperties, spacing: f64, spread
         text: span.text.split_off(at),
         oblique: span.oblique,
         extra: 0.0,
+        letter: spacing,
+        stretched: false,
         places: Places::Flowing,
     };
     span.extra = spread.extra(&span.text);
@@ -268,7 +288,7 @@ pub(super) fn num(name: &'static str, value: f64) -> Attr {
     }
 }
 
-fn colour_attrs(out: &mut Vec<Attr>, name: &'static str, opacity: &'static str, c: &Colour) {
+pub(super) fn colour_attrs(out: &mut Vec<Attr>, name: &'static str, opacity: &'static str, c: &Colour) {
     out.push(word(name, &c.hex));
     if c.alpha < 1.0 {
         out.push(num(opacity, c.alpha));
@@ -389,7 +409,7 @@ fn measured<'a>(segment: &'a Segment<'_>, text: &'a str, painter: &Painter<'_>) 
 
 /// Whether a line holding `ch` is ordered from right to left somewhere: its letters are placed
 /// by the viewer, so it is not cut into chunks.
-fn right_to_left(ch: char) -> bool {
+pub(super) fn right_to_left(ch: char) -> bool {
     matches!(u32::from(ch), 0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFE | 0x10800..=0x10FFF | 0x1E800..=0x1EFFF)
 }
 
@@ -527,6 +547,8 @@ fn spans(segment: &Segment<'_>, scale: f64, painter: &Painter<'_>, default: f64,
                 text,
                 oblique,
                 extra: 0.0,
+                letter: 0.0,
+                stretched: false,
                 places: if stand_in { Places::Symbols } else { Places::Flowing },
             }
         })
@@ -535,7 +557,7 @@ fn spans(segment: &Segment<'_>, scale: f64, painter: &Painter<'_>, default: f64,
 
 /// Whether `family`'s text is drawn at the layout's advances: in a face with others than those
 /// it was laid out with ([`ooxml_fonts::NamedFace::apart`]).
-fn drawn_apart(family: &str, painter: &Painter<'_>) -> bool {
+pub(super) fn drawn_apart(family: &str, painter: &Painter<'_>) -> bool {
     painter.faces.as_ref().is_some_and(|faces| faces.face(family).apart)
 }
 
@@ -592,14 +614,14 @@ pub(super) fn offsets<'t>(
 
 /// `span` drawn at the layout's advances where the rules ask, and its symbols where another face
 /// draws them: each character's place, its spread's `word-spacing` and `letter-spacing` dropped
-/// (the places carry them).
+/// (the places carry them); any other as [`eighths::flow`] has it flow.
 fn position(
     segment: &Segment<'_>,
-    span: &mut Span,
+    mut span: Span,
     line: &LineContext<'_>,
-    spread: Option<Spread>,
+    (spread, whole): (Option<Spread>, bool),
     painter: &Painter<'_>,
-) {
+) -> Vec<Span> {
     let p = segment.properties;
     let set = setting(p, size_or(p, line.default_size) * line.scale);
     span.places = if matches!(span.places, Places::Symbols) {
@@ -607,13 +629,14 @@ fn position(
         let drawn = |letter: &str| face.map_or_else(|| letter.to_owned(), |face| translate(face, letter).0);
         let text = measured(segment, &span.text, painter);
         Places::Cells(symbols::cells(text, &set, spread, painter.measurer, drawn))
-    } else if positioned(segment, span, painter) || stopped(segment, span, line, painter) {
+    } else if positioned(segment, &span, painter) || stopped(segment, &span, line, painter) {
         Places::Offsets(offsets(clusters(&span.text), &set, spread, painter.measurer))
     } else {
-        return;
+        return eighths::flow(p, span, &set, (spread, whole), painter);
     };
     span.styles
         .retain(|a| a.name != "word-spacing" && a.name != "letter-spacing");
+    vec![span]
 }
 
 /// A positioned span's attributes: an `x` for each character from `left`, the advance where
@@ -797,9 +820,8 @@ pub fn render_line(
                 if let Some(spread) = spread.filter(|_| k == end) {
                     end_decoration(&mut sp, s.properties, spacing, spread);
                 }
-                for span in &mut sp {
-                    position(&s, span, line, spread, painter);
-                }
+                let place = |span| position(&s, span, line, (spread, whole), painter);
+                let sp = sp.into_iter().flat_map(place).collect();
                 (s, sp)
             })
         })
@@ -957,7 +979,7 @@ fn chunked(
             } else if let Some((x, anchor)) = pending.take() {
                 previous = key;
                 leading(x, advance.take(), anchor)
-            } else if key != previous {
+            } else if key != previous || (span.stretched && chunk_anchor == "start") {
                 previous = key;
                 if chunk_anchor == "start" {
                     leading(cursor, advance.take(), "start")

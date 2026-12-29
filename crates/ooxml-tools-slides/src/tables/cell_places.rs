@@ -118,6 +118,16 @@ impl CellPlaces {
         })
     }
 
+    /// The whole of row `row`.
+    pub(crate) fn row(&self, row: usize) -> Region {
+        Region {
+            top: row,
+            left: 0,
+            bottom: row,
+            right: self.columns.len().saturating_sub(2),
+        }
+    }
+
     /// The cell the middle of `icon` is in, a merged one by its first.
     pub(crate) fn under(&self, icon: Frame) -> Option<(usize, usize)> {
         let cells =

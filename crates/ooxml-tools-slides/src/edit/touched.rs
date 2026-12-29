@@ -1,7 +1,7 @@
 //! Owns: the slides whose tables an edit may have changed ([`Working::slides_touched`]): what is worked
 //! out once it is done, whichever it was, looks at these ([`crate::shapes::bonded`]); and a part looked
 //! at ([`Working::peek`]) and a shape read ([`Working::reads_alone`]) without the edit coming to depend
-//! on more.
+//! on more; and the new icons it leaves their cells to place ([`Working::leaves_to_cell`]).
 //!
 //! Must not: say what follows for a slide.
 
@@ -11,7 +11,7 @@ use ooxml_slides::{PartKind, SlideEntry};
 use ooxml_tools::ToolError;
 use ooxml_xml::view::local;
 use ooxml_xml::{Element, Tree};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 /// A slide an edit may have changed the tables of.
@@ -104,5 +104,17 @@ impl Working {
     pub(crate) fn reads_alone(&mut self, part: &str, local: &str) {
         self.reads.sheets.insert(part.to_owned());
         self.reads.shapes.insert((part.to_owned(), local.to_owned()));
+    }
+
+    /// The edit put the icon `local`, tied to a cell, on the slide `part` where it stood elsewhere: the
+    /// cell puts it in its place once the edit is done.
+    pub(crate) fn leaves_to_cell(&mut self, part: &str, local: &str) {
+        self.left_to_cells.insert((normalize(part), local.to_owned()));
+    }
+
+    /// The icons of the slide `part` so left.
+    pub(crate) fn left_to_cells(&self, part: &str) -> BTreeSet<String> {
+        let own = self.left_to_cells.iter().filter(|(of, _)| of == part);
+        own.map(|(_, local)| local.clone()).collect()
     }
 }
