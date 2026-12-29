@@ -1,15 +1,19 @@
 //! Owns: a table's look as pptx-agent 0.1's `Table` and `TableCell` set it: its style id
 //! ([`set_style_id`], `write_style_id`), its Table Design flags ([`set_flags`],
-//! `write_flags`), and its cells' fill and borders ([`format_cells`]: `TableCell.fill` and
-//! `set_border`, a shared edge styled on both cells).
+//! `write_flags`), and its cells' fill and borders ([`format_cells`]: `TableCell.fill`, and a line
+//! on every cell that states its edge, [`super::edges`]).
 //!
 //! Must not: find a style by name (the deck's `table_styles`), parse a colour, or stamp ids.
 
-use super::edges::Axis;
+use super::edges::{Axis, Lines, Place};
+use super::structure::tc;
 use super::FLAGS;
-use ooxml_drawingml::shape_props::{set_fill_in, set_line, Fill, Outline};
+use ooxml_drawingml::shape_props::{line_fill, put_line_fill, set_fill_in, set_line, Fill, Outline, OutlineColour};
 use ooxml_schema::orders::local as schema;
 use ooxml_xml::owned::Owned;
+use ooxml_xml::view::{child, local};
+use ooxml_xml::{Element, QName};
+use std::sync::Arc;
 
 /// `a:tblPr`'s attributes in the schema's order (`CT_TableProperties`).
 const PROPERTY_ORDER: [&str; 7] = [
@@ -30,6 +34,9 @@ pub enum Side {
 }
 
 impl Side {
+    /// Every side.
+    pub const ALL: [Side; 4] = [Side::Top, Side::Bottom, Side::Left, Side::Right];
+
     /// Whether its edges lie between rows or between columns.
     #[must_use]
     pub fn axis(self) -> Axis {
@@ -39,23 +46,25 @@ impl Side {
         }
     }
 
+    /// Its name, as `format_cells` takes it.
+    #[must_use]
+    pub fn name(self) -> &'static str {
+        match self {
+            Side::Top => "top",
+            Side::Bottom => "bottom",
+            Side::Left => "left",
+            Side::Right => "right",
+        }
+    }
+
     /// Its `a:tcPr` line element.
-    fn tag(self) -> &'static str {
+    #[must_use]
+    pub fn tag(self) -> &'static str {
         match self {
             Side::Top => "lnT",
             Side::Bottom => "lnB",
             Side::Left => "lnL",
             Side::Right => "lnR",
-        }
-    }
-
-    /// The neighbour's cell (row and column steps) and the edge it shares (0.1's `_neighbour`).
-    fn across(self) -> (isize, isize, Side) {
-        match self {
-            Side::Left => (0, -1, Side::Right),
-            Side::Right => (0, 1, Side::Left),
-            Side::Top => (-1, 0, Side::Bottom),
-            Side::Bottom => (1, 0, Side::Top),
         }
     }
 }
@@ -67,6 +76,9 @@ pub struct Border {
     pub side: Side,
     /// The line.
     pub line: Outline,
+    /// The colour a line without one gets where the edge has no colour yet: a line that states no
+    /// fill is not drawn (measured, decision table-lines-2026-12-29).
+    pub bare: Option<OutlineColour>,
 }
 
 /// `table`'s (an `a:tbl`'s, opened) `a:tblPr` made where it has none (0.1's `_properties`).
@@ -152,34 +164,101 @@ pub fn set_flags(table: &mut Owned, changes: &[(&str, bool)]) {
     }
 }
 
-/// `table` with each cell of `cells` (row, column; row by row) given `fill`, then each of
-/// `borders` -- with the neighbour's matching edge styled too, so the edge looks the same
-/// whichever copy PowerPoint draws (0.1's `_format_cells`: `cell.fill`, `set_border` shared).
+/// `table` with each cell of `cells` (row, column; row by row) given `fill`, and each of
+/// `borders` drawn along its whole edge: written, as PowerPoint writes one, on every cell that
+/// states the edge ([`Lines::stated_by`]), never on a cell that a merge covers.
+///
+/// A cell of a merge stands for the merge: named alone, whichever of its cells it is, and among
+/// others where the merge ends at that cell (the line below a row passes by a cell that is merged
+/// on into the next row).
 pub fn format_cells(table: &mut Owned, cells: &[(usize, usize)], fill: Option<&Fill>, borders: &[Border]) {
-    let rows = table.places("tr").len();
-    let columns = table.child("tblGrid").map_or(0, |grid| grid.places("gridCol").len());
+    let lines = Lines::of(&table.clone().close());
+    let mut regions = cells.iter().map(|cell| lines.region(*cell));
+    let first = regions.next();
+    let alone = first.is_some() && regions.all(|r| Some(r) == first);
     for &(row, column) in cells {
         if let Some(fill) = fill {
             with_cell_properties(table, row, column, |tc_pr, a| {
                 set_fill_in(tc_pr, a, fill, schema::TABLE_CELL_PROPERTIES);
             });
         }
+        let region = lines.region((row, column));
         for border in borders {
-            let mut targets = vec![(row, column, border.side)];
-            let (dr, dc, opposite) = border.side.across();
-            let (r, c) = (row.checked_add_signed(dr), column.checked_add_signed(dc));
-            if let (Some(r), Some(c)) = (r, c) {
-                if r < rows && c < columns {
-                    targets.push((r, c, opposite));
+            let ends = match border.side {
+                Side::Top => row == region.top,
+                Side::Bottom => row == region.bottom,
+                Side::Left => column == region.left,
+                Side::Right => column == region.right,
+            };
+            if alone || ends {
+                for segment in lines.edge(region, border.side) {
+                    set_border(table, &lines.stated_by(segment), border);
                 }
-            }
-            for (r, c, side) in targets {
-                with_cell_properties(table, r, c, |tc_pr, a| {
-                    set_line(tc_pr, a, side.tag(), schema::TABLE_CELL_PROPERTIES, &border.line);
-                });
             }
         }
     }
+}
+
+/// The line of one edge, stated at `places`, changed by `border`: where `border` gives no colour
+/// and a place has none, the colour the edge has elsewhere, else [`Border::bare`].
+fn set_border(table: &mut Owned, places: &[Place], border: &Border) {
+    let has = |table: &mut Owned, place: Place| {
+        let line = stated(table, place)?;
+        line_fill(&line)
+            .filter(|f| local(f) != "noFill")
+            .map(|f| Element::clone(f))
+    };
+    let known = match border.line.colour {
+        None => places.iter().find_map(|place| has(table, *place)),
+        Some(_) => None,
+    };
+    for &place in places {
+        let bare = border.line.colour.is_none() && has(table, place).is_none();
+        let mut line = border.line.clone();
+        if bare && known.is_none() {
+            line.colour.clone_from(&border.bare);
+        }
+        let ((row, column), side) = place;
+        with_cell_properties(table, row, column, |tc_pr, a| {
+            set_line(tc_pr, a, side.tag(), schema::TABLE_CELL_PROPERTIES, &line);
+            if let (true, Some(fill), Some(line)) = (bare, &known, tc_pr.child(side.tag())) {
+                put_line_fill(line, Owned::open(fill));
+            }
+        });
+    }
+}
+
+/// The line stated at `place`.
+fn stated(table: &mut Owned, ((row, column), side): Place) -> Option<Element> {
+    let properties = tc(table, (row, column))?.read_child("tcPr")?;
+    child(&properties, side.tag()).cloned()
+}
+
+/// `line`, as another side or cell states it, stated at `place` in place of what is there; none:
+/// what is there goes. Nothing is written where it is there already.
+pub(super) fn put_line(table: &mut Owned, place: Place, line: Option<&Element>) {
+    let ((row, column), side) = place;
+    let there = stated(table, place);
+    let new = line.map(|line| {
+        let name = line.name();
+        Element::new(
+            Arc::new(QName::new(name.prefix(), side.tag(), name.namespace())),
+            line.namespaces().to_vec(),
+            line.attributes().to_vec(),
+            line.children().iter().cloned().collect(),
+        )
+    });
+    if there.as_ref().map(Element::write) == new.as_ref().map(Element::write) {
+        return;
+    }
+    with_cell_properties(table, row, column, |tc_pr, _| {
+        while let Some(at) = tc_pr.place(side.tag()) {
+            tc_pr.remove(at);
+        }
+        if let Some(new) = &new {
+            tc_pr.insert_ordered(Some(schema::TABLE_CELL_PROPERTIES), Owned::open(new));
+        }
+    });
 }
 
 /// The cell at `row`, `column` (its own `a:tc`, spanned or not) with `change` made to its
@@ -190,14 +269,7 @@ fn with_cell_properties(
     column: usize,
     change: impl FnOnce(&mut Owned, &ooxml_xml::Name),
 ) {
-    let Some(row_at) = table.places("tr").get(row).copied() else {
-        return;
-    };
-    let Some(tr) = table.at(row_at) else { return };
-    let Some(cell_at) = tr.places("tc").get(column).copied() else {
-        return;
-    };
-    let Some(tc) = tr.at(cell_at) else { return };
+    let Some(tc) = tc(table, (row, column)) else { return };
     let like = tc.name().clone();
     let tc_pr = tc.sub(&like, "tcPr", Some(schema::TABLE_CELL));
     change(tc_pr, &like);

@@ -7,11 +7,13 @@
 //! ([`merge`]: the covered cells' text moved to the first, a merge cut through refused) and a
 //! merge split again ([`split`]). A merged region is spelled on the grid as PowerPoint
 //! spells it: the first cell `gridSpan`/`rowSpan`, the rest of its top row `hMerge`, of its
-//! left column `vMerge`, the others both.
+//! left column `vMerge`, the others both. After each change every edge has one line, stated on
+//! all the cells that state it (`structure/settle.rs`).
 //!
 //! Must not: size the frame to the change (the tool does: a row's height as drawn is the
 //! layout's), or find the frame that holds the table.
 
+use super::edges::Axis;
 use super::{regions, Region};
 use ooxml_base::pystr::{py_int, py_space};
 use ooxml_xml::owned::Owned;
@@ -79,6 +81,7 @@ pub fn insert_row(
             );
         }
     }
+    settle::inserted(table, &closed, Axis::Rows, position, template);
     Ok(position)
 }
 
@@ -98,7 +101,8 @@ pub fn delete_row(table: &mut Owned, address: &str, index: usize) -> Result<(), 
             "{address}: a table must keep at least one row"
         )));
     }
-    for region in regions(&table.clone().close()) {
+    let closed = table.clone().close();
+    for region in regions(&closed) {
         if region.top == region.bottom || !(region.top..=region.bottom).contains(&index) {
             continue;
         }
@@ -115,6 +119,7 @@ pub fn delete_row(table: &mut Owned, address: &str, index: usize) -> Result<(), 
         spell(table, &remaining, &columns);
     }
     table.remove(at);
+    settle::deleted(table, &closed, Axis::Rows, index);
     Ok(())
 }
 
@@ -172,6 +177,7 @@ pub fn insert_column(
             );
         }
     }
+    settle::inserted(table, &closed, Axis::Columns, position, template);
     Ok((position, width))
 }
 
@@ -192,7 +198,8 @@ pub fn delete_column(table: &mut Owned, address: &str, index: usize) -> Result<i
             "{address}: a table must keep at least one column"
         )));
     }
-    for region in regions(&table.clone().close()) {
+    let closed = table.clone().close();
+    for region in regions(&closed) {
         if region.left == region.right || !(region.left..=region.right).contains(&index) {
             continue;
         }
@@ -224,6 +231,7 @@ pub fn delete_column(table: &mut Owned, address: &str, index: usize) -> Result<i
     if let Some(grid) = table.child("tblGrid") {
         grid.remove(grid_at);
     }
+    settle::deleted(table, &closed, Axis::Columns, index);
     Ok(width)
 }
 
@@ -250,7 +258,8 @@ pub fn merge(table: &mut Owned, address: &str, area: Region) -> Result<(), Struc
     if top == bottom && left == right {
         return Ok(());
     }
-    for region in regions(&table.clone().close()) {
+    let closed = table.clone().close();
+    for region in regions(&closed) {
         let inside = area.contains(region.top, region.left) && area.contains(region.bottom, region.right);
         let overlaps = !(region.bottom < top || region.top > bottom || region.right < left || region.left > right);
         if overlaps && !inside {
@@ -268,6 +277,7 @@ pub fn merge(table: &mut Owned, address: &str, area: Region) -> Result<(), Struc
         }
     }
     spell(table, &span(top, bottom), &span(left, right));
+    settle::reshaped(table, &closed, area);
     Ok(())
 }
 
@@ -290,6 +300,7 @@ pub fn split(table: &mut Owned, address: &str, row: usize, column: usize) -> Res
         &span(region.top, region.bottom),
         &span(region.left, region.right),
     );
+    settle::reshaped(table, &closed, region);
     Ok(())
 }
 
@@ -307,7 +318,7 @@ fn no_column(address: &str, column: usize, count: usize) -> StructureError {
 }
 
 /// The cell `(row, column)` of `table`, opened.
-fn tc(table: &mut Owned, (row, column): (usize, usize)) -> Option<&mut Owned> {
+pub(super) fn tc(table: &mut Owned, (row, column): (usize, usize)) -> Option<&mut Owned> {
     let at = *table.places("tr").get(row)?;
     let tr = table.at(at)?;
     let place = *tr.places("tc").get(column)?;
@@ -531,3 +542,5 @@ fn renumber(element: &mut Owned, tag: &str, fresh: &mut i64) {
         }
     }
 }
+
+mod settle;

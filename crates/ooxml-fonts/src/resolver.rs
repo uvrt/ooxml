@@ -5,17 +5,18 @@
 //! checks and the facts about a deck's faces all ask here, so none can differ from another
 //! (decision named-weights-drawn-2026-12-24).
 //!
-//! The order: the deck's embedded face; the font bundle's, a weight of its variable faces
-//! included; the application's folders' ([`FolderTables`]); the table measured from Office;
-//! the family's upright, for a weight nothing holds; Calibri, for a family nothing knows
-//! (`powerpoint/observations/named-weights.json`).
+//! The order: the deck's embedded face; the application's folders' (decision
+//! application-fonts-first-2026-12-29: before the bundle's and before the Office tables, by face,
+//! as [`OfficeTables`] holds them); the font bundle's, a weight of its variable faces included;
+//! the table measured from Office; the family's upright, for a weight nothing holds; Calibri, for
+//! a family nothing knows (`powerpoint/observations/named-weights.json`).
 //!
 //! Must not: read a font file (the bundle's and the folders' readers do), or serve Word,
 //! whose order is [`crate::WordFonts`]'.
 
 use crate::bold::{has_bold, thickened};
 use crate::css::{generic, quoted, typographic_family, weight_named};
-use crate::folders::{has_own_table, style_slot, CutName, FolderTables};
+use crate::folders::{has_own_table, style_slot, CutName, FileCuts};
 use crate::measured::recorded_symbol_metrics;
 use crate::office::{self, OfficeFace};
 use crate::substitutes::{family_key, peeled, substitution_for, OfficeSubstitution};
@@ -62,6 +63,15 @@ enum Table {
     Office(&'static OfficeFace),
 }
 
+impl Table {
+    fn face(&self) -> &OfficeFace {
+        match self {
+            Table::Held(t) => t.as_ref(),
+            Table::Office(t) => t,
+        }
+    }
+}
+
 /// What a name gets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Standing {
@@ -89,16 +99,16 @@ pub struct NamedFace {
     pub apart: bool,
     /// What the name gets.
     pub standing: Standing,
+    /// Whether some face of it is the application's: the characters it has are its file's, not
+    /// the ones known of the family.
+    pub supplied: bool,
 }
 
 impl NamedFace {
     /// The table its text is measured with.
     #[must_use]
     pub fn table(&self) -> Option<&OfficeFace> {
-        self.table.as_ref().map(|t| match t {
-            Table::Held(t) => t.as_ref(),
-            Table::Office(t) => *t,
-        })
+        self.table.as_ref().map(Table::face)
     }
 
     /// Whether the file its table was read from has `ch` (every character a file maps is in its
@@ -138,7 +148,6 @@ impl NamedFace {
 pub struct FaceResolver {
     embedded: BTreeMap<String, Arc<OfficeFace>>,
     office: Arc<OfficeTables>,
-    folders: Option<Arc<FolderTables>>,
     found: RwLock<HashMap<String, Arc<NamedFace>>>,
 }
 
@@ -158,26 +167,17 @@ impl PartialEq for FaceResolver {
                 .embedded
                 .iter()
                 .all(|(name, table)| other.embedded.get(name).is_some_and(|t| Arc::ptr_eq(table, t)))
-            && match (&self.folders, &other.folders) {
-                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-                (a, b) => a.is_none() && b.is_none(),
-            }
     }
 }
 
 impl FaceResolver {
     /// The faces of a deck whose embedded families' tables are `embedded` (by family key),
-    /// with the bundle's and the Office tables, and the application's `folders`.
+    /// with the application's, the bundle's and the Office tables (`office`).
     #[must_use]
-    pub fn new(
-        embedded: BTreeMap<String, Arc<OfficeFace>>,
-        office: Arc<OfficeTables>,
-        folders: Option<Arc<FolderTables>>,
-    ) -> FaceResolver {
+    pub fn new(embedded: BTreeMap<String, Arc<OfficeFace>>, office: Arc<OfficeTables>) -> FaceResolver {
         FaceResolver {
             embedded,
             office,
-            folders,
             found: RwLock::default(),
         }
     }
@@ -229,30 +229,32 @@ impl FaceResolver {
             names,
             apart: false,
             standing: Standing::Own,
+            supplied: false,
         };
-        let held = self.embedded.get(&key).or_else(|| self.office.bundle_faces().get(&key));
-        if let Some(table) = held {
+        if let Some(table) = self.embedded.get(&key) {
             return own(Arc::clone(table), drawn_names(family));
         }
-        // a face measured from Office keeps that table; a file of it draws it
-        let measured = has_own_table(family);
-        let file = (!measured)
-            .then(|| self.office.files().weight(family))
-            .flatten()
-            .or_else(|| self.folders.as_ref()?.cuts(family));
-        if let Some(file) = &file {
+        let from_file = |file: &FileCuts, supplied| {
             let mut names = drawn_names(family);
             if !names.iter().any(|n| n.eq_ignore_ascii_case(&file.family)) {
                 names.insert(1, file.family.clone());
             }
-            return NamedFace {
-                table: self
-                    .measured(family)
-                    .filter(|_| measured)
-                    .or(Some(Table::Held(Arc::clone(&file.table)))),
+            NamedFace {
                 cuts: file.cuts,
+                supplied,
                 ..own(Arc::clone(&file.table), names)
-            };
+            }
+        };
+        if let Some(file) = self.office.supplied(family) {
+            return from_file(file, true);
+        }
+        if let Some(table) = self.office.bundle_faces().get(&key) {
+            return own(Arc::clone(table), drawn_names(family));
+        }
+        // a face measured from Office keeps that table
+        let weight = (!has_own_table(family)).then(|| self.office.files().weight(family));
+        if let Some(file) = weight.flatten() {
+            return from_file(&file, false);
         }
         let row = substitution_for(family);
         let exact = row.is_some_and(|r| family_key(&r.office) == key);
@@ -270,31 +272,55 @@ impl FaceResolver {
         {
             return NamedFace {
                 cuts: self.nearest_cuts(family, &names, &table),
-                apart: apart(&table, row),
+                apart: apart(&table, row) || self.drawn_wider(&table, &names),
                 standing: if exact { Standing::Substitute } else { Standing::Drawn },
                 table: Some(table),
                 names,
+                supplied: false,
             };
         }
         if let Some(table) = self.upright(family) {
             return NamedFace {
-                apart: apart(&table, row),
+                apart: apart(&table, row) || self.drawn_wider(&table, &names),
                 table: Some(table),
                 names,
                 cuts: PLAIN,
                 standing: Standing::Upright,
+                supplied: false,
             };
         }
         let calibri = self.embedded.get(&family_key(STAND_IN)).cloned().map(Table::Held);
+        let supplied = self.office.supplied(STAND_IN).filter(|_| calibri.is_none());
+        let file = supplied.map(|file| Table::Held(Arc::clone(&file.table)));
+        let table = calibri.or(file).or_else(|| self.measured(STAND_IN));
         let mut names = names;
         names.extend(drawn_names(STAND_IN));
         NamedFace {
-            table: calibri.or_else(|| self.measured(STAND_IN)),
+            apart: supplied.is_none() && table.as_ref().is_some_and(|t| self.drawn_wider(t, &names)),
+            table,
             names,
-            cuts: PLAIN,
-            apart: false,
+            cuts: supplied.map_or(PLAIN, |file| file.cuts),
             standing: Standing::Missing,
+            supplied: false,
         }
+    }
+
+    /// Whether the first of `names` the application supplies has other advances than `table`,
+    /// which the text is laid out with: a stand-in of its own version (its Carlito, for Calibri).
+    fn drawn_wider(&self, table: &Table, names: &[String]) -> bool {
+        let drawn = names.iter().find_map(|name| self.office.supplied(name));
+        drawn.is_some_and(|file| {
+            let (a, b) = (table.face(), file.table.as_ref());
+            let styles = [Style::REGULAR, Style::BOLD, Style::ITALIC, Style::BOLD_ITALIC];
+            styles.into_iter().any(|style| {
+                (' '..='~').any(|ch| match (a.advance(ch, style), b.advance(ch, style)) {
+                    (Some(x), Some(y)) => {
+                        u64::from(x) * u64::from(b.units_per_em) != u64::from(y) * u64::from(a.units_per_em)
+                    }
+                    _ => false,
+                })
+            })
+        })
     }
 
     /// The table measured from Office for the face `family` names: that cut's, else its row's.
@@ -306,17 +332,18 @@ impl FaceResolver {
         Some(file.map_or(Table::Office(table), |f| Table::Held(Arc::clone(&f.table))))
     }
 
-    /// The table of `family`'s upright, its weight peeled off: its row's, the very face's, or
-    /// a folder's.
+    /// The table of `family`'s upright, its weight peeled off: the application's, its row's, or
+    /// the very face's.
     fn upright(&self, family: &str) -> Option<Table> {
         let row = substitution_for(family).map(|r| family_key(&r.metrics));
-        row.and_then(|key| self.office.bundle_faces().get(&key).cloned())
-            .map(Table::Held)
+        peeled(family, |key| self.office.supplied(key))
+            .map(|file| Table::Held(Arc::clone(&file.table)))
+            .or_else(|| {
+                let own = self.office.bundle_faces().get(&row?)?;
+                Some(Table::Held(Arc::clone(own)))
+            })
             .or_else(|| office::office_metrics_for(family).map(Table::Office))
             .or_else(|| office::office_own_face(family).map(Table::Office))
-            .or_else(|| {
-                peeled(family, |key| self.folders.as_ref()?.cuts(key)).map(|f| Table::Held(Arc::clone(&f.table)))
-            })
     }
 
     /// How a drawing asks for the held cuts nearest to the weight `family` names: the first of
@@ -324,17 +351,12 @@ impl FaceResolver {
     /// that names no weight. Bold in a face with no bold is that same cut, thickened where
     /// PowerPoint thickens the face named.
     fn nearest_cuts(&self, family: &str, names: &[String], table: &Table) -> [CutName; 4] {
-        let table = match table {
-            Table::Held(t) => t.as_ref(),
-            Table::Office(t) => *t,
-        };
-        let own_bold = has_bold(family, table);
+        let own_bold = has_bold(family, table.face());
         let Some(wanted) = weight_named(family) else {
             return by_style(family, own_bold);
         };
         let held = |name: &String| {
-            let mut weights = self.office.files().weights(name);
-            weights.extend(self.folders.iter().flat_map(|f| f.weights(name)));
+            let weights = self.office.weights(name);
             (!weights.is_empty()).then_some(weights)
         };
         let Some(weights) = names.iter().find_map(held) else {

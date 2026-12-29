@@ -12,7 +12,7 @@ use ooxml_base::Digest;
 use ooxml_fonts::ink::TextInk;
 use ooxml_fonts::{
     Catalogue, DrawingFonts, DrawingIndex, DrawingName, EmbeddedPart, Folder, FolderTables, FontStore, FontTable,
-    FontTableEntry, OfficeTables, WordFontOptions, WordFonts,
+    FontTableEntry, Location, OfficeTables, WordFontOptions, WordFonts,
 };
 use ooxml_opc::Package;
 use ooxml_word_layout::paint::FaceNames;
@@ -41,7 +41,8 @@ impl std::fmt::Debug for FontSetup {
 
 impl FontSetup {
     /// The faces of `folders` (Word's order) read through `store`, laid out with `options`; a
-    /// drawing's text (DrawingML, a chart, a metafile) measured with the Office tables `office`.
+    /// drawing's text (DrawingML, a chart, a metafile) measured with the Office tables `office`,
+    /// the faces of the application's folders among them ([`Location::Application`]) first.
     pub fn new(
         store: Arc<dyn FontStore>,
         folders: &[Folder],
@@ -51,6 +52,17 @@ impl FontSetup {
         let tables = Arc::new(FolderTables::new(Arc::clone(&store), folders));
         let catalogue = Catalogue::of(tables.scan(), folders);
         let index = Arc::new(DrawingIndex::with_scan(Arc::clone(&store), tables.scan(), folders));
+        let own: Vec<Folder> = folders
+            .iter()
+            .filter(|f| f.location == Location::Application)
+            .cloned()
+            .collect();
+        let office = if own.is_empty() {
+            office
+        } else {
+            let own = FolderTables::with_scan(Arc::clone(&store), Arc::clone(tables.scan()), &own);
+            Arc::new(office.with_application(office.application(own)))
+        };
         FontSetup {
             store,
             tables,
@@ -66,6 +78,12 @@ impl FontSetup {
     #[must_use]
     pub fn folder_tables(&self) -> &Arc<FolderTables> {
         &self.tables
+    }
+
+    /// The application's own folders, merged with the font bundle (`None`: it named none).
+    #[must_use]
+    pub fn application(&self) -> Option<&Arc<FolderTables>> {
+        self.office.folders()
     }
 
     /// The file of the installed face Word lays `family` out with in a style (the style

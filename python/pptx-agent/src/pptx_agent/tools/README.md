@@ -66,8 +66,10 @@ Every render and every measurement of text -- `check`'s fit,
 overflow and near-wrap, a table's row heights, the facts each changing call and
 `save_document` return, the design facts -- then finds those faces: a family's regular and
 bold, and each weight by its own name (`Open Sans Light`, `Semibold` or `SemiBold`), from a file
-of its own or a variable font. A face the font package has too is read from the package. Where
-neither has a face, `render` and `check` say in one line what stands in for it. Without `font_dirs` the environment variable `OOXML_FONT_DIRS` (folders
+of its own or a variable font. Your file of a face goes before the font package's copy of it, face
+by face: with only the regular in your folder, the bold is still the package's. Fonts that are only
+installed on the computer are not used. Where neither has a face, `render` and `check` say in one
+line what stands in for it ([more](../../../../ooxml-common/docs/fonts.md)). Without `font_dirs` the environment variable `OOXML_FONT_DIRS` (folders
 separated by `os.pathsep`) is read where the toolbox runs; `font_dirs=[]` reads neither.
 No tool definition or prompt changes.
 
@@ -945,6 +947,13 @@ does not say what it was. Where the smallest text is still too tall, the rows ar
 says by how much, and `note` which cell to shorten by how many characters. `targets` gives tables side by side
 the same rows and one text size: `{"targets": ["256.7", "256.9"], "action": "fit_rows", "end": 420}`; they must
 start at one height and have as many rows.
+
+A line that `format_cells` asks for is seen along the whole edge, whichever cell of a merge is
+named: PowerPoint draws what the upper (left) cell states, beside a merged cell sometimes what the
+cells across the edge state, and never asks a covered cell (measured, decision
+table-lines-2026-12-29), so the line is written on all it may ask. `check`, and the checks after a
+changing call, name a line that only a cell PowerPoint does not ask states in `hidden_lines`, with the
+`format_cells` call that draws it.
 
 `ppt_read_slides` `geometry` says where a table's rows and columns are, as drawn: `row_y` and `column_x` in
 the entry's `table`, each with the end of the last, so a line or a marker goes there without arithmetic.

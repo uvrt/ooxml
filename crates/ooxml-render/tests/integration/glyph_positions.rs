@@ -96,7 +96,7 @@ fn svg(text: &TextBody, frame: &Transform, rules: DrawingRules, held: &[&str]) -
         let office = repo_office_tables();
         let table = &office.bundle_faces()["lato"];
         let embedded = held.iter().map(|h| ((*h).to_owned(), Arc::clone(table))).collect();
-        painter.faces = Some(Arc::new(FaceResolver::new(embedded, repo_office_tables(), None)));
+        painter.faces = Some(Arc::new(FaceResolver::new(embedded, repo_office_tables())));
     }
     let mut svg = String::from(r#"<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="600">"#);
     for element in render_text_body(text, frame, &mut painter, None, 0.0) {

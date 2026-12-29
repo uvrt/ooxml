@@ -103,8 +103,8 @@ Faces in another folder -- an application's licensed fonts, say -- can be added 
 `ConvertOptions(font_dirs=[...])` or `--font-dir`, or with the environment variable
 **`OOXML_FONT_DIRS`** (folders separated by `os.pathsep`: `:` on macOS and Linux, `;` on
 Windows), which pptx2svg reads too. The explicit argument wins over the variable; an
-empty list means none. Either is added to the folders Word uses (searched after them),
-never in their place, for layout and drawing alike, and the folders under it are read
+empty list means none. Either is added to the folders Word uses (searched before them, face
+by face), never in their place, for layout and drawing alike, and the folders under it are read
 too.
 
 **Coverage.** Every conversion sets `ConvertOptions.coverage`, a summary of how much was
