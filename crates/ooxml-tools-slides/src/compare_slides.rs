@@ -7,10 +7,12 @@
 //! page would pass the reply's budget; `only` comes with the first page. Differences that are
 //! equal on several shapes are one entry, before the others (`ooxml_slides::compare::alike`). A table is
 //! compared inside, its rows as PowerPoint draws them (`crate::checks::slide_table_text_heights`).
+//! With `texts` it tells which texts copies still have instead ([`texts`]).
 //!
 //! Must not: change the deck.
 
 mod measure;
+mod texts;
 
 use crate::args::{CompareSlides, CompareSlidesReference};
 use crate::call::DeckCall;
@@ -27,7 +29,7 @@ use ooxml_tools::paging::page_list;
 use ooxml_tools::{python_chars, Done, Refusal, ToolError, WayOut};
 use serde_json::{json, Value};
 
-/// Shapes (groups of corresponding shapes that differ) in one page of a comparison.
+/// Shapes (groups of corresponding shapes that differ), or old texts, in one page of a comparison.
 pub(crate) const COMPARE_PAGE: usize = 40;
 /// What a page leaves of the reply's budget for the rest of the reply.
 const MARGIN: usize = 2000;
@@ -38,6 +40,9 @@ const MARGIN: usize = 2000;
 /// `not_found` for a slide the deck does not have; `invalid_arguments` for fewer than two
 /// slides (one with a reference), the reference alone, or a reference deck not open.
 pub(crate) fn compare_slides(args: &CompareSlides, call: &DeckCall<'_>, _: &dyn Cancel) -> Result<Done, ToolError> {
+    if args.texts == Some(true) {
+        return texts::compare_texts(args, call);
+    }
     let deck = call.deck;
     let mut chosen = slide_numbers(deck, &args.slides)?;
     let mut warnings = Vec::new();
@@ -70,15 +75,9 @@ pub(crate) fn compare_slides(args: &CompareSlides, call: &DeckCall<'_>, _: &dyn 
         Some(Value::Array(all)) => all,
         _ => Vec::new(),
     };
-    let first = without(call, "cursor");
-    let cursor = args.cursor.as_deref().filter(|c| !c.is_empty());
-    let mut paged = page_list(&all, cursor, COMPARE_PAGE, first.clone())?;
-    if python_chars(&Value::from(paged.0.clone())) > call.limits.result_chars.saturating_sub(MARGIN) {
-        paged = page_list(&all, cursor, COMPARE_PAGE / 4, first)?;
-    }
-    let (shapes, total, next) = paged;
+    let (shapes, total, next) = page(&all, args, call, Value::clone)?;
     let few = map.get("only").and_then(Value::as_array).map_or(0, Vec::len);
-    if cursor.is_some() {
+    if !is_first_page(args) {
         map.remove("only");
     }
     let near = near_misses(&shapes);
@@ -110,6 +109,31 @@ pub(crate) fn compare_slides(args: &CompareSlides, call: &DeckCall<'_>, _: &dyn 
     done.next_cursor = next;
     done.warnings = warnings;
     Ok(done)
+}
+
+/// The page of `all` the call asks for, its length and the next page's cursor: [`COMPARE_PAGE`] of
+/// them, a quarter of that where they, each written as `entry` gives it, would pass the reply's budget.
+///
+/// # Errors
+/// As [`page_list`].
+fn page<T: Clone>(
+    all: &[T],
+    args: &CompareSlides,
+    call: &DeckCall<'_>,
+    entry: impl Fn(&T) -> Value,
+) -> Result<(Vec<T>, usize, Option<String>), ToolError> {
+    let first = without(call, "cursor");
+    let cursor = args.cursor.as_deref().filter(|c| !c.is_empty());
+    let paged = page_list(all, cursor, COMPARE_PAGE, first.clone())?;
+    if python_chars(&paged.0.iter().map(entry).collect()) > call.limits.result_chars.saturating_sub(MARGIN) {
+        return page_list(all, cursor, COMPARE_PAGE / 4, first);
+    }
+    Ok(paged)
+}
+
+/// Whether the call asks for the first page.
+fn is_first_page(args: &CompareSlides) -> bool {
+    args.cursor.as_deref().is_none_or(str::is_empty)
 }
 
 /// How many properties of the shapes listed are near-misses: an entry of equal differences
