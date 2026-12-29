@@ -193,8 +193,9 @@ fn a_line_ends_after_a_soft_hyphen_where_its_hyphen_fits() {
             let first = &column.lines[0];
             assert_eq!(first.hyphen, theirs[0].ends_with('\u{ad}'), "{face} {more}");
             if first.hyphen {
+                // (`head` and `hyphen` are the font's widths; laid out, each letter is whole eighths)
                 assert!(
-                    (first.width / PX - head - hyphen).abs() < 0.2,
+                    (first.width / PX - head - hyphen).abs() < 0.5,
                     "{face}: {}",
                     first.width / PX
                 );
