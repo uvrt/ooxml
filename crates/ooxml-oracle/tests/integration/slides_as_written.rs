@@ -118,6 +118,47 @@ fn a_finished_page_read_once_fills_its_copy_in_one_batch() {
     assert_eq!(words(&copied["data"]), expected);
 }
 
+/// As agents will use it: a text and a paragraph left out, the grey notes too, a size and an alignment
+/// changed by hand. Nothing is refused; the style nothing names any more is told.
+#[test]
+fn a_reply_changed_by_hand_is_taken_as_it_stands() {
+    let s = session(DECK);
+    let table = page(&s);
+    let data = read(&s, json!({"targets": [table]}))["data"].clone();
+    assert!(data["styles"].as_object().unwrap().len() >= 3, "{data}");
+    let duplicate = json!({"doc": "d1", "action": "duplicate", "slide": "s:257"});
+    let copy = call(&s, "ppt_manage_slides", duplicate)["created"][0]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let own = table.replacen("257", copy.trim_start_matches("s:"), 1);
+    let note = data["items"][0]["paragraphs"][2]["runs"][2]["style"].clone();
+
+    let mut fill = sent(&data);
+    let items = fill["items"].as_array_mut().unwrap();
+    items.pop();
+    for item in items.iter_mut() {
+        item["target"] = json!(item["target"].as_str().unwrap().replacen(&table, &own, 1));
+        item["paragraphs"][2]["runs"].as_array_mut().unwrap().truncate(2);
+    }
+    items[0]["paragraphs"].as_array_mut().unwrap().remove(1);
+    items[1]["paragraphs"][1]["runs"][0]["size"] = json!(11);
+    items[2]["paragraphs"][0]["align"] = json!("center");
+    let reply = set(&s, fill);
+    let unused = format!("styles not used: {}", note.as_str().unwrap());
+    assert_eq!(reply["warnings"], json!([unused]), "{reply}");
+
+    let copied = read(&s, json!({"targets": [own]}))["data"]["items"].clone();
+    let count = |item: usize| copied[item]["paragraphs"].as_array().unwrap().len();
+    assert_eq!((count(0), count(1), count(7)), (2, 3, 3), "{copied}");
+    assert_eq!(copied[1]["paragraphs"][1]["runs"][0]["size"], json!(11), "{copied}");
+    assert!(copied[2]["paragraphs"][0].to_string().contains("center"), "{copied}");
+    assert_eq!(
+        copied[7]["paragraphs"], data["items"][7]["paragraphs"],
+        "what was left out is as it was"
+    );
+}
+
 /// What an item cannot say is named beside it and stays while the item says what is there.
 #[test]
 fn an_item_sent_back_writes_nothing() {

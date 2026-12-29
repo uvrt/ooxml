@@ -7,7 +7,7 @@
 //!
 //! Must not: change the deck, or read a text's formats itself (`text::as_written`).
 
-use super::compact::number;
+use super::compact::{number, Listed};
 use super::read_slides::{listed, read_error, span, targets, MARGIN};
 use super::sheet::{Shape, Sheet as Shapes};
 use crate::args::{Align, Bullet, Format, ReadSlides};
@@ -26,7 +26,7 @@ use ooxml_tools::{Done, IntOrStr, Refusal, ToolError, TryCall, WayOut};
 use ooxml_xml::view::{attr, child, elements, local};
 use ooxml_xml::Element;
 use serde_json::{Map, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// The placeholders that wait for words (`None`: content), not for a picture or a chart.
 const FOR_WORDS: [&str; 5] = ["title", "ctrTitle", "subTitle", "body", "obj"];
@@ -62,30 +62,78 @@ impl Cells {
     }
 }
 
+/// What the call asks for, found in the deck.
+enum Asked {
+    /// Slides, layouts or masters.
+    Sheets(Vec<Listed>),
+    /// A slide's speaker notes.
+    Notes(u32),
+    /// A shape, by the target that names it, with the steps after it (`cell1,0`).
+    Shape(Found, String, Option<String>),
+}
+
+/// A part's shapes and links, read once however many targets are on it.
+struct Read {
+    shapes: Shapes,
+    links: Relationships,
+}
+
 /// `write`: the texts of the slides or targets asked for.
 ///
 /// # Errors
 /// A target or slide the deck does not have; a cursor no page gave.
 pub(super) fn write(args: &ReadSlides, call: &DeckCall<'_>) -> Result<Done, ToolError> {
-    let mut texts = Texts::default();
+    let deck = call.deck;
     let named = args.targets.as_deref().filter(|targets| !targets.is_empty());
-    let of = match (named, &args.slides) {
-        (Some(targets), _) => {
-            for (i, target) in targets.iter().enumerate() {
-                let field = format!("targets[{i}]");
-                texts.target(call, target, &field).map_err(|e| e.at(field.clone()))?;
-            }
-            String::new()
+    let mut of = String::new();
+    let at = |i: usize| format!("targets[{i}]");
+    let mut asked = Vec::new();
+    if let Some(named) = named {
+        for (i, target) in named.iter().enumerate() {
+            asked.push(Asked::of(deck, target, &at(i)).map_err(|e| e.at(at(i)))?);
         }
-        (None, slides) => {
-            let every = (1..=call.deck.slides().len()).map(|n| IntOrStr::Int(i64::try_from(n).unwrap_or(i64::MAX)));
-            let chosen = targets(call.deck, &slides.clone().unwrap_or_else(|| every.collect()))?;
-            for sheet in listed(call.deck, &chosen)? {
-                texts.sheet(call.deck, &sheet.part, &sheet.prefix)?;
-            }
-            format!(" of slide(s) {}", span(&chosen))
+    } else {
+        let every = || (1..=deck.slides().len()).map(|n| IntOrStr::Int(i64::try_from(n).unwrap_or(i64::MAX)));
+        let slides = args.slides.clone().unwrap_or_else(|| every().collect());
+        let chosen = targets(deck, &slides)?;
+        of = format!(" of slide(s) {}", span(&chosen));
+        asked.push(Asked::Sheets(listed(deck, &chosen)?));
+    }
+    let mut read: HashMap<String, Read> = HashMap::new();
+    for part in asked.iter().flat_map(Asked::parts) {
+        if !read.contains_key(part) {
+            let shapes = Shapes::of(deck, part).map_err(|e| read_error(ReadError::Deck(e)))?;
+            let links = links(deck, part)?;
+            read.insert(part.to_owned(), Read { shapes, links });
         }
-    };
+    }
+    let on = read
+        .iter()
+        .map(|(part, read)| (part.as_str(), (read.shapes.shapes(), &read.links)));
+    let on: HashMap<&str, On<'_>> = on.collect();
+    let mut texts = Texts::default();
+    for (i, asked) in asked.iter().enumerate() {
+        match asked {
+            Asked::Sheets(sheets) => {
+                for sheet in sheets {
+                    let Some((shapes, links)) = on.get(sheet.part.as_str()) else {
+                        continue;
+                    };
+                    for shape in shapes {
+                        texts.shape(shape, &sheet.prefix, Cells::All, false, links);
+                    }
+                }
+            }
+            Asked::Notes(slide) => texts.notes(deck, *slide)?,
+            Asked::Shape(found, target, step) => {
+                let Some(on) = on.get(found.part.as_str()) else {
+                    continue;
+                };
+                let target = (target.as_str(), step.as_deref());
+                texts.target(deck, on, found, target).map_err(|e| e.at(at(i)))?;
+            }
+        }
+    }
     let mut done = texts.reply(args, call)?;
     done.summary = format!("{} text(s){of} as ppt_set_text takes them", texts.items.len());
     if named.is_some() && args.slides.is_some() {
@@ -95,62 +143,73 @@ pub(super) fn write(args: &ReadSlides, call: &DeckCall<'_>) -> Result<Done, Tool
     Ok(done)
 }
 
-impl Texts {
-    /// The texts `target` names: a slide's, a shape's (a group's members'), a table's, a column's, a
-    /// cell's or a slide's notes.
-    fn target(&mut self, call: &DeckCall<'_>, target: &str, field: &str) -> Result<(), ToolError> {
-        let deck = call.deck;
+/// A part's shapes, in order, and its links.
+type On<'r> = (Vec<Shape<'r>>, &'r Relationships);
+
+impl Asked {
+    /// What `target` names: a slide, a slide's notes, or a shape with the steps after it.
+    fn of(deck: &Deck, target: &str, field: &str) -> Result<Asked, ToolError> {
         let (head, step) = target.split_once('/').map_or((target, None), |(h, s)| (h, Some(s)));
         let sheet = head.starts_with("s:") || head.starts_with(|c: char| matches!(c, 'L' | 'M') || c.is_ascii_digit());
         if step.is_none() && sheet && !head.contains('.') {
             let chosen = targets(deck, &[IntOrStr::Str(head.to_owned())])?;
-            for sheet in listed(deck, &chosen)? {
-                self.sheet(deck, &sheet.part, &sheet.prefix)?;
-            }
-            return Ok(());
+            return Ok(Asked::Sheets(listed(deck, &chosen)?));
         }
         if step == Some("notes") {
-            let slide = notes_slide(deck, head.strip_prefix("s:").unwrap_or(head), target, field)?;
-            return self.notes(deck, slide);
+            let slide = head.strip_prefix("s:").unwrap_or(head);
+            return Ok(Asked::Notes(notes_slide(deck, slide, target, field)?));
         }
         let found = resolve_shape_of(deck, head, target, field)?;
-        let shape = found.element(deck);
-        let table = shape.as_deref().and_then(cells::table_of);
-        let column = |step: &str| step.strip_prefix("col").and_then(|c| c.parse().ok());
-        let wanted = match (step, table) {
-            (None, _) => Cells::All,
-            (Some(step), Some(table)) => match (cells::cell_step(step), column(step)) {
-                (Some(cell), _) => {
-                    found.cell(deck, target, cell, field)?;
-                    Cells::One(cell)
-                }
-                (None, Some(column)) if column < cells::columns(table) => Cells::Column(column),
-                _ => return Err(no_step(deck, &found, target, true)),
-            },
-            (Some(_), None) => return Err(no_step(deck, &found, target, false)),
-        };
-        let prefix = found.sheet.to_string();
-        let shapes = Shapes::of(deck, &found.part).map_err(|e| read_error(ReadError::Deck(e)))?;
-        let shapes = shapes.shapes();
+        Ok(Asked::Shape(found, target.to_owned(), step.map(str::to_owned)))
+    }
+
+    /// The parts it is on; notes are read by themselves.
+    fn parts(&self) -> Vec<&str> {
+        match self {
+            Asked::Sheets(sheets) => sheets.iter().map(|sheet| sheet.part.as_str()).collect(),
+            Asked::Notes(_) => Vec::new(),
+            Asked::Shape(found, ..) => vec![found.part.as_str()],
+        }
+    }
+}
+
+impl Texts {
+    /// The texts of the shape `found` (a group's members'), its table's, or of the cell or column
+    /// that the step of `target` names.
+    fn target(
+        &mut self,
+        deck: &Deck,
+        (shapes, links): &On<'_>,
+        found: &Found,
+        (target, step): (&str, Option<&str>),
+    ) -> Result<(), ToolError> {
         let own = shapes.iter().find(|s| s.local.as_deref() == Some(found.local.as_str()));
         let Some(own) = own else { return Ok(()) };
-        let links = links(deck, &found.part)?;
+        let wanted = match (step, cells::table_of(own.element)) {
+            (None, _) => Cells::All,
+            (Some(step), Some(table)) => {
+                let column = step.strip_prefix("col").and_then(|c| c.parse().ok());
+                match (cells::cell_step(step), column) {
+                    (Some(cell), _) => {
+                        if cells::missing("", &cells::grid(table), cell).is_some() {
+                            // (refused in the words of every tool that takes a cell)
+                            found.cell(deck, target, cell, "targets")?;
+                        }
+                        Cells::One(cell)
+                    }
+                    (None, Some(column)) if column < cells::columns(table) => Cells::Column(column),
+                    _ => return Err(no_step(deck, found, target, true)),
+                }
+            }
+            (Some(_), None) => return Err(no_step(deck, found, target, false)),
+        };
+        let prefix = found.sheet.to_string();
         if own.kind() != "grpSp" {
-            self.shape(own, &prefix, wanted, true, &links);
+            self.shape(own, &prefix, wanted, true, links);
             return Ok(());
         }
         for member in shapes.iter().filter(|s| s.path.starts_with(&own.path)) {
-            self.shape(member, &prefix, wanted, false, &links);
-        }
-        Ok(())
-    }
-
-    /// The texts of the shapes of `part`.
-    fn sheet(&mut self, deck: &Deck, part: &str, prefix: &str) -> Result<(), ToolError> {
-        let shapes = Shapes::of(deck, part).map_err(|e| read_error(ReadError::Deck(e)))?;
-        let links = links(deck, part)?;
-        for shape in shapes.shapes() {
-            self.shape(&shape, prefix, Cells::All, false, &links);
+            self.shape(member, &prefix, wanted, false, links);
         }
         Ok(())
     }
