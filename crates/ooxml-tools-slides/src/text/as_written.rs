@@ -20,7 +20,6 @@ use ooxml_drawingml::text_format::BulletFormat;
 use ooxml_opc::Relationships;
 use ooxml_slides::new_parts::notes;
 use ooxml_slides::reshape::shape_at;
-use ooxml_slides::ShapeIndex;
 use ooxml_tools::ToolError;
 use ooxml_xml::view::child;
 use ooxml_xml::Element;
@@ -173,9 +172,7 @@ pub(crate) fn is_there(working: &mut Working, place: &Place<'_>, spec: &Spec) ->
     let tree = working.tree(part)?;
     let root = tree.root();
     let path = match place {
-        Place::Shape { found, .. } => ShapeIndex::of_part(root)
-            .find(&found.local)
-            .map(|shape| shape.path.clone()),
+        Place::Shape { found, .. } => working.index(&tree).find(&found.local).map(|shape| shape.path.clone()),
         Place::Notes(_) => notes::body_path(root),
     };
     let Some(shape) = path.and_then(|path| shape_at(root, &path)) else {
