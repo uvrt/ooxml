@@ -14,7 +14,8 @@ use ooxml_fonts::{
     NamedFace, OfficeFace, OfficeTables, ScriptAdvance, Slot,
 };
 use ooxml_text::script::{clusters, is_cjk, is_private_use};
-use ooxml_text::{whole_eighths, DrawingMeasure, Faces, Style, Whose};
+use ooxml_text::{whole_eighths, DrawingMeasure, Faces, Places, Style};
+use std::cell::OnceCell;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -114,20 +115,36 @@ impl Answer<'_> {
     }
 }
 
-/// A run's measured faces: its Latin, East Asian and symbol tables, and whether it names a
-/// symbol face.
+/// A run's measured faces: its Latin table, and its East Asian and symbol ones, each answered when
+/// a character first asks for it (most text asks for neither).
 struct RunTables<'m> {
+    measure: &'m TableMeasurer,
+    faces: Faces<'m>,
     latin: Option<Answer<'m>>,
-    east_asian: Option<Answer<'m>>,
-    symbol: Option<Option<Answer<'m>>>,
+    east_asian: OnceCell<Option<Answer<'m>>>,
+    symbol: OnceCell<Option<Answer<'m>>>,
+}
+
+impl<'m> RunTables<'m> {
+    fn east_asian(&self) -> Option<&Answer<'m>> {
+        let answer = || self.measure.metrics(self.faces.east_asian);
+        self.east_asian.get_or_init(answer).as_ref()
+    }
+
+    fn symbol(&self) -> Option<&Answer<'m>> {
+        let answer = || self.measure.metrics(self.faces.symbol);
+        self.symbol.get_or_init(answer).as_ref()
+    }
 }
 
 impl TableMeasurer {
-    fn run_tables(&self, faces: Faces<'_>) -> RunTables<'_> {
+    fn run_tables<'m>(&'m self, faces: Faces<'m>) -> RunTables<'m> {
         RunTables {
+            measure: self,
+            faces,
             latin: self.metrics(faces.latin),
-            east_asian: self.metrics(faces.east_asian),
-            symbol: faces.symbol.map(|f| self.metrics(Some(f))),
+            east_asian: OnceCell::new(),
+            symbol: OnceCell::new(),
         }
     }
 
@@ -136,10 +153,10 @@ impl TableMeasurer {
     /// table: PowerPoint draws it in that face alone, symbol-font-sym-2026-12-15), the East
     /// Asian face's for an East Asian character where the run has one, else the Latin face's.
     fn table_for<'r>(ch: char, run: &'r RunTables<'_>) -> Option<&'r OfficeFace> {
-        let answer = if let Some(symbol) = run.symbol.as_ref().filter(|_| is_private_use(ch)) {
-            symbol.as_ref()
-        } else if is_cjk(ch) && run.east_asian.is_some() {
-            run.east_asian.as_ref()
+        let answer = if run.faces.symbol.is_some() && is_private_use(ch) {
+            run.symbol()
+        } else if let Some(east_asian) = is_cjk(ch).then(|| run.east_asian()).flatten() {
+            Some(east_asian)
         } else {
             run.latin.as_ref()
         };
@@ -291,66 +308,45 @@ fn heuristic(ch: char) -> f64 {
     }
 }
 
-/// How a text's advances are added.
-#[derive(Clone, Copy)]
-struct Adding {
-    /// Each a whole number of eighths of a point ([`whole_eighths`]).
-    eighths: bool,
-    /// With the kerning between them, from the table this names.
-    kerning: Option<KerningSource>,
-    /// What bold adds to the advances of a face with no bold cut.
-    bold: BoldWithoutCut,
+/// A character, or a cluster the fallback answers for, as [`TableMeasurer::walk`] meets it.
+struct Step<'t> {
+    /// Whether a cluster starts with it.
+    starts: bool,
+    /// The character before it and it, and the face both are measured in.
+    join: Option<(char, char, &'t OfficeFace)>,
+    /// Its advance in its face, px.
+    own: f64,
+    /// Its advance as it is laid out, not rounded: with what bold adds in a face with no bold cut.
+    laid: f64,
 }
 
 impl TableMeasurer {
-    /// The layout's own way of adding.
-    fn adding(&self, eighths: bool, kerned: bool) -> Adding {
-        Adding {
-            eighths,
-            kerning: kerned.then_some(self.kerning),
-            bold: self.bold_without_cut,
-        }
-    }
-
-    /// The width of `text`, px, its advances added as `adding` says: each as it is laid out
-    /// (what bold without a cut adds counted) and then rounded, the kerning never.
-    /// `start` is told where each cluster starts.
-    fn added(
-        &self,
-        text: &str,
-        size_pt: f64,
-        style: Style,
-        faces: Faces<'_>,
-        adding: Adding,
-        mut start: impl FnMut(f64),
-    ) -> f64 {
-        let set = |advance: f64| {
-            if adding.eighths {
-                whole_eighths(advance)
-            } else {
-                advance
-            }
-        };
+    /// Tells `step` each character of `text` in turn.
+    fn walk(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>, mut step: impl FnMut(&Step<'_>)) {
         let bold = style.bold;
         let base = size_pt * PX_PER_PT;
         let run = self.run_tables(faces);
-        let (bold_factor, east_asian_pt, east_asian_from_pt) = adding.bold.widening();
+        let (bold_factor, east_asian_pt, east_asian_from_pt) = self.bold_without_cut.widening();
         let synthetic = if bold && size_pt >= east_asian_from_pt {
             east_asian_pt * PX_PER_PT
         } else {
             0.0
         };
-        let mut total = 0.0;
         let mut previous: Option<(char, Option<&OfficeFace>)> = None;
         for cluster in clusters(text) {
             if let Some(found) = self.fallback(cluster, bold, faces) {
-                start(total);
                 let cjk = cluster.chars().next().is_some_and(is_cjk);
-                let w = f64::from(found.advance) / f64::from(found.units_per_em) * base;
-                total += set(match (bold && !found.bold_cut, cjk) {
-                    (true, false) => w * bold_factor,
-                    (true, true) => w + synthetic,
-                    (false, _) => w,
+                let own = f64::from(found.advance) / f64::from(found.units_per_em) * base;
+                let laid = match (bold && !found.bold_cut, cjk) {
+                    (true, false) => own * bold_factor,
+                    (true, true) => own + synthetic,
+                    (false, _) => own,
+                };
+                step(&Step {
+                    starts: true,
+                    join: None,
+                    own,
+                    laid,
                 });
                 previous = None;
                 continue;
@@ -359,77 +355,101 @@ impl TableMeasurer {
             for (nth, ch) in cluster.chars().enumerate() {
                 let cjk = is_cjk(ch);
                 let face = Self::table_for(ch, &run);
-                if let (Some(f), Some((prev, prev_face)), Some(source)) = (face, previous, adding.kerning) {
-                    if same(Some(f), prev_face) {
-                        total += kern_px(source, (prev, ch), base, f, style);
-                    }
-                }
-                if nth == 0 {
-                    start(total);
-                }
+                let join = match (face, previous) {
+                    (Some(f), Some((prev, prev_face))) if same(Some(f), prev_face) => Some((prev, ch, f)),
+                    _ => None,
+                };
                 previous = Some((ch, face));
-                let width = match face {
+                let (own, laid) = match face {
                     None => {
                         let w = base * heuristic(ch);
-                        if bold && !cjk {
-                            w * bold_factor
-                        } else {
-                            w
-                        }
+                        (w, if bold && !cjk { w * bold_factor } else { w })
                     }
                     Some(f) if bold && f.has_bold_widths() => {
                         let w = advance(ch, base, f, style);
-                        if cjk && f.bold_is_indistinguishable() {
-                            w + synthetic
-                        } else {
-                            w
-                        }
+                        let widened = cjk && f.bold_is_indistinguishable();
+                        (w, if widened { w + synthetic } else { w })
                     }
                     Some(f) => {
                         let w = advance(ch, base, f, Style::new(false, style.italic));
-                        if bold && !cjk {
-                            w * bold_factor
-                        } else if bold {
-                            w + synthetic
-                        } else {
-                            w
-                        }
+                        let laid = match (bold, cjk) {
+                            (true, false) => w * bold_factor,
+                            (true, true) => w + synthetic,
+                            (false, _) => w,
+                        };
+                        (w, laid)
                     }
                 };
-                total += set(width);
+                step(&Step {
+                    starts: nth == 0,
+                    join,
+                    own,
+                    laid,
+                });
             }
         }
-        total
     }
 }
 
 impl DrawingMeasure for TableMeasurer {
     fn width(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>) -> f64 {
-        self.added(text, size_pt, style, faces, self.adding(false, true), |_| {})
+        let (mut total, base) = (0.0, size_pt * PX_PER_PT);
+        self.walk(text, size_pt, style, faces, |step| {
+            if let Some((left, right, face)) = step.join {
+                total += kern_px(self.kerning, (left, right), base, face, style);
+            }
+            total += step.laid;
+        });
+        total
     }
 
     fn width_in_eighths(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>, kerned: bool) -> f64 {
-        self.added(text, size_pt, style, faces, self.adding(true, kerned), |_| {})
+        let (mut total, base) = (0.0, size_pt * PX_PER_PT);
+        self.walk(text, size_pt, style, faces, |step| {
+            if let Some((left, right, face)) = step.join.filter(|_| kerned) {
+                total += kern_px(self.kerning, (left, right), base, face, style);
+            }
+            total += whole_eighths(step.laid);
+        });
+        total
     }
 
-    fn starts(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>, kerned: bool, whose: Whose) -> Vec<f64> {
-        let adding = match whose {
-            Whose::Layout => self.adding(true, kerned),
-            // (a viewer draws letters that are thickened as wide as they are)
-            Whose::Viewer => Adding {
-                eighths: false,
-                kerning: kerned.then_some(KerningSource::FEATURE),
-                bold: BoldWithoutCut::Measured {
-                    latin_ratio: 1.0,
-                    east_asian_pt: 0.0,
-                    east_asian_from_pt: 0.0,
-                },
-            },
+    fn places(&self, text: &str, size_pt: f64, style: Style, faces: Faces<'_>, kerned: bool) -> Places {
+        let base = size_pt * PX_PER_PT;
+        let with_room = || Vec::with_capacity(text.len() + 1);
+        let mut out = Places {
+            laid: with_room(),
+            flowing: with_room(),
+            kerned: false,
         };
-        let mut starts = Vec::with_capacity(text.len() + 1);
-        let end = self.added(text, size_pt, style, faces, adding, |at| starts.push(at));
-        starts.push(end);
-        starts
+        // (as a viewer has it with its own kerning, wanted only where the layout kerns)
+        let mut own_kerning = if kerned { with_room() } else { Vec::new() };
+        let (mut laid, mut flowing, mut viewer) = (0.0, 0.0, 0.0);
+        self.walk(text, size_pt, style, faces, |step| {
+            if let Some((left, right, face)) = step.join.filter(|_| kerned) {
+                let kern = kern_px(self.kerning, (left, right), base, face, style);
+                out.kerned |= kern != 0.0;
+                laid += kern;
+                viewer += kern_px(KerningSource::FEATURE, (left, right), base, face, style);
+            }
+            if step.starts {
+                out.laid.push(laid);
+                out.flowing.push(flowing);
+                if kerned {
+                    own_kerning.push(viewer);
+                }
+            }
+            laid += whole_eighths(step.laid);
+            flowing += step.own;
+            viewer += step.own;
+        });
+        out.laid.push(laid);
+        out.flowing.push(flowing);
+        if out.kerned {
+            own_kerning.push(viewer);
+            out.flowing = own_kerning;
+        }
+        out
     }
 
     fn kern_between(&self, left: &str, right: &str, size_pt: f64, style: Style, faces: Faces<'_>) -> f64 {

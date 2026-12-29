@@ -24,7 +24,7 @@ use bullet::{bullet_size_pt, bullet_text, is_picture, Counters};
 pub use justify::{Justify, Spread};
 use metrics::{
     default_ascender_ratio, default_font_size, default_line_ratio, estimate_height, estimate_height_telling,
-    first_baseline_px, line_descent, line_font_size, line_height_px, line_natural_height, line_starts,
+    first_baseline_px, height_of_lines, line_descent, line_font_size, line_height_px, line_natural_height, line_starts,
     paragraph_descent, paragraph_font_size, paragraph_natural_height, run_properties, setting, shrink_to_fit, size_or,
     spacing_px, stored_autofit, wrap_paragraph, ParagraphTabs, Wrapping,
 };
@@ -777,7 +777,10 @@ fn column(
     for (index, paragraph) in range.clone().zip(paragraphs) {
         previous_after = flow.paragraph(index, paragraph, previous_after, counters);
     }
-    let total = estimate_height(paragraphs, default, wraps, text_width, (reduction, scale), wrapping, m);
+    let mut laid = flow.lines.iter().map(|line| line.paragraph).peekable();
+    let total = height_of_lines(paragraphs, default, (reduction, scale), m, |index, _| {
+        std::iter::from_fn(|| laid.next_if_eq(&(range.start + index))).count()
+    });
     let anchor = justify::vertical_anchor(&props.anchor, rules.justify);
     let mut y_start = d.block_top(anchor, total, rules.anchor_room);
     if let Some(first) = paragraphs.first() {

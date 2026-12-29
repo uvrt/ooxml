@@ -143,6 +143,10 @@ pub fn fallback_cluster(cluster: &str) -> Option<FallbackScript> {
     let first = chars.next()?;
     let rest = chars.as_str();
     let c = u32::from(first);
+    if rest.is_empty() && c < 0x2190 {
+        // (no emoji below the arrows but by what follows it)
+        return fallback_script(first);
+    }
     if rest.contains('\u{FE0E}') {
         return fallback_script(first);
     }

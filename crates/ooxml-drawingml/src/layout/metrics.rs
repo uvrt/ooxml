@@ -392,24 +392,34 @@ pub fn estimate_height_telling(
     m: &dyn DrawingMeasure,
     broken: &mut Vec<(usize, BrokenWord)>,
 ) -> f64 {
-    let (reduction, scale) = spacing;
+    let (_, scale) = spacing;
+    height_of_lines(paragraphs, default, spacing, m, |index, paragraph| {
+        let has_text = paragraph.runs.iter().any(|r| !r.text.is_empty());
+        if !(wraps && has_text) {
+            return 1;
+        }
+        let lines = line_starts(paragraph, width, wrapping.rules.first_line);
+        let wrapped = wrap_paragraph(paragraph, lines, wrapping, default * scale, scale, m);
+        broken.extend(wrapped.broken.into_iter().map(|(_, word)| (index, word)));
+        wrapped.lines.len()
+    })
+}
+
+/// The height `paragraphs` take, px, each on as many lines as `lines` says of it and its index:
+/// [`estimate_height`] of paragraphs that are broken into lines already.
+pub(super) fn height_of_lines(
+    paragraphs: &[Paragraph],
+    default: f64,
+    (reduction, scale): (f64, f64),
+    m: &dyn DrawingMeasure,
+    mut lines: impl FnMut(usize, &Paragraph) -> usize,
+) -> f64 {
     let mut total = 0.0;
     let ratio = default_line_ratio(paragraphs, m);
     let mut previous_after = 0.0;
-    let scaled_default = default * scale;
     for (index, paragraph) in paragraphs.iter().enumerate() {
-        let has_text = paragraph.runs.iter().any(|r| !r.text.is_empty());
         let natural = paragraph_natural_height(paragraph, default, scale, ratio, m);
-        let line = line_height_px(paragraph, natural, reduction);
-        let count = if wraps && has_text {
-            let lines = line_starts(paragraph, width, wrapping.rules.first_line);
-            let wrapped = wrap_paragraph(paragraph, lines, wrapping, scaled_default, scale, m);
-            broken.extend(wrapped.broken.into_iter().map(|(_, word)| (index, word)));
-            wrapped.lines.len()
-        } else {
-            1
-        };
-        total += count as f64 * line;
+        total += lines(index, paragraph) as f64 * line_height_px(paragraph, natural, reduction);
         if index > 0 {
             total += previous_after + spacing_px(paragraph.properties.space_before, natural);
         }

@@ -6,10 +6,10 @@
 //! its place, the run is cut there and its rest starts where it was laid out ([`flow`]). (A place
 //! for every letter would be exact, and triples a slide full of text.)
 //!
-//! Must not: measure (the port, [`DrawingMeasure::starts`], does), or place text whose advances
+//! Must not: measure (the port, [`DrawingMeasure::places`], does), or place text whose advances
 //! add up otherwise: Word's and a chart's.
 //!
-//! [`DrawingMeasure::starts`]: ooxml_text::DrawingMeasure::starts
+//! [`DrawingMeasure::places`]: ooxml_text::DrawingMeasure::places
 
 use super::ligatures::{joins, unkerned};
 use super::line::{drawn_apart, letter_spacing, right_to_left, Span};
@@ -17,7 +17,7 @@ use crate::context::Painter;
 use ooxml_drawingml::drawable::RunProperties;
 use ooxml_drawingml::layout::Spread;
 use ooxml_text::script::{clusters, kept_joined};
-use ooxml_text::{letters, Advances, Setting, Whose};
+use ooxml_text::{letters, Advances, Setting};
 
 /// How far a letter may stand from where it was laid out, px.
 const FAR: f64 = 0.4;
@@ -52,6 +52,20 @@ fn pieces(off: &[f64], may_cut: &[bool]) -> Vec<Piece> {
     out
 }
 
+/// Where each cluster of `text` starts in it, bytes, and [`pieces`] of it.
+fn cut_far_letters(text: &str, off: &[f64]) -> (Vec<usize>, Vec<Piece>) {
+    let (mut starts, mut after_space, mut space) = (Vec::new(), Vec::new(), false);
+    let mut at = 0;
+    for cluster in clusters(text) {
+        starts.push(at);
+        after_space.push(space);
+        at += cluster.len();
+        space = cluster == " ";
+    }
+    starts.push(at);
+    (starts, pieces(off, &after_space))
+}
+
 /// `span`, a run's with the properties `p` set as `set` says, as it is drawn: a slide's cut and spaced
 /// so that its letters stand where they were laid out. Left to flow at the face's own advances: text
 /// that is no slide's, in a face the drawing lacks, or of a script whose letters join, and a line
@@ -66,10 +80,6 @@ pub(super) fn flow(
     if set.advances == Advances::Fluid || span.text.is_empty() {
         return vec![span];
     }
-    let starts = |kerned, whose| {
-        let m = painter.measurer;
-        m.starts(&span.text, set.size, set.style, set.faces, kerned, whose)
-    };
     let alone = |c: char| !joins(c) && !kept_joined(c) && !right_to_left(c);
     let own_face = p.font_family.as_deref().is_some_and(|f| !drawn_apart(f, painter));
     if whole || !own_face || !span.text.chars().all(alone) {
@@ -78,42 +88,46 @@ pub(super) fn flow(
         }
         return vec![span];
     }
-    let laid = starts(set.kerned(), Whose::Layout);
+    let measure = painter.measurer;
+    let places = measure.places(&span.text, set.size, set.style, set.faces, set.kerned());
     // a face the layout has no kerning of is not kerned by a viewer either
-    let kerned = set.kerned() && laid != starts(false, Whose::Layout);
-    if !kerned {
+    if !places.kerned {
         unkerned(&mut span.styles);
     }
-    let off: Vec<f64> = laid
-        .iter()
-        .zip(starts(kerned, Whose::Viewer))
-        .map(|(l, v)| l - v)
-        .collect();
-    let count = letters(&span.text).count();
-    let (mut places, mut after_space, mut space) = (Vec::new(), Vec::new(), false);
-    let mut at = 0;
-    for cluster in clusters(&span.text) {
-        places.push(at);
-        after_space.push(space);
-        at += cluster.len();
-        space = cluster == " ";
-    }
-    places.push(at);
-    let cut = if count + 1 == off.len() {
-        pieces(&off, &after_space)
+    let laid = &places.laid;
+    let off: Vec<f64> = laid.iter().zip(&places.flowing).map(|(l, v)| l - v).collect();
+    let end = off.len().saturating_sub(1);
+    let as_whole = |gain| vec![Piece { from: 0, to: end, gain }];
+    // (a character of plain text is a letter)
+    let count = if span.text.is_ascii() {
+        end
     } else {
-        // a letter of more than one cluster is spaced as one
-        let to = off.len().saturating_sub(1);
-        let gain = off.last().map_or(0.0, |end| end / count.max(1) as f64);
-        vec![Piece { from: 0, to, gain }]
+        letters(&span.text).count()
     };
+    let gain = off.last().map_or(0.0, |end| end / count.max(1) as f64);
+    let near = |(i, off): (usize, &f64)| (off - gain * i as f64).abs() <= FAR;
+    // a letter of more than one cluster is spaced as one
+    let as_one = count != end || off.iter().enumerate().all(near);
+    let (starts, cut) = if as_one {
+        (vec![0, span.text.len()], as_whole(gain))
+    } else {
+        cut_far_letters(&span.text, &off)
+    };
+    let start = |place: usize| if as_one { usize::from(place > 0) } else { place };
     cut.into_iter()
         .filter_map(|piece| {
-            let text = span.text.get(*places.get(piece.from)?..*places.get(piece.to)?)?;
+            let text = span
+                .text
+                .get(*starts.get(start(piece.from))?..*starts.get(start(piece.to))?)?;
             let mut one = span.with_text(text.to_owned());
             // (with the kerning between it and the next piece)
             let width = laid.get(piece.to)? - laid.get(piece.from)?;
-            one.extra = spread.map_or(0.0, |s| s.extra(text)) + width - set.unspaced(text, painter.measurer);
+            let extra = spread.map_or(0.0, |s| s.extra(text));
+            if set.spacing == 0.0 {
+                one.advance = Some(width + extra);
+            } else {
+                one.extra = extra + width - set.unspaced(text, measure);
+            }
             one.letter += piece.gain;
             one.stretched = true;
             one.styles.retain(|a| a.name != "letter-spacing");

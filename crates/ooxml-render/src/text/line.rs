@@ -108,6 +108,8 @@ pub(super) struct Span {
     pub(super) text: String,
     oblique: bool,
     pub(super) extra: f64,
+    /// Its whole advance, where it is known already ([`eighths::flow`]).
+    pub(super) advance: Option<f64>,
     /// Its `letter-spacing`, px.
     pub(super) letter: f64,
     /// Whether that makes it end where the layout has it end: it starts there too.
@@ -199,6 +201,7 @@ fn end_decoration(spans: &mut Vec<Span>, p: &RunProperties, spacing: f64, spread
         text: span.text.split_off(at),
         oblique: span.oblique,
         extra: 0.0,
+        advance: None,
         letter: spacing,
         stretched: false,
         places: Places::Flowing,
@@ -537,6 +540,7 @@ fn spans(segment: &Segment<'_>, scale: f64, painter: &Painter<'_>, default: f64,
                 text,
                 oblique,
                 extra: 0.0,
+                advance: None,
                 letter: 0.0,
                 stretched: false,
                 places: if stand_in { Places::Symbols } else { Places::Flowing },
@@ -852,6 +856,9 @@ pub fn render_line(
 
 /// A span's advance as the layout measured it, its spread's included.
 fn span_width(segment: &Segment<'_>, span: &Span, line: &LineContext<'_>, painter: &Painter<'_>) -> f64 {
+    if let Some(advance) = span.advance {
+        return advance;
+    }
     text_width(
         measured(segment, &span.text, painter),
         segment.properties,
