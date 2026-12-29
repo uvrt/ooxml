@@ -1,6 +1,6 @@
 //! Owns: an icon made for a place on a sheet ([`Icon`]), without a tool's arguments: a picture
-//! filling a box, an SVG in a colour of the sheet's, alone or before a tile ([`Tile`]), the two one
-//! group. What `ppt_add_picture` puts in a table's cell or a box.
+//! filling a box, in a colour as the sheet shows it ([`Colour`]), alone or before a tile ([`Tile`]),
+//! the two one group. What `ppt_add_picture` puts in a table's cell or a box.
 //!
 //! Its alternative text is the picture's, as any picture's is. A group has it too: PowerPoint's
 //! reading order lists a group as one object, and says that object's text. The tile has none.
@@ -11,20 +11,66 @@ use super::add_picture::{pictured, Image, Placing};
 use super::fill_of;
 use super::glued::drawingml_like;
 use super::set_shape::nv_tag;
+use super::set_shape::recolour::{fill_on, Graphic};
 use crate::edit::Working;
 use crate::read::sheet::Frame;
 use ooxml_drawingml::shape_props::{set_fill, set_outline, Fill, Outline, OutlineColour, Transform};
+use ooxml_drawingml::svg_recolour::{recolour, Recolour};
 use ooxml_slides::new_shapes::{autoshape, default_name, group, shape_name, NewShape};
-use ooxml_tools::ToolError;
+use ooxml_tools::{Refusal, ToolError, WayOut};
 use ooxml_tools_pictures::PictureInputs;
 use ooxml_xml::owned::Owned;
 use ooxml_xml::view::local;
 use ooxml_xml::{Element, Name};
+use serde_json::Value;
+use std::sync::Arc;
 
 /// Where its internal errors say they came from.
 const WHERE: &str = "tools-slides:icon";
 /// The name PowerPoint gives a group.
 const GROUP_NAME: &str = "Group";
+
+/// What `ppt_set_shape`'s `fill` is on a sheet for a picture: worked out once for all of a call's in
+/// one colour, since the sheet is read for it.
+pub(crate) enum Colour {
+    /// The colour of an SVG's own shapes.
+    Own(Recolour),
+    /// What lies behind the picture: a bitmap's fill, or none.
+    Behind(Fill),
+}
+
+impl Colour {
+    /// `fill` for a picture on the sheet `part`, `of_svg` or of a bitmap.
+    ///
+    /// # Errors
+    /// A colour that is not one.
+    pub(crate) fn of(fill: &str, of_svg: bool, working: &mut Working, part: &str) -> Result<Colour, ToolError> {
+        if of_svg && Graphic::of(Some(fill), None, None).fill.is_some() {
+            return fill_on(working, part, fill).map(Colour::Own);
+        }
+        fill_of(fill).map(Colour::Behind)
+    }
+
+    /// `image` drawn in the colour; `None` where that is not the image's own.
+    ///
+    /// # Errors
+    /// An SVG that cannot be recoloured.
+    pub(crate) fn on(&self, image: &Image) -> Result<Option<Image>, ToolError> {
+        let Colour::Own(own) = self else { return Ok(None) };
+        let way_out = || WayOut::one(Value::from("fill"));
+        let svg = recolour(&image.data, own);
+        let svg = svg.map_err(|e| ToolError::refusal(Refusal::InvalidArguments, e.0, way_out()).at("fill"))?;
+        Ok(Some(Image::read(Arc::from(svg))))
+    }
+
+    /// What it puts behind the picture.
+    pub(crate) fn behind(&self) -> Option<&Fill> {
+        match self {
+            Colour::Own(_) => None,
+            Colour::Behind(fill) => Some(fill),
+        }
+    }
+}
 
 /// The shape behind an icon.
 pub(crate) struct Tile<'a> {
@@ -40,8 +86,7 @@ pub(crate) struct Tile<'a> {
 /// An icon, to be made.
 pub(crate) struct Icon<'a> {
     pub image: &'a Image,
-    /// Its colour, as `ppt_set_shape`'s `fill` gives a picture one: an SVG's own, or behind a bitmap.
-    pub colour: Option<&'a str>,
+    pub colour: Option<&'a Colour>,
     /// Left, top, width and height, EMU.
     pub frame: Frame,
     pub tile: Option<Tile<'a>>,
@@ -72,15 +117,9 @@ impl Icon<'_> {
     /// one id of `ids`, or the group, the tile and the picture with the three.
     ///
     /// # Errors
-    /// As [`Image::coloured`] and [`Placing::related`]; other ids, as an internal error.
+    /// As [`Colour::on`] and [`Placing::related`]; other ids, as an internal error.
     pub(crate) fn element(&self, working: &mut Working, part: &str, ids: &[u64]) -> Result<Element, ToolError> {
-        let coloured = match self.colour {
-            Some(colour) => self.image.coloured(working, part, colour).map_err(|e| e.at("fill"))?,
-            None => None,
-        };
-        // (what colours no shape of the image is the fill of the picture around it)
-        let behind = self.colour.filter(|_| coloured.is_none()).map(fill_of);
-        let behind = behind.transpose().map_err(|e| e.at("fill"))?;
+        let coloured = self.colour.map(|colour| colour.on(self.image)).transpose()?.flatten();
         let placing = Placing {
             image: coloured.as_ref().unwrap_or(self.image),
             pictures: self.pictures,
@@ -89,7 +128,7 @@ impl Icon<'_> {
         let related = placing.related(working, part, (cx, cy))?;
         let picture = |id: u64| {
             let made = with_properties(&pictured(id, self.frame, &related), |properties, a| {
-                if let Some(fill) = &behind {
+                if let Some(fill) = self.colour.and_then(Colour::behind) {
                     set_fill(properties, a, fill);
                 }
             });

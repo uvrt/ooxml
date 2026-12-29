@@ -1,6 +1,6 @@
 //! Icons in a table's cells: `ppt_add_picture`'s `items` through a host, on made-up tables. Where
 //! they stand and how large, the tile behind one, what ties each to its cell (read back from the
-//! saved deck) and what an edit makes of that, and the refusals.
+//! saved deck) and what an edit makes of that, all of it in one batch, and the refusals.
 
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
@@ -44,18 +44,23 @@ fn after(deck: &[u8], calls: &[&str]) -> HostSession {
     s
 }
 
-/// The calls `calls`, each a tool's name and its arguments but the document, made in turn, every one
-/// done; the last reply.
-fn run(s: &HostSession, mut calls: &str) -> Value {
-    let mut reply = Value::Null;
+/// The calls `calls` says, each a tool's name and its arguments but the document.
+fn read(mut calls: &str) -> Vec<(&str, Value)> {
+    let mut read = Vec::new();
     while let Some((tool, rest)) = calls.trim_start().split_once(' ') {
         let mut given = serde_json::Deserializer::from_str(rest).into_iter::<Value>();
         let mut arguments = given.next().unwrap().unwrap();
         calls = &rest[given.byte_offset()..];
         arguments["doc"] = json!("d1");
-        reply = ok(s, tool, arguments);
+        read.push((tool, arguments));
     }
-    reply
+    read
+}
+
+/// The calls of `calls` made in turn, every one done; the last reply.
+fn run(s: &HostSession, calls: &str) -> Value {
+    let replies = read(calls).into_iter().map(|(tool, arguments)| ok(s, tool, arguments));
+    replies.last().unwrap()
 }
 
 /// What `reply` says at `path`.
@@ -204,6 +209,25 @@ fn a_bond_holds_until_an_edit_takes_its_cell_away() {
     ppt_arrange {"action": "delete", "targets": ["$t"]}"#;
     run(&s, deleted);
     assert_eq!(cells(&s), "");
+}
+
+#[test]
+fn one_batch_makes_the_table_and_its_icons_and_changes_them_and_one_undo_takes_all_back() {
+    let s = after(DECK, &[]);
+    let before = part(&s, "");
+    let change = r#"
+    ppt_set_shape {"items": [{"targets": ["$go1"], "alt_text": "Planned"}, {"targets": ["$go2_icon"], "fill": "C00000"}]}
+    ppt_edit_table {"target": "$t", "action": "insert_row", "index": 1}"#;
+    let calls = [TABLE, MARKS, change].concat();
+    let ops = read(&calls)
+        .into_iter()
+        .map(|(tool, given)| json!({"tool": tool, "arguments": given}));
+    let reply = ok(&s, "batch", json!({"ops": ops.collect::<Vec<_>>()}));
+    assert_eq!(cells(&s), "2,0 3,0 4,0", "{reply:#}");
+    let slide = part(&s, "ppt/slides/slide4.xml");
+    assert!(slide.contains(r#"descr="Planned""#) && part(&s, "ppt/media").contains("#C00000"));
+    run(&s, "undo {}");
+    assert!(part(&s, "") == before, "one step");
 }
 
 #[test]

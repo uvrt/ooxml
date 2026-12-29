@@ -148,31 +148,24 @@ pub(super) fn recoloured(
     Ok(())
 }
 
-/// The SVG `vector` with the Graphics Fill `fill`, as the sheet `part` shows that colour: what
-/// [`recoloured`] makes of a picture's, for one still to be placed there.
+/// The Graphics Fill `fill` as the sheet `part` shows it, for SVGs still to be placed there: what
+/// [`recoloured`] draws a picture's in.
 ///
 /// # Errors
-/// As [`recoloured`], at no argument.
-pub(in crate::shapes) fn filled(
-    working: &mut Working,
-    part: &str,
-    vector: &[u8],
-    fill: &str,
-) -> Result<Vec<u8>, ToolError> {
+/// A colour that is not one, or a transparency other than `alpha`, at no argument.
+pub(in crate::shapes) fn fill_on(working: &mut Working, part: &str, fill: &str) -> Result<Recolour, ToolError> {
     working.depends_on(part);
     working.reads_design(part);
     let deck = working.deck_now()?;
     let context = SheetContext::new(&deck, working.office(), part)
         .map_err(|e| ToolError::internal(e.to_string(), WHERE))?
         .ok_or_else(|| ToolError::internal(format!("{part} is no sheet"), WHERE))?;
-    let given = Recolour {
+    Ok(Recolour {
         fill: Some(graphic_colour(fill, false, &context)?),
         stroke: None,
         stroke_width: None,
         default_stroke: (String::new(), None),
-    };
-    recolour(vector, &given)
-        .map_err(|e| ToolError::refusal(Refusal::InvalidArguments, e.0, WayOut::one(Value::from("fill"))))
+    })
 }
 
 /// A Graphics Fill or Outline colour (0.1's `_graphic_color`): `#RRGGBB` resolved against

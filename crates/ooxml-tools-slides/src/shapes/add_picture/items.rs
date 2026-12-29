@@ -13,7 +13,7 @@ use crate::place::{host_at, Host};
 use crate::read::sheet::{box_pt, Frame};
 use crate::shapes::arrange::ledger;
 use crate::shapes::frames::whole;
-use crate::shapes::icon::{Icon, Tile};
+use crate::shapes::icon::{Colour, Icon, Tile};
 use crate::shapes::{change_properties, change_shape, fill_of, shape_at};
 use crate::tables::cell_places::{extent, margins, room, standing, CellPlaces};
 use crate::tables::with_table;
@@ -26,12 +26,13 @@ use ooxml_slides::cell_bond::{with_bond, Bonded, CellBond};
 use ooxml_slides::new_parts::default_language;
 use ooxml_slides::new_shapes::with_shape_added;
 use ooxml_slides::table::{cell_texts, grid_ids, own_cells};
-use ooxml_slides::{Sheet, EMU_PER_POINT};
+use ooxml_slides::{ShapeIndex, Sheet, EMU_PER_POINT};
 use ooxml_slides_layout::items::Rect;
 use ooxml_tools::refs::is_ref_name;
 use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, TryCall, WayOut};
-use ooxml_xml::Element;
+use ooxml_xml::{Element, Tree};
 use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// Where its internal errors say they came from.
@@ -42,8 +43,15 @@ const TILE_FOR_ICON: f64 = 1.5;
 const CELLS: usize = 20;
 const LISTED: usize = 40;
 
-/// A table with its cells on the slide.
-type Table = (Found, CellPlaces);
+/// A table an icon goes in: its cells on the slide, and its sheet with its rows and columns numbered,
+/// before the icons.
+struct Table {
+    found: Found,
+    places: CellPlaces,
+    tree: Tree,
+    index: Arc<ShapeIndex>,
+}
+
 /// A cell: its table, by its place among those measured, its row and its column.
 type CellAt = (usize, (usize, usize));
 /// The same, with the table.
@@ -189,13 +197,33 @@ struct Pictures<'a> {
     measuring: crate::checks::Measuring<'a>,
 }
 
-/// What the edit made: the reply's lists.
+/// What the edit made, the reply's lists; and the colours it worked out, by their sheet, whether for
+/// an SVG, and their `fill`.
 #[derive(Default)]
 struct Placed {
     created: Vec<String>,
     changed: Vec<String>,
     warnings: Vec<String>,
     items: Vec<Value>,
+    colours: BTreeMap<(String, bool, String), Arc<Colour>>,
+}
+
+impl Placed {
+    /// The `fill` of `item` on the sheet `part`.
+    fn colour(
+        &mut self,
+        working: &mut Working,
+        (item, image): (&AddPictureItem, &Image),
+        part: &str,
+    ) -> Result<Option<Arc<Colour>>, ToolError> {
+        let Some(fill) = &item.fill else { return Ok(None) };
+        let key = (part.to_owned(), image.is_svg(), fill.clone());
+        if !self.colours.contains_key(&key) {
+            let colour = Colour::of(fill, image.is_svg(), working, part).map_err(|e| e.at("fill"))?;
+            self.colours.insert(key.clone(), Arc::new(colour));
+        }
+        Ok(self.colours.get(&key).cloned())
+    }
 }
 
 impl DeckEdit for Pictures<'_> {
@@ -226,8 +254,8 @@ impl DeckEdit for Pictures<'_> {
 /// their rows, the smallest, or as goes into the least of the cells, with its tile.
 fn common_size(items: &[AddPictureItem], cells: &[Option<InCell<'_>>]) -> f64 {
     let sizes = items.iter().zip(cells).filter_map(|(item, cell)| {
-        let ((_, places), at) = cell.as_ref().filter(|_| stated(item).is_none())?;
-        let (region, tiled) = (places.region(*at), item.tile.is_some());
+        let (Table { places, .. }, at) = cell.filter(|_| stated(item).is_none())?;
+        let (region, tiled) = (places.region(at), item.tile.is_some());
         let room = room(places.rect(&region), tiled) / if tiled { TILE_FOR_ICON } else { 1.0 };
         Some(places.text_size(&region).min(room))
     });
@@ -257,14 +285,26 @@ impl Pictures<'_> {
         let Some(at) = cell_step(step).filter(|(r, c)| ooxml_slides::table::cell(table, *r, *c).is_some()) else {
             return Err(self.no_cell(index, target, (&found, table)));
         };
-        if let Some(known) = tables.iter().position(|(known, _)| *known == found) {
+        if let Some(known) = tables.iter().position(|known| known.found == found) {
             return Ok(Some((known, at)));
         }
         // (a layout's table is not laid out)
         let on_slide = matches!(found.sheet, Sheet::Slide(_));
         let places = CellPlaces::of(working, &found, self.measuring)?.filter(|_| on_slide);
         let message = format!("{target} is in no table of a slide");
-        tables.push((found, places.ok_or_else(|| refused(message, &["box"]).at("target"))?));
+        let places = places.ok_or_else(|| refused(message, &["box"]).at("target"))?;
+        change_shape(working, &found.part, &found.local, |frame, _| {
+            with_table(frame, grid_ids::give);
+            Some(())
+        })?;
+        let tree = working.tree(&found.part)?;
+        let index = working.index(&tree);
+        tables.push(Table {
+            found,
+            places,
+            tree,
+            index,
+        });
         Ok(Some((tables.len() - 1, at)))
     }
 
@@ -314,9 +354,9 @@ impl Pictures<'_> {
         };
         let icon = item.size.is_some() || item.tile.is_some();
         let (host, rect) = match (cell, &item.target, &item.box_, self.slide) {
-            (Some(((table, places), at)), _, None, _) => {
-                let (part, sheet) = (table.part.clone(), table.sheet.clone());
-                let key = ledger(table);
+            (Some((Table { found, places, .. }, at)), _, None, _) => {
+                let (part, sheet) = (found.part.clone(), found.sheet.clone());
+                let key = ledger(found);
                 (Host { part, sheet, key }, places.rect(&places.region(at)))
             }
             (None, None, Some(b), Some(slide)) if icon => {
@@ -335,9 +375,10 @@ impl Pictures<'_> {
         let anchor = anchored(item)?.unwrap_or(AddPictureAnchor::Center);
         let size = stated(item).or(cell.map(|_| common));
         let (frame, behind) = frames((item, image), (rect, cell.is_some()), size, anchor_point(anchor))?;
+        let colour = out.colour(working, (item, image), &host.part)?;
         let icon = Icon {
             image,
-            colour: item.fill.as_deref(),
+            colour: colour.as_deref(),
             frame,
             tile: item
                 .tile
@@ -350,14 +391,13 @@ impl Pictures<'_> {
         };
         let ids = working.new_shape_ids(&host.key, &host.part, icon.shapes())?;
         let mut made = icon.element(working, &host.part, &ids)?;
-        if let Some(((table, places), at)) = cell {
-            let bond = bond(working, (table, places), at, (anchor, icon.around()))?;
-            made = with_bond(&made, bond.as_ref()).unwrap_or(made);
+        if let Some((table, at)) = cell {
+            made = with_bond(&made, bond(table, at, (anchor, icon.around())).as_ref()).unwrap_or(made);
             let ((w, h), (_, _, cx, cy)) = (extent(rect), icon.around());
             #[allow(clippy::cast_precision_loss, reason = "EMU are far below 2^52")]
             let over = |emu: i64, points: f64| emu as f64 / EMU_PER_POINT > points + 0.05;
             if over(cx, w) || over(cy, h) {
-                let (cell, w, h) = (text_address(table, Some(at)), points(w), points(h));
+                let (cell, w, h) = (text_address(&table.found, Some(at)), points(w), points(h));
                 out.warnings.push(format!(
                     "items[{index}] is larger than {cell} ({w} x {h} pt) and stands over what is beside it"
                 ));
@@ -401,11 +441,8 @@ impl Pictures<'_> {
             Some(target) => shape_at(working.deck(), target, "target")?.part,
             None => host_at(working.deck(), self.slide.unwrap_or_default(), "slide")?.part,
         };
-        let fill = item.fill.as_deref();
-        let coloured = fill
-            .map(|fill| image.coloured(working, &part, fill))
-            .transpose()?
-            .flatten();
+        let colour = out.colour(working, (item, image), &part)?;
+        let coloured = colour.as_ref().map(|colour| colour.on(image)).transpose()?.flatten();
         let placing = Placing {
             image: coloured.as_ref().unwrap_or(image),
             pictures: self.pictures,
@@ -417,11 +454,10 @@ impl Pictures<'_> {
             .and_then(Value::as_str)
             .unwrap_or_default()
             .to_owned();
-        if let Some(fill) = fill.filter(|_| coloured.is_none()) {
-            let behind = fill_of(fill).map_err(|e| e.at("fill"))?;
+        if let Some(behind) = colour.as_ref().and_then(|colour| colour.behind()) {
             let found = shape_at(&working.deck_now()?, &address, "target")?;
             change_properties(working, &found.part, &found.local, |properties, a| {
-                set_fill(properties, a, &behind);
+                set_fill(properties, a, behind);
             })?;
         }
         let warnings = said.get("warnings").and_then(Value::as_array).into_iter().flatten();
@@ -485,33 +521,17 @@ fn tile<'t>(given: &'t AddPictureTile, frame: Frame, language: &'t str) -> Resul
     })
 }
 
-/// What ties an icon in the frame `icon`, at `anchor` of the cell `at`, to it; the table's rows and
-/// columns given ids first, where it has none.
-fn bond(
-    working: &mut Working,
-    (table, places): (&Found, &CellPlaces),
-    at: (usize, usize),
-    (anchor, icon): (AddPictureAnchor, Frame),
-) -> Result<Option<CellBond>, ToolError> {
-    change_shape(working, &table.part, &table.local, |frame, _| {
-        with_table(frame, grid_ids::give);
-        Some(())
-    })?;
-    let tree = working.tree(&table.part)?;
-    let region = places.region(at);
+/// What ties an icon in the frame `icon`, at `anchor` of the cell `at` of `table`, to it.
+fn bond(table: &Table, at: (usize, usize), (anchor, icon): (AddPictureAnchor, Frame)) -> Option<CellBond> {
+    let region = table.places.region(at);
     let cell = Bonded {
-        table: table.local.clone(),
+        table: table.found.local.clone(),
         row: region.top,
         column: region.left,
     };
-    let (x, y, _, _) = places.rect(&places.region((0, 0)));
+    let (x, y, _, _) = table.places.rect(&table.places.region((0, 0)));
     let stand = ((icon.0, icon.1), (whole(x), whole(y)));
-    Ok(CellBond::to(
-        &cell,
-        (tree.root(), &working.index(&tree)),
-        anchor.as_str(),
-        stand,
-    ))
+    CellBond::to(&cell, (table.tree.root(), &table.index), anchor.as_str(), stand)
 }
 
 fn points(value: f64) -> String {

@@ -15,7 +15,6 @@ use super::frames::{transform_of, whole};
 use super::moving::followed;
 use super::picture_fill::{picture_filled, Filled};
 use super::set_shape::kind_name;
-use super::set_shape::recolour::{self, Graphic};
 use super::{change_shape, describe_shape, emu, shape_at};
 use crate::args::{AddPicture, AddPictureAnchor, AddPictureKeep};
 use crate::call::DeckCall;
@@ -156,22 +155,8 @@ impl Image {
     }
 
     /// Whether it is an SVG.
-    fn is_svg(&self) -> bool {
+    pub(crate) fn is_svg(&self) -> bool {
         self.svg.is_some()
-    }
-
-    /// This image in the colour `fill` on the sheet `part`, where `ppt_set_shape`'s fill colours the
-    /// image itself: an SVG's shapes, by a colour. `None` where it is the fill of the picture around
-    /// it (a bitmap's; `none`).
-    ///
-    /// # Errors
-    /// A colour that is not one; an SVG that cannot be recoloured (`ppt_set_shape`'s refusals).
-    pub(crate) fn coloured(&self, working: &mut Working, part: &str, fill: &str) -> Result<Option<Image>, ToolError> {
-        if !self.is_svg() || Graphic::of(Some(fill), None, None).fill.is_none() {
-            return Ok(None);
-        }
-        let svg = recolour::filled(working, part, &self.data, fill)?;
-        Ok(Some(Image::read(Arc::from(svg))))
     }
 
     /// Its own size, pixels; `None` where it states none.

@@ -641,6 +641,17 @@ impl Counts {
 /// `foreign_versions` beside them; each committed version's ledger against the serial
 /// replay's.
 fn writers_run(seed: u64, writers: usize, per_writer: usize, foreign_versions: usize) -> Counts {
+    writers_calling(real_call, seed, writers, per_writer, foreign_versions)
+}
+
+/// [`writers_run`] of writers that each draw their ops by `call`.
+fn writers_calling(
+    call: fn(&Session, &DocId, &mut Rng, &str, usize) -> Op,
+    seed: u64,
+    writers: usize,
+    per_writer: usize,
+    foreign_versions: usize,
+) -> Counts {
     let shared = session();
     let doc = shared.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();
     let mut records: Vec<((u64, u64), Made)> = Vec::new();
@@ -665,7 +676,7 @@ fn writers_run(seed: u64, writers: usize, per_writer: usize, foreign_versions: u
                     let name = format!("writer {w}");
                     let mut out = Vec::new();
                     for n in 0..per_writer {
-                        let op = real_call(shared, doc, &mut rng, &name, n);
+                        let op = call(shared, doc, &mut rng, &name, n);
                         if let Some(made) = run(shared, &name, &op) {
                             out.push((made, Made::Call(name.clone(), op)));
                         }
@@ -950,6 +961,20 @@ fn writers_on_one_deck_equal_their_serial_order() {
         // compared with the serial replay's in the run)
         writers_run(seed, 4, 8, 0);
     }
+}
+
+/// Rows put in and taken out of one table while others put icons in its cells: an icon whose row
+/// goes beside it is let go, as when one follows the other.
+#[test]
+fn writers_of_one_tables_rows_and_icons_equal_their_serial_order() {
+    let on_the_table = |_: &Session, doc: &DocId, rng: &mut Rng, _: &str, _: usize| {
+        let (name, arguments) = table_call(rng, &doc.to_string(), "256.5");
+        Op(name.into(), arguments)
+    };
+    let all = (400..412u64).fold(Counts::default(), |all, seed| {
+        all.add(writers_calling(on_the_table, seed, 6, 8, 0))
+    });
+    assert!(all.committed > 200, "{}", all.committed);
 }
 
 #[test]
