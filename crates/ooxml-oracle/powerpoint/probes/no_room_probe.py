@@ -9,8 +9,7 @@
   nothing). ``pitch``: how far a line with one stands from the lines above and below it, in all,
   less that of a line without, em. ``face``: the one the PDF export names (``null``: none drawn).
 * ``terms``: ``Delivery takes 0–3 months`` at 20 pt, a no-break space before ``months``, in boxes
-  from 118 to 226 pt wide, the dash written in nine ways (the two with a field in a deck of their
-  own, asked last; ``--no-fields`` leaves them out): for each the widths at which PowerPoint's
+  from 118 to 226 pt wide, the dash written in seven ways: for each the widths at which PowerPoint's
   object model ends a line inside the term, and the lines at the first of them. Every width holds
   the term on a line of its own. ``looks``: the window with each on one line, kept in the oracle
   folder and looked at by eye.
@@ -19,12 +18,12 @@ Seen in the windows (29 December 2026, PowerPoint 16.106): U+2011 is the font's 
 and as long as ``-`` (``face`` is ``null``: the PDF's text gives ``-`` for it). U+FEFF in Aptos is a
 small dot of Courier New. U+200D shows nothing inside a run, but in Open Sans the letter after it is
 drawn in Times New Roman; three in a run of their own show the joiner's sign, a stroke with a cross.
-A soft hyphen at a line's end is not measured, nor are the fields.
+A soft hyphen at a line's end is not measured.
 
 Made-up decks from the frozen ``sample.pptx``. The Mac is measured, not Windows. Writes
 ``observations/no-room.json``.
 
-    python crates/ooxml-oracle/powerpoint/probes/no_room_probe.py [--no-fields]
+    python crates/ooxml-oracle/powerpoint/probes/no_room_probe.py
 """
 
 from __future__ import annotations
@@ -51,8 +50,6 @@ TERM_SIZE = 20
 BEFORE, FIRST, LAST = "Delivery takes ", "0", "3\u00a0months"
 WAYS = ("plain", "word joiners", "no-break hyphen", "minus", "zero width no-break spaces", "own run",
         "own run, word joiners")
-#: In decks of their own, asked last: PowerPoint may refuse a field of a type it does not know.
-FIELDS = ("field", "field, the dash alone")
 #: One that holds the term alone, and seven where the sentence without its last words may fit.
 WIDTHS = (118, 142, 156, 170, 184, 198, 212, 226)
 #: The text of every line of the slide's shapes, and no more: ``tp.DUMP``, which asks each line's
@@ -64,19 +61,10 @@ LINES = tp.DUMP[:tp.DUMP.index("        set report to report & \"shape\"")] + ''
         end repeat
       end repeat
 ''' + tp.DUMP[tp.DUMP.index("      close opened saving no"):]
-FIELD = '<a:fld id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}" type="term">'
-
-
-class Refused(Exception):
-    """PowerPoint did not answer for one deck of terms."""
 
 
 def run(text: str, face: str, colour: str = sw.BLUE, size: int = SIZE) -> str:
     return sw.run(text, size, face, colour)
-
-
-def field(text: str, face: str) -> str:
-    return run(text, face, size=TERM_SIZE).replace("<a:r>", FIELD).replace("</a:r>", "</a:fld>")
 
 
 def term(way: str, face: str) -> str:
@@ -86,10 +74,6 @@ def term(way: str, face: str) -> str:
     words = lambda text: run(text, face, size=TERM_SIZE)  # noqa: E731
     if way.startswith("own run"):
         return words(BEFORE + FIRST) + words(dash) + words(LAST)
-    if way == "field":
-        return words(BEFORE) + field(FIRST + dash + LAST, face)
-    if way.startswith("field"):
-        return words(BEFORE + FIRST) + field(dash, face) + words(LAST)
     return words(BEFORE + FIRST + dash + LAST)
 
 
@@ -149,15 +133,15 @@ def faces(ppt, face: str) -> dict[str, str | None]:
     return dict(zip(CHARACTERS, fallback.drawn_with(pdf.path, chars)))
 
 
-def terms(ppt, face: str, ways: tuple[str, ...], kind: str = "") -> dict[str, dict]:
-    """The lines of each of these ways at each width, by the object model; and the window of all on one line."""
-    cases = [(way, width) for way in ways for width in WIDTHS]
+def terms(ppt, face: str) -> dict[str, dict]:
+    """The lines of each way at each width, by the object model; and the window of all on one line."""
+    cases = [(way, width) for way in WAYS for width in WIDTHS]
     wrapped = [sw.box(k, 5 + k % 4 * 235, 5 + k % 90 * 5, term(way, face), width, 60).replace(
         'wrap="none"', 'wrap="square"') for k, (way, width) in enumerate(cases)]
-    done = ppt.run_script(LINES, tp.deck(tp.slide("".join(wrapped))), name=f"no-room-terms{kind}-{face.replace(' ', '')}",
+    done = ppt.run_script(LINES, tp.deck(tp.slide("".join(wrapped))), name=f"no-room-terms-{face.replace(' ', '')}",
                           tag="model", suffix=".txt", timeout=240)
     if not done:
-        raise Refused(f"{done.outcome}: {done.detail}")
+        raise SystemExit(f"{done.outcome}: {done.detail}")
     lines: dict[int, list[str]] = {}
     for row in done.path.read_text().splitlines():
         f = row.split("\t")
@@ -165,21 +149,21 @@ def terms(ppt, face: str, ways: tuple[str, ...], kind: str = "") -> dict[str, di
             lines[k := int(f[1][1:])] = []
         elif f[0] == "line" and len(f) > 1:
             lines[k].append(f[1].rstrip("\r\v\n"))
-    out: dict[str, dict] = {way: {"broken_at": [], "lines": None} for way in ways}
+    out: dict[str, dict] = {way: {"broken_at": [], "lines": None} for way in WAYS}
     for k, (way, width) in enumerate(cases):
         if not lines.get(k):
-            raise Refused(f"{face}, {way} at {width}: no lines read")
+            raise SystemExit(f"{face}, {way} at {width}: no lines read")
         # the term is whole where one line holds its first digit and its last word
         if any(FIRST in line and "months" in line for line in lines[k]):
             continue
         out[way]["broken_at"].append(width)
         out[way]["lines"] = out[way]["lines"] or lines[k]
     shot = ppt.capture_window(sw.WINDOW, sw.slide([sw.box(i, 12, 14 + i * 40, term(way, face), 500, 36)
-                                                   for i, way in enumerate(ways)]),
-                              name=f"no-room-looks{kind}-{face.replace(' ', '')}")
+                                                   for i, way in enumerate(WAYS)]),
+                              name=f"no-room-looks-{face.replace(' ', '')}")
     if not shot:
-        raise Refused(f"{shot.outcome}: {shot.detail}")
-    print(f"look at {shot.path}: {', '.join(ways)}, from the top")
+        raise SystemExit(f"{shot.outcome}: {shot.detail}")
+    print(f"look at {shot.path}: {', '.join(WAYS)}, from the top")
     return out
 
 
@@ -190,13 +174,7 @@ def main() -> int:
         for face in FACES:
             found, pitch, drawn = rooms(ppt, face), pitches(ppt, face), faces(ppt, face)
             characters[face] = {name: {**found[name], "pitch": pitch[name], "face": drawn[name]} for name in CHARACTERS}
-        for ways, kind in ((WAYS, ""), (FIELDS, "-fields"))[:1 if "--no-fields" in sys.argv else 2]:
-            for face in FACES:
-                try:
-                    kept.setdefault(face, {}).update(terms(ppt, face, ways, kind))
-                except Refused as refused:
-                    print(f"{face}, {', '.join(ways)}: not measured: {refused}")
-                    break
+            kept[face] = terms(ppt, face)
     version = __import__("plistlib").loads(tp.APP.read_bytes()).get("CFBundleShortVersionString")
     record = {"_about": " ".join(__doc__.split()) + " Regenerate with the probe.",
               "platform": "PowerPoint for the Mac; Windows PowerPoint is not measured", "powerpoint": version,
@@ -205,7 +183,7 @@ def main() -> int:
     for face in FACES:
         for name, row in characters[face].items():
             print(face, name, json.dumps(row))
-        for way, row in kept.get(face, {}).items():
+        for way, row in kept[face].items():
             print(face, way, json.dumps(row))
     return 0
 
