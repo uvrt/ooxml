@@ -1,6 +1,7 @@
 //! What a deck's batch answers (made-up batches, `../data/batch-replies/`): whole, with
 //! `detail: "full"`, as v2026.12.28.2 answered (`batches.json`, each reply in `<batch>.json`,
-//! character by character: `every_tool` holds an op of each of the 15 tools with a short form, the
+//! character by character: `every_tool` holds an op of each of the 15 tools with a short form,
+//! `charts` one of each action of `edit_chart`, `checked` checks before and after its last change, the
 //! others one that failed, was refused, was not run or changed nothing, and tools without one);
 //! and short, by default (decision short-batch-replies-2026-12-29): every short reply held to the whole
 //! one of the same batch, and what each tool tells in it (`short.json`).
@@ -88,8 +89,8 @@ impl AssetCatalogue for Slow {
     }
 }
 
-/// A host with both decks open, the picture, a dataset `d:depots` of three rows and the first
-/// slide of `d2` imported as s:258; the application's own tool `stamp_depot`.
+/// A host with both decks open, the picture, the datasets `d:depots` and `d:trips` (one value blank) of
+/// three rows and the first slide of `d2` imported as s:258; the application's own tool `stamp_depot`.
 fn session() -> HostSession {
     let clock = Arc::new(Moved::default());
     let settings = HostSettings {
@@ -110,8 +111,19 @@ fn session() -> HostSession {
     let row = |name: &str, vans: i64| vec![Cell::Text(name.into()), Cell::Int(vans.to_string())];
     let rows = vec![row("North", 12), row("South", 9), row("East", 15)];
     let depots = Dataset::new(vec!["Depot".into(), "Vans".into()], rows).unwrap();
-    s.keep_datasets(vec![DatasetEntry::new("depots", Arc::new(depots), None)])
-        .unwrap();
+    let year = |name: &str, before: Cell, now: i64| vec![Cell::Text(name.into()), before, Cell::Int(now.to_string())];
+    let number = |n: i64| Cell::Int(n.to_string());
+    let rows = vec![
+        year("North", number(120), 140),
+        year("South", Cell::Blank, 121),
+        year("East", number(150), 166),
+    ];
+    let trips = Dataset::new(vec!["Depot".into(), "2025".into(), "2026".into()], rows).unwrap();
+    s.keep_datasets(vec![
+        DatasetEntry::new("depots", Arc::new(depots), None),
+        DatasetEntry::new("trips", Arc::new(trips), None),
+    ])
+    .unwrap();
     let import = json!({"doc": "d1", "action": "import", "source_doc": "d2", "slide": "s:256", "layout": "source"});
     assert_eq!(call(&s, "ppt_manage_slides", import)["created"], json!(["s:258"]));
     s
@@ -123,6 +135,24 @@ fn file(name: &str) -> PathBuf {
 
 fn read(name: &str) -> Value {
     serde_json::from_str(&std::fs::read_to_string(file(name)).unwrap()).unwrap()
+}
+
+/// A reply, `deep` in the file it is kept in: a field a line, and in its `data` an op a line.
+fn lines(value: &Value, name: &str, deep: usize) -> String {
+    let indent = " ".repeat(deep);
+    let within: Vec<String> = match value {
+        Value::Object(fields) if name == "data" => {
+            let line = |(name, value): (&String, &Value)| format!("{}: {}", json!(name), lines(value, name, deep + 1));
+            fields.iter().map(line).collect()
+        }
+        Value::Array(ops) if name == "ops" => ops.iter().map(Value::to_string).collect(),
+        _ => return value.to_string(),
+    };
+    let (open, close) = if value.is_array() { ('[', ']') } else { ('{', '}') };
+    format!(
+        "{open}\n{indent} {}\n{indent}{close}",
+        within.join(&format!(",\n{indent} "))
+    )
 }
 
 /// `batch` called with `case`'s ops, each `[tool, arguments]` on `d1`, whole or short.
@@ -272,9 +302,9 @@ fn a_batchs_whole_reply_is_as_it_was() {
     let write = std::env::var_os("BATCH_REPLIES_WRITE").is_some();
     for (name, case) in read("batches").as_object().unwrap() {
         let reply = batch(&session(), case, true).to_text(None);
-        if write {
-            let read: Value = serde_json::from_str(&reply).unwrap();
-            std::fs::write(file(name), format!("{read:#}\n")).unwrap();
+        if write && !(file(name).exists() && read(name).to_string() == reply) {
+            let reply = lines(&serde_json::from_str(&reply).unwrap(), "data", 0);
+            std::fs::write(file(name), reply + "\n").unwrap();
         }
         let kept = read(name).to_string();
         let same = reply.chars().zip(kept.chars()).take_while(|(a, b)| a == b).count();
