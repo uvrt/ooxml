@@ -12,7 +12,7 @@
 //! Must not: decide where a line breaks, where it stands or how tall it is (the layout,
 //! `ooxml_drawingml::layout`, does).
 
-use super::eighths::{self, letter_by_letter};
+use super::eighths;
 use super::symbols::{self, mapped_symbol_face, symbol_pieces, symbol_properties, Cell};
 use crate::context::Painter;
 use crate::rules::{GlyphPositions, SyntheticBold};
@@ -86,7 +86,7 @@ enum Key {
     Face(Option<String>),
 }
 
-pub(super) fn plain_latin(ch: char) -> bool {
+fn plain_latin(ch: char) -> bool {
     let c = u32::from(ch);
     c < 0x0370 || (0x1E00..=0x1EFF).contains(&c) || (0x2000..=0x206F).contains(&c) || (0x20A0..=0x20CF).contains(&c)
 }
@@ -107,10 +107,10 @@ pub(super) struct Span {
     pub(super) styles: Vec<Attr>,
     pub(super) text: String,
     oblique: bool,
-    extra: f64,
+    pub(super) extra: f64,
     /// Its `letter-spacing`, px.
     pub(super) letter: f64,
-    /// Whether that makes its letters end where the layout has them end.
+    /// Whether that makes it end where the layout has it end: it starts there too.
     pub(super) stretched: bool,
     places: Places,
 }
@@ -128,6 +128,17 @@ enum Places {
 }
 
 impl Span {
+    /// Another span of its run, `text`, set alike.
+    pub(super) fn with_text(&self, text: String) -> Span {
+        Span {
+            family: self.family.clone(),
+            styles: self.styles.clone(),
+            text,
+            places: Places::Flowing,
+            ..*self
+        }
+    }
+
     /// Whether it stands where the layout put it: its characters one by one, or its ends. Its
     /// line is then drawn from its left edge.
     fn placed(&self) -> bool {
@@ -593,14 +604,14 @@ pub(super) fn offsets<'t>(
 
 /// `span` drawn at the layout's advances where the rules ask, and its symbols where another face
 /// draws them: each character's place, its spread's `word-spacing` and `letter-spacing` dropped
-/// (the places carry them).
+/// (the places carry them); any other as [`eighths::flow`] has it flow.
 fn position(
     segment: &Segment<'_>,
-    span: &mut Span,
+    mut span: Span,
     line: &LineContext<'_>,
     (spread, whole): (Option<Spread>, bool),
     painter: &Painter<'_>,
-) {
+) -> Vec<Span> {
     let p = segment.properties;
     let set = setting(p, size_or(p, line.default_size) * line.scale);
     span.places = if matches!(span.places, Places::Symbols) {
@@ -608,17 +619,14 @@ fn position(
         let drawn = |letter: &str| face.map_or_else(|| letter.to_owned(), |face| translate(face, letter).0);
         let text = measured(segment, &span.text, painter);
         Places::Cells(symbols::cells(text, &set, spread, painter.measurer, drawn))
-    } else if positioned(segment, span, painter)
-        || stopped(segment, span, line, painter)
-        || (!whole && letter_by_letter(p, &span.text))
-    {
+    } else if positioned(segment, &span, painter) || stopped(segment, &span, line, painter) {
         Places::Offsets(offsets(clusters(&span.text), &set, spread, painter.measurer))
     } else {
-        eighths::flow(p, span, &set, whole, painter);
-        return;
+        return eighths::flow(p, span, &set, (spread, whole), painter);
     };
     span.styles
         .retain(|a| a.name != "word-spacing" && a.name != "letter-spacing");
+    vec![span]
 }
 
 /// A positioned span's attributes: an `x` for each character from `left`, the advance where
@@ -802,9 +810,8 @@ pub fn render_line(
                 if let Some(spread) = spread.filter(|_| k == end) {
                     end_decoration(&mut sp, s.properties, spacing, spread);
                 }
-                for span in &mut sp {
-                    position(&s, span, line, (spread, whole), painter);
-                }
+                let place = |span| position(&s, span, line, (spread, whole), painter);
+                let sp = sp.into_iter().flat_map(place).collect();
                 (s, sp)
             })
         })
@@ -962,7 +969,7 @@ fn chunked(
             } else if let Some((x, anchor)) = pending.take() {
                 previous = key;
                 leading(x, advance.take(), anchor)
-            } else if key != previous {
+            } else if key != previous || (span.stretched && chunk_anchor == "start") {
                 previous = key;
                 if chunk_anchor == "start" {
                     leading(cursor, advance.take(), "start")

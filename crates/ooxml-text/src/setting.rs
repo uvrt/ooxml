@@ -88,23 +88,6 @@ impl Setting<'_> {
         }
     }
 
-    /// How much wider the layout sets `text` than a viewer that draws it in the same face, its
-    /// letters kerned or not as here: what rounding the advances adds, px.
-    pub fn drift(&self, text: &str, m: &dyn DrawingMeasure) -> f64 {
-        if self.advances == Advances::Fluid {
-            return 0.0;
-        }
-        let mut flowing = m.width(text, self.size, self.style, self.faces);
-        if !self.kerned() {
-            let mut previous: Option<&str> = None;
-            for letter in clusters(text) {
-                flowing -= previous.map_or(0.0, |p| m.kern_between(p, letter, self.size, self.style, self.faces));
-                previous = Some(letter);
-            }
-        }
-        self.unspaced(text, m) - flowing
-    }
-
     /// What kerning takes off the join of `left` and `right`, both of this run, px.
     pub fn kern(&self, left: &str, right: &str, m: &dyn DrawingMeasure) -> f64 {
         if !self.kerned() {
@@ -248,7 +231,6 @@ mod tests {
             (set(true).kern("A", "V", &Plain), set(false).kern("A", "V", &Plain)),
             (-3.0, 0.0)
         );
-        assert!(set(false).drift("AVA", &Plain).abs() < 1e-9);
         // a piece is as wide alone as in its run
         let whole = set(false).width("ai a", &Plain);
         let parts: f64 = ["a", "i", " ", "a"].iter().map(|t| set(false).width(t, &Plain)).sum();

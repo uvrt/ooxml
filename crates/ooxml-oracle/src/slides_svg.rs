@@ -31,6 +31,7 @@
 
 use crate::drawing::letters_joined;
 use crate::slides_attribute::LocalKnown;
+use crate::slides_letters::one_place_a_line;
 use crate::slides_model::{compare_deck as compare_models, deck_json as model_json, Known};
 use crate::slides_text::{compare_deck as compare_texts, deck_json as text_json, CLOCK};
 use ooxml_fonts::fallback::{fallback_script, FallbackScript};
@@ -370,9 +371,6 @@ struct Patterns {
     path: regex::Regex,
     scale: regex::Regex,
     corners: regex::Regex,
-    unkerned: regex::Regex,
-    first_place: regex::Regex,
-    later_place: regex::Regex,
 }
 
 fn patterns() -> &'static Patterns {
@@ -394,9 +392,6 @@ fn patterns() -> &'static Patterns {
             path: re(r#"<path\b[^>]*>"#),
             scale: re(r#" transform="scale\(([0-9.]+),? ([0-9.]+)\)""#),
             corners: re(r#" (stroke-linejoin="round"|stroke-miterlimit="[0-9.]+")"#),
-            unkerned: re(r#" style="(?:font-variant-ligatures:normal;)?font-kerning:none""#),
-            first_place: re(r#"(<tspan x="[^" ]*)[^"]*(" dy=)"#),
-            later_place: re(r#"(<tspan) x="[^"]*" text-anchor="start""#),
         }
     })
 }
@@ -444,15 +439,6 @@ fn flowed(element: &str) -> String {
     patterns().flow.replace_all(element, "").into_owned()
 }
 
-/// `element` with one place a line, its first span's (the one with a line advance), and no word of
-/// its kerning.
-fn one_place_a_line(element: &str) -> String {
-    let p = patterns();
-    let element = p.unkerned.replace_all(element, "");
-    let element = p.first_place.replace_all(&element, "$1$2");
-    p.later_place.replace_all(&element, "$1").into_owned()
-}
-
 /// `unit` without the effect of the eraser `name`:
 /// - `bold-line-limit`: the miter limit of 10 on the line round a span's letters left out; the
 ///   line, its width and its colour stay compared.
@@ -466,8 +452,8 @@ fn one_place_a_line(element: &str) -> String {
 ///   anchor and spread (`word-spacing`, `letter-spacing`) left out: where each glyph stands is
 ///   what the decision changes (a span that flowed on from the one before it now starts at its
 ///   own `x`); the spans, their text, faces, sizes, colours and line advances stay compared.
-/// - `letter-places`: every text line's places but its first, and that it is not kerned, left out:
-///   what the decision changes; where a line starts stays compared.
+/// - `letter-places`: every text line's places but its first, the spacing of its letters and that it is
+///   not kerned left out ([`one_place_a_line`]); where a line starts stays compared.
 /// - `letter-places-anchored`: a centred, right-aligned or underlined line's places, anchor and
 ///   spread left out: `slides_text` compares where it stands.
 /// - `alternate-choice`: a unit that is one picture (a `g` holding one `image` and no text)

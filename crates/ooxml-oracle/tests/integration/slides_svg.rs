@@ -123,6 +123,21 @@ fn the_letter_erasers_erase_only_places() {
         "a line that starts elsewhere"
     );
     assert_ne!(places(&line(" x=\"4.5 12\"", "", "AW")), before, "another text");
+    // a run cut in two and spaced is one again, another look is not
+    let look = " font-size=\"9\" fill=\"#000000\"";
+    let run = |inside: &str| {
+        format!("<text x=\"0\" y=\"9\"><tspan x=\"4\" dy=\"0\" text-anchor=\"start\"{look}>{inside}</tspan></text>")
+    };
+    let cut = |more: &str| {
+        run(&format!(
+            "A line</tspan><tspan x=\"30\" text-anchor=\"start\"{more} letter-spacing=\"0.01\"> of text"
+        ))
+    };
+    assert_eq!(places(&cut(look)), places(&run("A line of text")));
+    assert_ne!(
+        places(&cut(" font-size=\"9\" fill=\"#FF0000\"")),
+        places(&run("A line of text"))
+    );
     let anchored = |unit: &str| erase("letter-places-anchored", unit);
     let middle = before.replace("\"start\"", "\"middle\"").replace("4.5", "40");
     assert_ne!(places(&placed), places(&middle));

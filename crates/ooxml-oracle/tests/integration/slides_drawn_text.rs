@@ -267,8 +267,11 @@ fn a_text_that_runs_onto_the_next_card_is_told_and_a_matrix_label_is_not() {
             set(112, "start", long),
             // from the right end of the second card back onto the first
             set(490 + gap, "end", long),
-            // about its middle, wider than its card and the gaps
-            set(200, "middle", &format!("{long}, over both ends")),
+            // about its middle, wider than its card and the gaps. 410 pt of text about the card's own
+            // middle, 200, ran as far past its left edge (-4.8, off the slide) as past its right
+            // (404.9, on the next card), and rounding said which of the two was told: a point aside
+            // it is the right one
+            set(201, "middle", &format!("{long}, over both of its ends")),
         ];
         for words in &own {
             assert_eq!(out(&(two(gap) + words)).len(), 1, "{gap}: {words}");
