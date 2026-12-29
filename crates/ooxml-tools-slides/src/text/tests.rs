@@ -236,7 +236,7 @@ fn a_target_not_there_is_not_found_with_what_is_there() {
 }
 
 fn item_of(call: &DeckCall<'_>, given: &SetTextItem, warnings: &mut Vec<String>) -> Value {
-    match item(call, given, 0, warnings) {
+    match item(call, (given, None), 0, warnings) {
         Ok(_) => Value::Null,
         Err(error) => ToolResult::failed(error).to_json()["error"].clone(),
     }
@@ -276,20 +276,20 @@ fn sub_targets_smartart_colours_and_links_are_read_as_0_1_reads_them() {
     let mut spec = given("256.2", None);
     spec.paragraphs = Some(vec![paragraph_of(&[("x", None)])]);
     // a colour is read (not waiting); one that is not a colour is refused as 0.1 refuses it
-    spec.paragraphs.as_mut().unwrap()[0].runs[0].color = Some("accent1".into());
+    spec.paragraphs.as_mut().unwrap()[0].runs.as_mut().unwrap()[0].color = Some("accent1".into());
     assert_eq!(item_of(&call, &spec, &mut warnings), Value::Null);
-    spec.paragraphs.as_mut().unwrap()[0].runs[0].color = Some("blue".into());
+    spec.paragraphs.as_mut().unwrap()[0].runs.as_mut().unwrap()[0].color = Some("blue".into());
     let error = item_of(&call, &spec, &mut warnings);
     assert_eq!(error["code"], json!("invalid_arguments"), "{error}");
     assert!(error["message"].as_str().unwrap().contains("phClr"), "{error}");
-    spec.paragraphs.as_mut().unwrap()[0].runs[0].color = None;
+    spec.paragraphs.as_mut().unwrap()[0].runs.as_mut().unwrap()[0].color = None;
     // a link is related when written; an empty address is refused as 0.1 refuses it
-    spec.paragraphs.as_mut().unwrap()[0].runs[0].hyperlink = Some("https://example.com".into());
+    spec.paragraphs.as_mut().unwrap()[0].runs.as_mut().unwrap()[0].hyperlink = Some("https://example.com".into());
     assert_eq!(item_of(&call, &spec, &mut warnings), Value::Null);
-    spec.paragraphs.as_mut().unwrap()[0].runs[0].hyperlink = Some(String::new());
+    spec.paragraphs.as_mut().unwrap()[0].runs.as_mut().unwrap()[0].hyperlink = Some(String::new());
     let error = item_of(&call, &spec, &mut warnings);
     assert_eq!(error["message"], json!("a hyperlink needs an address"), "{error}");
-    spec.paragraphs.as_mut().unwrap()[0].runs[0].hyperlink = None;
+    spec.paragraphs.as_mut().unwrap()[0].runs.as_mut().unwrap()[0].hyperlink = None;
     // an empty paragraphs list beside text is left out
     spec.paragraphs = Some(Vec::new());
     spec.text = Some("x".into());
@@ -377,7 +377,7 @@ fn spec_written(item: Value) -> String {
     let (args, _) = SetText::accept(json!({"doc": "d1", "items": [item]}), Some("pptx")).unwrap();
     let arguments = Map::new();
     let call = call(&deck, &arguments);
-    let made = super::item(&call, &args.items[0], 0, &mut Vec::new()).unwrap();
+    let made = super::item(&call, (&args.items[0], args.styles.as_ref()), 0, &mut Vec::new()).unwrap();
     let (_, writes) = run_on(&package, std::slice::from_ref(&made));
     let trees = writes.trees();
     let part = if made.notes.is_some() {
@@ -424,7 +424,7 @@ fn run_colours_are_written_as_0_1_writes_them() {
 }
 
 /// 0.1.27's writes of the same items (recorded from the reference by
-/// ph4-t2/spec-ref/spec_ref.py).
+/// ph4-t2/spec-ref/spec_ref.py), but for a line break: it takes its run's format, which 0.1 left out.
 #[test]
 fn a_text_spec_is_written_as_0_1_writes_it() {
     let spec = json!({"target": "256.2", "paragraphs": [
@@ -437,7 +437,7 @@ fn a_text_spec_is_written_as_0_1_writes_it() {
         spec_written(spec),
         concat!(
             r#"<p:txBody><a:bodyPr lIns="25400" tIns="25400" rIns="25400" bIns="25400" anchor="ctr" wrap="none"><a:normAutofit/></a:bodyPr><a:lstStyle/>"#,
-            r#"<a:p><a:pPr algn="ctr" lvl="1" marL="285750" indent="-285750"><a:buChar char="•"/></a:pPr><a:r><a:rPr lang="en-US" b="1"/><a:t>Plan </a:t></a:r><a:r><a:rPr lang="en-US" i="1" sz="2000"/><a:t>B</a:t></a:r><a:br><a:rPr lang="en-US"/></a:br><a:r><a:rPr lang="en-US" i="1" sz="2000"/><a:t>now</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>"#,
+            r#"<a:p><a:pPr algn="ctr" lvl="1" marL="285750" indent="-285750"><a:buChar char="•"/></a:pPr><a:r><a:rPr lang="en-US" b="1"/><a:t>Plan </a:t></a:r><a:r><a:rPr lang="en-US" i="1" sz="2000"/><a:t>B</a:t></a:r><a:br><a:rPr lang="en-US" i="1" sz="2000"/></a:br><a:r><a:rPr lang="en-US" i="1" sz="2000"/><a:t>now</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>"#,
             r#"<a:p><a:pPr><a:lnSpc><a:spcPct val="120000"/></a:lnSpc><a:spcBef><a:spcPts val="600"/></a:spcBef><a:buAutoNum type="arabicPeriod"/></a:pPr><a:r><a:rPr lang="en-US"/><a:t>Next</a:t></a:r><a:endParaRPr lang="en-US"/></a:p></p:txBody>"#
         )
     );
@@ -464,4 +464,168 @@ fn a_text_spec_is_written_as_0_1_writes_it() {
         ),
         r#"<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" b="1"/><a:t>Say </a:t></a:r><a:r><a:rPr lang="en-US"/><a:t>it</a:t></a:r><a:endParaRPr lang="en-US"/></a:p></p:txBody>"#
     );
+}
+
+/// `package` after a call of one `item` with `styles`, and what it answers.
+fn written_on(package: &Package, styles: Value, item: Value) -> (Value, Package) {
+    let deck = Deck::read(package.clone()).unwrap();
+    let (args, _) = SetText::accept(json!({"doc": "d1", "styles": styles, "items": [item]}), Some("pptx")).unwrap();
+    let arguments = Map::new();
+    let call = call(&deck, &arguments);
+    let made = super::item(&call, (&args.items[0], args.styles.as_ref()), 0, &mut Vec::new()).unwrap();
+    let (out, writes) = run_on(package, std::slice::from_ref(&made));
+    let put = |p: Package, (name, tree): (String, ooxml_xml::Tree)| p.with_bytes(&name, Arc::from(tree.write()));
+    (out, writes.trees().into_iter().fold(package.clone(), put))
+}
+
+#[test]
+fn what_the_old_text_does_not_settle_is_a_warning_and_a_break_is_no_taller_than_its_text() {
+    let package = Package::open(Arc::from(PLAN), &Limits::default()).unwrap();
+    let written = |package: &Package, item: Value| written_on(package, Value::Null, item);
+    let line = |text: &str| json!([{"runs": [{"text": text, "size": 12}]}]);
+    let label = json!([{"runs": [{"text": "Open points:", "bold": true}, {"text": " two keys"}]}]);
+    let (out, labelled) = written(&package, json!({"target": "257.3", "paragraphs": label}));
+    assert_eq!(out["warnings"], json!([]));
+    let (out, _) = written(
+        &labelled,
+        json!({"target": "257.3", "text": "Next steps: order the lamps"}),
+    );
+    assert_eq!(out["warnings"], json!([]));
+    let (out, _) = written(&labelled, json!({"target": "257.3", "text": "Everything is ready"}));
+    let told = "257.3: nothing is bold now ('Open points:' was); send paragraphs to set it";
+    assert_eq!(out["warnings"], json!([told]));
+    let height = |item: Value| written(&package, item).0["fits"]["257.3"]["needed"].clone();
+    let broken = height(json!({"target": "257.3", "paragraphs": line("one\u{b}two\u{b}three")}));
+    let apart = [line("one"), line("two"), line("three")].map(|p| p[0].clone());
+    let zero = |mut p: Value| {
+        p["space_before"] = json!(0);
+        p
+    };
+    assert_eq!(
+        broken,
+        height(json!({"target": "257.3", "paragraphs": apart.map(zero)}))
+    );
+}
+
+/// The body of 257.3 on plan.pptx after each of `calls` (`styles`, `paragraphs`), one on the other.
+fn body_after(calls: &[(Value, Value)]) -> String {
+    let mut package = Package::open(Arc::from(PLAN), &Limits::default()).unwrap();
+    for (styles, paragraphs) in calls {
+        let item = json!({"target": "257.3", "paragraphs": paragraphs});
+        package = written_on(&package, styles.clone(), item).1;
+    }
+    let deck = Deck::read(package).unwrap();
+    let found = resolve(&deck, "257.3", "items[0]").unwrap();
+    let shape = found.element(&deck).unwrap();
+    let body = child(&shape, "txBody").unwrap();
+    body.child_elements()
+        .filter(|p| local(p) == "p")
+        .map(|p| {
+            let looks = p.child_elements().map(|e| {
+                let look = if local(e) == "endParaRPr" {
+                    Some(&**e)
+                } else {
+                    child(e, "rPr")
+                };
+                let of = |name| look.and_then(|l| attr(l, name)).unwrap_or("-");
+                let text = child(e, "t").map(|t| t.text_content());
+                format!(
+                    "{}[{} b={} sz={}]",
+                    local(e),
+                    text.unwrap_or_default(),
+                    of("b"),
+                    of("sz")
+                )
+            });
+            looks.collect::<Vec<_>>().join(" ")
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[test]
+fn a_named_format_counts_as_stated_for_the_runs_that_say_nothing() {
+    let old = || {
+        (
+            Value::Null,
+            json!([{"runs": [{"text": "Two keys", "bold": true, "size": 14}]}]),
+        )
+    };
+    let head = json!({"head": {"bold": true}});
+    let runs = |first: Value| json!([{"runs": [first, {"text": " one lock"}]}]);
+    let named = body_after(&[old(), (head, runs(json!({"style": "head", "text": "Three keys"})))]);
+    let plain = body_after(&[old(), (Value::Null, runs(json!({"text": "Three keys", "bold": true})))]);
+    assert_eq!(named, plain);
+    assert!(
+        named.contains("r[Three keys b=1 sz=1400] r[ one lock b=- sz=1400]"),
+        "{named}"
+    );
+    // where nothing states it, all of it stays bold
+    let silent = body_after(&[old(), (Value::Null, runs(json!({"text": "Three keys"})))]);
+    assert!(silent.contains("one lock b=1 sz=1400]"), "{silent}");
+}
+
+#[test]
+fn a_paragraph_repeat_leaves_empty_keeps_its_line_and_its_size() {
+    let note = json!({"note": {"size": 10.5}});
+    let paragraphs = json!([
+        {"style": "note", "runs": [{"symbol": "Wingdings F06E", "repeat": 0}]},
+        {"style": "note", "runs": [{"symbol": "Wingdings F06E", "repeat": 3}]},
+        {"style": "note"}
+    ]);
+    let body = body_after(&[(note, paragraphs)]);
+    let lines: Vec<&str> = body.lines().collect();
+    assert_eq!(lines.len(), 3, "{body}");
+    for empty in [lines[0], lines[2]] {
+        assert!(
+            empty.contains("endParaRPr[ b=- sz=1050]") && !empty.contains("r[\u{f06e}"),
+            "{body}"
+        );
+    }
+    assert!(lines[1].contains("r[\u{f06e}\u{f06e}\u{f06e} b=- sz=1050]"), "{body}");
+}
+
+/// Until round 84 the paragraph after a line feed took the format of the one before.
+#[test]
+fn a_line_feed_in_a_run_starts_a_paragraph_and_the_next_ones_keep_their_format() {
+    let body = body_after(&[(
+        Value::Null,
+        json!([{"runs": [{"text": "one\ntwo", "bold": true}, {"text": " and"}]}, {"text": "three\nfour", "size": 9}, {"text": "five"}]),
+    )]);
+    let lines: Vec<&str> = body.lines().collect();
+    assert_eq!(lines.len(), 5, "{body}");
+    for (line, look) in lines.iter().zip([
+        "r[one b=1 sz=-]",
+        "r[two b=1 sz=-] r[ and b=- sz=-]",
+        "r[three b=- sz=900]",
+        "r[four b=- sz=900]",
+        "r[five b=- sz=-]",
+    ]) {
+        assert!(line.contains(look), "{look}: {body}");
+    }
+}
+
+#[test]
+fn a_value_in_a_paragraphs_text_or_a_repeated_run_is_found_in_what_is_written() {
+    let arguments = json!({"doc": "d1", "items": [{"target": "257.3", "paragraphs": [
+        {"runs": [{"text": "ab", "repeat": 3}, {"text": "42"}]}, {"text": "42 vans"}]}]});
+    let (args, _) = SetText::accept(arguments, Some("pptx")).unwrap();
+    let given = args.items[0].paragraphs.as_deref();
+    let (_, read) = one_text(None, repo_office(), (given, None), "items[0]", &mut Vec::new()).unwrap();
+    let fact = |field: &str| {
+        Written::list_from_json(&json!([
+        {"field": field, "start": 0, "end": 2, "text": "42", "record": {}, "brief": {}}]))
+        .unwrap()
+        .remove(0)
+    };
+    let written = [
+        fact("items[0].paragraphs[0].runs[1].text"),
+        fact("items[0].paragraphs[1].text"),
+    ];
+    let places: Vec<usize> = placed(&written, "items[0]", read.as_deref())
+        .iter()
+        .map(|(at, _)| *at)
+        .collect();
+    // "ababab42", a paragraph's end, "42 vans"
+    assert_eq!(places, [6, 9]);
 }

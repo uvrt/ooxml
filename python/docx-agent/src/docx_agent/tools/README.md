@@ -50,6 +50,9 @@ system = toolbox.system_prompt(extra=HOUSE_RULES)          # your guidance after
 task = "In d1, change the term to 36 months, tracked, then save it as agreement.docx."
 ```
 
+If you send an agent only some of the tools, give `system_prompt(tools=[...])` the same ones: it then names no
+other (TOOLS.md, "The prompt follows the tools").
+
 **Your own fonts.** Faces kept in a folder of the application's own (licensed fonts the
 system does not search) are named once, as configuration -- never by the model:
 

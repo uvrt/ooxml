@@ -1435,7 +1435,7 @@ stream = "tests/test_golden"
 case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p10]#1"
 tool = "check"
 at = 7
-fields = ["result.data.misaligned", "result.data.misaligned_left_out", "result.data.misaligned_note"]
+fields = ["result.data.misaligned", "result.data.misaligned_note"]
 cause = "Phase 4 CS2c: check lists the shapes a little off their neighbours' line (deck-check-misaligned-2026-12-06); 0.1 had no alignment fact"
 
 [[difference]]
@@ -2814,3 +2814,42 @@ tool = "check"
 at = 2
 fields = ["result.data.spacing", "result.data.spacing_left_out", "result.data.spacing_note"]
 cause = "round 82 (decision spacing-repeats-2026-12-28): the grid's gap of 2 pt is one entry on x and one on y, and the five shapes past the content area's top are one, each with its count; none is left out, and the note says what count is; 0.1 listed the nearest 12 one by one and left 24 out"
+
+# round 83, lane covered: a slide's shape over a text its layout or master draws is a collision, and the content area
+# ends above such a text of the master too.
+
+[[difference]]
+decision = "template-text-covered-2026-12-29"
+stream = "tests/test_masters"
+case = "test_masters::test_edit_master_tool_actions#1"
+tool = "ppt_edit_master"
+at = 2
+fields = ["result.checks.collisions", "result.checks.collisions[0].area", "result.checks.collisions[0].detail", "result.checks.collisions[0].other", "result.checks.collisions[0].other_box.h", "result.checks.collisions[0].other_box.w", "result.checks.collisions[0].other_box.x", "result.checks.collisions[0].other_box.y", "result.checks.collisions[0].shape", "result.checks.collisions[1].area", "result.checks.collisions[1].detail", "result.checks.collisions[1].other", "result.checks.collisions[1].other_box.h", "result.checks.collisions[1].other_box.w", "result.checks.collisions[1].other_box.x", "result.checks.collisions[1].other_box.y", "result.checks.collisions[1].shape", "result.checks.collisions_note"]
+cause = "round 83 (decision template-text-covered-2026-12-29): the date set_footer shows on s:257 and s:258 runs through the legal line their master draws (M0.50), for the template puts the one over the other: each is a collision, with where the line is and the note that says what L and M are; 0.1 held only the slides' own shapes against each other"
+
+[[difference]]
+decision = "template-text-covered-2026-12-29"
+stream = "tests/test_masters"
+case = "test_masters::test_edit_master_tool_actions#1"
+tool = "ppt_edit_master"
+at = 7
+fields = ["result.checks.collisions", "result.checks.collisions[0].area", "result.checks.collisions[0].detail", "result.checks.collisions[0].other", "result.checks.collisions[0].other_box.h", "result.checks.collisions[0].other_box.w", "result.checks.collisions[0].other_box.x", "result.checks.collisions[0].other_box.y", "result.checks.collisions[0].shape", "result.checks.collisions[1].area", "result.checks.collisions[1].detail", "result.checks.collisions[1].other", "result.checks.collisions[1].other_box.h", "result.checks.collisions[1].other_box.w", "result.checks.collisions[1].other_box.x", "result.checks.collisions[1].other_box.y", "result.checks.collisions[1].shape", "result.checks.collisions_note"]
+cause = "round 83 (decision template-text-covered-2026-12-29): after L2 is deleted the dates of s:257 and s:258 still run through the master's legal line, as after set_footer (at 2)"
+
+[[difference]]
+decision = "template-text-covered-2026-12-29"
+stream = "tests/test_masters"
+case = "test_masters::test_edit_master_tool_actions#1"
+tool = "save_document"
+at = 9
+fields = ["result.data.unresolved.collisions[0].area", "result.data.unresolved.collisions[0].detail", "result.data.unresolved.collisions[0].other", "result.data.unresolved.collisions[0].other_box.h", "result.data.unresolved.collisions[0].other_box.w", "result.data.unresolved.collisions[0].other_box.x", "result.data.unresolved.collisions[0].other_box.y", "result.data.unresolved.collisions[0].shape", "result.data.unresolved.collisions[1].area", "result.data.unresolved.collisions[1].detail", "result.data.unresolved.collisions[1].other", "result.data.unresolved.collisions[1].other_box.h", "result.data.unresolved.collisions[1].other_box.w", "result.data.unresolved.collisions[1].other_box.x", "result.data.unresolved.collisions[1].other_box.y", "result.data.unresolved.collisions[1].shape", "result.data.unresolved.collisions_note", "result.summary"]
+cause = "round 83 (decision template-text-covered-2026-12-29): the dates of s:257 and s:258 over the master's legal line are still in the deck when it is saved: listed with the note, and counted in the summary"
+
+[[difference]]
+decision = "template-text-covered-2026-12-29"
+stream = "tests/test_masters"
+case = "test_masters::test_describe_lists_masters_layout_ids_prompts_and_their_text#1"
+tool = "describe"
+at = 3
+fields = ["result.data.slides[0].content_area.h"]
+cause = "round 83 (decision template-text-covered-2026-12-29): the title slide's content area ends above the legal line its master draws, 211.06 pt high; 0.1's, 224.02 pt, ran over that line"

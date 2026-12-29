@@ -971,7 +971,6 @@ dependencies = [
  "ooxml-store",
  "ooxml-tools",
  "ooxml-tools-data",
- "ooxml-word-pages",
  "ooxml-zip",
  "serde_json",
  "thiserror",

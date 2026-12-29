@@ -687,7 +687,8 @@ fn a_picture_naming_no_image_blob_is_refused_with_the_images_there_are() {
 
 /// 0.1.27's `ppt_edit_master` (every action) and `ppt_set_theme` on made-up decks after
 /// its tests' `template` (test_masters.py) and `run_deck` (test_layout_placeholders.py)
-/// (ph4-t2/t5d1/ref/ref_master.py), at the harness's call date.
+/// (ph4-t2/t5d1/ref/ref_master.py), at the harness's call date. Not 0.1's: the content areas, which end above the
+/// master's legal line (decision template-text-covered-2026-12-29).
 const MASTER_REFERENCE: &str = include_str!("master-0.1.json");
 const MASTER_DECKS: [(&str, &[u8]); 2] = [
     ("template", include_bytes!("master-template.pptx")),

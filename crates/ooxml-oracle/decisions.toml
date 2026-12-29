@@ -1,5 +1,5 @@
 # The user and main decisions a known difference may give instead of a tool design rule: the one
-# list, read by src/host_replay.rs (include_str!) and python/host_goldens.py (tomllib).
+# list, read by src/decisions.rs (include_str!) and python/host_goldens.py (tomllib).
 #
 # One [[decision]] block an id, sorted by id, a blank line between blocks (so parallel PRs adding
 # ids rarely touch the same lines). Each block: `id`, a one-line `reason` (who ruled, and where the
@@ -53,6 +53,10 @@ reason = "case-insensitive matches fold as Python's str.casefold everywhere (Wor
 [[decision]]
 id = "cell-icons-2026-12-29"
 reason = "ppt_add_picture takes its pictures as items, each in a table's cell, in a box, or in a picture's or placeholder's place, with a size, a colour and a tile behind it that is one group with it; an icon in a cell keeps which cell in an extension of its p:cNvPr, as PowerPoint keeps it (powerpoint/observations/cell-icons.json), and its table gets row and column ids where another program wrote none, as PowerPoint gives them. The definition shows items alone; one picture's arguments are taken as before (round 83; main's OK 2026-12-29)"
+
+[[decision]]
+id = "centred-no-near-miss-2026-12-29"
+reason = "check's misaligned leaves out the edges of two shapes centred on each other (an icon and its title, a dot and its label): their middles within 0.8 pt and a quarter of the size difference, their letters' within 2 pt, and one a text without fill or outline or the sizes apart by over 12%. Of 72 such pairs looked at in some 1,950 slides 38 with a text were meant and 4 not (left-aligned in a wide frame), and no pair of boxes under 0.88 was a fault. A shape that strayed from the middle its likes share is told by the middle, with the fix (round 83, lane middle; main's OK 2026-12-29)"
 
 [[decision]]
 id = "chart-auto-title-2026-12-09"
@@ -403,6 +407,10 @@ id = "no-bold-fact-2026-12-26"
 reason = "bold text in a face that has no bold of its own is told as no_bold, each face with the shapes and tables it is in: of every shape by check, of the shapes a changing call touched, and in one line of a render's warnings; from what decides how such text is drawn (bold-without-cut-2026-12-25). Not told: a face not known, and one of weight class 600 or more, which looks bold as it is; 0.1 had no such fact; round 80, lane r80-svg-reply, main's ruling"
 
 [[decision]]
+id = "old-texts-of-copies-2026-12-29"
+reason = "ppt_compare_slides takes texts: true, which tells the texts copies still have from their first slide and nothing of their formats: in shapes, groups, cells, diagrams, charts, alternative texts and notes, the same but for spaces and capitals. The first slide is the reference, else the one the copies' records name, else the first listed (a warning); copies of several are refused with the call for one run. A text some copies changed and others not is left (up to three words: maybe), one no copy changed is on_all, since a label and a text nobody filled look alike, and a copy with three quarters of the texts another copy changed is unfilled. Without texts the answer is as it was; 0.1 left texts out. Round 84, lane copies, main's ruling"
+
+[[decision]]
 id = "one-change-many-shapes-2026-12-23"
 reason = "ppt_set_shape and ppt_format_text take targets, several shapes given one change, in place of target; ppt_arrange duplicate makes count copies (at most 200 a call) and move shifts shapes by dx, dy; the three say what already had the value given (unchanged), judged on what is written, and a call that changes nothing makes no version and no undo step, where ppt_format_text made one before; ppt_set_shape then has 24 optional fields, the most a strict tool may have on Claude: it has none left, so a new one must replace one; round 74 request 5, lane r74-many"
 
@@ -528,7 +536,7 @@ reason = "ppt_add_shape takes path, SVG path data in slide points, written as a 
 
 [[decision]]
 id = "short-batch-replies-2026-12-29"
-reason = "a deck's batch answers short by default: of an op of a changing deck tool only what its call does not say (new ids, computed sizes, what grew or does not fit), an op with nothing to say left out, failures, warnings and checks whole; detail: \"full\" is the whole reply as before, byte for byte, and what the recorded batches are replayed with; batch's definition gains detail for decks; main's ruling (round 83, lane replies)"
+reason = "a deck's batch answers short by default: of an op of a changing deck tool only what its call does not say (new ids, computed sizes, what grew or does not fit), an op with nothing to say left out, failures and warnings whole; its checks count the slides and tell only what they found, found: 0 where that is nothing, and what a check after the last change tells is told there; detail: \"full\" is the whole reply as before, byte for byte, and what the recorded batches are replayed with; batch's definition gains detail for decks; main's rulings (round 83, lanes replies and checks)"
 
 [[decision]]
 id = "slide-background-all-2026-12-15"
@@ -659,6 +667,10 @@ id = "table-style-def-2026-12-04"
 reason = "a new table takes the deck's tableStyles def, as PowerPoint gives one (observations/table-insert.json); 0.1 always took Medium Style 2 - Accent 1; used by ooxml-tools-slides add_table since its measurement, registered with its first known difference (T5e-1)"
 
 [[decision]]
+id = "template-text-covered-2026-12-29"
+reason = "a deck's collisions tell a slide's shape over a text its layout or master draws (other L2.5 or M0.7): detail text, the area of its letters under a fill, a picture, a table, what a chart draws, a diagram's shape or other letters, or line, with other_box, where the text is; judged by each line's letters, from the capitals' measured top to the baseline, not by the blocks two slide shapes are held to; more than 3 shapes over one text, on however many slides, are one entry (shape, also, more). Not told: letters the template hides itself, hardly seen (under 1.5:1) or covered already by a shape further back; a fill less than half opaque; a text wholly under a picture or panel that is nearly the whole slide, or a quarter of it or more from edge to edge; what a placeholder shows but its letters where the template puts it over the text; a watermark or large quotation mark where content goes. A slide's content_area ends above its master's texts in the last fifth too, as it did above its layout's shapes. 0.1 held only the slide's own shapes against each other. Round 83, lane covered, main's ruling"
+
+[[decision]]
 id = "text-anchor-insets-2026-12-24"
 reason = "a slide's text anchored ctr -- in a shape, a table cell, a group, columns, vertical or turned -- is centred between its insets, past them both ways where it is taller, and insets that cross leave t, ctr and b at their middle (powerpoint/observations/text-anchor-insets.json, probes/anchor_insets_probe.py), where 0.3.10 centred it in the whole box; check's text boxes take the same top; Word's SmartArt, unmeasured, stays (rules AnchorRoom::Box); round 76, lane r76-text, main's approval"
 
@@ -672,7 +684,7 @@ reason = "a deck's collisions are judged where the text is drawn: two texts whos
 
 [[decision]]
 id = "text-letters-apart-2026-12-24"
-reason = "each text of a slide says style font-variant-ligatures:none, a span of a script whose letters join normal, and the raster (third_party/PATCHES.md) obeys it: PowerPoint draws no ligature in any face (powerpoint/observations/text-ligatures.json), where 0.3.10 drew the faces' own; every slide's SVG gains the style and PNGs change where a face joins letters; the comparisons with 0.3.10 leave the style out (slides_svg::letters_joined); a WordArt text path of a Word page states the property already and is drawn a letter at a time, so its drawing stays; round 76, lane r76-text, main's approval"
+reason = "each text of a slide says style font-variant-ligatures:none, a span of a script whose letters join normal, and the raster (third_party/PATCHES.md) obeys it: PowerPoint draws no ligature in any face (powerpoint/observations/text-ligatures.json), where 0.3.10 drew the faces' own; every slide's SVG gains the style and PNGs change where a face joins letters; the comparisons with 0.3.10 leave the style out (drawing::letters_joined); a WordArt text path of a Word page states the property already and is drawn a letter at a time, so its drawing stays; round 76, lane r76-text, main's approval"
 
 [[decision]]
 id = "text-off-slide-2026-12-24"

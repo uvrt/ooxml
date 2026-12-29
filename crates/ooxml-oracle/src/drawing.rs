@@ -6,7 +6,6 @@
 //! Must not: be used by any library; it is a test instrument.
 
 use crate::pixels::stable;
-use crate::slides_svg::letters_joined;
 use ooxml_base::pyfmt::general;
 use ooxml_drawingml::drawable::Element;
 use ooxml_fonts::testing::repo_office_tables;
@@ -35,4 +34,12 @@ pub fn document(elements: &[Element], width_emu: f64, height_emu: f64, rules: &s
     lines.extend(body.into_iter().filter(|b| !b.is_empty()));
     lines.push("</svg>".into());
     stable(&(lines.join("\n") + "\n"))
+}
+
+/// `svg` without what each text of a slide says of ligatures, as 0.3.10 wrote it (decision
+/// text-letters-apart-2026-12-24; `tests/integration/anchor_insets.rs` holds what is said).
+#[must_use]
+pub fn letters_joined(svg: &str) -> String {
+    svg.replace(" style=\"font-variant-ligatures:none\"", "")
+        .replace(" style=\"font-variant-ligatures:normal\"", "")
 }

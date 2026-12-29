@@ -188,16 +188,16 @@ pub(crate) fn resolved(
             whole = over(&whole, &style);
         }
         // (a line left blank has its format all the same)
-        let blank = (runs.is_empty() && base != Format::default()).then_some("");
-        let text = given.text.as_deref().or(blank);
-        if let Some(text) = text.filter(|t| !t.is_empty() || runs.is_empty()) {
+        let text = given.text.as_deref().unwrap_or_default();
+        if !text.is_empty() || runs.is_empty() {
             let one = GivenRun {
                 text: Some(text.to_owned()),
                 ..GivenRun::default()
             };
             text_beside_runs(text, &runs, &at, warnings)?;
             if runs.is_empty() {
-                runs.push(written(&one, &base, office, &at, warnings)?);
+                let one = written(&one, &base, office, &at, warnings)?;
+                runs.extend(Some(one).filter(|run| *run != Run::default()));
             }
         }
         Ok(Paragraph {

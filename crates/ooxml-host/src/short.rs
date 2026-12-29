@@ -6,7 +6,9 @@
 //! run keeps its entry, and so does one whose tool has no short form, with what it changed,
 //! created and removed in the reply's lists.
 //!
-//! Must not: read a key of a tool's data, or leave out a failure, a warning or a check.
+//! Its checks are [`crate::batch_checks`]'s.
+//!
+//! Must not: read a key of a tool's data, or leave out a failure or a warning.
 
 use ooxml_tools::news::News;
 use ooxml_tools::{Done, Outcome, ToolResult, Whole};
@@ -134,8 +136,8 @@ impl Short {
         data.append(&mut self.shared);
     }
 
-    /// `result`, whose lists and refs are the whole reply's, naming only the ids its ops' calls
-    /// do not: an id a ref names stands there. What the whole reply says, its `summary` among
+    /// `result`, whose lists, refs and checks are the whole reply's, naming only the ids its ops'
+    /// calls do not: an id a ref names stands there. What the whole reply says, its `summary` among
     /// it, is the application's.
     pub(crate) fn names(self, result: &mut ToolResult, summary: String) {
         let Outcome::Done(done) = &mut result.outcome else {
@@ -148,6 +150,7 @@ impl Short {
             changed: replace(&mut done.changed, self.changed),
             created: replace(&mut done.created, created),
             removed: replace(&mut done.removed, self.removed),
+            checks: done.checks.clone(),
         }));
         result.app.lean = true;
     }
