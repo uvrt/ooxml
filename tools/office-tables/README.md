@@ -9,6 +9,7 @@ the generators below read it, from the checkout.
 | `text/metrics.py`, `text/kerning.py` | Advance widths, line metrics and kern pairs of the measured faces, upright and bold | `crates/ooxml-fonts/tools/extract_font_metrics.py` | the same tool: `crates/ooxml-fonts/data/faces-common.bin` (with the italic cuts) |
 | `text/fontmap.py` | `SUBSTITUTIONS`: which face stands in for an Office face, and how good it is | by hand, each row with its reason | `crates/ooxml-fonts/data/generate.py`: `substitutions.tsv` |
 | `text/symbol_maps.py` | The Unicode character of each code of Symbol, Wingdings and Webdings | `derive_symbol_maps.py` | the same: `symbol-maps.tsv` |
+| none | The box each code of those faces draws | `crates/ooxml-fonts/tools/extract_symbol_boxes.py` | the same tool: `crates/ooxml-fonts/data/symbol-boxes.tsv` |
 | `text/symbol_fonts.py` | The symbol faces' names, and the characters preferred for drawing | by hand, compared with PowerPoint | the same: `symbol-maps.tsv` |
 | `text/recorded_symbol_faces.py` | The advances Word lays Symbol and Wingdings out with | recorded from Word; its tool is in docx2svg's history | the same: `recorded-faces.tsv` |
 | `drawingml/preset_specs.py`, `drawingml/presets.py` | ECMA-376's preset shapes: adjustments, guides and paths | `crates/ooxml-drawingml/tools/derive_preset_geometry.py` | `crates/ooxml-drawingml/data/generate.py`: `presets.tsv` |
