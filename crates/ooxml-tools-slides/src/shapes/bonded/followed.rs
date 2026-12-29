@@ -58,7 +58,8 @@ pub fn merged(mut earlier: Vec<Followed>, later: Vec<Followed>) -> Vec<Followed>
     earlier
 }
 
-/// `checks` with what became of the icons, an entry a table.
+/// `checks` with what became of the icons, an entry a table, and how many tables more there are
+/// (`icons_left_out`).
 pub fn into_checks(followed: &[Followed], checks: &mut Map<String, Value>) {
     let entry = |table: &Followed| {
         let mut entry = Map::from_iter([("table".to_owned(), Value::from(table.table.as_str()))]);
@@ -74,6 +75,6 @@ pub fn into_checks(followed: &[Followed], checks: &mut Map<String, Value>) {
         checks.insert("icons".into(), followed.iter().take(TABLES).map(entry).collect());
     }
     if followed.len() > TABLES {
-        checks.insert("icons_tables_more".into(), Value::from(followed.len() - TABLES));
+        checks.insert("icons_left_out".into(), Value::from(followed.len() - TABLES));
     }
 }

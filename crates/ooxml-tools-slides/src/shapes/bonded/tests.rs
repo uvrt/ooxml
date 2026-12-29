@@ -45,5 +45,5 @@ fn of_many_icons_and_tables_the_first_are_named_and_the_others_counted() {
     let named = first.get("moved_along").and_then(Value::as_array).map(Vec::len);
     assert_eq!((named, first.get("moved_along_more")), (Some(10), Some(&json!(20))));
     let listed = said.get("icons").and_then(Value::as_array).map(Vec::len);
-    assert_eq!((listed, said.get("icons_tables_more")), (Some(10), Some(&json!(2))));
+    assert_eq!((listed, said.get("icons_left_out")), (Some(10), Some(&json!(2))));
 }

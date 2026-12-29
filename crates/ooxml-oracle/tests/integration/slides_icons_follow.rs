@@ -292,7 +292,7 @@ fn a_batch_and_a_theme_say_once_what_moved() {
     let tables = said(&reply, "/checks/icons").as_array().unwrap();
     let first = json!({"table": "259.4", "moved_along": ["259.5", "259.8", "259.11"]});
     assert_eq!((tables.len(), &tables[0]), (10, &first));
-    assert_eq!(said(&reply, "/checks/icons_tables_more"), &json!(2));
+    assert_eq!(said(&reply, "/checks/icons_left_out"), &json!(2));
     assert_eq!(
         icons(&s),
         "1,0 101 110.6 | 2,0 101 139.4 | 3,0 101 161",
