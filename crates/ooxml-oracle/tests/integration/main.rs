@@ -37,6 +37,7 @@ cfg_select! {
         mod slides_drawn_text;
         mod slides_effects;
         mod slides_eighths;
+        mod slides_line_count;
         mod slides_faces;
         mod slides_field_face;
         mod slides_follow;

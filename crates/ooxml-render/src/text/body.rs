@@ -15,6 +15,7 @@ use crate::geometry::{text_area, TextGeometry};
 use crate::rules::DrawingRules;
 use crate::units::{emu_to_px, px_to_emu};
 use ooxml_drawingml::drawable::{BodyProperties, RunProperties, TextBody, Transform};
+use ooxml_drawingml::layout::metrics::hyphenated;
 use ooxml_drawingml::layout::stacked::Stacked;
 use ooxml_drawingml::layout::{lay_out, sp_autofit_needed, vertical, Column, LaidLine, LineContent, TextLayout};
 use ooxml_drawingml::text::Kern;
@@ -238,7 +239,10 @@ fn draw_line(layout: &TextLayout<'_>, column: &Column, line: &LaidLine, painter:
     };
     let empty = RunProperties::default();
     let props = &paragraph.properties;
-    let segments: Vec<Segment<'_>> = segments
+    let hyphenated = line.hyphen.then(|| hyphenated(segments));
+    let segments: Vec<Segment<'_>> = hyphenated
+        .as_ref()
+        .unwrap_or(segments)
         .iter()
         .map(|s| Segment {
             text: s.text.clone(),

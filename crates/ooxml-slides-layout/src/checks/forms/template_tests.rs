@@ -143,7 +143,7 @@ impl Made {
 
     fn told(&self) -> Vec<OnTemplate> {
         report_of(&self.deck(), |fitting, slide, sheet, texts, tables| {
-            let items = items_of(fitting, slide, sheet, texts, tables);
+            let items = items_of(slide, sheet, texts, tables);
             Forms::new(slide, sheet, &items, texts).over_template(fitting, SIZE)
         })
     }
@@ -343,7 +343,7 @@ fn a_shape_in_the_gap_of_a_line_is_not_over_it() {
 fn without_a_text_on_the_template_nothing_is_done() {
     let made = made(&card([30, 500, 120, 20]), &card([0, 0, 960, 540]), "");
     report_of(&made.deck(), |fitting, slide, sheet, texts, tables| {
-        let items = items_of(fitting, slide, sheet, texts, tables);
+        let items = items_of(slide, sheet, texts, tables);
         let forms = Forms::new(slide, sheet, &items, texts);
         assert_eq!(forms.over_template(fitting, SIZE), []);
         assert!(forms.made.iter().all(|form| form.get().is_none()));
