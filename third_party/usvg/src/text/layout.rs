@@ -1147,7 +1147,9 @@ fn apply_laid_advance(chunk: &TextChunk, clusters: &mut [GlyphCluster], fontdb: 
             .zip(wanted)
             .map(|(ink, wanted)| (fill(ink, wanted), ink, wanted));
         let placed = match filled {
-            Some((filled, ink, wanted)) if filled.off(ink, wanted) <= centred.off(ink, wanted) => filled,
+            Some((filled, ink, wanted)) if filled.off(ink, wanted) <= centred.off(ink, wanted) => {
+                filled
+            }
             _ => centred,
         };
         let Placed { scale, x, y } = placed;
