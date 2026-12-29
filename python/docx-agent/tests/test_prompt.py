@@ -58,11 +58,12 @@ def test_a_line_about_several_tools_is_whole_for_those_that_are_there(box, sent,
 
 
 def test_a_role_set_is_told_of_the_actions_it_has(box):
-    """Without ``accept`` tracked changes are listed only; without ``review`` nothing is read."""
+    """Without ``accept`` tracked changes are only listed; without ``review`` nothing is read."""
     writer = box.system_prompt(roles=["review", "edit"])
     assert "revision by its author; word_changes lists them." in writer
     assert "word_changes lists, accepts and rejects them." in box.system_prompt()
-    blind = box.system_prompt(roles=["edit"])
-    assert "- You have no tool that reads a document" in blind and "describe" not in blind
+    for role in ("edit", "resolve", "accept"):
+        blind = box.system_prompt(roles=[role])
+        assert "- You have no tool that reads a document" in blind and "describe" not in blind, role
     listing = box.system_prompt(roles=["review"], tools=["word_read", "word_fields", "check"])
     assert "word_fields" not in listing and "stale" not in listing      # (word_fields only lists for it)

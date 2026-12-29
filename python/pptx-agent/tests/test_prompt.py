@@ -64,7 +64,7 @@ def test_an_agent_that_only_writes_is_not_sent_to_read_check_or_save(box):
             == text.splitlines()
 
 
-def test_an_agent_that_only_reads_is_told_to_change_and_save_nothing(box):
+def test_nothing_tells_an_agent_that_only_reads_to_change_or_save(box):
     text = box.system_prompt(tools=READER)
     assert "Then ppt_read_slides for the slides the task touches." in text
     for word in ("save", "saving", "fix", "apply", "resolve", "you edit", "items[]", "ref:", "text tools"):

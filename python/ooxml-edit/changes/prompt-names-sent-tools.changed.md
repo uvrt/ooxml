@@ -1,7 +1,7 @@
 - `Toolbox.system_prompt` prints a sentence when its tools are there. That is among the tools you send (`tools=` or `groups=`), or
   else among those the toolbox has. An agent with writing tools alone is no longer told to describe, render, check or save. One line
-  says instead that the document's state is in its task and in the replies. An agent with reading tools alone is told to change and
-  save nothing. docs/TOOLS.md, "The prompt follows the tools".
+  says instead that the document's state is in its task and in the replies. Nothing tells an agent with reading tools alone to change
+  or save. docs/TOOLS.md, "The prompt follows the tools".
 
   **What stays.** With all the tools the texts for decks and for documents are the same bytes as before. So is the text of a reviewer
   given by `roles=` alone (`review` without `edit`): it names the calls that would fix its findings.

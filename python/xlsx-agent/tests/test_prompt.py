@@ -17,9 +17,10 @@ def box():
         yield toolbox
 
 
-def test_the_whole_text_names_no_tool_a_workbook_lacks(box):
+@pytest.mark.parametrize("roles", [None, ["review"]])
+def test_the_whole_text_names_no_tool_a_workbook_lacks(box, roles):
     """No tool renders or checks a workbook, and up to 0.2.20 the text sent agents to both."""
-    text = box.system_prompt()
+    text = box.system_prompt(roles=roles)
     assert "render" not in text.lower() and "run check" not in text and "check's validation" not in text
     assert "Saving refuses new validation problems; fix them rather than work around them." in text
     assert PROMPT.strip() in text and "You edit documents only through the tools." in text
@@ -36,7 +37,7 @@ def test_the_prompt_names_only_the_tools_that_are_there(box):
         assert tools_named(box.system_prompt(tools=sent), names) <= set(sent), sent
 
 
-def test_an_agent_that_only_reads_is_told_to_change_and_save_nothing(box):
+def test_nothing_tells_an_agent_that_only_reads_to_change_or_save(box):
     text = box.system_prompt(tools=["describe", "xlsx_read", "xlsx_query", "xlsx_derive", "read_batch"])
     assert "- xlsx_read reads cells by any address, paged; xlsx_query gives" in text
     assert "comes from a cell or xlsx_derive, with its address" in text

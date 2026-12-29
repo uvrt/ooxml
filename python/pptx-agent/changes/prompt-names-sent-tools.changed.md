@@ -5,7 +5,7 @@
 
   - Without a tool that reads a deck, one line says that its state is in the task and in the replies.
   - Without `save_document`, an agent that edits and has `check` is told to run it before it finishes.
-  - An agent that only reads is told to change and save nothing.
+  - Nothing tells an agent that only reads to change or save.
   - A toolbox made of some of `TOOLS` follows the tools it has.
 
   With all the tools the text is the one you have, byte for byte, and so is a reviewer's given by `roles=["review"]` alone. If your model

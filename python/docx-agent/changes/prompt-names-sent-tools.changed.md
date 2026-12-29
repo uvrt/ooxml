@@ -4,7 +4,7 @@
 
   - Without a tool that reads a document, one line says that its state is in the task and in the replies.
   - Without `save_document`, an agent that edits and has `check` is told to run it before it finishes.
-  - An agent that only reads is told to change and save nothing.
+  - Nothing tells an agent that only reads to change or save.
   - A writer without the `accept` role (`roles=["review", "edit"]`) is told that `word_changes` lists tracked changes, no longer that it
     accepts and rejects them.
 

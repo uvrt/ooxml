@@ -950,8 +950,8 @@ sends -- `tools=[...]`, names, `Tool` objects or the definitions themselves (any
 namespaces included; a name the toolbox does not have says nothing), or `groups=`, the same
 as the `definitions(groups=...)` call's (one or the other) -- and with neither, among those
 the toolbox has. So an agent with writing tools alone is not told to describe, render, check
-or save, and is told that the document's state is in its task and in the replies; one with
-reading tools alone is told to change and save nothing.
+or save, and is told that the document's state is in its task and in the replies. Nothing
+tells an agent with reading tools alone to change or save.
 
 ```python
 sent = toolbox.definitions("anthropic", groups="core", roles=["review"])

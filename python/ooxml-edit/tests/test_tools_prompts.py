@@ -91,6 +91,7 @@ def test_no_sentence_of_the_shared_fragments_forgot_anything():
 def test_a_tools_name_is_a_word_of_its_own_and_an_undo_step_no_tool():
     assert tools_named("Run check. checks say so; Render it.", ["check", "render", "undo"]) == {"check", "render"}
     assert tools_named("One call is one undo step.", ["undo"]) == set()
+    assert tools_named("Our-Look first.", ["our-look", "look_at"]) == {"our-look"}
 
 
 # -- the marks ---------------------------------------------------------------------------------

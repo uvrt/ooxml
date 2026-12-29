@@ -135,7 +135,7 @@ def _sentence(clauses: list[Part | None]) -> str:
 
 def _opens_with_a_tool(clause: Part) -> bool:
     """Whether its first word is a tool it needs, whose name keeps its lower case."""
-    return re.split(r"\W", clause.text, maxsplit=1)[0] in clause.tools
+    return bool(tools_named(clause.text.split()[0], clause.tools))
 
 
 def line(*places: str | Part | tuple[Part, ...]) -> Line:
@@ -236,8 +236,8 @@ _ORDINARY = re.compile(r"\bundo step\b", re.IGNORECASE)
 
 def tools_named(text: str, tools: Iterable[str]) -> set[str]:
     """Which of ``tools`` (names) ``text`` names, at the start of a sentence too."""
-    words = set(re.findall(r"\w+", _ORDINARY.sub("", text).lower()))
-    return words & set(tools)
+    text = _ORDINARY.sub("", text)
+    return {name for name in tools if re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE)}
 
 
 def fragment_problems(fragment: Fragment, tools: Iterable[Tool]) -> list[str]:
