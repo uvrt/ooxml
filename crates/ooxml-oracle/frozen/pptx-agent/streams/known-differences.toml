@@ -3173,3 +3173,23 @@ tool = "ppt_arrange"
 at = 4
 fields = ["result.checks.collisions[0].area"]
 cause = "round 85 (decision text-eighths-2026-12-29): how far over another it lies of text whose letters each take a whole number of eighths of a point and are kerned only from the size the file states; 0.1 measured them at the face's own advances, kerned at every size. Up to 0.67 pt, or 4.9 square points"
+
+# round 84, lane spec: ppt_set_text has one more argument to choose from.
+
+[[difference]]
+decision = "named-formats-2026-12-29"
+stream = "tests/test_follow_sample"
+case = "test_follow_sample::test_the_tool_in_a_batch_reports_an_already_following_copy_as_unchanged#1"
+tool = "batch"
+at = 3
+fields = ["result.data.ops[1].error.valid_options[2]"]
+cause = "round 84 (decision named-formats-2026-12-29): the refusal of an unknown argument lists what ppt_set_text takes, `styles` now among them; 0.1 had doc and items"
+
+[[difference]]
+decision = "named-formats-2026-12-29"
+stream = "tests/test_tools"
+case = "test_tools::test_a_key_on_set_text_says_setters_are_safe_to_repeat#1"
+tool = "ppt_set_text"
+at = 3
+fields = ["result.error.valid_options[2]"]
+cause = "round 84 (decision named-formats-2026-12-29): the refusal of an unknown argument lists what ppt_set_text takes, `styles` now among them; 0.1 had doc and items"
