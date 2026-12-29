@@ -176,6 +176,21 @@ fn deck_font_cache() -> &'static Arc<DeckFontCache> {
     CACHE.get_or_init(|| Arc::new(DeckFontCache::new()))
 }
 
+/// What a host's decks draw and measure with: the application's folders `own` before the bundle.
+fn deck_dirs(py: Python<'_>, own: Option<Vec<PathBuf>>) -> PyResult<DeckFontDirs> {
+    Ok(DeckFontDirs {
+        own: own.unwrap_or_default(),
+        bundle: font_bundle(py)?,
+    })
+}
+
+/// Say what there is to say of the application's folders of `dirs` ([`crate::fonts::tell`]), where
+/// a host holds them.
+fn tell_deck_fonts(py: Python<'_>, dirs: &DeckFontDirs) -> PyResult<()> {
+    let held = deck_font_cache().held(dirs);
+    held.map_or(Ok(()), |folders| crate::fonts::tell(py, &folders))
+}
+
 /// The bytes the process's caches hold now, by kind of cache (`ooxml_base::held`): a deck's
 /// pictures (as read, prepared and halved), its backdrops, its pictures' passes, the fonts
 /// decks draw with, decks' embedded faces kept, and what sessions' documents keep against
@@ -381,10 +396,7 @@ impl PyHost {
             ..WordFormat::default()
         };
         let office = office_tables(py)?;
-        let dirs = DeckFontDirs {
-            own: deck_font_dirs.unwrap_or_default(),
-            bundle: font_bundle(py)?,
-        };
+        let dirs = deck_dirs(py, deck_font_dirs)?;
         let mut made = HostBuilder::new(host)
             .word(word)
             .deck_with_fonts(
@@ -401,9 +413,7 @@ impl PyHost {
         }
         // (the deck's fonts are read here, only where the toolbox offers decks)
         let host = py.detach(|| made.build());
-        if let Some(folders) = deck_font_cache().held(&dirs) {
-            crate::fonts::tell(py, &folders)?;
-        }
+        tell_deck_fonts(py, &dirs)?;
         Ok(Self { inner: Arc::new(host) })
     }
 
