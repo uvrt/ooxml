@@ -60,7 +60,7 @@ pub struct AddPictureItem {
     pub image: Option<String>,
     /// Or an asset id from ppt_find_asset.
     pub asset: Option<String>,
-    /// The table cell it stands in, e.g. $t/cell2,0; or the picture to replace or placeholder to fill.
+    /// The table cell it stands in and moves with, e.g. $t/cell2,0; or the picture to replace or placeholder to fill.
     #[arg(refs)]
     pub target: Option<String>,
     /// Or its place on slide. Default native size at the content area's top left.

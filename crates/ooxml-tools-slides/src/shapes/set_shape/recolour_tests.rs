@@ -62,7 +62,7 @@ fn run_on(arguments: Value, shared: bool) -> Result<(Value, Vec<(String, Content
         arguments: &serde_json::Map::new(),
     };
     let out = edit.prepare(&mut working)?;
-    Ok((out, working.finish().unwrap().parts))
+    Ok((out, working.finish(crate::recorder::still()).unwrap().parts))
 }
 
 /// Slide 256's part.

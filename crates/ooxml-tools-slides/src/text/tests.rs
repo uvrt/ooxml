@@ -49,7 +49,7 @@ fn run(items: &[Item], fits: bool) -> (Value, Vec<(String, ooxml_xml::Tree)>) {
         language: "en-US",
     };
     let out = edit.prepare(&mut working).unwrap();
-    (out, working.finish().unwrap().trees())
+    (out, working.finish(crate::recorder::still()).unwrap().trees())
 }
 
 fn made(target: &str, text: &str) -> Item {
@@ -101,7 +101,7 @@ fn a_cell_is_written_keeping_its_formatting_and_the_table_stamped() {
         (&row["row"], &row["set_by"], &row["was"]),
         (&json!(1), &json!("cell1,0"), &json!(29.2))
     );
-    let parts = working.finish().unwrap().trees();
+    let parts = working.finish(crate::recorder::still()).unwrap().trees();
     let written = xml(&parts[0].1);
     assert!(
         written.contains(r#"<a:p><a:r><a:rPr lang="nl-BE" dirty="0"/><a:t>Title</a:t></a:r></a:p><a:p><a:r><a:rPr lang="nl-BE" dirty="0"/><a:t>Body text</a:t></a:r></a:p>"#),
@@ -329,7 +329,7 @@ fn run_on(package: &Package, items: &[Item]) -> (Value, crate::edit::Writes) {
         language: "en-US",
     };
     let out = edit.prepare(&mut working).unwrap();
-    (out, working.finish().unwrap())
+    (out, working.finish(crate::recorder::still()).unwrap())
 }
 
 #[test]
@@ -424,7 +424,7 @@ fn run_colours_are_written_as_0_1_writes_them() {
 }
 
 /// 0.1.27's writes of the same items (recorded from the reference by
-/// ph4-t2/spec-ref/spec_ref.py).
+/// ph4-t2/spec-ref/spec_ref.py), but for a line break: it takes its run's format, which 0.1 left out.
 #[test]
 fn a_text_spec_is_written_as_0_1_writes_it() {
     let spec = json!({"target": "256.2", "paragraphs": [
@@ -437,7 +437,7 @@ fn a_text_spec_is_written_as_0_1_writes_it() {
         spec_written(spec),
         concat!(
             r#"<p:txBody><a:bodyPr lIns="25400" tIns="25400" rIns="25400" bIns="25400" anchor="ctr" wrap="none"><a:normAutofit/></a:bodyPr><a:lstStyle/>"#,
-            r#"<a:p><a:pPr algn="ctr" lvl="1" marL="285750" indent="-285750"><a:buChar char="•"/></a:pPr><a:r><a:rPr lang="en-US" b="1"/><a:t>Plan </a:t></a:r><a:r><a:rPr lang="en-US" i="1" sz="2000"/><a:t>B</a:t></a:r><a:br><a:rPr lang="en-US"/></a:br><a:r><a:rPr lang="en-US" i="1" sz="2000"/><a:t>now</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>"#,
+            r#"<a:p><a:pPr algn="ctr" lvl="1" marL="285750" indent="-285750"><a:buChar char="•"/></a:pPr><a:r><a:rPr lang="en-US" b="1"/><a:t>Plan </a:t></a:r><a:r><a:rPr lang="en-US" i="1" sz="2000"/><a:t>B</a:t></a:r><a:br><a:rPr lang="en-US" i="1" sz="2000"/></a:br><a:r><a:rPr lang="en-US" i="1" sz="2000"/><a:t>now</a:t></a:r><a:endParaRPr lang="en-US"/></a:p>"#,
             r#"<a:p><a:pPr><a:lnSpc><a:spcPct val="120000"/></a:lnSpc><a:spcBef><a:spcPts val="600"/></a:spcBef><a:buAutoNum type="arabicPeriod"/></a:pPr><a:r><a:rPr lang="en-US"/><a:t>Next</a:t></a:r><a:endParaRPr lang="en-US"/></a:p></p:txBody>"#
         )
     );
@@ -463,5 +463,43 @@ fn a_text_spec_is_written_as_0_1_writes_it() {
             json!({"target": "256/notes", "paragraphs": [{"runs": [{"text": "Say ", "bold": true}, {"text": "it"}]}]})
         ),
         r#"<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US" b="1"/><a:t>Say </a:t></a:r><a:r><a:rPr lang="en-US"/><a:t>it</a:t></a:r><a:endParaRPr lang="en-US"/></a:p></p:txBody>"#
+    );
+}
+
+#[test]
+fn what_the_old_text_does_not_settle_is_a_warning_and_a_break_is_no_taller_than_its_text() {
+    let package = Package::open(Arc::from(PLAN), &Limits::default()).unwrap();
+    let written = |package: &Package, item: Value| {
+        let deck = Deck::read(package.clone()).unwrap();
+        let (args, _) = SetText::accept(json!({"doc": "d1", "items": [item]}), Some("pptx")).unwrap();
+        let arguments = Map::new();
+        let call = call(&deck, &arguments);
+        let made = super::item(&call, &args.items[0], 0, &mut Vec::new()).unwrap();
+        let (out, writes) = run_on(package, std::slice::from_ref(&made));
+        let put = |p: Package, (name, tree): (String, ooxml_xml::Tree)| p.with_bytes(&name, Arc::from(tree.write()));
+        (out, writes.trees().into_iter().fold(package.clone(), put))
+    };
+    let line = |text: &str| json!([{"runs": [{"text": text, "size": 12}]}]);
+    let label = json!([{"runs": [{"text": "Open points:", "bold": true}, {"text": " two keys"}]}]);
+    let (out, labelled) = written(&package, json!({"target": "257.3", "paragraphs": label}));
+    assert_eq!(out["warnings"], json!([]));
+    let (out, _) = written(
+        &labelled,
+        json!({"target": "257.3", "text": "Next steps: order the lamps"}),
+    );
+    assert_eq!(out["warnings"], json!([]));
+    let (out, _) = written(&labelled, json!({"target": "257.3", "text": "Everything is ready"}));
+    let told = "257.3: nothing is bold now ('Open points:' was); send paragraphs to set it";
+    assert_eq!(out["warnings"], json!([told]));
+    let height = |item: Value| written(&package, item).0["fits"]["257.3"]["needed"].clone();
+    let broken = height(json!({"target": "257.3", "paragraphs": line("one\u{b}two\u{b}three")}));
+    let apart = [line("one"), line("two"), line("three")].map(|p| p[0].clone());
+    let zero = |mut p: Value| {
+        p["space_before"] = json!(0);
+        p
+    };
+    assert_eq!(
+        broken,
+        height(json!({"target": "257.3", "paragraphs": apart.map(zero)}))
     );
 }

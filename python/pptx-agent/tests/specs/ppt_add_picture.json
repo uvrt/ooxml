@@ -82,7 +82,7 @@
        "type": "number"
       },
       "target": {
-       "description": "The table cell it stands in, e.g. $t/cell2,0; or the picture to replace or placeholder to fill.",
+       "description": "The table cell it stands in and moves with, e.g. $t/cell2,0; or the picture to replace or placeholder to fill.",
        "type": "string"
       },
       "tile": {

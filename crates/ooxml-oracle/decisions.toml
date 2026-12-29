@@ -52,7 +52,7 @@ reason = "case-insensitive matches fold as Python's str.casefold everywhere (Wor
 
 [[decision]]
 id = "cell-icons-2026-12-29"
-reason = "ppt_add_picture takes its pictures as items, each in a table's cell, in a box, or in a picture's or placeholder's place, with a size, a colour and a tile behind it that is one group with it; an icon in a cell keeps which cell in an extension of its p:cNvPr, as PowerPoint keeps it (powerpoint/observations/cell-icons.json), and its table gets row and column ids where another program wrote none, as PowerPoint gives them. The definition shows items alone; one picture's arguments are taken as before (round 83; main's OK 2026-12-29)"
+reason = "ppt_add_picture takes its pictures as items, each in a table's cell, in a box, or in a picture's or placeholder's place, with a size, a colour and a tile behind it that is one group with it; an icon in a cell keeps which cell in an extension of its p:cNvPr, as PowerPoint keeps it (powerpoint/observations/cell-icons.json), and its table gets row and column ids where another program wrote none, as PowerPoint gives them. It stays with its cell through every edit, in the same undo step: moved along with its row, its column and its table, at the distance a person moved it inside the cell, and deleted where the edit deletes the cell; a reply says so in checks.icons, and check names the icons that stand wrong in a table (icons), each with the call that puts it right. The definition shows items alone; one picture's arguments are taken as before (round 83; main's OK 2026-12-29)"
 
 [[decision]]
 id = "centred-no-near-miss-2026-12-29"
@@ -401,6 +401,10 @@ reason = "a reference, a source or a read that names a row by a key no row has t
 [[decision]]
 id = "no-bold-fact-2026-12-26"
 reason = "bold text in a face that has no bold of its own is told as no_bold, each face with the shapes and tables it is in: of every shape by check, of the shapes a changing call touched, and in one line of a render's warnings; from what decides how such text is drawn (bold-without-cut-2026-12-25). Not told: a face not known, and one of weight class 600 or more, which looks bold as it is; 0.1 had no such fact; round 80, lane r80-svg-reply, main's ruling"
+
+[[decision]]
+id = "old-texts-of-copies-2026-12-29"
+reason = "ppt_compare_slides takes texts: true, which tells the texts copies still have from their first slide and nothing of their formats: in shapes, groups, cells, diagrams, charts, alternative texts and notes, the same but for spaces and capitals. The first slide is the reference, else the one the copies' records name, else the first listed (a warning); copies of several are refused with the call for one run. A text some copies changed and others not is left (up to three words: maybe), one no copy changed is on_all, since a label and a text nobody filled look alike, and a copy with three quarters of the texts another copy changed is unfilled. Without texts the answer is as it was; 0.1 left texts out. Round 84, lane copies, main's ruling"
 
 [[decision]]
 id = "one-change-many-shapes-2026-12-23"

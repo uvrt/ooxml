@@ -27,7 +27,6 @@ crates/ooxml-render/src/fill.rs 837
 crates/ooxml-render/src/text/line.rs 1086
 crates/ooxml-session-slides/src/arrival.rs 829
 crates/ooxml-session-slides/src/format.rs 1146
-crates/ooxml-session-slides/src/model.rs 866
 crates/ooxml-session-word/src/word.rs 913
 crates/ooxml-session/src/datasets.rs 965
 crates/ooxml-session/src/refs.rs 804

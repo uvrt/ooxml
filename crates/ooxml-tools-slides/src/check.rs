@@ -1,7 +1,8 @@
 //! Owns: `check` on a deck (pptx-agent 0.1's `shared_tools.check` and `measure`, with
 //! ooxml-edit's refusals of a document's arguments): the slides asked for (all by default),
 //! measured for what `include` asks -- fit and collisions ([`crate::checks::facts`], `boxes`
-//! adding text boxes whose boxes overlap), each slide's problem and design facts (`facts`,
+//! adding text boxes whose boxes overlap), the icons that stand wrong in its tables ([`cell_icons`],
+//! with fit), each slide's problem and design facts (`facts`,
 //! `design`: [`slide_facts`], its text in faces typed off the theme among them), its empty paragraphs between text (`layout`:
 //! [`empty_paragraphs`]) and the validation delta with the problems now (`validate`), and on
 //! request its tightest spacings (`spacing`: [`spacing`]) and its text in low contrast
@@ -13,6 +14,7 @@
 //! Must not: change the deck.
 
 mod behind_picture;
+mod cell_icons;
 pub(crate) mod contrast;
 mod empty_paragraphs;
 mod misaligned;
@@ -230,6 +232,7 @@ fn measure(
     }
     if fits.fit {
         data.extend(misaligned::misaligned_json(deck, ids, call.measuring()));
+        data.extend(cell_icons::icons_json(deck, ids, call.measuring()));
     }
     stopped(cancel, "check")?;
     if has(CheckInclude::Facts) || has(CheckInclude::Design) {
@@ -328,6 +331,10 @@ fn summary(data: &Map<String, Value>, asked: &Asked<'_>) -> String {
         let more = entries.map_or(0, |e| e.iter().map(misaligned::shapes_told).sum::<usize>() - e.len());
         let n = listed(data, "misaligned") + more;
         said.push_str(&format!(", {n} shape(s) nearly aligned"));
+    }
+    if data.contains_key("icons") {
+        let n = listed(data, "icons");
+        said.push_str(&format!(", {n} icon(s) wrong in a table"));
     }
     if let Some(below) = asked.below {
         let n = listed(data, "spacing") + spacing::repeats_more(data);
