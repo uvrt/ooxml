@@ -685,7 +685,7 @@ fn the_feed_draws_text_with_its_letters_apart_as_render_does() {
         .unwrap();
     assert_eq!(fed, said(&drawn.svg));
     assert!(
-        fed.iter().all(|t| t.contains("style=\"font-variant-ligatures:none\"")),
+        fed.iter().all(|t| t.contains("style=\"font-variant-ligatures:none")),
         "{fed:?}"
     );
 }

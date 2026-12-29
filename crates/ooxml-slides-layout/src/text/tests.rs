@@ -254,6 +254,35 @@ fn character_spacing_is_inherited_as_the_size_is() {
     assert_eq!([title(true, Some(5.0)), title(true, Some(0.0))], [5.0, 0.0]);
 }
 
+/// `kern` comes down as the size does: a master's 12 pt, the layout's before it, a stated 0 is
+/// stated; where nobody states it, letters are not kerned.
+#[test]
+fn kerning_is_inherited_as_the_size_is() {
+    let kerned = |points: f64| ParagraphProperties {
+        default_run: Some(RunProperties {
+            kern: Some(points),
+            ..RunProperties::default()
+        }),
+        ..ParagraphProperties::default()
+    };
+    let title = |master: Option<f64>, own: Option<f64>| {
+        let master_styles = TextStyles {
+            title: master.map(|points| style(&[(0, kerned(points))], None)),
+            ..TextStyles::default()
+        };
+        let inherited = Inherited {
+            master_styles: Some((&master_styles, "master")),
+            ..Inherited::default()
+        };
+        let own = own.map(|points| style(&[(0, kerned(points))], None));
+        resolve_one(Holder::Placeholder, Some("title"), own.as_ref(), &inherited, 0).kern
+    };
+    assert_eq!(title(Some(12.0), None), Kern::From(Some(12.0)));
+    assert_eq!(title(Some(12.0), Some(0.0)), Kern::From(Some(0.0)));
+    assert_eq!(title(None, None), Kern::From(None));
+    assert_eq!(title(None, Some(18.0)), Kern::From(Some(18.0)));
+}
+
 /// `layers` of text-caps.json: a title takes the master's capitals, the layout's before them,
 /// `none` among these, and its own before both; a run in a symbol face keeps its letters.
 #[test]

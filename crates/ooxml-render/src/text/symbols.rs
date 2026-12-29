@@ -159,7 +159,7 @@ pub(super) fn cells(
         .map(|(letter, at)| Cell {
             text: drawn(letter),
             at,
-            advance: measure.width(letter, set.size, set.style, set.faces),
+            advance: set.unspaced(letter, measure),
         })
         .collect()
 }

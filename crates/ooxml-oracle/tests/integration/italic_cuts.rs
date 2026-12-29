@@ -23,6 +23,8 @@ fn body(family: &str, text: &str, size: f64, bold: bool, italic: bool) -> TextBo
             runs: vec![TextRun {
                 text: text.into(),
                 properties: RunProperties {
+                    // as the probes' deck states it: kern 1200
+                    kern: ooxml_drawingml::text::Kern::From(Some(12.0)),
                     font_size: Some(size),
                     font_family: Some(family.into()),
                     bold,
@@ -109,14 +111,10 @@ fn every_observed_box_breaks_where_powerpoint_breaks_it() {
         checked += 1;
     }
     assert_eq!(checked, 40, "every box");
-    // One known miss, a near tie: "Fizzy Yaks each beat their targets" is 249.63 pt by Cambria
-    // Italic's advances and legacy kern pairs (PowerPoint's own line widths of that box are
-    // within 0.7 pt of these), and PowerPoint wraps "targets" in the 250 pt box. Cause not
-    // found (follow-up); every other box, Cambria's included, breaks as PowerPoint breaks it.
-    assert_eq!(
-        misses,
-        ["Cambria|mixed-italic-18@250"],
-        "boxes that break otherwise than PowerPoint"
+    // (with advances that were not whole eighths of a point Cambria's mixed italic missed)
+    assert!(
+        misses.is_empty(),
+        "boxes that break otherwise than PowerPoint: {misses:?}"
     );
 }
 
