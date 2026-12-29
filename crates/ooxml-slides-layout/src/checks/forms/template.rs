@@ -313,7 +313,7 @@ impl Forms<'_> {
                     layer: fit.layer,
                     text: fit.path.clone(),
                     amount: amount.round_ties_even() as i64,
-                    at: text_rects(fit, &placement, fitting)
+                    at: text_rects(fit, &placement)
                         .and_then(|(_, [_, seen])| seen)
                         .unwrap_or(place),
                     letters: letters.iter().map(|line| around(line.iter())).collect(),

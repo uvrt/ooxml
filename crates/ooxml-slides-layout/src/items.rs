@@ -130,7 +130,7 @@ pub(crate) fn items_of(
             let laid = (kind == ItemKind::Shape)
                 .then(|| texts.iter().find(|t| t.layer == Layer::Slide && t.path == path))
                 .flatten();
-            let rects = laid.and_then(|fit| text_rects(fit, &placement, fitting));
+            let rects = laid.and_then(|fit| text_rects(fit, &placement));
             let lines = rects.and_then(|(_, [lines, _])| lines);
             seen = rects.and_then(|(_, [_, seen])| seen);
             region = Some(if opaque || outlined {
@@ -253,7 +253,7 @@ pub fn text_inks(fitting: &Fitting<'_>, slide: &ResolvedSlide, sheet: &SheetCont
         .into_iter()
         .filter(|fit| fit.layer == Layer::Slide)
         .filter_map(|fit| {
-            let (_, [lines, _]) = text_rects(&fit, &sheet.placement(&fit.path)?, fitting)?;
+            let (_, [lines, _]) = text_rects(&fit, &sheet.placement(&fit.path)?)?;
             Some((fit.path, lines?))
         })
         .collect()
@@ -262,11 +262,7 @@ pub fn text_inks(fitting: &Fitting<'_>, slide: &ResolvedSlide, sheet: &SheetCont
 /// A laid-out body's text area on the slide, and its ink: of all its lines, and from the first
 /// to the last line that shows something. Each is a rectangle in the shape's frame (at its
 /// groups' scale) mapped through its placement.
-pub(crate) fn text_rects(
-    fit: &TextFit,
-    placement: &Placement,
-    fitting: &Fitting<'_>,
-) -> Option<(Rect, [Option<Rect>; 2])> {
+pub(crate) fn text_rects(fit: &TextFit, placement: &Placement) -> Option<(Rect, [Option<Rect>; 2])> {
     let own = placement.frame.as_ref()?;
     let ratio = |outer: f64, own: f64| if own == 0.0 || outer == 0.0 { 1.0 } else { outer / own };
     let scale = (ratio(fit.outer.0, own.width), ratio(fit.outer.1, own.height));
