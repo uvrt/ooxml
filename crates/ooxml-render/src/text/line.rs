@@ -17,10 +17,11 @@ use super::symbols::{self, mapped_symbol_face, symbol_pieces, symbol_properties,
 use crate::context::Painter;
 use crate::rules::{GlyphPositions, SyntheticBold};
 use crate::units::emu_to_px;
-use ooxml_drawingml::drawable::{Colour, RunProperties};
+use ooxml_drawingml::drawable::{Colour, LineShare, RunProperties};
 use ooxml_drawingml::layout::justify::is_space;
+use ooxml_drawingml::layout::line_box::split;
 use ooxml_drawingml::layout::metrics::{faces, setting, size_or};
-use ooxml_drawingml::layout::{Dy, Spread};
+use ooxml_drawingml::layout::{Dy, LineHeights, Spread};
 use ooxml_drawingml::text::TabStop;
 use ooxml_drawingml::units::PX_PER_PT;
 use ooxml_fonts::symbols::{translate, FALLBACK_FAMILIES};
@@ -1062,9 +1063,15 @@ pub fn line_highlights(
     };
     let extent = |p: &RunProperties| {
         let size = p.line_size(size_or(p, default)) * scale * PX_PER_PT;
-        let ascent = painter.measurer.ascender_ratio(faces(p));
-        let line = painter.measurer.line_height_ratio(faces(p));
-        (size * ascent, size * (line - ascent).max(0.0))
+        let (above, below) = match painter.rules.line_heights {
+            LineHeights::Own => split(faces(p), LineShare::Faces, painter.measurer),
+            LineHeights::Paragraph => {
+                let ascent = painter.measurer.ascender_ratio(faces(p));
+                let line = painter.measurer.line_height_ratio(faces(p));
+                (ascent, (line - ascent).max(0.0))
+            }
+        };
+        (size * above, size * below)
     };
     let mut out = Vec::new();
     for (s, width) in segments.iter().zip(widths) {

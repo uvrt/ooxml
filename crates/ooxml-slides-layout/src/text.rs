@@ -393,6 +393,7 @@ fn body_properties(stated: Option<&BodyProperties>) -> drawable::BodyProperties 
         vert: p.vert.clone().filter(|v| !v.is_empty()).unwrap_or(default.vert),
         rotation: p.rotation.unwrap_or(0.0) / 60_000.0,
         default_tab_size: p.tab_size.unwrap_or(default.default_tab_size),
+        line_share: default.line_share,
     }
 }
 

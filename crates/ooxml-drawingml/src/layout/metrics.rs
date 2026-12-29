@@ -5,9 +5,10 @@
 //!
 //! Must not: break lines (it asks the text engine's DrawingML rule set how many there are).
 
-use super::{Autofit, FirstBaseline, FirstLine, LayoutRules, TabAdvance};
+use super::line_box::LineBoxes;
+use super::{segment_properties, Autofit, FirstLine, LaidLine, LayoutRules, LineContent, TabAdvance};
 use crate::drawable::Bullet;
-use crate::drawable::{Paragraph, RunProperties, TextBody};
+use crate::drawable::{LineShare, Paragraph, RunProperties, TextBody};
 use crate::text::Spacing;
 use crate::units::{emu_to_px, PX_PER_PT};
 use ooxml_text::script::HangingMarks;
@@ -82,44 +83,16 @@ pub fn line_font_size<'p>(runs: impl IntoIterator<Item = &'p RunProperties>, def
         .unwrap_or(default)
 }
 
-/// How high the lines of a paragraph are.
+/// How high the lines of a paragraph are, and where in them the letters stand.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LineHeights {
     /// In the height a text needs, each as high as the paragraph's largest run; one with nothing on
-    /// it is drawn as high as the body's default size (0.3.10's, Word's as docx2svg drew it).
+    /// it is drawn as high as the body's default size, and a baseline stands the descent of the
+    /// line's tallest run above its foot (Word's, as docx2svg drew it).
     Paragraph,
     /// Each by what is on it, in the picture and in the height the text needs: PowerPoint's
-    /// ([`natural_heights`]).
+    /// ([`super::line_box`]).
     Own,
-}
-
-/// The natural height, points, of each line of `paragraph` as PowerPoint has it
-/// (`powerpoint/observations/text-line-count.json`, `heights`): that of the largest text on it, a
-/// line break beside text counting for nothing; with nothing on it, that of the line break that
-/// ends it; opened by a break at the paragraph's end, that of the paragraph's end.
-pub fn natural_heights(
-    paragraph: &Paragraph,
-    wrapped: &Wrapped,
-    default: f64,
-    scale: f64,
-    m: &dyn DrawingMeasure,
-) -> Vec<f64> {
-    let of = |runs: &mut dyn Iterator<Item = usize>| {
-        let properties = runs.filter_map(|run| paragraph.runs.get(run)).map(|r| &r.properties);
-        line_natural_height(properties, default, scale, m)
-    };
-    let lines = wrapped.lines.iter();
-    let mut heights: Vec<f64> = lines.map(|line| of(&mut line.iter().map(|s| s.run))).collect();
-    for (line, runs) in &wrapped.blank {
-        if let Some(height) = heights.get_mut(*line) {
-            *height = if runs.is_empty() {
-                line_natural_height(paragraph.end_properties.iter(), default, scale, m)
-            } else {
-                of(&mut runs.iter().copied())
-            };
-        }
-    }
-    heights
 }
 
 /// `segments`, of a line that ends after a soft hyphen, as they are drawn: a hyphen in its place.
@@ -175,7 +148,7 @@ pub fn line_descent<'p>(
 }
 
 /// Every run's properties, those without text too.
-pub fn run_properties(paragraph: &Paragraph) -> impl Iterator<Item = &RunProperties> {
+pub fn run_properties(paragraph: &Paragraph) -> impl Iterator<Item = &RunProperties> + Clone {
     paragraph.runs.iter().map(|r| &r.properties)
 }
 
@@ -251,13 +224,12 @@ pub fn spacing_px(spacing: Spacing, natural_pt: f64) -> f64 {
     }
 }
 
-/// How far below the top of the text the first baseline sits, px.
-pub fn first_baseline_px(
+/// How far below the top of the text the first baseline sits, px, under [`LineHeights::Paragraph`].
+fn first_baseline_px(
     paragraph: &Paragraph,
     size_pt: f64,
     ascender: f64,
     reduction: f64,
-    rule: FirstBaseline,
     m: &dyn DrawingMeasure,
 ) -> f64 {
     let fonts = paragraph
@@ -277,10 +249,33 @@ pub fn first_baseline_px(
     if factor > 1.0 {
         return 0.75 * line_px;
     }
-    if rule == FirstBaseline::Descent {
-        return line_px - (natural_px - size_pt * ascender * PX_PER_PT);
+    line_px - (natural_px - size_pt * ascender * PX_PER_PT)
+}
+
+/// How far below its top `line`, the first of the body `paragraphs`, has its baseline under
+/// [`LineHeights::Paragraph`], px.
+pub(super) fn first_ascent(
+    paragraphs: &[Paragraph],
+    line: &LaidLine,
+    (default, scale): (f64, f64),
+    reduction: f64,
+    m: &dyn DrawingMeasure,
+) -> f64 {
+    let Some(first) = paragraphs.first() else {
+        return 0.0;
+    };
+    let mut size = paragraph_font_size(first, default) * scale;
+    // a first line of superscript or subscript alone stands as text of its size
+    if let LineContent::Text { segments, .. } = &line.content {
+        let mut runs = segment_properties(first, segments);
+        if let Some(small) = runs
+            .next()
+            .filter(|p| p.raised().is_some() && runs.all(|p| p.raised().is_some()))
+        {
+            size = small.set_size(size);
+        }
     }
-    size_pt * ascender * factor * PX_PER_PT
+    first_baseline_px(first, size, default_ascender_ratio(paragraphs, m), reduction, m)
 }
 
 /// Whether a paragraph has a bullet: a character, an automatic number or a picture.
@@ -455,13 +450,23 @@ pub fn estimate_height_telling(
     for (index, paragraph) in paragraphs.iter().enumerate() {
         let has_text = paragraph.runs.iter().any(|r| !r.text.is_empty());
         let natural = paragraph_natural_height(paragraph, default, scale, ratio, m);
-        let mut lines = vec![natural];
+        let boxes = LineBoxes {
+            paragraph,
+            default,
+            scale,
+            share: LineShare::default(), // (a line is as high whatever its share)
+            measure: m,
+        };
+        let mut lines = vec![match wrapping.rules.line_heights {
+            LineHeights::Own if has_text && !wraps => boxes.single().height,
+            _ => natural,
+        }];
         if wraps && has_text {
             let starts = line_starts(paragraph, width, wrapping.rules.first_line);
             let wrapped = wrap_paragraph(paragraph, starts, wrapping, scaled_default, scale, m);
             lines = match wrapping.rules.line_heights {
                 LineHeights::Paragraph => vec![natural; wrapped.lines.len()],
-                LineHeights::Own => natural_heights(paragraph, &wrapped, default, scale, m),
+                LineHeights::Own => boxes.wrapped(&wrapped).iter().map(|line| line.height).collect(),
             };
             broken.extend(wrapped.broken.into_iter().map(|(_, word)| (index, word)));
         }

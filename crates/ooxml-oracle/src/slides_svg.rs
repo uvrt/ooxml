@@ -31,6 +31,7 @@
 
 use crate::drawing::letters_joined;
 use crate::slides_attribute::LocalKnown;
+use crate::slides_baselines::undropped;
 use crate::slides_letters::one_place_a_line;
 use crate::slides_model::{compare_deck as compare_models, deck_json as model_json, Known};
 use crate::slides_text::{compare_deck as compare_texts, deck_json as text_json, CLOCK};
@@ -214,6 +215,7 @@ pub const ERASERS: &[&str] = &[
     "letter-places-anchored",
     "custom-path-scale",
     "line-corners",
+    "baselines",
 ];
 
 /// The restaters [`SvgKnown`] may name.
@@ -467,6 +469,9 @@ fn flowed(element: &str) -> String {
 /// - `line-corners`: a line's round join and a mitred one's limit left out: 0.3.10 wrote no join
 ///   where none is stated and no limit; a bevelled or mitred join stays compared.
 ///
+/// - `baselines`: how far down the lines of a slide's texts stand ([`undropped`]): `slides_text`
+///   compares it with 0.3.10's rule put back.
+///
 /// Any other unit as it is.
 #[must_use]
 pub fn erase(name: &str, unit: &str) -> String {
@@ -490,6 +495,7 @@ pub fn erase(name: &str, unit: &str) -> String {
             .path
             .replace_all(unit, |m: &regex::Captures<'_>| unscaled(&m[0]))
             .into_owned(),
+        "baselines" => undropped(unit),
         "line-corners" => p.corners.replace_all(unit, "").into_owned(),
         _ => unit.to_owned(),
     }
@@ -810,7 +816,7 @@ fn near(python: &str, rust: &str) -> bool {
 }
 
 /// The painting decision whose eraser makes `python` and `rust` equal, where one does; or the
-/// first of the fewest, three at most, whose erasers together do (a unit each decision moves).
+/// first of the fewest, four at most, whose erasers together do (a unit each decision moves).
 fn erased_equal<'k>(painting: &'k [SvgKnown], python: &str, rust: &str) -> Option<&'k SvgKnown> {
     let erasers: Vec<(&SvgKnown, &str)> = painting
         .iter()
@@ -819,7 +825,7 @@ fn erased_equal<'k>(painting: &'k [SvgKnown], python: &str, rust: &str) -> Optio
             Admission::Restate(_) | Admission::View { .. } | Admission::Slide { .. } => None,
         })
         .collect();
-    (1..=3).find_map(|count| equal_by(&erasers, count, python, rust, false))
+    (1..=4).find_map(|count| equal_by(&erasers, count, python, rust, false))
 }
 
 /// The first of `count` erasers of `erasers` that together make the units equal; `scaled` where

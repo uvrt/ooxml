@@ -4,21 +4,25 @@
 //! per shown text body (by layer and index path) and column, the box and insets, the first
 //! baseline, the text's height, the default size and scale, and per line its paragraph,
 //! anchor point, advance and baseline, the text of each of its runs and the size it is drawn
-//! at, and its bullet; per picture bullet its place and size.
+//! at, and its bullet; per picture bullet its place and size. How far down the lines stand is
+//! written as 0.3.10 would have it of our lines ([`crate::slides_baselines`]): PowerPoint's
+//! baselines are compared by `tests/integration/slides_baselines.rs`.
 //!
 //! Measured as the frozen reference was run: from the Office tables alone (no host or
 //! embedded face), the clock pinned to the VRT's.
 //!
 //! Must not: be used by any library; it is a test instrument.
 
+use crate::slides_baselines::as_0_3_10;
 use crate::slides_model::{models_below, same, walk, Known};
 use ooxml_drawingml::layout::stacked::Stacked;
-use ooxml_drawingml::layout::{Column, Dy, LineContent, TextLayout};
+use ooxml_drawingml::layout::{Column, Dy, LineContent, PictureBullet, TextLayout};
 use ooxml_fonts::testing::{repo_office, repo_office_tables};
 use ooxml_render::{TableMeasurer, POWERPOINT};
 use ooxml_slides::Deck;
 use ooxml_slides_layout::fields::Clock;
 use ooxml_slides_layout::{fit_bodies_and_tables, resolve_slide, Fitting, Layer, TextFit};
+use ooxml_text::DrawingMeasure;
 use serde_json::{json, Map, Value as J};
 use std::collections::BTreeMap;
 
@@ -67,7 +71,8 @@ fn dy(d: Dy) -> String {
     }
 }
 
-fn column(layout: &TextLayout<'_>, c: &Column) -> J {
+fn column(layout: &TextLayout<'_>, c: &Column, measure: &dyn DrawingMeasure) -> J {
+    let stood = as_0_3_10(layout, c, measure);
     let size_of = |paragraph: usize, run: usize| {
         let stated = layout
             .run(paragraph, run)
@@ -78,7 +83,8 @@ fn column(layout: &TextLayout<'_>, c: &Column) -> J {
     let lines: Vec<J> = c
         .lines
         .iter()
-        .map(|l| {
+        .zip(&stood.lines)
+        .map(|(l, (step, baseline))| {
             let (runs, bullet) = match &l.content {
                 LineContent::Blank => (J::Null, J::Null),
                 LineContent::Text { segments, bullet } => (
@@ -93,8 +99,8 @@ fn column(layout: &TextLayout<'_>, c: &Column) -> J {
                         .map_or(J::Null, |b| json!({"text": b.text, "x": b.x, "size": b.text_size})),
                 ),
             };
-            let mut line = json!({"paragraph": l.paragraph, "x": l.x, "anchor": l.anchor.svg(), "dy": dy(l.dy),
-                   "baseline": l.baseline, "runs": runs, "bullet": bullet});
+            let mut line = json!({"paragraph": l.paragraph, "x": l.x, "anchor": l.anchor.svg(), "dy": dy(*step),
+                   "baseline": baseline, "runs": runs, "bullet": bullet});
             // a justified line's spread, where it has one (none on most lines: left out)
             if let (Some(s), Some(fields)) = (l.spread, line.as_object_mut()) {
                 fields.insert("spread".into(), json!({"space": s.space, "letter": s.letter}));
@@ -102,16 +108,22 @@ fn column(layout: &TextLayout<'_>, c: &Column) -> J {
             line
         })
         .collect();
+    // (a picture bullet stands on its paragraph's first line)
+    let beside = |p: &PictureBullet| {
+        let line = c.lines.iter().position(|l| l.paragraph == p.paragraph);
+        line.and_then(|at| stood.lines.get(at))
+            .map_or(p.baseline, |(_, baseline)| *baseline)
+    };
     let d = &c.dims;
     json!({
         "box": [d.width, d.height, d.left, d.right, d.top, d.bottom],
-        "y": three(c.y_start),
+        "y": three(stood.first),
         "text_height": c.text_height,
         "size": c.default_size,
         "scale": c.scale,
         "lines": lines,
         "pictures": c.pictures.iter().map(|p| json!({"paragraph": p.paragraph, "x": p.x,
-            "baseline": p.baseline, "size": p.size})).collect::<Vec<_>>(),
+            "baseline": beside(p), "size": p.size})).collect::<Vec<_>>(),
     })
 }
 
@@ -131,11 +143,11 @@ fn stacked(s: &Stacked) -> J {
 
 /// One body's fit in the frozen form (a stacked `wordArtVert` body as its stack: 0.3.10 turned
 /// it, PowerPoint stacks it).
-pub fn body_json(fit: &TextFit) -> J {
+pub fn body_json(fit: &TextFit, measure: &dyn DrawingMeasure) -> J {
     if let Some(s) = &fit.layout.stacked {
         return json!({"stacked": stacked(s)});
     }
-    json!({"columns": fit.layout.columns.iter().map(|c| column(&fit.layout, c)).collect::<Vec<_>>()})
+    json!({"columns": fit.layout.columns.iter().map(|c| column(&fit.layout, c, measure)).collect::<Vec<_>>()})
 }
 
 /// The key a body is recorded under: its layer and index path.
@@ -172,7 +184,7 @@ pub fn deck_json_with(deck: &Deck, measure: &TableMeasurer) -> Result<J, ooxml_s
         let (fits, tables) = fit_bodies_and_tables(&fitting, &slide);
         let mut bodies = Map::new();
         for fit in fits {
-            bodies.insert(key(&fit), body_json(&fit));
+            bodies.insert(key(&fit), body_json(&fit, measure));
         }
         let mut slide = Map::new();
         slide.insert("number".into(), json!(slides.len() + 1));
