@@ -27,6 +27,7 @@ use ooxml_drawingml::shape_props::{adjustment_values, is_preset, preset_names, F
 use ooxml_slides::new_parts::default_language;
 use ooxml_slides::new_shapes::{default_name, NewShape};
 use ooxml_slides::Sheet;
+use ooxml_tools::news::News;
 use ooxml_tools::written::Written;
 use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, ToolResult, WayOut};
 use path::{form_of, Form};
@@ -87,6 +88,14 @@ pub fn add_shape(args: &AddShape, call: &DeckCall<'_>) -> ToolResult {
                 .then(|| (key.to_owned(), value.clone()))
         })
         .collect();
+    // (a height its text set, the box of a path: each computed)
+    done.news = Some(
+        News {
+            data: said.clone(),
+            ..News::made(&done.created)
+        }
+        .into(),
+    );
     done.data = (!said.is_empty()).then(|| Value::Object(said).into());
     ToolResult::done(done)
 }

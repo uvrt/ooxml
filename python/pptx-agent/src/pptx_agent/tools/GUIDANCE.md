@@ -119,6 +119,8 @@ def review(toolbox, session, doc, numbers, house_rules, model_call):
   `check` -- go in one call, each answered as alone within its own `max_result_chars`, the
   reply within 96,000 characters; what did not fit is listed with the call that asks for it.
   Production writers made 40-90 reads a run, a model turn each, before it.
+- **A `batch` tells what its calls did not say.** Code of yours that reads `data.ops` finds an op by its
+  `op`: one with nothing to tell is not there. `detail: "full"` lists them all (README.md, "What a batch tells").
 - `check`'s `include: ["app"]` is reserved for a critique hook the application registers;
   no hook is registered for decks today (`check` says so in its `notes`). Run the pass
   yourself as above.

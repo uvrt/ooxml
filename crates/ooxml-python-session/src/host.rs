@@ -468,10 +468,11 @@ impl PyHost {
 type Reply = (String, Vec<(String, String, Py<PyBytes>)>, AppPart);
 
 /// What only the application reads of a call, as plain values: `(touched, touched_by_op,
-/// changed_parts, timing, memory, budget, ask, record)` -- the lists as JSON text, `None`
+/// changed_parts, timing, memory, budget, ask, record, whole)` -- the lists as JSON text, `None`
 /// where empty; `timing` `(total, lock_wait, work, held, cpu)` in seconds; `ask` the call
 /// that asks for what does not fit the budget (`Done::ask`, JSON text), which a cut names;
-/// the record ([`RecordRow`]).
+/// the record ([`RecordRow`]); `whole` the summary and ids of a reply that is short
+/// (`AppOnly::whole`), as an object's JSON text.
 type AppPart = (
     Option<String>,
     Option<String>,
@@ -481,6 +482,7 @@ type AppPart = (
     Option<usize>,
     Option<String>,
     RecordRow,
+    Option<String>,
 );
 
 /// A call's record: `(tool, docs, digest, shape, ok, code, summary, duration, version,
@@ -1357,6 +1359,10 @@ fn app_part(result: &ooxml_tools::ToolResult, record: ooxml_host::CallRecord) ->
         ooxml_tools::Outcome::Done(done) => done.ask.as_ref().map(|ask| compact(&ask.to_json())),
         ooxml_tools::Outcome::Failed(_) => None,
     };
+    let whole = app.whole.as_ref().map(|w| {
+        serde_json::json!({"summary": w.summary, "changed": w.changed, "created": w.created, "removed": w.removed})
+            .to_string()
+    });
     let row: RecordRow = (
         record.tool,
         record.docs,
@@ -1380,5 +1386,6 @@ fn app_part(result: &ooxml_tools::ToolResult, record: ooxml_host::CallRecord) ->
         app.budget,
         ask,
         row,
+        whole,
     )
 }

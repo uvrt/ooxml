@@ -13,6 +13,7 @@ use crate::edit::Working;
 use crate::read::sheet::{box_pt, Frame};
 use crate::shapes::emu;
 use crate::text::Found;
+use ooxml_tools::news::News;
 use ooxml_tools::{Refusal, ToolError, WayOut};
 use serde_json::{json, Map, Value};
 
@@ -294,7 +295,17 @@ fn answer(
     for shape in shapes.iter().take(BOXES) {
         boxes.insert(address(shape), box_pt(Some(mover.drawn(working, shape)?)));
     }
+    let news: Map<String, Value> = boxes
+        .iter()
+        .filter(|(shape, _)| moved.contains(shape))
+        .map(|(shape, place)| (shape.clone(), place.clone()))
+        .collect();
+    let more = moved.len() - news.len();
+    let news = News::default()
+        .with("boxes", news)
+        .with("boxes_left_out", (more > 0).then_some(more));
     Ok(Answer {
+        told: news.data,
         summary: Some(format!(
             "{action}: {} of {} shape(s) moved, {how}",
             moved.len(),

@@ -141,7 +141,9 @@ fn reply(args: &AddTable, spec: &Spec, out: &Value, tall: Vec<usize>) -> Done {
         done.refs.push((name, table.to_owned()));
     }
     done.created = created;
-    done.data = Some(Value::Object(data).into());
+    let data = Value::Object(data);
+    done.news = Some(super::news::continued(&listed, &data).into());
+    done.data = Some(data.into());
     done
 }
 

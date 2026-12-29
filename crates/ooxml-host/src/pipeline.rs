@@ -899,7 +899,10 @@ impl HostSession {
         });
         let (code, summary) = match &result.outcome {
             Outcome::Failed(error) => (Some(error.code().as_str().to_owned()), error.message().to_owned()),
-            Outcome::Done(done) => (None, done.summary.clone()),
+            Outcome::Done(done) => (
+                None,
+                result.app.whole.as_ref().map_or(&done.summary, |w| &w.summary).clone(),
+            ),
         };
         let record = CallRecord {
             tool: going.tool.clone(),

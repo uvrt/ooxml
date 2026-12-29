@@ -69,6 +69,7 @@ from typing import Any, Callable
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import host_goldens  # noqa: E402
+import short_batches  # noqa: E402
 
 ORACLE = host_goldens.ORACLE
 FROZEN = ORACLE / "frozen"
@@ -545,12 +546,13 @@ APP_EVENTS = ("save", "final", "undo", "redo", "close")
 TAKEN_UP = ("call", "calls", "change")
 
 
-def head_case(lines: list[dict], root: Path) -> list[dict]:
+def head_case(lines: list[dict], root: Path, asked: Callable[[dict], dict] = lambda event: event) -> list[dict]:
     """A case's events as this checkout's packages answer them (Phase 4 S2: the Rust host):
     :func:`host_goldens.replay_event` event by event, until an answer is *waiting* (refused as not
     supported); from then on each call is taken up in a new session from the states the reference
     began it from (its ``before``: every document as the package it was, the blobs given before),
-    so a refused call leaves no cascade of differences behind it."""
+    so a refused call leaves no cascade of differences behind it.  ``asked`` is what is called for a
+    recorded event."""
     host_goldens.pin_faces()
     host_goldens.FOLDERS["host"] = root
     lines = host_goldens.expected_of(lines)
@@ -566,7 +568,9 @@ def head_case(lines: list[dict], root: Path) -> list[dict]:
             if diverged and event.get("event") in TAKEN_UP and event.get("before") is not None:
                 session = _taken_up(box, head, event["before"], blobs, store, root)
                 begun_at = {doc: state.get("version") or 0 for doc, state in event["before"].items()}
-            out = host_goldens.replay_event(box, session, event, head, root)
+            out = host_goldens.replay_event(box, session, asked(event), head, root)
+            if "arguments" in event:
+                out["arguments"] = event["arguments"]
             _from_version(out, begun_at)
             if event.get("event") == "blob":
                 blobs.append(event)
@@ -760,17 +764,36 @@ def table(found: dict, key: str) -> str:
     return "\n".join(lines)
 
 
+def deck_case(lines: list[dict], root: Path) -> list[dict]:
+    """:func:`head_case` of a case of pptx-agent's, its batches asked for the whole replies the
+    recording has; then again as recorded, each short reply held to its whole one
+    (:mod:`short_batches`) and every other event the same.
+
+    Raises :class:`ValueError` where one is not."""
+    whole = head_case(lines, root, short_batches.asked_whole)
+    if not any(event.get("tool") == "batch" for event in lines):
+        return whole
+    for short, event in zip(head_case(lines, root), whole):
+        unheld = ["the event"] if short != event else []
+        if event.get("tool") == "batch" and "result" in event:
+            unheld = short_batches.unheld(short["result"], event["result"])
+        if unheld:
+            raise ValueError(f"at {event.get('at')}, the short reply: {', '.join(unheld)}")
+    return whole
+
+
 ReplayCase = Callable[[list[dict], Path], list[dict]]
 
 
 def replay(package: str, patterns: list[str], actual: ReplayCase | None = None) -> tuple[dict, list[dict]]:
     """Every frozen case of ``package`` (the streams ``patterns`` names, or all) replayed by
     ``actual`` (default: this environment's packages, case by case as :func:`head_case` takes a
-    case up after a waiting answer; in the reference's environment, the reference itself); the
+    case up after a waiting answer, a deck's batches as :func:`deck_case` asks for them; in the
+    reference's environment, the reference itself); the
     report and the differences no known difference admits."""
     target = streams_of(package)
     pin_slide_faces()
-    actual = actual or head_case
+    actual = actual or (deck_case if package == "pptx-agent" else head_case)
     entries = host_goldens.known_entries(target / "known-differences.toml")
     rows: dict[str, list[dict]] = {}
     unexplained: list[dict] = []

@@ -1,0 +1,134 @@
+{
+ "a new table": {"ops": [
+  ["ppt_add_table", {"slide": "s:256", "box": {"x": 60, "y": 130, "w": 600, "h": 300}, "data": [["Depot", "Vans"], ["North", "12"], ["South", "9"]]}],
+  ["ppt_add_table", {"slide": "s:256", "box": {"x": 60, "y": 130, "w": 600, "h": 86.4}, "data": [["Depot", "Vans"], ["North", "12"], ["South", "9"]]}],
+  ["ppt_add_table", {"slide": "s:256", "box": {"x": 60, "y": 130, "w": 600, "h": 300}, "data": [["Depot", "Vans"], ["North", "12"], ["South", "9"]], "fill_box": true, "ref": "full"}],
+  ["ppt_add_table", {"slide": "s:256", "box": {"x": 60, "y": 130, "w": 120, "h": 50}, "from": "d:depots", "header": ["Depot and yard", "Vans"]}],
+  ["ppt_add_table", {"slide": "s:257", "box": {"x": 60, "y": 130, "w": 600, "h": 60}, "from": "d:depots", "continue": true, "ref": "pages"}]
+ ], "says": {"created": ["256.3", "256.4", "256.6"], "ops": [
+  {"op": 0, "data": {"frame_h": 86.4, "row_h": 28.8}},
+  {"op": 1, "data": {"row_h": 28.8}},
+  {"op": 2, "data": {"heights": [28.8, 135.6, 135.6]}},
+  {"op": 3, "data": {"rows": 4, "columns": 2, "frame_h": 180.0, "heights": [72.0, 28.8, 50.4, 28.8], "note": "130 pt past its box; continue: true goes on over the next slides", "cells": [["Depot and yard", "Vans"], ["North", "12"], ["South", "9"], ["East", "15"]]}},
+  {"op": 4, "data": {"pages": [{"slide": "s:257", "table": "257.4", "rows": "1-1", "h": 57.6}, {"slide": "s:259", "table": "259.4", "rows": "2-2", "h": 57.6}, {"slide": "s:260", "table": "260.4", "rows": "3-3", "h": 57.6}]}}
+ ]}},
+ "an edited table": {"ops": [
+  ["ppt_add_table", {"slide": "s:256", "box": {"x": 60, "y": 130, "w": 300, "h": 86.4}, "data": [["Depot", "Vans"], ["North", "12"], ["South", "9"]], "ref": "t"}],
+  ["ppt_edit_table", {"target": "$t", "action": "set_style", "style": "Medium Style 2 - Accent 3"}],
+  ["ppt_edit_table", {"target": "$t", "action": "format_cells", "rows": [1], "fill": "accent1"}],
+  ["ppt_edit_table", {"target": "$t", "action": "set_widths", "sizes": [200, 100]}],
+  ["ppt_edit_table", {"target": "$t", "action": "insert_row"}],
+  ["ppt_edit_table", {"target": "$t", "action": "set_heights", "sizes": [40], "rows": [0]}],
+  ["ppt_edit_table", {"target": "$t", "action": "set_cells", "cells": [{"row": 3, "col": 0, "text": "East, with its yard by the harbour and the quay"}]}],
+  ["ppt_edit_table", {"target": "$t", "action": "set_cells", "cells": [{"row": 2, "col": 0, "text": "South, with its yard by the harbour and the quay"}], "fit_rows": true}],
+  ["ppt_edit_table", {"target": "$t", "action": "fit_rows"}],
+  ["ppt_edit_table", {"target": "$t", "action": "fit_rows"}],
+  ["ppt_edit_table", {"target": "$t", "action": "delete_row", "index": 3}],
+  ["ppt_edit_table", {"target": "$t", "action": "insert_row"}],
+  ["ppt_edit_table", {"target": "$t", "action": "set_cells", "from": "d:depots"}],
+  ["ppt_edit_table", {"target": "$t", "action": "set_flags", "flags": {"banded_rows": true}}]
+ ], "says": {"unchanged": [9, 13], "ops": [
+  {"op": 0, "data": {"row_h": 28.8}},
+  {"op": 4, "data": {"frame_h": {"from": 86.4, "to": 115.2}}},
+  {"op": 5, "data": {"frame_h": {"from": 115.2, "to": 126.4}}},
+  {"op": 6, "data": {"row_changes": [{"row": 3, "height": 72.0, "was": 28.8, "set_by": "cell3,0", "next": 28.8, "cut": 25}]}},
+  {"op": 7, "data": {"row_changes": [{"row": 2, "height": 72.0, "was": 28.8, "set_by": "cell2,0", "next": 28.8, "cut": 25}], "frame_h": {"from": 126.4, "to": 212.8}}},
+  {"op": 8, "data": {"fit": [{"row": 0, "from": 40.0, "to": 28.8}, {"row": 3, "from": 28.8, "to": 72.0}], "frame_h": {"from": 212.8, "to": 201.6}}},
+  {"op": 10, "data": {"frame_h": {"from": 201.6, "to": 129.6}}},
+  {"op": 11, "data": {"frame_h": {"from": 129.6, "to": 201.6}}},
+  {"op": 12, "data": {"cells": [["Depot", "Vans"], ["North", "12"], ["South", "9"], ["East", "15"]]}}
+ ]}},
+ "new slides": {"ops": [
+  ["ppt_add_slide", {"layout": "Title Slide", "title": "Depots", "ref": "one"}],
+  ["ppt_add_slide", {"layout": "Picture with Caption", "ref": "two"}],
+  ["ppt_add_slide", {"layout": "Picture with Caption", "title": "Yards", "body": "By the quay"}],
+  ["ppt_edit_master", {"action": "add_placeholder", "target": "Title Slide", "type": "body", "box": {"x": 60, "y": 400, "w": 300, "h": 60}}],
+  ["ppt_add_slide", {"layout": "Title Slide", "title": "Vans", "ref": "three"}],
+  ["ppt_manage_slides", {"action": "duplicate", "slide": "$one"}],
+  ["ppt_manage_slides", {"action": "duplicate", "slide": "$one", "ref": "four"}],
+  ["ppt_manage_slides", {"action": "delete_empty_placeholders", "slide": "$two"}]
+ ], "says": {"created": ["s:261", "L1.7", "s:263"], "removed": ["260.3", "260.4"], "layouts": {"Title Slide": {"content_area": {"x": 120.0, "y": 287.18, "w": 720.0, "h": 224.02}, "placeholders": ["title", "subTitle"]}, "Picture with Caption": {"content_area": {"x": 66.13, "y": 162.0, "w": 309.62, "h": 300.13}, "placeholders": ["title", "pic", "body"]}}, "ops": [
+  {"op": 2, "data": {"placeholders": [{"id": "261.2", "type": "title"}, {"id": "261.3", "type": "pic"}, {"id": "261.4", "type": "body"}]}},
+  {"op": 3, "tool": "ppt_edit_master", "summary": "Added body placeholder L1.7 (idx 13) to L1", "created": ["L1.7"], "data": {"placeholder": "L1.7", "idx": 13, "type": "body", "name": "Text Placeholder 6", "box": {"x": 60.0, "y": 400.0, "w": 300.0, "h": 60.0}, "slides_without": ["s:259"], "note": "a slide made on L1 gets it empty (idx 13): ppt_add_slide lists its id; fill it with ppt_set_text. Slides already on it lack it, as in PowerPoint: add_placeholder with target L1.7 and slides adds it to them"}},
+  {"op": 4, "data": {"layouts": {"Title Slide": {"content_area": {"x": 60.0, "y": 400.0, "w": 300.0, "h": 60.0}, "placeholders": ["title", "subTitle", "13"]}}}},
+  {"op": 7, "data": {"empty_title": ["260.2"]}}
+ ]}},
+ "new shapes and a box a call does not say": {"ops": [
+  ["ppt_add_shape", {"slide": "s:256", "items": [{"preset": "rect", "box": {"x": 60, "y": 150, "w": 120, "h": 60}, "ref": "a"}, {"preset": "rect", "box": {"x": 300, "y": 150, "w": 120, "h": 60}, "ref": "b"}]}],
+  ["ppt_add_connector", {"items": [{"kind": "straight", "from": {"shape": "$a"}, "to": {"shape": "$b"}, "ref": "line"}]}],
+  ["ppt_set_shape", {"items": [{"targets": ["$a"], "x": 80, "w": 100}, {"targets": ["$b"], "x": 310}, {"targets": ["$b"], "x": 320, "fill": "accent2"}]}],
+  ["ppt_set_shape", {"items": [{"targets": ["$line", "$b"], "y": 300}]}],
+  ["ppt_set_text", {"items": [{"target": "$a", "text": "{{d:depots/North/Vans}} vans"}]}]
+ ], "says": {"ops": [
+  {"op": 3, "data": {"boxes": {"256.5": {"x": 180.0, "y": 180.0, "w": 140.0, "h": 150.0}}}},
+  {"op": 4, "data": {"facts": [{"from": "d:depots/North/Vans", "text": "12"}]}}
+ ]}},
+ "shapes arranged": {"ops": [
+  ["ppt_add_shape", {"slide": "s:256", "items": [{"preset": "rect", "box": {"x": 60, "y": 150, "w": 120, "h": 60}, "ref": "a"}, {"preset": "rect", "box": {"x": 300, "y": 150, "w": 120, "h": 60}, "ref": "b"}, {"preset": "rect", "box": {"x": 500, "y": 170, "w": 100, "h": 50}, "ref": "c"}]}],
+  ["ppt_arrange", {"targets": ["$a", "$b", "$c"], "action": "align", "edge": "top"}],
+  ["ppt_arrange", {"targets": ["$a", "$b", "$c"], "action": "align", "edge": "top"}],
+  ["ppt_arrange", {"targets": ["$a", "$b", "$c"], "action": "distribute", "axis": "horizontal"}],
+  ["ppt_arrange", {"targets": ["$a", "$b"], "action": "move", "dx": 10}],
+  ["ppt_arrange", {"targets": ["$a", "$b", "$c"], "action": "grid", "columns": 3, "gap": 10, "box": {"x": 60, "y": 150, "w": 620, "h": 90}}],
+  ["ppt_arrange", {"targets": ["$a", "$b", "$c"], "action": "flow", "gap": 20}],
+  ["ppt_arrange", {"targets": ["$a"], "action": "duplicate", "count": 2, "dy": 100}],
+  ["ppt_arrange", {"targets": ["$c"], "action": "delete"}]
+ ], "says": {"created": ["256.6", "256.7"], "unchanged": [2], "ops": [
+  {"op": 1, "data": {"boxes": {"256.5": {"x": 500.0, "y": 150.0, "w": 100.0, "h": 50.0}}}},
+  {"op": 3, "data": {"boxes": {"256.4": {"x": 280.0, "y": 150.0, "w": 120.0, "h": 60.0}}}},
+  {"op": 5, "data": {"cell": {"w": 200.0, "h": 90.0}, "rows": 1}},
+  {"op": 6, "data": {"boxes": {"256.3": {"x": 66.0, "y": 143.93, "w": 200.0, "h": 90.0}, "256.4": {"x": 286.0, "y": 143.93, "w": 200.0, "h": 90.0}, "256.5": {"x": 506.0, "y": 143.93, "w": 200.0, "h": 90.0}}, "area": {"x": 66.0, "y": 143.93, "w": 828.0, "h": 367.27}}}
+ ]}},
+ "comments, properties and a diagram": {"ops": [
+  ["ppt_comments", {"action": "add", "author": "Dana Reviewer", "items": [{"target": "s:256", "text": "Counted in May?", "ref": "asked"}, {"target": "s:257", "text": "Which yard?"}]}],
+  ["ppt_comments", {"action": "reply", "author": "Sam Author", "items": [{"comment": "$asked", "text": "In June.", "ref": "answer"}]}],
+  ["ppt_comments", {"action": "resolve", "items": [{"comment": "$answer"}]}],
+  ["ppt_comments", {"action": "delete", "items": [{"comment": "$answer"}]}],
+  ["set_properties", {"title": "Depots 2026", "author": "Sam Author"}],
+  ["edit_smartart", {"target": "258.3", "action": "remove_node", "node": 0}],
+  ["edit_smartart", {"target": "258.3", "action": "set_text", "node": 0, "text": "Built"}],
+  ["ppt_edit_master", {"action": "add_layout"}],
+  ["ppt_edit_master", {"action": "set_prompt", "target": "L6.2", "text": "The depot"}]
+ ], "says": {"created": ["c:FC4EDDAE", "L14"], "changed": ["c:78B33D77"], "ops": [
+  {"op": 5, "data": {"nodes": [{"n": 0, "text": "Build", "level": 0}, {"n": 1, "text": "Ship", "level": 0}]}},
+  {"op": 7, "data": {"name": "Custom Layout", "shapes": [{"id": "L14.2", "placeholder": "title"}, {"id": "L14.3", "placeholder": "dt"}, {"id": "L14.4", "placeholder": "ftr"}, {"id": "L14.5", "placeholder": "sldNum"}]}}
+ ]}},
+ "pictures": {"ops": [
+  ["ppt_add_picture", {"slide": "s:256", "image": "b1", "box": {"x": 60, "y": 150, "w": 96, "h": 48}, "ref": "van"}],
+  ["ppt_add_picture", {"slide": "s:256", "image": "b1"}],
+  ["ppt_add_picture", {"slide": "s:256", "image": "b1", "box": {"x": 60, "y": 250, "w": 96, "h": 96}}],
+  ["ppt_add_slide", {"layout": "Picture with Caption", "ref": "page"}],
+  ["ppt_add_picture", {"target": "$page/pic", "image": "b1"}],
+  ["ppt_add_picture", {"target": "$van", "image": "b1", "alt_text": "A van"}],
+  ["ppt_add_shape", {"slide": "s:256", "items": [{"preset": "ellipse", "box": {"x": 300, "y": 150, "w": 60, "h": 60}, "ref": "dot"}]}],
+  ["ppt_add_picture", {"target": "$dot", "image": "b1"}]
+ ], "says": {"created": ["256.4", "256.5"], "layouts": {"Picture with Caption": {"content_area": {"x": 66.13, "y": 162.0, "w": 309.62, "h": 300.13}, "placeholders": ["title", "pic", "body"]}}, "ops": [
+  {"op": 1, "data": {"box": {"x": 66.0, "y": 143.93, "w": 48.0, "h": 24.0}}},
+  {"op": 2, "data": {"native_px": [64, 32]}},
+  {"op": 4, "data": {"box": {"x": 408.13, "y": 77.75, "w": 486.0, "h": 383.75}, "native_px": [64, 32]}},
+  {"op": 5, "data": {"box": {"x": 60.0, "y": 150.0, "w": 96.0, "h": 48.0}}}
+ ]}},
+ "several pictures in one op": {"ops": [
+  ["ppt_add_table", {"slide": "s:256", "box": {"x": 60, "y": 130, "w": 300, "h": 86.4}, "widths": [60, 240], "data": [["", "Depot"], ["", "North"], ["", "South"]], "ref": "t"}],
+  ["ppt_add_picture", {"slide": "s:256", "items": [
+   {"image": "b2", "target": "$t/cell0,0", "tile": {}, "ref": "go"},
+   {"image": "b2", "target": "$t/cell1,0", "tile": {}},
+   {"image": "b2", "target": "$t/cell2,0"},
+   {"image": "b2", "box": {"x": 500, "y": 150, "w": 60, "h": 60}, "tile": {}, "ref": "filled"},
+   {"image": "b2", "box": {"x": 600, "y": 150, "w": 60, "h": 60}, "tile": {}, "ref": "the_sign_at_the_gate_by_the_quay"},
+   {"image": "b2", "box": {"x": 700, "y": 150, "w": 60, "h": 60}, "size": 24},
+   {"image": "b1", "box": {"x": 500, "y": 250, "w": 96, "h": 48}},
+   {"image": "b1", "box": {"x": 700, "y": 250, "w": 96, "h": 96}, "ref": "wide"}]}],
+  ["ppt_add_picture", {"items": [{"image": "b1", "target": "$wide", "alt_text": "A van"}]}]
+ ], "says": {"created": ["256.7", "256.10", "256.17", "256.18"], "ops": [
+  {"op": 0, "data": {"row_h": 28.8}},
+  {"op": 1, "data": {"items": [
+   {"item": 0, "box": {"x": 77.4, "y": 131.8, "w": 25.2, "h": 25.2}},
+   {"item": 1, "tile": "256.8", "icon": "256.9", "box": {"x": 77.4, "y": 160.6, "w": 25.2, "h": 25.2}},
+   {"item": 2, "box": {"x": 81.6, "y": 193.6, "w": 16.8, "h": 16.8}},
+   {"item": 4, "tile": "256.15", "icon": "256.16"},
+   {"item": 5, "box": {"x": 718.0, "y": 168.0, "w": 24.0, "h": 24.0}},
+   {"item": 7, "native_px": [64, 32]}]}},
+  {"op": 2, "data": {"items": [{"item": 0, "box": {"x": 700.0, "y": 250.0, "w": 96.0, "h": 96.0}, "native_px": [64, 32]}]}}
+ ]}}
+}

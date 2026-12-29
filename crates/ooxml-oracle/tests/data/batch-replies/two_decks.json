@@ -1,0 +1,242 @@
+{
+  "ok": true,
+  "doc": "d1",
+  "version": 2,
+  "summary": "Ran 5 op(s) as one step: Imported d2 s:257 as s:259 (Authoring Contract Layout); Imported d2 s:257 as s:260 (Authoring Contract Layout); Deleted layout L6 'Title Only'; Renamed L7 to 'Empty'; Deleted s:257",
+  "changed": [
+    "L7"
+  ],
+  "created": [
+    "s:259",
+    "s:260"
+  ],
+  "removed": [
+    "L6",
+    "s:257"
+  ],
+  "renamed": {
+    "d2/257.2": "260.2",
+    "d2/257.3": "260.3"
+  },
+  "warnings": [],
+  "checks": {
+    "d1": {
+      "slides": [
+        "s:260",
+        "s:256",
+        "s:259"
+      ],
+      "affects": {
+        "L7": []
+      },
+      "overflows": [],
+      "off_slide": [],
+      "collisions": [],
+      "validate": {
+        "new": [],
+        "fixed": [],
+        "baseline": 0
+      }
+    },
+    "d2": {
+      "slides": [],
+      "overflows": [],
+      "off_slide": [],
+      "collisions": [],
+      "validate": {
+        "new": [],
+        "fixed": [],
+        "baseline": 0
+      }
+    }
+  },
+  "data": {
+    "ops": [
+      {
+        "op": 0,
+        "tool": "ppt_manage_slides",
+        "summary": "Imported d2 s:257 as s:259 (Authoring Contract Layout)",
+        "created": [
+          "s:259"
+        ],
+        "data": {
+          "slide": "s:259",
+          "layout": "Authoring Contract Layout",
+          "order": [
+            "s:256",
+            "s:257",
+            "s:258",
+            "s:259"
+          ]
+        }
+      },
+      {
+        "op": 1,
+        "tool": "ppt_manage_slides",
+        "summary": "Imported d2 s:257 as s:260 (Authoring Contract Layout)",
+        "created": [
+          "s:260"
+        ],
+        "data": {
+          "slide": "s:260",
+          "layout": "Authoring Contract Layout",
+          "order": [
+            "s:260",
+            "s:256",
+            "s:257",
+            "s:258",
+            "s:259"
+          ]
+        }
+      },
+      {
+        "op": 2,
+        "tool": "ppt_edit_master",
+        "summary": "Deleted layout L6 'Title Only'",
+        "data": {
+          "layouts": [
+            {
+              "id": "L1",
+              "name": "Title Slide",
+              "slides": 0
+            },
+            {
+              "id": "L2",
+              "name": "Title and Content",
+              "slides": 2
+            },
+            {
+              "id": "L3",
+              "name": "Section Header",
+              "slides": 0
+            },
+            {
+              "id": "L4",
+              "name": "Two Content",
+              "slides": 0
+            },
+            {
+              "id": "L5",
+              "name": "Comparison",
+              "slides": 0
+            },
+            {
+              "id": "L7",
+              "name": "Blank",
+              "slides": 0
+            },
+            {
+              "id": "L8",
+              "name": "Content with Caption",
+              "slides": 0
+            },
+            {
+              "id": "L9",
+              "name": "Picture with Caption",
+              "slides": 0
+            },
+            {
+              "id": "L10",
+              "name": "Title and Vertical Text",
+              "slides": 0
+            },
+            {
+              "id": "L11",
+              "name": "Vertical Title and Text",
+              "slides": 0
+            },
+            {
+              "id": "L13",
+              "name": "Authoring Contract Layout",
+              "slides": 3
+            }
+          ],
+          "moved": [
+            "s:256"
+          ]
+        }
+      },
+      {
+        "op": 3,
+        "tool": "ppt_edit_master",
+        "summary": "Renamed L7 to 'Empty'",
+        "data": {
+          "layouts": [
+            {
+              "id": "L1",
+              "name": "Title Slide",
+              "slides": 0
+            },
+            {
+              "id": "L2",
+              "name": "Title and Content",
+              "slides": 2
+            },
+            {
+              "id": "L3",
+              "name": "Section Header",
+              "slides": 0
+            },
+            {
+              "id": "L4",
+              "name": "Two Content",
+              "slides": 0
+            },
+            {
+              "id": "L5",
+              "name": "Comparison",
+              "slides": 0
+            },
+            {
+              "id": "L7",
+              "name": "Empty",
+              "slides": 0
+            },
+            {
+              "id": "L8",
+              "name": "Content with Caption",
+              "slides": 0
+            },
+            {
+              "id": "L9",
+              "name": "Picture with Caption",
+              "slides": 0
+            },
+            {
+              "id": "L10",
+              "name": "Title and Vertical Text",
+              "slides": 0
+            },
+            {
+              "id": "L11",
+              "name": "Vertical Title and Text",
+              "slides": 0
+            },
+            {
+              "id": "L13",
+              "name": "Authoring Contract Layout",
+              "slides": 3
+            }
+          ]
+        }
+      },
+      {
+        "op": 4,
+        "tool": "ppt_manage_slides",
+        "summary": "Deleted s:257",
+        "data": {
+          "order": [
+            "s:260",
+            "s:256",
+            "s:258",
+            "s:259"
+          ]
+        }
+      }
+    ]
+  },
+  "next_cursor": null,
+  "refs": {
+    "goals": "s:259"
+  }
+}

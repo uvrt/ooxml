@@ -75,7 +75,7 @@ fn a_reference_names_a_shape_in_target_and_in_targets() {
         ]});
         let reply = call(&s, "batch", ops);
         assert_eq!(reply["ok"], json!(true), "{named}: {reply:#}");
-        let made = reply["created"][0].clone();
+        let made = reply["refs"]["box"].clone();
         let slide = json!({"doc": "d1", "detail": "geometry", "slides": ["s:257"]});
         let shapes = call(&s, "ppt_read_slides", slide)["data"].clone();
         let shape = shapes.as_array().unwrap().iter().find(|e| e["id"] == made).unwrap();

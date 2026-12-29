@@ -210,7 +210,11 @@ fn a_repeat_and_a_batch_say_it_too() {
     assert_eq!(repeat["version"], made["version"]);
 
     let fill = |fill: &str| json!({"tool": "ppt_set_shape", "arguments": {"doc": "d1", "items": [{"targets": ids, "fill": fill}]}});
-    let same = ok(&s, "batch", json!({"ops": [fill("accent1"), fill("accent1")]}));
+    let same = ok(
+        &s,
+        "batch",
+        json!({"ops": [fill("accent1"), fill("accent1")], "detail": "full"}),
+    );
     assert_eq!(same["version"], made["version"], "{same:#}");
     let summary = same["summary"].as_str().unwrap();
     assert!(summary.ends_with("No undo step was made"), "{summary}");
@@ -219,7 +223,11 @@ fn a_repeat_and_a_batch_say_it_too() {
         json!([{"set": ["fill"], "targets": ids}])
     );
     // one op that changes makes the batch a step; the other says it changed nothing
-    let mixed = ok(&s, "batch", json!({"ops": [fill("accent1"), fill("accent2")]}));
+    let mixed = ok(
+        &s,
+        "batch",
+        json!({"ops": [fill("accent1"), fill("accent2")], "detail": "full"}),
+    );
     assert_eq!(strings(&mixed["changed"]), ids);
     assert!(!mixed["summary"].as_str().unwrap().contains("undo"), "{mixed:#}");
     ok(&s, "undo", json!({"doc": "d1"}));

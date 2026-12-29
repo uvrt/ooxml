@@ -24,6 +24,7 @@ use ooxml_opc::release::release;
 use ooxml_opc::Package;
 use ooxml_slides::new_parts::default_language;
 use ooxml_slides::{reshape, ShapeIndex};
+use ooxml_tools::news::News;
 use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
 use ooxml_tools_shared::{EditSmartArt, SmartArtAction};
 use ooxml_xml::view::{child, local};
@@ -61,7 +62,15 @@ fn edited(args: &EditSmartArt, call: &DeckCall<'_>) -> Result<Done, ToolError> {
     let nodes = edit.nodes.into_inner().unwrap_or_else(PoisonError::into_inner);
     let mut done = Done::new(format!("{} on SmartArt {address}", args.action.as_str()));
     done.changed.push(address);
-    done.data = Some(json!({ "nodes": nodes }).into());
+    let data = json!({ "nodes": nodes });
+    // (a node added or removed numbers those after it anew)
+    let told: &[&str] = if args.action == SmartArtAction::SetText {
+        &[]
+    } else {
+        &["nodes"]
+    };
+    done.news = Some(News::default().of(&data, told).into());
+    done.data = Some(data.into());
     Ok(done)
 }
 

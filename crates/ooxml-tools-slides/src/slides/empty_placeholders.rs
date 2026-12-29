@@ -15,6 +15,7 @@ use crate::text::Found;
 use ooxml_slides::{Sheet, SlideEntry};
 use ooxml_slides_layout::checks::empty_placeholders;
 use ooxml_slides_layout::SheetContext;
+use ooxml_tools::news::News;
 use ooxml_tools::{Done, ToolError};
 use ooxml_xml::view::{attr, child, local};
 use ooxml_xml::Element;
@@ -68,10 +69,16 @@ pub(super) fn delete_empty_placeholders(
         data.insert("kept_drawn".into(), Value::from(boxes));
     }
     let mut done = Done::new(summary);
+    let data = Value::Object(data);
+    let news = News {
+        removed: deleted.clone(),
+        ..News::default()
+    };
+    done.news = Some(news.of(&data, &["empty_title", "kept_drawn"]).into());
     done.removed = deleted;
     // the slide is checked whatever was deleted (0.1's `call.touch`)
     done.checked.push(format!("s:{}", target.id));
-    done.data = Some(Value::Object(data).into());
+    done.data = Some(data.into());
     Ok(done)
 }
 

@@ -1,0 +1,57 @@
+{
+  "ok": true,
+  "doc": "d1",
+  "version": 2,
+  "summary": "Ran 1 op(s) as one step: Set the text of 1 target(s). Not answered, the batch applied -- resend only these on their own: ops[1] (ppt_read_slides): no slide 's:999'",
+  "changed": [
+    "256.2"
+  ],
+  "created": [],
+  "removed": [],
+  "renamed": {},
+  "warnings": [],
+  "checks": {
+    "slides": [
+      "s:256"
+    ],
+    "overflows": [],
+    "off_slide": [],
+    "collisions": [],
+    "validate": {
+      "new": [],
+      "fixed": [],
+      "baseline": 0
+    }
+  },
+  "data": {
+    "applied": 1,
+    "failed": [
+      1
+    ],
+    "ops": [
+      {
+        "op": 0,
+        "tool": "ppt_set_text",
+        "summary": "Set the text of 1 target(s)",
+        "data": {
+          "fits": {}
+        }
+      },
+      {
+        "op": 1,
+        "tool": "ppt_read_slides",
+        "error": {
+          "code": "not_found",
+          "message": "no slide 's:999'",
+          "field": "slides[0]",
+          "valid_options": [
+            "s:256",
+            "s:257",
+            "s:258"
+          ]
+        }
+      }
+    ]
+  },
+  "next_cursor": null
+}
