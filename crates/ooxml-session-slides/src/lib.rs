@@ -38,8 +38,8 @@ pub use model::{DeckChange, DeckDoc, DeckError, DeckKey, Landing, Merge};
 use ooxml_session::{DocKind, Registry};
 
 /// The definitions a session of decks serves (as [`Registry::export`]), with the
-/// application's asset catalogue where `assets` (`ppt_add_picture` taking `asset`, and the
-/// catalogue's search tool, `ppt_find_asset`, after the others).
+/// application's asset catalogue where `assets` (`ppt_add_picture` and `ppt_add_svg` taking its assets, and
+/// the catalogue's search tool, `ppt_find_asset`, after the others).
 #[must_use]
 pub fn exports(assets: bool) -> Vec<serde_json::Value> {
     let mut registry = Registry::empty();

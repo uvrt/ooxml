@@ -435,7 +435,7 @@ fn the_reply_says_what_the_slide_has_not() {
                  word-spacing='2'>Words</text>";
     let (_, reply) = made(inner);
     assert_eq!(
-        reply["data"]["not_made"]["pictures are not made: ppt_add_picture places one"],
+        reply["data"]["not_made"]["no address is fetched or opened: name an image blob the application gives (b1)"],
         json!("logo")
     );
     assert_eq!(

@@ -1003,6 +1003,34 @@ fn writers_of_tables_rows_and_icons_equal_their_serial_order() {
     assert!(all.committed > 300, "{}", all.committed);
 }
 
+/// Drawings that name one image put on one slide while others delete its shapes: the image's relationship
+/// and its file go with the last picture that shows it, and not from under one drawn beside.
+#[test]
+fn writers_of_one_slides_pictures_equal_their_serial_order() {
+    let on_the_slide = |session: &Session, doc: &DocId, rng: &mut Rng, writer: &str, n: usize| {
+        let (d, head) = (doc.to_string(), session.snapshot(doc).unwrap());
+        let tree = head.package().tree("ppt/slides/slide1.xml").unwrap().unwrap();
+        let index = ShapeIndex::of_part(tree.root());
+        let shapes: Vec<_> = index.shapes().iter().filter(|s| s.path.len() == 1).collect();
+        if rng.below(5) < 2 && shapes.len() > 2 {
+            let gone = format!("256.{}", shapes[rng.below(shapes.len())].local);
+            let gone = serde_json::json!({"doc": d, "targets": [gone], "action": "delete"});
+            return Op("ppt_arrange".into(), gone);
+        }
+        let svg = format!(
+            "<svg viewBox='0 0 960 540'><image href='b1' width='9' x='{n}'/><text y='40'>{writer}</text></svg>"
+        );
+        Op(
+            "ppt_add_svg".into(),
+            serde_json::json!({"doc": d, "slide": "s:256", "svg": svg}),
+        )
+    };
+    let all = (500..508u64).fold(Counts::default(), |all, seed| {
+        all.add(writers_calling(on_the_slide, seed, 6, 8, 0))
+    });
+    assert!(all.committed > 250, "{}", all.committed);
+}
+
 #[test]
 fn another_editors_versions_beside_writers_equal_their_serial_order() {
     let mut taken = 0;

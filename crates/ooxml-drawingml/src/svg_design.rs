@@ -2,8 +2,8 @@
 //! the slide ([`read`]): a `rect` a rectangle (rounded where it says so), a `circle` or an
 //! `ellipse` an ellipse, a `line` a line, a `polyline`, `polygon` or `path` a freeform -- a
 //! rectangle, a diamond or a line where that is what it draws --, a `text` its lines
-//! ([`text`]), a `g` with an id a group; with the fill, outline and shadow each has
-//! ([`paint`]) after its transforms, its styles ([`style`]) and `use`, its `title` and `desc`
+//! ([`text`]), an `image` a picture ([`picture`]), a `g` with an id a group; with the fill, outline
+//! and shadow each has ([`paint`]) after its transforms, its styles ([`style`]) and `use`, its `title` and `desc`
 //! ([`Alt`]); and what of the SVG was not made, or not exactly, said by element ([`Note`]), an
 //! attribute or property nothing reads too ([`unread`]).
 //!
@@ -18,6 +18,7 @@ mod dash;
 mod flow;
 mod geometry;
 mod paint;
+mod picture;
 mod style;
 mod text;
 mod unread;
@@ -25,18 +26,19 @@ mod unread;
 use crate::freeform::{Freeform, Point};
 use crate::shape_props::Dash;
 use crate::svg_picture::{native_size, SvgError};
-use affine::Affine;
+use affine::{fitted, Affine};
 use flow::{Groups, Spot};
 pub use flow::{Measure, Measured, Overflow, Place};
 use geometry::taken;
 pub use geometry::turned_box;
 use ooxml_colour::spec::{scheme_colour, DECK_SCHEMES};
 use ooxml_xml::Element;
+pub use picture::{addresses, Images, Known, Picture};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 use style::Document;
-use svgtypes::{Align, AspectRatio, Length, LengthUnit, ViewBox};
+use svgtypes::{Length, LengthUnit, ViewBox};
 use unread::foreign;
 
 /// The most elements read, one drawn by `use` counted each time.
@@ -62,7 +64,7 @@ const UNDRAWN: &str =
                        pattern view";
 
 /// The elements that draw something, or hold what does.
-const DRAWN: &str = "g a svg use rect circle ellipse line polyline polygon path text";
+const DRAWN: &str = "g a svg use rect circle ellipse line polyline polygon path text image img";
 
 /// A drawing read.
 #[derive(Debug, Clone, PartialEq)]
@@ -119,6 +121,8 @@ pub enum Made {
     Shape(Box<Shape>),
     /// Lines of text.
     Text(TextBlock),
+    /// A picture.
+    Picture(Box<Picture>),
     /// Several, together.
     Group(Vec<Item>),
 }
@@ -377,6 +381,7 @@ impl Around {
 struct Reader<'a, 't> {
     document: Document<'a>,
     theme: Theme<'t>,
+    images: Images<'t>,
     notes: Vec<Note>,
     /// What was noted, by element.
     noted: HashSet<(String, Cow<'static, str>)>,
@@ -404,21 +409,22 @@ pub fn read(
     area: (f64, f64, f64, f64),
     theme: Theme<'_>,
     measure: Measure<'_>,
+    images: Images<'_>,
 ) -> Result<Design, SvgError> {
     let document = Document::read(root, MAX_ELEMENTS)?;
     if !flow::any(&document) {
-        return Ok(read_once(root, area, theme, document, Groups::default())?.0);
+        return Ok(read_once(root, area, (theme, images), document, Groups::default())?.0);
     }
-    let (_, document, groups) = read_once(root, area, theme, document, Groups::default())?;
+    let (_, document, groups) = read_once(root, area, (theme, images), document, Groups::default())?;
     let groups = groups.solved(measure);
     let groups = groups.ok_or_else(|| SvgError("the text of the SVG cannot be laid out".to_owned()))?;
-    Ok(read_once(root, area, theme, document, groups)?.0)
+    Ok(read_once(root, area, (theme, images), document, groups)?.0)
 }
 
 fn read_once<'a>(
     root: &'a Element,
     area: (f64, f64, f64, f64),
-    theme: Theme<'_>,
+    (theme, images): (Theme<'_>, Images<'_>),
     document: Document<'a>,
     groups: Groups,
 ) -> Result<(Design, Document<'a>, Groups), SvgError> {
@@ -433,6 +439,7 @@ fn read_once<'a>(
     let mut reader = Reader {
         document,
         theme,
+        images,
         notes: Vec::new(),
         noted: HashSet::new(),
         unread: HashMap::new(),
@@ -475,32 +482,6 @@ fn read_once<'a>(
     let overflow = std::mem::take(&mut reader.groups.overflow);
     let notes = reader.notes;
     Ok((Design { items, notes, overflow }, reader.document, reader.groups))
-}
-
-/// The map of `view` into a box `(w, h)` at the corner.
-fn fitted(view: ViewBox, ratio: Option<&str>, (w, h): (f64, f64)) -> Affine {
-    let ratio = ratio.and_then(|r| AspectRatio::from_str(r).ok()).unwrap_or_default();
-    let (sx, sy) = (w / view.w, h / view.h);
-    let (sx, sy) = match (ratio.align, ratio.slice) {
-        (Align::None, _) => (sx, sy),
-        (_, true) => (sx.max(sy), sx.max(sy)),
-        (_, false) => (sx.min(sy), sx.min(sy)),
-    };
-    let left = match ratio.align {
-        Align::None | Align::XMinYMin | Align::XMinYMid | Align::XMinYMax => 0.0,
-        Align::XMidYMin | Align::XMidYMid | Align::XMidYMax => 0.5,
-        Align::XMaxYMin | Align::XMaxYMid | Align::XMaxYMax => 1.0,
-    };
-    let top = match ratio.align {
-        Align::None | Align::XMinYMin | Align::XMidYMin | Align::XMaxYMin => 0.0,
-        Align::XMinYMid | Align::XMidYMid | Align::XMaxYMid => 0.5,
-        Align::XMinYMax | Align::XMidYMax | Align::XMaxYMax => 1.0,
-    };
-    let corner = (
-        (w - view.w * sx) * left - view.x * sx,
-        (h - view.h * sy) * top - view.y * sy,
-    );
-    Affine::scaled((sx, sy), corner)
 }
 
 impl<'a> Reader<'a, '_> {
@@ -559,6 +540,10 @@ impl<'a> Reader<'a, '_> {
             if own.is_none() && !text.is_empty() {
                 *own = Some(text);
             }
+        }
+        if alt == Alt::default() {
+            alt.title = self.document.node(at).and_then(picture::words);
+            self.letters += alt.title.as_ref().map_or(0, String::len);
         }
         alt
     }
@@ -671,6 +656,7 @@ impl<'a> Reader<'a, '_> {
                 self.shape(at, &tag, &own, &label)
             }
             "text" => self.text(at, &own, &label),
+            "image" | "img" => self.picture(at, &own, &label),
             other => {
                 self.note(&label, foreign(other), true);
                 Vec::new()
@@ -804,7 +790,7 @@ fn rearmost(items: &mut [Item]) -> Option<&mut Shape> {
     items.iter_mut().find_map(|item| match &mut item.made {
         Made::Shape(shape) => (shape.fill.is_some() && shape.shadow.is_none()).then_some(&mut **shape),
         Made::Group(members) => rearmost(members),
-        Made::Text(_) => None,
+        Made::Text(_) | Made::Picture(_) => None,
     })
 }
 

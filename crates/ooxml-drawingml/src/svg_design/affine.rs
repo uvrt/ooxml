@@ -3,6 +3,7 @@
 
 use crate::freeform::Point;
 use std::str::FromStr;
+use svgtypes::{Align, AspectRatio, ViewBox};
 
 /// `x' = a x + c y + e`, `y' = b x + d y + f`.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -102,4 +103,30 @@ impl Affine {
         };
         Some(Turned { across, down, degrees })
     }
+}
+
+/// The map of `view` into a box `(w, h)` at the corner, as the `preserveAspectRatio` `ratio` says.
+pub(super) fn fitted(view: ViewBox, ratio: Option<&str>, (w, h): (f64, f64)) -> Affine {
+    let ratio = ratio.and_then(|r| AspectRatio::from_str(r).ok()).unwrap_or_default();
+    let (sx, sy) = (w / view.w, h / view.h);
+    let (sx, sy) = match (ratio.align, ratio.slice) {
+        (Align::None, _) => (sx, sy),
+        (_, true) => (sx.max(sy), sx.max(sy)),
+        (_, false) => (sx.min(sy), sx.min(sy)),
+    };
+    let left = match ratio.align {
+        Align::None | Align::XMinYMin | Align::XMinYMid | Align::XMinYMax => 0.0,
+        Align::XMidYMin | Align::XMidYMid | Align::XMidYMax => 0.5,
+        Align::XMaxYMin | Align::XMaxYMid | Align::XMaxYMax => 1.0,
+    };
+    let top = match ratio.align {
+        Align::None | Align::XMinYMin | Align::XMidYMin | Align::XMaxYMin => 0.0,
+        Align::XMinYMid | Align::XMidYMid | Align::XMaxYMid => 0.5,
+        Align::XMinYMax | Align::XMidYMax | Align::XMaxYMax => 1.0,
+    };
+    let corner = (
+        (w - view.w * sx) * left - view.x * sx,
+        (h - view.h * sy) * top - view.y * sy,
+    );
+    Affine::scaled((sx, sy), corner)
 }
