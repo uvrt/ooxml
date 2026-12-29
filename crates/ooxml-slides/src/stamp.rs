@@ -56,17 +56,20 @@ pub fn stamped_shape(root: &Element, shape: &Element, local: &str) -> Option<Ele
 }
 
 /// Whether `after`, put in the place of the stamped shape `before`, leaves its part's
-/// [`ShapeIndex`] as it was: one shape still (no group, whose members may differ), of the
-/// same stamp and `p:cNvPr@id`.
+/// [`ShapeIndex`] as it was: one shape still, of the same stamp and `p:cNvPr@id`, a group's
+/// members as they were.
 #[must_use]
 pub fn identity_kept(before: &Element, after: &Element) -> bool {
     let identity = |shape: &Element| {
         let properties = element_at(shape, &properties_place(shape)?)?;
         Some((stamp(properties)?.to_owned(), attr(properties, "id").map(str::to_owned)))
     };
-    local(before) != "grpSp"
-        && local(before) == local(after)
+    let own = |e: &&Arc<Element>| matches!(local(e), "nvGrpSpPr" | "grpSpPr");
+    let members =
+        |group: &Element| -> Vec<Arc<Element>> { group.child_elements().filter(|e| !own(e)).cloned().collect() };
+    local(before) == local(after)
         && identity(before).is_some_and(|had| identity(after) == Some(had))
+        && (local(before) != "grpSp" || members(before) == members(after))
 }
 
 /// The `p:cNvPr` of the shape at `path` (the addresses' index path) in `root`'s shape tree.

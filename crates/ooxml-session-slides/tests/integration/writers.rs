@@ -30,7 +30,7 @@
 //! versions come in by shape, the writers' steps on the slide's other shapes kept. Since
 //! CF-D2 PR3 both mixes spread over the tools that read by shape: text formatted or written as
 //! paragraphs, shapes moved or filled, restacked, aligned, grouped and ungrouped, tables'
-//! rows and cells changed, icons put in their cells (each let go with its row), and new shapes with
+//! rows and cells changed, icons put in their cells (each kept with its row), and new shapes with
 //! a paragraph or fitted to their text. Since
 //! CF-D3 the other editor also comments ([`comment_call`]: a thread on a slide or a shape, or
 //! a reply), and the writers reply as well as comment: both sides' comments merge by comment;
@@ -44,6 +44,8 @@ use crate::common::{session, DECK};
 use ooxml_opc::Package;
 use ooxml_session::{AnyVersion, CallContext, Caller, DocId, DocKind, RefreshFrom, Session};
 use ooxml_session_slides::DeckDoc;
+use ooxml_slides::reshape::shape_at;
+use ooxml_slides::table::table_of;
 use ooxml_slides::{Deck, Seen, ShapeIndex};
 use ooxml_xml::view::{attr, local};
 use ooxml_xml::Element;
@@ -319,10 +321,10 @@ fn shape_change(rng: &mut Rng, d: &str, target: &str) -> (&'static str, Value) {
     ("ppt_set_shape", serde_json::json!({"doc": d, "items": [item]}))
 }
 
-/// A table's rows, cells or sizes changed: a row inserted or deleted, its cells filled, its rows
-/// fitted; or an icon put in a cell of it.
+/// A table's rows, cells or sizes changed: a row inserted or deleted, its cells filled, a text that makes
+/// its row taller or less tall, its rows fitted; or an icon put in a cell of it.
 fn table_call(rng: &mut Rng, d: &str, table: &str) -> (&'static str, Value) {
-    let arguments = match rng.below(6) {
+    let arguments = match rng.below(8) {
         0 => serde_json::json!({"doc": d, "target": table, "action": "insert_row", "index": rng.below(2)}),
         2 => serde_json::json!({"doc": d, "target": table, "action": "delete_row", "index": rng.below(2)}),
         3 | 4 => {
@@ -330,6 +332,10 @@ fn table_call(rng: &mut Rng, d: &str, table: &str) -> (&'static str, Value) {
             return ("ppt_add_picture", serde_json::json!({"doc": d, "items": [icon]}));
         }
         1 => serde_json::json!({"doc": d, "target": table, "action": "format_cells", "fill": "accent2", "rows": [0]}),
+        5 | 6 => {
+            let cell = serde_json::json!({"row": rng.below(2), "col": 1, "text": "line\n".repeat(rng.below(4))});
+            serde_json::json!({"doc": d, "target": table, "action": "set_cells", "cells": [cell]})
+        }
         _ => serde_json::json!({"doc": d, "target": table, "action": "fit_rows"}),
     };
     ("ppt_edit_table", arguments)
@@ -954,6 +960,25 @@ fn an_own_undo_taken_out_comes_back_unless_what_it_changed_changed_since() {
     assert!(message.contains("cannot come back"), "{message}");
 }
 
+/// A writer's change of a table stays its own to take back after another writer added a layout: that
+/// lays out no slide otherwise.
+#[test]
+fn a_table_edit_is_undone_beside_a_layout_added_later() {
+    let shared = session();
+    let doc = shared.open(Arc::from(DECK), DocKind::Pptx, "deck.pptx").unwrap();
+    let d = doc.to_string();
+    let call = |writer: &str, name: &str, arguments: Value| {
+        let reply = Value::Object(shared.call(name, arguments, &context(writer)).to_json());
+        assert_eq!(reply["ok"], Value::Bool(true), "{name}: {reply}");
+    };
+    let cell = serde_json::json!([{"row": 1, "col": 1, "text": "Plan"}]);
+    let edit = serde_json::json!({"doc": d, "target": "256.5", "action": "set_cells", "cells": cell});
+    call("a", "ppt_edit_table", edit);
+    let layout = serde_json::json!({"doc": d, "action": "add_layout", "text": "Wide"});
+    call("b", "ppt_edit_master", layout);
+    call("a", "undo", serde_json::json!({"doc": d}));
+}
+
 #[test]
 fn writers_on_one_deck_equal_their_serial_order() {
     for seed in [31u64, 32] {
@@ -963,18 +988,38 @@ fn writers_on_one_deck_equal_their_serial_order() {
     }
 }
 
-/// Rows put in and taken out of one table while others put icons in its cells: an icon whose row
-/// goes beside it is let go, as when one follows the other.
+/// Rows put in, taken out and made taller in the tables of one slide while others put icons in their
+/// cells: an icon put in beside such an edit goes with its row or moves along, as when one follows the
+/// other. An edit that moves an icon looks at every shape of the slide, for the connectors glued to it; one
+/// of a table without icons does not, so each writer makes a table, whose first icon comes in beside. (It
+/// fails where the patch that ties an icon leaves out the table's key: `sheet_patch`.)
 #[test]
-fn writers_of_one_tables_rows_and_icons_equal_their_serial_order() {
-    let on_the_table = |_: &Session, doc: &DocId, rng: &mut Rng, _: &str, _: usize| {
-        let (name, arguments) = table_call(rng, &doc.to_string(), "256.5");
+fn writers_of_tables_rows_and_icons_equal_their_serial_order() {
+    let on_a_table = |session: &Session, doc: &DocId, rng: &mut Rng, _: &str, n: usize| {
+        let (d, place) = (
+            doc.to_string(),
+            serde_json::json!({"x": 20, "y": 20, "w": 200, "h": 60}),
+        );
+        if n == 0 {
+            let data = serde_json::json!([["", "one"], ["", "two"], ["", "three"]]);
+            let table = serde_json::json!({"doc": d, "slide": "s:256", "data": data, "box": place});
+            return Op("ppt_add_table".into(), table);
+        }
+        let head = session.snapshot(doc).unwrap();
+        let deck = Deck::read(head.package().clone()).unwrap();
+        let tree = head.package().tree(&deck.slide(256).unwrap().part).unwrap().unwrap();
+        let index = ShapeIndex::of_part(tree.root());
+        let tables = index.shapes().iter();
+        let tables = tables.filter(|s| shape_at(tree.root(), &s.path).and_then(table_of).is_some());
+        let tables: Vec<String> = tables.map(|s| format!("256.{}", s.local)).collect();
+        let table = &tables[rng.below(tables.len())];
+        let (name, arguments) = table_call(rng, &d, table);
         Op(name.into(), arguments)
     };
-    let all = (400..412u64).fold(Counts::default(), |all, seed| {
-        all.add(writers_calling(on_the_table, seed, 6, 8, 0))
+    let all = (400..416u64).fold(Counts::default(), |all, seed| {
+        all.add(writers_calling(on_a_table, seed, 6, 6, 0))
     });
-    assert!(all.committed > 200, "{}", all.committed);
+    assert!(all.committed > 300, "{}", all.committed);
 }
 
 /// Drawings that name one image put on one slide while others delete its shapes: the image's relationship
