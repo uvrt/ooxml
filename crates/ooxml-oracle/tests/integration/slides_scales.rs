@@ -91,7 +91,12 @@ fn values_are_styled_and_checked_by_a_scale_as_0_1_does() {
             .enumerate()
         {
             let at = format!("{name} step {index}");
-            let reply = call(&s, step["tool"].as_str().unwrap(), step["arguments"].clone());
+            let mut arguments = step["arguments"].clone();
+            if step["tool"] == "batch" {
+                // (0.1 answered every batch whole)
+                arguments["detail"] = json!("full");
+            }
+            let reply = call(&s, step["tool"].as_str().unwrap(), arguments);
             if name.contains("0.1 fails") {
                 let skipped = &reply["data"]["targets"][0]["skipped"];
                 assert_eq!(
