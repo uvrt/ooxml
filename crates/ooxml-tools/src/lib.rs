@@ -62,6 +62,7 @@ mod handlers;
 mod intent;
 pub use ooxml_base::keys;
 mod limits;
+mod named;
 pub mod news;
 mod not_supported;
 pub mod offered;
@@ -99,6 +100,7 @@ pub use handlers::{
 };
 pub use intent::Accepted;
 pub use limits::{BudgetSpan, ImageBudget, Limits};
+pub use named::{NameOr, Named};
 pub use not_supported::NOT_SUPPORTED;
 pub use ooxml_base::pyfmt::PyNumber;
 pub use ooxml_tools_derive::{ArgEnum, ToolArgs};

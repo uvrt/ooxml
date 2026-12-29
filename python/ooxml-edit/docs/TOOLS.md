@@ -168,8 +168,8 @@ none instead: every op is validated before any runs, and the first failing op ro
 and is named, with its valid options. An op may name any of the libraries' tools the toolbox has
 that is not marked `batchable=False`. An application's own tool cannot run inside a `batch` or a
 `read_batch`, registered with the libraries' (`Toolbox(TOOLS + [add_note])`) or not: its op is
-refused, saying to call it alone. Its ops' arguments are free-form objects, so `batch` is the one
-tool never sent strict: each op is validated by the dispatcher against its own tool's schema
+refused, saying to call it alone. Its ops' arguments are free-form objects, so `batch` is
+never sent strict: each op is validated by the dispatcher against its own tool's schema
 instead of by constrained decoding.
 
 *A deck's batch answers short* unless it is given `detail: "full"`, which gives the outcomes above, all of
@@ -585,6 +585,15 @@ definition within Claude's 24 optional arguments: `sentRequired` shows an argume
 that a call may leave out, `notSent` leaves one out of the definition that is still read
 (`ppt_set_shape`'s `target` beside `targets`), and `orText` names the argument a string given
 for an object is read as (`"shadow": "none"` as `{"color": "none"}`), with a line in the warnings.
+
+*Values named once.* A tool that is never sent strict (`Tool(strict=False)`) may take an object of
+free names whose values are all of one kind (`ppt_set_text`'s `styles`). The provider is sent a
+free-form object; the validation schema's `eachValue` says what each value must be, so a wrong
+field in one is refused by its path (`styles.head.colour`), with the fields there are. A list of
+`{"name": ..., ...}` is read by its names. `orObject` on the string that uses a name takes the
+value itself in the name's place, and `orNumeric` on a number a text that writes one (`"13"`).
+Such a tool keeps the order its properties are declared in: `styles` comes before the `items` that
+name them, so that a model settles them first. In Rust: `ooxml_tools::{Named, NameOr}`.
 
 **Blank points** (round 29). Values given by position take `null` for a blank point too
 (`values`, and `data`'s `values` for `add`; the validation schema's `orNull`, which the

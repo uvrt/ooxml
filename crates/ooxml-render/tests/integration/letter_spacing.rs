@@ -259,3 +259,17 @@ fn the_raster_draws_a_line_on_under_the_last_spacing() {
     // (upstream's anchor leaves the last one out)
     near(&end.lines, &[407.0]);
 }
+
+/// `no-room.json`, `soft_hyphen`: the hyphen a line ends in after a soft hyphen is drawn; elsewhere
+/// the soft hyphen is no hyphen.
+#[test]
+fn a_soft_hyphen_is_drawn_where_a_line_ends_after_it() {
+    let word = "Wide\u{ad}spread ".repeat(12);
+    let picture = svg(&body("l", vec![run(&word, 0.0)]));
+    let broken = picture.matches("Wide-").count();
+    assert!(broken > 0 && broken < 12, "{picture}");
+    assert!(
+        !picture.contains("-spread") && picture.contains("\u{ad}spread"),
+        "{picture}"
+    );
+}

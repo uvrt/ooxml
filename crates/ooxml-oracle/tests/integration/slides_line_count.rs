@@ -169,3 +169,38 @@ fn each_line_is_as_high_as_its_own_text() {
         assert!((down / PX - room).abs() < 0.01, "{}: {}", case["case"], down / PX);
     }
 }
+
+/// `no-room.json`, `soft_hyphen`: a line ends after a soft hyphen only where the hyphen fits, and is
+/// as wide with it as PowerPoint's.
+#[test]
+fn a_line_ends_after_a_soft_hyphen_where_its_hyphen_fits() {
+    let measure = measure();
+    let seen: Value = serde_json::from_str(include_str!("../../powerpoint/observations/no-room.json")).unwrap();
+    let mut drawn = 0;
+    for (face, case) in seen["soft_hyphen"].as_object().unwrap() {
+        let (head, hyphen) = (number(&case["head"]), number(&case["hyphen"]));
+        for (more, theirs) in case["more"].as_object().unwrap() {
+            let text = [("Delivery inter\u{ad}national", 20.0)];
+            let width = head + more.parse::<f64>().unwrap();
+            let column = laid(vec![paragraph(face, &text, 20.0, true)], width, "t", &measure);
+            let lines = column.lines.iter().map(|line| match &line.content {
+                LineContent::Text { segments, .. } => segments.iter().map(|s| s.text.as_str()).collect(),
+                LineContent::Blank => String::new(),
+            });
+            let theirs = theirs["lines"].as_array().unwrap().iter();
+            let theirs: Vec<&str> = theirs.map(|l| l.as_str().unwrap().trim_end()).collect();
+            assert_eq!(lines.collect::<Vec<_>>(), theirs, "{face} {more}");
+            let first = &column.lines[0];
+            assert_eq!(first.hyphen, theirs[0].ends_with('\u{ad}'), "{face} {more}");
+            if first.hyphen {
+                assert!(
+                    (first.width / PX - head - hyphen).abs() < 0.2,
+                    "{face}: {}",
+                    first.width / PX
+                );
+                drawn += 1;
+            }
+        }
+    }
+    assert_eq!(drawn, 10);
+}
