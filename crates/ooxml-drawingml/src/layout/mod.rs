@@ -1031,6 +1031,14 @@ impl Flow<'_> {
         spacing_px(props.space_after, natural)
     }
 
+    /// The heights a paragraph's lines count for in the text's height: `own`, or `natural` each.
+    fn counted(&self, natural: f64, own: &[f64]) -> Vec<f64> {
+        match self.rules.line_heights {
+            LineHeights::Paragraph => vec![natural; own.len()],
+            LineHeights::Own => own.to_vec(),
+        }
+    }
+
     fn wrapped(&mut self, (index, natural): (usize, f64), paragraph: &Paragraph, place: &Place, gap: f64) {
         let m = self.m;
         let sizes = self.sizes;
@@ -1047,10 +1055,7 @@ impl Flow<'_> {
             m,
         );
         let naturals = natural_heights(paragraph, &wrapped, sizes.default, sizes.scale, m);
-        self.heights.push(match self.rules.line_heights {
-            LineHeights::Paragraph => vec![natural; naturals.len()],
-            LineHeights::Own => naturals.clone(),
-        });
+        self.heights.push(self.counted(natural, &naturals));
         if self.rules.blank_paragraphs == BlankParagraphs::Text {
             if let Some(first) = wrapped.lines.first_mut().filter(|l| l.is_empty()) {
                 *first = first_line_whitespace(paragraph);
