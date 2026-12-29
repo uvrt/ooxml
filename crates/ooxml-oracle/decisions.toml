@@ -548,7 +548,7 @@ reason = "xlsx_set_cells' format given without a date is refused with the call t
 
 [[decision]]
 id = "set-text-already-so-2026-12-29"
-reason = "ppt_set_text says what it wrote: an item whose text (and frame) are there already is in neither changed nor the number of the summary, it is told as ppt_set_shape and ppt_format_text tell theirs (unchanged, by target; where all are so, their number in the summary alone), and gets no fit or row_changes; its slide is checked, since a text sent again may still run out of its box; a call of such items alone makes no version and no undo step. A plain text equal to the one there is such an item; a layout's text is still written, which marks it as a prompt. 0.1 listed every target; round 84, lane write, main's ruling"
+reason = "ppt_set_text says what it wrote: an item whose text (and frame) are there already is in neither changed nor the number of the summary, it is told as ppt_set_shape and ppt_format_text tell theirs (unchanged, by target; where all are so, their number in the summary alone), and gets no row_changes; its slide is checked and its fit told as before, since a text sent again may still run out of its box and is a way to measure it; a call of such items alone makes no version and no undo step. A plain text equal to the one there is such an item; a layout's text is still written, which marks it as a prompt. 0.1 listed every target; round 84, lane write, main's ruling"
 
 [[decision]]
 id = "shape-angles-2026-12-24"

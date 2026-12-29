@@ -193,11 +193,11 @@ fn a_shape_emptied_still_gets_its_fit() {
     );
 }
 
-/// 0.1 stamped the shape all the same (decision set-text-already-so-2026-12-29); it needs no fit.
+/// 0.1 stamped the shape all the same (decision set-text-already-so-2026-12-29); its fit is told as before.
 #[test]
 fn the_same_text_writes_nothing() {
     let (out, parts) = run(&[made("256.2", "md-pptx サンプル")], true);
-    assert_eq!((&out["fits"], parts.len()), (&json!({}), 0), "{out}");
+    assert_eq!((&out["fits"]["256.2"]["fits"], parts.len()), (&json!(true), 0), "{out}");
     let (_, parts) = run(&[made("256.2", "md-pptx")], false);
     assert!(
         xml(&parts[0].1).contains(r#"val="2"/></a:ext>"#),

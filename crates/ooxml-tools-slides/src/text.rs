@@ -702,9 +702,10 @@ impl DeckEdit for SetTextEdit<'_> {
             let changed = wrote.note(&mut judged, &item.target, kept);
             told.extend(wrote.told.into_iter().map(|t| (address.clone(), t)));
             match item.cell {
-                _ if !changed => {}
-                Some(cell) => cells_written.push((found, cell)),
+                // (also of a text that was there: to send it again is a way to measure it)
                 None => fitted.push(&item.shape),
+                Some(cell) if changed => cells_written.push((found, cell)),
+                Some(_) => {}
             }
         }
         let written: Vec<(&Found, (usize, usize))> = cells_written.iter().map(|(f, c)| (f, *c)).collect();

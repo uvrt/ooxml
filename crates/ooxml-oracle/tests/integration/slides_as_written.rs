@@ -201,7 +201,7 @@ fn an_item_sent_back_writes_nothing() {
     assert!(saved == save(&s), "the deck is as it was");
 }
 
-/// The reply says what was written: nothing, or which items were so already; those get no fit.
+/// The reply says what was written: nothing, or which items were so already; those have changed no row.
 #[test]
 fn items_that_are_so_already_are_said_to_be() {
     let s = session(DECK);
