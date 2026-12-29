@@ -63,7 +63,10 @@ const FILLED: [&str; 5] = ["7 of 9 vans", "On time", "No open keys", "Gate 1", "
 fn labels_do_not_make_a_filled_copy_unfilled() {
     // (twenty of its twenty-five texts are the first slide's)
     let found = told(vec![labelled(256, FIRST), labelled(257, FILLED)]);
-    let column = |n: usize, text: &str| json!([format!("256.7/col{n}"), [text; 4].join(" | ") + " |…"]);
+    let column = |n: usize, text: &str| {
+        let shown = [text; 4].join(" | ") + " |…";
+        json!([format!("256.7/col{n}"), shown])
+    };
     let want = json!([
         column(0, "Van"),
         column(1, "Road"),

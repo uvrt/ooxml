@@ -257,7 +257,8 @@ fn a_long_answer_comes_in_pages_that_fit_the_reply() {
     let want: Vec<String> = (0..24)
         .map(|n| format!("Point {n} of the north depot review"))
         .collect();
-    assert_eq!((json!(said), pages), (json!(want), 3));
+    // (all 25 would pass the limit: ten on the first page, and the others fit on one)
+    assert_eq!((json!(said), pages), (json!(want), 2));
     assert!(told.iter().all(|entry| entry["at"].as_array().unwrap().len() == 10));
 }
 
