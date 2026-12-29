@@ -7,9 +7,9 @@ use ooxml_slides_layout::checks::{Overlap, Problem};
 use serde_json::{Map, Value};
 
 /// The texts one form runs through that are told one by one; more are one entry.
-const EACH: usize = 3;
+pub(super) const EACH: usize = 3;
 /// The most texts such an entry lists; `more` counts the rest.
-const LISTED: usize = 12;
+pub(super) const LISTED: usize = 12;
 
 /// A form that runs through more than [`EACH`] texts.
 struct Many<'p> {

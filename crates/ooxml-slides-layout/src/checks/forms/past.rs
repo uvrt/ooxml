@@ -25,7 +25,7 @@ const PALE: f64 = 1.03;
 /// How much longer one side of a panel is than the other, from the middle of a text set about its own.
 const MIDDLE: f64 = 1.25;
 /// The part of the slide's width and height a panel takes that is the slide's own ground.
-const GROUND: f64 = 0.9;
+pub(super) const GROUND: f64 = 0.9;
 
 /// Whether a text whose first line runs from `a` to `b` is set as the own text of the panel `rings`:
 /// it begins (at `start`) in the half it is set from, or about the middle where it is centred.

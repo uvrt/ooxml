@@ -12,7 +12,7 @@ const PIECES: u32 = 8;
 type Point = (f64, f64);
 
 /// What an element covers of its frame, EMU.
-pub(super) struct Outline {
+pub(crate) struct Outline {
     /// Its box: left, top, right, bottom.
     bounds: (f64, f64, f64, f64),
     form: Form,
