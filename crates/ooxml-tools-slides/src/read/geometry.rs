@@ -5,8 +5,9 @@
 //! `fit_tables`), its fill and outline (the colour as written with the colour it resolves to), its gradient,
 //! shadow and soft edge (`effects`),
 //! its text's sizes, weight and colours and its symbols (`symbols`), its connections, its picture's pixels
-//! and its table's cells, and the table's cell it is tied to ([`tied_to`]); a freeform's outline as the path data `ppt_add_shape` takes
-//! ([`outline`]), in the points of its `box`; a preset's stated adjustments ([`adjusted`]).
+//! and its table's cells, and where its rows and columns are ([`grid`]), and the table's cell it is tied
+//! to ([`tied_to`]); a freeform's outline as the path data `ppt_add_shape` takes ([`outline`]), in the
+//! points of its `box`; a preset's stated adjustments ([`adjusted`]).
 //!
 //! What a shape looks like is the resolver's (`SheetContext`): the kind of fill drawn, the
 //! colour drawn and the colour as stated where the resolver chose it (`FillSource`), the
@@ -33,13 +34,18 @@ use ooxml_drawingml::resolve::Resolved;
 use ooxml_drawingml::source::Fill;
 use ooxml_schema::a::ShapeProperties;
 use ooxml_slides::cell_bond::CellBond;
-use ooxml_slides::{Deck, SlidesError};
+use ooxml_slides::Deck;
+use ooxml_slides_layout::resolve::geometry::Placement;
 use ooxml_slides_layout::text::ResolvedBody;
-use ooxml_slides_layout::{fit_tables, resolve_slide, Element as Resolution, FillSource, Kind, SheetContext};
+use ooxml_slides_layout::{Element as Resolution, FillSource, Kind, SheetContext};
 use ooxml_xml::view::{attr, child, children, elements, local};
 use ooxml_xml::Element;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
+
+mod grid;
+pub(crate) use grid::table_grid;
+use grid::{grids, Grid};
 
 /// The fills a shape's properties may state, as 0.1's `FILL_TAGS`.
 const FILLS: [&str; 6] = ["noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"];
@@ -96,13 +102,7 @@ pub(crate) fn entries(
                 ids: &ids,
                 drawing,
             };
-            let mut entry = at.entry(
-                shape,
-                members,
-                resolved.as_ref(),
-                grids.get(&shape.path).copied(),
-                templates,
-            );
+            let mut entry = at.entry(shape, members, resolved.as_ref(), grids.get(&shape.path), templates);
             entry.insert("z".into(), Value::from(z));
             if let Some(g) = group {
                 entry.insert("group".into(), Value::from(format!("{prefix}.{g}")));
@@ -251,64 +251,6 @@ fn raw_id<'t>(shape: &Shape<'t>) -> Option<&'t str> {
     info(shape).and_then(|i| attr(i, "id"))
 }
 
-/// The drawn grid of the table at `path` on the sheet `part` (its columns' widths and its rows'
-/// heights, as [`entries`] gives a table's drawn box: what `Placement::drawn_bounds` takes);
-/// `None` for any other shape. An edit's drawn boxes (`ppt_arrange`) read it.
-///
-/// # Errors
-/// The package's error for a part it cannot read.
-pub(crate) fn table_grid(
-    deck: &Deck,
-    part: &str,
-    path: &[usize],
-    measuring: Measuring<'_>,
-) -> Result<Option<(f64, f64)>, SlidesError> {
-    let sheet = Sheet::of(deck, part)?;
-    let mut shapes = Vec::new();
-    walk(sheet.members(), None, &mut shapes);
-    shapes.retain(|(s, _, _)| s.path == path && table_of(s).is_some());
-    if shapes.is_empty() {
-        return Ok(None);
-    }
-    Ok(grids(deck, part, &shapes, measuring)?.remove(path))
-}
-
-/// Each table's drawn grid on a sheet, by its path: its columns' widths and its rows'
-/// heights, each grown to fit its text on a slide (`fit_tables`), as stored elsewhere.
-fn grids(
-    deck: &Deck,
-    part: &str,
-    shapes: &[Walked<'_>],
-    measuring: Measuring<'_>,
-) -> Result<HashMap<Vec<usize>, (f64, f64)>, SlidesError> {
-    let mut out = HashMap::new();
-    let tables: Vec<(&Shape<'_>, &Element)> = shapes.iter().filter_map(|(s, _, _)| Some((s, table_of(s)?))).collect();
-    if tables.is_empty() {
-        return Ok(out);
-    }
-    let mut fitted: HashMap<Vec<usize>, f64> = HashMap::new();
-    if let Some(entry) = deck.slides().iter().find(|e| e.part == part) {
-        if let Some(slide) = resolve_slide(deck, measuring.office, entry)? {
-            let measure = measuring.measure(deck);
-            let fitting = measuring.fitting(deck, entry, &measure);
-            for table in fit_tables(&fitting, &slide) {
-                fitted.insert(table.path.clone(), table.height());
-            }
-        }
-    }
-    for (shape, table) in tables {
-        let number = |e: &Element, name: &str| attr(e, name).and_then(py_int).unwrap_or(0);
-        let width: i64 = child(table, "tblGrid")
-            .map(|g| children(g, "gridCol").map(|c| number(c, "w")).sum())
-            .unwrap_or(0);
-        let stored: i64 = children(table, "tr").map(|r| number(r, "h")).sum();
-        #[allow(clippy::cast_precision_loss, reason = "a deck's EMU are far below 2^52")]
-        let grid = (width as f64, fitted.get(&shape.path).copied().unwrap_or(stored as f64));
-        out.insert(shape.path.clone(), grid);
-    }
-    Ok(out)
-}
-
 fn table_of<'t>(shape: &Shape<'t>) -> Option<&'t Element> {
     child(shape.element, "graphic")
         .and_then(|g| child(g, "graphicData"))
@@ -336,7 +278,7 @@ impl At<'_, '_> {
         shape: &Shape<'_>,
         members: &[Option<String>],
         resolved: Option<&Resolution>,
-        grid: Option<(f64, f64)>,
+        grid: Option<&Grid>,
         templates: bool,
     ) -> Map<String, Value> {
         let mut data = Map::new();
@@ -348,10 +290,9 @@ impl At<'_, '_> {
         self.said(shape, &mut data);
         let bounds = shape.bounds(inherited_frame(shape, resolved));
         data.insert("box".into(), box_pt(bounds));
-        let drawn = self
-            .context
-            .and_then(|c| c.placement(&shape.path))
-            .and_then(|p| p.drawn_bounds(grid))
+        let placement = self.context.and_then(|c| c.placement(&shape.path));
+        let drawn = (placement.as_ref())
+            .and_then(|p| p.drawn_bounds(grid.map(Grid::size)))
             .map(|(x, y, w, h)| (whole(x), whole(y), whole(w), whole(h)));
         if let (Some(drawn), Some(bounds)) = (drawn, bounds) {
             if drawn != bounds {
@@ -409,7 +350,7 @@ impl At<'_, '_> {
                     data.insert("image".into(), image);
                 }
             }
-            "graphicFrame" => self.frame(shape, &mut data),
+            "graphicFrame" => self.frame(shape, grid.zip(placement.as_ref()), &mut data),
             _ => {}
         }
         if let Some(resolved) = resolved {
@@ -672,14 +613,17 @@ impl At<'_, '_> {
         (!out.is_empty()).then_some(Value::Object(out))
     }
 
-    /// A graphic frame's table (its size, its cells' fills and text colours as written), chart
-    /// or SmartArt.
-    fn frame(&self, shape: &Shape<'_>, data: &mut Map<String, Value>) {
+    /// A graphic frame's table (its size, where its rows and columns are, its cells' fills and text colours
+    /// as written), chart or SmartArt.
+    fn frame(&self, shape: &Shape<'_>, grid: Option<(&Grid, &Placement)>, data: &mut Map<String, Value>) {
         let graphic = child(shape.element, "graphic").and_then(|g| child(g, "graphicData"));
         if let Some(table) = graphic.and_then(|d| child(d, "tbl")) {
             let rows: Vec<&Element> = children(table, "tr").collect();
             let columns = child(table, "tblGrid").map_or(0, |g| children(g, "gridCol").count());
             data.insert("table".into(), json!({"rows": rows.len(), "columns": columns}));
+            if let Some((grid, placement)) = grid {
+                grid.places_into(placement, data);
+            }
             let mut fills: Vec<(String, Vec<Value>)> = Vec::new();
             let mut texts: Vec<(String, Vec<Value>)> = Vec::new();
             let add = |into: &mut Vec<(String, Vec<Value>)>, key: String, at: &str| match into
