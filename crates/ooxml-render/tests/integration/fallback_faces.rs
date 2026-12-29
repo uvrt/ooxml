@@ -102,3 +102,15 @@ fn a_line_that_lacks_nothing_or_runs_right_to_left_is_one_span() {
         assert_eq!(found[0].1, "Open Sans");
     }
 }
+
+/// PowerPoint draws the face's own hyphen for a no-break one (`powerpoint/observations/no-room.json`):
+/// so does the drawing, in the run's span. A word joiner takes no room of the line.
+#[test]
+fn a_no_break_hyphen_is_drawn_as_the_hyphen() {
+    let measure = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
+    let found = spans(&svg("non\u{2011}stop", "l", &measure));
+    assert_eq!(found, spans(&svg("non-stop", "l", &measure)));
+    assert_eq!(found[0].2, "non-stop");
+    let starts = |text: &str| spans(&svg(text, "ctr", &measure))[0].0;
+    assert_eq!(starts("0\u{2060}–\u{2060}3"), starts("0–3"));
+}

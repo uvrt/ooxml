@@ -15,7 +15,7 @@
 use super::chart_labels::ChartLabels;
 use super::Measuring;
 use crate::call::SmallPictures;
-use crate::check::contrast::{symbols, Contrast, Found, Scope, Shown, Weigher, CHARTED};
+use crate::check::contrast::{others_note, symbols, Contrast, Found, Scope, Shown, Weigher, CHARTED};
 use crate::minimum::MinContrast;
 use crate::read::outline::{related, REL};
 use ooxml_base::pyfmt::fixed6_trimmed;
@@ -252,9 +252,10 @@ impl<'a> Told<'a> {
         let MinContrast { text, large } = self.asked.minimum;
         let charted = self.low.0.iter().any(|(_, c, _)| c.scope.is_some());
         let graphics = symbols::note(self.low.0.iter().map(|(_, c, _)| c), self.asked.minimum);
+        let others = others_note(self.low.0.iter().map(|(_, c, _)| c));
         let note = || {
             format!(
-                "contrast: text this call left hard to read, lowest first: the ratio of its colour to what is behind it (over) is below the application's {}:1 ({}:1 for 18 pt, or 14 pt bold). Change the text's colour, or its shape's fill; more: others alike{}{graphics}",
+                "contrast: text this call left hard to read, lowest first: the ratio of its colour to what is behind it (over) is below the application's {}:1 ({}:1 for 18 pt, or 14 pt bold). Change the text's colour, or its shape's fill; more: others alike{others}{}{graphics}",
                 fixed6_trimmed(text),
                 fixed6_trimmed(large),
                 if charted { CHARTED } else { "" }

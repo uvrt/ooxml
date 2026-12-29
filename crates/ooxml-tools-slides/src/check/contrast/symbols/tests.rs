@@ -188,3 +188,25 @@ fn what_stands_for_a_letter_or_in_a_word_s_run_is_text() {
     assert_eq!(kind("\u{F061}", "Calibri", Some("Symbol")), Reads::Words);
     assert_eq!(kind("😀 🇳🇱", "Calibri", None), Reads::Emoji);
 }
+
+/// The worst colour of a text is told, and how many more there are: mended one at a time, each
+/// would be met only in the next answer.
+#[test]
+fn a_text_tells_how_many_more_of_its_colours_are_too_low() {
+    let three = [
+        words("Quay ", "000000"),
+        words("north ", ORANGE),
+        words("opens ", PALE),
+        words("late ", ORANGE),
+        words("again", PALE),
+    ];
+    let found = told(&boxes(&[three.concat(), words("One pale line", PALE)]), 4.5);
+    assert_eq!(each(&found, "color"), [json!("#C8C8C8"), json!("#C8C8C8")], "{found:?}");
+    assert_eq!(each(&found, "other_colors"), [json!(1), Value::Null]);
+    assert!(found["contrast_note"].as_str().unwrap().contains("; other_colors: "));
+    // a symbol has an entry of its own, and black reads
+    let marked = [mark(SQUARE, ORANGE), words(" Quay", PALE), words(" north", "000000")].concat();
+    let found = told(&boxes(&[marked]), 4.5);
+    assert_eq!(each(&found, "other_colors"), [Value::Null, Value::Null], "{found:?}");
+    assert!(!found["contrast_note"].as_str().unwrap().contains("other_colors"));
+}
