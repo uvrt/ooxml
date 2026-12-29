@@ -13,9 +13,11 @@ row 0. A slide is laid under its picture by the magenta marks at two corners.
 
 from __future__ import annotations
 
+import io
 import json
 import shutil
 import sys
+import zipfile
 from datetime import date
 from pathlib import Path
 
@@ -26,13 +28,21 @@ import table_insert_probe as ti  # noqa: E402
 
 EMU, W, H, LEFT, TOP = 12700, 110, 44, 70, 200
 STYLES = {False: "{2D5ABB26-0587-4C30-8999-92F81FD0307C}", True: "{5940675A-B579-460E-94D1-54222C63F5DA}"}
+#: The deck's own style of the header cases: 1.5 pt blue between all cells, 4 pt red behind a header row or column.
+LINE = '<a:{0}><a:ln w="{1}"><a:solidFill><a:srgbClr val="{2}"/></a:solidFill></a:ln></a:{0}>'
+OWN = "{11111111-2222-4333-8444-555555555555}"
+OWN_STYLE = (f'<a:tblStyle styleId="{OWN}" styleName="Ruled header"><a:wholeTbl><a:tcTxStyle/><a:tcStyle><a:tcBdr>'
+             + "".join(f"<a:{side}><a:ln><a:noFill/></a:ln></a:{side}>" for side in ("left", "right", "top", "bottom"))
+             + LINE.format("insideH", 19050, "0000C0") + LINE.format("insideV", 19050, "0000C0") + "</a:tcBdr></a:tcStyle></a:wholeTbl>"
+             + "<a:firstCol><a:tcTxStyle/><a:tcStyle><a:tcBdr>" + LINE.format("right", 50800, "C00000") + "</a:tcBdr></a:tcStyle></a:firstCol>"
+             + "<a:firstRow><a:tcTxStyle/><a:tcStyle><a:tcBdr>" + LINE.format("bottom", 50800, "C00000") + "</a:tcBdr></a:tcStyle></a:firstRow></a:tblStyle>")
 INKS = {"C00000": "red", "0000C0": "blue", "008000": "green", "000000": "black"}
 RED, BLUE, GREEN, NONE, THIN = (4, "C00000"), (4, "0000C0"), (4, "008000"), (1, "none"), 1.5
 MARKS = ((30, 185), (900, 345))
 CASES: dict[str, dict] = {}
 
 
-def case(name: str, states: dict, merges: tuple = (), grid: bool = False) -> None:
+def case(name: str, states: dict, merges: tuple = (), grid: bool | str = False) -> None:
     CASES[name] = {"states": states, "merges": list(merges), "grid": grid}
 
 
@@ -85,6 +95,9 @@ for axis in "rc":  # an edge between rows, then the same between columns
     first(f"m7{axis}", (0, 0, far, RED), (0, 1, far, BLUE), (1, 0, near, GREEN), merges=(at(0, 1) + at(0, 2), at(1, 0) + at(1, 2)))
     case(f"g1{axis}", {**along(0, far, (4, None)), **along(1, near, (4, None))}, grid=True)
     case(f"g2{axis}", along(0, far, (4, None)), grid=True)
+    header = "firstRow" if axis == "r" else "firstCol"  # the style's own lines: a header, plain and merged
+    case(f"h1{axis}", {}, grid=header)
+    case(f"h2{axis}", {}, wide[0], grid=header)
 for n, line in enumerate(((0, "C00000"), (0, None), (0, "none"), (4, None)), 1):  # a width of 0, a line without a fill
     case(f"e{n}", {((0, c), "bottom"): line for c in range(3)} | {((1, c), "top"): line for c in range(3)})
 
@@ -111,9 +124,11 @@ def table(said: dict) -> str:
                      f"<a:tcPr>{lines}</a:tcPr></a:tc>")
         rows += "</a:tr>"
     grid = f'<a:gridCol w="{W * EMU}"/>' * 3
+    header = said["grid"] if isinstance(said["grid"], str) else None
+    flags, style = (f' {header}="1"', OWN) if header else ("", STYLES[said["grid"]])
     return ('<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="2" name="Table 1"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>'
             f'<p:xfrm><a:off x="{LEFT * EMU}" y="{TOP * EMU}"/><a:ext cx="{3 * W * EMU}" cy="{3 * H * EMU}"/></p:xfrm><a:graphic>'
-            f'<a:graphicData uri="{ti.TABLE_URI}"><a:tbl><a:tblPr><a:tableStyleId>{STYLES[said["grid"]]}</a:tableStyleId></a:tblPr>'
+            f'<a:graphicData uri="{ti.TABLE_URI}"><a:tbl><a:tblPr{flags}><a:tableStyleId>{style}</a:tableStyleId></a:tblPr>'
             f"<a:tblGrid>{grid}</a:tblGrid>{rows}</a:tbl></a:graphicData></a:graphic></p:graphicFrame>")
 
 
@@ -125,8 +140,18 @@ def mark(n: int) -> str:
 
 
 def deck(name: str) -> bytes:
-    """``sample.pptx`` with the case's table on slide 1."""
-    return ti.deck(ti.EMPTY_SLIDE.replace("<p:grpSpPr/>", "<p:grpSpPr/>" + table(CASES[name]) + mark(0) + mark(1)))
+    """``sample.pptx`` with the case's table on slide 1, and the header cases' style."""
+    made = ti.deck(ti.EMPTY_SLIDE.replace("<p:grpSpPr/>", "<p:grpSpPr/>" + table(CASES[name]) + mark(0) + mark(1)))
+    if not isinstance(CASES[name]["grid"], str):
+        return made
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(made)) as src, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as new:
+        for item in src.infolist():
+            data = src.read(item)
+            if item.filename == "ppt/tableStyles.xml":
+                data = data.replace(b'"/>', f'">{OWN_STYLE}</a:tblStyleLst>'.encode())
+            new.writestr(item, data)
+    return out.getvalue()
 
 
 #: Shows slide 1 in a window that holds all of it, whatever this session opened before closed.
@@ -219,8 +244,9 @@ def observation(source: Path) -> dict:
     cases = {name: {"merges": CASES[name]["merges"], "grid": CASES[name]["grid"], "states": said(CASES[name]["states"]), "drawn": drawn(slide_in(source / f"{name}.png"))}
              for name in CASES}
     return {"_about": " ".join(__doc__.split("\n\n    python")[0].split()) + " states: row, column, side, points, colour; drawn: axis, line, "
-            "the column (row) beside it, colour, points on screen. Generated by probes/table_lines_probe.py.",
-            "decision": "table-lines-2026-12-29", "powerpoint": "16.106", "date": str(date.today()), "cases": cases}
+            "the column (row) beside it, colour, points on screen. grid: the table's style, one without lines, one with a black grid, or own_style with that header on. "
+            "Generated by probes/table_lines_probe.py.",
+            "decision": "table-lines-2026-12-29", "powerpoint": "16.106", "date": str(date.today()), "own_style": OWN_STYLE, "cases": cases}
 
 
 def main() -> int:

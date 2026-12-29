@@ -127,7 +127,8 @@ ooxml-tools-word = { path = "crates/ooxml-tools-word" }
 ooxml-store = { path = "crates/ooxml-store" }
 ooxml-session = { path = "crates/ooxml-session" }
 ooxml-session-word = { path = "crates/ooxml-session-word" }
-ooxml-host = { path = "crates/ooxml-host" }
+# Without its default features: a member names the formats it holds (ooxml-host's Cargo.toml).
+ooxml-host = { path = "crates/ooxml-host", default-features = false }
 ooxml-python-session = { path = "crates/ooxml-python-session" }
 ooxml-data = { path = "crates/ooxml-data" }
 ooxml-tools-data = { path = "crates/ooxml-tools-data" }
@@ -237,4 +238,19 @@ debug = 0
 [profile.release]
 opt-level = 3
 debug = false
+codegen-units = 4
+
+# An optimised build that is made again and again while its code changes: a program or the Python
+# module run over many files (README.md, "Building one format").  Our own crates are compiled
+# lightly and incrementally; the dependencies, which are compiled once and do most of a drawing's
+# work, as in a release.  No speed is measured with it.
+[profile.lane]
+inherits = "release"
+opt-level = 1
+# Small units: an edit builds again only the units it touches, and in a big crate one of 16 is large.
+codegen-units = 256
+incremental = true
+
+[profile.lane.package."*"]
+opt-level = 3
 codegen-units = 4

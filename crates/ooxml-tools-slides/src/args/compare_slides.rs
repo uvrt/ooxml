@@ -1,5 +1,5 @@
 //! Owns: `ppt_compare_slides`'s definition (pptx-agent 0.1.27's, its reference's slide by $ref too:
-//! decision equal-differences-once-2026-12-26).
+//! decision equal-differences-once-2026-12-26; its texts alone: old-texts-of-copies-2026-12-29).
 //!
 //! Must not: hold a handler.
 
@@ -31,6 +31,8 @@ pub struct CompareSlides {
     pub slides: Vec<IntOrStr<1>>,
     /// Expected values: fixes go toward it.
     pub reference: Option<CompareSlidesReference>,
+    /// Compare only the texts. Default reference: the slide the others were made from.
+    pub texts: Option<bool>,
     /// next_cursor of the previous page.
     pub cursor: Option<String>,
 }

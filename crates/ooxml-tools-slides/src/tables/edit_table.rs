@@ -381,8 +381,6 @@ impl EditTableEdit<'_> {
             }
             EditTableAction::DeleteRow => {
                 let at = index(*need(self.args.action, "index", self.args.index.as_ref())?);
-                // (an icon put in it beside the edit: `shapes::bonded`)
-                working.reads_members(&self.found.part);
                 self.structure(working, |table| structure::delete_row(table, &address, at))?;
                 self.frame_to_rows(working)?;
                 Acted::new(after_rows(record, at, -1), Some(Moved::RowOut(at)), Vec::new())
@@ -396,7 +394,6 @@ impl EditTableEdit<'_> {
             }
             EditTableAction::DeleteColumn => {
                 let at = index(*need(self.args.action, "index", self.args.index.as_ref())?);
-                working.reads_members(&self.found.part);
                 let width = self.structure(working, |table| structure::delete_column(table, &address, at))?;
                 self.grow_frame(working, -width)?;
                 Acted::new(after_column_delete(record, at), Some(Moved::ColumnOut(at)), Vec::new())
@@ -830,10 +827,12 @@ impl EditTableEdit<'_> {
                 written.push((row, column));
             }
         }
+        let said = table.said();
         table.finish(working)?;
         let (need_rows, need_columns) = block.size;
         let mut acted = Acted::new(Some(block.record.clone()), Some(Moved::None), written.clone());
         acted.written = written;
+        acted.warnings.extend(said);
         if top + need_rows < rows || need_columns < columns {
             acted.warnings.push(format!(
                 "from filled rows {top}-{}, columns 0-{} of a {rows}x{columns} table; the other cells keep their text",
@@ -888,6 +887,7 @@ impl EditTableEdit<'_> {
             changed.push(Value::from(format!("{address}/cell{},{}", at.0, at.1)));
             written.push(at);
         }
+        notes.extend(table.said());
         table.finish(working)?;
         Ok(written)
     }

@@ -4,9 +4,8 @@
 //! (`stories` body, the default, narrowed by `slides`), the layouts', the masters' or all;
 //! refused when there are none (naming the layouts or masters that have it, where the call
 //! leaves them out) or, expecting one, several (each block listed with its context); each
-//! block's new text written into its shape, table cell or speaker notes as `ppt_set_text`
-//! writes it ([`super::write_text`], [`super::write_cell_text`], [`super::write_notes`]), as
-//! one step; values written by reference into `replace` kept on each shape where they land,
+//! block's matches replaced in its shape, table cell or speaker notes ([`super::rewrite`]:
+//! each in the format of its first character, every other character as it was), as one step; values written by reference into `replace` kept on each shape where they land,
 //! a shape's kept values followed (`super::facts`), and a table's source record dropping the
 //! columns written; the reply as 0.1's (`count`, the blocks changed, a
 //! warning when nothing matched here but a layout or master has it).
@@ -19,7 +18,8 @@
 
 use super::cells::cell_step;
 use super::facts::{forget_cells, replaced_at, Spot};
-use super::{notes_text, resolve, text_address, write_cell_text, write_notes, write_text, Found};
+use super::holder::Place;
+use super::{notes_made, notes_text, resolve, rewrite, text_address, told, Found};
 use crate::call::DeckCall;
 use crate::edit::{DeckEdit, Working};
 use crate::read::find_text::{context, literal_matches};
@@ -28,6 +28,7 @@ use crate::read::outline::{text_blocks, Scope, TextBlock};
 use crate::read::read_slides::slide_numbers;
 use crate::smartart::set_node_text;
 use ooxml_base::pyfmt::repr_str;
+use ooxml_drawingml::text_edit::{NewText, Replacement};
 use ooxml_slides::new_parts::default_language;
 use ooxml_slides::Deck;
 use ooxml_tools::pyre::PyRegex;
@@ -139,28 +140,35 @@ impl Pattern {
         })
     }
 
-    /// `text` with every match replaced by `replace` (a regular expression's template
-    /// expanded per match, as `re.sub`; the text's own, as `str.replace`).
-    fn replaced(&self, args: &ReplaceText, text: &str) -> Result<String, ToolError> {
-        match self {
-            Pattern::Literal(_) => Ok(text.replace(&args.find, &args.replace)),
-            Pattern::Regex(regex) => {
-                let found = regex
-                    .find_expanded(text, &args.replace)
-                    .map_err(|why| regex_refusal(args, &why.why, "replace"))?;
-                let chars: Vec<char> = text.chars().collect();
-                let mut out = String::new();
-                let mut at = 0;
-                for (start, end, with) in found {
-                    out.extend(chars.get(at..start).unwrap_or_default());
-                    out.push_str(&with);
-                    at = end;
-                }
-                out.extend(chars.get(at..).unwrap_or_default());
-                Ok(out)
+    /// Every match in `text`, in characters, and what `replace` puts there (a regular expression's
+    /// template expanded per match, as `re.sub`; a text's own, as `str.replace`).
+    fn edits(&self, args: &ReplaceText, text: &str) -> Result<Vec<Replacement>, ToolError> {
+        let found: Vec<(usize, usize, String)> = match self {
+            Pattern::Literal(_) => {
+                let matches = self.matches(args, text)?.into_iter();
+                matches.map(|(start, end)| (start, end, args.replace.clone())).collect()
             }
-        }
+            Pattern::Regex(regex) => regex
+                .find_expanded(text, &args.replace)
+                .map_err(|why| regex_refusal(args, &why.why, "replace"))?,
+        };
+        let edit = |(start, end, with)| Replacement { at: start..end, with };
+        Ok(found.into_iter().map(edit).collect())
     }
+}
+
+/// `text` with `edits` made.
+fn edited(text: &str, edits: &[Replacement]) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::new();
+    let mut at = 0;
+    for edit in edits {
+        out.extend(chars.get(at..edit.at.start).unwrap_or_default());
+        out.push_str(&edit.with);
+        at = edit.at.end;
+    }
+    out.extend(chars.get(at..).unwrap_or_default());
+    out
 }
 
 /// The edit: the matches found on the version it runs on, each block holding one rewritten.
@@ -174,9 +182,14 @@ struct ReplaceEdit<'a> {
     written: &'a [&'a Written],
 }
 
-/// A block rewritten: where, its new text, and the values written by reference in it (each
-/// with its offset there).
-type Rewrite<'w> = (Target, String, Vec<(usize, &'w Written)>);
+/// A block rewritten: where, its matches replaced, its text then, and the values written by reference
+/// in it (each with its offset there).
+struct Rewrite<'w> {
+    target: Target,
+    edits: Vec<Replacement>,
+    text: String,
+    placed: Vec<(usize, &'w Written)>,
+}
 
 /// Where a match's block is written.
 enum Target {
@@ -239,11 +252,13 @@ impl DeckEdit for ReplaceEdit<'_> {
                     .flat_map(|start| self.written.iter().map(move |w| (start + w.start, *w)))
                     .collect()
             };
-            targets.push((
-                target_of(&deck, block)?,
-                self.pattern.replaced(args, &block.text)?,
+            let edits = self.pattern.edits(args, &block.text)?;
+            targets.push(Rewrite {
+                target: target_of(&deck, block)?,
+                text: edited(&block.text, &edits),
+                edits,
                 placed,
-            ));
+            });
         }
         let mut warnings = write_targets(working, &targets, self.language)?;
         if count == 0 {
@@ -275,37 +290,39 @@ impl DeckEdit for ReplaceEdit<'_> {
 fn write_targets(working: &mut Working, targets: &[Rewrite<'_>], language: &str) -> Result<Vec<String>, ToolError> {
     let mut cells = Vec::new();
     let mut warnings = Vec::new();
-    for (target, text, placed) in targets {
-        match target {
+    let mut told = Vec::new();
+    for rewritten in targets {
+        let text = &rewritten.text;
+        let new = NewText::Replaced(text, &rewritten.edits);
+        match &rewritten.target {
             Target::Shape(found, cell) => {
                 let spot = Spot::of(found, *cell);
                 let before = spot.text(working)?;
                 let address = text_address(found, *cell);
                 warnings.extend(escape_warning(text, before.as_deref().unwrap_or_default(), &address));
-                match cell {
-                    Some(cell) => write_cell_text(working, found, *cell, text)?,
-                    None => write_text(working, found, text)?,
-                }
-                spot.written(working, before.as_deref(), placed)?;
-                if let Some(cell) = cell {
-                    cells.push((found, *cell));
-                }
+                let cell = cell.as_slice();
+                let made = rewrite(working, Place::Shape { found, cells: cell }, &new)?;
+                told.extend(made.told.into_iter().map(|t| (address.clone(), t)));
+                spot.written(working, before.as_deref(), &rewritten.placed)?;
+                cells.extend(cell.iter().map(|cell| (found, *cell)));
             }
             Target::Notes(slide) => {
                 let old = notes_text(working, *slide)?;
                 warnings.extend(escape_warning(text, &old, &format!("{slide}/notes")));
                 // the notes take the values but keep no facts
-                write_notes(working, *slide, text, language)?;
+                let part = notes_made(working, *slide, language)?;
+                rewrite(working, Place::Notes(&part), &new)?;
             }
             Target::Node(found, node) => {
                 // new text marked as edit_smartart marks it: the deck's language, else the call's
                 let presentation = working.deck().presentation().to_owned();
                 let marked = default_language(&working.package_now()?, &presentation, Some(language));
-                set_node_text(working, found, *node, text, &marked)?;
+                set_node_text(working, found, *node, &new, &marked)?;
             }
         }
     }
     forget_cells(working, &cells)?;
+    warnings.extend(told::said(&told));
     Ok(warnings)
 }
 

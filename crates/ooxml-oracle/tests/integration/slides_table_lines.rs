@@ -22,6 +22,7 @@ use std::sync::Arc;
 const SAMPLE: &[u8] = include_bytes!("../../frozen/pptx2svg/decks/vrt/sample.pptx");
 const NO_GRID: &str = "{2D5ABB26-0587-4C30-8999-92F81FD0307C}";
 const TABLE_GRID: &str = "{5940675A-B579-460E-94D1-54222C63F5DA}";
+const OWN_STYLE: &str = "{11111111-2222-4333-8444-555555555555}";
 
 /// The lines drawn: between rows or columns, which, beside which column (row): the colour.
 type Drawn = BTreeMap<(String, usize, usize), String>;
@@ -118,14 +119,15 @@ fn slide(case: &Value) -> String {
         }
         rows += "</a:tr>";
     }
-    let style = if case["grid"] == json!(true) {
-        TABLE_GRID
-    } else {
-        NO_GRID
+    // a header is on in the deck's own style, whose id the observation's style states
+    let (flag, style) = match &case["grid"] {
+        Value::String(header) => (format!(r#" {header}="1""#), OWN_STYLE),
+        Value::Bool(true) => (String::new(), TABLE_GRID),
+        _ => (String::new(), NO_GRID),
     };
     let grid = r#"<a:gridCol w="1397000"/>"#.repeat(3);
     format!(
-        r#"<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="2" name="Table"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="889000" y="2540000"/><a:ext cx="4191000" cy="1676400"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr><a:tableStyleId>{style}</a:tableStyleId></a:tblPr><a:tblGrid>{grid}</a:tblGrid>{rows}</a:tbl></a:graphicData></a:graphic></p:graphicFrame></p:spTree></p:cSld></p:sld>"#
+        r#"<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="2" name="Table"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="889000" y="2540000"/><a:ext cx="4191000" cy="1676400"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl><a:tblPr{flag}><a:tableStyleId>{style}</a:tableStyleId></a:tblPr><a:tblGrid>{grid}</a:tblGrid>{rows}</a:tbl></a:graphicData></a:graphic></p:graphicFrame></p:spTree></p:cSld></p:sld>"#
     )
 }
 
@@ -133,8 +135,14 @@ fn slide(case: &Value) -> String {
 fn every_measured_table_has_the_lines_powerpoint_draws() {
     let seen: Value = serde_json::from_str(include_str!("../../powerpoint/observations/table-lines.json")).unwrap();
     let cases = seen["cases"].as_object().unwrap();
-    assert_eq!(cases.len(), 82);
+    assert_eq!(cases.len(), 86);
     let sample = Package::open(Arc::from(SAMPLE), &Limits::default()).unwrap();
+    let styles = String::from_utf8(sample.read("ppt/tableStyles.xml").unwrap().unwrap().to_vec()).unwrap();
+    let own = format!("\">{}</a:tblStyleLst>", seen["own_style"].as_str().unwrap());
+    let sample = sample.with_bytes(
+        "ppt/tableStyles.xml",
+        Arc::from(styles.replace("\"/>", &own).into_bytes()),
+    );
     for (name, case) in cases {
         let package = sample.with_bytes("ppt/slides/slide1.xml", Arc::from(slide(case).into_bytes()));
         let deck = Deck::read(package).unwrap();

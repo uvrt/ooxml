@@ -1,16 +1,17 @@
 //! Owns: `ppt_set_text` (pptx-agent 0.1's), for text into a shape or a table's cell
 //! (`256.3/cell1,2`) on a slide, a layout or a master, or into a slide's speaker notes
 //! (`256/notes`, the notes page made as 0.1 makes it where the slide has none,
-//! `ooxml_slides::new_parts::notes`): the text replaced keeping each surviving character's
-//! formatting (`ooxml_drawingml::text_edit::replace_body_text`, ooxml-edit's `dmltext`), then a
-//! text spec's runs, paragraphs and frame written (`spec`); the shape's id stamped on its
+//! `ooxml_slides::new_parts::notes`): the text rewritten with the old one's formatting
+//! ([`rewrite`]: `ooxml_drawingml::text_edit`), plain or as a text spec states it, and its frame
+//! (`spec`); the shape's id stamped on its
 //! first mutation (notes never), a layout placeholder's text marked as its prompt, each
 //! target's fit for a short call ([`MAX_ITEM_FITS`]); values written by reference kept on
 //! their shape (`facts`), and a table's source record dropping the columns written; a
 //! paragraph or a run as the target refused as 0.1 refuses it once its address is read
 //! (`steps`), a SmartArt node refused as waiting; text holding the outline's Markdown said
-//! in a warning, as 0.1 says it (`read::markdown::escape_warning`).
-//! Its writing of a shape's text ([`write_text`]) is also `replace_text`'s ([`replace_text`]).
+//! in a warning, as 0.1 says it (`read::markdown::escape_warning`), and so are formats only a guess
+//! placed (`told`).
+//! Its writing of a text ([`rewrite`]) is also `replace_text`'s ([`replace_text`]).
 //!
 //! Must not: check the deck after the edit (the format's checks, [`crate::checks`]) or commit
 //! (its editor does).
@@ -26,9 +27,9 @@ use facts::{forget_cells, placed, Spot};
 use holder::Place;
 use ooxml_base::pyfmt::repr_str;
 use ooxml_drawingml::read::text::paragraph_text;
-use ooxml_drawingml::text_edit::replace_body_text;
-use ooxml_drawingml::text_edit::resegment;
-use ooxml_drawingml::text_format::{cell_body, format_run, paragraph_places, run_places, RunFormat, SymbolFace};
+use ooxml_drawingml::text_edit::{rewrite_body, NewText, Told};
+use ooxml_drawingml::text_format::{cell_body, first_apart, format_run, paragraph_places, run_places};
+use ooxml_drawingml::text_format::{RunFormat, SymbolFace};
 use ooxml_fonts::OfficeTables;
 use ooxml_slides::new_parts::{default_language, notes};
 use ooxml_slides::reshape::with_shape;
@@ -54,6 +55,7 @@ pub(crate) mod spec;
 pub(crate) mod steps;
 pub(crate) mod symbol;
 pub(crate) mod table_text;
+pub(crate) mod told;
 
 /// Up to this many items, a call returns each target's own fit; beyond it (and in a batch)
 /// the checks' overflows say what does not fit.
@@ -642,7 +644,7 @@ impl DeckEdit for SetTextEdit<'_> {
 
     fn prepare(&self, working: &mut Working) -> Result<Value, ToolError> {
         let mut cells_written = Vec::new();
-        let mut warnings = Vec::new();
+        let (mut warnings, mut told) = (Vec::new(), Vec::new());
         let before = if self.items.iter().any(|item| item.cell.is_some()) {
             Some(working.deck_now()?)
         } else {
@@ -653,8 +655,9 @@ impl DeckEdit for SetTextEdit<'_> {
                 let old = notes_text(working, slide)?;
                 warnings.extend(escape_warning(&item.text, &old, &format!("{slide}/notes")));
                 // the notes take the values but keep no facts
-                let part = write_notes(working, slide, &item.text, self.language)?;
-                write_spec(working, Place::Notes(&part), &item.spec)?;
+                let part = notes_made(working, slide, self.language)?;
+                let said = write_spec(working, Place::Notes(&part), &item.text, &item.spec)?;
+                told.extend(said.into_iter().map(|t| (item.target.clone(), t)));
                 continue;
             }
             let found = resolve(working.deck(), &item.shape, &item.field)?;
@@ -667,16 +670,12 @@ impl DeckEdit for SetTextEdit<'_> {
                 before.as_deref().unwrap_or_default(),
                 &address,
             ));
-            match item.cell {
-                Some(cell) => write_cell_text(working, &found, cell, &item.text)?,
-                None => write_text(working, &found, &item.text)?,
-            }
-            let cells: Vec<(usize, usize)> = item.cell.into_iter().collect();
             let place = Place::Shape {
                 found: &found,
-                cells: &cells,
+                cells: item.cell.as_slice(),
             };
-            write_spec(working, place, &item.spec)?;
+            let said = write_spec(working, place, &item.text, &item.spec)?;
+            told.extend(said.into_iter().map(|t| (address.clone(), t)));
             let placed: Vec<(usize, &Written)> = item.placed.iter().map(|(at, w)| (*at, w)).collect();
             spot.written(working, before.as_deref(), &placed)?;
             if let Some(cell) = item.cell {
@@ -709,6 +708,7 @@ impl DeckEdit for SetTextEdit<'_> {
                 out.insert("row_changes".into(), Value::Object(rows));
             }
         }
+        warnings.extend(told::said(&told));
         out.insert("warnings".into(), Value::from(warnings));
         Ok(Value::Object(out))
     }
@@ -744,35 +744,65 @@ pub(crate) fn notes_text(working: &mut Working, slide: u32) -> Result<String, To
         .unwrap_or_default())
 }
 
-/// `found`'s text written as `text` (0.1's `TextFrame.set_text` with a string): its id stamped
-/// on its first mutation, each surviving character's formatting kept, a layout
-/// placeholder's text marked as its prompt.
+/// What is told of a text rewritten, and its paragraphs with a character bullet to hang.
+#[derive(Debug, Default)]
+pub(crate) struct Made {
+    pub told: Vec<Told>,
+    pub bullets: Vec<usize>,
+}
+
+/// The text of `place` -- a shape's own, one cell's, or a notes page's -- rewritten as `new` says
+/// (`ooxml_drawingml::text_edit`): a shape's or table's id stamped on its first mutation (notes are
+/// not addressed by shape), a layout placeholder's text marked as its prompt.
+///
+/// # Errors
+/// As [`Working::tree`].
+pub(crate) fn rewrite(working: &mut Working, place: Place<'_>, new: &NewText<'_>) -> Result<Made, ToolError> {
+    let mut made = Made::default();
+    match place {
+        Place::Shape { found, cells } => {
+            if let Some(cell) = cells.first() {
+                let mut table = TableText::of(found);
+                made = table.rewrite(working, *cell, new)?;
+                table.finish(working)?;
+                return Ok(made);
+            }
+            let on_layout = working.deck().kind_of(&found.part) == Some(PartKind::Layout);
+            working.mutating(&found.part, &found.local)?;
+            let tree = working.tree(&found.part)?;
+            let shape = |shape: &Element| written(shape, new, on_layout, &mut made);
+            if let Some(root) = with_shape(tree.root(), &found.local, shape) {
+                working.put(&found.part, tree.with_root(Arc::new(root)));
+            }
+        }
+        Place::Notes(part) => {
+            let tree = working.tree(part)?;
+            if let Some(root) = notes::with_body(tree.root(), |shape| written(shape, new, false, &mut made)) {
+                working.put(part, tree.with_root(Arc::new(root)));
+            }
+        }
+    }
+    Ok(made)
+}
+
+/// `found`'s text written as the plain `text` ([`rewrite`]).
 ///
 /// # Errors
 /// As [`Working::tree`].
 pub(crate) fn write_text(working: &mut Working, found: &Found, text: &str) -> Result<(), ToolError> {
-    let on_layout = working.deck().kind_of(&found.part) == Some(PartKind::Layout);
-    working.mutating(&found.part, &found.local)?;
-    let tree = working.tree(&found.part)?;
-    if let Some(root) = with_shape(tree.root(), &found.local, |shape| written(shape, text, on_layout)) {
-        working.put(&found.part, tree.with_root(Arc::new(root)));
-    }
-    Ok(())
+    let place = Place::Shape { found, cells: &[] };
+    rewrite(working, place, &NewText::Plain(text)).map(drop)
 }
 
 /// The speaker notes of `slide` written as `text` (0.1's notes host): its notes page made
 /// first where it has none, with the deck's notes master where it has none
-/// (`ooxml_slides::new_parts::notes`); each surviving character's formatting kept. Notes are
-/// not addressed by shape: nothing is stamped. Its notes page's part.
+/// (`ooxml_slides::new_parts::notes`). Its notes page's part.
 ///
 /// # Errors
 /// As [`Working::tree`]; a notes page without a notes placeholder, as 0.1 refuses it.
 pub(crate) fn write_notes(working: &mut Working, slide: u32, text: &str, language: &str) -> Result<String, ToolError> {
     let part = notes_made(working, slide, language)?;
-    let tree = working.tree(&part)?;
-    if let Some(root) = notes::with_body(tree.root(), |shape| written(shape, text, false)) {
-        working.put(&part, tree.with_root(Arc::new(root)));
-    }
+    rewrite(working, Place::Notes(&part), &NewText::Plain(text))?;
     Ok(part)
 }
 
@@ -814,9 +844,8 @@ pub(crate) fn notes_made(working: &mut Working, slide: u32, language: &str) -> R
     Ok(part)
 }
 
-/// The cell `cell` of the table `found` written as `text` (0.1's `TableCell.set_text`): the
-/// table's id stamped on its first mutation, each surviving character's formatting kept, a
-/// cell with no text body given one. More than one cell of a table: [`TableText`].
+/// The cell `cell` of the table `found` written as the plain `text` ([`rewrite`]); more than one
+/// cell of a table: [`TableText`].
 ///
 /// # Errors
 /// As [`Working::tree`].
@@ -826,14 +855,12 @@ pub(crate) fn write_cell_text(
     cell: (usize, usize),
     text: &str,
 ) -> Result<(), ToolError> {
-    let mut table = TableText::of(found);
-    table.write(working, cell, text)?;
-    table.finish(working)
+    let place = Place::Shape { found, cells: &[cell] };
+    rewrite(working, place, &NewText::Plain(text)).map(drop)
 }
 
-/// `tc`'s first paragraph cut so that its first character, `ch`, is a run of its own in symbol
-/// face `face` (`ppt_edit_table`'s `symbol`, written before the cell's text), the cell's
-/// formatting kept; whether it changed.
+/// `tc`'s first character, `ch`, made a run of its own in symbol face `face` (`ppt_edit_table`'s
+/// `symbol`, written before the cell's text), the cell's formatting kept; whether it changed.
 fn cell_symbol_written(tc: &mut Owned, ch: char, face: &SymbolFace) -> bool {
     let format = RunFormat {
         symbol: Some(face.clone()),
@@ -845,57 +872,35 @@ fn cell_symbol_written(tc: &mut Owned, ch: char, face: &SymbolFace) -> bool {
     let Some(paragraph) = paragraph_places(body).first().and_then(|at| body.at(*at)) else {
         return false;
     };
-    let text = paragraph_text(&paragraph.clone().close());
-    let Some(rest) = text.strip_prefix(ch) else {
+    let written = paragraph_text(&paragraph.clone().close()).starts_with(ch);
+    let Some(at) = run_places(paragraph).first().copied().filter(|_| written) else {
         return false;
     };
-    let mut pieces = vec![ch.to_string()];
-    for (k, part) in rest.split('\u{b}').enumerate() {
-        if k > 0 {
-            pieces.push('\u{b}'.to_string());
-        }
-        if !part.is_empty() {
-            pieces.push(part.to_owned());
-        }
+    if let Some(first) = paragraph.at(at).and_then(first_apart) {
+        paragraph.insert(at, first);
     }
-    if let Some(cut) = resegment(&paragraph.clone().close(), &pieces) {
-        *paragraph = Owned::open(&cut);
-    }
-    match run_places(paragraph).first().and_then(|at| paragraph.at(*at)) {
-        Some(run) => {
-            format_run(run, &format);
-            true
-        }
-        None => false,
-    }
+    paragraph.at(at).map(|run| format_run(run, &format)).is_some()
 }
 
-/// `tc` (an `a:tc`) with its text `value`, each surviving character's formatting kept;
-/// whether it changed.
-fn cell_written(tc: &mut Owned, value: &str) -> bool {
+/// `tc` (an `a:tc`) with its text what `new` makes it ([`rewrite`]); whether it changed.
+fn cell_written(tc: &mut Owned, new: &NewText<'_>, made: &mut Made) -> bool {
     let old = tc.read_child("txBody");
-    if let Some(body) = &old {
-        let paragraphs: Vec<String> = body
-            .child_elements()
-            .filter(|p| local(p) == "p")
-            .map(|p| paragraph_text(p))
-            .collect();
-        if paragraphs == value.split('\n').map(str::to_owned).collect::<Vec<_>>() {
-            return false;
-        }
-    }
     let Some(body) = cell_body(tc, true) else {
         return false;
     };
-    let new = replace_body_text(&body.clone().close(), value);
-    *body = Owned::open(&new);
-    true
+    let written = rewrite_body(&body.clone().close(), new);
+    let changed = old.as_deref() != Some(&written.body);
+    if changed {
+        *body = Owned::open(&written.body);
+    }
+    (made.told, made.bullets) = (written.told, written.bullets);
+    changed
 }
 
-/// `shape` with its text `value` (`\n` between paragraphs, `\v` a line break), each surviving
-/// character's formatting kept, and on a layout its placeholder's text marked as its prompt
-/// (measured in PowerPoint 16: `hasCustomPrompt="1"`); `None` where nothing changes.
-fn written(shape: &Element, value: &str, on_layout: bool) -> Option<Element> {
+/// `shape` with its text what `new` makes it ([`rewrite`]), and on a layout its placeholder's text
+/// marked as its prompt (measured in PowerPoint 16: `hasCustomPrompt="1"`); `None` where nothing
+/// changes.
+fn written(shape: &Element, new: &NewText<'_>, on_layout: bool, made: &mut Made) -> Option<Element> {
     let mut nodes: Vec<Node> = shape.children().to_vec();
     let at = nodes
         .iter()
@@ -909,23 +914,16 @@ fn written(shape: &Element, value: &str, on_layout: bool) -> Option<Element> {
             Vec::new(),
         )),
     };
-    let same = at.is_some() && {
-        let old: Vec<String> = body
-            .child_elements()
-            .filter(|p| local(p) == "p")
-            .map(|p| paragraph_text(p))
-            .collect();
-        old == value.split('\n').map(str::to_owned).collect::<Vec<_>>()
-    };
-    let mut changed = false;
-    if !same {
-        let new = Node::Element(Arc::new(replace_body_text(&body, value)));
+    let written = rewrite_body(&body, new);
+    let mut changed = at.is_none() || written.body != *body;
+    if changed {
+        let new = Node::Element(Arc::new(written.body));
         match at.and_then(|i| nodes.get_mut(i)) {
             Some(slot) => *slot = new,
             None => nodes.push(new),
         }
-        changed = true;
     }
+    (made.told, made.bullets) = (written.told, written.bullets);
     if on_layout {
         if let Some(prompted) = prompted(&nodes) {
             nodes = prompted;

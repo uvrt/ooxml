@@ -1435,7 +1435,7 @@ stream = "tests/test_golden"
 case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p10]#1"
 tool = "check"
 at = 7
-fields = ["result.data.misaligned", "result.data.misaligned_left_out", "result.data.misaligned_note"]
+fields = ["result.data.misaligned", "result.data.misaligned_note"]
 cause = "Phase 4 CS2c: check lists the shapes a little off their neighbours' line (deck-check-misaligned-2026-12-06); 0.1 had no alignment fact"
 
 [[difference]]
@@ -2853,3 +2853,14 @@ tool = "describe"
 at = 3
 fields = ["result.data.slides[0].content_area.h"]
 cause = "round 83 (decision template-text-covered-2026-12-29): the title slide's content area ends above the legal line its master draws, 211.06 pt high; 0.1's, 224.02 pt, ran over that line"
+
+# round 84, lane tables: geometry says where a table's rows and columns are.
+
+[[difference]]
+decision = "table-places-2026-12-29"
+stream = "tests/test_golden"
+case = "test_golden::test_a_golden_transcript_replays_to_a_passing_check[p5]#1"
+tool = "ppt_read_slides"
+at = 4
+fields = ["result.data[11].table.column_x[0]", "result.data[11].table.column_x[1]", "result.data[11].table.column_x[2]", "result.data[11].table.column_x[3]", "result.data[11].table.row_y[0]", "result.data[11].table.row_y[1]", "result.data[11].table.row_y[2]", "result.data[11].table.row_y[3]", "result.data[11].table.row_y[4]"]
+cause = "round 84 (decision table-places-2026-12-29): geometry gives where each row of the table begins and the last ends, as drawn, and each column (row_y, column_x), points on the slide; 0.1 gave its size only"

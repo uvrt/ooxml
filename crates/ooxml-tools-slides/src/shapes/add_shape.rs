@@ -21,7 +21,7 @@ use crate::shapes::fit::{converged_height, not_a_slide, Fitted};
 use crate::text::facts::{placed, Spot};
 use crate::text::holder::Place;
 use crate::text::spec::{write_spec, Spec};
-use crate::text::{one_text, write_text, Found};
+use crate::text::{one_text, Found};
 use ooxml_base::pyfmt::repr_str;
 use ooxml_drawingml::shape_props::{adjustment_values, is_preset, preset_names, Fill, Transform};
 use ooxml_slides::new_parts::default_language;
@@ -273,7 +273,7 @@ fn new_look(item: &AddShapeItem, field: &str, warnings: &mut Vec<String>) -> Res
 /// spec; and its frame.
 ///
 /// # Errors
-/// As [`write_text`] and [`write_spec`].
+/// As [`write_spec`].
 fn write_item_text(
     working: &mut Working,
     found: &Found,
@@ -282,13 +282,8 @@ fn write_item_text(
     paragraphs: Option<&[crate::args::Paragraph]>,
 ) -> Result<(), ToolError> {
     let spec = Spec::of(paragraphs, item.frame.as_ref())?;
-    let value = if paragraphs.is_some() {
-        spec.text()
-    } else {
-        text.unwrap_or_default()
-    };
-    write_text(working, found, &value)?;
-    write_spec(working, Place::Shape { found, cells: &[] }, &spec)
+    let place = Place::Shape { found, cells: &[] };
+    write_spec(working, place, &text.unwrap_or_default(), &spec).map(drop)
 }
 
 /// The adjustments an item's preset is made with in a `frame` this size ([`adjust::values`]);

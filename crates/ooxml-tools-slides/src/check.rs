@@ -1,7 +1,8 @@
 //! Owns: `check` on a deck (pptx-agent 0.1's `shared_tools.check` and `measure`, with
 //! ooxml-edit's refusals of a document's arguments): the slides asked for (all by default),
 //! measured for what `include` asks -- fit and collisions ([`crate::checks::facts`], `boxes`
-//! adding text boxes whose boxes overlap), each slide's problem and design facts (`facts`,
+//! adding text boxes whose boxes overlap), the icons that stand wrong in its tables ([`cell_icons`],
+//! with fit), each slide's problem and design facts (`facts`,
 //! `design`: [`slide_facts`], its text in faces typed off the theme among them), its empty paragraphs between text (`layout`:
 //! [`empty_paragraphs`]) and the validation delta with the problems now (`validate`), and on
 //! request its tightest spacings (`spacing`: [`spacing`]) and its text in low contrast
@@ -13,6 +14,7 @@
 //! Must not: change the deck.
 
 mod behind_picture;
+mod cell_icons;
 pub(crate) mod contrast;
 mod empty_paragraphs;
 mod misaligned;
@@ -231,6 +233,7 @@ fn measure(
     }
     if fits.fit {
         data.extend(misaligned::misaligned_json(deck, ids, call.measuring()));
+        data.extend(cell_icons::icons_json(deck, ids, call.measuring()));
     }
     stopped(cancel, "check")?;
     if has(CheckInclude::Facts) || has(CheckInclude::Design) {
@@ -330,14 +333,25 @@ fn summary(data: &Map<String, Value>, asked: &Asked<'_>) -> String {
         let n = listed(data, "misaligned") + more;
         said.push_str(&format!(", {n} shape(s) nearly aligned"));
     }
+    if data.contains_key("icons") {
+        let n = listed(data, "icons");
+        said.push_str(&format!(", {n} icon(s) wrong in a table"));
+    }
     if let Some(below) = asked.below {
         let n = listed(data, "spacing") + spacing::repeats_more(data);
         said.push_str(&format!(", {n} spacing(s) below {} pt", fixed6_trimmed(below)));
     }
     if let Some(minimum) = asked.minimum {
         let n = listed(data, "contrast");
+        let symbol = |entries: &Vec<Value>| entries.iter().any(|e| e.get("symbol").is_some());
+        let (what, held) = if data.get("contrast").and_then(Value::as_array).is_some_and(symbol) {
+            let held = format!(" (symbols {}:1)", fixed6_trimmed(minimum.graphic()));
+            ("text(s) or symbol(s)", held)
+        } else {
+            ("text(s)", String::new())
+        };
         said.push_str(&format!(
-            ", {n} text(s) below {}:1 contrast",
+            ", {n} {what} below {}:1 contrast{held}",
             fixed6_trimmed(minimum.text)
         ));
         let unmeasured = listed(data, "contrast_unknown");

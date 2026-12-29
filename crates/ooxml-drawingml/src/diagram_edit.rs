@@ -23,7 +23,7 @@
 
 use crate::diagram::{diagram_nodes, DiagramNode, MAX_DEPTH};
 use crate::read::text::paragraph_text;
-use crate::text_edit::{replace_body_text, A};
+use crate::text_edit::{replace_body_text, rewrite_body, NewText, A};
 use ooxml_base::pystr::py_int;
 use ooxml_base::uuid::{braced_upper, uuid5};
 use ooxml_schema::orders::local as schema;
@@ -292,6 +292,17 @@ impl Diagram<'_> {
     /// # Errors
     /// [`DiagramError::NoNode`] where the node is not in the data model.
     pub fn set_text(&self, node: &DiagramNode, text: &str) -> Result<Option<DiagramEdit>, DiagramError> {
+        self.rewrite(node, &NewText::Plain(text))
+    }
+
+    /// [`Self::set_text`] with what `new`, no text spec, makes of the node's text.
+    ///
+    /// # Errors
+    /// As [`Self::set_text`].
+    pub fn rewrite(&self, node: &DiagramNode, new: &NewText<'_>) -> Result<Option<DiagramEdit>, DiagramError> {
+        let (NewText::Plain(text) | NewText::Replaced(text, _)) = *new else {
+            return Ok(None);
+        };
         let model = Model::of(self.model);
         let id = node.id.as_deref();
         let (Some((list_at, _)), Some((point_at, point))) = (model.points_list, model.point(id)) else {
@@ -307,7 +318,7 @@ impl Diagram<'_> {
             if let Some(point) = list.at(point_at) {
                 let body = match point.place("t") {
                     Some(at) => {
-                        let body = point.read(at).map(|b| replace_body_text(&b, text));
+                        let body = point.read(at).map(|b| rewrite_body(&b, new).body);
                         if let Some(body) = body {
                             point.remove(at);
                             point.insert(at, Owned::open(&body));
@@ -331,7 +342,7 @@ impl Diagram<'_> {
         }
         let drawing = match (drawing_relationship(self.model), self.drawing) {
             (None, _) => Drawing::Kept,
-            (Some(relationship), drawing) => match drawing.and_then(|d| patched(d, &model, id, &old, text)) {
+            (Some(relationship), drawing) => match drawing.and_then(|d| patched(d, &model, id, &old, new)) {
                 Some(patched) => Drawing::Patched(patched),
                 None => dropped(&mut root, relationship),
             },
@@ -601,7 +612,7 @@ struct Rewrite {
     paragraphs: Vec<usize>,
 }
 
-/// `_update_drawing`: the drawing with the node `id`'s paragraphs given `text` in each shape
+/// `_update_drawing`: the drawing with the node `id`'s paragraphs given their `new` text in each shape
 /// that presents it, or `None` where that cannot be done exactly -- no shape presents it,
 /// one has no text body, or a body's paragraphs are not the texts (`old`) of the nodes it
 /// presents in their `destOrd` order.
@@ -610,7 +621,7 @@ fn patched(
     model: &Model<'_>,
     id: Option<&str>,
     old: &HashMap<Option<&str>, String>,
-    text: &str,
+    new: &NewText<'_>,
 ) -> Option<Element> {
     // each drawing shape by its model id (the last of an id), as a path from the root
     fn shapes<'d>(element: &'d Element, path: &mut Vec<usize>, out: &mut HashMap<Option<&'d str>, Vec<usize>>) {
@@ -689,25 +700,25 @@ fn patched(
             });
         }
     }
-    applied(drawing, &rewrites, text)
+    applied(drawing, &rewrites, new)
 }
 
 /// The drawing with each rewrite made.
-fn applied(drawing: &Element, rewrites: &[Rewrite], text: &str) -> Option<Element> {
+fn applied(drawing: &Element, rewrites: &[Rewrite], new: &NewText<'_>) -> Option<Element> {
     let mut root = Owned::open(drawing);
     for rewrite in rewrites {
         let mut shape = Some(&mut root);
         for at in &rewrite.path {
             shape = shape.and_then(|s| s.at(*at));
         }
-        rewritten(shape.and_then(|s| s.at(rewrite.body))?, &rewrite.paragraphs, text);
+        rewritten(shape.and_then(|s| s.at(rewrite.body))?, &rewrite.paragraphs, new);
     }
     Some(root.close())
 }
 
-/// The paragraphs at `places` of `body` given `text` with their formatting kept, the new
+/// The paragraphs at `places` of `body` given their `new` text with their formatting kept, the new
 /// ones where the first stood, each followed by the text that followed it.
-fn rewritten(body: &mut Owned, places: &[usize], text: &str) {
+fn rewritten(body: &mut Owned, places: &[usize], new: &NewText<'_>) {
     let Some(&anchor) = places.first() else { return };
     let tail = body.tail(anchor);
     let old: Vec<Node> = places
@@ -716,7 +727,7 @@ fn rewritten(body: &mut Owned, places: &[usize], text: &str) {
         .map(Node::Element)
         .collect();
     let holder = Element::new(Arc::clone(body.name()), Vec::new(), Vec::new(), old);
-    let made = replace_body_text(&holder, text);
+    let made = rewrite_body(&holder, new).body;
     for at in places.iter().rev() {
         body.remove(*at);
     }

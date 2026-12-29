@@ -9,7 +9,8 @@
 //! placeholders that both stand where their layout puts them (no frame of their own on the
 //! slide) is the template's geometry, not the author's, and is left out; so is one between
 //! shapes that are not neighbours on the line (side by side in a row for top, middle and
-//! bottom; one above the other in a column for left, centre and right).
+//! bottom; one above the other in a column for left, centre and right), and an icon tied to a table's
+//! cell, which stands by its row.
 //!
 //! An offset that three or more alike siblings share ([`ooxml_slides_layout::offsets`]: labels
 //! all 4 pt in from their boxes) is one entry that counts the others (`more`); an alike shape
@@ -17,20 +18,28 @@
 //! have (`others_off`) and the `fix` that gives it that. A shape turned, in a group or a
 //! placeholder is in no pattern and keeps an entry of its own.
 //!
+//! Two shapes centred on each other ([`centred`]) have their edges apart by design: neither is a
+//! near miss of the other, and how far apart they are is no offset to share. One that strayed from
+//! the middle its likes are on ([`strays`]: each title is level with its icon, the third 2 pt low)
+//! is told first too, by its middle, with the `fix` that takes it back; what is near one of its
+//! edges is not told beside it.
+//!
 //! The band is the render-width study's (2026-12-06): a card shifted 4 to 8 pt was missed when
 //! the check said nothing. A near miss is advisory (an indented sub-item is one on purpose),
 //! so it is said, never counted among the problems.
 //!
 //! Must not: judge an offset or move a shape.
 
+use self::centred::{centred, strays};
 use crate::check::spacing::{boxed, nest};
 use crate::checks::Measuring;
 use crate::read::design_facts::leaves;
 use crate::read::sheet::Sheet;
 use ooxml_base::pyfmt;
+use ooxml_slides::cell_bond::CellBond;
 use ooxml_slides::{Deck, EMU_PER_POINT};
 use ooxml_slides_layout::facts::{alignment, Leaf, NearMiss};
-use ooxml_slides_layout::offsets::{across, in_line, Offsets};
+use ooxml_slides_layout::offsets::{across, in_line, Offsets, Seat};
 use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 
@@ -67,12 +76,19 @@ fn axis_of(edge: &str) -> &'static str {
 pub(crate) fn misaligned_json(deck: &Deck, ids: &[u32], measuring: Measuring<'_>) -> Map<String, Value> {
     let (mut found, mut left_out) = (Vec::new(), 0);
     for entry in ids.iter().filter_map(|id| deck.slide(*id)) {
-        let Ok(all) = leaves(deck, entry, measuring) else {
+        let Ok(mut all) = leaves(deck, entry, measuring) else {
             continue;
         };
         let Ok(sheet) = Sheet::of(deck, &entry.part) else {
             continue;
         };
+        // (an icon in a table's cell stands by its row: `cell_icons`)
+        let shapes = sheet.shapes().into_iter();
+        let icons: Vec<Vec<usize>> = shapes
+            .filter(|s| CellBond::of(s.element).is_some())
+            .map(|s| s.path)
+            .collect();
+        all.retain(|leaf| !icons.iter().any(|icon| leaf.item.path.starts_with(icon)));
         // the placeholders that stand where their layout or master puts them
         let inherited: Vec<String> = sheet
             .shapes()
@@ -150,8 +166,7 @@ pub(crate) fn near_misses(leaves: &[Leaf], (width, height): (i64, i64), inherite
             groups.push(key(i));
         }
     }
-    let (mut departing, mut out) = (Vec::new(), Vec::new());
-    let mut said: Vec<(String, &'static str)> = Vec::new();
+    let mut found = Vec::new();
     for group_key in &groups {
         let group: Vec<Leaf> = shown
             .iter()
@@ -160,13 +175,22 @@ pub(crate) fn near_misses(leaves: &[Leaf], (width, height): (i64, i64), inherite
             .map(|(_, l)| (*l).clone())
             .collect();
         let (_, mut misses) = alignment(&group, BAND_PT * EMU_PER_POINT);
-        let bounds = |id: &str| group.iter().find(|l| l.id == id).map(|l| l.item.bounds);
+        let leaf = |id: &str| group.iter().find(|l| l.id == id);
         misses.retain(|miss| {
-            // the template's geometry; edges that meet by chance (no row's or column's neighbours)
+            // the template's geometry; edges that meet by chance (no row's or column's neighbours);
+            // those of two shapes centred on each other
             let inherited = inherited.contains(&miss.id) && inherited.contains(&miss.other);
-            let (mine, theirs) = (bounds(&miss.id), bounds(&miss.other));
-            !inherited && matches!((mine, theirs), (Some(a), Some(b)) if in_line(a, b, across(miss.edge)))
+            let across = across(miss.edge);
+            let apart = |a: &Leaf, b: &Leaf| in_line(a.item.bounds, b.item.bounds, across) && !centred(a, b, across);
+            !inherited && matches!((leaf(&miss.id), leaf(&miss.other)), (Some(a), Some(b)) if apart(a, b))
         });
+        found.push((group, misses));
+    }
+    let strays = strays(&shown, found.iter().flat_map(|(_, misses)| misses));
+    let (mut said, mut departing): (Vec<Of>, Vec<Value>) = strays.into_iter().unzip();
+    let strayed: HashSet<Of> = said.iter().cloned().collect();
+    let mut out = Vec::new();
+    for (group, misses) in found {
         let patterns = patterns(&group, &misses, &mut said);
         departing.extend(patterns.departing);
         out.extend(patterns.shared);
@@ -174,7 +198,8 @@ pub(crate) fn near_misses(leaves: &[Leaf], (width, height): (i64, i64), inherite
             let key = (miss.id.clone(), axis_of(miss.edge));
             let same = patterns.lines.contains(&(miss.id.clone(), miss.edge))
                 && patterns.told.contains(&(miss.other.clone(), miss.edge));
-            if same || said.contains(&key) {
+            let off_a_stray = strayed.contains(&(miss.other.clone(), axis_of(miss.edge)));
+            if same || off_a_stray || said.contains(&key) {
                 continue;
             }
             said.push(key);
@@ -185,9 +210,32 @@ pub(crate) fn near_misses(leaves: &[Leaf], (width, height): (i64, i64), inherite
     departing
 }
 
+/// What an entry is of: a shape and an axis.
+type Of = (String, &'static str);
+
 /// An entry: the shape, its edge, the shape on the line it is off, and by how much.
 fn entry(shape: &str, edge: &str, line: &str, off: f64) -> Value {
     json!({"shape": shape, "edge": edge, "line": line, "off": pyfmt::round(off / EMU_PER_POINT, 1)})
+}
+
+/// The entry of a shape that is `off` where its likes are off by `others`, with the `fix` that gives
+/// it their offset.
+fn departing(leaf: &Leaf, edge: &str, line: &str, off: f64, others: f64) -> Value {
+    let mut told = entry(&leaf.id, edge, line, off);
+    if let Value::Object(told) = &mut told {
+        let by = pyfmt::round(others / EMU_PER_POINT, 1);
+        told.insert("others_off".into(), Value::from(by));
+        let axis = axis_of(edge);
+        let start = if axis == "x" {
+            leaf.item.bounds.0
+        } else {
+            leaf.item.bounds.1
+        };
+        let to = pyfmt::round2((start - off + others) / EMU_PER_POINT);
+        let fix = format!("ppt_set_shape {} {axis}={}", leaf.id, pyfmt::fixed6_trimmed(to));
+        told.insert("fix".into(), Value::from(fix));
+    }
+    told
 }
 
 /// The offsets alike shapes of a sibling group share.
@@ -220,8 +268,13 @@ fn patterns(group: &[Leaf], misses: &[NearMiss], said: &mut Vec<(String, &'stati
         let Some(pattern) = offsets.shared(of, from, miss.edge, BAND_PT * EMU_PER_POINT) else {
             continue;
         };
-        let free = |shape: usize| !said.iter().any(|(s, a)| s == id(shape) && *a == axis);
-        let members: Vec<_> = pattern.members.iter().filter(|s| free(s.shape)).collect();
+        // (one centred on its line's shape is off nothing)
+        let free = |seat: &&Seat| {
+            let pair = (group.get(seat.shape), group.get(seat.line));
+            let level = matches!(pair, (Some(a), Some(b)) if centred(a, b, across(miss.edge)));
+            !level && !said.iter().any(|(s, a)| s == id(seat.shape) && *a == axis)
+        };
+        let members: Vec<_> = pattern.members.iter().filter(free).collect();
         let Some(first) = members.first() else {
             continue;
         };
@@ -230,24 +283,13 @@ fn patterns(group: &[Leaf], misses: &[NearMiss], said: &mut Vec<(String, &'stati
             told.insert("more".into(), Value::from(members.len() - 1));
         }
         out.shared.push(told);
-        let departing: Vec<_> = pattern.departing.iter().filter(|s| free(s.shape)).collect();
-        for seat in &departing {
-            let mut told = entry(id(seat.shape), miss.edge, id(seat.line), seat.by);
-            if let (Value::Object(told), Some(leaf)) = (&mut told, group.get(seat.shape)) {
-                let by = pyfmt::round(pattern.by / EMU_PER_POINT, 1);
-                told.insert("others_off".into(), Value::from(by));
-                let start = if axis == "x" {
-                    leaf.item.bounds.0
-                } else {
-                    leaf.item.bounds.1
-                };
-                let to = pyfmt::round2((start - seat.by + pattern.by) / EMU_PER_POINT);
-                let fix = format!("ppt_set_shape {} {axis}={}", leaf.id, pyfmt::fixed6_trimmed(to));
-                told.insert("fix".into(), Value::from(fix));
-            }
-            out.departing.push(told);
+        let others: Vec<_> = pattern.departing.iter().filter(free).collect();
+        for seat in &others {
+            let leaf = group.get(seat.shape);
+            let told = leaf.map(|leaf| departing(leaf, miss.edge, id(seat.line), seat.by, pattern.by));
+            out.departing.extend(told);
         }
-        let settled: Vec<_> = members.into_iter().chain(departing).copied().collect();
+        let settled: Vec<_> = members.into_iter().chain(others).copied().collect();
         for seat in settled {
             said.push((id(seat.shape).to_owned(), axis));
             out.lines.insert((id(seat.line).to_owned(), miss.edge));
@@ -256,3 +298,5 @@ fn patterns(group: &[Leaf], misses: &[NearMiss], said: &mut Vec<(String, &'stati
     }
     out
 }
+
+mod centred;

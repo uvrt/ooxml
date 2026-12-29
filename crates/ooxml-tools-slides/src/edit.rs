@@ -11,7 +11,8 @@
 //! Must not: commit or know the store (the session's format runs an edit through the deck's
 //! store, `ooxml-session-slides`), or draw an id but from the ledger it is handed.
 
-use crate::checks::Told;
+use crate::checks::{Measuring, Told};
+use crate::shapes::bonded::{follow, followed::Followed};
 use ooxml_fonts::OfficeTables;
 use ooxml_opc::name::{normalize, rels_for};
 use ooxml_opc::release::{extension_of, lasting_extensions, references, release, Released};
@@ -125,6 +126,12 @@ pub struct Reads {
     /// shape: which shapes the shape tree holds, their ids and order (a new shape's id drawn,
     /// its place at the end), not what is in each.
     pub members: BTreeSet<String>,
+    /// The slides an edit of their design looked for icons tied to a table's cell on: which there are,
+    /// and nothing else of the slide ([`crate::shapes::bonded`]).
+    pub tied: BTreeSet<String>,
+    /// Parts the edit relates to and did not make: the commit depends on each not being taken away or
+    /// written whole ([`Working::show_image`], and every relationship it added).
+    pub there: BTreeSet<String>,
     /// Parts the edit decided nothing (else) relates to (a part reaped, a slide removed):
     /// the commit depends on every relationship to each (the session's
     /// `DeckKey::Referenced`).
@@ -169,6 +176,8 @@ pub struct Writes {
     pub renumbered: Vec<Value>,
     /// What the edit's own reply tells ([`Working::tells`]).
     pub told: Vec<Told>,
+    /// What became of the icons tied to the tables it changed ([`crate::shapes::bonded`]).
+    pub followed: Vec<Followed>,
 }
 
 impl Writes {
@@ -609,24 +618,16 @@ impl Working {
         }))
     }
 
-    /// The slides' parts the edit has written.
-    pub(crate) fn slides_written(&self) -> Vec<String> {
-        let slides = self.written.iter().filter(|(part, content)| {
-            matches!(content, Content::Tree(_)) && self.deck.kind_of(part) == Some(PartKind::Slide)
-        });
-        slides.map(|(part, _)| part.clone()).collect()
-    }
-
     /// What the edit made, its parts settled: the slide numbers written by reference kept
-    /// current where it changed the slide order ([`crate::slide_refs::keep_current`]); an icon
-    /// bonded to a table's cell that is gone let go ([`crate::shapes::bonded`]); the
-    /// relationships a part it mutated referred
-    /// to before and no longer does released, and the parts only they led to removed (0.1's
-    /// `_settle`, `OpcPackage.release`).
+    /// current where it changed the slide order ([`crate::slide_refs::keep_current`]); the icons
+    /// tied to the cells of a table it changed, laid out as `measuring` measures, kept with them
+    /// ([`crate::shapes::bonded`]); the relationships a part it mutated referred to before and no
+    /// longer does released, and the parts only they led to removed (0.1's `_settle`,
+    /// `OpcPackage.release`).
     ///
     /// # Errors
     /// An internal error where a part is not XML.
-    pub fn finish(mut self) -> Result<Writes, ToolError> {
+    pub fn finish(mut self, measuring: Measuring<'_>) -> Result<Writes, ToolError> {
         // slide numbers written by reference, kept current where the slide order or the first
         // number changed: only an edit that wrote the presentation can have changed either
         let presentation = normalize(self.deck.presentation());
@@ -635,8 +636,9 @@ impl Working {
         } else {
             Vec::new()
         };
-        crate::shapes::bonded::let_go(&mut self)?;
+        let followed = follow(&mut self, measuring)?;
         self.settle()?;
+        self.rely_on_related()?;
         let base = self.deck.package().clone();
         self.written
             .retain(|(part, content)| !matches!(content, Content::Removed) || base.has_part(part));
@@ -647,6 +649,7 @@ impl Working {
             reads: self.reads,
             renumbered,
             told: self.told,
+            followed,
         })
     }
 
@@ -728,6 +731,9 @@ impl Working {
         drawn.slides.extend(seen.slides.iter().copied());
     }
 }
+
+mod related;
+mod touched;
 
 /// What edits did, counted for the tests that hold a call's work to its table's size.
 #[cfg(test)]

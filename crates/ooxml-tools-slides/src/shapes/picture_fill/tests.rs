@@ -63,6 +63,15 @@ fn raster() -> SlideRaster {
 
 /// The reply of a tool run through `run`, or its refusal, and the parts it wrote.
 fn edit<A: ToolArgs>(tool: &str, arguments: Value, run: impl Fn(&A, &DeckCall<'_>) -> ToolResult) -> (Value, Parts) {
+    let (reply, recorder) = recorded(tool, arguments, run);
+    (reply, recorder.parts())
+}
+
+fn recorded<A: ToolArgs>(
+    tool: &str,
+    arguments: Value,
+    run: impl Fn(&A, &DeckCall<'_>) -> ToolResult,
+) -> (Value, Recorder) {
     let package = package();
     let deck = Deck::read(package.clone()).unwrap();
     let recorder = Recorder::new(package);
@@ -83,7 +92,7 @@ fn edit<A: ToolArgs>(tool: &str, arguments: Value, run: impl Fn(&A, &DeckCall<'_
         }),
         Outcome::Failed(error) => error.to_json(),
     };
-    (reply, recorder.parts())
+    (reply, recorder)
 }
 
 fn part<'p>(parts: &'p Parts, name: &str) -> Option<&'p Option<Vec<u8>>> {
@@ -130,6 +139,15 @@ fn a_blob_as_fill_gives_a_stretched_picture_fill() {
     // the same bytes as the deck's image: its part and relationship reused, nothing stored
     assert_eq!(id, "rId2");
     assert!(part(&parts, "ppt/slides/_rels/slide1.xml.rels").is_none());
+}
+
+/// The image and the relationship a fill found, its commit depends on: they may go with their last picture.
+#[test]
+fn a_fill_of_an_image_the_deck_has_depends_on_its_file() {
+    let fill = json!({"doc": "d1", "items": [{"target": "256.9", "fill": "b1"}]});
+    let (_, recorder) = recorded::<SetShape>("ppt_set_shape", fill, crate::shapes::set_shape::set_shape);
+    let there: Vec<String> = recorder.there().into_iter().collect();
+    assert_eq!(there, ["ppt/media/image1.png", "ppt/slides/_rels/slide1.xml.rels"]);
 }
 
 #[test]
