@@ -386,7 +386,7 @@ pub fn slide_report_with(
     boxes: bool,
 ) -> SlideReport {
     let (texts, tables) = fit_bodies_and_tables(fitting, slide);
-    let items = items_of(fitting, slide, sheet, &texts, &tables);
+    let items = items_of(slide, sheet, &texts, &tables);
     let mut fits = Vec::new();
     for item in &items {
         if item.kind != ItemKind::Shape || !item.text {
