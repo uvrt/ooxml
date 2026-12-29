@@ -110,6 +110,17 @@ pub(super) fn laid_sized(xml: &str, rules: &ChartRules, size: (f64, f64)) -> Lai
 
 /// The same, its numbers written for `locale`.
 pub(super) fn laid_in(xml: &str, rules: &ChartRules, size: (f64, f64), locale: &ooxml_numfmt::Locale) -> Laid {
+    laid_as(xml, rules, size, locale, false)
+}
+
+/// The same, as Office 2007's where `office_2007`.
+pub(super) fn laid_as(
+    xml: &str,
+    rules: &ChartRules,
+    size: (f64, f64),
+    locale: &ooxml_numfmt::Locale,
+    office_2007: bool,
+) -> Laid {
     let tree = ooxml_xml::parse(xml.as_bytes(), &ooxml_xml::Limits::default()).unwrap_or_else(|e| panic!("{e:?}"));
     let chart = crate::chart_space(tree.root()).unwrap_or_else(|| panic!("no chart"));
     let plots = drawable_plots(&chart);
@@ -125,7 +136,7 @@ pub(super) fn laid_in(xml: &str, rules: &ChartRules, size: (f64, f64), locale: &
             colour: Colour::opaque("#000000"),
             accents: ACCENTS.iter().map(|a| Colour::opaque(a)).collect(),
             font_family_ea: None,
-            office_2007: false,
+            office_2007,
             line_colour: None,
         },
         resolve: &Stated,

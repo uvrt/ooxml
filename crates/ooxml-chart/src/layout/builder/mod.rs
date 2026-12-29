@@ -3,7 +3,7 @@
 //! reads ([`series`]), the frame's bands, title and plot rectangle ([`frame`]), pies and
 //! of-pies ([`polar`]), radars ([`radar`]), cartesian charts ([`cartesian`]), scatter and bubble
 //! charts ([`scatter`]), marks, gridlines and axes ([`marks`]), the 3-D scene ([`scene`]),
-//! labels ([`labels`]), names along an axis ([`names`]), the legend
+//! labels ([`labels`], a bar's place [`bar_labels`]), names along an axis ([`names`]), the legend
 //! ([`legend`]) and the primitives every part draws with ([`primitives`]).
 //!
 //! A combination chart draws each of its plots as a *group*: the same builder with that
@@ -13,6 +13,7 @@
 //! Must not: write SVG, resolve a theme (the [`Resolve`] port does), or hold state beyond one
 //! chart.
 
+mod bar_labels;
 mod cartesian;
 mod crowded;
 mod errors;
@@ -36,6 +37,7 @@ pub use primitives::chart_text_body;
 
 use self::errors::Errors;
 use self::lined::MarkerLook;
+use super::consts::{DEFAULT_AXIS_COLOR, INVERTED_BAR_OUTLINE_EMU};
 use super::data::{AxisScale, ChartData, ChartSeries};
 use super::parts::{ChartPart, TextPart};
 use super::scale::Scale;
@@ -43,7 +45,7 @@ use super::text::{ChartFont, FontBox};
 use super::three_d::{Rect, Scene};
 use crate::model::{flat_chart_kind, is_three_d_kind, Axis, Chart, ChartText, Plot};
 use crate::rules::ChartRules;
-use ooxml_drawingml::drawable::{Colour, Element, Fill, Outline, TextBody};
+use ooxml_drawingml::drawable::{Colour, Element, Fill, GradientFill, GradientStop, Outline, TextBody};
 use ooxml_drawingml::source;
 use ooxml_drawingml::text::RunProperties as SourceRun;
 use ooxml_fonts::OfficeTables;
@@ -199,8 +201,14 @@ pub(crate) struct Series {
     pub colour: Colour,
     pub fill: Option<Fill>,
     pub outline: Option<Outline>,
+    /// Whether its legend key is outlined with it whatever the rules say.
+    pub keyed_outline: bool,
     pub format_code: Option<String>,
-    pub invert_if_negative: bool,
+    /// Whether its bars under the category axis are drawn inverted, and the points that say otherwise.
+    pub inverts: bool,
+    pub point_inverts: BTreeMap<i64, bool>,
+    /// What an inverted bar of a solid fill takes: white where the file names nothing.
+    pub inverted_fill: Option<Fill>,
     pub point_fills: BTreeMap<i64, Fill>,
     pub point_outlines: BTreeMap<i64, Outline>,
     pub vary_fills: Vec<Fill>,
@@ -228,8 +236,11 @@ impl Series {
             colour,
             fill,
             outline,
+            keyed_outline: false,
             format_code: None,
-            invert_if_negative: false,
+            inverts: false,
+            point_inverts: BTreeMap::new(),
+            inverted_fill: None,
             point_fills: BTreeMap::new(),
             point_outlines: BTreeMap::new(),
             vary_fills: Vec::new(),
@@ -266,9 +277,57 @@ impl Series {
         self.point_outlines.get(&key).cloned().or_else(|| self.outline.clone())
     }
 
+    /// Whether the bar of point `index` is drawn inverted where it is under the category axis.
+    pub fn inverts(&self, index: usize) -> bool {
+        let own = i64::try_from(index).ok().and_then(|k| self.point_inverts.get(&k));
+        own.copied().unwrap_or(self.inverts)
+    }
+
+    /// A bar's `fill` and `outline` inverted, as Office draws them (chart-negative-2026-12-28): a
+    /// colour gives way to white in a thin black line, or to the colour the file names for it; a
+    /// gradient's colours run the other way, a pattern changes its two colours, and a picture and no
+    /// fill stay as they are.
+    pub fn inverted(&self, fill: Option<Fill>, outline: Option<Outline>) -> (Option<Fill>, Option<Outline>) {
+        match fill {
+            Some(Fill::Solid(_)) => match &self.inverted_fill {
+                Some(named) => (Some(named.clone()), outline),
+                None => {
+                    let line = Outline::solid(INVERTED_BAR_OUTLINE_EMU, Colour::opaque(DEFAULT_AXIS_COLOR));
+                    (Some(Fill::solid("#FFFFFF")), outline.or(Some(line)))
+                }
+            },
+            Some(Fill::Pattern {
+                preset,
+                foreground,
+                background,
+            }) => {
+                let swapped = Fill::Pattern {
+                    preset,
+                    foreground: background,
+                    background: foreground,
+                };
+                (Some(swapped), outline)
+            }
+            Some(Fill::Gradient(gradient)) => (Some(Fill::Gradient(other_way(gradient))), outline),
+            other => (other, outline),
+        }
+    }
+
     /// Whether point `index` states its own fill.
     pub fn has_point_fill(&self, index: usize) -> bool {
         i64::try_from(index).is_ok_and(|k| self.point_fills.contains_key(&k))
+    }
+}
+
+/// A gradient whose colours run the other way, whatever its shape: how Office inverts one.
+fn other_way(gradient: GradientFill) -> GradientFill {
+    let turned = |stop: GradientStop| GradientStop {
+        position: 1.0 - stop.position,
+        ..stop
+    };
+    GradientFill {
+        stops: gradient.stops.into_iter().rev().map(turned).collect(),
+        ..gradient
     }
 }
 

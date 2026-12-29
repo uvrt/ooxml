@@ -160,22 +160,20 @@ fn a_manual_inner_layout_places_powerpoints_plot_and_not_words() {
 }
 
 #[test]
-fn a_negative_horizontal_bars_label_stands_left_of_it_in_powerpoint() {
+fn a_negative_horizontal_bars_label_stands_left_of_it() {
     let xml = part(r#"<c:autoTitleDeleted val="1"/>"#, "", "bar", &[-37.0], true);
     let label_and_bar = |rules: &ChartRules| {
         let laid = laid(&xml, rules);
         let found = shapes(&laid);
         let label = found.iter().find(|(_, t)| t.as_deref() == Some("-37")).map(|(b, _)| *b);
-        let bar = bars(&laid).first().copied().unwrap_or_else(|| panic!("no bar"));
+        // (the bar, not Word's white chart and plot behind it)
+        let bar = bars(&laid).pop().unwrap_or_else(|| panic!("no bar"));
         (label.unwrap_or_else(|| panic!("no label: {found:?}")), bar)
     };
     let (label, bar) = label_and_bar(&POWERPOINT);
     assert!(label[2] <= bar[0], "{label:?} {bar:?}");
     let (label, bar) = label_and_bar(&WORD);
-    assert!(
-        label[0] >= bar[0],
-        "Word's stays as docx2svg drew it: {label:?} {bar:?}"
-    );
+    assert!(label[2] <= bar[0], "Word's too: {label:?} {bar:?}");
 }
 
 #[test]
@@ -207,7 +205,7 @@ fn text_box(laid: &Laid, text: &str) -> [f64; 4] {
 const MANUAL_INNER: &str = r#"<c:manualLayout><c:layoutTarget val="inner"/><c:xMode val="edge"/><c:yMode val="edge"/><c:x val="0.2"/><c:y val="0.1"/><c:w val="0.6"/><c:h val="0.5"/></c:manualLayout>"#;
 
 #[test]
-fn powerpoints_negative_bars_put_their_category_labels_beside_the_axis() {
+fn negative_bars_put_their_category_labels_beside_the_axis() {
     let xml = part(r#"<c:autoTitleDeleted val="1"/>"#, "", "bar", &[-37.0, -20.0], false);
     let (powerpoint, word) = (laid(&xml, &POWERPOINT), laid(&xml, &WORD));
     // the bars, not the chart's or the plot's own fill
@@ -217,15 +215,12 @@ fn powerpoints_negative_bars_put_their_category_labels_beside_the_axis() {
             .filter(|b| b[3] - b[1] < 100.0)
             .collect::<Vec<_>>()
     };
-    let left = |laid: &Laid| marks(laid).iter().map(|b| b[0]).fold(f64::INFINITY, f64::min);
     let right = |laid: &Laid| marks(laid).iter().map(|b| b[2]).fold(f64::NEG_INFINITY, f64::max);
     // at the right, beside the axis (the bars' common end), inside the plot
-    let label = text_box(&powerpoint, "1");
-    assert!(
-        label[2] <= right(&powerpoint) && label[2] > right(&powerpoint) - 20.0,
-        "{label:?}"
-    );
-    assert!(text_box(&word, "1")[2] < left(&word), "Word's stay left of its plot");
+    for laid in [&powerpoint, &word] {
+        let label = text_box(laid, "1");
+        assert!(label[2] <= right(laid) && label[2] > right(laid) - 20.0, "{label:?}");
+    }
 }
 
 #[test]

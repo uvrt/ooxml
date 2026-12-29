@@ -473,3 +473,44 @@ fn each_point_is_drawn_in_its_values_colour() {
         assert_eq!(fills, [middle, high, low, middle, high, low], "{kind}");
     }
 }
+
+/// A negative bar of a chart of ours is never white by accident: in Office a series, and a point
+/// by itself, that does not say `c:invertIfNegative` is (chart-negative-2026-12-28).
+#[test]
+fn negative_bars_of_our_charts_keep_their_colour() {
+    let keeps = r#"<c:invertIfNegative val="0"/>"#;
+    let made = |kind: &str| {
+        let deck = Deck::new();
+        let values = json!([{"name": "Change", "values": [3, -2, 1]}, {"name": "Base", "values": [1, 2, -1]}]);
+        let id = deck.chart(kind, json!(["Alpha", "Beta", "Gamma"]), values, json!({}));
+        (deck, id)
+    };
+    // how often it is said: once a series, and once for the point
+    let said = |deck: &Deck| deck.xml().matches(keeps).count();
+    // added
+    for kind in ["column", "bar"] {
+        assert_eq!(said(&made(kind).0), 2, "{kind}");
+    }
+    // a point formatted
+    let (deck, id) = made("column");
+    let reply = deck.edit(
+        &id,
+        "format_point",
+        json!({"series": "Change", "category": "Beta", "style": {"fill": RED}}),
+    );
+    assert_eq!(reply["ok"], json!(true), "{reply:#}");
+    let beta = point(&deck.xml(), 1);
+    assert!(beta.contains(keeps) && beta.contains(RED), "{beta}");
+    // drawn as a line and back as columns, its point with it
+    for kind in ["line", "column"] {
+        let reply = deck.edit(&id, "set_series_type", json!({"series": "Change", "chart_type": kind}));
+        assert_eq!(reply["ok"], json!(true), "{reply:#}");
+        assert_eq!(
+            point(&deck.xml(), 1).contains(keeps),
+            kind == "column",
+            "{kind}: {}",
+            deck.xml()
+        );
+    }
+    assert_eq!(said(&deck), 3, "{}", deck.xml());
+}
