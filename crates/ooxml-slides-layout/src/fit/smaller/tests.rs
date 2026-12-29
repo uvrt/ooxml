@@ -231,29 +231,40 @@ impl Drawn {
     }
 }
 
-/// What the search for a size rests on: a smaller text never needs more, whatever its words, widths and
-/// spacing, and leaving out the cells that cannot be a row's tallest changes no row.
-#[test]
-fn a_smaller_text_never_needs_more_and_its_rows_are_those_of_all_its_cells() {
+/// What the search for a size rests on, over `tables` drawn at random, each made smaller by `most` points in
+/// steps of `step`: a smaller text never needs more, whatever its words, widths and spacing, and leaving out
+/// the cells that cannot be a row's tallest changes no row.
+fn smaller_never_needs_more(tables: usize, step: f64, most: f64) {
     let faces = TableMeasurer::for_rules(&POWERPOINT, repo_office_tables());
     let mut drawn = Drawn(0x00C0_FFEE);
-    for nth in 0..60 {
+    for nth in 0..tables {
         let measure: &dyn DrawingMeasure = if nth % 2 == 0 { &faces } else { &Even };
         let table = drawn.table(measure);
         let none = vec![0.0; table.table.rows.len()];
         let mut before = table.fit.needs.clone();
-        for step in 0..=8_u32 {
-            let less = table.smaller(Less {
-                by: f64::from(step) * 1.5,
-                least: 8.0,
-            });
+        let mut by = 0.0;
+        while by <= most {
+            let less = table.smaller(Less { by, least: 8.0 });
             let all = TableNeeds::of(&less.table, POWERPOINT.layout(), measure, (1.0, 1.0));
             let height = |needs: &TableNeeds| needs.heights(&none).iter().map(|row| row.height).collect::<Vec<_>>();
-            assert_eq!(height(&less.fit.needs), height(&all), "table {nth}, step {step}");
+            assert_eq!(height(&less.fit.needs), height(&all), "table {nth}, {by} smaller");
             for (now, was) in all.cells.iter().zip(&before.cells) {
-                assert!(now.height <= was.height, "table {nth}, step {step}: {was:?} {now:?}");
+                assert!(now.height <= was.height, "table {nth}, {by} smaller: {was:?} {now:?}");
             }
             before = all;
+            by += step;
         }
     }
+}
+
+#[test]
+fn a_smaller_text_never_needs_more_and_its_rows_are_those_of_all_its_cells() {
+    smaller_never_needs_more(60, 1.5, 12.0);
+}
+
+/// Every size the tools try. Passed on 29 December 2026, in over two minutes.
+#[test]
+#[ignore = "minutes long: by hand, after a change to how lines are broken or a table's rows are measured"]
+fn no_smaller_text_needs_more_at_any_size() {
+    smaller_never_needs_more(300, 0.5, 10.0);
 }
