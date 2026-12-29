@@ -94,8 +94,29 @@ fn as_tall(name: &str, written: &str) -> String {
         "insert_in_merge" => written.replace("cy=\"2103120\"", "cy=\"2194560\""),
         "insert_at_merge_top" => written.replace("cy=\"2103120\"", "cy=\"2560320\""),
         "heights_merged" => written.replace("cy=\"1737360\"", "cy=\"2194560\""),
+        "format_border_side" | "format_both" => as_drawn(&written),
         _ => written,
     }
+}
+
+/// 0.1's frame with its lines as PowerPoint draws them (decision table-lines-written-2026-12-29):
+/// one of width 0 no line, one without a colour the text's, and none on a covered cell.
+fn as_drawn(written: &str) -> String {
+    let text = r#"<a:solidFill><a:schemeClr val="tx1"/></a:solidFill>"#;
+    let mut out = written.to_owned();
+    for tag in ["lnL", "lnR", "lnT", "lnB"] {
+        let none = format!("<a:{tag}><a:noFill/></a:{tag}>");
+        out = out.replace(&format!(r#"<a:{tag} w="0">{text}</a:{tag}>"#), &none);
+        for width in [12_700, 25_400] {
+            let line = format!(r#"<a:{tag} w="{width}">{text}</a:{tag}>"#);
+            out = out.replace(&format!(r#"<a:{tag} w="{width}"/>"#), &line);
+        }
+    }
+    let bare = |cell: &str| match cell.find("<a:tcPr>") {
+        Some(at) if cell.contains(r#"Merge="1""#) => format!("{}<a:tcPr/>", &cell[..at]),
+        _ => cell.to_owned(),
+    };
+    out.split("</a:tc>").map(bare).collect::<Vec<_>>().join("</a:tc>")
 }
 
 /// The cases whose text makes a row taller.
