@@ -5,6 +5,19 @@ reaches `main` is tagged `v<version>`, from 0.1.1, the first tagged. [`ROADMAP.m
 has the detail of every milestone. Why each dependency is needed at its version:
 [Dependencies](#dependencies), at the end.
 
+## 0.2.21 -- v2026.12.30
+
+### Fixed
+
+- The system prompt no longer tells an agent to render a workbook and to run `check` before it saves. No workbook tool does either, so
+  an agent looked for them in vain. Nothing else changes in the text for all the workbook tools.
+- An agent that gets only some of the tools is no longer sent to the others. `toolbox.system_prompt(tools=[...])` (or `groups=`) prints
+  a sentence only when its tools are among those you send, those of the data tools too. Nothing tells an agent that only reads to
+  change or save. If your model searches for tools, pass the definitions (`tools=toolbox.definitions(...)`), not their names: with
+  names the line about searching is left out.
+
+- A chart title of several formats keeps them by words when `edit_chart` changes it: bold no longer ends inside a word.
+
 ## 0.2.20 -- v2026.12.28.1
 
 ### Fixed

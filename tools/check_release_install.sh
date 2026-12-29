@@ -77,6 +77,8 @@
 # tells text past its panel and no collision of turned lines apart; an axis leaves zero as PowerPoint's.
 # v2026.12.28.2: an application's own limits on what a package may expand to hold; pptx-agent tells an SVG
 # group too small once, and text past a very pale card; ooxml-common is without the measured tables.
+# v2026.12.30: pptx-agent reads a page as it is written and fills its copy, says when nothing changed, fits a
+# table to an end, draws a line below a merged cell whole and names the characters a font lacks.
 # The server and the environments are removed at the end, also on failure.
 set -euo pipefail
 mode=page
@@ -1773,6 +1775,48 @@ with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as tools:
     assert len(past) == 1 and past[0]["detail"] == "edge" and past[0]["past"] > 2, past
 print("  limits ok: an application's own limits on an unpacked package hold, lower and higher; a card too small told",
       "once by its reply and by check on #F8FAFC; ooxml-common without the measured tables")
+PY
+    "$work/$agent/bin/python" - "$root" <<'PY'
+# pptx-agent: a finished page is read in the form it is written in and fills its copy in one batch; a text sent
+# again says so; a table fits to its end; a line below a merged cell is whole; a character no font has is named (v2026.12.30)
+import sys
+from ooxml_edit.tools import Toolbox
+from pptx_agent.tools import FORMAT, GROUPS, TOOLS
+sys.path.insert(0, f"{sys.argv[1]}/tools")
+import budgets
+with Toolbox(TOOLS, formats=[FORMAT], groups=GROUPS, workers=0) as tools:
+    session = tools.session()
+    doc = session.open(budgets.deck(1), "made-up-page.pptx")
+    def call(name, **arguments):
+        reply = tools.dispatch(session, name, dict(doc=doc, **arguments))
+        assert reply.ok, reply.to_json()
+        return reply.to_json()
+    layout = next(l["name"] for l in call("describe")["data"]["layouts"] if l["name"] == "Title Only")
+    slide = call("ppt_add_slide", layout=layout)["created"][0]
+    table = call("ppt_add_table", slide=slide, box={"x": 40, "y": 130, "w": 640, "h": 200}, rows=4, columns=3)["created"][0]
+    styles = {"head": {"bold": True, "size": 13, "space_after": 3}, "note": {"size": 10.5, "color": "#595959"}}
+    call("ppt_set_text", styles=styles, items=[{"target": f"{table}/cell{r},{c}", "paragraphs": [
+        {"style": "head", "text": f"Late vans {r}{c}"},
+        {"runs": [{"text": "Risk: ", "bold": True, "size": 10.5}, {"symbol": "Wingdings F06E", "repeat": 1 + c, "size": 10, "color": "accent2"},
+                  {"style": "note", "text": " night depot"}]}]} for r in range(4) for c in range(3)])
+    read = call("ppt_read_slides", detail="write", targets=[table])["data"]
+    assert len(read["items"]) == 12 and read["styles"], read
+    again = call("ppt_set_text", styles=read["styles"], items=read["items"])
+    assert again["summary"].startswith("Nothing changed: 12") and not again.get("changed"), again
+    end = 420
+    call("ppt_edit_table", target=table, action="fit_rows", end=end)
+    told = call("ppt_read_slides", detail="geometry", slides=[slide])["data"]
+    box = next(s for s in told if s.get("id", s.get("shape")) == table)["box"]
+    assert abs(box["y"] + box["h"] - end) < 0.2, box
+    call("ppt_edit_table", target=table, action="merge", span={"row": 1, "col": 0, "to_row": 2, "to_col": 0})
+    call("ppt_edit_table", target=table, action="format_cells", rows=[2], borders=[{"side": "bottom", "width": 1, "color": "C00000"}])
+    told = call("check", slides=[slide])["data"]
+    assert "hidden_lines" not in told, told["hidden_lines"]
+    call("ppt_set_text", items=[{"target": f"{table}/cell3,2", "text": "Two\u2060vans \u2603"}])
+    lacked = call("check", slides=[slide])["data"].get("missing_characters", [])
+    assert lacked, "no missing character told"
+print("  page ok: 12 formatted cells read and sent back change nothing, a table ends at 420 pt, a line below a merged cell",
+      "is whole, a character its font lacks is named")
 PY
   fi
 done

@@ -1,1 +1,0 @@
-How the crates are built during development: `ooxml-host` has a feature per format, all of them on in the module, and `Cargo.toml` has a build profile no wheel uses. What the module does is unchanged.
