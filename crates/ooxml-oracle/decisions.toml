@@ -403,6 +403,10 @@ id = "no-bold-fact-2026-12-26"
 reason = "bold text in a face that has no bold of its own is told as no_bold, each face with the shapes and tables it is in: of every shape by check, of the shapes a changing call touched, and in one line of a render's warnings; from what decides how such text is drawn (bold-without-cut-2026-12-25). Not told: a face not known, and one of weight class 600 or more, which looks bold as it is; 0.1 had no such fact; round 80, lane r80-svg-reply, main's ruling"
 
 [[decision]]
+id = "old-texts-of-copies-2026-12-29"
+reason = "ppt_compare_slides takes texts: true, which tells the texts copies still have from their first slide and nothing of their formats: in shapes, groups, cells, diagrams, charts, alternative texts and notes, the same but for spaces and capitals. The first slide is the reference, else the one the copies' records name, else the first listed (a warning); copies of several are refused with the call for one run. A text some copies changed and others not is left (up to three words: maybe), one no copy changed is on_all, since a label and a text nobody filled look alike, and a copy with three quarters of the texts another copy changed is unfilled. Without texts the answer is as it was; 0.1 left texts out. Round 84, lane copies, main's ruling"
+
+[[decision]]
 id = "one-change-many-shapes-2026-12-23"
 reason = "ppt_set_shape and ppt_format_text take targets, several shapes given one change, in place of target; ppt_arrange duplicate makes count copies (at most 200 a call) and move shifts shapes by dx, dy; the three say what already had the value given (unchanged), judged on what is written, and a call that changes nothing makes no version and no undo step, where ppt_format_text made one before; ppt_set_shape then has 24 optional fields, the most a strict tool may have on Claude: it has none left, so a new one must replace one; round 74 request 5, lane r74-many"
 
