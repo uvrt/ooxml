@@ -210,7 +210,7 @@ fn a_page_says_what_waits_and_what_other_tools_write() {
     let table = page(&s);
     let chart = json!({"doc": "d1", "target": "s:257", "action": "add", "chart_type": "bar",
         "box": {"x": 40, "y": 420, "w": 300, "h": 100}, "categories": ["North", "South"],
-        "series": [{"name": "Vans", "values": [3, 5]}]});
+        "data": [{"name": "Vans", "values": [3, 5]}]});
     let chart = call(&s, "edit_chart", chart)["created"][0].as_str().unwrap().to_owned();
     let slides = read(&s, json!({}));
     let data = &slides["data"];
