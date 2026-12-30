@@ -275,6 +275,13 @@ impl OfficeTables {
     pub fn cap_ratio(&self, family: &str) -> Option<f64> {
         crate::cap::cap_ratio(family, |f| self.known_metrics(f), |f| self.known_face(f))
     }
+
+    /// How far the face `family` is drawn with reaches above and below its baseline, in ems, as
+    /// Windows reads it ([`crate::reach`]).
+    #[must_use]
+    pub fn reach(&self, family: &str) -> Option<(f64, f64)> {
+        crate::reach::reach(family, |f| self.known_metrics(f), |f| self.known_face(f))
+    }
 }
 
 /// Each family of `families` read from the bundle's files.

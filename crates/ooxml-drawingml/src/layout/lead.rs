@@ -9,11 +9,11 @@
 //!
 //! Must not: align a line, or draw a bullet.
 
-use super::bullet::{bullet_setting, bullet_size_pt, bullet_text, is_picture, Counters};
+use super::bullet::{bullet_setting, bullet_size_pt, bullet_text, is_picture, Counters, PictureBox};
 use super::metrics::paragraph_font_size;
 use super::{BlankParagraphs, FirstLine, LayoutRules};
 use crate::drawable::{Paragraph, RunProperties};
-use crate::units::{emu_to_px, PX_PER_PT};
+use crate::units::emu_to_px;
 use ooxml_text::{DrawingMeasure, LineWidths};
 
 /// Where a paragraph's bullet stands.
@@ -34,6 +34,8 @@ pub(super) struct Lead {
     pub widths: LineWidths,
     /// Its bullet's text; `None` for none or a picture.
     pub bullet: Option<String>,
+    /// Its picture bullet's box.
+    pub picture: Option<PictureBox>,
     /// Where its bullet stands, if it has one.
     pub stands: Stands,
 }
@@ -41,18 +43,6 @@ pub(super) struct Lead {
 /// Whether `paragraph` has text, and so a bullet and a number.
 fn leads(paragraph: &Paragraph, rules: LayoutRules) -> bool {
     rules.blank_paragraphs == BlankParagraphs::Empty || paragraph.runs.iter().any(|r| !r.text.is_empty())
-}
-
-/// What `paragraph`'s bullet takes of its first line, px, its text of `size` points.
-fn bullet_width(paragraph: &Paragraph, text: Option<&str>, size: f64, m: &dyn DrawingMeasure) -> f64 {
-    let props = &paragraph.properties;
-    let Some(text) = text else {
-        return bullet_size_pt(props, size) * PX_PER_PT;
-    };
-    let empty = RunProperties::default();
-    let first = paragraph.runs.iter().find(|r| !r.text.is_empty());
-    let first = first.map_or(&empty, |r| &r.properties);
-    bullet_setting(props, size, first, text).width(text, m)
 }
 
 /// The lead of `paragraph` in a text area `text_width` px wide, counted by `counters`: a run that
@@ -71,15 +61,26 @@ pub(super) fn lead(
     let leads = leads(paragraph, rules);
     let bullet = leads.then(|| bullet_text(props, counters)).flatten();
     let bullet = bullet.filter(|b| !b.is_empty());
-    let (first, stands) = match rules.first_line {
-        FirstLine::Margin => (margin, Stands::At(margin + indent)),
-        FirstLine::Indented if leads && (bullet.is_some() || is_picture(props)) => {
-            let size = paragraph_font_size(paragraph, default) * scale;
+    let size = paragraph_font_size(paragraph, default) * scale;
+    let empty = RunProperties::default();
+    let text = paragraph.runs.iter().find(|r| !r.text.is_empty());
+    let text = text.map_or(&empty, |r| &r.properties);
+    let picture = (leads && is_picture(props)).then(|| match rules.first_line {
+        FirstLine::Margin => PictureBox::square(bullet_size_pt(props, size)),
+        FirstLine::Indented => PictureBox::measured(props, size, text, m),
+    });
+    let width = match (&bullet, &picture) {
+        (Some(bullet), _) => Some(bullet_setting(props, size, text, bullet).width(bullet, m)),
+        (None, picture) => picture.map(|picture| picture.width),
+    };
+    let (first, stands) = match (rules.first_line, width) {
+        (FirstLine::Margin, _) => (margin, Stands::At(margin + indent)),
+        (FirstLine::Indented, Some(width)) => {
             let at = (margin + indent.min(0.0)).max(0.0);
-            let before = indent.abs().max(bullet_width(paragraph, bullet.as_deref(), size, m));
+            let before = indent.abs().max(width);
             (at + before, Stands::Before(before))
         }
-        FirstLine::Indented => ((margin + indent).max(0.0), Stands::Before(0.0)),
+        (FirstLine::Indented, None) => ((margin + indent).max(0.0), Stands::Before(0.0)),
     };
     Lead {
         starts: (first, margin),
@@ -88,6 +89,7 @@ pub(super) fn lead(
             rest: text_width - margin,
         },
         bullet,
+        picture,
         stands,
     }
 }

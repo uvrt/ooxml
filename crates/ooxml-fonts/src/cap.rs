@@ -11,43 +11,54 @@ use crate::substitutes::family_key;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-/// The measured cap heights, by table key: (cap height, units per em).
-fn caps() -> &'static HashMap<String, (u32, u32)> {
-    static CAPS: OnceLock<HashMap<String, (u32, u32)>> = OnceLock::new();
-    CAPS.get_or_init(|| {
-        include_str!("../data/cap-heights.tsv")
-            .lines()
-            .filter(|line| !line.starts_with('#'))
-            .filter_map(|line| {
-                let mut cells = line.split('\t');
-                let name = cells.next()?;
-                let cap = cells.next()?.parse().ok()?;
-                let em = cells.next()?.parse().ok()?;
-                Some((family_key(name), (cap, em)))
-            })
-            .collect()
-    })
+/// Rows of integers by table key, as the generator writes them for each measured face.
+pub(crate) type Rows<const N: usize> = HashMap<String, [u32; N]>;
+
+/// The rows of `text`: a table's name, then `N` integers.
+pub(crate) fn rows<const N: usize>(text: &str) -> Rows<N> {
+    let row = |line: &str| {
+        let mut cells = line.split('\t');
+        let name = family_key(cells.next()?);
+        let numbers: Option<Vec<u32>> = cells.map(|cell| cell.parse().ok()).collect();
+        Some((name, numbers?.try_into().ok()?))
+    };
+    text.lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(row)
+        .collect()
 }
 
-/// The ratio of the table named `name`, where it has one.
-fn table_ratio(name: &str) -> Option<f64> {
-    let (cap, em) = caps().get(&family_key(name)).copied()?;
-    (em > 0).then(|| f64::from(cap) / f64::from(em))
+/// The row of the face `family` is drawn with: the face's own table's, else the table's its
+/// substitution row measures it with (Calibri's Carlito, the face the raster draws), else the table's
+/// of its own cut with weight qualifiers peeled (`metrics_for` and `own_face`:
+/// [`crate::OfficeTables`]').
+pub(crate) fn family_row<'t, const N: usize>(
+    rows: &Rows<N>,
+    family: &str,
+    metrics_for: impl Fn(&str) -> Option<&'t OfficeFace>,
+    own_face: impl Fn(&str) -> Option<&'t OfficeFace>,
+) -> Option<[u32; N]> {
+    let row = |name: &str| rows.get(&family_key(name)).copied();
+    row(family)
+        .or_else(|| metrics_for(family).and_then(|t| row(&t.name)))
+        .or_else(|| own_face(family).and_then(|t| row(&t.name)))
 }
 
-/// The cap-height ratio (capitals' height over the em) of the face `family` is drawn with: the
-/// face's own measured table, else the table its substitution row measures it with (Calibri's
-/// Carlito, the face the raster draws), else the table of its own cut with weight qualifiers
-/// peeled (`metrics_for` and `own_face`: [`crate::OfficeTables`]'). `None` where no table is
-/// known or its face has no `OS/2` cap height.
+/// The measured cap heights, by table key: cap height, units per em.
+fn caps() -> &'static Rows<2> {
+    static CAPS: OnceLock<Rows<2>> = OnceLock::new();
+    CAPS.get_or_init(|| rows(include_str!("../data/cap-heights.tsv")))
+}
+
+/// The cap-height ratio (capitals' height over the em) of the face `family` is drawn with
+/// ([`family_row`]). `None` where no table is known or its face has no `OS/2` cap height.
 pub(crate) fn cap_ratio<'t>(
     family: &str,
     metrics_for: impl Fn(&str) -> Option<&'t OfficeFace>,
     own_face: impl Fn(&str) -> Option<&'t OfficeFace>,
 ) -> Option<f64> {
-    table_ratio(family)
-        .or_else(|| metrics_for(family).and_then(|t| table_ratio(&t.name)))
-        .or_else(|| own_face(family).and_then(|t| table_ratio(&t.name)))
+    let [cap, em] = family_row(caps(), family, metrics_for, own_face)?;
+    (em > 0).then(|| f64::from(cap) / f64::from(em))
 }
 
 #[cfg(test)]

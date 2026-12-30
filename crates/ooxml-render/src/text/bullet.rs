@@ -20,16 +20,17 @@ use ooxml_scene::markup::{Attr, Element, Tag, Value};
 /// A picture bullet's image, the column's first baseline at `y_start`; `None` where the
 /// paragraph's bullet is not a picture.
 pub(super) fn picture_element(picture: &PictureBullet, props: &ParagraphProperties, y_start: f64) -> Option<Element> {
-    let Some(Bullet::Picture { data, mime }) = &props.bullet else {
+    let Some(Bullet::Picture { data, mime, .. }) = &props.bullet else {
         return None;
     };
-    let y = y_start + picture.baseline - picture.size;
+    let shape = &picture.shape;
+    let y = y_start + picture.baseline - shape.raised - shape.height;
     Some(
         Element::empty(Tag::Image)
             .num("x", picture.x)
             .num("y", y)
-            .num("width", picture.size)
-            .num("height", picture.size)
+            .num("width", shape.width)
+            .num("height", shape.height)
             .word("preserveAspectRatio", "xMidYMid meet")
             .with(
                 "xlink:href",

@@ -22,9 +22,9 @@ pub mod stacked;
 pub mod table;
 
 use crate::drawable::{BodyProperties, LineShare, Paragraph, RunProperties, TextBody, Transform};
-use crate::units::{emu_to_px, px_to_emu, PX_PER_PT};
+use crate::units::{emu_to_px, px_to_emu};
 pub use bullet::AutoNumbers;
-use bullet::{bullet_size_pt, is_picture, Counters};
+use bullet::{Counters, PictureBox};
 use centre::centre_across;
 use columns::{line_top, shares};
 use justify::alignment;
@@ -305,10 +305,10 @@ pub struct PictureBullet {
     pub paragraph: usize,
     /// Its left edge, px.
     pub x: f64,
-    /// The baseline it sits on, below the column's first.
+    /// The baseline of its line, below the column's first.
     pub baseline: f64,
-    /// Its size, px.
-    pub size: f64,
+    /// Its box on that line.
+    pub shape: PictureBox,
 }
 
 /// What a line holds.
@@ -789,7 +789,6 @@ struct Place {
     tab_hang: Option<f64>,
     x: f64,
     anchor: Anchor,
-    picture: bool,
 }
 
 /// Where a line stands: its step from the line before, its height before `a:lnSpc` (points) and with
@@ -957,7 +956,6 @@ impl Flow<'_> {
             tab_hang,
             x,
             anchor,
-            picture: is_picture(props),
         };
         let m = self.m;
         let natural = paragraph_natural_height(
@@ -1033,12 +1031,7 @@ impl Flow<'_> {
             let shown = hyphenated.as_deref().unwrap_or(&segments);
             let width = line_width(paragraph, shown, sizes, m);
             let bullet = if line_index == 0 {
-                self.bullet(
-                    (index, paragraph),
-                    place,
-                    (width, size, segments.first().map(|s| s.run)),
-                    stands.dy,
-                )
+                self.bullet(index, place, (width, size, segments.first().map(|s| s.run)), stands.dy)
             } else {
                 None
             };
@@ -1092,7 +1085,7 @@ impl Flow<'_> {
     /// from the run `first_run`; a picture is kept with the others, and `None` returned.
     fn bullet(
         &mut self,
-        (index, paragraph): (usize, &Paragraph),
+        index: usize,
         place: &Place,
         (width, size, first_run): (f64, f64, Option<usize>),
         dy: Dy,
@@ -1101,8 +1094,13 @@ impl Flow<'_> {
             BulletStands::At(at) => self.dims.left + at,
             BulletStands::Before(before) => place.anchor.left(place.first_x, width) - before,
         };
-        if place.picture {
-            self.picture(index, x, dy, bullet_size_pt(&paragraph.properties, size));
+        if let Some(shape) = place.lead.picture {
+            self.pictures.push(PictureBullet {
+                paragraph: index,
+                x,
+                baseline: self.baseline + dy.value(),
+                shape,
+            });
         }
         place.lead.bullet.as_ref().map(|text| LaidBullet {
             text: text.clone(),
@@ -1110,15 +1108,6 @@ impl Flow<'_> {
             text_size: size,
             first_run,
         })
-    }
-
-    fn picture(&mut self, paragraph: usize, x: f64, dy: Dy, size_pt: f64) {
-        self.pictures.push(PictureBullet {
-            paragraph,
-            x,
-            baseline: self.baseline + dy.value(),
-            size: size_pt * PX_PER_PT,
-        });
     }
 
     /// A paragraph on one line, whatever it holds.
@@ -1150,7 +1139,7 @@ impl Flow<'_> {
             })
             .collect();
         let width = line_width(paragraph, &segments, sizes, self.m);
-        let bullet = self.bullet((index, paragraph), place, (width, size, first_run), stands.dy);
+        let bullet = self.bullet(index, place, (width, size, first_run), stands.dy);
         let content = LineContent::Text { segments, bullet };
         self.push(index, (place, true), stands, (content, width, None));
     }

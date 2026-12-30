@@ -527,6 +527,11 @@ impl DrawingMeasure for TableMeasurer {
         Some((f64::from(f.ascender) / upm, f64::from(f.descender.unsigned_abs()) / upm))
     }
 
+    fn reach(&self, faces: Faces<'_>) -> Option<(f64, f64)> {
+        let known = faces.latin.and_then(|family| self.office.reach(family));
+        known.or_else(|| self.em_box(faces))
+    }
+
     fn line_box(&self, text: &str, faces: Faces<'_>) -> Option<f64> {
         let slot = clusters(text).find_map(|cluster| match fallback_cluster(cluster)? {
             FallbackScript::Han | FallbackScript::Hangul => Some(faces.east_asian),
