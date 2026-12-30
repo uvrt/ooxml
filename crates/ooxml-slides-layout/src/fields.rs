@@ -2,28 +2,31 @@
 //! it and pptx2svg 0.3.10 evaluates it (`resolve/fields.py`, measured by its
 //! `tools/make_field_probe.py`): a slide number is the slide's position plus
 //! `p:presentation@firstSlideNum` less one, wherever the field sits; `datetime`,
-//! `datetime1`..`datetime13` and `datetimeFigureOut` are the clock formatted by the field's
-//! language ([`DATE_FORMATS`]; a language without a table falls back to the caller's, else
+//! `datetime1`..`datetime13` and `datetimeFigureOut`, spelled so, are the clock formatted by the
+//! field's language ([`DATE_FORMATS`], as PowerPoint for Windows writes it, decision
+//! dates-as-windows-2026-12-30; a language without a table falls back to the caller's, else
 //! en-US); any other field keeps its cached text.
 //!
 //! Must not: read the machine's clock or locale (the caller states both).
 
-/// The date formats `datetime1`..`datetime13` draw in, by language, as PowerPoint drew them.
+/// The date formats `datetime1`..`datetime13` draw in, by language, as PowerPoint for Windows
+/// drew them (`powerpoint/observations/windows/dates.json`). The first, eighth and ninth hold the
+/// language's short date in Windows; the 24-hour times are the same in every language.
 pub const DATE_FORMATS: [(&str, [&str; 13]); 5] = [
     (
         "en-US",
         [
-            "M/d/yy",
+            "M/d/yyyy",
             "EEEE, MMMM d, yyyy",
             "d MMMM yyyy",
             "MMMM d, yyyy",
             "d-MMM-yy",
             "MMMM yy",
             "MMM-yy",
-            "M/d/yy h:mm a",
-            "M/d/yy h:mm:ss a",
-            "H:mm",
-            "H:mm:ss",
+            "M/d/yyyy h:mm a",
+            "M/d/yyyy h:mm:ss a",
+            "HH:mm",
+            "HH:mm:ss",
             "h:mm a",
             "h:mm:ss a",
         ],
@@ -32,9 +35,9 @@ pub const DATE_FORMATS: [(&str, [&str; 13]); 5] = [
         "en-GB",
         [
             "dd/MM/yyyy",
-            "EEEE, d MMMM yyyy",
+            "EEEE, dd MMMM yyyy",
             "d MMMM, yyyy",
-            "d MMMM yyyy",
+            "dd MMMM yyyy",
             "d-MMM-yy",
             "MMMM yy",
             "MMM-yy",
@@ -49,37 +52,37 @@ pub const DATE_FORMATS: [(&str, [&str; 13]); 5] = [
     (
         "nl-NL",
         [
-            "dd-MM-yyyy",
+            "d-M-yyyy",
             "EEEE d MMMM yyyy",
-            "dd/MM/yy",
+            "d/M/yy",
             "d MMMM yyyy",
             "d-MMM-yy",
             "MMMM \u{2019}yy",
             "MMM-yy",
-            "dd-MM-yyyy HH:mm",
-            "dd-MM-yyyy HH:mm:ss",
+            "d-M-yyyy HH:mm",
+            "d-M-yyyy HH:mm:ss",
             "HH:mm",
             "HH:mm:ss",
-            "h:mm a",
-            "h:mm:ss a",
+            "h:mm",
+            "h:mm:ss",
         ],
     ),
     (
         "de-DE",
         [
-            "dd.MM.yy",
+            "dd.MM.yyyy",
             "EEEE, d. MMMM yyyy",
-            "dd/MM/yyyy",
+            "dd/MM/yy",
             "d. MMMM yyyy",
             "yy-MM-dd",
             "MMMM yy",
             "MMM-yy",
-            "dd.MM.yy HH:mm",
-            "dd.MM.yy HH:mm:ss",
+            "dd.MM.yyyy HH:mm",
+            "dd.MM.yyyy HH:mm:ss",
             "HH:mm",
             "HH:mm:ss",
-            "h:mm a",
-            "h:mm:ss a",
+            "h:mm",
+            "h:mm:ss",
         ],
     ),
     (
@@ -96,19 +99,21 @@ pub const DATE_FORMATS: [(&str, [&str; 13]); 5] = [
             "dd/MM/yyyy HH:mm:ss",
             "HH:mm",
             "HH:mm:ss",
-            "h:mm a",
-            "h:mm:ss a",
+            "h:mm",
+            "h:mm:ss",
         ],
     ),
 ];
 
-/// Month names, short month names, weekday names (Monday first) and the AM/PM markers.
+/// Month names, short month names and weekday names (Monday first).
 type Names = (
     &'static [&'static str; 12],
     &'static [&'static str; 12],
     &'static [&'static str; 7],
-    [&'static str; 2],
 );
+
+/// The markers of a 12-hour time, in the languages that write one.
+const HALVES: [&str; 2] = ["AM", "PM"];
 
 const NL: Names = (
     &[
@@ -137,7 +142,6 @@ const NL: Names = (
         "zaterdag",
         "zondag",
     ],
-    ["AM", "PM"],
 );
 
 const DE: Names = (
@@ -156,7 +160,7 @@ const DE: Names = (
         "Dezember",
     ],
     &[
-        "Jan", "Feb", "M\u{e4}r", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez",
+        "Jan", "Feb", "Mrz", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez",
     ],
     &[
         "Montag",
@@ -167,7 +171,6 @@ const DE: Names = (
         "Samstag",
         "Sonntag",
     ],
-    ["AM", "PM"],
 );
 
 const FR: Names = (
@@ -200,7 +203,6 @@ const FR: Names = (
         "d\u{e9}c.",
     ],
     &["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"],
-    ["AM", "PM"],
 );
 
 const EN: Names = (
@@ -230,7 +232,6 @@ const EN: Names = (
         "Saturday",
         "Sunday",
     ],
-    ["AM", "PM"],
 );
 
 fn names(language: &str) -> Names {
@@ -238,7 +239,6 @@ fn names(language: &str) -> Names {
         "nl" => NL,
         "de" => DE,
         "fr" => FR,
-        _ if language == "en-GB" => (EN.0, EN.1, EN.2, ["am", "pm"]),
         _ => EN,
     }
 }
@@ -302,26 +302,38 @@ impl Clock {
     }
 }
 
-/// `1..=13` for a date field's type, `None` for any other.
+/// `1..=13` for a date field's type, `None` for any other. As in PowerPoint, the case counts:
+/// `DateTime1` is no date and keeps its cached text.
 pub fn date_format_index(field_type: &str) -> Option<usize> {
-    let kind = field_type.to_lowercase();
-    if kind == "datetime" || kind == "datetimefigureout" {
+    if matches!(field_type, "datetime" | "datetimeFigureOut") {
         return Some(1);
     }
-    let number = kind.strip_prefix("datetime")?;
+    let number = field_type.strip_prefix("datetime")?;
     if number.is_empty() || !number.chars().all(|c| c.is_ascii_digit()) {
         return None;
     }
     number.parse::<usize>().ok().filter(|n| (1..=13).contains(n))
 }
 
-/// The table key for `lang`, matched without regard to case (`_` read as `-`).
+/// The table key for `lang`, matched without regard to case (`_` read as `-`); a language
+/// without a region (`nl`) is that of the first table in it (`nl-NL`).
 pub fn table_language(lang: Option<&str>) -> Option<&'static str> {
     let wanted = lang.filter(|l| !l.is_empty())?.replace('_', "-").to_lowercase();
-    DATE_FORMATS
+    DATE_FORMATS.iter().map(|(key, _)| *key).find(|key| {
+        let key = key.to_lowercase();
+        key == wanted || key.split('-').next() == Some(wanted.as_str())
+    })
+}
+
+/// How `datetime<index>` (`1..=13`) is written in `language`, a key of [`table_language`].
+#[must_use]
+pub fn date_format(index: usize, language: &str) -> &'static str {
+    let (_, english) = &DATE_FORMATS[0];
+    let (_, formats) = DATE_FORMATS
         .iter()
-        .map(|(key, _)| *key)
-        .find(|key| key.to_lowercase() == wanted)
+        .find(|(key, _)| *key == language)
+        .unwrap_or(&DATE_FORMATS[0]);
+    formats.get(index.wrapping_sub(1)).unwrap_or(&english[0])
 }
 
 /// What a field is evaluated against.
@@ -352,13 +364,7 @@ pub fn evaluate(field_type: Option<&str>, cached: &str, lang: Option<&str>, at: 
     let language = table_language(lang)
         .or_else(|| table_language(at.language))
         .unwrap_or(DEFAULT_LANGUAGE);
-    let pattern = DATE_FORMATS
-        .iter()
-        .find(|(key, _)| *key == language)
-        .and_then(|(_, formats)| formats.get(index - 1))
-        .copied()
-        .unwrap_or("M/d/yy");
-    format_date(&at.now, pattern, language)
+    format_date(&at.now, date_format(index, language), language)
 }
 
 fn padded(value: impl std::fmt::Display, width: usize) -> String {
@@ -368,7 +374,7 @@ fn padded(value: impl std::fmt::Display, width: usize) -> String {
 /// `moment` in `pattern` (`d dd M MM MMM MMMM yy yyyy EEEE H HH h mm ss a`, as Unicode's date
 /// patterns; any other character is literal).
 pub fn format_date(moment: &Clock, pattern: &str, language: &str) -> String {
-    let (months, short_months, weekdays, markers) = names(language);
+    let (months, short_months, weekdays) = names(language);
     let chars: Vec<char> = pattern.chars().collect();
     let mut out = String::new();
     let mut index = 0;
@@ -399,7 +405,7 @@ pub fn format_date(moment: &Clock, pattern: &str, language: &str) -> String {
             )),
             'm' => out.push_str(&padded(moment.minute, 2)),
             's' => out.push_str(&padded(moment.second, 2)),
-            'a' => out.push_str(markers.get(usize::from(moment.hour >= 12)).copied().unwrap_or("")),
+            'a' => out.push_str(HALVES.get(usize::from(moment.hour >= 12)).copied().unwrap_or("")),
             other => out.extend(std::iter::repeat_n(other, count)),
         }
     }
@@ -458,19 +464,92 @@ mod tests {
             evaluate(Some("slidenum"), "\u{2039}#\u{203a}", None, &template),
             "\u{2039}#\u{203a}"
         );
-        assert_eq!(evaluate(Some("datetime1"), "x", Some("en-US"), &at(None)), "1/31/26");
+        assert_eq!(evaluate(Some("datetime1"), "x", Some("en-US"), &at(None)), "1/31/2026");
         assert_eq!(
             evaluate(Some("datetime2"), "x", Some("en-US"), &at(None)),
             "Saturday, January 31, 2026"
         );
-        assert_eq!(evaluate(Some("datetime12"), "x", Some("en-GB"), &at(None)), "9:00 am");
+        assert_eq!(evaluate(Some("datetime12"), "x", Some("en-GB"), &at(None)), "9:00 AM");
         assert_eq!(
             evaluate(Some("datetime1"), "x", Some("ja-JP"), &at(Some("de-DE"))),
-            "31.01.26"
+            "31.01.2026"
         );
-        assert_eq!(evaluate(Some("datetimeFigureOut"), "x", None, &at(None)), "1/31/26");
+        assert_eq!(evaluate(Some("datetimeFigureOut"), "x", None, &at(None)), "1/31/2026");
         assert_eq!(evaluate(Some("datetime14"), "kept", None, &at(None)), "kept");
         assert_eq!(evaluate(Some("footer"), "kept", None, &at(None)), "kept");
         assert_eq!(evaluate(None, "plain", None, &at(None)), "plain");
+    }
+    #[test]
+    fn a_day_and_a_month_of_one_digit_are_written_as_windows_writes_them() {
+        let clock = Clock {
+            month: 3,
+            day: 5,
+            hour: 15,
+            minute: 4,
+            second: 6,
+            ..CLOCK
+        };
+        let written = |kind, language| {
+            let at = FieldContext { now: clock, ..at(None) };
+            evaluate(Some(kind), "x", Some(language), &at)
+        };
+        const KINDS: [&str; 7] = [
+            "datetime1",
+            "datetimeFigureOut",
+            "datetime3",
+            "datetime5",
+            "datetime7",
+            "datetime9",
+            "datetime13",
+        ];
+        for (language, wanted) in [
+            (
+                "en-US",
+                "3/5/2026|3/5/2026|5 March 2026|5-Mar-26|Mar-26|3/5/2026 3:04:06 PM|3:04:06 PM",
+            ),
+            (
+                "en-GB",
+                "05/03/2026|05/03/2026|5 March, 2026|5-Mar-26|Mar-26|05/03/2026 15:04:06|3:04:06 PM",
+            ),
+            (
+                "nl-NL",
+                "5-3-2026|5-3-2026|5/3/26|5-mrt-26|mrt-26|5-3-2026 15:04:06|3:04:06",
+            ),
+            (
+                "de-DE",
+                "05.03.2026|05.03.2026|05/03/26|26-03-05|Mrz-26|05.03.2026 15:04:06|3:04:06",
+            ),
+            (
+                "fr-FR",
+                "05/03/2026|05/03/2026|05.03.26|5-mars-26|mars-26|05/03/2026 15:04:06|3:04:06",
+            ),
+        ] {
+            assert_eq!(
+                KINDS.map(|kind| written(kind, language)).join("|"),
+                wanted,
+                "{language}"
+            );
+            assert_eq!(written("datetime10", language), "15:04", "{language}");
+        }
+        assert_eq!(written("datetime2", "en-GB"), "Thursday, 05 March 2026");
+        // a morning hour has two digits in the 24-hour types alone
+        assert_eq!(evaluate(Some("datetime11"), "x", Some("en-US"), &at(None)), "09:00:00");
+        assert_eq!(
+            evaluate(Some("datetime9"), "x", Some("en-US"), &at(None)),
+            "1/31/2026 9:00:00 AM"
+        );
+    }
+
+    #[test]
+    fn a_language_without_a_region_is_its_first_table_and_the_case_of_a_type_counts() {
+        let short = |lang| evaluate(Some("datetime1"), "x", Some(lang), &at(Some("fr-FR")));
+        assert_eq!(
+            (short("nl"), short("NL-nl"), short("en")),
+            ("31-1-2026".into(), "31-1-2026".into(), "1/31/2026".into())
+        );
+        // another region's own way is not measured into a table: the caller's language
+        assert_eq!(short("nl-BE"), "31/01/2026");
+        assert_eq!(evaluate(Some("DateTime1"), "kept", Some("en-US"), &at(None)), "kept");
+        assert_eq!(date_format_index("datetimefigureout"), None);
     }
 }

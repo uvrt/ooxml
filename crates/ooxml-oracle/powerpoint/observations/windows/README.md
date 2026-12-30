@@ -2,4 +2,8 @@
 
 `lines.json`: read from the PDFs PowerPoint for Windows 2612 saved of `lines-a.pptx` and `lines-b.pptx`, made-up decks written by our own tools (29 December 2026). Its `_about` says how. The PDFs are not committed.
 
+`dates.json`: what date fields show in PowerPoint for Windows 2612 (16.0.20625) on 30 December 2026, and with its machine's clock set to 5 January and 5 March 2027, by type and language, and what the same Windows says of each language's dates. Its `_about` says how. The PDF is not committed.
+
+The 22 decks of `../field-face.json` were saved as PDF there too, the same day: 551 of the 572 shapes are drawn in the face, size and colour they have on the Mac. The other 21 are titles, read as 44.1 pt for 44; the face and colour are the Mac's.
+
 `breaks.json`: read from the PDFs PowerPoint for Windows 2612 (16.0.20625) saved of made-up decks (30 December 2026); `breaks.pptx` holds the boxes of its `boxes`. Its `_about` says how. The PDFs are not committed.
