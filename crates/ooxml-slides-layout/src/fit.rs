@@ -310,16 +310,16 @@ impl TextFit {
 
 impl Fitting<'_> {
     /// The media type of the picture `rel` names in `part`, where it is there and drawable.
-    fn picture(&self, part: &str, rel: &str) -> Option<String> {
+    fn picture(&self, part: &str, rel: &str) -> Option<(String, f64)> {
         let package = self.deck.package();
         let target = package.relationships(part).ok()?.get(rel)?.target_part.clone()?;
-        package.read(&target).ok()??;
+        let proportion = ooxml_drawingml::picture_header::proportion(&package.read(&target).ok()??);
         let stated = package
             .content_types()
             .ok()
             .and_then(|t| t.of(&target).map(str::to_owned));
         let mime = stated.unwrap_or_else(|| "image/png".into());
-        PICTURE_TYPES.contains(&mime.as_str()).then_some(mime)
+        PICTURE_TYPES.contains(&mime.as_str()).then_some((mime, proportion))
     }
 
     fn paragraph(&self, p: &ResolvedParagraph, part: Option<&str>) -> Paragraph {
@@ -330,10 +330,11 @@ impl Fitting<'_> {
         };
         let mut properties = p.properties.clone();
         if let Some((rel, owner)) = &p.picture_bullet {
-            let mime = owner.as_deref().or(part).and_then(|at| self.picture(at, rel));
-            properties.bullet = mime.map(|mime| drawable::Bullet::Picture {
+            let picture = owner.as_deref().or(part).and_then(|at| self.picture(at, rel));
+            properties.bullet = picture.map(|(mime, proportion)| drawable::Bullet::Picture {
                 data: std::sync::Arc::default(),
                 mime,
+                proportion,
             });
         }
         Paragraph {

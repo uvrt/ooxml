@@ -1,11 +1,14 @@
 //! Owns: a paragraph's bullet as the layout places it (ooxml-common's `textbody` bullet
 //! functions, its numbering as PowerPoint draws it): its text -- a character, or an automatic
 //! number in its scheme, counted in sequences as PowerPoint counts them ([`Counters`]) --
-//! whether it is a picture, and its size.
+//! whether it is a picture, its size, how it is set ([`bullet_setting`]) and a picture's box
+//! ([`PictureBox`]).
 //!
-//! Must not: choose the face a bullet is drawn in, or draw it (the painter does).
+//! Must not: choose the face that stands in for one the drawing lacks, or draw it (the painter does).
 
-use crate::drawable::{Bullet, ParagraphProperties};
+use crate::drawable::{Bullet, ParagraphProperties, RunProperties};
+use crate::units::PX_PER_PT;
+use ooxml_text::{DrawingMeasure, Faces, Setting, Style};
 use std::collections::{BTreeMap, HashMap};
 
 /// How automatic numbers are counted and written.
@@ -238,6 +241,85 @@ pub fn bullet_size_pt(props: &ParagraphProperties, text_size: f64) -> f64 {
         return text_size * (percent / 100_000.0);
     }
     text_size
+}
+
+/// A picture bullet's box on its line, px.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PictureBox {
+    /// Its width.
+    pub width: f64,
+    /// Its height.
+    pub height: f64,
+    /// How far its foot is above the baseline.
+    pub raised: f64,
+}
+
+/// How high PowerPoint draws a picture bullet, of the bullet's size.
+const PICTURE_HEIGHT: f64 = 0.7;
+
+impl PictureBox {
+    /// As high as the bullet is large, as wide, its foot on the baseline: a bullet of `size` points
+    /// (0.3.10's).
+    pub(super) fn square(size: f64) -> PictureBox {
+        let side = size * PX_PER_PT;
+        PictureBox {
+            width: side,
+            height: side,
+            raised: 0.0,
+        }
+    }
+
+    /// As PowerPoint for Windows draws one of `props`, its text of `text_size` points and beginning
+    /// with the run `first` (`powerpoint/observations/windows/bullets.json`): 0.7 times the bullet's
+    /// size high, as wide as the picture's own proportion makes it, its middle as far above the
+    /// baseline as the middle of what the bullet's face reaches up and down.
+    pub(super) fn measured(
+        props: &ParagraphProperties,
+        text_size: f64,
+        first: &RunProperties,
+        m: &dyn DrawingMeasure,
+    ) -> PictureBox {
+        let set = bullet_setting(props, text_size, first, "");
+        let size = set.size * PX_PER_PT;
+        let height = PICTURE_HEIGHT * size;
+        let proportion = match props.bullet {
+            Some(Bullet::Picture { proportion, .. }) => proportion,
+            _ => 1.0,
+        };
+        let middle = |(up, down): (f64, f64)| (up - down) / 2.0 * size;
+        PictureBox {
+            width: height * proportion,
+            height,
+            raised: m.reach(set.faces).map_or(0.0, |reach| middle(reach) - height / 2.0),
+        }
+    }
+}
+
+/// How the bullet `text` of a paragraph is set, its text of `text_size` points and beginning with
+/// the run `first`, whose face a bullet takes that has no `buFont` or a theme's (`+mj-lt`, as the
+/// numbers PowerPoint makes have: Windows draws them in the text's face).
+pub fn bullet_setting<'a>(
+    props: &'a ParagraphProperties,
+    text_size: f64,
+    first: &'a RunProperties,
+    text: &str,
+) -> Setting<'a> {
+    // a number of more than one character takes the first run's spacing (text-spacing.json,
+    // bullet-short@600)
+    let several = text.chars().nth(1).is_some();
+    let own = props.bullet_font.as_deref().filter(|face| !face.starts_with('+'));
+    Setting {
+        size: bullet_size_pt(props, text_size),
+        style: Style::REGULAR,
+        faces: Faces {
+            latin: own.or(first.font_family.as_deref()),
+            east_asian: first.font_family_ea.as_deref(),
+            complex: first.font_family_cs.as_deref(),
+            symbol: None,
+        },
+        spacing: if several { first.letter_spacing() } else { 0.0 },
+        advances: first.kern.advances(text_size),
+    }
 }
 
 #[cfg(test)]

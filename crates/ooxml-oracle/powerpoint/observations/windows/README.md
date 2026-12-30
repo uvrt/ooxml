@@ -8,4 +8,6 @@ The 22 decks of `../field-face.json` were saved as PDF there too, the same day: 
 
 `breaks.json`: read from the PDFs PowerPoint for Windows 2612 (16.0.20625) saved of made-up decks (30 December 2026); `breaks.pptx` holds the boxes of its `boxes`. Its `_about` says how. The PDFs are not committed.
 
+`bullets.json`: read from the PDFs PowerPoint for Windows 2612 (16.0.20625) saved of made-up decks (30 December 2026); `bullets.pptx` holds its boxes. Its `_about` says how. The PDFs are not committed.
+
 `chart-lines.json`: how wide PowerPoint for Windows 2612 (16.0.20625) draws a chart's lines that state no width, by theme and chart style, and lines of nearly no width; read from the PDFs it saved of made-up decks (30 December 2026). `chart-lines.pptx` holds the charts; its `_about` says how the other decks differ. The PDFs are not committed.

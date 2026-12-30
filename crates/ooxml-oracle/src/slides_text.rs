@@ -123,7 +123,7 @@ fn column(layout: &TextLayout<'_>, c: &Column, measure: &dyn DrawingMeasure) -> 
         "scale": c.scale,
         "lines": lines,
         "pictures": c.pictures.iter().map(|p| json!({"paragraph": p.paragraph, "x": p.x,
-            "baseline": beside(p), "size": p.size})).collect::<Vec<_>>(),
+            "baseline": beside(p), "size": p.shape.height})).collect::<Vec<_>>(),
     })
 }
 

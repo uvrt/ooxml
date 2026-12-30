@@ -196,6 +196,11 @@ fn a_fit_past_its_allowance_overflows_and_a_tight_line_is_near_its_wrap() {
 /// The sample with slide 1's shapes replaced by a text box `width` by 55 points holding `runs`
 /// (Calibri, 20 points, the odd ones red).
 fn deck_with_box(width: i64, runs: &[&str]) -> Deck {
+    deck_with_paragraph(width, "", runs)
+}
+
+/// [`deck_with_box`], its paragraph with `properties`.
+fn deck_with_paragraph(width: i64, properties: &str, runs: &[&str]) -> Deck {
     let package = Package::open(Arc::from(SAMPLE), &Limits::default()).unwrap();
     let runs: String = runs
         .iter()
@@ -213,7 +218,7 @@ fn deck_with_box(width: i64, runs: &[&str]) -> Deck {
          xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\"><p:cSld><p:spTree><p:nvGrpSpPr>\
          <p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/><p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"box\"/><p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm>\
          <a:off x=\"0\" y=\"0\"/><a:ext cx=\"{}\" cy=\"698500\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>\
-         </p:spPr><p:txBody><a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"0\" rIns=\"0\" bIns=\"0\"/><a:lstStyle/><a:p>{runs}</a:p>\
+         </p:spPr><p:txBody><a:bodyPr wrap=\"square\" lIns=\"0\" tIns=\"0\" rIns=\"0\" bIns=\"0\"/><a:lstStyle/><a:p>{properties}{runs}</a:p>\
          </p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>",
         width * 12_700
     );
@@ -244,4 +249,24 @@ fn a_word_too_wide_for_its_box_counts_the_lines_it_is_broken_over() {
         assert_eq!((fit.lines.as_slice(), fit.overflows()), (&[3][..], true), "{runs:?}");
         assert!(fit.margin_to_wrap.unwrap() >= 0, "{runs:?}");
     }
+}
+
+/// `powerpoint/observations/windows/bullets.json`, `roman wraps`: a number wider than its hang leaves
+/// the first line less room, in the lines counted, the height needed and how near a line is to its wrap.
+#[test]
+fn a_number_wider_than_its_hang_leaves_the_first_line_less_room() {
+    let fit = |width: i64, start: u32| {
+        let number = format!(
+            "<a:pPr marL=\"254000\" indent=\"-254000\"><a:buFont typeface=\"+mj-lt\"/>\
+             <a:buAutoNum type=\"romanUcPeriod\" startAt=\"{start}\"/></a:pPr>"
+        );
+        let deck = deck_with_paragraph(width, &number, &["Barge and kiln under"]);
+        report(&deck, 0).0.fits[0].1.clone()
+    };
+    // I. and XXXVIII.
+    let (narrow, wide) = (fit(215, 1), fit(215, 38));
+    assert_eq!((narrow.lines.as_slice(), wide.lines.as_slice()), (&[1][..], &[2][..]));
+    assert_eq!(wide.needed, 2 * narrow.needed);
+    let least = |start| fit(300, start).margin_to_wrap.unwrap();
+    assert!(least(1) - least(38) > 40 * 12_700, "{} {}", least(1), least(38));
 }

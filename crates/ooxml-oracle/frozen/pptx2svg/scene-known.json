@@ -243,5 +243,19 @@
   "observation": "crates/ooxml-oracle/powerpoint/observations/windows/lines.json",
   "case": "handmade-table-powerpoint",
   "golden": "crates/ooxml-oracle/tests/data/scene-known/handmade-table-powerpoint.svg",
-  "cause": "each line of a slide's text stands where PowerPoint stands it, by the ascender and descender of the faces on it and of its end; 0.3.10 stood the first by the first face's descender alone and each other its own height lower"}
+  "cause": "each line of a slide's text stands where PowerPoint stands it, by the ascender and descender of the faces on it and of its end; 0.3.10 stood the first by the first face's descender alone and each other its own height lower"},
+ {
+  "decision": "text-bullets-2026-12-30",
+  "observation": "crates/ooxml-oracle/powerpoint/observations/windows/bullets.json",
+  "case": "handmade-text-powerpoint",
+  "golden": "crates/ooxml-oracle/tests/data/scene-known/handmade-text-powerpoint.svg",
+  "cause": "the number mcmxciv. is wider than its hang, and its line's text begins past it, as in PowerPoint; 0.3.10 drew the two over each other"
+ },
+ {
+  "decision": "text-bullets-2026-12-30",
+  "observation": "crates/ooxml-oracle/powerpoint/observations/windows/bullets.json",
+  "case": "sweep-04-powerpoint",
+  "golden": "crates/ooxml-oracle/tests/data/scene-known/sweep-04-powerpoint.svg",
+  "cause": "the three picture bullets are 0.7 times the bullet's size high, their middle where PowerPoint has it; 0.3.10 drew them the full size, standing on the baseline"
+ }
 ]

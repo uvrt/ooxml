@@ -110,6 +110,11 @@ pub trait DrawingMeasure: Send + Sync {
     fn em_box(&self, _faces: Faces<'_>) -> Option<(f64, f64)> {
         None
     }
+    /// How far the face reaches above its baseline and below it, in ems, as Windows reads it (its
+    /// `OS/2` metrics; [`Self::em_box`] where they are not known).
+    fn reach(&self, faces: Faces<'_>) -> Option<(f64, f64)> {
+        self.em_box(faces)
+    }
     /// The line box of the face that sets `text` (its first character of a script with a slot
     /// of its own: the East Asian or complex-script face, else the Latin face): its `hhea`
     /// ascender, descender and line gap, in ems, where it has a table.
@@ -747,8 +752,17 @@ pub fn wrap_lines(
     let opens = breaks == WordBreaks::PowerPoint;
     let mut opened = None;
     while i < rules.len() {
-        let line = fill_line(&mut rules, i, i == 0, 0);
+        let mut line = fill_line(&mut rules, i, i == 0, 0);
         let on_line = segments(rules.units.get(line.start..line.end).unwrap_or(&[]));
+        // spaces past the edge take no line of their own: the line break after them ends this one
+        // (powerpoint/observations/windows/bullets.json, `sp ... many break`)
+        if opens && !line.forced && !on_line.is_empty() {
+            let past = rules.units.get(line.end..).unwrap_or(&[]);
+            let spaces = past.iter().take_while(|unit| unit.is_spaces() && !unit.tab).count();
+            if past.get(spaces).is_some_and(|unit| unit.forced) {
+                (line.end, line.forced) = (line.end + spaces + 1, true);
+            }
+        }
         if line.forced || !on_line.is_empty() || opened.is_some() {
             let index = out.lines.len();
             if let Some(word) = rules.broken_before(line.end) {

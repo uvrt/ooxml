@@ -306,10 +306,14 @@ fn bullet(v: &J) -> Bullet {
             scheme: s(v, "scheme", "arabicPeriod"),
             start: v.get("start_at").and_then(J::as_i64).unwrap_or(1),
         },
-        "BlipBullet" => Bullet::Picture {
-            data: picture(v),
-            mime: s(v, "mime_type", ""),
-        },
+        "BlipBullet" => {
+            let data = picture(v);
+            Bullet::Picture {
+                proportion: ooxml_drawingml::picture_header::proportion(&data),
+                data,
+                mime: s(v, "mime_type", ""),
+            }
+        }
         _ => Bullet::None,
     }
 }

@@ -23,9 +23,6 @@ const PX: f64 = 4.0 / 3.0;
 const NEAR: f64 = 0.16;
 /// A line's left edge: what the widths of its letters add up to is in it (0.33 at most here).
 const BESIDE: f64 = 0.35;
-/// The boxes whose lines still stand elsewhere: `anchorCtr` centres the bullet with its text, where
-/// ours centres the text alone. A box that no longer does leaves the list.
-const MISSES: [&str; 1] = ["c|anchorCtr bullet"];
 
 fn observed() -> Value {
     serde_json::from_str(include_str!("../../powerpoint/observations/windows/breaks.json")).unwrap()
@@ -106,7 +103,7 @@ fn baselines(column: &Column) -> Vec<f64> {
 }
 
 /// Where a line begins, points from its box's left.
-fn left(line: &LaidLine) -> f64 {
+pub(crate) fn left(line: &LaidLine) -> f64 {
     let before = match line.anchor {
         Anchor::Start => 0.0,
         Anchor::Middle => line.width / 2.0,
@@ -224,9 +221,7 @@ fn every_box_of_the_deck_has_the_lines_powerpoint_gives_it() {
                         let x = bullet || (left(line) - theirs[1].as_f64().unwrap()).abs() < BESIDE;
                         x && (y - theirs[2].as_f64().unwrap()).abs() < NEAR
                     });
-            if MISSES.iter().any(|name| case[0] == *name) {
-                assert!(!same, "{case}: as PowerPoint's now, take it out");
-            } else if !same {
+            if !same {
                 let ours = shown.iter().zip(baselines(column)).map(|(line, y)| (left(line), y));
                 wrong.push(format!("{case}: {:.2?}", ours.collect::<Vec<_>>()));
             }

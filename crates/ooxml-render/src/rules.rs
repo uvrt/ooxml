@@ -333,8 +333,8 @@ pub const POWERPOINT: DrawingRules = DrawingRules {
     },
     // powerpoint/observations/glyph-fallback.json
     glyph_fallback: Some(ooxml_fonts::fallback::POWERPOINT),
-    // Measured (crates/ooxml-oracle/powerpoint/observations/paragraph-indents.json): with no
-    // bullet the first line starts at marL + indent (not left of the box); with one at marL.
+    // Measured (crates/ooxml-oracle/powerpoint/observations/paragraph-indents.json; with a
+    // bullet windows/bullets.json): at marL + indent (not left of the box), past its bullet.
     first_line: FirstLine::Indented,
     // Measured (observations/line-breaks.json): a line may end after - U+00AD U+2013 U+2014
     // inside a word.

@@ -280,6 +280,11 @@ fn a_line_break_at_the_end_opens_a_line() {
     assert_eq!(breaks(&["\n", "a"]), []);
     // spaces past the edge open none
     assert_eq!(blank(&["aaaa   "], 40.0).0, ["aaaa"]);
+    // nor do they before a break (windows/bullets.json, `sp plain many break`)
+    let past = of(&["aaaa            ", "\n", "b"]);
+    assert_eq!(past, (lines(&["aaaa", "b"]), vec![]));
+    assert_eq!(of(&["aaaa            ", "\n"]).1, [(1, vec![])]);
+    assert_eq!(breaks(&["aaaa            ", "\n", "b"]), [(0, 1)]);
 }
 
 /// A break that ends the text says by its run how high the line it opens is; one before more text,

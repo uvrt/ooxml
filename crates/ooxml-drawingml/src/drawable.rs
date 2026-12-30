@@ -414,7 +414,7 @@ pub struct TextRun {
 }
 
 /// A resolved bullet.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Bullet {
     /// None.
     None,
@@ -433,6 +433,8 @@ pub enum Bullet {
         data: Arc<[u8]>,
         /// Its media type.
         mime: String,
+        /// Its width over its height (1 where its header does not say).
+        proportion: f64,
     },
 }
 

@@ -33,6 +33,15 @@ pub fn image_pixel_size(data: &[u8]) -> Option<(u32, u32)> {
     pixels_and_density(data).map(|(w, h, _, _)| (w, h))
 }
 
+/// A picture's width over its height from its header; 1 for a format not read here.
+#[must_use]
+pub fn proportion(data: &[u8]) -> f64 {
+    match image_pixel_size(data) {
+        Some((width, height)) if width > 0 && height > 0 => f64::from(width) / f64::from(height),
+        _ => 1.0,
+    }
+}
+
 /// A picture's width and height in pixels and its density in pixels an inch (across, down)
 /// from its header (PNG, JPEG, GIF, BMP); 144 where it states none. `None` for a format not
 /// read here.
