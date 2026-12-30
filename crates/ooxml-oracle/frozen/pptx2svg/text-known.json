@@ -34,5 +34,10 @@
   "field": "columns.lines.runs",
   "python": "traditional tools.",
   "rust": "faster than traditional tools.",
-  "cause": "Noto Sans JP's regular: PowerPoint breaks the text here; 0.3.10 measured it with the Thin instance its variable file defaults to"}
+  "cause": "Noto Sans JP's regular: PowerPoint breaks the text here; 0.3.10 measured it with the Thin instance its variable file defaults to"},
+ {"decision": "text-bullets-2026-12-30", "observation": "crates/ooxml-oracle/powerpoint/observations/windows/bullets.json",
+  "field": "columns.pictures.size",
+  "python": 21.333333333333332,
+  "rust": 14.933333333333332,
+  "cause": "a picture bullet is 0.7 times the bullet's size high in PowerPoint; 0.3.10 drew it the full size"}
 ]

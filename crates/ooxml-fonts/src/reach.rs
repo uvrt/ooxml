@@ -25,7 +25,7 @@ pub(crate) fn reach<'t>(
     own_face: impl Fn(&str) -> Option<&'t OfficeFace>,
 ) -> Option<(f64, f64)> {
     let [up, down, em] = family_row(reaches(), family, metrics_for, own_face)?.map(f64::from);
-    (em > 0.0).then(|| (up / em, down / em))
+    (em > 0.0).then_some((up / em, down / em))
 }
 
 #[cfg(test)]

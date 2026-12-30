@@ -1,6 +1,5 @@
-- Bullets stand as PowerPoint for Windows draws them, in the picture and in what `check`, `fit_height`, `ppt_set_text` and measuring say.
-  A centred or right-aligned line has its bullet just before it, not at the left of the box. Where a number or a
-  bullet is wider than its hanging indent, the first line begins past it and has less room, so its line breaks can move; before,
-  the two were drawn over each other. A picture bullet has its picture's proportions and PowerPoint's size and place.
-  Text centred across its box (`anchorCtr`) moves as one block with its bullets, and spaces past the edge before a line break no longer add an
-  empty line. Word documents are laid out as before.
+- Bullets and numbers stand where PowerPoint for Windows draws them. In centred and right-aligned text the bullet stands beside the
+  text, not at the left of the box, and a number wider than its indent no longer runs into its text: the text begins after it,
+  so its lines can break elsewhere. `check`, `fit_height` and measuring count with this too. Picture bullets have PowerPoint's size and
+  keep their picture's proportions. Text centred across its box moves together with its bullets, and spaces at the end of a full line
+  no longer add an empty one. Word documents look the same as before.

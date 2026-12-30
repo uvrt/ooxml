@@ -195,7 +195,7 @@ fn body(b: &mut Bytes<'_>) -> TextBody {
             let bullet = match b.byte() % 5 {
                 0 => Some(Bullet::Char(b.text())),
                 1 => Some(Bullet::AutoNumber { scheme: b.pick(&["romanLcPeriod", "alphaUcParenR", "x"]).into(), start: i64::from(b.byte()) - 100 }),
-                2 => Some(Bullet::Picture { data: std::sync::Arc::from(&b"\0"[..]), mime: "image/png".into() }),
+                2 => Some(Bullet::Picture { data: std::sync::Arc::from(&b"\0"[..]), mime: "image/png".into(), proportion: 1.0 }),
                 3 => Some(Bullet::None),
                 _ => None,
             };
