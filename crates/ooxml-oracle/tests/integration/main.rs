@@ -34,6 +34,7 @@ cfg_select! {
         mod slides_chart_labels;
         mod slides_chart_lines;
         mod slides_chart_scale;
+        mod slides_chart_titles;
         mod slides_checked;
         mod slides_contrast_charts;
         mod slides_contrast_told;
