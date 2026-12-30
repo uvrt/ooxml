@@ -1,7 +1,8 @@
 //! Owns: a line's box as PowerPoint makes it, and where in it its letters stand
-//! (`powerpoint/observations/text-baselines.json`, decision text-baselines-2026-12-29):
-//! - each text has a box 1.2 times its size, shared above and below the baseline as its face's
-//!   `hhea` ascender and descender are ([`split`]);
+//! (`powerpoint/observations/text-baselines.json` and `windows/faces.json`, decisions
+//! text-baselines-2026-12-29 and text-reaches-2026-12-30):
+//! - each text has a box 1.2 times its size, shared above and below the baseline as its face
+//!   reaches up and down as Windows reads it ([`split`], [`DrawingMeasure::reach`]);
 //! - a line reaches as far up as the text on it that reaches furthest, and as far down as the one
 //!   that does so most, which may be another; it is as high as its largest text, both reaches made
 //!   smaller together where they add up to more;
@@ -27,10 +28,8 @@ const SPACED: f64 = 0.75;
 /// as `share` says.
 pub fn split(faces: Faces<'_>, share: LineShare, m: &dyn DrawingMeasure) -> (f64, f64) {
     let line = m.line_height_ratio(faces);
-    let above = match m.em_box(faces) {
-        Some((ascender, descender)) if share == LineShare::Faces && ascender + descender > 0.0 => {
-            line * ascender / (ascender + descender)
-        }
+    let above = match m.reach(faces) {
+        Some((up, down)) if share == LineShare::Faces && up + down > 0.0 => line * up / (up + down),
         _ => m.ascender_ratio(faces),
     };
     (above, (line - above).max(0.0))
