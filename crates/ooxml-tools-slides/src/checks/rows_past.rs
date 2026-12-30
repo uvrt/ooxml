@@ -11,7 +11,7 @@ use ooxml_slides_layout::SheetContext;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 
-pub(super) const NOTE: &str = "rows_past: a table's rows grow to fit their text and PowerPoint cuts off what passes the slide's bottom; keep rows_fit rows and move the rest to a table on the next slide, or shorten the text; fix, where there is one, makes all rows fit, the text smaller if it must";
+pub(super) const NOTE: &str = "rows_past: a table's rows grow to fit their text and PowerPoint cuts off what passes the slide's bottom; keep rows_fit rows and move the rest to a table on the next slide, or shorten the text";
 /// How many times the room it has a table can take and be told to end there: a fifth more is text about a
 /// tenth too large. A table further past it has more rows, or more text, than its slide holds.
 const LITTLE: f64 = 1.2;
