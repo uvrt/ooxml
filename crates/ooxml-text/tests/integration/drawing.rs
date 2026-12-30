@@ -4,7 +4,9 @@
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 
 use ooxml_text::script::HangingMarks;
-use ooxml_text::{wrap, wrap_lines, DrawRun, DrawingMeasure, Faces, LineWidths, Setting, Style, TabStops, WordBreaks};
+use ooxml_text::{
+    at_breaks, wrap, wrap_lines, DrawRun, DrawingMeasure, Faces, LineWidths, Setting, Style, TabStops, WordBreaks,
+};
 
 struct Mono;
 
@@ -278,6 +280,44 @@ fn a_line_break_at_the_end_opens_a_line() {
     assert_eq!(breaks(&["\n", "a"]), []);
     // spaces past the edge open none
     assert_eq!(blank(&["aaaa   "], 40.0).0, ["aaaa"]);
+}
+
+/// A break that ends the text says by its run how high the line it opens is; one before more text,
+/// white space too, opens none.
+#[test]
+fn the_break_that_ends_a_text_is_told() {
+    let wrapped = |texts: &[&str]| {
+        let all = LineWidths::all(100.0);
+        wrap_lines(&runs(texts), all, WordBreaks::PowerPoint, None, &Mono).opened
+    };
+    for texts in [&["a", "\n"][..], &["\n"], &["a", "\n", "\n"], &["a\n"]] {
+        assert_eq!(wrapped(texts), Some(texts.len() - 1), "{texts:?}");
+        assert_eq!(
+            at_breaks(texts.iter().copied()).opened,
+            Some(texts.len() - 1),
+            "{texts:?}"
+        );
+    }
+    for texts in [&["a"][..], &["a", "\n", "b"], &["a", "\n", " "]] {
+        assert_eq!(wrapped(texts), None, "{texts:?}");
+        assert_eq!(at_breaks(texts.iter().copied()).opened, None, "{texts:?}");
+    }
+}
+
+/// `windows/breaks.json`, `unwrapped`: a line a break, however long, with all its white space.
+#[test]
+fn a_text_that_does_not_wrap_ends_its_lines_at_its_breaks_alone() {
+    let split = at_breaks(["one long line ", "of two runs  \n", "\n b", "", "\n"]);
+    let lines: Vec<Vec<(usize, &str)>> = split
+        .lines
+        .iter()
+        .map(|line| line.iter().map(|s| (s.run, s.text.as_str())).collect())
+        .collect();
+    let first = vec![(0, "one long line "), (1, "of two runs  ")];
+    assert_eq!(lines, [first, vec![], vec![(2, " b")], vec![]]);
+    assert_eq!(split.breaks, [(0, 1), (2, 4)]);
+    assert_eq!(split.blank, [(1, vec![2]), (3, vec![])]);
+    assert_eq!(at_breaks([""]).lines, [vec![]]);
 }
 
 /// `no-room.json`, `soft_hyphen`: a line ends after a soft hyphen only where the hyphen drawn

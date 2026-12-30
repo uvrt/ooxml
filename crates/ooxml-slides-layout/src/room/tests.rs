@@ -14,6 +14,7 @@ use ooxml_fonts::testing::repo_office;
 use ooxml_opc::{Limits, Package};
 use ooxml_render::POWERPOINT;
 use ooxml_slides::Deck;
+use ooxml_text::DrawingMeasure;
 use std::borrow::Cow;
 use std::sync::Arc;
 
@@ -209,7 +210,7 @@ fn laid(body: &TextBody, (width, height): (f64, f64), measure: &dyn DrawingMeasu
 }
 
 fn facts(body: &TextBody, size: (f64, f64), measure: &dyn DrawingMeasure) -> FitFacts {
-    fit_facts(&laid(body, size, measure), measure)
+    fit_facts(&laid(body, size, measure))
 }
 
 /// The first `characters` of `body`, a paragraph's end counted as one, as a caller cuts a text.
@@ -256,7 +257,7 @@ fn tried(seed: u64, mix: Mix, texts: usize) -> (usize, Vec<usize>) {
         let body = body(&mut pick, mix);
         let size = (90.0 + 20.0 * pick.below(15) as f64, 30.0 + 11.0 * pick.below(14) as f64);
         let fit = laid(&body, size, &measure);
-        let Some(room) = fit_facts(&fit, &measure).room else {
+        let Some(room) = fit_facts(&fit).room else {
             continue;
         };
         let Ok(room) = room else {
@@ -282,7 +283,7 @@ fn tried(seed: u64, mix: Mix, texts: usize) -> (usize, Vec<usize>) {
             let characters = whole(&typed, characters);
             let shorter = laid(&cut(&body, characters), size, &measure);
             assert!(
-                !fit_facts(&shorter, &measure).overflows(),
+                !fit_facts(&shorter).overflows(),
                 "{n}: {characters} of {room:?}:\n{:#?}\nof\n{:#?}",
                 shorter.layout.typed_lines(),
                 fit.layout.typed_lines()
@@ -388,5 +389,5 @@ fn no_number_is_told_where_none_holds() {
         insets: 0.0,
         allowance: true,
     };
-    assert_eq!(text_room(&stacked.layout, height, &measure), Err(NoRoom::Stacked));
+    assert_eq!(text_room(&stacked.layout, height), Err(NoRoom::Stacked));
 }

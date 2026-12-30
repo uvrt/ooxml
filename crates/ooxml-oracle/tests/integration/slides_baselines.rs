@@ -60,7 +60,8 @@ fn lines(layout: &TextLayout<'_>) -> Vec<(usize, Line)> {
     out
 }
 
-fn slide_texts(deck: &Deck) -> Vec<Vec<TextFit>> {
+/// The texts of each slide of `deck`, laid out.
+pub(crate) fn slide_texts(deck: &Deck) -> Vec<Vec<TextFit>> {
     let measure = deck_measure(deck);
     let of = |entry| {
         let fitting = Fitting::new(deck, entry, CLOCK, &measure, repo_office());

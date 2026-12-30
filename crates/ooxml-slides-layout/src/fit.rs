@@ -22,7 +22,7 @@ use crate::resolve::{Element, Kind, Layer, ResolvedSlide, ShapeLook, TableLook};
 use crate::room::{per_line, text_room, Height, NoRoom, Room};
 use crate::text::{ResolvedBody, ResolvedParagraph};
 use crate::text_chain::DEFAULT_SIZE;
-use ooxml_drawingml::drawable::{self, Paragraph, TextBody, TextRect, TextRun, Transform};
+use ooxml_drawingml::drawable::{self, Paragraph, RunProperties, TextBody, TextRect, TextRun, Transform};
 use ooxml_drawingml::layout::table::TableNeeds;
 use ooxml_drawingml::layout::{lay_out, vertical, LineContent, TextLayout};
 use ooxml_drawingml::source::{Geometry, GeometrySpec};
@@ -353,11 +353,30 @@ impl Fitting<'_> {
     /// `body`, of a shape on `layer`, as the layout reads it.
     pub fn drawable(&self, body: &ResolvedBody, layer: Layer) -> TextBody {
         let part = self.parts.of(layer);
+        let mut paragraphs: Vec<Paragraph> = Vec::with_capacity(body.paragraphs.len());
+        for p in &body.paragraphs {
+            let mut made = self.paragraph(p, part);
+            if made.runs.is_empty() && made.end_properties.is_none() {
+                made.end_properties = Some(unstated_end(paragraphs.last(), p.default_size));
+            }
+            paragraphs.push(made);
+        }
         TextBody {
-            paragraphs: body.paragraphs.iter().map(|p| self.paragraph(p, part)).collect(),
+            paragraphs,
             properties: body.properties.clone(),
         }
     }
+}
+
+/// How an empty paragraph whose end the file does not state ends, `before` the one before it: as that
+/// one does, in its stated end or its last run; the body's first at the size it inherits
+/// (`powerpoint/observations/windows/breaks.json`, the boxes f; decision text-breaks-2026-12-30).
+fn unstated_end(before: Option<&Paragraph>, inherited: f64) -> RunProperties {
+    let of = |p: &Paragraph| p.end_properties.clone().or(p.runs.last().map(|r| r.properties.clone()));
+    before.and_then(of).unwrap_or_else(|| RunProperties {
+        font_size: Some(inherited),
+        ..RunProperties::default()
+    })
 }
 
 fn custom_rect(look: &ShapeLook) -> Option<TextRect> {
@@ -662,7 +681,7 @@ impl OneTable<'_> {
                 insets: emu_to_px(text.properties.margin_top + text.properties.margin_bottom),
                 allowance: false,
             };
-            text_room(&layout, height, self.measure)
+            text_room(&layout, height)
         } else {
             Err(NoRoom::Turned)
         };

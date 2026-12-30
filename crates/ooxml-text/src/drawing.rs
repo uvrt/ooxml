@@ -35,6 +35,7 @@
 //! Must not: know a paragraph's properties or styles (its input is runs and how each is
 //! set, [`Setting`]), or find a face (it reads widths through [`DrawingMeasure`]).
 
+mod at_breaks;
 mod no_break;
 mod places;
 
@@ -42,6 +43,7 @@ use crate::breaks::Line;
 use crate::fill::{fill_line, LineRules, Placement};
 use crate::script::{breaks_inside_words, clusters, is_cjk, kinsoku_allows, HangingMarks};
 use crate::setting::{letters, whole_eighths, Setting};
+pub use at_breaks::at_breaks;
 use no_break::{join_spaces, NO_BREAK_SPACE};
 use ooxml_base::Style;
 pub use places::Places;
@@ -293,8 +295,10 @@ pub struct Wrapped {
     pub broken: Vec<(usize, BrokenWord)>,
     /// Each line with nothing on it (its index in `lines`), and the runs that say how high it is:
     /// those of its white space, else that of the line break that ends it; none for the line a
-    /// break at the text's end opens, which is as high as the paragraph's end.
+    /// break at the text's end opens, which is as high as the paragraph's end, else as that break.
     pub blank: Vec<(usize, Vec<usize>)>,
+    /// The run of the line break that ends the text, which opens the last line.
+    pub opened: Option<usize>,
     /// Each line with something on it that a line break ends (its index in `lines`), and the run
     /// that break is of.
     pub breaks: Vec<(usize, usize)>,
@@ -741,11 +745,11 @@ pub fn wrap_lines(
     let mut i = 0;
     // whether a line opened by a line break is one with nothing on it too
     let opens = breaks == WordBreaks::PowerPoint;
-    let mut opened = false;
+    let mut opened = None;
     while i < rules.len() {
         let line = fill_line(&mut rules, i, i == 0, 0);
         let on_line = segments(rules.units.get(line.start..line.end).unwrap_or(&[]));
-        if line.forced || !on_line.is_empty() || opened {
+        if line.forced || !on_line.is_empty() || opened.is_some() {
             let index = out.lines.len();
             if let Some(word) = rules.broken_before(line.end) {
                 out.broken.push((index, word.clone()));
@@ -761,10 +765,15 @@ pub fn wrap_lines(
             }
             out.lines.push(on_line);
         }
-        opened = opens && line.forced;
+        opened = rules
+            .units
+            .get(line.end - 1)
+            .filter(|_| opens && line.forced)
+            .map(|u| u.run);
         i = line.end;
     }
-    if opened {
+    out.opened = opened;
+    if opened.is_some() {
         out.blank.push((out.lines.len(), Vec::new()));
         out.lines.push(Vec::new());
     }

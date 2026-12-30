@@ -6,15 +6,15 @@
 //! Must not: break lines (it asks the text engine's DrawingML rule set how many there are).
 
 use super::line_box::LineBoxes;
-use super::{segment_properties, Autofit, FirstLine, LaidLine, LayoutRules, LineContent, TabAdvance};
+use super::{segment_properties, Autofit, FirstLine, LaidLine, LayoutRules, LineContent, TabAdvance, Unwrapped};
 use crate::drawable::Bullet;
 use crate::drawable::{LineShare, Paragraph, RunProperties, TextBody};
 use crate::text::Spacing;
 use crate::units::{emu_to_px, PX_PER_PT};
 use ooxml_text::script::HangingMarks;
 use ooxml_text::{
-    wrap_lines, BrokenWord, DrawRun, DrawSegment, DrawingMeasure, Faces, LineWidths, Setting, TabStops, Wrapped,
-    SOFT_HYPHEN,
+    at_breaks, wrap_lines, BrokenWord, DrawRun, DrawSegment, DrawingMeasure, Faces, LineWidths, Setting, TabStops,
+    Wrapped, SOFT_HYPHEN,
 };
 
 /// A body's size where no run states one, points.
@@ -461,6 +461,11 @@ pub fn wrap_paragraph(
     )
 }
 
+/// `paragraph` broken into lines at its line breaks alone, as text that does not wrap is.
+pub(super) fn unwrapped_lines(paragraph: &Paragraph) -> Wrapped {
+    at_breaks(paragraph.runs.iter().map(|r| r.text.as_str()))
+}
+
 /// The height `paragraphs` take wrapped to `width`, px, as `wrapping` wraps them.
 pub fn estimate_height(
     paragraphs: &[Paragraph],
@@ -494,14 +499,19 @@ pub fn estimate_height_telling(
             share: LineShare::default(), // (a line is as high whatever its share)
             measure: m,
         };
-        if !(wraps && has_text) {
+        let broken_up = wraps || wrapping.rules.unwrapped == Unwrapped::AtBreaks;
+        if !(broken_up && has_text) {
             return vec![match wrapping.rules.line_heights {
                 LineHeights::Own if has_text => boxes().single().height,
                 _ => natural,
             }];
         }
-        let starts = line_starts(paragraph, width, wrapping.rules.first_line);
-        let wrapped = wrap_paragraph(paragraph, starts, wrapping, default * scale, scale, m);
+        let wrapped = if wraps {
+            let starts = line_starts(paragraph, width, wrapping.rules.first_line);
+            wrap_paragraph(paragraph, starts, wrapping, default * scale, scale, m)
+        } else {
+            unwrapped_lines(paragraph)
+        };
         let lines = match wrapping.rules.line_heights {
             LineHeights::Paragraph => vec![natural; wrapped.lines.len()],
             LineHeights::Own => boxes().wrapped(&wrapped).iter().map(|line| line.height).collect(),
@@ -526,17 +536,21 @@ pub(super) fn height_of_lines(
     let mut previous_after = 0.0;
     for (index, paragraph) in paragraphs.iter().enumerate() {
         let natural = paragraph_natural_height(paragraph, default, scale, ratio, m);
+        let lines = lines(index, paragraph, natural);
         // (lines alike multiplied, not added one by one: a sum rounds at each step)
-        for alike in lines(index, paragraph, natural).chunk_by(|a, b| a == b) {
+        for alike in lines.chunk_by(|a, b| a == b) {
             let height = alike
                 .first()
                 .map_or(0.0, |line| line_height_px(paragraph, *line, reduction));
             total += alike.len() as f64 * height;
         }
+        // (a percentage is of the line the space stands beside)
+        let (first, last) = (lines.first().copied(), lines.last().copied());
+        let (first, last) = (first.unwrap_or(natural), last.unwrap_or(natural));
         if index > 0 {
-            total += previous_after + spacing_px(paragraph.properties.space_before, natural);
+            total += previous_after + spacing_px(paragraph.properties.space_before, first);
         }
-        previous_after = spacing_px(paragraph.properties.space_after, natural);
+        previous_after = spacing_px(paragraph.properties.space_after, last);
     }
     total
 }

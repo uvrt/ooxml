@@ -8,7 +8,7 @@
 use crate::bevel::Bevels;
 use ooxml_drawingml::layout::{
     AnchorRoom, AutoNumbers, Autofit, BlankParagraphs, ColumnFlow, FirstLine, Justify, LayoutRules, LineHeights,
-    TabAdvance, WordArtVert,
+    TabAdvance, Unwrapped, WordArtVert,
 };
 use ooxml_drawingml::source::UnstatedPatternColours;
 use ooxml_fonts::FallbackOrder;
@@ -145,6 +145,8 @@ pub struct DrawingRules {
     pub first_line: FirstLine,
     /// Where a line may end inside a word.
     pub word_breaks: WordBreaks,
+    /// Where a line of text that does not wrap ends.
+    pub unwrapped: Unwrapped,
     /// How high a paragraph's lines are, and where their baselines stand.
     pub line_heights: LineHeights,
     /// How far a tab advances in wrapping.
@@ -238,6 +240,7 @@ impl DrawingRules {
             auto_numbers: self.auto_numbers,
             first_line: self.first_line,
             word_breaks: self.word_breaks,
+            unwrapped: self.unwrapped,
             line_heights: self.line_heights,
             tabs: self.tabs,
             hanging_punctuation: self.hanging_punctuation,
@@ -336,6 +339,8 @@ pub const POWERPOINT: DrawingRules = DrawingRules {
     // Measured (observations/line-breaks.json): a line may end after - U+00AD U+2013 U+2014
     // inside a word.
     word_breaks: WordBreaks::PowerPoint,
+    // Measured (observations/windows/breaks.json, `unwrapped`): a line a break.
+    unwrapped: Unwrapped::AtBreaks,
     // Measured (observations/text-line-count.json, `heights`; text-baselines.json): each line by
     // its largest text, its baseline by the faces on it.
     line_heights: LineHeights::Own,
@@ -404,6 +409,8 @@ pub const WORD: DrawingRules = DrawingRules {
     // own text engine breaks after hyphens). Open item: measure through the Word oracle.
     first_line: FirstLine::Margin,
     word_breaks: WordBreaks::Nowhere,
+    // Unmeasured in Word: kept as today (byte-equality).
+    unwrapped: Unwrapped::OneLine,
     // Unmeasured in Word: kept as today (byte-equality).
     line_heights: LineHeights::Paragraph,
     tabs: TabAdvance::Glyph,
