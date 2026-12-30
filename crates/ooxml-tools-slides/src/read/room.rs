@@ -180,7 +180,7 @@ fn measured(call: &DeckCall<'_>, found: &Found, place: Place, size: Option<f64>)
                     out.insert("no_room".into(), Value::from("its lines do not wrap"));
                     return Some(out);
                 }
-                let facts = fit_facts(&fit, fitting.measure);
+                let facts = fit_facts(&fit);
                 match &facts.room {
                     Some(room) => room_into(room, false, &mut out),
                     None => drop(out.insert("no_room".into(), Value::from("more than one call lays out"))),

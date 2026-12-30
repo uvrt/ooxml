@@ -16,13 +16,10 @@
 
 use crate::checks::TOLERANCE;
 use ooxml_drawingml::drawable::Paragraph;
-use ooxml_drawingml::layout::metrics::{
-    default_font_size, default_line_ratio, line_natural_height, paragraph_natural_height, size_or, spacing_px,
-};
+use ooxml_drawingml::layout::metrics::{default_font_size, size_or, spacing_px};
 use ooxml_drawingml::layout::{LineContent, TextLayout};
 use ooxml_drawingml::units::px_to_emu;
 use ooxml_text::script::takes_no_space;
-use ooxml_text::DrawingMeasure;
 
 /// How much of a text fits.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -85,48 +82,12 @@ pub(crate) fn whole(text: &[char], mut end: usize) -> usize {
     end
 }
 
-/// What the space between paragraphs is, as the layout has it (`estimate_height`).
-struct Gaps<'l> {
-    layout: &'l TextLayout<'l>,
-    default: f64,
-    ratio: f64,
-    scale: f64,
-    measure: &'l dyn DrawingMeasure,
-}
-
-impl<'l> Gaps<'l> {
-    fn of(layout: &'l TextLayout<'l>, measure: &'l dyn DrawingMeasure) -> Self {
-        let paragraphs = &layout.body.paragraphs;
-        Gaps {
-            layout,
-            default: default_font_size(paragraphs),
-            ratio: default_line_ratio(paragraphs, measure),
-            scale: layout.columns.first().map_or(1.0, |c| c.scale),
-            measure,
-        }
-    }
-
-    /// The space between the first line of paragraph `index`, cut after `at` characters, and the
-    /// paragraph before, px.
-    fn before(&self, index: usize, at: usize) -> f64 {
-        let paragraphs = &self.layout.body.paragraphs;
-        let above = index.checked_sub(1).and_then(|i| paragraphs.get(i));
-        let (Some(above), Some(paragraph)) = (above, paragraphs.get(index)) else {
-            return 0.0;
-        };
-        let natural = |p: &Paragraph| paragraph_natural_height(p, self.default, self.scale, self.ratio, self.measure);
-        let mut before = 0;
-        let kept = paragraph.runs.iter().take_while(|run| {
-            let from = before;
-            before += run.text.chars().count();
-            from < at
-        });
-        let tall = match line_natural_height(kept.map(|r| &r.properties), self.default, self.scale, self.measure) {
-            tall if at > 0 => tall,
-            _ => natural(paragraph),
-        };
-        spacing_px(above.properties.space_after, natural(above)) + spacing_px(paragraph.properties.space_before, tall)
-    }
+/// The space between a line that begins a paragraph and `above`, the last of the paragraph before, px,
+/// as the layout has it (`height_of_lines`).
+fn gap(layout: &TextLayout<'_>, above: &End, line: &End) -> f64 {
+    let properties = |line: &End| layout.body.paragraphs.get(line.paragraph).map(|p| &p.properties);
+    let after = properties(above).map_or(0.0, |p| spacing_px(p.space_after, above.natural));
+    after + properties(line).map_or(0.0, |p| spacing_px(p.space_before, line.natural))
 }
 
 fn letters(paragraph: Option<&Paragraph>) -> Vec<char> {
@@ -143,6 +104,8 @@ struct End {
     paragraph: usize,
     at: usize,
     height: f64,
+    /// The same before `a:lnSpc`, points.
+    natural: f64,
     /// Whether nothing is on it.
     blank: bool,
 }
@@ -173,6 +136,7 @@ fn ends(layout: &TextLayout<'_>) -> Vec<End> {
                 paragraph,
                 at,
                 height: line.height,
+                natural: line.natural,
                 blank,
             }
         })
@@ -181,7 +145,7 @@ fn ends(layout: &TextLayout<'_>) -> Vec<End> {
 
 /// How many of the lines at `ends` fit `height`, in a body of `columns` columns filled one after
 /// the other with whole lines; `None` where the first does not.
-fn fitting(ends: &[End], gaps: &Gaps<'_>, height: Height, columns: usize) -> Option<usize> {
+fn fitting(layout: &TextLayout<'_>, ends: &[End], height: Height, columns: usize) -> Option<usize> {
     let fits = |used: f64, tallest: f64| {
         // (`FitFacts::slack`, of the lines so far; a column's lines are shared out within it)
         let slack = if height.allowance && columns == 1 {
@@ -193,19 +157,19 @@ fn fitting(ends: &[End], gaps: &Gaps<'_>, height: Height, columns: usize) -> Opt
     };
     // the paragraphs above the line's in its column, the line's own lines so far there, the space
     // between them, and the tallest line with text
-    let (mut above, mut lines, mut gap, mut tallest) = (0.0, 0.0, 0.0, 0.0_f64);
-    let (mut column, mut paragraph) = (1, None);
+    let (mut above, mut lines, mut space, mut tallest) = (0.0, 0.0, 0.0, 0.0_f64);
+    let (mut column, mut before) = (1, None::<&End>);
     let mut count = 0;
     for end in ends {
-        if paragraph != Some(end.paragraph) {
-            above += gap + lines;
-            (paragraph, lines) = (Some(end.paragraph), 0.0);
+        if before.is_none_or(|before| before.paragraph != end.paragraph) {
+            above += space + lines;
+            (space, lines) = (before.map_or(0.0, |before| gap(layout, before, end)), 0.0);
         }
-        gap = gaps.before(end.paragraph, end.at);
+        before = Some(end);
         lines += end.height;
         tallest = tallest.max(if end.blank { 0.0 } else { end.height });
-        if !fits(above + gap + lines, tallest) {
-            if column == columns || !fits(gap + end.height, end.height) {
+        if !fits(above + space + lines, tallest) {
+            if column == columns || !fits(space + end.height, end.height) {
                 break;
             }
             column += 1;
@@ -252,7 +216,7 @@ pub(crate) fn per_line(layout: &TextLayout<'_>) -> usize {
 }
 
 /// How much of the text of `layout` fits `height`.
-pub(crate) fn text_room(layout: &TextLayout<'_>, height: Height, measure: &dyn DrawingMeasure) -> Result<Room, NoRoom> {
+pub(crate) fn text_room(layout: &TextLayout<'_>, height: Height) -> Result<Room, NoRoom> {
     if layout.stacked.is_some() {
         return Err(NoRoom::Stacked);
     }
@@ -263,7 +227,7 @@ pub(crate) fn text_room(layout: &TextLayout<'_>, height: Height, measure: &dyn D
         1
     };
     let ends = ends(layout);
-    let Some(lines) = fitting(&ends, &Gaps::of(layout, measure), height, columns) else {
+    let Some(lines) = fitting(layout, &ends, height, columns) else {
         let first = ends.first().map_or(0.0, |end| end.height);
         return Err(NoRoom::NotOneLine(emu(first + height.insets)));
     };

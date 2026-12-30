@@ -25,6 +25,7 @@ cfg_select! {
         mod slides_baselines;
         mod slides_batch_refs;
         mod slides_batch_replies;
+        mod slides_breaks;
         mod slides_broken_word;
         mod slides_caps;
         mod slides_cell_icons;

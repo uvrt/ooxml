@@ -22,7 +22,6 @@ pub use forms::OnTemplate;
 use ooxml_drawingml::layout::{dims, LineContent};
 use ooxml_drawingml::tree::Node;
 use ooxml_drawingml::units::{emu_to_px, px_to_emu};
-use ooxml_text::DrawingMeasure;
 
 /// Below this (EMU, about 0.1 pt) a difference is measurement noise, not a problem.
 pub const TOLERANCE: f64 = 1270.0;
@@ -215,10 +214,9 @@ pub struct EmptyPlaceholder {
     pub idx: Option<i64>,
 }
 
-/// The facts of a laid-out body, measured as `measure` measures (0.1's `_lay_out`'s
-/// `TextFit`).
+/// The facts of a laid-out body (0.1's `_lay_out`'s `TextFit`).
 #[must_use]
-pub fn fit_facts(fit: &TextFit, measure: &dyn DrawingMeasure) -> FitFacts {
+pub fn fit_facts(fit: &TextFit) -> FitFacts {
     let body = &fit.layout.body;
     let has_text = |index: usize| {
         body.paragraphs
@@ -282,7 +280,7 @@ pub fn fit_facts(fit: &TextFit, measure: &dyn DrawingMeasure) -> FitFacts {
         insets,
         allowance: true,
     };
-    let room = (overflow > slack).then(|| room_of(fit, (autofit, needed, columns), height, measure));
+    let room = (overflow > slack).then(|| room_of(fit, (autofit, needed, columns), height));
     FitFacts {
         needed,
         available,
@@ -299,14 +297,9 @@ pub fn fit_facts(fit: &TextFit, measure: &dyn DrawingMeasure) -> FitFacts {
 
 /// How much of the text of `fit`, which overflows, fits its `height`; a shape that grows with its
 /// text (`needed`, EMU, as tall) holds all of it.
-fn room_of(
-    fit: &TextFit,
-    (autofit, needed, columns): (Autofit, i64, usize),
-    height: Height,
-    measure: &dyn DrawingMeasure,
-) -> Result<Room, NoRoom> {
+fn room_of(fit: &TextFit, (autofit, needed, columns): (Autofit, i64, usize), height: Height) -> Result<Room, NoRoom> {
     if autofit != Autofit::Shape {
-        return text_room(&fit.layout, height, measure);
+        return text_room(&fit.layout, height);
     }
     let whole = (fit.frame.extent_width, fit.frame.extent_height) == fit.outer;
     let simple = whole && fit.layout.body.properties.vert == "horz" && columns == 1;
@@ -329,7 +322,7 @@ pub fn shape_fit(
         .iter()
         .find(|t| t.layer == Layer::Slide && t.path == path)
     {
-        return Some(fit_facts(fit, fitting.measure));
+        return Some(fit_facts(fit));
     }
     let element = sheet.shape(path)?;
     let Kind::Shape(look) = &element.kind else {
@@ -393,7 +386,7 @@ pub fn slide_report_with(
             continue;
         }
         if let Some(fit) = texts.iter().find(|t| t.layer == Layer::Slide && t.path == item.path) {
-            fits.push((item.path.clone(), fit_facts(fit, fitting.measure)));
+            fits.push((item.path.clone(), fit_facts(fit)));
         }
     }
     let mut problems: Vec<Problem> = fits
