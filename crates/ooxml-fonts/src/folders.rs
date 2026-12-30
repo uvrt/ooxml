@@ -81,6 +81,9 @@ pub struct FileCuts {
     pub family: String,
     /// Each style's cut, by [`style_slot`].
     pub cuts: [CutName; 4],
+    /// Whether the upright face is from these folders, not the font package's beside another cut
+    /// of theirs.
+    pub(crate) own_upright: bool,
 }
 
 /// A `(bold, italic)` style's place in a family's cuts.
@@ -444,8 +447,13 @@ impl FolderTables {
             name(true, false)?,
             name(true, true)?,
         ];
-        let family = of(false, false)?.1.face.families().next()?.to_owned();
-        Some(Arc::new(FileCuts { table, family, cuts }))
+        let upright = &of(false, false)?.1.face;
+        Some(Arc::new(FileCuts {
+            table,
+            family: upright.families().next()?.to_owned(),
+            cuts,
+            own_upright: !upright.package,
+        }))
     }
 
     /// The faces a rasteriser files under `family`, in the folders' order.

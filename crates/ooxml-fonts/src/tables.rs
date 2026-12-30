@@ -277,9 +277,12 @@ impl OfficeTables {
     }
 
     /// How far the face `family` is drawn with reaches above and below its baseline, in ems, as
-    /// Windows reads it ([`crate::reach`]).
+    /// Windows reads it: as the application's file of it says, else by its row ([`crate::reach`]).
     #[must_use]
     pub fn reach(&self, family: &str) -> Option<(f64, f64)> {
+        if let Some(own) = self.supplied(family).filter(|cuts| cuts.own_upright) {
+            return Some(own.table.reaches());
+        }
         crate::reach::reach(family, |f| self.known_metrics(f), |f| self.known_face(f))
     }
 }

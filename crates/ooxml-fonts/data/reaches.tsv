@@ -37,6 +37,7 @@ Aptos Slab Light	1923	577	2048
 Aptos Slab SemiBold	1923	577	2048
 Arabic Typesetting	1435	899	2048
 Aref Ruqaa	2700	500	2048
+Arial	1854	434	2048
 Arial Black	2254	634	2048
 Arial Narrow	1888	431	2048
 Arial Nova	2011	466	2048
@@ -61,16 +62,17 @@ Avenir Next LT Pro	1972	512	2048
 Avenir Next LT Pro Demi	1972	512	2048
 Avenir Next LT Pro Light	1972	512	2048
 Baguet Script	864	260	1000
-Bahnschrift Condensed	2036	422	2048
-Bahnschrift Light	2036	422	2048
-Bahnschrift Light Condensed	2036	422	2048
-Bahnschrift Light SemiCondensed	2036	422	2048
-Bahnschrift Rounded	2036	422	2048
-Bahnschrift SemiBold	2036	422	2048
-Bahnschrift SemiBold Condensed	2036	422	2048
-Bahnschrift SemiCondensed	2036	422	2048
-Bahnschrift SemiLight	2036	422	2048
-Bahnschrift SemiLight Condensed	2036	422	2048
+Bahnschrift	1626	422	2048
+Bahnschrift Condensed	1626	422	2048
+Bahnschrift Light	1626	422	2048
+Bahnschrift Light Condensed	1626	422	2048
+Bahnschrift Light SemiCondensed	1626	422	2048
+Bahnschrift Rounded	1626	422	2048
+Bahnschrift SemiBold	1626	422	2048
+Bahnschrift SemiBold Condensed	1626	422	2048
+Bahnschrift SemiCondensed	1626	422	2048
+Bahnschrift SemiLight	1626	422	2048
+Bahnschrift SemiLight Condensed	1626	422	2048
 Barlow	1000	200	1000
 Barlow Black	1000	200	1000
 Barlow Condensed	1000	200	1000
@@ -328,6 +330,7 @@ Heebo ExtraBold	2146	862	2048
 Heebo Light	2146	862	2048
 Heebo Medium	2146	862	2048
 Heebo Thin	2146	862	2048
+Helvetica	1854	434	2048
 High Tower Text	1840	543	2048
 Hind	1055	546	1000
 Hind Colombo	1026	490	1000
@@ -508,6 +511,7 @@ Leelawadee	1960	489	2048
 Leelawadee UI	2210	514	2048
 Leelawadee UI Semilight	2210	514	2048
 Levenim MT	1934	769	2048
+Liberation Sans	1854	434	2048
 Libre Barcode 128	600	400	1000
 Libre Barcode 128 Text	600	400	1000
 Libre Barcode 39	600	400	1000
@@ -550,6 +554,8 @@ Mangal	2542	898	2048
 Mangal Pro	1050	725	1000
 Matura MT Script Capitals	1755	970	2048
 Meddon	2860	1457	2048
+Meiryo	2171	901	2048
+Meiryo UI	2171	430	2048
 Merriweather	984	273	1000
 Merriweather Black	984	273	1000
 Merriweather Light	984	273	1000
@@ -671,13 +677,13 @@ Palanquin Medium	1320	491	1000
 Palanquin SemiBold	1320	491	1000
 Palanquin Thin	1320	491	1000
 Palatino Linotype	2150	613	2048
-Papyrus	1925	1235	2048
+Papyrus	2155	1068	2048
 Parchment	1534	651	2048
 Patrick Hand	1042	312	1000
 Patrick Hand SC	1042	312	1000
 Perpetua	1679	668	2048
 Petit Formal Script	2033	527	2048
-Plantagenet Cherokee	915	315	1000
+Plantagenet Cherokee	1954	645	2048
 Playbill	1696	376	2048
 Playfair Display	1082	251	1000
 Playfair Display Black	1082	251	1000
@@ -778,7 +784,7 @@ Sagona	1966	485	2048
 Sagona Book	1966	485	2048
 Sagona ExtraLight	1966	485	2048
 Sakkal Majalla	1810	1050	2048
-Sans Serif Collection	1821	1030	1000
+Sans Serif Collection	1621	1030	1000
 Sanskrit Text	2240	920	2048
 Script MT Bold	1950	516	2048
 Seaford	2152	448	2048
@@ -865,25 +871,25 @@ SimSun-ExtB	220	36	256
 SimSun-ExtG	220	36	256
 Simplified Arabic	2416	979	2048
 Simplified Arabic Fixed	1638	598	2048
-Sitka Banner	2266	547	2250
-Sitka Banner Semibold	2266	547	2250
-Sitka Display	2266	547	2250
-Sitka Display Semibold	2266	547	2250
-Sitka Heading	2266	547	2250
-Sitka Heading Semibold	2266	547	2250
-Sitka Small	2266	547	2250
-Sitka Small Semibold	2266	547	2250
-Sitka Subheading	2266	547	2250
-Sitka Subheading Semibold	2266	547	2250
-Sitka Text	2266	547	2250
-Sitka Text Semibold	2266	547	2250
+Sitka Banner	1703	547	2250
+Sitka Banner Semibold	1703	547	2250
+Sitka Display	1703	547	2250
+Sitka Display Semibold	1703	547	2250
+Sitka Heading	1703	547	2250
+Sitka Heading Semibold	1703	547	2250
+Sitka Small	1703	547	2250
+Sitka Small Semibold	1703	547	2250
+Sitka Subheading	1703	547	2250
+Sitka Subheading Semibold	1703	547	2250
+Sitka Text	1703	547	2250
+Sitka Text Semibold	1703	547	2250
 Skeena	1993	465	2048
 Skeena Display	1993	465	2048
-Skeena Indigenous	1993	465	2048
-Skeena Indigenous Black	1993	465	2048
-Skeena Indigenous Extra Bold	1993	465	2048
-Skeena Indigenous Medium	1993	465	2048
-Skeena Indigenous Semibold	1993	465	2048
+Skeena Indigenous	1890	770	2048
+Skeena Indigenous Black	1890	770	2048
+Skeena Indigenous Extra Bold	1890	770	2048
+Skeena Indigenous Medium	1890	770	2048
+Skeena Indigenous Semibold	1890	770	2048
 Snap ITC	2075	557	2048
 Source Code Pro	984	273	1000
 Source Code Pro Black	984	273	1000
@@ -1000,12 +1006,18 @@ Work Sans Medium	930	243	1000
 Work Sans SemiBold	930	243	1000
 Work Sans Thin	930	243	1000
 Yesteryear	2001	1004	2048
+Yu Gothic	2017	619	2048
 Yu Gothic Light	2026	610	2048
 Yu Gothic Medium	2028	608	2048
+Yu Gothic UI	2210	514	2048
 Yu Gothic UI Light	2210	514	2048
 Yu Gothic UI Semibold	2210	514	2048
 Yu Gothic UI Semilight	2210	514	2048
+Yu Mincho	2038	598	2048
 Yu Mincho Light	2038	598	2048
+メイリオ	2171	901	2048
+游ゴシック	2017	619	2048
+游明朝	2038	598	2048
 ＭＳ ゴシック	220	36	256
 ＭＳ 明朝	220	36	256
 ＭＳ Ｐゴシック	220	36	256
