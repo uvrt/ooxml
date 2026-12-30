@@ -9,7 +9,7 @@
 mod said;
 mod steps;
 
-use super::edit_table::{forms, found_table, frame_height, named_rows};
+use super::edit_table::{forms, found_table, frame_height, named};
 use super::from::again;
 use super::{set_frame_extent, table_in, with_table};
 use crate::args::{EditTable, EditTableAction};
@@ -19,16 +19,17 @@ use crate::edit::{DeckEdit, Working};
 use crate::shapes::change_shape;
 use crate::text::{text_address, waiting_form, Found};
 use ooxml_base::pyfmt::fixed6_trimmed;
-use ooxml_drawingml::tree::Table;
 use ooxml_slides::table::{self as model, table_of};
 use ooxml_slides::{Deck, Sheet, EMU_PER_POINT};
 use ooxml_slides_layout::fit::{fit_table, OneTable};
 use ooxml_slides_layout::{resolve_table, OnlyCells, SheetContext};
 use ooxml_tools::news::News;
 use ooxml_tools::{ArgEnum, Done, Refusal, ToolError, ToolResult, TryCall, WayOut};
-use said::{answer, list, tenth};
+use said::{answer, list};
 use serde_json::{json, Value};
 use steps::{fit, needs, share};
+
+pub(super) use said::tenth;
 
 /// Where this module's internal errors say they came from.
 const WHERE: &str = "tools-slides:fit_end";
@@ -36,7 +37,7 @@ const WHERE: &str = "tools-slides:fit_end";
 /// own list of sizes.
 const LEAST: f64 = 8.0;
 
-fn refused(at: &str, message: impl Into<String>, way_out: WayOut) -> ToolError {
+pub(super) fn refused(at: &str, message: impl Into<String>, way_out: WayOut) -> ToolError {
     ToolError::refusal(Refusal::InvalidArguments, message, way_out).at(at)
 }
 
@@ -277,7 +278,7 @@ impl FitEnd<'_> {
             );
             return Err(refused("end", message, WayOut::one(json!({"top": top}))));
         }
-        let named = named_rows(self.args, first.stored.len())?;
+        let named = named(self.args.rows.as_deref(), first.stored.len(), "row")?;
         let header = named.is_none() && sides.iter().any(|side| side.header);
         let least = |row: usize| match &named {
             // a row not named keeps what it has: the taller of tables side by side
@@ -296,18 +297,10 @@ impl FitEnd<'_> {
     /// What `work` makes of the tables `sides`, each laid out with every cell, and nothing else of their
     /// slides.
     fn laid<T>(&self, deck: &Deck, sides: &[Side], work: impl FnOnce(&[OneTable<'_>]) -> T) -> Result<T, ToolError> {
-        let every = |table: &Table| {
-            let rows = table.rows.iter().enumerate();
-            let cells = rows.flat_map(|(r, row)| (0..row.cells.len()).map(move |c| (r, c)));
-            OnlyCells {
-                cells: cells.collect(),
-                rows: Vec::new(),
-            }
-        };
         let fonts = self.measuring.measure(deck);
         let resolved = sides.iter().map(|side| {
             let (entry, path) = place_of(deck, &side.address)?;
-            let slide = resolve_table(deck, self.measuring.office, entry, &path, every).ok()??;
+            let slide = resolve_table(deck, self.measuring.office, entry, &path, OnlyCells::all).ok()??;
             Some((self.measuring.fitting(deck, entry, &fonts), slide, path))
         });
         let resolved: Vec<_> = resolved.collect();
@@ -328,7 +321,7 @@ impl FitEnd<'_> {
         heights: &[i64],
         text: Option<(&OneTable<'_>, &OneTable<'_>)>,
     ) -> Result<bool, ToolError> {
-        let named = named_rows(self.args, heights.len())?.filter(|_| self.tables.len() == 1);
+        let named = named(self.args.rows.as_deref(), heights.len(), "row")?.filter(|_| self.tables.len() == 1);
         let rows = heights.iter().copied().enumerate();
         let rows: Vec<(usize, i64)> = rows
             .filter(|(row, _)| named.as_ref().is_none_or(|named| named.contains(row)))

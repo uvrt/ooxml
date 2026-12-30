@@ -11,7 +11,7 @@ use ooxml_slides_layout::fit::OneTable;
 use serde_json::{json, Map, Value};
 
 /// A length on the slide, EMU, in points to a tenth.
-pub(super) fn tenth(emu: f64) -> f64 {
+pub(in crate::tables) fn tenth(emu: f64) -> f64 {
     (emu / EMU_PER_POINT * 10.0).round() / 10.0
 }
 

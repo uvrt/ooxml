@@ -31,6 +31,10 @@ cause = """a table on a layout or master: 0.1 measured one on a slide built on i
 waiting for T5)"""
 
 [[not_supported]]
+form = "ppt_edit_table fit_columns on a layout's or master's table on a deck"
+cause = "fit_columns of a table on a layout or master (round 86: waiting with fit_rows')"
+
+[[not_supported]]
 form = "ppt_edit_table fit_rows on a layout's or master's table on a deck"
 cause = "fit_rows of a table on a layout or master (T4b-2: waiting with ppt_add_table's)"
 
