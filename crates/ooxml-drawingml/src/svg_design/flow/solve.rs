@@ -10,6 +10,7 @@ use super::super::geometry::turned_box;
 use super::super::TextBlock;
 use super::style::{Align, Child, Placing, Size, Track, Way};
 use super::{Measure, Measured};
+use crate::freeform::MAX_COORDINATE;
 
 /// How much larger than its room a group may be before it is told, points: what an eye sees.
 const SEEN: f64 = 0.5;
@@ -281,7 +282,8 @@ impl Cell {
                 // (one as wide as it is runs on: rounded, it would wrap)
                 let own = (self.size.0 - text.natural.frame[2]).abs() < 3.0 / 12_700.0;
                 text.wraps = text.words.is_some() && !own && self.size.0 > 0.0;
-                text.block.width = text.wraps.then_some(self.size.0);
+                // (its cell may be wider than a slide can have anything: its longest word is)
+                text.block.width = text.wraps.then_some(self.size.0.min(MAX_COORDINATE));
             }
             Kind::Group(group) => group.set_widths(self.size.0),
             _ => {}
