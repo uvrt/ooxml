@@ -124,6 +124,7 @@ pub fn chart_space(root: &Element) -> Option<Chart> {
         title: title.and_then(|t| text(Some(t.element()))),
         auto_title_deleted: flag(el(chart.auto_title_deleted()), false),
         title_stated: title.is_some(),
+        title_overlay: title.is_some_and(|t| flag(el(t.overlay()), false)),
         auto_title_deleted_stated: chart.auto_title_deleted().is_some(),
         legend: chart.legend().map(legend),
         view_3d: chart.view_3d().map(view_3d),

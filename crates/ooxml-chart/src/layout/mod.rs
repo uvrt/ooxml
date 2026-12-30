@@ -39,6 +39,7 @@ pub mod text;
 pub mod three_d;
 #[cfg(test)]
 mod ticks_tests;
+mod title_lines;
 
 pub use builder::{chart_text_body, ChartInput, ChartStyle, Crowded, Laid, Resolve};
 pub use data::{AxisScale, ChartData, ChartSeries};

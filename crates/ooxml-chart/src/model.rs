@@ -489,6 +489,8 @@ pub struct Chart {
     pub auto_title_deleted: bool,
     /// Whether `c:title` is stated.
     pub title_stated: bool,
+    /// Whether the title stands over the plot (`c:title/c:overlay`).
+    pub title_overlay: bool,
     /// Whether `c:autoTitleDeleted` is stated.
     pub auto_title_deleted_stated: bool,
     /// `c:legend`.

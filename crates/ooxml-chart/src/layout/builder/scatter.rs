@@ -319,9 +319,7 @@ impl<'a> Builder<'a> {
         left += self.axis_title_band("l");
         let mut right = frame.right - EDGE_INSET_PT - overhang;
         let mut top = frame.top + self.top_inset(&y_font.box_);
-        if let Some(title) = self.title_box() {
-            top += self.title_band(&title);
-        }
+        top += self.title_band();
         let mut legend_bottom = 0.0;
         let legend = self.legend_position();
         if legend.is_some() && !self.legend_overlays() {
@@ -457,9 +455,7 @@ impl<'a> Builder<'a> {
         let inset = BUBBLE_REGION_INSET_PT;
         let (mut left, mut right) = (frame.left + inset, frame.right - inset);
         let (mut top, mut bottom) = (frame.top + inset, frame.bottom - inset);
-        if let Some(title) = self.title_box() {
-            top += self.title_band(&title);
-        }
+        top += self.title_band();
         let legend = self.legend_position();
         if legend.is_some() && !self.legend_overlays() {
             let font = self.legend_font();

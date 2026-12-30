@@ -8,8 +8,9 @@
 /// How a title takes its band and baseline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TitleRule {
-    /// PowerPoint's: a band of line boxes, the baseline a number of ascents down.
-    Lines,
+    /// PowerPoint's: a box of lines, each as high as its faces, that wraps and is cut
+    /// (`windows/chart-titles.json`, chart-titles-2026-12-30).
+    Box,
     /// Word's: the line pitch plus 9 pt, the baseline 7.5 pt + 0.9412 em down.
     Pitch,
 }
@@ -149,7 +150,7 @@ pub const POWERPOINT: ChartRules = ChartRules {
     chart_line: None,
     plot_fill: None,
     plot_line: PlotLineRule::OverGridlines,
-    title: TitleRule::Lines,
+    title: TitleRule::Box,
     side_legend: SideLegendRule::Em,
     legend_under_title: true,
     top_right_legend: TopRightLegendRule::Band,

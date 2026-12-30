@@ -34,9 +34,19 @@ pub const LINE_LEGEND_ENTRY_KEY_PT: f64 = 24.000;
 pub const LEGEND_ENTRY_SLACK: f64 = 0.2;
 pub const LEGEND_BAND_MAX_FRACTION: f64 = 0.9;
 pub const LEGEND_HORIZONTAL_OFFSET_PT: f64 = 0.75;
-pub const TITLE_BAND_LINES: f64 = 1.4769;
-pub const TITLE_BASELINE_ASCENTS: f64 = 1.5046;
-pub const WORD_TITLE_PAD_PT: f64 = 9.0;
+/// PowerPoint's title box (`windows/chart-titles.json`, chart-titles-2026-12-30): how far it stands
+/// from the chart's top, how far its text stands in from its sides and from its top and bottom, and
+/// the part of the chart's width and height it may take.
+pub const TITLE_BOX_TOP_PT: f64 = 6.0;
+pub const TITLE_BOX_SIDE_PT: f64 = 3.0;
+pub const TITLE_BOX_EDGE_PT: f64 = 1.5;
+pub const TITLE_BOX_WIDTH: f64 = 0.8;
+pub const TITLE_BOX_HEIGHT: f64 = 0.5;
+/// How much of what a line spacing adds to a title's line stands above its letters (one case,
+/// Arial 18 at 150 %).
+pub const SPACED_TITLE_LINE_ABOVE: f64 = 0.62;
+/// What a title takes besides its lines (Word's and PowerPoint's).
+pub const TITLE_PAD_PT: f64 = 9.0;
 pub const WORD_TITLE_BASELINE_PT: f64 = 7.5;
 pub const WORD_TITLE_BASELINE_EM: f64 = 0.9412;
 pub const WORD_AXIS_TITLE_INSET_PT: f64 = 12.5;
