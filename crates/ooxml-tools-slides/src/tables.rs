@@ -1,6 +1,6 @@
 //! Owns: the table tools (pptx-agent 0.1's `tools/tables.py`): `ppt_add_table` and its
 //! measure form ([`add_table`], [`measure_table`]), `ppt_edit_table` ([`edit_table`], and its
-//! `fit_rows` to a given end: [`fit_end`]); what they share -- a style a call names
+//! `fit_rows` to a given end: [`fit_end`], its `fit_columns`: [`fit_columns`]); what they share -- a style a call names
 //! found in the deck ([`style_id`]), a table as the reply reads it ([`table_json`]), the
 //! size limits ([`MAX_ROWS`], [`MAX_COLUMNS`], [`MAX_CELLS`]), a placed table's rows
 //! set to their text's height ([`fit_rows`]), and where its cells stand on the slide
@@ -14,6 +14,7 @@ pub(crate) mod cell_places;
 pub(crate) mod cell_table;
 mod continued;
 mod edit_table;
+mod fit_columns;
 mod fit_end;
 pub(crate) mod from;
 mod measure;

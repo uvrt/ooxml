@@ -1,5 +1,6 @@
 //! Owns: `ppt_edit_table`'s definition (pptx-agent 0.1.27's, with a cell's `symbol`: decision
-//! symbol-write-2026-12-15; and `fit_rows` to an `end`, over `targets`: table-end-2026-12-29).
+//! symbol-write-2026-12-15; and `fit_rows` to an `end`, over `targets`: table-end-2026-12-29;
+//! and `fit_columns` with `rest`: table-columns-2026-12-30).
 //!
 //! Must not: hold a handler.
 
@@ -17,6 +18,7 @@ pub enum EditTableAction {
     Split,
     SetWidths,
     SetHeights,
+    FitColumns,
     FitRows,
     FormatCells,
     SetStyle,
@@ -141,9 +143,13 @@ pub struct EditTable {
     /// format_cells, set_heights, fit_rows: rows from 0. Default all.
     #[arg(minimum = 0, maximum = 10000)]
     pub rows: Option<Vec<i64>>,
-    /// format_cells, set_widths: columns from 0. Default all.
+    /// format_cells, set_widths, fit_columns: columns from 0. Default all.
     #[arg(minimum = 0, maximum = 10000, names_as = "from_columns")]
     pub columns: Option<Vec<i64>>,
+    /// fit_columns: column that takes the width left; without it the table gets narrower, or wider if a word
+    /// would be cut. fit_rows after it.
+    #[arg(minimum = 0, maximum = 10000, alias = "fill_column")]
+    pub rest: Option<i64>,
     /// format_cells: colour or none.
     pub fill: Option<String>,
     /// format_cells: borders.

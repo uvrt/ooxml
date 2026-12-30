@@ -394,8 +394,10 @@ fn custom_rect(look: &ShapeLook) -> Option<TextRect> {
     })
 }
 
+mod across;
 mod broken;
 mod smaller;
+pub use across::{Across, Widths};
 pub use broken::Broken;
 pub use smaller::Less;
 
