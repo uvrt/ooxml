@@ -1,6 +1,6 @@
 //! Owns: the chart builder -- one chart part laid out in its frame and lowered to drawable
 //! elements, `chart/layout.py`'s `ChartBuilder` -- split by concern: the series and fonts it
-//! reads ([`series`]), the frame's bands, title and plot rectangle ([`frame`]), pies and
+//! reads ([`series`]), the frame's bands and plot rectangle ([`frame`]), titles ([`titles`]), pies and
 //! of-pies ([`polar`]), radars ([`radar`]), cartesian charts ([`cartesian`]), scatter and bubble
 //! charts ([`scatter`]), marks, gridlines and axes ([`marks`]), the 3-D scene ([`scene`]),
 //! labels ([`labels`], a bar's place [`bar_labels`]), names along an axis ([`names`]), the legend
@@ -31,6 +31,7 @@ mod scatter;
 mod scene;
 mod second;
 mod series;
+mod titles;
 mod widths;
 mod words;
 
@@ -45,6 +46,7 @@ use super::parts::{ChartPart, TextPart};
 use super::scale::Scale;
 use super::text::{ChartFont, FontBox};
 use super::three_d::{Rect, Scene};
+use super::title_lines::Filled;
 use crate::model::{flat_chart_kind, is_three_d_kind, Axis, Chart, ChartText, Plot};
 use crate::rules::ChartRules;
 use ooxml_drawingml::drawable::{Colour, Element, Fill, GradientFill, GradientStop, Outline, TextBody};
@@ -349,8 +351,8 @@ pub(crate) struct Prism {
 /// A resolved title: its body and box.
 pub(crate) type Title = (TextBody, FontBox);
 
-/// An axis title on one side: its axis, body and box.
-pub(crate) type AxisTitle<'a> = (&'a Axis, TextBody, FontBox);
+/// An axis title on one side: its axis and its lines.
+pub(crate) type AxisTitle<'a> = (&'a Axis, Arc<Filled>);
 
 /// What a plot's builder holds of its own (a Python shallow copy's own attributes).
 #[derive(Debug, Clone, Default)]
@@ -359,7 +361,7 @@ pub(crate) struct GroupState<'a> {
     pub scene: Option<Scene>,
     pub bands_scale: Option<Scale>,
     pub prisms: Option<Vec<Prism>>,
-    pub title: Option<Option<Title>>,
+    pub title: Option<Option<Arc<Filled>>>,
     pub title_hidden: bool,
     pub default_title_wanted: bool,
     pub axis_titles: Option<Vec<(String, AxisTitle<'a>)>>,

@@ -1,7 +1,6 @@
 # The source files over the limit when `cargo xtask check-file-length` came: path, lines.
 # Sorted. No row is added or raised; `cargo xtask check-file-length --write` lowers and
 # removes them. A file that moves takes its row along (edit the path by hand).
-crates/ooxml-chart/src/layout/builder/frame.rs 988
 crates/ooxml-data/src/import/infer.rs 1168
 crates/ooxml-data/src/import/mod.rs 1627
 crates/ooxml-data/src/query/join.rs 1067

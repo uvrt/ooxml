@@ -17,7 +17,7 @@ use crate::layout::parts::ChartPart;
 use crate::layout::text::{ChartFont, FontBox};
 use crate::layout::three_d::Rect;
 use crate::pymath;
-use crate::rules::{LegendOrderRule, SideLegendRule, TopRightLegendRule};
+use crate::rules::{LegendOrderRule, SideLegendRule, TitleRule, TopRightLegendRule};
 use ooxml_base::pynum::{py_max, py_min};
 use ooxml_drawingml::drawable::{Fill, Outline};
 
@@ -205,8 +205,7 @@ impl<'a> Builder<'a> {
         let count = entries.len() as f64;
         let mut y = self.frame.top + band + (self.frame.height() - band - pitch * count) / 2.0;
         if top_column {
-            let title = self.title_box().map_or(0.0, |t| self.title_band(&t));
-            y = self.frame.top + LEGEND_BAND_PAD_PT + title;
+            y = self.frame.top + LEGEND_BAND_PAD_PT + self.title_band();
         }
         for item in &entries {
             self.legend_entry(
@@ -317,9 +316,7 @@ impl<'a> Builder<'a> {
         } else {
             let mut first = self.frame.top + LEGEND_BAND_PAD_PT + inside;
             if self.rules.legend_under_title {
-                if let Some(title) = self.title_box() {
-                    first += self.title_band(&title);
-                }
+                first += self.title_band();
             }
             first
         };
@@ -381,9 +378,14 @@ impl<'a> Builder<'a> {
         stacked && matches!(self.legend_position(), Some("l" | "r"))
     }
 
+    /// The band a legend at the side leaves the title.
     fn legend_title_band(&mut self) -> f64 {
-        self.title_box()
-            .map_or(0.0, |t| t.line_height() + LEGEND_SIDE_TITLE_GAP_PT)
+        match self.rules.title {
+            TitleRule::Box => self.title_band(),
+            TitleRule::Pitch => self.title().map_or(0.0, |title| {
+                title.lines.iter().map(|line| line.box_.line_height()).sum::<f64>() + LEGEND_SIDE_TITLE_GAP_PT
+            }),
+        }
     }
 
     fn legend_key_size(&self, font: &ChartFont) -> (f64, f64) {

@@ -8,8 +8,9 @@
 /// How a title takes its band and baseline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TitleRule {
-    /// PowerPoint's: a band of line boxes, the baseline a number of ascents down.
-    Lines,
+    /// PowerPoint's: a box of lines, each as high as its faces, that wraps and is cut
+    /// (`windows/chart-titles.json`, chart-titles-2026-12-30).
+    Box,
     /// Word's: the line pitch plus 9 pt, the baseline 7.5 pt + 0.9412 em down.
     Pitch,
 }
@@ -57,9 +58,9 @@ pub enum AutoTitleRule {
     /// Word's: a `c:title` without text reads its sole series' name or Word's own words, and
     /// none unless a `c:title` or `autoTitleDeleted="0"` is stated.
     Word,
-    /// PowerPoint's (chart-auto-title-2026-12-09, `chart-rules-powerpoint.json`): a `c:title`
-    /// without text reads "Chart Title"; without a `c:title`, `autoTitleDeleted="0"` shows a
-    /// sole series' name; else none.
+    /// PowerPoint's (chart-auto-title-2026-12-09, `windows/chart-titles.json`): with
+    /// `autoTitleDeleted="0"` a sole series' name, whether there is a `c:title` without text or
+    /// none; else a `c:title` without text reads "Chart Title", and without one there is none.
     PowerPoint,
 }
 
@@ -149,7 +150,7 @@ pub const POWERPOINT: ChartRules = ChartRules {
     chart_line: None,
     plot_fill: None,
     plot_line: PlotLineRule::OverGridlines,
-    title: TitleRule::Lines,
+    title: TitleRule::Box,
     side_legend: SideLegendRule::Em,
     legend_under_title: true,
     top_right_legend: TopRightLegendRule::Band,

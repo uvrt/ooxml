@@ -92,6 +92,33 @@ const MEASURED: [(&str, Option<&str>, &str, &str); 18] = [
         NAMES,
     ),
 ];
+/// The other cases of a chart with a title under PowerPoint's rules, laid out as chart-titles-2026-12-30 says: the
+/// file's name and, in a deck or document, the numbers of its charts.
+const TITLED: [(&str, &[u32]); 12] = [
+    ("gallery-04-areaChart.xml", &[]),
+    ("gallery-07-pieChart.xml", &[]),
+    ("gallery-09-ofPieChart.xml", &[]),
+    ("gallery-11-stockChart.xml", &[]),
+    ("gallery-12-surfaceChart.xml", &[]),
+    ("gallery-13-bar3DChart.xml", &[]),
+    ("gallery-15-pie3DChart.xml", &[]),
+    ("gallery-17-combo.xml", &[]),
+    ("authoring-integration.pptx", &[1]),
+    ("chart-gallery.pptx", &[1, 4, 7, 9, 11, 12, 13, 15, 17]),
+    ("regional-sales-update.docx", &[1]),
+    ("charts.docx", &[1, 3]),
+];
+
+/// Whether `case` is one of [`TITLED`].
+fn titled(case: &Value) -> bool {
+    let (file, part) = (case["file"].as_str().unwrap_or_default(), case["part"].as_str());
+    case["rules"] == "powerpoint"
+        && TITLED.iter().any(|(name, charts)| {
+            let of = |n: &u32| part.is_some_and(|p| p.ends_with(&format!("/chart{n}.xml")));
+            file.ends_with(&format!("/{name}")) && (part.is_none() || charts.iter().any(of))
+        })
+}
+
 const NAME_SPACES: &str = "chart-name-spaces-2026-12-28";
 const TICKS: &str = "chart-ticks-2026-12-28";
 const FAR_AXIS: &str = "chart-far-axis-2026-12-28";
@@ -161,6 +188,13 @@ fn every_frozen_chart_lays_out_as_ooxml_common_lays_it_out() {
             assert!(
                 !out.is_empty(),
                 "{name} is laid out as before again: {decision} is stale"
+            );
+            continue;
+        }
+        if titled(of) {
+            assert!(
+                !out.is_empty(),
+                "{file} is laid out as before again: its title is stale"
             );
             continue;
         }

@@ -176,10 +176,22 @@ pub struct Ruler<'t> {
     metrics: Option<&'t OfficeFace>,
     ea_metrics: Option<&'t OfficeFace>,
     size: f64,
+    style: Style,
 }
 
 impl<'t> Ruler<'t> {
     fn new(office: &'t OfficeTables, family: Option<&str>, size: f64, family_ea: Option<&str>) -> Ruler<'t> {
+        Ruler::styled(office, family, size, family_ea, Style::REGULAR)
+    }
+
+    /// What measures texts in `style` of the family.
+    pub fn styled(
+        office: &'t OfficeTables,
+        family: Option<&str>,
+        size: f64,
+        family_ea: Option<&str>,
+        style: Style,
+    ) -> Ruler<'t> {
         let ea_metrics = family_ea
             .filter(|f| !f.is_empty())
             .and_then(|f| metrics_for(office, Some(f)));
@@ -187,6 +199,7 @@ impl<'t> Ruler<'t> {
             metrics: metrics_for(office, family),
             ea_metrics,
             size,
+            style,
         }
     }
 
@@ -212,16 +225,16 @@ impl<'t> Ruler<'t> {
         let Some(table) = table else {
             return 0.5 * self.size;
         };
-        let own = table.advance(c, Style::REGULAR);
+        let own = table.advance(c, self.style);
         let own = match own.map_or_else(|| rare(c), |_| None) {
             Some(Rare::Em(part)) => return part * self.size,
-            Some(Rare::As(other)) => table.advance(other, Style::REGULAR),
+            Some(Rare::As(other)) => table.advance(other, self.style),
             None => own,
         };
         let width = own.unwrap_or(if east_asian {
-            table.cjk_width(Style::REGULAR)
+            table.cjk_width(self.style)
         } else {
-            table.default_width(Style::REGULAR)
+            table.default_width(self.style)
         });
         f64::from(width) / f64::from(table.units_per_em) * self.size
     }

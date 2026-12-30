@@ -135,12 +135,13 @@ fn powerpoint_titles_a_chart_only_as_it_was_measured_to() {
     let empty = one(r#"<c:title><c:overlay val="0"/></c:title>"#);
     assert!(empty.iter().any(|t| t == "Chart Title"), "{empty:?}");
     assert!(!empty.iter().any(|t| t == "Revenue"));
-    // deleted: none
-    assert!(
-        !one(r#"<c:title><c:overlay val="0"/></c:title><c:autoTitleDeleted val="1"/>"#)
-            .iter()
-            .any(|t| t == "Chart Title")
-    );
+    // autoTitleDeleted="1" takes away no title that is there
+    let shown = one(r#"<c:title><c:overlay val="0"/></c:title><c:autoTitleDeleted val="1"/>"#);
+    assert!(shown.iter().any(|t| t == "Chart Title"), "{shown:?}");
+    assert!(!one(r#"<c:autoTitleDeleted val="1"/>"#).iter().any(|t| t == "Revenue"));
+    // and "0" names an empty one after the sole series
+    let named = one(r#"<c:title><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>"#);
+    assert!(named.iter().any(|t| t == "Revenue"), "{named:?}");
 }
 
 #[test]

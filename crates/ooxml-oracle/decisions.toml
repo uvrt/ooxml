@@ -68,7 +68,7 @@ reason = "check's misaligned leaves out the edges of two shapes centred on each 
 
 [[decision]]
 id = "chart-auto-title-2026-12-09"
-reason = "a chart's automatic title as PowerPoint shows it: none unless autoTitleDeleted=0 (a sole series' name) or an empty c:title ('Chart Title'), 10 pt bold without c14:style (powerpoint/observations/chart-rules-powerpoint.json), 18 pt bold with it, 1.2 times a stated text size (observations/chart-layout-powerpoint.json, title-c14-*); lane ph4-r3, measured"
+reason = "a chart's automatic title as PowerPoint shows it: none unless autoTitleDeleted=0 (a sole series' name) or an empty c:title ('Chart Title'), 10 pt bold without c14:style (powerpoint/observations/chart-rules-powerpoint.json), 18 pt bold with it, 1.2 times a stated text size (observations/chart-layout-powerpoint.json, title-c14-*; not rounded, and which charts show one: chart-titles-2026-12-30); lane ph4-r3, measured"
 
 [[decision]]
 id = "chart-bar-axis-labels-2026-12-09"
@@ -157,6 +157,10 @@ reason = "axes and gridlines of a chart with c14:style are 898989, as PowerPoint
 [[decision]]
 id = "chart-ticks-2026-12-28"
 reason = "a value axis' numbers, tick marks and gridlines, major and minor, count from its minimum and none passes its maximum, as PowerPoint and Word 16.106 draw them on the Mac (135 charts in powerpoint/observations/chart-ticks.json, 36 in word/observations/chart-ticks-word.json; those not followed are named in ooxml-chart's ticks_tests.rs); an automatic end takes its room and its whole units from the end stated opposite it, and an automatic unit is chosen for the stated range; 0.3.10 rounded the number of steps, so a maximum of 37 by 10 wrote 40 over the chart, and worked the automatic ends and unit out from the data alone; the golden of case-18-a-hostile-major-unit follows the measured rule, that chart was not opened in Word; lane ticks, main's approval"
+
+[[decision]]
+id = "chart-titles-2026-12-30"
+reason = "a slide's chart titles as PowerPoint for Windows 2612 draws them (powerpoint/observations/windows/chart-titles.json). The box starts 6 pt under the chart's top, its text 3 pt inside its sides and 1.5 pt under its top; a line is as high as its largest face says (ascent, descent and line gap) and the plot starts 9 pt and the lines' heights lower than without a title. A title takes 0.8 of the chart's width and 0.5 of its height at most, whatever legend, overlay or place it has: it breaks at spaces, after hyphens and inside a word too wide, and what does not fit is cut with an ellipsis, at a word where one fits; one line always shows. Its lines are left or right in its own centred box. overlay=1 moves no plot; a side legend moves down half the band. A place put by hand (edge or factor) moves the box, held inside the chart; its width and height say nothing, and an edge below 0 is the automatic place. An axis title is the same box, 0.8 of the chart along its axis and 0.2 across it. Automatic titles: with autoTitleDeleted=0 a sole series' name, over an empty c:title too, else 'Chart Title' for an empty one; a c:title is shown though autoTitleDeleted is 1; its size is 1.2 times the chart's, not rounded (chart-auto-title-2026-12-09 for the rest). 0.3.10 gave every title one line of 1.2 em-boxes' room, neither broke nor cut it, and read no overlay or place. Guesses, not measured: 0.62 of a line spacing's extra stands above a line (one value, 150 %); the last line of a bottom axis title keeps the one-line place under a plot put by hand. Not drawn as Windows does: the space it leaves before some ellipses, and one cut title of six 3.5 pt to the right (no rule found for either); a chart of 60 pt high, whose plot has no room left. Times New Roman's line gap is not in our table, so its titles stand 0.04 em high. Word keeps its own band; round 88, lane titles, main's approval"
 
 [[decision]]
 id = "columns-balance-overflow-2026-12-02"

@@ -529,6 +529,13 @@ fn the_unstated_chart_line_restater_admits_only_unstated_lines() {
         let rust = units(&fingerprinted(&rust[0])).unwrap().remove(&chart_key).unwrap();
         (c, rust)
     };
+    // 0.3.10's lines on the chart as it is now laid out (chart-titles-2026-12-30 moved its title and plot)
+    let of_0_3_10 = |package: &ooxml_opc::Package| {
+        let deck = Deck::read(package.clone()).unwrap();
+        let wide = ooxml_oracle::slides_svg::restate("unstated-chart-line-width", &deck).unwrap();
+        fingerprinted(&deck_svgs(&wide).unwrap()[0])
+    };
+    let python = of_0_3_10(&package);
     let differs = |c: &ooxml_oracle::slides_svg::Comparison| c.differences.iter().any(|(_, k, _)| *k == chart_key);
 
     // as it is: the bars' unstated line is the chart's only difference, and it is admitted
@@ -543,12 +550,12 @@ fn the_unstated_chart_line_restater_admits_only_unstated_lines() {
     let stated = "<c:majorGridlines><c:spPr><a:ln w=\"9525\"><a:solidFill><a:srgbClr val=\"000000\"/>\
                   </a:solidFill></a:ln></c:spPr></c:majorGridlines>";
     assert!(xml.contains("<c:majorGridlines></c:majorGridlines>"));
-    let xml = xml.replace("<c:majorGridlines></c:majorGridlines>", stated);
-    let gridlines = package.with_bytes(chart, std::sync::Arc::from(xml.into_bytes()));
-    let gridline =
-        "<line stroke-width=\"0.667\" stroke=\"#000000\" fill=\"none\" x1=\"0\" y1=\"0\" x2=\"356.138\" y2=\"0\"/>";
-    assert!(python.matches(gridline).count() > 6, "six gridlines, then the axis");
-    let python = python.replacen(gridline, &gridline.replace("0.667", "1.333"), 6);
+    let with = |stated: &str| {
+        let xml = xml.replace("<c:majorGridlines></c:majorGridlines>", stated);
+        package.with_bytes(chart, std::sync::Arc::from(xml.into_bytes()))
+    };
+    let gridlines = with(stated);
+    let python = of_0_3_10(&with(&stated.replace("9525", "12700")));
     let (c, rust) = compare(&python, &gridlines);
     // its axis labels' glyphs positioned as glyph-positions-absent-faces-2026-12-15 says, its
     // lines' corners as line-join-2026-12-25 does
