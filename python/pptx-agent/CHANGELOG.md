@@ -5,6 +5,27 @@ pptx-agent has not been released to PyPI. Each version that reaches `main` is ta
 snapshot commit; the development history before it is summarised here.
 [`ROADMAP.md`](ROADMAP.md) has the detail.
 
+## 0.2.23 -- v2026.12.30.1
+
+### Changed
+
+- **Dates on slides are written as PowerPoint for Windows writes them**, in pictures, in measured text and in the date `ppt_edit_master`
+  `set_footer` puts in with `date: "auto"`. The short date has a year of four digits in English (US) and German: 12/30/2026 and
+  30.12.2026, where it was 12/30/26 and 30.12.26. In Dutch it is 5-3-2026, not 05-03-2026, and in English (UK)
+  the long date is 05 March 2026, not 5 March 2026. A time of the 24-hour kind has two digits for the
+  hour in English (US) too; one of the 12-hour kind says AM or PM in English alone; March is `Mrz` in German where it is short. Until now
+  these followed PowerPoint for the Mac.
+- A date field whose language is `nl`, without a country, is written in Dutch (as `en`, `de` and `fr` are in theirs). A language that only the
+  text box's list style states no longer counts, as in PowerPoint.
+
+### Fixed
+
+- Text with line breaks stands as PowerPoint for Windows draws it. A text box that does not wrap has one line for each line break, in the
+  picture and in what `check`, `fit_height` and `ppt_set_text` say of it; before, all its lines were drawn and measured as one. The empty line
+  after a line break at the end of a paragraph has the size of that break, and an empty paragraph that states no size
+  has that of the paragraph before it, or the inherited one. And space before or after a paragraph in percent follows the line
+  beside it, not the largest line of the paragraph. Word documents are laid out as before.
+
 ## 0.2.22 -- v2026.12.30
 
 ### Added
