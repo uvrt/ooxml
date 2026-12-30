@@ -20,6 +20,9 @@ use ooxml_drawingml::resolve::{self, ResolvedOutline};
 use ooxml_drawingml::source::{Fill, Outline};
 use ooxml_drawingml::text::TextBody;
 
+/// The widest line a file may state, EMU (`ST_LineWidth`).
+const WIDEST_LINE: f64 = 20_116_800.0;
+
 /// A chart's resolution on a sheet.
 pub struct ChartScope<'s> {
     sheet: &'s SheetContext<'s>,
@@ -63,12 +66,12 @@ impl ChartScope<'_> {
     /// How wide the first line of the deck's theme is, EMU (not the one of a theme override of
     /// the chart's own, which gives colours only: chart-line-widths-2026-12-30); `None` where it
     /// states no width. Without a theme or a line in it, the width in Office's own themes until
-    /// 2023: a guess.
+    /// 2023: a guess. A width outside the format's bounds is the nearest one in them: a guess too.
     #[must_use]
     pub fn first_line(&self) -> Option<f64> {
         let theme = self.sheet.theme.as_ref();
         let first = theme.and_then(|(t, _)| t.formats.line_styles.first());
-        first.map_or(Some(6_350.0), |line| line.width)
+        first.map_or(Some(6_350.0), |line| line.width.map(|w| w.clamp(0.0, WIDEST_LINE)))
     }
 
     /// A stated fill in the chart's colours, read in its part (a pattern missing a colour

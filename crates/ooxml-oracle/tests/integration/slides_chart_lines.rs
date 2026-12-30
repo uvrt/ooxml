@@ -42,7 +42,11 @@ fn deck(lines: &Value, change: impl Fn(String) -> String) -> Deck {
     let (styles, after) = rest.split_once("</a:lnStyleLst>").unwrap();
     let mut styles = styles.to_owned();
     for (old, new) in ["7000", "20000", "31000"].iter().zip(lines.as_array().unwrap()) {
-        let new = new.as_i64().map_or_else(String::new, |w| format!(r#" w="{w}""#));
+        let new = match new {
+            Value::Null => String::new(),
+            Value::String(text) => format!(r#" w="{text}""#),
+            number => format!(r#" w="{number}""#),
+        };
         styles = styles.replacen(&format!(r#" w="{old}""#), &new, 1);
     }
     let theme = format!("{before}<a:lnStyleLst>{styles}</a:lnStyleLst>{after}");
@@ -192,4 +196,25 @@ fn a_width_without_a_colour_is_kept() {
         combo.1.iter().any(|(c, w)| c == "4EA72E" && (w - 3.25).abs() < NEAR),
         "{combo:?}"
     );
+}
+
+/// A width no theme may state is the nearest it may, and what is no number is no width: ours, not measured.
+#[test]
+fn a_theme_line_out_of_bounds_is_the_nearest_in_them() {
+    let drawn = |first: Value, style: &str| {
+        let lines = serde_json::json!([first, 20000, 31000]);
+        widths(&deck(&lines, |chart| styled(&chart, style)))
+    };
+    for style in ["none", "26"] {
+        for (stated, as_if) in [
+            ("-12700", Value::from(0)),
+            ("20116801", Value::from(20_116_800)),
+            ("1e300", Value::from(20_116_800)),
+            ("1e308", Value::from(20_116_800)),
+            ("NaN", Value::Null),
+            ("inf", Value::Null),
+        ] {
+            assert_eq!(drawn(stated.into(), style), drawn(as_if, style), "{stated} {style}");
+        }
+    }
 }
