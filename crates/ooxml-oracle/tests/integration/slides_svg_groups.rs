@@ -398,6 +398,20 @@ fn a_group_too_small_says_what_it_needs() {
     ));
     assert_eq!(reply["data"]["overflow"][0]["group"], "g 1", "{reply:#}");
     assert_eq!(reply["data"]["overflow"][0]["has"], json!([100, 40]));
+    // a word longer than a slide can have anything is told, though its text wraps at 10,000 points
+    let word = "a".repeat(2100);
+    let (_, reply) = made(&format!(
+        "<g style='display:flex; width:300px'><text font-size='16'>{word} bb</text></g>"
+    ));
+    assert_eq!(reply["data"]["made"][0][3][2], 10_000, "{reply:#}");
+    assert!(
+        reply["data"]["overflow"][0]["needs"][0].as_f64().unwrap() > 15_000.0,
+        "{reply:#}"
+    );
+    assert!(
+        reply["checks"]["off_slide"][0]["past"].as_f64().unwrap() > 9_000.0,
+        "{reply:#}"
+    );
 }
 
 /// A typed text under placed ones is a collision the same call tells, and the reply says it stayed.

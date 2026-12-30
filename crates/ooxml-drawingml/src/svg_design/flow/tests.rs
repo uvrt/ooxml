@@ -4,6 +4,7 @@
 use super::super::tests::{design as reading, images, read_in, read_with};
 use super::super::{Design, Form, Item, Made, TextBlock};
 use super::Measured;
+use crate::freeform::MAX_COORDINATE;
 
 /// What `measure` finds of `blocks`.
 pub(in super::super) fn sized(blocks: &[TextBlock]) -> Vec<Measured> {
@@ -416,6 +417,30 @@ fn a_drawing_made_to_be_slow_or_wrong_is_no_matter() {
             "<g style='display:flex; {style}'><g style='{style}'>{BAR}<text>a</text></g></g>"
         ));
     }
+}
+
+/// A text is never told to wrap wider than a slide can have, whatever room it gets, and one that
+/// needs more than its group has is told.
+#[test]
+fn a_text_wraps_no_wider_than_a_slide_can_have() {
+    let width = |design: &Design| {
+        let Made::Text(block) = &design.items[0].made else {
+            panic!()
+        };
+        block.width
+    };
+    // (its longest word is 10,500 points wide)
+    let long = format!("<text font-size='10'>{} bb</text>", "a".repeat(2100));
+    let long = reading(&format!("<g style='display:flex;width:200px'>{long}</g>"));
+    assert_eq!(width(&long), Some(MAX_COORDINATE));
+    assert_eq!((long.overflow[0].needs.0, long.overflow[0].has.0), (10_500.0, 200.0));
+    let twice = |style: &str| {
+        let text = "<text font-size='10' style='flex:none;width:200%'>aa bb</text>";
+        width(&reading(&format!("<g style='{style};width:9000px'>{text}</g>")))
+    };
+    assert_eq!(twice("display:flex"), Some(MAX_COORDINATE));
+    assert_eq!(twice("display:flex;flex-direction:column"), Some(MAX_COORDINATE));
+    assert_eq!(twice("display:grid"), Some(MAX_COORDINATE));
 }
 
 #[test]
